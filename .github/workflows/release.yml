@@ -1,0 +1,112 @@
+name: WiLi OS GitHub Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.5.0)'
+        required: true
+        default: 'v0.5.0'
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release:
+    name: Build & Publish WiLi OS Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout WiLi OS
+        uses: actions/checkout@v4
+
+      - name: Resolve release tag
+        id: tag
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "ver=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config \
+            libxkbcommon-dev \
+            libwayland-dev \
+            libfontconfig1-dev \
+            libfreetype6-dev \
+            libx11-dev \
+            libxcursor-dev \
+            libxrandr-dev \
+            libxi-dev
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run workspace tests
+        run: cargo test --workspace
+
+      - name: Build WiLi OS core binaries (release)
+        run: |
+          cargo build --release \
+            -p winos-init \
+            -p winos-exec \
+            -p winos-dwm \
+            -p winos-shell \
+            -p winos-installer
+
+      - name: Package release archive & SHA256SUMS
+        run: |
+          VER="${{ steps.tag.outputs.ver }}"
+          mkdir -p "dist/wili-os-${VER}-x86_64"
+          cp target/release/winos-init \
+             target/release/winos \
+             target/release/winos-dwm \
+             target/release/winos-shell \
+             target/release/winos-installer \
+             "dist/wili-os-${VER}-x86_64/"
+          cp config/compat-db.toml "dist/wili-os-${VER}-x86_64/"
+          tar -C dist -cJf "dist/wili-os-userspace-${VER}-x86_64.tar.xz" \
+            "wili-os-${VER}-x86_64"
+          (cd dist && sha256sum "wili-os-userspace-${VER}-x86_64.tar.xz" > SHA256SUMS-userspace.txt)
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.tag.outputs.tag }}"
+          VER="${{ steps.tag.outputs.ver }}"
+          printf '%s\n' \
+            "## WiLi OS ${VER}" \
+            "" \
+            "Автономная Windows-совместимая ОС на базе ядра Linux и системной оркестрации на Rust." \
+            "" \
+            "### Обновление установленной WiLi OS" \
+            "- В интерфейсе ОС: **Настройки системы → Обновление ОС → Проверить обновления**" \
+            "- В терминале: \`wili update\` / \`wili update --apply\`" \
+            "" \
+            "> Для полной OTA-раздачи SquashFS-образа (\`wili-os-rootfs.sqsh\`), загрузочного ISO (\`wili-os-${VER}-x86_64.iso\`) и \`SHA256SUMS.txt\` выполните локально:" \
+            "> \`./os-builder/publish-release.sh ${TAG}\`" \
+            > dist/RELEASE_NOTES.md
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" \
+              "dist/wili-os-userspace-${VER}-x86_64.tar.xz" \
+              dist/SHA256SUMS-userspace.txt \
+              --clobber
+          else
+            gh release create "${TAG}" \
+              "dist/wili-os-userspace-${VER}-x86_64.tar.xz" \
+              dist/SHA256SUMS-userspace.txt \
+              --title "WiLi OS ${VER}" \
+              --notes-file dist/RELEASE_NOTES.md
+          fi

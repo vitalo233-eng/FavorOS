@@ -1,0 +1,1370 @@
+//! Standalone PID 1 (`/init` & `/sbin/winos-init`) for WiLi OS.
+//!
+//! Two-stage modern OS boot:
+//! - **Stage 1 (initramfs `/init`):** mounts `/dev/vda` (`winos-rootfs.sqsh` SquashFS + writable
+//!   `OverlayFS` layer) and `switch_root`s cleanly into `/sbin/winos-init` as PID 1.
+//! - **Stage 2 (full OS `/sbin/winos-init`):** starts `mdev` hotplug, loads Ring 0 kernel modules
+//!   (`winos_nt.ko` + `binfmt_pe.ko`), mounts persistent `ext4 casefold` Drive `C:\` (`/dev/vdb`),
+//!   brings up networking (`eth0` + `udhcpc` DHCP), verifies `/dev/ntsync`, GPU, Audio, and bundled
+//!   Win32 runtime (Wine 10.0 + DXVK 2.6 + VKD3D), and launches the graphical desktop session
+//!   (`winos-dwm` + `winos-shell`) alongside the console.
+
+use std::ffi::CString;
+use std::fs::{self, OpenOptions};
+use std::os::unix::io::AsRawFd;
+use std::path::Path;
+use std::process::{Command, Stdio};
+use winos_sysroot::WinSysroot;
+use winos_volumed::sync_drives;
+
+const BINFMT_PE_RULE: &str = ":WiLiOS-PE:M::MZ::/usr/bin/winos-exec:OC\n";
+const MS_RDONLY: libc::c_ulong = 1;
+
+fn main() {
+    let pid = unsafe { libc::getpid() };
+    if pid != 1 {
+        eprintln!("[winos-init] Запущен не как PID 1 (текущий PID={pid}). Выход.");
+        return;
+    }
+
+    // Stage 1: If booting from early initramfs (no /etc/winos-stage2 marker yet),
+    // assemble any installed MD RAID arrays (RAID 0/1/5/10), locate either an installed
+    // WiLi OS volume (/dev/md0 or NVMe/disk with /system/winos-rootfs.sqsh) OR live /dev/vda,
+    // mount SquashFS + OverlayFS, and switch_root!
+    if !Path::new("/etc/winos-stage2").exists() {
+        mount_fs("proc", "/proc", "proc", 0, None);
+        mount_fs("sysfs", "/sys", "sysfs", 0, None);
+        mount_fs("devtmpfs", "/dev", "devtmpfs", 0, None);
+
+        // Set default homehost before mdadm assembly so homehost arrays assemble cleanly
+        let host = "WiLi-PC";
+        unsafe {
+            libc::sethostname(host.as_ptr() as *const libc::c_char, host.len());
+        }
+
+        if Path::new("/bin/mdev").exists() {
+            let _ = Command::new("/bin/mdev").arg("-s").status();
+        }
+        // В режиме установки (live) чужие RAID-массивы не собираем: иначе они
+        // занимают диски и переустановка поверх них падает с «Device or resource busy».
+        let live_boot = fs::read_to_string("/proc/cmdline")
+            .map(|c| c.contains("winos.live=1"))
+            .unwrap_or(false);
+        if !live_boot && Path::new("/sbin/mdadm").exists() {
+            let _ = Command::new("/sbin/mdadm")
+                .args(["--assemble", "--scan", "--run"])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+            if Path::new("/bin/mdev").exists() {
+                let _ = Command::new("/bin/mdev").arg("-s").status();
+            }
+        }
+
+        if Path::new("/bin/busybox").exists() {
+            let cmdline = fs::read_to_string("/proc/cmdline").unwrap_or_default();
+            let live_requested = cmdline.contains("winos.live=1");
+            let iso_hint = cmdline
+                .split_whitespace()
+                .find_map(|tok| {
+                    tok.strip_prefix("winos.iso=")
+                        .or_else(|| tok.strip_prefix("iso-scan/filename="))
+                })
+                .filter(|s| !s.is_empty())
+                .map(|s| s.to_string());
+            let forced_installed = cmdline
+                .split_whitespace()
+                .find_map(|tok| tok.strip_prefix("winos.installed="))
+                .map(|s| s.to_string());
+
+            // Wait briefly for USB/NVMe/CD-ROM block devices to enumerate (crucial on real PCs!)
+            for attempt in 0..32 {
+                if attempt > 0 {
+                    std::thread::sleep(std::time::Duration::from_millis(250));
+                    if Path::new("/bin/mdev").exists() {
+                        let _ = Command::new("/bin/mdev").arg("-s").status();
+                    }
+                    if !live_boot && Path::new("/sbin/mdadm").exists() {
+                        let _ = Command::new("/sbin/mdadm")
+                            .args(["--assemble", "--scan", "--run"])
+                            .stdout(Stdio::null())
+                            .stderr(Stdio::null())
+                            .status();
+                        if Path::new("/bin/mdev").exists() {
+                            let _ = Command::new("/bin/mdev").arg("-s").status();
+                        }
+                    }
+                }
+
+                // 1. Live USB / ISO / Ventoy boot path (when booted from UEFI flash drive / Ventoy / ISO)
+                if live_requested {
+                    if try_switch_root_live_media(iso_hint.as_deref()) {
+                        return;
+                    }
+                    continue;
+                }
+
+                // 2. Installed RAID / NVMe boot path (when winos.installed=... or no live /dev/vda)
+                let mut installed_candidates = Vec::new();
+                if let Some(ref dev) = forced_installed {
+                    if dev != "auto" {
+                        installed_candidates.push(dev.clone());
+                    }
+                    // Ручная разметка: раздел C: может быть любым — ищем по GPT-имени (WiLi OS + legacy WinOS).
+                    for gpt_name in ["WiLi OS Drive C", "WinOS Drive C"] {
+                        for dev in partitions_named(gpt_name) {
+                            if !installed_candidates.contains(&dev) {
+                                installed_candidates.push(dev);
+                            }
+                        }
+                    }
+                    for md in ["/dev/md0", "/dev/md127", "/dev/md126"] {
+                        if !installed_candidates.iter().any(|c| c == md) {
+                            installed_candidates.push(md.to_string());
+                        }
+                    }
+                    for p in ["/dev/nvme0n1p2", "/dev/nvme1n1p2", "/dev/sda2", "/dev/sdb2", "/dev/vda2"] {
+                        if !installed_candidates.iter().any(|c| c == p) {
+                            installed_candidates.push(p.to_string());
+                        }
+                    }
+                } else if !Path::new("/dev/vda").exists() {
+                    for cand in [
+                        "/dev/md0",
+                        "/dev/md127",
+                        "/dev/md126",
+                        "/dev/nvme0n1p2",
+                        "/dev/sda2",
+                    ] {
+                        installed_candidates.push(cand.to_string());
+                    }
+                }
+
+                for dev in installed_candidates {
+                    if Path::new(&dev).exists() && try_switch_root_installed(&dev) {
+                        return;
+                    }
+                }
+
+                // 3. Direct QEMU raw SquashFS (/dev/vda) or Live ISO/USB/Ventoy fallback
+                if forced_installed.is_none() {
+                    if Path::new("/dev/vda").exists() && try_switch_root_overlay("/dev/vda") {
+                        return;
+                    }
+                    if try_switch_root_live_media(iso_hint.as_deref()) {
+                        return;
+                    }
+                }
+
+                // If running in quick QEMU mode with /dev/vda present and not waiting on USB/installed, stop early
+                if forced_installed.is_none() && attempt >= 4 {
+                    break;
+                }
+            }
+        }
+    }
+
+    run_stage2();
+}
+
+/// Scans attached USB flash drives, ISO/CD-ROMs, Ventoy exFAT/NTFS/FAT32/ext4 partitions,
+/// and disks for `/live/winos-rootfs.sqsh` (either directly on flashed USB/CD-ROM or inside a
+/// `winos*.iso` file stored on a Ventoy flash drive!), mounts SquashFS + OverlayFS, bind-mounts
+/// the Live media to `/boot/live` for the installer, and `switch_root`s cleanly into `/sbin/winos-init`.
+fn try_switch_root_live_media(iso_hint: Option<&str>) -> bool {
+    let _ = fs::create_dir_all("/mnt/live");
+    let _ = fs::create_dir_all("/mnt/ventoy");
+    let _ = fs::create_dir_all("/mnt/ro");
+    let _ = fs::create_dir_all("/mnt/rw");
+    let _ = fs::create_dir_all("/newroot");
+
+    let mut direct_candidates: Vec<String> = Vec::new();
+    let mut ventoy_candidates: Vec<String> = Vec::new();
+
+    if let Ok(entries) = fs::read_dir("/dev") {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with("sr") || name.starts_with("dm-") {
+                direct_candidates.push(format!("/dev/{name}"));
+            } else if name.starts_with("sd") || name.starts_with("vd") {
+                let dev = format!("/dev/{name}");
+                direct_candidates.push(dev.clone());
+                ventoy_candidates.push(dev);
+            } else if name.starts_with("nvme") && name.contains('n') {
+                let dev = format!("/dev/{name}");
+                direct_candidates.push(dev.clone());
+                ventoy_candidates.push(dev);
+            }
+        }
+    }
+    direct_candidates.sort();
+
+    // Pass 1: Direct flashed Live USB (`dd`/Rufus/Etcher), UEFI CD-ROM, or Ventoy dm-linear device
+    for dev in &direct_candidates {
+        let mounted = mount_fs(dev, "/mnt/live", "iso9660", MS_RDONLY, None)
+            || mount_fs(dev, "/mnt/live", "vfat", MS_RDONLY, None)
+            || mount_fs(dev, "/mnt/live", "ext4", MS_RDONLY, None)
+            || mount_fs(dev, "/mnt/live", "exfat", MS_RDONLY, None);
+        if !mounted {
+            continue;
+        }
+        if Path::new("/mnt/live/live/winos-rootfs.sqsh").is_file() {
+            if finish_switch_root_from_live_mount(dev, &format!("Live-носитель {dev}")) {
+                return true;
+            }
+        }
+        let _ = umount_fs("/mnt/live");
+    }
+
+    // Pass 2: Native Ventoy USB / ISO-on-partition loopback mode!
+    // Supports Ventoy's default exFAT as well as NTFS3, FAT32, and ext4 partitions,
+    // searching up to depth 3 for `winos*.iso` (or `winos.iso=...` / `iso-scan/filename=...`).
+    ventoy_candidates.sort_by_key(|d| {
+        let is_usb_or_sd = d.starts_with("/dev/sd") || d.starts_with("/dev/vd");
+        let is_part = d
+            .chars()
+            .last()
+            .map(|c| c.is_ascii_digit())
+            .unwrap_or(false);
+        // Check USB/SATA partitions first (e.g. /dev/sda1 Ventoy exFAT), then whole disks, then NVMe
+        (!is_usb_or_sd, !is_part, d.clone())
+    });
+
+    for dev in &ventoy_candidates {
+        let mounted = mount_fs(dev, "/mnt/ventoy", "exfat", MS_RDONLY, None)
+            || mount_fs(dev, "/mnt/ventoy", "vfat", MS_RDONLY, None)
+            || mount_fs(dev, "/mnt/ventoy", "ntfs3", MS_RDONLY, None)
+            || mount_fs(dev, "/mnt/ventoy", "ext4", MS_RDONLY, None);
+        if !mounted {
+            continue;
+        }
+
+        let mut iso_files: Vec<std::path::PathBuf> = Vec::new();
+        if let Some(hint) = iso_hint {
+            let rel = hint.trim_start_matches('/');
+            let hinted = Path::new("/mnt/ventoy").join(rel);
+            if hinted.is_file() {
+                iso_files.push(hinted);
+            }
+        }
+        collect_iso_candidates(Path::new("/mnt/ventoy"), 0, 3, &mut iso_files);
+
+        // Sort: hinted ISO stays first, then any ISO containing "wili" or legacy "winos" in filename
+        let hinted_first = iso_hint
+            .map(|h| Path::new("/mnt/ventoy").join(h.trim_start_matches('/')));
+        iso_files.sort_by_key(|p| {
+            let is_hint = hinted_first.as_ref().map(|h| h == p).unwrap_or(false);
+            let name_lower = p
+                .file_name()
+                .map(|n| n.to_string_lossy().to_ascii_lowercase())
+                .unwrap_or_default();
+            let is_wili = name_lower.contains("wili") || name_lower.contains("winos");
+            (!is_hint, !is_wili, p.clone())
+        });
+        iso_files.dedup();
+
+        for iso_path in iso_files {
+            let iso_str = iso_path.to_string_lossy().into_owned();
+            let iso_ok = Command::new("/bin/mount")
+                .args(["-t", "iso9660", "-o", "loop,ro", &iso_str, "/mnt/live"])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false);
+            if !iso_ok {
+                continue;
+            }
+
+            if Path::new("/mnt/live/live/winos-rootfs.sqsh").is_file() {
+                let rel = iso_path
+                    .strip_prefix("/mnt/ventoy")
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_else(|_| iso_str.clone());
+                let desc = format!("Ventoy ISO ({dev}:/{rel})");
+                if finish_switch_root_from_live_mount(dev, &desc) {
+                    return true;
+                }
+            }
+            let _ = umount_fs("/mnt/live");
+        }
+
+        let _ = umount_fs("/mnt/ventoy");
+    }
+
+    false
+}
+
+fn collect_iso_candidates(
+    dir: &Path,
+    depth: usize,
+    max_depth: usize,
+    out: &mut Vec<std::path::PathBuf>,
+) {
+    if depth > max_depth {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') {
+            continue;
+        }
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        if meta.is_dir() {
+            let lower = name.to_ascii_lowercase();
+            if matches!(
+                lower.as_str(),
+                "system volume information"
+                    | "$recycle.bin"
+                    | "windows"
+                    | "program files"
+                    | "program files (x86)"
+                    | "efi"
+                    | "ventoy"
+                    | "found.000"
+            ) {
+                continue;
+            }
+            collect_iso_candidates(&path, depth + 1, max_depth, out);
+        } else if meta.is_file() && meta.len() >= 32 * 1024 * 1024 {
+            let lower = name.to_ascii_lowercase();
+            if lower.ends_with(".iso") {
+                out.push(path);
+            }
+        }
+    }
+}
+
+fn finish_switch_root_from_live_mount(backing_dev: &str, desc: &str) -> bool {
+    let sqsh = "/mnt/live/live/winos-rootfs.sqsh";
+    if !Path::new(sqsh).is_file() {
+        return false;
+    }
+
+    let loop_ok = Command::new("/bin/mount")
+        .args(["-t", "squashfs", "-o", "loop,ro", sqsh, "/mnt/ro"])
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    if !loop_ok || !Path::new("/mnt/ro/sbin/winos-init").exists() {
+        let _ = umount_fs("/mnt/ro");
+        return false;
+    }
+
+    if !mount_fs("tmpfs", "/mnt/rw", "tmpfs", 0, None) {
+        let _ = umount_fs("/mnt/ro");
+        return false;
+    }
+    let _ = fs::create_dir_all("/mnt/rw/upper/etc");
+    let _ = fs::create_dir_all("/mnt/rw/work");
+    let _ = fs::write("/mnt/rw/upper/etc/winos-live-dev", format!("{backing_dev}\n"));
+    let _ = fs::write("/mnt/rw/upper/etc/winos-live-source", format!("{desc}\n"));
+
+    if !mount_fs(
+        "overlay",
+        "/newroot",
+        "overlay",
+        0,
+        Some("lowerdir=/mnt/ro,upperdir=/mnt/rw/upper,workdir=/mnt/rw/work"),
+    ) {
+        let _ = umount_fs("/mnt/ro");
+        return false;
+    }
+
+    // Bind-mount the Live USB/ISO root into /newroot/boot/live so winos-installer has
+    // direct access to BOOTX64.EFI, vmlinuz-winos, initramfs, and winos-rootfs.sqsh!
+    let _ = fs::create_dir_all("/newroot/boot/live");
+    let _ = Command::new("/bin/mount")
+        .args(["--bind", "/mnt/live", "/newroot/boot/live"])
+        .status();
+
+    println!("[winos-init] Stage 1: найден {desc} (SquashFS + OverlayFS), переход switch_root...");
+
+    let _ = umount_fs("/proc");
+    let _ = umount_fs("/sys");
+    let _ = umount_fs("/dev");
+
+    let prog = CString::new("/bin/busybox").unwrap();
+    let arg0 = CString::new("switch_root").unwrap();
+    let arg1 = CString::new("/newroot").unwrap();
+    let arg2 = CString::new("/sbin/winos-init").unwrap();
+    let argv = [
+        arg0.as_ptr(),
+        arg1.as_ptr(),
+        arg2.as_ptr(),
+        std::ptr::null(),
+    ];
+    unsafe {
+        libc::execv(prog.as_ptr(), argv.as_ptr());
+    }
+    false
+}
+
+/// Validates that `path` looks like a genuine SquashFS image (`hsqs` magic and >= 4 MiB).
+fn is_valid_squashfs_image(path: &str) -> bool {
+    let Ok(meta) = fs::metadata(path) else {
+        return false;
+    };
+    if !meta.is_file() || meta.len() < 4 * 1024 * 1024 {
+        return false;
+    }
+    let Ok(mut f) = fs::File::open(path) else {
+        return false;
+    };
+    let mut magic = [0u8; 4];
+    use std::io::Read;
+    f.read_exact(&mut magic).is_ok() && (&magic == b"hsqs" || &magic == b"sqsh")
+}
+
+/// Stage-1 boot directly from an installed WiLi OS volume (e.g. 2× NVMe RAID 0 `/dev/md0`):
+/// mounts the ext4 volume, atomically applies any staged OTA update (`winos-rootfs.sqsh.pending`)
+/// with automatic rollback to `winos-rootfs.sqsh.prev` on mount failure, loop-mounts
+/// `/system/winos-rootfs.sqsh` + OverlayFS, records the installed volume path for Stage 2,
+/// and `switch_root`s cleanly into `/sbin/winos-init`.
+fn try_switch_root_installed(dev: &str) -> bool {
+    let _ = fs::create_dir_all("/mnt/installed");
+    let _ = fs::create_dir_all("/mnt/ro");
+    let _ = fs::create_dir_all("/mnt/rw");
+    let _ = fs::create_dir_all("/newroot");
+
+    if !mount_fs(dev, "/mnt/installed", "ext4", 0, None) {
+        return false;
+    }
+
+    let sqsh = "/mnt/installed/system/winos-rootfs.sqsh";
+    let pending = "/mnt/installed/system/winos-rootfs.sqsh.pending";
+    let prev = "/mnt/installed/system/winos-rootfs.sqsh.prev";
+    let failed = "/mnt/installed/system/winos-rootfs.sqsh.failed";
+    let swap_tmp = "/mnt/installed/system/winos-rootfs.sqsh.swap";
+    let pending_meta = "/mnt/installed/system/update-pending.toml";
+    let applied_meta = "/mnt/installed/system/update-applied.toml";
+    let rollback_flag = "/mnt/installed/system/update-rollback.flag";
+
+    // Handle explicit user-requested rollback to previous RootFS slot
+    if Path::new(rollback_flag).is_file() {
+        let _ = fs::remove_file(rollback_flag);
+        if is_valid_squashfs_image(prev) && Path::new(sqsh).is_file() {
+            println!("[winos-init] Stage 1 OTA: запрошен откат на предыдущую версию WiLi OS...");
+            let _ = fs::remove_file(swap_tmp);
+            if fs::rename(sqsh, swap_tmp).is_ok() {
+                if fs::rename(prev, sqsh).is_ok() {
+                    let _ = fs::rename(swap_tmp, prev);
+                    let _ = fs::remove_file(pending_meta);
+                    let _ = fs::remove_file(pending);
+                    println!("[winos-init] Stage 1 OTA: откат слота RootFS выполнен.");
+                } else {
+                    let _ = fs::rename(swap_tmp, sqsh);
+                }
+            }
+        }
+    }
+
+    // Handle staged atomic OTA update (`winos-rootfs.sqsh.pending` -> `winos-rootfs.sqsh`)
+    let mut applied_ota = false;
+    if Path::new(pending).is_file() {
+        if is_valid_squashfs_image(pending) {
+            println!("[winos-init] Stage 1 OTA: обнаружено подготовленное обновление WiLi OS, применяем атомарно...");
+            if Path::new(sqsh).is_file() {
+                let _ = fs::remove_file(prev);
+                if let Err(e) = fs::rename(sqsh, prev) {
+                    println!("[winos-init] Stage 1 OTA: не удалось создать резервную копию .prev: {e}");
+                }
+            }
+            match fs::rename(pending, sqsh) {
+                Ok(()) => {
+                    applied_ota = true;
+                }
+                Err(e) => {
+                    println!("[winos-init] Stage 1 OTA: ошибка активации обновления: {e}");
+                    if !Path::new(sqsh).is_file() && Path::new(prev).is_file() {
+                        let _ = fs::rename(prev, sqsh);
+                    }
+                }
+            }
+        } else {
+            println!("[winos-init] Stage 1 OTA: повреждённый файл обновления — перемещаем в .failed");
+            let _ = fs::remove_file(failed);
+            let _ = fs::rename(pending, failed);
+            let _ = fs::remove_file(pending_meta);
+        }
+    }
+
+    if !Path::new(sqsh).is_file() {
+        let _ = umount_fs("/mnt/installed");
+        return false;
+    }
+
+    // Loop-mount the immutable OS SquashFS image stored right on the installed RAID/NVMe volume
+    let try_mount_sqsh = || -> bool {
+        let ok = Command::new("/bin/mount")
+            .args(["-t", "squashfs", "-o", "loop,ro", sqsh, "/mnt/ro"])
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        ok && Path::new("/mnt/ro/sbin/winos-init").exists()
+    };
+
+    let mut mounted_ok = try_mount_sqsh();
+    if !mounted_ok && Path::new(prev).is_file() {
+        // Automatic fail-safe rollback to the previous known-good RootFS image!
+        println!("[winos-init] Stage 1 OTA: новый образ не смонтировался — автоматический откат на предыдущую версию!");
+        let _ = umount_fs("/mnt/ro");
+        let _ = fs::remove_file(failed);
+        let _ = fs::rename(sqsh, failed);
+        if fs::rename(prev, sqsh).is_ok() {
+            let _ = fs::remove_file(pending_meta);
+            applied_ota = false;
+            mounted_ok = try_mount_sqsh();
+        }
+    }
+
+    if !mounted_ok {
+        let _ = umount_fs("/mnt/ro");
+        let _ = umount_fs("/mnt/installed");
+        return false;
+    }
+
+    if applied_ota {
+        if Path::new(pending_meta).is_file() {
+            let _ = fs::remove_file(applied_meta);
+            let _ = fs::rename(pending_meta, applied_meta);
+        }
+        println!("[winos-init] Stage 1 OTA: обновление WiLi OS успешно применено и проверено!");
+    }
+
+    if !mount_fs("tmpfs", "/mnt/rw", "tmpfs", 0, None) {
+        let _ = umount_fs("/mnt/ro");
+        let _ = umount_fs("/mnt/installed");
+        return false;
+    }
+    let _ = fs::create_dir_all("/mnt/rw/upper/etc");
+    let _ = fs::create_dir_all("/mnt/rw/work");
+    let _ = fs::write("/mnt/rw/upper/etc/winos-installed-dev", format!("{dev}\n"));
+
+    if !mount_fs(
+        "overlay",
+        "/newroot",
+        "overlay",
+        0,
+        Some("lowerdir=/mnt/ro,upperdir=/mnt/rw/upper,workdir=/mnt/rw/work"),
+    ) {
+        let _ = umount_fs("/mnt/ro");
+        let _ = umount_fs("/mnt/installed");
+        return false;
+    }
+
+    // Bind-mount the already-mounted installed RAID/NVMe volume into /newroot/var/lib/winos
+    let _ = fs::create_dir_all("/newroot/var/lib/winos");
+    let _ = Command::new("/bin/mount")
+        .args(["--bind", "/mnt/installed", "/newroot/var/lib/winos"])
+        .status();
+
+    println!(
+        "[winos-init] Stage 1: загрузка с установленного тома {dev} (RAID/NVMe + SquashFS + OverlayFS), переход switch_root..."
+    );
+
+    let _ = umount_fs("/proc");
+    let _ = umount_fs("/sys");
+    let _ = umount_fs("/dev");
+
+    let prog = CString::new("/bin/busybox").unwrap();
+    let arg0 = CString::new("switch_root").unwrap();
+    let arg1 = CString::new("/newroot").unwrap();
+    let arg2 = CString::new("/sbin/winos-init").unwrap();
+    let argv = [
+        arg0.as_ptr(),
+        arg1.as_ptr(),
+        arg2.as_ptr(),
+        std::ptr::null(),
+    ];
+    unsafe {
+        libc::execv(prog.as_ptr(), argv.as_ptr());
+    }
+    false
+}
+
+fn try_switch_root_overlay(dev: &str) -> bool {
+    let _ = fs::create_dir_all("/mnt/ro");
+    let _ = fs::create_dir_all("/mnt/rw");
+    let _ = fs::create_dir_all("/newroot");
+
+    // Mount immutable SquashFS (or ext4 fallback) rootfs
+    let mounted_ro = mount_fs(dev, "/mnt/ro", "squashfs", MS_RDONLY, None)
+        || mount_fs(dev, "/mnt/ro", "ext4", MS_RDONLY, None);
+    if !mounted_ro || !Path::new("/mnt/ro/sbin/winos-init").exists() {
+        let _ = umount_fs("/mnt/ro");
+        return false;
+    }
+
+    if !mount_fs("tmpfs", "/mnt/rw", "tmpfs", 0, None) {
+        return false;
+    }
+    let _ = fs::create_dir_all("/mnt/rw/upper");
+    let _ = fs::create_dir_all("/mnt/rw/work");
+
+    if !mount_fs(
+        "overlay",
+        "/newroot",
+        "overlay",
+        0,
+        Some("lowerdir=/mnt/ro,upperdir=/mnt/rw/upper,workdir=/mnt/rw/work"),
+    ) {
+        return false;
+    }
+
+    println!("[winos-init] Stage 1: смонтирован WiLi OS RootFS (SquashFS + OverlayFS), переход switch_root...");
+
+    // Unmount virtual filesystems so Stage 2 mounts them cleanly inside /newroot
+    let _ = umount_fs("/proc");
+    let _ = umount_fs("/sys");
+    let _ = umount_fs("/dev");
+
+    let prog = CString::new("/bin/busybox").unwrap();
+    let arg0 = CString::new("switch_root").unwrap();
+    let arg1 = CString::new("/newroot").unwrap();
+    let arg2 = CString::new("/sbin/winos-init").unwrap();
+    let argv = [
+        arg0.as_ptr(),
+        arg1.as_ptr(),
+        arg2.as_ptr(),
+        std::ptr::null(),
+    ];
+    unsafe {
+        libc::execv(prog.as_ptr(), argv.as_ptr());
+    }
+    false
+}
+
+fn run_stage2() {
+    // 1. Mount core Linux kernel filesystems
+    mount_fs("proc", "/proc", "proc", 0, None);
+    mount_fs("sysfs", "/sys", "sysfs", 0, None);
+    mount_fs("devtmpfs", "/dev", "devtmpfs", 0, None);
+    mount_fs("devpts", "/dev/pts", "devpts", 0, None);
+    mount_fs("tmpfs", "/dev/shm", "tmpfs", 0, None);
+    mount_fs("tmpfs", "/run", "tmpfs", 0, None);
+    mount_fs("tmpfs", "/tmp", "tmpfs", 0, None);
+    mount_fs(
+        "binfmt_misc",
+        "/proc/sys/fs/binfmt_misc",
+        "binfmt_misc",
+        0,
+        None,
+    );
+    if Path::new("/sys/firmware/efi").exists() {
+        mount_fs(
+            "efivarfs",
+            "/sys/firmware/efi/efivars",
+            "efivarfs",
+            0,
+            None,
+        );
+    }
+
+    // Ensure proper permissions on /tmp, /tmp/fontconfig, and /dev/shm for Wayland + Wine
+    let _ = fs::create_dir_all("/tmp/fontconfig");
+    unsafe {
+        let tmp = CString::new("/tmp").unwrap();
+        let shm = CString::new("/dev/shm").unwrap();
+        libc::chmod(tmp.as_ptr(), 0o1777);
+        libc::chmod(shm.as_ptr(), 0o1777);
+    }
+
+    let kernel_ver = fs::read_to_string("/proc/sys/kernel/osrelease")
+        .map(|s| s.trim().to_string())
+        .unwrap_or_else(|_| "unknown".to_string());
+
+    println!();
+    println!("============================================================");
+    println!("  WiLi OS v0.5 — Standalone Windows-compatible OS (Linux {kernel_ver})");
+    println!("  PID 1 init (winos-init) starting full userspace...");
+    println!("============================================================");
+
+    // 2. Set system hostname & enable mdev hotplug device manager
+    let host = "WiLi-PC";
+    unsafe {
+        libc::sethostname(host.as_ptr() as *const libc::c_char, host.len());
+    }
+    if Path::new("/bin/mdev").exists() {
+        let _ = fs::write("/proc/sys/kernel/hotplug", "/bin/mdev\n");
+        let _ = Command::new("/bin/mdev").arg("-s").status();
+        println!("[winos-init] Менеджер устройств mdev (hotplug) активирован");
+    }
+
+    // 2.5 Coldplug real laptop/PC PCI, ACPI, HID & USB hardware drivers (i915/xe/amdgpu/nouveau/Wi-Fi)
+    //     now that /lib/firmware and /lib/modules are available on the mounted RootFS!
+    coldplug_hardware_modules();
+
+    // 3. Load native WiLi OS Ring 0 kernel modules (winos_nt.ko + binfmt_pe.ko)
+    let winos_nt_loaded = load_kernel_module("/lib/modules/winos/winos_nt.ko");
+    if winos_nt_loaded || Path::new("/dev/winos_nt").exists() {
+        println!("[winos-init] Нативный модуль ядра winos_nt.ko загружен -> /dev/winos_nt (NT Registry + Named Pipes)");
+    } else {
+        println!("[winos-init] Информация: winos_nt.ko не загружен (будет использован user-space fallback)");
+    }
+
+    let binfmt_pe_loaded = load_kernel_module("/lib/modules/winos/binfmt_pe.ko");
+    if binfmt_pe_loaded || Path::new("/sys/module/binfmt_pe").exists() {
+        println!("[winos-init] Нативный загрузчик binfmt_pe.ko активен в ядре (MZ + PE\\0\\0 -> /usr/bin/winos-exec)");
+    } else if register_binfmt_pe() {
+        println!("[winos-init] Формат PE (.exe / MZ) зарегистрирован через binfmt_misc -> /usr/bin/winos-exec");
+    } else {
+        println!("[winos-init] Предупреждение: не удалось зарегистрировать PE-загрузчик в ядре");
+    }
+
+    // 4. Verify kernel /dev/ntsync
+    if Path::new("/dev/ntsync").exists() {
+        println!("[winos-init] Ядерный драйвер /dev/ntsync активен");
+    } else {
+        println!("[winos-init] Предупреждение: /dev/ntsync отсутствует в этом ядре");
+    }
+
+    // 5. Mount persistent C:\ storage disk (already bind-mounted if booted from installed RAID/NVMe!)
+    let winos_root = Path::new("/var/lib/winos");
+    let _ = fs::create_dir_all(winos_root);
+    let installed_dev = fs::read_to_string("/etc/winos-installed-dev")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    let mut installed_user = "User".to_string();
+    if let Some(ref dev) = installed_dev {
+        println!("[winos-init] Активен установленный системный том {dev} -> /var/lib/winos (C:\\)");
+        if let Ok(cfg) = fs::read_to_string("/var/lib/winos/system/winos-install.toml") {
+            for line in cfg.lines() {
+                if let Some(val) = line.strip_prefix("user = ") {
+                    let clean = val.trim().trim_matches('"');
+                    if !clean.is_empty() {
+                        installed_user = clean.to_string();
+                    }
+                } else if let Some(val) = line.strip_prefix("hostname = ") {
+                    let clean = val.trim().trim_matches('"');
+                    if !clean.is_empty() {
+                        unsafe {
+                            libc::sethostname(clean.as_ptr() as *const libc::c_char, clean.len());
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        let drive_c_dev = if Path::new("/etc/winos-stage2").exists() && Path::new("/dev/vdb").exists() {
+            Some("/dev/vdb")
+        } else if !Path::new("/etc/winos-stage2").exists() && Path::new("/dev/vda").exists() {
+            Some("/dev/vda")
+        } else {
+            None
+        };
+
+        if let Some(dev) = drive_c_dev {
+            if mount_fs(dev, "/var/lib/winos", "ext4", 0, None) {
+                println!("[winos-init] Диск {dev} смонтирован как корень WiLi OS (C:\\)");
+            } else {
+                println!("[winos-init] Не удалось смонтировать {dev}, используется tmpfs для C:\\");
+                mount_fs("tmpfs", "/var/lib/winos", "tmpfs", 0, None);
+            }
+        } else {
+            println!("[winos-init] Постоянный диск C:\\ не найден, используется tmpfs");
+            mount_fs("tmpfs", "/var/lib/winos", "tmpfs", 0, None);
+        }
+    }
+
+    // 5.5 Apply persisted user system settings (hostname, ACPI/CPU power profile)
+    if let Ok(cfg) = fs::read_to_string("/var/lib/winos/system/winos-settings.toml") {
+        for line in cfg.lines() {
+            if let Some(val) = line.strip_prefix("hostname = ") {
+                let clean = val.trim().trim_matches('"');
+                if !clean.is_empty() {
+                    unsafe {
+                        libc::sethostname(clean.as_ptr() as *const libc::c_char, clean.len());
+                    }
+                }
+            } else if let Some(val) = line.strip_prefix("power_profile = ") {
+                let prof = val.trim().trim_matches('"');
+                let acpi = match prof {
+                    "power-saver" => "low-power",
+                    "performance" => "performance",
+                    _ => "balanced",
+                };
+                if Path::new("/sys/firmware/acpi/platform_profile").exists() {
+                    let _ = fs::write("/sys/firmware/acpi/platform_profile", format!("{acpi}\n"));
+                }
+            }
+        }
+    }
+
+    // 6. Initialize unified C:\ drive and synchronize Windows drive letters
+    let mut sysroot = WinSysroot::new(winos_root, &installed_user);
+    match sysroot.initialize() {
+        Ok(status) => {
+            println!(
+                "[winos-init] Диск C:\\ готов (casefold={}, Z:\\ скрыт={})",
+                status.casefold_enabled, status.drive_z_hidden
+            );
+            seed_builtin_demos(&status.drive_c);
+        }
+        Err(e) => eprintln!("[winos-init] Ошибка инициализации C:\\: {e}"),
+    }
+
+    if let Ok(drives) = sync_drives(&mut sysroot) {
+        println!("[winos-init] Смонтированные диски:");
+        for d in drives {
+            println!(
+                "             {}:\\ \"{}\" ({:?}) -> {}",
+                d.letter,
+                d.label,
+                d.kind,
+                d.mount_point.display()
+            );
+        }
+    }
+
+    // 7. Bring up networking (loopback + eth0 DHCP via udhcpc in background) & Flatpak/Flathub store
+    bring_up_network();
+    init_flatpak_store();
+
+    // 8. Hardware & Runtime inventory report
+    let has_gpu = Path::new("/dev/dri/card0").exists() || Path::new("/dev/fb0").exists();
+    let has_audio = Path::new("/dev/snd").exists()
+        && fs::read_dir("/dev/snd")
+            .map(|mut rd| rd.next().is_some())
+            .unwrap_or(false);
+    let has_win32 = Path::new("/opt/winos/runtime/bin/wine").exists();
+    let has_flatpak = Path::new("/usr/bin/flatpak").exists();
+    println!(
+        "[winos-init] Подсистемы: GPU={} | Audio={} | Win32(Wine+DXVK+VKD3D)={} | Flatpak(Flathub)={}",
+        if has_gpu { "OK" } else { "--" },
+        if has_audio { "OK" } else { "--" },
+        if has_win32 { "OK" } else { "--" },
+        if has_flatpak { "OK" } else { "--" }
+    );
+
+    // 9. Auto-launch standalone graphical desktop (winos-dwm -> winos-shell) on DRM/KMS or fbdev
+    let cmdline = fs::read_to_string("/proc/cmdline").unwrap_or_default();
+    let nogui = cmdline.contains("winos.nogui");
+    if has_gpu && !nogui && Path::new("/usr/bin/winos-dwm").exists() {
+        launch_graphical_desktop();
+    }
+
+    // 10. Interactive serial/TTY console (always available for diagnostics & CLI)
+    // If kernel cmdline ends with `console=tty0` (real PC monitor+keyboard) while `console=ttyS0`
+    // is also configured, spawn a parallel maintenance shell on `/dev/ttyS0` for serial/QEMU access.
+    spawn_serial_shell_if_needed(&cmdline);
+
+    println!();
+    println!("WiLi OS готова. Команды: `wili update`, `winos doctor`, `winos nt-check`, `winos drives`, `winos inspect`, `winos run`.");
+    println!();
+
+    loop {
+        let shell = if Path::new("/bin/sh").exists() {
+            "/bin/sh"
+        } else {
+            "/bin/busybox"
+        };
+        let mut cmd = Command::new(shell);
+        if shell == "/bin/busybox" {
+            cmd.arg("sh");
+        }
+        cmd.env("WINOS_ROOT", "/var/lib/winos");
+        cmd.env("HOME", "/root");
+        cmd.env("XDG_RUNTIME_DIR", "/run");
+        cmd.env("WAYLAND_DISPLAY", "winos-0");
+        cmd.env("FLATPAK_USER_DIR", "/var/lib/winos/flatpak");
+        cmd.env("SSL_CERT_FILE", "/etc/ssl/certs/ca-certificates.crt");
+        cmd.env("GIO_EXTRA_MODULES", "/usr/lib/x86_64-linux-gnu/gio/modules");
+        cmd.env("PATH", "/opt/winos/runtime/bin:/usr/sbin:/usr/bin:/sbin:/bin");
+        cmd.env("PS1", "C:\\> ");
+        let _ = cmd.status();
+
+        unsafe {
+            while libc::waitpid(-1, std::ptr::null_mut(), libc::WNOHANG) > 0 {}
+        }
+        println!("[winos-init] Сессия консоли завершена, перезапуск (Ctrl+A X в QEMU для выхода)...");
+    }
+}
+
+fn spawn_serial_shell_if_needed(cmdline: &str) {
+    let Some(pos_s0) = cmdline.rfind("console=ttyS0") else {
+        return;
+    };
+    let pos_tty0 = cmdline.rfind("console=tty0");
+    // Only spawn a secondary ttyS0 shell when tty0 owns /dev/console (comes after ttyS0)
+    if !matches!(pos_tty0, Some(p0) if p0 > pos_s0) {
+        return;
+    }
+    if !Path::new("/dev/ttyS0").exists() {
+        return;
+    }
+    std::thread::spawn(|| loop {
+        let Ok(tty) = OpenOptions::new().read(true).write(true).open("/dev/ttyS0") else {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            return;
+        };
+        let Ok(tty_out) = tty.try_clone() else {
+            return;
+        };
+        let Ok(tty_err) = tty.try_clone() else {
+            return;
+        };
+        let _ = fs::write(
+            "/dev/ttyS0",
+            "\n[winos-init] WiLi OS serial console ready (/dev/ttyS0).\n",
+        );
+        let shell = if Path::new("/bin/sh").exists() {
+            "/bin/sh"
+        } else {
+            "/bin/busybox"
+        };
+        let mut cmd = Command::new(shell);
+        if shell == "/bin/busybox" {
+            cmd.arg("sh");
+        }
+        cmd.stdin(Stdio::from(tty))
+            .stdout(Stdio::from(tty_out))
+            .stderr(Stdio::from(tty_err))
+            .env("WINOS_ROOT", "/var/lib/winos")
+            .env("HOME", "/root")
+            .env("XDG_RUNTIME_DIR", "/run")
+            .env("WAYLAND_DISPLAY", "winos-0")
+            .env("FLATPAK_USER_DIR", "/var/lib/winos/flatpak")
+            .env("SSL_CERT_FILE", "/etc/ssl/certs/ca-certificates.crt")
+            .env("GIO_EXTRA_MODULES", "/usr/lib/x86_64-linux-gnu/gio/modules")
+            .env("PATH", "/opt/winos/runtime/bin:/usr/sbin:/usr/bin:/sbin:/bin")
+            .env("PS1", "C:\\> ");
+        let _ = cmd.status();
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    });
+}
+
+fn coldplug_hardware_modules() {
+    let modprobe = if Path::new("/sbin/modprobe").is_file() {
+        "/sbin/modprobe"
+    } else if Path::new("/usr/sbin/modprobe").is_file() {
+        "/usr/sbin/modprobe"
+    } else {
+        return;
+    };
+
+    // 1. Smart NVIDIA 620-open activation: if an NVIDIA GPU (PCI vendor 0x10de, class 0x03*)
+    //    is present, load official `nvidia-drm modeset=1 fbdev=1` first; older pre-Turing GPUs
+    //    that don't bind to nvidia-open automatically fall back to `nouveau` during PCI coldplug!
+    let mut nvidia_gpu_present = false;
+    if let Ok(entries) = fs::read_dir("/sys/bus/pci/devices") {
+        for entry in entries.flatten() {
+            let v = fs::read_to_string(entry.path().join("vendor")).unwrap_or_default();
+            let c = fs::read_to_string(entry.path().join("class")).unwrap_or_default();
+            if v.trim().eq_ignore_ascii_case("0x10de") && c.trim().starts_with("0x03") {
+                nvidia_gpu_present = true;
+                break;
+            }
+        }
+    }
+
+    let mut nvidia_bound = false;
+    if nvidia_gpu_present {
+        let _ = Command::new(modprobe)
+            .args(["-q", "nvidia-drm", "modeset=1", "fbdev=1"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        let _ = Command::new(modprobe)
+            .args(["-q", "nvidia-uvm"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        if let Ok(mut rd) = fs::read_dir("/sys/bus/pci/drivers/nvidia") {
+            nvidia_bound = rd.any(|e| {
+                e.ok()
+                    .map(|x| x.file_name().to_string_lossy().starts_with("0000:"))
+                    .unwrap_or(false)
+            });
+        }
+        if nvidia_bound {
+            println!("[winos-init] GPU NVIDIA 620-open (nvidia-drm modeset=1) активирован");
+        }
+    }
+
+    // 2. Coldplug ALL PCI, ACPI, HID & USB hardware drivers (Intel/AMD/NVIDIA GPU, Wi-Fi,
+    //    Bluetooth, SOF Audio, USB LAN, Webcams, Card Readers, Laptop WMI)
+    let mut aliases: Vec<String> = Vec::new();
+    for bus in ["pci", "acpi", "hid", "usb"] {
+        let dir = format!("/sys/bus/{bus}/devices");
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let p = entry.path();
+            // Don't load nouveau if official NVIDIA 620 driver already bound the GPU
+            if nvidia_bound && bus == "pci" {
+                let v = fs::read_to_string(p.join("vendor")).unwrap_or_default();
+                let c = fs::read_to_string(p.join("class")).unwrap_or_default();
+                if v.trim().eq_ignore_ascii_case("0x10de") && c.trim().starts_with("0x03") {
+                    continue;
+                }
+            }
+            let ma = p.join("modalias");
+            if let Ok(raw) = fs::read_to_string(ma) {
+                let a = raw.trim().to_string();
+                if !a.is_empty() && !aliases.iter().any(|x| x == &a) {
+                    aliases.push(a);
+                }
+            }
+        }
+    }
+
+    if !aliases.is_empty() {
+        let mut cmd = Command::new(modprobe);
+        cmd.args(["-a", "-b", "-q"]);
+        for a in &aliases {
+            cmd.arg(a);
+        }
+        let _ = cmd
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+
+        // Give newly loaded GPU (i915/xe/amdgpu/nvidia/nouveau), Wi-Fi & BT drivers time to probe
+        std::thread::sleep(std::time::Duration::from_millis(450));
+        if Path::new("/bin/mdev").exists() {
+            let _ = Command::new("/bin/mdev").arg("-s").status();
+        }
+        println!(
+            "[winos-init] Автозагрузка драйверов оборудования (GPU/Wi-Fi/BT/Audio/Input): {} modalias",
+            aliases.len()
+        );
+    }
+
+    // Ensure GPU render nodes (/dev/dri/renderD*, /dev/dri/card*, /dev/nvidia*) are world-accessible
+    // so Wine/DXVK/VKD3D and sandboxed Flatpak apps get full hardware Vulkan & OpenGL 3D!
+    if let Ok(entries) = fs::read_dir("/dev/dri") {
+        for entry in entries.flatten() {
+            if let Ok(cs) = CString::new(entry.path().to_string_lossy().as_bytes()) {
+                unsafe {
+                    libc::chmod(cs.as_ptr(), 0o666);
+                }
+            }
+        }
+    }
+    if let Ok(entries) = fs::read_dir("/dev") {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with("nvidia") {
+                if let Ok(cs) = CString::new(entry.path().to_string_lossy().as_bytes()) {
+                    unsafe {
+                        libc::chmod(cs.as_ptr(), 0o666);
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn init_flatpak_store() {
+    let persistent_flatpak = Path::new("/var/lib/winos/flatpak");
+    let _ = fs::create_dir_all(persistent_flatpak);
+    let _ = fs::create_dir_all("/root/.local/share");
+    let _ = fs::create_dir_all("/root/.cache");
+    let _ = fs::create_dir_all("/root/.config");
+
+    let user_link = Path::new("/root/.local/share/flatpak");
+    if !user_link.exists() {
+        let _ = std::os::unix::fs::symlink(persistent_flatpak, user_link);
+    }
+    let sys_link = Path::new("/var/lib/flatpak");
+    if !sys_link.exists() {
+        let _ = std::os::unix::fs::symlink(persistent_flatpak, sys_link);
+    }
+
+    if Path::new("/usr/bin/flatpak").is_file()
+        && Path::new("/etc/winos/flathub.flatpakrepo").is_file()
+    {
+        let ok = Command::new("/usr/bin/flatpak")
+            .args([
+                "--user",
+                "remote-add",
+                "--if-not-exists",
+                "flathub",
+                "/etc/winos/flathub.flatpakrepo",
+            ])
+            .env("HOME", "/root")
+            .env("FLATPAK_USER_DIR", "/var/lib/winos/flatpak")
+            .env("SSL_CERT_FILE", "/etc/ssl/certs/ca-certificates.crt")
+            .env("GIO_EXTRA_MODULES", "/usr/lib/x86_64-linux-gnu/gio/modules")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        if ok {
+            println!("[winos-init] Магазин Flatpak: репозиторий Flathub активирован (/var/lib/winos/flatpak)");
+        }
+    }
+}
+
+fn bring_up_network() {
+    // Unblock Wi-Fi and Bluetooth softkill switches on laptops right away
+    if Path::new("/usr/sbin/rfkill").is_file() {
+        let _ = Command::new("/usr/sbin/rfkill")
+            .args(["unblock", "all"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+
+    // Start standalone System D-Bus + BlueZ Bluetooth daemon for wireless mice/keyboards/audio
+    if Path::new("/usr/bin/dbus-daemon").is_file() {
+        let _ = fs::create_dir_all("/run/dbus");
+        let _ = fs::create_dir_all("/var/lib/bluetooth");
+        let _ = Command::new("/usr/bin/dbus-daemon")
+            .args(["--system", "--fork"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        if Path::new("/usr/sbin/bluetoothd").is_file() {
+            let _ = Command::new("/usr/sbin/bluetoothd")
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn();
+            println!("[winos-init] Bluetooth стек запущен (dbus-daemon + bluetoothd)");
+        }
+    }
+
+    let ip_bin = Path::new("/bin/ip");
+    if !ip_bin.exists() {
+        return;
+    }
+    let _ = Command::new(ip_bin).args(["link", "set", "lo", "up"]).status();
+
+    let Ok(ifaces) = fs::read_dir("/sys/class/net") else {
+        return;
+    };
+    for entry in ifaces.flatten() {
+        let iface = entry.file_name().to_string_lossy().into_owned();
+        if iface == "lo" {
+            continue;
+        }
+        let is_wifi = entry.path().join("wireless").is_dir() || entry.path().join("phy80211").exists();
+        let _ = Command::new(ip_bin).args(["link", "set", &iface, "up"]).status();
+
+        if is_wifi {
+            println!("[winos-init] Wi-Fi интерфейс обнаружен: {iface}");
+            let wpa_conf = Path::new("/var/lib/winos/wpa_supplicant.conf");
+            if wpa_conf.is_file() && Path::new("/usr/sbin/wpa_supplicant").is_file() {
+                let _ = Command::new("/usr/sbin/wpa_supplicant")
+                    .args(["-B", "-i", &iface, "-c", "/var/lib/winos/wpa_supplicant.conf"])
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status();
+                if Path::new("/bin/udhcpc").exists() && Path::new("/etc/udhcpc.script").exists() {
+                    let _ = Command::new("/bin/udhcpc")
+                        .args(["-i", &iface, "-b", "-q", "-s", "/etc/udhcpc.script"])
+                        .stdout(Stdio::null())
+                        .stderr(Stdio::null())
+                        .spawn();
+                }
+                println!("[winos-init] Wi-Fi автоподключение запущено ({iface})");
+            }
+        } else if Path::new("/bin/udhcpc").exists() && Path::new("/etc/udhcpc.script").exists() {
+            let _ = Command::new("/bin/udhcpc")
+                .args(["-i", &iface, "-n", "-q", "-s", "/etc/udhcpc.script"])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn();
+            println!("[winos-init] Сеть: интерфейс {iface} поднят (DHCP udhcpc запущен)");
+        }
+    }
+}
+
+fn launch_graphical_desktop() {
+    // Silence Linux fbcon blinking text cursor immediately before DRM/KMS compositor takes over
+    let _ = fs::write("/sys/class/graphics/fbcon/cursor_blink", "0\n");
+    let _ = fs::write("/proc/sys/kernel/printk", "0 0 0 0\n");
+    let _ = fs::write("/dev/tty0", "\x1b[?25l\x1b[2J\x1b[H");
+
+    let cmdline = fs::read_to_string("/proc/cmdline").unwrap_or_default();
+    let launch_installer = cmdline.contains("winos.installer=1");
+    let log = OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(true)
+        .open("/run/winos-dwm.log");
+
+    let mut cmd = Command::new("/usr/bin/winos-dwm");
+    cmd.arg("--socket").arg("winos-0");
+    let client_bin = if launch_installer && Path::new("/usr/bin/winos-installer").exists() {
+        "/usr/bin/winos-installer"
+    } else if Path::new("/usr/bin/winos-shell").exists() {
+        "/usr/bin/winos-shell"
+    } else {
+        ""
+    };
+    if !client_bin.is_empty() {
+        cmd.arg("--exec").arg(client_bin);
+    }
+    cmd.env("XDG_RUNTIME_DIR", "/run");
+    cmd.env("HOME", "/root");
+    cmd.env("WINOS_ROOT", "/var/lib/winos");
+    cmd.env("FLATPAK_USER_DIR", "/var/lib/winos/flatpak");
+    cmd.env("SSL_CERT_FILE", "/etc/ssl/certs/ca-certificates.crt");
+    cmd.env("GIO_EXTRA_MODULES", "/usr/lib/x86_64-linux-gnu/gio/modules");
+    cmd.env("PATH", "/opt/winos/runtime/bin:/usr/sbin:/usr/bin:/sbin:/bin");
+    cmd.env("FONTCONFIG_FILE", "/etc/fonts/fonts.conf");
+    cmd.env(
+        "VK_ICD_FILENAMES",
+        "/usr/share/vulkan/icd.d/nvidia_icd.json:\
+         /usr/share/vulkan/icd.d/intel_icd.json:\
+         /usr/share/vulkan/icd.d/intel_hasvk_icd.json:\
+         /usr/share/vulkan/icd.d/radeon_icd.json:\
+         /usr/share/vulkan/icd.d/nouveau_icd.json:\
+         /usr/share/vulkan/icd.d/virtio_icd.json:\
+         /usr/share/vulkan/icd.d/lvp_icd.json",
+    );
+
+    if let Ok(file) = log {
+        if let Ok(file_err) = file.try_clone() {
+            cmd.stdout(Stdio::from(file));
+            cmd.stderr(Stdio::from(file_err));
+        }
+    }
+
+    match cmd.spawn() {
+        Ok(child) => {
+            println!(
+                "[winos-init] Графическая сессия запущена: winos-dwm (PID {}) -> winos-shell (WAYLAND_DISPLAY=winos-0)",
+                child.id()
+            );
+        }
+        Err(e) => {
+            eprintln!("[winos-init] Не удалось запустить winos-dwm: {e}");
+        }
+    }
+}
+
+fn mount_fs(
+    source: &str,
+    target: &str,
+    fstype: &str,
+    flags: libc::c_ulong,
+    data: Option<&str>,
+) -> bool {
+    let _ = fs::create_dir_all(target);
+    let Ok(c_src) = CString::new(source) else { return false };
+    let Ok(c_tgt) = CString::new(target) else { return false };
+    let Ok(c_fs) = CString::new(fstype) else { return false };
+    let c_data = data.and_then(|d| CString::new(d).ok());
+
+    let rc = unsafe {
+        libc::mount(
+            c_src.as_ptr(),
+            c_tgt.as_ptr(),
+            c_fs.as_ptr(),
+            flags,
+            c_data
+                .as_ref()
+                .map(|c| c.as_ptr() as *const libc::c_void)
+                .unwrap_or(std::ptr::null()),
+        )
+    };
+    rc == 0
+}
+
+fn umount_fs(target: &str) -> bool {
+    let Ok(c_tgt) = CString::new(target) else { return false };
+    unsafe { libc::umount2(c_tgt.as_ptr(), 0) == 0 }
+}
+
+fn load_kernel_module(path: &str) -> bool {
+    let mod_path = Path::new(path);
+    if !mod_path.is_file() {
+        return false;
+    }
+
+    if let Ok(file) = fs::File::open(mod_path) {
+        let empty = CString::new("").unwrap();
+        let rc = unsafe {
+            libc::syscall(
+                libc::SYS_finit_module,
+                file.as_raw_fd(),
+                empty.as_ptr(),
+                0 as libc::c_int,
+            )
+        };
+        if rc == 0 {
+            return true;
+        }
+    }
+
+    if Path::new("/bin/insmod").exists() {
+        if let Ok(status) = Command::new("/bin/insmod").arg(path).status() {
+            return status.success();
+        }
+    }
+    false
+}
+
+fn register_binfmt_pe() -> bool {
+    let reg = Path::new("/proc/sys/fs/binfmt_misc/register");
+    if !reg.exists() {
+        return false;
+    }
+    if Path::new("/proc/sys/fs/binfmt_misc/WiLiOS-PE").exists() {
+        return true;
+    }
+    fs::write(reg, BINFMT_PE_RULE).is_ok()
+}
+
+fn seed_builtin_demos(drive_c: &Path) {
+    // Seed required mingw support DLLs (zlib1.dll) into C:\Windows\System32 & SysWOW64 for Wine 10
+    let dll_pairs = [
+        (
+            "/usr/x86_64-w64-mingw32/lib/zlib1.dll",
+            drive_c.join("Windows/System32/zlib1.dll"),
+        ),
+        (
+            "/usr/i686-w64-mingw32/lib/zlib1.dll",
+            drive_c.join("Windows/SysWOW64/zlib1.dll"),
+        ),
+    ];
+    for (src, dst) in dll_pairs {
+        if Path::new(src).is_file() && !dst.exists() {
+            let _ = fs::copy(src, dst);
+        }
+    }
+
+    let demo_src = Path::new("/usr/share/winos/demos");
+    let Ok(entries) = fs::read_dir(demo_src) else {
+        return;
+    };
+    let dest_dir = drive_c.join("Program Files");
+    for entry in entries.flatten() {
+        let src = entry.path();
+        if !src.is_file() {
+            continue;
+        }
+        let dst = dest_dir.join(entry.file_name());
+        if !dst.exists() {
+            let _ = fs::copy(&src, &dst);
+        }
+    }
+}
+
+/// Разделы с заданным GPT-именем (PARTNAME в uevent).
+fn partitions_named(name: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Ok(entries) = fs::read_dir("/sys/class/block") {
+        for e in entries.flatten() {
+            let uevent = fs::read_to_string(e.path().join("uevent")).unwrap_or_default();
+            if uevent.lines().any(|l| l.strip_prefix("PARTNAME=") == Some(name)) {
+                out.push(format!("/dev/{}", e.file_name().to_string_lossy()));
+            }
+        }
+    }
+    out.sort();
+    out
+}

@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+BUILD_DIR="${ROOT_DIR}/build"
+KERNEL_VERSION="${KERNEL_VERSION:-7.3.8}"
+KERNEL_MAJOR="${KERNEL_VERSION%%.*}"
+TARBALL="linux-${KERNEL_VERSION}.tar.xz"
+URL="https://cdn.kernel.org/pub/linux/kernel/v${KERNEL_MAJOR}.x/${TARBALL}"
+SRC_DIR="${BUILD_DIR}/linux-${KERNEL_VERSION}"
+OUT_KERNEL="${BUILD_DIR}/vmlinuz-winos"
+
+mkdir -p "${BUILD_DIR}"
+
+if [[ ! -f "${BUILD_DIR}/${TARBALL}" ]]; then
+    echo "[1/4] Downloading latest stable Linux ${KERNEL_VERSION} from kernel.org..."
+    curl -fL --progress-bar "${URL}" -o "${BUILD_DIR}/${TARBALL}"
+fi
+
+if [[ ! -d "${SRC_DIR}" ]]; then
+    echo "[2/4] Extracting ${TARBALL}..."
+    tar -xf "${BUILD_DIR}/${TARBALL}" -C "${BUILD_DIR}"
+fi
+
+echo "[3/4] Configuring and compiling WiLi OS kernel ${KERNEL_VERSION} (NTSYNC + casefold + DRM/KMS + VirtIO + 1000Hz)..."
+cd "${SRC_DIR}"
+if [[ ! -f .config ]]; then
+    make x86_64_defconfig
+fi
+scripts/kconfig/merge_config.sh -m .config "${ROOT_DIR}/os-builder/config/winos-kernel.fragment"
+scripts/config --disable WERROR
+make olddefconfig
+make -j"$(nproc)" KCFLAGS="-Wno-unterminated-string-initialization" bzImage modules
+
+cp arch/x86/boot/bzImage "${OUT_KERNEL}"
+
+echo "[4/4] Building WiLi OS native kernel modules (binfmt_pe.ko + winos_nt.ko) against WiLi OS kernel..."
+mkdir -p "${BUILD_DIR}/modules"
+make -C "${ROOT_DIR}/kernel/binfmt_pe" KDIR="${SRC_DIR}" clean all
+cp "${ROOT_DIR}/kernel/binfmt_pe/binfmt_pe.ko" "${BUILD_DIR}/modules/"
+make -C "${ROOT_DIR}/kernel/winos_nt" KDIR="${SRC_DIR}" clean all
+cp "${ROOT_DIR}/kernel/winos_nt/winos_nt.ko" "${BUILD_DIR}/modules/"
+
+echo "[5/5] Installing stripped kernel modules + NVIDIA 620-open + depmod..."
+MOD_STAGE="${BUILD_DIR}/kernel-modules"
+rm -rf "${MOD_STAGE}"
+make -C "${SRC_DIR}" INSTALL_MOD_PATH="${MOD_STAGE}" INSTALL_MOD_STRIP=1 modules_install
+
+NV_SRC_DIR="$(ls -d "${BUILD_DIR}/extra-drivers/usr/src/nvidia-"* 2>/dev/null | head -n 1 || true)"
+if [[ -n "${NV_SRC_DIR}" && -d "${NV_SRC_DIR}" ]]; then
+    echo "  + Compiling official NVIDIA open kernel modules from ${NV_SRC_DIR}..."
+    NV_WORK="${BUILD_DIR}/nvidia-open-build"
+    rm -rf "${NV_WORK}"
+    cp -a "${NV_SRC_DIR}" "${NV_WORK}"
+    make -C "${NV_WORK}" -j"$(nproc)" \
+        SYSSRC="${SRC_DIR}" \
+        SYSOUT="${SRC_DIR}" \
+        IGNORE_CC_MISMATCH=1 \
+        modules
+    mkdir -p "${MOD_STAGE}/lib/modules/${KERNEL_VERSION}/extra/nvidia"
+    for ko in "${NV_WORK}"/*.ko; do
+        [[ -f "$ko" ]] || continue
+        strip --strip-debug "$ko" || true
+        cp "$ko" "${MOD_STAGE}/lib/modules/${KERNEL_VERSION}/extra/nvidia/"
+    done
+fi
+depmod -b "${MOD_STAGE}" "${KERNEL_VERSION}"
+
+echo "Built standalone WiLi OS kernel + native modules + NVIDIA open:"
+ls -lh "${OUT_KERNEL}" "${BUILD_DIR}/modules/"*.ko "${MOD_STAGE}/lib/modules/${KERNEL_VERSION}/extra/nvidia/"*.ko 2>/dev/null || true

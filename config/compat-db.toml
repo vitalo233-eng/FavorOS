@@ -1,0 +1,72 @@
+# WiLi OS Compatibility Database
+# Автоматические правила совместимости для бесшовного запуска Windows-приложений
+# без ручных настроек Wine / winetricks.
+
+[defaults]
+windows_version = "win11"
+use_ntsync = true
+use_wayland = true
+enable_dxvk = true
+enable_vkd3d = true
+large_address_aware = true
+shader_cache = true
+
+# Правила для конкретных приложений (совпадение по имени исполняемого файла или шаблону).
+[[app]]
+name = "Legacy DirectX 9 32-bit Installer/Game"
+match_exe = ["setup_dx9.exe", "dxdiag.exe"]
+windows_version = "win7"
+graphics_backend = "dxvk"
+dll_overrides = { d3d9 = "native,builtin", d3dcompiler_43 = "native,builtin" }
+
+[[app]]
+name = "Modern DirectX 12 Applications"
+match_imports = ["d3d12.dll"]
+windows_version = "win11"
+graphics_backend = "vkd3d"
+dll_overrides = { d3d12 = "native,builtin", d3d12core = "native,builtin", dxgi = "native,builtin" }
+env = { VKD3D_CONFIG = "dxr11,force_static_cbv", VKD3D_FEATURE_LEVEL = "12_2" }
+
+[[app]]
+name = "DirectX 10/11 Applications"
+match_imports = ["d3d11.dll", "d3d10.dll", "d3d10_1.dll"]
+windows_version = "win10"
+graphics_backend = "dxvk"
+dll_overrides = { d3d11 = "native,builtin", d3d10core = "native,builtin", dxgi = "native,builtin" }
+env = { DXVK_STATE_CACHE = "1", DXVK_LOG_LEVEL = "warn" }
+
+[[app]]
+name = "DirectX 8/9 Applications"
+match_imports = ["d3d9.dll", "d3d8.dll"]
+graphics_backend = "dxvk"
+dll_overrides = { d3d9 = "native,builtin", d3d8 = "native,builtin" }
+
+[[app]]
+name = "Electron / Chromium / WebView2 Applications"
+match_imports = ["webview2loader.dll", "libcef.dll"]
+windows_version = "win11"
+env = { WINOS_GPU_SANDBOX_COMPAT = "1" }
+extra_args = ["--no-sandbox"]
+
+[[app]]
+name = "Adobe / Creative Media Foundation Apps"
+match_imports = ["mfplat.dll", "mfreadwrite.dll"]
+dll_overrides = { mfplat = "native,builtin", mfreadwrite = "native,builtin" }
+required_runtimes = ["media-foundation"]
+
+[[app]]
+name = ".NET Framework / CLR Applications"
+match_imports = ["mscoree.dll"]
+required_runtimes = ["dotnet-mono"]
+
+[[app]]
+name = "Visual C++ 2015-2022 Runtime Apps"
+match_imports = ["vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll"]
+required_runtimes = ["vcredist-2022"]
+dll_overrides = { vcruntime140 = "native,builtin", vcruntime140_1 = "native,builtin", msvcp140 = "native,builtin", ucrtbase = "native,builtin" }
+
+[[app]]
+name = "Visual C++ 2013 Runtime Apps"
+match_imports = ["msvcr120.dll", "msvcp120.dll"]
+required_runtimes = ["vcredist-2013"]
+dll_overrides = { msvcr120 = "native,builtin", msvcp120 = "native,builtin" }

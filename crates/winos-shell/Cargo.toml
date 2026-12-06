@@ -1,0 +1,24 @@
+[package]
+name = "winos-shell"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "winos-shell"
+path = "src/main.rs"
+
+[dependencies]
+iced.workspace = true
+chrono.workspace = true
+libc.workspace = true
+png = "0.18"
+winos-pe.workspace = true
+winos-compat.workspace = true
+winos-sysroot.workspace = true
+winos-volumed.workspace = true
+winos-exec.workspace = true
+winos-nt.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

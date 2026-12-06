@@ -1,0 +1,368 @@
+//! Zero-configuration execution planner and failure diagnostics for WiLi OS.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use thiserror::Error;
+use winos_compat::{CompatDb, LaunchProfile};
+use winos_pe::PeInfo;
+use winos_sysroot::{extract_lnk_target_hint, WinSysroot};
+
+#[derive(Debug, Error)]
+pub enum ExecError {
+    #[error("I/O error: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("PE analysis failed: {0}")]
+    Pe(#[from] winos_pe::PeError),
+    #[error("compat database error: {0}")]
+    Compat(#[from] winos_compat::CompatError),
+    #[error("sysroot error: {0}")]
+    Sysroot(#[from] winos_sysroot::SysrootError),
+    #[error("target file not found: {0}")]
+    TargetNotFound(PathBuf),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TargetKind {
+    Executable,
+    MsiInstaller,
+    BatchScript,
+    Shortcut,
+}
+
+#[derive(Debug, Clone)]
+pub struct KernelCapabilities {
+    pub has_ntsync_device: bool,
+    pub has_winos_nt: bool,
+    pub has_binfmt_pe_kmod: bool,
+    pub has_kvm: bool,
+    pub has_dri_gpu: bool,
+    pub has_binfmt_misc: bool,
+    pub has_wayland_session: bool,
+}
+
+impl KernelCapabilities {
+    pub fn detect() -> Self {
+        Self {
+            has_ntsync_device: Path::new("/dev/ntsync").exists(),
+            has_winos_nt: Path::new("/dev/winos_nt").exists(),
+            has_binfmt_pe_kmod: Path::new("/sys/module/binfmt_pe").exists(),
+            has_kvm: Path::new("/dev/kvm").exists(),
+            has_dri_gpu: Path::new("/dev/dri/renderD128").exists()
+                || Path::new("/dev/dri/card0").exists()
+                || Path::new("/dev/dri/card1").exists(),
+            has_binfmt_misc: Path::new("/proc/sys/fs/binfmt_misc/status").exists(),
+            has_wayland_session: std::env::var_os("WAYLAND_DISPLAY").is_some(),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ExecutionPlan {
+    pub target_kind: TargetKind,
+    pub resolved_linux_path: PathBuf,
+    pub windows_path: Option<String>,
+    pub runtime_binary: Option<PathBuf>,
+    pub argv: Vec<String>,
+    pub env: BTreeMap<String, String>,
+    pub profile: Option<LaunchProfile>,
+    pub ntsync_active: bool,
+    pub wayland_active: bool,
+}
+
+/// Locates the hidden Win32 engine binary, prioritizing the bundled WiLi OS runtime.
+pub fn find_runtime_binary(sysroot: &WinSysroot) -> Option<PathBuf> {
+    let candidates = [
+        sysroot.runtime_dir().join("bin/wine"),
+        sysroot.runtime_dir().join("bin/wine64"),
+        PathBuf::from("/opt/winos/runtime/bin/wine"),
+        PathBuf::from("/usr/lib/winos/runtime/bin/wine"),
+    ];
+    for c in candidates {
+        if c.is_file() {
+            return Some(c);
+        }
+    }
+    if let Ok(path_var) = std::env::var("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            for bin in ["wine", "wine64"] {
+                let p = dir.join(bin);
+                if p.is_file() {
+                    return Some(p);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Resolves a user-supplied target (Windows path, `.lnk`, `.msi`, `.bat`, or `.exe`)
+/// and synthesizes the complete `ExecutionPlan`.
+pub fn build_execution_plan(
+    sysroot: &WinSysroot,
+    raw_target: &str,
+    user_args: &[String],
+    caps: &KernelCapabilities,
+) -> Result<ExecutionPlan, ExecError> {
+    // Resolve Windows-style path (e.g. `C:\Program Files\App\app.exe`) or Linux path.
+    let mut target_path = if looks_like_windows_path(raw_target) {
+        sysroot.win_to_linux(raw_target)?
+    } else {
+        PathBuf::from(raw_target)
+    };
+
+    if !target_path.exists() {
+        return Err(ExecError::TargetNotFound(target_path));
+    }
+
+    let mut target_kind = classify_target(&target_path);
+
+    // If it's a `.lnk` shortcut, try resolving its target transparently.
+    if target_kind == TargetKind::Shortcut {
+        if let Ok(bytes) = fs::read(&target_path) {
+            if let Some(hint) = extract_lnk_target_hint(&bytes) {
+                if let Ok(resolved) = sysroot.win_to_linux(&hint) {
+                    if resolved.exists() {
+                        target_path = resolved;
+                        target_kind = classify_target(&target_path);
+                    }
+                }
+            }
+        }
+    }
+
+    let windows_path = sysroot.linux_to_win(&target_path);
+    let runtime_binary = find_runtime_binary(sysroot);
+
+    let db = CompatDb::load_from_path_or_default(sysroot.compat_db_path())?;
+    let exe_name = target_path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("app.exe");
+
+    let profile = if target_kind == TargetKind::Executable {
+        let pe = PeInfo::from_file(&target_path)?;
+        Some(db.build_profile(exe_name, &pe))
+    } else {
+        None
+    };
+
+    let mut env = BTreeMap::new();
+    env.insert(
+        "WINEPREFIX".into(),
+        sysroot.root_dir().to_string_lossy().into_owned(),
+    );
+    env.insert("WINEARCH".into(), "win64".into());
+    env.insert("WINEDEBUG".into(), "-all,err+module,err+vulkan".into());
+    env.insert(
+        "DXVK_STATE_CACHE_PATH".into(),
+        sysroot.shader_cache_dir().to_string_lossy().into_owned(),
+    );
+    env.insert(
+        "VKD3D_SHADER_CACHE_PATH".into(),
+        sysroot.shader_cache_dir().to_string_lossy().into_owned(),
+    );
+
+    let mut ntsync_active = false;
+    let mut wayland_active = false;
+    let mut argv = Vec::new();
+
+    if let Some(ref prof) = profile {
+        for (k, v) in &prof.env {
+            env.insert(k.clone(), v.clone());
+        }
+        if let Some(overrides) = prof.formatted_dll_overrides() {
+            env.insert("WINEDLLOVERRIDES".into(), overrides);
+        }
+        ntsync_active = prof.use_ntsync && caps.has_ntsync_device;
+        if ntsync_active {
+            env.insert("WINENTSYNC".into(), "1".into());
+        } else {
+            env.remove("WINENTSYNC");
+        }
+        wayland_active = prof.use_wayland && caps.has_wayland_session;
+        if wayland_active {
+            // Signal Wine's Wayland driver by unsetting legacy X11 DISPLAY when Wayland is active.
+            env.insert("WINOS_GRAPHICS_DRIVER".into(), "wayland".into());
+        }
+    } else if caps.has_ntsync_device {
+        ntsync_active = true;
+        env.insert("WINENTSYNC".into(), "1".into());
+    }
+
+    let target_arg = windows_path
+        .clone()
+        .unwrap_or_else(|| target_path.to_string_lossy().into_owned());
+
+    match target_kind {
+        TargetKind::Executable => {
+            argv.push(target_arg);
+            if let Some(ref prof) = profile {
+                argv.extend(prof.extra_args.clone());
+            }
+            argv.extend(user_args.iter().cloned());
+        }
+        TargetKind::MsiInstaller => {
+            argv.push("msiexec".into());
+            argv.push("/i".into());
+            argv.push(target_arg);
+            argv.extend(user_args.iter().cloned());
+        }
+        TargetKind::BatchScript => {
+            argv.push("cmd".into());
+            argv.push("/c".into());
+            argv.push(target_arg);
+            argv.extend(user_args.iter().cloned());
+        }
+        TargetKind::Shortcut => {
+            argv.push("start".into());
+            argv.push(target_arg);
+        }
+    }
+
+    Ok(ExecutionPlan {
+        target_kind,
+        resolved_linux_path: target_path,
+        windows_path,
+        runtime_binary,
+        argv,
+        env,
+        profile,
+        ntsync_active,
+        wayland_active,
+    })
+}
+
+/// Inspects captured stderr from a failed Windows process and produces a clear diagnosis.
+pub fn diagnose_failure(stderr: &str) -> Vec<String> {
+    let mut hints = Vec::new();
+    for line in stderr.lines() {
+        if let Some(idx) = line.find("import_dll Library ") {
+            let rest = &line[idx + "import_dll Library ".len()..];
+            if let Some(dll) = rest.split_whitespace().next() {
+                hints.push(format!(
+                    "Отсутствует системная библиотека {dll} — требуется добавить её в базовый слой C:\\Windows\\System32 или правило compat-db.toml"
+                ));
+            }
+        } else if line.contains("vulkan") && (line.contains("Failed") || line.contains("err:")) {
+            hints.push(
+                "Ошибка инициализации Vulkan (DXVK/VKD3D) — проверьте драйвер GPU (/dev/dri) и наличие Vulkan ICD".to_string(),
+            );
+        } else if line.contains("mscoree") || line.contains("CLR") {
+            hints.push(
+                "Приложению требуется .NET / Wine Mono runtime в образе WiLi OS".to_string(),
+            );
+        }
+    }
+    hints.sort();
+    hints.dedup();
+    hints
+}
+
+fn looks_like_windows_path(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':'
+}
+
+fn classify_target(path: &Path) -> TargetKind {
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase());
+    match ext.as_deref() {
+        Some("msi") => TargetKind::MsiInstaller,
+        Some("bat") | Some("cmd") => TargetKind::BatchScript,
+        Some("lnk") => TargetKind::Shortcut,
+        _ => TargetKind::Executable,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use winos_compat::GraphicsBackend;
+    use winos_pe::builder::PeBuilder;
+
+    #[test]
+    fn builds_zero_config_plan_from_windows_path() {
+        let tmp = tempfile::tempdir().unwrap();
+        let sys = WinSysroot::new(tmp.path().join("winos"), "User");
+        sys.initialize().unwrap();
+
+        let game_dir = sys.drive_c().join("Program Files/TestGame");
+        fs::create_dir_all(&game_dir).unwrap();
+        let exe_path = game_dir.join("Game.exe");
+        let pe_bytes = PeBuilder::new_x64_gui()
+            .add_import("d3d11.dll", &["D3D11CreateDevice"])
+            .add_import("vcruntime140.dll", &["__C_specific_handler"])
+            .build();
+        fs::write(&exe_path, pe_bytes).unwrap();
+
+        let caps = KernelCapabilities {
+            has_ntsync_device: true,
+            has_winos_nt: true,
+            has_binfmt_pe_kmod: true,
+            has_kvm: true,
+            has_dri_gpu: true,
+            has_binfmt_misc: true,
+            has_wayland_session: true,
+        };
+
+        // Pass mixed-case Windows path directly!
+        let plan = build_execution_plan(
+            &sys,
+            r"C:\program files\testgame\GAME.EXE",
+            &["--fullscreen".into()],
+            &caps,
+        )
+        .unwrap();
+
+        assert_eq!(plan.target_kind, TargetKind::Executable);
+        assert_eq!(plan.resolved_linux_path, exe_path);
+        assert_eq!(
+            plan.windows_path.as_deref(),
+            Some(r"C:\Program Files\TestGame\Game.exe")
+        );
+        assert!(plan.ntsync_active);
+        assert!(plan.wayland_active);
+        let prof = plan.profile.unwrap();
+        assert_eq!(prof.graphics_backend, GraphicsBackend::Dxvk);
+        assert_eq!(
+            plan.argv,
+            vec![r"C:\Program Files\TestGame\Game.exe", "--fullscreen"]
+        );
+    }
+
+    #[test]
+    fn wraps_msi_installers_automatically() {
+        let tmp = tempfile::tempdir().unwrap();
+        let sys = WinSysroot::new(tmp.path().join("winos"), "User");
+        sys.initialize().unwrap();
+
+        let msi = sys.drive_c().join("Users/User/Downloads/setup.msi");
+        fs::write(&msi, b"MSI_DUMMY").unwrap();
+
+        let caps = KernelCapabilities {
+            has_ntsync_device: true,
+            has_winos_nt: false,
+            has_binfmt_pe_kmod: false,
+            has_kvm: false,
+            has_dri_gpu: false,
+            has_binfmt_misc: false,
+            has_wayland_session: false,
+        };
+
+        let plan = build_execution_plan(&sys, msi.to_str().unwrap(), &[], &caps).unwrap();
+        assert_eq!(plan.target_kind, TargetKind::MsiInstaller);
+        assert_eq!(plan.argv[0], "msiexec");
+        assert_eq!(plan.argv[1], "/i");
+    }
+
+    #[test]
+    fn diagnoses_missing_dll_from_stderr() {
+        let stderr = "0024:err:module:import_dll Library MSVCP140_1.dll (which is needed by L\"C:\\\\app.exe\") not found\n";
+        let hints = diagnose_failure(stderr);
+        assert_eq!(hints.len(), 1);
+        assert!(hints[0].contains("MSVCP140_1.dll"));
+    }
+}

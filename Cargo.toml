@@ -1,0 +1,35 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/winos-pe",
+    "crates/winos-compat",
+    "crates/winos-sysroot",
+    "crates/winos-volumed",
+    "crates/winos-exec",
+    "crates/winos-init",
+    "crates/winos-nt",
+    "crates/winos-dwm",
+    "crates/winos-shell",
+    "crates/winos-installer",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+libc = "0.2"
+clap = { version = "4", features = ["derive"] }
+tempfile = "3"
+iced = { version = "0.14", features = ["wgpu", "tiny-skia", "image", "svg", "canvas", "smol"] }
+chrono = "0.4"
+winos-pe = { path = "crates/winos-pe" }
+winos-compat = { path = "crates/winos-compat" }
+winos-sysroot = { path = "crates/winos-sysroot" }
+winos-volumed = { path = "crates/winos-volumed" }
+winos-exec = { path = "crates/winos-exec" }
+winos-nt = { path = "crates/winos-nt" }

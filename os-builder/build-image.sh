@@ -1,0 +1,525 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Builds complete standalone WiLi OS v0.5 images:
+#   1. build/winos-initramfs.cpio.gz  — Tiny Stage-1 boot initramfs (switch_root -> SquashFS+OverlayFS)
+#   2. build/winos-rootfs.sqsh        — Complete immutable OS userspace (winos-init, winos, winos-dwm,
+#                                       winos-shell, winos_nt.ko, binfmt_pe.ko, Wine 10.0, DXVK 2.6,
+#                                       VKD3D, Vulkan ICDs, DejaVu fonts, busybox mdev/udhcpc)
+#   3. build/drive_c.img              — Persistent 512M ext4 Drive C:\ with kernel casefold
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+BUILD_DIR="${ROOT_DIR}/build"
+INITRAMFS_DIR="${BUILD_DIR}/initramfs-root"
+ROOTFS_DIR="${BUILD_DIR}/rootfs-staging"
+WIN32_STAGE="${BUILD_DIR}/win32-runtime"
+EXTRA_DRIVERS="${BUILD_DIR}/extra-drivers"
+INITRAMFS_IMG="${BUILD_DIR}/winos-initramfs.cpio.gz"
+ROOTFS_SQSH="${BUILD_DIR}/winos-rootfs.sqsh"
+DRIVE_C_IMG="${BUILD_DIR}/drive_c.img"
+
+export PATH="${HOME}/.cargo/bin:${PATH}"
+
+copy_deps() {
+    local dest_root="$1"
+    shift
+    for bin in "$@"; do
+        [[ -f "$bin" ]] || continue
+        ldd "$bin" 2>/dev/null | awk '{
+            for (i=1; i<=NF; i++) {
+                if ($i ~ /^\//) print $i;
+            }
+        }' | sort -u | while read -r lib; do
+            if [[ -f "$lib" ]]; then
+                local dest_dir="${dest_root}$(dirname "$lib")"
+                mkdir -p "$dest_dir"
+                if [[ ! -f "${dest_root}${lib}" ]]; then
+                    cp -L "$lib" "${dest_root}${lib}"
+                fi
+            fi
+        done
+    done
+}
+
+echo "[1/5] Building WiLi OS Rust binaries (release)..."
+cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" \
+    -p winos-exec -p winos-init -p winos-dwm -p winos-shell -p winos-installer
+
+WINOS_BIN="${ROOT_DIR}/target/release/winos"
+INIT_BIN="${ROOT_DIR}/target/release/winos-init"
+DWM_BIN="${ROOT_DIR}/target/release/winos-dwm"
+SHELL_BIN="${ROOT_DIR}/target/release/winos-shell"
+INSTALLER_BIN="${ROOT_DIR}/target/release/winos-installer"
+BUSYBOX_BIN="$(which busybox)"
+MDADM_BIN="$(which mdadm)"
+SFDISK_BIN="$(which sfdisk)"
+MKFS_VFAT_BIN="$(which mkfs.vfat)"
+MKFS_EXT4_BIN="$(which mkfs.ext4)"
+BLKID_BIN="$(which blkid)"
+EFIBOOTMGR_BIN="$(which efibootmgr 2>/dev/null || true)"
+
+echo "[2/5] Assembling Stage-1 early-boot initramfs (with mdadm RAID auto-assembly + Live USB/ISO)..."
+rm -rf "${INITRAMFS_DIR}"
+mkdir -p "${INITRAMFS_DIR}"/{bin,sbin,etc,proc,sys,dev,run,tmp,mnt/ro,mnt/rw,mnt/installed,mnt/live,newroot,lib,lib64}
+
+cp "${INIT_BIN}" "${INITRAMFS_DIR}/init"
+chmod 0755 "${INITRAMFS_DIR}/init"
+cp "${BUSYBOX_BIN}" "${INITRAMFS_DIR}/bin/busybox"
+chmod 0755 "${INITRAMFS_DIR}/bin/busybox"
+for applet in sh switch_root mount umount losetup ls cat mkdir mdev insmod poweroff reboot; do
+    ln -sf busybox "${INITRAMFS_DIR}/bin/${applet}"
+done
+if [[ -f "${MDADM_BIN}" ]]; then
+    cp "${MDADM_BIN}" "${INITRAMFS_DIR}/sbin/mdadm"
+    chmod 0755 "${INITRAMFS_DIR}/sbin/mdadm"
+fi
+copy_deps "${INITRAMFS_DIR}" "${INIT_BIN}" "${BUSYBOX_BIN}" "${MDADM_BIN}"
+
+(
+    cd "${INITRAMFS_DIR}"
+    find . -print0 | cpio --null -ov --format=newc 2>/dev/null | gzip -9 > "${INITRAMFS_IMG}"
+)
+
+echo "[3/5] Assembling Stage-2 standalone WiLi OS RootFS..."
+rm -rf "${ROOTFS_DIR}"
+mkdir -p "${ROOTFS_DIR}"/{bin,sbin,root,boot/live,usr/bin,usr/sbin,usr/lib/x86_64-linux-gnu,usr/share/winos/demos,usr/share/fonts/truetype/dejavu,usr/share/vulkan/icd.d,usr/share/vulkan/implicit_layer.d,usr/share/glvnd/egl_vendor.d,usr/share/egl/egl_external_platform.d,usr/share/dbus-1/system.d,usr/share/misc,etc/fonts/conf.d,etc/dbus-1/system.d,etc/modprobe.d,proc,sys,dev/pts,dev/shm,run,tmp,var/lib/winos,var/lib/dbus,var/lib/bluetooth,lib,lib64,lib/modules/winos,opt/winos/runtime}
+
+# Stage-2 marker & OS metadata
+touch "${ROOTFS_DIR}/etc/winos-stage2"
+echo "57696e4f533035303030303030303031" > "${ROOTFS_DIR}/etc/machine-id"
+ln -sf /etc/machine-id "${ROOTFS_DIR}/var/lib/dbus/machine-id"
+WILI_VER="${WILI_VERSION:-0.5.0}"
+cat > "${ROOTFS_DIR}/etc/wili-release" <<EOF
+NAME="WiLi OS"
+VERSION="${WILI_VER}"
+VERSION_ID="${WILI_VER}"
+ID=wilios
+PRETTY_NAME="WiLi OS ${WILI_VER} (Linux 7.3 + Native NT/PE + Wayland DWM + NVIDIA 620/Mesa 3D + Wine 10/DXVK/VKD3D)"
+HOME_URL="https://github.com/vitalo233-eng/WiLi-OS"
+UPDATE_REPO="vitalo233-eng/WiLi-OS"
+EOF
+cp "${ROOTFS_DIR}/etc/wili-release" "${ROOTFS_DIR}/etc/os-release"
+ln -sf /etc/wili-release "${ROOTFS_DIR}/etc/winos-release"
+
+cat > "${ROOTFS_DIR}/etc/passwd" <<'EOF'
+root:x:0:0:WiLi OS Administrator:/root:/bin/sh
+messagebus:x:100:100:D-Bus System Bus:/nonexistent:/bin/false
+user:x:1000:1000:WiLi OS User:/var/lib/winos/drive_c/Users/User:/bin/sh
+EOF
+cat > "${ROOTFS_DIR}/etc/group" <<'EOF'
+root:x:0:
+video:x:44:
+audio:x:29:
+messagebus:x:100:
+input:x:104:
+bluetooth:x:111:
+user:x:1000:
+EOF
+cat > "${ROOTFS_DIR}/etc/hosts" <<'EOF'
+127.0.0.1 localhost WiLi-PC
+::1       localhost WiLi-PC
+EOF
+cat > "${ROOTFS_DIR}/etc/resolv.conf" <<'EOF'
+nameserver 10.0.2.3
+nameserver 1.1.1.1
+EOF
+cat > "${ROOTFS_DIR}/etc/nsswitch.conf" <<'EOF'
+passwd: files
+group: files
+hosts: files dns
+EOF
+
+# DHCP client configuration script for busybox udhcpc
+cat > "${ROOTFS_DIR}/etc/udhcpc.script" <<'EOF'
+#!/bin/sh
+case "$1" in
+    deconfig)
+        /bin/ip addr flush dev "$interface" 2>/dev/null || true
+        ;;
+    bound|renew)
+        /bin/ip addr flush dev "$interface" 2>/dev/null || true
+        /bin/ip addr add "$ip/${subnet:-24}" dev "$interface" 2>/dev/null || \
+            /bin/ifconfig "$interface" "$ip" netmask "${subnet:-255.255.255.0}" up
+        if [ -n "${router:-}" ]; then
+            for r in $router; do
+                /bin/ip route replace default via "$r" dev "$interface" 2>/dev/null || \
+                    /bin/route add default gw "$r" dev "$interface" 2>/dev/null || true
+            done
+        fi
+        if [ -n "${dns:-}" ]; then
+            : > /etc/resolv.conf
+            for d in $dns; do
+                echo "nameserver $d" >> /etc/resolv.conf
+            done
+        fi
+        ;;
+esac
+EOF
+chmod 0755 "${ROOTFS_DIR}/etc/udhcpc.script"
+
+# Core WiLi OS Rust binaries (including graphical + CLI RAID installer!)
+cp "${INIT_BIN}"      "${ROOTFS_DIR}/sbin/winos-init"
+cp "${WINOS_BIN}"     "${ROOTFS_DIR}/usr/bin/winos"
+cp "${DWM_BIN}"       "${ROOTFS_DIR}/usr/bin/winos-dwm"
+cp "${SHELL_BIN}"     "${ROOTFS_DIR}/usr/bin/winos-shell"
+cp "${INSTALLER_BIN}" "${ROOTFS_DIR}/usr/bin/winos-installer"
+chmod 0755 "${ROOTFS_DIR}/sbin/winos-init" "${ROOTFS_DIR}/usr/bin/winos" \
+           "${ROOTFS_DIR}/usr/bin/winos-dwm" "${ROOTFS_DIR}/usr/bin/winos-shell" \
+           "${ROOTFS_DIR}/usr/bin/winos-installer"
+ln -sf winos "${ROOTFS_DIR}/usr/bin/winos-exec"
+ln -sf winos "${ROOTFS_DIR}/usr/bin/wili"
+
+# Storage, GPT, UEFI & RAID system tools for real disk installation
+for tool in "${MDADM_BIN}" "${SFDISK_BIN}" "${MKFS_VFAT_BIN}" "${MKFS_EXT4_BIN}" "${BLKID_BIN}" "${EFIBOOTMGR_BIN}"; do
+    if [[ -n "$tool" && -f "$tool" ]]; then
+        cp "$tool" "${ROOTFS_DIR}/sbin/$(basename "$tool")"
+        chmod 0755 "${ROOTFS_DIR}/sbin/$(basename "$tool")"
+    fi
+done
+
+# Pack WiLi OS native Ring 0 kernel modules
+for kmod in winos_nt.ko binfmt_pe.ko; do
+    if [[ -f "${BUILD_DIR}/modules/${kmod}" ]]; then
+        cp "${BUILD_DIR}/modules/${kmod}" "${ROOTFS_DIR}/lib/modules/winos/${kmod}"
+        echo "  + Packed Ring 0 kernel module: /lib/modules/winos/${kmod}"
+    fi
+done
+
+# Тестовые PE-заглушки в образ не кладём: они попадали в C:\Program Files пользователя.
+rm -f "${ROOTFS_DIR}"/usr/share/winos/demos/*.exe
+
+# Busybox core CLI & service utilities (mdev, udhcpc, ip, ping, insmod, killall, terminal tools, etc.)
+cp "${BUSYBOX_BIN}" "${ROOTFS_DIR}/bin/busybox"
+chmod 0755 "${ROOTFS_DIR}/bin/busybox"
+for applet in sh ash ls cat cp mv rm mkdir rmdir mount umount losetup dd ps top kill killall pidof \
+              uname df du free lsblk dmesg poweroff reboot clear insmod lsmod rmmod modinfo mdev \
+              switch_root ip ifconfig route ping udhcpc wget env id hostname sleep head tail grep \
+              egrep fgrep sed awk tr cut wc find xargs chmod chown ln touch readlink realpath \
+              dirname basename which setsid getty vi less more sort uniq tee watch uptime date \
+              tar gzip gunzip unzip md5sum sha256sum seq stat sync timeout diff printf pwd whoami \
+              nproc nslookup nc netstat chpasswd; do
+    ln -sf busybox "${ROOTFS_DIR}/bin/${applet}"
+done
+
+# Fonts, Fontconfig & XKB Compose locales (required by winos-shell & xkbcommon)
+if [[ -d /usr/share/fonts/truetype/dejavu ]]; then
+    cp -a /usr/share/fonts/truetype/dejavu/*.ttf "${ROOTFS_DIR}/usr/share/fonts/truetype/dejavu/"
+fi
+if [[ -d /usr/share/X11/locale ]]; then
+    mkdir -p "${ROOTFS_DIR}/usr/share/X11/locale/C" "${ROOTFS_DIR}/usr/share/X11/locale/en_US.UTF-8"
+    cp -f /usr/share/X11/locale/compose.dir "${ROOTFS_DIR}/usr/share/X11/locale/" 2>/dev/null || true
+    cp -f /usr/share/X11/locale/C/Compose "${ROOTFS_DIR}/usr/share/X11/locale/C/" 2>/dev/null || true
+    cp -f /usr/share/X11/locale/en_US.UTF-8/Compose "${ROOTFS_DIR}/usr/share/X11/locale/en_US.UTF-8/" 2>/dev/null || true
+fi
+if [[ -d /usr/share/X11/xkb ]]; then
+    mkdir -p "${ROOTFS_DIR}/usr/share/X11"
+    cp -rL /usr/share/X11/xkb "${ROOTFS_DIR}/usr/share/X11/xkb"
+fi
+cat > "${ROOTFS_DIR}/etc/fonts/fonts.conf" <<'EOF'
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+<fontconfig>
+  <dir>/usr/share/fonts</dir>
+  <cachedir>/tmp/fontconfig</cachedir>
+  <alias>
+    <family>sans-serif</family>
+    <prefer><family>DejaVu Sans</family></prefer>
+  </alias>
+  <alias>
+    <family>monospace</family>
+    <prefer><family>DejaVu Sans Mono</family></prefer>
+  </alias>
+</fontconfig>
+EOF
+
+# Pack staged Win32 Runtime (Wine 10.0 + DXVK 2.6 + VKD3D) if fetched
+if [[ -d "${WIN32_STAGE}/opt/winos/runtime" ]]; then
+    echo "  + Packing bundled Win32 Runtime (Wine 10.0 + DXVK 2.6 + VKD3D)..."
+    cp -a "${WIN32_STAGE}/opt/winos/runtime/." "${ROOTFS_DIR}/opt/winos/runtime/"
+    if [[ -d "${WIN32_STAGE}/usr/lib" ]]; then
+        cp -a "${WIN32_STAGE}/usr/lib/." "${ROOTFS_DIR}/usr/lib/"
+    fi
+    if [[ -d "${WIN32_STAGE}/usr/share/wine" ]]; then
+        mkdir -p "${ROOTFS_DIR}/usr/share/wine"
+        cp -a "${WIN32_STAGE}/usr/share/wine/." "${ROOTFS_DIR}/usr/share/wine/"
+    fi
+    if [[ -d "${WIN32_STAGE}/usr/x86_64-w64-mingw32" ]]; then
+        cp -a "${WIN32_STAGE}/usr/x86_64-w64-mingw32" "${ROOTFS_DIR}/usr/"
+    fi
+    if [[ -d "${WIN32_STAGE}/usr/i686-w64-mingw32" ]]; then
+        cp -a "${WIN32_STAGE}/usr/i686-w64-mingw32" "${ROOTFS_DIR}/usr/"
+    fi
+    # Remove static developer import archives (*.a) not needed at runtime (keep both 64-bit & 32-bit WoW64 DLLs!)
+    find "${ROOTFS_DIR}/usr/lib" -type f -name '*.a' -delete 2>/dev/null || true
+fi
+
+# Pack Ubuntu-grade real laptop/PC hardware kernel modules (NVIDIA 620-open + Intel i915/xe +
+# AMD amdgpu/radeon + Nouveau + Wi-Fi PCIe/USB + Bluetooth + Audio/SOF + Ethernet/USB-LAN + WMI)
+# and kmod `modprobe` + `/lib/firmware` (zstd-compressed, loaded natively by CONFIG_FW_LOADER_COMPRESS_ZSTD=y)
+MODPROBE_BIN=""
+for p in /sbin/modprobe /usr/sbin/modprobe; do
+    if [[ -f "$p" ]]; then
+        MODPROBE_BIN="$p"
+        cp -L "$p" "${ROOTFS_DIR}/sbin/modprobe"
+        chmod 0755 "${ROOTFS_DIR}/sbin/modprobe"
+        break
+    fi
+done
+if [[ -d "${BUILD_DIR}/kernel-modules/lib/modules" ]]; then
+    echo "  + Packing Linux 7.3.8 Ubuntu-grade driver pack (NVIDIA 620-open + Intel/AMD/Wi-Fi/BT/Audio/LAN)..."
+    cp -a "${BUILD_DIR}/kernel-modules/lib/modules/." "${ROOTFS_DIR}/lib/modules/"
+    rm -f "${ROOTFS_DIR}/lib/modules"/*/build "${ROOTFS_DIR}/lib/modules"/*/source 2>/dev/null || true
+fi
+
+cat > "${ROOTFS_DIR}/etc/modprobe.d/winos-nvidia.conf" <<'EOF'
+# Official NVIDIA 620-open KMS & DRM framebuffer scanout
+options nvidia-drm modeset=1 fbdev=1
+options nvidia NVreg_PreserveVideoMemoryAllocations=1
+EOF
+
+mkdir -p "${ROOTFS_DIR}/lib/firmware/intel" "${ROOTFS_DIR}/lib/firmware/nvidia"
+echo "  + Packing comprehensive laptop/PC firmware (/lib/firmware: GPU, Wi-Fi, Bluetooth, Audio SOF, regulatory.db)..."
+for fw_dir in i915 xe amdgpu radeon nvidia rtl_nic rtw88 rtw89 rtlwifi mediatek \
+              ath9k_htc ath10k ath11k ath12k brcm cypress rtl_bt qca; do
+    if [[ -d "/lib/firmware/${fw_dir}" ]]; then
+        cp -a "/lib/firmware/${fw_dir}" "${ROOTFS_DIR}/lib/firmware/"
+    fi
+done
+# Official NVIDIA 620-open GSP firmware (required by nvidia.ko 620-open on Turing/Ampere/Ada/Blackwell)
+for nv_fw_src in "${EXTRA_DRIVERS}/lib/firmware/nvidia" "${EXTRA_DRIVERS}/usr/lib/firmware/nvidia"; do
+    if [[ -d "${nv_fw_src}" ]]; then
+        cp -a "${nv_fw_src}/." "${ROOTFS_DIR}/lib/firmware/nvidia/"
+    fi
+done
+# Intel Wi-Fi + Intel Bluetooth (ibt-*) + Intel SOF Audio firmware
+if [[ -d /lib/firmware/intel/iwlwifi ]]; then
+    cp -a /lib/firmware/intel/iwlwifi "${ROOTFS_DIR}/lib/firmware/intel/"
+fi
+cp -a /lib/firmware/intel/ibt-* "${ROOTFS_DIR}/lib/firmware/intel/" 2>/dev/null || true
+cp -a /lib/firmware/intel/sof* "${ROOTFS_DIR}/lib/firmware/intel/" 2>/dev/null || true
+cp -a /lib/firmware/iwlwifi-*.ucode* /lib/firmware/iwlwifi-*.pnvm* \
+      /lib/firmware/mt7601u.bin* /lib/firmware/regulatory.db* \
+      "${ROOTFS_DIR}/lib/firmware/" 2>/dev/null || true
+
+# Pack Official NVIDIA 620-open userspace (Vulkan + EGL + GLX + GLES + Wayland/GBM + RT + DLSS/Wine + nvidia-smi)
+NVIDIA_EXTRA_DEPS=()
+if [[ -d "${EXTRA_DRIVERS}/usr/lib/x86_64-linux-gnu" ]]; then
+    echo "  + Packing NVIDIA 620-open graphics userspace (Vulkan, EGL, GLX, Wayland/GBM, DLSS, nvidia-smi)..."
+    for pat in \
+        'libEGL_nvidia.so*' \
+        'libGLX_nvidia.so*' \
+        'libGLESv1_CM_nvidia.so*' \
+        'libGLESv2_nvidia.so*' \
+        'libnvidia-glcore.so*' \
+        'libnvidia-eglcore.so*' \
+        'libnvidia-gpucomp.so*' \
+        'libnvidia-glvkspirv.so*' \
+        'libnvidia-glsi.so*' \
+        'libnvidia-tls.so*' \
+        'libnvidia-present.so*' \
+        'libnvidia-rtcore.so*' \
+        'libnvidia-ml.so*' \
+        'libnvidia-api.so*' \
+        'libnvidia-ngx*.so*' \
+        'libnvidia-egl-wayland.so*' \
+        'libnvidia-egl-wayland2.so*' \
+        'libnvidia-egl-gbm.so*' \
+        'libnvidia-egl-xcb.so*' \
+        'libnvidia-egl-xlib.so*'; do
+        for f in "${EXTRA_DRIVERS}/usr/lib/x86_64-linux-gnu"/${pat}; do
+            [[ -e "$f" ]] || continue
+            cp -a "$f" "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/"
+        done
+    done
+    if [[ -d "${EXTRA_DRIVERS}/usr/lib/x86_64-linux-gnu/nvidia/wine" ]]; then
+        mkdir -p "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/nvidia"
+        cp -a "${EXTRA_DRIVERS}/usr/lib/x86_64-linux-gnu/nvidia/wine" "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/nvidia/"
+    fi
+    if [[ -f "${EXTRA_DRIVERS}/usr/bin/nvidia-smi" ]]; then
+        cp -L "${EXTRA_DRIVERS}/usr/bin/nvidia-smi" "${ROOTFS_DIR}/usr/bin/nvidia-smi"
+        chmod 0755 "${ROOTFS_DIR}/usr/bin/nvidia-smi"
+        NVIDIA_EXTRA_DEPS+=("${EXTRA_DRIVERS}/usr/bin/nvidia-smi")
+    fi
+    for nv_so in \
+        "${EXTRA_DRIVERS}/usr/lib/x86_64-linux-gnu/libGLX_nvidia.so.0" \
+        "${EXTRA_DRIVERS}/usr/lib/x86_64-linux-gnu/libEGL_nvidia.so.0" \
+        "${EXTRA_DRIVERS}/usr/lib/x86_64-linux-gnu/libnvidia-egl-wayland.so.1" \
+        "${EXTRA_DRIVERS}/usr/lib/x86_64-linux-gnu/libnvidia-egl-gbm.so.1"; do
+        [[ -f "$nv_so" ]] && NVIDIA_EXTRA_DEPS+=("$nv_so")
+    done
+    cp -a "${EXTRA_DRIVERS}/usr/share/vulkan/icd.d/nvidia_icd.json" "${ROOTFS_DIR}/usr/share/vulkan/icd.d/" 2>/dev/null || true
+    cp -a "${EXTRA_DRIVERS}/usr/share/vulkan/implicit_layer.d/nvidia_layers.json" "${ROOTFS_DIR}/usr/share/vulkan/implicit_layer.d/" 2>/dev/null || true
+    cp -a "${EXTRA_DRIVERS}/usr/share/glvnd/egl_vendor.d/10_nvidia.json" "${ROOTFS_DIR}/usr/share/glvnd/egl_vendor.d/" 2>/dev/null || true
+    cp -a "${EXTRA_DRIVERS}/usr/share/egl/egl_external_platform.d/"*.json "${ROOTFS_DIR}/usr/share/egl/egl_external_platform.d/" 2>/dev/null || true
+    if [[ -d "${EXTRA_DRIVERS}/usr/share/nvidia" ]]; then
+        mkdir -p "${ROOTFS_DIR}/usr/share/nvidia"
+        cp -a "${EXTRA_DRIVERS}/usr/share/nvidia/nvidia-application-profiles-"* "${ROOTFS_DIR}/usr/share/nvidia/" 2>/dev/null || true
+    fi
+fi
+
+# Pack Wayland, XKB, Fontconfig, ALSA, FULL Mesa 3D (EGL/GBM/GLX/DRI/Gallium) & ALL GPU Vulkan drivers
+EXTRA_LIBS=(
+    /usr/lib/x86_64-linux-gnu/libwayland-client.so.0
+    /usr/lib/x86_64-linux-gnu/libwayland-cursor.so.0
+    /usr/lib/x86_64-linux-gnu/libwayland-egl.so.1
+    /usr/lib/x86_64-linux-gnu/libxkbcommon.so.0
+    /usr/lib/x86_64-linux-gnu/libfontconfig.so.1
+    /usr/lib/x86_64-linux-gnu/libfreetype.so.6
+    /usr/lib/x86_64-linux-gnu/libasound.so.2
+    /usr/lib/x86_64-linux-gnu/libEGL.so.1
+    /usr/lib/x86_64-linux-gnu/libEGL_mesa.so.0
+    /usr/lib/x86_64-linux-gnu/libgbm.so.1
+    /usr/lib/x86_64-linux-gnu/libGL.so.1
+    /usr/lib/x86_64-linux-gnu/libGLX.so.0
+    /usr/lib/x86_64-linux-gnu/libGLX_mesa.so.0
+    /usr/lib/x86_64-linux-gnu/libGLX_indirect.so.0
+    /usr/lib/x86_64-linux-gnu/libGLESv2.so.2
+    /usr/lib/x86_64-linux-gnu/libGLdispatch.so.0
+    /usr/lib/x86_64-linux-gnu/libvulkan.so.1
+    /usr/lib/x86_64-linux-gnu/libvulkan_intel.so
+    /usr/lib/x86_64-linux-gnu/libvulkan_intel_hasvk.so
+    /usr/lib/x86_64-linux-gnu/libvulkan_radeon.so
+    /usr/lib/x86_64-linux-gnu/libvulkan_nouveau.so
+    /usr/lib/x86_64-linux-gnu/libvulkan_virtio.so
+    /usr/lib/x86_64-linux-gnu/libvulkan_lvp.so
+    /usr/lib/x86_64-linux-gnu/libgnutls.so.30
+    /usr/lib/x86_64-linux-gnu/libnss_dns.so.2
+    /usr/lib/x86_64-linux-gnu/libnss_files.so.2
+)
+for lib in "${EXTRA_LIBS[@]}"; do
+    if [[ -f "$lib" ]]; then
+        cp -L "$lib" "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/$(basename "$lib")"
+    fi
+done
+# Mesa Gallium + DRI drivers (iris/crocus Intel, radeonsi AMD, nouveau, virtio_gpu, swrast)
+for gal in /usr/lib/x86_64-linux-gnu/libgallium-*.so; do
+    if [[ -f "$gal" ]]; then
+        cp -L "$gal" "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/$(basename "$gal")"
+        EXTRA_LIBS+=("$gal")
+    fi
+done
+if [[ -d /usr/lib/x86_64-linux-gnu/dri ]]; then
+    cp -a /usr/lib/x86_64-linux-gnu/dri "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/"
+    if [[ -f /usr/lib/x86_64-linux-gnu/dri/libdril_dri.so ]]; then
+        EXTRA_LIBS+=(/usr/lib/x86_64-linux-gnu/dri/libdril_dri.so)
+    fi
+fi
+if [[ -f /usr/share/glvnd/egl_vendor.d/50_mesa.json ]]; then
+    cp /usr/share/glvnd/egl_vendor.d/50_mesa.json "${ROOTFS_DIR}/usr/share/glvnd/egl_vendor.d/"
+fi
+
+for icd in intel_icd.json intel_hasvk_icd.json radeon_icd.json nouveau_icd.json virtio_icd.json lvp_icd.json; do
+    if [[ -f "/usr/share/vulkan/icd.d/${icd}" ]]; then
+        cp "/usr/share/vulkan/icd.d/${icd}" "${ROOTFS_DIR}/usr/share/vulkan/icd.d/"
+    fi
+done
+
+# Pack Wi-Fi (wpa_supplicant, wpa_cli, iw, rfkill), Bluetooth (dbus-daemon, bluetoothd, bluetoothctl) & HW CLI tools
+echo "  + Packing Wi-Fi, Bluetooth (BlueZ + D-Bus) & hardware tools (lspci/lsusb)..."
+NET_BT_BINS=()
+for sbin_tool in /usr/sbin/wpa_supplicant /usr/sbin/wpa_cli /usr/sbin/iw /usr/sbin/rfkill /usr/sbin/bluetoothd; do
+    if [[ -f "$sbin_tool" ]]; then
+        cp -L "$sbin_tool" "${ROOTFS_DIR}/usr/sbin/$(basename "$sbin_tool")"
+        chmod 0755 "${ROOTFS_DIR}/usr/sbin/$(basename "$sbin_tool")"
+        NET_BT_BINS+=("$sbin_tool")
+    fi
+done
+for bin_tool in /usr/bin/bluetoothctl /usr/bin/lspci /usr/bin/lsusb; do
+    if [[ -f "$bin_tool" ]]; then
+        cp -L "$bin_tool" "${ROOTFS_DIR}/usr/bin/$(basename "$bin_tool")"
+        chmod 0755 "${ROOTFS_DIR}/usr/bin/$(basename "$bin_tool")"
+        NET_BT_BINS+=("$bin_tool")
+    fi
+done
+if [[ -f "${EXTRA_DRIVERS}/usr/bin/dbus-daemon" ]]; then
+    cp -L "${EXTRA_DRIVERS}/usr/bin/dbus-daemon" "${ROOTFS_DIR}/usr/bin/dbus-daemon"
+    chmod 0755 "${ROOTFS_DIR}/usr/bin/dbus-daemon"
+    NET_BT_BINS+=("${EXTRA_DRIVERS}/usr/bin/dbus-daemon")
+fi
+cp -L /usr/share/dbus-1/system.conf "${ROOTFS_DIR}/usr/share/dbus-1/system.conf" 2>/dev/null || true
+cp -L /usr/share/dbus-1/session.conf "${ROOTFS_DIR}/usr/share/dbus-1/session.conf" 2>/dev/null || true
+cp -L /usr/share/dbus-1/system.d/bluetooth.conf "${ROOTFS_DIR}/usr/share/dbus-1/system.d/bluetooth.conf" 2>/dev/null || true
+cp -L /usr/share/misc/pci.ids "${ROOTFS_DIR}/usr/share/misc/pci.ids" 2>/dev/null || true
+cp -L /usr/share/misc/usb.ids "${ROOTFS_DIR}/usr/share/misc/usb.ids" 2>/dev/null || true
+
+# Pack Flatpak 1.18.4 + Bubblewrap (bwrap) + Flathub GPG + TLS CA bundle for WiLi OS App Store
+echo "  + Packing Flatpak App Store runtime (flatpak + bwrap + Flathub + TLS certs)..."
+mkdir -p "${ROOTFS_DIR}/etc/winos" \
+         "${ROOTFS_DIR}/etc/ssl/certs" \
+         "${ROOTFS_DIR}/usr/libexec" \
+         "${ROOTFS_DIR}/usr/share/flatpak" \
+         "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/gio/modules"
+if [[ -f "${ROOT_DIR}/config/flathub.flatpakrepo" ]]; then
+    cp "${ROOT_DIR}/config/flathub.flatpakrepo" "${ROOTFS_DIR}/etc/winos/flathub.flatpakrepo"
+fi
+if [[ -f /etc/ssl/certs/ca-certificates.crt ]]; then
+    cp -L /etc/ssl/certs/ca-certificates.crt "${ROOTFS_DIR}/etc/ssl/certs/ca-certificates.crt"
+fi
+FLATPAK_BINS=()
+for tool in /usr/bin/flatpak /usr/bin/bwrap /usr/bin/xdg-dbus-proxy /usr/bin/fusermount3 \
+            /usr/bin/gpg /usr/bin/gpgv /usr/bin/gpgconf /usr/bin/curl; do
+    if [[ -f "$tool" ]]; then
+        cp -L "$tool" "${ROOTFS_DIR}/usr/bin/$(basename "$tool")"
+        chmod 0755 "${ROOTFS_DIR}/usr/bin/$(basename "$tool")"
+        FLATPAK_BINS+=("$tool")
+    fi
+done
+for helper in /usr/libexec/flatpak-portal /usr/libexec/flatpak-session-helper \
+              /usr/libexec/flatpak-validate-icon /usr/libexec/flatpak-oci-authenticator; do
+    if [[ -f "$helper" ]]; then
+        cp -L "$helper" "${ROOTFS_DIR}/usr/libexec/$(basename "$helper")"
+        chmod 0755 "${ROOTFS_DIR}/usr/libexec/$(basename "$helper")"
+        FLATPAK_BINS+=("$helper")
+    fi
+done
+if [[ -d /usr/share/flatpak/triggers ]]; then
+    cp -a /usr/share/flatpak/triggers "${ROOTFS_DIR}/usr/share/flatpak/"
+fi
+if [[ -d /usr/lib/x86_64-linux-gnu/gio/modules ]]; then
+    for gm in libgiognutls.so giomodule.cache; do
+        if [[ -f "/usr/lib/x86_64-linux-gnu/gio/modules/${gm}" ]]; then
+            cp -L "/usr/lib/x86_64-linux-gnu/gio/modules/${gm}" "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/gio/modules/${gm}"
+        fi
+    done
+    if [[ -f /usr/lib/x86_64-linux-gnu/gio/modules/libgiognutls.so ]]; then
+        FLATPAK_BINS+=(/usr/lib/x86_64-linux-gnu/gio/modules/libgiognutls.so)
+    fi
+fi
+
+# Resolve transitive dynamic library dependencies for all WiLi OS binaries, Wine core, Flatpak, and runtime libs
+echo "  + Resolving shared library dependencies..."
+copy_deps "${ROOTFS_DIR}" \
+    "${INIT_BIN}" "${WINOS_BIN}" "${DWM_BIN}" "${SHELL_BIN}" "${INSTALLER_BIN}" "${BUSYBOX_BIN}" \
+    "${MDADM_BIN}" "${SFDISK_BIN}" "${MKFS_VFAT_BIN}" "${MKFS_EXT4_BIN}" "${BLKID_BIN}" "${EFIBOOTMGR_BIN}" \
+    ${MODPROBE_BIN:+"${MODPROBE_BIN}"} \
+    ${NET_BT_BINS[@]+"${NET_BT_BINS[@]}"} \
+    ${NVIDIA_EXTRA_DEPS[@]+"${NVIDIA_EXTRA_DEPS[@]}"} \
+    "${FLATPAK_BINS[@]}" \
+    "${EXTRA_LIBS[@]}" \
+    "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/wine/wine" \
+    "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/wine/wineserver" \
+    "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/wine/x86_64-unix/ntdll.so" \
+    "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/wine/x86_64-unix/win32u.so" \
+    "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/wine/x86_64-unix/winewayland.so" \
+    "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/wine/x86_64-unix/winealsa.so" \
+    "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/wine/x86_64-unix/winevulkan.so" \
+    "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/wine/x86_64-unix/ws2_32.so" \
+    "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/wine/x86_64-unix/bcrypt.so" \
+    "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/wine/x86_64-unix/crypt32.so" \
+    "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/wine/x86_64-unix/secur32.so" \
+    "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/libvkd3d.so.1" \
+    "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/libvkd3d-shader.so.1"
+
+echo "[4/5] Compressing immutable WiLi OS RootFS -> ${ROOTFS_SQSH} (SquashFS zstd)..."
+rm -f "${ROOTFS_SQSH}"
+mksquashfs "${ROOTFS_DIR}" "${ROOTFS_SQSH}" -comp zstd -Xcompression-level 6 -noappend -quiet
+
+echo "[5/5] Creating clean casefold-enabled 4G sparse ext4 Drive C:\\ image (${DRIVE_C_IMG})..."
+rm -f "${DRIVE_C_IMG}"
+truncate -s 4G "${DRIVE_C_IMG}"
+mkfs.ext4 -q -F -L "WiLiOS_C" -O casefold "${DRIVE_C_IMG}"
+
+echo
+echo "=== WiLi OS v0.5 Standalone OS Build Complete ==="
+ls -lh "${INITRAMFS_IMG}" "${ROOTFS_SQSH}" "${DRIVE_C_IMG}"
+echo "Boot with: ./os-builder/run-qemu.sh"
