@@ -240,6 +240,7 @@ export component ListRow inherits Rectangle {
         VerticalLayout {
             alignment: center;
             spacing: 2px;
+            horizontal-stretch: 1;
             Text {
                 text: root.title;
                 font-size: Theme.font-m;
@@ -253,8 +254,9 @@ export component ListRow inherits Rectangle {
                 overflow: elide;
             }
         }
-        Rectangle {
+        VerticalLayout {
             horizontal-stretch: 0;
+            alignment: center;
             @children
         }
     }

@@ -1,0 +1,465 @@
+// WiLi Settings. Source strings are English; ru/uk come from po/ catalogues.
+import { Theme, Icons, Card, SectionTitle, Caption, ListRow, Toggle, Slider, Segmented, SearchField, Button, ButtonKind } from "@wili";
+export { Theme }
+
+export struct WallpaperItem {
+    key: string,
+    title: string,
+    thumb-dark: image,
+    thumb-light: image,
+}
+
+export struct AboutInfo {
+    os: string,
+    kernel: string,
+    cpu: string,
+    memory: string,
+    graphics: string,
+    disk: string,
+    host: string,
+}
+
+component SidebarItem inherits Rectangle {
+    in property <image> icon;
+    in property <string> title;
+    in property <bool> selected;
+    callback clicked();
+    height: 38px;
+    border-radius: Theme.radius-m;
+    background: selected ? Theme.accent-soft : ta.has-hover ? Theme.surface-hover : transparent;
+    animate background { duration: Theme.fast; }
+    HorizontalLayout {
+        padding-left: 10px;
+        spacing: 10px;
+        Image {
+            source: root.icon;
+            width: 18px;
+            height: 18px;
+            y: (parent.height - self.height) / 2;
+            colorize: root.selected ? Theme.accent : Theme.text-dim;
+        }
+        Text {
+            text: root.title;
+            vertical-alignment: center;
+            font-size: Theme.font-m;
+            font-weight: root.selected ? 600 : 400;
+            color: Theme.text;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component PageHeader inherits VerticalLayout {
+    in property <string> title;
+    in property <string> subtitle;
+    spacing: 4px;
+    padding-bottom: 8px;
+    Text { text: root.title; font-size: Theme.font-xl; font-weight: 700; color: Theme.text; }
+    if root.subtitle != "": Text { text: root.subtitle; font-size: Theme.font-m; color: Theme.text-dim; wrap: word-wrap; }
+}
+
+// Accent colour dot.
+component AccentDot inherits Rectangle {
+    in property <color> dot-color;
+    in property <bool> selected;
+    callback clicked();
+    width: 30px;
+    height: 30px;
+    border-radius: 15px;
+    background: dot-color;
+    border-width: selected ? 3px : 0px;
+    border-color: Theme.text;
+    animate border-width { duration: Theme.fast; }
+    TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+global Names {
+    public pure function wallpaper-title(key: string) -> string {
+    if key == "aurora" { return @tr("Aurora"); }
+    if key == "waves" { return @tr("Light waves"); }
+    if key == "particles" { return @tr("Particles"); }
+    if key == "folds" { return @tr("Folds"); }
+    if key == "hills" { return @tr("Hills"); }
+    if key == "petals" { return @tr("Petals"); }
+    if key == "prism" { return @tr("Prism"); }
+    if key == "bloom" { return @tr("Bloom"); }
+    if key == "dunes" { return @tr("Dunes"); }
+    return @tr("Horizon");
+    }
+}
+
+component WallpaperTile inherits VerticalLayout {
+    in property <WallpaperItem> item;
+    in property <bool> selected;
+    callback clicked();
+    spacing: 6px;
+    Rectangle {
+        height: 104px;
+        border-radius: Theme.radius-m;
+        clip: true;
+        border-width: root.selected ? 3px : 1px;
+        border-color: root.selected ? Theme.accent : Theme.border;
+        animate border-color { duration: Theme.fast; }
+        Image {
+            source: Theme.dark ? root.item.thumb-dark : root.item.thumb-light;
+            width: parent.width;
+            height: parent.height;
+            image-fit: cover;
+        }
+        if root.selected: Rectangle {
+            x: parent.width - 30px;
+            y: 8px;
+            width: 22px;
+            height: 22px;
+            border-radius: 11px;
+            background: Theme.accent;
+            Image { source: Icons.check; width: 14px; height: 14px; colorize: Theme.text-on-accent; }
+        }
+        TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    }
+    Text { text: Names.wallpaper-title(root.item.key); font-size: Theme.font-s; color: root.selected ? Theme.text : Theme.text-dim; horizontal-alignment: center; }
+}
+
+component AppearancePage inherits VerticalLayout {
+    in property <[WallpaperItem]> wallpapers;
+    in-out property <int> wallpaper;
+    in-out property <int> accent;
+    in-out property <bool> animate-wallpaper;
+    in-out property <bool> animations;
+    in-out property <bool> blur;
+    callback changed();
+    spacing: Theme.gap-l;
+    alignment: start;
+    PageHeader { title: @tr("Appearance"); subtitle: @tr("Theme, accent colour and wallpaper"); }
+    Card {
+        SectionTitle { text: @tr("Style"); }
+        Segmented {
+            items: [@tr("Dark"), @tr("Light")];
+            current: Theme.dark ? 0 : 1;
+            selected(i) => { Theme.dark = i == 0; root.changed(); }
+        }
+        HorizontalLayout {
+            spacing: 14px;
+            alignment: start;
+            Text { text: @tr("Accent colour"); color: Theme.text; vertical-alignment: center; }
+            for c[i] in [#38BDF8, #A78BFA, #34D399, #FB7185, #FBBF24, #94A3B8]: AccentDot {
+                dot-color: c;
+                selected: root.accent == i;
+                clicked => { root.accent = i; Theme.accent = c; root.changed(); }
+            }
+        }
+    }
+    Card {
+        SectionTitle { text: @tr("Wallpaper"); }
+        Caption { text: @tr("Live wallpapers are drawn by the graphics card and do not load the processor."); }
+        GridLayout {
+            spacing: 14px;
+            for item[i] in root.wallpapers: WallpaperTile {
+                col: mod(i, 4);
+                row: floor(i / 4);
+                item: item;
+                selected: root.wallpaper == i;
+                clicked => { root.wallpaper = i; root.changed(); }
+            }
+        }
+        ListRow {
+            title: @tr("Animate wallpaper");
+            subtitle: @tr("Slow motion of the live wallpaper on the desktop");
+            Toggle { checked <=> root.animate-wallpaper; toggled => { root.changed(); } }
+        }
+    }
+    Card {
+        SectionTitle { text: @tr("Effects"); }
+        ListRow {
+            title: @tr("Animations");
+            subtitle: @tr("Smooth transitions in windows and menus");
+            Toggle { checked <=> root.animations; toggled(v) => { Theme.animations = v; root.changed(); } }
+        }
+        ListRow {
+            title: @tr("Blur behind panels");
+            subtitle: @tr("Frosted glass under the top bar, dock and menus");
+            Toggle { checked <=> root.blur; toggled => { root.changed(); } }
+        }
+    }
+}
+
+component DesktopPage inherits VerticalLayout {
+    in-out property <bool> greeting;
+    in-out property <bool> icons;
+    in-out property <int> workspaces;
+    in-out property <int> dock-position;
+    in-out property <int> dock-visibility;
+    in-out property <float> dock-size;
+    in-out property <bool> magnification;
+    in-out property <bool> show-seconds;
+    in-out property <bool> clock-24h;
+    in-out property <bool> battery-percent;
+    callback changed();
+    spacing: Theme.gap-l;
+    alignment: start;
+    PageHeader { title: @tr("Desktop and dock"); subtitle: @tr("Desktop, dock, top bar and workspaces"); }
+    Card {
+        SectionTitle { text: @tr("Desktop"); }
+        ListRow {
+            title: @tr("Greeting");
+            subtitle: @tr("Good morning and the date in the top-left corner");
+            Toggle { checked <=> root.greeting; toggled => { root.changed(); } }
+        }
+        ListRow {
+            title: @tr("Icons on the desktop");
+            Toggle { checked <=> root.icons; toggled => { root.changed(); } }
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            Text { text: @tr("Workspaces"); color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
+            Segmented {
+                width: 220px;
+                items: ["2", "3", "4", "6"];
+                current: root.workspaces <= 2 ? 0 : root.workspaces == 3 ? 1 : root.workspaces == 4 ? 2 : 3;
+                selected(i) => { root.workspaces = i == 0 ? 2 : i == 1 ? 3 : i == 2 ? 4 : 6; root.changed(); }
+            }
+        }
+    }
+    Card {
+        SectionTitle { text: @tr("Dock"); }
+        HorizontalLayout {
+            spacing: 12px;
+            Text { text: @tr("Position"); color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
+            Segmented {
+                width: 300px;
+                items: [@tr("Bottom"), @tr("Left"), @tr("Right")];
+                current <=> root.dock-position;
+                selected => { root.changed(); }
+            }
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            Text { text: @tr("Visibility"); color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
+            Segmented {
+                width: 300px;
+                items: [@tr("Always"), @tr("Smart"), @tr("Auto-hide")];
+                current <=> root.dock-visibility;
+                selected => { root.changed(); }
+            }
+        }
+        Caption { text: @tr("Icon size"); }
+        Slider { minimum: 32; maximum: 72; value <=> root.dock-size; changed => { root.changed(); } }
+        ListRow {
+            title: @tr("Magnification");
+            subtitle: @tr("Icons grow under the pointer");
+            Toggle { checked <=> root.magnification; toggled => { root.changed(); } }
+        }
+    }
+    Card {
+        SectionTitle { text: @tr("Top bar"); }
+        ListRow {
+            title: @tr("Show seconds");
+            Toggle { checked <=> root.show-seconds; toggled => { root.changed(); } }
+        }
+        ListRow {
+            title: @tr("24-hour clock");
+            Toggle { checked <=> root.clock-24h; toggled => { root.changed(); } }
+        }
+        ListRow {
+            title: @tr("Battery percentage");
+            Toggle { checked <=> root.battery-percent; toggled => { root.changed(); } }
+        }
+    }
+}
+
+component LanguagePage inherits VerticalLayout {
+    in property <[string]> languages;
+    in-out property <int> language;
+    in property <[string]> timezones;
+    in-out property <int> timezone;
+    callback changed();
+    spacing: Theme.gap-l;
+    alignment: start;
+    PageHeader { title: @tr("Language and region"); subtitle: @tr("Interface language and time zone"); }
+    Card {
+        SectionTitle { text: @tr("Interface language"); }
+        Caption { text: @tr("The language changes immediately in the shell and the apps."); }
+        for lang[i] in root.languages: ListRow {
+            title: lang;
+            clickable: true;
+            clicked => { root.language = i; root.changed(); }
+            if root.language == i: Image {
+                source: Icons.check;
+                width: 18px;
+                height: 18px;
+                colorize: Theme.accent;
+            }
+        }
+    }
+    Card {
+        SectionTitle { text: @tr("Time zone"); }
+        for tz[i] in root.timezones: ListRow {
+            title: tz;
+            clickable: true;
+            clicked => { root.timezone = i; root.changed(); }
+            if root.timezone == i: Image {
+                source: Icons.check;
+                width: 18px;
+                height: 18px;
+                colorize: Theme.accent;
+            }
+        }
+    }
+}
+
+component AboutPage inherits VerticalLayout {
+    in property <AboutInfo> info;
+    spacing: Theme.gap-l;
+    alignment: start;
+    PageHeader { title: @tr("About"); }
+    Card {
+        HorizontalLayout {
+            spacing: 18px;
+            Rectangle {
+                width: 64px;
+                height: 64px;
+                border-radius: 18px;
+                background: @linear-gradient(135deg, Theme.accent 0%, #6366F1 100%);
+                Text { text: "W"; font-size: 32px; font-weight: 800; color: #FFFFFF; }
+            }
+            VerticalLayout {
+                alignment: center;
+                Text { text: root.info.os; font-size: Theme.font-xl; font-weight: 700; color: Theme.text; }
+                Text { text: root.info.host; color: Theme.text-dim; }
+            }
+        }
+    }
+    Card {
+        ListRow { title: @tr("Processor"); subtitle: root.info.cpu; }
+        ListRow { title: @tr("Memory"); subtitle: root.info.memory; }
+        ListRow { title: @tr("Graphics"); subtitle: root.info.graphics; }
+        ListRow { title: @tr("Disk"); subtitle: root.info.disk; }
+        ListRow { title: @tr("Kernel"); subtitle: root.info.kernel; }
+    }
+    Card {
+        Caption { text: @tr("WiLi OS is built with Smithay and Slint (slint.dev)."); }
+    }
+}
+
+export component SettingsWindow inherits Window {
+    title: @tr("Settings");
+    preferred-width: 1080px;
+    preferred-height: 720px;
+    min-width: 760px;
+    min-height: 520px;
+    background: Theme.window-bg;
+    default-font-size: Theme.font-m;
+
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent-color <=> Theme.accent;
+    in-out property <int> section: 0;
+    in-out property <string> search;
+
+    // Appearance
+    in property <[WallpaperItem]> wallpapers;
+    in-out property <int> wallpaper;
+    in-out property <int> accent;
+    in-out property <bool> animate-wallpaper;
+    in-out property <bool> animations;
+    in-out property <bool> blur;
+    // Desktop
+    in-out property <bool> greeting;
+    in-out property <bool> desktop-icons;
+    in-out property <int> workspaces;
+    in-out property <int> dock-position;
+    in-out property <int> dock-visibility;
+    in-out property <float> dock-size;
+    in-out property <bool> magnification;
+    in-out property <bool> show-seconds;
+    in-out property <bool> clock-24h;
+    in-out property <bool> battery-percent;
+    // Language
+    in property <[string]> languages;
+    in-out property <int> language;
+    in property <[string]> timezones;
+    in-out property <int> timezone;
+    // About
+    in property <AboutInfo> about;
+
+    callback changed();
+    callback language-changed(int);
+    pure callback matches(string, string) -> bool;
+
+    private property <[{icon: image, title: string}]> sections: [
+        { icon: Icons.palette, title: @tr("Appearance") },
+        { icon: Icons.desktop, title: @tr("Desktop and dock") },
+        { icon: Icons.globe, title: @tr("Language and region") },
+        { icon: Icons.info, title: @tr("About") },
+    ];
+
+    HorizontalLayout {
+        // Sidebar
+        Rectangle {
+            width: 260px;
+            background: Theme.surface;
+            border-width: 0px;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 6px;
+                alignment: start;
+                Text { text: @tr("Settings"); font-size: Theme.font-l; font-weight: 700; color: Theme.text; height: 36px; vertical-alignment: center; }
+                SearchField { placeholder: @tr("Search settings"); text <=> root.search; }
+                Rectangle { height: 6px; }
+                for s[i] in root.sections: SidebarItem {
+                    visible: root.search == "" || root.matches(s.title, root.search);
+                    height: self.visible ? 38px : 0px;
+                    icon: s.icon;
+                    title: s.title;
+                    selected: root.section == i;
+                    clicked => { root.section = i; }
+                }
+            }
+        }
+        // Content with a short fade/slide when the section changes.
+        Rectangle {
+            clip: true;
+            Flickable {
+                content-height: page.preferred-height + 56px;
+                page := VerticalLayout {
+                    x: 0px;
+                    width: parent.width;
+                    padding: 28px;
+                    alignment: start;
+                    if root.section == 0: AppearancePage {
+                        wallpapers: root.wallpapers;
+                        wallpaper <=> root.wallpaper;
+                        accent <=> root.accent;
+                        animate-wallpaper <=> root.animate-wallpaper;
+                        animations <=> root.animations;
+                        blur <=> root.blur;
+                        changed => { root.changed(); }
+                    }
+                    if root.section == 1: DesktopPage {
+                        greeting <=> root.greeting;
+                        icons <=> root.desktop-icons;
+                        workspaces <=> root.workspaces;
+                        dock-position <=> root.dock-position;
+                        dock-visibility <=> root.dock-visibility;
+                        dock-size <=> root.dock-size;
+                        magnification <=> root.magnification;
+                        show-seconds <=> root.show-seconds;
+                        clock-24h <=> root.clock-24h;
+                        battery-percent <=> root.battery-percent;
+                        changed => { root.changed(); }
+                    }
+                    if root.section == 2: LanguagePage {
+                        languages: root.languages;
+                        language <=> root.language;
+                        timezones: root.timezones;
+                        timezone <=> root.timezone;
+                        changed => { root.language-changed(root.language); root.changed(); }
+                    }
+                    if root.section == 3: AboutPage { info: root.about; }
+                }
+            }
+        }
+    }
+}
