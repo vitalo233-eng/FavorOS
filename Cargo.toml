@@ -52,12 +52,10 @@ libc = "0.2"
 clap = { version = "4", features = ["derive"] }
 tempfile = "3"
 iced = { version = "0.14", features = ["wgpu", "tiny-skia", "image", "svg", "canvas", "smol"] }
-chrono = "0.4"
 winos-pe = { path = "crates/winos-pe" }
 winos-compat = { path = "crates/winos-compat" }
 winos-sysroot = { path = "crates/winos-sysroot" }
 winos-volumed = { path = "crates/winos-volumed" }
-winos-exec = { path = "crates/winos-exec" }
 winos-nt = { path = "crates/winos-nt" }
 winos-firewall = { path = "crates/winos-firewall", default-features = false }
 

@@ -844,14 +844,16 @@ fn format_stats<BackendData: Backend>(state: &mut WiliState<BackendData>) -> Str
     let rss_kb = read_process_rss_kb();
 
     format!(
-        "ok frames={} avg_ms={:.2} max_ms={:.2} backend={} outputs={} windows={} rss_kb={}",
+        "ok frames={} avg_ms={:.2} max_ms={:.2} backend={} outputs={} windows={} rss_kb={} anim_frames={} late_frames={}",
         snap.frames,
         snap.avg_ms,
         snap.max_ms,
         snap.backend.as_str(),
         outputs,
         windows,
-        rss_kb
+        rss_kb,
+        snap.streak_frames,
+        snap.late_frames
     )
 }
 

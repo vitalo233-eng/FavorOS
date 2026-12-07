@@ -1186,6 +1186,9 @@ struct SurfaceData {
     dmabuf_feedback: Option<SurfaceDmabufFeedback>,
     last_presentation_time: Option<Time<Monotonic>>,
     vblank_throttle_timer: Option<RegistrationToken>,
+    /// Smoothed CPU time of a frame on this output; sets how long after a vblank the next
+    /// frame may wait before it has to start rendering.
+    render_estimate: Duration,
     repaint_timer: Option<RegistrationToken>,
     render_state: RenderState,
 }
@@ -1896,6 +1899,7 @@ impl WiliState<UdevData> {
             dmabuf_feedback,
             last_presentation_time: None,
             vblank_throttle_timer: None,
+            render_estimate: Duration::from_millis(4),
             repaint_timer: None,
             render_state: RenderState::Idle,
         };
@@ -2256,6 +2260,7 @@ impl WiliState<UdevData> {
 
         let submit_result = surface.drm_output.frame_submitted();
         let was_dirty = matches!(surface.render_state, RenderState::WaitingForVBlank { dirty: true });
+        let render_estimate = surface.render_estimate;
         let is_multigpu_copy = match &self.backend_data.render_backend {
             RenderBackend::Gles { primary_gpu, .. } => surface
                 .render_node
@@ -2300,7 +2305,16 @@ impl WiliState<UdevData> {
 
         if can_schedule && needs_high_rate {
             let next_frame_target = clock + frame_duration;
-            let repaint_delay = Duration::from_secs_f64(frame_duration.as_secs_f64() * 0.6f64);
+            // Start early enough to make the next vblank: twice the measured CPU time (the
+            // GPU finishes the frame after we submit it) plus a commit margin. A fixed 60 %
+            // delay made a 4 ms frame miss every other vblank → 30 fps animations.
+            let budget = match std::env::var("WILI_REPAINT_BUDGET_MS").ok().and_then(|v| v.parse::<u64>().ok()) {
+                Some(ms) => Duration::from_millis(ms), // tuning aid
+                None => render_estimate.saturating_mul(2) + Duration::from_millis(3),
+            };
+            let repaint_delay = frame_duration
+                .saturating_sub(budget)
+                .min(Duration::from_secs_f64(frame_duration.as_secs_f64() * 0.6f64));
 
             let timer = if is_multigpu_copy {
                 trace!("Scheduling immediate repaint timer on {:?}", crtc);
@@ -2679,6 +2693,8 @@ impl WiliState<UdevData> {
                         .get_mut(&node)
                         .and_then(|b| b.surfaces.get_mut(&crtc))
                     {
+                        // Rise at once on a slow frame, fall slowly (1/8 per frame).
+                        surface.render_estimate = elapsed.max(surface.render_estimate * 7 / 8 + elapsed / 8);
                         surface.render_state = RenderState::WaitingForVBlank {
                             dirty: still_animating,
                         };

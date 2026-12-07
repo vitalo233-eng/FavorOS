@@ -1523,8 +1523,26 @@ fn session_log(line: &str) {
 
 /// True while `pid` runs; reaps it when it has exited (the console loop may reap it first).
 fn child_alive(pid: libc::pid_t) -> bool {
-    let r = unsafe { libc::waitpid(pid, std::ptr::null_mut(), libc::WNOHANG) };
-    r == 0
+    child_poll(pid).is_none()
+}
+
+/// `None` while `pid` runs; `Some(crashed)` once it has exited (and is reaped). A crash is a
+/// fatal signal other than SIGTERM/SIGKILL/SIGINT (someone stopping it on purpose) or a
+/// non-zero exit code; status unknown (reaped elsewhere) counts as a crash.
+fn child_poll(pid: libc::pid_t) -> Option<bool> {
+    let mut status: libc::c_int = 0;
+    let r = unsafe { libc::waitpid(pid, &mut status, libc::WNOHANG) };
+    if r == 0 {
+        return None;
+    }
+    if r != pid {
+        return Some(true);
+    }
+    Some(if libc::WIFSIGNALED(status) {
+        !matches!(libc::WTERMSIG(status), libc::SIGTERM | libc::SIGKILL | libc::SIGINT)
+    } else {
+        libc::WEXITSTATUS(status) != 0
+    })
 }
 
 /// Runs the child in its own session, away from PID 1's console session: started inside
@@ -1627,10 +1645,16 @@ fn launch_wili_session(winos_root: &Path, live: bool) {
             if alive && !live_installer {
                 spawn_session_reaped(&env, "/usr/bin/wili-help", &["--first-run"]);
             }
-            while alive && child_alive(pid) {
+            let mut crashed = !alive;
+            while alive {
+                if let Some(c) = child_poll(pid) {
+                    crashed = c;
+                    break;
+                }
                 std::thread::sleep(std::time::Duration::from_secs(2));
             }
-            if started.elapsed() < std::time::Duration::from_secs(60) {
+            // Only real crashes count: «Выйти» (exit 0) or a stop by signal just restarts.
+            if crashed && started.elapsed() < std::time::Duration::from_secs(60) {
                 crashes += 1;
             } else {
                 crashes = 0;

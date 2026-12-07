@@ -32,6 +32,11 @@ pub struct FrameStatsSnapshot {
     pub avg_ms: f64,
     pub max_ms: f64,
     pub backend: BackendKind,
+    /// Frames that followed another frame within 100 ms (i.e. inside an animation or drag).
+    pub streak_frames: u64,
+    /// Of those, frames that came more than 1.5 refresh intervals (at 60 Hz: 25 ms) after the
+    /// previous one — a missed vblank, visible as stutter.
+    pub late_frames: u64,
 }
 
 /// Aggregates frame render times and logs a summary every 10 seconds when active.
@@ -101,6 +106,8 @@ impl FrameStats {
                 avg_ms: 0.0,
                 max_ms: 0.0,
                 backend: self.backend,
+                streak_frames: 0,
+                late_frames: 0,
             };
         }
 
@@ -112,11 +119,23 @@ impl FrameStats {
                 max = dur;
             }
         }
+        let (mut streak, mut late) = (0u64, 0u64);
+        for w in self.recent_frames.iter().collect::<Vec<_>>().windows(2) {
+            let gap = w[1].0.saturating_duration_since(w[0].0);
+            if gap < Duration::from_millis(100) {
+                streak += 1;
+                if gap > Duration::from_millis(25) {
+                    late += 1;
+                }
+            }
+        }
         FrameStatsSnapshot {
             frames,
             avg_ms: (total.as_secs_f64() * 1000.0) / (frames as f64),
             max_ms: max.as_secs_f64() * 1000.0,
             backend: self.backend,
+            streak_frames: streak,
+            late_frames: late,
         }
     }
 

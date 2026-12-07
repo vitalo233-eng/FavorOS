@@ -307,7 +307,10 @@ pub fn vblanks_per_wallpaper_frame(refresh_mhz: u32) -> u32 {
     if refresh_mhz == 0 {
         return 1;
     }
-    refresh_mhz.div_ceil(WALLPAPER_MAX_FPS * 1000).max(1)
+    // Nearest whole divisor: 60.003 Hz → 2 (30 fps). Rounding up gave 3 (20 fps, ~15 in
+    // practice with timer slack) — the live wallpaper visibly stuttered.
+    let cap = WALLPAPER_MAX_FPS * 1000;
+    ((refresh_mhz + cap / 2) / cap).max(1)
 }
 
 /// Target time interval between live wallpaper frames for a display with `refresh_mhz` milli-Hz.
