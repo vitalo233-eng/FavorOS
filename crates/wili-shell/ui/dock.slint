@@ -69,6 +69,22 @@ export component Dock inherits Rectangle {
                 y: -app.bounce;
                 width: parent.width;
                 height: parent.height;
+                // Hover glow: a soft accent halo behind the icon.
+                Rectangle {
+                    x: -5px;
+                    y: root.icon-size - s - 5px;
+                    width: s + 10px;
+                    height: s + 10px;
+                    border-radius: (s + 10px) * 0.3;
+                    background: Theme.accent.transparentize(Theme.dark ? 0.8 : 0.84);
+                    border-width: 1px;
+                    border-color: Theme.accent.transparentize(0.6);
+                    drop-shadow-blur: 14px;
+                    drop-shadow-color: Theme.accent.transparentize(0.55);
+                    opacity: item-ta.has-hover ? 1 : 0;
+                    animate opacity { duration: Theme.animations ? 160ms : 0ms; easing: ease-out; }
+                    animate width, height, y { duration: Theme.animations ? 90ms : 0ms; }
+                }
                 if app.icon.width > 0: Image {
                     width: s;
                     height: s;
@@ -148,6 +164,21 @@ export component Dock inherits Rectangle {
                 x: root.position == 1 ? app.bounce : -app.bounce;
                 width: parent.width;
                 height: parent.height;
+                Rectangle {
+                    x: (root.position == 1 ? 0px : (root.icon-size - s)) - 5px;
+                    y: -5px;
+                    width: s + 10px;
+                    height: s + 10px;
+                    border-radius: (s + 10px) * 0.3;
+                    background: Theme.accent.transparentize(Theme.dark ? 0.8 : 0.84);
+                    border-width: 1px;
+                    border-color: Theme.accent.transparentize(0.6);
+                    drop-shadow-blur: 14px;
+                    drop-shadow-color: Theme.accent.transparentize(0.55);
+                    opacity: vitem-ta.has-hover ? 1 : 0;
+                    animate opacity { duration: Theme.animations ? 160ms : 0ms; easing: ease-out; }
+                    animate width, height, x { duration: Theme.animations ? 90ms : 0ms; }
+                }
                 if app.icon.width > 0: Image {
                     width: s;
                     height: s;
