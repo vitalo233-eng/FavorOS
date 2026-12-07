@@ -46,7 +46,7 @@ cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" \
     -p winos-exec -p winos-init -p winos-firewall -p wili-comp
 COMP_BIN="${ROOT_DIR}/target/release/wili-comp"
 # New WiLi apps (Slint): Settings, Firewall, App Store, installer.
-WILI_APPS=(wili-settings wili-firewall wili-store wili-files wili-monitor wili-viewer wili-text wili-calc wili-help wili-portal wili-notifyd wili-install)
+WILI_APPS=(wili-settings wili-firewall wili-store wili-files wili-viewer wili-text wili-calc wili-help wili-portal wili-notifyd wili-install)
 cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" $(printf -- '-p %s ' "${WILI_APPS[@]}") \
     || echo "  ! some WiLi apps did not build"
 WILI_APP_BINS=()
@@ -710,19 +710,7 @@ if [[ -d "${EXTRA_DRIVERS}/opt/winos/missioncenter" ]]; then
     echo "  + Packing Mission Center 1.2.0 System Monitor (WiLi OS Aurora styled)..."
     mkdir -p "${ROOTFS_DIR}/opt/winos"
     cp -a "${EXTRA_DRIVERS}/opt/winos/missioncenter" "${ROOTFS_DIR}/opt/winos/missioncenter"
-    cat > "${ROOTFS_DIR}/usr/bin/missioncenter" <<'EOF'
-#!/bin/sh
-unset DISPLAY
-export GDK_BACKEND=wayland
-export GSK_RENDERER=cairo
-export ADW_DISABLE_PORTAL=1
-export GSETTINGS_BACKEND=keyfile
-export LANG=ru_RU.UTF-8
-export LANGUAGE=ru
-export LC_ALL=ru_RU.UTF-8
-export XDG_CONFIG_HOME="${WINOS_ROOT:-/var/lib/winos}/system/missioncenter-xdg"
-exec /opt/winos/missioncenter/AppRun "$@"
-EOF
+    install -m 0755 "${ROOT_DIR}/config/missioncenter/missioncenter.sh" "${ROOTFS_DIR}/usr/bin/missioncenter"
     chmod 0755 "${ROOTFS_DIR}/usr/bin/missioncenter"
 fi
 

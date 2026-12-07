@@ -232,8 +232,11 @@ pub fn search<'a>(apps: &'a [App], query: &str) -> Vec<&'a App> {
 /// Matches a Wayland window `app_id` to an app (id, StartupWMClass, executable name).
 pub fn for_window<'a>(apps: &'a [App], app_id: &str) -> Option<&'a App> {
     let id = app_id.to_lowercase();
+    // An explicit StartupWMClass wins: «Диспетчер задач» (wili-monitor) owns Mission Center's
+    // windows even when the Flatpak io.missioncenter.MissionCenter is installed too.
     apps.iter()
-        .find(|a| a.id.to_lowercase() == id)
+        .find(|a| a.wm_class.to_lowercase() == id && a.id.to_lowercase() != id)
+        .or_else(|| apps.iter().find(|a| a.id.to_lowercase() == id))
         .or_else(|| apps.iter().find(|a| a.wm_class.to_lowercase() == id))
         .or_else(|| apps.iter().find(|a| a.id.to_lowercase().rsplit('.').next() == Some(id.as_str())))
         .or_else(|| {
