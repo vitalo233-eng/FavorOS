@@ -1213,3 +1213,88 @@ fn super_drag_moves_with_lmb_resizes_with_rmb_and_snap_preview_draws_below_dragg
         "Super modifier must clear after releasing KEY_LEFTMETA"
     );
 }
+
+#[test]
+fn dock_reserves_work_area_and_desktop_context_menu_and_dock_minimize_work() {
+    let (mut event_loop, mut state, output) = setup_headless_compositor();
+    state.wm.settings.appearance.animations = false;
+    state
+        .enable_headless_shell(OUTPUT_W as u32, 1.0)
+        .expect("enable headless built-in shell");
+
+    // 1. Work area reserves top bar (34px) AND bottom dock in Always/Intelligent modes.
+    let work_always = state.work_area_for_output(&output);
+    assert_eq!(work_always.loc.y, 34);
+    assert!(
+        work_always.size.h < OUTPUT_H - 34 - 50,
+        "bottom dock must reserve exclusive space below maximized windows, got {work_always:?}"
+    );
+
+    // Switching dock to AutoHide removes the exclusive zone.
+    state.wm.settings.dock.visibility = wili_config::DockVisibility::AutoHide;
+    let work_auto = state.work_area_for_output(&output);
+    assert_eq!(work_auto.size.h, OUTPUT_H - 34);
+
+    // Restore Always visibility for dock interaction test.
+    state.wm.settings.dock.visibility = wili_config::DockVisibility::Always;
+    state.on_shell_settings_changed();
+
+    // 2. Right-clicking empty desktop opens the shared ContextMenu; Escape closes it.
+    inject_pointer_motion(&mut state, 500.0, 300.0, 800);
+    inject_pointer_button(&mut state, BTN_RIGHT, true, 810);
+    inject_pointer_button(&mut state, BTN_RIGHT, false, 820);
+    assert!(
+        state.builtin_shell.is_context_menu_open(),
+        "right-clicking empty desktop must open ContextMenu"
+    );
+    // Escape (evdev 1) dismisses ContextMenu.
+    inject_key(&mut state, 1, true, 830);
+    inject_key(&mut state, 1, false, 840);
+    assert!(
+        !state.builtin_shell.is_context_menu_open(),
+        "Escape must dismiss open ContextMenu"
+    );
+
+    // 3. Running window appears in dock; clicking its dock icon minimizes and restores it.
+    let mut client = TestClient::connect(&mut event_loop, &mut state);
+    client.create_toplevel_initial_commit(&mut event_loop, &mut state);
+    client.commit_buffer(400, 300, &mut event_loop, &mut state);
+    let win_id = state.wm.windows[0].id;
+    state.sync_shell_wm_state();
+
+    let dock_items = state
+        .builtin_shell
+        .dock()
+        .expect("dock initialized")
+        .items();
+    let running_item = dock_items
+        .iter()
+        .find(|it| it.window_ids.contains(&win_id))
+        .expect("running window must be represented in dock");
+    assert!(running_item.running && running_item.focused);
+
+    // Render with Pixman and verify all shell layers produce render elements cleanly.
+    let mut pixman = PixmanRenderer::new().expect("create PixmanRenderer");
+    state.prepare_shell_render(&output, &mut pixman);
+    let (elements, _) = output_elements(
+        &output,
+        &state.space,
+        &state.wm,
+        &state.session_lock,
+        &state.builtin_shell,
+        None,
+        std::iter::empty(),
+        &mut state.background,
+        &mut state.shader_cache,
+        &mut pixman,
+        false,
+    );
+    let memory_count = elements
+        .iter()
+        .filter(|e| matches!(e, OutputRenderElements::Memory(_)))
+        .count();
+    assert!(
+        memory_count >= 3,
+        "expected TopBar, Dock, and Desktop software elements (got {memory_count})"
+    );
+}

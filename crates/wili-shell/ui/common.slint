@@ -5,10 +5,12 @@ export struct DockApp {
     id: string,
     title: string,
     glyph: image,
+    icon: image,
     color-a: color,
     color-b: color,
     running: bool,
     focused: bool,
+    bounce: length,
 }
 
 export struct Notice {

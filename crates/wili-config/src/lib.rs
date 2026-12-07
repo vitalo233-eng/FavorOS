@@ -150,10 +150,18 @@ impl Default for Dock {
             visibility: DockVisibility::Always,
             icon_size: 44,
             magnification: true,
-            pinned: ["wili-launcher", "wili-files", "wili-store", "wili-terminal", "wili-monitor", "wili-settings"]
-                .iter()
-                .map(|s| s.to_string())
-                .collect(),
+            pinned: [
+                "wili-launcher",
+                "wili-files",
+                "wili-store",
+                "org.wezfurlong.wezterm",
+                "wili-monitor",
+                "wili-firewall",
+                "wili-settings",
+            ]
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
         }
     }
 }

@@ -1,6 +1,14 @@
-//! Built-in Slint desktop shell embedded in `wili-comp` (currently hosts the `TopBar` layer).
+//! Built-in Slint desktop shell embedded in `wili-comp`:
+//! `TopBar`, `Desktop` (greeting + icons), `Dock` (pinned + running apps), and shared `ContextMenu`.
 
-use std::time::Duration;
+use std::{
+    fs, io::{self, Read},
+    mem::MaybeUninit,
+    os::unix::io::{AsFd, BorrowedFd, OwnedFd},
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+    time::Duration,
+};
 
 use smithay::{
     backend::{
@@ -10,25 +18,43 @@ use smithay::{
                 memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement},
                 Element, Id, Kind, RenderElement, UnderlyingStorage,
             },
-            gles::{ffi, GlesTexture},
+            gles::{ffi, GlesRenderer, GlesTexture},
             utils::{CommitCounter, DamageBag, DamageSet, DamageSnapshot, OpaqueRegions},
             ContextId, Renderer, Texture,
         },
     },
+    desktop::space::SpaceElement,
     output::Output,
-    reexports::calloop::{
-        timer::{TimeoutAction, Timer},
-        RegistrationToken,
+    reexports::{
+        calloop::{
+            generic::Generic,
+            timer::{TimeoutAction, Timer},
+            Interest, Mode, PostAction, RegistrationToken,
+        },
+        rustix::{fs::inotify, pipe},
     },
-    utils::{Buffer as BufferCoord, Logical, Physical, Point, Rectangle, Scale, Size, Transform},
+    utils::{Buffer as BufferCoord, IsAlive, Logical, Physical, Point, Rectangle, Scale, Size, Transform},
+    wayland::selection::data_device::request_data_device_client_selection,
 };
-use tracing::{info, warn};
+use tracing::{debug, info, warn};
+use wili_config::DockPosition;
 use wili_shell::{
+    context_menu::ContextMenuLayer,
+    desktop::{
+        open_command_for_entry, DesktopAction, DesktopLayer, DesktopMenuAction, RectF,
+    },
+    dock::{
+        dock_click_decision, dock_exclusive_thickness, is_pointer_near_dock_edge,
+        should_dock_hide, DockAction, DockClickDecision, DockLayer, DockMenuAction, WindowSummary,
+    },
+    gl_layer::GlLayer,
     platform::{duration_until_next_timer_update, take_any_redraw, update_timers_and_animations},
-    topbar::{TopBarAction, TopBarLayer, TOP_BAR_HEIGHT},
+    topbar::{SoftwareFrame, TopBarAction, TopBarLayer, TOP_BAR_HEIGHT},
 };
 
 use crate::{
+    anim::{Spring1D, SpringParams},
+    protocols::layer_shell::{ExclusiveEdge, ExclusiveZoneSpec},
     render::{OutputRenderElements, WiliRenderer},
     shell::WindowRenderElement,
     state::{Backend, WiliState},
@@ -37,10 +63,24 @@ use crate::{
 /// Logical height of the built-in top panel in pixels.
 pub const BUILTIN_TOP_BAR_HEIGHT: i32 = TOP_BAR_HEIGHT as i32;
 
+const DESKTOP_RELOAD_DEBOUNCE: Duration = Duration::from_millis(100);
+const CLIPBOARD_MAX_BYTES: usize = 1024 * 1024;
+const MIME_GNOME_COPIED_FILES: &str = "x-special/gnome-copied-files";
+const MIME_URI_LIST: &str = "text/uri-list";
+
 /// Identifies a built-in Slint shell layer for pointer/keyboard focus routing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ShellLayerId {
     TopBar,
+    Dock,
+    Desktop,
+    ContextMenu,
+}
+
+#[derive(Debug, Clone)]
+enum ActiveContextMenu {
+    Desktop { x: f32, y: f32 },
+    Dock { app_id: String },
 }
 
 /// GPU texture render element for a FemtoVG-rendered Slint layer.
@@ -109,7 +149,7 @@ impl Element for ShellGlesTextureElement {
     }
 
     fn opaque_regions(&self, _scale: Scale<f64>) -> OpaqueRegions<i32, Physical> {
-        // The top panel is translucent frosted glass; always blend over content underneath.
+        // Shell layers are translucent glass/transparent overlays; always blend.
         OpaqueRegions::default()
     }
 
@@ -155,37 +195,222 @@ impl<R: WiliRenderer> RenderElement<R> for ShellGlesTextureElement {
     }
 }
 
-enum TopBarBacking {
+enum LayerBacking {
     Gles {
         id: Id,
         context_id: ContextId<GlesTexture>,
         texture: Option<GlesTexture>,
         tex_gen: u64,
         damage: DamageBag<i32, BufferCoord>,
-        logical_size: Size<i32, Logical>,
+        logical_rect: Rectangle<i32, Logical>,
     },
     Software {
         buffer: MemoryRenderBuffer,
         phys_size: Size<i32, Logical>,
-        logical_size: Size<i32, Logical>,
+        logical_rect: Rectangle<i32, Logical>,
     },
+}
+
+impl LayerBacking {
+    fn new_gles(context_id: ContextId<GlesTexture>, logical_rect: Rectangle<i32, Logical>) -> Self {
+        Self::Gles {
+            id: Id::new(),
+            context_id,
+            texture: None,
+            tex_gen: 0,
+            damage: DamageBag::new(4),
+            logical_rect,
+        }
+    }
+
+    fn new_software(phys_size: (u32, u32), logical_rect: Rectangle<i32, Logical>) -> Self {
+        let buf = MemoryRenderBuffer::new(
+            Fourcc::Abgr8888,
+            (phys_size.0.max(1) as i32, phys_size.1.max(1) as i32),
+            1,
+            Transform::Normal,
+            None,
+        );
+        Self::Software {
+            buffer: buf,
+            phys_size: Size::from((phys_size.0.max(1) as i32, phys_size.1.max(1) as i32)),
+            logical_rect,
+        }
+    }
+
+    fn matches_gles_context(&self, gles: Option<&mut GlesRenderer>) -> bool {
+        match (self, gles) {
+            (Self::Gles { context_id, .. }, Some(gles)) => *context_id == gles.context_id(),
+            _ => true,
+        }
+    }
+
+    fn set_logical_rect(&mut self, rect: Rectangle<i32, Logical>) {
+        match self {
+            Self::Gles { logical_rect, .. } | Self::Software { logical_rect, .. } => {
+                *logical_rect = rect;
+            }
+        }
+    }
+
+    fn sync_gles(
+        &mut self,
+        gles: &mut GlesRenderer,
+        gl: &GlLayer,
+        new_gen: u64,
+    ) {
+        if let Self::Gles {
+            texture,
+            tex_gen,
+            damage,
+            ..
+        } = self
+        {
+            let (pw, ph) = gl.size();
+            if texture.is_none() || *tex_gen != new_gen {
+                let (raw_tex, (tw, th)) = gl.take_texture_ownership();
+                // SAFETY: `raw_tex` was allocated in a shared EGL context and
+                // `take_texture_ownership()` transfers deletion ownership to `GlesTexture`.
+                let gles_tex = unsafe {
+                    GlesTexture::from_raw(
+                        gles,
+                        Some(ffi::RGBA),
+                        false,
+                        raw_tex,
+                        (tw as i32, th as i32).into(),
+                    )
+                };
+                *texture = Some(gles_tex);
+                *tex_gen = new_gen;
+            }
+            damage.add([Rectangle::from_size((pw as i32, ph as i32).into())]);
+        }
+    }
+
+    fn sync_software(&mut self, frame: SoftwareFrame<'_>) {
+        if let Self::Software {
+            buffer, phys_size, ..
+        } = self
+        {
+            let new_phys = Size::from((frame.width as i32, frame.height as i32));
+            let size_changed = *phys_size != new_phys;
+            if size_changed {
+                *phys_size = new_phys;
+            }
+            let mut ctx = buffer.render();
+            if size_changed {
+                ctx.resize((frame.width as i32, frame.height as i32));
+            }
+            let _ = ctx.draw(|dst| {
+                let copy_len = dst.len().min(frame.rgba.len());
+                dst[..copy_len].copy_from_slice(&frame.rgba[..copy_len]);
+                let rects: Vec<Rectangle<i32, BufferCoord>> =
+                    if size_changed || frame.damage.is_empty() {
+                        vec![Rectangle::from_size(
+                            (frame.width as i32, frame.height as i32).into(),
+                        )]
+                    } else {
+                        frame
+                            .damage
+                            .into_iter()
+                            .map(|(x, y, w, h)| Rectangle::new((x, y).into(), (w, h).into()))
+                            .collect()
+                    };
+                Ok::<_, ()>(rects)
+            });
+        }
+    }
+
+    fn render_element<R>(
+        &self,
+        renderer: &mut R,
+        scale: Scale<f64>,
+        offset: Point<i32, Logical>,
+    ) -> Option<OutputRenderElements<R, WindowRenderElement<R>>>
+    where
+        R: WiliRenderer,
+        R::TextureId: Clone + Send + Texture + 'static,
+    {
+        match self {
+            Self::Gles {
+                id,
+                texture: Some(texture),
+                damage,
+                logical_rect,
+                ..
+            } => {
+                let area = Rectangle::new(logical_rect.loc + offset, logical_rect.size);
+                let elem = ShellGlesTextureElement::new(
+                    id.clone(),
+                    texture.clone(),
+                    area,
+                    damage.snapshot(),
+                );
+                Some(OutputRenderElements::ShellTexture(elem))
+            }
+            Self::Software {
+                buffer,
+                phys_size,
+                logical_rect,
+            } => {
+                let src = Rectangle::from_size(phys_size.to_f64());
+                let loc_phys = (logical_rect.loc + offset).to_f64().to_physical(scale);
+                match MemoryRenderBufferRenderElement::from_buffer(
+                    renderer,
+                    loc_phys,
+                    buffer,
+                    Some(1.0),
+                    Some(src),
+                    Some(logical_rect.size),
+                    Kind::Unspecified,
+                ) {
+                    Ok(elem) => Some(OutputRenderElements::Memory(elem)),
+                    Err(err) => {
+                        warn!("Failed to build software shell layer render element: {err}");
+                        None
+                    }
+                }
+            }
+            _ => None,
+        }
+    }
 }
 
 /// Built-in Slint shell controller embedded in `WiliState`.
 pub struct BuiltinShell {
     enabled: bool,
     top_bar: Option<TopBarLayer>,
-    backing: Option<TopBarBacking>,
+    top_bar_backing: Option<LayerBacking>,
+    desktop: Option<DesktopLayer>,
+    desktop_backing: Option<LayerBacking>,
+    dock: Option<DockLayer>,
+    dock_backing: Option<LayerBacking>,
+    context_menu: Option<ContextMenuLayer>,
+    menu_backing: Option<LayerBacking>,
+    active_menu: Option<ActiveContextMenu>,
+    dock_hide_spring: Spring1D,
+    dock_last_anim_time: Option<Duration>,
+    dock_hidden_target: bool,
+    pointer_near_dock_edge: bool,
     output_name: Option<String>,
+    last_output_geo: Rectangle<i32, Logical>,
+    last_scale: f32,
     clock_timer: Option<RegistrationToken>,
     slint_timer: Option<RegistrationToken>,
+    desktop_watch_token: Option<RegistrationToken>,
+    desktop_watched_path: Option<PathBuf>,
+    desktop_reload_timer: Option<RegistrationToken>,
+    clipboard_mimes: Vec<String>,
 }
 
 impl std::fmt::Debug for BuiltinShell {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("BuiltinShell")
             .field("enabled", &self.enabled)
-            .field("initialized", &self.top_bar.is_some())
+            .field("top_bar", &self.top_bar.is_some())
+            .field("desktop", &self.desktop.is_some())
+            .field("dock", &self.dock.is_some())
+            .field("menu_open", &self.is_context_menu_open())
             .field("output_name", &self.output_name)
             .finish()
     }
@@ -196,11 +421,14 @@ pub struct ShellRenderParams<'a> {
     pub output: &'a Output,
     pub output_geo: Rectangle<i32, Logical>,
     pub primary_name: Option<&'a str>,
+    pub winos_root: &'a Path,
     pub settings: &'a wili_config::Settings,
     pub active_ws: u32,
     pub ws_count: u32,
     pub active_app: &'a str,
     pub layout_short: &'a str,
+    pub windows: &'a [WindowSummary],
+    pub now: Duration,
 }
 
 impl BuiltinShell {
@@ -208,22 +436,34 @@ impl BuiltinShell {
         Self {
             enabled: true,
             top_bar: None,
-            backing: None,
+            top_bar_backing: None,
+            desktop: None,
+            desktop_backing: None,
+            dock: None,
+            dock_backing: None,
+            context_menu: None,
+            menu_backing: None,
+            active_menu: None,
+            dock_hide_spring: Spring1D::settled(0.0, SpringParams::ui()),
+            dock_last_anim_time: None,
+            dock_hidden_target: false,
+            pointer_near_dock_edge: false,
             output_name: None,
+            last_output_geo: Rectangle::from_size((1280, 800).into()),
+            last_scale: 1.0,
             clock_timer: None,
             slint_timer: None,
+            desktop_watch_token: None,
+            desktop_watched_path: None,
+            desktop_reload_timer: None,
+            clipboard_mimes: Vec::new(),
         }
     }
 
     pub fn disabled() -> Self {
-        Self {
-            enabled: false,
-            top_bar: None,
-            backing: None,
-            output_name: None,
-            clock_timer: None,
-            slint_timer: None,
-        }
+        let mut s = Self::new_enabled();
+        s.enabled = false;
+        s
     }
 
     pub fn is_enabled(&self) -> bool {
@@ -238,17 +478,73 @@ impl BuiltinShell {
         self.top_bar.as_mut()
     }
 
-    pub fn has_active_animations(&self) -> bool {
-        self.top_bar
+    pub fn desktop(&self) -> Option<&DesktopLayer> {
+        self.desktop.as_ref()
+    }
+
+    pub fn desktop_mut(&mut self) -> Option<&mut DesktopLayer> {
+        self.desktop.as_mut()
+    }
+
+    pub fn dock(&self) -> Option<&DockLayer> {
+        self.dock.as_ref()
+    }
+
+    pub fn dock_mut(&mut self) -> Option<&mut DockLayer> {
+        self.dock.as_mut()
+    }
+
+    pub fn is_context_menu_open(&self) -> bool {
+        self.context_menu
             .as_ref()
-            .is_some_and(TopBarLayer::has_active_animations)
+            .is_some_and(ContextMenuLayer::is_open)
+    }
+
+    pub fn is_desktop_dragging(&self) -> bool {
+        self.desktop.as_ref().is_some_and(DesktopLayer::is_dragging)
+    }
+
+    pub fn set_clipboard_mimes(&mut self, mimes: Vec<String>) {
+        self.clipboard_mimes = mimes;
+    }
+
+    pub fn can_paste_files(&self) -> bool {
+        self.clipboard_mimes
+            .iter()
+            .any(|m| m == MIME_GNOME_COPIED_FILES || m == MIME_URI_LIST)
+    }
+
+    pub fn has_active_animations(&self) -> bool {
+        !self.dock_hide_spring.is_settled()
+            || self
+                .top_bar
+                .as_ref()
+                .is_some_and(TopBarLayer::has_active_animations)
+            || self
+                .desktop
+                .as_ref()
+                .is_some_and(DesktopLayer::has_active_animations)
+            || self
+                .dock
+                .as_ref()
+                .is_some_and(DockLayer::has_active_animations)
+            || self
+                .context_menu
+                .as_ref()
+                .is_some_and(ContextMenuLayer::has_active_animations)
     }
 
     pub fn needs_redraw(&self) -> bool {
         self.top_bar.as_ref().is_some_and(TopBarLayer::needs_redraw)
+            || self.desktop.as_ref().is_some_and(DesktopLayer::needs_redraw)
+            || self.dock.as_ref().is_some_and(DockLayer::needs_redraw)
+            || self
+                .context_menu
+                .as_ref()
+                .is_some_and(ContextMenuLayer::needs_redraw)
     }
 
-    /// Returns `true` if `output` hosts the built-in top bar.
+    /// Returns `true` if `output` hosts the built-in shell layers.
     pub fn is_panel_output(&self, output: &Output, primary_name: Option<&str>) -> bool {
         if !self.enabled {
             return false;
@@ -263,8 +559,29 @@ impl BuiltinShell {
         }
     }
 
-    /// Prepares (and if dirty, renders) the `TopBar` layer BEFORE binding the compositor output
-    /// framebuffer so EGL context switches never disturb an active `WinitGraphicsBackend::bind()`.
+    /// Computes the current logical slide offset of the dock from `dock_hide_spring`.
+    fn dock_slide_offset(&self) -> Point<i32, Logical> {
+        let Some(dock) = self.dock.as_ref() else {
+            return Point::from((0, 0));
+        };
+        let t = self.dock_hide_spring.value().clamp(0.0, 1.0);
+        if t < 0.001 {
+            return Point::from((0, 0));
+        }
+        let rect = dock.window_rect();
+        match dock.position() {
+            DockPosition::Bottom => Point::from((0, ((rect.h as f64 + 16.0) * t).round() as i32)),
+            DockPosition::Left => Point::from((-((rect.w as f64 + 16.0) * t).round() as i32, 0)),
+            DockPosition::Right => Point::from((((rect.w as f64 + 16.0) * t).round() as i32, 0)),
+        }
+    }
+
+    fn dock_fully_hidden(&self) -> bool {
+        self.dock_hide_spring.value() >= 0.995 && self.dock_hidden_target
+    }
+
+    /// Prepares (and if dirty, renders) all built-in Slint layers BEFORE binding the compositor
+    /// output framebuffer so EGL context switches never disturb an active backend bind.
     pub fn prepare_render<R: WiliRenderer>(
         &mut self,
         params: &ShellRenderParams<'_>,
@@ -274,199 +591,382 @@ impl BuiltinShell {
             output,
             output_geo,
             primary_name,
+            winos_root,
             settings,
             active_ws,
             ws_count,
             active_app,
             layout_short,
+            windows,
+            now,
         } = *params;
         if !self.is_panel_output(output, primary_name) {
             return false;
         }
+
         let logical_w = output_geo.size.w.max(1) as u32;
+        let logical_h = output_geo.size.h.max(1) as u32;
         let scale = output.current_scale().fractional_scale() as f32;
         self.output_name = Some(output.name());
+        self.last_output_geo = output_geo;
+        self.last_scale = scale;
 
-        // Lazily initialize the TopBar layer on first render (GPU on GLES, Software on Pixman).
         let mut just_created = false;
-        let need_recreate_gles = match (&self.backing, renderer.as_gles_renderer_mut()) {
-            (Some(TopBarBacking::Gles { context_id, .. }), Some(gles)) => {
-                *context_id != gles.context_id()
-            }
-            _ => false,
-        };
-        if self.top_bar.is_none() || need_recreate_gles {
+        let need_recreate = [
+            &self.top_bar_backing,
+            &self.desktop_backing,
+            &self.dock_backing,
+            &self.menu_backing,
+        ]
+        .iter()
+        .any(|b| {
+            b.as_ref()
+                .is_some_and(|bk| !bk.matches_gles_context(renderer.as_gles_renderer_mut()))
+        });
+        if need_recreate {
             self.top_bar = None;
-            self.backing = None;
-            if let Some(gles) = renderer.as_gles_renderer_mut() {
-                let ctx_id = gles.context_id();
-                let gl_res = {
-                    let egl_ctx = gles.egl_context();
-                    let egl_display = egl_ctx.display();
-                    let res = TopBarLayer::new_gl(egl_display, egl_ctx, logical_w, scale);
-                    // SAFETY: restore Smithay's EGL context on the main thread after Slint init.
-                    let _ = unsafe { egl_ctx.make_current() };
-                    res
-                };
-                match gl_res {
-                    Ok(mut bar) => {
-                        info!(
-                            output = %output.name(),
-                            width = logical_w,
-                            scale,
-                            "Initialized built-in Slint TopBar (FemtoVG GPU)"
-                        );
-                        bar.apply_settings(settings);
-                        bar.update_wm_state(active_ws, ws_count, active_app, layout_short);
-                        self.top_bar = Some(bar);
-                        self.backing = Some(TopBarBacking::Gles {
-                            id: Id::new(),
-                            context_id: ctx_id,
-                            texture: None,
-                            tex_gen: 0,
-                            damage: DamageBag::new(4),
-                            logical_size: Size::from((logical_w as i32, BUILTIN_TOP_BAR_HEIGHT)),
-                        });
-                        just_created = true;
-                    }
-                    Err(err) => {
-                        warn!("Failed to initialize GPU Slint TopBar ({err}), falling back to software renderer");
-                    }
-                }
-            }
-
-            if self.top_bar.is_none() {
-                match TopBarLayer::new_software(logical_w, scale) {
-                    Ok(mut bar) => {
-                        info!(
-                            output = %output.name(),
-                            width = logical_w,
-                            scale,
-                            "Initialized built-in Slint TopBar (Software renderer)"
-                        );
-                        bar.apply_settings(settings);
-                        bar.update_wm_state(active_ws, ws_count, active_app, layout_short);
-                        let (pw, ph) = bar.physical_size();
-                        let buf = MemoryRenderBuffer::new(
-                            Fourcc::Abgr8888,
-                            (pw as i32, ph as i32),
-                            1,
-                            Transform::Normal,
-                            None,
-                        );
-                        self.top_bar = Some(bar);
-                        self.backing = Some(TopBarBacking::Software {
-                            buffer: buf,
-                            phys_size: Size::from((pw as i32, ph as i32)),
-                            logical_size: Size::from((logical_w as i32, BUILTIN_TOP_BAR_HEIGHT)),
-                        });
-                        just_created = true;
-                    }
-                    Err(err) => {
-                        warn!("Failed to initialize software Slint TopBar: {err}");
-                        return false;
-                    }
-                }
-            }
+            self.top_bar_backing = None;
+            self.desktop = None;
+            self.desktop_backing = None;
+            self.dock = None;
+            self.dock_backing = None;
+            self.context_menu = None;
+            self.menu_backing = None;
         }
 
-        let Some(bar) = self.top_bar.as_mut() else {
-            return false;
-        };
+        // 1. Lazily initialize TopBar.
+        if self.top_bar.is_none() {
+            just_created |= self.init_top_bar(
+                output,
+                logical_w,
+                scale,
+                settings,
+                active_ws,
+                ws_count,
+                active_app,
+                layout_short,
+                renderer,
+            );
+        }
 
-        let resized = bar.resize(logical_w, scale);
-        bar.update_wm_state(active_ws, ws_count, active_app, layout_short);
+        // 2. Lazily initialize Desktop (greeting + icons).
+        if self.desktop.is_none() {
+            just_created |=
+                self.init_desktop(output, logical_w, logical_h, scale, winos_root, settings, renderer);
+        }
+
+        // 3. Lazily initialize Dock.
+        if self.dock.is_none() {
+            just_created |= self.init_dock(
+                output,
+                logical_w,
+                logical_h,
+                scale,
+                winos_root,
+                settings,
+                windows,
+                now,
+                renderer,
+            );
+        }
+
+        // 4. Lazily initialize shared ContextMenu.
+        if self.context_menu.is_none() {
+            self.init_context_menu(scale, settings, renderer);
+        }
+
+        // Keep desktop icon insets in sync with dock exclusive zone.
+        if let Some(desktop) = self.desktop.as_mut() {
+            let insets = dock_desktop_insets(settings);
+            desktop.set_dock_insets(insets);
+        }
+
+        // Update dynamic state & resize layers before rendering.
+        let top_resized = self
+            .top_bar
+            .as_mut()
+            .is_some_and(|bar| {
+                let r = bar.resize(logical_w, scale);
+                bar.update_wm_state(active_ws, ws_count, active_app, layout_short);
+                r
+            });
+        let desktop_resized = self
+            .desktop
+            .as_mut()
+            .is_some_and(|desk| desk.resize(logical_w, logical_h, scale));
+        let dock_resized = self.dock.as_mut().is_some_and(|dock| {
+            let r = dock.resize_output(logical_w, logical_h, scale);
+            dock.sync_windows(windows, now);
+            r
+        });
+
         update_timers_and_animations();
 
-        let logical_size = Size::from((logical_w as i32, BUILTIN_TOP_BAR_HEIGHT));
-        match self.backing.as_mut() {
-            Some(TopBarBacking::Gles {
-                texture,
-                tex_gen,
-                damage,
-                logical_size: stored_size,
-                ..
-            }) => {
-                *stored_size = logical_size;
-                if let Some(gles) = renderer.as_gles_renderer_mut() {
-                    if resized || texture.is_none() {
-                        bar.force_redraw();
-                    }
-                    let render_res = bar.render_gl_if_needed();
-                    if render_res.as_ref().is_ok_and(|g| g.is_some()) || resized {
-                        // SAFETY: restore Smithay's GLES context on the main thread after Slint render.
-                        let _ = unsafe { gles.egl_context().make_current() };
-                    }
-                    match render_res {
-                        Ok(Some(new_gen)) => {
-                            if let Some(gl) = bar.gl_layer() {
-                                let (pw, ph) = gl.size();
-                                if texture.is_none() || *tex_gen != new_gen {
-                                    let (raw_tex, (tw, th)) = gl.take_texture_ownership();
-                                    // SAFETY: `raw_tex` was allocated in a shared EGL context and
-                                    // `take_texture_ownership()` transfers deletion ownership to `GlesTexture`.
-                                    let gles_tex = unsafe {
-                                        GlesTexture::from_raw(
-                                            gles,
-                                            Some(ffi::RGBA),
-                                            false,
-                                            raw_tex,
-                                            (tw as i32, th as i32).into(),
-                                        )
-                                    };
-                                    *texture = Some(gles_tex);
-                                    *tex_gen = new_gen;
-                                }
-                                damage.add([Rectangle::from_size((pw as i32, ph as i32).into())]);
-                            }
-                        }
-                        Ok(None) => {}
-                        Err(err) => {
-                            warn!("Slint GPU TopBar render error: {err}");
-                        }
-                    }
-                }
+        // Render TopBar if dirty.
+        let top_rect = Rectangle::new((0, 0).into(), (logical_w as i32, BUILTIN_TOP_BAR_HEIGHT).into());
+        if let (Some(bar), Some(backing)) = (self.top_bar.as_mut(), self.top_bar_backing.as_mut()) {
+            backing.set_logical_rect(top_rect);
+            render_layer_backing(bar, backing, renderer, top_resized, "TopBar");
+        }
+
+        // Render Desktop if dirty.
+        let desk_rect = Rectangle::new((0, 0).into(), (logical_w as i32, logical_h as i32).into());
+        if let (Some(desk), Some(backing)) = (self.desktop.as_mut(), self.desktop_backing.as_mut())
+        {
+            backing.set_logical_rect(desk_rect);
+            render_layer_backing(desk, backing, renderer, desktop_resized, "Desktop");
+        }
+
+        // Render Dock if dirty.
+        if let (Some(dock), Some(backing)) = (self.dock.as_mut(), self.dock_backing.as_mut()) {
+            let wr = dock.window_rect();
+            let dock_rect = Rectangle::new(
+                Point::from((wr.x.round() as i32, wr.y.round() as i32)),
+                Size::from((wr.w.ceil().max(1.0) as i32, wr.h.ceil().max(1.0) as i32)),
+            );
+            backing.set_logical_rect(dock_rect);
+            render_layer_backing(dock, backing, renderer, dock_resized, "Dock");
+        }
+
+        // Render ContextMenu if open and dirty.
+        if let (Some(menu), Some(backing)) = (self.context_menu.as_mut(), self.menu_backing.as_mut())
+        {
+            if menu.is_open() {
+                let wr = menu.window_rect();
+                let menu_rect = Rectangle::new(
+                    Point::from((wr.x.round() as i32, wr.y.round() as i32)),
+                    Size::from((wr.w.ceil().max(1.0) as i32, wr.h.ceil().max(1.0) as i32)),
+                );
+                backing.set_logical_rect(menu_rect);
+                render_layer_backing(menu, backing, renderer, false, "ContextMenu");
             }
-            Some(TopBarBacking::Software {
-                buffer,
-                phys_size,
-                logical_size: stored_size,
-            }) => {
-                *stored_size = logical_size;
-                if resized {
-                    bar.force_redraw();
-                }
-                if let Some(frame) = bar.render_software_if_needed() {
-                    let new_phys = Size::from((frame.width as i32, frame.height as i32));
-                    let size_changed = *phys_size != new_phys;
-                    if size_changed {
-                        *phys_size = new_phys;
-                    }
-                    let mut ctx = buffer.render();
-                    if size_changed {
-                        ctx.resize(Size::from((frame.width as i32, frame.height as i32)));
-                    }
-                    let _ = ctx.draw(|dst| {
-                        let copy_len = dst.len().min(frame.rgba.len());
-                        dst[..copy_len].copy_from_slice(&frame.rgba[..copy_len]);
-                        let rects: Vec<Rectangle<i32, BufferCoord>> =
-                            if size_changed || frame.damage.is_empty() {
-                                vec![Rectangle::from_size((frame.width as i32, frame.height as i32).into())]
-                            } else {
-                                frame
-                                    .damage
-                                    .into_iter()
-                                    .map(|(x, y, w, h)| Rectangle::new((x, y).into(), (w, h).into()))
-                                    .collect()
-                            };
-                        Ok::<_, ()>(rects)
-                    });
-                }
-            }
-            None => {}
         }
 
         just_created
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn init_top_bar<R: WiliRenderer>(
+        &mut self,
+        output: &Output,
+        logical_w: u32,
+        scale: f32,
+        settings: &wili_config::Settings,
+        active_ws: u32,
+        ws_count: u32,
+        active_app: &str,
+        layout_short: &str,
+        renderer: &mut R,
+    ) -> bool {
+        let rect = Rectangle::new((0, 0).into(), (logical_w as i32, BUILTIN_TOP_BAR_HEIGHT).into());
+        if let Some(gles) = renderer.as_gles_renderer_mut() {
+            let ctx_id = gles.context_id();
+            let res = {
+                let egl_ctx = gles.egl_context();
+                let r = TopBarLayer::new_gl(egl_ctx.display(), egl_ctx, logical_w, scale);
+                // SAFETY: restore Smithay's EGL context on the main thread after Slint init.
+                let _ = unsafe { egl_ctx.make_current() };
+                r
+            };
+            match res {
+                Ok(mut bar) => {
+                    info!(output = %output.name(), width = logical_w, scale, "Initialized built-in Slint TopBar (FemtoVG GPU)");
+                    bar.apply_settings(settings);
+                    bar.update_wm_state(active_ws, ws_count, active_app, layout_short);
+                    self.top_bar = Some(bar);
+                    self.top_bar_backing = Some(LayerBacking::new_gles(ctx_id, rect));
+                    return true;
+                }
+                Err(err) => warn!("Failed to initialize GPU Slint TopBar ({err}), falling back to software"),
+            }
+        }
+        match TopBarLayer::new_software(logical_w, scale) {
+            Ok(mut bar) => {
+                info!(output = %output.name(), width = logical_w, scale, "Initialized built-in Slint TopBar (Software)");
+                bar.apply_settings(settings);
+                bar.update_wm_state(active_ws, ws_count, active_app, layout_short);
+                let phys = bar.physical_size();
+                self.top_bar = Some(bar);
+                self.top_bar_backing = Some(LayerBacking::new_software(phys, rect));
+                true
+            }
+            Err(err) => {
+                warn!("Failed to initialize software Slint TopBar: {err}");
+                false
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn init_desktop<R: WiliRenderer>(
+        &mut self,
+        output: &Output,
+        logical_w: u32,
+        logical_h: u32,
+        scale: f32,
+        winos_root: &Path,
+        settings: &wili_config::Settings,
+        renderer: &mut R,
+    ) -> bool {
+        let rect = Rectangle::new((0, 0).into(), (logical_w as i32, logical_h as i32).into());
+        if let Some(gles) = renderer.as_gles_renderer_mut() {
+            let ctx_id = gles.context_id();
+            let res = {
+                let egl_ctx = gles.egl_context();
+                let r = DesktopLayer::new_gl(
+                    egl_ctx.display(),
+                    egl_ctx,
+                    logical_w,
+                    logical_h,
+                    scale,
+                    winos_root,
+                    settings,
+                );
+                // SAFETY: restore Smithay's EGL context on the main thread after Slint init.
+                let _ = unsafe { egl_ctx.make_current() };
+                r
+            };
+            match res {
+                Ok(mut desk) => {
+                    info!(output = %output.name(), width = logical_w, height = logical_h, scale, "Initialized built-in Slint Desktop (FemtoVG GPU)");
+                    desk.set_dock_insets(dock_desktop_insets(settings));
+                    self.desktop = Some(desk);
+                    self.desktop_backing = Some(LayerBacking::new_gles(ctx_id, rect));
+                    return true;
+                }
+                Err(err) => warn!("Failed to initialize GPU Slint Desktop ({err}), falling back to software"),
+            }
+        }
+        match DesktopLayer::new_software(logical_w, logical_h, scale, winos_root, settings) {
+            Ok(mut desk) => {
+                info!(output = %output.name(), width = logical_w, height = logical_h, scale, "Initialized built-in Slint Desktop (Software)");
+                desk.set_dock_insets(dock_desktop_insets(settings));
+                let phys = desk.physical_size();
+                self.desktop = Some(desk);
+                self.desktop_backing = Some(LayerBacking::new_software(phys, rect));
+                true
+            }
+            Err(err) => {
+                warn!("Failed to initialize software Slint Desktop: {err}");
+                false
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn init_dock<R: WiliRenderer>(
+        &mut self,
+        output: &Output,
+        logical_w: u32,
+        logical_h: u32,
+        scale: f32,
+        winos_root: &Path,
+        settings: &wili_config::Settings,
+        windows: &[WindowSummary],
+        now: Duration,
+        renderer: &mut R,
+    ) -> bool {
+        if let Some(gles) = renderer.as_gles_renderer_mut() {
+            let ctx_id = gles.context_id();
+            let res = {
+                let egl_ctx = gles.egl_context();
+                let r = DockLayer::new_gl(
+                    egl_ctx.display(),
+                    egl_ctx,
+                    logical_w,
+                    logical_h,
+                    scale,
+                    winos_root,
+                    settings,
+                );
+                // SAFETY: restore Smithay's EGL context on the main thread after Slint init.
+                let _ = unsafe { egl_ctx.make_current() };
+                r
+            };
+            match res {
+                Ok(mut dock) => {
+                    info!(output = %output.name(), width = logical_w, height = logical_h, scale, "Initialized built-in Slint Dock (FemtoVG GPU)");
+                    dock.sync_windows(windows, now);
+                    let wr = dock.window_rect();
+                    let rect = Rectangle::new(
+                        Point::from((wr.x.round() as i32, wr.y.round() as i32)),
+                        Size::from((wr.w.ceil().max(1.0) as i32, wr.h.ceil().max(1.0) as i32)),
+                    );
+                    self.dock = Some(dock);
+                    self.dock_backing = Some(LayerBacking::new_gles(ctx_id, rect));
+                    return true;
+                }
+                Err(err) => warn!("Failed to initialize GPU Slint Dock ({err}), falling back to software"),
+            }
+        }
+        match DockLayer::new_software(logical_w, logical_h, scale, winos_root, settings) {
+            Ok(mut dock) => {
+                info!(output = %output.name(), width = logical_w, height = logical_h, scale, "Initialized built-in Slint Dock (Software)");
+                dock.sync_windows(windows, now);
+                let wr = dock.window_rect();
+                let rect = Rectangle::new(
+                    Point::from((wr.x.round() as i32, wr.y.round() as i32)),
+                    Size::from((wr.w.ceil().max(1.0) as i32, wr.h.ceil().max(1.0) as i32)),
+                );
+                let phys = dock.physical_size();
+                self.dock = Some(dock);
+                self.dock_backing = Some(LayerBacking::new_software(phys, rect));
+                true
+            }
+            Err(err) => {
+                warn!("Failed to initialize software Slint Dock: {err}");
+                false
+            }
+        }
+    }
+
+    fn init_context_menu<R: WiliRenderer>(
+        &mut self,
+        scale: f32,
+        settings: &wili_config::Settings,
+        renderer: &mut R,
+    ) {
+        let init_rect = Rectangle::new((0, 0).into(), (288, 254).into());
+        if let Some(gles) = renderer.as_gles_renderer_mut() {
+            let ctx_id = gles.context_id();
+            let res = {
+                let egl_ctx = gles.egl_context();
+                let r = ContextMenuLayer::new_gl(egl_ctx.display(), egl_ctx, scale, settings);
+                // SAFETY: restore Smithay's EGL context on the main thread after Slint init.
+                let _ = unsafe { egl_ctx.make_current() };
+                r
+            };
+            if let Ok(menu) = res {
+                self.context_menu = Some(menu);
+                self.menu_backing = Some(LayerBacking::new_gles(ctx_id, init_rect));
+                return;
+            }
+        }
+        if let Ok(menu) = ContextMenuLayer::new_software(scale, settings) {
+            let phys = menu.physical_size();
+            self.context_menu = Some(menu);
+            self.menu_backing = Some(LayerBacking::new_software(phys, init_rect));
+        }
+    }
+
+    /// Produces the render element for the open context menu (above top bar and dock).
+    pub fn render_context_menu_element<R>(
+        &self,
+        output: &Output,
+        primary_name: Option<&str>,
+        renderer: &mut R,
+    ) -> Option<OutputRenderElements<R, WindowRenderElement<R>>>
+    where
+        R: WiliRenderer,
+        R::TextureId: Clone + Send + Texture + 'static,
+    {
+        if !self.is_panel_output(output, primary_name) || !self.is_context_menu_open() {
+            return None;
+        }
+        let scale = Scale::from(output.current_scale().fractional_scale());
+        self.menu_backing
+            .as_ref()?
+            .render_element(renderer, scale, Point::from((0, 0)))
     }
 
     /// Produces the render element for the top bar on `output`, if present and rendered.
@@ -483,47 +983,239 @@ impl BuiltinShell {
         if !self.is_panel_output(output, primary_name) {
             return None;
         }
-        match self.backing.as_ref()? {
-            TopBarBacking::Gles {
-                id,
-                texture: Some(texture),
-                damage,
-                logical_size,
-                ..
-            } => {
-                let area = Rectangle::new(Point::from((0, 0)), *logical_size);
-                let elem = ShellGlesTextureElement::new(
-                    id.clone(),
-                    texture.clone(),
-                    area,
-                    damage.snapshot(),
-                );
-                Some(OutputRenderElements::ShellTexture(elem))
-            }
-            TopBarBacking::Software {
-                buffer,
-                phys_size,
-                logical_size,
-            } => {
-                let src = Rectangle::from_size(phys_size.to_f64());
-                match MemoryRenderBufferRenderElement::from_buffer(
-                    renderer,
-                    Point::from((0.0, 0.0)),
-                    buffer,
-                    Some(1.0),
-                    Some(src),
-                    Some(*logical_size),
-                    Kind::Unspecified,
-                ) {
-                    Ok(elem) => Some(OutputRenderElements::Memory(elem)),
-                    Err(err) => {
-                        warn!("Failed to build software TopBar render element: {err}");
-                        None
+        let scale = Scale::from(output.current_scale().fractional_scale());
+        self.top_bar_backing
+            .as_ref()?
+            .render_element(renderer, scale, Point::from((0, 0)))
+    }
+
+    /// Produces the render element for the dock on `output` (above windows), if not fully hidden.
+    pub fn render_dock_element<R>(
+        &self,
+        output: &Output,
+        primary_name: Option<&str>,
+        renderer: &mut R,
+    ) -> Option<OutputRenderElements<R, WindowRenderElement<R>>>
+    where
+        R: WiliRenderer,
+        R::TextureId: Clone + Send + Texture + 'static,
+    {
+        if !self.is_panel_output(output, primary_name) || self.dock_fully_hidden() {
+            return None;
+        }
+        let scale = Scale::from(output.current_scale().fractional_scale());
+        let slide = self.dock_slide_offset();
+        self.dock_backing
+            .as_ref()?
+            .render_element(renderer, scale, slide)
+    }
+
+    /// Produces the render element for the desktop layer (greeting + icons, under windows).
+    pub fn render_desktop_element<R>(
+        &self,
+        output: &Output,
+        primary_name: Option<&str>,
+        renderer: &mut R,
+    ) -> Option<OutputRenderElements<R, WindowRenderElement<R>>>
+    where
+        R: WiliRenderer,
+        R::TextureId: Clone + Send + Texture + 'static,
+    {
+        if !self.is_panel_output(output, primary_name) {
+            return None;
+        }
+        let scale = Scale::from(output.current_scale().fractional_scale());
+        self.desktop_backing
+            .as_ref()?
+            .render_element(renderer, scale, Point::from((0, 0)))
+    }
+}
+
+trait ShellLayerRenderable {
+    fn force_redraw(&self);
+    fn render_gl_if_needed(&self) -> Result<Option<u64>, String>;
+    fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>>;
+    fn render_software_if_needed(&mut self) -> Option<SoftwareFrame<'_>>;
+}
+
+impl ShellLayerRenderable for TopBarLayer {
+    fn force_redraw(&self) {
+        TopBarLayer::force_redraw(self);
+    }
+    fn render_gl_if_needed(&self) -> Result<Option<u64>, String> {
+        TopBarLayer::render_gl_if_needed(self)
+    }
+    fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>> {
+        TopBarLayer::gl_layer(self)
+    }
+    fn render_software_if_needed(&mut self) -> Option<SoftwareFrame<'_>> {
+        TopBarLayer::render_software_if_needed(self)
+    }
+}
+
+impl ShellLayerRenderable for DesktopLayer {
+    fn force_redraw(&self) {
+        DesktopLayer::force_redraw(self);
+    }
+    fn render_gl_if_needed(&self) -> Result<Option<u64>, String> {
+        DesktopLayer::render_gl_if_needed(self)
+    }
+    fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>> {
+        DesktopLayer::gl_layer(self)
+    }
+    fn render_software_if_needed(&mut self) -> Option<SoftwareFrame<'_>> {
+        DesktopLayer::render_software_if_needed(self)
+    }
+}
+
+impl ShellLayerRenderable for DockLayer {
+    fn force_redraw(&self) {
+        DockLayer::force_redraw(self);
+    }
+    fn render_gl_if_needed(&self) -> Result<Option<u64>, String> {
+        DockLayer::render_gl_if_needed(self)
+    }
+    fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>> {
+        DockLayer::gl_layer(self)
+    }
+    fn render_software_if_needed(&mut self) -> Option<SoftwareFrame<'_>> {
+        DockLayer::render_software_if_needed(self)
+    }
+}
+
+impl ShellLayerRenderable for ContextMenuLayer {
+    fn force_redraw(&self) {
+        ContextMenuLayer::force_redraw(self);
+    }
+    fn render_gl_if_needed(&self) -> Result<Option<u64>, String> {
+        ContextMenuLayer::render_gl_if_needed(self)
+    }
+    fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>> {
+        ContextMenuLayer::gl_layer(self)
+    }
+    fn render_software_if_needed(&mut self) -> Option<SoftwareFrame<'_>> {
+        ContextMenuLayer::render_software_if_needed(self)
+    }
+}
+
+fn render_layer_backing<R: WiliRenderer, L: ShellLayerRenderable>(
+    layer: &mut L,
+    backing: &mut LayerBacking,
+    renderer: &mut R,
+    resized: bool,
+    name: &str,
+) {
+    match backing {
+        LayerBacking::Gles { texture, .. } => {
+            if let Some(gles) = renderer.as_gles_renderer_mut() {
+                if resized || texture.is_none() {
+                    layer.force_redraw();
+                }
+                let res = layer.render_gl_if_needed();
+                if res.as_ref().is_ok_and(|g| g.is_some()) || resized {
+                    // SAFETY: restore Smithay's GLES context on the main thread after Slint render.
+                    let _ = unsafe { gles.egl_context().make_current() };
+                }
+                match res {
+                    Ok(Some(new_gen)) => {
+                        if let Some(gl) = layer.gl_layer() {
+                            backing.sync_gles(gles, gl, new_gen);
+                        }
                     }
+                    Ok(None) => {}
+                    Err(err) => warn!("Slint GPU {name} render error: {err}"),
                 }
             }
-            _ => None,
         }
+        LayerBacking::Software { .. } => {
+            if resized {
+                layer.force_redraw();
+            }
+            if let Some(frame) = layer.render_software_if_needed() {
+                backing.sync_software(frame);
+            }
+        }
+    }
+}
+
+/// Computes `(bottom, left, right)` exclusive insets for desktop icon layout based on `Settings.dock`.
+fn dock_desktop_insets(settings: &wili_config::Settings) -> (f32, f32, f32) {
+    let thick = dock_exclusive_thickness(settings.dock.icon_size, settings.dock.visibility) as f32;
+    if thick <= 0.0 {
+        return (0.0, 0.0, 0.0);
+    }
+    match settings.dock.position {
+        DockPosition::Bottom => (thick, 0.0, 0.0),
+        DockPosition::Left => (0.0, thick, 0.0),
+        DockPosition::Right => (0.0, 0.0, thick),
+    }
+}
+
+/// Returns the `ExclusiveZoneSpec` reserved by the dock for window snapping/maximization, if any.
+pub fn dock_exclusive_zone_spec(settings: &wili_config::Settings) -> Option<ExclusiveZoneSpec> {
+    let thick = dock_exclusive_thickness(settings.dock.icon_size, settings.dock.visibility);
+    if thick <= 0 {
+        return None;
+    }
+    let edge = match settings.dock.position {
+        DockPosition::Bottom => ExclusiveEdge::Bottom,
+        DockPosition::Left => ExclusiveEdge::Left,
+        DockPosition::Right => ExclusiveEdge::Right,
+    };
+    Some(ExclusiveZoneSpec::new(edge, thick, 0))
+}
+
+/// Non-blocking inotify watcher for `C:\Users\<user>\Desktop` file additions/removals/renames.
+struct DesktopInotifyWatcher {
+    fd: OwnedFd,
+}
+
+impl DesktopInotifyWatcher {
+    fn new(desktop_dir: &Path) -> io::Result<Self> {
+        let fd = inotify::init(inotify::CreateFlags::NONBLOCK | inotify::CreateFlags::CLOEXEC)?;
+        let flags = inotify::WatchFlags::CREATE
+            | inotify::WatchFlags::DELETE
+            | inotify::WatchFlags::MOVED_FROM
+            | inotify::WatchFlags::MOVED_TO
+            | inotify::WatchFlags::CLOSE_WRITE
+            | inotify::WatchFlags::ATTRIB;
+        inotify::add_watch(&fd, desktop_dir, flags)?;
+        Ok(Self { fd })
+    }
+
+    fn drain_relevant(&self) -> io::Result<bool> {
+        let mut buf = [MaybeUninit::<u8>::uninit(); 4096];
+        let mut relevant = false;
+        loop {
+            let mut reader = inotify::Reader::new(&self.fd, &mut buf);
+            match reader.next() {
+                Ok(event) => {
+                    let is_layout = event.file_name().is_some_and(|n| {
+                        let s = n.to_string_lossy();
+                        s == ".wili-layout.toml" || s == ".wili-layout.toml.tmp"
+                    });
+                    if !is_layout {
+                        relevant = true;
+                    }
+                }
+                Err(err) => {
+                    let io_err = io::Error::from(err);
+                    if io_err.kind() == io::ErrorKind::WouldBlock {
+                        return Ok(relevant);
+                    }
+                    if io_err.kind() == io::ErrorKind::Interrupted {
+                        continue;
+                    }
+                    return Err(io_err);
+                }
+            }
+        }
+    }
+}
+
+impl AsFd for DesktopInotifyWatcher {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.fd.as_fd()
     }
 }
 
@@ -536,32 +1228,84 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             .or_else(|| self.space.outputs().next().map(Output::name))
     }
 
-    /// Enables a software-rendered built-in `TopBar` in headless integration tests.
+    /// Enables software-rendered built-in shell layers (`TopBar`, `Desktop`, `Dock`, `ContextMenu`)
+    /// for headless integration tests.
     pub fn enable_headless_shell(&mut self, logical_w: u32, scale: f32) -> Result<(), String> {
+        let logical_h = self
+            .space
+            .outputs()
+            .next()
+            .and_then(|o| self.space.output_geometry(o))
+            .map(|g| g.size.h.max(1) as u32)
+            .unwrap_or(800);
+        let root = self.wm.config_root().to_path_buf();
+        let settings = self.wm.settings.clone();
+
         let mut bar = TopBarLayer::new_software(logical_w, scale)?;
-        bar.apply_settings(&self.wm.settings);
-        let (pw, ph) = bar.physical_size();
-        let buf = MemoryRenderBuffer::new(
-            Fourcc::Abgr8888,
-            (pw as i32, ph as i32),
-            1,
-            Transform::Normal,
-            None,
+        bar.apply_settings(&settings);
+        let bar_phys = bar.physical_size();
+        let bar_rect = Rectangle::new((0, 0).into(), (logical_w as i32, BUILTIN_TOP_BAR_HEIGHT).into());
+
+        let mut desk = DesktopLayer::new_software(logical_w, logical_h, scale, &root, &settings)?;
+        desk.set_dock_insets(dock_desktop_insets(&settings));
+        let desk_phys = desk.physical_size();
+        let desk_rect = Rectangle::new((0, 0).into(), (logical_w as i32, logical_h as i32).into());
+
+        let mut dock = DockLayer::new_software(logical_w, logical_h, scale, &root, &settings)?;
+        let summaries = self.shell_window_summaries();
+        let now: Duration = self.clock.now().into();
+        dock.sync_windows(&summaries, now);
+        let dock_wr = dock.window_rect();
+        let dock_rect = Rectangle::new(
+            Point::from((dock_wr.x.round() as i32, dock_wr.y.round() as i32)),
+            Size::from((dock_wr.w.ceil().max(1.0) as i32, dock_wr.h.ceil().max(1.0) as i32)),
         );
+        let dock_phys = dock.physical_size();
+
+        let menu = ContextMenuLayer::new_software(scale, &settings)?;
+        let menu_phys = menu.physical_size();
+        let menu_rect = Rectangle::new((0, 0).into(), (288, 254).into());
+
         self.builtin_shell.enabled = true;
+        self.builtin_shell.last_output_geo =
+            Rectangle::new((0, 0).into(), (logical_w as i32, logical_h as i32).into());
+        self.builtin_shell.last_scale = scale;
         self.builtin_shell.top_bar = Some(bar);
-        self.builtin_shell.backing = Some(TopBarBacking::Software {
-            buffer: buf,
-            phys_size: Size::from((pw as i32, ph as i32)),
-            logical_size: Size::from((logical_w as i32, BUILTIN_TOP_BAR_HEIGHT)),
-        });
+        self.builtin_shell.top_bar_backing = Some(LayerBacking::new_software(bar_phys, bar_rect));
+        self.builtin_shell.desktop = Some(desk);
+        self.builtin_shell.desktop_backing = Some(LayerBacking::new_software(desk_phys, desk_rect));
+        self.builtin_shell.dock = Some(dock);
+        self.builtin_shell.dock_backing = Some(LayerBacking::new_software(dock_phys, dock_rect));
+        self.builtin_shell.context_menu = Some(menu);
+        self.builtin_shell.menu_backing = Some(LayerBacking::new_software(menu_phys, menu_rect));
         self.wm.top_panel_height = BUILTIN_TOP_BAR_HEIGHT;
         self.sync_shell_wm_state();
         self.schedule_shell_clock_timer();
         Ok(())
     }
 
-    /// Returns `(ShellLayerId, top_left_global)` if `pos` hits a built-in shell layer on `output`.
+    /// Collects window summaries for the dock (ordered bottom-to-top in WM stacking order).
+    pub fn shell_window_summaries(&self) -> Vec<WindowSummary> {
+        self.wm
+            .windows
+            .iter()
+            .filter(|w| w.window.alive())
+            .map(|w| {
+                let (app_id, title) = w.window.app_id_and_title();
+                WindowSummary {
+                    id: w.id,
+                    app_id,
+                    title,
+                    workspace: w.workspace,
+                    minimized: w.minimized,
+                    focused: self.wm.active_window_id == Some(w.id) && !w.minimized,
+                }
+            })
+            .collect()
+    }
+
+    /// Returns `(ShellLayerId, top_left_global)` if `pos` hits an above-windows built-in shell
+    /// layer (`ContextMenu`, `TopBar`, or visible `Dock`).
     pub fn shell_layer_under(
         &self,
         output: &Output,
@@ -575,14 +1319,78 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         if !self.builtin_shell.is_panel_output(output, primary.as_deref()) {
             return None;
         }
+        let local_x = (pos.x - output_geo.loc.x as f64) as f32;
+        let local_y = (pos.y - output_geo.loc.y as f64) as f32;
+
+        // 1. Open ContextMenu sits above everything else.
+        if let Some(menu) = self.builtin_shell.context_menu.as_ref() {
+            if menu.is_open() && menu.menu_rect().contains(local_x, local_y) {
+                let wr = menu.window_rect();
+                let origin = Point::from((
+                    output_geo.loc.x as f64 + wr.x as f64,
+                    output_geo.loc.y as f64 + wr.y as f64,
+                ));
+                return Some((ShellLayerId::ContextMenu, origin));
+            }
+        }
+
+        // 2. TopBar along top edge.
+        if local_x >= 0.0
+            && local_x < output_geo.size.w as f32
+            && local_y >= 0.0
+            && local_y < BUILTIN_TOP_BAR_HEIGHT as f32
+        {
+            return Some((ShellLayerId::TopBar, output_geo.loc.to_f64()));
+        }
+
+        // 3. Dock (when not hidden).
+        if !self.builtin_shell.dock_fully_hidden() {
+            if let Some(dock) = self.builtin_shell.dock.as_ref() {
+                let slide = self.builtin_shell.dock_slide_offset();
+                let hr = dock.hit_rect();
+                let shifted_hit = RectF::new(
+                    hr.x + slide.x as f32,
+                    hr.y + slide.y as f32,
+                    hr.w,
+                    hr.h,
+                );
+                if shifted_hit.contains(local_x, local_y) {
+                    let wr = dock.window_rect();
+                    let origin = Point::from((
+                        output_geo.loc.x as f64 + wr.x as f64 + slide.x as f64,
+                        output_geo.loc.y as f64 + wr.y as f64 + slide.y as f64,
+                    ));
+                    return Some((ShellLayerId::Dock, origin));
+                }
+            }
+        }
+
+        None
+    }
+
+    /// Returns `(ShellLayerId::Desktop, output_origin)` when `pos` falls on the desktop layer
+    /// (below all windows and bottom layer-shell surfaces).
+    pub fn shell_desktop_layer_under(
+        &self,
+        output: &Output,
+        output_geo: Rectangle<i32, Logical>,
+        pos: Point<f64, Logical>,
+    ) -> Option<(ShellLayerId, Point<f64, Logical>)> {
+        if !self.builtin_shell.is_enabled() || self.builtin_shell.desktop.is_none() {
+            return None;
+        }
+        let primary = self.shell_primary_output_name();
+        if !self.builtin_shell.is_panel_output(output, primary.as_deref()) {
+            return None;
+        }
         let local_x = pos.x - output_geo.loc.x as f64;
         let local_y = pos.y - output_geo.loc.y as f64;
         if local_x >= 0.0
             && local_x < output_geo.size.w as f64
             && local_y >= 0.0
-            && local_y < BUILTIN_TOP_BAR_HEIGHT as f64
+            && local_y < output_geo.size.h as f64
         {
-            Some((ShellLayerId::TopBar, output_geo.loc.to_f64()))
+            Some((ShellLayerId::Desktop, output_geo.loc.to_f64()))
         } else {
             None
         }
@@ -603,7 +1411,65 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             .unwrap_or_default()
     }
 
-    /// Synchronizes workspace, active window title, and keyboard layout into `ShellState`.
+    /// Re-evaluates smart-hide / auto-hide state for the dock based on active workspace windows,
+    /// pointer edge proximity, dock hover, and open context menus.
+    pub fn sync_dock_visibility(&mut self) {
+        if !self.builtin_shell.is_enabled() {
+            return;
+        }
+        let Some(dock) = self.builtin_shell.dock.as_ref() else {
+            return;
+        };
+        let visibility = dock.visibility();
+        let resting = dock.resting_rect();
+        let pointer_in_dock = dock.pointer_inside();
+        let pointer_near_edge = self.builtin_shell.pointer_near_dock_edge;
+        let menu_open = matches!(
+            self.builtin_shell.active_menu,
+            Some(ActiveContextMenu::Dock { .. })
+        ) && self.builtin_shell.is_context_menu_open();
+
+        let out_geo = self.builtin_shell.last_output_geo;
+        let active_ws = self.wm.workspaces.active();
+        let active_rects: Vec<RectF> = self
+            .wm
+            .windows
+            .iter()
+            .filter(|w| w.workspace == active_ws && !w.minimized && w.window.alive())
+            .filter_map(|w| {
+                let loc = self.space.element_location(&w.window).unwrap_or(w.location);
+                let sz = w.window.geometry().size;
+                if sz.w <= 0 || sz.h <= 0 {
+                    return None;
+                }
+                Some(RectF::new(
+                    (loc.x - out_geo.loc.x) as f32,
+                    (loc.y - out_geo.loc.y) as f32,
+                    sz.w as f32,
+                    sz.h as f32,
+                ))
+            })
+            .collect();
+
+        let want_hidden = should_dock_hide(
+            visibility,
+            resting,
+            &active_rects,
+            pointer_near_edge,
+            pointer_in_dock,
+            menu_open,
+        );
+
+        if want_hidden != self.builtin_shell.dock_hidden_target {
+            self.builtin_shell.dock_hidden_target = want_hidden;
+            let target = if want_hidden { 1.0 } else { 0.0 };
+            let animate = self.wm.animations_enabled();
+            self.builtin_shell.dock_hide_spring.set_target(target, animate);
+            self.mark_dirty();
+        }
+    }
+
+    /// Synchronizes workspace, active window title, keyboard layout, dock windows, and smart-hide.
     pub fn sync_shell_wm_state(&mut self) {
         if !self.builtin_shell.is_enabled() {
             return;
@@ -612,25 +1478,125 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         let ws_count = self.wm.workspaces.count();
         let active_app = self.shell_active_app_label();
         let (_, layout_short) = self.current_layout_info();
+        let summaries = self.shell_window_summaries();
+        let now: Duration = self.clock.now().into();
+
+        let mut dirty = false;
         if let Some(bar) = self.builtin_shell.top_bar_mut() {
             if bar.update_wm_state(active_ws, ws_count, &active_app, &layout_short) {
-                self.mark_dirty();
+                dirty = true;
             }
+        }
+        if let Some(dock) = self.builtin_shell.dock_mut() {
+            if dock.sync_windows(&summaries, now) {
+                dirty = true;
+            }
+        }
+        self.sync_dock_visibility();
+        if dirty {
+            self.mark_dirty();
         }
     }
 
-    /// Applies updated `wili_config::Settings` (theme, accent, language, panel options, clock).
+    /// Applies updated `wili_config::Settings` to all built-in shell layers and re-layouts windows
+    /// when dock exclusive zones change.
     pub fn on_shell_settings_changed(&mut self) {
         if !self.builtin_shell.is_enabled() {
             return;
         }
         let settings = self.wm.settings.clone();
+        let root = self.wm.config_root().to_path_buf();
+        let summaries = self.shell_window_summaries();
+        let now: Duration = self.clock.now().into();
+
         if let Some(bar) = self.builtin_shell.top_bar_mut() {
             bar.apply_settings(&settings);
         }
+        if let Some(desk) = self.builtin_shell.desktop_mut() {
+            desk.apply_settings(&settings, &root);
+            desk.set_dock_insets(dock_desktop_insets(&settings));
+        }
+        if let Some(dock) = self.builtin_shell.dock_mut() {
+            dock.apply_settings(&settings);
+            dock.sync_windows(&summaries, now);
+        }
+        if let Some(menu) = self.builtin_shell.context_menu.as_mut() {
+            menu.apply_settings(&settings);
+        }
+
+        if let Some(primary) = self.primary_output() {
+            self.wm_relayout_for_work_area_change(&primary);
+        }
+        self.ensure_desktop_inotify_watcher();
+        self.sync_dock_visibility();
         self.schedule_shell_clock_timer();
         self.sync_shell_slint_timer();
         self.mark_dirty();
+    }
+
+    /// Registers (or updates) an inotify watcher on `C:\Users\<user>\Desktop` so external file
+    /// changes refresh desktop icons without polling.
+    pub fn ensure_desktop_inotify_watcher(&mut self) {
+        if !self.builtin_shell.is_enabled() {
+            return;
+        }
+        let target = wili_shell::desktop::desktop_dir(
+            self.wm.config_root(),
+            &self.wm.settings.session.user_name,
+        );
+        if self.builtin_shell.desktop_watched_path.as_ref() == Some(&target)
+            && self.builtin_shell.desktop_watch_token.is_some()
+        {
+            return;
+        }
+        if let Some(old) = self.builtin_shell.desktop_watch_token.take() {
+            self.handle.remove(old);
+        }
+        self.builtin_shell.desktop_watched_path = None;
+        if !target.is_dir() {
+            return;
+        }
+        match DesktopInotifyWatcher::new(&target) {
+            Ok(watcher) => {
+                let source = Generic::new(watcher, Interest::READ, Mode::Level);
+                match self.handle.insert_source(source, |_, watcher, data| {
+                    match watcher.drain_relevant() {
+                        Ok(true) => data.schedule_desktop_icons_reload(),
+                        Ok(false) => {}
+                        Err(err) => {
+                            warn!(%err, "Desktop inotify read error; removing watcher");
+                            data.builtin_shell.desktop_watch_token = None;
+                            return Ok(PostAction::Remove);
+                        }
+                    }
+                    Ok(PostAction::Continue)
+                }) {
+                    Ok(token) => {
+                        self.builtin_shell.desktop_watch_token = Some(token);
+                        self.builtin_shell.desktop_watched_path = Some(target);
+                    }
+                    Err(err) => warn!(%err, "Failed to register desktop inotify watcher"),
+                }
+            }
+            Err(err) => debug!(dir = %target.display(), %err, "Desktop inotify unavailable"),
+        }
+    }
+
+    fn schedule_desktop_icons_reload(&mut self) {
+        if let Some(old) = self.builtin_shell.desktop_reload_timer.take() {
+            self.handle.remove(old);
+        }
+        let timer = Timer::from_duration(DESKTOP_RELOAD_DEBOUNCE);
+        if let Ok(token) = self.handle.insert_source(timer, |_, _, state| {
+            state.builtin_shell.desktop_reload_timer = None;
+            if let Some(desk) = state.builtin_shell.desktop_mut() {
+                desk.refresh_icons();
+                state.mark_dirty();
+            }
+            TimeoutAction::Drop
+        }) {
+            self.builtin_shell.desktop_reload_timer = Some(token);
+        }
     }
 
     /// Schedules a single one-shot calloop timer for the next clock minute (or second).
@@ -655,10 +1621,19 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
     fn on_shell_clock_tick(&mut self) {
         let settings = self.wm.settings.clone();
+        let mut changed = false;
         if let Some(bar) = self.builtin_shell.top_bar_mut() {
             if bar.update_clock(&settings) {
-                self.mark_dirty();
+                changed = true;
             }
+        }
+        if let Some(desk) = self.builtin_shell.desktop_mut() {
+            if desk.update_greeting(&settings) {
+                changed = true;
+            }
+        }
+        if changed {
+            self.mark_dirty();
         }
         self.schedule_shell_clock_timer();
     }
@@ -694,47 +1669,406 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         self.sync_shell_slint_timer();
     }
 
-    /// Advances Slint timers/animations during the compositor frame tick.
+    /// Advances Slint timers, dock launch bounce, and dock hide spring during the frame tick.
     pub fn shell_tick_animations(&mut self) -> bool {
         if !self.builtin_shell.is_enabled() {
             return false;
         }
+        let now: Duration = self.clock.now().into();
+        let mut progressed = false;
+
+        if !self.builtin_shell.dock_hide_spring.is_settled() {
+            let dt = self
+                .builtin_shell
+                .dock_last_anim_time
+                .map(|prev| now.saturating_sub(prev))
+                .unwrap_or(Duration::from_millis(16));
+            self.builtin_shell.dock_last_anim_time = Some(now);
+            if self.builtin_shell.dock_hide_spring.advance(dt) {
+                progressed = true;
+            }
+        } else {
+            self.builtin_shell.dock_last_anim_time = None;
+        }
+
+        if let Some(dock) = self.builtin_shell.dock_mut() {
+            if dock.tick_bounce(now) {
+                progressed = true;
+            }
+        }
+
         update_timers_and_animations();
         self.drain_shell_actions();
-        let active = self.builtin_shell.has_active_animations()
+        let active = progressed
+            || self.builtin_shell.has_active_animations()
             || self.builtin_shell.needs_redraw()
             || take_any_redraw();
         self.sync_shell_slint_timer();
         active
     }
 
-    /// Executes callbacks emitted by Slint shell layers (workspace switching, overview, etc.).
-    pub fn drain_shell_actions(&mut self) {
-        let actions = match self.builtin_shell.top_bar() {
-            Some(bar) => bar.take_actions(),
+    /// Spawns a desktop application command with `WAYLAND_DISPLAY` and `XDG_SESSION_TYPE=wayland`.
+    pub fn spawn_shell_command(&mut self, argv: &[String]) {
+        let Some(program) = argv.first() else {
+            return;
+        };
+        if program.is_empty() {
+            return;
+        }
+        info!(program = %program, args = ?&argv[1..], "Launching application from built-in shell");
+        match Command::new(program)
+            .args(&argv[1..])
+            .env("WAYLAND_DISPLAY", &self.socket_name)
+            .env("XDG_SESSION_TYPE", "wayland")
+            .stdin(Stdio::null())
+            .spawn()
+        {
+            Ok(child) => self.track_child(child),
+            Err(err) => warn!(program = %program, %err, "Failed to launch application"),
+        }
+    }
+
+    fn open_desktop_context_menu(&mut self, local_x: f32, local_y: f32) {
+        let can_paste = self.builtin_shell.can_paste_files();
+        let items = match self.builtin_shell.desktop() {
+            Some(desk) => desk.context_menu_items(can_paste),
             None => return,
         };
-        for action in actions {
-            match action {
-                TopBarAction::Overview => {
-                    self.show_window_preview = !self.show_window_preview;
-                    self.sync_wallpaper_lock_target();
-                    crate::ipc::broadcast_event(self, "overview");
-                    self.mark_dirty();
-                }
-                TopBarAction::SwitchWorkspace(ws) => {
-                    if let Err(err) = self.wm_switch_workspace(ws) {
-                        warn!(workspace = ws, %err, "Failed to switch workspace from TopBar");
+        let out_geo = self.builtin_shell.last_output_geo;
+        let scale = self.builtin_shell.last_scale;
+        if let Some(menu) = self.builtin_shell.context_menu.as_mut() {
+            menu.open(
+                items,
+                local_x,
+                local_y,
+                out_geo.size.w.max(1) as f32,
+                out_geo.size.h.max(1) as f32,
+                scale,
+            );
+            self.builtin_shell.active_menu = Some(ActiveContextMenu::Desktop {
+                x: local_x,
+                y: local_y,
+            });
+            self.mark_dirty();
+        }
+    }
+
+    fn open_dock_context_menu(&mut self, app_id: String, dock_local_x: f32, dock_local_y: f32) {
+        let (items, anchor_x, anchor_y) = match self.builtin_shell.dock() {
+            Some(dock) => {
+                let items = dock.context_menu_items(&app_id);
+                let wr = dock.window_rect();
+                let slide = self.builtin_shell.dock_slide_offset();
+                (
+                    items,
+                    wr.x + slide.x as f32 + dock_local_x,
+                    wr.y + slide.y as f32 + dock_local_y,
+                )
+            }
+            None => return,
+        };
+        let out_geo = self.builtin_shell.last_output_geo;
+        let scale = self.builtin_shell.last_scale;
+        if let Some(menu) = self.builtin_shell.context_menu.as_mut() {
+            menu.open(
+                items,
+                anchor_x,
+                anchor_y,
+                out_geo.size.w.max(1) as f32,
+                out_geo.size.h.max(1) as f32,
+                scale,
+            );
+            self.builtin_shell.active_menu = Some(ActiveContextMenu::Dock { app_id });
+            self.sync_dock_visibility();
+            self.mark_dirty();
+        }
+    }
+
+    /// Closes the shared context menu if open. Returns `true` if a menu was dismissed.
+    pub fn close_context_menu(&mut self) -> bool {
+        if !self.builtin_shell.is_context_menu_open() {
+            return false;
+        }
+        if let Some(menu) = self.builtin_shell.context_menu.as_mut() {
+            menu.close();
+        }
+        self.builtin_shell.active_menu = None;
+        self.sync_dock_visibility();
+        self.mark_dirty();
+        true
+    }
+
+    /// Executes callbacks emitted by all Slint shell layers.
+    pub fn drain_shell_actions(&mut self) {
+        // 1. TopBar actions.
+        if let Some(actions) = self.builtin_shell.top_bar().map(TopBarLayer::take_actions) {
+            for action in actions {
+                match action {
+                    TopBarAction::Overview => {
+                        self.show_window_preview = !self.show_window_preview;
+                        self.sync_wallpaper_lock_target();
+                        crate::ipc::broadcast_event(self, "overview");
+                        self.mark_dirty();
                     }
-                }
-                TopBarAction::ToggleCalendar => {
-                    crate::ipc::broadcast_event(self, "toggle-calendar");
-                }
-                TopBarAction::ToggleControl => {
-                    crate::ipc::broadcast_event(self, "toggle-control");
+                    TopBarAction::SwitchWorkspace(ws) => {
+                        if let Err(err) = self.wm_switch_workspace(ws) {
+                            warn!(workspace = ws, %err, "Failed to switch workspace from TopBar");
+                        }
+                    }
+                    TopBarAction::ToggleCalendar => {
+                        crate::ipc::broadcast_event(self, "toggle-calendar");
+                    }
+                    TopBarAction::ToggleControl => {
+                        crate::ipc::broadcast_event(self, "toggle-control");
+                    }
                 }
             }
         }
+
+        // 2. Desktop actions.
+        if let Some(actions) = self
+            .builtin_shell
+            .desktop()
+            .map(DesktopLayer::take_actions)
+        {
+            for action in actions {
+                match action {
+                    DesktopAction::Open(entry) => {
+                        let (prog, mut args) = open_command_for_entry(&entry);
+                        let mut argv = Vec::with_capacity(args.len() + 1);
+                        argv.push(prog);
+                        argv.append(&mut args);
+                        self.spawn_shell_command(&argv);
+                    }
+                    DesktopAction::OpenContextMenu { x, y } => {
+                        self.open_desktop_context_menu(x, y);
+                    }
+                }
+            }
+        }
+
+        // 3. Dock actions.
+        if let Some(actions) = self.builtin_shell.dock().map(DockLayer::take_actions) {
+            for action in actions {
+                match action {
+                    DockAction::Clicked(app_id) => {
+                        let summaries = self.shell_window_summaries();
+                        let active_ws = self.wm.workspaces.active();
+                        let decision = self
+                            .builtin_shell
+                            .dock()
+                            .and_then(|d| d.item_by_id(&app_id))
+                            .map(|item| dock_click_decision(item, &summaries, active_ws));
+                        if let Some(decision) = decision {
+                            match decision {
+                                DockClickDecision::OpenLauncher => {
+                                    self.show_window_preview = !self.show_window_preview;
+                                    self.sync_wallpaper_lock_target();
+                                    crate::ipc::broadcast_event(self, "overview-apps");
+                                    self.mark_dirty();
+                                }
+                                DockClickDecision::Launch { id, exec } => {
+                                    if !exec.is_empty() {
+                                        self.spawn_shell_command(&exec);
+                                        let now: Duration = self.clock.now().into();
+                                        if let Some(dock) = self.builtin_shell.dock_mut() {
+                                            dock.start_launch_bounce(&id, now);
+                                        }
+                                        self.mark_dirty();
+                                    }
+                                }
+                                DockClickDecision::FocusWindow(wid) => {
+                                    let _ = self.wm_focus_window(wid);
+                                }
+                                DockClickDecision::MinimizeWindow(wid) => {
+                                    let _ = self.wm_minimize_window(wid);
+                                }
+                            }
+                        }
+                    }
+                    DockAction::OpenContextMenu {
+                        id,
+                        local_x,
+                        local_y,
+                    } => {
+                        self.open_dock_context_menu(id, local_x, local_y);
+                    }
+                }
+            }
+        }
+
+        // 4. ContextMenu activation.
+        let activated = self
+            .builtin_shell
+            .context_menu
+            .as_ref()
+            .and_then(ContextMenuLayer::take_activated);
+        if let Some(idx) = activated {
+            let active = self.builtin_shell.active_menu.clone();
+            self.close_context_menu();
+            match active {
+                Some(ActiveContextMenu::Desktop { x, y }) => {
+                    self.handle_desktop_menu_action(idx, x, y);
+                }
+                Some(ActiveContextMenu::Dock { app_id }) => {
+                    self.handle_dock_menu_action(&app_id, idx);
+                }
+                None => {}
+            }
+        }
+    }
+
+    fn handle_desktop_menu_action(&mut self, idx: usize, x: f32, y: f32) {
+        let Some(action) = DesktopMenuAction::from_index(idx) else {
+            return;
+        };
+        match action {
+            DesktopMenuAction::CreateFolder => {
+                if let Some(desk) = self.builtin_shell.desktop_mut() {
+                    if let Err(err) = desk.create_new_folder_near(x, y) {
+                        warn!(%err, "Failed to create folder on desktop");
+                    }
+                }
+                self.ensure_desktop_inotify_watcher();
+                self.mark_dirty();
+            }
+            DesktopMenuAction::Paste => {
+                self.paste_clipboard_files_to_desktop();
+            }
+            DesktopMenuAction::Refresh => {
+                if let Some(desk) = self.builtin_shell.desktop_mut() {
+                    desk.refresh_icons();
+                }
+                self.mark_dirty();
+            }
+            DesktopMenuAction::ChangeWallpaper => {
+                self.spawn_shell_command(&["wili-settings".to_string(), "--page".to_string(), "appearance".to_string()]);
+            }
+            DesktopMenuAction::DesktopSettings => {
+                self.spawn_shell_command(&["wili-settings".to_string(), "--page".to_string(), "desktop".to_string()]);
+            }
+        }
+    }
+
+    fn handle_dock_menu_action(&mut self, app_id: &str, idx: usize) {
+        let Some(action) = DockMenuAction::from_index(idx) else {
+            return;
+        };
+        match action {
+            DockMenuAction::NewWindow => {
+                let exec = self
+                    .builtin_shell
+                    .dock()
+                    .and_then(|d| d.item_by_id(app_id))
+                    .map(|it| it.exec.clone())
+                    .unwrap_or_default();
+                if !exec.is_empty() {
+                    self.spawn_shell_command(&exec);
+                    let now: Duration = self.clock.now().into();
+                    if let Some(dock) = self.builtin_shell.dock_mut() {
+                        dock.start_launch_bounce(app_id, now);
+                    }
+                    self.mark_dirty();
+                }
+            }
+            DockMenuAction::TogglePin => {
+                let item = self
+                    .builtin_shell
+                    .dock()
+                    .and_then(|d| d.item_by_id(app_id))
+                    .cloned();
+                if let Some(item) = item {
+                    if item.pinned {
+                        self.wm.settings.dock.pinned.retain(|p| {
+                            !p.eq_ignore_ascii_case(&item.pin_key)
+                                && !p.eq_ignore_ascii_case(&item.id)
+                        });
+                    } else if !self
+                        .wm
+                        .settings
+                        .dock
+                        .pinned
+                        .iter()
+                        .any(|p| p.eq_ignore_ascii_case(&item.id))
+                    {
+                        self.wm.settings.dock.pinned.push(item.id);
+                    }
+                    if let Err(err) = self.wm.save_settings() {
+                        warn!(%err, "Failed to save dock pinned apps to wili.toml");
+                    }
+                    self.on_shell_settings_changed();
+                }
+            }
+            DockMenuAction::CloseAllWindows => {
+                let ids: Vec<u64> = self
+                    .builtin_shell
+                    .dock()
+                    .and_then(|d| d.item_by_id(app_id))
+                    .map(|it| it.window_ids.clone())
+                    .unwrap_or_default();
+                for wid in ids {
+                    let _ = self.wm_close_window(wid);
+                }
+            }
+        }
+    }
+
+    fn paste_clipboard_files_to_desktop(&mut self) {
+        let mime = if self
+            .builtin_shell
+            .clipboard_mimes
+            .iter()
+            .any(|m| m == MIME_GNOME_COPIED_FILES)
+        {
+            MIME_GNOME_COPIED_FILES
+        } else if self
+            .builtin_shell
+            .clipboard_mimes
+            .iter()
+            .any(|m| m == MIME_URI_LIST)
+        {
+            MIME_URI_LIST
+        } else {
+            return;
+        };
+
+        let dest_dir = wili_shell::desktop::desktop_dir(
+            self.wm.config_root(),
+            &self.wm.settings.session.user_name,
+        );
+        if let Err(err) = fs::create_dir_all(&dest_dir) {
+            warn!(dir = %dest_dir.display(), %err, "Cannot create Desktop dir for paste");
+            return;
+        }
+        self.ensure_desktop_inotify_watcher();
+
+        let Ok((read_fd, write_fd)) = pipe::pipe() else {
+            warn!("Failed to create pipe for clipboard paste");
+            return;
+        };
+        if let Err(err) =
+            request_data_device_client_selection(&self.seat, mime.to_string(), write_fd)
+        {
+            debug!(%err, "Clipboard selection request failed during desktop paste");
+            return;
+        }
+        let _ = self.display_handle.flush_clients();
+
+        let is_gnome = mime == MIME_GNOME_COPIED_FILES;
+        std::thread::spawn(move || {
+            let mut file = fs::File::from(read_fd);
+            let mut raw = Vec::new();
+            let _ = (&mut file)
+                .take(CLIPBOARD_MAX_BYTES as u64)
+                .read_to_end(&mut raw);
+            let text = String::from_utf8_lossy(&raw);
+            let (cut, paths) = parse_clipboard_file_uris(&text, is_gnome);
+            for src in paths {
+                if let Err(err) = paste_one_path(&src, &dest_dir, cut) {
+                    warn!(src = %src.display(), dest = %dest_dir.display(), %err, "Desktop paste failed");
+                }
+            }
+        });
     }
 
     /// Prepares and renders dirty Slint shell layers for `output` using `renderer`.
@@ -750,21 +2084,110 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         let ws_count = self.wm.workspaces.count();
         let active_app = self.shell_active_app_label();
         let (_, layout_short) = self.current_layout_info();
+        let summaries = self.shell_window_summaries();
+        let now: Duration = self.clock.now().into();
+        let root = self.wm.config_root().to_path_buf();
         let params = ShellRenderParams {
             output,
             output_geo,
             primary_name: primary.as_deref(),
+            winos_root: &root,
             settings: &self.wm.settings,
             active_ws,
             ws_count,
             active_app: &active_app,
             layout_short: &layout_short,
+            windows: &summaries,
+            now,
         };
         let just_created = self.builtin_shell.prepare_render(&params, renderer);
         if just_created {
             self.schedule_shell_clock_timer();
+            self.ensure_desktop_inotify_watcher();
+            self.sync_dock_visibility();
         }
         self.sync_shell_slint_timer();
+    }
+
+    /// Updates dock edge-reveal state and forwards active desktop drags on every pointer move.
+    pub fn shell_on_global_pointer_motion(&mut self, global_pos: Point<f64, Logical>) {
+        if !self.builtin_shell.is_enabled() {
+            return;
+        }
+        let out_geo = self.builtin_shell.last_output_geo;
+        let local_x = (global_pos.x - out_geo.loc.x as f64) as f32;
+        let local_y = (global_pos.y - out_geo.loc.y as f64) as f32;
+
+        if let Some(dock) = self.builtin_shell.dock() {
+            let near = is_pointer_near_dock_edge(
+                (local_x, local_y),
+                out_geo.size.w.max(1) as f32,
+                out_geo.size.h.max(1) as f32,
+                dock.position(),
+            );
+            if near != self.builtin_shell.pointer_near_dock_edge || self.pointer.is_grabbed() {
+                self.builtin_shell.pointer_near_dock_edge = near;
+                self.sync_dock_visibility();
+            }
+        }
+
+        if self.builtin_shell.is_desktop_dragging() {
+            if let Some(desk) = self.builtin_shell.desktop_mut() {
+                desk.on_pointer_motion(local_x, local_y);
+            }
+            self.drain_shell_actions();
+            if self.builtin_shell.needs_redraw() || take_any_redraw() {
+                self.mark_dirty();
+            }
+        }
+    }
+
+    /// Pre-processes pointer button events for open context menus (dismiss on outside click)
+    /// and active desktop drags. Returns `true` if the click was consumed.
+    pub fn shell_on_pointer_button_pre(
+        &mut self,
+        button: u32,
+        pressed: bool,
+        global_pos: Point<f64, Logical>,
+    ) -> bool {
+        if !self.builtin_shell.is_enabled() {
+            return false;
+        }
+        let out_geo = self.builtin_shell.last_output_geo;
+        let local_x = (global_pos.x - out_geo.loc.x as f64) as f32;
+        let local_y = (global_pos.y - out_geo.loc.y as f64) as f32;
+
+        // Finish an active desktop icon/rubber-band drag even if released over a window or panel.
+        if !pressed && button == 0x110 && self.builtin_shell.is_desktop_dragging() {
+            let ctrl = self
+                .seat
+                .get_keyboard()
+                .is_some_and(|kb| kb.modifier_state().ctrl);
+            if let Some(desk) = self.builtin_shell.desktop_mut() {
+                desk.on_pointer_motion(local_x, local_y);
+                desk.on_pointer_button(button, false, ctrl);
+            }
+            self.drain_shell_actions();
+            if self.builtin_shell.needs_redraw() || take_any_redraw() {
+                self.mark_dirty();
+            }
+            self.sync_shell_slint_timer();
+            return true;
+        }
+
+        if pressed && self.builtin_shell.is_context_menu_open() {
+            let inside = self
+                .builtin_shell
+                .context_menu
+                .as_ref()
+                .is_some_and(|m| m.menu_rect().contains(local_x, local_y));
+            if !inside {
+                self.close_context_menu();
+                // Left-click outside simply dismisses; right-click may open a new context menu.
+                return button != 0x111;
+            }
+        }
+        false
     }
 
     /// Delivers pointer motion to a built-in shell layer.
@@ -773,6 +2196,22 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             ShellLayerId::TopBar => {
                 if let Some(bar) = self.builtin_shell.top_bar() {
                     bar.on_pointer_motion(local.x as f32, local.y as f32);
+                }
+            }
+            ShellLayerId::Dock => {
+                if let Some(dock) = self.builtin_shell.dock_mut() {
+                    dock.on_pointer_motion(local.x as f32, local.y as f32);
+                }
+                self.sync_dock_visibility();
+            }
+            ShellLayerId::Desktop => {
+                if let Some(desk) = self.builtin_shell.desktop_mut() {
+                    desk.on_pointer_motion(local.x as f32, local.y as f32);
+                }
+            }
+            ShellLayerId::ContextMenu => {
+                if let Some(menu) = self.builtin_shell.context_menu.as_ref() {
+                    menu.on_pointer_motion(local.x as f32, local.y as f32);
                 }
             }
         }
@@ -791,6 +2230,22 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     bar.on_pointer_leave();
                 }
             }
+            ShellLayerId::Dock => {
+                if let Some(dock) = self.builtin_shell.dock_mut() {
+                    dock.on_pointer_leave();
+                }
+                self.sync_dock_visibility();
+            }
+            ShellLayerId::Desktop => {
+                if let Some(desk) = self.builtin_shell.desktop_mut() {
+                    desk.on_pointer_leave();
+                }
+            }
+            ShellLayerId::ContextMenu => {
+                if let Some(menu) = self.builtin_shell.context_menu.as_ref() {
+                    menu.on_pointer_leave();
+                }
+            }
         }
         self.drain_shell_actions();
         if self.builtin_shell.needs_redraw() || take_any_redraw() {
@@ -801,10 +2256,29 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
     /// Delivers pointer button press/release to a built-in shell layer.
     pub fn shell_pointer_button(&mut self, layer: ShellLayerId, button: u32, pressed: bool) {
+        let ctrl = self
+            .seat
+            .get_keyboard()
+            .is_some_and(|kb| kb.modifier_state().ctrl);
         match layer {
             ShellLayerId::TopBar => {
                 if let Some(bar) = self.builtin_shell.top_bar() {
                     bar.on_pointer_button(button, pressed);
+                }
+            }
+            ShellLayerId::Dock => {
+                if let Some(dock) = self.builtin_shell.dock() {
+                    dock.on_pointer_button(button, pressed);
+                }
+            }
+            ShellLayerId::Desktop => {
+                if let Some(desk) = self.builtin_shell.desktop_mut() {
+                    desk.on_pointer_button(button, pressed, ctrl);
+                }
+            }
+            ShellLayerId::ContextMenu => {
+                if let Some(menu) = self.builtin_shell.context_menu.as_ref() {
+                    menu.on_pointer_button(button, pressed);
                 }
             }
         }
@@ -817,11 +2291,9 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
     /// Delivers pointer scroll delta to a built-in shell layer.
     pub fn shell_pointer_scroll(&mut self, layer: ShellLayerId, delta_x: f32, delta_y: f32) {
-        match layer {
-            ShellLayerId::TopBar => {
-                if let Some(bar) = self.builtin_shell.top_bar() {
-                    bar.on_pointer_scroll(delta_x, delta_y);
-                }
+        if layer == ShellLayerId::TopBar {
+            if let Some(bar) = self.builtin_shell.top_bar() {
+                bar.on_pointer_scroll(delta_x, delta_y);
             }
         }
         self.drain_shell_actions();
@@ -839,11 +2311,172 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     bar.on_key(keysym, utf8, pressed);
                 }
             }
+            ShellLayerId::Desktop => {
+                if let Some(desk) = self.builtin_shell.desktop_mut() {
+                    desk.on_key(keysym, pressed);
+                }
+            }
+            ShellLayerId::ContextMenu => {
+                if pressed && keysym == 0xff1b {
+                    self.close_context_menu();
+                }
+            }
+            ShellLayerId::Dock => {}
         }
         self.drain_shell_actions();
         if self.builtin_shell.needs_redraw() || take_any_redraw() {
             self.mark_dirty();
         }
         self.sync_shell_slint_timer();
+    }
+}
+
+fn parse_clipboard_file_uris(text: &str, gnome_format: bool) -> (bool, Vec<PathBuf>) {
+    let mut lines = text.lines();
+    let mut cut = false;
+    if gnome_format {
+        if let Some(first) = lines.next() {
+            cut = first.trim().eq_ignore_ascii_case("cut");
+        }
+    }
+    let mut paths = Vec::new();
+    for line in lines {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if let Some(raw_path) = trimmed.strip_prefix("file://") {
+            let decoded = percent_decode(raw_path);
+            let p = PathBuf::from(decoded);
+            if p.exists() {
+                paths.push(p);
+            }
+        }
+    }
+    (cut, paths)
+}
+
+fn percent_decode(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let (Some(hi), Some(lo)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2])) {
+                out.push((hi << 4) | lo);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn hex_val(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn unique_dest_path(dir: &Path, name: &str) -> PathBuf {
+    let first = dir.join(name);
+    if !first.exists() {
+        return first;
+    }
+    let p = Path::new(name);
+    let (stem, ext) = match (
+        p.file_stem().and_then(|s| s.to_str()),
+        p.extension().and_then(|s| s.to_str()),
+    ) {
+        (Some(s), Some(e)) if !s.is_empty() => (s.to_string(), format!(".{e}")),
+        _ => (name.to_string(), String::new()),
+    };
+    for n in 2..=9999 {
+        let cand = dir.join(format!("{stem} ({n}){ext}"));
+        if !cand.exists() {
+            return cand;
+        }
+    }
+    dir.join(format!("{stem}-copy{ext}"))
+}
+
+fn paste_one_path(src: &Path, dest_dir: &Path, cut: bool) -> io::Result<()> {
+    let Some(name) = src.file_name().map(|n| n.to_string_lossy().into_owned()) else {
+        return Ok(());
+    };
+    let dst = unique_dest_path(dest_dir, &name);
+    if cut && fs::rename(src, &dst).is_ok() {
+        return Ok(());
+    }
+    copy_recursive(src, &dst)?;
+    if cut {
+        if src.is_dir() {
+            let _ = fs::remove_dir_all(src);
+        } else {
+            let _ = fs::remove_file(src);
+        }
+    }
+    Ok(())
+}
+
+fn copy_recursive(src: &Path, dst: &Path) -> io::Result<()> {
+    if src.is_dir() {
+        fs::create_dir_all(dst)?;
+        for entry in fs::read_dir(src)?.flatten() {
+            copy_recursive(&entry.path(), &dst.join(entry.file_name()))?;
+        }
+    } else {
+        fs::copy(src, dst)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wili_config::DockVisibility;
+
+    #[test]
+    fn parses_gnome_copied_files_and_uri_list() {
+        let dir = std::env::temp_dir().join(format!("wili-paste-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("create temp dir");
+        let f = dir.join("hello world.txt");
+        fs::write(&f, "data").expect("write file");
+
+        let uri = format!("file://{}", f.to_string_lossy().replace(' ', "%20"));
+        let gnome = format!("cut\n{uri}\n");
+        let (cut, paths) = parse_clipboard_file_uris(&gnome, true);
+        assert!(cut);
+        assert_eq!(paths, vec![f.clone()]);
+
+        let (cut2, paths2) = parse_clipboard_file_uris(&format!("# comment\n{uri}\n"), false);
+        assert!(!cut2);
+        assert_eq!(paths2, vec![f]);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn dock_exclusive_zone_spec_respects_position_and_autohide() {
+        let mut settings = wili_config::Settings::default();
+        settings.dock.position = DockPosition::Bottom;
+        settings.dock.visibility = DockVisibility::Always;
+        let spec = dock_exclusive_zone_spec(&settings).expect("always reserves bottom zone");
+        assert_eq!(spec.edge, ExclusiveEdge::Bottom);
+        assert!(spec.size >= 70);
+
+        settings.dock.position = DockPosition::Left;
+        settings.dock.visibility = DockVisibility::Intelligent;
+        let spec = dock_exclusive_zone_spec(&settings).expect("intelligent reserves left zone");
+        assert_eq!(spec.edge, ExclusiveEdge::Left);
+
+        settings.dock.visibility = DockVisibility::AutoHide;
+        assert!(dock_exclusive_zone_spec(&settings).is_none());
     }
 }

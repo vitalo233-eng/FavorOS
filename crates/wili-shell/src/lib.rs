@@ -8,6 +8,9 @@
 
 pub mod apps;
 pub mod clock;
+pub mod context_menu;
+pub mod desktop;
+pub mod dock;
 pub mod gl_layer;
 pub mod overview;
 pub mod platform;

@@ -1244,6 +1244,22 @@ impl WallpaperManager {
 
         if needs_rebuild {
             let (buf_w, buf_h, pixels) = match &self.current {
+                WallpaperLayer::Live { kind, dark } if !kind.has_cpu_renderer() && live_still_path(*kind, *dark).is_some() => {
+                    // No CPU port of this shader: show its pre-rendered 4K frame instead of
+                    // silently falling back to Aurora.
+                    let path = live_still_path(*kind, *dark).unwrap_or_default();
+                    match decode_image_file(&path.to_string_lossy(), (dst_w, dst_h)) {
+                        Ok(img) => {
+                            let rgba = render_static_image_cpu(&img, (dst_w, dst_h), WallpaperFit::Cover, *dark, locked);
+                            (dst_w, dst_h, rgba)
+                        }
+                        Err(err) => {
+                            warn!("Live wallpaper still {}: {err}", path.display());
+                            let params = WallpaperParams { time: WALLPAPER_STATIC_TIME_SECS, phase: 0.0, lock: if locked { 1.0 } else { 0.0 }, burst: 0.0, energy: 0.85, dark: *dark };
+                            wili_wallpaper::render_cpu(*kind, ((dst_w / 4).clamp(64, 960), (dst_h / 4).clamp(48, 540)), (dst_w, dst_h), &params)
+                        }
+                    }
+                }
                 WallpaperLayer::Live { kind, dark } => {
                     let src_w = (dst_w / 4).clamp(64, 960);
                     let src_h = (dst_h / 4).clamp(48, 540);
@@ -1704,6 +1720,16 @@ pub(crate) fn wallpaper_uniform_names() -> Vec<UniformName<'static>> {
         .iter()
         .map(|name| UniformName::new(*name, UniformType::_1f))
         .collect()
+}
+
+/// Pre-rendered frame of a live wallpaper (`wili-<kind>-4k-<dark|light>.jpg`) for the
+/// Pixman fallback; the system set, or the repository images in development.
+fn live_still_path(kind: WallpaperKind, dark: bool) -> Option<PathBuf> {
+    let name = format!("wili-{}-4k-{}.jpg", kind.key(), if dark { "dark" } else { "light" });
+    [PathBuf::from("/usr/share/wili/wallpapers"), PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../wili-wallpaper/images")]
+        .into_iter()
+        .map(|d| d.join(&name))
+        .find(|p| p.is_file())
 }
 
 /// Decode a static wallpaper image on a worker thread, downscaling oversized images to

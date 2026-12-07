@@ -124,19 +124,21 @@ pub fn compute_work_area(
 }
 
 /// Compute the non-exclusive work area for `output`, accounting for all mapped layer-shell
-/// exclusive zones on that output plus an optional built-in top panel reservation.
-pub fn output_work_area_with_top_inset(
+/// exclusive zones on that output plus optional built-in shell reservations (top bar, dock).
+pub fn output_work_area_with_insets(
     space: &Space<WindowElement>,
     output: &Output,
-    top_inset: i32,
+    extra_zones: &[ExclusiveZoneSpec],
 ) -> Rectangle<i32, Logical> {
     let geo = space
         .output_geometry(output)
         .unwrap_or_else(|| Rectangle::from_size((1280, 800).into()));
     let map = layer_map_for_output(output);
-    let mut specs = Vec::new();
-    if top_inset > 0 {
-        specs.push(ExclusiveZoneSpec::new(ExclusiveEdge::Top, top_inset, 0));
+    let mut specs = Vec::with_capacity(extra_zones.len() + 4);
+    for &zone in extra_zones {
+        if zone.size > 0 || zone.margin > 0 {
+            specs.push(zone);
+        }
     }
     for layer in map.layers() {
         let cached = with_states(layer.wl_surface(), |states| {
@@ -153,6 +155,24 @@ pub fn output_work_area_with_top_inset(
         area
     } else {
         geo
+    }
+}
+
+/// Compute the non-exclusive work area for `output`, accounting for all mapped layer-shell
+/// exclusive zones on that output plus an optional built-in top panel reservation.
+pub fn output_work_area_with_top_inset(
+    space: &Space<WindowElement>,
+    output: &Output,
+    top_inset: i32,
+) -> Rectangle<i32, Logical> {
+    if top_inset > 0 {
+        output_work_area_with_insets(
+            space,
+            output,
+            &[ExclusiveZoneSpec::new(ExclusiveEdge::Top, top_inset, 0)],
+        )
+    } else {
+        output_work_area_with_insets(space, output, &[])
     }
 }
 

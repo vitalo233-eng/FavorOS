@@ -1,6 +1,6 @@
 // WiLi built-in shell layers. The compositor creates one Slint window per layer and feeds
 // `ShellState`; `ShellPreview` composes everything for off-screen screenshots.
-import { Theme, Icons } from "@wili";
+import { Theme, Icons, AppIcons } from "@wili";
 import { ShellState, DockApp, Notice, DayCell, AppTile, MenuItem, ContextMenu } from "common.slint";
 import { Panel } from "panel.slint";
 import { Dock } from "dock.slint";
@@ -10,7 +10,7 @@ import { PowerMenu } from "power.slint";
 import { Overview, OverviewWindow, WorkspaceThumb, LauncherApp, WindowSwitcher, SwitcherItem } from "overview.slint";
 import { LockScreen, Osd, Banner } from "lock.slint";
 import { WindowTitleBar } from "titlebar.slint";
-export { Theme, Icons, ShellState, Greeting, DockApp, Notice, DayCell, OverviewWindow, WorkspaceThumb, LauncherApp, DesktopItem, SwitcherItem, MenuItem, WindowTitleBar }
+export { Theme, Icons, AppIcons, ShellState, Greeting, DockApp, Notice, DayCell, OverviewWindow, WorkspaceThumb, LauncherApp, DesktopItem, SwitcherItem, MenuItem, WindowTitleBar }
 
 // Top bar layer (used by the GPU prototype and the compositor).
 export component TopBar inherits Window {
@@ -30,6 +30,125 @@ export component TopBar inherits Window {
         workspace(i) => { root.workspace(i); }
         toggle-calendar => { root.toggle-calendar(); }
         toggle-control => { root.toggle-control(); }
+    }
+}
+
+// Desktop layer (under windows, over wallpaper): greeting + desktop icons.
+export component DesktopWindow inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in-out property <bool> animations <=> Theme.animations;
+    in property <bool> show-greeting: true;
+    in property <bool> show-icons: true;
+    in property <bool> light-wallpaper: false;
+    in property <[DesktopItem]> items;
+    in property <bool> band: false;
+    in property <length> band-x: 0px;
+    in property <length> band-y: 0px;
+    in property <length> band-w: 0px;
+    in property <length> band-h: 0px;
+
+    out property <length> greeting-reserved-width: root.show-greeting ? greeting.reserved-width : 0px;
+    out property <length> greeting-reserved-height: root.show-greeting ? greeting.reserved-height : 0px;
+
+    out property <string> tr-create-folder: @tr("Create folder");
+    out property <string> tr-new-folder: @tr("New folder");
+    out property <string> tr-paste: @tr("Paste");
+    out property <string> tr-refresh: @tr("Refresh");
+    out property <string> tr-change-wallpaper: @tr("Change wallpaper");
+    out property <string> tr-desktop-settings: @tr("Desktop settings");
+
+    background: transparent;
+
+    greeting := DesktopGreeting {
+        y: 34px;
+        width: parent.width;
+        height: 220px;
+        visible: root.show-greeting;
+        light-wallpaper: root.light-wallpaper;
+    }
+    if root.show-icons: DesktopIcons {
+        width: parent.width;
+        height: parent.height;
+        items: root.items;
+        light-wallpaper: root.light-wallpaper;
+        band: root.band;
+        band-x: root.band-x;
+        band-y: root.band-y;
+        band-w: root.band-w;
+        band-h: root.band-h;
+    }
+}
+
+// Dock layer (above windows, with headroom for magnification, tooltips, and launch bounce).
+export component DockWindow inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in-out property <bool> animations <=> Theme.animations;
+    in property <[DockApp]> apps;
+    in property <length> icon-size: 44px;
+    in property <bool> magnify: true;
+    // 0 = bottom, 1 = left, 2 = right.
+    in property <int> position: 0;
+    in property <bool> pointer-hover: false;
+    in property <length> pointer-pos: 0px;
+    callback launch(string);
+    callback context(string, length, length);
+
+    out property <length> dock-width: dock.width;
+    out property <length> dock-height: dock.height;
+    out property <length> dock-x: dock.x;
+    out property <length> dock-y: dock.y;
+
+    out property <string> tr-applications: @tr("Applications");
+    out property <string> tr-files: @tr("Files");
+    out property <string> tr-store: @tr("App Store");
+    out property <string> tr-terminal: @tr("Terminal");
+    out property <string> tr-monitor: @tr("Task Manager");
+    out property <string> tr-firewall: @tr("Firewall");
+    out property <string> tr-settings: @tr("Settings");
+    out property <string> tr-new-window: @tr("New window");
+    out property <string> tr-pin: @tr("Pin to dock");
+    out property <string> tr-unpin: @tr("Unpin from dock");
+    out property <string> tr-close-all: @tr("Close all windows");
+
+    background: transparent;
+
+    dock := Dock {
+        x: root.position == 1 ? 10px
+            : root.position == 2 ? (parent.width - self.width - 10px)
+            : (parent.width - self.width) / 2;
+        y: root.position == 0 ? (parent.height - self.height - 10px)
+            : (parent.height - self.height) / 2;
+        apps: root.apps;
+        icon-size: root.icon-size;
+        magnify: root.magnify;
+        position: root.position;
+        external-pointer: true;
+        pointer-hover: root.pointer-hover;
+        pointer-pos: root.pointer-pos;
+        launch(id) => { root.launch(id); }
+        context(id, cx, cy) => { root.context(id, cx, cy); }
+    }
+}
+
+// Shared context menu layer (desktop & dock), padded for drop-shadow.
+export component ContextMenuWindow inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in-out property <bool> animations <=> Theme.animations;
+    in property <[MenuItem]> items;
+    callback activated(int);
+    out property <length> menu-width: menu.width;
+    out property <length> menu-height: menu.height;
+
+    background: transparent;
+
+    menu := ContextMenu {
+        x: 24px;
+        y: 18px;
+        items: root.items;
+        activated(i) => { root.activated(i); }
     }
 }
 

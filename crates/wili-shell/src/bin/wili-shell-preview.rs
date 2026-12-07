@@ -38,10 +38,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         id: id.into(),
         title: title.into(),
         glyph,
+        icon: Image::default(),
         color_a: rgb(a),
         color_b: rgb(b),
         running,
         focused,
+        bounce: 0.0,
     };
     let apps = vec![
         app("launcher", "Программы", icons.get_grid(), 0x8B5CF6, 0x6366F1, false, false),

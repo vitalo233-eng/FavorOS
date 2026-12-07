@@ -7,37 +7,54 @@ export component Dock inherits Rectangle {
     in property <length> icon-size: 52px;
     in property <bool> magnify: true;
     in property <float> magnification: 1.55;
+    // 0 = bottom, 1 = left, 2 = right.
+    in property <int> position: 0;
+    in property <bool> external-pointer: false;
+    in property <bool> pointer-hover: false;
+    in property <length> pointer-pos: 0px;
     callback launch(string);
     callback context(string, length, length);
 
     private property <length> gap: 10px;
     private property <length> pad: 10px;
-    // Pointer x relative to the first icon's left edge (unmagnified layout).
-    private property <length> pointer: ta.mouse-x - (self.width - root.base-width) / 2 - pad;
-    private property <length> base-width: apps.length * icon-size + (apps.length - 1) * gap;
+    private property <bool> vertical: position == 1 || position == 2;
+    private property <bool> hovering: external-pointer ? pointer-hover : ta.has-hover;
+    private property <length> base-span: max(0, apps.length) * icon-size + max(0, apps.length - 1) * gap;
+    // Pointer position along the main axis relative to the first icon's start edge (unmagnified layout).
+    private property <length> axis-pointer: root.vertical
+        ? ((external-pointer ? pointer-pos : ta.mouse-y) - (self.height - root.base-span) / 2 - pad)
+        : ((external-pointer ? pointer-pos : ta.mouse-x) - (self.width - root.base-span) / 2 - pad);
 
     pure function size-of(i: int) -> length {
-        if !root.magnify || !ta.has-hover { return root.icon-size; }
+        if !root.magnify || !root.hovering { return root.icon-size; }
         let centre = i * (root.icon-size + root.gap) + root.icon-size / 2;
-        let d = abs(root.pointer - centre) / (root.icon-size * 2.4);
+        let d = abs(root.axis-pointer - centre) / (root.icon-size * 2.4);
         let k = max(0, 1 - d * d);
         root.icon-size * (1 + (root.magnification - 1) * k)
     }
 
-    // Fixed outer size (room for magnified icons); the glass follows the row.
-    height: icon-size * magnification + 2 * pad + 6px;
-    width: base-width + 2 * pad + icon-size * 2;
+    // Fixed outer size (room for magnified icons); the glass follows the row/column.
+    width: root.vertical ? (icon-size * magnification + 2 * pad + 6px) : (base-span + 2 * pad + icon-size * 2);
+    height: root.vertical ? (base-span + 2 * pad + icon-size * 2) : (icon-size * magnification + 2 * pad + 6px);
 
-    Glass {
+    if !root.vertical: Glass {
         x: (parent.width - self.width) / 2;
         width: row.preferred-width + 2 * root.pad;
         y: parent.height - self.height;
         height: root.icon-size + 2 * root.pad + 6px;
         border-radius: 22px;
     }
+    if root.vertical: Glass {
+        x: root.position == 1 ? 0px : parent.width - self.width;
+        width: root.icon-size + 2 * root.pad + 6px;
+        y: (parent.height - self.height) / 2;
+        height: col.preferred-height + 2 * root.pad;
+        border-radius: 22px;
+    }
     ta := TouchArea { }
 
     row := HorizontalLayout {
+        visible: !root.vertical;
         x: (parent.width - self.preferred-width) / 2;
         width: self.preferred-width;
         y: parent.height - root.icon-size - root.pad - 6px;
@@ -47,18 +64,32 @@ export component Dock inherits Rectangle {
             private property <length> s: root.size-of(i);
             width: s;
             animate width { duration: 90ms; }
-            tile := AppTile {
-                width: s;
-                height: s;
-                y: root.icon-size - s;
-                glyph: app.glyph;
-                color-a: app.color-a;
-                color-b: app.color-b;
-                animate width, height, y { duration: 90ms; }
+            Rectangle {
+                y: -app.bounce;
+                width: parent.width;
+                height: parent.height;
+                if app.icon.width > 0: Image {
+                    width: s;
+                    height: s;
+                    y: root.icon-size - s;
+                    source: app.icon;
+                    image-fit: contain;
+                    animate width, height, y { duration: 90ms; }
+                }
+                if app.icon.width == 0: AppTile {
+                    width: s;
+                    height: s;
+                    y: root.icon-size - s;
+                    glyph: app.glyph;
+                    color-a: app.color-a;
+                    color-b: app.color-b;
+                    animate width, height, y { duration: 90ms; }
+                }
             }
             // Running indicator (wider for the focused app).
             if app.running: Rectangle {
                 y: root.icon-size + 4px;
+                x: (parent.width - self.width) / 2;
                 width: app.focused ? 14px : 5px;
                 height: 4px;
                 border-radius: 2px;
@@ -74,7 +105,7 @@ export component Dock inherits Rectangle {
                 }
             }
             if item-ta.has-hover: Rectangle {
-                y: root.icon-size - s - 40px;
+                y: root.icon-size - s - app.bounce - 40px;
                 x: (parent.width - self.width) / 2;
                 width: tip.preferred-width + 22px;
                 height: 28px;
@@ -85,6 +116,72 @@ export component Dock inherits Rectangle {
                 drop-shadow-blur: 12px;
                 drop-shadow-color: #00000040;
                 tip := Text { text: app.title; color: Theme.text; font-size: 12px; font-weight: 600; }
+            }
+        }
+    }
+
+    col := VerticalLayout {
+        visible: root.vertical;
+        y: (parent.height - self.preferred-height) / 2;
+        height: self.preferred-height;
+        x: root.position == 1 ? (root.pad + 6px) : (parent.width - root.icon-size - root.pad - 6px);
+        width: root.icon-size;
+        spacing: root.gap;
+        for app[i] in root.apps: Rectangle {
+            private property <length> s: root.size-of(i);
+            height: s;
+            animate height { duration: 90ms; }
+            Rectangle {
+                x: root.position == 1 ? app.bounce : -app.bounce;
+                width: parent.width;
+                height: parent.height;
+                if app.icon.width > 0: Image {
+                    width: s;
+                    height: s;
+                    x: root.position == 1 ? 0px : (root.icon-size - s);
+                    source: app.icon;
+                    image-fit: contain;
+                    animate width, height, x { duration: 90ms; }
+                }
+                if app.icon.width == 0: AppTile {
+                    width: s;
+                    height: s;
+                    x: root.position == 1 ? 0px : (root.icon-size - s);
+                    glyph: app.glyph;
+                    color-a: app.color-a;
+                    color-b: app.color-b;
+                    animate width, height, x { duration: 90ms; }
+                }
+            }
+            if app.running: Rectangle {
+                x: root.position == 1 ? -8px : (root.icon-size + 4px);
+                y: (parent.height - self.height) / 2;
+                width: 4px;
+                height: app.focused ? 14px : 5px;
+                border-radius: 2px;
+                background: app.focused ? Theme.accent : Theme.text.transparentize(0.3);
+                animate height { duration: Theme.normal; }
+            }
+            vitem-ta := TouchArea {
+                clicked => { root.launch(app.id); }
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                        root.context(app.id, self.absolute-position.x + self.width / 2, self.absolute-position.y + self.height / 2);
+                    }
+                }
+            }
+            if vitem-ta.has-hover: Rectangle {
+                y: (parent.height - self.height) / 2;
+                x: root.position == 1 ? (s + app.bounce + 12px) : (root.icon-size - s - app.bounce - self.width - 12px);
+                width: vtip.preferred-width + 22px;
+                height: 28px;
+                border-radius: 9px;
+                background: Theme.dark ? #0B1222F0 : #FFFFFFF2;
+                border-width: 1px;
+                border-color: Theme.border;
+                drop-shadow-blur: 12px;
+                drop-shadow-color: #00000040;
+                vtip := Text { text: app.title; color: Theme.text; font-size: 12px; font-weight: 600; }
             }
         }
     }

@@ -333,6 +333,8 @@ impl WmState {
             if new_settings.locale != self.settings.locale
                 || new_settings.panel != self.settings.panel
                 || new_settings.desktop != self.settings.desktop
+                || new_settings.dock != self.settings.dock
+                || new_settings.session != self.settings.session
             {
                 changes.shell = true;
             }
@@ -560,19 +562,24 @@ impl<BackendData: Backend> WiliState<BackendData> {
 
 /// High-level WM actions implemented on `WiliState`.
 impl<BackendData: Backend + 'static> WiliState<BackendData> {
-    /// Non-exclusive work area for `output`, accounting for layer-shell and built-in top panel.
+    /// Non-exclusive work area for `output`, accounting for layer-shell, built-in top panel,
+    /// and non-auto-hide built-in dock exclusive zones.
     pub fn work_area_for_output(&self, output: &Output) -> Rectangle<i32, Logical> {
         let primary = self.shell_primary_output_name();
-        let top_inset = if self.builtin_shell.is_panel_output(output, primary.as_deref()) {
-            self.wm.top_panel_height
-        } else {
-            0
-        };
-        crate::protocols::layer_shell::output_work_area_with_top_inset(
-            &self.space,
-            output,
-            top_inset,
-        )
+        let mut zones = Vec::with_capacity(2);
+        if self.builtin_shell.is_panel_output(output, primary.as_deref()) {
+            if self.wm.top_panel_height > 0 {
+                zones.push(crate::protocols::layer_shell::ExclusiveZoneSpec::new(
+                    crate::protocols::layer_shell::ExclusiveEdge::Top,
+                    self.wm.top_panel_height,
+                    0,
+                ));
+            }
+            if let Some(dock_zone) = crate::builtin_shell::dock_exclusive_zone_spec(&self.wm.settings) {
+                zones.push(dock_zone);
+            }
+        }
+        crate::protocols::layer_shell::output_work_area_with_insets(&self.space, output, &zones)
     }
 
     /// Non-exclusive work area for the output containing `pos` (safe to call inside pointer grabs).
@@ -794,6 +801,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             let _ = self.wm_focus_window(id);
         }
         self.sync_foreign_toplevels();
+        self.sync_shell_wm_state();
         self.mark_dirty();
     }
 
@@ -1515,6 +1523,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
 
         self.schedule_pointer_focus_refresh();
+        self.sync_shell_wm_state();
         self.mark_dirty();
         Ok(())
     }
@@ -1576,6 +1585,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
         self.sync_foreign_toplevels();
         self.schedule_pointer_focus_refresh();
+        self.sync_shell_wm_state();
         self.mark_dirty();
         Ok(())
     }
@@ -1643,6 +1653,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
         self.sync_foreign_toplevels();
         self.schedule_pointer_focus_refresh();
+        self.sync_shell_wm_state();
         self.mark_dirty();
         Ok(())
     }
@@ -1709,6 +1720,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             self.sync_space_stack_order();
         }
         self.schedule_pointer_focus_refresh();
+        self.sync_shell_wm_state();
         self.mark_dirty();
         Ok(())
     }
@@ -1804,6 +1816,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
         self.sync_idle_inhibitors();
         self.sync_foreign_toplevels();
+        self.sync_shell_wm_state();
         self.schedule_pointer_focus_refresh();
         self.mark_dirty();
         Ok(())
@@ -1841,6 +1854,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
         self.sync_idle_inhibitors();
         self.sync_foreign_toplevels();
+        self.sync_shell_wm_state();
         self.schedule_pointer_focus_refresh();
         self.mark_dirty();
         Ok(())
@@ -1907,6 +1921,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
         self.sync_idle_inhibitors();
         self.sync_foreign_toplevels();
+        self.sync_shell_wm_state();
         self.schedule_pointer_focus_refresh();
         self.mark_dirty();
         true

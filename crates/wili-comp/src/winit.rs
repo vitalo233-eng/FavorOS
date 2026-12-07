@@ -396,21 +396,29 @@ fn render_winit(state: &mut WiliState<WinitData>, output: &Output) {
             let ws_count = state.wm.workspaces.count();
             let active_app = state.shell_active_app_label();
             let (_, layout_short) = state.current_layout_info();
+            let windows = state.shell_window_summaries();
+            let root = state.wm.config_root().to_path_buf();
+            let now: Duration = state.clock.now().into();
             let params = crate::builtin_shell::ShellRenderParams {
                 output,
                 output_geo,
                 primary_name: primary_output_name.as_deref(),
+                winos_root: &root,
                 settings: &state.wm.settings,
                 active_ws,
                 ws_count,
                 active_app: &active_app,
                 layout_short: &layout_short,
+                windows: &windows,
+                now,
             };
             let just_created = state
                 .builtin_shell
                 .prepare_render(&params, state.backend_data.backend.renderer());
             if just_created {
                 state.schedule_shell_clock_timer();
+                state.ensure_desktop_inotify_watcher();
+                state.sync_dock_visibility();
             }
             state.sync_shell_slint_timer();
         }

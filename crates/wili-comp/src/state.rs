@@ -91,7 +91,7 @@ use smithay::{
             },
             primary_selection::{set_primary_focus, PrimarySelectionHandler, PrimarySelectionState},
             wlr_data_control::{DataControlHandler, DataControlState},
-            SelectionHandler,
+            SelectionHandler, SelectionSource, SelectionTarget,
         },
         shell::{
             wlr_layer::WlrLayerShellState,
@@ -268,6 +268,18 @@ delegate_output!(@<BackendData: Backend + 'static> WiliState<BackendData>);
 
 impl<BackendData: Backend> SelectionHandler for WiliState<BackendData> {
     type SelectionUserData = ();
+
+    fn new_selection(
+        &mut self,
+        ty: SelectionTarget,
+        source: Option<SelectionSource>,
+        _seat: Seat<Self>,
+    ) {
+        if ty == SelectionTarget::Clipboard {
+            let mimes = source.map(|s| s.mime_types()).unwrap_or_default();
+            self.builtin_shell.set_clipboard_mimes(mimes);
+        }
+    }
 }
 
 impl<BackendData: Backend> PrimarySelectionHandler for WiliState<BackendData> {

@@ -1,0 +1,1364 @@
+//! Dock shell layer: pinned + running apps, window matching, click focus/minimize/cycle,
+//! magnification, position (bottom/left/right), visibility (always/intelligent/auto-hide),
+//! launch bounce animation (max 5 s), and icon context menu.
+
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::Duration;
+
+use slint::platform::software_renderer::{PremultipliedRgbaColor, RepaintBufferType};
+use slint::platform::WindowEvent;
+use slint::{ComponentHandle, Image, LogicalPosition, ModelRc, SharedString, VecModel};
+use smithay::backend::egl::{EGLContext, EGLDisplay};
+use wili_config::{DockPosition, DockVisibility, Settings};
+
+use crate::apps::{self, App};
+use crate::desktop::RectF;
+use crate::gl_layer::GlLayer;
+use crate::platform::{
+    evdev_button_to_slint, init_platform, with_prepared_adapter, LayerWindowAdapter,
+};
+use crate::topbar::SoftwareFrame;
+use crate::ui::{AppIcons, DockApp, DockWindow, Icons, MenuItem, Theme};
+
+/// Special pinned desktop ID that opens Overview in "Applications" mode.
+pub const LAUNCHER_APP_ID: &str = "wili-launcher";
+/// Maximum duration of the launch bounce animation when an app does not open a window.
+pub const LAUNCH_BOUNCE_MAX: Duration = Duration::from_secs(5);
+/// Screen-edge trigger band in logical pixels for revealing a hidden dock.
+pub const DOCK_EDGE_REVEAL_PX: f32 = 4.0;
+
+const DOCK_PAD: f32 = 10.0;
+const DOCK_GAP: f32 = 10.0;
+const DOCK_EDGE_MARGIN: f32 = 10.0;
+const DOCK_MAGNIFICATION: f32 = 1.55;
+const DOCK_TOOLTIP_HEADROOM: f32 = 48.0;
+const DOCK_SIDE_MARGIN: f32 = 44.0;
+const BOUNCE_PERIOD_SECS: f32 = 0.65;
+const BOUNCE_AMPLITUDE_PX: f32 = 14.0;
+
+/// Minimal snapshot of a compositor window used for dock indicators and click handling.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WindowSummary {
+    pub id: u64,
+    pub app_id: String,
+    pub title: String,
+    pub workspace: u32,
+    pub minimized: bool,
+    pub focused: bool,
+}
+
+/// Resolved dock item combining pinned apps and running windows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DockItemState {
+    /// Canonical app id (`.desktop` id, `wili-launcher`, or raw Wayland `app_id`).
+    pub id: String,
+    /// Original pinned string from `Settings.dock.pinned` (if pinned) for toggling pin state.
+    pub pin_key: String,
+    pub title: String,
+    pub icon_name: String,
+    pub exec: Vec<String>,
+    pub pinned: bool,
+    pub window_ids: Vec<u64>,
+    pub running: bool,
+    pub focused: bool,
+}
+
+/// Action to execute when the user left-clicks a dock icon.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DockClickDecision {
+    OpenLauncher,
+    Launch { id: String, exec: Vec<String> },
+    FocusWindow(u64),
+    MinimizeWindow(u64),
+}
+
+/// Callbacks emitted by the `DockWindow` Slint UI.
+#[derive(Debug, Clone, PartialEq)]
+pub enum DockAction {
+    Clicked(String),
+    OpenContextMenu {
+        id: String,
+        local_x: f32,
+        local_y: f32,
+    },
+}
+
+/// Context menu items for a dock icon.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DockMenuAction {
+    NewWindow,
+    TogglePin,
+    CloseAllWindows,
+}
+
+impl DockMenuAction {
+    pub fn from_index(idx: usize) -> Option<Self> {
+        match idx {
+            0 => Some(Self::NewWindow),
+            1 => Some(Self::TogglePin),
+            2 => Some(Self::CloseAllWindows),
+            _ => None,
+        }
+    }
+}
+
+/// Built-in fallback metadata for standard WiLi pinned apps when `.desktop` files are absent.
+fn builtin_fallback_exec(id: &str) -> Vec<String> {
+    match id.to_ascii_lowercase().as_str() {
+        "wili-files" => vec!["wili-files".into()],
+        "wili-store" => vec!["wili-store".into()],
+        "wili-terminal" | "org.wezfurlong.wezterm" | "wezterm" => {
+            vec!["wezterm-gui".into(), "start".into()]
+        }
+        "wili-monitor" => vec!["wili-monitor".into()],
+        "wili-firewall" => vec!["wili-firewall".into()],
+        "wili-settings" => vec!["wili-settings".into()],
+        "wili-text" => vec!["wili-text".into()],
+        "wili-viewer" => vec!["wili-viewer".into()],
+        "wili-calc" => vec!["wili-calc".into()],
+        "wili-help" => vec!["wili-help".into()],
+        _ => Vec::new(),
+    }
+}
+
+fn app_matches_id_or_class(app: &App, needle: &str) -> bool {
+    let n = needle.to_ascii_lowercase();
+    if n.is_empty() {
+        return false;
+    }
+    app.id.to_ascii_lowercase() == n
+        || (!app.wm_class.is_empty() && app.wm_class.to_ascii_lowercase() == n)
+        || app.id.to_ascii_lowercase().rsplit('.').next() == Some(n.as_str())
+}
+
+fn item_matches_window_app_id(item: &DockItemState, catalog: &[App], app_id: &str) -> bool {
+    if item.id == LAUNCHER_APP_ID || app_id.is_empty() {
+        return false;
+    }
+    let id_lc = app_id.to_ascii_lowercase();
+    if item.id.to_ascii_lowercase() == id_lc || item.pin_key.to_ascii_lowercase() == id_lc {
+        return true;
+    }
+    if item.id.to_ascii_lowercase().rsplit('.').next() == Some(id_lc.as_str()) {
+        return true;
+    }
+    if let Some(app) = catalog.iter().find(|a| a.id.eq_ignore_ascii_case(&item.id)) {
+        if app_matches_id_or_class(app, app_id) {
+            return true;
+        }
+    }
+    // Built-in alias between `wili-terminal` and WezTerm's Wayland app_id.
+    let terminal_aliases = ["wili-terminal", "org.wezfurlong.wezterm", "wezterm"];
+    terminal_aliases
+        .iter()
+        .any(|a| item.id.eq_ignore_ascii_case(a) || item.pin_key.eq_ignore_ascii_case(a))
+        && terminal_aliases.iter().any(|a| id_lc == *a)
+}
+
+/// Merges `Settings.dock.pinned` and active `windows` against `catalog` into ordered dock entries.
+pub fn resolve_dock_items<F>(
+    pinned: &[String],
+    catalog: &[App],
+    windows: &[WindowSummary],
+    mut fallback_title: F,
+) -> Vec<DockItemState>
+where
+    F: FnMut(&str) -> String,
+{
+    let mut items: Vec<DockItemState> = Vec::new();
+    let mut seen_ids: HashSet<String> = HashSet::new();
+
+    for pin in pinned {
+        if pin.trim().is_empty() {
+            continue;
+        }
+        if pin == LAUNCHER_APP_ID {
+            if seen_ids.insert(LAUNCHER_APP_ID.to_string()) {
+                items.push(DockItemState {
+                    id: LAUNCHER_APP_ID.to_string(),
+                    pin_key: pin.clone(),
+                    title: fallback_title(LAUNCHER_APP_ID),
+                    icon_name: LAUNCHER_APP_ID.to_string(),
+                    exec: Vec::new(),
+                    pinned: true,
+                    window_ids: Vec::new(),
+                    running: false,
+                    focused: false,
+                });
+            }
+            continue;
+        }
+
+        let resolved = catalog
+            .iter()
+            .find(|a| a.id.eq_ignore_ascii_case(pin))
+            .or_else(|| apps::for_window(catalog, pin));
+
+        let canonical_id = resolved
+            .map(|a| a.id.clone())
+            .unwrap_or_else(|| pin.clone());
+        let key_lc = canonical_id.to_ascii_lowercase();
+        if !seen_ids.insert(key_lc) {
+            continue;
+        }
+
+        let (title, icon_name, exec) = match resolved {
+            Some(app) => (app.name.clone(), app.icon.clone(), app.exec.clone()),
+            None => (
+                fallback_title(pin),
+                pin.clone(),
+                builtin_fallback_exec(pin),
+            ),
+        };
+
+        items.push(DockItemState {
+            id: canonical_id,
+            pin_key: pin.clone(),
+            title,
+            icon_name,
+            exec,
+            pinned: true,
+            window_ids: Vec::new(),
+            running: false,
+            focused: false,
+        });
+    }
+
+    // Attach running windows to existing pinned/unpinned entries, or append new unpinned items.
+    for win in windows {
+        let matched_app = (!win.app_id.is_empty())
+            .then(|| apps::for_window(catalog, &win.app_id))
+            .flatten();
+
+        let existing_idx = items.iter().position(|item| {
+            if let Some(app) = matched_app {
+                if item.id.eq_ignore_ascii_case(&app.id) {
+                    return true;
+                }
+            }
+            item_matches_window_app_id(item, catalog, &win.app_id)
+        });
+
+        if let Some(idx) = existing_idx {
+            let item = &mut items[idx];
+            if !item.window_ids.contains(&win.id) {
+                item.window_ids.push(win.id);
+            }
+            item.running = true;
+            item.focused |= win.focused;
+        } else {
+            let (id, title, icon_name, exec) = match matched_app {
+                Some(app) => (
+                    app.id.clone(),
+                    app.name.clone(),
+                    app.icon.clone(),
+                    app.exec.clone(),
+                ),
+                None => {
+                    let id = if !win.app_id.is_empty() {
+                        win.app_id.clone()
+                    } else {
+                        format!("window-{}", win.id)
+                    };
+                    let title = if !win.title.is_empty() {
+                        win.title.clone()
+                    } else {
+                        id.clone()
+                    };
+                    (id.clone(), title, id, Vec::new())
+                }
+            };
+            items.push(DockItemState {
+                pin_key: id.clone(),
+                id,
+                title,
+                icon_name,
+                exec,
+                pinned: false,
+                window_ids: vec![win.id],
+                running: true,
+                focused: win.focused,
+            });
+        }
+    }
+
+    items
+}
+
+/// Decides what a left-click on `item` should do (launch, focus, minimize, or cycle windows).
+pub fn dock_click_decision(
+    item: &DockItemState,
+    windows: &[WindowSummary],
+    active_workspace: u32,
+) -> DockClickDecision {
+    if item.id == LAUNCHER_APP_ID {
+        return DockClickDecision::OpenLauncher;
+    }
+    if item.window_ids.is_empty() {
+        return DockClickDecision::Launch {
+            id: item.id.clone(),
+            exec: item.exec.clone(),
+        };
+    }
+
+    if item.window_ids.len() == 1 {
+        let wid = item.window_ids[0];
+        if let Some(w) = windows.iter().find(|w| w.id == wid) {
+            if w.focused && !w.minimized && w.workspace == active_workspace {
+                return DockClickDecision::MinimizeWindow(wid);
+            }
+        }
+        return DockClickDecision::FocusWindow(wid);
+    }
+
+    // Multiple windows for this app: cycle deterministically by window ID if one is focused,
+    // otherwise focus the most recently used (topmost in stack) window of this app.
+    let mut sorted_ids = item.window_ids.clone();
+    sorted_ids.sort_unstable();
+
+    if let Some(focused_id) = sorted_ids.iter().copied().find(|&id| {
+        windows
+            .iter()
+            .any(|w| w.id == id && w.focused && !w.minimized)
+    }) {
+        let pos = sorted_ids
+            .iter()
+            .position(|&id| id == focused_id)
+            .unwrap_or(0);
+        let next = sorted_ids[(pos + 1) % sorted_ids.len()];
+        return DockClickDecision::FocusWindow(next);
+    }
+
+    // Pick topmost visible window on active workspace, else any visible window, else last window.
+    let top_active = windows
+        .iter()
+        .rev()
+        .find(|w| sorted_ids.contains(&w.id) && !w.minimized && w.workspace == active_workspace)
+        .or_else(|| {
+            windows
+                .iter()
+                .rev()
+                .find(|w| sorted_ids.contains(&w.id) && !w.minimized)
+        })
+        .or_else(|| windows.iter().rev().find(|w| sorted_ids.contains(&w.id)))
+        .map(|w| w.id)
+        .unwrap_or(sorted_ids[0]);
+
+    DockClickDecision::FocusWindow(top_active)
+}
+
+/// Visual thickness of the unmagnified dock glass pill (without outer edge margin).
+pub fn dock_glass_thickness(icon_size: u32) -> f32 {
+    let icon = icon_size.clamp(32, 72) as f32;
+    icon + 2.0 * DOCK_PAD + 6.0
+}
+
+/// Exclusive zone thickness reserved on the dock's screen edge (0 in `AutoHide` mode).
+pub fn dock_exclusive_thickness(icon_size: u32, visibility: DockVisibility) -> i32 {
+    match visibility {
+        DockVisibility::AutoHide => 0,
+        DockVisibility::Always | DockVisibility::Intelligent => {
+            (dock_glass_thickness(icon_size) + DOCK_EDGE_MARGIN).ceil() as i32
+        }
+    }
+}
+
+/// Resting glass pill rectangle of the dock in output-local logical coordinates.
+pub fn dock_resting_rect(
+    output_w: f32,
+    output_h: f32,
+    position: DockPosition,
+    icon_size: u32,
+    item_count: usize,
+) -> RectF {
+    let icon = icon_size.clamp(32, 72) as f32;
+    let count = item_count.max(1) as f32;
+    let span = count * icon + (count - 1.0) * DOCK_GAP + 2.0 * DOCK_PAD;
+    let thick = dock_glass_thickness(icon_size);
+    match position {
+        DockPosition::Bottom => {
+            let w = span.min(output_w.max(1.0));
+            let x = (output_w - w) * 0.5;
+            let y = (output_h - thick - DOCK_EDGE_MARGIN).max(0.0);
+            RectF::new(x, y, w, thick)
+        }
+        DockPosition::Left => {
+            let h = span.min(output_h.max(1.0));
+            let y = (output_h - h) * 0.5;
+            RectF::new(DOCK_EDGE_MARGIN, y, thick, h)
+        }
+        DockPosition::Right => {
+            let h = span.min(output_h.max(1.0));
+            let y = (output_h - h) * 0.5;
+            let x = (output_w - thick - DOCK_EDGE_MARGIN).max(0.0);
+            RectF::new(x, y, thick, h)
+        }
+    }
+}
+
+/// Computes `(window_rect, hit_rect)` in output-local logical coordinates for the `DockWindow`
+/// Slint layer. `window_rect` includes headroom for magnification, bounce, and tooltips;
+/// `hit_rect` covers only the interactive dock strip so surrounding windows remain clickable.
+pub fn dock_window_geometry(
+    output_w: f32,
+    output_h: f32,
+    position: DockPosition,
+    icon_size: u32,
+    item_count: usize,
+) -> (RectF, RectF) {
+    let icon = icon_size.clamp(32, 72) as f32;
+    let count = item_count.max(1) as f32;
+    let base_span = count * icon + (count - 1.0) * DOCK_GAP;
+    let dock_span = base_span + 2.0 * DOCK_PAD + icon * 2.0;
+    let dock_depth = icon * DOCK_MAGNIFICATION + 2.0 * DOCK_PAD + 6.0;
+    let glass = dock_glass_thickness(icon_size);
+
+    match position {
+        DockPosition::Bottom => {
+            let win_w = (dock_span + 2.0 * DOCK_SIDE_MARGIN).min(output_w).max(64.0);
+            let win_h = (dock_depth + DOCK_EDGE_MARGIN + DOCK_TOOLTIP_HEADROOM)
+                .min(output_h)
+                .max(64.0);
+            let win_x = ((output_w - win_w) * 0.5).max(0.0);
+            let win_y = (output_h - win_h).max(0.0);
+
+            let hit_w = (base_span + 2.0 * DOCK_PAD + icon * 1.2).min(win_w);
+            let hit_h = (glass + DOCK_EDGE_MARGIN + icon * 0.45).min(win_h);
+            let hit_x = ((output_w - hit_w) * 0.5).max(0.0);
+            let hit_y = (output_h - hit_h).max(0.0);
+            (
+                RectF::new(win_x, win_y, win_w, win_h),
+                RectF::new(hit_x, hit_y, hit_w, hit_h),
+            )
+        }
+        DockPosition::Left => {
+            let win_w = (dock_depth + DOCK_EDGE_MARGIN + DOCK_TOOLTIP_HEADROOM + 96.0)
+                .min(output_w)
+                .max(64.0);
+            let win_h = (dock_span + 2.0 * DOCK_SIDE_MARGIN).min(output_h).max(64.0);
+            let win_y = ((output_h - win_h) * 0.5).max(0.0);
+
+            let hit_w = (glass + DOCK_EDGE_MARGIN + icon * 0.45).min(win_w);
+            let hit_h = (base_span + 2.0 * DOCK_PAD + icon * 1.2).min(win_h);
+            let hit_y = ((output_h - hit_h) * 0.5).max(0.0);
+            (
+                RectF::new(0.0, win_y, win_w, win_h),
+                RectF::new(0.0, hit_y, hit_w, hit_h),
+            )
+        }
+        DockPosition::Right => {
+            let win_w = (dock_depth + DOCK_EDGE_MARGIN + DOCK_TOOLTIP_HEADROOM + 96.0)
+                .min(output_w)
+                .max(64.0);
+            let win_h = (dock_span + 2.0 * DOCK_SIDE_MARGIN).min(output_h).max(64.0);
+            let win_x = (output_w - win_w).max(0.0);
+            let win_y = ((output_h - win_h) * 0.5).max(0.0);
+
+            let hit_w = (glass + DOCK_EDGE_MARGIN + icon * 0.45).min(win_w);
+            let hit_h = (base_span + 2.0 * DOCK_PAD + icon * 1.2).min(win_h);
+            let hit_x = (output_w - hit_w).max(0.0);
+            let hit_y = ((output_h - hit_h) * 0.5).max(0.0);
+            (
+                RectF::new(win_x, win_y, win_w, win_h),
+                RectF::new(hit_x, hit_y, hit_w, hit_h),
+            )
+        }
+    }
+}
+
+/// True if `pos` (in output-local logical coordinates) touches the dock's reveal edge.
+pub fn is_pointer_near_dock_edge(
+    pos: (f32, f32),
+    output_w: f32,
+    output_h: f32,
+    position: DockPosition,
+) -> bool {
+    match position {
+        DockPosition::Bottom => pos.1 >= output_h - DOCK_EDGE_REVEAL_PX,
+        DockPosition::Left => pos.0 <= DOCK_EDGE_REVEAL_PX,
+        DockPosition::Right => pos.0 >= output_w - DOCK_EDGE_REVEAL_PX,
+    }
+}
+
+/// Evaluates whether the dock should be hidden under `visibility` given active-workspace window
+/// rectangles (in output-local coordinates) and pointer/menu state.
+pub fn should_dock_hide(
+    visibility: DockVisibility,
+    dock_rect: RectF,
+    active_ws_window_rects: &[RectF],
+    pointer_near_edge: bool,
+    pointer_in_dock: bool,
+    menu_open: bool,
+) -> bool {
+    if menu_open {
+        return false;
+    }
+    match visibility {
+        DockVisibility::Always => false,
+        DockVisibility::AutoHide => !(pointer_near_edge || pointer_in_dock),
+        DockVisibility::Intelligent => {
+            if pointer_near_edge || pointer_in_dock {
+                return false;
+            }
+            active_ws_window_rects
+                .iter()
+                .any(|win_rect| win_rect.intersects(dock_rect))
+        }
+    }
+}
+
+/// Computes the vertical/horizontal launch bounce offset in logical pixels at `elapsed`.
+pub fn bounce_offset_px(elapsed: Duration, animations_enabled: bool) -> f32 {
+    if !animations_enabled || elapsed >= LAUNCH_BOUNCE_MAX {
+        return 0.0;
+    }
+    let phase = (elapsed.as_secs_f32() % BOUNCE_PERIOD_SECS) / BOUNCE_PERIOD_SECS;
+    let s = (phase * std::f32::consts::PI).sin();
+    s * s * BOUNCE_AMPLITUDE_PX
+}
+
+#[derive(Debug, Clone, Copy)]
+struct LaunchingEntry {
+    started: Duration,
+    baseline_windows: usize,
+}
+
+/// Embedded Slint `DockWindow` layer supporting both GPU (FemtoVG) and software rendering.
+pub struct DockLayer {
+    component: DockWindow,
+    adapter: Rc<LayerWindowAdapter>,
+    actions: Rc<RefCell<Vec<DockAction>>>,
+    output_size: (u32, u32),
+    window_rect: RectF,
+    hit_rect: RectF,
+    scale: f32,
+    position: DockPosition,
+    visibility: DockVisibility,
+    icon_size: u32,
+    magnification: bool,
+    animations_enabled: bool,
+    language: String,
+    pinned: Vec<String>,
+    data_dirs: Vec<PathBuf>,
+    catalog: Vec<App>,
+    icon_cache: HashMap<String, Image>,
+    items: Vec<DockItemState>,
+    launching: HashMap<String, LaunchingEntry>,
+    last_pointer: LogicalPosition,
+    pointer_inside: bool,
+    sw_buf: Vec<PremultipliedRgbaColor>,
+    sw_rgba: Vec<u8>,
+}
+
+impl DockLayer {
+    /// Creates a GPU-accelerated `DockWindow` layer sharing the compositor's EGL context.
+    pub fn new_gl(
+        display: &EGLDisplay,
+        share: &EGLContext,
+        output_w: u32,
+        output_h: u32,
+        scale: f32,
+        winos_root: &Path,
+        settings: &Settings,
+    ) -> Result<Self, String> {
+        init_platform()?;
+        let scale = sanitize_scale(scale);
+        let (win_rect, hit_rect) = dock_window_geometry(
+            output_w.max(1) as f32,
+            output_h.max(1) as f32,
+            settings.dock.position,
+            settings.dock.icon_size,
+            settings.dock.pinned.len().max(1),
+        );
+        let lw = win_rect.w.ceil().max(1.0) as u32;
+        let lh = win_rect.h.ceil().max(1.0) as u32;
+        let pw = ((lw as f32) * scale).round().max(1.0) as u32;
+        let ph = ((lh as f32) * scale).round().max(1.0) as u32;
+        let gl = GlLayer::new(display, share, pw, ph)?;
+        let adapter = LayerWindowAdapter::new_gl(gl, scale)?;
+        Self::finish_init(
+            adapter,
+            (output_w.max(1), output_h.max(1)),
+            win_rect,
+            hit_rect,
+            scale,
+            winos_root,
+            settings,
+        )
+    }
+
+    /// Creates a software-rendered `DockWindow` layer (Pixman fallback and tests).
+    pub fn new_software(
+        output_w: u32,
+        output_h: u32,
+        scale: f32,
+        winos_root: &Path,
+        settings: &Settings,
+    ) -> Result<Self, String> {
+        init_platform()?;
+        let scale = sanitize_scale(scale);
+        let (win_rect, hit_rect) = dock_window_geometry(
+            output_w.max(1) as f32,
+            output_h.max(1) as f32,
+            settings.dock.position,
+            settings.dock.icon_size,
+            settings.dock.pinned.len().max(1),
+        );
+        let lw = win_rect.w.ceil().max(1.0) as u32;
+        let lh = win_rect.h.ceil().max(1.0) as u32;
+        let adapter = LayerWindowAdapter::new_software(lw, lh, scale, RepaintBufferType::ReusedBuffer);
+        Self::finish_init(
+            adapter,
+            (output_w.max(1), output_h.max(1)),
+            win_rect,
+            hit_rect,
+            scale,
+            winos_root,
+            settings,
+        )
+    }
+
+    fn finish_init(
+        adapter: Rc<LayerWindowAdapter>,
+        output_size: (u32, u32),
+        window_rect: RectF,
+        hit_rect: RectF,
+        scale: f32,
+        winos_root: &Path,
+        settings: &Settings,
+    ) -> Result<Self, String> {
+        let component = with_prepared_adapter(adapter.clone(), DockWindow::new)
+            .map_err(|e| format!("DockWindow::new failed: {e}"))?;
+
+        let actions = Rc::new(RefCell::new(Vec::new()));
+        {
+            let q = actions.clone();
+            component.on_launch(move |id| {
+                q.borrow_mut().push(DockAction::Clicked(id.into()));
+            });
+        }
+        {
+            let q = actions.clone();
+            component.on_context(move |id, x, y| {
+                q.borrow_mut().push(DockAction::OpenContextMenu {
+                    id: id.into(),
+                    local_x: x,
+                    local_y: y,
+                });
+            });
+        }
+
+        component
+            .show()
+            .map_err(|e| format!("DockWindow::show failed: {e}"))?;
+        adapter.sync_initial_geometry(
+            window_rect.w.ceil().max(1.0) as u32,
+            window_rect.h.ceil().max(1.0) as u32,
+            scale,
+        );
+
+        let flatpak_root = winos_root.join("flatpak");
+        let data_dirs = apps::data_dirs(&flatpak_root);
+        let catalog = apps::scan(&data_dirs, &settings.locale.language);
+
+        let mut layer = Self {
+            component,
+            adapter,
+            actions,
+            output_size,
+            window_rect,
+            hit_rect,
+            scale,
+            position: settings.dock.position,
+            visibility: settings.dock.visibility,
+            icon_size: settings.dock.icon_size.clamp(32, 72),
+            magnification: settings.dock.magnification,
+            animations_enabled: settings.appearance.animations,
+            language: settings.locale.language.clone(),
+            pinned: settings.dock.pinned.clone(),
+            data_dirs,
+            catalog,
+            icon_cache: HashMap::new(),
+            items: Vec::new(),
+            launching: HashMap::new(),
+            last_pointer: LogicalPosition::new(0.0, 0.0),
+            pointer_inside: false,
+            sw_buf: Vec::new(),
+            sw_rgba: Vec::new(),
+        };
+        layer.apply_settings(settings);
+        layer.sync_windows(&[], Duration::ZERO);
+        Ok(layer)
+    }
+
+    pub fn window_rect(&self) -> RectF {
+        self.window_rect
+    }
+
+    pub fn hit_rect(&self) -> RectF {
+        self.hit_rect
+    }
+
+    pub fn resting_rect(&self) -> RectF {
+        dock_resting_rect(
+            self.output_size.0 as f32,
+            self.output_size.1 as f32,
+            self.position,
+            self.icon_size,
+            self.items.len().max(1),
+        )
+    }
+
+    pub fn position(&self) -> DockPosition {
+        self.position
+    }
+
+    pub fn visibility(&self) -> DockVisibility {
+        self.visibility
+    }
+
+    pub fn exclusive_thickness(&self) -> i32 {
+        dock_exclusive_thickness(self.icon_size, self.visibility)
+    }
+
+    pub fn physical_size(&self) -> (u32, u32) {
+        self.adapter.physical_size()
+    }
+
+    pub fn items(&self) -> &[DockItemState] {
+        &self.items
+    }
+
+    pub fn item_by_id(&self, id: &str) -> Option<&DockItemState> {
+        self.items.iter().find(|it| it.id == id)
+    }
+
+    pub fn pointer_inside(&self) -> bool {
+        self.pointer_inside
+    }
+
+    pub fn is_bouncing(&self) -> bool {
+        self.animations_enabled && !self.launching.is_empty()
+    }
+
+    /// Recomputes window geometry when the host output dimensions or scale change.
+    pub fn resize_output(&mut self, output_w: u32, output_h: u32, scale: f32) -> bool {
+        let output_w = output_w.max(1);
+        let output_h = output_h.max(1);
+        let scale = sanitize_scale(scale);
+        let output_changed =
+            self.output_size != (output_w, output_h) || (self.scale - scale).abs() > 1e-4;
+        self.output_size = (output_w, output_h);
+        self.scale = scale;
+        let geom_changed = self.recompute_geometry();
+        output_changed || geom_changed
+    }
+
+    fn recompute_geometry(&mut self) -> bool {
+        let (win_rect, hit_rect) = dock_window_geometry(
+            self.output_size.0 as f32,
+            self.output_size.1 as f32,
+            self.position,
+            self.icon_size,
+            self.items.len().max(1),
+        );
+        self.window_rect = win_rect;
+        self.hit_rect = hit_rect;
+        let lw = win_rect.w.ceil().max(1.0) as u32;
+        let lh = win_rect.h.ceil().max(1.0) as u32;
+        self.adapter
+            .set_logical_size_and_scale(lw, lh, self.scale)
+    }
+
+    /// Applies theme, language, position, visibility, icon size, magnification, and pinned apps.
+    pub fn apply_settings(&mut self, settings: &Settings) {
+        wili_ui::apply_language(&settings.locale.language);
+
+        let theme = self.component.global::<Theme>();
+        if theme.get_dark() != settings.appearance.dark {
+            theme.set_dark(settings.appearance.dark);
+        }
+        let accent = wili_ui::accent_color(settings.appearance.accent);
+        if theme.get_accent() != accent {
+            theme.set_accent(accent);
+        }
+        if theme.get_animations() != settings.appearance.animations {
+            theme.set_animations(settings.appearance.animations);
+        }
+        self.animations_enabled = settings.appearance.animations;
+        if !self.animations_enabled {
+            self.launching.clear();
+        }
+
+        if self.language != settings.locale.language {
+            self.language = settings.locale.language.clone();
+            self.catalog = apps::scan(&self.data_dirs, &self.language);
+        }
+
+        self.position = settings.dock.position;
+        self.visibility = settings.dock.visibility;
+        self.icon_size = settings.dock.icon_size.clamp(32, 72);
+        self.magnification = settings.dock.magnification;
+        self.pinned = settings.dock.pinned.clone();
+
+        let pos_int = match self.position {
+            DockPosition::Bottom => 0,
+            DockPosition::Left => 1,
+            DockPosition::Right => 2,
+        };
+        self.component.set_position(pos_int);
+        self.component.set_icon_size(self.icon_size as f32);
+        self.component.set_magnify(self.magnification);
+        self.recompute_geometry();
+        self.adapter.request_redraw_now();
+    }
+
+    /// Re-scans desktop entries (e.g. after Flatpak install).
+    pub fn refresh_catalog(&mut self) {
+        self.catalog = apps::scan(&self.data_dirs, &self.language);
+        self.icon_cache.clear();
+    }
+
+    /// Starts the up-to-5-second launch bounce animation for `app_id`.
+    pub fn start_launch_bounce(&mut self, app_id: &str, now: Duration) {
+        if !self.animations_enabled || app_id == LAUNCHER_APP_ID {
+            return;
+        }
+        let baseline_windows = self
+            .item_by_id(app_id)
+            .map(|it| it.window_ids.len())
+            .unwrap_or(0);
+        self.launching.insert(
+            app_id.to_string(),
+            LaunchingEntry {
+                started: now,
+                baseline_windows,
+            },
+        );
+        self.push_items_to_slint(now);
+        self.adapter.request_redraw_now();
+    }
+
+    /// Updates dock entries from current compositor windows and clears finished launch bounces.
+    /// Returns `true` if the visible dock model changed.
+    pub fn sync_windows(&mut self, windows: &[WindowSummary], now: Duration) -> bool {
+        let tr_apps = self.component.get_tr_applications().to_string();
+        let tr_files = self.component.get_tr_files().to_string();
+        let tr_store = self.component.get_tr_store().to_string();
+        let tr_term = self.component.get_tr_terminal().to_string();
+        let tr_mon = self.component.get_tr_monitor().to_string();
+        let tr_fw = self.component.get_tr_firewall().to_string();
+        let tr_set = self.component.get_tr_settings().to_string();
+
+        let next_items = resolve_dock_items(&self.pinned, &self.catalog, windows, |id| {
+            match id.to_ascii_lowercase().as_str() {
+                LAUNCHER_APP_ID => tr_apps.clone(),
+                "wili-files" => tr_files.clone(),
+                "wili-store" => tr_store.clone(),
+                "wili-terminal" | "org.wezfurlong.wezterm" | "wezterm" => tr_term.clone(),
+                "wili-monitor" => tr_mon.clone(),
+                "wili-firewall" => tr_fw.clone(),
+                "wili-settings" => tr_set.clone(),
+                _ => id.to_string(),
+            }
+        });
+
+        // Stop bounce as soon as a new window appears for a launching app.
+        let mut bounce_changed = false;
+        self.launching.retain(|id, entry| {
+            let current_count = next_items
+                .iter()
+                .find(|it| it.id == *id)
+                .map(|it| it.window_ids.len())
+                .unwrap_or(0);
+            if current_count > entry.baseline_windows
+                || now.saturating_sub(entry.started) >= LAUNCH_BOUNCE_MAX
+            {
+                bounce_changed = true;
+                false
+            } else {
+                true
+            }
+        });
+
+        let items_changed = next_items != self.items;
+        if items_changed || bounce_changed {
+            self.items = next_items;
+            self.recompute_geometry();
+            self.push_items_to_slint(now);
+            self.adapter.request_redraw_now();
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Advances launch bounce animations; returns `true` while any icon is bouncing.
+    pub fn tick_bounce(&mut self, now: Duration) -> bool {
+        if self.launching.is_empty() {
+            return false;
+        }
+        self.launching
+            .retain(|_, entry| now.saturating_sub(entry.started) < LAUNCH_BOUNCE_MAX);
+        self.push_items_to_slint(now);
+        self.adapter.request_redraw_now();
+        !self.launching.is_empty()
+    }
+
+    fn resolve_icon(&mut self, item: &DockItemState) -> Image {
+        let cache_key = format!("{}::{}", item.id, item.icon_name);
+        if let Some(img) = self.icon_cache.get(&cache_key) {
+            return img.clone();
+        }
+
+        let app_icons = self.component.global::<AppIcons>();
+        let loaded = if item.id == LAUNCHER_APP_ID {
+            app_icons.get_launcher()
+        } else if let Some(path) = apps::find_icon(&self.data_dirs, &item.icon_name)
+            .or_else(|| apps::find_icon(&self.data_dirs, &item.id))
+        {
+            Image::load_from_path(&path).unwrap_or_else(|_| builtin_app_icon(&app_icons, &item.id, &item.icon_name))
+        } else {
+            builtin_app_icon(&app_icons, &item.id, &item.icon_name)
+        };
+
+        self.icon_cache.insert(cache_key, loaded.clone());
+        loaded
+    }
+
+    fn push_items_to_slint(&mut self, now: Duration) {
+        let items_snapshot = self.items.clone();
+        let mut slint_items = Vec::with_capacity(items_snapshot.len());
+        for item in &items_snapshot {
+            let icon = self.resolve_icon(item);
+            let bounce = self
+                .launching
+                .get(&item.id)
+                .map(|entry| {
+                    bounce_offset_px(now.saturating_sub(entry.started), self.animations_enabled)
+                })
+                .unwrap_or(0.0);
+            slint_items.push(DockApp {
+                id: SharedString::from(item.id.as_str()),
+                title: SharedString::from(item.title.as_str()),
+                glyph: Image::default(),
+                icon,
+                color_a: slint::Color::from_rgb_u8(0x3B, 0x82, 0xF6),
+                color_b: slint::Color::from_rgb_u8(0x1E, 0x29, 0x3B),
+                running: item.running,
+                focused: item.focused,
+                bounce,
+            });
+        }
+        self.component
+            .set_apps(ModelRc::new(VecModel::from(slint_items)));
+    }
+
+    /// Builds localized `MenuItem` entries for right-clicking dock app `app_id`.
+    pub fn context_menu_items(&self, app_id: &str) -> Vec<MenuItem> {
+        let icons = self.component.global::<Icons>();
+        let item = self.item_by_id(app_id);
+        let is_launcher = app_id == LAUNCHER_APP_ID;
+        let pinned = item.is_some_and(|i| i.pinned);
+        let running = item.is_some_and(|i| i.running);
+        let can_launch = !is_launcher && item.is_some_and(|i| !i.exec.is_empty());
+
+        vec![
+            MenuItem {
+                title: self.component.get_tr_new_window(),
+                icon: icons.get_plus(),
+                danger: false,
+                separator_before: false,
+                enabled: can_launch,
+            },
+            MenuItem {
+                title: if pinned {
+                    self.component.get_tr_unpin()
+                } else {
+                    self.component.get_tr_pin()
+                },
+                icon: if pinned {
+                    icons.get_unpin()
+                } else {
+                    icons.get_pin()
+                },
+                danger: false,
+                separator_before: false,
+                enabled: !is_launcher,
+            },
+            MenuItem {
+                title: self.component.get_tr_close_all(),
+                icon: icons.get_close(),
+                danger: true,
+                separator_before: true,
+                enabled: running,
+            },
+        ]
+    }
+
+    /// Delivers pointer motion in `DockWindow`-local logical coordinates.
+    pub fn on_pointer_motion(&mut self, local_x: f32, local_y: f32) {
+        let pos = LogicalPosition::new(local_x, local_y);
+        self.last_pointer = pos;
+        self.pointer_inside = true;
+
+        let axis_pos = match self.position {
+            DockPosition::Bottom => local_x - self.component.get_dock_x(),
+            DockPosition::Left | DockPosition::Right => local_y - self.component.get_dock_y(),
+        };
+        self.component.set_pointer_hover(true);
+        self.component.set_pointer_pos(axis_pos);
+
+        let _ = self
+            .adapter
+            .dispatch_event(WindowEvent::PointerMoved { position: pos });
+    }
+
+    /// Delivers pointer exit from the dock layer.
+    pub fn on_pointer_leave(&mut self) {
+        if self.pointer_inside {
+            self.pointer_inside = false;
+            self.component.set_pointer_hover(false);
+            let _ = self.adapter.dispatch_event(WindowEvent::PointerExited);
+        }
+    }
+
+    /// Delivers pointer button press/release (Linux evdev code) at the last pointer position.
+    pub fn on_pointer_button(&self, evdev_button: u32, pressed: bool) {
+        let position = self.last_pointer;
+        let button = evdev_button_to_slint(evdev_button);
+        let event = if pressed {
+            WindowEvent::PointerPressed { position, button }
+        } else {
+            WindowEvent::PointerReleased { position, button }
+        };
+        let _ = self.adapter.dispatch_event(event);
+    }
+
+    pub fn take_actions(&self) -> Vec<DockAction> {
+        std::mem::take(&mut *self.actions.borrow_mut())
+    }
+
+    pub fn needs_redraw(&self) -> bool {
+        self.adapter.needs_redraw()
+    }
+
+    pub fn has_active_animations(&self) -> bool {
+        self.is_bouncing() || self.adapter.has_active_animations()
+    }
+
+    pub fn force_redraw(&self) {
+        self.adapter.request_redraw_now();
+    }
+
+    pub fn gl_layer(&self) -> Option<&Rc<GlLayer>> {
+        self.adapter.gl_layer()
+    }
+
+    pub fn render_gl_if_needed(&self) -> Result<Option<u64>, String> {
+        self.adapter.render_gl_if_needed()
+    }
+
+    pub fn render_software_if_needed(&mut self) -> Option<SoftwareFrame<'_>> {
+        let (phys_w, phys_h) = self.adapter.physical_size();
+        let pixel_count = (phys_w as usize).saturating_mul(phys_h as usize);
+        if self.sw_buf.len() != pixel_count {
+            self.sw_buf.clear();
+            self.sw_buf
+                .resize(pixel_count, PremultipliedRgbaColor::default());
+        }
+        let damage = self
+            .adapter
+            .render_software_if_needed(&mut self.sw_buf, phys_w as usize)?;
+
+        self.sw_rgba.clear();
+        self.sw_rgba.reserve(pixel_count * 4);
+        for px in &self.sw_buf {
+            self.sw_rgba.push(px.red);
+            self.sw_rgba.push(px.green);
+            self.sw_rgba.push(px.blue);
+            self.sw_rgba.push(px.alpha);
+        }
+        Some(SoftwareFrame {
+            width: phys_w,
+            height: phys_h,
+            rgba: &self.sw_rgba,
+            damage,
+        })
+    }
+}
+
+fn builtin_app_icon(app_icons: &AppIcons<'_>, id: &str, icon_name: &str) -> Image {
+    for key in [id, icon_name] {
+        match key.to_ascii_lowercase().as_str() {
+            "wili-launcher" | "launcher" => return app_icons.get_launcher(),
+            "wili-files" | "files" => return app_icons.get_files(),
+            "wili-settings" | "settings" => return app_icons.get_settings(),
+            "wili-terminal" | "org.wezfurlong.wezterm" | "wezterm" | "terminal" => {
+                return app_icons.get_terminal();
+            }
+            "wili-store" | "store" => return app_icons.get_store(),
+            "wili-monitor" | "monitor" => return app_icons.get_monitor(),
+            "wili-firewall" | "firewall" => return app_icons.get_firewall(),
+            "wili-install" | "installer" => return app_icons.get_installer(),
+            "wili-text" | "text-editor" => return app_icons.get_text_editor(),
+            "wili-calc" | "calculator" => return app_icons.get_calculator(),
+            "wili-viewer" | "image-viewer" => return app_icons.get_image_viewer(),
+            "wili-help" | "help" => return app_icons.get_help(),
+            _ => {}
+        }
+    }
+    app_icons.get_default_app()
+}
+
+fn sanitize_scale(scale: f32) -> f32 {
+    if scale.is_finite() && scale > 0.1 {
+        scale.clamp(0.5, 4.0)
+    } else {
+        1.0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::platform::update_timers_and_animations;
+
+    fn sample_catalog() -> Vec<App> {
+        vec![
+            App {
+                id: "wili-files".into(),
+                name: "Проводник".into(),
+                exec: vec!["wili-files".into()],
+                icon: "wili-files".into(),
+                wm_class: "wili-files".into(),
+                ..Default::default()
+            },
+            App {
+                id: "wili-terminal".into(),
+                name: "Терминал".into(),
+                exec: vec!["wezterm-gui".into(), "start".into()],
+                icon: "wili-terminal".into(),
+                wm_class: "org.wezfurlong.wezterm".into(),
+                ..Default::default()
+            },
+            App {
+                id: "org.gnome.Calculator".into(),
+                name: "Калькулятор".into(),
+                exec: vec!["gnome-calculator".into()],
+                icon: "org.gnome.Calculator".into(),
+                wm_class: "gnome-calculator".into(),
+                ..Default::default()
+            },
+        ]
+    }
+
+    #[test]
+    fn resolves_pinned_and_unpinned_windows_and_indicators() {
+        let catalog = sample_catalog();
+        let pinned = vec![
+            "wili-launcher".into(),
+            "wili-files".into(),
+            "org.wezfurlong.wezterm".into(),
+        ];
+        let windows = vec![
+            WindowSummary {
+                id: 10,
+                app_id: "org.wezfurlong.wezterm".into(),
+                title: "WezTerm".into(),
+                workspace: 1,
+                minimized: false,
+                focused: true,
+            },
+            WindowSummary {
+                id: 11,
+                app_id: "org.wezfurlong.wezterm".into(),
+                title: "WezTerm 2".into(),
+                workspace: 1,
+                minimized: false,
+                focused: false,
+            },
+            WindowSummary {
+                id: 20,
+                app_id: "gnome-calculator".into(),
+                title: "Calculator".into(),
+                workspace: 1,
+                minimized: false,
+                focused: false,
+            },
+        ];
+
+        let items = resolve_dock_items(&pinned, &catalog, &windows, |id| id.to_string());
+        // 3 pinned + 1 unpinned (Calculator); WezTerm matched the pinned wili-terminal entry!
+        assert_eq!(items.len(), 4);
+        assert_eq!(items[0].id, LAUNCHER_APP_ID);
+        assert!(!items[0].running);
+        assert_eq!(items[1].id, "wili-files");
+        assert!(!items[1].running);
+        assert_eq!(items[2].id, "wili-terminal");
+        assert!(items[2].pinned && items[2].running && items[2].focused);
+        assert_eq!(items[2].window_ids, vec![10, 11]);
+        assert_eq!(items[3].id, "org.gnome.Calculator");
+        assert!(!items[3].pinned && items[3].running && !items[3].focused);
+        assert_eq!(items[3].window_ids, vec![20]);
+    }
+
+    #[test]
+    fn dock_click_handles_launch_focus_minimize_and_multiwindow_cycle() {
+        let catalog = sample_catalog();
+        let pinned = vec!["wili-launcher".into(), "wili-files".into(), "wili-terminal".into()];
+        let windows = vec![
+            WindowSummary {
+                id: 1,
+                app_id: "wili-files".into(),
+                title: "Files".into(),
+                workspace: 1,
+                minimized: false,
+                focused: true,
+            },
+            WindowSummary {
+                id: 2,
+                app_id: "org.wezfurlong.wezterm".into(),
+                title: "Term A".into(),
+                workspace: 1,
+                minimized: false,
+                focused: false,
+            },
+            WindowSummary {
+                id: 3,
+                app_id: "org.wezfurlong.wezterm".into(),
+                title: "Term B".into(),
+                workspace: 1,
+                minimized: false,
+                focused: false,
+            },
+        ];
+        let items = resolve_dock_items(&pinned, &catalog, &windows, |id| id.to_string());
+
+        // Launcher opens apps grid.
+        assert_eq!(
+            dock_click_decision(&items[0], &windows, 1),
+            DockClickDecision::OpenLauncher
+        );
+        // Single focused window on active workspace -> minimize.
+        assert_eq!(
+            dock_click_decision(&items[1], &windows, 1),
+            DockClickDecision::MinimizeWindow(1)
+        );
+        // Multi-window unfocused -> focus topmost (id 3).
+        assert_eq!(
+            dock_click_decision(&items[2], &windows, 1),
+            DockClickDecision::FocusWindow(3)
+        );
+        // Multi-window with id 3 focused -> cycle to id 2.
+        let mut windows_term_focused = windows.clone();
+        windows_term_focused[0].focused = false;
+        windows_term_focused[2].focused = true;
+        let items2 = resolve_dock_items(&pinned, &catalog, &windows_term_focused, |id| id.to_string());
+        assert_eq!(
+            dock_click_decision(&items2[2], &windows_term_focused, 1),
+            DockClickDecision::FocusWindow(2)
+        );
+    }
+
+    #[test]
+    fn smart_hide_rule_covers_all_visibility_modes_and_edges() {
+        let dock_rect = dock_resting_rect(1920.0, 1080.0, DockPosition::Bottom, 44, 7);
+        let clear_win = RectF::new(100.0, 100.0, 800.0, 600.0);
+        let overlapping_win = RectF::new(500.0, 500.0, 900.0, 560.0);
+
+        // Always: never hides, reserves exclusive zone.
+        assert!(!should_dock_hide(
+            DockVisibility::Always,
+            dock_rect,
+            &[overlapping_win],
+            false,
+            false,
+            false,
+        ));
+        assert!(dock_exclusive_thickness(44, DockVisibility::Always) > 0);
+
+        // Intelligent: visible when clear, hides when overlapped, reveals on edge/hover/menu.
+        assert!(!should_dock_hide(
+            DockVisibility::Intelligent,
+            dock_rect,
+            &[clear_win],
+            false,
+            false,
+            false,
+        ));
+        assert!(should_dock_hide(
+            DockVisibility::Intelligent,
+            dock_rect,
+            &[overlapping_win],
+            false,
+            false,
+            false,
+        ));
+        assert!(!should_dock_hide(
+            DockVisibility::Intelligent,
+            dock_rect,
+            &[overlapping_win],
+            true,
+            false,
+            false,
+        ));
+        assert!(!should_dock_hide(
+            DockVisibility::Intelligent,
+            dock_rect,
+            &[overlapping_win],
+            false,
+            false,
+            true,
+        ));
+        assert!(dock_exclusive_thickness(44, DockVisibility::Intelligent) > 0);
+
+        // AutoHide: no exclusive zone, hides unless pointer at edge or inside dock.
+        assert_eq!(dock_exclusive_thickness(44, DockVisibility::AutoHide), 0);
+        assert!(should_dock_hide(
+            DockVisibility::AutoHide,
+            dock_rect,
+            &[],
+            false,
+            false,
+            false,
+        ));
+        assert!(!should_dock_hide(
+            DockVisibility::AutoHide,
+            dock_rect,
+            &[],
+            true,
+            false,
+            false,
+        ));
+        assert!(!should_dock_hide(
+            DockVisibility::AutoHide,
+            dock_rect,
+            &[],
+            false,
+            true,
+            false,
+        ));
+    }
+
+    #[test]
+    fn bounce_offset_stops_after_5s_and_software_dock_idles_at_zero_frames() {
+        assert!(bounce_offset_px(Duration::from_millis(325), true) > 10.0);
+        assert_eq!(bounce_offset_px(Duration::from_secs(5), true), 0.0);
+        assert_eq!(bounce_offset_px(Duration::from_millis(325), false), 0.0);
+
+        let mut settings = Settings::default();
+        settings.appearance.animations = false;
+        let mut dock = DockLayer::new_software(1280, 800, 1.0, Path::new("/nonexistent"), &settings)
+            .expect("create software dock");
+        update_timers_and_animations();
+        assert!(dock.render_software_if_needed().is_some());
+        update_timers_and_animations();
+        assert!(!dock.needs_redraw());
+        assert!(!dock.has_active_animations());
+        assert!(dock.render_software_if_needed().is_none());
+    }
+}

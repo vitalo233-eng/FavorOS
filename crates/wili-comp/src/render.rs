@@ -1209,11 +1209,25 @@ where
         &[WlrLayer::Overlay],
     ));
 
+    // Built-in Slint shell ContextMenu (when open) above TopBar and Dock.
+    if let Some(menu_elem) =
+        builtin_shell.render_context_menu_element(output, primary_output_name, renderer)
+    {
+        elements.push(menu_elem);
+    }
+
     // Built-in Slint shell TopBar above normal windows.
     if let Some(panel_elem) =
         builtin_shell.render_element_for_output(output, primary_output_name, renderer)
     {
         elements.push(panel_elem);
+    }
+
+    // Built-in Slint shell Dock above normal windows.
+    if let Some(dock_elem) =
+        builtin_shell.render_dock_element(output, primary_output_name, renderer)
+    {
+        elements.push(dock_elem);
     }
 
     // Layer-shell Top surfaces.
@@ -1358,6 +1372,13 @@ where
         scale,
         &[WlrLayer::Bottom, WlrLayer::Background],
     ));
+
+    // Built-in Slint shell Desktop layer (greeting + desktop icons) under windows, over wallpaper.
+    if let Some(desktop_elem) =
+        builtin_shell.render_desktop_element(output, primary_output_name, renderer)
+    {
+        elements.push(desktop_elem);
+    }
 
     // Live shader or static image wallpaper (GPU on GLES, cached CPU buffer on Pixman).
     background.push_output_elements(

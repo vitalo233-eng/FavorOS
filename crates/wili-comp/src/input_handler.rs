@@ -281,6 +281,17 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             return KeyAction::None;
         }
 
+        // Dismiss an open shell context menu on Escape.
+        if self.builtin_shell.is_context_menu_open() {
+            let evdev_code = keycode.raw().saturating_sub(8) as u16;
+            if state == KeyState::Pressed && evdev_code == 1 {
+                self.close_context_menu();
+                suppressed_keys.push(keycode);
+                self.suppressed_keys = suppressed_keys;
+                return KeyAction::None;
+            }
+        }
+
         // Cancel interactive region-screenshot selection on Escape.
         if self.wm.region_select.is_some() {
             let evdev_code = keycode.raw().saturating_sub(8) as u16;
@@ -461,6 +472,16 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     _ => {}
                 }
             }
+            return;
+        }
+
+        // Pre-handle built-in shell context menu dismissal and active desktop drags.
+        if self.shell_on_pointer_button_pre(
+            button,
+            wl_pointer::ButtonState::Pressed == state,
+            pointer_loc,
+        ) {
+            self.mark_dirty();
             return;
         }
 
@@ -782,9 +803,22 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                                     std::mem::drop(layers);
                                     self.wm_set_active_id(None);
                                     keyboard.set_focus(self, Some(layer.into()), serial);
+                                    return;
                                 }
                             }
                         }
+                    }
+                    std::mem::drop(layers);
+
+                    if let Some((shell_layer, _)) =
+                        self.shell_desktop_layer_under(output, output_geo, location)
+                    {
+                        self.wm_set_active_id(None);
+                        keyboard.set_focus(
+                            self,
+                            Some(crate::focus::KeyboardFocusTarget::ShellLayer(shell_layer)),
+                            serial,
+                        );
                     }
                 }
             }
@@ -865,7 +899,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             return Some((target, origin));
         }
 
-        layers
+        if let Some(focus) = layers
             .layer_under(WlrLayer::Bottom, pos - output_geo.loc.to_f64())
             .or_else(|| layers.layer_under(WlrLayer::Background, pos - output_geo.loc.to_f64()))
             .and_then(|layer| {
@@ -882,6 +916,13 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                         )
                     })
             })
+        {
+            return Some(focus);
+        }
+
+        drop(layers);
+        self.shell_desktop_layer_under(output, output_geo, pos)
+            .map(|(layer, origin)| (PointerFocusTarget::ShellLayer(layer), origin))
     }
 
     fn on_pointer_axis<B: InputBackend>(&mut self, evt: B::PointerAxisEvent) {
@@ -995,6 +1036,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
         let pos = evt.position_transformed(output_geo.size) + output_geo.loc.to_f64();
         let serial = SCOUNTER.next_serial();
+        self.shell_on_global_pointer_motion(pos);
 
         let pointer = self.pointer.clone();
         let under = self.surface_under(pos);
@@ -1241,6 +1283,7 @@ impl WiliState<UdevData> {
 
         pointer_location += evt.delta();
         pointer_location = self.clamp_coords(pointer_location);
+        self.shell_on_global_pointer_motion(pointer_location);
 
         let new_under = self.surface_under(pointer_location);
 
@@ -1314,6 +1357,7 @@ impl WiliState<UdevData> {
 
         let mut pointer_location = (evt.x_transformed(max_x), evt.y_transformed(max_y)).into();
         pointer_location = self.clamp_coords(pointer_location);
+        self.shell_on_global_pointer_motion(pointer_location);
 
         let pointer = self.pointer.clone();
         let under = self.surface_under(pointer_location);

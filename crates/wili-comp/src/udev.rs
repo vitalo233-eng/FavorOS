@@ -2440,6 +2440,9 @@ impl WiliState<UdevData> {
             .map(|mode| output.current_transform().transform_size(mode.size))
             .unwrap_or_default();
         let mut shell_just_created = false;
+        let shell_windows = self.shell_window_summaries();
+        let shell_root = self.wm.config_root().to_path_buf();
+        let shell_now: Duration = self.clock.now().into();
 
         type SurfaceRenderOutput = (
             bool,
@@ -2487,11 +2490,14 @@ impl WiliState<UdevData> {
                                     output: &output,
                                     output_geo: geo,
                                     primary_name: primary_output_name.as_deref(),
+                                    winos_root: &shell_root,
                                     settings: &self.wm.settings,
                                     active_ws,
                                     ws_count,
                                     active_app: &active_app,
                                     layout_short: &layout_short,
+                                    windows: &shell_windows,
+                                    now: shell_now,
                                 };
                                 shell_just_created = self
                                     .builtin_shell
@@ -2535,11 +2541,14 @@ impl WiliState<UdevData> {
                             output: &output,
                             output_geo: geo,
                             primary_name: primary_output_name.as_deref(),
+                            winos_root: &shell_root,
                             settings: &self.wm.settings,
                             active_ws,
                             ws_count,
                             active_app: &active_app,
                             layout_short: &layout_short,
+                            windows: &shell_windows,
+                            now: shell_now,
                         };
                         shell_just_created = self.builtin_shell.prepare_render(&params, renderer);
                     }
@@ -2582,6 +2591,8 @@ impl WiliState<UdevData> {
 
         if shell_just_created {
             self.schedule_shell_clock_timer();
+            self.ensure_desktop_inotify_watcher();
+            self.sync_dock_visibility();
         }
         self.sync_shell_slint_timer();
 
