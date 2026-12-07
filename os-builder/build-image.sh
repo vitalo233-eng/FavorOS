@@ -209,6 +209,16 @@ if [[ -d /usr/share/zoneinfo ]]; then
     cp -rL /usr/share/zoneinfo "${ROOTFS_DIR}/usr/share/zoneinfo"
     rm -rf "${ROOTFS_DIR}/usr/share/zoneinfo/right" "${ROOTFS_DIR}/usr/share/zoneinfo/posix"
 fi
+# Compose tables (dead keys, «compose» sequences) for the locales we ship.
+if [[ -d /usr/share/X11/locale ]]; then
+    mkdir -p "${ROOTFS_DIR}/usr/share/X11/locale"
+    for f in compose.dir locale.alias locale.dir; do
+        cp -L "/usr/share/X11/locale/$f" "${ROOTFS_DIR}/usr/share/X11/locale/" 2>/dev/null || true
+    done
+    for l in en_US.UTF-8 ru_RU.UTF-8; do
+        [[ -d "/usr/share/X11/locale/$l" ]] && cp -rL "/usr/share/X11/locale/$l" "${ROOTFS_DIR}/usr/share/X11/locale/"
+    done
+fi
 # Static wallpapers (Settings → Appearance → Pictures).
 mkdir -p "${ROOTFS_DIR}/usr/share/wili/wallpapers"
 cp "${ROOT_DIR}"/crates/wili-wallpaper/images/*.jpg "${ROOTFS_DIR}/usr/share/wili/wallpapers/" 2>/dev/null || true
