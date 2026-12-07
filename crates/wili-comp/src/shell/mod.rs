@@ -2,10 +2,7 @@ use std::cell::RefCell;
 
 use smithay::{
     backend::renderer::utils::on_commit_buffer_handler,
-    desktop::{
-        layer_map_for_output, space::SpaceElement, LayerSurface, PopupKind, PopupManager, Space,
-        WindowSurfaceType,
-    },
+    desktop::{layer_map_for_output, space::SpaceElement, PopupKind, PopupManager, Space},
     input::pointer::{CursorImageStatus, CursorImageSurfaceData},
     output::Output,
     reexports::{
@@ -25,13 +22,7 @@ use smithay::{
         },
         dmabuf::get_dmabuf,
         drm_syncobj::DrmSyncobjCachedState,
-        shell::{
-            wlr_layer::{
-                Layer, LayerSurface as WlrLayerSurface, LayerSurfaceData, WlrLayerShellHandler,
-                WlrLayerShellState,
-            },
-            xdg::XdgToplevelSurfaceData,
-        },
+        shell::xdg::XdgToplevelSurfaceData,
     },
 };
 use tracing::warn;
@@ -227,56 +218,10 @@ impl<BackendData: Backend> CompositorHandler for WiliState<BackendData> {
             }
         }
 
-        ensure_initial_configure(surface, &self.space, &self.wm, &mut self.popups);
-        self.mark_dirty();
-    }
-}
-
-impl<BackendData: Backend> WlrLayerShellHandler for WiliState<BackendData> {
-    fn shell_state(&mut self) -> &mut WlrLayerShellState {
-        &mut self.layer_shell_state
-    }
-
-    fn new_layer_surface(
-        &mut self,
-        surface: WlrLayerSurface,
-        wl_output: Option<wl_output::WlOutput>,
-        _layer: Layer,
-        namespace: String,
-    ) {
-        let Some(output) = wl_output
-            .as_ref()
-            .and_then(Output::from_resource)
-            .or_else(|| self.space.outputs().next().cloned())
-        else {
-            warn!("Ignoring layer surface without any available output");
-            return;
-        };
-        let mut map = layer_map_for_output(&output);
-        if let Err(err) = map.map_layer(&LayerSurface::new(surface, namespace)) {
-            warn!("Failed to map layer surface: {err:?}");
+        if !ensure_initial_configure(surface, &self.space, &self.wm, &mut self.popups) {
+            crate::protocols::layer_shell::on_layer_surface_commit(self, surface);
         }
-        std::mem::drop(map);
         self.mark_dirty();
-    }
-
-    fn layer_destroyed(&mut self, surface: WlrLayerSurface) {
-        let unmapped = if let Some((mut map, layer)) = self.space.outputs().find_map(|o| {
-            let map = layer_map_for_output(o);
-            let layer = map
-                .layers()
-                .find(|&layer| layer.layer_surface() == &surface)
-                .cloned();
-            layer.map(|layer| (map, layer))
-        }) {
-            map.unmap_layer(&layer);
-            true
-        } else {
-            false
-        };
-        if unmapped {
-            self.mark_dirty();
-        }
     }
 }
 
@@ -304,7 +249,7 @@ fn ensure_initial_configure(
     space: &Space<WindowElement>,
     wm: &crate::wm::WmState,
     popups: &mut PopupManager,
-) {
+) -> bool {
     with_surface_tree_upward(
         surface,
         (),
@@ -351,13 +296,13 @@ fn ensure_initial_configure(
             }
         });
 
-        return;
+        return true;
     }
 
     if let Some(popup) = popups.find_popup(surface) {
         let popup = match popup {
             PopupKind::Xdg(ref popup) => popup,
-            PopupKind::InputMethod(ref _input_popup) => return,
+            PopupKind::InputMethod(ref _input_popup) => return true,
         };
 
         if !popup.is_initial_configure_sent() {
@@ -366,31 +311,10 @@ fn ensure_initial_configure(
             }
         }
 
-        return;
+        return true;
     }
 
-    if let Some(output) = space.outputs().find(|o| {
-        let map = layer_map_for_output(o);
-        map.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL)
-            .is_some()
-    }) {
-        let initial_configure_sent = with_states(surface, |states| {
-            states
-                .data_map
-                .get::<LayerSurfaceData>()
-                .and_then(|data| data.lock().ok())
-                .map(|data| data.initial_configure_sent)
-                .unwrap_or(true)
-        });
-
-        let mut map = layer_map_for_output(output);
-        map.arrange();
-        if !initial_configure_sent {
-            if let Some(layer) = map.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL) {
-                layer.layer_surface().send_configure();
-            }
-        }
-    }
+    false
 }
 
 fn place_new_window(
@@ -405,16 +329,7 @@ fn place_new_window(
         .or_else(|| space.outputs().next())
         .cloned();
     let output_geometry = output
-        .and_then(|o| {
-            let geo = space.output_geometry(&o)?;
-            let map = layer_map_for_output(&o);
-            let zone = map.non_exclusive_zone();
-            if zone.size.w > 0 && zone.size.h > 0 {
-                Some(Rectangle::new(geo.loc + zone.loc, zone.size))
-            } else {
-                Some(geo)
-            }
-        })
+        .map(|o| crate::protocols::layer_shell::output_work_area(space, &o))
         .unwrap_or_else(|| Rectangle::from_size((1280, 800).into()));
 
     let win_size = window.geometry().size;
@@ -437,12 +352,7 @@ pub fn fixup_positions(space: &mut Space<WindowElement>, pointer_location: Point
     let mut orphaned_windows = Vec::new();
     let outputs = space
         .outputs()
-        .flat_map(|o| {
-            let geo = space.output_geometry(o)?;
-            let map = layer_map_for_output(o);
-            let zone = map.non_exclusive_zone();
-            Some(Rectangle::new(geo.loc + zone.loc, zone.size))
-        })
+        .map(|o| crate::protocols::layer_shell::output_work_area(space, o))
         .collect::<Vec<_>>();
     for window in space.elements() {
         let Some(window_location) = space.element_location(window) else {

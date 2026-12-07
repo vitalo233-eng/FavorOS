@@ -9,12 +9,12 @@ use std::{
 
 use smithay::{
     backend::renderer::element::Id,
-    desktop::{layer_map_for_output, space::SpaceElement, Space},
+    desktop::{space::SpaceElement, Space},
     input::pointer::CursorIcon,
     output::Output,
     reexports::{
         wayland_protocols::xdg::shell::server::xdg_toplevel,
-        wayland_server::protocol::wl_surface::WlSurface,
+        wayland_server::{protocol::{wl_output, wl_surface::WlSurface}, Resource},
     },
     utils::{IsAlive, Logical, Point, Rectangle, Size, SERIAL_COUNTER as SCOUNTER},
 };
@@ -27,7 +27,10 @@ use crate::{
         WindowVisualTransform, WINDOW_OPEN_CLOSE_DURATION,
     },
     decorations::HEADER_BAR_HEIGHT,
-    shell::WindowElement,
+    protocols::xdg_extras::{
+        read_surface_content_type, read_surface_icon, ContentTypeHint, ToplevelIconInfo,
+    },
+    shell::{FullscreenSurface, WindowElement},
     state::{Backend, WiliState},
 };
 
@@ -50,6 +53,10 @@ pub struct WmWindow {
     pub snap_state: WindowSnapState,
     pub saved_floating_geo: Option<Rectangle<i32, Logical>>,
     pub anim: Option<WindowAnim>,
+    pub content_type: ContentTypeHint,
+    pub demands_attention: bool,
+    pub is_modal: bool,
+    pub icon: Option<ToplevelIconInfo>,
 }
 
 impl WmWindow {
@@ -156,6 +163,12 @@ impl SnapPreviewState {
             false
         };
         a || b
+    }
+}
+
+impl Default for SnapPreviewState {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -393,6 +406,12 @@ impl WmState {
     }
 }
 
+impl Default for WmState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 fn file_stamp(path: &std::path::Path) -> Option<(SystemTime, u64)> {
     let m = std::fs::metadata(path).ok()?;
     Some((m.modified().ok()?, m.len()))
@@ -400,16 +419,7 @@ fn file_stamp(path: &std::path::Path) -> Option<(SystemTime, u64)> {
 
 /// Non-exclusive work area for an output (respecting layer-shell exclusive zones).
 pub fn output_work_area(space: &Space<WindowElement>, output: &Output) -> Rectangle<i32, Logical> {
-    let geo = space
-        .output_geometry(output)
-        .unwrap_or_else(|| Rectangle::from_size((1280, 800).into()));
-    let map = layer_map_for_output(output);
-    let zone = map.non_exclusive_zone();
-    if zone.size.w > 0 && zone.size.h > 0 {
-        Rectangle::new(geo.loc + zone.loc, zone.size)
-    } else {
-        geo
-    }
+    crate::protocols::layer_shell::output_work_area(space, output)
 }
 
 /// Dock target point at the bottom center of the output for minimize/unminimize animations.
@@ -485,40 +495,75 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             snap_state: WindowSnapState::Floating,
             saved_floating_geo: None,
             anim: None,
+            content_type: ContentTypeHint::None,
+            demands_attention: false,
+            is_modal: false,
+            icon: None,
         });
 
         self.space.map_element(window, tentative, false);
-        let _ = self.wm_focus_window(id);
+        if !self.session_lock.is_locked() {
+            let _ = self.wm_focus_window(id);
+        }
+        self.sync_foreign_toplevels();
         self.mark_dirty();
     }
 
     /// Called on every toplevel surface commit so newly mapped floating windows get centered
-    /// with cascade once their actual geometry is known and start their open animation.
+    /// with cascade (or centered on parent for dialogs) once their actual geometry is known,
+    /// and to refresh content-type, icon, and foreign-toplevel metadata.
     pub fn wm_on_toplevel_commit(&mut self, surface: &WlSurface) {
-        let Some((id, workspace, placed, is_tiled, window)) = self.wm.window_for_surface(surface).map(|w| {
-            (
-                w.id,
-                w.workspace,
-                w.placed,
-                w.snap_state.is_tiled_or_maximized(),
-                w.window.clone(),
-            )
-        }) else {
+        let Some((id, workspace, placed, is_tiled, is_modal, window)) =
+            self.wm.window_for_surface(surface).map(|w| {
+                (
+                    w.id,
+                    w.workspace,
+                    w.placed,
+                    w.snap_state.is_tiled_or_maximized(),
+                    w.is_modal,
+                    w.window.clone(),
+                )
+            })
+        else {
             return;
         };
 
-        let geo = window.geometry();
-        if geo.size.w <= 0 || geo.size.h <= 0 {
-            return;
+        let content_type = read_surface_content_type(surface);
+        let icon = read_surface_icon(surface);
+        if let Some(entry) = self.wm.window_by_id_mut(id) {
+            entry.content_type = content_type;
+            entry.icon = icon;
         }
 
-        if !placed {
+        let geo = window.geometry();
+        if geo.size.w > 0 && geo.size.h > 0 && !placed {
             let work_area = self.work_area_for_window(&window);
+            let parent_rect = {
+                #[allow(irrefutable_let_patterns)]
+                if let Some(tl) = window.0.toplevel() {
+                    tl.parent()
+                        .and_then(|ps| self.wm.window_for_surface(&ps))
+                        .map(|p| {
+                            let loc = self.space.element_location(&p.window).unwrap_or(p.location);
+                            Rectangle::new(loc, p.window.geometry().size)
+                        })
+                } else {
+                    None
+                }
+            };
+
             let loc = if is_tiled {
                 self.wm
                     .window_by_id(id)
                     .map(|w| w.location)
                     .unwrap_or(work_area.loc)
+            } else if let Some(parent) = parent_rect {
+                // Center dialogs / transient child windows over their parent window.
+                let centered = Point::from((
+                    parent.loc.x + (parent.size.w - geo.size.w) / 2,
+                    parent.loc.y + (parent.size.h - geo.size.h) / 2,
+                ));
+                clamp_window_to_work_area(centered, geo.size, work_area)
             } else {
                 let step = self.wm.workspaces.next_cascade_index(workspace);
                 place_centered_cascade(work_area, geo.size, step)
@@ -538,22 +583,191 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             if workspace == self.wm.workspaces.active() {
                 self.space.map_element(window, loc, false);
             }
+            if is_modal {
+                self.wm_ensure_modal_stacking(id);
+            }
             self.mark_dirty();
         }
+
+        self.sync_foreign_toplevels();
+    }
+
+    /// Mark or clear the `demands_attention` flag for a window (used by xdg-activation without token).
+    pub fn wm_set_demands_attention(&mut self, id: u64, urgent: bool) {
+        if let Some(entry) = self.wm.window_by_id_mut(id) {
+            if entry.demands_attention != urgent {
+                entry.demands_attention = urgent;
+                self.mark_dirty();
+            }
+        }
+    }
+
+    /// Ensure a modal dialog `modal_id` stays stacked above its parent window.
+    pub fn wm_ensure_modal_stacking(&mut self, modal_id: u64) {
+        let Some(modal_win) = self.wm.window_by_id(modal_id).map(|w| w.window.clone()) else {
+            return;
+        };
+        self.wm.raise_in_stack(modal_id);
+        self.space.raise_element(&modal_win, true);
+        self.mark_dirty();
+    }
+
+    /// Find the topmost alive modal child dialog for parent `parent_id`, if any.
+    fn topmost_modal_child(&self, parent_id: u64) -> Option<u64> {
+        let parent_surface = self
+            .wm
+            .window_by_id(parent_id)
+            .and_then(|w| w.window.wl_surface().map(|s| s.into_owned()))?;
+        self.wm.windows.iter().rev().find_map(|w| {
+            if !w.is_modal || !w.window.alive() || w.minimized {
+                return None;
+            }
+            #[allow(irrefutable_let_patterns)]
+            let tl = w.window.0.toplevel()?;
+            (tl.parent().as_ref() == Some(&parent_surface)).then_some(w.id)
+        })
+    }
+
+    /// Re-fit maximized and snapped windows on `output` when its exclusive work area changes.
+    pub fn wm_relayout_for_work_area_change(&mut self, output: &Output) {
+        let work_area = output_work_area(&self.space, output);
+        let to_update: Vec<(u64, WindowSnapState, WindowElement, u32, bool)> = self
+            .wm
+            .windows
+            .iter()
+            .filter(|w| {
+                w.snap_state.is_tiled_or_maximized()
+                    && self
+                        .space
+                        .outputs_for_element(&w.window)
+                        .iter()
+                        .any(|o| o == output)
+            })
+            .map(|w| (w.id, w.snap_state, w.window.clone(), w.workspace, w.minimized))
+            .collect();
+
+        let active_ws = self.wm.workspaces.active();
+        for (id, snap_state, window, workspace, minimized) in to_update {
+            let target = match snap_state {
+                WindowSnapState::Maximized => snap_rect(SnapZone::Maximize, work_area),
+                WindowSnapState::Snapped(zone) => snap_rect(zone, work_area),
+                WindowSnapState::Floating => continue,
+            };
+            let client_size = client_size_for_frame(&window, target.size);
+            #[allow(irrefutable_let_patterns)]
+            if let Some(toplevel) = window.0.toplevel() {
+                toplevel.with_pending_state(|state| {
+                    state.size = Some(client_size);
+                });
+                if toplevel.is_initial_configure_sent() {
+                    toplevel.send_pending_configure();
+                }
+            }
+            if let Some(entry) = self.wm.window_by_id_mut(id) {
+                entry.location = target.loc;
+            }
+            if workspace == active_ws && !minimized {
+                self.space.map_element(window, target.loc, false);
+            }
+        }
+        self.mark_dirty();
+    }
+
+    /// Fullscreen or unfullscreen a window (used by `wlr-foreign-toplevel-management`).
+    pub fn wm_set_fullscreen(
+        &mut self,
+        id: u64,
+        fullscreen: bool,
+        wl_output: Option<wl_output::WlOutput>,
+    ) -> Result<(), String> {
+        let Some(window) = self.wm.window_by_id(id).map(|w| w.window.clone()) else {
+            return Err(format!("window {id} not found"));
+        };
+        #[allow(irrefutable_let_patterns)]
+        let Some(toplevel) = window.0.toplevel().cloned() else {
+            return Ok(());
+        };
+
+        if fullscreen {
+            let output = wl_output
+                .as_ref()
+                .and_then(Output::from_resource)
+                .or_else(|| self.space.outputs_for_element(&window).first().cloned())
+                .or_else(|| self.space.outputs().next().cloned());
+            let Some(output) = output else {
+                return Ok(());
+            };
+            let Some(geo) = self.space.output_geometry(&output) else {
+                return Ok(());
+            };
+            let client_out = toplevel
+                .wl_surface()
+                .client()
+                .and_then(|c| output.client_outputs(&c).next());
+            toplevel.with_pending_state(|state| {
+                state.states.set(xdg_toplevel::State::Fullscreen);
+                state.size = Some(geo.size);
+                state.fullscreen_output = client_out;
+            });
+            output.user_data().insert_if_missing(FullscreenSurface::default);
+            if let Some(fs) = output.user_data().get::<FullscreenSurface>() {
+                fs.set(window);
+            }
+            if toplevel.is_initial_configure_sent() {
+                toplevel.send_configure();
+            }
+        } else {
+            let ret = toplevel.with_pending_state(|state| {
+                state.states.unset(xdg_toplevel::State::Fullscreen);
+                state.size = None;
+                state.fullscreen_output.take()
+            });
+            if let Some(output) = ret
+                .as_ref()
+                .and_then(Output::from_resource)
+                .or_else(|| self.space.outputs().next().cloned())
+            {
+                if let Some(fs) = output.user_data().get::<FullscreenSurface>() {
+                    if fs.get().as_ref().is_some_and(|w| w.id() == id) {
+                        fs.clear();
+                        self.backend_data.reset_buffers(&output);
+                    }
+                }
+            }
+            toplevel.send_pending_configure();
+        }
+        self.sync_foreign_toplevels();
+        self.mark_dirty();
+        Ok(())
     }
 
     /// Update active flags, raise in stack & space, and set Wayland keyboard focus to `id`.
     pub fn wm_focus_window(&mut self, id: u64) -> Result<(), String> {
+        if self.session_lock.is_locked() {
+            return Ok(());
+        }
+
+        // If `id` has an active modal child dialog, keep the modal stacked above it and focus it.
+        let target_id = if let Some(modal_id) = self.topmost_modal_child(id) {
+            self.wm.raise_in_stack(id);
+            if let Some(parent_win) = self.wm.window_by_id(id).map(|w| w.window.clone()) {
+                self.space.raise_element(&parent_win, true);
+            }
+            modal_id
+        } else {
+            id
+        };
+
         let Some((workspace, minimized, window)) = self
             .wm
-            .window_by_id(id)
+            .window_by_id(target_id)
             .map(|w| (w.workspace, w.minimized, w.window.clone()))
         else {
-            return Err(format!("window {id} not found"));
+            return Err(format!("window {target_id} not found"));
         };
 
         if !window.alive() {
-            return Err(format!("window {id} is no longer alive"));
+            return Err(format!("window {target_id} is no longer alive"));
         }
 
         if workspace != self.wm.workspaces.active() {
@@ -561,12 +775,16 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
 
         if minimized {
-            let _ = self.wm_unminimize_window(id);
+            let _ = self.wm_unminimize_window(target_id);
         }
 
-        self.wm.raise_in_stack(id);
+        if let Some(entry) = self.wm.window_by_id_mut(target_id) {
+            entry.demands_attention = false;
+        }
+
+        self.wm.raise_in_stack(target_id);
         self.space.raise_element(&window, true);
-        self.wm_set_active_id(Some(id));
+        self.wm_set_active_id(Some(target_id));
 
         if let Some(keyboard) = self.seat.get_keyboard() {
             if !keyboard.is_grabbed() {
@@ -609,6 +827,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 }
             }
         }
+        self.sync_foreign_toplevels();
         self.mark_dirty();
     }
 
@@ -688,6 +907,8 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
 
         self.wm_focus_top_on_active_workspace();
+        self.sync_idle_inhibitors();
+        self.sync_foreign_toplevels();
         self.mark_dirty();
         Ok(())
     }
@@ -809,6 +1030,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         if workspace == self.wm.workspaces.active() && !minimized {
             self.space.map_element(window, target_rect.loc, true);
         }
+        self.sync_foreign_toplevels();
         self.mark_dirty();
         Ok(())
     }
@@ -873,6 +1095,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         if workspace == self.wm.workspaces.active() && !minimized {
             self.space.map_element(window, target_rect.loc, true);
         }
+        self.sync_foreign_toplevels();
         self.mark_dirty();
         Ok(())
     }
@@ -1029,6 +1252,8 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         if self.wm.active_window_id == Some(id) {
             self.wm_focus_top_on_active_workspace();
         }
+        self.sync_idle_inhibitors();
+        self.sync_foreign_toplevels();
         self.mark_dirty();
         Ok(())
     }
@@ -1062,6 +1287,8 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         if workspace == self.wm.workspaces.active() {
             self.space.map_element(window, target_rect.loc, true);
         }
+        self.sync_idle_inhibitors();
+        self.sync_foreign_toplevels();
         self.mark_dirty();
         Ok(())
     }
@@ -1125,6 +1352,8 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             self.wm.active_window_id = None;
             self.wm_focus_top_on_active_workspace();
         }
+        self.sync_idle_inhibitors();
+        self.sync_foreign_toplevels();
         self.mark_dirty();
         true
     }

@@ -15,17 +15,22 @@ use smithay::{
             default_primary_scanout_output_compare, utils::select_dmabuf_feedback, RenderElementStates,
         },
     },
-    delegate_compositor, delegate_data_control, delegate_data_device, delegate_fractional_scale,
-    delegate_input_method_manager, delegate_keyboard_shortcuts_inhibit, delegate_layer_shell,
-    delegate_output, delegate_pointer_constraints, delegate_pointer_gestures, delegate_presentation,
-    delegate_primary_selection, delegate_relative_pointer, delegate_seat, delegate_security_context,
-    delegate_shm, delegate_tablet_manager, delegate_text_input_manager, delegate_viewporter,
-    delegate_virtual_keyboard_manager, delegate_xdg_activation, delegate_xdg_decoration, delegate_xdg_shell,
+    delegate_compositor, delegate_content_type, delegate_cursor_shape, delegate_data_control,
+    delegate_data_device, delegate_foreign_toplevel_list, delegate_fractional_scale,
+    delegate_idle_inhibit, delegate_idle_notify, delegate_input_method_manager,
+    delegate_keyboard_shortcuts_inhibit, delegate_layer_shell, delegate_output,
+    delegate_pointer_constraints, delegate_pointer_gestures, delegate_presentation,
+    delegate_primary_selection, delegate_relative_pointer, delegate_seat,
+    delegate_security_context, delegate_session_lock, delegate_shm, delegate_tablet_manager,
+    delegate_text_input_manager, delegate_viewporter, delegate_virtual_keyboard_manager,
+    delegate_xdg_decoration, delegate_xdg_shell, delegate_xdg_toplevel_icon,
     desktop::{
         space::SpaceElement,
         utils::{
-            surface_presentation_feedback_flags_from_states, surface_primary_scanout_output,
-            update_surface_primary_scanout_output, with_surfaces_surface_tree, OutputPresentationFeedback,
+            send_frames_surface_tree, surface_presentation_feedback_flags_from_states,
+            surface_primary_scanout_output, take_presentation_feedback_surface_tree,
+            update_surface_primary_scanout_output, with_surfaces_surface_tree,
+            OutputPresentationFeedback,
         },
         PopupKind, PopupManager, Space,
     },
@@ -54,6 +59,8 @@ use smithay::{
     wayland::{
         commit_timing::{CommitTimerBarrierStateUserData, CommitTimingManagerState},
         compositor::{get_parent, with_states, CompositorClientState, CompositorHandler, CompositorState},
+        content_type::ContentTypeState,
+        cursor_shape::CursorShapeManagerState,
         dmabuf::DmabufFeedback,
         fifo::{FifoBarrierCachedState, FifoManagerState},
         fractional_scale::{with_fractional_scale, FractionalScaleHandler, FractionalScaleManagerState},
@@ -67,9 +74,7 @@ use smithay::{
         presentation::PresentationState,
         relative_pointer::RelativePointerManagerState,
         seat::WaylandFocus,
-        security_context::{
-            SecurityContext, SecurityContextHandler, SecurityContextListenerSource, SecurityContextState,
-        },
+        security_context::SecurityContext,
         selection::{
             data_device::{
                 set_data_device_focus, ClientDndGrabHandler, DataDeviceHandler, DataDeviceState,
@@ -93,18 +98,29 @@ use smithay::{
         text_input::TextInputManagerState,
         viewporter::ViewporterState,
         virtual_keyboard::VirtualKeyboardManagerState,
-        xdg_activation::{
-            XdgActivationHandler, XdgActivationState, XdgActivationToken, XdgActivationTokenData,
-        },
-        xdg_foreign::{XdgForeignHandler, XdgForeignState},
+        xdg_foreign::XdgForeignState,
+        xdg_toplevel_icon::XdgToplevelIconManager,
     },
 };
 
 use crate::{
     background::BackgroundGradient,
+    decorations::HEADER_BAR_HEIGHT,
     focus::{KeyboardFocusTarget, PointerFocusTarget},
     frame_stats::{BackendKind, FrameStats},
     ipc::{self, IpcState},
+    protocols::{
+        cursor_shape::init_cursor_shape,
+        foreign_toplevel::ForeignToplevelState,
+        idle::IdleState,
+        layer_shell::init_layer_shell,
+        screencopy::ScreencopyState,
+        security::{filter_for, init_security_context, ProtocolGlobal},
+        session_lock::SessionLock,
+        xdg_extras::{
+            init_content_type, init_xdg_toplevel_icon, ActivationState, XdgDialogState,
+        },
+    },
     render::ShaderCache,
     screenshot::{CaptureResult, ScreenshotQueue},
     shell::WindowElement,
@@ -153,15 +169,23 @@ pub struct WiliState<BackendData: Backend + 'static> {
     pub keyboard_shortcuts_inhibit_state: KeyboardShortcutsInhibitState,
     pub shm_state: ShmState,
     _viewporter_state: ViewporterState,
-    pub xdg_activation_state: XdgActivationState,
+    pub activation_state: ActivationState,
     pub xdg_decoration_state: XdgDecorationState,
     pub xdg_shell_state: XdgShellState,
+    pub xdg_dialog_state: XdgDialogState,
+    _xdg_toplevel_icon_state: XdgToplevelIconManager,
+    _content_type_state: ContentTypeState,
+    _cursor_shape_state: CursorShapeManagerState,
     _presentation_state: PresentationState,
     _fractional_scale_manager_state: FractionalScaleManagerState,
     pub xdg_foreign_state: XdgForeignState,
     _single_pixel_buffer_state: SinglePixelBufferState,
     _fifo_manager_state: FifoManagerState,
     _commit_timing_manager_state: CommitTimingManagerState,
+    pub idle: IdleState<BackendData>,
+    pub session_lock: SessionLock,
+    pub foreign_toplevels: ForeignToplevelState,
+    pub screencopy: ScreencopyState,
 
     pub dnd_icon: Option<DndIcon>,
 
@@ -357,10 +381,17 @@ impl<BackendData: Backend> PointerConstraintsHandler for WiliState<BackendData> 
                 .space
                 .elements()
                 .find_map(|window| {
-                    (window.wl_surface().as_deref() == Some(surface)).then(|| window.geometry())
+                    if window.wl_surface().as_deref() == Some(surface) {
+                        let mut loc = self.space.element_location(window)?;
+                        if window.is_ssd() {
+                            loc.y += HEADER_BAR_HEIGHT;
+                        }
+                        Some(loc)
+                    } else {
+                        None
+                    }
                 })
                 .unwrap_or_default()
-                .loc
                 .to_f64();
 
             pointer.set_location(origin + location);
@@ -371,45 +402,13 @@ impl<BackendData: Backend> PointerConstraintsHandler for WiliState<BackendData> 
 delegate_pointer_constraints!(@<BackendData: Backend + 'static> WiliState<BackendData>);
 
 delegate_viewporter!(@<BackendData: Backend + 'static> WiliState<BackendData>);
-
-impl<BackendData: Backend + 'static> XdgActivationHandler for WiliState<BackendData> {
-    fn activation_state(&mut self) -> &mut XdgActivationState {
-        &mut self.xdg_activation_state
-    }
-
-    fn token_created(&mut self, _token: XdgActivationToken, data: XdgActivationTokenData) -> bool {
-        if let Some((serial, seat)) = data.serial {
-            let Some(keyboard) = self.seat.get_keyboard() else {
-                return false;
-            };
-            Seat::from_resource(&seat) == Some(self.seat.clone())
-                && keyboard
-                    .last_enter()
-                    .map(|last_enter| serial.is_no_older_than(&last_enter))
-                    .unwrap_or(false)
-        } else {
-            false
-        }
-    }
-
-    fn request_activation(
-        &mut self,
-        _token: XdgActivationToken,
-        token_data: XdgActivationTokenData,
-        surface: WlSurface,
-    ) {
-        if token_data.timestamp.elapsed().as_secs() < 10 {
-            let w_id = self
-                .wm
-                .window_for_surface(&surface)
-                .map(|w| w.id);
-            if let Some(id) = w_id {
-                let _ = self.wm_focus_window(id);
-            }
-        }
-    }
-}
-delegate_xdg_activation!(@<BackendData: Backend + 'static> WiliState<BackendData>);
+delegate_content_type!(@<BackendData: Backend + 'static> WiliState<BackendData>);
+delegate_cursor_shape!(@<BackendData: Backend + 'static> WiliState<BackendData>);
+delegate_idle_notify!(@<BackendData: Backend + 'static> WiliState<BackendData>);
+delegate_idle_inhibit!(@<BackendData: Backend + 'static> WiliState<BackendData>);
+delegate_session_lock!(@<BackendData: Backend + 'static> WiliState<BackendData>);
+delegate_foreign_toplevel_list!(@<BackendData: Backend + 'static> WiliState<BackendData>);
+delegate_xdg_toplevel_icon!(@<BackendData: Backend + 'static> WiliState<BackendData>);
 
 impl<BackendData: Backend> XdgDecorationHandler for WiliState<BackendData> {
     fn new_decoration(&mut self, toplevel: ToplevelSurface) {
@@ -488,31 +487,7 @@ impl<BackendData: Backend> FractionalScaleHandler for WiliState<BackendData> {
 }
 delegate_fractional_scale!(@<BackendData: Backend + 'static> WiliState<BackendData>);
 
-impl<BackendData: Backend + 'static> SecurityContextHandler for WiliState<BackendData> {
-    fn context_created(&mut self, source: SecurityContextListenerSource, security_context: SecurityContext) {
-        if let Err(err) = self.handle.insert_source(source, move |client_stream, _, data| {
-            let client_state = ClientState {
-                security_context: Some(security_context.clone()),
-                ..ClientState::default()
-            };
-            if let Err(err) = data
-                .display_handle
-                .insert_client(client_stream, Arc::new(client_state))
-            {
-                warn!("Error adding wayland client: {}", err);
-            }
-        }) {
-            warn!("Failed to insert security context listener source: {err}");
-        }
-    }
-}
 delegate_security_context!(@<BackendData: Backend + 'static> WiliState<BackendData>);
-
-impl<BackendData: Backend> XdgForeignHandler for WiliState<BackendData> {
-    fn xdg_foreign_state(&mut self) -> &mut XdgForeignState {
-        &mut self.xdg_foreign_state
-    }
-}
 smithay::delegate_xdg_foreign!(@<BackendData: Backend + 'static> WiliState<BackendData>);
 smithay::delegate_single_pixel_buffer!(@<BackendData: Backend + 'static> WiliState<BackendData>);
 smithay::delegate_fifo!(@<BackendData: Backend + 'static> WiliState<BackendData>);
@@ -526,9 +501,6 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         socket_name: &str,
         backend_kind: BackendKind,
     ) -> WiliState<BackendData> {
-        let dh = display.handle();
-        let clock = Clock::new();
-
         let source = ListeningSocketSource::with_name(socket_name)
             .unwrap_or_else(|err| panic!("Failed to bind Wayland socket '{socket_name}': {err}"));
         let bound_socket_name = source.socket_name().to_string_lossy().into_owned();
@@ -543,6 +515,39 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             })
             .expect("Failed to register Wayland listening socket source");
         info!(name = %bound_socket_name, "Listening on Wayland socket");
+
+        let ipc = IpcState::start(&handle);
+        Self::init_core(display, handle, backend_data, bound_socket_name, backend_kind, ipc)
+    }
+
+    /// Initialize `WiliState` without binding a filesystem Wayland socket or IPC socket,
+    /// registering the exact same Wayland protocol globals for headless integration tests.
+    pub fn init_headless(
+        display: Display<WiliState<BackendData>>,
+        handle: LoopHandle<'static, WiliState<BackendData>>,
+        backend_data: BackendData,
+        backend_kind: BackendKind,
+    ) -> WiliState<BackendData> {
+        Self::init_core(
+            display,
+            handle,
+            backend_data,
+            String::from("headless"),
+            backend_kind,
+            IpcState::disabled(),
+        )
+    }
+
+    fn init_core(
+        display: Display<WiliState<BackendData>>,
+        handle: LoopHandle<'static, WiliState<BackendData>>,
+        backend_data: BackendData,
+        bound_socket_name: String,
+        backend_kind: BackendKind,
+        ipc: IpcState,
+    ) -> WiliState<BackendData> {
+        let dh = display.handle();
+        let clock = Clock::new();
 
         handle
             .insert_source(
@@ -560,29 +565,46 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             )
             .expect("Failed to register Wayland server display source");
 
-        // Initialize Wayland globals
+        let wm = WmState::new();
+
+        // Initialize Wayland globals (privileged globals are filtered by wp_security_context_v1).
         let compositor_state = CompositorState::new::<Self>(&dh);
         let data_device_state = DataDeviceState::new::<Self>(&dh);
-        let layer_shell_state = WlrLayerShellState::new::<Self>(&dh);
+        let layer_shell_state = init_layer_shell::<BackendData>(&dh);
         let output_manager_state = OutputManagerState::new_with_xdg_output::<Self>(&dh);
         let primary_selection_state = PrimarySelectionState::new::<Self>(&dh);
-        let data_control_state =
-            DataControlState::new::<Self, _>(&dh, Some(&primary_selection_state), |_| true);
+        let data_control_state = DataControlState::new::<Self, _>(
+            &dh,
+            Some(&primary_selection_state),
+            filter_for(ProtocolGlobal::WlrDataControl),
+        );
         let mut seat_state = SeatState::new();
         let shm_state = ShmState::new::<Self>(&dh, vec![]);
         let viewporter_state = ViewporterState::new::<Self>(&dh);
-        let xdg_activation_state = XdgActivationState::new::<Self>(&dh);
+        let activation_state = ActivationState::new::<BackendData>(&dh);
         let xdg_decoration_state = XdgDecorationState::new::<Self>(&dh);
         let xdg_shell_state = XdgShellState::new::<Self>(&dh);
+        let xdg_dialog_state = XdgDialogState::new::<BackendData>(&dh);
+        let xdg_toplevel_icon_state = init_xdg_toplevel_icon::<BackendData>(&dh);
+        let content_type_state = init_content_type::<BackendData>(&dh);
+        let cursor_shape_state = init_cursor_shape::<BackendData>(&dh);
         let presentation_state = PresentationState::new::<Self>(&dh, clock.id() as u32);
         let fractional_scale_manager_state = FractionalScaleManagerState::new::<Self>(&dh);
         let xdg_foreign_state = XdgForeignState::new::<Self>(&dh);
         let single_pixel_buffer_state = SinglePixelBufferState::new::<Self>(&dh);
         let fifo_manager_state = FifoManagerState::new::<Self>(&dh);
         let commit_timing_manager_state = CommitTimingManagerState::new::<Self>(&dh);
+        let idle = IdleState::new(&dh, &handle, wm.settings.session.screen_off_min);
+        let session_lock = SessionLock::new::<BackendData>(&dh);
+        let foreign_toplevels = ForeignToplevelState::new::<BackendData>(&dh);
+        let screencopy = ScreencopyState::new::<BackendData>(&dh);
+
         TextInputManagerState::new::<Self>(&dh);
-        InputMethodManagerState::new::<Self, _>(&dh, |_client| true);
-        VirtualKeyboardManagerState::new::<Self, _>(&dh, |_client| true);
+        InputMethodManagerState::new::<Self, _>(&dh, filter_for(ProtocolGlobal::InputMethod));
+        VirtualKeyboardManagerState::new::<Self, _>(
+            &dh,
+            filter_for(ProtocolGlobal::VirtualKeyboard),
+        );
         if BackendData::HAS_RELATIVE_MOTION {
             RelativePointerManagerState::new::<Self>(&dh);
         }
@@ -591,11 +613,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             PointerGesturesState::new::<Self>(&dh);
         }
         TabletManagerState::new::<Self>(&dh);
-        SecurityContextState::new::<Self, _>(&dh, |client| {
-            client
-                .get_data::<ClientState>()
-                .is_none_or(|client_state| client_state.security_context.is_none())
-        });
+        init_security_context::<BackendData>(&dh);
 
         // Initialize seat and input devices
         let seat_name = backend_data.seat_name();
@@ -605,7 +623,6 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             .expect("Failed to initialize XKB keyboard");
 
         let keyboard_shortcuts_inhibit_state = KeyboardShortcutsInhibitState::new::<Self>(&dh);
-        let ipc = IpcState::start(&handle);
 
         WiliState {
             backend_data,
@@ -615,7 +632,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             handle,
             background: BackgroundGradient::new(),
             shader_cache: ShaderCache::default(),
-            wm: WmState::new(),
+            wm,
             frame_stats: FrameStats::new(backend_kind),
             ipc,
             screenshots: ScreenshotQueue::default(),
@@ -633,15 +650,23 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             keyboard_shortcuts_inhibit_state,
             shm_state,
             _viewporter_state: viewporter_state,
-            xdg_activation_state,
+            activation_state,
             xdg_decoration_state,
             xdg_shell_state,
+            xdg_dialog_state,
+            _xdg_toplevel_icon_state: xdg_toplevel_icon_state,
+            _content_type_state: content_type_state,
+            _cursor_shape_state: cursor_shape_state,
             _presentation_state: presentation_state,
             _fractional_scale_manager_state: fractional_scale_manager_state,
             xdg_foreign_state,
             _single_pixel_buffer_state: single_pixel_buffer_state,
             _fifo_manager_state: fifo_manager_state,
             _commit_timing_manager_state: commit_timing_manager_state,
+            idle,
+            session_lock,
+            foreign_toplevels,
+            screencopy,
             dnd_icon: None,
             suppressed_keys: Vec::new(),
             cursor_status: CursorImageStatus::default_named(),
@@ -675,6 +700,11 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
     pub fn advance_animations(&mut self, now: Duration) -> bool {
         let cfg = self.wm.reload_config_if_changed();
+        if self.wm.settings.session.screen_off_min != self.idle.screen_off_minutes() {
+            let handle = self.handle.clone();
+            self.idle
+                .set_screen_off_minutes(self.wm.settings.session.screen_off_min, &handle);
+        }
         let anim = self.wm.advance_animations(now);
         cfg || anim
     }
@@ -704,6 +734,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         for (client_id, response) in completed {
             ipc::send_response(self, client_id, &response);
         }
+        self.screencopy.stop_output_sessions(output_name);
     }
 
     pub fn record_frame(&mut self, render_time: Duration) {
@@ -773,6 +804,21 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
         if let Some(surface) = self.dnd_icon.as_ref().map(|icon| &icon.surface) {
             with_surfaces_surface_tree(surface, |surface, states| {
+                if let Some(mut commit_timer_state) = states
+                    .data_map
+                    .get::<CommitTimerBarrierStateUserData>()
+                    .and_then(|commit_timer| commit_timer.lock().ok())
+                {
+                    commit_timer_state.signal_until(frame_target);
+                    if let Some(client) = surface.client() {
+                        clients.insert(client.id(), client);
+                    }
+                }
+            });
+        }
+
+        if let Some(lock_surface) = self.session_lock.surface_for_output(output) {
+            with_surfaces_surface_tree(lock_surface.wl_surface(), |surface, states| {
                 if let Some(mut commit_timer_state) = states
                     .data_map
                     .get::<CommitTimerBarrierStateUserData>()
@@ -961,6 +1007,37 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             });
         }
 
+        if let Some(lock_surface) = self.session_lock.surface_for_output(output) {
+            let wl = lock_surface.wl_surface();
+            with_surfaces_surface_tree(wl, |surface, states| {
+                let primary_scanout_output = surface_primary_scanout_output(surface, states);
+                if let Some(out) = primary_scanout_output.as_ref() {
+                    with_fractional_scale(states, |fraction_scale| {
+                        fraction_scale.set_preferred_scale(out.current_scale().fractional_scale());
+                    });
+                }
+                if primary_scanout_output
+                    .as_ref()
+                    .map(|o| o == output)
+                    .unwrap_or(true)
+                {
+                    let fifo_barrier = states
+                        .cached_state
+                        .get::<FifoBarrierCachedState>()
+                        .current()
+                        .barrier
+                        .take();
+                    if let Some(fifo_barrier) = fifo_barrier {
+                        fifo_barrier.signal();
+                        if let Some(client) = surface.client() {
+                            clients.insert(client.id(), client);
+                        }
+                    }
+                }
+            });
+            send_frames_surface_tree(wl, output, time, throttle, surface_primary_scanout_output);
+        }
+
         let dh = self.display_handle.clone();
         for client in clients.into_values() {
             self.client_compositor_state(&client).blocker_cleared(self, &dh);
@@ -973,8 +1050,20 @@ pub fn update_primary_scanout_output(
     output: &Output,
     dnd_icon: &Option<DndIcon>,
     cursor_status: &CursorImageStatus,
+    lock_surface: Option<&WlSurface>,
     render_element_states: &RenderElementStates,
 ) {
+    if let Some(surface) = lock_surface {
+        with_surfaces_surface_tree(surface, |surface, states| {
+            update_surface_primary_scanout_output(
+                surface,
+                output,
+                states,
+                render_element_states,
+                default_primary_scanout_output_compare,
+            );
+        });
+    }
     space.elements().for_each(|window| {
         window.with_surfaces(|surface, states| {
             update_surface_primary_scanout_output(
@@ -1034,9 +1123,20 @@ pub struct SurfaceDmabufFeedback {
 pub fn take_presentation_feedback(
     output: &Output,
     space: &Space<WindowElement>,
+    lock_surface: Option<&WlSurface>,
     render_element_states: &RenderElementStates,
 ) -> OutputPresentationFeedback {
     let mut output_presentation_feedback = OutputPresentationFeedback::new(output);
+
+    if let Some(surface) = lock_surface {
+        take_presentation_feedback_surface_tree(
+            surface,
+            &mut output_presentation_feedback,
+            surface_primary_scanout_output,
+            |surface, _| surface_presentation_feedback_flags_from_states(surface, render_element_states),
+        );
+        return output_presentation_feedback;
+    }
 
     space.elements().for_each(|window| {
         if space.outputs_for_element(window).contains(output) {
@@ -1066,4 +1166,11 @@ pub trait Backend {
     fn reset_buffers(&mut self, output: &Output);
     fn early_import(&mut self, surface: &WlSurface);
     fn update_led_state(&mut self, led_state: LedState);
+    fn screencopy_dmabuf_device(&self) -> Option<u64> {
+        None
+    }
+    fn screencopy_dmabuf_formats(&self) -> Vec<(u32, Vec<u64>)> {
+        Vec::new()
+    }
+    fn set_dpms(&mut self, _on: bool) {}
 }

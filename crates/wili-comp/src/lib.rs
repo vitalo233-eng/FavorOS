@@ -1,0 +1,24 @@
+// Based on Smithay's anvil example compositor (MIT License, see LICENSE-ANVIL).
+
+#![warn(rust_2018_idioms)]
+
+pub mod anim;
+pub mod background;
+pub mod cursor;
+pub mod decorations;
+pub mod drawing;
+pub mod focus;
+pub mod frame_stats;
+pub mod input_handler;
+pub mod ipc;
+pub mod protocols;
+pub mod render;
+pub mod screenshot;
+pub mod shell;
+pub mod state;
+pub mod supervisor;
+pub mod udev;
+pub mod winit;
+pub mod wm;
+
+pub use state::{Backend, ClientState, WiliState};

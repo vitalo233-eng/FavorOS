@@ -233,6 +233,15 @@ impl Drop for IpcState {
 }
 
 impl IpcState {
+    /// Inactive IPC state for headless protocol tests.
+    pub fn disabled() -> Self {
+        Self {
+            socket_path: None,
+            next_client_id: 1,
+            clients: HashMap::new(),
+        }
+    }
+
     /// Bind the control Unix socket and register it with calloop.
     pub fn start<BackendData: Backend + 'static>(
         handle: &LoopHandle<'static, WiliState<BackendData>>,

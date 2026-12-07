@@ -280,6 +280,7 @@ impl<BackendData: Backend + 'static> XdgShellHandler for WiliState<BackendData> 
                         fs.set(window.clone());
                     }
                     trace!("Fullscreening: {:?}", window);
+                    self.sync_foreign_toplevels();
                     self.mark_dirty();
                 }
             }
@@ -314,6 +315,7 @@ impl<BackendData: Backend + 'static> XdgShellHandler for WiliState<BackendData> 
         }
 
         surface.send_pending_configure();
+        self.sync_foreign_toplevels();
     }
 
     fn maximize_request(&mut self, surface: ToplevelSurface) {

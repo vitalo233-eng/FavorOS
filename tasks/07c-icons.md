@@ -53,4 +53,32 @@ SVG 64×64, цветные: скруглённый квадрат (радиус 
 - Проверка: `cargo build --offline -p wili-ui` (Slint собирает все `@image-url`).
 
 ## Отчёт исполнителя
-(допиши сюда)
+
+### Что сделано
+- **Системные значки (`crates/wili-ui/ui/icons/`)**:
+  - Все 45 существующих SVG-файлов оставлены без изменений.
+  - Добавлено 78 недостающих контурных SVG-значков (`24×24`, `fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"`, только `path`/`rect`/`circle`/`ellipse`, без групп, текста и метаданных):
+    - панель/трей (9 новых): `volume-low`, `wifi-off`, `wifi-1`, `wifi-2`, `bluetooth-off`, `battery-charging`, `battery-low`, `screenshot`, `keyboard-layout` (остальные из списка уже существовали);
+    - окна (5 новых): `minimize`, `maximize`, `restore`, `snap-left`, `snap-right` (`close` уже существовал);
+    - навигация/действия (28 новых): `back`, `forward`, `up`, `home`, `refresh`, `minus`, `more`, `menu`, `edit`, `copy`, `cut`, `paste`, `trash`, `upload`, `share`, `pin`, `unpin`, `eye`, `eye-off`, `filter`, `sort`, `list`, `chevron-up`, `chevron-down`, `external`, `warning`, `error`, `question` (`plus`, `download`, `star`, `grid`, `chevron-left` уже существовали);
+    - файлы/места (17 новых): `folder-open`, `file`, `file-image`, `file-audio`, `file-video`, `file-archive`, `file-code`, `file-exe`, `desktop-folder`, `documents`, `downloads`, `pictures`, `videos`, `drive`, `usb`, `network-drive`, `recycle` (`folder`, `file-text`, `music` уже существовали);
+    - разделы параметров (19 новых): `display`, `dock`, `panel`, `language`, `time`, `users`, `password`, `firewall`, `ssh`, `printer`, `mouse`, `touchpad`, `apps-default`, `privacy`, `accessibility`, `notifications`, `storage-usage`, `backup`, `developer` (`gamepad` уже существовал).
+  - Итого в `Icons` — 123 системных значка.
+- **Значки приложений (`crates/wili-ui/ui/apps/`)**:
+  - Создано 19 оригинальных цветных SVG-значков (`64×64`, скруглённый квадрат `rx="14"` с вертикальным градиентом, верхним бликом, лёгкой внутренней кромкой и белым/светлым символом в палитре WiLi OS; только `defs`/`linearGradient`/`stop`/`rect`/`path`/`circle`/`ellipse`, без групп, текста и внешних ссылок):
+    `files`, `settings`, `terminal`, `store`, `monitor`, `firewall`, `installer`, `launcher`, `text-editor`, `calculator`, `image-viewer`, `media-player`, `browser`, `archive`, `disks`, `help`, `wine`, `updates`, `default-app`.
+- **Slint-модули и документация**:
+  - В `crates/wili-ui/ui/icons.slint` дописаны все 78 новых свойств `out property <image> ...: @image-url("icons/....svg");` в `export global Icons`.
+  - Создан `crates/wili-ui/ui/apps.slint` с `export global AppIcons` для всех 19 значков приложений.
+  - В `crates/wili-ui/ui/lib.slint` добавлен экспорт `export { AppIcons } from "apps.slint";`.
+  - Создан `crates/wili-ui/ui/icons/README.md` с полным каталогом и назначением всех 123 системных значков и 19 значков приложений.
+
+### Что не сделано
+- Всё запланированное по заданию выполнено полностью.
+
+### Проверка
+- `cargo build --manifest-path /home/sotiomake/.gemini/antigravity/scratch/winos/Cargo.toml --offline -p wili-ui` — успешно, без предупреждений в `wili-ui` (присутствует только существующее предупреждение манифеста workspace про `wili-wallpaper`).
+- `cargo clippy --manifest-path /home/sotiomake/.gemini/antigravity/scratch/winos/Cargo.toml --offline -p wili-ui` — успешно, без замечаний по `wili-ui`.
+
+### Вопросы
+- Вопросов нет. Замечание: `gallery.slint` сейчас импортирует только компоненты из `lib.slint`, но не ссылается на свойства `Icons`/`AppIcons` напрямую (Slint проверяет синтаксис и модули при сборке `wili-ui`, а фактическая растеризация `@image-url` произойдёт при использовании этих свойств в компонентах).

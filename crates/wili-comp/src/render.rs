@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, time::Duration};
 
 use smithay::{
     backend::{
@@ -41,6 +41,10 @@ use crate::{
     background::BackgroundGradient,
     decorations::{DecorationTheme, HEADER_BAR_HEIGHT, WINDOW_CORNER_RADIUS},
     drawing::{PointerRenderElement, CLEAR_COLOR, CLEAR_COLOR_FULLSCREEN},
+    protocols::{
+        screencopy::{fulfill_copy, PendingCopyTarget, PendingScreencopy, ScreencopyRenderer},
+        session_lock::{SessionLock, LOCK_FALLBACK_COLOR},
+    },
     shell::{FullscreenSurface, WindowElement, WindowRenderElement},
     wm::{WindowSnapState, WmState},
 };
@@ -756,6 +760,20 @@ where
         for layer in map.layers_on(target_layer) {
             if let Some(geo) = map.layer_geometry(layer) {
                 let loc = geo.loc.to_physical_precise_round(scale);
+                for (popup, popup_offset) in PopupManager::popups_for_surface(layer.wl_surface()) {
+                    let offset = (popup_offset - popup.geometry().loc)
+                        .to_physical_precise_round(scale);
+                    let popup_elems: Vec<WaylandSurfaceRenderElement<R>> =
+                        render_elements_from_surface_tree(
+                            renderer,
+                            popup.wl_surface(),
+                            loc + offset,
+                            scale,
+                            1.0,
+                            Kind::Unspecified,
+                        );
+                    out.extend(popup_elems.into_iter().map(OutputRenderElements::Surface));
+                }
                 let elems: Vec<WaylandSurfaceRenderElement<R>> =
                     AsRenderElements::render_elements(layer, renderer, loc, scale, 1.0);
                 out.extend(elems.into_iter().map(OutputRenderElements::Surface));
@@ -984,6 +1002,7 @@ pub fn output_elements<R>(
     output: &Output,
     space: &Space<WindowElement>,
     wm: &WmState,
+    session_lock: &SessionLock,
     custom_elements: impl IntoIterator<Item = CustomRenderElements<R>>,
     background: &mut BackgroundGradient,
     shader_cache: &mut ShaderCache,
@@ -994,6 +1013,29 @@ where
     R: WiliRenderer,
     R::TextureId: Clone + Send + Texture + 'static,
 {
+    // Session lock takes absolute precedence: render ONLY the lock surface (or solid color
+    // fallback if the lock client died or has not committed a surface for this output).
+    if session_lock.is_locked() {
+        let scale = Scale::from(output.current_scale().fractional_scale());
+        let mut elements: Vec<OutputRenderElements<R, WindowRenderElement<R>>> = custom_elements
+            .into_iter()
+            .map(OutputRenderElements::from)
+            .collect();
+        if let Some(lock_surface) = session_lock.surface_for_output(output) {
+            let lock_elems: Vec<WaylandSurfaceRenderElement<R>> =
+                render_elements_from_surface_tree(
+                    renderer,
+                    lock_surface.wl_surface(),
+                    Point::from((0, 0)),
+                    scale,
+                    1.0,
+                    Kind::Unspecified,
+                );
+            elements.extend(lock_elems.into_iter().map(OutputRenderElements::Surface));
+        }
+        return (elements, LOCK_FALLBACK_COLOR);
+    }
+
     if let Some(window) = output
         .user_data()
         .get::<FullscreenSurface>()
@@ -1207,6 +1249,7 @@ pub fn render_output<'a, 'd, R>(
     output: &'a Output,
     space: &'a Space<WindowElement>,
     wm: &'a WmState,
+    session_lock: &'a SessionLock,
     custom_elements: impl IntoIterator<Item = CustomRenderElements<R>>,
     background: &'a mut BackgroundGradient,
     shader_cache: &'a mut ShaderCache,
@@ -1224,6 +1267,7 @@ where
         output,
         space,
         wm,
+        session_lock,
         custom_elements,
         background,
         shader_cache,
@@ -1231,6 +1275,144 @@ where
         show_window_preview,
     );
     damage_tracker.render_output(renderer, framebuffer, age, &elements, clear_color)
+}
+
+/// Build standalone render elements for capturing a single toplevel window at `(0, 0)`.
+pub fn toplevel_capture_elements<R>(
+    renderer: &mut R,
+    window: &WindowElement,
+    scale: Scale<f64>,
+) -> Vec<WindowRenderElement<R>>
+where
+    R: Renderer + ImportAll + ImportMem,
+    R::TextureId: Clone + Send + Texture + 'static,
+{
+    let window_geo = SpaceElement::geometry(&window.0);
+    let offset = Point::from((-window_geo.loc.x, -window_geo.loc.y))
+        .to_physical_precise_round(scale);
+    AsRenderElements::<R>::render_elements(window, renderer, offset, scale, 1.0)
+}
+
+/// Fulfill queued `wlr-screencopy-v1` and `ext-image-copy-capture-v1` requests for an output
+/// and any standalone toplevel captures.
+#[allow(clippy::too_many_arguments)]
+pub fn fulfill_screencopies<R>(
+    renderer: &mut R,
+    output: &Output,
+    space: &Space<WindowElement>,
+    wm: &WmState,
+    session_lock: &SessionLock,
+    background: &mut BackgroundGradient,
+    shader_cache: &mut ShaderCache,
+    show_window_preview: bool,
+    elements_with_cursor: &[OutputRenderElements<R, WindowRenderElement<R>>],
+    clear_color: Color32F,
+    output_copies: Vec<PendingScreencopy>,
+    toplevel_copies: Vec<PendingScreencopy>,
+    presentation_time: Duration,
+) where
+    R: WiliRenderer + ScreencopyRenderer,
+    R::TextureId: Clone + Send + Texture + 'static,
+{
+    if !output_copies.is_empty() {
+        let scale = Scale::from(output.current_scale().fractional_scale());
+        let needs_cursorless = output_copies.iter().any(|c| {
+            matches!(
+                c.target,
+                PendingCopyTarget::Output {
+                    overlay_cursor: false,
+                    ..
+                }
+            )
+        });
+        let cursorless = needs_cursorless.then(|| {
+            output_elements(
+                output,
+                space,
+                wm,
+                session_lock,
+                std::iter::empty(),
+                background,
+                shader_cache,
+                renderer,
+                show_window_preview,
+            )
+        });
+
+        for copy in output_copies {
+            let PendingCopyTarget::Output {
+                region_phys,
+                overlay_cursor,
+                ..
+            } = copy.target
+            else {
+                continue;
+            };
+            if overlay_cursor {
+                fulfill_copy(
+                    renderer,
+                    copy,
+                    region_phys.size,
+                    scale,
+                    region_phys.loc,
+                    elements_with_cursor,
+                    clear_color,
+                    presentation_time,
+                );
+            } else if let Some((ref elems, bg)) = cursorless {
+                fulfill_copy(
+                    renderer,
+                    copy,
+                    region_phys.size,
+                    scale,
+                    region_phys.loc,
+                    elems,
+                    bg,
+                    presentation_time,
+                );
+            }
+        }
+    }
+
+    for copy in toplevel_copies {
+        let PendingCopyTarget::Toplevel {
+            window_id,
+            expected_size,
+        } = copy.target
+        else {
+            continue;
+        };
+        if session_lock.is_locked() {
+            copy.fail(
+                smithay::reexports::wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_capture_frame_v1::FailureReason::Unknown,
+            );
+            continue;
+        }
+        let Some(win) = wm.window_by_id(window_id) else {
+            copy.fail(
+                smithay::reexports::wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_capture_frame_v1::FailureReason::Stopped,
+            );
+            continue;
+        };
+        let scale = Scale::from(
+            space
+                .outputs_for_element(&win.window)
+                .first()
+                .map(|o| o.current_scale().fractional_scale())
+                .unwrap_or(1.0),
+        );
+        let elems = toplevel_capture_elements(renderer, &win.window, scale);
+        fulfill_copy(
+            renderer,
+            copy,
+            expected_size,
+            scale,
+            Point::from((0, 0)),
+            &elems,
+            Color32F::TRANSPARENT,
+            presentation_time,
+        );
+    }
 }
 
 #[cfg(test)]

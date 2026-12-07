@@ -191,6 +191,16 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             return KeyAction::None;
         };
 
+        // While the session is locked, route all keyboard events exclusively to the lock surface
+        // and block all compositor shortcuts.
+        if self.session_lock.is_locked() {
+            self.focus_lock_surface();
+            keyboard.input::<(), _>(self, keycode, state, serial, time, |_, _, _| {
+                FilterResult::Forward
+            });
+            return KeyAction::None;
+        }
+
         for layer in self.layer_shell_state.layer_surfaces().rev() {
             let data = with_states(layer.wl_surface(), |states| {
                 *states.cached_state.get::<LayerSurfaceCachedState>().current()
@@ -279,6 +289,28 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         let state = wl_pointer::ButtonState::from(evt.state());
         let pointer_loc = self.pointer.current_location();
 
+        if self.session_lock.is_locked() {
+            if wl_pointer::ButtonState::Pressed == state {
+                self.update_keyboard_focus(pointer_loc, serial);
+            }
+            let Ok(button_state) = state.try_into() else {
+                return;
+            };
+            let pointer = self.pointer.clone();
+            pointer.button(
+                self,
+                &ButtonEvent {
+                    button,
+                    state: button_state,
+                    serial,
+                    time: evt.time_msec(),
+                },
+            );
+            pointer.frame(self);
+            self.mark_dirty();
+            return;
+        }
+
         if wl_pointer::ButtonState::Pressed == state && button == BTN_LEFT && !self.pointer.is_grabbed() {
             let super_held = self
                 .seat
@@ -351,6 +383,12 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
     }
 
     fn update_hover_resize_cursor(&mut self, pos: Point<f64, Logical>) {
+        if self.session_lock.is_locked() {
+            if self.wm.cursor_override.take().is_some() {
+                self.mark_dirty();
+            }
+            return;
+        }
         if self.pointer.is_grabbed() {
             return;
         }
@@ -367,6 +405,17 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         let Some(keyboard) = self.seat.get_keyboard() else {
             return;
         };
+        if self.session_lock.is_locked() {
+            let target = self
+                .space
+                .output_under(location)
+                .next()
+                .and_then(|o| self.session_lock.surface_for_output(o).cloned())
+                .or_else(|| self.session_lock.any_alive_surface())
+                .map(crate::focus::KeyboardFocusTarget::LockSurface);
+            keyboard.set_focus(self, target, serial);
+            return;
+        }
         let touch = self.seat.get_touch();
         let input_method = self.seat.input_method();
 
@@ -459,6 +508,11 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 .is_some_and(|geometry| geometry.contains(pos.to_i32_round()))
         })?;
         let output_geo = self.space.output_geometry(output)?;
+
+        if self.session_lock.is_locked() {
+            return self.session_lock.surface_under(output, output_geo.loc);
+        }
+
         let layers = layer_map_for_output(output);
 
         let mut under = None;
@@ -556,6 +610,12 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
     }
 
     pub fn process_input_event_windowed<B: InputBackend>(&mut self, event: InputEvent<B>, output_name: &str) {
+        if !matches!(
+            event,
+            InputEvent::DeviceAdded { .. } | InputEvent::DeviceRemoved { .. }
+        ) {
+            self.notify_user_activity();
+        }
         match event {
             InputEvent::Keyboard { event } => match self.keyboard_key_to_action::<B>(event) {
                 KeyAction::ScaleUp => {
@@ -674,6 +734,12 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
 impl WiliState<UdevData> {
     pub fn process_input_event<B: InputBackend>(&mut self, dh: &DisplayHandle, event: InputEvent<B>) {
+        if !matches!(
+            event,
+            InputEvent::DeviceAdded { .. } | InputEvent::DeviceRemoved { .. }
+        ) {
+            self.notify_user_activity();
+        }
         match event {
             InputEvent::Keyboard { event, .. } => match self.keyboard_key_to_action::<B>(event) {
                 KeyAction::VtSwitch(vt) => {
@@ -867,29 +933,31 @@ impl WiliState<UdevData> {
         let mut pointer_locked = false;
         let mut pointer_confined = false;
         let mut confine_region = None;
-        if let Some((surface, surface_loc)) = under
-            .as_ref()
-            .and_then(|(target, l)| Some((target.wl_surface()?, l)))
-        {
-            with_pointer_constraint(&surface, &pointer, |constraint| match constraint {
-                Some(constraint) if constraint.is_active() => {
-                    if !constraint.region().is_none_or(|x| {
-                        x.contains((pointer_location - *surface_loc).to_i32_round())
-                    }) {
-                        return;
-                    }
-                    match &*constraint {
-                        PointerConstraint::Locked(_) => {
-                            pointer_locked = true;
+        if !self.session_lock.is_locked() {
+            if let Some((surface, surface_loc)) = under
+                .as_ref()
+                .and_then(|(target, l)| Some((target.wl_surface()?, l)))
+            {
+                with_pointer_constraint(&surface, &pointer, |constraint| match constraint {
+                    Some(constraint) if constraint.is_active() => {
+                        if !constraint.region().is_none_or(|x| {
+                            x.contains((pointer_location - *surface_loc).to_i32_round())
+                        }) {
+                            return;
                         }
-                        PointerConstraint::Confined(confine) => {
-                            pointer_confined = true;
-                            confine_region = confine.region().cloned();
+                        match &*constraint {
+                            PointerConstraint::Locked(_) => {
+                                pointer_locked = true;
+                            }
+                            PointerConstraint::Confined(confine) => {
+                                pointer_confined = true;
+                                confine_region = confine.region().cloned();
+                            }
                         }
                     }
-                }
-                _ => {}
-            });
+                    _ => {}
+                });
+            }
         }
 
         pointer.relative_motion(
@@ -940,18 +1008,20 @@ impl WiliState<UdevData> {
         self.update_hover_resize_cursor(pointer_location);
         self.mark_dirty();
 
-        if let Some((under, surface_location)) =
-            new_under.and_then(|(target, loc)| Some((target.wl_surface()?.into_owned(), loc)))
-        {
-            with_pointer_constraint(&under, &pointer, |constraint| match constraint {
-                Some(constraint) if !constraint.is_active() => {
-                    let point = (pointer_location - surface_location).to_i32_round();
-                    if constraint.region().is_none_or(|region| region.contains(point)) {
-                        constraint.activate();
+        if !self.session_lock.is_locked() {
+            if let Some((under, surface_location)) =
+                new_under.and_then(|(target, loc)| Some((target.wl_surface()?.into_owned(), loc)))
+            {
+                with_pointer_constraint(&under, &pointer, |constraint| match constraint {
+                    Some(constraint) if !constraint.is_active() => {
+                        let point = (pointer_location - surface_location).to_i32_round();
+                        if constraint.region().is_none_or(|region| region.contains(point)) {
+                            constraint.activate();
+                        }
                     }
-                }
-                _ => {}
-            });
+                    _ => {}
+                });
+            }
         }
     }
 

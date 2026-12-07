@@ -22,9 +22,10 @@ fn fallback_default_cursor() -> Image {
     }
 }
 
-/// Loads XCursor themes with per-shape caching and crisp procedural resize fallbacks.
+/// Loads XCursor themes (defaulting to Adwaita) with per-shape caching and procedural fallbacks.
 pub struct Cursor {
     theme: CursorTheme,
+    fallback_theme: CursorTheme,
     size: u32,
     cache: HashMap<CursorIcon, Vec<Image>>,
 }
@@ -34,7 +35,7 @@ impl Cursor {
         let name = std::env::var("XCURSOR_THEME")
             .ok()
             .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "default".into());
+            .unwrap_or_else(|| "Adwaita".into());
         let size = std::env::var("XCURSOR_SIZE")
             .ok()
             .and_then(|s| s.parse().ok())
@@ -42,16 +43,27 @@ impl Cursor {
             .unwrap_or(24);
 
         let theme = CursorTheme::load(&name);
-        let default_icons = load_icon_aliases(&theme, &[CursorIcon::Default.name(), "left_ptr"])
+        let fallback_theme = CursorTheme::load("default");
+        let default_aliases = [CursorIcon::Default.name(), "left_ptr", "arrow"];
+        let default_icons = load_icon_aliases(&theme, &default_aliases)
+            .or_else(|| load_icon_aliases(&fallback_theme, &default_aliases))
             .unwrap_or_else(|| {
-                warn!("Unable to load xcursor theme '{}', using fallback cursor", name);
+                warn!(
+                    "Unable to load xcursor theme '{}' (or default), using fallback cursor",
+                    name
+                );
                 vec![fallback_default_cursor()]
             });
 
         let mut cache = HashMap::new();
         cache.insert(CursorIcon::Default, default_icons);
 
-        Cursor { theme, size, cache }
+        Cursor {
+            theme,
+            fallback_theme,
+            size,
+            cache,
+        }
     }
 
     pub fn get_image(&mut self, icon: CursorIcon, scale: u32, time: Duration) -> Image {
@@ -59,6 +71,7 @@ impl Cursor {
         let icons = self.cache.entry(icon).or_insert_with(|| {
             let names = cursor_icon_aliases(icon);
             load_icon_aliases(&self.theme, &names)
+                .or_else(|| load_icon_aliases(&self.fallback_theme, &names))
                 .unwrap_or_else(|| vec![fallback_cursor_for_icon(icon)])
         });
 
@@ -69,19 +82,40 @@ impl Cursor {
 fn cursor_icon_aliases(icon: CursorIcon) -> Vec<&'static str> {
     let mut names = vec![icon.name()];
     match icon {
-        CursorIcon::Default => names.extend_from_slice(&["left_ptr", "arrow"]),
+        CursorIcon::Default => names.extend_from_slice(&["left_ptr", "arrow", "top_left_arrow"]),
+        CursorIcon::ContextMenu => names.extend_from_slice(&["context-menu", "left_ptr"]),
+        CursorIcon::Help => names.extend_from_slice(&["question_arrow", "whats_this", "help"]),
         CursorIcon::Pointer => names.extend_from_slice(&["hand2", "hand1", "pointing_hand"]),
-        CursorIcon::Grabbing | CursorIcon::Move => {
-            names.extend_from_slice(&["grabbing", "closedhand", "fleur", "move"])
-        }
+        CursorIcon::Progress => names.extend_from_slice(&["left_ptr_watch", "half-busy", "watch"]),
+        CursorIcon::Wait => names.extend_from_slice(&["watch", "wait", "clock"]),
+        CursorIcon::Cell => names.extend_from_slice(&["plus", "crosshair"]),
+        CursorIcon::Crosshair => names.extend_from_slice(&["cross", "tcross", "crosshair"]),
+        CursorIcon::Text => names.extend_from_slice(&["xterm", "ibeam", "text"]),
+        CursorIcon::VerticalText => names.extend_from_slice(&["vertical-text", "xterm"]),
+        CursorIcon::Alias => names.extend_from_slice(&["link", "dnd-link"]),
+        CursorIcon::Copy => names.extend_from_slice(&["copy", "dnd-copy", "plus"]),
+        CursorIcon::Move => names.extend_from_slice(&["fleur", "move", "dnd-move", "grabbing"]),
+        CursorIcon::NoDrop => names.extend_from_slice(&["no-drop", "dnd-no-drop", "crossed_circle", "not-allowed"]),
+        CursorIcon::NotAllowed => names.extend_from_slice(&["not-allowed", "crossed_circle", "pirate"]),
+        CursorIcon::Grab => names.extend_from_slice(&["grab", "openhand", "hand1"]),
+        CursorIcon::Grabbing => names.extend_from_slice(&["grabbing", "closedhand", "fleur", "move"]),
+        CursorIcon::AllScroll => names.extend_from_slice(&["all-scroll", "fleur", "move"]),
+        CursorIcon::ColResize => names.extend_from_slice(&["col-resize", "split_h", "sb_h_double_arrow", "ew-resize"]),
+        CursorIcon::RowResize => names.extend_from_slice(&["row-resize", "split_v", "sb_v_double_arrow", "ns-resize"]),
         CursorIcon::NResize => names.extend_from_slice(&["ns-resize", "top_side", "sb_v_double_arrow"]),
         CursorIcon::SResize => names.extend_from_slice(&["ns-resize", "bottom_side", "sb_v_double_arrow"]),
         CursorIcon::EResize => names.extend_from_slice(&["ew-resize", "right_side", "sb_h_double_arrow"]),
         CursorIcon::WResize => names.extend_from_slice(&["ew-resize", "left_side", "sb_h_double_arrow"]),
+        CursorIcon::NsResize => names.extend_from_slice(&["ns-resize", "v_double_arrow", "sb_v_double_arrow"]),
+        CursorIcon::EwResize => names.extend_from_slice(&["ew-resize", "h_double_arrow", "sb_h_double_arrow"]),
         CursorIcon::NwResize => names.extend_from_slice(&["nwse-resize", "top_left_corner", "bd_double_arrow"]),
         CursorIcon::SeResize => names.extend_from_slice(&["nwse-resize", "bottom_right_corner", "bd_double_arrow"]),
+        CursorIcon::NwseResize => names.extend_from_slice(&["nwse-resize", "bd_double_arrow", "size_fdiag"]),
         CursorIcon::NeResize => names.extend_from_slice(&["nesw-resize", "top_right_corner", "fd_double_arrow"]),
         CursorIcon::SwResize => names.extend_from_slice(&["nesw-resize", "bottom_left_corner", "fd_double_arrow"]),
+        CursorIcon::NeswResize => names.extend_from_slice(&["nesw-resize", "fd_double_arrow", "size_bdiag"]),
+        CursorIcon::ZoomIn => names.extend_from_slice(&["zoom-in"]),
+        CursorIcon::ZoomOut => names.extend_from_slice(&["zoom-out"]),
         _ => {}
     }
     names

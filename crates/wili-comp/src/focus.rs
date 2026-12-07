@@ -21,6 +21,7 @@ use smithay::{
         },
         touch::TouchTarget,
     },
+    wayland::session_lock::LockSurface,
 };
 
 use crate::{
@@ -34,6 +35,7 @@ pub enum KeyboardFocusTarget {
     Window(Window),
     LayerSurface(LayerSurface),
     Popup(PopupKind),
+    LockSurface(LockSurface),
 }
 
 impl IsAlive for KeyboardFocusTarget {
@@ -43,6 +45,7 @@ impl IsAlive for KeyboardFocusTarget {
             KeyboardFocusTarget::Window(w) => w.alive(),
             KeyboardFocusTarget::LayerSurface(l) => l.alive(),
             KeyboardFocusTarget::Popup(p) => p.alive(),
+            KeyboardFocusTarget::LockSurface(s) => s.alive(),
         }
     }
 }
@@ -243,6 +246,9 @@ impl<BackendData: Backend> KeyboardTarget<WiliState<BackendData>> for KeyboardFo
                 KeyboardTarget::enter(l.wl_surface(), seat, data, keys, serial)
             }
             KeyboardFocusTarget::Popup(p) => KeyboardTarget::enter(p.wl_surface(), seat, data, keys, serial),
+            KeyboardFocusTarget::LockSurface(s) => {
+                KeyboardTarget::enter(s.wl_surface(), seat, data, keys, serial)
+            }
         }
     }
     fn leave(
@@ -257,6 +263,7 @@ impl<BackendData: Backend> KeyboardTarget<WiliState<BackendData>> for KeyboardFo
             },
             KeyboardFocusTarget::LayerSurface(l) => KeyboardTarget::leave(l.wl_surface(), seat, data, serial),
             KeyboardFocusTarget::Popup(p) => KeyboardTarget::leave(p.wl_surface(), seat, data, serial),
+            KeyboardFocusTarget::LockSurface(s) => KeyboardTarget::leave(s.wl_surface(), seat, data, serial),
         }
     }
     fn key(
@@ -280,6 +287,9 @@ impl<BackendData: Backend> KeyboardTarget<WiliState<BackendData>> for KeyboardFo
             KeyboardFocusTarget::Popup(p) => {
                 KeyboardTarget::key(p.wl_surface(), seat, data, key, state, serial, time)
             }
+            KeyboardFocusTarget::LockSurface(s) => {
+                KeyboardTarget::key(s.wl_surface(), seat, data, key, state, serial, time)
+            }
         }
     }
     fn modifiers(
@@ -300,6 +310,9 @@ impl<BackendData: Backend> KeyboardTarget<WiliState<BackendData>> for KeyboardFo
             }
             KeyboardFocusTarget::Popup(p) => {
                 KeyboardTarget::modifiers(p.wl_surface(), seat, data, modifiers, serial)
+            }
+            KeyboardFocusTarget::LockSurface(s) => {
+                KeyboardTarget::modifiers(s.wl_surface(), seat, data, modifiers, serial)
             }
         }
     }
@@ -413,6 +426,7 @@ impl WaylandFocus for KeyboardFocusTarget {
             KeyboardFocusTarget::Window(w) => w.wl_surface(),
             KeyboardFocusTarget::LayerSurface(l) => Some(Cow::Borrowed(l.wl_surface())),
             KeyboardFocusTarget::Popup(p) => Some(Cow::Borrowed(p.wl_surface())),
+            KeyboardFocusTarget::LockSurface(s) => Some(Cow::Borrowed(s.wl_surface())),
         }
     }
 }
@@ -468,6 +482,7 @@ impl From<KeyboardFocusTarget> for PointerFocusTarget {
             },
             KeyboardFocusTarget::LayerSurface(surface) => PointerFocusTarget::from(surface.wl_surface()),
             KeyboardFocusTarget::Popup(popup) => PointerFocusTarget::from(popup.wl_surface()),
+            KeyboardFocusTarget::LockSurface(surface) => PointerFocusTarget::from(surface.wl_surface()),
         }
     }
 }

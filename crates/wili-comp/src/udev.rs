@@ -90,7 +90,14 @@ use crate::{
     background::BackgroundGradient,
     drawing::PointerElement,
     frame_stats::BackendKind,
-    render::{output_elements, CustomRenderElements, OutputRenderElements, ShaderCache, WiliRenderer},
+    protocols::{
+        screencopy::{ScreencopyRenderer, ScreencopyState},
+        session_lock::SessionLock,
+    },
+    render::{
+        fulfill_screencopies, output_elements, CustomRenderElements, OutputRenderElements,
+        ShaderCache, WiliRenderer,
+    },
     screenshot::{capture_output_to_paths, CaptureResult, ScreenshotRenderer},
     shell::{WindowElement, WindowRenderElement},
     state::{
@@ -285,6 +292,7 @@ pub struct UdevData {
     debug_flags: DebugFlags,
     keyboards: Vec<smithay::reexports::input::Device>,
     input_tracker: Option<input_devices::PathDeviceTracker>,
+    dpms_off: bool,
 }
 
 impl UdevData {
@@ -370,6 +378,58 @@ impl Backend for UdevData {
             keyboard.led_update(led_state.into());
         }
     }
+
+    fn screencopy_dmabuf_device(&self) -> Option<u64> {
+        match &self.render_backend {
+            RenderBackend::Gles { primary_gpu, .. } => Some(primary_gpu.dev_id()),
+            RenderBackend::Pixman { .. } => None,
+        }
+    }
+
+    fn screencopy_dmabuf_formats(&self) -> Vec<(u32, Vec<u64>)> {
+        match &self.render_backend {
+            RenderBackend::Gles { .. } => {
+                let mods = vec![u64::from(Modifier::Linear), u64::from(Modifier::Invalid)];
+                vec![
+                    (Fourcc::Xrgb8888 as u32, mods.clone()),
+                    (Fourcc::Argb8888 as u32, mods.clone()),
+                    (Fourcc::Xbgr8888 as u32, mods.clone()),
+                    (Fourcc::Abgr8888 as u32, mods),
+                ]
+            }
+            RenderBackend::Pixman { .. } => Vec::new(),
+        }
+    }
+
+    fn set_dpms(&mut self, on: bool) {
+        self.dpms_off = !on;
+        let dpms_val: u64 = if on { 0 } else { 3 }; // DRM_MODE_DPMS_ON = 0, DRM_MODE_DPMS_OFF = 3
+        for backend in self.backends.values_mut() {
+            let drm_dev = backend.output_manager.device();
+            let connectors: Vec<connector::Handle> =
+                backend.drm_scanner.connectors().keys().copied().collect();
+            for conn in connectors {
+                if let Ok(props) = drm_dev.get_properties(conn) {
+                    for &prop_handle in props.as_props_and_values().0 {
+                        if let Ok(info) = drm_dev.get_property(prop_handle) {
+                            if info.name().to_str() == Ok("DPMS") {
+                                if let Err(err) = drm_dev.set_property(conn, prop_handle, dpms_val) {
+                                    debug!(?conn, on, %err, "Failed to update connector DPMS property");
+                                }
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            if on {
+                for surface in backend.surfaces.values_mut() {
+                    surface.drm_output.reset_buffers();
+                    surface.render_state = RenderState::Idle;
+                }
+            }
+        }
+    }
 }
 
 pub fn run_udev(socket_name: &str, exec_cmd: Option<String>) {
@@ -448,6 +508,7 @@ pub fn run_udev(socket_name: &str, exec_cmd: Option<String>) {
         debug_flags: DebugFlags::empty(),
         keyboards: Vec::new(),
         input_tracker: None,
+        dpms_off: false,
     };
     let mut state = WiliState::init(display, event_loop.handle(), data, socket_name, backend_kind);
 
@@ -642,13 +703,15 @@ pub fn run_udev(socket_name: &str, exec_cmd: Option<String>) {
         }
 
         let had_dead_windows = state.wm_cleanup_dead_windows();
+        let had_dead_lock = state.session_lock.prune_dead_surfaces();
         let had_dead_cursor = matches!(&state.cursor_status, CursorImageStatus::Surface(s) if !s.alive());
         if had_dead_cursor {
             state.cursor_status = CursorImageStatus::default_named();
         }
+        state.sync_idle_inhibitors();
         state.space.refresh();
         state.popups.cleanup();
-        if had_dead_windows || had_dead_cursor {
+        if had_dead_windows || had_dead_cursor || had_dead_lock {
             state.mark_dirty();
         }
 
@@ -1666,8 +1729,12 @@ impl WiliState<UdevData> {
     fn dispatch_repaints(&mut self) {
         let dirty = self.take_dirty();
         let pending_shots = self.screenshots.has_any_pending();
+        let pending_copies = self.screencopy.has_immediate_pending();
         let animating = self.has_active_animations();
-        if !dirty && !pending_shots && !animating {
+        if self.backend_data.dpms_off && !pending_shots && !pending_copies {
+            return;
+        }
+        if !dirty && !pending_shots && !pending_copies && !animating {
             return;
         }
 
@@ -1931,6 +1998,9 @@ impl WiliState<UdevData> {
                     Transform::Normal,
                     None,
                 );
+                if pointer_images.len() >= 64 {
+                    pointer_images.remove(0);
+                }
                 pointer_images.push((frame, buffer.clone()));
                 buffer
             });
@@ -1938,6 +2008,7 @@ impl WiliState<UdevData> {
         let pointer_location = self.pointer.current_location();
         let output_name = output.name();
         let capture_paths = self.screenshots.paths_for_output(&output_name);
+        let pres_time: Duration = frame_target.into();
 
         type SurfaceRenderOutput = (
             bool,
@@ -1985,6 +2056,8 @@ impl WiliState<UdevData> {
                             &mut renderer,
                             &self.space,
                             &self.wm,
+                            &self.session_lock,
+                            &mut self.screencopy,
                             &output,
                             &mut self.background,
                             &mut self.shader_cache,
@@ -1996,6 +2069,7 @@ impl WiliState<UdevData> {
                             &mut effective_cursor,
                             self.show_window_preview,
                             &capture_paths,
+                            pres_time,
                         ),
                         Err(err) => Err(SwapBuffersError::ContextLost(Box::new(err))),
                     }
@@ -2006,6 +2080,8 @@ impl WiliState<UdevData> {
                     renderer,
                     &self.space,
                     &self.wm,
+                    &self.session_lock,
+                    &mut self.screencopy,
                     &output,
                     &mut self.background,
                     &mut self.shader_cache,
@@ -2017,6 +2093,7 @@ impl WiliState<UdevData> {
                     &mut effective_cursor,
                     self.show_window_preview,
                     &capture_paths,
+                    pres_time,
                 ),
                 _ => return,
             };
@@ -2028,6 +2105,9 @@ impl WiliState<UdevData> {
 
         match result {
             Ok((has_rendered, states, dmabuf_feedback, shot_results)) => {
+                if self.session_lock.is_locked() {
+                    self.session_lock.confirm_lock();
+                }
                 if !shot_results.is_empty() {
                     self.complete_screenshot_output(&output_name, &shot_results);
                 }
@@ -2161,6 +2241,8 @@ fn render_drm_surface<R, A, F>(
     renderer: &mut R,
     space: &Space<WindowElement>,
     wm: &WmState,
+    session_lock: &SessionLock,
+    screencopy: &mut ScreencopyState,
     output: &Output,
     background: &mut BackgroundGradient,
     shader_cache: &mut ShaderCache,
@@ -2172,9 +2254,10 @@ fn render_drm_surface<R, A, F>(
     cursor_status: &mut CursorImageStatus,
     show_window_preview: bool,
     capture_paths: &[PathBuf],
+    presentation_time: Duration,
 ) -> Result<(bool, RenderElementStates, Vec<CaptureResult>), SwapBuffersError>
 where
-    R: WiliRenderer + Bind<Dmabuf> + ScreenshotRenderer,
+    R: WiliRenderer + Bind<Dmabuf> + ScreenshotRenderer + ScreencopyRenderer,
     R::TextureId: Clone + Send + Texture + 'static,
     R::Error: Into<SwapBuffersError> + Send + Sync + 'static,
     A: Allocator + Clone + std::fmt::Debug,
@@ -2225,18 +2308,20 @@ where
             ),
         );
 
-        if let Some(icon) = dnd_icon.as_ref() {
-            let dnd_icon_pos = (cursor_pos + icon.offset.to_f64())
-                .to_physical(scale)
-                .to_i32_round();
-            if icon.surface.alive() {
-                custom_elements.extend(AsRenderElements::<R>::render_elements(
-                    &SurfaceTree::from_surface(&icon.surface),
-                    renderer,
-                    dnd_icon_pos,
-                    scale,
-                    1.0,
-                ));
+        if !session_lock.is_locked() {
+            if let Some(icon) = dnd_icon.as_ref() {
+                let dnd_icon_pos = (cursor_pos + icon.offset.to_f64())
+                    .to_physical(scale)
+                    .to_i32_round();
+                if icon.surface.alive() {
+                    custom_elements.extend(AsRenderElements::<R>::render_elements(
+                        &SurfaceTree::from_surface(&icon.surface),
+                        renderer,
+                        dnd_icon_pos,
+                        scale,
+                        1.0,
+                    ));
+                }
             }
         }
     }
@@ -2245,6 +2330,7 @@ where
         output,
         space,
         wm,
+        session_lock,
         custom_elements,
         background,
         shader_cache,
@@ -2269,10 +2355,12 @@ where
             }
         })?;
 
-    update_primary_scanout_output(space, output, dnd_icon, cursor_status, &states);
+    let lock_wl = session_lock.surface_for_output(output).map(|s| s.wl_surface());
+    update_primary_scanout_output(space, output, dnd_icon, cursor_status, lock_wl, &states);
 
     if rendered {
-        let output_presentation_feedback = take_presentation_feedback(output, space, &states);
+        let output_presentation_feedback =
+            take_presentation_feedback(output, space, lock_wl, &states);
         drm_output
             .queue_frame(Some(output_presentation_feedback))
             .map_err(Into::<SwapBuffersError>::into)?;
@@ -2283,6 +2371,27 @@ where
     } else {
         Vec::new()
     };
+
+    let output_name = output.name();
+    let output_copies = screencopy.take_ready_for_output(&output_name, rendered);
+    let toplevel_copies = screencopy.take_ready_toplevels(rendered);
+    if !output_copies.is_empty() || !toplevel_copies.is_empty() {
+        fulfill_screencopies(
+            renderer,
+            output,
+            space,
+            wm,
+            session_lock,
+            background,
+            shader_cache,
+            show_window_preview,
+            &elements,
+            clear_color,
+            output_copies,
+            toplevel_copies,
+            presentation_time,
+        );
+    }
 
     Ok((rendered, states, shot_results))
 }
