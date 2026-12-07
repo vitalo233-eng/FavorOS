@@ -11,18 +11,32 @@ use wili_install::{auth, install};
 
 slint::include_modules!();
 
-const TIMEZONES: &[(&str, &str)] = &[
-    ("Europe/Kyiv", "Kyiv"),
-    ("Europe/Warsaw", "Warsaw"),
-    ("Europe/Berlin", "Berlin"),
-    ("Europe/London", "London"),
-    ("Europe/Moscow", "Moscow"),
-    ("Europe/Minsk", "Minsk"),
-    ("Asia/Almaty", "Almaty"),
-    ("Asia/Tbilisi", "Tbilisi"),
-    ("America/New_York", "New York"),
-    ("UTC", "UTC"),
+/// (zone, English, Russian, Ukrainian)
+const TIMEZONES: &[(&str, &str, &str, &str)] = &[
+    ("Europe/Kyiv", "Kyiv", "Киев", "Київ"),
+    ("Europe/Warsaw", "Warsaw", "Варшава", "Варшава"),
+    ("Europe/Berlin", "Berlin", "Берлин", "Берлін"),
+    ("Europe/London", "London", "Лондон", "Лондон"),
+    ("Europe/Moscow", "Moscow", "Москва", "Москва"),
+    ("Europe/Minsk", "Minsk", "Минск", "Мінськ"),
+    ("Asia/Almaty", "Almaty", "Алматы", "Алмати"),
+    ("Asia/Tbilisi", "Tbilisi", "Тбилиси", "Тбілісі"),
+    ("America/New_York", "New York", "Нью-Йорк", "Нью-Йорк"),
+    ("UTC", "UTC", "UTC", "UTC"),
 ];
+
+fn zone_names(lang: &str) -> ModelRc<SharedString> {
+    let v: Vec<SharedString> = TIMEZONES
+        .iter()
+        .map(|(_, en, ru, uk)| match lang {
+            "ru" => *ru,
+            "uk" => *uk,
+            _ => *en,
+        })
+        .map(SharedString::from)
+        .collect();
+    ModelRc::new(VecModel::from(v))
+}
 const LEVELS: [(RaidLevel, &str); 5] = [
     (RaidLevel::Single, "single"),
     (RaidLevel::Raid0, "raid0"),
@@ -221,7 +235,7 @@ fn build_plan(ui: &Installer, st: &State) -> InstallPlan {
     }
 }
 
-fn summary(plan: &InstallPlan, raid_key: &str) -> Vec<SummaryLine> {
+fn summary(plan: &InstallPlan, raid_key: &str, lang: &str) -> Vec<SummaryLine> {
     let line = |kind: i32, text: String, key: &str| SummaryLine { kind, text: text.into(), key: key.into() };
     let mut v = Vec::new();
     let disks: Vec<String> = plan.disks.iter().map(|d| format!("{} ({})", d.dev_path, format_capacity(d.size_bytes))).collect();
@@ -234,7 +248,16 @@ fn summary(plan: &InstallPlan, raid_key: &str) -> Vec<SummaryLine> {
         v.push(line(4, format_capacity(plan.assessment.drive_c_bytes), raid_key));
     }
     v.push(line(2, format!("{} · {}", plan.user_name, plan.hostname), ""));
-    v.push(line(3, plan.timezone.clone(), ""));
+    let zone = TIMEZONES
+        .iter()
+        .find(|z| z.0 == plan.timezone)
+        .map(|(_, en, ru, uk)| match lang {
+            "ru" => ru.to_string(),
+            "uk" => uk.to_string(),
+            _ => en.to_string(),
+        })
+        .unwrap_or_else(|| plan.timezone.clone());
+    v.push(line(3, zone, ""));
     v
 }
 
@@ -255,8 +278,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     wili_ui::init_app("wili-install", "ru");
     let langs: Vec<SharedString> = wili_ui::LANGUAGES.iter().map(|(_, n)| (*n).into()).collect();
     ui.set_languages(ModelRc::new(VecModel::from(langs)));
-    let zones: Vec<SharedString> = TIMEZONES.iter().map(|(_, n)| (*n).into()).collect();
-    ui.set_timezones(ModelRc::new(VecModel::from(zones)));
+    ui.set_timezones(zone_names("ru"));
     ui.set_hostname("WiLi-PC".into());
     ui.set_demo(demo);
     refresh_disks(&ui, &state.borrow());
@@ -264,7 +286,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     ui.set_live(!demo || args.iter().any(|a| a == "--live"));
     ui.on_try_live(|| std::process::exit(3));
-    ui.on_language_changed(|i| wili_ui::apply_language(wili_ui::LANGUAGES[i.clamp(0, 2) as usize].0));
+    {
+        let weak = ui.as_weak();
+        ui.on_language_changed(move |i| {
+            let lang = wili_ui::LANGUAGES[i.clamp(0, 2) as usize].0;
+            wili_ui::apply_language(lang);
+            if let Some(ui) = weak.upgrade() {
+                ui.set_timezones(zone_names(lang));
+            }
+        });
+    }
     {
         let (weak, st) = (ui.as_weak(), state.clone());
         ui.on_toggle_disk(move |i| {
@@ -394,7 +425,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let st = st.borrow();
                 let plan = build_plan(&ui, &st);
                 let key = if st.manual.is_some() { "single" } else { LEVELS[st.raid.min(4)].1 };
-                ui.set_summary(ModelRc::new(VecModel::from(summary(&plan, key))));
+                ui.set_summary(ModelRc::new(VecModel::from(summary(&plan, key, wili_ui::LANGUAGES[ui.get_language().clamp(0, 2) as usize].0))));
             }
         });
     }
@@ -407,6 +438,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let weak = ui.as_weak();
             std::thread::spawn(move || {
                 let progress = |p: f32, text: &str| {
+                    eprintln!("[install {:3.0}%] {text}", p * 100.0); // details go to the log
                     let text = text.to_string();
                     let weak = weak.clone();
                     let _ = slint::invoke_from_event_loop(move || {
@@ -502,7 +534,7 @@ mod shots {
             if step == 3 {
                 let plan = build_plan(ui, &st.borrow());
                 let key = LEVELS[st.borrow().raid.min(4)].1;
-                ui.set_summary(ModelRc::new(VecModel::from(summary(&plan, key))));
+                ui.set_summary(ModelRc::new(VecModel::from(summary(&plan, key, wili_ui::LANGUAGES[ui.get_language().clamp(0, 2) as usize].0))));
             }
             snap(ui, &dir.join(format!("install-{step}.png")))?;
         }

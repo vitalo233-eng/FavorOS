@@ -492,7 +492,12 @@ export component Installer inherits Window {
                             animate width { duration: 400ms; easing: ease-out; }
                         }
                     }
-                    Text { text: root.install-error != "" ? root.install-error : root.progress-text; color: root.install-error != "" ? Theme.danger : Theme.text-dim; horizontal-alignment: center; wrap: word-wrap; }
+                    Text { text: root.install-error != "" ? root.install-error
+                        : root.finished ? @tr("Remove the installation media and restart the computer.")
+                        : root.progress < 0.2 ? @tr("Preparing the disks…")
+                        : root.progress < 0.45 ? @tr("Creating drive C:…")
+                        : root.progress < 0.85 ? @tr("Copying the system…")
+                        : @tr("Finishing the setup…"); color: root.install-error != "" ? Theme.danger : Theme.text-dim; horizontal-alignment: center; wrap: word-wrap; }
                     if root.finished: HorizontalLayout {
                         alignment: center;
                         Button { text: @tr("Restart now"); kind: ButtonKind.primary; clicked => { root.reboot(); } }
@@ -506,7 +511,7 @@ export component Installer inherits Window {
                     if root.step == 0 && root.live: Button { text: @tr("Try WiLi OS without installing"); kind: ButtonKind.flat; clicked => { root.try-live(); } }
                     Rectangle { horizontal-stretch: 1; }
                     Button {
-                        text: root.step == 3 ? @tr("Install") : @tr("Next");
+                        text: root.step == 3 ? @tr("Install now") : @tr("Next");
                         kind: ButtonKind.primary;
                         enabled: root.can-next;
                         clicked => {
