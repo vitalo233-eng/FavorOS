@@ -15,6 +15,7 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 wili-ui.workspace = true
 wili-config.workspace = true
 wili-sys.workspace = true
+wili-input.workspace = true
 
 [build-dependencies]
 slint-build.workspace = true

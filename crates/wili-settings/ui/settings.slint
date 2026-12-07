@@ -23,6 +23,16 @@ export struct BtItem {
     connected: bool,
 }
 
+export struct ShortcutItem {
+    key: string,
+    combo: string,
+}
+
+export struct LayoutItem {
+    code: string,
+    name: string,
+}
+
 export struct AboutInfo {
     os: string,
     kernel: string,
@@ -102,6 +112,36 @@ global Names {
     if key == "bloom" { return @tr("Bloom"); }
     if key == "dunes" { return @tr("Dunes"); }
     return @tr("Horizon");
+    }
+    public pure function action-title(key: string) -> string {
+        if key == "overview" { return @tr("Windows and workspaces overview"); }
+        if key == "launcher" { return @tr("All apps"); }
+        if key == "explorer" { return @tr("Files"); }
+        if key == "settings" { return @tr("Settings"); }
+        if key == "terminal" { return @tr("Terminal"); }
+        if key == "taskmgr" { return @tr("Task manager"); }
+        if key == "run" { return @tr("Run"); }
+        if key == "lock" { return @tr("Lock screen"); }
+        if key == "desktop" { return @tr("Show desktop"); }
+        if key == "switch_window" { return @tr("Switch window"); }
+        if key == "close" { return @tr("Close window"); }
+        if key == "maximize" { return @tr("Maximize window"); }
+        if key == "restore" { return @tr("Restore or minimize window"); }
+        if key == "snap_left" { return @tr("Window to the left half"); }
+        if key == "snap_right" { return @tr("Window to the right half"); }
+        if key == "ws_prev" { return @tr("Previous workspace"); }
+        if key == "ws_next" { return @tr("Next workspace"); }
+        if key == "ws_1" { return @tr("Workspace 1"); }
+        if key == "ws_2" { return @tr("Workspace 2"); }
+        if key == "ws_3" { return @tr("Workspace 3"); }
+        if key == "ws_4" { return @tr("Workspace 4"); }
+        if key == "move_ws_prev" { return @tr("Move window to the previous workspace"); }
+        if key == "move_ws_next" { return @tr("Move window to the next workspace"); }
+        if key == "layout_next" { return @tr("Next keyboard layout"); }
+        if key == "screenshot" { return @tr("Screenshot"); }
+        if key == "notifications" { return @tr("Notifications"); }
+        if key == "power" { return @tr("Power menu"); }
+        return key;
     }
 }
 
@@ -551,6 +591,98 @@ component RemotePage inherits VerticalLayout {
     }
 }
 
+component KeyboardPage inherits VerticalLayout {
+    in property <[LayoutItem]> layouts;
+    in property <[LayoutItem]> catalog;
+    in-out property <int> switch-mode;
+    in-out property <int> caps-mode;
+    in property <[ShortcutItem]> shortcuts;
+    in-out property <string> recording;
+    callback add-layout(string);
+    callback remove-layout(int);
+    callback modes-changed();
+    callback record(string, string, bool, bool, bool, bool);
+    callback clear-shortcut(string);
+    callback reset-shortcuts();
+    spacing: Theme.gap-l;
+    alignment: start;
+    PageHeader { title: @tr("Keyboard"); subtitle: @tr("Layouts and keyboard shortcuts"); }
+    Card {
+        SectionTitle { text: @tr("Layouts"); }
+        for l[i] in root.layouts: ListRow {
+            title: l.name;
+            subtitle: l.code;
+            if root.layouts.length > 1: Button {
+                text: @tr("Remove");
+                kind: ButtonKind.flat;
+                clicked => { root.remove-layout(i); }
+            }
+        }
+        if root.layouts.length < 4: Caption { text: @tr("Add a layout:"); }
+        if root.layouts.length < 4: Flickable {
+            height: 40px;
+            content-width: add-row.preferred-width;
+            add-row := HorizontalLayout {
+                spacing: 6px;
+                for c in root.catalog: Button {
+                    text: c.name;
+                    clicked => { root.add-layout(c.code); }
+                }
+            }
+        }
+        Caption { text: @tr("Switch layouts with"); }
+        Segmented {
+            items: ["Alt+Shift", "Ctrl+Shift", "Super+Space", "Caps Lock"];
+            current <=> root.switch-mode;
+            selected => { root.modes-changed(); }
+        }
+        Caption { text: @tr("Caps Lock key"); }
+        Segmented {
+            items: [@tr("Normal"), @tr("Extra Ctrl"), @tr("Off")];
+            current <=> root.caps-mode;
+            selected => { root.modes-changed(); }
+        }
+    }
+    Card {
+        HorizontalLayout {
+            SectionTitle { text: @tr("Keyboard shortcuts"); horizontal-stretch: 1; }
+            Button { text: @tr("Reset all"); kind: ButtonKind.flat; clicked => { root.reset-shortcuts(); } }
+        }
+        Caption { text: @tr("Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off."); }
+        capture := FocusScope {
+            height: 0px;
+            key-pressed(ev) => {
+                if root.recording == "" { return reject; }
+                root.record(root.recording, ev.text, ev.modifiers.control, ev.modifiers.alt, ev.modifiers.shift, ev.modifiers.meta);
+                accept
+            }
+        }
+        for sc in root.shortcuts: ListRow {
+            title: Names.action-title(sc.key);
+            Rectangle {
+                width: chip.preferred-width + 24px;
+                height: 30px;
+                border-radius: 8px;
+                background: root.recording == sc.key ? Theme.accent-soft : Theme.surface-2;
+                border-width: 1px;
+                border-color: root.recording == sc.key ? Theme.accent : Theme.border;
+                chip := Text {
+                    text: root.recording == sc.key ? @tr("Press keys…") : sc.combo == "" ? @tr("Off") : sc.combo;
+                    color: sc.combo == "" && root.recording != sc.key ? Theme.text-faint : Theme.text;
+                    font-size: Theme.font-s + 1px;
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.recording = root.recording == sc.key ? "" : sc.key;
+                        capture.focus();
+                    }
+                }
+            }
+        }
+    }
+}
+
 component AboutPage inherits VerticalLayout {
     in property <AboutInfo> info;
     spacing: Theme.gap-l;
@@ -663,6 +795,19 @@ export component SettingsWindow inherits Window {
     in property <string> remote-message;
     in property <bool> remote-busy;
     callback remote-apply();
+    // Keyboard
+    in property <[LayoutItem]> kb-layouts;
+    in property <[LayoutItem]> kb-catalog;
+    in-out property <int> kb-switch;
+    in-out property <int> kb-caps;
+    in property <[ShortcutItem]> kb-shortcuts;
+    in-out property <string> kb-recording;
+    callback kb-add-layout(string);
+    callback kb-remove-layout(int);
+    callback kb-modes-changed();
+    callback kb-record(string, string, bool, bool, bool, bool);
+    callback kb-clear(string);
+    callback kb-reset();
     // About
     in property <AboutInfo> about;
 
@@ -674,6 +819,7 @@ export component SettingsWindow inherits Window {
         { icon: Icons.palette, title: @tr("Appearance") },
         { icon: Icons.desktop, title: @tr("Desktop and dock") },
         { icon: Icons.globe, title: @tr("Language and region") },
+        { icon: Icons.keyboard, title: @tr("Keyboard") },
         { icon: Icons.wifi, title: @tr("Network") },
         { icon: Icons.bluetooth, title: @tr("Bluetooth") },
         { icon: Icons.volume, title: @tr("Sound and power") },
@@ -743,7 +889,21 @@ export component SettingsWindow inherits Window {
                         timezone <=> root.timezone;
                         changed => { root.language-changed(root.language); root.changed(); }
                     }
-                    if root.section == 3: NetworkPage {
+                    if root.section == 3: KeyboardPage {
+                        layouts: root.kb-layouts;
+                        catalog: root.kb-catalog;
+                        switch-mode <=> root.kb-switch;
+                        caps-mode <=> root.kb-caps;
+                        shortcuts: root.kb-shortcuts;
+                        recording <=> root.kb-recording;
+                        add-layout(c) => { root.kb-add-layout(c); }
+                        remove-layout(i) => { root.kb-remove-layout(i); }
+                        modes-changed => { root.kb-modes-changed(); }
+                        record(a, t, c, al, sh, m) => { root.kb-record(a, t, c, al, sh, m); }
+                        clear-shortcut(a) => { root.kb-clear(a); }
+                        reset-shortcuts => { root.kb-reset(); }
+                    }
+                    if root.section == 4: NetworkPage {
                         iface: root.wifi-iface;
                         connected-ssid: root.wifi-ssid;
                         ip: root.wifi-ip;
@@ -755,7 +915,7 @@ export component SettingsWindow inherits Window {
                         scan => { root.wifi-scan(); }
                         connect(ssid, pw) => { root.wifi-connect(ssid, pw); }
                     }
-                    if root.section == 4: BluetoothPage {
+                    if root.section == 5: BluetoothPage {
                         available: root.bt-available;
                         powered <=> root.bt-powered;
                         devices: root.bt-devices;
@@ -766,7 +926,7 @@ export component SettingsWindow inherits Window {
                         connect(m) => { root.bt-connect(m); }
                         disconnect(m) => { root.bt-disconnect(m); }
                     }
-                    if root.section == 5: SoundPowerPage {
+                    if root.section == 6: SoundPowerPage {
                         volume <=> root.volume;
                         muted <=> root.muted;
                         has-audio: root.has-audio;
@@ -778,7 +938,7 @@ export component SettingsWindow inherits Window {
                         mute-changed(v) => { root.mute-changed(v); }
                         brightness-changed(v) => { root.brightness-changed(v); }
                     }
-                    if root.section == 6: RemotePage {
+                    if root.section == 7: RemotePage {
                         ssh <=> root.remote-ssh;
                         ssh-password <=> root.remote-ssh-password;
                         rdp <=> root.remote-rdp;
@@ -788,7 +948,7 @@ export component SettingsWindow inherits Window {
                         busy: root.remote-busy;
                         apply => { root.remote-apply(); }
                     }
-                    if root.section == 7: AboutPage { info: root.about; }
+                    if root.section == 8: AboutPage { info: root.about; }
                 }
             }
         }
