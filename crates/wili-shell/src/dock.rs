@@ -1998,4 +1998,14 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn pin_at_inserts_and_moves() {
+        let mut v: Vec<String> = vec!["wili-launcher".into(), "wili-files".into(), "wili-store".into()];
+        assert!(pin_at(&mut v, "firefox", 2));
+        assert_eq!(v, vec!["wili-launcher", "wili-files", "firefox", "wili-store"]);
+        assert!(pin_at(&mut v, "firefox", 99));
+        assert_eq!(v.last().unwrap(), "firefox");
+        assert!(!pin_at(&mut v, "firefox", 99), "same place: no change");
+    }
 }

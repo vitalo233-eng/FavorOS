@@ -1244,6 +1244,12 @@ impl OverviewLayer {
         self.mode == 1 && self.apps_progress > 0.5 && matches!(self.drag, CardDragState::None)
     }
 
+    /// True while a lifted app hovers outside the grid: the backdrop clears so the dock and the
+    /// desktop underneath are visible.
+    pub fn drag_reveals_desktop(&self) -> bool {
+        matches!(self.app_drag, AppDrag::Dragging { drop: AppDrop::Outside, .. })
+    }
+
     /// True while an app tile is lifted: the compositor routes all pointer input here.
     pub fn is_app_dragging(&self) -> bool {
         matches!(self.app_drag, AppDrag::Dragging { .. })

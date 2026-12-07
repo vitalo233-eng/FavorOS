@@ -528,6 +528,8 @@ pub struct BuiltinShell {
     overview_apps_last_anim_time: Option<Duration>,
     overview_scrim: SolidColorBuffer,
     overview_scrim_key: (i32, i32, u32),
+    /// 1 = normal overview backdrop, → 0.2 while an app dragged from the grid is outside it.
+    overview_reveal: f32,
     overview_thumbs_dirty: bool,
     overview_prev_focus_window: Option<u64>,
     switcher: Option<WindowSwitcherLayer>,
@@ -668,6 +670,7 @@ impl BuiltinShell {
             overview_apps_last_anim_time: None,
             overview_scrim: SolidColorBuffer::new((1, 1), [0.0, 0.0, 0.0, 0.0]),
             overview_scrim_key: (1, 1, 0),
+            overview_reveal: 1.0,
             overview_thumbs_dirty: false,
             overview_prev_focus_window: None,
             switcher: None,
@@ -1570,7 +1573,12 @@ impl BuiltinShell {
         if self.is_overview_visible() {
             let p = self.overview_progress();
             let ap = self.overview_apps_progress();
-            let alpha = (0.72 * p).clamp(0.0, 1.0);
+            let reveal_target = if self.overview.as_ref().is_some_and(OverviewLayer::drag_reveals_desktop) { 0.2 } else { 1.0 };
+            self.overview_reveal += (reveal_target - self.overview_reveal) * 0.3;
+            if (self.overview_reveal - reveal_target).abs() < 0.01 {
+                self.overview_reveal = reveal_target;
+            }
+            let alpha = (0.72 * p * self.overview_reveal).clamp(0.0, 1.0);
             let key = (logical_w as i32, logical_h as i32, (alpha * 1000.0).round() as u32);
             if self.overview_scrim_key != key {
                 self.overview_scrim_key = key;
