@@ -237,7 +237,9 @@ fi
 # Mesa GBM backend: without it GBM (and the GPU renderer of wili-comp) cannot initialise.
 if [[ -d /usr/lib/x86_64-linux-gnu/gbm ]]; then
     mkdir -p "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/gbm"
-    cp -L /usr/lib/x86_64-linux-gnu/gbm/*.so "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/gbm/"
+    # Only Mesa's backend: a build host with the proprietary NVIDIA driver also has
+    # nvidia-drm_gbm.so of *its* driver version, which must not leak into the image.
+    cp -L /usr/lib/x86_64-linux-gnu/gbm/dri_gbm.so "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/gbm/"
     GBM_LIB=/usr/lib/x86_64-linux-gnu/gbm/dri_gbm.so
 fi
 # Audio: PipeWire + WirePlumber + pipewire-pulse (volume in Settings/panel, sound for apps
@@ -418,6 +420,15 @@ for fw_dir in i915 xe amdgpu radeon nvidia rtl_nic rtw88 rtw89 rtlwifi mediatek 
               ath9k_htc ath10k ath11k ath12k brcm cypress rtl_bt qca; do
     if [[ -d "/lib/firmware/${fw_dir}" ]]; then
         cp -a "/lib/firmware/${fw_dir}" "${ROOTFS_DIR}/lib/firmware/"
+    fi
+done
+# GSP firmware of the build host's own NVIDIA driver (e.g. 615.x) is useless with the image's
+# 620-open module and costs >100 MB: keep only the version shipped in EXTRA_DRIVERS.
+for host_nv in "${ROOTFS_DIR}"/lib/firmware/nvidia/[0-9]*.[0-9]*.[0-9]*; do
+    [[ -d "${host_nv}" ]] || continue
+    ver="$(basename "${host_nv}")"
+    if [[ ! -d "${EXTRA_DRIVERS}/lib/firmware/nvidia/${ver}" && ! -d "${EXTRA_DRIVERS}/usr/lib/firmware/nvidia/${ver}" ]]; then
+        rm -rf "${host_nv}"
     fi
 done
 # Official NVIDIA 620-open GSP firmware (required by nvidia.ko 620-open on Turing/Ampere/Ada/Blackwell)
