@@ -50,7 +50,7 @@ cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" -p wili-comp \
     || echo "  ! wili-comp did not build; the image keeps winos-dwm only"
 COMP_BIN="${ROOT_DIR}/target/release/wili-comp"
 # New WiLi apps (Slint): Settings, Firewall, App Store, installer.
-WILI_APPS=(wili-settings wili-firewall wili-store wili-files wili-monitor wili-viewer wili-text wili-calc wili-install)
+WILI_APPS=(wili-settings wili-firewall wili-store wili-files wili-monitor wili-viewer wili-text wili-calc wili-help wili-install)
 cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" $(printf -- '-p %s ' "${WILI_APPS[@]}") \
     || echo "  ! some WiLi apps did not build"
 WILI_APP_BINS=()
@@ -211,7 +211,7 @@ mkdir -p "${ROOTFS_DIR}/usr/share/applications" "${ROOTFS_DIR}/usr/share/icons/h
 cp "${ROOT_DIR}"/config/applications/*.desktop "${ROOTFS_DIR}/usr/share/applications/"
 for pair in files:wili-files settings:wili-settings store:wili-store monitor:wili-monitor \
             firewall:wili-firewall installer:wili-installer terminal:wili-terminal \
-            image-viewer:wili-viewer text-editor:wili-text calculator:wili-calc; do
+            image-viewer:wili-viewer text-editor:wili-text calculator:wili-calc help:wili-help; do
     src="${ROOT_DIR}/crates/wili-ui/ui/apps/${pair%%:*}.svg"
     [[ -f "${src}" ]] && cp "${src}" "${ROOTFS_DIR}/usr/share/icons/hicolor/scalable/apps/${pair##*:}.svg"
 done
