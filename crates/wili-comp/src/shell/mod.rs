@@ -172,9 +172,22 @@ impl<BackendData: Backend> CompositorHandler for WiliState<BackendData> {
 
                     if let Some(buffer_offset) = buffer_offset {
                         if let Some(current_loc) = self.space.element_location(&window) {
-                            self.space.map_element(window, current_loc + buffer_offset, false);
+                            let new_loc = current_loc + buffer_offset;
+                            let id = window.id();
+                            self.space.map_element(window, new_loc, false);
+                            if let Some(entry) = self.wm.window_by_id_mut(id) {
+                                entry.location = new_loc;
+                            }
+                            self.sync_space_stack_order();
                         }
                     }
+                }
+
+                // Run WM placement and resize anchoring after `on_commit_buffer_handler` and
+                // `window.0.on_commit()` so `window.geometry()` reflects the newly committed buffer.
+                self.wm_on_toplevel_commit(&root);
+                if xdg::handle_toplevel_commit(&mut self.space, &mut self.wm, &root).is_some() {
+                    self.sync_space_stack_order();
                 }
             }
         }

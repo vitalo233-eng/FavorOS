@@ -190,6 +190,7 @@ impl<BackendData: Backend + 'static> SessionLockHandler for WiliState<BackendDat
         self.cursor_status = CursorImageStatus::default_named();
 
         let serial = SCOUNTER.next_serial();
+        self.wm_set_active_id(None);
         if let Some(keyboard) = self.seat.get_keyboard() {
             keyboard.unset_grab(self);
             keyboard.set_focus(self, None, serial);

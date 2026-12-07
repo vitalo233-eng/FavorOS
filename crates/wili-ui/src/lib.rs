@@ -21,6 +21,16 @@ pub fn apply_language(code: &str) {
     let _ = slint::select_bundled_translation(code);
 }
 
+/// Call first thing in `main`, before any window exists. WiLi apps draw with Slint's software
+/// renderer: their windows are simple, it repaints only what changed, and it avoids loading the
+/// OpenGL driver (≈100–170 MB of LLVM and driver pages per process). `SLINT_BACKEND` set by the
+/// user still wins.
+pub fn prefer_software_renderer() {
+    if std::env::var_os("SLINT_BACKEND").is_none() {
+        std::env::set_var("SLINT_BACKEND", "winit-software");
+    }
+}
+
 /// Call right after creating the first window component (Slint's context exists only then)
 /// and before showing it: sets the Wayland app id (matches `<app_id>.desktop` for the dock)
 /// and the UI language.

@@ -151,6 +151,7 @@ fn build_ui(settings: &Settings) -> Result<SettingsWindow, slint::PlatformError>
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    wili_ui::prefer_software_renderer();
     let args: Vec<String> = std::env::args().collect();
     if let Some(i) = args.iter().position(|a| a == "--screenshots") {
         let dir = args.get(i + 1).cloned().unwrap_or_else(|| ".".into());

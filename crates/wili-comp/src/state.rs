@@ -1,6 +1,13 @@
 use std::{
     collections::HashMap,
-    os::unix::io::OwnedFd,
+    ffi::OsStr,
+    fs, io,
+    mem::MaybeUninit,
+    os::unix::{
+        ffi::OsStrExt,
+        io::{AsFd, BorrowedFd, OwnedFd},
+    },
+    path::{Path, PathBuf},
     process::Child,
     sync::{atomic::AtomicBool, Arc},
     time::Duration,
@@ -44,8 +51,9 @@ use smithay::{
         calloop::{
             generic::Generic,
             timer::{TimeoutAction, Timer},
-            Interest, LoopHandle, Mode, PostAction,
+            Interest, LoopHandle, Mode, PostAction, RegistrationToken,
         },
+        rustix::fs::inotify,
         wayland_protocols::xdg::decoration::{
             self as xdg_decoration, zv1::server::zxdg_toplevel_decoration_v1::Mode as DecorationMode,
         },
@@ -156,6 +164,7 @@ pub struct WiliState<BackendData: Backend + 'static> {
     pub frame_stats: FrameStats,
     pub ipc: IpcState,
     pub screenshots: ScreenshotQueue,
+    config_reload_timer: Option<RegistrationToken>,
     spawned_children: Vec<Child>,
     dirty: bool,
 
@@ -523,16 +532,17 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         info!(name = %bound_socket_name, "Listening on Wayland socket");
 
         let ipc = IpcState::start(&handle);
-        if let Err(err) = handle.insert_source(
-            Timer::from_duration(Duration::from_millis(500)),
-            |_, _, data: &mut WiliState<BackendData>| {
-                data.poll_config_changes();
-                TimeoutAction::ToDuration(Duration::from_millis(500))
-            },
-        ) {
-            warn!("Failed to register config watcher timer: {err}");
-        }
-        Self::init_core(display, handle, backend_data, bound_socket_name, backend_kind, ipc)
+        let state = Self::init_core(
+            display,
+            handle.clone(),
+            backend_data,
+            bound_socket_name,
+            backend_kind,
+            ipc,
+        );
+        let system_dir = state.wm.config_root().join("system");
+        register_config_inotify_watcher(&handle, system_dir);
+        state
     }
 
     /// Initialize `WiliState` without binding a filesystem Wayland socket or IPC socket,
@@ -678,6 +688,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             frame_stats: FrameStats::new(backend_kind),
             ipc,
             screenshots: ScreenshotQueue::default(),
+            config_reload_timer: None,
             spawned_children: Vec::new(),
             dirty: true,
             space: Space::default(),
@@ -742,9 +753,28 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
     }
 
     pub fn advance_animations(&mut self, now: Duration) -> bool {
-        let cfg = self.poll_config_changes();
-        let anim = self.wm.advance_animations(now);
-        cfg || anim
+        self.wm.advance_animations(now)
+    }
+
+    /// Schedule a debounced (100 ms) one-shot config reload after an inotify event on `system/`.
+    pub fn schedule_config_reload(&mut self) {
+        if let Some(old_token) = self.config_reload_timer.take() {
+            self.handle.remove(old_token);
+        }
+        let timer = Timer::from_duration(CONFIG_RELOAD_DEBOUNCE);
+        match self.handle.insert_source(timer, |_, _, data| {
+            data.config_reload_timer = None;
+            data.poll_config_changes();
+            TimeoutAction::Drop
+        }) {
+            Ok(token) => {
+                self.config_reload_timer = Some(token);
+            }
+            Err(err) => {
+                warn!("Failed to schedule config reload debounce timer: {err}");
+                self.poll_config_changes();
+            }
+        }
     }
 
     /// Poll `wili.toml`, `input.conf`, and `shortcuts.conf` for changes and apply them live.
@@ -1916,4 +1946,170 @@ pub trait Backend {
         Err("VRR is not supported on this backend".to_string())
     }
     fn apply_pointer_config(&mut self, _cfg: &wili_config::Pointer) {}
+}
+
+/// One-shot debounce delay after an inotify event on `<config_root>/system/`.
+const CONFIG_RELOAD_DEBOUNCE: Duration = Duration::from_millis(100);
+
+fn is_watched_config_file(name: &OsStr) -> bool {
+    matches!(
+        name.to_str(),
+        Some("wili.toml" | "input.conf" | "shortcuts.conf")
+    )
+}
+
+/// Non-blocking inotify watcher on the `system/` config directory (zero idle wakeups).
+pub struct ConfigInotifyWatcher {
+    fd: OwnedFd,
+}
+
+impl ConfigInotifyWatcher {
+    pub fn new(system_dir: &Path) -> io::Result<Self> {
+        if !system_dir.exists() {
+            fs::create_dir_all(system_dir)?;
+        }
+        let fd = inotify::init(inotify::CreateFlags::NONBLOCK | inotify::CreateFlags::CLOEXEC)
+            .map_err(io::Error::from)?;
+        let flags = inotify::WatchFlags::CLOSE_WRITE
+            | inotify::WatchFlags::MOVED_TO
+            | inotify::WatchFlags::CREATE
+            | inotify::WatchFlags::MODIFY
+            | inotify::WatchFlags::DELETE
+            | inotify::WatchFlags::ATTRIB;
+        inotify::add_watch(&fd, system_dir, flags).map_err(io::Error::from)?;
+        Ok(Self { fd })
+    }
+
+    /// Drain all queued inotify events and return `true` if any watched config file changed.
+    pub fn drain_relevant(&self) -> io::Result<bool> {
+        let mut buf = [MaybeUninit::<u8>::uninit(); 4096];
+        let mut reader = inotify::Reader::new(&self.fd, &mut buf);
+        let mut relevant = false;
+
+        loop {
+            match reader.next() {
+                Ok(entry) => {
+                    let flags = entry.events();
+                    if flags.intersects(
+                        inotify::ReadFlags::QUEUE_OVERFLOW
+                            | inotify::ReadFlags::DELETE_SELF
+                            | inotify::ReadFlags::MOVE_SELF
+                            | inotify::ReadFlags::IGNORED,
+                    ) {
+                        relevant = true;
+                        continue;
+                    }
+                    if let Some(c_name) = entry.file_name() {
+                        if is_watched_config_file(OsStr::from_bytes(c_name.to_bytes())) {
+                            relevant = true;
+                        }
+                    }
+                }
+                Err(err) => {
+                    let io_err = io::Error::from(err);
+                    if io_err.kind() == io::ErrorKind::WouldBlock {
+                        return Ok(relevant);
+                    }
+                    if io_err.kind() == io::ErrorKind::Interrupted {
+                        continue;
+                    }
+                    return Err(io_err);
+                }
+            }
+        }
+    }
+}
+
+impl AsFd for ConfigInotifyWatcher {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.fd.as_fd()
+    }
+}
+
+fn register_config_inotify_watcher<BackendData: Backend + 'static>(
+    handle: &LoopHandle<'static, WiliState<BackendData>>,
+    system_dir: PathBuf,
+) {
+    match ConfigInotifyWatcher::new(&system_dir) {
+        Ok(watcher) => {
+            info!(dir = %system_dir.display(), "Watching system config directory via inotify");
+            let source = Generic::new(watcher, Interest::READ, Mode::Level);
+            if let Err(err) = handle.insert_source(source, |_, watcher, data| {
+                match watcher.drain_relevant() {
+                    Ok(true) => data.schedule_config_reload(),
+                    Ok(false) => {}
+                    Err(err) => {
+                        warn!(%err, "Error reading config inotify events; removing watcher");
+                        return Ok(PostAction::Remove);
+                    }
+                }
+                Ok(PostAction::Continue)
+            }) {
+                warn!(dir = %system_dir.display(), %err, "Failed to register config inotify source");
+            }
+        }
+        Err(err) => {
+            warn!(
+                dir = %system_dir.display(),
+                %err,
+                "Failed to initialize inotify on system config directory"
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static WATCH_TEST_ID: AtomicU64 = AtomicU64::new(0);
+
+    struct TestDir(PathBuf);
+
+    impl TestDir {
+        fn new(label: &str) -> Self {
+            let n = WATCH_TEST_ID.fetch_add(1, Ordering::Relaxed);
+            let path = std::env::temp_dir().join(format!(
+                "wili-comp-cfg-watch-{label}-{}-{n}",
+                std::process::id()
+            ));
+            fs::create_dir_all(&path).expect("create temp dir");
+            Self(path)
+        }
+    }
+
+    impl Drop for TestDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn config_inotify_detects_atomic_rename_and_direct_writes() {
+        let dir = TestDir::new("atomic");
+        let sys = dir.0.join("system");
+        let watcher = ConfigInotifyWatcher::new(&sys).expect("init config inotify watcher");
+
+        // Unrelated file writes are ignored.
+        fs::write(sys.join("unrelated.tmp"), b"ignored").expect("write unrelated");
+        assert!(!watcher.drain_relevant().expect("drain unrelated"));
+
+        // Atomic rename of wili.toml triggers reload.
+        let tmp = sys.join("wili.toml.tmp");
+        let target = sys.join("wili.toml");
+        fs::write(&tmp, b"[appearance]\ndark = false\n").expect("write tmp");
+        fs::rename(&tmp, &target).expect("atomic rename");
+        assert!(watcher.drain_relevant().expect("drain wili.toml rename"));
+
+        // No spurious second trigger when idle.
+        assert!(!watcher.drain_relevant().expect("drain idle"));
+
+        // Direct writes to input.conf and shortcuts.conf also trigger reload.
+        fs::write(sys.join("input.conf"), b"layouts = us,ru\n").expect("write input.conf");
+        assert!(watcher.drain_relevant().expect("drain input.conf"));
+
+        fs::write(sys.join("shortcuts.conf"), b"terminal = Ctrl+Alt+T\n").expect("write shortcuts.conf");
+        assert!(watcher.drain_relevant().expect("drain shortcuts.conf"));
+    }
 }

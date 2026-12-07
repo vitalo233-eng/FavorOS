@@ -28,7 +28,45 @@
    и удерживает `keyboard.enter`.
 
 ## Отчёт исполнителя
-(допиши сюда)
+
+### Что сделано
+
+1. **Единый порядок окон для отрисовки и ввода (`crates/wili-comp/src/wm/mod.rs`, `src/input_handler.rs`, `src/shell/mod.rs`, `src/shell/element.rs`, `src/shell/xdg.rs`, `src/winit.rs`):**
+   - Введены `wm_window_transform`, `wm_surface_under` и `wm_window_under`, обходящие `wm.windows.iter().rev()` для активного рабочего стола в том же порядке и с теми же визуальными координатами/анимациями и смещением перелистывания столов (`slide_offsets`), что и `render::output_elements`. Окна других рабочих столов, свёрнутые, закрытые и неразмещённые окна исключаются.
+   - Все вызовы `self.space.element_under(...)` в `input_handler.rs` заменены на единый hit-test по стеку WM; `wm_resize_edge_under` также учитывает `FullscreenSurface`, слои `Overlay`/`Top`, смещение рабочего стола и анимации.
+   - Добавлен `sync_space_stack_order()`, синхронизирующий порядок элементов в `Space` с `wm.windows` без `activate = true` после любых операций размещения/перемещения/переключения рабочих столов.
+   - Исправлен порядок обработки commit в `CompositorHandler::commit`: `wm_on_toplevel_commit` и `xdg::handle_toplevel_commit` теперь вызываются после `on_commit_buffer_handler` и `window.0.on_commit()` (а не в `add_post_commit_hook`, который в Smithay срабатывает до `CompositorHandler::commit`), благодаря чему новое окно сразу получает реальную геометрию и корректное каскадное размещение на первом же кадре.
+
+2. **Синхронизация фокуса клавиатуры, `xdg_toplevel::State::Activated` и IPC `active` (`crates/wili-comp/src/wm/mod.rs`, `src/input_handler.rs`, `src/shell/grabs.rs`, `src/protocols/layer_shell.rs`, `src/protocols/session_lock.rs`):**
+   - Убраны все вызовы `space.map_element(..., true)` / `space.raise_element(..., true)`, которые сбрасывали `Activated` на других окнах в обход `WmState`.
+   - `wm_set_active_id` всегда согласует состояние `Activated` на всех окнах (отправляя `configure` только при реальном изменении состояния); при переводе фокуса на layer-surface или session-lock вызывается `wm_set_active_id(None)`.
+   - После первичного размещения в `wm_on_toplevel_commit` активное окно сохраняет `Activated` и фокус клавиатуры, а обновление фокуса указателя планируется асинхронно через `schedule_pointer_focus_refresh` (`handle.insert_idle`).
+
+3. **Первый клик по неактивному окну (`crates/wili-comp/src/input_handler.rs`):**
+   - В `on_pointer_button` при нажатии сначала обновляется фокус клавиатуры и стек окон (`update_keyboard_focus`), затем при необходимости синхронизируется фокус указателя (`wl_pointer.enter`) на поверхность под курсором, и сразу отправляется `pointer.button(...)` со строго возрастающими serial, поэтому первый же клик и активирует окно, и доходит до клиента.
+
+4. **Клиентские `xdg_toplevel.move`/`resize` и snap с предпросмотром (`crates/wili-comp/src/shell/grabs.rs`, `src/shell/xdg.rs`, `src/wm/mod.rs`):**
+   - Устранён deadlock в `PointerMoveSurfaceGrab::motion`: вместо `work_area_for_pointer()` (который пытался повторно захватить мьютекс `self.pointer` внутри grab) используется `work_area_for_point(event.location)`; `work_area_for_window` также переведён на вычисление без блокировки указателя.
+   - При старте `install_pointer_move_grab`/`install_pointer_resize_grab` окно фокусируется и сбрасывается активная анимация (`entry.anim = None`); по отпускании кнопки выполняется привязка (`wm_snap_window`), grab снимается через `unset_grab(..., false)` и фокус указателя обновляется по актуальному `surface_under(pos)`.
+
+5. **Интеграционный тест (`crates/wili-comp/tests/input_focus_integration.rs`):**
+   - Добавлен headless-набор из 4 тестов на реальном Wayland-сокете и `MockInputBackend`:
+     - `overlapping_windows_top_gets_pointer_and_new_window_keeps_keyboard_focus` (включая проверку сохранения `wl_keyboard.enter` + `Activated` после коммитов и рассинхронизации `Space` — ввод в зоне перекрытия уходит верхнему окну B);
+     - `first_click_on_inactive_window_activates_and_delivers_button`;
+     - `workspace_isolation_prevents_other_workspace_windows_from_catching_input`;
+     - `client_initiated_xdg_toplevel_move_drags_and_snaps_with_preview`.
+
+6. **Замена 500 мс polling-таймера конфигов на inotify (`crates/wili-comp/src/state.rs`, `src/input_handler.rs`):**
+   - Удалён периодический `Timer::from_duration(500ms)` из `WiliState::init` и вызовы `poll_config_changes()` из `advance_animations` и `keyboard_key_to_action`.
+   - Реализован `ConfigInotifyWatcher` на базе `rustix::fs::inotify` (`IN_NONBLOCK | IN_CLOEXEC`, отслеживание каталога `<config_root>/system/` с маской `CLOSE_WRITE | MOVED_TO | CREATE | MODIFY | DELETE | ATTRIB`, корректно ловящей атомарные rename), зарегистрированный как источник calloop `Generic` с одноразовым таймером-дебаунсом 100 мс (`schedule_config_reload`). `wili_config::Watcher` не изменялся.
+   - Добавлен unit-тест `state::tests::config_inotify_detects_atomic_rename_and_direct_writes`.
+
+### Проверка
+
+- `cargo test --offline -p wili-comp`: **66 passed, 0 failed** (57 unit-тестов библиотеки, 3 `wili-ctl`, 4 `input_focus_integration`, 2 `protocols_integration`).
+- `cargo clippy --offline -p wili-comp --all-targets`: 0 предупреждений в `wili-comp` (только предустановленное предупреждение манифеста про `wili-wallpaper`).
+- `cargo build --offline -p wili-comp`: успешная сборка без предупреждений в `wili-comp`.
+- Новых зависимостей в `Cargo.toml` не добавлялось; изменения ограничены `crates/wili-comp/` и данным файлом задания.
 
 ## Замечание проверки 05
 6. **Таймер 500 мс** в `state.rs` для слежения за `wili.toml`/`input.conf`/`shortcuts.conf`

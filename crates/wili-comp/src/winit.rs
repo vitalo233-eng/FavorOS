@@ -272,6 +272,8 @@ pub fn run_winit(socket_name: &str, exec_cmd: Option<String>) {
                 }
                 state.session_lock.reconfigure_output(&output_for_events);
                 crate::shell::fixup_positions(&mut state.space, state.pointer.current_location());
+                state.wm.sync_locations_from_space(&state.space);
+                state.sync_space_stack_order();
                 state.backend_data.full_redraw = 4;
                 state.mark_dirty();
             }

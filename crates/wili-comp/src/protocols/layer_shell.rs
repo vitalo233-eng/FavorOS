@@ -229,6 +229,7 @@ pub fn on_layer_surface_commit<BackendData: Backend + 'static>(
             {
                 if let Some(keyboard) = state.seat.get_keyboard() {
                     if !keyboard.is_grabbed() {
+                        state.wm_set_active_id(None);
                         keyboard.set_focus(state, Some(layer.into()), SCOUNTER.next_serial());
                     }
                 }
@@ -333,6 +334,7 @@ impl<BackendData: Backend + 'static> WlrLayerShellHandler for WiliState<BackendD
             if had_focus && !self.session_lock.is_locked() {
                 if let Some(next_layer) = exclusive_keyboard_layer(self) {
                     if let Some(keyboard) = self.seat.get_keyboard() {
+                        self.wm_set_active_id(None);
                         keyboard.set_focus(self, Some(next_layer.into()), SCOUNTER.next_serial());
                     }
                 } else {

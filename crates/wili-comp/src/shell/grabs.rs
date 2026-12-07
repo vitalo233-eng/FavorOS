@@ -12,7 +12,7 @@ use smithay::{
         touch::{GrabStartData as TouchGrabStartData, TouchGrab},
     },
     reexports::wayland_protocols::xdg::shell::server::xdg_toplevel,
-    utils::{IsAlive, Logical, Point, Serial, Size},
+    utils::{IsAlive, Logical, Point, Serial, Size, SERIAL_COUNTER as SCOUNTER},
     wayland::{compositor::with_states, shell::xdg::SurfaceCachedState},
 };
 
@@ -63,13 +63,14 @@ impl<BackendData: Backend + 'static> PointerGrab<WiliState<BackendData>>
 
         let new_location = (self.initial_window_location.to_f64() + delta).to_i32_round();
 
-        data.space.map_element(self.window.clone(), new_location, true);
+        data.space.map_element(self.window.clone(), new_location, false);
         if let Some(entry) = data.wm.window_by_id_mut(self.window.id()) {
             entry.location = new_location;
         }
+        data.sync_space_stack_order();
 
         // Update translucent snap-zone preview while dragging near output edges/corners.
-        let work_area = data.work_area_for_pointer();
+        let work_area = data.work_area_for_point(event.location);
         let zone = detect_snap_zone(event.location, work_area);
         let animate = data.wm.animations_enabled();
         data.wm.snap_preview.set_zone(zone, work_area, animate);
@@ -100,11 +101,24 @@ impl<BackendData: Backend + 'static> PointerGrab<WiliState<BackendData>>
             data.wm.snap_preview.clear(animate);
             data.wm.cursor_override = None;
 
-            handle.unset_grab(self, data, event.serial, event.time, true);
+            handle.unset_grab(self, data, event.serial, event.time, false);
 
             if let Some(zone) = pending_zone {
                 let _ = data.wm_snap_window(self.window.id(), zone);
             }
+
+            let pos = handle.current_location();
+            let under = data.surface_under(pos);
+            handle.motion(
+                data,
+                under,
+                &MotionEvent {
+                    location: pos,
+                    serial: SCOUNTER.next_serial(),
+                    time: event.time,
+                },
+            );
+            handle.frame(data);
             data.mark_dirty();
         }
     }
@@ -262,10 +276,11 @@ impl<BackendData: Backend> TouchGrab<WiliState<BackendData>> for TouchMoveSurfac
 
         let delta = event.location - self.start_data.location;
         let new_location = (self.initial_window_location.to_f64() + delta).to_i32_round();
-        data.space.map_element(self.window.clone(), new_location, true);
+        data.space.map_element(self.window.clone(), new_location, false);
         if let Some(entry) = data.wm.window_by_id_mut(self.window.id()) {
             entry.location = new_location;
         }
+        data.sync_space_stack_order();
         data.mark_dirty();
     }
 
@@ -465,52 +480,64 @@ impl<BackendData: Backend> PointerGrab<WiliState<BackendData>>
         handle.button(data, event);
         if handle.current_pressed().is_empty() {
             data.wm.cursor_override = None;
-            handle.unset_grab(self, data, event.serial, event.time, true);
+            handle.unset_grab(self, data, event.serial, event.time, false);
 
-            if !self.window.alive() {
-                return;
-            }
-
-            let client_size = client_size_for_frame(&self.window, self.last_window_size);
-            match &self.window.0.underlying_surface() {
-                WindowSurface::Wayland(xdg) => {
-                    xdg.with_pending_state(|state| {
-                        state.states.unset(xdg_toplevel::State::Resizing);
-                        state.size = Some(client_size);
-                    });
-                    xdg.send_pending_configure();
-                    if self.edges.intersects(ResizeEdge::TOP_LEFT) {
-                        if let Some(mut location) = data.space.element_location(&self.window) {
-                            let geometry = self.window.geometry();
-                            if self.edges.intersects(ResizeEdge::LEFT) {
-                                location.x = self.initial_window_location.x
-                                    + (self.initial_window_size.w - geometry.size.w);
-                            }
-                            if self.edges.intersects(ResizeEdge::TOP) {
-                                location.y = self.initial_window_location.y
-                                    + (self.initial_window_size.h - geometry.size.h);
-                            }
-                            data.space.map_element(self.window.clone(), location, true);
-                            if let Some(entry) = data.wm.window_by_id_mut(self.window.id()) {
-                                entry.location = location;
+            if self.window.alive() {
+                let client_size = client_size_for_frame(&self.window, self.last_window_size);
+                match &self.window.0.underlying_surface() {
+                    WindowSurface::Wayland(xdg) => {
+                        xdg.with_pending_state(|state| {
+                            state.states.unset(xdg_toplevel::State::Resizing);
+                            state.size = Some(client_size);
+                        });
+                        xdg.send_pending_configure();
+                        if self.edges.intersects(ResizeEdge::TOP_LEFT) {
+                            if let Some(mut location) = data.space.element_location(&self.window) {
+                                let geometry = self.window.geometry();
+                                if self.edges.intersects(ResizeEdge::LEFT) {
+                                    location.x = self.initial_window_location.x
+                                        + (self.initial_window_size.w - geometry.size.w);
+                                }
+                                if self.edges.intersects(ResizeEdge::TOP) {
+                                    location.y = self.initial_window_location.y
+                                        + (self.initial_window_size.h - geometry.size.h);
+                                }
+                                data.space.map_element(self.window.clone(), location, false);
+                                if let Some(entry) = data.wm.window_by_id_mut(self.window.id()) {
+                                    entry.location = location;
+                                }
+                                data.sync_space_stack_order();
                             }
                         }
-                    }
 
-                    if let Some(surface) = self.window.wl_surface() {
-                        with_states(&surface, |states| {
-                            if let Some(cell) = states.data_map.get::<RefCell<SurfaceData>>() {
-                                let mut sdata = cell.borrow_mut();
-                                if let ResizeState::Resizing(resize_data) = sdata.resize_state {
-                                    sdata.resize_state =
-                                        ResizeState::WaitingForFinalAck(resize_data, event.serial);
+                        if let Some(surface) = self.window.wl_surface() {
+                            with_states(&surface, |states| {
+                                if let Some(cell) = states.data_map.get::<RefCell<SurfaceData>>() {
+                                    let mut sdata = cell.borrow_mut();
+                                    if let ResizeState::Resizing(resize_data) = sdata.resize_state {
+                                        sdata.resize_state =
+                                            ResizeState::WaitingForFinalAck(resize_data, event.serial);
+                                    }
                                 }
-                            }
-                        });
+                            });
+                        }
                     }
-                    data.mark_dirty();
                 }
             }
+
+            let pos = handle.current_location();
+            let under = data.surface_under(pos);
+            handle.motion(
+                data,
+                under,
+                &MotionEvent {
+                    location: pos,
+                    serial: SCOUNTER.next_serial(),
+                    time: event.time,
+                },
+            );
+            handle.frame(data);
+            data.mark_dirty();
         }
     }
 
@@ -671,10 +698,11 @@ impl<BackendData: Backend> TouchGrab<WiliState<BackendData>> for TouchResizeSurf
                             location.y =
                                 self.initial_window_location.y + (self.initial_window_size.h - geometry.size.h);
                         }
-                        data.space.map_element(self.window.clone(), location, true);
+                        data.space.map_element(self.window.clone(), location, false);
                         if let Some(entry) = data.wm.window_by_id_mut(self.window.id()) {
                             entry.location = location;
                         }
+                        data.sync_space_stack_order();
                     }
                 }
 

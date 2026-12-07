@@ -216,6 +216,7 @@ fn summary(plan: &InstallPlan, raid_key: &str) -> Vec<SummaryLine> {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    wili_ui::prefer_software_renderer();
     let args: Vec<String> = std::env::args().collect();
     let demo = args.iter().any(|a| a == "--demo") || !wili_install::storage::is_live_winos_environment();
     let shots = args.iter().position(|a| a == "--screenshots").map(|i| args.get(i + 1).cloned().unwrap_or_else(|| ".".into()));

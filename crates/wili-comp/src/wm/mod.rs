@@ -9,7 +9,7 @@ use std::{
 
 use smithay::{
     backend::renderer::element::Id,
-    desktop::{space::SpaceElement, Space},
+    desktop::{layer_map_for_output, space::SpaceElement, Space, WindowSurfaceType},
     input::pointer::CursorIcon,
     output::Output,
     reexports::{
@@ -17,6 +17,7 @@ use smithay::{
         wayland_server::{protocol::{wl_output, wl_surface::WlSurface}, Resource},
     },
     utils::{IsAlive, Logical, Point, Rectangle, Size, SERIAL_COUNTER as SCOUNTER},
+    wayland::{seat::WaylandFocus, shell::wlr_layer::Layer as WlrLayer},
 };
 use wili_config::{Settings, Watcher};
 use wili_input::{InputConfig, Shortcuts};
@@ -27,10 +28,11 @@ use crate::{
         WindowVisualTransform, WINDOW_OPEN_CLOSE_DURATION,
     },
     decorations::HEADER_BAR_HEIGHT,
+    focus::PointerFocusTarget,
     protocols::xdg_extras::{
         read_surface_content_type, read_surface_icon, ContentTypeHint, ToplevelIconInfo,
     },
-    shell::{FullscreenSurface, WindowElement},
+    shell::{FullscreenSurface, Ssd, WindowElement},
     state::{Backend, WiliState},
 };
 
@@ -507,12 +509,31 @@ pub fn client_size_for_frame(window: &WindowElement, frame_size: Size<i32, Logic
     Size::from((frame_size.w.max(1), (frame_size.h - header_h).max(1)))
 }
 
+impl<BackendData: Backend> WiliState<BackendData> {
+    /// Keep `self.space` stacking order identical to `self.wm.windows` for the active workspace
+    /// without mutating `Activated` state (which is owned exclusively by `wm_set_active_id`).
+    pub fn sync_space_stack_order(&mut self) {
+        let active_ws = self.wm.workspaces.active();
+        let ordered: Vec<WindowElement> = self
+            .wm
+            .windows
+            .iter()
+            .filter(|w| w.workspace == active_ws && !w.minimized && w.window.alive())
+            .map(|w| w.window.clone())
+            .collect();
+        for window in ordered {
+            self.space.raise_element(&window, false);
+        }
+    }
+}
+
 /// High-level WM actions implemented on `WiliState`.
 impl<BackendData: Backend + 'static> WiliState<BackendData> {
-    pub fn work_area_for_pointer(&self) -> Rectangle<i32, Logical> {
+    /// Non-exclusive work area for the output containing `pos` (safe to call inside pointer grabs).
+    pub fn work_area_for_point(&self, pos: Point<f64, Logical>) -> Rectangle<i32, Logical> {
         let output = self
             .space
-            .output_under(self.pointer.current_location())
+            .output_under(pos)
             .next()
             .or_else(|| self.space.outputs().next())
             .cloned();
@@ -521,17 +542,168 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             .unwrap_or_else(|| Rectangle::from_size((1280, 800).into()))
     }
 
+    pub fn work_area_for_pointer(&self) -> Rectangle<i32, Logical> {
+        self.work_area_for_point(self.pointer.current_location())
+    }
+
+    /// Non-exclusive work area for `window` without locking the pointer mutex (safe inside grabs).
     pub fn work_area_for_window(&self, window: &WindowElement) -> Rectangle<i32, Logical> {
+        let center_output = self.wm.window_by_id(window.id()).and_then(|entry| {
+            let loc = self.space.element_location(window).unwrap_or(entry.location);
+            let size = window.geometry().size;
+            let center = Point::<f64, Logical>::from((
+                loc.x as f64 + size.w as f64 * 0.5,
+                loc.y as f64 + size.h as f64 * 0.5,
+            ));
+            self.space.output_under(center).next().cloned()
+        });
         let output = self
             .space
             .outputs_for_element(window)
             .first()
             .cloned()
-            .or_else(|| self.space.output_under(self.pointer.current_location()).next().cloned())
+            .or(center_output)
             .or_else(|| self.space.outputs().next().cloned());
         output
             .map(|o| output_work_area(&self.space, &o))
             .unwrap_or_else(|| Rectangle::from_size((1280, 800).into()))
+    }
+
+    /// Schedule a deadlock-free pointer focus refresh on the next idle dispatch.
+    pub fn schedule_pointer_focus_refresh(&self) {
+        self.handle.insert_idle(|state| {
+            state.refresh_pointer_focus();
+        });
+    }
+
+    /// Compute the visual transform for `entry`, matching `render::output_elements`.
+    pub fn wm_window_transform(&self, entry: &WmWindow) -> WindowVisualTransform {
+        let mut transform = entry.visual_transform();
+        if entry.anim.is_none() {
+            if let Some(live_loc) = self.space.element_location(&entry.window) {
+                transform.rect.loc = live_loc.to_f64();
+            }
+        }
+        transform
+    }
+
+    /// Hit-test visible windows on the active workspace in the exact top-to-bottom render order,
+    /// accounting for workspace slide offsets, window animations, SSD titlebars, and popups.
+    pub fn wm_surface_under(
+        &self,
+        pos: Point<f64, Logical>,
+        output_geo: Rectangle<i32, Logical>,
+    ) -> Option<(u64, WindowElement, PointerFocusTarget, Point<f64, Logical>)> {
+        let active_ws = self.wm.workspaces.active();
+        let slide_dx = self
+            .wm
+            .workspaces
+            .slide_offsets(output_geo.size.w as f64)
+            .and_then(|(_, _, to_ws, to_dx)| (to_ws == active_ws).then_some(to_dx))
+            .unwrap_or(0.0);
+
+        for entry in self.wm.windows.iter().rev() {
+            if entry.workspace != active_ws || entry.minimized || !entry.window.alive() {
+                continue;
+            }
+            if !entry.placed && entry.window.geometry().size.w <= 0 {
+                continue;
+            }
+
+            let window_geo = SpaceElement::geometry(&entry.window.0);
+            if window_geo.size.w <= 0 || window_geo.size.h <= 0 {
+                continue;
+            }
+
+            let transform = self.wm_window_transform(entry);
+
+            let is_ssd = entry.window.is_ssd();
+            let header_h = if is_ssd { HEADER_BAR_HEIGHT } else { 0 };
+            let base_w = window_geo.size.w.max(1) as f64;
+            let base_h = (window_geo.size.h + header_h).max(1) as f64;
+
+            let vis_x = transform.rect.loc.x + slide_dx;
+            let vis_y = transform.rect.loc.y;
+            let vis_w = transform.rect.size.w.max(1.0);
+            let vis_h = transform.rect.size.h.max(1.0);
+            let sx = vis_w / base_w;
+            let sy = vis_h / base_h;
+            let vis_header_h = header_h as f64 * sy;
+
+            // 1. Unclipped popups above the window (matching render.rs `include_popups`).
+            if slide_dx.abs() < 0.5 {
+                let client_origin =
+                    Point::from((vis_x, vis_y + vis_header_h)) - window_geo.loc.to_f64();
+                if let Some((popup_surf, surf_loc)) = entry.window.0.surface_under(
+                    pos - client_origin,
+                    WindowSurfaceType::POPUP | WindowSurfaceType::SUBSURFACE,
+                ) {
+                    return Some((
+                        entry.id,
+                        entry.window.clone(),
+                        PointerFocusTarget::WlSurface(popup_surf),
+                        client_origin + surf_loc.to_f64(),
+                    ));
+                }
+            }
+
+            // 2. Server-side WiLi headerbar.
+            if is_ssd
+                && vis_header_h >= 1.0
+                && pos.x >= vis_x
+                && pos.x < vis_x + vis_w
+                && pos.y >= vis_y
+                && pos.y < vis_y + vis_header_h
+            {
+                let local_x = (pos.x - vis_x) / sx;
+                let local_y = (pos.y - vis_y) / sy;
+                let origin = Point::from((pos.x - local_x, pos.y - local_y));
+                return Some((
+                    entry.id,
+                    entry.window.clone(),
+                    PointerFocusTarget::Ssd(Ssd(entry.window.clone())),
+                    origin,
+                ));
+            }
+
+            // 3. Cropped client toplevel/subsurface inside the rendered frame rect.
+            if pos.x >= vis_x
+                && pos.x < vis_x + vis_w
+                && pos.y >= vis_y + vis_header_h
+                && pos.y < vis_y + vis_h
+            {
+                let unscaled_x = (pos.x - vis_x) / sx + window_geo.loc.x as f64;
+                let unscaled_y = (pos.y - (vis_y + vis_header_h)) / sy + window_geo.loc.y as f64;
+                if let Some((surf, surf_loc)) = entry.window.0.surface_under(
+                    (unscaled_x, unscaled_y),
+                    WindowSurfaceType::TOPLEVEL | WindowSurfaceType::SUBSURFACE,
+                ) {
+                    let origin = Point::from((
+                        pos.x - (unscaled_x - surf_loc.x as f64),
+                        pos.y - (unscaled_y - surf_loc.y as f64),
+                    ));
+                    return Some((
+                        entry.id,
+                        entry.window.clone(),
+                        PointerFocusTarget::WlSurface(surf),
+                        origin,
+                    ));
+                }
+            }
+        }
+        None
+    }
+
+    /// Return `(window_id, window)` for the topmost active-workspace window under `pos`.
+    pub fn wm_window_under(&self, pos: Point<f64, Logical>) -> Option<(u64, WindowElement)> {
+        let output = self.space.outputs().find(|o| {
+            self.space
+                .output_geometry(o)
+                .is_some_and(|geometry| geometry.contains(pos.to_i32_round()))
+        })?;
+        let output_geo = self.space.output_geometry(output)?;
+        self.wm_surface_under(pos, output_geo)
+            .map(|(id, window, _, _)| (id, window))
     }
 
     /// Register a newly created toplevel window on the active workspace.
@@ -651,11 +823,27 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             }
 
             if workspace == self.wm.workspaces.active() {
-                self.space.map_element(window, loc, false);
+                self.space.map_element(window.clone(), loc, false);
+                self.sync_space_stack_order();
             }
             if is_modal {
                 self.wm_ensure_modal_stacking(id);
             }
+            // Keep keyboard focus and Activated state intact for newly placed active windows.
+            if self.wm.active_window_id == Some(id) && !self.session_lock.is_locked() {
+                self.wm_set_active_id(Some(id));
+                if let Some(keyboard) = self.seat.get_keyboard() {
+                    if !keyboard.is_grabbed() {
+                        let focused_same = keyboard
+                            .current_focus()
+                            .is_some_and(|f| f.wl_surface().as_deref() == Some(surface));
+                        if !focused_same {
+                            keyboard.set_focus(self, Some(window.into()), SCOUNTER.next_serial());
+                        }
+                    }
+                }
+            }
+            self.schedule_pointer_focus_refresh();
             self.mark_dirty();
         }
 
@@ -674,11 +862,12 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
     /// Ensure a modal dialog `modal_id` stays stacked above its parent window.
     pub fn wm_ensure_modal_stacking(&mut self, modal_id: u64) {
-        let Some(modal_win) = self.wm.window_by_id(modal_id).map(|w| w.window.clone()) else {
+        if self.wm.window_by_id(modal_id).is_none() {
             return;
-        };
+        }
         self.wm.raise_in_stack(modal_id);
-        self.space.raise_element(&modal_win, true);
+        self.sync_space_stack_order();
+        self.schedule_pointer_focus_refresh();
         self.mark_dirty();
     }
 
@@ -797,6 +986,8 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 }
             }
         }
+        self.sync_space_stack_order();
+        self.schedule_pointer_focus_refresh();
         self.mark_dirty();
     }
 
@@ -872,6 +1063,8 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 self.space.map_element(window, target.loc, false);
             }
         }
+        self.sync_space_stack_order();
+        self.schedule_pointer_focus_refresh();
         self.mark_dirty();
     }
 
@@ -952,9 +1145,6 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         // If `id` has an active modal child dialog, keep the modal stacked above it and focus it.
         let target_id = if let Some(modal_id) = self.topmost_modal_child(id) {
             self.wm.raise_in_stack(id);
-            if let Some(parent_win) = self.wm.window_by_id(id).map(|w| w.window.clone()) {
-                self.space.raise_element(&parent_win, true);
-            }
             modal_id
         } else {
             id
@@ -985,7 +1175,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
 
         self.wm.raise_in_stack(target_id);
-        self.space.raise_element(&window, true);
+        self.sync_space_stack_order();
         self.wm_set_active_id(Some(target_id));
 
         if let Some(keyboard) = self.seat.get_keyboard() {
@@ -993,6 +1183,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 keyboard.set_focus(self, Some(window.into()), SCOUNTER.next_serial());
             }
         }
+        self.schedule_pointer_focus_refresh();
         self.mark_dirty();
         Ok(())
     }
@@ -1009,15 +1200,14 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     keyboard.set_focus(self, None, SCOUNTER.next_serial());
                 }
             }
+            self.schedule_pointer_focus_refresh();
             self.mark_dirty();
         }
     }
 
     /// Synchronize xdg_toplevel `Activated` state across all windows and update `active_window_id`.
     pub fn wm_set_active_id(&mut self, new_active: Option<u64>) {
-        if self.wm.active_window_id == new_active {
-            return;
-        }
+        let changed = self.wm.active_window_id != new_active;
         self.wm.active_window_id = new_active;
         for win in &self.wm.windows {
             let activated = Some(win.id) == new_active;
@@ -1029,13 +1219,15 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 }
             }
         }
-        self.sync_foreign_toplevels();
-        if let Some(id) = new_active {
-            crate::ipc::broadcast_event(self, &format!("focus {id}"));
-        } else {
-            crate::ipc::broadcast_event(self, "focus 0");
+        if changed {
+            self.sync_foreign_toplevels();
+            if let Some(id) = new_active {
+                crate::ipc::broadcast_event(self, &format!("focus {id}"));
+            } else {
+                crate::ipc::broadcast_event(self, "focus 0");
+            }
+            self.mark_dirty();
         }
-        self.mark_dirty();
     }
 
     /// Cycle keyboard focus across non-minimized windows on the active workspace (Alt+Tab).
@@ -1116,6 +1308,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         self.wm_focus_top_on_active_workspace();
         self.sync_idle_inhibitors();
         self.sync_foreign_toplevels();
+        self.schedule_pointer_focus_refresh();
         crate::ipc::broadcast_event(self, &format!("workspace {new_ws}"));
         self.mark_dirty();
         Ok(())
@@ -1171,6 +1364,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
         if target_ws == active_ws && !minimized {
             self.space.map_element(window.clone(), location, false);
+            self.sync_space_stack_order();
         }
 
         if follow {
@@ -1180,6 +1374,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             self.wm_focus_top_on_active_workspace();
         }
 
+        self.schedule_pointer_focus_refresh();
         self.mark_dirty();
         Ok(())
     }
@@ -1236,9 +1431,11 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
 
         if workspace == self.wm.workspaces.active() && !minimized {
-            self.space.map_element(window, target_rect.loc, true);
+            self.space.map_element(window, target_rect.loc, false);
+            self.sync_space_stack_order();
         }
         self.sync_foreign_toplevels();
+        self.schedule_pointer_focus_refresh();
         self.mark_dirty();
         Ok(())
     }
@@ -1301,9 +1498,11 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
 
         if workspace == self.wm.workspaces.active() && !minimized {
-            self.space.map_element(window, target_rect.loc, true);
+            self.space.map_element(window, target_rect.loc, false);
+            self.sync_space_stack_order();
         }
         self.sync_foreign_toplevels();
+        self.schedule_pointer_focus_refresh();
         self.mark_dirty();
         Ok(())
     }
@@ -1366,8 +1565,10 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
 
         if workspace == self.wm.workspaces.active() && !minimized {
-            self.space.map_element(window, target_rect.loc, true);
+            self.space.map_element(window, target_rect.loc, false);
+            self.sync_space_stack_order();
         }
+        self.schedule_pointer_focus_refresh();
         self.mark_dirty();
         Ok(())
     }
@@ -1422,7 +1623,8 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             entry.location = new_loc;
             entry.anim = None;
         }
-        self.space.map_element(window, new_loc, true);
+        self.space.map_element(window, new_loc, false);
+        self.sync_space_stack_order();
         self.mark_dirty();
         Some(new_loc)
     }
@@ -1462,6 +1664,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
         self.sync_idle_inhibitors();
         self.sync_foreign_toplevels();
+        self.schedule_pointer_focus_refresh();
         self.mark_dirty();
         Ok(())
     }
@@ -1493,10 +1696,12 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
 
         if workspace == self.wm.workspaces.active() {
-            self.space.map_element(window, target_rect.loc, true);
+            self.space.map_element(window, target_rect.loc, false);
+            self.sync_space_stack_order();
         }
         self.sync_idle_inhibitors();
         self.sync_foreign_toplevels();
+        self.schedule_pointer_focus_refresh();
         self.mark_dirty();
         Ok(())
     }
@@ -1562,6 +1767,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
         self.sync_idle_inhibitors();
         self.sync_foreign_toplevels();
+        self.schedule_pointer_focus_refresh();
         self.mark_dirty();
         true
     }
@@ -1569,24 +1775,73 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
     /// Hit-test resize edges for visible windows on the active workspace (top-to-bottom).
     /// Returns `(window, id, edges)` if pointer is over a resize border.
     pub fn wm_resize_edge_under(&self, pos: Point<f64, Logical>) -> Option<(WindowElement, u64, crate::shell::ResizeEdge)> {
+        let output = self.space.outputs().find(|o| {
+            self.space
+                .output_geometry(o)
+                .is_some_and(|geometry| geometry.contains(pos.to_i32_round()))
+        })?;
+        let output_geo = self.space.output_geometry(output)?;
+
+        // Do not intercept resize edges behind a fullscreen window or Overlay/Top layer surface.
+        if output
+            .user_data()
+            .get::<FullscreenSurface>()
+            .and_then(|f| f.get())
+            .is_some()
+        {
+            return None;
+        }
+        let layers = layer_map_for_output(output);
+        if layers
+            .layer_under(WlrLayer::Overlay, pos - output_geo.loc.to_f64())
+            .or_else(|| layers.layer_under(WlrLayer::Top, pos - output_geo.loc.to_f64()))
+            .and_then(|layer| {
+                let layer_loc = layers.layer_geometry(layer)?.loc;
+                layer.surface_under(
+                    pos - output_geo.loc.to_f64() - layer_loc.to_f64(),
+                    WindowSurfaceType::ALL,
+                )
+            })
+            .is_some()
+        {
+            return None;
+        }
+        drop(layers);
+
         let active_ws = self.wm.workspaces.active();
+        let slide_dx = self
+            .wm
+            .workspaces
+            .slide_offsets(output_geo.size.w as f64)
+            .and_then(|(_, _, to_ws, to_dx)| (to_ws == active_ws).then_some(to_dx))
+            .unwrap_or(0.0);
+
         for entry in self.wm.windows.iter().rev() {
             if entry.workspace != active_ws || entry.minimized || !entry.window.alive() {
+                continue;
+            }
+            if !entry.placed && entry.window.geometry().size.w <= 0 {
                 continue;
             }
             if entry.snap_state == WindowSnapState::Maximized {
                 continue;
             }
 
-            let loc = self
-                .space
-                .element_location(&entry.window)
-                .unwrap_or(entry.location);
             let geo = entry.window.geometry();
             if geo.size.w <= 0 || geo.size.h <= 0 {
                 continue;
             }
-            let frame_rect = Rectangle::new(loc, geo.size);
+            let transform = self.wm_window_transform(entry);
+            let frame_rect = Rectangle::new(
+                Point::from((
+                    (transform.rect.loc.x + slide_dx).round() as i32,
+                    transform.rect.loc.y.round() as i32,
+                )),
+                Size::from((
+                    transform.rect.size.w.round().max(1.0) as i32,
+                    transform.rect.size.h.round().max(1.0) as i32,
+                )),
+            );
 
             // SSD windows get a full 8 px resize border (4 px outer + 4 px inner).
             // CSD windows only get an outer 8 px band so we never intercept client interior widgets.

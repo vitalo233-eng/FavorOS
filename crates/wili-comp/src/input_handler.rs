@@ -323,6 +323,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     found
                 });
                 if let Some(surface) = surface {
+                    self.wm_set_active_id(None);
                     keyboard.set_focus(self, Some(surface.into()), serial);
                     keyboard.input::<(), _>(self, keycode, state, serial, time, |_, _, _| {
                         FilterResult::Forward
@@ -333,17 +334,17 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             }
         }
 
-        let inhibited = self
-            .space
-            .element_under(self.pointer.current_location())
-            .and_then(|(window, _)| {
-                let surface = window.wl_surface()?;
-                self.seat.keyboard_shortcuts_inhibitor_for_surface(&surface)
+        let inhibited = keyboard
+            .current_focus()
+            .and_then(|focus| focus.wl_surface().map(|s| s.into_owned()))
+            .or_else(|| {
+                self.wm_window_under(self.pointer.current_location())
+                    .and_then(|(_, window)| window.wl_surface().map(|s| s.into_owned()))
             })
+            .and_then(|surface| self.seat.keyboard_shortcuts_inhibitor_for_surface(&surface))
             .map(|inhibitor| inhibitor.is_active())
             .unwrap_or(false);
 
-        self.poll_config_changes();
         let shortcuts = self.wm.shortcuts.clone();
 
         let action = keyboard
@@ -403,18 +404,18 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
     }
 
     fn on_pointer_button<B: InputBackend>(&mut self, evt: B::PointerButtonEvent) {
-        let serial = SCOUNTER.next_serial();
         let button = evt.button_code();
         let state = wl_pointer::ButtonState::from(evt.state());
         let pointer_loc = self.pointer.current_location();
 
         if self.session_lock.is_locked() {
             if wl_pointer::ButtonState::Pressed == state {
-                self.update_keyboard_focus(pointer_loc, serial);
+                self.update_keyboard_focus(pointer_loc, SCOUNTER.next_serial());
             }
             let Ok(button_state) = state.try_into() else {
                 return;
             };
+            let serial = SCOUNTER.next_serial();
             let pointer = self.pointer.clone();
             pointer.button(
                 self,
@@ -469,12 +470,13 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 .is_some_and(|kb| kb.modifier_state().logo);
 
             // Super + Left-drag anywhere on a window moves it without forwarding the click.
-            if super_held {
-                if let Some((window, _)) = self.space.element_under(pointer_loc).map(|(w, p)| (w.clone(), p)) {
-                    let _ = self.wm_focus_window(window.id());
+            if super_held && !self.top_layer_or_fullscreen_covers(pointer_loc) {
+                if let Some((id, window)) = self.wm_window_under(pointer_loc) {
+                    let _ = self.wm_focus_window(id);
                     let Ok(button_state) = state.try_into() else {
                         return;
                     };
+                    let serial = SCOUNTER.next_serial();
                     self.start_compositor_move_grab(window, button, serial, pointer_loc);
                     let pointer = self.pointer.clone();
                     pointer.button(
@@ -497,6 +499,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 let Ok(button_state) = state.try_into() else {
                     return;
                 };
+                let serial = SCOUNTER.next_serial();
                 self.start_compositor_resize_grab(window, edges, button, serial, pointer_loc);
                 let pointer = self.pointer.clone();
                 pointer.button(
@@ -514,11 +517,32 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
 
         if wl_pointer::ButtonState::Pressed == state {
-            self.update_keyboard_focus(pointer_loc, serial);
+            self.update_keyboard_focus(pointer_loc, SCOUNTER.next_serial());
+            // Ensure pointer focus matches the topmost surface under the cursor (including a
+            // newly activated/raised window) so the very first click always reaches the client.
+            if !self.pointer.is_grabbed() {
+                let under = self.surface_under(pointer_loc);
+                let needs_enter =
+                    self.pointer.current_focus().as_ref() != under.as_ref().map(|(t, _)| t);
+                if needs_enter {
+                    let pointer = self.pointer.clone();
+                    pointer.motion(
+                        self,
+                        under,
+                        &MotionEvent {
+                            location: pointer_loc,
+                            serial: SCOUNTER.next_serial(),
+                            time: evt.time_msec(),
+                        },
+                    );
+                    pointer.frame(self);
+                }
+            }
         }
         let Ok(button_state) = state.try_into() else {
             return;
         };
+        let serial = SCOUNTER.next_serial();
         let pointer = self.pointer.clone();
         pointer.button(
             self,
@@ -531,6 +555,64 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         );
         pointer.frame(self);
         self.mark_dirty();
+    }
+
+    /// Re-evaluate the surface under the current pointer location and update pointer focus
+    /// whenever layout or stacking changed (no-op while a pointer grab is active).
+    pub fn refresh_pointer_focus(&mut self) {
+        if self.pointer.is_grabbed() {
+            return;
+        }
+        let pos = self.pointer.current_location();
+        let under = self.surface_under(pos);
+        let current = self.pointer.current_focus();
+        if under.is_some() || current.is_some() {
+            let pointer = self.pointer.clone();
+            pointer.motion(
+                self,
+                under,
+                &MotionEvent {
+                    location: pos,
+                    serial: SCOUNTER.next_serial(),
+                    time: self.clock.now().as_millis(),
+                },
+            );
+            pointer.frame(self);
+        }
+        self.update_hover_resize_cursor(pos);
+    }
+
+    fn top_layer_or_fullscreen_covers(&self, pos: Point<f64, Logical>) -> bool {
+        let Some(output) = self.space.outputs().find(|o| {
+            self.space
+                .output_geometry(o)
+                .is_some_and(|geometry| geometry.contains(pos.to_i32_round()))
+        }) else {
+            return false;
+        };
+        let Some(output_geo) = self.space.output_geometry(output) else {
+            return false;
+        };
+        if output
+            .user_data()
+            .get::<FullscreenSurface>()
+            .and_then(|f| f.get())
+            .is_some()
+        {
+            return true;
+        }
+        let layers = layer_map_for_output(output);
+        layers
+            .layer_under(WlrLayer::Overlay, pos - output_geo.loc.to_f64())
+            .or_else(|| layers.layer_under(WlrLayer::Top, pos - output_geo.loc.to_f64()))
+            .and_then(|layer| {
+                let layer_loc = layers.layer_geometry(layer)?.loc;
+                layer.surface_under(
+                    pos - output_geo.loc.to_f64() - layer_loc.to_f64(),
+                    WindowSurfaceType::ALL,
+                )
+            })
+            .is_some()
     }
 
     fn update_hover_resize_cursor(&mut self, pos: Point<f64, Logical>) {
@@ -592,7 +674,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                             .surface_under(location - output_geo.loc.to_f64(), WindowSurfaceType::ALL)
                             .is_some()
                         {
-                            keyboard.set_focus(self, Some(window.into()), serial);
+                            let _ = self.wm_focus_window(window.id());
                             return;
                         }
                     }
@@ -613,6 +695,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                                 {
                                     let layer = layer.clone();
                                     std::mem::drop(layers);
+                                    self.wm_set_active_id(None);
                                     keyboard.set_focus(self, Some(layer.into()), serial);
                                     return;
                                 }
@@ -622,8 +705,8 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 }
             }
 
-            if let Some((window, _)) = self.space.element_under(location).map(|(w, p)| (w.clone(), p)) {
-                let _ = self.wm_focus_window(window.id());
+            if let Some((id, _)) = self.wm_window_under(location) {
+                let _ = self.wm_focus_window(id);
                 return;
             }
 
@@ -645,6 +728,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                                 {
                                     let layer = layer.clone();
                                     std::mem::drop(layers);
+                                    self.wm_set_active_id(None);
                                     keyboard.set_focus(self, Some(layer.into()), serial);
                                 }
                             }
@@ -672,15 +756,16 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
         let layers = layer_map_for_output(output);
 
-        let mut under = None;
         if let Some((surface, loc)) = output
             .user_data()
             .get::<FullscreenSurface>()
             .and_then(|f| f.get())
             .and_then(|w| w.surface_under(pos - output_geo.loc.to_f64(), WindowSurfaceType::ALL))
         {
-            under = Some((surface, loc + output_geo.loc));
-        } else if let Some(focus) = layers
+            return Some((surface, (loc + output_geo.loc).to_f64()));
+        }
+
+        if let Some(focus) = layers
             .layer_under(WlrLayer::Overlay, pos - output_geo.loc.to_f64())
             .or_else(|| layers.layer_under(WlrLayer::Top, pos - output_geo.loc.to_f64()))
             .and_then(|layer| {
@@ -693,19 +778,19 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     .map(|(surface, loc)| {
                         (
                             PointerFocusTarget::from(surface),
-                            loc + layer_loc + output_geo.loc,
+                            (loc + layer_loc + output_geo.loc).to_f64(),
                         )
                     })
             })
         {
-            under = Some(focus);
-        } else if let Some(focus) = self.space.element_under(pos).and_then(|(window, loc)| {
-            window
-                .surface_under(pos - loc.to_f64(), WindowSurfaceType::ALL)
-                .map(|(surface, surf_loc)| (surface, surf_loc + loc))
-        }) {
-            under = Some(focus);
-        } else if let Some(focus) = layers
+            return Some(focus);
+        }
+
+        if let Some((_, _, target, origin)) = self.wm_surface_under(pos, output_geo) {
+            return Some((target, origin));
+        }
+
+        layers
             .layer_under(WlrLayer::Bottom, pos - output_geo.loc.to_f64())
             .or_else(|| layers.layer_under(WlrLayer::Background, pos - output_geo.loc.to_f64()))
             .and_then(|layer| {
@@ -718,14 +803,10 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     .map(|(surface, loc)| {
                         (
                             PointerFocusTarget::from(surface),
-                            loc + layer_loc + output_geo.loc,
+                            (loc + layer_loc + output_geo.loc).to_f64(),
                         )
                     })
             })
-        {
-            under = Some(focus);
-        }
-        under.map(|(s, l)| (s, l.to_f64()))
     }
 
     fn on_pointer_axis<B: InputBackend>(&mut self, evt: B::PointerAxisEvent) {
@@ -1436,9 +1517,9 @@ impl WiliState<UdevData> {
             return;
         };
 
-        let serial = SCOUNTER.next_serial();
-        self.update_keyboard_focus(touch_location, serial);
+        self.update_keyboard_focus(touch_location, SCOUNTER.next_serial());
 
+        let serial = SCOUNTER.next_serial();
         let under = self.surface_under(touch_location);
         handle.down(
             self,

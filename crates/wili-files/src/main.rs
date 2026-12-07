@@ -495,6 +495,7 @@ fn setup(ui: &FilesWindow, root: &Path, user: &str, start: Option<PathBuf>) -> S
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    wili_ui::prefer_software_renderer();
     let args: Vec<String> = std::env::args().collect();
     if let Some(i) = args.iter().position(|a| a == "--screenshots") {
         return shots::render_all(Path::new(args.get(i + 1).map(String::as_str).unwrap_or(".")));

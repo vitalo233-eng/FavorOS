@@ -184,7 +184,7 @@ impl IsAlive for WindowElement {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Ssd(WindowElement);
+pub struct Ssd(pub WindowElement);
 
 impl IsAlive for Ssd {
     #[inline]

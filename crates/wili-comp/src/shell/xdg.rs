@@ -20,7 +20,7 @@ use smithay::{
     },
     utils::{Logical, Point, Serial},
     wayland::{
-        compositor::{self, with_states},
+        compositor::with_states,
         seat::WaylandFocus,
         shell::xdg::{
             Configure, PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState,
@@ -50,11 +50,6 @@ impl<BackendData: Backend + 'static> XdgShellHandler for WiliState<BackendData> 
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
         let window = WindowElement(Window::new_wayland_window(surface.clone()));
         self.wm_add_window(window);
-
-        compositor::add_post_commit_hook(surface.wl_surface(), |state: &mut Self, _, surface| {
-            state.wm_on_toplevel_commit(surface);
-            handle_toplevel_commit(&mut state.space, &mut state.wm, surface);
-        });
         self.mark_dirty();
     }
 
@@ -492,15 +487,21 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         start_data: PointerGrabStartData<Self>,
         serial: Serial,
     ) {
+        let id = window.id();
+        let _ = self.wm_focus_window(id);
+        if let Some(entry) = self.wm.window_by_id_mut(id) {
+            entry.anim = None;
+        }
+
         let pointer = self.pointer.clone();
         let pending_unsnap = self
             .wm
-            .window_by_id(window.id())
+            .window_by_id(id)
             .is_some_and(|w| w.snap_state.is_tiled_or_maximized());
         let initial_window_location = self
             .space
             .element_location(&window)
-            .or_else(|| self.wm.window_by_id(window.id()).map(|w| w.location))
+            .or_else(|| self.wm.window_by_id(id).map(|w| w.location))
             .unwrap_or_default();
 
         self.wm.cursor_override = Some(CursorIcon::Grabbing);
@@ -525,13 +526,19 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         let Some(surface) = window.wl_surface().map(|s| s.into_owned()) else {
             return;
         };
+        let id = window.id();
+        let _ = self.wm_focus_window(id);
         let geometry = window.geometry();
-        let Some(loc) = self.space.element_location(&window) else {
+        let Some(loc) = self
+            .space
+            .element_location(&window)
+            .or_else(|| self.wm.window_by_id(id).map(|w| w.location))
+        else {
             return;
         };
         let (initial_window_location, initial_window_size) = (loc, geometry.size);
 
-        if let Some(entry) = self.wm.window_by_id_mut(window.id()) {
+        if let Some(entry) = self.wm.window_by_id_mut(id) {
             entry.snap_state = WindowSnapState::Floating;
             entry.anim = None;
         }
@@ -597,7 +604,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
     }
 }
 
-fn handle_toplevel_commit(
+pub(super) fn handle_toplevel_commit(
     space: &mut Space<WindowElement>,
     wm: &mut WmState,
     surface: &WlSurface,

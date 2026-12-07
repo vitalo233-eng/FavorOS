@@ -1,0 +1,865 @@
+use std::{
+    collections::HashMap,
+    io::{self, Read, Write},
+    os::unix::net::UnixStream,
+    path::PathBuf,
+    sync::Arc,
+    time::Duration,
+};
+
+use smithay::{
+    backend::input::{
+        AbsolutePositionEvent, ButtonState, Device, DeviceCapability, Event, InputBackend, InputEvent,
+        PointerButtonEvent, PointerMotionAbsoluteEvent, UnusedEvent,
+    },
+    input::keyboard::LedState,
+    output::{Mode as OutputMode, Output, PhysicalProperties, Subpixel},
+    reexports::{
+        calloop::EventLoop,
+        wayland_protocols::xdg::shell::server::xdg_toplevel,
+        wayland_server::{protocol::wl_surface::WlSurface, Display},
+    },
+    utils::{Logical, Point, Transform},
+    wayland::seat::WaylandFocus,
+};
+
+use wili_comp::{
+    frame_stats::BackendKind,
+    state::{Backend, ClientState, WiliState},
+    wm::{SnapZone, WindowSnapState},
+};
+
+const OUTPUT_NAME: &str = "headless-1";
+const OUTPUT_W: i32 = 1280;
+const OUTPUT_H: i32 = 800;
+const BTN_LEFT: u32 = 0x110;
+
+struct HeadlessBackend;
+
+impl Backend for HeadlessBackend {
+    const HAS_RELATIVE_MOTION: bool = true;
+    const HAS_GESTURES: bool = true;
+
+    fn seat_name(&self) -> String {
+        String::from("seat-headless")
+    }
+    fn reset_buffers(&mut self, _output: &Output) {}
+    fn early_import(&mut self, _surface: &WlSurface) {}
+    fn update_led_state(&mut self, _led_state: LedState) {}
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct MockDevice;
+
+impl Device for MockDevice {
+    fn id(&self) -> String {
+        String::from("mock-pointer")
+    }
+    fn name(&self) -> String {
+        String::from("Mock Pointer")
+    }
+    fn has_capability(&self, capability: DeviceCapability) -> bool {
+        capability == DeviceCapability::Pointer
+    }
+    fn usb_id(&self) -> Option<(u32, u32)> {
+        None
+    }
+    fn syspath(&self) -> Option<PathBuf> {
+        None
+    }
+}
+
+struct MockAbsMotion {
+    x: f64,
+    y: f64,
+    time_us: u64,
+}
+
+impl Event<MockInputBackend> for MockAbsMotion {
+    fn time(&self) -> u64 {
+        self.time_us
+    }
+    fn device(&self) -> MockDevice {
+        MockDevice
+    }
+}
+
+impl AbsolutePositionEvent<MockInputBackend> for MockAbsMotion {
+    fn x(&self) -> f64 {
+        self.x
+    }
+    fn y(&self) -> f64 {
+        self.y
+    }
+    fn x_transformed(&self, _width: i32) -> f64 {
+        self.x
+    }
+    fn y_transformed(&self, _height: i32) -> f64 {
+        self.y
+    }
+}
+
+impl PointerMotionAbsoluteEvent<MockInputBackend> for MockAbsMotion {}
+
+struct MockButton {
+    code: u32,
+    state: ButtonState,
+    time_us: u64,
+}
+
+impl Event<MockInputBackend> for MockButton {
+    fn time(&self) -> u64 {
+        self.time_us
+    }
+    fn device(&self) -> MockDevice {
+        MockDevice
+    }
+}
+
+impl PointerButtonEvent<MockInputBackend> for MockButton {
+    fn button_code(&self) -> u32 {
+        self.code
+    }
+    fn state(&self) -> ButtonState {
+        self.state
+    }
+}
+
+struct MockInputBackend;
+
+impl InputBackend for MockInputBackend {
+    type Device = MockDevice;
+    type KeyboardKeyEvent = UnusedEvent;
+    type PointerAxisEvent = UnusedEvent;
+    type PointerButtonEvent = MockButton;
+    type PointerMotionEvent = UnusedEvent;
+    type PointerMotionAbsoluteEvent = MockAbsMotion;
+    type GestureSwipeBeginEvent = UnusedEvent;
+    type GestureSwipeUpdateEvent = UnusedEvent;
+    type GestureSwipeEndEvent = UnusedEvent;
+    type GesturePinchBeginEvent = UnusedEvent;
+    type GesturePinchUpdateEvent = UnusedEvent;
+    type GesturePinchEndEvent = UnusedEvent;
+    type GestureHoldBeginEvent = UnusedEvent;
+    type GestureHoldEndEvent = UnusedEvent;
+    type TouchDownEvent = UnusedEvent;
+    type TouchUpEvent = UnusedEvent;
+    type TouchMotionEvent = UnusedEvent;
+    type TouchCancelEvent = UnusedEvent;
+    type TouchFrameEvent = UnusedEvent;
+    type TabletToolAxisEvent = UnusedEvent;
+    type TabletToolProximityEvent = UnusedEvent;
+    type TabletToolTipEvent = UnusedEvent;
+    type TabletToolButtonEvent = UnusedEvent;
+    type SwitchToggleEvent = UnusedEvent;
+    type SpecialEvent = UnusedEvent;
+}
+
+/// Minimal Wayland wire message encoder (host endianness, 32-bit word aligned).
+fn write_wl_msg(stream: &mut UnixStream, object_id: u32, opcode: u16, payload: &[u32]) {
+    let total_bytes = (8 + payload.len() * 4) as u16;
+    let size_and_op = ((total_bytes as u32) << 16) | (opcode as u32);
+    let mut bytes = Vec::with_capacity(total_bytes as usize);
+    bytes.extend_from_slice(&object_id.to_ne_bytes());
+    bytes.extend_from_slice(&size_and_op.to_ne_bytes());
+    for word in payload {
+        bytes.extend_from_slice(&word.to_ne_bytes());
+    }
+    stream.write_all(&bytes).expect("write wayland message");
+}
+
+fn encode_wl_string(s: &str) -> Vec<u32> {
+    let mut raw = s.as_bytes().to_vec();
+    raw.push(0);
+    let len = raw.len() as u32;
+    while !raw.len().is_multiple_of(4) {
+        raw.push(0);
+    }
+    let mut words = Vec::with_capacity(1 + raw.len() / 4);
+    words.push(len);
+    for chunk in raw.as_chunks::<4>().0 {
+        words.push(u32::from_ne_bytes(*chunk));
+    }
+    words
+}
+
+const ID_DISPLAY: u32 = 1;
+
+#[derive(Debug, Default)]
+struct ClientEvents {
+    pointer_enters: Vec<(u32, u32)>,        // (serial, surface_id)
+    pointer_leaves: Vec<(u32, u32)>,        // (serial, surface_id)
+    pointer_buttons: Vec<(u32, u32, u32)>,  // (serial, button, state)
+    keyboard_enters: Vec<(u32, u32)>,       // (serial, surface_id)
+    keyboard_leaves: Vec<(u32, u32)>,       // (serial, surface_id)
+    toplevel_configures: Vec<Vec<u32>>,     // xdg_toplevel.configure states arrays
+    xdg_surface_configures: Vec<u32>,       // xdg_surface.configure serials
+}
+
+struct TestClient {
+    sock: UnixStream,
+    buf: Vec<u8>,
+    next_id: u32,
+    registry_id: u32,
+    compositor_id: u32,
+    seat_id: u32,
+    xdg_wm_base_id: u32,
+    single_pixel_mgr_id: u32,
+    viewporter_id: u32,
+    pointer_id: u32,
+    keyboard_id: u32,
+    surface_id: u32,
+    xdg_surface_id: u32,
+    xdg_toplevel_id: u32,
+    globals: HashMap<String, (u32, u32)>,
+    events: ClientEvents,
+}
+
+impl TestClient {
+    fn alloc_id(&mut self) -> u32 {
+        let id = self.next_id;
+        self.next_id += 1;
+        id
+    }
+
+    fn connect(
+        event_loop: &mut EventLoop<'static, WiliState<HeadlessBackend>>,
+        state: &mut WiliState<HeadlessBackend>,
+    ) -> Self {
+        let (server_sock, client_sock) = UnixStream::pair().expect("UnixStream::pair");
+        client_sock
+            .set_nonblocking(true)
+            .expect("set client socket nonblocking");
+
+        state
+            .display_handle
+            .insert_client(server_sock, Arc::new(ClientState::default()))
+            .expect("insert_client");
+
+        let mut client = Self {
+            sock: client_sock,
+            buf: Vec::new(),
+            next_id: 2,
+            registry_id: 0,
+            compositor_id: 0,
+            seat_id: 0,
+            xdg_wm_base_id: 0,
+            single_pixel_mgr_id: 0,
+            viewporter_id: 0,
+            pointer_id: 0,
+            keyboard_id: 0,
+            surface_id: 0,
+            xdg_surface_id: 0,
+            xdg_toplevel_id: 0,
+            globals: HashMap::new(),
+            events: ClientEvents::default(),
+        };
+
+        // wl_display.get_registry
+        client.registry_id = client.alloc_id();
+        write_wl_msg(&mut client.sock, ID_DISPLAY, 1, &[client.registry_id]);
+        client.roundtrip(event_loop, state);
+
+        // Bind core globals using sequential object IDs.
+        client.compositor_id = client.bind_global("wl_compositor", 5);
+        client.seat_id = client.bind_global("wl_seat", 7);
+        client.xdg_wm_base_id = client.bind_global("xdg_wm_base", 5);
+        client.single_pixel_mgr_id = client.bind_global("wp_single_pixel_buffer_manager_v1", 1);
+        client.viewporter_id = client.bind_global("wp_viewporter", 1);
+
+        // Acquire wl_pointer (opcode 0) and wl_keyboard (opcode 1) on wl_seat.
+        client.pointer_id = client.alloc_id();
+        client.keyboard_id = client.alloc_id();
+        write_wl_msg(&mut client.sock, client.seat_id, 0, &[client.pointer_id]);
+        write_wl_msg(&mut client.sock, client.seat_id, 1, &[client.keyboard_id]);
+        client.roundtrip(event_loop, state);
+
+        client
+    }
+
+    fn bind_global(&mut self, iface: &str, max_ver: u32) -> u32 {
+        let &(name, ver) = self
+            .globals
+            .get(iface)
+            .unwrap_or_else(|| panic!("global '{iface}' not advertised"));
+        let new_id = self.alloc_id();
+        let mut payload = vec![name];
+        payload.extend(encode_wl_string(iface));
+        payload.push(ver.min(max_ver));
+        payload.push(new_id);
+        write_wl_msg(&mut self.sock, self.registry_id, 0, &payload);
+        new_id
+    }
+
+    fn create_toplevel_initial_commit(
+        &mut self,
+        event_loop: &mut EventLoop<'static, WiliState<HeadlessBackend>>,
+        state: &mut WiliState<HeadlessBackend>,
+    ) {
+        self.surface_id = self.alloc_id();
+        self.xdg_surface_id = self.alloc_id();
+        self.xdg_toplevel_id = self.alloc_id();
+        // wl_compositor.create_surface
+        write_wl_msg(&mut self.sock, self.compositor_id, 0, &[self.surface_id]);
+        // xdg_wm_base.get_xdg_surface -> opcode 2
+        write_wl_msg(
+            &mut self.sock,
+            self.xdg_wm_base_id,
+            2,
+            &[self.xdg_surface_id, self.surface_id],
+        );
+        // xdg_surface.get_toplevel -> opcode 1
+        write_wl_msg(
+            &mut self.sock,
+            self.xdg_surface_id,
+            1,
+            &[self.xdg_toplevel_id],
+        );
+        // Initial empty wl_surface.commit() -> opcode 6
+        write_wl_msg(&mut self.sock, self.surface_id, 6, &[]);
+        self.roundtrip(event_loop, state);
+    }
+
+    fn commit_buffer(
+        &mut self,
+        width: i32,
+        height: i32,
+        event_loop: &mut EventLoop<'static, WiliState<HeadlessBackend>>,
+        state: &mut WiliState<HeadlessBackend>,
+    ) {
+        if let Some(&serial) = self.events.xdg_surface_configures.last() {
+            // xdg_surface.ack_configure(serial) -> opcode 4
+            write_wl_msg(&mut self.sock, self.xdg_surface_id, 4, &[serial]);
+        }
+        let buf_id = self.alloc_id();
+        let viewport_id = self.alloc_id();
+        // wp_single_pixel_buffer_manager_v1.create_u32_rgba_buffer -> opcode 1
+        write_wl_msg(
+            &mut self.sock,
+            self.single_pixel_mgr_id,
+            1,
+            &[buf_id, 0x3333_3333, 0x5555_5555, 0x8888_8888, u32::MAX],
+        );
+        // wp_viewporter.get_viewport -> opcode 1
+        write_wl_msg(
+            &mut self.sock,
+            self.viewporter_id,
+            1,
+            &[viewport_id, self.surface_id],
+        );
+        // wp_viewport.set_destination(width, height) -> opcode 2
+        write_wl_msg(&mut self.sock, viewport_id, 2, &[width as u32, height as u32]);
+        // wl_surface.attach(buf_id, 0, 0) -> opcode 1
+        write_wl_msg(&mut self.sock, self.surface_id, 1, &[buf_id, 0, 0]);
+        // wl_surface.commit() -> opcode 6
+        write_wl_msg(&mut self.sock, self.surface_id, 6, &[]);
+        self.roundtrip(event_loop, state);
+    }
+
+    fn commit_frame(
+        &mut self,
+        event_loop: &mut EventLoop<'static, WiliState<HeadlessBackend>>,
+        state: &mut WiliState<HeadlessBackend>,
+    ) {
+        write_wl_msg(&mut self.sock, self.surface_id, 6, &[]);
+        self.roundtrip(event_loop, state);
+    }
+
+    fn send_toplevel_move(
+        &mut self,
+        serial: u32,
+        event_loop: &mut EventLoop<'static, WiliState<HeadlessBackend>>,
+        state: &mut WiliState<HeadlessBackend>,
+    ) {
+        // xdg_toplevel.move(seat, serial) -> opcode 5
+        write_wl_msg(&mut self.sock, self.xdg_toplevel_id, 5, &[self.seat_id, serial]);
+        self.roundtrip(event_loop, state);
+    }
+
+    fn clear_events(&mut self) {
+        self.events.pointer_enters.clear();
+        self.events.pointer_leaves.clear();
+        self.events.pointer_buttons.clear();
+        self.events.keyboard_enters.clear();
+        self.events.keyboard_leaves.clear();
+        self.events.toplevel_configures.clear();
+    }
+
+    fn roundtrip(
+        &mut self,
+        event_loop: &mut EventLoop<'static, WiliState<HeadlessBackend>>,
+        state: &mut WiliState<HeadlessBackend>,
+    ) {
+        let sync_id = self.alloc_id();
+        write_wl_msg(&mut self.sock, ID_DISPLAY, 0, &[sync_id]);
+
+        let mut done = false;
+        for _ in 0..32 {
+            event_loop
+                .dispatch(Some(Duration::from_millis(2)), state)
+                .expect("dispatch event loop");
+            state.space.refresh();
+            state.display_handle.flush_clients().expect("flush clients");
+            if self.drain_events(Some(sync_id)) {
+                done = true;
+                break;
+            }
+        }
+        assert!(done, "Wayland roundtrip sync_id={sync_id} timed out");
+    }
+
+    fn drain_events(&mut self, wait_sync_id: Option<u32>) -> bool {
+        let mut chunk = [0u8; 8192];
+        loop {
+            match self.sock.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(n) => self.buf.extend_from_slice(&chunk[..n]),
+                Err(err) if err.kind() == io::ErrorKind::WouldBlock => break,
+                Err(err) => panic!("read from client socket failed: {err}"),
+            }
+        }
+
+        let mut sync_done = false;
+        let mut cursor = 0usize;
+        while self.buf.len().saturating_sub(cursor) >= 8 {
+            let obj_id = u32::from_ne_bytes(self.buf[cursor..cursor + 4].try_into().unwrap());
+            let word1 = u32::from_ne_bytes(self.buf[cursor + 4..cursor + 8].try_into().unwrap());
+            let opcode = (word1 & 0xFFFF) as u16;
+            let size = (word1 >> 16) as usize;
+            if size < 8 || self.buf.len().saturating_sub(cursor) < size {
+                break;
+            }
+            let payload = &self.buf[cursor + 8..cursor + size];
+            cursor += size;
+
+            if wait_sync_id == Some(obj_id) && opcode == 0 {
+                sync_done = true;
+            } else if obj_id == self.registry_id && opcode == 0 && payload.len() >= 12 {
+                let name = u32::from_ne_bytes(payload[0..4].try_into().unwrap());
+                let str_len = u32::from_ne_bytes(payload[4..8].try_into().unwrap()) as usize;
+                let padded = (str_len + 3) & !3;
+                if 8 + padded + 4 <= payload.len() && str_len > 0 {
+                    let iface = String::from_utf8_lossy(&payload[8..8 + str_len - 1]).into_owned();
+                    let version =
+                        u32::from_ne_bytes(payload[8 + padded..8 + padded + 4].try_into().unwrap());
+                    self.globals.insert(iface, (name, version));
+                }
+            } else if obj_id == self.pointer_id {
+                match opcode {
+                    // enter(serial, surface, x, y)
+                    0 if payload.len() >= 8 => {
+                        let serial = u32::from_ne_bytes(payload[0..4].try_into().unwrap());
+                        let surf = u32::from_ne_bytes(payload[4..8].try_into().unwrap());
+                        self.events.pointer_enters.push((serial, surf));
+                    }
+                    // leave(serial, surface)
+                    1 if payload.len() >= 8 => {
+                        let serial = u32::from_ne_bytes(payload[0..4].try_into().unwrap());
+                        let surf = u32::from_ne_bytes(payload[4..8].try_into().unwrap());
+                        self.events.pointer_leaves.push((serial, surf));
+                    }
+                    // button(serial, time, button, state)
+                    3 if payload.len() >= 16 => {
+                        let serial = u32::from_ne_bytes(payload[0..4].try_into().unwrap());
+                        let button = u32::from_ne_bytes(payload[8..12].try_into().unwrap());
+                        let state = u32::from_ne_bytes(payload[12..16].try_into().unwrap());
+                        self.events.pointer_buttons.push((serial, button, state));
+                    }
+                    _ => {}
+                }
+            } else if obj_id == self.keyboard_id {
+                match opcode {
+                    // enter(serial, surface, keys_array)
+                    1 if payload.len() >= 8 => {
+                        let serial = u32::from_ne_bytes(payload[0..4].try_into().unwrap());
+                        let surf = u32::from_ne_bytes(payload[4..8].try_into().unwrap());
+                        self.events.keyboard_enters.push((serial, surf));
+                    }
+                    // leave(serial, surface)
+                    2 if payload.len() >= 8 => {
+                        let serial = u32::from_ne_bytes(payload[0..4].try_into().unwrap());
+                        let surf = u32::from_ne_bytes(payload[4..8].try_into().unwrap());
+                        self.events.keyboard_leaves.push((serial, surf));
+                    }
+                    _ => {}
+                }
+            } else if obj_id == self.xdg_toplevel_id && opcode == 0 && payload.len() >= 12 {
+                // configure(width: i32, height: i32, states: array)
+                let arr_bytes = u32::from_ne_bytes(payload[8..12].try_into().unwrap()) as usize;
+                let mut states = Vec::new();
+                if 12 + arr_bytes <= payload.len() {
+                    let (chunks, _) = payload[12..12 + arr_bytes].as_chunks::<4>();
+                    for &chunk in chunks {
+                        states.push(u32::from_ne_bytes(chunk));
+                    }
+                }
+                self.events.toplevel_configures.push(states);
+            } else if obj_id == self.xdg_surface_id && opcode == 0 && payload.len() >= 4 {
+                let serial = u32::from_ne_bytes(payload[0..4].try_into().unwrap());
+                self.events.xdg_surface_configures.push(serial);
+            }
+        }
+        self.buf.drain(..cursor);
+        sync_done
+    }
+}
+
+fn setup_headless_compositor() -> (
+    EventLoop<'static, WiliState<HeadlessBackend>>,
+    WiliState<HeadlessBackend>,
+    Output,
+) {
+    let event_loop: EventLoop<'static, WiliState<HeadlessBackend>> =
+        EventLoop::try_new().expect("create event loop");
+    let display: Display<WiliState<HeadlessBackend>> =
+        Display::new().expect("create wayland display");
+    let mut state = WiliState::init_headless(
+        display,
+        event_loop.handle(),
+        HeadlessBackend,
+        BackendKind::Pixman,
+    );
+    // Keep animations deterministic in headless tests.
+    state.wm.settings.appearance.animations = false;
+
+    let mode = OutputMode {
+        size: (OUTPUT_W, OUTPUT_H).into(),
+        refresh: 60_000,
+    };
+    let output = Output::new(
+        OUTPUT_NAME.to_string(),
+        PhysicalProperties {
+            size: (0, 0).into(),
+            subpixel: Subpixel::Unknown,
+            make: "WiLi".into(),
+            model: "Headless".into(),
+        },
+    );
+    let _global = output.create_global::<WiliState<HeadlessBackend>>(&state.display_handle);
+    output.change_current_state(Some(mode), Some(Transform::Normal), None, Some((0, 0).into()));
+    output.set_preferred(mode);
+    state.space.map_output(&output, (0, 0));
+
+    (event_loop, state, output)
+}
+
+fn inject_pointer_motion(
+    state: &mut WiliState<HeadlessBackend>,
+    x: f64,
+    y: f64,
+    time_ms: u64,
+) {
+    state.process_input_event_windowed::<MockInputBackend>(
+        InputEvent::PointerMotionAbsolute {
+            event: MockAbsMotion {
+                x,
+                y,
+                time_us: time_ms * 1000,
+            },
+        },
+        OUTPUT_NAME,
+    );
+}
+
+fn inject_pointer_button(
+    state: &mut WiliState<HeadlessBackend>,
+    button: u32,
+    pressed: bool,
+    time_ms: u64,
+) {
+    state.process_input_event_windowed::<MockInputBackend>(
+        InputEvent::PointerButton {
+            event: MockButton {
+                code: button,
+                state: if pressed {
+                    ButtonState::Pressed
+                } else {
+                    ButtonState::Released
+                },
+                time_us: time_ms * 1000,
+            },
+        },
+        OUTPUT_NAME,
+    );
+}
+
+#[test]
+fn overlapping_windows_top_gets_pointer_and_new_window_keeps_keyboard_focus() {
+    let (mut event_loop, mut state, _output) = setup_headless_compositor();
+
+    // Create and map window A (500x400).
+    let mut client_a = TestClient::connect(&mut event_loop, &mut state);
+    client_a.create_toplevel_initial_commit(&mut event_loop, &mut state);
+    client_a.commit_buffer(500, 400, &mut event_loop, &mut state);
+    assert_eq!(state.wm.windows.len(), 1);
+    let id_a = state.wm.windows[0].id;
+    assert_eq!(state.wm.active_window_id, Some(id_a));
+
+    // Create window B (500x400) overlapping A (cascaded +32, +32 on top of A).
+    let mut client_b = TestClient::connect(&mut event_loop, &mut state);
+    client_b.create_toplevel_initial_commit(&mut event_loop, &mut state);
+    assert_eq!(state.wm.windows.len(), 2);
+    let id_b = state.wm.windows[1].id;
+
+    // Immediately after creation: B must be active, hold keyboard focus, and get Activated configure.
+    assert_eq!(state.wm.active_window_id, Some(id_b));
+    assert!(
+        !client_b.events.keyboard_enters.is_empty(),
+        "new window B must receive wl_keyboard.enter"
+    );
+    assert!(
+        client_b.events.keyboard_leaves.is_empty(),
+        "new window B must not immediately receive wl_keyboard.leave"
+    );
+    assert!(
+        client_b
+            .events
+            .toplevel_configures
+            .last()
+            .is_some_and(|states| states.contains(&(xdg_toplevel::State::Activated as u32))),
+        "new window B initial configure must contain Activated"
+    );
+
+    // Commit B's real buffer (triggers placement), then pump the loop and let A commit too.
+    client_b.commit_buffer(500, 400, &mut event_loop, &mut state);
+    client_a.commit_frame(&mut event_loop, &mut state);
+    for _ in 0..8 {
+        event_loop
+            .dispatch(Some(Duration::from_millis(5)), &mut state)
+            .expect("dispatch");
+        state.space.refresh();
+        state.display_handle.flush_clients().expect("flush");
+    }
+    client_b.drain_events(None);
+    client_a.drain_events(None);
+
+    // Verify B retained keyboard focus, Activated state, and IPC active_window_id.
+    assert_eq!(state.wm.active_window_id, Some(id_b));
+    assert!(
+        client_b.events.keyboard_leaves.is_empty(),
+        "window B lost keyboard focus after commit: {:?}",
+        client_b.events.keyboard_leaves
+    );
+    let kb_focus_surface = state
+        .seat
+        .get_keyboard()
+        .and_then(|kb| kb.current_focus())
+        .and_then(|f| f.wl_surface().map(|s| s.into_owned()));
+    let win_b_surface = state
+        .wm
+        .window_by_id(id_b)
+        .and_then(|w| w.window.wl_surface().map(|s| s.into_owned()));
+    assert_eq!(kb_focus_surface, win_b_surface);
+
+    // Simulate a Space z-order desync (raise A above B in Space while B stays on top in wm.windows) —
+    // unified WM hit-testing must STILL route pointer input to top rendered window B.
+    let win_a = state.wm.window_by_id(id_a).unwrap().window.clone();
+    state.space.raise_element(&win_a, false);
+    let loc_a = state.wm.window_by_id(id_a).unwrap().location;
+    let loc_b = state.wm.window_by_id(id_b).unwrap().location;
+    let overlap_pt = Point::<f64, Logical>::from(((loc_b.x + 150) as f64, (loc_b.y + 150) as f64));
+    assert!(
+        overlap_pt.x >= loc_a.x as f64
+            && overlap_pt.x < (loc_a.x + 500) as f64
+            && overlap_pt.y >= loc_a.y as f64
+            && overlap_pt.y < (loc_a.y + 400) as f64,
+        "test point must lie in the overlap zone of A and B"
+    );
+
+    client_a.clear_events();
+    client_b.clear_events();
+
+    inject_pointer_motion(&mut state, overlap_pt.x, overlap_pt.y, 100);
+    client_a.roundtrip(&mut event_loop, &mut state);
+    client_b.roundtrip(&mut event_loop, &mut state);
+
+    assert_eq!(
+        client_b.events.pointer_enters.len(),
+        1,
+        "top window B must receive wl_pointer.enter in overlap zone"
+    );
+    assert!(
+        client_b.events.pointer_leaves.is_empty(),
+        "top window B must not spuriously receive wl_pointer.leave"
+    );
+    assert!(
+        client_a.events.pointer_enters.is_empty(),
+        "covered window A must not receive wl_pointer.enter in overlap zone"
+    );
+
+    // Click in overlap zone: B must receive press + release; A must receive zero button events.
+    inject_pointer_button(&mut state, BTN_LEFT, true, 110);
+    inject_pointer_button(&mut state, BTN_LEFT, false, 120);
+    client_a.roundtrip(&mut event_loop, &mut state);
+    client_b.roundtrip(&mut event_loop, &mut state);
+
+    assert_eq!(
+        client_b.events.pointer_buttons.len(),
+        2,
+        "top window B must receive button press and release"
+    );
+    assert_eq!(client_b.events.pointer_buttons[0].1, BTN_LEFT);
+    assert_eq!(client_b.events.pointer_buttons[0].2, 1); // Pressed
+    assert_eq!(client_b.events.pointer_buttons[1].2, 0); // Released
+    assert!(
+        client_a.events.pointer_buttons.is_empty(),
+        "covered window A must not receive button events in overlap zone"
+    );
+}
+
+#[test]
+fn first_click_on_inactive_window_activates_and_delivers_button() {
+    let (mut event_loop, mut state, _output) = setup_headless_compositor();
+
+    let mut client_a = TestClient::connect(&mut event_loop, &mut state);
+    client_a.create_toplevel_initial_commit(&mut event_loop, &mut state);
+    client_a.commit_buffer(500, 400, &mut event_loop, &mut state);
+    let id_a = state.wm.windows[0].id;
+
+    let mut client_b = TestClient::connect(&mut event_loop, &mut state);
+    client_b.create_toplevel_initial_commit(&mut event_loop, &mut state);
+    client_b.commit_buffer(500, 400, &mut event_loop, &mut state);
+    let id_b = state.wm.windows[1].id;
+    assert_eq!(state.wm.active_window_id, Some(id_b));
+
+    let loc_a = state.wm.window_by_id(id_a).unwrap().location;
+    let loc_b = state.wm.window_by_id(id_b).unwrap().location;
+    // Point inside A's exposed top-left strip (not covered by cascaded B).
+    let exposed_a = Point::<f64, Logical>::from(((loc_a.x + 12) as f64, (loc_a.y + 12) as f64));
+    assert!(
+        exposed_a.x < loc_b.x as f64 && exposed_a.y < loc_b.y as f64,
+        "click point must be on exposed region of inactive window A: loc_a={loc_a:?}, loc_b={loc_b:?}, exposed_a={exposed_a:?}"
+    );
+
+    client_a.clear_events();
+    client_b.clear_events();
+
+    // Hover over exposed region of inactive window A, then send the very first click.
+    inject_pointer_motion(&mut state, exposed_a.x, exposed_a.y, 200);
+    inject_pointer_button(&mut state, BTN_LEFT, true, 210);
+    inject_pointer_button(&mut state, BTN_LEFT, false, 220);
+    client_a.roundtrip(&mut event_loop, &mut state);
+    client_b.roundtrip(&mut event_loop, &mut state);
+
+    // Window A must now be active, hold keyboard focus, have Activated configure, AND have received the click.
+    assert_eq!(state.wm.active_window_id, Some(id_a));
+    assert!(
+        !client_a.events.keyboard_enters.is_empty(),
+        "inactive window A must receive wl_keyboard.enter on first click"
+    );
+    assert!(
+        client_a
+            .events
+            .toplevel_configures
+            .last()
+            .is_some_and(|states| states.contains(&(xdg_toplevel::State::Activated as u32))),
+        "inactive window A must receive Activated configure on first click"
+    );
+    assert!(
+        !client_b.events.keyboard_leaves.is_empty(),
+        "previous active window B must receive wl_keyboard.leave"
+    );
+    assert!(
+        client_b
+            .events
+            .toplevel_configures
+            .last()
+            .is_some_and(|states| !states.contains(&(xdg_toplevel::State::Activated as u32))),
+        "previous active window B must lose Activated"
+    );
+    assert_eq!(
+        client_a.events.pointer_buttons.len(),
+        2,
+        "first click on inactive window A must reach client A"
+    );
+    assert_eq!(client_a.events.pointer_buttons[0].2, 1);
+    assert_eq!(client_a.events.pointer_buttons[1].2, 0);
+}
+
+#[test]
+fn workspace_isolation_prevents_other_workspace_windows_from_catching_input() {
+    let (mut event_loop, mut state, _output) = setup_headless_compositor();
+
+    let mut client_a = TestClient::connect(&mut event_loop, &mut state);
+    client_a.create_toplevel_initial_commit(&mut event_loop, &mut state);
+    client_a.commit_buffer(500, 400, &mut event_loop, &mut state);
+    let id_a = state.wm.windows[0].id;
+    let loc_a = state.wm.window_by_id(id_a).unwrap().location;
+
+    // Switch to empty workspace 2.
+    state.wm_switch_workspace(2).expect("switch to workspace 2");
+    client_a.roundtrip(&mut event_loop, &mut state);
+    client_a.clear_events();
+
+    inject_pointer_motion(&mut state, (loc_a.x + 100) as f64, (loc_a.y + 100) as f64, 300);
+    inject_pointer_button(&mut state, BTN_LEFT, true, 310);
+    inject_pointer_button(&mut state, BTN_LEFT, false, 320);
+    client_a.roundtrip(&mut event_loop, &mut state);
+
+    assert!(
+        client_a.events.pointer_enters.is_empty(),
+        "window on workspace 1 must not receive pointer enter while on workspace 2"
+    );
+    assert!(
+        client_a.events.pointer_buttons.is_empty(),
+        "window on workspace 1 must not receive pointer clicks while on workspace 2"
+    );
+}
+
+#[test]
+fn client_initiated_xdg_toplevel_move_drags_and_snaps_with_preview() {
+    let (mut event_loop, mut state, _output) = setup_headless_compositor();
+
+    let mut client = TestClient::connect(&mut event_loop, &mut state);
+    client.create_toplevel_initial_commit(&mut event_loop, &mut state);
+    client.commit_buffer(500, 400, &mut event_loop, &mut state);
+    let win_id = state.wm.windows[0].id;
+    let initial_loc = state.wm.window_by_id(win_id).unwrap().location;
+
+    let grab_x = (initial_loc.x + 100) as f64;
+    let grab_y = (initial_loc.y + 20) as f64;
+    client.clear_events();
+
+    // Hover and press left button inside client's tab bar area.
+    inject_pointer_motion(&mut state, grab_x, grab_y, 400);
+    inject_pointer_button(&mut state, BTN_LEFT, true, 410);
+    client.roundtrip(&mut event_loop, &mut state);
+
+    assert_eq!(client.events.pointer_buttons.len(), 1);
+    let press_serial = client.events.pointer_buttons[0].0;
+
+    // Client requests interactive xdg_toplevel.move with the button press serial.
+    client.send_toplevel_move(press_serial, &mut event_loop, &mut state);
+    assert!(
+        state.pointer.is_grabbed(),
+        "xdg_toplevel.move must install a pointer move grab"
+    );
+
+    // Drag by (+60, +40) in middle of screen: window location must follow without deadlocking.
+    inject_pointer_motion(&mut state, grab_x + 60.0, grab_y + 40.0, 420);
+    let moved_loc = state.wm.window_by_id(win_id).unwrap().location;
+    assert_eq!(moved_loc, Point::from((initial_loc.x + 60, initial_loc.y + 40)));
+    assert_eq!(state.wm.snap_preview.zone, None);
+
+    // Drag to left edge (y=300 stays inside the 500x400 window after snapping to (0,0)):
+    // snap preview must activate for SnapZone::Left.
+    inject_pointer_motion(&mut state, 5.0, 300.0, 430);
+    assert_eq!(state.wm.snap_preview.zone, Some(SnapZone::Left));
+
+    // Release button: window snaps to Left, preview clears, grab ends, and pointer re-enters.
+    client.clear_events();
+    inject_pointer_button(&mut state, BTN_LEFT, false, 440);
+    client.roundtrip(&mut event_loop, &mut state);
+
+    assert!(!state.pointer.is_grabbed());
+    assert_eq!(state.wm.snap_preview.zone, None);
+    assert_eq!(
+        state.wm.window_by_id(win_id).unwrap().snap_state,
+        WindowSnapState::Snapped(SnapZone::Left)
+    );
+    assert_eq!(state.wm.window_by_id(win_id).unwrap().location, Point::from((0, 0)));
+    assert!(
+        !client.events.pointer_enters.is_empty(),
+        "pointer focus should be restored after move grab ends"
+    );
+}
