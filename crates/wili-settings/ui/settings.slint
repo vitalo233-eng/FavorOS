@@ -9,6 +9,11 @@ export struct WallpaperItem {
     thumb-light: image,
 }
 
+export struct PictureItem {
+    path: string,
+    thumb: image,
+}
+
 export struct WifiItem {
     ssid: string,
     signal: int,
@@ -194,6 +199,9 @@ component WallpaperTile inherits VerticalLayout {
 component AppearancePage inherits VerticalLayout {
     in property <[WallpaperItem]> wallpapers;
     in-out property <int> wallpaper;
+    in property <[PictureItem]> pictures;
+    in-out property <int> picture: -1;
+    in-out property <int> wallpaper-tab: picture >= 0 ? 1 : 0;
     in-out property <int> accent;
     in-out property <bool> animate-wallpaper;
     in-out property <bool> animations;
@@ -222,18 +230,51 @@ component AppearancePage inherits VerticalLayout {
     }
     Card {
         SectionTitle { text: @tr("Wallpaper"); }
-        Caption { text: @tr("Live wallpapers are drawn by the graphics card and do not load the processor."); }
-        GridLayout {
+        HorizontalLayout {
+            alignment: start;
+            Segmented {
+                width: 320px;
+                items: [@tr("Live"), @tr("Pictures")];
+                current <=> root.wallpaper-tab;
+            }
+        }
+        if root.wallpaper-tab == 0: Caption { text: @tr("Live wallpapers are drawn by the graphics card and do not load the processor."); }
+        if root.wallpaper-tab == 0: GridLayout {
             spacing: 14px;
             for item[i] in root.wallpapers: WallpaperTile {
                 col: mod(i, 4);
                 row: floor(i / 4);
                 item: item;
-                selected: root.wallpaper == i;
-                clicked => { root.wallpaper = i; root.changed(); }
+                selected: root.picture < 0 && root.wallpaper == i;
+                clicked => { root.wallpaper = i; root.picture = -1; root.changed(); }
             }
         }
-        ListRow {
+        if root.wallpaper-tab == 1 && root.pictures.length == 0: Caption { text: @tr("Loading pictures…"); }
+        if root.wallpaper-tab == 1: GridLayout {
+            spacing: 14px;
+            for pic[i] in root.pictures: Rectangle {
+                col: mod(i, 4);
+                row: floor(i / 4);
+                height: 104px;
+                border-radius: Theme.radius-m;
+                clip: true;
+                border-width: root.picture == i ? 3px : 1px;
+                border-color: root.picture == i ? Theme.accent : Theme.border;
+                animate border-color { duration: Theme.fast; }
+                Image { source: pic.thumb; width: parent.width; height: parent.height; image-fit: cover; }
+                if root.picture == i: Rectangle {
+                    x: parent.width - 30px;
+                    y: 8px;
+                    width: 22px;
+                    height: 22px;
+                    border-radius: 11px;
+                    background: Theme.accent;
+                    Image { source: Icons.check; width: 14px; height: 14px; colorize: Theme.text-on-accent; }
+                }
+                TouchArea { mouse-cursor: pointer; clicked => { root.picture = i; root.changed(); } }
+            }
+        }
+        if root.wallpaper-tab == 0: ListRow {
             title: @tr("Animate wallpaper");
             subtitle: @tr("Slow motion of the live wallpaper on the desktop");
             Toggle { checked <=> root.animate-wallpaper; toggled => { root.changed(); } }
@@ -1070,6 +1111,8 @@ export component SettingsWindow inherits Window {
     // Appearance
     in property <[WallpaperItem]> wallpapers;
     in-out property <int> wallpaper;
+    in property <[PictureItem]> pictures;
+    in-out property <int> picture: -1;
     in-out property <int> accent;
     in-out property <bool> animate-wallpaper;
     in-out property <bool> animations;
@@ -1249,6 +1292,8 @@ export component SettingsWindow inherits Window {
                     if root.section == 0: AppearancePage {
                         wallpapers: root.wallpapers;
                         wallpaper <=> root.wallpaper;
+                        pictures: root.pictures;
+                        picture <=> root.picture;
                         accent <=> root.accent;
                         animate-wallpaper <=> root.animate-wallpaper;
                         animations <=> root.animations;

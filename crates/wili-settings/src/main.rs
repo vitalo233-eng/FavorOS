@@ -9,6 +9,7 @@ mod keyboard;
 mod account;
 mod display;
 mod updates;
+mod pictures;
 
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
@@ -124,6 +125,7 @@ fn store_from(ui: &SettingsWindow, s: &mut Settings) {
     s.locale.language = wili_ui::LANGUAGES[ui.get_language().clamp(0, 2) as usize].0.to_string();
     s.locale.timezone = TIMEZONES[ui.get_timezone().clamp(0, TIMEZONES.len() as i32 - 1) as usize].0.to_string();
     account::store(ui, s);
+    s.appearance.wallpaper_image = pictures::selected_path(ui);
 }
 
 /// Firewall summary for its page; the full editor is the separate «Firewall» app.
@@ -179,6 +181,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     display::wire(&ui);
     updates::wire(&ui, &root);
     load_firewall(&ui, &root);
+    pictures::load(&ui, settings.borrow().appearance.wallpaper_image.clone());
     ui.on_open_firewall(|| {
         let _ = std::process::Command::new("wili-firewall").spawn();
     });
@@ -218,6 +221,8 @@ mod shots {
         system::demo_data(&ui);
         keyboard::wire(&ui, std::path::Path::new("/nonexistent"));
         display::demo_data(&ui);
+        pictures::load_now(&ui, 12);
+        ui.set_picture(1);
         updates::demo_data(&ui);
         account::load(&ui, std::path::Path::new("/nonexistent"), &settings);
         ui.set_user_name("Alex".into());

@@ -203,6 +203,9 @@ fi
 for bin in ${WILI_APP_BINS[@]+"${WILI_APP_BINS[@]}"}; do
     install -m 0755 "${bin}" "${ROOTFS_DIR}/usr/bin/$(basename "${bin}")"
 done
+# Static wallpapers (Settings → Appearance → Pictures).
+mkdir -p "${ROOTFS_DIR}/usr/share/wili/wallpapers"
+cp "${ROOT_DIR}"/crates/wili-wallpaper/images/*.jpg "${ROOTFS_DIR}/usr/share/wili/wallpapers/" 2>/dev/null || true
 # Desktop entries + app icons (from the WiLi icon set) for the dock, overview and search.
 mkdir -p "${ROOTFS_DIR}/usr/share/applications" "${ROOTFS_DIR}/usr/share/icons/hicolor/scalable/apps"
 cp "${ROOT_DIR}"/config/applications/*.desktop "${ROOTFS_DIR}/usr/share/applications/"
