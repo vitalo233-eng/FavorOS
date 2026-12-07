@@ -22,6 +22,7 @@ pub mod remote;
 pub mod render;
 pub mod screenshot;
 pub mod shell;
+pub mod speech;
 pub mod sticky;
 pub mod state;
 pub mod supervisor;

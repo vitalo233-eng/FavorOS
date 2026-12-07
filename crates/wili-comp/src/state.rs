@@ -219,6 +219,7 @@ pub struct WiliState<BackendData: Backend + 'static> {
     /// Running on-screen keyboard (`wili-osk`) and whether the setting was applied once.
     osk_pid: Option<u32>,
     osk_synced: bool,
+    reader_on: bool,
     pub super_tap_pending: Option<u16>,
     pub swipe_gesture: crate::gestures::SwipeGestureState,
     pub active_layout_index: u32,
@@ -826,6 +827,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             sticky: Default::default(),
             osk_pid: None,
             osk_synced: false,
+            reader_on: false,
             super_tap_pending: None,
             swipe_gesture: crate::gestures::SwipeGestureState::default(),
             active_layout_index: 0,
@@ -1123,6 +1125,21 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             let locked = self.is_session_locked();
             self.idle
                 .set_lock_after_minutes(self.wm.settings.session.lock_after_min, &handle, locked);
+        }
+        if changes.accessibility && self.wm.settings.accessibility.screen_reader != self.reader_on {
+            self.reader_on = self.wm.settings.accessibility.screen_reader;
+            let lang = self.wm.settings.locale.language.clone();
+            let msg = match (self.reader_on, lang.as_str()) {
+                (true, "uk") => "Екранний диктор увімкнено",
+                (true, "en") => "Screen reader on",
+                (true, _) => "Экранный диктор включён",
+                (false, _) => "",
+            };
+            if self.reader_on {
+                crate::speech::speak(msg, &lang);
+            } else {
+                crate::speech::stop();
+            }
         }
         if changes.accessibility || !self.osk_synced {
             self.osk_synced = true;

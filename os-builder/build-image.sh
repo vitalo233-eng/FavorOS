@@ -601,6 +601,28 @@ if [[ -f /usr/lib/x86_64-linux-gnu/ossl-modules/legacy.so ]]; then
 fi
 : > "${ROOTFS_DIR}/etc/ppp/options"
 install -m 0600 /dev/null "${ROOTFS_DIR}/etc/ppp/chap-secrets"
+# Screen reader voice: espeak-ng (from build/extra-drivers), Russian/Ukrainian/English only.
+ESPEAK_LIB="${EXTRA_DRIVERS}/usr/lib/x86_64-linux-gnu"
+if [[ -f "${EXTRA_DRIVERS}/usr/bin/espeak-ng" && -d "${ESPEAK_LIB}/espeak-ng-data" ]]; then
+    echo "  + Packing espeak-ng (ru, uk, en)..."
+    cp -L "${EXTRA_DRIVERS}/usr/bin/espeak-ng" "${ROOTFS_DIR}/usr/bin/espeak-ng"
+    chmod 0755 "${ROOTFS_DIR}/usr/bin/espeak-ng"
+    for so in "${ESPEAK_LIB}"/libespeak-ng.so.1* "${ESPEAK_LIB}"/libpcaudio.so.0* "${ESPEAK_LIB}"/libsonic.so.0*; do
+        [[ -e "$so" ]] && cp -a "$so" "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/"
+    done
+    ED="${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/espeak-ng-data"
+    mkdir -p "$ED"
+    for f in "${ESPEAK_LIB}/espeak-ng-data"/*; do
+        case "$(basename "$f")" in
+            *_dict) ;;
+            *) cp -a "$f" "$ED/" ;;
+        esac
+    done
+    for d in ru en uk; do
+        cp -a "${ESPEAK_LIB}/espeak-ng-data/${d}_dict" "$ED/" 2>/dev/null || true
+    done
+    NET_BT_BINS+=("${ROOTFS_DIR}/usr/bin/espeak-ng" "${ESPEAK_LIB}/libespeak-ng.so.1" "${ESPEAK_LIB}/libpcaudio.so.0" "${ESPEAK_LIB}/libsonic.so.0")
+fi
 if [[ -f "${EXTRA_DRIVERS}/usr/bin/dbus-daemon" ]]; then
     cp -L "${EXTRA_DRIVERS}/usr/bin/dbus-daemon" "${ROOTFS_DIR}/usr/bin/dbus-daemon"
     chmod 0755 "${ROOTFS_DIR}/usr/bin/dbus-daemon"

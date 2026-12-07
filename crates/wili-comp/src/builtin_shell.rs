@@ -4115,6 +4115,10 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     .notify_history
                     .upsert(note.clone(), !cal_open);
                 record_notification_app(&note.app);
+                if self.wm.settings.accessibility.screen_reader && !self.builtin_shell.system_status.dnd {
+                    let lang = self.wm.settings.locale.language.clone();
+                    crate::speech::speak(&format!("{}. {}. {}", note.app, note.summary, note.body), &lang);
+                }
                 let muted = self
                     .wm
                     .settings

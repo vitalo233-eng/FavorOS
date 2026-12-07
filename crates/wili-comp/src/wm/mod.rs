@@ -1747,6 +1747,13 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             self.sync_shell_wm_state();
             if let Some(id) = new_active {
                 crate::ipc::broadcast_event(self, &format!("focus {id}"));
+                if self.wm.settings.accessibility.screen_reader {
+                    if let Some(w) = self.wm.window_by_id(id) {
+                        let (_, title) = w.window.app_id_and_title();
+                        let lang = self.wm.settings.locale.language.clone();
+                        crate::speech::speak(&title, &lang);
+                    }
+                }
             } else {
                 crate::ipc::broadcast_event(self, "focus 0");
             }
