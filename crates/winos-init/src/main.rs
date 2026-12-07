@@ -857,9 +857,9 @@ fn run_stage2() {
     let has_nft = Path::new("/usr/sbin/nft").exists() || Path::new("/sbin/nft").exists();
     let has_fish = Path::new("/usr/bin/fish").exists();
     let has_wezterm = Path::new("/usr/bin/wezterm-gui").exists();
-    let has_mc = Path::new("/opt/winos/missioncenter/AppRun").exists();
+    let has_mc = Path::new("/usr/bin/wili-monitor").exists();
     println!(
-        "[winos-init] Подсистемы: GPU={} | Audio={} | Firewall(nft)={} | Fish={} | WezTerm={} | MissionCenter={} | Win32={} | Flatpak={}",
+        "[winos-init] Подсистемы: GPU={} | Audio={} | Firewall(nft)={} | Fish={} | WezTerm={} | TaskManager={} | Win32={} | Flatpak={}",
         if has_gpu { "OK" } else { "--" },
         if has_audio { "OK" } else { "--" },
         if has_nft { "OK" } else { "--" },

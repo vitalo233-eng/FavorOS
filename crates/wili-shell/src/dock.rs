@@ -113,7 +113,7 @@ fn builtin_fallback_exec(id: &str) -> Vec<String> {
         "wili-terminal" | "org.wezfurlong.wezterm" | "wezterm" => {
             vec!["wezterm-gui".into(), "start".into()]
         }
-        "wili-monitor" => vec!["missioncenter".into()],
+        "wili-monitor" => vec!["wili-monitor".into()],
         "wili-firewall" => vec!["wili-firewall".into()],
         "wili-settings" => vec!["wili-settings".into()],
         "wili-text" => vec!["wili-text".into()],

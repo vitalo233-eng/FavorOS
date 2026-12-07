@@ -46,7 +46,7 @@ cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" \
     -p winos-exec -p winos-init -p winos-firewall -p wili-comp
 COMP_BIN="${ROOT_DIR}/target/release/wili-comp"
 # New WiLi apps (Slint): Settings, Firewall, App Store, installer.
-WILI_APPS=(wili-settings wili-firewall wili-store wili-files wili-viewer wili-text wili-calc wili-help wili-portal wili-notifyd wili-install)
+WILI_APPS=(wili-settings wili-monitor wili-firewall wili-store wili-files wili-viewer wili-text wili-calc wili-help wili-portal wili-notifyd wili-install)
 cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" $(printf -- '-p %s ' "${WILI_APPS[@]}") \
     || echo "  ! some WiLi apps did not build"
 WILI_APP_BINS=()
@@ -261,10 +261,10 @@ for d in pipewire wireplumber alsa alsa-card-profile; do
 done
 copy_deps "${ROOTFS_DIR}" ${AUDIO_LIBS[@]+"${AUDIO_LIBS[@]}"}
 echo "  + Audio: PipeWire/WirePlumber (${#AUDIO_LIBS[@]} binaries and plugins)"
-# WiLi GTK theme helper (Mission Center, Files) — generated from wili.toml at app start.
+# WiLi GTK theme helper (GTK/Flatpak apps) — generated from wili.toml at app start.
 mkdir -p "${ROOTFS_DIR}/usr/lib/wili"
 install -m 0644 "${ROOT_DIR}/config/gtk/wili-gtk-theme.sh" "${ROOTFS_DIR}/usr/lib/wili/gtk-theme.sh"
-# Locales + GTK/GNOME translations (Files, Mission Center, GTK dialogs speak ru/uk/en).
+# Locales + GTK/GNOME translations (GTK apps and dialogs speak ru/uk/en).
 mkdir -p "${ROOTFS_DIR}/usr/lib/locale"
 for loc in en_US ru_RU uk_UA; do
     localedef -i "$loc" -f UTF-8 --no-archive "${ROOTFS_DIR}/usr/lib/locale/${loc}.UTF-8" 2>/dev/null \
@@ -742,15 +742,6 @@ if [[ -f "${EXTRA_DRIVERS}/usr/bin/wezterm-gui" ]]; then
     if [[ -f "${ROOT_DIR}/config/wezterm/make-aurora-bg.py" ]]; then
         python3 "${ROOT_DIR}/config/wezterm/make-aurora-bg.py" "${ROOTFS_DIR}/usr/share/wezterm"
     fi
-fi
-
-# Pack Mission Center 1.2.0 System Monitor (self-contained sharun GTK4/libadwaita bundle)
-if [[ -d "${EXTRA_DRIVERS}/opt/winos/missioncenter" ]]; then
-    echo "  + Packing Mission Center 1.2.0 System Monitor (WiLi OS Aurora styled)..."
-    mkdir -p "${ROOTFS_DIR}/opt/winos"
-    cp -a "${EXTRA_DRIVERS}/opt/winos/missioncenter" "${ROOTFS_DIR}/opt/winos/missioncenter"
-    install -m 0755 "${ROOT_DIR}/config/missioncenter/missioncenter.sh" "${ROOTFS_DIR}/usr/bin/missioncenter"
-    chmod 0755 "${ROOTFS_DIR}/usr/bin/missioncenter"
 fi
 
 # Pack Flatpak 1.18.4 + Bubblewrap (bwrap) + Flathub GPG + TLS CA bundle for WiLi OS App Store

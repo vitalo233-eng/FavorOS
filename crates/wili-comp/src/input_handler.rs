@@ -2289,6 +2289,9 @@ fn process_keyboard_shortcut(modifiers: ModifiersState, keysym: Keysym) -> Optio
         Some(KeyAction::Run("wezterm-gui".into()))
     } else if modifiers.logo && modifiers.alt && (xkb::KEY_1..=xkb::KEY_9).contains(&keysym.raw()) {
         Some(KeyAction::Screen((keysym.raw() - xkb::KEY_1) as usize))
+    } else if modifiers.ctrl && modifiers.shift && !modifiers.logo && keysym == Keysym::Escape {
+        // Task manager, as on Windows. It raises an already open window itself.
+        Some(KeyAction::Run("wili-monitor".into()))
     } else if modifiers.logo && modifiers.shift && keysym == Keysym::M {
         Some(KeyAction::ScaleDown)
     } else if modifiers.logo && modifiers.shift && keysym == Keysym::P {

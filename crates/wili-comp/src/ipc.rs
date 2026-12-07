@@ -889,9 +889,19 @@ fn format_windows<BackendData: Backend>(state: &WiliState<BackendData>) -> Strin
                 .unwrap_or(entry.location);
             let size = entry.window.geometry().size;
             let active = state.wm.is_window_active(entry.id);
+            // Owning client's pid (SO_PEERCRED of its Wayland connection): the task manager
+            // groups processes under their windows. 0 when unknown (X11/gone).
+            let pid = entry
+                .window
+                .wl_surface()
+                .and_then(|surface| smithay::reexports::wayland_server::Resource::client(surface.as_ref()))
+                .and_then(|client| client.get_credentials(&state.display_handle).ok())
+                .map(|c| c.pid)
+                .unwrap_or(0);
             format!(
-                "id={} app_id={} title={} workspace={} active={} minimized={} snap={} geo={},{},{}x{}",
+                "id={} pid={} app_id={} title={} workspace={} active={} minimized={} snap={} geo={},{},{}x{}",
                 entry.id,
+                pid,
                 escape_quoted(&app_id),
                 escape_quoted(&title),
                 entry.workspace,
