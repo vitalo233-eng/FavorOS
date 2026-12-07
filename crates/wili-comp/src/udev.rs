@@ -2835,7 +2835,18 @@ impl WiliState<UdevData> {
                         }
                     }
                     SwapBuffersError::ContextLost(err) => {
-                        if matches!(err.downcast_ref::<DrmError>(), Some(DrmError::TestFailed(_))) {
+                        // A rejected commit (test failed, or EINVAL on the page flip — seen on
+                        // amdgpu while a client resized its buffers) is recoverable: reset the
+                        // DRM state and draw again instead of ending the whole session.
+                        let recoverable = match err.downcast_ref::<DrmError>() {
+                            Some(DrmError::TestFailed(_)) => true,
+                            Some(DrmError::Access(DrmAccessError { source, .. })) => {
+                                source.raw_os_error() == Some(libc::EINVAL)
+                            }
+                            _ => false,
+                        };
+                        if recoverable {
+                            warn!("Recoverable DRM commit failure, resetting state: {err}");
                             if let Some(device) = self.backend_data.backends.get_mut(&node) {
                                 if let Err(reset_err) = device.output_manager.device_mut().reset_state() {
                                     error!("Failed to reset DRM device state: {reset_err}");
