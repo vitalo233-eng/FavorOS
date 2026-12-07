@@ -119,6 +119,7 @@ component Field inherits VerticalLayout {
         border-width: input.has-focus ? 2px : 1px;
         border-color: input.has-focus ? Theme.accent : Theme.border;
         animate border-color { duration: Theme.fast; }
+        TouchArea { mouse-cursor: MouseCursor.text; clicked => { input.focus(); } }
         input := TextInput {
             x: 12px;
             width: parent.width - 24px;
@@ -139,6 +140,12 @@ component Field inherits VerticalLayout {
     }
 }
 
+export struct SummaryLine {
+    kind: int,      // 0 plain (indented), 1 disks, 2 user, 3 time zone, 4 storage layout
+    text: string,
+    key: string,    // RAID key for kind 4
+}
+
 export component Installer inherits Window {
     title: @tr("WiLi OS installation");
     preferred-width: 1280px;
@@ -148,6 +155,8 @@ export component Installer inherits Window {
 
     in-out property <bool> dark <=> Theme.dark;
     in-out property <int> step: 0;
+    callback step-changed(int);
+    changed step => { root.step-changed(root.step); }
 
     // Language
     in property <[string]> languages;
@@ -176,10 +185,11 @@ export component Installer inherits Window {
     in-out property <bool> auto-login;
     in property <[string]> timezones;
     in-out property <int> timezone;
-    in property <string> user-error;
+    // 0 ok, 1 empty name, 2 password too short, 3 passwords differ
+    in property <int> user-error;
     callback user-edited();
     // Review / install
-    in property <[string]> summary;
+    in property <[SummaryLine]> summary;
     in property <float> progress;
     in property <string> progress-text;
     in property <bool> finished;
@@ -195,7 +205,7 @@ export component Installer inherits Window {
     private property <bool> can-next:
         step == 0 ? true :
         step == 1 ? disk-error == "" :
-        step == 2 ? user-error == "" :
+        step == 2 ? user-error == 0 :
         true;
 
     // Soft gradient backdrop with a slowly drifting glow.
@@ -389,7 +399,12 @@ export component Installer inherits Window {
                             }
                         }
                     }
-                    if root.user-error != "": Text { text: root.user-error; color: Theme.warn; }
+                    Text {
+                        text: root.user-error == 1 ? @tr("Enter your name.")
+                            : root.user-error == 2 ? @tr("The password must have at least 4 characters.")
+                            : root.user-error == 3 ? @tr("The passwords do not match.") : "";
+                        color: Theme.warn;
+                    }
                 }
                 // Review
                 if root.step == 3: VerticalLayout {
@@ -397,7 +412,24 @@ export component Installer inherits Window {
                     alignment: start;
                     Text { text: @tr("Ready to install"); color: Theme.text; font-size: 26px; font-weight: 750; }
                     Card {
-                        for line in root.summary: Text { text: line; color: Theme.text; wrap: word-wrap; }
+                        for line in root.summary: HorizontalLayout {
+                            spacing: 10px;
+                            Rectangle {
+                                width: 20px;
+                                if line.kind > 0 && line.kind < 4: Image {
+                                    width: 18px;
+                                    height: 18px;
+                                    source: line.kind == 1 ? Icons.storage : line.kind == 2 ? Icons.user : Icons.globe;
+                                    colorize: Theme.accent;
+                                }
+                            }
+                            Text {
+                                text: line.kind == 4 ? Names.raid-title(line.key) + " · " + @tr("drive C: {}", line.text) : line.text;
+                                color: line.kind == 0 || line.kind == 4 ? Theme.text-dim : Theme.text;
+                                wrap: word-wrap;
+                                horizontal-stretch: 1;
+                            }
+                        }
                     }
                     Text {
                         text: root.demo ? @tr("Preview mode: disks will not be changed.") : @tr("All data on the selected disks or partitions marked for erasing will be lost.");

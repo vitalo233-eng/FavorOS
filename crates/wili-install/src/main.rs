@@ -144,16 +144,19 @@ fn tr_choose_disk() -> &'static str {
 }
 
 fn validate_user(ui: &Installer) {
-    let name = ui.get_user_name();
-    let err = if name.trim().is_empty() {
-        "—".to_string()
+    let code = if ui.get_user_name().trim().is_empty() {
+        1
     } else {
-        match auth::validate_installer_password(&ui.get_password(), &ui.get_password2()) {
-            Ok(_) => String::new(),
-            Err(e) => e,
+        let (p, r) = (ui.get_password(), ui.get_password2());
+        if p != r {
+            3
+        } else if !p.is_empty() && p.chars().count() < 4 {
+            2
+        } else {
+            0
         }
     };
-    ui.set_user_error(err.into());
+    ui.set_user_error(code);
 }
 
 fn build_plan(ui: &Installer, st: &State) -> InstallPlan {
@@ -195,19 +198,20 @@ fn build_plan(ui: &Installer, st: &State) -> InstallPlan {
     }
 }
 
-fn summary(plan: &InstallPlan) -> Vec<SharedString> {
-    let mut v: Vec<SharedString> = Vec::new();
+fn summary(plan: &InstallPlan, raid_key: &str) -> Vec<SummaryLine> {
+    let line = |kind: i32, text: String, key: &str| SummaryLine { kind, text: text.into(), key: key.into() };
+    let mut v = Vec::new();
     let disks: Vec<String> = plan.disks.iter().map(|d| format!("{} ({})", d.dev_path, format_capacity(d.size_bytes))).collect();
-    v.push(format!("💽  {}", disks.join(", ")).into());
+    v.push(line(1, disks.join(", "), ""));
     if let Some(m) = &plan.manual {
-        for line in m.summary() {
-            v.push(format!("    {line}").into());
+        for l in m.summary() {
+            v.push(line(0, l, ""));
         }
     } else {
-        v.push(format!("    {} · C: {}", plan.raid_level.title_ru(), format_capacity(plan.assessment.drive_c_bytes)).into());
+        v.push(line(4, format_capacity(plan.assessment.drive_c_bytes), raid_key));
     }
-    v.push(format!("👤  {} · {}", plan.user_name, plan.hostname).into());
-    v.push(format!("🕒  {}", plan.timezone).into());
+    v.push(line(2, format!("{} · {}", plan.user_name, plan.hostname), ""));
+    v.push(line(3, plan.timezone.clone(), ""));
     v
 }
 
@@ -335,16 +339,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         // Review text is rebuilt whenever the page is entered.
         let (weak, st) = (ui.as_weak(), state.clone());
-        let t = slint::Timer::default();
-        t.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(300), move || {
-            if let Some(ui) = weak.upgrade() {
-                if ui.get_step() == 3 {
-                    let plan = build_plan(&ui, &st.borrow());
-                    ui.set_summary(ModelRc::new(VecModel::from(summary(&plan))));
-                }
+        ui.on_step_changed(move |step| {
+            if let (Some(ui), 3) = (weak.upgrade(), step) {
+                let st = st.borrow();
+                let plan = build_plan(&ui, &st);
+                let key = if st.manual.is_some() { "single" } else { LEVELS[st.raid.min(4)].1 };
+                ui.set_summary(ModelRc::new(VecModel::from(summary(&plan, key))));
             }
         });
-        std::mem::forget(t);
     }
     {
         let (weak, st) = (ui.as_weak(), state.clone());
@@ -449,7 +451,8 @@ mod shots {
             ui.set_step(step);
             if step == 3 {
                 let plan = build_plan(ui, &st.borrow());
-                ui.set_summary(ModelRc::new(VecModel::from(summary(&plan))));
+                let key = LEVELS[st.borrow().raid.min(4)].1;
+                ui.set_summary(ModelRc::new(VecModel::from(summary(&plan, key))));
             }
             snap(ui, &dir.join(format!("install-{step}.png")))?;
         }

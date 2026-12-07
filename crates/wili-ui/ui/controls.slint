@@ -278,6 +278,8 @@ export component SearchField inherits Rectangle {
     border-color: input.has-focus ? Theme.accent : Theme.border;
     animate border-color { duration: Theme.fast; }
 
+    TouchArea { mouse-cursor: MouseCursor.text; clicked => { input.focus(); } }
+
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 12px;
