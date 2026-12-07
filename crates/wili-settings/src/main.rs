@@ -4,6 +4,7 @@
 
 mod about;
 mod net;
+mod system;
 
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
@@ -158,6 +159,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     net::wire(&ui);
+    system::wire(&ui);
     ui.on_language_changed(|i| {
         let code = wili_ui::LANGUAGES[i.clamp(0, 2) as usize].0;
         wili_ui::apply_language(code);
@@ -191,9 +193,10 @@ mod shots {
         window.set_size(slint::PhysicalSize::new(w, h));
         ui.show()?;
         net::demo_data(&ui);
+        system::demo_data(&ui);
         for (lang, _) in wili_ui::LANGUAGES {
             wili_ui::apply_language(lang);
-            for section in 0..6 {
+            for section in 0..8 {
                 for dark in [true, false] {
                     ui.set_section(section);
                     ui.set_dark(dark);

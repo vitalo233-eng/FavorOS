@@ -463,6 +463,89 @@ component BluetoothPage inherits VerticalLayout {
     }
 }
 
+component SoundPowerPage inherits VerticalLayout {
+    in-out property <float> volume;
+    in-out property <bool> muted;
+    in property <bool> has-audio;
+    in-out property <float> brightness;
+    in property <bool> has-backlight;
+    in property <string> battery;
+    callback volume-changed(float);
+    callback mute-changed(bool);
+    callback brightness-changed(float);
+    spacing: Theme.gap-l;
+    alignment: start;
+    PageHeader { title: @tr("Sound and power"); subtitle: @tr("Volume, screen brightness and battery"); }
+    Card {
+        SectionTitle { text: @tr("Sound"); }
+        if !root.has-audio: Caption { text: @tr("No sound output found."); }
+        if root.has-audio: HorizontalLayout {
+            spacing: 12px;
+            Image { source: Icons.volume; width: 20px; height: 20px; y: (parent.height - self.height) / 2; colorize: Theme.text-dim; }
+            Slider { value <=> root.volume; changed(v) => { root.volume-changed(v); } }
+            Text { text: round(root.volume) + "%"; color: Theme.text-dim; vertical-alignment: center; width: 44px; }
+        }
+        if root.has-audio: ListRow {
+            title: @tr("Mute");
+            Toggle { checked <=> root.muted; toggled(v) => { root.mute-changed(v); } }
+        }
+    }
+    Card {
+        SectionTitle { text: @tr("Screen"); }
+        if !root.has-backlight: Caption { text: @tr("Brightness is controlled by the monitor."); }
+        if root.has-backlight: HorizontalLayout {
+            spacing: 12px;
+            Image { source: Icons.monitor; width: 20px; height: 20px; y: (parent.height - self.height) / 2; colorize: Theme.text-dim; }
+            Slider { minimum: 5; value <=> root.brightness; changed(v) => { root.brightness-changed(v); } }
+            Text { text: round(root.brightness) + "%"; color: Theme.text-dim; vertical-alignment: center; width: 44px; }
+        }
+    }
+    if root.battery != "": Card {
+        ListRow { icon: Icons.battery; title: @tr("Battery"); subtitle: root.battery; }
+    }
+}
+
+component RemotePage inherits VerticalLayout {
+    in-out property <bool> ssh;
+    in-out property <bool> ssh-password;
+    in-out property <bool> rdp;
+    in-out property <bool> vnc;
+    in property <string> address;
+    in property <string> message;
+    in property <bool> busy;
+    callback apply();
+    spacing: Theme.gap-l;
+    alignment: start;
+    PageHeader { title: @tr("Remote access"); subtitle: @tr("Connect to this computer over the network"); }
+    Card {
+        if root.address != "": Caption { text: @tr("Address of this computer: {}", root.address); }
+        ListRow {
+            icon: Icons.remote;
+            title: @tr("SSH (terminal)");
+            subtitle: @tr("Port 22. Sign in with the system password or a key.");
+            Toggle { enabled: !root.busy; checked <=> root.ssh; toggled => { root.apply(); } }
+        }
+        if root.ssh: ListRow {
+            title: @tr("Allow password sign-in");
+            subtitle: @tr("Turn off to allow keys only");
+            Toggle { enabled: !root.busy; checked <=> root.ssh-password; toggled => { root.apply(); } }
+        }
+        ListRow {
+            icon: Icons.monitor;
+            title: @tr("Remote desktop (RDP)");
+            subtitle: @tr("Port 3389, for the Windows Remote Desktop client");
+            Toggle { enabled: !root.busy; checked <=> root.rdp; toggled => { root.apply(); } }
+        }
+        ListRow {
+            icon: Icons.monitor;
+            title: @tr("Screen sharing (VNC)");
+            subtitle: @tr("Port 5900");
+            Toggle { enabled: !root.busy; checked <=> root.vnc; toggled => { root.apply(); } }
+        }
+        if root.message != "": Caption { text: root.message; }
+    }
+}
+
 component AboutPage inherits VerticalLayout {
     in property <AboutInfo> info;
     spacing: Theme.gap-l;
@@ -555,6 +638,25 @@ export component SettingsWindow inherits Window {
     callback bt-scan();
     callback bt-connect(string);
     callback bt-disconnect(string);
+    // Sound and power
+    in-out property <float> volume;
+    in-out property <bool> muted;
+    in property <bool> has-audio;
+    in-out property <float> brightness;
+    in property <bool> has-backlight;
+    in property <string> battery;
+    callback volume-changed(float);
+    callback mute-changed(bool);
+    callback brightness-changed(float);
+    // Remote access
+    in-out property <bool> remote-ssh;
+    in-out property <bool> remote-ssh-password;
+    in-out property <bool> remote-rdp;
+    in-out property <bool> remote-vnc;
+    in property <string> remote-address;
+    in property <string> remote-message;
+    in property <bool> remote-busy;
+    callback remote-apply();
     // About
     in property <AboutInfo> about;
 
@@ -568,6 +670,8 @@ export component SettingsWindow inherits Window {
         { icon: Icons.globe, title: @tr("Language and region") },
         { icon: Icons.wifi, title: @tr("Network") },
         { icon: Icons.bluetooth, title: @tr("Bluetooth") },
+        { icon: Icons.volume, title: @tr("Sound and power") },
+        { icon: Icons.remote, title: @tr("Remote access") },
         { icon: Icons.info, title: @tr("About") },
     ];
 
@@ -656,7 +760,28 @@ export component SettingsWindow inherits Window {
                         connect(m) => { root.bt-connect(m); }
                         disconnect(m) => { root.bt-disconnect(m); }
                     }
-                    if root.section == 5: AboutPage { info: root.about; }
+                    if root.section == 5: SoundPowerPage {
+                        volume <=> root.volume;
+                        muted <=> root.muted;
+                        has-audio: root.has-audio;
+                        brightness <=> root.brightness;
+                        has-backlight: root.has-backlight;
+                        battery: root.battery;
+                        volume-changed(v) => { root.volume-changed(v); }
+                        mute-changed(v) => { root.mute-changed(v); }
+                        brightness-changed(v) => { root.brightness-changed(v); }
+                    }
+                    if root.section == 6: RemotePage {
+                        ssh <=> root.remote-ssh;
+                        ssh-password <=> root.remote-ssh-password;
+                        rdp <=> root.remote-rdp;
+                        vnc <=> root.remote-vnc;
+                        address: root.remote-address;
+                        message: root.remote-message;
+                        busy: root.remote-busy;
+                        apply => { root.remote-apply(); }
+                    }
+                    if root.section == 7: AboutPage { info: root.about; }
                 }
             }
         }
