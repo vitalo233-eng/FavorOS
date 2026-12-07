@@ -2841,7 +2841,7 @@ impl WiliState<UdevData> {
                         let recoverable = match err.downcast_ref::<DrmError>() {
                             Some(DrmError::TestFailed(_)) => true,
                             Some(DrmError::Access(DrmAccessError { source, .. })) => {
-                                source.raw_os_error() == Some(libc::EINVAL)
+                                source.raw_os_error() == Some(22) // EINVAL
                             }
                             _ => false,
                         };
