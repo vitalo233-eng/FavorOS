@@ -3,19 +3,22 @@
 //! (for reviews and tests).
 
 mod about;
-mod net;
-mod system;
-mod keyboard;
-mod xkbcat;
 mod account;
+mod audio;
 mod display;
-mod updates;
+mod keyboard;
+mod net;
 mod pictures;
+mod power;
+mod system;
+mod updates;
+mod xkbcat;
 
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
 use wili_config::{
-    Accent, DockPosition, DockVisibility, GestureFingers, LiveWallpaper, Settings, WallpaperFps,
+    Accent, ClickMethod, DockPosition, DockVisibility, GestureFingers, LiveWallpaper, Settings,
+    WallpaperFps,
 };
 
 slint::include_modules!();
@@ -48,7 +51,9 @@ const TIMEZONES: &[(&str, &str)] = &[
 ];
 
 fn thumb(bytes: &[u8]) -> Image {
-    let img = image::load_from_memory(bytes).map(|i| i.to_rgba8()).unwrap_or_default();
+    let img = image::load_from_memory(bytes)
+        .map(|i| i.to_rgba8())
+        .unwrap_or_default();
     let (w, h) = img.dimensions();
     let buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(img.as_raw(), w, h);
     Image::from_rgba8(buf)
@@ -62,7 +67,18 @@ macro_rules! thumbs {
 }
 
 fn wallpaper_model() -> ModelRc<WallpaperItem> {
-    let t = thumbs!("aurora", "waves", "particles", "folds", "hills", "petals", "prism", "bloom", "dunes", "horizon");
+    let t = thumbs!(
+        "aurora",
+        "waves",
+        "particles",
+        "folds",
+        "hills",
+        "petals",
+        "prism",
+        "bloom",
+        "dunes",
+        "horizon"
+    );
     let items: Vec<WallpaperItem> = WALLPAPERS
         .iter()
         .zip(t.iter())
@@ -78,9 +94,19 @@ fn wallpaper_model() -> ModelRc<WallpaperItem> {
 
 fn load_into(ui: &SettingsWindow, s: &Settings) {
     ui.set_dark(s.appearance.dark);
-    ui.set_accent(Accent::ALL.iter().position(|a| *a == s.appearance.accent).unwrap_or(0) as i32);
+    ui.set_accent(
+        Accent::ALL
+            .iter()
+            .position(|a| *a == s.appearance.accent)
+            .unwrap_or(0) as i32,
+    );
     ui.set_accent_color(wili_ui::accent_color(s.appearance.accent));
-    ui.set_wallpaper(WALLPAPERS.iter().position(|(w, _)| *w == s.appearance.wallpaper).unwrap_or(0) as i32);
+    ui.set_wallpaper(
+        WALLPAPERS
+            .iter()
+            .position(|(w, _)| *w == s.appearance.wallpaper)
+            .unwrap_or(0) as i32,
+    );
     ui.set_animate_wallpaper(s.appearance.animate_wallpaper);
     ui.set_wallpaper_fps(match s.appearance.wallpaper_fps {
         WallpaperFps::Eco => 0,
@@ -107,8 +133,18 @@ fn load_into(ui: &SettingsWindow, s: &Settings) {
     ui.set_show_seconds(s.panel.show_seconds);
     ui.set_clock_24h(s.panel.clock_24h);
     ui.set_battery_percent(s.panel.show_battery_percent);
-    ui.set_language(wili_ui::LANGUAGES.iter().position(|(c, _)| *c == s.locale.language).unwrap_or(0) as i32);
-    ui.set_timezone(TIMEZONES.iter().position(|(z, _)| *z == s.locale.timezone).unwrap_or(0) as i32);
+    ui.set_language(
+        wili_ui::LANGUAGES
+            .iter()
+            .position(|(c, _)| *c == s.locale.language)
+            .unwrap_or(0) as i32,
+    );
+    ui.set_timezone(
+        TIMEZONES
+            .iter()
+            .position(|(z, _)| *z == s.locale.timezone)
+            .unwrap_or(0) as i32,
+    );
     ui.set_touchpad_speed(s.pointer.touchpad_speed.clamp(-1.0, 1.0) as f32);
     ui.set_touchpad_natural_scroll(s.pointer.touchpad_natural_scroll);
     ui.set_tap_to_click(s.pointer.tap_to_click);
@@ -119,8 +155,16 @@ fn load_into(ui: &SettingsWindow, s: &Settings) {
         GestureFingers::Four => 1,
         GestureFingers::Both => 2,
     });
+    ui.set_click_method(match s.pointer.click_method {
+        ClickMethod::Clickfinger => 0,
+        ClickMethod::ButtonAreas => 1,
+    });
     ui.set_mouse_speed(s.pointer.mouse_speed.clamp(-1.0, 1.0) as f32);
     ui.set_mouse_natural_scroll(s.pointer.mouse_natural_scroll);
+    ui.set_fractional_scaling(s.display.fractional_scaling);
+    ui.set_system_sounds_enabled(s.audio.system_sounds_enabled);
+    ui.set_system_sounds_volume(s.audio.system_sounds_volume.min(100) as f32);
+    power::load_config(ui, s);
 }
 
 fn store_from(ui: &SettingsWindow, s: &mut Settings) {
@@ -138,16 +182,24 @@ fn store_from(ui: &SettingsWindow, s: &mut Settings) {
     s.desktop.greeting = ui.get_greeting();
     s.desktop.icons = ui.get_desktop_icons();
     s.desktop.workspaces = ui.get_workspaces().clamp(1, 9) as u32;
-    s.dock.position = [DockPosition::Bottom, DockPosition::Left, DockPosition::Right][ui.get_dock_position().clamp(0, 2) as usize];
-    s.dock.visibility =
-        [DockVisibility::Always, DockVisibility::Intelligent, DockVisibility::AutoHide][ui.get_dock_visibility().clamp(0, 2) as usize];
+    s.dock.position = [DockPosition::Bottom, DockPosition::Left, DockPosition::Right]
+        [ui.get_dock_position().clamp(0, 2) as usize];
+    s.dock.visibility = [
+        DockVisibility::Always,
+        DockVisibility::Intelligent,
+        DockVisibility::AutoHide,
+    ][ui.get_dock_visibility().clamp(0, 2) as usize];
     s.dock.icon_size = ui.get_dock_size().round().clamp(32.0, 72.0) as u32;
     s.dock.magnification = ui.get_magnification();
     s.panel.show_seconds = ui.get_show_seconds();
     s.panel.clock_24h = ui.get_clock_24h();
     s.panel.show_battery_percent = ui.get_battery_percent();
-    s.locale.language = wili_ui::LANGUAGES[ui.get_language().clamp(0, 2) as usize].0.to_string();
-    s.locale.timezone = TIMEZONES[ui.get_timezone().clamp(0, TIMEZONES.len() as i32 - 1) as usize].0.to_string();
+    s.locale.language = wili_ui::LANGUAGES[ui.get_language().clamp(0, 2) as usize]
+        .0
+        .to_string();
+    s.locale.timezone = TIMEZONES[ui.get_timezone().clamp(0, TIMEZONES.len() as i32 - 1) as usize]
+        .0
+        .to_string();
     s.pointer.touchpad_speed = f64::from(ui.get_touchpad_speed()).clamp(-1.0, 1.0);
     s.pointer.touchpad_natural_scroll = ui.get_touchpad_natural_scroll();
     s.pointer.tap_to_click = ui.get_tap_to_click();
@@ -158,9 +210,18 @@ fn store_from(ui: &SettingsWindow, s: &mut Settings) {
         1 => GestureFingers::Four,
         _ => GestureFingers::Both,
     };
+    s.pointer.click_method = if ui.get_click_method() == 1 {
+        ClickMethod::ButtonAreas
+    } else {
+        ClickMethod::Clickfinger
+    };
     s.pointer.mouse_speed = f64::from(ui.get_mouse_speed()).clamp(-1.0, 1.0);
     s.pointer.mouse_natural_scroll = ui.get_mouse_natural_scroll();
+    s.display.fractional_scaling = ui.get_fractional_scaling();
+    s.audio.system_sounds_enabled = ui.get_system_sounds_enabled();
+    s.audio.system_sounds_volume = ui.get_system_sounds_volume().round().clamp(0.0, 100.0) as u32;
     account::store(ui, s);
+    power::store_config(ui, s);
     s.appearance.wallpaper_image = pictures::selected_path(ui);
 }
 
@@ -187,8 +248,30 @@ fn link_timezone(zone: &str) {
 }
 
 /// City names of `TIMEZONES` in ru/uk (same order).
-const ZONES_RU: [&str; 10] = ["Киев", "Варшава", "Берлин", "Лондон", "Москва", "Минск", "Алматы", "Тбилиси", "Нью-Йорк", "UTC"];
-const ZONES_UK: [&str; 10] = ["Київ", "Варшава", "Берлін", "Лондон", "Москва", "Мінськ", "Алмати", "Тбілісі", "Нью-Йорк", "UTC"];
+const ZONES_RU: [&str; 10] = [
+    "Киев",
+    "Варшава",
+    "Берлин",
+    "Лондон",
+    "Москва",
+    "Минск",
+    "Алматы",
+    "Тбилиси",
+    "Нью-Йорк",
+    "UTC",
+];
+const ZONES_UK: [&str; 10] = [
+    "Київ",
+    "Варшава",
+    "Берлін",
+    "Лондон",
+    "Москва",
+    "Мінськ",
+    "Алмати",
+    "Тбілісі",
+    "Нью-Йорк",
+    "UTC",
+];
 
 fn set_zone_names(ui: &SettingsWindow, lang: &str) {
     let zones: Vec<SharedString> = TIMEZONES
@@ -249,6 +332,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
     net::wire(&ui);
     system::wire(&ui);
+    audio::wire(&ui);
+    power::wire(&ui);
     keyboard::wire(&ui, &root);
     account::load(&ui, &root, &settings.borrow());
     account::wire(&ui, &root);
@@ -268,10 +353,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if let Some(ui) = weak.upgrade() {
                 set_zone_names(&ui, code);
                 keyboard::relabel(&ui, &root);
+                display::relabel(&ui, code);
             }
         });
     }
-    if let Some(page) = args.iter().position(|a| a == "--page").and_then(|i| args.get(i + 1)).and_then(|p| page_index(p)) {
+    if let Some(page) = args
+        .iter()
+        .position(|a| a == "--page")
+        .and_then(|i| args.get(i + 1))
+        .and_then(|p| page_index(p))
+    {
         ui.set_section(page);
     }
     ui.run()?;
@@ -279,7 +370,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 /// `wili-settings --page <name>`: opens a page directly (desktop menu, dock, panel).
-fn page_index(name: &str) -> Option<i32> {
+pub fn page_index(name: &str) -> Option<i32> {
     Some(match name {
         "appearance" | "wallpaper" => 0,
         "desktop" | "dock" => 1,
@@ -287,22 +378,25 @@ fn page_index(name: &str) -> Option<i32> {
         "keyboard" => 3,
         "network" | "wifi" => 4,
         "bluetooth" => 5,
-        "sound" | "power" => 6,
+        "sound" | "audio" => 6,
         "remote" => 7,
         "about" => 8,
-        "display" => 9,
+        "display" | "screen" => 9,
         "users" => 10,
         "updates" => 11,
         "firewall" => 12,
         "mouse" | "touchpad" | "pointer" => 13,
+        "power" | "battery" => 14,
         _ => return None,
     })
 }
 
 /// Off-screen page renders with the software renderer.
-mod shots {
+pub mod shots {
     use super::*;
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType};
+    use slint::platform::software_renderer::{
+        MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType,
+    };
     use slint::platform::{Platform, WindowAdapter};
 
     struct Offscreen(Rc<MinimalSoftwareWindow>);
@@ -312,23 +406,64 @@ mod shots {
         }
     }
 
+    const PAGES: [(i32, &str); 15] = [
+        (4, "01-network"),
+        (5, "02-bluetooth"),
+        (9, "03-display"),
+        (6, "04-sound"),
+        (14, "05-power"),
+        (0, "06-appearance"),
+        (1, "07-desktop"),
+        (13, "08-pointer"),
+        (3, "09-keyboard"),
+        (2, "10-language"),
+        (10, "11-users"),
+        (7, "12-remote"),
+        (12, "13-firewall"),
+        (11, "14-updates"),
+        (8, "15-about"),
+    ];
+
+    fn render_frame(
+        window: &MinimalSoftwareWindow,
+        w: u32,
+        h: u32,
+        path: &std::path::Path,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        slint::platform::update_timers_and_animations();
+        let mut buf = vec![PremultipliedRgbaColor::default(); (w * h) as usize];
+        window.request_redraw();
+        window.draw_if_needed(|r| {
+            r.render(&mut buf, w as usize);
+        });
+        let mut img = image::RgbaImage::new(w, h);
+        for (px, c) in img.pixels_mut().zip(buf.iter()) {
+            *px = image::Rgba([c.red, c.green, c.blue, 255]);
+        }
+        img.save(path)?;
+        Ok(())
+    }
+
     pub fn render_all(dir: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
         std::fs::create_dir_all(dir)?;
         let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-        slint::platform::set_platform(Box::new(Offscreen(window.clone()))).map_err(|e| format!("{e}"))?;
+        slint::platform::set_platform(Box::new(Offscreen(window.clone())))
+            .map_err(|e| format!("{e}"))?;
         let settings = Settings::default();
         let ui = build_ui(&settings)?;
         ui.set_animations(false);
         ui.global::<Theme>().set_animations(false);
-        let (w, h) = (1080u32, 820u32);
+        let (w, h) = (1120u32, 820u32);
         window.set_size(slint::PhysicalSize::new(w, h));
         ui.show()?;
         net::demo_data(&ui);
         system::demo_data(&ui);
+        audio::demo_data(&ui);
+        power::demo_data(&ui);
         keyboard::wire(&ui, std::path::Path::new("/nonexistent"));
         display::demo_data(&ui);
         pictures::load_now(&ui, 12);
-        ui.set_picture(1);
+        ui.set_picture(-1);
         updates::demo_data(&ui);
         account::load(&ui, std::path::Path::new("/nonexistent"), &settings);
         ui.set_user_name("Alex".into());
@@ -337,63 +472,127 @@ mod shots {
         ui.set_fw_enabled(true);
         ui.set_fw_profile("home".into());
         ui.set_fw_rules(2);
-        // Keyboard dialogs (rendered once, Russian, after the page loop below).
-        for (li, (lang, _)) in wili_ui::LANGUAGES.iter().enumerate() {
-            wili_ui::apply_language(lang);
-            ui.set_language(li as i32);
-            set_zone_names(&ui, lang);
-            keyboard::relabel(&ui, std::path::Path::new("/nonexistent"));
-            for section in 0..14 {
-                for dark in [true, false] {
-                    ui.set_section(section);
-                    ui.set_dark(dark);
-                    slint::platform::update_timers_and_animations();
-                    let mut buf = vec![PremultipliedRgbaColor::default(); (w * h) as usize];
-                    window.request_redraw();
-                    window.draw_if_needed(|r| {
-                        r.render(&mut buf, w as usize);
-                    });
-                    let mut img = image::RgbaImage::new(w, h);
-                    for (px, c) in img.pixels_mut().zip(buf.iter()) {
-                        *px = image::Rgba([c.red, c.green, c.blue, 255]);
-                    }
-                    let name = dir.join(format!("settings-{lang}-{section}-{}.png", if dark { "dark" } else { "light" }));
-                    img.save(&name)?;
-                    if *lang == "ru" && section == 3 && dark {
-                        for (n, step) in [("kb-add", 1), ("kb-variants", 2), ("kb-preview", 3)] {
-                            match step {
-                                1 => ui.invoke_kb_search("".into()),
-                                2 => {
-                                    ui.set_kb_dialog(1);
-                                    ui.set_kb_query("рус".into());
-                                    ui.invoke_kb_search("рус".into());
-                                    ui.invoke_kb_open(0);
-                                    ui.set_kb_selected(1);
-                                }
-                                _ => {
-                                    ui.set_kb_dialog(0);
-                                    ui.invoke_kb_preview(1);
-                                }
-                            }
-                            if step == 1 {
-                                ui.set_kb_dialog(1);
-                            }
-                            slint::platform::update_timers_and_animations();
-                            let mut buf = vec![PremultipliedRgbaColor::default(); (w * h) as usize];
-                            window.request_redraw();
-                            window.draw_if_needed(|r| { r.render(&mut buf, w as usize); });
-                            let mut img = image::RgbaImage::new(w, h);
-                            for (px, c) in img.pixels_mut().zip(buf.iter()) {
-                                *px = image::Rgba([c.red, c.green, c.blue, 255]);
-                            }
-                            img.save(dir.join(format!("settings-{n}.png")))?;
-                        }
-                        ui.set_kb_preview_open(false);
-                        ui.set_kb_dialog(0);
-                    }
-                }
+
+        // Render all 15 pages in Russian (dark + light).
+        wili_ui::apply_language("ru");
+        ui.set_language(0);
+        set_zone_names(&ui, "ru");
+        keyboard::relabel(&ui, std::path::Path::new("/nonexistent"));
+        display::relabel(&ui, "ru");
+
+        for (section, slug) in PAGES {
+            for dark in [true, false] {
+                ui.set_section(section);
+                ui.set_dark(dark);
+                let suffix = if dark { "dark" } else { "light" };
+                render_frame(&window, w, h, &dir.join(format!("{slug}-{suffix}.png")))?;
             }
         }
+
+        // Extra screenshot of the Bluetooth pairing confirmation dialog.
+        ui.set_section(5);
+        ui.set_dark(true);
+        ui.set_bt_pair_device("Keychron K2 Pro".into());
+        ui.set_bt_pair_code("482 910".into());
+        ui.set_bt_pair_mode(1);
+        render_frame(&window, w, h, &dir.join("02-bluetooth-pair-dialog-dark.png"))?;
+        ui.set_bt_pair_mode(0);
+
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    #[test]
+    fn page_index_covers_all_sections() {
+        for (name, expected) in [
+            ("network", 4),
+            ("bluetooth", 5),
+            ("display", 9),
+            ("sound", 6),
+            ("power", 14),
+            ("appearance", 0),
+            ("desktop", 1),
+            ("touchpad", 13),
+            ("keyboard", 3),
+            ("language", 2),
+            ("users", 10),
+            ("remote", 7),
+            ("firewall", 12),
+            ("updates", 11),
+            ("about", 8),
+        ] {
+            assert_eq!(page_index(name), Some(expected));
+        }
+    }
+
+    /// Ensures every `@tr("...")` string in `ui/settings.slint` has ru+uk entries in
+    /// `po/translations.tsv` and in the generated `po/{ru,uk}/LC_MESSAGES/wili-settings.po`.
+    #[test]
+    fn translations_match_slint_ui() {
+        let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let slint_src = std::fs::read_to_string(base.join("ui/settings.slint")).unwrap();
+        let tsv = std::fs::read_to_string(base.join("po/translations.tsv")).unwrap();
+
+        let mut ids: Vec<String> = Vec::new();
+        let bytes = slint_src.as_bytes();
+        let mut i = 0;
+        while i + 5 < bytes.len() {
+            if &bytes[i..i + 5] == b"@tr(\"" {
+                i += 5;
+                let start = i;
+                while i < bytes.len() {
+                    if bytes[i] == b'\\' && i + 1 < bytes.len() {
+                        i += 2;
+                        continue;
+                    }
+                    if bytes[i] == b'"' {
+                        let s = &slint_src[start..i];
+                        if !ids.iter().any(|x| x == s) {
+                            ids.push(s.to_string());
+                        }
+                        break;
+                    }
+                    i += 1;
+                }
+            }
+            i += 1;
+        }
+
+        let mut tsv_keys = HashSet::new();
+        for line in tsv.lines() {
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let parts: Vec<&str> = line.split('\t').collect();
+            assert_eq!(parts.len(), 3, "bad translations.tsv line: {line:?}");
+            tsv_keys.insert(parts[0].to_string());
+        }
+
+        let missing_tsv: Vec<&String> = ids.iter().filter(|id| !tsv_keys.contains(*id)).collect();
+        assert!(missing_tsv.is_empty(), "missing in translations.tsv: {missing_tsv:?}");
+
+        for lang in ["ru", "uk"] {
+            let po = std::fs::read_to_string(
+                base.join(format!("po/{lang}/LC_MESSAGES/wili-settings.po")),
+            )
+            .unwrap();
+            for id in &ids {
+                let needle = format!("msgid \"{id}\"");
+                assert!(po.contains(&needle), "missing {needle} in {lang} .po");
+            }
+        }
+    }
+
+    /// Generates acceptance screenshots into `<repo>/docs/settings/` when run with `--ignored`.
+    #[test]
+    #[ignore]
+    fn render_docs_screenshots() {
+        let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/settings");
+        shots::render_all(&out).expect("render screenshots into docs/settings");
     }
 }

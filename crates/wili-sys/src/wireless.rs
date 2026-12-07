@@ -3,9 +3,10 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
-use std::process::{Command, Stdio};
-use std::time::Duration;
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WifiNetwork {
@@ -21,6 +22,52 @@ pub struct BluetoothDevice {
     pub name: String,
     pub paired: bool,
     pub connected: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BtDeviceDetail {
+    pub mac: String,
+    pub name: String,
+    pub icon: String,
+    pub paired: bool,
+    pub trusted: bool,
+    pub connected: bool,
+    pub rssi: Option<i16>,
+    pub battery_pct: Option<u8>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BtAdapterStatus {
+    pub available: bool,
+    pub powered: bool,
+    pub discovering: bool,
+    pub alias: String,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BtPairPrompt {
+    ConfirmPasskey { mac: String, code: String },
+    EnterPin { mac: String, is_passkey: bool },
+    DisplayPasskey { mac: String, code: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BtPairReply {
+    Confirm(bool),
+    Pin(String),
+    Cancel,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BtAgentEvent {
+    ConfirmPasskey(String),
+    EnterPin,
+    EnterPasskey,
+    DisplayPasskey(String),
+    PairingSuccess,
+    ConnectionSuccess,
+    Failed(String),
 }
 
 #[derive(Debug, Clone, Default)]
@@ -342,29 +389,253 @@ pub fn build_wpa_supplicant_conf(ssid: &str, password: &str) -> String {
     }
 }
 
-/// Probes Bluetooth adapter & devices; when `do_scan == true`, runs a 4-second discovery sweep.
-pub fn probe_bluetooth(do_scan: bool) -> (bool, bool, Vec<BluetoothDevice>) {
-    let has_hci = fs::read_dir("/sys/class/bluetooth")
-        .ok()
-        .map(|mut rd| rd.next().is_some())
-        .unwrap_or(false);
-    if !has_hci {
-        return (false, false, Vec::new());
+/// Strips ANSI escape sequences and carriage returns emitted by interactive `bluetoothctl`.
+pub fn strip_ansi(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' {
+            match chars.peek().copied() {
+                Some('[') => {
+                    chars.next();
+                    for ch in chars.by_ref() {
+                        if ('@'..='~').contains(&ch) {
+                            break;
+                        }
+                    }
+                }
+                Some(']') => {
+                    chars.next();
+                    while let Some(ch) = chars.next() {
+                        if ch == '\x07' || (ch == '\x1b' && chars.peek() == Some(&'\\')) {
+                            if ch == '\x1b' {
+                                chars.next();
+                            }
+                            break;
+                        }
+                    }
+                }
+                Some(_) => {
+                    chars.next();
+                }
+                None => {}
+            }
+        } else if c != '\r' && c != '\x01' && c != '\x02' {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// Parses `bluetoothctl show` output into adapter status.
+pub fn parse_bluetoothctl_show(raw: &str) -> BtAdapterStatus {
+    let clean = strip_ansi(raw);
+    if clean.contains("No default controller") || !clean.contains("Controller ") {
+        return BtAdapterStatus::default();
+    }
+    let mut st = BtAdapterStatus { available: true, ..Default::default() };
+    for line in clean.lines() {
+        let t = line.trim();
+        if let Some(v) = t.strip_prefix("Alias:") {
+            st.alias = v.trim().to_string();
+        } else if let Some(v) = t.strip_prefix("Name:") {
+            if st.alias.is_empty() {
+                st.alias = v.trim().to_string();
+            }
+        } else if let Some(v) = t.strip_prefix("Powered:") {
+            st.powered = v.trim().eq_ignore_ascii_case("yes");
+        } else if let Some(v) = t.strip_prefix("Discovering:") {
+            st.discovering = v.trim().eq_ignore_ascii_case("yes");
+        }
+    }
+    st
+}
+
+/// Parses `bluetoothctl info <mac>` output into rich device details.
+pub fn parse_bluetoothctl_info(mac: &str, raw: &str) -> BtDeviceDetail {
+    let clean = strip_ansi(raw);
+    let mut name = String::new();
+    let mut alias = String::new();
+    let mut icon = String::new();
+    let mut paired = false;
+    let mut trusted = false;
+    let mut connected = false;
+    let mut rssi = None;
+    let mut battery_pct = None;
+
+    for line in clean.lines() {
+        let t = line.trim();
+        if let Some(v) = t.strip_prefix("Name:") {
+            name = v.trim().to_string();
+        } else if let Some(v) = t.strip_prefix("Alias:") {
+            alias = v.trim().to_string();
+        } else if let Some(v) = t.strip_prefix("Icon:") {
+            icon = v.trim().to_string();
+        } else if let Some(v) = t.strip_prefix("Paired:") {
+            paired = v.trim().eq_ignore_ascii_case("yes");
+        } else if let Some(v) = t.strip_prefix("Trusted:") {
+            trusted = v.trim().eq_ignore_ascii_case("yes");
+        } else if let Some(v) = t.strip_prefix("Connected:") {
+            connected = v.trim().eq_ignore_ascii_case("yes");
+        } else if let Some(v) = t.strip_prefix("RSSI:") {
+            // Format: "RSSI: 0xffffffc2 (-62)" or "RSSI: -62"
+            if let Some(in_paren) = v.split('(').nth(1).and_then(|s| s.split(')').next()) {
+                rssi = in_paren.trim().parse::<i16>().ok();
+            } else {
+                rssi = v.trim().parse::<i16>().ok();
+            }
+        } else if let Some(v) = t.strip_prefix("Battery Percentage:") {
+            // Format: "Battery Percentage: 0x55 (85)"
+            if let Some(in_paren) = v.split('(').nth(1).and_then(|s| s.split(')').next()) {
+                battery_pct = in_paren.trim().parse::<u8>().ok().map(|b| b.min(100));
+            }
+        }
     }
 
-    let powered = Command::new("bluetoothctl")
-        .arg("show")
-        .output()
-        .ok()
-        .map(|o| String::from_utf8_lossy(&o.stdout).contains("Powered: yes"))
-        .unwrap_or(false);
+    let display = if !alias.is_empty() {
+        alias
+    } else if !name.is_empty() {
+        name
+    } else {
+        mac.to_string()
+    };
 
-    if do_scan && powered {
-        let _ = Command::new("bluetoothctl")
-            .args(["--timeout", "4", "scan", "on"])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
+    BtDeviceDetail {
+        mac: mac.to_string(),
+        name: display,
+        icon,
+        paired,
+        trusted,
+        connected,
+        rssi,
+        battery_pct,
+    }
+}
+
+/// Parses a single cleaned line of interactive `bluetoothctl` output for agent/pairing events.
+pub fn parse_bt_agent_event(line: &str) -> Option<BtAgentEvent> {
+    let clean = strip_ansi(line);
+    let t = clean.trim();
+    if t.is_empty() {
+        return None;
+    }
+    if let Some(idx) = t.find("Confirm passkey ") {
+        let rest = &t[idx + "Confirm passkey ".len()..];
+        let code = rest.split_whitespace().next().unwrap_or("").trim();
+        if !code.is_empty() {
+            return Some(BtAgentEvent::ConfirmPasskey(code.to_string()));
+        }
+    }
+    if t.contains("Enter PIN code") {
+        return Some(BtAgentEvent::EnterPin);
+    }
+    if t.contains("Enter passkey") {
+        return Some(BtAgentEvent::EnterPasskey);
+    }
+    if let Some(idx) = t.find("Passkey: ") {
+        let code = t[idx + "Passkey: ".len()..].split_whitespace().next().unwrap_or("");
+        if !code.is_empty() {
+            return Some(BtAgentEvent::DisplayPasskey(code.to_string()));
+        }
+    }
+    if let Some(idx) = t.find("PIN code: ") {
+        let code = t[idx + "PIN code: ".len()..].split_whitespace().next().unwrap_or("");
+        if !code.is_empty() {
+            return Some(BtAgentEvent::DisplayPasskey(code.to_string()));
+        }
+    }
+    if t.contains("Pairing successful") {
+        return Some(BtAgentEvent::PairingSuccess);
+    }
+    if t.contains("Connection successful") {
+        return Some(BtAgentEvent::ConnectionSuccess);
+    }
+    if t.contains("Failed to pair:")
+        || t.contains("Failed to connect:")
+        || t.contains("Failed to set power")
+        || t.contains("Failed to remove")
+        || t.contains("org.bluez.Error.")
+    {
+        return Some(BtAgentEvent::Failed(humanize_bt_error(t)));
+    }
+    None
+}
+
+/// Converts raw BlueZ / bluetoothctl error text into a concise, understandable error message.
+pub fn humanize_bt_error(raw: &str) -> String {
+    let clean = strip_ansi(raw);
+    let low = clean.to_ascii_lowercase();
+    if low.contains("blocked") || low.contains("rfkill") {
+        return "Bluetooth adapter is blocked (rfkill)".into();
+    }
+    if low.contains("authenticationfailed") || low.contains("authentication failed") {
+        return "Pairing failed: wrong PIN or rejected by device".into();
+    }
+    if low.contains("authenticationcanceled") || low.contains("canceled") {
+        return "Pairing was cancelled".into();
+    }
+    if low.contains("authenticationtimeout") {
+        return "Pairing timed out — confirm on the device and try again".into();
+    }
+    if low.contains("page timeout") || low.contains("host is down") {
+        return "Device did not respond — make sure it is turned on and in pairing mode".into();
+    }
+    if low.contains("profile-unavailable") || low.contains("br-connection-profile-unavailable") {
+        return "Audio profile unavailable — check that PipeWire Bluetooth support is running".into();
+    }
+    if low.contains("alreadyexists") || low.contains("already paired") {
+        return "Device is already paired".into();
+    }
+    if low.contains("inprogress") {
+        return "Another Bluetooth operation is already in progress".into();
+    }
+    if low.contains("notready") {
+        return "Bluetooth adapter is turned off".into();
+    }
+    if low.contains("no default controller") {
+        return "No Bluetooth adapter found (check bluetoothd)".into();
+    }
+    clean.trim().to_string()
+}
+
+fn has_hci_adapter() -> bool {
+    fs::read_dir("/sys/class/bluetooth")
+        .ok()
+        .map(|mut rd| rd.next().is_some())
+        .unwrap_or(false)
+}
+
+fn is_mac_only_name(name: &str, mac: &str) -> bool {
+    let norm = name.replace('-', ":");
+    norm.eq_ignore_ascii_case(mac) || name.is_empty()
+}
+
+/// Probes Bluetooth adapter and detailed device list without blocking on Wi-Fi.
+pub fn probe_bluetooth_detailed() -> (BtAdapterStatus, Vec<BtDeviceDetail>) {
+    let hci = has_hci_adapter();
+    let show_out = Command::new("bluetoothctl").arg("show").output();
+    let mut status = match show_out {
+        Ok(o) => {
+            let txt = format!(
+                "{}\n{}",
+                String::from_utf8_lossy(&o.stdout),
+                String::from_utf8_lossy(&o.stderr)
+            );
+            parse_bluetoothctl_show(&txt)
+        }
+        Err(e) => BtAdapterStatus {
+            available: hci,
+            error: Some(format!("bluetoothctl unavailable: {e}")),
+            ..Default::default()
+        },
+    };
+
+    if !status.available {
+        if hci {
+            status.available = true;
+            status.error = Some("Bluetooth service (bluetoothd) is not responding".into());
+        }
+        return (status, Vec::new());
     }
 
     let raw_devs = Command::new("bluetoothctl")
@@ -375,66 +646,325 @@ pub fn probe_bluetooth(do_scan: bool) -> (bool, bool, Vec<BluetoothDevice>) {
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
         .unwrap_or_default();
 
-    let mut devices = parse_bluetoothctl_devices(&raw_devs);
-    for dev in &mut devices {
-        if let Ok(info) = Command::new("bluetoothctl").args(["info", &dev.mac]).output() {
-            let txt = String::from_utf8_lossy(&info.stdout);
-            dev.paired = txt.contains("Paired: yes");
-            dev.connected = txt.contains("Connected: yes");
+    let base_devs = parse_bluetoothctl_devices(&raw_devs);
+    let mut details = Vec::with_capacity(base_devs.len());
+    for d in base_devs {
+        let mut detail = match Command::new("bluetoothctl").args(["info", &d.mac]).output() {
+            Ok(info) if info.status.success() => {
+                parse_bluetoothctl_info(&d.mac, &String::from_utf8_lossy(&info.stdout))
+            }
+            _ => BtDeviceDetail {
+                mac: d.mac.clone(),
+                name: d.name.clone(),
+                icon: String::new(),
+                paired: false,
+                trusted: false,
+                connected: false,
+                rssi: None,
+                battery_pct: None,
+            },
+        };
+        if detail.name.is_empty() && !d.name.is_empty() {
+            detail.name = d.name;
+        }
+        details.push(detail);
+    }
+
+    details.sort_by(|a, b| {
+        b.connected
+            .cmp(&a.connected)
+            .then_with(|| b.paired.cmp(&a.paired))
+            .then_with(|| {
+                is_mac_only_name(&a.name, &a.mac).cmp(&is_mac_only_name(&b.name, &b.mac))
+            })
+            .then_with(|| b.rssi.unwrap_or(-120).cmp(&a.rssi.unwrap_or(-120)))
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+
+    (status, details)
+}
+
+/// Active background `bluetoothctl` discovery handle; stops scanning cleanly on drop.
+pub struct BtDiscoveryHandle {
+    child: Option<Child>,
+}
+
+impl BtDiscoveryHandle {
+    pub fn stop(&mut self) {
+        if let Some(mut child) = self.child.take() {
+            if let Some(mut stdin) = child.stdin.take() {
+                let _ = stdin.write_all(b"scan off\nquit\n");
+                let _ = stdin.flush();
+            }
+            let _ = child.kill();
+            let _ = child.wait();
         }
     }
-    devices.sort_by_key(|d| (!d.connected, !d.paired, d.name.clone()));
-    (true, powered, devices)
+}
+
+impl Drop for BtDiscoveryHandle {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+/// Starts continuous Bluetooth discovery via an interactive `bluetoothctl` process.
+pub fn start_bt_discovery() -> Result<BtDiscoveryHandle, String> {
+    let mut child = Command::new("bluetoothctl")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("Failed to start bluetoothctl: {e}"))?;
+
+    if let Some(stdin) = child.stdin.as_mut() {
+        let _ = stdin.write_all(b"scan on\n");
+        let _ = stdin.flush();
+    }
+    Ok(BtDiscoveryHandle { child: Some(child) })
+}
+
+/// Probes Bluetooth adapter & devices; when `do_scan == true`, runs a 4-second discovery sweep.
+pub fn probe_bluetooth(do_scan: bool) -> (bool, bool, Vec<BluetoothDevice>) {
+    let (status, _) = probe_bluetooth_detailed();
+    if !status.available {
+        return (false, false, Vec::new());
+    }
+    if do_scan && status.powered {
+        if let Ok(mut h) = start_bt_discovery() {
+            std::thread::sleep(Duration::from_secs(4));
+            h.stop();
+        }
+    }
+    let (status, details) = probe_bluetooth_detailed();
+    let devices = details
+        .into_iter()
+        .map(|d| BluetoothDevice {
+            mac: d.mac,
+            name: d.name,
+            paired: d.paired,
+            connected: d.connected,
+        })
+        .collect();
+    (status.available, status.powered, devices)
 }
 
 pub fn set_bluetooth_power(enable: bool) -> Result<String, String> {
     if enable {
         let _ = Command::new("rfkill").args(["unblock", "bluetooth"]).status();
+        std::thread::sleep(Duration::from_millis(120));
     }
     let arg = if enable { "on" } else { "off" };
     let out = Command::new("bluetoothctl")
         .args(["power", arg])
         .output()
-        .map_err(|e| format!("Не удалось запустить bluetoothctl: {e}"))?;
-    if out.status.success() {
-        Ok(if enable {
-            "Bluetooth включён".to_string()
-        } else {
-            "Bluetooth выключен".to_string()
-        })
+        .map_err(|e| format!("Failed to run bluetoothctl: {e}"))?;
+    let combined = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let clean = strip_ansi(&combined);
+    if out.status.success() && !clean.contains("Failed to set power") {
+        Ok(String::new())
     } else {
-        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+        Err(humanize_bt_error(&clean))
+    }
+}
+
+/// Pairs (with interactive PIN/passkey confirmation via `on_prompt`), trusts, and connects to `mac`.
+pub fn pair_and_connect_bluetooth<F>(mac: &str, mut on_prompt: F) -> Result<String, String>
+where
+    F: FnMut(BtPairPrompt) -> BtPairReply,
+{
+    let already_paired = Command::new("bluetoothctl")
+        .args(["info", mac])
+        .output()
+        .ok()
+        .map(|o| parse_bluetoothctl_info(mac, &String::from_utf8_lossy(&o.stdout)).paired)
+        .unwrap_or(false);
+
+    if already_paired {
+        let _ = Command::new("bluetoothctl").args(["trust", mac]).output();
+        return connect_only_bluetooth(mac);
+    }
+
+    let mut child = Command::new("bluetoothctl")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("Failed to start bluetoothctl: {e}"))?;
+
+    let mut stdin = child.stdin.take().ok_or("bluetoothctl stdin unavailable")?;
+    let stdout = child.stdout.take().ok_or("bluetoothctl stdout unavailable")?;
+
+    let _ = writeln!(stdin, "agent DisplayYesNo");
+    let _ = writeln!(stdin, "default-agent");
+    let _ = writeln!(stdin, "pair {mac}");
+    let _ = stdin.flush();
+
+    let (tx, rx) = std::sync::mpsc::channel::<String>();
+    std::thread::spawn(move || {
+        let reader = BufReader::new(stdout);
+        for line in reader.lines().map_while(Result::ok) {
+            if tx.send(line).is_err() {
+                break;
+            }
+        }
+    });
+
+    let deadline = Instant::now() + Duration::from_secs(35);
+    let mut paired = false;
+    let mut result: Result<(), String> = Err("Pairing timed out".into());
+
+    while Instant::now() < deadline {
+        match rx.recv_timeout(Duration::from_millis(250)) {
+            Ok(line) => {
+                if let Some(ev) = parse_bt_agent_event(&line) {
+                    match ev {
+                        BtAgentEvent::ConfirmPasskey(code) => {
+                            let reply = on_prompt(BtPairPrompt::ConfirmPasskey {
+                                mac: mac.to_string(),
+                                code,
+                            });
+                            let cmd = match reply {
+                                BtPairReply::Confirm(true) => "yes",
+                                _ => "no",
+                            };
+                            let _ = writeln!(stdin, "{cmd}");
+                            let _ = stdin.flush();
+                        }
+                        BtAgentEvent::EnterPin => {
+                            let reply = on_prompt(BtPairPrompt::EnterPin {
+                                mac: mac.to_string(),
+                                is_passkey: false,
+                            });
+                            match reply {
+                                BtPairReply::Pin(pin) if !pin.trim().is_empty() => {
+                                    let _ = writeln!(stdin, "{}", pin.trim());
+                                }
+                                _ => {
+                                    let _ = writeln!(stdin, "cancel");
+                                }
+                            }
+                            let _ = stdin.flush();
+                        }
+                        BtAgentEvent::EnterPasskey => {
+                            let reply = on_prompt(BtPairPrompt::EnterPin {
+                                mac: mac.to_string(),
+                                is_passkey: true,
+                            });
+                            match reply {
+                                BtPairReply::Pin(pin) if !pin.trim().is_empty() => {
+                                    let _ = writeln!(stdin, "{}", pin.trim());
+                                }
+                                _ => {
+                                    let _ = writeln!(stdin, "cancel");
+                                }
+                            }
+                            let _ = stdin.flush();
+                        }
+                        BtAgentEvent::DisplayPasskey(code) => {
+                            let _ = on_prompt(BtPairPrompt::DisplayPasskey {
+                                mac: mac.to_string(),
+                                code,
+                            });
+                        }
+                        BtAgentEvent::PairingSuccess => {
+                            paired = true;
+                            let _ = writeln!(stdin, "trust {mac}");
+                            let _ = writeln!(stdin, "connect {mac}");
+                            let _ = stdin.flush();
+                        }
+                        BtAgentEvent::ConnectionSuccess => {
+                            result = Ok(());
+                            break;
+                        }
+                        BtAgentEvent::Failed(msg) => {
+                            // If already paired, fall through to trust+connect.
+                            if !paired && msg.contains("already paired") {
+                                paired = true;
+                                let _ = writeln!(stdin, "trust {mac}");
+                                let _ = writeln!(stdin, "connect {mac}");
+                                let _ = stdin.flush();
+                            } else {
+                                result = Err(msg);
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+        }
+    }
+
+    let _ = writeln!(stdin, "quit");
+    let _ = stdin.flush();
+    let _ = child.kill();
+    let _ = child.wait();
+
+    result.map(|()| format!("Connected {mac}"))
+}
+
+fn connect_only_bluetooth(mac: &str) -> Result<String, String> {
+    let out = Command::new("bluetoothctl")
+        .args(["connect", mac])
+        .output()
+        .map_err(|e| format!("bluetoothctl error: {e}"))?;
+    let combined = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let clean = strip_ansi(&combined);
+    if out.status.success() && !clean.contains("Failed to connect") {
+        Ok(format!("Connected {mac}"))
+    } else {
+        Err(humanize_bt_error(&clean))
     }
 }
 
 pub fn connect_bluetooth_device(mac: &str) -> Result<String, String> {
-    let _ = Command::new("bluetoothctl").args(["pair", mac]).output();
-    let _ = Command::new("bluetoothctl").args(["trust", mac]).output();
-    let out = Command::new("bluetoothctl")
-        .args(["connect", mac])
-        .output()
-        .map_err(|e| format!("Ошибка bluetoothctl: {e}"))?;
-    if out.status.success() {
-        Ok(format!("Подключено Bluetooth-устройство {mac}"))
-    } else {
-        let err = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        Err(if err.is_empty() {
-            format!("Не удалось подключить {mac}")
-        } else {
-            err
-        })
-    }
+    pair_and_connect_bluetooth(mac, |_| BtPairReply::Confirm(true))
 }
 
 pub fn disconnect_bluetooth_device(mac: &str) -> Result<String, String> {
     let out = Command::new("bluetoothctl")
         .args(["disconnect", mac])
         .output()
-        .map_err(|e| format!("Ошибка bluetoothctl: {e}"))?;
-    if out.status.success() {
-        Ok(format!("Отключено устройство {mac}"))
+        .map_err(|e| format!("bluetoothctl error: {e}"))?;
+    let combined = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let clean = strip_ansi(&combined);
+    if out.status.success() && !clean.contains("Failed to disconnect") {
+        Ok(format!("Disconnected {mac}"))
     } else {
-        Err(format!("Не удалось отключить {mac}"))
+        Err(humanize_bt_error(&clean))
+    }
+}
+
+pub fn remove_bluetooth_device(mac: &str) -> Result<String, String> {
+    let _ = Command::new("bluetoothctl").args(["disconnect", mac]).output();
+    let out = Command::new("bluetoothctl")
+        .args(["remove", mac])
+        .output()
+        .map_err(|e| format!("bluetoothctl error: {e}"))?;
+    let combined = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let clean = strip_ansi(&combined);
+    if out.status.success() && !clean.contains("Failed to remove") {
+        Ok(String::new())
+    } else {
+        Err(humanize_bt_error(&clean))
     }
 }
 
@@ -536,24 +1066,44 @@ fn parse_nmcli_wifi(raw: &str) -> Vec<WifiNetwork> {
 }
 
 pub fn parse_bluetoothctl_devices(raw: &str) -> Vec<BluetoothDevice> {
-    let mut out = Vec::new();
-    for line in raw.lines() {
+    let clean = strip_ansi(raw);
+    let mut seen: BTreeMap<String, BluetoothDevice> = BTreeMap::new();
+    let mut order: Vec<String> = Vec::new();
+    for line in clean.lines() {
         let t = line.trim();
-        if let Some(rest) = t.strip_prefix("Device ") {
-            let mut parts = rest.splitn(2, ' ');
-            if let (Some(mac), Some(name)) = (parts.next(), parts.next()) {
-                if mac.contains(':') {
-                    out.push(BluetoothDevice {
-                        mac: mac.trim().to_string(),
-                        name: name.trim().to_string(),
+        let rest = if let Some(r) = t.strip_prefix("Device ") {
+            r
+        } else if let Some(idx) = t.find("Device ") {
+            // Handles "[NEW] Device AA:BB:..." or "[CHG] Device AA:BB:..."
+            if t.starts_with("[DEL]") {
+                continue;
+            }
+            &t[idx + "Device ".len()..]
+        } else {
+            continue;
+        };
+        let mut parts = rest.splitn(2, ' ');
+        if let Some(mac) = parts.next() {
+            let mac = mac.trim();
+            let name = parts.next().unwrap_or("").trim();
+            if mac.len() == 17 && mac.chars().filter(|&c| c == ':').count() == 5 {
+                let key = mac.to_ascii_uppercase();
+                if !seen.contains_key(&key) {
+                    order.push(key.clone());
+                }
+                seen.insert(
+                    key.clone(),
+                    BluetoothDevice {
+                        mac: key,
+                        name: name.to_string(),
                         paired: false,
                         connected: false,
-                    });
-                }
+                    },
+                );
             }
         }
     }
-    out
+    order.into_iter().filter_map(|k| seen.remove(&k)).collect()
 }
 
 #[cfg(test)]
@@ -590,6 +1140,75 @@ BSS aa:bb:cc:dd:ee:02(on wlan0)
         let conf = build_wpa_supplicant_conf("My\"WiFi", "Pass\\123");
         assert!(conf.contains("ssid=\"My\\\"WiFi\""));
         assert!(conf.contains("psk=\"Pass\\\\123\""));
+    }
+
+    #[test]
+    fn parses_bluetoothctl_show_info_ansi_and_agent_prompts() {
+        let show = "\x1b[0;94mController 14:AB:C5:12:34:56 (public)\x1b[0m\n\
+                    \tName: wili-laptop\n\
+                    \tAlias: WiLi Laptop\n\
+                    \tPowered: yes\n\
+                    \tDiscovering: yes\n";
+        let st = parse_bluetoothctl_show(show);
+        assert!(st.available);
+        assert!(st.powered);
+        assert!(st.discovering);
+        assert_eq!(st.alias, "WiLi Laptop");
+
+        assert!(!parse_bluetoothctl_show("No default controller available\n").available);
+
+        let devs = parse_bluetoothctl_devices(
+            "\x1b[0;92m[NEW]\x1b[0m Device AA:BB:CC:11:22:33 Sony WH-1000XM5\n\
+             Device aa:bb:cc:11:22:33 Sony WH-1000XM5\n\
+             [DEL] Device FF:FF:FF:FF:FF:FF Gone\n\
+             Device 11:22:33:44:55:66 Keychron K2\n",
+        );
+        assert_eq!(devs.len(), 2);
+        assert_eq!(devs[0].mac, "AA:BB:CC:11:22:33");
+        assert_eq!(devs[1].name, "Keychron K2");
+
+        let info = "\
+Device AA:BB:CC:11:22:33 (public)
+\tName: WH-1000XM5
+\tAlias: Sony WH-1000XM5
+\tIcon: audio-headphones
+\tPaired: yes
+\tTrusted: yes
+\tConnected: yes
+\tRSSI: 0xffffffc4 (-60)
+\tBattery Percentage: 0x55 (85)
+";
+        let d = parse_bluetoothctl_info("AA:BB:CC:11:22:33", info);
+        assert_eq!(d.name, "Sony WH-1000XM5");
+        assert_eq!(d.icon, "audio-headphones");
+        assert!(d.paired && d.trusted && d.connected);
+        assert_eq!(d.rssi, Some(-60));
+        assert_eq!(d.battery_pct, Some(85));
+
+        assert_eq!(
+            parse_bt_agent_event("\x1b[0;93m[agent]\x1b[0m Confirm passkey 482910 (yes/no):"),
+            Some(BtAgentEvent::ConfirmPasskey("482910".into()))
+        );
+        assert_eq!(
+            parse_bt_agent_event("[agent] Enter PIN code:"),
+            Some(BtAgentEvent::EnterPin)
+        );
+        assert_eq!(
+            parse_bt_agent_event("[agent] Passkey: 901234"),
+            Some(BtAgentEvent::DisplayPasskey("901234".into()))
+        );
+        assert_eq!(
+            parse_bt_agent_event("Pairing successful"),
+            Some(BtAgentEvent::PairingSuccess)
+        );
+        assert_eq!(
+            parse_bt_agent_event("Connection successful"),
+            Some(BtAgentEvent::ConnectionSuccess)
+        );
+        assert!(humanize_bt_error("Failed to pair: org.bluez.Error.AuthenticationFailed")
+            .contains("wrong PIN"));
+        assert!(humanize_bt_error("Failed to connect: br-connection-profile-unavailable")
+            .contains("Audio profile"));
     }
 }
 

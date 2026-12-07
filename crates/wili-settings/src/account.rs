@@ -161,13 +161,11 @@ pub fn load(ui: &SettingsWindow, root: &Path, s: &wili_config::Settings) {
     ui.set_has_password(read_key(&content, "password_hash").is_some_and(|h| !h.is_empty()));
     ui.set_auto_login(s.session.auto_login);
     ui.set_lock_after(minutes_index(s.session.lock_after_min));
-    ui.set_screen_off(minutes_index(s.session.screen_off_min));
 }
 
 pub fn store(ui: &SettingsWindow, s: &mut wili_config::Settings) {
     s.session.auto_login = ui.get_auto_login();
     s.session.lock_after_min = MINUTES[ui.get_lock_after().clamp(0, 4) as usize];
-    s.session.screen_off_min = MINUTES[ui.get_screen_off().clamp(0, 4) as usize];
 }
 
 pub fn wire(ui: &SettingsWindow, root: &Path) {

@@ -1,9 +1,9 @@
-//! Sound/brightness/battery and remote-access pages.
+//! Remote-access page wiring (SSH, RDP, VNC).
+//! Audio, Display brightness, and Power live in their own modules (`audio.rs`, `display.rs`, `power.rs`).
 
 use crate::SettingsWindow;
 use slint::ComponentHandle;
-use std::path::PathBuf;
-use wili_sys::{hardware, remote};
+use wili_sys::remote;
 
 fn local_address() -> String {
     wili_sys::wireless::detect_wifi_interface()
@@ -12,29 +12,6 @@ fn local_address() -> String {
 }
 
 pub fn wire(ui: &SettingsWindow) {
-    if let Some((vol, muted)) = hardware::read_pipewire_volume() {
-        ui.set_has_audio(true);
-        ui.set_volume(vol);
-        ui.set_muted(muted);
-    }
-    let backlight: Option<PathBuf> = match hardware::read_backlight() {
-        Some((pct, path)) => {
-            ui.set_has_backlight(path.is_some());
-            ui.set_brightness(pct);
-            path
-        }
-        None => None,
-    };
-    if let Some(b) = hardware::read_battery() {
-        ui.set_battery(b.percent as i32);
-        ui.set_charging(b.charging);
-    }
-    ui.on_volume_changed(hardware::set_pipewire_volume);
-    ui.on_mute_changed(|_| hardware::toggle_pipewire_mute());
-    ui.on_brightness_changed(move |v| {
-        hardware::write_backlight(backlight.as_deref(), v);
-    });
-
     let root = wili_config::winos_root();
     let cfg = remote::RemoteAccessConfig::load(&root);
     ui.set_remote_ssh(cfg.ssh_enabled);
@@ -46,10 +23,11 @@ pub fn wire(ui: &SettingsWindow) {
     ui.on_remote_apply(move || {
         let Some(ui) = weak.upgrade() else { return };
         let mut cfg = remote::RemoteAccessConfig::load(&root);
-        let (ssh_changed, rdp_changed, vnc_changed) =
-            (cfg.ssh_enabled != ui.get_remote_ssh() || cfg.ssh_allow_password != ui.get_remote_ssh_password(),
-             cfg.rdp_enabled != ui.get_remote_rdp(),
-             cfg.vnc_enabled != ui.get_remote_vnc());
+        let (ssh_changed, rdp_changed, vnc_changed) = (
+            cfg.ssh_enabled != ui.get_remote_ssh() || cfg.ssh_allow_password != ui.get_remote_ssh_password(),
+            cfg.rdp_enabled != ui.get_remote_rdp(),
+            cfg.vnc_enabled != ui.get_remote_vnc(),
+        );
         cfg.ssh_enabled = ui.get_remote_ssh();
         cfg.ssh_allow_password = ui.get_remote_ssh_password();
         cfg.rdp_enabled = ui.get_remote_rdp();
@@ -80,12 +58,6 @@ pub fn wire(ui: &SettingsWindow) {
 }
 
 pub fn demo_data(ui: &SettingsWindow) {
-    ui.set_has_audio(true);
-    ui.set_volume(64.0);
-    ui.set_has_backlight(true);
-    ui.set_brightness(80.0);
-    ui.set_battery(76);
-    ui.set_charging(true);
     ui.set_remote_ssh(true);
     ui.set_remote_ssh_password(true);
     ui.set_remote_address("192.168.1.111".into());

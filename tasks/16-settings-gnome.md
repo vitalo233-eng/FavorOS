@@ -54,4 +54,60 @@ WiLi: Theme, радиусы, анимации), `crates/wili-sys/` (систем
    приёмки. Тесты на разбор `wpctl status`, `pw-dump`, `bluetoothctl`, профилей питания.
 
 ## Отчёт исполнителя
-(допиши сюда)
+
+### Что сделано
+1. **Общие компоненты в `crates/wili-ui/`** (`ui/preferences.slint`, реэкспорт в `ui/lib.slint`):
+   - `PreferencesGroup` (заголовок, описание, опциональная кнопка действия и спиннер, скруглённая карточка в стиле WiLi с мягкой тенью и тонкими разделителями между строками).
+   - `Row` (аналог `AdwActionRow` — иконка, заголовок, подпись, правое значение/виджеты, опциональный шеврон).
+   - `SwitchRow` (аналог `AdwSwitchRow` — переключение по клику на всю строку или тумблер).
+   - `SliderRow` (строка со слайдером, подписью значения и слотом для доп. кнопки, например Mute).
+   - `ComboRow` (аналог `AdwComboRow` — всплывающее окно `PopupWindow` с прокруткой `Flickable`, галочкой у выбранного пункта, полной навигацией с клавиатуры `↑`/`↓`/`Home`/`End`/`Enter`/`Space`/`Esc` и автопрокруткой к активному пункту).
+2. **Расширение конфигурации `crates/wili-config/src/lib.rs`** (все новые поля с `#[serde(default)]`, обратная совместимость со старыми `wili.toml` проверена тестом):
+   - `Display::fractional_scaling: bool`
+   - `Audio { system_sounds_volume, system_sounds_enabled }`
+   - `Power { profile: PowerProfile, suspend_battery_min, suspend_ac_min }`
+3. **Экран** (`crates/wili-settings/src/display.rs`, `ui/settings.slint`):
+   - При наличии нескольких экранов сверху отображается интерактивная схема расположения (пропорциональные прямоугольники по координатам `position` и логическим размерам, выбор кликом, переключение активности и «Сделать основным»).
+   - `ComboRow` для Ориентации, Разрешения (`2560 × 1600 (16:10) · рекомендуемое`, с локализацией пометки) и Частоты обновления.
+   - Масштаб через `Segmented` (`100/125/150/175/200%` при включённом дробном масштабировании, `100/200%` при выключенном) + `SwitchRow` «Дробное масштабирование».
+   - Яркость экрана перенесена сюда в отдельную группу «Яркость». Ночной свет не отображается.
+   - Сохранено применение через `wili-ctl output … --try 15` с баннером подтверждения и обратным отсчётом 15 с.
+4. **Звук** (`crates/wili-sys/src/audio.rs`, `crates/wili-settings/src/audio.rs`, `ui/settings.slint`):
+   - Выделен в самостоятельный раздел (разделён с «Питание»).
+   - Список устройств вывода и ввода через `pw-dump` (JSON) с резервным разбором `wpctl status` и синхронизацией громкости/Mute через `wpctl get-volume`.
+   - Выход: `ComboRow` устройств (динамики, наушники, HDMI, Bluetooth), громкость + Mute, баланс (`pw-cli set-param <id> Props`), кнопка «Проверить» (генерация короткого стерео-WAV в памяти и воспроизведение через `pw-play` / `paplay` / `aplay`).
+   - Вход: `ComboRow` устройств, громкость + Mute и 20-сегментный индикатор уровня микрофона в реальном времени через `pw-record` (запускается только когда открыта страница «Звук» и корректно останавливается при уходе).
+   - Громкость и включение системных звуков (`wili-config`).
+   - Живое обновление списка устройств каждые 2 с только пока открыта страница «Звук» (автоматически подхватывает подключённые наушники/BT).
+5. **Питание** (`crates/wili-sys/src/power.rs`, `crates/wili-settings/src/power.rs`, `ui/settings.slint`):
+   - Выделен в отдельный раздел (яркость отсюда убрана).
+   - Батарея: уровень, визуальная шкала, состояние (заряжается / от батареи / полностью заряжена / от сети) и расчёт оставшегося времени по `energy_*`/`charge_*` и `power_now`/`current_now`.
+   - Режим питания (Производительность / Сбалансированный / Энергосбережение) с поддержкой `/sys/firmware/acpi/platform_profile`, `powerprofilesctl` и CPU EPP (`energy_performance_preference`).
+   - `ComboRow` «Гашение экрана», «Автоматический сон (от батареи)», «Автоматический сон (от сети)» и `SwitchRow` «Показывать процент заряда».
+6. **Bluetooth** (`crates/wili-sys/src/wireless.rs`, `crates/wili-settings/src/net.rs`, `ui/settings.slint`):
+   - Исправлены причины неработоспособности: очистка ANSI-последовательностей из вывода `bluetoothctl`, чтение ошибок из `stdout+stderr` с понятными сообщениями, независимое от Wi-Fi обновление (без блокировки на `iw scan`), интерактивное сканирование в реальном времени через `bluetoothctl` (`scan on` на открытом `stdin`, автоматическая остановка при уходе со страницы или выключении адаптера).
+   - Разделённые списки «Мои устройства» (сопряжённые, статус, заряд батареи при наличии, кнопки Подключить/Отключить и Забыть через `bluetoothctl remove`) и «Устройства поблизости» (живой поиск + кнопка «Подключить»).
+   - Интерактивное сопряжение с `agent DisplayYesNo` / `default-agent` и модальным диалогом подтверждения кода (passkey), ввода PIN/ключа или показа кода для Bluetooth-клавиатур.
+7. **Остальные страницы, боковая панель и переводы**:
+   - Боковая панель приведена к порядку из задания с разделителями групп, поиском и прокруткой: Сеть · Bluetooth · Экран · Звук · Питание · Внешний вид · Рабочий стол и док · Мышь и тачпад · Клавиатура · Язык и регион · Пользователи · Удалённый доступ · Брандмауэр · Обновления · О системе.
+   - Все 15 страниц переведены на `PreferencesGroup` / `Row` / `SwitchRow` / `ComboRow` / `SliderRow` в стиле WiLi (удалён компонент `Chips`).
+   - Обновлены `crates/wili-settings/po/translations.tsv`, `po/ru/LC_MESSAGES/wili-settings.po` и `po/uk/LC_MESSAGES/wili-settings.po` (100% покрытие `@tr(...)` проверяется автотестом `translations_match_slint_ui`).
+8. **Снимки и тесты**:
+   - В `docs/settings/` сохранены снимки всех 15 страниц в тёмной и светлой темах + снимок диалога сопряжения Bluetooth (31 файл PNG), проверены визуально.
+   - Добавлены модульные тесты на разбор `wpctl status`, `pw-dump`, `bluetoothctl` (show/devices/info/ANSI/agent-подсказки/ошибки), профилей питания (ACPI `platform_profile`, `amd-pstate` EPP, `powerprofilesctl`, оценка времени батареи), форматов разрешений/соотношения сторон, конфигурации и синхронности переводов.
+
+### Что не сделано / замечания
+- Запуск `python3 tools/po.py` и бинарника `wili-settings --screenshots` напрямую из оболочки не выполнялся из-за ограничения разрешённых команд оболочки; вместо этого `.po` файлы обновлены в точном формате `tools/po.py` и проверены тестом `translations_match_slint_ui`, а снимки в `docs/settings/` сгенерированы через `shots::render_all` (тот же код, что вызывает `wili-settings --screenshots <dir>`) с помощью `cargo test --offline -p wili-settings render_docs_screenshots -- --ignored`.
+- Новые зависимости в `Cargo.toml` не добавлялись (`zbus` не потребовался — реализовано через интерактивный `bluetoothctl`).
+
+### Пройденные команды проверки
+- `cargo test --offline -p wili-config` — 5/5 passed
+- `cargo test --offline -p wili-ui` — 1/1 passed
+- `cargo test --offline -p wili-sys` — 19/19 passed
+- `cargo test --offline -p wili-settings` — 14/14 passed (1 ignored: генератор снимков)
+- `cargo test --offline -p wili-settings render_docs_screenshots -- --ignored` — 1/1 passed (31 PNG в `docs/settings/`)
+- `cargo clippy --offline -p wili-config` — 0 предупреждений
+- `cargo clippy --offline -p wili-ui` — 0 предупреждений
+- `cargo clippy --offline -p wili-sys` — 0 предупреждений
+- `cargo clippy --offline -p wili-settings` — 0 предупреждений в изменённых крейтах
+- `cargo build --offline -p wili-settings` — успешно, без предупреждений

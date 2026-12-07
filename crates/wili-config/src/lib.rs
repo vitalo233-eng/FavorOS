@@ -280,10 +280,61 @@ impl Default for OutputConfig {
 }
 
 /// Display layout and monitor configuration.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Display {
     pub outputs: Vec<OutputConfig>,
+    /// Allow non-integer display scales (125%, 150%, 175%).
+    pub fractional_scaling: bool,
+}
+
+impl Default for Display {
+    fn default() -> Self {
+        Self { outputs: Vec::new(), fractional_scaling: true }
+    }
+}
+
+/// System sound and alert preferences.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Audio {
+    /// Alert / system sound volume in percent (0..=100).
+    pub system_sounds_volume: u32,
+    /// Play system alert sounds.
+    pub system_sounds_enabled: bool,
+}
+
+impl Default for Audio {
+    fn default() -> Self {
+        Self { system_sounds_volume: 80, system_sounds_enabled: true }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum PowerProfile {
+    PowerSaver,
+    #[default]
+    Balanced,
+    Performance,
+}
+
+/// Power management and automatic suspend preferences.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Power {
+    /// Active performance/power profile.
+    pub profile: PowerProfile,
+    /// Auto-suspend after this many minutes idle on battery (0 = never).
+    pub suspend_battery_min: u32,
+    /// Auto-suspend after this many minutes idle when plugged in (0 = never).
+    pub suspend_ac_min: u32,
+}
+
+impl Default for Power {
+    fn default() -> Self {
+        Self { profile: PowerProfile::Balanced, suspend_battery_min: 20, suspend_ac_min: 0 }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -408,6 +459,8 @@ pub struct Settings {
     pub display: Display,
     pub pointer: Pointer,
     pub keyboard: Keyboard,
+    pub audio: Audio,
+    pub power: Power,
 }
 
 impl Settings {
@@ -556,5 +609,24 @@ mod tests {
         let eco = Settings::from_toml("[appearance]\nwallpaper_fps = \"eco\"\n");
         assert_eq!(eco.appearance.wallpaper_fps, WallpaperFps::Eco);
         assert!(eco.to_toml().contains("wallpaper_fps = \"eco\""));
+    }
+
+    #[test]
+    fn audio_power_and_fractional_scaling_roundtrip() {
+        // Legacy TOML without new fields loads defaults cleanly.
+        let legacy = Settings::from_toml("[appearance]\ndark = true\n");
+        assert!(legacy.display.fractional_scaling);
+        assert_eq!(legacy.audio, Audio::default());
+        assert_eq!(legacy.power, Power::default());
+
+        let mut s = Settings::default();
+        s.display.fractional_scaling = false;
+        s.audio.system_sounds_volume = 55;
+        s.audio.system_sounds_enabled = false;
+        s.power.profile = PowerProfile::Performance;
+        s.power.suspend_battery_min = 30;
+        s.power.suspend_ac_min = 60;
+        let raw = s.to_toml();
+        assert_eq!(Settings::from_toml(&raw), s);
     }
 }

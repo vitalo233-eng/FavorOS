@@ -2,7 +2,9 @@
 //! audio/backlight/battery, Wi-Fi and Bluetooth, system snapshot, remote access (SSH/RDP/VNC)
 //! and GitHub-release updates. All functions are blocking: call them off the UI thread.
 
+pub mod audio;
 pub mod hardware;
+pub mod power;
 pub mod remote;
 pub mod sysinfo;
 pub mod updater;

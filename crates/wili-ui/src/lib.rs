@@ -26,6 +26,7 @@ pub fn apply_language(code: &str) {
 ///   animations at full resolution; the driver pages are shared between processes;
 /// - no GPU or a virtual one (virtio, vmwgfx, simpledrm → llvmpipe) → the software renderer,
 ///   which repaints only what changed and avoids ≈100–170 MB of llvmpipe pages per process.
+///
 /// `SLINT_BACKEND` set by the user still wins.
 pub fn prefer_software_renderer() {
     if std::env::var_os("SLINT_BACKEND").is_some() {

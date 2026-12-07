@@ -1,5 +1,22 @@
-// WiLi Settings. Source strings are English; ru/uk come from po/ catalogues.
-import { Theme, Icons, Card, SectionTitle, Caption, ListRow, Toggle, Slider, Segmented, SearchField, Button, ButtonKind, Spinner, IconButton } from "@wili";
+// WiLi Settings (GNOME Settings 46–48 layout in WiLi visual style).
+// Source strings are English; ru/uk come from po/ catalogues.
+import {
+    Theme,
+    Icons,
+    PreferencesGroup,
+    Row,
+    SwitchRow,
+    SliderRow,
+    ComboRow,
+    Caption,
+    Toggle,
+    Segmented,
+    SearchField,
+    Button,
+    ButtonKind,
+    Spinner,
+    IconButton,
+} from "@wili";
 export { Theme }
 
 export struct WallpaperItem {
@@ -24,8 +41,10 @@ export struct WifiItem {
 export struct BtItem {
     mac: string,
     name: string,
+    icon: string,
     paired: bool,
     connected: bool,
+    battery: int,
 }
 
 export struct ShortcutItem {
@@ -74,6 +93,10 @@ export struct OutputItem {
     transform: int,
     primary: bool,
     enabled: bool,
+    rect-x: float,
+    rect-y: float,
+    rect-w: float,
+    rect-h: float,
 }
 
 component SidebarItem inherits Rectangle {
@@ -81,17 +104,20 @@ component SidebarItem inherits Rectangle {
     in property <string> title;
     in property <bool> selected;
     callback clicked();
-    height: 38px;
+
+    height: 36px;
     border-radius: Theme.radius-m;
     background: selected ? Theme.accent-soft : ta.has-hover ? Theme.surface-hover : transparent;
     animate background { duration: Theme.fast; }
+
     HorizontalLayout {
         padding-left: 10px;
+        padding-right: 10px;
         spacing: 10px;
         Image {
             source: root.icon;
-            width: 18px;
-            height: 18px;
+            width: 17px;
+            height: 17px;
             y: (parent.height - self.height) / 2;
             colorize: root.selected ? Theme.accent : Theme.text-dim;
         }
@@ -100,9 +126,11 @@ component SidebarItem inherits Rectangle {
             vertical-alignment: center;
             font-size: Theme.font-m;
             font-weight: root.selected ? 600 : 400;
-            color: Theme.text;
+            color: root.selected ? Theme.text : Theme.text;
+            overflow: elide;
         }
     }
+
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
@@ -113,19 +141,18 @@ component PageHeader inherits VerticalLayout {
     in property <string> title;
     in property <string> subtitle;
     spacing: 4px;
-    padding-bottom: 8px;
+    padding-bottom: 4px;
     Text { text: root.title; font-size: Theme.font-xl; font-weight: 700; color: Theme.text; }
     if root.subtitle != "": Text { text: root.subtitle; font-size: Theme.font-m; color: Theme.text-dim; wrap: word-wrap; }
 }
 
-// Accent colour dot.
 component AccentDot inherits Rectangle {
     in property <color> dot-color;
     in property <bool> selected;
     callback clicked();
-    width: 30px;
-    height: 30px;
-    border-radius: 15px;
+    width: 28px;
+    height: 28px;
+    border-radius: 14px;
     background: dot-color;
     border-width: selected ? 3px : 0px;
     border-color: Theme.text;
@@ -133,19 +160,65 @@ component AccentDot inherits Rectangle {
     TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
+component RadioCheck inherits Rectangle {
+    in property <bool> checked;
+    width: 22px;
+    height: 22px;
+    border-radius: 11px;
+    background: checked ? Theme.accent : transparent;
+    border-width: checked ? 0px : 1.5px;
+    border-color: Theme.border-strong;
+    animate background { duration: Theme.fast; }
+    if checked: Image {
+        source: Icons.check;
+        width: 13px;
+        height: 13px;
+        colorize: Theme.text-on-accent;
+    }
+}
+
+component BannerBox inherits Rectangle {
+    in property <string> text;
+    in property <bool> danger: false;
+    border-radius: Theme.radius-m;
+    background: danger ? Theme.danger.transparentize(0.84) : Theme.accent-soft;
+    border-width: 1px;
+    border-color: danger ? Theme.danger.transparentize(0.45) : Theme.accent.transparentize(0.45);
+    HorizontalLayout {
+        padding: 12px;
+        spacing: 10px;
+        Image {
+            source: root.danger ? Icons.warning : Icons.info;
+            width: 18px;
+            height: 18px;
+            y: (parent.height - self.height) / 2;
+            colorize: root.danger ? Theme.danger : Theme.accent;
+        }
+        Text {
+            text: root.text;
+            font-size: Theme.font-s + 1px;
+            color: Theme.text;
+            wrap: word-wrap;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+    }
+}
+
 global Names {
     public pure function wallpaper-title(key: string) -> string {
-    if key == "aurora" { return @tr("Aurora"); }
-    if key == "waves" { return @tr("Light waves"); }
-    if key == "particles" { return @tr("Particles"); }
-    if key == "folds" { return @tr("Folds"); }
-    if key == "hills" { return @tr("Hills"); }
-    if key == "petals" { return @tr("Petals"); }
-    if key == "prism" { return @tr("Prism"); }
-    if key == "bloom" { return @tr("Bloom"); }
-    if key == "dunes" { return @tr("Dunes"); }
-    return @tr("Horizon");
+        if key == "aurora" { return @tr("Aurora"); }
+        if key == "waves" { return @tr("Light waves"); }
+        if key == "particles" { return @tr("Particles"); }
+        if key == "folds" { return @tr("Folds"); }
+        if key == "hills" { return @tr("Hills"); }
+        if key == "petals" { return @tr("Petals"); }
+        if key == "prism" { return @tr("Prism"); }
+        if key == "bloom" { return @tr("Bloom"); }
+        if key == "dunes" { return @tr("Dunes"); }
+        return @tr("Horizon");
     }
+
     public pure function action-title(key: string) -> string {
         if key == "overview" { return @tr("Windows and workspaces overview"); }
         if key == "launcher" { return @tr("All apps"); }
@@ -176,6 +249,20 @@ global Names {
         if key == "power" { return @tr("Power menu"); }
         return key;
     }
+
+    public pure function bt-icon(kind: string) -> image {
+        if kind == "audio-headphones" || kind == "audio-headset" || kind == "audio-card" { return Icons.volume; }
+        if kind == "input-mouse" { return Icons.mouse; }
+        if kind == "input-keyboard" { return Icons.keyboard; }
+        if kind == "input-gaming" { return Icons.gamepad; }
+        return Icons.bluetooth;
+    }
+
+    public pure function format-duration(mins: int) -> string {
+        if mins < 60 { return @tr("{} min", mins); }
+        if mod(mins, 60) == 0 { return @tr("{} h", floor(mins / 60)); }
+        return @tr("{} h {} min", floor(mins / 60), mod(mins, 60));
+    }
 }
 
 component WallpaperTile inherits VerticalLayout {
@@ -184,7 +271,7 @@ component WallpaperTile inherits VerticalLayout {
     callback clicked();
     spacing: 6px;
     Rectangle {
-        height: 104px;
+        height: 98px;
         border-radius: Theme.radius-m;
         clip: true;
         border-width: root.selected ? 3px : 1px;
@@ -197,262 +284,27 @@ component WallpaperTile inherits VerticalLayout {
             image-fit: cover;
         }
         if root.selected: Rectangle {
-            x: parent.width - 30px;
-            y: 8px;
+            x: parent.width - 28px;
+            y: 6px;
             width: 22px;
             height: 22px;
             border-radius: 11px;
             background: Theme.accent;
-            Image { source: Icons.check; width: 14px; height: 14px; colorize: Theme.text-on-accent; }
+            Image { source: Icons.check; width: 13px; height: 13px; colorize: Theme.text-on-accent; }
         }
         TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
     }
-    Text { text: Names.wallpaper-title(root.item.key); font-size: Theme.font-s; color: root.selected ? Theme.text : Theme.text-dim; horizontal-alignment: center; }
-}
-
-component AppearancePage inherits VerticalLayout {
-    in property <[WallpaperItem]> wallpapers;
-    in-out property <int> wallpaper;
-    in property <[PictureItem]> pictures;
-    in-out property <int> picture: -1;
-    in-out property <int> wallpaper-tab: picture >= 0 ? 1 : 0;
-    in-out property <int> accent;
-    in-out property <bool> animate-wallpaper;
-    in-out property <int> wallpaper-fps;
-    in-out property <bool> animations;
-    in-out property <bool> blur;
-    callback changed();
-    spacing: Theme.gap-l;
-    alignment: start;
-    PageHeader { title: @tr("Appearance"); subtitle: @tr("Theme, accent colour and wallpaper"); }
-    Card {
-        SectionTitle { text: @tr("Style"); }
-        Segmented {
-            items: [@tr("Dark"), @tr("Light")];
-            current: Theme.dark ? 0 : 1;
-            selected(i) => { Theme.dark = i == 0; root.changed(); }
-        }
-        HorizontalLayout {
-            spacing: 14px;
-            alignment: start;
-            Text { text: @tr("Accent colour"); color: Theme.text; vertical-alignment: center; }
-            for c[i] in [#38BDF8, #A78BFA, #34D399, #FB7185, #FBBF24, #94A3B8]: AccentDot {
-                dot-color: c;
-                selected: root.accent == i;
-                clicked => { root.accent = i; Theme.accent = c; root.changed(); }
-            }
-        }
-    }
-    Card {
-        SectionTitle { text: @tr("Wallpaper"); }
-        HorizontalLayout {
-            alignment: start;
-            Segmented {
-                width: 320px;
-                items: [@tr("Live"), @tr("Pictures")];
-                current <=> root.wallpaper-tab;
-            }
-        }
-        if root.wallpaper-tab == 0: Caption { text: @tr("Live wallpapers are drawn by the graphics card and do not load the processor."); }
-        if root.wallpaper-tab == 0: GridLayout {
-            spacing: 14px;
-            for item[i] in root.wallpapers: WallpaperTile {
-                col: mod(i, 4);
-                row: floor(i / 4);
-                item: item;
-                selected: root.picture < 0 && root.wallpaper == i;
-                clicked => { root.wallpaper = i; root.picture = -1; root.changed(); }
-            }
-        }
-        if root.wallpaper-tab == 1 && root.pictures.length == 0: Caption { text: @tr("Loading pictures…"); }
-        if root.wallpaper-tab == 1: GridLayout {
-            spacing: 14px;
-            for pic[i] in root.pictures: Rectangle {
-                col: mod(i, 4);
-                row: floor(i / 4);
-                height: 104px;
-                border-radius: Theme.radius-m;
-                clip: true;
-                border-width: root.picture == i ? 3px : 1px;
-                border-color: root.picture == i ? Theme.accent : Theme.border;
-                animate border-color { duration: Theme.fast; }
-                Image { source: pic.thumb; width: parent.width; height: parent.height; image-fit: cover; }
-                if root.picture == i: Rectangle {
-                    x: parent.width - 30px;
-                    y: 8px;
-                    width: 22px;
-                    height: 22px;
-                    border-radius: 11px;
-                    background: Theme.accent;
-                    Image { source: Icons.check; width: 14px; height: 14px; colorize: Theme.text-on-accent; }
-                }
-                TouchArea { mouse-cursor: pointer; clicked => { root.picture = i; root.changed(); } }
-            }
-        }
-        if root.wallpaper-tab == 0: ListRow {
-            title: @tr("Animate wallpaper");
-            subtitle: @tr("Slow motion of the live wallpaper on the desktop");
-            Toggle { checked <=> root.animate-wallpaper; toggled => { root.changed(); } }
-        }
-        if root.wallpaper-tab == 0: VerticalLayout {
-            spacing: 8px;
-            opacity: root.animate-wallpaper ? 1.0 : 0.45;
-            animate opacity { duration: Theme.fast; }
-            Caption { text: @tr("Animation frame rate"); }
-            Rectangle {
-                height: 34px;
-                Segmented {
-                    width: parent.width;
-                    items: [@tr("Eco (30 fps)"), @tr("Smooth (display rate)")];
-                    current <=> root.wallpaper-fps;
-                    selected => { if root.animate-wallpaper { root.changed(); } }
-                }
-                if !root.animate-wallpaper: TouchArea {
-                    mouse-cursor: default;
-                }
-            }
-        }
-    }
-    Card {
-        SectionTitle { text: @tr("Effects"); }
-        ListRow {
-            title: @tr("Animations");
-            subtitle: @tr("Smooth transitions in windows and menus");
-            Toggle { checked <=> root.animations; toggled(v) => { Theme.animations = v; root.changed(); } }
-        }
-        ListRow {
-            title: @tr("Blur behind panels");
-            subtitle: @tr("Frosted glass under the top bar, dock and menus");
-            Toggle { checked <=> root.blur; toggled => { root.changed(); } }
-        }
+    Text {
+        text: Names.wallpaper-title(root.item.key);
+        font-size: Theme.font-s;
+        color: root.selected ? Theme.text : Theme.text-dim;
+        horizontal-alignment: center;
     }
 }
 
-component DesktopPage inherits VerticalLayout {
-    in-out property <bool> greeting;
-    in-out property <bool> icons;
-    in-out property <int> workspaces;
-    in-out property <int> dock-position;
-    in-out property <int> dock-visibility;
-    in-out property <float> dock-size;
-    in-out property <bool> magnification;
-    in-out property <bool> show-seconds;
-    in-out property <bool> clock-24h;
-    in-out property <bool> battery-percent;
-    callback changed();
-    spacing: Theme.gap-l;
-    alignment: start;
-    PageHeader { title: @tr("Desktop and dock"); subtitle: @tr("Desktop, dock, top bar and workspaces"); }
-    Card {
-        SectionTitle { text: @tr("Desktop"); }
-        ListRow {
-            title: @tr("Greeting");
-            subtitle: @tr("Good morning and the date in the top-left corner");
-            Toggle { checked <=> root.greeting; toggled => { root.changed(); } }
-        }
-        ListRow {
-            title: @tr("Icons on the desktop");
-            Toggle { checked <=> root.icons; toggled => { root.changed(); } }
-        }
-        HorizontalLayout {
-            spacing: 12px;
-            Text { text: @tr("Workspaces"); color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
-            Segmented {
-                width: 220px;
-                items: ["2", "3", "4", "6"];
-                current: root.workspaces <= 2 ? 0 : root.workspaces == 3 ? 1 : root.workspaces == 4 ? 2 : 3;
-                selected(i) => { root.workspaces = i == 0 ? 2 : i == 1 ? 3 : i == 2 ? 4 : 6; root.changed(); }
-            }
-        }
-    }
-    Card {
-        SectionTitle { text: @tr("Dock"); }
-        HorizontalLayout {
-            spacing: 12px;
-            Text { text: @tr("Position"); color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
-            Segmented {
-                width: 300px;
-                items: [@tr("Bottom"), @tr("Left"), @tr("Right")];
-                current <=> root.dock-position;
-                selected => { root.changed(); }
-            }
-        }
-        HorizontalLayout {
-            spacing: 12px;
-            Text { text: @tr("Visibility"); color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
-            Segmented {
-                width: 300px;
-                items: [@tr("Always"), @tr("Smart"), @tr("Auto-hide")];
-                current <=> root.dock-visibility;
-                selected => { root.changed(); }
-            }
-        }
-        Caption { text: @tr("Icon size"); }
-        Slider { minimum: 32; maximum: 72; value <=> root.dock-size; changed => { root.changed(); } }
-        ListRow {
-            title: @tr("Magnification");
-            subtitle: @tr("Icons grow under the pointer");
-            Toggle { checked <=> root.magnification; toggled => { root.changed(); } }
-        }
-    }
-    Card {
-        SectionTitle { text: @tr("Top bar"); }
-        ListRow {
-            title: @tr("Show seconds");
-            Toggle { checked <=> root.show-seconds; toggled => { root.changed(); } }
-        }
-        ListRow {
-            title: @tr("24-hour clock");
-            Toggle { checked <=> root.clock-24h; toggled => { root.changed(); } }
-        }
-        ListRow {
-            title: @tr("Battery percentage");
-            Toggle { checked <=> root.battery-percent; toggled => { root.changed(); } }
-        }
-    }
-}
-
-component LanguagePage inherits VerticalLayout {
-    in property <[string]> languages;
-    in-out property <int> language;
-    in property <[string]> timezones;
-    in-out property <int> timezone;
-    callback changed();
-    spacing: Theme.gap-l;
-    alignment: start;
-    PageHeader { title: @tr("Language and region"); subtitle: @tr("Interface language and time zone"); }
-    Card {
-        SectionTitle { text: @tr("Interface language"); }
-        Caption { text: @tr("The language changes immediately in the shell and the apps."); }
-        for lang[i] in root.languages: ListRow {
-            title: lang;
-            clickable: true;
-            clicked => { root.language = i; root.changed(); }
-            if root.language == i: Image {
-                source: Icons.check;
-                width: 18px;
-                height: 18px;
-                colorize: Theme.accent;
-            }
-        }
-    }
-    Card {
-        SectionTitle { text: @tr("Time zone"); }
-        for tz[i] in root.timezones: ListRow {
-            title: tz;
-            clickable: true;
-            clicked => { root.timezone = i; root.changed(); }
-            if root.timezone == i: Image {
-                source: Icons.check;
-                width: 18px;
-                height: 18px;
-                colorize: Theme.accent;
-            }
-        }
-    }
-}
-
-
+// ---------------------------------------------------------------------------
+// 1. Network (Wi-Fi)
+// ---------------------------------------------------------------------------
 component NetworkPage inherits VerticalLayout {
     in property <string> iface;
     in property <string> connected-ssid;
@@ -467,50 +319,37 @@ component NetworkPage inherits VerticalLayout {
     callback connect(string, string);
     callback forget(string);
     pure callback is-saved(string) -> bool;
+
     spacing: Theme.gap-l;
     alignment: start;
+
     PageHeader { title: @tr("Network"); subtitle: @tr("Wi-Fi connection"); }
-    Card {
-        HorizontalLayout {
-            spacing: 14px;
-            Rectangle {
-                width: 44px;
-                height: 44px;
-                border-radius: 12px;
-                background: Theme.accent-soft;
-                Image { source: Icons.wifi; width: 24px; height: 24px; colorize: Theme.accent; }
-            }
-            VerticalLayout {
-                alignment: center;
-                Text {
-                    text: root.connected-ssid != "" ? root.connected-ssid : root.iface == "" ? @tr("No Wi-Fi adapter") : @tr("Not connected");
-                    font-size: Theme.font-l;
-                    font-weight: 650;
-                    color: Theme.text;
-                }
-                Text {
-                    text: root.ip != "" ? @tr("IP address: {}", root.ip) : root.iface;
-                    color: Theme.text-dim;
-                    font-size: Theme.font-s;
-                }
-            }
-            Rectangle { }
-            if root.busy: Spinner { y: (parent.height - self.height) / 2; }
+
+    PreferencesGroup {
+        Row {
+            icon: Icons.wifi;
+            title: root.connected-ssid != "" ? root.connected-ssid : root.iface == "" ? @tr("No Wi-Fi adapter") : @tr("Not connected");
+            subtitle: root.ip != "" ? @tr("IP address: {}", root.ip) : root.iface;
+            divider: false;
+            if root.busy: VerticalLayout { alignment: center; Spinner { } }
             Button {
                 text: @tr("Search");
                 enabled: !root.busy && root.iface != "";
                 clicked => { root.scan(); }
             }
         }
-        if root.message != "": Caption { text: root.message; }
     }
-    if root.networks.length > 0: Card {
-        SectionTitle { text: @tr("Available networks"); }
-        for n in root.networks: VerticalLayout {
-            ListRow {
+
+    if root.message != "": BannerBox { text: root.message; }
+
+    if root.networks.length > 0: PreferencesGroup {
+        title: @tr("Available networks");
+        for n[i] in root.networks: VerticalLayout {
+            Row {
                 title: n.ssid;
                 subtitle: n.connected ? @tr("Connected") : n.secured ? @tr("Secured · signal {}%", n.signal) : @tr("Open · signal {}%", n.signal);
                 clickable: !n.connected;
+                divider: root.pending-ssid != n.ssid && i < root.networks.length - 1;
                 clicked => {
                     if n.secured && !root.is-saved(n.ssid) {
                         root.pending-ssid = n.ssid;
@@ -519,78 +358,103 @@ component NetworkPage inherits VerticalLayout {
                         root.connect(n.ssid, "");
                     }
                 }
-                if n.connected: Image { source: Icons.check; width: 18px; height: 18px; colorize: Theme.accent; }
+                if n.connected: VerticalLayout {
+                    alignment: center;
+                    Image { source: Icons.check; width: 18px; height: 18px; colorize: Theme.accent; }
+                }
             }
-            if root.pending-ssid == n.ssid: HorizontalLayout {
-                padding-left: 10px;
-                padding-bottom: 8px;
-                spacing: 10px;
-                SearchField {
-                    placeholder: @tr("Password");
-                    password: true;
-                    text <=> root.password;
-                    accepted => { root.connect(n.ssid, root.password); }
-                }
-                Button {
-                    text: @tr("Connect");
-                    kind: ButtonKind.primary;
-                    enabled: root.password != "" && !root.busy;
-                    clicked => { root.connect(n.ssid, root.password); }
-                }
-                Button {
-                    text: @tr("Cancel");
-                    kind: ButtonKind.flat;
-                    clicked => { root.pending-ssid = ""; }
+            if root.pending-ssid == n.ssid: Rectangle {
+                background: Theme.surface-2;
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    padding-top: 10px;
+                    padding-bottom: 12px;
+                    spacing: 10px;
+                    SearchField {
+                        horizontal-stretch: 1;
+                        placeholder: @tr("Password");
+                        password: true;
+                        text <=> root.password;
+                        accepted => { root.connect(n.ssid, root.password); }
+                    }
+                    Button {
+                        text: @tr("Connect");
+                        kind: ButtonKind.primary;
+                        enabled: root.password != "" && !root.busy;
+                        clicked => { root.connect(n.ssid, root.password); }
+                    }
+                    Button {
+                        text: @tr("Cancel");
+                        kind: ButtonKind.flat;
+                        clicked => { root.pending-ssid = ""; }
+                    }
                 }
             }
         }
     }
-    if root.saved.length > 0: Card {
-        SectionTitle { text: @tr("Saved networks"); }
-        Caption { text: @tr("WiLi OS connects to these networks automatically. The last one you chose is preferred."); }
-        for n in root.saved: ListRow {
+
+    if root.saved.length > 0: PreferencesGroup {
+        title: @tr("Saved networks");
+        description: @tr("WiLi OS connects to these networks automatically. The last one you chose is preferred.");
+        for n[i] in root.saved: Row {
             title: n;
+            divider: i < root.saved.length - 1;
             Button { text: @tr("Forget"); kind: ButtonKind.flat; clicked => { root.forget(n); } }
         }
     }
 }
 
+// ---------------------------------------------------------------------------
+// 2. Bluetooth
+// ---------------------------------------------------------------------------
 component BluetoothPage inherits VerticalLayout {
     in property <bool> available;
     in-out property <bool> powered;
-    in property <[BtItem]> devices;
+    in property <[BtItem]> paired-devices;
+    in property <[BtItem]> nearby-devices;
+    in property <bool> scanning;
     in property <bool> busy;
     in property <string> message;
     callback set-power(bool);
     callback scan();
     callback connect(string);
     callback disconnect(string);
+    callback forget(string);
+
     spacing: Theme.gap-l;
     alignment: start;
+
     PageHeader { title: @tr("Bluetooth"); subtitle: @tr("Headphones, mice, keyboards and other devices"); }
-    Card {
-        ListRow {
+
+    PreferencesGroup {
+        SwitchRow {
             icon: Icons.bluetooth;
             title: @tr("Bluetooth");
             subtitle: !root.available ? @tr("No Bluetooth adapter") : root.powered ? @tr("On") : @tr("Off");
-            Toggle {
-                enabled: root.available && !root.busy;
-                checked <=> root.powered;
-                toggled(v) => { root.set-power(v); }
-            }
+            enabled: root.available && !root.busy;
+            checked <=> root.powered;
+            divider: false;
+            toggled(v) => { root.set-power(v); }
         }
-        if root.message != "": Caption { text: root.message; }
     }
-    if root.powered: Card {
-        HorizontalLayout {
-            SectionTitle { text: @tr("Devices"); horizontal-stretch: 1; }
-            if root.busy: Spinner { y: (parent.height - self.height) / 2; }
-            Button { text: @tr("Search"); enabled: !root.busy; clicked => { root.scan(); } }
+
+    if root.message != "": BannerBox { text: root.message; danger: true; }
+
+    if root.powered: PreferencesGroup {
+        title: @tr("My devices");
+        if root.paired-devices.length == 0: Row {
+            title: @tr("No paired devices");
+            subtitle: @tr("Select a nearby device below to pair it.");
+            divider: false;
         }
-        if root.devices.length == 0: Caption { text: @tr("No devices found. Put the device into pairing mode and press Search."); }
-        for d in root.devices: ListRow {
+        for d[i] in root.paired-devices: Row {
+            icon: Names.bt-icon(d.icon);
             title: d.name != "" ? d.name : d.mac;
-            subtitle: d.connected ? @tr("Connected") : d.paired ? @tr("Paired") : d.mac;
+            subtitle: d.connected
+                ? (d.battery >= 0 ? @tr("Connected · battery {}%", d.battery) : @tr("Connected"))
+                : @tr("Disconnected");
+            divider: i < root.paired-devices.length - 1;
             Button {
                 text: d.connected ? @tr("Disconnect") : @tr("Connect");
                 kind: d.connected ? ButtonKind.secondary : ButtonKind.primary;
@@ -599,98 +463,918 @@ component BluetoothPage inherits VerticalLayout {
                     if d.connected { root.disconnect(d.mac); } else { root.connect(d.mac); }
                 }
             }
+            IconButton {
+                icon: Icons.trash;
+                size: 32px;
+                clicked => { if !root.busy { root.forget(d.mac); } }
+            }
+        }
+    }
+
+    if root.powered: PreferencesGroup {
+        title: @tr("Nearby devices");
+        description: @tr("Put your device into pairing mode to make it visible here.");
+        busy: root.scanning || root.busy;
+        action-text: @tr("Refresh");
+        action-enabled: !root.busy;
+        action-clicked => { root.scan(); }
+
+        if root.nearby-devices.length == 0: Row {
+            title: @tr("Searching for nearby devices…");
+            subtitle: @tr("New devices appear here automatically.");
+            divider: false;
+        }
+        for d[i] in root.nearby-devices: Row {
+            icon: Names.bt-icon(d.icon);
+            title: d.name != "" ? d.name : d.mac;
+            subtitle: d.mac;
+            clickable: !root.busy;
+            divider: i < root.nearby-devices.length - 1;
+            clicked => { root.connect(d.mac); }
+            Button {
+                text: @tr("Pair");
+                kind: ButtonKind.secondary;
+                enabled: !root.busy;
+                clicked => { root.connect(d.mac); }
+            }
         }
     }
 }
 
-component SoundPowerPage inherits VerticalLayout {
-    in-out property <float> volume;
-    in-out property <bool> muted;
-    in property <bool> has-audio;
+// ---------------------------------------------------------------------------
+// 3. Display (GNOME Displays style + Brightness)
+// ---------------------------------------------------------------------------
+component DisplayPage inherits VerticalLayout {
+    in property <[OutputItem]> outputs;
+    in-out property <int> selected: 0;
+    in property <bool> available;
+    in property <int> confirm-seconds;
+    in property <string> message;
+    in-out property <bool> fractional-scaling;
     in-out property <float> brightness;
     in property <bool> has-backlight;
-    in property <int> battery;
-    in property <bool> charging;
+    callback set-resolution(int, int);
+    callback set-rate(int, int);
+    callback set-scale(int, int);
+    callback set-transform(int, int);
+    callback set-enabled(int, bool);
+    callback set-primary(int);
+    callback fractional-changed(bool);
+    callback brightness-changed(float);
+    callback keep();
+    callback revert();
+
+    property <int> sel: root.outputs.length > 0 ? clamp(root.selected, 0, root.outputs.length - 1) : 0;
+    property <OutputItem> active: root.outputs[root.sel];
+
+    spacing: Theme.gap-l;
+    alignment: start;
+
+    PageHeader { title: @tr("Display"); subtitle: @tr("Resolution, refresh rate, scale, orientation and brightness"); }
+
+    if root.confirm-seconds > 0: Rectangle {
+        border-radius: Theme.radius-l;
+        background: Theme.accent-soft;
+        border-width: 1px;
+        border-color: Theme.accent;
+        HorizontalLayout {
+            padding: 16px;
+            spacing: 12px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+                Text { text: @tr("Keep these display settings?"); color: Theme.text; font-weight: 700; }
+                Caption { text: @tr("The previous settings return in {} s.", root.confirm-seconds); }
+            }
+            Button { text: @tr("Revert"); clicked => { root.revert(); } }
+            Button { text: @tr("Keep"); kind: ButtonKind.primary; clicked => { root.keep(); } }
+        }
+    }
+
+    if !root.available: PreferencesGroup {
+        Row {
+            icon: Icons.monitor;
+            title: @tr("Display settings are not available");
+            subtitle: @tr("They work in the WiLi session (wili-comp). Start WiLi OS normally and open this page again.");
+            divider: false;
+        }
+    }
+
+    // Multi-display arrangement selector (shown when 2+ monitors are connected).
+    if root.available && root.outputs.length > 1: PreferencesGroup {
+        title: @tr("Display arrangement");
+        description: @tr("Click a display to configure its settings.");
+        Rectangle {
+            height: 156px;
+            background: Theme.surface-2;
+            Rectangle {
+                x: 24px;
+                y: 18px;
+                width: parent.width - 48px;
+                height: parent.height - 36px;
+                for o[i] in root.outputs: Rectangle {
+                    x: o.rect-x * parent.width + 4px;
+                    y: o.rect-y * parent.height + 4px;
+                    width: max(96px, o.rect-w * parent.width - 8px);
+                    height: max(68px, o.rect-h * parent.height - 8px);
+                    border-radius: Theme.radius-m;
+                    background: i == root.sel ? Theme.accent-soft : Theme.surface;
+                    border-width: i == root.sel ? 2px : 1px;
+                    border-color: i == root.sel ? Theme.accent : Theme.border-strong;
+                    animate background { duration: Theme.fast; }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 4px;
+                        padding: 8px;
+                        HorizontalLayout {
+                            alignment: center;
+                            spacing: 6px;
+                            Rectangle {
+                                width: 22px;
+                                height: 22px;
+                                border-radius: 11px;
+                                background: i == root.sel ? Theme.accent : Theme.surface-press;
+                                Text {
+                                    text: (i + 1) + "";
+                                    font-size: Theme.font-s;
+                                    font-weight: 700;
+                                    color: i == root.sel ? Theme.text-on-accent : Theme.text;
+                                }
+                            }
+                            Text {
+                                text: o.name;
+                                font-size: Theme.font-m;
+                                font-weight: 600;
+                                color: Theme.text;
+                                vertical-alignment: center;
+                            }
+                        }
+                        Text {
+                            text: o.primary ? @tr("Primary") : o.title;
+                            font-size: Theme.font-s;
+                            color: Theme.text-dim;
+                            horizontal-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.selected = i; }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.available && root.outputs.length > 0: PreferencesGroup {
+        title: root.active.title;
+        description: root.active.detail;
+
+        if root.outputs.length > 1: SwitchRow {
+            title: @tr("Enabled");
+            checked: root.active.enabled;
+            divider: root.active.enabled;
+            toggled(v) => { root.set-enabled(root.sel, v); }
+        }
+
+        if root.active.enabled: ComboRow {
+            title: @tr("Orientation");
+            items: [@tr("Landscape"), @tr("Portrait"), @tr("Landscape (flipped)"), @tr("Portrait (flipped)")];
+            current: root.active.transform;
+            popup-width: 250px;
+            selected(t) => { root.set-transform(root.sel, t); }
+        }
+
+        if root.active.enabled: ComboRow {
+            title: @tr("Resolution");
+            items: root.active.resolutions;
+            current: root.active.resolution;
+            popup-width: 340px;
+            selected(r) => { root.set-resolution(root.sel, r); }
+        }
+
+        if root.active.enabled: ComboRow {
+            title: @tr("Refresh rate");
+            items: root.active.rates;
+            current: root.active.rate;
+            popup-width: 180px;
+            selected(r) => { root.set-rate(root.sel, r); }
+        }
+
+        if root.active.enabled: Row {
+            title: @tr("Scale");
+            if root.fractional-scaling: Segmented {
+                width: 310px;
+                items: ["100%", "125%", "150%", "175%", "200%"];
+                current: root.active.scale;
+                selected(s) => { root.set-scale(root.sel, s); }
+            }
+            if !root.fractional-scaling: Segmented {
+                width: 160px;
+                items: ["100%", "200%"];
+                current: root.active.scale >= 3 ? 1 : 0;
+                selected(s) => { root.set-scale(root.sel, s == 1 ? 4 : 0); }
+            }
+        }
+
+        if root.active.enabled: SwitchRow {
+            title: @tr("Fractional scaling");
+            subtitle: @tr("Enable intermediate 125%, 150% and 175% scale steps");
+            checked <=> root.fractional-scaling;
+            divider: root.outputs.length > 1 && !root.active.primary;
+            toggled(v) => { root.fractional-changed(v); }
+        }
+
+        if root.active.enabled && root.outputs.length > 1 && !root.active.primary: Row {
+            title: @tr("Primary display");
+            subtitle: @tr("Show the top bar and dock on this screen");
+            divider: false;
+            Button {
+                text: @tr("Make primary");
+                clicked => { root.set-primary(root.sel); }
+            }
+        }
+    }
+
+    PreferencesGroup {
+        title: @tr("Brightness");
+        if root.has-backlight: SliderRow {
+            icon: Icons.brightness;
+            title: @tr("Screen brightness");
+            minimum: 5;
+            maximum: 100;
+            value <=> root.brightness;
+            value-label: round(root.brightness) + "%";
+            slider-width: 240px;
+            divider: false;
+            changed(v) => { root.brightness-changed(v); }
+        }
+        if !root.has-backlight: Row {
+            icon: Icons.brightness;
+            title: @tr("Screen brightness");
+            subtitle: @tr("Brightness is controlled by the monitor.");
+            divider: false;
+        }
+    }
+
+    if root.message != "": BannerBox { text: root.message; danger: true; }
+}
+
+// ---------------------------------------------------------------------------
+// 4. Sound (GNOME Sound style, PipeWire)
+// ---------------------------------------------------------------------------
+component SoundPage inherits VerticalLayout {
+    in property <bool> has-audio;
+    in property <[string]> outputs;
+    in-out property <int> output-index;
+    in-out property <float> volume;
+    in-out property <bool> muted;
+    in-out property <float> balance;
+    in property <bool> testing;
+    in property <[string]> inputs;
+    in-out property <int> input-index;
+    in-out property <float> input-volume;
+    in-out property <bool> input-muted;
+    in property <float> input-level;
+    in-out property <bool> system-sounds-enabled;
+    in-out property <float> system-sounds-volume;
+    in property <string> message;
+    callback output-selected(int);
     callback volume-changed(float);
     callback mute-changed(bool);
-    callback brightness-changed(float);
+    callback balance-changed(float);
+    callback test-sound();
+    callback input-selected(int);
+    callback input-volume-changed(float);
+    callback input-mute-changed(bool);
+    callback system-changed();
+
     spacing: Theme.gap-l;
     alignment: start;
-    PageHeader { title: @tr("Sound and power"); subtitle: @tr("Volume, screen brightness and battery"); }
-    Card {
-        SectionTitle { text: @tr("Sound"); }
-        if !root.has-audio: Caption { text: @tr("No sound output found."); }
-        if root.has-audio: HorizontalLayout {
-            spacing: 12px;
-            Image { source: Icons.volume; width: 20px; height: 20px; y: (parent.height - self.height) / 2; colorize: Theme.text-dim; }
-            Slider { value <=> root.volume; changed(v) => { root.volume-changed(v); } }
-            Text { text: round(root.volume) + "%"; color: Theme.text-dim; vertical-alignment: center; width: 44px; }
+
+    PageHeader { title: @tr("Sound"); subtitle: @tr("Output and input devices, volume and system sounds"); }
+
+    PreferencesGroup {
+        title: @tr("Output");
+        if !root.has-audio: Row {
+            icon: Icons.volume;
+            title: @tr("No sound output found.");
+            divider: false;
         }
-        if root.has-audio: ListRow {
-            title: @tr("Mute");
-            Toggle { checked <=> root.muted; toggled(v) => { root.mute-changed(v); } }
+        if root.has-audio: ComboRow {
+            title: @tr("Output device");
+            items: root.outputs;
+            current <=> root.output-index;
+            popup-width: 340px;
+            selected(i) => { root.output-selected(i); }
+        }
+        if root.has-audio: SliderRow {
+            title: @tr("Volume");
+            value <=> root.volume;
+            value-label: root.muted ? @tr("Muted") : round(root.volume) + "%";
+            slider-width: 210px;
+            changed(v) => { root.volume-changed(v); }
+            IconButton {
+                icon: root.muted ? Icons.volume-mute : Icons.volume;
+                active: root.muted;
+                size: 32px;
+                clicked => {
+                    root.muted = !root.muted;
+                    root.mute-changed(root.muted);
+                }
+            }
+        }
+        if root.has-audio: SliderRow {
+            title: @tr("Balance");
+            minimum: -1.0;
+            maximum: 1.0;
+            value <=> root.balance;
+            value-label: abs(root.balance) < 0.06 ? @tr("Center")
+                : root.balance < 0 ? @tr("Left {}%", round(-root.balance * 100))
+                : @tr("Right {}%", round(root.balance * 100));
+            slider-width: 210px;
+            changed(b) => { root.balance-changed(b); }
+        }
+        if root.has-audio: Row {
+            title: @tr("Sound test");
+            subtitle: @tr("Play a short chime on the active output");
+            divider: false;
+            if root.testing: VerticalLayout { alignment: center; Spinner { } }
+            Button {
+                text: @tr("Test");
+                enabled: !root.testing;
+                clicked => { root.test-sound(); }
+            }
         }
     }
-    Card {
-        SectionTitle { text: @tr("Screen"); }
-        if !root.has-backlight: Caption { text: @tr("Brightness is controlled by the monitor."); }
-        if root.has-backlight: HorizontalLayout {
-            spacing: 12px;
-            Image { source: Icons.monitor; width: 20px; height: 20px; y: (parent.height - self.height) / 2; colorize: Theme.text-dim; }
-            Slider { minimum: 5; value <=> root.brightness; changed(v) => { root.brightness-changed(v); } }
-            Text { text: round(root.brightness) + "%"; color: Theme.text-dim; vertical-alignment: center; width: 44px; }
+
+    if root.has-audio: PreferencesGroup {
+        title: @tr("Input");
+        ComboRow {
+            title: @tr("Input device");
+            items: root.inputs;
+            current <=> root.input-index;
+            enabled: root.inputs.length > 0;
+            placeholder: @tr("No microphone");
+            popup-width: 340px;
+            selected(i) => { root.input-selected(i); }
+        }
+        SliderRow {
+            title: @tr("Input volume");
+            value <=> root.input-volume;
+            value-label: root.input-muted ? @tr("Muted") : round(root.input-volume) + "%";
+            enabled: root.inputs.length > 0;
+            slider-width: 210px;
+            changed(v) => { root.input-volume-changed(v); }
+            IconButton {
+                icon: root.input-muted ? Icons.volume-mute : Icons.volume;
+                active: root.input-muted;
+                size: 32px;
+                clicked => {
+                    root.input-muted = !root.input-muted;
+                    root.input-mute-changed(root.input-muted);
+                }
+            }
+        }
+        Row {
+            title: @tr("Input level");
+            subtitle: @tr("Live microphone level");
+            divider: false;
+            HorizontalLayout {
+                spacing: 4px;
+                alignment: center;
+                for seg[i] in [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1.0]: Rectangle {
+                    width: 8px;
+                    height: 16px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 3px;
+                    background: root.input-level >= seg
+                        ? (seg > 0.85 ? Theme.danger : seg > 0.65 ? Theme.warn : Theme.accent)
+                        : Theme.surface-press;
+                }
+            }
         }
     }
-    if root.battery >= 0: Card {
-        ListRow {
-            icon: Icons.battery;
-            title: @tr("Battery");
-            subtitle: root.charging ? @tr("{}% · charging", root.battery) : @tr("{}%", root.battery);
+
+    PreferencesGroup {
+        title: @tr("System sounds");
+        SwitchRow {
+            title: @tr("Alert sounds");
+            subtitle: @tr("Play sounds for notifications and system events");
+            checked <=> root.system-sounds-enabled;
+            toggled => { root.system-changed(); }
+        }
+        SliderRow {
+            title: @tr("System sounds volume");
+            value <=> root.system-sounds-volume;
+            value-label: round(root.system-sounds-volume) + "%";
+            enabled: root.system-sounds-enabled;
+            slider-width: 210px;
+            divider: false;
+            changed => { root.system-changed(); }
         }
     }
+
+    if root.message != "": BannerBox { text: root.message; danger: true; }
 }
 
-component RemotePage inherits VerticalLayout {
-    in-out property <bool> ssh;
-    in-out property <bool> ssh-password;
-    in-out property <bool> rdp;
-    in-out property <bool> vnc;
-    in property <string> address;
+// ---------------------------------------------------------------------------
+// 5. Power (GNOME Power style, no brightness here)
+// ---------------------------------------------------------------------------
+component PowerPage inherits VerticalLayout {
+    in property <int> battery;
+    in property <int> battery-state; // 0 unknown, 1 charging, 2 discharging, 3 full, 4 not charging
+    in property <int> battery-time-min;
+    in property <bool> ac-online;
+    in-out property <int> power-mode; // 0 saver, 1 balanced, 2 performance
+    in property <int> power-backend; // 0 none, 1 acpi, 2 power-profiles, 3 cpu epp
     in property <string> message;
-    in property <bool> busy;
-    callback apply();
+    in-out property <int> screen-off;
+    in-out property <int> suspend-battery;
+    in-out property <int> suspend-ac;
+    in-out property <bool> battery-percent;
+    callback power-mode-selected(int);
+    callback changed();
+
     spacing: Theme.gap-l;
     alignment: start;
-    PageHeader { title: @tr("Remote access"); subtitle: @tr("Connect to this computer over the network"); }
-    Card {
-        if root.address != "": Caption { text: @tr("Address of this computer: {}", root.address); }
-        ListRow {
-            icon: Icons.remote;
-            title: @tr("SSH (terminal)");
-            subtitle: @tr("Port 22. Sign in with the system password or a key.");
-            Toggle { enabled: !root.busy; checked <=> root.ssh; toggled => { root.apply(); } }
+
+    PageHeader { title: @tr("Power"); subtitle: @tr("Battery, power mode and automatic suspend"); }
+
+    if root.battery >= 0: PreferencesGroup {
+        title: @tr("Battery");
+        Rectangle {
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                HorizontalLayout {
+                    spacing: 12px;
+                    Rectangle {
+                        width: 40px;
+                        height: 40px;
+                        border-radius: 12px;
+                        background: Theme.accent-soft;
+                        Image {
+                            source: root.battery-state == 1 ? Icons.battery-charging : root.battery <= 20 ? Icons.battery-low : Icons.battery;
+                            width: 22px;
+                            height: 22px;
+                            colorize: root.battery <= 20 && root.battery-state != 1 ? Theme.danger : Theme.accent;
+                        }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 2px;
+                        Text {
+                            text: root.battery-state == 1 ? @tr("Charging")
+                                : root.battery-state == 3 ? @tr("Fully charged")
+                                : root.battery-state == 2 ? @tr("On battery")
+                                : root.ac-online ? @tr("Plugged in")
+                                : @tr("Battery");
+                            font-size: Theme.font-m;
+                            font-weight: 600;
+                            color: Theme.text;
+                        }
+                        if root.battery-time-min > 0: Text {
+                            text: root.battery-state == 1
+                                ? @tr("{} until full", Names.format-duration(root.battery-time-min))
+                                : @tr("{} remaining", Names.format-duration(root.battery-time-min));
+                            font-size: Theme.font-s;
+                            color: Theme.text-dim;
+                        }
+                    }
+                    Text {
+                        text: root.battery + "%";
+                        font-size: Theme.font-xl;
+                        font-weight: 700;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                    }
+                }
+                Rectangle {
+                    height: 8px;
+                    border-radius: 4px;
+                    background: Theme.surface-press;
+                    clip: true;
+                    Rectangle {
+                        x: 0px;
+                        width: parent.width * (clamp(root.battery, 0, 100) / 100.0);
+                        height: parent.height;
+                        border-radius: 4px;
+                        background: root.battery <= 15 && root.battery-state != 1
+                            ? Theme.danger
+                            : root.battery-state == 1 || root.battery-state == 3
+                                ? Theme.ok
+                                : Theme.accent;
+                    }
+                }
+            }
         }
-        if root.ssh: ListRow {
-            title: @tr("Allow password sign-in");
-            subtitle: @tr("Turn off to allow keys only");
-            Toggle { enabled: !root.busy; checked <=> root.ssh-password; toggled => { root.apply(); } }
+    }
+
+    PreferencesGroup {
+        title: @tr("Power mode");
+        description: root.power-backend == 1 ? @tr("Controlled via ACPI platform profile")
+            : root.power-backend == 2 ? @tr("Controlled via power-profiles-daemon")
+            : root.power-backend == 3 ? @tr("Controlled via CPU energy performance preference (EPP)")
+            : @tr("Choose a balance between performance and battery life");
+        Row {
+            title: @tr("Performance");
+            subtitle: @tr("High performance and power usage");
+            clickable: true;
+            clicked => { root.power-mode-selected(2); }
+            VerticalLayout { alignment: center; RadioCheck { checked: root.power-mode == 2; } }
         }
-        ListRow {
-            icon: Icons.monitor;
-            title: @tr("Remote desktop (RDP)");
-            subtitle: @tr("Port 3389, for the Windows Remote Desktop client");
-            Toggle { enabled: !root.busy; checked <=> root.rdp; toggled => { root.apply(); } }
+        Row {
+            title: @tr("Balanced");
+            subtitle: @tr("Standard performance and power usage");
+            clickable: true;
+            clicked => { root.power-mode-selected(1); }
+            VerticalLayout { alignment: center; RadioCheck { checked: root.power-mode == 1; } }
         }
-        ListRow {
-            icon: Icons.monitor;
-            title: @tr("Screen sharing (VNC)");
-            subtitle: @tr("Port 5900");
-            Toggle { enabled: !root.busy; checked <=> root.vnc; toggled => { root.apply(); } }
+        Row {
+            title: @tr("Power saver");
+            subtitle: @tr("Reduced performance and power usage");
+            clickable: true;
+            divider: false;
+            clicked => { root.power-mode-selected(0); }
+            VerticalLayout { alignment: center; RadioCheck { checked: root.power-mode == 0; } }
         }
-        if root.message != "": Caption { text: root.message; }
+    }
+
+    if root.message != "": BannerBox { text: root.message; danger: true; }
+
+    PreferencesGroup {
+        title: @tr("Power saving");
+        ComboRow {
+            title: @tr("Screen blank");
+            subtitle: @tr("Turn the screen off after inactivity");
+            items: [@tr("1 min"), @tr("2 min"), @tr("5 min"), @tr("10 min"), @tr("15 min"), @tr("30 min"), @tr("Never")];
+            current <=> root.screen-off;
+            popup-width: 200px;
+            selected => { root.changed(); }
+        }
+        ComboRow {
+            title: @tr("Automatic suspend (on battery)");
+            items: [@tr("15 min"), @tr("20 min"), @tr("30 min"), @tr("45 min"), @tr("1 hour"), @tr("2 hours"), @tr("Never")];
+            current <=> root.suspend-battery;
+            popup-width: 200px;
+            selected => { root.changed(); }
+        }
+        ComboRow {
+            title: @tr("Automatic suspend (plugged in)");
+            items: [@tr("15 min"), @tr("30 min"), @tr("1 hour"), @tr("2 hours"), @tr("Never")];
+            current <=> root.suspend-ac;
+            popup-width: 200px;
+            divider: false;
+            selected => { root.changed(); }
+        }
+    }
+
+    PreferencesGroup {
+        title: @tr("General");
+        SwitchRow {
+            title: @tr("Show battery percentage");
+            subtitle: @tr("Display charge percentage next to the battery icon in the top bar");
+            checked <=> root.battery-percent;
+            divider: false;
+            toggled => { root.changed(); }
+        }
     }
 }
 
+// ---------------------------------------------------------------------------
+// 6. Appearance
+// ---------------------------------------------------------------------------
+component AppearancePage inherits VerticalLayout {
+    in property <[WallpaperItem]> wallpapers;
+    in-out property <int> wallpaper;
+    in property <[PictureItem]> pictures;
+    in-out property <int> picture: -1;
+    in-out property <int> wallpaper-tab: picture >= 0 ? 1 : 0;
+    in-out property <int> accent;
+    in-out property <bool> animate-wallpaper;
+    in-out property <int> wallpaper-fps;
+    in-out property <bool> animations;
+    in-out property <bool> blur;
+    callback changed();
+
+    spacing: Theme.gap-l;
+    alignment: start;
+
+    PageHeader { title: @tr("Appearance"); subtitle: @tr("Theme, accent colour and wallpaper"); }
+
+    PreferencesGroup {
+        title: @tr("Style");
+        Row {
+            title: @tr("Theme");
+            Segmented {
+                width: 220px;
+                items: [@tr("Dark"), @tr("Light")];
+                current: Theme.dark ? 0 : 1;
+                selected(i) => { Theme.dark = i == 0; root.changed(); }
+            }
+        }
+        Row {
+            title: @tr("Accent colour");
+            divider: false;
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: center;
+                for c[i] in [#38BDF8, #A78BFA, #34D399, #FB7185, #FBBF24, #94A3B8]: AccentDot {
+                    dot-color: c;
+                    selected: root.accent == i;
+                    clicked => { root.accent = i; Theme.accent = c; root.changed(); }
+                }
+            }
+        }
+    }
+
+    PreferencesGroup {
+        title: @tr("Wallpaper");
+        description: root.wallpaper-tab == 0 ? @tr("Live wallpapers are drawn by the graphics card and do not load the processor.") : "";
+        VerticalLayout {
+            padding: 16px;
+            spacing: 14px;
+            HorizontalLayout {
+                alignment: start;
+                Segmented {
+                    width: 280px;
+                    items: [@tr("Live"), @tr("Pictures")];
+                    current <=> root.wallpaper-tab;
+                }
+            }
+            if root.wallpaper-tab == 0: GridLayout {
+                spacing: 12px;
+                for item[i] in root.wallpapers: WallpaperTile {
+                    col: mod(i, 4);
+                    row: floor(i / 4);
+                    item: item;
+                    selected: root.picture < 0 && root.wallpaper == i;
+                    clicked => { root.wallpaper = i; root.picture = -1; root.changed(); }
+                }
+            }
+            if root.wallpaper-tab == 1 && root.pictures.length == 0: Caption { text: @tr("Loading pictures…"); }
+            if root.wallpaper-tab == 1: GridLayout {
+                spacing: 12px;
+                for pic[i] in root.pictures: Rectangle {
+                    col: mod(i, 4);
+                    row: floor(i / 4);
+                    height: 98px;
+                    border-radius: Theme.radius-m;
+                    clip: true;
+                    border-width: root.picture == i ? 3px : 1px;
+                    border-color: root.picture == i ? Theme.accent : Theme.border;
+                    animate border-color { duration: Theme.fast; }
+                    Image { source: pic.thumb; width: parent.width; height: parent.height; image-fit: cover; }
+                    if root.picture == i: Rectangle {
+                        x: parent.width - 28px;
+                        y: 6px;
+                        width: 22px;
+                        height: 22px;
+                        border-radius: 11px;
+                        background: Theme.accent;
+                        Image { source: Icons.check; width: 13px; height: 13px; colorize: Theme.text-on-accent; }
+                    }
+                    TouchArea { mouse-cursor: pointer; clicked => { root.picture = i; root.changed(); } }
+                }
+            }
+        }
+        if root.wallpaper-tab == 0: Rectangle { height: 1px; background: Theme.border; }
+        if root.wallpaper-tab == 0: SwitchRow {
+            title: @tr("Animate wallpaper");
+            subtitle: @tr("Slow motion of the live wallpaper on the desktop");
+            checked <=> root.animate-wallpaper;
+            toggled => { root.changed(); }
+        }
+        if root.wallpaper-tab == 0: ComboRow {
+            title: @tr("Animation frame rate");
+            items: [@tr("Eco (30 fps)"), @tr("Smooth (display rate)")];
+            current <=> root.wallpaper-fps;
+            enabled: root.animate-wallpaper;
+            divider: false;
+            popup-width: 260px;
+            selected => { root.changed(); }
+        }
+    }
+
+    PreferencesGroup {
+        title: @tr("Effects");
+        SwitchRow {
+            title: @tr("Animations");
+            subtitle: @tr("Smooth transitions in windows and menus");
+            checked <=> root.animations;
+            toggled(v) => { Theme.animations = v; root.changed(); }
+        }
+        SwitchRow {
+            title: @tr("Blur behind panels");
+            subtitle: @tr("Frosted glass under the top bar, dock and menus");
+            checked <=> root.blur;
+            divider: false;
+            toggled => { root.changed(); }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 7. Desktop and dock
+// ---------------------------------------------------------------------------
+component DesktopPage inherits VerticalLayout {
+    in-out property <bool> greeting;
+    in-out property <bool> icons;
+    in-out property <int> workspaces;
+    in-out property <int> dock-position;
+    in-out property <int> dock-visibility;
+    in-out property <float> dock-size;
+    in-out property <bool> magnification;
+    in-out property <bool> show-seconds;
+    in-out property <bool> clock-24h;
+    in-out property <bool> battery-percent;
+    callback changed();
+
+    spacing: Theme.gap-l;
+    alignment: start;
+
+    PageHeader { title: @tr("Desktop and dock"); subtitle: @tr("Desktop, dock, top bar and workspaces"); }
+
+    PreferencesGroup {
+        title: @tr("Desktop");
+        SwitchRow {
+            title: @tr("Greeting");
+            subtitle: @tr("Good morning and the date in the top-left corner");
+            checked <=> root.greeting;
+            toggled => { root.changed(); }
+        }
+        SwitchRow {
+            title: @tr("Icons on the desktop");
+            checked <=> root.icons;
+            toggled => { root.changed(); }
+        }
+        ComboRow {
+            title: @tr("Workspaces");
+            items: ["2", "3", "4", "6"];
+            current: root.workspaces <= 2 ? 0 : root.workspaces == 3 ? 1 : root.workspaces == 4 ? 2 : 3;
+            popup-width: 140px;
+            divider: false;
+            selected(i) => { root.workspaces = i == 0 ? 2 : i == 1 ? 3 : i == 2 ? 4 : 6; root.changed(); }
+        }
+    }
+
+    PreferencesGroup {
+        title: @tr("Dock");
+        ComboRow {
+            title: @tr("Position");
+            items: [@tr("Bottom"), @tr("Left"), @tr("Right")];
+            current <=> root.dock-position;
+            popup-width: 180px;
+            selected => { root.changed(); }
+        }
+        ComboRow {
+            title: @tr("Visibility");
+            items: [@tr("Always"), @tr("Smart"), @tr("Auto-hide")];
+            current <=> root.dock-visibility;
+            popup-width: 200px;
+            selected => { root.changed(); }
+        }
+        SliderRow {
+            title: @tr("Icon size");
+            minimum: 32;
+            maximum: 72;
+            value <=> root.dock-size;
+            value-label: round(root.dock-size) + " px";
+            slider-width: 210px;
+            changed => { root.changed(); }
+        }
+        SwitchRow {
+            title: @tr("Magnification");
+            subtitle: @tr("Icons grow under the pointer");
+            checked <=> root.magnification;
+            divider: false;
+            toggled => { root.changed(); }
+        }
+    }
+
+    PreferencesGroup {
+        title: @tr("Top bar");
+        SwitchRow {
+            title: @tr("Show seconds");
+            checked <=> root.show-seconds;
+            toggled => { root.changed(); }
+        }
+        SwitchRow {
+            title: @tr("24-hour clock");
+            checked <=> root.clock-24h;
+            toggled => { root.changed(); }
+        }
+        SwitchRow {
+            title: @tr("Battery percentage");
+            checked <=> root.battery-percent;
+            divider: false;
+            toggled => { root.changed(); }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 8. Mouse and touchpad
+// ---------------------------------------------------------------------------
+component PointerPage inherits VerticalLayout {
+    in-out property <float> touchpad-speed;
+    in-out property <bool> touchpad-natural-scroll;
+    in-out property <bool> tap-to-click;
+    in-out property <bool> disable-while-typing;
+    in-out property <bool> touchpad-gestures;
+    in-out property <int> gesture-fingers;
+    in-out property <int> click-method;
+    in-out property <float> mouse-speed;
+    in-out property <bool> mouse-natural-scroll;
+    callback changed();
+
+    spacing: Theme.gap-l;
+    alignment: start;
+
+    PageHeader {
+        title: @tr("Mouse and touchpad");
+        subtitle: @tr("Pointer speed, scrolling and touchpad gestures");
+    }
+
+    PreferencesGroup {
+        title: @tr("Touchpad");
+        SliderRow {
+            title: @tr("Pointer speed");
+            minimum: -1.0;
+            maximum: 1.0;
+            value <=> root.touchpad-speed;
+            value-label: round((root.touchpad-speed + 1.0) * 50) + "%";
+            slider-width: 210px;
+            changed => { root.changed(); }
+        }
+        SwitchRow {
+            title: @tr("Natural scrolling");
+            subtitle: @tr("Content moves in the direction of your fingers");
+            checked <=> root.touchpad-natural-scroll;
+            toggled => { root.changed(); }
+        }
+        SwitchRow {
+            title: @tr("Tap to click");
+            subtitle: @tr("Tap with one finger to left-click, two fingers to right-click");
+            checked <=> root.tap-to-click;
+            toggled => { root.changed(); }
+        }
+        SwitchRow {
+            title: @tr("Disable while typing");
+            subtitle: @tr("Ignore accidental touches while typing on the keyboard");
+            checked <=> root.disable-while-typing;
+            toggled => { root.changed(); }
+        }
+        ComboRow {
+            title: @tr("Secondary click");
+            items: [@tr("Two-finger click"), @tr("Bottom-right corner")];
+            current <=> root.click-method;
+            popup-width: 240px;
+            selected => { root.changed(); }
+        }
+        SwitchRow {
+            title: @tr("Touchpad gestures");
+            subtitle: @tr("Swipe up for overview and apps, left or right to switch workspaces");
+            checked <=> root.touchpad-gestures;
+            toggled => { root.changed(); }
+        }
+        ComboRow {
+            title: @tr("Fingers for gestures");
+            items: ["3", "4", @tr("3 and 4")];
+            current <=> root.gesture-fingers;
+            enabled: root.touchpad-gestures;
+            popup-width: 180px;
+            divider: false;
+            selected => { root.changed(); }
+        }
+    }
+
+    PreferencesGroup {
+        title: @tr("Mouse");
+        SliderRow {
+            title: @tr("Pointer speed");
+            minimum: -1.0;
+            maximum: 1.0;
+            value <=> root.mouse-speed;
+            value-label: round((root.mouse-speed + 1.0) * 50) + "%";
+            slider-width: 210px;
+            changed => { root.changed(); }
+        }
+        SwitchRow {
+            title: @tr("Natural scrolling");
+            checked <=> root.mouse-natural-scroll;
+            divider: false;
+            toggled => { root.changed(); }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 9. Keyboard
+// ---------------------------------------------------------------------------
 component KeyboardPage inherits VerticalLayout {
     in property <[LayoutItem]> layouts;
     in-out property <int> switch-mode;
@@ -705,20 +1389,22 @@ component KeyboardPage inherits VerticalLayout {
     callback record(string, string, bool, bool, bool, bool);
     callback clear-shortcut(string);
     callback reset-shortcuts();
+
     spacing: Theme.gap-l;
     alignment: start;
+
     PageHeader { title: @tr("Keyboard"); subtitle: @tr("Layouts and keyboard shortcuts"); }
-    Card {
-        SectionTitle { text: @tr("Input sources"); }
-        Caption { text: @tr("The first layout is used by default. Switch between them with the shortcut below or from the top bar."); }
+
+    PreferencesGroup {
+        title: @tr("Input sources");
+        description: @tr("The first layout is used by default. Switch between them with the shortcut below or from the top bar.");
         for l[i] in root.layouts: Rectangle {
-            height: 52px;
-            border-radius: Theme.radius-m;
+            height: 54px;
             background: rta.has-hover ? Theme.surface-hover : transparent;
             rta := TouchArea { }
             HorizontalLayout {
-                padding-left: 10px;
-                padding-right: 6px;
+                padding-left: 16px;
+                padding-right: 12px;
                 spacing: 10px;
                 Rectangle {
                     width: 40px;
@@ -731,7 +1417,7 @@ component KeyboardPage inherits VerticalLayout {
                 VerticalLayout {
                     alignment: center;
                     horizontal-stretch: 1;
-                    Text { text: l.name; color: Theme.text; font-weight: 600; overflow: elide; }
+                    Text { text: l.name; color: Theme.text; font-weight: 500; overflow: elide; }
                     if i == 0: Text { text: @tr("Default"); color: Theme.text-faint; font-size: Theme.font-s; }
                 }
                 IconButton { y: (parent.height - self.height) / 2; icon: Icons.chevron-up; size: 30px; opacity: i > 0 ? 1 : 0.3; clicked => { if i > 0 { root.move-layout(i, -1); } } }
@@ -739,37 +1425,49 @@ component KeyboardPage inherits VerticalLayout {
                 IconButton { y: (parent.height - self.height) / 2; icon: Icons.keyboard; size: 30px; clicked => { root.preview-layout(i); } }
                 IconButton { y: (parent.height - self.height) / 2; icon: Icons.trash; size: 30px; opacity: root.layouts.length > 1 ? 1 : 0.3; clicked => { if root.layouts.length > 1 { root.remove-layout(i); } } }
             }
+            Rectangle { x: 16px; y: parent.height - 1px; width: parent.width - 32px; height: 1px; background: Theme.border; }
         }
-        HorizontalLayout {
-            alignment: start;
-            spacing: 12px;
+        Row {
+            title: @tr("Add layout…");
+            subtitle: root.layouts.length >= 4 ? @tr("Up to 4 layouts can be active at once.") : "";
+            clickable: root.layouts.length < 4;
+            enabled: root.layouts.length < 4;
+            divider: false;
+            clicked => { root.open-add(); }
             Button {
-                text: @tr("Add layout…");
+                text: @tr("Add");
                 icon: Icons.plus;
                 enabled: root.layouts.length < 4;
                 clicked => { root.open-add(); }
             }
-            if root.layouts.length >= 4: Caption { text: @tr("Up to 4 layouts can be active at once."); vertical-alignment: center; }
         }
-        Caption { text: @tr("Switch layouts with"); }
-        Segmented {
+    }
+
+    PreferencesGroup {
+        title: @tr("Layout switching");
+        ComboRow {
+            title: @tr("Switch layouts with");
             items: ["Alt+Shift", "Ctrl+Shift", "Super+Space", "Caps Lock"];
             current <=> root.switch-mode;
+            popup-width: 200px;
             selected => { root.modes-changed(); }
         }
-        Caption { text: @tr("Caps Lock key"); }
-        Segmented {
+        ComboRow {
+            title: @tr("Caps Lock key");
             items: [@tr("Normal"), @tr("Extra Ctrl"), @tr("Off")];
             current <=> root.caps-mode;
+            popup-width: 200px;
+            divider: false;
             selected => { root.modes-changed(); }
         }
     }
-    Card {
-        HorizontalLayout {
-            SectionTitle { text: @tr("Keyboard shortcuts"); horizontal-stretch: 1; }
-            Button { text: @tr("Reset all"); kind: ButtonKind.flat; clicked => { root.reset-shortcuts(); } }
-        }
-        Caption { text: @tr("Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off."); }
+
+    PreferencesGroup {
+        title: @tr("Keyboard shortcuts");
+        description: @tr("Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.");
+        action-text: @tr("Reset all");
+        action-clicked => { root.reset-shortcuts(); }
+
         capture := FocusScope {
             height: 0px;
             key-pressed(ev) => {
@@ -778,8 +1476,9 @@ component KeyboardPage inherits VerticalLayout {
                 accept
             }
         }
-        for sc in root.shortcuts: ListRow {
+        for sc[i] in root.shortcuts: Row {
             title: Names.action-title(sc.key);
+            divider: i < root.shortcuts.length - 1;
             Rectangle {
                 width: chip.preferred-width + 24px;
                 height: 30px;
@@ -804,269 +1503,268 @@ component KeyboardPage inherits VerticalLayout {
     }
 }
 
-component AboutPage inherits VerticalLayout {
-    in property <AboutInfo> info;
+// ---------------------------------------------------------------------------
+// 10. Language and region
+// ---------------------------------------------------------------------------
+component LanguagePage inherits VerticalLayout {
+    in property <[string]> languages;
+    in-out property <int> language;
+    in property <[string]> timezones;
+    in-out property <int> timezone;
+    callback changed();
+
     spacing: Theme.gap-l;
     alignment: start;
-    PageHeader { title: @tr("About"); }
-    Card {
-        HorizontalLayout {
-            spacing: 18px;
-            Rectangle {
-                width: 64px;
-                height: 64px;
-                border-radius: 18px;
-                background: @linear-gradient(135deg, Theme.accent 0%, #6366F1 100%);
-                Text { text: "W"; font-size: 32px; font-weight: 800; color: #FFFFFF; }
-            }
-            VerticalLayout {
-                alignment: center;
-                Text { text: root.info.os; font-size: Theme.font-xl; font-weight: 700; color: Theme.text; }
-                Text { text: root.info.host; color: Theme.text-dim; }
-            }
+
+    PageHeader { title: @tr("Language and region"); subtitle: @tr("Interface language and time zone"); }
+
+    PreferencesGroup {
+        title: @tr("Region and language");
+        description: @tr("The language changes immediately in the shell and the apps.");
+        ComboRow {
+            icon: Icons.language;
+            title: @tr("Interface language");
+            items: root.languages;
+            current <=> root.language;
+            popup-width: 240px;
+            selected => { root.changed(); }
         }
-    }
-    Card {
-        ListRow { title: @tr("Processor"); subtitle: root.info.cpu; }
-        ListRow { title: @tr("Memory"); subtitle: root.info.memory; }
-        ListRow { title: @tr("Graphics"); subtitle: root.info.graphics; }
-        ListRow { title: @tr("Disk"); subtitle: root.info.disk; }
-        ListRow { title: @tr("Kernel"); subtitle: root.info.kernel; }
-    }
-    Card {
-        Caption { text: @tr("WiLi OS is built with Smithay and Slint (slint.dev)."); }
+        ComboRow {
+            icon: Icons.time;
+            title: @tr("Time zone");
+            items: root.timezones;
+            current <=> root.timezone;
+            popup-width: 280px;
+            divider: false;
+            selected => { root.changed(); }
+        }
     }
 }
 
-// Fixed-width chips laid out in rows.
-component Chips inherits Rectangle {
-    in property <[string]> items;
-    in-out property <int> current;
-    in property <length> chip-width: 132px;
-    callback selected(int);
-    property <int> columns: max(1, floor((self.width + 8px) / (chip-width + 8px)));
-    height: ceil(items.length / columns) * 42px - 8px;
-    for it[i] in root.items: Rectangle {
-        x: mod(i, root.columns) * (root.chip-width + 8px);
-        y: floor(i / root.columns) * 42px;
-        width: root.chip-width;
-        height: 34px;
-        border-radius: Theme.radius-m;
-        background: i == root.current ? Theme.accent : ta.has-hover ? Theme.surface-hover : Theme.surface-2;
-        border-width: 1px;
-        border-color: i == root.current ? Theme.accent : Theme.border;
-        animate background { duration: Theme.fast; }
-        Text { text: it; color: i == root.current ? Theme.text-on-accent : Theme.text; font-weight: i == root.current ? 650 : 500; }
-        ta := TouchArea { clicked => { root.current = i; root.selected(i); } }
-    }
-}
-
-component DisplayPage inherits VerticalLayout {
-    in property <[OutputItem]> outputs;
-    in property <bool> available;
-    in property <int> confirm-seconds;
-    in property <string> message;
-    callback set-resolution(int, int);
-    callback set-rate(int, int);
-    callback set-scale(int, int);
-    callback set-transform(int, int);
-    callback set-enabled(int, bool);
-    callback set-primary(int);
-    callback keep();
-    callback revert();
-    spacing: Theme.gap-l;
-    alignment: start;
-    PageHeader { title: @tr("Display"); subtitle: @tr("Resolution, refresh rate, scale and rotation of your screens"); }
-    if !root.available: Card {
-        ListRow {
-            icon: Icons.monitor;
-            title: @tr("Display settings are not available");
-            subtitle: @tr("They work in the WiLi session (wili-comp). Start WiLi OS normally and open this page again.");
-        }
-    }
-    if root.confirm-seconds > 0: Rectangle {
-        border-radius: Theme.radius-l;
-        background: Theme.accent-soft;
-        border-width: 1px;
-        border-color: Theme.accent;
-        HorizontalLayout {
-            padding: 16px;
-            spacing: 12px;
-            VerticalLayout {
-                horizontal-stretch: 1;
-                alignment: center;
-                Text { text: @tr("Keep these display settings?"); color: Theme.text; font-weight: 700; }
-                Caption { text: @tr("The previous settings return in {} s.", root.confirm-seconds); }
-            }
-            Button { text: @tr("Revert"); clicked => { root.revert(); } }
-            Button { text: @tr("Keep"); kind: ButtonKind.primary; clicked => { root.keep(); } }
-        }
-    }
-    for o[i] in root.outputs: Card {
-        HorizontalLayout {
-            spacing: 14px;
-            Rectangle {
-                width: 46px;
-                height: 46px;
-                border-radius: 12px;
-                background: Theme.accent-soft;
-                Image { source: Icons.monitor; width: 24px; height: 24px; colorize: Theme.accent; }
-            }
-            VerticalLayout {
-                alignment: center;
-                horizontal-stretch: 1;
-                Text { text: o.title; color: Theme.text; font-size: Theme.font-l; font-weight: 650; }
-                Caption { text: o.detail; }
-            }
-            if root.outputs.length > 1: VerticalLayout {
-                alignment: center;
-                Toggle { checked: o.enabled; toggled(v) => { root.set-enabled(i, v); } }
-            }
-        }
-        if o.enabled: VerticalLayout {
-            spacing: 10px;
-            SectionTitle { text: @tr("Resolution"); font-size: Theme.font-m; }
-            Chips { items: o.resolutions; current: o.resolution; selected(r) => { root.set-resolution(i, r); } }
-            SectionTitle { text: @tr("Refresh rate"); font-size: Theme.font-m; }
-            Chips { items: o.rates; current: o.rate; chip-width: 96px; selected(r) => { root.set-rate(i, r); } }
-            SectionTitle { text: @tr("Scale"); font-size: Theme.font-m; }
-            Chips { items: ["100%", "125%", "150%", "175%", "200%"]; current: o.scale; chip-width: 84px; selected(r) => { root.set-scale(i, r); } }
-            SectionTitle { text: @tr("Orientation"); font-size: Theme.font-m; }
-            Chips {
-                items: [@tr("Landscape"), @tr("Portrait"), @tr("Landscape (flipped)"), @tr("Portrait (flipped)")];
-                current: o.transform;
-                chip-width: 210px;
-                selected(t) => { root.set-transform(i, t); }
-            }
-            if root.outputs.length > 1 && !o.primary: HorizontalLayout {
-                alignment: start;
-                Button { text: @tr("Make primary"); clicked => { root.set-primary(i); } }
-            }
-        }
-    }
-    if root.message != "": Caption { text: root.message; }
-}
-
+// ---------------------------------------------------------------------------
+// 11. Users
+// ---------------------------------------------------------------------------
 component UsersPage inherits VerticalLayout {
     in-out property <string> user-name;
     in-out property <string> hostname;
     in property <bool> has-password;
     in-out property <bool> auto-login;
     in-out property <int> lock-after;
-    in-out property <int> screen-off;
     in-out property <string> old-password;
     in-out property <string> new-password;
     in-out property <string> new-password2;
-    in property <int> password-status; // 0 none, 1 changed, 2 wrong old, 3 too short, 4 mismatch, 5 removed, 6 error
+    in property <int> password-status;
     in property <string> status-detail;
     callback save-names();
     callback change-password();
     callback changed();
+
     spacing: Theme.gap-l;
     alignment: start;
+
     PageHeader { title: @tr("Users"); subtitle: @tr("Your account, password and sign-in"); }
-    Card {
-        HorizontalLayout {
-            spacing: 16px;
-            Rectangle {
-                width: 64px;
-                height: 64px;
-                border-radius: 32px;
-                background: @linear-gradient(135deg, Theme.accent 0%, #6366F1 100%);
-                Image { source: Icons.user; width: 30px; height: 30px; colorize: #FFFFFF; }
+
+    PreferencesGroup {
+        VerticalLayout {
+            padding: 16px;
+            spacing: 14px;
+            HorizontalLayout {
+                spacing: 16px;
+                Rectangle {
+                    width: 58px;
+                    height: 58px;
+                    border-radius: 29px;
+                    background: @linear-gradient(135deg, Theme.accent 0%, #6366F1 100%);
+                    Image { source: Icons.user; width: 28px; height: 28px; colorize: #FFFFFF; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Text { text: root.user-name; color: Theme.text; font-size: Theme.font-xl; font-weight: 700; }
+                    Caption { text: @tr("Administrator"); }
+                }
             }
-            VerticalLayout {
-                alignment: center;
-                horizontal-stretch: 1;
-                Text { text: root.user-name; color: Theme.text; font-size: Theme.font-xl; font-weight: 700; }
-                Caption { text: @tr("Administrator"); }
-            }
-        }
-        HorizontalLayout {
-            spacing: 12px;
-            VerticalLayout {
-                spacing: 4px;
-                Caption { text: @tr("Name"); }
-                SearchField { text <=> root.user-name; accepted => { root.save-names(); } }
-            }
-            VerticalLayout {
-                spacing: 4px;
-                Caption { text: @tr("Computer name"); }
-                SearchField { text <=> root.hostname; accepted => { root.save-names(); } }
-            }
-            VerticalLayout {
-                alignment: end;
-                width: 140px;
-                Button { text: @tr("Save"); clicked => { root.save-names(); } }
+            HorizontalLayout {
+                spacing: 12px;
+                VerticalLayout {
+                    spacing: 4px;
+                    horizontal-stretch: 1;
+                    Caption { text: @tr("Name"); }
+                    SearchField { text <=> root.user-name; accepted => { root.save-names(); } }
+                }
+                VerticalLayout {
+                    spacing: 4px;
+                    horizontal-stretch: 1;
+                    Caption { text: @tr("Computer name"); }
+                    SearchField { text <=> root.hostname; accepted => { root.save-names(); } }
+                }
+                VerticalLayout {
+                    alignment: end;
+                    width: 120px;
+                    Button { text: @tr("Save"); clicked => { root.save-names(); } }
+                }
             }
         }
     }
-    Card {
-        SectionTitle { text: root.has-password ? @tr("Change password") : @tr("Set a password"); }
-        Caption { text: @tr("The password protects the lock screen, the console and remote sign-in (SSH)."); }
-        HorizontalLayout {
+
+    PreferencesGroup {
+        title: root.has-password ? @tr("Change password") : @tr("Set a password");
+        description: @tr("The password protects the lock screen, the console and remote sign-in (SSH).");
+        VerticalLayout {
+            padding: 16px;
             spacing: 12px;
-            if root.has-password: VerticalLayout {
-                spacing: 4px;
-                Caption { text: @tr("Current password"); }
-                SearchField { password: true; text <=> root.old-password; }
+            HorizontalLayout {
+                spacing: 12px;
+                if root.has-password: VerticalLayout {
+                    spacing: 4px;
+                    horizontal-stretch: 1;
+                    Caption { text: @tr("Current password"); }
+                    SearchField { password: true; text <=> root.old-password; }
+                }
+                VerticalLayout {
+                    spacing: 4px;
+                    horizontal-stretch: 1;
+                    Caption { text: @tr("New password"); }
+                    SearchField { password: true; text <=> root.new-password; }
+                }
+                VerticalLayout {
+                    spacing: 4px;
+                    horizontal-stretch: 1;
+                    Caption { text: @tr("Repeat"); }
+                    SearchField { password: true; text <=> root.new-password2; accepted => { root.change-password(); } }
+                }
             }
-            VerticalLayout {
-                spacing: 4px;
-                Caption { text: @tr("New password"); }
-                SearchField { password: true; text <=> root.new-password; }
+            HorizontalLayout {
+                spacing: 12px;
+                Text {
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                    font-size: Theme.font-s + 1px;
+                    text: root.password-status == 1 ? @tr("Password changed.")
+                        : root.password-status == 2 ? @tr("The current password is wrong.")
+                        : root.password-status == 3 ? @tr("The password must have at least 4 characters.")
+                        : root.password-status == 4 ? @tr("The passwords do not match.")
+                        : root.password-status == 5 ? @tr("Password removed. Anyone can unlock this computer.")
+                        : root.password-status == 6 ? @tr("Could not save the password: {}", root.status-detail)
+                        : @tr("Leave the new password empty to remove it.");
+                    color: root.password-status == 1 || root.password-status == 5 ? Theme.ok : root.password-status >= 2 ? Theme.danger : Theme.text-dim;
+                }
+                Button { text: @tr("Apply"); kind: ButtonKind.primary; clicked => { root.change-password(); } }
             }
-            VerticalLayout {
-                spacing: 4px;
-                Caption { text: @tr("Repeat"); }
-                SearchField { password: true; text <=> root.new-password2; accepted => { root.change-password(); } }
-            }
-        }
-        HorizontalLayout {
-            spacing: 12px;
-            Text {
-                horizontal-stretch: 1;
-                vertical-alignment: center;
-                wrap: word-wrap;
-                text: root.password-status == 1 ? @tr("Password changed.")
-                    : root.password-status == 2 ? @tr("The current password is wrong.")
-                    : root.password-status == 3 ? @tr("The password must have at least 4 characters.")
-                    : root.password-status == 4 ? @tr("The passwords do not match.")
-                    : root.password-status == 5 ? @tr("Password removed. Anyone can unlock this computer.")
-                    : root.password-status == 6 ? @tr("Could not save the password: {}", root.status-detail)
-                    : @tr("Leave the new password empty to remove it.");
-                color: root.password-status == 1 || root.password-status == 5 ? Theme.ok : root.password-status >= 2 ? Theme.danger : Theme.text-dim;
-            }
-            Button { text: @tr("Apply"); kind: ButtonKind.primary; clicked => { root.change-password(); } }
         }
     }
-    Card {
-        SectionTitle { text: @tr("Sign-in and lock"); }
-        ListRow {
+
+    PreferencesGroup {
+        title: @tr("Sign-in and lock");
+        SwitchRow {
             title: @tr("Sign in automatically");
             subtitle: @tr("Skip the lock screen when the computer starts");
-            Toggle { checked <=> root.auto-login; toggled => { root.changed(); } }
+            checked <=> root.auto-login;
+            toggled => { root.changed(); }
         }
-        ListRow { title: @tr("Lock the screen after"); }
-        Chips {
+        ComboRow {
+            title: @tr("Lock the screen after");
             items: [@tr("1 min"), @tr("5 min"), @tr("10 min"), @tr("30 min"), @tr("Never")];
             current <=> root.lock-after;
-            chip-width: 96px;
-            selected => { root.changed(); }
-        }
-        ListRow { title: @tr("Turn the screen off after"); }
-        Chips {
-            items: [@tr("1 min"), @tr("5 min"), @tr("10 min"), @tr("30 min"), @tr("Never")];
-            current <=> root.screen-off;
-            chip-width: 96px;
+            popup-width: 180px;
+            divider: false;
             selected => { root.changed(); }
         }
     }
 }
 
+// ---------------------------------------------------------------------------
+// 12. Remote access
+// ---------------------------------------------------------------------------
+component RemotePage inherits VerticalLayout {
+    in-out property <bool> ssh;
+    in-out property <bool> ssh-password;
+    in-out property <bool> rdp;
+    in-out property <bool> vnc;
+    in property <string> address;
+    in property <string> message;
+    in property <bool> busy;
+    callback apply();
+
+    spacing: Theme.gap-l;
+    alignment: start;
+
+    PageHeader { title: @tr("Remote access"); subtitle: @tr("Connect to this computer over the network"); }
+
+    PreferencesGroup {
+        title: @tr("Services");
+        description: root.address != "" ? @tr("Address of this computer: {}", root.address) : "";
+        SwitchRow {
+            icon: Icons.ssh;
+            title: @tr("SSH (terminal)");
+            subtitle: @tr("Port 22. Sign in with the system password or a key.");
+            enabled: !root.busy;
+            checked <=> root.ssh;
+            toggled => { root.apply(); }
+        }
+        if root.ssh: SwitchRow {
+            title: @tr("Allow password sign-in");
+            subtitle: @tr("Turn off to allow keys only");
+            enabled: !root.busy;
+            checked <=> root.ssh-password;
+            toggled => { root.apply(); }
+        }
+        SwitchRow {
+            icon: Icons.remote;
+            title: @tr("Remote desktop (RDP)");
+            subtitle: @tr("Port 3389, for the Windows Remote Desktop client");
+            enabled: !root.busy;
+            checked <=> root.rdp;
+            toggled => { root.apply(); }
+        }
+        SwitchRow {
+            icon: Icons.monitor;
+            title: @tr("Screen sharing (VNC)");
+            subtitle: @tr("Port 5900");
+            enabled: !root.busy;
+            checked <=> root.vnc;
+            divider: false;
+            toggled => { root.apply(); }
+        }
+    }
+
+    if root.message != "": BannerBox { text: root.message; }
+}
+
+// ---------------------------------------------------------------------------
+// 13. Firewall
+// ---------------------------------------------------------------------------
+component FirewallPage inherits VerticalLayout {
+    in property <bool> enabled;
+    in property <string> profile;
+    in property <int> rules;
+    callback open-app();
+
+    spacing: Theme.gap-l;
+    alignment: start;
+
+    PageHeader { title: @tr("Firewall"); subtitle: @tr("Protects this computer from unwanted network connections"); }
+
+    PreferencesGroup {
+        Row {
+            icon: Icons.shield;
+            title: root.enabled ? @tr("Protection is on") : @tr("Protection is off");
+            subtitle: root.enabled
+                ? @tr("Profile: {}. Rules: {}.", root.profile == "public" ? @tr("Public network") : root.profile == "strict" ? @tr("Strict") : @tr("Home network"), root.rules)
+                : @tr("All incoming connections are allowed.");
+            divider: false;
+            Button { text: @tr("Open Firewall"); kind: ButtonKind.primary; clicked => { root.open-app(); } }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 14. Updates
+// ---------------------------------------------------------------------------
 component UpdatesPage inherits VerticalLayout {
     in property <string> version;
-    in property <int> state; // 0 idle, 1 checking, 2 up to date, 3 available, 4 downloading, 5 staged, 6 error, 7 live system
+    in property <int> state;
     in property <string> available-version;
     in property <string> notes;
     in property <string> detail;
@@ -1077,172 +1775,114 @@ component UpdatesPage inherits VerticalLayout {
     callback restart();
     callback cancel-pending();
     callback rollback();
+
     spacing: Theme.gap-l;
     alignment: start;
+
     PageHeader { title: @tr("Updates"); subtitle: @tr("WiLi OS updates as a whole: the system image is replaced on restart, your files stay."); }
-    Card {
-        HorizontalLayout {
-            spacing: 16px;
-            Rectangle {
-                width: 56px;
-                height: 56px;
-                border-radius: 16px;
-                background: root.state == 3 || root.state == 5 ? Theme.accent : Theme.accent-soft;
-                Image { source: Icons.update; width: 28px; height: 28px; colorize: root.state == 3 || root.state == 5 ? Theme.text-on-accent : Theme.accent; }
-            }
-            VerticalLayout {
-                alignment: center;
-                horizontal-stretch: 1;
-                spacing: 2px;
-                Text {
-                    text: root.state == 1 ? @tr("Checking for updates…")
-                        : root.state == 2 ? @tr("WiLi OS is up to date")
-                        : root.state == 3 ? @tr("WiLi OS {} is available", root.available-version)
-                        : root.state == 4 ? @tr("Downloading WiLi OS {}…", root.available-version)
-                        : root.state == 5 ? @tr("Restart to finish the update")
-                        : root.state == 6 ? @tr("Could not check for updates")
-                        : root.state == 7 ? @tr("Updates work on the installed system")
-                        : @tr("Check for updates");
-                    color: Theme.text;
-                    font-size: Theme.font-l;
-                    font-weight: 700;
-                }
-                Caption {
-                    text: root.state == 6 ? root.detail : @tr("Installed version: {}", root.version);
-                }
-            }
-            VerticalLayout {
-                alignment: center;
-                if root.state == 0 || root.state == 2 || root.state == 6: Button { text: @tr("Check now"); clicked => { root.check(); } }
-                if root.state == 3: Button { text: @tr("Download and install"); kind: ButtonKind.primary; clicked => { root.download(); } }
-                if root.state == 5: Button { text: @tr("Restart now"); kind: ButtonKind.primary; clicked => { root.restart(); } }
-                if root.state == 1 || root.state == 4: Spinner { }
-            }
+
+    PreferencesGroup {
+        Row {
+            icon: Icons.update;
+            title: root.state == 1 ? @tr("Checking for updates…")
+                : root.state == 2 ? @tr("WiLi OS is up to date")
+                : root.state == 3 ? @tr("WiLi OS {} is available", root.available-version)
+                : root.state == 4 ? @tr("Downloading WiLi OS {}…", root.available-version)
+                : root.state == 5 ? @tr("Restart to finish the update")
+                : root.state == 6 ? @tr("Could not check for updates")
+                : root.state == 7 ? @tr("Updates work on the installed system")
+                : @tr("Check for updates");
+            subtitle: root.state == 6 ? root.detail : @tr("Installed version: {}", root.version);
+            divider: (root.state == 3 && root.notes != "") || root.state == 5;
+            if root.state == 0 || root.state == 2 || root.state == 6: Button { text: @tr("Check now"); clicked => { root.check(); } }
+            if root.state == 3: Button { text: @tr("Download and install"); kind: ButtonKind.primary; clicked => { root.download(); } }
+            if root.state == 5: Button { text: @tr("Restart now"); kind: ButtonKind.primary; clicked => { root.restart(); } }
+            if root.state == 1 || root.state == 4: VerticalLayout { alignment: center; Spinner { } }
         }
         if root.state == 3 && root.notes != "": Rectangle {
-            border-radius: Theme.radius-m;
             background: Theme.surface-2;
             VerticalLayout {
-                padding: 12px;
+                padding: 16px;
                 Caption { text: root.notes; }
             }
         }
-        if root.state == 5: HorizontalLayout {
-            alignment: start;
-            Button { text: @tr("Cancel the update"); kind: ButtonKind.flat; clicked => { root.cancel-pending(); } }
+        if root.state == 5: Row {
+            title: @tr("Cancel the update");
+            divider: false;
+            Button { text: @tr("Cancel"); kind: ButtonKind.flat; clicked => { root.cancel-pending(); } }
         }
     }
-    if root.can-rollback: Card {
-        ListRow {
+
+    if root.can-rollback: PreferencesGroup {
+        title: @tr("Recovery");
+        Row {
             icon: Icons.restart;
             title: root.rollback-queued ? @tr("The previous version will start after restart") : @tr("Return to the previous version");
             subtitle: @tr("If something broke after the last update.");
+            divider: false;
             if !root.rollback-queued: Button { text: @tr("Roll back"); clicked => { root.rollback(); } }
         }
     }
 }
 
-component FirewallPage inherits VerticalLayout {
-    in property <bool> enabled;
-    in property <string> profile;
-    in property <int> rules;
-    callback open-app();
-    spacing: Theme.gap-l;
-    alignment: start;
-    PageHeader { title: @tr("Firewall"); subtitle: @tr("Protects this computer from unwanted network connections"); }
-    Card {
-        ListRow {
-            icon: Icons.shield;
-            title: root.enabled ? @tr("Protection is on") : @tr("Protection is off");
-            subtitle: root.enabled ? @tr("Profile: {}. Rules: {}.", root.profile == "public" ? @tr("Public network") : root.profile == "strict" ? @tr("Strict") : @tr("Home network"), root.rules) : @tr("All incoming connections are allowed.");
-            Button { text: @tr("Open Firewall"); kind: ButtonKind.primary; clicked => { root.open-app(); } }
-        }
-    }
-}
+// ---------------------------------------------------------------------------
+// 15. About
+// ---------------------------------------------------------------------------
+component AboutPage inherits VerticalLayout {
+    in property <AboutInfo> info;
 
-component PointerPage inherits VerticalLayout {
-    in-out property <float> touchpad-speed;
-    in-out property <bool> touchpad-natural-scroll;
-    in-out property <bool> tap-to-click;
-    in-out property <bool> disable-while-typing;
-    in-out property <bool> touchpad-gestures;
-    in-out property <int> gesture-fingers; // 0 = 3, 1 = 4, 2 = 3 and 4
-    in-out property <float> mouse-speed;
-    in-out property <bool> mouse-natural-scroll;
-    callback changed();
     spacing: Theme.gap-l;
     alignment: start;
-    PageHeader {
-        title: @tr("Mouse and touchpad");
-        subtitle: @tr("Pointer speed, scrolling and touchpad gestures");
-    }
-    Card {
-        SectionTitle { text: @tr("Touchpad"); }
-        Caption { text: @tr("Pointer speed"); }
+
+    PageHeader { title: @tr("About"); }
+
+    PreferencesGroup {
         HorizontalLayout {
-            spacing: 12px;
-            Slider { minimum: -1.0; maximum: 1.0; value <=> root.touchpad-speed; changed => { root.changed(); } }
-            Text { text: round((root.touchpad-speed + 1.0) * 50) + "%"; color: Theme.text-dim; vertical-alignment: center; width: 44px; }
-        }
-        ListRow {
-            title: @tr("Natural scrolling");
-            subtitle: @tr("Content moves in the direction of your fingers");
-            Toggle { checked <=> root.touchpad-natural-scroll; toggled => { root.changed(); } }
-        }
-        ListRow {
-            title: @tr("Tap to click");
-            subtitle: @tr("Tap with one finger to left-click, two fingers to right-click");
-            Toggle { checked <=> root.tap-to-click; toggled => { root.changed(); } }
-        }
-        ListRow {
-            title: @tr("Disable while typing");
-            subtitle: @tr("Ignore accidental touches while typing on the keyboard");
-            Toggle { checked <=> root.disable-while-typing; toggled => { root.changed(); } }
-        }
-        ListRow {
-            title: @tr("Touchpad gestures");
-            subtitle: @tr("Swipe up for overview and apps, left or right to switch workspaces");
-            Toggle { checked <=> root.touchpad-gestures; toggled => { root.changed(); } }
-        }
-        HorizontalLayout {
-            spacing: 12px;
-            opacity: root.touchpad-gestures ? 1.0 : 0.45;
-            animate opacity { duration: Theme.fast; }
-            Text { text: @tr("Fingers for gestures"); color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
+            padding: 18px;
+            spacing: 18px;
             Rectangle {
-                width: 260px;
-                height: 34px;
-                Segmented {
-                    width: parent.width;
-                    items: ["3", "4", @tr("3 and 4")];
-                    current <=> root.gesture-fingers;
-                    selected => { if root.touchpad-gestures { root.changed(); } }
-                }
-                if !root.touchpad-gestures: TouchArea { mouse-cursor: default; }
+                width: 60px;
+                height: 60px;
+                border-radius: 16px;
+                background: @linear-gradient(135deg, Theme.accent 0%, #6366F1 100%);
+                Text { text: "W"; font-size: 30px; font-weight: 800; color: #FFFFFF; }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                Text { text: root.info.os; font-size: Theme.font-xl; font-weight: 700; color: Theme.text; }
+                Text { text: root.info.host; color: Theme.text-dim; }
             }
         }
     }
-    Card {
-        SectionTitle { text: @tr("Mouse"); }
-        Caption { text: @tr("Pointer speed"); }
-        HorizontalLayout {
-            spacing: 12px;
-            Slider { minimum: -1.0; maximum: 1.0; value <=> root.mouse-speed; changed => { root.changed(); } }
-            Text { text: round((root.mouse-speed + 1.0) * 50) + "%"; color: Theme.text-dim; vertical-alignment: center; width: 44px; }
-        }
-        ListRow {
-            title: @tr("Natural scrolling");
-            Toggle { checked <=> root.mouse-natural-scroll; toggled => { root.changed(); } }
+
+    PreferencesGroup {
+        title: @tr("System details");
+        Row { title: @tr("Processor"); value: root.info.cpu; }
+        Row { title: @tr("Memory"); value: root.info.memory; }
+        Row { title: @tr("Graphics"); value: root.info.graphics; }
+        Row { title: @tr("Disk"); value: root.info.disk; }
+        Row { title: @tr("Kernel"); value: root.info.kernel; divider: false; }
+    }
+
+    PreferencesGroup {
+        Row {
+            title: @tr("Platform");
+            subtitle: @tr("WiLi OS is built with Smithay and Slint (slint.dev).");
+            divider: false;
         }
     }
 }
 
+// ---------------------------------------------------------------------------
+// Main Settings Window
+// ---------------------------------------------------------------------------
 export component SettingsWindow inherits Window {
     title: @tr("Settings");
-    preferred-width: 1080px;
-    preferred-height: 720px;
-    min-width: 760px;
-    min-height: 520px;
+    preferred-width: 1120px;
+    preferred-height: 760px;
+    min-width: 780px;
+    min-height: 540px;
     background: Theme.window-bg;
     default-font-size: Theme.font-m;
 
@@ -1294,24 +1934,78 @@ export component SettingsWindow inherits Window {
     // Bluetooth
     in property <bool> bt-available;
     in-out property <bool> bt-powered;
-    in property <[BtItem]> bt-devices;
+    in property <[BtItem]> bt-paired-devices;
+    in property <[BtItem]> bt-nearby-devices;
+    in property <bool> bt-scanning;
     in property <bool> bt-busy;
     in property <string> bt-message;
+    in-out property <int> bt-pair-mode; // 0 closed, 1 confirm passkey, 2 enter PIN, 3 display passkey
+    in property <string> bt-pair-device;
+    in property <string> bt-pair-code;
+    in-out property <string> bt-pair-pin;
     callback bt-power(bool);
     callback bt-scan();
     callback bt-connect(string);
     callback bt-disconnect(string);
-    // Sound and power
+    callback bt-forget(string);
+    callback bt-pair-confirm(bool);
+    callback bt-pair-submit-pin(string);
+    callback bt-pair-cancel();
+    // Sound
+    in property <bool> has-audio;
+    in property <[string]> audio-outputs;
+    in-out property <int> audio-output-index: -1;
     in-out property <float> volume;
     in-out property <bool> muted;
-    in property <bool> has-audio;
-    in-out property <float> brightness;
-    in property <bool> has-backlight;
-    in property <int> battery: -1;
-    in property <bool> charging;
+    in-out property <float> audio-balance;
+    in property <bool> audio-testing;
+    in property <[string]> audio-inputs;
+    in-out property <int> audio-input-index: -1;
+    in-out property <float> input-volume;
+    in-out property <bool> input-muted;
+    in property <float> input-level;
+    in-out property <bool> system-sounds-enabled: true;
+    in-out property <float> system-sounds-volume: 80;
+    in property <string> audio-message;
+    callback audio-output-selected(int);
     callback volume-changed(float);
     callback mute-changed(bool);
+    callback audio-balance-changed(float);
+    callback audio-test();
+    callback audio-input-selected(int);
+    callback input-volume-changed(float);
+    callback input-mute-changed(bool);
+    // Power
+    in property <int> battery: -1;
+    in property <int> battery-state;
+    in property <int> battery-time-min: -1;
+    in property <bool> ac-online;
+    in-out property <int> power-mode: 1;
+    in property <int> power-backend;
+    in property <string> power-message;
+    in-out property <int> screen-off;
+    in-out property <int> suspend-battery;
+    in-out property <int> suspend-ac;
+    callback power-mode-selected(int);
+    // Display (includes brightness)
+    in property <[OutputItem]> outputs;
+    in-out property <int> display-selected: 0;
+    in property <bool> display-available;
+    in property <int> display-confirm;
+    in property <string> display-message;
+    in-out property <bool> fractional-scaling: true;
+    in-out property <float> brightness;
+    in property <bool> has-backlight;
+    callback display-resolution(int, int);
+    callback display-rate(int, int);
+    callback display-scale(int, int);
+    callback display-transform(int, int);
+    callback display-enabled(int, bool);
+    callback display-primary(int);
+    callback display-fractional-changed(bool);
     callback brightness-changed(float);
+    callback display-keep();
+    callback display-revert();
     // Remote access
     in-out property <bool> remote-ssh;
     in-out property <bool> remote-ssh-password;
@@ -1323,7 +2017,6 @@ export component SettingsWindow inherits Window {
     callback remote-apply();
     // Keyboard
     in property <[LayoutItem]> kb-layouts;
-    // Add-layout dialog: 0 closed, 1 languages, 2 variants of `kb-pick`; preview dialog.
     in-out property <int> kb-dialog;
     in-out property <string> kb-query;
     in property <[KbChoice]> kb-choices;
@@ -1350,26 +2043,12 @@ export component SettingsWindow inherits Window {
     callback kb-reset();
     // About
     in property <AboutInfo> about;
-    // Display
-    in property <[OutputItem]> outputs;
-    in property <bool> display-available;
-    in property <int> display-confirm;
-    in property <string> display-message;
-    callback display-resolution(int, int);
-    callback display-rate(int, int);
-    callback display-scale(int, int);
-    callback display-transform(int, int);
-    callback display-enabled(int, bool);
-    callback display-primary(int);
-    callback display-keep();
-    callback display-revert();
     // Users
     in-out property <string> user-name;
     in-out property <string> hostname;
     in property <bool> has-password;
     in-out property <bool> auto-login;
     in-out property <int> lock-after;
-    in-out property <int> screen-off;
     in-out property <string> old-password;
     in-out property <string> new-password;
     in-out property <string> new-password2;
@@ -1402,6 +2081,7 @@ export component SettingsWindow inherits Window {
     in-out property <bool> disable-while-typing;
     in-out property <bool> touchpad-gestures;
     in-out property <int> gesture-fingers;
+    in-out property <int> click-method;
     in-out property <float> mouse-speed;
     in-out property <bool> mouse-natural-scroll;
 
@@ -1409,57 +2089,94 @@ export component SettingsWindow inherits Window {
     callback language-changed(int);
     pure callback matches(string, string) -> bool;
 
-    // Sidebar order; `page` is the stable page index used by the code.
-    private property <[{icon: image, title: string, page: int}]> sections: [
-        { icon: Icons.monitor, title: @tr("Display"), page: 9 },
-        { icon: Icons.palette, title: @tr("Appearance"), page: 0 },
-        { icon: Icons.desktop, title: @tr("Desktop and dock"), page: 1 },
-        { icon: Icons.wifi, title: @tr("Network"), page: 4 },
-        { icon: Icons.bluetooth, title: @tr("Bluetooth"), page: 5 },
-        { icon: Icons.volume, title: @tr("Sound and power"), page: 6 },
-        { icon: Icons.keyboard, title: @tr("Keyboard"), page: 3 },
-        { icon: Icons.touchpad, title: @tr("Mouse and touchpad"), page: 13 },
-        { icon: Icons.globe, title: @tr("Language and region"), page: 2 },
-        { icon: Icons.user, title: @tr("Users"), page: 10 },
-        { icon: Icons.remote, title: @tr("Remote access"), page: 7 },
-        { icon: Icons.shield, title: @tr("Firewall"), page: 12 },
-        { icon: Icons.update, title: @tr("Updates"), page: 11 },
-        { icon: Icons.info, title: @tr("About"), page: 8 },
+    // GNOME Settings sidebar order with logical group dividers.
+    private property <[{icon: image, title: string, page: int, sep: bool}]> sections: [
+        { icon: Icons.wifi, title: @tr("Network"), page: 4, sep: false },
+        { icon: Icons.bluetooth, title: @tr("Bluetooth"), page: 5, sep: false },
+        { icon: Icons.display, title: @tr("Display"), page: 9, sep: true },
+        { icon: Icons.volume, title: @tr("Sound"), page: 6, sep: false },
+        { icon: Icons.battery, title: @tr("Power"), page: 14, sep: false },
+        { icon: Icons.palette, title: @tr("Appearance"), page: 0, sep: true },
+        { icon: Icons.desktop, title: @tr("Desktop and dock"), page: 1, sep: false },
+        { icon: Icons.touchpad, title: @tr("Mouse and touchpad"), page: 13, sep: true },
+        { icon: Icons.keyboard, title: @tr("Keyboard"), page: 3, sep: false },
+        { icon: Icons.globe, title: @tr("Language and region"), page: 2, sep: true },
+        { icon: Icons.user, title: @tr("Users"), page: 10, sep: false },
+        { icon: Icons.remote, title: @tr("Remote access"), page: 7, sep: false },
+        { icon: Icons.shield, title: @tr("Firewall"), page: 12, sep: false },
+        { icon: Icons.update, title: @tr("Updates"), page: 11, sep: false },
+        { icon: Icons.info, title: @tr("About"), page: 8, sep: false },
     ];
 
     HorizontalLayout {
         // Sidebar
         Rectangle {
-            width: 260px;
+            width: 264px;
             background: Theme.surface;
-            border-width: 0px;
             VerticalLayout {
                 padding: 14px;
-                spacing: 6px;
-                alignment: start;
-                Text { text: @tr("Settings"); font-size: Theme.font-l; font-weight: 700; color: Theme.text; height: 36px; vertical-alignment: center; }
+                spacing: 8px;
+                Text {
+                    text: @tr("Settings");
+                    font-size: Theme.font-l;
+                    font-weight: 700;
+                    color: Theme.text;
+                    height: 32px;
+                    vertical-alignment: center;
+                }
                 SearchField { placeholder: @tr("Search settings"); text <=> root.search; }
-                Rectangle { height: 6px; }
-                for s[i] in root.sections: SidebarItem {
-                    visible: root.search == "" || root.matches(s.title, root.search);
-                    height: self.visible ? 38px : 0px;
-                    icon: s.icon;
-                    title: s.title;
-                    selected: root.section == s.page;
-                    clicked => { root.section = s.page; }
+                Flickable {
+                    vertical-stretch: 1;
+                    content-height: nav.preferred-height + 8px;
+                    nav := VerticalLayout {
+                        width: parent.width;
+                        spacing: 3px;
+                        alignment: start;
+                        for s in root.sections: VerticalLayout {
+                            property <bool> shown: root.search == "" || root.matches(s.title, root.search);
+                            visible: self.shown;
+                            spacing: 3px;
+                            if self.shown && s.sep && root.search == "": Rectangle {
+                                height: 9px;
+                                Rectangle {
+                                    x: 8px;
+                                    y: 4px;
+                                    width: parent.width - 16px;
+                                    height: 1px;
+                                    background: Theme.border;
+                                }
+                            }
+                            if self.shown: SidebarItem {
+                                icon: s.icon;
+                                title: s.title;
+                                selected: root.section == s.page;
+                                clicked => { root.section = s.page; }
+                            }
+                        }
+                    }
                 }
             }
+            Rectangle {
+                x: parent.width - 1px;
+                width: 1px;
+                height: parent.height;
+                background: Theme.border;
+            }
         }
-        // Content with a short fade/slide when the section changes.
+
+        // Centered preference page content
         Rectangle {
+            horizontal-stretch: 1;
             clip: true;
             Flickable {
                 content-height: page.preferred-height + 56px;
                 page := VerticalLayout {
-                    x: 0px;
-                    width: parent.width;
-                    padding: 28px;
+                    width: min(740px, max(440px, parent.width - 56px));
+                    x: (parent.width - self.width) / 2;
+                    padding-top: 26px;
+                    padding-bottom: 26px;
                     alignment: start;
+
                     if root.section == 0: AppearancePage {
                         wallpapers: root.wallpapers;
                         wallpaper <=> root.wallpaper;
@@ -1525,25 +2242,42 @@ export component SettingsWindow inherits Window {
                     if root.section == 5: BluetoothPage {
                         available: root.bt-available;
                         powered <=> root.bt-powered;
-                        devices: root.bt-devices;
+                        paired-devices: root.bt-paired-devices;
+                        nearby-devices: root.bt-nearby-devices;
+                        scanning: root.bt-scanning;
                         busy: root.bt-busy;
                         message: root.bt-message;
                         set-power(v) => { root.bt-power(v); }
                         scan => { root.bt-scan(); }
                         connect(m) => { root.bt-connect(m); }
                         disconnect(m) => { root.bt-disconnect(m); }
+                        forget(m) => { root.bt-forget(m); }
                     }
-                    if root.section == 6: SoundPowerPage {
+                    if root.section == 6: SoundPage {
+                        has-audio: root.has-audio;
+                        outputs: root.audio-outputs;
+                        output-index <=> root.audio-output-index;
                         volume <=> root.volume;
                         muted <=> root.muted;
-                        has-audio: root.has-audio;
-                        brightness <=> root.brightness;
-                        has-backlight: root.has-backlight;
-                        battery: root.battery;
-                        charging: root.charging;
+                        balance <=> root.audio-balance;
+                        testing: root.audio-testing;
+                        inputs: root.audio-inputs;
+                        input-index <=> root.audio-input-index;
+                        input-volume <=> root.input-volume;
+                        input-muted <=> root.input-muted;
+                        input-level: root.input-level;
+                        system-sounds-enabled <=> root.system-sounds-enabled;
+                        system-sounds-volume <=> root.system-sounds-volume;
+                        message: root.audio-message;
+                        output-selected(i) => { root.audio-output-selected(i); }
                         volume-changed(v) => { root.volume-changed(v); }
                         mute-changed(v) => { root.mute-changed(v); }
-                        brightness-changed(v) => { root.brightness-changed(v); }
+                        balance-changed(b) => { root.audio-balance-changed(b); }
+                        test-sound => { root.audio-test(); }
+                        input-selected(i) => { root.audio-input-selected(i); }
+                        input-volume-changed(v) => { root.input-volume-changed(v); }
+                        input-mute-changed(v) => { root.input-mute-changed(v); }
+                        system-changed => { root.changed(); }
                     }
                     if root.section == 7: RemotePage {
                         ssh <=> root.remote-ssh;
@@ -1558,15 +2292,21 @@ export component SettingsWindow inherits Window {
                     if root.section == 8: AboutPage { info: root.about; }
                     if root.section == 9: DisplayPage {
                         outputs: root.outputs;
+                        selected <=> root.display-selected;
                         available: root.display-available;
                         confirm-seconds: root.display-confirm;
                         message: root.display-message;
+                        fractional-scaling <=> root.fractional-scaling;
+                        brightness <=> root.brightness;
+                        has-backlight: root.has-backlight;
                         set-resolution(o, v) => { root.display-resolution(o, v); }
                         set-rate(o, v) => { root.display-rate(o, v); }
                         set-scale(o, v) => { root.display-scale(o, v); }
                         set-transform(o, v) => { root.display-transform(o, v); }
                         set-enabled(o, v) => { root.display-enabled(o, v); }
                         set-primary(o) => { root.display-primary(o); }
+                        fractional-changed(v) => { root.display-fractional-changed(v); }
+                        brightness-changed(v) => { root.brightness-changed(v); }
                         keep => { root.display-keep(); }
                         revert => { root.display-revert(); }
                     }
@@ -1576,7 +2316,6 @@ export component SettingsWindow inherits Window {
                         has-password: root.has-password;
                         auto-login <=> root.auto-login;
                         lock-after <=> root.lock-after;
-                        screen-off <=> root.screen-off;
                         old-password <=> root.old-password;
                         new-password <=> root.new-password;
                         new-password2 <=> root.new-password2;
@@ -1613,9 +2352,109 @@ export component SettingsWindow inherits Window {
                         disable-while-typing <=> root.disable-while-typing;
                         touchpad-gestures <=> root.touchpad-gestures;
                         gesture-fingers <=> root.gesture-fingers;
+                        click-method <=> root.click-method;
                         mouse-speed <=> root.mouse-speed;
                         mouse-natural-scroll <=> root.mouse-natural-scroll;
                         changed => { root.changed(); }
+                    }
+                    if root.section == 14: PowerPage {
+                        battery: root.battery;
+                        battery-state: root.battery-state;
+                        battery-time-min: root.battery-time-min;
+                        ac-online: root.ac-online;
+                        power-mode <=> root.power-mode;
+                        power-backend: root.power-backend;
+                        message: root.power-message;
+                        screen-off <=> root.screen-off;
+                        suspend-battery <=> root.suspend-battery;
+                        suspend-ac <=> root.suspend-ac;
+                        battery-percent <=> root.battery-percent;
+                        power-mode-selected(m) => { root.power-mode-selected(m); }
+                        changed => { root.changed(); }
+                    }
+                }
+            }
+        }
+    }
+
+    // Bluetooth pairing confirmation / PIN dialog.
+    if root.bt-pair-mode > 0: Rectangle {
+        background: Theme.scrim;
+        TouchArea { clicked => { root.bt-pair-cancel(); } }
+        Rectangle {
+            width: min(440px, parent.width - 40px);
+            height: bt-dlg.preferred-height;
+            border-radius: Theme.radius-l;
+            background: Theme.window-bg;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            drop-shadow-blur: 36px;
+            drop-shadow-color: #00000070;
+            TouchArea { }
+            bt-dlg := VerticalLayout {
+                padding: 22px;
+                spacing: 14px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    Rectangle {
+                        width: 34px;
+                        height: 34px;
+                        border-radius: 10px;
+                        background: Theme.accent-soft;
+                        Image { source: Icons.bluetooth; width: 18px; height: 18px; colorize: Theme.accent; }
+                    }
+                    Text {
+                        text: @tr("Bluetooth pairing");
+                        font-size: Theme.font-l;
+                        font-weight: 700;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    IconButton { icon: Icons.close; clicked => { root.bt-pair-cancel(); } }
+                }
+                Text {
+                    text: root.bt-pair-mode == 1
+                        ? @tr("Confirm that this code matches the one shown on {}:", root.bt-pair-device)
+                        : root.bt-pair-mode == 2
+                            ? @tr("Enter the PIN or passkey for {}:", root.bt-pair-device)
+                            : @tr("Enter this code on {}:", root.bt-pair-device);
+                    color: Theme.text-dim;
+                    wrap: word-wrap;
+                }
+                if root.bt-pair-mode == 1 || root.bt-pair-mode == 3: Rectangle {
+                    height: 54px;
+                    border-radius: Theme.radius-m;
+                    background: Theme.surface-2;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    Text {
+                        text: root.bt-pair-code;
+                        font-size: 26px;
+                        font-weight: 700;
+                        letter-spacing: 4px;
+                        color: Theme.accent;
+                    }
+                }
+                if root.bt-pair-mode == 2: SearchField {
+                    placeholder: @tr("PIN or passkey");
+                    text <=> root.bt-pair-pin;
+                    accepted => { root.bt-pair-submit-pin(root.bt-pair-pin); }
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 10px;
+                    Button { text: @tr("Cancel"); clicked => { root.bt-pair-cancel(); } }
+                    if root.bt-pair-mode == 1: Button {
+                        text: @tr("Confirm");
+                        kind: ButtonKind.primary;
+                        clicked => { root.bt-pair-confirm(true); }
+                    }
+                    if root.bt-pair-mode == 2: Button {
+                        text: @tr("Pair");
+                        kind: ButtonKind.primary;
+                        enabled: root.bt-pair-pin != "";
+                        clicked => { root.bt-pair-submit-pin(root.bt-pair-pin); }
                     }
                 }
             }
@@ -1740,7 +2579,6 @@ export component SettingsWindow inherits Window {
                     vertical-stretch: 1;
                     property <length> unit: self.width / 13.6;
                     for k[i] in root.kb-keys: Rectangle {
-                        // Rows are staggered like a real keyboard.
                         property <int> kc: k.row == 0 ? i : k.row == 1 ? i - 13 : k.row == 2 ? i - 26 : i - 37;
                         property <length> shift: k.row == 0 ? 0px : k.row == 1 ? parent.unit * 0.5 : k.row == 2 ? parent.unit * 0.8 : parent.unit * 0.3;
                         x: shift + kc * parent.unit;
