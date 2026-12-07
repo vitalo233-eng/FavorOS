@@ -91,6 +91,39 @@ fn write(ui: &TextWindow, st: &mut State, path: &Path) {
     }
 }
 
+thread_local! {
+    static PK: std::cell::RefCell<(PathBuf, Vec<wili_ui::picker::Entry>)> = std::cell::RefCell::new((PathBuf::new(), Vec::new()));
+}
+
+/// Fills the file chooser with `dir`.
+fn pk_show(ui: &TextWindow, dir: &Path) {
+    use slint::{ModelRc, VecModel};
+    let entries = wili_ui::picker::list(dir, &[]);
+    let model: Vec<PickerEntry> = entries
+        .iter()
+        .map(|e| PickerEntry { name: e.name.as_str().into(), is_dir: e.is_dir, detail: if e.is_dir { "".into() } else { wili_ui::picker::human(e.size).into() } })
+        .collect();
+    ui.set_pk_entries(ModelRc::new(VecModel::from(model)));
+    ui.set_pk_current(dir.to_string_lossy().as_ref().into());
+    ui.set_pk_location(display(&sysroot(), dir).into());
+    ui.set_pk_can_up(dir.parent().is_some());
+    ui.set_pk_selected(-1);
+    let home = default_dir().parent().map(Path::to_path_buf).unwrap_or_default();
+    let names = [ui.get_t_home(), ui.get_t_desktop(), ui.get_t_documents(), ui.get_t_downloads(), ui.get_t_pictures(), ui.get_t_music(), ui.get_t_videos()];
+    let keys = ["home", "desktop", "documents", "downloads", "pictures", "music", "videos"];
+    let places: Vec<PickerPlace> = wili_ui::picker::places(&home)
+        .into_iter()
+        .map(|(k, p)| {
+            let i = keys.iter().position(|x| *x == k).unwrap_or(0);
+            let ic = ui.global::<Icons>();
+            let icon = [ic.get_home(), ic.get_desktop_folder(), ic.get_documents(), ic.get_downloads(), ic.get_pictures(), ic.get_music(), ic.get_videos()][i].clone();
+            PickerPlace { title: names[i].clone(), path: p.to_string_lossy().as_ref().into(), icon }
+        })
+        .collect();
+    ui.set_pk_places(ModelRc::new(VecModel::from(places)));
+    PK.with(|s| *s.borrow_mut() = (dir.to_path_buf(), entries));
+}
+
 fn default_dir() -> PathBuf {
     let sys = sysroot();
     let root = wili_config::winos_root();
@@ -126,10 +159,9 @@ fn wire(ui: &TextWindow, st: Rc<RefCell<State>>) {
                 return;
             }
             let dir = st.borrow().path.as_ref().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_else(default_dir);
-            let mut shown = display(&sysroot(), &dir);
-            shown.push(if shown.contains('\\') { '\\' } else { '/' });
-            ui.set_path_text(shown.into());
+            ui.set_path_text("".into());
             ui.set_asking_open(true);
+            pk_show(&ui, &dir);
         });
     }
     {
@@ -168,12 +200,7 @@ fn wire(ui: &TextWindow, st: Rc<RefCell<State>>) {
             let path = st.borrow().path.clone();
             match path {
                 Some(p) => write(&ui, &mut st.borrow_mut(), &p),
-                None => {
-                    let mut d = display(&sysroot(), &default_dir());
-                    d.push('\\');
-                    ui.set_path_text(d.into());
-                    ui.set_asking_path(true);
-                }
+                None => ui.invoke_ask_save_as(),
             }
         });
     }
@@ -191,6 +218,74 @@ fn wire(ui: &TextWindow, st: Rc<RefCell<State>>) {
                     ui.set_message_error(true);
                 }
             }
+        });
+    }
+    {
+        let (weak, st) = (ui.as_weak(), st.clone());
+        ui.on_ask_save_as(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let cur = st.borrow().path.clone();
+            let dir = cur.as_ref().and_then(|p| p.parent().map(Path::to_path_buf)).filter(|d| d.is_dir()).unwrap_or_else(default_dir);
+            let name = cur.and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).unwrap_or_else(|| format!("{}.txt", ui.get_t_untitled()));
+            ui.set_path_text(name.into());
+            ui.set_asking_path(true);
+            pk_show(&ui, &dir);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_pk_go(move |p| {
+            if let Some(ui) = weak.upgrade() {
+                pk_show(&ui, Path::new(p.as_str()));
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_pk_up(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            if let Some(parent) = PK.with(|s| s.borrow().0.parent().map(Path::to_path_buf)) {
+                pk_show(&ui, &parent);
+            }
+        });
+    }
+    {
+        let (weak, st) = (ui.as_weak(), st.clone());
+        ui.on_pk_open(move |i| {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(e) = PK.with(|s| s.borrow().1.get(i.max(0) as usize).cloned()) else { return };
+            if e.is_dir {
+                pk_show(&ui, &e.path);
+            } else if ui.get_asking_open() {
+                ui.set_asking_open(false);
+                load(&ui, &mut st.borrow_mut(), &e.path);
+            } else {
+                ui.set_path_text(e.name.as_str().into());
+                ui.invoke_pk_accept();
+            }
+        });
+    }
+    {
+        let (weak, st) = (ui.as_weak(), st.clone());
+        ui.on_pk_accept(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let (dir, sel) = PK.with(|s| {
+                let s = s.borrow();
+                (s.0.clone(), s.1.get(ui.get_pk_selected().max(0) as usize).cloned())
+            });
+            if ui.get_asking_open() {
+                if let Some(e) = sel.filter(|_| ui.get_pk_selected() >= 0) {
+                    ui.invoke_pk_open(ui.get_pk_selected());
+                    let _ = e;
+                }
+                return;
+            }
+            let name = ui.get_path_text().trim().to_string();
+            if name.is_empty() || name.contains('/') {
+                return;
+            }
+            ui.set_asking_path(false);
+            write(&ui, &mut st.borrow_mut(), &dir.join(name));
         });
     }
     {
@@ -309,6 +404,19 @@ fn shots(dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         *px = image::Rgba([c.red, c.green, c.blue, 255]);
     }
     out.save(dir.join("text.png"))?;
+    ui.set_finding(false);
+    ui.invoke_ask_save_as();
+    slint::platform::update_timers_and_animations();
+    let mut buf = vec![PremultipliedRgbaColor::default(); (w * h) as usize];
+    window.request_redraw();
+    window.draw_if_needed(|r| {
+        r.render(&mut buf, w as usize);
+    });
+    let mut out = image::RgbaImage::new(w, h);
+    for (px, c) in out.pixels_mut().zip(buf.iter()) {
+        *px = image::Rgba([c.red, c.green, c.blue, 255]);
+    }
+    out.save(dir.join("text-save.png"))?;
     Ok(())
 }
 

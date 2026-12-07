@@ -1,7 +1,7 @@
 // WiLi Text Editor. Source strings are English; ru/uk in po/.
-import { Theme, Icons, SearchField, Button, ButtonKind, Caption, Toggle } from "@wili";
+import { Theme, Icons, SearchField, Button, ButtonKind, Caption, Toggle, FilePicker, PickerPlace, PickerEntry } from "@wili";
 import { TextEdit, Palette } from "std-widgets.slint";
-export { Theme }
+export { Theme, Icons }
 
 component Tool inherits Rectangle {
     in property <image> icon;
@@ -47,6 +47,25 @@ export component TextWindow inherits Window {
     // Unsaved-changes prompt (then: 0 new, 1 open, 2 close)
     in-out property <bool> confirm-discard;
 
+    in property <[PickerPlace]> pk-places;
+    in property <[PickerEntry]> pk-entries;
+    in property <string> pk-current;
+    in property <string> pk-location;
+    in property <bool> pk-can-up;
+    in-out property <int> pk-selected: -1;
+    callback pk-go(string);
+    callback pk-up();
+    callback pk-open(int);
+    callback pk-accept();
+    callback ask-save-as();
+    out property <string> t-untitled: @tr("Untitled");
+    out property <string> t-home: @tr("Home");
+    out property <string> t-desktop: @tr("Desktop");
+    out property <string> t-documents: @tr("Documents");
+    out property <string> t-downloads: @tr("Downloads");
+    out property <string> t-pictures: @tr("Pictures");
+    out property <string> t-music: @tr("Music");
+    out property <string> t-videos: @tr("Videos");
     callback new-file();
     callback open-file();
     callback open-path(string);
@@ -65,7 +84,7 @@ export component TextWindow inherits Window {
     FocusScope {
         key-pressed(e) => {
             if e.modifiers.control && (e.text == "s" || e.text == "ы") {
-                if e.modifiers.shift { root.asking-path = true; root.path-text = root.file-path; } else { root.save(); }
+                if e.modifiers.shift { root.ask-save-as(); } else { root.save(); }
                 return accept;
             }
             if e.modifiers.control && (e.text == "o" || e.text == "щ") { root.open-file(); return accept; }
@@ -90,7 +109,7 @@ export component TextWindow inherits Window {
                     VerticalLayout { alignment: center; Tool { icon: Icons.file; clicked => { root.new-file(); } } }
                     VerticalLayout { alignment: center; Tool { icon: Icons.folder-open; clicked => { root.open-file(); } } }
                     VerticalLayout { alignment: center; Button { text: @tr("Save"); kind: root.modified ? ButtonKind.primary : ButtonKind.flat; clicked => { root.save(); } } }
-                    VerticalLayout { alignment: center; Button { text: @tr("Save as…"); kind: ButtonKind.flat; clicked => { root.asking-path = true; root.path-text = root.file-path; } } }
+                    VerticalLayout { alignment: center; Button { text: @tr("Save as…"); kind: ButtonKind.flat; clicked => { root.ask-save-as(); } } }
                     Rectangle { horizontal-stretch: 1; }
                     VerticalLayout { alignment: center; Tool { icon: Icons.search; active: root.finding; clicked => { root.finding = !root.finding; } } }
                     VerticalLayout { alignment: center; Tool { icon: Icons.minus; clicked => { root.font-size = max(9, root.font-size - 1); } } }
@@ -137,39 +156,25 @@ export component TextWindow inherits Window {
             }
         }
 
-        // Path dialog (save as / open)
-        if root.asking-path || root.asking-open: Rectangle {
-            background: Theme.scrim;
-            TouchArea { }
-            Rectangle {
-                width: min(560px, parent.width - 40px);
-                height: 176px;
-                border-radius: Theme.radius-l;
-                background: Theme.window-bg;
-                border-width: 1px;
-                border-color: Theme.border;
-                VerticalLayout {
-                    padding: 20px;
-                    spacing: 12px;
-                    Text { text: root.asking-open ? @tr("Open file") : @tr("Save as"); color: Theme.text; font-size: Theme.font-l; font-weight: 700; }
-                    pf := SearchField {
-                        text <=> root.path-text;
-                        placeholder: "C:\\Users\\…\\Documents\\note.txt";
-                        accepted(t) => { if root.asking-open { root.open-path(t); } else { root.save-as(t); } }
-                    }
-                    HorizontalLayout {
-                        alignment: end;
-                        spacing: 8px;
-                        Button { text: @tr("Cancel"); clicked => { root.asking-path = false; root.asking-open = false; } }
-                        Button {
-                            text: root.asking-open ? @tr("Open") : @tr("Save");
-                            kind: ButtonKind.primary;
-                            clicked => { if root.asking-open { root.open-path(root.path-text); } else { root.save-as(root.path-text); } }
-                        }
-                    }
-                }
-            }
-            init => { pf.focus-input(); }
+        // File chooser (save as / open)
+        if root.asking-path || root.asking-open: FilePicker {
+            title: root.asking-open ? @tr("Open file") : @tr("Save as");
+            ok-text: root.asking-open ? @tr("Open") : @tr("Save");
+            cancel-text: @tr("Cancel");
+            name-label: @tr("Name");
+            save-mode: root.asking-path;
+            file-name <=> root.path-text;
+            places: root.pk-places;
+            entries: root.pk-entries;
+            current: root.pk-current;
+            location: root.pk-location;
+            can-up: root.pk-can-up;
+            selected <=> root.pk-selected;
+            go(p) => { root.pk-go(p); }
+            up => { root.pk-up(); }
+            open-entry(i) => { root.pk-open(i); }
+            accept => { root.pk-accept(); }
+            cancel => { root.asking-path = false; root.asking-open = false; }
         }
         if root.confirm-discard: Rectangle {
             background: Theme.scrim;

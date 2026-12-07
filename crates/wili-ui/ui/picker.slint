@@ -1,0 +1,137 @@
+// File chooser dialog shared by WiLi apps. Strings come from the app (it owns translations).
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Button, ButtonKind, SearchField, IconButton } from "controls.slint";
+
+export struct PickerPlace {
+    title: string,
+    path: string,
+    icon: image,
+}
+
+export struct PickerEntry {
+    name: string,
+    is-dir: bool,
+    detail: string,
+}
+
+export component FilePicker inherits Rectangle {
+    in property <string> title;
+    in property <string> ok-text;
+    in property <string> cancel-text;
+    in property <string> name-label;
+    in property <bool> save-mode;
+    in-out property <string> file-name;
+    in property <[PickerPlace]> places;
+    in property <[PickerEntry]> entries;
+    in property <string> current;     // path of the folder shown
+    in property <string> location;    // display form (C:\…)
+    in property <bool> can-up;
+    in-out property <int> selected: -1;
+    callback go(string);
+    callback up();
+    callback open-entry(int);
+    callback accept();
+    callback cancel();
+
+    background: Theme.scrim;
+    TouchArea { clicked => { root.cancel(); } }
+    Rectangle {
+        width: min(860px, parent.width - 40px);
+        height: min(600px, parent.height - 40px);
+        border-radius: Theme.radius-l;
+        background: Theme.window-bg;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 40px;
+        drop-shadow-color: #00000070;
+        clip: true;
+        TouchArea { }
+        HorizontalLayout {
+            Rectangle {
+                width: 200px;
+                background: Theme.surface;
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 2px;
+                    alignment: start;
+                    for p in root.places: Rectangle {
+                        height: 34px;
+                        border-radius: Theme.radius-m;
+                        background: p.path == root.current ? Theme.accent-soft : pta.has-hover ? Theme.surface-hover : transparent;
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            spacing: 10px;
+                            Image { y: (parent.height - self.height) / 2; source: p.icon; width: 16px; height: 16px; colorize: p.path == root.current ? Theme.accent : Theme.text-dim; }
+                            Text { text: p.title; color: Theme.text; vertical-alignment: center; font-size: 13px; overflow: elide; }
+                        }
+                        pta := TouchArea { clicked => { root.selected = -1; root.go(p.path); } }
+                    }
+                }
+            }
+            VerticalLayout {
+                padding: 14px;
+                spacing: 10px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: root.title; color: Theme.text; font-size: Theme.font-l; font-weight: 700; vertical-alignment: center; }
+                    Rectangle { horizontal-stretch: 1; }
+                    IconButton { icon: Icons.close; clicked => { root.cancel(); } }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    IconButton { icon: Icons.up; opacity: root.can-up ? 1 : 0.35; clicked => { if root.can-up { root.selected = -1; root.up(); } } }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 32px;
+                        border-radius: Theme.radius-m;
+                        background: Theme.surface-2;
+                        Text { x: 12px; width: parent.width - 24px; text: root.location; color: Theme.text-dim; font-size: 13px; vertical-alignment: center; overflow: elide; }
+                    }
+                }
+                Flickable {
+                    vertical-stretch: 1;
+                    content-height: lst.preferred-height;
+                    lst := VerticalLayout {
+                        width: parent.width;
+                        alignment: start;
+                        spacing: 1px;
+                        for e[i] in root.entries: Rectangle {
+                            height: 34px;
+                            border-radius: 8px;
+                            background: root.selected == i ? Theme.accent-soft : eta.has-hover ? Theme.surface-hover : transparent;
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                spacing: 10px;
+                                Image { y: (parent.height - self.height) / 2; source: e.is-dir ? Icons.folder : Icons.file; width: 16px; height: 16px; colorize: e.is-dir ? Theme.accent : Theme.text-dim; }
+                                Text { text: e.name; color: Theme.text; vertical-alignment: center; font-size: 13px; overflow: elide; horizontal-stretch: 1; }
+                                Text { text: e.detail; color: Theme.text-faint; vertical-alignment: center; font-size: 12px; }
+                            }
+                            eta := TouchArea {
+                                clicked => {
+                                    root.selected = i;
+                                    if !e.is-dir && root.save-mode { root.file-name = e.name; }
+                                }
+                                double-clicked => { root.open-entry(i); }
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    if root.save-mode: Text { text: root.name-label; color: Theme.text-dim; vertical-alignment: center; font-size: 13px; }
+                    if root.save-mode: SearchField { horizontal-stretch: 1; text <=> root.file-name; accepted => { root.accept(); } }
+                    if !root.save-mode: Rectangle { horizontal-stretch: 1; }
+                    Button { text: root.cancel-text; clicked => { root.cancel(); } }
+                    Button {
+                        text: root.ok-text;
+                        kind: ButtonKind.primary;
+                        enabled: root.save-mode ? root.file-name != "" : root.selected >= 0;
+                        clicked => { root.accept(); }
+                    }
+                }
+            }
+        }
+    }
+}
