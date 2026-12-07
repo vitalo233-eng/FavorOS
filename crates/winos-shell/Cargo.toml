@@ -13,6 +13,7 @@ iced.workspace = true
 chrono.workspace = true
 libc.workspace = true
 png = "0.18"
+image = "0.25"
 winos-pe.workspace = true
 winos-compat.workspace = true
 winos-sysroot.workspace = true
@@ -20,6 +21,7 @@ winos-volumed.workspace = true
 winos-exec.workspace = true
 winos-nt.workspace = true
 winos-firewall.workspace = true
+winos-dwm = { path = "../winos-dwm" }
 
 [dev-dependencies]
 tempfile.workspace = true

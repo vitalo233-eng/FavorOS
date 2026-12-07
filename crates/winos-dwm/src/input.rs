@@ -151,6 +151,14 @@ impl EvdevManager {
         }
     }
 
+    /// Updates the cursor bounds after a display mode change.
+    pub fn set_screen_size(&mut self, w: u32, h: u32) {
+        self.screen_w = w.max(1) as f64;
+        self.screen_h = h.max(1) as f64;
+        self.cursor_x = self.cursor_x.clamp(0.0, self.screen_w - 1.0);
+        self.cursor_y = self.cursor_y.clamp(0.0, self.screen_h - 1.0);
+    }
+
     pub fn open_all(screen_w: u32, screen_h: u32) -> Self {
         let mut mgr = Self::empty(screen_w, screen_h);
         mgr.rescan_devices(false);

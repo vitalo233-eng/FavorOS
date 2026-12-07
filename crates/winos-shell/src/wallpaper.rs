@@ -5,15 +5,10 @@
 //!    pixel shader: FBM nebula, 3 FBM-warped Gaussian-core luminous aqua/violet ribbons,
 //!    14 drifting firefly bokeh orbs, monotonic phase surge, and radial `burst` wave,
 //!    enhanced with smooth Lock Screen arch & orbital-halo morphing.
-//! 2. **SilkWaves** — Flowing translucent silk ribbons, caustic specular threads,
-//!    and drifting golden-sapphire bokeh stardust.
-//! 3. **PolarAurora** — Liquid-glass polar aurora curtains, twinkling starfield,
-//!    and soft horizon mist.
-//! 4. **CosmicNebula** — Deep-space swirling nebula clouds, 3D-tilted orbital energy
-//!    rings with luminous satellites, parallax stars, and shooting-star streaks.
+//! 2. **Bloom / Dunes / Horizon** — compact pixel shaders rendered small and upscaled once.
 
 use iced::mouse;
-use iced::widget::canvas::{self, gradient, Frame, Geometry, LineCap, Path, Stroke};
+use iced::widget::canvas::{self, gradient, Frame, Geometry, Path, Stroke};
 use iced::widget::image;
 use iced::{Color, ContentFit, Element, Length, Point, Rectangle, Renderer, Size, Theme};
 use std::f32::consts::PI;
@@ -23,9 +18,9 @@ const TAU: f32 = PI * 2.0;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LiveWallpaper {
     OviAurora,
-    SilkWaves,
-    PolarAurora,
-    CosmicNebula,
+    Bloom,
+    Dunes,
+    Horizon,
 }
 
 impl Default for LiveWallpaper {
@@ -38,27 +33,26 @@ impl LiveWallpaper {
     #[allow(dead_code)]
     pub const ALL: [LiveWallpaper; 4] = [
         LiveWallpaper::OviAurora,
-        LiveWallpaper::SilkWaves,
-        LiveWallpaper::PolarAurora,
-        LiveWallpaper::CosmicNebula,
+        LiveWallpaper::Bloom,
+        LiveWallpaper::Dunes,
+        LiveWallpaper::Horizon,
     ];
 
     pub fn as_key(self) -> &'static str {
         match self {
             LiveWallpaper::OviAurora => "ovi_aurora",
-            LiveWallpaper::SilkWaves => "silk",
-            LiveWallpaper::PolarAurora => "aurora",
-            LiveWallpaper::CosmicNebula => "nebula",
+            LiveWallpaper::Bloom => "bloom",
+            LiveWallpaper::Dunes => "dunes",
+            LiveWallpaper::Horizon => "horizon",
         }
     }
 
     pub fn from_key(s: &str) -> Self {
         match s.trim().to_ascii_lowercase().as_str() {
-            "silk" | "waves" | "silk_waves" | "playstation" => LiveWallpaper::SilkWaves,
-            "aurora" | "polar" | "polar_aurora" | "macos" | "macos_aurora" => {
-                LiveWallpaper::PolarAurora
-            }
-            "nebula" | "cosmic" | "cosmic_nebula" => LiveWallpaper::CosmicNebula,
+            "bloom" => LiveWallpaper::Bloom,
+            "dunes" => LiveWallpaper::Dunes,
+            "horizon" => LiveWallpaper::Horizon,
+            // Retired wallpapers map to the default.
             _ => LiveWallpaper::OviAurora,
         }
     }
@@ -66,18 +60,18 @@ impl LiveWallpaper {
     pub fn title(self) -> &'static str {
         match self {
             LiveWallpaper::OviAurora => "Аврора OVI",
-            LiveWallpaper::SilkWaves => "Шёлковые волны",
-            LiveWallpaper::PolarAurora => "Северное сияние",
-            LiveWallpaper::CosmicNebula => "Космическая туманность",
+            LiveWallpaper::Bloom => "Цветение",
+            LiveWallpaper::Dunes => "Дюны",
+            LiveWallpaper::Horizon => "Горизонт",
         }
     }
 
     pub fn subtitle(self) -> &'static str {
         match self {
             LiveWallpaper::OviAurora => "Аква-фиолетовые ленты, туманность и боке",
-            LiveWallpaper::SilkWaves => "Световые ленты и золотистое боке",
-            LiveWallpaper::PolarAurora => "Полярные переливы и звёзды",
-            LiveWallpaper::CosmicNebula => "Орбитальные кольца и звёзды",
+            LiveWallpaper::Bloom => "Плавно перетекающие цветовые пятна",
+            LiveWallpaper::Dunes => "Слои песчаных гряд на закате",
+            LiveWallpaper::Horizon => "Светящийся край планеты и звёзды",
         }
     }
 }
@@ -167,14 +161,6 @@ fn rgb(r: u8, g: u8, b: u8) -> Color {
     Color::from_rgb8(r, g, b)
 }
 
-/// Deterministic pseudo-random number in `0.0..1.0` for stars & bokeh particles.
-#[inline]
-fn hash01(seed: u32) -> f32 {
-    let mut x = seed.wrapping_mul(747796405).wrapping_add(2891336453);
-    x = ((x >> ((x >> 28).wrapping_add(4))) ^ x).wrapping_mul(277803737);
-    x = (x >> 22) ^ x;
-    (x & 0x00FF_FFFF) as f32 / 16_777_216.0
-}
 
 /// Live animated vector wallpaper widget rendered on `iced::widget::canvas`.
 #[derive(Debug, Clone, Copy)]
@@ -218,1021 +204,29 @@ impl<Message> canvas::Program<Message> for LiveWallpaperCanvas {
             return vec![frame.into_geometry()];
         }
 
-        let m = smootherstep(self.lock_morph);
-        let t = self.time;
-
-        match self.kind {
-            LiveWallpaper::OviAurora | LiveWallpaper::SilkWaves => {
-                draw_silk_waves(&mut frame, w, h, t, m, self.dark_mode, self.preview);
-            }
-            LiveWallpaper::PolarAurora => {
-                draw_polar_aurora(&mut frame, w, h, t, m, self.dark_mode, self.preview);
-            }
-            LiveWallpaper::CosmicNebula => {
-                draw_cosmic_nebula(&mut frame, w, h, t, m, self.dark_mode, self.preview);
-            }
-        }
-
-        // Subtle cinematic vignette at top/bottom edges for topbar, dock, and lock contrast
-        draw_edge_vignette(&mut frame, w, h, m, self.dark_mode, self.preview);
-
-        // Luminous expanding unlock ripple emanating from the avatar card center
-        if !self.preview && self.unlock_pulse > 0.001 && self.unlock_pulse < 0.999 {
-            draw_unlock_ripple(&mut frame, w, h, self.unlock_pulse, self.accent, self.dark_mode);
-        }
+        // Rendered as a small pixel frame and stretched (cheap at thumbnail sizes).
+        let rw = (w as u32).clamp(64, 360);
+        let rh = ((rw as f32) * h / w).round().max(36.0) as u32;
+        let px = render_live_rgba(
+            self.kind,
+            rw,
+            rh,
+            self.time,
+            0.0,
+            self.lock_morph,
+            if self.unlock_pulse > 0.001 { self.unlock_pulse } else { 0.0 },
+            0.9,
+            self.dark_mode,
+        );
+        frame.draw_image(
+            Rectangle::new(Point::ORIGIN, bounds.size()),
+            canvas::Image::new(image::Handle::from_rgba(rw, rh, px)),
+        );
+        let _ = (self.accent, self.preview);
 
         vec![frame.into_geometry()]
     }
 }
-
-/// Layered concentric translucent circles with fine Gaussian stepping producing a
-/// seamless, zero-banding radial bloom in `tiny-skia`.
-fn draw_soft_glow(frame: &mut Frame, center: Point, radius: f32, color: Color, rings: usize) {
-    if radius <= 1.0 || color.a <= 0.002 {
-        return;
-    }
-    // Use fine radial steps so individual circle boundaries stay below 1/255 visibility
-    let n = (rings * 3).clamp(8, 22);
-    let step_scale = 2.65 / (n as f32);
-    for i in 0..n {
-        let u = (i as f32 + 0.5) / (n as f32); // 0 = center, 1 = outer edge
-        let r = radius * (0.10 + 0.90 * u);
-        // Smooth bell-shaped derivative falloff: ultra-soft outer feather, rich core
-        let falloff = (1.0 - u * u).powi(2);
-        let ring_a = (color.a * falloff * step_scale).clamp(0.0, 0.22);
-        if ring_a > 0.0015 {
-            frame.fill(&Path::circle(center, r), with_alpha(color, ring_a));
-        }
-    }
-}
-
-/// Subtle top & bottom gradient scrims so white text in topbar/lock clock is always crisp.
-fn draw_edge_vignette(frame: &mut Frame, w: f32, h: f32, m: f32, dark: bool, preview: bool) {
-    if preview {
-        return;
-    }
-    let edge_col = if dark {
-        rgb(2, 5, 14)
-    } else {
-        lerp_color(rgb(20, 32, 64), rgb(8, 14, 32), m)
-    };
-    let top_a = if dark {
-        lerp(0.28, 0.42, m)
-    } else {
-        lerp(0.06, 0.32, m)
-    };
-    let bot_a = if dark {
-        lerp(0.32, 0.48, m)
-    } else {
-        lerp(0.08, 0.38, m)
-    };
-
-    let top_grad = gradient::Linear::new(Point::new(0.0, 0.0), Point::new(0.0, h * 0.24))
-        .add_stop(0.0, with_alpha(edge_col, top_a))
-        .add_stop(1.0, with_alpha(edge_col, 0.0));
-    frame.fill_rectangle(Point::ORIGIN, Size::new(w, h * 0.24), top_grad);
-
-    let bot_y = h * 0.72;
-    let bot_grad = gradient::Linear::new(Point::new(0.0, bot_y), Point::new(0.0, h))
-        .add_stop(0.0, with_alpha(edge_col, 0.0))
-        .add_stop(1.0, with_alpha(edge_col, bot_a));
-    frame.fill_rectangle(Point::new(0.0, bot_y), Size::new(w, h - bot_y), bot_grad);
-}
-
-/// Expanding translucent caustic wave + soft glow aura during Lock -> Desktop unlock.
-fn draw_unlock_ripple(
-    frame: &mut Frame,
-    w: f32,
-    h: f32,
-    pulse: f32,
-    accent: Color,
-    dark: bool,
-) {
-    let e = smootherstep(pulse);
-    let fade = (1.0 - e).powf(1.35);
-    let cx = w * 0.5;
-    let cy = h * 0.54;
-    let max_r = w.hypot(h) * 0.52;
-    let r = lerp(42.0, max_r, e);
-
-    // Expanding soft aura behind the shockwave
-    draw_soft_glow(
-        frame,
-        Point::new(cx, cy),
-        lerp(90.0, max_r * 0.65, e),
-        with_alpha(accent, fade * if dark { 0.26 } else { 0.18 }),
-        5,
-    );
-
-    // Primary luminous outer ring + delicate trailing inner ring
-    let outer = Path::circle(Point::new(cx, cy), r);
-    frame.stroke(
-        &outer,
-        Stroke::default()
-            .with_width(lerp(18.0, 4.0, e))
-            .with_color(with_alpha(accent, fade * 0.28)),
-    );
-    frame.stroke(
-        &outer,
-        Stroke::default()
-            .with_width(lerp(3.5, 1.0, e))
-            .with_color(with_alpha(Color::WHITE, fade * 0.55)),
-    );
-
-    if r > 65.0 {
-        let inner = Path::circle(Point::new(cx, cy), r * 0.82);
-        frame.stroke(
-            &inner,
-            Stroke::default()
-                .with_width(lerp(8.0, 1.5, e))
-                .with_color(with_alpha(Color::WHITE, fade * 0.22)),
-        );
-    }
-}
-
-// ============================================================================
-// 1. SILK WAVES (Flowing luminous silk ribbons + golden-sapphire bokeh)
-// ============================================================================
-
-fn draw_silk_waves(
-    frame: &mut Frame,
-    w: f32,
-    h: f32,
-    t: f32,
-    m: f32,
-    dark: bool,
-    preview: bool,
-) {
-    // 1) Base deep midnight-sapphire sky (deepens dramatically on Lock Screen)
-    let (c_tl, c_mid, c_br) = if dark {
-        (
-            lerp_color(rgb(4, 11, 30), rgb(3, 7, 22), m),
-            lerp_color(rgb(11, 29, 76), rgb(8, 22, 62), m),
-            lerp_color(rgb(5, 13, 36), rgb(3, 8, 24), m),
-        )
-    } else {
-        (
-            lerp_color(rgb(214, 230, 252), rgb(17, 36, 84), m * 0.82),
-            lerp_color(rgb(234, 242, 255), rgb(26, 56, 122), m * 0.82),
-            lerp_color(rgb(206, 222, 248), rgb(14, 28, 68), m * 0.82),
-        )
-    };
-
-    let sway = (t * 0.18).sin() * 0.08;
-    let bg = gradient::Linear::new(
-        Point::new(w * (0.12 + sway), 0.0),
-        Point::new(w * (0.88 - sway), h),
-    )
-    .add_stop(0.0, c_tl)
-    .add_stop(0.48, c_mid)
-    .add_stop(1.0, c_br);
-    frame.fill_rectangle(Point::ORIGIN, Size::new(w, h), bg);
-
-    // 2) Ambient volumetric blooms (shift inward into a central lock aura as m -> 1)
-    let glow_rings = if preview { 4 } else { 6 };
-    let blooms: [(f32, f32, f32, f32, Color); 4] = if dark {
-        [
-            (0.20, 0.30, 0.45, 0.42, with_alpha(rgb(30, 128, 255), 0.34)),
-            (0.78, 0.26, 0.54, 0.36, with_alpha(rgb(99, 102, 241), 0.30)),
-            (0.72, 0.74, 0.50, 0.62, with_alpha(rgb(14, 165, 233), 0.28)),
-            (0.32, 0.68, 0.50, 0.52, with_alpha(rgb(245, 190, 90), lerp(0.14, 0.24, m))),
-        ]
-    } else {
-        [
-            (0.20, 0.30, 0.45, 0.42, with_alpha(rgb(56, 148, 255), 0.26)),
-            (0.78, 0.26, 0.54, 0.36, with_alpha(rgb(129, 140, 248), 0.24)),
-            (0.72, 0.74, 0.50, 0.62, with_alpha(rgb(56, 189, 248), 0.22)),
-            (0.32, 0.68, 0.50, 0.52, with_alpha(rgb(251, 191, 36), lerp(0.14, 0.22, m))),
-        ]
-    };
-
-    for (idx, (dx, dy, lx, ly, col)) in blooms.iter().enumerate() {
-        let phase = t * (0.28 + idx as f32 * 0.07) + idx as f32 * 1.9;
-        let bx = lerp(*dx, *lx, m) + phase.cos() * 0.055 * (1.0 - m * 0.4);
-        let by = lerp(*dy, *ly, m) + (phase * 0.8).sin() * 0.045;
-        let rad = w.min(h) * lerp(0.46, 0.36, m);
-        draw_soft_glow(frame, Point::new(bx * w, by * h), rad, *col, glow_rings);
-    }
-
-    // 3) Six flowing PlayStation silk wave ribbons
-    //    On Desktop (m=0): graceful horizontal sweeping silk curves.
-    //    On Lock (m=1): curves arch and cradle around the center clock & user avatar!
-    struct RibbonSpec {
-        base_y: f32,
-        lock_y_offset: f32,
-        thickness: f32,
-        speed: f32,
-        freq: f32,
-        amp: f32,
-        phase: f32,
-        col_dark: (Color, Color, Color),  // (fill_mid, fill_deep, rim)
-        col_light: (Color, Color, Color),
-    }
-
-    let ribbons = [
-        RibbonSpec {
-            base_y: 0.34,
-            lock_y_offset: -0.22,
-            thickness: 0.22,
-            speed: 0.42,
-            freq: 2.35,
-            amp: 0.095,
-            phase: 0.2,
-            col_dark: (rgb(37, 99, 235), rgb(15, 42, 118), rgb(125, 211, 252)),
-            col_light: (rgb(59, 130, 246), rgb(96, 165, 250), rgb(255, 255, 255)),
-        },
-        RibbonSpec {
-            base_y: 0.44,
-            lock_y_offset: -0.11,
-            thickness: 0.20,
-            speed: -0.34,
-            freq: 2.85,
-            amp: 0.088,
-            phase: 1.4,
-            col_dark: (rgb(14, 165, 233), rgb(29, 78, 216), rgb(186, 230, 253)),
-            col_light: (rgb(14, 165, 233), rgb(99, 102, 241), rgb(255, 255, 255)),
-        },
-        RibbonSpec {
-            base_y: 0.52,
-            lock_y_offset: 0.02,
-            thickness: 0.17,
-            speed: 0.50,
-            freq: 3.10,
-            amp: 0.075,
-            phase: 2.7,
-            col_dark: (rgb(99, 102, 241), rgb(49, 46, 129), rgb(199, 210, 254)),
-            col_light: (rgb(129, 140, 248), rgb(56, 189, 248), rgb(255, 255, 255)),
-        },
-        RibbonSpec {
-            base_y: 0.58,
-            lock_y_offset: 0.11,
-            thickness: 0.15,
-            speed: -0.44,
-            freq: 2.55,
-            amp: 0.082,
-            phase: 4.0,
-            // Iconic PS5 warm champagne-gold silk filament!
-            col_dark: (rgb(245, 190, 88), rgb(56, 120, 230), rgb(254, 240, 178)),
-            col_light: (rgb(245, 180, 75), rgb(96, 165, 250), rgb(255, 248, 220)),
-        },
-        RibbonSpec {
-            base_y: 0.66,
-            lock_y_offset: 0.20,
-            thickness: 0.19,
-            speed: 0.31,
-            freq: 2.20,
-            amp: 0.090,
-            phase: 5.1,
-            col_dark: (rgb(56, 189, 248), rgb(30, 64, 175), rgb(165, 243, 252)),
-            col_light: (rgb(56, 189, 248), rgb(59, 130, 246), rgb(255, 255, 255)),
-        },
-        RibbonSpec {
-            base_y: 0.75,
-            lock_y_offset: 0.28,
-            thickness: 0.16,
-            speed: -0.26,
-            freq: 1.95,
-            amp: 0.070,
-            phase: 0.9,
-            col_dark: (rgb(139, 92, 246), rgb(30, 27, 75), rgb(221, 214, 254)),
-            col_light: (rgb(167, 139, 250), rgb(129, 140, 248), rgb(255, 255, 255)),
-        },
-    ];
-
-    let steps = if preview { 18 } else { 34 };
-    let mut upper_pts = Vec::with_capacity(steps + 1);
-    let mut lower_pts = Vec::with_capacity(steps + 1);
-
-    for (ri, r) in ribbons.iter().enumerate() {
-        upper_pts.clear();
-        lower_pts.clear();
-
-        let (c_mid, c_deep, c_rim) = if dark {
-            r.col_dark
-        } else {
-            (
-                lerp_color(r.col_light.0, r.col_dark.0, m * 0.75),
-                lerp_color(r.col_light.1, r.col_dark.1, m * 0.75),
-                r.col_light.2,
-            )
-        };
-
-        let mut min_y = h;
-        let mut max_y = 0.0_f32;
-
-        for s in 0..=steps {
-            let u = s as f32 / steps as f32;
-            let x = u * w;
-
-            // Desktop PlayStation sweeping multi-harmonic silk wave
-            let wave_desk = (u * r.freq * PI + t * r.speed + r.phase).sin() * r.amp
-                + (u * (r.freq * 1.65) * PI - t * r.speed * 0.72 + r.phase * 1.3).cos()
-                    * (r.amp * 0.42);
-            let y_desk = r.base_y + wave_desk + (u - 0.5) * 0.08 * if ri % 2 == 0 { -1.0 } else { 1.0 };
-
-            // Lock Screen transformed arch: ribbons gracefully part and bow symmetrically
-            // around the Lock Screen card at (0.5, 0.54) like luminous PlayStation wings!
-            let dx_c = (u - 0.5) * 2.0; // -1..1
-            let bell = (-dx_c * dx_c * 2.4).exp();
-            let arch_sign = if r.lock_y_offset < 0.0 { -1.0 } else { 1.0 };
-            let wave_lock = (u * (r.freq * 1.2) * PI + t * r.speed * 1.15 + r.phase).sin()
-                * (r.amp * 0.52);
-            let y_lock = 0.54
-                + r.lock_y_offset * (0.58 + 0.55 * bell)
-                + arch_sign * bell * 0.14
-                + wave_lock;
-
-            let cy = lerp(y_desk, y_lock, m);
-
-            // Organic ribbon twist (thickness pinches & swells along the silk fold!)
-            let twist = 0.45
-                + 0.55 * ((u * 2.4 * PI - t * r.speed * 0.85 + r.phase).sin() * 0.5 + 0.5);
-            let half_thick = r.thickness * (0.48 + 0.52 * twist) * lerp(1.0, 0.82, m);
-
-            let y_top = (cy - half_thick * 0.55) * h;
-            let y_bot = (cy + half_thick * 0.72) * h;
-            min_y = min_y.min(y_top);
-            max_y = max_y.max(y_bot);
-
-            upper_pts.push(Point::new(x, y_top));
-            lower_pts.push(Point::new(x, y_bot));
-        }
-
-        // Filled translucent silk ribbon body
-        let ribbon_path = Path::new(|b| {
-            b.move_to(upper_pts[0]);
-            for pt in upper_pts.iter().skip(1) {
-                b.line_to(*pt);
-            }
-            for pt in lower_pts.iter().rev() {
-                b.line_to(*pt);
-            }
-            b.close();
-        });
-
-        let fill_alpha = if dark {
-            if ri == 3 { 0.22 } else { 0.25 }
-        } else {
-            if ri == 3 { 0.24 } else { 0.26 }
-        };
-        let ribbon_grad = gradient::Linear::new(
-            Point::new(w * 0.5, min_y),
-            Point::new(w * 0.5, max_y.max(min_y + 1.0)),
-        )
-        .add_stop(0.0, with_alpha(c_mid, 0.0))
-        .add_stop(0.24, with_alpha(c_mid, fill_alpha * 0.65))
-        .add_stop(0.48, with_alpha(c_mid, fill_alpha))
-        .add_stop(0.78, with_alpha(c_deep, fill_alpha * 0.45))
-        .add_stop(1.0, with_alpha(c_deep, 0.0));
-        frame.fill(&ribbon_path, ribbon_grad);
-
-        // Luminous caustic ridge highlight tracing the crest of the silk ribbon
-        let ridge = Path::new(|b| {
-            b.move_to(upper_pts[0]);
-            for pt in upper_pts.iter().skip(1) {
-                b.line_to(*pt);
-            }
-        });
-        let rim_a = if ri == 3 { 0.52 } else { 0.34 };
-        if !preview {
-            frame.stroke(
-                &ridge,
-                Stroke::default()
-                    .with_width(5.5)
-                    .with_color(with_alpha(c_rim, rim_a * 0.26)),
-            );
-        }
-        frame.stroke(
-            &ridge,
-            Stroke::default()
-                .with_width(if preview { 1.0 } else { 1.45 })
-                .with_color(with_alpha(c_rim, rim_a)),
-        );
-    }
-
-    // 4) Lock Screen luminous silk halo arcs behind the avatar card (bloom smoothly as m -> 1)
-    if m > 0.02 {
-        let cx = w * 0.5;
-        let cy = h * 0.56;
-        let base_r = w.min(h) * lerp(0.55, 0.255, m);
-        draw_soft_glow(
-            frame,
-            Point::new(cx, cy),
-            base_r * 1.45,
-            with_alpha(rgb(56, 189, 248), m * 0.26),
-            if preview { 3 } else { 5 },
-        );
-        for ring_i in 0..2 {
-            let r = base_r * (1.0 + ring_i as f32 * 0.22);
-            let rot = t * (0.35 - ring_i as f32 * 0.55) + ring_i as f32 * 1.8;
-            let arc_path = build_ellipse_arc(
-                Point::new(cx, cy),
-                r * 1.18,
-                r * 0.88,
-                rot,
-                0.0,
-                PI * 1.35,
-                28,
-            );
-            let col = if ring_i == 0 {
-                rgb(125, 211, 252)
-            } else {
-                rgb(253, 224, 130)
-            };
-            frame.stroke(
-                &arc_path,
-                Stroke::default()
-                    .with_width(if preview { 1.5 } else { 4.5 })
-                    .with_line_cap(LineCap::Round)
-                    .with_color(with_alpha(col, m * 0.20)),
-            );
-            frame.stroke(
-                &arc_path,
-                Stroke::default()
-                    .with_width(if preview { 0.8 } else { 1.4 })
-                    .with_line_cap(LineCap::Round)
-                    .with_color(with_alpha(col, m * 0.56)),
-            );
-        }
-    }
-
-    // 5) Iconic PlayStation 5 drifting bokeh stardust motes
-    //    Desktop: drifting gently upward. Lock Screen: orbiting gracefully around the lock card!
-    let count = if preview { 14 } else { 36 };
-    for i in 0..count {
-        let seed = (i as u32).wrapping_mul(17) + 101;
-        let rx = hash01(seed);
-        let ry = hash01(seed + 1);
-        let speed = 0.014 + hash01(seed + 2) * 0.026;
-        let size_f = hash01(seed + 3);
-        let is_gold = hash01(seed + 4) > 0.52;
-
-        // Desktop floating upward trajectory
-        let dy_desk = (ry - t * speed).rem_euclid(1.0);
-        let dx_desk = (rx + (t * 0.45 + rx * TAU).sin() * 0.024).clamp(0.02, 0.98);
-
-        // Lock screen orbital halo trajectory around (0.5, 0.55)
-        let angle = rx * TAU + t * (0.14 + speed * 3.8) * if i % 2 == 0 { 1.0 } else { -1.0 };
-        let orbit_r = 0.16 + ry * 0.28;
-        let dx_lock = 0.5 + angle.cos() * orbit_r * (h / w.max(1.0)) * 1.15;
-        let dy_lock = 0.55 + angle.sin() * orbit_r * 0.86;
-
-        let px = lerp(dx_desk, dx_lock, m) * w;
-        let py = lerp(dy_desk, dy_lock, m) * h;
-
-        let twinkle = 0.45 + 0.55 * (t * (1.2 + speed * 25.0) + seed as f32).sin().abs();
-        let rad = (if preview { 1.4 } else { 2.0 } + size_f * if preview { 2.8 } else { 5.2 })
-            * lerp(1.0, 1.15, m);
-
-        let mote_col = if is_gold {
-            rgb(253, 224, 130)
-        } else {
-            rgb(147, 220, 255)
-        };
-
-        // Soft multi-step photographic lens bokeh + luminous pearl core
-        let p_center = Point::new(px, py);
-        frame.fill(&Path::circle(p_center, rad * 2.8), with_alpha(mote_col, twinkle * 0.045));
-        frame.fill(&Path::circle(p_center, rad * 1.9), with_alpha(mote_col, twinkle * 0.075));
-        frame.fill(&Path::circle(p_center, rad * 1.15), with_alpha(mote_col, twinkle * 0.14));
-        frame.fill(&Path::circle(p_center, rad * 0.52), with_alpha(Color::WHITE, twinkle * 0.72));
-    }
-}
-
-// ============================================================================
-// 2. POLAR AURORA (Liquid-glass northern curtains + starfield + cathedral arch)
-// ============================================================================
-
-fn draw_polar_aurora(
-    frame: &mut Frame,
-    w: f32,
-    h: f32,
-    t: f32,
-    m: f32,
-    dark: bool,
-    preview: bool,
-) {
-    // 1) Arctic twilight / Sonoma silk base sky
-    let (c_top, c_mid, c_bot) = if dark {
-        (
-            lerp_color(rgb(4, 10, 24), rgb(3, 8, 20), m),
-            lerp_color(rgb(9, 25, 48), rgb(7, 21, 44), m),
-            lerp_color(rgb(6, 15, 32), rgb(4, 10, 24), m),
-        )
-    } else {
-        (
-            lerp_color(rgb(218, 236, 250), rgb(14, 34, 62), m * 0.82),
-            lerp_color(rgb(236, 244, 252), rgb(18, 48, 76), m * 0.82),
-            lerp_color(rgb(245, 232, 238), rgb(12, 24, 48), m * 0.82),
-        )
-    };
-
-    let bg = gradient::Linear::new(Point::new(0.0, 0.0), Point::new(w * 0.25, h))
-        .add_stop(0.0, c_top)
-        .add_stop(0.55, c_mid)
-        .add_stop(1.0, c_bot);
-    frame.fill_rectangle(Point::ORIGIN, Size::new(w, h), bg);
-
-    // 2) Subtle starry sky (brightens gently on Lock Screen)
-    let star_count = if preview { 18 } else { 48 };
-    let star_vis = if dark {
-        lerp(0.62, 0.92, m)
-    } else {
-        lerp(0.10, 0.72, m)
-    };
-    if star_vis > 0.05 {
-        for i in 0..star_count {
-            let s = (i as u32).wrapping_mul(31) + 409;
-            let sx = hash01(s) * w;
-            let sy = hash01(s + 1) * h * 0.72;
-            let sz = 0.7 + hash01(s + 2) * if preview { 1.1 } else { 1.6 };
-            let tw = 0.4 + 0.6 * (t * (0.9 + hash01(s + 3) * 1.8) + s as f32).sin().abs();
-            let a = tw * star_vis * (0.35 + 0.65 * hash01(s + 4));
-            let dot = Path::circle(Point::new(sx, sy), sz);
-            frame.fill(&dot, with_alpha(Color::WHITE, a));
-
-            // 4-point sparkle glint on hero stars during Lock Screen
-            if !preview && i % 9 == 0 && m > 0.2 {
-                let gl = sz * (3.2 + 2.0 * tw) * m;
-                let h_line = Path::line(Point::new(sx - gl, sy), Point::new(sx + gl, sy));
-                let v_line = Path::line(Point::new(sx, sy - gl), Point::new(sx, sy + gl));
-                let glint_stroke = Stroke::default()
-                    .with_width(0.9)
-                    .with_color(with_alpha(rgb(209, 250, 229), a * 0.65));
-                frame.stroke(&h_line, glint_stroke);
-                frame.stroke(&v_line, glint_stroke);
-            }
-        }
-    }
-
-    // 3) Ambient aurora sky glow blooms
-    let glow_rings = if preview { 3 } else { 5 };
-    let aurora_blooms = [
-        (0.24, 0.36, 0.50, 0.30, rgb(16, 185, 129), 0.30),
-        (0.56, 0.28, 0.50, 0.42, rgb(34, 211, 238), 0.28),
-        (0.80, 0.44, 0.50, 0.54, rgb(168, 85, 247), 0.26),
-    ];
-    for (i, (dx, dy, lx, ly, col, a)) in aurora_blooms.iter().enumerate() {
-        let ph = t * (0.24 + i as f32 * 0.08) + i as f32 * 2.2;
-        let cx = (lerp(*dx, *lx, m) + ph.sin() * 0.06) * w;
-        let cy = (lerp(*dy, *ly, m) + ph.cos() * 0.04) * h;
-        draw_soft_glow(
-            frame,
-            Point::new(cx, cy),
-            w.min(h) * lerp(0.48, 0.40, m),
-            with_alpha(*col, if dark { *a } else { *a * 0.78 }),
-            glow_rings,
-        );
-    }
-
-    // 4) Five flowing northern lights curtains
-    //    Desktop (m=0): wide diagonal sweeping aurora ribbons across the horizon.
-    //    Lock (m=1): dramatic polar zenith dome/crown arching directly behind the clock!
-    struct AuroraCurtain {
-        base_y: f32,
-        curtain_h: f32,
-        slope: f32,
-        freq: f32,
-        speed: f32,
-        phase: f32,
-        col_edge: Color,
-        col_mid: Color,
-        col_top: Color,
-        alpha: f32,
-    }
-
-    let curtains = [
-        AuroraCurtain {
-            base_y: 0.48,
-            curtain_h: 0.36,
-            slope: -0.14,
-            freq: 2.1,
-            speed: 0.36,
-            phase: 0.0,
-            col_edge: rgb(52, 211, 153),  // vivid emerald
-            col_mid: rgb(34, 211, 238),   // glacial cyan
-            col_top: rgb(99, 102, 241),   // indigo crown
-            alpha: 0.34,
-        },
-        AuroraCurtain {
-            base_y: 0.56,
-            curtain_h: 0.34,
-            slope: -0.06,
-            freq: 2.6,
-            speed: -0.29,
-            phase: 1.7,
-            col_edge: rgb(34, 211, 238),  // turquoise
-            col_mid: rgb(59, 130, 246),   // sapphire
-            col_top: rgb(168, 85, 247),   // electric violet
-            alpha: 0.30,
-        },
-        AuroraCurtain {
-            base_y: 0.62,
-            curtain_h: 0.32,
-            slope: 0.10,
-            freq: 3.0,
-            speed: 0.42,
-            phase: 3.1,
-            col_edge: rgb(16, 185, 129),  // jade
-            col_mid: rgb(139, 92, 246),   // orchid
-            col_top: rgb(244, 114, 182),  // faint rose upper fringe
-            alpha: 0.28,
-        },
-        AuroraCurtain {
-            base_y: 0.40,
-            curtain_h: 0.28,
-            slope: 0.16,
-            freq: 2.3,
-            speed: -0.38,
-            phase: 4.5,
-            col_edge: rgb(125, 211, 252), // ice blue
-            col_mid: rgb(52, 211, 153),   // mint
-            col_top: rgb(129, 140, 248),  // periwinkle
-            alpha: 0.26,
-        },
-        AuroraCurtain {
-            base_y: 0.70,
-            curtain_h: 0.24,
-            slope: -0.10,
-            freq: 1.9,
-            speed: 0.25,
-            phase: 5.7,
-            col_edge: rgb(167, 139, 250), // violet silk
-            col_mid: rgb(56, 189, 248),   // cyan silk
-            col_top: rgb(236, 72, 153),   // rose
-            alpha: 0.24,
-        },
-    ];
-
-    let steps = if preview { 18 } else { 32 };
-    let mut bot_pts = Vec::with_capacity(steps + 1);
-    let mut top_pts = Vec::with_capacity(steps + 1);
-
-    for (ci, c) in curtains.iter().enumerate() {
-        bot_pts.clear();
-        top_pts.clear();
-
-        let mut min_y = h;
-        let mut max_y = 0.0_f32;
-
-        for s in 0..=steps {
-            let u = s as f32 / steps as f32;
-            let x = u * w;
-
-            // Desktop sweeping diagonal aurora fold
-            let fold_desk = (u * c.freq * PI + t * c.speed + c.phase).sin() * 0.075
-                + (u * (c.freq * 1.8) * PI - t * c.speed * 0.65).cos() * 0.032;
-            let y_desk = c.base_y + (u - 0.5) * c.slope + fold_desk;
-
-            // Lock Screen zenith cathedral arch framing the clock at y=0.22..0.44
-            let dx_c = (u - 0.5) * 2.0; // -1..1
-            let arch = (1.0 - dx_c * dx_c).clamp(0.0, 1.0);
-            let fold_lock = (u * (c.freq * 1.4) * PI + t * c.speed * 1.2 + c.phase).sin() * 0.045;
-            let layer_y = 0.42 + (ci as f32 - 2.0) * 0.055;
-            let y_lock = layer_y - arch * 0.19 + fold_lock;
-
-            let by = lerp(y_desk, y_lock, m);
-            let curtain_reach = c.curtain_h * (0.72 + 0.28 * (u * 3.5 + t * 0.4 + c.phase).sin().abs())
-                * lerp(1.0, 1.15, m);
-            let ty = by - curtain_reach;
-
-            let py_bot = by * h;
-            let py_top = ty * h;
-            min_y = min_y.min(py_top);
-            max_y = max_y.max(py_bot);
-
-            bot_pts.push(Point::new(x, py_bot));
-            top_pts.push(Point::new(x, py_top));
-        }
-
-        let sheet = Path::new(|b| {
-            b.move_to(top_pts[0]);
-            for pt in top_pts.iter().skip(1) {
-                b.line_to(*pt);
-            }
-            for pt in bot_pts.iter().rev() {
-                b.line_to(*pt);
-            }
-            b.close();
-        });
-
-        let a = if dark { c.alpha } else { c.alpha * 0.82 };
-        let grad = gradient::Linear::new(
-            Point::new(w * 0.5, min_y),
-            Point::new(w * 0.5, max_y.max(min_y + 1.0)),
-        )
-        .add_stop(0.0, with_alpha(c.col_top, 0.0))
-        .add_stop(0.32, with_alpha(c.col_top, a * 0.35))
-        .add_stop(0.68, with_alpha(c.col_mid, a * 0.80))
-        .add_stop(0.92, with_alpha(c.col_edge, a))
-        .add_stop(1.0, with_alpha(c.col_edge, 0.0));
-        frame.fill(&sheet, grad);
-
-        // Luminous shimmering bottom edge of the aurora curtain
-        let edge_curve = Path::new(|b| {
-            b.move_to(bot_pts[0]);
-            for pt in bot_pts.iter().skip(1) {
-                b.line_to(*pt);
-            }
-        });
-        if !preview {
-            frame.stroke(
-                &edge_curve,
-                Stroke::default()
-                    .with_width(6.0)
-                    .with_color(with_alpha(c.col_edge, a * 0.40)),
-            );
-        }
-        frame.stroke(
-            &edge_curve,
-            Stroke::default()
-                .with_width(if preview { 1.0 } else { 1.6 })
-                .with_color(with_alpha(c.col_edge, (a * 1.45).min(0.68))),
-        );
-    }
-
-    // 5) Lock Screen soft organic aurora light shafts rising behind the clock & card
-    //    (feathered elliptical/ribbon glows — zero hard rectangular borders!)
-    if !preview && m > 0.03 {
-        let pillar_count = 6usize;
-        for i in 0..pillar_count {
-            let frac = (i as f32 / (pillar_count - 1) as f32) * 2.0 - 1.0; // -1..1
-            let sway = (t * 0.55 + i as f32 * 1.2).sin() * 0.025;
-            let px = w * (0.5 + frac * 0.28 + sway);
-            let py = h * (0.34 + frac.abs() * 0.06);
-            let pcol = if i % 2 == 0 {
-                rgb(52, 211, 153)
-            } else {
-                rgb(56, 189, 248)
-            };
-            let shimmer = 0.58 + 0.42 * (t * 0.9 + i as f32 * 1.3).sin().abs();
-            // Soft elongated vertical bloom cluster (feathered seamlessly on all 4 sides)
-            let shaft_r = w.min(h) * (0.14 + 0.04 * (1.0 - frac.abs()));
-            draw_soft_glow(
-                frame,
-                Point::new(px, py - h * 0.06),
-                shaft_r,
-                with_alpha(pcol, m * shimmer * 0.14),
-                5,
-            );
-            draw_soft_glow(
-                frame,
-                Point::new(px + sway * w * 0.4, py + h * 0.07),
-                shaft_r * 1.12,
-                with_alpha(pcol, m * shimmer * 0.11),
-                5,
-            );
-        }
-    }
-
-    // 6) Seamless vertical-fading liquid-glass horizon mist (zero horizontal seam)
-    if !preview {
-        let refl_y = h * 0.68;
-        let refl_a = lerp(0.16, 0.08, m);
-        let refl_grad = gradient::Linear::new(Point::new(w * 0.5, refl_y), Point::new(w * 0.5, h))
-            .add_stop(0.0, with_alpha(rgb(34, 211, 238), 0.0))
-            .add_stop(0.48, with_alpha(rgb(34, 211, 238), refl_a * 0.65))
-            .add_stop(0.82, with_alpha(rgb(99, 102, 241), refl_a))
-            .add_stop(1.0, with_alpha(rgb(16, 185, 129), refl_a * 0.55));
-        frame.fill_rectangle(Point::new(0.0, refl_y), Size::new(w, h - refl_y), refl_grad);
-    }
-}
-
-// ============================================================================
-// 3. COSMIC NEBULA (Swirling nebula + 3D orbital rings + planetary lock portal)
-// ============================================================================
-
-fn draw_cosmic_nebula(
-    frame: &mut Frame,
-    w: f32,
-    h: f32,
-    t: f32,
-    m: f32,
-    dark: bool,
-    preview: bool,
-) {
-    // 1) Deep velvet cosmos (or opalescent twilight dawn in Light mode)
-    let (c0, c1, c2) = if dark {
-        (
-            lerp_color(rgb(5, 6, 18), rgb(3, 4, 14), m),
-            lerp_color(rgb(18, 12, 42), rgb(14, 9, 36), m),
-            lerp_color(rgb(7, 15, 34), rgb(5, 9, 24), m),
-        )
-    } else {
-        (
-            lerp_color(rgb(228, 232, 252), rgb(18, 13, 44), m * 0.85),
-            lerp_color(rgb(245, 228, 248), rgb(28, 18, 58), m * 0.85),
-            lerp_color(rgb(218, 240, 252), rgb(12, 20, 46), m * 0.85),
-        )
-    };
-    let bg = gradient::Linear::new(Point::new(0.0, 0.0), Point::new(w, h))
-        .add_stop(0.0, c0)
-        .add_stop(0.52, c1)
-        .add_stop(1.0, c2);
-    frame.fill_rectangle(Point::ORIGIN, Size::new(w, h), bg);
-
-    // 2) Multi-depth parallax twinkling starfield + periodic shooting stars
-    let stars = if preview { 22 } else { 58 };
-    let star_alpha_scale = if dark { 1.0 } else { lerp(0.18, 0.85, m) };
-    for i in 0..stars {
-        let s = (i as u32).wrapping_mul(43) + 777;
-        let bx = hash01(s);
-        let by = hash01(s + 1);
-        let depth = 0.25 + hash01(s + 2) * 0.75;
-        let drift_x = (bx + t * 0.0025 * depth).rem_euclid(1.0);
-        let drift_y = (by - t * 0.0012 * depth).rem_euclid(1.0);
-        let tw = 0.35 + 0.65 * (t * (0.8 + depth * 2.2) + s as f32).sin().abs();
-
-        let px = drift_x * w;
-        let py = drift_y * h;
-        let r = (0.65 + depth * if preview { 0.9 } else { 1.45 }) * lerp(1.0, 1.15, m);
-        let scol = match i % 5 {
-            0 => rgb(196, 181, 253),
-            1 => rgb(165, 243, 252),
-            2 => rgb(253, 230, 138),
-            _ => Color::WHITE,
-        };
-        frame.fill(
-            &Path::circle(Point::new(px, py), r),
-            with_alpha(scol, tw * star_alpha_scale * (0.35 + 0.65 * depth)),
-        );
-    }
-
-    // Periodic delicate shooting star streak across upper space
-    if !preview {
-        let cycle = (t * 0.22).rem_euclid(1.0);
-        if cycle < 0.22 {
-            let p = cycle / 0.22;
-            let fade = (p * PI).sin();
-            let sx = lerp(w * 0.14, w * 0.42, p);
-            let sy = lerp(h * 0.10, h * 0.28, p);
-            let tail = 76.0 * fade;
-            let streak = Path::line(Point::new(sx - tail, sy - tail * 0.58), Point::new(sx, sy));
-            let sg = gradient::Linear::new(
-                Point::new(sx - tail, sy - tail * 0.58),
-                Point::new(sx, sy),
-            )
-            .add_stop(0.0, with_alpha(rgb(186, 230, 253), 0.0))
-            .add_stop(1.0, with_alpha(Color::WHITE, fade * 0.72));
-            frame.stroke(&streak, Stroke::default().with_width(1.6).with_color(with_alpha(Color::WHITE, fade * 0.35)));
-            frame.stroke(
-                &streak,
-                Stroke {
-                    style: canvas::Gradient::Linear(sg).into(),
-                    width: 2.2,
-                    line_cap: LineCap::Round,
-                    ..Stroke::default()
-                },
-            );
-        }
-    }
-
-    // 3) Swirling nebula gas clouds (gather into a luminous eclipse corona when locked!)
-    let cx = lerp(w * 0.56, w * 0.50, m);
-    let cy = lerp(h * 0.50, h * 0.55, m);
-    let min_dim = w.min(h);
-
-    let nebula_clouds = [
-        (-0.24, -0.14, -0.09, -0.06, rgb(124, 58, 237), 0.36, 0.48), // cosmic violet
-        (0.22, -0.12, 0.10, -0.04, rgb(236, 72, 153), 0.30, 0.44),   // magenta-rose
-        (0.14, 0.20, 0.05, 0.08, rgb(6, 182, 212), 0.32, 0.42),      // electric cyan
-        (-0.16, 0.18, -0.06, 0.07, rgb(245, 158, 11), 0.22, 0.34),   // solar amber gold
-    ];
-    let rings = if preview { 4 } else { 6 };
-    for (i, (dx, dy, lx, ly, col, a, r_scale)) in nebula_clouds.iter().enumerate() {
-        let ang = t * (0.16 + i as f32 * 0.04) * if i % 2 == 0 { 1.0 } else { -1.0 };
-        let ox = lerp(*dx, *lx, m) + ang.cos() * 0.035;
-        let oy = lerp(*dy, *ly, m) + ang.sin() * 0.030;
-        let rad = min_dim * (*r_scale) * lerp(1.0, 0.84, m);
-        draw_soft_glow(
-            frame,
-            Point::new(cx + ox * w, cy + oy * h),
-            rad,
-            with_alpha(*col, if dark { *a } else { *a * 0.72 }),
-            rings,
-        );
-    }
-
-    // Central eclipse core glow (intensifies softly on Lock Screen behind the avatar)
-    draw_soft_glow(
-        frame,
-        Point::new(cx, cy),
-        min_dim * lerp(0.24, 0.32, m),
-        with_alpha(rgb(167, 139, 250), lerp(0.20, 0.36, m)),
-        rings,
-    );
-
-    // 4) Four 3D-tilted rotating orbital energy rings
-    //    Desktop (m=0): panoramic tilted galactic plane (tilt = -24°, wide ellipses).
-    //    Lock (m=1): un-tilts cleanly to 0° & rounds into a centered planetary eclipse portal!
-    let tilt = lerp(-0.42, 0.0, m);
-    let aspect_y = lerp(0.36, 0.92, m);
-
-    let ring_specs: [(f32, f32, Color, f32); 4] = [
-        (0.24, 0.24, rgb(56, 189, 248), 0.56),
-        (0.33, -0.18, rgb(192, 132, 252), 0.48),
-        (0.43, 0.13, rgb(244, 114, 182), 0.40),
-        (0.54, -0.09, rgb(251, 191, 36), 0.32),
-    ];
-
-    let segs = if preview { 36 } else { 72 };
-    for (ri, (r_frac, speed, col, base_a)) in ring_specs.iter().enumerate() {
-        let rx = min_dim * (*r_frac) * lerp(1.38, 0.96, m);
-        let ry = rx * (aspect_y + (ri as f32) * 0.035 * (1.0 - m));
-        let ring_tilt = tilt + (ri as f32 - 1.5) * 0.07 * (1.0 - m);
-        let phase = t * (*speed) + ri as f32 * 1.5;
-
-        // Complete subtle orbital track
-        let full_ring = build_ellipse_arc(Point::new(cx, cy), rx, ry, ring_tilt, 0.0, TAU, segs);
-        frame.stroke(
-            &full_ring,
-            Stroke::default()
-                .with_width(if preview { 1.0 } else { 1.25 })
-                .with_color(with_alpha(*col, base_a * 0.30)),
-        );
-
-        // Luminous moving energy comet arc gliding along the orbital ring
-        let arc_span = PI * (0.62 + 0.18 * (ri as f32 % 2.0));
-        let bright_arc = build_ellipse_arc(
-            Point::new(cx, cy),
-            rx,
-            ry,
-            ring_tilt,
-            phase,
-            arc_span,
-            segs / 2,
-        );
-        if !preview {
-            frame.stroke(
-                &bright_arc,
-                Stroke::default()
-                    .with_width(6.5)
-                    .with_line_cap(LineCap::Round)
-                    .with_color(with_alpha(*col, base_a * 0.26)),
-            );
-        }
-        frame.stroke(
-            &bright_arc,
-            Stroke::default()
-                .with_width(if preview { 1.2 } else { 2.0 })
-                .with_line_cap(LineCap::Round)
-                .with_color(with_alpha(*col, (base_a * 1.25).min(0.88))),
-        );
-
-        // Bright orbiting satellite star-node at the leading tip of the energy arc
-        let tip_angle = phase + arc_span;
-        let tip = ellipse_point(Point::new(cx, cy), rx, ry, ring_tilt, tip_angle);
-        let node_r = if preview { 1.8 } else { 3.0 };
-        frame.fill(
-            &Path::circle(tip, node_r * 2.8),
-            with_alpha(*col, base_a * 0.42),
-        );
-        frame.fill(
-            &Path::circle(tip, node_r),
-            with_alpha(Color::WHITE, 0.90),
-        );
-    }
-}
-
-#[inline]
-fn ellipse_point(center: Point, rx: f32, ry: f32, tilt: f32, angle: f32) -> Point {
-    let lx = angle.cos() * rx;
-    let ly = angle.sin() * ry;
-    let ct = tilt.cos();
-    let st = tilt.sin();
-    Point::new(
-        center.x + lx * ct - ly * st,
-        center.y + lx * st + ly * ct,
-    )
-}
-
-fn build_ellipse_arc(
-    center: Point,
-    rx: f32,
-    ry: f32,
-    tilt: f32,
-    start_angle: f32,
-    sweep: f32,
-    segments: usize,
-) -> Path {
-    let segs = segments.max(6);
-    Path::new(|b| {
-        let p0 = ellipse_point(center, rx, ry, tilt, start_angle);
-        b.move_to(p0);
-        for i in 1..=segs {
-            let a = start_angle + sweep * (i as f32 / segs as f32);
-            b.line_to(ellipse_point(center, rx, ry, tilt, a));
-        }
-        if (sweep - TAU).abs() < 0.001 {
-            b.close();
-        }
-    })
-}
-
-// ============================================================================
-// 0. OVI AURORA — Faithful Rust Port of OVI-Shell `aurora.frag` Pixel Shader
-//    + Lock Screen Arch/Halo Morph + Monotonic Phase + Burst Shockwave!
-// ============================================================================
 
 /// Renders a single frame of the signature OVI-Shell animated shader (`aurora.frag`)
 /// into an RGBA `image::Handle`, smoothly upscaled by `iced::widget::image` with
@@ -1610,12 +604,261 @@ pub fn render_ovi_aurora_prescaled_handle(
     energy: f32,
     dark_mode: bool,
 ) -> image::Handle {
-    let dw = dst_w.clamp(320, 3840);
-    let dh = dst_h.clamp(240, 2160);
-    let src = render_ovi_aurora_rgba(src_w, src_h, time, phase, lock_morph, burst, energy, dark_mode);
-    if dw == src_w && dh == src_h {
-        return image::Handle::from_rgba(src_w, src_h, src);
+    let (dw, dh, px) = render_ovi_aurora_prescaled_rgba(
+        src_w, src_h, dst_w, dst_h, time, phase, lock_morph, burst, energy, dark_mode,
+    );
+    image::Handle::from_rgba(dw, dh, px)
+}
+
+/// Renders any live wallpaper at `w x h` (RGBA, opaque).
+pub fn render_live_rgba(
+    kind: LiveWallpaper,
+    w: u32,
+    h: u32,
+    time: f32,
+    phase: f32,
+    lock_morph: f32,
+    burst: f32,
+    energy: f32,
+    dark_mode: bool,
+) -> Vec<u8> {
+    if kind == LiveWallpaper::OviAurora {
+        return render_ovi_aurora_rgba(w, h, time, phase, lock_morph, burst, energy, dark_mode);
     }
+    let wf = w.max(2) as f32;
+    let hf = h.max(2) as f32;
+    let aspect = wf / hf;
+    let m = smootherstep(lock_morph.clamp(0.0, 1.0));
+    let t = time + phase * 4.0;
+    // Lock screen: gentle zoom towards the centre and dimming for readability.
+    let zoom = 1.0 - 0.07 * m;
+    let dim = 1.0 - 0.38 * m;
+    let mut out = vec![0u8; (w as usize) * (h as usize) * 4];
+    for y in 0..h as usize {
+        for x in 0..w as usize {
+            let u = ((x as f32 + 0.5) / wf - 0.5) * zoom + 0.5;
+            let v = ((y as f32 + 0.5) / hf - 0.5) * zoom + 0.5;
+            let mut c = match kind {
+                LiveWallpaper::Bloom => shade_bloom(u, v, aspect, t, dark_mode),
+                LiveWallpaper::Dunes => shade_dunes(u, v, aspect, t, dark_mode),
+                _ => shade_horizon(u, v, aspect, t, dark_mode),
+            };
+            // Unlock flash: a soft ring of light expanding from the centre.
+            if burst > 0.001 && burst < 0.999 {
+                let dx = (u - 0.5) * aspect;
+                let dy = v - 0.5;
+                let r = (dx * dx + dy * dy).sqrt();
+                let front = burst * 1.25;
+                let ring = fast_exp_neg(((r - front) * (r - front)) * 180.0) * (1.0 - burst) * 0.55;
+                for ch in c.iter_mut() {
+                    *ch += ring;
+                }
+            }
+            // Edge vignette keeps the top bar and dock readable.
+            let vy = (v - 0.5).abs() * 2.0;
+            let vig = 1.0 - 0.22 * vy * vy * vy;
+            let dither = (ovi_ign_int(x, y) - 0.5) / 255.0;
+            let i = (y * w as usize + x) * 4;
+            for k in 0..3 {
+                let val = (c[k] * dim * vig).clamp(0.0, 1.0);
+                out[i + k] = ((val + dither).clamp(0.0, 1.0) * 255.0) as u8;
+            }
+            out[i + 3] = 255;
+        }
+    }
+    out
+}
+
+/// Soft colour fields drifting on slow Lissajous paths (mesh-gradient look).
+fn shade_bloom(u: f32, v: f32, aspect: f32, t: f32, dark: bool) -> [f32; 3] {
+    let base = if dark { [0.035, 0.045, 0.10] } else { [0.93, 0.94, 0.98] };
+    let blobs: [([f32; 3], [f32; 3], f32, f32, f32); 5] = [
+        ([0.49, 0.23, 0.93], [0.66, 0.52, 0.98], 0.071, 0.0, 0.42),
+        ([0.13, 0.83, 0.93], [0.42, 0.82, 0.96], 0.053, 1.7, 0.38),
+        ([0.93, 0.28, 0.60], [0.98, 0.58, 0.74], 0.047, 3.1, 0.34),
+        ([0.23, 0.51, 0.96], [0.50, 0.68, 0.98], 0.061, 4.4, 0.40),
+        ([0.08, 0.72, 0.65], [0.98, 0.80, 0.55], 0.039, 5.6, 0.30),
+    ];
+    // Organic warp of the sampling point.
+    let wx = u + 0.05 * (ovi_noise(u * 2.2 + t * 0.03, v * 2.2) - 0.5);
+    let wy = v + 0.05 * (ovi_noise(u * 2.2 + 7.1, v * 2.2 - t * 0.03) - 0.5);
+    let mut acc = [0.0_f32; 3];
+    let mut wsum = 0.0_f32;
+    for (cd, cl, speed, ph, rad) in blobs {
+        let cx = 0.5 + 0.38 * (t * speed + ph).sin();
+        let cy = 0.5 + 0.34 * (t * speed * 1.31 + ph * 0.7).cos();
+        let dx = (wx - cx) * aspect;
+        let dy = wy - cy;
+        let f = fast_exp_neg((dx * dx + dy * dy) / (rad * rad) * 2.2);
+        let col = if dark { cd } else { cl };
+        wsum += f;
+        for k in 0..3 {
+            acc[k] += col[k] * f;
+        }
+    }
+    if !dark {
+        // Pastel: blend the porcelain base towards the weighted blob colour.
+        let cover = (1.0 - fast_exp_neg(wsum * 1.8)) * 0.9;
+        let mut c = [0.0_f32; 3];
+        for k in 0..3 {
+            c[k] = lerp(base[k], acc[k] / (wsum + 1e-4), cover);
+        }
+        return c;
+    }
+    let mut c = [0.0_f32; 3];
+    for k in 0..3 {
+        // Filmic-ish compression so overlaps stay soft instead of clipping.
+        let a = 1.0 - fast_exp_neg(acc[k] * 1.15);
+        c[k] = base[k] + a * 0.92;
+    }
+    c
+}
+
+/// Layered dune ridges under a warm sky (night palette in dark mode).
+fn shade_dunes(u: f32, v: f32, _aspect: f32, t: f32, dark: bool) -> [f32; 3] {
+    let (sky_top, sky_low, sun) = if dark {
+        ([0.03, 0.04, 0.11], [0.20, 0.13, 0.30], [0.80, 0.78, 0.95])
+    } else {
+        ([0.55, 0.68, 0.92], [0.99, 0.80, 0.66], [1.0, 0.95, 0.82])
+    };
+    let sky_t = (v / 0.55).clamp(0.0, 1.0);
+    let mut c = [0.0_f32; 3];
+    for k in 0..3 {
+        c[k] = lerp(sky_top[k], sky_low[k], sky_t * sky_t);
+    }
+    // Sun / moon: round disc with a wide soft glow.
+    let sdx = (u - 0.68) * _aspect;
+    let sdy = v - 0.33;
+    let sd2 = sdx * sdx + sdy * sdy;
+    let disc = ovi_smoothstep(0.0036, 0.0030, sd2);
+    let glow = fast_exp_neg(sd2 * 26.0);
+    for k in 0..3 {
+        c[k] += sun[k] * (glow * if dark { 0.30 } else { 0.45 } + disc * if dark { 0.55 } else { 0.75 });
+    }
+    // Ridges from back (high, hazy) to front (low, saturated).
+    let layers: [(f32, f32, f32, f32, [f32; 3], [f32; 3]); 5] = [
+        (0.50, 0.045, 3.1, 0.020, [0.30, 0.20, 0.42], [0.93, 0.66, 0.60]),
+        (0.58, 0.065, 4.3, -0.028, [0.24, 0.15, 0.36], [0.89, 0.55, 0.50]),
+        (0.67, 0.075, 2.7, 0.034, [0.17, 0.11, 0.28], [0.80, 0.44, 0.42]),
+        (0.77, 0.085, 3.7, -0.041, [0.11, 0.07, 0.20], [0.64, 0.32, 0.36]),
+        (0.88, 0.090, 2.3, 0.050, [0.06, 0.04, 0.12], [0.45, 0.21, 0.28]),
+    ];
+    for (i, (base, amp, freq, speed, cd, cl)) in layers.iter().enumerate() {
+        let x = u * freq + t * speed + i as f32 * 1.7;
+        let ridge = base + amp * (x.sin() * 0.7 + (x * 2.3 + 1.3).sin() * 0.3);
+        let cover = ovi_smoothstep(ridge - 0.004, ridge + 0.004, v);
+        if cover > 0.0 {
+            let col = if dark { cd } else { cl };
+            // Light catches the crest of each ridge.
+            let crest = fast_exp_neg((v - ridge).max(0.0) * 60.0) * 0.18;
+            for k in 0..3 {
+                let shaded = col[k] + crest * sun[k];
+                c[k] = lerp(c[k], shaded, cover);
+            }
+        }
+    }
+    c
+}
+
+/// A planet rim glowing at the bottom of a starfield.
+fn shade_horizon(u: f32, v: f32, aspect: f32, t: f32, dark: bool) -> [f32; 3] {
+    let (space, atm_in, atm_out) = if dark {
+        ([0.01, 0.015, 0.04], [0.30, 0.78, 1.00], [0.25, 0.30, 0.95])
+    } else {
+        ([0.80, 0.86, 0.97], [0.10, 0.55, 0.95], [0.55, 0.45, 1.00])
+    };
+    let mut c = space;
+    let px = (u - 0.5) * aspect;
+    let py = v;
+    // Planet: big circle centred below the screen.
+    let cy = 2.15;
+    let radius = 1.45;
+    let d = (px * px + (py - cy) * (py - cy)).sqrt() - radius;
+    // Faint drifting nebula band in the sky.
+    let neb = ovi_fbm4(px * 1.6 + t * 0.006, py * 2.4 - t * 0.004);
+    let band = fast_exp_neg(((py - 0.35 - 0.15 * px).abs()) * 6.0) * neb;
+    for k in 0..3 {
+        c[k] += band * atm_out[k] * if dark { 0.22 } else { 0.10 };
+    }
+    // Stars (dark mode), twinkling.
+    if dark && d > 0.0 {
+        let gx = (u * 90.0).floor();
+        let gy = (v * 50.0).floor();
+        let hsh = ovi_hash(gx, gy);
+        if hsh > 0.965 {
+            let fx = (u * 90.0).fract() - 0.5;
+            let fy = (v * 50.0).fract() - 0.5;
+            let tw = 0.55 + 0.45 * (t * (0.6 + hsh * 2.0) + hsh * 40.0).sin();
+            let s = fast_exp_neg((fx * fx + fy * fy) * 40.0) * tw;
+            for k in 0..3 {
+                c[k] += s * 0.85;
+            }
+        }
+    }
+    if d < 0.0 {
+        // Night side of the planet with a soft terminator gradient.
+        let depth = (-d * 3.0).min(1.0);
+        let lit = if dark { [0.02, 0.05, 0.10] } else { [0.30, 0.45, 0.75] };
+        for k in 0..3 {
+            c[k] = lerp(lit[k] * 1.6, lit[k] * 0.5, depth);
+        }
+    }
+    // Atmosphere: bright rim plus wide halo, slowly breathing.
+    let breathe = 0.85 + 0.15 * (t * 0.25).sin();
+    let rim = fast_exp_neg(d.abs() * 140.0);
+    let halo = if d > 0.0 { fast_exp_neg(d * 9.0) } else { fast_exp_neg(-d * 40.0) * 0.6 };
+    let side = 0.5 + 0.5 * (px * 1.4 + (t * 0.03).sin() * 0.5).tanh();
+    for k in 0..3 {
+        let col = lerp(atm_out[k], atm_in[k], side);
+        c[k] += col * (rim * 0.9 + halo * 0.45) * breathe;
+    }
+    c
+}
+
+/// Same as [`render_ovi_aurora_prescaled_handle`] but returns the raw RGBA frame.
+pub fn render_ovi_aurora_prescaled_rgba(
+    src_w: u32,
+    src_h: u32,
+    dst_w: u32,
+    dst_h: u32,
+    time: f32,
+    phase: f32,
+    lock_morph: f32,
+    burst: f32,
+    energy: f32,
+    dark_mode: bool,
+) -> (u32, u32, Vec<u8>) {
+    render_live_prescaled_rgba(
+        LiveWallpaper::OviAurora,
+        src_w, src_h, dst_w, dst_h, time, phase, lock_morph, burst, energy, dark_mode,
+    )
+}
+
+/// Renders a live wallpaper small and upscales it once to the exact screen size.
+pub fn render_live_prescaled_rgba(
+    kind: LiveWallpaper,
+    src_w: u32,
+    src_h: u32,
+    dst_w: u32,
+    dst_h: u32,
+    time: f32,
+    phase: f32,
+    lock_morph: f32,
+    burst: f32,
+    energy: f32,
+    dark_mode: bool,
+) -> (u32, u32, Vec<u8>) {
+    let dw = dst_w.clamp(320, 7680);
+    let dh = dst_h.clamp(240, 4320);
+    let src = render_live_rgba(kind, src_w, src_h, time, phase, lock_morph, burst, energy, dark_mode);
+    if dw == src_w && dh == src_h {
+        return (src_w, src_h, src);
+    }
+    (dw, dh, upscale_rgba_bilinear(&src, src_w, src_h, dw, dh))
+}
+
+/// Fixed-point bilinear upscale of an RGBA frame (alpha forced opaque).
+pub fn upscale_rgba_bilinear(src: &[u8], src_w: u32, src_h: u32, dw: u32, dh: u32) -> Vec<u8> {
     let sw = src_w as usize;
     let sh = src_h as usize;
     let dwu = dw as usize;
@@ -1676,7 +919,84 @@ pub fn render_ovi_aurora_prescaled_handle(
         }
     }
 
-    image::Handle::from_rgba(dw, dh, dst)
+    dst
+}
+
+/// Writes a wallpaper frame for the compositor (see `winos-dwm` `load_wallpaper_file`):
+/// `WILIWP01`, width/height as u32 LE, then XRGB pixels as u32 LE. Atomic via rename.
+pub fn publish_wallpaper_rgba(path: &std::path::Path, w: u32, h: u32, rgba: &[u8]) {
+    let n = (w as usize) * (h as usize);
+    if rgba.len() < n * 4 {
+        return;
+    }
+    let mut out = Vec::with_capacity(16 + n * 4);
+    out.extend_from_slice(b"WILIWP01");
+    out.extend_from_slice(&w.to_le_bytes());
+    out.extend_from_slice(&h.to_le_bytes());
+    for px in rgba[..n * 4].chunks_exact(4) {
+        out.extend_from_slice(&[px[2], px[1], px[0], 0xFF]);
+    }
+    let tmp = path.with_extension("tmp");
+    if std::fs::write(&tmp, &out).is_ok() {
+        let _ = std::fs::rename(&tmp, path);
+    }
+}
+
+/// Decodes a user image and fits it to `(vw, vh)` like the wallpaper `fit` setting does,
+/// filling uncovered areas with `backdrop` (RGB). Returns RGBA at exactly `vw x vh`.
+pub fn fit_image_to_screen(
+    path: &std::path::Path,
+    fit: WallpaperFit,
+    vw: u32,
+    vh: u32,
+    backdrop: [u8; 3],
+) -> Option<Vec<u8>> {
+    let img = ::image::open(path).ok()?.to_rgba8();
+    let (iw, ih) = img.dimensions();
+    if iw == 0 || ih == 0 || vw == 0 || vh == 0 {
+        return None;
+    }
+    let (sw, sh) = match fit {
+        WallpaperFit::Cover => {
+            let k = (vw as f32 / iw as f32).max(vh as f32 / ih as f32);
+            ((iw as f32 * k).ceil() as u32, (ih as f32 * k).ceil() as u32)
+        }
+        WallpaperFit::Contain => {
+            let k = (vw as f32 / iw as f32).min(vh as f32 / ih as f32);
+            ((iw as f32 * k).round().max(1.0) as u32, (ih as f32 * k).round().max(1.0) as u32)
+        }
+        WallpaperFit::Center => (iw, ih),
+    };
+    let scaled = if (sw, sh) == (iw, ih) {
+        img
+    } else {
+        ::image::imageops::resize(&img, sw, sh, ::image::imageops::FilterType::Triangle)
+    };
+    let mut out = vec![0u8; (vw as usize) * (vh as usize) * 4];
+    for px in out.chunks_exact_mut(4) {
+        px.copy_from_slice(&[backdrop[0], backdrop[1], backdrop[2], 255]);
+    }
+    let ox = (vw as i64 - sw as i64) / 2;
+    let oy = (vh as i64 - sh as i64) / 2;
+    for y in 0..vh as i64 {
+        let sy = y - oy;
+        if sy < 0 || sy >= sh as i64 {
+            continue;
+        }
+        for x in 0..vw as i64 {
+            let sx = x - ox;
+            if sx < 0 || sx >= sw as i64 {
+                continue;
+            }
+            let p = scaled.get_pixel(sx as u32, sy as u32).0;
+            let a = p[3] as u32;
+            let di = ((y as usize) * vw as usize + x as usize) * 4;
+            for c in 0..3 {
+                out[di + c] = ((p[c] as u32 * a + backdrop[c] as u32 * (255 - a)) / 255) as u8;
+            }
+        }
+    }
+    Some(out)
 }
 
 #[inline]
@@ -1755,6 +1075,111 @@ fn ovi_smoothstep(e0: f32, e1: f32, x: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
+/// Layered concentric translucent circles with fine Gaussian stepping producing a
+/// seamless, zero-banding radial bloom in `tiny-skia`.
+fn draw_soft_glow(frame: &mut Frame, center: Point, radius: f32, color: Color, rings: usize) {
+    if radius <= 1.0 || color.a <= 0.002 {
+        return;
+    }
+    // Use fine radial steps so individual circle boundaries stay below 1/255 visibility
+    let n = (rings * 3).clamp(8, 22);
+    let step_scale = 2.65 / (n as f32);
+    for i in 0..n {
+        let u = (i as f32 + 0.5) / (n as f32); // 0 = center, 1 = outer edge
+        let r = radius * (0.10 + 0.90 * u);
+        // Smooth bell-shaped derivative falloff: ultra-soft outer feather, rich core
+        let falloff = (1.0 - u * u).powi(2);
+        let ring_a = (color.a * falloff * step_scale).clamp(0.0, 0.22);
+        if ring_a > 0.0015 {
+            frame.fill(&Path::circle(center, r), with_alpha(color, ring_a));
+        }
+    }
+}
+
+/// Subtle top & bottom gradient scrims so white text in topbar/lock clock is always crisp.
+fn draw_edge_vignette(frame: &mut Frame, w: f32, h: f32, m: f32, dark: bool, preview: bool) {
+    if preview {
+        return;
+    }
+    let edge_col = if dark {
+        rgb(2, 5, 14)
+    } else {
+        lerp_color(rgb(20, 32, 64), rgb(8, 14, 32), m)
+    };
+    let top_a = if dark {
+        lerp(0.28, 0.42, m)
+    } else {
+        lerp(0.06, 0.32, m)
+    };
+    let bot_a = if dark {
+        lerp(0.32, 0.48, m)
+    } else {
+        lerp(0.08, 0.38, m)
+    };
+
+    let top_grad = gradient::Linear::new(Point::new(0.0, 0.0), Point::new(0.0, h * 0.24))
+        .add_stop(0.0, with_alpha(edge_col, top_a))
+        .add_stop(1.0, with_alpha(edge_col, 0.0));
+    frame.fill_rectangle(Point::ORIGIN, Size::new(w, h * 0.24), top_grad);
+
+    let bot_y = h * 0.72;
+    let bot_grad = gradient::Linear::new(Point::new(0.0, bot_y), Point::new(0.0, h))
+        .add_stop(0.0, with_alpha(edge_col, 0.0))
+        .add_stop(1.0, with_alpha(edge_col, bot_a));
+    frame.fill_rectangle(Point::new(0.0, bot_y), Size::new(w, h - bot_y), bot_grad);
+}
+
+/// Expanding translucent caustic wave + soft glow aura during Lock -> Desktop unlock.
+fn draw_unlock_ripple(
+    frame: &mut Frame,
+    w: f32,
+    h: f32,
+    pulse: f32,
+    accent: Color,
+    dark: bool,
+) {
+    let e = smootherstep(pulse);
+    let fade = (1.0 - e).powf(1.35);
+    let cx = w * 0.5;
+    let cy = h * 0.54;
+    let max_r = w.hypot(h) * 0.52;
+    let r = lerp(42.0, max_r, e);
+
+    // Expanding soft aura behind the shockwave
+    draw_soft_glow(
+        frame,
+        Point::new(cx, cy),
+        lerp(90.0, max_r * 0.65, e),
+        with_alpha(accent, fade * if dark { 0.26 } else { 0.18 }),
+        5,
+    );
+
+    // Primary luminous outer ring + delicate trailing inner ring
+    let outer = Path::circle(Point::new(cx, cy), r);
+    frame.stroke(
+        &outer,
+        Stroke::default()
+            .with_width(lerp(18.0, 4.0, e))
+            .with_color(with_alpha(accent, fade * 0.28)),
+    );
+    frame.stroke(
+        &outer,
+        Stroke::default()
+            .with_width(lerp(3.5, 1.0, e))
+            .with_color(with_alpha(Color::WHITE, fade * 0.55)),
+    );
+
+    if r > 65.0 {
+        let inner = Path::circle(Point::new(cx, cy), r * 0.82);
+        frame.stroke(
+            &inner,
+            Stroke::default()
+                .with_width(lerp(8.0, 1.5, e))
+                .with_color(with_alpha(Color::WHITE, fade * 0.22)),
+        );
+    }
+}
+
 /// Overlay canvas rendered above custom user image wallpapers to deliver smooth
 /// Lock Screen cinematic atmosphere, edge contrast vignette, and unlock light ripple.
 #[derive(Debug, Clone, Copy)]
@@ -1823,9 +1248,9 @@ mod tests {
             assert!(!wp.subtitle().is_empty());
         }
         assert_eq!(LiveWallpaper::from_key("unknown"), LiveWallpaper::OviAurora);
-        assert_eq!(LiveWallpaper::from_key("silk"), LiveWallpaper::SilkWaves);
-        assert_eq!(LiveWallpaper::from_key("AURORA"), LiveWallpaper::PolarAurora);
-        assert_eq!(LiveWallpaper::from_key("nebula"), LiveWallpaper::CosmicNebula);
+        assert_eq!(LiveWallpaper::from_key("dunes"), LiveWallpaper::Dunes);
+        assert_eq!(LiveWallpaper::from_key("silk"), LiveWallpaper::OviAurora);
+        assert_eq!(LiveWallpaper::from_key("horizon"), LiveWallpaper::Horizon);
 
         for fit in WallpaperFit::ALL {
             assert_eq!(WallpaperFit::from_key(fit.as_key()), fit);
@@ -1858,6 +1283,29 @@ mod tests {
             let v = smootherstep(step as f32 / 100.0);
             assert!(v >= prev, "smootherstep must be monotonic: {v} < {prev}");
             prev = v;
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn dump_live_wallpaper_previews() {
+        let dir = std::env::var("WP_DUMP").unwrap_or_else(|_| "/tmp".into());
+        for (kind, dark, lock) in [
+            (LiveWallpaper::Bloom, true, 0.0),
+            (LiveWallpaper::Dunes, true, 0.0),
+            (LiveWallpaper::Horizon, true, 0.0),
+            (LiveWallpaper::Bloom, false, 0.0),
+            (LiveWallpaper::Dunes, false, 0.0),
+            (LiveWallpaper::Horizon, false, 0.0),
+            (LiveWallpaper::Dunes, true, 1.0),
+        ] {
+            let (w, h, px) = render_live_prescaled_rgba(kind, 360, 225, 960, 600, 37.0, 0.0, lock, 0.0, 0.9, dark);
+            let name = format!("{dir}/wp_{}_{}_{}.png", kind.as_key(), if dark { "dark" } else { "light" }, lock as u32);
+            let f = std::fs::File::create(&name).unwrap();
+            let mut enc = png::Encoder::new(std::io::BufWriter::new(f), w, h);
+            enc.set_color(png::ColorType::Rgba);
+            enc.set_depth(png::BitDepth::Eight);
+            enc.write_header().unwrap().write_image_data(&px).unwrap();
         }
     }
 }

@@ -4999,6 +4999,7 @@ dependencies = [
  "wayland-client",
  "wayland-protocols",
  "wayland-server",
+ "xkbcommon-dl",
 ]
 
 [[package]]
@@ -5068,10 +5069,12 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "iced",
+ "image",
  "libc",
  "png 0.18.1",
  "tempfile",
  "winos-compat",
+ "winos-dwm",
  "winos-exec",
  "winos-firewall",
  "winos-nt",

@@ -163,6 +163,7 @@ fn run_cli_install(args: &[String]) -> ExitCode {
         gaming_profile: true,
         auto_login,
         password_hash,
+        password_plain: password.clone(),
         manual: None,
     };
 
@@ -581,10 +582,11 @@ impl InstallerApp {
             Accent::Coral => "Coral",
         }
         .to_string();
-        let password_hash = match auth::validate_installer_password(&self.password, &self.password_confirm) {
-            Ok(Some(pw)) => auth::hash_password(&pw),
-            _ => String::new(),
-        };
+        let (password_hash, password_plain) =
+            match auth::validate_installer_password(&self.password, &self.password_confirm) {
+                Ok(Some(pw)) => (auth::hash_password(&pw), pw),
+                _ => (String::new(), String::new()),
+            };
         InstallPlan {
             disks,
             raid_level: level,
@@ -606,6 +608,7 @@ impl InstallerApp {
             gaming_profile: self.gaming_profile,
             auto_login: self.auto_login,
             password_hash,
+            password_plain,
             manual,
         }
     }

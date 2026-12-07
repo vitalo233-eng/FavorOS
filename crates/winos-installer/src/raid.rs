@@ -286,6 +286,8 @@ pub struct InstallPlan {
     pub auto_login: bool,
     /// Salted SHA-256 hash (`winos-sha256:<salt>:<digest>`) or empty when no password is set.
     pub password_hash: String,
+    /// Пароль в открытом виде — только чтобы при установке получить хеш для входа в Linux/SSH.
+    pub password_plain: String,
     /// Ручная разметка (если выбрана) — тогда `disks` содержит один диск.
     pub manual: Option<crate::manual::ManualLayout>,
 }
@@ -395,7 +397,8 @@ impl InstallPlan {
              theme = \"{}\"\n\
              profile = \"{}\"\n\
              auto_login = {}\n\
-             password_hash = \"{}\"\n\n\
+             password_hash = \"{}\"\n\
+             linux_password_hash = \"{}\"\n\n\
              [storage]\n\
              raid_level = \"{}\"\n\
              target_volume = \"{}\"\n\
@@ -410,6 +413,7 @@ impl InstallPlan {
             if self.gaming_profile { "gaming" } else { "balanced" },
             self.auto_login,
             self.password_hash.replace('"', ""),
+            crate::auth::linux_crypt(&self.password_plain).unwrap_or_default(),
             self.raid_level.title_ru(),
             self.target_volume_device(),
             raid_uuid.unwrap_or(""),
@@ -497,6 +501,7 @@ mod tests {
             gaming_profile: true,
             auto_login: false,
             password_hash: "winos-sha256:0123456789abcdef:deadbeef".into(),
+            password_plain: String::new(),
             manual: None,
         };
         assert_eq!(plan.esp_partitions(), vec!["/dev/nvme0n1p1", "/dev/nvme1n1p1"]);

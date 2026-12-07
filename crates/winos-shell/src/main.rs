@@ -3,6 +3,7 @@ mod charts;
 mod explorer;
 mod hardware;
 mod icons;
+mod missioncenter;
 mod remote;
 mod settings;
 mod store;
@@ -14,6 +15,7 @@ mod wallpaper;
 mod wireless;
 
 use calendar::{build_month_calendar, next_month, prev_month};
+use missioncenter::{launch_mission_center, sync_missioncenter_theme};
 use remote::{
     add_ssh_authorized_key, apply_rdp_service, apply_ssh_service, apply_vnc_service,
     launch_firewall_app, probe_remote_runtime, remove_ssh_authorized_key, sync_all_remote_firewall,
@@ -171,7 +173,9 @@ use settings::{
     SystemHardwareReport, TopbarClockPos, TopbarMode,
 };
 use icons::{SettingsBadgeKind, AVATAR_NAMES};
-use terminal::{execute_shell_command, CommandExecResult, TerminalEntry, QUICK_COMMANDS};
+use terminal::{
+    execute_shell_command, launch_wezterm, CommandExecResult, TerminalEntry, QUICK_COMMANDS,
+};
 use updater::{
     cancel_pending_update, cancel_rollback_previous, check_github_updates,
     download_and_stage_update, inspect_update_disk_state, read_installed_version, read_update_repo,
@@ -180,6 +184,7 @@ use updater::{
 };
 use wallpaper::{
     render_ovi_aurora_handle, render_ovi_aurora_prescaled_handle, smootherstep,
+    render_live_prescaled_rgba, render_live_rgba, publish_wallpaper_rgba, fit_image_to_screen,
     CustomWallpaperOverlayCanvas, LiveWallpaper, LiveWallpaperCanvas, WallpaperFit,
 };
 use wireless::{
@@ -201,6 +206,13 @@ use winos_sysroot::WinSysroot;
 use winos_volumed::{discover_drives, WindowsDrive};
 
 fn main() -> iced::Result {
+    if std::env::var_os("WILI_PROFILE").is_some() {
+        // Let a profiler attach without root (Yama ptrace_scope=1).
+        unsafe {
+            libc::prctl(libc::PR_SET_PTRACER, libc::PR_SET_PTRACER_ANY, 0, 0, 0);
+        }
+    }
+    sampler::start_if_requested();
     let standalone = std::env::var("WINOS_DESKTOP_SESSION").as_deref() == Ok("1");
     let win_size = if standalone {
         (1280.0, 800.0)
@@ -210,6 +222,15 @@ fn main() -> iced::Result {
     iced::application(WinOsShell::boot, WinOsShell::update, WinOsShell::view)
         .title(|_: &WinOsShell| "WiLi OS".to_string())
         .theme(WinOsShell::theme)
+        .style(|_state: &WinOsShell, theme: &Theme| iced::theme::Style {
+            // Transparent where nothing is drawn: the compositor shows the wallpaper there.
+            background_color: if std::env::var_os("WILI_DWM_WALLPAPER").is_some() {
+                Color::TRANSPARENT
+            } else {
+                theme.palette().background
+            },
+            text_color: theme.palette().text,
+        })
         .subscription(WinOsShell::subscription)
         .decorations(!standalone)
         .window_size(win_size)
@@ -437,6 +458,25 @@ enum Message {
     ToggleTheme,
     SetAccent(AccentPreset),
     ToggleLayout,
+    /// Command line from the compositor (global shortcuts, layout changes).
+    DwmCommand(String),
+    ToggleOverview,
+    ScreenshotDone(Result<String, String>),
+    OverviewPick(WindowKind),
+    OverviewHover(Option<WindowKind>),
+    KbAddLayout(String),
+    KbRemoveLayout(usize),
+    KbMoveLayout(usize, bool),
+    KbSetSwitch(&'static str),
+    KbSetCaps(&'static str),
+    ShortcutCapture(&'static str),
+    ShortcutCancelCapture,
+    ShortcutClear(&'static str),
+    ShortcutsReset,
+    DisplayPickRes(u32, u32),
+    DisplayPickMode(u32, u32, u32),
+    DisplayKeep,
+    DisplayRevert,
     VolumeChanged(f32),
     ToggleMute,
     BrightnessChanged(f32),
@@ -661,6 +701,22 @@ struct WinOsShell {
     dark_mode: bool,
     accent: AccentPreset,
     layout_ru: bool,
+    /// Keyboard layout codes in switching order and the active one (from the compositor).
+    kb_layouts: Vec<String>,
+    kb_active: usize,
+    overview_open: bool,
+    /// 0 = normal desktop, 1 = windows laid out in the overview grid.
+    overview_t: f32,
+    overview_hover: Option<WindowKind>,
+    input_cfg: winos_dwm::keyboard::InputConfig,
+    shortcuts: winos_dwm::shortcuts::Shortcuts,
+    /// Action whose shortcut is being recorded in Settings.
+    shortcut_capture: Option<&'static str>,
+    /// Monitor modes published by the compositor: (w, h, hz, current, preferred).
+    display_modes: Vec<(u32, u32, u32, bool, bool)>,
+    display_sel_res: Option<(u32, u32)>,
+    /// New mode awaiting confirmation: previous display.conf text and revert deadline.
+    display_pending: Option<(String, Instant)>,
     locked: bool,
 
     // Live wallpaper, OVI Aurora shader & smooth Lock <-> Desktop morph state
@@ -679,6 +735,10 @@ struct WinOsShell {
     /// Cached rendered OVI Aurora frame & Settings preview thumbnail
     ovi_frame_handle: image::Handle,
     ovi_is_prescaled: bool,
+    /// Set in the desktop session: the compositor draws the wallpaper from this file.
+    wp_publish: Option<PathBuf>,
+    /// Last published wallpaper state (custom path, fit, size, dark) to avoid redundant work.
+    wp_key: String,
     ovi_preview_handle: image::Handle,
     /// User-selected custom image wallpaper state + built-in WiLi OS file browser
     custom_wallpaper_handle: Option<image::Handle>,
@@ -961,20 +1021,20 @@ impl WinOsShell {
                 Vec::new()
             }
             "desktop_ps" | "desktop_silk" => {
-                sys_settings.wallpaper = LiveWallpaper::SilkWaves;
+                sys_settings.wallpaper = LiveWallpaper::Bloom;
                 sys_settings.custom_wallpaper_path.clear();
                 init_wallpaper_time = 3.4;
                 Vec::new()
             }
             "lock_ps" | "lock_silk" => {
-                sys_settings.wallpaper = LiveWallpaper::SilkWaves;
+                sys_settings.wallpaper = LiveWallpaper::Bloom;
                 sys_settings.custom_wallpaper_path.clear();
                 init_wallpaper_time = 3.4;
                 locked = true;
                 Vec::new()
             }
             "morph_ps" | "morph_silk" => {
-                sys_settings.wallpaper = LiveWallpaper::SilkWaves;
+                sys_settings.wallpaper = LiveWallpaper::Bloom;
                 sys_settings.custom_wallpaper_path.clear();
                 init_wallpaper_time = 3.8;
                 locked = false;
@@ -983,26 +1043,26 @@ impl WinOsShell {
                 Vec::new()
             }
             "desktop_aurora" => {
-                sys_settings.wallpaper = LiveWallpaper::PolarAurora;
+                sys_settings.wallpaper = LiveWallpaper::Dunes;
                 sys_settings.custom_wallpaper_path.clear();
                 init_wallpaper_time = 4.2;
                 Vec::new()
             }
             "lock_aurora" => {
-                sys_settings.wallpaper = LiveWallpaper::PolarAurora;
+                sys_settings.wallpaper = LiveWallpaper::Dunes;
                 sys_settings.custom_wallpaper_path.clear();
                 init_wallpaper_time = 4.2;
                 locked = true;
                 Vec::new()
             }
             "desktop_nebula" => {
-                sys_settings.wallpaper = LiveWallpaper::CosmicNebula;
+                sys_settings.wallpaper = LiveWallpaper::Horizon;
                 sys_settings.custom_wallpaper_path.clear();
                 init_wallpaper_time = 5.1;
                 Vec::new()
             }
             "lock_nebula" => {
-                sys_settings.wallpaper = LiveWallpaper::CosmicNebula;
+                sys_settings.wallpaper = LiveWallpaper::Horizon;
                 sys_settings.custom_wallpaper_path.clear();
                 init_wallpaper_time = 5.1;
                 locked = true;
@@ -1206,7 +1266,7 @@ impl WinOsShell {
         };
         let init_lock_progress = init_lock_progress_override.unwrap_or(if locked { 1.0 } else { 0.0 });
         let init_ovi_energy = 0.85 + 0.15 * init_lock_progress;
-        let prescale_init = gpu_accel.shell_software_renderer && !sys_settings.live_wallpaper;
+        let prescale_init = gpu_accel.shell_software_renderer;
         let ovi_frame_handle = if prescale_init {
             render_ovi_aurora_prescaled_handle(
                 360,
@@ -1296,6 +1356,7 @@ impl WinOsShell {
         let update_disk_state = inspect_update_disk_state(sysroot.root_dir());
         let remote_cfg = RemoteAccessConfig::load(sysroot.root_dir());
         let remote_runtime = probe_remote_runtime(sysroot.root_dir(), &remote_cfg);
+        let _ = sync_missioncenter_theme(sysroot.root_dir(), dark_mode, accent);
         let ssh_port_input = remote_cfg.ssh_port.to_string();
         let rdp_port_input = remote_cfg.rdp_port.to_string();
         let rdp_password_input = remote_cfg.rdp_password.clone();
@@ -1314,6 +1375,20 @@ impl WinOsShell {
             dark_mode,
             accent,
             layout_ru: true,
+            kb_layouts: winos_dwm::keyboard::InputConfig::load(&PathBuf::from(
+                std::env::var("WINOS_ROOT").unwrap_or_else(|_| "/var/lib/winos".into()),
+            ))
+            .layouts,
+            kb_active: 0,
+            overview_open: std::env::var_os("WILI_DEBUG_OVERVIEW").is_some(),
+            overview_t: 0.0,
+            overview_hover: None,
+            input_cfg: winos_dwm::keyboard::InputConfig::load(&shell_winos_root()),
+            shortcuts: winos_dwm::shortcuts::Shortcuts::load(&shell_winos_root()),
+            shortcut_capture: None,
+            display_modes: Vec::new(),
+            display_sel_res: None,
+            display_pending: None,
             locked,
             gpu_accel,
             wallpaper_time: init_wallpaper_time,
@@ -1324,6 +1399,10 @@ impl WinOsShell {
             lock_shake: 0.0,
             ovi_frame_handle,
             ovi_is_prescaled: prescale_init,
+            wp_publish: std::env::var_os("WILI_DWM_WALLPAPER")
+                .filter(|_| prescale_init)
+                .map(PathBuf::from),
+            wp_key: String::new(),
             ovi_preview_handle,
             custom_wallpaper_handle,
             custom_wallpaper_input,
@@ -1474,12 +1553,32 @@ impl WinOsShell {
     }
 
     fn refresh_ovi_frame(&mut self) {
-        let animating = self.needs_high_fps_frames() || self.should_animate_live_wallpaper();
         let energy = 0.85 + 0.15 * self.lock_progress + 0.25 * (if self.ovi_burst > 0.001 { 1.0 - self.ovi_burst } else { 0.0 });
-        if self.gpu_accel.shell_software_renderer && !animating {
-            // Pre-scale static OVI Aurora once to exact viewport resolution so `tiny-skia`
-            // performs 1:1 zero-resample SIMD blits during window dragging & dock hovers!
-            self.ovi_frame_handle = render_ovi_aurora_prescaled_handle(
+        if self.gpu_accel.shell_software_renderer {
+            // On the CPU renderer the wallpaper must match the screen 1:1: letting tiny-skia
+            // upscale a small frame costs a full-screen bilinear pass (hundreds of ms) on every
+            // redraw, which made the whole desktop run at 1-2 FPS.
+            if let Some(path) = self.wp_publish.clone() {
+                // The compositor shows the wallpaper; we only draw the UI on top of it.
+                let (w, h, px) = render_live_prescaled_rgba(
+                    self.sys_settings.wallpaper,
+                    360,
+                    225,
+                    self.viewport.0.round().max(320.0) as u32,
+                    self.viewport.1.round().max(240.0) as u32,
+                    self.wallpaper_time,
+                    self.wallpaper_phase,
+                    self.lock_progress,
+                    self.ovi_burst,
+                    energy,
+                    self.dark_mode,
+                );
+                publish_wallpaper_rgba(&path, w, h, &px);
+                self.ovi_is_prescaled = true;
+                return;
+            }
+            let (w, h, px) = render_live_prescaled_rgba(
+                self.sys_settings.wallpaper,
                 360,
                 225,
                 self.viewport.0.round().max(320.0) as u32,
@@ -1491,6 +1590,7 @@ impl WinOsShell {
                 energy,
                 self.dark_mode,
             );
+            self.ovi_frame_handle = image::Handle::from_rgba(w, h, px);
             self.ovi_is_prescaled = true;
         } else {
             let (w, h) = if self.gpu_accel.shell_software_renderer {
@@ -1498,7 +1598,8 @@ impl WinOsShell {
             } else {
                 (360, 225)
             };
-            self.ovi_frame_handle = render_ovi_aurora_handle(
+            self.ovi_frame_handle = image::Handle::from_rgba(w, h, render_live_rgba(
+                self.sys_settings.wallpaper,
                 w,
                 h,
                 self.wallpaper_time,
@@ -1507,8 +1608,337 @@ impl WinOsShell {
                 self.ovi_burst,
                 energy,
                 self.dark_mode,
-            );
+            ));
             self.ovi_is_prescaled = false;
+        }
+    }
+
+    /// Keeps the compositor wallpaper in step with settings (custom image, fit, theme, size).
+    fn sync_published_wallpaper(&mut self) {
+        let Some(path) = self.wp_publish.clone() else {
+            return;
+        };
+        let custom = if self.custom_wallpaper_handle.is_some() {
+            self.sys_settings.custom_wallpaper_path.trim().to_string()
+        } else {
+            String::new()
+        };
+        let (vw, vh) = (
+            self.viewport.0.round().max(320.0) as u32,
+            self.viewport.1.round().max(240.0) as u32,
+        );
+        let key = format!(
+            "{custom}|{}|{vw}x{vh}|{}|{}",
+            self.sys_settings.wallpaper_fit.as_key(),
+            self.dark_mode,
+            self.sys_settings.wallpaper.as_key()
+        );
+        if key == self.wp_key {
+            return;
+        }
+        self.wp_key = key;
+        if !custom.is_empty() {
+            let fit = self.sys_settings.wallpaper_fit;
+            let backdrop = if self.dark_mode { [8, 13, 28] } else { [232, 238, 248] };
+            std::thread::spawn(move || {
+                if let Some(px) =
+                    fit_image_to_screen(std::path::Path::new(&custom), fit, vw, vh, backdrop)
+                {
+                    publish_wallpaper_rgba(&path, vw, vh, &px);
+                }
+            });
+        } else {
+            self.refresh_ovi_frame();
+        }
+    }
+
+    /// True when the compositor draws the current wallpaper and the shell stays transparent.
+    fn wallpaper_by_compositor(&self) -> bool {
+        self.wp_publish.is_some()
+    }
+
+    fn load_display_modes(&mut self) {
+        let raw = std::fs::read_to_string("/run/wili-display-modes").unwrap_or_default();
+        self.display_modes = raw
+            .lines()
+            .filter_map(|l| {
+                let mut it = l.split_whitespace();
+                let m = it.next()?;
+                let flags: Vec<&str> = it.collect();
+                let (res, hz) = m.split_once('@')?;
+                let (w, h) = res.split_once('x')?;
+                Some((
+                    w.parse().ok()?,
+                    h.parse().ok()?,
+                    hz.parse().ok()?,
+                    flags.contains(&"current"),
+                    flags.contains(&"preferred"),
+                ))
+            })
+            .collect();
+    }
+
+    fn save_input_cfg(&mut self) {
+        let path = winos_dwm::keyboard::InputConfig::path(&shell_winos_root());
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(&path, self.input_cfg.serialize());
+        if !dwm_ipc::available() {
+            return;
+        }
+        self.kb_layouts = self.input_cfg.layouts.clone();
+        self.kb_active = 0;
+    }
+
+    fn save_shortcuts(&mut self) {
+        let path = winos_dwm::shortcuts::Shortcuts::path(&shell_winos_root());
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(&path, self.shortcuts.serialize());
+        dwm_ipc::send("reload_shortcuts");
+    }
+
+    /// Records the next key combination for the shortcut being edited.
+    fn capture_shortcut_key(
+        &mut self,
+        physical: keyboard::key::Physical,
+        modifiers: keyboard::Modifiers,
+    ) -> Task<Message> {
+        let Some(action) = self.shortcut_capture else {
+            return Task::none();
+        };
+        let keyboard::key::Physical::Code(code) = physical else {
+            return Task::none();
+        };
+        let Some(evdev) = physical_to_evdev(code) else {
+            return Task::none(); // modifier alone or unsupported key: keep waiting
+        };
+        let plain = !modifiers.control() && !modifiers.alt() && !modifiers.shift() && !modifiers.logo();
+        if plain && evdev == 1 {
+            return self.update(Message::ShortcutCancelCapture); // Esc
+        }
+        if plain && evdev == 14 {
+            self.shortcuts.set(action, None); // Backspace disables
+        } else {
+            self.shortcuts.set(
+                action,
+                Some(winos_dwm::shortcuts::Combo {
+                    ctrl: modifiers.control(),
+                    alt: modifiers.alt(),
+                    shift: modifiers.shift(),
+                    sup: modifiers.logo(),
+                    key: evdev,
+                }),
+            );
+        }
+        self.shortcut_capture = None;
+        dwm_ipc::send("capture off");
+        self.save_shortcuts();
+        Task::none()
+    }
+
+    /// Short layout code for the top bar (EN / RU / UA ...).
+    fn layout_short_label(&self) -> String {
+        if !dwm_ipc::available() {
+            return if self.layout_ru { "RU".into() } else { "EN".into() };
+        }
+        let code = self
+            .kb_layouts
+            .get(self.kb_active)
+            .map(String::as_str)
+            .unwrap_or("us");
+        match code {
+            "us" | "gb" => "EN".into(),
+            "ua" => "UA".into(),
+            "by" => "BY".into(),
+            other => other.to_ascii_uppercase(),
+        }
+    }
+
+    /// Reads `/run/wili-input-state` written by the compositor.
+    fn refresh_layout_state(&mut self) {
+        let Ok(raw) = std::fs::read_to_string("/run/wili-input-state") else {
+            return;
+        };
+        for line in raw.lines() {
+            if let Some(v) = line.strip_prefix("layout=") {
+                self.kb_active = v.trim().parse().unwrap_or(0);
+            } else if let Some(v) = line.strip_prefix("names=") {
+                let names: Vec<String> = v.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect();
+                if !names.is_empty() {
+                    self.kb_layouts = names;
+                }
+            }
+        }
+    }
+
+    /// Applies a command sent by the compositor (global shortcut or state change).
+    fn handle_dwm_command(&mut self, cmd: &str) -> Task<Message> {
+        let mut parts = cmd.split_whitespace();
+        let head = parts.next().unwrap_or("");
+        let arg = parts.next();
+        if head == "layout" {
+            self.refresh_layout_state();
+            return Task::none();
+        }
+        if self.locked {
+            // Only hardware keys work on the lock screen.
+            return match head {
+                "vol_up" | "vol_down" | "vol_mute" | "bright_up" | "bright_down" => {
+                    self.handle_hardware_key(head)
+                }
+                "power" => self.update(Message::TogglePowerMenu),
+                _ => Task::none(),
+            };
+        }
+        let focused = self.focused_window_kind();
+        match head {
+            "overview" => return self.update(Message::ToggleOverview),
+            "launcher" => {
+                self.overview_open = false;
+                return self.update(Message::ToggleLauncher);
+            }
+            "explorer" => return self.update(Message::OpenOrFocusWindow(WindowKind::Explorer)),
+            "settings" => return self.update(Message::OpenOrFocusWindow(WindowKind::Settings)),
+            "terminal" => return self.update(Message::OpenOrFocusWindow(WindowKind::Terminal)),
+            "taskmgr" => return self.update(Message::OpenOrFocusWindow(WindowKind::TaskManager)),
+            "run" => return self.update(Message::OpenOrFocusWindow(WindowKind::RunDialog)),
+            "lock" => {
+                self.overview_open = false;
+                return self.update(Message::LockScreen);
+            }
+            "notifications" => return self.update(Message::ToggleControlCenter),
+            "power" | "sleep" => {
+                if head == "sleep" {
+                    return self.update(Message::SuspendSystem);
+                }
+                self.control_center_open = true;
+                self.power_menu_open = true;
+            }
+            "desktop" => {
+                // Toggle: minimize everything on this desktop, or bring it all back.
+                let here: Vec<usize> = self
+                    .windows
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, w)| w.workspace == self.current_workspace)
+                    .map(|(i, _)| i)
+                    .collect();
+                let any_open = here.iter().any(|&i| !self.windows[i].minimized);
+                for i in here {
+                    self.windows[i].minimized = any_open;
+                }
+            }
+            "switch_window" => {
+                let here: Vec<WindowKind> = self
+                    .windows
+                    .iter()
+                    .filter(|w| w.workspace == self.current_workspace)
+                    .map(|w| w.kind)
+                    .collect();
+                if here.len() > 1 {
+                    // Raise the window just below the top one (classic Alt+Tab toggle).
+                    let k = here[here.len() - 2];
+                    if let Some(w) = self.windows.iter_mut().find(|w| w.kind == k) {
+                        w.minimized = false;
+                    }
+                    self.bring_to_front(k);
+                } else if let Some(&k) = here.first() {
+                    if let Some(w) = self.windows.iter_mut().find(|w| w.kind == k) {
+                        w.minimized = false;
+                    }
+                }
+            }
+            "close" => {
+                if let Some(k) = focused {
+                    return self.update(Message::CloseWindow(k));
+                }
+            }
+            "maximize" => {
+                if let Some(k) = focused {
+                    return self.update(Message::SetWindowSnap(k, SnapMode::Maximized));
+                }
+            }
+            "restore" => {
+                if let Some(k) = focused {
+                    let snapped = self.windows.iter().any(|w| w.kind == k && w.snap != SnapMode::Floating);
+                    if snapped {
+                        if let Some(w) = self.windows.iter_mut().find(|w| w.kind == k) {
+                            w.snap = SnapMode::Floating;
+                        }
+                    } else {
+                        return self.update(Message::MinimizeWindow(k));
+                    }
+                }
+            }
+            "snap_left" => {
+                if let Some(k) = focused {
+                    return self.update(Message::SetWindowSnap(k, SnapMode::LeftHalf));
+                }
+            }
+            "snap_right" => {
+                if let Some(k) = focused {
+                    return self.update(Message::SetWindowSnap(k, SnapMode::RightHalf));
+                }
+            }
+            "move_ws_prev" | "move_ws_next" => {
+                if let Some(k) = focused {
+                    let ws = if head == "move_ws_prev" {
+                        self.current_workspace.saturating_sub(1)
+                    } else {
+                        (self.current_workspace + 1).min(WORKSPACES - 1)
+                    };
+                    if let Some(w) = self.windows.iter_mut().find(|w| w.kind == k) {
+                        w.workspace = ws;
+                    }
+                    return self.update(Message::SwitchWorkspace(ws));
+                }
+            }
+            "ws" => {
+                if let Some(n) = arg.and_then(|a| a.parse::<usize>().ok()) {
+                    // The compositor already switched; just follow it.
+                    self.current_workspace = n.min(WORKSPACES - 1);
+                    self.context_menu = None;
+                }
+            }
+            "screenshot_ready" => {
+                // The compositor dumped the full screen; store it as PNG in Pictures.
+                let src = arg.unwrap_or("/run/wili-screenshot.bgra").to_string();
+                let dir = self
+                    .sysroot
+                    .drive_c()
+                    .join("Users")
+                    .join(&self.user_name)
+                    .join("Pictures");
+                let name = format!("Снимок экрана {}.png", Local::now().format("%Y-%m-%d %H-%M-%S"));
+                let dest = dir.join(&name);
+                return Task::perform(
+                    async move { save_screen_dump_png(&src, &dir, &dest).map(|_| name) },
+                    Message::ScreenshotDone,
+                );
+            }
+            "vol_up" | "vol_down" | "vol_mute" | "bright_up" | "bright_down" => {
+                return self.handle_hardware_key(head);
+            }
+            _ => {}
+        }
+        Task::none()
+    }
+
+    fn handle_hardware_key(&mut self, key: &str) -> Task<Message> {
+        match key {
+            "vol_up" => self.update(Message::VolumeChanged((self.hw.volume_pct + 5.0).min(100.0))),
+            "vol_down" => self.update(Message::VolumeChanged((self.hw.volume_pct - 5.0).max(0.0))),
+            "vol_mute" => self.update(Message::ToggleMute),
+            "bright_up" => {
+                self.update(Message::BrightnessChanged((self.hw.brightness_pct + 5.0).min(100.0)))
+            }
+            "bright_down" => {
+                self.update(Message::BrightnessChanged((self.hw.brightness_pct - 5.0).max(5.0)))
+            }
+            _ => Task::none(),
         }
     }
 
@@ -1657,6 +2087,13 @@ impl WinOsShell {
         if self.capture_out.is_some() || self.freeze_morph_preview {
             return false;
         }
+        if std::env::var_os("WILI_FAKE_DRAG").is_some() {
+            return true;
+        }
+        let ov_target = if self.overview_open { 1.0 } else { 0.0 };
+        if (self.overview_t - ov_target).abs() > 0.001 {
+            return true;
+        }
         let lock_target = if self.locked { 1.0_f32 } else { 0.0_f32 };
         if (self.lock_progress - lock_target).abs() > 0.002 {
             return true;
@@ -1706,6 +2143,9 @@ impl WinOsShell {
         };
         subs.push(time::every(interval).map(|_| Message::Tick));
         subs.push(event::listen_with(filter_global_event));
+        if dwm_ipc::available() {
+            subs.push(Subscription::run(dwm_ipc::commands));
+        }
         if self.needs_high_fps_frames() {
             // Smooth VSync-paced transitions (lock/unlock morph, dock auto-hide & wave, popovers)
             subs.push(window::frames().map(Message::AnimFrame));
@@ -1750,6 +2190,7 @@ impl WinOsShell {
         self.sys_settings.accent = self.accent;
         self.sys_settings.user_name = self.user_name.clone();
         let _ = self.sys_settings.save(self.sysroot.root_dir());
+        let _ = sync_missioncenter_theme(self.sysroot.root_dir(), self.dark_mode, self.accent);
     }
 
     /// `C:\\Users\\<имя>\\<sub>`
@@ -1826,8 +2267,31 @@ impl WinOsShell {
             return Task::none();
         }
 
+        // Global shortcuts are intercepted by the compositor (see shortcuts.conf); the shell only
+        // keeps its own fallbacks when running without it (host preview).
+        let standalone_keys = !dwm_ipc::available();
+
+        // Ctrl+Shift+Esc -> Launch Mission Center (Windows Task Manager shortcut!)
+        if standalone_keys && key == Key::Named(Named::Escape) && modifiers.control() && modifiers.shift() {
+            return self.update(Message::OpenOrFocusWindow(WindowKind::TaskManager));
+        }
+
+        // Ctrl+Alt+T -> Launch WezTerm + Fish Terminal
+        if standalone_keys && modifiers.control() && modifiers.alt() {
+            if let Key::Character(ref ch) = key {
+                if ch.eq_ignore_ascii_case("t") {
+                    return self.update(Message::OpenOrFocusWindow(WindowKind::Terminal));
+                }
+            }
+        }
+
         // Escape dismisses overlays, menus, or inline rename
         if key == Key::Named(Named::Escape) {
+            if self.overview_open {
+                self.overview_open = false;
+                self.last_frame = None;
+                return Task::none();
+            }
             self.launcher_open = false;
             self.control_center_open = false;
             self.calendar_open = false;
@@ -1838,12 +2302,12 @@ impl WinOsShell {
         }
 
         // Alt+Space -> Spotlight Launcher
-        if modifiers.alt() && key == Key::Named(Named::Space) {
+        if standalone_keys && modifiers.alt() && key == Key::Named(Named::Space) {
             return self.update(Message::ToggleLauncher);
         }
 
         // Alt+Tab -> Cycle open windows on current workspace
-        if modifiers.alt() && key == Key::Named(Named::Tab) {
+        if standalone_keys && modifiers.alt() && key == Key::Named(Named::Tab) {
             let ws_kinds: Vec<WindowKind> = self
                 .windows
                 .iter()
@@ -1857,7 +2321,7 @@ impl WinOsShell {
         }
 
         // Alt+1 / Alt+2 / Alt+3 -> Switch Virtual Workspaces
-        if modifiers.alt() {
+        if standalone_keys && modifiers.alt() {
             if let Key::Character(ref ch) = key {
                 match ch.as_str() {
                     "1" => return self.update(Message::SwitchWorkspace(0)),
@@ -1896,7 +2360,7 @@ impl WinOsShell {
                     "w" if self.is_window_focused(WindowKind::Explorer) => {
                         return self.update(Message::CloseExplorerTab(self.active_explorer_tab));
                     }
-                    "l" => return self.update(Message::LockScreen),
+                    "l" if standalone_keys => return self.update(Message::LockScreen),
                     _ => {}
                 }
             }
@@ -1923,7 +2387,10 @@ impl WinOsShell {
     fn update(&mut self, message: Message) -> Task<Message> {
         // The global event filter drops most pointer moves; keep the position current anyway.
         self.cursor_pos = last_cursor_pos();
+        let t0 = Instant::now();
         let task = self.update_inner(message);
+        self.sync_published_wallpaper();
+        prof::note("update", t0);
         self.sync_cursor_busy_state();
         self.sync_event_filter();
         task
@@ -2009,6 +2476,9 @@ impl WinOsShell {
                 }
                 self.refresh_clock_labels();
                 self.hw.battery = hardware::read_battery();
+                if self.display_pending.as_ref().is_some_and(|(_, t)| Instant::now() >= *t) {
+                    return self.update(Message::DisplayRevert);
+                }
 
                 if self.is_window_open_here(WindowKind::TaskManager) {
                     self.snapshot = collect_system_snapshot();
@@ -2032,6 +2502,25 @@ impl WinOsShell {
                     .map(|prev| now.duration_since(prev).as_secs_f32().clamp(0.004, 0.10))
                     .unwrap_or(0.016);
                 self.last_frame = Some(now);
+
+                // Overview open/close animation (~260 ms).
+                let ov_target = if self.overview_open { 1.0 } else { 0.0 };
+                if self.overview_t < ov_target {
+                    self.overview_t = (self.overview_t + dt / 0.26).min(1.0);
+                } else if self.overview_t > ov_target {
+                    self.overview_t = (self.overview_t - dt / 0.22).max(0.0);
+                }
+
+                // Debug aid: WILI_FAKE_DRAG=1 swings the top window around like a mouse drag.
+                if std::env::var_os("WILI_FAKE_DRAG").is_some() {
+                    self.wallpaper_time += dt;
+                    let t = self.wallpaper_time;
+                    if let Some(w) = self.windows.last_mut() {
+                        w.snap = SnapMode::Floating;
+                        w.x = 300.0 + 250.0 * t.sin();
+                        w.y = 120.0 + 80.0 * (t * 0.7).cos();
+                    }
+                }
 
                 // Advance live wallpaper clock when visible (auto-pauses when covered by a window)
                 let wp_visible = !self.is_wallpaper_occluded();
@@ -2100,9 +2589,7 @@ impl WinOsShell {
                 }
 
                 if ovi_dirty {
-                    if self.sys_settings.wallpaper == LiveWallpaper::OviAurora
-                        && self.custom_wallpaper_handle.is_none()
-                        && wp_visible
+                    if self.custom_wallpaper_handle.is_none() && wp_visible
                     {
                         self.refresh_ovi_frame();
                     }
@@ -2157,8 +2644,6 @@ impl WinOsShell {
                         self.viewport = (size.width, size.height);
                         if changed
                             && self.gpu_accel.shell_software_renderer
-                            && !self.sys_settings.live_wallpaper
-                            && self.sys_settings.wallpaper == LiveWallpaper::OviAurora
                             && self.custom_wallpaper_handle.is_none()
                         {
                             self.refresh_ovi_frame();
@@ -2213,14 +2698,22 @@ impl WinOsShell {
                     self.dragging_window = None;
                     self.resizing_window = None;
                 }
+                Event::Keyboard(keyboard::Event::KeyPressed {
+                    physical_key,
+                    modifiers,
+                    ..
+                }) if self.shortcut_capture.is_some() => {
+                    return self.capture_shortcut_key(physical_key, modifiers);
+                }
                 Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) => {
                     return self.handle_keyboard(key, modifiers);
                 }
                 _ => {}
             },
             Message::SwitchWorkspace(ws) => {
-                self.current_workspace = ws.min(2);
+                self.current_workspace = ws.min(WORKSPACES - 1);
                 self.context_menu = None;
+                dwm_ipc::send(&format!("workspace {}", self.current_workspace));
             }
             Message::LockScreen => {
                 let use_shader_burst =
@@ -2330,7 +2823,123 @@ impl WinOsShell {
                 self.accent = preset;
                 self.persist_settings();
             }
-            Message::ToggleLayout => self.layout_ru = !self.layout_ru,
+            Message::ToggleLayout => {
+                if dwm_ipc::available() {
+                    dwm_ipc::send("layout_next");
+                } else {
+                    self.layout_ru = !self.layout_ru;
+                }
+            }
+            Message::DwmCommand(cmd) => return self.handle_dwm_command(&cmd),
+            Message::ToggleOverview => {
+                if self.locked {
+                    return Task::none();
+                }
+                self.overview_open = !self.overview_open;
+                self.overview_hover = None;
+                self.launcher_open = false;
+                self.control_center_open = false;
+                self.calendar_open = false;
+                self.context_menu = None;
+                self.last_frame = None;
+            }
+            Message::OverviewPick(kind) => {
+                self.overview_open = false;
+                self.overview_hover = None;
+                self.last_frame = None;
+                self.bring_to_front(kind);
+            }
+            Message::OverviewHover(kind) => self.overview_hover = kind,
+            Message::KbAddLayout(code) => {
+                if !self.input_cfg.layouts.contains(&code) && self.input_cfg.layouts.len() < 4 {
+                    self.input_cfg.layouts.push(code);
+                    self.input_cfg.variants.push(String::new());
+                    self.save_input_cfg();
+                }
+            }
+            Message::KbRemoveLayout(i) => {
+                if self.input_cfg.layouts.len() > 1 && i < self.input_cfg.layouts.len() {
+                    self.input_cfg.layouts.remove(i);
+                    if i < self.input_cfg.variants.len() {
+                        self.input_cfg.variants.remove(i);
+                    }
+                    self.save_input_cfg();
+                }
+            }
+            Message::KbMoveLayout(i, up) => {
+                let j = if up { i.checked_sub(1) } else { Some(i + 1) };
+                if let Some(j) = j.filter(|&j| j < self.input_cfg.layouts.len()) {
+                    self.input_cfg.layouts.swap(i, j);
+                    self.input_cfg.variants.resize(self.input_cfg.layouts.len(), String::new());
+                    self.input_cfg.variants.swap(i, j);
+                    self.save_input_cfg();
+                }
+            }
+            Message::KbSetSwitch(v) => {
+                self.input_cfg.switch = v.to_string();
+                self.save_input_cfg();
+            }
+            Message::KbSetCaps(v) => {
+                self.input_cfg.caps = v.to_string();
+                self.save_input_cfg();
+            }
+            Message::ShortcutCapture(action) => {
+                self.shortcut_capture = Some(action);
+                dwm_ipc::send("capture on");
+            }
+            Message::ShortcutCancelCapture => {
+                self.shortcut_capture = None;
+                dwm_ipc::send("capture off");
+            }
+            Message::ShortcutClear(action) => {
+                self.shortcuts.set(action, None);
+                self.save_shortcuts();
+            }
+            Message::DisplayPickRes(w, h) => self.display_sel_res = Some((w, h)),
+            Message::DisplayPickMode(w, h, hz) => {
+                let path = shell_winos_root().join("system").join("display.conf");
+                let prev = std::fs::read_to_string(&path).unwrap_or_default();
+                if let Some(dir) = path.parent() {
+                    let _ = std::fs::create_dir_all(dir);
+                }
+                let _ = std::fs::write(&path, format!("mode = {w}x{h}@{hz}\n"));
+                if self.display_pending.is_none() {
+                    self.display_pending = Some((prev, Instant::now() + Duration::from_secs(15)));
+                }
+                self.display_sel_res = Some((w, h));
+                // The compositor re-publishes the mode list after switching.
+                return Task::perform(
+                    async { std::thread::sleep(Duration::from_millis(900)) },
+                    |_| Message::SetSettingsTab(SettingsTab::Display),
+                );
+            }
+            Message::DisplayKeep => self.display_pending = None,
+            Message::DisplayRevert => {
+                if let Some((prev, _)) = self.display_pending.take() {
+                    let path = shell_winos_root().join("system").join("display.conf");
+                    if prev.trim().is_empty() {
+                        let _ = std::fs::write(&path, "# monitor default\n");
+                    } else {
+                        let _ = std::fs::write(&path, prev);
+                    }
+                    self.display_sel_res = None;
+                    return Task::perform(
+                        async { std::thread::sleep(Duration::from_millis(900)) },
+                        |_| Message::SetSettingsTab(SettingsTab::Display),
+                    );
+                }
+            }
+            Message::ShortcutsReset => {
+                self.shortcuts = winos_dwm::shortcuts::Shortcuts::default();
+                self.save_shortcuts();
+            }
+            Message::ScreenshotDone(res) => match res {
+                Ok(name) => self.push_notification(
+                    "Снимок экрана сохранён".to_string(),
+                    format!("Изображения \\ {name}"),
+                ),
+                Err(e) => self.push_notification("Не удалось сохранить снимок".to_string(), e),
+            },
             Message::VolumeChanged(v) => {
                 self.hw.volume_pct = v;
                 self.hw.muted = false;
@@ -2350,6 +2959,32 @@ impl WinOsShell {
                 self.control_center_open = false;
                 self.calendar_open = false;
                 self.context_menu = None;
+                if kind == WindowKind::Terminal {
+                    match launch_wezterm(None, Some(&self.term_cwd)) {
+                        Ok(msg) => {
+                            self.push_notification("WezTerm • Fish".to_string(), msg);
+                            return Task::none();
+                        }
+                        Err(_) => {
+                            // Graceful fallback to built-in terminal when wezterm-gui is absent
+                        }
+                    }
+                }
+                if kind == WindowKind::TaskManager {
+                    match launch_mission_center(
+                        self.sysroot.root_dir(),
+                        self.dark_mode,
+                        self.accent,
+                    ) {
+                        Ok(msg) => {
+                            self.push_notification("Mission Center".to_string(), msg);
+                            return Task::none();
+                        }
+                        Err(_) => {
+                            // Graceful fallback to built-in task manager when Mission Center is absent
+                        }
+                    }
+                }
                 if self.is_window_focused(kind) {
                     if let Some(w) = self.windows.iter_mut().find(|w| w.kind == kind) {
                         w.minimized = true;
@@ -2780,6 +3415,9 @@ impl WinOsShell {
             }
             Message::SetSettingsTab(tab) => {
                 self.settings_tab = tab;
+                if tab == SettingsTab::Display {
+                    self.load_display_modes();
+                }
                 if matches!(tab, SettingsTab::Network | SettingsTab::Bluetooth) && !self.wireless_busy {
                     self.wireless_busy = true;
                     self.remote_runtime =
@@ -2824,6 +3462,9 @@ impl WinOsShell {
                 self.control_center_open = false;
                 self.launcher_open = false;
                 self.settings_tab = tab;
+                if tab == SettingsTab::Display {
+                    self.load_display_modes();
+                }
                 self.sys_report = SystemHardwareReport::probe();
                 self.bring_to_front(WindowKind::Settings);
                 if matches!(tab, SettingsTab::Network | SettingsTab::Bluetooth) && !self.wireless_busy {
@@ -2881,8 +3522,8 @@ impl WinOsShell {
                 self.custom_wallpaper_handle = None;
                 self.custom_wallpaper_input.clear();
                 self.last_frame = None;
+                self.refresh_ovi_frame();
                 if wp == LiveWallpaper::OviAurora {
-                    self.refresh_ovi_frame();
                     self.refresh_ovi_preview();
                 }
                 self.persist_settings();
@@ -2895,9 +3536,7 @@ impl WinOsShell {
                 self.sys_settings.live_wallpaper = !self.sys_settings.live_wallpaper;
                 self.sys_settings.live_wallpaper_explicit = true;
                 self.last_frame = None;
-                if self.sys_settings.wallpaper == LiveWallpaper::OviAurora
-                    && self.custom_wallpaper_handle.is_none()
-                {
+                if self.custom_wallpaper_handle.is_none() {
                     self.refresh_ovi_frame();
                 }
                 self.persist_settings();
@@ -3147,6 +3786,10 @@ impl WinOsShell {
                 Err(err) => self.push_notification("Ошибка питания".to_string(), err),
             },
             Message::SettingsOpenTerminalDoctor => {
+                if let Ok(msg) = launch_wezterm(Some("winos doctor"), Some(&self.term_cwd)) {
+                    self.push_notification("Диагностика WiLi OS".to_string(), msg);
+                    return Task::none();
+                }
                 self.bring_to_front(WindowKind::Terminal);
                 if !self.term_running {
                     self.term_running = true;
@@ -3219,7 +3862,7 @@ impl WinOsShell {
                     self.sys_settings.auto_login,
                     &self.sys_settings.password_hash,
                 );
-                sync_standalone_linux_password(&raw_pw);
+                sync_standalone_linux_password(self.sysroot.root_dir(), &self.user_name, &raw_pw);
                 self.cur_password_input.clear();
                 self.new_password_input.clear();
                 self.confirm_password_input.clear();
@@ -4140,6 +4783,13 @@ impl WinOsShell {
     // ==================== VIEW ====================
 
     fn view(&self) -> Element<'_, Message> {
+        let t0 = Instant::now();
+        let el = self.view_inner();
+        prof::note("view", t0);
+        el
+    }
+
+    fn view_inner(&self) -> Element<'_, Message> {
         let p = self.palette();
         let lp = self.lock_progress.clamp(0.0, 1.0);
         let transitioning = lp > 0.002 && lp < 0.998;
@@ -4158,8 +4808,9 @@ impl WinOsShell {
             smootherstep((lp - 0.16) / 0.84)
         };
 
-        let wallpaper_layer: Element<'_, Message> =
-            if let Some(ref handle) = self.custom_wallpaper_handle {
+        let wallpaper_layer: Element<'_, Message> = if self.wallpaper_by_compositor() {
+                iced::widget::Space::new().width(Length::Fill).height(Length::Fill).into()
+            } else if let Some(ref handle) = self.custom_wallpaper_handle {
                 let backdrop_col = if self.dark_mode {
                     Color::from_rgb8(8, 13, 28)
                 } else {
@@ -4191,7 +4842,7 @@ impl WinOsShell {
                     .width(Length::Fill)
                     .height(Length::Fill)
                     .into()
-            } else if self.sys_settings.wallpaper == LiveWallpaper::OviAurora {
+            } else if self.sys_settings.wallpaper == LiveWallpaper::OviAurora || self.gpu_accel.shell_software_renderer {
                 image(self.ovi_frame_handle.clone())
                     .width(Length::Fill)
                     .height(Length::Fill)
@@ -4600,14 +5251,37 @@ impl WinOsShell {
             .filter(|w| !w.minimized && w.workspace == self.current_workspace)
             .collect();
 
-        if visible_windows.is_empty() {
+        let in_overview = self.overview_t > 0.001;
+        let ov = smootherstep(self.overview_t.clamp(0.0, 1.0));
+        if visible_windows.is_empty() && !in_overview {
             return self.view_clean_desktop(p);
         }
 
         let focused_kind = visible_windows.last().map(|w| w.kind);
-        let mut stack_layers: Vec<Element<'_, Message>> = Vec::with_capacity(visible_windows.len());
+        let mut stack_layers: Vec<Element<'_, Message>> = Vec::with_capacity(visible_windows.len() + 1);
+        if in_overview {
+            stack_layers.push(self.view_overview_chrome(p, ov, visible_windows.is_empty()));
+        }
 
-        for win in visible_windows {
+        // Overview grid (absolute screen coordinates).
+        let (vw, vh) = self.viewport;
+        let tb = self.sys_settings.topbar_height as f32;
+        let grid_top = tb + 168.0;
+        let grid_bottom = (vh - self.dock_reserved_thickness() - 12.0).max(grid_top + 160.0);
+        let grid_left = 56.0;
+        let grid_right = vw - 56.0;
+        let n = visible_windows.len().max(1);
+        let cols = match n {
+            1 => 1,
+            2..=4 => 2,
+            5 | 6 => 3,
+            _ => (n as f32).sqrt().ceil() as usize,
+        };
+        let rows = n.div_ceil(cols);
+        let cell_w = (grid_right - grid_left) / cols as f32;
+        let cell_h = (grid_bottom - grid_top) / rows as f32;
+
+        for (idx, win) in visible_windows.into_iter().enumerate() {
             let focused = Some(win.kind) == focused_kind;
             let content = match win.kind {
                 WindowKind::Explorer => self.view_explorer_window(p, win, focused),
@@ -4618,7 +5292,54 @@ impl WinOsShell {
                 WindowKind::Settings => self.view_settings_window(p, win, focused),
             };
 
-            let clickable = mouse_area(content).on_press(Message::FocusWindow(win.kind));
+            let clickable: Element<'_, Message> = if in_overview {
+                // Scale the live window into its grid cell; clicks pick it.
+                let (ew, eh) = self.estimated_window_size(win);
+                let row_i = idx / cols;
+                let col_i = idx % cols;
+                let in_row = if row_i + 1 == rows { n - row_i * cols } else { cols };
+                let row_off = (cols - in_row) as f32 * cell_w * 0.5;
+                let tcx = grid_left + row_off + cell_w * (col_i as f32 + 0.5);
+                let tcy = grid_top + cell_h * (row_i as f32 + 0.5);
+                let target = ((cell_w - 40.0) / ew).min((cell_h - 40.0) / eh).min(1.0);
+                let scale = 1.0 + (target - 1.0) * ov;
+                let hovered = self.overview_hover == Some(win.kind);
+                let accent = p.accent;
+                let kind = win.kind;
+                let picker = mouse_area(
+                    container(text(""))
+                        .width(Length::Fill)
+                        .height(Length::Fill)
+                        .style(move |_| container::Style {
+                            border: Border {
+                                color: if hovered {
+                                    Color { a: 0.95, ..accent }
+                                } else {
+                                    Color::TRANSPARENT
+                                },
+                                width: if hovered { 4.0 } else { 0.0 },
+                                radius: 14.0.into(),
+                            },
+                            ..Default::default()
+                        }),
+                )
+                .on_press(Message::OverviewPick(kind))
+                .on_enter(Message::OverviewHover(Some(kind)))
+                .on_exit(Message::OverviewHover(None));
+                iced::widget::float(stack![content, picker])
+                    .scale(scale)
+                    .translate(move |b, _| {
+                        let v = iced::Vector::new(
+                            (tcx - (b.x + b.width / 2.0)) * ov,
+                            (tcy - (b.y + b.height / 2.0)) * ov,
+                        );
+                        // `float` only transforms when the offset is non-zero.
+                        if v == iced::Vector::ZERO { iced::Vector::new(0.001, 0.0) } else { v }
+                    })
+                    .into()
+            } else {
+                mouse_area(content).on_press(Message::FocusWindow(win.kind)).into()
+            };
 
             let half_pad = (self.viewport.0 * 0.5 + 6.0).max(320.0);
             let positioned: Element<'_, Message> = match win.snap {
@@ -4668,6 +5389,130 @@ impl WinOsShell {
             .into()
     }
 
+    /// Approximate on-screen size of a window (for overview scaling and desktop thumbnails).
+    fn estimated_window_size(&self, win: &WindowInstance) -> (f32, f32) {
+        let (vw, vh) = self.viewport;
+        let full_h = (vh - self.sys_settings.topbar_height as f32 - self.dock_reserved_thickness()).max(300.0);
+        match win.snap {
+            SnapMode::Floating => (win.width.max(200.0), win.height.max(150.0)),
+            SnapMode::Maximized => ((vw - 24.0).max(300.0), full_h - 16.0),
+            SnapMode::LeftHalf | SnapMode::RightHalf => ((vw * 0.5 - 18.0).max(200.0), full_h - 18.0),
+        }
+    }
+
+    /// Dimmed backdrop with desktop thumbnails shown behind the overview grid.
+    fn view_overview_chrome(&self, p: GlassPalette, ov: f32, empty: bool) -> Element<'_, Message> {
+        let (vw, vh) = self.viewport;
+        let tw = 176.0_f32;
+        let th = (tw * vh / vw.max(1.0)).clamp(80.0, 130.0);
+        let k = tw / vw.max(1.0);
+        let mut strip = row![].spacing(18).align_y(Alignment::Start);
+        for ws in 0..WORKSPACES {
+            let active = ws == self.current_workspace;
+            let mut minis: Vec<Element<'_, Message>> = vec![container(text(""))
+                .width(Length::Fixed(tw))
+                .height(Length::Fixed(th))
+                .into()];
+            for w in self.windows.iter().filter(|w| w.workspace == ws && !w.minimized) {
+                let (ew, eh) = self.estimated_window_size(w);
+                let (x, y) = match w.snap {
+                    SnapMode::Floating => (w.x, w.y),
+                    SnapMode::RightHalf => (vw * 0.5 + 6.0, 40.0),
+                    _ => (12.0, 40.0),
+                };
+                let accent = p.accent;
+                minis.push(
+                    container(
+                        container(text(""))
+                            .width(Length::Fixed((ew * k).max(10.0)))
+                            .height(Length::Fixed((eh * k).max(8.0)))
+                            .style(move |_| container::Style {
+                                background: Some(Background::Color(Color::from_rgba(0.12, 0.15, 0.22, 0.92 * ov))),
+                                border: Border {
+                                    color: Color { a: 0.55 * ov, ..accent },
+                                    width: 1.0,
+                                    radius: 3.0.into(),
+                                },
+                                ..Default::default()
+                            }),
+                    )
+                    .padding(Padding {
+                        top: (y * k).max(2.0),
+                        left: (x * k).max(2.0),
+                        right: 0.0,
+                        bottom: 0.0,
+                    })
+                    .into(),
+                );
+            }
+            let accent = p.accent;
+            let thumb = container(stack(minis))
+                .width(Length::Fixed(tw))
+                .height(Length::Fixed(th))
+                .clip(true)
+                .style(move |_| container::Style {
+                    background: Some(Background::Color(Color::from_rgba(1.0, 1.0, 1.0, 0.08 * ov))),
+                    border: Border {
+                        color: if active {
+                            Color { a: ov, ..accent }
+                        } else {
+                            Color::from_rgba(1.0, 1.0, 1.0, 0.22 * ov)
+                        },
+                        width: if active { 3.0 } else { 1.0 },
+                        radius: 10.0.into(),
+                    },
+                    ..Default::default()
+                });
+            strip = strip.push(
+                button(
+                    column![
+                        thumb,
+                        text(format!("Рабочий стол {}", ws + 1))
+                            .size(12)
+                            .color(Color::from_rgba(1.0, 1.0, 1.0, (if active { 0.95 } else { 0.7 }) * ov)),
+                    ]
+                    .spacing(6)
+                    .align_x(Alignment::Center),
+                )
+                .padding(0)
+                .style(|_, _| button::Style::default())
+                .on_press(Message::SwitchWorkspace(ws)),
+            );
+        }
+        let hint = text(if empty {
+            "На этом рабочем столе нет открытых окон"
+        } else {
+            "Выберите окно · Esc или Super — закрыть"
+        })
+        .size(13)
+        .color(Color::from_rgba(1.0, 1.0, 1.0, 0.75 * ov));
+        let body = column![
+            container(strip).width(Length::Fill).center_x(Length::Fill).padding(Padding {
+                top: 14.0,
+                right: 0.0,
+                bottom: 0.0,
+                left: 0.0,
+            }),
+            container(hint)
+                .width(Length::Fill)
+                .height(if empty { Length::Fill } else { Length::Shrink })
+                .center_x(Length::Fill)
+                .center_y(if empty { Length::Fill } else { Length::Shrink }),
+        ]
+        .spacing(10);
+        mouse_area(
+            container(body)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .style(move |_| container::Style {
+                    background: Some(Background::Color(Color::from_rgba(0.02, 0.04, 0.10, 0.42 * ov))),
+                    ..Default::default()
+                }),
+        )
+        .on_press(Message::ToggleOverview)
+        .into()
+    }
+
     fn dock_reserved_thickness(&self) -> f32 {
         let base = self.sys_settings.dock_icon_size.clamp(32.0, 64.0);
         let boost = if self.sys_settings.dock_magnification {
@@ -4684,7 +5529,7 @@ impl WinOsShell {
 
     fn view_workspace_pills(&self, p: GlassPalette) -> Element<'_, Message> {
         let mut ws_row = row![].spacing(4).align_y(Alignment::Center);
-        for ws in 0..3 {
+        for ws in 0..WORKSPACES {
             let active = ws == self.current_workspace;
             let has_windows = self.windows.iter().any(|w| w.workspace == ws && !w.minimized);
             let pill_w = if active { 20.0 } else { 8.0 };
@@ -4749,7 +5594,7 @@ impl WinOsShell {
 
         if self.sys_settings.topbar_show_layout {
             tray = tray.push(
-                text(if self.layout_ru { "RU" } else { "EN" })
+                text(self.layout_short_label())
                     .size(12)
                     .color(p.text_secondary),
             );
@@ -8958,12 +9803,12 @@ impl WinOsShell {
         let wp_grid = column![
             row![
                 build_wp_card(LiveWallpaper::OviAurora),
-                build_wp_card(LiveWallpaper::SilkWaves),
+                build_wp_card(LiveWallpaper::Bloom),
             ]
             .spacing(10),
             row![
-                build_wp_card(LiveWallpaper::PolarAurora),
-                build_wp_card(LiveWallpaper::CosmicNebula),
+                build_wp_card(LiveWallpaper::Dunes),
+                build_wp_card(LiveWallpaper::Horizon),
             ]
             .spacing(10),
         ]
@@ -9873,10 +10718,89 @@ impl WinOsShell {
             .width(Length::Fill)
             .style(card_style(p));
 
-        column![brightness_card, gpu_card, disp_card]
+        column![self.view_display_mode_card(p), brightness_card, gpu_card, disp_card]
             .spacing(14)
             .width(Length::Fill)
             .into()
+    }
+
+    fn view_display_mode_card(&self, p: GlassPalette) -> Element<'_, Message> {
+        let pill = |label: String, active: bool, msg: Message| {
+            button(text(label).size(12))
+                .padding([6, 12])
+                .style(topbar_pill_button(p, active))
+                .on_press(msg)
+        };
+        let mut col = column![text("Разрешение и частота").size(14).color(p.text_primary)].spacing(8);
+        if self.display_modes.is_empty() {
+            col = col.push(
+                text("Список режимов недоступен (запуск вне сеанса WiLi OS).")
+                    .size(12)
+                    .color(p.text_muted),
+            );
+            return container(col.padding(16)).width(Length::Fill).style(card_style(p)).into();
+        }
+        let current = self.display_modes.iter().find(|m| m.3).copied();
+        let sel = self
+            .display_sel_res
+            .or(current.map(|c| (c.0, c.1)))
+            .unwrap_or((self.display_modes[0].0, self.display_modes[0].1));
+        let mut resolutions: Vec<(u32, u32, bool)> = Vec::new();
+        for m in &self.display_modes {
+            if !resolutions.iter().any(|r| r.0 == m.0 && r.1 == m.1) {
+                let pref = self.display_modes.iter().any(|x| x.0 == m.0 && x.1 == m.1 && x.4);
+                resolutions.push((m.0, m.1, pref));
+            }
+        }
+        resolutions.sort_by(|a, b| (b.0 * b.1).cmp(&(a.0 * a.1)));
+        let mut res_row = row![].spacing(6);
+        let mut n = 0;
+        for (w, h, pref) in resolutions.iter().take(12) {
+            let label = if *pref {
+                format!("{w}×{h} (рекомендуется)")
+            } else {
+                format!("{w}×{h}")
+            };
+            res_row = res_row.push(pill(label, (*w, *h) == sel, Message::DisplayPickRes(*w, *h)));
+            n += 1;
+            if n % 4 == 0 {
+                col = col.push(res_row);
+                res_row = row![].spacing(6);
+            }
+        }
+        col = col.push(res_row);
+        let mut rates: Vec<u32> = self
+            .display_modes
+            .iter()
+            .filter(|m| (m.0, m.1) == sel)
+            .map(|m| m.2)
+            .collect();
+        rates.sort_unstable_by(|a, b| b.cmp(a));
+        rates.dedup();
+        let mut hz_row = row![text("Частота:").size(12).color(p.text_muted)]
+            .spacing(6)
+            .align_y(Alignment::Center);
+        for hz in rates {
+            let active = current.is_some_and(|c| (c.0, c.1, c.2) == (sel.0, sel.1, hz));
+            hz_row = hz_row.push(pill(format!("{hz} Гц"), active, Message::DisplayPickMode(sel.0, sel.1, hz)));
+        }
+        col = col.push(hz_row);
+        if let Some((_, deadline)) = &self.display_pending {
+            let left = deadline.saturating_duration_since(Instant::now()).as_secs();
+            col = col.push(
+                row![
+                    text(format!("Сохранить новый режим? Возврат через {left} с"))
+                        .size(12.5)
+                        .color(p.text_primary)
+                        .width(Length::Fill),
+                    pill("Сохранить".into(), true, Message::DisplayKeep),
+                    pill("Вернуть".into(), false, Message::DisplayRevert),
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center),
+            );
+        }
+        container(col.padding(16)).width(Length::Fill).style(card_style(p)).into()
     }
 
     fn view_settings_sound_page(&self, p: GlassPalette) -> Element<'_, Message> {
@@ -10095,31 +11019,91 @@ impl WinOsShell {
     }
 
     fn view_settings_input_page(&self, p: GlassPalette) -> Element<'_, Message> {
-        let layout_card = container(
-            row![
-                column![
-                    text("Раскладка клавиатуры").size(14).color(p.text_primary),
-                    text("Глобальное переключение в winos-dwm: Alt + Shift")
-                        .size(11.5)
-                        .color(p.text_muted),
-                ]
-                .spacing(2)
-                .width(Length::Fill),
-                button(text("Русская (RU)").size(12))
-                    .padding([6, 14])
-                    .style(topbar_pill_button(p, self.layout_ru))
-                    .on_press(Message::ToggleLayout),
-                button(text("English (US)").size(12))
-                    .padding([6, 14])
-                    .style(topbar_pill_button(p, !self.layout_ru))
-                    .on_press(Message::ToggleLayout),
+        let pill = |label: String, active: bool, msg: Message| {
+            button(text(label).size(12))
+                .padding([6, 12])
+                .style(topbar_pill_button(p, active))
+                .on_press(msg)
+        };
+        let mut layouts_col = column![
+            text("Раскладки клавиатуры").size(14).color(p.text_primary),
+            text("Порядок задаёт очередь переключения. До четырёх раскладок.")
+                .size(11.5)
+                .color(p.text_muted),
+        ]
+        .spacing(6);
+        let count = self.input_cfg.layouts.len();
+        for (i, code) in self.input_cfg.layouts.iter().enumerate() {
+            let active = dwm_ipc::available() && i == self.kb_active;
+            let mut r = row![
+                text(code.to_uppercase()).size(12).color(p.accent_soft).width(Length::Fixed(34.0)),
+                text(layout_display_name(code))
+                    .size(13)
+                    .color(if active { p.text_primary } else { p.text_secondary })
+                    .width(Length::Fill),
             ]
             .spacing(8)
-            .align_y(Alignment::Center)
-            .padding(16),
-        )
-        .width(Length::Fill)
-        .style(card_style(p));
+            .align_y(Alignment::Center);
+            if i > 0 {
+                r = r.push(pill("↑".into(), false, Message::KbMoveLayout(i, true)));
+            }
+            if i + 1 < count {
+                r = r.push(pill("↓".into(), false, Message::KbMoveLayout(i, false)));
+            }
+            if count > 1 {
+                r = r.push(pill("Удалить".into(), false, Message::KbRemoveLayout(i)));
+            }
+            layouts_col = layouts_col.push(r);
+        }
+        if count < 4 {
+            let mut add_row = row![text("Добавить:").size(12).color(p.text_muted)]
+                .spacing(6)
+                .align_y(Alignment::Center);
+            let mut added = 0;
+            for (code, name) in LAYOUT_CATALOG {
+                if self.input_cfg.layouts.iter().any(|l| l == code) {
+                    continue;
+                }
+                add_row = add_row.push(pill(name.to_string(), false, Message::KbAddLayout(code.to_string())));
+                added += 1;
+                if added % 5 == 0 {
+                    layouts_col = layouts_col.push(add_row);
+                    add_row = row![].spacing(6).align_y(Alignment::Center);
+                }
+            }
+            layouts_col = layouts_col.push(add_row);
+        }
+        let sw = self.input_cfg.switch.as_str();
+        let caps = self.input_cfg.caps.as_str();
+        layouts_col = layouts_col
+            .push(
+                container(text(""))
+                    .width(Length::Fill)
+                    .height(Length::Fixed(1.0))
+                    .style(divider_v(p)),
+            )
+            .push(text("Переключение раскладки").size(13).color(p.text_primary))
+            .push(
+                row![
+                    pill("Alt + Shift".into(), sw == "alt_shift", Message::KbSetSwitch("alt_shift")),
+                    pill("Ctrl + Shift".into(), sw == "ctrl_shift", Message::KbSetSwitch("ctrl_shift")),
+                    pill("Super + Пробел".into(), sw == "win_space", Message::KbSetSwitch("win_space")),
+                    pill("Caps Lock".into(), sw == "caps", Message::KbSetSwitch("caps")),
+                ]
+                .spacing(6),
+            )
+            .push(text("Клавиша Caps Lock").size(13).color(p.text_primary))
+            .push(
+                row![
+                    pill("Обычная".into(), caps == "caps", Message::KbSetCaps("caps")),
+                    pill("Как Ctrl".into(), caps == "ctrl", Message::KbSetCaps("ctrl")),
+                    pill("Отключена".into(), caps == "none", Message::KbSetCaps("none")),
+                ]
+                .spacing(6),
+            );
+        let layout_card = container(layouts_col.padding(16))
+            .width(Length::Fill)
+            .style(card_style(p));
 
         let touchpad_card = container(
             column![
@@ -10192,20 +11176,61 @@ impl WinOsShell {
             .width(Length::Fill)
             .style(card_style(p));
 
-        let shortcuts_card = container(
+        let mut sc_col = column![row![
             column![
-                text("Горячие клавиши WiLi OS").size(13.5).color(p.text_primary),
-                settings_kv_row(p, "Alt + Space", "Меню приложений и быстрый поиск"),
-                settings_kv_row(p, "Alt + 1 / 2 / 3", "Переключение виртуальных рабочих столов"),
-                settings_kv_row(p, "Alt + ← / → / ↑", "Примагничивание окон (Windows Snap)"),
-                settings_kv_row(p, "Alt + Shift", "Смена раскладки RU ↔ EN"),
-                settings_kv_row(p, "Ctrl + L", "Блокировка экрана"),
+                text("Сочетания клавиш").size(14).color(p.text_primary),
+                text("Нажмите на сочетание, чтобы задать новое. Esc — отмена, Backspace — отключить.")
+                    .size(11.5)
+                    .color(p.text_muted),
             ]
-            .spacing(6)
-            .padding(16),
-        )
-        .width(Length::Fill)
-        .style(card_style(p));
+            .spacing(2)
+            .width(Length::Fill),
+            button(text("Сбросить все").size(12))
+                .padding([6, 12])
+                .style(topbar_pill_button(p, false))
+                .on_press(Message::ShortcutsReset),
+        ]
+        .align_y(Alignment::Center)]
+        .spacing(4);
+        for (action, _, label) in winos_dwm::shortcuts::ACTIONS {
+            let recording = self.shortcut_capture == Some(*action);
+            let combo_txt = if recording {
+                "Нажмите сочетание…".to_string()
+            } else {
+                self.shortcuts
+                    .get(action)
+                    .map(|c| pretty_combo(&c.to_string()))
+                    .unwrap_or_else(|| "Отключено".to_string())
+            };
+            let combo_btn = button(text(combo_txt).size(12))
+                .padding([5, 12])
+                .style(topbar_pill_button(p, recording))
+                .on_press(if recording {
+                    Message::ShortcutCancelCapture
+                } else {
+                    Message::ShortcutCapture(action)
+                });
+            let mut r = row![text(*label).size(12.5).color(p.text_secondary).width(Length::Fill), combo_btn]
+                .spacing(8)
+                .align_y(Alignment::Center);
+            if self.shortcuts.get(action).is_some() && !recording {
+                r = r.push(
+                    button(text("×").size(13))
+                        .padding([4, 9])
+                        .style(topbar_pill_button(p, false))
+                        .on_press(Message::ShortcutClear(action)),
+                );
+            }
+            sc_col = sc_col.push(r);
+        }
+        sc_col = sc_col.push(
+            text("Клавиши громкости, яркости и питания работают всегда.")
+                .size(11)
+                .color(p.text_muted),
+        );
+        let shortcuts_card = container(sc_col.padding(16))
+            .width(Length::Fill)
+            .style(card_style(p));
 
         column![layout_card, touchpad_card, devices_card, shortcuts_card]
             .spacing(14)
@@ -12203,6 +13228,33 @@ fn truncate_label(s: &str, max_chars: usize) -> String {
     }
 }
 
+/// Converts the compositor's screen dump (`WILIWP01` + XRGB u32 LE) into a PNG file.
+fn save_screen_dump_png(src: &str, dir: &Path, dest: &Path) -> Result<(), String> {
+    let bytes = std::fs::read(src).map_err(|e| e.to_string())?;
+    if bytes.len() < 16 || &bytes[0..8] != b"WILIWP01" {
+        return Err("повреждённый снимок".into());
+    }
+    let w = u32::from_le_bytes([bytes[8], bytes[9], bytes[10], bytes[11]]);
+    let h = u32::from_le_bytes([bytes[12], bytes[13], bytes[14], bytes[15]]);
+    let n = (w as usize) * (h as usize);
+    if bytes.len() < 16 + n * 4 {
+        return Err("неполный снимок".into());
+    }
+    let mut rgba = Vec::with_capacity(n * 4);
+    for px in bytes[16..16 + n * 4].chunks_exact(4) {
+        rgba.extend_from_slice(&[px[2], px[1], px[0], 255]);
+    }
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let file = File::create(dest).map_err(|e| e.to_string())?;
+    let mut enc = png::Encoder::new(BufWriter::new(file), w, h);
+    enc.set_color(png::ColorType::Rgba);
+    enc.set_depth(png::BitDepth::Eight);
+    let mut wr = enc.write_header().map_err(|e| e.to_string())?;
+    wr.write_image_data(&rgba).map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_file(src);
+    Ok(())
+}
+
 fn save_screenshot_png(path: &PathBuf, shot: &window::Screenshot) -> std::io::Result<()> {
     let file = File::create(path)?;
     let w = BufWriter::new(file);
@@ -12670,5 +13722,247 @@ mod dock_tests {
         assert!(!no_date_sec.contains(','));
         let with_date = format_ru_clock(true, true, false);
         assert!(with_date.contains(','));
+    }
+}
+
+/// Optional timing log (WILI_PROFILE=1): time spent in update()/view() per 5 s window.
+mod prof {
+    use std::cell::RefCell;
+    use std::time::{Duration, Instant};
+
+    thread_local! {
+        static STATE: RefCell<(Option<Instant>, Vec<(&'static str, u32, Duration, Duration)>)> =
+            RefCell::new((None, Vec::new()));
+    }
+
+    pub fn note(what: &'static str, t0: Instant) {
+        if std::env::var_os("WILI_PROFILE").is_none() {
+            return;
+        }
+        let d = t0.elapsed();
+        STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            let start = *s.0.get_or_insert_with(Instant::now);
+            match s.1.iter_mut().find(|e| e.0 == what) {
+                Some(e) => {
+                    e.1 += 1;
+                    e.2 += d;
+                    e.3 = e.3.max(d);
+                }
+                None => s.1.push((what, 1, d, d)),
+            }
+            if start.elapsed() >= Duration::from_secs(5) {
+                let line: Vec<String> = s
+                    .1
+                    .iter()
+                    .map(|e| format!("{} x{} total {:.0} ms max {:.1} ms", e.0, e.1, e.2.as_secs_f64() * 1e3, e.3.as_secs_f64() * 1e3))
+                    .collect();
+                eprintln!("[winos-shell] 5s: {}", line.join(" | "));
+                s.1.clear();
+                s.0 = Some(Instant::now());
+            }
+        });
+    }
+}
+
+/// Number of virtual desktops (matches `winos_dwm::WORKSPACES`).
+const WORKSPACES: usize = winos_dwm::WORKSPACES;
+
+/// Command channels with the compositor: it writes global-shortcut actions into
+/// `/run/wili-shell.fifo`; we write workspace/layout/capture commands into `/run/wili-dwm.fifo`.
+mod dwm_ipc {
+    use super::Message;
+    use iced::futures::{SinkExt, StreamExt};
+    use std::io::{BufRead, Write};
+    use std::os::unix::fs::OpenOptionsExt;
+
+    const SHELL_FIFO: &str = "/run/wili-shell.fifo";
+    const DWM_FIFO: &str = "/run/wili-dwm.fifo";
+
+    /// True inside the WiLi desktop session (the compositor is listening).
+    pub fn available() -> bool {
+        std::env::var_os("WILI_DWM_WALLPAPER").is_some()
+    }
+
+    pub fn send(cmd: &str) {
+        if !available() {
+            return;
+        }
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .write(true)
+            .custom_flags(libc::O_NONBLOCK)
+            .open(DWM_FIFO)
+        {
+            let _ = f.write_all(format!("{cmd}\n").as_bytes());
+        }
+    }
+
+    pub fn commands() -> impl iced::futures::Stream<Item = Message> {
+        iced::stream::channel(64, async |mut out| {
+            let (tx, mut rx) = iced::futures::channel::mpsc::unbounded::<String>();
+            std::thread::spawn(move || {
+                let c = std::ffi::CString::new(SHELL_FIFO).unwrap();
+                let _ = std::fs::remove_file(SHELL_FIFO);
+                unsafe {
+                    libc::mkfifo(c.as_ptr(), 0o622);
+                }
+                // Read-write so the FIFO never hits EOF when the compositor restarts.
+                let Ok(f) = std::fs::OpenOptions::new().read(true).write(true).open(SHELL_FIFO)
+                else {
+                    return;
+                };
+                for line in std::io::BufReader::new(f).lines() {
+                    let Ok(line) = line else { break };
+                    if tx.unbounded_send(line).is_err() {
+                        break;
+                    }
+                }
+            });
+            while let Some(line) = rx.next().await {
+                let _ = out.send(Message::DwmCommand(line)).await;
+            }
+        })
+    }
+}
+
+fn shell_winos_root() -> PathBuf {
+    PathBuf::from(std::env::var("WINOS_ROOT").unwrap_or_else(|_| "/var/lib/winos".into()))
+}
+
+/// Keyboard layouts offered in Settings: (XKB code, display name).
+const LAYOUT_CATALOG: &[(&str, &str)] = &[
+    ("us", "Английская (США)"),
+    ("gb", "Английская (Великобритания)"),
+    ("ru", "Русская"),
+    ("ua", "Украинская"),
+    ("by", "Белорусская"),
+    ("kz", "Казахская"),
+    ("de", "Немецкая"),
+    ("fr", "Французская"),
+    ("es", "Испанская"),
+    ("it", "Итальянская"),
+    ("pl", "Польская"),
+    ("cz", "Чешская"),
+    ("tr", "Турецкая"),
+    ("ge", "Грузинская"),
+    ("am", "Армянская"),
+    ("az", "Азербайджанская"),
+    ("uz", "Узбекская"),
+    ("il", "Иврит"),
+    ("gr", "Греческая"),
+];
+
+fn layout_display_name(code: &str) -> String {
+    LAYOUT_CATALOG
+        .iter()
+        .find(|(c, _)| *c == code)
+        .map(|(_, n)| n.to_string())
+        .unwrap_or_else(|| code.to_uppercase())
+}
+
+/// Maps a physical key to its Linux evdev code (layout-independent shortcut keys).
+fn physical_to_evdev(code: keyboard::key::Code) -> Option<u16> {
+    use keyboard::key::Code as C;
+    Some(match code {
+        C::Escape => 1,
+        C::Digit1 => 2, C::Digit2 => 3, C::Digit3 => 4, C::Digit4 => 5, C::Digit5 => 6,
+        C::Digit6 => 7, C::Digit7 => 8, C::Digit8 => 9, C::Digit9 => 10, C::Digit0 => 11,
+        C::Minus => 12, C::Equal => 13, C::Backspace => 14, C::Tab => 15,
+        C::KeyQ => 16, C::KeyW => 17, C::KeyE => 18, C::KeyR => 19, C::KeyT => 20, C::KeyY => 21,
+        C::KeyU => 22, C::KeyI => 23, C::KeyO => 24, C::KeyP => 25,
+        C::BracketLeft => 26, C::BracketRight => 27, C::Enter => 28,
+        C::KeyA => 30, C::KeyS => 31, C::KeyD => 32, C::KeyF => 33, C::KeyG => 34, C::KeyH => 35,
+        C::KeyJ => 36, C::KeyK => 37, C::KeyL => 38, C::Semicolon => 39, C::Quote => 40,
+        C::Backquote => 41, C::Backslash => 43,
+        C::KeyZ => 44, C::KeyX => 45, C::KeyC => 46, C::KeyV => 47, C::KeyB => 48, C::KeyN => 49,
+        C::KeyM => 50, C::Comma => 51, C::Period => 52, C::Slash => 53, C::Space => 57,
+        C::F1 => 59, C::F2 => 60, C::F3 => 61, C::F4 => 62, C::F5 => 63, C::F6 => 64,
+        C::F7 => 65, C::F8 => 66, C::F9 => 67, C::F10 => 68, C::F11 => 87, C::F12 => 88,
+        C::PrintScreen => 99, C::Home => 102, C::ArrowUp => 103, C::PageUp => 104,
+        C::ArrowLeft => 105, C::ArrowRight => 106, C::End => 107, C::ArrowDown => 108,
+        C::PageDown => 109, C::Insert => 110, C::Delete => 111,
+        _ => return None,
+    })
+}
+
+/// "Ctrl+Alt+T" -> "Ctrl + Alt + T", with Russian names for a few keys.
+fn pretty_combo(raw: &str) -> String {
+    raw.split('+')
+        .map(|k| match k {
+            "Super" => "Super",
+            "Left" => "←",
+            "Right" => "→",
+            "Up" => "↑",
+            "Down" => "↓",
+            "Space" => "Пробел",
+            "Escape" => "Esc",
+            "Print" => "PrtSc",
+            "Delete" => "Del",
+            other => other,
+        })
+        .collect::<Vec<_>>()
+        .join(" + ")
+}
+
+/// Debug sampling profiler: `/run/wili-sample-request` containing a number of seconds makes the
+/// main thread's stack get sampled every 4 ms; raw return addresses go to /run/wili-samples.txt
+/// (resolve offline with addr2line against the same binary).
+mod sampler {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    const DEPTH: usize = 40;
+    const MAX: usize = 4096;
+    static mut FRAMES: [[usize; DEPTH]; MAX] = [[0; DEPTH]; MAX];
+    static COUNT: AtomicUsize = AtomicUsize::new(0);
+
+    extern "C" fn on_sigprof(_: libc::c_int) {
+        let i = COUNT.fetch_add(1, Ordering::Relaxed);
+        if i >= MAX {
+            return;
+        }
+        unsafe {
+            let slot = std::ptr::addr_of_mut!(FRAMES[i]) as *mut *mut libc::c_void;
+            libc::backtrace(slot, DEPTH as libc::c_int);
+        }
+    }
+
+    pub fn start_if_requested() {
+        let main = unsafe { libc::pthread_self() };
+        // Warm up glibc's unwinder outside the signal handler.
+        let mut warm = [std::ptr::null_mut::<libc::c_void>(); 4];
+        unsafe {
+            libc::backtrace(warm.as_mut_ptr(), 4);
+            libc::signal(libc::SIGPROF, on_sigprof as extern "C" fn(libc::c_int) as libc::sighandler_t);
+        }
+        let main_id = main as usize;
+        std::thread::spawn(move || loop {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            let Ok(req) = std::fs::read_to_string("/run/wili-sample-request") else { continue };
+            let _ = std::fs::remove_file("/run/wili-sample-request");
+            let secs: u64 = req.trim().parse().unwrap_or(10).min(16);
+            COUNT.store(0, Ordering::Relaxed);
+            let end = std::time::Instant::now() + std::time::Duration::from_secs(secs);
+            while std::time::Instant::now() < end && COUNT.load(Ordering::Relaxed) < MAX {
+                unsafe {
+                    libc::pthread_kill(main_id as libc::pthread_t, libc::SIGPROF);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(4));
+            }
+            let n = COUNT.load(Ordering::Relaxed).min(MAX);
+            let maps = std::fs::read_to_string("/proc/self/maps").unwrap_or_default();
+            let mut out = String::from("# maps\n");
+            for l in maps.lines().filter(|l| l.contains("winos-shell") && l.contains("r-xp")) {
+                out.push_str(l);
+                out.push('\n');
+            }
+            out.push_str("# samples\n");
+            for i in 0..n {
+                let row = unsafe { &*std::ptr::addr_of!(FRAMES[i]) };
+                let line: Vec<String> = row.iter().take_while(|&&a| a != 0).map(|a| format!("{a:x}")).collect();
+                out.push_str(&line.join(" "));
+                out.push('\n');
+            }
+            let _ = std::fs::write("/run/wili-samples.txt", out);
+        });
     }
 }

@@ -738,6 +738,7 @@ fn run_stage2() {
         .filter(|s| !s.is_empty());
 
     let mut installed_user = "User".to_string();
+    let mut linux_hash = String::new();
     if let Some(ref dev) = installed_dev {
         println!("[winos-init] Активен установленный системный том {dev} -> /var/lib/winos (C:\\)");
         if let Ok(cfg) = fs::read_to_string("/var/lib/winos/system/winos-install.toml") {
@@ -747,6 +748,8 @@ fn run_stage2() {
                     if !clean.is_empty() {
                         installed_user = clean.to_string();
                     }
+                } else if let Some(val) = line.strip_prefix("linux_password_hash = ") {
+                    linux_hash = val.trim().trim_matches('"').to_string();
                 } else if let Some(val) = line.strip_prefix("hostname = ") {
                     let clean = val.trim().trim_matches('"');
                     if !clean.is_empty() {
@@ -831,6 +834,7 @@ fn run_stage2() {
 
     // 7. Bring up networking (loopback + eth0 DHCP via udhcpc in background),
     //    modern nftables firewall, remote access daemons (SSH/RDP), & Flatpak/Flathub store
+    winos_sysroot::accounts::apply(&installed_user, &linux_hash);
     bring_up_network();
     init_firewall(winos_root);
     init_remote_services(winos_root);
@@ -846,11 +850,17 @@ fn run_stage2() {
     let has_win32 = Path::new("/opt/winos/runtime/bin/wine").exists();
     let has_flatpak = Path::new("/usr/bin/flatpak").exists();
     let has_nft = Path::new("/usr/sbin/nft").exists() || Path::new("/sbin/nft").exists();
+    let has_fish = Path::new("/usr/bin/fish").exists();
+    let has_wezterm = Path::new("/usr/bin/wezterm-gui").exists();
+    let has_mc = Path::new("/opt/winos/missioncenter/AppRun").exists();
     println!(
-        "[winos-init] Подсистемы: GPU={} | Audio={} | Firewall(nft)={} | Win32(Wine+DXVK+VKD3D)={} | Flatpak(Flathub)={}",
+        "[winos-init] Подсистемы: GPU={} | Audio={} | Firewall(nft)={} | Fish={} | WezTerm={} | MissionCenter={} | Win32={} | Flatpak={}",
         if has_gpu { "OK" } else { "--" },
         if has_audio { "OK" } else { "--" },
         if has_nft { "OK" } else { "--" },
+        if has_fish { "OK" } else { "--" },
+        if has_wezterm { "OK" } else { "--" },
+        if has_mc { "OK" } else { "--" },
         if has_win32 { "OK" } else { "--" },
         if has_flatpak { "OK" } else { "--" }
     );
@@ -871,7 +881,14 @@ fn run_stage2() {
     println!("WiLi OS готова. Команды: `wili update`, `winos doctor`, `winos nt-check`, `winos drives`, `winos inspect`, `winos run`.");
     println!();
 
+    let mut console_backoff_ms: u64 = 0;
     loop {
+        if console_backoff_ms > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(console_backoff_ms));
+        }
+        let console_started = std::time::Instant::now();
+        // Plain sh on consoles: fish needs a real terminal and exits at once without one,
+        // which turned this loop into a CPU-burning respawn storm.
         let shell = if Path::new("/bin/sh").exists() {
             "/bin/sh"
         } else {
@@ -883,6 +900,8 @@ fn run_stage2() {
         }
         cmd.env("WINOS_ROOT", "/var/lib/winos");
         cmd.env("HOME", "/root");
+        cmd.env("SHELL", shell);
+        cmd.env("TERM", "xterm-256color");
         cmd.env("XDG_RUNTIME_DIR", "/run");
         cmd.env("WAYLAND_DISPLAY", "winos-0");
         cmd.env("FLATPAK_USER_DIR", "/var/lib/winos/flatpak");
@@ -895,6 +914,11 @@ fn run_stage2() {
         unsafe {
             while libc::waitpid(-1, std::ptr::null_mut(), libc::WNOHANG) > 0 {}
         }
+        console_backoff_ms = if console_started.elapsed() < std::time::Duration::from_secs(3) {
+            (console_backoff_ms * 2).clamp(500, 60_000)
+        } else {
+            0
+        };
         println!("[winos-init] Сессия консоли завершена, перезапуск (Ctrl+A X в QEMU для выхода)...");
     }
 }
@@ -911,7 +935,13 @@ fn spawn_serial_shell_if_needed(cmdline: &str) {
     if !Path::new("/dev/ttyS0").exists() {
         return;
     }
-    std::thread::spawn(|| loop {
+    // Laptops expose /dev/ttyS0 without a real UART behind it (type 0 = PORT_UNKNOWN).
+    let uart_type = fs::read_to_string("/sys/class/tty/ttyS0/type").unwrap_or_default();
+    if uart_type.trim() == "0" {
+        return;
+    }
+    let mut backoff_ms: u64 = 200;
+    std::thread::spawn(move || loop {
         let Ok(tty) = OpenOptions::new().read(true).write(true).open("/dev/ttyS0") else {
             std::thread::sleep(std::time::Duration::from_secs(2));
             return;
@@ -926,6 +956,8 @@ fn spawn_serial_shell_if_needed(cmdline: &str) {
             "/dev/ttyS0",
             "\n[winos-init] WiLi OS serial console ready (/dev/ttyS0).\n",
         );
+        // Plain sh on consoles: fish needs a real terminal and exits at once without one,
+        // which turned this loop into a CPU-burning respawn storm.
         let shell = if Path::new("/bin/sh").exists() {
             "/bin/sh"
         } else {
@@ -940,6 +972,8 @@ fn spawn_serial_shell_if_needed(cmdline: &str) {
             .stderr(Stdio::from(tty_err))
             .env("WINOS_ROOT", "/var/lib/winos")
             .env("HOME", "/root")
+            .env("SHELL", shell)
+            .env("TERM", "xterm-256color")
             .env("XDG_RUNTIME_DIR", "/run")
             .env("WAYLAND_DISPLAY", "winos-0")
             .env("FLATPAK_USER_DIR", "/var/lib/winos/flatpak")
@@ -947,8 +981,15 @@ fn spawn_serial_shell_if_needed(cmdline: &str) {
             .env("GIO_EXTRA_MODULES", "/usr/lib/x86_64-linux-gnu/gio/modules")
             .env("PATH", "/opt/winos/runtime/bin:/usr/sbin:/usr/bin:/sbin:/bin")
             .env("PS1", "C:\\> ");
+        let started = std::time::Instant::now();
         let _ = cmd.status();
-        std::thread::sleep(std::time::Duration::from_millis(200));
+        // A shell that dies immediately must not be respawned in a tight loop.
+        backoff_ms = if started.elapsed() < std::time::Duration::from_secs(3) {
+            (backoff_ms * 2).min(60_000)
+        } else {
+            200
+        };
+        std::thread::sleep(std::time::Duration::from_millis(backoff_ms));
     });
 }
 

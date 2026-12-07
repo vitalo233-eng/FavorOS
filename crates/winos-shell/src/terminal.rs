@@ -3,8 +3,8 @@
 //! Runs real `/bin/sh` commands asynchronously with persistent working directory (`cd`),
 //! stdout/stderr streaming output, command history, and hardware diagnostic shortcuts.
 
-use std::path::PathBuf;
-use std::process::Command;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 #[derive(Debug, Clone)]
 pub struct TerminalEntry {
@@ -123,6 +123,106 @@ pub fn execute_shell_command(command: &str, cwd: &PathBuf) -> CommandExecResult 
             new_cwd: cwd.clone(),
         },
     }
+}
+
+fn find_wezterm_gui() -> Option<PathBuf> {
+    let candidates = [
+        PathBuf::from("/usr/bin/wezterm-gui"),
+        PathBuf::from("/usr/local/bin/wezterm-gui"),
+        PathBuf::from("build/extra-drivers/usr/bin/wezterm-gui"),
+    ];
+    if let Some(p) = candidates.into_iter().find(|p| p.is_file()) {
+        return Some(p);
+    }
+    if let Ok(path_var) = std::env::var("PATH") {
+        for dir in path_var.split(':') {
+            let cand = PathBuf::from(dir).join("wezterm-gui");
+            if cand.is_file() {
+                return Some(cand);
+            }
+        }
+    }
+    None
+}
+
+fn find_wezterm_config() -> Option<PathBuf> {
+    let candidates = [
+        PathBuf::from("/etc/wezterm/wezterm.lua"),
+        PathBuf::from("/etc/xdg/wezterm/wezterm.lua"),
+        PathBuf::from("config/wezterm/wezterm.lua"),
+    ];
+    candidates.into_iter().find(|p| p.is_file())
+}
+
+fn find_fish_shell() -> Option<PathBuf> {
+    let candidates = [
+        PathBuf::from("/usr/bin/fish"),
+        PathBuf::from("/bin/fish"),
+        PathBuf::from("build/extra-drivers/usr/bin/fish"),
+    ];
+    candidates.into_iter().find(|p| p.is_file())
+}
+
+/// Launches the styled WiLi OS Aurora **WezTerm** terminal emulator running **Fish 4.x**
+/// as a native floating Wayland window on `winos-dwm`.
+pub fn launch_wezterm(
+    initial_command: Option<&str>,
+    cwd: Option<&Path>,
+) -> Result<String, String> {
+    let bin = find_wezterm_gui()
+        .ok_or_else(|| "WezTerm (wezterm-gui) не найден в системе".to_string())?;
+
+    let mut cmd = Command::new(&bin);
+    if let Some(cfg) = find_wezterm_config() {
+        cmd.arg("--config-file").arg(cfg);
+    }
+    cmd.arg("start");
+    if let Some(dir) = cwd {
+        if dir.is_dir() {
+            cmd.arg("--cwd").arg(dir);
+        }
+    }
+
+    let fish_bin = find_fish_shell();
+    if let Some(init_cmd) = initial_command {
+        cmd.arg("--");
+        if let Some(ref fish) = fish_bin {
+            cmd.arg(fish).args(["-l", "-C", init_cmd]);
+        } else {
+            cmd.args(["/bin/sh", "-c", &format!("{init_cmd}; exec /bin/sh")]);
+        }
+    }
+
+    if let Some(ref fish) = fish_bin {
+        cmd.env("WILI_FISH_BIN", fish);
+        cmd.env("SHELL", fish);
+    }
+    cmd.env("TERM", "xterm-256color");
+
+    if std::env::var("WINOS_DESKTOP_SESSION").as_deref() == Ok("1") {
+        cmd.env_remove("DISPLAY");
+    }
+    for key in [
+        "WAYLAND_DISPLAY",
+        "XDG_RUNTIME_DIR",
+        "WINOS_ROOT",
+        "FLATPAK_USER_DIR",
+        "SSL_CERT_FILE",
+        "GIO_EXTRA_MODULES",
+        "FONTCONFIG_FILE",
+    ] {
+        if let Ok(v) = std::env::var(key) {
+            cmd.env(key, v);
+        }
+    }
+    if Path::new("/usr/share/wezterm/wili-aurora-dark.png").is_file() {
+        cmd.env("WILI_WEZTERM_ASSETS", "/usr/share/wezterm");
+    }
+
+    cmd.stdout(Stdio::null()).stderr(Stdio::null());
+    cmd.spawn()
+        .map_err(|e| format!("Не удалось запустить WezTerm ({}): {e}", bin.display()))?;
+    Ok("Запущен терминал WezTerm Aurora (оболочка Fish)".to_string())
 }
 
 #[cfg(test)]

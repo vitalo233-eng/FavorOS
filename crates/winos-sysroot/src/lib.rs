@@ -400,6 +400,80 @@ pub fn try_enable_casefold(path: &Path) -> bool {
     }
 }
 
+/// Login accounts for console/SSH: the system password from Settings or the installer is stored
+/// as a crypt hash (`linux_password_hash` in winos-install.toml) and applied to `root`, `user`
+/// and an administrator account named after the WiLi user (e.g. `ssh sotiomake@pc`).
+pub mod accounts {
+    use std::fs;
+
+    /// SHA-512 crypt hash via busybox `mkpasswd` (`None` if unavailable).
+    pub fn crypt_password(password: &str) -> Option<String> {
+        if password.is_empty() {
+            return None;
+        }
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        let mut child = Command::new("busybox")
+            .args(["mkpasswd", "-m", "sha512"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .ok()?;
+        child.stdin.take()?.write_all(format!("{password}\n").as_bytes()).ok()?;
+        let out = child.wait_with_output().ok()?;
+        let h = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        h.starts_with('$').then_some(h)
+    }
+
+    /// Linux login name derived from the WiLi user name (lowercase ASCII), if usable.
+    pub fn login_name(user_name: &str) -> Option<String> {
+        let n: String = user_name.trim().to_lowercase();
+        let ok = !n.is_empty()
+            && n.len() <= 32
+            && n.chars().next().is_some_and(|c| c.is_ascii_lowercase() || c == '_')
+            && n.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-');
+        (ok && !matches!(n.as_str(), "root" | "user" | "messagebus")).then_some(n)
+    }
+
+    /// Adds the administrator alias to /etc/passwd and sets the password hash in /etc/shadow.
+    pub fn apply(user_name: &str, hash: &str) {
+        let alias = login_name(user_name);
+        if let Some(ref a) = alias {
+            let passwd = fs::read_to_string("/etc/passwd").unwrap_or_default();
+            if !passwd.lines().any(|l| l.split(':').next() == Some(a.as_str())) {
+                let mut s = passwd.trim_end().to_string();
+                s.push_str(&format!("\n{a}:x:0:0:{user_name}:/root:/bin/sh\n"));
+                let _ = fs::write("/etc/passwd", s);
+            }
+        }
+        if hash.is_empty() {
+            return;
+        }
+        let shadow = fs::read_to_string("/etc/shadow").unwrap_or_default();
+        let mut names: Vec<String> = vec!["root".into(), "user".into()];
+        names.extend(alias);
+        let mut out: Vec<String> = Vec::new();
+        let mut seen: Vec<String> = Vec::new();
+        for line in shadow.lines() {
+            let mut parts: Vec<&str> = line.split(':').collect();
+            if let Some(name) = parts.first().map(|s| s.to_string()) {
+                if names.contains(&name) && parts.len() > 1 {
+                    parts[1] = hash;
+                    seen.push(name);
+                }
+            }
+            out.push(parts.join(":"));
+        }
+        for n in names {
+            if !seen.contains(&n) {
+                out.push(format!("{n}:{hash}:19000:0:99999:7:::"));
+            }
+        }
+        let _ = fs::write("/etc/shadow", format!("{}\n", out.join("\n")));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

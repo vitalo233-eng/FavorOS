@@ -10,12 +10,14 @@
 pub mod cursor;
 pub mod display;
 pub mod input;
+pub mod keyboard;
+pub mod shortcuts;
 pub mod vnc;
 
 use cursor::CursorRenderer;
 use display::{BlitWindow, DisplaySurface};
 use input::{
-    InputEvent, KEY_1, KEY_2, KEY_3, KEY_LEFT, KEY_RIGHT, KEY_TAB, KEY_UP,
+    InputEvent,
 };
 use std::collections::BTreeMap;
 use std::os::unix::io::{AsFd, AsRawFd, FromRawFd, OwnedFd};
@@ -24,6 +26,10 @@ use std::ptr;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use thiserror::Error;
+use wayland_protocols::xdg::decoration::zv1::server::{
+    zxdg_decoration_manager_v1::{self, ZxdgDecorationManagerV1},
+    zxdg_toplevel_decoration_v1::{self, ZxdgToplevelDecorationV1},
+};
 use wayland_protocols::xdg::shell::server::{
     xdg_positioner::XdgPositioner,
     xdg_surface::{self, XdgSurface},
@@ -45,6 +51,8 @@ use wayland_server::protocol::{
     wl_seat::{self, WlSeat},
     wl_shm::{self, WlShm},
     wl_shm_pool::{self, WlShmPool},
+    wl_subcompositor::{self, WlSubcompositor},
+    wl_subsurface::{self, WlSubsurface},
     wl_surface::{self, WlSurface},
 };
 use wayland_server::{
@@ -52,6 +60,8 @@ use wayland_server::{
 };
 
 const TOPBAR_HEIGHT: i32 = 34;
+/// Number of virtual workspaces (kept in sync with the shell).
+pub const WORKSPACES: usize = 4;
 
 /// Compact valid XKB keymap (evdev keycodes, US + RU layout groups) delivered to Wayland clients.
 const MINIMAL_XKB_KEYMAP: &str = r#"xkb_keymap {
@@ -281,6 +291,7 @@ impl ShmBufferInfo {
         &self,
         dst: &mut Vec<u32>,
         damage: &[(i32, i32, i32, i32)],
+        keep_alpha: bool,
     ) -> bool {
         if self.width <= 0 || self.height <= 0 || self.stride < self.width * 4 {
             dst.clear();
@@ -294,7 +305,9 @@ impl ShmBufferInfo {
         let w = self.width as usize;
         let h = self.height as usize;
         let stride = self.stride as usize;
-        let opaque = self.is_opaque();
+        // The desktop shell renders with tiny-skia into an XRGB buffer but leaves real
+        // (premultiplied) alpha in the top byte, so its wallpaper can come from the compositor.
+        let opaque = self.is_opaque() && !keep_alpha;
         let needed = w * h;
 
         let full_copy = dst.len() != needed || damage.is_empty();
@@ -409,6 +422,28 @@ pub struct ManagedWindow {
     pub committed_pixels: Vec<u32>,
     pub xdg_surface: XdgSurface,
     pub xdg_toplevel: XdgToplevel,
+    /// `xdg_surface.set_window_geometry` (x, y, w, h in surface coordinates): the visible
+    /// window inside a buffer that may also contain client-side shadows. With it, `x`/`y`
+    /// are the screen position of that visible frame.
+    pub geom: Option<(i32, i32, i32, i32)>,
+}
+
+impl ManagedWindow {
+    /// Screen position of the buffer's top-left corner.
+    pub fn origin(&self) -> (i32, i32) {
+        match self.geom {
+            Some((gx, gy, _, _)) => (self.x - gx, self.y - gy),
+            None => (self.x, self.y),
+        }
+    }
+
+    /// Visible frame on screen (x, y, w, h).
+    pub fn frame(&self) -> (i32, i32, i32, i32) {
+        match self.geom {
+            Some((_, _, gw, gh)) => (self.x, self.y, gw, gh),
+            None => (self.x, self.y, self.width, self.height),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -424,6 +459,24 @@ pub struct CompositorState {
     pub output: OutputGeometry,
     pub current_workspace: usize,
     pub layout_group: LayoutGroup,
+    /// Real XKB keymap/state (None -> built-in US+RU keymap and manual group switching).
+    pub xkb: Option<keyboard::Keyboard>,
+    /// Global shortcuts (reloaded from shortcuts.conf).
+    pub shortcuts: shortcuts::Shortcuts,
+    /// Physical modifier keys currently held: ctrl, alt, shift, super.
+    held: [bool; 4],
+    /// Super went down and no other key followed yet (bare Super tap -> its action).
+    super_tap: bool,
+    /// Keys whose press triggered a shortcut; their release is not forwarded either.
+    swallowed: Vec<u32>,
+    /// Shell is recording a new shortcut: pass every key through untouched.
+    pub capture_mode: bool,
+    /// Commands for the desktop shell, drained by the main loop into its FIFO.
+    pub shell_commands: Vec<String>,
+    /// Print Screen pressed: the main loop dumps the next composed frame.
+    pub screenshot_requested: bool,
+    /// Bound wl_output resources (to announce mode changes).
+    pub outputs: Vec<WlOutput>,
     pub surfaces: BTreeMap<u32, SurfaceState>,
     pub windows: Vec<ManagedWindow>,
     pub keyboards: Vec<WlKeyboard>,
@@ -434,6 +487,7 @@ pub struct CompositorState {
     /// A client may bind several pointers (winit + sctk): every one must get `enter`.
     pub entered_pointers: Vec<WlPointer>,
     pub cursor_pos: (f64, f64),
+    pub dragging_window: Option<(u32, i32, i32)>,
     pub dirty: bool,
     pub dirty_full: bool,
     pub dirty_rects: Vec<(i32, i32, i32, i32)>,
@@ -451,6 +505,22 @@ impl CompositorState {
             output,
             current_workspace: 0,
             layout_group: LayoutGroup::Ru,
+            shortcuts: shortcuts::Shortcuts::load(&winos_root()),
+            held: [false; 4],
+            super_tap: false,
+            swallowed: Vec::new(),
+            capture_mode: false,
+            shell_commands: Vec::new(),
+            screenshot_requested: false,
+            outputs: Vec::new(),
+            xkb: {
+                let cfg = keyboard::InputConfig::load(&winos_root());
+                let kb = keyboard::Keyboard::new(&cfg);
+                if kb.is_none() {
+                    eprintln!("[winos-dwm] libxkbcommon/XKB data unavailable, using built-in US+RU keymap");
+                }
+                kb
+            },
             surfaces: BTreeMap::new(),
             windows: Vec::new(),
             keyboards: Vec::new(),
@@ -459,6 +529,7 @@ impl CompositorState {
             pointer_entered_window_id: None,
             entered_pointers: Vec::new(),
             cursor_pos: (output.width as f64 * 0.5, output.height as f64 * 0.5),
+            dragging_window: None,
             dirty: true,
             dirty_full: true,
             dirty_rects: Vec::new(),
@@ -526,9 +597,9 @@ impl CompositorState {
         true
     }
 
-    /// Switches active virtual workspace (0..=2).
+    /// Switches active virtual workspace (0..=3).
     pub fn switch_workspace(&mut self, workspace: usize) {
-        self.current_workspace = workspace.min(2);
+        self.current_workspace = workspace.min(WORKSPACES - 1);
         self.dirty = true;
         self.dirty_full = true;
     }
@@ -579,6 +650,19 @@ impl CompositorState {
 
         self.focused_window_id = window_id;
         if let Some(new_id) = window_id {
+            if let Some(pos) = self
+                .windows
+                .iter()
+                .position(|w| w.id == new_id && w.snap != WindowSnap::DesktopShell)
+            {
+                let last_idx = self.windows.len() - 1;
+                if pos != last_idx {
+                    let win = self.windows.remove(pos);
+                    self.windows.push(win);
+                    self.dirty = true;
+                    self.dirty_full = true;
+                }
+            }
             if let Some(new_surf) = self
                 .windows
                 .iter()
@@ -592,6 +676,264 @@ impl CompositorState {
                     }
                 }
             }
+        }
+    }
+
+    /// Modifier state for `wl_keyboard.modifiers`: XKB when available, else evdev-derived.
+    fn wire_mods(&self, fallback_depressed: u32) -> (u32, u32, u32, u32) {
+        match self.xkb.as_ref() {
+            Some(x) => {
+                let m = x.mods();
+                (m.depressed, m.latched, m.locked, m.group)
+            }
+            None => (fallback_depressed, 0, 0, self.layout_group as u32),
+        }
+    }
+
+    /// Sends the current modifiers/layout to every keyboard and publishes the active layout.
+    pub fn broadcast_modifiers(&mut self) {
+        self.shell_commands.push("layout".into());
+        let (d, l, k, g) = self.wire_mods(0);
+        let serial = self.next_serial();
+        self.keyboards.retain(|kb| kb.is_alive());
+        for kb in &self.keyboards {
+            kb.modifiers(serial, d, l, k, g);
+        }
+        self.publish_input_state();
+    }
+
+    /// Writes `/run/wili-input-state` (`layout=<index>` and the layout names) for the shell.
+    pub fn publish_input_state(&self) {
+        let (names, group) = match self.xkb.as_ref() {
+            Some(x) => (x.layout_names().join(","), x.mods().group),
+            None => ("us,ru".to_string(), self.layout_group as u32),
+        };
+        let _ = std::fs::write(
+            "/run/wili-input-state.tmp",
+            format!("layout={group}\nnames={names}\n"),
+        );
+        let _ = std::fs::rename("/run/wili-input-state.tmp", "/run/wili-input-state");
+    }
+
+    /// Recompiles the keymap from `input.conf` and sends it to all clients.
+    pub fn reload_keyboard(&mut self) {
+        let cfg = keyboard::InputConfig::load(&winos_root());
+        let Some(kb) = keyboard::Keyboard::new(&cfg) else {
+            eprintln!("[winos-dwm] Failed to compile keymap for layouts {:?}", cfg.layouts);
+            return;
+        };
+        println!("[winos-dwm] Keyboard layouts: {}", kb.layout_names().join(", "));
+        let text = kb.keymap_text().to_string();
+        self.xkb = Some(kb);
+        self.keyboards.retain(|kb| kb.is_alive());
+        for kb in &self.keyboards {
+            if let Some((fd, size)) = create_keymap_memfd(&text) {
+                kb.keymap(KeymapFormat::XkbV1, fd.as_fd(), size);
+            }
+        }
+        self.broadcast_modifiers();
+    }
+
+    /// Applies a new output size/refresh: tells clients and re-fits shell/maximized windows.
+    pub fn set_output_mode(&mut self, width: i32, height: i32, refresh_mhz: i32) {
+        self.output.width = width;
+        self.output.height = height;
+        self.output.refresh_mhz = refresh_mhz;
+        self.outputs.retain(|o| o.is_alive());
+        for o in &self.outputs {
+            o.mode(
+                wl_output::Mode::Current | wl_output::Mode::Preferred,
+                width,
+                height,
+                refresh_mhz,
+            );
+            o.done();
+        }
+        let refit: Vec<(u32, WindowSnap)> = self
+            .windows
+            .iter()
+            .filter(|w| w.snap != WindowSnap::Floating)
+            .map(|w| (w.id, w.snap))
+            .collect();
+        for (id, snap) in refit {
+            self.snap_window(id, snap);
+        }
+        self.dirty = true;
+        self.dirty_full = true;
+    }
+
+    /// Global shortcut handling. Returns true when the key event was consumed.
+    fn handle_shortcut_key(&mut self, code: u32, pressed: bool) -> bool {
+        let c = code as u16;
+        let slot = match c {
+            29 | 97 => Some(0),
+            56 | 100 => Some(1),
+            42 | 54 => Some(2),
+            shortcuts::KEY_LEFTMETA | shortcuts::KEY_RIGHTMETA => Some(3),
+            _ => None,
+        };
+        if let Some(i) = slot {
+            self.held[i] = pressed;
+        }
+        if self.capture_mode {
+            self.super_tap = false;
+            return false;
+        }
+        if !pressed {
+            if let Some(pos) = self.swallowed.iter().position(|&k| k == code) {
+                self.swallowed.remove(pos);
+                return true;
+            }
+            // Bare Super tap (pressed and released alone).
+            if slot == Some(3) && self.super_tap {
+                self.super_tap = false;
+                let bare = shortcuts::Combo { sup: true, ..Default::default() };
+                if let Some(action) = self.shortcuts.lookup(bare).map(str::to_string) {
+                    self.fire_action(&action);
+                }
+            }
+            return false;
+        }
+        if slot == Some(3) {
+            self.super_tap = !self.held[0] && !self.held[1] && !self.held[2];
+            return false;
+        }
+        if slot.is_some() {
+            self.super_tap = false;
+            return false;
+        }
+        self.super_tap = false;
+        if let Some((_, action)) = shortcuts::FIXED_KEYS.iter().find(|(k, _)| *k == c) {
+            self.fire_action(action);
+            self.swallowed.push(code);
+            return true;
+        }
+        let combo = shortcuts::Combo {
+            ctrl: self.held[0],
+            alt: self.held[1],
+            shift: self.held[2],
+            sup: self.held[3],
+            key: c,
+        };
+        if let Some(action) = self.shortcuts.lookup(combo).map(str::to_string) {
+            self.fire_action(&action);
+            self.swallowed.push(code);
+            return true;
+        }
+        false
+    }
+
+    /// Focused application window (not the desktop shell), if any.
+    fn focused_app_window(&self) -> Option<u32> {
+        let id = self.focused_window_id?;
+        let w = self.windows.iter().find(|w| w.id == id)?;
+        (w.snap != WindowSnap::DesktopShell && w.workspace == self.current_workspace).then_some(id)
+    }
+
+    /// Runs a shortcut action: window actions apply to a focused app window directly,
+    /// everything else goes to the desktop shell.
+    pub fn fire_action(&mut self, action: &str) {
+        let ws_target = match action {
+            "ws_1" => Some(0),
+            "ws_2" => Some(1),
+            "ws_3" => Some(2),
+            "ws_4" => Some(3),
+            "ws_prev" => Some(self.current_workspace.saturating_sub(1)),
+            "ws_next" => Some((self.current_workspace + 1).min(WORKSPACES - 1)),
+            _ => None,
+        };
+        if let Some(ws) = ws_target {
+            self.switch_workspace(ws);
+            self.shell_commands.push(format!("ws {ws}"));
+            return;
+        }
+        if action == "layout_next" {
+            self.next_keyboard_layout();
+            return;
+        }
+        if action == "screenshot" {
+            self.screenshot_requested = true;
+            return;
+        }
+        if let Some(id) = self.focused_app_window() {
+            match action {
+                "close" => {
+                    if let Some(w) = self.windows.iter().find(|w| w.id == id) {
+                        w.xdg_toplevel.close();
+                    }
+                    return;
+                }
+                "maximize" => {
+                    self.snap_window(id, WindowSnap::Maximized);
+                    return;
+                }
+                "restore" => {
+                    self.snap_window(id, WindowSnap::Floating);
+                    return;
+                }
+                "snap_left" => {
+                    self.snap_window(id, WindowSnap::LeftHalf);
+                    return;
+                }
+                "snap_right" => {
+                    self.snap_window(id, WindowSnap::RightHalf);
+                    return;
+                }
+                "move_ws_prev" | "move_ws_next" => {
+                    let ws = if action == "move_ws_prev" {
+                        self.current_workspace.saturating_sub(1)
+                    } else {
+                        (self.current_workspace + 1).min(WORKSPACES - 1)
+                    };
+                    if let Some(w) = self.windows.iter_mut().find(|w| w.id == id) {
+                        w.workspace = ws;
+                    }
+                    self.switch_workspace(ws);
+                    self.shell_commands.push(format!("ws {ws}"));
+                    return;
+                }
+                "switch_window" => {
+                    self.cycle_focus();
+                    return;
+                }
+                _ => {}
+            }
+        }
+        self.shell_commands.push(action.to_string());
+    }
+
+    /// Handles a command line from the shell (`/run/wili-dwm.fifo`).
+    pub fn handle_shell_command(&mut self, line: &str) {
+        let mut it = line.split_whitespace();
+        match (it.next(), it.next()) {
+            (Some("workspace"), Some(n)) => {
+                if let Ok(n) = n.parse::<usize>() {
+                    self.switch_workspace(n);
+                }
+            }
+            (Some("layout_next"), _) => self.next_keyboard_layout(),
+            (Some("layout"), Some(n)) => {
+                if let (Ok(n), Some(x)) = (n.parse::<u32>(), self.xkb.as_mut()) {
+                    x.set_layout(n);
+                    self.broadcast_modifiers();
+                }
+            }
+            (Some("capture"), Some(v)) => self.capture_mode = v == "on",
+            (Some("reload_shortcuts"), _) => {
+                self.shortcuts = shortcuts::Shortcuts::load(&winos_root());
+            }
+            _ => {}
+        }
+    }
+
+    /// Switches to the next keyboard layout (indicator click / fallback hotkey).
+    pub fn next_keyboard_layout(&mut self) {
+        if let Some(x) = self.xkb.as_mut() {
+            x.next_layout();
+            self.broadcast_modifiers();
+        } else {
+            self.toggle_keyboard_layout();
+            self.publish_input_state();
         }
     }
 
@@ -614,50 +956,21 @@ impl CompositorState {
     pub fn handle_input_event(&mut self, ev: InputEvent, alt_down: bool, shift_down: bool, mods: u32, time_ms: u32) {
         match ev {
             InputEvent::Key { code, pressed } => {
-                // Global compositor shortcuts
-                if pressed && alt_down {
-                    match code as u16 {
-                        KEY_TAB => {
-                            self.cycle_focus();
-                            return;
-                        }
-                        KEY_1 => {
-                            self.switch_workspace(0);
-                            return;
-                        }
-                        KEY_2 => {
-                            self.switch_workspace(1);
-                            return;
-                        }
-                        KEY_3 => {
-                            self.switch_workspace(2);
-                            return;
-                        }
-                        KEY_LEFT => {
-                            if let Some(fid) = self.focused_window_id {
-                                self.snap_window(fid, WindowSnap::LeftHalf);
-                                return;
-                            }
-                        }
-                        KEY_RIGHT => {
-                            if let Some(fid) = self.focused_window_id {
-                                self.snap_window(fid, WindowSnap::RightHalf);
-                                return;
-                            }
-                        }
-                        KEY_UP => {
-                            if let Some(fid) = self.focused_window_id {
-                                self.snap_window(fid, WindowSnap::Maximized);
-                                return;
-                            }
-                        }
-                        _ => {}
-                    }
-                    if shift_down {
-                        self.toggle_keyboard_layout();
-                        return;
+                let prev_group = self.xkb.as_ref().map(|x| x.mods().group);
+                if let Some(x) = self.xkb.as_mut() {
+                    x.update_key(code, pressed);
+                    if std::env::var_os("WILI_DEBUG_KEYS").is_some() || std::path::Path::new("/run/wili-debug-keys").exists() {
+                        let m = x.mods();
+                        println!("[winos-dwm] key {code} {} -> mods {:?}", if pressed { "down" } else { "up" }, m);
                     }
                 }
+                if prev_group.is_some() && prev_group != self.xkb.as_ref().map(|x| x.mods().group) {
+                    self.broadcast_modifiers();
+                }
+                if self.handle_shortcut_key(code, pressed) {
+                    return;
+                }
+                let _ = (alt_down, shift_down);
 
                 // Auto-focus top visible window if nothing is focused yet
                 if self.focused_window_id.is_none() {
@@ -679,20 +992,33 @@ impl CompositorState {
                 } else {
                     KeyState::Released
                 };
+                let (md, ml, mk, mg) = self.wire_mods(mods);
                 for kb in &self.keyboards {
                     if target_client.is_none() || kb.client() == target_client {
                         kb.key(serial, time_ms, code, state);
-                        kb.modifiers(serial, mods, 0, 0, self.layout_group as u32);
+                        kb.modifiers(serial, md, ml, mk, mg);
                     }
                 }
             }
             InputEvent::PointerMotion { x, y } => {
                 self.dirty_cursor = true;
                 self.cursor_pos = (x, y);
-                self.update_pointer_focus(time_ms, true);
+                if let Some((drag_id, off_x, off_y)) = self.dragging_window {
+                    if let Some(w) = self.windows.iter_mut().find(|w| w.id == drag_id) {
+                        w.x = (x as i32 - off_x).clamp(-w.width + 80, self.output.width - 80);
+                        w.y = (y as i32 - off_y).clamp(TOPBAR_HEIGHT, self.output.height - 48);
+                        self.dirty = true;
+                        self.dirty_full = true;
+                    }
+                } else {
+                    self.update_pointer_focus(time_ms, true);
+                }
             }
             InputEvent::PointerButton { button, pressed } => {
                 self.pointers.retain(|p| p.is_alive());
+                if !pressed && self.dragging_window.is_some() {
+                    self.dragging_window = None;
+                }
                 if pressed {
                     if let Some(hit_id) = self.pointer_entered_window_id {
                         self.set_keyboard_focus(Some(hit_id));
@@ -738,14 +1064,18 @@ impl CompositorState {
             .iter()
             .rev()
             .find(|w| {
+                let (fx, fy, fw, fh) = w.frame();
                 (w.snap == WindowSnap::DesktopShell || w.workspace == self.current_workspace)
                     && w.wl_surface.is_some()
-                    && x >= w.x as f64
-                    && x < (w.x + w.width) as f64
-                    && y >= w.y as f64
-                    && y < (w.y + w.height) as f64
+                    && x >= fx as f64
+                    && x < (fx + fw) as f64
+                    && y >= fy as f64
+                    && y < (fy + fh) as f64
             })
-            .map(|w| (w.id, w.x as f64, w.y as f64, w.wl_surface.clone().unwrap()));
+            .map(|w| {
+                let (ox, oy) = w.origin();
+                (w.id, ox as f64, oy as f64, w.wl_surface.clone().unwrap())
+            });
 
         let new_id = hit.as_ref().map(|h| h.0);
         if new_id != self.pointer_entered_window_id {
@@ -836,11 +1166,13 @@ impl WinOsCompositor {
         let dh = display.handle();
 
         dh.create_global::<CompositorState, WlCompositor, ()>(4, ());
+        dh.create_global::<CompositorState, WlSubcompositor, ()>(1, ());
         dh.create_global::<CompositorState, WlShm, ()>(1, ());
         dh.create_global::<CompositorState, WlOutput, ()>(3, ());
         dh.create_global::<CompositorState, WlSeat, ()>(7, ());
         dh.create_global::<CompositorState, WlDataDeviceManager, ()>(3, ());
-        dh.create_global::<CompositorState, XdgWmBase, ()>(2, ());
+        dh.create_global::<CompositorState, XdgWmBase, ()>(5, ());
+        dh.create_global::<CompositorState, ZxdgDecorationManagerV1, ()>(1, ());
 
         let cursor_renderer = CursorRenderer::new(&runtime_dir);
         Ok(Self {
@@ -864,6 +1196,21 @@ impl WinOsCompositor {
             accepted += 1;
         }
         self.display.dispatch_clients(&mut self.state)?;
+        // Clients that crash or are killed never send destroy requests: drop their windows.
+        let before = self.state.windows.len();
+        self.state.windows.retain(|w| w.xdg_toplevel.is_alive());
+        if self.state.windows.len() != before {
+            let alive: Vec<u32> = self.state.windows.iter().map(|w| w.id).collect();
+            if self.state.focused_window_id.is_some_and(|id| !alive.contains(&id)) {
+                self.state.focused_window_id = None;
+            }
+            if self.state.dragging_window.is_some_and(|(id, _, _)| !alive.contains(&id)) {
+                self.state.dragging_window = None;
+            }
+            self.state.dirty = true;
+            self.state.dirty_full = true;
+            self.state.update_pointer_focus(0, false);
+        }
         if self.state.app_window_just_mapped {
             self.state.app_window_just_mapped = false;
             self.cursor_renderer.notify_app_window_mapped();
@@ -913,12 +1260,15 @@ impl WinOsCompositor {
                 }
                 if let Some(ref buf) = win.committed_buffer {
                     if !win.committed_pixels.is_empty() {
+                        let (ox, oy) = win.origin();
                         blits.push(BlitWindow {
-                            x: win.x,
-                            y: win.y,
+                            frame: win.geom.map(|_| win.frame()),
+                            x: ox,
+                            y: oy,
                             width: buf.width,
                             height: buf.height,
-                            opaque: buf.is_opaque() || is_desktop,
+                            // The desktop shell draws over the compositor-owned wallpaper.
+                            opaque: buf.is_opaque() && !is_desktop,
                             draw_shadow: !is_desktop,
                             pixels_argb: &win.committed_pixels,
                         });
@@ -937,6 +1287,12 @@ impl WinOsCompositor {
         self.state.dirty_rects.clear();
         self.state.dirty_cursor = false;
         self.state.cursor_anim_dirty = false;
+    }
+
+    /// Forces the next frame to be composited in full (e.g. after the wallpaper changed).
+    pub fn invalidate_all(&mut self) {
+        self.state.dirty = true;
+        self.state.dirty_full = true;
     }
 
     /// Ultra-fast cursor-only present when no window buffer changed.
@@ -1133,21 +1489,24 @@ impl Dispatch<WlSurface, u32> for CompositorState {
                         first_commit = win.committed_buffer.is_none();
                         let size_changed =
                             win.width != buf.width || win.height != buf.height || first_commit;
+                        let keep_alpha = win.snap == WindowSnap::DesktopShell;
                         let used_partial = if size_changed {
-                            buf.copy_pixels_into(&mut win.committed_pixels, &[])
+                            buf.copy_pixels_into(&mut win.committed_pixels, &[], keep_alpha)
                         } else {
-                            buf.copy_pixels_into(&mut win.committed_pixels, &damage)
+                            buf.copy_pixels_into(&mut win.committed_pixels, &damage, keep_alpha)
                         };
                         let first_commit = win.committed_buffer.is_none();
                         win.width = buf.width;
                         win.height = buf.height;
                         if first_commit && win.snap == WindowSnap::Floating {
-                            win.x = ((state.output.width - buf.width) / 2).max(16);
-                            win.y = ((state.output.height - buf.height) / 2)
-                                .max(TOPBAR_HEIGHT + 12);
+                            let (_, _, fw, fh) = match win.geom {
+                                Some((_, _, gw, gh)) => (0, 0, gw, gh),
+                                None => (0, 0, buf.width, buf.height),
+                            };
+                            win.x = ((state.output.width - fw) / 2).max(16);
+                            win.y = ((state.output.height - fh) / 2).max(TOPBAR_HEIGHT + 12);
                         }
-                        let wx = win.x;
-                        let wy = win.y;
+                        let (wx, wy) = win.origin();
                         let ww = win.width;
                         let wh = win.height;
                         win.committed_buffer = Some(buf);
@@ -1320,6 +1679,7 @@ impl GlobalDispatch<WlOutput, ()> for CompositorState {
         );
         out.scale(state.output.scale);
         out.done();
+        state.outputs.push(out);
     }
 }
 
@@ -1366,7 +1726,12 @@ impl Dispatch<WlSeat, ()> for CompositorState {
         match request {
             wl_seat::Request::GetKeyboard { id } => {
                 let kb = data_init.init(id, ());
-                if let Some((fd, size)) = create_keymap_memfd(MINIMAL_XKB_KEYMAP) {
+                let keymap_text = state
+                    .xkb
+                    .as_ref()
+                    .map(|x| x.keymap_text().to_string())
+                    .unwrap_or_else(|| MINIMAL_XKB_KEYMAP.to_string());
+                if let Some((fd, size)) = create_keymap_memfd(&keymap_text) {
                     kb.keymap(KeymapFormat::XkbV1, fd.as_fd(), size);
                 }
                 if kb.version() >= 4 {
@@ -1382,7 +1747,8 @@ impl Dispatch<WlSeat, ()> for CompositorState {
                     if kb.client() == surf.client() {
                         let serial = state.next_serial();
                         kb.enter(serial, &surf, Vec::new());
-                        kb.modifiers(serial, 0, 0, 0, state.layout_group as u32);
+                        let (md, ml, mk, mg) = state.wire_mods(0);
+                        kb.modifiers(serial, md, ml, mk, mg);
                     }
                 }
                 state.keyboards.push(kb);
@@ -1546,6 +1912,17 @@ impl Dispatch<XdgSurface, u32> for CompositorState {
         _dhandle: &wayland_server::DisplayHandle,
         data_init: &mut DataInit<'_, Self>,
     ) {
+        if let xdg_surface::Request::SetWindowGeometry { x, y, width, height } = request {
+            if let Some(w) = state.windows.iter_mut().find(|w| w.surface_id == surface_id) {
+                let g = (width > 0 && height > 0).then_some((x, y, width, height));
+                if w.geom != g {
+                    w.geom = g;
+                    state.dirty = true;
+                    state.dirty_full = true;
+                }
+            }
+            return;
+        }
         if let xdg_surface::Request::GetToplevel { id } = request {
             let win_id = state.alloc_id();
             let toplevel = data_init.init(id, win_id);
@@ -1577,6 +1954,7 @@ impl Dispatch<XdgSurface, u32> for CompositorState {
                 committed_pixels: Vec::new(),
                 xdg_surface: xdg_surf.clone(),
                 xdg_toplevel: toplevel,
+                geom: None,
             });
             state.set_keyboard_focus(Some(win_id));
             state.dirty = true;
@@ -1623,7 +2001,19 @@ impl Dispatch<XdgToplevel, u32> for CompositorState {
             xdg_toplevel::Request::UnsetMaximized => {
                 state.snap_window(win_id, WindowSnap::Floating);
             }
+            xdg_toplevel::Request::Move { .. } => {
+                if let Some(w) = state.windows.iter().find(|w| w.id == win_id) {
+                    if w.snap != WindowSnap::DesktopShell {
+                        let off_x = state.cursor_pos.0 as i32 - w.x;
+                        let off_y = state.cursor_pos.1 as i32 - w.y;
+                        state.dragging_window = Some((win_id, off_x, off_y));
+                    }
+                }
+            }
             xdg_toplevel::Request::Destroy => {
+                if matches!(state.dragging_window, Some((id, _, _)) if id == win_id) {
+                    state.dragging_window = None;
+                }
                 state.windows.retain(|w| w.id != win_id);
                 if state.focused_window_id == Some(win_id) {
                     state.focused_window_id = state.windows.last().map(|w| w.id);
@@ -1634,4 +2024,103 @@ impl Dispatch<XdgToplevel, u32> for CompositorState {
             _ => {}
         }
     }
+}
+
+impl GlobalDispatch<WlSubcompositor, ()> for CompositorState {
+    fn bind(
+        _state: &mut Self,
+        _handle: &wayland_server::DisplayHandle,
+        _client: &Client,
+        resource: New<WlSubcompositor>,
+        _global_data: &(),
+        data_init: &mut DataInit<'_, Self>,
+    ) {
+        data_init.init(resource, ());
+    }
+}
+
+impl Dispatch<WlSubcompositor, ()> for CompositorState {
+    fn request(
+        _state: &mut Self,
+        _client: &Client,
+        _resource: &WlSubcompositor,
+        request: wl_subcompositor::Request,
+        _data: &(),
+        _dhandle: &wayland_server::DisplayHandle,
+        data_init: &mut DataInit<'_, Self>,
+    ) {
+        if let wl_subcompositor::Request::GetSubsurface { id, .. } = request {
+            data_init.init(id, ());
+        }
+    }
+}
+
+impl Dispatch<WlSubsurface, ()> for CompositorState {
+    fn request(
+        _state: &mut Self,
+        _client: &Client,
+        _resource: &WlSubsurface,
+        _request: wl_subsurface::Request,
+        _data: &(),
+        _dhandle: &wayland_server::DisplayHandle,
+        _data_init: &mut DataInit<'_, Self>,
+    ) {
+    }
+}
+
+impl GlobalDispatch<ZxdgDecorationManagerV1, ()> for CompositorState {
+    fn bind(
+        _state: &mut Self,
+        _handle: &wayland_server::DisplayHandle,
+        _client: &Client,
+        resource: New<ZxdgDecorationManagerV1>,
+        _global_data: &(),
+        data_init: &mut DataInit<'_, Self>,
+    ) {
+        data_init.init(resource, ());
+    }
+}
+
+impl Dispatch<ZxdgDecorationManagerV1, ()> for CompositorState {
+    fn request(
+        _state: &mut Self,
+        _client: &Client,
+        _resource: &ZxdgDecorationManagerV1,
+        request: zxdg_decoration_manager_v1::Request,
+        _data: &(),
+        _dhandle: &wayland_server::DisplayHandle,
+        data_init: &mut DataInit<'_, Self>,
+    ) {
+        if let zxdg_decoration_manager_v1::Request::GetToplevelDecoration { id, .. } = request {
+            let deco = data_init.init(id, ());
+            deco.configure(zxdg_toplevel_decoration_v1::Mode::ClientSide);
+        }
+    }
+}
+
+impl Dispatch<ZxdgToplevelDecorationV1, ()> for CompositorState {
+    fn request(
+        _state: &mut Self,
+        _client: &Client,
+        resource: &ZxdgToplevelDecorationV1,
+        request: zxdg_toplevel_decoration_v1::Request,
+        _data: &(),
+        _dhandle: &wayland_server::DisplayHandle,
+        _data_init: &mut DataInit<'_, Self>,
+    ) {
+        if matches!(
+            request,
+            zxdg_toplevel_decoration_v1::Request::SetMode { .. }
+                | zxdg_toplevel_decoration_v1::Request::UnsetMode
+        ) {
+            resource.configure(zxdg_toplevel_decoration_v1::Mode::ClientSide);
+        }
+    }
+}
+
+/// WiLi OS data root (`WINOS_ROOT`, default `/var/lib/winos`).
+pub fn winos_root() -> std::path::PathBuf {
+    std::env::var_os("WINOS_ROOT")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from("/var/lib/winos"))
 }

@@ -199,3 +199,24 @@ mod tests {
         );
     }
 }
+
+/// SHA-512 crypt hash (`$6$...`) for `/etc/shadow`, so the same password works for
+/// console and SSH logins. Uses busybox `mkpasswd`; `None` when unavailable or empty.
+pub fn linux_crypt(password: &str) -> Option<String> {
+    if password.is_empty() {
+        return None;
+    }
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let mut child = Command::new("busybox")
+        .args(["mkpasswd", "-m", "sha512"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    child.stdin.take()?.write_all(format!("{password}\n").as_bytes()).ok()?;
+    let out = child.wait_with_output().ok()?;
+    let h = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    h.starts_with('$').then_some(h)
+}

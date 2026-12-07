@@ -103,9 +103,9 @@ cp "${ROOTFS_DIR}/etc/wili-release" "${ROOTFS_DIR}/etc/os-release"
 ln -sf /etc/wili-release "${ROOTFS_DIR}/etc/winos-release"
 
 cat > "${ROOTFS_DIR}/etc/passwd" <<'EOF'
-root:x:0:0:WiLi OS Administrator:/root:/bin/sh
+root:x:0:0:WiLi OS Administrator:/root:/usr/bin/fish
 messagebus:x:100:100:D-Bus System Bus:/nonexistent:/bin/false
-user:x:1000:1000:WiLi OS User:/var/lib/winos/drive_c/Users/User:/bin/sh
+user:x:1000:1000:WiLi OS User:/var/lib/winos/drive_c/Users/User:/usr/bin/fish
 EOF
 cat > "${ROOTFS_DIR}/etc/group" <<'EOF'
 root:x:0:
@@ -131,6 +131,7 @@ group: files
 hosts: files dns
 EOF
 cat > "${ROOTFS_DIR}/etc/shells" <<'EOF'
+/usr/bin/fish
 /bin/sh
 /bin/ash
 /bin/bash
@@ -215,9 +216,14 @@ for applet in sh ash ls cat cp mv rm mkdir rmdir mount umount losetup dd ps top 
     ln -sf busybox "${ROOTFS_DIR}/bin/${applet}"
 done
 
-# Fonts, Fontconfig & XKB Compose locales (required by winos-shell & xkbcommon)
+# Fonts, Fontconfig & XKB Compose locales (required by winos-shell, WezTerm & xkbcommon)
 if [[ -d /usr/share/fonts/truetype/dejavu ]]; then
     cp -a /usr/share/fonts/truetype/dejavu/*.ttf "${ROOTFS_DIR}/usr/share/fonts/truetype/dejavu/"
+fi
+if [[ -d "${EXTRA_DRIVERS}/usr/share/fonts/truetype/jetbrains-mono" ]]; then
+    mkdir -p "${ROOTFS_DIR}/usr/share/fonts/truetype/jetbrains-mono"
+    cp -a "${EXTRA_DRIVERS}/usr/share/fonts/truetype/jetbrains-mono/"*.ttf \
+          "${ROOTFS_DIR}/usr/share/fonts/truetype/jetbrains-mono/"
 fi
 if [[ -d /usr/share/X11/locale ]]; then
     mkdir -p "${ROOTFS_DIR}/usr/share/X11/locale/C" "${ROOTFS_DIR}/usr/share/X11/locale/en_US.UTF-8"
@@ -241,7 +247,7 @@ cat > "${ROOTFS_DIR}/etc/fonts/fonts.conf" <<'EOF'
   </alias>
   <alias>
     <family>monospace</family>
-    <prefer><family>DejaVu Sans Mono</family></prefer>
+    <prefer><family>JetBrains Mono</family><family>DejaVu Sans Mono</family></prefer>
   </alias>
 </fontconfig>
 EOF
@@ -473,6 +479,14 @@ fi
 if [[ -f "${EXTRA_DRIVERS}/usr/sbin/dropbear" ]]; then
     mkdir -p "${ROOTFS_DIR}/etc/dropbear" "${ROOTFS_DIR}/root/.ssh"
     chmod 0700 "${ROOTFS_DIR}/root/.ssh"
+    # Optional maintainer keys for remote diagnostics (kept outside the repository).
+    # SSH stays off until it is enabled in Settings -> Remote access.
+    EXTRA_SSH_KEYS="${WILI_EXTRA_AUTHORIZED_KEYS:-$HOME/.ssh/wili_access.pub}"
+    if [[ -f "${EXTRA_SSH_KEYS}" ]]; then
+        cat "${EXTRA_SSH_KEYS}" >> "${ROOTFS_DIR}/root/.ssh/authorized_keys"
+        chmod 0600 "${ROOTFS_DIR}/root/.ssh/authorized_keys"
+        echo "    + authorized_keys: $(wc -l < "${EXTRA_SSH_KEYS}") key(s) from ${EXTRA_SSH_KEYS}"
+    fi
     cp -L "${EXTRA_DRIVERS}/usr/sbin/dropbear" "${ROOTFS_DIR}/usr/sbin/dropbear"
     chmod 0755 "${ROOTFS_DIR}/usr/sbin/dropbear"
     REMOTE_FW_BINS+=("${EXTRA_DRIVERS}/usr/sbin/dropbear")
@@ -571,6 +585,77 @@ password=
 EOF
 fi
 
+# Pack Fish 4.9 Interactive Shell + Styled WezTerm Aurora Terminal Emulator + Terminfo
+echo "  + Packing Fish 4.9 shell + WiLi OS Aurora WezTerm + terminfo..."
+SHELL_TERM_BINS=()
+if [[ -d /usr/share/terminfo ]]; then
+    mkdir -p "${ROOTFS_DIR}/usr/share/terminfo"
+    for ti_sub in a d l r s t v w x; do
+        if [[ -d "/usr/share/terminfo/${ti_sub}" ]]; then
+            cp -a "/usr/share/terminfo/${ti_sub}" "${ROOTFS_DIR}/usr/share/terminfo/"
+        fi
+    done
+fi
+if [[ -f "${EXTRA_DRIVERS}/usr/bin/fish" ]]; then
+    mkdir -p "${ROOTFS_DIR}/etc/fish/conf.d" "${ROOTFS_DIR}/usr/share/fish"
+    cp -L "${EXTRA_DRIVERS}/usr/bin/fish" "${ROOTFS_DIR}/usr/bin/fish"
+    chmod 0755 "${ROOTFS_DIR}/usr/bin/fish"
+    SHELL_TERM_BINS+=("${EXTRA_DRIVERS}/usr/bin/fish")
+    if [[ -d "${EXTRA_DRIVERS}/usr/share/fish" ]]; then
+        cp -a "${EXTRA_DRIVERS}/usr/share/fish/." "${ROOTFS_DIR}/usr/share/fish/"
+    fi
+    if [[ -d "${EXTRA_DRIVERS}/etc/fish" ]]; then
+        cp -a "${EXTRA_DRIVERS}/etc/fish/." "${ROOTFS_DIR}/etc/fish/"
+    fi
+    if [[ -f "${ROOT_DIR}/config/fish/wili-os.fish" ]]; then
+        cp "${ROOT_DIR}/config/fish/wili-os.fish" "${ROOTFS_DIR}/etc/fish/conf.d/wili-os.fish"
+    fi    # Debian's profile hook calls /usr/bin/id (absent here) and prints errors on every start.
+    rm -f "${ROOTFS_DIR}/usr/share/fish/vendor_conf.d/00debian-profile.fish"
+fi
+if [[ -f "${EXTRA_DRIVERS}/usr/bin/wezterm-gui" ]]; then
+    mkdir -p "${ROOTFS_DIR}/etc/wezterm" \
+             "${ROOTFS_DIR}/etc/xdg/wezterm" \
+             "${ROOTFS_DIR}/root/.config/wezterm" \
+             "${ROOTFS_DIR}/usr/share/wezterm"
+    cp -L "${EXTRA_DRIVERS}/usr/bin/wezterm-gui" "${ROOTFS_DIR}/usr/bin/wezterm-gui"
+    chmod 0755 "${ROOTFS_DIR}/usr/bin/wezterm-gui"
+    SHELL_TERM_BINS+=("${EXTRA_DRIVERS}/usr/bin/wezterm-gui")
+    if [[ -f "${EXTRA_DRIVERS}/usr/bin/wezterm" ]]; then
+        cp -L "${EXTRA_DRIVERS}/usr/bin/wezterm" "${ROOTFS_DIR}/usr/bin/wezterm"
+        chmod 0755 "${ROOTFS_DIR}/usr/bin/wezterm"
+        SHELL_TERM_BINS+=("${EXTRA_DRIVERS}/usr/bin/wezterm")
+    fi
+    if [[ -f "${ROOT_DIR}/config/wezterm/wezterm.lua" ]]; then
+        cp "${ROOT_DIR}/config/wezterm/wezterm.lua" "${ROOTFS_DIR}/etc/wezterm/wezterm.lua"
+        cp "${ROOT_DIR}/config/wezterm/wezterm.lua" "${ROOTFS_DIR}/etc/xdg/wezterm/wezterm.lua"
+        cp "${ROOT_DIR}/config/wezterm/wezterm.lua" "${ROOTFS_DIR}/root/.config/wezterm/wezterm.lua"
+    fi
+    if [[ -f "${ROOT_DIR}/config/wezterm/make-aurora-bg.py" ]]; then
+        python3 "${ROOT_DIR}/config/wezterm/make-aurora-bg.py" "${ROOTFS_DIR}/usr/share/wezterm"
+    fi
+fi
+
+# Pack Mission Center 1.2.0 System Monitor (self-contained sharun GTK4/libadwaita bundle)
+if [[ -d "${EXTRA_DRIVERS}/opt/winos/missioncenter" ]]; then
+    echo "  + Packing Mission Center 1.2.0 System Monitor (WiLi OS Aurora styled)..."
+    mkdir -p "${ROOTFS_DIR}/opt/winos"
+    cp -a "${EXTRA_DRIVERS}/opt/winos/missioncenter" "${ROOTFS_DIR}/opt/winos/missioncenter"
+    cat > "${ROOTFS_DIR}/usr/bin/missioncenter" <<'EOF'
+#!/bin/sh
+unset DISPLAY
+export GDK_BACKEND=wayland
+export GSK_RENDERER=cairo
+export ADW_DISABLE_PORTAL=1
+export GSETTINGS_BACKEND=keyfile
+export LANG=ru_RU.UTF-8
+export LANGUAGE=ru
+export LC_ALL=ru_RU.UTF-8
+export XDG_CONFIG_HOME="${WINOS_ROOT:-/var/lib/winos}/system/missioncenter-xdg"
+exec /opt/winos/missioncenter/AppRun "$@"
+EOF
+    chmod 0755 "${ROOTFS_DIR}/usr/bin/missioncenter"
+fi
+
 # Pack Flatpak 1.18.4 + Bubblewrap (bwrap) + Flathub GPG + TLS CA bundle for WiLi OS App Store
 echo "  + Packing Flatpak App Store runtime (flatpak + bwrap + Flathub + TLS certs)..."
 mkdir -p "${ROOTFS_DIR}/etc/winos" \
@@ -623,6 +708,7 @@ copy_deps "${ROOTFS_DIR}" \
     ${MODPROBE_BIN:+"${MODPROBE_BIN}"} \
     ${NET_BT_BINS[@]+"${NET_BT_BINS[@]}"} \
     ${REMOTE_FW_BINS[@]+"${REMOTE_FW_BINS[@]}"} \
+    ${SHELL_TERM_BINS[@]+"${SHELL_TERM_BINS[@]}"} \
     ${NVIDIA_EXTRA_DEPS[@]+"${NVIDIA_EXTRA_DEPS[@]}"} \
     "${FLATPAK_BINS[@]}" \
     "${EXTRA_LIBS[@]}" \
@@ -642,7 +728,9 @@ copy_deps "${ROOTFS_DIR}" \
 
 echo "[4/5] Compressing immutable WiLi OS RootFS -> ${ROOTFS_SQSH} (SquashFS zstd)..."
 rm -f "${ROOTFS_SQSH}"
-mksquashfs "${ROOTFS_DIR}" "${ROOTFS_SQSH}" -comp zstd -Xcompression-level 6 -noappend -quiet
+# System files belong to root (the build runs unprivileged); /root stays private.
+chmod 0700 "${ROOTFS_DIR}/root"
+mksquashfs "${ROOTFS_DIR}" "${ROOTFS_SQSH}" -comp zstd -Xcompression-level 6 -noappend -quiet -all-root
 
 echo "[5/5] Creating clean casefold-enabled 4G sparse ext4 Drive C:\\ image (${DRIVE_C_IMG})..."
 rm -f "${DRIVE_C_IMG}"

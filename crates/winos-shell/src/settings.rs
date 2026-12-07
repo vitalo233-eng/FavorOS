@@ -1267,22 +1267,30 @@ pub fn verify_password(password: &str, stored_hash: &str) -> bool {
 }
 
 /// On standalone WiLi OS, also syncs the Linux `user` account password via `chpasswd` if available.
-pub fn sync_standalone_linux_password(password: &str) {
-    if !is_standalone_winos() || !Path::new("/bin/chpasswd").exists() {
+pub fn sync_standalone_linux_password(winos_root: &Path, user_name: &str, password: &str) {
+    if !is_standalone_winos() {
         return;
     }
-    if let Ok(mut child) = Command::new("/bin/chpasswd")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-    {
-        if let Some(mut stdin) = child.stdin.take() {
-            use std::io::Write;
-            let _ = writeln!(stdin, "user:{password}");
-        }
-        let _ = child.wait();
+    let Some(hash) = winos_sysroot::accounts::crypt_password(password) else {
+        return;
+    };
+    // Persist for the next boots (init re-applies it) and apply right away.
+    let install_toml = winos_root.join("system").join("winos-install.toml");
+    if let Ok(raw) = fs::read_to_string(&install_toml) {
+        let mut lines: Vec<String> = raw
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("linux_password_hash = "))
+            .map(|l| l.to_string())
+            .collect();
+        let pos = lines
+            .iter()
+            .position(|l| l.trim_start().starts_with("password_hash = "))
+            .map(|p| p + 1)
+            .unwrap_or(lines.len());
+        lines.insert(pos, format!("linux_password_hash = \"{hash}\""));
+        let _ = fs::write(&install_toml, format!("{}\n", lines.join("\n")));
     }
+    winos_sysroot::accounts::apply(user_name, &hash);
 }
 
 fn generate_salt_hex() -> String {
@@ -1749,7 +1757,7 @@ mod tests {
         let mut cfg = PersistedSettings::default();
         cfg.dark_mode = false;
         cfg.accent = AccentPreset::Violet;
-        cfg.wallpaper = LiveWallpaper::CosmicNebula;
+        cfg.wallpaper = LiveWallpaper::Horizon;
         cfg.live_wallpaper = false;
         cfg.custom_wallpaper_path = "/home/user/Pictures/sky.png".to_string();
         cfg.wallpaper_fit = WallpaperFit::Contain;
@@ -1789,7 +1797,7 @@ mod tests {
         let loaded = PersistedSettings::load(dir.path());
         assert!(!loaded.dark_mode);
         assert_eq!(loaded.accent, AccentPreset::Violet);
-        assert_eq!(loaded.wallpaper, LiveWallpaper::CosmicNebula);
+        assert_eq!(loaded.wallpaper, LiveWallpaper::Horizon);
         assert!(!loaded.live_wallpaper);
         assert_eq!(loaded.custom_wallpaper_path, "/home/user/Pictures/sky.png");
         assert_eq!(loaded.wallpaper_fit, WallpaperFit::Contain);
