@@ -873,8 +873,13 @@ fn run_stage2() {
     // 9. Auto-launch standalone graphical desktop (winos-dwm -> winos-shell) on DRM/KMS or fbdev
     let cmdline = fs::read_to_string("/proc/cmdline").unwrap_or_default();
     let nogui = cmdline.contains("winos.nogui");
-    if has_gpu && !nogui && Path::new("/usr/bin/winos-dwm").exists() {
-        launch_graphical_desktop();
+    let legacy = cmdline.contains("wili.legacy=1");
+    if has_gpu && !nogui {
+        if !legacy && Path::new("/usr/bin/wili-comp").exists() {
+            launch_wili_session(winos_root, cmdline.contains("winos.live=1") || cmdline.contains("winos.installer=1"));
+        } else if Path::new("/usr/bin/winos-dwm").exists() {
+            launch_graphical_desktop();
+        }
     }
 
     // 10. Interactive serial/TTY console (always available for diagnostics & CLI)
@@ -1437,6 +1442,158 @@ fn init_remote_services(winos_root: &Path) {
             );
         }
     }
+}
+
+/// Session environment shared by the compositor and everything it starts.
+fn wili_session_env(winos_root: &Path) -> Vec<(String, String)> {
+    let toml = fs::read_to_string(winos_root.join("system/wili.toml")).unwrap_or_default();
+    let key = |k: &str| {
+        toml.lines()
+            .find_map(|l| l.trim().strip_prefix(k).and_then(|r| r.trim_start().strip_prefix('=')))
+            .map(|v| v.trim().trim_matches('"').to_string())
+    };
+    let lang = match key("language").as_deref() {
+        Some("en") => "en_US.UTF-8",
+        Some("uk") => "uk_UA.UTF-8",
+        _ => "ru_RU.UTF-8",
+    };
+    let runtime = "/run/user/0";
+    let mut env: Vec<(String, String)> = vec![
+        ("XDG_RUNTIME_DIR".into(), runtime.into()),
+        ("XDG_SESSION_TYPE".into(), "wayland".into()),
+        ("XDG_CURRENT_DESKTOP".into(), "wili".into()),
+        ("XDG_SESSION_DESKTOP".into(), "wili".into()),
+        ("WAYLAND_DISPLAY".into(), "wili-0".into()),
+        ("LIBSEAT_BACKEND".into(), "seatd".into()),
+        ("DBUS_SESSION_BUS_ADDRESS".into(), format!("unix:path={runtime}/bus")),
+        ("LANG".into(), lang.into()),
+        ("XCURSOR_THEME".into(), "Adwaita".into()),
+        ("XCURSOR_SIZE".into(), "24".into()),
+        ("HOME".into(), "/root".into()),
+        ("WINOS_ROOT".into(), winos_root.to_string_lossy().into_owned()),
+        ("FLATPAK_USER_DIR".into(), "/var/lib/winos/flatpak".into()),
+        ("SSL_CERT_FILE".into(), "/etc/ssl/certs/ca-certificates.crt".into()),
+        ("GIO_EXTRA_MODULES".into(), "/usr/lib/x86_64-linux-gnu/gio/modules".into()),
+        ("PATH".into(), "/opt/winos/runtime/bin:/usr/sbin:/usr/bin:/sbin:/bin".into()),
+        ("FONTCONFIG_FILE".into(), "/etc/fonts/fonts.conf".into()),
+        ("XDG_DATA_DIRS".into(), "/var/lib/winos/flatpak/exports/share:/usr/local/share:/usr/share".into()),
+    ];
+    if let Ok(tz) = std::env::var("TZ") {
+        env.push(("TZ".into(), tz));
+    }
+    env
+}
+
+fn session_log(line: &str) {
+    if let Ok(mut f) = OpenOptions::new().create(true).append(true).open("/var/log/wili-session.log") {
+        use std::io::Write;
+        let _ = writeln!(f, "{line}");
+    }
+    println!("[winos-init] {line}");
+}
+
+/// True while `pid` runs; reaps it when it has exited (the console loop may reap it first).
+fn child_alive(pid: libc::pid_t) -> bool {
+    let r = unsafe { libc::waitpid(pid, std::ptr::null_mut(), libc::WNOHANG) };
+    r == 0
+}
+
+fn spawn_session_client(env: &[(String, String)], program: &str, args: &[&str]) -> Option<std::process::Child> {
+    let mut cmd = Command::new(program);
+    cmd.args(args).stdin(Stdio::null());
+    for (k, v) in env {
+        cmd.env(k, v);
+    }
+    if let Ok(f) = OpenOptions::new().create(true).append(true).open("/var/log/wili-session.log") {
+        if let Ok(f2) = f.try_clone() {
+            cmd.stdout(Stdio::from(f)).stderr(Stdio::from(f2));
+        }
+    }
+    cmd.spawn().ok()
+}
+
+/// New desktop: seatd + session D-Bus + wili-comp (built-in shell), supervised from a thread.
+/// Live system: the installer runs on top (exit code 3 = «Try WiLi OS» → keep the desktop).
+/// Three crashes within a minute each → fall back to the old session and log why.
+fn launch_wili_session(winos_root: &Path, live: bool) {
+    let _ = fs::write("/sys/class/graphics/fbcon/cursor_blink", "0\n");
+    let _ = fs::write("/proc/sys/kernel/printk", "0 0 0 0\n");
+    let _ = fs::write("/dev/tty0", "\x1b[?25l\x1b[2J\x1b[H");
+    let _ = fs::create_dir_all("/var/log");
+    let _ = fs::create_dir_all("/run/user/0");
+    let _ = fs::set_permissions("/run/user/0", fs::Permissions::from_mode(0o700));
+    let root = winos_root.to_path_buf();
+    std::thread::spawn(move || {
+        let env = wili_session_env(&root);
+        if Path::new("/usr/sbin/seatd").exists() || Path::new("/usr/bin/seatd").exists() {
+            let seatd = if Path::new("/usr/sbin/seatd").exists() { "/usr/sbin/seatd" } else { "/usr/bin/seatd" };
+            let _ = spawn_session_client(&env, seatd, &["-g", "root"]);
+            std::thread::sleep(std::time::Duration::from_millis(300));
+        }
+        if Path::new("/usr/bin/dbus-daemon").exists() {
+            let _ = fs::remove_file("/run/user/0/bus");
+            let _ = spawn_session_client(&env, "/usr/bin/dbus-daemon", &["--session", "--nofork", "--address=unix:path=/run/user/0/bus"]);
+        }
+        let mut crashes = 0u32;
+        loop {
+            let started = std::time::Instant::now();
+            let _ = fs::rename("/var/log/wili-comp.log", "/var/log/wili-comp.log.1");
+            let mut cmd = Command::new("/usr/bin/wili-comp");
+            cmd.stdin(Stdio::null());
+            for (k, v) in &env {
+                cmd.env(k, v);
+            }
+            cmd.env_remove("WAYLAND_DISPLAY");
+            if let Ok(f) = OpenOptions::new().create(true).write(true).truncate(true).open("/var/log/wili-comp.log") {
+                if let Ok(f2) = f.try_clone() {
+                    cmd.stdout(Stdio::from(f)).stderr(Stdio::from(f2));
+                }
+            }
+            let Ok(comp) = cmd.spawn() else {
+                session_log("wili-comp не запустился — старая сессия");
+                launch_graphical_desktop();
+                return;
+            };
+            let pid = comp.id() as libc::pid_t;
+            session_log(&format!("Сессия WiLi: wili-comp PID {pid}"));
+            // Wait for the Wayland socket, then start session clients.
+            for _ in 0..100 {
+                if Path::new("/run/user/0/wili-0").exists() || !child_alive(pid) {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            let mut installer = if live && Path::new("/usr/bin/wili-install").exists() {
+                spawn_session_client(&env, "/usr/bin/wili-install", &[])
+            } else {
+                let _ = spawn_session_client(&env, "/usr/bin/wili-help", &["--first-run"]);
+                None
+            };
+            while child_alive(pid) {
+                std::thread::sleep(std::time::Duration::from_secs(2));
+                if let Some(child) = installer.as_mut() {
+                    if let Ok(Some(status)) = child.try_wait() {
+                        // 3 = «Try WiLi OS»: stay on the desktop; anything else: show it again.
+                        installer = if status.code() == Some(3) { None } else { spawn_session_client(&env, "/usr/bin/wili-install", &[]) };
+                    }
+                }
+            }
+            if started.elapsed() < std::time::Duration::from_secs(60) {
+                crashes += 1;
+            } else {
+                crashes = 0;
+            }
+            session_log(&format!("wili-comp завершился (падений подряд: {crashes})"));
+            if crashes >= 3 {
+                session_log("wili-comp падает — запускаю старую сессию winos-dwm");
+                if Path::new("/usr/bin/winos-dwm").exists() {
+                    launch_graphical_desktop();
+                }
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+    });
 }
 
 fn launch_graphical_desktop() {
