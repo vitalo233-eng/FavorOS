@@ -67,3 +67,17 @@
 
 ## Отчёт исполнителя
 (допиши сюда)
+
+## Формат `wili-ctl outputs` (обязателен — его уже читает приложение «Параметры»)
+Одна строка JSON — массив мониторов:
+```json
+[{"name":"eDP-1","make":"BOE","model":"NE160QDM","physical_mm":[344,215],
+  "enabled":true,"primary":true,
+  "current":{"width":2560,"height":1600,"refresh_mhz":165000},
+  "modes":[{"width":2560,"height":1600,"refresh_mhz":[165000,60000],"preferred":true},
+           {"width":1920,"height":1200,"refresh_mhz":[60000],"preferred":false}],
+  "scale":1.5,"transform":"normal","position":[0,0],"vrr_capable":true,"vrr":false}]
+```
+Режимы — уникальные разрешения по убыванию площади, частоты по убыванию. Команды из п.4
+отвечают `ok` или `error: <текст>`; `output-confirm` подтверждает пробный режим, а
+`output-revert` откатывает сразу.
