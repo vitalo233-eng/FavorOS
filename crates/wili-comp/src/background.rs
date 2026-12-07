@@ -1028,6 +1028,35 @@ impl WallpaperManager {
         }
     }
 
+    /// Append crisp, un-blurred wallpaper render elements for small offscreen workspace thumbnails
+    /// (works on both GLES and Pixman without disturbing the main output's blur state).
+    pub fn push_thumbnail_elements<R>(
+        &mut self,
+        elements: &mut Vec<OutputRenderElements<R, WindowRenderElement<R>>>,
+        output_logical_size: Size<i32, Logical>,
+        thumb_phys_size: Size<i32, Physical>,
+        shader_cache: &mut ShaderCache,
+        renderer: &mut R,
+    ) where
+        R: WiliRenderer,
+        R::TextureId: Clone + Send + Texture + 'static,
+    {
+        let saved_target = self.lock_target;
+        let saved_morph = self.lock_morph;
+        self.lock_target = 0.0;
+        self.lock_morph = 0.0;
+        self.push_output_elements(
+            elements,
+            "__wili-ws-thumb",
+            output_logical_size,
+            thumb_phys_size,
+            shader_cache,
+            renderer,
+        );
+        self.lock_target = saved_target;
+        self.lock_morph = saved_morph;
+    }
+
     /// Render the current wallpaper (live shader or static image, including crossfade and
     /// optional lock/overview blur+dim) into an arbitrary offscreen `GlesTexture`.
     ///

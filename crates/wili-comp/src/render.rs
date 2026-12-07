@@ -31,7 +31,7 @@ use smithay::{
         PopupManager,
     },
     output::Output,
-    utils::{Buffer as BufferCoord, Logical, Physical, Point, Rectangle, Scale, Size, Transform},
+    utils::{Buffer as BufferCoord, IsAlive, Logical, Physical, Point, Rectangle, Scale, Size, Transform},
     wayland::shell::wlr_layer::Layer as WlrLayer,
 };
 use tracing::warn;
@@ -49,9 +49,11 @@ use crate::{
         screencopy::{fulfill_copy, PendingCopyTarget, PendingScreencopy, ScreencopyRenderer},
         session_lock::{SessionLock, LOCK_FALLBACK_COLOR},
     },
+    screenshot::ScreenshotRenderer,
     shell::{FullscreenSurface, WindowElement, WindowRenderElement},
     wm::{WindowSnapState, WmState},
 };
+use wili_shell::overview::RgbaThumb;
 
 type GlesUdevRenderer<'a> = MultiRenderer<
     'a,
@@ -1209,6 +1211,13 @@ where
         &[WlrLayer::Overlay],
     ));
 
+    // Built-in Alt+Tab WindowSwitcher (when open) above TopBar, Dock, and Overview.
+    if let Some(sw_elem) =
+        builtin_shell.render_switcher_element(output, primary_output_name, renderer)
+    {
+        elements.push(sw_elem);
+    }
+
     // Built-in Slint shell ContextMenu (when open) above TopBar and Dock.
     if let Some(menu_elem) =
         builtin_shell.render_context_menu_element(output, primary_output_name, renderer)
@@ -1216,14 +1225,14 @@ where
         elements.push(menu_elem);
     }
 
-    // Built-in Slint shell TopBar above normal windows.
+    // Built-in Slint shell TopBar above normal windows (stays visible during Overview).
     if let Some(panel_elem) =
         builtin_shell.render_element_for_output(output, primary_output_name, renderer)
     {
         elements.push(panel_elem);
     }
 
-    // Built-in Slint shell Dock above normal windows.
+    // Built-in Slint shell Dock above normal windows (stays visible during Overview).
     if let Some(dock_elem) =
         builtin_shell.render_dock_element(output, primary_output_name, renderer)
     {
@@ -1238,131 +1247,245 @@ where
         &[WlrLayer::Top],
     ));
 
-    if show_window_preview && space.elements_for_output(output).count() > 0 {
-        elements.extend(space_preview_elements(renderer, space, output));
-    }
+    let overview_active_here = builtin_shell.is_overview_visible_on(output, primary_output_name);
 
-    // Translucent region-screenshot selection box (Shift+Print).
-    if let Some(sel_rect) = wm.region_select.as_ref().and_then(|s| s.rect()) {
-        if let Some(overlap) = sel_rect.intersection(output_geo) {
-            let local_loc = Point::from((
-                overlap.loc.x - output_geo.loc.x,
-                overlap.loc.y - output_geo.loc.y,
-            ));
-            let accent = wm.settings.appearance.accent.rgb();
-            let cr = ((accent >> 16) & 0xFF) as f32 / 255.0;
-            let cg = ((accent >> 8) & 0xFF) as f32 / 255.0;
-            let cb = (accent & 0xFF) as f32 / 255.0;
-            let a = 0.28_f32;
-            let buf = SolidColorBuffer::new(overlap.size, [cr * a, cg * a, cb * a, a]);
-            elements.push(OutputRenderElements::Solid(
-                SolidColorRenderElement::from_buffer(
-                    &buf,
-                    local_loc.to_physical_precise_round(scale),
-                    scale,
-                    1.0,
-                    Kind::Unspecified,
-                ),
-            ));
-        }
-    }
-
-    // Determine which workspace(s) are visible and their horizontal slide offsets.
-    let active_ws = wm.workspaces.active();
-    let ws_slices: Vec<(u32, f64)> = if let Some((from_ws, from_dx, to_ws, to_dx)) =
-        wm.workspaces.slide_offsets(output_geo.size.w as f64)
-    {
-        vec![(to_ws, to_dx), (from_ws, from_dx)]
-    } else {
-        vec![(active_ws, 0.0)]
-    };
-
-    // Snap-zone preview is rendered UNDER the dragged window (so the dragged window never turns
-    // blue) and ABOVE all other windows.
-    let mut snap_preview_pending = wm.snap_preview.is_visible();
-
-    for (ws, slide_dx) in ws_slices {
-        // Closing windows animating out on top.
-        for closing in wm.closing.iter().rev().filter(|c| c.workspace == ws) {
-            push_window_elements(
-                &mut elements,
-                renderer,
-                shaders.as_ref(),
-                shader_cache,
-                &closing.window,
-                closing.visual_transform(),
-                output_geo,
-                slide_dx,
-                scale,
-                false,
-                false,
-                false,
-                closing.shadow_id.clone(),
-                theme,
-            );
+    if overview_active_here {
+        // 1. Overview Slint chrome (search, workspace strip, card titles/hover/close, app grid)
+        //    rendered ABOVE the real window textures.
+        if let Some(ov_elem) =
+            builtin_shell.render_overview_element(output, primary_output_name, renderer)
+        {
+            elements.push(ov_elem);
         }
 
-        // Visible windows in top-to-bottom order.
-        let ws_windows: Vec<_> = wm.visible_windows_on_workspace(ws).collect();
-        for win in ws_windows.into_iter().rev() {
-            // Skip unplaced windows until their first real buffer commit sets valid geometry.
-            if !win.placed && win.window.geometry().size.w <= 0 {
-                continue;
-            }
-            let active = wm.is_window_active(win.id) && !win.minimized;
-            let maximized = win.snap_state == WindowSnapState::Maximized;
-            let include_popups = !win.minimized && ws == active_ws && slide_dx.abs() < 0.5;
-            let mut transform = win.visual_transform();
-            // Keep non-animating windows aligned with live `Space` coordinates (e.g. during drags).
-            if win.anim.is_none() {
-                if let Some(live_loc) = space.element_location(&win.window) {
-                    transform.rect.loc = live_loc.to_f64();
+        // 2. Real window textures of the current workspace animated between their normal
+        //    positions and `arrange()` rectangles (hidden in Applications mode).
+        let progress = f64::from(builtin_shell.overview_progress()).clamp(0.0, 1.0);
+        if builtin_shell.overview_shows_windows() {
+            let active_ws = wm.workspaces.active();
+            let drag_vis = builtin_shell.overview_drag_visual();
+
+            // Draw the dragged window card frontmost, following the pointer.
+            if let Some(drag) = drag_vis {
+                if let Some(win) = wm.window_by_id(drag.window_id) {
+                    if win.window.alive() {
+                        let drag_transform = WindowVisualTransform {
+                            rect: Rectangle::new(
+                                Point::from((
+                                    output_geo.loc.x as f64 + f64::from(drag.rect.x),
+                                    output_geo.loc.y as f64 + f64::from(drag.rect.y),
+                                )),
+                                Size::from((
+                                    f64::from(drag.rect.w).max(1.0),
+                                    f64::from(drag.rect.h).max(1.0),
+                                )),
+                            ),
+                            alpha: drag.alpha,
+                        };
+                        push_window_elements(
+                            &mut elements,
+                            renderer,
+                            shaders.as_ref(),
+                            shader_cache,
+                            &win.window,
+                            drag_transform,
+                            output_geo,
+                            0.0,
+                            scale,
+                            true,
+                            false,
+                            false,
+                            win.window.shadow_id(),
+                            theme,
+                        );
+                    }
                 }
             }
 
-            push_window_elements(
-                &mut elements,
-                renderer,
-                shaders.as_ref(),
-                shader_cache,
-                &win.window,
-                transform,
-                output_geo,
-                slide_dx,
-                scale,
-                active,
-                maximized,
-                include_popups,
-                win.window.shadow_id(),
-                theme,
-            );
-
-            if snap_preview_pending
-                && ws == active_ws
-                && wm.snap_preview.window_id == Some(win.id)
-            {
-                push_snap_preview_element(
+            let ws_windows: Vec<_> = wm.visible_windows_on_workspace(active_ws).collect();
+            for win in ws_windows.into_iter().rev() {
+                if drag_vis.is_some_and(|d| d.window_id == win.id) {
+                    continue;
+                }
+                if !win.placed && win.window.geometry().size.w <= 0 {
+                    continue;
+                }
+                let mut normal = win.visual_transform().rect;
+                if win.anim.is_none() {
+                    if let Some(live_loc) = space.element_location(&win.window) {
+                        normal.loc = live_loc.to_f64();
+                    }
+                }
+                let transform = if let Some(target_local) = builtin_shell.overview_window_rect(win.id)
+                {
+                    let tx = output_geo.loc.x as f64 + f64::from(target_local.x);
+                    let ty = output_geo.loc.y as f64 + f64::from(target_local.y);
+                    let tw = f64::from(target_local.w).max(1.0);
+                    let th = f64::from(target_local.h).max(1.0);
+                    let x = normal.loc.x + (tx - normal.loc.x) * progress;
+                    let y = normal.loc.y + (ty - normal.loc.y) * progress;
+                    let w = normal.size.w + (tw - normal.size.w) * progress;
+                    let h = normal.size.h + (th - normal.size.h) * progress;
+                    WindowVisualTransform {
+                        rect: Rectangle::new(Point::from((x, y)), Size::from((w.max(1.0), h.max(1.0)))),
+                        alpha: 1.0,
+                    }
+                } else {
+                    WindowVisualTransform {
+                        rect: normal,
+                        alpha: (1.0 - progress).clamp(0.0, 1.0) as f32,
+                    }
+                };
+                push_window_elements(
                     &mut elements,
-                    wm,
-                    output_geo,
-                    scale,
+                    renderer,
                     shaders.as_ref(),
                     shader_cache,
+                    &win.window,
+                    transform,
+                    output_geo,
+                    0.0,
+                    scale,
+                    false,
+                    false,
+                    false,
+                    win.window.shadow_id(),
+                    theme,
                 );
-                snap_preview_pending = false;
             }
         }
-    }
 
-    if snap_preview_pending {
-        push_snap_preview_element(
-            &mut elements,
-            wm,
-            output_geo,
-            scale,
-            shaders.as_ref(),
-            shader_cache,
-        );
+        // 3. Dimmed backdrop scrim underneath the real window textures and above Desktop/Wallpaper.
+        if let Some(scrim) = builtin_shell.render_overview_scrim_element(scale) {
+            elements.push(scrim);
+        }
+    } else {
+        if show_window_preview && space.elements_for_output(output).count() > 0 {
+            elements.extend(space_preview_elements(renderer, space, output));
+        }
+
+        // Translucent region-screenshot selection box (Shift+Print).
+        if let Some(sel_rect) = wm.region_select.as_ref().and_then(|s| s.rect()) {
+            if let Some(overlap) = sel_rect.intersection(output_geo) {
+                let local_loc = Point::from((
+                    overlap.loc.x - output_geo.loc.x,
+                    overlap.loc.y - output_geo.loc.y,
+                ));
+                let accent = wm.settings.appearance.accent.rgb();
+                let cr = ((accent >> 16) & 0xFF) as f32 / 255.0;
+                let cg = ((accent >> 8) & 0xFF) as f32 / 255.0;
+                let cb = (accent & 0xFF) as f32 / 255.0;
+                let a = 0.28_f32;
+                let buf = SolidColorBuffer::new(overlap.size, [cr * a, cg * a, cb * a, a]);
+                elements.push(OutputRenderElements::Solid(
+                    SolidColorRenderElement::from_buffer(
+                        &buf,
+                        local_loc.to_physical_precise_round(scale),
+                        scale,
+                        1.0,
+                        Kind::Unspecified,
+                    ),
+                ));
+            }
+        }
+
+        // Determine which workspace(s) are visible and their horizontal slide offsets.
+        let active_ws = wm.workspaces.active();
+        let ws_slices: Vec<(u32, f64)> = if let Some((from_ws, from_dx, to_ws, to_dx)) =
+            wm.workspaces.slide_offsets(output_geo.size.w as f64)
+        {
+            vec![(to_ws, to_dx), (from_ws, from_dx)]
+        } else {
+            vec![(active_ws, 0.0)]
+        };
+
+        // Snap-zone preview is rendered UNDER the dragged window (so the dragged window never turns
+        // blue) and ABOVE all other windows.
+        let mut snap_preview_pending = wm.snap_preview.is_visible();
+
+        for (ws, slide_dx) in ws_slices {
+            // Closing windows animating out on top.
+            for closing in wm.closing.iter().rev().filter(|c| c.workspace == ws) {
+                push_window_elements(
+                    &mut elements,
+                    renderer,
+                    shaders.as_ref(),
+                    shader_cache,
+                    &closing.window,
+                    closing.visual_transform(),
+                    output_geo,
+                    slide_dx,
+                    scale,
+                    false,
+                    false,
+                    false,
+                    closing.shadow_id.clone(),
+                    theme,
+                );
+            }
+
+            // Visible windows in top-to-bottom order.
+            let ws_windows: Vec<_> = wm.visible_windows_on_workspace(ws).collect();
+            for win in ws_windows.into_iter().rev() {
+                // Skip unplaced windows until their first real buffer commit sets valid geometry.
+                if !win.placed && win.window.geometry().size.w <= 0 {
+                    continue;
+                }
+                let active = wm.is_window_active(win.id) && !win.minimized;
+                let maximized = win.snap_state == WindowSnapState::Maximized;
+                let include_popups = !win.minimized && ws == active_ws && slide_dx.abs() < 0.5;
+                let mut transform = win.visual_transform();
+                // Keep non-animating windows aligned with live `Space` coordinates (e.g. during drags).
+                if win.anim.is_none() {
+                    if let Some(live_loc) = space.element_location(&win.window) {
+                        transform.rect.loc = live_loc.to_f64();
+                    }
+                }
+
+                push_window_elements(
+                    &mut elements,
+                    renderer,
+                    shaders.as_ref(),
+                    shader_cache,
+                    &win.window,
+                    transform,
+                    output_geo,
+                    slide_dx,
+                    scale,
+                    active,
+                    maximized,
+                    include_popups,
+                    win.window.shadow_id(),
+                    theme,
+                );
+
+                if snap_preview_pending
+                    && ws == active_ws
+                    && wm.snap_preview.window_id == Some(win.id)
+                {
+                    push_snap_preview_element(
+                        &mut elements,
+                        wm,
+                        output_geo,
+                        scale,
+                        shaders.as_ref(),
+                        shader_cache,
+                    );
+                    snap_preview_pending = false;
+                }
+            }
+        }
+
+        if snap_preview_pending {
+            push_snap_preview_element(
+                &mut elements,
+                wm,
+                output_geo,
+                scale,
+                shaders.as_ref(),
+                shader_cache,
+            );
+        }
     }
 
     // Layer-shell Bottom & Background surfaces.
@@ -1444,6 +1567,146 @@ where
     let offset = Point::from((-window_geo.loc.x, -window_geo.loc.y))
         .to_physical_precise_round(scale);
     AsRenderElements::<R>::render_elements(window, renderer, offset, scale, 1.0)
+}
+
+/// Renders a downscaled thumbnail of `workspace` (wallpaper + visible windows) into RGBA8 pixels
+/// for the Overview workspace strip. Must be called when no output framebuffer is bound.
+#[allow(clippy::too_many_arguments)]
+pub fn render_workspace_thumbnail_rgba<R>(
+    renderer: &mut R,
+    space: &Space<WindowElement>,
+    wm: &WmState,
+    output_geo: Rectangle<i32, Logical>,
+    output_scale: f64,
+    workspace: u32,
+    background: &mut WallpaperManager,
+    shader_cache: &mut ShaderCache,
+) -> Option<RgbaThumb>
+where
+    R: WiliRenderer + ScreenshotRenderer,
+    R::TextureId: Clone + Send + Texture + 'static,
+{
+    if output_geo.size.w <= 0 || output_geo.size.h <= 0 {
+        return None;
+    }
+    let out_scale = output_scale.clamp(1.0, 2.0);
+    let aspect = output_geo.size.w as f64 / output_geo.size.h as f64;
+    let (tw, th) = if aspect >= 152.0 / 96.0 {
+        let th = (96.0 * out_scale).round().clamp(96.0, 192.0) as i32;
+        let tw = ((th as f64) * aspect).round().clamp(152.0, 384.0) as i32;
+        (tw, th)
+    } else {
+        let tw = (152.0 * out_scale).round().clamp(152.0, 304.0) as i32;
+        let th = ((tw as f64) / aspect).round().clamp(96.0, 240.0) as i32;
+        (tw, th)
+    };
+    let thumb_phys = Size::from((tw.max(1), th.max(1)));
+    let thumb_scale = Scale::from(tw as f64 / output_geo.size.w as f64);
+    let theme = DecorationTheme::from_appearance(&wm.settings.appearance);
+
+    let mut elems: Vec<OutputRenderElements<R, WindowRenderElement<R>>> = Vec::new();
+    let ws_windows: Vec<_> = wm
+        .windows
+        .iter()
+        .filter(|w| w.workspace == workspace && !w.minimized && w.window.alive())
+        .collect();
+    for win in ws_windows.into_iter().rev() {
+        if !win.placed && win.window.geometry().size.w <= 0 {
+            continue;
+        }
+        let mut rect = win.frame_rect();
+        if let Some(live_loc) = space.element_location(&win.window) {
+            if workspace == wm.workspaces.active() {
+                rect.loc = live_loc;
+            }
+        }
+        push_window_elements(
+            &mut elems,
+            renderer,
+            None,
+            shader_cache,
+            &win.window,
+            WindowVisualTransform::identity(rect),
+            output_geo,
+            0.0,
+            thumb_scale,
+            false,
+            win.snap_state == WindowSnapState::Maximized,
+            false,
+            win.window.shadow_id(),
+            theme,
+        );
+    }
+
+    background.push_thumbnail_elements(
+        &mut elems,
+        output_geo.size,
+        thumb_phys,
+        shader_cache,
+        renderer,
+    );
+
+    match renderer.capture_elements_rgba(thumb_phys, thumb_scale, &elems, CLEAR_COLOR) {
+        Ok((width, height, rgba)) => Some(RgbaThumb { width, height, rgba }),
+        Err(err) => {
+            warn!(workspace, %err, "Failed to render workspace thumbnail");
+            None
+        }
+    }
+}
+
+/// Renders a downscaled thumbnail of a single window into RGBA8 pixels for the Alt+Tab switcher.
+/// Must be called when no output framebuffer is bound.
+pub fn render_window_thumbnail_rgba<R>(
+    renderer: &mut R,
+    window: &WindowElement,
+    max_w: u32,
+    max_h: u32,
+    theme: DecorationTheme,
+    shader_cache: &mut ShaderCache,
+) -> Option<RgbaThumb>
+where
+    R: WiliRenderer + ScreenshotRenderer,
+    R::TextureId: Clone + Send + Texture + 'static,
+{
+    let frame_size = window.geometry().size;
+    if frame_size.w <= 0 || frame_size.h <= 0 {
+        return None;
+    }
+    let scale_f = (f64::from(max_w.max(1)) / frame_size.w as f64)
+        .min(f64::from(max_h.max(1)) / frame_size.h as f64)
+        .clamp(0.05, 1.0);
+    let tw = (frame_size.w as f64 * scale_f).round().max(1.0) as i32;
+    let th = (frame_size.h as f64 * scale_f).round().max(1.0) as i32;
+    let thumb_phys = Size::from((tw, th));
+    let thumb_scale = Scale::from(scale_f);
+    let local_geo = Rectangle::from_size(frame_size);
+
+    let mut elems: Vec<OutputRenderElements<R, WindowRenderElement<R>>> = Vec::new();
+    push_window_elements(
+        &mut elems,
+        renderer,
+        None,
+        shader_cache,
+        window,
+        WindowVisualTransform::identity(local_geo),
+        local_geo,
+        0.0,
+        thumb_scale,
+        true,
+        false,
+        false,
+        window.shadow_id(),
+        theme,
+    );
+
+    match renderer.capture_elements_rgba(thumb_phys, thumb_scale, &elems, Color32F::TRANSPARENT) {
+        Ok((width, height, rgba)) => Some(RgbaThumb { width, height, rgba }),
+        Err(err) => {
+            warn!(window_id = window.id(), %err, "Failed to render window switcher thumbnail");
+            None
+        }
+    }
 }
 
 /// Fulfill queued `wlr-screencopy-v1` and `ext-image-copy-capture-v1` requests for an output

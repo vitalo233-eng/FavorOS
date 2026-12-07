@@ -157,8 +157,13 @@ export component Overview inherits Rectangle {
     in-out property <int> mode: 0;
     in-out property <string> query;
     in property <int> selected-app: 0;
+    in property <bool> show-selection: false;
     // Animated from 0 to 1 when the overview opens.
     in property <float> progress: 1;
+    // Workspace index highlighted while dragging a window card over the strip (-1 = none).
+    in property <int> drop-target-workspace: -1;
+    // Window id currently being dragged by the compositor (-1 = none).
+    in property <int> dragging-window-id: -1;
     callback search(string);
     callback activate-window(int);
     callback close-window(int);
@@ -166,8 +171,12 @@ export component Overview inherits Rectangle {
     callback add-workspace();
     callback launch(string);
     callback dismiss();
+    callback mode-changed(int);
+    public function focus-search() { search.focus-input(); }
+    public function clear-search-focus() { unfocus.focus(); }
 
-    background: (#02040A).transparentize(1 - 0.72 * progress);
+    unfocus := FocusScope {}
+    background: root.draw-content ? (#02040A).transparentize(1 - 0.72 * progress) : transparent;
     TouchArea { clicked => { root.dismiss(); } }
 
     // Search
@@ -178,7 +187,13 @@ export component Overview inherits Rectangle {
         opacity: root.progress;
         text <=> root.query;
         placeholder: @tr("Type to search apps and files");
-        edited(t) => { root.mode = t == "" ? root.mode : 1; root.search(t); }
+        edited(t) => {
+            if t != "" && root.mode != 1 {
+                root.mode = 1;
+                root.mode-changed(1);
+            }
+            root.search(t);
+        }
     }
     // Workspace strip
     if root.mode == 0: HorizontalLayout {
@@ -191,8 +206,8 @@ export component Overview inherits Rectangle {
             width: 152px;
             border-radius: 12px;
             clip: true;
-            border-width: i == root.current-workspace ? 3px : 1px;
-            border-color: i == root.current-workspace ? Theme.accent : wta.has-hover ? #FFFFFF80 : #FFFFFF30;
+            border-width: i == root.current-workspace || i == root.drop-target-workspace ? 3px : 1px;
+            border-color: i == root.current-workspace || i == root.drop-target-workspace ? Theme.accent : wta.has-hover ? #FFFFFF80 : #FFFFFF30;
             animate border-color { duration: Theme.fast; }
             Image { width: parent.width; height: parent.height; source: ws.thumb.width > 0 ? ws.thumb : root.wallpaper; image-fit: cover; }
             Rectangle { background: #00000030; }
@@ -214,7 +229,7 @@ export component Overview inherits Rectangle {
             }
             wta := TouchArea { clicked => { root.switch-workspace(i); } }
         }
-        Rectangle {
+        if root.workspaces.length < 9: Rectangle {
             width: 52px;
             border-radius: 12px;
             border-width: 1px;
@@ -230,6 +245,7 @@ export component Overview inherits Rectangle {
         for w in root.windows: WindowCard {
             win: w;
             draw-content: root.draw-content;
+            opacity: w.id == root.dragging-window-id ? 0 : 1;
             activate => { root.activate-window(w.id); }
             close => { root.close-window(w.id); }
         }
@@ -252,7 +268,7 @@ export component Overview inherits Rectangle {
             x: mod(i, parent.columns) * 132px + 8px;
             y: floor(i / parent.columns) * 140px;
             app: a;
-            selected: i == root.selected-app && root.query != "";
+            selected: i == root.selected-app && (root.query != "" || root.show-selection);
             launch => { root.launch(a.id); }
         }
         if root.apps.length == 0: Text {
@@ -275,7 +291,12 @@ export component Overview inherits Rectangle {
             border-radius: 16px;
             background: root.mode == i ? #FFFFFF2E : mta.has-hover ? #FFFFFF18 : transparent;
             mt := Text { text: m; color: #FFFFFF; font-size: 13px; font-weight: 650; }
-            mta := TouchArea { clicked => { root.mode = i; } }
+            mta := TouchArea {
+                clicked => {
+                    root.mode = i;
+                    root.mode-changed(i);
+                }
+            }
         }
     }
 }

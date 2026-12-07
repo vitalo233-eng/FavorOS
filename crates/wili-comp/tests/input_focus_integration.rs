@@ -1298,3 +1298,287 @@ fn dock_reserves_work_area_and_desktop_context_menu_and_dock_minimize_work() {
         "expected TopBar, Dock, and Desktop software elements (got {memory_count})"
     );
 }
+
+#[test]
+fn overview_super_tap_hot_corner_drag_to_workspace_add_ws_and_idle() {
+    let (mut event_loop, mut state, output) = setup_headless_compositor();
+    state.wm.settings.appearance.animations = false;
+    state
+        .enable_headless_shell(OUTPUT_W as u32, 1.0)
+        .expect("enable headless built-in shell");
+
+    let mut client1 = TestClient::connect(&mut event_loop, &mut state);
+    client1.create_toplevel_initial_commit(&mut event_loop, &mut state);
+    client1.commit_buffer(640, 420, &mut event_loop, &mut state);
+    let win1_id = state.wm.windows[0].id;
+
+    let mut client2 = TestClient::connect(&mut event_loop, &mut state);
+    client2.create_toplevel_initial_commit(&mut event_loop, &mut state);
+    client2.commit_buffer(520, 380, &mut event_loop, &mut state);
+    let win2_id = state.wm.windows[1].id;
+
+    // 1. Bare Super tap opens Overview; second Super tap closes it.
+    inject_key(&mut state, KEY_LEFTMETA, true, 100);
+    inject_key(&mut state, KEY_LEFTMETA, false, 110);
+    assert!(
+        state.builtin_shell.is_overview_open(),
+        "bare Super tap must open Overview"
+    );
+    assert_eq!(state.builtin_shell.overview().unwrap().mode(), 0);
+
+    // Clicking empty space in Overview dismisses it.
+    inject_pointer_motion(&mut state, 20.0, 500.0, 120);
+    inject_pointer_button(&mut state, BTN_LEFT, true, 130);
+    inject_pointer_button(&mut state, BTN_LEFT, false, 140);
+    assert!(
+        !state.builtin_shell.is_overview_open(),
+        "clicking empty area must close Overview"
+    );
+
+    // Super+2 switches workspace without triggering Overview on Super release.
+    inject_key(&mut state, KEY_LEFTMETA, true, 150);
+    inject_key(&mut state, 3, true, 160); // evdev 3 = '2'
+    inject_key(&mut state, 3, false, 170);
+    inject_key(&mut state, KEY_LEFTMETA, false, 180);
+    assert_eq!(state.wm.workspaces.active(), 2);
+    assert!(
+        !state.builtin_shell.is_overview_open(),
+        "Super+2 chord must not trigger Overview on Super release"
+    );
+    state.wm_switch_workspace(1).expect("back to ws 1");
+
+    // 2. Hot corner (top-left 1 px, 150 ms delay): leaving early cancels, dwelling opens Overview.
+    inject_pointer_motion(&mut state, 0.0, 0.0, 190);
+    inject_pointer_motion(&mut state, 40.0, 40.0, 200);
+    let _ = event_loop.dispatch(Some(Duration::from_millis(180)), &mut state);
+    assert!(
+        !state.builtin_shell.is_overview_open(),
+        "leaving hot corner before 150 ms must cancel overview trigger"
+    );
+
+    inject_pointer_motion(&mut state, 0.0, 0.0, 210);
+    let _ = event_loop.dispatch(Some(Duration::from_millis(200)), &mut state);
+    assert!(
+        state.builtin_shell.is_overview_open(),
+        "dwelling in top-left 1px hot corner for 150 ms must open Overview"
+    );
+
+    // 3. Offscreen workspace thumbnail capture + Overview render (TopBar, Dock, Overview,
+    //    real window textures, and dimmed backdrop scrim all present).
+    let mut pixman = PixmanRenderer::new().expect("create PixmanRenderer");
+    let out_geo = state.space.output_geometry(&output).unwrap();
+    let primary = state.shell_primary_output_name();
+    state.builtin_shell.capture_pending_thumbnails(
+        &output,
+        out_geo,
+        primary.as_deref(),
+        &state.space,
+        &state.wm,
+        &mut state.background,
+        &mut state.shader_cache,
+        &mut pixman,
+    );
+    state.prepare_shell_render(&output, &mut pixman);
+    let (elements, _) = output_elements(
+        &output,
+        &state.space,
+        &state.wm,
+        &state.session_lock,
+        &state.builtin_shell,
+        primary.as_deref(),
+        std::iter::empty(),
+        &mut state.background,
+        &mut state.shader_cache,
+        &mut pixman,
+        false,
+    );
+    assert!(
+        elements
+            .iter()
+            .any(|e| matches!(e, OutputRenderElements::RoundedSurface(_))),
+        "Overview must render real window textures"
+    );
+    assert!(
+        elements
+            .iter()
+            .any(|e| matches!(e, OutputRenderElements::Solid(_))),
+        "Overview must render dimmed backdrop scrim underneath windows"
+    );
+
+    // 4. Dragging window 1 card onto Workspace 2 thumbnail moves window 1 to workspace 2.
+    let r1 = state
+        .builtin_shell
+        .overview_window_rect(win1_id)
+        .expect("win1 arranged rect");
+    let ws_count = state.wm.workspaces.count() as usize;
+    let (ws_thumbs, add_btn) = wili_shell::overview::workspace_strip_rects(OUTPUT_W as f32, ws_count);
+    inject_pointer_motion(&mut state, (r1.x + r1.w * 0.5) as f64, (r1.y + r1.h * 0.5) as f64, 220);
+    inject_pointer_button(&mut state, BTN_LEFT, true, 230);
+    inject_pointer_motion(
+        &mut state,
+        (ws_thumbs[1].x + 30.0) as f64,
+        (ws_thumbs[1].y + 30.0) as f64,
+        240,
+    );
+    assert!(state.builtin_shell.is_overview_dragging());
+    inject_pointer_button(&mut state, BTN_LEFT, false, 250);
+    assert_eq!(
+        state.wm.window_by_id(win1_id).unwrap().workspace,
+        2,
+        "dropping window card on workspace 2 thumbnail must move it to workspace 2"
+    );
+    assert_eq!(state.wm.window_by_id(win2_id).unwrap().workspace, 1);
+
+    // 5. Clicking '+' adds workspaces up to 9 and updates Settings.desktop.workspaces.
+    let initial_ws = state.wm.workspaces.count();
+    let add_r = add_btn.expect("'+' button must exist below 9 workspaces");
+    inject_pointer_motion(
+        &mut state,
+        (add_r.x + add_r.w * 0.5) as f64,
+        (add_r.y + add_r.h * 0.5) as f64,
+        260,
+    );
+    inject_pointer_button(&mut state, BTN_LEFT, true, 270);
+    inject_pointer_button(&mut state, BTN_LEFT, false, 280);
+    assert_eq!(state.wm.workspaces.count(), initial_ws + 1);
+    assert_eq!(state.wm.settings.desktop.workspaces, initial_ws + 1);
+    while state.wm.workspaces.count() < 9 {
+        assert!(state.add_workspace_from_overview().is_some());
+    }
+    assert!(
+        state.add_workspace_from_overview().is_none(),
+        "workspaces must be capped at 9"
+    );
+
+    // 6. Typing in Overview immediately switches to Applications mode (`mode == 1`).
+    inject_key(&mut state, 30, true, 290); // evdev 30 = 'a'
+    inject_key(&mut state, 30, false, 300);
+    assert_eq!(
+        state.builtin_shell.overview().unwrap().mode(),
+        1,
+        "typing in Overview must switch to Applications mode"
+    );
+    assert_eq!(state.builtin_shell.overview().unwrap().query(), "a");
+
+    // 7. Escape closes Overview and clears search focus; after transitions settle, idle is 0 frames.
+    inject_key(&mut state, 1, true, 310);
+    inject_key(&mut state, 1, false, 320);
+    assert!(!state.builtin_shell.is_overview_open());
+    let base_now: Duration = state.clock.now().into();
+    for step in 1..=25 {
+        state.advance_animations_for_output(base_now + Duration::from_millis(step * 16), &output);
+    }
+    state.prepare_shell_render(&output, &mut pixman);
+    assert!(
+        !state.has_active_animations(),
+        "settled compositor must have 0 active animations in idle"
+    );
+    assert!(
+        !state.builtin_shell.needs_redraw(),
+        "idle shell layers must not request redraws"
+    );
+}
+
+#[test]
+fn alt_tab_switches_windows_across_workspaces_in_mru_order_and_supports_click() {
+    const KEY_LEFTALT: u32 = 56;
+    const KEY_LEFTSHIFT: u32 = 42;
+    const KEY_TAB: u32 = 15;
+
+    let (mut event_loop, mut state, output) = setup_headless_compositor();
+    state.wm.settings.appearance.animations = false;
+    state
+        .enable_headless_shell(OUTPUT_W as u32, 1.0)
+        .expect("enable headless built-in shell");
+
+    // Create 3 windows: W1 on ws 1, W2 on ws 2, W3 on ws 1 (most recent).
+    let mut c1 = TestClient::connect(&mut event_loop, &mut state);
+    c1.create_toplevel_initial_commit(&mut event_loop, &mut state);
+    c1.commit_buffer(500, 400, &mut event_loop, &mut state);
+    let w1 = state.wm.windows[0].id;
+
+    state.wm_switch_workspace(2).expect("switch to ws 2");
+    let mut c2 = TestClient::connect(&mut event_loop, &mut state);
+    c2.create_toplevel_initial_commit(&mut event_loop, &mut state);
+    c2.commit_buffer(500, 400, &mut event_loop, &mut state);
+    let w2 = state.wm.windows[1].id;
+
+    state.wm_switch_workspace(1).expect("switch to ws 1");
+    let mut c3 = TestClient::connect(&mut event_loop, &mut state);
+    c3.create_toplevel_initial_commit(&mut event_loop, &mut state);
+    c3.commit_buffer(500, 400, &mut event_loop, &mut state);
+    let w3 = state.wm.windows[2].id;
+    assert_eq!(state.wm.active_window_id, Some(w3));
+
+    // MRU order: [w3, w1 (focused on ws1 switch), w2] or [w3, w2, w1] — focus w2 then w3 to fix MRU = [w3, w2, w1].
+    state.wm_focus_window(w2).expect("focus w2");
+    state.wm_focus_window(w3).expect("focus w3");
+    assert_eq!(state.wm.workspaces.active(), 1);
+    assert_eq!(state.wm.active_window_id, Some(w3));
+
+    // 1. Alt+Tab opens switcher with MRU [w3, w2, w1] and highlights index 1 (w2 on workspace 2).
+    inject_key(&mut state, KEY_LEFTALT, true, 100);
+    inject_key(&mut state, KEY_TAB, true, 110);
+    inject_key(&mut state, KEY_TAB, false, 120);
+    assert!(state.builtin_shell.is_switcher_open());
+    assert_eq!(
+        state.builtin_shell.switcher().unwrap().selected_window_id(),
+        Some(w2)
+    );
+
+    // Capture offscreen window thumbnails with Pixman and render switcher.
+    let mut pixman = PixmanRenderer::new().expect("create PixmanRenderer");
+    let out_geo = state.space.output_geometry(&output).unwrap();
+    let primary = state.shell_primary_output_name();
+    state.builtin_shell.capture_pending_thumbnails(
+        &output,
+        out_geo,
+        primary.as_deref(),
+        &state.space,
+        &state.wm,
+        &mut state.background,
+        &mut state.shader_cache,
+        &mut pixman,
+    );
+    state.prepare_shell_render(&output, &mut pixman);
+
+    // Step forward with Tab -> w1, then backward with Shift+Tab -> w2.
+    inject_key(&mut state, KEY_TAB, true, 130);
+    inject_key(&mut state, KEY_TAB, false, 140);
+    assert_eq!(
+        state.builtin_shell.switcher().unwrap().selected_window_id(),
+        Some(w1)
+    );
+    inject_key(&mut state, KEY_LEFTSHIFT, true, 150);
+    inject_key(&mut state, KEY_TAB, true, 160);
+    inject_key(&mut state, KEY_TAB, false, 170);
+    inject_key(&mut state, KEY_LEFTSHIFT, false, 180);
+    assert_eq!(
+        state.builtin_shell.switcher().unwrap().selected_window_id(),
+        Some(w2)
+    );
+
+    // Releasing Alt confirms switcher -> switches to workspace 2 and focuses w2!
+    inject_key(&mut state, KEY_LEFTALT, false, 190);
+    assert!(!state.builtin_shell.is_switcher_open());
+    assert_eq!(state.wm.workspaces.active(), 2);
+    assert_eq!(state.wm.active_window_id, Some(w2));
+
+    // 2. Alt+Tab then click third card (w1 on workspace 1) activates w1 via `picked`.
+    inject_key(&mut state, KEY_LEFTALT, true, 200);
+    inject_key(&mut state, KEY_TAB, true, 210);
+    inject_key(&mut state, KEY_TAB, false, 220);
+    assert!(state.builtin_shell.is_switcher_open());
+    let card_rect = state.builtin_shell.switcher().unwrap().card_rect();
+    // Third card center: card_rect.x + 20 + 2 * (200 + 14) + 100
+    let click_x = (card_rect.x + 20.0 + 2.0 * 214.0 + 100.0) as f64;
+    let click_y = (card_rect.y + 100.0) as f64;
+    inject_pointer_motion(&mut state, click_x, click_y, 230);
+    inject_pointer_button(&mut state, BTN_LEFT, true, 240);
+    inject_pointer_button(&mut state, BTN_LEFT, false, 250);
+    inject_key(&mut state, KEY_LEFTALT, false, 260);
+
+    assert!(!state.builtin_shell.is_switcher_open());
+    assert_eq!(state.wm.workspaces.active(), 1);
+    assert_eq!(state.wm.active_window_id, Some(w1));
+}

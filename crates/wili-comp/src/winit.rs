@@ -387,11 +387,30 @@ fn render_winit(state: &mut WiliState<WinitData>, output: &Output) {
     };
 
     let primary_output_name = state.shell_primary_output_name();
-    // Render dirty built-in Slint layers BEFORE `backend.bind()` so EGL context switches
-    // cannot unbind the winit window surface.
+    // Render dirty built-in Slint layers and offscreen thumbnails BEFORE `backend.bind()` so EGL
+    // context/FBO switches cannot unbind the winit window surface.
     {
+        let output_phys_size = output
+            .current_mode()
+            .map(|mode| output.current_transform().transform_size(mode.size))
+            .unwrap_or_default();
+        state.background.prepare_render(
+            state.backend_data.backend.renderer(),
+            &mut state.shader_cache,
+            output_phys_size,
+        );
         let output_geo = state.space.output_geometry(output);
         if let Some(output_geo) = output_geo {
+            state.builtin_shell.capture_pending_thumbnails(
+                output,
+                output_geo,
+                primary_output_name.as_deref(),
+                &state.space,
+                &state.wm,
+                &mut state.background,
+                &mut state.shader_cache,
+                state.backend_data.backend.renderer(),
+            );
             let active_ws = state.wm.workspaces.active();
             let ws_count = state.wm.workspaces.count();
             let active_app = state.shell_active_app_label();
@@ -422,15 +441,6 @@ fn render_winit(state: &mut WiliState<WinitData>, output: &Output) {
             }
             state.sync_shell_slint_timer();
         }
-        let output_phys_size = output
-            .current_mode()
-            .map(|mode| output.current_transform().transform_size(mode.size))
-            .unwrap_or_default();
-        state.background.prepare_render(
-            state.backend_data.backend.renderer(),
-            &mut state.shader_cache,
-            output_phys_size,
-        );
     }
 
     let render_res = {

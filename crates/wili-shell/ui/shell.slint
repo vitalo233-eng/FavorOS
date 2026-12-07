@@ -152,6 +152,85 @@ export component ContextMenuWindow inherits Window {
     }
 }
 
+// Overview layer (Super): search, workspace strip, window cards chrome over real textures, app grid.
+export component OverviewWindowLayer inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in-out property <bool> animations <=> Theme.animations;
+    in property <[OverviewWindow]> windows;
+    in property <[WorkspaceThumb]> workspaces;
+    in property <int> current-workspace;
+    in property <[LauncherApp]> apps;
+    in property <image> wallpaper;
+    in-out property <int> mode: 0;
+    in-out property <string> query;
+    in property <int> selected-app: 0;
+    in property <bool> show-selection: false;
+    in property <float> progress: 1;
+    in property <int> drop-target-workspace: -1;
+    in property <int> dragging-window-id: -1;
+    callback search(string);
+    callback activate-window(int);
+    callback close-window(int);
+    callback switch-workspace(int);
+    callback add-workspace();
+    callback launch(string);
+    callback dismiss();
+    callback mode-changed(int);
+    public function focus-search() { ov.focus-search(); }
+    public function clear-search-focus() { ov.clear-search-focus(); }
+
+    background: transparent;
+
+    ov := Overview {
+        width: parent.width;
+        height: parent.height;
+        windows: root.windows;
+        workspaces: root.workspaces;
+        current-workspace: root.current-workspace;
+        apps: root.apps;
+        draw-content: false;
+        wallpaper: root.wallpaper;
+        mode <=> root.mode;
+        query <=> root.query;
+        selected-app: root.selected-app;
+        show-selection: root.show-selection;
+        progress: root.progress;
+        drop-target-workspace: root.drop-target-workspace;
+        dragging-window-id: root.dragging-window-id;
+        search(q) => { root.search(q); }
+        activate-window(id) => { root.activate-window(id); }
+        close-window(id) => { root.close-window(id); }
+        switch-workspace(i) => { root.switch-workspace(i); }
+        add-workspace => { root.add-workspace(); }
+        launch(id) => { root.launch(id); }
+        dismiss => { root.dismiss(); }
+        mode-changed(m) => { root.mode-changed(m); }
+    }
+}
+
+// Alt+Tab window switcher layer, padded for drop-shadow.
+export component WindowSwitcherWindow inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in-out property <bool> animations <=> Theme.animations;
+    in property <[SwitcherItem]> items;
+    in property <int> current;
+    callback picked(int);
+    out property <length> switcher-width: sw.width;
+    out property <length> switcher-height: sw.height;
+
+    background: transparent;
+
+    sw := WindowSwitcher {
+        x: 48px;
+        y: 36px;
+        items: root.items;
+        current: root.current;
+        picked(i) => { root.picked(i); }
+    }
+}
+
 export component ShellPreview inherits Window {
     in-out property <bool> dark <=> Theme.dark;
     in-out property <color> accent <=> Theme.accent;

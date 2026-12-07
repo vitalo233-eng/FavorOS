@@ -35,4 +35,31 @@
 программу, перенос окна на другой стол, Alt+Tab, 0 кадров в простое.
 
 ## Отчёт исполнителя
-(допиши сюда)
+
+### Что сделано
+1. **Slint-обёртки и контроллеры слоёв (`crates/wili-shell`)**:
+   - В `ui/shell.slint` добавлены слои `OverviewWindowLayer` (с `draw-content: false` поверх настоящих текстур окон композитора) и `WindowSwitcherWindow` (с отступами под тень `WindowSwitcher`).
+   - В `ui/overview.slint` сохранена готовая вёрстка/стили; добавлены минимальные не-визуальные связки: прозрачный фон при `draw-content: false` (затемнение рисуется композитором под текстурами окон, не перекрывая их), `focus-search()` / `clear-search-focus()` (чтобы при закрытии обзора останавливался таймер мигания курсора `TextInput` и в простое было 0 кадров), `show-selection`, `drop-target-workspace`, `dragging-window-id`, `mode-changed(int)` и скрытие кнопки «+» при достижении 9 столов.
+   - В `src/overview.rs` рядом с `arrange()` реализован `OverviewLayer` (GPU FemtoVG + CPU Software fallback): раскладка окон `arrange()`, поиск по `.desktop` через `apps::search`, немедленный переход в режим «Программы» при вводе текста, навигация стрелками (`selected-app`) и запуск по Enter, перетаскивание карточки окна на миниатюру стола или «+» с подсветкой цели и визуальным прямоугольником перетаскивания, переключение и добавление столов (до 9).
+   - В `src/switcher.rs` реализован `WindowSwitcherLayer` (GPU + Software): отображение окон всех столов в порядке MRU с миниатюрами `RgbaThumb`, циклическое перелистывание, прокручиваемое окно видимых карточек при большом числе окон и клик по карточке (`picked`).
+   - Все строки интерфейса обзора уже присутствуют в `crates/wili-shell/po/translations.tsv` и скомпилированы в `.mo`; новых непереведённых строк не добавлялось.
+2. **Интеграция в композитор (`crates/wili-comp`)**:
+   - **Открытие/закрытие обзора**: одиночное нажатие и отпускание `Super` (без других клавиш и кнопок мыши — `Super+L`, `Super+2`, `Super+перетаскивание` не открывают обзор), `Super+A` / кнопка программ в доке (режим «Программы»), кнопка «Обзор» на верхней панели, горячий угол (левый верхний, 1 px, одноразовый calloop-таймер 150 мс с отменой при уходе курсора и гистерезисом повторного взвода). Закрытие по `Esc`, повторному `Super` или клику по пустому месту.
+   - **Пружинная анимация 300 мс и рендер (`render.rs`, `background.rs`, `builtin_shell.rs`)**: `Spring1D` с параметрами `SpringParams::workspace()` (~300 мс) плавно переносит настоящие текстуры окон текущего стола между их позициями и прямоугольниками `arrange()` (с округлением и тенью); под окнами рисуется затемняющий слой `#02040A` (и включается плавное размытие/затемнение обоев через `background.set_lock_active`), поверх текстур — Slint-слой обзора (`draw-content: false`), а верхняя панель и док остаются поверх и интерактивны. Перетаскиваемая карточка рисуется настоящей текстурой поверх остальных окон вслед за курсором и при отпускании на миниатюре стола переносит окно на тот стол.
+   - **Миниатюры столов и Alt+Tab (`screenshot.rs`, `render.rs`, `winit.rs`, `udev.rs`)**: добавлен универсальный offscreen-рендер `ScreenshotRenderer::capture_elements_rgba` (работает на `GlesRenderer`, `MultiRenderer` и `PixmanRenderer`), а также `background.push_thumbnail_elements`, `render_workspace_thumbnail_rgba` и `render_window_thumbnail_rgba`. Миниатюры столов обновляются при открытии обзора, добавлении стола, переносе или закрытии окна; миниатюры окон для Alt+Tab рендерятся при открытии переключателя до `backend.bind()`.
+   - **Полоса столов**: клик по миниатюре переключает рабочий стол (без горизонтального слайда, не закрывая обзор), кнопка «+» добавляет стол до 9 и сохраняет `Settings.desktop.workspaces` через `wm.save_settings()`.
+   - **Alt+Tab (`input_handler.rs`, `builtin_shell.rs`)**: открывает `WindowSwitcher` со всеми живыми окнами всех столов в порядке MRU (не свёрнутые сначала, затем свёрнутые), `Alt+Tab` / `Alt+Shift+Tab` (включая корректную обработку физического Shift при `grp:alt_shift_toggle`) и стрелки `Left`/`Right` листают `current`, отпускание `Alt` или `Enter` переключает стол и фокусирует выбранное окно, `Esc` или клик снаружи отменяют, клик по карточке активирует её через `picked`.
+   - **Отсутствие взаимоблокировок и 0 кадров в простое**: ввод клавиш в обзоре маршрутизируется через `KeyAction::OverviewKey` после снятия блокировки `KeyboardHandle`, обновление фокуса указателя из обработчиков оболочки идёт через `schedule_pointer_focus_refresh()`, а при закрытии обзора сбрасывается фокус поля поиска (`clear-search-focus`).
+
+### Что не сделано
+- Проверка в живом QEMU не выполнялась (в окружении исполнителя разрешены только `cargo check/build/test/clippy` с `--offline`). Вся логика, offscreen-рендер миниатюр (Pixman), анимации, перетаскивание, поиск, Alt+Tab и простой (0 кадров) покрыты модульными и headless-интеграционными тестами.
+
+### Проверки
+- `cargo clippy --offline -p wili-shell --all-targets --no-deps -- -D warnings` — пройдено (0 предупреждений).
+- `cargo clippy --offline -p wili-comp --all-targets --no-deps -- -D warnings` — пройдено (0 предупреждений; при запуске без `--no-deps` clippy выдаёт 4 предсуществующих предупреждения в нетрогаемом крейте `wili-wallpaper`).
+- `cargo test --offline -p wili-shell` — 30/30 тестов пройдено (включая новые тесты `OverviewLayer` и `WindowSwitcherLayer`).
+- `cargo test --offline -p wili-comp` — 79/79 тестов пройдено (64 unit + 3 `wili-ctl` + 10 `input_focus_integration` + 2 `protocols_integration`, включая новые интеграционные тесты `overview_super_tap_hot_corner_drag_to_workspace_add_ws_and_idle` и `alt_tab_switches_windows_across_workspaces_in_mru_order_and_supports_click`).
+- `cargo build --offline -p wili-shell` и `cargo build --offline -p wili-comp` — пройдено без предупреждений.
+
+### Вопросы
+Нет.

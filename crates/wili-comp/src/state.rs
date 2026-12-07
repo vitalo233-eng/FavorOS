@@ -208,6 +208,7 @@ pub struct WiliState<BackendData: Backend + 'static> {
 
     // Input state
     pub suppressed_keys: Vec<Keycode>,
+    pub super_tap_pending: Option<u16>,
     pub active_layout_index: u32,
     pub cursor_status: CursorImageStatus,
     pub seat_name: String,
@@ -755,6 +756,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             screencopy,
             dnd_icon: None,
             suppressed_keys: Vec::new(),
+            super_tap_pending: None,
             active_layout_index: 0,
             cursor_status: CursorImageStatus::default_named(),
             seat_name,
@@ -791,6 +793,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
     pub fn is_output_background_occluded(&self, output: &Output) -> bool {
         if self.session_lock.is_locked()
             || self.show_window_preview
+            || self.builtin_shell.is_overview_visible()
             || self.wm.workspaces.is_animating()
         {
             return false;
@@ -838,7 +841,9 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
     /// Sync the wallpaper lock/overview target (`1.0` when locked or in overview, `0.0` otherwise).
     pub fn sync_wallpaper_lock_target(&mut self) {
-        let lock_active = self.session_lock.is_locked() || self.show_window_preview;
+        let lock_active = self.session_lock.is_locked()
+            || self.show_window_preview
+            || self.builtin_shell.is_overview_open();
         let now: Duration = self.clock.now().into();
         if self.background.set_lock_active(lock_active, now) {
             self.mark_dirty();
@@ -850,7 +855,9 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         match output {
             Some(ref out) => self.advance_animations_for_output(now, out),
             None => {
-                let lock_active = self.session_lock.is_locked() || self.show_window_preview;
+                let lock_active = self.session_lock.is_locked()
+                    || self.show_window_preview
+                    || self.builtin_shell.is_overview_open();
                 self.background.set_lock_active(lock_active, now);
                 let wm = self.wm.advance_animations(now);
                 let shell = self.shell_tick_animations();
@@ -863,7 +870,9 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
     }
 
     pub fn advance_animations_for_output(&mut self, now: Duration, output: &Output) -> bool {
-        let lock_active = self.session_lock.is_locked() || self.show_window_preview;
+        let lock_active = self.session_lock.is_locked()
+            || self.show_window_preview
+            || self.builtin_shell.is_overview_open();
         self.background.set_lock_active(lock_active, now);
         let wm = self.wm.advance_animations(now);
         let shell = self.shell_tick_animations();

@@ -2485,7 +2485,22 @@ impl WiliState<UdevData> {
                     };
                     match renderer_res {
                         Ok(mut renderer) => {
+                            self.background.prepare_render(
+                                &mut renderer,
+                                &mut self.shader_cache,
+                                output_phys_size,
+                            );
                             if let Some(geo) = output_geo_for_shell {
+                                self.builtin_shell.capture_pending_thumbnails(
+                                    &output,
+                                    geo,
+                                    primary_output_name.as_deref(),
+                                    &self.space,
+                                    &self.wm,
+                                    &mut self.background,
+                                    &mut self.shader_cache,
+                                    &mut renderer,
+                                );
                                 let params = crate::builtin_shell::ShellRenderParams {
                                     output: &output,
                                     output_geo: geo,
@@ -2503,11 +2518,6 @@ impl WiliState<UdevData> {
                                     .builtin_shell
                                     .prepare_render(&params, &mut renderer);
                             }
-                            self.background.prepare_render(
-                                &mut renderer,
-                                &mut self.shader_cache,
-                                output_phys_size,
-                            );
                             render_drm_surface(
                                 drm_output,
                                 disable_direct_scanout,
@@ -2536,7 +2546,22 @@ impl WiliState<UdevData> {
                     }
                 }
                 (SurfaceOutput::Dumb(drm_output), RenderBackend::Pixman { renderer }) => {
+                    self.background.prepare_render(
+                        renderer,
+                        &mut self.shader_cache,
+                        output_phys_size,
+                    );
                     if let Some(geo) = output_geo_for_shell {
+                        self.builtin_shell.capture_pending_thumbnails(
+                            &output,
+                            geo,
+                            primary_output_name.as_deref(),
+                            &self.space,
+                            &self.wm,
+                            &mut self.background,
+                            &mut self.shader_cache,
+                            renderer,
+                        );
                         let params = crate::builtin_shell::ShellRenderParams {
                             output: &output,
                             output_geo: geo,
@@ -2552,11 +2577,6 @@ impl WiliState<UdevData> {
                         };
                         shell_just_created = self.builtin_shell.prepare_render(&params, renderer);
                     }
-                    self.background.prepare_render(
-                        renderer,
-                        &mut self.shader_cache,
-                        output_phys_size,
-                    );
                     render_drm_surface(
                         drm_output,
                         true,

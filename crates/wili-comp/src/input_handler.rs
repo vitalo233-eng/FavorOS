@@ -78,10 +78,31 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 }
             }
 
-            KeyAction::TogglePreview => {
-                self.show_window_preview = !self.show_window_preview;
-                self.sync_wallpaper_lock_target();
-                self.mark_dirty();
+            KeyAction::TogglePreview | KeyAction::ToggleOverview => {
+                self.toggle_overview(0);
+            }
+
+            KeyAction::OpenLauncher => {
+                self.toggle_overview(1);
+            }
+
+            KeyAction::OverviewKey {
+                keysym,
+                utf8,
+                pressed,
+                ctrl,
+                alt,
+                logo,
+            } => {
+                self.shell_key(
+                    crate::builtin_shell::ShellLayerId::Overview,
+                    keysym,
+                    utf8.as_deref(),
+                    pressed,
+                    ctrl,
+                    alt,
+                    logo,
+                );
             }
 
             KeyAction::ToggleDecorations => {
@@ -176,8 +197,8 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 }
             }
 
-            KeyAction::WmCycleFocus => {
-                self.wm_cycle_focus();
+            KeyAction::WmCycleFocus { backward } => {
+                self.open_or_step_window_switcher(backward);
             }
 
             KeyAction::WmShowDesktop => {
@@ -281,31 +302,113 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             return KeyAction::None;
         }
 
-        // Dismiss an open shell context menu on Escape.
-        if self.builtin_shell.is_context_menu_open() {
-            let evdev_code = keycode.raw().saturating_sub(8) as u16;
-            if state == KeyState::Pressed && evdev_code == 1 {
-                self.close_context_menu();
-                suppressed_keys.push(keycode);
-                self.suppressed_keys = suppressed_keys;
-                return KeyAction::None;
+        let evdev_raw = keycode.raw().saturating_sub(8) as u16;
+        let is_super_key = matches!(
+            evdev_raw,
+            wili_input::shortcuts::KEY_LEFTMETA | wili_input::shortcuts::KEY_RIGHTMETA
+        );
+
+        // While the Alt+Tab window switcher is open, consume all keyboard input:
+        // Tab / Shift+Tab / Left / Right step selection, Alt release or Enter confirms, Esc cancels.
+        if self.builtin_shell.is_switcher_open() {
+            self.super_tap_pending = None;
+            keyboard.input(self, keycode, state, serial, time, |_, _, _| {
+                FilterResult::Intercept(())
+            });
+            let mods = keyboard.modifier_state();
+            // Check physical Shift keys in addition to XKB `mods.shift` because default
+            // `grp:alt_shift_toggle` maps Alt+Shift to ISO_Next_Group without setting Shift.
+            let shift_held = mods.shift
+                || keyboard
+                    .pressed_keys()
+                    .iter()
+                    .any(|k| matches!(k.raw().saturating_sub(8), 42 | 54));
+            if state == KeyState::Released && matches!(evdev_raw, 56 | 100) {
+                if !mods.alt {
+                    self.confirm_window_switcher();
+                }
+            } else if state == KeyState::Pressed {
+                match evdev_raw {
+                    15 => self.open_or_step_window_switcher(shift_held),
+                    105 => self.open_or_step_window_switcher(true),
+                    106 => self.open_or_step_window_switcher(false),
+                    1 => self.cancel_window_switcher(),
+                    28 | 96 => self.confirm_window_switcher(),
+                    _ => {}
+                }
             }
+            self.sync_active_layout_and_broadcast();
+            return KeyAction::None;
+        }
+
+        // Dismiss an open shell context menu on Escape.
+        if self.builtin_shell.is_context_menu_open()
+            && state == KeyState::Pressed
+            && evdev_raw == 1
+        {
+            self.super_tap_pending = None;
+            self.close_context_menu();
+            suppressed_keys.push(keycode);
+            self.suppressed_keys = suppressed_keys;
+            return KeyAction::None;
+        }
+
+        // Dismiss open Overview on Escape (or cancel an active overview card drag first).
+        if self.builtin_shell.is_overview_open() && state == KeyState::Pressed && evdev_raw == 1 {
+            self.super_tap_pending = None;
+            if self.builtin_shell.is_overview_dragging() {
+                self.shell_key(
+                    crate::builtin_shell::ShellLayerId::Overview,
+                    0xff1b,
+                    None,
+                    true,
+                    false,
+                    false,
+                    false,
+                );
+            } else {
+                self.close_overview(true);
+            }
+            suppressed_keys.push(keycode);
+            self.suppressed_keys = suppressed_keys;
+            return KeyAction::None;
         }
 
         // Cancel interactive region-screenshot selection on Escape.
-        if self.wm.region_select.is_some() {
-            let evdev_code = keycode.raw().saturating_sub(8) as u16;
-            if state == KeyState::Pressed && evdev_code == 1 {
-                self.wm.region_select = None;
-                self.wm.cursor_override = None;
-                self.mark_dirty();
-                suppressed_keys.push(keycode);
-                self.suppressed_keys = suppressed_keys;
-                return KeyAction::None;
-            }
+        if self.wm.region_select.is_some() && state == KeyState::Pressed && evdev_raw == 1 {
+            self.super_tap_pending = None;
+            self.wm.region_select = None;
+            self.wm.cursor_override = None;
+            self.mark_dirty();
+            suppressed_keys.push(keycode);
+            self.suppressed_keys = suppressed_keys;
+            return KeyAction::None;
         }
 
-        let evdev_raw = keycode.raw().saturating_sub(8) as u16;
+        // Track bare Super tap (press + release with no other keys or mouse buttons in between).
+        let mut trigger_super_tap = false;
+        if is_super_key {
+            match state {
+                KeyState::Pressed => {
+                    let pre_mods = keyboard.modifier_state();
+                    if !pre_mods.ctrl
+                        && !pre_mods.alt
+                        && !pre_mods.shift
+                        && self.super_tap_pending.is_none()
+                    {
+                        self.super_tap_pending = Some(evdev_raw);
+                    }
+                }
+                KeyState::Released => {
+                    if self.super_tap_pending == Some(evdev_raw) {
+                        self.super_tap_pending = None;
+                        trigger_super_tap = true;
+                    }
+                }
+            }
+        } else if state == KeyState::Pressed {
+            self.super_tap_pending = None;
+        }
 
         // Hardware multimedia keys are always intercepted before forwarding to any client
         // or exclusive layer surface (except session-lock handled above).
@@ -358,11 +461,20 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             .unwrap_or(false);
 
         let shortcuts = self.wm.shortcuts.clone();
+        let overview_open = self.builtin_shell.is_overview_open();
+        let phys_shift_held = keyboard
+            .pressed_keys()
+            .iter()
+            .any(|k| matches!(k.raw().saturating_sub(8), 42 | 54));
 
         let action = keyboard
             .input(self, keycode, state, serial, time, |_, modifiers, handle| {
                 let keysym = handle.modified_sym();
                 let evdev_code = keycode.raw().saturating_sub(8) as u16;
+                let mut eff_mods = *modifiers;
+                if phys_shift_held && !eff_mods.shift {
+                    eff_mods.shift = true;
+                }
 
                 debug!(
                     ?state,
@@ -380,23 +492,46 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     }
 
                     if !inhibited {
-                        let action = lookup_wm_shortcut(&shortcuts, *modifiers, evdev_code)
-                            .or_else(|| process_keyboard_shortcut(*modifiers, keysym));
+                        let action = lookup_wm_shortcut(&shortcuts, eff_mods, evdev_code)
+                            .or_else(|| process_keyboard_shortcut(eff_mods, keysym));
 
-                        if action.is_some() {
+                        if let Some(act) = action {
                             suppressed_keys.push(keycode);
+                            return FilterResult::Intercept(act);
                         }
-
-                        action
-                            .map(FilterResult::Intercept)
-                            .unwrap_or(FilterResult::Forward)
-                    } else {
-                        FilterResult::Forward
                     }
+
+                    if overview_open && !is_super_key {
+                        let raw_utf8 = ::xkbcommon::xkb::keysym_to_utf8(keysym);
+                        let utf8 = (!raw_utf8.is_empty()).then_some(raw_utf8);
+                        suppressed_keys.push(keycode);
+                        return FilterResult::Intercept(KeyAction::OverviewKey {
+                            keysym: keysym.raw(),
+                            utf8,
+                            pressed: true,
+                            ctrl: eff_mods.ctrl,
+                            alt: eff_mods.alt,
+                            logo: eff_mods.logo,
+                        });
+                    }
+
+                    FilterResult::Forward
                 } else {
                     let suppressed = suppressed_keys.contains(&keycode);
                     if suppressed {
                         suppressed_keys.retain(|k| *k != keycode);
+                        if overview_open && !is_super_key {
+                            let raw_utf8 = ::xkbcommon::xkb::keysym_to_utf8(keysym);
+                            let utf8 = (!raw_utf8.is_empty()).then_some(raw_utf8);
+                            return FilterResult::Intercept(KeyAction::OverviewKey {
+                                keysym: keysym.raw(),
+                                utf8,
+                                pressed: false,
+                                ctrl: eff_mods.ctrl,
+                                alt: eff_mods.alt,
+                                logo: eff_mods.logo,
+                            });
+                        }
                         FilterResult::Intercept(KeyAction::None)
                     } else {
                         FilterResult::Forward
@@ -412,6 +547,12 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         if matches!(action, KeyAction::LayoutNext) && layout_changed_by_xkb {
             return KeyAction::None;
         }
+        if trigger_super_tap
+            && matches!(action, KeyAction::None)
+            && (!inhibited || self.builtin_shell.is_overview_open())
+        {
+            return KeyAction::ToggleOverview;
+        }
         action
     }
 
@@ -419,6 +560,9 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         let button = evt.button_code();
         let state = wl_pointer::ButtonState::from(evt.state());
         let pointer_loc = self.pointer.current_location();
+        if wl_pointer::ButtonState::Pressed == state {
+            self.super_tap_pending = None;
+        }
 
         if self.session_lock.is_locked() {
             if wl_pointer::ButtonState::Pressed == state {
@@ -1055,6 +1199,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
     }
 
     pub fn release_all_keys(&mut self) {
+        self.super_tap_pending = None;
         let Some(keyboard) = self.seat.get_keyboard() else {
             return;
         };
@@ -1754,6 +1899,16 @@ enum KeyAction {
     ScaleUp,
     ScaleDown,
     TogglePreview,
+    ToggleOverview,
+    OpenLauncher,
+    OverviewKey {
+        keysym: u32,
+        utf8: Option<String>,
+        pressed: bool,
+        ctrl: bool,
+        alt: bool,
+        logo: bool,
+    },
     RotateOutput,
     ToggleTint,
     ToggleDecorations,
@@ -1765,7 +1920,7 @@ enum KeyAction {
     WmWorkspaceRel(i32),
     WmMoveWorkspaceRel(i32),
     WmClose,
-    WmCycleFocus,
+    WmCycleFocus { backward: bool },
     WmShowDesktop,
     LayoutNext,
     ScreenshotFull,
@@ -1829,6 +1984,19 @@ fn lookup_wm_shortcut(
         }
     }
 
+    // Alt+Shift+Tab cycles backward in the window switcher (mirroring `switch_window` = Alt+Tab).
+    if let Some(sw_combo) = shortcuts.get("switch_window") {
+        if sw_combo.key == evdev_code
+            && sw_combo.alt == modifiers.alt
+            && sw_combo.ctrl == modifiers.ctrl
+            && sw_combo.sup == modifiers.logo
+            && !sw_combo.shift
+            && modifiers.shift
+        {
+            return Some(KeyAction::WmCycleFocus { backward: true });
+        }
+    }
+
     let combo = wili_input::Combo {
         ctrl: modifiers.ctrl,
         alt: modifiers.alt,
@@ -1837,6 +2005,7 @@ fn lookup_wm_shortcut(
         key: evdev_code,
     };
     match shortcuts.lookup(combo)? {
+        "launcher" => Some(KeyAction::OpenLauncher),
         "maximize" => Some(KeyAction::WmMaximize),
         "restore" => Some(KeyAction::WmRestoreOrMinimize),
         "snap_left" => Some(KeyAction::WmSnapLeft),
@@ -1850,7 +2019,7 @@ fn lookup_wm_shortcut(
         "move_ws_prev" => Some(KeyAction::WmMoveWorkspaceRel(-1)),
         "move_ws_next" => Some(KeyAction::WmMoveWorkspaceRel(1)),
         "close" => Some(KeyAction::WmClose),
-        "switch_window" => Some(KeyAction::WmCycleFocus),
+        "switch_window" => Some(KeyAction::WmCycleFocus { backward: false }),
         "desktop" => Some(KeyAction::WmShowDesktop),
         "layout_next" => Some(KeyAction::LayoutNext),
         "screenshot" => Some(KeyAction::ScreenshotFull),

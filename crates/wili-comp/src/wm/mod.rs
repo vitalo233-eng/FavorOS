@@ -1414,6 +1414,11 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
     /// Switch to workspace `target` (`1..=count`) with animated horizontal slide.
     pub fn wm_switch_workspace(&mut self, target: u32) -> Result<(), String> {
+        let animate = self.wm.animations_enabled() && !self.builtin_shell.is_overview_open();
+        self.wm_switch_workspace_internal(target, animate)
+    }
+
+    fn wm_switch_workspace_internal(&mut self, target: u32, animate: bool) -> Result<(), String> {
         let count = self.wm.workspaces.count();
         if target < 1 || target > count {
             return Err(format!("workspace out of range (1..={count})"));
@@ -1423,7 +1428,6 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
 
         self.wm.sync_locations_from_space(&self.space);
-        let animate = self.wm.animations_enabled();
         let Some((old_ws, new_ws)) = self.wm.workspaces.switch_to(target, animate) else {
             return Ok(());
         };
@@ -1452,7 +1456,9 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             self.space.map_element(w, loc, false);
         }
 
-        self.wm_focus_top_on_active_workspace();
+        if !self.builtin_shell.is_overview_open() {
+            self.wm_focus_top_on_active_workspace();
+        }
         self.sync_idle_inhibitors();
         self.sync_foreign_toplevels();
         self.sync_shell_wm_state();

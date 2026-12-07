@@ -14,6 +14,7 @@ pub mod dock;
 pub mod gl_layer;
 pub mod overview;
 pub mod platform;
+pub mod switcher;
 pub mod titlebar;
 pub mod topbar;
 

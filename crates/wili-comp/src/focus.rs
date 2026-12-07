@@ -337,7 +337,7 @@ impl<BackendData: Backend + 'static> KeyboardTarget<WiliState<BackendData>> for 
                 let sym = key.modified_sym();
                 let utf8 = ::xkbcommon::xkb::keysym_to_utf8(sym);
                 let text = (!utf8.is_empty()).then_some(utf8.as_str());
-                data.shell_key(*layer, sym.raw(), text, state == KeyState::Pressed);
+                data.shell_key(*layer, sym.raw(), text, state == KeyState::Pressed, false, false, false);
             }
         }
     }

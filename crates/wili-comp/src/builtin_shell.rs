@@ -16,6 +16,7 @@ use smithay::{
         renderer::{
             element::{
                 memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement},
+                solid::{SolidColorBuffer, SolidColorRenderElement},
                 Element, Id, Kind, RenderElement, UnderlyingStorage,
             },
             gles::{ffi, GlesRenderer, GlesTexture},
@@ -23,7 +24,7 @@ use smithay::{
             ContextId, Renderer, Texture,
         },
     },
-    desktop::space::SpaceElement,
+    desktop::{space::SpaceElement, Space},
     output::Output,
     reexports::{
         calloop::{
@@ -33,7 +34,10 @@ use smithay::{
         },
         rustix::{fs::inotify, pipe},
     },
-    utils::{Buffer as BufferCoord, IsAlive, Logical, Physical, Point, Rectangle, Scale, Size, Transform},
+    utils::{
+        Buffer as BufferCoord, IsAlive, Logical, Physical, Point, Rectangle, Scale, Size,
+        Transform, SERIAL_COUNTER as SCOUNTER,
+    },
     wayland::selection::data_device::request_data_device_client_selection,
 };
 use tracing::{debug, info, warn};
@@ -48,22 +52,38 @@ use wili_shell::{
         should_dock_hide, DockAction, DockClickDecision, DockLayer, DockMenuAction, WindowSummary,
     },
     gl_layer::GlLayer,
+    overview::{
+        OverviewAction, OverviewDragVisual, OverviewLayer, OverviewWindowInput,
+        Rect as OverviewRect, RgbaThumb, WorkspaceStripEntry, MAX_WORKSPACES,
+    },
     platform::{duration_until_next_timer_update, take_any_redraw, update_timers_and_animations},
+    switcher::{SwitcherWindowInput, WindowSwitcherLayer},
     topbar::{SoftwareFrame, TopBarAction, TopBarLayer, TOP_BAR_HEIGHT},
 };
 
 use crate::{
     anim::{Spring1D, SpringParams},
+    background::WallpaperManager,
+    decorations::DecorationTheme,
+    focus::KeyboardFocusTarget,
     protocols::layer_shell::{ExclusiveEdge, ExclusiveZoneSpec},
-    render::{OutputRenderElements, WiliRenderer},
-    shell::WindowRenderElement,
+    render::{
+        render_window_thumbnail_rgba, render_workspace_thumbnail_rgba, OutputRenderElements,
+        ShaderCache, WiliRenderer,
+    },
+    screenshot::ScreenshotRenderer,
+    shell::{WindowElement, WindowRenderElement},
     state::{Backend, WiliState},
+    wm::WmState,
 };
 
 /// Logical height of the built-in top panel in pixels.
 pub const BUILTIN_TOP_BAR_HEIGHT: i32 = TOP_BAR_HEIGHT as i32;
 
 const DESKTOP_RELOAD_DEBOUNCE: Duration = Duration::from_millis(100);
+const HOT_CORNER_PX: f32 = 1.0;
+const HOT_CORNER_DELAY: Duration = Duration::from_millis(150);
+const HOT_CORNER_REARM_PX: f32 = 16.0;
 const CLIPBOARD_MAX_BYTES: usize = 1024 * 1024;
 const MIME_GNOME_COPIED_FILES: &str = "x-special/gnome-copied-files";
 const MIME_URI_LIST: &str = "text/uri-list";
@@ -75,6 +95,8 @@ pub enum ShellLayerId {
     Dock,
     Desktop,
     ContextMenu,
+    Overview,
+    WindowSwitcher,
 }
 
 #[derive(Debug, Clone)]
@@ -388,6 +410,20 @@ pub struct BuiltinShell {
     context_menu: Option<ContextMenuLayer>,
     menu_backing: Option<LayerBacking>,
     active_menu: Option<ActiveContextMenu>,
+    overview: Option<OverviewLayer>,
+    overview_backing: Option<LayerBacking>,
+    overview_open: bool,
+    overview_spring: Spring1D,
+    overview_last_anim_time: Option<Duration>,
+    overview_scrim: SolidColorBuffer,
+    overview_scrim_key: (i32, i32, u32),
+    overview_thumbs_dirty: bool,
+    overview_prev_focus_window: Option<u64>,
+    switcher: Option<WindowSwitcherLayer>,
+    switcher_backing: Option<LayerBacking>,
+    switcher_thumbs_dirty: bool,
+    hot_corner_timer: Option<RegistrationToken>,
+    hot_corner_armed: bool,
     dock_hide_spring: Spring1D,
     dock_last_anim_time: Option<Duration>,
     dock_hidden_target: bool,
@@ -410,6 +446,8 @@ impl std::fmt::Debug for BuiltinShell {
             .field("top_bar", &self.top_bar.is_some())
             .field("desktop", &self.desktop.is_some())
             .field("dock", &self.dock.is_some())
+            .field("overview_open", &self.overview_open)
+            .field("switcher_open", &self.is_switcher_open())
             .field("menu_open", &self.is_context_menu_open())
             .field("output_name", &self.output_name)
             .finish()
@@ -444,6 +482,20 @@ impl BuiltinShell {
             context_menu: None,
             menu_backing: None,
             active_menu: None,
+            overview: None,
+            overview_backing: None,
+            overview_open: false,
+            overview_spring: Spring1D::settled(0.0, SpringParams::workspace()),
+            overview_last_anim_time: None,
+            overview_scrim: SolidColorBuffer::new((1, 1), [0.0, 0.0, 0.0, 0.0]),
+            overview_scrim_key: (1, 1, 0),
+            overview_thumbs_dirty: false,
+            overview_prev_focus_window: None,
+            switcher: None,
+            switcher_backing: None,
+            switcher_thumbs_dirty: false,
+            hot_corner_timer: None,
+            hot_corner_armed: true,
             dock_hide_spring: Spring1D::settled(0.0, SpringParams::ui()),
             dock_last_anim_time: None,
             dock_hidden_target: false,
@@ -504,6 +556,73 @@ impl BuiltinShell {
         self.desktop.as_ref().is_some_and(DesktopLayer::is_dragging)
     }
 
+    pub fn overview(&self) -> Option<&OverviewLayer> {
+        self.overview.as_ref()
+    }
+
+    pub fn overview_mut(&mut self) -> Option<&mut OverviewLayer> {
+        self.overview.as_mut()
+    }
+
+    pub fn switcher(&self) -> Option<&WindowSwitcherLayer> {
+        self.switcher.as_ref()
+    }
+
+    pub fn switcher_mut(&mut self) -> Option<&mut WindowSwitcherLayer> {
+        self.switcher.as_mut()
+    }
+
+    pub fn is_overview_open(&self) -> bool {
+        self.overview_open
+    }
+
+    pub fn is_overview_visible(&self) -> bool {
+        self.overview_open || self.overview_spring.value() > 0.002
+    }
+
+    pub fn is_overview_visible_on(&self, output: &Output, primary_name: Option<&str>) -> bool {
+        self.is_panel_output(output, primary_name) && self.is_overview_visible()
+    }
+
+    pub fn overview_progress(&self) -> f32 {
+        self.overview_spring.value().clamp(0.0, 1.0) as f32
+    }
+
+    pub fn overview_shows_windows(&self) -> bool {
+        self.overview.as_ref().is_none_or(|o| o.mode() == 0)
+    }
+
+    pub fn overview_window_rect(&self, window_id: u64) -> Option<OverviewRect> {
+        self.overview
+            .as_ref()
+            .and_then(|o| o.window_rect_for(window_id))
+    }
+
+    pub fn overview_drag_visual(&self) -> Option<OverviewDragVisual> {
+        self.overview
+            .as_ref()
+            .and_then(OverviewLayer::active_drag_visual)
+    }
+
+    pub fn is_overview_dragging(&self) -> bool {
+        self.overview_open
+            && self
+                .overview
+                .as_ref()
+                .is_some_and(OverviewLayer::is_dragging)
+    }
+
+    pub fn is_switcher_open(&self) -> bool {
+        self.switcher
+            .as_ref()
+            .is_some_and(WindowSwitcherLayer::is_open)
+    }
+
+    pub fn needs_thumbnail_capture(&self) -> bool {
+        (self.overview_open && self.overview_thumbs_dirty)
+            || (self.is_switcher_open() && self.switcher_thumbs_dirty)
+    }
+
     pub fn set_clipboard_mimes(&mut self, mimes: Vec<String>) {
         self.clipboard_mimes = mimes;
     }
@@ -516,6 +635,7 @@ impl BuiltinShell {
 
     pub fn has_active_animations(&self) -> bool {
         !self.dock_hide_spring.is_settled()
+            || !self.overview_spring.is_settled()
             || self
                 .top_bar
                 .as_ref()
@@ -532,6 +652,16 @@ impl BuiltinShell {
                 .context_menu
                 .as_ref()
                 .is_some_and(ContextMenuLayer::has_active_animations)
+            || (self.is_overview_visible()
+                && self
+                    .overview
+                    .as_ref()
+                    .is_some_and(OverviewLayer::has_active_animations))
+            || (self.is_switcher_open()
+                && self
+                    .switcher
+                    .as_ref()
+                    .is_some_and(WindowSwitcherLayer::has_active_animations))
     }
 
     pub fn needs_redraw(&self) -> bool {
@@ -542,6 +672,16 @@ impl BuiltinShell {
                 .context_menu
                 .as_ref()
                 .is_some_and(ContextMenuLayer::needs_redraw)
+            || (self.is_overview_visible()
+                && self
+                    .overview
+                    .as_ref()
+                    .is_some_and(OverviewLayer::needs_redraw))
+            || (self.is_switcher_open()
+                && self
+                    .switcher
+                    .as_ref()
+                    .is_some_and(WindowSwitcherLayer::needs_redraw))
     }
 
     /// Returns `true` if `output` hosts the built-in shell layers.
@@ -617,6 +757,8 @@ impl BuiltinShell {
             &self.desktop_backing,
             &self.dock_backing,
             &self.menu_backing,
+            &self.overview_backing,
+            &self.switcher_backing,
         ]
         .iter()
         .any(|b| {
@@ -632,6 +774,10 @@ impl BuiltinShell {
             self.dock_backing = None;
             self.context_menu = None;
             self.menu_backing = None;
+            self.overview = None;
+            self.overview_backing = None;
+            self.switcher = None;
+            self.switcher_backing = None;
         }
 
         // 1. Lazily initialize TopBar.
@@ -675,6 +821,16 @@ impl BuiltinShell {
             self.init_context_menu(scale, settings, renderer);
         }
 
+        // 5. Lazily initialize Overview layer.
+        if self.overview.is_none() {
+            self.init_overview(output, logical_w, logical_h, scale, winos_root, settings, renderer);
+        }
+
+        // 6. Lazily initialize Alt+Tab WindowSwitcher layer.
+        if self.switcher.is_none() {
+            self.init_switcher(logical_w, logical_h, scale, settings, renderer);
+        }
+
         // Keep desktop icon insets in sync with dock exclusive zone.
         if let Some(desktop) = self.desktop.as_mut() {
             let insets = dock_desktop_insets(settings);
@@ -699,6 +855,31 @@ impl BuiltinShell {
             dock.sync_windows(windows, now);
             r
         });
+        let overview_resized = self
+            .overview
+            .as_mut()
+            .is_some_and(|ov| ov.resize(logical_w, logical_h, scale));
+        let switcher_resized = self
+            .switcher
+            .as_mut()
+            .is_some_and(|sw| sw.resize_output(logical_w, logical_h, scale));
+
+        // Update Overview backdrop scrim buffer if output size or progress changed.
+        if self.is_overview_visible() {
+            let p = self.overview_progress();
+            let alpha = (0.72 * p).clamp(0.0, 1.0);
+            let key = (logical_w as i32, logical_h as i32, (alpha * 1000.0).round() as u32);
+            if self.overview_scrim_key != key {
+                self.overview_scrim_key = key;
+                self.overview_scrim.update(
+                    (logical_w as i32, logical_h as i32),
+                    [0.008 * alpha, 0.016 * alpha, 0.039 * alpha, alpha],
+                );
+            }
+            if let Some(ov) = self.overview.as_mut() {
+                ov.set_progress(p);
+            }
+        }
 
         update_timers_and_animations();
 
@@ -739,6 +920,30 @@ impl BuiltinShell {
                 );
                 backing.set_logical_rect(menu_rect);
                 render_layer_backing(menu, backing, renderer, false, "ContextMenu");
+            }
+        }
+
+        // Render Overview if visible and dirty.
+        if self.is_overview_visible() {
+            if let (Some(ov), Some(backing)) =
+                (self.overview.as_mut(), self.overview_backing.as_mut())
+            {
+                backing.set_logical_rect(desk_rect);
+                render_layer_backing(ov, backing, renderer, overview_resized, "Overview");
+            }
+        }
+
+        // Render Alt+Tab WindowSwitcher if open and dirty.
+        if let (Some(sw), Some(backing)) = (self.switcher.as_mut(), self.switcher_backing.as_mut())
+        {
+            if sw.is_open() {
+                let wr = sw.window_rect();
+                let sw_rect = Rectangle::new(
+                    Point::from((wr.x.round() as i32, wr.y.round() as i32)),
+                    Size::from((wr.w.ceil().max(1.0) as i32, wr.h.ceil().max(1.0) as i32)),
+                );
+                backing.set_logical_rect(sw_rect);
+                render_layer_backing(sw, backing, renderer, switcher_resized, "WindowSwitcher");
             }
         }
 
@@ -949,6 +1154,251 @@ impl BuiltinShell {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
+    fn init_overview<R: WiliRenderer>(
+        &mut self,
+        output: &Output,
+        logical_w: u32,
+        logical_h: u32,
+        scale: f32,
+        winos_root: &Path,
+        settings: &wili_config::Settings,
+        renderer: &mut R,
+    ) {
+        let rect = Rectangle::new((0, 0).into(), (logical_w as i32, logical_h as i32).into());
+        if let Some(gles) = renderer.as_gles_renderer_mut() {
+            let ctx_id = gles.context_id();
+            let res = {
+                let egl_ctx = gles.egl_context();
+                let r = OverviewLayer::new_gl(
+                    egl_ctx.display(),
+                    egl_ctx,
+                    logical_w,
+                    logical_h,
+                    scale,
+                    winos_root,
+                    settings,
+                );
+                // SAFETY: restore Smithay's EGL context on the main thread after Slint init.
+                let _ = unsafe { egl_ctx.make_current() };
+                r
+            };
+            match res {
+                Ok(ov) => {
+                    info!(output = %output.name(), width = logical_w, height = logical_h, scale, "Initialized built-in Slint Overview (FemtoVG GPU)");
+                    self.overview = Some(ov);
+                    self.overview_backing = Some(LayerBacking::new_gles(ctx_id, rect));
+                    return;
+                }
+                Err(err) => warn!("Failed to initialize GPU Slint Overview ({err}), falling back to software"),
+            }
+        }
+        match OverviewLayer::new_software(logical_w, logical_h, scale, winos_root, settings) {
+            Ok(ov) => {
+                let phys = ov.physical_size();
+                self.overview = Some(ov);
+                self.overview_backing = Some(LayerBacking::new_software(phys, rect));
+            }
+            Err(err) => warn!("Failed to initialize software Slint Overview: {err}"),
+        }
+    }
+
+    fn init_switcher<R: WiliRenderer>(
+        &mut self,
+        output_w: u32,
+        output_h: u32,
+        scale: f32,
+        settings: &wili_config::Settings,
+        renderer: &mut R,
+    ) {
+        let init_rect = Rectangle::new((0, 0).into(), (340, 332).into());
+        if let Some(gles) = renderer.as_gles_renderer_mut() {
+            let ctx_id = gles.context_id();
+            let res = {
+                let egl_ctx = gles.egl_context();
+                let r = WindowSwitcherLayer::new_gl(
+                    egl_ctx.display(),
+                    egl_ctx,
+                    output_w,
+                    output_h,
+                    scale,
+                    settings,
+                );
+                // SAFETY: restore Smithay's EGL context on the main thread after Slint init.
+                let _ = unsafe { egl_ctx.make_current() };
+                r
+            };
+            if let Ok(sw) = res {
+                self.switcher = Some(sw);
+                self.switcher_backing = Some(LayerBacking::new_gles(ctx_id, init_rect));
+                return;
+            }
+        }
+        if let Ok(sw) = WindowSwitcherLayer::new_software(output_w, output_h, scale, settings) {
+            let phys = sw.physical_size();
+            self.switcher = Some(sw);
+            self.switcher_backing = Some(LayerBacking::new_software(phys, init_rect));
+        }
+    }
+
+    /// Captures offscreen workspace thumbnails (for Overview) and window thumbnails (for Alt+Tab)
+    /// when flagged dirty. Must be called BEFORE binding the main output framebuffer.
+    #[allow(clippy::too_many_arguments)]
+    pub fn capture_pending_thumbnails<R>(
+        &mut self,
+        output: &Output,
+        output_geo: Rectangle<i32, Logical>,
+        primary_name: Option<&str>,
+        space: &Space<WindowElement>,
+        wm: &WmState,
+        background: &mut WallpaperManager,
+        shader_cache: &mut ShaderCache,
+        renderer: &mut R,
+    ) where
+        R: WiliRenderer + ScreenshotRenderer,
+        R::TextureId: Clone + Send + Texture + 'static,
+    {
+        if !self.is_panel_output(output, primary_name) || !self.needs_thumbnail_capture() {
+            return;
+        }
+        let scale = output.current_scale().fractional_scale();
+
+        if self.overview_open && self.overview_thumbs_dirty {
+            self.overview_thumbs_dirty = false;
+            let ws_count = wm.workspaces.count().clamp(1, MAX_WORKSPACES);
+            let active_ws = wm.workspaces.active();
+            let mut entries = Vec::with_capacity(ws_count as usize);
+            let mut fallback_wp: Option<RgbaThumb> = None;
+
+            for ws in 1..=ws_count {
+                let win_count = wm
+                    .windows
+                    .iter()
+                    .filter(|w| w.workspace == ws && w.window.alive())
+                    .count();
+                let thumb = render_workspace_thumbnail_rgba(
+                    renderer,
+                    space,
+                    wm,
+                    output_geo,
+                    scale,
+                    ws,
+                    background,
+                    shader_cache,
+                );
+                if fallback_wp.is_none() && win_count == 0 {
+                    fallback_wp = thumb.clone();
+                }
+                entries.push(WorkspaceStripEntry {
+                    workspace: ws,
+                    window_count: win_count,
+                    thumb,
+                });
+            }
+            if let Some(ov) = self.overview.as_mut() {
+                if let Some(ref wp) = fallback_wp {
+                    ov.set_wallpaper_thumb(wp);
+                }
+                ov.sync_workspaces(active_ws, &entries);
+            }
+        }
+
+        if self.is_switcher_open() && self.switcher_thumbs_dirty {
+            self.switcher_thumbs_dirty = false;
+            let ids: Vec<u64> = self
+                .switcher
+                .as_ref()
+                .map(|sw| sw.items().iter().map(|it| it.window_id).collect())
+                .unwrap_or_default();
+            let theme = DecorationTheme::from_appearance(&wm.settings.appearance);
+            let max_w = (200.0 * scale.clamp(1.0, 2.0)).round() as u32;
+            let max_h = (135.0 * scale.clamp(1.0, 2.0)).round() as u32;
+            let mut thumbs = Vec::with_capacity(ids.len());
+            for id in ids {
+                if let Some(win) = wm.window_by_id(id) {
+                    if win.window.alive() {
+                        if let Some(raw) = render_window_thumbnail_rgba(
+                            renderer,
+                            &win.window,
+                            max_w,
+                            max_h,
+                            theme,
+                            shader_cache,
+                        ) {
+                            thumbs.push((id, raw));
+                        }
+                    }
+                }
+            }
+            if let Some(sw) = self.switcher.as_mut() {
+                sw.update_thumbs(&thumbs);
+            }
+        }
+    }
+
+    /// Produces the render element for the Alt+Tab WindowSwitcher (when open, above all layers).
+    pub fn render_switcher_element<R>(
+        &self,
+        output: &Output,
+        primary_name: Option<&str>,
+        renderer: &mut R,
+    ) -> Option<OutputRenderElements<R, WindowRenderElement<R>>>
+    where
+        R: WiliRenderer,
+        R::TextureId: Clone + Send + Texture + 'static,
+    {
+        if !self.is_panel_output(output, primary_name) || !self.is_switcher_open() {
+            return None;
+        }
+        let scale = Scale::from(output.current_scale().fractional_scale());
+        self.switcher_backing
+            .as_ref()?
+            .render_element(renderer, scale, Point::from((0, 0)))
+    }
+
+    /// Produces the render element for the Overview Slint chrome (above overview window textures).
+    pub fn render_overview_element<R>(
+        &self,
+        output: &Output,
+        primary_name: Option<&str>,
+        renderer: &mut R,
+    ) -> Option<OutputRenderElements<R, WindowRenderElement<R>>>
+    where
+        R: WiliRenderer,
+        R::TextureId: Clone + Send + Texture + 'static,
+    {
+        if !self.is_overview_visible_on(output, primary_name) {
+            return None;
+        }
+        let scale = Scale::from(output.current_scale().fractional_scale());
+        self.overview_backing
+            .as_ref()?
+            .render_element(renderer, scale, Point::from((0, 0)))
+    }
+
+    /// Produces the dimmed backdrop scrim rendered below overview window textures and above Desktop.
+    pub fn render_overview_scrim_element<R>(
+        &self,
+        scale: Scale<f64>,
+    ) -> Option<OutputRenderElements<R, WindowRenderElement<R>>>
+    where
+        R: WiliRenderer,
+        R::TextureId: Clone + Send + Texture + 'static,
+    {
+        if !self.is_overview_visible() {
+            return None;
+        }
+        Some(OutputRenderElements::Solid(
+            SolidColorRenderElement::from_buffer(
+                &self.overview_scrim,
+                Point::from((0, 0)),
+                scale,
+                1.0,
+                Kind::Unspecified,
+            ),
+        ))
+    }
+
     /// Produces the render element for the open context menu (above top bar and dock).
     pub fn render_context_menu_element<R>(
         &self,
@@ -1095,6 +1545,36 @@ impl ShellLayerRenderable for ContextMenuLayer {
     }
     fn render_software_if_needed(&mut self) -> Option<SoftwareFrame<'_>> {
         ContextMenuLayer::render_software_if_needed(self)
+    }
+}
+
+impl ShellLayerRenderable for OverviewLayer {
+    fn force_redraw(&self) {
+        OverviewLayer::force_redraw(self);
+    }
+    fn render_gl_if_needed(&self) -> Result<Option<u64>, String> {
+        OverviewLayer::render_gl_if_needed(self)
+    }
+    fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>> {
+        OverviewLayer::gl_layer(self)
+    }
+    fn render_software_if_needed(&mut self) -> Option<SoftwareFrame<'_>> {
+        OverviewLayer::render_software_if_needed(self)
+    }
+}
+
+impl ShellLayerRenderable for WindowSwitcherLayer {
+    fn force_redraw(&self) {
+        WindowSwitcherLayer::force_redraw(self);
+    }
+    fn render_gl_if_needed(&self) -> Result<Option<u64>, String> {
+        WindowSwitcherLayer::render_gl_if_needed(self)
+    }
+    fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>> {
+        WindowSwitcherLayer::gl_layer(self)
+    }
+    fn render_software_if_needed(&mut self) -> Option<SoftwareFrame<'_>> {
+        WindowSwitcherLayer::render_software_if_needed(self)
     }
 }
 
@@ -1266,6 +1746,14 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         let menu_phys = menu.physical_size();
         let menu_rect = Rectangle::new((0, 0).into(), (288, 254).into());
 
+        let ov = OverviewLayer::new_software(logical_w, logical_h, scale, &root, &settings)?;
+        let ov_phys = ov.physical_size();
+        let ov_rect = Rectangle::new((0, 0).into(), (logical_w as i32, logical_h as i32).into());
+
+        let sw = WindowSwitcherLayer::new_software(logical_w, logical_h, scale, &settings)?;
+        let sw_phys = sw.physical_size();
+        let sw_rect = Rectangle::new((0, 0).into(), (340, 332).into());
+
         self.builtin_shell.enabled = true;
         self.builtin_shell.last_output_geo =
             Rectangle::new((0, 0).into(), (logical_w as i32, logical_h as i32).into());
@@ -1278,6 +1766,10 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         self.builtin_shell.dock_backing = Some(LayerBacking::new_software(dock_phys, dock_rect));
         self.builtin_shell.context_menu = Some(menu);
         self.builtin_shell.menu_backing = Some(LayerBacking::new_software(menu_phys, menu_rect));
+        self.builtin_shell.overview = Some(ov);
+        self.builtin_shell.overview_backing = Some(LayerBacking::new_software(ov_phys, ov_rect));
+        self.builtin_shell.switcher = Some(sw);
+        self.builtin_shell.switcher_backing = Some(LayerBacking::new_software(sw_phys, sw_rect));
         self.wm.top_panel_height = BUILTIN_TOP_BAR_HEIGHT;
         self.sync_shell_wm_state();
         self.schedule_shell_clock_timer();
@@ -1322,7 +1814,19 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         let local_x = (pos.x - output_geo.loc.x as f64) as f32;
         let local_y = (pos.y - output_geo.loc.y as f64) as f32;
 
-        // 1. Open ContextMenu sits above everything else.
+        // 0. Open Alt+Tab WindowSwitcher sits above everything else.
+        if let Some(sw) = self.builtin_shell.switcher.as_ref() {
+            if sw.is_open() && sw.card_rect().contains(local_x, local_y) {
+                let wr = sw.window_rect();
+                let origin = Point::from((
+                    output_geo.loc.x as f64 + wr.x as f64,
+                    output_geo.loc.y as f64 + wr.y as f64,
+                ));
+                return Some((ShellLayerId::WindowSwitcher, origin));
+            }
+        }
+
+        // 1. Open ContextMenu sits above TopBar, Dock, and Overview.
         if let Some(menu) = self.builtin_shell.context_menu.as_ref() {
             if menu.is_open() && menu.menu_rect().contains(local_x, local_y) {
                 let wr = menu.window_rect();
@@ -1334,7 +1838,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             }
         }
 
-        // 2. TopBar along top edge.
+        // 2. TopBar along top edge (stays interactive during Overview).
         if local_x >= 0.0
             && local_x < output_geo.size.w as f32
             && local_y >= 0.0
@@ -1343,7 +1847,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             return Some((ShellLayerId::TopBar, output_geo.loc.to_f64()));
         }
 
-        // 3. Dock (when not hidden).
+        // 3. Dock (when not hidden; stays interactive during Overview).
         if !self.builtin_shell.dock_fully_hidden() {
             if let Some(dock) = self.builtin_shell.dock.as_ref() {
                 let slide = self.builtin_shell.dock_slide_offset();
@@ -1363,6 +1867,16 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     return Some((ShellLayerId::Dock, origin));
                 }
             }
+        }
+
+        // 4. Open Overview captures all remaining pointer input over the primary output.
+        if self.builtin_shell.is_overview_open()
+            && local_x >= 0.0
+            && local_x < output_geo.size.w as f32
+            && local_y >= 0.0
+            && local_y < output_geo.size.h as f32
+        {
+            return Some((ShellLayerId::Overview, output_geo.loc.to_f64()));
         }
 
         None
@@ -1451,14 +1965,18 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             })
             .collect();
 
-        let want_hidden = should_dock_hide(
-            visibility,
-            resting,
-            &active_rects,
-            pointer_near_edge,
-            pointer_in_dock,
-            menu_open,
-        );
+        let want_hidden = if self.builtin_shell.is_overview_open() {
+            false
+        } else {
+            should_dock_hide(
+                visibility,
+                resting,
+                &active_rects,
+                pointer_near_edge,
+                pointer_in_dock,
+                menu_open,
+            )
+        };
 
         if want_hidden != self.builtin_shell.dock_hidden_target {
             self.builtin_shell.dock_hidden_target = want_hidden;
@@ -1492,10 +2010,313 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 dirty = true;
             }
         }
+        if self.builtin_shell.is_overview_open() {
+            self.sync_overview_state();
+            dirty = true;
+        }
         self.sync_dock_visibility();
         if dirty {
             self.mark_dirty();
         }
+    }
+
+    /// Opens Overview (`initial_mode`: `0` = Windows, `1` = Applications) with 300 ms spring.
+    pub fn open_overview(&mut self, initial_mode: i32) {
+        if !self.builtin_shell.is_enabled() || self.session_lock.is_locked() {
+            return;
+        }
+        let initial_mode = if initial_mode == 1 { 1 } else { 0 };
+        if self.builtin_shell.is_overview_open() {
+            if let Some(ov) = self.builtin_shell.overview_mut() {
+                if ov.mode() != initial_mode {
+                    ov.set_mode(initial_mode);
+                    self.mark_dirty();
+                }
+            }
+            return;
+        }
+
+        self.close_context_menu();
+        if self.builtin_shell.is_switcher_open() {
+            self.cancel_window_switcher();
+        }
+        if let Some(tok) = self.builtin_shell.hot_corner_timer.take() {
+            self.handle.remove(tok);
+        }
+
+        self.builtin_shell.overview_prev_focus_window = self.wm.active_window_id;
+        self.builtin_shell.overview_open = true;
+        self.builtin_shell.overview_thumbs_dirty = true;
+        let animate = self.wm.animations_enabled();
+        self.builtin_shell.overview_spring.set_target(1.0, animate);
+        self.builtin_shell.overview_last_anim_time = None;
+        let p = self.builtin_shell.overview_progress();
+
+        if let Some(ov) = self.builtin_shell.overview_mut() {
+            ov.prepare_open(initial_mode);
+            ov.set_progress(p);
+        }
+        self.sync_overview_state();
+
+        if let Some(keyboard) = self.seat.get_keyboard() {
+            if !keyboard.is_grabbed() {
+                keyboard.set_focus(
+                    self,
+                    Some(KeyboardFocusTarget::ShellLayer(ShellLayerId::Overview)),
+                    SCOUNTER.next_serial(),
+                );
+            }
+        }
+        self.sync_wallpaper_lock_target();
+        self.sync_dock_visibility();
+        self.schedule_pointer_focus_refresh();
+        crate::ipc::broadcast_event(
+            self,
+            if initial_mode == 1 {
+                "overview-apps"
+            } else {
+                "overview"
+            },
+        );
+        self.mark_dirty();
+    }
+
+    /// Closes Overview with 300 ms spring-back animation.
+    pub fn close_overview(&mut self, restore_focus: bool) {
+        if !self.builtin_shell.overview_open {
+            return;
+        }
+        self.builtin_shell.overview_open = false;
+        self.builtin_shell.overview_thumbs_dirty = false;
+        let animate = self.wm.animations_enabled();
+        self.builtin_shell.overview_spring.set_target(0.0, animate);
+        self.builtin_shell.overview_last_anim_time = None;
+        let p = self.builtin_shell.overview_progress();
+        if let Some(ov) = self.builtin_shell.overview_mut() {
+            ov.prepare_close();
+            ov.set_progress(p);
+        }
+
+        if restore_focus {
+            let active_ws = self.wm.workspaces.active();
+            let prev = self.builtin_shell.overview_prev_focus_window.take();
+            let can_restore_prev = prev.is_some_and(|id| {
+                self.wm
+                    .window_by_id(id)
+                    .is_some_and(|w| w.workspace == active_ws && !w.minimized && w.window.alive())
+            });
+            if can_restore_prev {
+                if let Some(id) = prev {
+                    let _ = self.wm_focus_window(id);
+                }
+            } else {
+                self.wm_focus_top_on_active_workspace();
+            }
+        } else {
+            self.builtin_shell.overview_prev_focus_window = None;
+        }
+
+        self.sync_wallpaper_lock_target();
+        self.sync_dock_visibility();
+        self.schedule_pointer_focus_refresh();
+        self.mark_dirty();
+    }
+
+    /// Toggles Overview (`mode`: `0` = Windows, `1` = Applications).
+    pub fn toggle_overview(&mut self, mode: i32) {
+        if !self.builtin_shell.is_enabled() {
+            self.show_window_preview = !self.show_window_preview;
+            self.sync_wallpaper_lock_target();
+            self.mark_dirty();
+            return;
+        }
+        if self.builtin_shell.is_overview_open() {
+            let cur_mode = self
+                .builtin_shell
+                .overview()
+                .map(OverviewLayer::mode)
+                .unwrap_or(0);
+            if mode == 1 && cur_mode != 1 {
+                if let Some(ov) = self.builtin_shell.overview_mut() {
+                    ov.set_mode(1);
+                }
+                self.mark_dirty();
+            } else {
+                self.close_overview(true);
+            }
+        } else {
+            self.open_overview(mode);
+        }
+    }
+
+    /// Refreshes Overview window cards and workspace strip counts from current WM state.
+    pub fn sync_overview_state(&mut self) {
+        if self.builtin_shell.overview.is_none() {
+            return;
+        }
+        let active_ws = self.wm.workspaces.active();
+        let ws_count = self.wm.workspaces.count().clamp(1, MAX_WORKSPACES);
+
+        let mut win_inputs: Vec<OverviewWindowInput> = self
+            .wm
+            .visible_windows_on_workspace(active_ws)
+            .filter(|w| w.window.alive())
+            .filter_map(|w| {
+                let sz = w.frame_rect().size;
+                if sz.w <= 0 || sz.h <= 0 {
+                    return None;
+                }
+                let (app_id, title) = w.window.app_id_and_title();
+                Some(OverviewWindowInput {
+                    id: w.id,
+                    app_id,
+                    title,
+                    size: (sz.w as f32, sz.h as f32),
+                })
+            })
+            .collect();
+        // Keep stable card order left-to-right by window ID so hovering/closing doesn't shuffle cards.
+        win_inputs.sort_by_key(|w| w.id);
+
+        let ws_entries: Vec<WorkspaceStripEntry> = (1..=ws_count)
+            .map(|ws| {
+                let count = self
+                    .wm
+                    .windows
+                    .iter()
+                    .filter(|w| w.workspace == ws && w.window.alive())
+                    .count();
+                WorkspaceStripEntry {
+                    workspace: ws,
+                    window_count: count,
+                    thumb: None,
+                }
+            })
+            .collect();
+
+        if let Some(ov) = self.builtin_shell.overview_mut() {
+            ov.sync_windows(&win_inputs);
+            ov.sync_workspaces(active_ws, &ws_entries);
+        }
+    }
+
+    /// Adds a virtual workspace (up to 9) and persists `Settings.desktop.workspaces`.
+    pub fn add_workspace_from_overview(&mut self) -> Option<u32> {
+        let cur = self.wm.workspaces.count();
+        if cur >= MAX_WORKSPACES {
+            return None;
+        }
+        let next = cur + 1;
+        self.wm.workspaces.set_count(next);
+        self.wm.settings.desktop.workspaces = next;
+        if let Err(err) = self.wm.save_settings() {
+            warn!(%err, "Failed to persist Settings.desktop.workspaces");
+        }
+        self.builtin_shell.overview_thumbs_dirty = true;
+        self.sync_shell_wm_state();
+        self.sync_overview_state();
+        self.mark_dirty();
+        Some(next)
+    }
+
+    /// Opens the Alt+Tab `WindowSwitcher` (all workspaces, MRU order) or steps its selection.
+    pub fn open_or_step_window_switcher(&mut self, backward: bool) {
+        if !self.builtin_shell.is_enabled() {
+            self.wm_cycle_focus();
+            return;
+        }
+        if self.session_lock.is_locked() {
+            return;
+        }
+        if self.builtin_shell.is_switcher_open() {
+            if let Some(sw) = self.builtin_shell.switcher_mut() {
+                sw.step(if backward { -1 } else { 1 });
+            }
+            self.mark_dirty();
+            return;
+        }
+
+        if self.builtin_shell.is_overview_open() {
+            self.close_overview(false);
+        }
+        self.close_context_menu();
+
+        // Build MRU list across all workspaces: non-minimized first, then minimized.
+        let mut items = Vec::new();
+        for minimized_pass in [false, true] {
+            for win in self.wm.windows.iter().rev() {
+                if !win.window.alive() || win.minimized != minimized_pass {
+                    continue;
+                }
+                let (app_id, title) = win.window.app_id_and_title();
+                items.push(SwitcherWindowInput {
+                    window_id: win.id,
+                    app_id,
+                    title,
+                    workspace: win.workspace,
+                    thumb: None,
+                });
+            }
+        }
+        if items.is_empty() {
+            return;
+        }
+
+        let opened = self
+            .builtin_shell
+            .switcher_mut()
+            .is_some_and(|sw| sw.open(items, backward));
+        if opened {
+            self.builtin_shell.switcher_thumbs_dirty = true;
+            if let Some(keyboard) = self.seat.get_keyboard() {
+                if !keyboard.is_grabbed() {
+                    keyboard.set_focus(
+                        self,
+                        Some(KeyboardFocusTarget::ShellLayer(ShellLayerId::WindowSwitcher)),
+                        SCOUNTER.next_serial(),
+                    );
+                }
+            }
+            self.schedule_pointer_focus_refresh();
+            self.mark_dirty();
+        }
+    }
+
+    /// Activates the currently highlighted Alt+Tab window and closes the switcher.
+    pub fn confirm_window_switcher(&mut self) {
+        let target = self
+            .builtin_shell
+            .switcher()
+            .and_then(WindowSwitcherLayer::selected_window_id);
+        if let Some(sw) = self.builtin_shell.switcher_mut() {
+            sw.close();
+        }
+        self.builtin_shell.switcher_thumbs_dirty = false;
+        if let Some(wid) = target {
+            let _ = self.wm_focus_window(wid);
+        } else {
+            self.wm_focus_top_on_active_workspace();
+        }
+        self.schedule_pointer_focus_refresh();
+        self.mark_dirty();
+    }
+
+    /// Cancels the Alt+Tab switcher without changing the focused window.
+    pub fn cancel_window_switcher(&mut self) {
+        if !self.builtin_shell.is_switcher_open() {
+            return;
+        }
+        if let Some(sw) = self.builtin_shell.switcher_mut() {
+            sw.close();
+        }
+        self.builtin_shell.switcher_thumbs_dirty = false;
+        if let Some(id) = self.wm.active_window_id {
+            let _ = self.wm_focus_window(id);
+        } else {
+            self.wm_focus_top_on_active_workspace();
+        }
+        self.schedule_pointer_focus_refresh();
+        self.mark_dirty();
     }
 
     /// Applies updated `wili_config::Settings` to all built-in shell layers and re-layouts windows
@@ -1522,6 +2343,12 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
         if let Some(menu) = self.builtin_shell.context_menu.as_mut() {
             menu.apply_settings(&settings);
+        }
+        if let Some(ov) = self.builtin_shell.overview_mut() {
+            ov.apply_settings(&settings);
+        }
+        if let Some(sw) = self.builtin_shell.switcher_mut() {
+            sw.apply_settings(&settings);
         }
 
         if let Some(primary) = self.primary_output() {
@@ -1691,6 +2518,24 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             self.builtin_shell.dock_last_anim_time = None;
         }
 
+        if !self.builtin_shell.overview_spring.is_settled() {
+            let dt = self
+                .builtin_shell
+                .overview_last_anim_time
+                .map(|prev| now.saturating_sub(prev))
+                .unwrap_or(Duration::from_millis(16));
+            self.builtin_shell.overview_last_anim_time = Some(now);
+            if self.builtin_shell.overview_spring.advance(dt) {
+                let p = self.builtin_shell.overview_progress();
+                if let Some(ov) = self.builtin_shell.overview_mut() {
+                    ov.set_progress(p);
+                }
+                progressed = true;
+            }
+        } else {
+            self.builtin_shell.overview_last_anim_time = None;
+        }
+
         if let Some(dock) = self.builtin_shell.dock_mut() {
             if dock.tick_bounce(now) {
                 progressed = true;
@@ -1805,10 +2650,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             for action in actions {
                 match action {
                     TopBarAction::Overview => {
-                        self.show_window_preview = !self.show_window_preview;
-                        self.sync_wallpaper_lock_target();
-                        crate::ipc::broadcast_event(self, "overview");
-                        self.mark_dirty();
+                        self.toggle_overview(0);
                     }
                     TopBarAction::SwitchWorkspace(ws) => {
                         if let Err(err) = self.wm_switch_workspace(ws) {
@@ -1862,13 +2704,13 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                         if let Some(decision) = decision {
                             match decision {
                                 DockClickDecision::OpenLauncher => {
-                                    self.show_window_preview = !self.show_window_preview;
-                                    self.sync_wallpaper_lock_target();
-                                    crate::ipc::broadcast_event(self, "overview-apps");
-                                    self.mark_dirty();
+                                    self.toggle_overview(1);
                                 }
                                 DockClickDecision::Launch { id, exec } => {
                                     if !exec.is_empty() {
+                                        if self.builtin_shell.is_overview_open() {
+                                            self.close_overview(false);
+                                        }
                                         self.spawn_shell_command(&exec);
                                         let now: Duration = self.clock.now().into();
                                         if let Some(dock) = self.builtin_shell.dock_mut() {
@@ -1878,10 +2720,18 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                                     }
                                 }
                                 DockClickDecision::FocusWindow(wid) => {
+                                    if self.builtin_shell.is_overview_open() {
+                                        self.close_overview(false);
+                                    }
                                     let _ = self.wm_focus_window(wid);
                                 }
                                 DockClickDecision::MinimizeWindow(wid) => {
-                                    let _ = self.wm_minimize_window(wid);
+                                    if self.builtin_shell.is_overview_open() {
+                                        self.close_overview(false);
+                                        let _ = self.wm_focus_window(wid);
+                                    } else {
+                                        let _ = self.wm_minimize_window(wid);
+                                    }
                                 }
                             }
                         }
@@ -1915,6 +2765,109 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 }
                 None => {}
             }
+        }
+
+        // 5. Overview actions.
+        if let Some(actions) = self
+            .builtin_shell
+            .overview_mut()
+            .map(OverviewLayer::take_actions)
+        {
+            for action in actions {
+                match action {
+                    OverviewAction::ActivateWindow(wid) => {
+                        self.close_overview(false);
+                        let _ = self.wm_focus_window(wid);
+                    }
+                    OverviewAction::CloseWindow(wid) => {
+                        let _ = self.wm_close_window(wid);
+                        self.builtin_shell.overview_thumbs_dirty = true;
+                        self.mark_dirty();
+                    }
+                    OverviewAction::SwitchWorkspace(ws) => {
+                        if let Err(err) = self.wm_switch_workspace(ws) {
+                            warn!(workspace = ws, %err, "Failed to switch workspace from Overview");
+                        }
+                    }
+                    OverviewAction::AddWorkspace => {
+                        let _ = self.add_workspace_from_overview();
+                    }
+                    OverviewAction::MoveWindowToWorkspace {
+                        window_id,
+                        workspace,
+                    } => {
+                        if let Err(err) =
+                            self.wm_move_window_to_workspace(window_id, workspace, false)
+                        {
+                            warn!(window_id, workspace, %err, "Failed to move window from Overview");
+                        } else {
+                            self.builtin_shell.overview_thumbs_dirty = true;
+                            self.sync_overview_state();
+                            self.mark_dirty();
+                        }
+                    }
+                    OverviewAction::MoveWindowToNewWorkspace { window_id } => {
+                        if let Some(new_ws) = self.add_workspace_from_overview() {
+                            if let Err(err) =
+                                self.wm_move_window_to_workspace(window_id, new_ws, false)
+                            {
+                                warn!(window_id, new_ws, %err, "Failed to move window to new workspace");
+                            } else {
+                                self.builtin_shell.overview_thumbs_dirty = true;
+                                self.sync_overview_state();
+                                self.mark_dirty();
+                            }
+                        }
+                    }
+                    OverviewAction::LaunchApp {
+                        id,
+                        exec,
+                        terminal,
+                    } => {
+                        self.close_overview(false);
+                        if !exec.is_empty() {
+                            let argv = if terminal {
+                                let mut v = vec![
+                                    "wezterm-gui".to_string(),
+                                    "start".to_string(),
+                                    "--".to_string(),
+                                ];
+                                v.extend(exec);
+                                v
+                            } else {
+                                exec
+                            };
+                            self.spawn_shell_command(&argv);
+                            let now: Duration = self.clock.now().into();
+                            if let Some(dock) = self.builtin_shell.dock_mut() {
+                                dock.start_launch_bounce(&id, now);
+                            }
+                            self.mark_dirty();
+                        }
+                    }
+                    OverviewAction::ModeChanged(_) => {
+                        self.mark_dirty();
+                    }
+                    OverviewAction::Dismiss => {
+                        self.close_overview(true);
+                    }
+                }
+            }
+        }
+
+        // 6. Alt+Tab WindowSwitcher direct card click (`picked`).
+        let picked_win = self
+            .builtin_shell
+            .switcher()
+            .and_then(WindowSwitcherLayer::take_picked_window_id);
+        if let Some(wid) = picked_win {
+            if let Some(sw) = self.builtin_shell.switcher_mut() {
+                sw.close();
+            }
+            self.builtin_shell.switcher_thumbs_dirty = false;
+            let _ = self.wm_focus_window(wid);
+            self.schedule_pointer_focus_refresh();
+            self.mark_dirty();
         }
     }
 
@@ -2109,7 +3062,8 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         self.sync_shell_slint_timer();
     }
 
-    /// Updates dock edge-reveal state and forwards active desktop drags on every pointer move.
+    /// Updates dock edge-reveal state, top-left hot corner (1 px, 150 ms), and active drags on
+    /// every pointer move.
     pub fn shell_on_global_pointer_motion(&mut self, global_pos: Point<f64, Logical>) {
         if !self.builtin_shell.is_enabled() {
             return;
@@ -2117,6 +3071,42 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         let out_geo = self.builtin_shell.last_output_geo;
         let local_x = (global_pos.x - out_geo.loc.x as f64) as f32;
         let local_y = (global_pos.y - out_geo.loc.y as f64) as f32;
+
+        // Top-left hot corner (1 px, 150 ms delay) opens Overview.
+        let in_hot_corner =
+            (0.0..HOT_CORNER_PX).contains(&local_x) && (0.0..HOT_CORNER_PX).contains(&local_y);
+        if in_hot_corner {
+            if self.builtin_shell.hot_corner_armed
+                && self.builtin_shell.hot_corner_timer.is_none()
+                && !self.builtin_shell.is_overview_open()
+                && !self.builtin_shell.is_switcher_open()
+                && !self.session_lock.is_locked()
+                && !self.pointer.is_grabbed()
+            {
+                let timer = Timer::from_duration(HOT_CORNER_DELAY);
+                if let Ok(token) = self.handle.insert_source(timer, |_, _, state| {
+                    state.builtin_shell.hot_corner_timer = None;
+                    state.builtin_shell.hot_corner_armed = false;
+                    if !state.session_lock.is_locked()
+                        && !state.builtin_shell.is_overview_open()
+                        && !state.builtin_shell.is_switcher_open()
+                        && !state.pointer.is_grabbed()
+                    {
+                        state.open_overview(0);
+                    }
+                    TimeoutAction::Drop
+                }) {
+                    self.builtin_shell.hot_corner_timer = Some(token);
+                }
+            }
+        } else {
+            if let Some(tok) = self.builtin_shell.hot_corner_timer.take() {
+                self.handle.remove(tok);
+            }
+            if local_x > HOT_CORNER_REARM_PX || local_y > HOT_CORNER_REARM_PX {
+                self.builtin_shell.hot_corner_armed = true;
+            }
+        }
 
         if let Some(dock) = self.builtin_shell.dock() {
             let near = is_pointer_near_dock_edge(
@@ -2131,6 +3121,16 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             }
         }
 
+        if self.builtin_shell.is_overview_dragging() {
+            if let Some(ov) = self.builtin_shell.overview_mut() {
+                ov.on_pointer_motion(local_x, local_y);
+            }
+            self.drain_shell_actions();
+            if self.builtin_shell.needs_redraw() || take_any_redraw() {
+                self.mark_dirty();
+            }
+        }
+
         if self.builtin_shell.is_desktop_dragging() {
             if let Some(desk) = self.builtin_shell.desktop_mut() {
                 desk.on_pointer_motion(local_x, local_y);
@@ -2142,8 +3142,8 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
     }
 
-    /// Pre-processes pointer button events for open context menus (dismiss on outside click)
-    /// and active desktop drags. Returns `true` if the click was consumed.
+    /// Pre-processes pointer button events for open switcher, context menus, and active drags.
+    /// Returns `true` if the click was consumed.
     pub fn shell_on_pointer_button_pre(
         &mut self,
         button: u32,
@@ -2156,6 +3156,20 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         let out_geo = self.builtin_shell.last_output_geo;
         let local_x = (global_pos.x - out_geo.loc.x as f64) as f32;
         let local_y = (global_pos.y - out_geo.loc.y as f64) as f32;
+
+        // Finish an active overview window-card drag even if released over TopBar or Dock.
+        if !pressed && button == 0x110 && self.builtin_shell.is_overview_dragging() {
+            if let Some(ov) = self.builtin_shell.overview_mut() {
+                ov.on_pointer_motion(local_x, local_y);
+                ov.on_pointer_button(button, false);
+            }
+            self.drain_shell_actions();
+            if self.builtin_shell.needs_redraw() || take_any_redraw() {
+                self.mark_dirty();
+            }
+            self.sync_shell_slint_timer();
+            return true;
+        }
 
         // Finish an active desktop icon/rubber-band drag even if released over a window or panel.
         if !pressed && button == 0x110 && self.builtin_shell.is_desktop_dragging() {
@@ -2173,6 +3187,18 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             }
             self.sync_shell_slint_timer();
             return true;
+        }
+
+        // Clicking outside the open Alt+Tab switcher cancels it.
+        if pressed && self.builtin_shell.is_switcher_open() {
+            let inside = self
+                .builtin_shell
+                .switcher()
+                .is_some_and(|sw| sw.card_rect().contains(local_x, local_y));
+            if !inside {
+                self.cancel_window_switcher();
+                return true;
+            }
         }
 
         if pressed && self.builtin_shell.is_context_menu_open() {
@@ -2214,6 +3240,16 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     menu.on_pointer_motion(local.x as f32, local.y as f32);
                 }
             }
+            ShellLayerId::Overview => {
+                if let Some(ov) = self.builtin_shell.overview_mut() {
+                    ov.on_pointer_motion(local.x as f32, local.y as f32);
+                }
+            }
+            ShellLayerId::WindowSwitcher => {
+                if let Some(sw) = self.builtin_shell.switcher() {
+                    sw.on_pointer_motion(local.x as f32, local.y as f32);
+                }
+            }
         }
         self.drain_shell_actions();
         if self.builtin_shell.needs_redraw() || take_any_redraw() {
@@ -2244,6 +3280,16 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             ShellLayerId::ContextMenu => {
                 if let Some(menu) = self.builtin_shell.context_menu.as_ref() {
                     menu.on_pointer_leave();
+                }
+            }
+            ShellLayerId::Overview => {
+                if let Some(ov) = self.builtin_shell.overview_mut() {
+                    ov.on_pointer_leave();
+                }
+            }
+            ShellLayerId::WindowSwitcher => {
+                if let Some(sw) = self.builtin_shell.switcher() {
+                    sw.on_pointer_leave();
                 }
             }
         }
@@ -2281,6 +3327,16 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     menu.on_pointer_button(button, pressed);
                 }
             }
+            ShellLayerId::Overview => {
+                if let Some(ov) = self.builtin_shell.overview_mut() {
+                    ov.on_pointer_button(button, pressed);
+                }
+            }
+            ShellLayerId::WindowSwitcher => {
+                if let Some(sw) = self.builtin_shell.switcher() {
+                    sw.on_pointer_button(button, pressed);
+                }
+            }
         }
         self.drain_shell_actions();
         if self.builtin_shell.needs_redraw() || take_any_redraw() {
@@ -2304,7 +3360,18 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
     }
 
     /// Delivers XKB key press/release to a focused built-in shell layer.
-    pub fn shell_key(&mut self, layer: ShellLayerId, keysym: u32, utf8: Option<&str>, pressed: bool) {
+    /// Must NOT lock `KeyboardHandle` because callers may invoke this from `KeyboardTarget::key`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn shell_key(
+        &mut self,
+        layer: ShellLayerId,
+        keysym: u32,
+        utf8: Option<&str>,
+        pressed: bool,
+        ctrl: bool,
+        alt: bool,
+        logo: bool,
+    ) {
         match layer {
             ShellLayerId::TopBar => {
                 if let Some(bar) = self.builtin_shell.top_bar() {
@@ -2321,7 +3388,12 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     self.close_context_menu();
                 }
             }
-            ShellLayerId::Dock => {}
+            ShellLayerId::Overview => {
+                if let Some(ov) = self.builtin_shell.overview_mut() {
+                    ov.on_key(keysym, utf8, pressed, ctrl, alt, logo);
+                }
+            }
+            ShellLayerId::WindowSwitcher | ShellLayerId::Dock => {}
         }
         self.drain_shell_actions();
         if self.builtin_shell.needs_redraw() || take_any_redraw() {

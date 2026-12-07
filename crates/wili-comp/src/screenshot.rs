@@ -233,11 +233,19 @@ pub fn build_output_paths(base_path: &Path, output_names: &[String]) -> Vec<(Str
         .collect()
 }
 
-/// Renderer capability for capturing an output's render elements into an RGBA8 buffer.
+/// Renderer capability for capturing an output's or thumbnail's render elements into an RGBA8 buffer.
 pub trait ScreenshotRenderer: Renderer + Sized {
     fn capture_output_rgba<E: RenderElement<Self>>(
         &mut self,
         output: &Output,
+        elements: &[E],
+        clear_color: Color32F,
+    ) -> Result<(u32, u32, Vec<u8>), String>;
+
+    fn capture_elements_rgba<E: RenderElement<Self>>(
+        &mut self,
+        physical_size: Size<i32, smithay::utils::Physical>,
+        scale: Scale<f64>,
         elements: &[E],
         clear_color: Color32F,
     ) -> Result<(u32, u32, Vec<u8>), String>;
@@ -252,6 +260,31 @@ impl ScreenshotRenderer for GlesRenderer {
     ) -> Result<(u32, u32, Vec<u8>), String> {
         capture_offscreen_rgba::<Self, GlesRenderbuffer, E>(self, output, elements, clear_color)
             .or_else(|_| capture_offscreen_rgba::<Self, GlesTexture, E>(self, output, elements, clear_color))
+    }
+
+    fn capture_elements_rgba<E: RenderElement<Self>>(
+        &mut self,
+        physical_size: Size<i32, smithay::utils::Physical>,
+        scale: Scale<f64>,
+        elements: &[E],
+        clear_color: Color32F,
+    ) -> Result<(u32, u32, Vec<u8>), String> {
+        capture_offscreen_size_rgba::<Self, GlesRenderbuffer, E>(
+            self,
+            physical_size,
+            scale,
+            elements,
+            clear_color,
+        )
+        .or_else(|_| {
+            capture_offscreen_size_rgba::<Self, GlesTexture, E>(
+                self,
+                physical_size,
+                scale,
+                elements,
+                clear_color,
+            )
+        })
     }
 }
 
@@ -272,6 +305,31 @@ impl ScreenshotRenderer
         capture_offscreen_rgba::<Self, GlesRenderbuffer, E>(self, output, elements, clear_color)
             .or_else(|_| capture_offscreen_rgba::<Self, GlesTexture, E>(self, output, elements, clear_color))
     }
+
+    fn capture_elements_rgba<E: RenderElement<Self>>(
+        &mut self,
+        physical_size: Size<i32, smithay::utils::Physical>,
+        scale: Scale<f64>,
+        elements: &[E],
+        clear_color: Color32F,
+    ) -> Result<(u32, u32, Vec<u8>), String> {
+        capture_offscreen_size_rgba::<Self, GlesRenderbuffer, E>(
+            self,
+            physical_size,
+            scale,
+            elements,
+            clear_color,
+        )
+        .or_else(|_| {
+            capture_offscreen_size_rgba::<Self, GlesTexture, E>(
+                self,
+                physical_size,
+                scale,
+                elements,
+                clear_color,
+            )
+        })
+    }
 }
 
 impl ScreenshotRenderer for PixmanRenderer {
@@ -284,6 +342,22 @@ impl ScreenshotRenderer for PixmanRenderer {
         capture_offscreen_rgba::<Self, pixman::Image<'static, 'static>, E>(
             self,
             output,
+            elements,
+            clear_color,
+        )
+    }
+
+    fn capture_elements_rgba<E: RenderElement<Self>>(
+        &mut self,
+        physical_size: Size<i32, smithay::utils::Physical>,
+        scale: Scale<f64>,
+        elements: &[E],
+        clear_color: Color32F,
+    ) -> Result<(u32, u32, Vec<u8>), String> {
+        capture_offscreen_size_rgba::<Self, pixman::Image<'static, 'static>, E>(
+            self,
+            physical_size,
+            scale,
             elements,
             clear_color,
         )
@@ -316,6 +390,28 @@ where
     }
 
     let scale = Scale::from(output.current_scale().fractional_scale());
+    capture_offscreen_size_rgba::<R, T, E>(renderer, physical_size, scale, elements, clear_color)
+}
+
+fn capture_offscreen_size_rgba<R, T, E>(
+    renderer: &mut R,
+    physical_size: Size<i32, smithay::utils::Physical>,
+    scale: Scale<f64>,
+    elements: &[E],
+    clear_color: Color32F,
+) -> Result<(u32, u32, Vec<u8>), String>
+where
+    R: Renderer + Offscreen<T> + Bind<T> + ExportMem,
+    R::TextureId: Texture,
+    E: RenderElement<R>,
+{
+    if physical_size.w <= 0 || physical_size.h <= 0 {
+        return Err(format!(
+            "invalid offscreen size {}x{}",
+            physical_size.w, physical_size.h
+        ));
+    }
+
     let buffer_size: Size<i32, BufferCoord> = (physical_size.w, physical_size.h).into();
 
     // Fourcc::Abgr8888 corresponds to [R, G, B, A] byte order on little-endian targets
