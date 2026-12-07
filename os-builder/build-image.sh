@@ -49,6 +49,14 @@ cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" \
 cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" -p wili-comp \
     || echo "  ! wili-comp did not build; the image keeps winos-dwm only"
 COMP_BIN="${ROOT_DIR}/target/release/wili-comp"
+# New WiLi apps (Slint): Settings, Firewall, App Store, installer.
+WILI_APPS=(wili-settings wili-firewall wili-store wili-install)
+cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" $(printf -- '-p %s ' "${WILI_APPS[@]}") \
+    || echo "  ! some WiLi apps did not build"
+WILI_APP_BINS=()
+for app in "${WILI_APPS[@]}"; do
+    [[ -f "${ROOT_DIR}/target/release/${app}" ]] && WILI_APP_BINS+=("${ROOT_DIR}/target/release/${app}")
+done
 SEATD_BIN="$(which seatd 2>/dev/null || true)"
 
 WINOS_BIN="${ROOT_DIR}/target/release/winos"
@@ -192,6 +200,9 @@ if [[ -f "${COMP_BIN}" ]]; then
     install -m 0755 "${COMP_BIN}" "${ROOTFS_DIR}/usr/bin/wili-comp"
     install -m 0755 "${ROOT_DIR}/target/release/wili-ctl" "${ROOTFS_DIR}/usr/bin/wili-ctl"
 fi
+for bin in ${WILI_APP_BINS[@]+"${WILI_APP_BINS[@]}"}; do
+    install -m 0755 "${bin}" "${ROOTFS_DIR}/usr/bin/$(basename "${bin}")"
+done
 if [[ -n "${SEATD_BIN}" && -f "${SEATD_BIN}" ]]; then
     install -m 0755 "${SEATD_BIN}" "${ROOTFS_DIR}/usr/sbin/seatd"
 fi
@@ -746,7 +757,7 @@ fi
 echo "  + Resolving shared library dependencies..."
 copy_deps "${ROOTFS_DIR}" \
     "${INIT_BIN}" "${WINOS_BIN}" "${DWM_BIN}" "${FIREWALL_BIN}" "${SHELL_BIN}" "${INSTALLER_BIN}" "${BUSYBOX_BIN}" \
-    "${COMP_BIN}" ${SEATD_BIN:+"${SEATD_BIN}"} ${GBM_LIB:+"${GBM_LIB}"} ${UDEV_BIN:+"${UDEV_BIN}"} \
+    "${COMP_BIN}" ${WILI_APP_BINS[@]+"${WILI_APP_BINS[@]}"} ${SEATD_BIN:+"${SEATD_BIN}"} ${GBM_LIB:+"${GBM_LIB}"} ${UDEV_BIN:+"${UDEV_BIN}"} \
     "${MDADM_BIN}" "${SFDISK_BIN}" "${MKFS_VFAT_BIN}" "${MKFS_EXT4_BIN}" "${BLKID_BIN}" "${EFIBOOTMGR_BIN}" \
     ${MODPROBE_BIN:+"${MODPROBE_BIN}"} \
     ${NET_BT_BINS[@]+"${NET_BT_BINS[@]}"} \
