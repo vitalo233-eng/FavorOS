@@ -6,7 +6,10 @@ use smithay::{
         PopupKeyboardGrab, PopupKind, PopupPointerGrab, PopupUngrabStrategy, Space, Window,
         WindowSurfaceType,
     },
-    input::{pointer::Focus, Seat},
+    input::{
+        pointer::{CursorIcon, Focus, GrabStartData as PointerGrabStartData},
+        Seat,
+    },
     output::Output,
     reexports::{
         wayland_protocols::xdg::{decoration as xdg_decoration, shell::server::xdg_toplevel},
@@ -15,7 +18,7 @@ use smithay::{
             Resource,
         },
     },
-    utils::{Logical, Point, Serial, SERIAL_COUNTER as SCOUNTER},
+    utils::{Logical, Point, Serial},
     wayland::{
         compositor::{self, with_states},
         seat::WaylandFocus,
@@ -31,33 +34,32 @@ use crate::{
     focus::KeyboardFocusTarget,
     shell::{TouchMoveSurfaceGrab, TouchResizeSurfaceGrab},
     state::{Backend, WiliState},
+    wm::{cursor_for_resize_edge, WindowSnapState, WmState},
 };
 
 use super::{
-    fullscreen_output_geometry, place_new_window, FullscreenSurface, PointerMoveSurfaceGrab,
-    PointerResizeSurfaceGrab, ResizeData, ResizeEdge, ResizeState, SurfaceData, WindowElement,
+    fullscreen_output_geometry, FullscreenSurface, PointerMoveSurfaceGrab, PointerResizeSurfaceGrab,
+    ResizeData, ResizeEdge, ResizeState, SurfaceData, WindowElement,
 };
 
-impl<BackendData: Backend> XdgShellHandler for WiliState<BackendData> {
+impl<BackendData: Backend + 'static> XdgShellHandler for WiliState<BackendData> {
     fn xdg_shell_state(&mut self) -> &mut XdgShellState {
         &mut self.xdg_shell_state
     }
 
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
         let window = WindowElement(Window::new_wayland_window(surface.clone()));
-        let _ = window.id();
-        place_new_window(&mut self.space, self.pointer.current_location(), &window, true);
-
-        if let Some(keyboard) = self.seat.get_keyboard() {
-            if !keyboard.is_grabbed() {
-                keyboard.set_focus(self, Some(window.into()), SCOUNTER.next_serial());
-            }
-        }
+        self.wm_add_window(window);
 
         compositor::add_post_commit_hook(surface.wl_surface(), |state: &mut Self, _, surface| {
-            handle_toplevel_commit(&mut state.space, surface);
+            state.wm_on_toplevel_commit(surface);
+            handle_toplevel_commit(&mut state.space, &mut state.wm, surface);
         });
         self.mark_dirty();
+    }
+
+    fn toplevel_destroyed(&mut self, _surface: ToplevelSurface) {
+        self.wm_cleanup_dead_windows();
     }
 
     fn new_popup(&mut self, surface: PopupSurface, _positioner: PositionerState) {
@@ -165,32 +167,7 @@ impl<BackendData: Backend> XdgShellHandler for WiliState<BackendData> {
             return;
         }
 
-        let geometry = window.geometry();
-        let Some(loc) = self.space.element_location(&window) else {
-            return;
-        };
-        let (initial_window_location, initial_window_size) = (loc, geometry.size);
-
-        with_states(surface.wl_surface(), move |states| {
-            if let Some(cell) = states.data_map.get::<RefCell<SurfaceData>>() {
-                cell.borrow_mut().resize_state = ResizeState::Resizing(ResizeData {
-                    edges: edges.into(),
-                    initial_window_location,
-                    initial_window_size,
-                });
-            }
-        });
-
-        let grab = PointerResizeSurfaceGrab {
-            start_data,
-            window,
-            edges: edges.into(),
-            initial_window_location,
-            initial_window_size,
-            last_window_size: initial_window_size,
-        };
-
-        pointer.set_grab(self, grab, serial, Focus::Clear);
+        self.install_pointer_resize_grab(window, edges.into(), start_data, serial);
     }
 
     fn ack_configure(&mut self, surface: WlSurface, configure: Configure) {
@@ -224,19 +201,46 @@ impl<BackendData: Backend> XdgShellHandler for WiliState<BackendData> {
                 }
             }
 
-            let window = self
-                .space
-                .elements()
-                .find(|element| element.wl_surface().as_deref() == Some(&surface));
-            if let Some(window) = window {
+            if let Some(window) = self.window_for_surface(&surface) {
                 use xdg_decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode;
                 let is_ssd = configure
                     .state
                     .decoration_mode
                     .map(|mode| mode == Mode::ServerSide)
                     .unwrap_or(false);
-                window.set_ssd(is_ssd);
-                self.mark_dirty();
+                if window.is_ssd() != is_ssd {
+                    window.set_ssd(is_ssd);
+                    let id = window.id();
+                    if let Some(snap_state) = self.wm.window_by_id(id).map(|w| w.snap_state) {
+                        match snap_state {
+                            WindowSnapState::Maximized => {
+                                let work_area = self.work_area_for_window(&window);
+                                let client_size = crate::wm::client_size_for_frame(&window, work_area.size);
+                                #[allow(irrefutable_let_patterns)]
+                                if let Some(toplevel) = window.0.toplevel() {
+                                    toplevel.with_pending_state(|state| {
+                                        state.size = Some(client_size);
+                                    });
+                                    toplevel.send_pending_configure();
+                                }
+                            }
+                            WindowSnapState::Snapped(zone) => {
+                                let work_area = self.work_area_for_window(&window);
+                                let target = crate::wm::snap_rect(zone, work_area);
+                                let client_size = crate::wm::client_size_for_frame(&window, target.size);
+                                #[allow(irrefutable_let_patterns)]
+                                if let Some(toplevel) = window.0.toplevel() {
+                                    toplevel.with_pending_state(|state| {
+                                        state.size = Some(client_size);
+                                    });
+                                    toplevel.send_pending_configure();
+                                }
+                            }
+                            WindowSnapState::Floating => {}
+                        }
+                    }
+                    self.mark_dirty();
+                }
             }
         }
     }
@@ -264,11 +268,7 @@ impl<BackendData: Backend> XdgShellHandler for WiliState<BackendData> {
                 for output in output.client_outputs(&client) {
                     wl_output = Some(output);
                 }
-                let window = self
-                    .space
-                    .elements()
-                    .find(|window| window.wl_surface().map(|s| &*s == wl_surface).unwrap_or(false))
-                    .cloned();
+                let window = self.window_for_surface(wl_surface);
                 if let Some(window) = window {
                     surface.with_pending_state(|state| {
                         state.states.set(xdg_toplevel::State::Fullscreen);
@@ -323,18 +323,8 @@ impl<BackendData: Backend> XdgShellHandler for WiliState<BackendData> {
             .contains(xdg_toplevel::WmCapabilities::Maximize)
         {
             if let Some(window) = self.window_for_surface(surface.wl_surface()) {
-                let outputs_for_window = self.space.outputs_for_element(&window);
-                let output = outputs_for_window
-                    .first()
-                    .or_else(|| self.space.outputs().next());
-                if let Some(geometry) = output.and_then(|o| self.space.output_geometry(o)) {
-                    surface.with_pending_state(|state| {
-                        state.states.set(xdg_toplevel::State::Maximized);
-                        state.size = Some(geometry.size);
-                    });
-                    self.space.map_element(window, geometry.loc, true);
-                    self.mark_dirty();
-                }
+                let _ = self.wm_maximize_window(window.id());
+                return;
             }
         }
 
@@ -344,20 +334,15 @@ impl<BackendData: Backend> XdgShellHandler for WiliState<BackendData> {
     }
 
     fn unmaximize_request(&mut self, surface: ToplevelSurface) {
-        if !surface
-            .current_state()
-            .states
-            .contains(xdg_toplevel::State::Maximized)
-        {
-            return;
+        if let Some(window) = self.window_for_surface(surface.wl_surface()) {
+            let _ = self.wm_restore_window(window.id());
         }
+    }
 
-        surface.with_pending_state(|state| {
-            state.states.unset(xdg_toplevel::State::Maximized);
-            state.size = None;
-        });
-        surface.send_pending_configure();
-        self.mark_dirty();
+    fn minimize_request(&mut self, surface: ToplevelSurface) {
+        if let Some(window) = self.window_for_surface(surface.wl_surface()) {
+            let _ = self.wm_minimize_window(window.id());
+        }
     }
 
     fn grab(&mut self, surface: PopupSurface, seat: wl_seat::WlSeat, serial: Serial) {
@@ -366,10 +351,7 @@ impl<BackendData: Backend> XdgShellHandler for WiliState<BackendData> {
         };
         let kind = PopupKind::Xdg(surface);
         if let Some(root) = find_popup_root_surface(&kind).ok().and_then(|root| {
-            self.space
-                .elements()
-                .find(|w| w.wl_surface().map(|s| *s == root).unwrap_or(false))
-                .cloned()
+            self.window_for_surface(&root)
                 .map(KeyboardFocusTarget::from)
                 .or_else(|| {
                     self.space
@@ -410,7 +392,7 @@ impl<BackendData: Backend> XdgShellHandler for WiliState<BackendData> {
     }
 }
 
-impl<BackendData: Backend> WiliState<BackendData> {
+impl<BackendData: Backend + 'static> WiliState<BackendData> {
     pub fn move_request_xdg(&mut self, surface: &ToplevelSurface, seat: &Seat<Self>, serial: Serial) {
         if let Some(touch) = seat.get_touch() {
             if touch.has_grab(serial) {
@@ -429,19 +411,10 @@ impl<BackendData: Backend> WiliState<BackendData> {
                     return;
                 }
 
-                let Some(mut initial_window_location) = self.space.element_location(&window) else {
-                    return;
-                };
-
-                let current_state = surface.current_state();
-                if current_state.states.contains(xdg_toplevel::State::Maximized) {
-                    surface.with_pending_state(|state| {
-                        state.states.unset(xdg_toplevel::State::Maximized);
-                        state.size = None;
-                    });
-                    surface.send_configure();
-                    initial_window_location = start_data.location.to_i32_round();
-                }
+                let initial_window_location = self
+                    .wm_unsnap_for_drag(window.id(), start_data.location)
+                    .or_else(|| self.space.element_location(&window))
+                    .unwrap_or_default();
 
                 let grab = TouchMoveSurfaceGrab {
                     start_data,
@@ -475,28 +448,116 @@ impl<BackendData: Backend> WiliState<BackendData> {
             return;
         }
 
-        let Some(mut initial_window_location) = self.space.element_location(&window) else {
-            return;
+        self.install_pointer_move_grab(window, start_data, serial);
+    }
+
+    /// Start a compositor-initiated move grab (e.g. Super+Left-drag anywhere on a window).
+    pub fn start_compositor_move_grab(
+        &mut self,
+        window: WindowElement,
+        button: u32,
+        serial: Serial,
+        location: Point<f64, Logical>,
+    ) {
+        let start_data = PointerGrabStartData {
+            focus: None,
+            button,
+            location,
         };
+        self.install_pointer_move_grab(window, start_data, serial);
+    }
 
-        let current_state = surface.current_state();
-        if current_state.states.contains(xdg_toplevel::State::Maximized) {
-            surface.with_pending_state(|state| {
-                state.states.unset(xdg_toplevel::State::Maximized);
-                state.size = None;
-            });
-            surface.send_configure();
-            let pos = pointer.current_location();
-            initial_window_location = (pos.x as i32, pos.y as i32).into();
-        }
+    /// Start a compositor-initiated resize grab (e.g. clicking the 8 px edge/corner zone).
+    pub fn start_compositor_resize_grab(
+        &mut self,
+        window: WindowElement,
+        edges: ResizeEdge,
+        button: u32,
+        serial: Serial,
+        location: Point<f64, Logical>,
+    ) {
+        let start_data = PointerGrabStartData {
+            focus: None,
+            button,
+            location,
+        };
+        self.install_pointer_resize_grab(window, edges, start_data, serial);
+    }
 
+    fn install_pointer_move_grab(
+        &mut self,
+        window: WindowElement,
+        start_data: PointerGrabStartData<Self>,
+        serial: Serial,
+    ) {
+        let pointer = self.pointer.clone();
+        let pending_unsnap = self
+            .wm
+            .window_by_id(window.id())
+            .is_some_and(|w| w.snap_state.is_tiled_or_maximized());
+        let initial_window_location = self
+            .space
+            .element_location(&window)
+            .or_else(|| self.wm.window_by_id(window.id()).map(|w| w.location))
+            .unwrap_or_default();
+
+        self.wm.cursor_override = Some(CursorIcon::Grabbing);
         let grab = PointerMoveSurfaceGrab {
             start_data,
             window,
             initial_window_location,
+            pending_unsnap,
         };
 
         pointer.set_grab(self, grab, serial, Focus::Clear);
+        self.mark_dirty();
+    }
+
+    fn install_pointer_resize_grab(
+        &mut self,
+        window: WindowElement,
+        edges: ResizeEdge,
+        start_data: PointerGrabStartData<Self>,
+        serial: Serial,
+    ) {
+        let Some(surface) = window.wl_surface().map(|s| s.into_owned()) else {
+            return;
+        };
+        let geometry = window.geometry();
+        let Some(loc) = self.space.element_location(&window) else {
+            return;
+        };
+        let (initial_window_location, initial_window_size) = (loc, geometry.size);
+
+        if let Some(entry) = self.wm.window_by_id_mut(window.id()) {
+            entry.snap_state = WindowSnapState::Floating;
+            entry.anim = None;
+        }
+
+        with_states(&surface, move |states| {
+            if let Some(cell) = states.data_map.get::<RefCell<SurfaceData>>() {
+                cell.borrow_mut().resize_state = ResizeState::Resizing(ResizeData {
+                    edges,
+                    initial_window_location,
+                    initial_window_size,
+                });
+            }
+        });
+
+        self.wm.cursor_override = cursor_for_resize_edge(edges);
+
+        let grab = PointerResizeSurfaceGrab {
+            start_data,
+            window,
+            edges,
+            initial_window_location,
+            initial_window_size,
+            last_window_size: initial_window_size,
+        };
+
+        let pointer = self.pointer.clone();
+        pointer.set_grab(self, grab, serial, Focus::Clear);
+        self.mark_dirty();
     }
 
     fn unconstrain_popup(&self, popup: &PopupSurface) {
@@ -534,11 +595,20 @@ impl<BackendData: Backend> WiliState<BackendData> {
     }
 }
 
-fn handle_toplevel_commit(space: &mut Space<WindowElement>, surface: &WlSurface) -> Option<()> {
-    let window = space
-        .elements()
-        .find(|w| w.wl_surface().as_deref() == Some(surface))
-        .cloned()?;
+fn handle_toplevel_commit(
+    space: &mut Space<WindowElement>,
+    wm: &mut WmState,
+    surface: &WlSurface,
+) -> Option<()> {
+    let window = wm
+        .window_for_surface(surface)
+        .map(|w| w.window.clone())
+        .or_else(|| {
+            space
+                .elements()
+                .find(|w| w.wl_surface().as_deref() == Some(surface))
+                .cloned()
+        })?;
 
     let mut window_loc = space.element_location(&window)?;
     let geometry = window.geometry();
@@ -575,7 +645,11 @@ fn handle_toplevel_commit(space: &mut Space<WindowElement>, surface: &WlSurface)
     }
 
     if new_loc.x.is_some() || new_loc.y.is_some() {
+        let id = window.id();
         space.map_element(window, window_loc, false);
+        if let Some(entry) = wm.window_by_id_mut(id) {
+            entry.location = window_loc;
+        }
     }
 
     Some(())

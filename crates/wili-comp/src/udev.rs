@@ -32,7 +32,7 @@ use smithay::{
             gles::GlesRenderer,
             multigpu::{gbm::GbmGlesBackend, GpuManager, MultiRenderer},
             pixman::{PixmanError, PixmanRenderer},
-            Bind, DebugFlags, ImportAll, ImportDma, ImportEgl, ImportMem, ImportMemWl, Renderer, Texture,
+            Bind, DebugFlags, ImportDma, ImportEgl, ImportMemWl, Renderer, Texture,
         },
         session::{
             libseat::{self, LibSeatSession},
@@ -48,7 +48,7 @@ use smithay::{
     },
     input::{
         keyboard::LedState,
-        pointer::{CursorImageAttributes, CursorImageStatus},
+        pointer::{CursorIcon, CursorImageAttributes, CursorImageStatus},
     },
     output::{Mode as WlMode, Output, PhysicalProperties},
     reexports::{
@@ -90,7 +90,7 @@ use crate::{
     background::BackgroundGradient,
     drawing::PointerElement,
     frame_stats::BackendKind,
-    render::{output_elements, CustomRenderElements, OutputRenderElements},
+    render::{output_elements, CustomRenderElements, OutputRenderElements, ShaderCache, WiliRenderer},
     screenshot::{capture_output_to_paths, CaptureResult, ScreenshotRenderer},
     shell::{WindowElement, WindowRenderElement},
     state::{
@@ -98,6 +98,7 @@ use crate::{
         SurfaceDmabufFeedback, WiliState,
     },
     supervisor::spawn_client_supervisor,
+    wm::WmState,
 };
 
 const SUPPORTED_FORMATS: &[Fourcc] = &[
@@ -640,7 +641,7 @@ pub fn run_udev(socket_name: &str, exec_cmd: Option<String>) {
             break;
         }
 
-        let had_dead_windows = state.space.elements().any(|w| !w.alive());
+        let had_dead_windows = state.wm_cleanup_dead_windows();
         let had_dead_cursor = matches!(&state.cursor_status, CursorImageStatus::Surface(s) if !s.alive());
         if had_dead_cursor {
             state.cursor_status = CursorImageStatus::default_named();
@@ -1665,7 +1666,8 @@ impl WiliState<UdevData> {
     fn dispatch_repaints(&mut self) {
         let dirty = self.take_dirty();
         let pending_shots = self.screenshots.has_any_pending();
-        if !dirty && !pending_shots {
+        let animating = self.has_active_animations();
+        if !dirty && !pending_shots && !animating {
             return;
         }
 
@@ -1798,7 +1800,8 @@ impl WiliState<UdevData> {
         surface.last_presentation_time = Some(clock);
 
         let submit_result = surface.drm_output.frame_submitted();
-        let needs_next_frame = matches!(surface.render_state, RenderState::WaitingForVBlank { dirty: true });
+        let needs_next_frame = matches!(surface.render_state, RenderState::WaitingForVBlank { dirty: true })
+            || self.wm.has_active_animations();
 
         let can_schedule = match submit_result {
             Ok(user_data) => {
@@ -1896,14 +1899,23 @@ impl WiliState<UdevData> {
             return;
         };
 
+        self.advance_animations(frame_target.into());
         self.pre_repaint(&output, frame_target);
 
         let render_start = Instant::now();
 
+        if matches!(&self.cursor_status, CursorImageStatus::Surface(surface) if !surface.alive()) {
+            self.cursor_status = CursorImageStatus::default_named();
+        }
+        let mut effective_cursor = self.effective_cursor_status();
+        let named_icon = match effective_cursor {
+            CursorImageStatus::Named(icon) => icon,
+            _ => CursorIcon::Default,
+        };
         let frame = self
             .backend_data
             .pointer_image
-            .get_image(1, self.clock.now().into());
+            .get_image(named_icon, 1, self.clock.now().into());
         let default_cursor_hotspot = Point::from((frame.xhot as i32, frame.yhot as i32));
 
         let pointer_images = &mut self.backend_data.pointer_images;
@@ -1972,14 +1984,16 @@ impl WiliState<UdevData> {
                             disable_direct_scanout,
                             &mut renderer,
                             &self.space,
+                            &self.wm,
                             &output,
-                            &self.background,
+                            &mut self.background,
+                            &mut self.shader_cache,
                             pointer_location,
                             default_cursor_hotspot,
                             &pointer_image,
                             pointer_element,
                             &self.dnd_icon,
-                            &mut self.cursor_status,
+                            &mut effective_cursor,
                             self.show_window_preview,
                             &capture_paths,
                         ),
@@ -1991,14 +2005,16 @@ impl WiliState<UdevData> {
                     true,
                     renderer,
                     &self.space,
+                    &self.wm,
                     &output,
-                    &self.background,
+                    &mut self.background,
+                    &mut self.shader_cache,
                     pointer_location,
                     default_cursor_hotspot,
                     &pointer_image,
                     pointer_element,
                     &self.dnd_icon,
-                    &mut self.cursor_status,
+                    &mut effective_cursor,
                     self.show_window_preview,
                     &capture_paths,
                 ),
@@ -2015,6 +2031,7 @@ impl WiliState<UdevData> {
                 if !shot_results.is_empty() {
                     self.complete_screenshot_output(&output_name, &shot_results);
                 }
+                let still_animating = self.has_active_animations();
                 if has_rendered {
                     let elapsed = render_start.elapsed();
                     trace!(?elapsed, "Rendered surface");
@@ -2025,7 +2042,43 @@ impl WiliState<UdevData> {
                         .get_mut(&node)
                         .and_then(|b| b.surfaces.get_mut(&crtc))
                     {
-                        surface.render_state = RenderState::WaitingForVBlank { dirty: false };
+                        surface.render_state = RenderState::WaitingForVBlank {
+                            dirty: still_animating,
+                        };
+                    }
+                } else if still_animating {
+                    let frame_duration = output
+                        .current_mode()
+                        .map(|mode| Duration::from_secs_f64(1_000f64 / mode.refresh as f64))
+                        .unwrap_or_else(|| Duration::from_millis(16));
+                    let next_target = self.clock.now() + frame_duration;
+                    let timer = Timer::from_duration(frame_duration);
+                    match self.handle.insert_source(timer, move |_, _, data| {
+                        data.render_surface(node, crtc, next_target);
+                        TimeoutAction::Drop
+                    }) {
+                        Ok(token) => {
+                            if let Some(surface) = self
+                                .backend_data
+                                .backends
+                                .get_mut(&node)
+                                .and_then(|b| b.surfaces.get_mut(&crtc))
+                            {
+                                surface.repaint_timer = Some(token);
+                                surface.render_state = RenderState::Scheduled;
+                            }
+                        }
+                        Err(err) => {
+                            warn!("Failed to schedule animation continuation timer: {err}");
+                            if let Some(surface) = self
+                                .backend_data
+                                .backends
+                                .get_mut(&node)
+                                .and_then(|b| b.surfaces.get_mut(&crtc))
+                            {
+                                surface.render_state = RenderState::Idle;
+                            }
+                        }
                     }
                 } else if let Some(surface) = self
                     .backend_data
@@ -2107,8 +2160,10 @@ fn render_drm_surface<R, A, F>(
     disable_direct_scanout: bool,
     renderer: &mut R,
     space: &Space<WindowElement>,
+    wm: &WmState,
     output: &Output,
-    background: &BackgroundGradient,
+    background: &mut BackgroundGradient,
+    shader_cache: &mut ShaderCache,
     pointer_location: Point<f64, Logical>,
     default_cursor_hotspot: Point<i32, Logical>,
     pointer_image: &MemoryRenderBuffer,
@@ -2119,7 +2174,7 @@ fn render_drm_surface<R, A, F>(
     capture_paths: &[PathBuf],
 ) -> Result<(bool, RenderElementStates, Vec<CaptureResult>), SwapBuffersError>
 where
-    R: Renderer + ImportAll + ImportMem + Bind<Dmabuf> + ScreenshotRenderer,
+    R: WiliRenderer + Bind<Dmabuf> + ScreenshotRenderer,
     R::TextureId: Clone + Send + Texture + 'static,
     R::Error: Into<SwapBuffersError> + Send + Sync + 'static,
     A: Allocator + Clone + std::fmt::Debug,
@@ -2189,8 +2244,10 @@ where
     let (elements, clear_color) = output_elements(
         output,
         space,
+        wm,
         custom_elements,
         background,
+        shader_cache,
         renderer,
         show_window_preview,
     );

@@ -43,7 +43,7 @@ impl GlLayer {
         let ctx = EGLContext::new_shared(display, share).map_err(|e| format!("shared context: {e}"))?;
         // SAFETY: the context belongs to this thread; surfaceless make-current.
         unsafe { ctx.make_current().map_err(|e| format!("make_current: {e}"))? };
-        let gl = ffi::Gles2::load_with(|s| proc_address(s));
+        let gl = ffi::Gles2::load_with(proc_address);
         REAL_BIND_FB.get_or_init(|| proc_address("glBindFramebuffer") as usize);
         let layer = Rc::new(Self { ctx, gl, texture: Cell::new(0), fbo: Cell::new(0), stencil: Cell::new(0), size: Cell::new((0, 0)) });
         layer.resize(width, height);

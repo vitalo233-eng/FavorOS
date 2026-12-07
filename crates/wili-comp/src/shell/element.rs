@@ -6,7 +6,10 @@ use std::{
 
 use smithay::{
     backend::renderer::{
-        element::{solid::SolidColorRenderElement, surface::WaylandSurfaceRenderElement, AsRenderElements},
+        element::{
+            memory::MemoryRenderBufferRenderElement, surface::WaylandSurfaceRenderElement,
+            AsRenderElements,
+        },
         ImportAll, ImportMem, Renderer, Texture,
     },
     desktop::{
@@ -49,8 +52,18 @@ impl WindowElement {
         window_type: WindowSurfaceType,
     ) -> Option<(PointerFocusTarget, Point<i32, Logical>)> {
         let state = self.decoration_state();
-        if state.is_ssd && location.y < HEADER_BAR_HEIGHT as f64 {
-            return Some((PointerFocusTarget::Ssd(Ssd(self.clone())), Point::default()));
+        let window_geo = SpaceElement::geometry(&self.0);
+        if state.is_ssd {
+            let hx = window_geo.loc.x as f64;
+            let hy = window_geo.loc.y as f64;
+            let hw = window_geo.size.w as f64;
+            if location.x >= hx
+                && location.x < hx + hw
+                && location.y >= hy
+                && location.y < hy + HEADER_BAR_HEIGHT as f64
+            {
+                return Some((PointerFocusTarget::Ssd(Ssd(self.clone())), window_geo.loc));
+            }
         }
         let offset = if state.is_ssd {
             Point::from((0, HEADER_BAR_HEIGHT))
@@ -187,7 +200,7 @@ impl WaylandFocus for Ssd {
     }
 }
 
-impl<BackendData: Backend> PointerTarget<WiliState<BackendData>> for Ssd {
+impl<BackendData: Backend + 'static> PointerTarget<WiliState<BackendData>> for Ssd {
     fn enter(
         &self,
         _seat: &Seat<WiliState<BackendData>>,
@@ -195,8 +208,7 @@ impl<BackendData: Backend> PointerTarget<WiliState<BackendData>> for Ssd {
         event: &MotionEvent,
     ) {
         let mut state = self.0.decoration_state();
-        if state.is_ssd {
-            state.header_bar.pointer_enter(event.location);
+        if state.is_ssd && state.header_bar.pointer_motion(event.location) {
             data.mark_dirty();
         }
     }
@@ -207,8 +219,7 @@ impl<BackendData: Backend> PointerTarget<WiliState<BackendData>> for Ssd {
         event: &MotionEvent,
     ) {
         let mut state = self.0.decoration_state();
-        if state.is_ssd {
-            state.header_bar.pointer_enter(event.location);
+        if state.is_ssd && state.header_bar.pointer_motion(event.location) {
             data.mark_dirty();
         }
     }
@@ -227,7 +238,7 @@ impl<BackendData: Backend> PointerTarget<WiliState<BackendData>> for Ssd {
     ) {
         let mut state = self.0.decoration_state();
         if state.is_ssd {
-            state.header_bar.clicked(seat, data, &self.0, event.serial);
+            state.header_bar.pointer_button(seat, data, &self.0, event);
             data.mark_dirty();
         }
     }
@@ -247,8 +258,7 @@ impl<BackendData: Backend> PointerTarget<WiliState<BackendData>> for Ssd {
         _time: u32,
     ) {
         let mut state = self.0.decoration_state();
-        if state.is_ssd {
-            state.header_bar.pointer_leave();
+        if state.is_ssd && state.header_bar.pointer_leave() {
             data.mark_dirty();
         }
     }
@@ -310,7 +320,7 @@ impl<BackendData: Backend> PointerTarget<WiliState<BackendData>> for Ssd {
     }
 }
 
-impl<BackendData: Backend> TouchTarget<WiliState<BackendData>> for Ssd {
+impl<BackendData: Backend + 'static> TouchTarget<WiliState<BackendData>> for Ssd {
     fn down(
         &self,
         seat: &Seat<WiliState<BackendData>>,
@@ -320,7 +330,7 @@ impl<BackendData: Backend> TouchTarget<WiliState<BackendData>> for Ssd {
     ) {
         let mut state = self.0.decoration_state();
         if state.is_ssd {
-            state.header_bar.pointer_enter(event.location);
+            state.header_bar.pointer_motion(event.location);
             state.header_bar.touch_down(seat, data, &self.0, event.serial);
             data.mark_dirty();
         }
@@ -328,14 +338,14 @@ impl<BackendData: Backend> TouchTarget<WiliState<BackendData>> for Ssd {
 
     fn up(
         &self,
-        seat: &Seat<WiliState<BackendData>>,
+        _seat: &Seat<WiliState<BackendData>>,
         data: &mut WiliState<BackendData>,
-        event: &smithay::input::touch::UpEvent,
+        _event: &smithay::input::touch::UpEvent,
         _seq: Serial,
     ) {
         let mut state = self.0.decoration_state();
         if state.is_ssd {
-            state.header_bar.touch_up(seat, data, &self.0, event.serial);
+            state.header_bar.touch_up(data, &self.0);
             data.mark_dirty();
         }
     }
@@ -348,8 +358,7 @@ impl<BackendData: Backend> TouchTarget<WiliState<BackendData>> for Ssd {
         _seq: Serial,
     ) {
         let mut state = self.0.decoration_state();
-        if state.is_ssd {
-            state.header_bar.pointer_enter(event.location);
+        if state.is_ssd && state.header_bar.pointer_motion(event.location) {
             data.mark_dirty();
         }
     }
@@ -406,7 +415,15 @@ impl SpaceElement for WindowElement {
     }
     fn is_in_input_region(&self, point: &Point<f64, Logical>) -> bool {
         if self.decoration_state().is_ssd {
-            point.y < HEADER_BAR_HEIGHT as f64
+            let window_geo = SpaceElement::geometry(&self.0);
+            let hx = window_geo.loc.x as f64;
+            let hy = window_geo.loc.y as f64;
+            let hw = window_geo.size.w as f64;
+            let in_header = point.x >= hx
+                && point.x < hx + hw
+                && point.y >= hy
+                && point.y < hy + HEADER_BAR_HEIGHT as f64;
+            in_header
                 || SpaceElement::is_in_input_region(
                     &self.0,
                     &(*point - Point::from((0.0, HEADER_BAR_HEIGHT as f64))),
@@ -437,7 +454,7 @@ impl SpaceElement for WindowElement {
 render_elements!(
     pub WindowRenderElement<R> where R: ImportAll + ImportMem;
     Window=WaylandSurfaceRenderElement<R>,
-    Decoration=SolidColorRenderElement,
+    Decoration=MemoryRenderBufferRenderElement<R>,
 );
 
 impl<R: Renderer> std::fmt::Debug for WindowRenderElement<R> {
@@ -453,7 +470,7 @@ impl<R: Renderer> std::fmt::Debug for WindowRenderElement<R> {
 impl<R> AsRenderElements<R> for WindowElement
 where
     R: Renderer + ImportAll + ImportMem,
-    R::TextureId: Clone + Texture + 'static,
+    R::TextureId: Clone + Send + Texture + 'static,
 {
     type RenderElement = WindowRenderElement<R>;
 
@@ -468,21 +485,34 @@ where
 
         if self.decoration_state().is_ssd && !window_bbox.is_empty() {
             let window_geo = SpaceElement::geometry(&self.0);
+            let (_, title) = self.app_id_and_title();
 
             let mut state = self.decoration_state();
             let width = window_geo.size.w.max(0) as u32;
-            state.header_bar.redraw(width);
-            let mut vec = AsRenderElements::<R>::render_elements::<WindowRenderElement<R>>(
-                &state.header_bar,
-                renderer,
-                location,
-                scale,
-                alpha,
+            state.header_bar.ensure_buffer(
+                width,
+                scale.x,
+                &title,
+                true,
+                false,
+                true,
+                Default::default(),
             );
+            let header_loc = location + window_geo.loc.to_physical_precise_round(scale);
+            let mut vec = Vec::new();
+            if let Some(elem) = state.header_bar.render_element(
+                renderer,
+                header_loc.to_f64(),
+                (width as i32, HEADER_BAR_HEIGHT).into(),
+                alpha,
+            ) {
+                vec.push(WindowRenderElement::Decoration(elem));
+            }
+            drop(state);
 
-            location.y += (scale.y * HEADER_BAR_HEIGHT as f64) as i32;
+            location.y += (scale.y * HEADER_BAR_HEIGHT as f64).round() as i32;
 
-            let window_elements =
+            let window_elements: Vec<WindowRenderElement<R>> =
                 AsRenderElements::render_elements(&self.0, renderer, location, scale, alpha);
             vec.extend(window_elements);
             vec.into_iter().map(C::from).collect()

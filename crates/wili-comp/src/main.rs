@@ -2,8 +2,10 @@
 
 #![warn(rust_2018_idioms)]
 
+mod anim;
 mod background;
 mod cursor;
+mod decorations;
 mod drawing;
 mod focus;
 mod frame_stats;
@@ -16,6 +18,7 @@ mod state;
 mod supervisor;
 mod udev;
 mod winit;
+mod wm;
 
 pub use state::{ClientState, WiliState};
 

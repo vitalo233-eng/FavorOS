@@ -19,11 +19,14 @@ use smithay::{
     delegate_dmabuf,
     input::{
         keyboard::LedState,
-        pointer::{CursorImageAttributes, CursorImageStatus},
+        pointer::{CursorIcon, CursorImageAttributes, CursorImageStatus},
     },
     output::{Mode, Output, PhysicalProperties, Subpixel},
     reexports::{
-        calloop::EventLoop,
+        calloop::{
+            timer::{TimeoutAction, Timer},
+            EventLoop, RegistrationToken,
+        },
         wayland_protocols::wp::presentation_time::server::wp_presentation_feedback,
         wayland_server::{protocol::wl_surface, Display},
     },
@@ -57,6 +60,7 @@ pub struct WinitData {
     pointer_image: crate::cursor::Cursor,
     pointer_images: Vec<(xcursor::parser::Image, MemoryRenderBuffer)>,
     full_redraw: u8,
+    anim_timer: Option<RegistrationToken>,
 }
 
 impl DmabufHandler for WiliState<WinitData> {
@@ -169,6 +173,7 @@ pub fn run_winit(socket_name: &str, exec_cmd: Option<String>) {
         pointer_image: crate::cursor::Cursor::load(),
         pointer_images: Vec::new(),
         full_redraw: 1,
+        anim_timer: None,
     };
 
     let mut state = WiliState::init(
@@ -236,7 +241,7 @@ pub fn run_winit(socket_name: &str, exec_cmd: Option<String>) {
             break;
         }
 
-        let had_dead_windows = state.space.elements().any(|w| !w.alive());
+        let had_dead_windows = state.wm_cleanup_dead_windows();
         let had_dead_cursor = matches!(&state.cursor_status, CursorImageStatus::Surface(s) if !s.alive());
         if had_dead_cursor {
             state.cursor_status = CursorImageStatus::default_named();
@@ -266,18 +271,20 @@ fn render_winit(state: &mut WiliState<WinitData>, output: &Output) {
             .current_mode()
             .map(|mode| Duration::from_secs_f64(1_000f64 / mode.refresh as f64))
             .unwrap_or_default();
+    state.advance_animations(frame_target.into());
     state.pre_repaint(output, frame_target);
 
     if matches!(&state.cursor_status, CursorImageStatus::Surface(surface) if !surface.alive()) {
         state.cursor_status = CursorImageStatus::default_named();
     }
+    let effective_cursor = state.effective_cursor_status();
     let cursor_visible = !matches!(
-        state.cursor_status,
+        effective_cursor,
         CursorImageStatus::Surface(_) | CursorImageStatus::Hidden
     );
 
     let scale = Scale::from(output.current_scale().fractional_scale());
-    let cursor_hotspot = if let CursorImageStatus::Surface(ref surface) = state.cursor_status {
+    let cursor_hotspot = if let CursorImageStatus::Surface(ref surface) = effective_cursor {
         compositor::with_states(surface, |states| {
             states
                 .data_map
@@ -294,7 +301,7 @@ fn render_winit(state: &mut WiliState<WinitData>, output: &Output) {
     state
         .backend_data
         .pointer_element
-        .set_status(state.cursor_status.clone());
+        .set_status(effective_cursor.clone());
     state.backend_data.full_redraw = state.backend_data.full_redraw.saturating_sub(1);
 
     let age = if state.backend_data.full_redraw > 0 {
@@ -311,7 +318,9 @@ fn render_winit(state: &mut WiliState<WinitData>, output: &Output) {
             ..
         } = &mut state.backend_data;
         let space = &state.space;
-        let background = &state.background;
+        let wm = &state.wm;
+        let background = &mut state.background;
+        let shader_cache = &mut state.shader_cache;
         let dnd_icon = state.dnd_icon.as_ref();
         let show_window_preview = state.show_window_preview;
 
@@ -347,8 +356,10 @@ fn render_winit(state: &mut WiliState<WinitData>, output: &Output) {
             render_output(
                 output,
                 space,
+                wm,
                 elements,
                 background,
+                shader_cache,
                 renderer,
                 &mut fb,
                 damage_tracker,
@@ -398,10 +409,14 @@ fn render_winit(state: &mut WiliState<WinitData>, output: &Output) {
             let output_name = output.name();
             let capture_paths = state.screenshots.paths_for_output(&output_name);
             if !capture_paths.is_empty() {
+                let named_icon = match effective_cursor {
+                    CursorImageStatus::Named(icon) => icon,
+                    _ => CursorIcon::Default,
+                };
                 let frame = state
                     .backend_data
                     .pointer_image
-                    .get_image(1, state.clock.now().into());
+                    .get_image(named_icon, 1, state.clock.now().into());
                 let default_cursor_hotspot = Point::from((frame.xhot as i32, frame.yhot as i32));
                 let pointer_images = &mut state.backend_data.pointer_images;
                 let pointer_buffer = pointer_images
@@ -422,9 +437,9 @@ fn render_winit(state: &mut WiliState<WinitData>, output: &Output) {
 
                 let mut shot_pointer = PointerElement::default();
                 shot_pointer.set_buffer(pointer_buffer);
-                shot_pointer.set_status(state.cursor_status.clone());
+                shot_pointer.set_status(effective_cursor.clone());
 
-                let shot_hotspot = match state.cursor_status {
+                let shot_hotspot = match effective_cursor {
                     CursorImageStatus::Surface(_) => cursor_hotspot,
                     CursorImageStatus::Named(_) => default_cursor_hotspot,
                     CursorImageStatus::Hidden => (0, 0).into(),
@@ -458,14 +473,33 @@ fn render_winit(state: &mut WiliState<WinitData>, output: &Output) {
                 let (elements, clear_color) = output_elements(
                     output,
                     &state.space,
+                    &state.wm,
                     custom_elements,
-                    &state.background,
+                    &mut state.background,
+                    &mut state.shader_cache,
                     renderer,
                     state.show_window_preview,
                 );
                 let shot_results =
                     capture_output_to_paths(renderer, output, &elements, clear_color, &capture_paths);
                 state.complete_screenshot_output(&output_name, &shot_results);
+            }
+
+            if state.has_active_animations() && state.backend_data.anim_timer.is_none() {
+                let frame_dur = output
+                    .current_mode()
+                    .map(|mode| Duration::from_secs_f64(1_000f64 / mode.refresh as f64))
+                    .unwrap_or_else(|| Duration::from_millis(16));
+                if let Ok(token) = state
+                    .handle
+                    .insert_source(Timer::from_duration(frame_dur), |_, _, data| {
+                        data.backend_data.anim_timer = None;
+                        data.mark_dirty();
+                        TimeoutAction::Drop
+                    })
+                {
+                    state.backend_data.anim_timer = Some(token);
+                }
             }
         }
         Err(SwapBuffersError::ContextLost(err)) => {

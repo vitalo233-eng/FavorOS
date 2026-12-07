@@ -73,6 +73,13 @@ fn print_usage() {
     println!("    outputs                  List outputs and available modes");
     println!("    windows                  List windows with id, app_id, title, workspace, geometry");
     println!("    exec <command...>        Launch a program in the compositor environment");
+    println!("    workspace <n>            Switch to workspace <n>");
+    println!("    focus <id>               Focus and raise window <id>");
+    println!("    close <id>               Close window <id>");
+    println!("    maximize <id>            Toggle maximize/restore on window <id>");
+    println!("    minimize <id>            Toggle minimize/restore on window <id>");
+    println!("    snap <id> <zone>         Snap window <id> (left|right|top-left|top-right|bottom-left|bottom-right|maximize|none)");
+    println!("    move <id> <ws>           Move window <id> to workspace <ws>");
 }
 
 fn main() -> ExitCode {

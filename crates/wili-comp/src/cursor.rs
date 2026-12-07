@@ -1,5 +1,6 @@
-use std::{io::Read, time::Duration};
+use std::{collections::HashMap, io::Read, time::Duration};
 
+use smithay::input::pointer::CursorIcon;
 use tracing::warn;
 use xcursor::{
     parser::{parse_xcursor, Image},
@@ -8,7 +9,7 @@ use xcursor::{
 
 static FALLBACK_CURSOR_DATA: &[u8] = include_bytes!("../resources/cursor.rgba");
 
-fn fallback_cursor_image() -> Image {
+fn fallback_default_cursor() -> Image {
     Image {
         size: 32,
         width: 64,
@@ -21,9 +22,11 @@ fn fallback_cursor_image() -> Image {
     }
 }
 
+/// Loads XCursor themes with per-shape caching and crisp procedural resize fallbacks.
 pub struct Cursor {
-    icons: Vec<Image>,
+    theme: CursorTheme,
     size: u32,
+    cache: HashMap<CursorIcon, Vec<Image>>,
 }
 
 impl Cursor {
@@ -39,26 +42,70 @@ impl Cursor {
             .unwrap_or(24);
 
         let theme = CursorTheme::load(&name);
-        let icons = load_icon(&theme)
-            .ok()
-            .filter(|icons| !icons.is_empty())
+        let default_icons = load_icon_aliases(&theme, &[CursorIcon::Default.name(), "left_ptr"])
             .unwrap_or_else(|| {
                 warn!("Unable to load xcursor theme '{}', using fallback cursor", name);
-                vec![fallback_cursor_image()]
+                vec![fallback_default_cursor()]
             });
 
-        Cursor { icons, size }
+        let mut cache = HashMap::new();
+        cache.insert(CursorIcon::Default, default_icons);
+
+        Cursor { theme, size, cache }
     }
 
-    pub fn get_image(&self, scale: u32, time: Duration) -> Image {
+    pub fn get_image(&mut self, icon: CursorIcon, scale: u32, time: Duration) -> Image {
         let size = self.size.saturating_mul(scale.max(1));
-        frame(time.as_millis() as u32, size, &self.icons)
-            .unwrap_or_else(fallback_cursor_image)
+        let icons = self.cache.entry(icon).or_insert_with(|| {
+            let names = cursor_icon_aliases(icon);
+            load_icon_aliases(&self.theme, &names)
+                .unwrap_or_else(|| vec![fallback_cursor_for_icon(icon)])
+        });
+
+        frame(time.as_millis() as u32, size, icons).unwrap_or_else(|| fallback_cursor_for_icon(icon))
     }
 }
 
+fn cursor_icon_aliases(icon: CursorIcon) -> Vec<&'static str> {
+    let mut names = vec![icon.name()];
+    match icon {
+        CursorIcon::Default => names.extend_from_slice(&["left_ptr", "arrow"]),
+        CursorIcon::Pointer => names.extend_from_slice(&["hand2", "hand1", "pointing_hand"]),
+        CursorIcon::Grabbing | CursorIcon::Move => {
+            names.extend_from_slice(&["grabbing", "closedhand", "fleur", "move"])
+        }
+        CursorIcon::NResize => names.extend_from_slice(&["ns-resize", "top_side", "sb_v_double_arrow"]),
+        CursorIcon::SResize => names.extend_from_slice(&["ns-resize", "bottom_side", "sb_v_double_arrow"]),
+        CursorIcon::EResize => names.extend_from_slice(&["ew-resize", "right_side", "sb_h_double_arrow"]),
+        CursorIcon::WResize => names.extend_from_slice(&["ew-resize", "left_side", "sb_h_double_arrow"]),
+        CursorIcon::NwResize => names.extend_from_slice(&["nwse-resize", "top_left_corner", "bd_double_arrow"]),
+        CursorIcon::SeResize => names.extend_from_slice(&["nwse-resize", "bottom_right_corner", "bd_double_arrow"]),
+        CursorIcon::NeResize => names.extend_from_slice(&["nesw-resize", "top_right_corner", "fd_double_arrow"]),
+        CursorIcon::SwResize => names.extend_from_slice(&["nesw-resize", "bottom_left_corner", "fd_double_arrow"]),
+        _ => {}
+    }
+    names
+}
+
+fn load_icon_aliases(theme: &CursorTheme, names: &[&str]) -> Option<Vec<Image>> {
+    for name in names {
+        if let Some(icon_path) = theme.load_icon(name) {
+            if let Ok(mut file) = std::fs::File::open(icon_path) {
+                let mut data = Vec::new();
+                if file.read_to_end(&mut data).is_ok() {
+                    if let Some(images) = parse_xcursor(&data) {
+                        if !images.is_empty() {
+                            return Some(images);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
 fn nearest_images(size: u32, images: &[Image]) -> Option<impl Iterator<Item = &Image>> {
-    // Follow the nominal size of the cursor to choose the nearest match.
     let nearest_image = images
         .iter()
         .min_by_key(|image| (size as i32 - image.size as i32).abs())?;
@@ -87,20 +134,80 @@ fn frame(mut millis: u32, size: u32, images: &[Image]) -> Option<Image> {
     nearest_images(size, images)?.next().cloned()
 }
 
-#[derive(thiserror::Error, Debug)]
-enum Error {
-    #[error("Theme has no default cursor")]
-    NoDefaultCursor,
-    #[error("Error opening xcursor file: {0}")]
-    File(#[from] std::io::Error),
-    #[error("Failed to parse XCursor file")]
-    Parse,
+/// Crisp 24x24 procedural resize / move cursor fallback for environments without xcursor themes.
+fn fallback_cursor_for_icon(icon: CursorIcon) -> Image {
+    use std::f32::consts::FRAC_1_SQRT_2;
+    match icon {
+        CursorIcon::NResize | CursorIcon::SResize | CursorIcon::NsResize => render_double_arrow(0.0, 1.0),
+        CursorIcon::EResize | CursorIcon::WResize | CursorIcon::EwResize => render_double_arrow(1.0, 0.0),
+        CursorIcon::NwResize | CursorIcon::SeResize | CursorIcon::NwseResize => {
+            render_double_arrow(FRAC_1_SQRT_2, FRAC_1_SQRT_2)
+        }
+        CursorIcon::NeResize | CursorIcon::SwResize | CursorIcon::NeswResize => {
+            render_double_arrow(FRAC_1_SQRT_2, -FRAC_1_SQRT_2)
+        }
+        CursorIcon::Move | CursorIcon::Grabbing | CursorIcon::AllScroll => render_four_way_arrow(),
+        _ => fallback_default_cursor(),
+    }
 }
 
-fn load_icon(theme: &CursorTheme) -> Result<Vec<Image>, Error> {
-    let icon_path = theme.load_icon("default").ok_or(Error::NoDefaultCursor)?;
-    let mut cursor_file = std::fs::File::open(icon_path)?;
-    let mut cursor_data = Vec::new();
-    cursor_file.read_to_end(&mut cursor_data)?;
-    parse_xcursor(&cursor_data).ok_or(Error::Parse)
+fn render_double_arrow(dx: f32, dy: f32) -> Image {
+    let size = 24usize;
+    let mut pixels = vec![0u8; size * size * 4];
+    let cx = 12.0_f32;
+    let cy = 12.0_f32;
+    let px_vec = -dy;
+    let py_vec = dx;
+
+    for y in 0..size {
+        for x in 0..size {
+            let rx = x as f32 + 0.5 - cx;
+            let ry = y as f32 + 0.5 - cy;
+            let along = (rx * dx + ry * dy).abs();
+            let across = (rx * px_vec + ry * py_vec).abs();
+
+            // Double-headed arrow: shaft (along <= 5.5, across <= 1.2) + heads (5.0..=9.5).
+            let in_shaft = along <= 5.5 && across <= 1.25;
+            let in_head = (4.8..=9.5).contains(&along) && across <= (9.5 - along) * 0.95;
+            let in_fill = in_shaft || in_head;
+
+            let border_shaft = along <= 6.5 && across <= 2.3;
+            let border_head = (3.8..=10.7).contains(&along) && across <= (10.7 - along) * 0.95;
+            let in_outline = border_shaft || border_head;
+
+            let idx = (y * size + x) * 4;
+            if in_fill {
+                pixels[idx..idx + 4].copy_from_slice(&[250, 252, 255, 255]);
+            } else if in_outline {
+                pixels[idx..idx + 4].copy_from_slice(&[12, 16, 28, 235]);
+            }
+        }
+    }
+
+    Image {
+        size: size as u32,
+        width: size as u32,
+        height: size as u32,
+        xhot: 12,
+        yhot: 12,
+        delay: 1,
+        pixels_rgba: pixels,
+        pixels_argb: Vec::new(),
+    }
+}
+
+fn render_four_way_arrow() -> Image {
+    let h = render_double_arrow(1.0, 0.0);
+    let v = render_double_arrow(0.0, 1.0);
+    let mut pixels = h.pixels_rgba;
+    for i in (0..pixels.len()).step_by(4) {
+        let va = v.pixels_rgba[i + 3];
+        if va > pixels[i + 3] || (v.pixels_rgba[i] > 200 && pixels[i] < 200) {
+            pixels[i..i + 4].copy_from_slice(&v.pixels_rgba[i..i + 4]);
+        }
+    }
+    Image {
+        pixels_rgba: pixels,
+        ..h
+    }
 }

@@ -19,6 +19,7 @@ use tracing::{debug, info, warn};
 use crate::{
     state::{Backend, WiliState},
     supervisor::split_command,
+    wm::SnapZone,
 };
 
 const MAX_READ_BUFFER_BYTES: usize = 64 * 1024;
@@ -30,6 +31,13 @@ pub enum IpcCommand {
     Outputs,
     Windows,
     Exec(String),
+    Workspace(u32),
+    Focus(u64),
+    Close(u64),
+    Maximize(u64),
+    Minimize(u64),
+    Snap(u64, Option<SnapZone>),
+    MoveWorkspace(u64, u32),
 }
 
 /// Resolve the control socket path: `$XDG_RUNTIME_DIR/wili-comp.sock` or `/run/wili-comp.sock`.
@@ -90,8 +98,80 @@ pub fn parse_command(line: &str) -> Result<IpcCommand, String> {
                 Ok(IpcCommand::Exec(rest.to_string()))
             }
         }
+        "workspace" => {
+            let mut parts = rest.split_whitespace();
+            let Some(ws_str) = parts.next() else {
+                return Err("usage: workspace <n>".to_string());
+            };
+            if parts.next().is_some() {
+                return Err("usage: workspace <n>".to_string());
+            }
+            let ws = ws_str
+                .parse::<u32>()
+                .map_err(|_| format!("invalid workspace number: {ws_str}"))?;
+            Ok(IpcCommand::Workspace(ws))
+        }
+        "focus" => parse_window_id_cmd("focus", rest).map(IpcCommand::Focus),
+        "close" => parse_window_id_cmd("close", rest).map(IpcCommand::Close),
+        "maximize" => parse_window_id_cmd("maximize", rest).map(IpcCommand::Maximize),
+        "minimize" => parse_window_id_cmd("minimize", rest).map(IpcCommand::Minimize),
+        "snap" => {
+            let mut parts = rest.split_whitespace();
+            let (Some(id_str), Some(zone_str)) = (parts.next(), parts.next()) else {
+                return Err(
+                    "usage: snap <id> <left|right|top-left|top-right|bottom-left|bottom-right|maximize|none>"
+                        .to_string(),
+                );
+            };
+            if parts.next().is_some() {
+                return Err(
+                    "usage: snap <id> <left|right|top-left|top-right|bottom-left|bottom-right|maximize|none>"
+                        .to_string(),
+                );
+            }
+            let id = id_str
+                .parse::<u64>()
+                .map_err(|_| format!("invalid window id: {id_str}"))?;
+            let zone = match zone_str.to_ascii_lowercase().as_str() {
+                "none" | "float" | "restore" => None,
+                other => Some(
+                    SnapZone::parse(other)
+                        .ok_or_else(|| format!("unknown snap zone: {zone_str}"))?,
+                ),
+            };
+            Ok(IpcCommand::Snap(id, zone))
+        }
+        "move" => {
+            let mut parts = rest.split_whitespace();
+            let (Some(id_str), Some(ws_str)) = (parts.next(), parts.next()) else {
+                return Err("usage: move <id> <ws>".to_string());
+            };
+            if parts.next().is_some() {
+                return Err("usage: move <id> <ws>".to_string());
+            }
+            let id = id_str
+                .parse::<u64>()
+                .map_err(|_| format!("invalid window id: {id_str}"))?;
+            let ws = ws_str
+                .parse::<u32>()
+                .map_err(|_| format!("invalid workspace number: {ws_str}"))?;
+            Ok(IpcCommand::MoveWorkspace(id, ws))
+        }
         other => Err(format!("unknown command: {other}")),
     }
+}
+
+fn parse_window_id_cmd(name: &str, rest: &str) -> Result<u64, String> {
+    let mut parts = rest.split_whitespace();
+    let Some(id_str) = parts.next() else {
+        return Err(format!("usage: {name} <id>"));
+    };
+    if parts.next().is_some() {
+        return Err(format!("usage: {name} <id>"));
+    }
+    id_str
+        .parse::<u64>()
+        .map_err(|_| format!("invalid window id: {id_str}"))
 }
 
 #[derive(Debug)]
@@ -529,6 +609,40 @@ fn dispatch_line<BackendData: Backend + 'static>(
         IpcCommand::Outputs => Some(format_outputs(state)),
         IpcCommand::Windows => Some(format_windows(state)),
         IpcCommand::Exec(cmd_line) => Some(handle_exec(state, &cmd_line)),
+        IpcCommand::Workspace(ws) => Some(match state.wm_switch_workspace(ws) {
+            Ok(()) => format!("ok workspace={}", state.wm.workspaces.active()),
+            Err(err) => format!("err {err}"),
+        }),
+        IpcCommand::Focus(id) => Some(match state.wm_focus_window(id) {
+            Ok(()) => "ok".to_string(),
+            Err(err) => format!("err {err}"),
+        }),
+        IpcCommand::Close(id) => Some(match state.wm_close_window(id) {
+            Ok(()) => "ok".to_string(),
+            Err(err) => format!("err {err}"),
+        }),
+        IpcCommand::Maximize(id) => Some(match state.wm_toggle_maximize(id) {
+            Ok(()) => "ok".to_string(),
+            Err(err) => format!("err {err}"),
+        }),
+        IpcCommand::Minimize(id) => Some(match state.wm_toggle_minimize(id) {
+            Ok(()) => "ok".to_string(),
+            Err(err) => format!("err {err}"),
+        }),
+        IpcCommand::Snap(id, zone) => {
+            let res = match zone {
+                Some(z) => state.wm_snap_window(id, z),
+                None => state.wm_restore_window(id),
+            };
+            Some(match res {
+                Ok(()) => "ok".to_string(),
+                Err(err) => format!("err {err}"),
+            })
+        }
+        IpcCommand::MoveWorkspace(id, ws) => Some(match state.wm_move_window_to_workspace(id, ws, false) {
+            Ok(()) => "ok".to_string(),
+            Err(err) => format!("err {err}"),
+        }),
     }
 }
 
@@ -546,7 +660,7 @@ fn format_stats<BackendData: Backend>(state: &mut WiliState<BackendData>) -> Str
         })
         .collect::<Vec<_>>()
         .join(",");
-    let windows = state.space.elements().count();
+    let windows = state.wm.windows.len();
     let rss_kb = read_process_rss_kb();
 
     format!(
@@ -599,26 +713,30 @@ fn format_outputs<BackendData: Backend>(state: &WiliState<BackendData>) -> Strin
 
 fn format_windows<BackendData: Backend>(state: &WiliState<BackendData>) -> String {
     let entries = state
-        .space
-        .elements()
-        .map(|window| {
-            let id = window.id();
-            let (app_id, title) = window.app_id_and_title();
-            let workspace = window.workspace();
-            let geo = state
+        .wm
+        .windows
+        .iter()
+        .map(|entry| {
+            let (app_id, title) = entry.window.app_id_and_title();
+            let loc = state
                 .space
-                .element_geometry(window)
-                .unwrap_or_else(|| window.geometry());
+                .element_location(&entry.window)
+                .unwrap_or(entry.location);
+            let size = entry.window.geometry().size;
+            let active = state.wm.is_window_active(entry.id);
             format!(
-                "id={} app_id={} title={} workspace={} geo={},{},{}x{}",
-                id,
+                "id={} app_id={} title={} workspace={} active={} minimized={} snap={} geo={},{},{}x{}",
+                entry.id,
                 escape_quoted(&app_id),
                 escape_quoted(&title),
-                workspace,
-                geo.loc.x,
-                geo.loc.y,
-                geo.size.w,
-                geo.size.h
+                entry.workspace,
+                active,
+                entry.minimized,
+                entry.snap_state.as_str(),
+                loc.x,
+                loc.y,
+                size.w,
+                size.h
             )
         })
         .collect::<Vec<_>>();
@@ -712,6 +830,20 @@ mod tests {
             parse_command("exec foot --title \"WiLi Term\""),
             Ok(IpcCommand::Exec("foot --title \"WiLi Term\"".to_string()))
         );
+        assert_eq!(parse_command("workspace 2"), Ok(IpcCommand::Workspace(2)));
+        assert_eq!(parse_command("focus 7"), Ok(IpcCommand::Focus(7)));
+        assert_eq!(parse_command("close 3"), Ok(IpcCommand::Close(3)));
+        assert_eq!(parse_command("maximize 4"), Ok(IpcCommand::Maximize(4)));
+        assert_eq!(parse_command("minimize 5"), Ok(IpcCommand::Minimize(5)));
+        assert_eq!(
+            parse_command("snap 2 top-left"),
+            Ok(IpcCommand::Snap(2, Some(SnapZone::TopLeft)))
+        );
+        assert_eq!(
+            parse_command("snap 2 none"),
+            Ok(IpcCommand::Snap(2, None))
+        );
+        assert_eq!(parse_command("move 2 3"), Ok(IpcCommand::MoveWorkspace(2, 3)));
     }
 
     #[test]
@@ -725,6 +857,13 @@ mod tests {
         assert!(parse_command("windows extra").is_err());
         assert!(parse_command("exec").is_err());
         assert!(parse_command("exec   ").is_err());
+        assert!(parse_command("workspace").is_err());
+        assert!(parse_command("workspace abc").is_err());
+        assert!(parse_command("focus").is_err());
+        assert!(parse_command("close 1 extra").is_err());
+        assert!(parse_command("snap 1").is_err());
+        assert!(parse_command("snap 1 invalid-zone").is_err());
+        assert!(parse_command("move 1").is_err());
         assert!(parse_command("unknown_cmd").is_err());
     }
 

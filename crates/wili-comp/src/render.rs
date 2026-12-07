@@ -1,30 +1,634 @@
+use std::collections::HashMap;
+
 use smithay::{
-    backend::renderer::{
-        damage::{Error as OutputDamageTrackerError, OutputDamageTracker, RenderOutputResult},
-        element::{
-            memory::MemoryRenderBufferRenderElement,
-            surface::WaylandSurfaceRenderElement,
-            utils::{
-                ConstrainAlign, ConstrainScaleBehavior, CropRenderElement, RelocateRenderElement,
-                RescaleRenderElement,
+    backend::{
+        drm::DrmDeviceFd,
+        renderer::{
+            damage::{Error as OutputDamageTrackerError, OutputDamageTracker, RenderOutputResult},
+            element::{
+                memory::MemoryRenderBufferRenderElement,
+                solid::{SolidColorBuffer, SolidColorRenderElement},
+                surface::{render_elements_from_surface_tree, WaylandSurfaceRenderElement},
+                utils::{
+                    ConstrainAlign, ConstrainScaleBehavior, CropRenderElement, RelocateRenderElement,
+                    RescaleRenderElement,
+                },
+                AsRenderElements, Element, Id, Kind, RenderElement, UnderlyingStorage, Wrap,
             },
-            AsRenderElements, RenderElement, Wrap,
+            gles::{
+                GlesError, GlesFrame, GlesPixelProgram, GlesRenderer, GlesTexProgram, GlesTexture,
+                Uniform, UniformName, UniformType,
+            },
+            multigpu::{gbm::GbmGlesBackend, Error as MultiError, MultiRenderer},
+            pixman::PixmanRenderer,
+            utils::{CommitCounter, DamageSet, OpaqueRegions},
+            Color32F, ContextId, ImportAll, ImportMem, Renderer, Texture,
         },
-        Color32F, ImportAll, ImportMem, Renderer,
     },
-    desktop::space::{
-        constrain_space_element, ConstrainBehavior, ConstrainReference, Space, SpaceRenderElements,
+    desktop::{
+        layer_map_for_output,
+        space::{constrain_space_element, ConstrainBehavior, ConstrainReference, Space, SpaceElement},
+        PopupManager,
     },
     output::Output,
-    utils::{Point, Rectangle, Size},
+    utils::{Buffer as BufferCoord, Logical, Physical, Point, Rectangle, Scale, Size, Transform},
+    wayland::shell::wlr_layer::Layer as WlrLayer,
 };
 use tracing::warn;
 
 use crate::{
+    anim::WindowVisualTransform,
     background::BackgroundGradient,
+    decorations::{DecorationTheme, HEADER_BAR_HEIGHT, WINDOW_CORNER_RADIUS},
     drawing::{PointerRenderElement, CLEAR_COLOR, CLEAR_COLOR_FULLSCREEN},
     shell::{FullscreenSurface, WindowElement, WindowRenderElement},
+    wm::{WindowSnapState, WmState},
 };
+
+type GlesUdevRenderer<'a> = MultiRenderer<
+    'a,
+    'a,
+    GbmGlesBackend<GlesRenderer, DrmDeviceFd>,
+    GbmGlesBackend<GlesRenderer, DrmDeviceFd>,
+>;
+
+const BG_GRADIENT_SHADER: &str = r#"
+precision mediump float;
+varying vec2 v_coords;
+uniform vec2 size;
+uniform float alpha;
+#if defined(DEBUG_FLAGS)
+uniform float tint;
+#endif
+
+float ign(vec2 p) {
+    vec3 magic = vec3(0.06711056, 0.00583715, 52.9829189);
+    return fract(magic.z * fract(dot(p, magic.xy)));
+}
+
+void main() {
+    vec3 top = vec3(11.0 / 255.0, 18.0 / 255.0, 48.0 / 255.0);
+    vec3 bot = vec3(17.0 / 255.0, 28.0 / 255.0, 68.0 / 255.0);
+    float t = clamp(v_coords.y, 0.0, 1.0);
+    vec3 col = mix(top, bot, t);
+    vec2 px = v_coords * size;
+    float d = (ign(px) + ign(px + vec2(17.0, 31.0)) - 1.0) / 255.0;
+    col = clamp(col + vec3(d), 0.0, 1.0);
+    vec4 out_col = vec4(col, 1.0) * alpha;
+#if defined(DEBUG_FLAGS)
+    if (tint == 1.0) {
+        out_col = vec4(0.0, 0.2, 0.0, 0.2) + out_col * 0.8;
+    }
+#endif
+    gl_FragColor = out_col;
+}
+"#;
+
+const WINDOW_SHADOW_SHADER: &str = r#"
+precision mediump float;
+varying vec2 v_coords;
+uniform vec2 size;
+uniform float alpha;
+uniform vec2 u_rect_min;
+uniform vec2 u_rect_max;
+uniform float u_radius;
+uniform float u_sigma;
+uniform float u_opacity;
+#if defined(DEBUG_FLAGS)
+uniform float tint;
+#endif
+
+float sd_rounded_box(vec2 p, vec2 b, float r) {
+    vec2 q = abs(p) - b + vec2(r);
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+
+void main() {
+    vec2 p = v_coords * size;
+    vec2 center = 0.5 * (u_rect_min + u_rect_max);
+    vec2 half_size = 0.5 * (u_rect_max - u_rect_min);
+    float r = min(u_radius, min(half_size.x, half_size.y));
+    float d = sd_rounded_box(p - center, half_size, r);
+
+    float outside = max(d, 0.0);
+    float falloff = exp(-(outside * outside) / (2.0 * u_sigma * u_sigma));
+    float edge_cut = smoothstep(-2.0, 1.5, d);
+    float a = falloff * edge_cut * u_opacity * alpha;
+
+    vec4 out_col = vec4(0.0, 0.0, 0.0, a);
+#if defined(DEBUG_FLAGS)
+    if (tint == 1.0) {
+        out_col = vec4(0.0, 0.2, 0.0, 0.2) + out_col * 0.8;
+    }
+#endif
+    gl_FragColor = out_col;
+}
+"#;
+
+const SNAP_PREVIEW_SHADER: &str = r#"
+precision mediump float;
+varying vec2 v_coords;
+uniform vec2 size;
+uniform float alpha;
+uniform vec3 u_color;
+uniform float u_radius;
+#if defined(DEBUG_FLAGS)
+uniform float tint;
+#endif
+
+float sd_rounded_box(vec2 p, vec2 b, float r) {
+    vec2 q = abs(p) - b + vec2(r);
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+
+void main() {
+    vec2 p = v_coords * size;
+    vec2 center = 0.5 * size;
+    vec2 half_size = max(0.5 * size - vec2(1.0), vec2(1.0));
+    float r = min(u_radius, min(half_size.x, half_size.y));
+    float d = sd_rounded_box(p - center, half_size, r);
+
+    float fill = 1.0 - smoothstep(-0.75, 0.75, d);
+    float border = (1.0 - smoothstep(-0.75, 0.75, abs(d + 1.0) - 1.0)) * fill;
+    float a = clamp(fill * 0.20 + border * 0.62, 0.0, 1.0) * alpha;
+
+    vec4 out_col = vec4(u_color * a, a);
+#if defined(DEBUG_FLAGS)
+    if (tint == 1.0) {
+        out_col = vec4(0.0, 0.2, 0.0, 0.2) + out_col * 0.8;
+    }
+#endif
+    gl_FragColor = out_col;
+}
+"#;
+
+const ROUNDED_TEX_SHADER: &str = r#"#version 100
+
+//_DEFINES_
+
+#if defined(EXTERNAL)
+#extension GL_OES_EGL_image_external : require
+#endif
+
+precision mediump float;
+#if defined(EXTERNAL)
+uniform samplerExternalOES tex;
+#else
+uniform sampler2D tex;
+#endif
+
+uniform float alpha;
+varying vec2 v_coords;
+
+uniform vec4 u_frag_mat;
+uniform vec2 u_frag_off;
+uniform vec2 u_clip_min;
+uniform vec2 u_clip_max;
+uniform vec4 u_radii;
+
+#if defined(DEBUG_FLAGS)
+uniform float tint;
+#endif
+
+float sd_rounded_box_4(vec2 p, vec2 b, vec4 r) {
+    vec2 lr = (p.x < 0.0) ? vec2(r.x, r.w) : vec2(r.y, r.z);
+    float rad = (p.y < 0.0) ? lr.x : lr.y;
+    rad = min(rad, min(b.x, b.y));
+    vec2 q = abs(p) - b + vec2(rad);
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rad;
+}
+
+void main() {
+    vec4 color = texture2D(tex, v_coords);
+
+#if defined(NO_ALPHA)
+    color = vec4(color.rgb, 1.0) * alpha;
+#else
+    color = color * alpha;
+#endif
+
+    vec2 phys = vec2(
+        u_frag_mat.x * gl_FragCoord.x + u_frag_mat.y * gl_FragCoord.y + u_frag_off.x,
+        u_frag_mat.z * gl_FragCoord.x + u_frag_mat.w * gl_FragCoord.y + u_frag_off.y
+    );
+    vec2 center = 0.5 * (u_clip_min + u_clip_max);
+    vec2 half_size = max(0.5 * (u_clip_max - u_clip_min), vec2(1.0));
+    float d = sd_rounded_box_4(phys - center, half_size, u_radii);
+    float mask = 1.0 - smoothstep(-0.75, 0.75, d);
+    color *= mask;
+
+#if defined(DEBUG_FLAGS)
+    if (tint == 1.0)
+        color = vec4(0.0, 0.2, 0.0, 0.2) + color * 0.8;
+#endif
+
+    gl_FragColor = color;
+}
+"#;
+
+/// Compiled custom GLES shaders cached per GL context.
+#[derive(Debug, Clone)]
+pub struct GlesShaders {
+    pub background: GlesPixelProgram,
+    pub shadow: GlesPixelProgram,
+    pub snap_preview: GlesPixelProgram,
+    pub rounded_tex: GlesTexProgram,
+}
+
+impl GlesShaders {
+    fn compile(renderer: &mut GlesRenderer) -> Result<Self, GlesError> {
+        let background = renderer.compile_custom_pixel_shader(BG_GRADIENT_SHADER, &[])?;
+        let shadow = renderer.compile_custom_pixel_shader(
+            WINDOW_SHADOW_SHADER,
+            &[
+                UniformName::new("u_rect_min", UniformType::_2f),
+                UniformName::new("u_rect_max", UniformType::_2f),
+                UniformName::new("u_radius", UniformType::_1f),
+                UniformName::new("u_sigma", UniformType::_1f),
+                UniformName::new("u_opacity", UniformType::_1f),
+            ],
+        )?;
+        let snap_preview = renderer.compile_custom_pixel_shader(
+            SNAP_PREVIEW_SHADER,
+            &[
+                UniformName::new("u_color", UniformType::_3f),
+                UniformName::new("u_radius", UniformType::_1f),
+            ],
+        )?;
+        let rounded_tex = renderer.compile_custom_texture_shader(
+            ROUNDED_TEX_SHADER,
+            &[
+                UniformName::new("u_frag_mat", UniformType::_4f),
+                UniformName::new("u_frag_off", UniformType::_2f),
+                UniformName::new("u_clip_min", UniformType::_2f),
+                UniformName::new("u_clip_max", UniformType::_2f),
+                UniformName::new("u_radii", UniformType::_4f),
+            ],
+        )?;
+        Ok(Self {
+            background,
+            shadow,
+            snap_preview,
+            rounded_tex,
+        })
+    }
+}
+
+/// Per-context cache of compiled GLES shaders and damage commit trackers.
+#[derive(Debug, Default)]
+pub struct ShaderCache {
+    programs: HashMap<ContextId<GlesTexture>, Option<GlesShaders>>,
+    commits: HashMap<Id, (u64, CommitCounter)>,
+}
+
+impl ShaderCache {
+    pub fn get_or_compile(&mut self, renderer: &mut GlesRenderer) -> Option<GlesShaders> {
+        let ctx_id = renderer.context_id();
+        if let Some(cached) = self.programs.get(&ctx_id) {
+            return cached.clone();
+        }
+        let compiled = match GlesShaders::compile(renderer) {
+            Ok(shaders) => Some(shaders),
+            Err(err) => {
+                warn!("Failed to compile custom GLES shaders: {err}");
+                None
+            }
+        };
+        self.programs.insert(ctx_id, compiled.clone());
+        compiled
+    }
+
+    /// Return a monotonic `CommitCounter` for `id` that increments only when `state_hash` changes.
+    pub fn commit_for(&mut self, id: &Id, state_hash: u64) -> CommitCounter {
+        let entry = self
+            .commits
+            .entry(id.clone())
+            .or_insert_with(|| (state_hash, CommitCounter::default()));
+        if entry.0 != state_hash {
+            entry.0 = state_hash;
+            entry.1.increment();
+        }
+        entry.1
+    }
+}
+
+/// Capability trait bridging GLES (`GlesRenderer` / `MultiRenderer`) and software (`PixmanRenderer`).
+pub trait WiliRenderer: Renderer + ImportAll + ImportMem {
+    fn gles_shaders(&mut self, cache: &mut ShaderCache) -> Option<GlesShaders>;
+    fn frame_as_gles_mut<'a, 'f, 'b>(
+        frame: &'a mut Self::Frame<'f, 'b>,
+    ) -> Option<&'a mut GlesFrame<'f, 'b>>;
+    fn map_gles_error(err: GlesError) -> Self::Error;
+}
+
+impl WiliRenderer for GlesRenderer {
+    fn gles_shaders(&mut self, cache: &mut ShaderCache) -> Option<GlesShaders> {
+        cache.get_or_compile(self)
+    }
+
+    fn frame_as_gles_mut<'a, 'f, 'b>(
+        frame: &'a mut Self::Frame<'f, 'b>,
+    ) -> Option<&'a mut GlesFrame<'f, 'b>> {
+        Some(frame)
+    }
+
+    fn map_gles_error(err: GlesError) -> Self::Error {
+        err
+    }
+}
+
+impl WiliRenderer for GlesUdevRenderer<'_> {
+    fn gles_shaders(&mut self, cache: &mut ShaderCache) -> Option<GlesShaders> {
+        cache.get_or_compile(self.as_mut())
+    }
+
+    fn frame_as_gles_mut<'a, 'f, 'b>(
+        frame: &'a mut Self::Frame<'f, 'b>,
+    ) -> Option<&'a mut GlesFrame<'f, 'b>> {
+        Some(frame.as_mut())
+    }
+
+    fn map_gles_error(err: GlesError) -> Self::Error {
+        MultiError::Render(err)
+    }
+}
+
+impl WiliRenderer for PixmanRenderer {
+    fn gles_shaders(&mut self, _cache: &mut ShaderCache) -> Option<GlesShaders> {
+        None
+    }
+
+    fn frame_as_gles_mut<'a, 'f, 'b>(
+        _frame: &'a mut Self::Frame<'f, 'b>,
+    ) -> Option<&'a mut GlesFrame<'f, 'b>> {
+        None
+    }
+
+    fn map_gles_error(_err: GlesError) -> Self::Error {
+        unreachable!("PixmanRenderer never invokes GLES shaders")
+    }
+}
+
+/// Custom pixel-shader element that works on both `GlesRenderer` and `MultiRenderer`.
+#[derive(Debug, Clone)]
+pub struct WiliPixelShaderElement {
+    shader: GlesPixelProgram,
+    id: Id,
+    commit: CommitCounter,
+    area: Rectangle<i32, Logical>,
+    opaque: bool,
+    alpha: f32,
+    uniforms: Vec<Uniform<'static>>,
+}
+
+impl WiliPixelShaderElement {
+    pub fn new(
+        shader: GlesPixelProgram,
+        id: Id,
+        commit: CommitCounter,
+        area: Rectangle<i32, Logical>,
+        opaque: bool,
+        alpha: f32,
+        uniforms: Vec<Uniform<'_>>,
+    ) -> Self {
+        Self {
+            shader,
+            id,
+            commit,
+            area,
+            opaque,
+            alpha,
+            uniforms: uniforms.into_iter().map(|u| u.into_owned()).collect(),
+        }
+    }
+}
+
+impl Element for WiliPixelShaderElement {
+    fn id(&self) -> &Id {
+        &self.id
+    }
+
+    fn current_commit(&self) -> CommitCounter {
+        self.commit
+    }
+
+    fn src(&self) -> Rectangle<f64, BufferCoord> {
+        Rectangle::from_size(self.area.size.to_f64().to_buffer(1.0, Transform::Normal))
+    }
+
+    fn geometry(&self, scale: Scale<f64>) -> Rectangle<i32, Physical> {
+        self.area.to_physical_precise_round(scale)
+    }
+
+    fn opaque_regions(&self, scale: Scale<f64>) -> OpaqueRegions<i32, Physical> {
+        if self.opaque && self.alpha >= 0.999 {
+            OpaqueRegions::from_slice(&[Rectangle::from_size(
+                self.area.size.to_physical_precise_round(scale),
+            )])
+        } else {
+            OpaqueRegions::default()
+        }
+    }
+
+    fn alpha(&self) -> f32 {
+        self.alpha
+    }
+
+    fn kind(&self) -> Kind {
+        Kind::Unspecified
+    }
+}
+
+impl<R: WiliRenderer> RenderElement<R> for WiliPixelShaderElement {
+    fn draw(
+        &self,
+        frame: &mut R::Frame<'_, '_>,
+        src: Rectangle<f64, BufferCoord>,
+        dst: Rectangle<i32, Physical>,
+        damage: &[Rectangle<i32, Physical>],
+        _opaque_regions: &[Rectangle<i32, Physical>],
+    ) -> Result<(), R::Error> {
+        let Some(gles_frame) = R::frame_as_gles_mut(frame) else {
+            return Ok(());
+        };
+        gles_frame
+            .render_pixel_shader_to(
+                &self.shader,
+                src,
+                dst,
+                self.area.size.to_buffer(1, Transform::Normal),
+                Some(damage),
+                self.alpha,
+                &self.uniforms,
+            )
+            .map_err(R::map_gles_error)
+    }
+
+    #[inline]
+    fn underlying_storage(&self, _renderer: &mut R) -> Option<UnderlyingStorage<'_>> {
+        None
+    }
+}
+
+/// Wraps a window surface element to apply GPU rounded-corner clipping on GLES
+/// (and passes through unchanged on Pixman).
+#[derive(Debug)]
+pub struct RoundedSurfaceElement<E> {
+    inner: E,
+    program: Option<GlesTexProgram>,
+    clip_min: [f32; 2],
+    clip_max: [f32; 2],
+    radii: [f32; 4],
+}
+
+impl<E: Element> RoundedSurfaceElement<E> {
+    pub fn new(
+        inner: E,
+        program: Option<GlesTexProgram>,
+        clip_rect_phys: Rectangle<f64, Physical>,
+        radii: [f32; 4],
+    ) -> Self {
+        let use_shader = program.is_some() && radii.iter().any(|&r| r > 0.5);
+        Self {
+            inner,
+            program: if use_shader { program } else { None },
+            clip_min: [clip_rect_phys.loc.x as f32, clip_rect_phys.loc.y as f32],
+            clip_max: [
+                (clip_rect_phys.loc.x + clip_rect_phys.size.w) as f32,
+                (clip_rect_phys.loc.y + clip_rect_phys.size.h) as f32,
+            ],
+            radii,
+        }
+    }
+}
+
+impl<E: Element> Element for RoundedSurfaceElement<E> {
+    fn id(&self) -> &Id {
+        self.inner.id()
+    }
+
+    fn current_commit(&self) -> CommitCounter {
+        self.inner.current_commit()
+    }
+
+    fn location(&self, scale: Scale<f64>) -> Point<i32, Physical> {
+        self.inner.location(scale)
+    }
+
+    fn src(&self) -> Rectangle<f64, BufferCoord> {
+        self.inner.src()
+    }
+
+    fn transform(&self) -> Transform {
+        self.inner.transform()
+    }
+
+    fn geometry(&self, scale: Scale<f64>) -> Rectangle<i32, Physical> {
+        self.inner.geometry(scale)
+    }
+
+    fn damage_since(
+        &self,
+        scale: Scale<f64>,
+        commit: Option<CommitCounter>,
+    ) -> DamageSet<i32, Physical> {
+        self.inner.damage_since(scale, commit)
+    }
+
+    fn opaque_regions(&self, scale: Scale<f64>) -> OpaqueRegions<i32, Physical> {
+        if self.program.is_some() {
+            // Corners require blending so the rounded edge composites smoothly.
+            OpaqueRegions::default()
+        } else {
+            self.inner.opaque_regions(scale)
+        }
+    }
+
+    fn alpha(&self) -> f32 {
+        self.inner.alpha()
+    }
+
+    fn kind(&self) -> Kind {
+        self.inner.kind()
+    }
+}
+
+impl<R: WiliRenderer, E: RenderElement<R>> RenderElement<R> for RoundedSurfaceElement<E> {
+    fn draw(
+        &self,
+        frame: &mut R::Frame<'_, '_>,
+        src: Rectangle<f64, BufferCoord>,
+        dst: Rectangle<i32, Physical>,
+        damage: &[Rectangle<i32, Physical>],
+        opaque_regions: &[Rectangle<i32, Physical>],
+    ) -> Result<(), R::Error> {
+        if let (Some(program), Some(gles_frame)) = (self.program.as_ref(), R::frame_as_gles_mut(frame)) {
+            let (frag_mat, frag_off) = frag_to_phys_transform(gles_frame.projection());
+            gles_frame.override_default_tex_program(
+                program.clone(),
+                vec![
+                    Uniform::new("u_frag_mat", frag_mat),
+                    Uniform::new("u_frag_off", frag_off),
+                    Uniform::new("u_clip_min", self.clip_min),
+                    Uniform::new("u_clip_max", self.clip_max),
+                    Uniform::new("u_radii", self.radii),
+                ],
+            );
+            let res = self.inner.draw(frame, src, dst, damage, &[]);
+            if let Some(gles_frame) = R::frame_as_gles_mut(frame) {
+                gles_frame.clear_tex_program_override();
+            }
+            res
+        } else {
+            self.inner.draw(frame, src, dst, damage, opaque_regions)
+        }
+    }
+
+    #[inline]
+    fn underlying_storage(&self, renderer: &mut R) -> Option<UnderlyingStorage<'_>> {
+        if self.program.is_some() {
+            // Rounded shader requires compositing rather than direct scanout.
+            None
+        } else {
+            self.inner.underlying_storage(renderer)
+        }
+    }
+}
+
+/// Invert `GlesFrame::projection()` composed with viewport NDC mapping so fragment shaders
+/// convert `gl_FragCoord.xy` back to output physical coordinates under any output transform.
+pub fn frag_to_phys_transform(projection: &[f32; 9]) -> ([f32; 4], [f32; 2]) {
+    let a = projection[0];
+    let c = projection[1];
+    let b = projection[3];
+    let d = projection[4];
+    let tx = projection[6];
+    let ty = projection[7];
+
+    let det = a * d - b * c;
+    if det.abs() < 1e-12 {
+        return ([1.0, 0.0, 0.0, 1.0], [0.0, 0.0]);
+    }
+
+    let sx = (a * a + b * b).sqrt();
+    let sy = (c * c + d * d).sqrt();
+
+    let inv_det = 1.0 / det;
+    let m00 = (d * inv_det) * sx;
+    let m01 = (-b * inv_det) * sy;
+    let m10 = (-c * inv_det) * sx;
+    let m11 = (a * inv_det) * sy;
+
+    let rhs_x = -(1.0 + tx);
+    let rhs_y = -(1.0 + ty);
+    let off_x = (d * rhs_x - b * rhs_y) * inv_det;
+    let off_y = (-c * rhs_x + a * rhs_y) * inv_det;
+
+    ([m00, m01, m10, m11], [off_x, off_y])
+}
+
+type WindowSurfacePipeline<R> =
+    RoundedSurfaceElement<RescaleRenderElement<CropRenderElement<WaylandSurfaceRenderElement<R>>>>;
 
 smithay::backend::renderer::element::render_elements! {
     pub CustomRenderElements<R> where
@@ -44,24 +648,30 @@ impl<R: Renderer> std::fmt::Debug for CustomRenderElements<R> {
 }
 
 smithay::backend::renderer::element::render_elements! {
-    pub OutputRenderElements<R, E> where R: ImportAll + ImportMem;
-    Space=SpaceRenderElements<R, E>,
+    pub OutputRenderElements<R, E> where R: WiliRenderer;
     Window=Wrap<E>,
     Custom=CustomRenderElements<R>,
     Preview=CropRenderElement<RelocateRenderElement<RescaleRenderElement<WindowRenderElement<R>>>>,
-    Background=MemoryRenderBufferRenderElement<R>,
+    RoundedSurface=WindowSurfacePipeline<R>,
+    Surface=WaylandSurfaceRenderElement<R>,
+    Memory=MemoryRenderBufferRenderElement<R>,
+    Shader=WiliPixelShaderElement,
+    Solid=SolidColorRenderElement,
 }
 
-impl<R: Renderer + ImportAll + ImportMem, E: RenderElement<R> + std::fmt::Debug> std::fmt::Debug
+impl<R: WiliRenderer, E: RenderElement<R> + std::fmt::Debug> std::fmt::Debug
     for OutputRenderElements<R, E>
 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Space(arg0) => f.debug_tuple("Space").field(arg0).finish(),
             Self::Window(arg0) => f.debug_tuple("Window").field(arg0).finish(),
             Self::Custom(arg0) => f.debug_tuple("Custom").field(arg0).finish(),
             Self::Preview(arg0) => f.debug_tuple("Preview").field(arg0).finish(),
-            Self::Background(arg0) => f.debug_tuple("Background").field(arg0).finish(),
+            Self::RoundedSurface(arg0) => f.debug_tuple("RoundedSurface").field(arg0).finish(),
+            Self::Surface(arg0) => f.debug_tuple("Surface").field(arg0).finish(),
+            Self::Memory(arg0) => f.debug_tuple("Memory").field(arg0).finish(),
+            Self::Shader(arg0) => f.debug_tuple("Shader").field(arg0).finish(),
+            Self::Solid(arg0) => f.debug_tuple("Solid").field(arg0).finish(),
             Self::_GenericCatcher(arg0) => f.debug_tuple("_GenericCatcher").field(arg0).finish(),
         }
     }
@@ -74,7 +684,7 @@ pub fn space_preview_elements<'a, R, C>(
 ) -> impl Iterator<Item = C> + 'a
 where
     R: Renderer + ImportAll + ImportMem,
-    R::TextureId: Clone + 'static,
+    R::TextureId: Clone + Send + Texture + 'static,
     C: From<CropRenderElement<RelocateRenderElement<RescaleRenderElement<WindowRenderElement<R>>>>> + 'a,
 {
     let constrain_behavior = ConstrainBehavior {
@@ -130,18 +740,259 @@ where
         })
 }
 
+fn collect_layer_elements<R>(
+    renderer: &mut R,
+    output: &Output,
+    scale: Scale<f64>,
+    layers: &[WlrLayer],
+) -> Vec<OutputRenderElements<R, WindowRenderElement<R>>>
+where
+    R: WiliRenderer,
+    R::TextureId: Clone + Send + Texture + 'static,
+{
+    let mut out = Vec::new();
+    let map = layer_map_for_output(output);
+    for &target_layer in layers {
+        for layer in map.layers_on(target_layer) {
+            if let Some(geo) = map.layer_geometry(layer) {
+                let loc = geo.loc.to_physical_precise_round(scale);
+                let elems: Vec<WaylandSurfaceRenderElement<R>> =
+                    AsRenderElements::render_elements(layer, renderer, loc, scale, 1.0);
+                out.extend(elems.into_iter().map(OutputRenderElements::Surface));
+            }
+        }
+    }
+    out
+}
+
+#[allow(clippy::too_many_arguments)]
+fn push_window_elements<R>(
+    out: &mut Vec<OutputRenderElements<R, WindowRenderElement<R>>>,
+    renderer: &mut R,
+    shaders: Option<&GlesShaders>,
+    shader_cache: &mut ShaderCache,
+    window: &WindowElement,
+    transform: WindowVisualTransform,
+    output_geo: Rectangle<i32, Logical>,
+    slide_dx: f64,
+    scale: Scale<f64>,
+    active: bool,
+    maximized: bool,
+    include_popups: bool,
+    shadow_id: Id,
+    theme: DecorationTheme,
+) where
+    R: WiliRenderer,
+    R::TextureId: Clone + Send + Texture + 'static,
+{
+    if transform.alpha <= 0.004 {
+        return;
+    }
+
+    let window_geo = SpaceElement::geometry(&window.0);
+    if window_geo.size.w <= 0 || window_geo.size.h <= 0 {
+        return;
+    }
+
+    let is_ssd = window.is_ssd();
+    let header_h = if is_ssd { HEADER_BAR_HEIGHT } else { 0 };
+    let base_w = window_geo.size.w.max(1) as f64;
+    let base_h = (window_geo.size.h + header_h).max(1) as f64;
+
+    let vis_x = transform.rect.loc.x - output_geo.loc.x as f64 + slide_dx;
+    let vis_y = transform.rect.loc.y - output_geo.loc.y as f64;
+    let vis_w = transform.rect.size.w.max(1.0);
+    let vis_h = transform.rect.size.h.max(1.0);
+
+    // Quick horizontal cull for offscreen workspaces during slide transitions.
+    if vis_x + vis_w < -64.0 || vis_x > output_geo.size.w as f64 + 64.0 {
+        return;
+    }
+
+    let sx = vis_w / base_w;
+    let sy = vis_h / base_h;
+    let vis_header_h = header_h as f64 * sy;
+    let vis_client_h = (vis_h - vis_header_h).max(1.0);
+    let rounded = !maximized && shaders.is_some();
+
+    // 1. Unclipped popups (rendered above window content & headerbar).
+    if include_popups {
+        if let Some(wl_surface) = window.wl_surface() {
+            let client_origin_log = Point::from((vis_x, vis_y + vis_header_h)) - window_geo.loc.to_f64();
+            let base_phys = client_origin_log.to_physical(scale).to_i32_round();
+            for (popup, popup_offset) in PopupManager::popups_for_surface(&wl_surface) {
+                let offset = (window_geo.loc + popup_offset - popup.geometry().loc)
+                    .to_physical_precise_round(scale);
+                let popup_elems: Vec<WaylandSurfaceRenderElement<R>> =
+                    render_elements_from_surface_tree(
+                        renderer,
+                        popup.wl_surface(),
+                        base_phys + offset,
+                        scale,
+                        transform.alpha,
+                        Kind::Unspecified,
+                    );
+                out.extend(popup_elems.into_iter().map(OutputRenderElements::Surface));
+            }
+        }
+    }
+
+    // 2. Server-side WiLi headerbar (if SSD).
+    if is_ssd && vis_header_h >= 1.0 {
+        let (_, title) = window.app_id_and_title();
+        let mut state = window.decoration_state();
+        state.header_bar.ensure_buffer(
+            window_geo.size.w.max(0) as u32,
+            scale.x,
+            &title,
+            active,
+            maximized,
+            rounded,
+            theme,
+        );
+        let header_loc_phys = Point::from((vis_x, vis_y)).to_physical(scale);
+        let header_dst_log = Size::from((vis_w.round().max(1.0) as i32, vis_header_h.round().max(1.0) as i32));
+        if let Some(elem) = state
+            .header_bar
+            .render_element(renderer, header_loc_phys, header_dst_log, transform.alpha)
+        {
+            out.push(OutputRenderElements::Memory(elem));
+        }
+    }
+
+    // 3. Client toplevel surface cropped to `xdg_surface.set_window_geometry`, scaled for
+    //    animations, and rounded via GPU shader on GLES.
+    if let Some(wl_surface) = window.wl_surface() {
+        let client_vis_top_left = Point::from((vis_x, vis_y + vis_header_h));
+        let client_origin_phys = client_vis_top_left.to_physical(scale).to_i32_round();
+        let surface_origin_phys =
+            (client_vis_top_left - window_geo.loc.to_f64()).to_physical(scale).to_i32_round();
+
+        let crop_rect_phys = Rectangle::new(
+            client_origin_phys,
+            window_geo.size.to_f64().to_physical(scale).to_i32_round(),
+        );
+        let clip_rect_phys = Rectangle::new(
+            client_vis_top_left.to_physical(scale),
+            Size::from((vis_w, vis_client_h)).to_physical(scale),
+        );
+
+        let r_phys = if rounded {
+            (WINDOW_CORNER_RADIUS as f64 * scale.x * sx.min(sy)) as f32
+        } else {
+            0.0
+        };
+        let radii = if is_ssd {
+            // Top corners are handled by the SSD headerbar; round bottom corners on the client.
+            [0.0, 0.0, r_phys, r_phys]
+        } else {
+            [r_phys, r_phys, r_phys, r_phys]
+        };
+        let rounded_prog = shaders.map(|s| s.rounded_tex.clone());
+
+        let surf_elems: Vec<WaylandSurfaceRenderElement<R>> = render_elements_from_surface_tree(
+            renderer,
+            &wl_surface,
+            surface_origin_phys,
+            scale,
+            transform.alpha,
+            Kind::Unspecified,
+        );
+
+        for elem in surf_elems {
+            if let Some(cropped) = CropRenderElement::from_element(elem, scale, crop_rect_phys) {
+                let rescaled = RescaleRenderElement::from_element(cropped, client_origin_phys, (sx, sy));
+                let wrapped = RoundedSurfaceElement::new(
+                    rescaled,
+                    rounded_prog.clone(),
+                    clip_rect_phys,
+                    radii,
+                );
+                out.push(OutputRenderElements::RoundedSurface(wrapped));
+            }
+        }
+    }
+
+    // 4. Soft GPU drop shadow behind floating / snapped windows (stronger for active window).
+    if let Some(shaders) = shaders {
+        if !maximized {
+            let (sigma, opacity, y_offset, pad) = if active {
+                (17.0_f32, 0.50_f32, 9.0_f32, 42.0_f32)
+            } else {
+                (10.0_f32, 0.24_f32, 4.0_f32, 26.0_f32)
+            };
+
+            let shadow_x = (vis_x as f32 - pad).floor() as i32;
+            let shadow_y = (vis_y as f32 - pad + y_offset).floor() as i32;
+            let shadow_w = (vis_w as f32 + pad * 2.0).ceil().max(1.0) as i32;
+            let shadow_h = (vis_h as f32 + pad * 2.0).ceil().max(1.0) as i32;
+            let shadow_area = Rectangle::new((shadow_x, shadow_y).into(), (shadow_w, shadow_h).into());
+
+            let rect_min = [
+                vis_x as f32 - shadow_x as f32,
+                vis_y as f32 - shadow_y as f32,
+            ];
+            let rect_max = [
+                rect_min[0] + vis_w as f32,
+                rect_min[1] + vis_h as f32,
+            ];
+            let radius = WINDOW_CORNER_RADIUS * (sx.min(sy) as f32);
+
+            let state_hash = hash_f32s(&[
+                rect_min[0],
+                rect_min[1],
+                rect_max[0],
+                rect_max[1],
+                radius,
+                sigma,
+                opacity,
+                transform.alpha,
+            ]);
+            let commit = shader_cache.commit_for(&shadow_id, state_hash);
+
+            out.push(OutputRenderElements::Shader(WiliPixelShaderElement::new(
+                shaders.shadow.clone(),
+                shadow_id,
+                commit,
+                shadow_area,
+                false,
+                transform.alpha,
+                vec![
+                    Uniform::new("u_rect_min", rect_min),
+                    Uniform::new("u_rect_max", rect_max),
+                    Uniform::new("u_radius", radius),
+                    Uniform::new("u_sigma", sigma),
+                    Uniform::new("u_opacity", opacity),
+                ],
+            )));
+        }
+    }
+}
+
+fn hash_f32s(values: &[f32]) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for &v in values {
+        h ^= v.to_bits() as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h
+}
+
+#[allow(clippy::too_many_arguments)]
 #[profiling::function]
 pub fn output_elements<R>(
     output: &Output,
     space: &Space<WindowElement>,
+    wm: &WmState,
     custom_elements: impl IntoIterator<Item = CustomRenderElements<R>>,
-    background: &BackgroundGradient,
+    background: &mut BackgroundGradient,
+    shader_cache: &mut ShaderCache,
     renderer: &mut R,
     show_window_preview: bool,
 ) -> (Vec<OutputRenderElements<R, WindowRenderElement<R>>>, Color32F)
 where
-    R: Renderer + ImportAll + ImportMem,
-    R::TextureId: Clone + Send + 'static,
+    R: WiliRenderer,
+    R::TextureId: Clone + Send + Texture + 'static,
 {
     if let Some(window) = output
         .user_data()
@@ -161,66 +1012,204 @@ where
                     .map(|e| OutputRenderElements::Window(Wrap::from(e))),
             )
             .collect::<Vec<_>>();
-        (elements, CLEAR_COLOR_FULLSCREEN)
-    } else {
-        let mut output_render_elements = custom_elements
-            .into_iter()
-            .map(OutputRenderElements::from)
-            .collect::<Vec<_>>();
+        return (elements, CLEAR_COLOR_FULLSCREEN);
+    }
 
-        if show_window_preview && space.elements_for_output(output).count() > 0 {
-            output_render_elements.extend(space_preview_elements(renderer, space, output));
-        }
-
-        match smithay::desktop::space::space_render_elements::<_, WindowElement, _>(
-            renderer,
-            [space],
-            output,
-            1.0,
-        ) {
-            Ok(space_elements) => {
-                output_render_elements.extend(space_elements.into_iter().map(OutputRenderElements::Space));
-            }
-            Err(err) => {
-                warn!("Failed to collect space render elements for output {}: {err:?}", output.name());
-            }
-        }
-
-        let output_logical_size = space
-            .output_geometry(output)
-            .map(|geo| geo.size)
-            .unwrap_or_else(|| {
-                let scale = output.current_scale().fractional_scale();
+    let scale = Scale::from(output.current_scale().fractional_scale());
+    let output_geo = space.output_geometry(output).unwrap_or_else(|| {
+        let size = output
+            .current_mode()
+            .map(|mode| {
                 output
-                    .current_mode()
-                    .map(|mode| {
-                        output
-                            .current_transform()
-                            .transform_size(mode.size)
-                            .to_f64()
-                            .to_logical(scale)
-                            .to_i32_round()
-                    })
-                    .unwrap_or_default()
-            });
+                    .current_transform()
+                    .transform_size(mode.size)
+                    .to_f64()
+                    .to_logical(scale.x)
+                    .to_i32_round()
+            })
+            .unwrap_or_default();
+        Rectangle::from_size(size)
+    });
 
-        if output_logical_size.w > 0 && output_logical_size.h > 0 {
-            match background.render_element(renderer, output_logical_size) {
-                Ok(bg) => output_render_elements.push(OutputRenderElements::Background(bg)),
+    let shaders = renderer.gles_shaders(shader_cache);
+    let theme = DecorationTheme::from_appearance(&wm.settings.appearance);
+
+    let mut elements = custom_elements
+        .into_iter()
+        .map(OutputRenderElements::from)
+        .collect::<Vec<_>>();
+
+    // Layer-shell Overlay & Top surfaces.
+    elements.extend(collect_layer_elements(
+        renderer,
+        output,
+        scale,
+        &[WlrLayer::Overlay, WlrLayer::Top],
+    ));
+
+    if show_window_preview && space.elements_for_output(output).count() > 0 {
+        elements.extend(space_preview_elements(renderer, space, output));
+    }
+
+    // Translucent snap-zone preview while dragging a window near screen edges.
+    if wm.snap_preview.is_visible() {
+        let preview_alpha = wm.snap_preview.alpha.value().clamp(0.0, 1.0) as f32;
+        let r = wm.snap_preview.rect.rect_i32();
+        let inset = 8;
+        let area = Rectangle::new(
+            Point::from((
+                r.loc.x - output_geo.loc.x + inset,
+                r.loc.y - output_geo.loc.y + inset,
+            )),
+            Size::from(((r.size.w - inset * 2).max(1), (r.size.h - inset * 2).max(1))),
+        );
+        let accent = wm.settings.appearance.accent.rgb();
+        let cr = ((accent >> 16) & 0xFF) as f32 / 255.0;
+        let cg = ((accent >> 8) & 0xFF) as f32 / 255.0;
+        let cb = (accent & 0xFF) as f32 / 255.0;
+
+        if let Some(ref shaders) = shaders {
+            let state_hash = hash_f32s(&[cr, cg, cb, preview_alpha]);
+            let commit = shader_cache.commit_for(&wm.snap_preview.id, state_hash);
+            elements.push(OutputRenderElements::Shader(WiliPixelShaderElement::new(
+                shaders.snap_preview.clone(),
+                wm.snap_preview.id.clone(),
+                commit,
+                area,
+                false,
+                preview_alpha,
+                vec![
+                    Uniform::new("u_color", [cr, cg, cb]),
+                    Uniform::new("u_radius", 14.0_f32),
+                ],
+            )));
+        } else {
+            let a = 0.25 * preview_alpha;
+            let buf = SolidColorBuffer::new(area.size, [cr * a, cg * a, cb * a, a]);
+            elements.push(OutputRenderElements::Solid(
+                SolidColorRenderElement::from_buffer(
+                    &buf,
+                    area.loc.to_physical_precise_round(scale),
+                    scale,
+                    1.0,
+                    Kind::Unspecified,
+                ),
+            ));
+        }
+    }
+
+    // Determine which workspace(s) are visible and their horizontal slide offsets.
+    let active_ws = wm.workspaces.active();
+    let ws_slices: Vec<(u32, f64)> = if let Some((from_ws, from_dx, to_ws, to_dx)) =
+        wm.workspaces.slide_offsets(output_geo.size.w as f64)
+    {
+        vec![(to_ws, to_dx), (from_ws, from_dx)]
+    } else {
+        vec![(active_ws, 0.0)]
+    };
+
+    for (ws, slide_dx) in ws_slices {
+        // Closing windows animating out on top.
+        for closing in wm.closing.iter().rev().filter(|c| c.workspace == ws) {
+            push_window_elements(
+                &mut elements,
+                renderer,
+                shaders.as_ref(),
+                shader_cache,
+                &closing.window,
+                closing.visual_transform(),
+                output_geo,
+                slide_dx,
+                scale,
+                false,
+                false,
+                false,
+                closing.shadow_id.clone(),
+                theme,
+            );
+        }
+
+        // Visible windows in top-to-bottom order.
+        let ws_windows: Vec<_> = wm.visible_windows_on_workspace(ws).collect();
+        for win in ws_windows.into_iter().rev() {
+            // Skip unplaced windows until their first real buffer commit sets valid geometry.
+            if !win.placed && win.window.geometry().size.w <= 0 {
+                continue;
+            }
+            let active = wm.is_window_active(win.id) && !win.minimized;
+            let maximized = win.snap_state == WindowSnapState::Maximized;
+            let include_popups = !win.minimized && ws == active_ws && slide_dx.abs() < 0.5;
+            let mut transform = win.visual_transform();
+            // Keep non-animating windows aligned with live `Space` coordinates (e.g. during drags).
+            if win.anim.is_none() {
+                if let Some(live_loc) = space.element_location(&win.window) {
+                    transform.rect.loc = live_loc.to_f64();
+                }
+            }
+
+            push_window_elements(
+                &mut elements,
+                renderer,
+                shaders.as_ref(),
+                shader_cache,
+                &win.window,
+                transform,
+                output_geo,
+                slide_dx,
+                scale,
+                active,
+                maximized,
+                include_popups,
+                win.window.shadow_id(),
+                theme,
+            );
+        }
+    }
+
+    // Layer-shell Bottom & Background surfaces.
+    elements.extend(collect_layer_elements(
+        renderer,
+        output,
+        scale,
+        &[WlrLayer::Bottom, WlrLayer::Background],
+    ));
+
+    // Band-free background gradient (GPU IGN-dithered shader on GLES, Bayer-dithered buffer on Pixman).
+    if output_geo.size.w > 0 && output_geo.size.h > 0 {
+        if let Some(ref shaders) = shaders {
+            let bg_id = background.shader_id();
+            let commit = shader_cache.commit_for(
+                &bg_id,
+                ((output_geo.size.w as u64) << 32) | (output_geo.size.h as u64),
+            );
+            elements.push(OutputRenderElements::Shader(WiliPixelShaderElement::new(
+                shaders.background.clone(),
+                bg_id,
+                commit,
+                Rectangle::from_size(output_geo.size),
+                true,
+                1.0,
+                vec![],
+            )));
+        } else {
+            match background.render_element_pixman(renderer, output_geo.size) {
+                Ok(bg) => elements.push(OutputRenderElements::Memory(bg)),
                 Err(err) => warn!("Failed to create background gradient element: {err}"),
             }
         }
-
-        (output_render_elements, CLEAR_COLOR)
     }
+
+    (elements, CLEAR_COLOR)
 }
 
 #[allow(clippy::too_many_arguments)]
 pub fn render_output<'a, 'd, R>(
     output: &'a Output,
     space: &'a Space<WindowElement>,
+    wm: &'a WmState,
     custom_elements: impl IntoIterator<Item = CustomRenderElements<R>>,
-    background: &'a BackgroundGradient,
+    background: &'a mut BackgroundGradient,
+    shader_cache: &'a mut ShaderCache,
     renderer: &'a mut R,
     framebuffer: &'a mut R::Framebuffer<'_>,
     damage_tracker: &'d mut OutputDamageTracker,
@@ -228,16 +1217,46 @@ pub fn render_output<'a, 'd, R>(
     show_window_preview: bool,
 ) -> Result<RenderOutputResult<'d>, OutputDamageTrackerError<R::Error>>
 where
-    R: Renderer + ImportAll + ImportMem,
-    R::TextureId: Clone + Send + 'static,
+    R: WiliRenderer,
+    R::TextureId: Clone + Send + Texture + 'static,
 {
     let (elements, clear_color) = output_elements(
         output,
         space,
+        wm,
         custom_elements,
         background,
+        shader_cache,
         renderer,
         show_window_preview,
     );
     damage_tracker.render_output(renderer, framebuffer, age, &elements, clear_color)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frag_to_phys_roundtrips_normal_and_flipped180() {
+        let (w, h) = (1920.0_f32, 1080.0_f32);
+        // Transform::Normal projection in Smithay GLES: col0=(2/w,0,0), col1=(0,2/h,0), col2=(-1,-1,1)
+        let proj_normal = [2.0 / w, 0.0, 0.0, 0.0, 2.0 / h, 0.0, -1.0, -1.0, 1.0];
+        let (m, off) = frag_to_phys_transform(&proj_normal);
+        let px = m[0] * 123.5 + m[1] * 456.5 + off[0];
+        let py = m[2] * 123.5 + m[3] * 456.5 + off[1];
+        assert!((px - 123.5).abs() < 1e-3);
+        assert!((py - 456.5).abs() < 1e-3);
+
+        // Transform::Flipped180 projection in Smithay GLES (winit): col1=(0,-2/h,0), col2=(-1,+1,1)
+        let proj_flip = [2.0 / w, 0.0, 0.0, 0.0, -2.0 / h, 0.0, -1.0, 1.0, 1.0];
+        let (m, off) = frag_to_phys_transform(&proj_flip);
+        // For physical point (123.5, 456.5), gl_FragCoord.y = h - 456.5.
+        let fx = 123.5;
+        let fy = h - 456.5;
+        let px = m[0] * fx + m[1] * fy + off[0];
+        let py = m[2] * fx + m[3] * fy + off[1];
+        assert!((px - 123.5).abs() < 1e-3);
+        assert!((py - 456.5).abs() < 1e-3);
+    }
 }

@@ -1,0 +1,351 @@
+use smithay::{
+    input::pointer::CursorIcon,
+    utils::{Logical, Point, Rectangle, Size},
+};
+
+use crate::shell::ResizeEdge;
+
+/// Edge trigger distance in logical pixels for drag-to-snap.
+pub const SNAP_EDGE_THRESHOLD: f64 = 20.0;
+/// Corner band size in logical pixels for quarter-screen snapping.
+pub const SNAP_CORNER_SIZE: f64 = 96.0;
+/// Total resize border thickness in logical pixels (8 px zone).
+pub const RESIZE_BORDER_PX: i32 = 8;
+/// Corner hit zone size in logical pixels for diagonal resize.
+pub const RESIZE_CORNER_PX: i32 = 16;
+
+/// Target region for window edge/corner snapping.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SnapZone {
+    Left,
+    Right,
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
+    Maximize,
+}
+
+impl SnapZone {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SnapZone::Left => "left",
+            SnapZone::Right => "right",
+            SnapZone::TopLeft => "top-left",
+            SnapZone::TopRight => "top-right",
+            SnapZone::BottomLeft => "bottom-left",
+            SnapZone::BottomRight => "bottom-right",
+            SnapZone::Maximize => "maximize",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "left" => Some(SnapZone::Left),
+            "right" => Some(SnapZone::Right),
+            "top-left" | "topleft" => Some(SnapZone::TopLeft),
+            "top-right" | "topright" => Some(SnapZone::TopRight),
+            "bottom-left" | "bottomleft" => Some(SnapZone::BottomLeft),
+            "bottom-right" | "bottomright" => Some(SnapZone::BottomRight),
+            "maximize" | "top" | "full" => Some(SnapZone::Maximize),
+            _ => None,
+        }
+    }
+}
+
+/// Logical tiling / maximized state of a window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum WindowSnapState {
+    #[default]
+    Floating,
+    Snapped(SnapZone),
+    Maximized,
+}
+
+impl WindowSnapState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            WindowSnapState::Floating => "floating",
+            WindowSnapState::Snapped(zone) => zone.as_str(),
+            WindowSnapState::Maximized => "maximized",
+        }
+    }
+
+    pub fn is_tiled_or_maximized(self) -> bool {
+        !matches!(self, WindowSnapState::Floating)
+    }
+}
+
+/// Detect which snap zone (if any) the pointer is triggering inside `work_area`.
+pub fn detect_snap_zone(
+    cursor: Point<f64, Logical>,
+    work_area: Rectangle<i32, Logical>,
+) -> Option<SnapZone> {
+    if work_area.size.w <= 0 || work_area.size.h <= 0 {
+        return None;
+    }
+
+    let left = work_area.loc.x as f64;
+    let top = work_area.loc.y as f64;
+    let right = (work_area.loc.x + work_area.size.w) as f64;
+    let bottom = (work_area.loc.y + work_area.size.h) as f64;
+
+    let corner_x = SNAP_CORNER_SIZE.min(work_area.size.w as f64 * 0.25);
+    let corner_y = SNAP_CORNER_SIZE.min(work_area.size.h as f64 * 0.25);
+
+    let near_left = cursor.x <= left + SNAP_EDGE_THRESHOLD;
+    let near_right = cursor.x >= right - SNAP_EDGE_THRESHOLD;
+    let near_top = cursor.y <= top + SNAP_EDGE_THRESHOLD;
+    let near_bottom = cursor.y >= bottom - SNAP_EDGE_THRESHOLD;
+
+    if near_left {
+        if cursor.y <= top + corner_y {
+            Some(SnapZone::TopLeft)
+        } else if cursor.y >= bottom - corner_y {
+            Some(SnapZone::BottomLeft)
+        } else {
+            Some(SnapZone::Left)
+        }
+    } else if near_right {
+        if cursor.y <= top + corner_y {
+            Some(SnapZone::TopRight)
+        } else if cursor.y >= bottom - corner_y {
+            Some(SnapZone::BottomRight)
+        } else {
+            Some(SnapZone::Right)
+        }
+    } else if near_top {
+        if cursor.x <= left + corner_x {
+            Some(SnapZone::TopLeft)
+        } else if cursor.x >= right - corner_x {
+            Some(SnapZone::TopRight)
+        } else {
+            Some(SnapZone::Maximize)
+        }
+    } else if near_bottom {
+        if cursor.x <= left + corner_x {
+            Some(SnapZone::BottomLeft)
+        } else if cursor.x >= right - corner_x {
+            Some(SnapZone::BottomRight)
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
+/// Compute the target logical rectangle for `zone` inside `work_area`.
+pub fn snap_rect(zone: SnapZone, work_area: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
+    let x = work_area.loc.x;
+    let y = work_area.loc.y;
+    let w = work_area.size.w.max(1);
+    let h = work_area.size.h.max(1);
+
+    let left_w = w / 2;
+    let right_w = w - left_w;
+    let top_h = h / 2;
+    let bottom_h = h - top_h;
+
+    match zone {
+        SnapZone::Left => Rectangle::new((x, y).into(), (left_w.max(1), h).into()),
+        SnapZone::Right => Rectangle::new((x + left_w, y).into(), (right_w.max(1), h).into()),
+        SnapZone::TopLeft => Rectangle::new((x, y).into(), (left_w.max(1), top_h.max(1)).into()),
+        SnapZone::TopRight => Rectangle::new((x + left_w, y).into(), (right_w.max(1), top_h.max(1)).into()),
+        SnapZone::BottomLeft => {
+            Rectangle::new((x, y + top_h).into(), (left_w.max(1), bottom_h.max(1)).into())
+        }
+        SnapZone::BottomRight => {
+            Rectangle::new((x + left_w, y + top_h).into(), (right_w.max(1), bottom_h.max(1)).into())
+        }
+        SnapZone::Maximize => Rectangle::new((x, y).into(), (w, h).into()),
+    }
+}
+
+/// Compute the new top-left position when detaching (unsnapping) a maximized or snapped window
+/// during a pointer drag so it stays anchored proportionally under the cursor.
+pub fn unsnap_drag_location(
+    pointer: Point<f64, Logical>,
+    current_rect: Rectangle<i32, Logical>,
+    restored_size: Size<i32, Logical>,
+    work_area: Rectangle<i32, Logical>,
+    header_height: i32,
+) -> Point<i32, Logical> {
+    let cur_w = current_rect.size.w.max(1) as f64;
+    let ratio_x = ((pointer.x - current_rect.loc.x as f64) / cur_w).clamp(0.1, 0.9);
+    let new_x = (pointer.x - restored_size.w as f64 * ratio_x).round() as i32;
+
+    let offset_y = (pointer.y - current_rect.loc.y as f64).clamp(
+        4.0,
+        (header_height.max(24) as f64).min(restored_size.h.max(24) as f64 * 0.5),
+    );
+    let new_y = (pointer.y - offset_y).round() as i32;
+
+    let min_x = work_area.loc.x - restored_size.w / 2;
+    let max_x = work_area.loc.x + work_area.size.w - restored_size.w / 2;
+    let min_y = work_area.loc.y;
+    let max_y = (work_area.loc.y + work_area.size.h - header_height.max(32)).max(min_y);
+
+    Point::from((new_x.clamp(min_x, max_x.max(min_x)), new_y.clamp(min_y, max_y)))
+}
+
+/// Hit-test resize edges around `frame_rect`.
+///
+/// `outer_px` extends outside the frame edge; `inner_px` extends inside the frame edge.
+pub fn detect_resize_edge(
+    pointer: Point<f64, Logical>,
+    frame_rect: Rectangle<i32, Logical>,
+    outer_px: i32,
+    inner_px: i32,
+) -> ResizeEdge {
+    if frame_rect.size.w <= 0 || frame_rect.size.h <= 0 {
+        return ResizeEdge::NONE;
+    }
+
+    let left = frame_rect.loc.x as f64;
+    let top = frame_rect.loc.y as f64;
+    let right = (frame_rect.loc.x + frame_rect.size.w) as f64;
+    let bottom = (frame_rect.loc.y + frame_rect.size.h) as f64;
+
+    let outer = outer_px.max(0) as f64;
+    let inner = inner_px.max(0) as f64;
+
+    if pointer.x < left - outer
+        || pointer.x > right + outer
+        || pointer.y < top - outer
+        || pointer.y > bottom + outer
+    {
+        return ResizeEdge::NONE;
+    }
+
+    let on_left = pointer.x <= left + inner;
+    let on_right = pointer.x >= right - inner;
+    let on_top = pointer.y <= top + inner;
+    let on_bottom = pointer.y >= bottom - inner;
+
+    if !on_left && !on_right && !on_top && !on_bottom {
+        return ResizeEdge::NONE;
+    }
+
+    let corner = (RESIZE_CORNER_PX as f64)
+        .min(frame_rect.size.w as f64 * 0.25)
+        .min(frame_rect.size.h as f64 * 0.25);
+
+    let mut edges = ResizeEdge::NONE;
+    if on_left || (on_top || on_bottom) && pointer.x <= left + corner {
+        edges |= ResizeEdge::LEFT;
+    }
+    if on_right || (on_top || on_bottom) && pointer.x >= right - corner {
+        edges |= ResizeEdge::RIGHT;
+    }
+    if on_top || (on_left || on_right) && pointer.y <= top + corner {
+        edges |= ResizeEdge::TOP;
+    }
+    if on_bottom || (on_left || on_right) && pointer.y >= bottom - corner {
+        edges |= ResizeEdge::BOTTOM;
+    }
+    edges
+}
+
+/// Map a `ResizeEdge` bitmask to its standard Wayland `CursorIcon`.
+pub fn cursor_for_resize_edge(edges: ResizeEdge) -> Option<CursorIcon> {
+    match edges {
+        e if e == ResizeEdge::TOP_LEFT => Some(CursorIcon::NwResize),
+        e if e == ResizeEdge::TOP_RIGHT => Some(CursorIcon::NeResize),
+        e if e == ResizeEdge::BOTTOM_LEFT => Some(CursorIcon::SwResize),
+        e if e == ResizeEdge::BOTTOM_RIGHT => Some(CursorIcon::SeResize),
+        e if e == ResizeEdge::TOP => Some(CursorIcon::NResize),
+        e if e == ResizeEdge::BOTTOM => Some(CursorIcon::SResize),
+        e if e == ResizeEdge::LEFT => Some(CursorIcon::WResize),
+        e if e == ResizeEdge::RIGHT => Some(CursorIcon::EResize),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn snap_rects_tile_without_gaps_even_on_odd_dimensions() {
+        let work = Rectangle::new((10, 32).into(), (1919, 1047).into());
+
+        let left = snap_rect(SnapZone::Left, work);
+        let right = snap_rect(SnapZone::Right, work);
+        assert_eq!(left.loc, (10, 32).into());
+        assert_eq!(left.size.w + right.size.w, work.size.w);
+        assert_eq!(left.loc.x + left.size.w, right.loc.x);
+        assert_eq!(left.size.h, work.size.h);
+        assert_eq!(right.size.h, work.size.h);
+
+        let tl = snap_rect(SnapZone::TopLeft, work);
+        let tr = snap_rect(SnapZone::TopRight, work);
+        let bl = snap_rect(SnapZone::BottomLeft, work);
+        let br = snap_rect(SnapZone::BottomRight, work);
+
+        assert_eq!(tl.size.w + tr.size.w, work.size.w);
+        assert_eq!(bl.size.w + br.size.w, work.size.w);
+        assert_eq!(tl.size.h + bl.size.h, work.size.h);
+        assert_eq!(tr.size.h + br.size.h, work.size.h);
+        assert_eq!(tl.loc.y + tl.size.h, bl.loc.y);
+        assert_eq!(tr.loc.x, tl.loc.x + tl.size.w);
+        assert_eq!(br.loc, (tl.loc.x + tl.size.w, tl.loc.y + tl.size.h).into());
+
+        assert_eq!(snap_rect(SnapZone::Maximize, work), work);
+    }
+
+    #[test]
+    fn detect_snap_zones_edges_and_corners() {
+        let work = Rectangle::new((0, 0).into(), (1920, 1080).into());
+
+        assert_eq!(detect_snap_zone((5.0, 540.0).into(), work), Some(SnapZone::Left));
+        assert_eq!(detect_snap_zone((1915.0, 540.0).into(), work), Some(SnapZone::Right));
+        assert_eq!(detect_snap_zone((960.0, 5.0).into(), work), Some(SnapZone::Maximize));
+        assert_eq!(detect_snap_zone((5.0, 10.0).into(), work), Some(SnapZone::TopLeft));
+        assert_eq!(detect_snap_zone((1915.0, 20.0).into(), work), Some(SnapZone::TopRight));
+        assert_eq!(detect_snap_zone((5.0, 1070.0).into(), work), Some(SnapZone::BottomLeft));
+        assert_eq!(detect_snap_zone((1915.0, 1070.0).into(), work), Some(SnapZone::BottomRight));
+        assert_eq!(detect_snap_zone((960.0, 540.0).into(), work), None);
+        assert_eq!(detect_snap_zone((960.0, 1075.0).into(), work), None);
+    }
+
+    #[test]
+    fn parse_snap_zone_names() {
+        assert_eq!(SnapZone::parse("left"), Some(SnapZone::Left));
+        assert_eq!(SnapZone::parse("right"), Some(SnapZone::Right));
+        assert_eq!(SnapZone::parse("top-left"), Some(SnapZone::TopLeft));
+        assert_eq!(SnapZone::parse("top-right"), Some(SnapZone::TopRight));
+        assert_eq!(SnapZone::parse("bottom-left"), Some(SnapZone::BottomLeft));
+        assert_eq!(SnapZone::parse("bottom-right"), Some(SnapZone::BottomRight));
+        assert_eq!(SnapZone::parse("maximize"), Some(SnapZone::Maximize));
+        assert_eq!(SnapZone::parse("unknown"), None);
+    }
+
+    #[test]
+    fn detect_resize_edges_and_corners_8px_zone() {
+        let frame = Rectangle::new((100, 100).into(), (800, 600).into());
+
+        assert_eq!(detect_resize_edge((100.0, 400.0).into(), frame, 4, 4), ResizeEdge::LEFT);
+        assert_eq!(detect_resize_edge((900.0, 400.0).into(), frame, 4, 4), ResizeEdge::RIGHT);
+        assert_eq!(detect_resize_edge((500.0, 100.0).into(), frame, 4, 4), ResizeEdge::TOP);
+        assert_eq!(detect_resize_edge((500.0, 700.0).into(), frame, 4, 4), ResizeEdge::BOTTOM);
+        assert_eq!(detect_resize_edge((100.0, 100.0).into(), frame, 4, 4), ResizeEdge::TOP_LEFT);
+        assert_eq!(detect_resize_edge((900.0, 100.0).into(), frame, 4, 4), ResizeEdge::TOP_RIGHT);
+        assert_eq!(detect_resize_edge((100.0, 700.0).into(), frame, 4, 4), ResizeEdge::BOTTOM_LEFT);
+        assert_eq!(detect_resize_edge((900.0, 700.0).into(), frame, 4, 4), ResizeEdge::BOTTOM_RIGHT);
+        assert_eq!(detect_resize_edge((500.0, 400.0).into(), frame, 4, 4), ResizeEdge::NONE);
+        assert_eq!(detect_resize_edge((90.0, 400.0).into(), frame, 4, 4), ResizeEdge::NONE);
+    }
+
+    #[test]
+    fn unsnap_preserves_horizontal_pointer_ratio() {
+        let work = Rectangle::new((0, 0).into(), (1920, 1080).into());
+        let maximized = work;
+        let saved = Size::from((800, 600));
+
+        // Pointer at center of maximized titlebar -> restored window centered under pointer.
+        let loc = unsnap_drag_location((960.0, 16.0).into(), maximized, saved, work, 38);
+        assert_eq!(loc.x, 560);
+        assert_eq!(loc.y, 0);
+    }
+}

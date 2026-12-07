@@ -18,17 +18,24 @@ use smithay::{
 
 use super::{SurfaceData, WindowElement};
 use crate::{
+    decorations::HEADER_BAR_HEIGHT,
     focus::PointerFocusTarget,
     state::{Backend, WiliState},
+    wm::{client_size_for_frame, detect_snap_zone},
 };
 
 pub struct PointerMoveSurfaceGrab<BackendData: Backend + 'static> {
     pub start_data: PointerGrabStartData<WiliState<BackendData>>,
     pub window: WindowElement,
     pub initial_window_location: Point<i32, Logical>,
+    pub pending_unsnap: bool,
 }
 
-impl<BackendData: Backend> PointerGrab<WiliState<BackendData>> for PointerMoveSurfaceGrab<BackendData> {
+const DRAG_UNSNAP_THRESHOLD_PX: f64 = 6.0;
+
+impl<BackendData: Backend + 'static> PointerGrab<WiliState<BackendData>>
+    for PointerMoveSurfaceGrab<BackendData>
+{
     fn motion(
         &mut self,
         data: &mut WiliState<BackendData>,
@@ -39,10 +46,34 @@ impl<BackendData: Backend> PointerGrab<WiliState<BackendData>> for PointerMoveSu
         handle.motion(data, None, event);
 
         let delta = event.location - self.start_data.location;
-        let new_location = self.initial_window_location.to_f64() + delta;
 
-        data.space
-            .map_element(self.window.clone(), new_location.to_i32_round(), true);
+        if self.pending_unsnap {
+            let dist_sq = delta.x * delta.x + delta.y * delta.y;
+            if dist_sq < DRAG_UNSNAP_THRESHOLD_PX * DRAG_UNSNAP_THRESHOLD_PX {
+                return;
+            }
+            self.pending_unsnap = false;
+            if let Some(new_loc) = data.wm_unsnap_for_drag(self.window.id(), event.location) {
+                self.initial_window_location = new_loc;
+                self.start_data.location = event.location;
+            }
+            data.mark_dirty();
+            return;
+        }
+
+        let new_location = (self.initial_window_location.to_f64() + delta).to_i32_round();
+
+        data.space.map_element(self.window.clone(), new_location, true);
+        if let Some(entry) = data.wm.window_by_id_mut(self.window.id()) {
+            entry.location = new_location;
+        }
+
+        // Update translucent snap-zone preview while dragging near output edges/corners.
+        let work_area = data.work_area_for_pointer();
+        let zone = detect_snap_zone(event.location, work_area);
+        let animate = data.wm.animations_enabled();
+        data.wm.snap_preview.set_zone(zone, work_area, animate);
+
         data.mark_dirty();
     }
 
@@ -64,7 +95,17 @@ impl<BackendData: Backend> PointerGrab<WiliState<BackendData>> for PointerMoveSu
     ) {
         handle.button(data, event);
         if handle.current_pressed().is_empty() {
+            let pending_zone = data.wm.snap_preview.zone;
+            let animate = data.wm.animations_enabled();
+            data.wm.snap_preview.clear(animate);
+            data.wm.cursor_override = None;
+
             handle.unset_grab(self, data, event.serial, event.time, true);
+
+            if let Some(zone) = pending_zone {
+                let _ = data.wm_snap_window(self.window.id(), zone);
+            }
+            data.mark_dirty();
         }
     }
 
@@ -161,7 +202,12 @@ impl<BackendData: Backend> PointerGrab<WiliState<BackendData>> for PointerMoveSu
         &self.start_data
     }
 
-    fn unset(&mut self, _data: &mut WiliState<BackendData>) {}
+    fn unset(&mut self, data: &mut WiliState<BackendData>) {
+        let animate = data.wm.animations_enabled();
+        data.wm.snap_preview.clear(animate);
+        data.wm.cursor_override = None;
+        data.mark_dirty();
+    }
 }
 
 pub struct TouchMoveSurfaceGrab<BackendData: Backend + 'static> {
@@ -215,9 +261,11 @@ impl<BackendData: Backend> TouchGrab<WiliState<BackendData>> for TouchMoveSurfac
         }
 
         let delta = event.location - self.start_data.location;
-        let new_location = self.initial_window_location.to_f64() + delta;
-        data.space
-            .map_element(self.window.clone(), new_location.to_i32_round(), true);
+        let new_location = (self.initial_window_location.to_f64() + delta).to_i32_round();
+        data.space.map_element(self.window.clone(), new_location, true);
+        if let Some(entry) = data.wm.window_by_id_mut(self.window.id()) {
+            entry.location = new_location;
+        }
         data.mark_dirty();
     }
 
@@ -304,6 +352,57 @@ pub enum ResizeState {
     WaitingForCommit(ResizeData),
 }
 
+fn clamp_resize_frame_size(
+    window: &WindowElement,
+    initial: Size<i32, Logical>,
+    edges: ResizeEdge,
+    delta: Point<f64, Logical>,
+) -> Size<i32, Logical> {
+    let (mut dx, mut dy) = delta.into();
+    let mut new_w = initial.w;
+    let mut new_h = initial.h;
+
+    if edges.intersects(ResizeEdge::LEFT | ResizeEdge::RIGHT) {
+        if edges.intersects(ResizeEdge::LEFT) {
+            dx = -dx;
+        }
+        new_w = (initial.w as f64 + dx).round() as i32;
+    }
+
+    if edges.intersects(ResizeEdge::TOP | ResizeEdge::BOTTOM) {
+        if edges.intersects(ResizeEdge::TOP) {
+            dy = -dy;
+        }
+        new_h = (initial.h as f64 + dy).round() as i32;
+    }
+
+    let header_h = if window.is_ssd() { HEADER_BAR_HEIGHT } else { 0 };
+    let (min_size, max_size) = if let Some(surface) = window.wl_surface() {
+        with_states(&surface, |states| {
+            let mut guard = states.cached_state.get::<SurfaceCachedState>();
+            let data = guard.current();
+            (data.min_size, data.max_size)
+        })
+    } else {
+        ((0, 0).into(), (0, 0).into())
+    };
+
+    let min_width = min_size.w.max(160);
+    let min_height = min_size.h.max(80) + header_h;
+    let max_width = if max_size.w == 0 {
+        i32::MAX
+    } else {
+        max_size.w.max(min_width)
+    };
+    let max_height = if max_size.h == 0 {
+        i32::MAX
+    } else {
+        (max_size.h + header_h).max(min_height)
+    };
+
+    (new_w.clamp(min_width, max_width), new_h.clamp(min_height, max_height)).into()
+}
+
 pub struct PointerResizeSurfaceGrab<BackendData: Backend + 'static> {
     pub start_data: PointerGrabStartData<WiliState<BackendData>>,
     pub window: WindowElement,
@@ -313,7 +412,9 @@ pub struct PointerResizeSurfaceGrab<BackendData: Backend + 'static> {
     pub last_window_size: Size<i32, Logical>,
 }
 
-impl<BackendData: Backend> PointerGrab<WiliState<BackendData>> for PointerResizeSurfaceGrab<BackendData> {
+impl<BackendData: Backend> PointerGrab<WiliState<BackendData>>
+    for PointerResizeSurfaceGrab<BackendData>
+{
     fn motion(
         &mut self,
         data: &mut WiliState<BackendData>,
@@ -328,61 +429,16 @@ impl<BackendData: Backend> PointerGrab<WiliState<BackendData>> for PointerResize
             return;
         }
 
-        let (mut dx, mut dy) = (event.location - self.start_data.location).into();
-
-        let mut new_window_width = self.initial_window_size.w;
-        let mut new_window_height = self.initial_window_size.h;
-
-        let left_right = ResizeEdge::LEFT | ResizeEdge::RIGHT;
-        let top_bottom = ResizeEdge::TOP | ResizeEdge::BOTTOM;
-
-        if self.edges.intersects(left_right) {
-            if self.edges.intersects(ResizeEdge::LEFT) {
-                dx = -dx;
-            }
-            new_window_width = (self.initial_window_size.w as f64 + dx) as i32;
-        }
-
-        if self.edges.intersects(top_bottom) {
-            if self.edges.intersects(ResizeEdge::TOP) {
-                dy = -dy;
-            }
-            new_window_height = (self.initial_window_size.h as f64 + dy) as i32;
-        }
-
-        let (min_size, max_size) = if let Some(surface) = self.window.wl_surface() {
-            with_states(&surface, |states| {
-                let mut guard = states.cached_state.get::<SurfaceCachedState>();
-                let data = guard.current();
-                (data.min_size, data.max_size)
-            })
-        } else {
-            ((0, 0).into(), (0, 0).into())
-        };
-
-        let min_width = min_size.w.max(1);
-        let min_height = min_size.h.max(1);
-        let max_width = if max_size.w == 0 {
-            i32::MAX
-        } else {
-            max_size.w.max(min_width)
-        };
-        let max_height = if max_size.h == 0 {
-            i32::MAX
-        } else {
-            max_size.h.max(min_height)
-        };
-
-        new_window_width = new_window_width.clamp(min_width, max_width);
-        new_window_height = new_window_height.clamp(min_height, max_height);
-
-        self.last_window_size = (new_window_width, new_window_height).into();
+        let delta = event.location - self.start_data.location;
+        self.last_window_size =
+            clamp_resize_frame_size(&self.window, self.initial_window_size, self.edges, delta);
+        let client_size = client_size_for_frame(&self.window, self.last_window_size);
 
         match &self.window.0.underlying_surface() {
             WindowSurface::Wayland(xdg) => {
                 xdg.with_pending_state(|state| {
                     state.states.set(xdg_toplevel::State::Resizing);
-                    state.size = Some(self.last_window_size);
+                    state.size = Some(client_size);
                 });
                 xdg.send_pending_configure();
             }
@@ -408,17 +464,19 @@ impl<BackendData: Backend> PointerGrab<WiliState<BackendData>> for PointerResize
     ) {
         handle.button(data, event);
         if handle.current_pressed().is_empty() {
+            data.wm.cursor_override = None;
             handle.unset_grab(self, data, event.serial, event.time, true);
 
             if !self.window.alive() {
                 return;
             }
 
+            let client_size = client_size_for_frame(&self.window, self.last_window_size);
             match &self.window.0.underlying_surface() {
                 WindowSurface::Wayland(xdg) => {
                     xdg.with_pending_state(|state| {
                         state.states.unset(xdg_toplevel::State::Resizing);
-                        state.size = Some(self.last_window_size);
+                        state.size = Some(client_size);
                     });
                     xdg.send_pending_configure();
                     if self.edges.intersects(ResizeEdge::TOP_LEFT) {
@@ -433,6 +491,9 @@ impl<BackendData: Backend> PointerGrab<WiliState<BackendData>> for PointerResize
                                     + (self.initial_window_size.h - geometry.size.h);
                             }
                             data.space.map_element(self.window.clone(), location, true);
+                            if let Some(entry) = data.wm.window_by_id_mut(self.window.id()) {
+                                entry.location = location;
+                            }
                         }
                     }
 
@@ -546,7 +607,10 @@ impl<BackendData: Backend> PointerGrab<WiliState<BackendData>> for PointerResize
         &self.start_data
     }
 
-    fn unset(&mut self, _data: &mut WiliState<BackendData>) {}
+    fn unset(&mut self, data: &mut WiliState<BackendData>) {
+        data.wm.cursor_override = None;
+        data.mark_dirty();
+    }
 }
 
 pub struct TouchResizeSurfaceGrab<BackendData: Backend + 'static> {
@@ -588,11 +652,12 @@ impl<BackendData: Backend> TouchGrab<WiliState<BackendData>> for TouchResizeSurf
             return;
         }
 
+        let client_size = client_size_for_frame(&self.window, self.last_window_size);
         match self.window.0.underlying_surface() {
             WindowSurface::Wayland(xdg) => {
                 xdg.with_pending_state(|state| {
                     state.states.unset(xdg_toplevel::State::Resizing);
-                    state.size = Some(self.last_window_size);
+                    state.size = Some(client_size);
                 });
                 xdg.send_pending_configure();
                 if self.edges.intersects(ResizeEdge::TOP_LEFT) {
@@ -607,6 +672,9 @@ impl<BackendData: Backend> TouchGrab<WiliState<BackendData>> for TouchResizeSurf
                                 self.initial_window_location.y + (self.initial_window_size.h - geometry.size.h);
                         }
                         data.space.map_element(self.window.clone(), location, true);
+                        if let Some(entry) = data.wm.window_by_id_mut(self.window.id()) {
+                            entry.location = location;
+                        }
                     }
                 }
 
@@ -646,61 +714,16 @@ impl<BackendData: Backend> TouchGrab<WiliState<BackendData>> for TouchResizeSurf
             return;
         }
 
-        let (mut dx, mut dy) = (event.location - self.start_data.location).into();
-
-        let mut new_window_width = self.initial_window_size.w;
-        let mut new_window_height = self.initial_window_size.h;
-
-        let left_right = ResizeEdge::LEFT | ResizeEdge::RIGHT;
-        let top_bottom = ResizeEdge::TOP | ResizeEdge::BOTTOM;
-
-        if self.edges.intersects(left_right) {
-            if self.edges.intersects(ResizeEdge::LEFT) {
-                dx = -dx;
-            }
-            new_window_width = (self.initial_window_size.w as f64 + dx) as i32;
-        }
-
-        if self.edges.intersects(top_bottom) {
-            if self.edges.intersects(ResizeEdge::TOP) {
-                dy = -dy;
-            }
-            new_window_height = (self.initial_window_size.h as f64 + dy) as i32;
-        }
-
-        let (min_size, max_size) = if let Some(surface) = self.window.wl_surface() {
-            with_states(&surface, |states| {
-                let mut guard = states.cached_state.get::<SurfaceCachedState>();
-                let data = guard.current();
-                (data.min_size, data.max_size)
-            })
-        } else {
-            ((0, 0).into(), (0, 0).into())
-        };
-
-        let min_width = min_size.w.max(1);
-        let min_height = min_size.h.max(1);
-        let max_width = if max_size.w == 0 {
-            i32::MAX
-        } else {
-            max_size.w.max(min_width)
-        };
-        let max_height = if max_size.h == 0 {
-            i32::MAX
-        } else {
-            max_size.h.max(min_height)
-        };
-
-        new_window_width = new_window_width.clamp(min_width, max_width);
-        new_window_height = new_window_height.clamp(min_height, max_height);
-
-        self.last_window_size = (new_window_width, new_window_height).into();
+        let delta = event.location - self.start_data.location;
+        self.last_window_size =
+            clamp_resize_frame_size(&self.window, self.initial_window_size, self.edges, delta);
+        let client_size = client_size_for_frame(&self.window, self.last_window_size);
 
         match self.window.0.underlying_surface() {
             WindowSurface::Wayland(xdg) => {
                 xdg.with_pending_state(|state| {
                     state.states.set(xdg_toplevel::State::Resizing);
-                    state.size = Some(self.last_window_size);
+                    state.size = Some(client_size);
                 });
                 xdg.send_pending_configure();
             }

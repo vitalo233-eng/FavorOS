@@ -227,7 +227,7 @@ impl<BackendData: Backend> CompositorHandler for WiliState<BackendData> {
             }
         }
 
-        ensure_initial_configure(surface, &self.space, &mut self.popups);
+        ensure_initial_configure(surface, &self.space, &self.wm, &mut self.popups);
         self.mark_dirty();
     }
 }
@@ -282,10 +282,15 @@ impl<BackendData: Backend> WlrLayerShellHandler for WiliState<BackendData> {
 
 impl<BackendData: Backend> WiliState<BackendData> {
     pub fn window_for_surface(&self, surface: &WlSurface) -> Option<WindowElement> {
-        self.space
-            .elements()
-            .find(|window| window.wl_surface().map(|s| &*s == surface).unwrap_or(false))
-            .cloned()
+        self.wm
+            .window_for_surface(surface)
+            .map(|w| w.window.clone())
+            .or_else(|| {
+                self.space
+                    .elements()
+                    .find(|window| window.wl_surface().map(|s| &*s == surface).unwrap_or(false))
+                    .cloned()
+            })
     }
 }
 
@@ -294,7 +299,12 @@ pub struct SurfaceData {
     pub resize_state: ResizeState,
 }
 
-fn ensure_initial_configure(surface: &WlSurface, space: &Space<WindowElement>, popups: &mut PopupManager) {
+fn ensure_initial_configure(
+    surface: &WlSurface,
+    space: &Space<WindowElement>,
+    wm: &crate::wm::WmState,
+    popups: &mut PopupManager,
+) {
     with_surface_tree_upward(
         surface,
         (),
@@ -307,10 +317,15 @@ fn ensure_initial_configure(surface: &WlSurface, space: &Space<WindowElement>, p
         |_, _, _| true,
     );
 
-    if let Some(window) = space
-        .elements()
-        .find(|window| window.wl_surface().map(|s| &*s == surface).unwrap_or(false))
-        .cloned()
+    if let Some(window) = wm
+        .window_for_surface(surface)
+        .map(|w| w.window.clone())
+        .or_else(|| {
+            space
+                .elements()
+                .find(|window| window.wl_surface().map(|s| &*s == surface).unwrap_or(false))
+                .cloned()
+        })
     {
         #[allow(irrefutable_let_patterns)]
         if let Some(toplevel) = window.0.toplevel() {
@@ -384,8 +399,6 @@ fn place_new_window(
     window: &WindowElement,
     activate: bool,
 ) {
-    use rand::distributions::{Distribution, Uniform};
-
     let output = space
         .output_under(pointer_location)
         .next()
@@ -396,28 +409,17 @@ fn place_new_window(
             let geo = space.output_geometry(&o)?;
             let map = layer_map_for_output(&o);
             let zone = map.non_exclusive_zone();
-            Some(Rectangle::new(geo.loc + zone.loc, zone.size))
+            if zone.size.w > 0 && zone.size.h > 0 {
+                Some(Rectangle::new(geo.loc + zone.loc, zone.size))
+            } else {
+                Some(geo)
+            }
         })
-        .unwrap_or_else(|| Rectangle::from_size((800, 600).into()));
+        .unwrap_or_else(|| Rectangle::from_size((1280, 800).into()));
 
-    #[allow(irrefutable_let_patterns)]
-    if let Some(toplevel) = window.0.toplevel() {
-        toplevel.with_pending_state(|state| {
-            state.bounds = Some(output_geometry.size);
-        });
-    }
-
-    let max_x = (output_geometry.loc.x + (((output_geometry.size.w as f32) / 3.0) * 2.0) as i32)
-        .max(output_geometry.loc.x + 1);
-    let max_y = (output_geometry.loc.y + (((output_geometry.size.h as f32) / 3.0) * 2.0) as i32)
-        .max(output_geometry.loc.y + 1);
-    let x_range = Uniform::new(output_geometry.loc.x, max_x);
-    let y_range = Uniform::new(output_geometry.loc.y, max_y);
-    let mut rng = rand::thread_rng();
-    let x = x_range.sample(&mut rng);
-    let y = y_range.sample(&mut rng);
-
-    space.map_element(window.clone(), (x, y), activate);
+    let win_size = window.geometry().size;
+    let loc = crate::wm::place_centered_cascade(output_geometry, win_size, 0);
+    space.map_element(window.clone(), loc, activate);
 }
 
 pub fn fixup_positions(space: &mut Space<WindowElement>, pointer_location: Point<f64, Logical>) {

@@ -47,10 +47,13 @@ use crate::{
     shell::FullscreenSurface,
     state::Backend,
     udev::UdevData,
+    wm::{cursor_for_resize_edge, SnapZone, WindowSnapState},
     WiliState,
 };
 
-impl<BackendData: Backend> WiliState<BackendData> {
+const BTN_LEFT: u32 = 0x110;
+
+impl<BackendData: Backend + 'static> WiliState<BackendData> {
     fn process_common_key_action(&mut self, action: KeyAction) {
         match action {
             KeyAction::None => (),
@@ -100,6 +103,75 @@ impl<BackendData: Backend> WiliState<BackendData> {
                     }
                 }
                 self.mark_dirty();
+            }
+
+            KeyAction::WmMaximize => {
+                if let Some(id) = self.wm.active_window_id {
+                    let _ = self.wm_maximize_window(id);
+                }
+            }
+
+            KeyAction::WmRestoreOrMinimize => {
+                if let Some(id) = self.wm.active_window_id {
+                    let is_tiled = self
+                        .wm
+                        .window_by_id(id)
+                        .is_some_and(|w| w.snap_state.is_tiled_or_maximized());
+                    if is_tiled {
+                        let _ = self.wm_restore_window(id);
+                    } else {
+                        let _ = self.wm_minimize_window(id);
+                    }
+                }
+            }
+
+            KeyAction::WmSnapLeft => {
+                if let Some(id) = self.wm.active_window_id {
+                    let cur = self.wm.window_by_id(id).map(|w| w.snap_state);
+                    if cur == Some(WindowSnapState::Snapped(SnapZone::Right)) {
+                        let _ = self.wm_restore_window(id);
+                    } else {
+                        let _ = self.wm_snap_window(id, SnapZone::Left);
+                    }
+                }
+            }
+
+            KeyAction::WmSnapRight => {
+                if let Some(id) = self.wm.active_window_id {
+                    let cur = self.wm.window_by_id(id).map(|w| w.snap_state);
+                    if cur == Some(WindowSnapState::Snapped(SnapZone::Left)) {
+                        let _ = self.wm_restore_window(id);
+                    } else {
+                        let _ = self.wm_snap_window(id, SnapZone::Right);
+                    }
+                }
+            }
+
+            KeyAction::WmWorkspace(ws) => {
+                let _ = self.wm_switch_workspace(ws);
+            }
+
+            KeyAction::WmWorkspaceRel(delta) => {
+                self.wm_switch_workspace_relative(delta);
+            }
+
+            KeyAction::WmMoveWorkspaceRel(delta) => {
+                if let Some(id) = self.wm.active_window_id {
+                    let current = self.wm.workspaces.active() as i32;
+                    let count = self.wm.workspaces.count() as i32;
+                    let target = (current + delta).clamp(1, count) as u32;
+                    let _ = self.wm_move_window_to_workspace(id, target, true);
+                }
+            }
+
+            KeyAction::WmClose => {
+                if let Some(id) = self.wm.active_window_id {
+                    let _ = self.wm_close_window(id);
+                }
+            }
+
+            KeyAction::WmCycleFocus => {
+                self.wm_cycle_focus();
             }
 
             other => {
@@ -152,23 +224,31 @@ impl<BackendData: Backend> WiliState<BackendData> {
             .map(|inhibitor| inhibitor.is_active())
             .unwrap_or(false);
 
+        if self.wm.reload_config_if_changed() {
+            self.mark_dirty();
+        }
+        let shortcuts = self.wm.shortcuts.clone();
+
         let action = keyboard
             .input(self, keycode, state, serial, time, |_, modifiers, handle| {
                 let keysym = handle.modified_sym();
+                let evdev_code = keycode.raw().saturating_sub(8) as u16;
 
                 debug!(
                     ?state,
                     mods = ?modifiers,
+                    evdev = evdev_code,
                     keysym = ::xkbcommon::xkb::keysym_get_name(keysym),
                     "keysym"
                 );
 
                 if let KeyState::Pressed = state {
                     if !inhibited {
-                        let action = process_keyboard_shortcut(*modifiers, keysym);
+                        let action = lookup_wm_shortcut(&shortcuts, *modifiers, evdev_code)
+                            .or_else(|| process_keyboard_shortcut(*modifiers, keysym));
 
                         if action.is_some() {
-                            suppressed_keys.push(keysym);
+                            suppressed_keys.push(keycode);
                         }
 
                         action
@@ -178,9 +258,9 @@ impl<BackendData: Backend> WiliState<BackendData> {
                         FilterResult::Forward
                     }
                 } else {
-                    let suppressed = suppressed_keys.contains(&keysym);
+                    let suppressed = suppressed_keys.contains(&keycode);
                     if suppressed {
-                        suppressed_keys.retain(|k| *k != keysym);
+                        suppressed_keys.retain(|k| *k != keycode);
                         FilterResult::Intercept(KeyAction::None)
                     } else {
                         FilterResult::Forward
@@ -197,9 +277,61 @@ impl<BackendData: Backend> WiliState<BackendData> {
         let serial = SCOUNTER.next_serial();
         let button = evt.button_code();
         let state = wl_pointer::ButtonState::from(evt.state());
+        let pointer_loc = self.pointer.current_location();
+
+        if wl_pointer::ButtonState::Pressed == state && button == BTN_LEFT && !self.pointer.is_grabbed() {
+            let super_held = self
+                .seat
+                .get_keyboard()
+                .is_some_and(|kb| kb.modifier_state().logo);
+
+            // Super + Left-drag anywhere on a window moves it without forwarding the click.
+            if super_held {
+                if let Some((window, _)) = self.space.element_under(pointer_loc).map(|(w, p)| (w.clone(), p)) {
+                    let _ = self.wm_focus_window(window.id());
+                    let Ok(button_state) = state.try_into() else {
+                        return;
+                    };
+                    self.start_compositor_move_grab(window, button, serial, pointer_loc);
+                    let pointer = self.pointer.clone();
+                    pointer.button(
+                        self,
+                        &ButtonEvent {
+                            button,
+                            state: button_state,
+                            serial,
+                            time: evt.time_msec(),
+                        },
+                    );
+                    pointer.frame(self);
+                    return;
+                }
+            }
+
+            // 8 px edge/corner resize grab without forwarding the border click.
+            if let Some((window, id, edges)) = self.wm_resize_edge_under(pointer_loc) {
+                let _ = self.wm_focus_window(id);
+                let Ok(button_state) = state.try_into() else {
+                    return;
+                };
+                self.start_compositor_resize_grab(window, edges, button, serial, pointer_loc);
+                let pointer = self.pointer.clone();
+                pointer.button(
+                    self,
+                    &ButtonEvent {
+                        button,
+                        state: button_state,
+                        serial,
+                        time: evt.time_msec(),
+                    },
+                );
+                pointer.frame(self);
+                return;
+            }
+        }
 
         if wl_pointer::ButtonState::Pressed == state {
-            self.update_keyboard_focus(self.pointer.current_location(), serial);
+            self.update_keyboard_focus(pointer_loc, serial);
         }
         let Ok(button_state) = state.try_into() else {
             return;
@@ -216,6 +348,19 @@ impl<BackendData: Backend> WiliState<BackendData> {
         );
         pointer.frame(self);
         self.mark_dirty();
+    }
+
+    fn update_hover_resize_cursor(&mut self, pos: Point<f64, Logical>) {
+        if self.pointer.is_grabbed() {
+            return;
+        }
+        let new_override = self
+            .wm_resize_edge_under(pos)
+            .and_then(|(_, _, edges)| cursor_for_resize_edge(edges));
+        if self.wm.cursor_override != new_override {
+            self.wm.cursor_override = new_override;
+            self.mark_dirty();
+        }
     }
 
     fn update_keyboard_focus(&mut self, location: Point<f64, Logical>, serial: Serial) {
@@ -272,9 +417,7 @@ impl<BackendData: Backend> WiliState<BackendData> {
             }
 
             if let Some((window, _)) = self.space.element_under(location).map(|(w, p)| (w.clone(), p)) {
-                self.space.raise_element(&window, true);
-                keyboard.set_focus(self, Some(window.into()), serial);
-                self.mark_dirty();
+                let _ = self.wm_focus_window(window.id());
                 return;
             }
 
@@ -457,7 +600,16 @@ impl<BackendData: Backend> WiliState<BackendData> {
                     | KeyAction::Quit
                     | KeyAction::Run(_)
                     | KeyAction::TogglePreview
-                    | KeyAction::ToggleDecorations => self.process_common_key_action(action),
+                    | KeyAction::ToggleDecorations
+                    | KeyAction::WmMaximize
+                    | KeyAction::WmRestoreOrMinimize
+                    | KeyAction::WmSnapLeft
+                    | KeyAction::WmSnapRight
+                    | KeyAction::WmWorkspace(_)
+                    | KeyAction::WmWorkspaceRel(_)
+                    | KeyAction::WmMoveWorkspaceRel(_)
+                    | KeyAction::WmClose
+                    | KeyAction::WmCycleFocus => self.process_common_key_action(action),
 
                     _ => warn!(?action, output_name, "Key action unsupported on windowed backend"),
                 },
@@ -499,6 +651,7 @@ impl<BackendData: Backend> WiliState<BackendData> {
             },
         );
         pointer.frame(self);
+        self.update_hover_resize_cursor(pos);
         self.mark_dirty();
     }
 
@@ -784,6 +937,7 @@ impl WiliState<UdevData> {
             },
         );
         pointer.frame(self);
+        self.update_hover_resize_cursor(pointer_location);
         self.mark_dirty();
 
         if let Some((under, surface_location)) =
@@ -840,6 +994,7 @@ impl WiliState<UdevData> {
             },
         );
         pointer.frame(self);
+        self.update_hover_resize_cursor(pointer_location);
         self.mark_dirty();
     }
 
@@ -1224,7 +1379,50 @@ enum KeyAction {
     RotateOutput,
     ToggleTint,
     ToggleDecorations,
+    WmMaximize,
+    WmRestoreOrMinimize,
+    WmSnapLeft,
+    WmSnapRight,
+    WmWorkspace(u32),
+    WmWorkspaceRel(i32),
+    WmMoveWorkspaceRel(i32),
+    WmClose,
+    WmCycleFocus,
     None,
+}
+
+fn lookup_wm_shortcut(
+    shortcuts: &wili_input::Shortcuts,
+    modifiers: ModifiersState,
+    evdev_code: u16,
+) -> Option<KeyAction> {
+    if evdev_code == 0 || wili_input::shortcuts::is_modifier(evdev_code) {
+        return None;
+    }
+    let combo = wili_input::Combo {
+        ctrl: modifiers.ctrl,
+        alt: modifiers.alt,
+        shift: modifiers.shift,
+        sup: modifiers.logo,
+        key: evdev_code,
+    };
+    match shortcuts.lookup(combo)? {
+        "maximize" => Some(KeyAction::WmMaximize),
+        "restore" => Some(KeyAction::WmRestoreOrMinimize),
+        "snap_left" => Some(KeyAction::WmSnapLeft),
+        "snap_right" => Some(KeyAction::WmSnapRight),
+        "ws_1" => Some(KeyAction::WmWorkspace(1)),
+        "ws_2" => Some(KeyAction::WmWorkspace(2)),
+        "ws_3" => Some(KeyAction::WmWorkspace(3)),
+        "ws_4" => Some(KeyAction::WmWorkspace(4)),
+        "ws_prev" => Some(KeyAction::WmWorkspaceRel(-1)),
+        "ws_next" => Some(KeyAction::WmWorkspaceRel(1)),
+        "move_ws_prev" => Some(KeyAction::WmMoveWorkspaceRel(-1)),
+        "move_ws_next" => Some(KeyAction::WmMoveWorkspaceRel(1)),
+        "close" => Some(KeyAction::WmClose),
+        "switch_window" => Some(KeyAction::WmCycleFocus),
+        _ => None,
+    }
 }
 
 fn process_keyboard_shortcut(modifiers: ModifiersState, keysym: Keysym) -> Option<KeyAction> {
@@ -1237,7 +1435,7 @@ fn process_keyboard_shortcut(modifiers: ModifiersState, keysym: Keysym) -> Optio
         ))
     } else if modifiers.logo && keysym == Keysym::Return {
         Some(KeyAction::Run("wezterm-gui".into()))
-    } else if modifiers.logo && (xkb::KEY_1..=xkb::KEY_9).contains(&keysym.raw()) {
+    } else if modifiers.logo && modifiers.alt && (xkb::KEY_1..=xkb::KEY_9).contains(&keysym.raw()) {
         Some(KeyAction::Screen((keysym.raw() - xkb::KEY_1) as usize))
     } else if modifiers.logo && modifiers.shift && keysym == Keysym::M {
         Some(KeyAction::ScaleDown)

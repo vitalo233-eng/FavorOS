@@ -30,7 +30,7 @@ use smithay::{
         PopupKind, PopupManager, Space,
     },
     input::{
-        keyboard::{Keysym, LedState, XkbConfig},
+        keyboard::{Keycode, LedState, XkbConfig},
         pointer::{CursorImageStatus, CursorImageSurfaceData, PointerHandle},
         Seat, SeatHandler, SeatState,
     },
@@ -105,8 +105,10 @@ use crate::{
     focus::{KeyboardFocusTarget, PointerFocusTarget},
     frame_stats::{BackendKind, FrameStats},
     ipc::{self, IpcState},
+    render::ShaderCache,
     screenshot::{CaptureResult, ScreenshotQueue},
     shell::WindowElement,
+    wm::WmState,
 };
 
 #[derive(Debug, Default)]
@@ -128,6 +130,8 @@ pub struct WiliState<BackendData: Backend + 'static> {
     pub running: Arc<AtomicBool>,
     pub handle: LoopHandle<'static, WiliState<BackendData>>,
     pub background: BackgroundGradient,
+    pub shader_cache: ShaderCache,
+    pub wm: WmState,
     pub frame_stats: FrameStats,
     pub ipc: IpcState,
     pub screenshots: ScreenshotQueue,
@@ -162,7 +166,7 @@ pub struct WiliState<BackendData: Backend + 'static> {
     pub dnd_icon: Option<DndIcon>,
 
     // Input state
-    pub suppressed_keys: Vec<Keysym>,
+    pub suppressed_keys: Vec<Keycode>,
     pub cursor_status: CursorImageStatus,
     pub seat_name: String,
     pub seat: Seat<WiliState<BackendData>>,
@@ -368,7 +372,7 @@ delegate_pointer_constraints!(@<BackendData: Backend + 'static> WiliState<Backen
 
 delegate_viewporter!(@<BackendData: Backend + 'static> WiliState<BackendData>);
 
-impl<BackendData: Backend> XdgActivationHandler for WiliState<BackendData> {
+impl<BackendData: Backend + 'static> XdgActivationHandler for WiliState<BackendData> {
     fn activation_state(&mut self) -> &mut XdgActivationState {
         &mut self.xdg_activation_state
     }
@@ -395,14 +399,12 @@ impl<BackendData: Backend> XdgActivationHandler for WiliState<BackendData> {
         surface: WlSurface,
     ) {
         if token_data.timestamp.elapsed().as_secs() < 10 {
-            let w = self
-                .space
-                .elements()
-                .find(|window| window.wl_surface().map(|s| *s == surface).unwrap_or(false))
-                .cloned();
-            if let Some(window) = w {
-                self.space.raise_element(&window, true);
-                self.mark_dirty();
+            let w_id = self
+                .wm
+                .window_for_surface(&surface)
+                .map(|w| w.id);
+            if let Some(id) = w_id {
+                let _ = self.wm_focus_window(id);
             }
         }
     }
@@ -412,18 +414,20 @@ delegate_xdg_activation!(@<BackendData: Backend + 'static> WiliState<BackendData
 impl<BackendData: Backend> XdgDecorationHandler for WiliState<BackendData> {
     fn new_decoration(&mut self, toplevel: ToplevelSurface) {
         use xdg_decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode;
+        // Prefer server-side WiLi titlebars for clients that support xdg-decoration.
         toplevel.with_pending_state(|state| {
-            state.decoration_mode = Some(Mode::ClientSide);
+            state.decoration_mode = Some(Mode::ServerSide);
         });
     }
 
     fn request_mode(&mut self, toplevel: ToplevelSurface, mode: DecorationMode) {
         use xdg_decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode;
 
+        // Honor client-side requests (e.g. GTK CSD), otherwise prefer server-side.
         toplevel.with_pending_state(|state| {
             state.decoration_mode = Some(match mode {
-                DecorationMode::ServerSide => Mode::ServerSide,
-                _ => Mode::ClientSide,
+                DecorationMode::ClientSide => Mode::ClientSide,
+                _ => Mode::ServerSide,
             });
         });
 
@@ -435,7 +439,7 @@ impl<BackendData: Backend> XdgDecorationHandler for WiliState<BackendData> {
     fn unset_mode(&mut self, toplevel: ToplevelSurface) {
         use xdg_decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode;
         toplevel.with_pending_state(|state| {
-            state.decoration_mode = Some(Mode::ClientSide);
+            state.decoration_mode = Some(Mode::ServerSide);
         });
 
         if toplevel.is_initial_configure_sent() {
@@ -610,6 +614,8 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             running: Arc::new(AtomicBool::new(true)),
             handle,
             background: BackgroundGradient::new(),
+            shader_cache: ShaderCache::default(),
+            wm: WmState::new(),
             frame_stats: FrameStats::new(backend_kind),
             ipc,
             screenshots: ScreenshotQueue::default(),
@@ -653,6 +659,24 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
     pub fn take_dirty(&mut self) -> bool {
         std::mem::replace(&mut self.dirty, false)
+    }
+
+    pub fn effective_cursor_status(&self) -> CursorImageStatus {
+        if let Some(icon) = self.wm.cursor_override {
+            CursorImageStatus::Named(icon)
+        } else {
+            self.cursor_status.clone()
+        }
+    }
+
+    pub fn has_active_animations(&self) -> bool {
+        self.wm.has_active_animations()
+    }
+
+    pub fn advance_animations(&mut self, now: Duration) -> bool {
+        let cfg = self.wm.reload_config_if_changed();
+        let anim = self.wm.advance_animations(now);
+        cfg || anim
     }
 
     pub fn track_child(&mut self, child: Child) {

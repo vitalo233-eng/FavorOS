@@ -1,0 +1,1174 @@
+pub mod placement;
+pub mod snap;
+pub mod workspace;
+
+use std::{
+    path::PathBuf,
+    time::{Duration, SystemTime},
+};
+
+use smithay::{
+    backend::renderer::element::Id,
+    desktop::{layer_map_for_output, space::SpaceElement, Space},
+    input::pointer::CursorIcon,
+    output::Output,
+    reexports::{
+        wayland_protocols::xdg::shell::server::xdg_toplevel,
+        wayland_server::protocol::wl_surface::WlSurface,
+    },
+    utils::{IsAlive, Logical, Point, Rectangle, Size, SERIAL_COUNTER as SCOUNTER},
+};
+use wili_config::{Settings, Watcher};
+use wili_input::Shortcuts;
+
+use crate::{
+    anim::{
+        evaluate_close_transform, Easing, Spring1D, SpringParams, SpringRect, Tween, WindowAnim,
+        WindowVisualTransform, WINDOW_OPEN_CLOSE_DURATION,
+    },
+    decorations::HEADER_BAR_HEIGHT,
+    shell::WindowElement,
+    state::{Backend, WiliState},
+};
+
+pub use placement::{clamp_window_to_work_area, place_centered_cascade};
+pub use snap::{
+    cursor_for_resize_edge, detect_resize_edge, detect_snap_zone, snap_rect, unsnap_drag_location,
+    SnapZone, WindowSnapState, RESIZE_BORDER_PX,
+};
+pub use workspace::WorkspaceManager;
+
+/// Tracked window metadata across all workspaces.
+#[derive(Debug)]
+pub struct WmWindow {
+    pub id: u64,
+    pub window: WindowElement,
+    pub workspace: u32,
+    pub location: Point<i32, Logical>,
+    pub placed: bool,
+    pub minimized: bool,
+    pub snap_state: WindowSnapState,
+    pub saved_floating_geo: Option<Rectangle<i32, Logical>>,
+    pub anim: Option<WindowAnim>,
+}
+
+impl WmWindow {
+    /// Logical frame rectangle of the window (including SSD headerbar if active).
+    pub fn frame_rect(&self) -> Rectangle<i32, Logical> {
+        let size = self.window.geometry().size;
+        Rectangle::new(self.location, size)
+    }
+
+    pub fn visual_transform(&self) -> WindowVisualTransform {
+        let base = self.frame_rect();
+        match &self.anim {
+            Some(anim) => anim.evaluate(base),
+            None => WindowVisualTransform::identity(base),
+        }
+    }
+}
+
+/// Snapshot of a window being animated out after it closes.
+#[derive(Debug)]
+pub struct ClosingWindow {
+    pub window: WindowElement,
+    pub workspace: u32,
+    pub rect: Rectangle<i32, Logical>,
+    pub tween: Tween,
+    pub shadow_id: Id,
+}
+
+impl ClosingWindow {
+    pub fn visual_transform(&self) -> WindowVisualTransform {
+        evaluate_close_transform(self.rect, self.tween.value())
+    }
+}
+
+/// Animated translucent snap-zone preview shown while dragging a window near screen edges.
+#[derive(Debug)]
+pub struct SnapPreviewState {
+    pub zone: Option<SnapZone>,
+    pub alpha: Spring1D,
+    pub rect: SpringRect,
+    pub id: Id,
+}
+
+impl SnapPreviewState {
+    pub fn new() -> Self {
+        Self {
+            zone: None,
+            alpha: Spring1D::settled(0.0, SpringParams::ui()),
+            rect: SpringRect::settled(Rectangle::from_size((1, 1).into()), SpringParams::geometry()),
+            id: Id::new(),
+        }
+    }
+
+    pub fn set_zone(&mut self, zone: Option<SnapZone>, work_area: Rectangle<i32, Logical>, animate: bool) {
+        if self.zone == zone {
+            return;
+        }
+        let was_visible = self.alpha.value() > 0.01;
+        self.zone = zone;
+        match zone {
+            Some(z) => {
+                let target = snap_rect(z, work_area);
+                if !was_visible || !animate {
+                    // Start slightly inset so appearance animates smoothly outward.
+                    if animate {
+                        let inset = 18;
+                        let start = Rectangle::new(
+                            Point::from((target.loc.x + inset, target.loc.y + inset)),
+                            Size::from(((target.size.w - inset * 2).max(16), (target.size.h - inset * 2).max(16))),
+                        );
+                        self.rect = SpringRect::new(start, target, SpringParams::geometry());
+                    } else {
+                        self.rect = SpringRect::settled(target, SpringParams::geometry());
+                    }
+                } else {
+                    self.rect.set_target(target, true);
+                }
+                self.alpha.set_target(1.0, animate);
+            }
+            None => {
+                self.alpha.set_target(0.0, animate);
+            }
+        }
+    }
+
+    pub fn clear(&mut self, animate: bool) {
+        self.zone = None;
+        self.alpha.set_target(0.0, animate);
+    }
+
+    pub fn is_visible(&self) -> bool {
+        self.alpha.value() > 0.005 || self.alpha.target() > 0.5
+    }
+
+    pub fn is_animating(&self) -> bool {
+        !self.alpha.is_settled() || (self.is_visible() && !self.rect.is_settled())
+    }
+
+    pub fn advance(&mut self, dt: Duration) -> bool {
+        let a = self.alpha.advance(dt);
+        let b = if self.is_visible() {
+            self.rect.advance(dt)
+        } else {
+            false
+        };
+        a || b
+    }
+}
+
+/// Core window manager state owned by `WiliState`.
+pub struct WmState {
+    config_root: PathBuf,
+    pub settings: Settings,
+    config_watcher: Watcher,
+    pub shortcuts: Shortcuts,
+    shortcuts_stamp: Option<(SystemTime, u64)>,
+    pub workspaces: WorkspaceManager,
+    pub windows: Vec<WmWindow>,
+    pub closing: Vec<ClosingWindow>,
+    pub active_window_id: Option<u64>,
+    pub snap_preview: SnapPreviewState,
+    pub cursor_override: Option<CursorIcon>,
+    last_anim_time: Option<Duration>,
+}
+
+impl std::fmt::Debug for WmState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WmState")
+            .field("active_workspace", &self.workspaces.active())
+            .field("windows", &self.windows.len())
+            .field("closing", &self.closing.len())
+            .field("active_window_id", &self.active_window_id)
+            .finish()
+    }
+}
+
+impl WmState {
+    pub fn new() -> Self {
+        let config_root = wili_config::winos_root();
+        let settings = Settings::load(&config_root);
+        let config_watcher = Watcher::new(&config_root);
+        let shortcuts_path = Shortcuts::path(&config_root);
+        let shortcuts = Shortcuts::load(&config_root);
+        let shortcuts_stamp = file_stamp(&shortcuts_path);
+        let workspaces = WorkspaceManager::new(settings.desktop.workspaces);
+
+        Self {
+            config_root,
+            settings,
+            config_watcher,
+            shortcuts,
+            shortcuts_stamp,
+            workspaces,
+            windows: Vec::new(),
+            closing: Vec::new(),
+            active_window_id: None,
+            snap_preview: SnapPreviewState::new(),
+            cursor_override: None,
+            last_anim_time: None,
+        }
+    }
+
+    #[inline]
+    pub fn animations_enabled(&self) -> bool {
+        self.settings.appearance.animations
+    }
+
+    /// Check config and shortcut files for changes (cheap `stat()` per call).
+    /// Returns `true` if visual settings changed and a redraw is needed.
+    pub fn reload_config_if_changed(&mut self) -> bool {
+        let mut visual_changed = false;
+
+        if self.config_watcher.changed() {
+            let new_settings = Settings::load(&self.config_root);
+            if new_settings.desktop.workspaces != self.workspaces.count() {
+                let new_count = new_settings.desktop.workspaces.max(1);
+                self.workspaces.set_count(new_count);
+                for win in &mut self.windows {
+                    if win.workspace > new_count {
+                        win.workspace = new_count;
+                        win.window.set_workspace(new_count);
+                    }
+                }
+            }
+            if !new_settings.appearance.animations {
+                self.finish_all_animations_immediately();
+            }
+            if new_settings.appearance != self.settings.appearance {
+                visual_changed = true;
+            }
+            self.settings = new_settings;
+        }
+
+        let shortcuts_path = Shortcuts::path(&self.config_root);
+        let stamp = file_stamp(&shortcuts_path);
+        if stamp != self.shortcuts_stamp {
+            self.shortcuts_stamp = stamp;
+            self.shortcuts = Shortcuts::load(&self.config_root);
+        }
+
+        visual_changed
+    }
+
+    pub fn has_active_animations(&self) -> bool {
+        self.workspaces.is_animating()
+            || !self.closing.is_empty()
+            || self.snap_preview.is_animating()
+            || self.windows.iter().any(|w| w.anim.is_some())
+    }
+
+    fn finish_all_animations_immediately(&mut self) {
+        self.workspaces.cancel_animation();
+        self.closing.clear();
+        self.snap_preview.alpha.snap_to_target();
+        for win in &mut self.windows {
+            win.anim = None;
+        }
+        self.last_anim_time = None;
+    }
+
+    /// Advance all active window/workspace/overlay animations using presentation timestamp `now`.
+    /// Returns `true` if any animation progressed.
+    pub fn advance_animations(&mut self, now: Duration) -> bool {
+        if !self.has_active_animations() {
+            self.last_anim_time = None;
+            return false;
+        }
+
+        if !self.animations_enabled() {
+            self.finish_all_animations_immediately();
+            return true;
+        }
+
+        let dt = self
+            .last_anim_time
+            .map(|prev| now.saturating_sub(prev))
+            .unwrap_or(Duration::from_millis(16));
+        self.last_anim_time = Some(now);
+
+        let mut progressed = false;
+
+        if self.workspaces.advance(dt) {
+            progressed = true;
+        }
+        if self.snap_preview.advance(dt) {
+            progressed = true;
+        }
+
+        for win in &mut self.windows {
+            if let Some(anim) = win.anim.as_mut() {
+                if anim.advance(now, dt) {
+                    progressed = true;
+                }
+                if anim.is_finished() {
+                    win.anim = None;
+                    progressed = true;
+                }
+            }
+        }
+
+        let prev_closing = self.closing.len();
+        for closing in &mut self.closing {
+            if closing.tween.advance(now) {
+                progressed = true;
+            }
+        }
+        self.closing.retain(|c| !c.tween.is_finished());
+        if self.closing.len() != prev_closing {
+            progressed = true;
+        }
+
+        if !self.has_active_animations() {
+            self.last_anim_time = None;
+        }
+
+        progressed
+    }
+
+    pub fn window_by_id(&self, id: u64) -> Option<&WmWindow> {
+        self.windows.iter().find(|w| w.id == id)
+    }
+
+    pub fn window_by_id_mut(&mut self, id: u64) -> Option<&mut WmWindow> {
+        self.windows.iter_mut().find(|w| w.id == id)
+    }
+
+    pub fn window_for_surface(&self, surface: &WlSurface) -> Option<&WmWindow> {
+        self.windows
+            .iter()
+            .find(|w| w.window.wl_surface().as_deref() == Some(surface))
+    }
+
+    pub fn window_for_surface_mut(&mut self, surface: &WlSurface) -> Option<&mut WmWindow> {
+        self.windows
+            .iter_mut()
+            .find(|w| w.window.wl_surface().as_deref() == Some(surface))
+    }
+
+    pub fn active_window(&self) -> Option<&WmWindow> {
+        let id = self.active_window_id?;
+        self.window_by_id(id)
+    }
+
+    pub fn is_window_active(&self, id: u64) -> bool {
+        self.active_window_id == Some(id)
+    }
+
+    /// Synchronize stored window locations from `space` for the active workspace.
+    pub fn sync_locations_from_space(&mut self, space: &Space<WindowElement>) {
+        for win in &mut self.windows {
+            if let Some(loc) = space.element_location(&win.window) {
+                win.location = loc;
+            }
+        }
+    }
+
+    /// Raise `id` to the top of the WM stacking order.
+    pub fn raise_in_stack(&mut self, id: u64) {
+        if let Some(idx) = self.windows.iter().position(|w| w.id == id) {
+            let entry = self.windows.remove(idx);
+            self.windows.push(entry);
+        }
+    }
+
+    /// Topmost non-minimized window ID on `workspace`.
+    pub fn top_window_on_workspace(&self, workspace: u32) -> Option<u64> {
+        self.windows
+            .iter()
+            .rev()
+            .find(|w| w.workspace == workspace && !w.minimized && w.window.alive())
+            .map(|w| w.id)
+    }
+
+    /// Visible windows on `workspace` ordered bottom-to-top (includes windows currently playing
+    /// their minimize-out animation).
+    pub fn visible_windows_on_workspace(&self, workspace: u32) -> impl Iterator<Item = &WmWindow> {
+        self.windows.iter().filter(move |w| {
+            w.workspace == workspace
+                && (!w.minimized || matches!(w.anim, Some(WindowAnim::Minimize { .. })))
+        })
+    }
+}
+
+fn file_stamp(path: &std::path::Path) -> Option<(SystemTime, u64)> {
+    let m = std::fs::metadata(path).ok()?;
+    Some((m.modified().ok()?, m.len()))
+}
+
+/// Non-exclusive work area for an output (respecting layer-shell exclusive zones).
+pub fn output_work_area(space: &Space<WindowElement>, output: &Output) -> Rectangle<i32, Logical> {
+    let geo = space
+        .output_geometry(output)
+        .unwrap_or_else(|| Rectangle::from_size((1280, 800).into()));
+    let map = layer_map_for_output(output);
+    let zone = map.non_exclusive_zone();
+    if zone.size.w > 0 && zone.size.h > 0 {
+        Rectangle::new(geo.loc + zone.loc, zone.size)
+    } else {
+        geo
+    }
+}
+
+/// Dock target point at the bottom center of the output for minimize/unminimize animations.
+pub fn dock_target_point(work_area: Rectangle<i32, Logical>) -> Point<f64, Logical> {
+    Point::from((
+        work_area.loc.x as f64 + work_area.size.w as f64 * 0.5,
+        (work_area.loc.y + work_area.size.h - 20).max(work_area.loc.y) as f64,
+    ))
+}
+
+/// Compute client toplevel surface size given the desired total frame size (subtracting SSD
+/// headerbar height when the window uses server-side decorations).
+pub fn client_size_for_frame(window: &WindowElement, frame_size: Size<i32, Logical>) -> Size<i32, Logical> {
+    let header_h = if window.is_ssd() { HEADER_BAR_HEIGHT } else { 0 };
+    Size::from((frame_size.w.max(1), (frame_size.h - header_h).max(1)))
+}
+
+/// High-level WM actions implemented on `WiliState`.
+impl<BackendData: Backend + 'static> WiliState<BackendData> {
+    pub fn work_area_for_pointer(&self) -> Rectangle<i32, Logical> {
+        let output = self
+            .space
+            .output_under(self.pointer.current_location())
+            .next()
+            .or_else(|| self.space.outputs().next())
+            .cloned();
+        output
+            .map(|o| output_work_area(&self.space, &o))
+            .unwrap_or_else(|| Rectangle::from_size((1280, 800).into()))
+    }
+
+    pub fn work_area_for_window(&self, window: &WindowElement) -> Rectangle<i32, Logical> {
+        let output = self
+            .space
+            .outputs_for_element(window)
+            .first()
+            .cloned()
+            .or_else(|| self.space.output_under(self.pointer.current_location()).next().cloned())
+            .or_else(|| self.space.outputs().next().cloned());
+        output
+            .map(|o| output_work_area(&self.space, &o))
+            .unwrap_or_else(|| Rectangle::from_size((1280, 800).into()))
+    }
+
+    /// Register a newly created toplevel window on the active workspace.
+    pub fn wm_add_window(&mut self, window: WindowElement) {
+        let id = window.id();
+        let workspace = self.wm.workspaces.active();
+        window.set_workspace(workspace);
+
+        let work_area = self.work_area_for_pointer();
+        #[allow(irrefutable_let_patterns)]
+        if let Some(toplevel) = window.0.toplevel() {
+            let client_bounds = client_size_for_frame(&window, work_area.size);
+            toplevel.with_pending_state(|state| {
+                state.bounds = Some(client_bounds);
+            });
+        }
+
+        // Initial tentative placement at center; finalized once the client commits its real size.
+        let tentative = Point::from((
+            work_area.loc.x + work_area.size.w / 4,
+            work_area.loc.y + work_area.size.h / 4,
+        ));
+
+        self.wm.windows.push(WmWindow {
+            id,
+            window: window.clone(),
+            workspace,
+            location: tentative,
+            placed: false,
+            minimized: false,
+            snap_state: WindowSnapState::Floating,
+            saved_floating_geo: None,
+            anim: None,
+        });
+
+        self.space.map_element(window, tentative, false);
+        let _ = self.wm_focus_window(id);
+        self.mark_dirty();
+    }
+
+    /// Called on every toplevel surface commit so newly mapped floating windows get centered
+    /// with cascade once their actual geometry is known and start their open animation.
+    pub fn wm_on_toplevel_commit(&mut self, surface: &WlSurface) {
+        let Some((id, workspace, placed, is_tiled, window)) = self.wm.window_for_surface(surface).map(|w| {
+            (
+                w.id,
+                w.workspace,
+                w.placed,
+                w.snap_state.is_tiled_or_maximized(),
+                w.window.clone(),
+            )
+        }) else {
+            return;
+        };
+
+        let geo = window.geometry();
+        if geo.size.w <= 0 || geo.size.h <= 0 {
+            return;
+        }
+
+        if !placed {
+            let work_area = self.work_area_for_window(&window);
+            let loc = if is_tiled {
+                self.wm
+                    .window_by_id(id)
+                    .map(|w| w.location)
+                    .unwrap_or(work_area.loc)
+            } else {
+                let step = self.wm.workspaces.next_cascade_index(workspace);
+                place_centered_cascade(work_area, geo.size, step)
+            };
+
+            let now: Duration = self.clock.now().into();
+            let animate = self.wm.animations_enabled();
+
+            if let Some(entry) = self.wm.window_by_id_mut(id) {
+                entry.location = loc;
+                entry.placed = true;
+                if animate && !entry.minimized && entry.anim.is_none() {
+                    entry.anim = Some(WindowAnim::open(now));
+                }
+            }
+
+            if workspace == self.wm.workspaces.active() {
+                self.space.map_element(window, loc, false);
+            }
+            self.mark_dirty();
+        }
+    }
+
+    /// Update active flags, raise in stack & space, and set Wayland keyboard focus to `id`.
+    pub fn wm_focus_window(&mut self, id: u64) -> Result<(), String> {
+        let Some((workspace, minimized, window)) = self
+            .wm
+            .window_by_id(id)
+            .map(|w| (w.workspace, w.minimized, w.window.clone()))
+        else {
+            return Err(format!("window {id} not found"));
+        };
+
+        if !window.alive() {
+            return Err(format!("window {id} is no longer alive"));
+        }
+
+        if workspace != self.wm.workspaces.active() {
+            let _ = self.wm_switch_workspace(workspace);
+        }
+
+        if minimized {
+            let _ = self.wm_unminimize_window(id);
+        }
+
+        self.wm.raise_in_stack(id);
+        self.space.raise_element(&window, true);
+        self.wm_set_active_id(Some(id));
+
+        if let Some(keyboard) = self.seat.get_keyboard() {
+            if !keyboard.is_grabbed() {
+                keyboard.set_focus(self, Some(window.into()), SCOUNTER.next_serial());
+            }
+        }
+        self.mark_dirty();
+        Ok(())
+    }
+
+    /// Focus the topmost non-minimized window on the active workspace, or clear focus if empty.
+    pub fn wm_focus_top_on_active_workspace(&mut self) {
+        let active_ws = self.wm.workspaces.active();
+        if let Some(top_id) = self.wm.top_window_on_workspace(active_ws) {
+            let _ = self.wm_focus_window(top_id);
+        } else {
+            self.wm_set_active_id(None);
+            if let Some(keyboard) = self.seat.get_keyboard() {
+                if !keyboard.is_grabbed() {
+                    keyboard.set_focus(self, None, SCOUNTER.next_serial());
+                }
+            }
+            self.mark_dirty();
+        }
+    }
+
+    /// Synchronize xdg_toplevel `Activated` state across all windows and update `active_window_id`.
+    pub fn wm_set_active_id(&mut self, new_active: Option<u64>) {
+        if self.wm.active_window_id == new_active {
+            return;
+        }
+        self.wm.active_window_id = new_active;
+        for win in &self.wm.windows {
+            let activated = Some(win.id) == new_active;
+            win.window.set_activate(activated);
+            #[allow(irrefutable_let_patterns)]
+            if let Some(toplevel) = win.window.0.toplevel() {
+                if toplevel.is_initial_configure_sent() {
+                    toplevel.send_pending_configure();
+                }
+            }
+        }
+        self.mark_dirty();
+    }
+
+    /// Cycle keyboard focus across non-minimized windows on the active workspace (Alt+Tab).
+    pub fn wm_cycle_focus(&mut self) {
+        let active_ws = self.wm.workspaces.active();
+        let candidates: Vec<u64> = self
+            .wm
+            .windows
+            .iter()
+            .filter(|w| w.workspace == active_ws && !w.minimized && w.window.alive())
+            .map(|w| w.id)
+            .collect();
+        if candidates.len() < 2 {
+            if let Some(&only) = candidates.first() {
+                let _ = self.wm_focus_window(only);
+            }
+            return;
+        }
+
+        // Bottom-most candidate in stack is the oldest focused window (MRU cycling).
+        let target = candidates[0];
+        let _ = self.wm_focus_window(target);
+    }
+
+    /// Request graceful close of window `id`.
+    pub fn wm_close_window(&mut self, id: u64) -> Result<(), String> {
+        let Some(window) = self.wm.window_by_id(id).map(|w| w.window.clone()) else {
+            return Err(format!("window {id} not found"));
+        };
+        #[allow(irrefutable_let_patterns)]
+        if let Some(toplevel) = window.0.toplevel() {
+            toplevel.send_close();
+        }
+        self.mark_dirty();
+        Ok(())
+    }
+
+    /// Switch to workspace `target` (`1..=count`) with animated horizontal slide.
+    pub fn wm_switch_workspace(&mut self, target: u32) -> Result<(), String> {
+        let count = self.wm.workspaces.count();
+        if target < 1 || target > count {
+            return Err(format!("workspace out of range (1..={count})"));
+        }
+        if target == self.wm.workspaces.active() {
+            return Ok(());
+        }
+
+        self.wm.sync_locations_from_space(&self.space);
+        let animate = self.wm.animations_enabled();
+        let Some((old_ws, new_ws)) = self.wm.workspaces.switch_to(target, animate) else {
+            return Ok(());
+        };
+
+        // Unmap old workspace windows from `space` while keeping them in `wm.windows`.
+        let old_windows: Vec<WindowElement> = self
+            .wm
+            .windows
+            .iter()
+            .filter(|w| w.workspace == old_ws)
+            .map(|w| w.window.clone())
+            .collect();
+        for w in old_windows {
+            self.space.unmap_elem(&w);
+        }
+
+        // Map new workspace non-minimized windows into `space` in stacking order.
+        let new_windows: Vec<(WindowElement, Point<i32, Logical>)> = self
+            .wm
+            .windows
+            .iter()
+            .filter(|w| w.workspace == new_ws && !w.minimized && w.window.alive())
+            .map(|w| (w.window.clone(), w.location))
+            .collect();
+        for (w, loc) in new_windows {
+            self.space.map_element(w, loc, false);
+        }
+
+        self.wm_focus_top_on_active_workspace();
+        self.mark_dirty();
+        Ok(())
+    }
+
+    pub fn wm_switch_workspace_relative(&mut self, delta: i32) {
+        let current = self.wm.workspaces.active() as i32;
+        let count = self.wm.workspaces.count() as i32;
+        let target = (current + delta).clamp(1, count) as u32;
+        if target != self.wm.workspaces.active() {
+            let _ = self.wm_switch_workspace(target);
+        }
+    }
+
+    /// Move window `id` to workspace `target_ws` (`1..=count`).
+    /// If `follow` is true, also switches the active workspace to `target_ws`.
+    pub fn wm_move_window_to_workspace(
+        &mut self,
+        id: u64,
+        target_ws: u32,
+        follow: bool,
+    ) -> Result<(), String> {
+        let count = self.wm.workspaces.count();
+        if target_ws < 1 || target_ws > count {
+            return Err(format!("workspace out of range (1..={count})"));
+        }
+
+        self.wm.sync_locations_from_space(&self.space);
+
+        let Some((old_ws, minimized, location, window)) = self
+            .wm
+            .window_by_id(id)
+            .map(|w| (w.workspace, w.minimized, w.location, w.window.clone()))
+        else {
+            return Err(format!("window {id} not found"));
+        };
+
+        if old_ws == target_ws {
+            if follow && self.wm.workspaces.active() != target_ws {
+                let _ = self.wm_switch_workspace(target_ws);
+            }
+            return Ok(());
+        }
+
+        if let Some(entry) = self.wm.window_by_id_mut(id) {
+            entry.workspace = target_ws;
+            entry.window.set_workspace(target_ws);
+        }
+
+        let active_ws = self.wm.workspaces.active();
+        if old_ws == active_ws {
+            self.space.unmap_elem(&window);
+        }
+        if target_ws == active_ws && !minimized {
+            self.space.map_element(window.clone(), location, false);
+        }
+
+        if follow {
+            let _ = self.wm_switch_workspace(target_ws);
+            let _ = self.wm_focus_window(id);
+        } else if old_ws == active_ws && self.wm.active_window_id == Some(id) {
+            self.wm_focus_top_on_active_workspace();
+        }
+
+        self.mark_dirty();
+        Ok(())
+    }
+
+    /// Maximize window `id` to the full work area with geometry animation.
+    pub fn wm_maximize_window(&mut self, id: u64) -> Result<(), String> {
+        self.wm.sync_locations_from_space(&self.space);
+        let Some((window, current_rect, snap_state, workspace, minimized)) = self.wm.window_by_id(id).map(|w| {
+            (
+                w.window.clone(),
+                w.frame_rect(),
+                w.snap_state,
+                w.workspace,
+                w.minimized,
+            )
+        }) else {
+            return Err(format!("window {id} not found"));
+        };
+
+        if snap_state == WindowSnapState::Maximized {
+            return Ok(());
+        }
+
+        let work_area = self.work_area_for_window(&window);
+        let target_rect = snap_rect(SnapZone::Maximize, work_area);
+        let client_size = client_size_for_frame(&window, target_rect.size);
+        let animate = self.wm.animations_enabled();
+
+        #[allow(irrefutable_let_patterns)]
+        if let Some(toplevel) = window.0.toplevel() {
+            toplevel.with_pending_state(|state| {
+                state.states.set(xdg_toplevel::State::Maximized);
+                state.states.unset(xdg_toplevel::State::TiledLeft);
+                state.states.unset(xdg_toplevel::State::TiledRight);
+                state.states.unset(xdg_toplevel::State::TiledTop);
+                state.states.unset(xdg_toplevel::State::TiledBottom);
+                state.size = Some(client_size);
+            });
+            if toplevel.is_initial_configure_sent() {
+                toplevel.send_configure();
+            }
+        }
+
+        if let Some(entry) = self.wm.window_by_id_mut(id) {
+            if entry.snap_state == WindowSnapState::Floating && current_rect.size.w > 0 && current_rect.size.h > 0 {
+                entry.saved_floating_geo = Some(current_rect);
+            }
+            entry.snap_state = WindowSnapState::Maximized;
+            entry.location = target_rect.loc;
+            entry.placed = true;
+            if animate && !minimized && current_rect.size.w > 0 && current_rect.size.h > 0 {
+                entry.anim = Some(WindowAnim::geometry(current_rect, target_rect));
+            }
+        }
+
+        if workspace == self.wm.workspaces.active() && !minimized {
+            self.space.map_element(window, target_rect.loc, true);
+        }
+        self.mark_dirty();
+        Ok(())
+    }
+
+    /// Restore a maximized or snapped window back to its saved floating geometry.
+    pub fn wm_restore_window(&mut self, id: u64) -> Result<(), String> {
+        self.wm.sync_locations_from_space(&self.space);
+        let Some((window, current_rect, snap_state, saved, workspace, minimized)) =
+            self.wm.window_by_id(id).map(|w| {
+                (
+                    w.window.clone(),
+                    w.frame_rect(),
+                    w.snap_state,
+                    w.saved_floating_geo,
+                    w.workspace,
+                    w.minimized,
+                )
+            })
+        else {
+            return Err(format!("window {id} not found"));
+        };
+
+        if snap_state == WindowSnapState::Floating {
+            return Ok(());
+        }
+
+        let work_area = self.work_area_for_window(&window);
+        let target_rect = saved.unwrap_or_else(|| {
+            let w = (work_area.size.w * 2 / 3).max(400);
+            let h = (work_area.size.h * 2 / 3).max(300);
+            let loc = place_centered_cascade(work_area, (w, h).into(), 0);
+            Rectangle::new(loc, (w, h).into())
+        });
+        let clamped_loc = clamp_window_to_work_area(target_rect.loc, target_rect.size, work_area);
+        let target_rect = Rectangle::new(clamped_loc, target_rect.size);
+        let client_size = client_size_for_frame(&window, target_rect.size);
+        let animate = self.wm.animations_enabled();
+
+        #[allow(irrefutable_let_patterns)]
+        if let Some(toplevel) = window.0.toplevel() {
+            toplevel.with_pending_state(|state| {
+                state.states.unset(xdg_toplevel::State::Maximized);
+                state.states.unset(xdg_toplevel::State::TiledLeft);
+                state.states.unset(xdg_toplevel::State::TiledRight);
+                state.states.unset(xdg_toplevel::State::TiledTop);
+                state.states.unset(xdg_toplevel::State::TiledBottom);
+                state.size = Some(client_size);
+            });
+            if toplevel.is_initial_configure_sent() {
+                toplevel.send_configure();
+            }
+        }
+
+        if let Some(entry) = self.wm.window_by_id_mut(id) {
+            entry.snap_state = WindowSnapState::Floating;
+            entry.location = target_rect.loc;
+            if animate && !minimized && current_rect.size.w > 0 && current_rect.size.h > 0 {
+                entry.anim = Some(WindowAnim::geometry(current_rect, target_rect));
+            }
+        }
+
+        if workspace == self.wm.workspaces.active() && !minimized {
+            self.space.map_element(window, target_rect.loc, true);
+        }
+        self.mark_dirty();
+        Ok(())
+    }
+
+    /// Toggle maximize / restore for window `id`.
+    pub fn wm_toggle_maximize(&mut self, id: u64) -> Result<(), String> {
+        let Some(snap_state) = self.wm.window_by_id(id).map(|w| w.snap_state) else {
+            return Err(format!("window {id} not found"));
+        };
+        if snap_state == WindowSnapState::Maximized {
+            self.wm_restore_window(id)
+        } else {
+            self.wm_maximize_window(id)
+        }
+    }
+
+    /// Snap window `id` to `zone` (left, right, quarters, or maximize).
+    pub fn wm_snap_window(&mut self, id: u64, zone: SnapZone) -> Result<(), String> {
+        if zone == SnapZone::Maximize {
+            return self.wm_maximize_window(id);
+        }
+
+        self.wm.sync_locations_from_space(&self.space);
+        let Some((window, current_rect, workspace, minimized)) = self.wm.window_by_id(id).map(|w| {
+            (w.window.clone(), w.frame_rect(), w.workspace, w.minimized)
+        }) else {
+            return Err(format!("window {id} not found"));
+        };
+
+        let work_area = self.work_area_for_window(&window);
+        let target_rect = snap_rect(zone, work_area);
+        let client_size = client_size_for_frame(&window, target_rect.size);
+        let animate = self.wm.animations_enabled();
+
+        #[allow(irrefutable_let_patterns)]
+        if let Some(toplevel) = window.0.toplevel() {
+            toplevel.with_pending_state(|state| {
+                state.states.unset(xdg_toplevel::State::Maximized);
+                state.states.set(xdg_toplevel::State::TiledLeft);
+                state.states.set(xdg_toplevel::State::TiledRight);
+                state.states.set(xdg_toplevel::State::TiledTop);
+                state.states.set(xdg_toplevel::State::TiledBottom);
+                state.size = Some(client_size);
+            });
+            if toplevel.is_initial_configure_sent() {
+                toplevel.send_configure();
+            }
+        }
+
+        if let Some(entry) = self.wm.window_by_id_mut(id) {
+            if entry.snap_state == WindowSnapState::Floating && current_rect.size.w > 0 && current_rect.size.h > 0 {
+                entry.saved_floating_geo = Some(current_rect);
+            }
+            entry.snap_state = WindowSnapState::Snapped(zone);
+            entry.location = target_rect.loc;
+            entry.placed = true;
+            if animate && !minimized && current_rect.size.w > 0 && current_rect.size.h > 0 {
+                entry.anim = Some(WindowAnim::geometry(current_rect, target_rect));
+            }
+        }
+
+        if workspace == self.wm.workspaces.active() && !minimized {
+            self.space.map_element(window, target_rect.loc, true);
+        }
+        self.mark_dirty();
+        Ok(())
+    }
+
+    /// Detach a maximized or snapped window when starting a drag move, restoring its saved size
+    /// proportionally under `pointer` and returning the new top-left window location.
+    pub fn wm_unsnap_for_drag(
+        &mut self,
+        id: u64,
+        pointer: Point<f64, Logical>,
+    ) -> Option<Point<i32, Logical>> {
+        self.wm.sync_locations_from_space(&self.space);
+        let (window, current_rect, snap_state, saved) = self.wm.window_by_id(id).map(|w| {
+            (
+                w.window.clone(),
+                w.frame_rect(),
+                w.snap_state,
+                w.saved_floating_geo,
+            )
+        })?;
+
+        if !snap_state.is_tiled_or_maximized() {
+            return Some(current_rect.loc);
+        }
+
+        let work_area = self.work_area_for_window(&window);
+        let restored_size = saved.map(|r| r.size).unwrap_or_else(|| {
+            Size::from((
+                (work_area.size.w * 2 / 3).max(400),
+                (work_area.size.h * 2 / 3).max(300),
+            ))
+        });
+        let header_h = if window.is_ssd() { HEADER_BAR_HEIGHT } else { 38 };
+        let new_loc = unsnap_drag_location(pointer, current_rect, restored_size, work_area, header_h);
+        let client_size = client_size_for_frame(&window, restored_size);
+
+        #[allow(irrefutable_let_patterns)]
+        if let Some(toplevel) = window.0.toplevel() {
+            toplevel.with_pending_state(|state| {
+                state.states.unset(xdg_toplevel::State::Maximized);
+                state.states.unset(xdg_toplevel::State::TiledLeft);
+                state.states.unset(xdg_toplevel::State::TiledRight);
+                state.states.unset(xdg_toplevel::State::TiledTop);
+                state.states.unset(xdg_toplevel::State::TiledBottom);
+                state.size = Some(client_size);
+            });
+            toplevel.send_configure();
+        }
+
+        if let Some(entry) = self.wm.window_by_id_mut(id) {
+            entry.snap_state = WindowSnapState::Floating;
+            entry.location = new_loc;
+            entry.anim = None;
+        }
+        self.space.map_element(window, new_loc, true);
+        self.mark_dirty();
+        Some(new_loc)
+    }
+
+    /// Minimize window `id` toward the bottom-center dock point and transfer focus.
+    pub fn wm_minimize_window(&mut self, id: u64) -> Result<(), String> {
+        self.wm.sync_locations_from_space(&self.space);
+        let Some((window, current_rect, workspace, minimized)) = self.wm.window_by_id(id).map(|w| {
+            (w.window.clone(), w.frame_rect(), w.workspace, w.minimized)
+        }) else {
+            return Err(format!("window {id} not found"));
+        };
+
+        if minimized {
+            return Ok(());
+        }
+
+        let work_area = self.work_area_for_window(&window);
+        let dock_point = dock_target_point(work_area);
+        let now: Duration = self.clock.now().into();
+        let animate = self.wm.animations_enabled();
+
+        self.space.unmap_elem(&window);
+
+        let active_ws = self.wm.workspaces.active();
+        if let Some(entry) = self.wm.window_by_id_mut(id) {
+            entry.minimized = true;
+            entry.anim = if animate && workspace == active_ws && current_rect.size.w > 0 && current_rect.size.h > 0 {
+                Some(WindowAnim::minimize(now, current_rect, dock_point))
+            } else {
+                None
+            };
+        }
+
+        if self.wm.active_window_id == Some(id) {
+            self.wm_focus_top_on_active_workspace();
+        }
+        self.mark_dirty();
+        Ok(())
+    }
+
+    /// Restore a minimized window `id` from the bottom-center dock point.
+    pub fn wm_unminimize_window(&mut self, id: u64) -> Result<(), String> {
+        let Some((window, target_rect, workspace, minimized)) = self.wm.window_by_id(id).map(|w| {
+            (w.window.clone(), w.frame_rect(), w.workspace, w.minimized)
+        }) else {
+            return Err(format!("window {id} not found"));
+        };
+
+        if !minimized {
+            return Ok(());
+        }
+
+        let work_area = self.work_area_for_window(&window);
+        let dock_point = dock_target_point(work_area);
+        let now: Duration = self.clock.now().into();
+        let animate = self.wm.animations_enabled();
+
+        if let Some(entry) = self.wm.window_by_id_mut(id) {
+            entry.minimized = false;
+            entry.anim = if animate && target_rect.size.w > 0 && target_rect.size.h > 0 {
+                Some(WindowAnim::unminimize(now, dock_point, target_rect))
+            } else {
+                None
+            };
+        }
+
+        if workspace == self.wm.workspaces.active() {
+            self.space.map_element(window, target_rect.loc, true);
+        }
+        self.mark_dirty();
+        Ok(())
+    }
+
+    /// Toggle minimized state for window `id`.
+    pub fn wm_toggle_minimize(&mut self, id: u64) -> Result<(), String> {
+        let Some(minimized) = self.wm.window_by_id(id).map(|w| w.minimized) else {
+            return Err(format!("window {id} not found"));
+        };
+        if minimized {
+            self.wm_focus_window(id)
+        } else {
+            self.wm_minimize_window(id)
+        }
+    }
+
+    /// Remove dead windows, spawn closing animations for visible ones, and transfer focus.
+    pub fn wm_cleanup_dead_windows(&mut self) -> bool {
+        self.wm.sync_locations_from_space(&self.space);
+
+        let dead_indices: Vec<usize> = self
+            .wm
+            .windows
+            .iter()
+            .enumerate()
+            .filter_map(|(i, w)| (!w.window.alive()).then_some(i))
+            .collect();
+
+        if dead_indices.is_empty() {
+            return false;
+        }
+
+        let now: Duration = self.clock.now().into();
+        let animate = self.wm.animations_enabled();
+        let active_ws = self.wm.workspaces.active();
+        let mut active_was_closed = false;
+
+        for idx in dead_indices.into_iter().rev() {
+            let entry = self.wm.windows.remove(idx);
+            self.space.unmap_elem(&entry.window);
+
+            if self.wm.active_window_id == Some(entry.id) {
+                active_was_closed = true;
+            }
+
+            if animate && entry.workspace == active_ws && !entry.minimized && entry.placed {
+                let rect = entry.frame_rect();
+                if rect.size.w > 0 && rect.size.h > 0 {
+                    self.wm.closing.push(ClosingWindow {
+                        window: entry.window,
+                        workspace: entry.workspace,
+                        rect,
+                        tween: Tween::new(now, WINDOW_OPEN_CLOSE_DURATION, 0.0, 1.0, Easing::EaseInCubic),
+                        shadow_id: Id::new(),
+                    });
+                }
+            }
+        }
+
+        if active_was_closed {
+            self.wm.active_window_id = None;
+            self.wm_focus_top_on_active_workspace();
+        }
+        self.mark_dirty();
+        true
+    }
+
+    /// Hit-test resize edges for visible windows on the active workspace (top-to-bottom).
+    /// Returns `(window, id, edges)` if pointer is over a resize border.
+    pub fn wm_resize_edge_under(&self, pos: Point<f64, Logical>) -> Option<(WindowElement, u64, crate::shell::ResizeEdge)> {
+        let active_ws = self.wm.workspaces.active();
+        for entry in self.wm.windows.iter().rev() {
+            if entry.workspace != active_ws || entry.minimized || !entry.window.alive() {
+                continue;
+            }
+            if entry.snap_state == WindowSnapState::Maximized {
+                continue;
+            }
+
+            let loc = self
+                .space
+                .element_location(&entry.window)
+                .unwrap_or(entry.location);
+            let geo = entry.window.geometry();
+            if geo.size.w <= 0 || geo.size.h <= 0 {
+                continue;
+            }
+            let frame_rect = Rectangle::new(loc, geo.size);
+
+            // SSD windows get a full 8 px resize border (4 px outer + 4 px inner).
+            // CSD windows only get an outer 8 px band so we never intercept client interior widgets.
+            let (outer, inner) = if entry.window.is_ssd() {
+                (RESIZE_BORDER_PX / 2, RESIZE_BORDER_PX / 2)
+            } else {
+                (RESIZE_BORDER_PX, 0)
+            };
+
+            let edges = detect_resize_edge(pos, frame_rect, outer, inner);
+            if !edges.is_empty() {
+                return Some((entry.window.clone(), entry.id, edges));
+            }
+
+            // Stop searching lower windows if this window solidly covers the pointer.
+            if frame_rect.to_f64().contains(pos) {
+                return None;
+            }
+        }
+        None
+    }
+}
