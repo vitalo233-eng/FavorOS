@@ -203,6 +203,12 @@ fi
 for bin in ${WILI_APP_BINS[@]+"${WILI_APP_BINS[@]}"}; do
     install -m 0755 "${bin}" "${ROOTFS_DIR}/usr/bin/$(basename "${bin}")"
 done
+# Time zones (clock, /etc/localtime set by winos-init from Settings).
+if [[ -d /usr/share/zoneinfo ]]; then
+    mkdir -p "${ROOTFS_DIR}/usr/share"
+    cp -rL /usr/share/zoneinfo "${ROOTFS_DIR}/usr/share/zoneinfo"
+    rm -rf "${ROOTFS_DIR}/usr/share/zoneinfo/right" "${ROOTFS_DIR}/usr/share/zoneinfo/posix"
+fi
 # Static wallpapers (Settings → Appearance → Pictures).
 mkdir -p "${ROOTFS_DIR}/usr/share/wili/wallpapers"
 cp "${ROOT_DIR}"/crates/wili-wallpaper/images/*.jpg "${ROOTFS_DIR}/usr/share/wili/wallpapers/" 2>/dev/null || true

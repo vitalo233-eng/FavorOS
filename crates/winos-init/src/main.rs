@@ -839,6 +839,7 @@ fn run_stage2() {
     // 7. Bring up networking (loopback + eth0 DHCP via udhcpc in background),
     //    modern nftables firewall, remote access daemons (SSH/RDP), & Flatpak/Flathub store
     winos_sysroot::accounts::apply(&installed_user, &linux_hash);
+    apply_timezone(winos_root);
     bring_up_network();
     init_firewall(winos_root);
     init_remote_services(winos_root);
@@ -1159,6 +1160,29 @@ fn init_flatpak_store() {
         if ok {
             println!("[winos-init] Магазин Flatpak: репозиторий Flathub активирован (/var/lib/winos/flatpak)");
         }
+    }
+}
+
+/// Points /etc/localtime at the zone chosen in Settings (`[locale] timezone` in
+/// `system/wili.toml`, or `timezone` from the installer) and exports TZ for the session.
+fn apply_timezone(winos_root: &Path) {
+    let read = |file: &str| fs::read_to_string(winos_root.join("system").join(file)).unwrap_or_default();
+    let find = |text: &str| {
+        text.lines()
+            .find_map(|l| l.trim().strip_prefix("timezone").and_then(|r| r.trim_start().strip_prefix('=')))
+            .map(|v| v.trim().trim_matches('"').to_string())
+            .filter(|v| !v.is_empty() && !v.contains(".."))
+    };
+    let zone = find(&read("wili.toml")).or_else(|| find(&read("winos-install.toml"))).unwrap_or_else(|| "UTC".into());
+    let file = Path::new("/usr/share/zoneinfo").join(&zone);
+    if file.is_file() {
+        let _ = fs::remove_file("/etc/localtime");
+        let _ = std::os::unix::fs::symlink(&file, "/etc/localtime");
+        let _ = fs::write("/etc/timezone", format!("{zone}\n"));
+        std::env::set_var("TZ", &zone);
+        println!("[winos-init] Часовой пояс: {zone}");
+    } else {
+        eprintln!("[winos-init] Нет данных часового пояса {zone}");
     }
 }
 
