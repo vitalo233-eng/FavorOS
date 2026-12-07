@@ -46,7 +46,7 @@ cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" \
     -p winos-exec -p winos-init -p winos-firewall -p wili-comp
 COMP_BIN="${ROOT_DIR}/target/release/wili-comp"
 # New WiLi apps (Slint): Settings, Firewall, App Store, installer.
-WILI_APPS=(wili-settings wili-osk wili-monitor wili-firewall wili-store wili-files wili-viewer wili-text wili-calc wili-help wili-portal wili-notifyd wili-install wili-terminal)
+WILI_APPS=(wili-settings wili-osk wili-clip wili-monitor wili-firewall wili-store wili-files wili-viewer wili-text wili-calc wili-help wili-portal wili-notifyd wili-install wili-terminal)
 cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" $(printf -- '-p %s ' "${WILI_APPS[@]}") \
     || echo "  ! some WiLi apps did not build"
 WILI_APP_BINS=()
@@ -330,6 +330,11 @@ done
 # Fonts, Fontconfig & XKB Compose locales (required by WiLi apps, WezTerm & xkbcommon)
 if [[ -d /usr/share/fonts/truetype/dejavu ]]; then
     cp -a /usr/share/fonts/truetype/dejavu/*.ttf "${ROOTFS_DIR}/usr/share/fonts/truetype/dejavu/"
+fi
+# Colour emoji for apps and terminals (the emoji panel ships its own sprites).
+if [[ -f /usr/share/fonts/truetype/noto/NotoColorEmoji.ttf ]]; then
+    mkdir -p "${ROOTFS_DIR}/usr/share/fonts/truetype/noto"
+    cp -a /usr/share/fonts/truetype/noto/NotoColorEmoji.ttf "${ROOTFS_DIR}/usr/share/fonts/truetype/noto/"
 fi
 if [[ -d "${EXTRA_DRIVERS}/usr/share/fonts/truetype/jetbrains-mono" ]]; then
     mkdir -p "${ROOTFS_DIR}/usr/share/fonts/truetype/jetbrains-mono"

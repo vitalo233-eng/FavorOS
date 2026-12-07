@@ -38,6 +38,8 @@ pub const ACTIONS: &[(&str, &str, &str)] = &[
     ("magnifier", "Alt+Super+8", "Экранная лупа"),
     ("zoom_in", "Alt+Super+Equal", "Лупа: увеличить"),
     ("zoom_out", "Alt+Super+Minus", "Лупа: уменьшить"),
+    ("clipboard", "Super+V", "История буфера обмена"),
+    ("emoji", "Super+Period", "Эмодзи и символы"),
 ];
 
 /// Hardware keys with fixed meaning (not user-editable).

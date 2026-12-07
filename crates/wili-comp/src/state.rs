@@ -220,6 +220,8 @@ pub struct WiliState<BackendData: Backend + 'static> {
     osk_pid: Option<u32>,
     osk_synced: bool,
     reader_on: bool,
+    /// Clipboard history shared with the capture threads.
+    pub clip_history: crate::clip_history::Shared,
     pub super_tap_pending: Option<u16>,
     pub swipe_gesture: crate::gestures::SwipeGestureState,
     pub active_layout_index: u32,
@@ -284,7 +286,12 @@ delegate_output!(@<BackendData: Backend + 'static> WiliState<BackendData>);
 #[derive(Debug, Clone, Default)]
 pub struct CompositorClipboard {
     pub png: Option<Arc<Vec<u8>>>,
+    /// Text re-offered from the clipboard history / emoji panel.
+    pub text: Option<Arc<String>>,
 }
+
+/// Text MIME types the compositor offers for history entries.
+pub const TEXT_MIMES: [&str; 4] = ["text/plain;charset=utf-8", "text/plain", "UTF8_STRING", "STRING"];
 
 impl<BackendData: Backend> SelectionHandler for WiliState<BackendData> {
     type SelectionUserData = CompositorClipboard;
@@ -293,10 +300,20 @@ impl<BackendData: Backend> SelectionHandler for WiliState<BackendData> {
         &mut self,
         ty: SelectionTarget,
         source: Option<SelectionSource>,
-        _seat: Seat<Self>,
+        seat: Seat<Self>,
     ) {
         if ty == SelectionTarget::Clipboard {
-            let mimes = source.map(|s| s.mime_types()).unwrap_or_default();
+            let mimes = source.as_ref().map(|s| s.mime_types()).unwrap_or_default();
+            // Copy every client selection into the history (Super+V).
+            if source.is_some() {
+                if let Some((mime, kind)) = crate::clip_history::pick_mime(&mimes) {
+                    if let Some(fd) = crate::clip_history::capture(self.clip_history.clone(), kind) {
+                        if let Err(err) = smithay::wayland::selection::data_device::request_data_device_client_selection(&seat, mime, fd) {
+                            tracing::debug!(?err, "Cannot read the selection for clipboard history");
+                        }
+                    }
+                }
+            }
             self.builtin_shell.set_clipboard_mimes(mimes);
         }
     }
@@ -309,7 +326,17 @@ impl<BackendData: Backend> SelectionHandler for WiliState<BackendData> {
         _seat: Seat<Self>,
         user_data: &Self::SelectionUserData,
     ) {
-        if ty != SelectionTarget::Clipboard || mime_type != "image/png" {
+        if ty != SelectionTarget::Clipboard {
+            return;
+        }
+        if let (Some(text), true) = (user_data.text.clone(), TEXT_MIMES.contains(&mime_type.as_str())) {
+            let _ = std::thread::Builder::new().name("wili-clip-send".into()).spawn(move || {
+                let mut file = fs::File::from(fd);
+                let _ = file.write_all(text.as_bytes());
+            });
+            return;
+        }
+        if mime_type != "image/png" {
             return;
         }
         let Some(bytes) = user_data.png.clone() else {
@@ -828,6 +855,10 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             osk_pid: None,
             osk_synced: false,
             reader_on: false,
+            clip_history: {
+                let (run, pinned) = crate::clip_history::ClipHistory::default_dirs();
+                Arc::new(std::sync::Mutex::new(crate::clip_history::ClipHistory::new(run, pinned)))
+            },
             super_tap_pending: None,
             swipe_gesture: crate::gestures::SwipeGestureState::default(),
             active_layout_index: 0,
@@ -1745,6 +1776,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
         let payload = CompositorClipboard {
             png: Some(Arc::new(bytes)),
+            text: None,
         };
         set_data_device_selection(
             &self.display_handle,
@@ -1755,6 +1787,50 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         self.builtin_shell
             .set_clipboard_mimes(vec!["image/png".to_string()]);
         let _ = self.display_handle.flush_clients();
+    }
+
+    /// Offers `text` as the clipboard selection, owned by the compositor.
+    pub fn copy_text_to_clipboard(&mut self, text: String) {
+        let payload = CompositorClipboard { png: None, text: Some(Arc::new(text)) };
+        set_data_device_selection(&self.display_handle, &self.seat, TEXT_MIMES.iter().map(|s| s.to_string()).collect(), payload);
+        self.builtin_shell.set_clipboard_mimes(TEXT_MIMES.iter().map(|s| s.to_string()).collect());
+        let _ = self.display_handle.flush_clients();
+    }
+
+    /// Clipboard panel: makes history entry `id` the clipboard and pastes it into the focused
+    /// window once the panel has closed.
+    pub fn paste_clip_entry(&mut self, id: u64) -> Result<(), String> {
+        let (kind, bytes) = self.clip_history.lock().ok().and_then(|h| h.content(id)).ok_or("no such entry")?;
+        match kind {
+            crate::clip_history::Kind::Text => self.copy_text_to_clipboard(String::from_utf8_lossy(&bytes).into_owned()),
+            crate::clip_history::Kind::Image => self.copy_png_bytes_to_clipboard(bytes),
+        }
+        self.schedule_paste();
+        Ok(())
+    }
+
+    /// Emoji/symbol panel: types `text` through the clipboard.
+    pub fn paste_text(&mut self, text: String) {
+        self.copy_text_to_clipboard(text);
+        self.schedule_paste();
+    }
+
+    /// Presses Ctrl+V (Ctrl+Shift+V in terminals) in the focused window shortly after the
+    /// panel closed and focus went back.
+    fn schedule_paste(&mut self) {
+        let timer = Timer::from_duration(Duration::from_millis(220));
+        let _ = self.handle.insert_source(timer, |_, _, data| {
+            let terminal = data
+                .wm
+                .active_window_id
+                .and_then(|id| data.wm.window_by_id(id))
+                .map(|w| w.window.app_id_and_title().0)
+                .is_some_and(|a| ["wili-terminal", "org.wezfurlong.wezterm", "foot", "kitty", "Alacritty", "org.gnome.Console"].iter().any(|t| a.contains(t)));
+            // evdev: Ctrl 29, Shift 42, V 47.
+            let mods: &[u32] = if terminal { &[29, 42] } else { &[29] };
+            data.inject_chord(47, mods);
+            TimeoutAction::Drop
+        });
     }
 
     /// Reads a PNG file from disk and copies it to the Wayland clipboard as `image/png`.

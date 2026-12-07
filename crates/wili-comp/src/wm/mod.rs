@@ -1731,7 +1731,16 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
     /// Synchronize xdg_toplevel `Activated` state across all windows and update `active_window_id`.
     pub fn wm_set_active_id(&mut self, new_active: Option<u64>) {
         let changed = self.wm.active_window_id != new_active;
+        // Transient panels (clipboard/emoji) close as soon as they lose focus, like Win+V.
+        let close_panel = self
+            .wm
+            .active_window_id
+            .filter(|old| changed && Some(*old) != new_active)
+            .filter(|old| self.wm.window_by_id(*old).is_some_and(|w| w.window.app_id_and_title().0 == "wili-clip"));
         self.wm.active_window_id = new_active;
+        if let Some(id) = close_panel {
+            let _ = self.wm_close_window(id);
+        }
         for win in &self.wm.windows {
             let activated = Some(win.id) == new_active;
             win.window.set_activate(activated);

@@ -1,0 +1,318 @@
+// WiLi clipboard history and emoji panel (Super+V / Super+.): a frameless frosted card that
+// closes when it loses focus; picking an item pastes it into the window underneath.
+import { Theme, Icons, SearchField, IconButton } from "@wili";
+export { Theme }
+
+export struct ClipItem {
+    id: int,
+    text: string,
+    is-image: bool,
+    image: image,
+    pinned: bool,
+}
+
+export struct EmojiItem {
+    index: int,   // sprite index in the atlas
+    text: string,
+}
+
+component Tab inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected;
+    callback clicked();
+    height: 34px;
+    border-radius: 10px;
+    background: selected ? Theme.accent-soft : ta.has-hover ? Theme.surface-hover : transparent;
+    animate background { duration: Theme.fast; }
+    Text {
+        text: root.label;
+        font-size: Theme.font-m;
+        font-weight: root.selected ? 650 : 500;
+        color: root.selected ? Theme.accent : Theme.text-dim;
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Sprite inherits Image {
+    in property <int> index;
+    source: @image-url("emoji-atlas.png");
+    source-clip-x: Math.mod(index, 20) * 64;
+    source-clip-y: Math.floor(index / 20) * 64;
+    source-clip-width: 64;
+    source-clip-height: 64;
+    image-rendering: smooth;
+}
+
+component EmojiCell inherits Rectangle {
+    in property <EmojiItem> item;
+    in property <bool> current;
+    callback picked();
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    background: ta.pressed ? Theme.surface-press : ta.has-hover || current ? Theme.surface-hover : transparent;
+    animate background { duration: 90ms; }
+    Sprite {
+        index: root.item.index;
+        width: ta.has-hover ? 34px : 28px;
+        height: self.width;
+        animate width { duration: 140ms; easing: ease-out-back; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.picked(); } }
+}
+
+component ClipCard inherits Rectangle {
+    in property <ClipItem> item;
+    in property <bool> current;
+    callback picked();
+    callback pin();
+    callback remove();
+    height: item.is-image ? 120px : max(54px, min(96px, txt.preferred-height + 22px));
+    border-radius: 14px;
+    background: ta.pressed ? Theme.surface-press : (ta.has-hover || current) ? Theme.surface-hover : Theme.surface-2;
+    border-width: current ? 2px : 1px;
+    border-color: current ? Theme.accent : Theme.border;
+    animate background, border-color { duration: Theme.fast; }
+    clip: true;
+
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.picked(); } }
+
+    txt := Text {
+        visible: !root.item.is-image;
+        x: 14px;
+        y: 11px;
+        width: parent.width - 28px - (ta.has-hover || item.pinned ? 64px : 0px);
+        height: parent.height - 22px;
+        text: root.item.text;
+        font-size: Theme.font-m;
+        color: Theme.text;
+        wrap: word-wrap;
+        overflow: elide;
+        vertical-alignment: top;
+    }
+    if item.is-image: Image {
+        x: 10px;
+        y: 10px;
+        width: parent.width - 20px;
+        height: parent.height - 20px;
+        source: root.item.image;
+        image-fit: contain;
+        horizontal-alignment: left;
+    }
+    HorizontalLayout {
+        x: parent.width - self.preferred-width - 6px;
+        y: 6px;
+        height: 30px;
+        spacing: 2px;
+        visible: ta.has-hover || root.item.pinned;
+        IconButton {
+            size: 28px;
+            icon: root.item.pinned ? Icons.unpin : Icons.pin;
+            active: root.item.pinned;
+            clicked => { root.pin(); }
+        }
+        IconButton { size: 28px; icon: Icons.trash; clicked => { root.remove(); } }
+    }
+}
+
+export component ClipPanel inherits Window {
+    in-out property <int> tab;                 // 0 clipboard, 1 emoji, 2 symbols
+    in property <[ClipItem]> clips;
+    in property <[EmojiItem]> emoji;
+    in property <[EmojiItem]> recent;
+    in property <[string]> symbols;
+    in property <[string]> categories: ["😀", "👋", "🐱", "🍕", "⚽", "🚗", "💡", "❤️", "🏁"];
+    in property <[int]> category-icons: [0, 87, 140, 211, 269, 301, 333, 365, 383];
+    in-out property <int> category: -1;
+    in-out property <string> query;
+    in-out property <int> current: 0;
+    callback paste-clip(int);
+    callback pin-clip(int);
+    callback remove-clip(int);
+    callback clear-clips();
+    callback type-text(string);
+    callback search(string);
+    callback pick-category(int);
+    callback close-panel();
+
+    title: @tr("Clipboard and emoji");
+    no-frame: true;
+    background: transparent;
+    width: 400px;
+    height: 500px;
+
+    forward-focus: keys;
+
+    keys := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { root.close-panel(); return accept; }
+            if root.tab == 0 {
+                if e.text == Key.DownArrow { root.current = Math.min(root.current + 1, root.clips.length - 1); return accept; }
+                if e.text == Key.UpArrow { root.current = Math.max(root.current - 1, 0); return accept; }
+                if e.text == Key.Return && root.clips.length > 0 { root.paste-clip(root.clips[root.current].id); return accept; }
+                if e.text == Key.Delete && root.clips.length > 0 { root.remove-clip(root.clips[root.current].id); return accept; }
+            }
+            reject
+        }
+        // Shadowed frosted card (the window itself is transparent).
+        // The compositor rounds the window and draws its shadow.
+        card := Rectangle {
+            background: Theme.dark ? #111A30 : #FFFFFF;
+            clip: true;
+
+            // Accent glow in the corner.
+            Rectangle {
+                x: parent.width - 180px;
+                y: -120px;
+                width: 260px;
+                height: 220px;
+                border-radius: 130px;
+                background: @radial-gradient(circle, Theme.accent.transparentize(0.82) 0%, Theme.accent.transparentize(1) 70%);
+            }
+
+            VerticalLayout {
+                padding: 12px;
+                spacing: 10px;
+
+                HorizontalLayout {
+                    spacing: 4px;
+                    Tab { label: @tr("Clipboard"); selected: root.tab == 0; clicked => { root.tab = 0; root.current = 0; keys.focus(); } }
+                    Tab { label: "😀 " + @tr("Emoji"); selected: root.tab == 1; clicked => { root.tab = 1; root.current = 0; } }
+                    Tab { label: "Ω " + @tr("Symbols"); selected: root.tab == 2; clicked => { root.tab = 2; root.current = 0; keys.focus(); } }
+                }
+
+                // ---------------- Clipboard ----------------
+                if root.tab == 0: VerticalLayout {
+                    spacing: 8px;
+                    HorizontalLayout {
+                        padding-left: 4px;
+                        Text {
+                            text: @tr("Clipboard history");
+                            font-size: Theme.font-m + 1px;
+                            font-weight: 650;
+                            color: Theme.text;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                        if root.clips.length > 0: Rectangle {
+                            width: clear-t.preferred-width + 20px;
+                            height: 28px;
+                            border-radius: 8px;
+                            background: clear-ta.has-hover ? Theme.surface-hover : transparent;
+                            clear-t := Text { text: @tr("Clear all"); color: Theme.accent; font-size: Theme.font-s + 1px; }
+                            clear-ta := TouchArea { mouse-cursor: pointer; clicked => { root.clear-clips(); } }
+                        }
+                    }
+                    if root.clips.length == 0: VerticalLayout {
+                        alignment: center;
+                        spacing: 10px;
+                        vertical-stretch: 1;
+                        Rectangle {
+                            height: 72px;
+                            Rectangle {
+                                width: 72px;
+                                height: 72px;
+                                border-radius: 24px;
+                                background: Theme.accent-soft;
+                                Image { source: Icons.paste; width: 34px; height: 34px; colorize: Theme.accent; }
+                            }
+                        }
+                        Text { text: @tr("Nothing here yet"); font-size: Theme.font-l; font-weight: 600; color: Theme.text; horizontal-alignment: center; }
+                        Text {
+                            text: @tr("Copy text or a picture — it will show up here so you can paste it again later.");
+                            font-size: Theme.font-m;
+                            color: Theme.text-dim;
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                        }
+                    }
+                    if root.clips.length > 0: Flickable {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            spacing: 8px;
+                            for c[i] in root.clips: ClipCard {
+                                item: c;
+                                current: i == root.current;
+                                picked => { root.paste-clip(c.id); }
+                                pin => { root.pin-clip(c.id); }
+                                remove => { root.remove-clip(c.id); }
+                            }
+                        }
+                    }
+                }
+
+                // ---------------- Emoji ----------------
+                if root.tab == 1: VerticalLayout {
+                    spacing: 8px;
+                    search-field := SearchField {
+                        init => { self.focus-input(); }
+                        placeholder: @tr("Search emoji");
+                        text <=> root.query;
+                        edited(t) => { root.current = 0; root.search(t); }
+                        accepted => { if root.emoji.length > 0 { root.type-text(root.emoji[root.current].text); } }
+                    }
+                    if root.query == "": HorizontalLayout {
+                        spacing: 2px;
+                        for ic[i] in root.category-icons: Rectangle {
+                            height: 34px;
+                            border-radius: 9px;
+                            background: root.category == i ? Theme.accent-soft : cta.has-hover ? Theme.surface-hover : transparent;
+                            Sprite { index: ic; width: 22px; height: 22px; }
+                            cta := TouchArea { clicked => { root.category = root.category == i ? -1 : i; root.current = 0; root.pick-category(root.category); } }
+                        }
+                    }
+                    if root.query == "" && root.category < 0 && root.recent.length > 0: VerticalLayout {
+                        spacing: 4px;
+                        Text { text: @tr("Recently used"); font-size: Theme.font-s; color: Theme.text-faint; }
+                        HorizontalLayout {
+                            alignment: start;
+                            for r in root.recent: EmojiCell { item: r; picked => { root.type-text(r.text); } }
+                        }
+                    }
+                    Flickable {
+                        vertical-stretch: 1;
+                        content-height: Math.ceil(root.emoji.length / 8) * 44px;
+                        for e[i] in root.emoji: EmojiCell {
+                            x: Math.mod(i, 8) * 46px;
+                            y: Math.floor(i / 8) * 44px;
+                            item: e;
+                            current: i == root.current;
+                            picked => { root.type-text(e.text); }
+                        }
+                    }
+                    if root.emoji.length == 0: Text {
+                        text: @tr("No emoji found");
+                        color: Theme.text-dim;
+                        horizontal-alignment: center;
+                    }
+                }
+
+                // ---------------- Symbols ----------------
+                if root.tab == 2: Flickable {
+                    vertical-stretch: 1;
+                    content-height: Math.ceil(root.symbols.length / 8) * 44px;
+                    for s[i] in root.symbols: Rectangle {
+                        x: Math.mod(i, 8) * 46px;
+                        y: Math.floor(i / 8) * 44px;
+                        width: 44px;
+                        height: 44px;
+                        border-radius: 10px;
+                        background: sta.pressed ? Theme.surface-press : sta.has-hover || i == root.current ? Theme.surface-hover : transparent;
+                        Text { text: s; font-size: 20px; color: Theme.text; }
+                        sta := TouchArea { mouse-cursor: pointer; clicked => { root.type-text(s); } }
+                    }
+                }
+
+                HorizontalLayout {
+                    Text {
+                        text: root.tab == 0 ? @tr("↑↓ choose · Enter paste · Esc close") : @tr("Click to insert · Esc close");
+                        font-size: Theme.font-s;
+                        color: Theme.text-faint;
+                        horizontal-alignment: center;
+                    }
+                }
+            }
+        }
+
+    }
+}

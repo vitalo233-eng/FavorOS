@@ -7270,6 +7270,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "wili-clip"
+version = "0.1.0"
+dependencies = [
+ "slint",
+ "slint-build",
+ "wili-config",
+ "wili-ui",
+]
+
+[[package]]
 name = "wili-comp"
 version = "0.1.0"
 dependencies = [
@@ -7279,6 +7289,7 @@ dependencies = [
  "profiling",
  "smithay",
  "smithay-drm-extras",
+ "tempfile",
  "thiserror 1.0.69",
  "tracing",
  "tracing-subscriber",
@@ -7386,6 +7397,19 @@ name = "wili-notifyd"
 version = "0.1.0"
 dependencies = [
  "zbus",
+]
+
+[[package]]
+name = "wili-osk"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "slint",
+ "slint-build",
+ "smithay-client-toolkit 0.19.2",
+ "wayland-client",
+ "wili-config",
+ "wili-ui",
 ]
 
 [[package]]

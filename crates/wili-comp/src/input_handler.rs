@@ -225,6 +225,30 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 self.wm_toggle_show_desktop();
             }
 
+            KeyAction::ClipPanel(emoji) => {
+                // A second press closes the open panel (toggle, like Win+V).
+                let open: Vec<u64> = self
+                    .wm
+                    .windows
+                    .iter()
+                    .filter(|w| w.window.app_id_and_title().0 == "wili-clip")
+                    .map(|w| w.id)
+                    .collect();
+                if !open.is_empty() {
+                    for id in open {
+                        let _ = self.wm_close_window(id);
+                    }
+                    return;
+                }
+                let _ = Command::new("wili-clip")
+                    .arg(if emoji { "--emoji" } else { "--clipboard" })
+                    .env("WAYLAND_DISPLAY", &self.socket_name)
+                    .env("XDG_SESSION_TYPE", "wayland")
+                    .stdin(Stdio::null())
+                    .spawn()
+                    .map(|c| self.track_child(c));
+            }
+
             KeyAction::Magnifier(cmd) => {
                 self.wm.magnifier.center = self.pointer.current_location();
                 self.wm.magnifier_command(cmd);
@@ -2305,6 +2329,8 @@ enum KeyAction {
     WmCycleFocus { backward: bool },
     WmShowDesktop,
     Magnifier(crate::wm::MagnifierCommand),
+    /// Clipboard history (`false`) or emoji (`true`) panel.
+    ClipPanel(bool),
     LayoutNext,
     ScreenshotUi,
     ScreenshotFull,
@@ -2419,6 +2445,8 @@ fn lookup_wm_shortcut(
         "switch_window" => Some(KeyAction::WmCycleFocus { backward: false }),
         "desktop" => Some(KeyAction::WmShowDesktop),
         "magnifier" => Some(KeyAction::Magnifier(crate::wm::MagnifierCommand::Toggle)),
+        "clipboard" => Some(KeyAction::ClipPanel(false)),
+        "emoji" => Some(KeyAction::ClipPanel(true)),
         "zoom_in" => Some(KeyAction::Magnifier(crate::wm::MagnifierCommand::ZoomIn)),
         "zoom_out" => Some(KeyAction::Magnifier(crate::wm::MagnifierCommand::ZoomOut)),
         "layout_next" => Some(KeyAction::LayoutNext),

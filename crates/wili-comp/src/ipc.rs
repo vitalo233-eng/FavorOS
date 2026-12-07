@@ -62,6 +62,17 @@ pub enum IpcCommand {
     /// `key <evdev code> [shift] [ctrl] [alt] [super] [altgr]` — types one chord into the focused
     /// window (on-screen keyboard).
     Key(u32, Vec<u32>),
+    /// `clipboard paste|delete|pin <id>`, `clipboard clear`, `clipboard type <text>`.
+    Clipboard(ClipCommand),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ClipCommand {
+    Paste(u64),
+    Delete(u64),
+    Pin(u64),
+    Clear,
+    Type(String),
 }
 
 /// evdev codes of the modifiers accepted by `key`.
@@ -179,6 +190,21 @@ pub fn parse_command(line: &str) -> Result<IpcCommand, String> {
             } else {
                 Ok(IpcCommand::Exec(rest.to_string()))
             }
+        }
+        "clipboard" => {
+            let (sub, arg) = match rest.find(char::is_whitespace) {
+                Some(i) => (&rest[..i], rest[i..].trim_start()),
+                None => (rest, ""),
+            };
+            let id = || arg.trim().parse::<u64>().map_err(|_| "usage: clipboard paste|delete|pin <id>".to_string());
+            Ok(IpcCommand::Clipboard(match sub {
+                "paste" => ClipCommand::Paste(id()?),
+                "delete" => ClipCommand::Delete(id()?),
+                "pin" => ClipCommand::Pin(id()?),
+                "clear" => ClipCommand::Clear,
+                "type" if !arg.is_empty() => ClipCommand::Type(arg.to_string()),
+                _ => return Err("usage: clipboard paste|delete|pin <id> | clear | type <text>".to_string()),
+            }))
         }
         "key" => {
             let mut parts = rest.split_whitespace();
@@ -795,6 +821,34 @@ fn dispatch_line<BackendData: Backend + 'static>(
                 Err(err) => format!("error: {err}"),
             },
         }),
+        IpcCommand::Clipboard(c) => Some(match c {
+            ClipCommand::Paste(id) => match state.paste_clip_entry(id) {
+                Ok(()) => "ok".to_string(),
+                Err(e) => format!("err {e}"),
+            },
+            ClipCommand::Type(text) => {
+                state.paste_text(text);
+                "ok".to_string()
+            }
+            ClipCommand::Delete(id) => {
+                if let Ok(mut h) = state.clip_history.lock() {
+                    h.remove(id);
+                }
+                "ok".to_string()
+            }
+            ClipCommand::Pin(id) => {
+                if let Ok(mut h) = state.clip_history.lock() {
+                    h.toggle_pin(id);
+                }
+                "ok".to_string()
+            }
+            ClipCommand::Clear => {
+                if let Ok(mut h) = state.clip_history.lock() {
+                    h.clear();
+                }
+                "ok".to_string()
+            }
+        }),
         IpcCommand::Key(code, mods) => {
             state.inject_chord(code, &mods);
             Some("ok".to_string())
@@ -1055,6 +1109,9 @@ mod tests {
         assert_eq!(parse_command("key 30 shift ctrl"), Ok(IpcCommand::Key(30, vec![42, 29])));
         assert!(parse_command("key 30 hyper").is_err());
         assert!(parse_command("key").is_err());
+        assert_eq!(parse_command("clipboard paste 7"), Ok(IpcCommand::Clipboard(ClipCommand::Paste(7))));
+        assert_eq!(parse_command("clipboard type 😀 hi"), Ok(IpcCommand::Clipboard(ClipCommand::Type("😀 hi".into()))));
+        assert!(parse_command("clipboard paste x").is_err());
         assert_eq!(parse_command("subscribe"), Ok(IpcCommand::Subscribe));
         assert_eq!(parse_command("output-confirm"), Ok(IpcCommand::OutputConfirm));
         assert_eq!(parse_command("output-revert"), Ok(IpcCommand::OutputRevert));
