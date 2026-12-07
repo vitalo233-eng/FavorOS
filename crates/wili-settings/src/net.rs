@@ -58,8 +58,29 @@ fn refresh(ui: &SettingsWindow) {
     });
 }
 
+fn saved_list() -> Vec<String> {
+    wireless::saved_networks(&std::fs::read_to_string("/var/lib/winos/wpa_supplicant.conf").unwrap_or_default())
+}
+
+fn refresh_saved(ui: &SettingsWindow) {
+    let v: Vec<SharedString> = saved_list().into_iter().map(SharedString::from).collect();
+    ui.set_wifi_saved(slint::ModelRc::new(slint::VecModel::from(v)));
+}
+
 pub fn wire(ui: &SettingsWindow) {
     refresh(ui);
+    refresh_saved(ui);
+    ui.on_wifi_is_saved(|s| saved_list().iter().any(|x| x == s.as_str()));
+    ui.on_wifi_forget({
+        let weak = ui.as_weak();
+        move |ssid| {
+            let Some(ui) = weak.upgrade() else { return };
+            if let Err(e) = wireless::forget_wifi_network(&ssid) {
+                ui.set_wifi_message(e.into());
+            }
+            refresh_saved(&ui);
+        }
+    });
     ui.on_wifi_scan({
         let weak = ui.as_weak();
         move || {
@@ -83,6 +104,7 @@ pub fn wire(ui: &SettingsWindow) {
                         ui.set_wifi_password(SharedString::new());
                         ui.set_wifi_message(msg.into());
                         refresh(ui);
+                        refresh_saved(ui);
                     }
                     Err(e) => ui.set_wifi_message(e.into()),
                 }

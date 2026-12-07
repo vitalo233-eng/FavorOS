@@ -176,10 +176,12 @@ pub fn connect_wifi_network(ssid: &str, password: &str) -> Result<String, String
     let _ = Command::new("rfkill").args(["unblock", "wifi"]).status();
     let _ = Command::new("ip").args(["link", "set", &iface, "up"]).status();
 
-    // Persist credentials on /var/lib/winos/wpa_supplicant.conf so auto-connect survives reboot!
+    // Persist credentials in /var/lib/winos/wpa_supplicant.conf; other saved networks stay,
+    // the new one gets the highest priority.
     let _ = fs::create_dir_all("/var/lib/winos");
     let conf_path = "/var/lib/winos/wpa_supplicant.conf";
-    let conf = build_wpa_supplicant_conf(ssid, password);
+    let old = fs::read_to_string(conf_path).unwrap_or_default();
+    let conf = upsert_network(&old, ssid, password);
     fs::write(conf_path, conf)
         .map_err(|e| format!("Не удалось записать {conf_path}: {e}"))?;
 
@@ -219,15 +221,111 @@ pub fn connect_wifi_network(ssid: &str, password: &str) -> Result<String, String
         ));
     }
 
-    // Acquire IP + DNS via DHCP
+    // Acquire IP + DNS via DHCP. The client stays in the background (-b) and renews the
+    // lease; the old `-q` quit right after the first lease, so the network dropped later.
     if Path::new("/bin/udhcpc").exists() && Path::new("/etc/udhcpc.script").exists() {
+        let pid = format!("/run/udhcpc.{iface}.pid");
+        if let Ok(p) = fs::read_to_string(&pid) {
+            let _ = Command::new("kill").arg(p.trim()).status();
+        }
         let _ = Command::new("/bin/udhcpc")
-            .args(["-i", &iface, "-n", "-q", "-t", "6", "-s", "/etc/udhcpc.script"])
+            .args(["-i", &iface, "-b", "-t", "6", "-p", &pid, "-s", "/etc/udhcpc.script"])
             .output();
+        for _ in 0..12 {
+            if query_iface_ipv4(&iface).is_some() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(500));
+        }
     }
 
     let ip = query_iface_ipv4(&iface).unwrap_or_else(|| "DHCP...".to_string());
     Ok(format!("Подключено к Wi-Fi «{ssid}» ({iface}: {ip})"))
+}
+
+/// Saved networks in a wpa_supplicant config, in file order.
+pub fn saved_networks(conf: &str) -> Vec<String> {
+    network_blocks(conf).into_iter().filter_map(|b| block_ssid(&b)).collect()
+}
+
+fn network_blocks(conf: &str) -> Vec<String> {
+    let mut v = Vec::new();
+    let mut cur: Option<String> = None;
+    for line in conf.lines() {
+        let t = line.trim();
+        if t.starts_with("network={") {
+            cur = Some(String::new());
+        } else if t == "}" {
+            if let Some(b) = cur.take() {
+                v.push(b);
+            }
+        } else if let Some(b) = cur.as_mut() {
+            b.push_str(t);
+            b.push('\n');
+        }
+    }
+    v
+}
+
+fn block_ssid(block: &str) -> Option<String> {
+    block.lines().find_map(|l| l.strip_prefix("ssid=\"").and_then(|r| r.strip_suffix('"'))).map(|s| s.replace("\\\"", "\"").replace("\\\\", "\\"))
+}
+
+fn network_body(ssid: &str, password: &str, priority: u32) -> String {
+    let esc_ssid = ssid.replace('\\', "\\\\").replace('"', "\\\"");
+    if password.is_empty() {
+        format!("    ssid=\"{esc_ssid}\"\n    key_mgmt=NONE\n    priority={priority}\n")
+    } else {
+        let esc_psk = password.replace('\\', "\\\\").replace('"', "\\\"");
+        format!("    ssid=\"{esc_ssid}\"\n    psk=\"{esc_psk}\"\n    key_mgmt=WPA-PSK SAE\n    ieee80211w=1\n    priority={priority}\n")
+    }
+}
+
+fn render_conf(blocks: &[String]) -> String {
+    let mut s = String::from("ctrl_interface=/run/wpa_supplicant\nupdate_config=1\nsae_pwe=2\n");
+    for b in blocks {
+        s.push_str("\nnetwork={\n");
+        for l in b.lines() {
+            s.push_str("    ");
+            s.push_str(l.trim());
+            s.push('\n');
+        }
+        s.push_str("}\n");
+    }
+    s
+}
+
+/// Adds or replaces `ssid` and makes it the preferred network (highest priority).
+pub fn upsert_network(conf: &str, ssid: &str, password: &str) -> String {
+    // Reconnecting to a saved secured network without typing the password keeps its key.
+    let saved_psk = network_blocks(conf)
+        .into_iter()
+        .find(|b| block_ssid(b).as_deref() == Some(ssid))
+        .and_then(|b| b.lines().find_map(|l| l.strip_prefix("psk=\"").and_then(|r| r.strip_suffix('"')).map(|p| p.replace("\\\"", "\"").replace("\\\\", "\\"))));
+    let password = if password.is_empty() { saved_psk.as_deref().unwrap_or("") } else { password };
+    let mut blocks: Vec<String> = network_blocks(conf).into_iter().filter(|b| block_ssid(b).as_deref() != Some(ssid)).collect();
+    let top = blocks
+        .iter()
+        .filter_map(|b| b.lines().find_map(|l| l.strip_prefix("priority=")).and_then(|p| p.trim().parse::<u32>().ok()))
+        .max()
+        .unwrap_or(0);
+    blocks.push(network_body(ssid, password, top + 1));
+    render_conf(&blocks)
+}
+
+/// Removes a saved network («Forget»).
+pub fn forget_network(conf: &str, ssid: &str) -> String {
+    let blocks: Vec<String> = network_blocks(conf).into_iter().filter(|b| block_ssid(b).as_deref() != Some(ssid)).collect();
+    render_conf(&blocks)
+}
+
+/// Forgets a network in the system config and tells a running wpa_supplicant.
+pub fn forget_wifi_network(ssid: &str) -> Result<(), String> {
+    let conf_path = "/var/lib/winos/wpa_supplicant.conf";
+    let old = fs::read_to_string(conf_path).unwrap_or_default();
+    fs::write(conf_path, forget_network(&old, ssid)).map_err(|e| e.to_string())?;
+    let _ = Command::new("wpa_cli").args(["-p", "/run/wpa_supplicant", "reconfigure"]).output();
+    Ok(())
 }
 
 pub fn build_wpa_supplicant_conf(ssid: &str, password: &str) -> String {
@@ -492,5 +590,26 @@ BSS aa:bb:cc:dd:ee:02(on wlan0)
         let conf = build_wpa_supplicant_conf("My\"WiFi", "Pass\\123");
         assert!(conf.contains("ssid=\"My\\\"WiFi\""));
         assert!(conf.contains("psk=\"Pass\\\\123\""));
+    }
+}
+
+#[cfg(test)]
+mod saved_tests {
+    use super::*;
+
+    #[test]
+    fn several_networks_are_kept() {
+        let c = upsert_network("", "Home", "secret1");
+        let c = upsert_network(&c, "Office \"5G\"", "p@ss");
+        let c = upsert_network(&c, "Cafe", "");
+        assert_eq!(saved_networks(&c), vec!["Home", "Office \"5G\"", "Cafe"]);
+        let c = upsert_network(&c, "Home", "new");
+        assert_eq!(saved_networks(&c), vec!["Office \"5G\"", "Cafe", "Home"]);
+        assert!(c.contains("psk=\"new\"") && !c.contains("secret1"));
+        assert!(c.contains("priority=4"), "{c}");
+        let c2 = upsert_network(&c, "Office \"5G\"", "");
+        assert!(c2.contains("psk=\"p@ss\""), "saved key reused: {c2}");
+        let c = forget_network(&c, "Cafe");
+        assert_eq!(saved_networks(&c), vec!["Office \"5G\"", "Home"]);
     }
 }

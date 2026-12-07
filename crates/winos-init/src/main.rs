@@ -1242,7 +1242,7 @@ fn bring_up_network() {
                     .status();
                 if Path::new("/bin/udhcpc").exists() && Path::new("/etc/udhcpc.script").exists() {
                     let _ = Command::new("/bin/udhcpc")
-                        .args(["-i", &iface, "-b", "-q", "-s", "/etc/udhcpc.script"])
+                        .args(["-i", &iface, "-b", "-s", "/etc/udhcpc.script"])
                         .stdout(Stdio::null())
                         .stderr(Stdio::null())
                         .spawn();
@@ -1251,7 +1251,7 @@ fn bring_up_network() {
             }
         } else if Path::new("/bin/udhcpc").exists() && Path::new("/etc/udhcpc.script").exists() {
             let _ = Command::new("/bin/udhcpc")
-                .args(["-i", &iface, "-n", "-q", "-s", "/etc/udhcpc.script"])
+                .args(["-i", &iface, "-b", "-s", "/etc/udhcpc.script"])
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
                 .spawn();
