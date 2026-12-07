@@ -48,7 +48,10 @@ use crate::{
     drawing::PointerElement,
     frame_stats::BackendKind,
     remote::RemoteCapturePlan,
-    render::{fulfill_screencopies, output_elements, render_output, CustomRenderElements},
+    render::{
+        fulfill_screencopies, output_elements, prepare_window_snapshots, render_output,
+        CustomRenderElements,
+    },
     screenshot::{capture_output_to_targets, ScreenshotRenderer},
     state::{take_presentation_feedback, Backend, WiliState},
     supervisor::{spawn_client_supervisor, spawn_installer_supervisor},
@@ -422,6 +425,12 @@ fn render_winit(state: &mut WiliState<WinitData>, output: &Output) {
             .map(|mode| output.current_transform().transform_size(mode.size))
             .unwrap_or_default();
         let output_name = output.name();
+        prepare_window_snapshots(
+            state.backend_data.backend.renderer(),
+            &mut state.wm,
+            &mut state.shader_cache,
+            scale,
+        );
         state.background.prepare_render(
             state.backend_data.backend.renderer(),
             &mut state.shader_cache,

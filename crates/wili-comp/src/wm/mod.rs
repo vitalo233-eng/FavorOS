@@ -25,7 +25,7 @@ use wili_input::{InputConfig, Shortcuts};
 use crate::{
     anim::{
         evaluate_close_transform, Easing, Spring1D, SpringParams, SpringRect, Tween, WindowAnim,
-        WindowVisualTransform, WINDOW_OPEN_CLOSE_DURATION,
+        WindowVisualTransform, WINDOW_CLOSE_DURATION,
     },
     decorations::HEADER_BAR_HEIGHT,
     focus::PointerFocusTarget,
@@ -55,6 +55,9 @@ pub struct WmWindow {
     pub snap_state: WindowSnapState,
     pub saved_floating_geo: Option<Rectangle<i32, Logical>>,
     pub anim: Option<WindowAnim>,
+    pub needs_snapshot: bool,
+    pub snapshot_bake_rounded: bool,
+    pub pending_close_snapshot: bool,
     pub content_type: ContentTypeHint,
     pub demands_attention: bool,
     pub is_modal: bool,
@@ -70,9 +73,10 @@ impl WmWindow {
 
     pub fn visual_transform(&self) -> WindowVisualTransform {
         let base = self.frame_rect();
+        let maximized = self.snap_state == WindowSnapState::Maximized;
         match &self.anim {
-            Some(anim) => anim.evaluate(base),
-            None => WindowVisualTransform::identity(base),
+            Some(anim) => anim.evaluate(base, maximized),
+            None => WindowVisualTransform::identity_for_state(base, maximized),
         }
     }
 }
@@ -80,17 +84,36 @@ impl WmWindow {
 /// Snapshot of a window being animated out after it closes.
 #[derive(Debug)]
 pub struct ClosingWindow {
+    pub id: u64,
+    pub window_id: u64,
     pub window: WindowElement,
     pub workspace: u32,
-    pub rect: Rectangle<i32, Logical>,
+    pub start_rect: Rectangle<f64, Logical>,
+    pub start_alpha: f32,
+    pub start_roundness: f32,
     pub tween: Tween,
     pub shadow_id: Id,
+    pub needs_snapshot: bool,
 }
 
 impl ClosingWindow {
     pub fn visual_transform(&self) -> WindowVisualTransform {
-        evaluate_close_transform(self.rect, self.tween.value())
+        evaluate_close_transform(
+            self.start_rect,
+            self.start_alpha,
+            self.start_roundness,
+            self.tween.value(),
+        )
     }
+}
+
+/// Recent application launch from the dock so the new window can grow out of its dock icon.
+#[derive(Debug, Clone)]
+pub struct PendingDockLaunch {
+    pub app_id: String,
+    pub exec_name: String,
+    pub origin: Point<f64, Logical>,
+    pub launched_at: Duration,
 }
 
 /// Animated translucent snap-zone preview shown while dragging a window near screen edges.
@@ -237,6 +260,8 @@ pub struct WmState {
     pub workspaces: WorkspaceManager,
     pub windows: Vec<WmWindow>,
     pub closing: Vec<ClosingWindow>,
+    pub pending_dock_launches: Vec<PendingDockLaunch>,
+    next_closing_id: u64,
     pub active_window_id: Option<u64>,
     pub snap_preview: SnapPreviewState,
     pub region_select: Option<RegionSelectState>,
@@ -281,6 +306,8 @@ impl WmState {
             workspaces,
             windows: Vec::new(),
             closing: Vec::new(),
+            pending_dock_launches: Vec::new(),
+            next_closing_id: 1,
             active_window_id: None,
             snap_preview: SnapPreviewState::new(),
             region_select: None,
@@ -378,12 +405,77 @@ impl WmState {
             || self.windows.iter().any(|w| w.anim.is_some())
     }
 
+    /// True if any window or closing window still needs an offscreen texture snapshot captured.
+    pub fn has_pending_snapshots(&self) -> bool {
+        self.windows.iter().any(|w| w.needs_snapshot)
+            || self.closing.iter().any(|c| c.needs_snapshot)
+    }
+
+    /// Records the dock icon center when an app is launched from the dock so its first window
+    /// opens with a short flight out of that icon.
+    pub fn record_dock_launch(
+        &mut self,
+        app_id: String,
+        exec_name: String,
+        origin: Point<f64, Logical>,
+        now: Duration,
+    ) {
+        self.pending_dock_launches
+            .retain(|l| now.saturating_sub(l.launched_at) < Duration::from_secs(5));
+        self.pending_dock_launches.push(PendingDockLaunch {
+            app_id,
+            exec_name,
+            origin,
+            launched_at: now,
+        });
+    }
+
+    /// Matches and consumes a recent dock launch origin for `win_app_id`.
+    pub fn take_pending_dock_launch(
+        &mut self,
+        win_app_id: &str,
+        now: Duration,
+    ) -> Option<Point<f64, Logical>> {
+        self.pending_dock_launches
+            .retain(|l| now.saturating_sub(l.launched_at) < Duration::from_secs(5));
+        if self.pending_dock_launches.is_empty() {
+            return None;
+        }
+        let needle = win_app_id.to_ascii_lowercase();
+        let needle_tail = needle.rsplit('.').next().unwrap_or("");
+        let idx = if !needle.is_empty() {
+            self.pending_dock_launches.iter().position(|l| {
+                let id_lc = l.app_id.to_ascii_lowercase();
+                let exec_lc = l.exec_name.to_ascii_lowercase();
+                let id_tail = id_lc.rsplit('.').next().unwrap_or("");
+                id_lc == needle
+                    || exec_lc == needle
+                    || (!needle_tail.is_empty() && (id_tail == needle_tail || exec_lc == needle_tail))
+                    || ((needle.contains("wezterm") || needle == "wili-terminal")
+                        && (id_lc == "wili-terminal" || exec_lc.contains("terminal") || exec_lc.contains("wezterm")))
+            })
+        } else {
+            None
+        }
+        .or_else(|| {
+            // If exactly one dock launch happened within the last 2.5 s, match it even when the
+            // client reports an unexpected app_id.
+            (self.pending_dock_launches.len() == 1
+                && now.saturating_sub(self.pending_dock_launches[0].launched_at)
+                    < Duration::from_millis(2500))
+            .then_some(0)
+        })?;
+        Some(self.pending_dock_launches.remove(idx).origin)
+    }
+
     fn finish_all_animations_immediately(&mut self) {
         self.workspaces.cancel_animation();
         self.closing.clear();
         self.snap_preview.alpha.snap_to_target();
         for win in &mut self.windows {
             win.anim = None;
+            win.needs_snapshot = false;
+            win.pending_close_snapshot = false;
         }
         self.last_anim_time = None;
     }
@@ -525,6 +617,34 @@ fn file_stamp(path: &std::path::Path) -> Option<(SystemTime, u64)> {
 /// Non-exclusive work area for an output (respecting layer-shell exclusive zones).
 pub fn output_work_area(space: &Space<WindowElement>, output: &Output) -> Rectangle<i32, Logical> {
     crate::protocols::layer_shell::output_work_area(space, output)
+}
+
+/// Fallback dock icon rectangle on `dock_edge` when the built-in dock layer is unavailable.
+pub fn fallback_dock_icon_rect(
+    output_geo: Rectangle<i32, Logical>,
+    dock_edge: wili_config::DockPosition,
+    icon_size: u32,
+) -> Rectangle<f64, Logical> {
+    let icon = icon_size.clamp(32, 72) as f64;
+    let margin = 26.0;
+    let ox = output_geo.loc.x as f64;
+    let oy = output_geo.loc.y as f64;
+    let ow = output_geo.size.w.max(1) as f64;
+    let oh = output_geo.size.h.max(1) as f64;
+    match dock_edge {
+        wili_config::DockPosition::Bottom => Rectangle::new(
+            Point::from((ox + (ow - icon) * 0.5, (oy + oh - margin - icon).max(oy))),
+            Size::from((icon, icon)),
+        ),
+        wili_config::DockPosition::Left => Rectangle::new(
+            Point::from((ox + margin, oy + (oh - icon) * 0.5)),
+            Size::from((icon, icon)),
+        ),
+        wili_config::DockPosition::Right => Rectangle::new(
+            Point::from(((ox + ow - margin - icon).max(ox), oy + (oh - icon) * 0.5)),
+            Size::from((icon, icon)),
+        ),
+    }
 }
 
 /// Dock target point at the bottom center of the output for minimize/unminimize animations.
@@ -801,6 +921,9 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             snap_state,
             saved_floating_geo: None,
             anim: None,
+            needs_snapshot: false,
+            snapshot_bake_rounded: false,
+            pending_close_snapshot: false,
             content_type: ContentTypeHint::None,
             demands_attention: false,
             is_modal: false,
@@ -902,6 +1025,12 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
             let now: Duration = self.clock.now().into();
             let animate = self.wm.animations_enabled() && !installer_fullscreen;
+            let (win_app_id, _) = window.app_id_and_title();
+            let dock_origin = if animate && parent_rect.is_none() {
+                self.wm.take_pending_dock_launch(&win_app_id, now)
+            } else {
+                None
+            };
 
             if let Some(entry) = self.wm.window_by_id_mut(id) {
                 entry.location = loc;
@@ -910,7 +1039,10 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     entry.snap_state = WindowSnapState::Maximized;
                 }
                 if animate && !entry.minimized && entry.anim.is_none() {
-                    entry.anim = Some(WindowAnim::open(now));
+                    entry.anim = Some(match dock_origin {
+                        Some(pt) => WindowAnim::open_from_dock(now, pt),
+                        None => WindowAnim::open(now),
+                    });
                 }
             }
 
@@ -937,6 +1069,13 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             }
             self.schedule_pointer_focus_refresh();
             self.mark_dirty();
+        } else if placed && geo.size.w > 0 && geo.size.h > 0 {
+            let now: Duration = self.clock.now().into();
+            if let Some(entry) = self.wm.window_by_id_mut(id) {
+                if let Some(anim) = entry.anim.as_mut() {
+                    anim.notify_buffer_size(now, geo.size);
+                }
+            }
         }
 
         self.sync_foreign_toplevels();
@@ -1442,6 +1581,15 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         let Some(window) = self.wm.window_by_id(id).map(|w| w.window.clone()) else {
             return Err(format!("window {id} not found"));
         };
+        if self.wm.animations_enabled() {
+            if let Some(entry) = self.wm.window_by_id_mut(id) {
+                if !entry.minimized && entry.placed {
+                    entry.needs_snapshot = true;
+                    entry.snapshot_bake_rounded = false;
+                    entry.pending_close_snapshot = true;
+                }
+            }
+        }
         #[allow(irrefutable_let_patterns)]
         if let Some(toplevel) = window.0.toplevel() {
             toplevel.send_close();
@@ -1588,18 +1736,34 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         Ok(())
     }
 
-    /// Maximize window `id` to the full work area with geometry animation.
+    /// Output logical geometry containing `window` (for dock edge placement).
+    pub fn output_geometry_for_window(&self, window: &WindowElement) -> Rectangle<i32, Logical> {
+        let output = self
+            .space
+            .outputs_for_element(window)
+            .first()
+            .cloned()
+            .or_else(|| self.space.outputs().next().cloned());
+        output
+            .and_then(|o| self.space.output_geometry(&o))
+            .unwrap_or_else(|| Rectangle::from_size((1280, 800).into()))
+    }
+
+    /// Maximize window `id` to the full work area with geometry crossfade animation.
     pub fn wm_maximize_window(&mut self, id: u64) -> Result<(), String> {
         self.wm.sync_locations_from_space(&self.space);
-        let Some((window, current_rect, snap_state, workspace, minimized)) = self.wm.window_by_id(id).map(|w| {
-            (
-                w.window.clone(),
-                w.frame_rect(),
-                w.snap_state,
-                w.workspace,
-                w.minimized,
-            )
-        }) else {
+        let Some((window, current_rect, current_vis, snap_state, workspace, minimized)) =
+            self.wm.window_by_id(id).map(|w| {
+                (
+                    w.window.clone(),
+                    w.frame_rect(),
+                    self.wm_window_transform(w),
+                    w.snap_state,
+                    w.workspace,
+                    w.minimized,
+                )
+            })
+        else {
             return Err(format!("window {id} not found"));
         };
 
@@ -1611,6 +1775,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         let target_rect = snap_rect(SnapZone::Maximize, work_area);
         let client_size = client_size_for_frame(&window, target_rect.size);
         let animate = self.wm.animations_enabled();
+        let now: Duration = self.clock.now().into();
 
         #[allow(irrefutable_let_patterns)]
         if let Some(toplevel) = window.0.toplevel() {
@@ -1635,7 +1800,9 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             entry.location = target_rect.loc;
             entry.placed = true;
             if animate && !minimized && current_rect.size.w > 0 && current_rect.size.h > 0 {
-                entry.anim = Some(WindowAnim::geometry(current_rect, target_rect));
+                start_geometry_animation(entry, now, current_vis, target_rect, 0.0, current_rect.size);
+            } else {
+                entry.anim = None;
             }
         }
 
@@ -1653,11 +1820,12 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
     /// Restore a maximized or snapped window back to its saved floating geometry.
     pub fn wm_restore_window(&mut self, id: u64) -> Result<(), String> {
         self.wm.sync_locations_from_space(&self.space);
-        let Some((window, current_rect, snap_state, saved, workspace, minimized)) =
+        let Some((window, current_rect, current_vis, snap_state, saved, workspace, minimized)) =
             self.wm.window_by_id(id).map(|w| {
                 (
                     w.window.clone(),
                     w.frame_rect(),
+                    self.wm_window_transform(w),
                     w.snap_state,
                     w.saved_floating_geo,
                     w.workspace,
@@ -1683,6 +1851,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         let target_rect = Rectangle::new(clamped_loc, target_rect.size);
         let client_size = client_size_for_frame(&window, target_rect.size);
         let animate = self.wm.animations_enabled();
+        let now: Duration = self.clock.now().into();
 
         #[allow(irrefutable_let_patterns)]
         if let Some(toplevel) = window.0.toplevel() {
@@ -1703,7 +1872,9 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             entry.snap_state = WindowSnapState::Floating;
             entry.location = target_rect.loc;
             if animate && !minimized && current_rect.size.w > 0 && current_rect.size.h > 0 {
-                entry.anim = Some(WindowAnim::geometry(current_rect, target_rect));
+                start_geometry_animation(entry, now, current_vis, target_rect, 1.0, current_rect.size);
+            } else {
+                entry.anim = None;
             }
         }
 
@@ -1737,9 +1908,17 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
 
         self.wm.sync_locations_from_space(&self.space);
-        let Some((window, current_rect, workspace, minimized)) = self.wm.window_by_id(id).map(|w| {
-            (w.window.clone(), w.frame_rect(), w.workspace, w.minimized)
-        }) else {
+        let Some((window, current_rect, current_vis, workspace, minimized)) =
+            self.wm.window_by_id(id).map(|w| {
+                (
+                    w.window.clone(),
+                    w.frame_rect(),
+                    self.wm_window_transform(w),
+                    w.workspace,
+                    w.minimized,
+                )
+            })
+        else {
             return Err(format!("window {id} not found"));
         };
 
@@ -1747,6 +1926,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         let target_rect = snap_rect(zone, work_area);
         let client_size = client_size_for_frame(&window, target_rect.size);
         let animate = self.wm.animations_enabled();
+        let now: Duration = self.clock.now().into();
 
         #[allow(irrefutable_let_patterns)]
         if let Some(toplevel) = window.0.toplevel() {
@@ -1771,7 +1951,9 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             entry.location = target_rect.loc;
             entry.placed = true;
             if animate && !minimized && current_rect.size.w > 0 && current_rect.size.h > 0 {
-                entry.anim = Some(WindowAnim::geometry(current_rect, target_rect));
+                start_geometry_animation(entry, now, current_vis, target_rect, 1.0, current_rect.size);
+            } else {
+                entry.anim = None;
             }
         }
 
@@ -1785,22 +1967,24 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         Ok(())
     }
 
-    /// Detach a maximized or snapped window when starting a drag move, restoring its saved size
-    /// proportionally under `pointer` and returning the new top-left window location.
+    /// Detach a maximized or snapped window when starting a drag move, smoothly restoring its
+    /// saved size proportionally under `pointer` and returning the new top-left window location.
     pub fn wm_unsnap_for_drag(
         &mut self,
         id: u64,
         pointer: Point<f64, Logical>,
     ) -> Option<Point<i32, Logical>> {
         self.wm.sync_locations_from_space(&self.space);
-        let (window, current_rect, snap_state, saved) = self.wm.window_by_id(id).map(|w| {
-            (
-                w.window.clone(),
-                w.frame_rect(),
-                w.snap_state,
-                w.saved_floating_geo,
-            )
-        })?;
+        let (window, current_rect, current_vis, snap_state, saved) =
+            self.wm.window_by_id(id).map(|w| {
+                (
+                    w.window.clone(),
+                    w.frame_rect(),
+                    self.wm_window_transform(w),
+                    w.snap_state,
+                    w.saved_floating_geo,
+                )
+            })?;
 
         if !snap_state.is_tiled_or_maximized() {
             return Some(current_rect.loc);
@@ -1815,7 +1999,10 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         });
         let header_h = if window.is_ssd() { HEADER_BAR_HEIGHT } else { 38 };
         let new_loc = unsnap_drag_location(pointer, current_rect, restored_size, work_area, header_h);
+        let target_rect = Rectangle::new(new_loc, restored_size);
         let client_size = client_size_for_frame(&window, restored_size);
+        let animate = self.wm.animations_enabled();
+        let now: Duration = self.clock.now().into();
 
         #[allow(irrefutable_let_patterns)]
         if let Some(toplevel) = window.0.toplevel() {
@@ -1833,7 +2020,11 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         if let Some(entry) = self.wm.window_by_id_mut(id) {
             entry.snap_state = WindowSnapState::Floating;
             entry.location = new_loc;
-            entry.anim = None;
+            if animate && current_rect.size.w > 0 && current_rect.size.h > 0 {
+                start_geometry_animation(entry, now, current_vis, target_rect, 1.0, current_rect.size);
+            } else {
+                entry.anim = None;
+            }
         }
         self.space.map_element(window, new_loc, false);
         self.sync_space_stack_order();
@@ -1841,12 +2032,27 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         Some(new_loc)
     }
 
-    /// Minimize window `id` toward the bottom-center dock point and transfer focus.
+    /// Minimize window `id` into its dock icon (Genie or Scale style) and transfer focus.
     pub fn wm_minimize_window(&mut self, id: u64) -> Result<(), String> {
         self.wm.sync_locations_from_space(&self.space);
-        let Some((window, current_rect, workspace, minimized)) = self.wm.window_by_id(id).map(|w| {
-            (w.window.clone(), w.frame_rect(), w.workspace, w.minimized)
-        }) else {
+        let Some((window, current_rect, current_vis, existing_unmin, workspace, minimized)) =
+            self.wm.window_by_id(id).map(|w| {
+                let unmin_info = match &w.anim {
+                    Some(WindowAnim::Unminimize { to_rect, .. }) => {
+                        w.anim.as_ref().and_then(WindowAnim::minimize_progress).map(|p| (p, *to_rect))
+                    }
+                    _ => None,
+                };
+                (
+                    w.window.clone(),
+                    w.frame_rect(),
+                    self.wm_window_transform(w),
+                    unmin_info,
+                    w.workspace,
+                    w.minimized,
+                )
+            })
+        else {
             return Err(format!("window {id} not found"));
         };
 
@@ -1854,21 +2060,42 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             return Ok(());
         }
 
-        let work_area = self.work_area_for_window(&window);
-        let dock_point = dock_target_point(work_area);
+        let (app_id, _) = window.app_id_and_title();
+        let output_geo = self.output_geometry_for_window(&window);
+        let (icon_rect, dock_edge) = self.dock_icon_rect_for_window(id, &app_id, output_geo);
         let now: Duration = self.clock.now().into();
         let animate = self.wm.animations_enabled();
+        let style = self.wm.settings.appearance.minimize_style;
 
         self.space.unmap_elem(&window);
 
         let active_ws = self.wm.workspaces.active();
         if let Some(entry) = self.wm.window_by_id_mut(id) {
             entry.minimized = true;
-            entry.anim = if animate && workspace == active_ws && current_rect.size.w > 0 && current_rect.size.h > 0 {
-                Some(WindowAnim::minimize(now, current_rect, dock_point))
+            if animate && workspace == active_ws && current_rect.size.w > 0 && current_rect.size.h > 0 {
+                let (start_progress, from_rect, reuse_snap) = match existing_unmin {
+                    Some((p, full_rect)) => (p, full_rect, true),
+                    None => (0.0, current_vis.rect, false),
+                };
+                entry.anim = Some(WindowAnim::minimize_from(
+                    now,
+                    from_rect,
+                    icon_rect,
+                    dock_edge,
+                    style,
+                    start_progress,
+                ));
+                if !reuse_snap {
+                    entry.needs_snapshot = true;
+                    entry.snapshot_bake_rounded = entry.snap_state != WindowSnapState::Maximized;
+                }
             } else {
-                None
-            };
+                entry.anim = None;
+            }
+        }
+
+        if animate && workspace == active_ws {
+            self.trigger_dock_accept_pulse(Some(id), &app_id);
         }
 
         if self.wm.active_window_id == Some(id) {
@@ -1882,11 +2109,25 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         Ok(())
     }
 
-    /// Restore a minimized window `id` from the bottom-center dock point.
+    /// Restore a minimized window `id` out of its dock icon (reverse Genie or Scale).
     pub fn wm_unminimize_window(&mut self, id: u64) -> Result<(), String> {
-        let Some((window, target_rect, workspace, minimized)) = self.wm.window_by_id(id).map(|w| {
-            (w.window.clone(), w.frame_rect(), w.workspace, w.minimized)
-        }) else {
+        let Some((window, target_rect, existing_min, workspace, minimized)) =
+            self.wm.window_by_id(id).map(|w| {
+                let min_progress = match &w.anim {
+                    Some(WindowAnim::Minimize { .. }) => {
+                        w.anim.as_ref().and_then(WindowAnim::minimize_progress)
+                    }
+                    _ => None,
+                };
+                (
+                    w.window.clone(),
+                    w.frame_rect(),
+                    min_progress,
+                    w.workspace,
+                    w.minimized,
+                )
+            })
+        else {
             return Err(format!("window {id} not found"));
         };
 
@@ -1894,23 +2135,43 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             return Ok(());
         }
 
-        let work_area = self.work_area_for_window(&window);
-        let dock_point = dock_target_point(work_area);
+        let (app_id, _) = window.app_id_and_title();
+        let output_geo = self.output_geometry_for_window(&window);
+        let (icon_rect, dock_edge) = self.dock_icon_rect_for_window(id, &app_id, output_geo);
         let now: Duration = self.clock.now().into();
         let animate = self.wm.animations_enabled();
+        let style = self.wm.settings.appearance.minimize_style;
 
         if let Some(entry) = self.wm.window_by_id_mut(id) {
             entry.minimized = false;
-            entry.anim = if animate && target_rect.size.w > 0 && target_rect.size.h > 0 {
-                Some(WindowAnim::unminimize(now, dock_point, target_rect))
+            if animate && target_rect.size.w > 0 && target_rect.size.h > 0 {
+                let (start_progress, reuse_snap) = match existing_min {
+                    Some(p) => (p, true),
+                    None => (1.0, false),
+                };
+                entry.anim = Some(WindowAnim::unminimize_from(
+                    now,
+                    icon_rect,
+                    target_rect.to_f64(),
+                    dock_edge,
+                    style,
+                    start_progress,
+                ));
+                if !reuse_snap {
+                    entry.needs_snapshot = true;
+                    entry.snapshot_bake_rounded = entry.snap_state != WindowSnapState::Maximized;
+                }
             } else {
-                None
-            };
+                entry.anim = None;
+            }
         }
 
         if workspace == self.wm.workspaces.active() {
             self.space.map_element(window, target_rect.loc, false);
             self.sync_space_stack_order();
+            if animate {
+                self.trigger_dock_accept_pulse(Some(id), &app_id);
+            }
         }
         self.sync_idle_inhibitors();
         self.sync_foreign_toplevels();
@@ -1955,23 +2216,35 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
         for idx in dead_indices.into_iter().rev() {
             let entry = self.wm.windows.remove(idx);
+            let vis = self.wm_window_transform(&entry);
             self.space.unmap_elem(&entry.window);
 
             if self.wm.active_window_id == Some(entry.id) {
                 active_was_closed = true;
             }
 
-            if animate && entry.workspace == active_ws && !entry.minimized && entry.placed {
-                let rect = entry.frame_rect();
-                if rect.size.w > 0 && rect.size.h > 0 {
-                    self.wm.closing.push(ClosingWindow {
-                        window: entry.window,
-                        workspace: entry.workspace,
-                        rect,
-                        tween: Tween::new(now, WINDOW_OPEN_CLOSE_DURATION, 0.0, 1.0, Easing::EaseInCubic),
-                        shadow_id: Id::new(),
-                    });
-                }
+            if animate
+                && entry.workspace == active_ws
+                && !entry.minimized
+                && entry.placed
+                && vis.rect.size.w >= 1.0
+                && vis.rect.size.h >= 1.0
+                && vis.alpha > 0.01
+            {
+                let closing_id = self.wm.next_closing_id;
+                self.wm.next_closing_id = self.wm.next_closing_id.wrapping_add(1).max(1);
+                self.wm.closing.push(ClosingWindow {
+                    id: closing_id,
+                    window_id: entry.id,
+                    window: entry.window,
+                    workspace: entry.workspace,
+                    start_rect: vis.rect,
+                    start_alpha: vis.alpha,
+                    start_roundness: vis.roundness,
+                    tween: Tween::new(now, WINDOW_CLOSE_DURATION, 0.0, 1.0, Easing::EaseOutCubic),
+                    shadow_id: Id::new(),
+                    needs_snapshot: true,
+                });
             }
         }
 
@@ -2073,4 +2346,30 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
         None
     }
+}
+
+fn start_geometry_animation(
+    entry: &mut WmWindow,
+    now: Duration,
+    current_vis: WindowVisualTransform,
+    target_rect: Rectangle<i32, Logical>,
+    target_roundness: f64,
+    old_frame_size: Size<i32, Logical>,
+) {
+    let retargeted = entry
+        .anim
+        .as_mut()
+        .is_some_and(|anim| anim.retarget_geometry(now, target_rect, target_roundness, old_frame_size));
+    if !retargeted {
+        entry.anim = Some(WindowAnim::geometry_transition(
+            now,
+            current_vis.rect,
+            target_rect,
+            f64::from(current_vis.roundness),
+            target_roundness,
+            old_frame_size,
+        ));
+    }
+    entry.needs_snapshot = true;
+    entry.snapshot_bake_rounded = false;
 }

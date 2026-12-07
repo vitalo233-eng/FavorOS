@@ -70,6 +70,9 @@ impl<BackendData: Backend + 'static> PointerGrab<WiliState<BackendData>>
         data.space.map_element(self.window.clone(), new_location, false);
         if let Some(entry) = data.wm.window_by_id_mut(self.window.id()) {
             entry.location = new_location;
+            if let Some(anim) = entry.anim.as_mut() {
+                anim.update_drag_target_loc(new_location);
+            }
         }
         data.sync_space_stack_order();
 
@@ -288,6 +291,9 @@ impl<BackendData: Backend> TouchGrab<WiliState<BackendData>> for TouchMoveSurfac
         data.space.map_element(self.window.clone(), new_location, false);
         if let Some(entry) = data.wm.window_by_id_mut(self.window.id()) {
             entry.location = new_location;
+            if let Some(anim) = entry.anim.as_mut() {
+                anim.update_drag_target_loc(new_location);
+            }
         }
         data.sync_space_stack_order();
         data.mark_dirty();

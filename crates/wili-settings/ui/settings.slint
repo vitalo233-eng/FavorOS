@@ -1057,6 +1057,7 @@ component AppearancePage inherits VerticalLayout {
     in-out property <bool> animate-wallpaper;
     in-out property <int> wallpaper-fps;
     in-out property <bool> animations;
+    in-out property <int> minimize-style;
     in-out property <bool> blur;
     callback changed();
 
@@ -1166,6 +1167,14 @@ component AppearancePage inherits VerticalLayout {
             subtitle: @tr("Smooth transitions in windows and menus");
             checked <=> root.animations;
             toggled(v) => { Theme.animations = v; root.changed(); }
+        }
+        ComboRow {
+            title: @tr("Minimize animation");
+            items: [@tr("Genie"), @tr("Scale")];
+            current <=> root.minimize-style;
+            enabled: root.animations;
+            popup-width: 180px;
+            selected => { root.changed(); }
         }
         SwitchRow {
             title: @tr("Blur behind panels");
@@ -1900,6 +1909,7 @@ export component SettingsWindow inherits Window {
     in-out property <bool> animate-wallpaper;
     in-out property <int> wallpaper-fps;
     in-out property <bool> animations;
+    in-out property <int> minimize-style;
     in-out property <bool> blur;
     // Desktop
     in-out property <bool> greeting;
@@ -2186,6 +2196,7 @@ export component SettingsWindow inherits Window {
                         animate-wallpaper <=> root.animate-wallpaper;
                         wallpaper-fps <=> root.wallpaper-fps;
                         animations <=> root.animations;
+                        minimize-style <=> root.minimize-style;
                         blur <=> root.blur;
                         changed => { root.changed(); }
                     }

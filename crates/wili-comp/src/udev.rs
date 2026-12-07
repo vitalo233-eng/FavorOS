@@ -2493,6 +2493,7 @@ impl WiliState<UdevData> {
             .current_mode()
             .map(|mode| output.current_transform().transform_size(mode.size))
             .unwrap_or_default();
+        let output_scale = Scale::from(output.current_scale().fractional_scale());
         let mut shell_just_created = false;
         let shell_windows = self.shell_window_summaries();
         let shell_root = self.wm.config_root().to_path_buf();
@@ -2540,6 +2541,12 @@ impl WiliState<UdevData> {
                     };
                     match renderer_res {
                         Ok(mut renderer) => {
+                            crate::render::prepare_window_snapshots(
+                                &mut renderer,
+                                &mut self.wm,
+                                &mut self.shader_cache,
+                                output_scale,
+                            );
                             self.background.prepare_render(
                                 &mut renderer,
                                 &mut self.shader_cache,
@@ -2605,6 +2612,12 @@ impl WiliState<UdevData> {
                     }
                 }
                 (SurfaceOutput::Dumb(drm_output), RenderBackend::Pixman { renderer }) => {
+                    crate::render::prepare_window_snapshots(
+                        renderer,
+                        &mut self.wm,
+                        &mut self.shader_cache,
+                        output_scale,
+                    );
                     self.background.prepare_render(
                         renderer,
                         &mut self.shader_cache,

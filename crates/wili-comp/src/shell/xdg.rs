@@ -515,15 +515,17 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
     ) {
         let id = window.id();
         let _ = self.wm_focus_window(id);
-        if let Some(entry) = self.wm.window_by_id_mut(id) {
-            entry.anim = None;
-        }
-
-        let pointer = self.pointer.clone();
         let pending_unsnap = self
             .wm
             .window_by_id(id)
             .is_some_and(|w| w.snap_state.is_tiled_or_maximized());
+        if !pending_unsnap {
+            if let Some(entry) = self.wm.window_by_id_mut(id) {
+                entry.anim = None;
+            }
+        }
+
+        let pointer = self.pointer.clone();
         let initial_window_location = self
             .space
             .element_location(&window)

@@ -4015,6 +4015,60 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
     }
 
+    /// Global logical rectangle and dock edge of the dock icon for `(window_id, app_id)`.
+    /// Falls back to a centered icon rectangle on the configured dock edge when no dock item matches.
+    pub fn dock_icon_rect_for_window(
+        &self,
+        window_id: u64,
+        app_id: &str,
+        fallback_output_geo: Rectangle<i32, Logical>,
+    ) -> (Rectangle<f64, Logical>, DockPosition) {
+        if let Some(dock) = self.builtin_shell.dock() {
+            let pos = dock.position();
+            if let Some(local) = dock.icon_rect_for_window(window_id, app_id) {
+                let out_loc = self.builtin_shell.last_output_geo.loc;
+                let slide = self.builtin_shell.dock_slide_offset();
+                let rect = Rectangle::new(
+                    Point::from((
+                        out_loc.x as f64 + slide.x as f64 + f64::from(local.x),
+                        out_loc.y as f64 + slide.y as f64 + f64::from(local.y),
+                    )),
+                    Size::from((f64::from(local.w).max(1.0), f64::from(local.h).max(1.0))),
+                );
+                return (rect, pos);
+            }
+        }
+        let edge = self.wm.settings.dock.position;
+        let icon_size = self.wm.settings.dock.icon_size;
+        (
+            crate::wm::fallback_dock_icon_rect(fallback_output_geo, edge, icon_size),
+            edge,
+        )
+    }
+
+    /// Global logical center of the dock icon for `app_id`, if present on the dock.
+    pub fn dock_icon_center_for_app(&self, app_id: &str) -> Option<Point<f64, Logical>> {
+        let dock = self.builtin_shell.dock()?;
+        let local = dock.icon_rect_for_app(app_id)?;
+        let out_loc = self.builtin_shell.last_output_geo.loc;
+        let slide = self.builtin_shell.dock_slide_offset();
+        Some(Point::from((
+            out_loc.x as f64 + slide.x as f64 + f64::from(local.x + local.w * 0.5),
+            out_loc.y as f64 + slide.y as f64 + f64::from(local.y + local.h * 0.5),
+        )))
+    }
+
+    /// Triggers a short spring catch bounce on the dock icon accepting or restoring a window.
+    pub fn trigger_dock_accept_pulse(&mut self, window_id: Option<u64>, app_id: &str) {
+        if !self.wm.animations_enabled() {
+            return;
+        }
+        let now: Duration = self.clock.now().into();
+        if let Some(dock) = self.builtin_shell.dock_mut() {
+            dock.trigger_accept_pulse(window_id, app_id, now);
+        }
+    }
+
     /// Computes active application display title for the top panel.
     pub fn shell_active_app_label(&self) -> String {
         self.wm
@@ -5232,8 +5286,17 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                                         if self.builtin_shell.is_overview_open() {
                                             self.close_overview(false);
                                         }
-                                        self.spawn_shell_command(&exec);
                                         let now: Duration = self.clock.now().into();
+                                        if let Some(origin) = self.dock_icon_center_for_app(&id) {
+                                            let exec_name = exec
+                                                .first()
+                                                .and_then(|p| Path::new(p).file_name())
+                                                .and_then(|s| s.to_str())
+                                                .unwrap_or(&id)
+                                                .to_string();
+                                            self.wm.record_dock_launch(id.clone(), exec_name, origin, now);
+                                        }
+                                        self.spawn_shell_command(&exec);
                                         if let Some(dock) = self.builtin_shell.dock_mut() {
                                             dock.start_launch_bounce(&id, now);
                                         }
@@ -5672,8 +5735,18 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     .map(|it| it.exec.clone())
                     .unwrap_or_default();
                 if !exec.is_empty() {
-                    self.spawn_shell_command(&exec);
                     let now: Duration = self.clock.now().into();
+                    if let Some(origin) = self.dock_icon_center_for_app(app_id) {
+                        let exec_name = exec
+                            .first()
+                            .and_then(|p| Path::new(p).file_name())
+                            .and_then(|s| s.to_str())
+                            .unwrap_or(app_id)
+                            .to_string();
+                        self.wm
+                            .record_dock_launch(app_id.to_string(), exec_name, origin, now);
+                    }
+                    self.spawn_shell_command(&exec);
                     if let Some(dock) = self.builtin_shell.dock_mut() {
                         dock.start_launch_bounce(app_id, now);
                     }

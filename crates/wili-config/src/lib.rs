@@ -85,6 +85,16 @@ pub enum WallpaperFps {
     Smooth,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum MinimizeStyle {
+    /// macOS-style curved funnel deformation into the dock icon (GLES, falls back to scale on Pixman).
+    #[default]
+    Genie,
+    /// Uniform scale + fade toward the dock icon.
+    Scale,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Appearance {
@@ -100,6 +110,8 @@ pub struct Appearance {
     pub wallpaper_fps: WallpaperFps,
     /// Window open/close/minimize and shell animations.
     pub animations: bool,
+    /// Window minimize/unminimize animation style (`genie` or `scale`).
+    pub minimize_style: MinimizeStyle,
     /// Blur behind panels and menus (GPU only).
     pub blur: bool,
     /// UI scale in percent (100, 125, 150, 175, 200).
@@ -117,6 +129,7 @@ impl Default for Appearance {
             animate_wallpaper: false,
             wallpaper_fps: WallpaperFps::Eco,
             animations: true,
+            minimize_style: MinimizeStyle::Genie,
             blur: true,
             scale_percent: 100,
         }
@@ -628,5 +641,22 @@ mod tests {
         s.power.suspend_ac_min = 60;
         let raw = s.to_toml();
         assert_eq!(Settings::from_toml(&raw), s);
+    }
+
+    #[test]
+    fn minimize_style_default_and_toml_roundtrip() {
+        let def = Settings::default();
+        assert_eq!(def.appearance.minimize_style, MinimizeStyle::Genie);
+
+        let legacy = Settings::from_toml("[appearance]\nanimations = true\n");
+        assert_eq!(legacy.appearance.minimize_style, MinimizeStyle::Genie);
+
+        let scale = Settings::from_toml("[appearance]\nminimize_style = \"scale\"\n");
+        assert_eq!(scale.appearance.minimize_style, MinimizeStyle::Scale);
+        assert!(scale.to_toml().contains("minimize_style = \"scale\""));
+
+        let genie = Settings::from_toml("[appearance]\nminimize_style = \"genie\"\n");
+        assert_eq!(genie.appearance.minimize_style, MinimizeStyle::Genie);
+        assert!(genie.to_toml().contains("minimize_style = \"genie\""));
     }
 }

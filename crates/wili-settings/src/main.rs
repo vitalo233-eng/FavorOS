@@ -17,8 +17,8 @@ mod xkbcat;
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
 use wili_config::{
-    Accent, ClickMethod, DockPosition, DockVisibility, GestureFingers, LiveWallpaper, Settings,
-    WallpaperFps,
+    Accent, ClickMethod, DockPosition, DockVisibility, GestureFingers, LiveWallpaper,
+    MinimizeStyle, Settings, WallpaperFps,
 };
 
 slint::include_modules!();
@@ -114,6 +114,10 @@ fn load_into(ui: &SettingsWindow, s: &Settings) {
     });
     ui.set_animations(s.appearance.animations);
     ui.global::<Theme>().set_animations(s.appearance.animations);
+    ui.set_minimize_style(match s.appearance.minimize_style {
+        MinimizeStyle::Genie => 0,
+        MinimizeStyle::Scale => 1,
+    });
     ui.set_blur(s.appearance.blur);
     ui.set_greeting(s.desktop.greeting);
     ui.set_desktop_icons(s.desktop.icons);
@@ -178,6 +182,11 @@ fn store_from(ui: &SettingsWindow, s: &mut Settings) {
         WallpaperFps::Eco
     };
     s.appearance.animations = ui.get_animations();
+    s.appearance.minimize_style = if ui.get_minimize_style() == 1 {
+        MinimizeStyle::Scale
+    } else {
+        MinimizeStyle::Genie
+    };
     s.appearance.blur = ui.get_blur();
     s.desktop.greeting = ui.get_greeting();
     s.desktop.icons = ui.get_desktop_icons();

@@ -27,6 +27,8 @@ use crate::ui::{AppIcons, DockApp, DockWindow, Icons, MenuItem, Theme};
 pub const LAUNCHER_APP_ID: &str = "wili-launcher";
 /// Maximum duration of the launch bounce animation when an app does not open a window.
 pub const LAUNCH_BOUNCE_MAX: Duration = Duration::from_secs(5);
+/// Duration of the short spring catch pulse when a dock icon accepts or restores a window.
+pub const DOCK_ACCEPT_PULSE_DURATION: Duration = Duration::from_millis(300);
 /// Screen-edge trigger band in logical pixels for revealing a hidden dock.
 pub const DOCK_EDGE_REVEAL_PX: f32 = 4.0;
 
@@ -414,6 +416,41 @@ pub fn dock_resting_rect(
     }
 }
 
+/// Resting output-local logical rectangle of the dock icon at `index` (out of `item_count`).
+pub fn dock_icon_rect(
+    output_w: f32,
+    output_h: f32,
+    position: DockPosition,
+    icon_size: u32,
+    item_count: usize,
+    index: usize,
+) -> RectF {
+    let icon = icon_size.clamp(32, 72) as f32;
+    let count = item_count.max(1);
+    let idx = index.min(count - 1) as f32;
+    let base_span = count as f32 * icon + (count - 1) as f32 * DOCK_GAP;
+    match position {
+        DockPosition::Bottom => {
+            let start_x = (output_w - base_span) * 0.5;
+            let x = start_x + idx * (icon + DOCK_GAP);
+            let y = (output_h - DOCK_EDGE_MARGIN - DOCK_PAD - 6.0 - icon).max(0.0);
+            RectF::new(x, y, icon, icon)
+        }
+        DockPosition::Left => {
+            let start_y = (output_h - base_span) * 0.5;
+            let x = DOCK_EDGE_MARGIN + DOCK_PAD + 6.0;
+            let y = start_y + idx * (icon + DOCK_GAP);
+            RectF::new(x, y, icon, icon)
+        }
+        DockPosition::Right => {
+            let start_y = (output_h - base_span) * 0.5;
+            let x = (output_w - DOCK_EDGE_MARGIN - DOCK_PAD - 6.0 - icon).max(0.0);
+            let y = start_y + idx * (icon + DOCK_GAP);
+            RectF::new(x, y, icon, icon)
+        }
+    }
+}
+
 /// Computes `(window_rect, hit_rect)` in output-local logical coordinates for the `DockWindow`
 /// Slint layer. `window_rect` includes headroom for magnification, bounce, and tooltips;
 /// `hit_rect` covers only the interactive dock strip so surrounding windows remain clickable.
@@ -556,6 +593,18 @@ pub fn bounce_offset_px(elapsed: Duration, animations_enabled: bool) -> f32 {
     s * s * BOUNCE_AMPLITUDE_PX
 }
 
+/// Computes a brief damped spring-catch offset in logical pixels when a dock icon receives
+/// or restores a minimized window.
+pub fn dock_accept_bounce_px(elapsed: Duration, animations_enabled: bool) -> f32 {
+    if !animations_enabled || elapsed >= DOCK_ACCEPT_PULSE_DURATION {
+        return 0.0;
+    }
+    let t = elapsed.as_secs_f32() / DOCK_ACCEPT_PULSE_DURATION.as_secs_f32();
+    let fade = 1.0 - t;
+    let wave = (t * 1.5 * std::f32::consts::PI).sin().abs();
+    wave * (-2.4 * t).exp() * fade * 11.0
+}
+
 #[derive(Debug, Clone, Copy)]
 struct LaunchingEntry {
     started: Duration,
@@ -583,6 +632,7 @@ pub struct DockLayer {
     icon_cache: HashMap<String, Image>,
     items: Vec<DockItemState>,
     launching: HashMap<String, LaunchingEntry>,
+    accept_pulses: HashMap<String, Duration>,
     last_pointer: LogicalPosition,
     pointer_inside: bool,
     sw_buf: Vec<PremultipliedRgbaColor>,
@@ -720,6 +770,7 @@ impl DockLayer {
             icon_cache: HashMap::new(),
             items: Vec::new(),
             launching: HashMap::new(),
+            accept_pulses: HashMap::new(),
             last_pointer: LogicalPosition::new(0.0, 0.0),
             pointer_inside: false,
             sw_buf: Vec::new(),
@@ -786,7 +837,77 @@ impl DockLayer {
     }
 
     pub fn is_bouncing(&self) -> bool {
-        self.animations_enabled && !self.launching.is_empty()
+        self.animations_enabled && (!self.launching.is_empty() || !self.accept_pulses.is_empty())
+    }
+
+    fn item_index_for_window(&self, window_id: Option<u64>, app_id: &str) -> Option<usize> {
+        if let Some(wid) = window_id {
+            if let Some(idx) = self.items.iter().position(|it| it.window_ids.contains(&wid)) {
+                return Some(idx);
+            }
+        }
+        if !app_id.is_empty() {
+            if let Some(idx) = self
+                .items
+                .iter()
+                .position(|it| item_matches_window_app_id(it, &self.catalog, app_id))
+            {
+                return Some(idx);
+            }
+            if let Some(app) = apps::for_window(&self.catalog, app_id) {
+                if let Some(idx) = self
+                    .items
+                    .iter()
+                    .position(|it| it.id.eq_ignore_ascii_case(&app.id))
+                {
+                    return Some(idx);
+                }
+            }
+        }
+        None
+    }
+
+    /// Output-local logical rectangle of the dock icon associated with `window_id` / `app_id`.
+    pub fn icon_rect_for_window(&self, window_id: u64, app_id: &str) -> Option<RectF> {
+        let idx = self.item_index_for_window(Some(window_id), app_id)?;
+        Some(dock_icon_rect(
+            self.output_size.0 as f32,
+            self.output_size.1 as f32,
+            self.position,
+            self.icon_size,
+            self.items.len(),
+            idx,
+        ))
+    }
+
+    /// Output-local logical rectangle of the dock icon for `app_id`.
+    pub fn icon_rect_for_app(&self, app_id: &str) -> Option<RectF> {
+        let idx = self.item_index_for_window(None, app_id)?;
+        Some(dock_icon_rect(
+            self.output_size.0 as f32,
+            self.output_size.1 as f32,
+            self.position,
+            self.icon_size,
+            self.items.len(),
+            idx,
+        ))
+    }
+
+    /// Triggers a short damped spring bounce on the dock icon matching `window_id` / `app_id`.
+    pub fn trigger_accept_pulse(&mut self, window_id: Option<u64>, app_id: &str, now: Duration) {
+        if !self.animations_enabled {
+            return;
+        }
+        let Some(idx) = self.item_index_for_window(window_id, app_id) else {
+            return;
+        };
+        let item_id = self.items[idx].id.clone();
+        if item_id == LAUNCHER_APP_ID {
+            return;
+        }
+        self.accept_pulses.insert(item_id, now);
+        self.push_items_to_slint(now);
+        self.adapter.request_redraw_now();
     }
 
     /// Recomputes window geometry when the host output dimensions or scale change.
@@ -824,6 +945,7 @@ impl DockLayer {
         self.animations_enabled = theme.animations;
         if !self.animations_enabled {
             self.launching.clear();
+            self.accept_pulses.clear();
         }
         if changed {
             self.adapter.request_redraw_now();
@@ -850,6 +972,7 @@ impl DockLayer {
         self.animations_enabled = settings.appearance.animations;
         if !self.animations_enabled {
             self.launching.clear();
+            self.accept_pulses.clear();
         }
 
         if self.language != settings.locale.language {
@@ -962,16 +1085,18 @@ impl DockLayer {
         }
     }
 
-    /// Advances launch bounce animations; returns `true` while any icon is bouncing.
+    /// Advances launch bounce and minimize accept-pulse animations; returns `true` while active.
     pub fn tick_bounce(&mut self, now: Duration) -> bool {
-        if self.launching.is_empty() {
+        if self.launching.is_empty() && self.accept_pulses.is_empty() {
             return false;
         }
         self.launching
             .retain(|_, entry| now.saturating_sub(entry.started) < LAUNCH_BOUNCE_MAX);
+        self.accept_pulses
+            .retain(|_, started| now.saturating_sub(*started) < DOCK_ACCEPT_PULSE_DURATION);
         self.push_items_to_slint(now);
         self.adapter.request_redraw_now();
-        !self.launching.is_empty()
+        !self.launching.is_empty() || !self.accept_pulses.is_empty()
     }
 
     fn resolve_icon(&mut self, item: &DockItemState) -> Image {
@@ -1000,13 +1125,21 @@ impl DockLayer {
         let mut slint_items = Vec::with_capacity(items_snapshot.len());
         for item in &items_snapshot {
             let icon = self.resolve_icon(item);
-            let bounce = self
+            let launch_bounce = self
                 .launching
                 .get(&item.id)
                 .map(|entry| {
                     bounce_offset_px(now.saturating_sub(entry.started), self.animations_enabled)
                 })
                 .unwrap_or(0.0);
+            let accept_bounce = self
+                .accept_pulses
+                .get(&item.id)
+                .map(|started| {
+                    dock_accept_bounce_px(now.saturating_sub(*started), self.animations_enabled)
+                })
+                .unwrap_or(0.0);
+            let bounce = launch_bounce.max(accept_bounce);
             slint_items.push(DockApp {
                 id: SharedString::from(item.id.as_str()),
                 title: SharedString::from(item.title.as_str()),
@@ -1447,6 +1580,32 @@ mod tests {
         assert!(bounce_offset_px(Duration::from_millis(325), true) > 10.0);
         assert_eq!(bounce_offset_px(Duration::from_secs(5), true), 0.0);
         assert_eq!(bounce_offset_px(Duration::from_millis(325), false), 0.0);
+
+        assert!(dock_accept_bounce_px(Duration::from_millis(75), true) > 3.0);
+        assert_eq!(dock_accept_bounce_px(DOCK_ACCEPT_PULSE_DURATION, true), 0.0);
+        assert_eq!(dock_accept_bounce_px(Duration::from_millis(75), false), 0.0);
+
+        // Verify dock_icon_rect stays inside the output and orders icons monotonically.
+        for pos in [DockPosition::Bottom, DockPosition::Left, DockPosition::Right] {
+            let r0 = dock_icon_rect(1920.0, 1200.0, pos, 44, 7, 0);
+            let r3 = dock_icon_rect(1920.0, 1200.0, pos, 44, 7, 3);
+            assert_eq!(r0.w, 44.0);
+            assert_eq!(r0.h, 44.0);
+            match pos {
+                DockPosition::Bottom => {
+                    assert!(r3.x > r0.x);
+                    assert!(r0.bottom() <= 1200.0);
+                }
+                DockPosition::Left => {
+                    assert!(r3.y > r0.y);
+                    assert!(r0.x >= 0.0 && r0.right() < 200.0);
+                }
+                DockPosition::Right => {
+                    assert!(r3.y > r0.y);
+                    assert!(r0.right() <= 1920.0 && r0.x > 1700.0);
+                }
+            }
+        }
 
         let mut settings = Settings::default();
         settings.appearance.animations = false;
