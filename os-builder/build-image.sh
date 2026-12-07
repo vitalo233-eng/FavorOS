@@ -203,6 +203,14 @@ fi
 for bin in ${WILI_APP_BINS[@]+"${WILI_APP_BINS[@]}"}; do
     install -m 0755 "${bin}" "${ROOTFS_DIR}/usr/bin/$(basename "${bin}")"
 done
+# Desktop entries + app icons (from the WiLi icon set) for the dock, overview and search.
+mkdir -p "${ROOTFS_DIR}/usr/share/applications" "${ROOTFS_DIR}/usr/share/icons/hicolor/scalable/apps"
+cp "${ROOT_DIR}"/config/applications/*.desktop "${ROOTFS_DIR}/usr/share/applications/"
+for pair in files:wili-files settings:wili-settings store:wili-store monitor:wili-monitor \
+            firewall:wili-firewall installer:wili-installer terminal:wili-terminal; do
+    src="${ROOT_DIR}/crates/wili-ui/ui/apps/${pair%%:*}.svg"
+    [[ -f "${src}" ]] && cp "${src}" "${ROOTFS_DIR}/usr/share/icons/hicolor/scalable/apps/${pair##*:}.svg"
+done
 if [[ -n "${SEATD_BIN}" && -f "${SEATD_BIN}" ]]; then
     install -m 0755 "${SEATD_BIN}" "${ROOTFS_DIR}/usr/sbin/seatd"
 fi
