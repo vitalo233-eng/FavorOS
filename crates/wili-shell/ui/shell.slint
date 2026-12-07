@@ -7,7 +7,9 @@ import { Dock } from "dock.slint";
 import { Greeting, DesktopGreeting } from "desktop.slint";
 import { ControlCenter, CalendarPopover } from "control.slint";
 import { PowerMenu } from "power.slint";
-export { Theme, Icons, ShellState, Greeting, DockApp, Notice, DayCell }
+import { Overview, OverviewWindow, WorkspaceThumb, LauncherApp } from "overview.slint";
+import { LockScreen, Osd, Banner } from "lock.slint";
+export { Theme, Icons, ShellState, Greeting, DockApp, Notice, DayCell, OverviewWindow, WorkspaceThumb, LauncherApp }
 
 // Top bar layer (used by the GPU prototype and the compositor).
 export component TopBar inherits Window {
@@ -37,6 +39,18 @@ export component ShellPreview inherits Window {
     in-out property <bool> calendar-open;
     in-out property <bool> power-open;
     in property <bool> window-demo: true;
+    in-out property <bool> overview-open;
+    in-out property <int> overview-mode;
+    in property <[OverviewWindow]> overview-windows;
+    in property <[WorkspaceThumb]> workspace-thumbs;
+    in property <[LauncherApp]> launcher-apps;
+    in property <string> overview-query;
+    in property <bool> lock-open;
+    in property <image> lock-wallpaper;
+    in property <float> lock-stage;
+    in property <bool> lock-wrong;
+    in property <bool> osd-open;
+    in property <bool> banner-open;
     background: black;
 
     Image {
@@ -52,7 +66,7 @@ export component ShellPreview inherits Window {
         light-wallpaper: root.light-wallpaper;
     }
     // A sample window so the screenshot shows the panel and dock over real content.
-    if root.window-demo: Rectangle {
+    if root.window-demo && !root.overview-open: Rectangle {
         x: parent.width * 0.38;
         y: 150px;
         width: parent.width * 0.5;
@@ -104,6 +118,18 @@ export component ShellPreview inherits Window {
             }
         }
     }
+    if root.overview-open: Overview {
+        width: parent.width;
+        height: parent.height;
+        windows: root.overview-windows;
+        workspaces: root.workspace-thumbs;
+        current-workspace: ShellState.workspace;
+        apps: root.launcher-apps;
+        wallpaper: root.wallpaper;
+        mode: root.overview-mode;
+        query: root.overview-query;
+        dismiss => { root.overview-open = false; }
+    }
     Panel {
         y: 0;
         width: parent.width;
@@ -139,5 +165,28 @@ export component ShellPreview inherits Window {
         width: parent.width;
         height: parent.height;
         cancel => { root.power-open = false; }
+    }
+    if root.osd-open: Osd {
+        x: (parent.width - self.width) / 2;
+        y: parent.height - 190px;
+        icon: Icons.volume;
+        value: ShellState.volume;
+    }
+    if root.banner-open: Banner {
+        x: parent.width - self.width - 12px;
+        y: 44px;
+        notice: root.notices[0];
+        actions: [@tr("Restart now"), @tr("Later")];
+    }
+    if root.lock-open: LockScreen {
+        width: parent.width;
+        height: parent.height;
+        wallpaper: root.lock-wallpaper;
+        clock: ShellState.clock;
+        long-date: Greeting.long-date;
+        user-name: Greeting.user-name;
+        battery: ShellState.battery;
+        unlock-stage: root.lock-stage;
+        wrong: root.lock-wrong;
     }
 }

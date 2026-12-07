@@ -6,7 +6,8 @@ use std::rc::Rc;
 use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType};
 use slint::platform::{Platform, WindowAdapter};
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
-use wili_shell::ui::{DayCell, DockApp, Greeting, Icons, Notice, ShellPreview, ShellState};
+use wili_shell::overview::{arrange, Rect};
+use wili_shell::ui::{DayCell, DockApp, Greeting, Icons, LauncherApp, Notice, OverviewWindow, ShellPreview, ShellState, WorkspaceThumb};
 
 struct Offscreen(Rc<MinimalSoftwareWindow>);
 impl Platform for Offscreen {
@@ -89,18 +90,80 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let g = ui.global::<Greeting>();
     g.set_user_name("Alex".into());
 
+    // Overview: four windows on the current desktop.
+    let wins = [
+        ("Проводник — Документы", icons.get_folder(), 0x38BDF8, 0x2563EB, (1100.0, 720.0)),
+        ("Терминал — ~", icons.get_terminal(), 0x334155, 0x0F172A, (900.0, 560.0)),
+        ("Параметры", icons.get_settings(), 0x94A3B8, 0x475569, (1080.0, 720.0)),
+        ("Брандмауэр", icons.get_shield(), 0x10B981, 0x0EA5E9, (1000.0, 700.0)),
+    ];
+    let sizes: Vec<(f32, f32)> = wins.iter().map(|w| w.4).collect();
+    let rects = arrange(&sizes, Rect::new(80.0, 236.0, 1280.0, 440.0), 48.0);
+    let ow: Vec<OverviewWindow> = wins
+        .iter()
+        .zip(rects)
+        .enumerate()
+        .map(|(i, (w, r))| OverviewWindow {
+            id: i as i32,
+            title: w.0.into(),
+            glyph: w.1.clone(),
+            color_a: rgb(w.2),
+            color_b: rgb(w.3),
+            x: r.x,
+            y: r.y,
+            w: r.w,
+            h: r.h,
+            thumb: Image::default(),
+        })
+        .collect();
+    ui.set_overview_windows(ModelRc::new(VecModel::from(ow)));
+    let thumbs: Vec<WorkspaceThumb> = [4, 1, 0, 0].iter().map(|n| WorkspaceThumb { windows: *n, thumb: Image::default() }).collect();
+    ui.set_workspace_thumbs(ModelRc::new(VecModel::from(thumbs)));
+    let la = |id: &str, title: &str, glyph: Image, a: u32, b: u32| LauncherApp { id: id.into(), title: title.into(), glyph, color_a: rgb(a), color_b: rgb(b) };
+    ui.set_launcher_apps(ModelRc::new(VecModel::from(vec![
+        la("files", "Проводник", icons.get_folder(), 0x38BDF8, 0x2563EB),
+        la("terminal", "Терминал", icons.get_terminal(), 0x334155, 0x0F172A),
+        la("settings", "Параметры", icons.get_settings(), 0x94A3B8, 0x475569),
+        la("store", "Магазин приложений", icons.get_store(), 0x22D3EE, 0x6366F1),
+        la("monitor", "Диспетчер задач", icons.get_activity(), 0x34D399, 0x0D9488),
+        la("firewall", "Брандмауэр", icons.get_shield(), 0x10B981, 0x0EA5E9),
+        la("browser", "Браузер", icons.get_globe(), 0xF97316, 0xDB2777),
+        la("camera", "Снимок экрана", icons.get_camera(), 0xF43F5E, 0xA855F7),
+        la("calendar", "Календарь", icons.get_calendar(), 0xFB7185, 0xF59E0B),
+        la("disks", "Диски", icons.get_storage(), 0x64748B, 0x334155),
+        la("updates", "Обновления", icons.get_update(), 0x6366F1, 0x8B5CF6),
+        la("remote", "Удалённый доступ", icons.get_remote(), 0x0EA5E9, 0x6366F1),
+        la("keyboard", "Раскладки", icons.get_keyboard(), 0xA3A3A3, 0x525252),
+        la("help", "Справка", icons.get_info(), 0x38BDF8, 0x0EA5E9),
+    ])));
+    let lock_wp = wp_dark.replace("-dark.png", "-dark-lock.png");
+    ui.set_lock_wallpaper(Image::load_from_path(std::path::Path::new(&lock_wp)).unwrap_or_default());
+
     let (w, h) = (1440u32, 900u32);
     window.set_size(slint::PhysicalSize::new(w, h));
     ui.show()?;
 
-    let shots: [(&str, bool, bool, bool, bool); 5] = [
-        ("desktop-dark", true, false, false, false),
-        ("control-dark", true, true, false, false),
-        ("calendar-dark", true, false, true, false),
-        ("power-dark", true, false, false, true),
-        ("control-light", false, true, false, false),
+    // name, dark, control, calendar, power, extra (0 none, 1 overview, 2 apps, 3 lock, 4 lock+password, 5 osd+banner)
+    let shots: [(&str, bool, bool, bool, bool, u8); 10] = [
+        ("desktop-dark", true, false, false, false, 0),
+        ("control-dark", true, true, false, false, 0),
+        ("calendar-dark", true, false, true, false, 0),
+        ("power-dark", true, false, false, true, 0),
+        ("control-light", false, true, false, false, 0),
+        ("overview-dark", true, false, false, false, 1),
+        ("apps-dark", true, false, false, false, 2),
+        ("lock-dark", true, false, false, false, 3),
+        ("lock-login-dark", true, false, false, false, 4),
+        ("osd-banner-dark", true, false, false, false, 5),
     ];
-    for (name, dark, control, calendar, power) in shots {
+    for (name, dark, control, calendar, power, extra) in shots {
+        ui.set_overview_open(extra == 1 || extra == 2);
+        ui.set_overview_mode(if extra == 2 { 1 } else { 0 });
+        ui.set_lock_open(extra == 3 || extra == 4);
+        ui.set_lock_stage(if extra == 4 { 1.0 } else { 0.0 });
+        ui.set_lock_wrong(extra == 4);
+        ui.set_osd_open(extra == 5);
+        ui.set_banner_open(extra == 5);
         let wp = if dark { &wp_dark } else { &wp_light };
         ui.set_wallpaper(Image::load_from_path(std::path::Path::new(wp)).unwrap_or_default());
         ui.set_light_wallpaper(!dark);

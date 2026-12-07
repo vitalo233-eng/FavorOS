@@ -6,6 +6,7 @@
 //! then samples the texture like any other surface.
 
 pub mod gl_layer;
+pub mod overview;
 
 /// Generated Slint components for all shell layers (`ui/shell.slint`).
 pub mod ui {
