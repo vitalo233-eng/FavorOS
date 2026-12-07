@@ -1498,6 +1498,18 @@ fn child_alive(pid: libc::pid_t) -> bool {
     r == 0
 }
 
+/// Runs the child in its own session, away from PID 1's console session: started inside
+/// it, wili-comp got no input from libinput (pointer and keys were ignored).
+fn own_session(cmd: &mut Command) {
+    use std::os::unix::process::CommandExt;
+    unsafe {
+        cmd.pre_exec(|| {
+            libc::setsid();
+            Ok(())
+        });
+    }
+}
+
 /// Starts a session helper and reaps it from a thread, so it never lingers as a zombie.
 fn spawn_session_reaped(env: &[(String, String)], program: &str, args: &[&str]) {
     if let Some(mut child) = spawn_session_client(env, program, args) {
@@ -1510,6 +1522,7 @@ fn spawn_session_reaped(env: &[(String, String)], program: &str, args: &[&str]) 
 fn spawn_session_client(env: &[(String, String)], program: &str, args: &[&str]) -> Option<std::process::Child> {
     let mut cmd = Command::new(program);
     cmd.args(args).stdin(Stdio::null());
+    own_session(&mut cmd);
     for (k, v) in env {
         cmd.env(k, v);
     }
@@ -1549,6 +1562,7 @@ fn launch_wili_session(winos_root: &Path, live: bool) {
             let _ = fs::rename("/var/log/wili-comp.log", "/var/log/wili-comp.log.1");
             let mut cmd = Command::new("/usr/bin/wili-comp");
             cmd.stdin(Stdio::null());
+            own_session(&mut cmd);
             for (k, v) in &env {
                 cmd.env(k, v);
             }
