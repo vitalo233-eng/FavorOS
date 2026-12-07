@@ -1,0 +1,13 @@
+[package]
+name = "wili-config"
+version.workspace = true
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "WiLi OS system settings shared by the compositor, the shell and the apps"
+
+[dependencies]
+serde.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -12,6 +12,11 @@ members = [
     "crates/winos-firewall",
     "crates/winos-shell",
     "crates/winos-installer",
+    "crates/wili-comp",
+    "crates/wili-config",
+    "crates/wili-ui",
+    "crates/wili-input",
+    "crates/wili-wallpaper",
 ]
 
 [workspace.package]
@@ -23,6 +28,12 @@ license = "MIT OR Apache-2.0"
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }
 toml = "0.8"
+slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-femtovg", "accessibility"] }
+slint-build = "=1.19.1"
+wili-config = { path = "crates/wili-config" }
+wili-ui = { path = "crates/wili-ui" }
+wili-input = { path = "crates/wili-input" }
+wili-wallpaper = { path = "crates/wili-wallpaper" }
 libc = "0.2"
 clap = { version = "4", features = ["derive"] }
 tempfile = "3"

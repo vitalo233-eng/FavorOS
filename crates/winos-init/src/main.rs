@@ -645,6 +645,9 @@ fn try_switch_root_overlay(dev: &str) -> bool {
 
 fn run_stage2() {
     power::install();
+    // ostree/flatpak stage downloads in /var/tmp; without it every install fails (O_TMPFILE).
+    let _ = fs::create_dir_all("/var/tmp");
+    let _ = fs::set_permissions("/var/tmp", std::os::unix::fs::PermissionsExt::from_mode(0o1777));
 
     // 1. Mount core Linux kernel filesystems
     mount_fs("proc", "/proc", "proc", 0, None);

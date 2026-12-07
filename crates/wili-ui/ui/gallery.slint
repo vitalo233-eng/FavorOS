@@ -1,0 +1,66 @@
+// Component gallery: used for screenshots and visual review of the library.
+import { Theme, Button, ButtonKind, Toggle, Slider, Card, SectionTitle, Caption, ListRow, SearchField, Segmented, Spinner } from "lib.slint";
+
+export component Gallery inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <bool> animations <=> Theme.animations;
+    width: 760px;
+    height: 560px;
+    background: Theme.window-bg;
+    default-font-size: Theme.font-m;
+
+    HorizontalLayout {
+        padding: 24px;
+        spacing: 20px;
+        VerticalLayout {
+            spacing: 16px;
+            alignment: start;
+            Card {
+                SectionTitle { text: @tr("Appearance"); }
+                Segmented {
+                    items: [@tr("Dark"), @tr("Light"), @tr("Auto")];
+                    current: Theme.dark ? 0 : 1;
+                }
+                ListRow {
+                    title: @tr("Animations");
+                    subtitle: @tr("Smooth transitions in windows and menus");
+                    Toggle { checked: true; y: (parent.height - self.height) / 2; }
+                }
+                ListRow {
+                    title: @tr("Blur behind panels");
+                    Toggle { checked: false; y: (parent.height - self.height) / 2; }
+                }
+            }
+            Card {
+                SectionTitle { text: @tr("Sound"); }
+                Caption { text: @tr("Output volume"); }
+                Slider { value: 64; }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Button { text: @tr("Cancel"); }
+                    Button { text: @tr("Apply"); kind: ButtonKind.primary; }
+                    Button { text: @tr("Delete"); kind: ButtonKind.danger; }
+                }
+            }
+        }
+        VerticalLayout {
+            spacing: 16px;
+            alignment: start;
+            Card {
+                SectionTitle { text: @tr("Search"); }
+                SearchField { placeholder: @tr("Find apps and files"); }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Spinner { }
+                    Caption { text: @tr("Updating the package list…"); vertical-alignment: center; }
+                }
+            }
+            Card {
+                SectionTitle { text: @tr("Network"); }
+                ListRow { title: "Home-5G"; subtitle: @tr("Connected"); clickable: true; }
+                ListRow { title: "Office"; subtitle: @tr("Saved"); clickable: true; }
+                Button { text: @tr("Other networks"); kind: ButtonKind.flat; }
+            }
+        }
+    }
+}

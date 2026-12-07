@@ -1,0 +1,2067 @@
+use std::{
+    collections::hash_map::HashMap,
+    io,
+    ops::Not,
+    path::{Path, PathBuf},
+    sync::{atomic::Ordering, Mutex, Once},
+    time::{Duration, Instant},
+};
+
+use smithay::{
+    backend::{
+        allocator::{
+            dmabuf::{AsDmabuf, Dmabuf},
+            dumb::{DumbAllocator, DumbBuffer},
+            format::FormatSet,
+            gbm::{GbmAllocator, GbmBufferFlags, GbmDevice},
+            Allocator, Format, Fourcc, Modifier,
+        },
+        drm::{
+            compositor::{FrameFlags, RenderFrameError},
+            exporter::{gbm::GbmFramebufferExporter, ExportFramebuffer},
+            output::{DrmOutput, DrmOutputManager, DrmOutputRenderElements},
+            CreateDrmNodeError, DrmAccessError, DrmDevice, DrmDeviceFd, DrmError, DrmEvent,
+            DrmEventMetadata, DrmEventTime, DrmNode, DrmSurface, NodeType,
+        },
+        egl::{self, context::ContextPriority, EGLDevice, EGLDisplay},
+        input::InputEvent,
+        libinput::{LibinputInputBackend, LibinputSessionInterface},
+        renderer::{
+            damage::Error as OutputDamageTrackerError,
+            element::{memory::MemoryRenderBuffer, AsRenderElements, RenderElementStates},
+            gles::GlesRenderer,
+            multigpu::{gbm::GbmGlesBackend, GpuManager, MultiRenderer},
+            pixman::{PixmanError, PixmanRenderer},
+            Bind, DebugFlags, ImportAll, ImportDma, ImportEgl, ImportMem, ImportMemWl, Renderer, Texture,
+        },
+        session::{
+            libseat::{self, LibSeatSession},
+            Event as SessionEvent, Session,
+        },
+        udev::{all_gpus, primary_gpu, UdevBackend, UdevEvent},
+        SwapBuffersError,
+    },
+    delegate_dmabuf, delegate_drm_lease,
+    desktop::{
+        space::{Space, SurfaceTree},
+        utils::OutputPresentationFeedback,
+    },
+    input::{
+        keyboard::LedState,
+        pointer::{CursorImageAttributes, CursorImageStatus},
+    },
+    output::{Mode as WlMode, Output, PhysicalProperties},
+    reexports::{
+        calloop::{
+            timer::{TimeoutAction, Timer},
+            EventLoop, RegistrationToken,
+        },
+        drm::{
+            control::{connector, crtc, Device, ModeTypeFlags},
+            Device as _,
+        },
+        input::{DeviceCapability, Libinput},
+        rustix::fs::OFlags,
+        wayland_protocols::wp::{
+            linux_dmabuf::zv1::server::zwp_linux_dmabuf_feedback_v1,
+            presentation_time::server::wp_presentation_feedback,
+        },
+        wayland_server::{backend::GlobalId, protocol::wl_surface, Display, DisplayHandle},
+    },
+    utils::{DeviceFd, IsAlive, Logical, Monotonic, Point, Scale, Time, Transform},
+    wayland::{
+        compositor,
+        dmabuf::{DmabufFeedbackBuilder, DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier},
+        drm_lease::{
+            DrmLease, DrmLeaseBuilder, DrmLeaseHandler, DrmLeaseRequest, DrmLeaseState, LeaseRejected,
+        },
+        drm_syncobj::{supports_syncobj_eventfd, DrmSyncobjHandler, DrmSyncobjState},
+        presentation::Refresh,
+    },
+};
+use smithay_drm_extras::drm_scanner::{DrmScanEvent, DrmScanner};
+use tracing::{debug, error, info, trace, warn};
+
+use crate::{
+    background::BackgroundGradient,
+    drawing::PointerElement,
+    frame_stats::BackendKind,
+    render::{output_elements, CustomRenderElements, OutputRenderElements},
+    shell::{WindowElement, WindowRenderElement},
+    state::{
+        take_presentation_feedback, update_primary_scanout_output, Backend, DndIcon,
+        SurfaceDmabufFeedback, WiliState,
+    },
+    supervisor::spawn_client_supervisor,
+};
+
+const SUPPORTED_FORMATS: &[Fourcc] = &[
+    Fourcc::Abgr2101010,
+    Fourcc::Argb2101010,
+    Fourcc::Abgr8888,
+    Fourcc::Argb8888,
+];
+const SUPPORTED_FORMATS_8BIT_ONLY: &[Fourcc] = &[Fourcc::Abgr8888, Fourcc::Argb8888];
+const SUPPORTED_FORMATS_PIXMAN: &[Fourcc] = &[
+    Fourcc::Argb8888,
+    Fourcc::Xrgb8888,
+    Fourcc::Abgr8888,
+    Fourcc::Xbgr8888,
+];
+
+type GlesUdevRenderer<'a> = MultiRenderer<
+    'a,
+    'a,
+    GbmGlesBackend<GlesRenderer, DrmDeviceFd>,
+    GbmGlesBackend<GlesRenderer, DrmDeviceFd>,
+>;
+
+/// Cloneable wrapper around `DumbAllocator` for `DrmOutputManager` when running on Pixman.
+#[derive(Debug, Clone)]
+struct DumbAllocatorWrapper(DrmDeviceFd);
+
+impl Allocator for DumbAllocatorWrapper {
+    type Buffer = DumbBuffer;
+    type Error = io::Error;
+
+    fn create_buffer(
+        &mut self,
+        width: u32,
+        height: u32,
+        fourcc: Fourcc,
+        modifiers: &[Modifier],
+    ) -> Result<DumbBuffer, Self::Error> {
+        DumbAllocator::new(self.0.clone()).create_buffer(width, height, fourcc, modifiers)
+    }
+}
+
+#[derive(Debug, PartialEq)]
+struct UdevOutputId {
+    device_id: DrmNode,
+    crtc: crtc::Handle,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RenderState {
+    Idle,
+    Scheduled,
+    WaitingForVBlank { dirty: bool },
+}
+
+enum RenderBackend {
+    Gles {
+        primary_gpu: DrmNode,
+        gpus: GpuManager<GbmGlesBackend<GlesRenderer, DrmDeviceFd>>,
+        syncobj_state: Option<DrmSyncobjState>,
+    },
+    Pixman {
+        renderer: PixmanRenderer,
+    },
+}
+
+enum OutputManager {
+    Gbm {
+        drm_output_manager: DrmOutputManager<
+            GbmAllocator<DrmDeviceFd>,
+            GbmFramebufferExporter<DrmDeviceFd>,
+            Option<OutputPresentationFeedback>,
+            DrmDeviceFd,
+        >,
+        render_node: Option<DrmNode>,
+    },
+    Dumb {
+        drm_output_manager: DrmOutputManager<
+            DumbAllocatorWrapper,
+            DrmDeviceFd,
+            Option<OutputPresentationFeedback>,
+            DrmDeviceFd,
+        >,
+    },
+}
+
+impl OutputManager {
+    fn device(&self) -> &DrmDevice {
+        match self {
+            OutputManager::Gbm {
+                drm_output_manager, ..
+            } => drm_output_manager.device(),
+            OutputManager::Dumb { drm_output_manager } => drm_output_manager.device(),
+        }
+    }
+
+    fn device_mut(&mut self) -> &mut DrmDevice {
+        match self {
+            OutputManager::Gbm {
+                drm_output_manager, ..
+            } => drm_output_manager.device_mut(),
+            OutputManager::Dumb { drm_output_manager } => drm_output_manager.device_mut(),
+        }
+    }
+
+    fn pause(&mut self) {
+        match self {
+            OutputManager::Gbm {
+                drm_output_manager, ..
+            } => drm_output_manager.pause(),
+            OutputManager::Dumb { drm_output_manager } => drm_output_manager.pause(),
+        }
+    }
+
+    fn activate(&mut self, disable_connectors: bool) -> Result<(), DrmError> {
+        match self {
+            OutputManager::Gbm {
+                drm_output_manager, ..
+            } => drm_output_manager.activate(disable_connectors),
+            OutputManager::Dumb { drm_output_manager } => drm_output_manager.activate(disable_connectors),
+        }
+    }
+
+    fn render_node(&self) -> Option<DrmNode> {
+        match self {
+            OutputManager::Gbm { render_node, .. } => *render_node,
+            OutputManager::Dumb { .. } => None,
+        }
+    }
+}
+
+enum SurfaceOutput {
+    Gbm(
+        DrmOutput<
+            GbmAllocator<DrmDeviceFd>,
+            GbmFramebufferExporter<DrmDeviceFd>,
+            Option<OutputPresentationFeedback>,
+            DrmDeviceFd,
+        >,
+    ),
+    Dumb(
+        DrmOutput<
+            DumbAllocatorWrapper,
+            DrmDeviceFd,
+            Option<OutputPresentationFeedback>,
+            DrmDeviceFd,
+        >,
+    ),
+}
+
+impl SurfaceOutput {
+    fn reset_buffers(&mut self) {
+        match self {
+            SurfaceOutput::Gbm(out) => out.reset_buffers(),
+            SurfaceOutput::Dumb(out) => out.reset_buffers(),
+        }
+    }
+
+    fn set_debug_flags(&mut self, flags: DebugFlags) {
+        match self {
+            SurfaceOutput::Gbm(out) => out.set_debug_flags(flags),
+            SurfaceOutput::Dumb(out) => out.set_debug_flags(flags),
+        }
+    }
+
+    fn frame_submitted(&mut self) -> Result<Option<Option<OutputPresentationFeedback>>, SwapBuffersError> {
+        match self {
+            SurfaceOutput::Gbm(out) => out.frame_submitted().map_err(Into::into),
+            SurfaceOutput::Dumb(out) => out.frame_submitted().map_err(Into::into),
+        }
+    }
+}
+
+pub struct UdevData {
+    pub session: LibSeatSession,
+    dh: DisplayHandle,
+    dmabuf_state: DmabufState,
+    _dmabuf_global: Option<DmabufGlobal>,
+    render_backend: RenderBackend,
+    backends: HashMap<DrmNode, BackendData>,
+    pointer_images: Vec<(xcursor::parser::Image, MemoryRenderBuffer)>,
+    pointer_element: PointerElement,
+    pointer_image: crate::cursor::Cursor,
+    debug_flags: DebugFlags,
+    keyboards: Vec<smithay::reexports::input::Device>,
+}
+
+impl UdevData {
+    pub fn set_debug_flags(&mut self, flags: DebugFlags) {
+        if self.debug_flags != flags {
+            self.debug_flags = flags;
+            if let RenderBackend::Pixman { renderer } = &mut self.render_backend {
+                renderer.set_debug_flags(flags);
+            }
+            for backend in self.backends.values_mut() {
+                for surface in backend.surfaces.values_mut() {
+                    surface.drm_output.set_debug_flags(flags);
+                }
+            }
+        }
+    }
+
+    pub fn debug_flags(&self) -> DebugFlags {
+        self.debug_flags
+    }
+}
+
+impl DmabufHandler for WiliState<UdevData> {
+    fn dmabuf_state(&mut self) -> &mut DmabufState {
+        &mut self.backend_data.dmabuf_state
+    }
+
+    fn dmabuf_imported(&mut self, _global: &DmabufGlobal, dmabuf: Dmabuf, notifier: ImportNotifier) {
+        match &mut self.backend_data.render_backend {
+            RenderBackend::Gles {
+                primary_gpu, gpus, ..
+            } => {
+                if gpus
+                    .single_renderer(primary_gpu)
+                    .and_then(|mut renderer| renderer.import_dmabuf(&dmabuf, None))
+                    .is_ok()
+                {
+                    dmabuf.set_node(*primary_gpu);
+                    let _ = notifier.successful::<WiliState<UdevData>>();
+                } else {
+                    notifier.failed();
+                }
+            }
+            RenderBackend::Pixman { .. } => {
+                notifier.failed();
+            }
+        }
+    }
+}
+delegate_dmabuf!(WiliState<UdevData>);
+
+impl Backend for UdevData {
+    const HAS_RELATIVE_MOTION: bool = true;
+    const HAS_GESTURES: bool = true;
+
+    fn seat_name(&self) -> String {
+        self.session.seat()
+    }
+
+    fn reset_buffers(&mut self, output: &Output) {
+        if let Some(id) = output.user_data().get::<UdevOutputId>() {
+            if let Some(gpu) = self.backends.get_mut(&id.device_id) {
+                if let Some(surface) = gpu.surfaces.get_mut(&id.crtc) {
+                    surface.drm_output.reset_buffers();
+                }
+            }
+        }
+    }
+
+    fn early_import(&mut self, surface: &wl_surface::WlSurface) {
+        if let RenderBackend::Gles {
+            primary_gpu, gpus, ..
+        } = &mut self.render_backend
+        {
+            if let Err(err) = gpus.early_import(*primary_gpu, surface) {
+                warn!("Early buffer import failed: {}", err);
+            }
+        }
+    }
+
+    fn update_led_state(&mut self, led_state: LedState) {
+        for keyboard in self.keyboards.iter_mut() {
+            keyboard.led_update(led_state.into());
+        }
+    }
+}
+
+pub fn run_udev(socket_name: &str, exec_cmd: Option<String>) {
+    let mut event_loop = EventLoop::try_new().expect("Failed to create event loop");
+    let display = Display::new().expect("Failed to create Wayland display");
+    let mut display_handle = display.handle();
+
+    let (session, notifier) = match LibSeatSession::new() {
+        Ok(ret) => ret,
+        Err(err) => {
+            error!("Could not initialize libseat session: {}", err);
+            return;
+        }
+    };
+
+    let udev_backend = match UdevBackend::new(session.seat()) {
+        Ok(ret) => ret,
+        Err(err) => {
+            error!(error = ?err, "Failed to initialize udev backend");
+            return;
+        }
+    };
+
+    let initial_devices: Vec<(DrmNode, PathBuf)> = udev_backend
+        .device_list()
+        .filter_map(|(id, path)| DrmNode::from_dev_id(id).ok().map(|node| (node, path.to_path_buf())))
+        .collect();
+
+    let primary_gpu_node = find_primary_gpu(&session.seat(), &initial_devices);
+    let (render_backend, backend_kind) = match primary_gpu_node {
+        Some(primary_gpu) => match GpuManager::new(GbmGlesBackend::with_context_priority(ContextPriority::High)) {
+            Ok(gpus) => {
+                info!("Attempting GLES backend with primary GPU {}", primary_gpu);
+                (
+                    RenderBackend::Gles {
+                        primary_gpu,
+                        gpus,
+                        syncobj_state: None,
+                    },
+                    BackendKind::Gles,
+                )
+            }
+            Err(err) => {
+                warn!("Failed to initialize GPU manager ({err}), falling back to Pixman");
+                match PixmanRenderer::new() {
+                    Ok(renderer) => (RenderBackend::Pixman { renderer }, BackendKind::Pixman),
+                    Err(perr) => {
+                        error!("Failed to initialize Pixman fallback renderer: {perr}");
+                        return;
+                    }
+                }
+            }
+        },
+        None => {
+            warn!("No primary GPU detected, starting with Pixman software renderer");
+            match PixmanRenderer::new() {
+                Ok(renderer) => (RenderBackend::Pixman { renderer }, BackendKind::Pixman),
+                Err(perr) => {
+                    error!("Failed to initialize Pixman fallback renderer: {perr}");
+                    return;
+                }
+            }
+        }
+    };
+
+    let data = UdevData {
+        dh: display_handle.clone(),
+        dmabuf_state: DmabufState::new(),
+        _dmabuf_global: None,
+        render_backend,
+        session,
+        backends: HashMap::new(),
+        pointer_image: crate::cursor::Cursor::load(),
+        pointer_images: Vec::new(),
+        pointer_element: PointerElement::default(),
+        debug_flags: DebugFlags::empty(),
+        keyboards: Vec::new(),
+    };
+    let mut state = WiliState::init(display, event_loop.handle(), data, socket_name, backend_kind);
+
+    let mut libinput_context = Libinput::new_with_udev::<LibinputSessionInterface<LibSeatSession>>(
+        state.backend_data.session.clone().into(),
+    );
+    if let Err(()) = libinput_context.udev_assign_seat(&state.seat_name) {
+        error!("Failed to assign libinput seat '{}'", state.seat_name);
+        return;
+    }
+    let libinput_backend = LibinputInputBackend::new(libinput_context.clone());
+
+    event_loop
+        .handle()
+        .insert_source(libinput_backend, move |mut event, _, data| {
+            let dh = data.backend_data.dh.clone();
+            if let InputEvent::DeviceAdded { device } = &mut event {
+                if device.has_capability(DeviceCapability::Keyboard) {
+                    if let Some(led_state) = data.seat.get_keyboard().map(|keyboard| keyboard.led_state()) {
+                        device.led_update(led_state.into());
+                    }
+                    data.backend_data.keyboards.push(device.clone());
+                }
+            } else if let InputEvent::DeviceRemoved { ref device } = event {
+                if device.has_capability(DeviceCapability::Keyboard) {
+                    data.backend_data.keyboards.retain(|item| item != device);
+                }
+            }
+
+            data.process_input_event(&dh, event)
+        })
+        .expect("Failed to register libinput event source");
+
+    event_loop
+        .handle()
+        .insert_source(notifier, move |event, &mut (), data| match event {
+            SessionEvent::PauseSession => {
+                libinput_context.suspend();
+                info!("Pausing session");
+
+                for backend in data.backend_data.backends.values_mut() {
+                    backend.output_manager.pause();
+                    backend.active_leases.clear();
+                    if let Some(lease_global) = backend.leasing_global.as_mut() {
+                        lease_global.suspend();
+                    }
+                    for surface in backend.surfaces.values_mut() {
+                        if let Some(token) = surface.vblank_throttle_timer.take() {
+                            data.handle.remove(token);
+                        }
+                        if let Some(token) = surface.repaint_timer.take() {
+                            data.handle.remove(token);
+                        }
+                        surface.render_state = RenderState::Idle;
+                    }
+                }
+            }
+            SessionEvent::ActivateSession => {
+                info!("Resuming session");
+
+                if let Err(err) = libinput_context.resume() {
+                    error!("Failed to resume libinput context: {:?}", err);
+                }
+                for backend in data.backend_data.backends.values_mut() {
+                    if let Err(err) = backend.output_manager.activate(false) {
+                        error!("Failed to activate DRM backend: {err}");
+                    }
+                    if let Some(lease_global) = backend.leasing_global.as_mut() {
+                        lease_global.resume::<WiliState<UdevData>>();
+                    }
+                    for surface in backend.surfaces.values_mut() {
+                        surface.drm_output.reset_buffers();
+                        surface.render_state = RenderState::Idle;
+                    }
+                }
+                data.mark_dirty();
+            }
+        })
+        .expect("Failed to register libseat session notifier");
+
+    // Initialize primary DRM device first so display-only devices can fall back to it.
+    let primary_device = primary_gpu_node.and_then(|gpu| {
+        let primary_node = gpu.node_with_type(NodeType::Primary).and_then(Result::ok);
+        initial_devices
+            .iter()
+            .find(|(node, _)| {
+                primary_node.is_some_and(|p| *node == p) || *node == gpu
+            })
+            .cloned()
+    });
+
+    if let Some((node, ref path)) = primary_device {
+        if let Err(err) = state.device_added(node, path) {
+            error!("Failed to initialize primary DRM device {}: {err}", path.display());
+        }
+    }
+
+    let primary_device_node = primary_device.as_ref().map(|(node, _)| *node);
+    for (node, path) in &initial_devices {
+        if Some(*node) == primary_device_node {
+            continue;
+        }
+        if let Err(err) = state.device_added(*node, path) {
+            error!("Skipping DRM device {}: {err}", path.display());
+        }
+    }
+
+    if state.backend_data.backends.is_empty() {
+        error!("No usable DRM devices found, exiting");
+        return;
+    }
+
+    // Finalize SHM formats, EGL acceleration, dmabuf feedback, and syncobj protocol.
+    state.finalize_render_backend(&display_handle);
+
+    event_loop
+        .handle()
+        .insert_source(udev_backend, move |event, _, data| match event {
+            UdevEvent::Added { device_id, path } => {
+                if let Err(err) = DrmNode::from_dev_id(device_id)
+                    .map_err(DeviceAddError::DrmNode)
+                    .and_then(|node| data.device_added(node, &path))
+                {
+                    error!("Skipping hotplugged DRM device {device_id}: {err}");
+                }
+            }
+            UdevEvent::Changed { device_id } => {
+                if let Ok(node) = DrmNode::from_dev_id(device_id) {
+                    data.device_changed(node);
+                }
+            }
+            UdevEvent::Removed { device_id } => {
+                if let Ok(node) = DrmNode::from_dev_id(device_id) {
+                    data.device_removed(node);
+                }
+            }
+        })
+        .expect("Failed to register udev event source");
+
+    if let Some(cmd) = exec_cmd {
+        spawn_client_supervisor(cmd, state.socket_name.clone(), state.running.clone());
+    }
+
+    info!("Udev backend initialized, starting event loop");
+
+    // Render initial background frame on all connected outputs.
+    state.dispatch_repaints();
+    if let Err(err) = display_handle.flush_clients() {
+        warn!("Failed to flush Wayland clients: {err}");
+    }
+
+    while state.running.load(Ordering::SeqCst) {
+        if let Err(err) = event_loop.dispatch(None, &mut state) {
+            error!("Event loop error: {err}");
+            state.running.store(false, Ordering::SeqCst);
+            break;
+        }
+
+        let had_dead_windows = state.space.elements().any(|w| !w.alive());
+        let had_dead_cursor = matches!(&state.cursor_status, CursorImageStatus::Surface(s) if !s.alive());
+        if had_dead_cursor {
+            state.cursor_status = CursorImageStatus::default_named();
+        }
+        state.space.refresh();
+        state.popups.cleanup();
+        if had_dead_windows || had_dead_cursor {
+            state.mark_dirty();
+        }
+
+        state.dispatch_repaints();
+
+        if let Err(err) = display_handle.flush_clients() {
+            warn!("Failed to flush Wayland clients: {err}");
+        }
+    }
+}
+
+fn find_primary_gpu(seat: &str, devices: &[(DrmNode, PathBuf)]) -> Option<DrmNode> {
+    if let Ok(var) = std::env::var("WILI_DRM_DEVICE") {
+        if let Ok(node) = DrmNode::from_path(&var) {
+            return Some(node);
+        }
+        warn!("Invalid WILI_DRM_DEVICE path '{}', falling back to auto-detection", var);
+    }
+
+    if let Ok(Some(path)) = primary_gpu(seat) {
+        if let Ok(node) = DrmNode::from_path(&path) {
+            if let Some(Ok(render)) = node.node_with_type(NodeType::Render) {
+                return Some(render);
+            }
+            return Some(node);
+        }
+    }
+
+    if let Ok(gpus) = all_gpus(seat) {
+        for path in gpus {
+            if let Ok(node) = DrmNode::from_path(&path) {
+                return Some(node);
+            }
+        }
+    }
+
+    devices.first().map(|(node, _)| *node)
+}
+
+impl DrmLeaseHandler for WiliState<UdevData> {
+    fn drm_lease_state(&mut self, node: DrmNode) -> &mut DrmLeaseState {
+        self.backend_data
+            .backends
+            .get_mut(&node)
+            .and_then(|b| b.leasing_global.as_mut())
+            .expect("DRM lease state missing for registered node")
+    }
+
+    fn lease_request(
+        &mut self,
+        node: DrmNode,
+        request: DrmLeaseRequest,
+    ) -> Result<DrmLeaseBuilder, LeaseRejected> {
+        let backend = self
+            .backend_data
+            .backends
+            .get(&node)
+            .ok_or_else(LeaseRejected::default)?;
+
+        let drm_device = backend.output_manager.device();
+        let mut builder = DrmLeaseBuilder::new(drm_device);
+        for conn in request.connectors {
+            if let Some((_, crtc)) = backend
+                .non_desktop_connectors
+                .iter()
+                .find(|(handle, _)| *handle == conn)
+            {
+                builder.add_connector(conn);
+                builder.add_crtc(*crtc);
+                let planes = drm_device.planes(crtc).map_err(LeaseRejected::with_cause)?;
+                let (primary_plane, primary_plane_claim) = planes
+                    .primary
+                    .iter()
+                    .find_map(|plane| {
+                        drm_device
+                            .claim_plane(plane.handle, *crtc)
+                            .map(|claim| (plane, claim))
+                    })
+                    .ok_or_else(LeaseRejected::default)?;
+                builder.add_plane(primary_plane.handle, primary_plane_claim);
+                if let Some((cursor, claim)) = planes.cursor.iter().find_map(|plane| {
+                    drm_device
+                        .claim_plane(plane.handle, *crtc)
+                        .map(|claim| (plane, claim))
+                }) {
+                    builder.add_plane(cursor.handle, claim);
+                }
+            } else {
+                warn!(?conn, "Lease requested for desktop connector, denying request");
+                return Err(LeaseRejected::default());
+            }
+        }
+
+        Ok(builder)
+    }
+
+    fn new_active_lease(&mut self, node: DrmNode, lease: DrmLease) {
+        if let Some(backend) = self.backend_data.backends.get_mut(&node) {
+            backend.active_leases.push(lease);
+        }
+    }
+
+    fn lease_destroyed(&mut self, node: DrmNode, lease: u32) {
+        if let Some(backend) = self.backend_data.backends.get_mut(&node) {
+            backend.active_leases.retain(|l| l.id() != lease);
+        }
+    }
+}
+delegate_drm_lease!(WiliState<UdevData>);
+
+impl DrmSyncobjHandler for WiliState<UdevData> {
+    fn drm_syncobj_state(&mut self) -> Option<&mut DrmSyncobjState> {
+        match &mut self.backend_data.render_backend {
+            RenderBackend::Gles { syncobj_state, .. } => syncobj_state.as_mut(),
+            RenderBackend::Pixman { .. } => None,
+        }
+    }
+}
+smithay::delegate_drm_syncobj!(WiliState<UdevData>);
+
+struct SurfaceData {
+    dh: DisplayHandle,
+    device_id: DrmNode,
+    render_node: Option<DrmNode>,
+    global: Option<GlobalId>,
+    drm_output: SurfaceOutput,
+    disable_direct_scanout: bool,
+    dmabuf_feedback: Option<SurfaceDmabufFeedback>,
+    last_presentation_time: Option<Time<Monotonic>>,
+    vblank_throttle_timer: Option<RegistrationToken>,
+    repaint_timer: Option<RegistrationToken>,
+    render_state: RenderState,
+}
+
+impl Drop for SurfaceData {
+    fn drop(&mut self) {
+        if let Some(global) = self.global.take() {
+            self.dh.remove_global::<WiliState<UdevData>>(global);
+        }
+    }
+}
+
+struct BackendData {
+    surfaces: HashMap<crtc::Handle, SurfaceData>,
+    non_desktop_connectors: Vec<(connector::Handle, crtc::Handle)>,
+    leasing_global: Option<DrmLeaseState>,
+    active_leases: Vec<DrmLease>,
+    output_manager: OutputManager,
+    drm_scanner: DrmScanner,
+    registration_token: RegistrationToken,
+}
+
+#[derive(Debug, thiserror::Error)]
+enum DeviceAddError {
+    #[error("Failed to open device using libseat: {0}")]
+    DeviceOpen(libseat::Error),
+    #[error("Failed to initialize DRM device: {0}")]
+    DrmDevice(DrmError),
+    #[error("Failed to initialize GBM device: {0}")]
+    GbmDevice(std::io::Error),
+    #[error("Failed to access DRM node: {0}")]
+    DrmNode(CreateDrmNodeError),
+    #[error("Failed to initialize EGL/GLES on GPU: {0}")]
+    AddNode(egl::Error),
+    #[error("Device is software-rendered or has no render node")]
+    NoRenderNode,
+    #[error("Primary GPU is missing")]
+    PrimaryGpuMissing,
+    #[error("Failed to initialize Pixman fallback renderer: {0}")]
+    Pixman(PixmanError),
+}
+
+fn pixman_render_formats(renderer: &PixmanRenderer) -> FormatSet {
+    renderer
+        .dmabuf_formats()
+        .into_iter()
+        .flat_map(|fmt| {
+            [
+                fmt,
+                Format {
+                    code: fmt.code,
+                    modifier: Modifier::Invalid,
+                },
+            ]
+        })
+        .collect()
+}
+
+fn get_surface_dmabuf_feedback(
+    primary_gpu: DrmNode,
+    render_node: Option<DrmNode>,
+    scanout_node: DrmNode,
+    gpus: &mut GpuManager<GbmGlesBackend<GlesRenderer, DrmDeviceFd>>,
+    surface: &DrmSurface,
+) -> Option<SurfaceDmabufFeedback> {
+    let primary_formats = gpus.single_renderer(&primary_gpu).ok()?.dmabuf_formats();
+    let render_formats = if let Some(render_node) = render_node {
+        gpus.single_renderer(&render_node).ok()?.dmabuf_formats()
+    } else {
+        FormatSet::default()
+    };
+
+    let all_render_formats = primary_formats
+        .iter()
+        .chain(render_formats.iter())
+        .copied()
+        .collect::<FormatSet>();
+
+    let planes = surface.planes().clone();
+    let planes_formats = surface
+        .plane_info()
+        .formats
+        .iter()
+        .copied()
+        .chain(planes.overlay.into_iter().flat_map(|p| p.formats))
+        .collect::<FormatSet>()
+        .intersection(&all_render_formats)
+        .copied()
+        .collect::<FormatSet>();
+
+    let builder = DmabufFeedbackBuilder::new(primary_gpu.dev_id(), primary_formats);
+    let render_feedback = if let Some(render_node) = render_node {
+        builder
+            .clone()
+            .add_preference_tranche(render_node.dev_id(), None, render_formats.clone())
+            .build()
+            .ok()?
+    } else {
+        builder.clone().build().ok()?
+    };
+
+    let scanout_feedback = builder
+        .add_preference_tranche(
+            surface.device_fd().dev_id().ok()?,
+            Some(zwp_linux_dmabuf_feedback_v1::TrancheFlags::Scanout),
+            planes_formats,
+        )
+        .add_preference_tranche(scanout_node.dev_id(), None, render_formats)
+        .build()
+        .ok()?;
+
+    Some(SurfaceDmabufFeedback {
+        render_feedback,
+        scanout_feedback,
+    })
+}
+
+impl WiliState<UdevData> {
+    fn finalize_render_backend(&mut self, display_handle: &DisplayHandle) {
+        match &mut self.backend_data.render_backend {
+            RenderBackend::Gles {
+                primary_gpu,
+                gpus,
+                syncobj_state,
+            } => {
+                let primary_gpu = *primary_gpu;
+                match gpus.single_renderer(&primary_gpu) {
+                    Ok(mut renderer) => {
+                        self.shm_state.update_formats(renderer.shm_formats());
+
+                        info!(?primary_gpu, "Initializing EGL hardware acceleration");
+                        match renderer.bind_wl_display(display_handle) {
+                            Ok(_) => info!("EGL hardware acceleration enabled"),
+                            Err(err) => info!(?err, "EGL wl_display binding unavailable"),
+                        }
+
+                        let dmabuf_formats = renderer.dmabuf_formats();
+                        if let Ok(default_feedback) =
+                            DmabufFeedbackBuilder::new(primary_gpu.dev_id(), dmabuf_formats).build()
+                        {
+                            let global = self
+                                .backend_data
+                                .dmabuf_state
+                                .create_global_with_default_feedback::<WiliState<UdevData>>(
+                                    display_handle,
+                                    &default_feedback,
+                                );
+                            self.backend_data._dmabuf_global = Some(global);
+                        }
+                    }
+                    Err(err) => {
+                        warn!("Failed to get primary GPU renderer during finalization: {err}");
+                    }
+                }
+
+                for (node, backend_data) in self.backend_data.backends.iter_mut() {
+                    for surface_data in backend_data.surfaces.values_mut() {
+                        if let SurfaceOutput::Gbm(drm_output) = &surface_data.drm_output {
+                            surface_data.dmabuf_feedback = surface_data.dmabuf_feedback.take().or_else(|| {
+                                drm_output.with_compositor(|compositor| {
+                                    get_surface_dmabuf_feedback(
+                                        primary_gpu,
+                                        surface_data.render_node,
+                                        *node,
+                                        gpus,
+                                        compositor.surface(),
+                                    )
+                                })
+                            });
+                        }
+                    }
+                }
+
+                if let Some(primary_node) = primary_gpu.node_with_type(NodeType::Primary).and_then(Result::ok)
+                {
+                    if let Some(backend) = self.backend_data.backends.get(&primary_node) {
+                        let import_device = backend.output_manager.device().device_fd().clone();
+                        if supports_syncobj_eventfd(&import_device) {
+                            *syncobj_state =
+                                Some(DrmSyncobjState::new::<WiliState<UdevData>>(display_handle, import_device));
+                        }
+                    }
+                }
+            }
+            RenderBackend::Pixman { renderer } => {
+                info!("Running on Pixman software renderer backend");
+                self.shm_state.update_formats(renderer.shm_formats());
+            }
+        }
+    }
+
+    fn device_added(&mut self, node: DrmNode, path: &Path) -> Result<(), DeviceAddError> {
+        let fd = self
+            .backend_data
+            .session
+            .open(
+                path,
+                OFlags::RDWR | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NONBLOCK,
+            )
+            .map_err(DeviceAddError::DeviceOpen)?;
+
+        let fd = DrmDeviceFd::new(DeviceFd::from(fd));
+        let (drm, notifier) = DrmDevice::new(fd.clone(), true).map_err(DeviceAddError::DrmDevice)?;
+
+        let output_manager = self.create_output_manager(node, fd, drm)?;
+
+        let registration_token = self
+            .handle
+            .insert_source(
+                notifier,
+                move |event, metadata, data: &mut WiliState<_>| match event {
+                    DrmEvent::VBlank(crtc) => {
+                        profiling::scope!("vblank", &format!("{crtc:?}"));
+                        data.frame_finish(node, crtc, metadata);
+                    }
+                    DrmEvent::Error(error) => {
+                        error!("{:?}", error);
+                    }
+                },
+            )
+            .expect("Failed to register DRM event source");
+
+        self.backend_data.backends.insert(
+            node,
+            BackendData {
+                registration_token,
+                output_manager,
+                drm_scanner: DrmScanner::new(),
+                non_desktop_connectors: Vec::new(),
+                surfaces: HashMap::new(),
+                leasing_global: DrmLeaseState::new::<WiliState<UdevData>>(&self.display_handle, &node)
+                    .inspect_err(|err| {
+                        warn!(?err, "Failed to initialize DRM lease global for {}", node);
+                    })
+                    .ok(),
+                active_leases: Vec::new(),
+            },
+        );
+
+        self.device_changed(node);
+        Ok(())
+    }
+
+    fn create_output_manager(
+        &mut self,
+        node: DrmNode,
+        fd: DrmDeviceFd,
+        drm: DrmDevice,
+    ) -> Result<OutputManager, DeviceAddError> {
+        let allow_pixman_fallback = self.backend_data.backends.is_empty();
+
+        let gles_attempt = {
+            let UdevData {
+                render_backend,
+                backends,
+                ..
+            } = &mut self.backend_data;
+
+            if let RenderBackend::Gles {
+                primary_gpu, gpus, ..
+            } = render_backend
+            {
+                let prep: Result<_, DeviceAddError> = (|| {
+                    let gbm = GbmDevice::new(fd.clone()).map_err(DeviceAddError::GbmDevice)?;
+
+                    let render_node = (|| -> Result<DrmNode, DeviceAddError> {
+                        // SAFETY: `gbm` is a valid GBM device and lives for the duration of EGLDisplay usage.
+                        let display =
+                            unsafe { EGLDisplay::new(gbm.clone()).map_err(DeviceAddError::AddNode)? };
+                        let egl_device =
+                            EGLDevice::device_for_display(&display).map_err(DeviceAddError::AddNode)?;
+
+                        if egl_device.is_software() {
+                            return Err(DeviceAddError::NoRenderNode);
+                        }
+
+                        let render_node = egl_device.try_get_render_node().ok().flatten().unwrap_or(node);
+                        gpus.as_mut()
+                            .add_node(render_node, gbm.clone())
+                            .map_err(DeviceAddError::AddNode)?;
+
+                        // Verify that an actual GLES renderer context can be created on this node.
+                        gpus.single_renderer(&render_node)
+                            .map_err(|_| DeviceAddError::NoRenderNode)?;
+
+                        Ok(render_node)
+                    })()
+                    .inspect_err(|err| {
+                        warn!(?err, "Failed to initialize GPU GLES node for {node}");
+                    })
+                    .ok();
+
+                    let allocator = render_node
+                        .is_some()
+                        .then(|| {
+                            GbmAllocator::new(
+                                gbm.clone(),
+                                GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT,
+                            )
+                        })
+                        .or_else(|| {
+                            backends
+                                .get(primary_gpu)
+                                .or_else(|| {
+                                    backends.values().find(|backend| {
+                                        backend.output_manager.render_node() == Some(*primary_gpu)
+                                    })
+                                })
+                                .and_then(|backend| match &backend.output_manager {
+                                    OutputManager::Gbm {
+                                        drm_output_manager, ..
+                                    } => Some(drm_output_manager.allocator().clone()),
+                                    OutputManager::Dumb { .. } => None,
+                                })
+                        })
+                        .ok_or(DeviceAddError::PrimaryGpuMissing)?;
+
+                    let framebuffer_exporter = GbmFramebufferExporter::new(gbm.clone(), render_node);
+                    let color_formats = if std::env::var("WILI_DISABLE_10BIT").is_ok() {
+                        SUPPORTED_FORMATS_8BIT_ONLY
+                    } else {
+                        SUPPORTED_FORMATS
+                    };
+
+                    let target_node = render_node.unwrap_or(*primary_gpu);
+                    let mut renderer = gpus
+                        .single_renderer(&target_node)
+                        .map_err(|_| DeviceAddError::PrimaryGpuMissing)?;
+                    let render_formats = renderer
+                        .as_mut()
+                        .egl_context()
+                        .dmabuf_render_formats()
+                        .iter()
+                        .filter(|format| render_node.is_some() || format.modifier == Modifier::Linear)
+                        .copied()
+                        .collect::<FormatSet>();
+
+                    if let Some(rn) = render_node {
+                        if allow_pixman_fallback {
+                            *primary_gpu = rn;
+                        }
+                    }
+
+                    Ok((gbm, render_node, allocator, framebuffer_exporter, color_formats, render_formats))
+                })();
+
+                Some(prep)
+            } else {
+                None
+            }
+        };
+
+        if let Some(attempt) = gles_attempt {
+            match attempt {
+                Ok((gbm, render_node, allocator, framebuffer_exporter, color_formats, render_formats)) => {
+                    let drm_output_manager = DrmOutputManager::new(
+                        drm,
+                        allocator,
+                        framebuffer_exporter,
+                        Some(gbm),
+                        color_formats.iter().copied(),
+                        render_formats,
+                    );
+                    return Ok(OutputManager::Gbm {
+                        drm_output_manager,
+                        render_node,
+                    });
+                }
+                Err(err) if allow_pixman_fallback => {
+                    warn!("GLES initialization failed ({err}), falling back to Pixman software renderer");
+                    let renderer = PixmanRenderer::new().map_err(DeviceAddError::Pixman)?;
+                    self.backend_data.render_backend = RenderBackend::Pixman { renderer };
+                    self.frame_stats.set_backend(BackendKind::Pixman);
+                    return self.create_dumb_output_manager(fd, drm);
+                }
+                Err(err) => return Err(err),
+            }
+        }
+
+        self.create_dumb_output_manager(fd, drm)
+    }
+
+    fn create_dumb_output_manager(
+        &self,
+        fd: DrmDeviceFd,
+        drm: DrmDevice,
+    ) -> Result<OutputManager, DeviceAddError> {
+        let RenderBackend::Pixman { renderer } = &self.backend_data.render_backend else {
+            return Err(DeviceAddError::PrimaryGpuMissing);
+        };
+        let render_formats = pixman_render_formats(renderer);
+        let drm_output_manager = DrmOutputManager::new(
+            drm,
+            DumbAllocatorWrapper(fd.clone()),
+            fd,
+            None,
+            SUPPORTED_FORMATS_PIXMAN.iter().copied(),
+            render_formats,
+        );
+        Ok(OutputManager::Dumb { drm_output_manager })
+    }
+
+    fn connector_connected(&mut self, node: DrmNode, connector: connector::Info, crtc: crtc::Handle) {
+        let Some(device) = self.backend_data.backends.get_mut(&node) else {
+            return;
+        };
+
+        let output_name = format!("{}-{}", connector.interface().as_str(), connector.interface_id());
+        info!(?crtc, "Setting up connector {}", output_name);
+
+        let drm_device = device.output_manager.device();
+
+        let non_desktop = drm_device
+            .get_properties(connector.handle())
+            .ok()
+            .and_then(|props| {
+                let (info, value) = props
+                    .into_iter()
+                    .filter_map(|(handle, value)| {
+                        let info = drm_device.get_property(handle).ok()?;
+                        Some((info, value))
+                    })
+                    .find(|(info, _)| info.name().to_str() == Ok("non-desktop"))?;
+
+                info.value_type().convert_value(value).as_boolean()
+            })
+            .unwrap_or(false);
+
+        let make = String::from("Unknown");
+        let model = String::from("Unknown");
+
+        if non_desktop {
+            info!("Connector {} is non-desktop, setting up for leasing", output_name);
+            device.non_desktop_connectors.push((connector.handle(), crtc));
+            if let Some(lease_state) = device.leasing_global.as_mut() {
+                lease_state.add_connector::<WiliState<UdevData>>(
+                    connector.handle(),
+                    output_name,
+                    format!("{} {}", make, model),
+                );
+            }
+            return;
+        }
+
+        let mode_id = connector
+            .modes()
+            .iter()
+            .position(|mode| mode.mode_type().contains(ModeTypeFlags::PREFERRED))
+            .unwrap_or(0);
+
+        let Some(&drm_mode) = connector.modes().get(mode_id).or_else(|| connector.modes().first()) else {
+            warn!("Connector {} has no available modes", output_name);
+            return;
+        };
+        let wl_mode = WlMode::from(drm_mode);
+
+        let (phys_w, phys_h) = connector.size().unwrap_or((0, 0));
+        let output = Output::new(
+            output_name,
+            PhysicalProperties {
+                size: (phys_w as i32, phys_h as i32).into(),
+                subpixel: connector.subpixel().into(),
+                make,
+                model,
+            },
+        );
+        let global = output.create_global::<WiliState<UdevData>>(&self.display_handle);
+
+        let x = self
+            .space
+            .outputs()
+            .filter_map(|o| self.space.output_geometry(o))
+            .fold(0, |acc, geo| acc + geo.size.w);
+        let position = (x, 0).into();
+
+        output.set_preferred(wl_mode);
+        output.change_current_state(Some(wl_mode), None, None, Some(position));
+        self.space.map_output(&output, position);
+
+        output.user_data().insert_if_missing(|| UdevOutputId {
+            crtc,
+            device_id: node,
+        });
+
+        let driver = match drm_device.get_driver() {
+            Ok(driver) => driver,
+            Err(err) => {
+                warn!("Failed to query DRM driver: {}", err);
+                self.space.unmap_output(&output);
+                self.display_handle.remove_global::<WiliState<UdevData>>(global);
+                return;
+            }
+        };
+
+        let mut planes = match drm_device.planes(&crtc) {
+            Ok(planes) => planes,
+            Err(err) => {
+                warn!("Failed to query CRTC planes: {}", err);
+                self.space.unmap_output(&output);
+                self.display_handle.remove_global::<WiliState<UdevData>>(global);
+                return;
+            }
+        };
+
+        // Overlay planes can break atomic commits on NVIDIA drivers.
+        if driver.name().to_string_lossy().to_lowercase().contains("nvidia")
+            || driver
+                .description()
+                .to_string_lossy()
+                .to_lowercase()
+                .contains("nvidia")
+        {
+            planes.overlay = vec![];
+        }
+
+        let UdevData {
+            render_backend,
+            backends,
+            debug_flags,
+            ..
+        } = &mut self.backend_data;
+
+        let Some(device) = backends.get_mut(&node) else {
+            self.space.unmap_output(&output);
+            self.display_handle.remove_global::<WiliState<UdevData>>(global);
+            return;
+        };
+
+        let (drm_output, dmabuf_feedback, render_node) = match (&mut device.output_manager, render_backend) {
+            (
+                OutputManager::Gbm {
+                    drm_output_manager,
+                    render_node,
+                },
+                RenderBackend::Gles {
+                    primary_gpu, gpus, ..
+                },
+            ) => {
+                let target_render_node = render_node.unwrap_or(*primary_gpu);
+                let mut renderer = match gpus.single_renderer(&target_render_node) {
+                    Ok(r) => r,
+                    Err(err) => {
+                        warn!("Failed to acquire GLES renderer for connector: {err}");
+                        self.space.unmap_output(&output);
+                        self.display_handle.remove_global::<WiliState<UdevData>>(global);
+                        return;
+                    }
+                };
+                let drm_output = match drm_output_manager.initialize_output::<_, OutputRenderElements<
+                    GlesUdevRenderer<'_>,
+                    WindowRenderElement<GlesUdevRenderer<'_>>,
+                >>(
+                    crtc,
+                    drm_mode,
+                    &[connector.handle()],
+                    &output,
+                    Some(planes),
+                    &mut renderer,
+                    &DrmOutputRenderElements::default(),
+                ) {
+                    Ok(drm_output) => drm_output,
+                    Err(err) => {
+                        warn!("Failed to initialize DRM output (GLES): {}", err);
+                        self.space.unmap_output(&output);
+                        self.display_handle.remove_global::<WiliState<UdevData>>(global);
+                        return;
+                    }
+                };
+                let dmabuf_feedback = drm_output.with_compositor(|compositor| {
+                    compositor.set_debug_flags(*debug_flags);
+                    get_surface_dmabuf_feedback(
+                        *primary_gpu,
+                        *render_node,
+                        node,
+                        gpus,
+                        compositor.surface(),
+                    )
+                });
+                (SurfaceOutput::Gbm(drm_output), dmabuf_feedback, *render_node)
+            }
+            (OutputManager::Dumb { drm_output_manager }, RenderBackend::Pixman { renderer }) => {
+                let drm_output = match drm_output_manager.initialize_output::<_, OutputRenderElements<
+                    PixmanRenderer,
+                    WindowRenderElement<PixmanRenderer>,
+                >>(
+                    crtc,
+                    drm_mode,
+                    &[connector.handle()],
+                    &output,
+                    Some(planes),
+                    renderer,
+                    &DrmOutputRenderElements::default(),
+                ) {
+                    Ok(drm_output) => drm_output,
+                    Err(err) => {
+                        warn!("Failed to initialize DRM output (Pixman): {}", err);
+                        self.space.unmap_output(&output);
+                        self.display_handle.remove_global::<WiliState<UdevData>>(global);
+                        return;
+                    }
+                };
+                drm_output.with_compositor(|compositor| {
+                    compositor.set_debug_flags(*debug_flags);
+                });
+                (SurfaceOutput::Dumb(drm_output), None, None)
+            }
+            _ => {
+                warn!("Mismatched DRM output manager and render backend");
+                self.space.unmap_output(&output);
+                self.display_handle.remove_global::<WiliState<UdevData>>(global);
+                return;
+            }
+        };
+
+        let disable_direct_scanout = std::env::var("WILI_DISABLE_DIRECT_SCANOUT").is_ok();
+
+        let surface = SurfaceData {
+            dh: self.display_handle.clone(),
+            device_id: node,
+            render_node,
+            global: Some(global),
+            drm_output,
+            disable_direct_scanout,
+            dmabuf_feedback,
+            last_presentation_time: None,
+            vblank_throttle_timer: None,
+            repaint_timer: None,
+            render_state: RenderState::Idle,
+        };
+
+        device.surfaces.insert(crtc, surface);
+        self.mark_dirty();
+    }
+
+    fn connector_disconnected(&mut self, node: DrmNode, connector: connector::Info, crtc: crtc::Handle) {
+        let Some(device) = self.backend_data.backends.get_mut(&node) else {
+            return;
+        };
+
+        if let Some(pos) = device
+            .non_desktop_connectors
+            .iter()
+            .position(|(handle, _)| *handle == connector.handle())
+        {
+            device.non_desktop_connectors.remove(pos);
+            if let Some(leasing_state) = device.leasing_global.as_mut() {
+                leasing_state.withdraw_connector(connector.handle());
+            }
+        } else {
+            if let Some(mut surface) = device.surfaces.remove(&crtc) {
+                if let Some(token) = surface.vblank_throttle_timer.take() {
+                    self.handle.remove(token);
+                }
+                if let Some(token) = surface.repaint_timer.take() {
+                    self.handle.remove(token);
+                }
+            }
+
+            let output = self
+                .space
+                .outputs()
+                .find(|o| {
+                    o.user_data()
+                        .get::<UdevOutputId>()
+                        .map(|id| id.device_id == node && id.crtc == crtc)
+                        .unwrap_or(false)
+                })
+                .cloned();
+
+            if let Some(output) = output {
+                self.space.unmap_output(&output);
+            }
+        }
+
+        let UdevData {
+            render_backend,
+            backends,
+            ..
+        } = &mut self.backend_data;
+
+        if let Some(device) = backends.get_mut(&node) {
+            match (&mut device.output_manager, render_backend) {
+                (
+                    OutputManager::Gbm {
+                        drm_output_manager,
+                        render_node,
+                    },
+                    RenderBackend::Gles {
+                        primary_gpu, gpus, ..
+                    },
+                ) => {
+                    let target_render_node = render_node.unwrap_or(*primary_gpu);
+                    if let Ok(mut renderer) = gpus.single_renderer(&target_render_node) {
+                        let _ = drm_output_manager.try_to_restore_modifiers::<_, OutputRenderElements<
+                            GlesUdevRenderer<'_>,
+                            WindowRenderElement<GlesUdevRenderer<'_>>,
+                        >>(&mut renderer, &DrmOutputRenderElements::default());
+                    }
+                }
+                (OutputManager::Dumb { drm_output_manager }, RenderBackend::Pixman { renderer }) => {
+                    let _ = drm_output_manager.try_to_restore_modifiers::<_, OutputRenderElements<
+                        PixmanRenderer,
+                        WindowRenderElement<PixmanRenderer>,
+                    >>(renderer, &DrmOutputRenderElements::default());
+                }
+                _ => {}
+            }
+        }
+
+        self.mark_dirty();
+    }
+
+    fn device_changed(&mut self, node: DrmNode) {
+        let Some(device) = self.backend_data.backends.get_mut(&node) else {
+            return;
+        };
+
+        let scan_result = match device
+            .drm_scanner
+            .scan_connectors(device.output_manager.device())
+        {
+            Ok(scan_result) => scan_result,
+            Err(err) => {
+                warn!(?err, "Failed to scan connectors");
+                return;
+            }
+        };
+
+        for event in scan_result {
+            match event {
+                DrmScanEvent::Connected {
+                    connector,
+                    crtc: Some(crtc),
+                } => {
+                    self.connector_connected(node, connector, crtc);
+                }
+                DrmScanEvent::Disconnected {
+                    connector,
+                    crtc: Some(crtc),
+                } => {
+                    self.connector_disconnected(node, connector, crtc);
+                }
+                _ => {}
+            }
+        }
+
+        crate::shell::fixup_positions(&mut self.space, self.pointer.current_location());
+        self.mark_dirty();
+    }
+
+    fn device_removed(&mut self, node: DrmNode) {
+        let Some(device) = self.backend_data.backends.get_mut(&node) else {
+            return;
+        };
+
+        let crtcs: Vec<_> = device
+            .drm_scanner
+            .crtcs()
+            .map(|(info, crtc)| (info.clone(), crtc))
+            .collect();
+
+        for (connector, crtc) in crtcs {
+            self.connector_disconnected(node, connector, crtc);
+        }
+
+        debug!("Surfaces dropped for device {}", node);
+
+        if let Some(mut backend_data) = self.backend_data.backends.remove(&node) {
+            if let Some(mut leasing_global) = backend_data.leasing_global.take() {
+                leasing_global.disable_global::<WiliState<UdevData>>();
+            }
+
+            if let (Some(render_node), RenderBackend::Gles { gpus, .. }) = (
+                backend_data.output_manager.render_node(),
+                &mut self.backend_data.render_backend,
+            ) {
+                gpus.as_mut().remove_node(&render_node);
+            }
+
+            self.handle.remove(backend_data.registration_token);
+            debug!("Dropped DRM device {}", node);
+        }
+
+        crate::shell::fixup_positions(&mut self.space, self.pointer.current_location());
+        self.mark_dirty();
+    }
+
+    fn dispatch_repaints(&mut self) {
+        if !self.take_dirty() {
+            return;
+        }
+
+        let mut to_render = Vec::new();
+        for (&node, backend) in self.backend_data.backends.iter_mut() {
+            for (&crtc, surface) in backend.surfaces.iter_mut() {
+                match &mut surface.render_state {
+                    RenderState::Idle => {
+                        surface.render_state = RenderState::Scheduled;
+                        to_render.push((node, crtc));
+                    }
+                    RenderState::WaitingForVBlank { dirty } => {
+                        *dirty = true;
+                    }
+                    RenderState::Scheduled => {}
+                }
+            }
+        }
+
+        let now = self.clock.now();
+        for (node, crtc) in to_render {
+            let frame_target = self
+                .space
+                .outputs()
+                .find(|o| {
+                    o.user_data().get::<UdevOutputId>()
+                        == Some(&UdevOutputId {
+                            device_id: node,
+                            crtc,
+                        })
+                })
+                .and_then(|o| o.current_mode())
+                .map(|mode| now + Duration::from_secs_f64(1_000f64 / mode.refresh as f64))
+                .unwrap_or(now);
+            self.render_surface(node, crtc, frame_target);
+        }
+    }
+
+    fn frame_finish(&mut self, dev_id: DrmNode, crtc: crtc::Handle, metadata: &mut Option<DrmEventMetadata>) {
+        profiling::scope!("frame_finish", &format!("{crtc:?}"));
+
+        let Some(device_backend) = self.backend_data.backends.get_mut(&dev_id) else {
+            error!("Trying to finish frame on non-existent backend {}", dev_id);
+            return;
+        };
+
+        let Some(surface) = device_backend.surfaces.get_mut(&crtc) else {
+            error!("Trying to finish frame on non-existent crtc {:?}", crtc);
+            return;
+        };
+
+        if let Some(timer_token) = surface.vblank_throttle_timer.take() {
+            self.handle.remove(timer_token);
+        }
+
+        let Some(output) = self
+            .space
+            .outputs()
+            .find(|o| {
+                o.user_data().get::<UdevOutputId>()
+                    == Some(&UdevOutputId {
+                        device_id: surface.device_id,
+                        crtc,
+                    })
+            })
+            .cloned()
+        else {
+            surface.render_state = RenderState::Idle;
+            return;
+        };
+
+        let Some(frame_duration) = output
+            .current_mode()
+            .map(|mode| Duration::from_secs_f64(1_000f64 / mode.refresh as f64))
+        else {
+            surface.render_state = RenderState::Idle;
+            return;
+        };
+
+        let tp = metadata.as_ref().and_then(|metadata| match metadata.time {
+            DrmEventTime::Monotonic(tp) => tp.is_zero().not().then_some(tp),
+            DrmEventTime::Realtime(_) => None,
+        });
+        let seq = metadata.as_ref().map(|metadata| metadata.sequence).unwrap_or(0);
+
+        let (clock, flags) = if let Some(tp) = tp {
+            (
+                tp.into(),
+                wp_presentation_feedback::Kind::Vsync
+                    | wp_presentation_feedback::Kind::HwClock
+                    | wp_presentation_feedback::Kind::HwCompletion,
+            )
+        } else {
+            (self.clock.now(), wp_presentation_feedback::Kind::Vsync)
+        };
+
+        let vblank_remaining_time = surface.last_presentation_time.map(|last_presentation_time| {
+            frame_duration.saturating_sub(Time::elapsed(&last_presentation_time, clock))
+        });
+
+        if let Some(vblank_remaining_time) = vblank_remaining_time {
+            if vblank_remaining_time > frame_duration / 2 {
+                static WARN_ONCE: Once = Once::new();
+                WARN_ONCE.call_once(|| {
+                    warn!("Display running faster than expected, throttling vblanks and disabling HwClock");
+                });
+                let throttled_time = tp
+                    .map(|tp| tp.saturating_add(vblank_remaining_time))
+                    .unwrap_or(Duration::ZERO);
+                let throttled_metadata = DrmEventMetadata {
+                    sequence: seq,
+                    time: DrmEventTime::Monotonic(throttled_time),
+                };
+                match self
+                    .handle
+                    .insert_source(Timer::from_duration(vblank_remaining_time), move |_, _, data| {
+                        data.frame_finish(dev_id, crtc, &mut Some(throttled_metadata));
+                        TimeoutAction::Drop
+                    }) {
+                    Ok(timer_token) => {
+                        surface.vblank_throttle_timer = Some(timer_token);
+                        return;
+                    }
+                    Err(err) => {
+                        warn!("Failed to register vblank throttle timer: {err}");
+                    }
+                }
+            }
+        }
+        surface.last_presentation_time = Some(clock);
+
+        let submit_result = surface.drm_output.frame_submitted();
+        let needs_next_frame = matches!(surface.render_state, RenderState::WaitingForVBlank { dirty: true });
+
+        let can_schedule = match submit_result {
+            Ok(user_data) => {
+                if let Some(mut feedback) = user_data.flatten() {
+                    feedback.presented(clock, Refresh::fixed(frame_duration), seq as u64, flags);
+                }
+                true
+            }
+            Err(err) => {
+                warn!("Error finishing submitted frame: {:?}", err);
+                match err {
+                    SwapBuffersError::AlreadySwapped => true,
+                    SwapBuffersError::TemporaryFailure(err)
+                        if matches!(err.downcast_ref::<DrmError>(), Some(&DrmError::DeviceInactive)) =>
+                    {
+                        false
+                    }
+                    SwapBuffersError::TemporaryFailure(err) => matches!(
+                        err.downcast_ref::<DrmError>(),
+                        Some(DrmError::Access(DrmAccessError { source, .. }))
+                            if source.kind() == io::ErrorKind::PermissionDenied
+                    ),
+                    SwapBuffersError::ContextLost(err) => {
+                        error!("Critical rendering error during frame_finish: {err}");
+                        self.running.store(false, Ordering::SeqCst);
+                        false
+                    }
+                }
+            }
+        };
+
+        if can_schedule && needs_next_frame {
+            let next_frame_target = clock + frame_duration;
+            let repaint_delay = Duration::from_secs_f64(frame_duration.as_secs_f64() * 0.6f64);
+
+            let is_multigpu_copy = match &self.backend_data.render_backend {
+                RenderBackend::Gles { primary_gpu, .. } => surface
+                    .render_node
+                    .map(|rn| rn != *primary_gpu)
+                    .unwrap_or(true),
+                RenderBackend::Pixman { .. } => false,
+            };
+
+            let timer = if is_multigpu_copy {
+                trace!("Scheduling immediate repaint timer on {:?}", crtc);
+                Timer::immediate()
+            } else {
+                trace!("Scheduling repaint timer with delay {:?} on {:?}", repaint_delay, crtc);
+                Timer::from_duration(repaint_delay)
+            };
+
+            match self.handle.insert_source(timer, move |_, _, data| {
+                data.render_surface(dev_id, crtc, next_frame_target);
+                TimeoutAction::Drop
+            }) {
+                Ok(token) => {
+                    surface.repaint_timer = Some(token);
+                    surface.render_state = RenderState::Scheduled;
+                }
+                Err(err) => {
+                    warn!("Failed to schedule repaint timer: {err}");
+                    surface.render_state = RenderState::Idle;
+                }
+            }
+        } else {
+            // Stay completely idle with zero active timers until the next event.
+            surface.render_state = RenderState::Idle;
+        }
+    }
+
+    fn render_surface(&mut self, node: DrmNode, crtc: crtc::Handle, frame_target: Time<Monotonic>) {
+        profiling::scope!("render_surface", &format!("{crtc:?}"));
+
+        if let Some(surface) = self
+            .backend_data
+            .backends
+            .get_mut(&node)
+            .and_then(|b| b.surfaces.get_mut(&crtc))
+        {
+            surface.repaint_timer = None;
+        }
+
+        let Some(output) = self
+            .space
+            .outputs()
+            .find(|o| {
+                o.user_data().get::<UdevOutputId>()
+                    == Some(&UdevOutputId {
+                        device_id: node,
+                        crtc,
+                    })
+            })
+            .cloned()
+        else {
+            return;
+        };
+
+        self.pre_repaint(&output, frame_target);
+
+        let render_start = Instant::now();
+
+        let frame = self
+            .backend_data
+            .pointer_image
+            .get_image(1, self.clock.now().into());
+        let default_cursor_hotspot = Point::from((frame.xhot as i32, frame.yhot as i32));
+
+        let pointer_images = &mut self.backend_data.pointer_images;
+        let pointer_image = pointer_images
+            .iter()
+            .find_map(|(image, texture)| (image == &frame).then(|| texture.clone()))
+            .unwrap_or_else(|| {
+                let buffer = MemoryRenderBuffer::from_slice(
+                    &frame.pixels_rgba,
+                    Fourcc::Abgr8888,
+                    (frame.width as i32, frame.height as i32),
+                    1,
+                    Transform::Normal,
+                    None,
+                );
+                pointer_images.push((frame, buffer.clone()));
+                buffer
+            });
+
+        let pointer_location = self.pointer.current_location();
+
+        let result: Result<(bool, RenderElementStates, Option<SurfaceDmabufFeedback>), SwapBuffersError> = {
+            let UdevData {
+                render_backend,
+                backends,
+                pointer_element,
+                ..
+            } = &mut self.backend_data;
+
+            let Some(device) = backends.get_mut(&node) else {
+                return;
+            };
+            let Some(surface) = device.surfaces.get_mut(&crtc) else {
+                return;
+            };
+
+            let dmabuf_feedback = surface.dmabuf_feedback.clone();
+            let disable_direct_scanout = surface.disable_direct_scanout;
+
+            let render_res = match (&mut surface.drm_output, render_backend) {
+                (
+                    SurfaceOutput::Gbm(drm_output),
+                    RenderBackend::Gles {
+                        primary_gpu, gpus, ..
+                    },
+                ) => {
+                    let render_node = surface.render_node.unwrap_or(*primary_gpu);
+                    let renderer_res = if *primary_gpu == render_node {
+                        gpus.single_renderer(&render_node)
+                    } else {
+                        let format = drm_output.format();
+                        gpus.renderer(primary_gpu, &render_node, format)
+                    };
+                    match renderer_res {
+                        Ok(mut renderer) => render_drm_surface(
+                            drm_output,
+                            disable_direct_scanout,
+                            &mut renderer,
+                            &self.space,
+                            &output,
+                            &self.background,
+                            pointer_location,
+                            default_cursor_hotspot,
+                            &pointer_image,
+                            pointer_element,
+                            &self.dnd_icon,
+                            &mut self.cursor_status,
+                            self.show_window_preview,
+                        ),
+                        Err(err) => Err(SwapBuffersError::ContextLost(Box::new(err))),
+                    }
+                }
+                (SurfaceOutput::Dumb(drm_output), RenderBackend::Pixman { renderer }) => render_drm_surface(
+                    drm_output,
+                    true,
+                    renderer,
+                    &self.space,
+                    &output,
+                    &self.background,
+                    pointer_location,
+                    default_cursor_hotspot,
+                    &pointer_image,
+                    pointer_element,
+                    &self.dnd_icon,
+                    &mut self.cursor_status,
+                    self.show_window_preview,
+                ),
+                _ => return,
+            };
+
+            render_res.map(|(has_rendered, states)| (has_rendered, states, dmabuf_feedback))
+        };
+
+        match result {
+            Ok((has_rendered, states, dmabuf_feedback)) => {
+                if has_rendered {
+                    let elapsed = render_start.elapsed();
+                    trace!(?elapsed, "Rendered surface");
+                    self.record_frame(elapsed);
+                    if let Some(surface) = self
+                        .backend_data
+                        .backends
+                        .get_mut(&node)
+                        .and_then(|b| b.surfaces.get_mut(&crtc))
+                    {
+                        surface.render_state = RenderState::WaitingForVBlank { dirty: false };
+                    }
+                } else if let Some(surface) = self
+                    .backend_data
+                    .backends
+                    .get_mut(&node)
+                    .and_then(|b| b.surfaces.get_mut(&crtc))
+                {
+                    surface.render_state = RenderState::Idle;
+                }
+
+                self.post_repaint(&output, frame_target, dmabuf_feedback, &states);
+            }
+            Err(err) => {
+                warn!("Error during DRM rendering: {:#?}", err);
+                match err {
+                    SwapBuffersError::AlreadySwapped => {
+                        if let Some(surface) = self
+                            .backend_data
+                            .backends
+                            .get_mut(&node)
+                            .and_then(|b| b.surfaces.get_mut(&crtc))
+                        {
+                            surface.render_state = RenderState::WaitingForVBlank { dirty: true };
+                        }
+                    }
+                    SwapBuffersError::TemporaryFailure(err) => {
+                        if let Some(surface) = self
+                            .backend_data
+                            .backends
+                            .get_mut(&node)
+                            .and_then(|b| b.surfaces.get_mut(&crtc))
+                        {
+                            surface.render_state = RenderState::Idle;
+                        }
+                        if matches!(
+                            err.downcast_ref::<DrmError>(),
+                            Some(DrmError::Access(DrmAccessError { source, .. }))
+                                if source.kind() == io::ErrorKind::PermissionDenied
+                        ) {
+                            let timer = Timer::from_duration(Duration::from_secs(1));
+                            let _ = self.handle.insert_source(timer, move |_, _, data| {
+                                data.mark_dirty();
+                                TimeoutAction::Drop
+                            });
+                        }
+                    }
+                    SwapBuffersError::ContextLost(err) => {
+                        if matches!(err.downcast_ref::<DrmError>(), Some(DrmError::TestFailed(_))) {
+                            if let Some(device) = self.backend_data.backends.get_mut(&node) {
+                                if let Err(reset_err) = device.output_manager.device_mut().reset_state() {
+                                    error!("Failed to reset DRM device state: {reset_err}");
+                                }
+                                if let Some(surface) = device.surfaces.get_mut(&crtc) {
+                                    surface.render_state = RenderState::Idle;
+                                }
+                            }
+                            let timer = Timer::from_duration(Duration::from_millis(100));
+                            let _ = self.handle.insert_source(timer, move |_, _, data| {
+                                data.mark_dirty();
+                                TimeoutAction::Drop
+                            });
+                        } else {
+                            error!("Critical DRM rendering error: {}", err);
+                            self.running.store(false, Ordering::SeqCst);
+                        }
+                    }
+                }
+            }
+        }
+
+        profiling::finish_frame!();
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+#[profiling::function]
+fn render_drm_surface<R, A, F>(
+    drm_output: &mut DrmOutput<A, F, Option<OutputPresentationFeedback>, DrmDeviceFd>,
+    disable_direct_scanout: bool,
+    renderer: &mut R,
+    space: &Space<WindowElement>,
+    output: &Output,
+    background: &BackgroundGradient,
+    pointer_location: Point<f64, Logical>,
+    default_cursor_hotspot: Point<i32, Logical>,
+    pointer_image: &MemoryRenderBuffer,
+    pointer_element: &mut PointerElement,
+    dnd_icon: &Option<DndIcon>,
+    cursor_status: &mut CursorImageStatus,
+    show_window_preview: bool,
+) -> Result<(bool, RenderElementStates), SwapBuffersError>
+where
+    R: Renderer + ImportAll + ImportMem + Bind<Dmabuf>,
+    R::TextureId: Clone + Send + Texture + 'static,
+    R::Error: Into<SwapBuffersError> + Send + Sync + 'static,
+    A: Allocator + Clone + std::fmt::Debug,
+    <A as Allocator>::Buffer: AsDmabuf,
+    <A as Allocator>::Error: std::error::Error + Send + Sync + 'static,
+    <<A as Allocator>::Buffer as AsDmabuf>::Error: std::error::Error + Send + Sync + 'static,
+    F: ExportFramebuffer<<A as Allocator>::Buffer> + Clone,
+    <F as ExportFramebuffer<<A as Allocator>::Buffer>>::Framebuffer: std::fmt::Debug + 'static,
+    <F as ExportFramebuffer<<A as Allocator>::Buffer>>::Error: std::error::Error + Send + Sync + 'static,
+{
+    let Some(output_geometry) = space.output_geometry(output) else {
+        return Ok((false, RenderElementStates::default()));
+    };
+    let scale = Scale::from(output.current_scale().fractional_scale());
+
+    let mut custom_elements: Vec<CustomRenderElements<R>> = Vec::new();
+
+    if output_geometry.to_f64().contains(pointer_location) {
+        if matches!(cursor_status, CursorImageStatus::Surface(surface) if !surface.alive()) {
+            *cursor_status = CursorImageStatus::default_named();
+        }
+
+        let cursor_hotspot = match cursor_status {
+            CursorImageStatus::Surface(ref surface) => compositor::with_states(surface, |states| {
+                states
+                    .data_map
+                    .get::<Mutex<CursorImageAttributes>>()
+                    .and_then(|attrs| attrs.lock().ok())
+                    .map(|attrs| attrs.hotspot)
+                    .unwrap_or_default()
+            }),
+            CursorImageStatus::Named(_) => default_cursor_hotspot,
+            CursorImageStatus::Hidden => (0, 0).into(),
+        };
+        let cursor_pos = pointer_location - output_geometry.loc.to_f64();
+
+        pointer_element.set_buffer(pointer_image.clone());
+        pointer_element.set_status(cursor_status.clone());
+
+        custom_elements.extend(
+            pointer_element.render_elements(
+                renderer,
+                (cursor_pos - cursor_hotspot.to_f64())
+                    .to_physical(scale)
+                    .to_i32_round(),
+                scale,
+                1.0,
+            ),
+        );
+
+        if let Some(icon) = dnd_icon.as_ref() {
+            let dnd_icon_pos = (cursor_pos + icon.offset.to_f64())
+                .to_physical(scale)
+                .to_i32_round();
+            if icon.surface.alive() {
+                custom_elements.extend(AsRenderElements::<R>::render_elements(
+                    &SurfaceTree::from_surface(&icon.surface),
+                    renderer,
+                    dnd_icon_pos,
+                    scale,
+                    1.0,
+                ));
+            }
+        }
+    }
+
+    let (elements, clear_color) = output_elements(
+        output,
+        space,
+        custom_elements,
+        background,
+        renderer,
+        show_window_preview,
+    );
+
+    let frame_mode = if disable_direct_scanout {
+        FrameFlags::empty()
+    } else {
+        FrameFlags::DEFAULT
+    };
+
+    let (rendered, states) = drm_output
+        .render_frame(renderer, &elements, clear_color, frame_mode)
+        .map(|render_frame_result| (!render_frame_result.is_empty, render_frame_result.states))
+        .map_err(|err| match err {
+            RenderFrameError::PrepareFrame(err) => SwapBuffersError::from(err),
+            RenderFrameError::RenderFrame(OutputDamageTrackerError::Rendering(err)) => err.into(),
+            RenderFrameError::RenderFrame(OutputDamageTrackerError::OutputNoMode(err)) => {
+                SwapBuffersError::ContextLost(Box::new(err))
+            }
+        })?;
+
+    update_primary_scanout_output(space, output, dnd_icon, cursor_status, &states);
+
+    if rendered {
+        let output_presentation_feedback = take_presentation_feedback(output, space, &states);
+        drm_output
+            .queue_frame(Some(output_presentation_feedback))
+            .map_err(Into::<SwapBuffersError>::into)?;
+    }
+
+    Ok((rendered, states))
+}

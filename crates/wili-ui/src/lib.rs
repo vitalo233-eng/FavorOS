@@ -1,0 +1,28 @@
+//! WiLi UI: Slint component library (`ui/lib.slint`), theme tokens and translations.
+//!
+//! Apps import the library in their `.slint` files through the `@wili` library path
+//! (see [`slint_library_path`]) and call [`apply_language`] / [`accent_color`] to follow the
+//! system settings.
+
+use std::path::PathBuf;
+
+/// Absolute path of `ui/lib.slint`, for `slint_build::CompilerConfiguration::with_library_paths`.
+pub fn slint_library_path() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ui").join("lib.slint")
+}
+
+/// Languages the system UI ships: (code, native name).
+pub const LANGUAGES: &[(&str, &str)] = &[("ru", "Русский"), ("en", "English"), ("uk", "Українська")];
+
+/// Switches bundled Slint translations at runtime. English is the source language.
+pub fn apply_language(code: &str) {
+    let code = if LANGUAGES.iter().any(|(c, _)| *c == code) { code } else { "en" };
+    // "en" has no catalogue: selecting it restores the source strings.
+    let _ = slint::select_bundled_translation(code);
+}
+
+/// Accent colour for the Slint `Theme.accent` property.
+pub fn accent_color(accent: wili_config::Accent) -> slint::Color {
+    let rgb = accent.rgb();
+    slint::Color::from_rgb_u8((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8)
+}

@@ -45,6 +45,12 @@ echo "[1/5] Building WiLi OS Rust binaries (release)..."
 cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" \
     -p winos-exec -p winos-init -p winos-dwm -p winos-firewall -p winos-shell -p winos-installer
 
+# WiLi Shell 2 compositor (optional while it is being developed).
+cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" -p wili-comp \
+    || echo "  ! wili-comp did not build; the image keeps winos-dwm only"
+COMP_BIN="${ROOT_DIR}/target/release/wili-comp"
+SEATD_BIN="$(which seatd 2>/dev/null || true)"
+
 WINOS_BIN="${ROOT_DIR}/target/release/winos"
 INIT_BIN="${ROOT_DIR}/target/release/winos-init"
 DWM_BIN="${ROOT_DIR}/target/release/winos-dwm"
@@ -182,6 +188,30 @@ chmod 0755 "${ROOTFS_DIR}/sbin/winos-init" "${ROOTFS_DIR}/usr/bin/winos" \
            "${ROOTFS_DIR}/usr/bin/winos-dwm" "${ROOTFS_DIR}/usr/bin/winos-firewall" \
            "${ROOTFS_DIR}/usr/bin/winos-shell" "${ROOTFS_DIR}/usr/bin/winos-installer"
 ln -sf winos "${ROOTFS_DIR}/usr/bin/winos-exec"
+if [[ -f "${COMP_BIN}" ]]; then
+    install -m 0755 "${COMP_BIN}" "${ROOTFS_DIR}/usr/bin/wili-comp"
+fi
+if [[ -n "${SEATD_BIN}" && -f "${SEATD_BIN}" ]]; then
+    install -m 0755 "${SEATD_BIN}" "${ROOTFS_DIR}/usr/sbin/seatd"
+fi
+# Mesa GBM backend: without it GBM (and the GPU renderer of wili-comp) cannot initialise.
+if [[ -d /usr/lib/x86_64-linux-gnu/gbm ]]; then
+    mkdir -p "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/gbm"
+    cp -L /usr/lib/x86_64-linux-gnu/gbm/*.so "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/gbm/"
+    GBM_LIB=/usr/lib/x86_64-linux-gnu/gbm/dri_gbm.so
+fi
+# libinput device quirks and a cursor theme for wili-comp.
+if [[ -d /usr/share/libinput ]]; then
+    mkdir -p "${ROOTFS_DIR}/usr/share/libinput"
+    cp -a /usr/share/libinput/. "${ROOTFS_DIR}/usr/share/libinput/"
+fi
+if [[ -d /usr/share/icons/Adwaita/cursors ]]; then
+    mkdir -p "${ROOTFS_DIR}/usr/share/icons/Adwaita"
+    cp -a /usr/share/icons/Adwaita/cursors "${ROOTFS_DIR}/usr/share/icons/Adwaita/"
+    [[ -f /usr/share/icons/Adwaita/index.theme ]] && cp /usr/share/icons/Adwaita/index.theme "${ROOTFS_DIR}/usr/share/icons/Adwaita/"
+    mkdir -p "${ROOTFS_DIR}/usr/share/icons/default"
+    printf '[Icon Theme]\nInherits=Adwaita\n' > "${ROOTFS_DIR}/usr/share/icons/default/index.theme"
+fi
 ln -sf winos "${ROOTFS_DIR}/usr/bin/wili"
 
 # Storage, GPT, UEFI & RAID system tools for real disk installation
@@ -704,6 +734,7 @@ fi
 echo "  + Resolving shared library dependencies..."
 copy_deps "${ROOTFS_DIR}" \
     "${INIT_BIN}" "${WINOS_BIN}" "${DWM_BIN}" "${FIREWALL_BIN}" "${SHELL_BIN}" "${INSTALLER_BIN}" "${BUSYBOX_BIN}" \
+    "${COMP_BIN}" ${SEATD_BIN:+"${SEATD_BIN}"} ${GBM_LIB:+"${GBM_LIB}"} \
     "${MDADM_BIN}" "${SFDISK_BIN}" "${MKFS_VFAT_BIN}" "${MKFS_EXT4_BIN}" "${BLKID_BIN}" "${EFIBOOTMGR_BIN}" \
     ${MODPROBE_BIN:+"${MODPROBE_BIN}"} \
     ${NET_BT_BINS[@]+"${NET_BT_BINS[@]}"} \
@@ -730,6 +761,7 @@ echo "[4/5] Compressing immutable WiLi OS RootFS -> ${ROOTFS_SQSH} (SquashFS zst
 rm -f "${ROOTFS_SQSH}"
 # System files belong to root (the build runs unprivileged); /root stays private.
 chmod 0700 "${ROOTFS_DIR}/root"
+mkdir -p "${ROOTFS_DIR}/var/tmp" && chmod 1777 "${ROOTFS_DIR}/var/tmp"
 mksquashfs "${ROOTFS_DIR}" "${ROOTFS_SQSH}" -comp zstd -Xcompression-level 6 -noappend -quiet -all-root
 
 echo "[5/5] Creating clean casefold-enabled 4G sparse ext4 Drive C:\\ image (${DRIVE_C_IMG})..."

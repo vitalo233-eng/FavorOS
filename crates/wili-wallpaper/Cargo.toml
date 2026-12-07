@@ -1,0 +1,19 @@
+[package]
+name = "wili-wallpaper"
+version.workspace = true
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "WiLi OS live wallpapers: GLSL shaders and CPU fallback"
+
+[dependencies]
+smithay = { git = "https://github.com/Smithay/smithay", tag = "v0.7.0", default-features = false, optional = true, features = ["use_system_lib", "backend_egl", "backend_gbm", "renderer_gl"] }
+image = { version = "0.25", default-features = false, features = ["png"], optional = true }
+
+[features]
+# GPU preview tool: renders every shader on the local GPU into PNG files.
+preview = ["dep:smithay", "dep:image"]
+
+[[bin]]
+name = "wili-wallpaper-preview"
+path = "src/preview.rs"
+required-features = ["preview"]
