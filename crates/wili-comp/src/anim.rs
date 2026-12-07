@@ -733,7 +733,11 @@ pub struct CrossfadeWeights {
 /// Invariant: `old_alpha + new_alpha == 1.0`.
 #[inline]
 pub fn evaluate_crossfade(t: f64) -> CrossfadeWeights {
-    let eased = Easing::EaseOutCubic.apply(t.clamp(0.0, 1.0)) as f32;
+    // The old frame dissolves within the first 40 % (smoothstep): a long 50/50 overlap of two
+    // different layouts reads as ghosting; after that only the live, correctly scaled content
+    // is visible while the geometry spring settles.
+    let u = (t.clamp(0.0, 1.0) / 0.4).min(1.0);
+    let eased = (u * u * (3.0 - 2.0 * u)) as f32;
     CrossfadeWeights {
         old_alpha: (1.0 - eased).clamp(0.0, 1.0),
         new_alpha: eased.clamp(0.0, 1.0),
@@ -1493,6 +1497,8 @@ mod tests {
                 w.new_alpha
             );
         }
+        assert!(evaluate_crossfade(0.4).old_alpha.abs() < 1e-6, "old frame gone by 40 %");
+        assert!(evaluate_crossfade(0.2).old_alpha > 0.4 && evaluate_crossfade(0.2).old_alpha < 0.6);
         let w0 = evaluate_crossfade(0.0);
         assert!((w0.old_alpha - 1.0).abs() < 1e-6);
         assert!(w0.new_alpha.abs() < 1e-6);
