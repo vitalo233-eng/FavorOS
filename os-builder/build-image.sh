@@ -50,11 +50,11 @@ cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" -p wili-comp \
     || echo "  ! wili-comp did not build; the image keeps winos-dwm only"
 COMP_BIN="${ROOT_DIR}/target/release/wili-comp"
 # New WiLi apps (Slint): Settings, Firewall, App Store, installer.
-WILI_APPS=(wili-settings wili-firewall wili-store wili-files wili-monitor wili-viewer wili-text wili-calc wili-help wili-install)
+WILI_APPS=(wili-settings wili-firewall wili-store wili-files wili-monitor wili-viewer wili-text wili-calc wili-help wili-portal wili-install)
 cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" $(printf -- '-p %s ' "${WILI_APPS[@]}") \
     || echo "  ! some WiLi apps did not build"
 WILI_APP_BINS=()
-for app in "${WILI_APPS[@]}"; do
+for app in "${WILI_APPS[@]}" wili-picker; do
     [[ -f "${ROOT_DIR}/target/release/${app}" ]] && WILI_APP_BINS+=("${ROOT_DIR}/target/release/${app}")
 done
 SEATD_BIN="$(which seatd 2>/dev/null || true)"
@@ -750,13 +750,24 @@ for tool in /usr/bin/flatpak /usr/bin/bwrap /usr/bin/xdg-dbus-proxy /usr/bin/fus
     fi
 done
 for helper in /usr/libexec/flatpak-portal /usr/libexec/flatpak-session-helper \
-              /usr/libexec/flatpak-validate-icon /usr/libexec/flatpak-oci-authenticator; do
+              /usr/libexec/flatpak-validate-icon /usr/libexec/flatpak-oci-authenticator \
+              /usr/libexec/xdg-desktop-portal /usr/libexec/xdg-document-portal \
+              /usr/libexec/xdg-permission-store; do
     if [[ -f "$helper" ]]; then
         cp -L "$helper" "${ROOTFS_DIR}/usr/libexec/$(basename "$helper")"
         chmod 0755 "${ROOTFS_DIR}/usr/libexec/$(basename "$helper")"
         FLATPAK_BINS+=("$helper")
     fi
 done
+# Desktop portals: upstream frontend + document portal, WiLi backend (wili-portal/wili-picker).
+mkdir -p "${ROOTFS_DIR}/usr/share/dbus-1/services" "${ROOTFS_DIR}/usr/share/xdg-desktop-portal/portals"
+for svc in org.freedesktop.portal.Desktop org.freedesktop.portal.Documents org.freedesktop.impl.portal.PermissionStore \
+           org.freedesktop.portal.Flatpak; do
+    [[ -f "/usr/share/dbus-1/services/${svc}.service" ]] && cp "/usr/share/dbus-1/services/${svc}.service" "${ROOTFS_DIR}/usr/share/dbus-1/services/"
+done
+cp "${ROOT_DIR}/crates/wili-portal/data/org.freedesktop.impl.portal.desktop.wili.service" "${ROOTFS_DIR}/usr/share/dbus-1/services/"
+cp "${ROOT_DIR}/crates/wili-portal/data/wili.portal" "${ROOTFS_DIR}/usr/share/xdg-desktop-portal/portals/"
+cp "${ROOT_DIR}/crates/wili-portal/data/wili-portals.conf" "${ROOTFS_DIR}/usr/share/xdg-desktop-portal/"
 if [[ -d /usr/share/flatpak/triggers ]]; then
     cp -a /usr/share/flatpak/triggers "${ROOTFS_DIR}/usr/share/flatpak/"
 fi

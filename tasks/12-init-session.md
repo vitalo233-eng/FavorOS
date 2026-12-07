@@ -34,3 +34,8 @@
 
 6. При входе в обычную сессию запускай `wili-help --first-run` (он сам ничего не покажет,
    если пользователь выключил «Показывать при запуске»).
+7. Сессия: запусти `dbus-daemon --session --address=unix:path=$XDG_RUNTIME_DIR/bus --fork`
+   (если задача 10 ещё не сделала), выстави `DBUS_SESSION_BUS_ADDRESS`, `XDG_CURRENT_DESKTOP=wili`,
+   `XDG_SESSION_TYPE=wayland`, `WAYLAND_DISPLAY` всем дочерним процессам — тогда Flatpak-
+   приложения найдут xdg-desktop-portal и наш бэкенд `wili-portal` (выбор файлов, тёмная
+   тема; он активируется через D-Bus сам, файлы уже в образе).

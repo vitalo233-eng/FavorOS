@@ -7133,6 +7133,7 @@ dependencies = [
  "wili-config",
  "wili-input",
  "wili-shell",
+ "wili-wallpaper",
  "xcursor",
  "xkbcommon 0.8.0",
 ]
@@ -7209,6 +7210,18 @@ dependencies = [
  "slint-build",
  "wili-config",
  "wili-ui",
+]
+
+[[package]]
+name = "wili-portal"
+version = "0.1.0"
+dependencies = [
+ "async-process",
+ "slint",
+ "slint-build",
+ "wili-config",
+ "wili-ui",
+ "zbus",
 ]
 
 [[package]]
