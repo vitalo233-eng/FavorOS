@@ -50,7 +50,7 @@ cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" -p wili-comp \
     || echo "  ! wili-comp did not build; the image keeps winos-dwm only"
 COMP_BIN="${ROOT_DIR}/target/release/wili-comp"
 # New WiLi apps (Slint): Settings, Firewall, App Store, installer.
-WILI_APPS=(wili-settings wili-firewall wili-store wili-files wili-monitor wili-viewer wili-text wili-calc wili-help wili-portal wili-install)
+WILI_APPS=(wili-settings wili-firewall wili-store wili-files wili-monitor wili-viewer wili-text wili-calc wili-help wili-portal wili-notifyd wili-install)
 cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" $(printf -- '-p %s ' "${WILI_APPS[@]}") \
     || echo "  ! some WiLi apps did not build"
 WILI_APP_BINS=()
@@ -766,6 +766,7 @@ for svc in org.freedesktop.portal.Desktop org.freedesktop.portal.Documents org.f
     [[ -f "/usr/share/dbus-1/services/${svc}.service" ]] && cp "/usr/share/dbus-1/services/${svc}.service" "${ROOTFS_DIR}/usr/share/dbus-1/services/"
 done
 cp "${ROOT_DIR}/crates/wili-portal/data/org.freedesktop.impl.portal.desktop.wili.service" "${ROOTFS_DIR}/usr/share/dbus-1/services/"
+cp "${ROOT_DIR}/crates/wili-notifyd/data/org.freedesktop.Notifications.service" "${ROOTFS_DIR}/usr/share/dbus-1/services/"
 cp "${ROOT_DIR}/crates/wili-portal/data/wili.portal" "${ROOTFS_DIR}/usr/share/xdg-desktop-portal/portals/"
 cp "${ROOT_DIR}/crates/wili-portal/data/wili-portals.conf" "${ROOTFS_DIR}/usr/share/xdg-desktop-portal/"
 if [[ -d /usr/share/flatpak/triggers ]]; then

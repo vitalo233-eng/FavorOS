@@ -1,0 +1,339 @@
+//! WiLi notification server: `org.freedesktop.Notifications` on the session bus.
+//! The shell (compositor) talks to it through `/run/wili-notify.sock` (or
+//! `$XDG_RUNTIME_DIR/wili-notify.sock`) with a line protocol:
+//!   → `subscribe`                       ← stream of `show <json>` / `close <id>` / `dnd <0|1>`
+//!   → `list`                            ← one `item <json>` per stored notification, then `end`
+//!   → `dismiss <id>` | `action <id> <key>` | `clear` | `dnd on|off`   ← `ok`
+//! JSON fields: id, app, icon, summary, body, actions [[key,label]…], urgency (0..2),
+//! timeout_ms (-1 default, 0 never), time (unix seconds).
+
+use std::collections::{HashMap, VecDeque};
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use zbus::object_server::SignalEmitter;
+use zbus::zvariant::OwnedValue;
+
+const HISTORY: usize = 50;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Note {
+    pub id: u32,
+    pub app: String,
+    pub icon: String,
+    pub summary: String,
+    pub body: String,
+    pub actions: Vec<(String, String)>,
+    pub urgency: u8,
+    pub timeout_ms: i32,
+    pub time: u64,
+}
+
+fn esc(s: &str) -> String {
+    let mut o = String::with_capacity(s.len() + 2);
+    o.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => o.push_str("\\\""),
+            '\\' => o.push_str("\\\\"),
+            '\n' => o.push_str("\\n"),
+            '\r' => o.push_str("\\r"),
+            '\t' => o.push_str("\\t"),
+            c if (c as u32) < 0x20 => o.push_str(&format!("\\u{:04x}", c as u32)),
+            c => o.push(c),
+        }
+    }
+    o.push('"');
+    o
+}
+
+impl Note {
+    pub fn json(&self) -> String {
+        let actions: Vec<String> = self.actions.iter().map(|(k, l)| format!("[{},{}]", esc(k), esc(l))).collect();
+        format!(
+            "{{\"id\":{},\"app\":{},\"icon\":{},\"summary\":{},\"body\":{},\"actions\":[{}],\"urgency\":{},\"timeout_ms\":{},\"time\":{}}}",
+            self.id,
+            esc(&self.app),
+            esc(&self.icon),
+            esc(&self.summary),
+            esc(&self.body),
+            actions.join(","),
+            self.urgency,
+            self.timeout_ms,
+            self.time
+        )
+    }
+}
+
+/// Strips the small markup subset notifications may use (<b>, <i>, <a href>, &amp; …).
+pub fn plain(body: &str) -> String {
+    let mut out = String::new();
+    let mut in_tag = false;
+    for c in body.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' if in_tag => in_tag = false,
+            c if !in_tag => out.push(c),
+            _ => {}
+        }
+    }
+    out.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
+}
+
+#[derive(Default)]
+pub struct Store {
+    pub next: u32,
+    pub items: VecDeque<Note>,
+    pub dnd: bool,
+    pub subscribers: Vec<UnixStream>,
+}
+
+impl Store {
+    pub fn add(&mut self, mut n: Note, replaces: u32) -> u32 {
+        if replaces != 0 && self.items.iter().any(|i| i.id == replaces) {
+            n.id = replaces;
+            self.items.retain(|i| i.id != replaces);
+        } else {
+            self.next = self.next.wrapping_add(1).max(1);
+            n.id = self.next;
+        }
+        let id = n.id;
+        self.items.push_front(n.clone());
+        self.items.truncate(HISTORY);
+        // «Do not disturb» keeps critical ones.
+        if !self.dnd || n.urgency >= 2 {
+            self.broadcast(&format!("show {}", n.json()));
+        }
+        id
+    }
+
+    pub fn remove(&mut self, id: u32) -> bool {
+        let before = self.items.len();
+        self.items.retain(|i| i.id != id);
+        let gone = self.items.len() != before;
+        if gone {
+            self.broadcast(&format!("close {id}"));
+        }
+        gone
+    }
+
+    fn broadcast(&mut self, line: &str) {
+        self.subscribers.retain_mut(|s| writeln!(s, "{line}").is_ok());
+    }
+}
+
+type Shared = Arc<Mutex<Store>>;
+
+fn now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+struct Server {
+    store: Shared,
+}
+
+#[zbus::interface(name = "org.freedesktop.Notifications")]
+impl Server {
+    #[allow(clippy::too_many_arguments)]
+    async fn notify(
+        &self,
+        app_name: String,
+        replaces_id: u32,
+        app_icon: String,
+        summary: String,
+        body: String,
+        actions: Vec<String>,
+        hints: HashMap<String, OwnedValue>,
+        expire_timeout: i32,
+    ) -> u32 {
+        let urgency = hints.get("urgency").and_then(|v| u8::try_from(v).ok()).unwrap_or(1);
+        let icon = if app_icon.is_empty() {
+            hints.get("desktop-entry").and_then(|v| <&str>::try_from(v).ok().map(str::to_string)).unwrap_or_default()
+        } else {
+            app_icon
+        };
+        let pairs: Vec<(String, String)> = actions.chunks(2).filter(|c| c.len() == 2).map(|c| (c[0].clone(), c[1].clone())).collect();
+        let note = Note { id: 0, app: app_name, icon, summary, body: plain(&body), actions: pairs, urgency, timeout_ms: expire_timeout, time: now() };
+        self.store.lock().expect("store").add(note, replaces_id)
+    }
+
+    async fn close_notification(&self, id: u32, #[zbus(signal_emitter)] emitter: SignalEmitter<'_>) {
+        let gone = self.store.lock().expect("store").remove(id);
+        if gone {
+            let _ = Self::notification_closed(&emitter, id, 3).await;
+        }
+    }
+
+    fn get_capabilities(&self) -> Vec<String> {
+        ["body", "actions", "body-markup", "icon-static", "persistence"].iter().map(|s| s.to_string()).collect()
+    }
+
+    fn get_server_information(&self) -> (String, String, String, String) {
+        ("WiLi".into(), "WiLi OS".into(), env!("CARGO_PKG_VERSION").into(), "1.2".into())
+    }
+
+    #[zbus(signal)]
+    async fn notification_closed(emitter: &SignalEmitter<'_>, id: u32, reason: u32) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn action_invoked(emitter: &SignalEmitter<'_>, id: u32, action_key: &str) -> zbus::Result<()>;
+}
+
+pub fn socket_path() -> PathBuf {
+    std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/run")).join("wili-notify.sock")
+}
+
+/// Handles one shell connection. `signal(id, kind, key)`: kind 0 closed-by-user, 1 action.
+fn client(stream: UnixStream, store: Shared, signal: Arc<dyn Fn(u32, u8, String) + Send + Sync>) {
+    let Ok(read) = stream.try_clone() else { return };
+    let mut out = stream;
+    for line in BufReader::new(read).lines().map_while(Result::ok) {
+        let mut parts = line.trim().splitn(3, ' ');
+        let cmd = parts.next().unwrap_or("");
+        let reply = match cmd {
+            "subscribe" => {
+                let mut st = store.lock().expect("store");
+                match out.try_clone() {
+                    Ok(s) => {
+                        st.subscribers.push(s);
+                        format!("dnd {}", st.dnd as u8)
+                    }
+                    Err(e) => format!("error {e}"),
+                }
+            }
+            "list" => {
+                let st = store.lock().expect("store");
+                let mut s: String = st.items.iter().map(|n| format!("item {}\n", n.json())).collect();
+                s.push_str("end");
+                s
+            }
+            "dismiss" => {
+                let id: u32 = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+                if store.lock().expect("store").remove(id) {
+                    signal(id, 0, String::new());
+                }
+                "ok".into()
+            }
+            "action" => {
+                let id: u32 = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+                let key = parts.next().unwrap_or("default").to_string();
+                signal(id, 1, key);
+                if store.lock().expect("store").remove(id) {
+                    signal(id, 0, String::new());
+                }
+                "ok".into()
+            }
+            "clear" => {
+                let ids: Vec<u32> = store.lock().expect("store").items.iter().map(|n| n.id).collect();
+                for id in ids {
+                    store.lock().expect("store").remove(id);
+                    signal(id, 0, String::new());
+                }
+                "ok".into()
+            }
+            "dnd" => {
+                let on = parts.next() == Some("on");
+                let mut st = store.lock().expect("store");
+                st.dnd = on;
+                st.broadcast(&format!("dnd {}", on as u8));
+                "ok".into()
+            }
+            _ => "error unknown command".into(),
+        };
+        if writeln!(out, "{reply}").is_err() {
+            break;
+        }
+    }
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let store: Shared = Arc::default();
+    let conn = zbus::blocking::connection::Builder::session()?
+        .serve_at("/org/freedesktop/Notifications", Server { store: store.clone() })?
+        // WILI_NOTIFY_NAME lets tests run beside another notification server.
+        .name(std::env::var("WILI_NOTIFY_NAME").unwrap_or_else(|_| "org.freedesktop.Notifications".into()))?
+        .build()?;
+    let iface = conn.object_server().interface::<_, Server>("/org/freedesktop/Notifications")?;
+    let emitter = iface.signal_emitter().to_owned();
+    let signal: Arc<dyn Fn(u32, u8, String) + Send + Sync> = Arc::new(move |id, kind, key| {
+        let _ = if kind == 1 {
+            zbus::block_on(Server::action_invoked(&emitter, id, &key))
+        } else {
+            zbus::block_on(Server::notification_closed(&emitter, id, 2))
+        };
+    });
+    let path = socket_path();
+    let _ = std::fs::remove_file(&path);
+    let listener = UnixListener::bind(&path)?;
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
+    for s in listener.incoming().flatten() {
+        let (store, signal) = (store.clone(), signal.clone());
+        std::thread::spawn(move || client(s, store, signal));
+    }
+    drop(conn);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn note(summary: &str, urgency: u8) -> Note {
+        Note { id: 0, app: "App".into(), icon: String::new(), summary: summary.into(), body: "b".into(), actions: vec![], urgency, timeout_ms: -1, time: 1 }
+    }
+
+    #[test]
+    fn ids_replace_and_history() {
+        let mut s = Store::default();
+        let a = s.add(note("a", 1), 0);
+        let b = s.add(note("b", 1), 0);
+        assert_ne!(a, b);
+        assert_eq!(s.add(note("a2", 1), a), a);
+        assert_eq!(s.items.len(), 2);
+        assert_eq!(s.items[0].summary, "a2");
+        for i in 0..60 {
+            s.add(note(&i.to_string(), 1), 0);
+        }
+        assert_eq!(s.items.len(), HISTORY);
+        assert!(s.remove(s.items[0].id));
+    }
+
+    #[test]
+    fn json_and_markup() {
+        let mut n = note("Hi \"there\"", 2);
+        n.body = plain("<b>Bold</b> &amp; <a href=\"x\">link</a>\nline");
+        n.actions = vec![("open".into(), "Open".into())];
+        let j = n.json();
+        assert!(j.contains("\"summary\":\"Hi \\\"there\\\"\""));
+        assert!(j.contains("\"body\":\"Bold & link\\nline\""));
+        assert!(j.contains("\"actions\":[[\"open\",\"Open\"]]"));
+    }
+
+    #[test]
+    fn socket_protocol() {
+        let store: Shared = Arc::default();
+        store.lock().unwrap().add(note("x", 1), 0);
+        let (a, b) = UnixStream::pair().unwrap();
+        let st = store.clone();
+        let fired = Arc::new(Mutex::new(Vec::new()));
+        let f2 = fired.clone();
+        std::thread::spawn(move || client(b, st, Arc::new(move |id, k, key| f2.lock().unwrap().push((id, k, key)))));
+        let mut w = a.try_clone().unwrap();
+        let mut r = BufReader::new(a);
+        writeln!(w, "list").unwrap();
+        let mut l = String::new();
+        r.read_line(&mut l).unwrap();
+        assert!(l.starts_with("item {\"id\":1"));
+        l.clear();
+        r.read_line(&mut l).unwrap();
+        assert_eq!(l.trim(), "end");
+        writeln!(w, "action 1 open").unwrap();
+        l.clear();
+        r.read_line(&mut l).unwrap();
+        assert_eq!(l.trim(), "ok");
+        assert_eq!(fired.lock().unwrap()[0], (1, 1, "open".to_string()));
+        assert!(store.lock().unwrap().items.is_empty());
+    }
+}

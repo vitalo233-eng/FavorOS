@@ -23,13 +23,17 @@
    Действия плиток выполнять в фоновом потоке; ошибки — коротким баннером.
 3. Тема: плитка переключает `Settings.appearance.dark` (сохранить), «Не беспокоить» скрывает
    баннеры, «Режим полёта» — `rfkill block all` / `unblock`, «Снимок экрана» — как Print.
-4. **Сервер уведомлений** `org.freedesktop.Notifications` на сессионной D-Bus (zbus уже в
-   Cargo.lock — используй ту версию): Notify/CloseNotification/GetCapabilities/
-   GetServerInformation, действия (`actions`), `ActionInvoked`/`NotificationClosed`, срочность,
-   иконки приложений. Показ — `Banner` справа сверху (5 с, критические — до закрытия),
-   история — в `CalendarPopover` (до 50 шт.), точка непрочитанных на часах.
-   Если сессионной шины нет — запустить `dbus-daemon --session` из композитора и выставить
-   `DBUS_SESSION_BUS_ADDRESS` дочерним процессам.
+4. **Уведомления — сервер уже готов у Claude**: `crates/wili-notifyd` (D-Bus
+   `org.freedesktop.Notifications`, активируется шиной; в образе). Композитор с ним говорит
+   через `$XDG_RUNTIME_DIR/wili-notify.sock` (строковый протокол описан в начале
+   `crates/wili-notifyd/src/main.rs`): `subscribe` → поток `show <json>` / `close <id>` /
+   `dnd <0|1>`; `list` для истории; `dismiss <id>`, `action <id> <key>`, `clear`,
+   `dnd on|off`. Показ — `Banner` справа сверху (5 с или `timeout_ms`, критические
+   `urgency=2` — до закрытия), клик по баннеру — `action <id> default`, кнопки — свои ключи,
+   история — `CalendarPopover` (свежие сверху), точка непрочитанных на часах, плитка
+   «Не беспокоить» → `dnd on|off`. Иконка: `icon` — путь или имя → `wili_shell::apps::find_icon`.
+   Если сессионной шины нет — запусти `dbus-daemon --session` (см. задачу 12, п.7) до первого
+   клиента и переподключайся к сокету, если `wili-notifyd` перезапустился.
 5. **OSD**: клавиши громкости/яркости (из задачи 05) показывают `Osd` над доком на 1.5 с.
 6. Календарь: текущий месяц, листание, сегодня выделено, неделя с понедельника (ru/uk) или
    воскресенья (en); названия месяцев и дней — локализованы.
