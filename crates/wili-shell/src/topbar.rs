@@ -11,6 +11,7 @@ use smithay::backend::egl::{EGLContext, EGLDisplay};
 use wili_config::Settings;
 
 use crate::clock;
+use crate::control::{apply_system_status_to_shell_state, SystemStatus};
 use crate::gl_layer::GlLayer;
 use crate::platform::{
     evdev_button_to_slint, init_platform, with_prepared_adapter, xkb_keysym_to_slint_text,
@@ -130,8 +131,10 @@ impl TopBarLayer {
             });
         }
 
-        // Clear preview placeholder unread count; indicators remain static until tasks 08/11.
+        // Clear preview placeholder values immediately so real hardware state (not 76% / Home-5G)
+        // is shown from the very first frame.
         let st = component.global::<ShellState>();
+        apply_system_status_to_shell_state(&st, &SystemStatus::default());
         st.set_unread(0);
         st.set_active_app(SharedString::new());
 
@@ -285,6 +288,46 @@ impl TopBarLayer {
             changed = true;
         }
         changed
+    }
+
+    /// Pushes live hardware/network/audio/DND state into the top bar's `ShellState`.
+    pub fn apply_system_status(&mut self, status: &SystemStatus) -> bool {
+        let st = self.component.global::<ShellState>();
+        let changed = apply_system_status_to_shell_state(&st, status);
+        if changed {
+            self.adapter.request_redraw_now();
+        }
+        changed
+    }
+
+    /// Updates active highlight state on the top panel's calendar and control buttons.
+    pub fn set_popover_states(&mut self, control_open: bool, calendar_open: bool) -> bool {
+        let mut changed = false;
+        if self.component.get_control_open() != control_open {
+            self.component.set_control_open(control_open);
+            changed = true;
+        }
+        if self.component.get_calendar_open() != calendar_open {
+            self.component.set_calendar_open(calendar_open);
+            changed = true;
+        }
+        if changed {
+            self.adapter.request_redraw_now();
+        }
+        changed
+    }
+
+    /// Updates the unread notification indicator dot next to the panel clock.
+    pub fn set_unread(&mut self, unread: u32) -> bool {
+        let st = self.component.global::<ShellState>();
+        let count = unread as i32;
+        if st.get_unread() != count {
+            st.set_unread(count);
+            self.adapter.request_redraw_now();
+            true
+        } else {
+            false
+        }
     }
 
     /// Delivers pointer enter/motion in panel-local logical coordinates.

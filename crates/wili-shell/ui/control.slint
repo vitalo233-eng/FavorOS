@@ -178,12 +178,14 @@ export component ControlCenter inherits Glass {
 export component CalendarPopover inherits Glass {
     in property <string> month-title: "Декабрь 2026";
     in property <[string]> weekdays: ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+    in property <bool> sunday-first: false;
     in property <[DayCell]> days;
     in property <[Notice]> notices;
     callback prev-month();
     callback next-month();
     callback clear-notices();
     callback dismiss(int);
+    callback open-notice(int);
     width: 720px;
     strength: 1.28;
     height: cal.preferred-height;
@@ -220,11 +222,12 @@ export component CalendarPopover inherits Glass {
                 border-radius: 16px;
                 background: nta.has-hover ? Theme.surface-hover : Theme.surface-2;
                 animate background { duration: Theme.fast; }
-                nta := TouchArea { }
+                nta := TouchArea { clicked => { root.open-notice(i); } }
                 HorizontalLayout {
                     padding: 12px;
                     spacing: 12px;
-                    AppTile { width: 36px; height: 36px; glyph: n.glyph; color-a: n.color-a; color-b: n.color-b; }
+                    if n.icon.width > 0: Image { width: 36px; height: 36px; source: n.icon; image-fit: contain; }
+                    if n.icon.width == 0: AppTile { width: 36px; height: 36px; glyph: n.glyph; color-a: n.color-a; color-b: n.color-b; }
                     VerticalLayout {
                         spacing: 2px;
                         HorizontalLayout {
@@ -279,7 +282,7 @@ export component CalendarPopover inherits Glass {
                     width: 44px;
                     height: 30px;
                     text: w;
-                    color: i >= 5 ? Theme.accent : Theme.text-faint;
+                    color: (root.sunday-first ? (i == 0 || i == 6) : i >= 5) ? Theme.accent : Theme.text-faint;
                     font-size: 11px;
                     font-weight: 700;
                     horizontal-alignment: center;

@@ -9,9 +9,11 @@
 pub mod apps;
 pub mod clock;
 pub mod context_menu;
+pub mod control;
 pub mod desktop;
 pub mod dock;
 pub mod gl_layer;
+pub mod notify;
 pub mod overview;
 pub mod platform;
 pub mod switcher;

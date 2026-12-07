@@ -33,6 +33,8 @@ pub fn spawn_client_supervisor(command: String, socket_name: String, running: Ar
             let spawn_result = Command::new(&program)
                 .args(&args)
                 .env("WAYLAND_DISPLAY", &socket_name)
+                .env("XDG_SESSION_TYPE", "wayland")
+                .env("XDG_CURRENT_DESKTOP", "wili")
                 .spawn();
 
             match spawn_result {

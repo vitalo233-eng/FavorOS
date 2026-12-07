@@ -94,16 +94,30 @@ export component Panel inherits Rectangle {
                 padding-right: 11px;
                 spacing: 10px;
                 if ShellState.airplane: Image { source: Icons.airplane; width: 16px; height: 16px; y: (parent.height - self.height) / 2; colorize: Theme.text; }
-                if !ShellState.airplane: Image {
-                    source: Icons.wifi;
+                if !ShellState.airplane && ShellState.has-wifi && ShellState.wifi-on && ShellState.wifi-ssid != "": Image {
+                    source: ShellState.wifi-signal <= 1 ? Icons.wifi-1 : ShellState.wifi-signal == 2 ? Icons.wifi-2 : Icons.wifi;
                     width: 16px;
                     height: 16px;
                     y: (parent.height - self.height) / 2;
-                    colorize: ShellState.wifi-on ? Theme.text : Theme.text-faint;
+                    colorize: Theme.text;
+                }
+                if !ShellState.airplane && !(ShellState.has-wifi && ShellState.wifi-on && ShellState.wifi-ssid != "") && ShellState.ethernet-connected: Image {
+                    source: Icons.globe;
+                    width: 16px;
+                    height: 16px;
+                    y: (parent.height - self.height) / 2;
+                    colorize: Theme.text;
+                }
+                if !ShellState.airplane && !(ShellState.has-wifi && ShellState.wifi-on && ShellState.wifi-ssid != "") && !ShellState.ethernet-connected: Image {
+                    source: Icons.wifi-off;
+                    width: 16px;
+                    height: 16px;
+                    y: (parent.height - self.height) / 2;
+                    colorize: Theme.text-faint;
                 }
                 if ShellState.bt-on && ShellState.bt-device != "": Image { source: Icons.bluetooth; width: 16px; height: 16px; y: (parent.height - self.height) / 2; colorize: Theme.text; }
                 Image {
-                    source: ShellState.muted || ShellState.volume < 1 ? Icons.volume-mute : Icons.volume;
+                    source: ShellState.muted || ShellState.volume < 1 ? Icons.volume-mute : ShellState.volume < 45 ? Icons.volume-low : Icons.volume;
                     width: 16px;
                     height: 16px;
                     y: (parent.height - self.height) / 2;

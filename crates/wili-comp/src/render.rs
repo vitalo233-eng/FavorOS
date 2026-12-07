@@ -1218,11 +1218,36 @@ where
         elements.push(sw_elem);
     }
 
+    // Built-in OSD (volume/brightness indicator above dock, non-interactive).
+    if let Some(osd_elem) = builtin_shell.render_osd_element(output, primary_output_name, renderer)
+    {
+        elements.push(osd_elem);
+    }
+
+    // Built-in notification banners (top-right) above popovers and TopBar.
+    if let Some(banner_elem) =
+        builtin_shell.render_banner_element(output, primary_output_name, renderer)
+    {
+        elements.push(banner_elem);
+    }
+
     // Built-in Slint shell ContextMenu (when open) above TopBar and Dock.
     if let Some(menu_elem) =
         builtin_shell.render_context_menu_element(output, primary_output_name, renderer)
     {
         elements.push(menu_elem);
+    }
+
+    // Built-in ControlCenter and CalendarPopover overlays (below TopBar click strip, above windows).
+    if let Some(cc_elem) =
+        builtin_shell.render_control_center_element(output, primary_output_name, renderer)
+    {
+        elements.push(cc_elem);
+    }
+    if let Some(cal_elem) =
+        builtin_shell.render_calendar_element(output, primary_output_name, renderer)
+    {
+        elements.push(cal_elem);
     }
 
     // Built-in Slint shell TopBar above normal windows (stays visible during Overview).

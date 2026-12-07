@@ -867,6 +867,7 @@ fn handle_exec<BackendData: Backend>(state: &mut WiliState<BackendData>, cmd_lin
         .args(&args)
         .env("WAYLAND_DISPLAY", &state.socket_name)
         .env("XDG_SESSION_TYPE", "wayland")
+        .env("XDG_CURRENT_DESKTOP", "wili")
         .stdin(Stdio::null())
         .spawn()
     {

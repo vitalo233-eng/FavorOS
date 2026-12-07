@@ -59,6 +59,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let notice = |app: &str, glyph: Image, a: u32, b: u32, title: &str, body: &str, time: &str| Notice {
         app: app.into(),
         glyph,
+        icon: Image::default(),
         color_a: rgb(a),
         color_b: rgb(b),
         title: title.into(),

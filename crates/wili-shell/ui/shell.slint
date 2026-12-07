@@ -12,12 +12,19 @@ import { LockScreen, Osd, Banner } from "lock.slint";
 import { WindowTitleBar } from "titlebar.slint";
 export { Theme, Icons, AppIcons, ShellState, Greeting, DockApp, Notice, DayCell, OverviewWindow, WorkspaceThumb, LauncherApp, DesktopItem, SwitcherItem, MenuItem, WindowTitleBar }
 
+export struct BannerItem {
+    notice: Notice,
+    actions: [string],
+}
+
 // Top bar layer (used by the GPU prototype and the compositor).
 export component TopBar inherits Window {
     in-out property <bool> dark <=> Theme.dark;
     in-out property <color> accent <=> Theme.accent;
     in-out property <string> clock <=> ShellState.clock;
     in-out property <string> date <=> ShellState.date-short;
+    in-out property <bool> calendar-open: false;
+    in-out property <bool> control-open: false;
     callback overview();
     callback workspace(int);
     callback toggle-calendar();
@@ -26,6 +33,8 @@ export component TopBar inherits Window {
     Panel {
         width: parent.width;
         height: parent.height;
+        calendar-open: root.calendar-open;
+        control-open: root.control-open;
         overview => { root.overview(); }
         workspace(i) => { root.workspace(i); }
         toggle-calendar => { root.toggle-calendar(); }
@@ -229,6 +238,134 @@ export component WindowSwitcherWindow inherits Window {
         items: root.items;
         current: root.current;
         picked(i) => { root.picked(i); }
+    }
+}
+
+// Control centre popover layer, padded for drop-shadow.
+export component ControlCenterWindow inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in-out property <bool> animations <=> Theme.animations;
+    callback wifi-toggled();
+    callback bt-toggled();
+    callback dnd-toggled();
+    callback theme-toggled();
+    callback airplane-toggled();
+    callback screenshot();
+    callback volume-changed(float);
+    callback mute-toggled();
+    callback brightness-changed(float);
+    callback open-settings();
+    callback lock();
+    callback power-menu();
+    out property <length> panel-width: cc.width;
+    out property <length> panel-height: cc.height;
+
+    background: transparent;
+
+    cc := ControlCenter {
+        x: 32px;
+        y: 24px;
+        wifi-toggled => { root.wifi-toggled(); }
+        bt-toggled => { root.bt-toggled(); }
+        dnd-toggled => { root.dnd-toggled(); }
+        theme-toggled => { root.theme-toggled(); }
+        airplane-toggled => { root.airplane-toggled(); }
+        screenshot => { root.screenshot(); }
+        volume-changed(v) => { root.volume-changed(v); }
+        mute-toggled => { root.mute-toggled(); }
+        brightness-changed(v) => { root.brightness-changed(v); }
+        open-settings => { root.open-settings(); }
+        lock => { root.lock(); }
+        power-menu => { root.power-menu(); }
+    }
+}
+
+// Calendar and notification history popover layer, padded for drop-shadow.
+export component CalendarPopoverWindow inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in-out property <bool> animations <=> Theme.animations;
+    in property <string> month-title;
+    in property <[string]> weekdays;
+    in property <bool> sunday-first: false;
+    in property <[DayCell]> days;
+    in property <[Notice]> notices;
+    callback prev-month();
+    callback next-month();
+    callback clear-notices();
+    callback dismiss(int);
+    callback open-notice(int);
+    out property <length> panel-width: cal.width;
+    out property <length> panel-height: cal.height;
+
+    background: transparent;
+
+    cal := CalendarPopover {
+        x: 32px;
+        y: 24px;
+        month-title: root.month-title;
+        weekdays: root.weekdays;
+        sunday-first: root.sunday-first;
+        days: root.days;
+        notices: root.notices;
+        prev-month => { root.prev-month(); }
+        next-month => { root.next-month(); }
+        clear-notices => { root.clear-notices(); }
+        dismiss(i) => { root.dismiss(i); }
+        open-notice(i) => { root.open-notice(i); }
+    }
+}
+
+// Volume / brightness OSD layer, padded for drop-shadow.
+export component OsdWindow inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in-out property <bool> animations <=> Theme.animations;
+    in property <image> osd-icon;
+    in property <float> value;
+    in property <bool> muted;
+    out property <length> osd-width: osd.width;
+    out property <length> osd-height: osd.height;
+
+    background: transparent;
+
+    osd := Osd {
+        x: 32px;
+        y: 24px;
+        icon: root.osd-icon;
+        value: root.value;
+        muted: root.muted;
+    }
+}
+
+// Top-right notification banner stack layer, padded for drop-shadow.
+export component BannerStackWindow inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in-out property <bool> animations <=> Theme.animations;
+    in property <[BannerItem]> banners;
+    callback clicked(int);
+    callback action(int, int);
+    callback dismiss(int);
+    out property <length> stack-width: stack.width;
+    out property <length> stack-height: stack.height;
+
+    background: transparent;
+
+    stack := VerticalLayout {
+        x: 32px;
+        y: 24px;
+        width: 380px;
+        height: self.preferred-height;
+        spacing: 10px;
+        for b[i] in root.banners: Banner {
+            notice: b.notice;
+            actions: b.actions;
+            clicked => { root.clicked(i); }
+            action(ai) => { root.action(i, ai); }
+            dismiss => { root.dismiss(i); }
+        }
     }
 }
 

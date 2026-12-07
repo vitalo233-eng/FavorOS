@@ -560,6 +560,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         state.wm.top_panel_height = BUILTIN_TOP_BAR_HEIGHT;
         let system_dir = state.wm.config_root().join("system");
         register_config_inotify_watcher(&handle, system_dir);
+        state.start_shell_services();
         state
     }
 

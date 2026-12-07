@@ -155,13 +155,21 @@ export component Banner inherits Glass {
     height: col.preferred-height;
     border-radius: 20px;
     strength: 1.28;
-    TouchArea { clicked => { root.clicked(); } }
+    TouchArea {
+        clicked => { root.clicked(); }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                root.dismiss();
+            }
+        }
+    }
     col := VerticalLayout {
         padding: 14px;
         spacing: 10px;
         HorizontalLayout {
             spacing: 12px;
-            AppTile { width: 40px; height: 40px; glyph: root.notice.glyph; color-a: root.notice.color-a; color-b: root.notice.color-b; }
+            if root.notice.icon.width > 0: Image { width: 40px; height: 40px; source: root.notice.icon; image-fit: contain; }
+            if root.notice.icon.width == 0: AppTile { width: 40px; height: 40px; glyph: root.notice.glyph; color-a: root.notice.color-a; color-b: root.notice.color-b; }
             VerticalLayout {
                 spacing: 2px;
                 HorizontalLayout {

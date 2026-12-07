@@ -19,6 +19,7 @@ pub mod screenshot;
 pub mod shell;
 pub mod state;
 pub mod supervisor;
+pub mod sys_monitor;
 pub mod udev;
 pub mod winit;
 pub mod wm;

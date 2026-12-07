@@ -1,4 +1,4 @@
-use std::{convert::TryInto, path::Path, process::{Command, Stdio}, sync::atomic::Ordering};
+use std::{convert::TryInto, process::{Command, Stdio}, sync::atomic::Ordering};
 
 use smithay::{
     backend::{
@@ -70,6 +70,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 match Command::new(&cmd)
                     .env("WAYLAND_DISPLAY", &self.socket_name)
                     .env("XDG_SESSION_TYPE", "wayland")
+                    .env("XDG_CURRENT_DESKTOP", "wili")
                     .stdin(Stdio::null())
                     .spawn()
                 {
@@ -228,27 +229,23 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             }
 
             KeyAction::VolumeUp => {
-                self.spawn_wpctl(&["set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "5%+"]);
+                self.handle_volume_step(5);
             }
 
             KeyAction::VolumeDown => {
-                self.spawn_wpctl(&["set-volume", "@DEFAULT_AUDIO_SINK@", "5%-"]);
+                self.handle_volume_step(-5);
             }
 
             KeyAction::VolumeMute => {
-                self.spawn_wpctl(&["set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]);
+                self.handle_volume_mute();
             }
 
             KeyAction::BrightnessUp => {
-                if let Err(err) = step_backlight(5) {
-                    debug!(%err, "Backlight step up unavailable");
-                }
+                self.handle_brightness_step(5);
             }
 
             KeyAction::BrightnessDown => {
-                if let Err(err) = step_backlight(-5) {
-                    debug!(%err, "Backlight step down unavailable");
-                }
+                self.handle_brightness_step(-5);
             }
 
             KeyAction::Lock => {
@@ -264,19 +261,6 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             other => {
                 warn!(?other, "Unhandled backend-specific key action");
             }
-        }
-    }
-
-    fn spawn_wpctl(&mut self, args: &[&str]) {
-        match Command::new("wpctl")
-            .args(args)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-        {
-            Ok(child) => self.track_child(child),
-            Err(err) => debug!(?args, %err, "Failed to spawn wpctl"),
         }
     }
 
@@ -341,13 +325,17 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             return KeyAction::None;
         }
 
-        // Dismiss an open shell context menu on Escape.
-        if self.builtin_shell.is_context_menu_open()
+        // Dismiss an open shell context menu or control/calendar popover on Escape.
+        if (self.builtin_shell.is_context_menu_open()
+            || self.builtin_shell.is_control_center_open()
+            || self.builtin_shell.is_calendar_open())
             && state == KeyState::Pressed
             && evdev_raw == 1
         {
             self.super_tap_pending = None;
             self.close_context_menu();
+            self.close_control_center();
+            self.close_calendar_popover();
             suppressed_keys.push(keycode);
             self.suppressed_keys = suppressed_keys;
             return KeyAction::None;
@@ -2030,32 +2018,6 @@ fn lookup_wm_shortcut(
         "settings" => Some(KeyAction::Run("wili-settings".into())),
         _ => None,
     }
-}
-
-/// Adjust `/sys/class/backlight/*/brightness` by `delta_pct` percent of `max_brightness`.
-fn step_backlight(delta_pct: i32) -> Result<(), String> {
-    let dir = Path::new("/sys/class/backlight");
-    let entry = std::fs::read_dir(dir)
-        .map_err(|e| format!("cannot open /sys/class/backlight: {e}"))?
-        .flatten()
-        .next()
-        .ok_or_else(|| "no backlight device found".to_string())?;
-    let dev_path = entry.path();
-    let cur: u32 = std::fs::read_to_string(dev_path.join("brightness"))
-        .map_err(|e| e.to_string())?
-        .trim()
-        .parse()
-        .map_err(|_| "invalid brightness value".to_string())?;
-    let max: u32 = std::fs::read_to_string(dev_path.join("max_brightness"))
-        .map_err(|e| e.to_string())?
-        .trim()
-        .parse()
-        .map_err(|_| "invalid max_brightness value".to_string())?;
-    if max == 0 {
-        return Err("max_brightness is zero".to_string());
-    }
-    let next = adjust_backlight_value(cur, max, delta_pct);
-    std::fs::write(dev_path.join("brightness"), next.to_string()).map_err(|e| e.to_string())
 }
 
 /// Compute the new raw backlight level given `current`, `max`, and a percentage delta.

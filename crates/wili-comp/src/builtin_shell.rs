@@ -44,6 +44,10 @@ use tracing::{debug, info, warn};
 use wili_config::DockPosition;
 use wili_shell::{
     context_menu::ContextMenuLayer,
+    control::{
+        BannerAction, BannerLayer, CalendarAction, CalendarLayer, ControlAction,
+        ControlCenterLayer, OsdKind, OsdLayer, SystemStatus,
+    },
     desktop::{
         open_command_for_entry, DesktopAction, DesktopLayer, DesktopMenuAction, RectF,
     },
@@ -52,6 +56,7 @@ use wili_shell::{
         should_dock_hide, DockAction, DockClickDecision, DockLayer, DockMenuAction, WindowSummary,
     },
     gl_layer::GlLayer,
+    notify::{BannerQueue, NotificationHistory},
     overview::{
         OverviewAction, OverviewDragVisual, OverviewLayer, OverviewWindowInput,
         Rect as OverviewRect, RgbaThumb, WorkspaceStripEntry, MAX_WORKSPACES,
@@ -62,7 +67,7 @@ use wili_shell::{
 };
 
 use crate::{
-    anim::{Spring1D, SpringParams},
+    anim::{Easing, Spring1D, SpringParams, Tween},
     background::WallpaperManager,
     decorations::DecorationTheme,
     focus::KeyboardFocusTarget,
@@ -74,6 +79,10 @@ use crate::{
     screenshot::ScreenshotRenderer,
     shell::{WindowElement, WindowRenderElement},
     state::{Backend, WiliState},
+    sys_monitor::{
+        ensure_session_dbus, notify_socket_path, probe_sysfs_fast, NotifyClientEvent,
+        NotifyClientHandle, PowerSupplyWatcher, SysCommand, SysEvent, SysWorkerHandle,
+    },
     wm::WmState,
 };
 
@@ -81,6 +90,11 @@ use crate::{
 pub const BUILTIN_TOP_BAR_HEIGHT: i32 = TOP_BAR_HEIGHT as i32;
 
 const DESKTOP_RELOAD_DEBOUNCE: Duration = Duration::from_millis(100);
+const POPOVER_ANIM_DURATION: Duration = Duration::from_millis(180);
+const POPOVER_START_SCALE: f64 = 0.96;
+const OSD_DISPLAY_DURATION: Duration = Duration::from_millis(1500);
+const SYS_POLL_IDLE_INTERVAL: Duration = Duration::from_secs(6);
+const SYS_POLL_OPEN_INTERVAL: Duration = Duration::from_millis(2500);
 const HOT_CORNER_PX: f32 = 1.0;
 const HOT_CORNER_DELAY: Duration = Duration::from_millis(150);
 const HOT_CORNER_REARM_PX: f32 = 16.0;
@@ -95,6 +109,9 @@ pub enum ShellLayerId {
     Dock,
     Desktop,
     ContextMenu,
+    ControlCenter,
+    CalendarPopover,
+    Banner,
     Overview,
     WindowSwitcher,
 }
@@ -115,6 +132,7 @@ pub struct ShellGlesTextureElement {
     area: Rectangle<i32, Logical>,
     snapshot: DamageSnapshot<i32, BufferCoord>,
     transform: Transform,
+    alpha: f32,
 }
 
 impl ShellGlesTextureElement {
@@ -124,6 +142,16 @@ impl ShellGlesTextureElement {
         area: Rectangle<i32, Logical>,
         snapshot: DamageSnapshot<i32, BufferCoord>,
     ) -> Self {
+        Self::with_alpha(id, texture, area, snapshot, 1.0)
+    }
+
+    pub fn with_alpha(
+        id: Id,
+        texture: GlesTexture,
+        area: Rectangle<i32, Logical>,
+        snapshot: DamageSnapshot<i32, BufferCoord>,
+        alpha: f32,
+    ) -> Self {
         Self {
             id,
             texture,
@@ -131,6 +159,7 @@ impl ShellGlesTextureElement {
             snapshot,
             // OpenGL FBO rows are bottom-up; Flipped180 flips vertically to top-down.
             transform: Transform::Flipped180,
+            alpha: alpha.clamp(0.0, 1.0),
         }
     }
 }
@@ -176,7 +205,7 @@ impl Element for ShellGlesTextureElement {
     }
 
     fn alpha(&self) -> f32 {
-        1.0
+        self.alpha
     }
 
     fn kind(&self) -> Kind {
@@ -204,7 +233,7 @@ impl<R: WiliRenderer> RenderElement<R> for ShellGlesTextureElement {
                 damage,
                 opaque_regions,
                 self.transform,
-                1.0,
+                self.alpha,
                 None,
                 &[],
             )
@@ -353,6 +382,26 @@ impl LayerBacking {
         R: WiliRenderer,
         R::TextureId: Clone + Send + Texture + 'static,
     {
+        self.render_element_transformed(renderer, scale, offset, 1.0, 1.0)
+    }
+
+    fn render_element_transformed<R>(
+        &self,
+        renderer: &mut R,
+        scale: Scale<f64>,
+        offset: Point<i32, Logical>,
+        zoom: f64,
+        alpha: f32,
+    ) -> Option<OutputRenderElements<R, WindowRenderElement<R>>>
+    where
+        R: WiliRenderer,
+        R::TextureId: Clone + Send + Texture + 'static,
+    {
+        let alpha = alpha.clamp(0.0, 1.0);
+        if alpha <= 0.001 {
+            return None;
+        }
+        let zoom = zoom.clamp(0.1, 2.0);
         match self {
             Self::Gles {
                 id,
@@ -361,12 +410,14 @@ impl LayerBacking {
                 logical_rect,
                 ..
             } => {
-                let area = Rectangle::new(logical_rect.loc + offset, logical_rect.size);
-                let elem = ShellGlesTextureElement::new(
+                let base = Rectangle::new(logical_rect.loc + offset, logical_rect.size);
+                let area = scale_rect_top_centered(base, zoom);
+                let elem = ShellGlesTextureElement::with_alpha(
                     id.clone(),
                     texture.clone(),
                     area,
                     damage.snapshot(),
+                    alpha,
                 );
                 Some(OutputRenderElements::ShellTexture(elem))
             }
@@ -375,15 +426,17 @@ impl LayerBacking {
                 phys_size,
                 logical_rect,
             } => {
+                let base = Rectangle::new(logical_rect.loc + offset, logical_rect.size);
+                let area = scale_rect_top_centered(base, zoom);
                 let src = Rectangle::from_size(phys_size.to_f64());
-                let loc_phys = (logical_rect.loc + offset).to_f64().to_physical(scale);
+                let loc_phys = area.loc.to_f64().to_physical(scale);
                 match MemoryRenderBufferRenderElement::from_buffer(
                     renderer,
                     loc_phys,
                     buffer,
-                    Some(1.0),
+                    Some(alpha),
                     Some(src),
-                    Some(logical_rect.size),
+                    Some(area.size),
                     Kind::Unspecified,
                 ) {
                     Ok(elem) => Some(OutputRenderElements::Memory(elem)),
@@ -410,6 +463,27 @@ pub struct BuiltinShell {
     context_menu: Option<ContextMenuLayer>,
     menu_backing: Option<LayerBacking>,
     active_menu: Option<ActiveContextMenu>,
+    control_center: Option<ControlCenterLayer>,
+    control_backing: Option<LayerBacking>,
+    control_anim: Option<Tween>,
+    control_closing: bool,
+    calendar: Option<CalendarLayer>,
+    calendar_backing: Option<LayerBacking>,
+    calendar_anim: Option<Tween>,
+    calendar_closing: bool,
+    osd: Option<OsdLayer>,
+    osd_backing: Option<LayerBacking>,
+    osd_hide_timer: Option<RegistrationToken>,
+    banner: Option<BannerLayer>,
+    banner_backing: Option<LayerBacking>,
+    banner_queue: BannerQueue,
+    banner_expiry_timer: Option<RegistrationToken>,
+    notify_history: NotificationHistory,
+    system_status: SystemStatus,
+    sys_worker: Option<SysWorkerHandle>,
+    sys_poll_timer: Option<RegistrationToken>,
+    power_watch_token: Option<RegistrationToken>,
+    notify_client: Option<NotifyClientHandle>,
     overview: Option<OverviewLayer>,
     overview_backing: Option<LayerBacking>,
     overview_open: bool,
@@ -449,6 +523,10 @@ impl std::fmt::Debug for BuiltinShell {
             .field("desktop", &self.desktop.is_some())
             .field("dock", &self.dock.is_some())
             .field("overview_open", &self.overview_open)
+            .field("control_open", &self.is_control_center_open())
+            .field("calendar_open", &self.is_calendar_open())
+            .field("osd_visible", &self.is_osd_visible())
+            .field("banners", &self.banner_queue.visible().len())
             .field("switcher_open", &self.is_switcher_open())
             .field("menu_open", &self.is_context_menu_open())
             .field("output_name", &self.output_name)
@@ -484,6 +562,27 @@ impl BuiltinShell {
             context_menu: None,
             menu_backing: None,
             active_menu: None,
+            control_center: None,
+            control_backing: None,
+            control_anim: None,
+            control_closing: false,
+            calendar: None,
+            calendar_backing: None,
+            calendar_anim: None,
+            calendar_closing: false,
+            osd: None,
+            osd_backing: None,
+            osd_hide_timer: None,
+            banner: None,
+            banner_backing: None,
+            banner_queue: BannerQueue::new(),
+            banner_expiry_timer: None,
+            notify_history: NotificationHistory::default(),
+            system_status: SystemStatus::default(),
+            sys_worker: None,
+            sys_poll_timer: None,
+            power_watch_token: None,
+            notify_client: None,
             overview: None,
             overview_backing: None,
             overview_open: false,
@@ -563,6 +662,62 @@ impl BuiltinShell {
         self.context_menu
             .as_ref()
             .is_some_and(ContextMenuLayer::is_open)
+    }
+
+    pub fn is_control_center_open(&self) -> bool {
+        self.control_center
+            .as_ref()
+            .is_some_and(ControlCenterLayer::is_open)
+            && !self.control_closing
+    }
+
+    pub fn is_control_center_visible(&self) -> bool {
+        self.control_center
+            .as_ref()
+            .is_some_and(ControlCenterLayer::is_open)
+    }
+
+    pub fn is_calendar_open(&self) -> bool {
+        self.calendar
+            .as_ref()
+            .is_some_and(CalendarLayer::is_open)
+            && !self.calendar_closing
+    }
+
+    pub fn is_calendar_visible(&self) -> bool {
+        self.calendar
+            .as_ref()
+            .is_some_and(CalendarLayer::is_open)
+    }
+
+    pub fn is_osd_visible(&self) -> bool {
+        self.osd.as_ref().is_some_and(OsdLayer::is_visible)
+    }
+
+    pub fn has_visible_banners(&self) -> bool {
+        self.banner
+            .as_ref()
+            .is_some_and(BannerLayer::has_visible)
+    }
+
+    pub fn control_center(&self) -> Option<&ControlCenterLayer> {
+        self.control_center.as_ref()
+    }
+
+    pub fn calendar(&self) -> Option<&CalendarLayer> {
+        self.calendar.as_ref()
+    }
+
+    pub fn system_status(&self) -> &SystemStatus {
+        &self.system_status
+    }
+
+    pub fn notification_history(&self) -> &NotificationHistory {
+        &self.notify_history
+    }
+
+    pub fn banner_queue(&self) -> &BannerQueue {
+        &self.banner_queue
     }
 
     pub fn is_desktop_dragging(&self) -> bool {
@@ -649,6 +804,8 @@ impl BuiltinShell {
     pub fn has_active_animations(&self) -> bool {
         !self.dock_hide_spring.is_settled()
             || !self.overview_spring.is_settled()
+            || self.control_anim.is_some_and(|t| !t.is_finished())
+            || self.calendar_anim.is_some_and(|t| !t.is_finished())
             || self
                 .top_bar
                 .as_ref()
@@ -665,6 +822,26 @@ impl BuiltinShell {
                 .context_menu
                 .as_ref()
                 .is_some_and(ContextMenuLayer::has_active_animations)
+            || (self.is_control_center_visible()
+                && self
+                    .control_center
+                    .as_ref()
+                    .is_some_and(ControlCenterLayer::has_active_animations))
+            || (self.is_calendar_visible()
+                && self
+                    .calendar
+                    .as_ref()
+                    .is_some_and(CalendarLayer::has_active_animations))
+            || (self.is_osd_visible()
+                && self
+                    .osd
+                    .as_ref()
+                    .is_some_and(OsdLayer::has_active_animations))
+            || (self.has_visible_banners()
+                && self
+                    .banner
+                    .as_ref()
+                    .is_some_and(BannerLayer::has_active_animations))
             || (self.is_overview_visible()
                 && self
                     .overview
@@ -685,6 +862,23 @@ impl BuiltinShell {
                 .context_menu
                 .as_ref()
                 .is_some_and(ContextMenuLayer::needs_redraw)
+            || (self.is_control_center_visible()
+                && self
+                    .control_center
+                    .as_ref()
+                    .is_some_and(ControlCenterLayer::needs_redraw))
+            || (self.is_calendar_visible()
+                && self
+                    .calendar
+                    .as_ref()
+                    .is_some_and(CalendarLayer::needs_redraw))
+            || (self.is_osd_visible()
+                && self.osd.as_ref().is_some_and(OsdLayer::needs_redraw))
+            || (self.has_visible_banners()
+                && self
+                    .banner
+                    .as_ref()
+                    .is_some_and(BannerLayer::needs_redraw))
             || (self.is_overview_visible()
                 && self
                     .overview
@@ -770,6 +964,10 @@ impl BuiltinShell {
             &self.desktop_backing,
             &self.dock_backing,
             &self.menu_backing,
+            &self.control_backing,
+            &self.calendar_backing,
+            &self.osd_backing,
+            &self.banner_backing,
             &self.overview_backing,
             &self.switcher_backing,
         ]
@@ -787,6 +985,14 @@ impl BuiltinShell {
             self.dock_backing = None;
             self.context_menu = None;
             self.menu_backing = None;
+            self.control_center = None;
+            self.control_backing = None;
+            self.calendar = None;
+            self.calendar_backing = None;
+            self.osd = None;
+            self.osd_backing = None;
+            self.banner = None;
+            self.banner_backing = None;
             self.overview = None;
             self.overview_backing = None;
             self.switcher = None;
@@ -844,6 +1050,20 @@ impl BuiltinShell {
             self.init_switcher(logical_w, logical_h, scale, settings, renderer);
         }
 
+        // 7. Lazily initialize ControlCenter, CalendarPopover, Osd, and Banner layers.
+        if self.control_center.is_none() {
+            self.init_control_center(logical_w, logical_h, scale, settings, renderer);
+        }
+        if self.calendar.is_none() {
+            self.init_calendar(logical_w, logical_h, scale, winos_root, settings, renderer);
+        }
+        if self.osd.is_none() {
+            self.init_osd(logical_w, logical_h, scale, settings, renderer);
+        }
+        if self.banner.is_none() {
+            self.init_banner(logical_w, logical_h, scale, winos_root, settings, renderer);
+        }
+
         // Keep desktop icon insets in sync with dock exclusive zone.
         if let Some(desktop) = self.desktop.as_mut() {
             let insets = dock_desktop_insets(settings);
@@ -876,6 +1096,22 @@ impl BuiltinShell {
             .switcher
             .as_mut()
             .is_some_and(|sw| sw.resize_output(logical_w, logical_h, scale));
+        let control_resized = self
+            .control_center
+            .as_mut()
+            .is_some_and(|cc| cc.resize_output(logical_w, logical_h, scale));
+        let calendar_resized = self
+            .calendar
+            .as_mut()
+            .is_some_and(|cal| cal.resize_output(logical_w, logical_h, scale));
+        let osd_resized = self
+            .osd
+            .as_mut()
+            .is_some_and(|o| o.resize_output(logical_w, logical_h, scale));
+        let banner_resized = self
+            .banner
+            .as_mut()
+            .is_some_and(|b| b.resize_output(logical_w, logical_h, scale));
 
         // Update Overview backdrop scrim buffer if output size or progress changed.
         if self.is_overview_visible() {
@@ -955,6 +1191,61 @@ impl BuiltinShell {
             }
         }
 
+        // Render ControlCenter if open/animating and dirty.
+        if let (Some(cc), Some(backing)) =
+            (self.control_center.as_mut(), self.control_backing.as_mut())
+        {
+            if cc.is_open() {
+                let wr = cc.window_rect();
+                let cc_rect = Rectangle::new(
+                    Point::from((wr.x.round() as i32, wr.y.round() as i32)),
+                    Size::from((wr.w.ceil().max(1.0) as i32, wr.h.ceil().max(1.0) as i32)),
+                );
+                backing.set_logical_rect(cc_rect);
+                render_layer_backing(cc, backing, renderer, control_resized, "ControlCenter");
+            }
+        }
+
+        // Render CalendarPopover if open/animating and dirty.
+        if let (Some(cal), Some(backing)) = (self.calendar.as_mut(), self.calendar_backing.as_mut())
+        {
+            if cal.is_open() {
+                let wr = cal.window_rect();
+                let cal_rect = Rectangle::new(
+                    Point::from((wr.x.round() as i32, wr.y.round() as i32)),
+                    Size::from((wr.w.ceil().max(1.0) as i32, wr.h.ceil().max(1.0) as i32)),
+                );
+                backing.set_logical_rect(cal_rect);
+                render_layer_backing(cal, backing, renderer, calendar_resized, "CalendarPopover");
+            }
+        }
+
+        // Render OSD if visible and dirty.
+        if let (Some(osd), Some(backing)) = (self.osd.as_mut(), self.osd_backing.as_mut()) {
+            if osd.is_visible() {
+                let wr = osd.window_rect();
+                let osd_rect = Rectangle::new(
+                    Point::from((wr.x.round() as i32, wr.y.round() as i32)),
+                    Size::from((wr.w.ceil().max(1.0) as i32, wr.h.ceil().max(1.0) as i32)),
+                );
+                backing.set_logical_rect(osd_rect);
+                render_layer_backing(osd, backing, renderer, osd_resized, "Osd");
+            }
+        }
+
+        // Render notification Banner stack if visible and dirty.
+        if let (Some(bn), Some(backing)) = (self.banner.as_mut(), self.banner_backing.as_mut()) {
+            if bn.has_visible() {
+                let wr = bn.window_rect();
+                let bn_rect = Rectangle::new(
+                    Point::from((wr.x.round() as i32, wr.y.round() as i32)),
+                    Size::from((wr.w.ceil().max(1.0) as i32, wr.h.ceil().max(1.0) as i32)),
+                );
+                backing.set_logical_rect(bn_rect);
+                render_layer_backing(bn, backing, renderer, banner_resized, "Banner");
+            }
+        }
+
         just_created
     }
 
@@ -985,6 +1276,9 @@ impl BuiltinShell {
                 Ok(mut bar) => {
                     info!(output = %output.name(), width = logical_w, scale, "Initialized built-in Slint TopBar (FemtoVG GPU)");
                     bar.apply_settings(settings);
+                    bar.apply_system_status(&self.system_status);
+                    bar.set_unread(self.notify_history.unread());
+                    bar.set_popover_states(self.is_control_center_open(), self.is_calendar_open());
                     bar.update_wm_state(active_ws, ws_count, active_app, layout_short);
                     self.top_bar = Some(bar);
                     self.top_bar_backing = Some(LayerBacking::new_gles(ctx_id, rect));
@@ -997,6 +1291,9 @@ impl BuiltinShell {
             Ok(mut bar) => {
                 info!(output = %output.name(), width = logical_w, scale, "Initialized built-in Slint TopBar (Software)");
                 bar.apply_settings(settings);
+                bar.apply_system_status(&self.system_status);
+                bar.set_unread(self.notify_history.unread());
+                bar.set_popover_states(self.is_control_center_open(), self.is_calendar_open());
                 bar.update_wm_state(active_ws, ws_count, active_app, layout_short);
                 let phys = bar.physical_size();
                 self.top_bar = Some(bar);
@@ -1241,6 +1538,177 @@ impl BuiltinShell {
         }
     }
 
+    fn init_control_center<R: WiliRenderer>(
+        &mut self,
+        output_w: u32,
+        output_h: u32,
+        scale: f32,
+        settings: &wili_config::Settings,
+        renderer: &mut R,
+    ) {
+        if let Some(gles) = renderer.as_gles_renderer_mut() {
+            let ctx_id = gles.context_id();
+            let res = {
+                let egl_ctx = gles.egl_context();
+                let r = ControlCenterLayer::new_gl(
+                    egl_ctx.display(),
+                    egl_ctx,
+                    output_w,
+                    output_h,
+                    scale,
+                    settings,
+                );
+                // SAFETY: restore Smithay's EGL context on the main thread after Slint init.
+                let _ = unsafe { egl_ctx.make_current() };
+                r
+            };
+            if let Ok(mut cc) = res {
+                cc.apply_system_status(&self.system_status);
+                let rect = rectf_to_logical(cc.window_rect());
+                self.control_center = Some(cc);
+                self.control_backing = Some(LayerBacking::new_gles(ctx_id, rect));
+                return;
+            }
+        }
+        if let Ok(mut cc) = ControlCenterLayer::new_software(output_w, output_h, scale, settings) {
+            cc.apply_system_status(&self.system_status);
+            let phys = cc.physical_size();
+            let rect = rectf_to_logical(cc.window_rect());
+            self.control_center = Some(cc);
+            self.control_backing = Some(LayerBacking::new_software(phys, rect));
+        }
+    }
+
+    fn init_calendar<R: WiliRenderer>(
+        &mut self,
+        output_w: u32,
+        output_h: u32,
+        scale: f32,
+        winos_root: &Path,
+        settings: &wili_config::Settings,
+        renderer: &mut R,
+    ) {
+        let history: Vec<_> = self.notify_history.items().iter().cloned().collect();
+        if let Some(gles) = renderer.as_gles_renderer_mut() {
+            let ctx_id = gles.context_id();
+            let res = {
+                let egl_ctx = gles.egl_context();
+                let r = CalendarLayer::new_gl(
+                    egl_ctx.display(),
+                    egl_ctx,
+                    output_w,
+                    output_h,
+                    scale,
+                    winos_root,
+                    settings,
+                );
+                // SAFETY: restore Smithay's EGL context on the main thread after Slint init.
+                let _ = unsafe { egl_ctx.make_current() };
+                r
+            };
+            if let Ok(mut cal) = res {
+                cal.set_notices(&history);
+                let rect = rectf_to_logical(cal.window_rect());
+                self.calendar = Some(cal);
+                self.calendar_backing = Some(LayerBacking::new_gles(ctx_id, rect));
+                return;
+            }
+        }
+        if let Ok(mut cal) =
+            CalendarLayer::new_software(output_w, output_h, scale, winos_root, settings)
+        {
+            cal.set_notices(&history);
+            let phys = cal.physical_size();
+            let rect = rectf_to_logical(cal.window_rect());
+            self.calendar = Some(cal);
+            self.calendar_backing = Some(LayerBacking::new_software(phys, rect));
+        }
+    }
+
+    fn init_osd<R: WiliRenderer>(
+        &mut self,
+        output_w: u32,
+        output_h: u32,
+        scale: f32,
+        settings: &wili_config::Settings,
+        renderer: &mut R,
+    ) {
+        if let Some(gles) = renderer.as_gles_renderer_mut() {
+            let ctx_id = gles.context_id();
+            let res = {
+                let egl_ctx = gles.egl_context();
+                let r = OsdLayer::new_gl(
+                    egl_ctx.display(),
+                    egl_ctx,
+                    output_w,
+                    output_h,
+                    scale,
+                    settings,
+                );
+                // SAFETY: restore Smithay's EGL context on the main thread after Slint init.
+                let _ = unsafe { egl_ctx.make_current() };
+                r
+            };
+            if let Ok(osd) = res {
+                let rect = rectf_to_logical(osd.window_rect());
+                self.osd = Some(osd);
+                self.osd_backing = Some(LayerBacking::new_gles(ctx_id, rect));
+                return;
+            }
+        }
+        if let Ok(osd) = OsdLayer::new_software(output_w, output_h, scale, settings) {
+            let phys = osd.physical_size();
+            let rect = rectf_to_logical(osd.window_rect());
+            self.osd = Some(osd);
+            self.osd_backing = Some(LayerBacking::new_software(phys, rect));
+        }
+    }
+
+    fn init_banner<R: WiliRenderer>(
+        &mut self,
+        output_w: u32,
+        output_h: u32,
+        scale: f32,
+        winos_root: &Path,
+        settings: &wili_config::Settings,
+        renderer: &mut R,
+    ) {
+        if let Some(gles) = renderer.as_gles_renderer_mut() {
+            let ctx_id = gles.context_id();
+            let res = {
+                let egl_ctx = gles.egl_context();
+                let r = BannerLayer::new_gl(
+                    egl_ctx.display(),
+                    egl_ctx,
+                    output_w,
+                    output_h,
+                    scale,
+                    winos_root,
+                    settings,
+                );
+                // SAFETY: restore Smithay's EGL context on the main thread after Slint init.
+                let _ = unsafe { egl_ctx.make_current() };
+                r
+            };
+            if let Ok(mut bn) = res {
+                bn.sync_banners(self.banner_queue.visible());
+                let rect = rectf_to_logical(bn.window_rect());
+                self.banner = Some(bn);
+                self.banner_backing = Some(LayerBacking::new_gles(ctx_id, rect));
+                return;
+            }
+        }
+        if let Ok(mut bn) =
+            BannerLayer::new_software(output_w, output_h, scale, winos_root, settings)
+        {
+            bn.sync_banners(self.banner_queue.visible());
+            let phys = bn.physical_size();
+            let rect = rectf_to_logical(bn.window_rect());
+            self.banner = Some(bn);
+            self.banner_backing = Some(LayerBacking::new_software(phys, rect));
+        }
+    }
+
     /// Captures offscreen workspace thumbnails (for Overview) and window thumbnails (for Alt+Tab)
     /// when flagged dirty. Must be called BEFORE binding the main output framebuffer.
     #[allow(clippy::too_many_arguments)]
@@ -1419,6 +1887,96 @@ impl BuiltinShell {
             .render_element(renderer, scale, Point::from((0, 0)))
     }
 
+    /// Produces the render element for `ControlCenter` with its 180 ms scale (0.96→1) & opacity animation.
+    pub fn render_control_center_element<R>(
+        &self,
+        output: &Output,
+        primary_name: Option<&str>,
+        renderer: &mut R,
+    ) -> Option<OutputRenderElements<R, WindowRenderElement<R>>>
+    where
+        R: WiliRenderer,
+        R::TextureId: Clone + Send + Texture + 'static,
+    {
+        if !self.is_panel_output(output, primary_name) || !self.is_control_center_visible() {
+            return None;
+        }
+        let p = self
+            .control_anim
+            .map(|t| t.value().clamp(0.0, 1.0))
+            .unwrap_or(1.0);
+        let zoom = POPOVER_START_SCALE + (1.0 - POPOVER_START_SCALE) * p;
+        let scale = Scale::from(output.current_scale().fractional_scale());
+        self.control_backing
+            .as_ref()?
+            .render_element_transformed(renderer, scale, Point::from((0, 0)), zoom, p as f32)
+    }
+
+    /// Produces the render element for `CalendarPopover` with its 180 ms scale & opacity animation.
+    pub fn render_calendar_element<R>(
+        &self,
+        output: &Output,
+        primary_name: Option<&str>,
+        renderer: &mut R,
+    ) -> Option<OutputRenderElements<R, WindowRenderElement<R>>>
+    where
+        R: WiliRenderer,
+        R::TextureId: Clone + Send + Texture + 'static,
+    {
+        if !self.is_panel_output(output, primary_name) || !self.is_calendar_visible() {
+            return None;
+        }
+        let p = self
+            .calendar_anim
+            .map(|t| t.value().clamp(0.0, 1.0))
+            .unwrap_or(1.0);
+        let zoom = POPOVER_START_SCALE + (1.0 - POPOVER_START_SCALE) * p;
+        let scale = Scale::from(output.current_scale().fractional_scale());
+        self.calendar_backing
+            .as_ref()?
+            .render_element_transformed(renderer, scale, Point::from((0, 0)), zoom, p as f32)
+    }
+
+    /// Produces the render element for the volume/brightness OSD above the dock.
+    pub fn render_osd_element<R>(
+        &self,
+        output: &Output,
+        primary_name: Option<&str>,
+        renderer: &mut R,
+    ) -> Option<OutputRenderElements<R, WindowRenderElement<R>>>
+    where
+        R: WiliRenderer,
+        R::TextureId: Clone + Send + Texture + 'static,
+    {
+        if !self.is_panel_output(output, primary_name) || !self.is_osd_visible() {
+            return None;
+        }
+        let scale = Scale::from(output.current_scale().fractional_scale());
+        self.osd_backing
+            .as_ref()?
+            .render_element(renderer, scale, Point::from((0, 0)))
+    }
+
+    /// Produces the render element for the top-right notification banner stack.
+    pub fn render_banner_element<R>(
+        &self,
+        output: &Output,
+        primary_name: Option<&str>,
+        renderer: &mut R,
+    ) -> Option<OutputRenderElements<R, WindowRenderElement<R>>>
+    where
+        R: WiliRenderer,
+        R::TextureId: Clone + Send + Texture + 'static,
+    {
+        if !self.is_panel_output(output, primary_name) || !self.has_visible_banners() {
+            return None;
+        }
+        let scale = Scale::from(output.current_scale().fractional_scale());
+        self.banner_backing
+            .as_ref()?
+            .render_element(renderer, scale, Point::from((0, 0)))
+    }
+
     /// Produces the render element for the top bar on `output`, if present and rendered.
     pub fn render_element_for_output<R>(
         &self,
@@ -1576,6 +2134,83 @@ impl ShellLayerRenderable for WindowSwitcherLayer {
     fn render_software_if_needed(&mut self) -> Option<SoftwareFrame<'_>> {
         WindowSwitcherLayer::render_software_if_needed(self)
     }
+}
+
+impl ShellLayerRenderable for ControlCenterLayer {
+    fn force_redraw(&self) {
+        ControlCenterLayer::force_redraw(self);
+    }
+    fn render_gl_if_needed(&self) -> Result<Option<u64>, String> {
+        ControlCenterLayer::render_gl_if_needed(self)
+    }
+    fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>> {
+        ControlCenterLayer::gl_layer(self)
+    }
+    fn render_software_if_needed(&mut self) -> Option<SoftwareFrame<'_>> {
+        ControlCenterLayer::render_software_if_needed(self)
+    }
+}
+
+impl ShellLayerRenderable for CalendarLayer {
+    fn force_redraw(&self) {
+        CalendarLayer::force_redraw(self);
+    }
+    fn render_gl_if_needed(&self) -> Result<Option<u64>, String> {
+        CalendarLayer::render_gl_if_needed(self)
+    }
+    fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>> {
+        CalendarLayer::gl_layer(self)
+    }
+    fn render_software_if_needed(&mut self) -> Option<SoftwareFrame<'_>> {
+        CalendarLayer::render_software_if_needed(self)
+    }
+}
+
+impl ShellLayerRenderable for OsdLayer {
+    fn force_redraw(&self) {
+        OsdLayer::force_redraw(self);
+    }
+    fn render_gl_if_needed(&self) -> Result<Option<u64>, String> {
+        OsdLayer::render_gl_if_needed(self)
+    }
+    fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>> {
+        OsdLayer::gl_layer(self)
+    }
+    fn render_software_if_needed(&mut self) -> Option<SoftwareFrame<'_>> {
+        OsdLayer::render_software_if_needed(self)
+    }
+}
+
+impl ShellLayerRenderable for BannerLayer {
+    fn force_redraw(&self) {
+        BannerLayer::force_redraw(self);
+    }
+    fn render_gl_if_needed(&self) -> Result<Option<u64>, String> {
+        BannerLayer::render_gl_if_needed(self)
+    }
+    fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>> {
+        BannerLayer::gl_layer(self)
+    }
+    fn render_software_if_needed(&mut self) -> Option<SoftwareFrame<'_>> {
+        BannerLayer::render_software_if_needed(self)
+    }
+}
+
+fn rectf_to_logical(r: RectF) -> Rectangle<i32, Logical> {
+    Rectangle::new(
+        Point::from((r.x.round() as i32, r.y.round() as i32)),
+        Size::from((r.w.ceil().max(1.0) as i32, r.h.ceil().max(1.0) as i32)),
+    )
+}
+
+fn scale_rect_top_centered(rect: Rectangle<i32, Logical>, zoom: f64) -> Rectangle<i32, Logical> {
+    if (zoom - 1.0).abs() < 1e-4 {
+        return rect;
+    }
+    let w = (rect.size.w as f64 * zoom).round().max(1.0) as i32;
+    let h = (rect.size.h as f64 * zoom).round().max(1.0) as i32;
+    let dx = (rect.size.w - w) / 2;
+    Rectangle::new(Point::from((rect.loc.x + dx, rect.loc.y)), Size::from((w, h)))
 }
 
 fn render_layer_backing<R: WiliRenderer, L: ShellLayerRenderable>(
@@ -1759,6 +2394,23 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         let sw_phys = sw.physical_size();
         let sw_rect = Rectangle::new((0, 0).into(), (340, 332).into());
 
+        let mut cc = ControlCenterLayer::new_software(logical_w, logical_h, scale, &settings)?;
+        cc.apply_system_status(&self.builtin_shell.system_status);
+        let cc_phys = cc.physical_size();
+        let cc_rect = rectf_to_logical(cc.window_rect());
+
+        let cal = CalendarLayer::new_software(logical_w, logical_h, scale, &root, &settings)?;
+        let cal_phys = cal.physical_size();
+        let cal_rect = rectf_to_logical(cal.window_rect());
+
+        let osd = OsdLayer::new_software(logical_w, logical_h, scale, &settings)?;
+        let osd_phys = osd.physical_size();
+        let osd_rect = rectf_to_logical(osd.window_rect());
+
+        let bn = BannerLayer::new_software(logical_w, logical_h, scale, &root, &settings)?;
+        let bn_phys = bn.physical_size();
+        let bn_rect = rectf_to_logical(bn.window_rect());
+
         self.builtin_shell.enabled = true;
         self.builtin_shell.last_output_geo =
             Rectangle::new((0, 0).into(), (logical_w as i32, logical_h as i32).into());
@@ -1771,6 +2423,14 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         self.builtin_shell.dock_backing = Some(LayerBacking::new_software(dock_phys, dock_rect));
         self.builtin_shell.context_menu = Some(menu);
         self.builtin_shell.menu_backing = Some(LayerBacking::new_software(menu_phys, menu_rect));
+        self.builtin_shell.control_center = Some(cc);
+        self.builtin_shell.control_backing = Some(LayerBacking::new_software(cc_phys, cc_rect));
+        self.builtin_shell.calendar = Some(cal);
+        self.builtin_shell.calendar_backing = Some(LayerBacking::new_software(cal_phys, cal_rect));
+        self.builtin_shell.osd = Some(osd);
+        self.builtin_shell.osd_backing = Some(LayerBacking::new_software(osd_phys, osd_rect));
+        self.builtin_shell.banner = Some(bn);
+        self.builtin_shell.banner_backing = Some(LayerBacking::new_software(bn_phys, bn_rect));
         self.builtin_shell.overview = Some(ov);
         self.builtin_shell.overview_backing = Some(LayerBacking::new_software(ov_phys, ov_rect));
         self.builtin_shell.switcher = Some(sw);
@@ -1779,6 +2439,489 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         self.sync_shell_wm_state();
         self.schedule_shell_clock_timer();
         Ok(())
+    }
+
+    /// Starts session D-Bus (if missing), background hardware/wireless monitor, `/sys/class/power_supply`
+    /// inotify watcher, and the `wili-notifyd` socket subscriber. Called once from `WiliState::init`.
+    pub fn start_shell_services(&mut self) {
+        if !self.builtin_shell.is_enabled() {
+            return;
+        }
+        let _ = ensure_session_dbus();
+
+        // Populate immediate real sysfs state (battery/backlight/network/rfkill) before first frame.
+        let initial_status = probe_sysfs_fast();
+        self.apply_shell_system_status(initial_status.clone());
+
+        // Background hardware & wireless worker.
+        let (worker, sys_rx) = SysWorkerHandle::spawn(initial_status);
+        self.builtin_shell.sys_worker = Some(worker);
+        if let Err(err) = self.handle.insert_source(sys_rx, |evt, _, state| {
+            if let smithay::reexports::calloop::channel::Event::Msg(msg) = evt {
+                state.handle_sys_worker_event(msg);
+            }
+        }) {
+            warn!(%err, "Failed to register sys-worker channel source");
+        }
+
+        // Event-driven inotify watcher on /sys/class/power_supply.
+        match PowerSupplyWatcher::new() {
+            Ok(watcher) => {
+                let source = Generic::new(watcher, Interest::READ, Mode::Level);
+                match self.handle.insert_source(source, |_, watcher, state| {
+                    match watcher.drain() {
+                        Ok(true) => {
+                            if let Some(worker) = state.builtin_shell.sys_worker.as_ref() {
+                                worker.send(SysCommand::RefreshPower);
+                            }
+                        }
+                        Ok(false) => {}
+                        Err(err) => {
+                            debug!(%err, "power_supply inotify read error; removing watcher");
+                            state.builtin_shell.power_watch_token = None;
+                            return Ok(PostAction::Remove);
+                        }
+                    }
+                    Ok(PostAction::Continue)
+                }) {
+                    Ok(token) => self.builtin_shell.power_watch_token = Some(token),
+                    Err(err) => debug!(%err, "Failed to insert power_supply inotify watcher"),
+                }
+            }
+            Err(err) => debug!(%err, "power_supply inotify unavailable"),
+        }
+
+        // Slow periodic poll timer (>= 2.5 s when ControlCenter is open, 6 s idle).
+        self.schedule_sys_poll_timer();
+
+        // wili-notifyd Unix-socket client with automatic reconnection.
+        let sock_path = notify_socket_path();
+        let (notify_handle, notify_rx) = NotifyClientHandle::spawn(sock_path, true);
+        self.builtin_shell.notify_client = Some(notify_handle);
+        if let Err(err) = self.handle.insert_source(notify_rx, |evt, _, state| {
+            if let smithay::reexports::calloop::channel::Event::Msg(msg) = evt {
+                state.handle_notify_client_event(msg);
+            }
+        }) {
+            warn!(%err, "Failed to register notifyd channel source");
+        }
+    }
+
+    fn schedule_sys_poll_timer(&mut self) {
+        if let Some(old) = self.builtin_shell.sys_poll_timer.take() {
+            self.handle.remove(old);
+        }
+        if !self.builtin_shell.is_enabled() || self.builtin_shell.sys_worker.is_none() {
+            return;
+        }
+        let interval = if self.builtin_shell.is_control_center_open() {
+            SYS_POLL_OPEN_INTERVAL
+        } else {
+            SYS_POLL_IDLE_INTERVAL
+        };
+        let timer = Timer::from_duration(interval);
+        if let Ok(token) = self.handle.insert_source(timer, |_, _, state| {
+            state.builtin_shell.sys_poll_timer = None;
+            if let Some(worker) = state.builtin_shell.sys_worker.as_ref() {
+                worker.send(SysCommand::RefreshPeriodic);
+            }
+            state.schedule_sys_poll_timer();
+            TimeoutAction::Drop
+        }) {
+            self.builtin_shell.sys_poll_timer = Some(token);
+        }
+    }
+
+    /// Applies an updated `SystemStatus` snapshot to TopBar and ControlCenter.
+    pub fn apply_shell_system_status(&mut self, mut status: SystemStatus) {
+        // Preserve authoritative DND state owned by notifyd / shell.
+        status.dnd = self.builtin_shell.system_status.dnd;
+        let mut changed = self.builtin_shell.system_status != status;
+        self.builtin_shell.system_status = status.clone();
+        if let Some(bar) = self.builtin_shell.top_bar.as_mut() {
+            changed |= bar.apply_system_status(&status);
+        }
+        if let Some(cc) = self.builtin_shell.control_center.as_mut() {
+            changed |= cc.apply_system_status(&status);
+        }
+        if changed {
+            self.mark_dirty();
+        }
+    }
+
+    fn handle_sys_worker_event(&mut self, evt: SysEvent) {
+        match evt {
+            SysEvent::Status(status) => {
+                self.apply_shell_system_status(status);
+            }
+            SysEvent::OsdVolume { volume, muted } => {
+                self.builtin_shell.system_status.volume = volume;
+                self.builtin_shell.system_status.muted = muted;
+                let st = self.builtin_shell.system_status.clone();
+                if let Some(bar) = self.builtin_shell.top_bar.as_mut() {
+                    bar.apply_system_status(&st);
+                }
+                if let Some(cc) = self.builtin_shell.control_center.as_mut() {
+                    cc.apply_system_status(&st);
+                }
+                self.show_osd(OsdKind::Volume, volume, muted);
+            }
+            SysEvent::OsdBrightness { brightness } => {
+                self.builtin_shell.system_status.has_backlight = true;
+                self.builtin_shell.system_status.brightness = brightness;
+                let st = self.builtin_shell.system_status.clone();
+                if let Some(cc) = self.builtin_shell.control_center.as_mut() {
+                    cc.apply_system_status(&st);
+                }
+                self.show_osd(OsdKind::Brightness, brightness, false);
+            }
+            SysEvent::TileError { app, title, body } => {
+                self.push_local_error_banner(app, title, body);
+            }
+        }
+    }
+
+    /// Processes an incoming event from `wili-notifyd` (or unit tests).
+    pub fn handle_notify_client_event(&mut self, evt: NotifyClientEvent) {
+        let now: Duration = self.clock.now().into();
+        match evt {
+            NotifyClientEvent::History(notes) => {
+                self.builtin_shell.notify_history.replace_all(notes);
+                self.sync_calendar_notices();
+            }
+            NotifyClientEvent::Show(note) => {
+                let cal_open = self.builtin_shell.is_calendar_open();
+                self.builtin_shell
+                    .notify_history
+                    .upsert(note.clone(), !cal_open);
+                let dnd = self.builtin_shell.system_status.dnd;
+                self.builtin_shell.banner_queue.push_remote(note, now, dnd);
+                self.sync_calendar_notices();
+                self.sync_banners_and_timer();
+            }
+            NotifyClientEvent::Close(id) => {
+                self.builtin_shell.notify_history.remove(id);
+                self.builtin_shell.banner_queue.close_remote(id, now);
+                self.sync_calendar_notices();
+                self.sync_banners_and_timer();
+            }
+            NotifyClientEvent::Dnd(on) => {
+                self.set_shell_dnd_local(on);
+            }
+        }
+    }
+
+    fn set_shell_dnd_local(&mut self, on: bool) {
+        let now: Duration = self.clock.now().into();
+        if self.builtin_shell.system_status.dnd != on {
+            self.builtin_shell.system_status.dnd = on;
+            let st = self.builtin_shell.system_status.clone();
+            if let Some(bar) = self.builtin_shell.top_bar.as_mut() {
+                bar.apply_system_status(&st);
+            }
+            if let Some(cc) = self.builtin_shell.control_center.as_mut() {
+                cc.apply_system_status(&st);
+            }
+            if on && self.builtin_shell.banner_queue.hide_non_critical(now) {
+                self.sync_banners_and_timer();
+            }
+            self.mark_dirty();
+        }
+    }
+
+    /// Shows a short local error banner at top-right (e.g. failed hardware toggle).
+    pub fn push_local_error_banner(&mut self, app: String, title: String, body: String) {
+        let now: Duration = self.clock.now().into();
+        self.builtin_shell
+            .banner_queue
+            .push_local_error(app, title, body, now);
+        self.sync_banners_and_timer();
+    }
+
+    fn sync_calendar_notices(&mut self) {
+        let notes: Vec<_> = self
+            .builtin_shell
+            .notify_history
+            .items()
+            .iter()
+            .cloned()
+            .collect();
+        let unread = self.builtin_shell.notify_history.unread();
+        if let Some(cal) = self.builtin_shell.calendar.as_mut() {
+            cal.set_notices(&notes);
+        }
+        if let Some(bar) = self.builtin_shell.top_bar.as_mut() {
+            bar.set_unread(unread);
+        }
+        self.mark_dirty();
+    }
+
+    fn sync_banners_and_timer(&mut self) {
+        if let Some(old) = self.builtin_shell.banner_expiry_timer.take() {
+            self.handle.remove(old);
+        }
+        let now: Duration = self.clock.now().into();
+        let visible = self.builtin_shell.banner_queue.visible().to_vec();
+        if let Some(bn) = self.builtin_shell.banner.as_mut() {
+            bn.sync_banners(&visible);
+        }
+        if let Some(delay) = self.builtin_shell.banner_queue.next_expiry(now) {
+            let timer = Timer::from_duration(delay.max(Duration::from_millis(20)));
+            if let Ok(token) = self.handle.insert_source(timer, |_, _, state| {
+                state.builtin_shell.banner_expiry_timer = None;
+                let t: Duration = state.clock.now().into();
+                state.builtin_shell.banner_queue.tick(t);
+                state.sync_banners_and_timer();
+                TimeoutAction::Drop
+            }) {
+                self.builtin_shell.banner_expiry_timer = Some(token);
+            }
+        }
+        self.schedule_pointer_focus_refresh();
+        self.mark_dirty();
+    }
+
+    /// Opens `ControlCenter` with a 180 ms scale (0.96→1) & opacity animation.
+    pub fn open_control_center(&mut self) {
+        if !self.builtin_shell.is_enabled() || self.session_lock.is_locked() {
+            return;
+        }
+        self.close_context_menu();
+        self.close_calendar_popover();
+        if self.builtin_shell.is_switcher_open() {
+            self.cancel_window_switcher();
+        }
+        let st = self.builtin_shell.system_status.clone();
+        if let Some(cc) = self.builtin_shell.control_center.as_mut() {
+            cc.apply_system_status(&st);
+            cc.open();
+        }
+        let now: Duration = self.clock.now().into();
+        let dur = if self.wm.animations_enabled() {
+            POPOVER_ANIM_DURATION
+        } else {
+            Duration::ZERO
+        };
+        self.builtin_shell.control_closing = false;
+        self.builtin_shell.control_anim = Some(Tween::new(now, dur, 0.0, 1.0, Easing::EaseOutCubic));
+        if let Some(bar) = self.builtin_shell.top_bar.as_mut() {
+            bar.set_popover_states(true, false);
+        }
+        if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
+            worker.send(SysCommand::RefreshAll);
+        }
+        self.schedule_sys_poll_timer();
+        self.schedule_pointer_focus_refresh();
+        self.mark_dirty();
+    }
+
+    /// Closes `ControlCenter` with a 180 ms fade/scale-out animation (instant when animations off).
+    pub fn close_control_center(&mut self) {
+        if !self.builtin_shell.is_control_center_visible() || self.builtin_shell.control_closing {
+            return;
+        }
+        let cal_open = self.builtin_shell.is_calendar_open();
+        if let Some(bar) = self.builtin_shell.top_bar.as_mut() {
+            bar.set_popover_states(false, cal_open);
+        }
+        if self.wm.animations_enabled() {
+            let now: Duration = self.clock.now().into();
+            let cur = self
+                .builtin_shell
+                .control_anim
+                .map(|t| t.value())
+                .unwrap_or(1.0);
+            self.builtin_shell.control_closing = true;
+            self.builtin_shell.control_anim = Some(Tween::new(
+                now,
+                POPOVER_ANIM_DURATION,
+                cur,
+                0.0,
+                Easing::EaseInCubic,
+            ));
+        } else {
+            self.builtin_shell.control_closing = false;
+            self.builtin_shell.control_anim = None;
+            if let Some(cc) = self.builtin_shell.control_center.as_mut() {
+                cc.close();
+            }
+        }
+        self.schedule_sys_poll_timer();
+        self.schedule_pointer_focus_refresh();
+        self.mark_dirty();
+    }
+
+    pub fn toggle_control_center(&mut self) {
+        if self.builtin_shell.is_control_center_open() {
+            self.close_control_center();
+        } else {
+            self.open_control_center();
+        }
+    }
+
+    /// Opens `CalendarPopover` (resetting to today's month and clearing the unread dot).
+    pub fn open_calendar_popover(&mut self) {
+        if !self.builtin_shell.is_enabled() || self.session_lock.is_locked() {
+            return;
+        }
+        self.close_context_menu();
+        self.close_control_center();
+        if self.builtin_shell.is_switcher_open() {
+            self.cancel_window_switcher();
+        }
+        self.builtin_shell.notify_history.mark_all_read();
+        let notes: Vec<_> = self
+            .builtin_shell
+            .notify_history
+            .items()
+            .iter()
+            .cloned()
+            .collect();
+        if let Some(cal) = self.builtin_shell.calendar.as_mut() {
+            cal.set_notices(&notes);
+            cal.open();
+        }
+        let now: Duration = self.clock.now().into();
+        let dur = if self.wm.animations_enabled() {
+            POPOVER_ANIM_DURATION
+        } else {
+            Duration::ZERO
+        };
+        self.builtin_shell.calendar_closing = false;
+        self.builtin_shell.calendar_anim = Some(Tween::new(now, dur, 0.0, 1.0, Easing::EaseOutCubic));
+        if let Some(bar) = self.builtin_shell.top_bar.as_mut() {
+            bar.set_unread(0);
+            bar.set_popover_states(false, true);
+        }
+        self.schedule_pointer_focus_refresh();
+        self.mark_dirty();
+    }
+
+    /// Closes `CalendarPopover`.
+    pub fn close_calendar_popover(&mut self) {
+        if !self.builtin_shell.is_calendar_visible() || self.builtin_shell.calendar_closing {
+            return;
+        }
+        let cc_open = self.builtin_shell.is_control_center_open();
+        if let Some(bar) = self.builtin_shell.top_bar.as_mut() {
+            bar.set_popover_states(cc_open, false);
+        }
+        if self.wm.animations_enabled() {
+            let now: Duration = self.clock.now().into();
+            let cur = self
+                .builtin_shell
+                .calendar_anim
+                .map(|t| t.value())
+                .unwrap_or(1.0);
+            self.builtin_shell.calendar_closing = true;
+            self.builtin_shell.calendar_anim = Some(Tween::new(
+                now,
+                POPOVER_ANIM_DURATION,
+                cur,
+                0.0,
+                Easing::EaseInCubic,
+            ));
+        } else {
+            self.builtin_shell.calendar_closing = false;
+            self.builtin_shell.calendar_anim = None;
+            if let Some(cal) = self.builtin_shell.calendar.as_mut() {
+                cal.close();
+            }
+        }
+        self.schedule_pointer_focus_refresh();
+        self.mark_dirty();
+    }
+
+    pub fn toggle_calendar_popover(&mut self) {
+        if self.builtin_shell.is_calendar_open() {
+            self.close_calendar_popover();
+        } else {
+            self.open_calendar_popover();
+        }
+    }
+
+    /// Displays the volume/brightness OSD above the dock and auto-hides after 1.5 s.
+    pub fn show_osd(&mut self, kind: OsdKind, value: f32, muted: bool) {
+        if !self.builtin_shell.is_enabled() {
+            return;
+        }
+        if let Some(old) = self.builtin_shell.osd_hide_timer.take() {
+            self.handle.remove(old);
+        }
+        if let Some(osd) = self.builtin_shell.osd.as_mut() {
+            osd.show(kind, value, muted);
+        }
+        let timer = Timer::from_duration(OSD_DISPLAY_DURATION);
+        if let Ok(token) = self.handle.insert_source(timer, |_, _, state| {
+            state.builtin_shell.osd_hide_timer = None;
+            if let Some(osd) = state.builtin_shell.osd.as_mut() {
+                osd.hide();
+            }
+            state.mark_dirty();
+            TimeoutAction::Drop
+        }) {
+            self.builtin_shell.osd_hide_timer = Some(token);
+        }
+        self.mark_dirty();
+    }
+
+    /// Handles hardware Volume Up / Volume Down keys with OSD feedback.
+    pub fn handle_volume_step(&mut self, delta_pct: i32) {
+        let next = (self.builtin_shell.system_status.volume + delta_pct as f32).clamp(0.0, 100.0);
+        let muted = self.builtin_shell.system_status.muted;
+        self.builtin_shell.system_status.volume = next;
+        let st = self.builtin_shell.system_status.clone();
+        if let Some(bar) = self.builtin_shell.top_bar.as_mut() {
+            bar.apply_system_status(&st);
+        }
+        if let Some(cc) = self.builtin_shell.control_center.as_mut() {
+            cc.apply_system_status(&st);
+        }
+        self.show_osd(OsdKind::Volume, next, muted);
+        if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
+            worker.send(SysCommand::StepVolume {
+                delta_pct,
+                show_osd: true,
+            });
+        }
+    }
+
+    /// Handles hardware Volume Mute key with OSD feedback.
+    pub fn handle_volume_mute(&mut self) {
+        let next_muted = !self.builtin_shell.system_status.muted;
+        let vol = self.builtin_shell.system_status.volume;
+        self.builtin_shell.system_status.muted = next_muted;
+        let st = self.builtin_shell.system_status.clone();
+        if let Some(bar) = self.builtin_shell.top_bar.as_mut() {
+            bar.apply_system_status(&st);
+        }
+        if let Some(cc) = self.builtin_shell.control_center.as_mut() {
+            cc.apply_system_status(&st);
+        }
+        self.show_osd(OsdKind::Volume, vol, next_muted);
+        if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
+            worker.send(SysCommand::ToggleMute { show_osd: true });
+        }
+    }
+
+    /// Handles hardware Brightness Up / Brightness Down keys with OSD feedback.
+    pub fn handle_brightness_step(&mut self, delta_pct: i32) {
+        if self.builtin_shell.system_status.has_backlight {
+            let next =
+                (self.builtin_shell.system_status.brightness + delta_pct as f32).clamp(5.0, 100.0);
+            self.builtin_shell.system_status.brightness = next;
+            let st = self.builtin_shell.system_status.clone();
+            if let Some(cc) = self.builtin_shell.control_center.as_mut() {
+                cc.apply_system_status(&st);
+            }
+            self.show_osd(OsdKind::Brightness, next, false);
+        }
+        if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
+            worker.send(SysCommand::StepBrightness {
+                delta_pct,
+                show_osd: true,
+            });
+        }
     }
 
     /// Collects window summaries for the dock (ordered bottom-to-top in WM stacking order).
@@ -1831,6 +2974,18 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             }
         }
 
+        // 0.5. Active notification banners (top-right) sit above popovers and TopBar.
+        if let Some(bn) = self.builtin_shell.banner.as_ref() {
+            if bn.has_visible() && bn.hit_rect().contains(local_x, local_y) {
+                let wr = bn.window_rect();
+                let origin = Point::from((
+                    output_geo.loc.x as f64 + wr.x as f64,
+                    output_geo.loc.y as f64 + wr.y as f64,
+                ));
+                return Some((ShellLayerId::Banner, origin));
+            }
+        }
+
         // 1. Open ContextMenu sits above TopBar, Dock, and Overview.
         if let Some(menu) = self.builtin_shell.context_menu.as_ref() {
             if menu.is_open() && menu.menu_rect().contains(local_x, local_y) {
@@ -1840,6 +2995,32 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     output_geo.loc.y as f64 + wr.y as f64,
                 ));
                 return Some((ShellLayerId::ContextMenu, origin));
+            }
+        }
+
+        // 1.5. Open ControlCenter or CalendarPopover.
+        if self.builtin_shell.is_control_center_open() {
+            if let Some(cc) = self.builtin_shell.control_center.as_ref() {
+                if cc.panel_rect().contains(local_x, local_y) {
+                    let wr = cc.window_rect();
+                    let origin = Point::from((
+                        output_geo.loc.x as f64 + wr.x as f64,
+                        output_geo.loc.y as f64 + wr.y as f64,
+                    ));
+                    return Some((ShellLayerId::ControlCenter, origin));
+                }
+            }
+        }
+        if self.builtin_shell.is_calendar_open() {
+            if let Some(cal) = self.builtin_shell.calendar.as_ref() {
+                if cal.panel_rect().contains(local_x, local_y) {
+                    let wr = cal.window_rect();
+                    let origin = Point::from((
+                        output_geo.loc.x as f64 + wr.x as f64,
+                        output_geo.loc.y as f64 + wr.y as f64,
+                    ));
+                    return Some((ShellLayerId::CalendarPopover, origin));
+                }
             }
         }
 
@@ -2042,6 +3223,8 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
 
         self.close_context_menu();
+        self.close_control_center();
+        self.close_calendar_popover();
         if self.builtin_shell.is_switcher_open() {
             self.cancel_window_switcher();
         }
@@ -2245,6 +3428,8 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             self.close_overview(false);
         }
         self.close_context_menu();
+        self.close_control_center();
+        self.close_calendar_popover();
 
         // Build MRU list across all workspaces: non-minimized first, then minimized.
         let mut items = Vec::new();
@@ -2379,6 +3564,18 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         if let Some(sw) = self.builtin_shell.switcher.as_mut() {
             sw.resize_output(logical_w, logical_h, scale);
         }
+        if let Some(cc) = self.builtin_shell.control_center.as_mut() {
+            cc.resize_output(logical_w, logical_h, scale);
+        }
+        if let Some(cal) = self.builtin_shell.calendar.as_mut() {
+            cal.resize_output(logical_w, logical_h, scale);
+        }
+        if let Some(osd) = self.builtin_shell.osd.as_mut() {
+            osd.resize_output(logical_w, logical_h, scale);
+        }
+        if let Some(bn) = self.builtin_shell.banner.as_mut() {
+            bn.resize_output(logical_w, logical_h, scale);
+        }
 
         self.sync_dock_visibility();
         self.schedule_pointer_focus_refresh();
@@ -2419,6 +3616,18 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
         if let Some(sw) = self.builtin_shell.switcher_mut() {
             sw.apply_settings(&settings);
+        }
+        if let Some(cc) = self.builtin_shell.control_center.as_mut() {
+            cc.apply_settings(&settings);
+        }
+        if let Some(cal) = self.builtin_shell.calendar.as_mut() {
+            cal.apply_settings(&settings);
+        }
+        if let Some(osd) = self.builtin_shell.osd.as_mut() {
+            osd.apply_settings(&settings);
+        }
+        if let Some(bn) = self.builtin_shell.banner.as_mut() {
+            bn.apply_settings(&settings);
         }
 
         if let Some(primary) = self.primary_output() {
@@ -2530,6 +3739,9 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 changed = true;
             }
         }
+        if let Some(cal) = self.builtin_shell.calendar.as_mut() {
+            cal.refresh_today();
+        }
         if changed {
             self.mark_dirty();
         }
@@ -2613,6 +3825,42 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             }
         }
 
+        if let Some(ref mut tween) = self.builtin_shell.control_anim {
+            if tween.advance(now) {
+                progressed = true;
+            }
+            if tween.is_finished() {
+                if self.builtin_shell.control_closing {
+                    self.builtin_shell.control_closing = false;
+                    self.builtin_shell.control_anim = None;
+                    if let Some(cc) = self.builtin_shell.control_center.as_mut() {
+                        cc.close();
+                    }
+                    progressed = true;
+                } else {
+                    self.builtin_shell.control_anim = None;
+                }
+            }
+        }
+
+        if let Some(ref mut tween) = self.builtin_shell.calendar_anim {
+            if tween.advance(now) {
+                progressed = true;
+            }
+            if tween.is_finished() {
+                if self.builtin_shell.calendar_closing {
+                    self.builtin_shell.calendar_closing = false;
+                    self.builtin_shell.calendar_anim = None;
+                    if let Some(cal) = self.builtin_shell.calendar.as_mut() {
+                        cal.close();
+                    }
+                    progressed = true;
+                } else {
+                    self.builtin_shell.calendar_anim = None;
+                }
+            }
+        }
+
         update_timers_and_animations();
         self.drain_shell_actions();
         let active = progressed
@@ -2640,6 +3888,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             .args(&argv[1..])
             .env("WAYLAND_DISPLAY", &self.socket_name)
             .env("XDG_SESSION_TYPE", "wayland")
+            .env("XDG_CURRENT_DESKTOP", "wili")
             .stdin(Stdio::null())
             .spawn()
         {
@@ -2728,14 +3977,18 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                         self.toggle_overview(0);
                     }
                     TopBarAction::SwitchWorkspace(ws) => {
+                        self.close_control_center();
+                        self.close_calendar_popover();
                         if let Err(err) = self.wm_switch_workspace(ws) {
                             warn!(workspace = ws, %err, "Failed to switch workspace from TopBar");
                         }
                     }
                     TopBarAction::ToggleCalendar => {
+                        self.toggle_calendar_popover();
                         crate::ipc::broadcast_event(self, "toggle-calendar");
                     }
                     TopBarAction::ToggleControl => {
+                        self.toggle_control_center();
                         crate::ipc::broadcast_event(self, "toggle-control");
                     }
                 }
@@ -2943,6 +4196,204 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             let _ = self.wm_focus_window(wid);
             self.schedule_pointer_focus_refresh();
             self.mark_dirty();
+        }
+
+        // 7. ControlCenter actions.
+        if let Some(actions) = self
+            .builtin_shell
+            .control_center
+            .as_ref()
+            .map(ControlCenterLayer::take_actions)
+        {
+            for action in actions {
+                self.handle_control_action(action);
+            }
+        }
+
+        // 8. CalendarPopover actions.
+        if let Some(actions) = self
+            .builtin_shell
+            .calendar
+            .as_mut()
+            .map(CalendarLayer::take_actions)
+        {
+            for action in actions {
+                self.handle_calendar_action(action);
+            }
+        }
+
+        // 9. Notification Banner actions.
+        if let Some(actions) = self
+            .builtin_shell
+            .banner
+            .as_ref()
+            .map(BannerLayer::take_actions)
+        {
+            for action in actions {
+                self.handle_banner_action(action);
+            }
+        }
+    }
+
+    fn handle_control_action(&mut self, action: ControlAction) {
+        let lang = self.wm.settings.locale.language.clone();
+        match action {
+            ControlAction::ToggleWifi => {
+                if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
+                    worker.send(SysCommand::ToggleWifi { lang });
+                }
+            }
+            ControlAction::ToggleBt => {
+                if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
+                    worker.send(SysCommand::ToggleBt { lang });
+                }
+            }
+            ControlAction::ToggleDnd => {
+                let next = !self.builtin_shell.system_status.dnd;
+                self.set_shell_dnd_local(next);
+                if let Some(client) = self.builtin_shell.notify_client.as_ref() {
+                    client.set_dnd(next);
+                }
+            }
+            ControlAction::ToggleTheme => {
+                self.wm.settings.appearance.dark = !self.wm.settings.appearance.dark;
+                if let Err(err) = self.wm.save_settings() {
+                    warn!(%err, "Failed to persist Settings.appearance.dark");
+                }
+                let appearance = self.wm.settings.appearance.clone();
+                let now: Duration = self.clock.now().into();
+                self.background.apply_appearance(&appearance, now);
+                self.on_shell_settings_changed();
+            }
+            ControlAction::ToggleAirplane => {
+                if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
+                    worker.send(SysCommand::ToggleAirplane { lang });
+                }
+            }
+            ControlAction::Screenshot => {
+                self.close_control_center();
+                self.trigger_screenshot_full();
+            }
+            ControlAction::SetVolume(v) => {
+                let clamped = v.clamp(0.0, 100.0);
+                self.builtin_shell.system_status.volume = clamped;
+                if clamped > 0.0 && self.builtin_shell.system_status.muted {
+                    self.builtin_shell.system_status.muted = false;
+                }
+                let st = self.builtin_shell.system_status.clone();
+                if let Some(bar) = self.builtin_shell.top_bar.as_mut() {
+                    bar.apply_system_status(&st);
+                }
+                if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
+                    worker.send(SysCommand::SetVolume(clamped));
+                }
+                self.mark_dirty();
+            }
+            ControlAction::ToggleMute => {
+                let next_muted = !self.builtin_shell.system_status.muted;
+                self.builtin_shell.system_status.muted = next_muted;
+                let st = self.builtin_shell.system_status.clone();
+                if let Some(bar) = self.builtin_shell.top_bar.as_mut() {
+                    bar.apply_system_status(&st);
+                }
+                if let Some(cc) = self.builtin_shell.control_center.as_mut() {
+                    cc.apply_system_status(&st);
+                }
+                if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
+                    worker.send(SysCommand::ToggleMute { show_osd: false });
+                }
+                self.mark_dirty();
+            }
+            ControlAction::SetBrightness(v) => {
+                let clamped = v.clamp(5.0, 100.0);
+                self.builtin_shell.system_status.brightness = clamped;
+                if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
+                    worker.send(SysCommand::SetBrightness(clamped));
+                }
+                self.mark_dirty();
+            }
+            ControlAction::OpenSettings => {
+                self.close_control_center();
+                self.spawn_shell_command(&["wili-settings".to_string()]);
+            }
+            ControlAction::Lock => {
+                self.close_control_center();
+                crate::ipc::broadcast_event(self, "lock");
+            }
+            ControlAction::PowerMenu => {
+                self.close_control_center();
+                crate::ipc::broadcast_event(self, "power-menu");
+            }
+        }
+    }
+
+    fn handle_calendar_action(&mut self, action: CalendarAction) {
+        let now: Duration = self.clock.now().into();
+        match action {
+            CalendarAction::ClearNotices => {
+                self.builtin_shell.notify_history.clear();
+                if let Some(client) = self.builtin_shell.notify_client.as_ref() {
+                    client.clear();
+                }
+                self.sync_calendar_notices();
+            }
+            CalendarAction::DismissNotice(id) => {
+                self.builtin_shell.notify_history.remove(id);
+                self.builtin_shell.banner_queue.close_remote(id, now);
+                if let Some(client) = self.builtin_shell.notify_client.as_ref() {
+                    client.dismiss(id);
+                }
+                self.sync_calendar_notices();
+                self.sync_banners_and_timer();
+            }
+            CalendarAction::OpenNotice(id) => {
+                self.builtin_shell.notify_history.remove(id);
+                self.builtin_shell.banner_queue.close_remote(id, now);
+                if let Some(client) = self.builtin_shell.notify_client.as_ref() {
+                    client.action(id, "default");
+                }
+                self.sync_calendar_notices();
+                self.sync_banners_and_timer();
+            }
+        }
+    }
+
+    fn handle_banner_action(&mut self, action: BannerAction) {
+        let now: Duration = self.clock.now().into();
+        match action {
+            BannerAction::Clicked { id, is_local } => {
+                self.builtin_shell.banner_queue.close(id, is_local, now);
+                if !is_local {
+                    self.builtin_shell.notify_history.remove(id);
+                    if let Some(client) = self.builtin_shell.notify_client.as_ref() {
+                        client.action(id, "default");
+                    }
+                    self.sync_calendar_notices();
+                }
+                self.sync_banners_and_timer();
+            }
+            BannerAction::Action { id, key, is_local } => {
+                self.builtin_shell.banner_queue.close(id, is_local, now);
+                if !is_local {
+                    self.builtin_shell.notify_history.remove(id);
+                    if let Some(client) = self.builtin_shell.notify_client.as_ref() {
+                        client.action(id, &key);
+                    }
+                    self.sync_calendar_notices();
+                }
+                self.sync_banners_and_timer();
+            }
+            BannerAction::Dismiss { id, is_local } => {
+                self.builtin_shell.banner_queue.close(id, is_local, now);
+                if !is_local {
+                    self.builtin_shell.notify_history.remove(id);
+                    if let Some(client) = self.builtin_shell.notify_client.as_ref() {
+                        client.dismiss(id);
+                    }
+                    self.sync_calendar_notices();
+                }
+                self.sync_banners_and_timer();
+            }
         }
     }
 
@@ -3215,6 +4666,23 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 self.mark_dirty();
             }
         }
+
+        // Keep delivering slider drag motion to ControlCenter even if cursor leaves its bounds.
+        if self
+            .builtin_shell
+            .control_center
+            .as_ref()
+            .is_some_and(ControlCenterLayer::is_pointer_pressed)
+        {
+            if let Some(cc) = self.builtin_shell.control_center.as_ref() {
+                let wr = cc.window_rect();
+                cc.on_pointer_motion(local_x - wr.x, local_y - wr.y);
+            }
+            self.drain_shell_actions();
+            if self.builtin_shell.needs_redraw() || take_any_redraw() {
+                self.mark_dirty();
+            }
+        }
     }
 
     /// Pre-processes pointer button events for open switcher, context menus, and active drags.
@@ -3276,6 +4744,62 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             }
         }
 
+        // Finish an active ControlCenter slider drag even if released outside the popover.
+        if !pressed
+            && button == 0x110
+            && self
+                .builtin_shell
+                .control_center
+                .as_ref()
+                .is_some_and(ControlCenterLayer::is_pointer_pressed)
+        {
+            if let Some(cc) = self.builtin_shell.control_center.as_ref() {
+                let wr = cc.window_rect();
+                cc.on_pointer_motion(local_x - wr.x, local_y - wr.y);
+                cc.on_pointer_button(button, false);
+            }
+            self.drain_shell_actions();
+            if self.builtin_shell.needs_redraw() || take_any_redraw() {
+                self.mark_dirty();
+            }
+            self.sync_shell_slint_timer();
+            return true;
+        }
+
+        // Clicking outside an open ControlCenter or CalendarPopover closes it.
+        if pressed
+            && (self.builtin_shell.is_control_center_open()
+                || self.builtin_shell.is_calendar_open())
+        {
+            let on_topbar = local_x >= 0.0
+                && local_x < out_geo.size.w as f32
+                && local_y >= 0.0
+                && local_y < BUILTIN_TOP_BAR_HEIGHT as f32;
+            let on_banner = self
+                .builtin_shell
+                .banner
+                .as_ref()
+                .is_some_and(|bn| bn.has_visible() && bn.hit_rect().contains(local_x, local_y));
+            let on_control = self.builtin_shell.is_control_center_open()
+                && self
+                    .builtin_shell
+                    .control_center
+                    .as_ref()
+                    .is_some_and(|cc| cc.panel_rect().contains(local_x, local_y));
+            let on_calendar = self.builtin_shell.is_calendar_open()
+                && self
+                    .builtin_shell
+                    .calendar
+                    .as_ref()
+                    .is_some_and(|cal| cal.panel_rect().contains(local_x, local_y));
+
+            if !on_topbar && !on_banner && !on_control && !on_calendar {
+                self.close_control_center();
+                self.close_calendar_popover();
+                return true;
+            }
+        }
+
         if pressed && self.builtin_shell.is_context_menu_open() {
             let inside = self
                 .builtin_shell
@@ -3313,6 +4837,21 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             ShellLayerId::ContextMenu => {
                 if let Some(menu) = self.builtin_shell.context_menu.as_ref() {
                     menu.on_pointer_motion(local.x as f32, local.y as f32);
+                }
+            }
+            ShellLayerId::ControlCenter => {
+                if let Some(cc) = self.builtin_shell.control_center.as_ref() {
+                    cc.on_pointer_motion(local.x as f32, local.y as f32);
+                }
+            }
+            ShellLayerId::CalendarPopover => {
+                if let Some(cal) = self.builtin_shell.calendar.as_ref() {
+                    cal.on_pointer_motion(local.x as f32, local.y as f32);
+                }
+            }
+            ShellLayerId::Banner => {
+                if let Some(bn) = self.builtin_shell.banner.as_ref() {
+                    bn.on_pointer_motion(local.x as f32, local.y as f32);
                 }
             }
             ShellLayerId::Overview => {
@@ -3355,6 +4894,21 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             ShellLayerId::ContextMenu => {
                 if let Some(menu) = self.builtin_shell.context_menu.as_ref() {
                     menu.on_pointer_leave();
+                }
+            }
+            ShellLayerId::ControlCenter => {
+                if let Some(cc) = self.builtin_shell.control_center.as_ref() {
+                    cc.on_pointer_leave();
+                }
+            }
+            ShellLayerId::CalendarPopover => {
+                if let Some(cal) = self.builtin_shell.calendar.as_ref() {
+                    cal.on_pointer_leave();
+                }
+            }
+            ShellLayerId::Banner => {
+                if let Some(bn) = self.builtin_shell.banner.as_ref() {
+                    bn.on_pointer_leave();
                 }
             }
             ShellLayerId::Overview => {
@@ -3400,6 +4954,21 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             ShellLayerId::ContextMenu => {
                 if let Some(menu) = self.builtin_shell.context_menu.as_ref() {
                     menu.on_pointer_button(button, pressed);
+                }
+            }
+            ShellLayerId::ControlCenter => {
+                if let Some(cc) = self.builtin_shell.control_center.as_ref() {
+                    cc.on_pointer_button(button, pressed);
+                }
+            }
+            ShellLayerId::CalendarPopover => {
+                if let Some(cal) = self.builtin_shell.calendar.as_mut() {
+                    cal.on_pointer_button(button, pressed);
+                }
+            }
+            ShellLayerId::Banner => {
+                if let Some(bn) = self.builtin_shell.banner.as_ref() {
+                    bn.on_pointer_button(button, pressed);
                 }
             }
             ShellLayerId::Overview => {
@@ -3463,12 +5032,18 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     self.close_context_menu();
                 }
             }
+            ShellLayerId::ControlCenter | ShellLayerId::CalendarPopover => {
+                if pressed && keysym == 0xff1b {
+                    self.close_control_center();
+                    self.close_calendar_popover();
+                }
+            }
             ShellLayerId::Overview => {
                 if let Some(ov) = self.builtin_shell.overview_mut() {
                     ov.on_key(keysym, utf8, pressed, ctrl, alt, logo);
                 }
             }
-            ShellLayerId::WindowSwitcher | ShellLayerId::Dock => {}
+            ShellLayerId::WindowSwitcher | ShellLayerId::Dock | ShellLayerId::Banner => {}
         }
         self.drain_shell_actions();
         if self.builtin_shell.needs_redraw() || take_any_redraw() {

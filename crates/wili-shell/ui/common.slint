@@ -16,6 +16,7 @@ export struct DockApp {
 export struct Notice {
     app: string,
     glyph: image,
+    icon: image,
     color-a: color,
     color-b: color,
     title: string,
@@ -37,9 +38,13 @@ export global ShellState {
     in-out property <string> clock: "04:20";
     in-out property <string> date-short: "пн, 7 дек";
     in-out property <string> layout: "RU";
+    in-out property <bool> has-wifi: true;
     in-out property <bool> wifi-on: true;
     in-out property <int> wifi-signal: 3;
     in-out property <string> wifi-ssid: "Home-5G";
+    in-out property <bool> ethernet-connected: false;
+    in-out property <string> ethernet-name;
+    in-out property <bool> has-bt: true;
     in-out property <bool> bt-on: true;
     in-out property <string> bt-device;
     in-out property <float> volume: 64;
