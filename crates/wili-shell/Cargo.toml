@@ -10,6 +10,7 @@ slint = { workspace = true, features = ["renderer-femtovg", "renderer-software"]
 smithay = { git = "https://github.com/Smithay/smithay", tag = "v0.7.0", default-features = false, features = ["use_system_lib", "backend_egl", "backend_gbm", "renderer_gl"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 wili-ui.workspace = true
+libc.workspace = true
 wili-config.workspace = true
 
 [build-dependencies]

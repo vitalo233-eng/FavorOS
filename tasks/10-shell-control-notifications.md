@@ -41,3 +41,7 @@
 
 ## Отчёт исполнителя
 (допиши сюда)
+
+## Готово у Claude дополнительно
+`wili_shell::clock::{month_grid, month_title, weekday_headers}` — сетка месяца (6×7, пн/вс),
+заголовки дней и месяца на ru/uk/en.

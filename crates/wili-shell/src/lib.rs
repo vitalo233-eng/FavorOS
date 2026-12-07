@@ -8,6 +8,7 @@
 pub mod gl_layer;
 pub mod overview;
 pub mod apps;
+pub mod clock;
 
 /// Generated Slint components for all shell layers (`ui/shell.slint`).
 pub mod ui {
