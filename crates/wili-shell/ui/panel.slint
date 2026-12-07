@@ -1,0 +1,147 @@
+// Top panel: workspaces + active app, date/time, status indicators.
+import { Theme, Icons } from "@wili";
+import { ShellState, PanelButton } from "common.slint";
+
+component WorkspaceDots inherits HorizontalLayout {
+    callback switch(int);
+    spacing: 5px;
+    alignment: start;
+    for i in ShellState.workspaces: Rectangle {
+        y: (parent.height - self.height) / 2;
+        width: i == ShellState.workspace ? 22px : 7px;
+        height: 7px;
+        border-radius: 3.5px;
+        background: i == ShellState.workspace ? Theme.text : Theme.text.transparentize(0.6);
+        animate width, background { duration: Theme.normal; easing: ease-out; }
+        TouchArea { clicked => { root.switch(i); } }
+    }
+}
+
+export component Panel inherits Rectangle {
+    in property <bool> calendar-open;
+    in property <bool> control-open;
+    callback overview();
+    callback workspace(int);
+    callback toggle-calendar();
+    callback toggle-control();
+    height: 34px;
+    background: Theme.dark ? #070C18A8 : #F4F7FDB8;
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.dark ? #FFFFFF10 : #0F172A12;
+    }
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        padding-top: 4px;
+        padding-bottom: 4px;
+        spacing: 6px;
+        // Left: overview button with workspace dots, then the focused app.
+        PanelButton {
+            clicked => { root.overview(); }
+            WorkspaceDots {
+                padding-left: 12px;
+                padding-right: 12px;
+                switch(i) => { root.workspace(i); }
+            }
+        }
+        Text {
+            text: ShellState.active-app;
+            color: Theme.text;
+            font-size: 13px;
+            font-weight: 650;
+            vertical-alignment: center;
+            overflow: elide;
+            max-width: 280px;
+        }
+        Rectangle { horizontal-stretch: 1; }
+        // Centre: date and time (opens calendar + notifications).
+        PanelButton {
+            active: root.calendar-open;
+            clicked => { root.toggle-calendar(); }
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 8px;
+                Text { text: ShellState.date-short; color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+                Text { text: ShellState.clock; color: Theme.text; font-size: 13px; font-weight: 700; vertical-alignment: center; }
+                if ShellState.unread > 0 && !ShellState.dnd: Rectangle {
+                    y: (parent.height - self.height) / 2;
+                    width: 7px;
+                    height: 7px;
+                    border-radius: 3.5px;
+                    background: Theme.accent;
+                }
+                if ShellState.dnd: Image { source: Icons.moon; width: 14px; height: 14px; y: (parent.height - self.height) / 2; colorize: Theme.text-dim; }
+            }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        // Right: indicators (open the control centre).
+        Text {
+            text: ShellState.layout;
+            color: Theme.text-dim;
+            font-size: 12px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+        PanelButton {
+            active: root.control-open;
+            clicked => { root.toggle-control(); }
+            HorizontalLayout {
+                padding-left: 11px;
+                padding-right: 11px;
+                spacing: 10px;
+                if ShellState.airplane: Image { source: Icons.airplane; width: 16px; height: 16px; y: (parent.height - self.height) / 2; colorize: Theme.text; }
+                if !ShellState.airplane: Image {
+                    source: Icons.wifi;
+                    width: 16px;
+                    height: 16px;
+                    y: (parent.height - self.height) / 2;
+                    colorize: ShellState.wifi-on ? Theme.text : Theme.text-faint;
+                }
+                if ShellState.bt-on && ShellState.bt-device != "": Image { source: Icons.bluetooth; width: 16px; height: 16px; y: (parent.height - self.height) / 2; colorize: Theme.text; }
+                Image {
+                    source: ShellState.muted || ShellState.volume < 1 ? Icons.volume-mute : Icons.volume;
+                    width: 16px;
+                    height: 16px;
+                    y: (parent.height - self.height) / 2;
+                    colorize: Theme.text;
+                }
+                if ShellState.battery >= 0: HorizontalLayout {
+                    spacing: 4px;
+                    if ShellState.show-battery-percent: Text {
+                        text: ShellState.battery + "%";
+                        color: Theme.text;
+                        font-size: 12px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    // Battery drawn as a shape so the level is exact.
+                    Rectangle {
+                        y: (parent.height - self.height) / 2;
+                        width: 24px;
+                        height: 12px;
+                        Rectangle {
+                            x: 0;
+                            width: 21px;
+                            border-radius: 3.5px;
+                            border-width: 1.4px;
+                            border-color: Theme.text.transparentize(0.25);
+                            Rectangle {
+                                x: 2.4px;
+                                width: (parent.width - 4.8px) * clamp(ShellState.battery, 0, 100) / 100;
+                                height: parent.height - 4.8px;
+                                border-radius: 1.6px;
+                                background: ShellState.charging ? Theme.ok : ShellState.battery <= 15 ? Theme.danger : Theme.text;
+                            }
+                        }
+                        Rectangle { x: 22px; width: 2px; height: 5px; border-radius: 1px; background: Theme.text.transparentize(0.25); }
+                    }
+                }
+                Image { source: Icons.power; width: 15px; height: 15px; y: (parent.height - self.height) / 2; colorize: Theme.text; }
+            }
+        }
+    }
+}

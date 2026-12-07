@@ -1,0 +1,91 @@
+// Dock: pinned + running apps, magnification under the pointer, running indicators, tooltips.
+import { Theme, Icons } from "@wili";
+import { DockApp, AppTile, Glass } from "common.slint";
+
+export component Dock inherits Rectangle {
+    in property <[DockApp]> apps;
+    in property <length> icon-size: 52px;
+    in property <bool> magnify: true;
+    in property <float> magnification: 1.55;
+    callback launch(string);
+    callback context(string, length, length);
+
+    private property <length> gap: 10px;
+    private property <length> pad: 10px;
+    // Pointer x relative to the first icon's left edge (unmagnified layout).
+    private property <length> pointer: ta.mouse-x - (self.width - root.base-width) / 2 - pad;
+    private property <length> base-width: apps.length * icon-size + (apps.length - 1) * gap;
+
+    pure function size-of(i: int) -> length {
+        if !root.magnify || !ta.has-hover { return root.icon-size; }
+        let centre = i * (root.icon-size + root.gap) + root.icon-size / 2;
+        let d = abs(root.pointer - centre) / (root.icon-size * 2.4);
+        let k = max(0, 1 - d * d);
+        root.icon-size * (1 + (root.magnification - 1) * k)
+    }
+
+    // Fixed outer size (room for magnified icons); the glass follows the row.
+    height: icon-size * magnification + 2 * pad + 6px;
+    width: base-width + 2 * pad + icon-size * 2;
+
+    Glass {
+        x: (parent.width - self.width) / 2;
+        width: row.preferred-width + 2 * root.pad;
+        y: parent.height - self.height;
+        height: root.icon-size + 2 * root.pad + 6px;
+        border-radius: 22px;
+    }
+    ta := TouchArea { }
+
+    row := HorizontalLayout {
+        x: (parent.width - self.preferred-width) / 2;
+        width: self.preferred-width;
+        y: parent.height - root.icon-size - root.pad - 6px;
+        height: root.icon-size;
+        spacing: root.gap;
+        for app[i] in root.apps: Rectangle {
+            private property <length> s: root.size-of(i);
+            width: s;
+            animate width { duration: 90ms; }
+            tile := AppTile {
+                width: s;
+                height: s;
+                y: root.icon-size - s;
+                glyph: app.glyph;
+                color-a: app.color-a;
+                color-b: app.color-b;
+                animate width, height, y { duration: 90ms; }
+            }
+            // Running indicator (wider for the focused app).
+            if app.running: Rectangle {
+                y: root.icon-size + 4px;
+                width: app.focused ? 14px : 5px;
+                height: 4px;
+                border-radius: 2px;
+                background: app.focused ? Theme.accent : Theme.text.transparentize(0.3);
+                animate width { duration: Theme.normal; }
+            }
+            item-ta := TouchArea {
+                clicked => { root.launch(app.id); }
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                        root.context(app.id, self.absolute-position.x + self.width / 2, self.absolute-position.y);
+                    }
+                }
+            }
+            if item-ta.has-hover: Rectangle {
+                y: root.icon-size - s - 40px;
+                x: (parent.width - self.width) / 2;
+                width: tip.preferred-width + 22px;
+                height: 28px;
+                border-radius: 9px;
+                background: Theme.dark ? #0B1222F0 : #FFFFFFF2;
+                border-width: 1px;
+                border-color: Theme.border;
+                drop-shadow-blur: 12px;
+                drop-shadow-color: #00000040;
+                tip := Text { text: app.title; color: Theme.text; font-size: 12px; font-weight: 600; }
+            }
+        }
+    }
+}

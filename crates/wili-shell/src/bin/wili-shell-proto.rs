@@ -13,7 +13,7 @@ use std::os::fd::OwnedFd;
 use std::rc::{Rc, Weak};
 use wili_shell::gl_layer::GlLayer;
 
-slint::include_modules!();
+use wili_shell::ui::TopBar;
 
 struct LayerWindow {
     window: slint::Window,

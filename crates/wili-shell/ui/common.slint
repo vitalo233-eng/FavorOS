@@ -1,0 +1,100 @@
+// Shared shell pieces: glass surfaces, app tiles, data structs.
+import { Theme } from "@wili";
+
+export struct DockApp {
+    id: string,
+    title: string,
+    glyph: image,
+    color-a: color,
+    color-b: color,
+    running: bool,
+    focused: bool,
+}
+
+export struct Notice {
+    app: string,
+    glyph: image,
+    color-a: color,
+    color-b: color,
+    title: string,
+    body: string,
+    time: string,
+}
+
+export struct DayCell {
+    day: int,
+    current-month: bool,
+    today: bool,
+}
+
+// Shell-wide state the compositor feeds in (one instance shared by all layers).
+export global ShellState {
+    in-out property <int> workspace: 0;
+    in-out property <int> workspaces: 4;
+    in-out property <string> active-app;
+    in-out property <string> clock: "04:20";
+    in-out property <string> date-short: "пн, 7 дек";
+    in-out property <string> layout: "RU";
+    in-out property <bool> wifi-on: true;
+    in-out property <int> wifi-signal: 3;
+    in-out property <string> wifi-ssid: "Home-5G";
+    in-out property <bool> bt-on: true;
+    in-out property <string> bt-device;
+    in-out property <float> volume: 64;
+    in-out property <bool> muted;
+    in-out property <float> brightness: 80;
+    in-out property <bool> has-backlight: true;
+    in-out property <int> battery: 76;
+    in-out property <bool> charging;
+    in-out property <bool> dnd;
+    in-out property <bool> airplane;
+    in-out property <int> unread: 2;
+    in-out property <bool> show-battery-percent: true;
+}
+
+// Frosted panel surface. The compositor blurs what is underneath (task 08); here we only tint.
+export component Glass inherits Rectangle {
+    in property <float> strength: 1.0;
+    background: Theme.dark ? (#0B1222).transparentize(1 - 0.72 * strength) : (#F8FAFF).transparentize(1 - 0.78 * strength);
+    border-width: 1px;
+    border-color: Theme.dark ? #FFFFFF1F : #FFFFFF99;
+    drop-shadow-blur: 28px;
+    drop-shadow-offset-y: 8px;
+    drop-shadow-color: #00000055;
+}
+
+// Coloured app icon: rounded square, soft vertical gradient, top highlight, white glyph.
+export component AppTile inherits Rectangle {
+    in property <image> glyph;
+    in property <color> color-a: #6366F1;
+    in property <color> color-b: #38BDF8;
+    border-radius: self.width * 0.24;
+    background: @linear-gradient(180deg, color-a 0%, color-b 100%);
+    drop-shadow-blur: self.width * 0.12;
+    drop-shadow-offset-y: self.width * 0.05;
+    drop-shadow-color: #00000050;
+    Rectangle {
+        y: 0;
+        height: parent.height * 0.5;
+        border-radius: parent.border-radius;
+        background: @linear-gradient(180deg, #FFFFFF38 0%, #FFFFFF00 100%);
+    }
+    Image {
+        source: root.glyph;
+        width: parent.width * 0.52;
+        height: self.width;
+        colorize: #FFFFFF;
+    }
+}
+
+export component PanelButton inherits Rectangle {
+    in property <bool> active;
+    callback clicked();
+    out property <bool> hovered: ta.has-hover;
+    horizontal-stretch: 0;
+    border-radius: 11px;
+    background: active ? Theme.accent-soft : ta.pressed ? Theme.surface-press.transparentize(0.3) : ta.has-hover ? Theme.surface-hover.transparentize(0.35) : transparent;
+    animate background { duration: Theme.fast; }
+    ta := TouchArea { clicked => { root.clicked(); } }
+    @children
+}

@@ -6,7 +6,7 @@ license = "MIT OR Apache-2.0"
 description = "WiLi built-in shell: Slint UI layers rendered on the compositor's GPU"
 
 [dependencies]
-slint = { workspace = true, features = ["renderer-femtovg"] }
+slint = { workspace = true, features = ["renderer-femtovg", "renderer-software"] }
 smithay = { git = "https://github.com/Smithay/smithay", tag = "v0.7.0", default-features = false, features = ["use_system_lib", "backend_egl", "backend_gbm", "renderer_gl"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 wili-ui.workspace = true

@@ -1,31 +1,143 @@
-// Built-in shell layers. Prototype: the top bar.
-import { Theme, IconButton } from "@wili";
+// WiLi built-in shell layers. The compositor creates one Slint window per layer and feeds
+// `ShellState`; `ShellPreview` composes everything for off-screen screenshots.
+import { Theme, Icons } from "@wili";
+import { ShellState, DockApp, Notice, DayCell, AppTile } from "common.slint";
+import { Panel } from "panel.slint";
+import { Dock } from "dock.slint";
+import { Greeting, DesktopGreeting } from "desktop.slint";
+import { ControlCenter, CalendarPopover } from "control.slint";
+import { PowerMenu } from "power.slint";
+export { Theme, Icons, ShellState, Greeting, DockApp, Notice, DayCell }
 
+// Top bar layer (used by the GPU prototype and the compositor).
 export component TopBar inherits Window {
     in-out property <bool> dark <=> Theme.dark;
-    in property <string> clock: "04:20";
-    in property <string> date: "пн, 7 дек";
+    in-out property <string> clock <=> ShellState.clock;
+    in-out property <string> date <=> ShellState.date-short;
+    callback overview();
     background: transparent;
-    Rectangle {
-        background: Theme.dark ? #0A1020C0 : #F4F7FDC0;
-        HorizontalLayout {
-            padding-left: 14px;
-            padding-right: 14px;
-            spacing: 10px;
-            Rectangle {
-                width: 92px;
-                border-radius: 12px;
-                y: 5px;
-                height: parent.height - 10px;
-                background: ta.has-hover ? Theme.surface-hover : transparent;
-                animate background { duration: Theme.fast; }
-                Text { text: "Обзор"; color: Theme.text; font-size: 13px; font-weight: 600; }
-                ta := TouchArea { }
+    Panel {
+        width: parent.width;
+        height: parent.height;
+        overview => { root.overview(); }
+    }
+}
+
+export component ShellPreview inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in property <image> wallpaper;
+    in property <bool> light-wallpaper;
+    in property <[DockApp]> apps;
+    in property <[Notice]> notices;
+    in property <[DayCell]> days;
+    in property <string> month-title;
+    in property <[string]> weekdays;
+    in-out property <bool> control-open;
+    in-out property <bool> calendar-open;
+    in-out property <bool> power-open;
+    in property <bool> window-demo: true;
+    background: black;
+
+    Image {
+        width: parent.width;
+        height: parent.height;
+        source: root.wallpaper;
+        image-fit: cover;
+    }
+    DesktopGreeting {
+        y: 34px;
+        width: parent.width;
+        height: 200px;
+        light-wallpaper: root.light-wallpaper;
+    }
+    // A sample window so the screenshot shows the panel and dock over real content.
+    if root.window-demo: Rectangle {
+        x: parent.width * 0.38;
+        y: 150px;
+        width: parent.width * 0.5;
+        height: parent.height * 0.58;
+        border-radius: 12px;
+        background: Theme.window-bg;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 40px;
+        drop-shadow-offset-y: 14px;
+        drop-shadow-color: #00000070;
+        clip: true;
+        Rectangle {
+            y: 0;
+            height: 38px;
+            background: Theme.surface;
+            Text { text: @tr("Files"); color: Theme.text; font-size: 13px; font-weight: 650; }
+            HorizontalLayout {
+                x: parent.width - self.preferred-width - 12px;
+                spacing: 8px;
+                for c in [#FBBF24, #34D399, #FB7185]: Rectangle {
+                    y: (parent.height - self.height) / 2;
+                    width: 14px;
+                    height: 14px;
+                    border-radius: 7px;
+                    background: c;
+                }
             }
-            Rectangle { }
-            Text { text: root.date + "   " + root.clock; color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; }
-            Rectangle { }
-            Text { text: "RU"; color: Theme.text-dim; font-size: 12px; vertical-alignment: center; }
         }
+        HorizontalLayout {
+            y: 38px;
+            height: parent.height - 38px;
+            Rectangle { width: 190px; background: Theme.surface-2; }
+            VerticalLayout {
+                padding: 20px;
+                spacing: 14px;
+                alignment: start;
+                HorizontalLayout {
+                    spacing: 14px;
+                    alignment: start;
+                    for n in 4: Rectangle {
+                        width: 92px;
+                        height: 84px;
+                        border-radius: 12px;
+                        background: Theme.surface-2;
+                        Image { y: 14px; source: Icons.folder; width: 36px; height: 36px; colorize: Theme.accent; }
+                    }
+                }
+            }
+        }
+    }
+    Panel {
+        y: 0;
+        width: parent.width;
+        control-open: root.control-open;
+        calendar-open: root.calendar-open;
+        toggle-control => { root.control-open = !root.control-open; root.calendar-open = false; }
+        toggle-calendar => { root.calendar-open = !root.calendar-open; root.control-open = false; }
+    }
+    Dock {
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height - 10px;
+        apps: root.apps;
+    }
+    if root.control-open: ControlCenter {
+        x: parent.width - self.width - 10px;
+        y: 42px;
+        theme-toggled => { Theme.dark = !Theme.dark; }
+        dnd-toggled => { ShellState.dnd = !ShellState.dnd; }
+        wifi-toggled => { ShellState.wifi-on = !ShellState.wifi-on; }
+        bt-toggled => { ShellState.bt-on = !ShellState.bt-on; }
+        airplane-toggled => { ShellState.airplane = !ShellState.airplane; }
+        power-menu => { root.power-open = true; root.control-open = false; }
+    }
+    if root.calendar-open: CalendarPopover {
+        x: (parent.width - self.width) / 2;
+        y: 42px;
+        notices: root.notices;
+        days: root.days;
+        month-title: root.month-title;
+        weekdays: root.weekdays;
+    }
+    if root.power-open: PowerMenu {
+        width: parent.width;
+        height: parent.height;
+        cancel => { root.power-open = false; }
     }
 }

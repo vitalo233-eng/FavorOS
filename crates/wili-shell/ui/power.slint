@@ -1,0 +1,52 @@
+// Power menu: dimmed backdrop with large round actions.
+import { Theme, Icons } from "@wili";
+
+component PowerAction inherits VerticalLayout {
+    in property <image> icon;
+    in property <string> title;
+    in property <bool> danger;
+    callback clicked();
+    spacing: 12px;
+    alignment: center;
+    Rectangle {
+        width: 84px;
+        height: 84px;
+        border-radius: 42px;
+        background: ta.pressed ? (root.danger ? Theme.danger : Theme.accent)
+            : ta.has-hover ? (root.danger ? Theme.danger.transparentize(0.25) : Theme.accent.transparentize(0.25))
+            : #FFFFFF1F;
+        border-width: 1px;
+        border-color: #FFFFFF30;
+        animate background { duration: Theme.fast; }
+        Image { source: root.icon; width: 32px; height: 32px; colorize: #FFFFFF; }
+        ta := TouchArea { clicked => { root.clicked(); } }
+    }
+    Text { text: root.title; color: #FFFFFF; font-size: 14px; font-weight: 600; horizontal-alignment: center; }
+}
+
+export component PowerMenu inherits Rectangle {
+    in property <string> user-name: "Alex";
+    callback lock();
+    callback logout();
+    callback sleep();
+    callback restart();
+    callback shutdown();
+    callback cancel();
+    background: #02040ACC;
+    TouchArea { clicked => { root.cancel(); } }
+    VerticalLayout {
+        alignment: center;
+        spacing: 40px;
+        Text { text: @tr("What do you want to do?"); color: #FFFFFF; font-size: 28px; font-weight: 300; horizontal-alignment: center; }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 36px;
+            PowerAction { icon: Icons.lock; title: @tr("Lock"); clicked => { root.lock(); } }
+            PowerAction { icon: Icons.logout; title: @tr("Log out"); clicked => { root.logout(); } }
+            PowerAction { icon: Icons.sleep; title: @tr("Sleep"); clicked => { root.sleep(); } }
+            PowerAction { icon: Icons.restart; title: @tr("Restart"); clicked => { root.restart(); } }
+            PowerAction { icon: Icons.power; title: @tr("Shut down"); danger: true; clicked => { root.shutdown(); } }
+        }
+        Text { text: @tr("Press Esc to cancel"); color: #FFFFFF80; font-size: 13px; horizontal-alignment: center; }
+    }
+}

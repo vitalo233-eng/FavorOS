@@ -1,0 +1,44 @@
+// Desktop layer contents: greeting in the top-left corner (icons may not be placed there).
+import { Theme } from "@wili";
+
+export global Greeting {
+    // 0 night, 1 morning, 2 day, 3 evening — the compositor updates it on the hour.
+    in-out property <int> part-of-day: 0;
+    in-out property <string> user-name: "Alex";
+    in-out property <string> long-date: "понедельник, 7 декабря";
+
+    pure public function text() -> string {
+        part-of-day == 1 ? @tr("Good morning, {}", user-name)
+        : part-of-day == 2 ? @tr("Good afternoon, {}", user-name)
+        : part-of-day == 3 ? @tr("Good evening, {}", user-name)
+        : @tr("Good night, {}", user-name)
+    }
+}
+
+// Reserved area for the greeting; the icon grid must skip `reserved-width` × `reserved-height`.
+export component DesktopGreeting inherits Rectangle {
+    in property <bool> light-wallpaper;
+    out property <length> reserved-width: col.preferred-width + 64px;
+    out property <length> reserved-height: col.preferred-height + 64px;
+    private property <color> ink: light-wallpaper ? #0F172A : #FFFFFF;
+
+    col := VerticalLayout {
+        x: 48px;
+        y: 30px;
+        spacing: 4px;
+        alignment: start;
+        Text {
+            text: Greeting.text();
+            color: root.ink;
+            font-size: 40px;
+            font-weight: 300;
+            letter-spacing: -0.5px;
+        }
+        Text {
+            text: Greeting.long-date;
+            color: root.ink.transparentize(0.25);
+            font-size: 18px;
+            font-weight: 500;
+        }
+    }
+}
