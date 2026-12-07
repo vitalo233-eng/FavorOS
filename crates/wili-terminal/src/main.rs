@@ -1221,11 +1221,13 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
             }
             if copy_primary {
                 // Populate Wayland primary selection for middle-click paste.
-                let st = st_ref.borrow();
-                if let Some(tab) = st.active_tab() {
-                    if let Some(sel_text) = tab.term.lock().selection_to_string() {
-                        if !sel_text.is_empty() {
-                            clipboard_set(&sel_text, true);
+                {
+                    let st = st_ref.borrow();
+                    if let Some(tab) = st.active_tab() {
+                        if let Some(sel_text) = tab.term.lock().selection_to_string() {
+                            if !sel_text.is_empty() {
+                                clipboard_set(&sel_text, true);
+                            }
                         }
                     }
                 }
