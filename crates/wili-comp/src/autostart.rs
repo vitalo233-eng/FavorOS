@@ -235,11 +235,7 @@ pub fn parse_autostart_desktop(path: &Path, text: &str) -> Option<AutostartEntry
         .get("Terminal")
         .is_some_and(|v| v.eq_ignore_ascii_case("true"))
     {
-        let mut wrapped = vec![
-            "wezterm-gui".to_string(),
-            "start".to_string(),
-            "--".to_string(),
-        ];
+        let mut wrapped = vec!["wili-terminal".to_string(), "-e".to_string()];
         wrapped.extend(argv);
         argv = wrapped;
     }
@@ -419,7 +415,7 @@ mod tests {
             "[Desktop Entry]\nType=Application\nExec=htop\nTerminal=true\n",
         )
         .expect("terminal entry");
-        assert_eq!(term.argv, vec!["wezterm-gui", "start", "--", "htop"]);
+        assert_eq!(term.argv, vec!["wili-terminal", "-e", "htop"]);
 
         let _ = fs::remove_dir_all(&dir);
     }

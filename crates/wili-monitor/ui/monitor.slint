@@ -1185,7 +1185,7 @@ export component MonitorWindow inherits Window {
             Text { text: @tr("Run new task"); font-size: Theme.font-l; font-weight: 650; color: Theme.text; }
             Text { text: @tr("Type the name of a program, a command or a Windows program (.exe)."); color: Theme.text-dim; wrap: word-wrap; }
             run-field := SearchField {
-                placeholder: "firefox, wezterm, C:\\Games\\game.exe";
+                placeholder: "firefox, wili-terminal, C:\\Games\\game.exe";
                 init => { self.focus-input(); }
                 accepted(t) => { root.run-open = false; root.run-command(t); }
             }
