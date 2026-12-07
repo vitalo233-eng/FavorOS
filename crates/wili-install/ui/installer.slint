@@ -232,6 +232,7 @@ export component Installer inherits Window {
         }
         // Page
         Rectangle {
+            horizontal-stretch: 1;
             border-radius: 22px;
             background: Theme.surface;
             border-width: 1px;
@@ -252,23 +253,33 @@ export component Installer inherits Window {
                         selected: root.language == i;
                         clicked => { root.language = i; root.language-changed(i); }
                     }
-                    Segmented {
-                        width: 260px;
-                        items: [@tr("Dark"), @tr("Light")];
-                        current: Theme.dark ? 0 : 1;
-                        selected(i) => { Theme.dark = i == 0; }
+                    HorizontalLayout {
+                        alignment: start;
+                        Segmented {
+                            width: 260px;
+                            items: [@tr("Dark"), @tr("Light")];
+                            current: Theme.dark ? 0 : 1;
+                            selected(i) => { Theme.dark = i == 0; }
+                        }
                     }
                 }
                 // Disk
-                if root.step == 1: VerticalLayout {
+                if root.step == 1: Flickable {
+                    vertical-stretch: 1;
+                    viewport-height: disk-page.preferred-height;
+                    disk-page := VerticalLayout {
+                    width: parent.width;
                     spacing: 14px;
                     alignment: start;
                     Text { text: @tr("Where to install"); color: Theme.text; font-size: 26px; font-weight: 750; }
-                    Segmented {
-                        width: 360px;
-                        items: [@tr("Whole disk"), @tr("Manual partitioning")];
-                        current: root.manual ? 1 : 0;
-                        selected(i) => { root.set-manual(i == 1); }
+                    HorizontalLayout {
+                        alignment: start;
+                        Segmented {
+                            width: 360px;
+                            items: [@tr("Whole disk"), @tr("Manual partitioning")];
+                            current: root.manual ? 1 : 0;
+                            selected(i) => { root.set-manual(i == 1); }
+                        }
                     }
                     for d[i] in root.disks: Choice {
                         title: d.title;
@@ -290,9 +301,10 @@ export component Installer inherits Window {
                     if !root.manual && root.capacity != "": Caption { text: root.capacity; }
                     if root.manual: VerticalLayout {
                         spacing: 6px;
+                        Caption { text: @tr("Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones."); }
                         HorizontalLayout {
                             spacing: 10px;
-                            Caption { text: @tr("Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones."); horizontal-stretch: 1; }
+                            alignment: end;
                             Text { text: @tr("Size, GB"); color: Theme.text-dim; vertical-alignment: center; font-size: Theme.font-s; }
                             SearchField { width: 90px; text <=> root.new-size; placeholder: @tr("all"); }
                             Button {
@@ -338,6 +350,7 @@ export component Installer inherits Window {
                         }
                     }
                     if root.disk-error != "": Text { text: root.disk-error; color: Theme.warn; wrap: word-wrap; }
+                    }
                 }
                 // User
                 if root.step == 2: VerticalLayout {

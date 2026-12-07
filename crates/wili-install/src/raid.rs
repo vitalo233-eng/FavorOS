@@ -288,6 +288,8 @@ pub struct InstallPlan {
     pub password_hash: String,
     /// Пароль в открытом виде — только чтобы при установке получить хеш для входа в Linux/SSH.
     pub password_plain: String,
+    /// WiLi Shell 2 settings (`system/wili.toml`) chosen in the installer; empty = defaults.
+    pub wili_toml: String,
     /// Ручная разметка (если выбрана) — тогда `disks` содержит один диск.
     pub manual: Option<crate::manual::ManualLayout>,
 }
@@ -502,6 +504,7 @@ mod tests {
             auto_login: false,
             password_hash: "winos-sha256:0123456789abcdef:deadbeef".into(),
             password_plain: String::new(),
+            wili_toml: String::new(),
             manual: None,
         };
         assert_eq!(plan.esp_partitions(), vec!["/dev/nvme0n1p1", "/dev/nvme1n1p1"]);

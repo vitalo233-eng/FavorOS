@@ -1,1 +1,463 @@
-fn main(){}
+//! WiLi OS graphical installer. `--demo` shows sample disks and simulates the installation;
+//! `--screenshots <dir>` renders every step off-screen.
+
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use std::cell::RefCell;
+use std::rc::Rc;
+use wili_install::manual::{ManualLayout, Role, Row};
+use wili_install::raid::{assess_storage, InstallPlan, RaidLevel};
+use wili_install::storage::{format_capacity, preview_demo_disks, probe_physical_disks, PhysicalDisk};
+use wili_install::{auth, install};
+
+slint::include_modules!();
+
+const TIMEZONES: &[(&str, &str)] = &[
+    ("Europe/Kyiv", "Kyiv"),
+    ("Europe/Warsaw", "Warsaw"),
+    ("Europe/Berlin", "Berlin"),
+    ("Europe/London", "London"),
+    ("Europe/Moscow", "Moscow"),
+    ("Europe/Minsk", "Minsk"),
+    ("Asia/Almaty", "Almaty"),
+    ("Asia/Tbilisi", "Tbilisi"),
+    ("America/New_York", "New York"),
+    ("UTC", "UTC"),
+];
+const LEVELS: [(RaidLevel, &str); 5] = [
+    (RaidLevel::Single, "single"),
+    (RaidLevel::Raid0, "raid0"),
+    (RaidLevel::Raid1, "raid1"),
+    (RaidLevel::Raid5, "raid5"),
+    (RaidLevel::Raid10, "raid10"),
+];
+
+struct State {
+    disks: Vec<PhysicalDisk>,
+    selected: Vec<bool>,
+    raid: usize,
+    manual: Option<ManualLayout>,
+    demo: bool,
+}
+
+impl State {
+    fn chosen(&self) -> Vec<PhysicalDisk> {
+        self.disks.iter().zip(&self.selected).filter(|(_, s)| **s).map(|(d, _)| d.clone()).collect()
+    }
+}
+
+fn disk_items(st: &State) -> ModelRc<DiskItem> {
+    let items: Vec<DiskItem> = st
+        .disks
+        .iter()
+        .zip(&st.selected)
+        .map(|(d, sel)| DiskItem {
+            title: format!("{} · {}", d.model.trim(), format_capacity(d.size_bytes)).into(),
+            detail: format!("{} · {}", d.dev_path, d.bus.badge()).into(),
+            selected: *sel,
+            usable: !d.is_live_media,
+        })
+        .collect();
+    ModelRc::new(VecModel::from(items))
+}
+
+fn part_rows(m: &ManualLayout) -> ModelRc<PartRow> {
+    let rows: Vec<PartRow> = m
+        .rows()
+        .into_iter()
+        .map(|r| match r {
+            Row::Existing { part, role } => PartRow {
+                kind: "existing".into(),
+                number: part.number as i32,
+                index: 0,
+                label: format!("{} {}", wili_install::manual::short_dev(&part.dev), part.label).trim().into(),
+                detail: part.fs_label().into(),
+                size: format_capacity(part.size_bytes).into(),
+                role: match role {
+                    Some(Role::Esp) => "esp",
+                    Some(Role::System) => "system",
+                    None => "",
+                }
+                .into(),
+            },
+            Row::Deleted { part } => PartRow {
+                kind: "deleted".into(),
+                number: part.number as i32,
+                index: 0,
+                label: wili_install::manual::short_dev(&part.dev).into(),
+                detail: part.fs_label().into(),
+                size: format_capacity(part.size_bytes).into(),
+                role: "".into(),
+            },
+            Row::New { index, part } => PartRow {
+                kind: "new".into(),
+                number: 0,
+                index: index as i32,
+                label: SharedString::new(),
+                detail: SharedString::new(),
+                size: format_capacity(part.size_bytes).into(),
+                role: if part.role == Role::Esp { "esp" } else { "system" }.into(),
+            },
+            Row::Free { index, gap } => PartRow {
+                kind: "free".into(),
+                number: 0,
+                index: index as i32,
+                label: SharedString::new(),
+                detail: SharedString::new(),
+                size: format_capacity(gap.size_bytes).into(),
+                role: "".into(),
+            },
+        })
+        .collect();
+    ModelRc::new(VecModel::from(rows))
+}
+
+/// Re-evaluates the disk step: list, RAID choices, capacity line and the blocking error.
+fn refresh_disks(ui: &Installer, st: &State) {
+    ui.set_disks(disk_items(st));
+    let chosen = st.chosen();
+    let raid_items: Vec<RaidItem> = LEVELS
+        .iter()
+        .map(|(lvl, key)| RaidItem { key: (*key).into(), enabled: chosen.len() >= lvl.min_disks() })
+        .filter(|r| chosen.len() > 1 || r.key == "single")
+        .collect();
+    ui.set_raid_levels(ModelRc::new(VecModel::from(raid_items)));
+    if let Some(m) = &st.manual {
+        ui.set_parts(part_rows(m));
+        ui.set_wipe_all(m.wipe_all);
+        ui.set_capacity(SharedString::new());
+        ui.set_disk_error(m.validate().err().unwrap_or_default().into());
+        return;
+    }
+    if chosen.is_empty() {
+        ui.set_capacity(SharedString::new());
+        ui.set_disk_error(slint::format!("{}", tr_choose_disk()));
+        return;
+    }
+    let level = LEVELS[st.raid.min(4)].0;
+    let a = assess_storage(&chosen, level);
+    ui.set_capacity(if a.valid { format!("C: {}", format_capacity(a.drive_c_bytes)) } else { String::new() }.into());
+    ui.set_disk_error(a.validation_error.unwrap_or_default().into());
+}
+
+fn tr_choose_disk() -> &'static str {
+    "—"
+}
+
+fn validate_user(ui: &Installer) {
+    let name = ui.get_user_name();
+    let err = if name.trim().is_empty() {
+        "—".to_string()
+    } else {
+        match auth::validate_installer_password(&ui.get_password(), &ui.get_password2()) {
+            Ok(_) => String::new(),
+            Err(e) => e,
+        }
+    };
+    ui.set_user_error(err.into());
+}
+
+fn build_plan(ui: &Installer, st: &State) -> InstallPlan {
+    let manual = st.manual.clone();
+    let disks = match &manual {
+        Some(m) => vec![m.disk.clone()],
+        None => st.chosen(),
+    };
+    let level = if manual.is_some() { RaidLevel::Single } else { LEVELS[st.raid.min(4)].0 };
+    let assessment = assess_storage(&disks, level);
+    let (password_hash, password_plain) = match auth::validate_installer_password(&ui.get_password(), &ui.get_password2()) {
+        Ok(Some(pw)) => (auth::hash_password(&pw), pw),
+        _ => (String::new(), String::new()),
+    };
+    let lang = wili_ui::LANGUAGES[ui.get_language().clamp(0, 2) as usize].0;
+    let tz = TIMEZONES[ui.get_timezone().clamp(0, TIMEZONES.len() as i32 - 1) as usize].0;
+    let mut wili = wili_config::Settings::default();
+    wili.locale.language = lang.into();
+    wili.locale.timezone = tz.into();
+    wili.appearance.dark = ui.get_dark();
+    wili.session.user_name = ui.get_user_name().trim().to_string();
+    wili.session.auto_login = ui.get_auto_login();
+    InstallPlan {
+        disks,
+        raid_level: level,
+        assessment,
+        user_name: ui.get_user_name().trim().to_string(),
+        hostname: { let h = ui.get_hostname().trim().to_string(); if h.is_empty() { "WiLi-PC".into() } else { h } },
+        timezone: tz.into(),
+        locale_ru: lang == "ru",
+        dark_mode: ui.get_dark(),
+        accent_name: "Ocean".into(),
+        gaming_profile: true,
+        auto_login: ui.get_auto_login(),
+        password_hash,
+        password_plain,
+        wili_toml: wili.to_toml(),
+        manual,
+    }
+}
+
+fn summary(plan: &InstallPlan) -> Vec<SharedString> {
+    let mut v: Vec<SharedString> = Vec::new();
+    let disks: Vec<String> = plan.disks.iter().map(|d| format!("{} ({})", d.dev_path, format_capacity(d.size_bytes))).collect();
+    v.push(format!("💽  {}", disks.join(", ")).into());
+    if let Some(m) = &plan.manual {
+        for line in m.summary() {
+            v.push(format!("    {line}").into());
+        }
+    } else {
+        v.push(format!("    {} · C: {}", plan.raid_level.title_ru(), format_capacity(plan.assessment.drive_c_bytes)).into());
+    }
+    v.push(format!("👤  {} · {}", plan.user_name, plan.hostname).into());
+    v.push(format!("🕒  {}", plan.timezone).into());
+    v
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let args: Vec<String> = std::env::args().collect();
+    let demo = args.iter().any(|a| a == "--demo") || !wili_install::storage::is_live_winos_environment();
+    let shots = args.iter().position(|a| a == "--screenshots").map(|i| args.get(i + 1).cloned().unwrap_or_else(|| ".".into()));
+    if shots.is_some() {
+        shots::install_platform();
+    }
+    let disks = if demo { preview_demo_disks() } else { probe_physical_disks() };
+    let first_usable = disks.iter().position(|d| !d.is_live_media);
+    let selected: Vec<bool> = (0..disks.len()).map(|i| Some(i) == first_usable).collect();
+    let state = Rc::new(RefCell::new(State { disks, selected, raid: 0, manual: None, demo }));
+
+    wili_ui::apply_language("ru");
+    let ui = Installer::new()?;
+    let langs: Vec<SharedString> = wili_ui::LANGUAGES.iter().map(|(_, n)| (*n).into()).collect();
+    ui.set_languages(ModelRc::new(VecModel::from(langs)));
+    let zones: Vec<SharedString> = TIMEZONES.iter().map(|(_, n)| (*n).into()).collect();
+    ui.set_timezones(ModelRc::new(VecModel::from(zones)));
+    ui.set_hostname("WiLi-PC".into());
+    ui.set_demo(demo);
+    refresh_disks(&ui, &state.borrow());
+    validate_user(&ui);
+
+    ui.on_language_changed(|i| wili_ui::apply_language(wili_ui::LANGUAGES[i.clamp(0, 2) as usize].0));
+    {
+        let (weak, st) = (ui.as_weak(), state.clone());
+        ui.on_toggle_disk(move |i| {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut s = st.borrow_mut();
+            let i = i as usize;
+            if i >= s.disks.len() || s.disks[i].is_live_media {
+                return;
+            }
+            if s.manual.is_some() {
+                // Manual partitioning works on one disk.
+                for (j, sel) in s.selected.iter_mut().enumerate() {
+                    *sel = j == i;
+                }
+                s.manual = Some(ManualLayout::new(s.disks[i].clone()));
+            } else {
+                s.selected[i] = !s.selected[i];
+            }
+            refresh_disks(&ui, &s);
+        });
+    }
+    {
+        let (weak, st) = (ui.as_weak(), state.clone());
+        ui.on_set_manual(move |on| {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut s = st.borrow_mut();
+            ui.set_manual(on);
+            if on {
+                let idx = s.selected.iter().position(|x| *x).or_else(|| s.disks.iter().position(|d| !d.is_live_media));
+                if let Some(i) = idx {
+                    for (j, sel) in s.selected.iter_mut().enumerate() {
+                        *sel = j == i;
+                    }
+                    s.manual = Some(ManualLayout::new(s.disks[i].clone()));
+                }
+            } else {
+                s.manual = None;
+            }
+            refresh_disks(&ui, &s);
+        });
+    }
+    {
+        let (weak, st) = (ui.as_weak(), state.clone());
+        ui.on_set_raid(move |i| {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut s = st.borrow_mut();
+            s.raid = i.max(0) as usize;
+            ui.set_raid(i);
+            refresh_disks(&ui, &s);
+        });
+    }
+    {
+        let (weak, st) = (ui.as_weak(), state.clone());
+        ui.on_set_wipe_all(move |w| {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut s = st.borrow_mut();
+            if let Some(m) = s.manual.as_mut() {
+                m.set_wipe_all(w);
+            }
+            refresh_disks(&ui, &s);
+        });
+    }
+    {
+        let (weak, st) = (ui.as_weak(), state.clone());
+        ui.on_part_action(move |action, number, index| {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut s = st.borrow_mut();
+            let size = ui.get_new_size().trim().replace(',', ".").parse::<f64>().ok().map(|gb| (gb * 1e9) as u64);
+            let Some(m) = s.manual.as_mut() else { return };
+            let (n, idx) = (number.max(0) as u32, index.max(0) as usize);
+            let r = match action.as_str() {
+                "system" => { m.set_role(n, Role::System); Ok(()) }
+                "esp" => { m.set_role(n, Role::Esp); Ok(()) }
+                "unset" => { m.unset_role(n); Ok(()) }
+                "delete" => { m.delete_part(n); Ok(()) }
+                "restore" => { m.restore_part(n); Ok(()) }
+                "remove-new" => { m.remove_new(idx); Ok(()) }
+                "create-system" => m.create(idx, Role::System, size),
+                "create-esp" => m.create(idx, Role::Esp, size.or(Some(512 * 1024 * 1024))),
+                _ => Ok(()),
+            };
+            refresh_disks(&ui, &s);
+            if let Err(e) = r {
+                ui.set_disk_error(e.into());
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_user_edited(move || {
+            if let Some(ui) = weak.upgrade() {
+                validate_user(&ui);
+            }
+        });
+    }
+    {
+        // Review text is rebuilt whenever the page is entered.
+        let (weak, st) = (ui.as_weak(), state.clone());
+        let t = slint::Timer::default();
+        t.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(300), move || {
+            if let Some(ui) = weak.upgrade() {
+                if ui.get_step() == 3 {
+                    let plan = build_plan(&ui, &st.borrow());
+                    ui.set_summary(ModelRc::new(VecModel::from(summary(&plan))));
+                }
+            }
+        });
+        std::mem::forget(t);
+    }
+    {
+        let (weak, st) = (ui.as_weak(), state.clone());
+        ui.on_start_install(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let plan = build_plan(&ui, &st.borrow());
+            let demo = st.borrow().demo;
+            let weak = ui.as_weak();
+            std::thread::spawn(move || {
+                let progress = |p: f32, text: &str| {
+                    let text = text.to_string();
+                    let weak = weak.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = weak.upgrade() {
+                            ui.set_progress(p);
+                            ui.set_progress_text(text.into());
+                        }
+                    });
+                };
+                let result = if demo {
+                    for (p, text) in install::build_preview_steps(&plan) {
+                        progress(p, &text);
+                        std::thread::sleep(std::time::Duration::from_millis(350));
+                    }
+                    Ok(())
+                } else {
+                    install::execute_real_install(&plan, |p, t| progress(p, t)).map(|_| ())
+                };
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(ui) = weak.upgrade() {
+                        match result {
+                            Ok(()) => {
+                                ui.set_progress(1.0);
+                                ui.set_finished(true);
+                            }
+                            Err(e) => ui.set_install_error(e.into()),
+                        }
+                    }
+                });
+            });
+        });
+    }
+    ui.on_reboot(move || {
+        if !demo {
+            let _ = std::process::Command::new("/bin/reboot").spawn();
+        }
+    });
+
+    if let Some(dir) = shots {
+        return shots::render(&ui, &state, std::path::Path::new(&dir));
+    }
+    ui.run()?;
+    Ok(())
+}
+
+mod shots {
+    use super::*;
+    use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType};
+    use slint::platform::{Platform, WindowAdapter};
+
+    thread_local! {
+        static WINDOW: Rc<MinimalSoftwareWindow> = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    }
+    struct Offscreen;
+    impl Platform for Offscreen {
+        fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
+            Ok(WINDOW.with(|w| w.clone()))
+        }
+    }
+
+    pub fn install_platform() {
+        let _ = slint::platform::set_platform(Box::new(Offscreen));
+    }
+
+    fn snap(ui: &Installer, path: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
+        let (w, h) = (1280u32, 800u32);
+        WINDOW.with(|win| {
+            win.set_size(slint::PhysicalSize::new(w, h));
+            slint::platform::update_timers_and_animations();
+            let mut buf = vec![PremultipliedRgbaColor::default(); (w * h) as usize];
+            win.request_redraw();
+            win.draw_if_needed(|r| {
+                r.render(&mut buf, w as usize);
+            });
+            let mut img = image::RgbaImage::new(w, h);
+            for (px, c) in img.pixels_mut().zip(buf.iter()) {
+                *px = image::Rgba([c.red, c.green, c.blue, 255]);
+            }
+            img.save(path)
+        })?;
+        let _ = ui;
+        Ok(())
+    }
+
+    pub fn render(ui: &Installer, st: &Rc<RefCell<State>>, dir: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
+        std::fs::create_dir_all(dir)?;
+        ui.global::<Theme>().set_animations(false);
+        ui.show()?;
+        ui.set_user_name("Alex".into());
+        validate_user(ui);
+        for step in 0..4 {
+            ui.set_step(step);
+            if step == 3 {
+                let plan = build_plan(ui, &st.borrow());
+                ui.set_summary(ModelRc::new(VecModel::from(summary(&plan))));
+            }
+            snap(ui, &dir.join(format!("install-{step}.png")))?;
+        }
+        ui.invoke_set_manual(true);
+        ui.set_step(1);
+        snap(ui, &dir.join("install-1-manual.png"))?;
+        ui.set_step(4);
+        ui.set_progress(0.42);
+        ui.set_progress_text("Копирование системного образа…".into());
+        snap(ui, &dir.join("install-4.png"))?;
+        Ok(())
+    }
+}

@@ -202,6 +202,10 @@ pub fn execute_real_install(
         fs::write(sys_dir.join("winos-install.toml"), cfg_toml)
             .map_err(|e| format!("write winos-install.toml: {e}"))?;
 
+        if !plan.wili_toml.is_empty() {
+            fs::write(sys_dir.join("wili.toml"), &plan.wili_toml)
+                .map_err(|e| format!("write wili.toml: {e}"))?;
+        }
         let settings_toml = plan.render_initial_settings_toml();
         fs::write(sys_dir.join("winos-settings.toml"), settings_toml)
             .map_err(|e| format!("write winos-settings.toml: {e}"))?;
