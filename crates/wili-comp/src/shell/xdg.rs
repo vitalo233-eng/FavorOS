@@ -78,6 +78,9 @@ impl<BackendData: Backend + 'static> XdgShellHandler for WiliState<BackendData> 
     }
 
     fn move_request(&mut self, surface: ToplevelSurface, seat: wl_seat::WlSeat, serial: Serial) {
+        if self.is_installer_mode() && surface.parent().is_none() {
+            return;
+        }
         let Some(seat) = Seat::<WiliState<BackendData>>::from_resource(&seat) else {
             return;
         };
@@ -91,6 +94,9 @@ impl<BackendData: Backend + 'static> XdgShellHandler for WiliState<BackendData> 
         serial: Serial,
         edges: xdg_toplevel::ResizeEdge,
     ) {
+        if self.is_installer_mode() && surface.parent().is_none() {
+            return;
+        }
         let Some(seat) = Seat::<WiliState<BackendData>>::from_resource(&seat) else {
             return;
         };
@@ -198,11 +204,22 @@ impl<BackendData: Backend + 'static> XdgShellHandler for WiliState<BackendData> 
 
             if let Some(window) = self.window_for_surface(&surface) {
                 use xdg_decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode;
-                let is_ssd = configure
+                let is_fullscreen = configure
                     .state
-                    .decoration_mode
-                    .map(|mode| mode == Mode::ServerSide)
-                    .unwrap_or(false);
+                    .states
+                    .contains(xdg_toplevel::State::Fullscreen);
+                let is_installer_root = self.is_installer_mode()
+                    && window
+                        .0
+                        .toplevel()
+                        .is_some_and(|tl| tl.parent().is_none());
+                let is_ssd = !is_fullscreen
+                    && !is_installer_root
+                    && configure
+                        .state
+                        .decoration_mode
+                        .map(|mode| mode == Mode::ServerSide)
+                        .unwrap_or(false);
                 if window.is_ssd() != is_ssd {
                     window.set_ssd(is_ssd);
                     let id = window.id();
@@ -287,6 +304,9 @@ impl<BackendData: Backend + 'static> XdgShellHandler for WiliState<BackendData> 
     }
 
     fn unfullscreen_request(&mut self, surface: ToplevelSurface) {
+        if self.is_installer_mode() && surface.parent().is_none() {
+            return;
+        }
         if !surface
             .current_state()
             .states
@@ -331,12 +351,18 @@ impl<BackendData: Backend + 'static> XdgShellHandler for WiliState<BackendData> 
     }
 
     fn unmaximize_request(&mut self, surface: ToplevelSurface) {
+        if self.is_installer_mode() && surface.parent().is_none() {
+            return;
+        }
         if let Some(window) = self.window_for_surface(surface.wl_surface()) {
             let _ = self.wm_restore_window(window.id());
         }
     }
 
     fn minimize_request(&mut self, surface: ToplevelSurface) {
+        if self.is_installer_mode() && surface.parent().is_none() {
+            return;
+        }
         if let Some(window) = self.window_for_surface(surface.wl_surface()) {
             let _ = self.wm_minimize_window(window.id());
         }

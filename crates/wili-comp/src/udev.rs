@@ -53,6 +53,7 @@ use smithay::{
     output::{Mode as WlMode, Output, PhysicalProperties, Scale as OutputScale},
     reexports::{
         calloop::{
+            channel,
             generic::Generic,
             timer::{TimeoutAction, Timer},
             EventLoop, Interest, LoopHandle, Mode, PostAction, RegistrationToken,
@@ -110,7 +111,7 @@ use crate::{
         take_presentation_feedback, update_primary_scanout_output, Backend, DndIcon,
         SurfaceDmabufFeedback, WiliState,
     },
-    supervisor::spawn_client_supervisor,
+    supervisor::{spawn_client_supervisor, spawn_installer_supervisor},
     wm::WmState,
 };
 
@@ -646,7 +647,7 @@ impl Backend for UdevData {
     }
 }
 
-pub fn run_udev(socket_name: &str, exec_cmd: Option<String>) {
+pub fn run_udev(socket_name: &str, exec_cmd: Option<String>, installer_mode: bool) {
     let mut event_loop = EventLoop::try_new().expect("Failed to create event loop");
     let display = Display::new().expect("Failed to create Wayland display");
     let mut display_handle = display.handle();
@@ -726,7 +727,14 @@ pub fn run_udev(socket_name: &str, exec_cmd: Option<String>) {
         input_tracker: None,
         dpms_off: false,
     };
-    let mut state = WiliState::init(display, event_loop.handle(), data, socket_name, backend_kind);
+    let mut state = WiliState::init_with_mode(
+        display,
+        event_loop.handle(),
+        data,
+        socket_name,
+        backend_kind,
+        installer_mode,
+    );
 
     let mut libinput_context = if input_devices::has_udev_daemon() {
         info!(
@@ -905,8 +913,28 @@ pub fn run_udev(socket_name: &str, exec_cmd: Option<String>) {
         })
         .expect("Failed to register udev event source");
 
-    if let Some(cmd) = exec_cmd {
-        spawn_client_supervisor(cmd, state.socket_name.clone(), state.running.clone());
+    if installer_mode {
+        let installer_cmd = exec_cmd.unwrap_or_else(|| {
+            if Path::new("/usr/bin/wili-install").exists() {
+                "/usr/bin/wili-install".to_string()
+            } else {
+                "wili-install".to_string()
+            }
+        });
+        let (tx, rx) = channel::channel::<()>();
+        if let Err(err) = event_loop.handle().insert_source(rx, |evt, _, data| {
+            if let channel::Event::Msg(()) = evt {
+                data.exit_installer_mode();
+            }
+        }) {
+            warn!(%err, "Failed to register installer transition channel");
+        }
+        spawn_installer_supervisor(installer_cmd, state.socket_name.clone(), state.running.clone(), tx);
+    } else {
+        if let Some(cmd) = exec_cmd {
+            spawn_client_supervisor(cmd, state.socket_name.clone(), state.running.clone());
+        }
+        state.run_autostart_once();
     }
 
     info!("Udev backend initialized, starting event loop");

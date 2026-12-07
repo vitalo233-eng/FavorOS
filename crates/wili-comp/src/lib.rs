@@ -3,6 +3,7 @@
 #![warn(rust_2018_idioms)]
 
 pub mod anim;
+pub mod autostart;
 pub mod background;
 pub mod builtin_shell;
 pub mod cursor;
@@ -13,6 +14,7 @@ pub mod focus;
 pub mod frame_stats;
 pub mod input_handler;
 pub mod ipc;
+pub mod logging;
 pub mod protocols;
 pub mod render;
 pub mod screenshot;

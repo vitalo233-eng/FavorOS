@@ -89,6 +89,7 @@ export component ControlCenter inherits Glass {
     callback power-menu();
     width: 392px;
     strength: 1.28;
+    opaque-without-blur: true;
     height: cc.preferred-height;
     border-radius: 24px;
     cc := VerticalLayout {
@@ -199,6 +200,7 @@ export component CalendarPopover inherits Glass {
     callback open-notice(int);
     width: 720px;
     strength: 1.28;
+    opaque-without-blur: true;
     height: cal.preferred-height;
     border-radius: 24px;
     cal := HorizontalLayout {

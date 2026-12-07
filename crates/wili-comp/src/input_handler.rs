@@ -57,6 +57,23 @@ const BTN_RIGHT: u32 = 0x111;
 
 impl<BackendData: Backend + 'static> WiliState<BackendData> {
     fn process_common_key_action(&mut self, action: KeyAction) {
+        if self.is_installer_mode() {
+            match action {
+                KeyAction::None
+                | KeyAction::Quit
+                | KeyAction::LayoutNext
+                | KeyAction::ScreenshotFull
+                | KeyAction::ScreenshotWindow
+                | KeyAction::ScreenshotRegion
+                | KeyAction::VolumeUp
+                | KeyAction::VolumeDown
+                | KeyAction::VolumeMute
+                | KeyAction::BrightnessUp
+                | KeyAction::BrightnessDown
+                | KeyAction::PowerMenu => {}
+                _ => return,
+            }
+        }
         match action {
             KeyAction::None => (),
 
@@ -597,6 +614,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             return KeyAction::None;
         }
         if trigger_super_tap
+            && !self.is_installer_mode()
             && matches!(action, KeyAction::None)
             && (!inhibited || self.builtin_shell.is_overview_open())
         {

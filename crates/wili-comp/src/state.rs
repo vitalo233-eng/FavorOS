@@ -169,6 +169,7 @@ pub struct WiliState<BackendData: Backend + 'static> {
     pub screenshots: ScreenshotQueue,
     config_reload_timer: Option<RegistrationToken>,
     spawned_children: Vec<Child>,
+    autostart_ran: bool,
     dirty: bool,
 
     // Desktop state
@@ -532,6 +533,17 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         socket_name: &str,
         backend_kind: BackendKind,
     ) -> WiliState<BackendData> {
+        Self::init_with_mode(display, handle, backend_data, socket_name, backend_kind, false)
+    }
+
+    pub fn init_with_mode(
+        display: Display<WiliState<BackendData>>,
+        handle: LoopHandle<'static, WiliState<BackendData>>,
+        backend_data: BackendData,
+        socket_name: &str,
+        backend_kind: BackendKind,
+        installer_mode: bool,
+    ) -> WiliState<BackendData> {
         let source = ListeningSocketSource::with_name(socket_name)
             .unwrap_or_else(|err| panic!("Failed to bind Wayland socket '{socket_name}': {err}"));
         let bound_socket_name = source.socket_name().to_string_lossy().into_owned();
@@ -545,9 +557,11 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 }
             })
             .expect("Failed to register Wayland listening socket source");
-        info!(name = %bound_socket_name, "Listening on Wayland socket");
+        info!(name = %bound_socket_name, installer_mode, "Listening on Wayland socket");
 
         let ipc = IpcState::start(&handle);
+        let mut builtin_shell = BuiltinShell::new_enabled();
+        builtin_shell.set_installer_mode(installer_mode);
         let mut state = Self::init_core(
             display,
             handle.clone(),
@@ -555,13 +569,15 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             bound_socket_name,
             backend_kind,
             ipc,
-            BuiltinShell::new_enabled(),
+            builtin_shell,
         );
-        state.wm.top_panel_height = BUILTIN_TOP_BAR_HEIGHT;
+        state.wm.top_panel_height = if installer_mode { 0 } else { BUILTIN_TOP_BAR_HEIGHT };
         let system_dir = state.wm.config_root().join("system");
         register_config_inotify_watcher(&handle, system_dir);
         state.start_shell_services();
-        state.apply_startup_lock_policy();
+        if !installer_mode {
+            state.apply_startup_lock_policy();
+        }
         state
     }
 
@@ -731,6 +747,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             screenshots: ScreenshotQueue::default(),
             config_reload_timer: None,
             spawned_children: Vec::new(),
+            autostart_ran: false,
             dirty: true,
             space: Space::default(),
             popups: PopupManager::default(),
@@ -793,6 +810,85 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
     #[inline]
     pub fn is_gpu_backend(&self) -> bool {
         !matches!(self.frame_stats.backend(), BackendKind::Pixman)
+    }
+
+    /// True when running in live `--installer` mode (no dock/panel/overview, borderless fullscreen installer).
+    #[inline]
+    pub fn is_installer_mode(&self) -> bool {
+        self.builtin_shell.is_installer_mode()
+    }
+
+    /// Enables live installer mode (used by `--installer` and integration tests).
+    pub fn enter_installer_mode(&mut self) {
+        self.builtin_shell.set_installer_mode(true);
+        self.wm.top_panel_height = 0;
+        let outputs: Vec<Output> = self.space.outputs().cloned().collect();
+        for output in &outputs {
+            self.wm_relayout_for_work_area_change(output);
+        }
+        self.mark_dirty();
+    }
+
+    /// Transitions seamlessly from live `--installer` mode into the normal WiLi desktop session
+    /// without restarting the compositor (triggered when `wili-install` exits with code 3).
+    pub fn exit_installer_mode(&mut self) {
+        if !self.builtin_shell.is_installer_mode() {
+            return;
+        }
+        info!("Transitioning from live installer mode to normal WiLi desktop session");
+        self.builtin_shell.set_installer_mode(false);
+        self.wm.top_panel_height = BUILTIN_TOP_BAR_HEIGHT;
+
+        let outputs: Vec<Output> = self.space.outputs().cloned().collect();
+        for output in &outputs {
+            if let Some(fs) = output.user_data().get::<crate::shell::FullscreenSurface>() {
+                fs.clear();
+            }
+            self.wm_relayout_for_work_area_change(output);
+            self.backend_data.reset_buffers(output);
+        }
+        self.wm.sync_locations_from_space(&self.space);
+        self.sync_space_stack_order();
+        self.sync_shell_wm_state();
+        self.sync_dock_visibility();
+        self.run_autostart_once();
+
+        if Path::new("/usr/bin/wili-help").is_file() {
+            match std::process::Command::new("/usr/bin/wili-help")
+                .arg("--first-run")
+                .env("WAYLAND_DISPLAY", &self.socket_name)
+                .env("XDG_SESSION_TYPE", "wayland")
+                .env("XDG_CURRENT_DESKTOP", "wili")
+                .stdin(std::process::Stdio::null())
+                .spawn()
+            {
+                Ok(child) => self.track_child(child),
+                Err(err) => warn!(%err, "Failed to launch wili-help --first-run"),
+            }
+        }
+
+        ipc::broadcast_event(self, "session-normal");
+        self.schedule_pointer_focus_refresh();
+        self.mark_dirty();
+    }
+
+    /// Runs session autostart (`Startup` folder + `~/.config/autostart/*.desktop`) once per normal session.
+    pub fn run_autostart_once(&mut self) {
+        if self.autostart_ran || self.is_installer_mode() {
+            return;
+        }
+        self.autostart_ran = true;
+        let entries = crate::autostart::collect_all(
+            self.wm.config_root(),
+            &self.wm.settings.session.user_name,
+        );
+        if entries.is_empty() {
+            return;
+        }
+        let children = crate::autostart::spawn_entries(&entries, &self.socket_name);
+        for child in children {
+            self.track_child(child);
+        }
     }
 
     /// True when locked either by an external `ext-session-lock-v1` client or the built-in lock screen.

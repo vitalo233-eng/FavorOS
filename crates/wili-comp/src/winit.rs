@@ -1,4 +1,5 @@
 use std::{
+    path::Path,
     sync::{atomic::Ordering, Mutex},
     time::{Duration, Instant},
 };
@@ -24,6 +25,7 @@ use smithay::{
     output::{Mode, Output, PhysicalProperties, Subpixel},
     reexports::{
         calloop::{
+            channel,
             timer::{TimeoutAction, Timer},
             EventLoop, RegistrationToken,
         },
@@ -48,7 +50,7 @@ use crate::{
     render::{fulfill_screencopies, output_elements, render_output, CustomRenderElements},
     screenshot::capture_output_to_targets,
     state::{take_presentation_feedback, Backend, WiliState},
-    supervisor::spawn_client_supervisor,
+    supervisor::{spawn_client_supervisor, spawn_installer_supervisor},
 };
 
 pub const OUTPUT_NAME: &str = "winit";
@@ -121,7 +123,7 @@ impl Backend for WinitData {
     }
 }
 
-pub fn run_winit(socket_name: &str, exec_cmd: Option<String>) {
+pub fn run_winit(socket_name: &str, exec_cmd: Option<String>, installer_mode: bool) {
     let mut event_loop = EventLoop::try_new().expect("Failed to create event loop");
     let display = Display::new().expect("Failed to create Wayland display");
     let mut display_handle = display.handle();
@@ -209,12 +211,13 @@ pub fn run_winit(socket_name: &str, exec_cmd: Option<String>) {
         anim_timer: None,
     };
 
-    let mut state = WiliState::init(
+    let mut state = WiliState::init_with_mode(
         display,
         event_loop.handle(),
         data,
         socket_name,
         BackendKind::Winit,
+        installer_mode,
     );
     state
         .shm_state
@@ -288,8 +291,28 @@ pub fn run_winit(socket_name: &str, exec_cmd: Option<String>) {
         })
         .expect("Failed to register winit event source");
 
-    if let Some(cmd) = exec_cmd {
-        spawn_client_supervisor(cmd, state.socket_name.clone(), state.running.clone());
+    if installer_mode {
+        let installer_cmd = exec_cmd.unwrap_or_else(|| {
+            if Path::new("/usr/bin/wili-install").exists() {
+                "/usr/bin/wili-install".to_string()
+            } else {
+                "wili-install".to_string()
+            }
+        });
+        let (tx, rx) = channel::channel::<()>();
+        if let Err(err) = event_loop.handle().insert_source(rx, |evt, _, data| {
+            if let channel::Event::Msg(()) = evt {
+                data.exit_installer_mode();
+            }
+        }) {
+            warn!(%err, "Failed to register installer transition channel");
+        }
+        spawn_installer_supervisor(installer_cmd, state.socket_name.clone(), state.running.clone(), tx);
+    } else {
+        if let Some(cmd) = exec_cmd {
+            spawn_client_supervisor(cmd, state.socket_name.clone(), state.running.clone());
+        }
+        state.run_autostart_once();
     }
 
     info!("Winit backend initialized, starting event loop");

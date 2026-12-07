@@ -127,7 +127,12 @@ export component LockScreen inherits Rectangle {
                 }
             }
         }
-        if !root.needs-password: Text { text: @tr("Click or press any key to unlock"); color: #FFFFFFB0; horizontal-alignment: center; }
+        if !root.needs-password: Text {
+            text: @tr("Click or press any key to unlock");
+            color: #FFFFFFB0;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
         Text {
             text: root.lockout-seconds > 0 ? @tr("Too many attempts. Try again in {} s.", root.lockout-seconds)
                 : root.wrong ? @tr("Wrong password. Try again.")
@@ -135,6 +140,7 @@ export component LockScreen inherits Rectangle {
             color: (root.wrong || root.lockout-seconds > 0) ? #FCA5A5 : #FFFFFFB0;
             font-size: 13px;
             horizontal-alignment: center;
+            wrap: word-wrap;
         }
     }
 

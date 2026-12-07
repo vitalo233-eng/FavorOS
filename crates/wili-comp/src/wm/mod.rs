@@ -565,6 +565,9 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
     /// Non-exclusive work area for `output`, accounting for layer-shell, built-in top panel,
     /// and non-auto-hide built-in dock exclusive zones.
     pub fn work_area_for_output(&self, output: &Output) -> Rectangle<i32, Logical> {
+        if self.is_installer_mode() {
+            return crate::protocols::layer_shell::output_work_area(&self.space, output);
+        }
         let primary = self.shell_primary_output_name();
         let mut zones = Vec::with_capacity(2);
         if self.builtin_shell.is_panel_output(output, primary.as_deref()) {
@@ -766,19 +769,32 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         window.set_workspace(workspace);
 
         let work_area = self.work_area_for_pointer();
-        #[allow(irrefutable_let_patterns)]
-        if let Some(toplevel) = window.0.toplevel() {
-            let client_bounds = client_size_for_frame(&window, work_area.size);
-            toplevel.with_pending_state(|state| {
-                state.bounds = Some(client_bounds);
-            });
-        }
-
-        // Initial tentative placement at center; finalized once the client commits its real size.
-        let tentative = Point::from((
+        let mut snap_state = WindowSnapState::Floating;
+        let mut tentative = Point::from((
             work_area.loc.x + work_area.size.w / 4,
             work_area.loc.y + work_area.size.h / 4,
         ));
+
+        #[allow(irrefutable_let_patterns)]
+        if let Some(toplevel) = window.0.toplevel() {
+            if self.is_installer_mode() && toplevel.parent().is_none() {
+                // In live `--installer` mode, expand the installer window borderless fullscreen.
+                window.set_ssd(false);
+                toplevel.with_pending_state(|state| {
+                    state.states.set(xdg_toplevel::State::Fullscreen);
+                    state.states.set(xdg_toplevel::State::Maximized);
+                    state.size = Some(work_area.size);
+                    state.bounds = Some(work_area.size);
+                });
+                tentative = work_area.loc;
+                snap_state = WindowSnapState::Maximized;
+            } else {
+                let client_bounds = client_size_for_frame(&window, work_area.size);
+                toplevel.with_pending_state(|state| {
+                    state.bounds = Some(client_bounds);
+                });
+            }
+        }
 
         self.wm.windows.push(WmWindow {
             id,
@@ -787,7 +803,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             location: tentative,
             placed: false,
             minimized: false,
-            snap_state: WindowSnapState::Floating,
+            snap_state,
             saved_floating_geo: None,
             anim: None,
             content_type: ContentTypeHint::None,
@@ -848,7 +864,31 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 }
             };
 
-            let loc = if is_tiled {
+            let installer_fullscreen = self.is_installer_mode() && parent_rect.is_none();
+            if installer_fullscreen {
+                window.set_ssd(false);
+                #[allow(irrefutable_let_patterns)]
+                if let Some(tl) = window.0.toplevel() {
+                    let needs_cfg = tl.current_state().size != Some(work_area.size)
+                        || !tl
+                            .current_state()
+                            .states
+                            .contains(xdg_toplevel::State::Fullscreen);
+                    if needs_cfg {
+                        tl.with_pending_state(|state| {
+                            state.states.set(xdg_toplevel::State::Fullscreen);
+                            state.states.set(xdg_toplevel::State::Maximized);
+                            state.size = Some(work_area.size);
+                            state.bounds = Some(work_area.size);
+                        });
+                        tl.send_pending_configure();
+                    }
+                }
+            }
+
+            let loc = if installer_fullscreen {
+                work_area.loc
+            } else if is_tiled {
                 self.wm
                     .window_by_id(id)
                     .map(|w| w.location)
@@ -866,11 +906,14 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             };
 
             let now: Duration = self.clock.now().into();
-            let animate = self.wm.animations_enabled();
+            let animate = self.wm.animations_enabled() && !installer_fullscreen;
 
             if let Some(entry) = self.wm.window_by_id_mut(id) {
                 entry.location = loc;
                 entry.placed = true;
+                if installer_fullscreen {
+                    entry.snap_state = WindowSnapState::Maximized;
+                }
                 if animate && !entry.minimized && entry.anim.is_none() {
                     entry.anim = Some(WindowAnim::open(now));
                 }

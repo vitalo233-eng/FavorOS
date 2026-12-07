@@ -1593,15 +1593,20 @@ fn launch_wili_session(winos_root: &Path, live: bool) {
         let mut crashes = 0u32;
         loop {
             let started = std::time::Instant::now();
-            let _ = fs::rename("/var/log/wili-comp.log", "/var/log/wili-comp.log.1");
+            let live_installer = live && Path::new("/usr/bin/wili-install").exists();
             let mut cmd = Command::new("/usr/bin/wili-comp");
+            if live_installer {
+                cmd.args(["--installer", "--exec", "/usr/bin/wili-install"]);
+            }
             cmd.stdin(Stdio::null());
             own_session(&mut cmd);
             for (k, v) in &env {
                 cmd.env(k, v);
             }
             cmd.env_remove("WAYLAND_DISPLAY");
-            if let Ok(f) = OpenOptions::new().create(true).write(true).truncate(true).open("/var/log/wili-comp.log") {
+            // Compositor writes rotated logs directly to /var/log/wili-comp.log;
+            // keep raw stdout/stderr (panics, driver stderr) in /var/log/wili-session.log.
+            if let Ok(f) = OpenOptions::new().create(true).append(true).open("/var/log/wili-session.log") {
                 if let Ok(f2) = f.try_clone() {
                     cmd.stdout(Stdio::from(f)).stderr(Stdio::from(f2));
                 }
@@ -1614,31 +1619,22 @@ fn launch_wili_session(winos_root: &Path, live: bool) {
             let pid = comp.id() as libc::pid_t;
             session_log(&format!("Сессия WiLi: wili-comp PID {pid}"));
             // Wait for the Wayland socket, then start session clients.
+            let mut alive = true;
             for _ in 0..100 {
-                if Path::new("/run/user/0/wili-0").exists() || !child_alive(pid) {
+                if Path::new("/run/user/0/wili-0").exists() {
+                    break;
+                }
+                if !child_alive(pid) {
+                    alive = false;
                     break;
                 }
                 std::thread::sleep(std::time::Duration::from_millis(100));
             }
-            let mut installer = if live && Path::new("/usr/bin/wili-install").exists() {
-                spawn_session_client(&env, "/usr/bin/wili-install", &[])
-            } else {
+            if alive && !live_installer {
                 spawn_session_reaped(&env, "/usr/bin/wili-help", &["--first-run"]);
-                None
-            };
-            while child_alive(pid) {
-                std::thread::sleep(std::time::Duration::from_secs(2));
-                if let Some(child) = installer.as_mut() {
-                    if let Ok(Some(status)) = child.try_wait() {
-                        // 3 = «Try WiLi OS»: stay on the desktop; anything else: show it again.
-                        installer = if status.code() == Some(3) { None } else { spawn_session_client(&env, "/usr/bin/wili-install", &[]) };
-                    }
-                }
             }
-            // The installer lost its display with the compositor: stop it and reap it.
-            if let Some(mut child) = installer.take() {
-                let _ = child.kill();
-                let _ = child.wait();
+            while alive && child_alive(pid) {
+                std::thread::sleep(std::time::Duration::from_secs(2));
             }
             if started.elapsed() < std::time::Duration::from_secs(60) {
                 crashes += 1;

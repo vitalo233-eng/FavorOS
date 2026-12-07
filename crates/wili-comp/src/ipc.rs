@@ -1,17 +1,23 @@
 use std::{
     collections::{HashMap, VecDeque},
     io::{self, Read, Write},
-    os::unix::net::{UnixListener, UnixStream},
-    path::PathBuf,
+    os::unix::{
+        fs::PermissionsExt,
+        net::{UnixListener, UnixStream},
+    },
+    path::{Path, PathBuf},
     process::{Command, Stdio},
 };
 
 use smithay::{
     desktop::space::SpaceElement,
     output::Mode as OutputMode,
-    reexports::calloop::{
-        generic::Generic, Interest, LoopHandle, Mode as TriggerMode, PostAction, Readiness,
-        RegistrationToken,
+    reexports::{
+        calloop::{
+            generic::Generic, Interest, LoopHandle, Mode as TriggerMode, PostAction, Readiness,
+            RegistrationToken,
+        },
+        rustix::{net::sockopt::socket_peercred, process::geteuid},
     },
 };
 use tracing::{debug, info, warn};
@@ -307,14 +313,10 @@ impl IpcState {
         handle: &LoopHandle<'static, WiliState<BackendData>>,
     ) -> Self {
         let path = default_socket_path();
-        if path.exists() {
-            let _ = std::fs::remove_file(&path);
-        }
-
-        let listener = match UnixListener::bind(&path) {
+        let listener = match bind_secured_listener(&path) {
             Ok(listener) => listener,
             Err(err) => {
-                warn!(path = %path.display(), "Failed to bind IPC socket: {err}");
+                warn!(path = %path.display(), "Failed to bind secured IPC socket: {err}");
                 return Self {
                     socket_path: None,
                     next_client_id: 1,
@@ -322,16 +324,6 @@ impl IpcState {
                 };
             }
         };
-
-        if let Err(err) = listener.set_nonblocking(true) {
-            warn!(path = %path.display(), "Failed to set IPC socket non-blocking: {err}");
-            let _ = std::fs::remove_file(&path);
-            return Self {
-                socket_path: None,
-                next_client_id: 1,
-                clients: HashMap::new(),
-            };
-        }
 
         let insert_res = handle.insert_source(
             Generic::new(listener, Interest::READ, TriggerMode::Level),
@@ -379,7 +371,49 @@ impl IpcState {
     }
 }
 
+/// Binds a Unix control socket, enforces explicit `0600` permissions (independent of umask),
+/// and puts the listener into non-blocking mode.
+fn bind_secured_listener(path: &Path) -> io::Result<UnixListener> {
+    if path.exists() {
+        let _ = std::fs::remove_file(path);
+    }
+    let listener = UnixListener::bind(path)?;
+    if let Err(err) = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)) {
+        let _ = std::fs::remove_file(path);
+        return Err(err);
+    }
+    if let Err(err) = listener.set_nonblocking(true) {
+        let _ = std::fs::remove_file(path);
+        return Err(err);
+    }
+    Ok(listener)
+}
+
+/// Returns `true` when `peer_uid` is authorized to talk to the compositor control socket
+/// (same UID as the session compositor, or root UID 0).
+fn is_peer_uid_allowed(peer_uid: u32, session_uid: u32) -> bool {
+    peer_uid == session_uid || peer_uid == 0
+}
+
+/// Verifies `SO_PEERCRED` on an accepted IPC client stream.
+fn verify_peer_credentials(stream: &UnixStream) -> Result<u32, String> {
+    let cred = socket_peercred(stream).map_err(|err| format!("SO_PEERCRED failed: {err}"))?;
+    let peer_uid = cred.uid.as_raw();
+    let session_uid = geteuid().as_raw();
+    if is_peer_uid_allowed(peer_uid, session_uid) {
+        Ok(peer_uid)
+    } else {
+        Err(format!(
+            "unauthorized peer uid {peer_uid} (expected {session_uid} or 0)"
+        ))
+    }
+}
+
 fn accept_client<BackendData: Backend + 'static>(state: &mut WiliState<BackendData>, stream: UnixStream) {
+    if let Err(reason) = verify_peer_credentials(&stream) {
+        warn!("Rejected IPC client: {reason}");
+        return;
+    }
     if let Err(err) = stream.set_nonblocking(true) {
         warn!("Failed to set IPC client non-blocking: {err}");
         return;
@@ -1046,5 +1080,38 @@ mod tests {
         let sample = "Name:\twili-comp\nVmPeak:\t200000 kB\nVmRSS:\t  48216 kB\nThreads:\t2\n";
         assert_eq!(parse_vm_rss_kb(sample), Some(48_216));
         assert_eq!(parse_vm_rss_kb("Name:\tfoo\n"), None);
+    }
+
+    #[test]
+    fn peer_uid_policy_allows_session_and_root_only() {
+        assert!(is_peer_uid_allowed(1000, 1000));
+        assert!(is_peer_uid_allowed(0, 1000));
+        assert!(is_peer_uid_allowed(0, 0));
+        assert!(!is_peer_uid_allowed(1001, 1000));
+        assert!(!is_peer_uid_allowed(65534, 0));
+    }
+
+    #[test]
+    fn secured_listener_enforces_0600_and_verifies_peercred() {
+        let sock_path = std::env::temp_dir().join(format!(
+            "wili-comp-ipc-sec-{}.sock",
+            std::process::id()
+        ));
+        let listener = bind_secured_listener(&sock_path).expect("bind secured socket");
+        let mode = std::fs::metadata(&sock_path)
+            .expect("stat socket")
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600, "IPC socket permissions must be 0600");
+
+        let _client = UnixStream::connect(&sock_path).expect("connect to secured socket");
+        listener.set_nonblocking(false).expect("blocking accept");
+        let (server_stream, _) = listener.accept().expect("accept client");
+        let peer_uid = verify_peer_credentials(&server_stream).expect("same-uid peer accepted");
+        assert_eq!(peer_uid, geteuid().as_raw());
+
+        drop(listener);
+        let _ = std::fs::remove_file(&sock_path);
     }
 }

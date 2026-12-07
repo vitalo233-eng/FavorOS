@@ -4,17 +4,19 @@
 
 use std::process::ExitCode;
 
-use wili_comp::{udev, winit};
+use wili_comp::{logging, udev, winit};
 
 #[derive(Debug)]
 struct CliOptions {
     use_winit: bool,
+    installer: bool,
     socket: String,
     exec: Option<String>,
 }
 
 fn parse_args() -> Result<Option<CliOptions>, String> {
     let mut use_winit = false;
+    let mut installer = false;
     let mut socket = String::from("wili-0");
     let mut exec: Option<String> = None;
 
@@ -22,6 +24,7 @@ fn parse_args() -> Result<Option<CliOptions>, String> {
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--winit" => use_winit = true,
+            "--installer" => installer = true,
             "--socket" => {
                 let value = args
                     .next()
@@ -52,6 +55,7 @@ fn parse_args() -> Result<Option<CliOptions>, String> {
 
     Ok(Some(CliOptions {
         use_winit,
+        installer,
         socket,
         exec,
     }))
@@ -62,24 +66,10 @@ fn print_usage() {
     println!();
     println!("OPTIONS:");
     println!("    --winit              Run nested inside an existing desktop session");
+    println!("    --installer          Live installer session (borderless fullscreen wili-install, no dock/overview)");
     println!("    --socket <NAME>      Wayland socket name (default: wili-0)");
     println!("    --exec <COMMAND>     Launch and supervise a client with WAYLAND_DISPLAY");
     println!("    -h, --help           Print help information");
-}
-
-fn init_logging() {
-    let filter_spec = std::env::var("WILI_COMP_LOG")
-        .ok()
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| "info".to_string());
-
-    let env_filter = tracing_subscriber::EnvFilter::try_new(&filter_spec)
-        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
-
-    tracing_subscriber::fmt()
-        .compact()
-        .with_env_filter(env_filter)
-        .init();
 }
 
 fn main() -> ExitCode {
@@ -93,15 +83,28 @@ fn main() -> ExitCode {
         }
     };
 
-    init_logging();
+    logging::init_logging();
     profiling::register_thread!("Main Thread");
 
+    if std::env::var("WILI_COMP_CRASH").ok().as_deref() == Some("1") {
+        tracing::error!("Simulated compositor crash requested via WILI_COMP_CRASH=1");
+        return ExitCode::from(1);
+    }
+
     if options.use_winit {
-        tracing::info!(socket = %options.socket, "Starting wili-comp with winit backend");
-        winit::run_winit(&options.socket, options.exec);
+        tracing::info!(
+            socket = %options.socket,
+            installer = options.installer,
+            "Starting wili-comp with winit backend"
+        );
+        winit::run_winit(&options.socket, options.exec, options.installer);
     } else {
-        tracing::info!(socket = %options.socket, "Starting wili-comp with udev/DRM backend");
-        udev::run_udev(&options.socket, options.exec);
+        tracing::info!(
+            socket = %options.socket,
+            installer = options.installer,
+            "Starting wili-comp with udev/DRM backend"
+        );
+        udev::run_udev(&options.socket, options.exec, options.installer);
     }
 
     ExitCode::SUCCESS

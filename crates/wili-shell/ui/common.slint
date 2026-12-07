@@ -57,12 +57,19 @@ export global ShellState {
     in-out property <bool> airplane;
     in-out property <int> unread: 2;
     in-out property <bool> show-battery-percent: true;
+    // Set to true only when the compositor provides real backdrop blur behind glass surfaces.
+    in-out property <bool> has-blur: false;
 }
 
 // Frosted panel surface. The compositor blurs what is underneath (task 08); here we only tint.
+// Without backdrop blur (e.g. software renderer), `opaque-without-blur` keeps popovers nearly
+// opaque (>= 0.94) so underlying window text does not bleed through.
 export component Glass inherits Rectangle {
     in property <float> strength: 1.0;
-    background: Theme.dark ? (#0B1222).transparentize(1 - 0.72 * strength) : (#F8FAFF).transparentize(1 - 0.78 * strength);
+    in property <bool> opaque-without-blur: false;
+    property <float> dark-alpha: (opaque-without-blur && !ShellState.has-blur) ? max(0.96, min(1.0, 0.72 * strength)) : min(1.0, 0.72 * strength);
+    property <float> light-alpha: (opaque-without-blur && !ShellState.has-blur) ? max(0.96, min(1.0, 0.78 * strength)) : min(1.0, 0.78 * strength);
+    background: Theme.dark ? (#0B1222).transparentize(1 - dark-alpha) : (#F8FAFF).transparentize(1 - light-alpha);
     border-width: 1px;
     border-color: Theme.dark ? #FFFFFF1F : #FFFFFF99;
     drop-shadow-blur: 28px;

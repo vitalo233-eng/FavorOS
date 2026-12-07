@@ -1672,7 +1672,16 @@ mod tests {
         cal.step_month(-1);
         assert_eq!(cal.viewed_year_month(), (y0, m0));
         update_timers_and_animations();
-        assert!(cal.render_software_if_needed().is_some());
+        let cal_frame = cal.render_software_if_needed().expect("calendar frame");
+        // Verify nearly opaque background (>= 0.94 => alpha >= 240) inside the popover body
+        // when rendered without compositor blur.
+        let sample_x = (POPOVER_PAD_X as usize) + 60;
+        let sample_y = (POPOVER_PAD_TOP as usize) + 60;
+        let alpha = cal_frame.rgba[(sample_y * cal_frame.width as usize + sample_x) * 4 + 3];
+        assert!(
+            alpha >= 240,
+            "expected calendar popover background alpha >= 240 without blur, got {alpha}"
+        );
 
         let mut osd = OsdLayer::new_software(1280, 720, 1.0, &settings).expect("osd");
         osd.show(OsdKind::Volume, 55.0, false);

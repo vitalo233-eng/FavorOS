@@ -462,6 +462,7 @@ impl LayerBacking {
 /// Built-in Slint shell controller embedded in `WiliState`.
 pub struct BuiltinShell {
     enabled: bool,
+    installer_mode: bool,
     top_bar: Option<TopBarLayer>,
     top_bar_backing: Option<LayerBacking>,
     desktop: Option<DesktopLayer>,
@@ -538,6 +539,7 @@ impl std::fmt::Debug for BuiltinShell {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("BuiltinShell")
             .field("enabled", &self.enabled)
+            .field("installer_mode", &self.installer_mode)
             .field("top_bar", &self.top_bar.is_some())
             .field("desktop", &self.desktop.is_some())
             .field("dock", &self.dock.is_some())
@@ -574,6 +576,7 @@ impl BuiltinShell {
     pub fn new_enabled() -> Self {
         Self {
             enabled: true,
+            installer_mode: false,
             top_bar: None,
             top_bar_backing: None,
             desktop: None,
@@ -653,6 +656,14 @@ impl BuiltinShell {
 
     pub fn is_enabled(&self) -> bool {
         self.enabled
+    }
+
+    pub fn is_installer_mode(&self) -> bool {
+        self.installer_mode
+    }
+
+    pub fn set_installer_mode(&mut self, active: bool) {
+        self.installer_mode = active;
     }
 
     pub fn top_bar(&self) -> Option<&TopBarLayer> {
@@ -819,7 +830,7 @@ impl BuiltinShell {
     }
 
     pub fn is_overview_visible_on(&self, output: &Output, primary_name: Option<&str>) -> bool {
-        self.is_panel_output(output, primary_name) && self.is_overview_visible()
+        !self.installer_mode && self.is_panel_output(output, primary_name) && self.is_overview_visible()
     }
 
     pub fn overview_progress(&self) -> f32 {
@@ -1094,6 +1105,48 @@ impl BuiltinShell {
             self.lock_backing = None;
             self.power_menu = None;
             self.power_backing = None;
+        }
+
+        // In installer mode, keep TopBar/Desktop/Dock/Overview/Popovers uninitialized and hidden;
+        // only maintain OSD and PowerMenu for hardware keys.
+        if self.installer_mode {
+            if self.osd.is_none() {
+                self.init_osd(logical_w, logical_h, scale, settings, renderer);
+            }
+            if self.power_menu.is_none() {
+                self.init_power_menu(logical_w, logical_h, scale, settings, renderer);
+            }
+            let osd_resized = self
+                .osd
+                .as_mut()
+                .is_some_and(|o| o.resize_output(logical_w, logical_h, scale));
+            let power_resized = self
+                .power_menu
+                .as_mut()
+                .is_some_and(|pm| pm.resize(logical_w, logical_h, scale));
+            update_timers_and_animations();
+            if let (Some(osd), Some(backing)) = (self.osd.as_mut(), self.osd_backing.as_mut()) {
+                if osd.is_visible() {
+                    let wr = osd.window_rect();
+                    let osd_rect = Rectangle::new(
+                        Point::from((wr.x.round() as i32, wr.y.round() as i32)),
+                        Size::from((wr.w.ceil().max(1.0) as i32, wr.h.ceil().max(1.0) as i32)),
+                    );
+                    backing.set_logical_rect(osd_rect);
+                    render_layer_backing(osd, backing, renderer, osd_resized, "Osd");
+                }
+            }
+            let desk_rect =
+                Rectangle::new((0, 0).into(), (logical_w as i32, logical_h as i32).into());
+            if self.is_power_menu_visible() {
+                if let (Some(pm), Some(backing)) =
+                    (self.power_menu.as_mut(), self.power_backing.as_mut())
+                {
+                    backing.set_logical_rect(desk_rect);
+                    render_layer_backing(pm, backing, renderer, power_resized, "PowerMenu");
+                }
+            }
+            return false;
         }
 
         // 1. Lazily initialize TopBar.
@@ -2097,7 +2150,7 @@ impl BuiltinShell {
         R: WiliRenderer,
         R::TextureId: Clone + Send + Texture + 'static,
     {
-        if !self.is_panel_output(output, primary_name) || !self.is_switcher_open() {
+        if self.installer_mode || !self.is_panel_output(output, primary_name) || !self.is_switcher_open() {
             return None;
         }
         let scale = Scale::from(output.current_scale().fractional_scale());
@@ -2160,7 +2213,10 @@ impl BuiltinShell {
         R: WiliRenderer,
         R::TextureId: Clone + Send + Texture + 'static,
     {
-        if !self.is_panel_output(output, primary_name) || !self.is_context_menu_open() {
+        if self.installer_mode
+            || !self.is_panel_output(output, primary_name)
+            || !self.is_context_menu_open()
+        {
             return None;
         }
         let scale = Scale::from(output.current_scale().fractional_scale());
@@ -2180,7 +2236,10 @@ impl BuiltinShell {
         R: WiliRenderer,
         R::TextureId: Clone + Send + Texture + 'static,
     {
-        if !self.is_panel_output(output, primary_name) || !self.is_control_center_visible() {
+        if self.installer_mode
+            || !self.is_panel_output(output, primary_name)
+            || !self.is_control_center_visible()
+        {
             return None;
         }
         let p = self
@@ -2205,7 +2264,10 @@ impl BuiltinShell {
         R: WiliRenderer,
         R::TextureId: Clone + Send + Texture + 'static,
     {
-        if !self.is_panel_output(output, primary_name) || !self.is_calendar_visible() {
+        if self.installer_mode
+            || !self.is_panel_output(output, primary_name)
+            || !self.is_calendar_visible()
+        {
             return None;
         }
         let p = self
@@ -2250,7 +2312,10 @@ impl BuiltinShell {
         R: WiliRenderer,
         R::TextureId: Clone + Send + Texture + 'static,
     {
-        if !self.is_panel_output(output, primary_name) || !self.has_visible_banners() {
+        if self.installer_mode
+            || !self.is_panel_output(output, primary_name)
+            || !self.has_visible_banners()
+        {
             return None;
         }
         let scale = Scale::from(output.current_scale().fractional_scale());
@@ -2270,7 +2335,7 @@ impl BuiltinShell {
         R: WiliRenderer,
         R::TextureId: Clone + Send + Texture + 'static,
     {
-        if !self.is_panel_output(output, primary_name) {
+        if self.installer_mode || !self.is_panel_output(output, primary_name) {
             return None;
         }
         let scale = Scale::from(output.current_scale().fractional_scale());
@@ -2290,7 +2355,10 @@ impl BuiltinShell {
         R: WiliRenderer,
         R::TextureId: Clone + Send + Texture + 'static,
     {
-        if !self.is_panel_output(output, primary_name) || self.dock_fully_hidden() {
+        if self.installer_mode
+            || !self.is_panel_output(output, primary_name)
+            || self.dock_fully_hidden()
+        {
             return None;
         }
         let scale = Scale::from(output.current_scale().fractional_scale());
@@ -2311,7 +2379,7 @@ impl BuiltinShell {
         R: WiliRenderer,
         R::TextureId: Clone + Send + Texture + 'static,
     {
-        if !self.is_panel_output(output, primary_name) {
+        if self.installer_mode || !self.is_panel_output(output, primary_name) {
             return None;
         }
         let scale = Scale::from(output.current_scale().fractional_scale());
@@ -2903,6 +2971,9 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
     /// Activates the built-in LockScreen above everything, revoking client grabs/focus and
     /// transitioning the live wallpaper to its blurred/dimmed `lock` variant.
     pub fn lock_builtin_session(&mut self) {
+        if self.builtin_shell.is_installer_mode() {
+            return;
+        }
         if !self.builtin_shell.is_enabled() {
             crate::ipc::broadcast_event(self, "lock");
             return;
@@ -3325,7 +3396,10 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
     /// Opens `ControlCenter` with a 180 ms scale (0.96→1) & opacity animation.
     pub fn open_control_center(&mut self) {
-        if !self.builtin_shell.is_enabled() || self.is_session_locked() {
+        if !self.builtin_shell.is_enabled()
+            || self.builtin_shell.is_installer_mode()
+            || self.is_session_locked()
+        {
             return;
         }
         self.close_context_menu();
@@ -3403,7 +3477,10 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
     /// Opens `CalendarPopover` (resetting to today's month and clearing the unread dot).
     pub fn open_calendar_popover(&mut self) {
-        if !self.builtin_shell.is_enabled() || self.is_session_locked() {
+        if !self.builtin_shell.is_enabled()
+            || self.builtin_shell.is_installer_mode()
+            || self.is_session_locked()
+        {
             return;
         }
         self.close_context_menu();
@@ -3614,6 +3691,11 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             return Some((ShellLayerId::PowerMenu, output_geo.loc.to_f64()));
         }
 
+        // In live installer mode no panel, dock, popovers, or overview are interactive.
+        if self.builtin_shell.is_installer_mode() {
+            return None;
+        }
+
         // -1. Built-in LockScreen captures the entire primary output exclusively.
         if self.builtin_shell.is_locked() {
             if local_x >= 0.0
@@ -3740,7 +3822,10 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         output_geo: Rectangle<i32, Logical>,
         pos: Point<f64, Logical>,
     ) -> Option<(ShellLayerId, Point<f64, Logical>)> {
-        if !self.builtin_shell.is_enabled() || self.builtin_shell.desktop.is_none() {
+        if !self.builtin_shell.is_enabled()
+            || self.builtin_shell.is_installer_mode()
+            || self.builtin_shell.desktop.is_none()
+        {
             return None;
         }
         let primary = self.shell_primary_output_name();
@@ -3877,7 +3962,10 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
     /// Opens Overview (`initial_mode`: `0` = Windows, `1` = Applications) with 300 ms spring.
     pub fn open_overview(&mut self, initial_mode: i32) {
-        if !self.builtin_shell.is_enabled() || self.is_session_locked() {
+        if !self.builtin_shell.is_enabled()
+            || self.builtin_shell.is_installer_mode()
+            || self.is_session_locked()
+        {
             return;
         }
         let initial_mode = if initial_mode == 1 { 1 } else { 0 };
@@ -3981,6 +4069,9 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
     /// Toggles Overview (`mode`: `0` = Windows, `1` = Applications).
     pub fn toggle_overview(&mut self, mode: i32) {
+        if self.builtin_shell.is_installer_mode() {
+            return;
+        }
         if !self.builtin_shell.is_enabled() {
             self.show_window_preview = !self.show_window_preview;
             self.sync_wallpaper_lock_target();
@@ -4078,6 +4169,9 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
     /// Opens the Alt+Tab `WindowSwitcher` (all workspaces, MRU order) or steps its selection.
     pub fn open_or_step_window_switcher(&mut self, backward: bool) {
+        if self.builtin_shell.is_installer_mode() {
+            return;
+        }
         if !self.builtin_shell.is_enabled() {
             self.wm_cycle_focus();
             return;
@@ -5355,7 +5449,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
     /// Updates dock edge-reveal state, top-left hot corner (1 px, 150 ms), and active drags on
     /// every pointer move.
     pub fn shell_on_global_pointer_motion(&mut self, global_pos: Point<f64, Logical>) {
-        if !self.builtin_shell.is_enabled() {
+        if !self.builtin_shell.is_enabled() || self.builtin_shell.is_installer_mode() {
             return;
         }
         if self.is_session_locked() || self.builtin_shell.is_power_menu_open() {
