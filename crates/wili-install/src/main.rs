@@ -35,6 +35,8 @@ struct State {
     disks: Vec<PhysicalDisk>,
     selected: Vec<bool>,
     raid: usize,
+    /// «RAID-массив» mode: disks are check boxes and a level is chosen.
+    raid_mode: bool,
     manual: Option<ManualLayout>,
     demo: bool,
 }
@@ -115,12 +117,14 @@ fn part_rows(m: &ManualLayout) -> ModelRc<PartRow> {
 fn refresh_disks(ui: &Installer, st: &State) {
     ui.set_disks(disk_items(st));
     let chosen = st.chosen();
-    let raid_items: Vec<RaidItem> = LEVELS
+    let raid_items: Vec<RaidItem> = LEVELS[1..]
         .iter()
-        .map(|(lvl, key)| RaidItem { key: (*key).into(), enabled: chosen.len() >= lvl.min_disks() })
-        .filter(|r| chosen.len() > 1 || r.key == "single")
+        .map(|(lvl, key)| RaidItem { key: (*key).into(), enabled: chosen.len() >= lvl.min_disks(), min_disks: lvl.min_disks() as i32 })
         .collect();
     ui.set_raid_levels(ModelRc::new(VecModel::from(raid_items)));
+    ui.set_raid_mode(st.raid_mode);
+    ui.set_raid(st.raid as i32 - 1);
+    ui.set_chosen_count(chosen.len() as i32);
     if let Some(m) = &st.manual {
         ui.set_parts(part_rows(m));
         ui.set_wipe_all(m.wipe_all);
@@ -137,6 +141,25 @@ fn refresh_disks(ui: &Installer, st: &State) {
     let a = assess_storage(&chosen, level);
     ui.set_capacity(if a.valid { format!("C: {}", format_capacity(a.drive_c_bytes)) } else { String::new() }.into());
     ui.set_disk_error(a.validation_error.unwrap_or_default().into());
+}
+
+/// Keeps the chosen RAID level possible for the number of ticked disks
+/// (RAID 10 → 5 → 1 when disks are unticked; 0 = «single» when fewer than two remain).
+fn fit_raid_level(s: &mut State) {
+    if !s.raid_mode {
+        return;
+    }
+    let n = s.chosen().len();
+    if n < 2 {
+        return; // the page shows «tick at least two disks»
+    }
+    if s.raid == 0 {
+        s.raid = 2;
+    }
+    // Step down 10 → 5 → 1 (never to striping, which loses data on a disk failure).
+    while s.raid > 2 && LEVELS[s.raid].0.min_disks() > n {
+        s.raid -= 1;
+    }
 }
 
 fn tr_choose_disk() -> &'static str {
@@ -226,7 +249,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let disks = if demo { preview_demo_disks() } else { probe_physical_disks() };
     let first_usable = disks.iter().position(|d| !d.is_live_media);
     let selected: Vec<bool> = (0..disks.len()).map(|i| Some(i) == first_usable).collect();
-    let state = Rc::new(RefCell::new(State { disks, selected, raid: 0, manual: None, demo }));
+    let state = Rc::new(RefCell::new(State { disks, selected, raid: 0, raid_mode: false, manual: None, demo }));
 
     let ui = Installer::new()?;
     wili_ui::init_app("wili-install", "ru");
@@ -257,18 +280,45 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     *sel = j == i;
                 }
                 s.manual = Some(ManualLayout::new(s.disks[i].clone()));
-            } else {
+            } else if s.raid_mode {
                 s.selected[i] = !s.selected[i];
+                fit_raid_level(&mut s);
+            } else {
+                // One disk: picking a disk replaces the previous choice.
+                for (j, sel) in s.selected.iter_mut().enumerate() {
+                    *sel = j == i;
+                }
             }
             refresh_disks(&ui, &s);
         });
     }
     {
         let (weak, st) = (ui.as_weak(), state.clone());
-        ui.on_set_manual(move |on| {
+        ui.on_set_mode(move |mode| {
             let Some(ui) = weak.upgrade() else { return };
             let mut s = st.borrow_mut();
+            let on = mode == 2;
             ui.set_manual(on);
+            s.raid_mode = mode == 1;
+            if s.raid_mode {
+                // Start with every usable disk of the same kind as the first one picked.
+                let usable: Vec<usize> = (0..s.disks.len()).filter(|&j| !s.disks[j].is_live_media).collect();
+                if s.chosen().len() < 2 {
+                    for j in usable.iter().take(2) {
+                        s.selected[*j] = true;
+                    }
+                }
+                if s.raid == 0 {
+                    s.raid = 2; // mirror: the safe default
+                }
+                fit_raid_level(&mut s);
+            } else if !on {
+                s.raid = 0;
+                let first = s.selected.iter().position(|x| *x).or_else(|| s.disks.iter().position(|d| !d.is_live_media));
+                for (j, sel) in s.selected.iter_mut().enumerate() {
+                    *sel = Some(j) == first;
+                }
+            }
             if on {
                 let idx = s.selected.iter().position(|x| *x).or_else(|| s.disks.iter().position(|d| !d.is_live_media));
                 if let Some(i) = idx {
@@ -288,8 +338,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ui.on_set_raid(move |i| {
             let Some(ui) = weak.upgrade() else { return };
             let mut s = st.borrow_mut();
-            s.raid = i.max(0) as usize;
-            ui.set_raid(i);
+            s.raid = (i.max(0) as usize + 1).min(4);
             refresh_disks(&ui, &s);
         });
     }
@@ -457,7 +506,13 @@ mod shots {
             }
             snap(ui, &dir.join(format!("install-{step}.png")))?;
         }
-        ui.invoke_set_manual(true);
+        ui.invoke_set_mode(1);
+        ui.set_step(1);
+        snap(ui, &dir.join("install-1-raid.png"))?;
+        ui.invoke_toggle_disk(2);
+        ui.invoke_set_raid(2);
+        snap(ui, &dir.join("install-1-raid5.png"))?;
+        ui.invoke_set_mode(2);
         ui.set_step(1);
         snap(ui, &dir.join("install-1-manual.png"))?;
         ui.set_step(4);

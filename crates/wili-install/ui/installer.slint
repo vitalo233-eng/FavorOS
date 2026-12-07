@@ -10,6 +10,7 @@ export struct DiskItem {
 }
 
 export struct RaidItem {
+    min-disks: int,
     key: string,
     enabled: bool,
 }
@@ -165,6 +166,8 @@ export component Installer inherits Window {
     // Disks
     in property <[DiskItem]> disks;
     in-out property <bool> manual;
+    in property <bool> raid-mode;
+    in property <int> chosen-count;
     in property <[RaidItem]> raid-levels;
     in-out property <int> raid;
     in property <string> capacity;
@@ -173,7 +176,7 @@ export component Installer inherits Window {
     in property <bool> wipe-all;
     in-out property <string> new-size;
     callback toggle-disk(int);
-    callback set-manual(bool);
+    callback set-mode(int);  // 0 one disk, 1 RAID, 2 manual
     callback set-raid(int);
     callback part-action(string, int, int);
     callback set-wipe-all(bool);
@@ -288,27 +291,56 @@ export component Installer inherits Window {
                     HorizontalLayout {
                         alignment: start;
                         Segmented {
-                            width: 360px;
-                            items: [@tr("Whole disk"), @tr("Manual partitioning")];
-                            current: root.manual ? 1 : 0;
-                            selected(i) => { root.set-manual(i == 1); }
+                            width: 520px;
+                            items: [@tr("One disk"), @tr("RAID array"), @tr("Manual partitioning")];
+                            current: root.manual ? 2 : root.raid-mode ? 1 : 0;
+                            selected(i) => { root.set-mode(i); }
                         }
                     }
-                    for d[i] in root.disks: Choice {
-                        title: d.title;
-                        detail: d.detail;
-                        selected: d.selected;
-                        enabled: d.usable;
-                        clicked => { root.toggle-disk(i); }
+                    if !root.manual: Caption {
+                        text: root.raid-mode
+                            ? @tr("Tick two or more disks — they become one drive C:. Everything on them will be erased.")
+                            : root.disks.length > 1
+                                ? @tr("The whole disk is erased. Have several disks? Choose «RAID array» to combine them.")
+                                : @tr("The whole disk is erased and used for WiLi OS.");
                     }
-                    if !root.manual && root.raid-levels.length > 1: HorizontalLayout {
-                        spacing: 10px;
-                        for r[i] in root.raid-levels: Choice {
-                            title: Names.raid-title(r.key);
-                            detail: Names.raid-detail(r.key);
-                            selected: root.raid == i;
-                            enabled: r.enabled;
-                            clicked => { root.set-raid(i); }
+                    if !root.raid-mode || root.manual: VerticalLayout {
+                        spacing: 14px;
+                        for d[i] in root.disks: Choice {
+                            title: d.title;
+                            detail: d.detail;
+                            selected: d.selected;
+                            enabled: d.usable;
+                            clicked => { root.toggle-disk(i); }
+                        }
+                    }
+                    if root.raid-mode && !root.manual: HorizontalLayout {
+                        spacing: 16px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 8px;
+                            alignment: start;
+                            Text { text: @tr("Disks"); color: Theme.text; font-size: Theme.font-m; font-weight: 700; }
+                            for d[i] in root.disks: Choice {
+                                title: d.title;
+                                detail: d.detail;
+                                selected: d.selected;
+                                enabled: d.usable;
+                                clicked => { root.toggle-disk(i); }
+                            }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 8px;
+                            alignment: start;
+                            Text { text: @tr("Array type"); color: Theme.text; font-size: Theme.font-m; font-weight: 700; }
+                            for r[i] in root.raid-levels: Choice {
+                                title: Names.raid-title(r.key);
+                                detail: r.enabled ? Names.raid-detail(r.key) : @tr("Needs {} disks", r.min-disks);
+                                selected: root.raid == i;
+                                enabled: r.enabled;
+                                clicked => { root.set-raid(i); }
+                            }
                         }
                     }
                     if !root.manual && root.capacity != "": Caption { text: root.capacity; }
