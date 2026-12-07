@@ -3,8 +3,8 @@ set -euo pipefail
 
 # Builds complete standalone WiLi OS v0.5 images:
 #   1. build/winos-initramfs.cpio.gz  — Tiny Stage-1 boot initramfs (switch_root -> SquashFS+OverlayFS)
-#   2. build/winos-rootfs.sqsh        — Complete immutable OS userspace (winos-init, winos, winos-dwm,
-#                                       winos-shell, winos_nt.ko, binfmt_pe.ko, Wine 10.0, DXVK 2.6,
+#   2. build/winos-rootfs.sqsh        — Complete immutable OS userspace (winos-init, winos, wili-comp,
+#                                       WiLi apps, winos_nt.ko, binfmt_pe.ko, Wine 10.0, DXVK 2.6,
 #                                       VKD3D, Vulkan ICDs, DejaVu fonts, busybox mdev/udhcpc)
 #   3. build/drive_c.img              — Persistent 512M ext4 Drive C:\ with kernel casefold
 
@@ -43,11 +43,7 @@ copy_deps() {
 
 echo "[1/5] Building WiLi OS Rust binaries (release)..."
 cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" \
-    -p winos-exec -p winos-init -p winos-dwm -p winos-firewall -p winos-shell -p winos-installer
-
-# WiLi Shell 2 compositor (optional while it is being developed).
-cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" -p wili-comp \
-    || echo "  ! wili-comp did not build; the image keeps winos-dwm only"
+    -p winos-exec -p winos-init -p winos-firewall -p wili-comp
 COMP_BIN="${ROOT_DIR}/target/release/wili-comp"
 # New WiLi apps (Slint): Settings, Firewall, App Store, installer.
 WILI_APPS=(wili-settings wili-firewall wili-store wili-files wili-monitor wili-viewer wili-text wili-calc wili-help wili-portal wili-notifyd wili-install)
@@ -61,10 +57,7 @@ SEATD_BIN="$(which seatd 2>/dev/null || true)"
 
 WINOS_BIN="${ROOT_DIR}/target/release/winos"
 INIT_BIN="${ROOT_DIR}/target/release/winos-init"
-DWM_BIN="${ROOT_DIR}/target/release/winos-dwm"
 FIREWALL_BIN="${ROOT_DIR}/target/release/winos-firewall"
-SHELL_BIN="${ROOT_DIR}/target/release/winos-shell"
-INSTALLER_BIN="${ROOT_DIR}/target/release/winos-installer"
 BUSYBOX_BIN="$(which busybox)"
 MDADM_BIN="$(which mdadm)"
 SFDISK_BIN="$(which sfdisk)"
@@ -188,13 +181,9 @@ chmod 0755 "${ROOTFS_DIR}/etc/udhcpc.script"
 # Core WiLi OS Rust binaries (including standalone Firewall GUI + graphical/CLI RAID installer!)
 cp "${INIT_BIN}"      "${ROOTFS_DIR}/sbin/winos-init"
 cp "${WINOS_BIN}"     "${ROOTFS_DIR}/usr/bin/winos"
-cp "${DWM_BIN}"       "${ROOTFS_DIR}/usr/bin/winos-dwm"
 cp "${FIREWALL_BIN}"  "${ROOTFS_DIR}/usr/bin/winos-firewall"
-cp "${SHELL_BIN}"     "${ROOTFS_DIR}/usr/bin/winos-shell"
-cp "${INSTALLER_BIN}" "${ROOTFS_DIR}/usr/bin/winos-installer"
 chmod 0755 "${ROOTFS_DIR}/sbin/winos-init" "${ROOTFS_DIR}/usr/bin/winos" \
-           "${ROOTFS_DIR}/usr/bin/winos-dwm" "${ROOTFS_DIR}/usr/bin/winos-firewall" \
-           "${ROOTFS_DIR}/usr/bin/winos-shell" "${ROOTFS_DIR}/usr/bin/winos-installer"
+           "${ROOTFS_DIR}/usr/bin/winos-firewall"
 ln -sf winos "${ROOTFS_DIR}/usr/bin/winos-exec"
 if [[ -f "${COMP_BIN}" ]]; then
     install -m 0755 "${COMP_BIN}" "${ROOTFS_DIR}/usr/bin/wili-comp"
@@ -297,7 +286,7 @@ for applet in sh ash ls cat cp mv rm mkdir rmdir mount umount losetup dd ps top 
     ln -sf busybox "${ROOTFS_DIR}/bin/${applet}"
 done
 
-# Fonts, Fontconfig & XKB Compose locales (required by winos-shell, WezTerm & xkbcommon)
+# Fonts, Fontconfig & XKB Compose locales (required by WiLi apps, WezTerm & xkbcommon)
 if [[ -d /usr/share/fonts/truetype/dejavu ]]; then
     cp -a /usr/share/fonts/truetype/dejavu/*.ttf "${ROOTFS_DIR}/usr/share/fonts/truetype/dejavu/"
 fi
@@ -619,7 +608,7 @@ if [[ -f "${EXTRA_DRIVERS}/usr/sbin/xrdp" ]]; then
             "${EXTRA_DRIVERS}/usr/bin/xrdp-keygen" xrdp "${ROOTFS_DIR}/etc/xrdp/rsakeys.ini" 2048 >/dev/null 2>&1 || true
         chmod 0600 "${ROOTFS_DIR}/etc/xrdp/rsakeys.ini" 2>/dev/null || true
     fi
-    # Default /etc/xrdp/xrdp.ini bridged directly to live winos-dwm desktop (127.0.0.1:5901)
+    # Default /etc/xrdp/xrdp.ini bridged directly to the wili-comp desktop (127.0.0.1:5901)
     cat > "${ROOTFS_DIR}/etc/xrdp/xrdp.ini" <<'EOF'
 [Globals]
 ini_version=1
@@ -796,7 +785,7 @@ fi
 # Resolve transitive dynamic library dependencies for all WiLi OS binaries, Wine core, Flatpak, and runtime libs
 echo "  + Resolving shared library dependencies..."
 copy_deps "${ROOTFS_DIR}" \
-    "${INIT_BIN}" "${WINOS_BIN}" "${DWM_BIN}" "${FIREWALL_BIN}" "${SHELL_BIN}" "${INSTALLER_BIN}" "${BUSYBOX_BIN}" \
+    "${INIT_BIN}" "${WINOS_BIN}" "${FIREWALL_BIN}" "${BUSYBOX_BIN}" \
     "${COMP_BIN}" ${WILI_APP_BINS[@]+"${WILI_APP_BINS[@]}"} ${SEATD_BIN:+"${SEATD_BIN}"} ${GBM_LIB:+"${GBM_LIB}"} ${UDEV_BIN:+"${UDEV_BIN}"} \
     "${MDADM_BIN}" "${SFDISK_BIN}" "${MKFS_VFAT_BIN}" "${MKFS_EXT4_BIN}" "${BLKID_BIN}" "${EFIBOOTMGR_BIN}" \
     ${MODPROBE_BIN:+"${MODPROBE_BIN}"} \

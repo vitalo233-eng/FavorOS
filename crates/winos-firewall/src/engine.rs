@@ -1098,7 +1098,7 @@ fn guess_well_known_service(port: u16) -> &'static str {
         445 => "SMB/Samba",
         3389 => "RDP (xrdp)",
         5353 => "mDNS",
-        5900 => "VNC (winos-dwm)",
+        5900 => "VNC (WiLi)",
         5901 => "RDP-VNC Bridge (локально)",
         _ => "Системная служба",
     }

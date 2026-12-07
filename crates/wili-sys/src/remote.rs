@@ -4,10 +4,10 @@
 //! and launching the standalone «Брандмауэр WiLi OS» GUI application:
 //! 1. **SSH (`dropbear`)** — lightweight zero-systemd OpenSSH-compatible server on TCP 22 (configurable),
 //!    supporting `/etc/shadow` password authentication and persistent Ed25519/RSA keys + `authorized_keys`.
-//! 2. **RDP (`xrdp` + `libvnc.so` -> `winos-dwm` `127.0.0.1:5901`)** — full Microsoft Remote Desktop
+//! 2. **RDP (`xrdp` + `libvnc.so` -> `wili-comp` `127.0.0.1:5901`)** — full Microsoft Remote Desktop
 //!    Protocol (TLS 1.2/1.3, Fast-Path, Windows `mstsc.exe` / Remmina / FreeRDP) bridged directly to the
 //!    live WiLi OS Wayland/DRM desktop without X11!
-//! 3. **VNC (native RFB 3.8 in `winos-dwm`)** — pure-Rust live framebuffer streaming on TCP 5900
+//! 3. **VNC (native RFB 3.8 in `wili-comp` (crate wili-remote))** — pure-Rust live framebuffer streaming on TCP 5900
 //!    with RFC 6143 DES authentication and optional view-only mode.
 
 use std::fs::{self, OpenOptions};
@@ -359,7 +359,7 @@ pub fn apply_ssh_service(winos_root: &Path, cfg: &RemoteAccessConfig) -> Result<
 }
 
 /// Generates a clean standalone `xrdp.ini` that bridges Microsoft RDP directly into
-/// `winos-dwm`'s native loopback VNC bridge (`127.0.0.1:5901`) via `libvnc.so`.
+/// `wili-comp` native loopback VNC bridge (`127.0.0.1:5901`) via `libvnc.so`.
 pub fn generate_xrdp_ini(cfg: &RemoteAccessConfig) -> String {
     let sec_layer = if cfg.rdp_require_tls {
         "tls"
@@ -421,7 +421,7 @@ pub fn generate_xrdp_ini(cfg: &RemoteAccessConfig) -> String {
     )
 }
 
-/// Applies RDP (`xrdp` + `winos-dwm` loopback bridge) configuration and syncs `nftables`.
+/// Applies RDP (`xrdp` + `wili-comp` loopback bridge) configuration and syncs `nftables`.
 pub fn apply_rdp_service(winos_root: &Path, cfg: &RemoteAccessConfig) -> Result<String, String> {
     cfg.save(winos_root)?;
     let mut fw_note = String::new();
@@ -461,7 +461,7 @@ pub fn apply_rdp_service(winos_root: &Path, cfg: &RemoteAccessConfig) -> Result<
 
     let Some(xrdp) = find_binary(&["/usr/sbin/xrdp", "/usr/bin/xrdp"]) else {
         return Ok(format!(
-            "RDP настроен на порт {} (xrdp + мост winos-dwm запустятся в среде WiLi OS){fw_note}",
+            "RDP настроен на порт {} (xrdp + мост wili-comp запустятся в среде WiLi OS){fw_note}",
             cfg.rdp_port
         ));
     };
@@ -491,12 +491,12 @@ pub fn apply_rdp_service(winos_root: &Path, cfg: &RemoteAccessConfig) -> Result<
     let _ = fs::write(RDP_PID_FILE, format!("{}\n", child.id()));
 
     Ok(format!(
-        "RDP-сервер (xrdp) запущен на порту {} (мост winos-dwm :{}){fw_note}",
+        "RDP-сервер (xrdp) запущен на порту {} (мост wili-comp :{}){fw_note}",
         cfg.rdp_port, RDP_BRIDGE_PORT
     ))
 }
 
-/// Applies native VNC (RFB 3.8 inside `winos-dwm`) configuration and syncs `nftables`.
+/// Applies native VNC (RFB 3.8 inside `wili-comp`) configuration and syncs `nftables`.
 pub fn apply_vnc_service(winos_root: &Path, cfg: &RemoteAccessConfig) -> Result<String, String> {
     if cfg.vnc_port < 1024 {
         return Err("Порт VNC должен быть в диапазоне 1024..65535 (обычно 5900).".to_string());

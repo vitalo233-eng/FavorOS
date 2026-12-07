@@ -7783,18 +7783,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "winos-dwm"
-version = "0.1.0"
-dependencies = [
- "libc",
- "thiserror 2.0.21",
- "wayland-client",
- "wayland-protocols",
- "wayland-server",
- "xkbcommon-dl",
-]
-
-[[package]]
 name = "winos-exec"
 version = "0.1.0"
 dependencies = [
@@ -7829,16 +7817,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "winos-installer"
-version = "0.1.0"
-dependencies = [
- "iced",
- "libc",
- "png 0.17.16",
- "winos-sysroot",
-]
-
-[[package]]
 name = "winos-nt"
 version = "0.1.0"
 dependencies = [
@@ -7853,26 +7831,6 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
-]
-
-[[package]]
-name = "winos-shell"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "iced",
- "image",
- "libc",
- "png 0.18.1",
- "tempfile",
- "winos-compat",
- "winos-dwm",
- "winos-exec",
- "winos-firewall",
- "winos-nt",
- "winos-pe",
- "winos-sysroot",
- "winos-volumed",
 ]
 
 [[package]]

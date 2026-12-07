@@ -7,7 +7,7 @@
 //!   (`winos_nt.ko` + `binfmt_pe.ko`), mounts persistent `ext4 casefold` Drive `C:\` (`/dev/vdb`),
 //!   brings up networking (`eth0` + `udhcpc` DHCP), verifies `/dev/ntsync`, GPU, Audio, and bundled
 //!   Win32 runtime (Wine 10.0 + DXVK 2.6 + VKD3D), and launches the graphical desktop session
-//!   (`winos-dwm` + `winos-shell`) alongside the console.
+//!   (`wili-comp` with the built-in shell) alongside the console.
 
 use std::ffi::CString;
 use std::fs::{self, OpenOptions};
@@ -870,16 +870,11 @@ fn run_stage2() {
         if has_flatpak { "OK" } else { "--" }
     );
 
-    // 9. Auto-launch standalone graphical desktop (winos-dwm -> winos-shell) on DRM/KMS or fbdev
+    // 9. Graphical session: wili-comp on DRM/KMS (simpledrm included); console otherwise.
     let cmdline = fs::read_to_string("/proc/cmdline").unwrap_or_default();
     let nogui = cmdline.contains("winos.nogui");
-    let legacy = cmdline.contains("wili.legacy=1");
-    if has_gpu && !nogui {
-        if !legacy && Path::new("/usr/bin/wili-comp").exists() {
-            launch_wili_session(winos_root, cmdline.contains("winos.live=1") || cmdline.contains("winos.installer=1"));
-        } else if Path::new("/usr/bin/winos-dwm").exists() {
-            launch_graphical_desktop();
-        }
+    if has_gpu && !nogui && Path::new("/usr/bin/wili-comp").exists() {
+        launch_wili_session(winos_root, cmdline.contains("winos.live=1") || cmdline.contains("winos.installer=1"));
     }
 
     // 10. Interactive serial/TTY console (always available for diagnostics & CLI)
@@ -1472,7 +1467,7 @@ fn init_remote_services(winos_root: &Path) {
         {
             let _ = fs::write("/run/wili-rdp.pid", format!("{}\n", child.id()));
             println!(
-                "[winos-init] RDP-сервер (xrdp) запущен на порту {rdp_port} (мост winos-dwm :5901)"
+                "[winos-init] RDP-сервер (xrdp) запущен на порту {rdp_port} (мост wili-comp :5901)"
             );
         }
     }
@@ -1612,8 +1607,7 @@ fn launch_wili_session(winos_root: &Path, live: bool) {
                 }
             }
             let Ok(comp) = cmd.spawn() else {
-                session_log("wili-comp не запустился — старая сессия");
-                launch_graphical_desktop();
+                session_log("wili-comp не запустился — остаётся текстовая консоль");
                 return;
             };
             let pid = comp.id() as libc::pid_t;
@@ -1643,80 +1637,18 @@ fn launch_wili_session(winos_root: &Path, live: bool) {
             }
             session_log(&format!("wili-comp завершился (падений подряд: {crashes})"));
             if crashes >= 3 {
-                session_log("wili-comp падает — запускаю старую сессию winos-dwm");
-                if Path::new("/usr/bin/winos-dwm").exists() {
-                    launch_graphical_desktop();
-                }
+                session_log("wili-comp падает — остаётся текстовая консоль (журнал: /var/log/wili-comp.log)");
+                let _ = fs::write("/proc/sys/kernel/printk", "4 4 1 7\n");
+                let _ = fs::write(
+                    "/dev/tty0",
+                    "\x1b[?25h\x1b[2J\x1b[H[winos-init] Графическая сессия не запускается. \
+                     Журнал: /var/log/wili-comp.log, /var/log/wili-session.log\n",
+                );
                 return;
             }
             std::thread::sleep(std::time::Duration::from_secs(1));
         }
     });
-}
-
-fn launch_graphical_desktop() {
-    // Silence Linux fbcon blinking text cursor immediately before DRM/KMS compositor takes over
-    let _ = fs::write("/sys/class/graphics/fbcon/cursor_blink", "0\n");
-    let _ = fs::write("/proc/sys/kernel/printk", "0 0 0 0\n");
-    let _ = fs::write("/dev/tty0", "\x1b[?25l\x1b[2J\x1b[H");
-
-    let cmdline = fs::read_to_string("/proc/cmdline").unwrap_or_default();
-    let launch_installer = cmdline.contains("winos.installer=1");
-    let log = OpenOptions::new()
-        .create(true)
-        .write(true)
-        .truncate(true)
-        .open("/run/winos-dwm.log");
-
-    let mut cmd = Command::new("/usr/bin/winos-dwm");
-    cmd.arg("--socket").arg("winos-0");
-    let client_bin = if launch_installer && Path::new("/usr/bin/winos-installer").exists() {
-        "/usr/bin/winos-installer"
-    } else if Path::new("/usr/bin/winos-shell").exists() {
-        "/usr/bin/winos-shell"
-    } else {
-        ""
-    };
-    if !client_bin.is_empty() {
-        cmd.arg("--exec").arg(client_bin);
-    }
-    cmd.env("XDG_RUNTIME_DIR", "/run");
-    cmd.env("HOME", "/root");
-    cmd.env("WINOS_ROOT", "/var/lib/winos");
-    cmd.env("FLATPAK_USER_DIR", "/var/lib/winos/flatpak");
-    cmd.env("SSL_CERT_FILE", "/etc/ssl/certs/ca-certificates.crt");
-    cmd.env("GIO_EXTRA_MODULES", "/usr/lib/x86_64-linux-gnu/gio/modules");
-    cmd.env("PATH", "/opt/winos/runtime/bin:/usr/sbin:/usr/bin:/sbin:/bin");
-    cmd.env("FONTCONFIG_FILE", "/etc/fonts/fonts.conf");
-    cmd.env(
-        "VK_ICD_FILENAMES",
-        "/usr/share/vulkan/icd.d/nvidia_icd.json:\
-         /usr/share/vulkan/icd.d/intel_icd.json:\
-         /usr/share/vulkan/icd.d/intel_hasvk_icd.json:\
-         /usr/share/vulkan/icd.d/radeon_icd.json:\
-         /usr/share/vulkan/icd.d/nouveau_icd.json:\
-         /usr/share/vulkan/icd.d/virtio_icd.json:\
-         /usr/share/vulkan/icd.d/lvp_icd.json",
-    );
-
-    if let Ok(file) = log {
-        if let Ok(file_err) = file.try_clone() {
-            cmd.stdout(Stdio::from(file));
-            cmd.stderr(Stdio::from(file_err));
-        }
-    }
-
-    match cmd.spawn() {
-        Ok(child) => {
-            println!(
-                "[winos-init] Графическая сессия запущена: winos-dwm (PID {}) -> winos-shell (WAYLAND_DISPLAY=winos-0)",
-                child.id()
-            );
-        }
-        Err(e) => {
-            eprintln!("[winos-init] Не удалось запустить winos-dwm: {e}");
-        }
-    }
 }
 
 fn mount_fs(
