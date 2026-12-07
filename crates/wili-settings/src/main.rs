@@ -6,6 +6,7 @@ mod about;
 mod net;
 mod system;
 mod keyboard;
+mod xkbcat;
 mod account;
 mod display;
 mod updates;
@@ -232,6 +233,7 @@ mod shots {
         ui.set_fw_enabled(true);
         ui.set_fw_profile("home".into());
         ui.set_fw_rules(2);
+        // Keyboard dialogs (rendered once, Russian, after the page loop below).
         for (lang, _) in wili_ui::LANGUAGES {
             wili_ui::apply_language(lang);
             for section in 0..13 {
@@ -250,6 +252,38 @@ mod shots {
                     }
                     let name = dir.join(format!("settings-{lang}-{section}-{}.png", if dark { "dark" } else { "light" }));
                     img.save(&name)?;
+                    if *lang == "ru" && section == 3 && dark {
+                        for (n, step) in [("kb-add", 1), ("kb-variants", 2), ("kb-preview", 3)] {
+                            match step {
+                                1 => ui.invoke_kb_search("".into()),
+                                2 => {
+                                    ui.set_kb_dialog(1);
+                                    ui.set_kb_query("рус".into());
+                                    ui.invoke_kb_search("рус".into());
+                                    ui.invoke_kb_open(0);
+                                    ui.set_kb_selected(1);
+                                }
+                                _ => {
+                                    ui.set_kb_dialog(0);
+                                    ui.invoke_kb_preview(1);
+                                }
+                            }
+                            if step == 1 {
+                                ui.set_kb_dialog(1);
+                            }
+                            slint::platform::update_timers_and_animations();
+                            let mut buf = vec![PremultipliedRgbaColor::default(); (w * h) as usize];
+                            window.request_redraw();
+                            window.draw_if_needed(|r| { r.render(&mut buf, w as usize); });
+                            let mut img = image::RgbaImage::new(w, h);
+                            for (px, c) in img.pixels_mut().zip(buf.iter()) {
+                                *px = image::Rgba([c.red, c.green, c.blue, 255]);
+                            }
+                            img.save(dir.join(format!("settings-{n}.png")))?;
+                        }
+                        ui.set_kb_preview_open(false);
+                        ui.set_kb_dialog(0);
+                    }
                 }
             }
         }

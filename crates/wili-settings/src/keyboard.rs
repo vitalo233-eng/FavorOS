@@ -1,39 +1,80 @@
 //! Keyboard page: XKB layouts (`input.conf`) and system shortcuts (`shortcuts.conf`).
 //! The compositor watches both files and applies changes live.
 
-use crate::{LayoutItem, SettingsWindow, ShortcutItem};
+use crate::xkbcat::{self, Layout};
+use crate::{KbChoice, KbKey, LayoutItem, SettingsWindow, ShortcutItem};
+use slint::Model;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use wili_input::{shortcuts, Combo, InputConfig, Shortcuts};
 
-/// XKB layout code and its native name.
-const CATALOG: &[(&str, &str)] = &[
-    ("us", "English (US)"),
-    ("gb", "English (UK)"),
-    ("ru", "Русская"),
-    ("ua", "Українська"),
-    ("by", "Беларуская"),
-    ("kz", "Қазақша"),
-    ("de", "Deutsch"),
-    ("fr", "Français"),
-    ("es", "Español"),
-    ("it", "Italiano"),
-    ("pl", "Polski"),
-    ("cz", "Čeština"),
-    ("tr", "Türkçe"),
-    ("ge", "ქართული"),
-    ("am", "Հայերեն"),
-    ("az", "Azərbaycan"),
-    ("uz", "Oʻzbek"),
-    ("il", "עברית"),
-    ("gr", "Ελληνικά"),
-];
 const SWITCH: [&str; 4] = ["alt_shift", "ctrl_shift", "win_space", "caps"];
 const CAPS: [&str; 3] = ["caps", "ctrl", "none"];
 
-fn name_of(code: &str) -> String {
-    CATALOG.iter().find(|(c, _)| *c == code).map(|(_, n)| n.to_string()).unwrap_or_else(|| code.to_uppercase())
+thread_local! {
+    static CATALOG: Vec<Layout> = xkbcat::catalog();
+    /// Layout whose variants the add-dialog shows; `shown` = rows currently listed.
+    static DIALOG: std::cell::RefCell<(String, Vec<(String, String)>)> = const { std::cell::RefCell::new((String::new(), Vec::new())) };
+}
+
+fn lang(ui: &SettingsWindow) -> &'static str {
+    wili_ui::LANGUAGES[ui.get_language().clamp(0, 2) as usize].0
+}
+
+fn name_of(ui: &SettingsWindow, code: &str, variant: &str) -> String {
+    CATALOG.with(|c| xkbcat::display_name(c, code, variant, lang(ui)))
+}
+
+/// Rows for the add dialog: languages (level 1) or variants of one layout (level 2).
+fn fill_dialog(ui: &SettingsWindow, cfg: &InputConfig) {
+    let level = ui.get_kb_dialog();
+    let l = lang(ui);
+    let rows: Vec<(String, String, String, String)> = CATALOG.with(|cat| {
+        if level == 2 {
+            let pick = DIALOG.with(|d| d.borrow().0.clone());
+            cat.iter()
+                .find(|x| x.code == pick)
+                .map(|x| {
+                    x.variants
+                        .iter()
+                        .filter(|v| !cfg.layouts.iter().zip(&cfg.variants).any(|(a, b)| *a == x.code && *b == v.code))
+                        .map(|v| {
+                            let name = xkbcat::display_name(cat, &x.code, &v.code, l);
+                            let detail = if v.code.is_empty() { String::new() } else { v.desc.clone() };
+                            (x.code.clone(), v.code.clone(), name, if detail == xkbcat::display_name(cat, &x.code, &v.code, l) { String::new() } else { detail })
+                        })
+                        .collect()
+                })
+                .unwrap_or_default()
+        } else {
+            xkbcat::search(cat, &ui.get_kb_query(), l)
+                .into_iter()
+                .map(|x| {
+                    let name = xkbcat::layout_name(&x.code, &x.desc, l);
+                    let detail = if name == x.desc { x.code.clone() } else { format!("{} · {}", x.desc, x.code) };
+                    (x.code.clone(), String::new(), name, detail)
+                })
+                .collect()
+        }
+    });
+    DIALOG.with(|d| d.borrow_mut().1 = rows.iter().map(|r| (r.0.clone(), r.1.clone())).collect());
+    let items: Vec<KbChoice> = rows
+        .into_iter()
+        .map(|(layout, variant, name, detail)| KbChoice { layout: layout.into(), variant: variant.into(), name: name.into(), detail: detail.into() })
+        .collect();
+    ui.set_kb_choices(ModelRc::new(VecModel::from(items)));
+}
+
+fn show_preview(ui: &SettingsWindow, code: &str, variant: &str) {
+    ui.set_kb_preview_name(name_of(ui, code, variant).into());
+    let keys: Vec<KbKey> = xkbcat::key_labels(code, variant)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(row, base, shift)| KbKey { row: row as i32, base: base.into(), shift: shift.into() })
+        .collect();
+    ui.set_kb_keys(ModelRc::new(VecModel::from(keys)));
+    ui.set_kb_preview_open(true);
 }
 
 /// Physical key name for a typed character, so shortcuts recorded in the Russian or
@@ -86,14 +127,13 @@ fn key_from_text(text: &str) -> Option<&'static str> {
 }
 
 fn refresh(ui: &SettingsWindow, cfg: &InputConfig, sc: &Shortcuts) {
-    let layouts: Vec<LayoutItem> = cfg.layouts.iter().map(|c| LayoutItem { code: c.as_str().into(), name: name_of(c).into() }).collect();
-    ui.set_kb_layouts(ModelRc::new(VecModel::from(layouts)));
-    let catalog: Vec<LayoutItem> = CATALOG
+    let layouts: Vec<LayoutItem> = cfg
+        .layouts
         .iter()
-        .filter(|(c, _)| !cfg.layouts.iter().any(|l| l == c))
-        .map(|(c, n)| LayoutItem { code: (*c).into(), name: (*n).into() })
+        .zip(cfg.variants.iter())
+        .map(|(c, v)| LayoutItem { code: c.to_uppercase().into(), name: name_of(ui, c, v).into() })
         .collect();
-    ui.set_kb_catalog(ModelRc::new(VecModel::from(catalog)));
+    ui.set_kb_layouts(ModelRc::new(VecModel::from(layouts)));
     ui.set_kb_switch(SWITCH.iter().position(|m| *m == cfg.switch).unwrap_or(0) as i32);
     ui.set_kb_caps(CAPS.iter().position(|m| *m == cfg.caps).unwrap_or(0) as i32);
     let items: Vec<ShortcutItem> = sc
@@ -133,18 +173,91 @@ pub fn wire(ui: &SettingsWindow, root: &Path) {
             refresh(&ui, cfg, sc);
         }
     };
-    let add = Rc::new(std::cell::RefCell::new(String::new()));
     {
-        let add2 = add.clone();
-        let run = make(Box::new(move |_, cfg, _| {
-            let code = add2.borrow().clone();
-            if !code.is_empty() && cfg.layouts.len() < 4 && !cfg.layouts.contains(&code) {
+        let pick = Rc::new(std::cell::Cell::new(0usize));
+        let pick2 = pick.clone();
+        let run = make(Box::new(move |ui, cfg, _| {
+            let Some((code, variant)) = DIALOG.with(|d| d.borrow().1.get(pick2.get()).cloned()) else { return };
+            if cfg.layouts.len() < 4 && !cfg.layouts.iter().zip(&cfg.variants).any(|(a, b)| *a == code && *b == variant) {
                 cfg.layouts.push(code);
-                cfg.variants.push(String::new());
+                cfg.variants.push(variant);
+            }
+            ui.set_kb_dialog(0);
+        }));
+        ui.on_kb_add(move |i| {
+            pick.set(i.max(0) as usize);
+            run();
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_kb_search(move |_| {
+            if let Some(ui) = weak.upgrade() {
+                fill_dialog(&ui, &state.borrow().0);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_kb_open(move |i| {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some((code, _)) = DIALOG.with(|d| d.borrow().1.get(i.max(0) as usize).cloned()) else { return };
+            ui.set_kb_pick_name(name_of(&ui, &code, "").into());
+            DIALOG.with(|d| d.borrow_mut().0 = code);
+            ui.set_kb_selected(-1);
+            ui.set_kb_dialog(2);
+            fill_dialog(&ui, &state.borrow().0);
+            // A layout without variants can be added straight away.
+            if ui.get_kb_choices().row_count() == 1 {
+                ui.set_kb_selected(0);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_kb_back(move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_kb_dialog(1);
+                fill_dialog(&ui, &state.borrow().0);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_kb_preview_choice(move |i| {
+            let Some(ui) = weak.upgrade() else { return };
+            if let Some((code, variant)) = DIALOG.with(|d| d.borrow().1.get(i.max(0) as usize).cloned()) {
+                show_preview(&ui, &code, &variant);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_kb_preview(move |i| {
+            let Some(ui) = weak.upgrade() else { return };
+            let st = state.borrow();
+            if let (Some(c), Some(v)) = (st.0.layouts.get(i as usize), st.0.variants.get(i as usize)) {
+                show_preview(&ui, c, v);
+            }
+        });
+    }
+    {
+        let mv = Rc::new(std::cell::Cell::new((0usize, 0i32)));
+        let mv2 = mv.clone();
+        let run = make(Box::new(move |_, cfg, _| {
+            let (i, d) = mv2.get();
+            let j = i as i32 + d;
+            if j >= 0 && (j as usize) < cfg.layouts.len() && i < cfg.layouts.len() {
+                cfg.layouts.swap(i, j as usize);
+                cfg.variants.swap(i, j as usize);
             }
         }));
-        ui.on_kb_add_layout(move |code| {
-            *add.borrow_mut() = code.to_string();
+        ui.on_kb_move(move |i, d| {
+            mv.set((i.max(0) as usize, d));
             run();
         });
     }
