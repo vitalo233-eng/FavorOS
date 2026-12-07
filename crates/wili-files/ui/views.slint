@@ -1,0 +1,1500 @@
+// The 4 file views:
+// 0: IconsView (virtualized grid, group headers, 2-line elided labels, tag dots, Ctrl+Wheel zoom)
+// 1: ListView (virtualized rows, draggable column widths, clickable sort headers, RMB header chooser,
+//              Finder expandable folder triangles, alternating rows, group headers, search match highlight)
+// 2: ColumnsView (Finder Miller columns + auto-scrolling + right-hand Preview Pane with "More...")
+// 3: GalleryView (large centerpiece preview + bottom thumbnail filmstrip)
+import { Theme, Icons, Button, ButtonKind } from "@wili";
+import { Item, ColumnData, PreviewInfo, Kinds } from "types.slint";
+
+component TagDots inherits HorizontalLayout {
+    in property <color> tag1;
+    in property <color> tag2;
+    in property <color> tag3;
+    in property <int> count;
+    spacing: 3px;
+    alignment: center;
+    if count >= 1: Rectangle { width: 7px; height: 7px; border-radius: 4px; background: root.tag1; }
+    if count >= 2: Rectangle { width: 7px; height: 7px; border-radius: 4px; background: root.tag2; }
+    if count >= 3: Rectangle { width: 7px; height: 7px; border-radius: 4px; background: root.tag3; }
+}
+
+component GroupHeaderRow inherits Rectangle {
+    in property <string> title;
+    in property <int> count;
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 8px;
+        Text {
+            text: root.title;
+            font-size: 12px;
+            font-weight: 700;
+            color: Theme.text-dim;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            y: (parent.height - 18px) / 2;
+            height: 18px;
+            min-width: 22px;
+            border-radius: 9px;
+            background: Theme.surface-2;
+            HorizontalLayout {
+                padding-left: 6px;
+                padding-right: 6px;
+                Text {
+                    text: root.count;
+                    font-size: 11px;
+                    color: Theme.text-faint;
+                    vertical-alignment: center;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            height: 1px;
+            y: parent.height / 2;
+            background: Theme.border;
+        }
+    }
+}
+
+component HighlightedName inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> prefix;
+    in property <string> matched;
+    in property <string> suffix;
+    in property <color> text-color: Theme.text;
+    in property <length> font-sz: 13px;
+    in property <int> weight: 400;
+
+    spacing: 0px;
+    alignment: start;
+    if matched == "": Text {
+        text: root.name;
+        color: root.text-color;
+        font-size: root.font-sz;
+        font-weight: root.weight;
+        vertical-alignment: center;
+        overflow: elide;
+        horizontal-stretch: 1;
+    }
+    if matched != "": HorizontalLayout {
+        spacing: 0px;
+        if prefix != "": Text {
+            text: root.prefix;
+            color: root.text-color;
+            font-size: root.font-sz;
+            font-weight: root.weight;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            y: (parent.height - 20px) / 2;
+            height: 20px;
+            border-radius: 4px;
+            background: Theme.accent.transparentize(0.72);
+            HorizontalLayout {
+                padding-left: 2px;
+                padding-right: 2px;
+                Text {
+                    text: root.matched;
+                    color: Theme.accent;
+                    font-size: root.font-sz;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+            }
+        }
+        if suffix != "": Text {
+            text: root.suffix;
+            color: root.text-color;
+            font-size: root.font-sz;
+            font-weight: root.weight;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+// ---------- 0. Icons View (virtualized) ----------
+
+export component IconsView inherits Rectangle {
+    in property <[Item]> items;
+    in property <length> content-height;
+    in property <length> icon-size: 80px;
+    in property <bool> search-mode;
+    in property <bool> in-trash;
+    in property <bool> drag-active;
+    in property <string> drag-hover-target;
+
+    callback viewport-changed(length, length, length);
+    callback select(int, bool, bool); // idx, ctrl, shift
+    callback marquee-select(length, length, length, length, bool); // x1, y1, x2, y2, additive
+    callback activate(int);
+    callback middle-click(int);
+    callback context(int, length, length);
+    callback empty-clicked();
+    callback empty-context(length, length);
+    callback zoom-delta(int);
+    callback drag-start(int, length, length, bool, bool, bool); // idx, win-x, win-y, ctrl, shift, alt
+    callback drag-move(length, length, bool, bool, bool);
+    callback drag-hover-folder(string, string);
+    callback drag-drop-folder(string, bool, bool, bool);
+    callback drag-cancel();
+    callback spring-open-folder(string);
+
+    private property <bool> band-active: false;
+    private property <bool> band-additive: false;
+    private property <length> band-start-x;
+    private property <length> band-start-y;
+    private property <length> band-cur-x;
+    private property <length> band-cur-y;
+    private property <length> band-view-y;
+    private property <string> spring-folder;
+
+    spring-timer := Timer {
+        interval: 650ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            if root.drag-active && root.spring-folder != "" {
+                root.spring-open-folder(root.spring-folder);
+            }
+        }
+    }
+
+    // Auto-scroll near top/bottom edge during rubber-band marquee selection
+    autoscroll-timer := Timer {
+        interval: 28ms;
+        running: root.band-active;
+        triggered => {
+            if !root.band-active { return; }
+            if root.band-view-y < 36px && flick.content-y < 0px {
+                flick.content-y = min(0px, flick.content-y + 18px);
+                root.band-cur-y = max(0px, root.band-view-y - flick.content-y);
+                root.marquee-select(
+                    min(root.band-start-x, root.band-cur-x),
+                    min(root.band-start-y, root.band-cur-y),
+                    max(root.band-start-x, root.band-cur-x),
+                    max(root.band-start-y, root.band-cur-y),
+                    root.band-additive
+                );
+            } else if root.band-view-y > flick.height - 36px && -flick.content-y + flick.height < flick.content-height {
+                flick.content-y = max(-(flick.content-height - flick.height), flick.content-y - 18px);
+                root.band-cur-y = root.band-view-y - flick.content-y;
+                root.marquee-select(
+                    min(root.band-start-x, root.band-cur-x),
+                    min(root.band-start-y, root.band-cur-y),
+                    max(root.band-start-x, root.band-cur-x),
+                    max(root.band-start-y, root.band-cur-y),
+                    root.band-additive
+                );
+            }
+        }
+    }
+
+    flick := Flickable {
+        width: 100%;
+        height: 100%;
+        content-height: max(root.content-height, self.height);
+
+        changed content-y => {
+            root.viewport-changed(-self.content-y, self.height, self.width);
+        }
+        changed height => {
+            root.viewport-changed(-self.content-y, self.height, self.width);
+        }
+        changed width => {
+            root.viewport-changed(-self.content-y, self.height, self.width);
+        }
+
+        // Background empty-space rubber-band selection + Ctrl+Wheel zoom
+        bg-ta := TouchArea {
+            width: parent.width;
+            height: max(root.content-height, flick.height);
+            private property <bool> down-on-bg: false;
+            private property <bool> moved-band: false;
+            scroll-event(ev) => {
+                if ev.modifiers.control {
+                    if ev.delta-y > 0 { root.zoom-delta(8); }
+                    else if ev.delta-y < 0 { root.zoom-delta(-8); }
+                    return accept;
+                }
+                reject
+            }
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                    self.down-on-bg = true;
+                    self.moved-band = false;
+                    root.band-additive = e.modifiers.control;
+                    root.band-start-x = self.mouse-x;
+                    root.band-start-y = self.mouse-y;
+                    root.band-cur-x = self.mouse-x;
+                    root.band-cur-y = self.mouse-y;
+                    root.band-view-y = self.mouse-y + flick.content-y;
+                }
+                if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+                    if root.drag-active {
+                        spring-timer.stop();
+                        root.drag-drop-folder("", e.modifiers.control, e.modifiers.shift, e.modifiers.alt);
+                    } else if !self.moved-band {
+                        root.empty-clicked();
+                    }
+                    self.down-on-bg = false;
+                    self.moved-band = false;
+                    root.band-active = false;
+                }
+                if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                    root.empty-context(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                }
+            }
+            moved => {
+                if self.down-on-bg && self.pressed {
+                    root.band-cur-x = self.mouse-x;
+                    root.band-cur-y = self.mouse-y;
+                    root.band-view-y = self.mouse-y + flick.content-y;
+                    if abs(root.band-cur-x - root.band-start-x) > 5px || abs(root.band-cur-y - root.band-start-y) > 5px {
+                        self.moved-band = true;
+                        root.band-active = true;
+                        root.marquee-select(
+                            min(root.band-start-x, root.band-cur-x),
+                            min(root.band-start-y, root.band-cur-y),
+                            max(root.band-start-x, root.band-cur-x),
+                            max(root.band-start-y, root.band-cur-y),
+                            root.band-additive
+                        );
+                    }
+                }
+            }
+        }
+
+        for it in root.items: Rectangle {
+            x: it.vx;
+            y: it.vy;
+            width: it.vw;
+            height: it.vh;
+
+            if it.is-group: GroupHeaderRow {
+                width: 100%;
+                height: 100%;
+                title: it.group-title;
+                count: it.group-count;
+            }
+
+            if !it.is-group: Rectangle {
+                private property <bool> is-drop-target: root.drag-active && it.is-dir && root.drag-hover-target == it.path;
+                width: 100%;
+                height: 100%;
+                border-radius: Theme.radius-m;
+                background: is-drop-target ? Theme.accent.transparentize(0.75)
+                    : it.selected ? Theme.accent-soft : tile-ta.has-hover ? Theme.surface-hover : transparent;
+                border-width: is-drop-target ? 2px : (it.selected || it.focused) ? 1px : 0px;
+                border-color: is-drop-target ? Theme.accent
+                    : it.focused ? Theme.accent : Theme.accent.transparentize(0.35);
+                opacity: it.cut ? 0.48 : 1.0;
+                animate background { duration: Theme.fast; }
+
+                VerticalLayout {
+                    padding: 8px;
+                    spacing: 6px;
+                    alignment: start;
+
+                    // Thumbnail or crisp file-kind badge
+                    Rectangle {
+                        height: root.icon-size;
+                        if it.thumb.width > 0: Rectangle {
+                            width: root.icon-size;
+                            height: root.icon-size;
+                            border-radius: 8px;
+                            clip: true;
+                            background: Theme.surface-2;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            Image {
+                                width: 100%;
+                                height: 100%;
+                                source: it.thumb;
+                                image-fit: contain;
+                            }
+                        }
+                        if it.thumb.width == 0: Rectangle {
+                            width: root.icon-size * 0.78;
+                            height: root.icon-size * 0.78;
+                            border-radius: 14px;
+                            background: Kinds.tint(it.kind).transparentize(0.84);
+                            Image {
+                                source: Kinds.icon(it.kind);
+                                width: root.icon-size * 0.44;
+                                height: root.icon-size * 0.44;
+                                colorize: Kinds.tint(it.kind);
+                            }
+                        }
+                    }
+
+                    // 2-line elided filename
+                    Text {
+                        text: it.name;
+                        color: Theme.text;
+                        font-size: 12px;
+                        font-weight: it.selected ? 600 : 400;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                        max-lines: 2;
+                        overflow: elide;
+                    }
+
+                    if (root.search-mode || root.in-trash) && it.rel-path != "": Text {
+                        text: it.rel-path;
+                        color: Theme.text-faint;
+                        font-size: 10px;
+                        horizontal-alignment: center;
+                        overflow: elide;
+                    }
+
+                    if it.tag-count > 0: TagDots {
+                        tag1: it.tag1;
+                        tag2: it.tag2;
+                        tag3: it.tag3;
+                        count: it.tag-count;
+                    }
+                }
+
+                tile-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    private property <length> press-x;
+                    private property <length> press-y;
+                    private property <bool> drag-started: false;
+                    private property <bool> mod-ctrl: false;
+                    private property <bool> mod-shift: false;
+                    private property <bool> mod-alt: false;
+
+                    changed has-hover => {
+                        if root.drag-active && it.is-dir {
+                            if self.has-hover {
+                                root.drag-hover-folder(it.path, it.name);
+                                root.spring-folder = it.path;
+                                spring-timer.restart();
+                            } else if root.spring-folder == it.path {
+                                spring-timer.stop();
+                                root.spring-folder = "";
+                                root.drag-hover-folder("", "");
+                            }
+                        }
+                    }
+
+                    pointer-event(e) => {
+                        self.mod-ctrl = e.modifiers.control;
+                        self.mod-shift = e.modifiers.shift;
+                        self.mod-alt = e.modifiers.alt;
+                        if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                            self.press-x = self.mouse-x;
+                            self.press-y = self.mouse-y;
+                            self.drag-started = false;
+                        }
+                        if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+                            spring-timer.stop();
+                            if self.drag-started {
+                                self.drag-started = false;
+                                root.drag-drop-folder("", e.modifiers.control, e.modifiers.shift, e.modifiers.alt);
+                            } else if root.drag-active && it.is-dir {
+                                root.drag-drop-folder(it.path, e.modifiers.control, e.modifiers.shift, e.modifiers.alt);
+                            } else {
+                                root.select(it.index, e.modifiers.control, e.modifiers.shift);
+                            }
+                        }
+                        if e.kind == PointerEventKind.up && e.button == PointerEventButton.middle {
+                            root.middle-click(it.index);
+                        }
+                        if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                            root.context(it.index, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                        }
+                    }
+                    moved => {
+                        if self.pressed && !root.in-trash {
+                            let wx = self.absolute-position.x + self.mouse-x;
+                            let wy = self.absolute-position.y + self.mouse-y;
+                            if !self.drag-started && (abs(self.mouse-x - self.press-x) > 8px || abs(self.mouse-y - self.press-y) > 8px) {
+                                self.drag-started = true;
+                                root.drag-start(it.index, wx, wy, self.mod-ctrl, self.mod-shift, self.mod-alt);
+                            } else if self.drag-started {
+                                root.drag-move(wx, wy, self.mod-ctrl, self.mod-shift, self.mod-alt);
+                            }
+                        }
+                    }
+                    double-clicked => { root.activate(it.index); }
+                }
+            }
+        }
+
+        // Translucent rubber-band selection rectangle
+        if root.band-active: Rectangle {
+            x: min(root.band-start-x, root.band-cur-x);
+            y: min(root.band-start-y, root.band-cur-y);
+            width: abs(root.band-cur-x - root.band-start-x);
+            height: abs(root.band-cur-y - root.band-start-y);
+            border-radius: 4px;
+            background: Theme.accent.transparentize(0.84);
+            border-width: 1px;
+            border-color: Theme.accent;
+        }
+    }
+
+    public function scroll-to-top() {
+        flick.content-y = 0px;
+    }
+
+    public function scroll-to-y(target-y: length, item-h: length) {
+        if target-y < -flick.content-y {
+            flick.content-y = -max(0px, target-y - 12px);
+        } else if target-y + item-h > -flick.content-y + flick.height {
+            flick.content-y = -min(max(0px, flick.content-height - flick.height), target-y + item-h - flick.height + 12px);
+        }
+    }
+}
+
+// ---------- 1. List View (virtualized, resizable columns, tree disclosure, zebra) ----------
+
+component ColHeaderCell inherits Rectangle {
+    in property <string> title;
+    in property <bool> active;
+    in property <bool> descending;
+    in property <bool> right-align: false;
+    in property <bool> resizable: true;
+    in-out property <length> col-width;
+    in property <length> min-col-width: 64px;
+    in property <length> max-col-width: 320px;
+
+    callback clicked();
+    callback right-clicked(length, length);
+
+    height: 30px;
+
+    Text {
+        x: root.right-align ? 4px : 6px;
+        width: parent.width - 14px;
+        text: root.title + (root.active ? (root.descending ? " ↓" : " ↑") : "");
+        color: hta.has-hover || root.active ? Theme.text : Theme.text-faint;
+        font-size: 11px;
+        font-weight: 700;
+        vertical-alignment: center;
+        horizontal-alignment: root.right-align ? right : left;
+        overflow: elide;
+    }
+
+    hta := TouchArea {
+        x: 0;
+        width: parent.width - (root.resizable ? 6px : 0px);
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+                root.clicked();
+            }
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                root.right-clicked(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+
+    if root.resizable: Rectangle {
+        x: parent.width - 5px;
+        width: 5px;
+        Rectangle {
+            x: 2px;
+            y: 6px;
+            width: 1px;
+            height: parent.height - 12px;
+            background: rta.has-hover || rta.pressed ? Theme.accent : Theme.border;
+        }
+        rta := TouchArea {
+            mouse-cursor: col-resize;
+            private property <length> start-x;
+            private property <length> start-w;
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                    self.start-x = self.absolute-position.x + self.mouse-x;
+                    self.start-w = root.col-width;
+                }
+            }
+            moved => {
+                if self.pressed {
+                    root.col-width = clamp(
+                        self.start-w + (self.absolute-position.x + self.mouse-x - self.start-x),
+                        root.min-col-width,
+                        root.max-col-width
+                    );
+                }
+            }
+        }
+    }
+}
+
+export component ListViewPane inherits Rectangle {
+    in property <[Item]> items;
+    in property <length> content-height;
+    in property <int> sort-column; // 0=name, 1=size, 2=type, 3=modified, 4=created
+    in property <bool> sort-descending;
+    in property <bool> show-created;
+    in property <bool> show-perms;
+    in property <bool> show-owner;
+    in property <bool> search-mode;
+    in property <bool> in-trash;
+    in property <bool> drag-active;
+    in property <string> drag-hover-target;
+
+    in-out property <length> w-size: 88px;
+    in-out property <length> w-type: 120px;
+    in-out property <length> w-modified: 136px;
+    in-out property <length> w-created: 136px;
+    in-out property <length> w-perms: 96px;
+    in-out property <length> w-owner: 96px;
+
+    callback viewport-changed(length, length, length);
+    callback sort-by(int);
+    callback header-menu(length, length);
+    callback toggle-expand(int);
+    callback select(int, bool, bool);
+    callback marquee-select(length, length, length, length, bool);
+    callback activate(int);
+    callback middle-click(int);
+    callback context(int, length, length);
+    callback empty-clicked();
+    callback empty-context(length, length);
+    callback drag-start(int, length, length, bool, bool, bool);
+    callback drag-move(length, length, bool, bool, bool);
+    callback drag-hover-folder(string, string);
+    callback drag-drop-folder(string, bool, bool, bool);
+    callback spring-open-folder(string);
+
+    private property <bool> band-active: false;
+    private property <bool> band-additive: false;
+    private property <length> band-start-x;
+    private property <length> band-start-y;
+    private property <length> band-cur-x;
+    private property <length> band-cur-y;
+    private property <length> band-view-y;
+    private property <string> spring-folder;
+
+    list-spring := Timer {
+        interval: 650ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            if root.drag-active && root.spring-folder != "" {
+                root.spring-open-folder(root.spring-folder);
+            }
+        }
+    }
+
+    list-autoscroll := Timer {
+        interval: 28ms;
+        running: root.band-active;
+        triggered => {
+            if !root.band-active { return; }
+            if root.band-view-y < 32px && flick.content-y < 0px {
+                flick.content-y = min(0px, flick.content-y + 18px);
+                root.band-cur-y = max(0px, root.band-view-y - flick.content-y);
+                root.marquee-select(
+                    min(root.band-start-x, root.band-cur-x),
+                    min(root.band-start-y, root.band-cur-y),
+                    max(root.band-start-x, root.band-cur-x),
+                    max(root.band-start-y, root.band-cur-y),
+                    root.band-additive
+                );
+            } else if root.band-view-y > flick.height - 32px && -flick.content-y + flick.height < flick.content-height {
+                flick.content-y = max(-(flick.content-height - flick.height), flick.content-y - 18px);
+                root.band-cur-y = root.band-view-y - flick.content-y;
+                root.marquee-select(
+                    min(root.band-start-x, root.band-cur-x),
+                    min(root.band-start-y, root.band-cur-y),
+                    max(root.band-start-x, root.band-cur-x),
+                    max(root.band-start-y, root.band-cur-y),
+                    root.band-additive
+                );
+            }
+        }
+    }
+
+    VerticalLayout {
+        // Column header bar
+        Rectangle {
+            height: 30px;
+            background: Theme.surface;
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 6px;
+
+                ColHeaderCell {
+                    title: @tr("Name");
+                    horizontal-stretch: 1;
+                    resizable: false;
+                    active: root.sort-column == 0;
+                    descending: root.sort-descending;
+                    clicked => { root.sort-by(0); }
+                    right-clicked(x, y) => { root.header-menu(x, y); }
+                }
+                ColHeaderCell {
+                    title: @tr("Size");
+                    width: root.w-size;
+                    col-width <=> root.w-size;
+                    right-align: true;
+                    active: root.sort-column == 1;
+                    descending: root.sort-descending;
+                    clicked => { root.sort-by(1); }
+                    right-clicked(x, y) => { root.header-menu(x, y); }
+                }
+                ColHeaderCell {
+                    title: @tr("Type");
+                    width: root.w-type;
+                    col-width <=> root.w-type;
+                    active: root.sort-column == 2;
+                    descending: root.sort-descending;
+                    clicked => { root.sort-by(2); }
+                    right-clicked(x, y) => { root.header-menu(x, y); }
+                }
+                ColHeaderCell {
+                    title: root.in-trash ? @tr("Deleted") : @tr("Modified");
+                    width: root.w-modified;
+                    col-width <=> root.w-modified;
+                    active: root.sort-column == 3;
+                    descending: root.sort-descending;
+                    clicked => { root.sort-by(3); }
+                    right-clicked(x, y) => { root.header-menu(x, y); }
+                }
+                if root.show-created: ColHeaderCell {
+                    title: @tr("Created");
+                    width: root.w-created;
+                    col-width <=> root.w-created;
+                    active: root.sort-column == 4;
+                    descending: root.sort-descending;
+                    clicked => { root.sort-by(4); }
+                    right-clicked(x, y) => { root.header-menu(x, y); }
+                }
+                if root.show-perms: ColHeaderCell {
+                    title: @tr("Permissions");
+                    width: root.w-perms;
+                    col-width <=> root.w-perms;
+                    active: false;
+                    right-clicked(x, y) => { root.header-menu(x, y); }
+                }
+                if root.show-owner: ColHeaderCell {
+                    title: @tr("Owner");
+                    width: root.w-owner;
+                    col-width <=> root.w-owner;
+                    active: false;
+                    right-clicked(x, y) => { root.header-menu(x, y); }
+                }
+            }
+            Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+        }
+
+        // Virtualized row viewport
+        flick := Flickable {
+            vertical-stretch: 1;
+            content-height: max(root.content-height, self.height);
+
+            changed content-y => {
+                root.viewport-changed(-self.content-y, self.height, self.width);
+            }
+            changed height => {
+                root.viewport-changed(-self.content-y, self.height, self.width);
+            }
+            changed width => {
+                root.viewport-changed(-self.content-y, self.height, self.width);
+            }
+
+            lbg-ta := TouchArea {
+                width: parent.width;
+                height: max(root.content-height, flick.height);
+                private property <bool> down-on-bg: false;
+                private property <bool> moved-band: false;
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                        self.down-on-bg = true;
+                        self.moved-band = false;
+                        root.band-additive = e.modifiers.control;
+                        root.band-start-x = self.mouse-x;
+                        root.band-start-y = self.mouse-y;
+                        root.band-cur-x = self.mouse-x;
+                        root.band-cur-y = self.mouse-y;
+                        root.band-view-y = self.mouse-y + flick.content-y;
+                    }
+                    if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+                        if root.drag-active {
+                            list-spring.stop();
+                            root.drag-drop-folder("", e.modifiers.control, e.modifiers.shift, e.modifiers.alt);
+                        } else if !self.moved-band {
+                            root.empty-clicked();
+                        }
+                        self.down-on-bg = false;
+                        self.moved-band = false;
+                        root.band-active = false;
+                    }
+                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                        root.empty-context(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                    }
+                }
+                moved => {
+                    if self.down-on-bg && self.pressed {
+                        root.band-cur-x = self.mouse-x;
+                        root.band-cur-y = self.mouse-y;
+                        root.band-view-y = self.mouse-y + flick.content-y;
+                        if abs(root.band-cur-x - root.band-start-x) > 5px || abs(root.band-cur-y - root.band-start-y) > 5px {
+                            self.moved-band = true;
+                            root.band-active = true;
+                            root.marquee-select(
+                                min(root.band-start-x, root.band-cur-x),
+                                min(root.band-start-y, root.band-cur-y),
+                                max(root.band-start-x, root.band-cur-x),
+                                max(root.band-start-y, root.band-cur-y),
+                                root.band-additive
+                            );
+                        }
+                    }
+                }
+            }
+
+            for it in root.items: Rectangle {
+                x: 6px;
+                y: it.vy;
+                width: parent.width - 12px;
+                height: it.vh;
+
+                if it.is-group: GroupHeaderRow {
+                    width: 100%;
+                    height: 100%;
+                    title: it.group-title;
+                    count: it.group-count;
+                }
+
+                if !it.is-group: Rectangle {
+                    private property <bool> is-drop-target: root.drag-active && it.is-dir && root.drag-hover-target == it.path;
+                    width: 100%;
+                    height: 100%;
+                    border-radius: 7px;
+                    background: is-drop-target ? Theme.accent.transparentize(0.75)
+                        : it.selected ? Theme.accent-soft
+                        : rta.has-hover ? Theme.surface-hover
+                        : it.odd ? (Theme.dark ? #FFFFFF06 : #0F172A06)
+                        : transparent;
+                    border-width: is-drop-target ? 2px : it.focused ? 1px : 0px;
+                    border-color: Theme.accent;
+                    opacity: it.cut ? 0.48 : 1.0;
+
+                    rta := TouchArea {
+                        mouse-cursor: pointer;
+                        private property <length> press-x;
+                        private property <length> press-y;
+                        private property <bool> drag-started: false;
+                        private property <bool> mod-ctrl: false;
+                        private property <bool> mod-shift: false;
+                        private property <bool> mod-alt: false;
+
+                        changed has-hover => {
+                            if root.drag-active && it.is-dir {
+                                if self.has-hover {
+                                    root.drag-hover-folder(it.path, it.name);
+                                    root.spring-folder = it.path;
+                                    list-spring.restart();
+                                } else if root.spring-folder == it.path {
+                                    list-spring.stop();
+                                    root.spring-folder = "";
+                                    root.drag-hover-folder("", "");
+                                }
+                            }
+                        }
+
+                        pointer-event(e) => {
+                            self.mod-ctrl = e.modifiers.control;
+                            self.mod-shift = e.modifiers.shift;
+                            self.mod-alt = e.modifiers.alt;
+                            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                                self.press-x = self.mouse-x;
+                                self.press-y = self.mouse-y;
+                                self.drag-started = false;
+                            }
+                            if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+                                list-spring.stop();
+                                if self.drag-started {
+                                    self.drag-started = false;
+                                    root.drag-drop-folder("", e.modifiers.control, e.modifiers.shift, e.modifiers.alt);
+                                } else if root.drag-active && it.is-dir {
+                                    root.drag-drop-folder(it.path, e.modifiers.control, e.modifiers.shift, e.modifiers.alt);
+                                } else {
+                                    root.select(it.index, e.modifiers.control, e.modifiers.shift);
+                                }
+                            }
+                            if e.kind == PointerEventKind.up && e.button == PointerEventButton.middle {
+                                root.middle-click(it.index);
+                            }
+                            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                                root.context(it.index, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                            }
+                        }
+                        moved => {
+                            if self.pressed && !root.in-trash {
+                                let wx = self.absolute-position.x + self.mouse-x;
+                                let wy = self.absolute-position.y + self.mouse-y;
+                                if !self.drag-started && (abs(self.mouse-x - self.press-x) > 8px || abs(self.mouse-y - self.press-y) > 8px) {
+                                    self.drag-started = true;
+                                    root.drag-start(it.index, wx, wy, self.mod-ctrl, self.mod-shift, self.mod-alt);
+                                } else if self.drag-started {
+                                    root.drag-move(wx, wy, self.mod-ctrl, self.mod-shift, self.mod-alt);
+                                }
+                            }
+                        }
+                        double-clicked => { root.activate(it.index); }
+                    }
+
+                    HorizontalLayout {
+                        padding-left: 6px + it.depth * 18px;
+                        padding-right: 10px;
+                        spacing: 6px;
+
+                        // Disclosure triangle for folders (Finder tree style)
+                        if !root.search-mode: VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 0;
+                            Rectangle {
+                                width: 18px;
+                                height: 18px;
+                                border-radius: 4px;
+                                background: it.is-dir && tri-ta.has-hover ? Theme.surface-press : transparent;
+                                if it.is-dir: Image {
+                                    source: it.expanded ? Icons.chevron-down : Icons.chevron-right;
+                                    width: 12px;
+                                    height: 12px;
+                                    colorize: Theme.text-dim;
+                                }
+                                tri-ta := TouchArea {
+                                    enabled: it.is-dir;
+                                    mouse-cursor: pointer;
+                                    clicked => { root.toggle-expand(it.index); }
+                                }
+                            }
+                        }
+
+                        // Small thumbnail or icon
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 0;
+                            if it.thumb.width > 0: Rectangle {
+                                width: 22px;
+                                height: 22px;
+                                border-radius: 4px;
+                                clip: true;
+                                Image { source: it.thumb; width: 22px; height: 22px; image-fit: cover; }
+                            }
+                            if it.thumb.width == 0: Image {
+                                source: Kinds.icon(it.kind);
+                                width: 18px;
+                                height: 18px;
+                                colorize: Kinds.tint(it.kind);
+                            }
+                        }
+
+                        // Name + optional search relative path + tag dots
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            spacing: 1px;
+                            HorizontalLayout {
+                                spacing: 6px;
+                                HighlightedName {
+                                    horizontal-stretch: 1;
+                                    name: it.name;
+                                    prefix: it.match-prefix;
+                                    matched: it.match-part;
+                                    suffix: it.match-suffix;
+                                    weight: it.selected ? 600 : 400;
+                                }
+                                if it.tag-count > 0: VerticalLayout {
+                                    alignment: center;
+                                    horizontal-stretch: 0;
+                                    TagDots { tag1: it.tag1; tag2: it.tag2; tag3: it.tag3; count: it.tag-count; }
+                                }
+                            }
+                            if (root.search-mode || root.in-trash) && it.rel-path != "": Text {
+                                text: it.rel-path;
+                                color: Theme.text-faint;
+                                font-size: 11px;
+                                overflow: elide;
+                            }
+                        }
+
+                        Text {
+                            text: it.size-text;
+                            color: Theme.text-dim;
+                            font-size: 12px;
+                            width: root.w-size;
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: Kinds.name(it.kind);
+                            color: Theme.text-dim;
+                            font-size: 12px;
+                            width: root.w-type;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: it.modified;
+                            color: Theme.text-dim;
+                            font-size: 12px;
+                            width: root.w-modified;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        if root.show-created: Text {
+                            text: it.created;
+                            color: Theme.text-dim;
+                            font-size: 12px;
+                            width: root.w-created;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        if root.show-perms: Text {
+                            text: it.perms;
+                            color: Theme.text-dim;
+                            font-size: 11px;
+                            font-family: "monospace";
+                            width: root.w-perms;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        if root.show-owner: Text {
+                            text: it.owner;
+                            color: Theme.text-dim;
+                            font-size: 12px;
+                            width: root.w-owner;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                }
+            }
+
+            // Translucent rubber-band selection rectangle
+            if root.band-active: Rectangle {
+                x: min(root.band-start-x, root.band-cur-x);
+                y: min(root.band-start-y, root.band-cur-y);
+                width: abs(root.band-cur-x - root.band-start-x);
+                height: abs(root.band-cur-y - root.band-start-y);
+                border-radius: 4px;
+                background: Theme.accent.transparentize(0.84);
+                border-width: 1px;
+                border-color: Theme.accent;
+            }
+        }
+    }
+
+    public function scroll-to-top() {
+        flick.content-y = 0px;
+    }
+
+    public function scroll-to-y(target-y: length, item-h: length) {
+        if target-y < -flick.content-y {
+            flick.content-y = -max(0px, target-y - 8px);
+        } else if target-y + item-h > -flick.content-y + flick.height {
+            flick.content-y = -min(max(0px, flick.content-height - flick.height), target-y + item-h - flick.height + 8px);
+        }
+    }
+}
+
+// ---------- 2. Columns View (Finder Miller Columns + Preview Pane) ----------
+
+export component ColumnsView inherits Rectangle {
+    in property <[ColumnData]> columns;
+    in property <PreviewInfo> preview;
+    in property <length> target-scroll-x;
+
+    callback select-column-item(int, int);
+    callback activate-column-item(int, int);
+    callback middle-column-item(int, int);
+    callback open-preview();
+    callback more-preview();
+
+    changed target-scroll-x => {
+        hflick.content-x = -max(0px, min(root.target-scroll-x, max(0px, hflick.content-width - hflick.width)));
+    }
+
+    hflick := Flickable {
+        width: 100%;
+        height: 100%;
+        content-width: root.columns.length * 232px + (root.preview.has-item ? 310px : 0px);
+        content-height: self.height;
+
+        HorizontalLayout {
+            height: 100%;
+            spacing: 0px;
+            alignment: start;
+
+            for col[ci] in root.columns: Rectangle {
+                width: 232px;
+                height: 100%;
+                background: ci == root.columns.length - 1 ? Theme.window-bg : Theme.surface;
+
+                VerticalLayout {
+                    // Column header
+                    Rectangle {
+                        height: 30px;
+                        background: Theme.surface;
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 10px;
+                            Text {
+                                text: col.title;
+                                font-size: 11px;
+                                font-weight: 700;
+                                color: Theme.text-faint;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+                        Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+                    }
+
+                    Flickable {
+                        vertical-stretch: 1;
+                        content-height: col.items.length * 32px + 12px;
+                        VerticalLayout {
+                            width: parent.width;
+                            padding: 6px;
+                            spacing: 2px;
+                            alignment: start;
+                            for ci-item[ii] in col.items: Rectangle {
+                                height: 30px;
+                                border-radius: 7px;
+                                background: ci-item.selected
+                                    ? (ci == root.columns.length - 1 ? Theme.accent : Theme.accent-soft)
+                                    : cta.has-hover ? Theme.surface-hover : transparent;
+
+                                HorizontalLayout {
+                                    padding-left: 8px;
+                                    padding-right: 8px;
+                                    spacing: 8px;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        horizontal-stretch: 0;
+                                        Image {
+                                            source: Kinds.icon(ci-item.kind);
+                                            width: 16px;
+                                            height: 16px;
+                                            colorize: ci-item.selected && ci == root.columns.length - 1
+                                                ? Theme.text-on-accent
+                                                : Kinds.tint(ci-item.kind);
+                                        }
+                                    }
+                                    Text {
+                                        text: ci-item.name;
+                                        font-size: 13px;
+                                        font-weight: ci-item.selected ? 600 : 400;
+                                        color: ci-item.selected && ci == root.columns.length - 1
+                                            ? Theme.text-on-accent
+                                            : Theme.text;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                        horizontal-stretch: 1;
+                                    }
+                                    if ci-item.tag-count > 0: VerticalLayout {
+                                        alignment: center;
+                                        horizontal-stretch: 0;
+                                        TagDots { tag1: ci-item.tag1; tag2: ci-item.tag2; tag3: transparent; count: min(ci-item.tag-count, 2); }
+                                    }
+                                    if ci-item.is-dir: VerticalLayout {
+                                        alignment: center;
+                                        horizontal-stretch: 0;
+                                        Image {
+                                            source: Icons.chevron-right;
+                                            width: 12px;
+                                            height: 12px;
+                                            colorize: ci-item.selected && ci == root.columns.length - 1
+                                                ? Theme.text-on-accent
+                                                : Theme.text-faint;
+                                        }
+                                    }
+                                }
+
+                                cta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    pointer-event(e) => {
+                                        if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+                                            root.select-column-item(ci, ii);
+                                        }
+                                        if e.kind == PointerEventKind.up && e.button == PointerEventButton.middle {
+                                            root.middle-column-item(ci, ii);
+                                        }
+                                    }
+                                    double-clicked => { root.activate-column-item(ci, ii); }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Right column divider
+                Rectangle {
+                    x: parent.width - 1px;
+                    width: 1px;
+                    background: Theme.border;
+                }
+            }
+
+            // Right-hand Finder Preview Pane
+            if root.preview.has-item: Rectangle {
+                width: 310px;
+                height: 100%;
+                background: Theme.window-bg;
+
+                Flickable {
+                    content-height: prev-col.preferred-height + 24px;
+                    prev-col := VerticalLayout {
+                        width: parent.width;
+                        padding: 18px;
+                        spacing: 12px;
+                        alignment: start;
+
+                        // Large thumbnail / icon card
+                        Rectangle {
+                            height: 170px;
+                            border-radius: Theme.radius-m;
+                            background: Theme.surface;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            clip: true;
+
+                            if root.preview.thumb.width > 0: Image {
+                                width: parent.width - 16px;
+                                height: parent.height - 16px;
+                                source: root.preview.thumb;
+                                image-fit: contain;
+                            }
+                            if root.preview.thumb.width == 0: Rectangle {
+                                width: 76px;
+                                height: 76px;
+                                border-radius: 20px;
+                                background: Kinds.tint(root.preview.kind).transparentize(0.84);
+                                Image {
+                                    source: Kinds.icon(root.preview.kind);
+                                    width: 40px;
+                                    height: 40px;
+                                    colorize: Kinds.tint(root.preview.kind);
+                                }
+                            }
+                        }
+
+                        // File title & subtitle
+                        VerticalLayout {
+                            spacing: 3px;
+                            Text {
+                                text: root.preview.name;
+                                font-size: 16px;
+                                font-weight: 700;
+                                color: Theme.text;
+                                wrap: word-wrap;
+                                max-lines: 2;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: Kinds.name(root.preview.kind) + (root.preview.size-text != "" ? "  ·  " + root.preview.size-text : "");
+                                font-size: 12px;
+                                color: Theme.text-dim;
+                            }
+                        }
+
+                        if root.preview.tag-count > 0: HorizontalLayout {
+                            alignment: start;
+                            TagDots {
+                                tag1: root.preview.tag1;
+                                tag2: root.preview.tag2;
+                                tag3: root.preview.tag3;
+                                count: root.preview.tag-count;
+                            }
+                        }
+
+                        Rectangle { height: 1px; background: Theme.border; }
+
+                        // Metadata rows
+                        VerticalLayout {
+                            spacing: 6px;
+                            HorizontalLayout {
+                                Text { text: @tr("Modified"); color: Theme.text-faint; font-size: 12px; width: 92px; }
+                                Text { text: root.preview.modified; color: Theme.text; font-size: 12px; horizontal-stretch: 1; horizontal-alignment: right; overflow: elide; }
+                            }
+                            if root.preview.created != "": HorizontalLayout {
+                                Text { text: @tr("Created"); color: Theme.text-faint; font-size: 12px; width: 92px; }
+                                Text { text: root.preview.created; color: Theme.text; font-size: 12px; horizontal-stretch: 1; horizontal-alignment: right; overflow: elide; }
+                            }
+                            if root.preview.perms != "": HorizontalLayout {
+                                Text { text: @tr("Permissions"); color: Theme.text-faint; font-size: 12px; width: 92px; }
+                                Text { text: root.preview.perms; color: Theme.text; font-size: 11px; font-family: "monospace"; horizontal-stretch: 1; horizontal-alignment: right; }
+                            }
+                            if root.preview.owner != "": HorizontalLayout {
+                                Text { text: @tr("Owner"); color: Theme.text-faint; font-size: 12px; width: 92px; }
+                                Text { text: root.preview.owner; color: Theme.text; font-size: 12px; horizontal-stretch: 1; horizontal-alignment: right; }
+                            }
+                        }
+
+                        // Action buttons ("Open" + "More...")
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Button {
+                                text: @tr("Open");
+                                kind: ButtonKind.primary;
+                                horizontal-stretch: 1;
+                                clicked => { root.open-preview(); }
+                            }
+                            Button {
+                                text: @tr("More…");
+                                kind: ButtonKind.secondary;
+                                clicked => { root.more-preview(); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------- 3. Gallery View (large centerpiece preview + bottom thumbnail filmstrip) ----------
+
+export component GalleryView inherits Rectangle {
+    in property <[Item]> filmstrip;
+    in property <PreviewInfo> preview;
+    in property <int> selected-film-index;
+
+    callback select-film(int);
+    callback activate-film(int);
+    callback middle-film(int);
+    callback open-preview();
+    callback more-preview();
+
+    changed selected-film-index => {
+        if root.selected-film-index >= 0 {
+            film-flick.content-x = -clamp(
+                root.selected-film-index * 94px - film-flick.width / 2 + 47px,
+                0px,
+                max(0px, film-flick.content-width - film-flick.width)
+            );
+        }
+    }
+
+    VerticalLayout {
+        // Large preview stage
+        Rectangle {
+            vertical-stretch: 1;
+            background: Theme.window-bg;
+
+            if root.preview.has-item: HorizontalLayout {
+                padding: 20px;
+                spacing: 20px;
+
+                // Center preview canvas
+                Rectangle {
+                    horizontal-stretch: 1;
+                    border-radius: Theme.radius-l;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    clip: true;
+
+                    // Text/code snippet preview
+                    if root.preview.text-snippet != "" && (root.preview.kind == "text" || root.preview.kind == "code"): Flickable {
+                        width: parent.width - 32px;
+                        height: parent.height - 32px;
+                        x: 16px;
+                        y: 16px;
+                        content-height: snippet-txt.preferred-height + 16px;
+                        snippet-txt := Text {
+                            width: parent.width;
+                            text: root.preview.text-snippet;
+                            color: Theme.text;
+                            font-family: "monospace";
+                            font-size: 12px;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    // Image / PDF / video thumbnail preview
+                    if !(root.preview.text-snippet != "" && (root.preview.kind == "text" || root.preview.kind == "code")) && root.preview.thumb.width > 0: Image {
+                        width: parent.width - 28px;
+                        height: parent.height - 28px;
+                        source: root.preview.thumb;
+                        image-fit: contain;
+                    }
+
+                    // Crisp large icon card fallback
+                    if !(root.preview.text-snippet != "" && (root.preview.kind == "text" || root.preview.kind == "code")) && root.preview.thumb.width == 0: Rectangle {
+                        width: 112px;
+                        height: 112px;
+                        border-radius: 28px;
+                        background: Kinds.tint(root.preview.kind).transparentize(0.84);
+                        Image {
+                            source: Kinds.icon(root.preview.kind);
+                            width: 58px;
+                            height: 58px;
+                            colorize: Kinds.tint(root.preview.kind);
+                        }
+                    }
+                }
+
+                // Side info rail
+                Rectangle {
+                    width: 240px;
+                    border-radius: Theme.radius-l;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 10px;
+                        alignment: start;
+
+                        Text {
+                            text: root.preview.name;
+                            font-size: 15px;
+                            font-weight: 700;
+                            color: Theme.text;
+                            wrap: word-wrap;
+                            max-lines: 3;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: Kinds.name(root.preview.kind);
+                            font-size: 12px;
+                            color: Theme.text-dim;
+                        }
+                        if root.preview.tag-count > 0: HorizontalLayout {
+                            alignment: start;
+                            TagDots {
+                                tag1: root.preview.tag1;
+                                tag2: root.preview.tag2;
+                                tag3: root.preview.tag3;
+                                count: root.preview.tag-count;
+                            }
+                        }
+
+                        Rectangle { height: 1px; background: Theme.border; }
+
+                        if root.preview.size-text != "": HorizontalLayout {
+                            Text { text: @tr("Size"); color: Theme.text-faint; font-size: 12px; width: 82px; }
+                            Text { text: root.preview.size-text; color: Theme.text; font-size: 12px; horizontal-stretch: 1; horizontal-alignment: right; }
+                        }
+                        HorizontalLayout {
+                            Text { text: @tr("Modified"); color: Theme.text-faint; font-size: 12px; width: 82px; }
+                            Text { text: root.preview.modified; color: Theme.text; font-size: 12px; horizontal-stretch: 1; horizontal-alignment: right; overflow: elide; }
+                        }
+                        if root.preview.perms != "": HorizontalLayout {
+                            Text { text: @tr("Permissions"); color: Theme.text-faint; font-size: 12px; width: 82px; }
+                            Text { text: root.preview.perms; color: Theme.text; font-size: 11px; font-family: "monospace"; horizontal-stretch: 1; horizontal-alignment: right; }
+                        }
+
+                        Rectangle { vertical-stretch: 1; }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Button {
+                                text: @tr("Open");
+                                kind: ButtonKind.primary;
+                                horizontal-stretch: 1;
+                                clicked => { root.open-preview(); }
+                            }
+                            Button {
+                                text: @tr("More…");
+                                kind: ButtonKind.secondary;
+                                clicked => { root.more-preview(); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Bottom thumbnail filmstrip
+        Rectangle {
+            height: 112px;
+            background: Theme.surface;
+            Rectangle { y: 0; height: 1px; background: Theme.border; }
+
+            film-flick := Flickable {
+                x: 0;
+                y: 1px;
+                width: parent.width;
+                height: parent.height - 1px;
+                content-width: max(self.width, root.filmstrip.length * 94px + 20px);
+                content-height: self.height;
+
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    padding-top: 8px;
+                    padding-bottom: 8px;
+                    spacing: 8px;
+                    alignment: start;
+
+                    for it[fi] in root.filmstrip: Rectangle {
+                        width: 86px;
+                        height: 94px;
+                        border-radius: 10px;
+                        background: it.selected ? Theme.accent-soft : fta.has-hover ? Theme.surface-hover : transparent;
+                        border-width: it.selected ? 2px : 1px;
+                        border-color: it.selected ? Theme.accent : transparent;
+                        animate background { duration: Theme.fast; }
+
+                        VerticalLayout {
+                            padding: 6px;
+                            spacing: 4px;
+                            alignment: center;
+                            Rectangle {
+                                width: 60px;
+                                height: 56px;
+                                border-radius: 7px;
+                                clip: true;
+                                background: it.thumb.width > 0 ? Theme.surface-2 : Kinds.tint(it.kind).transparentize(0.84);
+                                if it.thumb.width > 0: Image {
+                                    width: 100%;
+                                    height: 100%;
+                                    source: it.thumb;
+                                    image-fit: cover;
+                                }
+                                if it.thumb.width == 0: Image {
+                                    source: Kinds.icon(it.kind);
+                                    width: 26px;
+                                    height: 26px;
+                                    colorize: Kinds.tint(it.kind);
+                                }
+                            }
+                            Text {
+                                text: it.name;
+                                font-size: 11px;
+                                font-weight: it.selected ? 600 : 400;
+                                color: Theme.text;
+                                horizontal-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+
+                        fta := TouchArea {
+                            mouse-cursor: pointer;
+                            pointer-event(e) => {
+                                if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+                                    root.select-film(it.index);
+                                }
+                                if e.kind == PointerEventKind.up && e.button == PointerEventButton.middle {
+                                    root.middle-film(it.index);
+                                }
+                            }
+                            double-clicked => { root.activate-film(it.index); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
