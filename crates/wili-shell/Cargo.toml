@@ -12,6 +12,7 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 wili-ui.workspace = true
 libc.workspace = true
 wili-config.workspace = true
+wili-install = { path = "../wili-install" }
 
 [build-dependencies]
 slint-build.workspace = true

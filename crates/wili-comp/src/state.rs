@@ -561,6 +561,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         let system_dir = state.wm.config_root().join("system");
         register_config_inotify_watcher(&handle, system_dir);
         state.start_shell_services();
+        state.apply_startup_lock_policy();
         state
     }
 
@@ -640,7 +641,12 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         let single_pixel_buffer_state = SinglePixelBufferState::new::<Self>(&dh);
         let fifo_manager_state = FifoManagerState::new::<Self>(&dh);
         let commit_timing_manager_state = CommitTimingManagerState::new::<Self>(&dh);
-        let idle = IdleState::new(&dh, &handle, wm.settings.session.screen_off_min);
+        let idle = IdleState::new(
+            &dh,
+            &handle,
+            wm.settings.session.screen_off_min,
+            wm.settings.session.lock_after_min,
+        );
         let session_lock = SessionLock::new::<BackendData>(&dh);
         let foreign_toplevels = ForeignToplevelState::new::<BackendData>(&dh);
         let screencopy = ScreencopyState::new::<BackendData>(&dh);
@@ -789,10 +795,30 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         !matches!(self.frame_stats.backend(), BackendKind::Pixman)
     }
 
+    /// True when locked either by an external `ext-session-lock-v1` client or the built-in lock screen.
+    #[inline]
+    pub fn is_session_locked(&self) -> bool {
+        self.session_lock.is_locked() || self.builtin_shell.is_locked()
+    }
+
+    /// Applies the startup login policy (`Settings.session.auto_login`):
+    /// enters the desktop immediately when auto-login is enabled or no password is set,
+    /// otherwise locks the session on startup as the login screen.
+    pub fn apply_startup_lock_policy(&mut self) -> bool {
+        if self.builtin_shell.is_enabled()
+            && wili_shell::lock::should_lock_on_startup(&self.wm.settings, self.wm.config_root())
+        {
+            self.lock_builtin_session();
+            true
+        } else {
+            false
+        }
+    }
+
     /// True while a maximized or fullscreen window completely covers `output`'s background
     /// (excluding overview, session lock, and workspace slide transitions).
     pub fn is_output_background_occluded(&self, output: &Output) -> bool {
-        if self.session_lock.is_locked()
+        if self.is_session_locked()
             || self.show_window_preview
             || self.builtin_shell.is_overview_visible()
             || self.wm.workspaces.is_animating()
@@ -842,7 +868,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
     /// Sync the wallpaper lock/overview target (`1.0` when locked or in overview, `0.0` otherwise).
     pub fn sync_wallpaper_lock_target(&mut self) {
-        let lock_active = self.session_lock.is_locked()
+        let lock_active = self.is_session_locked()
             || self.show_window_preview
             || self.builtin_shell.is_overview_open();
         let now: Duration = self.clock.now().into();
@@ -856,7 +882,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         match output {
             Some(ref out) => self.advance_animations_for_output(now, out),
             None => {
-                let lock_active = self.session_lock.is_locked()
+                let lock_active = self.is_session_locked()
                     || self.show_window_preview
                     || self.builtin_shell.is_overview_open();
                 self.background.set_lock_active(lock_active, now);
@@ -871,7 +897,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
     }
 
     pub fn advance_animations_for_output(&mut self, now: Duration, output: &Output) -> bool {
-        let lock_active = self.session_lock.is_locked()
+        let lock_active = self.is_session_locked()
             || self.show_window_preview
             || self.builtin_shell.is_overview_open();
         self.background.set_lock_active(lock_active, now);
@@ -916,6 +942,12 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             let handle = self.handle.clone();
             self.idle
                 .set_screen_off_minutes(self.wm.settings.session.screen_off_min, &handle);
+        }
+        if self.wm.settings.session.lock_after_min != self.idle.lock_after_minutes() {
+            let handle = self.handle.clone();
+            let locked = self.is_session_locked();
+            self.idle
+                .set_lock_after_minutes(self.wm.settings.session.lock_after_min, &handle, locked);
         }
         if changes.pointer {
             let pointer_cfg = self.wm.settings.pointer.clone();

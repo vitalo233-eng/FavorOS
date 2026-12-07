@@ -193,6 +193,10 @@ struct Harness {
 
 impl Harness {
     fn new(name: &str) -> Self {
+        Self::new_with_size(name, PHYS_W, PHYS_H)
+    }
+
+    fn new_with_size(name: &str, phys_w: i32, phys_h: i32) -> Self {
         let tmp_root = std::env::temp_dir().join(format!(
             "wili-comp-ctrl-test-{name}-{}",
             std::process::id()
@@ -212,7 +216,7 @@ impl Harness {
         state.wm.settings.appearance.animations = false;
 
         let mode = OutputMode {
-            size: (PHYS_W, PHYS_H).into(),
+            size: (phys_w, phys_h).into(),
             refresh: 60_000,
         };
         let output = Output::new(
@@ -240,14 +244,14 @@ impl Harness {
             enabled: true,
             primary: true,
             current: Some(DisplayMode {
-                width: PHYS_W as u32,
-                height: PHYS_H as u32,
+                width: phys_w as u32,
+                height: phys_h as u32,
                 refresh_mhz: 60_000,
                 preferred: true,
             }),
             modes: vec![DisplayMode {
-                width: PHYS_W as u32,
-                height: PHYS_H as u32,
+                width: phys_w as u32,
+                height: phys_h as u32,
                 refresh_mhz: 60_000,
                 preferred: true,
             }],
@@ -259,7 +263,7 @@ impl Harness {
             vrr: false,
         });
         state
-            .enable_headless_shell(PHYS_W as u32, 1.0)
+            .enable_headless_shell(phys_w as u32, 1.0)
             .expect("enable headless shell");
         state.on_shell_settings_changed();
 
@@ -382,7 +386,8 @@ fn popovers_open_close_on_outside_click_and_escape() {
     h.render_frame();
 
     // Click top-right indicators to open ControlCenter.
-    h.click(PHYS_W as f64 - 40.0, 17.0);
+    let ctrl_rect = h.state.builtin_shell.top_bar().unwrap().control_button_rect();
+    h.click((ctrl_rect.x + ctrl_rect.w * 0.5) as f64, 17.0);
     assert!(h.state.builtin_shell.is_control_center_open());
     assert!(!h.state.builtin_shell.is_calendar_open());
 
@@ -470,4 +475,94 @@ fn notifications_show_banners_populate_history_and_respect_dnd() {
     h.click(bn_x, bn_y);
     assert!(!h.state.builtin_shell.has_visible_banners());
     let _ = Duration::from_secs(1);
+}
+
+#[test]
+fn topbar_1600_clock_and_control_hit_testing_and_missing_adapter_tiles() {
+    let mut h = Harness::new_with_size("topbar-1600", 1600, 1000);
+
+    // Typical VM without Wi-Fi / Bluetooth adapters, connected over Ethernet.
+    let st = SystemStatus {
+        has_wifi: false,
+        has_bt: false,
+        ethernet_connected: true,
+        ethernet_name: "eth0".to_string(),
+        ..Default::default()
+    };
+    h.state.apply_shell_system_status(st);
+    if let Some(bar) = h.state.builtin_shell.top_bar_mut() {
+        bar.update_wm_state(0, 4, "Files", "EN");
+    }
+    h.render_frame();
+
+    let bar = h.state.builtin_shell.top_bar().unwrap();
+    let cal_rect = bar.clock_button_rect();
+    let ctrl_rect = bar.control_button_rect();
+    let pwr_rect = bar.power_button_rect();
+
+    // Clock must sit strictly in the middle of 1600 px width; indicators stay on the right edge.
+    let cal_mid = cal_rect.x + cal_rect.w * 0.5;
+    assert!(
+        (cal_mid - 800.0).abs() <= 4.0,
+        "clock center expected near 800 px, got {cal_mid} (rect={}..{})",
+        cal_rect.x,
+        cal_rect.x + cal_rect.w
+    );
+    assert!(
+        ctrl_rect.x > 1300.0,
+        "control indicators must stay on the right side, got {}",
+        ctrl_rect.x
+    );
+    assert!(
+        pwr_rect.x >= ctrl_rect.x + ctrl_rect.w,
+        "power button ({}) must sit to the right of indicators ({} + {})",
+        pwr_rect.x,
+        ctrl_rect.x,
+        ctrl_rect.w
+    );
+
+    // Clicking the middle of the clock opens CalendarPopover (and NOT ControlCenter).
+    h.click(cal_mid as f64, 17.0);
+    assert!(
+        h.state.builtin_shell.is_calendar_open(),
+        "clicking middle of clock must open CalendarPopover"
+    );
+    assert!(!h.state.builtin_shell.is_control_center_open());
+    h.press_key(KEY_ESC);
+    assert!(!h.state.builtin_shell.is_calendar_open());
+
+    // Regression check: clicking x=880 in the empty TopBar area must NOT open ControlCenter.
+    h.click(880.0, 17.0);
+    assert!(
+        !h.state.builtin_shell.is_control_center_open(),
+        "clicking x=880 must not trigger ControlCenter"
+    );
+
+    // Clicking the indicator cluster opens ControlCenter (and NOT CalendarPopover).
+    h.click((ctrl_rect.x + ctrl_rect.w * 0.5) as f64, 17.0);
+    assert!(
+        h.state.builtin_shell.is_control_center_open(),
+        "clicking TopBar indicators must open ControlCenter"
+    );
+    assert!(!h.state.builtin_shell.is_calendar_open());
+
+    // Clicking disabled Wi-Fi / Bluetooth tiles (no adapter present) must keep them inactive.
+    let cc_rect = h.state.builtin_shell.control_center().unwrap().panel_rect();
+    h.click((cc_rect.x + 80.0) as f64, (cc_rect.y + 42.0) as f64);
+    h.click((cc_rect.x + 240.0) as f64, (cc_rect.y + 42.0) as f64);
+    assert!(!h.state.builtin_shell.system_status().has_wifi);
+    assert!(!h.state.builtin_shell.system_status().wifi_on);
+    assert!(!h.state.builtin_shell.system_status().has_bt);
+    assert!(!h.state.builtin_shell.system_status().bt_on);
+    h.press_key(KEY_ESC);
+    assert!(!h.state.builtin_shell.is_control_center_open());
+
+    // Clicking the TopBar power button opens PowerMenu.
+    h.click((pwr_rect.x + pwr_rect.w * 0.5) as f64, 17.0);
+    assert!(
+        h.state.builtin_shell.is_power_menu_open(),
+        "clicking TopBar power button must open PowerMenu"
+    );
+    h.press_key(KEY_ESC);
+    assert!(!h.state.builtin_shell.is_power_menu_open());
 }

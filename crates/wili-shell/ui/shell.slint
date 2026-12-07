@@ -25,20 +25,30 @@ export component TopBar inherits Window {
     in-out property <string> date <=> ShellState.date-short;
     in-out property <bool> calendar-open: false;
     in-out property <bool> control-open: false;
+    in-out property <bool> power-open: false;
     callback overview();
     callback workspace(int);
     callback toggle-calendar();
     callback toggle-control();
+    callback power-menu();
+    out property <length> clock-btn-x: panel.clock-btn-x;
+    out property <length> clock-btn-w: panel.clock-btn-w;
+    out property <length> control-btn-x: panel.control-btn-x;
+    out property <length> control-btn-w: panel.control-btn-w;
+    out property <length> power-btn-x: panel.power-btn-x;
+    out property <length> power-btn-w: panel.power-btn-w;
     background: transparent;
-    Panel {
+    panel := Panel {
         width: parent.width;
         height: parent.height;
         calendar-open: root.calendar-open;
         control-open: root.control-open;
+        power-open: root.power-open;
         overview => { root.overview(); }
         workspace(i) => { root.workspace(i); }
         toggle-calendar => { root.toggle-calendar(); }
         toggle-control => { root.toggle-control(); }
+        power-menu => { root.power-menu(); }
     }
 }
 
@@ -366,6 +376,84 @@ export component BannerStackWindow inherits Window {
             action(ai) => { root.action(i, ai); }
             dismiss => { root.dismiss(i); }
         }
+    }
+}
+
+// Built-in lock / login screen layer rendered above blurred/dimmed live wallpaper.
+export component LockScreenWindow inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in-out property <bool> animations <=> Theme.animations;
+    in property <string> clock: "04:20";
+    in property <string> long-date;
+    in property <string> user-name;
+    in property <image> avatar;
+    in property <bool> needs-password: true;
+    in property <bool> checking: false;
+    in property <bool> wrong: false;
+    in property <int> lockout-seconds: 0;
+    in property <length> shake-x: 0px;
+    in property <int> battery: -1;
+    in-out property <string> password <=> ls.password;
+    in-out property <float> unlock-stage <=> ls.unlock-stage;
+    callback submit(string);
+    callback wake();
+    callback power-menu();
+    public function focus-password() { ls.focus-password(); }
+    public function clear-password() { ls.clear-password(); }
+
+    background: transparent;
+
+    ls := LockScreen {
+        width: parent.width;
+        height: parent.height;
+        clock: root.clock;
+        long-date: root.long-date;
+        user-name: root.user-name;
+        avatar: root.avatar;
+        needs-password: root.needs-password;
+        checking: root.checking;
+        wrong: root.wrong;
+        lockout-seconds: root.lockout-seconds;
+        shake-x: root.shake-x;
+        battery: root.battery;
+        submit(pw) => { root.submit(pw); }
+        wake => { root.wake(); }
+        power-menu => { root.power-menu(); }
+    }
+}
+
+// Full-screen modal power menu layer (Lock, Log out, Sleep, Restart, Shut down).
+export component PowerMenuWindow inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in-out property <bool> animations <=> Theme.animations;
+    in property <string> user-name;
+    in property <bool> show-lock: true;
+    in property <bool> show-logout: true;
+    in property <float> progress: 1.0;
+    callback lock();
+    callback logout();
+    callback sleep();
+    callback restart();
+    callback shutdown();
+    callback cancel();
+
+    background: transparent;
+
+    pm := PowerMenu {
+        width: parent.width;
+        height: parent.height;
+        user-name: root.user-name;
+        show-lock: root.show-lock;
+        show-logout: root.show-logout;
+        progress: root.progress;
+        lock => { root.lock(); }
+        logout => { root.logout(); }
+        sleep => { root.sleep(); }
+        restart => { root.restart(); }
+        shutdown => { root.shutdown(); }
+        cancel => { root.cancel(); }
     }
 }
 

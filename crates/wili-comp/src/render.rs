@@ -1175,6 +1175,33 @@ where
         return (elements, LOCK_FALLBACK_COLOR);
     }
 
+    // Built-in LockScreen (task 11): rendered above everything over the blurred/dimmed live wallpaper.
+    if builtin_shell.is_locked() {
+        let mut elements: Vec<OutputRenderElements<R, WindowRenderElement<R>>> = custom_elements
+            .into_iter()
+            .map(OutputRenderElements::from)
+            .collect();
+        if let Some(pm_elem) =
+            builtin_shell.render_power_menu_element(output, primary_output_name, renderer)
+        {
+            elements.push(pm_elem);
+        }
+        if let Some(lock_elem) =
+            builtin_shell.render_lock_screen_element(output, primary_output_name, renderer)
+        {
+            elements.push(lock_elem);
+        }
+        background.push_output_elements(
+            &mut elements,
+            &output.name(),
+            output_geo.size,
+            output_phys_size,
+            shader_cache,
+            renderer,
+        );
+        return (elements, LOCK_FALLBACK_COLOR);
+    }
+
     if let Some(window) = output
         .user_data()
         .get::<FullscreenSurface>()
@@ -1202,6 +1229,13 @@ where
         .into_iter()
         .map(OutputRenderElements::from)
         .collect::<Vec<_>>();
+
+    // Built-in modal PowerMenu above every other layer.
+    if let Some(pm_elem) =
+        builtin_shell.render_power_menu_element(output, primary_output_name, renderer)
+    {
+        elements.push(pm_elem);
+    }
 
     // Layer-shell Overlay surfaces.
     elements.extend(collect_layer_elements(

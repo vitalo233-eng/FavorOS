@@ -102,7 +102,11 @@ export component PanelButton inherits Rectangle {
     border-radius: 11px;
     background: active ? Theme.accent-soft : ta.pressed ? Theme.surface-press.transparentize(0.3) : ta.has-hover ? Theme.surface-hover.transparentize(0.35) : transparent;
     animate background { duration: Theme.fast; }
-    ta := TouchArea { clicked => { root.clicked(); } }
+    ta := TouchArea {
+        width: parent.width;
+        height: parent.height;
+        clicked => { root.clicked(); }
+    }
     @children
 }
 

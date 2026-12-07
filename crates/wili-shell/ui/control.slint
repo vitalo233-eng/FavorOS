@@ -7,13 +7,18 @@ component QuickTile inherits Rectangle {
     in property <string> title;
     in property <string> detail;
     in property <bool> on;
+    in property <bool> enabled: true;
     callback toggled();
     callback more();
     height: 62px;
     border-radius: 18px;
-    background: on ? Theme.accent.transparentize(Theme.dark ? 0.15 : 0.05) : ta.has-hover ? Theme.surface-hover : Theme.surface-2;
+    opacity: root.enabled ? 1.0 : 0.48;
+    background: (on && root.enabled) ? Theme.accent.transparentize(Theme.dark ? 0.15 : 0.05) : (root.enabled && ta.has-hover) ? Theme.surface-hover : Theme.surface-2;
     animate background { duration: Theme.normal; }
-    ta := TouchArea { clicked => { root.toggled(); } }
+    ta := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.toggled(); }
+    }
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 12px;
@@ -23,15 +28,15 @@ component QuickTile inherits Rectangle {
             width: 34px;
             height: 34px;
             border-radius: 17px;
-            background: on ? #FFFFFF40 : Theme.surface-press;
+            background: (on && root.enabled) ? #FFFFFF40 : Theme.surface-press;
             animate background { duration: Theme.normal; }
-            Image { source: root.icon; width: 18px; height: 18px; colorize: root.on ? Theme.text-on-accent : Theme.text; }
+            Image { source: root.icon; width: 18px; height: 18px; colorize: (root.on && root.enabled) ? Theme.text-on-accent : Theme.text; }
         }
         VerticalLayout {
             alignment: center;
             spacing: 1px;
-            Text { text: root.title; color: root.on ? Theme.text-on-accent : Theme.text; font-size: 13px; font-weight: 650; overflow: elide; }
-            if root.detail != "": Text { text: root.detail; color: root.on ? Theme.text-on-accent.transparentize(0.25) : Theme.text-dim; font-size: 11px; overflow: elide; }
+            Text { text: root.title; color: (root.on && root.enabled) ? Theme.text-on-accent : Theme.text; font-size: 13px; font-weight: 650; overflow: elide; }
+            if root.detail != "": Text { text: root.detail; color: (root.on && root.enabled) ? Theme.text-on-accent.transparentize(0.25) : Theme.text-dim; font-size: 11px; overflow: elide; }
         }
     }
 }
@@ -95,15 +100,21 @@ export component ControlCenter inherits Glass {
                 QuickTile {
                     icon: Icons.wifi;
                     title: @tr("Wi-Fi");
-                    detail: ShellState.wifi-on ? (ShellState.wifi-ssid != "" ? ShellState.wifi-ssid : @tr("Not connected")) : @tr("Off");
-                    on: ShellState.wifi-on;
+                    enabled: ShellState.has-wifi;
+                    detail: !ShellState.has-wifi ? @tr("No adapter")
+                        : ShellState.wifi-on ? (ShellState.wifi-ssid != "" ? ShellState.wifi-ssid : @tr("Not connected"))
+                        : @tr("Off");
+                    on: ShellState.has-wifi && ShellState.wifi-on;
                     toggled => { root.wifi-toggled(); }
                 }
                 QuickTile {
                     icon: Icons.bluetooth;
                     title: @tr("Bluetooth");
-                    detail: ShellState.bt-on ? (ShellState.bt-device != "" ? ShellState.bt-device : @tr("On")) : @tr("Off");
-                    on: ShellState.bt-on;
+                    enabled: ShellState.has-bt;
+                    detail: !ShellState.has-bt ? @tr("No adapter")
+                        : ShellState.bt-on ? (ShellState.bt-device != "" ? ShellState.bt-device : @tr("On"))
+                        : @tr("Off");
+                    on: ShellState.has-bt && ShellState.bt-on;
                     toggled => { root.bt-toggled(); }
                 }
             }

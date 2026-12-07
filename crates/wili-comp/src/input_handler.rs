@@ -249,12 +249,13 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             }
 
             KeyAction::Lock => {
-                info!("Lock shortcut triggered, emitting lock event");
-                crate::ipc::broadcast_event(self, "lock");
+                info!("Lock shortcut triggered, activating built-in lock screen");
+                self.lock_builtin_session();
             }
 
             KeyAction::PowerMenu => {
-                info!("Power shortcut triggered, emitting power-menu event");
+                info!("Power shortcut triggered, toggling power menu");
+                self.toggle_power_menu();
                 crate::ipc::broadcast_event(self, "power-menu");
             }
 
@@ -275,8 +276,8 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             return KeyAction::None;
         };
 
-        // While the session is locked, route all keyboard events exclusively to the lock surface
-        // and block all compositor shortcuts.
+        // While the session is locked via ext-session-lock-v1, route all keyboard events exclusively
+        // to the external lock surface and block all compositor shortcuts.
         if self.session_lock.is_locked() {
             self.focus_lock_surface();
             keyboard.input::<(), _>(self, keycode, state, serial, time, |_, _, _| {
@@ -287,6 +288,66 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
 
         let evdev_raw = keycode.raw().saturating_sub(8) as u16;
+
+        // While the built-in LockScreen is active, route all keyboard events exclusively to it
+        // (or to PowerMenu if opened on top of the lock screen) and block all desktop shortcuts.
+        if self.builtin_shell.is_locked() {
+            self.super_tap_pending = None;
+            if matches!(
+                lookup_fixed_hardware_key(evdev_raw),
+                Some(KeyAction::PowerMenu)
+            ) {
+                if state == KeyState::Pressed {
+                    self.toggle_power_menu();
+                    crate::ipc::broadcast_event(self, "power-menu");
+                }
+                return KeyAction::None;
+            }
+            let translated = keyboard.input(self, keycode, state, serial, time, |_, _, handle| {
+                let sym = handle.modified_sym();
+                let raw_utf8 = ::xkbcommon::xkb::keysym_to_utf8(sym);
+                let utf8 = (!raw_utf8.is_empty()).then_some(raw_utf8);
+                FilterResult::Intercept((sym.raw(), utf8))
+            });
+            self.sync_active_layout_and_broadcast();
+            if let Some((keysym, utf8)) = translated {
+                let target = if self.builtin_shell.is_power_menu_open() {
+                    crate::builtin_shell::ShellLayerId::PowerMenu
+                } else {
+                    crate::builtin_shell::ShellLayerId::LockScreen
+                };
+                self.shell_key(
+                    target,
+                    keysym,
+                    utf8.as_deref(),
+                    state == KeyState::Pressed,
+                    false,
+                    false,
+                    false,
+                );
+            }
+            return KeyAction::None;
+        }
+
+        // While PowerMenu is open over the desktop, consume keyboard input (Esc / Power cancels).
+        if self.builtin_shell.is_power_menu_open() {
+            self.super_tap_pending = None;
+            keyboard.input(self, keycode, state, serial, time, |_, _, _| {
+                FilterResult::Intercept(())
+            });
+            if state == KeyState::Pressed
+                && (evdev_raw == 1
+                    || matches!(
+                        lookup_fixed_hardware_key(evdev_raw),
+                        Some(KeyAction::PowerMenu)
+                    ))
+            {
+                self.close_power_menu();
+            }
+            self.sync_active_layout_and_broadcast();
+            return KeyAction::None;
+        }
+
         let is_super_key = matches!(
             evdev_raw,
             wili_input::shortcuts::KEY_LEFTMETA | wili_input::shortcuts::KEY_RIGHTMETA
@@ -575,6 +636,45 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             return;
         }
 
+        // Built-in LockScreen or modal PowerMenu captures pointer clicks exclusively.
+        if self.builtin_shell.is_locked() || self.builtin_shell.is_power_menu_open() {
+            if wl_pointer::ButtonState::Pressed == state && !self.pointer.is_grabbed() {
+                let under = self.surface_under(pointer_loc);
+                let needs_enter =
+                    self.pointer.current_focus().as_ref() != under.as_ref().map(|(t, _)| t);
+                if needs_enter {
+                    let pointer = self.pointer.clone();
+                    pointer.motion(
+                        self,
+                        under,
+                        &MotionEvent {
+                            location: pointer_loc,
+                            serial: SCOUNTER.next_serial(),
+                            time: evt.time_msec(),
+                        },
+                    );
+                    pointer.frame(self);
+                }
+            }
+            let Ok(button_state) = state.try_into() else {
+                return;
+            };
+            let serial = SCOUNTER.next_serial();
+            let pointer = self.pointer.clone();
+            pointer.button(
+                self,
+                &ButtonEvent {
+                    button,
+                    state: button_state,
+                    serial,
+                    time: evt.time_msec(),
+                },
+            );
+            pointer.frame(self);
+            self.mark_dirty();
+            return;
+        }
+
         // Interactive Shift+Print region selection captures clicks without forwarding to clients.
         if self.wm.region_select.is_some() {
             if button == BTN_RIGHT && state == wl_pointer::ButtonState::Pressed {
@@ -613,6 +713,10 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             wl_pointer::ButtonState::Pressed == state,
             pointer_loc,
         ) {
+            if wl_pointer::ButtonState::Released == state && self.pointer.is_grabbed() {
+                let pointer = self.pointer.clone();
+                pointer.unset_grab(self, SCOUNTER.next_serial(), evt.time_msec());
+            }
             self.mark_dirty();
             return;
         }
@@ -808,7 +912,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
     }
 
     fn update_hover_resize_cursor(&mut self, pos: Point<f64, Logical>) {
-        if self.session_lock.is_locked() {
+        if self.is_session_locked() || self.builtin_shell.is_power_menu_open() {
             if self.wm.cursor_override.take().is_some() {
                 self.mark_dirty();
             }
@@ -970,6 +1074,12 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
         if self.session_lock.is_locked() {
             return self.session_lock.surface_under(output, output_geo.loc);
+        }
+
+        if self.builtin_shell.is_locked() || self.builtin_shell.is_power_menu_open() {
+            return self
+                .shell_layer_under(output, output_geo, pos)
+                .map(|(layer, origin)| (PointerFocusTarget::ShellLayer(layer), origin));
         }
 
         let layers = layer_map_for_output(output);
@@ -1372,7 +1482,7 @@ impl WiliState<UdevData> {
         let mut pointer_locked = false;
         let mut pointer_confined = false;
         let mut confine_region = None;
-        if !self.session_lock.is_locked() {
+        if !self.is_session_locked() && !self.builtin_shell.is_power_menu_open() {
             if let Some((surface, surface_loc)) = under
                 .as_ref()
                 .and_then(|(target, l)| Some((target.wl_surface()?, l)))
@@ -1448,7 +1558,7 @@ impl WiliState<UdevData> {
         self.update_hover_resize_cursor(pointer_location);
         self.mark_dirty();
 
-        if !self.session_lock.is_locked() {
+        if !self.is_session_locked() && !self.builtin_shell.is_power_menu_open() {
             if let Some((under, surface_location)) =
                 new_under.and_then(|(target, loc)| Some((target.wl_surface()?.into_owned(), loc)))
             {

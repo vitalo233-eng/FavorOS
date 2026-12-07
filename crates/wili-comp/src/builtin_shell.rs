@@ -2,11 +2,13 @@
 //! `TopBar`, `Desktop` (greeting + icons), `Dock` (pinned + running apps), and shared `ContextMenu`.
 
 use std::{
-    fs, io::{self, Read},
+    fs,
+    io::{self, Read},
     mem::MaybeUninit,
     os::unix::io::{AsFd, BorrowedFd, OwnedFd},
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    sync::{atomic::Ordering, Arc},
     time::Duration,
 };
 
@@ -25,10 +27,12 @@ use smithay::{
         },
     },
     desktop::{space::SpaceElement, Space},
+    input::pointer::{CursorImageStatus, MotionEvent},
     output::Output,
     reexports::{
         calloop::{
             generic::Generic,
+            ping::{make_ping, Ping},
             timer::{TimeoutAction, Timer},
             Interest, Mode, PostAction, RegistrationToken,
         },
@@ -56,12 +60,14 @@ use wili_shell::{
         should_dock_hide, DockAction, DockClickDecision, DockLayer, DockMenuAction, WindowSummary,
     },
     gl_layer::GlLayer,
+    lock::{LockAction, LockScreenLayer},
     notify::{BannerQueue, NotificationHistory},
     overview::{
         OverviewAction, OverviewDragVisual, OverviewLayer, OverviewWindowInput,
         Rect as OverviewRect, RgbaThumb, WorkspaceStripEntry, MAX_WORKSPACES,
     },
     platform::{duration_until_next_timer_update, take_any_redraw, update_timers_and_animations},
+    power::{PowerAction, PowerMenuLayer, POWER_MENU_ANIM_DURATION},
     switcher::{SwitcherWindowInput, WindowSwitcherLayer},
     topbar::{SoftwareFrame, TopBarAction, TopBarLayer, TOP_BAR_HEIGHT},
 };
@@ -114,6 +120,8 @@ pub enum ShellLayerId {
     Banner,
     Overview,
     WindowSwitcher,
+    LockScreen,
+    PowerMenu,
 }
 
 #[derive(Debug, Clone)]
@@ -496,6 +504,17 @@ pub struct BuiltinShell {
     switcher: Option<WindowSwitcherLayer>,
     switcher_backing: Option<LayerBacking>,
     switcher_thumbs_dirty: bool,
+    lock_screen: Option<LockScreenLayer>,
+    lock_backing: Option<LayerBacking>,
+    locked: bool,
+    lock_auth_ping: Option<Ping>,
+    lock_lockout_timer: Option<RegistrationToken>,
+    power_menu: Option<PowerMenuLayer>,
+    power_backing: Option<LayerBacking>,
+    power_anim: Option<Tween>,
+    power_closing: bool,
+    #[allow(clippy::type_complexity)]
+    power_action_hook: Option<Box<dyn FnMut(PowerAction)>>,
     hot_corner_timer: Option<RegistrationToken>,
     hot_corner_armed: bool,
     dock_hide_spring: Spring1D,
@@ -529,6 +548,8 @@ impl std::fmt::Debug for BuiltinShell {
             .field("banners", &self.banner_queue.visible().len())
             .field("switcher_open", &self.is_switcher_open())
             .field("menu_open", &self.is_context_menu_open())
+            .field("locked", &self.locked)
+            .field("power_open", &self.is_power_menu_open())
             .field("output_name", &self.output_name)
             .finish()
     }
@@ -595,6 +616,16 @@ impl BuiltinShell {
             switcher: None,
             switcher_backing: None,
             switcher_thumbs_dirty: false,
+            lock_screen: None,
+            lock_backing: None,
+            locked: false,
+            lock_auth_ping: None,
+            lock_lockout_timer: None,
+            power_menu: None,
+            power_backing: None,
+            power_anim: None,
+            power_closing: false,
+            power_action_hook: None,
             hot_corner_timer: None,
             hot_corner_armed: true,
             dock_hide_spring: Spring1D::settled(0.0, SpringParams::ui()),
@@ -656,6 +687,45 @@ impl BuiltinShell {
     /// Restores default process spawning for built-in shell layers.
     pub fn clear_command_launcher(&mut self) {
         self.command_launcher = None;
+    }
+
+    /// Overrides system power actions (Sleep/Restart/Shutdown/Logout) for integration tests.
+    pub fn set_power_action_hook(&mut self, hook: impl FnMut(PowerAction) + 'static) {
+        self.power_action_hook = Some(Box::new(hook));
+    }
+
+    /// Restores real system power actions.
+    pub fn clear_power_action_hook(&mut self) {
+        self.power_action_hook = None;
+    }
+
+    pub fn is_locked(&self) -> bool {
+        self.locked
+    }
+
+    pub fn lock_screen(&self) -> Option<&LockScreenLayer> {
+        self.lock_screen.as_ref()
+    }
+
+    pub fn lock_screen_mut(&mut self) -> Option<&mut LockScreenLayer> {
+        self.lock_screen.as_mut()
+    }
+
+    pub fn power_menu(&self) -> Option<&PowerMenuLayer> {
+        self.power_menu.as_ref()
+    }
+
+    pub fn is_power_menu_open(&self) -> bool {
+        self.power_menu
+            .as_ref()
+            .is_some_and(PowerMenuLayer::is_open)
+            && !self.power_closing
+    }
+
+    pub fn is_power_menu_visible(&self) -> bool {
+        self.power_menu
+            .as_ref()
+            .is_some_and(PowerMenuLayer::is_open)
     }
 
     pub fn is_context_menu_open(&self) -> bool {
@@ -806,6 +876,17 @@ impl BuiltinShell {
             || !self.overview_spring.is_settled()
             || self.control_anim.is_some_and(|t| !t.is_finished())
             || self.calendar_anim.is_some_and(|t| !t.is_finished())
+            || self.power_anim.is_some_and(|t| !t.is_finished())
+            || (self.locked
+                && self
+                    .lock_screen
+                    .as_ref()
+                    .is_some_and(LockScreenLayer::has_active_animations))
+            || (self.is_power_menu_visible()
+                && self
+                    .power_menu
+                    .as_ref()
+                    .is_some_and(PowerMenuLayer::has_active_animations))
             || self
                 .top_bar
                 .as_ref()
@@ -889,6 +970,16 @@ impl BuiltinShell {
                     .switcher
                     .as_ref()
                     .is_some_and(WindowSwitcherLayer::needs_redraw))
+            || (self.locked
+                && self
+                    .lock_screen
+                    .as_ref()
+                    .is_some_and(LockScreenLayer::needs_redraw))
+            || (self.is_power_menu_visible()
+                && self
+                    .power_menu
+                    .as_ref()
+                    .is_some_and(PowerMenuLayer::needs_redraw))
     }
 
     /// Returns `true` if `output` hosts the built-in shell layers.
@@ -970,6 +1061,8 @@ impl BuiltinShell {
             &self.banner_backing,
             &self.overview_backing,
             &self.switcher_backing,
+            &self.lock_backing,
+            &self.power_backing,
         ]
         .iter()
         .any(|b| {
@@ -997,6 +1090,10 @@ impl BuiltinShell {
             self.overview_backing = None;
             self.switcher = None;
             self.switcher_backing = None;
+            self.lock_screen = None;
+            self.lock_backing = None;
+            self.power_menu = None;
+            self.power_backing = None;
         }
 
         // 1. Lazily initialize TopBar.
@@ -1064,6 +1161,23 @@ impl BuiltinShell {
             self.init_banner(logical_w, logical_h, scale, winos_root, settings, renderer);
         }
 
+        // 8. Lazily initialize LockScreen and PowerMenu layers.
+        if self.lock_screen.is_none() {
+            self.init_lock_screen(
+                logical_w,
+                logical_h,
+                scale,
+                winos_root,
+                settings,
+                layout_short,
+                now,
+                renderer,
+            );
+        }
+        if self.power_menu.is_none() {
+            self.init_power_menu(logical_w, logical_h, scale, settings, renderer);
+        }
+
         // Keep desktop icon insets in sync with dock exclusive zone.
         if let Some(desktop) = self.desktop.as_mut() {
             let insets = dock_desktop_insets(settings);
@@ -1112,6 +1226,14 @@ impl BuiltinShell {
             .banner
             .as_mut()
             .is_some_and(|b| b.resize_output(logical_w, logical_h, scale));
+        let lock_resized = self
+            .lock_screen
+            .as_mut()
+            .is_some_and(|ls| ls.resize(logical_w, logical_h, scale));
+        let power_resized = self
+            .power_menu
+            .as_mut()
+            .is_some_and(|pm| pm.resize(logical_w, logical_h, scale));
 
         // Update Overview backdrop scrim buffer if output size or progress changed.
         if self.is_overview_visible() {
@@ -1243,6 +1365,26 @@ impl BuiltinShell {
                 );
                 backing.set_logical_rect(bn_rect);
                 render_layer_backing(bn, backing, renderer, banner_resized, "Banner");
+            }
+        }
+
+        // Render LockScreen if locked and dirty.
+        if self.locked {
+            if let (Some(ls), Some(backing)) =
+                (self.lock_screen.as_mut(), self.lock_backing.as_mut())
+            {
+                backing.set_logical_rect(desk_rect);
+                render_layer_backing(ls, backing, renderer, lock_resized, "LockScreen");
+            }
+        }
+
+        // Render PowerMenu if open/animating and dirty.
+        if self.is_power_menu_visible() {
+            if let (Some(pm), Some(backing)) =
+                (self.power_menu.as_mut(), self.power_backing.as_mut())
+            {
+                backing.set_logical_rect(desk_rect);
+                render_layer_backing(pm, backing, renderer, power_resized, "PowerMenu");
             }
         }
 
@@ -1709,6 +1851,106 @@ impl BuiltinShell {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
+    fn init_lock_screen<R: WiliRenderer>(
+        &mut self,
+        output_w: u32,
+        output_h: u32,
+        scale: f32,
+        winos_root: &Path,
+        settings: &wili_config::Settings,
+        layout_short: &str,
+        now: Duration,
+        renderer: &mut R,
+    ) {
+        let rect = Rectangle::new((0, 0).into(), (output_w as i32, output_h as i32).into());
+        let attach_wakeup = |ls: &mut LockScreenLayer, ping: &Option<Ping>| {
+            if let Some(p) = ping.clone() {
+                ls.set_auth_wakeup(Arc::new(move || p.ping()));
+            }
+        };
+        if let Some(gles) = renderer.as_gles_renderer_mut() {
+            let ctx_id = gles.context_id();
+            let res = {
+                let egl_ctx = gles.egl_context();
+                let r = LockScreenLayer::new_gl(
+                    egl_ctx.display(),
+                    egl_ctx,
+                    output_w,
+                    output_h,
+                    scale,
+                    winos_root,
+                    settings,
+                );
+                // SAFETY: restore Smithay's EGL context on the main thread after Slint init.
+                let _ = unsafe { egl_ctx.make_current() };
+                r
+            };
+            if let Ok(mut ls) = res {
+                attach_wakeup(&mut ls, &self.lock_auth_ping);
+                ls.apply_system_status(&self.system_status);
+                ls.update_layout(layout_short);
+                if self.locked {
+                    ls.open(winos_root, settings, now);
+                }
+                self.lock_screen = Some(ls);
+                self.lock_backing = Some(LayerBacking::new_gles(ctx_id, rect));
+                return;
+            }
+        }
+        if let Ok(mut ls) =
+            LockScreenLayer::new_software(output_w, output_h, scale, winos_root, settings)
+        {
+            attach_wakeup(&mut ls, &self.lock_auth_ping);
+            ls.apply_system_status(&self.system_status);
+            ls.update_layout(layout_short);
+            if self.locked {
+                ls.open(winos_root, settings, now);
+            }
+            let phys = ls.physical_size();
+            self.lock_screen = Some(ls);
+            self.lock_backing = Some(LayerBacking::new_software(phys, rect));
+        }
+    }
+
+    fn init_power_menu<R: WiliRenderer>(
+        &mut self,
+        output_w: u32,
+        output_h: u32,
+        scale: f32,
+        settings: &wili_config::Settings,
+        renderer: &mut R,
+    ) {
+        let rect = Rectangle::new((0, 0).into(), (output_w as i32, output_h as i32).into());
+        if let Some(gles) = renderer.as_gles_renderer_mut() {
+            let ctx_id = gles.context_id();
+            let res = {
+                let egl_ctx = gles.egl_context();
+                let r = PowerMenuLayer::new_gl(
+                    egl_ctx.display(),
+                    egl_ctx,
+                    output_w,
+                    output_h,
+                    scale,
+                    settings,
+                );
+                // SAFETY: restore Smithay's EGL context on the main thread after Slint init.
+                let _ = unsafe { egl_ctx.make_current() };
+                r
+            };
+            if let Ok(pm) = res {
+                self.power_menu = Some(pm);
+                self.power_backing = Some(LayerBacking::new_gles(ctx_id, rect));
+                return;
+            }
+        }
+        if let Ok(pm) = PowerMenuLayer::new_software(output_w, output_h, scale, settings) {
+            let phys = pm.physical_size();
+            self.power_menu = Some(pm);
+            self.power_backing = Some(LayerBacking::new_software(phys, rect));
+        }
+    }
+
     /// Captures offscreen workspace thumbnails (for Overview) and window thumbnails (for Alt+Tab)
     /// when flagged dirty. Must be called BEFORE binding the main output framebuffer.
     #[allow(clippy::too_many_arguments)]
@@ -1802,6 +2044,46 @@ impl BuiltinShell {
                 sw.update_thumbs(&thumbs);
             }
         }
+    }
+
+    /// Produces the render element for the built-in `LockScreen` (when locked, above blurred wallpaper).
+    pub fn render_lock_screen_element<R>(
+        &self,
+        output: &Output,
+        primary_name: Option<&str>,
+        renderer: &mut R,
+    ) -> Option<OutputRenderElements<R, WindowRenderElement<R>>>
+    where
+        R: WiliRenderer,
+        R::TextureId: Clone + Send + Texture + 'static,
+    {
+        if !self.is_panel_output(output, primary_name) || !self.locked {
+            return None;
+        }
+        let scale = Scale::from(output.current_scale().fractional_scale());
+        self.lock_backing
+            .as_ref()?
+            .render_element(renderer, scale, Point::from((0, 0)))
+    }
+
+    /// Produces the render element for the full-screen modal `PowerMenu` (with 200 ms fade animation).
+    pub fn render_power_menu_element<R>(
+        &self,
+        output: &Output,
+        primary_name: Option<&str>,
+        renderer: &mut R,
+    ) -> Option<OutputRenderElements<R, WindowRenderElement<R>>>
+    where
+        R: WiliRenderer,
+        R::TextureId: Clone + Send + Texture + 'static,
+    {
+        if !self.is_panel_output(output, primary_name) || !self.is_power_menu_visible() {
+            return None;
+        }
+        let scale = Scale::from(output.current_scale().fractional_scale());
+        self.power_backing
+            .as_ref()?
+            .render_element(renderer, scale, Point::from((0, 0)))
     }
 
     /// Produces the render element for the Alt+Tab WindowSwitcher (when open, above all layers).
@@ -2196,6 +2478,36 @@ impl ShellLayerRenderable for BannerLayer {
     }
 }
 
+impl ShellLayerRenderable for LockScreenLayer {
+    fn force_redraw(&self) {
+        LockScreenLayer::force_redraw(self);
+    }
+    fn render_gl_if_needed(&self) -> Result<Option<u64>, String> {
+        LockScreenLayer::render_gl_if_needed(self)
+    }
+    fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>> {
+        LockScreenLayer::gl_layer(self)
+    }
+    fn render_software_if_needed(&mut self) -> Option<SoftwareFrame<'_>> {
+        LockScreenLayer::render_software_if_needed(self)
+    }
+}
+
+impl ShellLayerRenderable for PowerMenuLayer {
+    fn force_redraw(&self) {
+        PowerMenuLayer::force_redraw(self);
+    }
+    fn render_gl_if_needed(&self) -> Result<Option<u64>, String> {
+        PowerMenuLayer::render_gl_if_needed(self)
+    }
+    fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>> {
+        PowerMenuLayer::gl_layer(self)
+    }
+    fn render_software_if_needed(&mut self) -> Option<SoftwareFrame<'_>> {
+        PowerMenuLayer::render_software_if_needed(self)
+    }
+}
+
 fn rectf_to_logical(r: RectF) -> Rectangle<i32, Logical> {
     Rectangle::new(
         Point::from((r.x.round() as i32, r.y.round() as i32)),
@@ -2411,6 +2723,18 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         let bn_phys = bn.physical_size();
         let bn_rect = rectf_to_logical(bn.window_rect());
 
+        let mut ls = LockScreenLayer::new_software(logical_w, logical_h, scale, &root, &settings)?;
+        ls.apply_system_status(&self.builtin_shell.system_status);
+        if self.builtin_shell.locked {
+            ls.open(&root, &settings, now);
+        }
+        let ls_phys = ls.physical_size();
+        let ls_rect = Rectangle::new((0, 0).into(), (logical_w as i32, logical_h as i32).into());
+
+        let pm = PowerMenuLayer::new_software(logical_w, logical_h, scale, &settings)?;
+        let pm_phys = pm.physical_size();
+        let pm_rect = Rectangle::new((0, 0).into(), (logical_w as i32, logical_h as i32).into());
+
         self.builtin_shell.enabled = true;
         self.builtin_shell.last_output_geo =
             Rectangle::new((0, 0).into(), (logical_w as i32, logical_h as i32).into());
@@ -2435,6 +2759,11 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         self.builtin_shell.overview_backing = Some(LayerBacking::new_software(ov_phys, ov_rect));
         self.builtin_shell.switcher = Some(sw);
         self.builtin_shell.switcher_backing = Some(LayerBacking::new_software(sw_phys, sw_rect));
+        self.builtin_shell.lock_screen = Some(ls);
+        self.builtin_shell.lock_backing = Some(LayerBacking::new_software(ls_phys, ls_rect));
+        self.builtin_shell.power_menu = Some(pm);
+        self.builtin_shell.power_backing = Some(LayerBacking::new_software(pm_phys, pm_rect));
+        self.ensure_lock_auth_ping();
         self.wm.top_panel_height = BUILTIN_TOP_BAR_HEIGHT;
         self.sync_shell_wm_state();
         self.schedule_shell_clock_timer();
@@ -2505,6 +2834,316 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }) {
             warn!(%err, "Failed to register notifyd channel source");
         }
+
+        self.ensure_lock_auth_ping();
+    }
+
+    /// Registers a calloop ping source used by the lock screen's background password verifier
+    /// thread to wake the compositor main loop immediately upon completion.
+    pub fn ensure_lock_auth_ping(&mut self) {
+        if self.builtin_shell.lock_auth_ping.is_some() {
+            return;
+        }
+        let Ok((ping, source)) = make_ping() else {
+            return;
+        };
+        if let Err(err) = self.handle.insert_source(source, |_, _, state| {
+            let now: Duration = state.clock.now().into();
+            if let Some(ls) = state.builtin_shell.lock_screen.as_mut() {
+                if ls.tick(now) {
+                    state.mark_dirty();
+                }
+            }
+            state.drain_shell_actions();
+            state.schedule_lock_lockout_timer();
+            state.sync_shell_slint_timer();
+        }) {
+            warn!(%err, "Failed to register lock auth ping source");
+            return;
+        }
+        if let Some(ls) = self.builtin_shell.lock_screen.as_mut() {
+            let p = ping.clone();
+            ls.set_auth_wakeup(Arc::new(move || p.ping()));
+        }
+        self.builtin_shell.lock_auth_ping = Some(ping);
+    }
+
+    fn schedule_lock_lockout_timer(&mut self) {
+        if let Some(old) = self.builtin_shell.lock_lockout_timer.take() {
+            self.handle.remove(old);
+        }
+        if !self.builtin_shell.locked {
+            return;
+        }
+        let now: Duration = self.clock.now().into();
+        let delay = self
+            .builtin_shell
+            .lock_screen
+            .as_mut()
+            .and_then(|ls| ls.next_lockout_tick_delay(now));
+        if let Some(delay) = delay {
+            let timer = Timer::from_duration(delay);
+            if let Ok(token) = self.handle.insert_source(timer, |_, _, state| {
+                state.builtin_shell.lock_lockout_timer = None;
+                let t: Duration = state.clock.now().into();
+                if let Some(ls) = state.builtin_shell.lock_screen.as_mut() {
+                    if ls.tick(t) {
+                        state.mark_dirty();
+                    }
+                }
+                state.drain_shell_actions();
+                state.schedule_lock_lockout_timer();
+                TimeoutAction::Drop
+            }) {
+                self.builtin_shell.lock_lockout_timer = Some(token);
+            }
+        }
+    }
+
+    /// Activates the built-in LockScreen above everything, revoking client grabs/focus and
+    /// transitioning the live wallpaper to its blurred/dimmed `lock` variant.
+    pub fn lock_builtin_session(&mut self) {
+        if !self.builtin_shell.is_enabled() {
+            crate::ipc::broadcast_event(self, "lock");
+            return;
+        }
+        let was_locked = self.builtin_shell.locked;
+        self.ensure_lock_auth_ping();
+        self.close_context_menu();
+        self.close_control_center();
+        self.close_calendar_popover();
+        self.close_power_menu();
+        if self.builtin_shell.is_overview_open() {
+            self.close_overview(false);
+        }
+        if self.builtin_shell.is_switcher_open() {
+            self.cancel_window_switcher();
+        }
+        if let Some(tok) = self.builtin_shell.hot_corner_timer.take() {
+            self.handle.remove(tok);
+        }
+
+        // Revoke all input grabs and focus from desktop clients.
+        self.dnd_icon = None;
+        self.wm.region_select = None;
+        self.wm.cursor_override = None;
+        self.cursor_status = CursorImageStatus::default_named();
+
+        let serial = SCOUNTER.next_serial();
+        self.wm_set_active_id(None);
+        if let Some(keyboard) = self.seat.get_keyboard() {
+            keyboard.unset_grab(self);
+            keyboard.set_focus(
+                self,
+                Some(KeyboardFocusTarget::ShellLayer(ShellLayerId::LockScreen)),
+                serial,
+            );
+        }
+        let pointer = self.pointer.clone();
+        let loc = pointer.current_location();
+        pointer.unset_grab(self, serial, self.clock.now().as_millis());
+        pointer.motion(
+            self,
+            None,
+            &MotionEvent {
+                location: loc,
+                serial,
+                time: self.clock.now().as_millis(),
+            },
+        );
+        pointer.frame(self);
+        if let Some(touch) = self.seat.get_touch() {
+            touch.unset_grab(self);
+        }
+
+        self.builtin_shell.locked = true;
+        let handle = self.handle.clone();
+        self.idle.cancel_lock_timer(&handle);
+
+        let now: Duration = self.clock.now().into();
+        let root = self.wm.config_root().to_path_buf();
+        let settings = self.wm.settings.clone();
+        let status = self.builtin_shell.system_status.clone();
+        let (_, layout_short) = self.current_layout_info();
+        if let Some(ls) = self.builtin_shell.lock_screen.as_mut() {
+            ls.apply_system_status(&status);
+            ls.update_layout(&layout_short);
+            ls.open(&root, &settings, now);
+        }
+
+        self.sync_idle_inhibitors();
+        self.sync_wallpaper_lock_target();
+        self.schedule_lock_lockout_timer();
+        self.schedule_pointer_focus_refresh();
+        if !was_locked {
+            info!("Built-in LockScreen activated");
+            crate::ipc::broadcast_event(self, "lock");
+        }
+        self.mark_dirty();
+    }
+
+    /// Dismisses the built-in LockScreen after authentication (or passwordless unlock),
+    /// restoring window focus, wallpaper, and idle timers.
+    pub fn unlock_builtin_session(&mut self) {
+        if !self.builtin_shell.locked {
+            return;
+        }
+        self.builtin_shell.locked = false;
+        if let Some(old) = self.builtin_shell.lock_lockout_timer.take() {
+            self.handle.remove(old);
+        }
+        if let Some(ls) = self.builtin_shell.lock_screen.as_mut() {
+            ls.close();
+        }
+        self.close_power_menu();
+        self.wm_focus_top_on_active_workspace();
+        let handle = self.handle.clone();
+        self.idle.arm_lock_timer(&handle, false);
+        self.sync_idle_inhibitors();
+        self.sync_wallpaper_lock_target();
+        self.schedule_pointer_focus_refresh();
+        info!("Built-in LockScreen unlocked");
+        crate::ipc::broadcast_event(self, "unlock");
+        self.mark_dirty();
+    }
+
+    /// Opens the modal `PowerMenu` with a 200 ms fade-in animation.
+    pub fn open_power_menu(&mut self) {
+        if !self.builtin_shell.is_enabled() || self.session_lock.is_locked() {
+            return;
+        }
+        self.close_context_menu();
+        self.close_control_center();
+        self.close_calendar_popover();
+        if self.builtin_shell.is_switcher_open() {
+            self.cancel_window_switcher();
+        }
+        let user_name = self.wm.settings.session.user_name.clone();
+        let from_lock = self.builtin_shell.locked;
+        if let Some(pm) = self.builtin_shell.power_menu.as_mut() {
+            pm.open(&user_name, from_lock);
+        }
+        let now: Duration = self.clock.now().into();
+        let dur = if self.wm.animations_enabled() {
+            POWER_MENU_ANIM_DURATION
+        } else {
+            Duration::ZERO
+        };
+        self.builtin_shell.power_closing = false;
+        let tween = Tween::new(now, dur, 0.0, 1.0, Easing::EaseOutCubic);
+        let init_p = tween.value() as f32;
+        if let Some(pm) = self.builtin_shell.power_menu.as_mut() {
+            pm.set_progress(init_p);
+        }
+        self.builtin_shell.power_anim = Some(tween);
+        if let Some(bar) = self.builtin_shell.top_bar.as_mut() {
+            bar.set_power_open(true);
+        }
+        self.schedule_pointer_focus_refresh();
+        self.mark_dirty();
+    }
+
+    /// Closes the modal `PowerMenu` with a 200 ms fade-out animation (instant when animations off).
+    pub fn close_power_menu(&mut self) {
+        if !self.builtin_shell.is_power_menu_visible() || self.builtin_shell.power_closing {
+            return;
+        }
+        if let Some(bar) = self.builtin_shell.top_bar.as_mut() {
+            bar.set_power_open(false);
+        }
+        if self.wm.animations_enabled() {
+            let now: Duration = self.clock.now().into();
+            let cur = self
+                .builtin_shell
+                .power_anim
+                .map(|t| t.value())
+                .unwrap_or(1.0);
+            self.builtin_shell.power_closing = true;
+            self.builtin_shell.power_anim = Some(Tween::new(
+                now,
+                POWER_MENU_ANIM_DURATION,
+                cur,
+                0.0,
+                Easing::EaseInCubic,
+            ));
+        } else {
+            self.builtin_shell.power_closing = false;
+            self.builtin_shell.power_anim = None;
+            if let Some(pm) = self.builtin_shell.power_menu.as_mut() {
+                pm.close();
+            }
+        }
+        self.schedule_pointer_focus_refresh();
+        self.mark_dirty();
+    }
+
+    pub fn toggle_power_menu(&mut self) {
+        if self.builtin_shell.is_power_menu_open() {
+            self.close_power_menu();
+        } else {
+            self.open_power_menu();
+        }
+    }
+
+    fn handle_power_action(&mut self, action: PowerAction) {
+        if let Some(mut hook) = self.builtin_shell.power_action_hook.take() {
+            hook(action);
+            self.builtin_shell.power_action_hook = Some(hook);
+            match action {
+                PowerAction::Cancel => self.close_power_menu(),
+                PowerAction::Lock | PowerAction::Sleep => {
+                    self.close_power_menu();
+                    self.lock_builtin_session();
+                }
+                PowerAction::Logout | PowerAction::Restart | PowerAction::Shutdown => {
+                    self.close_power_menu();
+                }
+            }
+            return;
+        }
+
+        match action {
+            PowerAction::Cancel => {
+                self.close_power_menu();
+            }
+            PowerAction::Lock => {
+                self.close_power_menu();
+                self.lock_builtin_session();
+            }
+            PowerAction::Logout => {
+                self.close_power_menu();
+                info!("PowerMenu: Log out — exiting compositor to restart session");
+                self.running.store(false, Ordering::SeqCst);
+            }
+            PowerAction::Sleep => {
+                self.close_power_menu();
+                self.lock_builtin_session();
+                info!("PowerMenu: Sleep — locking screen and writing 'mem' to /sys/power/state");
+                let _ = std::thread::Builder::new()
+                    .name("wili-sleep".to_string())
+                    .spawn(|| {
+                        // Allow the locked frame to commit to DRM before entering suspend.
+                        std::thread::sleep(Duration::from_millis(120));
+                        if let Err(err) = wili_shell::power::write_sys_power_mem() {
+                            warn!(%err, "Failed to suspend system via /sys/power/state");
+                        }
+                    });
+            }
+            PowerAction::Restart => {
+                self.close_power_menu();
+                info!("PowerMenu: Restart — sending SIGTERM to PID 1 (winos-init)");
+                if let Err(err) = wili_shell::power::signal_init_restart() {
+                    warn!(%err, "Failed to send SIGTERM to PID 1 for restart");
+                }
+            }
+            PowerAction::Shutdown => {
+                self.close_power_menu();
+                info!("PowerMenu: Shut down — sending SIGUSR2 to PID 1 (winos-init)");
+                if let Err(err) = wili_shell::power::signal_init_shutdown() {
+                    warn!(%err, "Failed to send SIGUSR2 to PID 1 for shutdown");
+                }
+            }
+        }
     }
 
     fn schedule_sys_poll_timer(&mut self) {
@@ -2543,6 +3182,9 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
         if let Some(cc) = self.builtin_shell.control_center.as_mut() {
             changed |= cc.apply_system_status(&status);
+        }
+        if let Some(ls) = self.builtin_shell.lock_screen.as_mut() {
+            changed |= ls.apply_system_status(&status);
         }
         if changed {
             self.mark_dirty();
@@ -2683,7 +3325,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
     /// Opens `ControlCenter` with a 180 ms scale (0.96→1) & opacity animation.
     pub fn open_control_center(&mut self) {
-        if !self.builtin_shell.is_enabled() || self.session_lock.is_locked() {
+        if !self.builtin_shell.is_enabled() || self.is_session_locked() {
             return;
         }
         self.close_context_menu();
@@ -2761,7 +3403,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
     /// Opens `CalendarPopover` (resetting to today's month and clearing the unread dot).
     pub fn open_calendar_popover(&mut self) {
-        if !self.builtin_shell.is_enabled() || self.session_lock.is_locked() {
+        if !self.builtin_shell.is_enabled() || self.is_session_locked() {
             return;
         }
         self.close_context_menu();
@@ -2961,6 +3603,28 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
         let local_x = (pos.x - output_geo.loc.x as f64) as f32;
         let local_y = (pos.y - output_geo.loc.y as f64) as f32;
+
+        // -2. Modal PowerMenu captures the entire primary output above everything else.
+        if self.builtin_shell.is_power_menu_open()
+            && local_x >= 0.0
+            && local_x < output_geo.size.w as f32
+            && local_y >= 0.0
+            && local_y < output_geo.size.h as f32
+        {
+            return Some((ShellLayerId::PowerMenu, output_geo.loc.to_f64()));
+        }
+
+        // -1. Built-in LockScreen captures the entire primary output exclusively.
+        if self.builtin_shell.is_locked() {
+            if local_x >= 0.0
+                && local_x < output_geo.size.w as f32
+                && local_y >= 0.0
+                && local_y < output_geo.size.h as f32
+            {
+                return Some((ShellLayerId::LockScreen, output_geo.loc.to_f64()));
+            }
+            return None;
+        }
 
         // 0. Open Alt+Tab WindowSwitcher sits above everything else.
         if let Some(sw) = self.builtin_shell.switcher.as_ref() {
@@ -3196,6 +3860,11 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 dirty = true;
             }
         }
+        if let Some(ls) = self.builtin_shell.lock_screen.as_mut() {
+            if ls.update_layout(&layout_short) {
+                dirty = true;
+            }
+        }
         if self.builtin_shell.is_overview_open() {
             self.sync_overview_state();
             dirty = true;
@@ -3208,7 +3877,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
     /// Opens Overview (`initial_mode`: `0` = Windows, `1` = Applications) with 300 ms spring.
     pub fn open_overview(&mut self, initial_mode: i32) {
-        if !self.builtin_shell.is_enabled() || self.session_lock.is_locked() {
+        if !self.builtin_shell.is_enabled() || self.is_session_locked() {
             return;
         }
         let initial_mode = if initial_mode == 1 { 1 } else { 0 };
@@ -3413,7 +4082,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             self.wm_cycle_focus();
             return;
         }
-        if self.session_lock.is_locked() {
+        if self.is_session_locked() {
             return;
         }
         if self.builtin_shell.is_switcher_open() {
@@ -3576,6 +4245,18 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         if let Some(bn) = self.builtin_shell.banner.as_mut() {
             bn.resize_output(logical_w, logical_h, scale);
         }
+        if let Some(ls) = self.builtin_shell.lock_screen.as_mut() {
+            ls.resize(logical_w, logical_h, scale);
+        }
+        if let Some(backing) = self.builtin_shell.lock_backing.as_mut() {
+            backing.set_logical_rect(desk_rect);
+        }
+        if let Some(pm) = self.builtin_shell.power_menu.as_mut() {
+            pm.resize(logical_w, logical_h, scale);
+        }
+        if let Some(backing) = self.builtin_shell.power_backing.as_mut() {
+            backing.set_logical_rect(desk_rect);
+        }
 
         self.sync_dock_visibility();
         self.schedule_pointer_focus_refresh();
@@ -3628,6 +4309,12 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
         if let Some(bn) = self.builtin_shell.banner.as_mut() {
             bn.apply_settings(&settings);
+        }
+        if let Some(ls) = self.builtin_shell.lock_screen.as_mut() {
+            ls.apply_settings(&settings, &root);
+        }
+        if let Some(pm) = self.builtin_shell.power_menu.as_mut() {
+            pm.apply_settings(&settings);
         }
 
         if let Some(primary) = self.primary_output() {
@@ -3741,6 +4428,11 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
         if let Some(cal) = self.builtin_shell.calendar.as_mut() {
             cal.refresh_today();
+        }
+        if let Some(ls) = self.builtin_shell.lock_screen.as_mut() {
+            if ls.update_clock(&settings) {
+                changed = true;
+            }
         }
         if changed {
             self.mark_dirty();
@@ -3859,6 +4551,37 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     self.builtin_shell.calendar_anim = None;
                 }
             }
+        }
+
+        if let Some(ref mut tween) = self.builtin_shell.power_anim {
+            if tween.advance(now) {
+                progressed = true;
+            }
+            let p = tween.value() as f32;
+            if let Some(pm) = self.builtin_shell.power_menu.as_mut() {
+                pm.set_progress(p);
+            }
+            if tween.is_finished() {
+                if self.builtin_shell.power_closing {
+                    self.builtin_shell.power_closing = false;
+                    self.builtin_shell.power_anim = None;
+                    if let Some(pm) = self.builtin_shell.power_menu.as_mut() {
+                        pm.close();
+                    }
+                    progressed = true;
+                } else {
+                    self.builtin_shell.power_anim = None;
+                }
+            }
+        }
+
+        if self.builtin_shell.locked {
+            if let Some(ls) = self.builtin_shell.lock_screen.as_mut() {
+                if ls.tick(now) {
+                    progressed = true;
+                }
+            }
+            self.schedule_lock_lockout_timer();
         }
 
         update_timers_and_animations();
@@ -3990,6 +4713,10 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     TopBarAction::ToggleControl => {
                         self.toggle_control_center();
                         crate::ipc::broadcast_event(self, "toggle-control");
+                    }
+                    TopBarAction::PowerMenu => {
+                        self.toggle_power_menu();
+                        crate::ipc::broadcast_event(self, "power-menu");
                     }
                 }
             }
@@ -4233,19 +4960,55 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 self.handle_banner_action(action);
             }
         }
+
+        // 10. Built-in LockScreen actions.
+        if let Some(actions) = self
+            .builtin_shell
+            .lock_screen
+            .as_ref()
+            .map(LockScreenLayer::take_actions)
+        {
+            for action in actions {
+                match action {
+                    LockAction::Unlocked => {
+                        self.unlock_builtin_session();
+                    }
+                    LockAction::OpenPowerMenu => {
+                        self.open_power_menu();
+                        crate::ipc::broadcast_event(self, "power-menu");
+                    }
+                }
+            }
+        }
+
+        // 11. Modal PowerMenu actions.
+        if let Some(actions) = self
+            .builtin_shell
+            .power_menu
+            .as_ref()
+            .map(PowerMenuLayer::take_actions)
+        {
+            for action in actions {
+                self.handle_power_action(action);
+            }
+        }
     }
 
     fn handle_control_action(&mut self, action: ControlAction) {
         let lang = self.wm.settings.locale.language.clone();
         match action {
             ControlAction::ToggleWifi => {
-                if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
-                    worker.send(SysCommand::ToggleWifi { lang });
+                if self.builtin_shell.system_status.has_wifi {
+                    if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
+                        worker.send(SysCommand::ToggleWifi { lang });
+                    }
                 }
             }
             ControlAction::ToggleBt => {
-                if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
-                    worker.send(SysCommand::ToggleBt { lang });
+                if self.builtin_shell.system_status.has_bt {
+                    if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
+                        worker.send(SysCommand::ToggleBt { lang });
+                    }
                 }
             }
             ControlAction::ToggleDnd => {
@@ -4318,10 +5081,11 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             }
             ControlAction::Lock => {
                 self.close_control_center();
-                crate::ipc::broadcast_event(self, "lock");
+                self.lock_builtin_session();
             }
             ControlAction::PowerMenu => {
                 self.close_control_center();
+                self.open_power_menu();
                 crate::ipc::broadcast_event(self, "power-menu");
             }
         }
@@ -4594,6 +5358,12 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         if !self.builtin_shell.is_enabled() {
             return;
         }
+        if self.is_session_locked() || self.builtin_shell.is_power_menu_open() {
+            if let Some(tok) = self.builtin_shell.hot_corner_timer.take() {
+                self.handle.remove(tok);
+            }
+            return;
+        }
         let out_geo = self.builtin_shell.last_output_geo;
         let local_x = (global_pos.x - out_geo.loc.x as f64) as f32;
         let local_y = (global_pos.y - out_geo.loc.y as f64) as f32;
@@ -4606,14 +5376,16 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 && self.builtin_shell.hot_corner_timer.is_none()
                 && !self.builtin_shell.is_overview_open()
                 && !self.builtin_shell.is_switcher_open()
-                && !self.session_lock.is_locked()
+                && !self.is_session_locked()
+                && !self.builtin_shell.is_power_menu_open()
                 && !self.pointer.is_grabbed()
             {
                 let timer = Timer::from_duration(HOT_CORNER_DELAY);
                 if let Ok(token) = self.handle.insert_source(timer, |_, _, state| {
                     state.builtin_shell.hot_corner_timer = None;
                     state.builtin_shell.hot_corner_armed = false;
-                    if !state.session_lock.is_locked()
+                    if !state.is_session_locked()
+                        && !state.builtin_shell.is_power_menu_open()
                         && !state.builtin_shell.is_overview_open()
                         && !state.builtin_shell.is_switcher_open()
                         && !state.pointer.is_grabbed()
@@ -4744,7 +5516,9 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             }
         }
 
-        // Finish an active ControlCenter slider drag even if released outside the popover.
+        // Finish an active ControlCenter slider drag if focus was somehow lost; when Smithay's
+        // implicit ClickGrab is still focused on ControlCenter, let normal `pointer.button`
+        // deliver the release so the ClickGrab ends cleanly.
         if !pressed
             && button == 0x110
             && self
@@ -4753,6 +5527,13 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 .as_ref()
                 .is_some_and(ControlCenterLayer::is_pointer_pressed)
         {
+            if self.pointer.current_focus()
+                == Some(crate::focus::PointerFocusTarget::ShellLayer(
+                    ShellLayerId::ControlCenter,
+                ))
+            {
+                return false;
+            }
             if let Some(cc) = self.builtin_shell.control_center.as_ref() {
                 let wr = cc.window_rect();
                 cc.on_pointer_motion(local_x - wr.x, local_y - wr.y);
@@ -4864,6 +5645,16 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     sw.on_pointer_motion(local.x as f32, local.y as f32);
                 }
             }
+            ShellLayerId::LockScreen => {
+                if let Some(ls) = self.builtin_shell.lock_screen.as_ref() {
+                    ls.on_pointer_motion(local.x as f32, local.y as f32);
+                }
+            }
+            ShellLayerId::PowerMenu => {
+                if let Some(pm) = self.builtin_shell.power_menu.as_ref() {
+                    pm.on_pointer_motion(local.x as f32, local.y as f32);
+                }
+            }
         }
         self.drain_shell_actions();
         if self.builtin_shell.needs_redraw() || take_any_redraw() {
@@ -4919,6 +5710,16 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             ShellLayerId::WindowSwitcher => {
                 if let Some(sw) = self.builtin_shell.switcher() {
                     sw.on_pointer_leave();
+                }
+            }
+            ShellLayerId::LockScreen => {
+                if let Some(ls) = self.builtin_shell.lock_screen.as_ref() {
+                    ls.on_pointer_leave();
+                }
+            }
+            ShellLayerId::PowerMenu => {
+                if let Some(pm) = self.builtin_shell.power_menu.as_ref() {
+                    pm.on_pointer_leave();
                 }
             }
         }
@@ -4981,6 +5782,20 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     sw.on_pointer_button(button, pressed);
                 }
             }
+            ShellLayerId::LockScreen => {
+                let now: Duration = self.clock.now().into();
+                if let Some(ls) = self.builtin_shell.lock_screen.as_mut() {
+                    ls.on_pointer_button(button, pressed, now);
+                }
+                if self.builtin_shell.locked {
+                    self.schedule_lock_lockout_timer();
+                }
+            }
+            ShellLayerId::PowerMenu => {
+                if let Some(pm) = self.builtin_shell.power_menu.as_ref() {
+                    pm.on_pointer_button(button, pressed);
+                }
+            }
         }
         self.drain_shell_actions();
         if self.builtin_shell.needs_redraw() || take_any_redraw() {
@@ -5041,6 +5856,20 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             ShellLayerId::Overview => {
                 if let Some(ov) = self.builtin_shell.overview_mut() {
                     ov.on_key(keysym, utf8, pressed, ctrl, alt, logo);
+                }
+            }
+            ShellLayerId::LockScreen => {
+                let now: Duration = self.clock.now().into();
+                if let Some(ls) = self.builtin_shell.lock_screen.as_mut() {
+                    ls.on_key(keysym, utf8, pressed, now);
+                }
+                if self.builtin_shell.locked {
+                    self.schedule_lock_lockout_timer();
+                }
+            }
+            ShellLayerId::PowerMenu => {
+                if let Some(pm) = self.builtin_shell.power_menu.as_ref() {
+                    pm.on_key(keysym, pressed);
                 }
             }
             ShellLayerId::WindowSwitcher | ShellLayerId::Dock | ShellLayerId::Banner => {}

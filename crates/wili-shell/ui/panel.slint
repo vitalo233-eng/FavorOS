@@ -20,10 +20,18 @@ component WorkspaceDots inherits HorizontalLayout {
 export component Panel inherits Rectangle {
     in property <bool> calendar-open;
     in property <bool> control-open;
+    in property <bool> power-open;
     callback overview();
     callback workspace(int);
     callback toggle-calendar();
     callback toggle-control();
+    callback power-menu();
+    out property <length> clock-btn-x: cal-btn.x;
+    out property <length> clock-btn-w: cal-btn.width;
+    out property <length> control-btn-x: right-box.x + ctrl-btn.x;
+    out property <length> control-btn-w: ctrl-btn.width;
+    out property <length> power-btn-x: right-box.x + pwr-btn.x;
+    out property <length> power-btn-w: pwr-btn.width;
     height: 34px;
     background: Theme.dark ? #070C18A8 : #F4F7FDB8;
     Rectangle {
@@ -32,16 +40,18 @@ export component Panel inherits Rectangle {
         background: Theme.dark ? #FFFFFF10 : #0F172A12;
     }
 
+    // Left: overview button with workspace dots, then the focused app.
     HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 8px;
-        padding-top: 4px;
-        padding-bottom: 4px;
+        x: 8px;
+        y: 4px;
+        height: parent.height - 8px;
+        width: max(0px, cal-btn.x - 16px);
+        alignment: start;
         spacing: 6px;
-        // Left: overview button with workspace dots, then the focused app.
         PanelButton {
+            width: ws-dots.preferred-width;
             clicked => { root.overview(); }
-            WorkspaceDots {
+            ws-dots := WorkspaceDots {
                 padding-left: 12px;
                 padding-right: 12px;
                 switch(i) => { root.workspace(i); }
@@ -56,29 +66,40 @@ export component Panel inherits Rectangle {
             overflow: elide;
             max-width: 280px;
         }
-        Rectangle { horizontal-stretch: 1; }
-        // Centre: date and time (opens calendar + notifications).
-        PanelButton {
-            active: root.calendar-open;
-            clicked => { root.toggle-calendar(); }
-            HorizontalLayout {
-                padding-left: 12px;
-                padding-right: 12px;
-                spacing: 8px;
-                Text { text: ShellState.date-short; color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; }
-                Text { text: ShellState.clock; color: Theme.text; font-size: 13px; font-weight: 700; vertical-alignment: center; }
-                if ShellState.unread > 0 && !ShellState.dnd: Rectangle {
-                    y: (parent.height - self.height) / 2;
-                    width: 7px;
-                    height: 7px;
-                    border-radius: 3.5px;
-                    background: Theme.accent;
-                }
-                if ShellState.dnd: Image { source: Icons.moon; width: 14px; height: 14px; y: (parent.height - self.height) / 2; colorize: Theme.text-dim; }
+    }
+
+    // Centre: date and time (always truly centred on the panel; opens calendar + notifications).
+    cal-btn := PanelButton {
+        x: (parent.width - self.width) / 2;
+        y: 4px;
+        width: cal-row.preferred-width;
+        height: parent.height - 8px;
+        active: root.calendar-open;
+        clicked => { root.toggle-calendar(); }
+        cal-row := HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 8px;
+            Text { text: ShellState.date-short; color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+            Text { text: ShellState.clock; color: Theme.text; font-size: 13px; font-weight: 700; vertical-alignment: center; }
+            if ShellState.unread > 0 && !ShellState.dnd: Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: 7px;
+                height: 7px;
+                border-radius: 3.5px;
+                background: Theme.accent;
             }
+            if ShellState.dnd: Image { source: Icons.moon; width: 14px; height: 14px; y: (parent.height - self.height) / 2; colorize: Theme.text-dim; }
         }
-        Rectangle { horizontal-stretch: 1; }
-        // Right: indicators (open the control centre).
+    }
+
+    // Right: layout label, status indicators (control centre), and power button.
+    right-box := HorizontalLayout {
+        x: parent.width - self.preferred-width - 8px;
+        y: 4px;
+        width: self.preferred-width;
+        height: parent.height - 8px;
+        spacing: 4px;
         Text {
             text: ShellState.layout;
             color: Theme.text-dim;
@@ -86,10 +107,11 @@ export component Panel inherits Rectangle {
             font-weight: 700;
             vertical-alignment: center;
         }
-        PanelButton {
+        ctrl-btn := PanelButton {
+            width: ctrl-row.preferred-width;
             active: root.control-open;
             clicked => { root.toggle-control(); }
-            HorizontalLayout {
+            ctrl-row := HorizontalLayout {
                 padding-left: 11px;
                 padding-right: 11px;
                 spacing: 10px;
@@ -154,8 +176,13 @@ export component Panel inherits Rectangle {
                         Rectangle { x: 22px; width: 2px; height: 5px; border-radius: 1px; background: Theme.text.transparentize(0.25); }
                     }
                 }
-                Image { source: Icons.power; width: 15px; height: 15px; y: (parent.height - self.height) / 2; colorize: Theme.text; }
             }
+        }
+        pwr-btn := PanelButton {
+            width: 26px;
+            active: root.power-open;
+            clicked => { root.power-menu(); }
+            Image { source: Icons.power; width: 15px; height: 15px; colorize: Theme.text; }
         }
     }
 }

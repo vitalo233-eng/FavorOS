@@ -2864,7 +2864,7 @@ where
             ),
         );
 
-        if !session_lock.is_locked() {
+        if !session_lock.is_locked() && !builtin_shell.is_locked() {
             if let Some(icon) = dnd_icon.as_ref() {
                 let dnd_icon_pos = (cursor_pos + icon.offset.to_f64())
                     .to_physical(scale)

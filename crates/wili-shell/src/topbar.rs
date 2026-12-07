@@ -12,6 +12,7 @@ use wili_config::Settings;
 
 use crate::clock;
 use crate::control::{apply_system_status_to_shell_state, SystemStatus};
+use crate::desktop::RectF;
 use crate::gl_layer::GlLayer;
 use crate::platform::{
     evdev_button_to_slint, init_platform, with_prepared_adapter, xkb_keysym_to_slint_text,
@@ -30,6 +31,7 @@ pub enum TopBarAction {
     SwitchWorkspace(u32),
     ToggleCalendar,
     ToggleControl,
+    PowerMenu,
 }
 
 /// Output of a CPU software-renderer frame for a shell layer.
@@ -128,6 +130,12 @@ impl TopBarLayer {
             let q = actions.clone();
             component.on_toggle_control(move || {
                 q.borrow_mut().push(TopBarAction::ToggleControl);
+            });
+        }
+        {
+            let q = actions.clone();
+            component.on_power_menu(move || {
+                q.borrow_mut().push(TopBarAction::PowerMenu);
             });
         }
 
@@ -300,6 +308,36 @@ impl TopBarLayer {
         changed
     }
 
+    /// Logical bounding box of the centred date/clock button on the panel.
+    pub fn clock_button_rect(&self) -> RectF {
+        RectF::new(
+            self.component.get_clock_btn_x(),
+            4.0,
+            self.component.get_clock_btn_w(),
+            (TOP_BAR_HEIGHT.saturating_sub(8)) as f32,
+        )
+    }
+
+    /// Logical bounding box of the right-hand indicators (ControlCenter) button on the panel.
+    pub fn control_button_rect(&self) -> RectF {
+        RectF::new(
+            self.component.get_control_btn_x(),
+            4.0,
+            self.component.get_control_btn_w(),
+            (TOP_BAR_HEIGHT.saturating_sub(8)) as f32,
+        )
+    }
+
+    /// Logical bounding box of the right-hand power button on the panel.
+    pub fn power_button_rect(&self) -> RectF {
+        RectF::new(
+            self.component.get_power_btn_x(),
+            4.0,
+            self.component.get_power_btn_w(),
+            (TOP_BAR_HEIGHT.saturating_sub(8)) as f32,
+        )
+    }
+
     /// Updates active highlight state on the top panel's calendar and control buttons.
     pub fn set_popover_states(&mut self, control_open: bool, calendar_open: bool) -> bool {
         let mut changed = false;
@@ -315,6 +353,17 @@ impl TopBarLayer {
             self.adapter.request_redraw_now();
         }
         changed
+    }
+
+    /// Updates active highlight state on the top panel's power button.
+    pub fn set_power_open(&mut self, open: bool) -> bool {
+        if self.component.get_power_open() != open {
+            self.component.set_power_open(open);
+            self.adapter.request_redraw_now();
+            true
+        } else {
+            false
+        }
     }
 
     /// Updates the unread notification indicator dot next to the panel clock.
@@ -498,5 +547,66 @@ mod tests {
         assert!(sec > Duration::ZERO && sec <= Duration::from_millis(1050));
         let min = TopBarLayer::next_clock_tick_delay(false);
         assert!(min > Duration::ZERO && min <= Duration::from_secs(61));
+    }
+
+    #[test]
+    fn topbar_1600_button_hit_regions() {
+        let mut bar = TopBarLayer::new_software(1024, 1.0).expect("create 1024 topbar");
+        let mut settings = Settings::default();
+        settings.appearance.animations = false;
+        bar.apply_settings(&settings);
+        bar.update_wm_state(1, 4, "", "ru");
+        update_timers_and_animations();
+        let _ = bar.render_software_if_needed();
+
+        // Resize to 1600 with a long active app title and VM Ethernet-only status.
+        bar.resize(1600, 1.0);
+        bar.apply_system_status(&SystemStatus {
+            ethernet_connected: true,
+            ethernet_name: "eth0".into(),
+            ..Default::default()
+        });
+        bar.update_wm_state(1, 4, "Параметры системы — Дисплей", "ru");
+        update_timers_and_animations();
+        let _ = bar.render_software_if_needed();
+
+        let clock_rect = bar.clock_button_rect();
+        let ctrl_rect = bar.control_button_rect();
+        let pwr_rect = bar.power_button_rect();
+
+        // Clock must remain truly centred on the 1600 px bar regardless of active-app width.
+        let clock_center = clock_rect.x + clock_rect.w * 0.5;
+        assert!(
+            (clock_center - 800.0).abs() <= 2.0,
+            "clock button must be centred at x=800, got rect={clock_rect:?}"
+        );
+        assert!(ctrl_rect.x > 1400.0 && ctrl_rect.w > 30.0, "control rect={ctrl_rect:?}");
+        assert!(pwr_rect.x > ctrl_rect.right() && pwr_rect.right() <= 1600.0, "power rect={pwr_rect:?}");
+
+        // Clicking the middle of the clock opens CalendarPopover.
+        bar.on_pointer_motion(clock_center, 17.0);
+        bar.on_pointer_button(0x110, true);
+        bar.on_pointer_button(0x110, false);
+        assert_eq!(bar.take_actions(), vec![TopBarAction::ToggleCalendar]);
+
+        // Clicking empty panel space to the right of the clock must NOT open ControlCenter.
+        bar.on_pointer_motion(clock_rect.right() + 40.0, 17.0);
+        bar.on_pointer_button(0x110, true);
+        bar.on_pointer_button(0x110, false);
+        assert_eq!(bar.take_actions(), vec![]);
+
+        // Clicking the middle of the indicators opens ControlCenter.
+        let ctrl_center = ctrl_rect.x + ctrl_rect.w * 0.5;
+        bar.on_pointer_motion(ctrl_center, 17.0);
+        bar.on_pointer_button(0x110, true);
+        bar.on_pointer_button(0x110, false);
+        assert_eq!(bar.take_actions(), vec![TopBarAction::ToggleControl]);
+
+        // Clicking the power icon opens PowerMenu.
+        let pwr_center = pwr_rect.x + pwr_rect.w * 0.5;
+        bar.on_pointer_motion(pwr_center, 17.0);
+        bar.on_pointer_button(0x110, true);
+        bar.on_pointer_button(0x110, false);
+        assert_eq!(bar.take_actions(), vec![TopBarAction::PowerMenu]);
     }
 }

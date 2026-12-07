@@ -23,7 +23,7 @@ use crate::state::{Backend, WiliState};
 /// Default idle timeout before turning displays off (minutes) when not configured.
 pub const DEFAULT_SCREEN_OFF_MIN: u32 = 10;
 
-/// Combined idle-notify, idle-inhibit, and compositor screen-off DPMS timer state.
+/// Combined idle-notify, idle-inhibit, idle session-lock, and compositor screen-off DPMS timer state.
 #[derive(Debug)]
 pub struct IdleState<BackendData: Backend + 'static> {
     pub notifier: IdleNotifierState<WiliState<BackendData>>,
@@ -33,6 +33,8 @@ pub struct IdleState<BackendData: Backend + 'static> {
     screen_off_min: u32,
     screen_off: bool,
     screen_off_timer: Option<RegistrationToken>,
+    lock_after_min: u32,
+    lock_timer: Option<RegistrationToken>,
 }
 
 impl<BackendData: Backend + 'static> IdleState<BackendData> {
@@ -40,6 +42,7 @@ impl<BackendData: Backend + 'static> IdleState<BackendData> {
         dh: &DisplayHandle,
         handle: &LoopHandle<'static, WiliState<BackendData>>,
         screen_off_min: u32,
+        lock_after_min: u32,
     ) -> Self {
         let notifier = IdleNotifierState::new(dh, handle.clone());
         let inhibit_manager = IdleInhibitManagerState::new::<WiliState<BackendData>>(dh);
@@ -51,8 +54,11 @@ impl<BackendData: Backend + 'static> IdleState<BackendData> {
             screen_off_min,
             screen_off: false,
             screen_off_timer: None,
+            lock_after_min,
+            lock_timer: None,
         };
         state.arm_screen_off_timer(handle);
+        state.arm_lock_timer(handle, false);
         state
     }
 
@@ -69,6 +75,11 @@ impl<BackendData: Backend + 'static> IdleState<BackendData> {
     /// Configured screen-off timeout in minutes (0 = disabled).
     pub fn screen_off_minutes(&self) -> u32 {
         self.screen_off_min
+    }
+
+    /// Configured auto-lock timeout in minutes (0 = disabled).
+    pub fn lock_after_minutes(&self) -> u32 {
+        self.lock_after_min
     }
 
     /// Update the configured screen-off timeout (minutes; 0 = disabled).
@@ -88,9 +99,34 @@ impl<BackendData: Backend + 'static> IdleState<BackendData> {
         }
     }
 
+    /// Update the configured auto-lock timeout (minutes; 0 = disabled).
+    pub fn set_lock_after_minutes(
+        &mut self,
+        minutes: u32,
+        handle: &LoopHandle<'static, WiliState<BackendData>>,
+        already_locked: bool,
+    ) {
+        if self.lock_after_min == minutes {
+            return;
+        }
+        self.lock_after_min = minutes;
+        if minutes == 0 {
+            self.cancel_lock_timer(handle);
+        } else if !already_locked && !self.effective_inhibited {
+            self.arm_lock_timer(handle, already_locked);
+        }
+    }
+
     /// Cancel the current screen-off timer if armed.
     pub fn cancel_screen_off_timer(&mut self, handle: &LoopHandle<'static, WiliState<BackendData>>) {
         if let Some(token) = self.screen_off_timer.take() {
+            handle.remove(token);
+        }
+    }
+
+    /// Cancel the current auto-lock timer if armed.
+    pub fn cancel_lock_timer(&mut self, handle: &LoopHandle<'static, WiliState<BackendData>>) {
+        if let Some(token) = self.lock_timer.take() {
             handle.remove(token);
         }
     }
@@ -121,10 +157,53 @@ impl<BackendData: Backend + 'static> IdleState<BackendData> {
             Err(err) => warn!("Failed to arm compositor screen-off timer: {err}"),
         }
     }
+
+    /// Arm (or re-arm) the auto-lock timer according to `lock_after_min`, lock, and inhibition state.
+    pub fn arm_lock_timer(
+        &mut self,
+        handle: &LoopHandle<'static, WiliState<BackendData>>,
+        already_locked: bool,
+    ) {
+        self.cancel_lock_timer(handle);
+        if already_locked || self.effective_inhibited || self.lock_after_min == 0 {
+            return;
+        }
+
+        let duration = Duration::from_secs(u64::from(self.lock_after_min) * 60);
+        let timer = Timer::from_duration(duration);
+        match handle.insert_source(timer, |_, _, data| {
+            data.idle.lock_timer = None;
+            data.sync_idle_inhibitors();
+            if !data.idle.effective_inhibited
+                && data.idle.lock_after_min > 0
+                && !data.is_session_locked()
+            {
+                info!(
+                    minutes = data.idle.lock_after_min,
+                    "Compositor idle lock timeout reached, locking session"
+                );
+                data.lock_builtin_session();
+            }
+            TimeoutAction::Drop
+        }) {
+            Ok(token) => self.lock_timer = Some(token),
+            Err(err) => warn!("Failed to arm compositor auto-lock timer: {err}"),
+        }
+    }
+
+    /// Returns `true` if a screen-off timer is currently armed.
+    pub fn has_screen_off_timer(&self) -> bool {
+        self.screen_off_timer.is_some()
+    }
+
+    /// Returns `true` if an auto-lock timer is currently armed.
+    pub fn has_lock_timer(&self) -> bool {
+        self.lock_timer.is_some()
+    }
 }
 
 impl<BackendData: Backend + 'static> WiliState<BackendData> {
-    /// Notify idle protocols and reset the compositor screen-off timer on any user input.
+    /// Notify idle protocols and reset compositor idle timers on any user input.
     pub fn notify_user_activity(&mut self) {
         self.idle.notifier.notify_activity(&self.seat);
 
@@ -136,16 +215,42 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
 
         let handle = self.handle.clone();
+        let locked = self.is_session_locked();
         self.idle.arm_screen_off_timer(&handle);
+        self.idle.arm_lock_timer(&handle, locked);
+    }
+
+    /// Triggers the idle DPMS screen-off timeout immediately (used by tests and power management).
+    pub fn trigger_idle_screen_off(&mut self) {
+        let handle = self.handle.clone();
+        self.idle.cancel_screen_off_timer(&handle);
+        self.sync_idle_inhibitors();
+        if !self.idle.effective_inhibited && self.idle.screen_off_min > 0 && !self.idle.screen_off {
+            self.idle.screen_off = true;
+            self.backend_data.set_dpms(false);
+        }
+    }
+
+    /// Triggers the idle auto-lock timeout immediately (used by tests).
+    pub fn trigger_idle_lock(&mut self) {
+        let handle = self.handle.clone();
+        self.idle.cancel_lock_timer(&handle);
+        self.sync_idle_inhibitors();
+        if !self.idle.effective_inhibited
+            && self.idle.lock_after_min > 0
+            && !self.is_session_locked()
+        {
+            self.lock_builtin_session();
+        }
     }
 
     /// Re-evaluate active idle inhibitors, pruning dead surfaces and updating `ext-idle-notify`
-    /// plus the compositor's screen-off timer.
+    /// plus the compositor's screen-off and auto-lock timers.
     pub fn sync_idle_inhibitors(&mut self) {
         self.idle.inhibitors.retain(|surface| surface.alive());
 
         let active_ws = self.wm.workspaces.active();
-        let locked = self.session_lock.is_locked();
+        let locked = self.is_session_locked();
 
         let inhibited = self.idle.inhibitors.iter().any(|surface| {
             if !surface.alive() {
@@ -181,6 +286,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             let handle = self.handle.clone();
             if inhibited {
                 self.idle.cancel_screen_off_timer(&handle);
+                self.idle.cancel_lock_timer(&handle);
                 if self.idle.screen_off {
                     self.idle.screen_off = false;
                     self.backend_data.set_dpms(true);
@@ -188,6 +294,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 }
             } else {
                 self.idle.arm_screen_off_timer(&handle);
+                self.idle.arm_lock_timer(&handle, locked);
             }
         }
     }
