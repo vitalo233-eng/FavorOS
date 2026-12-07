@@ -7193,6 +7193,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "wili-store"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "image",
+ "libc",
+ "quick-xml",
+ "slint",
+ "slint-build",
+ "wili-config",
+ "wili-ui",
+]
+
+[[package]]
 name = "wili-sys"
 version = "0.1.0"
 dependencies = [

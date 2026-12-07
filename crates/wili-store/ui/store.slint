@@ -1,0 +1,407 @@
+// WiLi Store: Flathub apps through Flatpak. Source strings are English; ru/uk in po/.
+import { Theme, Icons, SearchField, Button, ButtonKind, Caption, Spinner } from "@wili";
+export { Theme }
+
+export struct AppCard {
+    id: string,
+    name: string,
+    summary: string,
+    developer: string,
+    icon: image,
+    verified: bool,
+    installed: bool,
+    update: bool,
+}
+
+export struct AppDetail {
+    id: string,
+    name: string,
+    summary: string,
+    description: string,
+    developer: string,
+    license: string,
+    version: string,
+    size: string,
+    icon: image,
+    verified: bool,
+    installed: bool,
+    update: bool,
+}
+
+component NavItem inherits Rectangle {
+    in property <image> icon;
+    in property <string> title;
+    in property <bool> selected;
+    in property <int> badge;
+    callback clicked();
+    height: 38px;
+    border-radius: Theme.radius-m;
+    background: selected ? Theme.accent-soft : ta.has-hover ? Theme.surface-hover : transparent;
+    animate background { duration: Theme.fast; }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+        Image { source: root.icon; width: 18px; height: 18px; y: (parent.height - self.height) / 2; colorize: root.selected ? Theme.accent : Theme.text-dim; }
+        Text { text: root.title; color: Theme.text; vertical-alignment: center; font-weight: root.selected ? 600 : 400; horizontal-stretch: 1; }
+        if root.badge > 0: Rectangle {
+            y: (parent.height - self.height) / 2;
+            width: max(20px, bt.preferred-width + 10px);
+            height: 20px;
+            border-radius: 10px;
+            background: Theme.accent;
+            bt := Text { text: root.badge; color: Theme.text-on-accent; font-size: 11px; font-weight: 700; }
+        }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component AppIcon inherits Rectangle {
+    in property <image> source;
+    in property <string> name;
+    border-radius: self.width * 0.22;
+    clip: true;
+    background: source.width > 0 ? transparent : @linear-gradient(135deg, Theme.accent 0%, #6366F1 100%);
+    if root.source.width > 0: Image { width: parent.width; height: parent.height; source: root.source; image-fit: contain; }
+    if root.source.width == 0: Image { source: Icons.apps; width: parent.width * 0.5; height: self.width; colorize: #FFFFFF; }
+}
+
+component Card inherits Rectangle {
+    in property <AppCard> app;
+    in property <bool> busy;
+    callback open();
+    callback install();
+    callback launch();
+    height: 108px;
+    border-radius: Theme.radius-l;
+    background: ta.has-hover ? Theme.surface-hover : Theme.surface;
+    border-width: 1px;
+    border-color: Theme.border;
+    animate background { duration: Theme.fast; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
+    HorizontalLayout {
+        padding: 14px;
+        spacing: 14px;
+        AppIcon { width: 64px; height: 64px; y: (parent.height - self.height) / 2; source: root.app.icon; }
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            horizontal-stretch: 1;
+            HorizontalLayout {
+                spacing: 6px;
+                Text { text: root.app.name; color: Theme.text; font-size: Theme.font-m; font-weight: 700; overflow: elide; }
+                if root.app.verified: Image { source: Icons.check; width: 14px; height: 14px; colorize: Theme.accent; y: (parent.height - self.height) / 2; }
+            }
+            Text { text: root.app.summary; color: Theme.text-dim; font-size: Theme.font-s; overflow: elide; wrap: word-wrap; max-height: 32px; }
+            Text { text: root.app.developer; color: Theme.text-faint; font-size: 11px; overflow: elide; }
+        }
+        VerticalLayout {
+            alignment: center;
+            if root.busy: Spinner { }
+            if !root.busy && !root.app.installed: Button { text: @tr("Install"); kind: ButtonKind.primary; clicked => { root.install(); } }
+            if !root.busy && root.app.installed: Button { text: @tr("Open"); clicked => { root.launch(); } }
+        }
+    }
+}
+
+export component StoreWindow inherits Window {
+    title: @tr("App Store");
+    preferred-width: 1180px;
+    preferred-height: 760px;
+    min-width: 820px;
+    min-height: 540px;
+    background: Theme.window-bg;
+    default-font-size: Theme.font-m;
+
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent-color <=> Theme.accent;
+    in-out property <int> section: 0;   // 0..7 catalogue sections, 8 installed, 9 updates
+    in-out property <string> query;
+    in property <[AppCard]> apps;
+    in property <bool> loading;
+    // 0 ok, 1 no flatpak, 2 no catalogue yet (refreshing), 3 refresh failed, 4 RAM disk (live system)
+    in property <int> notice;
+    in property <string> notice-detail;
+    in property <string> free-space;
+    in property <int> updates-count;
+    in property <string> busy-id;
+    in property <float> busy-progress;  // 0..1, negative = indeterminate
+    in property <string> busy-text;
+    in property <string> error;
+    in-out property <bool> detail-open;
+    in property <AppDetail> detail;
+
+    callback search(string);
+    callback select-section(int);
+    callback open-app(string);
+    callback install(string);
+    callback remove(string);
+    callback launch(string);
+    callback update-all();
+    callback refresh();
+
+    private property <[{icon: image, title: string}]> sections: [
+        { icon: Icons.star, title: @tr("Explore") },
+        { icon: Icons.globe, title: @tr("Internet") },
+        { icon: Icons.gamepad, title: @tr("Games") },
+        { icon: Icons.palette, title: @tr("Graphics and photo") },
+        { icon: Icons.music, title: @tr("Music and video") },
+        { icon: Icons.file-text, title: @tr("Office") },
+        { icon: Icons.terminal, title: @tr("Developer tools") },
+        { icon: Icons.settings, title: @tr("Utilities") },
+    ];
+
+    HorizontalLayout {
+        // Sidebar
+        Rectangle {
+            width: 240px;
+            background: Theme.surface;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 4px;
+                alignment: start;
+                HorizontalLayout {
+                    spacing: 10px;
+                    padding-bottom: 10px;
+                    Rectangle {
+                        width: 36px;
+                        height: 36px;
+                        border-radius: 10px;
+                        background: @linear-gradient(160deg, #22D3EE 0%, #6366F1 100%);
+                        Image { source: Icons.store; width: 20px; height: 20px; colorize: #FFFFFF; }
+                    }
+                    Text { text: @tr("App Store"); color: Theme.text; font-size: 15px; font-weight: 700; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                }
+                SearchField {
+                    placeholder: @tr("Search Flathub");
+                    text <=> root.query;
+                    edited(t) => { root.detail-open = false; root.search(t); }
+                }
+                Rectangle { height: 8px; }
+                for s[i] in root.sections: NavItem {
+                    icon: s.icon;
+                    title: s.title;
+                    selected: root.section == i && root.query == "" && !root.detail-open;
+                    clicked => { root.query = ""; root.detail-open = false; root.section = i; root.select-section(i); }
+                }
+                Rectangle { height: 10px; }
+                NavItem {
+                    icon: Icons.download;
+                    title: @tr("Installed");
+                    selected: root.section == 8 && root.query == "" && !root.detail-open;
+                    clicked => { root.query = ""; root.detail-open = false; root.section = 8; root.select-section(8); }
+                }
+                NavItem {
+                    icon: Icons.update;
+                    title: @tr("Updates");
+                    badge: root.updates-count;
+                    selected: root.section == 9 && root.query == "" && !root.detail-open;
+                    clicked => { root.query = ""; root.detail-open = false; root.section = 9; root.select-section(9); }
+                }
+            }
+            if root.free-space != "": Text {
+                x: 16px;
+                y: parent.height - 34px;
+                text: @tr("Free space: {}", root.free-space);
+                color: Theme.text-faint;
+                font-size: 11px;
+            }
+        }
+        // Content
+        VerticalLayout {
+            padding: 24px;
+            spacing: 16px;
+            // Notices
+            if root.notice != 0: Rectangle {
+                border-radius: Theme.radius-l;
+                background: root.notice == 2 ? Theme.accent-soft : Theme.warn.transparentize(0.85);
+                HorizontalLayout {
+                    padding: 14px;
+                    spacing: 12px;
+                    if root.notice == 2: Spinner { y: (parent.height - self.height) / 2; }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Text {
+                            text: root.notice == 1 ? @tr("Flatpak is not installed in this system.")
+                                : root.notice == 2 ? @tr("Downloading the Flathub catalogue…")
+                                : root.notice == 3 ? @tr("Could not download the Flathub catalogue. Check the internet connection.")
+                                : @tr("WiLi OS is running from the USB drive: apps are kept in memory and big ones will not fit. Install WiLi OS to use the store fully.");
+                            color: Theme.text;
+                            font-weight: 600;
+                            wrap: word-wrap;
+                        }
+                        if root.notice-detail != "": Caption { text: root.notice-detail; }
+                    }
+                    if root.notice == 3: Button { text: @tr("Try again"); clicked => { root.refresh(); } }
+                }
+            }
+            if root.error != "": Rectangle {
+                border-radius: Theme.radius-l;
+                background: Theme.danger.transparentize(0.85);
+                HorizontalLayout {
+                    padding: 14px;
+                    Text { text: root.error; color: Theme.text; wrap: word-wrap; horizontal-stretch: 1; }
+                }
+            }
+            // Detail page
+            if root.detail-open: Flickable {
+                vertical-stretch: 1;
+                content-height: det.preferred-height;
+                det := VerticalLayout {
+                    width: parent.width;
+                    spacing: 18px;
+                    alignment: start;
+                    HorizontalLayout {
+                        alignment: start;
+                        Button { text: @tr("Back"); icon: Icons.chevron-left; kind: ButtonKind.flat; clicked => { root.detail-open = false; } }
+                    }
+                    HorizontalLayout {
+                        spacing: 20px;
+                        AppIcon { width: 112px; height: 112px; source: root.detail.icon; }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 4px;
+                            horizontal-stretch: 1;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text { text: root.detail.name; color: Theme.text; font-size: 28px; font-weight: 750; }
+                                if root.detail.verified: Image { source: Icons.check; width: 20px; height: 20px; colorize: Theme.accent; y: (parent.height - self.height) / 2; }
+                            }
+                            Text { text: root.detail.developer; color: Theme.accent; font-weight: 600; }
+                            Text { text: root.detail.summary; color: Theme.text-dim; wrap: word-wrap; }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 8px;
+                            width: 200px;
+                            if root.busy-id == root.detail.id: VerticalLayout {
+                                spacing: 6px;
+                                Rectangle {
+                                    height: 8px;
+                                    border-radius: 4px;
+                                    background: Theme.surface-press;
+                                    clip: true;
+                                    Rectangle {
+                                        x: root.busy-progress < 0 ? (parent.width - self.width) * (0.5 + 0.5 * sin(animation-tick() * 360deg / 1.4s)) : 0;
+                                        width: root.busy-progress < 0 ? parent.width * 0.3 : parent.width * root.busy-progress;
+                                        border-radius: 4px;
+                                        background: Theme.accent;
+                                        animate width { duration: Theme.normal; }
+                                    }
+                                }
+                                Text { text: root.busy-text; color: Theme.text-dim; font-size: Theme.font-s; horizontal-alignment: center; overflow: elide; }
+                            }
+                            if root.busy-id != root.detail.id && !root.detail.installed: Button {
+                                text: @tr("Install");
+                                kind: ButtonKind.primary;
+                                enabled: root.busy-id == "";
+                                clicked => { root.install(root.detail.id); }
+                            }
+                            if root.busy-id != root.detail.id && root.detail.installed: Button { text: @tr("Open"); kind: ButtonKind.primary; clicked => { root.launch(root.detail.id); } }
+                            if root.busy-id != root.detail.id && root.detail.installed && root.detail.update: Button { text: @tr("Update"); enabled: root.busy-id == ""; clicked => { root.install(root.detail.id); } }
+                            if root.busy-id != root.detail.id && root.detail.installed: Button { text: @tr("Remove"); kind: ButtonKind.flat; enabled: root.busy-id == ""; clicked => { root.remove(root.detail.id); } }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
+                        for f in [
+                            { k: @tr("Version"), v: root.detail.version },
+                            { k: @tr("License"), v: root.detail.license },
+                            { k: @tr("Size"), v: root.detail.size },
+                            { k: "Flathub ID", v: root.detail.id },
+                        ]: Rectangle {
+                            visible: f.v != "";
+                            width: self.visible ? max(130px, fv.preferred-width + 28px) : 0px;
+                            height: 58px;
+                            border-radius: Theme.radius-m;
+                            background: Theme.surface-2;
+                            VerticalLayout {
+                                padding: 10px;
+                                padding-left: 14px;
+                                spacing: 2px;
+                                Text { text: f.k; color: Theme.text-faint; font-size: 11px; }
+                                fv := Text { text: f.v; color: Theme.text; font-weight: 600; }
+                            }
+                        }
+                    }
+                    Rectangle {
+                        border-radius: Theme.radius-l;
+                        background: Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        VerticalLayout {
+                            padding: 18px;
+                            Text { text: root.detail.description != "" ? root.detail.description : root.detail.summary; color: Theme.text; wrap: word-wrap; }
+                        }
+                    }
+                    Caption { text: @tr("Apps from Flathub run in a sandbox and are updated separately from WiLi OS."); }
+                }
+            }
+            // Lists
+            if !root.detail-open: VerticalLayout {
+                spacing: 14px;
+                vertical-stretch: 1;
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text {
+                        text: root.query != "" ? @tr("Results for “{}”", root.query)
+                            : root.section == 8 ? @tr("Installed")
+                            : root.section == 9 ? @tr("Updates")
+                            : root.sections[root.section].title;
+                        color: Theme.text;
+                        font-size: Theme.font-xl;
+                        font-weight: 750;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+                    if root.section == 9 && root.updates-count > 0 && root.query == "": Button {
+                        text: @tr("Update all");
+                        kind: ButtonKind.primary;
+                        enabled: root.busy-id == "";
+                        clicked => { root.update-all(); }
+                    }
+                    if root.loading: Spinner { }
+                }
+                if root.section == 9 && root.busy-id == "*": Caption { text: root.busy-text; }
+                if root.apps.length == 0 && !root.loading: Rectangle {
+                    height: 200px;
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 10px;
+                        Image { source: root.section == 9 ? Icons.check : Icons.search; width: 44px; height: 44px; colorize: Theme.text-faint; }
+                        Text {
+                            text: root.query != "" ? @tr("Nothing found")
+                                : root.section == 8 ? @tr("No apps installed yet")
+                                : root.section == 9 ? @tr("All apps are up to date")
+                                : @tr("The catalogue is empty");
+                            color: Theme.text-faint;
+                            horizontal-alignment: center;
+                        }
+                    }
+                }
+                Flickable {
+                    vertical-stretch: 1;
+                    content-height: grid.height;
+                    grid := Rectangle {
+                        property <int> cols: self.width > 1100px ? 3 : self.width > 560px ? 2 : 1;
+                        property <length> cw: (self.width - (cols - 1) * 12px) / cols;
+                        width: parent.width;
+                        height: ceil(root.apps.length / cols) * 120px;
+                        for a[i] in root.apps: Card {
+                            x: mod(i, parent.cols) * (parent.cw + 12px);
+                            y: floor(i / parent.cols) * 120px;
+                            width: parent.cw;
+                            app: a;
+                            busy: root.busy-id == a.id || (root.busy-id == "*" && a.update);
+                            open => { root.open-app(a.id); }
+                            install => { root.install(a.id); }
+                            launch => { root.launch(a.id); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
