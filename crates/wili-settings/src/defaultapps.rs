@@ -173,7 +173,13 @@ pub fn mimeapps_path() -> PathBuf {
 /// Per category: candidates (apps handling its first MIME type) and the current choice index.
 pub fn load(dirs: &[PathBuf], lang: &str, mimeapps: &Path) -> Vec<(Vec<Candidate>, Option<usize>)> {
     let apps = scan(dirs, lang);
-    let defaults = parse_defaults(&fs::read_to_string(mimeapps).unwrap_or_default());
+    // User choice first, then system-wide defaults (what xdg-open would use).
+    let mut defaults = BTreeMap::new();
+    let mut system: Vec<PathBuf> = vec![PathBuf::from("/etc/xdg/mimeapps.list")];
+    system.extend(dirs.iter().map(|d| d.join("applications/mimeapps.list")));
+    for f in system.iter().rev().chain(std::iter::once(&mimeapps.to_path_buf())) {
+        defaults.extend(parse_defaults(&fs::read_to_string(f).unwrap_or_default()));
+    }
     CATEGORIES
         .iter()
         .map(|c| {
@@ -183,7 +189,13 @@ pub fn load(dirs: &[PathBuf], lang: &str, mimeapps: &Path) -> Vec<(Vec<Candidate
                 .map(|(id, e)| Candidate { id: id.clone(), name: e.name.clone() })
                 .collect();
             cands.sort_by_key(|a| a.name.to_lowercase());
-            let cur = c.mimes.iter().find_map(|m| defaults.get(*m)).and_then(|id| cands.iter().position(|a| &a.id == id));
+            let cur = c
+                .mimes
+                .iter()
+                .find_map(|m| defaults.get(*m))
+                .and_then(|id| cands.iter().position(|a| &a.id == id))
+                // Without any default the first handler wins, like xdg-open.
+                .or(if cands.is_empty() { None } else { Some(0) });
             (cands, cur)
         })
         .collect()
@@ -229,7 +241,7 @@ mod tests {
         let cats = load(&[d.path().join("share")], "ru", &ml);
         let (web, cur) = &cats[0];
         assert_eq!(web[0].name, "Файрфокс");
-        assert_eq!(*cur, None);
+        assert_eq!(*cur, Some(0), "the only handler is the effective default");
         assert_eq!(cats[3].1, Some(0), "video default = VLC");
         choose(&ml, 0, "firefox.desktop").unwrap();
         assert_eq!(load(&[d.path().join("share")], "ru", &ml)[0].1, Some(0));
