@@ -1,0 +1,8 @@
+//! WiLi built-in shell: Slint UI layers rendered with FemtoVG on the compositor's GPU.
+//!
+//! Each layer owns an EGL context shared with the compositor's GLES renderer and a texture
+//! with an FBO. Slint's FemtoVG renderer always draws into framebuffer 0, so the GL loader we
+//! hand to Slint wraps `glBindFramebuffer` and redirects 0 to the layer's FBO. The compositor
+//! then samples the texture like any other surface.
+
+pub mod gl_layer;

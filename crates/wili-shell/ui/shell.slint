@@ -1,0 +1,31 @@
+// Built-in shell layers. Prototype: the top bar.
+import { Theme, IconButton } from "@wili";
+
+export component TopBar inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in property <string> clock: "04:20";
+    in property <string> date: "пн, 7 дек";
+    background: transparent;
+    Rectangle {
+        background: Theme.dark ? #0A1020C0 : #F4F7FDC0;
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 14px;
+            spacing: 10px;
+            Rectangle {
+                width: 92px;
+                border-radius: 12px;
+                y: 5px;
+                height: parent.height - 10px;
+                background: ta.has-hover ? Theme.surface-hover : transparent;
+                animate background { duration: Theme.fast; }
+                Text { text: "Обзор"; color: Theme.text; font-size: 13px; font-weight: 600; }
+                ta := TouchArea { }
+            }
+            Rectangle { }
+            Text { text: root.date + "   " + root.clock; color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+            Rectangle { }
+            Text { text: "RU"; color: Theme.text-dim; font-size: 12px; vertical-alignment: center; }
+        }
+    }
+}

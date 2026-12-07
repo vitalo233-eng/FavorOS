@@ -55,6 +55,12 @@ impl Accent {
 pub enum LiveWallpaper {
     #[default]
     Aurora,
+    Waves,
+    Particles,
+    Folds,
+    Hills,
+    Petals,
+    Prism,
     Bloom,
     Dunes,
     Horizon,

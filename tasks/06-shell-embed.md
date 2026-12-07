@@ -8,25 +8,18 @@
 встраивания и первый слой: верхняя панель-заглушка с часами, чтобы проверить весь путь.
 
 ## Можно менять
-`crates/wili-comp/` и новый крейт `crates/wili-shell/` (его Cargo.toml создай сам по образцу
-`crates/wili-ui/Cargo.toml`; зависимости — `slint` из workspace с фичей `renderer-femtovg`,
-без `backend-winit`; `wili-ui`, `wili-config`). Добавь крейт в `members` корневого Cargo.toml
-(это разрешено).
+`crates/wili-comp/` и `crates/wili-shell/` (крейт уже создан Claude, в workspace;
+зависимости в его Cargo.toml можно дополнять крейтами, которые уже есть в Cargo.lock).
 
-## Технические факты (проверены Claude)
-- `slint::platform::femtovg_renderer::FemtoVGRenderer::new(impl OpenGLInterface)` рисует
-  **в кадровый буфер 0 текущего EGL-контекста** (femtovg перед кадром делает
-  `bind_framebuffer(0)`), а не в произвольный FBO. Поэтому:
-- для каждого слоя оболочки создаётся **отдельный EGL-контекст, общий (shared) с контекстом
-  GLES-рендера Smithay** (`EGLContext::new_shared`), и **pbuffer-поверхность** размера слоя;
-  `OpenGLInterface::ensure_current` делает этот контекст текущим с этой pbuffer-поверхностью;
-- после `renderer.render()` кадр копируется на GPU в текстуру, созданную в общем
-  контексте (`glCopyTexSubImage2D` из pbuffer или `eglBindTexImage`), затем `glFinish`/fence;
-  текстура оборачивается в `GlesTexture::from_raw` и рисуется как обычный render element
-  поверх окон (слои оболочки — над окнами, обои — под ними);
-- после работы Slint обязательно вернуть текущим контекст Smithay (`make_current`).
-- Без GPU (Pixman) — тот же Slint с `renderer-software` в буфер памяти и загрузка как
-  `MemoryRenderBuffer` (с учётом областей повреждения, которые отдаёт software-рендер).
+## Технические факты (проверены Claude, прототип рабочий)
+- Прототип уже в репозитории: `crates/wili-shell/src/gl_layer.rs` + `src/bin/wili-shell-proto.rs`
+  (рендер TopBar на GPU в текстуру: первый кадр 32 мс, далее 0.28 мс). **Строй на нём.**
+- Slint FemtoVG всегда рисует в кадровый буфер 0. `GlLayer` создаёт EGL-контекст, общий с
+  контекстом Smithay (`EGLContext::new_shared`), текстуру + FBO (+ stencil — нужен FemtoVG), а
+  `OpenGLInterface::get_proc_address` подменяет `glBindFramebuffer`: привязка 0 → FBO слоя.
+- Текстуру слоя композитор оборачивает `GlesTexture::from_raw(...)` (контексты общие) и рисует
+  как render element поверх окон; после рендера слоя вернуть текущим контекст Smithay.
+- Без GPU (Pixman) — Slint `renderer-software` в буфер памяти → `MemoryRenderBuffer`.
 
 ## Что сделать
 1. `wili-shell`: своя `slint::platform::Platform` (`set_platform` один раз при старте),

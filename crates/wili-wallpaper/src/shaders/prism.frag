@@ -20,10 +20,17 @@ void main() {
         // Additive light on dark glass, tinted mix on the light background.
         col = mix(col + spec * band * 0.45, mix(col, spec, band * 0.35), 1.0 - u_dark);
     }
-    // Caustic shimmer near the beam.
-    float n = fbm4(p * 6.0 + vec2(t, t * 0.7));
-    float caustic = smoothstep(0.62, 0.70, n) * exp(-pow((beam - 0.55) / 0.22, 2.0));
-    col += mix(vec3(0.45, 0.55, 0.95), vec3(0.70, 0.85, 1.0), u_dark) * caustic * mix(0.10, 0.16, u_dark);
+    // Soft glow around the beam and a few slow glints travelling along it.
+    float glow = exp(-pow((beam - 0.53) / 0.18, 2.0)) * smoothstep(1.3, 0.2, uv.y + 0.2 * uv.x);
+    col += mix(vec3(0.55, 0.60, 0.95), vec3(0.35, 0.40, 0.80), u_dark) * glow * mix(0.06, 0.12, u_dark);
+    vec2 dir = normalize(vec2(1.4, -1.0));
+    for (int i = 0; i < 5; i++) {
+        float fi = float(i + 1);
+        float along = fract(hash12(vec2(fi, 2.0)) + t * (0.05 + 0.03 * hash12(vec2(fi, 4.0))));
+        vec2 c = vec2(0.2 * aspect, 0.0) + normalize(vec2(1.0, 1.4)) * 0.53 + dir * (along - 0.5) * 2.2;
+        float g = exp(-dot(p - c, p - c) * 600.0);
+        col += vec3(1.0) * g * 0.5;
+    }
     col *= 1.0 - 0.35 * m;
     gl_FragColor = finish(col);
 }
