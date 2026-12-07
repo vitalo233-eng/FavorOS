@@ -234,6 +234,30 @@ export component OverviewWindowLayer inherits Window {
     in property <length> workspace-offset: 0px;
     in property <int> drop-target-workspace: -1;
     in property <int> dragging-window-id: -1;
+    in property <length> grid-scroll: 0px;
+    in property <bool> drag-active;
+    in property <bool> drag-outside;
+    in property <length> drag-x;
+    in property <length> drag-y;
+    in property <LauncherApp> drag-app;
+    in property <bool> folder-open;
+    in property <string> folder-name;
+    in property <[LauncherApp]> folder-apps;
+    in property <int> folder-selected: -1;
+    callback folder-renamed(string);
+    callback folder-close();
+    out property <string> tr-folder: @tr("Folder");
+    out property <string> tr-open: @tr("Open");
+    out property <string> tr-pin: @tr("Pin to dock");
+    out property <string> tr-unpin: @tr("Unpin from dock");
+    out property <string> tr-add-desktop: @tr("Add to desktop");
+    out property <string> tr-new-folder: @tr("New folder");
+    out property <string> tr-move-to: @tr("Move to “%1”");
+    out property <string> tr-remove-folder: @tr("Remove from folder");
+    out property <string> tr-show-store: @tr("Show in Store");
+    out property <string> tr-rename-folder: @tr("Rename folder");
+    out property <string> tr-dissolve: @tr("Ungroup folder");
+    out property <string> tr-sort-alpha: @tr("Sort alphabetically");
     callback search(string);
     callback activate-window(int);
     callback close-window(int);
@@ -265,6 +289,18 @@ export component OverviewWindowLayer inherits Window {
         workspace-offset: root.workspace-offset;
         drop-target-workspace: root.drop-target-workspace;
         dragging-window-id: root.dragging-window-id;
+        grid-scroll: root.grid-scroll;
+        drag-active: root.drag-active;
+        drag-outside: root.drag-outside;
+        drag-x: root.drag-x;
+        drag-y: root.drag-y;
+        drag-app: root.drag-app;
+        folder-open: root.folder-open;
+        folder-name: root.folder-name;
+        folder-apps: root.folder-apps;
+        folder-selected: root.folder-selected;
+        folder-renamed(n) => { root.folder-renamed(n); }
+        folder-close => { root.folder-close(); }
         search(q) => { root.search(q); }
         activate-window(id) => { root.activate-window(id); }
         close-window(id) => { root.close-window(id); }

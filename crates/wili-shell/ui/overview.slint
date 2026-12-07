@@ -31,6 +31,38 @@ export struct LauncherApp {
     icon: image,
     color-a: color,
     color-b: color,
+    // 0 app, 1 folder (`minis` = up to 4 member icons).
+    kind: int,
+    minis: [image],
+    is-new: bool,
+    // Grid cell the tile is shown in (neighbours slide while dragging).
+    slot: int,
+    // The tile being dragged leaves an empty cell.
+    hidden: bool,
+    // Another app hovers over this tile long enough to form a folder / join it.
+    drop-hover: bool,
+}
+
+// Folder tile: frosted square with a 2×2 preview of its apps.
+component FolderTile inherits Rectangle {
+    in property <[image]> minis;
+    in property <bool> hot;
+    border-radius: self.width * 0.26;
+    background: #FFFFFF26;
+    border-width: 1px;
+    border-color: hot ? Theme.accent : #FFFFFF40;
+    drop-shadow-blur: hot ? 22px : 10px;
+    drop-shadow-color: hot ? Theme.accent.transparentize(0.35) : #00000050;
+    animate border-color, drop-shadow-blur { duration: Theme.fast; }
+    property <length> cell: (self.width - 3 * self.width * 0.1) / 2;
+    for m[i] in root.minis: Image {
+        x: root.width * 0.1 + mod(i, 2) * (root.cell + root.width * 0.1);
+        y: root.width * 0.1 + floor(i / 2) * (root.cell + root.width * 0.1);
+        width: root.cell;
+        height: root.cell;
+        source: m;
+        image-fit: contain;
+    }
 }
 
 component WindowCard inherits Rectangle {
@@ -113,26 +145,59 @@ component WindowCard inherits Rectangle {
     }
 }
 
-component LauncherItem inherits VerticalLayout {
+component LauncherItem inherits Rectangle {
     in property <LauncherApp> app;
     in property <bool> selected;
     callback launch();
-    spacing: 8px;
     width: 116px;
+    height: 126px;
+    property <bool> hot: ta.has-hover || root.selected || root.app.drop-hover;
+    opacity: root.app.hidden ? 0 : 1;
+    animate opacity { duration: Theme.fast; }
+    // Glow under a tile that will become / join a folder.
+    if root.app.drop-hover: Rectangle {
+        x: (parent.width - 92px) / 2;
+        y: 0px;
+        width: 92px;
+        height: 92px;
+        border-radius: 26px;
+        background: Theme.accent.transparentize(0.75);
+        border-width: 2px;
+        border-color: Theme.accent;
+    }
     Rectangle {
-        height: 84px;
-        AppTile {
-            width: ta.pressed ? 60px : ta.has-hover || root.selected ? 70px : 64px;
+        y: 0;
+        height: 92px;
+        if root.app.kind == 0: AppTile {
+            width: ta.pressed ? 60px : root.hot ? 72px : 64px;
             height: self.width;
             glyph: root.app.glyph;
             icon: root.app.icon;
             color-a: root.app.color-a;
             color-b: root.app.color-b;
-            animate width, height { duration: Theme.fast; }
+            animate width, height { duration: Theme.fast; easing: ease-out; }
         }
-        ta := TouchArea { clicked => { root.launch(); } }
+        if root.app.kind == 1: FolderTile {
+            width: ta.pressed ? 62px : root.hot ? 74px : 66px;
+            height: self.width;
+            minis: root.app.minis;
+            hot: root.app.drop-hover;
+            animate width, height { duration: Theme.fast; easing: ease-out; }
+        }
+        if root.app.is-new: Rectangle {
+            x: parent.width / 2 + 26px;
+            y: 12px;
+            width: 10px;
+            height: 10px;
+            border-radius: 5px;
+            background: Theme.accent;
+            drop-shadow-blur: 6px;
+            drop-shadow-color: Theme.accent;
+        }
+        ta := TouchArea { }
     }
     Rectangle {
+        y: 90px;
         height: 34px;
         border-radius: 8px;
         background: root.selected ? Theme.accent.transparentize(0.52) : transparent;
@@ -175,6 +240,19 @@ export component Overview inherits Rectangle {
     in property <int> drop-target-workspace: -1;
     // Window id currently being dragged by the compositor (-1 = none).
     in property <int> dragging-window-id: -1;
+    // Applications grid: scroll offset, dragged app («lifted» tile under the pointer), folder.
+    in property <length> grid-scroll: 0px;
+    in property <bool> drag-active;
+    in property <bool> drag-outside;
+    in property <length> drag-x;
+    in property <length> drag-y;
+    in property <LauncherApp> drag-app;
+    in property <bool> folder-open;
+    in property <string> folder-name;
+    in property <[LauncherApp]> folder-apps;
+    in property <int> folder-selected: -1;
+    callback folder-renamed(string);
+    callback folder-close();
     callback search(string);
     callback activate-window(int);
     callback close-window(int);
@@ -283,14 +361,16 @@ export component Overview inherits Rectangle {
         y: 120px + (1.0 - root.apps-progress) * 90px;
         width: min(parent.width - 120px, 7 * 132px);
         height: parent.height - 260px;
-        opacity: root.progress * root.apps-progress;
         property <int> columns: max(1, floor(self.width / 132px));
+        clip: true;
+        opacity: root.progress * root.apps-progress * (root.drag-active ? (root.drag-outside ? 0.18 : 0.9) : 1.0) * (root.folder-open ? 0.35 : 1.0);
+        animate opacity { duration: Theme.normal; easing: ease-out; }
         for a[i] in root.apps: LauncherItem {
-            x: mod(i, parent.columns) * 132px + 8px;
-            y: floor(i / parent.columns) * 140px;
+            x: mod(a.slot, parent.columns) * 132px + 8px;
+            y: floor(a.slot / parent.columns) * 140px - root.grid-scroll;
+            animate x, y { duration: Theme.normal; easing: ease-out; }
             app: a;
             selected: i == root.selected-app && (root.query != "" || root.show-selection);
-            launch => { root.launch(a.id); }
         }
         if root.apps.length == 0: Text {
             x: (parent.width - self.width) / 2;
@@ -322,6 +402,95 @@ export component Overview inherits Rectangle {
             }
         }
     }
+
+    // Open app folder (GNOME-style): frosted panel over the dimmed grid.
+    if root.folder-open: TouchArea { clicked => { root.folder-close(); } }
+    if root.folder-open: Rectangle {
+        property <int> n: root.folder-apps.length;
+        property <int> cols: min(4, max(1, n));
+        property <int> rows: ceil(n / max(1, cols));
+        width: cols * 132px + 48px;
+        height: 70px + rows * 140px + 24px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2 - 20px;
+        border-radius: 28px;
+        background: Theme.dark ? #0E1730E8 : #F4F7FDEE;
+        border-width: 1px;
+        border-color: #FFFFFF30;
+        drop-shadow-blur: 40px;
+        drop-shadow-offset-y: 12px;
+        drop-shadow-color: #00000070;
+        opacity: 0;
+        init => { self.opacity = 1; }
+        animate opacity { duration: Theme.normal; easing: ease-out; }
+        TouchArea { }
+        name-input := TextInput {
+            x: 24px;
+            y: 22px;
+            width: parent.width - 48px;
+            height: 32px;
+            text: root.folder-name;
+            font-size: 20px;
+            font-weight: 650;
+            color: Theme.dark ? #FFFFFF : Theme.text;
+            horizontal-alignment: center;
+            single-line: true;
+            accepted => { root.folder-renamed(self.text); self.clear-focus(); }
+        }
+        Rectangle {
+            x: (parent.width - 120px) / 2;
+            y: 56px;
+            width: 120px;
+            height: 2px;
+            border-radius: 1px;
+            background: name-input.has-focus ? Theme.accent : transparent;
+            animate background { duration: Theme.fast; }
+        }
+        for a[i] in root.folder-apps: LauncherItem {
+            x: 24px + mod(a.slot, parent.cols) * 132px + 8px;
+            y: 70px + floor(a.slot / parent.cols) * 140px;
+            animate x, y { duration: Theme.normal; easing: ease-out; }
+            app: a;
+            selected: i == root.folder-selected;
+        }
+    }
+
+    // Drag hint and the lifted tile.
+    if root.drag-active: Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: 96px;
+        width: hint.preferred-width + 36px;
+        height: 36px;
+        border-radius: 18px;
+        background: #0B1222D0;
+        border-width: 1px;
+        border-color: #FFFFFF30;
+        hint := Text {
+            text: root.drag-outside ? @tr("Release over the dock to pin, or on the desktop to add a shortcut") : @tr("Drop on another app to make a folder");
+            color: #FFFFFF;
+            font-size: 13px;
+            font-weight: 600;
+        }
+    }
+    if root.drag-active: Rectangle {
+        x: root.drag-x - 40px;
+        y: root.drag-y - 40px;
+        width: 80px;
+        height: 80px;
+        if root.drag-app.kind == 0: AppTile {
+            width: 76px;
+            height: 76px;
+            glyph: root.drag-app.glyph;
+            icon: root.drag-app.icon;
+            color-a: root.drag-app.color-a;
+            color-b: root.drag-app.color-b;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 10px;
+            drop-shadow-color: #00000080;
+        }
+        if root.drag-app.kind == 1: FolderTile { width: 76px; height: 76px; minis: root.drag-app.minis; hot: true; }
+    }
+
 }
 
 export struct SwitcherItem {

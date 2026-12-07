@@ -636,8 +636,9 @@ fn populate_preview_ui(ui: &ShellPreview) {
     ui.set_overview_windows(ModelRc::new(VecModel::from(ow)));
     let thumbs: Vec<WorkspaceThumb> = [4, 1, 0, 0].iter().map(|n| WorkspaceThumb { windows: *n, thumb: Image::default() }).collect();
     ui.set_workspace_thumbs(ModelRc::new(VecModel::from(thumbs)));
-    let la = |id: &str, title: &str, glyph: Image, a: u32, b: u32| LauncherApp { id: id.into(), title: title.into(), glyph, icon: Image::default(), color_a: rgb(a), color_b: rgb(b) };
-    ui.set_launcher_apps(ModelRc::new(VecModel::from(vec![
+    let la = |id: &str, title: &str, glyph: Image, a: u32, b: u32| LauncherApp { id: id.into(), title: title.into(), glyph, icon: Image::default(), color_a: rgb(a), color_b: rgb(b), kind: 0, minis: ModelRc::default(), is_new: false, slot: 0, hidden: false, drop_hover: false };
+    let numbered = |v: Vec<LauncherApp>| -> Vec<LauncherApp> { v.into_iter().enumerate().map(|(i, mut a)| { a.slot = i as i32; a }).collect() };
+    ui.set_launcher_apps(ModelRc::new(VecModel::from(numbered(vec![
         la("files", "Проводник", icons.get_folder(), 0x38BDF8, 0x2563EB),
         la("terminal", "Терминал", icons.get_terminal(), 0x334155, 0x0F172A),
         la("settings", "Параметры", icons.get_settings(), 0x94A3B8, 0x475569),
@@ -652,7 +653,7 @@ fn populate_preview_ui(ui: &ShellPreview) {
         la("remote", "Удалённый доступ", icons.get_remote(), 0x0EA5E9, 0x6366F1),
         la("keyboard", "Раскладки", icons.get_keyboard(), 0xA3A3A3, 0x525252),
         la("help", "Справка", icons.get_info(), 0x38BDF8, 0x0EA5E9),
-    ])));
+    ]))));
     let items = [("Проекты", "folder"), ("Документы", "folder"), ("План.md", "text"), ("Setup.exe", "program"), ("фото.zip", "archive")];
     let desk: Vec<DesktopItem> = items
         .iter()

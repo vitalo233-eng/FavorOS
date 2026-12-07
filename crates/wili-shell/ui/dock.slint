@@ -94,7 +94,7 @@ export component Dock inherits Rectangle {
                     image-fit: contain;
                     animate width, height, y { duration: Theme.animations ? 90ms : 0ms; }
                 }
-                if app.icon.width == 0: AppTile {
+                if app.icon.width == 0 && app.id != "__wili_drop__": AppTile {
                     width: s;
                     height: s;
                     y: root.icon-size - s;
@@ -102,6 +102,18 @@ export component Dock inherits Rectangle {
                     color-a: app.color-a;
                     color-b: app.color-b;
                     animate width, height, y { duration: Theme.animations ? 90ms : 0ms; }
+                }
+                if app.id == "__wili_drop__": Rectangle {
+                    width: s;
+                    height: s;
+                    y: root.icon-size - s;
+                    border-radius: s * 0.26;
+                    background: Theme.accent.transparentize(0.82);
+                    border-width: 2px;
+                    border-color: Theme.accent.transparentize(0.25);
+                    drop-shadow-blur: 16px;
+                    drop-shadow-color: Theme.accent.transparentize(0.5);
+                    Image { source: Icons.plus; width: s * 0.36; height: s * 0.36; colorize: Theme.accent; }
                 }
             }
             // Running indicator (wider for the focused app).
@@ -188,7 +200,7 @@ export component Dock inherits Rectangle {
                     image-fit: contain;
                     animate width, height, x { duration: Theme.animations ? 90ms : 0ms; }
                 }
-                if app.icon.width == 0: AppTile {
+                if app.icon.width == 0 && app.id != "__wili_drop__": AppTile {
                     width: s;
                     height: s;
                     x: root.position == 1 ? 0px : (root.icon-size - s);
@@ -196,6 +208,18 @@ export component Dock inherits Rectangle {
                     color-a: app.color-a;
                     color-b: app.color-b;
                     animate width, height, x { duration: Theme.animations ? 90ms : 0ms; }
+                }
+                if app.id == "__wili_drop__": Rectangle {
+                    width: s;
+                    height: s;
+                    x: root.position == 1 ? 0px : (root.icon-size - s);
+                    border-radius: s * 0.26;
+                    background: Theme.accent.transparentize(0.82);
+                    border-width: 2px;
+                    border-color: Theme.accent.transparentize(0.25);
+                    drop-shadow-blur: 16px;
+                    drop-shadow-color: Theme.accent.transparentize(0.5);
+                    Image { source: Icons.plus; width: s * 0.36; height: s * 0.36; colorize: Theme.accent; }
                 }
             }
             if app.running: Rectangle {

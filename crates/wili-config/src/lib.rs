@@ -497,6 +497,28 @@ impl Screenshot {
     }
 }
 
+/// A named group of apps in the applications grid (GNOME-style app folder).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct AppFolder {
+    pub name: String,
+    /// Desktop-entry ids in display order.
+    pub apps: Vec<String>,
+}
+
+/// Applications grid layout: custom order and folders.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Apps {
+    /// `false` = alphabetical (default), `true` = the user's own order in `order`.
+    pub custom_order: bool,
+    /// Top-level grid items: app ids and `folder:<name>` entries.
+    pub order: Vec<String>,
+    pub folders: Vec<AppFolder>,
+    /// Apps launched at least once (others carry a «new» dot after installation).
+    pub seen: Vec<String>,
+}
+
 /// All system settings.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
@@ -513,6 +535,7 @@ pub struct Settings {
     pub audio: Audio,
     pub power: Power,
     pub screenshot: Screenshot,
+    pub apps: Apps,
 }
 
 impl Settings {

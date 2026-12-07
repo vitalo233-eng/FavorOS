@@ -6,6 +6,7 @@
 //! hand to Slint wraps `glBindFramebuffer` and redirects 0 to the layer's FBO. The compositor
 //! then samples the texture like any other surface.
 
+pub mod app_grid;
 pub mod apps;
 pub mod clock;
 pub mod context_menu;

@@ -68,7 +68,7 @@ use wili_shell::{
     gl_layer::GlLayer,
     lock::{LockAction, LockScreenLayer},
     notify::{BannerQueue, NotificationHistory},
-    overview::{
+    overview::{AppMenuEffect, 
         OverviewAction, OverviewDragVisual, OverviewLayer, OverviewWindowInput,
         Rect as OverviewRect, RgbaThumb, WorkspaceStripEntry, MAX_WORKSPACES,
     },
@@ -137,6 +137,8 @@ pub enum ShellLayerId {
 enum ActiveContextMenu {
     Desktop { x: f32, y: f32 },
     Dock { app_id: String },
+    /// Applications grid tile (`key`: app id or `folder:<name>`).
+    AppGrid { key: String },
 }
 
 /// GPU texture render element for a FemtoVG-rendered Slint layer.
@@ -4149,6 +4151,14 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             return None;
         }
 
+        // A tile lifted from the applications grid follows the pointer over the dock and the
+        // desktop: Overview keeps all pointer input until it is dropped.
+        if self.builtin_shell.is_overview_open()
+            && self.builtin_shell.overview().is_some_and(OverviewLayer::is_app_dragging)
+        {
+            return Some((ShellLayerId::Overview, output_geo.loc.to_f64()));
+        }
+
         // -1. Built-in LockScreen captures the entire primary output exclusively.
         if self.builtin_shell.is_locked() {
             if local_x >= 0.0
@@ -5956,6 +5966,8 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         if let Some(actions) = self.builtin_shell.top_bar().map(TopBarLayer::take_actions) {
             for action in actions {
                 match action {
+                    // Wired by task 23 (screen recording).
+                    TopBarAction::StopRecording => {}
                     TopBarAction::Overview => {
                         self.toggle_overview(0);
                     }
@@ -6141,6 +6153,9 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 Some(ActiveContextMenu::Dock { app_id }) => {
                     self.handle_dock_menu_action(&app_id, idx);
                 }
+                Some(ActiveContextMenu::AppGrid { key }) => {
+                    self.handle_app_grid_menu_action(&key, idx);
+                }
                 None => {}
             }
         }
@@ -6205,11 +6220,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                         self.close_overview(false);
                         if !exec.is_empty() {
                             let argv = if terminal {
-                                let mut v = vec![
-                                    "wezterm-gui".to_string(),
-                                    "start".to_string(),
-                                    "--".to_string(),
-                                ];
+                                let mut v = vec!["wili-terminal".to_string(), "-e".to_string()];
                                 v.extend(exec);
                                 v
                             } else {
@@ -6228,6 +6239,28 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     }
                     OverviewAction::Dismiss => {
                         self.close_overview(true);
+                    }
+                    OverviewAction::AppDragHover(pos) => {
+                        let now: Duration = self.clock.now().into();
+                        if let Some(dock) = self.builtin_shell.dock_mut() {
+                            let slot = pos.and_then(|(x, y)| dock.drop_slot_at(x as f32, y as f32));
+                            dock.set_drop_slot(slot, now);
+                        }
+                        self.mark_dirty();
+                    }
+                    OverviewAction::AppDroppedOutside { id, x, y } => {
+                        self.drop_app_outside_grid(&id, x as f32, y as f32);
+                    }
+                    OverviewAction::AppContextMenu { key, x, y } => {
+                        self.open_app_grid_context_menu(key, x as f32, y as f32);
+                    }
+                    OverviewAction::SaveAppsLayout(apps) => {
+                        if self.wm.settings.apps != apps {
+                            self.wm.settings.apps = apps;
+                            if let Err(err) = self.wm.save_settings() {
+                                warn!(%err, "Failed to save the applications grid layout");
+                            }
+                        }
                     }
                 }
             }
@@ -6320,6 +6353,8 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
     fn handle_control_action(&mut self, action: ControlAction) {
         let lang = self.wm.settings.locale.language.clone();
         match action {
+            // Wired by task 23 (screen recording).
+            ControlAction::ToggleRecord => {}
             ControlAction::ToggleWifi => {
                 if self.builtin_shell.system_status.has_wifi {
                     if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
@@ -6514,6 +6549,121 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 self.spawn_shell_command(&["wili-settings".to_string(), "--page".to_string(), "desktop".to_string()]);
             }
         }
+    }
+
+    /// Pins `id` at the dock slot under `(x, y)` (output-local logical), or puts a shortcut on
+    /// the desktop when dropped elsewhere.
+    fn drop_app_outside_grid(&mut self, id: &str, x: f32, y: f32) {
+        let now: Duration = self.clock.now().into();
+        let slot = self.builtin_shell.dock().and_then(|d| d.drop_slot_at(x, y));
+        if let Some(dock) = self.builtin_shell.dock_mut() {
+            dock.set_drop_slot(None, now);
+        }
+        if let Some(slot) = slot {
+            let index = self
+                .builtin_shell
+                .dock()
+                .map(|d| d.pinned_index_for_slot(slot, &self.wm.settings.dock.pinned))
+                .unwrap_or(self.wm.settings.dock.pinned.len());
+            if wili_shell::dock::pin_at(&mut self.wm.settings.dock.pinned, id, index) {
+                if let Err(err) = self.wm.save_settings() {
+                    warn!(%err, "Failed to save dock pinned apps to wili.toml");
+                }
+                self.on_shell_settings_changed();
+            }
+            if let Some(dock) = self.builtin_shell.dock_mut() {
+                dock.trigger_accept_pulse(None, id, now);
+            }
+        } else {
+            self.add_app_to_desktop(id, Some((x, y)));
+        }
+        self.mark_dirty();
+    }
+
+    fn add_app_to_desktop(&mut self, id: &str, at: Option<(f32, f32)>) {
+        let Some(path) = self
+            .builtin_shell
+            .overview()
+            .and_then(|ov| wili_shell::apps::desktop_file_path(ov.data_dirs(), id))
+        else {
+            warn!(id, "No .desktop file to put on the desktop");
+            return;
+        };
+        let geo = self.builtin_shell.last_output_geo;
+        let (x, y) = at.unwrap_or((geo.size.w as f32 / 2.0, geo.size.h as f32 / 2.0));
+        if let Some(desk) = self.builtin_shell.desktop_mut() {
+            if let Err(err) = desk.add_app_shortcut_near(&path, x, y) {
+                warn!(id, %err, "Failed to add the app shortcut to the desktop");
+            }
+        }
+    }
+
+    fn open_app_grid_context_menu(&mut self, key: String, x: f32, y: f32) {
+        let pinned = self.wm.settings.dock.pinned.iter().any(|p| p.eq_ignore_ascii_case(&key));
+        let Some(items) = self.builtin_shell.overview().map(|ov| ov.app_context_menu_items(&key, pinned)) else {
+            return;
+        };
+        let out_geo = self.builtin_shell.last_output_geo;
+        let scale = self.builtin_shell.last_scale;
+        if let Some(menu) = self.builtin_shell.context_menu.as_mut() {
+            menu.open(items, x, y, out_geo.size.w.max(1) as f32, out_geo.size.h.max(1) as f32, scale);
+            self.builtin_shell.active_menu = Some(ActiveContextMenu::AppGrid { key });
+            self.mark_dirty();
+        }
+    }
+
+    fn handle_app_grid_menu_action(&mut self, key: &str, idx: usize) {
+        let effect = self.builtin_shell.overview_mut().and_then(|ov| ov.apply_app_menu(key, idx));
+        // Layout edits come back as `SaveAppsLayout` actions.
+        let pending = self.builtin_shell.overview_mut().map(OverviewLayer::take_actions).unwrap_or_default();
+        for a in pending {
+            if let OverviewAction::SaveAppsLayout(apps) = a {
+                self.wm.settings.apps = apps;
+                if let Err(err) = self.wm.save_settings() {
+                    warn!(%err, "Failed to save the applications grid layout");
+                }
+            }
+        }
+        match effect {
+            Some(AppMenuEffect::Launch { id, exec, terminal }) => {
+                self.close_overview(false);
+                let argv = if terminal {
+                    let mut v = vec!["wili-terminal".to_string(), "-e".to_string()];
+                    v.extend(exec);
+                    v
+                } else {
+                    exec
+                };
+                self.spawn_shell_command(&argv);
+                let now: Duration = self.clock.now().into();
+                if let Some(dock) = self.builtin_shell.dock_mut() {
+                    dock.start_launch_bounce(&id, now);
+                }
+            }
+            Some(AppMenuEffect::TogglePin(id)) => {
+                let pins = &mut self.wm.settings.dock.pinned;
+                if pins.iter().any(|p| p.eq_ignore_ascii_case(&id)) {
+                    pins.retain(|p| !p.eq_ignore_ascii_case(&id));
+                } else {
+                    pins.push(id.clone());
+                }
+                if let Err(err) = self.wm.save_settings() {
+                    warn!(%err, "Failed to save dock pinned apps to wili.toml");
+                }
+                self.on_shell_settings_changed();
+                let now: Duration = self.clock.now().into();
+                if let Some(dock) = self.builtin_shell.dock_mut() {
+                    dock.trigger_accept_pulse(None, &id, now);
+                }
+            }
+            Some(AppMenuEffect::AddToDesktop(id)) => self.add_app_to_desktop(&id, None),
+            Some(AppMenuEffect::ShowInStore(id)) => {
+                self.close_overview(false);
+                self.spawn_shell_command(&["wili-store".to_string(), id]);
+            }
+            None => {}
+        }
+        self.mark_dirty();
     }
 
     fn handle_dock_menu_action(&mut self, app_id: &str, idx: usize) {
@@ -7208,6 +7358,11 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     .is_some_and(|dp| dp.on_pointer_scroll(delta_x, delta_y));
                 if scrolled {
                     self.builtin_shell.dock_preview_thumbs_dirty = true;
+                }
+            }
+            ShellLayerId::Overview => {
+                if let Some(ov) = self.builtin_shell.overview_mut() {
+                    ov.on_scroll(delta_y);
                 }
             }
             ShellLayerId::Dock if delta_y.abs() >= 0.5 => {

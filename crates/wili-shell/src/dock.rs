@@ -25,6 +25,8 @@ use crate::ui::{AppIcons, DockApp, DockWindow, Icons, MenuItem, Theme};
 
 /// Special pinned desktop ID that opens Overview in "Applications" mode.
 pub const LAUNCHER_APP_ID: &str = "wili-launcher";
+/// Temporary empty slot shown while an app is dragged from the applications grid onto the dock.
+pub const DROP_PLACEHOLDER_ID: &str = "__wili_drop__";
 /// Maximum duration of the launch bounce animation when an app does not open a window.
 pub const LAUNCH_BOUNCE_MAX: Duration = Duration::from_secs(5);
 /// Duration of the short spring catch pulse when a dock icon accepts or restores a window.
@@ -165,6 +167,29 @@ pub fn effective_pinned(settings: &wili_config::Settings) -> Vec<String> {
         v.push("wili-install".into());
     }
     v
+}
+
+fn drop_placeholder() -> DockItemState {
+    DockItemState {
+        id: DROP_PLACEHOLDER_ID.to_string(),
+        pin_key: String::new(),
+        title: String::new(),
+        icon_name: String::new(),
+        exec: Vec::new(),
+        pinned: false,
+        window_ids: Vec::new(),
+        running: false,
+        focused: false,
+    }
+}
+
+/// Inserts (or moves) `id` into `pinned` at `index`; returns `true` if the list changed.
+pub fn pin_at(pinned: &mut Vec<String>, id: &str, index: usize) -> bool {
+    let before = pinned.clone();
+    pinned.retain(|p| !p.eq_ignore_ascii_case(id));
+    let index = index.min(pinned.len());
+    pinned.insert(index, id.to_string());
+    *pinned != before
 }
 
 /// Merges `Settings.dock.pinned` and active `windows` against `catalog` into ordered dock entries.
@@ -695,6 +720,8 @@ pub struct DockLayer {
     items: Vec<DockItemState>,
     launching: HashMap<String, LaunchingEntry>,
     accept_pulses: HashMap<String, Duration>,
+    /// Slot where a dragged app would be pinned (placeholder item at this index).
+    drop_slot: Option<usize>,
     last_pointer: LogicalPosition,
     pointer_inside: bool,
     sw_buf: Vec<PremultipliedRgbaColor>,
@@ -833,6 +860,7 @@ impl DockLayer {
             items: Vec::new(),
             launching: HashMap::new(),
             accept_pulses: HashMap::new(),
+            drop_slot: None,
             last_pointer: LogicalPosition::new(0.0, 0.0),
             pointer_inside: false,
             sw_buf: Vec::new(),
@@ -1148,6 +1176,10 @@ impl DockLayer {
             }
         });
 
+        let mut next_items = next_items;
+        if let Some(slot) = self.drop_slot {
+            next_items.insert(slot.min(next_items.len()), drop_placeholder());
+        }
         let items_changed = next_items != self.items;
         if items_changed || bounce_changed {
             self.items = next_items;
@@ -1158,6 +1190,65 @@ impl DockLayer {
         } else {
             false
         }
+    }
+
+    /// Slot (0..=items) for a drag at output-local logical `(x, y)` when it is over or near the
+    /// dock; `None` elsewhere. Slots are counted without the placeholder.
+    pub fn drop_slot_at(&self, x: f32, y: f32) -> Option<usize> {
+        let r = self.resting_rect();
+        let m = 36.0;
+        if x < r.x - m || x > r.x + r.w + m || y < r.y - m || y > r.y + r.h + m {
+            return None;
+        }
+        let real: Vec<usize> =
+            (0..self.items.len()).filter(|i| self.items[*i].id != DROP_PLACEHOLDER_ID).collect();
+        let (ow, oh) = (self.output_size.0 as f32, self.output_size.1 as f32);
+        let vertical = !matches!(self.position, DockPosition::Bottom);
+        let n = self.items.len();
+        let mut slot = 0;
+        for (k, idx) in real.iter().enumerate() {
+            let c = dock_icon_rect(ow, oh, self.position, self.icon_size, n, *idx);
+            let center = if vertical { c.y + c.h / 2.0 } else { c.x + c.w / 2.0 };
+            let p = if vertical { y } else { x };
+            if p > center {
+                slot = k + 1;
+            }
+        }
+        // The launcher stays first.
+        if real.first().is_some_and(|i| self.items[*i].id == LAUNCHER_APP_ID) {
+            slot = slot.max(1);
+        }
+        Some(slot)
+    }
+
+    /// Shows (or moves / hides with `None`) the empty drop slot; neighbours slide apart.
+    pub fn set_drop_slot(&mut self, slot: Option<usize>, now: Duration) {
+        if self.drop_slot == slot {
+            return;
+        }
+        self.drop_slot = slot;
+        self.items.retain(|it| it.id != DROP_PLACEHOLDER_ID);
+        if let Some(s) = slot {
+            let s = s.min(self.items.len());
+            self.items.insert(s, drop_placeholder());
+        }
+        self.recompute_geometry();
+        self.push_items_to_slint(now);
+        self.adapter.request_redraw_now();
+    }
+
+    /// Index in `Settings.dock.pinned` that corresponds to dock slot `slot` (pinned items come
+    /// first in the dock; the live-only installer entry is not stored).
+    pub fn pinned_index_for_slot(&self, slot: usize, stored_pins: &[String]) -> usize {
+        let before = self
+            .items
+            .iter()
+            .filter(|it| it.id != DROP_PLACEHOLDER_ID)
+            .take(slot)
+            .filter(|it| it.pinned)
+            .filter(|it| stored_pins.iter().any(|p| p.eq_ignore_ascii_case(&it.pin_key) || p.eq_ignore_ascii_case(&it.id)))
+            .count();
+        before.min(stored_pins.len())
     }
 
     /// Advances launch bounce and minimize accept-pulse animations; returns `true` while active.
@@ -1181,7 +1272,9 @@ impl DockLayer {
         }
 
         let app_icons = self.component.global::<AppIcons>();
-        let loaded = if item.id == LAUNCHER_APP_ID {
+        let loaded = if item.id == DROP_PLACEHOLDER_ID {
+            Image::default()
+        } else if item.id == LAUNCHER_APP_ID {
             app_icons.get_launcher()
         } else if let Some(path) = apps::find_icon(&self.data_dirs, &item.icon_name)
             .or_else(|| apps::find_icon(&self.data_dirs, &item.id))

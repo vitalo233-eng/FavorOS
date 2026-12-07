@@ -201,6 +201,11 @@ pub fn find_icon(dirs: &[PathBuf], icon: &str) -> Option<PathBuf> {
     None
 }
 
+/// Path of the `.desktop` file for app `id` (first data dir that has it).
+pub fn desktop_file_path(dirs: &[PathBuf], id: &str) -> Option<PathBuf> {
+    dirs.iter().map(|d| d.join("applications").join(format!("{id}.desktop"))).find(|p| p.is_file())
+}
+
 /// Search score: lower is better; `None` = no match.
 pub fn score(app: &App, query: &str) -> Option<u8> {
     let q = query.trim().to_lowercase();

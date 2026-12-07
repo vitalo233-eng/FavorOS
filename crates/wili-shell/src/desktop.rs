@@ -914,6 +914,39 @@ impl DesktopLayer {
         Ok(target)
     }
 
+    /// Copies the app's `.desktop` file onto the desktop as a launcher shortcut, placed in the
+    /// free cell nearest to output-local `(near_x, near_y)`.
+    pub fn add_app_shortcut_near(&mut self, desktop_file: &Path, near_x: f32, near_y: f32) -> io::Result<PathBuf> {
+        use std::os::unix::fs::PermissionsExt;
+        fs::create_dir_all(&self.desktop_path)?;
+        let file_name = desktop_file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "app.desktop".into());
+        let mut target = self.desktop_path.join(&file_name);
+        let stem = file_name.trim_end_matches(".desktop").to_string();
+        let mut n = 2;
+        while target.exists() {
+            target = self.desktop_path.join(format!("{stem} ({n}).desktop"));
+            n += 1;
+        }
+        let mut text = fs::read_to_string(desktop_file)?;
+        if !text.contains("X-WiLi-Trusted") {
+            text = text.replacen("[Desktop Entry]", "[Desktop Entry]\nX-WiLi-Trusted=true", 1);
+        }
+        fs::write(&target, text)?;
+        let _ = fs::set_permissions(&target, fs::Permissions::from_mode(0o755));
+        if let Some(name) = target.file_name().map(|n| n.to_string_lossy().into_owned()) {
+            let bounds = self.grid_bounds();
+            let occupied: HashSet<GridCell> = self.placed.iter().map(|p| p.cell).collect();
+            if let Some(cell) =
+                bounds.nearest_free_cell(near_x - ICON_CELL_W * 0.5, near_y - ICON_CELL_H * 0.5, &occupied)
+            {
+                self.saved_layout.positions.insert(name, cell);
+                let _ = self.saved_layout.save(&self.desktop_path);
+            }
+        }
+        self.refresh_icons();
+        Ok(target)
+    }
+
     /// Builds localized `MenuItem` entries for the desktop context menu (`ContextMenu`).
     pub fn context_menu_items(&self, can_paste: bool) -> Vec<MenuItem> {
         let icons = self.component.global::<Icons>();

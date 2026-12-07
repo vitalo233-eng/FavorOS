@@ -16,6 +16,7 @@ use slint::{
 use smithay::backend::egl::{EGLContext, EGLDisplay};
 use wili_config::Settings;
 
+use crate::app_grid::{self, GridItem};
 use crate::apps::{self, App};
 use crate::desktop::RectF;
 use crate::gl_layer::GlLayer;
@@ -25,7 +26,8 @@ use crate::platform::{
 };
 use crate::topbar::SoftwareFrame;
 use crate::ui::{
-    AppIcons, Icons, LauncherApp, OverviewWindow, OverviewWindowLayer, Theme, WorkspaceThumb,
+    AppIcons, Icons, LauncherApp, MenuItem, OverviewWindow, OverviewWindowLayer, Theme,
+    WorkspaceThumb,
 };
 
 /// Maximum number of virtual workspaces allowed by the "+" button in Overview.
@@ -39,6 +41,15 @@ const WS_THUMB_H: f32 = 96.0;
 const WS_ADD_W: f32 = 52.0;
 const WS_STRIP_GAP: f32 = 14.0;
 const DRAG_THRESHOLD_PX: f32 = 6.0;
+
+// Applications grid geometry (mirrors `ui/overview.slint`).
+const GRID_TOP: f32 = 120.0;
+const CELL_W: f32 = 132.0;
+const CELL_H: f32 = 140.0;
+const ITEM_W: f32 = 116.0;
+const ITEM_H: f32 = 126.0;
+/// Pointer this close to another tile's icon centre makes a folder instead of reordering.
+const MERGE_RADIUS: f32 = 26.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Rect {
@@ -262,6 +273,47 @@ pub enum OverviewAction {
     },
     ModeChanged(i32),
     Dismiss,
+    /// An app tile is being dragged at output-local logical `(x, y)` (the compositor shows the
+    /// dock drop slot); `None` when the drag ends.
+    AppDragHover(Option<(i32, i32)>),
+    /// An app was dropped outside the grid (dock → pin, desktop → shortcut).
+    AppDroppedOutside { id: String, x: i32, y: i32 },
+    /// Right click on a grid tile (`key`: app id or `folder:<name>`).
+    AppContextMenu { key: String, x: i32, y: i32 },
+    /// The grid layout (order, folders, seen apps) changed and must be saved.
+    SaveAppsLayout(wili_config::Apps),
+}
+
+/// What an app-grid context menu entry asks the compositor to do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AppMenuEffect {
+    Launch { id: String, exec: Vec<String>, terminal: bool },
+    TogglePin(String),
+    AddToDesktop(String),
+    ShowInStore(String),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum AppSrc {
+    Grid,
+    Folder(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum AppDrop {
+    None,
+    /// Insert at this slot (counted without the dragged tile).
+    Slot(usize),
+    /// Onto the item with this index in `grid_items` (folder making / joining).
+    Merge(usize),
+    Outside,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum AppDrag {
+    None,
+    Pending { key: String, src: AppSrc, index: usize, sx: f32, sy: f32, right: bool },
+    Dragging { key: String, src: AppSrc, index: usize, x: f32, y: f32, drop: AppDrop },
 }
 
 #[derive(Debug, Clone)]
@@ -412,6 +464,8 @@ enum SlintCallbackEvent {
     Launch(String),
     Dismiss,
     ModeChanged(i32),
+    FolderRenamed(String),
+    FolderClose,
 }
 
 /// Embedded Slint `OverviewWindowLayer` supporting GPU (FemtoVG) and software rendering.
@@ -439,6 +493,11 @@ pub struct OverviewLayer {
     apps_progress: f32,
     workspace_offset: f32,
     drag: CardDragState,
+    apps_cfg: wili_config::Apps,
+    grid_items: Vec<GridItem>,
+    app_drag: AppDrag,
+    open_folder: Option<String>,
+    grid_scroll: f32,
     last_pointer: Cell<LogicalPosition>,
     pointer_inside: Cell<bool>,
     sw_buf: Vec<PremultipliedRgbaColor>,
@@ -561,6 +620,18 @@ impl OverviewLayer {
                 q.borrow_mut().push(SlintCallbackEvent::ModeChanged(m));
             });
         }
+        {
+            let q = slint_events.clone();
+            component.on_folder_renamed(move |n| {
+                q.borrow_mut().push(SlintCallbackEvent::FolderRenamed(n.into()));
+            });
+        }
+        {
+            let q = slint_events.clone();
+            component.on_folder_close(move || {
+                q.borrow_mut().push(SlintCallbackEvent::FolderClose);
+            });
+        }
 
         component
             .show()
@@ -592,6 +663,11 @@ impl OverviewLayer {
             apps_progress: 0.0,
             workspace_offset: 0.0,
             drag: CardDragState::None,
+            apps_cfg: settings.apps.clone(),
+            grid_items: Vec::new(),
+            app_drag: AppDrag::None,
+            open_folder: None,
+            grid_scroll: 0.0,
             last_pointer: Cell::new(LogicalPosition::new(0.0, 0.0)),
             pointer_inside: Cell::new(false),
             sw_buf: Vec::new(),
@@ -620,6 +696,10 @@ impl OverviewLayer {
 
     pub fn selected_app(&self) -> usize {
         self.selected_app
+    }
+
+    pub fn data_dirs(&self) -> &[PathBuf] {
+        &self.data_dirs
     }
 
     pub fn filtered_apps(&self) -> &[App] {
@@ -708,6 +788,10 @@ impl OverviewLayer {
 
     /// Applies theme, accent, animations, and language from `Settings`.
     pub fn apply_settings(&mut self, settings: &Settings) {
+        if self.apps_cfg != settings.apps && matches!(self.app_drag, AppDrag::None) {
+            self.apps_cfg = settings.apps.clone();
+            self.apply_search_filter();
+        }
         wili_ui::apply_language(&settings.locale.language);
         let lang_changed = self.language != settings.locale.language;
         if lang_changed {
@@ -725,6 +809,12 @@ impl OverviewLayer {
     /// Re-scans installed `.desktop` entries and refreshes the current search query.
     pub fn refresh_catalog(&mut self) {
         self.catalog = apps::scan(&self.data_dirs, &self.language);
+        let before = self.apps_cfg.clone();
+        app_grid::normalize(&mut self.apps_cfg, &self.catalog);
+        app_grid::update_seen(&mut self.apps_cfg, &self.catalog);
+        if before != self.apps_cfg {
+            self.actions.push(OverviewAction::SaveAppsLayout(self.apps_cfg.clone()));
+        }
         self.apply_search_filter();
     }
 
@@ -732,6 +822,12 @@ impl OverviewLayer {
     pub fn prepare_open(&mut self, initial_mode: i32) {
         self.refresh_catalog();
         self.drag = CardDragState::None;
+        self.app_drag = AppDrag::None;
+        self.open_folder = None;
+        self.grid_scroll = 0.0;
+        self.component.set_grid_scroll(0.0);
+        self.component.set_drag_active(false);
+        self.component.set_folder_open(false);
         self.mode = if initial_mode == 1 { 1 } else { 0 };
         self.apps_progress = if self.mode == 1 { 1.0 } else { 0.0 };
         self.workspace_offset = 0.0;
@@ -755,6 +851,9 @@ impl OverviewLayer {
     /// blink timer and the compositor stays at 0 frames in idle.
     pub fn prepare_close(&mut self) {
         self.cancel_drag();
+        self.cancel_app_drag();
+        self.open_folder = None;
+        self.component.set_folder_open(false);
         self.component.invoke_clear_search_focus();
     }
 
@@ -919,39 +1018,530 @@ impl OverviewLayer {
     }
 
     fn apply_search_filter(&mut self) {
-        let matches = apps::search(&self.catalog, &self.query);
-        self.filtered_apps = matches.into_iter().cloned().collect();
-        if self.filtered_apps.is_empty() {
+        if self.query.trim().is_empty() {
+            self.grid_items = app_grid::build(&self.apps_cfg, &self.catalog);
+            self.filtered_apps = self
+                .grid_items
+                .iter()
+                .filter_map(|i| match i {
+                    GridItem::App(a) => Some(a.clone()),
+                    GridItem::Folder { .. } => None,
+                })
+                .collect();
+        } else {
+            let matches = apps::search(&self.catalog, &self.query);
+            self.filtered_apps = matches.into_iter().cloned().collect();
+            self.grid_items = self.filtered_apps.iter().cloned().map(GridItem::App).collect();
+        }
+        if self.grid_items.is_empty() {
             self.selected_app = 0;
-        } else if self.selected_app >= self.filtered_apps.len() {
-            self.selected_app = self.filtered_apps.len() - 1;
+        } else if self.selected_app >= self.grid_items.len() {
+            self.selected_app = self.grid_items.len() - 1;
         }
         self.component.set_selected_app(self.selected_app as i32);
         self.component.set_show_selection(self.show_selection);
         self.push_apps_to_slint();
+        self.push_folder_to_slint();
     }
 
-    fn push_apps_to_slint(&self) {
+    fn launcher_app(&self, item: &GridItem, slot: usize) -> LauncherApp {
         let icons = self.component.global::<Icons>();
         let app_icons = self.component.global::<AppIcons>();
-        let model: Vec<LauncherApp> = self
-            .filtered_apps
-            .iter()
-            .map(|a| {
-                let (glyph, color_a, color_b) =
-                    app_tile_style(&icons, &a.id, &a.icon, &a.categories);
-                let icon = crate::dock::real_app_icon(&app_icons, &self.data_dirs, &a.id, &a.icon);
+        match item {
+            GridItem::App(a) => {
+                let (glyph, color_a, color_b) = app_tile_style(&icons, &a.id, &a.icon, &a.categories);
                 LauncherApp {
                     id: SharedString::from(a.id.as_str()),
                     title: SharedString::from(a.name.as_str()),
                     glyph,
-                    icon,
+                    icon: crate::dock::real_app_icon(&app_icons, &self.data_dirs, &a.id, &a.icon),
                     color_a,
                     color_b,
+                    kind: 0,
+                    minis: ModelRc::default(),
+                    is_new: app_grid::is_new(&self.apps_cfg, &a.id),
+                    slot: slot as i32,
+                    hidden: false,
+                    drop_hover: false,
                 }
+            }
+            GridItem::Folder { name, apps: members } => {
+                let minis: Vec<Image> = members
+                    .iter()
+                    .take(4)
+                    .map(|a| crate::dock::real_app_icon(&app_icons, &self.data_dirs, &a.id, &a.icon))
+                    .collect();
+                LauncherApp {
+                    id: SharedString::from(item.key().as_str()),
+                    title: SharedString::from(name.as_str()),
+                    glyph: Image::default(),
+                    icon: Image::default(),
+                    color_a: Color::from_rgb_u8(0x33, 0x41, 0x55),
+                    color_b: Color::from_rgb_u8(0x0F, 0x17, 0x2A),
+                    kind: 1,
+                    minis: ModelRc::new(VecModel::from(minis)),
+                    is_new: members.iter().any(|a| app_grid::is_new(&self.apps_cfg, &a.id)),
+                    slot: slot as i32,
+                    hidden: false,
+                    drop_hover: false,
+                }
+            }
+        }
+    }
+
+    /// Display slots: the dragged tile leaves its cell; while hovering a gap the neighbours
+    /// slide apart to open it.
+    fn display_slots(&self) -> Vec<usize> {
+        let n = self.grid_items.len();
+        let (dragged, drop) = match &self.app_drag {
+            AppDrag::Dragging { src: AppSrc::Grid, index, drop, .. } => (Some(*index), *drop),
+            AppDrag::Dragging { src: AppSrc::Folder(_), drop, .. } if self.open_folder.is_none() => (None, *drop),
+            _ => (None, AppDrop::None),
+        };
+        let mut slots = vec![0; n];
+        let mut next = 0;
+        for (i, slot) in slots.iter_mut().enumerate() {
+            if Some(i) == dragged {
+                *slot = i; // hidden anyway
+                continue;
+            }
+            if let AppDrop::Slot(s) = drop {
+                if next == s {
+                    next += 1;
+                }
+            } else if let Some(d) = dragged {
+                if next == d {
+                    next += 1; // keep the hole where the tile was lifted from
+                }
+            }
+            *slot = next;
+            next += 1;
+        }
+        slots
+    }
+
+    fn push_apps_to_slint(&self) {
+        let slots = self.display_slots();
+        let (dragged, merge) = match &self.app_drag {
+            AppDrag::Dragging { src: AppSrc::Grid, index, drop, .. } => {
+                (Some(*index), if let AppDrop::Merge(m) = drop { Some(*m) } else { None })
+            }
+            AppDrag::Dragging { drop: AppDrop::Merge(m), .. } => (None, Some(*m)),
+            _ => (None, None),
+        };
+        let model: Vec<LauncherApp> = self
+            .grid_items
+            .iter()
+            .enumerate()
+            .map(|(i, item)| {
+                let mut a = self.launcher_app(item, slots[i]);
+                a.hidden = Some(i) == dragged;
+                a.drop_hover = Some(i) == merge;
+                a
             })
             .collect();
         self.component.set_apps(ModelRc::new(VecModel::from(model)));
+    }
+
+    fn folder_members(&self) -> Vec<App> {
+        let Some(name) = &self.open_folder else { return Vec::new() };
+        self.grid_items
+            .iter()
+            .find_map(|i| match i {
+                GridItem::Folder { name: n, apps } if n == name => Some(apps.clone()),
+                _ => None,
+            })
+            .unwrap_or_default()
+    }
+
+    fn push_folder_to_slint(&self) {
+        let Some(name) = self.open_folder.clone() else {
+            self.component.set_folder_open(false);
+            return;
+        };
+        let members = self.folder_members();
+        if members.is_empty() {
+            self.component.set_folder_open(false);
+            return;
+        }
+        let (dragged, slot_drop) = match &self.app_drag {
+            AppDrag::Dragging { src: AppSrc::Folder(_), index, drop, .. } => {
+                (Some(*index), if let AppDrop::Slot(s) = drop { Some(*s) } else { None })
+            }
+            _ => (None, None),
+        };
+        let mut next = 0;
+        let model: Vec<LauncherApp> = members
+            .iter()
+            .enumerate()
+            .map(|(i, a)| {
+                let slot = if Some(i) == dragged {
+                    i
+                } else {
+                    if Some(next) == slot_drop || (slot_drop.is_none() && Some(next) == dragged) {
+                        next += 1;
+                    }
+                    next += 1;
+                    next - 1
+                };
+                let mut l = self.launcher_app(&GridItem::App(a.clone()), slot);
+                l.hidden = Some(i) == dragged;
+                l
+            })
+            .collect();
+        self.component.set_folder_name(SharedString::from(name.as_str()));
+        self.component.set_folder_apps(ModelRc::new(VecModel::from(model)));
+        self.component.set_folder_open(true);
+    }
+
+    fn grid_rect(&self) -> Rect {
+        let (w, h) = (self.logical_size.0 as f32, self.logical_size.1 as f32);
+        let gw = (w - 120.0).min(7.0 * CELL_W).max(CELL_W);
+        Rect::new((w - gw) / 2.0, GRID_TOP, gw, (h - 260.0).max(CELL_H))
+    }
+
+    fn slot_rect(&self, slot: usize) -> Rect {
+        let g = self.grid_rect();
+        let cols = self.app_grid_columns();
+        Rect::new(
+            g.x + (slot % cols) as f32 * CELL_W + 8.0,
+            g.y + (slot / cols) as f32 * CELL_H - self.grid_scroll,
+            ITEM_W,
+            ITEM_H,
+        )
+    }
+
+    /// Tile index under `(x, y)` in the grid (by displayed slot).
+    fn grid_item_at(&self, x: f32, y: f32) -> Option<usize> {
+        if !self.grid_rect().contains(x, y) {
+            return None;
+        }
+        let slots = self.display_slots();
+        (0..self.grid_items.len()).find(|i| self.slot_rect(slots[*i]).contains(x, y))
+    }
+
+    fn folder_panel(&self) -> Option<(Rect, usize)> {
+        self.open_folder.as_ref()?;
+        let n = self.folder_members().len().max(1);
+        let cols = n.clamp(1, 4);
+        let rows = n.div_ceil(cols);
+        let (w, h) = (self.logical_size.0 as f32, self.logical_size.1 as f32);
+        let pw = cols as f32 * CELL_W + 48.0;
+        let ph = 70.0 + rows as f32 * CELL_H + 24.0;
+        Some((Rect::new((w - pw) / 2.0, (h - ph) / 2.0 - 20.0, pw, ph), cols))
+    }
+
+    fn folder_slot_rect(&self, slot: usize) -> Option<Rect> {
+        let (p, cols) = self.folder_panel()?;
+        Some(Rect::new(p.x + 24.0 + (slot % cols) as f32 * CELL_W + 8.0, p.y + 70.0 + (slot / cols) as f32 * CELL_H, ITEM_W, ITEM_H))
+    }
+
+    fn folder_item_at(&self, x: f32, y: f32) -> Option<usize> {
+        (0..self.folder_members().len()).find(|i| self.folder_slot_rect(*i).is_some_and(|r| r.contains(x, y)))
+    }
+
+    fn apps_grid_active(&self) -> bool {
+        self.mode == 1 && self.apps_progress > 0.5 && matches!(self.drag, CardDragState::None)
+    }
+
+    /// True while an app tile is lifted: the compositor routes all pointer input here.
+    pub fn is_app_dragging(&self) -> bool {
+        matches!(self.app_drag, AppDrag::Dragging { .. })
+    }
+
+    fn cancel_app_drag(&mut self) {
+        if !matches!(self.app_drag, AppDrag::None) {
+            let was = self.is_app_dragging();
+            self.app_drag = AppDrag::None;
+            self.component.set_drag_active(false);
+            if was {
+                self.actions.push(OverviewAction::AppDragHover(None));
+            }
+            self.push_apps_to_slint();
+            self.push_folder_to_slint();
+            self.adapter.request_redraw_now();
+        }
+    }
+
+    fn save_layout(&mut self) {
+        app_grid::normalize(&mut self.apps_cfg, &self.catalog);
+        self.actions.push(OverviewAction::SaveAppsLayout(self.apps_cfg.clone()));
+        self.apply_search_filter();
+        if self.open_folder.as_ref().is_some_and(|n| !self.apps_cfg.folders.iter().any(|f| &f.name == n)) {
+            self.open_folder = None;
+            self.push_folder_to_slint();
+        }
+        self.adapter.request_redraw_now();
+    }
+
+    fn launch_app(&mut self, app: &App) {
+        if app_grid::mark_seen(&mut self.apps_cfg, &app.id) {
+            self.actions.push(OverviewAction::SaveAppsLayout(self.apps_cfg.clone()));
+        }
+        self.actions.push(OverviewAction::LaunchApp {
+            id: app.id.clone(),
+            exec: app.exec.clone(),
+            terminal: app.terminal,
+        });
+    }
+
+    fn open_folder_named(&mut self, name: &str) {
+        self.open_folder = Some(name.to_string());
+        self.push_folder_to_slint();
+        self.adapter.request_redraw_now();
+    }
+
+    fn close_folder(&mut self) {
+        if self.open_folder.take().is_some() {
+            self.component.set_folder_open(false);
+            self.adapter.request_redraw_now();
+        }
+    }
+
+    fn activate_item(&mut self, index: usize) {
+        match self.grid_items.get(index).cloned() {
+            Some(GridItem::App(a)) => self.launch_app(&a),
+            Some(GridItem::Folder { name, .. }) => self.open_folder_named(&name),
+            None => {}
+        }
+    }
+
+    /// Drag key → app id (`None` for folders).
+    fn dragged_app_id(key: &str) -> Option<String> {
+        (!key.starts_with(app_grid::FOLDER_PREFIX)).then(|| key.to_string())
+    }
+
+    fn update_app_drag(&mut self, x: f32, y: f32) {
+        let AppDrag::Dragging { key, src, index, .. } = self.app_drag.clone() else { return };
+        let searching = !self.query.trim().is_empty();
+        // Leaving the open folder panel closes it (GNOME): the app can then go anywhere.
+        if let AppSrc::Folder(_) = src {
+            if let Some((panel, _)) = self.folder_panel() {
+                if !panel.contains(x, y) {
+                    self.close_folder();
+                }
+            }
+        }
+        let drop = if let (AppSrc::Folder(_), Some(_)) = (&src, &self.open_folder) {
+            // Reordering inside the open folder.
+            match self.folder_item_at(x, y) {
+                Some(i) => AppDrop::Slot(i),
+                None => AppDrop::None,
+            }
+        } else if self.grid_rect().contains(x, y) && !searching {
+            let slots = self.display_slots();
+            let over = (0..self.grid_items.len()).find(|i| {
+                let from_grid = matches!(src, AppSrc::Grid) && *i == index;
+                if from_grid {
+                    return false;
+                }
+                let r = self.slot_rect(slots[*i]);
+                let (cx, cy) = (r.x + r.w / 2.0, r.y + 46.0);
+                ((x - cx).powi(2) + (y - cy).powi(2)).sqrt() <= MERGE_RADIUS
+            });
+            let is_app = Self::dragged_app_id(&key).is_some();
+            match over {
+                Some(i) if is_app => AppDrop::Merge(i),
+                _ => {
+                    let g = self.grid_rect();
+                    let cols = self.app_grid_columns();
+                    let col = (((x - g.x) / CELL_W).floor().max(0.0) as usize).min(cols - 1);
+                    let row = ((y - g.y + self.grid_scroll) / CELL_H).floor().max(0.0) as usize;
+                    let others = self.grid_items.len() - usize::from(matches!(src, AppSrc::Grid));
+                    AppDrop::Slot((row * cols + col).min(others))
+                }
+            }
+        } else if self.grid_rect().contains(x, y) {
+            AppDrop::None
+        } else {
+            AppDrop::Outside
+        };
+        if let AppDrag::Dragging { x: dx, y: dy, drop: d, .. } = &mut self.app_drag {
+            *dx = x;
+            *dy = y;
+            *d = drop;
+        }
+        self.component.set_drag_x(x);
+        self.component.set_drag_y(y);
+        self.component.set_drag_outside(drop == AppDrop::Outside);
+        self.actions.push(OverviewAction::AppDragHover(Some((x.round() as i32, y.round() as i32))));
+        self.push_apps_to_slint();
+        if self.open_folder.is_some() {
+            self.push_folder_to_slint();
+        }
+        self.adapter.request_redraw_now();
+    }
+
+    fn finish_app_drag(&mut self) {
+        let AppDrag::Dragging { key, src, index, x, y, drop } = self.app_drag.clone() else { return };
+        self.app_drag = AppDrag::None;
+        self.component.set_drag_active(false);
+        self.actions.push(OverviewAction::AppDragHover(None));
+        let app_id = Self::dragged_app_id(&key);
+        let folder_name = self.component.get_tr_folder().to_string();
+        let mut changed = true;
+        match (&src, drop) {
+            (_, AppDrop::Outside) => {
+                if let Some(id) = app_id {
+                    self.actions.push(OverviewAction::AppDroppedOutside { id, x: x.round() as i32, y: y.round() as i32 });
+                }
+                changed = false;
+            }
+            (AppSrc::Folder(name), AppDrop::Slot(s)) if self.open_folder.is_some() => {
+                app_grid::reorder_in_folder(&mut self.apps_cfg, name, index, s);
+            }
+            (AppSrc::Grid, AppDrop::Slot(s)) => app_grid::reorder(&mut self.apps_cfg, &self.catalog, index, s),
+            (AppSrc::Folder(_), AppDrop::Slot(s)) => {
+                if let Some(id) = &app_id {
+                    app_grid::remove_from_folder(&mut self.apps_cfg, &self.catalog, id, Some(s));
+                }
+            }
+            (_, AppDrop::Merge(t)) => match (app_id, self.grid_items.get(t).cloned()) {
+                (Some(id), Some(GridItem::App(target))) if target.id != id => {
+                    let name = app_grid::make_folder(&mut self.apps_cfg, &self.catalog, &id, &target.id, &folder_name);
+                    let _ = name;
+                }
+                (Some(id), Some(GridItem::Folder { name, .. })) => {
+                    app_grid::add_to_folder(&mut self.apps_cfg, &self.catalog, &id, &name);
+                }
+                _ => changed = false,
+            },
+            _ => changed = false,
+        }
+        if changed {
+            self.save_layout();
+        } else {
+            self.push_apps_to_slint();
+            self.push_folder_to_slint();
+            self.adapter.request_redraw_now();
+        }
+    }
+
+    /// Context menu entries for grid tile `key`; `pinned` says whether the app is in the dock.
+    pub fn app_context_menu_items(&self, key: &str, pinned: bool) -> Vec<MenuItem> {
+        let icons = self.component.global::<Icons>();
+        let c = &self.component;
+        let item = |title: SharedString, icon: Image, danger: bool, sep: bool| MenuItem {
+            title,
+            icon,
+            danger,
+            separator_before: sep,
+            enabled: true,
+        };
+        if let Some(name) = key.strip_prefix(app_grid::FOLDER_PREFIX) {
+            let _ = name;
+            return vec![
+                item(c.get_tr_open(), icons.get_folder_open(), false, false),
+                item(c.get_tr_rename_folder(), icons.get_edit(), false, false),
+                item(c.get_tr_dissolve(), icons.get_close(), true, true),
+            ];
+        }
+        let mut v = vec![
+            item(c.get_tr_open(), icons.get_external(), false, false),
+            if pinned {
+                item(c.get_tr_unpin(), icons.get_unpin(), false, false)
+            } else {
+                item(c.get_tr_pin(), icons.get_pin(), false, false)
+            },
+            item(c.get_tr_add_desktop(), icons.get_desktop(), false, false),
+            item(c.get_tr_new_folder(), icons.get_folder_plus(), false, true),
+        ];
+        let current = app_grid::folder_of(&self.apps_cfg, key).map(str::to_string);
+        for f in self.apps_cfg.folders.iter().filter(|f| Some(&f.name) != current.as_ref()).take(6) {
+            v.push(item(c.get_tr_move_to().replace("%1", &f.name).into(), icons.get_folder(), false, false));
+        }
+        if current.is_some() {
+            v.push(item(c.get_tr_remove_folder(), icons.get_minus(), false, false));
+        }
+        if self.catalog.iter().any(|a| a.id == key && a.exec.iter().any(|e| e.contains("flatpak"))) {
+            v.push(item(c.get_tr_show_store(), icons.get_store(), false, true));
+        }
+        if self.apps_cfg.custom_order {
+            v.push(item(c.get_tr_sort_alpha(), icons.get_sort(), false, true));
+        }
+        v
+    }
+
+    /// Applies context menu entry `idx` (same order as `app_context_menu_items`).
+    pub fn apply_app_menu(&mut self, key: &str, idx: usize) -> Option<AppMenuEffect> {
+        if let Some(name) = key.strip_prefix(app_grid::FOLDER_PREFIX) {
+            let name = name.to_string();
+            match idx {
+                0 | 1 => self.open_folder_named(&name),
+                2 => {
+                    let members: Vec<String> =
+                        self.apps_cfg.folders.iter().find(|f| f.name == name).map(|f| f.apps.clone()).unwrap_or_default();
+                    for id in members {
+                        app_grid::remove_from_folder(&mut self.apps_cfg, &self.catalog, &id, None);
+                    }
+                    self.save_layout();
+                }
+                _ => {}
+            }
+            return None;
+        }
+        let app = self.catalog.iter().find(|a| a.id == key).cloned()?;
+        match idx {
+            0 => {
+                let _ = app_grid::mark_seen(&mut self.apps_cfg, &app.id);
+                return Some(AppMenuEffect::Launch { id: app.id, exec: app.exec, terminal: app.terminal });
+            }
+            1 => return Some(AppMenuEffect::TogglePin(app.id)),
+            2 => return Some(AppMenuEffect::AddToDesktop(app.id)),
+            3 => {
+                let name = self.component.get_tr_folder().to_string();
+                let n = app_grid::new_folder_with(&mut self.apps_cfg, &self.catalog, &app.id, &name);
+                self.save_layout();
+                let _ = n;
+                return None;
+            }
+            _ => {}
+        }
+        let current = app_grid::folder_of(&self.apps_cfg, key).map(str::to_string);
+        let targets: Vec<String> =
+            self.apps_cfg.folders.iter().filter(|f| Some(&f.name) != current.as_ref()).take(6).map(|f| f.name.clone()).collect();
+        let mut i = 4;
+        if idx < i + targets.len() {
+            app_grid::add_to_folder(&mut self.apps_cfg, &self.catalog, &app.id, &targets[idx - i]);
+            self.save_layout();
+            return None;
+        }
+        i += targets.len();
+        if current.is_some() {
+            if idx == i {
+                app_grid::remove_from_folder(&mut self.apps_cfg, &self.catalog, &app.id, None);
+                self.save_layout();
+                return None;
+            }
+            i += 1;
+        }
+        if app.exec.iter().any(|e| e.contains("flatpak")) {
+            if idx == i {
+                return Some(AppMenuEffect::ShowInStore(app.id));
+            }
+            i += 1;
+        }
+        if self.apps_cfg.custom_order && idx == i {
+            self.apps_cfg.custom_order = false;
+            self.save_layout();
+        }
+        None
+    }
+
+    /// Scrolls the applications grid (wheel / touchpad).
+    pub fn on_scroll(&mut self, dy: f32) {
+        if !self.apps_grid_active() || self.open_folder.is_some() {
+            return;
+        }
+        let rows = self.grid_items.len().div_ceil(self.app_grid_columns());
+        let content = rows as f32 * CELL_H;
+        let max = (content - self.grid_rect().h + 20.0).max(0.0);
+        let next = (self.grid_scroll - dy).clamp(0.0, max);
+        if (next - self.grid_scroll).abs() > 0.1 {
+            self.grid_scroll = next;
+            self.component.set_grid_scroll(next);
+            self.adapter.request_redraw_now();
+        }
     }
 
     fn app_grid_columns(&self) -> usize {
@@ -993,6 +1583,33 @@ impl OverviewLayer {
         let pos = LogicalPosition::new(local_x, local_y);
         self.last_pointer.set(pos);
         self.pointer_inside.set(true);
+
+        // Applications grid: lift a tile after a short move, then follow the pointer.
+        match self.app_drag.clone() {
+            AppDrag::Pending { key, src, index, sx, sy, right: false } => {
+                if ((local_x - sx).powi(2) + (local_y - sy).powi(2)).sqrt() >= DRAG_THRESHOLD_PX {
+                    let item = match &src {
+                        AppSrc::Grid => self.grid_items.get(index).cloned(),
+                        AppSrc::Folder(_) => self.folder_members().get(index).cloned().map(GridItem::App),
+                    };
+                    if let Some(item) = item {
+                        let visual = self.launcher_app(&item, 0);
+                        self.component.set_drag_app(visual);
+                        self.component.set_drag_active(true);
+                        self.app_drag = AppDrag::Dragging { key, src, index, x: local_x, y: local_y, drop: AppDrop::None };
+                        self.update_app_drag(local_x, local_y);
+                    } else {
+                        self.app_drag = AppDrag::None;
+                    }
+                }
+                return;
+            }
+            AppDrag::Dragging { .. } => {
+                self.update_app_drag(local_x, local_y);
+                return;
+            }
+            _ => {}
+        }
 
         match self.drag {
             CardDragState::Pending {
@@ -1075,6 +1692,56 @@ impl OverviewLayer {
     pub fn on_pointer_button(&mut self, evdev_button: u32, pressed: bool) {
         let position = self.last_pointer.get();
         let (x, y) = (position.x, position.y);
+
+        if self.apps_grid_active() && (evdev_button == 0x110 || evdev_button == 0x111) {
+            let right = evdev_button == 0x111;
+            if pressed {
+                if let Some(name) = self.open_folder.clone() {
+                    let (panel, _) = self.folder_panel().unwrap_or((Rect::new(0.0, 0.0, 0.0, 0.0), 1));
+                    if !panel.contains(x, y) {
+                        self.close_folder();
+                        return;
+                    }
+                    if let Some(i) = self.folder_item_at(x, y) {
+                        let id = self.folder_members().get(i).map(|a| a.id.clone()).unwrap_or_default();
+                        if right {
+                            self.actions.push(OverviewAction::AppContextMenu { key: id, x: x as i32, y: y as i32 });
+                        } else {
+                            self.app_drag = AppDrag::Pending { key: id, src: AppSrc::Folder(name), index: i, sx: x, sy: y, right };
+                        }
+                        return;
+                    }
+                } else if let Some(i) = self.grid_item_at(x, y) {
+                    let key = self.grid_items[i].key();
+                    if right {
+                        self.actions.push(OverviewAction::AppContextMenu { key, x: x as i32, y: y as i32 });
+                    } else {
+                        self.app_drag = AppDrag::Pending { key, src: AppSrc::Grid, index: i, sx: x, sy: y, right };
+                    }
+                    return;
+                }
+            } else {
+                match self.app_drag.clone() {
+                    AppDrag::Pending { src, index, .. } => {
+                        self.app_drag = AppDrag::None;
+                        match src {
+                            AppSrc::Grid => self.activate_item(index),
+                            AppSrc::Folder(_) => {
+                                if let Some(a) = self.folder_members().get(index).cloned() {
+                                    self.launch_app(&a);
+                                }
+                            }
+                        }
+                        return;
+                    }
+                    AppDrag::Dragging { .. } => {
+                        self.finish_app_drag();
+                        return;
+                    }
+                    AppDrag::None => {}
+                }
+            }
+        }
 
         if evdev_button == 0x110 {
             if pressed {
@@ -1161,7 +1828,11 @@ impl OverviewLayer {
         match keysym {
             // Escape
             0xff1b => {
-                if self.is_dragging() {
+                if self.is_app_dragging() {
+                    self.cancel_app_drag();
+                } else if self.open_folder.is_some() {
+                    self.close_folder();
+                } else if self.is_dragging() {
                     self.cancel_drag();
                 } else {
                     self.actions.push(OverviewAction::Dismiss);
@@ -1171,18 +1842,12 @@ impl OverviewLayer {
             // Return / KP_Enter
             0xff0d | 0xff8d => {
                 if self.mode == 1 || !self.query.is_empty() {
-                    if let Some(app) = self.filtered_apps.get(self.selected_app) {
-                        self.actions.push(OverviewAction::LaunchApp {
-                            id: app.id.clone(),
-                            exec: app.exec.clone(),
-                            terminal: app.terminal,
-                        });
-                    }
+                    self.activate_item(self.selected_app);
                 }
                 return;
             }
             // Arrow keys navigate app grid in Applications mode.
-            0xff51 | 0xff96 if self.mode == 1 && !self.filtered_apps.is_empty() => {
+            0xff51 | 0xff96 if self.mode == 1 && !self.grid_items.is_empty() => {
                 self.selected_app = self.selected_app.saturating_sub(1);
                 self.show_selection = true;
                 self.component.set_selected_app(self.selected_app as i32);
@@ -1190,15 +1855,15 @@ impl OverviewLayer {
                 self.adapter.request_redraw_now();
                 return;
             }
-            0xff53 | 0xff98 if self.mode == 1 && !self.filtered_apps.is_empty() => {
-                self.selected_app = (self.selected_app + 1).min(self.filtered_apps.len() - 1);
+            0xff53 | 0xff98 if self.mode == 1 && !self.grid_items.is_empty() => {
+                self.selected_app = (self.selected_app + 1).min(self.grid_items.len() - 1);
                 self.show_selection = true;
                 self.component.set_selected_app(self.selected_app as i32);
                 self.component.set_show_selection(true);
                 self.adapter.request_redraw_now();
                 return;
             }
-            0xff52 | 0xff97 if self.mode == 1 && !self.filtered_apps.is_empty() => {
+            0xff52 | 0xff97 if self.mode == 1 && !self.grid_items.is_empty() => {
                 let cols = self.app_grid_columns();
                 self.selected_app = self.selected_app.saturating_sub(cols);
                 self.show_selection = true;
@@ -1207,9 +1872,9 @@ impl OverviewLayer {
                 self.adapter.request_redraw_now();
                 return;
             }
-            0xff54 | 0xff99 if self.mode == 1 && !self.filtered_apps.is_empty() => {
+            0xff54 | 0xff99 if self.mode == 1 && !self.grid_items.is_empty() => {
                 let cols = self.app_grid_columns();
-                self.selected_app = (self.selected_app + cols).min(self.filtered_apps.len() - 1);
+                self.selected_app = (self.selected_app + cols).min(self.grid_items.len() - 1);
                 self.show_selection = true;
                 self.component.set_selected_app(self.selected_app as i32);
                 self.component.set_show_selection(true);
@@ -1296,17 +1961,23 @@ impl OverviewLayer {
                         .iter()
                         .chain(self.catalog.iter())
                         .find(|a| a.id == app_id)
+                        .cloned()
                     {
-                        self.actions.push(OverviewAction::LaunchApp {
-                            id: app.id.clone(),
-                            exec: app.exec.clone(),
-                            terminal: app.terminal,
-                        });
+                        self.launch_app(&app);
                     }
                 }
                 SlintCallbackEvent::Dismiss => {
                     self.actions.push(OverviewAction::Dismiss);
                 }
+                SlintCallbackEvent::FolderRenamed(new) => {
+                    if let Some(old) = self.open_folder.clone() {
+                        if app_grid::rename_folder(&mut self.apps_cfg, &old, &new) {
+                            self.open_folder = Some(new.trim().to_string());
+                            self.save_layout();
+                        }
+                    }
+                }
+                SlintCallbackEvent::FolderClose => self.close_folder(),
                 SlintCallbackEvent::ModeChanged(m) => {
                     let m = if m == 1 { 1 } else { 0 };
                     if self.mode != m {
@@ -1526,8 +2197,10 @@ mod tests {
         assert!(ov.is_actively_dragging());
         assert_eq!(ov.active_drag_visual().map(|v| v.window_id), Some(10));
         ov.on_pointer_button(0x110, false);
+        let acts: Vec<OverviewAction> =
+            ov.take_actions().into_iter().filter(|a| !matches!(a, OverviewAction::SaveAppsLayout(_))).collect();
         assert_eq!(
-            ov.take_actions(),
+            acts,
             vec![OverviewAction::MoveWindowToWorkspace {
                 window_id: 10,
                 workspace: 2,
@@ -1564,6 +2237,95 @@ mod tests {
         assert_eq!(ov.selected_app(), 1);
         ov.on_key(0xff51, None, true, false, false, false); // LeftArrow
         assert_eq!(ov.selected_app(), 0);
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    fn icon_center(ov: &OverviewLayer, index: usize) -> (f32, f32) {
+        let r = ov.slot_rect(ov.display_slots()[index]);
+        (r.x + r.w / 2.0, r.y + 46.0)
+    }
+
+    fn only(ov: &mut OverviewLayer, f: impl Fn(&OverviewAction) -> bool) -> Vec<OverviewAction> {
+        ov.take_actions().into_iter().filter(|a| f(a)).collect()
+    }
+
+    #[test]
+    fn app_grid_click_drag_into_folder_reorder_and_drop_outside() {
+        let tmp = std::env::temp_dir().join(format!("wili-grid-test-{}", std::process::id()));
+        let apps_dir = tmp.join("applications");
+        std::fs::create_dir_all(&apps_dir).unwrap();
+        for (id, name) in [("a.calc", "Calculator"), ("b.files", "Files"), ("c.term", "Terminal"), ("d.zoom", "Zoom")] {
+            std::fs::write(apps_dir.join(format!("{id}.desktop")), format!("[Desktop Entry]\nType=Application\nName={name}\nExec={id}\n")).unwrap();
+        }
+        let mut settings = Settings::default();
+        settings.appearance.animations = false;
+        settings.locale.language = "en".into();
+        let mut ov = OverviewLayer::new_software_with_dirs(1280, 800, 1.0, vec![tmp.clone()], &settings).unwrap();
+        ov.prepare_open(1);
+        ov.set_progress(1.0);
+        ov.set_apps_progress(1.0);
+        let _ = ov.take_actions();
+        let keys = |ov: &OverviewLayer| ov.grid_items.iter().map(GridItem::key).collect::<Vec<_>>();
+        assert_eq!(keys(&ov), vec!["a.calc", "b.files", "c.term", "d.zoom"]);
+
+        // Click launches.
+        let (x, y) = icon_center(&ov, 2);
+        ov.on_pointer_motion(x, y);
+        ov.on_pointer_button(0x110, true);
+        ov.on_pointer_button(0x110, false);
+        assert!(matches!(only(&mut ov, |a| matches!(a, OverviewAction::LaunchApp { .. }))[..], [OverviewAction::LaunchApp { ref id, .. }] if id == "c.term"));
+
+        // Drag Zoom onto Files' icon → folder in Files' place.
+        let (zx, zy) = icon_center(&ov, 3);
+        let (fx, fy) = icon_center(&ov, 1);
+        ov.on_pointer_motion(zx, zy);
+        ov.on_pointer_button(0x110, true);
+        ov.on_pointer_motion(zx - 20.0, zy);
+        assert!(ov.is_app_dragging());
+        ov.on_pointer_motion(fx, fy);
+        ov.on_pointer_button(0x110, false);
+        assert!(!ov.is_app_dragging());
+        let saved = only(&mut ov, |a| matches!(a, OverviewAction::SaveAppsLayout(_)));
+        let Some(OverviewAction::SaveAppsLayout(cfg)) = saved.last() else { panic!("layout saved") };
+        assert_eq!(cfg.folders.len(), 1);
+        assert_eq!(cfg.folders[0].apps, vec!["b.files", "d.zoom"]);
+        assert_eq!(keys(&ov), vec!["a.calc", "folder:Folder", "c.term"]);
+
+        // Click on the folder opens it; Escape closes it.
+        let (ffx, ffy) = icon_center(&ov, 1);
+        ov.on_pointer_motion(ffx, ffy);
+        ov.on_pointer_button(0x110, true);
+        ov.on_pointer_button(0x110, false);
+        assert_eq!(ov.open_folder.as_deref(), Some("Folder"));
+        ov.on_key(0xff1b, None, true, false, false, false);
+        assert!(ov.open_folder.is_none());
+
+        // Reorder: Calculator to the end (gap after Terminal).
+        let (cx, cy) = icon_center(&ov, 0);
+        ov.on_pointer_motion(cx, cy);
+        ov.on_pointer_button(0x110, true);
+        let r = ov.slot_rect(2);
+        ov.on_pointer_motion(r.x + r.w - 4.0, r.y + 110.0);
+        ov.on_pointer_button(0x110, false);
+        assert_eq!(keys(&ov), vec!["folder:Folder", "c.term", "a.calc"]);
+
+        // Dropping outside the grid hands the app to the compositor (dock / desktop).
+        let (tx, ty) = icon_center(&ov, 1);
+        ov.on_pointer_motion(tx, ty);
+        ov.on_pointer_button(0x110, true);
+        ov.on_pointer_motion(640.0, 790.0);
+        assert!(only(&mut ov, |a| matches!(a, OverviewAction::AppDragHover(Some(_)))).len() >= 1);
+        ov.on_pointer_button(0x110, false);
+        let out = only(&mut ov, |a| matches!(a, OverviewAction::AppDroppedOutside { .. }));
+        assert_eq!(out, vec![OverviewAction::AppDroppedOutside { id: "c.term".into(), x: 640, y: 790 }]);
+
+        // Context menu: «Ungroup folder» puts the apps back.
+        let fkey = "folder:Folder";
+        assert_eq!(ov.app_context_menu_items(fkey, false).len(), 3);
+        assert_eq!(ov.apply_app_menu(fkey, 2), None);
+        assert!(ov.apps_cfg.folders.is_empty());
+        assert_eq!(ov.apply_app_menu("a.calc", 2), Some(AppMenuEffect::AddToDesktop("a.calc".into())));
 
         let _ = std::fs::remove_dir_all(&tmp);
     }
