@@ -1473,6 +1473,35 @@ fn init_remote_services(winos_root: &Path) {
     }
 }
 
+/// The user's home is `C:\Users\<name>` on the system disk: persistent (the root overlay
+/// lives in RAM) and the same folder Files shows, so Firefox downloads, app data (`.var`,
+/// `.config`) and documents survive reboots and are visible. Writes `user-dirs.dirs` once.
+fn session_home(winos_root: &Path, user: Option<&str>) -> String {
+    let users = winos_root.join("drive_c/Users");
+    let home = user
+        .filter(|u| !u.is_empty())
+        .map(|u| users.join(u))
+        .filter(|p| p.is_dir())
+        .or_else(|| {
+            fs::read_dir(&users).ok()?.flatten().map(|e| e.path()).find(|p| {
+                p.is_dir() && !matches!(p.file_name().and_then(|n| n.to_str()), Some("Public" | "Default" | "All Users"))
+            })
+        });
+    let Some(home) = home else { return "/root".into() };
+    let cfg = home.join(".config");
+    let dirs = cfg.join("user-dirs.dirs");
+    if !dirs.exists() {
+        let _ = fs::create_dir_all(&cfg);
+        let _ = fs::write(
+            &dirs,
+            "XDG_DESKTOP_DIR=\"$HOME/Desktop\"\nXDG_DOWNLOAD_DIR=\"$HOME/Downloads\"\nXDG_DOCUMENTS_DIR=\"$HOME/Documents\"\n\
+             XDG_MUSIC_DIR=\"$HOME/Music\"\nXDG_PICTURES_DIR=\"$HOME/Pictures\"\nXDG_VIDEOS_DIR=\"$HOME/Videos\"\n\
+             XDG_TEMPLATES_DIR=\"$HOME/Templates\"\nXDG_PUBLICSHARE_DIR=\"$HOME/Public\"\n",
+        );
+    }
+    home.to_string_lossy().into_owned()
+}
+
 /// Session environment shared by the compositor and everything it starts.
 fn wili_session_env(winos_root: &Path) -> Vec<(String, String)> {
     let toml = fs::read_to_string(winos_root.join("system/wili.toml")).unwrap_or_default();
@@ -1498,7 +1527,8 @@ fn wili_session_env(winos_root: &Path) -> Vec<(String, String)> {
         ("LANG".into(), lang.into()),
         ("XCURSOR_THEME".into(), "Adwaita".into()),
         ("XCURSOR_SIZE".into(), "24".into()),
-        ("HOME".into(), "/root".into()),
+        ("WEZTERM_CONFIG_FILE".into(), "/etc/wezterm/wezterm.lua".into()),
+        ("HOME".into(), session_home(winos_root, key("user_name").as_deref())),
         ("WINOS_ROOT".into(), winos_root.to_string_lossy().into_owned()),
         ("FLATPAK_USER_DIR".into(), "/var/lib/winos/flatpak".into()),
         ("SSL_CERT_FILE".into(), "/etc/ssl/certs/ca-certificates.crt".into()),
