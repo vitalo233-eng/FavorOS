@@ -7135,6 +7135,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "wili-files"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "libc",
+ "slint",
+ "slint-build",
+ "wili-config",
+ "wili-ui",
+ "winos-sysroot",
+]
+
+[[package]]
 name = "wili-firewall"
 version = "0.1.0"
 dependencies = [

@@ -50,7 +50,7 @@ cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" -p wili-comp \
     || echo "  ! wili-comp did not build; the image keeps winos-dwm only"
 COMP_BIN="${ROOT_DIR}/target/release/wili-comp"
 # New WiLi apps (Slint): Settings, Firewall, App Store, installer.
-WILI_APPS=(wili-settings wili-firewall wili-store wili-install)
+WILI_APPS=(wili-settings wili-firewall wili-store wili-files wili-install)
 cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" $(printf -- '-p %s ' "${WILI_APPS[@]}") \
     || echo "  ! some WiLi apps did not build"
 WILI_APP_BINS=()
