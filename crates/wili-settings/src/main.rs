@@ -419,6 +419,9 @@ pub fn page_index(name: &str) -> Option<i32> {
         "firewall" => 12,
         "mouse" | "touchpad" | "pointer" => 13,
         "power" | "battery" => 14,
+        "notifications" => 15,
+        "apps" | "default-apps" => 16,
+        "multitasking" => 17,
         _ => return None,
     })
 }
