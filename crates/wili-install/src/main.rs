@@ -234,6 +234,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     refresh_disks(&ui, &state.borrow());
     validate_user(&ui);
 
+    ui.set_live(!demo || args.iter().any(|a| a == "--live"));
+    ui.on_try_live(|| std::process::exit(3));
     ui.on_language_changed(|i| wili_ui::apply_language(wili_ui::LANGUAGES[i.clamp(0, 2) as usize].0));
     {
         let (weak, st) = (ui.as_weak(), state.clone());
