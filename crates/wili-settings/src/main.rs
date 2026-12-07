@@ -236,8 +236,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         });
     }
+    if let Some(page) = args.iter().position(|a| a == "--page").and_then(|i| args.get(i + 1)).and_then(|p| page_index(p)) {
+        ui.set_section(page);
+    }
     ui.run()?;
     Ok(())
+}
+
+/// `wili-settings --page <name>`: opens a page directly (desktop menu, dock, panel).
+fn page_index(name: &str) -> Option<i32> {
+    Some(match name {
+        "appearance" | "wallpaper" => 0,
+        "desktop" | "dock" => 1,
+        "language" | "region" => 2,
+        "keyboard" => 3,
+        "network" | "wifi" => 4,
+        "bluetooth" => 5,
+        "sound" | "power" => 6,
+        "remote" => 7,
+        "about" => 8,
+        "display" => 9,
+        "users" => 10,
+        "updates" => 11,
+        "firewall" => 12,
+        _ => return None,
+    })
 }
 
 /// Off-screen page renders with the software renderer.
