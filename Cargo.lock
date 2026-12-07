@@ -5017,10 +5017,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "winos-firewall"
+version = "0.1.0"
+dependencies = [
+ "iced",
+ "tempfile",
+ "winos-sysroot",
+]
+
+[[package]]
 name = "winos-init"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "winos-firewall",
  "winos-sysroot",
  "winos-volumed",
 ]
@@ -5063,6 +5073,7 @@ dependencies = [
  "tempfile",
  "winos-compat",
  "winos-exec",
+ "winos-firewall",
  "winos-nt",
  "winos-pe",
  "winos-sysroot",

@@ -62,6 +62,7 @@ jobs:
             -p winos-init \
             -p winos-exec \
             -p winos-dwm \
+            -p winos-firewall \
             -p winos-shell \
             -p winos-installer
 
@@ -72,6 +73,7 @@ jobs:
           cp target/release/winos-init \
              target/release/winos \
              target/release/winos-dwm \
+             target/release/winos-firewall \
              target/release/winos-shell \
              target/release/winos-installer \
              "dist/wili-os-${VER}-x86_64/"

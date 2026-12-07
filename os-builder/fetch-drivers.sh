@@ -17,6 +17,10 @@ rm -f "${DEB_DIR}"/*nvidia*580*.deb
 
 PKGS=(
     dbus-daemon
+    dropbear-bin
+    libtomcrypt1
+    libtommath1
+    xrdp
     nvidia-kernel-source-620-open
     nvidia-firmware-620-620.73.04
     libnvidia-gl-620

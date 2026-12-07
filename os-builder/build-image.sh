@@ -43,11 +43,12 @@ copy_deps() {
 
 echo "[1/5] Building WiLi OS Rust binaries (release)..."
 cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" \
-    -p winos-exec -p winos-init -p winos-dwm -p winos-shell -p winos-installer
+    -p winos-exec -p winos-init -p winos-dwm -p winos-firewall -p winos-shell -p winos-installer
 
 WINOS_BIN="${ROOT_DIR}/target/release/winos"
 INIT_BIN="${ROOT_DIR}/target/release/winos-init"
 DWM_BIN="${ROOT_DIR}/target/release/winos-dwm"
+FIREWALL_BIN="${ROOT_DIR}/target/release/winos-firewall"
 SHELL_BIN="${ROOT_DIR}/target/release/winos-shell"
 INSTALLER_BIN="${ROOT_DIR}/target/release/winos-installer"
 BUSYBOX_BIN="$(which busybox)"
@@ -125,9 +126,21 @@ nameserver 1.1.1.1
 EOF
 cat > "${ROOTFS_DIR}/etc/nsswitch.conf" <<'EOF'
 passwd: files
+shadow: files
 group: files
 hosts: files dns
 EOF
+cat > "${ROOTFS_DIR}/etc/shells" <<'EOF'
+/bin/sh
+/bin/ash
+/bin/bash
+EOF
+cat > "${ROOTFS_DIR}/etc/shadow" <<'EOF'
+root:*:19000:0:99999:7:::
+messagebus:*:19000:0:99999:7:::
+user:*:19000:0:99999:7:::
+EOF
+chmod 0640 "${ROOTFS_DIR}/etc/shadow"
 
 # DHCP client configuration script for busybox udhcpc
 cat > "${ROOTFS_DIR}/etc/udhcpc.script" <<'EOF'
@@ -157,15 +170,16 @@ esac
 EOF
 chmod 0755 "${ROOTFS_DIR}/etc/udhcpc.script"
 
-# Core WiLi OS Rust binaries (including graphical + CLI RAID installer!)
+# Core WiLi OS Rust binaries (including standalone Firewall GUI + graphical/CLI RAID installer!)
 cp "${INIT_BIN}"      "${ROOTFS_DIR}/sbin/winos-init"
 cp "${WINOS_BIN}"     "${ROOTFS_DIR}/usr/bin/winos"
 cp "${DWM_BIN}"       "${ROOTFS_DIR}/usr/bin/winos-dwm"
+cp "${FIREWALL_BIN}"  "${ROOTFS_DIR}/usr/bin/winos-firewall"
 cp "${SHELL_BIN}"     "${ROOTFS_DIR}/usr/bin/winos-shell"
 cp "${INSTALLER_BIN}" "${ROOTFS_DIR}/usr/bin/winos-installer"
 chmod 0755 "${ROOTFS_DIR}/sbin/winos-init" "${ROOTFS_DIR}/usr/bin/winos" \
-           "${ROOTFS_DIR}/usr/bin/winos-dwm" "${ROOTFS_DIR}/usr/bin/winos-shell" \
-           "${ROOTFS_DIR}/usr/bin/winos-installer"
+           "${ROOTFS_DIR}/usr/bin/winos-dwm" "${ROOTFS_DIR}/usr/bin/winos-firewall" \
+           "${ROOTFS_DIR}/usr/bin/winos-shell" "${ROOTFS_DIR}/usr/bin/winos-installer"
 ln -sf winos "${ROOTFS_DIR}/usr/bin/winos-exec"
 ln -sf winos "${ROOTFS_DIR}/usr/bin/wili"
 
@@ -275,6 +289,12 @@ cat > "${ROOTFS_DIR}/etc/modprobe.d/winos-nvidia.conf" <<'EOF'
 # Official NVIDIA 620-open KMS & DRM framebuffer scanout
 options nvidia-drm modeset=1 fbdev=1
 options nvidia NVreg_PreserveVideoMemoryAllocations=1
+EOF
+
+# The compositor draws into CPU-mapped dumb buffers. Panel Self Refresh (PSR / PSR-SU) on AMD
+# laptop panels stalls or freezes such updates, so keep it off.
+cat > "${ROOTFS_DIR}/etc/modprobe.d/wili-amdgpu.conf" <<'EOF'
+options amdgpu dcdebugmask=0x10
 EOF
 
 mkdir -p "${ROOTFS_DIR}/lib/firmware/intel" "${ROOTFS_DIR}/lib/firmware/nvidia"
@@ -442,6 +462,115 @@ cp -L /usr/share/dbus-1/system.d/bluetooth.conf "${ROOTFS_DIR}/usr/share/dbus-1/
 cp -L /usr/share/misc/pci.ids "${ROOTFS_DIR}/usr/share/misc/pci.ids" 2>/dev/null || true
 cp -L /usr/share/misc/usb.ids "${ROOTFS_DIR}/usr/share/misc/usb.ids" 2>/dev/null || true
 
+# Pack Modern Firewall (nftables) + Remote Management Servers: SSH (Dropbear) & RDP (xrdp + libvnc.so)
+echo "  + Packing nftables firewall + Remote Management servers (Dropbear SSH + xrdp RDP)..."
+REMOTE_FW_BINS=()
+if [[ -f /usr/sbin/nft ]]; then
+    cp -L /usr/sbin/nft "${ROOTFS_DIR}/usr/sbin/nft"
+    chmod 0755 "${ROOTFS_DIR}/usr/sbin/nft"
+    REMOTE_FW_BINS+=(/usr/sbin/nft)
+fi
+if [[ -f "${EXTRA_DRIVERS}/usr/sbin/dropbear" ]]; then
+    mkdir -p "${ROOTFS_DIR}/etc/dropbear" "${ROOTFS_DIR}/root/.ssh"
+    chmod 0700 "${ROOTFS_DIR}/root/.ssh"
+    cp -L "${EXTRA_DRIVERS}/usr/sbin/dropbear" "${ROOTFS_DIR}/usr/sbin/dropbear"
+    chmod 0755 "${ROOTFS_DIR}/usr/sbin/dropbear"
+    REMOTE_FW_BINS+=("${EXTRA_DRIVERS}/usr/sbin/dropbear")
+    for db_tool in dropbearkey dbclient dropbearconvert; do
+        if [[ -f "${EXTRA_DRIVERS}/usr/bin/${db_tool}" ]]; then
+            cp -L "${EXTRA_DRIVERS}/usr/bin/${db_tool}" "${ROOTFS_DIR}/usr/bin/${db_tool}"
+            chmod 0755 "${ROOTFS_DIR}/usr/bin/${db_tool}"
+            REMOTE_FW_BINS+=("${EXTRA_DRIVERS}/usr/bin/${db_tool}")
+        fi
+    done
+    for tlib in libtomcrypt.so* libtommath.so*; do
+        for f in "${EXTRA_DRIVERS}/usr/lib/x86_64-linux-gnu"/${tlib}; do
+            [[ -e "$f" ]] || continue
+            cp -a "$f" "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/"
+            [[ -f "$f" && ! -L "$f" ]] && REMOTE_FW_BINS+=("$f")
+        done
+    done
+fi
+if [[ -f "${EXTRA_DRIVERS}/usr/sbin/xrdp" ]]; then
+    mkdir -p "${ROOTFS_DIR}/etc/xrdp" \
+             "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/xrdp" \
+             "${ROOTFS_DIR}/usr/share/xrdp" \
+             "${ROOTFS_DIR}/run/xrdp"
+    cp -L "${EXTRA_DRIVERS}/usr/sbin/xrdp" "${ROOTFS_DIR}/usr/sbin/xrdp"
+    chmod 0755 "${ROOTFS_DIR}/usr/sbin/xrdp"
+    REMOTE_FW_BINS+=("${EXTRA_DRIVERS}/usr/sbin/xrdp")
+    if [[ -f "${EXTRA_DRIVERS}/usr/bin/xrdp-keygen" ]]; then
+        cp -L "${EXTRA_DRIVERS}/usr/bin/xrdp-keygen" "${ROOTFS_DIR}/usr/bin/xrdp-keygen"
+        chmod 0755 "${ROOTFS_DIR}/usr/bin/xrdp-keygen"
+        REMOTE_FW_BINS+=("${EXTRA_DRIVERS}/usr/bin/xrdp-keygen")
+    fi
+    for xso in "${EXTRA_DRIVERS}/usr/lib/x86_64-linux-gnu/xrdp"/*.so*; do
+        [[ -e "$xso" ]] || continue
+        cp -a "$xso" "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/xrdp/"
+        [[ -f "$xso" && ! -L "$xso" ]] && REMOTE_FW_BINS+=("$xso")
+    done
+    cp -a "${EXTRA_DRIVERS}/etc/xrdp/." "${ROOTFS_DIR}/etc/xrdp/" 2>/dev/null || true
+    cp -a "${EXTRA_DRIVERS}/usr/share/xrdp/." "${ROOTFS_DIR}/usr/share/xrdp/" 2>/dev/null || true
+    # Generate self-signed TLS 1.2/1.3 certificate and RSA keypair for xrdp out of the box
+    if command -v openssl >/dev/null 2>&1; then
+        openssl req -x509 -newkey rsa:2048 -nodes \
+            -keyout "${ROOTFS_DIR}/etc/xrdp/key.pem" \
+            -out "${ROOTFS_DIR}/etc/xrdp/cert.pem" \
+            -days 3650 -subj "/CN=WiLi-PC/O=WiLi OS" >/dev/null 2>&1 || true
+        chmod 0600 "${ROOTFS_DIR}/etc/xrdp/key.pem" 2>/dev/null || true
+    fi
+    if [[ -f "${EXTRA_DRIVERS}/usr/bin/xrdp-keygen" ]]; then
+        LD_LIBRARY_PATH="${EXTRA_DRIVERS}/usr/lib/x86_64-linux-gnu/xrdp" \
+            "${EXTRA_DRIVERS}/usr/bin/xrdp-keygen" xrdp "${ROOTFS_DIR}/etc/xrdp/rsakeys.ini" 2048 >/dev/null 2>&1 || true
+        chmod 0600 "${ROOTFS_DIR}/etc/xrdp/rsakeys.ini" 2>/dev/null || true
+    fi
+    # Default /etc/xrdp/xrdp.ini bridged directly to live winos-dwm desktop (127.0.0.1:5901)
+    cat > "${ROOTFS_DIR}/etc/xrdp/xrdp.ini" <<'EOF'
+[Globals]
+ini_version=1
+fork=true
+port=3389
+tcp_nodelay=true
+tcp_keepalive=true
+security_layer=tls
+crypt_level=high
+certificate=/etc/xrdp/cert.pem
+key_file=/etc/xrdp/key.pem
+ssl_protocols=TLSv1.2, TLSv1.3
+autorun=WiLi-OS
+allow_channels=true
+allow_multimon=false
+bitmap_cache=true
+bitmap_compression=true
+bulk_compression=true
+max_bpp=32
+new_cursors=true
+use_fastpath=both
+ls_title=WiLi OS Remote Desktop
+
+[Logging]
+LogFile=/run/wili-xrdp.log
+LogLevel=INFO
+EnableSyslog=false
+
+[Channels]
+rdpdr=false
+rdpsnd=false
+drdynvc=true
+cliprdr=true
+rail=false
+xrdpvr=false
+
+[WiLi-OS]
+name=WiLi OS Desktop
+lib=libvnc.so
+ip=127.0.0.1
+port=5901
+username=na
+password=
+EOF
+fi
+
 # Pack Flatpak 1.18.4 + Bubblewrap (bwrap) + Flathub GPG + TLS CA bundle for WiLi OS App Store
 echo "  + Packing Flatpak App Store runtime (flatpak + bwrap + Flathub + TLS certs)..."
 mkdir -p "${ROOTFS_DIR}/etc/winos" \
@@ -489,10 +618,11 @@ fi
 # Resolve transitive dynamic library dependencies for all WiLi OS binaries, Wine core, Flatpak, and runtime libs
 echo "  + Resolving shared library dependencies..."
 copy_deps "${ROOTFS_DIR}" \
-    "${INIT_BIN}" "${WINOS_BIN}" "${DWM_BIN}" "${SHELL_BIN}" "${INSTALLER_BIN}" "${BUSYBOX_BIN}" \
+    "${INIT_BIN}" "${WINOS_BIN}" "${DWM_BIN}" "${FIREWALL_BIN}" "${SHELL_BIN}" "${INSTALLER_BIN}" "${BUSYBOX_BIN}" \
     "${MDADM_BIN}" "${SFDISK_BIN}" "${MKFS_VFAT_BIN}" "${MKFS_EXT4_BIN}" "${BLKID_BIN}" "${EFIBOOTMGR_BIN}" \
     ${MODPROBE_BIN:+"${MODPROBE_BIN}"} \
     ${NET_BT_BINS[@]+"${NET_BT_BINS[@]}"} \
+    ${REMOTE_FW_BINS[@]+"${REMOTE_FW_BINS[@]}"} \
     ${NVIDIA_EXTRA_DEPS[@]+"${NVIDIA_EXTRA_DEPS[@]}"} \
     "${FLATPAK_BINS[@]}" \
     "${EXTRA_LIBS[@]}" \

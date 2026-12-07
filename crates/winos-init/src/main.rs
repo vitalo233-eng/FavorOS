@@ -11,9 +11,11 @@
 
 use std::ffi::CString;
 use std::fs::{self, OpenOptions};
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::io::AsRawFd;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use winos_firewall::{apply_firewall_config, FirewallConfig};
 use winos_sysroot::WinSysroot;
 use winos_volumed::sync_drives;
 
@@ -642,6 +644,8 @@ fn try_switch_root_overlay(dev: &str) -> bool {
 }
 
 fn run_stage2() {
+    power::install();
+
     // 1. Mount core Linux kernel filesystems
     mount_fs("proc", "/proc", "proc", 0, None);
     mount_fs("sysfs", "/sys", "sysfs", 0, None);
@@ -825,8 +829,11 @@ fn run_stage2() {
         }
     }
 
-    // 7. Bring up networking (loopback + eth0 DHCP via udhcpc in background) & Flatpak/Flathub store
+    // 7. Bring up networking (loopback + eth0 DHCP via udhcpc in background),
+    //    modern nftables firewall, remote access daemons (SSH/RDP), & Flatpak/Flathub store
     bring_up_network();
+    init_firewall(winos_root);
+    init_remote_services(winos_root);
     init_flatpak_store();
 
     // 8. Hardware & Runtime inventory report
@@ -838,10 +845,12 @@ fn run_stage2() {
             .unwrap_or(false);
     let has_win32 = Path::new("/opt/winos/runtime/bin/wine").exists();
     let has_flatpak = Path::new("/usr/bin/flatpak").exists();
+    let has_nft = Path::new("/usr/sbin/nft").exists() || Path::new("/sbin/nft").exists();
     println!(
-        "[winos-init] Подсистемы: GPU={} | Audio={} | Win32(Wine+DXVK+VKD3D)={} | Flatpak(Flathub)={}",
+        "[winos-init] Подсистемы: GPU={} | Audio={} | Firewall(nft)={} | Win32(Wine+DXVK+VKD3D)={} | Flatpak(Flathub)={}",
         if has_gpu { "OK" } else { "--" },
         if has_audio { "OK" } else { "--" },
+        if has_nft { "OK" } else { "--" },
         if has_win32 { "OK" } else { "--" },
         if has_flatpak { "OK" } else { "--" }
     );
@@ -1182,6 +1191,185 @@ fn bring_up_network() {
     }
 }
 
+fn init_firewall(winos_root: &Path) {
+    let cfg = FirewallConfig::load(winos_root);
+    match apply_firewall_config(winos_root, &cfg) {
+        Ok(res) => {
+            println!("[winos-init] Брандмауэр: {}", res.message);
+        }
+        Err(err) => {
+            println!("[winos-init] Предупреждение брандмауэра: {err}");
+        }
+    }
+}
+
+fn init_remote_services(winos_root: &Path) {
+    let cfg_path = winos_root.join("system").join("winos-remote.toml");
+    let Ok(raw) = fs::read_to_string(&cfg_path) else {
+        return;
+    };
+
+    let mut ssh_enabled = false;
+    let mut ssh_port: u16 = 22;
+    let mut ssh_allow_password = true;
+    let mut rdp_enabled = false;
+    let mut rdp_port: u16 = 3389;
+    let mut rdp_require_tls = true;
+    let mut rdp_password = String::new();
+
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        let Some((k, v)) = trimmed.split_once('=') else {
+            continue;
+        };
+        let key = k.trim();
+        let val = v.trim().trim_matches('"');
+        match key {
+            "ssh_enabled" => ssh_enabled = val == "true",
+            "ssh_port" => {
+                if let Ok(p) = val.parse::<u16>() {
+                    if p > 0 {
+                        ssh_port = p;
+                    }
+                }
+            }
+            "ssh_allow_password" => ssh_allow_password = val != "false",
+            "rdp_enabled" => rdp_enabled = val == "true",
+            "rdp_port" => {
+                if let Ok(p) = val.parse::<u16>() {
+                    if p > 0 {
+                        rdp_port = p;
+                    }
+                }
+            }
+            "rdp_require_tls" => rdp_require_tls = val != "false",
+            "rdp_password" => rdp_password = val.to_string(),
+            _ => {}
+        }
+    }
+
+    // Sync persisted SSH authorized_keys to /root/.ssh/authorized_keys
+    let saved_keys = winos_root.join("system").join("ssh").join("authorized_keys");
+    if let Ok(keys_body) = fs::read_to_string(&saved_keys) {
+        let _ = fs::create_dir_all("/root/.ssh");
+        let _ = fs::set_permissions("/root/.ssh", fs::Permissions::from_mode(0o700));
+        if fs::write("/root/.ssh/authorized_keys", keys_body).is_ok() {
+            let _ = fs::set_permissions(
+                "/root/.ssh/authorized_keys",
+                fs::Permissions::from_mode(0o600),
+            );
+        }
+    }
+
+    if ssh_enabled && Path::new("/usr/sbin/dropbear").is_file() {
+        let key_dir = winos_root.join("system").join("ssh");
+        let _ = fs::create_dir_all(&key_dir);
+        let _ = fs::create_dir_all("/etc/dropbear");
+        let mut keys = Vec::new();
+        if Path::new("/usr/bin/dropbearkey").is_file() {
+            for (algo, filename) in [
+                ("ed25519", "dropbear_ed25519_host_key"),
+                ("rsa", "dropbear_rsa_host_key"),
+            ] {
+                let kp = key_dir.join(filename);
+                if !kp.is_file() {
+                    let _ = Command::new("/usr/bin/dropbearkey")
+                        .args(["-t", algo, "-f"])
+                        .arg(&kp)
+                        .stdout(Stdio::null())
+                        .stderr(Stdio::null())
+                        .status();
+                    let _ = fs::set_permissions(&kp, fs::Permissions::from_mode(0o600));
+                }
+                if kp.is_file() {
+                    keys.push(kp);
+                }
+            }
+        }
+        let mut cmd = Command::new("/usr/sbin/dropbear");
+        cmd.args(["-E", "-p", &ssh_port.to_string(), "-P", "/run/wili-ssh.pid"]);
+        if keys.is_empty() {
+            cmd.arg("-R");
+        } else {
+            for k in &keys {
+                cmd.arg("-r").arg(k);
+            }
+        }
+        if !ssh_allow_password {
+            cmd.arg("-s");
+        }
+        if let Ok(status) = cmd.stdout(Stdio::null()).stderr(Stdio::null()).status() {
+            if status.success() {
+                println!("[winos-init] SSH-сервер (Dropbear) запущен на порту {ssh_port}");
+            }
+        }
+    }
+
+    if rdp_enabled && Path::new("/usr/sbin/xrdp").is_file() {
+        let sec_layer = if rdp_require_tls { "tls" } else { "negotiate" };
+        let has_pw = !rdp_password.is_empty();
+        let autorun = if has_pw { "" } else { "WiLi-OS" };
+        let pw_mode = if has_pw { "ask" } else { "" };
+        let ini = format!(
+            "[Globals]\n\
+             ini_version=1\n\
+             fork=true\n\
+             port={rdp_port}\n\
+             tcp_nodelay=true\n\
+             tcp_keepalive=true\n\
+             security_layer={sec_layer}\n\
+             crypt_level=high\n\
+             certificate=/etc/xrdp/cert.pem\n\
+             key_file=/etc/xrdp/key.pem\n\
+             ssl_protocols=TLSv1.2, TLSv1.3\n\
+             autorun={autorun}\n\
+             allow_channels=true\n\
+             allow_multimon=false\n\
+             bitmap_cache=true\n\
+             bitmap_compression=true\n\
+             bulk_compression=true\n\
+             max_bpp=32\n\
+             new_cursors=true\n\
+             use_fastpath=both\n\
+             ls_title=WiLi OS Remote Desktop\n\
+             \n\
+             [Logging]\n\
+             LogFile=/run/wili-xrdp.log\n\
+             LogLevel=INFO\n\
+             EnableSyslog=false\n\
+             \n\
+             [Channels]\n\
+             rdpdr=false\n\
+             rdpsnd=false\n\
+             drdynvc=true\n\
+             cliprdr=true\n\
+             rail=false\n\
+             xrdpvr=false\n\
+             \n\
+             [WiLi-OS]\n\
+             name=WiLi OS Desktop\n\
+             lib=libvnc.so\n\
+             ip=127.0.0.1\n\
+             port=5901\n\
+             username=na\n\
+             password={pw_mode}\n"
+        );
+        let _ = fs::create_dir_all("/run/xrdp");
+        let _ = fs::write("/run/wili-xrdp.ini", ini);
+        if let Ok(child) = Command::new("/usr/sbin/xrdp")
+            .args(["--nodaemon", "-c", "/run/wili-xrdp.ini"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+        {
+            let _ = fs::write("/run/wili-rdp.pid", format!("{}\n", child.id()));
+            println!(
+                "[winos-init] RDP-сервер (xrdp) запущен на порту {rdp_port} (мост winos-dwm :5901)"
+            );
+        }
+    }
+}
+
 fn launch_graphical_desktop() {
     // Silence Linux fbcon blinking text cursor immediately before DRM/KMS compositor takes over
     let _ = fs::write("/sys/class/graphics/fbcon/cursor_blink", "0\n");
@@ -1368,4 +1556,133 @@ fn partitions_named(name: &str) -> Vec<String> {
     }
     out.sort();
     out
+}
+
+/// Shutdown and reboot for PID 1. `busybox poweroff/reboot/halt` signal PID 1
+/// (SIGUSR2 / SIGTERM / SIGUSR1); Ctrl+Alt+Del arrives as SIGINT.
+mod power {
+    use std::sync::atomic::{AtomicI32, Ordering};
+    use std::time::{Duration, Instant};
+
+    static REQUEST: AtomicI32 = AtomicI32::new(0);
+
+    extern "C" fn on_signal(sig: libc::c_int) {
+        REQUEST.store(sig, Ordering::SeqCst);
+    }
+
+    pub fn install() {
+        unsafe {
+            for sig in [libc::SIGUSR1, libc::SIGUSR2, libc::SIGTERM, libc::SIGINT] {
+                libc::signal(sig, on_signal as extern "C" fn(libc::c_int) as libc::sighandler_t);
+            }
+            // Ctrl+Alt+Del -> SIGINT to PID 1 instead of an immediate hard reset.
+            libc::reboot(libc::LINUX_REBOOT_CMD_CAD_OFF);
+        }
+        std::thread::spawn(|| loop {
+            let sig = REQUEST.load(Ordering::SeqCst);
+            if sig != 0 {
+                let cmd = match sig {
+                    libc::SIGUSR2 => libc::RB_POWER_OFF,
+                    libc::SIGUSR1 => libc::RB_HALT_SYSTEM,
+                    _ => libc::RB_AUTOBOOT,
+                };
+                shutdown(cmd);
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        });
+    }
+
+    fn shutdown(cmd: libc::c_int) -> ! {
+        let what = match cmd {
+            libc::RB_POWER_OFF => "Выключение",
+            libc::RB_HALT_SYSTEM => "Остановка",
+            _ => "Перезагрузка",
+        };
+        println!("[winos-init] {what}: завершение процессов...");
+        unsafe {
+            libc::kill(-1, libc::SIGTERM);
+        }
+        let deadline = Instant::now() + Duration::from_secs(4);
+        while Instant::now() < deadline && other_processes_alive() {
+            unsafe { while libc::waitpid(-1, std::ptr::null_mut(), libc::WNOHANG) > 0 {} }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        unsafe {
+            libc::kill(-1, libc::SIGKILL);
+            std::thread::sleep(Duration::from_millis(200));
+            while libc::waitpid(-1, std::ptr::null_mut(), libc::WNOHANG) > 0 {}
+            libc::sync();
+        }
+        unmount_all();
+        unsafe {
+            libc::sync();
+        }
+        println!("[winos-init] {what}.");
+        unsafe {
+            libc::reboot(cmd);
+        }
+        // reboot() only returns on failure.
+        loop {
+            std::thread::sleep(Duration::from_secs(60));
+        }
+    }
+
+    fn other_processes_alive() -> bool {
+        let me = std::process::id();
+        std::fs::read_dir("/proc")
+            .map(|rd| {
+                rd.flatten().any(|e| {
+                    let name = e.file_name();
+                    let Some(pid) = name.to_str().and_then(|n| n.parse::<u32>().ok()) else {
+                        return false;
+                    };
+                    if pid == me {
+                        return false;
+                    }
+                    // Kernel threads have an empty cmdline.
+                    std::fs::read(e.path().join("cmdline"))
+                        .map(|c| !c.is_empty())
+                        .unwrap_or(false)
+                })
+            })
+            .unwrap_or(false)
+    }
+
+    /// Unmounts everything it can (deepest first) and remounts the rest read-only.
+    fn unmount_all() {
+        let mounts = std::fs::read_to_string("/proc/mounts").unwrap_or_default();
+        let mut targets: Vec<String> = mounts
+            .lines()
+            .filter_map(|l| l.split_whitespace().nth(1))
+            .map(|t| t.replace("\\040", " "))
+            .collect();
+        targets.reverse();
+        for t in targets {
+            if matches!(t.as_str(), "/" | "/proc" | "/sys" | "/dev") {
+                continue;
+            }
+            let Ok(c) = std::ffi::CString::new(t.clone()) else { continue };
+            unsafe {
+                if libc::umount2(c.as_ptr(), 0) != 0 {
+                    libc::mount(
+                        std::ptr::null(),
+                        c.as_ptr(),
+                        std::ptr::null(),
+                        libc::MS_REMOUNT | libc::MS_RDONLY,
+                        std::ptr::null(),
+                    );
+                }
+            }
+        }
+        let root = std::ffi::CString::new("/").unwrap();
+        unsafe {
+            libc::mount(
+                std::ptr::null(),
+                root.as_ptr(),
+                std::ptr::null(),
+                libc::MS_REMOUNT | libc::MS_RDONLY,
+                std::ptr::null(),
+            );
+        }
+    }
 }

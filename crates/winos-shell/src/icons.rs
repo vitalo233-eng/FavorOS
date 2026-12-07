@@ -125,6 +125,23 @@ pub fn app_settings<'a>(size: f32) -> svg::Svg<'a> {
     svg_colored(SVG, size)
 }
 
+pub fn app_firewall<'a>(size: f32) -> svg::Svg<'a> {
+    const SVG: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="fwbg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#10B981"/>
+      <stop offset="55%" stop-color="#0EA5E9"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#fwbg)"/>
+  <rect x="2.5" y="2.5" width="59" height="59" rx="14.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.32" stroke-width="1.2"/>
+  <path d="M32 13 L48 19 V32 C48 42.5 41.2 49.8 32 53 C22.8 49.8 16 42.5 16 32 V19 Z" fill="#FFFFFF" fill-opacity="0.22" stroke="#FFFFFF" stroke-width="3.2" stroke-linejoin="round"/>
+  <polyline points="24.5,33 30,38.5 40.5,27" fill="none" stroke="#FFFFFF" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>"##;
+    svg_colored(SVG, size)
+}
+
 pub fn folder_large<'a>(size: f32) -> svg::Svg<'a> {
     const SVG: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <defs>
@@ -529,6 +546,7 @@ pub enum SettingsBadgeKind {
     User,
     Wifi,
     Bluetooth,
+    RemoteAccess,
     Appearance,
     Panels,
     Display,
@@ -569,6 +587,18 @@ pub fn settings_badge<'a>(kind: SettingsBadgeKind, size: f32) -> svg::Svg<'a> {
   <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#3B82F6"/><stop offset="100%" stop-color="#1D4ED8"/></linearGradient></defs>
   <rect x="1" y="1" width="30" height="30" rx="8" fill="url(#g)"/>
   <path d="M11 11 L21 20 L16 24.5 V7.5 L21 12 L11 21" fill="none" stroke="#FFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>"##;
+            svg_colored(SVG, size)
+        }
+        SettingsBadgeKind::RemoteAccess => {
+            const SVG: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#06B6D4"/><stop offset="55%" stop-color="#3B82F6"/><stop offset="100%" stop-color="#4F46E5"/></linearGradient></defs>
+  <rect x="1" y="1" width="30" height="30" rx="8" fill="url(#g)"/>
+  <rect x="6.5" y="7.5" width="19" height="12.5" rx="2.4" fill="none" stroke="#FFF" stroke-width="2"/>
+  <path d="M11 12.2 L14 14.3 L11 16.4" fill="none" stroke="#FFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+  <line x1="16" y1="16.4" x2="21" y2="16.4" stroke="#FFF" stroke-width="1.9" stroke-linecap="round"/>
+  <line x1="12" y1="23.5" x2="20" y2="23.5" stroke="#FFF" stroke-width="2" stroke-linecap="round"/>
+  <line x1="16" y1="20" x2="16" y2="23.5" stroke="#FFF" stroke-width="2"/>
 </svg>"##;
             svg_colored(SVG, size)
         }

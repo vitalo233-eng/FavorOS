@@ -3,6 +3,7 @@ mod charts;
 mod explorer;
 mod hardware;
 mod icons;
+mod remote;
 mod settings;
 mod store;
 mod sysinfo;
@@ -13,6 +14,11 @@ mod wallpaper;
 mod wireless;
 
 use calendar::{build_month_calendar, next_month, prev_month};
+use remote::{
+    add_ssh_authorized_key, apply_rdp_service, apply_ssh_service, apply_vnc_service,
+    launch_firewall_app, probe_remote_runtime, remove_ssh_authorized_key, sync_all_remote_firewall,
+    RemoteAccessConfig, RemoteRuntimeStatus,
+};
 use charts::Sparkline;
 use chrono::{Datelike, Local};
 use explorer::{
@@ -67,6 +73,18 @@ static SHELL_EVENT_FILTER: ShellEventFilter = ShellEventFilter {
     viewport_h: AtomicU32::new(800),
 };
 
+/// Latest pointer position, recorded even for moves the filter drops, so drags and resizes
+/// start from where the cursor really is.
+static LAST_CURSOR_X: AtomicU32 = AtomicU32::new(0);
+static LAST_CURSOR_Y: AtomicU32 = AtomicU32::new(0);
+
+fn last_cursor_pos() -> Point {
+    Point::new(
+        f32::from_bits(LAST_CURSOR_X.load(Ordering::Relaxed)),
+        f32::from_bits(LAST_CURSOR_Y.load(Ordering::Relaxed)),
+    )
+}
+
 fn filter_global_event(
     ev: Event,
     _status: event::Status,
@@ -92,6 +110,8 @@ fn filter_global_event(
             }
         }
         Event::Mouse(mouse::Event::CursorMoved { position }) => {
+            LAST_CURSOR_X.store(position.x.to_bits(), Ordering::Relaxed);
+            LAST_CURSOR_Y.store(position.y.to_bits(), Ordering::Relaxed);
             if SHELL_EVENT_FILTER.dragging_or_resizing.load(Ordering::Relaxed) {
                 return Some(Message::GlobalEvent(ev));
             }
@@ -244,6 +264,7 @@ enum SettingsTab {
     User,
     Network,
     Bluetooth,
+    RemoteAccess,
     Appearance,
     Panels,
     Display,
@@ -262,6 +283,7 @@ impl SettingsTab {
         SettingsTab::User,
         SettingsTab::Network,
         SettingsTab::Bluetooth,
+        SettingsTab::RemoteAccess,
         SettingsTab::Appearance,
         SettingsTab::Panels,
         SettingsTab::Display,
@@ -280,6 +302,7 @@ impl SettingsTab {
             SettingsTab::User => "Пользователь",
             SettingsTab::Network => "Wi-Fi и сеть",
             SettingsTab::Bluetooth => "Bluetooth",
+            SettingsTab::RemoteAccess => "Удалённое управление",
             SettingsTab::Appearance => "Оформление",
             SettingsTab::Panels => "Док и панели",
             SettingsTab::Display => "Дисплей и графика",
@@ -297,8 +320,9 @@ impl SettingsTab {
     fn subtitle(self) -> &'static str {
         match self {
             SettingsTab::User => "Профиль, выбор аватарки (20 стилей), имя, пароль и автовход",
-            SettingsTab::Network => "Беспроводные сети, Ethernet, DHCP и DNS-серверы",
+            SettingsTab::Network => "Беспроводные сети, Ethernet, DHCP, DNS-серверы и брандмауэр",
             SettingsTab::Bluetooth => "Стек BlueZ, поиск и подключение беспроводных устройств",
+            SettingsTab::RemoteAccess => "SSH-сервер (Dropbear), RDP (xrdp), VNC (RFB 3.8) и правила брандмауэра",
             SettingsTab::Appearance => "Живые обои, свои обои, тема интерфейса и акцентный цвет",
             SettingsTab::Panels => "Док-бар, режим панели, автоскрытие, размер и верхняя панель",
             SettingsTab::Display => "Видеокарты (NVIDIA/AMD/Intel), Vulkan, мониторы и яркость",
@@ -318,6 +342,7 @@ impl SettingsTab {
             SettingsTab::User => SettingsBadgeKind::User,
             SettingsTab::Network => SettingsBadgeKind::Wifi,
             SettingsTab::Bluetooth => SettingsBadgeKind::Bluetooth,
+            SettingsTab::RemoteAccess => SettingsBadgeKind::RemoteAccess,
             SettingsTab::Appearance => SettingsBadgeKind::Appearance,
             SettingsTab::Panels => SettingsBadgeKind::Panels,
             SettingsTab::Display => SettingsBadgeKind::Display,
@@ -338,8 +363,9 @@ impl SettingsTab {
         }
         let keywords = match self {
             SettingsTab::User => "пользователь аккаунт профиль аватарка аватар имя пароль вход автовход autologin password avatar",
-            SettingsTab::Network => "wifi wi-fi сеть интернет ethernet lan dns dhcp ip",
+            SettingsTab::Network => "wifi wi-fi сеть интернет ethernet lan dns dhcp ip firewall брандмауэр фаервол nftables",
             SettingsTab::Bluetooth => "bluetooth блютуз блютух bluez наушники мышь",
+            SettingsTab::RemoteAccess => "удалённое управление удаленное доступ ssh rdp vnc сервер dropbear xrdp mstsc rfb порт ключ firewall брандмауэр фаервол",
             SettingsTab::Appearance => "оформление тема тёмная светлая акцент обои живые свои фото картинка анимация волны аврора ови ovi сияние космос туманность",
             SettingsTab::Panels => "док панель dock panel taskbar автоскрытие autohide появление размер верхняя панель topbar часы позиция слева справа снизу прозрачность",
             SettingsTab::Display => "дисплей экран графика монитор яркость gpu nvidia amd intel vulkan ночной",
@@ -542,6 +568,29 @@ enum Message {
     SettingsToggleAutoLogin,
     LockPasswordChanged(String),
 
+    // WiLi OS Remote Management (SSH / RDP / VNC) & Standalone Firewall App
+    RemoteRefresh,
+    RemoteToggleSsh,
+    RemoteSshPortChanged(String),
+    RemoteToggleSshPassword,
+    RemoteApplySsh,
+    RemoteSshKeyInputChanged(String),
+    RemoteAddSshKey,
+    RemoteRemoveSshKey(usize),
+    RemoteToggleRdp,
+    RemoteRdpPortChanged(String),
+    RemoteRdpPasswordChanged(String),
+    RemoteToggleRdpTls,
+    RemoteApplyRdp,
+    RemoteToggleVnc,
+    RemoteVncPortChanged(String),
+    RemoteVncPasswordChanged(String),
+    RemoteToggleVncViewOnly,
+    RemoteApplyVnc,
+    RemoteToggleAutoFirewall,
+    RemoteCopyText(String),
+    LaunchFirewallApp,
+
     // WiLi OS OTA System Updates (GitHub Releases: vitalo233-eng/WiLi-OS)
     UpdatesCheck,
     UpdatesChecked(UpdateCheckResult),
@@ -594,7 +643,8 @@ enum Message {
     BluetoothActionFinished(Result<String, String>),
 
     DismissToast,
-    ExitShell,
+    TogglePowerMenu,
+    SuspendSystem,
     ScreenshotCaptured(window::Screenshot),
 }
 
@@ -661,6 +711,7 @@ struct WinOsShell {
     windows: Vec<WindowInstance>,
     cursor_pos: Point,
     dragging_window: Option<(WindowKind, Point)>,
+    power_menu_open: bool,
     resizing_window: Option<(WindowKind, Point, (f32, f32))>,
 
     // Smooth 60 FPS animation state (continuous macOS Dock proximity wave)
@@ -729,6 +780,16 @@ struct WinOsShell {
     show_settings_password: bool,
     lock_password_input: String,
     lock_error: Option<String>,
+    // WiLi OS Remote Management (SSH / RDP / VNC) + Firewall summary
+    remote_cfg: RemoteAccessConfig,
+    remote_runtime: RemoteRuntimeStatus,
+    ssh_port_input: String,
+    rdp_port_input: String,
+    rdp_password_input: String,
+    vnc_port_input: String,
+    vnc_password_input: String,
+    ssh_key_input: String,
+
     // WiLi OS GitHub Releases OTA Updater state
     installed_version: String,
     update_repo: String,
@@ -966,10 +1027,11 @@ impl WinOsShell {
             }],
             "network" | "bluetooth" | "settings" | "settings_user" | "settings_display"
             | "settings_power" | "settings_updates" | "settings_about" | "settings_appearance"
-            | "settings_panels" => {
+            | "settings_panels" | "settings_remote" => {
                 settings_tab = match initial_view.as_str() {
                     "network" => SettingsTab::Network,
                     "bluetooth" => SettingsTab::Bluetooth,
+                    "settings_remote" => SettingsTab::RemoteAccess,
                     "settings_user" => SettingsTab::User,
                     "settings_display" => SettingsTab::Display,
                     "settings_power" => SettingsTab::Power,
@@ -1232,6 +1294,13 @@ impl WinOsShell {
         let installed_version = read_installed_version();
         let update_repo = read_update_repo();
         let update_disk_state = inspect_update_disk_state(sysroot.root_dir());
+        let remote_cfg = RemoteAccessConfig::load(sysroot.root_dir());
+        let remote_runtime = probe_remote_runtime(sysroot.root_dir(), &remote_cfg);
+        let ssh_port_input = remote_cfg.ssh_port.to_string();
+        let rdp_port_input = remote_cfg.rdp_port.to_string();
+        let rdp_password_input = remote_cfg.rdp_password.clone();
+        let vnc_port_input = remote_cfg.vnc_port.to_string();
+        let vnc_password_input = remote_cfg.vnc_password.clone();
 
         let shell = Self {
             sysroot,
@@ -1281,6 +1350,7 @@ impl WinOsShell {
             windows,
             cursor_pos: Point::ORIGIN,
             dragging_window: None,
+            power_menu_open: false,
             resizing_window: None,
             last_frame: None,
             viewport: init_viewport,
@@ -1340,6 +1410,14 @@ impl WinOsShell {
             show_settings_password: false,
             lock_password_input: String::new(),
             lock_error: None,
+            remote_cfg,
+            remote_runtime,
+            ssh_port_input,
+            rdp_port_input,
+            rdp_password_input,
+            vnc_port_input,
+            vnc_password_input,
+            ssh_key_input: String::new(),
             installed_version,
             update_repo,
             update_check: None,
@@ -1843,6 +1921,8 @@ impl WinOsShell {
     }
 
     fn update(&mut self, message: Message) -> Task<Message> {
+        // The global event filter drops most pointer moves; keep the position current anyway.
+        self.cursor_pos = last_cursor_pos();
         let task = self.update_inner(message);
         self.sync_cursor_busy_state();
         self.sync_event_filter();
@@ -2198,6 +2278,7 @@ impl WinOsShell {
             }
             Message::ToggleControlCenter => {
                 self.control_center_open = !self.control_center_open;
+                self.power_menu_open = false;
                 self.launcher_open = false;
                 self.calendar_open = false;
                 self.context_menu = None;
@@ -2311,6 +2392,7 @@ impl WinOsShell {
             Message::StartWindowDrag(kind) => {
                 self.bring_to_front(kind);
                 self.context_menu = None;
+                self.cursor_pos = last_cursor_pos();
                 if let Some(w) = self.windows.iter().find(|w| w.kind == kind) {
                     if w.snap == SnapMode::Floating {
                         let offset = Point::new(self.cursor_pos.x - w.x, self.cursor_pos.y - w.y);
@@ -2320,6 +2402,7 @@ impl WinOsShell {
             }
             Message::StartWindowResize(kind) => {
                 self.bring_to_front(kind);
+                self.cursor_pos = last_cursor_pos();
                 if let Some(w) = self.windows.iter().find(|w| w.kind == kind) {
                     self.resizing_window = Some((kind, self.cursor_pos, (w.width, w.height)));
                 }
@@ -2699,7 +2782,17 @@ impl WinOsShell {
                 self.settings_tab = tab;
                 if matches!(tab, SettingsTab::Network | SettingsTab::Bluetooth) && !self.wireless_busy {
                     self.wireless_busy = true;
+                    self.remote_runtime =
+                        probe_remote_runtime(self.sysroot.root_dir(), &self.remote_cfg);
                     return Task::perform(async { scan_wifi_networks() }, Message::WirelessRefreshed);
+                }
+                if tab == SettingsTab::RemoteAccess {
+                    self.remote_cfg = RemoteAccessConfig::load(self.sysroot.root_dir());
+                    self.remote_runtime =
+                        probe_remote_runtime(self.sysroot.root_dir(), &self.remote_cfg);
+                    self.ssh_port_input = self.remote_cfg.ssh_port.to_string();
+                    self.rdp_port_input = self.remote_cfg.rdp_port.to_string();
+                    self.vnc_port_input = self.remote_cfg.vnc_port.to_string();
                 }
                 if tab == SettingsTab::Updates {
                     self.update_disk_state = inspect_update_disk_state(self.sysroot.root_dir());
@@ -2735,7 +2828,17 @@ impl WinOsShell {
                 self.bring_to_front(WindowKind::Settings);
                 if matches!(tab, SettingsTab::Network | SettingsTab::Bluetooth) && !self.wireless_busy {
                     self.wireless_busy = true;
+                    self.remote_runtime =
+                        probe_remote_runtime(self.sysroot.root_dir(), &self.remote_cfg);
                     return Task::perform(async { scan_wifi_networks() }, Message::WirelessRefreshed);
+                }
+                if tab == SettingsTab::RemoteAccess {
+                    self.remote_cfg = RemoteAccessConfig::load(self.sysroot.root_dir());
+                    self.remote_runtime =
+                        probe_remote_runtime(self.sysroot.root_dir(), &self.remote_cfg);
+                    self.ssh_port_input = self.remote_cfg.ssh_port.to_string();
+                    self.rdp_port_input = self.remote_cfg.rdp_port.to_string();
+                    self.vnc_port_input = self.remote_cfg.vnc_port.to_string();
                 }
                 if tab == SettingsTab::Updates {
                     self.update_disk_state = inspect_update_disk_state(self.sysroot.root_dir());
@@ -2759,9 +2862,11 @@ impl WinOsShell {
                 self.sys_report = SystemHardwareReport::probe();
                 self.drives = discover_drives(&self.sysroot).unwrap_or_default();
                 self.hw = HardwareSnapshot::probe();
+                self.remote_runtime =
+                    probe_remote_runtime(self.sysroot.root_dir(), &self.remote_cfg);
                 self.push_notification(
                     "Настройки системы".to_string(),
-                    "Информация об оборудовании обновлена.".to_string(),
+                    "Информация об оборудовании и службах обновлена.".to_string(),
                 );
             }
             Message::SettingsSetDarkMode(dark) => {
@@ -3279,6 +3384,201 @@ impl WinOsShell {
                 return clipboard::write(url);
             }
 
+            // WiLi OS Remote Management (SSH / RDP / VNC) & Standalone Firewall App
+            Message::RemoteRefresh => {
+                self.remote_cfg = RemoteAccessConfig::load(self.sysroot.root_dir());
+                self.remote_runtime =
+                    probe_remote_runtime(self.sysroot.root_dir(), &self.remote_cfg);
+                self.ssh_port_input = self.remote_cfg.ssh_port.to_string();
+                self.rdp_port_input = self.remote_cfg.rdp_port.to_string();
+                self.vnc_port_input = self.remote_cfg.vnc_port.to_string();
+            }
+            Message::RemoteToggleSsh => {
+                self.remote_cfg.ssh_enabled = !self.remote_cfg.ssh_enabled;
+                match apply_ssh_service(self.sysroot.root_dir(), &self.remote_cfg) {
+                    Ok(msg) => self.push_notification("SSH-сервер".to_string(), msg),
+                    Err(err) => {
+                        self.remote_cfg.ssh_enabled = !self.remote_cfg.ssh_enabled;
+                        self.push_notification("Ошибка SSH".to_string(), err);
+                    }
+                }
+                self.remote_runtime =
+                    probe_remote_runtime(self.sysroot.root_dir(), &self.remote_cfg);
+            }
+            Message::RemoteSshPortChanged(val) => {
+                self.ssh_port_input = val;
+            }
+            Message::RemoteToggleSshPassword => {
+                self.remote_cfg.ssh_allow_password = !self.remote_cfg.ssh_allow_password;
+                match apply_ssh_service(self.sysroot.root_dir(), &self.remote_cfg) {
+                    Ok(msg) => self.push_notification("SSH-сервер".to_string(), msg),
+                    Err(err) => self.push_notification("Ошибка SSH".to_string(), err),
+                }
+                self.remote_runtime =
+                    probe_remote_runtime(self.sysroot.root_dir(), &self.remote_cfg);
+            }
+            Message::RemoteApplySsh => match self.ssh_port_input.trim().parse::<u16>() {
+                Ok(p) if p >= 1 => {
+                    self.remote_cfg.ssh_port = p;
+                    match apply_ssh_service(self.sysroot.root_dir(), &self.remote_cfg) {
+                        Ok(msg) => self.push_notification("SSH-сервер".to_string(), msg),
+                        Err(err) => self.push_notification("Ошибка SSH".to_string(), err),
+                    }
+                    self.remote_runtime =
+                        probe_remote_runtime(self.sysroot.root_dir(), &self.remote_cfg);
+                }
+                _ => {
+                    self.push_notification(
+                        "Некорректный порт SSH".to_string(),
+                        "Укажите TCP-порт в диапазоне 1..65535 (по умолчанию 22).".to_string(),
+                    );
+                }
+            },
+            Message::RemoteSshKeyInputChanged(val) => {
+                self.ssh_key_input = val;
+            }
+            Message::RemoteAddSshKey => {
+                match add_ssh_authorized_key(self.sysroot.root_dir(), &self.ssh_key_input) {
+                    Ok(total) => {
+                        self.ssh_key_input.clear();
+                        self.remote_runtime =
+                            probe_remote_runtime(self.sysroot.root_dir(), &self.remote_cfg);
+                        self.push_notification(
+                            "SSH-ключ добавлен".to_string(),
+                            format!("Сохранено доверенных SSH-ключей: {total}"),
+                        );
+                    }
+                    Err(err) => self.push_notification("Ошибка SSH-ключа".to_string(), err),
+                }
+            }
+            Message::RemoteRemoveSshKey(idx) => {
+                match remove_ssh_authorized_key(self.sysroot.root_dir(), idx) {
+                    Ok(total) => {
+                        self.remote_runtime =
+                            probe_remote_runtime(self.sysroot.root_dir(), &self.remote_cfg);
+                        self.push_notification(
+                            "SSH-ключ удалён".to_string(),
+                            format!("Осталось доверенных ключей: {total}"),
+                        );
+                    }
+                    Err(err) => self.push_notification("Ошибка SSH-ключа".to_string(), err),
+                }
+            }
+            Message::RemoteToggleRdp => {
+                self.remote_cfg.rdp_enabled = !self.remote_cfg.rdp_enabled;
+                match apply_rdp_service(self.sysroot.root_dir(), &self.remote_cfg) {
+                    Ok(msg) => self.push_notification("RDP-сервер".to_string(), msg),
+                    Err(err) => {
+                        self.remote_cfg.rdp_enabled = !self.remote_cfg.rdp_enabled;
+                        self.push_notification("Ошибка RDP".to_string(), err);
+                    }
+                }
+                self.remote_runtime =
+                    probe_remote_runtime(self.sysroot.root_dir(), &self.remote_cfg);
+            }
+            Message::RemoteRdpPortChanged(val) => {
+                self.rdp_port_input = val;
+            }
+            Message::RemoteRdpPasswordChanged(val) => {
+                self.rdp_password_input = val;
+            }
+            Message::RemoteToggleRdpTls => {
+                self.remote_cfg.rdp_require_tls = !self.remote_cfg.rdp_require_tls;
+                match apply_rdp_service(self.sysroot.root_dir(), &self.remote_cfg) {
+                    Ok(msg) => self.push_notification("RDP-сервер".to_string(), msg),
+                    Err(err) => self.push_notification("Ошибка RDP".to_string(), err),
+                }
+                self.remote_runtime =
+                    probe_remote_runtime(self.sysroot.root_dir(), &self.remote_cfg);
+            }
+            Message::RemoteApplyRdp => match self.rdp_port_input.trim().parse::<u16>() {
+                Ok(p) if p >= 1 => {
+                    self.remote_cfg.rdp_port = p;
+                    self.remote_cfg.rdp_password = self.rdp_password_input.trim().to_string();
+                    match apply_rdp_service(self.sysroot.root_dir(), &self.remote_cfg) {
+                        Ok(msg) => self.push_notification("RDP-сервер".to_string(), msg),
+                        Err(err) => self.push_notification("Ошибка RDP".to_string(), err),
+                    }
+                    self.remote_runtime =
+                        probe_remote_runtime(self.sysroot.root_dir(), &self.remote_cfg);
+                }
+                _ => {
+                    self.push_notification(
+                        "Некорректный порт RDP".to_string(),
+                        "Укажите TCP-порт в диапазоне 1..65535 (по умолчанию 3389).".to_string(),
+                    );
+                }
+            },
+            Message::RemoteToggleVnc => {
+                self.remote_cfg.vnc_enabled = !self.remote_cfg.vnc_enabled;
+                match apply_vnc_service(self.sysroot.root_dir(), &self.remote_cfg) {
+                    Ok(msg) => self.push_notification("VNC-сервер".to_string(), msg),
+                    Err(err) => {
+                        self.remote_cfg.vnc_enabled = !self.remote_cfg.vnc_enabled;
+                        self.push_notification("Ошибка VNC".to_string(), err);
+                    }
+                }
+                self.remote_runtime =
+                    probe_remote_runtime(self.sysroot.root_dir(), &self.remote_cfg);
+            }
+            Message::RemoteVncPortChanged(val) => {
+                self.vnc_port_input = val;
+            }
+            Message::RemoteVncPasswordChanged(val) => {
+                self.vnc_password_input = val;
+            }
+            Message::RemoteToggleVncViewOnly => {
+                self.remote_cfg.vnc_view_only = !self.remote_cfg.vnc_view_only;
+                match apply_vnc_service(self.sysroot.root_dir(), &self.remote_cfg) {
+                    Ok(msg) => self.push_notification("VNC-сервер".to_string(), msg),
+                    Err(err) => self.push_notification("Ошибка VNC".to_string(), err),
+                }
+                self.remote_runtime =
+                    probe_remote_runtime(self.sysroot.root_dir(), &self.remote_cfg);
+            }
+            Message::RemoteApplyVnc => match self.vnc_port_input.trim().parse::<u16>() {
+                Ok(p) if p >= 1024 => {
+                    self.remote_cfg.vnc_port = p;
+                    self.remote_cfg.vnc_password = self.vnc_password_input.trim().to_string();
+                    match apply_vnc_service(self.sysroot.root_dir(), &self.remote_cfg) {
+                        Ok(msg) => self.push_notification("VNC-сервер".to_string(), msg),
+                        Err(err) => self.push_notification("Ошибка VNC".to_string(), err),
+                    }
+                    self.remote_runtime =
+                        probe_remote_runtime(self.sysroot.root_dir(), &self.remote_cfg);
+                }
+                _ => {
+                    self.push_notification(
+                        "Некорректный порт VNC".to_string(),
+                        "Укажите TCP-порт в диапазоне 1024..65535 (по умолчанию 5900).".to_string(),
+                    );
+                }
+            },
+            Message::RemoteToggleAutoFirewall => {
+                self.remote_cfg.auto_open_firewall = !self.remote_cfg.auto_open_firewall;
+                match sync_all_remote_firewall(self.sysroot.root_dir(), &self.remote_cfg) {
+                    Ok(msg) => self.push_notification("Брандмауэр WiLi OS".to_string(), msg),
+                    Err(err) => self.push_notification("Ошибка брандмауэра".to_string(), err),
+                }
+                self.remote_runtime =
+                    probe_remote_runtime(self.sysroot.root_dir(), &self.remote_cfg);
+            }
+            Message::RemoteCopyText(val) => {
+                self.push_notification(
+                    "Скопировано".to_string(),
+                    format!("Адрес подключения: {val}"),
+                );
+                return clipboard::write(val);
+            }
+            Message::LaunchFirewallApp => {
+                self.launcher_open = false;
+                self.control_center_open = false;
+                match launch_firewall_app() {
+                    Ok(msg) => self.push_notification("Брандмауэр WiLi OS".to_string(), msg),
+                    Err(err) => self.push_notification("Ошибка запуска".to_string(), err),
+                }
+            }
+
             // WiLi OS App Store (Flatpak + Flathub)
             Message::StoreSelectCategory(cat) => {
                 self.store_category = cat;
@@ -3631,7 +3931,19 @@ impl WinOsShell {
             }
 
             Message::DismissToast => self.toast = None,
-            Message::ExitShell => return iced::exit(),
+            Message::TogglePowerMenu => self.power_menu_open = !self.power_menu_open,
+            Message::SuspendSystem => {
+                self.power_menu_open = false;
+                self.control_center_open = false;
+                if settings::is_standalone_winos() {
+                    // Lock first so the session is protected on wake-up.
+                    let _ = self.update(Message::LockScreen);
+                    std::thread::spawn(|| {
+                        std::thread::sleep(Duration::from_millis(400));
+                        let _ = std::fs::write("/sys/power/state", "mem");
+                    });
+                }
+            }
             Message::ScreenshotCaptured(shot) => {
                 if let Some(ref out_path) = self.capture_out {
                     if let Some(parent) = out_path.parent() {
@@ -7256,6 +7568,7 @@ impl WinOsShell {
             SettingsTab::User => self.view_settings_user_page(p),
             SettingsTab::Network => self.view_settings_network_page(p),
             SettingsTab::Bluetooth => self.view_settings_bluetooth_page(p),
+            SettingsTab::RemoteAccess => self.view_settings_remote_page(p),
             SettingsTab::Appearance => self.view_settings_appearance_page(p),
             SettingsTab::Panels => self.view_settings_panels_page(p),
             SettingsTab::Display => self.view_settings_display_page(p),
@@ -7758,7 +8071,45 @@ impl WinOsShell {
         .width(Length::Fill)
         .style(card_style(p));
 
-        column![wifi_card, ifaces_card, dns_card]
+        // Firewall quick card linking to standalone «Брандмауэр WiLi OS» program
+        let fw_card = container(
+            row![
+                icons::app_firewall(36.0),
+                column![
+                    text("Брандмауэр WiLi OS (nftables)")
+                        .size(13.5)
+                        .color(p.text_primary),
+                    text(if self.remote_runtime.fw_enabled {
+                        format!(
+                            "Защита активна • профиль «{}» • правил: {}",
+                            self.remote_runtime.fw_profile_label,
+                            self.remote_runtime.fw_active_rules
+                        )
+                    } else {
+                        "Брандмауэр отключён • нажмите, чтобы настроить защиту сети".to_string()
+                    })
+                    .size(11.5)
+                    .color(if self.remote_runtime.fw_enabled {
+                        p.ok
+                    } else {
+                        Color::from_rgb8(245, 158, 11)
+                    }),
+                ]
+                .spacing(2)
+                .width(Length::Fill),
+                button(text("Открыть Брандмауэр").size(12).color(Color::WHITE))
+                    .padding([7, 14])
+                    .style(accent_pill_button(p))
+                    .on_press(Message::LaunchFirewallApp),
+            ]
+            .spacing(12)
+            .align_y(Alignment::Center)
+            .padding(16),
+        )
+        .width(Length::Fill)
+        .style(card_style(p));
+
+        column![wifi_card, ifaces_card, dns_card, fw_card]
             .spacing(14)
             .width(Length::Fill)
             .into()
@@ -7881,6 +8232,497 @@ impl WinOsShell {
             .style(card_style(p));
 
         column![header_card, devices_card]
+            .spacing(14)
+            .width(Length::Fill)
+            .into()
+    }
+
+    fn view_settings_remote_page(&self, p: GlassPalette) -> Element<'_, Message> {
+        let primary_ip = self.remote_runtime.primary_ip().to_string();
+
+        // ---- 1. Network Addresses & Standalone Firewall Integration Card ----
+        let mut ip_chips = row![].spacing(6).align_y(Alignment::Center);
+        if self.remote_runtime.local_ips.is_empty() {
+            ip_chips = ip_chips.push(
+                container(
+                    text("Локальный IP не назначен (127.0.0.1)")
+                        .size(11.5)
+                        .color(p.text_muted),
+                )
+                .padding([4, 10])
+                .style(pill_container_style(p)),
+            );
+        } else {
+            for ip in self.remote_runtime.local_ips.iter().take(4) {
+                let ip_clone = ip.clone();
+                ip_chips = ip_chips.push(
+                    button(text(format!("IP: {ip}")).size(11.5).color(p.accent_soft))
+                        .padding([4, 10])
+                        .style(topbar_pill_button(p, false))
+                        .on_press(Message::RemoteCopyText(ip_clone)),
+                );
+            }
+        }
+
+        let fw_status_text = if self.remote_runtime.fw_enabled {
+            format!(
+                "Брандмауэр nftables активен • профиль «{}» • активных правил: {}",
+                self.remote_runtime.fw_profile_label, self.remote_runtime.fw_active_rules
+            )
+        } else {
+            "Брандмауэр nftables отключён — входящие порты не фильтруются".to_string()
+        };
+
+        let overview_card = container(
+            column![
+                row![
+                    icons::app_firewall(36.0),
+                    column![
+                        text("Удалённый доступ и Брандмауэр WiLi OS")
+                            .size(14)
+                            .color(p.text_primary),
+                        text(fw_status_text)
+                            .size(11.5)
+                            .color(if self.remote_runtime.fw_enabled {
+                                p.ok
+                            } else {
+                                Color::from_rgb8(245, 158, 11)
+                            }),
+                    ]
+                    .spacing(2)
+                    .width(Length::Fill),
+                    button(
+                        row![
+                            icons::ic_shield(14.0, Color::WHITE),
+                            text("Брандмауэр WiLi OS").size(12).color(Color::WHITE),
+                        ]
+                        .spacing(6)
+                        .align_y(Alignment::Center),
+                    )
+                    .padding([7, 14])
+                    .style(accent_pill_button(p))
+                    .on_press(Message::LaunchFirewallApp),
+                ]
+                .spacing(10)
+                .align_y(Alignment::Center),
+                row![
+                    text("Адреса этого ПК:")
+                        .size(11.5)
+                        .color(p.text_secondary),
+                    ip_chips,
+                    container(text("")).width(Length::Fill),
+                    button(text("Проверить статус").size(11).color(p.text_primary))
+                        .padding([4, 10])
+                        .style(topbar_pill_button(p, false))
+                        .on_press(Message::RemoteRefresh),
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center),
+                container(text(""))
+                    .width(Length::Fill)
+                    .height(Length::Fixed(1.0))
+                    .style(divider_v(p)),
+                settings_toggle_row(
+                    p,
+                    "Автоматически открывать порты в брандмауэре",
+                    "При включении или отключении SSH / RDP / VNC правила nftables обновляются автоматически",
+                    self.remote_cfg.auto_open_firewall,
+                    Message::RemoteToggleAutoFirewall,
+                ),
+            ]
+            .spacing(10)
+            .padding(16),
+        )
+        .width(Length::Fill)
+        .style(card_style(p));
+
+        // ---- 2. SSH Server (Dropbear) Card ----
+        let ssh_status_line = if self.remote_cfg.ssh_enabled {
+            if self.remote_runtime.ssh_listening {
+                format!(
+                    "Активен (Dropbear) • слушает TCP :{} • ключей: {}",
+                    self.remote_cfg.ssh_port,
+                    self.remote_runtime.authorized_keys.len()
+                )
+            } else if self.remote_runtime.dropbear_installed {
+                format!(
+                    "Включён в конфигурации (TCP :{}) • ожидает прав root / среды WiLi OS",
+                    self.remote_cfg.ssh_port
+                )
+            } else {
+                format!(
+                    "Включён в конфигурации (TCP :{}) • демон dropbear запустится при загрузке WiLi OS",
+                    self.remote_cfg.ssh_port
+                )
+            }
+        } else {
+            "Отключён • удалённый доступ по SSH заблокирован".to_string()
+        };
+        let ssh_cmd = if self.remote_cfg.ssh_port == 22 {
+            format!("ssh root@{primary_ip}")
+        } else {
+            format!("ssh root@{primary_ip} -p {}", self.remote_cfg.ssh_port)
+        };
+
+        let mut ssh_keys_col = column![].spacing(6);
+        if self.remote_runtime.authorized_keys.is_empty() {
+            ssh_keys_col = ssh_keys_col.push(
+                text("Доверенные SSH-ключи не добавлены (используется вход по паролю).")
+                    .size(11)
+                    .color(p.text_muted),
+            );
+        } else {
+            for (idx, key_line) in self.remote_runtime.authorized_keys.iter().enumerate() {
+                let parts: Vec<&str> = key_line.split_whitespace().collect();
+                let algo = parts.first().copied().unwrap_or("ssh-key");
+                let comment = parts.get(2).copied().unwrap_or("без комментария");
+                let body = parts.get(1).copied().unwrap_or("");
+                let short_body = if body.len() > 26 {
+                    format!("{}…{}", &body[..14], &body[body.len() - 8..])
+                } else {
+                    body.to_string()
+                };
+                ssh_keys_col = ssh_keys_col.push(
+                    container(
+                        row![
+                            column![
+                                text(format!("{algo} • {comment}"))
+                                    .size(11.5)
+                                    .color(p.text_primary),
+                                text(short_body).size(10.5).color(p.text_muted),
+                            ]
+                            .spacing(1)
+                            .width(Length::Fill),
+                            button(
+                                text("Удалить")
+                                    .size(11)
+                                    .color(Color::from_rgb8(248, 113, 113)),
+                            )
+                            .padding([4, 10])
+                            .style(topbar_pill_button(p, false))
+                            .on_press(Message::RemoteRemoveSshKey(idx)),
+                        ]
+                        .spacing(8)
+                        .align_y(Alignment::Center)
+                        .padding([6, 10]),
+                    )
+                    .style(pill_container_style(p)),
+                );
+            }
+        }
+
+        let ssh_card = container(
+            column![
+                row![
+                    icons::ic_code(16.0, if self.remote_cfg.ssh_enabled { p.ok } else { p.accent_soft }),
+                    text("SSH-сервер (Защищённый удалённый терминал)")
+                        .size(14)
+                        .color(p.text_primary),
+                    container(text("")).width(Length::Fill),
+                    container(
+                        text(if self.remote_cfg.ssh_enabled {
+                            format!("ВКЛ :{}", self.remote_cfg.ssh_port)
+                        } else {
+                            "ВЫКЛ".to_string()
+                        })
+                        .size(11)
+                        .color(if self.remote_cfg.ssh_enabled {
+                            p.ok
+                        } else {
+                            p.text_muted
+                        }),
+                    )
+                    .padding([3, 10])
+                    .style(pill_container_style(p)),
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center),
+                settings_toggle_row(
+                    p,
+                    "Включить SSH-сервер (Dropbear)",
+                    &ssh_status_line,
+                    self.remote_cfg.ssh_enabled,
+                    Message::RemoteToggleSsh,
+                ),
+                row![
+                    text("Порт TCP:").size(12).color(p.text_secondary),
+                    text_input("22", &self.ssh_port_input)
+                        .on_input(Message::RemoteSshPortChanged)
+                        .on_submit(Message::RemoteApplySsh)
+                        .padding([6, 10])
+                        .size(12)
+                        .style(glass_input_style(p))
+                        .width(Length::Fixed(92.0)),
+                    button(text("Применить").size(11.5).color(Color::WHITE))
+                        .padding([6, 14])
+                        .style(accent_pill_button(p))
+                        .on_press(Message::RemoteApplySsh),
+                    container(text("")).width(Length::Fill),
+                    button(text(format!("Копировать: {ssh_cmd}")).size(11.5).color(p.accent_soft))
+                        .padding([6, 12])
+                        .style(topbar_pill_button(p, false))
+                        .on_press(Message::RemoteCopyText(ssh_cmd.clone())),
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center),
+                settings_toggle_row(
+                    p,
+                    "Разрешить вход по паролю",
+                    "Если отключено — вход возможен только по публичному SSH-ключу (authorized_keys)",
+                    self.remote_cfg.ssh_allow_password,
+                    Message::RemoteToggleSshPassword,
+                ),
+                container(text(""))
+                    .width(Length::Fill)
+                    .height(Length::Fixed(1.0))
+                    .style(divider_v(p)),
+                text("Авторизованные SSH-ключи (/root/.ssh/authorized_keys)")
+                    .size(12)
+                    .color(p.text_primary),
+                ssh_keys_col,
+                row![
+                    text_input(
+                        "Вставьте ключ: ssh-ed25519 AAAA... user@host",
+                        &self.ssh_key_input
+                    )
+                    .on_input(Message::RemoteSshKeyInputChanged)
+                    .on_submit(Message::RemoteAddSshKey)
+                    .padding([6, 10])
+                    .size(11.5)
+                    .style(glass_input_style(p))
+                    .width(Length::Fill),
+                    button(text("Добавить ключ").size(11.5).color(p.text_primary))
+                        .padding([6, 12])
+                        .style(topbar_pill_button(p, false))
+                        .on_press(Message::RemoteAddSshKey),
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center),
+            ]
+            .spacing(10)
+            .padding(16),
+        )
+        .width(Length::Fill)
+        .style(card_style(p));
+
+        // ---- 3. RDP Server (xrdp + winos-dwm loopback bridge) Card ----
+        let rdp_status_line = if self.remote_cfg.rdp_enabled {
+            let bridge_note = if self.remote_runtime.rdp_bridge_ready {
+                format!("мост winos-dwm активен • клиентов: {}", self.remote_runtime.rdp_clients)
+            } else {
+                "мост winos-dwm :5901 готов к подключению".to_string()
+            };
+            if self.remote_runtime.rdp_listening {
+                format!("Активен (xrdp) • TCP :{} • {bridge_note}", self.remote_cfg.rdp_port)
+            } else if self.remote_runtime.xrdp_installed {
+                format!("Включён (TCP :{}) • {bridge_note}", self.remote_cfg.rdp_port)
+            } else {
+                format!(
+                    "Включён в конфигурации (TCP :{}) • xrdp запустится в среде WiLi OS",
+                    self.remote_cfg.rdp_port
+                )
+            }
+        } else {
+            "Отключён • подключения Microsoft Remote Desktop (RDP) заблокированы".to_string()
+        };
+        let rdp_addr = format!("{primary_ip}:{}", self.remote_cfg.rdp_port);
+
+        let rdp_card = container(
+            column![
+                row![
+                    icons::ic_desktop(16.0, if self.remote_cfg.rdp_enabled { p.ok } else { p.accent_soft }),
+                    text("RDP-сервер (Удалённый рабочий стол • xrdp)")
+                        .size(14)
+                        .color(p.text_primary),
+                    container(text("")).width(Length::Fill),
+                    container(
+                        text(if self.remote_cfg.rdp_enabled {
+                            format!("ВКЛ :{}", self.remote_cfg.rdp_port)
+                        } else {
+                            "ВЫКЛ".to_string()
+                        })
+                        .size(11)
+                        .color(if self.remote_cfg.rdp_enabled {
+                            p.ok
+                        } else {
+                            p.text_muted
+                        }),
+                    )
+                    .padding([3, 10])
+                    .style(pill_container_style(p)),
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center),
+                settings_toggle_row(
+                    p,
+                    "Включить RDP-сервер (xrdp + мост winos-dwm)",
+                    &rdp_status_line,
+                    self.remote_cfg.rdp_enabled,
+                    Message::RemoteToggleRdp,
+                ),
+                row![
+                    text("Порт TCP:").size(12).color(p.text_secondary),
+                    text_input("3389", &self.rdp_port_input)
+                        .on_input(Message::RemoteRdpPortChanged)
+                        .on_submit(Message::RemoteApplyRdp)
+                        .padding([6, 10])
+                        .size(12)
+                        .style(glass_input_style(p))
+                        .width(Length::Fixed(88.0)),
+                    text_input(
+                        "Пароль RDP (пусто = прямой вход на экран блокировки)",
+                        &self.rdp_password_input
+                    )
+                    .on_input(Message::RemoteRdpPasswordChanged)
+                    .on_submit(Message::RemoteApplyRdp)
+                    .secure(true)
+                    .padding([6, 10])
+                    .size(12)
+                    .style(glass_input_style(p))
+                    .width(Length::Fill),
+                    button(text("Применить").size(11.5).color(Color::WHITE))
+                        .padding([6, 14])
+                        .style(accent_pill_button(p))
+                        .on_press(Message::RemoteApplyRdp),
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center),
+                settings_toggle_row(
+                    p,
+                    "Требовать шифрование TLS 1.2 / 1.3",
+                    "Рекомендуется для безопасного подключения из Windows (mstsc.exe), Remmina и FreeRDP",
+                    self.remote_cfg.rdp_require_tls,
+                    Message::RemoteToggleRdpTls,
+                ),
+                row![
+                    text("Подключайтесь из Windows «Подключение к удалённому рабочему столу» (mstsc.exe), Remmina или FreeRDP.")
+                        .size(11)
+                        .color(p.text_muted)
+                        .width(Length::Fill),
+                    button(text(format!("Копировать: {rdp_addr}")).size(11.5).color(p.accent_soft))
+                        .padding([5, 11])
+                        .style(topbar_pill_button(p, false))
+                        .on_press(Message::RemoteCopyText(rdp_addr)),
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center),
+            ]
+            .spacing(10)
+            .padding(16),
+        )
+        .width(Length::Fill)
+        .style(card_style(p));
+
+        // ---- 4. Native VNC Server (RFB 3.8 built into winos-dwm) Card ----
+        let vnc_status_line = if self.remote_cfg.vnc_enabled {
+            let auth_mode = if self.remote_cfg.vnc_password.is_empty() {
+                "без пароля"
+            } else {
+                "пароль DES (RFC 6143)"
+            };
+            if self.remote_runtime.vnc_listening {
+                format!(
+                    "Активен (winos-dwm RFB 3.8) • TCP :{} • {auth_mode} • клиентов: {}",
+                    self.remote_cfg.vnc_port, self.remote_runtime.vnc_clients
+                )
+            } else {
+                format!(
+                    "Включён (TCP :{}) • {auth_mode} • запускается внутри композитора winos-dwm",
+                    self.remote_cfg.vnc_port
+                )
+            }
+        } else {
+            "Отключён • трансляция экрана по протоколу VNC (RFB 3.8) остановлена".to_string()
+        };
+        let vnc_uri = format!("vnc://{primary_ip}:{}", self.remote_cfg.vnc_port);
+
+        let vnc_card = container(
+            column![
+                row![
+                    icons::ic_computer(16.0, if self.remote_cfg.vnc_enabled { p.ok } else { p.accent_soft }),
+                    text("VNC-сервер (Нативный RFB 3.8 в winos-dwm)")
+                        .size(14)
+                        .color(p.text_primary),
+                    container(text("")).width(Length::Fill),
+                    container(
+                        text(if self.remote_cfg.vnc_enabled {
+                            format!("ВКЛ :{}", self.remote_cfg.vnc_port)
+                        } else {
+                            "ВЫКЛ".to_string()
+                        })
+                        .size(11)
+                        .color(if self.remote_cfg.vnc_enabled {
+                            p.ok
+                        } else {
+                            p.text_muted
+                        }),
+                    )
+                    .padding([3, 10])
+                    .style(pill_container_style(p)),
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center),
+                settings_toggle_row(
+                    p,
+                    "Включить VNC-сервер (Трансляция рабочего стола)",
+                    &vnc_status_line,
+                    self.remote_cfg.vnc_enabled,
+                    Message::RemoteToggleVnc,
+                ),
+                row![
+                    text("Порт TCP:").size(12).color(p.text_secondary),
+                    text_input("5900", &self.vnc_port_input)
+                        .on_input(Message::RemoteVncPortChanged)
+                        .on_submit(Message::RemoteApplyVnc)
+                        .padding([6, 10])
+                        .size(12)
+                        .style(glass_input_style(p))
+                        .width(Length::Fixed(88.0)),
+                    text_input(
+                        "Пароль VNC (до 8 символов DES; пусто = без пароля)",
+                        &self.vnc_password_input
+                    )
+                    .on_input(Message::RemoteVncPasswordChanged)
+                    .on_submit(Message::RemoteApplyVnc)
+                    .secure(true)
+                    .padding([6, 10])
+                    .size(12)
+                    .style(glass_input_style(p))
+                    .width(Length::Fill),
+                    button(text("Применить").size(11.5).color(Color::WHITE))
+                        .padding([6, 14])
+                        .style(accent_pill_button(p))
+                        .on_press(Message::RemoteApplyVnc),
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center),
+                settings_toggle_row(
+                    p,
+                    "Режим «Только просмотр» (View-Only)",
+                    "Блокирует ввод мыши и клавиатуры от удалённых VNC-клиентов",
+                    self.remote_cfg.vnc_view_only,
+                    Message::RemoteToggleVncViewOnly,
+                ),
+                row![
+                    text("Работает напрямую с Wayland/DRM буфером без X11 • клиенты: TigerVNC, RealVNC, Remmina, macOS.")
+                        .size(11)
+                        .color(p.text_muted)
+                        .width(Length::Fill),
+                    button(text(format!("Копировать: {vnc_uri}")).size(11.5).color(p.accent_soft))
+                        .padding([5, 11])
+                        .style(topbar_pill_button(p, false))
+                        .on_press(Message::RemoteCopyText(vnc_uri)),
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center),
+            ]
+            .spacing(10)
+            .padding(16),
+        )
+        .width(Length::Fill)
+        .style(card_style(p));
+
+        column![overview_card, ssh_card, rdp_card, vnc_card]
             .spacing(14)
             .width(Length::Fill)
             .into()
@@ -10434,43 +11276,56 @@ impl WinOsShell {
         )
         .style(pill_container_style(p));
 
-        let system_grid = row![
-            launcher_app_tile(
-                p,
-                icons::app_explorer(48.0).into(),
-                "Проводник",
-                Message::OpenOrFocusWindow(WindowKind::Explorer),
-            ),
-            launcher_app_tile(
-                p,
-                icons::app_store(48.0).into(),
-                "Магазин",
-                Message::OpenOrFocusWindow(WindowKind::Store),
-            ),
-            launcher_app_tile(
-                p,
-                icons::app_monitor(48.0).into(),
-                "Монитор",
-                Message::OpenOrFocusWindow(WindowKind::TaskManager),
-            ),
-            launcher_app_tile(
-                p,
-                icons::app_terminal(48.0).into(),
-                "Терминал",
-                Message::OpenOrFocusWindow(WindowKind::Terminal),
-            ),
-            launcher_app_tile(
-                p,
-                icons::app_settings(48.0).into(),
-                "Настройки",
-                Message::OpenOrFocusWindow(WindowKind::Settings),
-            ),
-            launcher_app_tile(
-                p,
-                icons::app_run(48.0).into(),
-                "Выполнить",
-                Message::OpenOrFocusWindow(WindowKind::RunDialog),
-            ),
+        let system_grid = column![
+            row![
+                launcher_app_tile(
+                    p,
+                    icons::app_explorer(48.0).into(),
+                    "Проводник",
+                    Message::OpenOrFocusWindow(WindowKind::Explorer),
+                ),
+                launcher_app_tile(
+                    p,
+                    icons::app_store(48.0).into(),
+                    "Магазин",
+                    Message::OpenOrFocusWindow(WindowKind::Store),
+                ),
+                launcher_app_tile(
+                    p,
+                    icons::app_monitor(48.0).into(),
+                    "Монитор",
+                    Message::OpenOrFocusWindow(WindowKind::TaskManager),
+                ),
+                launcher_app_tile(
+                    p,
+                    icons::app_terminal(48.0).into(),
+                    "Терминал",
+                    Message::OpenOrFocusWindow(WindowKind::Terminal),
+                ),
+            ]
+            .spacing(10),
+            row![
+                launcher_app_tile(
+                    p,
+                    icons::app_settings(48.0).into(),
+                    "Настройки",
+                    Message::OpenOrFocusWindow(WindowKind::Settings),
+                ),
+                launcher_app_tile(
+                    p,
+                    icons::app_firewall(48.0).into(),
+                    "Брандмауэр",
+                    Message::LaunchFirewallApp,
+                ),
+                launcher_app_tile(
+                    p,
+                    icons::app_run(48.0).into(),
+                    "Выполнить",
+                    Message::OpenOrFocusWindow(WindowKind::RunDialog),
+                ),
+                container(text("")).width(Length::Fill),
+            ]
+            .spacing(10),
         ]
         .spacing(10);
 
@@ -10730,17 +11585,34 @@ impl WinOsShell {
                 .on_press(Message::LockScreen),
             button(icons::ic_power(14.0, Color::from_rgb8(248, 113, 113)))
                 .padding([6, 8])
-                .style(topbar_pill_button(p, false))
-                .on_press(Message::ExitShell),
+                .style(topbar_pill_button(p, self.power_menu_open))
+                .on_press(Message::TogglePowerMenu),
         ]
         .spacing(4)
         .align_y(Alignment::Center);
+        let power_btn = |label: &'static str, msg: Message| {
+            button(text(label).size(12).color(p.text_primary).center())
+                .width(Length::Fill)
+                .padding([8, 6])
+                .style(topbar_pill_button(p, false))
+                .on_press(msg)
+        };
+        let power_row = row![
+            power_btn("Сон", Message::SuspendSystem),
+            power_btn("Перезагрузка", Message::SettingsSystemPower(true)),
+            power_btn("Выключение", Message::SettingsSystemPower(false)),
+        ]
+        .spacing(6);
 
         let mut pop_col = column![toggles_row, sliders_card, hw_row].spacing(10);
         if !self.hw.wifi_networks.is_empty() {
             pop_col = pop_col.push(wifi_col);
         }
-        pop_col = pop_col.push(accent_bar).push(footer);
+        pop_col = pop_col.push(accent_bar);
+        if self.power_menu_open {
+            pop_col = pop_col.push(power_row);
+        }
+        pop_col = pop_col.push(footer);
 
         let popover = container(pop_col.padding(16))
             .width(Length::Fixed(342.0))
@@ -11424,8 +12296,8 @@ fn item_row_style(
 /// macOS / GNOME style toggle switch row inside a Settings card.
 fn settings_toggle_row<'a>(
     p: GlassPalette,
-    title: &'a str,
-    subtitle: &'a str,
+    title: impl Into<String>,
+    subtitle: impl Into<String>,
     enabled: bool,
     on_toggle: Message,
 ) -> Element<'a, Message> {
@@ -11482,8 +12354,8 @@ fn settings_toggle_row<'a>(
 
     row![
         column![
-            text(title).size(13).color(p.text_primary),
-            text(subtitle).size(11).color(p.text_muted),
+            text(title.into()).size(13).color(p.text_primary),
+            text(subtitle.into()).size(11).color(p.text_muted),
         ]
         .spacing(2)
         .width(Length::Fill),

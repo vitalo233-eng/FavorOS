@@ -9,6 +9,7 @@ members = [
     "crates/winos-init",
     "crates/winos-nt",
     "crates/winos-dwm",
+    "crates/winos-firewall",
     "crates/winos-shell",
     "crates/winos-installer",
 ]
@@ -33,3 +34,4 @@ winos-sysroot = { path = "crates/winos-sysroot" }
 winos-volumed = { path = "crates/winos-volumed" }
 winos-exec = { path = "crates/winos-exec" }
 winos-nt = { path = "crates/winos-nt" }
+winos-firewall = { path = "crates/winos-firewall", default-features = false }

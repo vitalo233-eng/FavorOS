@@ -4,6 +4,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 use winos_dwm::display::{DisplayBackendKind, DisplaySurface};
 use winos_dwm::input::{EvdevManager, InputEvent};
+use winos_dwm::vnc::RemoteDesktopHost;
 use winos_dwm::{OutputGeometry, WinOsCompositor};
 
 fn main() {
@@ -111,6 +112,15 @@ fn main() {
         true,
     );
 
+    // Native RFB 3.8 VNC Server & xrdp loopback bridge (live-configured via winos-remote.toml)
+    let mut remote_host = if !headless {
+        let host = RemoteDesktopHost::start(display_surf.width, display_surf.height);
+        host.publish_frame(display_surf.width, display_surf.height, display_surf.pixels());
+        Some(host)
+    } else {
+        None
+    };
+
     let mut child: Option<Child> = exec_cmd.as_ref().and_then(|cmd| {
         println!("[winos-dwm] Launching desktop session client: {cmd}");
         Command::new(cmd)
@@ -144,7 +154,17 @@ fn main() {
         }
 
         let time_ms = start.elapsed().as_millis() as u32;
-        let raw_events = evdev.poll_events();
+        let mut raw_events = evdev.poll_events();
+        if let Some(ref mut rhost) = remote_host {
+            rhost.poll_config_reload();
+            for rev in rhost.drain_input_events() {
+                if let InputEvent::PointerMotion { x, y } = rev {
+                    evdev.cursor_x = x.clamp(0.0, (display_surf.width.saturating_sub(1)) as f64);
+                    evdev.cursor_y = y.clamp(0.0, (display_surf.height.saturating_sub(1)) as f64);
+                }
+                raw_events.push(rev);
+            }
+        }
         let had_input = !raw_events.is_empty();
         if had_input {
             let mods = evdev.modifiers_depressed();
@@ -200,6 +220,15 @@ fn main() {
                 (evdev.cursor_x as i32, evdev.cursor_y as i32),
                 true,
             );
+            if let Some(ref rhost) = remote_host {
+                if rhost.has_clients() {
+                    rhost.publish_frame(
+                        display_surf.width,
+                        display_surf.height,
+                        display_surf.pixels(),
+                    );
+                }
+            }
             last_present = Instant::now();
             compositor.fire_frame_callbacks(time_ms);
             last_frame_cb = last_present;
@@ -210,6 +239,15 @@ fn main() {
                 (evdev.cursor_x as i32, evdev.cursor_y as i32),
                 true,
             );
+            if let Some(ref rhost) = remote_host {
+                if rhost.has_clients() {
+                    rhost.publish_frame(
+                        display_surf.width,
+                        display_surf.height,
+                        display_surf.pixels(),
+                    );
+                }
+            }
             last_present = Instant::now();
             let _ = compositor.display.flush_clients();
         }

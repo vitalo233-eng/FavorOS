@@ -10,6 +10,7 @@
 pub mod cursor;
 pub mod display;
 pub mod input;
+pub mod vnc;
 
 use cursor::CursorRenderer;
 use display::{BlitWindow, DisplaySurface};
@@ -1137,8 +1138,14 @@ impl Dispatch<WlSurface, u32> for CompositorState {
                         } else {
                             buf.copy_pixels_into(&mut win.committed_pixels, &damage)
                         };
+                        let first_commit = win.committed_buffer.is_none();
                         win.width = buf.width;
                         win.height = buf.height;
+                        if first_commit && win.snap == WindowSnap::Floating {
+                            win.x = ((state.output.width - buf.width) / 2).max(16);
+                            win.y = ((state.output.height - buf.height) / 2)
+                                .max(TOPBAR_HEIGHT + 12);
+                        }
                         let wx = win.x;
                         let wy = win.y;
                         let ww = win.width;
