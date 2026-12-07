@@ -7177,6 +7177,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "wili-monitor"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "libc",
+ "slint",
+ "slint-build",
+ "wili-config",
+ "wili-ui",
+]
+
+[[package]]
 name = "wili-settings"
 version = "0.1.0"
 dependencies = [

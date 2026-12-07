@@ -1,0 +1,320 @@
+// WiLi Task Manager. Source strings are English; ru/uk in po/.
+import { Theme, Icons, SearchField, Button, ButtonKind, Caption } from "@wili";
+export { Theme }
+
+export struct ProcRow {
+    pid: int,
+    name: string,
+    user: string,
+    cpu: float,
+    cpu-text: string,
+    mem-text: string,
+    threads: int,
+    windows-app: bool,
+    selected: bool,
+}
+
+export struct Fact {
+    k: string,
+    v: string,
+}
+
+export struct Meter {
+    title: string,
+    value: string,     // big number, e.g. "23%"
+    detail: string,    // e.g. "4.1 / 15.6 GB"
+    values: [float],   // last 60 samples, 0..1
+    color: color,
+    percent: float,    // 0..100 for the side mini bar
+}
+
+component Graph inherits Rectangle {
+    in property <[float]> values;
+    in property <color> tint;
+    in property <bool> grid: true;
+    border-radius: Theme.radius-m;
+    background: Theme.surface-2;
+    clip: true;
+    if root.grid: Rectangle {
+        for i in 4: Rectangle {
+            y: parent.height * (i + 1) / 5;
+            height: 1px;
+            background: Theme.border;
+        }
+    }
+    property <length> step: root.width / 60;
+    for v[i] in root.values: Rectangle {
+        x: (60 - root.values.length + i) * root.step;
+        width: max(1px, root.step - (root.width > 200px ? 2px : 0px));
+        height: max(1px, root.height * clamp(v, 0, 1));
+        y: root.height - self.height;
+        background: @linear-gradient(180deg, root.tint 0%, root.tint.transparentize(0.65) 100%);
+        border-radius: root.width > 200px ? 2px : 0px;
+    }
+}
+
+component NavItem inherits Rectangle {
+    in property <image> icon;
+    in property <string> title;
+    in property <bool> selected;
+    callback clicked();
+    height: 38px;
+    border-radius: Theme.radius-m;
+    background: selected ? Theme.accent-soft : ta.has-hover ? Theme.surface-hover : transparent;
+    HorizontalLayout {
+        padding-left: 10px;
+        spacing: 10px;
+        Image { source: root.icon; width: 18px; height: 18px; y: (parent.height - self.height) / 2; colorize: root.selected ? Theme.accent : Theme.text-dim; }
+        Text { text: root.title; color: Theme.text; vertical-alignment: center; font-weight: root.selected ? 600 : 400; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component MeterTab inherits Rectangle {
+    in property <Meter> m;
+    in property <bool> selected;
+    callback clicked();
+    height: 64px;
+    border-radius: Theme.radius-m;
+    background: selected ? Theme.accent-soft : ta.has-hover ? Theme.surface-hover : transparent;
+    HorizontalLayout {
+        padding: 8px;
+        spacing: 10px;
+        Graph { width: 62px; values: root.m.values; tint: root.m.color; grid: false; }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            Text { text: root.m.title; color: Theme.text; font-weight: 650; }
+            Text { text: root.m.value; color: Theme.text-dim; font-size: 12px; }
+        }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Header inherits Rectangle {
+    in property <string> title;
+    in property <bool> active;
+    in property <bool> right;
+    callback clicked();
+    Text {
+        width: parent.width;
+        text: root.title + (root.active ? " ↓" : "");
+        color: root.active || ta.has-hover ? Theme.text : Theme.text-faint;
+        font-size: 11px;
+        font-weight: 700;
+        horizontal-alignment: root.right ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export component MonitorWindow inherits Window {
+    title: @tr("Task Manager");
+    preferred-width: 1040px;
+    preferred-height: 700px;
+    min-width: 760px;
+    min-height: 480px;
+    background: Theme.window-bg;
+    default-font-size: Theme.font-m;
+
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent-color <=> Theme.accent;
+    in-out property <int> page: 0;
+    in-out property <int> meter: 0;
+    in property <[ProcRow]> processes;
+    in property <int> process-count;
+    in property <int> sort-column: 2; // 0 name, 1 pid, 2 cpu, 3 memory
+    in property <[Meter]> meters;
+    in property <[float]> cores;
+    in property <[Fact]> facts;
+    in property <string> summary-cpu;
+    in property <string> summary-mem;
+    in property <string> error;
+    in-out property <string> search;
+    in property <int> selected-pid: -1;
+    in-out property <bool> confirm-kill;
+
+    out property <string> t-cpu: @tr("Processor");
+    out property <string> t-memory: @tr("Memory");
+    out property <string> t-disk: @tr("Disk");
+    out property <string> t-network: @tr("Network");
+    out property <string> t-gpu: @tr("Graphics");
+    out property <string> t-uptime: @tr("Uptime");
+    out property <string> t-processes: @tr("Processes");
+    out property <string> t-threads: @tr("Threads");
+    out property <string> t-swap: @tr("Swap");
+    out property <string> t-cache: @tr("Cache");
+
+    callback sort(int);
+    callback select(int);
+    callback end-task(bool);
+    callback search-changed(string);
+
+    HorizontalLayout {
+        Rectangle {
+            width: 220px;
+            background: Theme.surface;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 4px;
+                alignment: start;
+                HorizontalLayout {
+                    spacing: 10px;
+                    padding-bottom: 12px;
+                    Rectangle {
+                        width: 36px;
+                        height: 36px;
+                        border-radius: 10px;
+                        background: @linear-gradient(160deg, #34D399 0%, #0D9488 100%);
+                        Image { source: Icons.activity; width: 20px; height: 20px; colorize: #FFFFFF; }
+                    }
+                    Text { text: @tr("Task Manager"); color: Theme.text; font-size: 15px; font-weight: 700; vertical-alignment: center; overflow: elide; }
+                }
+                NavItem { icon: Icons.list; title: @tr("Processes"); selected: root.page == 0; clicked => { root.page = 0; } }
+                NavItem { icon: Icons.activity; title: @tr("Performance"); selected: root.page == 1; clicked => { root.page = 1; } }
+                Rectangle { height: 16px; }
+                Caption { text: root.summary-cpu; }
+                Caption { text: root.summary-mem; }
+            }
+        }
+        // Processes
+        if root.page == 0: VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+            HorizontalLayout {
+                spacing: 12px;
+                Text { text: @tr("Processes"); color: Theme.text; font-size: Theme.font-xl; font-weight: 750; vertical-alignment: center; }
+                Text { text: "(" + root.process-count + ")"; color: Theme.text-faint; font-size: Theme.font-l; vertical-alignment: center; horizontal-stretch: 1; }
+                SearchField {
+                    width: 240px;
+                    placeholder: @tr("Find a process");
+                    text <=> root.search;
+                    edited(t) => { root.search-changed(t); }
+                }
+                Button {
+                    text: @tr("End task");
+                    kind: ButtonKind.danger;
+                    enabled: root.selected-pid > 0;
+                    clicked => { root.end-task(false); }
+                }
+            }
+            if root.error != "": Text { text: root.error; color: Theme.danger; }
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                height: 22px;
+                spacing: 12px;
+                Header { title: @tr("Name"); active: root.sort-column == 0; horizontal-stretch: 1; clicked => { root.sort(0); } }
+                Header { title: "PID"; active: root.sort-column == 1; width: 70px; right: true; clicked => { root.sort(1); } }
+                Header { title: @tr("User"); width: 90px; }
+                Header { title: @tr("Threads"); width: 60px; right: true; }
+                Header { title: "CPU"; active: root.sort-column == 2; width: 70px; right: true; clicked => { root.sort(2); } }
+                Header { title: @tr("Memory"); active: root.sort-column == 3; width: 90px; right: true; clicked => { root.sort(3); } }
+            }
+            Flickable {
+                vertical-stretch: 1;
+                content-height: rows.preferred-height;
+                rows := VerticalLayout {
+                    width: parent.width;
+                    alignment: start;
+                    spacing: 1px;
+                    for p in root.processes: Rectangle {
+                        height: 34px;
+                        border-radius: 8px;
+                        background: p.selected ? Theme.accent-soft : ta.has-hover ? Theme.surface-hover : transparent;
+                        // Heat tint for busy processes.
+                        Rectangle {
+                            x: parent.width - 170px - 12px - 12px;
+                            width: 82px;
+                            height: parent.height - 6px;
+                            border-radius: 6px;
+                            background: Theme.warn.transparentize(1 - min(0.5, p.cpu / 100));
+                        }
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            spacing: 12px;
+                            Image {
+                                source: p.windows-app ? Icons.file-exe : Icons.apps;
+                                width: 16px;
+                                height: 16px;
+                                y: (parent.height - self.height) / 2;
+                                colorize: p.windows-app ? #34D399 : Theme.text-faint;
+                            }
+                            Text { text: p.name; color: Theme.text; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                            Text { text: p.pid; color: Theme.text-dim; vertical-alignment: center; width: 70px; horizontal-alignment: right; font-size: 12px; }
+                            Text { text: p.user; color: Theme.text-dim; vertical-alignment: center; width: 90px; font-size: 12px; overflow: elide; }
+                            Text { text: p.threads; color: Theme.text-dim; vertical-alignment: center; width: 60px; horizontal-alignment: right; font-size: 12px; }
+                            Text { text: p.cpu-text; color: Theme.text; vertical-alignment: center; width: 70px; horizontal-alignment: right; font-size: 12px; }
+                            Text { text: p.mem-text; color: Theme.text; vertical-alignment: center; width: 90px; horizontal-alignment: right; font-size: 12px; }
+                        }
+                        ta := TouchArea { clicked => { root.select(p.pid); } }
+                    }
+                }
+            }
+        }
+        // Performance
+        if root.page == 1: HorizontalLayout {
+            padding: 20px;
+            spacing: 16px;
+            VerticalLayout {
+                width: 220px;
+                spacing: 4px;
+                alignment: start;
+                for m[i] in root.meters: MeterTab { m: m; selected: root.meter == i; clicked => { root.meter = i; } }
+            }
+            VerticalLayout {
+                spacing: 12px;
+                HorizontalLayout {
+                    Text { text: root.meters[root.meter].title; color: Theme.text; font-size: Theme.font-xl; font-weight: 750; horizontal-stretch: 1; overflow: elide; }
+                    Text { text: root.meters[root.meter].value; color: root.meters[root.meter].color; font-size: Theme.font-xl; font-weight: 750; }
+                }
+                Text { text: root.meters[root.meter].detail; color: Theme.text-dim; font-size: Theme.font-s; overflow: elide; }
+                Graph {
+                    vertical-stretch: 1;
+                    min-height: 200px;
+                    values: root.meters[root.meter].values;
+                    tint: root.meters[root.meter].color;
+                }
+                Text { text: @tr("Last 60 seconds"); color: Theme.text-faint; font-size: 11px; }
+                // CPU cores
+                if root.meter == 0 && root.cores.length > 0: Rectangle {
+                    property <int> cols: min(8, root.cores.length);
+                    height: ceil(root.cores.length / cols) * 30px;
+                    for c[i] in root.cores: Rectangle {
+                        x: mod(i, parent.cols) * (parent.width / parent.cols);
+                        y: floor(i / parent.cols) * 30px;
+                        width: parent.width / parent.cols - 6px;
+                        height: 24px;
+                        border-radius: 6px;
+                        background: Theme.surface-2;
+                        Rectangle {
+                            x: 0;
+                            width: parent.width * clamp(c, 0, 100) / 100;
+                            border-radius: 6px;
+                            background: Theme.accent.transparentize(0.55);
+                            animate width { duration: Theme.normal; }
+                        }
+                        Text { text: (i + 1) + ": " + round(c) + "%"; color: Theme.text; font-size: 11px; }
+                    }
+                }
+                // Facts
+                HorizontalLayout {
+                    spacing: 10px;
+                    for f in root.facts: Rectangle {
+                        min-width: 60px;
+                        horizontal-stretch: 1;
+                        height: 54px;
+                        border-radius: Theme.radius-m;
+                        background: Theme.surface-2;
+                        VerticalLayout {
+                            padding: 8px;
+                            padding-left: 12px;
+                            Text { text: f.k; color: Theme.text-faint; font-size: 11px; overflow: elide; }
+                            Text { text: f.v; color: Theme.text; font-weight: 650; overflow: elide; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
