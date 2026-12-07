@@ -872,6 +872,7 @@ fn run_stage2() {
 
     // 8b. Swap: zram (= RAM, priority 100) + disk swap file (= ½ RAM, priority 10).
     setup_swap(winos_root, cmdline_has("winos.live=1"));
+    drive_layout(winos_root);
 
     // 9. Graphical session: wili-comp on DRM/KMS (simpledrm included); console otherwise.
     let cmdline = fs::read_to_string("/proc/cmdline").unwrap_or_default();
@@ -1598,7 +1599,87 @@ fn session_home(winos_root: &Path, user: Option<&str>) -> String {
              XDG_TEMPLATES_DIR=\"$HOME/Templates\"\nXDG_PUBLICSHARE_DIR=\"$HOME/Public\"\n",
         );
     }
-    home.to_string_lossy().into_owned()
+    // `/home` is `C:\Users` (bind mount from `drive_layout`): Linux apps show `/home/<name>`.
+    match home.file_name() {
+        Some(name) if Path::new("/home").join(name).is_dir() => Path::new("/home").join(name).to_string_lossy().into_owned(),
+        _ => home.to_string_lossy().into_owned(),
+    }
+}
+
+/// FS_IOC_GETFLAGS / FS_IOC_SETFLAGS and the casefold flag (ext4 `chattr +F`).
+const FS_IOC_GETFLAGS: libc::c_ulong = 0x8008_6601;
+const FS_IOC_SETFLAGS: libc::c_ulong = 0x4008_6602;
+const FS_CASEFOLD_FL: libc::c_long = 0x4000_0000;
+
+/// Clears case-insensitivity on an empty directory (Linux software expects case-sensitive names).
+fn clear_casefold(dir: &Path) -> bool {
+    let Ok(f) = fs::File::open(dir) else { return false };
+    let mut flags: libc::c_long = 0;
+    unsafe {
+        if libc::ioctl(f.as_raw_fd(), FS_IOC_GETFLAGS, &mut flags) != 0 {
+            return false;
+        }
+        if flags & FS_CASEFOLD_FL == 0 {
+            return true;
+        }
+        flags &= !FS_CASEFOLD_FL;
+        libc::ioctl(f.as_raw_fd(), FS_IOC_SETFLAGS, &flags) == 0
+    }
+}
+
+/// User-visible layout of drive C: (runs at boot, idempotent):
+/// - `/home` = `C:\Users` (bind mount) — one folder, a Windows name and a Linux name;
+/// - Linux apps (Flatpak) live in `C:\Program Files\Linux` (case-sensitive), the old
+///   `<root>/flatpak` becomes a link to it (moved, not copied: same volume);
+/// - `C:\WiLi` — the system's own visible folder (logs, about); `C:\Windows` stays for
+///   Windows programs (Files hides it).
+fn drive_layout(winos_root: &Path) {
+    let drive_c = winos_root.join("drive_c");
+    if !drive_c.is_dir() {
+        return;
+    }
+    let users = drive_c.join("Users");
+    let _ = fs::create_dir_all("/home");
+    if users.is_dir() {
+        let src = CString::new(users.to_string_lossy().as_bytes()).unwrap_or_default();
+        let dst = CString::new("/home").unwrap_or_default();
+        let r = unsafe { libc::mount(src.as_ptr(), dst.as_ptr(), std::ptr::null(), libc::MS_BIND, std::ptr::null()) };
+        println!("[winos-init] /home = C:\\Users: {}", if r == 0 { "OK" } else { "не удалось" });
+    }
+
+    let linux = drive_c.join("Program Files/Linux");
+    let old = winos_root.join("flatpak");
+    let old_is_dir = fs::symlink_metadata(&old).map(|m| m.is_dir()).unwrap_or(false);
+    if !linux.exists() {
+        let _ = fs::create_dir_all(&linux);
+        clear_casefold(&linux);
+    }
+    if old_is_dir {
+        let mut moved = true;
+        if let Ok(rd) = fs::read_dir(&old) {
+            for e in rd.flatten() {
+                let to = linux.join(e.file_name());
+                if !to.exists() && fs::rename(e.path(), &to).is_err() {
+                    moved = false;
+                }
+            }
+        }
+        if moved && fs::remove_dir(&old).is_ok() {
+            let _ = std::os::unix::fs::symlink(&linux, &old);
+            println!("[winos-init] Linux-программы перенесены в C:\\Program Files\\Linux");
+        }
+    } else if !old.exists() {
+        let _ = std::os::unix::fs::symlink(&linux, &old);
+    }
+
+    let wili = drive_c.join("WiLi");
+    let _ = fs::create_dir_all(&wili);
+    let logs = wili.join("Logs");
+    if !logs.exists() {
+        let _ = std::os::unix::fs::symlink("/var/log", &logs);
+    }
+    let ver = fs::read_to_string("/etc/winos-release").or_else(|_| fs::read_to_string("/etc/os-release")).unwrap_or_default();
+    let _ = fs::write(wili.join("version.txt"), ver);
 }
 
 /// Session environment shared by the compositor and everything it starts.
