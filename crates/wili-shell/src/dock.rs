@@ -75,6 +75,7 @@ pub enum DockClickDecision {
     Launch { id: String, exec: Vec<String> },
     FocusWindow(u64),
     MinimizeWindow(u64),
+    ShowPreviews(String),
 }
 
 /// Callbacks emitted by the `DockWindow` Slint UI.
@@ -303,6 +304,67 @@ where
     }
 
     items
+}
+
+/// Filters `windows` belonging to `target_app_id`, resolving Flatpak reverse-DNS IDs and
+/// `StartupWMClass` aliases through `apps::for_window`.
+pub fn filter_windows_for_app<'a>(
+    target_app_id: &str,
+    catalog: &[App],
+    windows: &'a [WindowSummary],
+) -> Vec<&'a WindowSummary> {
+    if target_app_id.is_empty() || target_app_id == LAUNCHER_APP_ID {
+        return Vec::new();
+    }
+    let resolved_target = catalog
+        .iter()
+        .find(|a| a.id.eq_ignore_ascii_case(target_app_id))
+        .or_else(|| apps::for_window(catalog, target_app_id));
+    let canonical_id = resolved_target
+        .map(|a| a.id.as_str())
+        .unwrap_or(target_app_id);
+    let synthetic_item = DockItemState {
+        id: canonical_id.to_string(),
+        pin_key: target_app_id.to_string(),
+        title: String::new(),
+        icon_name: String::new(),
+        exec: Vec::new(),
+        pinned: false,
+        window_ids: Vec::new(),
+        running: false,
+        focused: false,
+    };
+
+    windows
+        .iter()
+        .filter(|win| {
+            if let Some(win_app) = (!win.app_id.is_empty())
+                .then(|| apps::for_window(catalog, &win.app_id))
+                .flatten()
+            {
+                if win_app.id.eq_ignore_ascii_case(canonical_id) {
+                    return true;
+                }
+            }
+            item_matches_window_app_id(&synthetic_item, catalog, &win.app_id)
+        })
+        .collect()
+}
+
+/// Decides what a left-click on `item` should do, accounting for multi-window dock previews:
+/// a single window focuses/minimizes as usual, whereas clicking a multi-window app opens its
+/// preview popover first when `previews_enabled` and not already open for that app.
+pub fn dock_click_decision_with_previews(
+    item: &DockItemState,
+    windows: &[WindowSummary],
+    active_workspace: u32,
+    previews_enabled: bool,
+    preview_open_for_item: bool,
+) -> DockClickDecision {
+    if previews_enabled && !preview_open_for_item && item.window_ids.len() > 1 {
+        return DockClickDecision::ShowPreviews(item.id.clone());
+    }
+    dock_click_decision(item, windows, active_workspace)
 }
 
 /// Decides what a left-click on `item` should do (launch, focus, minimize, or cycle windows).
@@ -819,8 +881,21 @@ impl DockLayer {
         &self.items
     }
 
+    pub fn catalog(&self) -> &[App] {
+        &self.catalog
+    }
+
     pub fn item_by_id(&self, id: &str) -> Option<&DockItemState> {
         self.items.iter().find(|it| it.id == id)
+    }
+
+    /// Suppresses the small hover text tooltip for `app_id` while its window preview popover is open.
+    pub fn set_preview_app_id(&mut self, app_id: Option<&str>) {
+        let next = SharedString::from(app_id.unwrap_or(""));
+        if self.component.get_preview_app_id() != next {
+            self.component.set_preview_app_id(next);
+            self.adapter.request_redraw_now();
+        }
     }
 
     pub fn pointer_inside(&self) -> bool {
@@ -1493,6 +1568,104 @@ mod tests {
             dock_click_decision(&items2[2], &windows_term_focused, 1),
             DockClickDecision::FocusWindow(2)
         );
+
+        // With window previews enabled: single window behaves as before, multi-window opens preview first.
+        assert_eq!(
+            dock_click_decision_with_previews(&items[1], &windows, 1, true, false),
+            DockClickDecision::MinimizeWindow(1)
+        );
+        assert_eq!(
+            dock_click_decision_with_previews(&items[2], &windows, 1, true, false),
+            DockClickDecision::ShowPreviews("wili-terminal".into())
+        );
+        // Clicking again while preview is already open falls back to focusing/cycling.
+        assert_eq!(
+            dock_click_decision_with_previews(&items[2], &windows, 1, true, true),
+            DockClickDecision::FocusWindow(3)
+        );
+        // When previews are disabled in settings, multi-window click cycles directly.
+        assert_eq!(
+            dock_click_decision_with_previews(&items[2], &windows, 1, false, false),
+            DockClickDecision::FocusWindow(3)
+        );
+    }
+
+    #[test]
+    fn filter_windows_for_app_matches_flatpak_and_startup_wm_class() {
+        let mut catalog = sample_catalog();
+        catalog.push(App {
+            id: "org.mozilla.firefox".into(),
+            name: "Firefox".into(),
+            exec: vec!["flatpak".into(), "run".into(), "org.mozilla.firefox".into()],
+            icon: "org.mozilla.firefox".into(),
+            wm_class: "firefox".into(),
+            ..Default::default()
+        });
+        let windows = vec![
+            WindowSummary {
+                id: 101,
+                app_id: "gnome-calculator".into(),
+                title: "Calc 1".into(),
+                workspace: 1,
+                minimized: false,
+                focused: false,
+            },
+            WindowSummary {
+                id: 102,
+                app_id: "org.gnome.Calculator".into(),
+                title: "Calc 2".into(),
+                workspace: 2,
+                minimized: true,
+                focused: false,
+            },
+            WindowSummary {
+                id: 201,
+                app_id: "firefox".into(),
+                title: "Mozilla Firefox".into(),
+                workspace: 1,
+                minimized: false,
+                focused: true,
+            },
+            WindowSummary {
+                id: 202,
+                app_id: "org.mozilla.firefox".into(),
+                title: "Private Window".into(),
+                workspace: 3,
+                minimized: false,
+                focused: false,
+            },
+            WindowSummary {
+                id: 301,
+                app_id: "wili-files".into(),
+                title: "Files".into(),
+                workspace: 1,
+                minimized: false,
+                focused: false,
+            },
+        ];
+
+        // Flatpak desktop id matches both raw Flatpak app_id and StartupWMClass window app_id.
+        let calc_ids: Vec<u64> = filter_windows_for_app("org.gnome.Calculator", &catalog, &windows)
+            .into_iter()
+            .map(|w| w.id)
+            .collect();
+        assert_eq!(calc_ids, vec![101, 102]);
+
+        let ff_ids: Vec<u64> = filter_windows_for_app("org.mozilla.firefox", &catalog, &windows)
+            .into_iter()
+            .map(|w| w.id)
+            .collect();
+        assert_eq!(ff_ids, vec![201, 202]);
+
+        // Lookup by StartupWMClass resolves to the same Flatpak app windows.
+        let ff_by_class: Vec<u64> = filter_windows_for_app("firefox", &catalog, &windows)
+            .into_iter()
+            .map(|w| w.id)
+            .collect();
+        assert_eq!(ff_by_class, vec![201, 202]);
+
+        // Launcher never matches regular windows.
+        assert!(filter_windows_for_app(LAUNCHER_APP_ID, &catalog, &windows).is_empty());
     }
 
     #[test]

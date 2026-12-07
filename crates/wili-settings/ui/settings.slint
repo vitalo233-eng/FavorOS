@@ -1197,6 +1197,7 @@ component DesktopPage inherits VerticalLayout {
     in-out property <int> dock-visibility;
     in-out property <float> dock-size;
     in-out property <bool> magnification;
+    in-out property <bool> dock-window-previews;
     in-out property <bool> show-seconds;
     in-out property <bool> clock-24h;
     in-out property <bool> battery-percent;
@@ -1259,6 +1260,12 @@ component DesktopPage inherits VerticalLayout {
             title: @tr("Magnification");
             subtitle: @tr("Icons grow under the pointer");
             checked <=> root.magnification;
+            toggled => { root.changed(); }
+        }
+        SwitchRow {
+            title: @tr("Show window previews");
+            subtitle: @tr("Preview open windows when hovering a dock icon");
+            checked <=> root.dock-window-previews;
             divider: false;
             toggled => { root.changed(); }
         }
@@ -1919,6 +1926,7 @@ export component SettingsWindow inherits Window {
     in-out property <int> dock-visibility;
     in-out property <float> dock-size;
     in-out property <bool> magnification;
+    in-out property <bool> dock-window-previews: true;
     in-out property <bool> show-seconds;
     in-out property <bool> clock-24h;
     in-out property <bool> battery-percent;
@@ -2208,6 +2216,7 @@ export component SettingsWindow inherits Window {
                         dock-visibility <=> root.dock-visibility;
                         dock-size <=> root.dock-size;
                         magnification <=> root.magnification;
+                        dock-window-previews <=> root.dock-window-previews;
                         show-seconds <=> root.show-seconds;
                         clock-24h <=> root.clock-24h;
                         battery-percent <=> root.battery-percent;

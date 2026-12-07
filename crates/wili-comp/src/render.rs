@@ -2289,6 +2289,13 @@ where
         elements.push(panel_elem);
     }
 
+    // Built-in Slint shell DockPreview popover above Dock and normal windows.
+    if let Some(dp_elem) =
+        builtin_shell.render_dock_preview_element(output, primary_output_name, renderer)
+    {
+        elements.push(dp_elem);
+    }
+
     // Built-in Slint shell Dock above normal windows (stays visible during Overview).
     if let Some(dock_elem) =
         builtin_shell.render_dock_element(output, primary_output_name, renderer)
@@ -2502,6 +2509,48 @@ where
         let active_ws = wm.workspaces.active();
         let ws_slices = wm.workspaces.visible_workspace_offsets(output_geo.size.w as f64);
 
+        // Aero Peek from dock window preview: elevate the peeked window on top at full opacity
+        // while smoothly dimming all other windows (~150 ms transition).
+        let peek_state = builtin_shell.window_peek_state();
+        if let Some((peek_id, peek_strength)) = peek_state {
+            if let Some(win) = wm.window_by_id(peek_id) {
+                if win.window.alive() && (win.placed || win.window.geometry().size.w > 0) {
+                    let on_active = win.workspace == active_ws && !win.minimized;
+                    let mut transform = if on_active {
+                        win.visual_transform()
+                    } else {
+                        WindowVisualTransform::identity(win.frame_rect())
+                    };
+                    if on_active && win.anim.is_none() {
+                        if let Some(live_loc) = space.element_location(&win.window) {
+                            transform.rect.loc = live_loc.to_f64();
+                        }
+                    }
+                    if !on_active {
+                        transform.alpha *= peek_strength;
+                        transform.shadow_alpha *= peek_strength;
+                    }
+                    push_window_elements(
+                        &mut elements,
+                        renderer,
+                        shaders.as_ref(),
+                        shader_cache,
+                        &win.window,
+                        transform,
+                        output_geo,
+                        0.0,
+                        scale,
+                        true,
+                        win.snap_state == WindowSnapState::Maximized,
+                        false,
+                        win.window.shadow_id(),
+                        theme,
+                        WindowAnimRender::default(),
+                    );
+                }
+            }
+        }
+
         // Snap-zone preview is rendered UNDER the dragged window (so the dragged window never turns
         // blue) and ABOVE all other windows.
         let mut snap_preview_pending = wm.snap_preview.is_visible();
@@ -2540,10 +2589,18 @@ where
                 if !win.placed && win.window.geometry().size.w <= 0 {
                     continue;
                 }
+                if peek_state.is_some_and(|(peek_id, _)| peek_id == win.id) {
+                    continue;
+                }
                 let active = wm.is_window_active(win.id) && !win.minimized;
                 let maximized = win.snap_state == WindowSnapState::Maximized;
                 let include_popups = !win.minimized && ws == active_ws && slide_dx.abs() < 0.5;
                 let mut transform = win.visual_transform();
+                if let Some((_, peek_strength)) = peek_state {
+                    let dim = (1.0 - 0.80 * peek_strength).clamp(0.15, 1.0);
+                    transform.alpha *= dim;
+                    transform.shadow_alpha *= (1.0 - 0.85 * peek_strength).clamp(0.10, 1.0);
+                }
                 // Keep non-animating windows aligned with live `Space` coordinates (e.g. during drags).
                 if win.anim.is_none() {
                     if let Some(live_loc) = space.element_location(&win.window) {

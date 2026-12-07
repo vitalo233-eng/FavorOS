@@ -2,6 +2,7 @@
 //! `TopBar`, `Desktop` (greeting + icons), `Dock` (pinned + running apps), and shared `ContextMenu`.
 
 use std::{
+    collections::HashMap,
     fs,
     io::{self, Read},
     mem::MaybeUninit,
@@ -56,8 +57,13 @@ use wili_shell::{
         open_command_for_entry, DesktopAction, DesktopLayer, DesktopMenuAction, RectF,
     },
     dock::{
-        dock_click_decision, dock_exclusive_thickness, is_pointer_near_dock_edge,
+        dock_click_decision_with_previews, dock_exclusive_thickness, is_pointer_near_dock_edge,
         should_dock_hide, DockAction, DockClickDecision, DockLayer, DockMenuAction, WindowSummary,
+    },
+    dock_preview::{
+        DockPreviewAction, DockPreviewHoverState, DockPreviewLayer, DockPreviewWindowInput,
+        PreviewHoverAction, DOCK_PREVIEW_ANIM_DURATION, DOCK_PREVIEW_PEEK_DURATION,
+        DOCK_PREVIEW_THUMB_INTERVAL,
     },
     gl_layer::GlLayer,
     lock::{LockAction, LockScreenLayer},
@@ -115,6 +121,7 @@ const MIME_URI_LIST: &str = "text/uri-list";
 pub enum ShellLayerId {
     TopBar,
     Dock,
+    DockPreview,
     Desktop,
     ContextMenu,
     ControlCenter,
@@ -471,6 +478,20 @@ pub struct BuiltinShell {
     desktop_backing: Option<LayerBacking>,
     dock: Option<DockLayer>,
     dock_backing: Option<LayerBacking>,
+    dock_preview: Option<DockPreviewLayer>,
+    dock_preview_backing: Option<LayerBacking>,
+    dock_preview_hover: DockPreviewHoverState,
+    dock_preview_hover_timer: Option<RegistrationToken>,
+    dock_preview_thumb_timer: Option<RegistrationToken>,
+    dock_preview_thumbs_dirty: bool,
+    dock_preview_anim: Option<Tween>,
+    dock_preview_closing: bool,
+    minimized_thumbs: HashMap<u64, RgbaThumb>,
+    pending_minimized_captures: Vec<u64>,
+    peek_window_id: Option<u64>,
+    peek_target_active: bool,
+    peek_tween: Option<Tween>,
+    peek_strength: f32,
     context_menu: Option<ContextMenuLayer>,
     menu_backing: Option<LayerBacking>,
     active_menu: Option<ActiveContextMenu>,
@@ -555,6 +576,7 @@ impl std::fmt::Debug for BuiltinShell {
             .field("top_bar", &self.top_bar.is_some())
             .field("desktop", &self.desktop.is_some())
             .field("dock", &self.dock.is_some())
+            .field("dock_preview_open", &self.is_dock_preview_open())
             .field("overview_open", &self.overview_open)
             .field("control_open", &self.is_control_center_open())
             .field("calendar_open", &self.is_calendar_open())
@@ -596,6 +618,20 @@ impl BuiltinShell {
             desktop_backing: None,
             dock: None,
             dock_backing: None,
+            dock_preview: None,
+            dock_preview_backing: None,
+            dock_preview_hover: DockPreviewHoverState::new(),
+            dock_preview_hover_timer: None,
+            dock_preview_thumb_timer: None,
+            dock_preview_thumbs_dirty: false,
+            dock_preview_anim: None,
+            dock_preview_closing: false,
+            minimized_thumbs: HashMap::new(),
+            pending_minimized_captures: Vec::new(),
+            peek_window_id: None,
+            peek_target_active: false,
+            peek_tween: None,
+            peek_strength: 0.0,
             context_menu: None,
             menu_backing: None,
             active_menu: None,
@@ -711,6 +747,50 @@ impl BuiltinShell {
 
     pub fn dock_mut(&mut self) -> Option<&mut DockLayer> {
         self.dock.as_mut()
+    }
+
+    pub fn dock_preview(&self) -> Option<&DockPreviewLayer> {
+        self.dock_preview.as_ref()
+    }
+
+    pub fn dock_preview_mut(&mut self) -> Option<&mut DockPreviewLayer> {
+        self.dock_preview.as_mut()
+    }
+
+    pub fn is_dock_preview_open(&self) -> bool {
+        self.dock_preview
+            .as_ref()
+            .is_some_and(DockPreviewLayer::is_open)
+            && !self.dock_preview_closing
+    }
+
+    pub fn is_dock_preview_visible(&self) -> bool {
+        self.dock_preview
+            .as_ref()
+            .is_some_and(DockPreviewLayer::is_open)
+    }
+
+    /// Returns `(peeked_window_id, strength)` in `0.0..=1.0` while Aero Peek is active or fading out.
+    pub fn window_peek_state(&self) -> Option<(u64, f32)> {
+        let wid = self.peek_window_id?;
+        (self.peek_strength > 0.004).then_some((wid, self.peek_strength.clamp(0.0, 1.0)))
+    }
+
+    /// Queues a thumbnail capture of `window_id`'s last frame upon minimization.
+    pub fn queue_minimized_thumb_capture(&mut self, window_id: u64) {
+        if !self.pending_minimized_captures.contains(&window_id) {
+            self.pending_minimized_captures.push(window_id);
+        }
+    }
+
+    /// Removes any cached pre-minimize thumbnail when `window_id` is restored.
+    pub fn clear_minimized_thumb(&mut self, window_id: u64) {
+        self.minimized_thumbs.remove(&window_id);
+        self.pending_minimized_captures.retain(|&id| id != window_id);
+    }
+
+    pub fn cached_minimized_thumb(&self, window_id: u64) -> Option<&RgbaThumb> {
+        self.minimized_thumbs.get(&window_id)
     }
 
     /// Overrides application spawning from built-in shell layers (used by integration tests).
@@ -909,6 +989,8 @@ impl BuiltinShell {
     pub fn needs_thumbnail_capture(&self) -> bool {
         (self.overview_open && self.overview_thumbs_dirty)
             || (self.is_switcher_open() && self.switcher_thumbs_dirty)
+            || (self.is_dock_preview_visible() && self.dock_preview_thumbs_dirty)
+            || !self.pending_minimized_captures.is_empty()
     }
 
     pub fn set_clipboard_mimes(&mut self, mimes: Vec<String>) {
@@ -927,6 +1009,8 @@ impl BuiltinShell {
             || (!self.overview_gesture_active && !self.overview_apps_spring.is_settled())
             || self.control_anim.is_some_and(|t| !t.is_finished())
             || self.calendar_anim.is_some_and(|t| !t.is_finished())
+            || self.dock_preview_anim.is_some_and(|t| !t.is_finished())
+            || self.peek_tween.is_some_and(|t| !t.is_finished())
             || self.power_anim.is_some_and(|t| !t.is_finished())
             || self.accent_tween.is_some_and(|t| !t.is_finished())
             || (self.locked
@@ -951,6 +1035,11 @@ impl BuiltinShell {
                 .dock
                 .as_ref()
                 .is_some_and(DockLayer::has_active_animations)
+            || (self.is_dock_preview_visible()
+                && self
+                    .dock_preview
+                    .as_ref()
+                    .is_some_and(DockPreviewLayer::has_active_animations))
             || self
                 .context_menu
                 .as_ref()
@@ -991,6 +1080,11 @@ impl BuiltinShell {
         self.top_bar.as_ref().is_some_and(TopBarLayer::needs_redraw)
             || self.desktop.as_ref().is_some_and(DesktopLayer::needs_redraw)
             || self.dock.as_ref().is_some_and(DockLayer::needs_redraw)
+            || (self.is_dock_preview_visible()
+                && self
+                    .dock_preview
+                    .as_ref()
+                    .is_some_and(DockPreviewLayer::needs_redraw))
             || self
                 .context_menu
                 .as_ref()
@@ -1045,6 +1139,9 @@ impl BuiltinShell {
         }
         if let Some(dock) = self.dock.as_mut() {
             changed |= dock.apply_theme(theme);
+        }
+        if let Some(dp) = self.dock_preview.as_mut() {
+            changed |= dp.apply_theme(theme);
         }
         if let Some(menu) = self.context_menu.as_mut() {
             changed |= menu.apply_theme(theme);
@@ -1229,6 +1326,7 @@ impl BuiltinShell {
             &self.top_bar_backing,
             &self.desktop_backing,
             &self.dock_backing,
+            &self.dock_preview_backing,
             &self.menu_backing,
             &self.control_backing,
             &self.calendar_backing,
@@ -1251,6 +1349,8 @@ impl BuiltinShell {
             self.desktop_backing = None;
             self.dock = None;
             self.dock_backing = None;
+            self.dock_preview = None;
+            self.dock_preview_backing = None;
             self.context_menu = None;
             self.menu_backing = None;
             self.control_center = None;
@@ -1352,6 +1452,11 @@ impl BuiltinShell {
             );
         }
 
+        // 3.5. Lazily initialize DockPreview popover layer.
+        if self.dock_preview.is_none() {
+            self.init_dock_preview(logical_w, logical_h, scale, winos_root, settings, renderer);
+        }
+
         // 4. Lazily initialize shared ContextMenu.
         if self.context_menu.is_none() {
             self.init_context_menu(scale, settings, renderer);
@@ -1422,6 +1527,10 @@ impl BuiltinShell {
             dock.sync_windows(windows, now);
             r
         });
+        let dock_preview_resized = self
+            .dock_preview
+            .as_mut()
+            .is_some_and(|dp| dp.resize_output(logical_w, logical_h, scale));
         let overview_resized = self
             .overview
             .as_mut()
@@ -1496,6 +1605,16 @@ impl BuiltinShell {
         if let (Some(dock), Some(backing)) = (self.dock.as_mut(), self.dock_backing.as_mut()) {
             backing.set_logical_rect(dock_logical_rect(dock));
             render_layer_backing(dock, backing, renderer, dock_resized, "Dock");
+        }
+
+        // Render DockPreview if open/animating and dirty.
+        if let (Some(dp), Some(backing)) =
+            (self.dock_preview.as_mut(), self.dock_preview_backing.as_mut())
+        {
+            if dp.is_open() {
+                backing.set_logical_rect(rectf_to_logical(dp.window_rect()));
+                render_layer_backing(dp, backing, renderer, dock_preview_resized, "DockPreview");
+            }
         }
 
         // Render ContextMenu if open and dirty.
@@ -1784,6 +1903,49 @@ impl BuiltinShell {
                 warn!("Failed to initialize software Slint Dock: {err}");
                 false
             }
+        }
+    }
+
+    fn init_dock_preview<R: WiliRenderer>(
+        &mut self,
+        output_w: u32,
+        output_h: u32,
+        scale: f32,
+        winos_root: &Path,
+        settings: &wili_config::Settings,
+        renderer: &mut R,
+    ) {
+        if let Some(gles) = renderer.as_gles_renderer_mut() {
+            let ctx_id = gles.context_id();
+            let res = {
+                let egl_ctx = gles.egl_context();
+                let r = DockPreviewLayer::new_gl(
+                    egl_ctx.display(),
+                    egl_ctx,
+                    output_w,
+                    output_h,
+                    scale,
+                    winos_root,
+                    settings,
+                );
+                // SAFETY: restore Smithay's EGL context on the main thread after Slint init.
+                let _ = unsafe { egl_ctx.make_current() };
+                r
+            };
+            if let Ok(dp) = res {
+                let rect = rectf_to_logical(dp.window_rect());
+                self.dock_preview = Some(dp);
+                self.dock_preview_backing = Some(LayerBacking::new_gles(ctx_id, rect));
+                return;
+            }
+        }
+        if let Ok(dp) =
+            DockPreviewLayer::new_software(output_w, output_h, scale, winos_root, settings)
+        {
+            let phys = dp.physical_size();
+            let rect = rectf_to_logical(dp.window_rect());
+            self.dock_preview = Some(dp);
+            self.dock_preview_backing = Some(LayerBacking::new_software(phys, rect));
         }
     }
 
@@ -2267,6 +2429,72 @@ impl BuiltinShell {
                 sw.update_thumbs(&thumbs);
             }
         }
+
+        // Capture last-frame snapshots for newly minimized windows.
+        if !self.pending_minimized_captures.is_empty() {
+            let pending = std::mem::take(&mut self.pending_minimized_captures);
+            let theme = DecorationTheme::from_appearance(&wm.settings.appearance);
+            let max_w = (264.0 * scale.clamp(1.0, 2.0)).round() as u32;
+            let max_h = (160.0 * scale.clamp(1.0, 2.0)).round() as u32;
+            for id in pending {
+                if let Some(win) = wm.window_by_id(id) {
+                    if win.window.alive() {
+                        if let Some(raw) = render_window_thumbnail_rgba(
+                            renderer,
+                            &win.window,
+                            max_w,
+                            max_h,
+                            theme,
+                            shader_cache,
+                        ) {
+                            self.minimized_thumbs.insert(id, raw);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Capture live thumbnails only for currently visible cards in the open dock preview.
+        if self.is_dock_preview_visible() && self.dock_preview_thumbs_dirty {
+            self.dock_preview_thumbs_dirty = false;
+            let requests = self
+                .dock_preview
+                .as_ref()
+                .map(DockPreviewLayer::visible_thumb_requests)
+                .unwrap_or_default();
+            if !requests.is_empty() {
+                let theme = DecorationTheme::from_appearance(&wm.settings.appearance);
+                let mut thumbs = Vec::with_capacity(requests.len());
+                for (id, max_w, max_h, minimized) in requests {
+                    if minimized {
+                        if let Some(cached) = self.minimized_thumbs.get(&id).cloned() {
+                            thumbs.push((id, cached));
+                            continue;
+                        }
+                    }
+                    if let Some(win) = wm.window_by_id(id) {
+                        if win.window.alive() {
+                            if let Some(raw) = render_window_thumbnail_rgba(
+                                renderer,
+                                &win.window,
+                                max_w,
+                                max_h,
+                                theme,
+                                shader_cache,
+                            ) {
+                                if minimized {
+                                    self.minimized_thumbs.insert(id, raw.clone());
+                                }
+                                thumbs.push((id, raw));
+                            }
+                        }
+                    }
+                }
+                if let Some(dp) = self.dock_preview.as_mut() {
+                    dp.update_thumbs(&thumbs);
+                }
+            }
+        }
     }
 
     /// Produces the render element for the built-in `LockScreen` (when locked, above blurred wallpaper).
@@ -2538,6 +2766,34 @@ impl BuiltinShell {
             .render_element(renderer, scale, slide)
     }
 
+    /// Produces the render element for `DockPreview` with its 140 ms scale (0.96→1) & opacity animation.
+    pub fn render_dock_preview_element<R>(
+        &self,
+        output: &Output,
+        primary_name: Option<&str>,
+        renderer: &mut R,
+    ) -> Option<OutputRenderElements<R, WindowRenderElement<R>>>
+    where
+        R: WiliRenderer,
+        R::TextureId: Clone + Send + Texture + 'static,
+    {
+        if self.installer_mode
+            || !self.is_panel_output(output, primary_name)
+            || !self.is_dock_preview_visible()
+        {
+            return None;
+        }
+        let p = self
+            .dock_preview_anim
+            .map(|t| t.value().clamp(0.0, 1.0))
+            .unwrap_or(1.0);
+        let zoom = POPOVER_START_SCALE + (1.0 - POPOVER_START_SCALE) * p;
+        let scale = Scale::from(output.current_scale().fractional_scale());
+        self.dock_preview_backing
+            .as_ref()?
+            .render_element_transformed(renderer, scale, Point::from((0, 0)), zoom, p as f32)
+    }
+
     /// Produces the render element for the desktop layer (greeting + icons, under windows).
     pub fn render_desktop_element<R>(
         &self,
@@ -2608,6 +2864,21 @@ impl ShellLayerRenderable for DockLayer {
     }
     fn render_software_if_needed(&mut self) -> Option<SoftwareFrame<'_>> {
         DockLayer::render_software_if_needed(self)
+    }
+}
+
+impl ShellLayerRenderable for DockPreviewLayer {
+    fn force_redraw(&self) {
+        DockPreviewLayer::force_redraw(self);
+    }
+    fn render_gl_if_needed(&self) -> Result<Option<u64>, String> {
+        DockPreviewLayer::render_gl_if_needed(self)
+    }
+    fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>> {
+        DockPreviewLayer::gl_layer(self)
+    }
+    fn render_software_if_needed(&mut self) -> Option<SoftwareFrame<'_>> {
+        DockPreviewLayer::render_software_if_needed(self)
     }
 }
 
@@ -2932,6 +3203,11 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         let dock_rect = dock_logical_rect(&dock);
         let dock_phys = dock.physical_size();
 
+        let dock_preview =
+            DockPreviewLayer::new_software(logical_w, logical_h, scale, &root, &settings)?;
+        let dp_phys = dock_preview.physical_size();
+        let dp_rect = rectf_to_logical(dock_preview.window_rect());
+
         let menu = ContextMenuLayer::new_software(scale, &settings)?;
         let menu_phys = menu.physical_size();
         let menu_rect = Rectangle::new((0, 0).into(), (288, 254).into());
@@ -2983,6 +3259,9 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         self.builtin_shell.desktop_backing = Some(LayerBacking::new_software(desk_phys, desk_rect));
         self.builtin_shell.dock = Some(dock);
         self.builtin_shell.dock_backing = Some(LayerBacking::new_software(dock_phys, dock_rect));
+        self.builtin_shell.dock_preview = Some(dock_preview);
+        self.builtin_shell.dock_preview_backing =
+            Some(LayerBacking::new_software(dp_phys, dp_rect));
         self.builtin_shell.context_menu = Some(menu);
         self.builtin_shell.menu_backing = Some(LayerBacking::new_software(menu_phys, menu_rect));
         self.builtin_shell.control_center = Some(cc);
@@ -3151,6 +3430,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         let was_locked = self.builtin_shell.locked;
         self.ensure_lock_auth_ping();
         self.close_context_menu();
+        self.close_dock_preview(false);
         self.close_control_center();
         self.close_calendar_popover();
         self.close_power_menu();
@@ -3254,6 +3534,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             return;
         }
         self.close_context_menu();
+        self.close_dock_preview(false);
         self.close_control_center();
         self.close_calendar_popover();
         if self.builtin_shell.is_switcher_open() {
@@ -3573,6 +3854,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             return;
         }
         self.close_context_menu();
+        self.close_dock_preview(false);
         self.close_calendar_popover();
         if self.builtin_shell.is_switcher_open() {
             self.cancel_window_switcher();
@@ -3654,6 +3936,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             return;
         }
         self.close_context_menu();
+        self.close_dock_preview(false);
         self.close_control_center();
         if self.builtin_shell.is_switcher_open() {
             self.cancel_window_switcher();
@@ -3949,6 +4232,20 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             return Some((ShellLayerId::TopBar, output_geo.loc.to_f64()));
         }
 
+        // 2.5. Open DockPreview popover sits above Dock and normal windows.
+        if self.builtin_shell.is_dock_preview_open() {
+            if let Some(dp) = self.builtin_shell.dock_preview.as_ref() {
+                if dp.panel_rect().contains(local_x, local_y) {
+                    let wr = dp.window_rect();
+                    let origin = Point::from((
+                        output_geo.loc.x as f64 + wr.x as f64,
+                        output_geo.loc.y as f64 + wr.y as f64,
+                    ));
+                    return Some((ShellLayerId::DockPreview, origin));
+                }
+            }
+        }
+
         // 3. Dock (when not hidden; stays interactive during Overview).
         if !self.builtin_shell.dock_fully_hidden() {
             if let Some(dock) = self.builtin_shell.dock.as_ref() {
@@ -4097,10 +4394,11 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         let resting = dock.resting_rect();
         let pointer_in_dock = dock.pointer_inside();
         let pointer_near_edge = self.builtin_shell.pointer_near_dock_edge;
-        let menu_open = matches!(
+        let menu_open = (matches!(
             self.builtin_shell.active_menu,
             Some(ActiveContextMenu::Dock { .. })
-        ) && self.builtin_shell.is_context_menu_open();
+        ) && self.builtin_shell.is_context_menu_open())
+            || self.builtin_shell.is_dock_preview_open();
 
         let out_geo = self.builtin_shell.last_output_geo;
         let active_ws = self.wm.workspaces.active();
@@ -4178,6 +4476,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             self.sync_overview_state();
             dirty = true;
         }
+        self.sync_open_dock_preview_windows();
         self.sync_dock_visibility();
         if dirty {
             self.mark_dirty();
@@ -4199,6 +4498,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
 
         self.close_context_menu();
+        self.close_dock_preview(false);
         self.close_control_center();
         self.close_calendar_popover();
         if self.builtin_shell.is_switcher_open() {
@@ -4347,6 +4647,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             return None;
         }
         self.close_context_menu();
+        self.close_dock_preview(false);
         self.close_control_center();
         self.close_calendar_popover();
         if self.builtin_shell.is_switcher_open() {
@@ -4584,6 +4885,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             self.close_overview(false);
         }
         self.close_context_menu();
+        self.close_dock_preview(false);
         self.close_control_center();
         self.close_calendar_popover();
 
@@ -4709,6 +5011,9 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 backing.set_logical_rect(dock_rect);
             }
         }
+        if let Some(dp) = self.builtin_shell.dock_preview.as_mut() {
+            dp.resize_output(logical_w, logical_h, scale);
+        }
 
         if let Some(ov) = self.builtin_shell.overview.as_mut() {
             ov.resize(logical_w, logical_h, scale);
@@ -4769,12 +5074,19 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             desk.set_dock_insets(dock_desktop_insets(&settings));
         }
         if let Some(dock) = self.builtin_shell.dock.as_mut() {
+            let old_pos = dock.position();
             dock.apply_settings(&settings);
             dock.sync_windows(&summaries, now);
             let dock_rect = dock_logical_rect(dock);
             if let Some(backing) = self.builtin_shell.dock_backing.as_mut() {
                 backing.set_logical_rect(dock_rect);
             }
+            if !settings.dock.window_previews || old_pos != settings.dock.position {
+                self.close_dock_preview(false);
+            }
+        }
+        if let Some(dp) = self.builtin_shell.dock_preview.as_mut() {
+            dp.apply_settings(&settings);
         }
         if let Some(menu) = self.builtin_shell.context_menu.as_mut() {
             menu.apply_settings(&settings);
@@ -5033,6 +5345,53 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             }
         }
 
+        // Advance dock preview hover/hide state machine, 140 ms open/close tween, and 150 ms Aero Peek.
+        match self.builtin_shell.dock_preview_hover.tick(now) {
+            PreviewHoverAction::ShowImmediate(app_id) => {
+                self.open_dock_preview(&app_id, false);
+                progressed = true;
+            }
+            PreviewHoverAction::HideImmediate => {
+                self.close_dock_preview(true);
+                progressed = true;
+            }
+            PreviewHoverAction::None => {}
+        }
+
+        if let Some(ref mut tween) = self.builtin_shell.dock_preview_anim {
+            if tween.advance(now) {
+                progressed = true;
+            }
+            if tween.is_finished() {
+                if self.builtin_shell.dock_preview_closing {
+                    self.builtin_shell.dock_preview_closing = false;
+                    self.builtin_shell.dock_preview_anim = None;
+                    if let Some(dp) = self.builtin_shell.dock_preview.as_mut() {
+                        dp.close();
+                    }
+                    self.builtin_shell.dock_preview_thumbs_dirty = false;
+                    progressed = true;
+                } else {
+                    self.builtin_shell.dock_preview_anim = None;
+                }
+            }
+        }
+
+        if let Some(ref mut tween) = self.builtin_shell.peek_tween {
+            if tween.advance(now) {
+                progressed = true;
+            }
+            self.builtin_shell.peek_strength = tween.value().clamp(0.0, 1.0) as f32;
+            if tween.is_finished() {
+                self.builtin_shell.peek_tween = None;
+                if !self.builtin_shell.peek_target_active {
+                    self.builtin_shell.peek_window_id = None;
+                    self.builtin_shell.peek_strength = 0.0;
+                }
+                progressed = true;
+            }
+        }
+
         if let Some(ref mut tween) = self.builtin_shell.control_anim {
             if tween.advance(now) {
                 progressed = true;
@@ -5141,6 +5500,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
     }
 
     fn open_desktop_context_menu(&mut self, local_x: f32, local_y: f32) {
+        self.close_dock_preview(false);
         let can_paste = self.builtin_shell.can_paste_files();
         let items = match self.builtin_shell.desktop() {
             Some(desk) => desk.context_menu_items(can_paste),
@@ -5166,6 +5526,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
     }
 
     fn open_dock_context_menu(&mut self, app_id: String, dock_local_x: f32, dock_local_y: f32) {
+        self.close_dock_preview(false);
         let (items, anchor_x, anchor_y) = match self.builtin_shell.dock() {
             Some(dock) => {
                 let items = dock.context_menu_items(&app_id);
@@ -5208,6 +5569,385 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         self.sync_dock_visibility();
         self.mark_dirty();
         true
+    }
+
+    fn hovered_running_dock_app_id(&self) -> Option<String> {
+        let dock = self.builtin_shell.dock()?;
+        let hovered = dock.hovered_app_id()?;
+        let item = dock.item_by_id(&hovered)?;
+        (item.running && !item.window_ids.is_empty()).then_some(item.id.clone())
+    }
+
+    fn build_dock_preview_inputs(&self, window_ids: &[u64]) -> Vec<DockPreviewWindowInput> {
+        let mut out = Vec::with_capacity(window_ids.len());
+        for &wid in window_ids {
+            let Some(win) = self.wm.window_by_id(wid) else {
+                continue;
+            };
+            if !win.window.alive() {
+                continue;
+            }
+            let (app_id, title) = win.window.app_id_and_title();
+            let frame_sz = win.frame_rect().size;
+            let size = (
+                frame_sz.w.max(160) as f32,
+                frame_sz.h.max(120) as f32,
+            );
+            let thumb = if win.minimized {
+                self.builtin_shell.cached_minimized_thumb(wid).cloned()
+            } else {
+                None
+            };
+            out.push(DockPreviewWindowInput {
+                window_id: win.id,
+                app_id,
+                title,
+                workspace: win.workspace,
+                minimized: win.minimized,
+                focused: self.wm.active_window_id == Some(win.id) && !win.minimized,
+                size,
+                thumb,
+            });
+        }
+        out
+    }
+
+    fn schedule_dock_preview_hover_timer(&mut self) {
+        if let Some(old) = self.builtin_shell.dock_preview_hover_timer.take() {
+            self.handle.remove(old);
+        }
+        let Some(deadline) = self.builtin_shell.dock_preview_hover.next_deadline() else {
+            return;
+        };
+        let now: Duration = self.clock.now().into();
+        let delay = deadline.saturating_sub(now).max(Duration::from_millis(1));
+        let timer = Timer::from_duration(delay);
+        if let Ok(token) = self.handle.insert_source(timer, |_, _, state| {
+            state.builtin_shell.dock_preview_hover_timer = None;
+            let t: Duration = state.clock.now().into();
+            match state.builtin_shell.dock_preview_hover.tick(t) {
+                PreviewHoverAction::ShowImmediate(app_id) => {
+                    state.open_dock_preview(&app_id, false);
+                }
+                PreviewHoverAction::HideImmediate => {
+                    state.close_dock_preview(true);
+                }
+                PreviewHoverAction::None => {}
+            }
+            state.schedule_dock_preview_hover_timer();
+            TimeoutAction::Drop
+        }) {
+            self.builtin_shell.dock_preview_hover_timer = Some(token);
+        }
+    }
+
+    fn schedule_dock_preview_thumb_timer(&mut self) {
+        if let Some(old) = self.builtin_shell.dock_preview_thumb_timer.take() {
+            self.handle.remove(old);
+        }
+        if !self.builtin_shell.is_dock_preview_open() {
+            return;
+        }
+        let has_live = self
+            .builtin_shell
+            .dock_preview()
+            .is_some_and(|dp| dp.visible_thumb_requests().iter().any(|(_, _, _, min)| !min));
+        if !has_live {
+            return;
+        }
+        let timer = Timer::from_duration(DOCK_PREVIEW_THUMB_INTERVAL);
+        if let Ok(token) = self.handle.insert_source(timer, |_, _, state| {
+            state.builtin_shell.dock_preview_thumb_timer = None;
+            if state.builtin_shell.is_dock_preview_open() {
+                state.builtin_shell.dock_preview_thumbs_dirty = true;
+                state.mark_dirty();
+                state.schedule_dock_preview_thumb_timer();
+            }
+            TimeoutAction::Drop
+        }) {
+            self.builtin_shell.dock_preview_thumb_timer = Some(token);
+        }
+    }
+
+    /// Opens (or switches) the dock window preview popover for running app `app_id`.
+    pub fn open_dock_preview(&mut self, app_id: &str, explicit: bool) {
+        if !self.builtin_shell.is_enabled()
+            || self.builtin_shell.is_installer_mode()
+            || self.is_session_locked()
+            || !self.wm.settings.dock.window_previews
+            || self.builtin_shell.is_overview_open()
+            || self.builtin_shell.is_switcher_open()
+            || self.builtin_shell.is_context_menu_open()
+            || self.builtin_shell.is_power_menu_open()
+        {
+            return;
+        }
+
+        let (item_id, app_title, icon_name, window_ids, dock_pos, dock_resting, icon_rect) = {
+            let Some(dock) = self.builtin_shell.dock() else {
+                return;
+            };
+            let Some(item) = dock.item_by_id(app_id) else {
+                return;
+            };
+            if item.window_ids.is_empty() {
+                return;
+            }
+            let icon_rect = dock
+                .icon_rect_for_app(&item.id)
+                .unwrap_or_else(|| dock.resting_rect());
+            (
+                item.id.clone(),
+                item.title.clone(),
+                item.icon_name.clone(),
+                item.window_ids.clone(),
+                dock.position(),
+                dock.resting_rect(),
+                icon_rect,
+            )
+        };
+
+        let inputs = self.build_dock_preview_inputs(&window_ids);
+        if inputs.is_empty() {
+            self.close_dock_preview(false);
+            return;
+        }
+
+        let was_open = self.builtin_shell.is_dock_preview_open();
+        let active_ws = self.wm.workspaces.active();
+        let opened = self.builtin_shell.dock_preview_mut().is_some_and(|dp| {
+            dp.open(
+                &item_id,
+                &app_title,
+                &icon_name,
+                inputs,
+                active_ws,
+                dock_pos,
+                dock_resting,
+                icon_rect,
+            )
+        });
+        if !opened {
+            return;
+        }
+
+        if let Some(dock) = self.builtin_shell.dock_mut() {
+            dock.set_preview_app_id(Some(&item_id));
+        }
+        if explicit {
+            self.builtin_shell.dock_preview_hover.on_explicit_open(&item_id);
+        }
+
+        self.set_dock_preview_peek(None);
+        self.builtin_shell.dock_preview_closing = false;
+        if !was_open {
+            let now: Duration = self.clock.now().into();
+            let dur = if self.wm.animations_enabled() {
+                DOCK_PREVIEW_ANIM_DURATION
+            } else {
+                Duration::ZERO
+            };
+            self.builtin_shell.dock_preview_anim =
+                Some(Tween::new(now, dur, 0.0, 1.0, Easing::EaseOutCubic));
+        } else {
+            self.builtin_shell.dock_preview_anim = None;
+        }
+
+        self.builtin_shell.dock_preview_thumbs_dirty = true;
+        self.schedule_dock_preview_hover_timer();
+        self.schedule_dock_preview_thumb_timer();
+        self.sync_dock_visibility();
+        self.schedule_pointer_focus_refresh();
+        self.mark_dirty();
+    }
+
+    /// Closes the dock window preview popover (140 ms fade/scale when `animated` and animations on).
+    pub fn close_dock_preview(&mut self, animated: bool) {
+        if let Some(tok) = self.builtin_shell.dock_preview_hover_timer.take() {
+            self.handle.remove(tok);
+        }
+        if let Some(tok) = self.builtin_shell.dock_preview_thumb_timer.take() {
+            self.handle.remove(tok);
+        }
+        self.builtin_shell.dock_preview_hover.on_force_close();
+        self.set_dock_preview_peek(None);
+        if let Some(dock) = self.builtin_shell.dock_mut() {
+            dock.set_preview_app_id(None);
+        }
+
+        if !self.builtin_shell.is_dock_preview_visible() {
+            self.builtin_shell.dock_preview_anim = None;
+            self.builtin_shell.dock_preview_closing = false;
+            self.builtin_shell.dock_preview_thumbs_dirty = false;
+            return;
+        }
+
+        if animated && self.wm.animations_enabled() && !self.builtin_shell.dock_preview_closing {
+            let now: Duration = self.clock.now().into();
+            let cur = self
+                .builtin_shell
+                .dock_preview_anim
+                .map(|t| t.value())
+                .unwrap_or(1.0);
+            self.builtin_shell.dock_preview_closing = true;
+            self.builtin_shell.dock_preview_anim = Some(Tween::new(
+                now,
+                DOCK_PREVIEW_ANIM_DURATION,
+                cur,
+                0.0,
+                Easing::EaseInCubic,
+            ));
+        } else {
+            self.builtin_shell.dock_preview_closing = false;
+            self.builtin_shell.dock_preview_anim = None;
+            self.builtin_shell.dock_preview_thumbs_dirty = false;
+            if let Some(dp) = self.builtin_shell.dock_preview.as_mut() {
+                dp.close();
+            }
+        }
+        self.sync_dock_visibility();
+        self.schedule_pointer_focus_refresh();
+        self.mark_dirty();
+    }
+
+    /// Updates the Aero Peek target window (smooth ~150 ms transition; instant when animations off).
+    pub fn set_dock_preview_peek(&mut self, window_id: Option<u64>) {
+        let now: Duration = self.clock.now().into();
+        let animate = self.wm.animations_enabled();
+        match window_id {
+            Some(wid) => {
+                let already_same = self.builtin_shell.peek_window_id == Some(wid)
+                    && self.builtin_shell.peek_target_active;
+                if already_same {
+                    return;
+                }
+                self.builtin_shell.peek_window_id = Some(wid);
+                self.builtin_shell.peek_target_active = true;
+                if animate {
+                    let cur = f64::from(self.builtin_shell.peek_strength);
+                    if cur < 0.999 {
+                        self.builtin_shell.peek_tween = Some(Tween::new(
+                            now,
+                            DOCK_PREVIEW_PEEK_DURATION,
+                            cur,
+                            1.0,
+                            Easing::EaseOutCubic,
+                        ));
+                    } else {
+                        self.builtin_shell.peek_strength = 1.0;
+                        self.builtin_shell.peek_tween = None;
+                    }
+                } else {
+                    self.builtin_shell.peek_strength = 1.0;
+                    self.builtin_shell.peek_tween = None;
+                }
+                self.mark_dirty();
+            }
+            None => {
+                if !self.builtin_shell.peek_target_active && self.builtin_shell.peek_window_id.is_none() {
+                    return;
+                }
+                self.builtin_shell.peek_target_active = false;
+                if animate && self.builtin_shell.peek_strength > 0.004 {
+                    let cur = f64::from(self.builtin_shell.peek_strength);
+                    self.builtin_shell.peek_tween = Some(Tween::new(
+                        now,
+                        DOCK_PREVIEW_PEEK_DURATION,
+                        cur,
+                        0.0,
+                        Easing::EaseInOutCubic,
+                    ));
+                } else {
+                    self.builtin_shell.peek_window_id = None;
+                    self.builtin_shell.peek_strength = 0.0;
+                    self.builtin_shell.peek_tween = None;
+                }
+                self.mark_dirty();
+            }
+        }
+    }
+
+    fn sync_dock_preview_hover(&mut self) {
+        let enabled = self.wm.settings.dock.window_previews
+            && !self.builtin_shell.is_overview_open()
+            && !self.builtin_shell.is_switcher_open()
+            && !self.builtin_shell.is_context_menu_open()
+            && !self.builtin_shell.is_power_menu_open()
+            && !self.is_session_locked();
+        let hovered = self.hovered_running_dock_app_id();
+        let now: Duration = self.clock.now().into();
+        let action = self
+            .builtin_shell
+            .dock_preview_hover
+            .on_dock_hover(hovered.as_deref(), now, enabled);
+        match action {
+            PreviewHoverAction::ShowImmediate(app_id) => {
+                self.open_dock_preview(&app_id, false);
+            }
+            PreviewHoverAction::HideImmediate => {
+                self.close_dock_preview(true);
+            }
+            PreviewHoverAction::None => {
+                self.schedule_dock_preview_hover_timer();
+            }
+        }
+    }
+
+    fn sync_open_dock_preview_windows(&mut self) {
+        // Prune cached minimized thumbnails for closed/dead windows.
+        self.builtin_shell
+            .minimized_thumbs
+            .retain(|&wid, _| self.wm.window_by_id(wid).is_some_and(|w| w.window.alive()));
+        self.builtin_shell
+            .pending_minimized_captures
+            .retain(|&wid| self.wm.window_by_id(wid).is_some_and(|w| w.window.alive()));
+
+        if !self.builtin_shell.is_dock_preview_open() {
+            return;
+        }
+        let Some(open_app_id) = self
+            .builtin_shell
+            .dock_preview()
+            .and_then(DockPreviewLayer::app_id)
+            .map(str::to_string)
+        else {
+            return;
+        };
+        let has_windows = self
+            .builtin_shell
+            .dock()
+            .and_then(|d| d.item_by_id(&open_app_id))
+            .is_some_and(|it| !it.window_ids.is_empty());
+        if has_windows {
+            self.open_dock_preview(&open_app_id, false);
+        } else {
+            self.close_dock_preview(false);
+        }
+    }
+
+    fn cycle_dock_app_windows(&mut self, app_id: &str, step: i32) {
+        let mut ids = self
+            .builtin_shell
+            .dock()
+            .and_then(|d| d.item_by_id(app_id))
+            .map(|it| it.window_ids.clone())
+            .unwrap_or_default();
+        if ids.is_empty() {
+            return;
+        }
+        ids.sort_unstable();
+        let next = if ids.len() == 1 {
+            ids[0]
+        } else if let Some(pos) = ids
+            .iter()
+            .position(|&wid| self.wm.active_window_id == Some(wid))
+        {
+            let idx = (pos as isize + step as isize).rem_euclid(ids.len() as isize) as usize;
+            ids[idx]
+        } else {
+            ids[0]
+        };
+        let _ = self.wm_focus_window(next);
     }
 
     /// Executes callbacks emitted by all Slint shell layers.
@@ -5271,17 +6011,40 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     DockAction::Clicked(app_id) => {
                         let summaries = self.shell_window_summaries();
                         let active_ws = self.wm.workspaces.active();
+                        let previews_enabled = self.wm.settings.dock.window_previews;
+                        let preview_open_for_app = self.builtin_shell.is_dock_preview_open()
+                            && self
+                                .builtin_shell
+                                .dock_preview()
+                                .and_then(DockPreviewLayer::app_id)
+                                == Some(app_id.as_str());
                         let decision = self
                             .builtin_shell
                             .dock()
                             .and_then(|d| d.item_by_id(&app_id))
-                            .map(|item| dock_click_decision(item, &summaries, active_ws));
+                            .map(|item| {
+                                dock_click_decision_with_previews(
+                                    item,
+                                    &summaries,
+                                    active_ws,
+                                    previews_enabled,
+                                    preview_open_for_app,
+                                )
+                            });
                         if let Some(decision) = decision {
                             match decision {
+                                DockClickDecision::ShowPreviews(id) => {
+                                    if self.builtin_shell.is_overview_open() {
+                                        self.close_overview(false);
+                                    }
+                                    self.open_dock_preview(&id, true);
+                                }
                                 DockClickDecision::OpenLauncher => {
+                                    self.close_dock_preview(false);
                                     self.toggle_overview(1);
                                 }
                                 DockClickDecision::Launch { id, exec } => {
+                                    self.close_dock_preview(false);
                                     if !exec.is_empty() {
                                         if self.builtin_shell.is_overview_open() {
                                             self.close_overview(false);
@@ -5304,12 +6067,14 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                                     }
                                 }
                                 DockClickDecision::FocusWindow(wid) => {
+                                    self.close_dock_preview(false);
                                     if self.builtin_shell.is_overview_open() {
                                         self.close_overview(false);
                                     }
                                     let _ = self.wm_focus_window(wid);
                                 }
                                 DockClickDecision::MinimizeWindow(wid) => {
+                                    self.close_dock_preview(false);
                                     if self.builtin_shell.is_overview_open() {
                                         self.close_overview(false);
                                         let _ = self.wm_focus_window(wid);
@@ -5326,6 +6091,35 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                         local_y,
                     } => {
                         self.open_dock_context_menu(id, local_x, local_y);
+                    }
+                }
+            }
+        }
+
+        // 3.5. DockPreview actions (window select, close button / middle-click, hover Aero Peek).
+        if let Some(actions) = self
+            .builtin_shell
+            .dock_preview_mut()
+            .map(DockPreviewLayer::take_actions)
+        {
+            for action in actions {
+                match action {
+                    DockPreviewAction::ActivateWindow(wid) => {
+                        self.close_dock_preview(false);
+                        let _ = self.wm_focus_window(wid);
+                    }
+                    DockPreviewAction::CloseWindow(wid) => {
+                        if self.builtin_shell.peek_window_id == Some(wid) {
+                            self.set_dock_preview_peek(None);
+                        }
+                        let _ = self.wm_close_window(wid);
+                        self.builtin_shell.dock_preview_thumbs_dirty = true;
+                        self.mark_dirty();
+                    }
+                    DockPreviewAction::HoverChanged(wid) => {
+                        if self.builtin_shell.is_dock_preview_open() {
+                            self.set_dock_preview_peek(wid);
+                        }
                     }
                 }
             }
@@ -5947,6 +6741,16 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             }
         }
 
+        // Close any open dock preview as soon as a window/desktop/DnD drag begins.
+        if self.builtin_shell.is_dock_preview_visible()
+            && (self.pointer.is_grabbed()
+                || self.dnd_icon.is_some()
+                || self.builtin_shell.is_desktop_dragging()
+                || self.builtin_shell.is_overview_dragging())
+        {
+            self.close_dock_preview(false);
+        }
+
         if let Some(dock) = self.builtin_shell.dock() {
             let near = is_pointer_near_dock_edge(
                 (local_x, local_y),
@@ -6122,6 +6926,23 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             }
         }
 
+        if pressed && self.builtin_shell.is_dock_preview_open() {
+            let on_preview = self
+                .builtin_shell
+                .dock_preview
+                .as_ref()
+                .is_some_and(|dp| dp.panel_rect().contains(local_x, local_y));
+            let on_dock = self.builtin_shell.dock.as_ref().is_some_and(|dock| {
+                let slide = self.builtin_shell.dock_slide_offset();
+                let hr = dock.hit_rect();
+                RectF::new(hr.x + slide.x as f32, hr.y + slide.y as f32, hr.w, hr.h)
+                    .contains(local_x, local_y)
+            });
+            if !on_preview && !on_dock {
+                self.close_dock_preview(true);
+            }
+        }
+
         if pressed && self.builtin_shell.is_context_menu_open() {
             let inside = self
                 .builtin_shell
@@ -6149,7 +6970,15 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 if let Some(dock) = self.builtin_shell.dock_mut() {
                     dock.on_pointer_motion(local.x as f32, local.y as f32);
                 }
+                self.sync_dock_preview_hover();
                 self.sync_dock_visibility();
+            }
+            ShellLayerId::DockPreview => {
+                self.builtin_shell.dock_preview_hover.on_preview_enter();
+                self.schedule_dock_preview_hover_timer();
+                if let Some(dp) = self.builtin_shell.dock_preview.as_ref() {
+                    dp.on_pointer_motion(local.x as f32, local.y as f32);
+                }
             }
             ShellLayerId::Desktop => {
                 if let Some(desk) = self.builtin_shell.desktop_mut() {
@@ -6216,7 +7045,20 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 if let Some(dock) = self.builtin_shell.dock_mut() {
                     dock.on_pointer_leave();
                 }
+                self.sync_dock_preview_hover();
                 self.sync_dock_visibility();
+            }
+            ShellLayerId::DockPreview => {
+                if let Some(dp) = self.builtin_shell.dock_preview.as_mut() {
+                    dp.on_pointer_leave();
+                }
+                let hovered = self.hovered_running_dock_app_id();
+                let now: Duration = self.clock.now().into();
+                self.builtin_shell
+                    .dock_preview_hover
+                    .on_preview_leave(hovered.as_deref(), now);
+                self.schedule_dock_preview_hover_timer();
+                self.set_dock_preview_peek(None);
             }
             ShellLayerId::Desktop => {
                 if let Some(desk) = self.builtin_shell.desktop_mut() {
@@ -6288,6 +7130,11 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     dock.on_pointer_button(button, pressed);
                 }
             }
+            ShellLayerId::DockPreview => {
+                if let Some(dp) = self.builtin_shell.dock_preview.as_ref() {
+                    dp.on_pointer_button(button, pressed);
+                }
+            }
             ShellLayerId::Desktop => {
                 if let Some(desk) = self.builtin_shell.desktop_mut() {
                     desk.on_pointer_button(button, pressed, ctrl);
@@ -6347,10 +7194,29 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
     /// Delivers pointer scroll delta to a built-in shell layer.
     pub fn shell_pointer_scroll(&mut self, layer: ShellLayerId, delta_x: f32, delta_y: f32) {
-        if layer == ShellLayerId::TopBar {
-            if let Some(bar) = self.builtin_shell.top_bar() {
-                bar.on_pointer_scroll(delta_x, delta_y);
+        match layer {
+            ShellLayerId::TopBar => {
+                if let Some(bar) = self.builtin_shell.top_bar() {
+                    bar.on_pointer_scroll(delta_x, delta_y);
+                }
             }
+            ShellLayerId::DockPreview => {
+                let scrolled = self
+                    .builtin_shell
+                    .dock_preview
+                    .as_mut()
+                    .is_some_and(|dp| dp.on_pointer_scroll(delta_x, delta_y));
+                if scrolled {
+                    self.builtin_shell.dock_preview_thumbs_dirty = true;
+                }
+            }
+            ShellLayerId::Dock if delta_y.abs() >= 0.5 => {
+                if let Some(app_id) = self.hovered_running_dock_app_id() {
+                    let step = if delta_y > 0.0 { -1 } else { 1 };
+                    self.cycle_dock_app_windows(&app_id, step);
+                }
+            }
+            _ => {}
         }
         self.drain_shell_actions();
         if self.builtin_shell.needs_redraw() || take_any_redraw() {
@@ -6411,6 +7277,11 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             ShellLayerId::PowerMenu => {
                 if let Some(pm) = self.builtin_shell.power_menu.as_ref() {
                     pm.on_key(keysym, pressed);
+                }
+            }
+            ShellLayerId::DockPreview => {
+                if pressed && keysym == 0xff1b {
+                    self.close_dock_preview(true);
                 }
             }
             ShellLayerId::WindowSwitcher | ShellLayerId::Dock | ShellLayerId::Banner => {}
@@ -6589,6 +7460,8 @@ mod tests {
         shell.top_bar = Some(bar);
         shell.desktop = Some(DesktopLayer::new_software(1280, 800, 1.0, &dir, &settings).expect("Desktop"));
         shell.dock = Some(DockLayer::new_software(1280, 800, 1.0, &dir, &settings).expect("Dock"));
+        shell.dock_preview =
+            Some(DockPreviewLayer::new_software(1280, 800, 1.0, &dir, &settings).expect("DockPreview"));
         shell.context_menu = Some(ContextMenuLayer::new_software(1.0, &settings).expect("ContextMenu"));
         shell.overview = Some(OverviewLayer::new_software(1280, 800, 1.0, &dir, &settings).expect("Overview"));
         shell.switcher = Some(WindowSwitcherLayer::new_software(1280, 800, 1.0, &settings).expect("Switcher"));
@@ -6623,6 +7496,7 @@ mod tests {
         assert_eq!(shell.top_bar.as_ref().expect("tb").theme_accent_rgb(), mid);
         assert_eq!(shell.desktop.as_ref().expect("dk").theme_accent_rgb(), mid);
         assert_eq!(shell.dock.as_ref().expect("dc").theme_accent_rgb(), mid);
+        assert_eq!(shell.dock_preview.as_ref().expect("dp").theme_accent_rgb(), mid);
         assert_eq!(shell.context_menu.as_ref().expect("cm").theme_accent_rgb(), mid);
         assert_eq!(shell.overview.as_ref().expect("ov").theme_accent_rgb(), mid);
         assert_eq!(shell.switcher.as_ref().expect("sw").theme_accent_rgb(), mid);

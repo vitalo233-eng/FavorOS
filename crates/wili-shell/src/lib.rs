@@ -12,6 +12,7 @@ pub mod context_menu;
 pub mod control;
 pub mod desktop;
 pub mod dock;
+pub mod dock_preview;
 pub mod gl_layer;
 pub mod lock;
 pub mod notify;
@@ -110,6 +111,7 @@ mod theme_tests {
         control::{BannerLayer, CalendarLayer, ControlCenterLayer, OsdLayer},
         desktop::DesktopLayer,
         dock::DockLayer,
+        dock_preview::DockPreviewLayer,
         lock::LockScreenLayer,
         overview::OverviewLayer,
         power::PowerMenuLayer,
@@ -133,6 +135,8 @@ mod theme_tests {
         let mut desktop =
             DesktopLayer::new_software(1280, 800, 1.0, root, &settings).expect("Desktop");
         let mut dock = DockLayer::new_software(1280, 800, 1.0, root, &settings).expect("Dock");
+        let mut dock_preview =
+            DockPreviewLayer::new_software(1280, 800, 1.0, root, &settings).expect("DockPreview");
         let mut menu = ContextMenuLayer::new_software(1.0, &settings).expect("ContextMenu");
         let mut overview =
             OverviewLayer::new_software(1280, 800, 1.0, root, &settings).expect("Overview");
@@ -177,6 +181,7 @@ mod theme_tests {
         };
 
         // Startup accent is applied to every layer.
+        assert_eq!(dock_preview.theme_accent_rgb(), expected_coral, "DockPreview accent mismatch");
         check_all(
             expected_coral,
             &top_bar,
@@ -207,6 +212,7 @@ mod theme_tests {
             top_bar.apply_theme(spec);
             desktop.apply_theme(spec);
             dock.apply_theme(spec);
+            dock_preview.apply_theme(spec);
             menu.apply_theme(spec);
             overview.apply_theme(spec);
             switcher.apply_theme(spec);
@@ -217,6 +223,11 @@ mod theme_tests {
             lock.apply_theme(spec);
             power.apply_theme(spec);
 
+            assert_eq!(
+                dock_preview.theme_accent_rgb(),
+                spec.accent_rgb,
+                "DockPreview accent mismatch"
+            );
             check_all(
                 spec.accent_rgb,
                 &top_bar,

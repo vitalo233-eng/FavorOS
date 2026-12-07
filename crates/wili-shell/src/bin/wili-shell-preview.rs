@@ -8,11 +8,13 @@ use std::rc::Rc;
 use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType};
 use slint::platform::{Platform, WindowAdapter};
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
-use wili_config::Accent;
+use wili_config::{Accent, DockPosition};
+use wili_shell::dock::{dock_icon_rect, dock_resting_rect};
+use wili_shell::dock_preview::compute_dock_preview_layout;
 use wili_shell::overview::{arrange, Rect};
 use wili_shell::ui::{
-    DayCell, DesktopItem, DockApp, Greeting, Icons, LauncherApp, MenuItem, Notice, OverviewWindow,
-    ShellPreview, ShellState, SwitcherItem, Theme, WorkspaceThumb,
+    DayCell, DesktopItem, DockApp, DockPreviewItem, Greeting, Icons, LauncherApp, MenuItem, Notice,
+    OverviewWindow, ShellPreview, ShellState, SwitcherItem, Theme, WorkspaceThumb,
 };
 
 struct Offscreen(Rc<MinimalSoftwareWindow>);
@@ -37,6 +39,330 @@ const ACCENTS: &[(&str, Accent)] = &[
 
 fn default_accent_out_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/wallpapers/accent")
+}
+
+fn default_dock_out_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/dock")
+}
+
+/// Renders a crisp synthetic desktop window thumbnail (titlebar + sidebar/terminal/editor content)
+/// for off-screen dock preview showcase screenshots.
+fn synth_window_thumb(w: u32, h: u32, dark: bool, variant: u8) -> Image {
+    let w = w.max(64);
+    let h = h.max(48);
+    let mut img = image::RgbaImage::new(w, h);
+    let bg = match (dark, variant % 3) {
+        (true, 0) => [15u8, 23, 42, 255],
+        (true, 1) => [17, 24, 39, 255],
+        (true, _) => [20, 27, 45, 255],
+        (false, 0) => [248, 250, 252, 255],
+        (false, 1) => [241, 245, 249, 255],
+        (false, _) => [255, 255, 255, 255],
+    };
+    let header = if dark { [30, 41, 59, 255] } else { [226, 232, 240, 255] };
+    let sidebar = if dark { [22, 31, 52, 255] } else { [236, 241, 248, 255] };
+    let accent = match variant % 4 {
+        0 => [56u8, 189, 248, 255],
+        1 => [52, 211, 153, 255],
+        2 => [167, 139, 250, 255],
+        _ => [251, 191, 36, 255],
+    };
+    let line_fg = if dark { [148, 163, 184, 255] } else { [100, 116, 139, 255] };
+    let header_h = (h / 7).clamp(14, 22);
+    let side_w = if variant.is_multiple_of(3) { w / 4 } else { 0 };
+
+    for y in 0..h {
+        for x in 0..w {
+            let px = if y < header_h {
+                header
+            } else if x < side_w {
+                sidebar
+            } else {
+                bg
+            };
+            img.put_pixel(x, y, image::Rgba(px));
+        }
+    }
+
+    // Window buttons in top-right of titlebar.
+    let btn_y = header_h / 2;
+    for (k, col) in [
+        [251u8, 191, 36, 255],
+        [52, 211, 153, 255],
+        [251, 113, 133, 255],
+    ]
+    .iter()
+    .enumerate()
+    {
+        let cx = w.saturating_sub(10 + (2 - k as u32) * 11);
+        for dy in -2i32..=2 {
+            for dx in -2i32..=2 {
+                if dx * dx + dy * dy <= 5 {
+                    let px = (cx as i32 + dx).clamp(0, w as i32 - 1) as u32;
+                    let py = (btn_y as i32 + dy).clamp(0, h as i32 - 1) as u32;
+                    img.put_pixel(px, py, image::Rgba(*col));
+                }
+            }
+        }
+    }
+
+    // Content blocks or terminal lines.
+    if variant.is_multiple_of(3) {
+        // File-manager / card grid look.
+        let gx0 = side_w + 12;
+        let gy0 = header_h + 12;
+        let tile_w = ((w.saturating_sub(gx0 + 16)) / 3).clamp(24, 52);
+        let tile_h = (tile_w * 4 / 5).max(20);
+        for row in 0..2u32 {
+            for col in 0..3u32 {
+                let tx = gx0 + col * (tile_w + 8);
+                let ty = gy0 + row * (tile_h + 8);
+                if tx + tile_w < w - 4 && ty + tile_h < h - 4 {
+                    for y in ty..ty + tile_h {
+                        for x in tx..tx + tile_w {
+                            let c = if y < ty + tile_h / 2 && x > tx + 6 && x < tx + tile_w - 6 {
+                                accent
+                            } else if dark {
+                                [36, 48, 72, 255]
+                            } else {
+                                [226, 232, 240, 255]
+                            };
+                            img.put_pixel(x, y, image::Rgba(c));
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        // Terminal / code editor lines.
+        let x0 = 12u32;
+        let mut y = header_h + 10;
+        let mut line = 0u32;
+        while y + 6 < h - 8 {
+            let frac = 35 + ((line * 29 + variant as u32 * 17) % 52);
+            let lw = ((w.saturating_sub(24)) * frac / 100).max(24);
+            let col = if line.is_multiple_of(3) { accent } else { line_fg };
+            for yy in y..(y + 4).min(h) {
+                for xx in x0..(x0 + lw).min(w - 8) {
+                    img.put_pixel(xx, yy, image::Rgba(col));
+                }
+            }
+            y += 11;
+            line += 1;
+        }
+    }
+
+    let buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(img.as_raw(), w, h);
+    Image::from_rgba8(buf)
+}
+
+fn render_dock_previews(out: &Path) -> Result<usize, Box<dyn std::error::Error>> {
+    std::fs::create_dir_all(out)?;
+    wili_ui::apply_language("ru");
+
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(Offscreen(window.clone()))).map_err(|e| format!("{e}"))?;
+    let ui = ShellPreview::new()?;
+    populate_preview_ui(&ui);
+
+    let (w, h) = (1440u32, 900u32);
+    window.set_size(slint::PhysicalSize::new(w, h));
+    ui.show()?;
+
+    let repo_docs = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/wallpapers");
+    let wp_dark = Image::load_from_path(&repo_docs.join("aurora-desktop.png")).unwrap_or_default();
+    let wp_light = {
+        // Soft luminous daylight gradient matching WiLi light theme.
+        let mut img = image::RgbaImage::new(w, h);
+        for y in 0..h {
+            let ty = y as f32 / h as f32;
+            for x in 0..w {
+                let tx = x as f32 / w as f32;
+                let wave = ((tx * std::f32::consts::PI * 1.4 + ty * 1.8).sin() * 0.5 + 0.5) * 18.0;
+                let r = (218.0 + ty * 22.0 - tx * 14.0 + wave * 0.5).clamp(0.0, 255.0) as u8;
+                let g = (232.0 + ty * 14.0 - tx * 6.0 + wave * 0.4).clamp(0.0, 255.0) as u8;
+                let b = (250.0 - ty * 8.0 + tx * 4.0).clamp(0.0, 255.0) as u8;
+                img.put_pixel(x, y, image::Rgba([r, g, b, 255]));
+            }
+        }
+        let buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(img.as_raw(), w, h);
+        Image::from_rgba8(buf)
+    };
+
+    let icons = ui.global::<Icons>();
+    let mut written = 0usize;
+
+    type PreviewWindowSpec = (&'static str, (f32, f32), bool, bool, i32, u8);
+
+    struct DockScenario {
+        slug: &'static str,
+        pos: DockPosition,
+        icon_idx: usize,
+        windows: Vec<PreviewWindowSpec>,
+        hover_idx: i32,
+        peek: bool,
+    }
+
+    let scenarios = vec![
+        DockScenario {
+            slug: "preview-1",
+            pos: DockPosition::Bottom,
+            icon_idx: 1,
+            windows: vec![("Проводник — Документы", (1100.0, 720.0), false, true, 1, 0)],
+            hover_idx: -1,
+            peek: false,
+        },
+        DockScenario {
+            slug: "preview-3",
+            pos: DockPosition::Bottom,
+            icon_idx: 3,
+            windows: vec![
+                ("Терминал — ~/winos", (960.0, 600.0), false, true, 1, 1),
+                ("Терминал — cargo test", (880.0, 560.0), true, false, 1, 2),
+                ("Терминал — htop", (1020.0, 640.0), false, false, 2, 4),
+            ],
+            hover_idx: -1,
+            peek: false,
+        },
+        DockScenario {
+            slug: "preview-9",
+            pos: DockPosition::Bottom,
+            icon_idx: 3,
+            windows: vec![
+                ("Терминал — build", (960.0, 600.0), false, true, 1, 1),
+                ("Терминал — git log", (960.0, 600.0), false, false, 1, 2),
+                ("Терминал — tests", (960.0, 600.0), true, false, 1, 4),
+                ("Терминал — ssh", (960.0, 600.0), false, false, 2, 5),
+                ("Терминал — journal", (960.0, 600.0), false, false, 2, 1),
+                ("Терминал — docker", (960.0, 600.0), false, false, 3, 2),
+                ("Терминал — cargo", (960.0, 600.0), true, false, 3, 4),
+                ("Терминал — nvim", (960.0, 600.0), false, false, 4, 5),
+                ("Терминал — notes", (960.0, 600.0), false, false, 4, 1),
+            ],
+            hover_idx: -1,
+            peek: false,
+        },
+        DockScenario {
+            slug: "preview-peek",
+            pos: DockPosition::Bottom,
+            icon_idx: 3,
+            windows: vec![
+                ("Терминал — ~/winos", (960.0, 600.0), false, false, 1, 1),
+                ("Терминал — cargo test", (960.0, 600.0), false, true, 1, 2),
+                ("Терминал — htop", (960.0, 600.0), true, false, 2, 4),
+            ],
+            hover_idx: 1,
+            peek: true,
+        },
+        DockScenario {
+            slug: "preview-vertical",
+            pos: DockPosition::Left,
+            icon_idx: 3,
+            windows: vec![
+                ("Терминал — ~/winos", (960.0, 600.0), false, true, 1, 1),
+                ("Терминал — cargo test", (960.0, 600.0), true, false, 1, 2),
+                ("Терминал — htop", (960.0, 600.0), false, false, 2, 4),
+            ],
+            hover_idx: 0,
+            peek: false,
+        },
+    ];
+
+    for dark in [true, false] {
+        let theme = wili_shell::ShellTheme {
+            dark,
+            accent_rgb: wili_shell::accent_rgb(Accent::Ocean),
+            animations: false,
+        };
+        let _ = wili_shell::apply_theme_to_global(&ui.global::<Theme>(), theme);
+        ui.set_wallpaper(if dark { wp_dark.clone() } else { wp_light.clone() });
+        ui.set_light_wallpaper(!dark);
+        ui.set_overview_open(false);
+        ui.set_lock_open(false);
+        ui.set_power_open(false);
+        ui.set_control_open(false);
+        ui.set_calendar_open(false);
+        ui.set_menu_open(false);
+        ui.set_switcher_open(false);
+        ui.set_osd_open(false);
+        ui.set_banner_open(false);
+
+        let suffix = if dark { "dark" } else { "light" };
+
+        for sc in &scenarios {
+            let pos_int = match sc.pos {
+                DockPosition::Bottom => 0,
+                DockPosition::Left => 1,
+                DockPosition::Right => 2,
+            };
+            ui.set_dock_position(pos_int);
+            ui.set_peek_demo(sc.peek);
+
+            let rest = dock_resting_rect(w as f32, h as f32, sc.pos, 52, 7);
+            let icon_rect = dock_icon_rect(w as f32, h as f32, sc.pos, 52, 7, sc.icon_idx);
+            let sizes: Vec<(f32, f32)> = sc.windows.iter().map(|win| win.1).collect();
+            let layout = compute_dock_preview_layout(
+                w as f32,
+                h as f32,
+                sc.pos,
+                rest,
+                icon_rect,
+                &sizes,
+            );
+
+            let (glyph, ca, cb) = if sc.icon_idx == 1 {
+                (icons.get_folder(), rgb(0x38BDF8), rgb(0x2563EB))
+            } else {
+                (icons.get_terminal(), rgb(0x334155), rgb(0x0F172A))
+            };
+
+            let items: Vec<DockPreviewItem> = sc
+                .windows
+                .iter()
+                .zip(layout.cards.iter())
+                .enumerate()
+                .map(|(idx, (win, card))| DockPreviewItem {
+                    window_id: idx as i32 + 1,
+                    title: win.0.into(),
+                    icon: Image::default(),
+                    glyph: glyph.clone(),
+                    color_a: ca,
+                    color_b: cb,
+                    thumb: synth_window_thumb(
+                        card.thumb_w.round() as u32,
+                        card.thumb_h.round() as u32,
+                        dark || win.5 % 3 != 0,
+                        win.5,
+                    ),
+                    thumb_w: card.thumb_w,
+                    thumb_h: card.thumb_h,
+                    card_w: card.card_w,
+                    card_h: card.card_h,
+                    minimized: win.2,
+                    focused: win.3,
+                    other_workspace: win.4 != 1,
+                    workspace: win.4,
+                })
+                .collect();
+
+            ui.set_dock_preview_items(ModelRc::new(VecModel::from(items)));
+            ui.set_dock_preview_vertical(layout.vertical);
+            ui.set_dock_preview_overflow(layout.overflow_count as i32);
+            ui.set_dock_preview_x(layout.panel_rect.x);
+            ui.set_dock_preview_y(layout.panel_rect.y);
+            ui.set_dock_preview_w(layout.panel_rect.w);
+            ui.set_dock_preview_h(layout.panel_rect.h);
+            ui.set_dock_preview_card_w(layout.uniform_card_w);
+            ui.set_dock_preview_card_h(layout.uniform_card_h);
+            ui.set_dock_preview_hover_index(sc.hover_idx);
+            ui.set_dock_preview_open(true);
+
+            save_frame(&window, w, h, &out.join(format!("{}-{suffix}.png", sc.slug)))?;
+            written += 1;
+        }
+    }
+
+    Ok(written)
 }
 
 fn populate_preview_ui(ui: &ShellPreview) {
@@ -283,6 +609,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         render_accent_previews(&out)?;
         return Ok(());
     }
+    if args.get(1).map(String::as_str) == Some("--dock-previews") {
+        let out = args
+            .get(2)
+            .map(PathBuf::from)
+            .unwrap_or_else(default_dock_out_dir);
+        render_dock_previews(&out)?;
+        return Ok(());
+    }
 
     let out = PathBuf::from(args.get(1).cloned().unwrap_or_else(|| ".".into()));
     let wp_dark = args.get(2).cloned().unwrap_or_default();
@@ -349,5 +683,14 @@ mod tests {
         let out = default_accent_out_dir();
         let written = render_accent_previews(&out).expect("render shell accent previews");
         assert_eq!(written, ACCENTS.len() + 3);
+    }
+
+    /// Generates dock window preview screenshots (dark + light) into `docs/dock/`.
+    #[test]
+    #[ignore]
+    fn generate_docs_dock_previews() {
+        let out = default_dock_out_dir();
+        let written = render_dock_previews(&out).expect("render dock preview screenshots");
+        assert_eq!(written, 10);
     }
 }

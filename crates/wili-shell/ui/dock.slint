@@ -12,6 +12,7 @@ export component Dock inherits Rectangle {
     in property <bool> external-pointer: false;
     in property <bool> pointer-hover: false;
     in property <length> pointer-pos: 0px;
+    in property <string> preview-app-id;
     in-out property <string> hovered-app-id;
     callback launch(string);
     callback context(string, length, length);
@@ -133,7 +134,7 @@ export component Dock inherits Rectangle {
                     }
                 }
             }
-            if item-ta.has-hover: Rectangle {
+            if item-ta.has-hover && root.preview-app-id != app.id: Rectangle {
                 y: root.icon-size - s - app.bounce - 40px;
                 x: (parent.width - self.width) / 2;
                 width: tip.preferred-width + 22px;
@@ -230,7 +231,7 @@ export component Dock inherits Rectangle {
                     }
                 }
             }
-            if vitem-ta.has-hover: Rectangle {
+            if vitem-ta.has-hover && root.preview-app-id != app.id: Rectangle {
                 y: (parent.height - self.height) / 2;
                 x: root.position == 1 ? (s + app.bounce + 12px) : (root.icon-size - s - app.bounce - self.width - 12px);
                 width: vtip.preferred-width + 22px;

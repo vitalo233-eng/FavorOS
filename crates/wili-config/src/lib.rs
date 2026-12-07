@@ -165,6 +165,8 @@ pub struct Dock {
     /// Icon size in logical pixels (32..=72).
     pub icon_size: u32,
     pub magnification: bool,
+    /// Show live window preview thumbnails when hovering running dock icons.
+    pub window_previews: bool,
     /// Pinned apps by desktop-entry id (e.g. `wili-files`).
     pub pinned: Vec<String>,
 }
@@ -176,6 +178,7 @@ impl Default for Dock {
             visibility: DockVisibility::Always,
             icon_size: 44,
             magnification: true,
+            window_previews: true,
             pinned: [
                 "wili-launcher",
                 "wili-files",
@@ -658,5 +661,20 @@ mod tests {
         let genie = Settings::from_toml("[appearance]\nminimize_style = \"genie\"\n");
         assert_eq!(genie.appearance.minimize_style, MinimizeStyle::Genie);
         assert!(genie.to_toml().contains("minimize_style = \"genie\""));
+    }
+
+    #[test]
+    fn dock_window_previews_default_and_roundtrip() {
+        let def = Settings::default();
+        assert!(def.dock.window_previews);
+
+        let legacy = Settings::from_toml("[dock]\nicon_size = 48\n");
+        assert_eq!(legacy.dock.icon_size, 48);
+        assert!(legacy.dock.window_previews);
+
+        let disabled = Settings::from_toml("[dock]\nwindow_previews = false\n");
+        assert!(!disabled.dock.window_previews);
+        assert!(disabled.to_toml().contains("window_previews = false"));
+        assert_eq!(Settings::from_toml(&disabled.to_toml()), disabled);
     }
 }

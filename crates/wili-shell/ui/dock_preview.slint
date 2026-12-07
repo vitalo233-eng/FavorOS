@@ -1,0 +1,481 @@
+// Dock window preview popover: live thumbnails of all windows of a hovered/clicked dock app.
+import { Theme, Icons } from "@wili";
+import { AppTile, Glass } from "common.slint";
+
+export struct DockPreviewItem {
+    window-id: int,
+    title: string,
+    icon: image,
+    glyph: image,
+    color-a: color,
+    color-b: color,
+    thumb: image,
+    thumb-w: length,
+    thumb-h: length,
+    card-w: length,
+    card-h: length,
+    minimized: bool,
+    focused: bool,
+    other-workspace: bool,
+    workspace: int,
+}
+
+export component DockPreview inherits Glass {
+    in property <[DockPreviewItem]> items;
+    in property <bool> vertical: false;
+    in property <int> overflow-count: 0;
+    in property <length> scroll-offset: 0px;
+    in property <length> panel-width: 240px;
+    in property <length> panel-height: 200px;
+    in property <length> card-height: 180px;
+    in property <length> card-width: 236px;
+    // Optional externally forced hover index (used by off-screen preview screenshots).
+    in property <int> forced-hover-index: -1;
+    in-out property <int> hovered-index: -1;
+
+    callback activate-window(int);
+    callback close-window(int);
+    callback hover-changed(int);
+
+    private property <length> pad: 12px;
+    private property <length> gap: 10px;
+    private property <length> card-pad: 8px;
+    private property <length> badge-w: 52px;
+    private property <length> badge-h: 38px;
+
+    opaque-without-blur: true;
+    strength: 1.25;
+    width: root.panel-width;
+    height: root.panel-height;
+    border-radius: 18px;
+
+    // Horizontal layout: clipped scrollable card strip + pinned "+N" overflow badge on the right.
+    if !root.vertical: Rectangle {
+        x: root.pad;
+        y: root.pad;
+        width: root.panel-width - 2 * root.pad - (root.overflow-count > 0 ? (root.badge-w + root.gap) : 0px);
+        height: root.panel-height - 2 * root.pad;
+        clip: true;
+
+        HorizontalLayout {
+            x: -root.scroll-offset;
+            y: 0px;
+            width: self.preferred-width;
+            height: parent.height;
+            spacing: root.gap;
+            alignment: start;
+
+            for it[i] in root.items: Rectangle {
+                private property <bool> is-hovered: card-ta.has-hover || close-ta.has-hover || root.forced-hover-index == i;
+                width: it.card-w;
+                height: it.card-h;
+                border-radius: 13px;
+                background: is-hovered
+                    ? Theme.accent-soft
+                    : it.focused
+                        ? (Theme.dark ? #FFFFFF10 : #0F172A0A)
+                        : (Theme.dark ? #FFFFFF08 : #0F172A05);
+                border-width: is-hovered ? 1.5px : 1px;
+                border-color: is-hovered
+                    ? Theme.accent
+                    : it.focused
+                        ? Theme.accent.transparentize(0.55)
+                        : Theme.border;
+                animate background, border-color { duration: Theme.animations ? 100ms : 0ms; }
+
+                // Base card hit area (under the close button so close clicks never activate).
+                card-ta := TouchArea {
+                    changed has-hover => {
+                        if self.has-hover {
+                            root.hovered-index = i;
+                            root.hover-changed(i);
+                        } else if !close-ta.has-hover && root.hovered-index == i {
+                            root.hovered-index = -1;
+                            root.hover-changed(-1);
+                        }
+                    }
+                    clicked => { root.activate-window(i); }
+                    pointer-event(e) => {
+                        if e.kind == PointerEventKind.down && e.button == PointerEventButton.middle {
+                            root.close-window(i);
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    padding: root.card-pad;
+                    spacing: 6px;
+
+                    // Header: app icon + elided window title + optional workspace badge + hover close button.
+                    HorizontalLayout {
+                        height: 24px;
+                        spacing: 6px;
+                        alignment: stretch;
+
+                        AppTile {
+                            y: (parent.height - self.height) / 2;
+                            width: 16px;
+                            height: 16px;
+                            icon: it.icon;
+                            glyph: it.glyph;
+                            color-a: it.color-a;
+                            color-b: it.color-b;
+                        }
+
+                        Text {
+                            text: it.title;
+                            color: it.minimized ? Theme.text-dim : Theme.text;
+                            font-size: 12px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+
+                        if it.other-workspace: Rectangle {
+                            y: (parent.height - self.height) / 2;
+                            width: ws-row.preferred-width + 10px;
+                            height: 18px;
+                            border-radius: 6px;
+                            background: Theme.accent-soft;
+                            border-width: 1px;
+                            border-color: Theme.accent.transparentize(0.55);
+                            ws-row := HorizontalLayout {
+                                padding-left: 5px;
+                                padding-right: 5px;
+                                spacing: 3px;
+                                alignment: center;
+                                Image {
+                                    y: (parent.height - self.height) / 2;
+                                    width: 10px;
+                                    height: 10px;
+                                    source: Icons.desktop;
+                                    colorize: Theme.accent;
+                                }
+                                Text {
+                                    text: it.workspace;
+                                    color: Theme.accent;
+                                    font-size: 10px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            y: (parent.height - self.height) / 2;
+                            width: 20px;
+                            height: 20px;
+                            border-radius: 6px;
+                            opacity: is-hovered ? 1.0 : 0.0;
+                            background: close-ta.has-hover
+                                ? Theme.danger
+                                : (Theme.dark ? #FFFFFF18 : #0F172A14);
+                            animate opacity, background { duration: Theme.animations ? 100ms : 0ms; }
+                            Image {
+                                width: 11px;
+                                height: 11px;
+                                source: Icons.close;
+                                colorize: close-ta.has-hover ? #FFFFFF : Theme.text;
+                            }
+                            close-ta := TouchArea {
+                                enabled: is-hovered;
+                                changed has-hover => {
+                                    if self.has-hover {
+                                        root.hovered-index = i;
+                                        root.hover-changed(i);
+                                    } else if !card-ta.has-hover && root.hovered-index == i {
+                                        root.hovered-index = -1;
+                                        root.hover-changed(-1);
+                                    }
+                                }
+                                clicked => { root.close-window(i); }
+                            }
+                        }
+                    }
+
+                    // Live thumbnail frame (aspect-preserving, dimmed + badge when minimized).
+                    Rectangle {
+                        width: it.thumb-w;
+                        height: it.thumb-h;
+                        border-radius: 9px;
+                        clip: true;
+                        background: Theme.dark ? #0F172A : #E2E8F0;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        if it.thumb.width > 0: Image {
+                            width: parent.width;
+                            height: parent.height;
+                            source: it.thumb;
+                            image-fit: contain;
+                            opacity: it.minimized ? 0.52 : 1.0;
+                        }
+                        if it.thumb.width == 0: AppTile {
+                            width: min(48px, parent.height * 0.44);
+                            height: self.width;
+                            icon: it.icon;
+                            glyph: it.glyph;
+                            color-a: it.color-a;
+                            color-b: it.color-b;
+                            opacity: it.minimized ? 0.48 : 0.9;
+                        }
+
+                        if it.minimized: Rectangle {
+                            x: parent.width - self.width - 6px;
+                            y: parent.height - self.height - 6px;
+                            width: 24px;
+                            height: 20px;
+                            border-radius: 6px;
+                            background: Theme.dark ? #0B1222D8 : #FFFFFFE6;
+                            border-width: 1px;
+                            border-color: Theme.border-strong;
+                            Image {
+                                width: 12px;
+                                height: 12px;
+                                source: Icons.minimize;
+                                colorize: Theme.text-dim;
+                            }
+                        }
+                    }
+                }
+            }
+
+        }
+    }
+
+    if !root.vertical && root.overflow-count > 0: Rectangle {
+        x: root.panel-width - root.pad - root.badge-w;
+        y: root.pad;
+        width: root.badge-w;
+        height: root.card-height;
+        border-radius: 13px;
+        background: Theme.accent-soft;
+        border-width: 1px;
+        border-color: Theme.accent.transparentize(0.5);
+        Text {
+            text: "+" + root.overflow-count;
+            color: Theme.accent;
+            font-size: 15px;
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    // Vertical layout: clipped scrollable card column + pinned "+N" overflow badge at the bottom.
+    if root.vertical: Rectangle {
+        x: root.pad;
+        y: root.pad;
+        width: root.panel-width - 2 * root.pad;
+        height: root.panel-height - 2 * root.pad - (root.overflow-count > 0 ? (root.badge-h + root.gap) : 0px);
+        clip: true;
+
+        VerticalLayout {
+            x: 0px;
+            y: -root.scroll-offset;
+            width: parent.width;
+            height: self.preferred-height;
+            spacing: root.gap;
+            alignment: start;
+
+            for it[i] in root.items: Rectangle {
+                private property <bool> is-hovered: vcard-ta.has-hover || vclose-ta.has-hover || root.forced-hover-index == i;
+                width: it.card-w;
+                height: it.card-h;
+                border-radius: 13px;
+                background: is-hovered
+                    ? Theme.accent-soft
+                    : it.focused
+                        ? (Theme.dark ? #FFFFFF10 : #0F172A0A)
+                        : (Theme.dark ? #FFFFFF08 : #0F172A05);
+                border-width: is-hovered ? 1.5px : 1px;
+                border-color: is-hovered
+                    ? Theme.accent
+                    : it.focused
+                        ? Theme.accent.transparentize(0.55)
+                        : Theme.border;
+                animate background, border-color { duration: Theme.animations ? 100ms : 0ms; }
+
+                vcard-ta := TouchArea {
+                    changed has-hover => {
+                        if self.has-hover {
+                            root.hovered-index = i;
+                            root.hover-changed(i);
+                        } else if !vclose-ta.has-hover && root.hovered-index == i {
+                            root.hovered-index = -1;
+                            root.hover-changed(-1);
+                        }
+                    }
+                    clicked => { root.activate-window(i); }
+                    pointer-event(e) => {
+                        if e.kind == PointerEventKind.down && e.button == PointerEventButton.middle {
+                            root.close-window(i);
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    padding: root.card-pad;
+                    spacing: 6px;
+
+                    HorizontalLayout {
+                        height: 24px;
+                        spacing: 6px;
+                        alignment: stretch;
+
+                        AppTile {
+                            y: (parent.height - self.height) / 2;
+                            width: 16px;
+                            height: 16px;
+                            icon: it.icon;
+                            glyph: it.glyph;
+                            color-a: it.color-a;
+                            color-b: it.color-b;
+                        }
+
+                        Text {
+                            text: it.title;
+                            color: it.minimized ? Theme.text-dim : Theme.text;
+                            font-size: 12px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+
+                        if it.other-workspace: Rectangle {
+                            y: (parent.height - self.height) / 2;
+                            width: vws-row.preferred-width + 10px;
+                            height: 18px;
+                            border-radius: 6px;
+                            background: Theme.accent-soft;
+                            border-width: 1px;
+                            border-color: Theme.accent.transparentize(0.55);
+                            vws-row := HorizontalLayout {
+                                padding-left: 5px;
+                                padding-right: 5px;
+                                spacing: 3px;
+                                alignment: center;
+                                Image {
+                                    y: (parent.height - self.height) / 2;
+                                    width: 10px;
+                                    height: 10px;
+                                    source: Icons.desktop;
+                                    colorize: Theme.accent;
+                                }
+                                Text {
+                                    text: it.workspace;
+                                    color: Theme.accent;
+                                    font-size: 10px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            y: (parent.height - self.height) / 2;
+                            width: 20px;
+                            height: 20px;
+                            border-radius: 6px;
+                            opacity: is-hovered ? 1.0 : 0.0;
+                            background: vclose-ta.has-hover
+                                ? Theme.danger
+                                : (Theme.dark ? #FFFFFF18 : #0F172A14);
+                            animate opacity, background { duration: Theme.animations ? 100ms : 0ms; }
+                            Image {
+                                width: 11px;
+                                height: 11px;
+                                source: Icons.close;
+                                colorize: vclose-ta.has-hover ? #FFFFFF : Theme.text;
+                            }
+                            vclose-ta := TouchArea {
+                                enabled: is-hovered;
+                                changed has-hover => {
+                                    if self.has-hover {
+                                        root.hovered-index = i;
+                                        root.hover-changed(i);
+                                    } else if !vcard-ta.has-hover && root.hovered-index == i {
+                                        root.hovered-index = -1;
+                                        root.hover-changed(-1);
+                                    }
+                                }
+                                clicked => { root.close-window(i); }
+                            }
+                        }
+                    }
+
+                    // Centered thumbnail frame inside the uniform column card.
+                    Rectangle {
+                        height: it.thumb-h;
+                        Rectangle {
+                            x: (parent.width - self.width) / 2;
+                            width: it.thumb-w;
+                            height: parent.height;
+                            border-radius: 9px;
+                            clip: true;
+                            background: Theme.dark ? #0F172A : #E2E8F0;
+                            border-width: 1px;
+                            border-color: Theme.border;
+
+                            if it.thumb.width > 0: Image {
+                                width: parent.width;
+                                height: parent.height;
+                                source: it.thumb;
+                                image-fit: contain;
+                                opacity: it.minimized ? 0.52 : 1.0;
+                            }
+                            if it.thumb.width == 0: AppTile {
+                                width: min(48px, parent.height * 0.44);
+                                height: self.width;
+                                icon: it.icon;
+                                glyph: it.glyph;
+                                color-a: it.color-a;
+                                color-b: it.color-b;
+                                opacity: it.minimized ? 0.48 : 0.9;
+                            }
+
+                            if it.minimized: Rectangle {
+                                x: parent.width - self.width - 6px;
+                                y: parent.height - self.height - 6px;
+                                width: 24px;
+                                height: 20px;
+                                border-radius: 6px;
+                                background: Theme.dark ? #0B1222D8 : #FFFFFFE6;
+                                border-width: 1px;
+                                border-color: Theme.border-strong;
+                                Image {
+                                    width: 12px;
+                                    height: 12px;
+                                    source: Icons.minimize;
+                                    colorize: Theme.text-dim;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+        }
+    }
+
+    if root.vertical && root.overflow-count > 0: Rectangle {
+        x: root.pad;
+        y: root.panel-height - root.pad - root.badge-h;
+        width: root.card-width;
+        height: root.badge-h;
+        border-radius: 12px;
+        background: Theme.accent-soft;
+        border-width: 1px;
+        border-color: Theme.accent.transparentize(0.5);
+        Text {
+            text: "+" + root.overflow-count;
+            color: Theme.accent;
+            font-size: 14px;
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}

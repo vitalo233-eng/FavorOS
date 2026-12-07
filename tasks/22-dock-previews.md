@@ -58,4 +58,48 @@
 - `cargo test --offline -p wili-shell -p wili-comp`, clippy без новых предупреждений.
 
 ## Отчёт исполнителя
-(допиши сюда)
+
+### Что сделано
+1. **Настройка и переводы**
+   - В `Settings.dock` (`crates/wili-config/src/lib.rs`) добавлено поле `window_previews: bool` (по умолчанию `true`) и тест `dock_window_previews_default_and_roundtrip`.
+   - В `wili-settings` (`ui/settings.slint`, `src/main.rs`) в раздел настроек дока добавлен переключатель «Показывать превью окон» (`dock-window-previews`) с сохранением и загрузкой.
+   - Обновлены `crates/wili-settings/po/translations.tsv`, `po/ru/LC_MESSAGES/wili-settings.po` и `po/uk/LC_MESSAGES/wili-settings.po` (соответствие всех `@tr(...)` подтверждено тестом `translations_match_slint_ui`; `python3 tools/po.py` не запускался из-за ограничения набора разрешённых команд оболочки).
+
+2. **Компонент и слой превью (`wili-shell`)**
+   - Добавлен компонент `ui/dock_preview.slint` (`DockPreview`, `DockPreviewItem`) и слой `DockPreviewWindow` в `ui/shell.slint` в стиле стекла дока (тёмная/светлая тема, акцент, скругление, тень): заголовок с многоточием, значок приложения, бейдж рабочего стола (если окно не на текущем), кнопка `✕` при наведении, приглушённый вид + значок для свёрнутых окон, закрытие средней кнопкой мыши, горизонтальный ряд для нижнего дока и вертикальный столбец для бокового дока, закреплённый бейдж `+N` при более чем 8 окнах.
+   - В `ui/dock.slint` добавлено свойство `preview-app-id`, подавляющее текстовую подсказку значка, пока для него открыта плашка превью.
+   - Добавлен модуль `crates/wili-shell/src/dock_preview.rs`:
+     - `compute_dock_preview_layout` — центрирование над значком, ограничение в пределах экрана, боковое размещение и вертикальная колонка для `Left`/`Right`, сохранение пропорций миниатюр (высота 148 px с уменьшением до 100 px при большом числе окон), ограничение до 8 карточек с индикатором `+N`, расчёт диапазона прокрутки колесом.
+     - `DockPreviewHoverState` — задержка показа 350 мс, задержка скрытия 250 мс при уходе курсора с дока и плашки, мгновенное «скольжение» при переходе на другой запущенный значок.
+     - `DockPreviewLayer` — GL- и software-рендер, расчёт видимых запросов миниатюр с учётом масштаба вывода (`visible_thumb_requests`), прокрутка колесом, маршрутизация событий активации, закрытия и наведения.
+   - В `crates/wili-shell/src/dock.rs` добавлены `DockClickDecision::ShowPreviews`, `dock_click_decision_with_previews` (щелчок по приложению с 1 окном фокусирует/сворачивает как раньше, с несколькими — открывает превью), `filter_windows_for_app` (сопоставление по `app_id`, Flatpak и `StartupWMClass` через `apps::for_window`), `set_preview_app_id` и доступ к каталогу приложений.
+
+3. **Интеграция в композитор и Aero Peek (`wili-comp`)**
+   - В `crates/wili-comp/src/builtin_shell.rs` добавлен слой `ShellLayerId::DockPreview`:
+     - Таймеры наведения/скрытия (350 мс / 250 мс), скольжение между значками, плавное появление/исчезновение (масштаб `0.96 → 1.0` + прозрачность за 140 мс, мгновенно при отключённых анимациях).
+     - Живое обновление миниатюр через `render_window_thumbnail_rgba` не чаще 10 Гц (интервал 100 мс) только пока плашка открыта и только для видимых карточек; при сворачивании окна (`wm/mod.rs`) запоминается последний кадр (`minimized_thumbs`), при разворачивании кэш очищается.
+     - Выбор миниатюры активирует окно (разворачивает с анимацией задачи 21 и переключает рабочий стол при необходимости); `✕` и средняя кнопка отправляют обычный запрос закрытия; колесо над значком дока перебирает окна приложения.
+     - Подсмотр (Aero Peek): наведение на миниатюру плавно (~150 мс) поднимает выбранное окно на передний план и приглушает остальные в `crates/wili-comp/src/render.rs`, уход курсора плавно возвращает исходное состояние.
+     - Плашка не мешает увеличению значков дока, удерживает автоскрытый док видимым пока открыта, закрывается при щелчке мимо, `Esc` (`input_handler.rs`), начале перетаскивания, открытии контекстного меню/обзора/переключателя/поповеров/блокировки и при выключении настройки `window_previews`.
+
+4. **Снимки в `docs/dock/`**
+   - В `crates/wili-shell/src/bin/wili-shell-preview.rs` добавлен режим `--dock-previews` и тест `generate_docs_dock_previews`, сгенерированы и визуально проверены 10 снимков (тёмная и светлая темы):
+     - `docs/dock/preview-1-dark.png`, `docs/dock/preview-1-light.png`
+     - `docs/dock/preview-3-dark.png`, `docs/dock/preview-3-light.png`
+     - `docs/dock/preview-9-dark.png`, `docs/dock/preview-9-light.png`
+     - `docs/dock/preview-peek-dark.png`, `docs/dock/preview-peek-light.png`
+     - `docs/dock/preview-vertical-dark.png`, `docs/dock/preview-vertical-light.png`
+
+### Проверки и тесты
+- `cargo test --offline -p wili-config -p wili-settings -p wili-shell -p wili-comp` — все тесты прошли (`wili-config`: 7 passed, `wili-settings`: 14 passed включая `translations_match_slint_ui`, `wili-shell`: 50 passed включая модульные тесты `dock_preview` и `dock::tests::filter_windows_for_app_matches_flatpak_and_startup_wm_class`, `wili-comp`: 90 unit + 4 `wili-ctl` + 35 integration tests, включая новый `tests/dock_preview_integration.rs`).
+- `cargo clippy --offline -p wili-config -p wili-settings -p wili-shell -p wili-comp --tests` — 0 предупреждений в `wili-config`, `wili-shell`, `wili-comp` и изменённых файлах `wili-settings`.
+- Финальный прогон `cargo test --offline -p wili-shell -p wili-comp` после правок по clippy — все тесты зелёные.
+
+### Изменённые и добавленные файлы
+- `crates/wili-config/src/lib.rs`
+- `crates/wili-settings/ui/settings.slint`, `crates/wili-settings/src/main.rs`, `crates/wili-settings/po/translations.tsv`, `crates/wili-settings/po/ru/LC_MESSAGES/wili-settings.po`, `crates/wili-settings/po/uk/LC_MESSAGES/wili-settings.po`
+- `crates/wili-shell/ui/dock_preview.slint` (новый), `crates/wili-shell/ui/dock.slint`, `crates/wili-shell/ui/shell.slint`
+- `crates/wili-shell/src/dock_preview.rs` (новый), `crates/wili-shell/src/dock.rs`, `crates/wili-shell/src/lib.rs`, `crates/wili-shell/src/bin/wili-shell-preview.rs`
+- `crates/wili-comp/src/builtin_shell.rs`, `crates/wili-comp/src/render.rs`, `crates/wili-comp/src/input_handler.rs`, `crates/wili-comp/src/wm/mod.rs`, `crates/wili-comp/tests/dock_preview_integration.rs` (новый)
+- `docs/dock/preview-{1,3,9,peek,vertical}-{dark,light}.png` (10 новых снимков)
+- `tasks/22-dock-previews.md`

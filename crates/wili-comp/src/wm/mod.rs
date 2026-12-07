@@ -2068,6 +2068,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         let style = self.wm.settings.appearance.minimize_style;
 
         self.space.unmap_elem(&window);
+        self.builtin_shell.queue_minimized_thumb_capture(id);
 
         let active_ws = self.wm.workspaces.active();
         if let Some(entry) = self.wm.window_by_id_mut(id) {
@@ -2134,6 +2135,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         if !minimized {
             return Ok(());
         }
+        self.builtin_shell.clear_minimized_thumb(id);
 
         let (app_id, _) = window.app_id_and_title();
         let output_geo = self.output_geometry_for_window(&window);

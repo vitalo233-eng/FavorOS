@@ -134,6 +134,7 @@ fn load_into(ui: &SettingsWindow, s: &Settings) {
     });
     ui.set_dock_size(s.dock.icon_size as f32);
     ui.set_magnification(s.dock.magnification);
+    ui.set_dock_window_previews(s.dock.window_previews);
     ui.set_show_seconds(s.panel.show_seconds);
     ui.set_clock_24h(s.panel.clock_24h);
     ui.set_battery_percent(s.panel.show_battery_percent);
@@ -200,6 +201,7 @@ fn store_from(ui: &SettingsWindow, s: &mut Settings) {
     ][ui.get_dock_visibility().clamp(0, 2) as usize];
     s.dock.icon_size = ui.get_dock_size().round().clamp(32.0, 72.0) as u32;
     s.dock.magnification = ui.get_magnification();
+    s.dock.window_previews = ui.get_dock_window_previews();
     s.panel.show_seconds = ui.get_show_seconds();
     s.panel.clock_24h = ui.get_clock_24h();
     s.panel.show_battery_percent = ui.get_battery_percent();

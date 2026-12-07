@@ -404,8 +404,9 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             return KeyAction::None;
         }
 
-        // Dismiss an open shell context menu or control/calendar popover on Escape.
+        // Dismiss an open shell context menu, dock preview, or control/calendar popover on Escape.
         if (self.builtin_shell.is_context_menu_open()
+            || self.builtin_shell.is_dock_preview_open()
             || self.builtin_shell.is_control_center_open()
             || self.builtin_shell.is_calendar_open())
             && state == KeyState::Pressed
@@ -413,6 +414,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         {
             self.super_tap_pending = None;
             self.close_context_menu();
+            self.close_dock_preview(true);
             self.close_control_center();
             self.close_calendar_popover();
             suppressed_keys.push(keycode);

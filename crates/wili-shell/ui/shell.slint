@@ -4,13 +4,14 @@ import { Theme, Icons, AppIcons } from "@wili";
 import { ShellState, DockApp, Notice, DayCell, AppTile, MenuItem, ContextMenu } from "common.slint";
 import { Panel } from "panel.slint";
 import { Dock } from "dock.slint";
+import { DockPreview, DockPreviewItem } from "dock_preview.slint";
 import { Greeting, DesktopGreeting, DesktopIcons, DesktopItem } from "desktop.slint";
 import { ControlCenter, CalendarPopover } from "control.slint";
 import { PowerMenu } from "power.slint";
 import { Overview, OverviewWindow, WorkspaceThumb, LauncherApp, WindowSwitcher, SwitcherItem } from "overview.slint";
 import { LockScreen, Osd, Banner } from "lock.slint";
 import { WindowTitleBar } from "titlebar.slint";
-export { Theme, Icons, AppIcons, ShellState, Greeting, DockApp, Notice, DayCell, OverviewWindow, WorkspaceThumb, LauncherApp, DesktopItem, SwitcherItem, MenuItem, WindowTitleBar }
+export { Theme, Icons, AppIcons, ShellState, Greeting, DockApp, DockPreviewItem, Notice, DayCell, OverviewWindow, WorkspaceThumb, LauncherApp, DesktopItem, SwitcherItem, MenuItem, WindowTitleBar }
 
 export struct BannerItem {
     notice: Notice,
@@ -111,6 +112,7 @@ export component DockWindow inherits Window {
     in property <int> position: 0;
     in property <bool> pointer-hover: false;
     in property <length> pointer-pos: 0px;
+    in property <string> preview-app-id;
     in-out property <string> hovered-app-id <=> dock.hovered-app-id;
     callback launch(string);
     callback context(string, length, length);
@@ -147,8 +149,46 @@ export component DockWindow inherits Window {
         external-pointer: true;
         pointer-hover: root.pointer-hover;
         pointer-pos: root.pointer-pos;
+        preview-app-id: root.preview-app-id;
         launch(id) => { root.launch(id); }
         context(id, cx, cy) => { root.context(id, cx, cy); }
+    }
+}
+
+// Dock window preview popover layer, padded for drop-shadow.
+export component DockPreviewWindow inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in-out property <bool> animations <=> Theme.animations;
+    in property <[DockPreviewItem]> items;
+    in property <bool> vertical: false;
+    in property <int> overflow-count: 0;
+    in property <length> scroll-offset: 0px;
+    in property <length> panel-width: 240px;
+    in property <length> panel-height: 200px;
+    in property <length> card-height: 180px;
+    in property <length> card-width: 236px;
+    in-out property <int> hovered-index <=> dp.hovered-index;
+    callback activate-window(int);
+    callback close-window(int);
+    callback hover-changed(int);
+
+    background: transparent;
+
+    dp := DockPreview {
+        x: 24px;
+        y: 20px;
+        items: root.items;
+        vertical: root.vertical;
+        overflow-count: root.overflow-count;
+        scroll-offset: root.scroll-offset;
+        panel-width: root.panel-width;
+        panel-height: root.panel-height;
+        card-height: root.card-height;
+        card-width: root.card-width;
+        activate-window(i) => { root.activate-window(i); }
+        close-window(i) => { root.close-window(i); }
+        hover-changed(i) => { root.hover-changed(i); }
     }
 }
 
@@ -495,6 +535,19 @@ export component ShellPreview inherits Window {
     in property <[MenuItem]> menu-items;
     in property <length> menu-x;
     in property <length> menu-y;
+    in property <int> dock-position: 0;
+    in property <bool> dock-preview-open: false;
+    in property <[DockPreviewItem]> dock-preview-items;
+    in property <bool> dock-preview-vertical: false;
+    in property <int> dock-preview-overflow: 0;
+    in property <length> dock-preview-x;
+    in property <length> dock-preview-y;
+    in property <length> dock-preview-w: 240px;
+    in property <length> dock-preview-h: 200px;
+    in property <length> dock-preview-card-w: 236px;
+    in property <length> dock-preview-card-h: 180px;
+    in property <int> dock-preview-hover-index: -1;
+    in property <bool> peek-demo: false;
     background: black;
 
     Image {
@@ -520,6 +573,7 @@ export component ShellPreview inherits Window {
         y: 150px;
         width: parent.width * 0.5;
         height: parent.height * 0.58;
+        opacity: root.peek-demo ? 0.20 : 1.0;
         border-radius: 12px;
         background: Theme.window-bg;
         border-width: 1px;
@@ -567,6 +621,38 @@ export component ShellPreview inherits Window {
             }
         }
     }
+    // Peeked foreground window shown prominently over dimmed background windows during Aero Peek.
+    if root.peek-demo && !root.overview-open: Rectangle {
+        x: 170px;
+        y: 110px;
+        width: 620px;
+        height: 410px;
+        border-radius: 12px;
+        background: #0F172A;
+        border-width: 1.5px;
+        border-color: Theme.accent.transparentize(0.35);
+        drop-shadow-blur: 44px;
+        drop-shadow-offset-y: 16px;
+        drop-shadow-color: #00000080;
+        clip: true;
+        Rectangle {
+            y: 0;
+            height: 36px;
+            background: #1E293B;
+            Text { text: "Терминал — cargo test"; color: #F1F5F9; font-size: 13px; font-weight: 650; }
+        }
+        VerticalLayout {
+            x: 18px;
+            y: 50px;
+            spacing: 8px;
+            alignment: start;
+            Text { text: "alex@wili:~/winos$ cargo test --offline -p wili-shell"; color: #38BDF8; font-size: 13px; }
+            Text { text: "   Compiling wili-shell v0.1.0"; color: #94A3B8; font-size: 12px; }
+            Text { text: "test dock_preview::tests::layout_centers_and_clamps ... ok"; color: #34D399; font-size: 12px; }
+            Text { text: "test dock_preview::tests::hover_delay_and_slide ... ok"; color: #34D399; font-size: 12px; }
+            Text { text: "test result: ok. 18 passed; 0 failed"; color: #F8FAFC; font-size: 12px; font-weight: 600; }
+        }
+    }
     if root.overview-open: Overview {
         width: parent.width;
         height: parent.height;
@@ -588,9 +674,25 @@ export component ShellPreview inherits Window {
         toggle-calendar => { root.calendar-open = !root.calendar-open; root.control-open = false; }
     }
     Dock {
-        x: (parent.width - self.width) / 2;
-        y: parent.height - self.height - 10px;
+        x: root.dock-position == 1 ? 10px
+            : root.dock-position == 2 ? (parent.width - self.width - 10px)
+            : (parent.width - self.width) / 2;
+        y: root.dock-position == 0 ? (parent.height - self.height - 10px)
+            : (parent.height - self.height) / 2;
+        position: root.dock-position;
         apps: root.apps;
+    }
+    if root.dock-preview-open: DockPreview {
+        x: root.dock-preview-x;
+        y: root.dock-preview-y;
+        items: root.dock-preview-items;
+        vertical: root.dock-preview-vertical;
+        overflow-count: root.dock-preview-overflow;
+        panel-width: root.dock-preview-w;
+        panel-height: root.dock-preview-h;
+        card-width: root.dock-preview-card-w;
+        card-height: root.dock-preview-card-h;
+        forced-hover-index: root.dock-preview-hover-index;
     }
     if root.control-open: ControlCenter {
         x: parent.width - self.width - 10px;
