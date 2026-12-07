@@ -266,7 +266,7 @@ export component Installer inherits Window {
                 // Disk
                 if root.step == 1: Flickable {
                     vertical-stretch: 1;
-                    viewport-height: disk-page.preferred-height;
+                    content-height: disk-page.preferred-height;
                     disk-page := VerticalLayout {
                     width: parent.width;
                     spacing: 14px;

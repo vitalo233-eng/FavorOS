@@ -110,6 +110,9 @@ fn save(root: &Path, cfg: &InputConfig, sc: &Shortcuts) {
     let _ = std::fs::write(Shortcuts::path(root), sc.serialize());
 }
 
+/// One edit of the keyboard state from the page.
+type Edit = dyn Fn(&SettingsWindow, &mut InputConfig, &mut Shortcuts);
+
 pub fn wire(ui: &SettingsWindow, root: &Path) {
     let root: PathBuf = root.to_path_buf();
     let state = Rc::new(std::cell::RefCell::new((InputConfig::load(&root), Shortcuts::load(&root))));
@@ -117,7 +120,7 @@ pub fn wire(ui: &SettingsWindow, root: &Path) {
         let st = state.borrow();
         refresh(ui, &st.0, &st.1);
     }
-    let make = |f: Box<dyn Fn(&SettingsWindow, &mut InputConfig, &mut Shortcuts)>| {
+    let make = |f: Box<Edit>| {
         let weak = ui.as_weak();
         let state = state.clone();
         let root = root.clone();

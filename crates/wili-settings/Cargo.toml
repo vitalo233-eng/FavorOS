@@ -16,6 +16,10 @@ wili-ui.workspace = true
 wili-config.workspace = true
 wili-sys.workspace = true
 wili-input.workspace = true
+wili-install = { path = "../wili-install" }
+winos-firewall.workspace = true
+serde.workspace = true
+serde_json = "1"
 
 [build-dependencies]
 slint-build.workspace = true

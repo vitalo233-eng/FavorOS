@@ -266,6 +266,7 @@ export component ListRow inherits Rectangle {
 export component SearchField inherits Rectangle {
     in-out property <string> text <=> input.text;
     in property <string> placeholder;
+    in property <bool> password;
     callback edited(string);
     callback accepted(string);
     public function focus-input() { input.focus(); }
@@ -282,6 +283,7 @@ export component SearchField inherits Rectangle {
         padding-right: 12px;
         Rectangle {
             input := TextInput {
+                input-type: root.password ? InputType.password : InputType.text;
                 font-size: Theme.font-m;
                 color: Theme.text;
                 vertical-alignment: center;

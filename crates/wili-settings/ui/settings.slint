@@ -43,6 +43,20 @@ export struct AboutInfo {
     host: string,
 }
 
+export struct OutputItem {
+    name: string,
+    title: string,
+    detail: string,
+    resolutions: [string],
+    resolution: int,
+    rates: [string],
+    rate: int,
+    scale: int,
+    transform: int,
+    primary: bool,
+    enabled: bool,
+}
+
 component SidebarItem inherits Rectangle {
     in property <image> icon;
     in property <string> title;
@@ -717,6 +731,328 @@ component AboutPage inherits VerticalLayout {
     }
 }
 
+// Fixed-width chips laid out in rows.
+component Chips inherits Rectangle {
+    in property <[string]> items;
+    in-out property <int> current;
+    in property <length> chip-width: 132px;
+    callback selected(int);
+    property <int> columns: max(1, floor((self.width + 8px) / (chip-width + 8px)));
+    height: ceil(items.length / columns) * 42px - 8px;
+    for it[i] in root.items: Rectangle {
+        x: mod(i, root.columns) * (root.chip-width + 8px);
+        y: floor(i / root.columns) * 42px;
+        width: root.chip-width;
+        height: 34px;
+        border-radius: Theme.radius-m;
+        background: i == root.current ? Theme.accent : ta.has-hover ? Theme.surface-hover : Theme.surface-2;
+        border-width: 1px;
+        border-color: i == root.current ? Theme.accent : Theme.border;
+        animate background { duration: Theme.fast; }
+        Text { text: it; color: i == root.current ? Theme.text-on-accent : Theme.text; font-weight: i == root.current ? 650 : 500; }
+        ta := TouchArea { clicked => { root.current = i; root.selected(i); } }
+    }
+}
+
+component DisplayPage inherits VerticalLayout {
+    in property <[OutputItem]> outputs;
+    in property <bool> available;
+    in property <int> confirm-seconds;
+    in property <string> message;
+    callback set-resolution(int, int);
+    callback set-rate(int, int);
+    callback set-scale(int, int);
+    callback set-transform(int, int);
+    callback set-enabled(int, bool);
+    callback set-primary(int);
+    callback keep();
+    callback revert();
+    spacing: Theme.gap-l;
+    alignment: start;
+    PageHeader { title: @tr("Display"); subtitle: @tr("Resolution, refresh rate, scale and rotation of your screens"); }
+    if !root.available: Card {
+        ListRow {
+            icon: Icons.monitor;
+            title: @tr("Display settings are not available");
+            subtitle: @tr("They work in the WiLi session (wili-comp). Start WiLi OS normally and open this page again.");
+        }
+    }
+    if root.confirm-seconds > 0: Rectangle {
+        border-radius: Theme.radius-l;
+        background: Theme.accent-soft;
+        border-width: 1px;
+        border-color: Theme.accent;
+        HorizontalLayout {
+            padding: 16px;
+            spacing: 12px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                Text { text: @tr("Keep these display settings?"); color: Theme.text; font-weight: 700; }
+                Caption { text: @tr("The previous settings return in {} s.", root.confirm-seconds); }
+            }
+            Button { text: @tr("Revert"); clicked => { root.revert(); } }
+            Button { text: @tr("Keep"); kind: ButtonKind.primary; clicked => { root.keep(); } }
+        }
+    }
+    for o[i] in root.outputs: Card {
+        HorizontalLayout {
+            spacing: 14px;
+            Rectangle {
+                width: 46px;
+                height: 46px;
+                border-radius: 12px;
+                background: Theme.accent-soft;
+                Image { source: Icons.monitor; width: 24px; height: 24px; colorize: Theme.accent; }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Text { text: o.title; color: Theme.text; font-size: Theme.font-l; font-weight: 650; }
+                Caption { text: o.detail; }
+            }
+            if root.outputs.length > 1: VerticalLayout {
+                alignment: center;
+                Toggle { checked: o.enabled; toggled(v) => { root.set-enabled(i, v); } }
+            }
+        }
+        if o.enabled: VerticalLayout {
+            spacing: 10px;
+            SectionTitle { text: @tr("Resolution"); font-size: Theme.font-m; }
+            Chips { items: o.resolutions; current: o.resolution; selected(r) => { root.set-resolution(i, r); } }
+            SectionTitle { text: @tr("Refresh rate"); font-size: Theme.font-m; }
+            Chips { items: o.rates; current: o.rate; chip-width: 96px; selected(r) => { root.set-rate(i, r); } }
+            SectionTitle { text: @tr("Scale"); font-size: Theme.font-m; }
+            Chips { items: ["100%", "125%", "150%", "175%", "200%"]; current: o.scale; chip-width: 84px; selected(r) => { root.set-scale(i, r); } }
+            SectionTitle { text: @tr("Orientation"); font-size: Theme.font-m; }
+            Chips {
+                items: [@tr("Landscape"), @tr("Portrait"), @tr("Landscape (flipped)"), @tr("Portrait (flipped)")];
+                current: o.transform;
+                chip-width: 210px;
+                selected(t) => { root.set-transform(i, t); }
+            }
+            if root.outputs.length > 1 && !o.primary: HorizontalLayout {
+                alignment: start;
+                Button { text: @tr("Make primary"); clicked => { root.set-primary(i); } }
+            }
+        }
+    }
+    if root.message != "": Caption { text: root.message; }
+}
+
+component UsersPage inherits VerticalLayout {
+    in-out property <string> user-name;
+    in-out property <string> hostname;
+    in property <bool> has-password;
+    in-out property <bool> auto-login;
+    in-out property <int> lock-after;
+    in-out property <int> screen-off;
+    in-out property <string> old-password;
+    in-out property <string> new-password;
+    in-out property <string> new-password2;
+    in property <int> password-status; // 0 none, 1 changed, 2 wrong old, 3 too short, 4 mismatch, 5 removed, 6 error
+    in property <string> status-detail;
+    callback save-names();
+    callback change-password();
+    callback changed();
+    spacing: Theme.gap-l;
+    alignment: start;
+    PageHeader { title: @tr("Users"); subtitle: @tr("Your account, password and sign-in"); }
+    Card {
+        HorizontalLayout {
+            spacing: 16px;
+            Rectangle {
+                width: 64px;
+                height: 64px;
+                border-radius: 32px;
+                background: @linear-gradient(135deg, Theme.accent 0%, #6366F1 100%);
+                Image { source: Icons.user; width: 30px; height: 30px; colorize: #FFFFFF; }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Text { text: root.user-name; color: Theme.text; font-size: Theme.font-xl; font-weight: 700; }
+                Caption { text: @tr("Administrator"); }
+            }
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            VerticalLayout {
+                spacing: 4px;
+                Caption { text: @tr("Name"); }
+                SearchField { text <=> root.user-name; accepted => { root.save-names(); } }
+            }
+            VerticalLayout {
+                spacing: 4px;
+                Caption { text: @tr("Computer name"); }
+                SearchField { text <=> root.hostname; accepted => { root.save-names(); } }
+            }
+            VerticalLayout {
+                alignment: end;
+                width: 140px;
+                Button { text: @tr("Save"); clicked => { root.save-names(); } }
+            }
+        }
+    }
+    Card {
+        SectionTitle { text: root.has-password ? @tr("Change password") : @tr("Set a password"); }
+        Caption { text: @tr("The password protects the lock screen, the console and remote sign-in (SSH)."); }
+        HorizontalLayout {
+            spacing: 12px;
+            if root.has-password: VerticalLayout {
+                spacing: 4px;
+                Caption { text: @tr("Current password"); }
+                SearchField { password: true; text <=> root.old-password; }
+            }
+            VerticalLayout {
+                spacing: 4px;
+                Caption { text: @tr("New password"); }
+                SearchField { password: true; text <=> root.new-password; }
+            }
+            VerticalLayout {
+                spacing: 4px;
+                Caption { text: @tr("Repeat"); }
+                SearchField { password: true; text <=> root.new-password2; accepted => { root.change-password(); } }
+            }
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            Text {
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                wrap: word-wrap;
+                text: root.password-status == 1 ? @tr("Password changed.")
+                    : root.password-status == 2 ? @tr("The current password is wrong.")
+                    : root.password-status == 3 ? @tr("The password must have at least 4 characters.")
+                    : root.password-status == 4 ? @tr("The passwords do not match.")
+                    : root.password-status == 5 ? @tr("Password removed. Anyone can unlock this computer.")
+                    : root.password-status == 6 ? @tr("Could not save the password: {}", root.status-detail)
+                    : @tr("Leave the new password empty to remove it.");
+                color: root.password-status == 1 || root.password-status == 5 ? Theme.ok : root.password-status >= 2 ? Theme.danger : Theme.text-dim;
+            }
+            Button { text: @tr("Apply"); kind: ButtonKind.primary; clicked => { root.change-password(); } }
+        }
+    }
+    Card {
+        SectionTitle { text: @tr("Sign-in and lock"); }
+        ListRow {
+            title: @tr("Sign in automatically");
+            subtitle: @tr("Skip the lock screen when the computer starts");
+            Toggle { checked <=> root.auto-login; toggled => { root.changed(); } }
+        }
+        ListRow { title: @tr("Lock the screen after"); }
+        Chips {
+            items: [@tr("1 min"), @tr("5 min"), @tr("10 min"), @tr("30 min"), @tr("Never")];
+            current <=> root.lock-after;
+            chip-width: 96px;
+            selected => { root.changed(); }
+        }
+        ListRow { title: @tr("Turn the screen off after"); }
+        Chips {
+            items: [@tr("1 min"), @tr("5 min"), @tr("10 min"), @tr("30 min"), @tr("Never")];
+            current <=> root.screen-off;
+            chip-width: 96px;
+            selected => { root.changed(); }
+        }
+    }
+}
+
+component UpdatesPage inherits VerticalLayout {
+    in property <string> version;
+    in property <int> state; // 0 idle, 1 checking, 2 up to date, 3 available, 4 downloading, 5 staged, 6 error, 7 live system
+    in property <string> available-version;
+    in property <string> notes;
+    in property <string> detail;
+    in property <bool> can-rollback;
+    in property <bool> rollback-queued;
+    callback check();
+    callback download();
+    callback restart();
+    callback cancel-pending();
+    callback rollback();
+    spacing: Theme.gap-l;
+    alignment: start;
+    PageHeader { title: @tr("Updates"); subtitle: @tr("WiLi OS updates as a whole: the system image is replaced on restart, your files stay."); }
+    Card {
+        HorizontalLayout {
+            spacing: 16px;
+            Rectangle {
+                width: 56px;
+                height: 56px;
+                border-radius: 16px;
+                background: root.state == 3 || root.state == 5 ? Theme.accent : Theme.accent-soft;
+                Image { source: Icons.update; width: 28px; height: 28px; colorize: root.state == 3 || root.state == 5 ? Theme.text-on-accent : Theme.accent; }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                spacing: 2px;
+                Text {
+                    text: root.state == 1 ? @tr("Checking for updates…")
+                        : root.state == 2 ? @tr("WiLi OS is up to date")
+                        : root.state == 3 ? @tr("WiLi OS {} is available", root.available-version)
+                        : root.state == 4 ? @tr("Downloading WiLi OS {}…", root.available-version)
+                        : root.state == 5 ? @tr("Restart to finish the update")
+                        : root.state == 6 ? @tr("Could not check for updates")
+                        : root.state == 7 ? @tr("Updates work on the installed system")
+                        : @tr("Check for updates");
+                    color: Theme.text;
+                    font-size: Theme.font-l;
+                    font-weight: 700;
+                }
+                Caption {
+                    text: root.state == 6 ? root.detail : @tr("Installed version: {}", root.version);
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                if root.state == 0 || root.state == 2 || root.state == 6: Button { text: @tr("Check now"); clicked => { root.check(); } }
+                if root.state == 3: Button { text: @tr("Download and install"); kind: ButtonKind.primary; clicked => { root.download(); } }
+                if root.state == 5: Button { text: @tr("Restart now"); kind: ButtonKind.primary; clicked => { root.restart(); } }
+                if root.state == 1 || root.state == 4: Spinner { }
+            }
+        }
+        if root.state == 3 && root.notes != "": Rectangle {
+            border-radius: Theme.radius-m;
+            background: Theme.surface-2;
+            VerticalLayout {
+                padding: 12px;
+                Caption { text: root.notes; }
+            }
+        }
+        if root.state == 5: HorizontalLayout {
+            alignment: start;
+            Button { text: @tr("Cancel the update"); kind: ButtonKind.flat; clicked => { root.cancel-pending(); } }
+        }
+    }
+    if root.can-rollback: Card {
+        ListRow {
+            icon: Icons.restart;
+            title: root.rollback-queued ? @tr("The previous version will start after restart") : @tr("Return to the previous version");
+            subtitle: @tr("If something broke after the last update.");
+            if !root.rollback-queued: Button { text: @tr("Roll back"); clicked => { root.rollback(); } }
+        }
+    }
+}
+
+component FirewallPage inherits VerticalLayout {
+    in property <bool> enabled;
+    in property <string> profile;
+    in property <int> rules;
+    callback open-app();
+    spacing: Theme.gap-l;
+    alignment: start;
+    PageHeader { title: @tr("Firewall"); subtitle: @tr("Protects this computer from unwanted network connections"); }
+    Card {
+        ListRow {
+            icon: Icons.shield;
+            title: root.enabled ? @tr("Protection is on") : @tr("Protection is off");
+            subtitle: root.enabled ? @tr("Profile: {}. Rules: {}.", root.profile == "public" ? @tr("Public network") : root.profile == "strict" ? @tr("Strict") : @tr("Home network"), root.rules) : @tr("All incoming connections are allowed.");
+            Button { text: @tr("Open Firewall"); kind: ButtonKind.primary; clicked => { root.open-app(); } }
+        }
+    }
+}
+
 export component SettingsWindow inherits Window {
     title: @tr("Settings");
     preferred-width: 1080px;
@@ -728,7 +1064,7 @@ export component SettingsWindow inherits Window {
 
     in-out property <bool> dark <=> Theme.dark;
     in-out property <color> accent-color <=> Theme.accent;
-    in-out property <int> section: 0;
+    in-out property <int> section: 9;
     in-out property <string> search;
 
     // Appearance
@@ -810,21 +1146,71 @@ export component SettingsWindow inherits Window {
     callback kb-reset();
     // About
     in property <AboutInfo> about;
+    // Display
+    in property <[OutputItem]> outputs;
+    in property <bool> display-available;
+    in property <int> display-confirm;
+    in property <string> display-message;
+    callback display-resolution(int, int);
+    callback display-rate(int, int);
+    callback display-scale(int, int);
+    callback display-transform(int, int);
+    callback display-enabled(int, bool);
+    callback display-primary(int);
+    callback display-keep();
+    callback display-revert();
+    // Users
+    in-out property <string> user-name;
+    in-out property <string> hostname;
+    in property <bool> has-password;
+    in-out property <bool> auto-login;
+    in-out property <int> lock-after;
+    in-out property <int> screen-off;
+    in-out property <string> old-password;
+    in-out property <string> new-password;
+    in-out property <string> new-password2;
+    in property <int> password-status;
+    in property <string> password-detail;
+    callback save-names();
+    callback change-password();
+    // Updates
+    in property <string> os-version;
+    in property <int> update-state;
+    in property <string> update-version;
+    in property <string> update-notes;
+    in property <string> update-detail;
+    in property <bool> can-rollback;
+    in property <bool> rollback-queued;
+    callback update-check();
+    callback update-download();
+    callback update-restart();
+    callback update-cancel();
+    callback update-rollback();
+    // Firewall
+    in property <bool> fw-enabled;
+    in property <string> fw-profile;
+    in property <int> fw-rules;
+    callback open-firewall();
 
     callback changed();
     callback language-changed(int);
     pure callback matches(string, string) -> bool;
 
-    private property <[{icon: image, title: string}]> sections: [
-        { icon: Icons.palette, title: @tr("Appearance") },
-        { icon: Icons.desktop, title: @tr("Desktop and dock") },
-        { icon: Icons.globe, title: @tr("Language and region") },
-        { icon: Icons.keyboard, title: @tr("Keyboard") },
-        { icon: Icons.wifi, title: @tr("Network") },
-        { icon: Icons.bluetooth, title: @tr("Bluetooth") },
-        { icon: Icons.volume, title: @tr("Sound and power") },
-        { icon: Icons.remote, title: @tr("Remote access") },
-        { icon: Icons.info, title: @tr("About") },
+    // Sidebar order; `page` is the stable page index used by the code.
+    private property <[{icon: image, title: string, page: int}]> sections: [
+        { icon: Icons.monitor, title: @tr("Display"), page: 9 },
+        { icon: Icons.palette, title: @tr("Appearance"), page: 0 },
+        { icon: Icons.desktop, title: @tr("Desktop and dock"), page: 1 },
+        { icon: Icons.wifi, title: @tr("Network"), page: 4 },
+        { icon: Icons.bluetooth, title: @tr("Bluetooth"), page: 5 },
+        { icon: Icons.volume, title: @tr("Sound and power"), page: 6 },
+        { icon: Icons.keyboard, title: @tr("Keyboard"), page: 3 },
+        { icon: Icons.globe, title: @tr("Language and region"), page: 2 },
+        { icon: Icons.user, title: @tr("Users"), page: 10 },
+        { icon: Icons.remote, title: @tr("Remote access"), page: 7 },
+        { icon: Icons.shield, title: @tr("Firewall"), page: 12 },
+        { icon: Icons.update, title: @tr("Updates"), page: 11 },
+        { icon: Icons.info, title: @tr("About"), page: 8 },
     ];
 
     HorizontalLayout {
@@ -845,8 +1231,8 @@ export component SettingsWindow inherits Window {
                     height: self.visible ? 38px : 0px;
                     icon: s.icon;
                     title: s.title;
-                    selected: root.section == i;
-                    clicked => { root.section = i; }
+                    selected: root.section == s.page;
+                    clicked => { root.section = s.page; }
                 }
             }
         }
@@ -949,6 +1335,56 @@ export component SettingsWindow inherits Window {
                         apply => { root.remote-apply(); }
                     }
                     if root.section == 8: AboutPage { info: root.about; }
+                    if root.section == 9: DisplayPage {
+                        outputs: root.outputs;
+                        available: root.display-available;
+                        confirm-seconds: root.display-confirm;
+                        message: root.display-message;
+                        set-resolution(o, v) => { root.display-resolution(o, v); }
+                        set-rate(o, v) => { root.display-rate(o, v); }
+                        set-scale(o, v) => { root.display-scale(o, v); }
+                        set-transform(o, v) => { root.display-transform(o, v); }
+                        set-enabled(o, v) => { root.display-enabled(o, v); }
+                        set-primary(o) => { root.display-primary(o); }
+                        keep => { root.display-keep(); }
+                        revert => { root.display-revert(); }
+                    }
+                    if root.section == 10: UsersPage {
+                        user-name <=> root.user-name;
+                        hostname <=> root.hostname;
+                        has-password: root.has-password;
+                        auto-login <=> root.auto-login;
+                        lock-after <=> root.lock-after;
+                        screen-off <=> root.screen-off;
+                        old-password <=> root.old-password;
+                        new-password <=> root.new-password;
+                        new-password2 <=> root.new-password2;
+                        password-status: root.password-status;
+                        status-detail: root.password-detail;
+                        save-names => { root.save-names(); }
+                        change-password => { root.change-password(); }
+                        changed => { root.changed(); }
+                    }
+                    if root.section == 11: UpdatesPage {
+                        version: root.os-version;
+                        state: root.update-state;
+                        available-version: root.update-version;
+                        notes: root.update-notes;
+                        detail: root.update-detail;
+                        can-rollback: root.can-rollback;
+                        rollback-queued: root.rollback-queued;
+                        check => { root.update-check(); }
+                        download => { root.update-download(); }
+                        restart => { root.update-restart(); }
+                        cancel-pending => { root.update-cancel(); }
+                        rollback => { root.update-rollback(); }
+                    }
+                    if root.section == 12: FirewallPage {
+                        enabled: root.fw-enabled;
+                        profile: root.fw-profile;
+                        rules: root.fw-rules;
+                        open-app => { root.open-firewall(); }
+                    }
                 }
             }
         }

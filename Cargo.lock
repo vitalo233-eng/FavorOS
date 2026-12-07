@@ -7168,12 +7168,16 @@ name = "wili-settings"
 version = "0.1.0"
 dependencies = [
  "image",
+ "serde",
+ "serde_json",
  "slint",
  "slint-build",
  "wili-config",
  "wili-input",
+ "wili-install",
  "wili-sys",
  "wili-ui",
+ "winos-firewall",
 ]
 
 [[package]]

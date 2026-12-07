@@ -29,7 +29,7 @@ pub fn wire(ui: &SettingsWindow) {
         ui.set_battery(b.percent as i32);
         ui.set_charging(b.charging);
     }
-    ui.on_volume_changed(|v| hardware::set_pipewire_volume(v));
+    ui.on_volume_changed(hardware::set_pipewire_volume);
     ui.on_mute_changed(|_| hardware::toggle_pipewire_mute());
     ui.on_brightness_changed(move |v| {
         hardware::write_backlight(backlight.as_deref(), v);

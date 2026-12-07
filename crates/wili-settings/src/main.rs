@@ -6,6 +6,9 @@ mod about;
 mod net;
 mod system;
 mod keyboard;
+mod account;
+mod display;
+mod updates;
 
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
@@ -120,6 +123,15 @@ fn store_from(ui: &SettingsWindow, s: &mut Settings) {
     s.panel.show_battery_percent = ui.get_battery_percent();
     s.locale.language = wili_ui::LANGUAGES[ui.get_language().clamp(0, 2) as usize].0.to_string();
     s.locale.timezone = TIMEZONES[ui.get_timezone().clamp(0, TIMEZONES.len() as i32 - 1) as usize].0.to_string();
+    account::store(ui, s);
+}
+
+/// Firewall summary for its page; the full editor is the separate «Firewall» app.
+fn load_firewall(ui: &SettingsWindow, root: &std::path::Path) {
+    let cfg = winos_firewall::FirewallConfig::load(root);
+    ui.set_fw_enabled(cfg.enabled);
+    ui.set_fw_profile(cfg.profile.as_key().into());
+    ui.set_fw_rules(cfg.rules.iter().filter(|r| r.enabled).count() as i32);
 }
 
 fn build_ui(settings: &Settings) -> Result<SettingsWindow, slint::PlatformError> {
@@ -162,6 +174,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     net::wire(&ui);
     system::wire(&ui);
     keyboard::wire(&ui, &root);
+    account::load(&ui, &root, &settings.borrow());
+    account::wire(&ui, &root);
+    display::wire(&ui);
+    updates::wire(&ui, &root);
+    load_firewall(&ui, &root);
+    ui.on_open_firewall(|| {
+        let _ = std::process::Command::new("wili-firewall").spawn();
+    });
     ui.on_language_changed(|i| {
         let code = wili_ui::LANGUAGES[i.clamp(0, 2) as usize].0;
         wili_ui::apply_language(code);
@@ -197,9 +217,18 @@ mod shots {
         net::demo_data(&ui);
         system::demo_data(&ui);
         keyboard::wire(&ui, std::path::Path::new("/nonexistent"));
+        display::demo_data(&ui);
+        updates::demo_data(&ui);
+        account::load(&ui, std::path::Path::new("/nonexistent"), &settings);
+        ui.set_user_name("Alex".into());
+        ui.set_hostname("WiLi-PC".into());
+        ui.set_has_password(true);
+        ui.set_fw_enabled(true);
+        ui.set_fw_profile("home".into());
+        ui.set_fw_rules(2);
         for (lang, _) in wili_ui::LANGUAGES {
             wili_ui::apply_language(lang);
-            for section in 0..9 {
+            for section in 0..13 {
                 for dark in [true, false] {
                     ui.set_section(section);
                     ui.set_dark(dark);

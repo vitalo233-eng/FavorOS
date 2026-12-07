@@ -162,7 +162,7 @@ pub fn assess_storage(disks: &[PhysicalDisk], level: RaidLevel) -> RaidAssessmen
         RaidLevel::Raid5 if n < 3 => {
             Some(format!("Для RAID 5 нужно минимум 3 диска (выбрано: {n})."))
         }
-        RaidLevel::Raid10 if n < 4 || n % 2 != 0 => Some(format!(
+        RaidLevel::Raid10 if n < 4 || !n.is_multiple_of(2) => Some(format!(
             "Для RAID 10 нужно чётное число дисков от 4 (4, 6, 8; выбрано: {n})."
         )),
         _ => None,

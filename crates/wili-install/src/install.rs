@@ -45,7 +45,7 @@ pub fn execute_real_install(
 
     let (target_vol, esp_targets, raid_uuid): (String, Vec<EspTarget>, Option<String>) =
         if let Some(ref m) = plan.manual {
-            release_disks(&[m.disk.dev_path.clone()]);
+            release_disks(std::slice::from_ref(&m.disk.dev_path));
             let (sys, esp) = {
                 let mut mlog = |pct: f32, msg: String| log(pct, msg, &mut on_step);
                 manual::apply(
@@ -128,7 +128,7 @@ pub fn execute_real_install(
             let arg_refs: Vec<&str> = md_args.iter().map(|s| s.as_str()).collect();
             run_cmd("mdadm", &arg_refs)?;
             let _ = Command::new("/bin/mdev").arg("-s").status();
-            wait_for_paths(&[target_vol.clone()], 50)?;
+            wait_for_paths(std::slice::from_ref(&target_vol), 50)?;
 
             if let Ok(out) = Command::new("mdadm").args(["--detail", "--brief", &target_vol]).output() {
                 let line = String::from_utf8_lossy(&out.stdout).trim().to_string();

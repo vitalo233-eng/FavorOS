@@ -31,7 +31,7 @@
 4. **IPC** (сокет из 02, + `wili-ctl`): `outputs` (JSON: имя, производитель/модель, режимы
    со списком частот, текущий режим, масштаб, transform, vrr_capable, физический размер мм),
    `output <name> mode <w>x<h>@<hz>`, `output <name> scale <f>`, `output <name> transform <t>`,
-   `output <name> enable|disable`, `output <name> position <x>,<y>`. Команда сразу
+   `output <name> enable|disable`, `output <name> primary`, `output <name> position <x>,<y>`. Команда сразу
    применяет и сохраняет в `wili.toml`. Для Settings нужен «пробный режим»: `output ... mode
    ... --try 15` — через 15 с откат, если не пришло `output-confirm`.
 5. **Клавиатура**: раскладки/варианты/опции xkb из `wili_input::InputConfig` (файл

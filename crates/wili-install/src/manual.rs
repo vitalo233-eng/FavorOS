@@ -475,7 +475,7 @@ pub fn detect_fs(dev: &str) -> (String, String) {
     if &head[54..59] == b"FAT16" || &head[54..59] == b"FAT12" {
         return ("FAT16".into(), clean_label(&head[43..54]));
     }
-    if &head[4096..4100] == [0xfc, 0x4e, 0x2b, 0xa9] {
+    if head[4096..4100] == [0xfc, 0x4e, 0x2b, 0xa9] {
         return ("RAID".into(), String::new());
     }
     if let Some(sw) = read_at(&mut f, 4086, 10) {
