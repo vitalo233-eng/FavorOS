@@ -114,6 +114,17 @@ pub fn configure_input_device(device: &mut input::Device, cfg: &PointerConfig) {
         }
     }
 
+    if device.config_left_handed_is_available() {
+        if let Err(err) = device.config_left_handed_set(cfg.left_handed) {
+            warn!(device = %name, ?err, "Failed to set left-handed mode");
+        }
+    }
+    if !is_touchpad && device.config_middle_emulation_is_available() {
+        if let Err(err) = device.config_middle_emulation_set_enabled(cfg.middle_click_emulation) {
+            warn!(device = %name, ?err, "Failed to set middle-click emulation");
+        }
+    }
+
     if device.config_scroll_has_natural_scroll() {
         if let Err(err) = device.config_scroll_set_natural_scroll_enabled(natural_scroll) {
             warn!(device = %name, natural_scroll, ?err, "Failed to set natural scrolling");

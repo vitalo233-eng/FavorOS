@@ -14,6 +14,10 @@ pub struct InputConfig {
     pub switch: String,
     /// Caps Lock behaviour: `caps` (normal), `ctrl` (extra Ctrl), `none`.
     pub caps: String,
+    /// Compose key for special characters: `none`, `ralt`, `rwin`, `menu`, `rctrl`, `caps`.
+    pub compose: String,
+    /// Swap Alt and Super (Win) keys.
+    pub swap_alt_win: bool,
 }
 
 impl Default for InputConfig {
@@ -23,6 +27,8 @@ impl Default for InputConfig {
             variants: vec![String::new(), String::new()],
             switch: "alt_shift".into(),
             caps: "caps".into(),
+            compose: "none".into(),
+            swap_alt_win: false,
         }
     }
 }
@@ -63,6 +69,8 @@ impl InputConfig {
                 }
                 "switch" => cfg.switch = v,
                 "caps" => cfg.caps = v,
+                "compose" => cfg.compose = v,
+                "swap_alt_win" => cfg.swap_alt_win = v == "true",
                 _ => {}
             }
         }
@@ -78,11 +86,13 @@ impl InputConfig {
 
     pub fn serialize(&self) -> String {
         format!(
-            "# WiLi OS keyboard settings\nlayouts = {}\nvariants = {}\nswitch = {}\ncaps = {}\n",
+            "# WiLi OS keyboard settings\nlayouts = {}\nvariants = {}\nswitch = {}\ncaps = {}\ncompose = {}\nswap_alt_win = {}\n",
             self.layouts.join(","),
             self.variants.join(","),
             self.switch,
-            self.caps
+            self.caps,
+            self.compose,
+            self.swap_alt_win
         )
     }
 
@@ -101,6 +111,17 @@ impl InputConfig {
             "none" if self.switch != "caps" => opts.push("caps:none"),
             _ => {}
         }
+        match self.compose.as_str() {
+            "ralt" => opts.push("compose:ralt"),
+            "rwin" => opts.push("compose:rwin"),
+            "menu" => opts.push("compose:menu"),
+            "rctrl" => opts.push("compose:rctrl"),
+            "caps" if self.switch != "caps" && self.caps == "caps" => opts.push("compose:caps"),
+            _ => {}
+        }
+        if self.swap_alt_win {
+            opts.push("altwin:swap_alt_win");
+        }
         opts.push("grp_led:caps");
         opts.join(",")
     }
@@ -117,9 +138,14 @@ mod tests {
             variants: vec![String::new(), String::new(), "nodeadkeys".into()],
             switch: "win_space".into(),
             caps: "ctrl".into(),
+            ..Default::default()
         };
         assert_eq!(InputConfig::parse(&cfg.serialize()), cfg);
         assert!(cfg.xkb_options().contains("grp:win_space_toggle"));
         assert!(cfg.xkb_options().contains("ctrl:nocaps"));
+        let c2 = InputConfig { compose: "ralt".into(), swap_alt_win: true, ..Default::default() };
+        let o = c2.xkb_options();
+        assert!(o.contains("compose:ralt") && o.contains("altwin:swap_alt_win"));
+        assert_eq!(InputConfig::parse(&c2.serialize()), c2);
     }
 }

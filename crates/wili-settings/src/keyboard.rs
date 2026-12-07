@@ -11,6 +11,7 @@ use wili_input::{shortcuts, Combo, InputConfig, Shortcuts};
 
 const SWITCH: [&str; 4] = ["alt_shift", "ctrl_shift", "win_space", "caps"];
 const CAPS: [&str; 3] = ["caps", "ctrl", "none"];
+const COMPOSE: [&str; 6] = ["none", "ralt", "rwin", "menu", "rctrl", "caps"];
 
 thread_local! {
     static CATALOG: Vec<Layout> = xkbcat::catalog();
@@ -136,6 +137,8 @@ fn refresh(ui: &SettingsWindow, cfg: &InputConfig, sc: &Shortcuts) {
     ui.set_kb_layouts(ModelRc::new(VecModel::from(layouts)));
     ui.set_kb_switch(SWITCH.iter().position(|m| *m == cfg.switch).unwrap_or(0) as i32);
     ui.set_kb_caps(CAPS.iter().position(|m| *m == cfg.caps).unwrap_or(0) as i32);
+    ui.set_kb_compose(COMPOSE.iter().position(|m| *m == cfg.compose).unwrap_or(0) as i32);
+    ui.set_kb_swap_alt_win(cfg.swap_alt_win);
     let items: Vec<ShortcutItem> = sc
         .binds
         .iter()
@@ -281,6 +284,8 @@ pub fn wire(ui: &SettingsWindow, root: &Path) {
     ui.on_kb_modes_changed(make(Box::new(|ui, cfg, _| {
         cfg.switch = SWITCH[ui.get_kb_switch().clamp(0, 3) as usize].to_string();
         cfg.caps = CAPS[ui.get_kb_caps().clamp(0, 2) as usize].to_string();
+        cfg.compose = COMPOSE[ui.get_kb_compose().clamp(0, 5) as usize].to_string();
+        cfg.swap_alt_win = ui.get_kb_swap_alt_win();
     })));
     ui.on_kb_reset(make(Box::new(|_, _, sc| *sc = Shortcuts::default())));
     {

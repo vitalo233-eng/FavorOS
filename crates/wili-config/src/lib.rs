@@ -550,6 +550,16 @@ pub struct Pointer {
     pub touchpad_gestures: bool,
     /// Finger count(s) accepted for touchpad swipe gestures (`three`, `four`, or `both`).
     pub gesture_fingers: GestureFingers,
+    /// Primary button on the right (left-handed mouse).
+    pub left_handed: bool,
+    /// Pressing left+right together acts as the middle button.
+    pub middle_click_emulation: bool,
+    /// Scroll distance multiplier for mouse wheels (0.25..=4.0).
+    pub mouse_scroll_speed: f64,
+    /// Scroll distance multiplier for touchpads (0.25..=4.0).
+    pub touchpad_scroll_speed: f64,
+    /// Pointer (cursor) size in logical pixels: 24, 32, 48 or 64.
+    pub cursor_size: u32,
 }
 
 impl Default for Pointer {
@@ -567,6 +577,11 @@ impl Default for Pointer {
             click_method: ClickMethod::Clickfinger,
             touchpad_gestures: true,
             gesture_fingers: GestureFingers::Both,
+            left_handed: false,
+            middle_click_emulation: false,
+            mouse_scroll_speed: 1.0,
+            touchpad_scroll_speed: 1.0,
+            cursor_size: 24,
         }
     }
 }

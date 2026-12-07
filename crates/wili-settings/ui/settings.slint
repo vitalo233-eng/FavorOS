@@ -1468,7 +1468,15 @@ component PointerPage inherits VerticalLayout {
     in-out property <int> click-method;
     in-out property <float> mouse-speed;
     in-out property <bool> mouse-natural-scroll;
+    in-out property <bool> mouse-accel: true;
+    in-out property <bool> touchpad-accel: true;
+    in-out property <bool> left-handed;
+    in-out property <bool> middle-emulation;
+    in-out property <float> mouse-scroll: 1.0;
+    in-out property <float> touchpad-scroll: 1.0;
+    in-out property <int> cursor-size: 0;
     callback changed();
+    property <int> test-clicks;
 
     spacing: Theme.gap-l;
     alignment: start;
@@ -1486,6 +1494,21 @@ component PointerPage inherits VerticalLayout {
             maximum: 1.0;
             value <=> root.touchpad-speed;
             value-label: round((root.touchpad-speed + 1.0) * 50) + "%";
+            slider-width: 210px;
+            changed => { root.changed(); }
+        }
+        SwitchRow {
+            title: @tr("Pointer acceleration");
+            subtitle: @tr("Fast finger movements move the pointer further");
+            checked <=> root.touchpad-accel;
+            toggled => { root.changed(); }
+        }
+        SliderRow {
+            title: @tr("Scrolling speed");
+            minimum: 0.25;
+            maximum: 3.0;
+            value <=> root.touchpad-scroll;
+            value-label: round(root.touchpad-scroll * 100) + "%";
             slider-width: 210px;
             changed => { root.changed(); }
         }
@@ -1543,10 +1566,76 @@ component PointerPage inherits VerticalLayout {
             changed => { root.changed(); }
         }
         SwitchRow {
+            title: @tr("Pointer acceleration");
+            subtitle: @tr("Off: the pointer moves exactly with the mouse — better for games and precise work");
+            checked <=> root.mouse-accel;
+            toggled => { root.changed(); }
+        }
+        SliderRow {
+            title: @tr("Scrolling speed");
+            minimum: 0.25;
+            maximum: 3.0;
+            value <=> root.mouse-scroll;
+            value-label: round(root.mouse-scroll * 100) + "%";
+            slider-width: 210px;
+            changed => { root.changed(); }
+        }
+        SwitchRow {
             title: @tr("Natural scrolling");
             checked <=> root.mouse-natural-scroll;
+            toggled => { root.changed(); }
+        }
+        Row {
+            title: @tr("Primary button");
+            subtitle: @tr("For left-handed use, choose the right button");
+            Segmented {
+                width: 200px;
+                items: [@tr("Left"), @tr("Right")];
+                current: root.left-handed ? 1 : 0;
+                selected(i) => { root.left-handed = i == 1; root.changed(); }
+            }
+        }
+        SwitchRow {
+            title: @tr("Middle click emulation");
+            subtitle: @tr("Press left and right buttons together for a middle click");
+            checked <=> root.middle-emulation;
             divider: false;
             toggled => { root.changed(); }
+        }
+    }
+
+    PreferencesGroup {
+        title: @tr("Pointer");
+        Row {
+            title: @tr("Pointer size");
+            Segmented {
+                width: 260px;
+                items: [@tr("Default"), @tr("Medium"), @tr("Large"), @tr("Huge")];
+                current <=> root.cursor-size;
+                selected => { root.changed(); }
+            }
+        }
+        // Try the settings: double-click / click counter (GNOME «Test settings»).
+        Rectangle {
+            height: 92px;
+            border-radius: Theme.radius-m;
+            background: tarea.pressed ? Theme.accent-soft : tarea.has-hover ? Theme.surface-hover : transparent;
+            animate background { duration: Theme.fast; }
+            VerticalLayout {
+                alignment: center;
+                spacing: 4px;
+                Text {
+                    horizontal-alignment: center;
+                    text: root.test-clicks == 0 ? @tr("Try it: click or double-click here, scroll over it")
+                        : root.test-clicks == 2 ? @tr("Double click!") : @tr("Single click");
+                    color: root.test-clicks == 2 ? Theme.accent : Theme.text-dim;
+                    font-weight: root.test-clicks == 2 ? 700 : 400;
+                }
+            }
+            tarea := TouchArea {
+                clicked => { root.test-clicks = 1; }
+                double-clicked => { root.test-clicks = 2; }
+            }
         }
     }
 }
@@ -1558,6 +1647,12 @@ component KeyboardPage inherits VerticalLayout {
     in property <[LayoutItem]> layouts;
     in-out property <int> switch-mode;
     in-out property <int> caps-mode;
+    in-out property <int> compose-mode;
+    in-out property <bool> swap-alt-win;
+    in-out property <float> repeat-delay: 250;
+    in-out property <float> repeat-rate: 25;
+    in-out property <bool> numlock;
+    callback typing-changed();
     in property <[ShortcutItem]> shortcuts;
     in-out property <string> recording;
     callback remove-layout(int);
@@ -1638,6 +1733,58 @@ component KeyboardPage inherits VerticalLayout {
             popup-width: 200px;
             divider: false;
             selected => { root.modes-changed(); }
+        }
+    }
+
+    PreferencesGroup {
+        title: @tr("Special characters");
+        description: @tr("The Compose key types characters like «, », —, €, ©, é: press it, then two keys (for example Compose < < = «).");
+        ComboRow {
+            title: @tr("Compose key");
+            items: [@tr("Off"), @tr("Right Alt"), @tr("Right Win"), @tr("Menu key"), @tr("Right Ctrl"), "Caps Lock"];
+            current <=> root.compose-mode;
+            popup-width: 220px;
+            selected => { root.modes-changed(); }
+        }
+        SwitchRow {
+            title: @tr("Swap Alt and Win");
+            subtitle: @tr("Useful for Mac keyboards");
+            checked <=> root.swap-alt-win;
+            divider: false;
+            toggled => { root.modes-changed(); }
+        }
+    }
+
+    PreferencesGroup {
+        title: @tr("Typing");
+        SliderRow {
+            title: @tr("Repeat delay");
+            subtitle: @tr("How long to hold a key before it repeats");
+            minimum: 150;
+            maximum: 1000;
+            value <=> root.repeat-delay;
+            value-label: round(root.repeat-delay) + " " + @tr("ms");
+            slider-width: 210px;
+            changed => { root.typing-changed(); }
+        }
+        SliderRow {
+            title: @tr("Repeat speed");
+            minimum: 5;
+            maximum: 60;
+            value <=> root.repeat-rate;
+            value-label: round(root.repeat-rate) + " " + @tr("per second");
+            slider-width: 210px;
+            changed => { root.typing-changed(); }
+        }
+        Row {
+            title: @tr("Try it");
+            SearchField { width: 240px; placeholder: @tr("Hold a key here…"); }
+        }
+        SwitchRow {
+            title: @tr("NumLock on at startup");
+            checked <=> root.numlock;
+            divider: false;
+            toggled => { root.typing-changed(); }
         }
     }
 
@@ -2229,6 +2376,11 @@ export component SettingsWindow inherits Window {
     callback kb-preview-choice(int);
     in-out property <int> kb-switch;
     in-out property <int> kb-caps;
+    in-out property <int> kb-compose;
+    in-out property <bool> kb-swap-alt-win;
+    in-out property <float> kb-repeat-delay: 250;
+    in-out property <float> kb-repeat-rate: 25;
+    in-out property <bool> kb-numlock;
     in property <[ShortcutItem]> kb-shortcuts;
     in-out property <string> kb-recording;
     callback kb-remove-layout(int);
@@ -2277,6 +2429,13 @@ export component SettingsWindow inherits Window {
     in-out property <bool> touchpad-gestures;
     in-out property <int> gesture-fingers;
     in-out property <int> click-method;
+    in-out property <bool> mouse-accel: true;
+    in-out property <bool> touchpad-accel: true;
+    in-out property <bool> left-handed;
+    in-out property <bool> middle-emulation;
+    in-out property <float> mouse-scroll: 1.0;
+    in-out property <float> touchpad-scroll: 1.0;
+    in-out property <int> cursor-size: 0;
     in-out property <float> mouse-speed;
     in-out property <bool> mouse-natural-scroll;
 
@@ -2413,6 +2572,12 @@ export component SettingsWindow inherits Window {
                         layouts: root.kb-layouts;
                         switch-mode <=> root.kb-switch;
                         caps-mode <=> root.kb-caps;
+                        compose-mode <=> root.kb-compose;
+                        swap-alt-win <=> root.kb-swap-alt-win;
+                        repeat-delay <=> root.kb-repeat-delay;
+                        repeat-rate <=> root.kb-repeat-rate;
+                        numlock <=> root.kb-numlock;
+                        typing-changed => { root.changed(); }
                         shortcuts: root.kb-shortcuts;
                         recording <=> root.kb-recording;
                         move-layout(i, d) => { root.kb-move(i, d); }
@@ -2561,6 +2726,13 @@ export component SettingsWindow inherits Window {
                         click-method <=> root.click-method;
                         mouse-speed <=> root.mouse-speed;
                         mouse-natural-scroll <=> root.mouse-natural-scroll;
+                        mouse-accel <=> root.mouse-accel;
+                        touchpad-accel <=> root.touchpad-accel;
+                        left-handed <=> root.left-handed;
+                        middle-emulation <=> root.middle-emulation;
+                        mouse-scroll <=> root.mouse-scroll;
+                        touchpad-scroll <=> root.touchpad-scroll;
+                        cursor-size <=> root.cursor-size;
                         changed => { root.changed(); }
                     }
                     if root.section == 15: NotificationsPage {

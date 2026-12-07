@@ -31,16 +31,29 @@ pub struct Cursor {
 }
 
 impl Cursor {
+    /// Changes the pointer size (Settings → Mouse); images reload lazily in the new size and
+    /// apps started afterwards inherit `XCURSOR_SIZE`.
+    pub fn set_size(&mut self, size: u32) {
+        let size = size.clamp(16, 128);
+        if size != self.size {
+            self.size = size;
+            self.cache.clear();
+            std::env::set_var("XCURSOR_SIZE", size.to_string());
+        }
+    }
+
     pub fn load() -> Cursor {
         let name = std::env::var("XCURSOR_THEME")
             .ok()
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| "Adwaita".into());
-        let size = std::env::var("XCURSOR_SIZE")
-            .ok()
-            .and_then(|s| s.parse().ok())
-            .filter(|&s| s > 0)
+        // Settings → Mouse → Pointer size wins over the environment.
+        let from_settings = wili_config::Settings::load(&wili_config::winos_root()).pointer.cursor_size;
+        let size = Some(from_settings)
+            .filter(|s| (16..=128).contains(s))
+            .or_else(|| std::env::var("XCURSOR_SIZE").ok().and_then(|s| s.parse().ok()).filter(|&s| s > 0))
             .unwrap_or(24);
+        std::env::set_var("XCURSOR_SIZE", size.to_string());
 
         let theme = CursorTheme::load(&name);
         let fallback_theme = CursorTheme::load("default");

@@ -1262,6 +1262,17 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         let horizontal_amount_discrete = evt.amount_v120(input::Axis::Horizontal);
         let vertical_amount_discrete = evt.amount_v120(input::Axis::Vertical);
 
+        // Scroll speed from Settings → Mouse and touchpad (wheels vs touchpads separately).
+        let factor = match evt.source() {
+            AxisSource::Finger | AxisSource::Continuous => self.wm.settings.pointer.touchpad_scroll_speed,
+            _ => self.wm.settings.pointer.mouse_scroll_speed,
+        }
+        .clamp(0.25, 4.0);
+        let horizontal_amount = horizontal_amount * factor;
+        let vertical_amount = vertical_amount * factor;
+        let horizontal_amount_discrete = horizontal_amount_discrete.map(|v| v * factor);
+        let vertical_amount_discrete = vertical_amount_discrete.map(|v| v * factor);
+
         let mut frame = AxisFrame::new(evt.time_msec()).source(evt.source());
         if horizontal_amount != 0.0 {
             frame = frame.relative_direction(Axis::Horizontal, evt.relative_direction(Axis::Horizontal));

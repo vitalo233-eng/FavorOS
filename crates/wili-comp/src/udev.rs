@@ -665,6 +665,7 @@ impl Backend for UdevData {
         for dev in &mut self.pointer_devices {
             input_devices::configure_input_device(dev, cfg);
         }
+        self.pointer_image.set_size(cfg.cursor_size);
     }
 }
 
