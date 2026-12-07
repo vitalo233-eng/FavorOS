@@ -137,6 +137,20 @@ fn load_firewall(ui: &SettingsWindow, root: &std::path::Path) {
     ui.set_fw_rules(cfg.rules.iter().filter(|r| r.enabled).count() as i32);
 }
 
+/// Applies the zone system-wide at once (winos-init does the same at boot).
+fn link_timezone(zone: &str) {
+    let file = std::path::Path::new("/usr/share/zoneinfo").join(zone);
+    if zone.contains("..") || !file.is_file() {
+        return;
+    }
+    if std::fs::read_link("/etc/localtime").ok().as_deref() == Some(file.as_path()) {
+        return;
+    }
+    let _ = std::fs::remove_file("/etc/localtime");
+    let _ = std::os::unix::fs::symlink(&file, "/etc/localtime");
+    let _ = std::fs::write("/etc/timezone", format!("{zone}\n"));
+}
+
 /// City names of `TIMEZONES` in ru/uk (same order).
 const ZONES_RU: [&str; 10] = ["Киев", "Варшава", "Берлин", "Лондон", "Москва", "Минск", "Алматы", "Тбилиси", "Нью-Йорк", "UTC"];
 const ZONES_UK: [&str; 10] = ["Київ", "Варшава", "Берлін", "Лондон", "Москва", "Мінськ", "Алмати", "Тбілісі", "Нью-Йорк", "UTC"];
@@ -193,6 +207,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut s = s2.borrow_mut();
         store_from(&ui, &mut s);
         ui.set_accent_color(wili_ui::accent_color(s.appearance.accent));
+        link_timezone(&s.locale.timezone);
         if let Err(e) = s.save(&root2) {
             eprintln!("wili-settings: cannot save settings: {e}");
         }
