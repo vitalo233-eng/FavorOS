@@ -223,8 +223,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let selected: Vec<bool> = (0..disks.len()).map(|i| Some(i) == first_usable).collect();
     let state = Rc::new(RefCell::new(State { disks, selected, raid: 0, manual: None, demo }));
 
-    wili_ui::apply_language("ru");
     let ui = Installer::new()?;
+    wili_ui::init_app("wili-install", "ru");
     let langs: Vec<SharedString> = wili_ui::LANGUAGES.iter().map(|(_, n)| (*n).into()).collect();
     ui.set_languages(ModelRc::new(VecModel::from(langs)));
     let zones: Vec<SharedString> = TIMEZONES.iter().map(|(_, n)| (*n).into()).collect();

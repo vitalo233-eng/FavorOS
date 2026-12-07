@@ -306,8 +306,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let root = wili_config::winos_root();
     let settings = wili_config::Settings::load(&root);
-    wili_ui::apply_language(&settings.locale.language);
     let ui = StoreWindow::new()?;
+    wili_ui::init_app("wili-store", &settings.locale.language);
     ui.set_dark(settings.appearance.dark);
     ui.set_accent_color(wili_ui::accent_color(settings.appearance.accent));
     ui.global::<Theme>().set_animations(settings.appearance.animations);

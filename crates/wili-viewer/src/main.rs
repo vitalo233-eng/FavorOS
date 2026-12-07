@@ -218,8 +218,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let root = wili_config::winos_root();
     let settings = wili_config::Settings::load(&root);
-    wili_ui::apply_language(&settings.locale.language);
     let ui = ViewerWindow::new()?;
+    wili_ui::init_app("wili-viewer", &settings.locale.language);
     ui.set_dark(settings.appearance.dark);
     let _st = setup(&ui, args.get(1).map(PathBuf::from));
     ui.run()?;

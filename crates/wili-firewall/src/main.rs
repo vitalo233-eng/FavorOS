@@ -331,12 +331,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let root = wili_config::winos_root();
     let settings = wili_config::Settings::load(&root);
-    wili_ui::apply_language(&settings.locale.language);
     let cfg = FirewallConfig::load(&root);
     let saved = if FirewallConfig::config_path(&root).exists() { cfg.to_toml() } else { String::new() };
     let state = Rc::new(RefCell::new(State { root, cfg, saved, runtime: probe_firewall_runtime() }));
 
     let ui = FirewallWindow::new()?;
+    wili_ui::init_app("wili-firewall", &settings.locale.language);
     ui.set_dark(settings.appearance.dark);
     ui.set_accent_color(wili_ui::accent_color(settings.appearance.accent));
     ui.global::<Theme>().set_animations(settings.appearance.animations);

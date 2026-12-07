@@ -135,8 +135,8 @@ fn load_firewall(ui: &SettingsWindow, root: &std::path::Path) {
 }
 
 fn build_ui(settings: &Settings) -> Result<SettingsWindow, slint::PlatformError> {
-    wili_ui::apply_language(&settings.locale.language);
     let ui = SettingsWindow::new()?;
+    wili_ui::init_app("wili-settings", &settings.locale.language);
     ui.set_wallpapers(wallpaper_model());
     let langs: Vec<SharedString> = wili_ui::LANGUAGES.iter().map(|(_, n)| (*n).into()).collect();
     ui.set_languages(ModelRc::new(VecModel::from(langs)));

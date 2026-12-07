@@ -21,6 +21,14 @@ pub fn apply_language(code: &str) {
     let _ = slint::select_bundled_translation(code);
 }
 
+/// Call right after creating the first window component (Slint's context exists only then)
+/// and before showing it: sets the Wayland app id (matches `<app_id>.desktop` for the dock)
+/// and the UI language.
+pub fn init_app(app_id: &str, language: &str) {
+    let _ = slint::set_xdg_app_id(app_id);
+    apply_language(language);
+}
+
 /// Accent colour for the Slint `Theme.accent` property.
 pub fn accent_color(accent: wili_config::Accent) -> slint::Color {
     let rgb = accent.rgb();
