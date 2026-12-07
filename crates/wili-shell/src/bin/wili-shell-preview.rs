@@ -12,9 +12,11 @@ use wili_config::{Accent, DockPosition};
 use wili_shell::dock::{dock_icon_rect, dock_resting_rect};
 use wili_shell::dock_preview::compute_dock_preview_layout;
 use wili_shell::overview::{arrange, Rect};
+use wili_shell::screenshot::arrange_picker_windows;
 use wili_shell::ui::{
     DayCell, DesktopItem, DockApp, DockPreviewItem, Greeting, Icons, LauncherApp, MenuItem, Notice,
-    OverviewWindow, ShellPreview, ShellState, SwitcherItem, Theme, WorkspaceThumb,
+    OverviewWindow, ScreenshotWindowItem, ShellPreview, ShellState, SwitcherItem, Theme,
+    WorkspaceThumb,
 };
 
 struct Offscreen(Rc<MinimalSoftwareWindow>);
@@ -43,6 +45,10 @@ fn default_accent_out_dir() -> PathBuf {
 
 fn default_dock_out_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/dock")
+}
+
+fn default_screenshot_out_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/screenshot")
 }
 
 /// Renders a crisp synthetic desktop window thumbnail (titlebar + sidebar/terminal/editor content)
@@ -365,6 +371,180 @@ fn render_dock_previews(out: &Path) -> Result<usize, Box<dyn std::error::Error>>
     Ok(written)
 }
 
+fn render_screenshot_previews(out: &Path) -> Result<usize, Box<dyn std::error::Error>> {
+    std::fs::create_dir_all(out)?;
+    wili_ui::apply_language("ru");
+
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(Offscreen(window.clone()))).map_err(|e| format!("{e}"))?;
+    let ui = ShellPreview::new()?;
+    populate_preview_ui(&ui);
+
+    let (w, h) = (1440u32, 900u32);
+    window.set_size(slint::PhysicalSize::new(w, h));
+    ui.show()?;
+
+    let repo_docs = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/wallpapers");
+    let wp_dark = Image::load_from_path(&repo_docs.join("aurora-desktop.png")).unwrap_or_default();
+    let wp_light = {
+        let mut img = image::RgbaImage::new(w, h);
+        for y in 0..h {
+            let ty = y as f32 / h as f32;
+            for x in 0..w {
+                let tx = x as f32 / w as f32;
+                let wave = ((tx * std::f32::consts::PI * 1.4 + ty * 1.8).sin() * 0.5 + 0.5) * 18.0;
+                let r = (218.0 + ty * 22.0 - tx * 14.0 + wave * 0.5).clamp(0.0, 255.0) as u8;
+                let g = (232.0 + ty * 14.0 - tx * 6.0 + wave * 0.4).clamp(0.0, 255.0) as u8;
+                let b = (250.0 - ty * 8.0 + tx * 4.0).clamp(0.0, 255.0) as u8;
+                img.put_pixel(x, y, image::Rgba([r, g, b, 255]));
+            }
+        }
+        let buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(img.as_raw(), w, h);
+        Image::from_rgba8(buf)
+    };
+
+    let icons = ui.global::<Icons>();
+    let mut written = 0usize;
+
+    for dark in [true, false] {
+        let theme = wili_shell::ShellTheme {
+            dark,
+            accent_rgb: wili_shell::accent_rgb(Accent::Ocean),
+            animations: false,
+        };
+        let _ = wili_shell::apply_theme_to_global(&ui.global::<Theme>(), theme);
+        ui.set_wallpaper(if dark { wp_dark.clone() } else { wp_light.clone() });
+        ui.set_light_wallpaper(!dark);
+        ui.set_overview_open(false);
+        ui.set_lock_open(false);
+        ui.set_power_open(false);
+        ui.set_control_open(false);
+        ui.set_calendar_open(false);
+        ui.set_menu_open(false);
+        ui.set_switcher_open(false);
+        ui.set_osd_open(false);
+        ui.set_banner_open(false);
+        ui.set_dock_preview_open(false);
+        ui.set_peek_demo(false);
+        ui.set_dock_position(0);
+
+        let st = ui.global::<ShellState>();
+        st.set_recording(false);
+        st.set_recording_time("00:00".into());
+
+        let suffix = if dark { "dark" } else { "light" };
+
+        // Populate window picker items.
+        let win_specs = [
+            ("Проводник — Документы", icons.get_folder(), 0x38BDF8u32, 0x2563EBu32, (1100.0f32, 720.0f32), 0u8),
+            ("Терминал — ~/winos", icons.get_terminal(), 0x334155, 0x0F172A, (960.0, 600.0), 1),
+            ("Параметры", icons.get_settings(), 0x94A3B8, 0x475569, (1040.0, 680.0), 2),
+        ];
+        let sizes: Vec<(f32, f32)> = win_specs.iter().map(|s| s.4).collect();
+        let rects = arrange_picker_windows(&sizes, w as f32, h as f32);
+        let shot_wins: Vec<ScreenshotWindowItem> = win_specs
+            .iter()
+            .zip(rects.iter())
+            .enumerate()
+            .map(|(idx, (spec, r))| ScreenshotWindowItem {
+                id: idx as i32,
+                title: spec.0.into(),
+                glyph: spec.1.clone(),
+                icon: Image::default(),
+                color_a: rgb(spec.2),
+                color_b: rgb(spec.3),
+                x: r.x,
+                y: r.y,
+                w: r.w,
+                h: r.h,
+                thumb: synth_window_thumb(
+                    r.w.round() as u32,
+                    r.h.round() as u32,
+                    dark || spec.5 == 1,
+                    spec.5,
+                ),
+            })
+            .collect();
+        ui.set_screenshot_windows(ModelRc::new(VecModel::from(shot_wins)));
+        ui.set_screenshot_selected_window(0);
+        ui.set_screenshot_sel_x(360.0);
+        ui.set_screenshot_sel_y(135.0);
+        ui.set_screenshot_sel_w(780.0);
+        ui.set_screenshot_sel_h(530.0);
+        ui.set_screenshot_size_label("975 × 663".into());
+        ui.set_screenshot_screen_label("eDP-1 · 1920 × 1200".into());
+
+        // 1. Region mode (Screenshot)
+        ui.set_screenshot_open(true);
+        ui.set_screenshot_mode(0);
+        ui.set_screenshot_kind(0);
+        ui.set_screenshot_show_pointer(false);
+        save_frame(&window, w, h, &out.join(format!("region-{suffix}.png")))?;
+        written += 1;
+
+        // 2. Screen mode (Screenshot)
+        ui.set_screenshot_mode(1);
+        ui.set_screenshot_kind(0);
+        ui.set_screenshot_show_pointer(true);
+        save_frame(&window, w, h, &out.join(format!("screen-{suffix}.png")))?;
+        written += 1;
+
+        // 3. Window mode (Screenshot)
+        ui.set_screenshot_mode(2);
+        ui.set_screenshot_kind(0);
+        ui.set_screenshot_show_pointer(false);
+        save_frame(&window, w, h, &out.join(format!("window-{suffix}.png")))?;
+        written += 1;
+
+        // 4. Record mode (Region + red record button)
+        ui.set_screenshot_mode(0);
+        ui.set_screenshot_kind(1);
+        ui.set_screenshot_show_pointer(true);
+        save_frame(&window, w, h, &out.join(format!("record-mode-{suffix}.png")))?;
+        written += 1;
+
+        // 5. Quick settings tiles (idle)
+        ui.set_screenshot_open(false);
+        ui.set_control_open(true);
+        st.set_recording(false);
+        save_frame(&window, w, h, &out.join(format!("quick-settings-{suffix}.png")))?;
+        written += 1;
+
+        // 6. Active recording indicator in top bar + Quick Settings ("Stop recording")
+        st.set_recording(true);
+        st.set_recording_time("00:42".into());
+        ui.set_control_open(true);
+        save_frame(&window, w, h, &out.join(format!("recording-panel-{suffix}.png")))?;
+        written += 1;
+
+        // 7. Post-screenshot notification banner with thumbnail & action buttons
+        st.set_recording(false);
+        ui.set_control_open(false);
+        let thumb_img = synth_window_thumb(192, 120, dark, 0);
+        let shot_notice = Notice {
+            app: "Снимок экрана".into(),
+            glyph: icons.get_camera(),
+            icon: thumb_img,
+            color_a: rgb(0x38BDF8),
+            color_b: rgb(0x6366F1),
+            title: "Снимок экрана сохранён".into(),
+            body: "Снимок экрана от 2026-12-07 20-15-03.png".into(),
+            time: "20:15".into(),
+        };
+        ui.set_notices(ModelRc::new(VecModel::from(vec![shot_notice])));
+        let actions: Vec<SharedString> = ["Открыть", "Показать в папке", "Копировать"]
+            .iter()
+            .map(|s| (*s).into())
+            .collect();
+        ui.set_banner_actions(ModelRc::new(VecModel::from(actions)));
+        ui.set_banner_open(true);
+        save_frame(&window, w, h, &out.join(format!("notification-{suffix}.png")))?;
+        written += 1;
+    }
+
+    Ok(written)
+}
+
 fn populate_preview_ui(ui: &ShellPreview) {
     ui.global::<Theme>().set_animations(false);
     let icons = ui.global::<Icons>();
@@ -617,6 +797,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         render_dock_previews(&out)?;
         return Ok(());
     }
+    if args.get(1).map(String::as_str) == Some("--screenshot-ui") {
+        let out = args
+            .get(2)
+            .map(PathBuf::from)
+            .unwrap_or_else(default_screenshot_out_dir);
+        render_screenshot_previews(&out)?;
+        return Ok(());
+    }
 
     let out = PathBuf::from(args.get(1).cloned().unwrap_or_else(|| ".".into()));
     let wp_dark = args.get(2).cloned().unwrap_or_default();
@@ -692,5 +880,14 @@ mod tests {
         let out = default_dock_out_dir();
         let written = render_dock_previews(&out).expect("render dock preview screenshots");
         assert_eq!(written, 10);
+    }
+
+    /// Generates Screenshot & Screen Recording UI previews (dark + light) into `docs/screenshot/`.
+    #[test]
+    #[ignore]
+    fn generate_docs_screenshot_previews() {
+        let out = default_screenshot_out_dir();
+        let written = render_screenshot_previews(&out).expect("render screenshot UI previews");
+        assert_eq!(written, 14);
     }
 }

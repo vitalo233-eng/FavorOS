@@ -181,6 +181,7 @@ pub enum ControlAction {
     ToggleTheme,
     ToggleAirplane,
     Screenshot,
+    ToggleRecord,
     SetVolume(f32),
     ToggleMute,
     SetBrightness(f32),
@@ -266,6 +267,7 @@ impl ControlCenterLayer {
         bind_cb!(on_theme_toggled, ControlAction::ToggleTheme);
         bind_cb!(on_airplane_toggled, ControlAction::ToggleAirplane);
         bind_cb!(on_screenshot, ControlAction::Screenshot);
+        bind_cb!(on_record_toggled, ControlAction::ToggleRecord);
         bind_cb!(on_mute_toggled, ControlAction::ToggleMute);
         bind_cb!(on_open_settings, ControlAction::OpenSettings);
         bind_cb!(on_lock, ControlAction::Lock);
@@ -377,6 +379,25 @@ impl ControlCenterLayer {
         changed
     }
 
+    /// Updates the screen-recording tile state ("Screen recording" / "Stop recording" + timer).
+    pub fn set_recording(&mut self, active: bool, elapsed_secs: u64) -> bool {
+        let st = self.component.global::<ShellState>();
+        let time_str = crate::topbar::format_recording_elapsed(elapsed_secs);
+        let mut changed = false;
+        if st.get_recording() != active {
+            st.set_recording(active);
+            changed = true;
+        }
+        if active && st.get_recording_time().as_str() != time_str {
+            st.set_recording_time(SharedString::from(time_str));
+            changed = true;
+        }
+        if changed && self.open {
+            self.adapter.request_redraw_now();
+        }
+        changed
+    }
+
     pub fn resize_output(&mut self, output_w: u32, output_h: u32, scale: f32) -> bool {
         let ow = output_w.max(1) as f32;
         let oh = output_h.max(1) as f32;
@@ -411,9 +432,9 @@ impl ControlCenterLayer {
     }
 
     fn recompute_layout(&mut self, initial: bool) {
-        let est_h = if self.has_backlight { 386.0 } else { 348.0 };
+        let est_h = if self.has_backlight { 450.0 } else { 412.0 };
         let measured = self.component.get_panel_height();
-        let panel_h = if (200.0..=600.0).contains(&measured) {
+        let panel_h = if (200.0..=660.0).contains(&measured) {
             measured.ceil()
         } else {
             est_h
@@ -1564,7 +1585,10 @@ fn build_slint_notice(
     clock_24h: bool,
 ) -> Notice {
     let resolved_icon = if !note.icon.is_empty() {
-        if let Some(cached) = icon_cache.get(&note.icon) {
+        let direct_path = Path::new(&note.icon);
+        if direct_path.is_absolute() && direct_path.is_file() {
+            Image::load_from_path(direct_path).unwrap_or_default()
+        } else if let Some(cached) = icon_cache.get(&note.icon) {
             cached.clone()
         } else {
             let loaded = apps::find_icon(data_dirs, &note.icon)
@@ -1614,6 +1638,10 @@ fn fallback_notice_glyph(icon_name: &str, urgency: u8, icons: &Icons<'_>) -> (Im
         (icons.get_shield(), rgb(0x10B981), rgb(0x0EA5E9))
     } else if lc.contains("update") {
         (icons.get_update(), rgb(0x6366F1), rgb(0x8B5CF6))
+    } else if lc.contains("video") || lc.contains("record") {
+        (icons.get_file_video(), rgb(0xEF4444), rgb(0xDC2626))
+    } else if lc.contains("camera") || lc.contains("screenshot") {
+        (icons.get_camera(), rgb(0x38BDF8), rgb(0x6366F1))
     } else {
         (icons.get_bell(), rgb(0x6366F1), rgb(0x38BDF8))
     }

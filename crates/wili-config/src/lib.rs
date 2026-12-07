@@ -462,6 +462,41 @@ impl Default for Keyboard {
     }
 }
 
+/// Screenshot and screen-recording preferences.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Screenshot {
+    /// Include the mouse pointer in screenshots and screen recordings.
+    pub show_pointer: bool,
+    /// Copy screenshots to the Wayland clipboard as `image/png`.
+    pub copy_to_clipboard: bool,
+    /// Target frame rate for screen recording (30 or 60 fps).
+    pub record_fps: u32,
+    /// Last selected logical capture region `[x, y, w, h]`.
+    pub last_region: Option<[i32; 4]>,
+    /// Shortcut combo to start/stop screen recording (e.g. `Ctrl+Shift+Alt+R`).
+    pub record_shortcut: String,
+}
+
+impl Default for Screenshot {
+    fn default() -> Self {
+        Self {
+            show_pointer: false,
+            copy_to_clipboard: true,
+            record_fps: 30,
+            last_region: None,
+            record_shortcut: "Ctrl+Shift+Alt+R".into(),
+        }
+    }
+}
+
+impl Screenshot {
+    /// Clamped recording frame rate (30 or 60 fps).
+    pub fn clamped_record_fps(&self) -> u32 {
+        if self.record_fps >= 60 { 60 } else { 30 }
+    }
+}
+
 /// All system settings.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
@@ -477,6 +512,7 @@ pub struct Settings {
     pub keyboard: Keyboard,
     pub audio: Audio,
     pub power: Power,
+    pub screenshot: Screenshot,
 }
 
 impl Settings {
@@ -676,5 +712,29 @@ mod tests {
         assert!(!disabled.dock.window_previews);
         assert!(disabled.to_toml().contains("window_previews = false"));
         assert_eq!(Settings::from_toml(&disabled.to_toml()), disabled);
+    }
+
+    #[test]
+    fn screenshot_settings_defaults_and_roundtrip() {
+        let def = Settings::default();
+        assert!(!def.screenshot.show_pointer);
+        assert!(def.screenshot.copy_to_clipboard);
+        assert_eq!(def.screenshot.record_fps, 30);
+        assert_eq!(def.screenshot.last_region, None);
+        assert_eq!(def.screenshot.record_shortcut, "Ctrl+Shift+Alt+R");
+        assert_eq!(def.screenshot.clamped_record_fps(), 30);
+
+        // Legacy TOML without [screenshot] loads with defaults.
+        let legacy = Settings::from_toml("[appearance]\ndark = true\n");
+        assert_eq!(legacy.screenshot, Screenshot::default());
+
+        let mut s = Settings::default();
+        s.screenshot.show_pointer = true;
+        s.screenshot.copy_to_clipboard = false;
+        s.screenshot.record_fps = 60;
+        s.screenshot.last_region = Some([120, 80, 640, 480]);
+        s.screenshot.record_shortcut = "Ctrl+Alt+R".into();
+        assert_eq!(s.screenshot.clamped_record_fps(), 60);
+        assert_eq!(Settings::from_toml(&s.to_toml()), s);
     }
 }

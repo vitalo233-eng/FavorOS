@@ -59,6 +59,9 @@ export global ShellState {
     in-out property <bool> show-battery-percent: true;
     // Set to true only when the compositor provides real backdrop blur behind glass surfaces.
     in-out property <bool> has-blur: false;
+    // Active screen recording indicator state (synced to top bar & quick settings).
+    in-out property <bool> recording: false;
+    in-out property <string> recording-time: "00:00";
 }
 
 // Frosted panel surface. The compositor blurs what is underneath (task 08); here we only tint.

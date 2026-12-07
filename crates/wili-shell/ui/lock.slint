@@ -251,7 +251,17 @@ export component Banner inherits Glass {
         spacing: 10px;
         HorizontalLayout {
             spacing: 12px;
-            if root.notice.icon.width > 0: Image { width: 40px; height: 40px; source: root.notice.icon; image-fit: contain; }
+            if root.notice.icon.width > 0 && root.notice.icon.width > root.notice.icon.height * 1.15: Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: 64px;
+                height: 44px;
+                border-radius: 8px;
+                clip: true;
+                border-width: 1px;
+                border-color: Theme.border;
+                Image { width: parent.width; height: parent.height; source: root.notice.icon; image-fit: cover; }
+            }
+            if root.notice.icon.width > 0 && root.notice.icon.width <= root.notice.icon.height * 1.15: Image { width: 40px; height: 40px; source: root.notice.icon; image-fit: contain; }
             if root.notice.icon.width == 0: AppTile { width: 40px; height: 40px; glyph: root.notice.glyph; color-a: root.notice.color-a; color-b: root.notice.color-b; }
             VerticalLayout {
                 spacing: 2px;

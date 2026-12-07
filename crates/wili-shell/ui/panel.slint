@@ -26,6 +26,7 @@ export component Panel inherits Rectangle {
     callback toggle-calendar();
     callback toggle-control();
     callback power-menu();
+    callback stop-recording();
     out property <length> clock-btn-x: cal-btn.x;
     out property <length> clock-btn-w: cal-btn.width;
     out property <length> control-btn-x: right-box.x + ctrl-btn.x;
@@ -93,13 +94,44 @@ export component Panel inherits Rectangle {
         }
     }
 
-    // Right: layout label, status indicators (control centre), and power button.
+    // Right: recording badge (when active), layout label, status indicators (control centre), and power button.
     right-box := HorizontalLayout {
         x: parent.width - self.preferred-width - 8px;
         y: 4px;
         width: self.preferred-width;
         height: parent.height - 8px;
         spacing: 4px;
+        if ShellState.recording: Rectangle {
+            y: (parent.height - self.height) / 2;
+            width: rec-row.preferred-width;
+            height: 24px;
+            border-radius: 12px;
+            background: rta.pressed ? #DC2626 : rta.has-hover ? #EF4444 : #EF4444E6;
+            animate background { duration: Theme.fast; }
+            rec-row := HorizontalLayout {
+                padding-left: 9px;
+                padding-right: 10px;
+                spacing: 6px;
+                Rectangle {
+                    y: (parent.height - self.height) / 2;
+                    width: 8px;
+                    height: 8px;
+                    border-radius: 4px;
+                    background: #FFFFFF;
+                }
+                Text {
+                    text: ShellState.recording-time;
+                    color: #FFFFFF;
+                    font-size: 12px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+            }
+            rta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.stop-recording(); }
+            }
+        }
         Text {
             text: ShellState.layout;
             color: Theme.text-dim;

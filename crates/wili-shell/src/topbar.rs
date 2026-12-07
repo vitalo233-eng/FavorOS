@@ -32,6 +32,19 @@ pub enum TopBarAction {
     ToggleCalendar,
     ToggleControl,
     PowerMenu,
+    StopRecording,
+}
+
+/// Formats an elapsed recording duration in seconds as `MM:SS` (or `H:MM:SS` past 1 hour).
+pub fn format_recording_elapsed(elapsed_secs: u64) -> String {
+    let hours = elapsed_secs / 3600;
+    let mins = (elapsed_secs % 3600) / 60;
+    let secs = elapsed_secs % 60;
+    if hours > 0 {
+        format!("{hours}:{mins:02}:{secs:02}")
+    } else {
+        format!("{mins:02}:{secs:02}")
+    }
 }
 
 /// Output of a CPU software-renderer frame for a shell layer.
@@ -136,6 +149,12 @@ impl TopBarLayer {
             let q = actions.clone();
             component.on_power_menu(move || {
                 q.borrow_mut().push(TopBarAction::PowerMenu);
+            });
+        }
+        {
+            let q = actions.clone();
+            component.on_stop_recording(move || {
+                q.borrow_mut().push(TopBarAction::StopRecording);
             });
         }
 
@@ -383,6 +402,25 @@ impl TopBarLayer {
         } else {
             false
         }
+    }
+
+    /// Updates the screen recording indicator badge and elapsed timer in the top bar.
+    pub fn set_recording(&mut self, active: bool, elapsed_secs: u64) -> bool {
+        let st = self.component.global::<ShellState>();
+        let time_str = format_recording_elapsed(elapsed_secs);
+        let mut changed = false;
+        if st.get_recording() != active {
+            st.set_recording(active);
+            changed = true;
+        }
+        if active && st.get_recording_time().as_str() != time_str {
+            st.set_recording_time(SharedString::from(time_str));
+            changed = true;
+        }
+        if changed {
+            self.adapter.request_redraw_now();
+        }
+        changed
     }
 
     /// Delivers pointer enter/motion in panel-local logical coordinates.

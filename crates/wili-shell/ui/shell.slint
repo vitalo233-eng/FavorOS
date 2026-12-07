@@ -10,8 +10,9 @@ import { ControlCenter, CalendarPopover } from "control.slint";
 import { PowerMenu } from "power.slint";
 import { Overview, OverviewWindow, WorkspaceThumb, LauncherApp, WindowSwitcher, SwitcherItem } from "overview.slint";
 import { LockScreen, Osd, Banner } from "lock.slint";
+import { ScreenshotOverlay, ScreenshotWindowItem } from "screenshot.slint";
 import { WindowTitleBar } from "titlebar.slint";
-export { Theme, Icons, AppIcons, ShellState, Greeting, DockApp, DockPreviewItem, Notice, DayCell, OverviewWindow, WorkspaceThumb, LauncherApp, DesktopItem, SwitcherItem, MenuItem, WindowTitleBar }
+export { Theme, Icons, AppIcons, ShellState, Greeting, DockApp, DockPreviewItem, Notice, DayCell, OverviewWindow, WorkspaceThumb, LauncherApp, DesktopItem, SwitcherItem, MenuItem, ScreenshotWindowItem, WindowTitleBar }
 
 export struct BannerItem {
     notice: Notice,
@@ -32,6 +33,7 @@ export component TopBar inherits Window {
     callback toggle-calendar();
     callback toggle-control();
     callback power-menu();
+    callback stop-recording();
     out property <length> clock-btn-x: panel.clock-btn-x;
     out property <length> clock-btn-w: panel.clock-btn-w;
     out property <length> control-btn-x: panel.control-btn-x;
@@ -50,6 +52,7 @@ export component TopBar inherits Window {
         toggle-calendar => { root.toggle-calendar(); }
         toggle-control => { root.toggle-control(); }
         power-menu => { root.power-menu(); }
+        stop-recording => { root.stop-recording(); }
     }
 }
 
@@ -306,6 +309,7 @@ export component ControlCenterWindow inherits Window {
     callback theme-toggled();
     callback airplane-toggled();
     callback screenshot();
+    callback record-toggled();
     callback volume-changed(float);
     callback mute-toggled();
     callback brightness-changed(float);
@@ -326,6 +330,7 @@ export component ControlCenterWindow inherits Window {
         theme-toggled => { root.theme-toggled(); }
         airplane-toggled => { root.airplane-toggled(); }
         screenshot => { root.screenshot(); }
+        record-toggled => { root.record-toggled(); }
         volume-changed(v) => { root.volume-changed(v); }
         mute-toggled => { root.mute-toggled(); }
         brightness-changed(v) => { root.brightness-changed(v); }
@@ -501,6 +506,64 @@ export component PowerMenuWindow inherits Window {
     }
 }
 
+// Interactive GNOME-style Screenshot & Screen Recording overlay layer.
+export component ScreenshotWindow inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in-out property <bool> animations <=> Theme.animations;
+    in property <int> mode: 0;
+    in property <int> capture-kind: 0;
+    in property <bool> show-pointer: false;
+    in property <float> progress: 1.0;
+    in property <length> sel-x: 240px;
+    in property <length> sel-y: 160px;
+    in property <length> sel-w: 640px;
+    in property <length> sel-h: 400px;
+    in property <string> size-label: "640 × 400";
+    in property <string> screen-label: "";
+    in property <bool> screen-selected: true;
+    in property <[ScreenshotWindowItem]> windows;
+    in property <int> selected-window-id: -1;
+    in property <bool> draw-window-content: false;
+    callback mode-selected(int);
+    callback kind-selected(int);
+    callback toggle-pointer();
+    callback capture();
+    callback cancel();
+    callback select-window(int);
+    out property <length> pill-x: ov.pill-x;
+    out property <length> pill-y: ov.pill-y;
+    out property <length> pill-w: ov.pill-w;
+    out property <length> pill-h: ov.pill-h;
+
+    background: transparent;
+
+    ov := ScreenshotOverlay {
+        width: parent.width;
+        height: parent.height;
+        mode: root.mode;
+        capture-kind: root.capture-kind;
+        show-pointer: root.show-pointer;
+        progress: root.progress;
+        sel-x: root.sel-x;
+        sel-y: root.sel-y;
+        sel-w: root.sel-w;
+        sel-h: root.sel-h;
+        size-label: root.size-label;
+        screen-label: root.screen-label;
+        screen-selected: root.screen-selected;
+        windows: root.windows;
+        selected-window-id: root.selected-window-id;
+        draw-window-content: root.draw-window-content;
+        mode-selected(m) => { root.mode-selected(m); }
+        kind-selected(k) => { root.kind-selected(k); }
+        toggle-pointer => { root.toggle-pointer(); }
+        capture => { root.capture(); }
+        cancel => { root.cancel(); }
+        select-window(id) => { root.select-window(id); }
+    }
+}
+
 export component ShellPreview inherits Window {
     in-out property <bool> dark <=> Theme.dark;
     in-out property <color> accent <=> Theme.accent;
@@ -548,6 +611,19 @@ export component ShellPreview inherits Window {
     in property <length> dock-preview-card-h: 180px;
     in property <int> dock-preview-hover-index: -1;
     in property <bool> peek-demo: false;
+    in property <bool> screenshot-open: false;
+    in property <int> screenshot-mode: 0;
+    in property <int> screenshot-kind: 0;
+    in property <bool> screenshot-show-pointer: false;
+    in property <length> screenshot-sel-x: 340px;
+    in property <length> screenshot-sel-y: 170px;
+    in property <length> screenshot-sel-w: 760px;
+    in property <length> screenshot-sel-h: 460px;
+    in property <string> screenshot-size-label: "760 × 460";
+    in property <string> screenshot-screen-label: "eDP-1 · 1920 × 1200";
+    in property <[ScreenshotWindowItem]> screenshot-windows;
+    in property <int> screenshot-selected-window: 0;
+    in property <[string]> banner-actions: [@tr("Restart now"), @tr("Later")];
     background: black;
 
     Image {
@@ -727,7 +803,24 @@ export component ShellPreview inherits Window {
         x: parent.width - self.width - 12px;
         y: 44px;
         notice: root.notices[0];
-        actions: [@tr("Restart now"), @tr("Later")];
+        actions: root.banner-actions;
+    }
+    if root.screenshot-open: ScreenshotOverlay {
+        width: parent.width;
+        height: parent.height;
+        mode: root.screenshot-mode;
+        capture-kind: root.screenshot-kind;
+        show-pointer: root.screenshot-show-pointer;
+        sel-x: root.screenshot-sel-x;
+        sel-y: root.screenshot-sel-y;
+        sel-w: root.screenshot-sel-w;
+        sel-h: root.screenshot-sel-h;
+        size-label: root.screenshot-size-label;
+        screen-label: root.screenshot-screen-label;
+        screen-selected: true;
+        windows: root.screenshot-windows;
+        selected-window-id: root.screenshot-selected-window;
+        draw-window-content: true;
     }
     if root.lock-open: LockScreen {
         width: parent.width;

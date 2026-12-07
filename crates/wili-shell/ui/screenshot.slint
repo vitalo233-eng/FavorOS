@@ -1,0 +1,617 @@
+// GNOME 42+ inspired interactive Screenshot & Screen Recording overlay in WiLi glass style.
+import { Theme, Icons } from "@wili";
+import { AppTile, Glass } from "common.slint";
+
+export struct ScreenshotWindowItem {
+    id: int,
+    title: string,
+    glyph: image,
+    icon: image,
+    color-a: color,
+    color-b: color,
+    x: length,
+    y: length,
+    w: length,
+    h: length,
+    thumb: image,
+}
+
+component ModeButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> active;
+    callback clicked();
+
+    width: 78px;
+    height: 54px;
+    border-radius: 14px;
+    background: root.active
+        ? Theme.accent-soft
+        : ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : transparent;
+    border-width: root.active ? 1px : 0px;
+    border-color: Theme.accent.transparentize(0.35);
+    animate background, border-color { duration: Theme.fast; }
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 4px;
+        HorizontalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: 20px;
+                height: 20px;
+                colorize: root.active ? Theme.accent : Theme.text;
+            }
+        }
+        Text {
+            text: root.label;
+            color: root.active ? Theme.accent : Theme.text-dim;
+            font-size: 11px;
+            font-weight: root.active ? 700 : 550;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component KindChip inherits Rectangle {
+    in property <image> icon;
+    in property <bool> active;
+    in property <bool> record-style: false;
+    callback clicked();
+
+    width: 40px;
+    height: 36px;
+    border-radius: 12px;
+    background: root.active
+        ? (root.record-style ? #EF4444 : Theme.accent)
+        : ta.has-hover ? Theme.surface-hover : transparent;
+    animate background { duration: Theme.fast; }
+
+    Image {
+        source: root.icon;
+        width: 18px;
+        height: 18px;
+        colorize: root.active ? #FFFFFF : Theme.text-dim;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component ScreenshotOverlay inherits Rectangle {
+    // 0 = Region, 1 = Screen, 2 = Window
+    in property <int> mode: 0;
+    // 0 = Screenshot, 1 = Record
+    in property <int> capture-kind: 0;
+    in property <bool> show-pointer: false;
+    in property <float> progress: 1.0;
+
+    // Region selection box (output-local logical coordinates).
+    in property <length> sel-x: 240px;
+    in property <length> sel-y: 160px;
+    in property <length> sel-w: 640px;
+    in property <length> sel-h: 400px;
+    in property <string> size-label: "640 × 400";
+
+    // Screen mode display label and highlight state.
+    in property <string> screen-label: "";
+    in property <bool> screen-selected: true;
+
+    // Window mode items (arranged like Overview above the bottom pill).
+    in property <[ScreenshotWindowItem]> windows;
+    in property <int> selected-window-id: -1;
+    in property <bool> draw-window-content: false;
+
+    callback mode-selected(int);
+    callback kind-selected(int);
+    callback toggle-pointer();
+    callback capture();
+    callback cancel();
+    callback select-window(int);
+
+    out property <length> pill-x: pill.x;
+    out property <length> pill-y: pill.y;
+    out property <length> pill-w: pill.width;
+    out property <length> pill-h: pill.height;
+
+    property <color> scrim-color: #000000.transparentize(1.0 - 0.42 * clamp(root.progress, 0.0, 1.0));
+    property <length> badge-y: root.sel-y > 42px ? root.sel-y - 34px : root.sel-y + 10px;
+
+    background: transparent;
+    opacity: clamp(root.progress, 0.0, 1.0);
+
+    // -----------------------------------------------------------------------
+    // Mode 0: Region selection (4 scrim rects around a bright cutout + handles)
+    // -----------------------------------------------------------------------
+    if root.mode == 0: Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: transparent;
+
+        // Top scrim
+        Rectangle {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: max(0px, root.sel-y);
+            background: root.scrim-color;
+        }
+        // Bottom scrim
+        Rectangle {
+            x: 0px;
+            y: root.sel-y + root.sel-h;
+            width: parent.width;
+            height: max(0px, parent.height - (root.sel-y + root.sel-h));
+            background: root.scrim-color;
+        }
+        // Left scrim
+        Rectangle {
+            x: 0px;
+            y: root.sel-y;
+            width: max(0px, root.sel-x);
+            height: root.sel-h;
+            background: root.scrim-color;
+        }
+        // Right scrim
+        Rectangle {
+            x: root.sel-x + root.sel-w;
+            y: root.sel-y;
+            width: max(0px, parent.width - (root.sel-x + root.sel-w));
+            height: root.sel-h;
+            background: root.scrim-color;
+        }
+
+        // Selection frame border + subtle rule-of-thirds / inner contrast outline
+        Rectangle {
+            x: root.sel-x;
+            y: root.sel-y;
+            width: root.sel-w;
+            height: root.sel-h;
+            background: transparent;
+            border-width: 2px;
+            border-color: root.capture-kind == 1 ? #EF4444 : #FFFFFF;
+            drop-shadow-blur: 14px;
+            drop-shadow-color: #00000066;
+
+            // Corner handles (NW, NE, SW, SE)
+            for corner in [
+                { cx: -7px, cy: -7px },
+                { cx: root.sel-w - 7px, cy: -7px },
+                { cx: -7px, cy: root.sel-h - 7px },
+                { cx: root.sel-w - 7px, cy: root.sel-h - 7px },
+            ]: Rectangle {
+                x: corner.cx;
+                y: corner.cy;
+                width: 14px;
+                height: 14px;
+                border-radius: 7px;
+                background: #FFFFFF;
+                border-width: 2px;
+                border-color: root.capture-kind == 1 ? #EF4444 : Theme.accent;
+                drop-shadow-blur: 6px;
+                drop-shadow-color: #00000055;
+            }
+
+            // Edge handles (Top, Bottom)
+            if root.sel-w > 64px: Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: -3px;
+                width: 28px;
+                height: 6px;
+                border-radius: 3px;
+                background: #FFFFFF;
+                border-width: 1px;
+                border-color: #00000040;
+            }
+            if root.sel-w > 64px: Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: parent.height - 3px;
+                width: 28px;
+                height: 6px;
+                border-radius: 3px;
+                background: #FFFFFF;
+                border-width: 1px;
+                border-color: #00000040;
+            }
+            // Edge handles (Left, Right)
+            if root.sel-h > 64px: Rectangle {
+                x: -3px;
+                y: (parent.height - self.height) / 2;
+                width: 6px;
+                height: 28px;
+                border-radius: 3px;
+                background: #FFFFFF;
+                border-width: 1px;
+                border-color: #00000040;
+            }
+            if root.sel-h > 64px: Rectangle {
+                x: parent.width - 3px;
+                y: (parent.height - self.height) / 2;
+                width: 6px;
+                height: 28px;
+                border-radius: 3px;
+                background: #FFFFFF;
+                border-width: 1px;
+                border-color: #00000040;
+            }
+        }
+
+        // Dimensions pill next to the selection frame
+        Rectangle {
+            x: clamp(root.sel-x + 6px, 12px, max(12px, parent.width - self.width - 12px));
+            y: root.badge-y;
+            width: dim-txt.preferred-width + 20px;
+            height: 26px;
+            border-radius: 13px;
+            background: Theme.dark ? #0B1222DD : #F8FAFFEE;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 10px;
+            drop-shadow-color: #00000040;
+            dim-txt := Text {
+                text: root.size-label;
+                color: Theme.text;
+                font-size: 12px;
+                font-weight: 650;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Mode 1: Full screen selection
+    // -----------------------------------------------------------------------
+    if root.mode == 1: Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: root.screen-selected ? #0000001A : root.scrim-color;
+        border-width: root.screen-selected ? 3px : 0px;
+        border-color: root.capture-kind == 1 ? #EF4444 : Theme.accent;
+
+        if root.screen-label != "": Glass {
+            x: (parent.width - self.width) / 2;
+            y: 48px;
+            width: scr-row.preferred-width;
+            height: 36px;
+            border-radius: 18px;
+            strength: 1.25;
+            opaque-without-blur: true;
+            scr-row := HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 8px;
+                Image {
+                    y: (parent.height - self.height) / 2;
+                    source: Icons.monitor;
+                    width: 16px;
+                    height: 16px;
+                    colorize: root.capture-kind == 1 ? #EF4444 : Theme.accent;
+                }
+                Text {
+                    text: root.screen-label;
+                    color: Theme.text;
+                    font-size: 13px;
+                    font-weight: 650;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Mode 2: Window picker (arranged cards like Overview)
+    // -----------------------------------------------------------------------
+    if root.mode == 2: Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: root.scrim-color;
+
+        if root.windows.length == 0: Glass {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2 - 48px;
+            width: empty-txt.preferred-width + 40px;
+            height: 44px;
+            border-radius: 22px;
+            strength: 1.2;
+            opaque-without-blur: true;
+            empty-txt := Text {
+                text: @tr("No open windows");
+                color: Theme.text-dim;
+                font-size: 14px;
+                font-weight: 600;
+            }
+        }
+
+        for w in root.windows: Rectangle {
+            x: w.x;
+            y: w.y;
+            width: w.w;
+            height: w.h + 36px;
+            background: transparent;
+
+            property <bool> is-selected: w.id == root.selected-window-id;
+
+            // Card area (real GPU window texture sits behind this in live compositor).
+            Rectangle {
+                x: 0px;
+                y: 0px;
+                width: w.w;
+                height: w.h;
+                border-radius: 14px;
+                clip: true;
+                background: root.draw-window-content ? Theme.window-bg : transparent;
+                border-width: parent.is-selected ? 3px : wta.has-hover ? 2px : 1px;
+                border-color: parent.is-selected
+                    ? (root.capture-kind == 1 ? #EF4444 : Theme.accent)
+                    : wta.has-hover ? #FFFFFFB0 : #FFFFFF38;
+                drop-shadow-blur: parent.is-selected ? 28px : 14px;
+                drop-shadow-color: #00000060;
+                animate border-color { duration: Theme.fast; }
+
+                if root.draw-window-content && w.thumb.width > 0: Image {
+                    width: parent.width;
+                    height: parent.height;
+                    source: w.thumb;
+                    image-fit: cover;
+                }
+                if root.draw-window-content && w.thumb.width == 0: Rectangle {
+                    background: Theme.surface;
+                    AppTile {
+                        width: 52px;
+                        height: 52px;
+                        glyph: w.glyph;
+                        icon: w.icon;
+                        color-a: w.color-a;
+                        color-b: w.color-b;
+                    }
+                }
+
+                // Selection checkmark badge in top-right corner.
+                if parent.is-selected: Rectangle {
+                    x: parent.width - 34px;
+                    y: 10px;
+                    width: 24px;
+                    height: 24px;
+                    border-radius: 12px;
+                    background: root.capture-kind == 1 ? #EF4444 : Theme.accent;
+                    Image {
+                        source: Icons.check;
+                        width: 14px;
+                        height: 14px;
+                        colorize: #FFFFFF;
+                    }
+                }
+
+                wta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.select-window(w.id); }
+                }
+            }
+
+            // Title pill centered below the window preview.
+            Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: w.h + 8px;
+                width: min(w.w, title-row.preferred-width);
+                height: 26px;
+                border-radius: 13px;
+                background: parent.is-selected
+                    ? (root.capture-kind == 1 ? #EF4444 : Theme.accent)
+                    : Theme.dark ? #0B1222CC : #F8FAFFEE;
+                border-width: 1px;
+                border-color: parent.is-selected ? transparent : Theme.border;
+                title-row := HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 12px;
+                    spacing: 6px;
+                    AppTile {
+                        y: (parent.height - self.height) / 2;
+                        width: 16px;
+                        height: 16px;
+                        glyph: w.glyph;
+                        icon: w.icon;
+                        color-a: w.color-a;
+                        color-b: w.color-b;
+                    }
+                    Text {
+                        text: w.title;
+                        color: w.id == root.selected-window-id ? #FFFFFF : Theme.text;
+                        font-size: 12px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+            }
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Bottom centered GNOME-style floating control pill
+    // -----------------------------------------------------------------------
+    pill := Glass {
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height - 28px + (1.0 - clamp(root.progress, 0.0, 1.0)) * 18px;
+        width: pill-row.preferred-width;
+        height: 80px;
+        border-radius: 26px;
+        strength: 1.32;
+        opaque-without-blur: true;
+
+        // Absorb clicks on the pill background so they never start a region drag underneath.
+        TouchArea { }
+
+        pill-row := HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 14px;
+            spacing: 10px;
+            alignment: center;
+
+            // Mode selector: Selection / Screen / Window
+            HorizontalLayout {
+                height: 54px;
+                y: (parent.height - self.height) / 2;
+                spacing: 4px;
+                ModeButton {
+                    icon: Icons.screenshot;
+                    label: @tr("Selection");
+                    active: root.mode == 0;
+                    clicked => { root.mode-selected(0); }
+                }
+                ModeButton {
+                    icon: Icons.monitor;
+                    label: @tr("Screen");
+                    active: root.mode == 1;
+                    clicked => { root.mode-selected(1); }
+                }
+                ModeButton {
+                    icon: Icons.maximize;
+                    label: @tr("Window");
+                    active: root.mode == 2;
+                    clicked => { root.mode-selected(2); }
+                }
+            }
+
+            // Separator
+            Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: 1px;
+                height: 44px;
+                background: Theme.border;
+            }
+
+            // Screenshot / Record toggle pill
+            Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: kind-row.preferred-width;
+                height: 44px;
+                border-radius: 16px;
+                background: Theme.surface-2;
+                border-width: 1px;
+                border-color: Theme.border;
+                kind-row := HorizontalLayout {
+                    padding: 4px;
+                    spacing: 4px;
+                    KindChip {
+                        icon: Icons.camera;
+                        active: root.capture-kind == 0;
+                        clicked => { root.kind-selected(0); }
+                    }
+                    KindChip {
+                        icon: Icons.file-video;
+                        active: root.capture-kind == 1;
+                        record-style: true;
+                        clicked => { root.kind-selected(1); }
+                    }
+                }
+            }
+
+            // Show pointer toggle
+            Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: ptr-row.preferred-width;
+                height: 44px;
+                border-radius: 16px;
+                background: root.show-pointer
+                    ? Theme.accent-soft
+                    : pta.pressed ? Theme.surface-press : pta.has-hover ? Theme.surface-hover : Theme.surface-2;
+                border-width: 1px;
+                border-color: root.show-pointer ? Theme.accent.transparentize(0.35) : Theme.border;
+                animate background, border-color { duration: Theme.fast; }
+                ptr-row := HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 7px;
+                    Image {
+                        y: (parent.height - self.height) / 2;
+                        source: root.show-pointer ? Icons.eye : Icons.eye-off;
+                        width: 16px;
+                        height: 16px;
+                        colorize: root.show-pointer ? Theme.accent : Theme.text-dim;
+                    }
+                    Text {
+                        text: @tr("Show pointer");
+                        color: root.show-pointer ? Theme.accent : Theme.text;
+                        font-size: 12px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+                pta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.toggle-pointer(); }
+                }
+            }
+
+            // Separator
+            Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: 1px;
+                height: 44px;
+                background: Theme.border;
+            }
+
+            // Big circular capture / start-recording button
+            Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: 54px;
+                height: 54px;
+                border-radius: 27px;
+                background: root.capture-kind == 1
+                    ? transparent
+                    : (Theme.dark ? transparent : #0F172A14);
+                border-width: 3px;
+                border-color: root.capture-kind == 1
+                    ? #EF4444
+                    : (Theme.dark ? #FFFFFFDD : #0F172ACC);
+
+                Rectangle {
+                    width: cta.pressed ? 38px : cta.has-hover ? 44px : 42px;
+                    height: self.width;
+                    border-radius: self.width / 2;
+                    background: root.capture-kind == 1
+                        ? (cta.pressed ? #DC2626 : #EF4444)
+                        : (cta.pressed ? #E2E8F0 : #FFFFFF);
+                    border-width: root.capture-kind == 1 ? 0px : (Theme.dark ? 0px : 1px);
+                    border-color: #0F172A33;
+                    drop-shadow-blur: root.capture-kind == 1 ? 0px : (Theme.dark ? 0px : 6px);
+                    drop-shadow-color: #0F172A26;
+                    animate width, background { duration: Theme.fast; }
+                }
+
+                cta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.capture(); }
+                }
+            }
+
+            // Close button (Esc)
+            Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: 34px;
+                height: 34px;
+                border-radius: 17px;
+                background: xta.pressed ? Theme.surface-press : xta.has-hover ? Theme.surface-hover : Theme.surface-2;
+                animate background { duration: Theme.fast; }
+                Image {
+                    source: Icons.close;
+                    width: 16px;
+                    height: 16px;
+                    colorize: Theme.text;
+                }
+                xta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.cancel(); }
+                }
+            }
+        }
+    }
+}

@@ -7390,6 +7390,7 @@ dependencies = [
 name = "wili-record"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "mp4",
  "openh264",
  "tempfile",

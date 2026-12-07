@@ -19,6 +19,7 @@ pub mod notify;
 pub mod overview;
 pub mod platform;
 pub mod power;
+pub mod screenshot;
 pub mod switcher;
 pub mod titlebar;
 pub mod topbar;
@@ -115,6 +116,7 @@ mod theme_tests {
         lock::LockScreenLayer,
         overview::OverviewLayer,
         power::PowerMenuLayer,
+        screenshot::ScreenshotLayer,
         switcher::WindowSwitcherLayer,
         topbar::TopBarLayer,
     };
@@ -152,6 +154,8 @@ mod theme_tests {
         let mut lock =
             LockScreenLayer::new_software(1280, 800, 1.0, root, &settings).expect("Lock");
         let mut power = PowerMenuLayer::new_software(1280, 800, 1.0, &settings).expect("Power");
+        let mut screenshot =
+            ScreenshotLayer::new_software(1280, 800, 1.0, root, &settings).expect("Screenshot");
 
         let check_all = |expected: [u8; 3],
                          tb: &TopBarLayer,
@@ -182,6 +186,7 @@ mod theme_tests {
 
         // Startup accent is applied to every layer.
         assert_eq!(dock_preview.theme_accent_rgb(), expected_coral, "DockPreview accent mismatch");
+        assert_eq!(screenshot.theme_accent_rgb(), expected_coral, "Screenshot accent mismatch");
         check_all(
             expected_coral,
             &top_bar,
@@ -222,11 +227,17 @@ mod theme_tests {
             banner.apply_theme(spec);
             lock.apply_theme(spec);
             power.apply_theme(spec);
+            screenshot.apply_theme(spec);
 
             assert_eq!(
                 dock_preview.theme_accent_rgb(),
                 spec.accent_rgb,
                 "DockPreview accent mismatch"
+            );
+            assert_eq!(
+                screenshot.theme_accent_rgb(),
+                spec.accent_rgb,
+                "Screenshot accent mismatch"
             );
             check_all(
                 spec.accent_rgb,
