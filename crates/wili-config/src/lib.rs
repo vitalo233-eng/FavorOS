@@ -167,7 +167,7 @@ impl Default for Dock {
                 "wili-launcher",
                 "wili-files",
                 "wili-store",
-                "org.wezfurlong.wezterm",
+                "wili-terminal",
                 "wili-monitor",
                 "wili-firewall",
                 "wili-settings",

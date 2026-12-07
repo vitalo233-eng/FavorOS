@@ -2256,7 +2256,7 @@ fn lookup_wm_shortcut(
         "screenshot" => Some(KeyAction::ScreenshotFull),
         "lock" => Some(KeyAction::Lock),
         "power" => Some(KeyAction::PowerMenu),
-        "terminal" => Some(KeyAction::Run("wezterm-gui".into())),
+        "terminal" => Some(KeyAction::Run("wili-terminal".into())),
         "explorer" => Some(KeyAction::Run("wili-files".into())),
         "settings" => Some(KeyAction::Run("wili-settings".into())),
         _ => None,
@@ -2286,7 +2286,7 @@ fn process_keyboard_shortcut(modifiers: ModifiersState, keysym: Keysym) -> Optio
             (keysym.raw() - xkb::KEY_XF86Switch_VT_1 + 1) as i32,
         ))
     } else if modifiers.logo && keysym == Keysym::Return {
-        Some(KeyAction::Run("wezterm-gui".into()))
+        Some(KeyAction::Run("wili-terminal".into()))
     } else if modifiers.logo && modifiers.alt && (xkb::KEY_1..=xkb::KEY_9).contains(&keysym.raw()) {
         Some(KeyAction::Screen((keysym.raw() - xkb::KEY_1) as usize))
     } else if modifiers.ctrl && modifiers.shift && !modifiers.logo && keysym == Keysym::Escape {

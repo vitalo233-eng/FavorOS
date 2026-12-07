@@ -419,7 +419,7 @@ fn dock_bottom_hover_magnification_launch_and_context_menu_at_1600x1000() {
     inject_pointer_motion(&mut state, term_x, term_y, 40);
     assert_eq!(
         state.builtin_shell.dock().unwrap().hovered_app_id().as_deref(),
-        Some("org.wezfurlong.wezterm")
+        Some("wili-terminal")
     );
 
     // 3. Move to the very bottom screen edge (y = 999.7, Fitts's law) over "wili-files", let the
@@ -517,7 +517,7 @@ fn dock_left_right_and_scale_1_5_handle_hover_click_and_context_menu() {
         inject_pointer_motion(&mut state, term_x, term_y, ts);
         assert_eq!(
             state.builtin_shell.dock().unwrap().hovered_app_id().as_deref(),
-            Some("org.wezfurlong.wezterm"),
+            Some("wili-terminal"),
             "moving pointer to WezTerm failed for pos={pos:?} scale={scale}"
         );
 

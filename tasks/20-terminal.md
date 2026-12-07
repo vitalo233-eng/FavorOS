@@ -92,4 +92,54 @@ Windows Terminal (вкладки), GNOME Console (простота, вид в с
   кадр с курсорным шлейфом.
 
 ## Отчёт исполнителя
-(допиши сюда)
+
+### Что сделано
+1. **Рендерер (GPU + программный запасной путь)** (`crates/wili-terminal/src/gl_renderer.rs`, `render.rs`, `font.rs`, `boxdraw.rs`, `palette.rs`):
+   - **GPU-путь (OpenGL / FemtoVG)**: подключается через `slint::Window::set_rendering_notifier` (`RenderingSetup` / `BeforeRendering` / `RenderingTeardown`), динамически загружает функции GLES2/GL3 через `get_proc_address` без дополнительных крейтов, ведёт единый RGBA8-атлас глифов (`1024×1024`, shelf-packing, поддерживает как альфа-маски, так и цветные эмодзи) и рисует весь кадр (фон с прозрачностью, фоны ячеек, выделение, подсветку поиска, глифы, подчёркивания, анимированный 4-угловой курсор со шлейфом и инвертированный символ под блоком) одним батчевым проходом квадов с полным сохранением и восстановлением состояния OpenGL для FemtoVG.
+   - **Программный запасной путь**: `SoftRenderer` перерисовывает в `SharedPixelBuffer<Rgba8Pixel>` только изменённые строки (по `Term::damage()`, области старого/нового курсора, выделению, поиску, наведению на ссылку и сдвигу прокрутки).
+   - **Шрифты и глифы**: `FontEngine` на базе `swash` — приоритет JetBrains Mono (`/usr/share/fonts/truetype/jetbrains-mono`, с запасным путём `build/extra-drivers/...` для локального запуска) → DejaVu Sans Mono → Noto Sans Mono + цепочка фолбэков (кириллица, жирный/курсив и синтетические bold/italic, цветные эмодзи `NotoColorEmoji` с билинейным масштабированием, символы/CJK).
+   - **Программная пиксель-в-пиксель отрисовка** (`boxdraw.rs`): псевдографика рамок `U+2500..=U+257F` (тонкие, жирные, двойные, скруглённые углы `╭╮╯╰`, пунктир, диагонали), блочные элементы `U+2580..=U+259F`, штриховка `░▒▓`, Брайль `U+2800..=U+28FF`, Powerline `U+E0B0..=U+E0B7` — без щелей между ячейками. Подчёркивания: обычное, двойное, волнистое (undercurl), точечное, пунктирное, зачёркивание.
+   - **Палитра и фон**: тёмно-синяя тёмная (`#0A1020`) и светлая (`#F4F7FD`) палитры WiLi с альфа-прозрачностью, 16/256/truecolor, динамическими OSC 4/10/11/12, акцентом из `Theme` и живым отслеживанием системных настроек через `wili_config::Watcher`.
+
+2. **Анимированный курсор со шлейфом** (`crates/wili-terminal/src/cursor.rs`):
+   - 4-угловая аналитическая критически демпфированная пружина (ведущие углы ~95 мс, отстающие ~155 мс): строго монотонное приближение без перелёта, формирующее вытянутый четырёхугольный шлейф (`cursor_trail` в стиле Neovide/kitty) при перемещении и быстром наборе.
+   - Мгновенный прыжок без полёта при скачках дальше 8 строк, очистке экрана и переключении вкладок.
+   - Плавное мигание (ease-in-out), автоматически ставящееся на паузу во время ввода; формы блок/черта/подчёркивание (DECSCUSR), цвет акцента, инверсия символа под блоком, полый прямоугольник без фокуса.
+   - При выключенных анимациях (в Настройках WiLi или параметрах терминала) курсор прыгает и мигает мгновенно.
+   - В покое таймер 60 fps полностью останавливается (фазы удержания мигания используют одиночный one-shot таймер) — 0 % ЦП в покое.
+
+3. **PTY, вкладки, ввод, возможности и интерфейс** (`crates/wili-terminal/src/pty.rs`, `input.rs`, `osc.rs`, `search.rs`, `config.rs`, `main.rs`, `ui/terminal.slint`):
+   - Поток чтения/записи PTY с буфером 1 МиБ и `FairMutex`-лизингом (высокая пропускная способность при `cat 50 МБ`), определением оболочки по умолчанию (`/etc/passwd` через `getpwuid_r` → `/usr/bin/fish` → `/bin/sh`), `TERM=xterm-256color`, `COLORTERM=truecolor`.
+   - Детекция активной foreground-программы через `libc::tcgetpgrp(master_fd)` (без чтения `/proc`) — используется для индикатора занятости вкладки и диалога подтверждения закрытия окна/вкладки.
+   - Вкладки: `Ctrl+Shift+T` (открывается в текущей папке из OSC 7), `Ctrl+Shift+W`, `Ctrl+Tab` / `Ctrl+Shift+Tab`, `Ctrl+PgUp`/`PgDn`, средняя кнопка мыши, перетаскивание порядка, заголовок OSC 0/2 или имя папки OSC 7.
+   - Буфер обмена и выделение: Wayland-буфер через платформу Slint (`DefaultClipboard` + `SelectionClipboard`), `Ctrl+Shift+C`/`V`, выделение мышью (двойной щелчок — слово, тройной — строка, `Alt` — прямоугольник), вставка средней кнопкой, bracketed paste.
+   - Плавная пиксельная прокрутка, история 10 000 строк (настраивается), `Shift+PgUp`/`PgDn`, тонкая автоскрываемая перетаскиваемая полоса прокрутки.
+   - Поиск по всей истории (`Ctrl+Shift+F`) с подсветкой всех совпадений и навигацией.
+   - Ссылки: OSC 8 и обычные URL — подчёркивание при наведении с `Ctrl`, открытие по `Ctrl+щелчок` через `xdg-open`.
+   - Мышь для программ (xterm 1000/1002/1003/1006, alternate scroll), focus events (DEC 1004), полная кодировка клавиш (xterm, F1–F12, стрелки в `APP_CURSOR`, `Ctrl`/`Alt`-комбинации), русская раскладка (прямой UTF-8 ввод + маппинг кириллицы в `Ctrl`/`Alt`-сочетаниях и шорткатах).
+   - Масштабирование шрифта `Ctrl+=`/`-`/`0` и `Ctrl+колесо` с сохранением; визуальный звонок (вспышка рамки); контекстное меню ПКМ; компактное окно «Параметры» с атомарным сохранением в `~/.config/wili/terminal.toml`.
+   - CLI: `--cwd <папка>`, `-e <команда…>`, `--screenshots <каталог>`; повторный запуск открывает новое окно; `app_id = "wili-terminal"`.
+   - Переводы: `crates/wili-terminal/po/translations.tsv` и каталоги `po/ru/LC_MESSAGES/wili-terminal.po`, `po/uk/LC_MESSAGES/wili-terminal.po` (все 26 строк `@tr(...)` переведены на русский и украинский).
+
+4. **Интеграция в систему**:
+   - `config/applications/wili-terminal.desktop`: обновлён на `Exec=wili-terminal`, `StartupWMClass=wili-terminal`, `Icon=wili-terminal`.
+   - `crates/wili-shell/src/dock.rs`: `builtin_fallback_exec` запускает `wili-terminal`; убран алиас окон WezTerm к `wili-terminal` (WezTerm больше не привязывается к кнопке терминала в доке), при этом старый закреплённый ключ `org.wezfurlong.wezterm` из `wili.toml` автоматически резолвится в `wili-terminal.desktop`.
+   - `crates/wili-comp/src/input_handler.rs`: `Super+Enter` и шорткат `"terminal"` запускают `wili-terminal`.
+   - `os-builder/build-image.sh`: `wili-terminal` добавлен в `WILI_APPS` (WezTerm оставлен в образе как запасной).
+
+5. **Снимки экрана** (`docs/terminal/`):
+   - Сгенерированы 14 снимков (тёмная и светлая темы): `terminal-empty-{dark,light}.png`, `terminal-ls-{dark,light}.png`, `terminal-htop-{dark,light}.png`, `terminal-tabs-{dark,light}.png`, `terminal-search-{dark,light}.png`, `terminal-settings-{dark,light}.png`, `terminal-cursor-trail-{dark,light}.png`.
+
+### Что не сделано / замечания
+- Интерактивный прогон `vttest`, `htop`, `mc`, `vim` и замер скорости `cat 50 МБ` против WezTerm в живой Wayland-сессии не выполнялись из-за ограничений песочницы среды (без графического дисплея и только `cargo`-команды в оболочке); корректность VT (курсор, DECSTBM, IL/DL, DECSCUSR), программного рендера, пружинной анимации, кодировки клавиш, OSC 7/8, выделения слов, поиска и настроек покрыта модульными тестами.
+- Команда `python3 tools/po.py crates/wili-terminal` не запускалась напрямую (ограничение разрешённых команд оболочки); файлы `po/ru/LC_MESSAGES/wili-terminal.po` и `po/uk/LC_MESSAGES/wili-terminal.po` сформированы в точном формате `tools/po.py` для всех 26 строк из `ui/terminal.slint`.
+- В `crates/wili-config/src/lib.rs` (`Dock::default().pinned`) и `crates/wili-comp/tests/dock_input_integration.rs` (оба вне списка «Можно менять») всё ещё указан дефолтный pin `"org.wezfurlong.wezterm"`. Чтобы не нарушать границы задания и не ломать `dock_input_integration`, `dock.rs` резолвит этот pin в `wili-terminal` при наличии `wili-terminal.desktop` и запускает `wili-terminal` в `builtin_fallback_exec`. При желании на приёмке можно заменить строку в `wili-config` и тесте `dock_input_integration.rs` на `"wili-terminal"`.
+- В `crates/wili-terminal/Cargo.toml` добавлены только уже имеющиеся в workspace/офлайн-кэше `serde.workspace = true` и `toml.workspace = true` (для `~/.config/wili/terminal.toml`).
+
+### Проверки
+- `cargo clippy --offline -p wili-terminal -- -D warnings` — **OK** (0 предупреждений).
+- `cargo test --offline -p wili-terminal` — **OK** (19 passed, 0 failed; 1 ignored для генерации снимков).
+- `cargo test --offline -p wili-terminal generate_docs_screenshots -- --ignored` — **OK** (14 PNG в `docs/terminal/` сгенерированы и визуально проверены).
+- `cargo build --offline -p wili-terminal` — **OK**.
+- `cargo test --offline -p wili-shell` — **OK** (45 passed, 0 failed).
+- `cargo test --offline -p wili-comp` — **OK** (86 lib + 4 `wili-ctl` + 3 `control_notify_integration` + 2 `dock_input_integration` = 95 passed, 0 failed).

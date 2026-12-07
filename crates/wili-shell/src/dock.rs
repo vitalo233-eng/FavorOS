@@ -110,9 +110,7 @@ fn builtin_fallback_exec(id: &str) -> Vec<String> {
     match id.to_ascii_lowercase().as_str() {
         "wili-files" => vec!["wili-files".into()],
         "wili-store" => vec!["wili-store".into()],
-        "wili-terminal" | "org.wezfurlong.wezterm" | "wezterm" => {
-            vec!["wezterm-gui".into(), "start".into()]
-        }
+        "wili-terminal" | "org.wezfurlong.wezterm" | "wezterm" => vec!["wili-terminal".into()],
         "wili-monitor" => vec!["wili-monitor".into()],
         "wili-firewall" => vec!["wili-firewall".into()],
         "wili-settings" => vec!["wili-settings".into()],
@@ -150,12 +148,7 @@ fn item_matches_window_app_id(item: &DockItemState, catalog: &[App], app_id: &st
             return true;
         }
     }
-    // Built-in alias between `wili-terminal` and WezTerm's Wayland app_id.
-    let terminal_aliases = ["wili-terminal", "org.wezfurlong.wezterm", "wezterm"];
-    terminal_aliases
-        .iter()
-        .any(|a| item.id.eq_ignore_ascii_case(a) || item.pin_key.eq_ignore_ascii_case(a))
-        && terminal_aliases.iter().any(|a| id_lc == *a)
+    false
 }
 
 /// Pinned apps; on the live system (booted from the USB stick) «Install WiLi OS» is added,
@@ -208,6 +201,15 @@ where
         let resolved = catalog
             .iter()
             .find(|a| a.id.eq_ignore_ascii_case(pin))
+            .or_else(|| {
+                if pin.eq_ignore_ascii_case("org.wezfurlong.wezterm")
+                    || pin.eq_ignore_ascii_case("wezterm")
+                {
+                    catalog.iter().find(|a| a.id.eq_ignore_ascii_case("wili-terminal"))
+                } else {
+                    None
+                }
+            })
             .or_else(|| apps::for_window(catalog, pin));
 
         let canonical_id = resolved
@@ -1182,7 +1184,7 @@ pub(crate) fn real_app_icon(app_icons: &AppIcons<'_>, dirs: &[PathBuf], id: &str
 fn is_builtin_app(key: &str) -> bool {
     matches!(
         key.to_ascii_lowercase().as_str(),
-        "wili-launcher" | "wili-files" | "wili-settings" | "wili-terminal" | "org.wezfurlong.wezterm" | "wili-store"
+        "wili-launcher" | "wili-files" | "wili-settings" | "wili-terminal" | "wili-store"
             | "wili-monitor" | "wili-firewall" | "wili-install" | "wili-text" | "wili-calc" | "wili-viewer" | "wili-help"
     )
 }
@@ -1236,9 +1238,9 @@ mod tests {
             App {
                 id: "wili-terminal".into(),
                 name: "Терминал".into(),
-                exec: vec!["wezterm-gui".into(), "start".into()],
+                exec: vec!["wili-terminal".into()],
                 icon: "wili-terminal".into(),
-                wm_class: "org.wezfurlong.wezterm".into(),
+                wm_class: "wili-terminal".into(),
                 ..Default::default()
             },
             App {
@@ -1258,21 +1260,21 @@ mod tests {
         let pinned = vec![
             "wili-launcher".into(),
             "wili-files".into(),
-            "org.wezfurlong.wezterm".into(),
+            "wili-terminal".into(),
         ];
         let windows = vec![
             WindowSummary {
                 id: 10,
-                app_id: "org.wezfurlong.wezterm".into(),
-                title: "WezTerm".into(),
+                app_id: "wili-terminal".into(),
+                title: "Terminal".into(),
                 workspace: 1,
                 minimized: false,
                 focused: true,
             },
             WindowSummary {
                 id: 11,
-                app_id: "org.wezfurlong.wezterm".into(),
-                title: "WezTerm 2".into(),
+                app_id: "wili-terminal".into(),
+                title: "Terminal 2".into(),
                 workspace: 1,
                 minimized: false,
                 focused: false,
@@ -1317,7 +1319,7 @@ mod tests {
             },
             WindowSummary {
                 id: 2,
-                app_id: "org.wezfurlong.wezterm".into(),
+                app_id: "wili-terminal".into(),
                 title: "Term A".into(),
                 workspace: 1,
                 minimized: false,
@@ -1325,7 +1327,7 @@ mod tests {
             },
             WindowSummary {
                 id: 3,
-                app_id: "org.wezfurlong.wezterm".into(),
+                app_id: "wili-terminal".into(),
                 title: "Term B".into(),
                 workspace: 1,
                 minimized: false,
@@ -1540,7 +1542,7 @@ mod tests {
                 dock.on_pointer_motion(p3.0, p3.1);
                 assert_eq!(
                     dock.hovered_app_id().as_deref(),
-                    Some("org.wezfurlong.wezterm")
+                    Some("wili-terminal")
                 );
 
                 // Screen-edge click (Fitts's law) over item 1 must still launch "wili-files".
