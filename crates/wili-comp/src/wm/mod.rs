@@ -657,6 +657,16 @@ pub fn dock_target_point(work_area: Rectangle<i32, Logical>) -> Point<f64, Logic
 
 /// Compute client toplevel surface size given the desired total frame size (subtracting SSD
 /// headerbar height when the window uses server-side decorations).
+/// Frame size that fits 92 % of `work` (keeping the window's aspect), or `None` when it fits.
+pub fn fit_frame_to_work_area(frame: Size<i32, Logical>, work: Size<i32, Logical>) -> Option<Size<i32, Logical>> {
+    let (mw, mh) = ((work.w as f64 * 0.92) as i32, (work.h as f64 * 0.92) as i32);
+    if frame.w <= work.w && frame.h <= work.h {
+        return None;
+    }
+    let k = (mw as f64 / frame.w.max(1) as f64).min(mh as f64 / frame.h.max(1) as f64).min(1.0);
+    Some(Size::from((((frame.w as f64 * k) as i32).max(200), ((frame.h as f64 * k) as i32).max(150))))
+}
+
 pub fn client_size_for_frame(window: &WindowElement, frame_size: Size<i32, Logical>) -> Size<i32, Logical> {
     let header_h = if window.is_ssd() { HEADER_BAR_HEIGHT } else { 0 };
     Size::from((frame_size.w.max(1), (frame_size.h - header_h).max(1)))
@@ -1000,6 +1010,26 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                             state.bounds = Some(work_area.size);
                         });
                         tl.send_pending_configure();
+                    }
+                }
+            }
+
+            // A new floating window larger than the work area (apps with a fixed preferred
+            // size on a small screen) is asked once to shrink to 92 % of it, and is placed when
+            // the smaller buffer arrives.
+            if !installer_fullscreen && !is_tiled && parent_rect.is_none() {
+                let header_h = if window.is_ssd() { HEADER_BAR_HEIGHT } else { 0 };
+                let frame = Size::<i32, Logical>::from((geo.size.w, geo.size.h + header_h));
+                if let Some(target) = fit_frame_to_work_area(frame, work_area.size) {
+                    #[allow(irrefutable_let_patterns)]
+                    if let Some(tl) = window.0.toplevel() {
+                        let client = client_size_for_frame(&window, target);
+                        let already = tl.with_pending_state(|s| s.size == Some(client));
+                        if !already {
+                            tl.with_pending_state(|s| s.size = Some(client));
+                            tl.send_pending_configure();
+                            return;
+                        }
                     }
                 }
             }
@@ -2374,4 +2404,18 @@ fn start_geometry_animation(
     }
     entry.needs_snapshot = true;
     entry.snapshot_bake_rounded = false;
+}
+
+#[cfg(test)]
+mod fit_tests {
+    use super::*;
+
+    #[test]
+    fn oversized_windows_shrink_into_the_work_area() {
+        let work = Size::from((1280, 766));
+        assert_eq!(fit_frame_to_work_area(Size::from((1100, 700)), work), None);
+        let s = fit_frame_to_work_area(Size::from((1220, 836)), work).unwrap();
+        assert!(s.w <= 1178 && s.h <= 705, "{s:?}");
+        assert!((s.w as f64 / s.h as f64 - 1220.0 / 836.0).abs() < 0.02, "aspect kept");
+    }
 }
