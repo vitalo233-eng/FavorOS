@@ -240,6 +240,27 @@ if [[ -d /usr/lib/x86_64-linux-gnu/gbm ]]; then
     cp -L /usr/lib/x86_64-linux-gnu/gbm/*.so "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/gbm/"
     GBM_LIB=/usr/lib/x86_64-linux-gnu/gbm/dri_gbm.so
 fi
+# Audio: PipeWire + WirePlumber + pipewire-pulse (volume in Settings/panel, sound for apps
+# and Flatpaks via the Pulse socket, Bluetooth audio), with ALSA card profiles.
+AUDIO_LIBS=()
+for b in pipewire wireplumber pipewire-pulse wpctl pw-cli pw-dump pw-cat pw-play; do
+    if [[ -x "/usr/bin/$b" ]]; then
+        cp -L "/usr/bin/$b" "${ROOTFS_DIR}/usr/bin/$b"
+        AUDIO_LIBS+=("/usr/bin/$b")
+    fi
+done
+for d in pipewire-0.3 spa-0.2 wireplumber-0.5 alsa-lib; do
+    if [[ -d "/usr/lib/x86_64-linux-gnu/$d" ]]; then
+        mkdir -p "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/$d"
+        cp -aL "/usr/lib/x86_64-linux-gnu/$d/." "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/$d/"
+        while IFS= read -r so; do AUDIO_LIBS+=("$so"); done < <(find "/usr/lib/x86_64-linux-gnu/$d" -name '*.so' -type f)
+    fi
+done
+for d in pipewire wireplumber alsa alsa-card-profile; do
+    [[ -d "/usr/share/$d" ]] && mkdir -p "${ROOTFS_DIR}/usr/share/$d" && cp -aL "/usr/share/$d/." "${ROOTFS_DIR}/usr/share/$d/"
+done
+copy_deps "${ROOTFS_DIR}" ${AUDIO_LIBS[@]+"${AUDIO_LIBS[@]}"}
+echo "  + Audio: PipeWire/WirePlumber (${#AUDIO_LIBS[@]} binaries and plugins)"
 # libinput device quirks and a cursor theme for wili-comp.
 if [[ -d /usr/share/libinput ]]; then
     mkdir -p "${ROOTFS_DIR}/usr/share/libinput"

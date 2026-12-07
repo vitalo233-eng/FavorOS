@@ -1557,6 +1557,24 @@ fn own_session(cmd: &mut Command) {
     }
 }
 
+/// Audio daemons are restarted if they exit (a crashed WirePlumber must not leave the system
+/// silent until reboot); at most once every 3 s.
+fn spawn_audio_daemon(env: &[(String, String)], program: &'static str) {
+    if !Path::new(program).exists() {
+        return;
+    }
+    let env = env.to_vec();
+    std::thread::spawn(move || loop {
+        let started = std::time::Instant::now();
+        if let Some(mut child) = spawn_session_client(&env, program, &[]) {
+            let _ = child.wait();
+        }
+        let ran = started.elapsed();
+        session_log(&format!("{program} завершился через {} с — перезапуск", ran.as_secs()));
+        std::thread::sleep(std::time::Duration::from_secs(3));
+    });
+}
+
 /// Starts a session helper and reaps it from a thread, so it never lingers as a zombie.
 fn spawn_session_reaped(env: &[(String, String)], program: &str, args: &[&str]) {
     if let Some(mut child) = spawn_session_client(env, program, args) {
@@ -1602,6 +1620,14 @@ fn launch_wili_session(winos_root: &Path, live: bool) {
         if Path::new("/usr/bin/dbus-daemon").exists() {
             let _ = fs::remove_file("/run/user/0/bus");
             spawn_session_reaped(&env, "/usr/bin/dbus-daemon", &["--session", "--nofork", "--address=unix:path=/run/user/0/bus"]);
+        }
+        // Sound: PipeWire graph, WirePlumber (devices, volume), Pulse socket for apps/Flatpaks.
+        if Path::new("/usr/bin/pipewire").exists() {
+            std::thread::sleep(std::time::Duration::from_millis(200)); // session bus up first
+            spawn_audio_daemon(&env, "/usr/bin/pipewire");
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            spawn_audio_daemon(&env, "/usr/bin/wireplumber");
+            spawn_audio_daemon(&env, "/usr/bin/pipewire-pulse");
         }
         let mut crashes = 0u32;
         loop {
