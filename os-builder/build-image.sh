@@ -46,7 +46,7 @@ cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" \
     -p winos-exec -p winos-init -p winos-firewall -p wili-comp
 COMP_BIN="${ROOT_DIR}/target/release/wili-comp"
 # New WiLi apps (Slint): Settings, Firewall, App Store, installer.
-WILI_APPS=(wili-settings wili-firewall wili-store wili-viewer wili-text wili-calc wili-help wili-portal wili-notifyd wili-install)
+WILI_APPS=(wili-settings wili-firewall wili-store wili-files wili-viewer wili-text wili-calc wili-help wili-portal wili-notifyd wili-install)
 cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" $(printf -- '-p %s ' "${WILI_APPS[@]}") \
     || echo "  ! some WiLi apps did not build"
 WILI_APP_BINS=()
@@ -264,46 +264,6 @@ echo "  + Audio: PipeWire/WirePlumber (${#AUDIO_LIBS[@]} binaries and plugins)"
 # WiLi GTK theme helper (Mission Center, Files) — generated from wili.toml at app start.
 mkdir -p "${ROOTFS_DIR}/usr/lib/wili"
 install -m 0644 "${ROOT_DIR}/config/gtk/wili-gtk-theme.sh" "${ROOTFS_DIR}/usr/lib/wili/gtk-theme.sh"
-# «Проводник» = GNOME Files (Nautilus) styled for WiLi; `wili-files` is its launcher.
-GTK_LIBS=()
-if [[ -x /usr/bin/nautilus ]]; then
-    echo "  + Files: Nautilus $(nautilus --version 2>/dev/null | awk '{print $NF}') with GTK4/libadwaita"
-    cp -L /usr/bin/nautilus "${ROOTFS_DIR}/usr/bin/nautilus"
-    GTK_LIBS+=(/usr/bin/nautilus)
-    install -m 0755 "${ROOT_DIR}/config/nautilus/wili-files.sh" "${ROOTFS_DIR}/usr/bin/wili-files"
-    for d in nautilus gdk-pixbuf-2.0 gtk-4.0 gio/modules; do
-        if [[ -d "/usr/lib/x86_64-linux-gnu/$d" ]]; then
-            mkdir -p "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/$d"
-            cp -aL "/usr/lib/x86_64-linux-gnu/$d/." "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/$d/"
-            while IFS= read -r so; do GTK_LIBS+=("$so"); done < <(find "/usr/lib/x86_64-linux-gnu/$d" -name '*.so' -type f)
-        fi
-    done
-    # Image loaders for thumbnails/previews (glycin runs them in bwrap).
-    for t in /usr/bin/glycin-thumbnailer /usr/libexec/glycin-loaders; do
-        [[ -e "$t" ]] && mkdir -p "${ROOTFS_DIR}$(dirname "$t")" && cp -aL "$t" "${ROOTFS_DIR}$(dirname "$t")/"
-    done
-    [[ -x /usr/bin/glycin-thumbnailer ]] && GTK_LIBS+=(/usr/bin/glycin-thumbnailer)
-    while IFS= read -r so; do GTK_LIBS+=("$so"); done < <(find /usr/libexec/glycin-loaders -type f 2>/dev/null)
-    for d in glycin-loaders thumbnailers mime icons/Adwaita icons/hicolor nautilus; do
-        [[ -d "/usr/share/$d" ]] && mkdir -p "${ROOTFS_DIR}/usr/share/$d" && cp -aL "/usr/share/$d/." "${ROOTFS_DIR}/usr/share/$d/"
-    done
-    # GSettings schemas (keyfile backend; compiled for the image).
-    mkdir -p "${ROOTFS_DIR}/usr/share/glib-2.0/schemas"
-    cp -L /usr/share/glib-2.0/schemas/*.xml "${ROOTFS_DIR}/usr/share/glib-2.0/schemas/" 2>/dev/null || true
-    glib-compile-schemas "${ROOTFS_DIR}/usr/share/glib-2.0/schemas"
-    # Which app opens which file type (folders → Files, images → Viewer, text → Text editor).
-    command -v update-desktop-database >/dev/null && update-desktop-database "${ROOTFS_DIR}/usr/share/applications"
-    # Search text parser for Nautilus (TinySPARQL loads it as a module).
-    if [[ -d /usr/lib/x86_64-linux-gnu/tinysparql-3.0 ]]; then
-        mkdir -p "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/tinysparql-3.0"
-        cp -aL /usr/lib/x86_64-linux-gnu/tinysparql-3.0/. "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/tinysparql-3.0/"
-        GTK_LIBS+=(/usr/lib/x86_64-linux-gnu/tinysparql-3.0/*.so)
-    fi
-    # Nautilus refuses to run as root (the WiLi session is root): tiny geteuid/getuid shim.
-    mkdir -p "${ROOTFS_DIR}/usr/lib/wili"
-    gcc -shared -fPIC -O2 -o "${ROOTFS_DIR}/usr/lib/wili/nonroot-shim.so" "${ROOT_DIR}/config/nautilus/nonroot-shim.c"
-    copy_deps "${ROOTFS_DIR}" "${GTK_LIBS[@]}"
-fi
 # Locales + GTK/GNOME translations (Files, Mission Center, GTK dialogs speak ru/uk/en).
 mkdir -p "${ROOTFS_DIR}/usr/lib/locale"
 for loc in en_US ru_RU uk_UA; do
@@ -312,7 +272,7 @@ for loc in en_US ru_RU uk_UA; do
 done
 for lang in ru uk; do
     mkdir -p "${ROOTFS_DIR}/usr/share/locale/${lang}/LC_MESSAGES"
-    for dom in nautilus gtk40 gtk40-properties libadwaita glib20 tinysparql3 localsearch3 glycin; do
+    for dom in gtk40 gtk40-properties libadwaita glib20; do
         for base in /usr/share/locale-langpack /usr/share/locale; do
             f="${base}/${lang}/LC_MESSAGES/${dom}.mo"
             if [[ -f "$f" ]]; then cp -L "$f" "${ROOTFS_DIR}/usr/share/locale/${lang}/LC_MESSAGES/"; break; fi
