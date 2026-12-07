@@ -141,6 +141,9 @@ struct WakePipeWriter {
 
 impl WakePipeWriter {
     fn notify(&self) {
+        if self.fd < 0 {
+            return;
+        }
         let byte: [u8; 1] = [1];
         // SAFETY: `self.fd` is a valid non-blocking pipe write descriptor owned until Drop.
         let _ = unsafe { libc::write(self.fd, byte.as_ptr() as *const libc::c_void, 1) };
@@ -149,6 +152,9 @@ impl WakePipeWriter {
 
 impl Drop for WakePipeWriter {
     fn drop(&mut self) {
+        if self.fd < 0 {
+            return;
+        }
         // SAFETY: `self.fd` is owned exclusively by this struct.
         unsafe {
             libc::close(self.fd);
@@ -217,6 +223,15 @@ pub fn default_shell() -> String {
 }
 
 fn passwd_shell() -> Option<String> {
+    passwd_entry().and_then(|(_, sh)| sh)
+}
+
+/// Returns the current user's home directory (`pw_dir`) from `/etc/passwd`.
+pub fn passwd_home() -> Option<PathBuf> {
+    passwd_entry().and_then(|(dir, _)| dir)
+}
+
+fn passwd_entry() -> Option<(Option<PathBuf>, Option<String>)> {
     let mut pwd = std::mem::MaybeUninit::<libc::passwd>::uninit();
     let mut buf = [0i8; 1024];
     let mut res: *mut libc::passwd = std::ptr::null_mut();
@@ -236,12 +251,39 @@ fn passwd_shell() -> Option<String> {
     }
     // SAFETY: `res` is non-null, so `pwd` was initialized by `getpwuid_r`.
     let pwd = unsafe { pwd.assume_init() };
-    if pwd.pw_shell.is_null() {
-        return None;
-    }
-    // SAFETY: `pw_shell` points into `buf` and is NUL-terminated.
-    let s = unsafe { CStr::from_ptr(pwd.pw_shell) }.to_str().ok()?;
-    (!s.is_empty()).then(|| s.to_string())
+    let home = if pwd.pw_dir.is_null() {
+        None
+    } else {
+        // SAFETY: `pw_dir` points into `buf` and is NUL-terminated.
+        unsafe { CStr::from_ptr(pwd.pw_dir) }
+            .to_str()
+            .ok()
+            .filter(|s| !s.is_empty())
+            .map(PathBuf::from)
+    };
+    let shell = if pwd.pw_shell.is_null() {
+        None
+    } else {
+        // SAFETY: `pw_shell` points into `buf` and is NUL-terminated.
+        unsafe { CStr::from_ptr(pwd.pw_shell) }
+            .to_str()
+            .ok()
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+    };
+    Some((home, shell))
+}
+
+/// Resolves the default starting directory when `--cwd` is not provided:
+/// `$HOME` -> `/etc/passwd` home directory -> process current directory -> `/`.
+pub fn default_home_dir() -> PathBuf {
+    std::env::var_os("HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .filter(|p| p.is_dir())
+        .or_else(|| passwd_home().filter(|p| p.is_dir()))
+        .or_else(|| std::env::current_dir().ok().filter(|p| p.is_dir()))
+        .unwrap_or_else(|| PathBuf::from("/"))
 }
 
 fn is_executable(path: &str) -> bool {
@@ -312,11 +354,13 @@ impl TerminalTab {
             },
             ..Default::default()
         };
-        let term = Arc::new(FairMutex::new(Term::new(
+        let mut term_inner = Term::new(
             term_cfg,
             &GridSize { cols, lines },
             listener.clone(),
-        )));
+        );
+        term_inner.is_focused = true;
+        let term = Arc::new(FairMutex::new(term_inner));
 
         let shell = match cmd {
             Some(args) if !args.is_empty() => Shell::new(args[0].clone(), args[1..].to_vec()),
@@ -438,13 +482,17 @@ impl TerminalTab {
         fg > 0 && fg as u32 != self.shell_pid
     }
 
-    /// Display label for the tab bar: OSC 0/2 title, or basename of OSC 7 cwd, or fallback.
+    /// Display label for the tab bar: OSC 0/2 title, `~` for home, basename of OSC 7 cwd, or fallback.
     pub fn display_title(&self, fallback: &str) -> String {
         if let Some(ref t) = self.title {
             let trimmed = t.trim();
             if !trimmed.is_empty() {
                 return trimmed.to_string();
             }
+        }
+        let home = default_home_dir();
+        if self.cwd == home {
+            return "~".to_string();
         }
         if let Some(name) = self.cwd.file_name().and_then(|n| n.to_str()) {
             if !name.is_empty() {
@@ -456,6 +504,57 @@ impl TerminalTab {
             return full.into_owned();
         }
         fallback.to_string()
+    }
+
+    /// Creates an in-memory tab without spawning a PTY child (for offscreen UI interaction tests).
+    #[cfg(test)]
+    #[allow(clippy::too_many_arguments)]
+    pub fn new_test(
+        id: u64,
+        cols: usize,
+        lines: usize,
+        scrollback: usize,
+        cwd: PathBuf,
+        initial_stream: &[u8],
+        ui_tx: Sender<(u64, TabEvent)>,
+        wakeup_pending: Arc<AtomicBool>,
+        on_wakeup: Arc<dyn Fn() + Send + Sync>,
+    ) -> Self {
+        let wake_writer = Arc::new(WakePipeWriter { fd: -1 });
+        let (pty_tx, _pty_rx) = mpsc::channel();
+        let listener = TabListener {
+            tab_id: id,
+            ui_tx,
+            pty_tx: pty_tx.clone(),
+            wake_fd: wake_writer.clone(),
+            wakeup_pending,
+            on_wakeup,
+        };
+        let term_cfg = TermConfig {
+            scrolling_history: scrollback,
+            ..Default::default()
+        };
+        let mut term = Term::new(term_cfg, &GridSize { cols: cols.max(2), lines: lines.max(1) }, listener);
+        term.is_focused = true;
+        if !initial_stream.is_empty() {
+            let mut parser: Processor<StdSyncHandler> = Processor::new();
+            parser.advance(&mut term, initial_stream);
+        }
+        Self {
+            id,
+            term: Arc::new(FairMutex::new(term)),
+            title: None,
+            cwd,
+            exited: false,
+            scroll_px_offset: 0.0,
+            pty_tx,
+            wake_writer,
+            master_fd: Arc::new(AtomicI32::new(-1)),
+            shell_pid: 0,
+            last_cols: cols.max(2),
+            last_lines: lines.max(1),
+            io_thread: None,
+        }
     }
 }
 

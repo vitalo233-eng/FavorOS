@@ -214,8 +214,10 @@ mod tests {
             b"Alpha line 1\r\nBeta line 2\r\nGamma alpha\r\nDelta\r\nEpsilon\r\nZeta ALPHA\r\n",
         );
 
-        let mut search = SearchState::default();
-        search.open = true;
+        let mut search = SearchState {
+            open: true,
+            ..Default::default()
+        };
         search.update(&term, "alpha");
         assert_eq!(search.matches.len(), 3);
         let (hit, active) = search.cell_highlight(search.matches[2].start);

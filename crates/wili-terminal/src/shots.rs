@@ -142,12 +142,14 @@ pub fn render_all(dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     wili_ui::apply_language("ru");
     ui.global::<Theme>().set_animations(false);
     ui.set_gpu_active(false);
+    ui.set_standalone_frame(true);
     ui.set_bg_opacity(0.92);
 
     let (w, h) = (960u32, 620u32);
     let tab_bar_h = 38u32;
     let vp_w = w;
-    let vp_h = h - tab_bar_h;
+    let vp_h_single = h;
+    let vp_h_tabs = h - tab_bar_h;
     window.set_size(slint::PhysicalSize::new(w, h));
     ui.show()?;
 
@@ -155,7 +157,8 @@ pub fn render_all(dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let m = fonts.metrics();
     let pad = VIEWPORT_PAD_LOGICAL as u32;
     let cols = ((vp_w.saturating_sub(pad * 2)) / m.cell_w.max(1)).max(40) as usize;
-    let lines = ((vp_h.saturating_sub(pad * 2)) / m.cell_h.max(1)).max(16) as usize;
+    let lines_single = ((vp_h_single.saturating_sub(pad * 2)) / m.cell_h.max(1)).max(16) as usize;
+    let lines_tabs = ((vp_h_tabs.saturating_sub(pad * 2)) / m.cell_h.max(1)).max(16) as usize;
     let mut soft = SoftRenderer::new();
 
     // Sample streams
@@ -259,44 +262,46 @@ pub fn render_all(dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         let palette = Palette::from_theme(dark, wili_config::Accent::Ocean, 0.92);
         let empty_search = SearchState::default();
 
-        // 1. Empty shell prompt
+        // 1. Empty shell prompt (single tab -> clean GNOME Console view without tab bar)
         ui.set_tabs(tabs_model(&[("~/Projects/wili", false, true)]));
         ui.set_search_open(false);
         ui.set_settings_open(false);
         ui.set_menu_open(false);
         ui.set_confirm_close_open(false);
-        let mut t_empty = build_term(cols, lines, empty_stream.as_bytes());
+        let mut t_empty = build_term(cols, lines_single, empty_stream.as_bytes());
         let cur = cursor_at_term(&t_empty, &fonts, CursorShape::Block);
-        render_into_ui(&ui, &mut t_empty, &palette, &mut fonts, &mut soft, vp_w, vp_h, &cur, &empty_search);
+        render_into_ui(&ui, &mut t_empty, &palette, &mut fonts, &mut soft, vp_w, vp_h_single, &cur, &empty_search);
         snap(&window, w, h, dark, &dir.join(format!("terminal-empty-{suffix}.png")))?;
 
-        // 2. ls --color output
+        // 2. ls --color output (single tab)
         ui.set_tabs(tabs_model(&[("~/Projects/wili", false, true)]));
-        let mut t_ls = build_term(cols, lines, ls_stream.as_bytes());
+        let mut t_ls = build_term(cols, lines_single, ls_stream.as_bytes());
         let cur_ls = cursor_at_term(&t_ls, &fonts, CursorShape::Block);
-        render_into_ui(&ui, &mut t_ls, &palette, &mut fonts, &mut soft, vp_w, vp_h, &cur_ls, &empty_search);
+        render_into_ui(&ui, &mut t_ls, &palette, &mut fonts, &mut soft, vp_w, vp_h_single, &cur_ls, &empty_search);
         snap(&window, w, h, dark, &dir.join(format!("terminal-ls-{suffix}.png")))?;
 
-        // 3. htop-like screen with box-drawing frames
+        // 3. htop-like screen with box-drawing frames (single tab)
         ui.set_tabs(tabs_model(&[("htop", true, true)]));
-        let mut t_htop = build_term(cols, lines, htop_stream.as_bytes());
+        let mut t_htop = build_term(cols, lines_single, htop_stream.as_bytes());
         let mut cur_htop = cursor_at_term(&t_htop, &fonts, CursorShape::Hidden);
         cur_htop.set_target(0, 0, 0.0, 0.0, 1.0, 1.0, CursorShape::Hidden, false);
-        render_into_ui(&ui, &mut t_htop, &palette, &mut fonts, &mut soft, vp_w, vp_h, &cur_htop, &empty_search);
+        render_into_ui(&ui, &mut t_htop, &palette, &mut fonts, &mut soft, vp_w, vp_h_single, &cur_htop, &empty_search);
         snap(&window, w, h, dark, &dir.join(format!("terminal-htop-{suffix}.png")))?;
 
-        // 4. Multiple tabs (title, busy process, folder)
+        // 4. Multiple tabs (tab bar revealed when >= 2 tabs: title, busy process, folder)
         ui.set_tabs(tabs_model(&[
             ("~/Projects/wili", false, true),
             ("cargo build", true, false),
             ("htop", true, false),
             ("/etc/wili", false, false),
         ]));
-        render_into_ui(&ui, &mut t_ls, &palette, &mut fonts, &mut soft, vp_w, vp_h, &cur_ls, &empty_search);
+        let mut t_ls_tabs = build_term(cols, lines_tabs, ls_stream.as_bytes());
+        let cur_ls_tabs = cursor_at_term(&t_ls_tabs, &fonts, CursorShape::Block);
+        render_into_ui(&ui, &mut t_ls_tabs, &palette, &mut fonts, &mut soft, vp_w, vp_h_tabs, &cur_ls_tabs, &empty_search);
         snap(&window, w, h, dark, &dir.join(format!("terminal-tabs-{suffix}.png")))?;
 
-        // 5. Search bar open with highlighted matches
-        let mut t_search = build_term(cols, lines, search_stream.as_bytes());
+        // 5. Search bar open with highlighted matches (2 tabs -> tab bar visible)
+        let mut t_search = build_term(cols, lines_tabs, search_stream.as_bytes());
         let mut search = SearchState {
             open: true,
             ..Default::default()
@@ -307,11 +312,11 @@ pub fn render_all(dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         ui.set_search_query("cursor".into());
         ui.set_search_status(format!("{} / {}", search.current + 1, search.matches.len()).into());
         let cur_search = cursor_at_term(&t_search, &fonts, CursorShape::Block);
-        render_into_ui(&ui, &mut t_search, &palette, &mut fonts, &mut soft, vp_w, vp_h, &cur_search, &search);
+        render_into_ui(&ui, &mut t_search, &palette, &mut fonts, &mut soft, vp_w, vp_h_tabs, &cur_search, &search);
         snap(&window, w, h, dark, &dir.join(format!("terminal-search-{suffix}.png")))?;
         ui.set_search_open(false);
 
-        // 6. Settings modal
+        // 6. Settings modal (single tab)
         ui.set_tabs(tabs_model(&[("~/Projects/wili", false, true)]));
         ui.set_settings_open(true);
         ui.set_cfg_font_idx(0);
@@ -321,13 +326,13 @@ pub fn render_all(dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         ui.set_cfg_cursor_blink(true);
         ui.set_cfg_opacity(0.92);
         ui.set_cfg_scrollback_idx(1);
-        render_into_ui(&ui, &mut t_ls, &palette, &mut fonts, &mut soft, vp_w, vp_h, &cur_ls, &empty_search);
+        render_into_ui(&ui, &mut t_ls, &palette, &mut fonts, &mut soft, vp_w, vp_h_single, &cur_ls, &empty_search);
         snap(&window, w, h, dark, &dir.join(format!("terminal-settings-{suffix}.png")))?;
         ui.set_settings_open(false);
 
         // 7. Mid-flight cursor trail frame (diagonal jump showing angled Neovide/kitty trail quad)
         ui.set_tabs(tabs_model(&[("~/Projects/wili", false, true)]));
-        let mut t_trail = build_term(cols, lines, trail_stream.as_bytes());
+        let mut t_trail = build_term(cols, lines_single, trail_stream.as_bytes());
         let pt = t_trail.grid().cursor.point;
         let row = pt.line.0.max(0) as usize;
         let end_col = pt.column.0;
@@ -356,7 +361,7 @@ pub fn render_all(dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         );
         // Step 38ms into flight where leading corners lead and trailing corners form the trail quad.
         cur_trail.tick(0.038);
-        render_into_ui(&ui, &mut t_trail, &palette, &mut fonts, &mut soft, vp_w, vp_h, &cur_trail, &empty_search);
+        render_into_ui(&ui, &mut t_trail, &palette, &mut fonts, &mut soft, vp_w, vp_h_single, &cur_trail, &empty_search);
         snap(&window, w, h, dark, &dir.join(format!("terminal-cursor-trail-{suffix}.png")))?;
     }
 

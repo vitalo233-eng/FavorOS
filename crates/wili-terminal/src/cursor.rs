@@ -166,6 +166,11 @@ impl CursorAnimator {
         }
     }
 
+    /// Returns whether the cursor currently tracks a focused terminal.
+    pub fn is_focused(&self) -> bool {
+        self.focused
+    }
+
     /// Marks user typing activity so the cursor pauses blinking immediately.
     pub fn notify_typing(&mut self) {
         self.idle_s = 0.0;

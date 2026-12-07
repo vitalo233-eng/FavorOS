@@ -165,9 +165,28 @@ Windows Terminal (вкладки), GNOME Console (простота, вид в с
 - В `crates/wili-terminal/Cargo.toml` добавлены только уже имеющиеся в workspace/офлайн-кэше `serde.workspace = true` и `toml.workspace = true` (для `~/.config/wili/terminal.toml`).
 
 ### Проверки
-- `cargo clippy --offline -p wili-terminal -- -D warnings` — **OK** (0 предупреждений).
-- `cargo test --offline -p wili-terminal` — **OK** (19 passed, 0 failed; 1 ignored для генерации снимков).
-- `cargo test --offline -p wili-terminal generate_docs_screenshots -- --ignored` — **OK** (14 PNG в `docs/terminal/` сгенерированы и визуально проверены).
+- `cargo clippy --offline -p wili-terminal --all-targets -- -D warnings` — **OK** (0 предупреждений).
+- `cargo test --offline -p wili-terminal` — **OK** (21 passed, 0 failed; 1 ignored для генерации снимков).
+- `cargo test --offline -p wili-terminal generate_docs_screenshots -- --ignored` — **OK** (14 PNG в `docs/terminal/` перегенерированы и визуально проверены).
 - `cargo build --offline -p wili-terminal` — **OK**.
 - `cargo test --offline -p wili-shell` — **OK** (45 passed, 0 failed).
 - `cargo test --offline -p wili-comp` — **OK** (86 lib + 4 `wili-ctl` + 3 `control_notify_integration` + 2 `dock_input_integration` = 95 passed, 0 failed).
+
+### Исправления по разделу «Замечания проверки»
+1. **Заимствования `RefCell` и повторный вход (`crates/wili-terminal/src/main.rs`)**:
+   - Введён и соблюдён инвариант во всех обработчиках, таймерах и `set_rendering_notifier`: ни один вызов `ui.set_*`, `ui.get_*`, `ui.invoke_*`, `ui.window().request_redraw()`, `ui.hide()`, `clipboard_set`/`clipboard_get` не выполняется при удерживаемом `borrow()` / `borrow_mut()` состояния `AppState`.
+   - `render_active_frame`, `process_pty_events`, `tick_animation`, `flash_scrollbar`, `copy_selection`, `paste_clipboard`, `close_tab_now`, `on_close_requested`, `on_viewport_resized`, `on_tab_*`, `on_search_*`, `on_config_changed`, `watcher_timer` переведены на снятие плоских снимков (`TabsUiSnapshot`, `SettingsUiSnapshot`, `ScrollbarUiSnapshot`, `SearchStatusSnapshot`) с освобождением заимствования до обновления UI; в `set_rendering_notifier` дополнительно используется `try_borrow_mut()`.
+   - Добавлен интеграционный тест `tests::slint_offscreen_mouse_selection_focus_tabs_and_idle_redraws` на `MinimalSoftwareWindow` с реальным `TerminalWindow` и `wire_callbacks`, прогоняющий нажатие/перетаскивание/отпускание ЛКМ с копированием в буфер, двойной и тройной щелчок, среднюю и правую кнопки, контекстное меню, колесо прокрутки и полосу прокрутки, поиск, переключение/перетаскивание/закрытие вкладок, фокус и простой.
+2. **Двойной заголовок (`crates/wili-terminal/ui/terminal.slint`, `crates/wili-terminal/src/shots.rs`)**:
+   - Полоса вкладок скрыта (`height: 0px`, `opacity: 0.0`) при одной вкладке (`tabs.length < 2`) и плавно раскрывается (`38px`) при `tabs.length >= 2` (в стиле GNOME Console).
+   - Для режима одной вкладки добавлена ненавязчивая полупрозрачная панель быстрых кнопок (`+`, Поиск, Параметры), плавно всплывающая при наведении на правый верхний угол области терминала (при скрытом состоянии её `TouchArea` отключены и не мешают кликам по тексту).
+3. **Чёрные острые уголки внизу окна (`crates/wili-terminal/ui/terminal.slint`, `crates/wili-terminal/src/gl_renderer.rs`, `crates/wili-terminal/src/main.rs`)**:
+   - В программном пути (`winit-software` / `softbuffer`, использующем Wayland `Xrgb8888` без альфа-канала) убран `Window { background: transparent }` и внутренний `clip: true` с `border-radius`, которые заливали углы чёрным `#000000`: теперь `Window.background` равен `Theme.window-bg` (как у `wili-monitor`/`wili-files`), `SoftRenderer` рисует непрозрачный фон поверх `Theme.window-bg`, а нижние углы чисто скругляются композитором (`ROUNDED_TEX_SHADER`). Скруглённая рамка `standalone-frame` используется только для автономных снимков `shots.rs`.
+   - В GL-пути (`gl_renderer.rs`, `winit-femtovg`) фрагментный шейдер переведён на премультиплицированную альфу (`vec4(rgb * a, a)` + `glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, ...)` с полным сохранением и восстановлением состояния блендинга для FemtoVG) и маску скругления нижних углов (`u_bottom_radius = 12 * scale`, `0` при развёрнутом окне), оставляя нижние углы строго прозрачными `(0, 0, 0, 0)`.
+4. **Стартовая папка (`crates/wili-terminal/src/pty.rs`, `crates/wili-terminal/src/main.rs`)**:
+   - `default_working_dir()` теперь использует `pty::default_home_dir()` с приоритетом `$HOME` → домашняя папка из `/etc/passwd` (`passwd_home()` через `getpwuid_r`) → `current_dir()` → `/`, поэтому при запуске из дока открывается домашняя папка пользователя, а не `/`. Для домашней папки в заголовке отображается `~`. Добавлен тест `tests::default_working_dir_prefers_home_directory`.
+5. **Полый курсор при фокусе (`crates/wili-terminal/ui/terminal.slint`, `crates/wili-terminal/src/main.rs`, `crates/wili-terminal/src/cursor.rs`, `crates/wili-terminal/src/pty.rs`)**:
+   - На `TerminalWindow` добавлен `forward-focus: key-scope;`, а в `FocusScope` вместо отложенного `changed has-focus` подключены синхронные `focus-gained` / `focus-lost`.
+   - Синхронизируется `term.is_focused` при создании вкладки и смене фокуса; в обработчиках ввода (`on_key_input`, ЛКМ/СКМ `on_mouse_down`, вставка) гарантируется `ensure_focused_on_input()`, чтобы активное окно при наборе никогда не оставалось с полым курсором. Проверено тестом (`WindowActiveChanged(false/true)` + `KeyPressed`).
+6. **Отсутствие лишних перерисовок в покое (`crates/wili-terminal/src/main.rs`)**:
+   - В `on_viewport_resized` отсеиваются повторные вызовы без изменения логического размера/масштаба; в `tick_animation` снято избыточное ограничение `dt <= 0.25s` для одиночных one-shot таймеров удержания мигания (пружины по-прежнему ограничивают свой шаг до `0.05s`), а при выключенном мигании или без фокуса оба таймера остановлены и `draw_if_needed` не выполняет перерисовок (проверено тестом).

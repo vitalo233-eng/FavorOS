@@ -90,6 +90,32 @@ component ContextItem inherits Rectangle {
     }
 }
 
+component QuickIconButton inherits Rectangle {
+    in property <image> icon;
+    in property <bool> enabled: true;
+    out property <bool> hovered: ta.has-hover;
+    callback clicked();
+
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    background: ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : transparent;
+    animate background { duration: Theme.fast; }
+
+    Image {
+        width: 13px;
+        height: 13px;
+        source: root.icon;
+        colorize: ta.has-hover ? Theme.text : Theme.text-dim;
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
 component TabPill inherits Rectangle {
     in property <TabItem> tab;
     in property <int> index;
@@ -199,24 +225,28 @@ export component TerminalWindow inherits Window {
     preferred-height: 620px;
     min-width: 420px;
     min-height: 280px;
-    // Transparent window background so OpenGL BeforeRendering + alpha opacity work cleanly.
-    background: transparent;
+    // Opaque WiLi window background in software mode (softbuffer uses XRGB8888 without alpha,
+    // so transparent would clear corners to black); transparent in GPU/standalone modes.
+    background: (root.gpu-active || root.standalone-frame) ? transparent : Theme.window-bg;
     default-font-size: Theme.font-m;
+    forward-focus: key-scope;
 
     in-out property <bool> dark <=> Theme.dark;
     in-out property <color> accent-color <=> Theme.accent;
     in-out property <bool> animations <=> Theme.animations;
     in property <string> window-title: @tr("Terminal");
     in property <bool> gpu-active: false;
+    in property <bool> standalone-frame: false;
     in property <image> terminal-image;
     in property <float> bg-opacity: 0.92;
     in property <float> bell-flash: 0.0;
     in property <bool> has-selection: false;
     in property <bool> link-hovered: false;
 
-    // Tabs
+    // Tabs (GNOME Console style: hidden when <= 1 tab, smoothly revealed when >= 2 tabs)
     in property <[TabItem]> tabs;
     in property <int> active-tab: 0;
+    out property <bool> show-tab-bar: root.tabs.length >= 2;
 
     // Viewport geometry reported back to Rust (in logical pixels)
     out property <float> vp-x: viewport-box.absolute-position.x / 1px;
@@ -293,25 +323,28 @@ export component TerminalWindow inherits Window {
         search-input.focus();
     }
 
-    // Main rounded window frame
+    // Main window frame: in Wayland sessions the compositor handles SSD top corners and bottom
+    // rounding (and GL shader masks bottom corners), so only clip/round in standalone screenshots.
     Rectangle {
         width: 100%;
         height: 100%;
-        border-radius: Theme.radius-m;
-        // When GPU renderer draws viewport behind Slint, keep root frame transparent over viewport
-        // and draw only the chrome + crisp border; in software mode the Image fills viewport.
+        border-radius: root.standalone-frame ? Theme.radius-m : 0px;
         background: transparent;
-        clip: true;
+        clip: root.standalone-frame;
 
         VerticalLayout {
             spacing: 0px;
 
-            // ── Compact Tab Bar (38px) ──
+            // ── Compact Tab Bar (GNOME Console style: 0px for 1 tab, smoothly 38px for >= 2) ──
             Rectangle {
-                height: 38px;
+                height: root.show-tab-bar ? 38px : 0px;
+                opacity: root.show-tab-bar ? 1.0 : 0.0;
+                clip: true;
                 background: Theme.dark
                     ? #0E1629.transparentize(1.0 - min(1.0, root.bg-opacity + 0.05))
                     : #E8EEF9.transparentize(1.0 - min(1.0, root.bg-opacity + 0.05));
+                animate height { duration: Theme.normal; easing: ease-out; }
+                animate opacity { duration: Theme.fast; }
 
                 HorizontalLayout {
                     padding-left: 8px;
@@ -418,8 +451,11 @@ export component TerminalWindow inherits Window {
                     width: 100%;
                     height: 100%;
 
-                    changed has-focus => {
-                        root.focus-changed(self.has-focus);
+                    focus-gained(reason) => {
+                        root.focus-changed(true);
+                    }
+                    focus-lost(reason) => {
+                        root.focus-changed(false);
                     }
 
                     key-pressed(e) => {
@@ -492,6 +528,70 @@ export component TerminalWindow inherits Window {
                         changed has-hover => {
                             if !self.has-hover {
                                 root.mouse-leave();
+                            }
+                        }
+                    }
+                }
+
+                // ── Subtle Hover Quick-Actions (when single tab hides the tab bar) ──
+                quick-bar := Rectangle {
+                    property <bool> active: !root.show-tab-bar
+                        && !root.search-open
+                        && !root.settings-open
+                        && !root.confirm-close-open
+                        && !root.menu-open
+                        && ((term-ta.has-hover
+                                && !term-ta.pressed
+                                && term-ta.mouse-x >= viewport-box.width - 108px
+                                && term-ta.mouse-y <= 42px)
+                            || quick-bg-ta.has-hover
+                            || qb-new.hovered
+                            || qb-find.hovered
+                            || qb-cfg.hovered);
+
+                    visible: !root.show-tab-bar && !root.search-open;
+                    x: parent.width - self.width - 10px;
+                    y: 8px;
+                    width: 88px;
+                    height: 30px;
+                    border-radius: 8px;
+                    background: Theme.surface-2;
+                    border-width: 1px;
+                    border-color: Theme.border-strong;
+                    opacity: self.active ? 0.94 : 0.0;
+                    animate opacity { duration: Theme.fast; }
+
+                    quick-bg-ta := TouchArea {
+                        enabled: quick-bar.active;
+                    }
+
+                    HorizontalLayout {
+                        padding-left: 4px;
+                        padding-right: 4px;
+                        spacing: 4px;
+                        alignment: center;
+
+                        qb-new := QuickIconButton {
+                            icon: Icons.plus;
+                            enabled: quick-bar.active;
+                            clicked => {
+                                root.tab-new();
+                                key-scope.focus();
+                            }
+                        }
+                        qb-find := QuickIconButton {
+                            icon: Icons.search;
+                            enabled: quick-bar.active;
+                            clicked => {
+                                root.action-find-open();
+                            }
+                        }
+                        qb-cfg := QuickIconButton {
+                            icon: Icons.settings;
+                            enabled: quick-bar.active;
+                            clicked => {
+                                root.menu-open = false;
+                                root.settings-open = true;
                             }
                         }
                     }
@@ -649,7 +749,7 @@ export component TerminalWindow inherits Window {
 
             Rectangle {
                 x: clamp(root.menu-x, 8px, max(8px, parent.width - self.width - 8px));
-                y: clamp(root.menu-y, 42px, max(42px, parent.height - self.height - 8px));
+                y: clamp(root.menu-y, root.show-tab-bar ? 42px : 8px, max(8px, parent.height - self.height - 8px));
                 width: 224px;
                 height: 254px;
                 border-radius: Theme.radius-s;
@@ -1038,11 +1138,11 @@ export component TerminalWindow inherits Window {
             }
         }
 
-        // Subtle outer border + visual bell flash ring
-        Rectangle {
+        // Subtle outer border (standalone screenshots) + visual bell flash ring
+        if root.bell-flash > 0.01 || root.standalone-frame: Rectangle {
             width: 100%;
             height: 100%;
-            border-radius: Theme.radius-m;
+            border-radius: root.standalone-frame ? Theme.radius-m : 0px;
             border-width: root.bell-flash > 0.01 ? 2px : 1px;
             border-color: root.bell-flash > 0.01
                 ? Theme.accent.transparentize(1.0 - min(1.0, root.bell-flash))

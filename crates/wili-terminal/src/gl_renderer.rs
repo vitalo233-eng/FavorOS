@@ -27,10 +27,13 @@ type GLfloat = f32;
 type GLsizeiptr = isize;
 
 const GL_TRIANGLES: GLenum = 0x0004;
-const GL_SRC_ALPHA: GLenum = 0x0302;
 const GL_ONE_MINUS_SRC_ALPHA: GLenum = 0x0303;
 const GL_ONE: GLenum = 0x0001;
 const GL_BLEND: GLenum = 0x0BE2;
+const GL_BLEND_DST_RGB: GLenum = 0x80C8;
+const GL_BLEND_SRC_RGB: GLenum = 0x80C9;
+const GL_BLEND_DST_ALPHA: GLenum = 0x80CA;
+const GL_BLEND_SRC_ALPHA: GLenum = 0x80CB;
 const GL_SCISSOR_TEST: GLenum = 0x0C11;
 const GL_SCISSOR_BOX: GLenum = 0x0C10;
 const GL_VIEWPORT: GLenum = 0x0BA2;
@@ -88,6 +91,7 @@ struct GlFns {
     glUseProgram: unsafe extern "C" fn(GLuint),
     glGetAttribLocation: unsafe extern "C" fn(GLuint, *const c_char) -> GLint,
     glGetUniformLocation: unsafe extern "C" fn(GLuint, *const c_char) -> GLint,
+    glUniform1f: unsafe extern "C" fn(GLint, GLfloat),
     glUniform2f: unsafe extern "C" fn(GLint, GLfloat, GLfloat),
     glUniform1i: unsafe extern "C" fn(GLint, GLint),
     glGenBuffers: unsafe extern "C" fn(GLsizei, *mut GLuint),
@@ -180,6 +184,7 @@ impl GlFns {
             glUseProgram: load_fn!("glUseProgram"),
             glGetAttribLocation: load_fn!("glGetAttribLocation"),
             glGetUniformLocation: load_fn!("glGetUniformLocation"),
+            glUniform1f: load_fn!("glUniform1f"),
             glUniform2f: load_fn!("glUniform2f"),
             glUniform1i: load_fn!("glUniform1i"),
             glGenBuffers: load_fn!("glGenBuffers"),
@@ -230,6 +235,7 @@ pub struct GlRenderer {
     loc_mode: GLuint,
     loc_viewport: GLint,
     loc_atlas: GLint,
+    loc_bottom_radius: GLint,
     atlas_x: u32,
     atlas_y: u32,
     shelf_h: u32,
@@ -265,31 +271,60 @@ impl GlRenderer {
                 attribute vec4 a_color;
                 attribute float a_mode;
                 uniform vec2 u_viewport;
+                varying vec2 v_pos;
                 varying vec2 v_uv;
                 varying vec4 v_color;
                 varying float v_mode;
                 void main() {
                     vec2 ndc = (a_pos / u_viewport) * 2.0 - 1.0;
                     gl_Position = vec4(ndc.x, -ndc.y, 0.0, 1.0);
+                    v_pos = a_pos;
                     v_uv = a_uv;
                     v_color = a_color;
                     v_mode = a_mode;
                 }",
                 "precision mediump float;
                 uniform sampler2D u_atlas;
+                uniform vec2 u_viewport;
+                uniform float u_bottom_radius;
+                varying vec2 v_pos;
                 varying vec2 v_uv;
                 varying vec4 v_color;
                 varying float v_mode;
+                float bottom_corner_mask(vec2 pos, vec2 win_size, float r) {
+                    if (r <= 0.5) {
+                        return 1.0;
+                    }
+                    float rad = min(r, 0.5 * min(win_size.x, win_size.y));
+                    float cy = win_size.y - rad;
+                    if (pos.y <= cy) {
+                        return 1.0;
+                    }
+                    if (pos.x < rad) {
+                        float d = length(pos - vec2(rad, cy)) - rad;
+                        return 1.0 - smoothstep(-0.75, 0.75, d);
+                    }
+                    float cx_r = win_size.x - rad;
+                    if (pos.x > cx_r) {
+                        float d = length(pos - vec2(cx_r, cy)) - rad;
+                        return 1.0 - smoothstep(-0.75, 0.75, d);
+                    }
+                    return 1.0;
+                }
                 void main() {
+                    vec4 col;
                     if (v_mode < 0.5) {
-                        gl_FragColor = v_color;
+                        col = vec4(v_color.rgb * v_color.a, v_color.a);
                     } else if (v_mode < 1.5) {
                         float a = texture2D(u_atlas, v_uv).a * v_color.a;
-                        gl_FragColor = vec4(v_color.rgb, a);
+                        col = vec4(v_color.rgb * a, a);
                     } else {
                         vec4 t = texture2D(u_atlas, v_uv);
-                        gl_FragColor = vec4(t.rgb, t.a * v_color.a);
+                        float a = t.a * v_color.a;
+                        col = vec4(t.rgb * a, a);
                     }
+                    col *= bottom_corner_mask(v_pos, u_viewport, u_bottom_radius);
+                    gl_FragColor = col;
                 }",
             )
         } else {
@@ -300,32 +335,61 @@ impl GlRenderer {
                 in vec4 a_color;
                 in float a_mode;
                 uniform vec2 u_viewport;
+                out vec2 v_pos;
                 out vec2 v_uv;
                 out vec4 v_color;
                 out float v_mode;
                 void main() {
                     vec2 ndc = (a_pos / u_viewport) * 2.0 - 1.0;
                     gl_Position = vec4(ndc.x, -ndc.y, 0.0, 1.0);
+                    v_pos = a_pos;
                     v_uv = a_uv;
                     v_color = a_color;
                     v_mode = a_mode;
                 }",
                 "#version 150 core
                 uniform sampler2D u_atlas;
+                uniform vec2 u_viewport;
+                uniform float u_bottom_radius;
+                in vec2 v_pos;
                 in vec2 v_uv;
                 in vec4 v_color;
                 in float v_mode;
                 out vec4 frag_color;
+                float bottom_corner_mask(vec2 pos, vec2 win_size, float r) {
+                    if (r <= 0.5) {
+                        return 1.0;
+                    }
+                    float rad = min(r, 0.5 * min(win_size.x, win_size.y));
+                    float cy = win_size.y - rad;
+                    if (pos.y <= cy) {
+                        return 1.0;
+                    }
+                    if (pos.x < rad) {
+                        float d = length(pos - vec2(rad, cy)) - rad;
+                        return 1.0 - smoothstep(-0.75, 0.75, d);
+                    }
+                    float cx_r = win_size.x - rad;
+                    if (pos.x > cx_r) {
+                        float d = length(pos - vec2(cx_r, cy)) - rad;
+                        return 1.0 - smoothstep(-0.75, 0.75, d);
+                    }
+                    return 1.0;
+                }
                 void main() {
+                    vec4 col;
                     if (v_mode < 0.5) {
-                        frag_color = v_color;
+                        col = vec4(v_color.rgb * v_color.a, v_color.a);
                     } else if (v_mode < 1.5) {
                         float a = texture(u_atlas, v_uv).a * v_color.a;
-                        frag_color = vec4(v_color.rgb, a);
+                        col = vec4(v_color.rgb * a, a);
                     } else {
                         vec4 t = texture(u_atlas, v_uv);
-                        frag_color = vec4(t.rgb, t.a * v_color.a);
+                        float a = t.a * v_color.a;
+                        col = vec4(t.rgb * a, a);
                     }
+                    col *= bottom_corner_mask(v_pos, u_viewport, u_bottom_radius);
+                    frag_color = col;
                 }",
             )
         };
@@ -355,6 +419,7 @@ impl GlRenderer {
         let loc_mode = attrib_loc(&gl, program, "a_mode")?;
         let loc_viewport = uniform_loc(&gl, program, "u_viewport")?;
         let loc_atlas = uniform_loc(&gl, program, "u_atlas")?;
+        let loc_bottom_radius = uniform_loc(&gl, program, "u_bottom_radius")?;
 
         let mut vbo = 0u32;
         let mut vao = 0u32;
@@ -401,6 +466,7 @@ impl GlRenderer {
             loc_mode,
             loc_viewport,
             loc_atlas,
+            loc_bottom_radius,
             atlas_x: 1,
             atlas_y: 1,
             shelf_h: 0,
@@ -436,7 +502,9 @@ impl GlRenderer {
     }
 
     /// Renders the terminal viewport at `(vp_x, vp_y, vp_w, vp_h)` in physical window pixels
-    /// (top-left origin) inside a `win_w x win_h` framebuffer.
+    /// (top-left origin) inside a `win_w x win_h` framebuffer, masking bottom corners with
+    /// `bottom_radius_px` so the EGL surface leaves rounded bottom corners strictly transparent
+    /// (premultiplied RGBA).
     #[allow(clippy::too_many_arguments)]
     pub fn render<T: EventListener>(
         &mut self,
@@ -449,6 +517,7 @@ impl GlRenderer {
         vp_y: f32,
         vp_w: f32,
         vp_h: f32,
+        bottom_radius_px: f32,
         overlays: &RenderOverlays<'_>,
     ) {
         if self.program == 0 || win_w == 0 || win_h == 0 || vp_w <= 1.0 || vp_h <= 1.0 {
@@ -469,6 +538,10 @@ impl GlRenderer {
         let mut prev_viewport = [0i32; 4];
         let mut prev_scissor = [0i32; 4];
         let mut prev_unpack = 4;
+        let mut prev_blend_src_rgb = GL_ONE as GLint;
+        let mut prev_blend_dst_rgb = GL_ONE_MINUS_SRC_ALPHA as GLint;
+        let mut prev_blend_src_alpha = GL_ONE as GLint;
+        let mut prev_blend_dst_alpha = GL_ONE_MINUS_SRC_ALPHA as GLint;
         // SAFETY: Querying current GL state inside active GL context.
         let (prev_blend, prev_scissor_on) = unsafe {
             (self.gl.glGetIntegerv)(GL_CURRENT_PROGRAM, &mut prev_program);
@@ -482,6 +555,10 @@ impl GlRenderer {
             (self.gl.glGetIntegerv)(GL_VIEWPORT, prev_viewport.as_mut_ptr());
             (self.gl.glGetIntegerv)(GL_SCISSOR_BOX, prev_scissor.as_mut_ptr());
             (self.gl.glGetIntegerv)(GL_UNPACK_ALIGNMENT, &mut prev_unpack);
+            (self.gl.glGetIntegerv)(GL_BLEND_SRC_RGB, &mut prev_blend_src_rgb);
+            (self.gl.glGetIntegerv)(GL_BLEND_DST_RGB, &mut prev_blend_dst_rgb);
+            (self.gl.glGetIntegerv)(GL_BLEND_SRC_ALPHA, &mut prev_blend_src_alpha);
+            (self.gl.glGetIntegerv)(GL_BLEND_DST_ALPHA, &mut prev_blend_dst_alpha);
             (
                 (self.gl.glIsEnabled)(GL_BLEND) != 0,
                 (self.gl.glIsEnabled)(GL_SCISSOR_TEST) != 0,
@@ -696,8 +773,9 @@ impl GlRenderer {
                 (self.gl.glEnable)(GL_SCISSOR_TEST);
                 (self.gl.glScissor)(sc_x, sc_y, sc_w, sc_h);
                 (self.gl.glEnable)(GL_BLEND);
+                // Premultiplied Porter-Duff source-over matching Wayland EGL / FemtoVG.
                 (self.gl.glBlendFuncSeparate)(
-                    GL_SRC_ALPHA,
+                    GL_ONE,
                     GL_ONE_MINUS_SRC_ALPHA,
                     GL_ONE,
                     GL_ONE_MINUS_SRC_ALPHA,
@@ -706,6 +784,7 @@ impl GlRenderer {
                 (self.gl.glUseProgram)(self.program);
                 (self.gl.glUniform2f)(self.loc_viewport, win_w as f32, win_h as f32);
                 (self.gl.glUniform1i)(self.loc_atlas, 0);
+                (self.gl.glUniform1f)(self.loc_bottom_radius, bottom_radius_px.max(0.0));
 
                 if let Some(bind_vao) = self.gl.glBindVertexArray {
                     bind_vao(self.vao);
@@ -770,6 +849,12 @@ impl GlRenderer {
             (self.gl.glUseProgram)(prev_program as GLuint);
             (self.gl.glViewport)(prev_viewport[0], prev_viewport[1], prev_viewport[2], prev_viewport[3]);
             (self.gl.glScissor)(prev_scissor[0], prev_scissor[1], prev_scissor[2], prev_scissor[3]);
+            (self.gl.glBlendFuncSeparate)(
+                prev_blend_src_rgb as GLenum,
+                prev_blend_dst_rgb as GLenum,
+                prev_blend_src_alpha as GLenum,
+                prev_blend_dst_alpha as GLenum,
+            );
             if !prev_scissor_on {
                 (self.gl.glDisable)(GL_SCISSOR_TEST);
             }

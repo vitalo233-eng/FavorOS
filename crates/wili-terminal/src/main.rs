@@ -104,11 +104,7 @@ fn font_to_idx(family: &str) -> i32 {
 }
 
 fn default_working_dir() -> PathBuf {
-    std::env::current_dir()
-        .ok()
-        .filter(|p| p.is_dir())
-        .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
-        .unwrap_or_else(|| PathBuf::from("/"))
+    pty::default_home_dir()
 }
 
 // ───────────────────────────── Clipboard ─────────────────────────────
@@ -209,7 +205,7 @@ impl AppState {
             gl: None,
             gpu_active: false,
             scale: scale.max(1.0),
-            vp_logical: (960.0, 582.0),
+            vp_logical: (960.0, 620.0),
             tabs: Vec::new(),
             active: 0,
             next_tab_id: 1,
@@ -319,7 +315,7 @@ impl AppState {
         self.soft.invalidate();
     }
 
-    fn apply_font_change(&mut self, ui: &TerminalWindow) {
+    fn apply_font_change(&mut self) -> SettingsUiSnapshot {
         self.cfg.sanitize();
         let changed = self
             .fonts
@@ -327,8 +323,17 @@ impl AppState {
         if changed {
             self.resize_all_tabs();
         }
-        sync_settings_to_ui(ui, self);
         let _ = self.cfg.save();
+        capture_settings_ui(self)
+    }
+
+    fn ensure_focused_on_input(&mut self) {
+        if !self.cursor.is_focused() {
+            self.cursor.set_focused(true);
+            if let Some(tab) = self.active_tab() {
+                tab.term.lock().is_focused = true;
+            }
+        }
     }
 
     fn update_cursor_target(&mut self) {
@@ -370,34 +375,61 @@ impl AppState {
     }
 }
 
-// ───────────────────────────── Rendering & Timers ─────────────────────────────
+// ───────────────────────────── UI Snapshots & Rendering ─────────────────────────────
+//
+// Invariant: NEVER call `ui.set_*`, `ui.get_*`, `ui.invoke_*`, `ui.window().request_redraw()`,
+// `ui.hide()`, or `clipboard_*` while holding a `RefCell` borrow on `AppState`. Every handler
+// extracts a plain snapshot inside a tight borrow scope, drops the borrow, and then applies UI
+// mutations so Slint `changed` handlers or synchronous re-entrancy can never panic.
 
-fn sync_tabs_ui(ui: &TerminalWindow, st: &AppState) {
-    let fallback: String = ui.global::<Tr>().get_terminal().into();
+struct TabsUiSnapshot {
+    items: Vec<TabItem>,
+    active: i32,
+    win_title: SharedString,
+}
+
+fn capture_tabs_ui(st: &AppState, fallback: &str) -> TabsUiSnapshot {
     let items: Vec<TabItem> = st
         .tabs
         .iter()
         .enumerate()
         .map(|(i, tab)| TabItem {
             id: tab.id as i32,
-            title: SharedString::from(tab.display_title(&fallback)),
+            title: SharedString::from(tab.display_title(fallback)),
             busy: tab.has_foreground_process(),
             active: i == st.active,
         })
         .collect();
     let win_title = st
         .active_tab()
-        .map(|t| t.display_title(&fallback))
-        .unwrap_or(fallback);
-    ui.set_tabs(ModelRc::new(VecModel::from(items)));
-    ui.set_active_tab(st.active as i32);
-    ui.set_window_title(SharedString::from(win_title));
+        .map(|t| t.display_title(fallback))
+        .unwrap_or_else(|| fallback.to_string());
+    TabsUiSnapshot {
+        items,
+        active: st.active as i32,
+        win_title: SharedString::from(win_title),
+    }
 }
 
-fn sync_scrollbar_ui(ui: &TerminalWindow, st: &AppState) {
+fn apply_tabs_ui(ui: &TerminalWindow, snap: TabsUiSnapshot) {
+    ui.set_tabs(ModelRc::new(VecModel::from(snap.items)));
+    ui.set_active_tab(snap.active);
+    ui.set_window_title(snap.win_title);
+}
+
+struct ScrollbarUiSnapshot {
+    has_history: bool,
+    ratio: f32,
+    thumb: f32,
+}
+
+fn capture_scrollbar_ui(st: &AppState) -> ScrollbarUiSnapshot {
     let Some(tab) = st.active_tab() else {
-        ui.set_scroll_has_history(false);
-        return;
+        return ScrollbarUiSnapshot {
+            has_history: false,
+            ratio: 1.0,
+            thumb: 1.0,
+        };
     };
     let (history, screen, offset) = {
         let term = tab.term.lock();
@@ -405,41 +437,109 @@ fn sync_scrollbar_ui(ui: &TerminalWindow, st: &AppState) {
         (g.history_size(), g.screen_lines(), g.display_offset())
     };
     if history == 0 {
-        ui.set_scroll_has_history(false);
-        ui.set_scroll_ratio(1.0);
-        ui.set_scroll_thumb(1.0);
+        ScrollbarUiSnapshot {
+            has_history: false,
+            ratio: 1.0,
+            thumb: 1.0,
+        }
     } else {
-        ui.set_scroll_has_history(true);
         let total = (history + screen) as f32;
-        ui.set_scroll_thumb((screen as f32 / total).clamp(0.05, 1.0));
-        // offset = 0 at bottom (ratio = 1.0), offset = history at top (ratio = 0.0).
-        ui.set_scroll_ratio(1.0 - (offset as f32 / history as f32).clamp(0.0, 1.0));
+        ScrollbarUiSnapshot {
+            has_history: true,
+            thumb: (screen as f32 / total).clamp(0.05, 1.0),
+            // offset = 0 at bottom (ratio = 1.0), offset = history at top (ratio = 0.0).
+            ratio: 1.0 - (offset as f32 / history as f32).clamp(0.0, 1.0),
+        }
     }
 }
 
-fn sync_settings_to_ui(ui: &TerminalWindow, st: &AppState) {
-    ui.set_bg_opacity(st.cfg.opacity);
-    ui.set_cfg_font_idx(font_to_idx(&st.cfg.font_family));
-    ui.set_cfg_font_size(st.cfg.font_size);
-    ui.set_cfg_cursor_shape(st.cfg.cursor_shape.to_index());
-    ui.set_cfg_cursor_anim(st.cfg.cursor_animation);
-    ui.set_cfg_cursor_blink(st.cfg.cursor_blink);
-    ui.set_cfg_opacity(st.cfg.opacity);
-    ui.set_cfg_scrollback_idx(scrollback_to_idx(st.cfg.scrollback));
+fn apply_scrollbar_ui(ui: &TerminalWindow, snap: ScrollbarUiSnapshot) {
+    ui.set_scroll_has_history(snap.has_history);
+    if snap.has_history {
+        ui.set_scroll_thumb(snap.thumb);
+        ui.set_scroll_ratio(snap.ratio);
+    } else {
+        ui.set_scroll_ratio(1.0);
+        ui.set_scroll_thumb(1.0);
+    }
 }
 
-fn flash_scrollbar(ui: &TerminalWindow, st: &mut AppState) {
-    ui.set_scroll_visible(true);
+struct SettingsUiSnapshot {
+    bg_opacity: f32,
+    font_idx: i32,
+    font_size: f32,
+    cursor_shape: i32,
+    cursor_anim: bool,
+    cursor_blink: bool,
+    scrollback_idx: i32,
+}
+
+fn capture_settings_ui(st: &AppState) -> SettingsUiSnapshot {
+    SettingsUiSnapshot {
+        bg_opacity: st.cfg.opacity,
+        font_idx: font_to_idx(&st.cfg.font_family),
+        font_size: st.cfg.font_size,
+        cursor_shape: st.cfg.cursor_shape.to_index(),
+        cursor_anim: st.cfg.cursor_animation,
+        cursor_blink: st.cfg.cursor_blink,
+        scrollback_idx: scrollback_to_idx(st.cfg.scrollback),
+    }
+}
+
+fn apply_settings_ui(ui: &TerminalWindow, snap: SettingsUiSnapshot) {
+    ui.set_bg_opacity(snap.bg_opacity);
+    ui.set_cfg_font_idx(snap.font_idx);
+    ui.set_cfg_font_size(snap.font_size);
+    ui.set_cfg_cursor_shape(snap.cursor_shape);
+    ui.set_cfg_cursor_anim(snap.cursor_anim);
+    ui.set_cfg_cursor_blink(snap.cursor_blink);
+    ui.set_cfg_opacity(snap.bg_opacity);
+    ui.set_cfg_scrollback_idx(snap.scrollback_idx);
+}
+
+enum SearchStatusSnapshot {
+    Empty,
+    NoMatches,
+    Match(usize, usize),
+}
+
+fn capture_search_status(st: &AppState) -> SearchStatusSnapshot {
+    if st.search.query.is_empty() {
+        SearchStatusSnapshot::Empty
+    } else if st.search.matches.is_empty() {
+        SearchStatusSnapshot::NoMatches
+    } else {
+        SearchStatusSnapshot::Match(st.search.current + 1, st.search.matches.len())
+    }
+}
+
+fn apply_search_status(ui: &TerminalWindow, snap: SearchStatusSnapshot) {
+    match snap {
+        SearchStatusSnapshot::Empty => ui.set_search_status("".into()),
+        SearchStatusSnapshot::NoMatches => {
+            ui.set_search_status(ui.global::<Tr>().get_no_matches());
+        }
+        SearchStatusSnapshot::Match(cur, total) => {
+            ui.set_search_status(format!("{cur} / {total}").into());
+        }
+    }
+}
+
+fn flash_scrollbar(ui: &TerminalWindow, state: &Rc<RefCell<AppState>>) {
     let weak = ui.as_weak();
-    st.scrollbar_timer.start(
-        TimerMode::SingleShot,
-        Duration::from_millis(SCROLLBAR_HIDE_MS),
-        move || {
-            if let Some(ui) = weak.upgrade() {
-                ui.set_scroll_visible(false);
-            }
-        },
-    );
+    {
+        let st = state.borrow();
+        st.scrollbar_timer.start(
+            TimerMode::SingleShot,
+            Duration::from_millis(SCROLLBAR_HIDE_MS),
+            move || {
+                if let Some(ui) = weak.upgrade() {
+                    ui.set_scroll_visible(false);
+                }
+            },
+        );
+    }
+    ui.set_scroll_visible(true);
 }
 
 fn schedule_animation_timers(ui: &TerminalWindow, state: &Rc<RefCell<AppState>>) {
@@ -463,9 +563,10 @@ fn schedule_animation_timers(ui: &TerminalWindow, state: &Rc<RefCell<AppState>>)
             });
         }
     } else {
-        let st = state.borrow();
+        let mut st = state.borrow_mut();
         st.anim_timer.stop();
         if let Some(ms) = blink_ms {
+            st.last_frame_at = Instant::now();
             let st_ref = state.clone();
             let weak = ui.as_weak();
             st.blink_timer
@@ -480,76 +581,100 @@ fn schedule_animation_timers(ui: &TerminalWindow, state: &Rc<RefCell<AppState>>)
 }
 
 fn tick_animation(ui: &TerminalWindow, state: &Rc<RefCell<AppState>>) {
-    let changed = {
+    let (changed, bell_update) = {
         let mut st = state.borrow_mut();
         let now = Instant::now();
+        // Allow up to 2s so single-shot idle blink wakeups advance in one shot;
+        // spring physics internally clamps its own `dt` to 0.05s.
         let dt = now
             .saturating_duration_since(st.last_frame_at)
             .as_secs_f32()
-            .clamp(0.001, 0.25);
+            .clamp(0.001, 2.0);
         st.last_frame_at = now;
         let mut dirty = st.cursor.tick(dt);
+        let mut bell_out = None;
         if st.bell_flash > 0.0 {
             st.bell_flash = if st.sys_animations {
                 (st.bell_flash - dt / 0.18).max(0.0)
             } else {
                 0.0
             };
-            ui.set_bell_flash(st.bell_flash);
+            bell_out = Some(st.bell_flash);
             dirty = true;
         }
-        dirty
+        (dirty, bell_out)
     };
+    if let Some(v) = bell_update {
+        ui.set_bell_flash(v);
+    }
     if changed {
-        render_active_frame(ui, &mut state.borrow_mut());
+        render_active_frame(ui, state);
     }
     schedule_animation_timers(ui, state);
 }
 
-fn render_active_frame(ui: &TerminalWindow, st: &mut AppState) {
-    st.update_cursor_target();
-    sync_scrollbar_ui(ui, st);
+fn render_active_frame(ui: &TerminalWindow, state: &Rc<RefCell<AppState>>) {
+    let (sb, has_sel, link_hovered, gpu_active, img) = {
+        let mut st = state.borrow_mut();
+        st.update_cursor_target();
+        let sb = capture_scrollbar_ui(&st);
+        let has_sel = st
+            .active_tab()
+            .is_some_and(|t| t.term.lock().selection.is_some());
+        let link_hovered = st.hovered_link.is_some();
+        let gpu_active = st.gpu_active;
 
-    let has_sel = st
-        .active_tab()
-        .is_some_and(|t| t.term.lock().selection.is_some());
+        let img = if gpu_active {
+            None
+        } else {
+            let (pw, ph) = st.vp_physical();
+            let pad = st.pad_px();
+            let cursor_frame = st.cursor.frame();
+            let hovered = st.hovered_link.as_ref().map(|(h, _)| *h);
+            // Software Wayland surface (softbuffer XRGB8888) has no alpha channel, so keep
+            // the terminal surface opaque over `Theme.window-bg` to avoid darkening against black.
+            let mut palette = st.palette.clone();
+            palette.bg_alpha = 255;
+            let active_info = st
+                .tabs
+                .get(st.active)
+                .map(|tab| (tab.scroll_px_offset, tab.term.clone()));
+            active_info.map(|(scroll_px, term_arc)| {
+                let mut term = term_arc.lock();
+                let AppState { soft, fonts, search, .. } = &mut *st;
+                let overlays = RenderOverlays {
+                    cursor: cursor_frame,
+                    search,
+                    hovered_link: hovered,
+                    scroll_px_offset: scroll_px,
+                    pad_px: pad,
+                };
+                soft.render(&mut term, &palette, fonts, pw, ph, &overlays)
+            })
+        };
+        (sb, has_sel, link_hovered, gpu_active, img)
+    };
+
+    apply_scrollbar_ui(ui, sb);
     ui.set_has_selection(has_sel);
-    ui.set_link_hovered(st.hovered_link.is_some());
-
-    if st.gpu_active {
+    ui.set_link_hovered(link_hovered);
+    if gpu_active {
         ui.window().request_redraw();
-        return;
+    } else if let Some(img) = img {
+        ui.set_terminal_image(img);
     }
-
-    let (pw, ph) = st.vp_physical();
-    let pad = st.pad_px();
-    let cursor_frame = st.cursor.frame();
-    let hovered = st.hovered_link.as_ref().map(|(h, _)| *h);
-    let palette = st.palette.clone();
-    let Some(tab) = st.tabs.get(st.active) else {
-        return;
-    };
-    let scroll_px = tab.scroll_px_offset;
-    let term_arc = tab.term.clone();
-    let mut term = term_arc.lock();
-    let overlays = RenderOverlays {
-        cursor: cursor_frame,
-        search: &st.search,
-        hovered_link: hovered,
-        scroll_px_offset: scroll_px,
-        pad_px: pad,
-    };
-    let img = st
-        .soft
-        .render(&mut term, &palette, &mut st.fonts, pw, ph, &overlays);
-    ui.set_terminal_image(img);
 }
 
 fn process_pty_events(ui: &TerminalWindow, state: &Rc<RefCell<AppState>>) {
+    let fallback: String = ui.global::<Tr>().get_terminal().into();
     let mut need_render = false;
     let mut tabs_dirty = false;
     let mut exited_ids = Vec::new();
     let mut should_quit = false;
+    let mut bell_flash_set: Option<f32> = None;
+    let mut clipboard_stores: Vec<String> = Vec::new();
+    let mut search_snap: Option<SearchStatusSnapshot> = None;
+    let mut tabs_snap: Option<TabsUiSnapshot> = None;
 
     {
         let mut st = state.borrow_mut();
@@ -576,12 +701,12 @@ fn process_pty_events(ui: &TerminalWindow, state: &Rc<RefCell<AppState>>) {
                 TabEvent::Bell => {
                     if idx == st.active {
                         st.bell_flash = 1.0;
-                        ui.set_bell_flash(1.0);
+                        bell_flash_set = Some(1.0);
                         need_render = true;
                     }
                 }
                 TabEvent::ClipboardStore(text) => {
-                    clipboard_set(&text, false);
+                    clipboard_stores.push(text);
                 }
                 TabEvent::ColorRequest { index, formatter } => {
                     let rgb = {
@@ -625,13 +750,26 @@ fn process_pty_events(ui: &TerminalWindow, state: &Rc<RefCell<AppState>>) {
                 let q = st.search.query.clone();
                 let term_arc = st.tabs[st.active].term.clone();
                 st.search.update(&term_arc.lock(), &q);
-                update_search_status_ui(ui, &st);
+                search_snap = Some(capture_search_status(&st));
             }
         }
 
         if tabs_dirty && !should_quit {
-            sync_tabs_ui(ui, &st);
+            tabs_snap = Some(capture_tabs_ui(&st, &fallback));
         }
+    }
+
+    for text in clipboard_stores {
+        clipboard_set(&text, false);
+    }
+    if let Some(v) = bell_flash_set {
+        ui.set_bell_flash(v);
+    }
+    if let Some(snap) = search_snap {
+        apply_search_status(ui, snap);
+    }
+    if let Some(snap) = tabs_snap {
+        apply_tabs_ui(ui, snap);
     }
 
     if should_quit {
@@ -641,18 +779,8 @@ fn process_pty_events(ui: &TerminalWindow, state: &Rc<RefCell<AppState>>) {
     }
 
     if need_render {
-        render_active_frame(ui, &mut state.borrow_mut());
+        render_active_frame(ui, state);
         schedule_animation_timers(ui, state);
-    }
-}
-
-fn update_search_status_ui(ui: &TerminalWindow, st: &AppState) {
-    if st.search.query.is_empty() {
-        ui.set_search_status("".into());
-    } else if st.search.matches.is_empty() {
-        ui.set_search_status(ui.global::<Tr>().get_no_matches());
-    } else {
-        ui.set_search_status(format!("{} / {}", st.search.current + 1, st.search.matches.len()).into());
     }
 }
 
@@ -711,20 +839,24 @@ fn open_external_url(url: &str) {
         .spawn();
 }
 
-fn copy_selection(st: &AppState) {
-    let Some(tab) = st.active_tab() else { return };
-    let text = tab.term.lock().selection_to_string();
+fn copy_selection(state: &Rc<RefCell<AppState>>) {
+    let text = {
+        let st = state.borrow();
+        st.active_tab()
+            .and_then(|tab| tab.term.lock().selection_to_string())
+            .filter(|t| !t.is_empty())
+    };
     if let Some(t) = text {
-        if !t.is_empty() {
-            clipboard_set(&t, false);
-            clipboard_set(&t, true);
-        }
+        clipboard_set(&t, false);
+        clipboard_set(&t, true);
     }
 }
 
-fn paste_clipboard(st: &mut AppState, primary: bool) {
+fn paste_clipboard(state: &Rc<RefCell<AppState>>, primary: bool) {
     let text = clipboard_get(primary).or_else(|| if primary { clipboard_get(false) } else { None });
     let Some(text) = text else { return };
+    let mut st = state.borrow_mut();
+    st.ensure_focused_on_input();
     let Some(tab) = st.active_tab_mut() else { return };
     let mode = {
         let mut t = tab.term.lock();
@@ -752,14 +884,15 @@ fn request_close_tab(ui: &TerminalWindow, state: &Rc<RefCell<AppState>>, idx: us
 }
 
 fn close_tab_now(ui: &TerminalWindow, state: &Rc<RefCell<AppState>>, idx: usize) {
-    let quit = {
+    let fallback: String = ui.global::<Tr>().get_terminal().into();
+    let (quit, tabs_snap) = {
         let mut st = state.borrow_mut();
         if idx < st.tabs.len() {
             st.tabs.remove(idx);
         }
         if st.tabs.is_empty() {
             st.force_close = true;
-            true
+            (true, None)
         } else {
             if st.active >= st.tabs.len() {
                 st.active = st.tabs.len() - 1;
@@ -767,15 +900,17 @@ fn close_tab_now(ui: &TerminalWindow, state: &Rc<RefCell<AppState>>, idx: usize)
             st.cursor.reset_snap();
             st.soft.invalidate();
             st.hovered_link = None;
-            sync_tabs_ui(ui, &st);
-            false
+            (false, Some(capture_tabs_ui(&st, &fallback)))
         }
     };
     if quit {
         let _ = ui.hide();
         let _ = slint::quit_event_loop();
     } else {
-        render_active_frame(ui, &mut state.borrow_mut());
+        if let Some(snap) = tabs_snap {
+            apply_tabs_ui(ui, snap);
+        }
+        render_active_frame(ui, state);
         schedule_animation_timers(ui, state);
     }
 }
@@ -789,24 +924,34 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
         let st_ref = state.clone();
         let res = ui.window().set_rendering_notifier(move |rstate, api| {
             let Some(ui) = weak.upgrade() else { return };
-            let mut st = st_ref.borrow_mut();
             match rstate {
                 RenderingState::RenderingSetup => {
+                    let mut enabled_gpu = false;
                     if let GraphicsAPI::NativeOpenGL { get_proc_address } = api {
-                        if let Some(gl) = GlRenderer::new(*get_proc_address) {
-                            st.gl = Some(gl);
-                            st.gpu_active = true;
-                            ui.set_gpu_active(true);
+                        if let Ok(mut st) = st_ref.try_borrow_mut() {
+                            if let Some(gl) = GlRenderer::new(*get_proc_address) {
+                                st.gl = Some(gl);
+                                st.gpu_active = true;
+                                enabled_gpu = true;
+                            }
                         }
+                    }
+                    if enabled_gpu {
+                        ui.set_gpu_active(true);
                     }
                 }
                 RenderingState::BeforeRendering => {
+                    // Read all UI properties before borrowing AppState.
                     let scale = ui.window().scale_factor().max(1.0);
                     let win_sz = ui.window().size();
+                    let maximized = ui.window().is_maximized();
                     let vp_x = ui.get_vp_x() * scale;
                     let vp_y = ui.get_vp_y() * scale;
                     let vp_w = ui.get_vp_w() * scale;
                     let vp_h = ui.get_vp_h() * scale;
+                    let bottom_radius_px = if maximized { 0.0 } else { 12.0 * scale };
+
+                    let Ok(mut st) = st_ref.try_borrow_mut() else { return };
                     let pad = st.pad_px();
                     let cursor_frame = st.cursor.frame();
                     let hovered = st.hovered_link.as_ref().map(|(h, _)| *h);
@@ -834,15 +979,18 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
                             vp_y,
                             vp_w,
                             vp_h,
+                            bottom_radius_px,
                             &overlays,
                         );
                     }
                 }
                 RenderingState::RenderingTeardown => {
-                    if let Some(mut gl) = st.gl.take() {
-                        gl.teardown();
+                    if let Ok(mut st) = st_ref.try_borrow_mut() {
+                        if let Some(mut gl) = st.gl.take() {
+                            gl.teardown();
+                        }
+                        st.gpu_active = false;
                     }
-                    st.gpu_active = false;
                 }
                 _ => {}
             }
@@ -858,15 +1006,22 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
         let weak = ui.as_weak();
         let st_ref = state.clone();
         ui.window().on_close_requested(move || {
-            let mut st = st_ref.borrow_mut();
-            if st.force_close || !st.tabs.iter().any(TerminalTab::has_foreground_process) {
-                CloseRequestResponse::HideWindow
-            } else {
-                st.pending_close = PendingClose::Window;
+            let show_confirm = {
+                let mut st = st_ref.borrow_mut();
+                if st.force_close || !st.tabs.iter().any(TerminalTab::has_foreground_process) {
+                    false
+                } else {
+                    st.pending_close = PendingClose::Window;
+                    true
+                }
+            };
+            if show_confirm {
                 if let Some(ui) = weak.upgrade() {
                     ui.set_confirm_close_open(true);
                 }
                 CloseRequestResponse::KeepWindowShown
+            } else {
+                CloseRequestResponse::HideWindow
             }
         });
     }
@@ -910,21 +1065,30 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
             if lw <= 1.0 || lh <= 1.0 {
                 return;
             }
-            {
+            let scale = ui.window().scale_factor().max(1.0);
+            let changed = {
                 let mut st = st_ref.borrow_mut();
-                let scale = ui.window().scale_factor().max(1.0);
                 let scale_changed = (st.scale - scale).abs() > 0.01;
-                st.scale = scale;
-                st.vp_logical = (lw, lh);
-                if scale_changed {
-                    let fam = st.cfg.font_family.clone();
-                    let px = st.cfg.font_size * st.scale;
-                    st.fonts.configure(&fam, px);
+                let size_changed =
+                    (st.vp_logical.0 - lw).abs() > 0.5 || (st.vp_logical.1 - lh).abs() > 0.5;
+                if !scale_changed && !size_changed {
+                    false
+                } else {
+                    st.scale = scale;
+                    st.vp_logical = (lw, lh);
+                    if scale_changed {
+                        let fam = st.cfg.font_family.clone();
+                        let px = st.cfg.font_size * st.scale;
+                        st.fonts.configure(&fam, px);
+                    }
+                    st.resize_all_tabs();
+                    true
                 }
-                st.resize_all_tabs();
+            };
+            if changed {
+                render_active_frame(&ui, &st_ref);
+                schedule_animation_timers(&ui, &st_ref);
             }
-            render_active_frame(&ui, &mut st_ref.borrow_mut());
-            schedule_animation_timers(&ui, &st_ref);
         });
     }
 
@@ -938,13 +1102,17 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
                 let mut st = st_ref.borrow_mut();
                 st.cursor.set_focused(focused);
                 if let Some(tab) = st.active_tab() {
-                    let mode = *tab.term.lock().mode();
+                    let mode = {
+                        let mut term = tab.term.lock();
+                        term.is_focused = focused;
+                        *term.mode()
+                    };
                     if let Some(seq) = input::encode_focus(focused, mode) {
                         tab.write(seq.to_vec());
                     }
                 }
             }
-            render_active_frame(&ui, &mut st_ref.borrow_mut());
+            render_active_frame(&ui, &st_ref);
             schedule_animation_timers(&ui, &st_ref);
         });
     }
@@ -971,12 +1139,12 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
                         return;
                     }
                     Some('c') => {
-                        copy_selection(&st_ref.borrow());
+                        copy_selection(&st_ref);
                         return;
                     }
                     Some('v') => {
-                        paste_clipboard(&mut st_ref.borrow_mut(), false);
-                        render_active_frame(&ui, &mut st_ref.borrow_mut());
+                        paste_clipboard(&st_ref, false);
+                        render_active_frame(&ui, &st_ref);
                         schedule_animation_timers(&ui, &st_ref);
                         return;
                     }
@@ -1023,16 +1191,17 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
                     _ => None,
                 };
                 if let Some(delta) = zoom {
-                    {
+                    let settings_snap = {
                         let mut st = st_ref.borrow_mut();
                         if delta == 0.0 {
                             st.cfg.font_size = config::DEFAULT_FONT_SIZE;
                         } else {
                             st.cfg.font_size = (st.cfg.font_size + delta).clamp(MIN_FONT_SIZE, MAX_FONT_SIZE);
                         }
-                        st.apply_font_change(&ui);
-                    }
-                    render_active_frame(&ui, &mut st_ref.borrow_mut());
+                        st.apply_font_change()
+                    };
+                    apply_settings_ui(&ui, settings_snap);
+                    render_active_frame(&ui, &st_ref);
                     return;
                 }
             }
@@ -1050,9 +1219,9 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
                         };
                         tab.term.lock().scroll_display(scroll);
                     }
-                    flash_scrollbar(&ui, &mut st);
                 }
-                render_active_frame(&ui, &mut st_ref.borrow_mut());
+                flash_scrollbar(&ui, &st_ref);
+                render_active_frame(&ui, &st_ref);
                 return;
             }
 
@@ -1060,6 +1229,7 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
             let mods = Modifiers { shift, ctrl, alt, meta };
             let sent = {
                 let mut st = st_ref.borrow_mut();
+                st.ensure_focused_on_input();
                 let Some(tab) = st.active_tab_mut() else { return };
                 let mode = *tab.term.lock().mode();
                 if let Some(bytes) = input::encode_key(text_s, mods, mode) {
@@ -1079,7 +1249,7 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
                 }
             };
             if sent {
-                render_active_frame(&ui, &mut st_ref.borrow_mut());
+                render_active_frame(&ui, &st_ref);
                 schedule_animation_timers(&ui, &st_ref);
             }
         });
@@ -1144,13 +1314,14 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
                     ui.set_menu_open(true);
                 }
                 MouseButton::Middle => {
-                    paste_clipboard(&mut st_ref.borrow_mut(), true);
-                    render_active_frame(&ui, &mut st_ref.borrow_mut());
+                    paste_clipboard(&st_ref, true);
+                    render_active_frame(&ui, &st_ref);
                     schedule_animation_timers(&ui, &st_ref);
                 }
                 MouseButton::Left => {
                     {
                         let mut st = st_ref.borrow_mut();
+                        st.ensure_focused_on_input();
                         let (col, row, side) = st.logical_to_cell(lx, ly);
                         let now = Instant::now();
                         let clicks = match st.last_click {
@@ -1181,7 +1352,8 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
                             term.selection = Some(Selection::new(sel_type, pt, side));
                         }
                     }
-                    render_active_frame(&ui, &mut st_ref.borrow_mut());
+                    render_active_frame(&ui, &st_ref);
+                    schedule_animation_timers(&ui, &st_ref);
                 }
                 _ => {}
             }
@@ -1220,18 +1392,17 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
                 }
             }
             if copy_primary {
-                // Populate Wayland primary selection for middle-click paste.
-                {
+                // Populate Wayland primary selection for middle-click paste (outside AppState borrow).
+                let primary_text = {
                     let st = st_ref.borrow();
-                    if let Some(tab) = st.active_tab() {
-                        if let Some(sel_text) = tab.term.lock().selection_to_string() {
-                            if !sel_text.is_empty() {
-                                clipboard_set(&sel_text, true);
-                            }
-                        }
-                    }
+                    st.active_tab()
+                        .and_then(|tab| tab.term.lock().selection_to_string())
+                        .filter(|s| !s.is_empty())
+                };
+                if let Some(sel_text) = primary_text {
+                    clipboard_set(&sel_text, true);
                 }
-                render_active_frame(&ui, &mut st_ref.borrow_mut());
+                render_active_frame(&ui, &st_ref);
             }
         });
     }
@@ -1286,7 +1457,7 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
                 }
             }
             if need_render {
-                render_active_frame(&ui, &mut st_ref.borrow_mut());
+                render_active_frame(&ui, &st_ref);
             }
         });
     }
@@ -1298,7 +1469,7 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
             let Some(ui) = weak.upgrade() else { return };
             let had_link = st_ref.borrow_mut().hovered_link.take().is_some();
             if had_link {
-                render_active_frame(&ui, &mut st_ref.borrow_mut());
+                render_active_frame(&ui, &st_ref);
             }
         });
     }
@@ -1313,17 +1484,18 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
                 return;
             }
             if ctrl {
-                {
+                let settings_snap = {
                     let mut st = st_ref.borrow_mut();
                     let step = if dy > 0.0 { 1.0 } else { -1.0 };
                     st.cfg.font_size = (st.cfg.font_size + step).clamp(MIN_FONT_SIZE, MAX_FONT_SIZE);
-                    st.apply_font_change(&ui);
-                }
-                render_active_frame(&ui, &mut st_ref.borrow_mut());
+                    st.apply_font_change()
+                };
+                apply_settings_ui(&ui, settings_snap);
+                render_active_frame(&ui, &st_ref);
                 return;
             }
 
-            {
+            let scrolled = {
                 let mut st = st_ref.borrow_mut();
                 let cell_h = st.fonts.metrics().cell_h.max(1) as f32;
                 let scale = st.scale;
@@ -1341,11 +1513,9 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
                     if let Some(seq) = input::encode_mouse(btn, MouseAction::Press, 0, 0, mods, mode) {
                         tab.write(seq);
                     }
-                    return;
-                }
-
-                // Alternate scroll (less/man/vim in alt screen without mouse tracking).
-                if mode.contains(TermMode::ALT_SCREEN | TermMode::ALTERNATE_SCROLL) {
+                    false
+                } else if mode.contains(TermMode::ALT_SCREEN | TermMode::ALTERNATE_SCROLL) {
+                    // Alternate scroll (less/man/vim in alt screen without mouse tracking).
                     let steps = ((dy.abs() * scale) / cell_h).round().clamp(1.0, 5.0) as usize;
                     let key = if dy > 0.0 {
                         if mode.contains(TermMode::APP_CURSOR) { b"\x1bOA" } else { b"\x1b[A" }
@@ -1359,37 +1529,40 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
                         out.extend_from_slice(key);
                     }
                     tab.write(out);
-                    return;
-                }
-
-                // Smooth pixel-accurate scrollback scrolling (touchpad + discrete mouse wheel).
-                tab.scroll_px_offset += dy * scale;
-                let whole_lines = (tab.scroll_px_offset / cell_h).trunc() as i32;
-                if whole_lines != 0 {
-                    tab.scroll_px_offset -= whole_lines as f32 * cell_h;
-                    let mut term = tab.term.lock();
-                    term.scroll_display(Scroll::Delta(whole_lines));
-                    let offset = term.grid().display_offset();
-                    let hist = term.grid().history_size();
-                    if offset == 0 && tab.scroll_px_offset < 0.0 {
-                        tab.scroll_px_offset = 0.0;
-                    }
-                    if offset >= hist && tab.scroll_px_offset > 0.0 {
-                        tab.scroll_px_offset = 0.0;
-                    }
+                    false
                 } else {
-                    let term = tab.term.lock();
-                    let offset = term.grid().display_offset();
-                    let hist = term.grid().history_size();
-                    if (offset == 0 && tab.scroll_px_offset < 0.0)
-                        || (offset >= hist && tab.scroll_px_offset > 0.0)
-                    {
-                        tab.scroll_px_offset = 0.0;
+                    // Smooth pixel-accurate scrollback scrolling (touchpad + discrete mouse wheel).
+                    tab.scroll_px_offset += dy * scale;
+                    let whole_lines = (tab.scroll_px_offset / cell_h).trunc() as i32;
+                    if whole_lines != 0 {
+                        tab.scroll_px_offset -= whole_lines as f32 * cell_h;
+                        let mut term = tab.term.lock();
+                        term.scroll_display(Scroll::Delta(whole_lines));
+                        let offset = term.grid().display_offset();
+                        let hist = term.grid().history_size();
+                        if offset == 0 && tab.scroll_px_offset < 0.0 {
+                            tab.scroll_px_offset = 0.0;
+                        }
+                        if offset >= hist && tab.scroll_px_offset > 0.0 {
+                            tab.scroll_px_offset = 0.0;
+                        }
+                    } else {
+                        let term = tab.term.lock();
+                        let offset = term.grid().display_offset();
+                        let hist = term.grid().history_size();
+                        if (offset == 0 && tab.scroll_px_offset < 0.0)
+                            || (offset >= hist && tab.scroll_px_offset > 0.0)
+                        {
+                            tab.scroll_px_offset = 0.0;
+                        }
                     }
+                    true
                 }
-                flash_scrollbar(&ui, &mut st);
+            };
+            if scrolled {
+                flash_scrollbar(&ui, &st_ref);
+                render_active_frame(&ui, &st_ref);
             }
-            render_active_frame(&ui, &mut st_ref.borrow_mut());
         });
     }
 
@@ -1413,9 +1586,9 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
                         }
                     }
                 }
-                flash_scrollbar(&ui, &mut st);
             }
-            render_active_frame(&ui, &mut st_ref.borrow_mut());
+            flash_scrollbar(&ui, &st_ref);
+            render_active_frame(&ui, &st_ref);
         });
     }
 
@@ -1425,7 +1598,8 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
         let st_ref = state.clone();
         ui.on_tab_activate(move |idx| {
             let Some(ui) = weak.upgrade() else { return };
-            {
+            let fallback: String = ui.global::<Tr>().get_terminal().into();
+            let tabs_snap = {
                 let mut st = st_ref.borrow_mut();
                 let idx = idx as usize;
                 if idx < st.tabs.len() && idx != st.active {
@@ -1433,10 +1607,15 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
                     st.cursor.reset_snap();
                     st.soft.invalidate();
                     st.hovered_link = None;
-                    sync_tabs_ui(&ui, &st);
+                    Some(capture_tabs_ui(&st, &fallback))
+                } else {
+                    None
                 }
+            };
+            if let Some(snap) = tabs_snap {
+                apply_tabs_ui(&ui, snap);
             }
-            render_active_frame(&ui, &mut st_ref.borrow_mut());
+            render_active_frame(&ui, &st_ref);
             schedule_animation_timers(&ui, &st_ref);
         });
     }
@@ -1446,7 +1625,8 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
         let st_ref = state.clone();
         ui.on_tab_new(move || {
             let Some(ui) = weak.upgrade() else { return };
-            {
+            let fallback: String = ui.global::<Tr>().get_terminal().into();
+            let tabs_snap = {
                 let mut st = st_ref.borrow_mut();
                 let cwd = st
                     .active_tab()
@@ -1454,10 +1634,15 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
                     .filter(|p| p.is_dir())
                     .unwrap_or_else(default_working_dir);
                 if st.spawn_tab(cwd, None).is_ok() {
-                    sync_tabs_ui(&ui, &st);
+                    Some(capture_tabs_ui(&st, &fallback))
+                } else {
+                    None
                 }
+            };
+            if let Some(snap) = tabs_snap {
+                apply_tabs_ui(&ui, snap);
             }
-            render_active_frame(&ui, &mut st_ref.borrow_mut());
+            render_active_frame(&ui, &st_ref);
             schedule_animation_timers(&ui, &st_ref);
         });
     }
@@ -1476,31 +1661,40 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
         let st_ref = state.clone();
         ui.on_tab_drag_delta(move |idx, dx| {
             let Some(ui) = weak.upgrade() else { return };
-            let mut st = st_ref.borrow_mut();
-            let idx = idx as usize;
-            if idx >= st.tabs.len() || st.tabs.len() < 2 {
-                return;
-            }
-            let threshold = 64.0f32;
-            let delta = dx - st.drag_accum_px;
-            if delta > threshold && idx + 1 < st.tabs.len() {
-                st.tabs.swap(idx, idx + 1);
-                if st.active == idx {
-                    st.active = idx + 1;
-                } else if st.active == idx + 1 {
-                    st.active = idx;
+            let fallback: String = ui.global::<Tr>().get_terminal().into();
+            let tabs_snap = {
+                let mut st = st_ref.borrow_mut();
+                let idx = idx as usize;
+                if idx >= st.tabs.len() || st.tabs.len() < 2 {
+                    None
+                } else {
+                    let threshold = 64.0f32;
+                    let delta = dx - st.drag_accum_px;
+                    if delta > threshold && idx + 1 < st.tabs.len() {
+                        st.tabs.swap(idx, idx + 1);
+                        if st.active == idx {
+                            st.active = idx + 1;
+                        } else if st.active == idx + 1 {
+                            st.active = idx;
+                        }
+                        st.drag_accum_px = dx;
+                        Some(capture_tabs_ui(&st, &fallback))
+                    } else if delta < -threshold && idx > 0 {
+                        st.tabs.swap(idx, idx - 1);
+                        if st.active == idx {
+                            st.active = idx - 1;
+                        } else if st.active == idx - 1 {
+                            st.active = idx;
+                        }
+                        st.drag_accum_px = dx;
+                        Some(capture_tabs_ui(&st, &fallback))
+                    } else {
+                        None
+                    }
                 }
-                st.drag_accum_px = dx;
-                sync_tabs_ui(&ui, &st);
-            } else if delta < -threshold && idx > 0 {
-                st.tabs.swap(idx, idx - 1);
-                if st.active == idx {
-                    st.active = idx - 1;
-                } else if st.active == idx - 1 {
-                    st.active = idx;
-                }
-                st.drag_accum_px = dx;
-                sync_tabs_ui(&ui, &st);
+            };
+            if let Some(snap) = tabs_snap {
+                apply_tabs_ui(&ui, snap);
             }
         });
     }
@@ -1515,15 +1709,15 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
     // Context menu & search actions
     {
         let st_ref = state.clone();
-        ui.on_action_copy(move || copy_selection(&st_ref.borrow()));
+        ui.on_action_copy(move || copy_selection(&st_ref));
     }
     {
         let weak = ui.as_weak();
         let st_ref = state.clone();
         ui.on_action_paste(move || {
             let Some(ui) = weak.upgrade() else { return };
-            paste_clipboard(&mut st_ref.borrow_mut(), false);
-            render_active_frame(&ui, &mut st_ref.borrow_mut());
+            paste_clipboard(&st_ref, false);
+            render_active_frame(&ui, &st_ref);
             schedule_animation_timers(&ui, &st_ref);
         });
     }
@@ -1544,7 +1738,7 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
                     term.selection = Some(sel);
                 }
             }
-            render_active_frame(&ui, &mut st_ref.borrow_mut());
+            render_active_frame(&ui, &st_ref);
         });
     }
     {
@@ -1567,7 +1761,7 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
                 st.cursor.reset_snap();
                 st.soft.invalidate();
             }
-            render_active_frame(&ui, &mut st_ref.borrow_mut());
+            render_active_frame(&ui, &st_ref);
         });
     }
     {
@@ -1576,20 +1770,21 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
         ui.on_action_find_open(move || {
             let Some(ui) = weak.upgrade() else { return };
             ui.set_search_open(true);
-            {
+            let q: String = ui.get_search_query().into();
+            let status_snap = {
                 let mut st = st_ref.borrow_mut();
                 st.search.open = true;
-                let q: String = ui.get_search_query().into();
                 if !q.is_empty() {
                     if let Some(tab) = st.tabs.get(st.active) {
                         let term_arc = tab.term.clone();
                         st.search.update(&term_arc.lock(), &q);
                     }
                 }
-                update_search_status_ui(&ui, &st);
-            }
+                capture_search_status(&st)
+            };
+            apply_search_status(&ui, status_snap);
             ui.invoke_focus_search();
-            render_active_frame(&ui, &mut st_ref.borrow_mut());
+            render_active_frame(&ui, &st_ref);
         });
     }
     {
@@ -1599,7 +1794,7 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
             let Some(ui) = weak.upgrade() else { return };
             ui.set_search_open(false);
             st_ref.borrow_mut().search.open = false;
-            render_active_frame(&ui, &mut st_ref.borrow_mut());
+            render_active_frame(&ui, &st_ref);
         });
     }
     {
@@ -1607,7 +1802,7 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
         let st_ref = state.clone();
         ui.on_search_changed(move |q| {
             let Some(ui) = weak.upgrade() else { return };
-            {
+            let status_snap = {
                 let mut st = st_ref.borrow_mut();
                 st.search.open = true;
                 if let Some(tab) = st.tabs.get(st.active) {
@@ -1617,9 +1812,10 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
                 if let Some(m) = st.search.active() {
                     scroll_to_search_match(&mut st, m);
                 }
-                update_search_status_ui(&ui, &st);
-            }
-            render_active_frame(&ui, &mut st_ref.borrow_mut());
+                capture_search_status(&st)
+            };
+            apply_search_status(&ui, status_snap);
+            render_active_frame(&ui, &st_ref);
         });
     }
     {
@@ -1627,14 +1823,15 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
         let st_ref = state.clone();
         ui.on_search_next(move || {
             let Some(ui) = weak.upgrade() else { return };
-            {
+            let status_snap = {
                 let mut st = st_ref.borrow_mut();
                 if let Some(m) = st.search.next() {
                     scroll_to_search_match(&mut st, m);
                 }
-                update_search_status_ui(&ui, &st);
-            }
-            render_active_frame(&ui, &mut st_ref.borrow_mut());
+                capture_search_status(&st)
+            };
+            apply_search_status(&ui, status_snap);
+            render_active_frame(&ui, &st_ref);
         });
     }
     {
@@ -1642,14 +1839,15 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
         let st_ref = state.clone();
         ui.on_search_prev(move || {
             let Some(ui) = weak.upgrade() else { return };
-            {
+            let status_snap = {
                 let mut st = st_ref.borrow_mut();
                 if let Some(m) = st.search.prev() {
                     scroll_to_search_match(&mut st, m);
                 }
-                update_search_status_ui(&ui, &st);
-            }
-            render_active_frame(&ui, &mut st_ref.borrow_mut());
+                capture_search_status(&st)
+            };
+            apply_search_status(&ui, status_snap);
+            render_active_frame(&ui, &st_ref);
         });
     }
 
@@ -1659,16 +1857,23 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
         let st_ref = state.clone();
         ui.on_config_changed(move || {
             let Some(ui) = weak.upgrade() else { return };
-            {
+            // Read all UI properties before borrowing AppState.
+            let fidx = (ui.get_cfg_font_idx() as usize).min(FONT_FAMILIES.len() - 1);
+            let font_size = ui.get_cfg_font_size();
+            let cursor_shape = CursorShapeConfig::from_index(ui.get_cfg_cursor_shape());
+            let cursor_animation = ui.get_cfg_cursor_anim();
+            let cursor_blink = ui.get_cfg_cursor_blink();
+            let opacity = ui.get_cfg_opacity();
+            let sidx = (ui.get_cfg_scrollback_idx() as usize).min(SCROLLBACK_PRESETS.len() - 1);
+
+            let settings_snap = {
                 let mut st = st_ref.borrow_mut();
-                let fidx = (ui.get_cfg_font_idx() as usize).min(FONT_FAMILIES.len() - 1);
                 st.cfg.font_family = FONT_FAMILIES[fidx].to_string();
-                st.cfg.font_size = ui.get_cfg_font_size();
-                st.cfg.cursor_shape = CursorShapeConfig::from_index(ui.get_cfg_cursor_shape());
-                st.cfg.cursor_animation = ui.get_cfg_cursor_anim();
-                st.cfg.cursor_blink = ui.get_cfg_cursor_blink();
-                st.cfg.opacity = ui.get_cfg_opacity();
-                let sidx = (ui.get_cfg_scrollback_idx() as usize).min(SCROLLBACK_PRESETS.len() - 1);
+                st.cfg.font_size = font_size;
+                st.cfg.cursor_shape = cursor_shape;
+                st.cfg.cursor_animation = cursor_animation;
+                st.cfg.cursor_blink = cursor_blink;
+                st.cfg.opacity = opacity;
                 st.cfg.scrollback = SCROLLBACK_PRESETS[sidx];
                 st.cfg.sanitize();
 
@@ -1681,10 +1886,11 @@ fn wire_callbacks(ui: &TerminalWindow, state: Rc<RefCell<AppState>>) {
                 for tab in &st.tabs {
                     tab.apply_term_config(scrollback, shape);
                 }
-                st.apply_font_change(&ui);
                 st.soft.invalidate();
-            }
-            render_active_frame(&ui, &mut st_ref.borrow_mut());
+                st.apply_font_change()
+            };
+            apply_settings_ui(&ui, settings_snap);
+            render_active_frame(&ui, &st_ref);
             schedule_animation_timers(&ui, &st_ref);
         });
     }
@@ -1734,7 +1940,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     *state_slot_wake.borrow_mut() = Some(state.clone());
     set_thread_local_state(state.clone());
 
-    sync_settings_to_ui(&ui, &state.borrow());
+    let initial_settings = capture_settings_ui(&state.borrow());
+    apply_settings_ui(&ui, initial_settings);
     wire_callbacks(&ui, state.clone());
 
     let initial_cwd = cli
@@ -1745,8 +1952,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .borrow_mut()
         .spawn_tab(initial_cwd, cli.exec)
         .map_err(|e| format!("Failed to start terminal shell: {e}"))?;
-    sync_tabs_ui(&ui, &state.borrow());
-    render_active_frame(&ui, &mut state.borrow_mut());
+    let fallback: String = ui.global::<Tr>().get_terminal().into();
+    let initial_tabs = capture_tabs_ui(&state.borrow(), &fallback);
+    apply_tabs_ui(&ui, initial_tabs);
+    render_active_frame(&ui, &state);
     schedule_animation_timers(&ui, &state);
     ui.invoke_focus_terminal();
 
@@ -1759,7 +1968,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let root_copy = winos_root.clone();
         watcher_timer.start(TimerMode::Repeated, Duration::from_secs(1), move || {
             let Some(ui) = weak.upgrade() else { return };
+            // Read UI state before borrowing AppState.
+            let fallback: String = ui.global::<Tr>().get_terminal().into();
+            let ui_tabs = ui.get_tabs();
+            let ui_busy: Vec<bool> = (0..ui_tabs.row_count())
+                .filter_map(|i| ui_tabs.row_data(i).map(|t| t.busy))
+                .collect();
+
             let mut need_render = false;
+            let mut lang_update: Option<String> = None;
+            let mut theme_update: Option<(bool, wili_config::Accent, bool)> = None;
+            let mut tabs_snap: Option<TabsUiSnapshot> = None;
+
             {
                 let mut st = st_ref.borrow_mut();
                 if st.settings_watch.changed() {
@@ -1769,11 +1989,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     st.sys_animations = s.appearance.animations;
                     if st.language != s.locale.language {
                         st.language = s.locale.language.clone();
-                        wili_ui::apply_language(&st.language);
+                        lang_update = Some(st.language.clone());
                     }
-                    ui.set_dark(st.dark);
-                    ui.set_accent_color(wili_ui::accent_color(st.accent));
-                    ui.set_animations(st.sys_animations);
+                    theme_update = Some((st.dark, st.accent, st.sys_animations));
                     st.palette = Palette::from_theme(st.dark, st.accent, st.cfg.opacity);
                     let eff = st.effective_animations();
                     let blink = st.cfg.cursor_blink;
@@ -1782,23 +2000,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     need_render = true;
                 }
                 // Refresh busy indicators only if changed.
-                let busy_states: Vec<bool> = st.tabs.iter().map(TerminalTab::has_foreground_process).collect();
-                let ui_tabs = ui.get_tabs();
-                let mut busy_changed = busy_states.len() != ui_tabs.row_count();
-                if !busy_changed {
-                    for (i, &b) in busy_states.iter().enumerate() {
-                        if ui_tabs.row_data(i).is_some_and(|t| t.busy != b) {
-                            busy_changed = true;
-                            break;
-                        }
-                    }
-                }
-                if busy_changed {
-                    sync_tabs_ui(&ui, &st);
+                let busy_states: Vec<bool> =
+                    st.tabs.iter().map(TerminalTab::has_foreground_process).collect();
+                if busy_states != ui_busy {
+                    tabs_snap = Some(capture_tabs_ui(&st, &fallback));
                 }
             }
+
+            if let Some(lang) = lang_update {
+                wili_ui::apply_language(&lang);
+            }
+            if let Some((dark, accent, animations)) = theme_update {
+                ui.set_dark(dark);
+                ui.set_accent_color(wili_ui::accent_color(accent));
+                ui.set_animations(animations);
+            }
+            if let Some(snap) = tabs_snap {
+                apply_tabs_ui(&ui, snap);
+            }
             if need_render {
-                render_active_frame(&ui, &mut st_ref.borrow_mut());
+                render_active_frame(&ui, &st_ref);
                 schedule_animation_timers(&ui, &st_ref);
             }
         });
@@ -1825,5 +2046,311 @@ fn drain_from_thread_local(ui: &TerminalWindow) {
     let st = UI_STATE.with(|slot| slot.borrow().clone());
     if let Some(st) = st {
         process_pty_events(ui, &st);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use slint::platform::software_renderer::{
+        MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType,
+    };
+    use slint::platform::{Clipboard, Platform, PointerEventButton, WindowAdapter, WindowEvent};
+    use slint::{LogicalPosition, PhysicalSize};
+    use std::sync::Mutex;
+
+    struct TestOffscreenPlatform {
+        window: Rc<MinimalSoftwareWindow>,
+        default_clip: Mutex<Option<String>>,
+        primary_clip: Mutex<Option<String>>,
+    }
+
+    impl Platform for TestOffscreenPlatform {
+        fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
+            Ok(self.window.clone())
+        }
+
+        fn set_clipboard_text(&self, text: &str, clipboard: Clipboard) {
+            let slot = match clipboard {
+                Clipboard::SelectionClipboard => &self.primary_clip,
+                _ => &self.default_clip,
+            };
+            if let Ok(mut guard) = slot.lock() {
+                *guard = Some(text.to_string());
+            }
+        }
+
+        fn clipboard_text(&self, clipboard: Clipboard) -> Option<String> {
+            let slot = match clipboard {
+                Clipboard::SelectionClipboard => &self.primary_clip,
+                _ => &self.default_clip,
+            };
+            slot.lock().ok().and_then(|g| g.clone())
+        }
+    }
+
+    #[test]
+    fn default_working_dir_prefers_home_directory() {
+        let dir = default_working_dir();
+        assert!(dir.is_dir(), "default working dir should exist: {dir:?}");
+        if let Some(home) = std::env::var_os("HOME").filter(|v| !v.is_empty()).map(PathBuf::from) {
+            if home.is_dir() {
+                assert_eq!(dir, home);
+            }
+        } else if let Some(pw) = pty::passwd_home().filter(|p| p.is_dir()) {
+            assert_eq!(dir, pw);
+        }
+        // `passwd_home()` should resolve a real directory for the current UID on Linux.
+        let pw_home = pty::passwd_home();
+        assert!(pw_home.as_ref().is_some_and(|p| p.is_dir()), "passwd_home failed: {pw_home:?}");
+    }
+
+    #[test]
+    fn slint_offscreen_mouse_selection_focus_tabs_and_idle_redraws() {
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        let platform = Box::new(TestOffscreenPlatform {
+            window: window.clone(),
+            default_clip: Mutex::new(None),
+            primary_clip: Mutex::new(None),
+        });
+        slint::platform::set_platform(platform).expect("set offscreen test platform");
+
+        let ui = TerminalWindow::new().expect("create TerminalWindow");
+        ui.global::<Theme>().set_animations(false);
+        ui.set_gpu_active(false);
+        let (w, h) = (960u32, 620u32);
+        window.set_size(PhysicalSize::new(w, h));
+        ui.show().expect("show offscreen window");
+
+        let tmp_root = tempfile::tempdir().expect("create temp root");
+        let settings = wili_config::Settings::default();
+        let term_cfg = TerminalConfig {
+            cursor_animation: false,
+            cursor_blink: true,
+            ..Default::default()
+        };
+        let state = Rc::new(RefCell::new(AppState::new(
+            term_cfg,
+            &settings,
+            tmp_root.path(),
+            1.0,
+            Arc::new(|| {}),
+        )));
+
+        let initial_settings = capture_settings_ui(&state.borrow());
+        apply_settings_ui(&ui, initial_settings);
+        wire_callbacks(&ui, state.clone());
+
+        // Populate a test tab with scrollback history + selectable words on the visible screen.
+        let mut stream = String::new();
+        for i in 0..80 {
+            stream.push_str(&format!("history line {i:03} alpha beta gamma\r\n"));
+        }
+        stream.push_str("hello WiLiTerminal https://example.com world\r\n");
+        stream.push_str("second line for triple click selection\r\n$ ");
+
+        {
+            let mut st = state.borrow_mut();
+            let (cols, lines) = st.grid_size();
+            let tab = TerminalTab::new_test(
+                1,
+                cols,
+                lines,
+                st.cfg.scrollback,
+                default_working_dir(),
+                stream.as_bytes(),
+                st.ui_tx.clone(),
+                st.wakeup_pending.clone(),
+                st.on_wakeup.clone(),
+            );
+            st.tabs.push(tab);
+            st.active = 0;
+        }
+        let fallback: String = ui.global::<Tr>().get_terminal().into();
+        apply_tabs_ui(&ui, capture_tabs_ui(&state.borrow(), &fallback));
+        render_active_frame(&ui, &state);
+        schedule_animation_timers(&ui, &state);
+        ui.invoke_focus_terminal();
+
+        let mut fb = vec![PremultipliedRgbaColor::default(); (w * h) as usize];
+        let flush_frame = |win: &MinimalSoftwareWindow, buf: &mut [PremultipliedRgbaColor]| -> bool {
+            slint::platform::update_timers_and_animations();
+            let mut drawn = false;
+            win.draw_if_needed(|r| {
+                r.render(buf, w as usize);
+                drawn = true;
+            });
+            drawn
+        };
+        flush_frame(&window, &mut fb);
+
+        // 1. Single tab hides tab bar (GNOME Console style -> no double header).
+        assert!(!ui.get_show_tab_bar());
+        assert_eq!(ui.get_vp_y(), 0.0);
+
+        // 2. Left click, drag selection, and release (copies to primary clipboard without RefCell panic).
+        let cell_w = state.borrow().fonts.metrics().cell_w as f32;
+        let cell_h = state.borrow().fonts.metrics().cell_h as f32;
+        let pad = state.borrow().pad_px() as f32;
+        let sel_row_y = pad + 5.0 * cell_h + cell_h * 0.5;
+        let start_pos = LogicalPosition::new(pad + cell_w * 0.5, sel_row_y);
+        let end_pos = LogicalPosition::new(pad + cell_w * 12.0, sel_row_y);
+
+        window.dispatch_event(WindowEvent::PointerMoved { position: start_pos });
+        window.dispatch_event(WindowEvent::PointerPressed {
+            position: start_pos,
+            button: PointerEventButton::Left,
+        });
+        window.dispatch_event(WindowEvent::PointerMoved { position: end_pos });
+        window.dispatch_event(WindowEvent::PointerReleased {
+            position: end_pos,
+            button: PointerEventButton::Left,
+        });
+        flush_frame(&window, &mut fb);
+
+        assert!(ui.get_has_selection(), "drag should create an active selection");
+        let primary = clipboard_get(true).unwrap_or_default();
+        assert!(!primary.is_empty(), "releasing left drag must populate primary clipboard");
+
+        // Explicit copy action should copy to default clipboard too.
+        ui.invoke_action_copy();
+        let copied = clipboard_get(false).unwrap_or_default();
+        assert_eq!(copied, primary);
+
+        // 3. Double click (word selection) and triple click (line selection) at same cell.
+        let click_pos = LogicalPosition::new(pad + cell_w * 8.0, sel_row_y);
+        for _ in 0..3 {
+            window.dispatch_event(WindowEvent::PointerPressed {
+                position: click_pos,
+                button: PointerEventButton::Left,
+            });
+            window.dispatch_event(WindowEvent::PointerReleased {
+                position: click_pos,
+                button: PointerEventButton::Left,
+            });
+        }
+        flush_frame(&window, &mut fb);
+        assert!(ui.get_has_selection(), "triple click should select full line");
+
+        // 4. Middle-click paste, right-click context menu open/close, pointer leave.
+        window.dispatch_event(WindowEvent::PointerPressed {
+            position: click_pos,
+            button: PointerEventButton::Middle,
+        });
+        window.dispatch_event(WindowEvent::PointerReleased {
+            position: click_pos,
+            button: PointerEventButton::Middle,
+        });
+        window.dispatch_event(WindowEvent::PointerPressed {
+            position: click_pos,
+            button: PointerEventButton::Right,
+        });
+        window.dispatch_event(WindowEvent::PointerReleased {
+            position: click_pos,
+            button: PointerEventButton::Right,
+        });
+        assert!(ui.get_menu_open(), "right click should open context menu");
+        window.dispatch_event(WindowEvent::PointerPressed {
+            position: LogicalPosition::new(4.0, 4.0),
+            button: PointerEventButton::Left,
+        });
+        window.dispatch_event(WindowEvent::PointerReleased {
+            position: LogicalPosition::new(4.0, 4.0),
+            button: PointerEventButton::Left,
+        });
+        assert!(!ui.get_menu_open(), "clicking backdrop should dismiss context menu");
+        window.dispatch_event(WindowEvent::PointerExited);
+        flush_frame(&window, &mut fb);
+
+        // 5. Mouse wheel scroll up & down + scrollbar drag.
+        window.dispatch_event(WindowEvent::PointerScrolled {
+            position: click_pos,
+            delta_x: 0.0,
+            delta_y: 120.0,
+        });
+        let offset_after_up = state.borrow().tabs[0].term.lock().grid().display_offset();
+        assert!(offset_after_up > 0, "wheel scroll up should move into scrollback history");
+        window.dispatch_event(WindowEvent::PointerScrolled {
+            position: click_pos,
+            delta_x: 0.0,
+            delta_y: -240.0,
+        });
+        ui.invoke_scroll_to_ratio(0.5);
+        ui.invoke_scroll_to_ratio(1.0);
+        flush_frame(&window, &mut fb);
+
+        // 6. Search overlay & select all / config callbacks without borrow conflicts.
+        ui.invoke_action_select_all();
+        ui.invoke_action_find_open();
+        ui.invoke_search_changed("history".into());
+        ui.invoke_search_next();
+        ui.invoke_search_prev();
+        ui.invoke_action_find_close();
+        ui.invoke_focus_terminal();
+        flush_frame(&window, &mut fb);
+
+        // 7. Focus tracking: active window => solid block cursor; unfocused => hollow block.
+        window.dispatch_event(WindowEvent::WindowActiveChanged(false));
+        assert!(!state.borrow().cursor.is_focused());
+        assert_eq!(state.borrow().cursor.frame().shape, CursorShape::HollowBlock);
+
+        window.dispatch_event(WindowEvent::WindowActiveChanged(true));
+        assert!(state.borrow().cursor.is_focused());
+        assert_eq!(state.borrow().cursor.frame().shape, CursorShape::Block);
+
+        // Even after typing a command while active, cursor remains solid block (never hollow).
+        window.dispatch_event(WindowEvent::KeyPressed { text: "l".into() });
+        window.dispatch_event(WindowEvent::KeyPressed { text: "s".into() });
+        window.dispatch_event(WindowEvent::KeyPressed { text: "\n".into() });
+        assert!(state.borrow().cursor.is_focused());
+        assert_eq!(state.borrow().cursor.frame().shape, CursorShape::Block);
+
+        // 8. Second tab smoothly reveals tab bar and resizes viewport without RefCell re-entrancy.
+        {
+            let mut st = state.borrow_mut();
+            let (cols, lines) = st.grid_size();
+            let tab2 = TerminalTab::new_test(
+                2,
+                cols,
+                lines,
+                st.cfg.scrollback,
+                PathBuf::from("/tmp"),
+                b"second tab\r\n",
+                st.ui_tx.clone(),
+                st.wakeup_pending.clone(),
+                st.on_wakeup.clone(),
+            );
+            st.tabs.push(tab2);
+            st.active = 1;
+        }
+        apply_tabs_ui(&ui, capture_tabs_ui(&state.borrow(), &fallback));
+        flush_frame(&window, &mut fb);
+        assert!(ui.get_show_tab_bar(), "tab bar must appear with >= 2 tabs");
+        assert!(ui.get_vp_y() >= 37.0, "viewport must shift below 38px tab bar");
+
+        ui.invoke_tab_activate(0);
+        ui.invoke_tab_drag_delta(0, 80.0);
+        ui.invoke_tab_drag_end();
+        ui.invoke_tab_close(1);
+        flush_frame(&window, &mut fb);
+        assert!(!ui.get_show_tab_bar(), "tab bar must hide again when back to 1 tab");
+
+        // 9. Idle check: with cursor blinking off (or unfocused), no timers run and no redraws occur.
+        {
+            let mut st = state.borrow_mut();
+            st.cfg.cursor_blink = false;
+            st.cursor.configure(false, false);
+        }
+        schedule_animation_timers(&ui, &state);
+        flush_frame(&window, &mut fb);
+        {
+            let st = state.borrow();
+            assert!(!st.anim_timer.running(), "anim_timer must be stopped at rest");
+            assert!(!st.blink_timer.running(), "blink_timer must be stopped when blink is off");
+        }
+        assert!(
+            !flush_frame(&window, &mut fb),
+            "idle terminal must not request further redraws"
+        );
     }
 }
