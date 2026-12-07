@@ -1518,9 +1518,18 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             let _ = self.wm_focus_window(top_id);
         } else {
             self.wm_set_active_id(None);
+            let desktop_focus = self.builtin_shell.is_enabled()
+                && !self.builtin_shell.is_installer_mode()
+                && !self.is_session_locked()
+                && !self.builtin_shell.is_overview_open()
+                && !self.builtin_shell.is_power_menu_open()
+                && !self.builtin_shell.is_screenshot_ui_open();
+            let target = desktop_focus.then_some(crate::focus::KeyboardFocusTarget::ShellLayer(
+                crate::builtin_shell::ShellLayerId::Desktop,
+            ));
             if let Some(keyboard) = self.seat.get_keyboard() {
                 if !keyboard.is_grabbed() {
-                    keyboard.set_focus(self, None, SCOUNTER.next_serial());
+                    keyboard.set_focus(self, target, SCOUNTER.next_serial());
                 }
             }
             self.schedule_pointer_focus_refresh();

@@ -1,5 +1,7 @@
-// Desktop layer contents: greeting in the top-left corner (icons may not be placed there).
+// Desktop layer contents: greeting (top-left, reserved zone), interactive desktop icons,
+// rubber-band selection, drag badge, in-place F2 rename box, and permanent-delete confirmation.
 import { Theme, Icons } from "@wili";
+import { Glass } from "common.slint";
 
 export global Greeting {
     // 0 night, 1 morning, 2 day, 3 evening — the compositor updates it on the hour.
@@ -45,11 +47,24 @@ export component DesktopGreeting inherits Rectangle {
 
 export struct DesktopItem {
     name: string,
-    kind: string,     // folder, image, video, audio, text, code, archive, program, document, file
+    full-name: string,  // Non-empty only when the label may elide; shown on hover/selection.
+    kind: string,       // folder, image, video, audio, pdf, spreadsheet, presentation, document, text, code, archive, program, win-exe, trash, trash-full, file
     thumb: image,
-    x: length,        // position in the layer (computed by the compositor from the grid)
+    x: length,
     y: length,
     selected: bool,
+    hovered: bool,
+    is-cut: bool,
+    is-shortcut: bool,
+    drop-target: bool,
+    dragging: bool,
+    is-renaming: bool,
+    hidden-progress: float, // 0.0 = fully visible, 1.0 = fully hidden (appear/disappear animation)
+    tag-count: int,
+    tag-c1: color,
+    tag-c2: color,
+    tag-c3: color,
+    badge-count: int,
 }
 
 global DeskKinds {
@@ -58,91 +73,309 @@ global DeskKinds {
         : kind == "image" ? Icons.file-image
         : kind == "video" ? Icons.file-video
         : kind == "audio" ? Icons.file-audio
+        : kind == "pdf" ? Icons.file-pdf
+        : kind == "spreadsheet" ? Icons.file-spreadsheet
+        : kind == "presentation" ? Icons.file-presentation
         : kind == "text" || kind == "document" ? Icons.file-text
         : kind == "code" ? Icons.file-code
         : kind == "archive" ? Icons.file-archive
-        : kind == "program" ? Icons.file-exe
+        : kind == "program" || kind == "win-exe" ? Icons.file-exe
+        : kind == "trash" || kind == "trash-full" ? Icons.recycle
         : Icons.file
     }
-    pure public function tint(kind: string) -> color {
-        kind == "folder" ? #7DD3FC
-        : kind == "image" ? #F9A8D4
-        : kind == "video" ? #C4B5FD
-        : kind == "audio" ? #FCD34D
-        : kind == "archive" ? #FDBA74
-        : kind == "program" ? #6EE7B7
-        : kind == "code" ? #67E8F9
-        : #E2E8F0
+    pure public function tint(kind: string, light: bool) -> color {
+        light ? (
+            kind == "folder" ? #0284C7
+            : kind == "image" ? #DB2777
+            : kind == "video" ? #7C3AED
+            : kind == "audio" ? #D97706
+            : kind == "pdf" ? #DC2626
+            : kind == "spreadsheet" ? #059669
+            : kind == "presentation" ? #EA580C
+            : kind == "archive" ? #D97706
+            : kind == "program" || kind == "win-exe" ? #0D9488
+            : kind == "code" ? #0891B2
+            : kind == "trash-full" ? #E11D48
+            : kind == "trash" ? #475569
+            : #334155
+        ) : (
+            kind == "folder" ? #7DD3FC
+            : kind == "image" ? #F9A8D4
+            : kind == "video" ? #C4B5FD
+            : kind == "audio" ? #FCD34D
+            : kind == "pdf" ? #FCA5A5
+            : kind == "spreadsheet" ? #6EE7B7
+            : kind == "presentation" ? #FDBA74
+            : kind == "archive" ? #FDBA74
+            : kind == "program" || kind == "win-exe" ? #6EE7B7
+            : kind == "code" ? #67E8F9
+            : kind == "trash-full" ? #FDA4AF
+            : kind == "trash" ? #CBD5E1
+            : #E2E8F0
+        )
     }
 }
 
-// Desktop icons (cell 96×104). Selection rectangle while dragging on empty space.
+// Desktop icons with configurable cell size, thumbnails, tags, badges, rubber-band,
+// drag badge, in-place F2 rename editor, and permanent-delete confirmation sheet.
 export component DesktopIcons inherits Rectangle {
     in property <[DesktopItem]> items;
     in property <bool> light-wallpaper;
+    in property <length> cell-w: 96px;
+    in property <length> cell-h: 104px;
+    in property <length> icon-box: 54px;
+    in property <length> glyph-size: 30px;
+    in property <length> font-size: 12px;
+
     // Rubber band (layer coordinates), active while `band` is true.
     in property <bool> band;
     in property <length> band-x;
     in property <length> band-y;
     in property <length> band-w;
     in property <length> band-h;
+
+    // Floating drag action badge (copy "+", link "↗", or multi-item count).
+    in property <bool> drag-badge-visible: false;
+    in property <length> drag-badge-x: 0px;
+    in property <length> drag-badge-y: 0px;
+    in property <string> drag-badge-text: "";
+    // 0 = count/move, 1 = copy (+), 2 = symlink
+    in property <int> drag-badge-kind: 0;
+
+    // In-place F2 rename overlay.
+    in property <bool> rename-active: false;
+    in property <length> rename-x: 0px;
+    in property <length> rename-y: 0px;
+    in property <length> rename-w: 148px;
+    in property <string> rename-prefix: "";
+    in property <string> rename-selected: "";
+    in property <string> rename-suffix: "";
+    in property <string> rename-error: "";
+
+    // Permanent delete confirmation modal.
+    in property <bool> confirm-open: false;
+    in property <string> confirm-title: "";
+    in property <string> confirm-body: "";
+    callback confirm-cancel();
+    callback confirm-delete();
+
     callback clicked(int, bool);
     callback activated(int);
     callback context(int, length, length);
 
     for it[i] in root.items: Rectangle {
+        private property <bool> is-hov: it.hovered || ta.has-hover;
+        private property <float> base-alpha: (1.0 - it.hidden-progress) * (it.is-cut ? 0.46 : it.dragging ? 0.88 : 1.0);
         x: it.x;
         y: it.y;
-        width: 96px;
-        height: 104px;
-        border-radius: 12px;
-        background: it.selected ? Theme.accent.transparentize(0.72) : ta.has-hover ? #FFFFFF1A : transparent;
-        border-width: it.selected ? 1.5px : 0px;
-        border-color: Theme.accent;
-        animate background, border-color { duration: 120ms; }
+        width: root.cell-w;
+        height: root.cell-h;
+        opacity: base-alpha;
+        border-radius: 13px;
+        background: it.drop-target
+            ? Theme.accent.transparentize(0.62)
+            : it.selected
+                ? Theme.accent.transparentize(0.72)
+                : is-hov
+                    ? (root.light-wallpaper ? #0F172A14 : #FFFFFF1A)
+                    : transparent;
+        border-width: it.drop-target ? 2px : it.selected ? 1.5px : is-hov ? 1px : 0px;
+        border-color: it.drop-target || it.selected
+            ? Theme.accent
+            : (root.light-wallpaper ? #0F172A24 : #FFFFFF26);
+        animate background, border-color { duration: Theme.animations ? 120ms : 0ms; }
+
         VerticalLayout {
-            padding-top: 8px;
-            spacing: 6px;
+            padding-top: 7px;
+            spacing: 5px;
             alignment: start;
+
+            // Icon / Thumbnail container.
             Rectangle {
-                height: 52px;
-                if it.thumb.width > 0: Image {
-                    width: 52px;
-                    height: 52px;
-                    source: it.thumb;
-                    image-fit: contain;
-                }
-                if it.thumb.width == 0: Rectangle {
-                    width: 50px;
-                    height: 50px;
-                    border-radius: 14px;
-                    background: #0B1222B3;
-                    border-width: 1px;
-                    border-color: #FFFFFF24;
-                    drop-shadow-blur: 10px;
-                    drop-shadow-color: #00000066;
-                    Image { source: DeskKinds.icon(it.kind); width: 28px; height: 28px; colorize: DeskKinds.tint(it.kind); }
+                height: root.icon-box;
+                Rectangle {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    width: it.drop-target ? root.icon-box + 4px : root.icon-box;
+                    height: self.width;
+                    animate width, height { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
+
+                    // Real thumbnail or .desktop app icon.
+                    if it.thumb.width > 0: Rectangle {
+                        width: parent.width;
+                        height: parent.height;
+                        border-radius: 11px;
+                        background: root.light-wallpaper ? #FFFFFFCC : #0B1222A8;
+                        border-width: 1px;
+                        border-color: it.drop-target
+                            ? Theme.accent
+                            : (root.light-wallpaper ? #0F172A26 : #FFFFFF36);
+                        drop-shadow-blur: it.dragging ? 18px : 10px;
+                        drop-shadow-offset-y: it.dragging ? 6px : 3px;
+                        drop-shadow-color: root.light-wallpaper ? #0F172A33 : #00000070;
+                        clip: true;
+                        Image {
+                            x: 2px;
+                            y: 2px;
+                            width: parent.width - 4px;
+                            height: parent.height - 4px;
+                            source: it.thumb;
+                            image-fit: contain;
+                        }
+                    }
+
+                    // Frosted squircle glyph icon.
+                    if it.thumb.width == 0: Rectangle {
+                        width: parent.width - 2px;
+                        height: parent.height - 2px;
+                        x: 1px;
+                        y: 1px;
+                        border-radius: 14px;
+                        background: root.light-wallpaper ? #FFFFFFD9 : #0F172AC2;
+                        border-width: 1px;
+                        border-color: it.drop-target
+                            ? Theme.accent
+                            : (root.light-wallpaper ? #0F172A1E : #FFFFFF2A);
+                        drop-shadow-blur: it.dragging ? 18px : 11px;
+                        drop-shadow-offset-y: it.dragging ? 6px : 3px;
+                        drop-shadow-color: root.light-wallpaper ? #0F172A2B : #00000072;
+                        Image {
+                            source: DeskKinds.icon(it.kind);
+                            width: root.glyph-size;
+                            height: root.glyph-size;
+                            colorize: DeskKinds.tint(it.kind, root.light-wallpaper);
+                        }
+                    }
+
+                    // Shortcut emblem (bottom-left) for .desktop files and symlinks.
+                    if it.is-shortcut: Rectangle {
+                        x: -2px;
+                        y: parent.height - 16px;
+                        width: 17px;
+                        height: 17px;
+                        border-radius: 5px;
+                        background: root.light-wallpaper ? #FFFFFFEE : #0F172AE8;
+                        border-width: 1px;
+                        border-color: root.light-wallpaper ? #0F172A30 : #FFFFFF38;
+                        drop-shadow-blur: 4px;
+                        drop-shadow-color: #00000050;
+                        Image {
+                            width: 10px;
+                            height: 10px;
+                            source: Icons.external;
+                            colorize: root.light-wallpaper ? #0F172A : #F8FAFC;
+                        }
+                    }
+
+                    // Windows .exe badge (bottom-right) — four crisp window panes.
+                    if it.kind == "win-exe": Rectangle {
+                        x: parent.width - 17px;
+                        y: parent.height - 17px;
+                        width: 18px;
+                        height: 18px;
+                        border-radius: 5px;
+                        background: #0284C7;
+                        border-width: 1px;
+                        border-color: #FFFFFFAA;
+                        drop-shadow-blur: 5px;
+                        drop-shadow-color: #00000060;
+                        Rectangle { x: 4px; y: 4px; width: 4px; height: 4px; border-radius: 0.8px; background: #FFFFFF; }
+                        Rectangle { x: 10px; y: 4px; width: 4px; height: 4px; border-radius: 0.8px; background: #FFFFFF; }
+                        Rectangle { x: 4px; y: 10px; width: 4px; height: 4px; border-radius: 0.8px; background: #FFFFFF; }
+                        Rectangle { x: 10px; y: 10px; width: 4px; height: 4px; border-radius: 0.8px; background: #FFFFFF; }
+                    }
+
+                    // Trash item-count pill (top-right).
+                    if it.badge-count > 0: Rectangle {
+                        x: parent.width - self.width + 4px;
+                        y: -4px;
+                        height: 18px;
+                        width: max(18px, btxt.preferred-width + 10px);
+                        border-radius: 9px;
+                        background: Theme.accent;
+                        border-width: 1px;
+                        border-color: #FFFFFF80;
+                        btxt := Text {
+                            text: it.badge-count > 99 ? "99+" : it.badge-count;
+                            color: #FFFFFF;
+                            font-size: 10px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
                 }
             }
-            // Label with a soft dark backing so it reads on any wallpaper.
-            Rectangle {
-                height: label.preferred-height + 4px;
-                width: min(90px, label.preferred-width + 12px);
-                border-radius: 6px;
-                background: it.selected ? Theme.accent.transparentize(0.1) : #00000040;
-                label := Text {
-                    width: 84px;
-                    text: it.name;
-                    color: it.selected ? Theme.text-on-accent : #FFFFFF;
-                    font-size: 12px;
-                    font-weight: 600;
-                    horizontal-alignment: center;
-                    wrap: word-wrap;
-                    overflow: elide;
-                    max-height: 32px;
+
+            // Label pill + optional Finder tag dots.
+            if !it.is-renaming: Rectangle {
+                height: label-row.preferred-height + 2px;
+                width: min(root.cell-w - 2px, label-row.preferred-width + 8px);
+                x: (parent.width - self.width) / 2;
+                border-radius: 7px;
+                background: it.selected || it.drop-target
+                    ? Theme.accent.transparentize(0.08)
+                    : root.light-wallpaper ? #FFFFFFC8 : #0B12226E;
+                border-width: it.selected || it.drop-target ? 0px : (root.light-wallpaper ? 1px : 0px);
+                border-color: #0F172A18;
+
+                label-row := HorizontalLayout {
+                    padding-left: 5px;
+                    padding-right: 5px;
+                    padding-top: 2px;
+                    padding-bottom: 2px;
+                    spacing: 4px;
+                    alignment: center;
+
+                    if it.tag-count > 0: HorizontalLayout {
+                        spacing: 2px;
+                        alignment: center;
+                        Rectangle {
+                            y: (parent.height - self.height) / 2;
+                            width: 7px;
+                            height: 7px;
+                            border-radius: 3.5px;
+                            background: it.tag-c1;
+                            border-width: 0.8px;
+                            border-color: #FFFFFFAA;
+                        }
+                        if it.tag-count > 1: Rectangle {
+                            y: (parent.height - self.height) / 2;
+                            width: 7px;
+                            height: 7px;
+                            border-radius: 3.5px;
+                            background: it.tag-c2;
+                            border-width: 0.8px;
+                            border-color: #FFFFFFAA;
+                        }
+                        if it.tag-count > 2: Rectangle {
+                            y: (parent.height - self.height) / 2;
+                            width: 7px;
+                            height: 7px;
+                            border-radius: 3.5px;
+                            background: it.tag-c3;
+                            border-width: 0.8px;
+                            border-color: #FFFFFFAA;
+                        }
+                    }
+
+                    Text {
+                        max-width: root.cell-w - (it.tag-count > 0 ? 26px : 12px);
+                        text: it.name;
+                        color: it.selected || it.drop-target
+                            ? Theme.text-on-accent
+                            : (root.light-wallpaper ? #0F172A : #FFFFFF);
+                        font-size: root.font-size;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                        overflow: elide;
+                        max-height: root.font-size * 2.75;
+                    }
                 }
             }
         }
+
         ta := TouchArea {
             pointer-event(e) => {
                 if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
@@ -155,14 +388,279 @@ export component DesktopIcons inherits Rectangle {
             double-clicked => { root.activated(i); }
         }
     }
+
+    // Full-name floating tooltip pill for hovered/selected long filenames (rendered above all icons).
+    for it[i] in root.items: Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        if (it.hovered || it.selected) && !it.is-renaming && !it.dragging && it.full-name != "": Rectangle {
+            private property <length> pill-w: min(260px, tip-txt.preferred-width + 18px);
+            x: clamp(it.x + (root.cell-w - self.pill-w) / 2, 12px, max(12px, root.width - self.pill-w - 12px));
+            y: min(it.y + root.cell-h + 2px, root.height - self.height - 12px);
+            width: self.pill-w;
+            height: tip-txt.preferred-height + 10px;
+            border-radius: 8px;
+            background: Theme.dark ? #0F172AE8 : #FFFFFFF0;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 14px;
+            drop-shadow-offset-y: 4px;
+            drop-shadow-color: #00000050;
+            tip-txt := Text {
+                x: 9px;
+                y: 5px;
+                width: parent.width - 18px;
+                text: it.full-name;
+                color: Theme.text;
+                font-size: 11.5px;
+                font-weight: 500;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+    }
+
+    // Rubber-band selection box.
     if root.band: Rectangle {
         x: root.band-x;
         y: root.band-y;
         width: root.band-w;
         height: root.band-h;
-        border-radius: 4px;
-        background: Theme.accent.transparentize(0.8);
-        border-width: 1px;
+        border-radius: 6px;
+        background: Theme.accent.transparentize(0.80);
+        border-width: 1.5px;
         border-color: Theme.accent;
+    }
+
+    // In-place F2 rename editor directly beneath the renamed icon.
+    if root.rename-active: VerticalLayout {
+        x: clamp(root.rename-x, 12px, max(12px, root.width - root.rename-w - 12px));
+        y: clamp(root.rename-y, 40px, max(40px, root.height - 78px));
+        width: root.rename-w;
+        spacing: 5px;
+        alignment: start;
+
+        Rectangle {
+            height: 30px;
+            border-radius: 8px;
+            background: Theme.dark ? #0F172AF2 : #FFFFFFF7;
+            border-width: 2px;
+            border-color: root.rename-error != "" ? Theme.danger : Theme.accent;
+            drop-shadow-blur: 16px;
+            drop-shadow-offset-y: 4px;
+            drop-shadow-color: #00000055;
+            clip: true;
+
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 0px;
+                alignment: center;
+
+                if root.rename-prefix != "": Text {
+                    text: root.rename-prefix;
+                    color: Theme.text;
+                    font-size: 12.5px;
+                    font-weight: 500;
+                    vertical-alignment: center;
+                }
+                if root.rename-selected != "": Rectangle {
+                    y: (parent.height - self.height) / 2;
+                    height: 20px;
+                    width: sel-txt.preferred-width + 4px;
+                    border-radius: 4px;
+                    background: Theme.accent.transparentize(0.25);
+                    sel-txt := Text {
+                        text: root.rename-selected;
+                        color: #FFFFFF;
+                        font-size: 12.5px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+                Rectangle {
+                    y: (parent.height - self.height) / 2;
+                    width: 1.5px;
+                    height: 16px;
+                    border-radius: 1px;
+                    background: root.rename-error != "" ? Theme.danger : Theme.accent;
+                }
+                if root.rename-suffix != "": Text {
+                    text: root.rename-suffix;
+                    color: Theme.text;
+                    font-size: 12.5px;
+                    font-weight: 500;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        if root.rename-error != "": Rectangle {
+            height: err-row.preferred-height + 8px;
+            border-radius: 8px;
+            background: Theme.danger;
+            drop-shadow-blur: 12px;
+            drop-shadow-offset-y: 3px;
+            drop-shadow-color: #00000050;
+            err-row := HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                padding-top: 4px;
+                padding-bottom: 4px;
+                spacing: 5px;
+                alignment: center;
+                Image {
+                    y: (parent.height - self.height) / 2;
+                    width: 13px;
+                    height: 13px;
+                    source: Icons.warning;
+                    colorize: #FFFFFF;
+                }
+                Text {
+                    text: root.rename-error;
+                    color: #FFFFFF;
+                    font-size: 11px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+
+    // Floating drag action badge (copy "+", symlink "↗", or multi-item count).
+    if root.drag-badge-visible && root.drag-badge-text != "": Rectangle {
+        x: clamp(root.drag-badge-x + 16px, 8px, max(8px, root.width - self.width - 8px));
+        y: clamp(root.drag-badge-y + 14px, 40px, max(40px, root.height - self.height - 8px));
+        height: 24px;
+        width: badge-row.preferred-width + 16px;
+        border-radius: 12px;
+        background: root.drag-badge-kind == 1
+            ? #16A34AF0
+            : root.drag-badge-kind == 2
+                ? #2563EBF0
+                : Theme.accent;
+        border-width: 1px;
+        border-color: #FFFFFF70;
+        drop-shadow-blur: 12px;
+        drop-shadow-offset-y: 3px;
+        drop-shadow-color: #00000060;
+        badge-row := HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            spacing: 4px;
+            alignment: center;
+            Text {
+                text: root.drag-badge-text;
+                color: #FFFFFF;
+                font-size: 11.5px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    // Permanent delete confirmation modal dialog.
+    if root.confirm-open: Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: #00000052;
+
+        TouchArea {
+            clicked => { root.confirm-cancel(); }
+        }
+
+        Glass {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: 390px;
+            height: dlg.preferred-height;
+            border-radius: 18px;
+            strength: 1.4;
+            opaque-without-blur: true;
+
+            TouchArea {}
+
+            dlg := VerticalLayout {
+                padding: 22px;
+                spacing: 14px;
+                HorizontalLayout {
+                    spacing: 12px;
+                    alignment: start;
+                    Rectangle {
+                        width: 40px;
+                        height: 40px;
+                        border-radius: 12px;
+                        background: Theme.danger.transparentize(0.84);
+                        Image {
+                            width: 22px;
+                            height: 22px;
+                            source: Icons.warning;
+                            colorize: Theme.danger;
+                        }
+                    }
+                    VerticalLayout {
+                        spacing: 4px;
+                        horizontal-stretch: 1;
+                        Text {
+                            text: root.confirm-title;
+                            color: Theme.text;
+                            font-size: 15px;
+                            font-weight: 700;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: root.confirm-body;
+                            color: Theme.text-dim;
+                            font-size: 12.5px;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: end;
+                    Rectangle {
+                        height: 34px;
+                        width: max(96px, cancel-lbl.preferred-width + 26px);
+                        border-radius: 9px;
+                        background: cancel-ta.has-hover ? Theme.surface-2 : Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        cancel-lbl := Text {
+                            text: @tr("Cancel");
+                            color: Theme.text;
+                            font-size: 13px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        cancel-ta := TouchArea {
+                            clicked => { root.confirm-cancel(); }
+                        }
+                    }
+                    Rectangle {
+                        height: 34px;
+                        width: max(124px, del-lbl.preferred-width + 26px);
+                        border-radius: 9px;
+                        background: del-ta.has-hover ? Theme.danger.darker(0.1) : Theme.danger;
+                        del-lbl := Text {
+                            text: @tr("Delete permanently");
+                            color: #FFFFFF;
+                            font-size: 13px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        del-ta := TouchArea {
+                            clicked => { root.confirm-delete(); }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

@@ -653,11 +653,19 @@ fn populate_preview_ui(ui: &ShellPreview) {
         la("keyboard", "Раскладки", icons.get_keyboard(), 0xA3A3A3, 0x525252),
         la("help", "Справка", icons.get_info(), 0x38BDF8, 0x0EA5E9),
     ])));
-    let items = [("Проекты", "folder"), ("Документы", "folder"), ("План.md", "text"), ("Setup.exe", "program"), ("фото.zip", "archive")];
+    let items = [("Проекты", "folder"), ("Документы", "folder"), ("План.md", "text"), ("Setup.exe", "win-exe"), ("фото.zip", "archive")];
     let desk: Vec<DesktopItem> = items
         .iter()
         .enumerate()
-        .map(|(i, (n, k))| DesktopItem { name: (*n).into(), kind: (*k).into(), thumb: Image::default(), x: 1440.0 - 24.0 - 96.0, y: 50.0 + i as f32 * 108.0, selected: i == 2 })
+        .map(|(i, (n, k))| DesktopItem {
+            name: (*n).into(),
+            kind: (*k).into(),
+            thumb: Image::default(),
+            x: 1440.0 - 24.0 - 96.0,
+            y: 50.0 + i as f32 * 108.0,
+            selected: i == 2,
+            ..Default::default()
+        })
         .collect();
     ui.set_desktop_items(ModelRc::new(VecModel::from(desk)));
     let sw = |t: &str, g: Image, a: u32, b: u32| SwitcherItem { title: t.into(), glyph: g, icon: Image::default(), color_a: rgb(a), color_b: rgb(b), thumb: Image::default() };
@@ -668,7 +676,14 @@ fn populate_preview_ui(ui: &ShellPreview) {
         sw("Брандмауэр", icons.get_shield(), 0x10B981, 0x0EA5E9),
     ])));
     ui.set_switcher_current(1);
-    let mi = |t: &str, i: Image, danger: bool, sep: bool| MenuItem { title: t.into(), icon: i, danger, separator_before: sep, enabled: true };
+    let mi = |t: &str, i: Image, danger: bool, sep: bool| MenuItem {
+        title: t.into(),
+        icon: i,
+        danger,
+        separator_before: sep,
+        enabled: true,
+        ..Default::default()
+    };
     ui.set_menu_items(ModelRc::new(VecModel::from(vec![
         mi("Создать папку", icons.get_folder(), false, false),
         mi("Вставить", icons.get_paste(), false, false),
@@ -779,6 +794,514 @@ fn render_accent_previews(out: &Path) -> Result<usize, Box<dyn std::error::Error
     Ok(written)
 }
 
+fn default_desktop_out_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/desktop")
+}
+
+fn make_photo_thumb(variant: u8) -> Image {
+    let (w, h) = (160u32, 120u32);
+    let mut img = image::RgbaImage::new(w, h);
+    for y in 0..h {
+        let ty = y as f32 / h as f32;
+        for x in 0..w {
+            let tx = x as f32 / w as f32;
+            let px = match variant {
+                0 => {
+                    // Sunset mountain horizon.
+                    let ridge = 0.58 + (tx * 6.5).sin() * 0.08 + (tx * 13.0).cos() * 0.04;
+                    if ty > ridge {
+                        let d = ((ty - ridge) * 2.4).clamp(0.0, 1.0);
+                        [(30.0 - d * 18.0) as u8, (28.0 - d * 12.0) as u8, (64.0 - d * 24.0) as u8, 255]
+                    } else {
+                        let sun = ((tx - 0.68).hypot(ty - 0.36) * 5.0).clamp(0.0, 1.0);
+                        let glow = (1.0 - sun).powf(2.2);
+                        [
+                            (70.0 + ty * 170.0 + glow * 85.0).clamp(0.0, 255.0) as u8,
+                            (58.0 + ty * 90.0 + glow * 130.0).clamp(0.0, 255.0) as u8,
+                            (130.0 - ty * 35.0 + glow * 40.0).clamp(0.0, 255.0) as u8,
+                            255,
+                        ]
+                    }
+                }
+                1 => {
+                    // Coastal azure waves.
+                    let sea = 0.48 + (tx * 5.0).sin() * 0.02;
+                    if ty > sea {
+                        let foam = (((tx * 18.0 + ty * 30.0).sin() * 0.5 + 0.5) * 40.0) as u8;
+                        [16 + foam / 2, 118 + foam, 185 + foam / 2, 255]
+                    } else {
+                        [
+                            (130.0 + ty * 90.0).clamp(0.0, 255.0) as u8,
+                            (195.0 + ty * 45.0).clamp(0.0, 255.0) as u8,
+                            245,
+                            255,
+                        ]
+                    }
+                }
+                _ => {
+                    // Miniature PDF document page with header bar, chart, and text lines.
+                    if x < 6 || x >= w - 6 || y < 6 || y >= h - 6 {
+                        [226, 232, 240, 255]
+                    } else if y < 28 {
+                        [220, 38, 38, 255]
+                    } else if (38..74).contains(&y) && (16..70).contains(&x) {
+                        let bar = (x - 16) / 10;
+                        let bh = 12 + (bar * 7) % 24;
+                        if y > 74 - bh {
+                            [56, 189, 248, 255]
+                        } else {
+                            [241, 245, 249, 255]
+                        }
+                    } else if y > 36 && y % 9 < 3 && x > 14 && x < w - 18 && !(y < 76 && x < 76) {
+                        [100, 116, 139, 255]
+                    } else {
+                        [252, 253, 255, 255]
+                    }
+                }
+            };
+            img.put_pixel(x, y, image::Rgba(px));
+        }
+    }
+    let buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(img.as_raw(), w, h);
+    Image::from_rgba8(buf)
+}
+
+fn make_text_page_thumb() -> Image {
+    let tmp = std::env::temp_dir().join(format!("wili-desk-preview-note-{}.md", std::process::id()));
+    let _ = std::fs::write(
+        &tmp,
+        "# WiLi OS 0.2 — План релиза\n\n- Полноценный рабочий стол\n- Контекстные меню и теги\n- Быстрые миниатюры\n- Перетаскивание в Проводник\n",
+    );
+    let img = match wili_fileops::thumbs::generate_text_thumb(&tmp, false) {
+        Some(wili_fileops::thumbs::ThumbPayload::Rgba { width, height, data }) => {
+            let buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&data, width, height);
+            Image::from_rgba8(buf)
+        }
+        _ => Image::default(),
+    };
+    let _ = std::fs::remove_file(&tmp);
+    img
+}
+
+fn render_desktop_previews(out: &Path) -> Result<usize, Box<dyn std::error::Error>> {
+    std::fs::create_dir_all(out)?;
+    wili_ui::apply_language("ru");
+
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(Offscreen(window.clone()))).map_err(|e| format!("{e}"))?;
+    let ui = ShellPreview::new()?;
+    populate_preview_ui(&ui);
+
+    let (w, h) = (1440u32, 900u32);
+    window.set_size(slint::PhysicalSize::new(w, h));
+    ui.show()?;
+
+    // Clean desktop showcase without demo app window blocking icons.
+    ui.set_window_demo(false);
+    ui.set_overview_open(false);
+    ui.set_control_open(false);
+    ui.set_calendar_open(false);
+    ui.set_power_open(false);
+    ui.set_osd_open(false);
+    ui.set_banner_open(false);
+    ui.set_lock_open(false);
+    ui.set_switcher_open(false);
+    ui.set_dock_preview_open(false);
+    ui.set_screenshot_open(false);
+
+    let repo_docs = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/wallpapers");
+    let wp_dark = Image::load_from_path(&repo_docs.join("aurora-desktop.png")).unwrap_or_default();
+    let wp_light = {
+        let mut img = image::RgbaImage::new(w, h);
+        for y in 0..h {
+            let ty = y as f32 / h as f32;
+            for x in 0..w {
+                let tx = x as f32 / w as f32;
+                let wave = ((tx * std::f32::consts::PI * 1.4 + ty * 1.8).sin() * 0.5 + 0.5) * 18.0;
+                let r = (218.0 + ty * 22.0 - tx * 14.0 + wave * 0.5).clamp(0.0, 255.0) as u8;
+                let g = (232.0 + ty * 14.0 - tx * 6.0 + wave * 0.4).clamp(0.0, 255.0) as u8;
+                let b = (250.0 - ty * 8.0 + tx * 4.0).clamp(0.0, 255.0) as u8;
+                img.put_pixel(x, y, image::Rgba([r, g, b, 255]));
+            }
+        }
+        let buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(img.as_raw(), w, h);
+        Image::from_rgba8(buf)
+    };
+
+    let thumb_sunset = make_photo_thumb(0);
+    let thumb_coast = make_photo_thumb(1);
+    let thumb_pdf = make_photo_thumb(2);
+    let thumb_text = make_text_page_thumb();
+    let icons = ui.global::<Icons>();
+
+    let c_red = rgb(0xEF4444);
+    let c_blue = rgb(0x3B82F6);
+    let c_green = rgb(0x22C55E);
+    let c_amber = rgb(0xF97316);
+    let c_violet = rgb(0xA855F7);
+
+    // Column coordinates (right-to-left macOS layout, cell 96x104, gap 8x4).
+    let col = |c: usize| 1440.0 - 24.0 - 96.0 - (c as f32) * 104.0;
+    let row = |r: usize| 50.0 + (r as f32) * 108.0;
+
+    let base_items = || -> Vec<DesktopItem> {
+        vec![
+            DesktopItem {
+                name: "Корзина".into(),
+                kind: "trash-full".into(),
+                x: col(0),
+                y: row(0),
+                badge_count: 3,
+                ..Default::default()
+            },
+            DesktopItem {
+                name: "Проекты".into(),
+                kind: "folder".into(),
+                x: col(0),
+                y: row(1),
+                tag_count: 2,
+                tag_c1: c_blue,
+                tag_c2: c_green,
+                ..Default::default()
+            },
+            DesktopItem {
+                name: "Закат Алтай.png".into(),
+                kind: "image".into(),
+                thumb: thumb_sunset.clone(),
+                x: col(0),
+                y: row(2),
+                tag_count: 1,
+                tag_c1: c_amber,
+                ..Default::default()
+            },
+            DesktopItem {
+                name: "План релиза.md".into(),
+                kind: "text".into(),
+                thumb: thumb_text.clone(),
+                x: col(0),
+                y: row(3),
+                ..Default::default()
+            },
+            DesktopItem {
+                name: "Отчёт 2026.pdf".into(),
+                kind: "pdf".into(),
+                thumb: thumb_pdf.clone(),
+                x: col(0),
+                y: row(4),
+                tag_count: 1,
+                tag_c1: c_red,
+                ..Default::default()
+            },
+            DesktopItem {
+                name: "Документы".into(),
+                kind: "folder".into(),
+                x: col(1),
+                y: row(0),
+                ..Default::default()
+            },
+            DesktopItem {
+                name: "Море лето.jpg".into(),
+                kind: "image".into(),
+                thumb: thumb_coast.clone(),
+                x: col(1),
+                y: row(1),
+                ..Default::default()
+            },
+            DesktopItem {
+                name: "Setup.exe".into(),
+                kind: "win-exe".into(),
+                x: col(1),
+                y: row(2),
+                ..Default::default()
+            },
+            DesktopItem {
+                name: "Калькулятор".into(),
+                kind: "program".into(),
+                x: col(1),
+                y: row(3),
+                is_shortcut: true,
+                ..Default::default()
+            },
+            DesktopItem {
+                name: "Архив фото.zip".into(),
+                kind: "archive".into(),
+                x: col(1),
+                y: row(4),
+                tag_count: 2,
+                tag_c1: c_red,
+                tag_c2: c_violet,
+                ..Default::default()
+            },
+        ]
+    };
+
+    let mk_item = |title: &str, icon: Image, shortcut: &str, danger: bool, sep: bool, sub: bool, chk: bool| MenuItem {
+        title: title.into(),
+        icon,
+        shortcut: shortcut.into(),
+        danger,
+        separator_before: sep,
+        enabled: true,
+        has_submenu: sub,
+        checked: chk,
+        is_tag_row: false,
+        tag_mask: 0,
+    };
+
+    let icon_menu_items = vec![
+        mk_item("Открыть", icons.get_folder_open(), "Enter", false, false, false, false),
+        mk_item("Открыть с помощью", icons.get_external(), "", false, false, true, false),
+        mk_item("Вырезать", icons.get_cut(), "Ctrl+X", false, true, false, false),
+        mk_item("Копировать", icons.get_copy(), "Ctrl+C", false, false, false, false),
+        mk_item("Дублировать", icons.get_copy(), "", false, false, false, false),
+        mk_item("Переименовать", icons.get_edit(), "F2", false, false, false, false),
+        mk_item("Сжать", icons.get_file_archive(), "", false, true, false, false),
+        mk_item("Распаковать сюда", icons.get_file_archive(), "", false, false, false, false),
+        MenuItem {
+            title: "Теги".into(),
+            icon: icons.get_tag(),
+            separator_before: true,
+            enabled: true,
+            is_tag_row: true,
+            tag_mask: (1 << 0) | (1 << 5),
+            ..Default::default()
+        },
+        mk_item("Показать в Файлах", icons.get_folder(), "", false, false, false, false),
+        mk_item("Переместить в корзину", icons.get_trash(), "Del", false, true, false, false),
+        mk_item("Удалить навсегда", icons.get_trash(), "Shift+Del", true, false, false, false),
+        mk_item("Свойства", icons.get_info(), "Alt+Enter", false, true, false, false),
+    ];
+
+    let bg_menu_items = vec![
+        mk_item("Создать", icons.get_plus(), "", false, false, true, false),
+        mk_item("Вставить", icons.get_paste(), "Ctrl+V", false, false, false, false),
+        mk_item("Выделить всё", icons.get_grid(), "Ctrl+A", false, false, false, false),
+        mk_item("Упорядочить", icons.get_sort(), "", false, true, true, false),
+        mk_item("Выровнять по сетке", icons.get_grid(), "", false, false, false, false),
+        mk_item("Размер значков", icons.get_desktop(), "", false, false, true, false),
+        mk_item("Показывать скрытые файлы", icons.get_eye(), "", false, true, false, false),
+        mk_item("Показывать корзину на рабочем столе", icons.get_recycle(), "", false, false, false, true),
+        mk_item("Обновить", icons.get_refresh(), "F5", false, false, false, false),
+        mk_item("Открыть рабочий стол в Файлах", icons.get_folder_open(), "", false, true, false, false),
+        mk_item("Открыть терминал здесь", icons.get_terminal(), "", false, false, false, false),
+        mk_item("Сменить обои", icons.get_palette(), "", false, true, false, false),
+        mk_item("Параметры рабочего стола", icons.get_settings(), "", false, false, false, false),
+    ];
+
+    let create_submenu_items = vec![
+        mk_item("Папку", icons.get_folder_plus(), "", false, false, false, false),
+        mk_item("Текстовый документ", icons.get_file_text(), "", false, false, false, false),
+        mk_item("Отчёт.md", icons.get_file(), "", false, true, false, false),
+        mk_item("Презентация.pptx", icons.get_file_presentation(), "", false, false, false, false),
+    ];
+
+    let mut written = 0usize;
+    for &(dark, theme_tag) in &[(true, "dark"), (false, "light")] {
+        let theme = wili_shell::ShellTheme {
+            dark,
+            accent_rgb: wili_shell::accent_rgb(Accent::Ocean),
+            animations: false,
+        };
+        let _ = wili_shell::apply_theme_to_global(&ui.global::<Theme>(), theme);
+        ui.set_wallpaper(if dark { wp_dark.clone() } else { wp_light.clone() });
+        ui.set_light_wallpaper(!dark);
+        ui.set_desktop_cell_w(96.0);
+        ui.set_desktop_cell_h(104.0);
+        ui.set_desktop_icon_box(54.0);
+        ui.set_desktop_glyph_size(30.0);
+        ui.set_desktop_font_size(12.0);
+
+        let reset_overlays = |ui: &ShellPreview| {
+            ui.set_menu_open(false);
+            ui.set_menu_submenu_open(false);
+            ui.set_menu_active_submenu(-1);
+            ui.set_menu_forced_hover(-1);
+            ui.set_desktop_band(false);
+            ui.set_desktop_rename_active(false);
+            ui.set_desktop_rename_error("".into());
+            ui.set_desktop_drag_badge_visible(false);
+        };
+
+        // 1. Icon context menu (archive selected, with Finder tags & shortcuts).
+        reset_overlays(&ui);
+        let mut items = base_items();
+        items[9].selected = true;
+        ui.set_desktop_items(ModelRc::new(VecModel::from(items)));
+        ui.set_menu_open(true);
+        ui.set_menu_w(264.0);
+        ui.set_menu_x(col(1) - 274.0);
+        ui.set_menu_y(265.0);
+        ui.set_menu_forced_hover(7);
+        ui.set_menu_items(ModelRc::new(VecModel::from(icon_menu_items.clone())));
+        save_frame(&window, w, h, &out.join(format!("icon-menu-{theme_tag}.png")))?;
+        written += 1;
+
+        // 2. Background context menu with "Создать ›" submenu open.
+        reset_overlays(&ui);
+        ui.set_desktop_items(ModelRc::new(VecModel::from(base_items())));
+        ui.set_menu_open(true);
+        ui.set_menu_w(324.0);
+        ui.set_menu_x(470.0);
+        ui.set_menu_y(210.0);
+        ui.set_menu_active_submenu(0);
+        ui.set_menu_forced_hover(0);
+        ui.set_menu_items(ModelRc::new(VecModel::from(bg_menu_items.clone())));
+        ui.set_menu_submenu_open(true);
+        ui.set_menu_submenu_w(228.0);
+        ui.set_menu_submenu_x(470.0 + 324.0 + 6.0);
+        ui.set_menu_submenu_y(210.0);
+        ui.set_menu_submenu_items(ModelRc::new(VecModel::from(create_submenu_items.clone())));
+        save_frame(&window, w, h, &out.join(format!("bg-menu-create-{theme_tag}.png")))?;
+        written += 1;
+
+        // 3. Inline F2 rename with stem highlighted ("План релиза" selected, ".md" unselected).
+        reset_overlays(&ui);
+        let mut items = base_items();
+        items[3].selected = true;
+        items[3].is_renaming = true;
+        let rx = items[3].x - 32.0;
+        let ry = items[3].y + 64.0;
+        ui.set_desktop_items(ModelRc::new(VecModel::from(items)));
+        ui.set_desktop_rename_active(true);
+        ui.set_desktop_rename_x(rx);
+        ui.set_desktop_rename_y(ry);
+        ui.set_desktop_rename_w(162.0);
+        ui.set_desktop_rename_prefix("".into());
+        ui.set_desktop_rename_selected("План релиза".into());
+        ui.set_desktop_rename_suffix(".md".into());
+        save_frame(&window, w, h, &out.join(format!("rename-{theme_tag}.png")))?;
+        written += 1;
+
+        // 4. Rubber-band selection box intersecting 4 icons.
+        reset_overlays(&ui);
+        let mut items = base_items();
+        for idx in [1, 2, 6, 7] {
+            items[idx].selected = true;
+        }
+        ui.set_desktop_items(ModelRc::new(VecModel::from(items)));
+        ui.set_desktop_band(true);
+        ui.set_desktop_band_x(col(1) - 34.0);
+        ui.set_desktop_band_y(row(1) - 12.0);
+        ui.set_desktop_band_w(246.0);
+        ui.set_desktop_band_h(232.0);
+        save_frame(&window, w, h, &out.join(format!("rubberband-{theme_tag}.png")))?;
+        written += 1;
+
+        // 5. Drag & drop onto highlighted folder with floating copy badge.
+        reset_overlays(&ui);
+        let mut items = base_items();
+        items[1].drop_target = true; // "Проекты" folder glows as drop target
+        items[2].selected = true;
+        items[2].dragging = true;
+        items[2].x = col(0) - 62.0;
+        items[2].y = row(1) + 42.0;
+        items[6].selected = true;
+        items[6].dragging = true;
+        items[6].x = col(0) - 46.0;
+        items[6].y = row(1) + 56.0;
+        ui.set_desktop_items(ModelRc::new(VecModel::from(items)));
+        ui.set_desktop_drag_badge_visible(true);
+        ui.set_desktop_drag_badge_x(col(0) - 8.0);
+        ui.set_desktop_drag_badge_y(row(1) + 96.0);
+        ui.set_desktop_drag_badge_text("+ Копировать (2)".into());
+        ui.set_desktop_drag_badge_kind(1);
+        save_frame(&window, w, h, &out.join(format!("drag-folder-{theme_tag}.png")))?;
+        written += 1;
+
+        // 6. Thumbnails & Large icon mode showcase with full-name tooltip pill.
+        reset_overlays(&ui);
+        ui.set_desktop_cell_w(118.0);
+        ui.set_desktop_cell_h(128.0);
+        ui.set_desktop_icon_box(72.0);
+        ui.set_desktop_glyph_size(40.0);
+        ui.set_desktop_font_size(13.0);
+        let lcol = |c: usize| 1440.0 - 24.0 - 118.0 - (c as f32) * 126.0;
+        let lrow = |r: usize| 50.0 + (r as f32) * 134.0;
+        let large_items = vec![
+            DesktopItem {
+                name: "Закат Алтай.png".into(),
+                kind: "image".into(),
+                thumb: thumb_sunset.clone(),
+                x: lcol(0),
+                y: lrow(0),
+                tag_count: 1,
+                tag_c1: c_amber,
+                ..Default::default()
+            },
+            DesktopItem {
+                name: "Море лето.jpg".into(),
+                kind: "image".into(),
+                thumb: thumb_coast.clone(),
+                x: lcol(0),
+                y: lrow(1),
+                ..Default::default()
+            },
+            DesktopItem {
+                name: "План релиза.md".into(),
+                kind: "text".into(),
+                thumb: thumb_text.clone(),
+                x: lcol(0),
+                y: lrow(2),
+                tag_count: 2,
+                tag_c1: c_blue,
+                tag_c2: c_green,
+                ..Default::default()
+            },
+            DesktopItem {
+                name: "Отчёт_квартал_2026_финал.pdf".into(),
+                full_name: "Отчёт_квартал_2026_финал.pdf".into(),
+                kind: "pdf".into(),
+                thumb: thumb_pdf.clone(),
+                x: lcol(0),
+                y: lrow(3),
+                hovered: true,
+                tag_count: 1,
+                tag_c1: c_red,
+                ..Default::default()
+            },
+            DesktopItem {
+                name: "Корзина".into(),
+                kind: "trash-full".into(),
+                x: lcol(1),
+                y: lrow(0),
+                badge_count: 3,
+                ..Default::default()
+            },
+            DesktopItem {
+                name: "Setup.exe".into(),
+                kind: "win-exe".into(),
+                x: lcol(1),
+                y: lrow(1),
+                ..Default::default()
+            },
+            DesktopItem {
+                name: "Калькулятор".into(),
+                kind: "program".into(),
+                x: lcol(1),
+                y: lrow(2),
+                is_shortcut: true,
+                ..Default::default()
+            },
+            DesktopItem {
+                name: "Проекты".into(),
+                kind: "folder".into(),
+                x: lcol(1),
+                y: lrow(3),
+                tag_count: 3,
+                tag_c1: c_red,
+                tag_c2: c_blue,
+                tag_c3: c_violet,
+                ..Default::default()
+            },
+        ];
+        ui.set_desktop_items(ModelRc::new(VecModel::from(large_items)));
+        save_frame(&window, w, h, &out.join(format!("thumbnails-{theme_tag}.png")))?;
+        written += 1;
+    }
+
+    Ok(written)
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).map(String::as_str) == Some("--accents") {
@@ -803,6 +1326,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .map(PathBuf::from)
             .unwrap_or_else(default_screenshot_out_dir);
         render_screenshot_previews(&out)?;
+        return Ok(());
+    }
+    if args.get(1).map(String::as_str) == Some("--desktop") {
+        let out = args
+            .get(2)
+            .map(PathBuf::from)
+            .unwrap_or_else(default_desktop_out_dir);
+        render_desktop_previews(&out)?;
         return Ok(());
     }
 
@@ -889,5 +1420,14 @@ mod tests {
         let out = default_screenshot_out_dir();
         let written = render_screenshot_previews(&out).expect("render screenshot UI previews");
         assert_eq!(written, 14);
+    }
+
+    /// Generates full Desktop previews (dark + light: menus, rename, rubber-band, DnD, thumbnails) into `docs/desktop/`.
+    #[test]
+    #[ignore]
+    fn generate_docs_desktop_previews() {
+        let out = default_desktop_out_dir();
+        let written = render_desktop_previews(&out).expect("render desktop previews");
+        assert_eq!(written, 12);
     }
 }

@@ -65,21 +65,91 @@ export component DesktopWindow inherits Window {
     in property <bool> show-icons: true;
     in property <bool> light-wallpaper: false;
     in property <[DesktopItem]> items;
+    in property <length> cell-w: 96px;
+    in property <length> cell-h: 104px;
+    in property <length> icon-box: 54px;
+    in property <length> glyph-size: 30px;
+    in property <length> font-size: 12px;
     in property <bool> band: false;
     in property <length> band-x: 0px;
     in property <length> band-y: 0px;
     in property <length> band-w: 0px;
     in property <length> band-h: 0px;
+    in property <bool> drag-badge-visible: false;
+    in property <length> drag-badge-x: 0px;
+    in property <length> drag-badge-y: 0px;
+    in property <string> drag-badge-text: "";
+    in property <int> drag-badge-kind: 0;
+    in property <bool> rename-active: false;
+    in property <length> rename-x: 0px;
+    in property <length> rename-y: 0px;
+    in property <length> rename-w: 148px;
+    in property <string> rename-prefix: "";
+    in property <string> rename-selected: "";
+    in property <string> rename-suffix: "";
+    in property <string> rename-error: "";
+    in property <bool> confirm-open: false;
+    in property <string> confirm-title: "";
+    in property <string> confirm-body: "";
+    callback confirm-cancel();
+    callback confirm-delete();
 
     out property <length> greeting-reserved-width: root.show-greeting ? greeting.reserved-width : 0px;
     out property <length> greeting-reserved-height: root.show-greeting ? greeting.reserved-height : 0px;
 
+    // Localized strings for desktop context menus, inline rename, Trash, and dialogs.
+    out property <string> tr-open: @tr("Open");
+    out property <string> tr-run: @tr("Run");
+    out property <string> tr-run-wili: @tr("Run with WiLi (Windows)");
+    out property <string> tr-open-trash: @tr("Open Trash");
+    out property <string> tr-empty-trash: @tr("Empty Trash");
+    out property <string> tr-trash: @tr("Trash");
+    out property <string> tr-open-with: @tr("Open With");
+    out property <string> tr-cut: @tr("Cut");
+    out property <string> tr-copy: @tr("Copy");
+    out property <string> tr-duplicate: @tr("Duplicate");
+    out property <string> tr-rename: @tr("Rename");
+    out property <string> tr-compress: @tr("Compress");
+    out property <string> tr-extract-here: @tr("Extract here");
+    out property <string> tr-tags: @tr("Tags");
+    out property <string> tr-show-in-files: @tr("Show in Files");
+    out property <string> tr-move-to-trash: @tr("Move to Trash");
+    out property <string> tr-delete-permanently: @tr("Delete permanently");
+    out property <string> tr-properties: @tr("Properties");
+    out property <string> tr-create: @tr("Create");
     out property <string> tr-create-folder: @tr("Create folder");
+    out property <string> tr-folder: @tr("Folder");
+    out property <string> tr-text-document: @tr("Text document");
     out property <string> tr-new-folder: @tr("New folder");
+    out property <string> tr-new-document: @tr("New document");
     out property <string> tr-paste: @tr("Paste");
+    out property <string> tr-select-all: @tr("Select all");
+    out property <string> tr-sort-by: @tr("Sort by");
+    out property <string> tr-sort-name: @tr("Name");
+    out property <string> tr-sort-kind: @tr("Type");
+    out property <string> tr-sort-date: @tr("Date modified");
+    out property <string> tr-sort-size: @tr("Size");
+    out property <string> tr-align-grid: @tr("Align to grid");
+    out property <string> tr-icon-size: @tr("Icon size");
+    out property <string> tr-size-small: @tr("Small");
+    out property <string> tr-size-medium: @tr("Medium");
+    out property <string> tr-size-large: @tr("Large");
+    out property <string> tr-show-hidden: @tr("Show hidden files");
+    out property <string> tr-show-trash: @tr("Show Trash on Desktop");
     out property <string> tr-refresh: @tr("Refresh");
+    out property <string> tr-open-desktop-in-files: @tr("Open Desktop in Files");
+    out property <string> tr-open-terminal: @tr("Open Terminal here");
     out property <string> tr-change-wallpaper: @tr("Change wallpaper");
     out property <string> tr-desktop-settings: @tr("Desktop settings");
+    out property <string> tr-rename-empty: @tr("Name cannot be empty");
+    out property <string> tr-rename-invalid: @tr("Invalid characters in name");
+    out property <string> tr-rename-exists: @tr("An item with this name already exists");
+    out property <string> tr-confirm-delete-title: @tr("Delete permanently?");
+    out property <string> tr-confirm-delete-one: @tr("This item will be permanently deleted and cannot be restored.");
+    out property <string> tr-confirm-delete-many: @tr("Selected items will be permanently deleted and cannot be restored.");
+    out property <string> tr-no-apps: @tr("No applications available");
+    out property <string> tr-copy-badge: @tr("+ Copy");
+    out property <string> tr-link-badge: @tr("↗ Link");
 
     background: transparent;
 
@@ -95,11 +165,34 @@ export component DesktopWindow inherits Window {
         height: parent.height;
         items: root.items;
         light-wallpaper: root.light-wallpaper;
+        cell-w: root.cell-w;
+        cell-h: root.cell-h;
+        icon-box: root.icon-box;
+        glyph-size: root.glyph-size;
+        font-size: root.font-size;
         band: root.band;
         band-x: root.band-x;
         band-y: root.band-y;
         band-w: root.band-w;
         band-h: root.band-h;
+        drag-badge-visible: root.drag-badge-visible;
+        drag-badge-x: root.drag-badge-x;
+        drag-badge-y: root.drag-badge-y;
+        drag-badge-text: root.drag-badge-text;
+        drag-badge-kind: root.drag-badge-kind;
+        rename-active: root.rename-active;
+        rename-x: root.rename-x;
+        rename-y: root.rename-y;
+        rename-w: root.rename-w;
+        rename-prefix: root.rename-prefix;
+        rename-selected: root.rename-selected;
+        rename-suffix: root.rename-suffix;
+        rename-error: root.rename-error;
+        confirm-open: root.confirm-open;
+        confirm-title: root.confirm-title;
+        confirm-body: root.confirm-body;
+        confirm-cancel => { root.confirm-cancel(); }
+        confirm-delete => { root.confirm-delete(); }
     }
 }
 
@@ -195,23 +288,46 @@ export component DockPreviewWindow inherits Window {
     }
 }
 
-// Shared context menu layer (desktop & dock), padded for drop-shadow.
+// Shared context menu layer (desktop & dock), padded for drop-shadow, with optional submenu.
 export component ContextMenuWindow inherits Window {
     in-out property <bool> dark <=> Theme.dark;
     in-out property <color> accent <=> Theme.accent;
     in-out property <bool> animations <=> Theme.animations;
     in property <[MenuItem]> items;
+    in property <length> primary-x: 24px;
+    in property <length> primary-y: 18px;
+    in property <length> primary-w: 324px;
+    in property <bool> submenu-open: false;
+    in property <[MenuItem]> submenu-items;
+    in property <length> submenu-x: 286px;
+    in property <length> submenu-y: 18px;
+    in property <length> submenu-w: 232px;
+    in property <int> open-submenu-parent: -1;
     callback activated(int);
+    callback hovered(int);
+    callback submenu-activated(int);
+    callback tag-clicked(int);
     out property <length> menu-width: menu.width;
     out property <length> menu-height: menu.height;
 
     background: transparent;
 
     menu := ContextMenu {
-        x: 24px;
-        y: 18px;
+        x: root.primary-x;
+        y: root.primary-y;
+        menu-width: root.primary-w;
         items: root.items;
+        active-submenu-index: root.open-submenu-parent;
         activated(i) => { root.activated(i); }
+        hovered(i) => { root.hovered(i); }
+        tag-clicked(ti) => { root.tag-clicked(ti); }
+    }
+    if root.submenu-open: ContextMenu {
+        x: root.submenu-x;
+        y: root.submenu-y;
+        menu-width: root.submenu-w;
+        items: root.submenu-items;
+        activated(i) => { root.submenu-activated(i); }
     }
 }
 
@@ -591,6 +707,29 @@ export component ShellPreview inherits Window {
     in property <bool> osd-open;
     in property <bool> banner-open;
     in property <[DesktopItem]> desktop-items;
+    in property <length> desktop-cell-w: 96px;
+    in property <length> desktop-cell-h: 104px;
+    in property <length> desktop-icon-box: 54px;
+    in property <length> desktop-glyph-size: 30px;
+    in property <length> desktop-font-size: 12px;
+    in property <bool> desktop-band: false;
+    in property <length> desktop-band-x: 0px;
+    in property <length> desktop-band-y: 0px;
+    in property <length> desktop-band-w: 0px;
+    in property <length> desktop-band-h: 0px;
+    in property <bool> desktop-drag-badge-visible: false;
+    in property <length> desktop-drag-badge-x: 0px;
+    in property <length> desktop-drag-badge-y: 0px;
+    in property <string> desktop-drag-badge-text: "";
+    in property <int> desktop-drag-badge-kind: 0;
+    in property <bool> desktop-rename-active: false;
+    in property <length> desktop-rename-x: 0px;
+    in property <length> desktop-rename-y: 0px;
+    in property <length> desktop-rename-w: 148px;
+    in property <string> desktop-rename-prefix: "";
+    in property <string> desktop-rename-selected: "";
+    in property <string> desktop-rename-suffix: "";
+    in property <string> desktop-rename-error: "";
     in property <bool> switcher-open;
     in property <[SwitcherItem]> switcher-items;
     in property <int> switcher-current;
@@ -598,6 +737,14 @@ export component ShellPreview inherits Window {
     in property <[MenuItem]> menu-items;
     in property <length> menu-x;
     in property <length> menu-y;
+    in property <length> menu-w: 256px;
+    in property <int> menu-forced-hover: -1;
+    in property <int> menu-active-submenu: -1;
+    in property <bool> menu-submenu-open: false;
+    in property <[MenuItem]> menu-submenu-items;
+    in property <length> menu-submenu-x: 0px;
+    in property <length> menu-submenu-y: 0px;
+    in property <length> menu-submenu-w: 232px;
     in property <int> dock-position: 0;
     in property <bool> dock-preview-open: false;
     in property <[DockPreviewItem]> dock-preview-items;
@@ -642,6 +789,30 @@ export component ShellPreview inherits Window {
         width: parent.width;
         height: parent.height;
         items: root.desktop-items;
+        light-wallpaper: root.light-wallpaper;
+        cell-w: root.desktop-cell-w;
+        cell-h: root.desktop-cell-h;
+        icon-box: root.desktop-icon-box;
+        glyph-size: root.desktop-glyph-size;
+        font-size: root.desktop-font-size;
+        band: root.desktop-band;
+        band-x: root.desktop-band-x;
+        band-y: root.desktop-band-y;
+        band-w: root.desktop-band-w;
+        band-h: root.desktop-band-h;
+        drag-badge-visible: root.desktop-drag-badge-visible;
+        drag-badge-x: root.desktop-drag-badge-x;
+        drag-badge-y: root.desktop-drag-badge-y;
+        drag-badge-text: root.desktop-drag-badge-text;
+        drag-badge-kind: root.desktop-drag-badge-kind;
+        rename-active: root.desktop-rename-active;
+        rename-x: root.desktop-rename-x;
+        rename-y: root.desktop-rename-y;
+        rename-w: root.desktop-rename-w;
+        rename-prefix: root.desktop-rename-prefix;
+        rename-selected: root.desktop-rename-selected;
+        rename-suffix: root.desktop-rename-suffix;
+        rename-error: root.desktop-rename-error;
     }
     // A sample window so the screenshot shows the panel and dock over real content.
     if root.window-demo && !root.overview-open: Rectangle {
@@ -842,6 +1013,15 @@ export component ShellPreview inherits Window {
     if root.menu-open: ContextMenu {
         x: root.menu-x;
         y: root.menu-y;
+        menu-width: root.menu-w;
         items: root.menu-items;
+        active-submenu-index: root.menu-active-submenu;
+        forced-hover-index: root.menu-forced-hover;
+    }
+    if root.menu-open && root.menu-submenu-open: ContextMenu {
+        x: root.menu-submenu-x;
+        y: root.menu-submenu-y;
+        menu-width: root.menu-submenu-w;
+        items: root.menu-submenu-items;
     }
 }

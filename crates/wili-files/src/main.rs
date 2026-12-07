@@ -4900,7 +4900,12 @@ pub(crate) fn setup(ui: &FilesWindow, cfg: LaunchConfig) -> Shared {
         let _ = std::fs::create_dir_all(home.join(d));
     }
     let store = Store::load(config_dir);
-    let start_dir = start.filter(|p| p.is_dir()).unwrap_or_else(|| home.clone());
+    let start_dir = start
+        .filter(|p| {
+            let s = p.to_string_lossy();
+            s == LOC_TRASH || s == LOC_RECENT || s.starts_with(LOC_TAG_PREFIX) || p.is_dir()
+        })
+        .unwrap_or_else(|| home.clone());
     let start_view = store.view_for(&start_dir);
 
     ui.set_sidebar_width(store.prefs.sidebar_width as f32);
@@ -5046,8 +5051,69 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ui.set_dark(settings.appearance.dark);
     ui.set_accent_color(wili_ui::accent_color(settings.appearance.accent));
     ui.global::<Theme>().set_animations(settings.appearance.animations);
-    let start = args.get(1).filter(|a| !a.starts_with("--")).map(PathBuf::from);
-    let _state = setup(
+    let mut start: Option<PathBuf> = None;
+    let mut properties_target: Option<PathBuf> = None;
+    let mut select_target: Option<PathBuf> = None;
+    let mut operation_kind: Option<String> = None;
+    let mut operation_dest: Option<PathBuf> = None;
+    let mut operation_sources: Vec<PathBuf> = Vec::new();
+
+    let mut idx = 1usize;
+    while idx < args.len() {
+        match args[idx].as_str() {
+            "--properties" => {
+                if let Some(p) = args.get(idx + 1) {
+                    properties_target = Some(PathBuf::from(p));
+                    idx += 2;
+                    continue;
+                }
+            }
+            "--select" => {
+                if let Some(p) = args.get(idx + 1) {
+                    select_target = Some(PathBuf::from(p));
+                    idx += 2;
+                    continue;
+                }
+            }
+            "--operation" => {
+                if let Some(op) = args.get(idx + 1) {
+                    operation_kind = Some(op.clone());
+                    idx += 2;
+                    continue;
+                }
+            }
+            "--dest" => {
+                if let Some(d) = args.get(idx + 1) {
+                    operation_dest = Some(PathBuf::from(d));
+                    idx += 2;
+                    continue;
+                }
+            }
+            other if !other.starts_with("--") => {
+                if operation_kind.is_some() {
+                    operation_sources.push(PathBuf::from(other));
+                } else if start.is_none() {
+                    start = Some(PathBuf::from(other));
+                }
+            }
+            _ => {}
+        }
+        idx += 1;
+    }
+
+    if start.is_none() {
+        if let Some(ref p) = properties_target {
+            start = p.parent().map(Path::to_path_buf).or_else(|| Some(p.clone()));
+        } else if let Some(ref p) = select_target {
+            start = p.parent().map(Path::to_path_buf);
+        } else if let Some(ref d) = operation_dest {
+            start = Some(d.clone());
+        } else if let Some(first) = operation_sources.first() {
+            start = first.parent().map(Path::to_path_buf);
+        }
+    }
+
+    let state = setup(
         &ui,
         LaunchConfig {
             root,
@@ -5062,6 +5128,45 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             sync_io: false,
         },
     );
+
+    if let Some(target) = select_target.clone().or_else(|| properties_target.clone()) {
+        let mut st = state.borrow_mut();
+        if let Some(row_idx) = st
+            .tab()
+            .display_rows
+            .iter()
+            .position(|r| r.entry.as_ref().is_some_and(|e| e.path == target))
+        {
+            let tab = st.tab_mut();
+            tab.selected.clear();
+            tab.selected.insert(row_idx);
+            tab.selection_anchor = Some(row_idx);
+            tab.selection_focus = Some(row_idx);
+        }
+        push_viewport(&ui, &mut st);
+    }
+
+    if let Some(target) = properties_target {
+        open_properties_for(&ui, &state, target, None);
+    }
+
+    if let Some(op) = operation_kind {
+        let dest = operation_dest.unwrap_or_else(|| state.borrow().tab().current.clone());
+        match op.as_str() {
+            "copy" => spawn_transfer_job(&ui, &state, operation_sources, dest, TransferMode::Copy),
+            "move" => spawn_transfer_job(&ui, &state, operation_sources, dest, TransferMode::Move),
+            "duplicate" => {
+                spawn_transfer_job(&ui, &state, operation_sources, dest, TransferMode::Duplicate)
+            }
+            "compress" => spawn_compress_job(&ui, &state, operation_sources, dest),
+            "extract" => {
+                for arch in operation_sources {
+                    spawn_extract_job(&ui, &state, arch);
+                }
+            }
+            _ => {}
+        }
+    }
     ui.run()?;
     Ok(())
 }

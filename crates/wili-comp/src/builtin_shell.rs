@@ -48,13 +48,13 @@ use smithay::{
 use tracing::{debug, info, warn};
 use wili_config::DockPosition;
 use wili_shell::{
-    context_menu::ContextMenuLayer,
+    context_menu::{ContextMenuLayer, MenuActivation},
     control::{
         BannerAction, BannerLayer, CalendarAction, CalendarLayer, ControlAction,
         ControlCenterLayer, OsdKind, OsdLayer, SystemStatus,
     },
     desktop::{
-        open_command_for_entry, DesktopAction, DesktopLayer, DesktopMenuAction, RectF,
+        open_command_for_entry, DesktopAction, DesktopLayer, DesktopMenuSpec, RectF,
     },
     dock::{
         dock_click_decision_with_previews, dock_exclusive_thickness, is_pointer_near_dock_edge,
@@ -146,7 +146,7 @@ struct LocalMediaNotice {
 
 #[derive(Debug, Clone)]
 enum ActiveContextMenu {
-    Desktop { x: f32, y: f32 },
+    Desktop(DesktopMenuSpec),
     Dock { app_id: String },
 }
 
@@ -581,6 +581,8 @@ pub struct BuiltinShell {
     desktop_watch_token: Option<RegistrationToken>,
     desktop_watched_path: Option<PathBuf>,
     desktop_reload_timer: Option<RegistrationToken>,
+    desktop_bg_ping: Option<Ping>,
+    shell_modifiers: smithay::input::keyboard::ModifiersState,
     clipboard_mimes: Vec<String>,
     #[allow(clippy::type_complexity)]
     command_launcher: Option<Box<dyn FnMut(&[String])>>,
@@ -735,6 +737,8 @@ impl BuiltinShell {
             desktop_watch_token: None,
             desktop_watched_path: None,
             desktop_reload_timer: None,
+            desktop_bg_ping: None,
+            shell_modifiers: smithay::input::keyboard::ModifiersState::default(),
             clipboard_mimes: Vec::new(),
             command_launcher: None,
             theme_dark: true,
@@ -1076,10 +1080,22 @@ impl BuiltinShell {
         self.clipboard_mimes = mimes;
     }
 
+    pub fn set_shell_modifiers(&mut self, mods: smithay::input::keyboard::ModifiersState) {
+        self.shell_modifiers = mods;
+    }
+
+    pub fn shell_modifiers(&self) -> smithay::input::keyboard::ModifiersState {
+        self.shell_modifiers
+    }
+
     pub fn can_paste_files(&self) -> bool {
         self.clipboard_mimes
             .iter()
             .any(|m| m == MIME_GNOME_COPIED_FILES || m == MIME_URI_LIST)
+            || self
+                .desktop
+                .as_ref()
+                .is_some_and(DesktopLayer::has_internal_clipboard)
     }
 
     pub fn has_active_animations(&self) -> bool {
@@ -5152,9 +5168,9 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             }
         }
 
-        // 1. Open ContextMenu sits above TopBar, Dock, and Overview.
+        // 1. Open ContextMenu sits above TopBar, Dock, and Overview (including open submenu).
         if let Some(menu) = self.builtin_shell.context_menu.as_ref() {
-            if menu.is_open() && menu.menu_rect().contains(local_x, local_y) {
+            if menu.is_open() && menu.hit_contains(local_x, local_y) {
                 let wr = menu.window_rect();
                 let origin = Point::from((
                     output_geo.loc.x as f64 + wr.x as f64,
@@ -6100,6 +6116,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             self.wm_relayout_for_work_area_change(&primary);
         }
         self.ensure_desktop_inotify_watcher();
+        self.ensure_desktop_bg_ping();
         self.sync_dock_visibility();
         self.schedule_pointer_focus_refresh();
         self.schedule_shell_clock_timer();
@@ -6152,6 +6169,41 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 }
             }
             Err(err) => debug!(dir = %target.display(), %err, "Desktop inotify unavailable"),
+        }
+    }
+
+    fn ensure_desktop_bg_ping(&mut self) {
+        if self.builtin_shell.desktop_bg_ping.is_some() {
+            if let (Some(ping), Some(desk)) = (
+                self.builtin_shell.desktop_bg_ping.clone(),
+                self.builtin_shell.desktop.as_mut(),
+            ) {
+                desk.set_wakeup(Arc::new(move || ping.ping()));
+            }
+            return;
+        }
+        let Ok((ping, ping_src)) = make_ping() else {
+            return;
+        };
+        if self
+            .handle
+            .insert_source(ping_src, |_, _, state| {
+                let dirty = state
+                    .builtin_shell
+                    .desktop_mut()
+                    .is_some_and(DesktopLayer::poll_background);
+                if dirty {
+                    state.drain_shell_actions();
+                    state.mark_dirty();
+                }
+            })
+            .is_ok()
+        {
+            if let Some(desk) = self.builtin_shell.desktop.as_mut() {
+                let p = ping.clone();
+                desk.set_wakeup(Arc::new(move || p.ping()));
+            }
+            self.builtin_shell.desktop_bg_ping = Some(ping);
         }
     }
 
@@ -6319,6 +6371,14 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
         if let Some(dock) = self.builtin_shell.dock_mut() {
             if dock.tick_bounce(now) {
+                progressed = true;
+            }
+        }
+        if let Some(desk) = self.builtin_shell.desktop_mut() {
+            if desk.poll_background() {
+                progressed = true;
+            }
+            if desk.tick_animations(std::time::Instant::now()) {
                 progressed = true;
             }
         }
@@ -6514,25 +6574,23 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
     fn open_desktop_context_menu(&mut self, local_x: f32, local_y: f32) {
         self.close_dock_preview(false);
         let can_paste = self.builtin_shell.can_paste_files();
-        let items = match self.builtin_shell.desktop() {
-            Some(desk) => desk.context_menu_items(can_paste),
+        let spec = match self.builtin_shell.desktop() {
+            Some(desk) => desk.build_context_menu(local_x, local_y, can_paste),
             None => return,
         };
         let out_geo = self.builtin_shell.last_output_geo;
         let scale = self.builtin_shell.last_scale;
         if let Some(menu) = self.builtin_shell.context_menu.as_mut() {
-            menu.open(
-                items,
+            menu.open_with_submenus(
+                spec.items.clone(),
+                spec.submenus.clone(),
                 local_x,
                 local_y,
                 out_geo.size.w.max(1) as f32,
                 out_geo.size.h.max(1) as f32,
                 scale,
             );
-            self.builtin_shell.active_menu = Some(ActiveContextMenu::Desktop {
-                x: local_x,
-                y: local_y,
-            });
+            self.builtin_shell.active_menu = Some(ActiveContextMenu::Desktop(spec));
             self.mark_dirty();
         }
     }
@@ -6998,26 +7056,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
 
         // 2. Desktop actions.
-        if let Some(actions) = self
-            .builtin_shell
-            .desktop()
-            .map(DesktopLayer::take_actions)
-        {
-            for action in actions {
-                match action {
-                    DesktopAction::Open(entry) => {
-                        let (prog, mut args) = open_command_for_entry(&entry);
-                        let mut argv = Vec::with_capacity(args.len() + 1);
-                        argv.push(prog);
-                        argv.append(&mut args);
-                        self.spawn_shell_command(&argv);
-                    }
-                    DesktopAction::OpenContextMenu { x, y } => {
-                        self.open_desktop_context_menu(x, y);
-                    }
-                }
-            }
-        }
+        self.drain_desktop_actions();
 
         // 3. Dock actions.
         if let Some(actions) = self.builtin_shell.dock().map(DockLayer::take_actions) {
@@ -7140,21 +7179,30 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             }
         }
 
-        // 4. ContextMenu activation.
-        let activated = self
+        // 4. ContextMenu activation (primary, submenu, or Finder tag dot).
+        let activation = self
             .builtin_shell
             .context_menu
             .as_ref()
-            .and_then(ContextMenuLayer::take_activated);
-        if let Some(idx) = activated {
+            .and_then(ContextMenuLayer::take_activation);
+        if let Some(act) = activation {
             let active = self.builtin_shell.active_menu.clone();
             self.close_context_menu();
             match active {
-                Some(ActiveContextMenu::Desktop { x, y }) => {
-                    self.handle_desktop_menu_action(idx, x, y);
+                Some(ActiveContextMenu::Desktop(spec)) => {
+                    if let Some(cmd) = spec.resolve(act) {
+                        if let Some(desk) = self.builtin_shell.desktop_mut() {
+                            desk.execute_context_cmd(cmd, spec.anchor_x, spec.anchor_y);
+                        }
+                        self.ensure_desktop_inotify_watcher();
+                        self.drain_desktop_actions();
+                        self.mark_dirty();
+                    }
                 }
                 Some(ActiveContextMenu::Dock { app_id }) => {
-                    self.handle_dock_menu_action(&app_id, idx);
+                    if let MenuActivation::Primary(idx) = act {
+                        self.handle_dock_menu_action(&app_id, idx);
+                    }
                 }
                 None => {}
             }
@@ -7529,34 +7577,98 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
     }
 
-    fn handle_desktop_menu_action(&mut self, idx: usize, x: f32, y: f32) {
-        let Some(action) = DesktopMenuAction::from_index(idx) else {
+    fn drain_desktop_actions(&mut self) {
+        let Some(actions) = self
+            .builtin_shell
+            .desktop()
+            .map(DesktopLayer::take_actions)
+        else {
             return;
         };
-        match action {
-            DesktopMenuAction::CreateFolder => {
-                if let Some(desk) = self.builtin_shell.desktop_mut() {
-                    if let Err(err) = desk.create_new_folder_near(x, y) {
-                        warn!(%err, "Failed to create folder on desktop");
+        for action in actions {
+            match action {
+                DesktopAction::Open(entry) => {
+                    let (prog, mut args) = open_command_for_entry(&entry);
+                    let mut argv = Vec::with_capacity(args.len() + 1);
+                    argv.push(prog);
+                    argv.append(&mut args);
+                    self.spawn_shell_command(&argv);
+                }
+                DesktopAction::LaunchCommand { program, mut args } => {
+                    let mut argv = Vec::with_capacity(args.len() + 1);
+                    argv.push(program);
+                    argv.append(&mut args);
+                    self.spawn_shell_command(&argv);
+                }
+                DesktopAction::OpenContextMenu { x, y, .. } => {
+                    self.open_desktop_context_menu(x, y);
+                }
+                DesktopAction::PasteRequested { near_x, near_y } => {
+                    self.paste_clipboard_files_to_desktop_near(near_x, near_y);
+                }
+                DesktopAction::ClipboardCopied { paths, cut } => {
+                    wili_fileops::clipboard::write_system_file_clipboard(&paths, cut);
+                }
+                DesktopAction::RevealInFiles(path) => {
+                    self.spawn_shell_command(&[
+                        "wili-files".to_string(),
+                        "--select".to_string(),
+                        path.to_string_lossy().into_owned(),
+                    ]);
+                }
+                DesktopAction::ShowProperties(path) => {
+                    self.spawn_shell_command(&[
+                        "wili-files".to_string(),
+                        "--properties".to_string(),
+                        path.to_string_lossy().into_owned(),
+                    ]);
+                }
+                DesktopAction::OpenDesktopInFiles(dir) => {
+                    self.spawn_shell_command(&[
+                        "wili-files".to_string(),
+                        dir.to_string_lossy().into_owned(),
+                    ]);
+                }
+                DesktopAction::OpenTrash => {
+                    self.spawn_shell_command(&[
+                        "wili-files".to_string(),
+                        "trash://".to_string(),
+                    ]);
+                }
+                DesktopAction::OpenTerminal(dir) => {
+                    self.spawn_shell_command(&[
+                        "wili-terminal".to_string(),
+                        "--cwd".to_string(),
+                        dir.to_string_lossy().into_owned(),
+                    ]);
+                }
+                DesktopAction::ChangeWallpaper => {
+                    self.spawn_shell_command(&[
+                        "wili-settings".to_string(),
+                        "--page".to_string(),
+                        "appearance".to_string(),
+                    ]);
+                }
+                DesktopAction::DesktopSettings => {
+                    self.spawn_shell_command(&[
+                        "wili-settings".to_string(),
+                        "--page".to_string(),
+                        "desktop".to_string(),
+                    ]);
+                }
+                DesktopAction::LaunchFilesOperation { op, dest, sources } => {
+                    let mut argv = vec![
+                        "wili-files".to_string(),
+                        "--operation".to_string(),
+                        op,
+                        "--dest".to_string(),
+                        dest.to_string_lossy().into_owned(),
+                    ];
+                    for s in sources {
+                        argv.push(s.to_string_lossy().into_owned());
                     }
+                    self.spawn_shell_command(&argv);
                 }
-                self.ensure_desktop_inotify_watcher();
-                self.mark_dirty();
-            }
-            DesktopMenuAction::Paste => {
-                self.paste_clipboard_files_to_desktop();
-            }
-            DesktopMenuAction::Refresh => {
-                if let Some(desk) = self.builtin_shell.desktop_mut() {
-                    desk.refresh_icons();
-                }
-                self.mark_dirty();
-            }
-            DesktopMenuAction::ChangeWallpaper => {
-                self.spawn_shell_command(&["wili-settings".to_string(), "--page".to_string(), "appearance".to_string()]);
-            }
-            DesktopMenuAction::DesktopSettings => {
-                self.spawn_shell_command(&["wili-settings".to_string(), "--page".to_string(), "desktop".to_string()]);
             }
         }
     }
@@ -7634,22 +7746,33 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
     }
 
-    fn paste_clipboard_files_to_desktop(&mut self) {
+    fn paste_clipboard_files_to_desktop_near(&mut self, near_x: f32, near_y: f32) {
         let mime = if self
             .builtin_shell
             .clipboard_mimes
             .iter()
             .any(|m| m == MIME_GNOME_COPIED_FILES)
         {
-            MIME_GNOME_COPIED_FILES
+            Some(MIME_GNOME_COPIED_FILES)
         } else if self
             .builtin_shell
             .clipboard_mimes
             .iter()
             .any(|m| m == MIME_URI_LIST)
         {
-            MIME_URI_LIST
+            Some(MIME_URI_LIST)
         } else {
+            None
+        };
+
+        let Some(mime) = mime else {
+            // Fall back to internal Desktop clipboard (copy/cut inside Desktop).
+            if let Some(desk) = self.builtin_shell.desktop_mut() {
+                if let Some(clip) = desk.internal_clipboard() {
+                    desk.paste_clip(clip, Some((near_x, near_y)));
+                    self.mark_dirty();
+                }
+            }
             return;
         };
 
@@ -7670,12 +7793,19 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         if let Err(err) =
             request_data_device_client_selection(&self.seat, mime.to_string(), write_fd)
         {
-            debug!(%err, "Clipboard selection request failed during desktop paste");
+            debug!(%err, "Clipboard selection request failed during desktop paste; falling back");
+            if let Some(desk) = self.builtin_shell.desktop_mut() {
+                if let Some(clip) = desk.internal_clipboard() {
+                    desk.paste_clip(clip, Some((near_x, near_y)));
+                    self.mark_dirty();
+                }
+            }
             return;
         }
         let _ = self.display_handle.flush_clients();
 
         let is_gnome = mime == MIME_GNOME_COPIED_FILES;
+        let ping = self.builtin_shell.desktop_bg_ping.clone();
         std::thread::spawn(move || {
             let mut file = fs::File::from(read_fd);
             let mut raw = Vec::new();
@@ -7688,6 +7818,9 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 if let Err(err) = paste_one_path(&src, &dest_dir, cut) {
                     warn!(src = %src.display(), dest = %dest_dir.display(), %err, "Desktop paste failed");
                 }
+            }
+            if let Some(p) = ping {
+                p.ping();
             }
         });
     }
@@ -7727,6 +7860,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         if just_created {
             self.schedule_shell_clock_timer();
             self.ensure_desktop_inotify_watcher();
+            self.ensure_desktop_bg_ping();
             self.sync_dock_visibility();
         }
         self.sync_shell_slint_timer();
@@ -7838,8 +7972,13 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
 
         if self.builtin_shell.is_desktop_dragging() {
+            let mods = self
+                .seat
+                .get_keyboard()
+                .map(|kb| kb.modifier_state())
+                .unwrap_or_default();
             if let Some(desk) = self.builtin_shell.desktop_mut() {
-                desk.on_pointer_motion(local_x, local_y);
+                desk.on_pointer_motion_mods(local_x, local_y, mods.ctrl, mods.alt);
             }
             self.drain_shell_actions();
             if self.builtin_shell.needs_redraw() || take_any_redraw() {
@@ -7909,15 +8048,61 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             return true;
         }
 
-        // Finish an active desktop icon/rubber-band drag even if released over a window or panel.
+        // Finish an active desktop icon/rubber-band drag even if released over a window, dock, or panel.
         if !pressed && button == 0x110 && self.builtin_shell.is_desktop_dragging() {
-            let ctrl = self
+            let mods = self
                 .seat
                 .get_keyboard()
-                .is_some_and(|kb| kb.modifier_state().ctrl);
+                .map(|kb| kb.modifier_state())
+                .unwrap_or_default();
+            let is_icon_drag = self
+                .builtin_shell
+                .desktop()
+                .is_some_and(DesktopLayer::is_dragging_icons);
+
+            if is_icon_drag {
+                // 1. Check drop onto a Dock Trash icon.
+                let over_dock_trash = !self.builtin_shell.dock_fully_hidden()
+                    && self.builtin_shell.dock().is_some_and(|dock| {
+                        let slide = self.builtin_shell.dock_slide_offset();
+                        dock.item_at_output_pos(
+                            local_x - slide.x as f32,
+                            local_y - slide.y as f32,
+                        )
+                        .is_some_and(|item| {
+                            let low = item.id.to_ascii_lowercase();
+                            low.contains("trash") || low.contains("recycle")
+                        })
+                    });
+                if over_dock_trash {
+                    if let Some(desk) = self.builtin_shell.desktop_mut() {
+                        let paths = desk.dragged_paths();
+                        desk.cancel_icon_drag_external(false);
+                        desk.trash_paths(paths);
+                    }
+                    self.drain_shell_actions();
+                    self.mark_dirty();
+                    return true;
+                }
+
+                // 2. Check cross-window drop onto a `wili-files` window (leave handoff file for Explorer).
+                let over_wili_files = self.wm_window_under(global_pos).is_some_and(|(_, win)| {
+                    let (app_id, _) = win.app_id_and_title();
+                    app_id.eq_ignore_ascii_case("wili-files")
+                });
+                if over_wili_files {
+                    if let Some(desk) = self.builtin_shell.desktop_mut() {
+                        desk.cancel_icon_drag_external(true);
+                    }
+                    self.mark_dirty();
+                    // Return false so pointer release is forwarded to `wili-files` to receive the drop.
+                    return false;
+                }
+            }
+
             if let Some(desk) = self.builtin_shell.desktop_mut() {
-                desk.on_pointer_motion(local_x, local_y);
-                desk.on_pointer_button(button, false, ctrl);
+                desk.on_pointer_motion_mods(local_x, local_y, mods.ctrl, mods.alt);
+                desk.on_pointer_button_mods(button, false, mods.ctrl, mods.shift, mods.alt);
             }
             self.drain_shell_actions();
             if self.builtin_shell.needs_redraw() || take_any_redraw() {
@@ -7925,6 +8110,34 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             }
             self.sync_shell_slint_timer();
             return true;
+        }
+
+        // Cross-window drop from `wili-files` onto Desktop (picked up via `$XDG_RUNTIME_DIR/wili-files-drag.uri`).
+        if !pressed
+            && button == 0x110
+            && !self.builtin_shell.is_desktop_dragging()
+            && wili_fileops::clipboard::peek_external_drag_handoff().is_some()
+            && self.wm_window_under(global_pos).is_none()
+        {
+            if let Some((paths, h_action)) = wili_fileops::clipboard::take_external_drag_handoff() {
+                let mods = self
+                    .seat
+                    .get_keyboard()
+                    .map(|kb| kb.modifier_state())
+                    .unwrap_or_default();
+                let action = if mods.ctrl {
+                    wili_fileops::clipboard::DragAction::Copy
+                } else if mods.alt {
+                    wili_fileops::clipboard::DragAction::Link
+                } else {
+                    h_action
+                };
+                if let Some(desk) = self.builtin_shell.desktop_mut() {
+                    desk.drop_external_files_at(paths, action, local_x, local_y);
+                }
+                self.drain_shell_actions();
+                self.mark_dirty();
+            }
         }
 
         // Clicking outside the open Alt+Tab switcher cancels it.
@@ -8026,7 +8239,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 .builtin_shell
                 .context_menu
                 .as_ref()
-                .is_some_and(|m| m.menu_rect().contains(local_x, local_y));
+                .is_some_and(|m| m.hit_contains(local_x, local_y));
             if !inside {
                 self.close_context_menu();
                 // Left-click outside simply dismisses; right-click may open a new context menu.
@@ -8059,12 +8272,17 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 }
             }
             ShellLayerId::Desktop => {
+                let mods = self
+                    .seat
+                    .get_keyboard()
+                    .map(|kb| kb.modifier_state())
+                    .unwrap_or_default();
                 if let Some(desk) = self.builtin_shell.desktop_mut() {
-                    desk.on_pointer_motion(local.x as f32, local.y as f32);
+                    desk.on_pointer_motion_mods(local.x as f32, local.y as f32, mods.ctrl, mods.alt);
                 }
             }
             ShellLayerId::ContextMenu => {
-                if let Some(menu) = self.builtin_shell.context_menu.as_ref() {
+                if let Some(menu) = self.builtin_shell.context_menu.as_mut() {
                     menu.on_pointer_motion(local.x as f32, local.y as f32);
                 }
             }
@@ -8204,10 +8422,11 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
     /// Delivers pointer button press/release to a built-in shell layer.
     pub fn shell_pointer_button(&mut self, layer: ShellLayerId, button: u32, pressed: bool) {
-        let ctrl = self
+        let mods = self
             .seat
             .get_keyboard()
-            .is_some_and(|kb| kb.modifier_state().ctrl);
+            .map(|kb| kb.modifier_state())
+            .unwrap_or_default();
         match layer {
             ShellLayerId::TopBar => {
                 if let Some(bar) = self.builtin_shell.top_bar() {
@@ -8226,11 +8445,11 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             }
             ShellLayerId::Desktop => {
                 if let Some(desk) = self.builtin_shell.desktop_mut() {
-                    desk.on_pointer_button(button, pressed, ctrl);
+                    desk.on_pointer_button_mods(button, pressed, mods.ctrl, mods.shift, mods.alt);
                 }
             }
             ShellLayerId::ContextMenu => {
-                if let Some(menu) = self.builtin_shell.context_menu.as_ref() {
+                if let Some(menu) = self.builtin_shell.context_menu.as_mut() {
                     menu.on_pointer_button(button, pressed);
                 }
             }
@@ -8310,6 +8529,15 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     self.cycle_dock_app_windows(&app_id, step);
                 }
             }
+            ShellLayerId::Desktop => {
+                let ctrl = self
+                    .seat
+                    .get_keyboard()
+                    .is_some_and(|kb| kb.modifier_state().ctrl);
+                if let Some(desk) = self.builtin_shell.desktop_mut() {
+                    desk.on_scroll(delta_y, ctrl);
+                }
+            }
             _ => {}
         }
         self.drain_shell_actions();
@@ -8339,8 +8567,9 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 }
             }
             ShellLayerId::Desktop => {
+                let shift = self.builtin_shell.shell_modifiers().shift;
                 if let Some(desk) = self.builtin_shell.desktop_mut() {
-                    desk.on_key(keysym, pressed);
+                    desk.on_key_event(keysym, utf8, pressed, ctrl, shift, alt);
                 }
             }
             ShellLayerId::ContextMenu => {
