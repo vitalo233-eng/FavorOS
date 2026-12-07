@@ -4,6 +4,7 @@
 
 pub mod anim;
 pub mod background;
+pub mod builtin_shell;
 pub mod cursor;
 pub mod decorations;
 pub mod display;

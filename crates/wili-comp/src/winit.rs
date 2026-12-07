@@ -271,7 +271,7 @@ pub fn run_winit(socket_name: &str, exec_cmd: Option<String>) {
                     info.modes = vec![dm];
                 }
                 state.session_lock.reconfigure_output(&output_for_events);
-                crate::shell::fixup_positions(&mut state.space, state.pointer.current_location());
+                state.wm_relayout_for_work_area_change(&output_for_events);
                 state.wm.sync_locations_from_space(&state.space);
                 state.sync_space_stack_order();
                 state.backend_data.full_redraw = 4;
@@ -383,6 +383,36 @@ fn render_winit(state: &mut WiliState<WinitData>, output: &Output) {
         state.backend_data.backend.buffer_age().unwrap_or(0)
     };
 
+    let primary_output_name = state.shell_primary_output_name();
+    // Render dirty built-in Slint layers BEFORE `backend.bind()` so EGL context switches
+    // cannot unbind the winit window surface.
+    {
+        let output_geo = state.space.output_geometry(output);
+        if let Some(output_geo) = output_geo {
+            let active_ws = state.wm.workspaces.active();
+            let ws_count = state.wm.workspaces.count();
+            let active_app = state.shell_active_app_label();
+            let (_, layout_short) = state.current_layout_info();
+            let params = crate::builtin_shell::ShellRenderParams {
+                output,
+                output_geo,
+                primary_name: primary_output_name.as_deref(),
+                settings: &state.wm.settings,
+                active_ws,
+                ws_count,
+                active_app: &active_app,
+                layout_short: &layout_short,
+            };
+            let just_created = state
+                .builtin_shell
+                .prepare_render(&params, state.backend_data.backend.renderer());
+            if just_created {
+                state.schedule_shell_clock_timer();
+            }
+            state.sync_shell_slint_timer();
+        }
+    }
+
     let render_res = {
         let WinitData {
             backend,
@@ -393,6 +423,7 @@ fn render_winit(state: &mut WiliState<WinitData>, output: &Output) {
         let space = &state.space;
         let wm = &state.wm;
         let session_lock = &state.session_lock;
+        let builtin_shell = &state.builtin_shell;
         let background = &mut state.background;
         let shader_cache = &mut state.shader_cache;
         let dnd_icon = state.dnd_icon.as_ref();
@@ -434,6 +465,8 @@ fn render_winit(state: &mut WiliState<WinitData>, output: &Output) {
                 space,
                 wm,
                 session_lock,
+                builtin_shell,
+                primary_output_name.as_deref(),
                 elements,
                 background,
                 shader_cache,
@@ -569,6 +602,8 @@ fn render_winit(state: &mut WiliState<WinitData>, output: &Output) {
                     &state.space,
                     &state.wm,
                     &state.session_lock,
+                    &state.builtin_shell,
+                    primary_output_name.as_deref(),
                     custom_elements,
                     &mut state.background,
                     &mut state.shader_cache,
@@ -588,6 +623,8 @@ fn render_winit(state: &mut WiliState<WinitData>, output: &Output) {
                         &state.space,
                         &state.wm,
                         &state.session_lock,
+                        &state.builtin_shell,
+                        primary_output_name.as_deref(),
                         &mut state.background,
                         &mut state.shader_cache,
                         state.show_window_preview,

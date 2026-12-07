@@ -601,6 +601,9 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         {
             return true;
         }
+        if self.shell_layer_under(output, output_geo, pos).is_some() {
+            return true;
+        }
         let layers = layer_map_for_output(output);
         layers
             .layer_under(WlrLayer::Overlay, pos - output_geo.loc.to_f64())
@@ -631,9 +634,12 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         if self.pointer.is_grabbed() {
             return;
         }
-        let new_override = self
-            .wm_resize_edge_under(pos)
-            .and_then(|(_, _, edges)| cursor_for_resize_edge(edges));
+        let new_override = if self.top_layer_or_fullscreen_covers(pos) {
+            None
+        } else {
+            self.wm_resize_edge_under(pos)
+                .and_then(|(_, _, edges)| cursor_for_resize_edge(edges))
+        };
         if self.wm.cursor_override != new_override {
             self.wm.cursor_override = new_override;
             self.mark_dirty();
@@ -679,6 +685,11 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                         }
                     }
 
+                    if self.shell_layer_under(output, output_geo, location).is_some() {
+                        // Clicking the top panel does not steal window keyboard focus or pass through.
+                        return;
+                    }
+
                     let layers = layer_map_for_output(output);
                     if let Some(layer) = layers
                         .layer_under(WlrLayer::Overlay, location - output_geo.loc.to_f64())
@@ -712,6 +723,11 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
             if let Some(output) = output.as_ref() {
                 if let Some(output_geo) = self.space.output_geometry(output) {
+                    if self.shell_layer_under(output, output_geo, location).is_some() {
+                        // Clicking the top panel does not steal window keyboard focus or pass through.
+                        return;
+                    }
+
                     let layers = layer_map_for_output(output);
                     if let Some(layer) = layers
                         .layer_under(WlrLayer::Bottom, location - output_geo.loc.to_f64())
@@ -767,7 +783,30 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
         if let Some(focus) = layers
             .layer_under(WlrLayer::Overlay, pos - output_geo.loc.to_f64())
-            .or_else(|| layers.layer_under(WlrLayer::Top, pos - output_geo.loc.to_f64()))
+            .and_then(|layer| {
+                let layer_loc = layers.layer_geometry(layer)?.loc;
+                layer
+                    .surface_under(
+                        pos - output_geo.loc.to_f64() - layer_loc.to_f64(),
+                        WindowSurfaceType::ALL,
+                    )
+                    .map(|(surface, loc)| {
+                        (
+                            PointerFocusTarget::from(surface),
+                            (loc + layer_loc + output_geo.loc).to_f64(),
+                        )
+                    })
+            })
+        {
+            return Some(focus);
+        }
+
+        if let Some((shell_layer, origin)) = self.shell_layer_under(output, output_geo, pos) {
+            return Some((PointerFocusTarget::ShellLayer(shell_layer), origin));
+        }
+
+        if let Some(focus) = layers
+            .layer_under(WlrLayer::Top, pos - output_geo.loc.to_f64())
             .and_then(|layer| {
                 let layer_loc = layers.layer_geometry(layer)?.loc;
                 layer

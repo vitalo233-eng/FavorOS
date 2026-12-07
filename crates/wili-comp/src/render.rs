@@ -39,6 +39,7 @@ use tracing::warn;
 use crate::{
     anim::WindowVisualTransform,
     background::BackgroundGradient,
+    builtin_shell::{BuiltinShell, ShellGlesTextureElement},
     decorations::{DecorationTheme, HEADER_BAR_HEIGHT, WINDOW_CORNER_RADIUS},
     drawing::{PointerRenderElement, CLEAR_COLOR, CLEAR_COLOR_FULLSCREEN},
     protocols::{
@@ -318,6 +319,7 @@ impl ShaderCache {
 
 /// Capability trait bridging GLES (`GlesRenderer` / `MultiRenderer`) and software (`PixmanRenderer`).
 pub trait WiliRenderer: Renderer + ImportAll + ImportMem {
+    fn as_gles_renderer_mut(&mut self) -> Option<&mut GlesRenderer>;
     fn gles_shaders(&mut self, cache: &mut ShaderCache) -> Option<GlesShaders>;
     fn frame_as_gles_mut<'a, 'f, 'b>(
         frame: &'a mut Self::Frame<'f, 'b>,
@@ -326,6 +328,10 @@ pub trait WiliRenderer: Renderer + ImportAll + ImportMem {
 }
 
 impl WiliRenderer for GlesRenderer {
+    fn as_gles_renderer_mut(&mut self) -> Option<&mut GlesRenderer> {
+        Some(self)
+    }
+
     fn gles_shaders(&mut self, cache: &mut ShaderCache) -> Option<GlesShaders> {
         cache.get_or_compile(self)
     }
@@ -342,6 +348,10 @@ impl WiliRenderer for GlesRenderer {
 }
 
 impl WiliRenderer for GlesUdevRenderer<'_> {
+    fn as_gles_renderer_mut(&mut self) -> Option<&mut GlesRenderer> {
+        Some(self.as_mut())
+    }
+
     fn gles_shaders(&mut self, cache: &mut ShaderCache) -> Option<GlesShaders> {
         cache.get_or_compile(self.as_mut())
     }
@@ -358,6 +368,10 @@ impl WiliRenderer for GlesUdevRenderer<'_> {
 }
 
 impl WiliRenderer for PixmanRenderer {
+    fn as_gles_renderer_mut(&mut self) -> Option<&mut GlesRenderer> {
+        None
+    }
+
     fn gles_shaders(&mut self, _cache: &mut ShaderCache) -> Option<GlesShaders> {
         None
     }
@@ -659,6 +673,7 @@ smithay::backend::renderer::element::render_elements! {
     RoundedSurface=WindowSurfacePipeline<R>,
     Surface=WaylandSurfaceRenderElement<R>,
     Memory=MemoryRenderBufferRenderElement<R>,
+    ShellTexture=ShellGlesTextureElement,
     Shader=WiliPixelShaderElement,
     Solid=SolidColorRenderElement,
 }
@@ -674,6 +689,7 @@ impl<R: WiliRenderer, E: RenderElement<R> + std::fmt::Debug> std::fmt::Debug
             Self::RoundedSurface(arg0) => f.debug_tuple("RoundedSurface").field(arg0).finish(),
             Self::Surface(arg0) => f.debug_tuple("Surface").field(arg0).finish(),
             Self::Memory(arg0) => f.debug_tuple("Memory").field(arg0).finish(),
+            Self::ShellTexture(arg0) => f.debug_tuple("ShellTexture").field(arg0).finish(),
             Self::Shader(arg0) => f.debug_tuple("Shader").field(arg0).finish(),
             Self::Solid(arg0) => f.debug_tuple("Solid").field(arg0).finish(),
             Self::_GenericCatcher(arg0) => f.debug_tuple("_GenericCatcher").field(arg0).finish(),
@@ -1003,6 +1019,8 @@ pub fn output_elements<R>(
     space: &Space<WindowElement>,
     wm: &WmState,
     session_lock: &SessionLock,
+    builtin_shell: &BuiltinShell,
+    primary_output_name: Option<&str>,
     custom_elements: impl IntoIterator<Item = CustomRenderElements<R>>,
     background: &mut BackgroundGradient,
     shader_cache: &mut ShaderCache,
@@ -1081,12 +1099,27 @@ where
         .map(OutputRenderElements::from)
         .collect::<Vec<_>>();
 
-    // Layer-shell Overlay & Top surfaces.
+    // Layer-shell Overlay surfaces.
     elements.extend(collect_layer_elements(
         renderer,
         output,
         scale,
-        &[WlrLayer::Overlay, WlrLayer::Top],
+        &[WlrLayer::Overlay],
+    ));
+
+    // Built-in Slint shell TopBar above normal windows.
+    if let Some(panel_elem) =
+        builtin_shell.render_element_for_output(output, primary_output_name, renderer)
+    {
+        elements.push(panel_elem);
+    }
+
+    // Layer-shell Top surfaces.
+    elements.extend(collect_layer_elements(
+        renderer,
+        output,
+        scale,
+        &[WlrLayer::Top],
     ));
 
     if show_window_preview && space.elements_for_output(output).count() > 0 {
@@ -1275,6 +1308,8 @@ pub fn render_output<'a, 'd, R>(
     space: &'a Space<WindowElement>,
     wm: &'a WmState,
     session_lock: &'a SessionLock,
+    builtin_shell: &'a BuiltinShell,
+    primary_output_name: Option<&'a str>,
     custom_elements: impl IntoIterator<Item = CustomRenderElements<R>>,
     background: &'a mut BackgroundGradient,
     shader_cache: &'a mut ShaderCache,
@@ -1293,6 +1328,8 @@ where
         space,
         wm,
         session_lock,
+        builtin_shell,
+        primary_output_name,
         custom_elements,
         background,
         shader_cache,
@@ -1327,6 +1364,8 @@ pub fn fulfill_screencopies<R>(
     space: &Space<WindowElement>,
     wm: &WmState,
     session_lock: &SessionLock,
+    builtin_shell: &BuiltinShell,
+    primary_output_name: Option<&str>,
     background: &mut BackgroundGradient,
     shader_cache: &mut ShaderCache,
     show_window_preview: bool,
@@ -1356,6 +1395,8 @@ pub fn fulfill_screencopies<R>(
                 space,
                 wm,
                 session_lock,
+                builtin_shell,
+                primary_output_name,
                 std::iter::empty(),
                 background,
                 shader_cache,

@@ -53,7 +53,41 @@
 - RSS процесса wili-comp с панелью — не больше 120 МБ (`wili-ctl stats`).
 
 ## Отчёт исполнителя
-(допиши сюда)
+
+### Что сделано
+1. **Slint Platform и `WindowAdapter` (`crates/wili-shell`)**:
+   - Добавлен [`crates/wili-shell/src/platform.rs`](../crates/wili-shell/src/platform.rs): собственная `slint::platform::Platform` (`init_platform` вызывает `set_platform` однократно), послойный `LayerWindowAdapter` (размер, масштаб, `request_redraw` → флаг перерисовки, поддержка GPU FemtoVG и CPU `SoftwareRenderer`), маппинг evdev-кнопок и XKB keysym/UTF-8 в `WindowEvent`, обёртки над `update_timers_and_animations()` и `duration_until_next_timer_update()`.
+   - Доработан [`crates/wili-shell/src/gl_layer.rs`](../crates/wili-shell/src/gl_layer.rs): добавлены `size()`, `generation()`, `take_texture_ownership()` (предотвращает двойное удаление GL-текстуры после передачи в `GlesTexture::from_raw`), `CLAMP_TO_EDGE` и корректный `Drop` FBO/stencil. Прототип `wili-shell-proto` сохранён совместимым.
+
+2. **Встроенная верхняя панель `TopBar` (`crates/wili-shell` + `crates/wili-comp`)**:
+   - В [`crates/wili-shell/ui/shell.slint`](../crates/wili-shell/ui/shell.slint) без изменения внешнего вида добавлены `accent`, `workspace(int)`, `toggle-calendar()`, `toggle-control()` и экспорт `WindowTitleBar`.
+   - Добавлен [`crates/wili-shell/src/topbar.rs`](../crates/wili-shell/src/topbar.rs): `TopBarLayer` (GPU FemtoVG и CPU software fallback), заполнение `ShellState` часами/датой через `wili_shell::clock` (`now(zone)`, `time_text`, `short_date`), расчёт интервала до следующего тика (минутный или секундный при `panel.show_seconds`), синхронизация `workspace`/`workspaces`/`active-app`/`layout`, доставка событий указателя/клавиатуры и очередь действий (`TopBarAction::SwitchWorkspace`, `Overview`, и др.).
+   - Добавлен [`crates/wili-comp/src/builtin_shell.rs`](../crates/wili-comp/src/builtin_shell.rs): `BuiltinShell` и `ShellGlesTextureElement` (`Transform::Flipped180` для FBO, damage tracking через `DamageBag`/`DamageSnapshot`). На GLES панель рендерится в `GlLayer` до `backend.bind()` / `render_drm_surface` с последующим возвратом текущего EGL-контекста Smithay; на Pixman — через `SoftwareRenderer` → `MemoryRenderBuffer` с передачей повреждённых прямоугольников.
+   - В [`crates/wili-comp/src/render.rs`](../crates/wili-comp/src/render.rs), [`winit.rs`](../crates/wili-comp/src/winit.rs) и [`udev.rs`](../crates/wili-comp/src/udev.rs) слой панели встроен поверх окон (и ниже `Overlay`/курсора) и включён в скриншоты.
+   - В [`crates/wili-comp/src/focus.rs`](../crates/wili-comp/src/focus.rs) и [`input_handler.rs`](../crates/wili-comp/src/input_handler.rs) добавлена цель `ShellLayer(ShellLayerId)`: события указателя и клавиатуры над панелью доставляются в Slint и не утекают Wayland-клиентам, не включают resize-курсор и не перехватываются Super-drag.
+
+3. **Зона исключения (34 px)**:
+   - В [`crates/wili-comp/src/protocols/layer_shell.rs`](../crates/wili-comp/src/protocols/layer_shell.rs) добавлена `output_work_area_with_top_inset`, в [`wm/mod.rs`](../crates/wili-comp/src/wm/mod.rs) — `WmState::top_panel_height` (34 px в активном режиме) и `WiliState::work_area_for_output`, в [`shell/grabs.rs`](../crates/wili-comp/src/shell/grabs.rs) перетаскиваемые окна ограничиваются сверху границей рабочей области.
+
+4. **Живые настройки, таймеры и 0 кадров в простое**:
+   - В [`crates/wili-comp/src/state.rs`](../crates/wili-comp/src/state.rs) и `builtin_shell.rs` изменения `wili_config::Settings` (`theme`, `accent`, `language`, `animations`, `panel`) применяются на лету (`Theme.dark`, `Theme.accent`, `wili_ui::apply_language`, смена периода таймера часов).
+   - Таймеры часов и Slint-таймеры ставятся однократными `calloop::timer::Timer` ровно на нужную задержку; в простое перерисовка не планируется (`frames=0`), при наведении/анимации (`has_active_animations`) кадры идут по vblank.
+
+5. **Исправление замечаний проверки (из приёмки 05)**:
+   - **Возврат плавающих окон при смене масштаба/разрешения**: в `wm_relayout_for_work_area_change` ([`crates/wili-comp/src/wm/mod.rs`](../crates/wili-comp/src/wm/mod.rs)) добавлен возврат (и сжатие, если окно крупнее нового экрана) всех плавающих окон и `saved_floating_geo` внутрь обновлённой логической рабочей области; добавлен вызов при `WinitEvent::Resized` ([`winit.rs`](../crates/wili-comp/src/winit.rs)).
+   - **SSD-заголовки на Slint вместо растрового шрифта**: создан компонент [`crates/wili-shell/ui/titlebar.slint`](../crates/wili-shell/ui/titlebar.slint) (`WindowTitleBar` — тот же шрифт UI, градиент активного/неактивного заголовка, 3 круглые кнопки) и рендерер [`crates/wili-shell/src/titlebar.rs`](../crates/wili-shell/src/titlebar.rs); [`crates/wili-comp/src/decorations.rs`](../crates/wili-comp/src/decorations.rs) полностью переведён на Slint-рендер (с поддержкой дробного масштаба), встроенный 5×7 растровый шрифт и ручная растеризация удалены.
+   - **Часы/дата через `wili_shell::clock`**: `TopBarLayer::update_clock` использует `clock::now(zone)`, `clock::time_text`, `clock::short_date`.
+
+### Проверка
+Выполнены локальные проверки (офлайн, без модификации файлов вне `crates/wili-shell/` и `crates/wili-comp/`):
+- `cargo clippy --offline -p wili-shell --all-targets -- -D warnings` — 0 предупреждений.
+- `cargo clippy --offline -p wili-comp --all-targets -- -D warnings` — 0 предупреждений.
+- `cargo test --offline -p wili-shell` — 17/17 тестов пройдено (включая новые тесты `platform`, `titlebar` с кириллицей/латиницей, `topbar` idle/hover/click и расчёт тиков часов).
+- `cargo test --offline -p wili-comp` — 68/68 тестов пройдено (57 lib + 3 `wili-ctl` + 6 `input_focus_integration` + 2 `protocols_integration`, включая интеграционные тесты `topbar_reserves_exclusive_zone_consumes_input_and_switches_workspaces` и `scale_change_returns_floating_windows_inside_new_work_area`).
+- `cargo build --offline -p wili-shell` и `cargo build --offline -p wili-comp` — успешная сборка без предупреждений.
+
+### Что не проверялось в этой среде
+- Интерактивный запуск в QEMU (`virtio-vga-gl`) и в `winit`-режиме (визуальная проверка панели, подсветки по наведению, живой замер `wili-ctl stats` по `frames=0` и RSS <= 120 МБ) не запускались, так как в текущей среде доступны только офлайн-сборка и автоматические тесты Cargo.
 
 ## Замечания проверки (из приёмки 05)
 - После `output ... scale 1.5` окна остаются за пределами новой (меньшей в логических px)

@@ -9,19 +9,27 @@ import { ControlCenter, CalendarPopover } from "control.slint";
 import { PowerMenu } from "power.slint";
 import { Overview, OverviewWindow, WorkspaceThumb, LauncherApp, WindowSwitcher, SwitcherItem } from "overview.slint";
 import { LockScreen, Osd, Banner } from "lock.slint";
-export { Theme, Icons, ShellState, Greeting, DockApp, Notice, DayCell, OverviewWindow, WorkspaceThumb, LauncherApp, DesktopItem, SwitcherItem, MenuItem }
+import { WindowTitleBar } from "titlebar.slint";
+export { Theme, Icons, ShellState, Greeting, DockApp, Notice, DayCell, OverviewWindow, WorkspaceThumb, LauncherApp, DesktopItem, SwitcherItem, MenuItem, WindowTitleBar }
 
 // Top bar layer (used by the GPU prototype and the compositor).
 export component TopBar inherits Window {
     in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
     in-out property <string> clock <=> ShellState.clock;
     in-out property <string> date <=> ShellState.date-short;
     callback overview();
+    callback workspace(int);
+    callback toggle-calendar();
+    callback toggle-control();
     background: transparent;
     Panel {
         width: parent.width;
         height: parent.height;
         overview => { root.overview(); }
+        workspace(i) => { root.workspace(i); }
+        toggle-calendar => { root.toggle-calendar(); }
+        toggle-control => { root.toggle-control(); }
     }
 }
 

@@ -113,6 +113,7 @@ use smithay::{
 
 use crate::{
     background::BackgroundGradient,
+    builtin_shell::{BuiltinShell, BUILTIN_TOP_BAR_HEIGHT},
     decorations::HEADER_BAR_HEIGHT,
     display::{
         find_saved_output_config, match_mode, parse_transform, sanitize_scale, DisplayState,
@@ -159,6 +160,7 @@ pub struct WiliState<BackendData: Backend + 'static> {
     pub handle: LoopHandle<'static, WiliState<BackendData>>,
     pub background: BackgroundGradient,
     pub shader_cache: ShaderCache,
+    pub builtin_shell: BuiltinShell,
     pub wm: WmState,
     pub display_state: DisplayState,
     pub frame_stats: FrameStats,
@@ -532,14 +534,16 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         info!(name = %bound_socket_name, "Listening on Wayland socket");
 
         let ipc = IpcState::start(&handle);
-        let state = Self::init_core(
+        let mut state = Self::init_core(
             display,
             handle.clone(),
             backend_data,
             bound_socket_name,
             backend_kind,
             ipc,
+            BuiltinShell::new_enabled(),
         );
+        state.wm.top_panel_height = BUILTIN_TOP_BAR_HEIGHT;
         let system_dir = state.wm.config_root().join("system");
         register_config_inotify_watcher(&handle, system_dir);
         state
@@ -560,6 +564,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             String::from("headless"),
             backend_kind,
             IpcState::disabled(),
+            BuiltinShell::disabled(),
         )
     }
 
@@ -570,6 +575,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         bound_socket_name: String,
         backend_kind: BackendKind,
         ipc: IpcState,
+        builtin_shell: BuiltinShell,
     ) -> WiliState<BackendData> {
         let dh = display.handle();
         let clock = Clock::new();
@@ -683,6 +689,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             handle,
             background: BackgroundGradient::new(),
             shader_cache: ShaderCache::default(),
+            builtin_shell,
             wm,
             display_state: DisplayState::default(),
             frame_stats: FrameStats::new(backend_kind),
@@ -749,11 +756,13 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
     }
 
     pub fn has_active_animations(&self) -> bool {
-        self.wm.has_active_animations()
+        self.wm.has_active_animations() || self.builtin_shell.has_active_animations()
     }
 
     pub fn advance_animations(&mut self, now: Duration) -> bool {
-        self.wm.advance_animations(now)
+        let wm = self.wm.advance_animations(now);
+        let shell = self.shell_tick_animations();
+        wm || shell
     }
 
     /// Schedule a debounced (100 ms) one-shot config reload after an inotify event on `system/`.
@@ -802,7 +811,10 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         if changes.display && self.display_state.trial.is_none() {
             self.apply_display_config_from_settings();
         }
-        if changes.visual || changes.display {
+        if changes.shell || changes.visual {
+            self.on_shell_settings_changed();
+        }
+        if changes.visual || changes.display || changes.shell {
             self.mark_dirty();
             true
         } else {
@@ -846,6 +858,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             self.active_layout_index = effective;
             let (idx, short) = self.current_layout_info();
             ipc::broadcast_event(self, &format!("layout {idx} {short}"));
+            self.sync_shell_wm_state();
             true
         } else {
             false
@@ -868,6 +881,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             self.active_layout_index = new_idx;
             let (idx, short) = self.current_layout_info();
             ipc::broadcast_event(self, &format!("layout {idx} {short}"));
+            self.sync_shell_wm_state();
         }
         self.current_layout_info()
     }
@@ -892,6 +906,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             self.active_layout_index = new_idx;
             let (idx, short) = self.current_layout_info();
             ipc::broadcast_event(self, &format!("layout {idx} {short}"));
+            self.sync_shell_wm_state();
         }
         Ok(self.current_layout_info())
     }
@@ -933,6 +948,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         let (idx, short) = self.current_layout_info();
         info!(idx, layout = %short, layouts = %layout_str, "Reloaded XKB keymap");
         ipc::broadcast_event(self, &format!("layout {idx} {short}"));
+        self.sync_shell_wm_state();
     }
 
     /// Push the current fractional scale of `output` to every Wayland surface on that output.

@@ -124,16 +124,20 @@ pub fn compute_work_area(
 }
 
 /// Compute the non-exclusive work area for `output`, accounting for all mapped layer-shell
-/// exclusive zones on that output.
-pub fn output_work_area(
+/// exclusive zones on that output plus an optional built-in top panel reservation.
+pub fn output_work_area_with_top_inset(
     space: &Space<WindowElement>,
     output: &Output,
+    top_inset: i32,
 ) -> Rectangle<i32, Logical> {
     let geo = space
         .output_geometry(output)
         .unwrap_or_else(|| Rectangle::from_size((1280, 800).into()));
     let map = layer_map_for_output(output);
     let mut specs = Vec::new();
+    if top_inset > 0 {
+        specs.push(ExclusiveZoneSpec::new(ExclusiveEdge::Top, top_inset, 0));
+    }
     for layer in map.layers() {
         let cached = with_states(layer.wl_surface(), |states| {
             *states.cached_state.get::<LayerSurfaceCachedState>().current()
@@ -150,6 +154,15 @@ pub fn output_work_area(
     } else {
         geo
     }
+}
+
+/// Compute the non-exclusive work area for `output`, accounting for all mapped layer-shell
+/// exclusive zones on that output.
+pub fn output_work_area(
+    space: &Space<WindowElement>,
+    output: &Output,
+) -> Rectangle<i32, Logical> {
+    output_work_area_with_top_inset(space, output, 0)
 }
 
 /// Create the `zwlr_layer_shell_v1` global with security-context filtering.

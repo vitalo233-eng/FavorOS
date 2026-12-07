@@ -178,6 +178,7 @@ impl Default for SnapPreviewState {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ConfigChanges {
     pub visual: bool,
+    pub shell: bool,
     pub display: bool,
     pub pointer: bool,
     pub keyboard: bool,
@@ -220,6 +221,8 @@ pub struct WmState {
     pub snap_preview: SnapPreviewState,
     pub region_select: Option<RegionSelectState>,
     pub cursor_override: Option<CursorIcon>,
+    /// Logical height reserved at the top edge by the built-in shell panel (0 when headless).
+    pub top_panel_height: i32,
     last_anim_time: Option<Duration>,
 }
 
@@ -262,6 +265,7 @@ impl WmState {
             snap_preview: SnapPreviewState::new(),
             region_select: None,
             cursor_override: None,
+            top_panel_height: 0,
             last_anim_time: None,
         }
     }
@@ -304,6 +308,13 @@ impl WmState {
             }
             if new_settings.appearance != self.settings.appearance {
                 changes.visual = true;
+                changes.shell = true;
+            }
+            if new_settings.locale != self.settings.locale
+                || new_settings.panel != self.settings.panel
+                || new_settings.desktop != self.settings.desktop
+            {
+                changes.shell = true;
             }
             if new_settings.display != self.settings.display {
                 changes.display = true;
@@ -529,6 +540,21 @@ impl<BackendData: Backend> WiliState<BackendData> {
 
 /// High-level WM actions implemented on `WiliState`.
 impl<BackendData: Backend + 'static> WiliState<BackendData> {
+    /// Non-exclusive work area for `output`, accounting for layer-shell and built-in top panel.
+    pub fn work_area_for_output(&self, output: &Output) -> Rectangle<i32, Logical> {
+        let primary = self.shell_primary_output_name();
+        let top_inset = if self.builtin_shell.is_panel_output(output, primary.as_deref()) {
+            self.wm.top_panel_height
+        } else {
+            0
+        };
+        crate::protocols::layer_shell::output_work_area_with_top_inset(
+            &self.space,
+            output,
+            top_inset,
+        )
+    }
+
     /// Non-exclusive work area for the output containing `pos` (safe to call inside pointer grabs).
     pub fn work_area_for_point(&self, pos: Point<f64, Logical>) -> Rectangle<i32, Logical> {
         let output = self
@@ -538,7 +564,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             .or_else(|| self.space.outputs().next())
             .cloned();
         output
-            .map(|o| output_work_area(&self.space, &o))
+            .map(|o| self.work_area_for_output(&o))
             .unwrap_or_else(|| Rectangle::from_size((1280, 800).into()))
     }
 
@@ -565,7 +591,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             .or(center_output)
             .or_else(|| self.space.outputs().next().cloned());
         output
-            .map(|o| output_work_area(&self.space, &o))
+            .map(|o| self.work_area_for_output(&o))
             .unwrap_or_else(|| Rectangle::from_size((1280, 800).into()))
     }
 
@@ -848,6 +874,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
 
         self.sync_foreign_toplevels();
+        self.sync_shell_wm_state();
     }
 
     /// Mark or clear the `demands_attention` flag for a window (used by xdg-activation without token).
@@ -895,7 +922,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         target_output: &Output,
     ) {
         self.wm.sync_locations_from_space(&self.space);
-        let target_work_area = output_work_area(&self.space, target_output);
+        let target_work_area = self.work_area_for_output(target_output);
         let active_ws = self.wm.workspaces.active();
 
         struct RelocateCandidate {
@@ -1021,46 +1048,137 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
     }
 
-    /// Re-fit maximized and snapped windows on `output` when its exclusive work area changes.
+    /// Re-fit maximized/snapped windows and clamp floating windows inside `output`'s usable
+    /// work area whenever its scale, resolution, transform, or exclusive zones change.
     pub fn wm_relayout_for_work_area_change(&mut self, output: &Output) {
-        let work_area = output_work_area(&self.space, output);
-        let to_update: Vec<(u64, WindowSnapState, WindowElement, u32, bool)> = self
+        self.wm.sync_locations_from_space(&self.space);
+        let work_area = self.work_area_for_output(output);
+        let other_outputs: Vec<Rectangle<i32, Logical>> = self
+            .space
+            .outputs()
+            .filter(|o| *o != output)
+            .filter_map(|o| self.space.output_geometry(o))
+            .collect();
+
+        struct RelayoutItem {
+            id: u64,
+            snap_state: WindowSnapState,
+            window: WindowElement,
+            workspace: u32,
+            minimized: bool,
+            rect: Rectangle<i32, Logical>,
+        }
+
+        let to_update: Vec<RelayoutItem> = self
             .wm
             .windows
             .iter()
-            .filter(|w| {
-                w.snap_state.is_tiled_or_maximized()
-                    && self
-                        .space
-                        .outputs_for_element(&w.window)
+            .filter_map(|w| {
+                if !w.window.alive() {
+                    return None;
+                }
+                let rect = w.frame_rect();
+                let on_this = self
+                    .space
+                    .outputs_for_element(&w.window)
+                    .iter()
+                    .any(|o| o == output);
+                if !on_this {
+                    let center = Point::from((
+                        rect.loc.x + rect.size.w / 2,
+                        rect.loc.y + rect.size.h / 2,
+                    ));
+                    // Leave windows that clearly live on another active output untouched.
+                    if other_outputs
                         .iter()
-                        .any(|o| o == output)
+                        .any(|geo| geo.contains(center) || geo.contains(rect.loc))
+                    {
+                        return None;
+                    }
+                }
+                Some(RelayoutItem {
+                    id: w.id,
+                    snap_state: w.snap_state,
+                    window: w.window.clone(),
+                    workspace: w.workspace,
+                    minimized: w.minimized,
+                    rect,
+                })
             })
-            .map(|w| (w.id, w.snap_state, w.window.clone(), w.workspace, w.minimized))
             .collect();
 
         let active_ws = self.wm.workspaces.active();
-        for (id, snap_state, window, workspace, minimized) in to_update {
-            let target = match snap_state {
-                WindowSnapState::Maximized => snap_rect(SnapZone::Maximize, work_area),
-                WindowSnapState::Snapped(zone) => snap_rect(zone, work_area),
-                WindowSnapState::Floating => continue,
-            };
-            let client_size = client_size_for_frame(&window, target.size);
-            #[allow(irrefutable_let_patterns)]
-            if let Some(toplevel) = window.0.toplevel() {
-                toplevel.with_pending_state(|state| {
-                    state.size = Some(client_size);
-                });
-                if toplevel.is_initial_configure_sent() {
-                    toplevel.send_pending_configure();
+        for item in to_update {
+            match item.snap_state {
+                WindowSnapState::Maximized | WindowSnapState::Snapped(_) => {
+                    let target = match item.snap_state {
+                        WindowSnapState::Maximized => snap_rect(SnapZone::Maximize, work_area),
+                        WindowSnapState::Snapped(zone) => snap_rect(zone, work_area),
+                        WindowSnapState::Floating => unreachable!(),
+                    };
+                    let client_size = client_size_for_frame(&item.window, target.size);
+                    #[allow(irrefutable_let_patterns)]
+                    if let Some(toplevel) = item.window.0.toplevel() {
+                        let bounds = client_size_for_frame(&item.window, work_area.size);
+                        toplevel.with_pending_state(|state| {
+                            state.bounds = Some(bounds);
+                            state.size = Some(client_size);
+                        });
+                        if toplevel.is_initial_configure_sent() {
+                            toplevel.send_pending_configure();
+                        }
+                    }
+                    if let Some(entry) = self.wm.window_by_id_mut(item.id) {
+                        entry.location = target.loc;
+                        if let Some(saved) = entry.saved_floating_geo {
+                            let clamped_sz = Size::from((
+                                saved.size.w.min(work_area.size.w.max(1)),
+                                saved.size.h.min(work_area.size.h.max(1)),
+                            ));
+                            let clamped_loc =
+                                clamp_window_to_work_area(saved.loc, clamped_sz, work_area);
+                            entry.saved_floating_geo = Some(Rectangle::new(clamped_loc, clamped_sz));
+                        }
+                    }
+                    if item.workspace == active_ws && !item.minimized {
+                        self.space.map_element(item.window, target.loc, false);
+                    }
                 }
-            }
-            if let Some(entry) = self.wm.window_by_id_mut(id) {
-                entry.location = target.loc;
-            }
-            if workspace == active_ws && !minimized {
-                self.space.map_element(window, target.loc, false);
+                WindowSnapState::Floating => {
+                    if item.rect.size.w <= 0 || item.rect.size.h <= 0 {
+                        continue;
+                    }
+                    let clamped_size = Size::from((
+                        item.rect.size.w.min(work_area.size.w.max(1)),
+                        item.rect.size.h.min(work_area.size.h.max(1)),
+                    ));
+                    let new_loc =
+                        clamp_window_to_work_area(item.rect.loc, clamped_size, work_area);
+                    let size_shrunk = clamped_size != item.rect.size;
+                    #[allow(irrefutable_let_patterns)]
+                    if let Some(toplevel) = item.window.0.toplevel() {
+                        let bounds = client_size_for_frame(&item.window, work_area.size);
+                        let client_size = client_size_for_frame(&item.window, clamped_size);
+                        toplevel.with_pending_state(|state| {
+                            state.bounds = Some(bounds);
+                            if size_shrunk {
+                                state.size = Some(client_size);
+                            }
+                        });
+                        if size_shrunk && toplevel.is_initial_configure_sent() {
+                            toplevel.send_pending_configure();
+                        }
+                    }
+                    if new_loc != item.rect.loc {
+                        if let Some(entry) = self.wm.window_by_id_mut(item.id) {
+                            entry.location = new_loc;
+                            entry.anim = None;
+                        }
+                        if item.workspace == active_ws && !item.minimized {
+                            self.space.map_element(item.window, new_loc, false);
+                        }
+                    }
+                }
             }
         }
         self.sync_space_stack_order();
@@ -1221,6 +1339,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
         if changed {
             self.sync_foreign_toplevels();
+            self.sync_shell_wm_state();
             if let Some(id) = new_active {
                 crate::ipc::broadcast_event(self, &format!("focus {id}"));
             } else {
@@ -1308,6 +1427,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         self.wm_focus_top_on_active_workspace();
         self.sync_idle_inhibitors();
         self.sync_foreign_toplevels();
+        self.sync_shell_wm_state();
         self.schedule_pointer_focus_refresh();
         crate::ipc::broadcast_event(self, &format!("workspace {new_ws}"));
         self.mark_dirty();

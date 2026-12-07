@@ -88,6 +88,7 @@ mod input_devices;
 
 use crate::{
     background::BackgroundGradient,
+    builtin_shell::BuiltinShell,
     display::{
         auto_scale_for_dpi, find_saved_output_config, format_make_model, match_mode, parse_edid,
         parse_transform, sanitize_scale, select_default_mode, transform_to_str, DisplayMode,
@@ -2212,7 +2213,8 @@ impl WiliState<UdevData> {
 
         let submit_result = surface.drm_output.frame_submitted();
         let needs_next_frame = matches!(surface.render_state, RenderState::WaitingForVBlank { dirty: true })
-            || self.wm.has_active_animations();
+            || self.wm.has_active_animations()
+            || self.builtin_shell.has_active_animations();
 
         let can_schedule = match submit_result {
             Ok(user_data) => {
@@ -2353,6 +2355,13 @@ impl WiliState<UdevData> {
         let output_name = output.name();
         let capture_targets = self.screenshots.targets_for_output(&output_name);
         let pres_time: Duration = frame_target.into();
+        let primary_output_name = self.shell_primary_output_name();
+        let active_ws = self.wm.workspaces.active();
+        let ws_count = self.wm.workspaces.count();
+        let active_app = self.shell_active_app_label();
+        let (_, layout_short) = self.current_layout_info();
+        let output_geo_for_shell = self.space.output_geometry(&output);
+        let mut shell_just_created = false;
 
         type SurfaceRenderOutput = (
             bool,
@@ -2394,51 +2403,87 @@ impl WiliState<UdevData> {
                         gpus.renderer(primary_gpu, &render_node, format)
                     };
                     match renderer_res {
-                        Ok(mut renderer) => render_drm_surface(
-                            drm_output,
-                            disable_direct_scanout,
-                            &mut renderer,
-                            &self.space,
-                            &self.wm,
-                            &self.session_lock,
-                            &mut self.screencopy,
-                            &output,
-                            &mut self.background,
-                            &mut self.shader_cache,
-                            pointer_location,
-                            default_cursor_hotspot,
-                            &pointer_image,
-                            pointer_element,
-                            &self.dnd_icon,
-                            &mut effective_cursor,
-                            self.show_window_preview,
-                            &capture_targets,
-                            pres_time,
-                        ),
+                        Ok(mut renderer) => {
+                            if let Some(geo) = output_geo_for_shell {
+                                let params = crate::builtin_shell::ShellRenderParams {
+                                    output: &output,
+                                    output_geo: geo,
+                                    primary_name: primary_output_name.as_deref(),
+                                    settings: &self.wm.settings,
+                                    active_ws,
+                                    ws_count,
+                                    active_app: &active_app,
+                                    layout_short: &layout_short,
+                                };
+                                shell_just_created = self
+                                    .builtin_shell
+                                    .prepare_render(&params, &mut renderer);
+                            }
+                            render_drm_surface(
+                                drm_output,
+                                disable_direct_scanout,
+                                &mut renderer,
+                                &self.space,
+                                &self.wm,
+                                &self.session_lock,
+                                &self.builtin_shell,
+                                primary_output_name.as_deref(),
+                                &mut self.screencopy,
+                                &output,
+                                &mut self.background,
+                                &mut self.shader_cache,
+                                pointer_location,
+                                default_cursor_hotspot,
+                                &pointer_image,
+                                pointer_element,
+                                &self.dnd_icon,
+                                &mut effective_cursor,
+                                self.show_window_preview,
+                                &capture_targets,
+                                pres_time,
+                            )
+                        }
                         Err(err) => Err(SwapBuffersError::ContextLost(Box::new(err))),
                     }
                 }
-                (SurfaceOutput::Dumb(drm_output), RenderBackend::Pixman { renderer }) => render_drm_surface(
-                    drm_output,
-                    true,
-                    renderer,
-                    &self.space,
-                    &self.wm,
-                    &self.session_lock,
-                    &mut self.screencopy,
-                    &output,
-                    &mut self.background,
-                    &mut self.shader_cache,
-                    pointer_location,
-                    default_cursor_hotspot,
-                    &pointer_image,
-                    pointer_element,
-                    &self.dnd_icon,
-                    &mut effective_cursor,
-                    self.show_window_preview,
-                    &capture_targets,
-                    pres_time,
-                ),
+                (SurfaceOutput::Dumb(drm_output), RenderBackend::Pixman { renderer }) => {
+                    if let Some(geo) = output_geo_for_shell {
+                        let params = crate::builtin_shell::ShellRenderParams {
+                            output: &output,
+                            output_geo: geo,
+                            primary_name: primary_output_name.as_deref(),
+                            settings: &self.wm.settings,
+                            active_ws,
+                            ws_count,
+                            active_app: &active_app,
+                            layout_short: &layout_short,
+                        };
+                        shell_just_created = self.builtin_shell.prepare_render(&params, renderer);
+                    }
+                    render_drm_surface(
+                        drm_output,
+                        true,
+                        renderer,
+                        &self.space,
+                        &self.wm,
+                        &self.session_lock,
+                        &self.builtin_shell,
+                        primary_output_name.as_deref(),
+                        &mut self.screencopy,
+                        &output,
+                        &mut self.background,
+                        &mut self.shader_cache,
+                        pointer_location,
+                        default_cursor_hotspot,
+                        &pointer_image,
+                        pointer_element,
+                        &self.dnd_icon,
+                        &mut effective_cursor,
+                        self.show_window_preview,
+                        &capture_targets,
+                        pres_time,
+                    )
+                }
                 _ => return,
             };
 
@@ -2446,6 +2491,11 @@ impl WiliState<UdevData> {
                 (has_rendered, states, dmabuf_feedback, shot_results)
             })
         };
+
+        if shell_just_created {
+            self.schedule_shell_clock_timer();
+        }
+        self.sync_shell_slint_timer();
 
         match result {
             Ok((has_rendered, states, dmabuf_feedback, shot_results)) => {
@@ -2586,6 +2636,8 @@ fn render_drm_surface<R, A, F>(
     space: &Space<WindowElement>,
     wm: &WmState,
     session_lock: &SessionLock,
+    builtin_shell: &BuiltinShell,
+    primary_output_name: Option<&str>,
     screencopy: &mut ScreencopyState,
     output: &Output,
     background: &mut BackgroundGradient,
@@ -2675,6 +2727,8 @@ where
         space,
         wm,
         session_lock,
+        builtin_shell,
+        primary_output_name,
         custom_elements,
         background,
         shader_cache,
@@ -2726,6 +2780,8 @@ where
             space,
             wm,
             session_lock,
+            builtin_shell,
+            primary_output_name,
             background,
             shader_cache,
             show_window_preview,

@@ -863,3 +863,120 @@ fn client_initiated_xdg_toplevel_move_drags_and_snaps_with_preview() {
         "pointer focus should be restored after move grab ends"
     );
 }
+
+#[test]
+fn topbar_reserves_exclusive_zone_consumes_input_and_switches_workspaces() {
+    let (mut event_loop, mut state, _output) = setup_headless_compositor();
+    state
+        .enable_headless_shell(OUTPUT_W as u32, 1.0)
+        .expect("enable headless built-in shell");
+
+    let mut client = TestClient::connect(&mut event_loop, &mut state);
+    client.create_toplevel_initial_commit(&mut event_loop, &mut state);
+    client.commit_buffer(500, 400, &mut event_loop, &mut state);
+    let win_id = state.wm.windows[0].id;
+
+    // Maximized and snapped windows must start below the 34 px top panel.
+    state.wm_maximize_window(win_id).expect("maximize window");
+    let max_loc = state.wm.window_by_id(win_id).unwrap().location;
+    assert_eq!(
+        max_loc,
+        Point::from((0, wili_comp::builtin_shell::BUILTIN_TOP_BAR_HEIGHT)),
+        "maximized window must start beneath the top panel"
+    );
+
+    state
+        .wm_snap_window(win_id, SnapZone::Left)
+        .expect("snap left");
+    let snap_loc = state.wm.window_by_id(win_id).unwrap().location;
+    assert_eq!(
+        snap_loc,
+        Point::from((0, wili_comp::builtin_shell::BUILTIN_TOP_BAR_HEIGHT)),
+        "snapped window must start beneath the top panel"
+    );
+
+    // Clicking on the top panel must NOT deliver pointer enter or button events to the client.
+    client.clear_events();
+    inject_pointer_motion(&mut state, 640.0, 17.0, 500);
+    inject_pointer_button(&mut state, BTN_LEFT, true, 510);
+    inject_pointer_button(&mut state, BTN_LEFT, false, 520);
+    client.roundtrip(&mut event_loop, &mut state);
+
+    assert!(
+        client.events.pointer_enters.is_empty(),
+        "client must not receive pointer enter while cursor is on top panel"
+    );
+    assert!(
+        client.events.pointer_buttons.is_empty(),
+        "client must not receive pointer clicks made on top panel"
+    );
+
+    // Clicking the second workspace dot on the top panel must switch to workspace 2.
+    assert_eq!(state.wm.workspaces.active(), 1);
+    inject_pointer_motion(&mut state, 50.0, 17.0, 530);
+    inject_pointer_button(&mut state, BTN_LEFT, true, 540);
+    inject_pointer_button(&mut state, BTN_LEFT, false, 550);
+    assert_eq!(
+        state.wm.workspaces.active(),
+        2,
+        "clicking workspace dot 2 on top panel must switch active workspace to 2"
+    );
+}
+
+#[test]
+fn scale_change_returns_floating_windows_inside_new_work_area() {
+    let (mut event_loop, mut state, output) = setup_headless_compositor();
+    state
+        .enable_headless_shell(1920, 1.0)
+        .expect("enable headless built-in shell");
+
+    // Start at 1920x1080 scale 1.0.
+    let mode_1080 = OutputMode {
+        size: (1920, 1080).into(),
+        refresh: 60_000,
+    };
+    output.change_current_state(
+        Some(mode_1080),
+        Some(Transform::Normal),
+        Some(smithay::output::Scale::Fractional(1.0)),
+        Some((0, 0).into()),
+    );
+    state.space.map_output(&output, (0, 0));
+
+    let mut client = TestClient::connect(&mut event_loop, &mut state);
+    client.create_toplevel_initial_commit(&mut event_loop, &mut state);
+    client.commit_buffer(500, 400, &mut event_loop, &mut state);
+    let win_id = state.wm.windows[0].id;
+    let win = state.wm.window_by_id(win_id).unwrap().window.clone();
+
+    // Place the floating window near bottom-right of 1920x1080 (outside 1280x720 at scale 1.5).
+    let far_loc = Point::from((1380, 650));
+    state.space.map_element(win, far_loc, false);
+    state.wm.window_by_id_mut(win_id).unwrap().location = far_loc;
+
+    // Switch output scale to 1.5 (logical screen shrinks from 1920x1080 to 1280x720).
+    output.change_current_state(
+        None,
+        None,
+        Some(smithay::output::Scale::Fractional(1.5)),
+        None,
+    );
+    state.space.map_output(&output, (0, 0));
+    state.wm_relayout_for_work_area_change(&output);
+
+    let clamped = state.wm.window_by_id(win_id).unwrap().location;
+    let work_area = state.work_area_for_output(&output);
+    assert_eq!(work_area.loc, Point::from((0, 34)));
+    assert!(
+        clamped.x >= work_area.loc.x && clamped.x + 500 <= work_area.loc.x + work_area.size.w,
+        "floating window X ({}) must be clamped inside scaled work area {:?}",
+        clamped.x,
+        work_area
+    );
+    assert!(
+        clamped.y >= work_area.loc.y && clamped.y + 400 <= work_area.loc.y + work_area.size.h,
+        "floating window Y ({}) must be clamped inside scaled work area {:?}",
+        clamped.y,
+        work_area
+    );
+}

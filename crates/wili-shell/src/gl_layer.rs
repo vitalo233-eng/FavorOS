@@ -33,9 +33,11 @@ pub struct GlLayer {
     ctx: EGLContext,
     gl: ffi::Gles2,
     pub texture: Cell<u32>,
+    texture_owned: Cell<bool>,
     fbo: Cell<u32>,
     stencil: Cell<u32>,
     size: Cell<(u32, u32)>,
+    generation: Cell<u64>,
 }
 
 impl GlLayer {
@@ -45,18 +47,47 @@ impl GlLayer {
         unsafe { ctx.make_current().map_err(|e| format!("make_current: {e}"))? };
         let gl = ffi::Gles2::load_with(proc_address);
         REAL_BIND_FB.get_or_init(|| proc_address("glBindFramebuffer") as usize);
-        let layer = Rc::new(Self { ctx, gl, texture: Cell::new(0), fbo: Cell::new(0), stencil: Cell::new(0), size: Cell::new((0, 0)) });
-        layer.resize(width, height);
+        let layer = Rc::new(Self {
+            ctx,
+            gl,
+            texture: Cell::new(0),
+            texture_owned: Cell::new(false),
+            fbo: Cell::new(0),
+            stencil: Cell::new(0),
+            size: Cell::new((0, 0)),
+            generation: Cell::new(0),
+        });
+        layer.resize(width.max(1), height.max(1));
         Ok(layer)
     }
 
     fn make_current(&self) -> Result<(), String> {
-        // SAFETY: as above.
+        // SAFETY: the shared EGL context is owned and driven strictly on the compositor thread.
         unsafe { self.ctx.make_current().map_err(|e| format!("make_current: {e}")) }
+    }
+
+    /// Current physical texture dimensions in pixels.
+    pub fn size(&self) -> (u32, u32) {
+        self.size.get()
+    }
+
+    /// Monotonic counter incremented whenever the underlying GL texture is recreated.
+    pub fn generation(&self) -> u64 {
+        self.generation.get()
+    }
+
+    /// Transfers GL texture deletion ownership to the compositor (e.g. `GlesTexture::from_raw`),
+    /// returning `(tex_id, (width, height))`. Calling this prevents `GlLayer` from double-deleting
+    /// the texture on resize or drop.
+    pub fn take_texture_ownership(&self) -> (u32, (u32, u32)) {
+        self.texture_owned.set(false);
+        (self.texture.get(), self.size.get())
     }
 
     /// (Re)creates the texture and FBO for a new size.
     pub fn resize(&self, width: u32, height: u32) {
+        let width = width.max(1);
+        let height = height.max(1);
         if self.size.get() == (width, height) || self.make_current().is_err() {
             return;
         }
@@ -65,7 +96,9 @@ impl GlLayer {
         unsafe {
             if self.fbo.get() != 0 {
                 gl.DeleteFramebuffers(1, &self.fbo.get());
-                gl.DeleteTextures(1, &self.texture.get());
+                if self.texture_owned.get() && self.texture.get() != 0 {
+                    gl.DeleteTextures(1, &self.texture.get());
+                }
                 gl.DeleteRenderbuffers(1, &self.stencil.get());
             }
             let (mut tex, mut fbo, mut rb) = (0u32, 0u32, 0u32);
@@ -73,7 +106,19 @@ impl GlLayer {
             gl.BindTexture(ffi::TEXTURE_2D, tex);
             gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_MIN_FILTER, ffi::LINEAR as i32);
             gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_MAG_FILTER, ffi::LINEAR as i32);
-            gl.TexImage2D(ffi::TEXTURE_2D, 0, ffi::RGBA as i32, width as i32, height as i32, 0, ffi::RGBA, ffi::UNSIGNED_BYTE, std::ptr::null());
+            gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_WRAP_S, ffi::CLAMP_TO_EDGE as i32);
+            gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_WRAP_T, ffi::CLAMP_TO_EDGE as i32);
+            gl.TexImage2D(
+                ffi::TEXTURE_2D,
+                0,
+                ffi::RGBA as i32,
+                width as i32,
+                height as i32,
+                0,
+                ffi::RGBA,
+                ffi::UNSIGNED_BYTE,
+                std::ptr::null(),
+            );
             gl.GenRenderbuffers(1, &mut rb);
             gl.BindRenderbuffer(ffi::RENDERBUFFER, rb);
             gl.RenderbufferStorage(ffi::RENDERBUFFER, ffi::STENCIL_INDEX8, width as i32, height as i32);
@@ -83,10 +128,12 @@ impl GlLayer {
             gl.FramebufferRenderbuffer(ffi::FRAMEBUFFER, ffi::STENCIL_ATTACHMENT, ffi::RENDERBUFFER, rb);
             gl.BindFramebuffer(ffi::FRAMEBUFFER, 0);
             self.texture.set(tex);
+            self.texture_owned.set(true);
             self.fbo.set(fbo);
             self.stencil.set(rb);
         }
         self.size.set((width, height));
+        self.generation.set(self.generation.get().wrapping_add(1));
     }
 
     /// Renders with FemtoVG into the layer texture and waits for the GPU.
@@ -110,7 +157,15 @@ impl GlLayer {
         // SAFETY: the FBO is complete and `px` is large enough.
         unsafe {
             self.gl.BindFramebuffer(ffi::FRAMEBUFFER, self.fbo.get());
-            self.gl.ReadPixels(0, 0, w as i32, h as i32, ffi::RGBA, ffi::UNSIGNED_BYTE, px.as_mut_ptr() as *mut c_void);
+            self.gl.ReadPixels(
+                0,
+                0,
+                w as i32,
+                h as i32,
+                ffi::RGBA,
+                ffi::UNSIGNED_BYTE,
+                px.as_mut_ptr() as *mut c_void,
+            );
             self.gl.BindFramebuffer(ffi::FRAMEBUFFER, 0);
         }
         // GL rows are bottom-up.
@@ -125,6 +180,29 @@ impl GlLayer {
     /// The `OpenGLInterface` to give Slint's FemtoVG renderer for this layer.
     pub fn slint_interface(self: &Rc<Self>) -> LayerGl {
         LayerGl(self.clone())
+    }
+}
+
+impl Drop for GlLayer {
+    fn drop(&mut self) {
+        let fbo = self.fbo.get();
+        if fbo == 0 {
+            return;
+        }
+        if self.make_current().is_ok() {
+            // SAFETY: deleting GL objects owned by this layer while its shared context is current.
+            unsafe {
+                self.gl.DeleteFramebuffers(1, &fbo);
+                if self.texture_owned.get() && self.texture.get() != 0 {
+                    let tex = self.texture.get();
+                    self.gl.DeleteTextures(1, &tex);
+                }
+                let rb = self.stencil.get();
+                if rb != 0 {
+                    self.gl.DeleteRenderbuffers(1, &rb);
+                }
+            }
+        }
     }
 }
 

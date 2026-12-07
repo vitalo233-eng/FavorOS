@@ -61,7 +61,11 @@ impl<BackendData: Backend + 'static> PointerGrab<WiliState<BackendData>>
             return;
         }
 
-        let new_location = (self.initial_window_location.to_f64() + delta).to_i32_round();
+        let work_area = data.work_area_for_point(event.location);
+        let mut new_location = (self.initial_window_location.to_f64() + delta).to_i32_round();
+        if new_location.y < work_area.loc.y {
+            new_location.y = work_area.loc.y;
+        }
 
         data.space.map_element(self.window.clone(), new_location, false);
         if let Some(entry) = data.wm.window_by_id_mut(self.window.id()) {
@@ -70,7 +74,6 @@ impl<BackendData: Backend + 'static> PointerGrab<WiliState<BackendData>>
         data.sync_space_stack_order();
 
         // Update translucent snap-zone preview while dragging near output edges/corners.
-        let work_area = data.work_area_for_point(event.location);
         let zone = detect_snap_zone(event.location, work_area);
         let animate = data.wm.animations_enabled();
         data.wm.snap_preview.set_zone(zone, work_area, animate);
@@ -275,7 +278,11 @@ impl<BackendData: Backend> TouchGrab<WiliState<BackendData>> for TouchMoveSurfac
         }
 
         let delta = event.location - self.start_data.location;
-        let new_location = (self.initial_window_location.to_f64() + delta).to_i32_round();
+        let work_area = data.work_area_for_point(event.location);
+        let mut new_location = (self.initial_window_location.to_f64() + delta).to_i32_round();
+        if new_location.y < work_area.loc.y {
+            new_location.y = work_area.loc.y;
+        }
         data.space.map_element(self.window.clone(), new_location, false);
         if let Some(entry) = data.wm.window_by_id_mut(self.window.id()) {
             entry.location = new_location;
