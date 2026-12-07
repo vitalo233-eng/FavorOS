@@ -830,7 +830,8 @@ fn run_stage2() {
     init_flatpak_store();
 
     // 8. Hardware & Runtime inventory report
-    let has_gpu = Path::new("/dev/dri/card0").exists() || Path::new("/dev/fb0").exists();
+    let has_gpu = (0..4).any(|i| Path::new(&format!("/dev/dri/card{i}")).exists())
+        || Path::new("/dev/fb0").exists();
     let has_audio = Path::new("/dev/snd").exists()
         && fs::read_dir("/dev/snd")
             .map(|mut rd| rd.next().is_some())

@@ -233,6 +233,9 @@ impl TopbarClockPos {
 #[derive(Debug, Clone)]
 pub struct GpuAccelInfo {
     pub supported: bool,
+    /// True when the desktop shell itself is using CPU `tiny-skia` (e.g. `wl_shm` compositor)
+    /// even if a real hardware GPU driver is loaded for Vulkan/Wine/Flatpak apps.
+    pub shell_software_renderer: bool,
     #[allow(dead_code)]
     pub driver: String,
     pub reason: String,
@@ -247,6 +250,7 @@ pub fn evaluate_gpu_accel(
     if force_software {
         return GpuAccelInfo {
             supported: false,
+            shell_software_renderer: true,
             driver: "software".to_string(),
             reason: "Программный рендер (принудительный режим)".to_string(),
         };
@@ -305,6 +309,7 @@ pub fn evaluate_gpu_accel(
         if has_render_node {
             return GpuAccelInfo {
                 supported: true,
+                shell_software_renderer: false,
                 driver: drv.clone(),
                 reason: format!("GPU-ускорение активно ({drv} + /dev/dri/renderD*)"),
             };
@@ -313,6 +318,7 @@ pub fn evaluate_gpu_accel(
         if drv.to_ascii_lowercase().contains("nvidia") {
             return GpuAccelInfo {
                 supported: true,
+                shell_software_renderer: false,
                 driver: drv.clone(),
                 reason: format!("GPU-ускорение активно ({drv})"),
             };
@@ -322,6 +328,7 @@ pub fn evaluate_gpu_accel(
     if has_render_node && sw_found.is_none() {
         return GpuAccelInfo {
             supported: true,
+            shell_software_renderer: false,
             driver: "dri-render".to_string(),
             reason: "GPU-ускорение активно (/dev/dri/renderD*)".to_string(),
         };
@@ -330,15 +337,19 @@ pub fn evaluate_gpu_accel(
     let sw_label = sw_found.unwrap_or_else(|| "framebuffer".to_string());
     GpuAccelInfo {
         supported: false,
+        shell_software_renderer: true,
         driver: sw_label.clone(),
         reason: format!("Нет аппаратного GPU-ускорения ({sw_label}) — по умолчанию статичный фон"),
     }
 }
 
-/// Probes real Linux DRM/KMS sysfs and `/dev/dri/renderD*` for GPU acceleration.
+/// Probes real Linux DRM/KMS sysfs, `/dev/dri/renderD*`, and active `ICED_BACKEND` renderer.
 pub fn detect_gpu_acceleration() -> GpuAccelInfo {
     let force_sw = std::env::var("LIBGL_ALWAYS_SOFTWARE").as_deref() == Ok("1")
         || std::env::var("WINOS_FORCE_SW").as_deref() == Ok("1");
+    let iced_tiny_skia = std::env::var("ICED_BACKEND")
+        .map(|v| v.eq_ignore_ascii_case("tiny-skia"))
+        .unwrap_or(false);
 
     let has_render_node = fs::read_dir("/dev/dri")
         .ok()
@@ -368,7 +379,17 @@ pub fn detect_gpu_acceleration() -> GpuAccelInfo {
         }
     }
 
-    evaluate_gpu_accel(&drivers, has_render_node, force_sw)
+    let mut info = evaluate_gpu_accel(&drivers, has_render_node, force_sw);
+    if iced_tiny_skia {
+        info.shell_software_renderer = true;
+        if info.supported {
+            info.reason = format!(
+                "Драйвер GPU ({}) загружен для Vulkan/игр; оболочка на CPU (tiny-skia) — статичный фон по умолчанию для 60 FPS",
+                info.driver
+            );
+        }
+    }
+    info
 }
 
 #[derive(Debug, Clone)]
@@ -377,6 +398,7 @@ pub struct PersistedSettings {
     pub accent: AccentPreset,
     pub wallpaper: LiveWallpaper,
     pub live_wallpaper: bool,
+    pub live_wallpaper_explicit: bool,
     /// Path to user-selected custom image wallpaper (empty = use live wallpaper theme)
     pub custom_wallpaper_path: String,
     pub wallpaper_fit: WallpaperFit,
@@ -425,7 +447,8 @@ impl Default for PersistedSettings {
             dark_mode: true,
             accent: AccentPreset::Ocean,
             wallpaper: LiveWallpaper::OviAurora,
-            live_wallpaper: gpu_accel.supported,
+            live_wallpaper: gpu_accel.supported && !gpu_accel.shell_software_renderer,
+            live_wallpaper_explicit: false,
             custom_wallpaper_path: String::new(),
             wallpaper_fit: WallpaperFit::Cover,
             user_name: String::new(),
@@ -496,6 +519,13 @@ impl PersistedSettings {
         let path = Self::settings_path(winos_root);
         if let Ok(raw) = fs::read_to_string(&path) {
             cfg.apply_toml(&raw);
+            // Migrate legacy settings saved before shell_software_renderer detection:
+            // if running on CPU tiny-skia and the user did NOT explicitly toggle live wallpaper,
+            // default to crisp static wallpaper so the desktop never lags after login.
+            let gpu_accel = detect_gpu_acceleration();
+            if gpu_accel.shell_software_renderer && !cfg.live_wallpaper_explicit {
+                cfg.live_wallpaper = false;
+            }
         }
         cfg
     }
@@ -558,6 +588,7 @@ impl PersistedSettings {
                 }
                 "wallpaper" => self.wallpaper = LiveWallpaper::from_key(val),
                 "live_wallpaper" => self.live_wallpaper = val == "true",
+                "live_wallpaper_explicit" => self.live_wallpaper_explicit = val == "true",
                 "custom_wallpaper_path" => self.custom_wallpaper_path = val.to_string(),
                 "wallpaper_fit" => self.wallpaper_fit = WallpaperFit::from_key(val),
                 "user_name" if !val.is_empty() => self.user_name = val.to_string(),
@@ -640,6 +671,7 @@ impl PersistedSettings {
              accent = \"{}\"\n\
              wallpaper = \"{}\"\n\
              live_wallpaper = {}\n\
+             live_wallpaper_explicit = {}\n\
              custom_wallpaper_path = \"{}\"\n\
              wallpaper_fit = \"{}\"\n\
              user_name = \"{}\"\n\
@@ -680,6 +712,7 @@ impl PersistedSettings {
             accent_str,
             self.wallpaper.as_key(),
             self.live_wallpaper,
+            self.live_wallpaper_explicit,
             self.custom_wallpaper_path.replace('"', ""),
             self.wallpaper_fit.as_key(),
             self.user_name.replace('"', ""),

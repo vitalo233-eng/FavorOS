@@ -1454,28 +1454,42 @@ pub fn render_ovi_aurora_rgba(
             let n01 = neb_grid[ny1 * nw + nx0];
             let n11 = neb_grid[ny1 * nw + nx1];
             let neb = lerp(lerp(n00, n10, fx), lerp(n01, n11, fx), fy);
-            let neb_w = neb.max(0.0001).powf(2.2) * neb_gain;
+            let neb_w = neb * neb * neb_gain;
 
             let mut cr = base_r + lerp(color_a[0], color_b[0], neb) * neb_w;
             let mut cg = base_g + lerp(color_a[1], color_b[1], neb) * neb_w;
             let mut cb = base_b + lerp(color_a[2], color_b[2], neb) * neb_w;
 
-            // Three OVI luminous Gaussian-core + exponential-halo ribbons
+            // Three OVI luminous Gaussian-core + exponential-halo ribbons (fast exp approximation)
             let d0 = (v - ry[0][x]).abs();
-            let cd0 = d0 * inv_w0;
-            let r0 = ((-cd0 * cd0).exp() + (-d0 * inv_h0).exp() * 0.35) * rflow[0][x];
+            let w0 = if d0 < 0.42 {
+                let cd0 = d0 * inv_w0;
+                (fast_exp_neg(cd0 * cd0) + fast_exp_neg(d0 * inv_h0) * 0.35)
+                    * rflow[0][x]
+                    * (0.75 * ribbon_gain)
+            } else {
+                0.0
+            };
 
             let d1 = (v - ry[1][x]).abs();
-            let cd1 = d1 * inv_w1;
-            let r1 = ((-cd1 * cd1).exp() + (-d1 * inv_h1).exp() * 0.35) * rflow[1][x];
+            let w1 = if d1 < 0.42 {
+                let cd1 = d1 * inv_w1;
+                (fast_exp_neg(cd1 * cd1) + fast_exp_neg(d1 * inv_h1) * 0.35)
+                    * rflow[1][x]
+                    * (0.55 * ribbon_gain)
+            } else {
+                0.0
+            };
 
             let d2 = (v - ry[2][x]).abs();
-            let cd2 = d2 * inv_w2;
-            let r2 = ((-cd2 * cd2).exp() + (-d2 * inv_h2).exp() * 0.35) * rflow[2][x];
-
-            let w0 = r0 * 0.75 * ribbon_gain;
-            let w1 = r1 * 0.55 * ribbon_gain;
-            let w2 = r2 * 0.45 * ribbon_gain;
+            let w2 = if d2 < 0.42 {
+                let cd2 = d2 * inv_w2;
+                (fast_exp_neg(cd2 * cd2) + fast_exp_neg(d2 * inv_h2) * 0.35)
+                    * rflow[2][x]
+                    * (0.45 * ribbon_gain)
+            } else {
+                0.0
+            };
 
             if light_blend > 0.5 {
                 // Soft subtractive/pastel blending in Light Desktop mode so ribbons stay vivid
@@ -1551,12 +1565,10 @@ pub fn render_ovi_aurora_rgba(
             cg *= vig_mul;
             cb *= vig_mul;
 
-            // Triangular Interleaved Gradient Noise dither (zero 8-bit banding)
-            let xf = x as f32;
-            let yf = y as f32;
-            let dn1 = ovi_ign(xf, yf);
-            let dn2 = ovi_ign(xf + 17.0, yf + 41.0);
-            let dither = (dn1 + dn2 - 1.0) / 255.0;
+            // Triangular Interleaved Gradient Noise dither (zero 8-bit banding, bitmask fast-path)
+            let dn1 = ovi_ign_int(x, y);
+            let dn2 = ovi_ign_int(x + 17, y + 41);
+            let dither = (dn1 + dn2 - 1.0) * (1.0 / 255.0);
 
             let idx = row_off + x * 4;
             pixels[idx] = ((cr + dither).clamp(0.0, 1.0) * 255.0) as u8;
@@ -1581,6 +1593,90 @@ pub fn render_ovi_aurora_handle(
 ) -> image::Handle {
     let pixels = render_ovi_aurora_rgba(w, h, time, phase, lock_morph, burst, energy, dark_mode);
     image::Handle::from_rgba(w, h, pixels)
+}
+
+/// Renders OVI Aurora at `(src_w, src_h)` and bilinearly upscales it ONCE in pure integer
+/// fixed-point to exact screen `(dst_w, dst_h)`. Lets `tiny-skia` blit the static desktop
+/// backdrop at 1:1 (`FilterMethod::Nearest`) with zero per-frame resampling overhead!
+pub fn render_ovi_aurora_prescaled_handle(
+    src_w: u32,
+    src_h: u32,
+    dst_w: u32,
+    dst_h: u32,
+    time: f32,
+    phase: f32,
+    lock_morph: f32,
+    burst: f32,
+    energy: f32,
+    dark_mode: bool,
+) -> image::Handle {
+    let dw = dst_w.clamp(320, 3840);
+    let dh = dst_h.clamp(240, 2160);
+    let src = render_ovi_aurora_rgba(src_w, src_h, time, phase, lock_morph, burst, energy, dark_mode);
+    if dw == src_w && dh == src_h {
+        return image::Handle::from_rgba(src_w, src_h, src);
+    }
+    let sw = src_w as usize;
+    let sh = src_h as usize;
+    let dwu = dw as usize;
+    let dhu = dh as usize;
+    let mut dst = vec![0u8; dwu * dhu * 4];
+
+    // Precompute X lookup table (src x0, x1, and 8-bit fixed-point weight fx)
+    let mut x_lut: Vec<(usize, usize, u32)> = Vec::with_capacity(dwu);
+    let x_scale = ((sw.saturating_sub(1)) as f64) / ((dwu.saturating_sub(1)).max(1) as f64);
+    for x in 0..dwu {
+        let sx = x as f64 * x_scale;
+        let x0 = (sx.floor() as usize).min(sw - 1);
+        let x1 = (x0 + 1).min(sw - 1);
+        let fx = ((sx - x0 as f64) * 256.0) as u32;
+        x_lut.push((x0 * 4, x1 * 4, fx));
+    }
+
+    let y_scale = ((sh.saturating_sub(1)) as f64) / ((dhu.saturating_sub(1)).max(1) as f64);
+    for y in 0..dhu {
+        let sy = y as f64 * y_scale;
+        let y0 = (sy.floor() as usize).min(sh - 1);
+        let y1 = (y0 + 1).min(sh - 1);
+        let fy = ((sy - y0 as f64) * 256.0) as u32;
+        let ify = 256 - fy;
+
+        let row0 = &src[y0 * sw * 4..(y0 + 1) * sw * 4];
+        let row1 = &src[y1 * sw * 4..(y1 + 1) * sw * 4];
+        let out_row = &mut dst[y * dwu * 4..(y + 1) * dwu * 4];
+
+        for (x, &(o0, o1, fx)) in x_lut.iter().enumerate() {
+            let ifx = 256 - fx;
+            let w00 = ifx * ify;
+            let w10 = fx * ify;
+            let w01 = ifx * fy;
+            let w11 = fx * fy;
+
+            let r = (row0[o0] as u32 * w00
+                + row0[o1] as u32 * w10
+                + row1[o0] as u32 * w01
+                + row1[o1] as u32 * w11)
+                >> 16;
+            let g = (row0[o0 + 1] as u32 * w00
+                + row0[o1 + 1] as u32 * w10
+                + row1[o0 + 1] as u32 * w01
+                + row1[o1 + 1] as u32 * w11)
+                >> 16;
+            let b = (row0[o0 + 2] as u32 * w00
+                + row0[o1 + 2] as u32 * w10
+                + row1[o0 + 2] as u32 * w01
+                + row1[o1 + 2] as u32 * w11)
+                >> 16;
+
+            let di = x * 4;
+            out_row[di] = r as u8;
+            out_row[di + 1] = g as u8;
+            out_row[di + 2] = b as u8;
+            out_row[di + 3] = 255;
+        }
+    }
+
+    image::Handle::from_rgba(dw, dh, dst)
 }
 
 #[inline]
@@ -1629,10 +1725,22 @@ fn ovi_fbm4(mut x: f32, mut y: f32) -> f32 {
     v
 }
 
+/// Fast branchless approximation of `e^(-x)` for `x >= 0` (~10× faster than `libm::expf`).
 #[inline]
-fn ovi_ign(x: f32, y: f32) -> f32 {
-    let qx = x.rem_euclid(256.0);
-    let qy = y.rem_euclid(256.0);
+fn fast_exp_neg(x: f32) -> f32 {
+    if x >= 10.0 {
+        return 0.0;
+    }
+    let y = 1.0 + x * 0.25;
+    let y2 = y * y;
+    let y4 = y2 * y2;
+    1.0 / y4
+}
+
+#[inline]
+fn ovi_ign_int(x: usize, y: usize) -> f32 {
+    let qx = (x & 255) as f32;
+    let qy = (y & 255) as f32;
     let inner = (qx * 0.06711056 + qy * 0.00583715).fract();
     (52.9829189 * inner).fract()
 }

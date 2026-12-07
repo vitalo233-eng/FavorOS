@@ -36,7 +36,103 @@ use std::fs::File;
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering};
 use std::time::{Duration, Instant};
+
+/// Lock-free filter state read by `event::listen_with(filter_global_event)` so
+/// irrelevant high-frequency events (`RedrawRequested`, `CursorMoved` outside hot zones,
+/// `KeyReleased`, `ModifiersChanged`, `ButtonPressed`) are dropped BEFORE waking
+/// `WinOsShell::update()` or triggering a redundant full-screen `view()` rebuild!
+struct ShellEventFilter {
+    dragging_or_resizing: AtomicBool,
+    hot_zone_active: AtomicBool,
+    dock_mag_enabled: AtomicBool,
+    dock_auto_hide: AtomicBool,
+    topbar_auto_hide: AtomicBool,
+    dock_pos: AtomicU8, // 0=Bottom, 1=Left, 2=Right
+    locked: AtomicBool,
+    viewport_w: AtomicU32,
+    viewport_h: AtomicU32,
+}
+
+static SHELL_EVENT_FILTER: ShellEventFilter = ShellEventFilter {
+    dragging_or_resizing: AtomicBool::new(false),
+    hot_zone_active: AtomicBool::new(false),
+    dock_mag_enabled: AtomicBool::new(true),
+    dock_auto_hide: AtomicBool::new(false),
+    topbar_auto_hide: AtomicBool::new(false),
+    dock_pos: AtomicU8::new(0),
+    locked: AtomicBool::new(false),
+    viewport_w: AtomicU32::new(1280),
+    viewport_h: AtomicU32::new(800),
+};
+
+fn filter_global_event(
+    ev: Event,
+    _status: event::Status,
+    _window: window::Id,
+) -> Option<Message> {
+    match ev {
+        Event::Window(window::Event::Resized(_)) => Some(Message::GlobalEvent(ev)),
+        Event::Keyboard(keyboard::Event::KeyPressed { .. }) => Some(Message::GlobalEvent(ev)),
+        Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
+            if SHELL_EVENT_FILTER.dragging_or_resizing.load(Ordering::Relaxed) {
+                Some(Message::GlobalEvent(ev))
+            } else {
+                None
+            }
+        }
+        Event::Mouse(mouse::Event::CursorLeft) => {
+            if SHELL_EVENT_FILTER.hot_zone_active.load(Ordering::Relaxed)
+                || SHELL_EVENT_FILTER.dragging_or_resizing.load(Ordering::Relaxed)
+            {
+                Some(Message::GlobalEvent(ev))
+            } else {
+                None
+            }
+        }
+        Event::Mouse(mouse::Event::CursorMoved { position }) => {
+            if SHELL_EVENT_FILTER.dragging_or_resizing.load(Ordering::Relaxed) {
+                return Some(Message::GlobalEvent(ev));
+            }
+            if SHELL_EVENT_FILTER.locked.load(Ordering::Relaxed) {
+                return None;
+            }
+            let vw = SHELL_EVENT_FILTER.viewport_w.load(Ordering::Relaxed).max(320) as f32;
+            let vh = SHELL_EVENT_FILTER.viewport_h.load(Ordering::Relaxed).max(240) as f32;
+            let dock_watch = SHELL_EVENT_FILTER.dock_mag_enabled.load(Ordering::Relaxed)
+                || SHELL_EVENT_FILTER.dock_auto_hide.load(Ordering::Relaxed);
+            let near_dock = if dock_watch {
+                match SHELL_EVENT_FILTER.dock_pos.load(Ordering::Relaxed) {
+                    1 => position.x <= 150.0,
+                    2 => position.x >= vw - 150.0,
+                    _ => position.y >= vh - 150.0,
+                }
+            } else {
+                false
+            };
+            let near_topbar = SHELL_EVENT_FILTER.topbar_auto_hide.load(Ordering::Relaxed)
+                && position.y <= 56.0;
+            if near_dock || near_topbar {
+                SHELL_EVENT_FILTER
+                    .hot_zone_active
+                    .store(true, Ordering::Relaxed);
+                Some(Message::GlobalEvent(ev))
+            } else if SHELL_EVENT_FILTER
+                .hot_zone_active
+                .swap(false, Ordering::Relaxed)
+            {
+                // Deliver one final exit move so dock wave / AutoHide settles cleanly to rest!
+                Some(Message::GlobalEvent(ev))
+            } else {
+                None
+            }
+        }
+        // Drop RedrawRequested, ButtonPressed, WheelScrolled, KeyReleased, ModifiersChanged,
+        // CursorEntered, Moved, Focused, Unfocused, Touch — prevents infinite redraw storms!
+        _ => None,
+    }
+}
 use store::{
     curated_flathub_catalog, detect_flatpak_status, ensure_flathub_remote, install_flatpak_app,
     launch_flatpak_app, list_installed_flatpaks, merge_catalog, search_flathub_live,
@@ -63,8 +159,8 @@ use updater::{
     GITHUB_RELEASES_URL, GITHUB_REPO_URL,
 };
 use wallpaper::{
-    render_ovi_aurora_handle, smootherstep, CustomWallpaperOverlayCanvas, LiveWallpaper,
-    LiveWallpaperCanvas, WallpaperFit,
+    render_ovi_aurora_handle, render_ovi_aurora_prescaled_handle, smootherstep,
+    CustomWallpaperOverlayCanvas, LiveWallpaper, LiveWallpaperCanvas, WallpaperFit,
 };
 use wireless::{
     connect_bluetooth_device, connect_wifi_network, disconnect_bluetooth_device, probe_bluetooth,
@@ -532,6 +628,7 @@ struct WinOsShell {
     lock_shake: f32,
     /// Cached rendered OVI Aurora frame & Settings preview thumbnail
     ovi_frame_handle: image::Handle,
+    ovi_is_prescaled: bool,
     ovi_preview_handle: image::Handle,
     /// User-selected custom image wallpaper state + built-in WiLi OS file browser
     custom_wallpaper_handle: Option<image::Handle>,
@@ -1040,18 +1137,39 @@ impl WinOsShell {
             .display_address();
         let initial_term_cwd = sysroot.drive_c().to_path_buf();
 
+        let init_viewport = if std::env::var("WINOS_DESKTOP_SESSION").as_deref() == Ok("1") {
+            (1280.0_f32, 800.0_f32)
+        } else {
+            (1360.0_f32, 820.0_f32)
+        };
         let init_lock_progress = init_lock_progress_override.unwrap_or(if locked { 1.0 } else { 0.0 });
         let init_ovi_energy = 0.85 + 0.15 * init_lock_progress;
-        let ovi_frame_handle = render_ovi_aurora_handle(
-            360,
-            225,
-            init_wallpaper_time,
-            0.0,
-            init_lock_progress,
-            init_ovi_burst,
-            init_ovi_energy,
-            dark_mode,
-        );
+        let prescale_init = gpu_accel.shell_software_renderer && !sys_settings.live_wallpaper;
+        let ovi_frame_handle = if prescale_init {
+            render_ovi_aurora_prescaled_handle(
+                360,
+                225,
+                init_viewport.0 as u32,
+                init_viewport.1 as u32,
+                init_wallpaper_time,
+                0.0,
+                init_lock_progress,
+                init_ovi_burst,
+                init_ovi_energy,
+                dark_mode,
+            )
+        } else {
+            render_ovi_aurora_handle(
+                360,
+                225,
+                init_wallpaper_time,
+                0.0,
+                init_lock_progress,
+                init_ovi_burst,
+                init_ovi_energy,
+                dark_mode,
+            )
+        };
         let ovi_preview_handle = render_ovi_aurora_handle(
             320,
             94,
@@ -1136,6 +1254,7 @@ impl WinOsShell {
             ovi_burst: init_ovi_burst,
             lock_shake: 0.0,
             ovi_frame_handle,
+            ovi_is_prescaled: prescale_init,
             ovi_preview_handle,
             custom_wallpaper_handle,
             custom_wallpaper_input,
@@ -1164,11 +1283,7 @@ impl WinOsShell {
             dragging_window: None,
             resizing_window: None,
             last_frame: None,
-            viewport: if std::env::var("WINOS_DESKTOP_SESSION").as_deref() == Ok("1") {
-                (1280.0, 800.0)
-            } else {
-                (1360.0, 820.0)
-            },
+            viewport: init_viewport,
             cursor_in_window: false,
             dock_scales: [init_dock_size; 9],
             overlay_anim: if control_center_open { 1.0 } else { 0.0 },
@@ -1251,6 +1366,7 @@ impl WinOsShell {
             capture_out,
             capture_requested: false,
         };
+        shell.sync_event_filter();
 
         (shell, Task::none())
     }
@@ -1280,17 +1396,42 @@ impl WinOsShell {
     }
 
     fn refresh_ovi_frame(&mut self) {
+        let animating = self.needs_high_fps_frames() || self.should_animate_live_wallpaper();
         let energy = 0.85 + 0.15 * self.lock_progress + 0.25 * (if self.ovi_burst > 0.001 { 1.0 - self.ovi_burst } else { 0.0 });
-        self.ovi_frame_handle = render_ovi_aurora_handle(
-            360,
-            225,
-            self.wallpaper_time,
-            self.wallpaper_phase,
-            self.lock_progress,
-            self.ovi_burst,
-            energy,
-            self.dark_mode,
-        );
+        if self.gpu_accel.shell_software_renderer && !animating {
+            // Pre-scale static OVI Aurora once to exact viewport resolution so `tiny-skia`
+            // performs 1:1 zero-resample SIMD blits during window dragging & dock hovers!
+            self.ovi_frame_handle = render_ovi_aurora_prescaled_handle(
+                360,
+                225,
+                self.viewport.0.round().max(320.0) as u32,
+                self.viewport.1.round().max(240.0) as u32,
+                self.wallpaper_time,
+                self.wallpaper_phase,
+                self.lock_progress,
+                self.ovi_burst,
+                energy,
+                self.dark_mode,
+            );
+            self.ovi_is_prescaled = true;
+        } else {
+            let (w, h) = if self.gpu_accel.shell_software_renderer {
+                (240, 150)
+            } else {
+                (360, 225)
+            };
+            self.ovi_frame_handle = render_ovi_aurora_handle(
+                w,
+                h,
+                self.wallpaper_time,
+                self.wallpaper_phase,
+                self.lock_progress,
+                self.ovi_burst,
+                energy,
+                self.dark_mode,
+            );
+            self.ovi_is_prescaled = false;
+        }
     }
 
     fn refresh_ovi_preview(&mut self) {
@@ -1486,13 +1627,18 @@ impl WinOsShell {
             Duration::from_secs(2)
         };
         subs.push(time::every(interval).map(|_| Message::Tick));
-        subs.push(event::listen().map(Message::GlobalEvent));
+        subs.push(event::listen_with(filter_global_event));
         if self.needs_high_fps_frames() {
-            // 60 FPS silky transitions (lock/unlock morph, OVI burst, dock auto-hide & wave, popovers)
+            // Smooth VSync-paced transitions (lock/unlock morph, dock auto-hide & wave, popovers)
             subs.push(window::frames().map(Message::AnimFrame));
         } else if self.should_animate_live_wallpaper() {
-            // ~30 FPS ambient live wallpaper playback (auto-pauses when covered by a window)
-            subs.push(time::every(Duration::from_millis(33)).map(Message::AnimFrame));
+            // Ambient live wallpaper playback (~18 FPS on CPU tiny-skia, ~30 FPS on GPU)
+            let period_ms = if self.gpu_accel.shell_software_renderer {
+                55
+            } else {
+                33
+            };
+            subs.push(time::every(Duration::from_millis(period_ms)).map(Message::AnimFrame));
         }
         Subscription::batch(subs)
     }
@@ -1591,10 +1737,12 @@ impl WinOsShell {
             if !self.sys_settings.has_password()
                 && matches!(key, Key::Named(Named::Enter) | Key::Named(Named::Space))
             {
+                let use_shader_burst =
+                    self.sys_settings.live_wallpaper || !self.gpu_accel.shell_software_renderer;
                 self.locked = false;
                 self.lock_error = None;
-                self.unlock_pulse = 0.01;
-                self.ovi_burst = 0.01;
+                self.unlock_pulse = if use_shader_burst { 0.01 } else { 0.0 };
+                self.ovi_burst = if use_shader_burst { 0.01 } else { 0.0 };
                 self.last_frame = None;
             }
             return Task::none();
@@ -1697,7 +1845,43 @@ impl WinOsShell {
     fn update(&mut self, message: Message) -> Task<Message> {
         let task = self.update_inner(message);
         self.sync_cursor_busy_state();
+        self.sync_event_filter();
         task
+    }
+
+    fn sync_event_filter(&self) {
+        SHELL_EVENT_FILTER.dragging_or_resizing.store(
+            self.dragging_window.is_some() || self.resizing_window.is_some(),
+            Ordering::Relaxed,
+        );
+        SHELL_EVENT_FILTER
+            .dock_mag_enabled
+            .store(self.sys_settings.dock_magnification, Ordering::Relaxed);
+        SHELL_EVENT_FILTER.dock_auto_hide.store(
+            self.sys_settings.dock_hide_mode != DockHideMode::AlwaysVisible,
+            Ordering::Relaxed,
+        );
+        SHELL_EVENT_FILTER.topbar_auto_hide.store(
+            self.sys_settings.topbar_mode == TopbarMode::AutoHide,
+            Ordering::Relaxed,
+        );
+        let pos_code = match self.sys_settings.dock_position {
+            DockPosition::Bottom => 0,
+            DockPosition::Left => 1,
+            DockPosition::Right => 2,
+        };
+        SHELL_EVENT_FILTER
+            .dock_pos
+            .store(pos_code, Ordering::Relaxed);
+        SHELL_EVENT_FILTER
+            .locked
+            .store(self.locked, Ordering::Relaxed);
+        SHELL_EVENT_FILTER
+            .viewport_w
+            .store(self.viewport.0.max(320.0) as u32, Ordering::Relaxed);
+        SHELL_EVENT_FILTER
+            .viewport_h
+            .store(self.viewport.1.max(240.0) as u32, Ordering::Relaxed);
     }
 
     /// Synchronizes `$XDG_RUNTIME_DIR/winos-busy.d/shell-task` with active background
@@ -1765,7 +1949,7 @@ impl WinOsShell {
             Message::AnimFrame(now) => {
                 let dt = self
                     .last_frame
-                    .map(|prev| now.duration_since(prev).as_secs_f32().clamp(0.004, 0.05))
+                    .map(|prev| now.duration_since(prev).as_secs_f32().clamp(0.004, 0.10))
                     .unwrap_or(0.016);
                 self.last_frame = Some(now);
 
@@ -1781,27 +1965,49 @@ impl WinOsShell {
                     ovi_dirty = true;
                 }
 
-                // Smooth Lock <-> Desktop morph progression (0.62s lock, 0.68s unlock) + OVI burst
+                // Smooth Lock <-> Desktop morph progression (crisp on CPU tiny-skia, cinematic on GPU)
                 if !self.freeze_morph_preview {
                     let prev_lp = self.lock_progress;
-                    if self.locked {
-                        self.lock_progress = (self.lock_progress + dt / 0.62).min(1.0);
+                    let (lock_dur, unlock_dur) = if self.gpu_accel.shell_software_renderer {
+                        (0.30_f32, 0.32_f32)
                     } else {
-                        self.lock_progress = (self.lock_progress - dt / 0.68).max(0.0);
+                        (0.62_f32, 0.68_f32)
+                    };
+                    if self.locked {
+                        self.lock_progress = (self.lock_progress + dt / lock_dur).min(1.0);
+                    } else {
+                        self.lock_progress = (self.lock_progress - dt / unlock_dur).max(0.0);
                     }
                     if (self.lock_progress - prev_lp).abs() > 0.0001 {
-                        // Monotonic OVI-Shell phase surge during lock/unlock transition
-                        self.wallpaper_phase += dt * 1.15;
-                        ovi_dirty = true;
+                        // Only re-evaluate full pixel shader during lock/unlock when live wallpaper
+                        // is enabled or GPU-accelerated (keeps CPU unlock instant & silky-smooth!)
+                        if self.sys_settings.live_wallpaper || !self.gpu_accel.shell_software_renderer
+                        {
+                            self.wallpaper_phase += dt * 1.15;
+                            ovi_dirty = true;
+                        } else if self.lock_progress <= 0.001 || self.lock_progress >= 0.999 {
+                            // Snap final crisp static frame once transition settles
+                            ovi_dirty = true;
+                        }
                     }
                     if self.unlock_pulse > 0.0 {
-                        self.unlock_pulse += dt / 0.78;
+                        let pulse_dur = if self.gpu_accel.shell_software_renderer {
+                            0.36_f32
+                        } else {
+                            0.78_f32
+                        };
+                        self.unlock_pulse += dt / pulse_dur;
                         if self.unlock_pulse >= 1.0 {
                             self.unlock_pulse = 0.0;
                         }
                     }
                     if self.ovi_burst > 0.0 {
-                        self.ovi_burst += dt / 0.85;
+                        let burst_dur = if self.gpu_accel.shell_software_renderer {
+                            0.42_f32
+                        } else {
+                            0.85_f32
+                        };
+                        self.ovi_burst += dt / burst_dur;
                         self.wallpaper_phase += dt * 0.75;
                         ovi_dirty = true;
                         if self.ovi_burst >= 1.0 {
@@ -1866,7 +2072,17 @@ impl WinOsShell {
             Message::GlobalEvent(ev) => match ev {
                 Event::Window(window::Event::Resized(size)) => {
                     if size.width > 100.0 && size.height > 100.0 {
+                        let changed = (self.viewport.0 - size.width).abs() > 1.0
+                            || (self.viewport.1 - size.height).abs() > 1.0;
                         self.viewport = (size.width, size.height);
+                        if changed
+                            && self.gpu_accel.shell_software_renderer
+                            && !self.sys_settings.live_wallpaper
+                            && self.sys_settings.wallpaper == LiveWallpaper::OviAurora
+                            && self.custom_wallpaper_handle.is_none()
+                        {
+                            self.refresh_ovi_frame();
+                        }
                     }
                 }
                 Event::Mouse(mouse::Event::CursorLeft) => {
@@ -1894,18 +2110,22 @@ impl WinOsShell {
                         }
                     }
                     if let Some((kind, grab_offset)) = self.dragging_window {
+                        let max_x = (self.viewport.0 - 240.0).max(320.0);
+                        let max_y = (self.viewport.1 - 180.0).max(240.0);
                         if let Some(win) = self.windows.iter_mut().find(|w| w.kind == kind) {
                             win.snap = SnapMode::Floating;
-                            win.x = (position.x - grab_offset.x).clamp(6.0, 960.0);
-                            win.y = (position.y - grab_offset.y).clamp(4.0, 560.0);
+                            win.x = (position.x - grab_offset.x).clamp(6.0, max_x);
+                            win.y = (position.y - grab_offset.y).clamp(4.0, max_y);
                         }
                     } else if let Some((kind, start_pt, (orig_w, orig_h))) = self.resizing_window {
+                        let max_w = (self.viewport.0 - 24.0).max(640.0);
+                        let max_h = (self.viewport.1 - 110.0).max(400.0);
                         if let Some(win) = self.windows.iter_mut().find(|w| w.kind == kind) {
                             win.snap = SnapMode::Floating;
                             let dx = position.x - start_pt.x;
                             let dy = position.y - start_pt.y;
-                            win.width = (orig_w + dx).clamp(520.0, 1320.0);
-                            win.height = (orig_h + dy).clamp(320.0, 700.0);
+                            win.width = (orig_w + dx).clamp(520.0, max_w);
+                            win.height = (orig_h + dy).clamp(320.0, max_h);
                         }
                     }
                 }
@@ -1923,9 +2143,11 @@ impl WinOsShell {
                 self.context_menu = None;
             }
             Message::LockScreen => {
+                let use_shader_burst =
+                    self.sys_settings.live_wallpaper || !self.gpu_accel.shell_software_renderer;
                 self.locked = true;
                 self.unlock_pulse = 0.0;
-                self.ovi_burst = 0.01;
+                self.ovi_burst = if use_shader_burst { 0.01 } else { 0.0 };
                 self.lock_shake = 0.0;
                 self.last_frame = None;
                 self.lock_password_input.clear();
@@ -1940,11 +2162,13 @@ impl WinOsShell {
                 self.lock_error = None;
             }
             Message::UnlockScreen => {
+                let use_shader_burst =
+                    self.sys_settings.live_wallpaper || !self.gpu_accel.shell_software_renderer;
                 if self.sys_settings.has_password() {
                     if verify_password(&self.lock_password_input, &self.sys_settings.password_hash) {
                         self.locked = false;
-                        self.unlock_pulse = 0.01;
-                        self.ovi_burst = 0.01;
+                        self.unlock_pulse = if use_shader_burst { 0.01 } else { 0.0 };
+                        self.ovi_burst = if use_shader_burst { 0.01 } else { 0.0 };
                         self.lock_shake = 0.0;
                         self.last_frame = None;
                         self.lock_password_input.clear();
@@ -1957,8 +2181,8 @@ impl WinOsShell {
                     }
                 } else {
                     self.locked = false;
-                    self.unlock_pulse = 0.01;
-                    self.ovi_burst = 0.01;
+                    self.unlock_pulse = if use_shader_burst { 0.01 } else { 0.0 };
+                    self.ovi_burst = if use_shader_burst { 0.01 } else { 0.0 };
                     self.lock_shake = 0.0;
                     self.last_frame = None;
                     self.lock_error = None;
@@ -2564,7 +2788,13 @@ impl WinOsShell {
             }
             Message::SettingsToggleLiveWallpaper => {
                 self.sys_settings.live_wallpaper = !self.sys_settings.live_wallpaper;
+                self.sys_settings.live_wallpaper_explicit = true;
                 self.last_frame = None;
+                if self.sys_settings.wallpaper == LiveWallpaper::OviAurora
+                    && self.custom_wallpaper_handle.is_none()
+                {
+                    self.refresh_ovi_frame();
+                }
                 self.persist_settings();
             }
             Message::SettingsCustomWallpaperPathChanged(val) => {
@@ -3653,8 +3883,16 @@ impl WinOsShell {
                 image(self.ovi_frame_handle.clone())
                     .width(Length::Fill)
                     .height(Length::Fill)
-                    .content_fit(ContentFit::Cover)
-                    .filter_method(image::FilterMethod::Linear)
+                    .content_fit(if self.ovi_is_prescaled {
+                        ContentFit::Fill
+                    } else {
+                        ContentFit::Cover
+                    })
+                    .filter_method(if self.ovi_is_prescaled {
+                        image::FilterMethod::Nearest
+                    } else {
+                        image::FilterMethod::Linear
+                    })
                     .into()
             } else {
                 LiveWallpaperCanvas {
@@ -4070,6 +4308,7 @@ impl WinOsShell {
 
             let clickable = mouse_area(content).on_press(Message::FocusWindow(win.kind));
 
+            let half_pad = (self.viewport.0 * 0.5 + 6.0).max(320.0);
             let positioned: Element<'_, Message> = match win.snap {
                 SnapMode::Maximized => container(clickable)
                     .width(Length::Fill)
@@ -4082,7 +4321,7 @@ impl WinOsShell {
                     .padding(Padding {
                         top: 10.0,
                         left: 12.0,
-                        right: 686.0,
+                        right: half_pad,
                         bottom: 8.0,
                     })
                     .into(),
@@ -4091,7 +4330,7 @@ impl WinOsShell {
                     .height(Length::Fill)
                     .padding(Padding {
                         top: 10.0,
-                        left: 686.0,
+                        left: half_pad,
                         right: 12.0,
                         bottom: 8.0,
                     })

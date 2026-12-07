@@ -644,14 +644,157 @@ impl DisplaySurface {
         show_cursor: bool,
         cursor_renderer: &CursorRenderer,
     ) {
+        self.composite_frame_damaged(windows, None, cursor, show_cursor, cursor_renderer);
+    }
+
+    /// High-speed damage-aware compositor: when `damage_rects` is `Some` and covers only part
+    /// of the screen (e.g. button hover, typing, clock tick, dock wave), only those tight
+    /// rectangles (plus old/new cursor bounds) are blitted into `backbuffer`, `scene_cache`,
+    /// PCIe VRAM `scanout`, and `DRM_IOCTL_MODE_DIRTYFB`!
+    pub fn composite_frame_damaged(
+        &mut self,
+        windows: &[BlitWindow<'_>],
+        damage_rects: Option<&[(i32, i32, i32, i32)]>,
+        cursor: (i32, i32),
+        show_cursor: bool,
+        cursor_renderer: &CursorRenderer,
+    ) {
         let sw = self.width as i32;
         let sh = self.height as i32;
+
+        // Normalize & clamp damage rects; fall back to full-frame when empty or >= 65% screen area
+        let mut clamped: Vec<(i32, i32, i32, i32)> = Vec::new();
+        let mut use_partial = false;
+        if let Some(rects) = damage_rects {
+            if !rects.is_empty() {
+                let mut total_area: u64 = 0;
+                for &(rx0, ry0, rx1, ry1) in rects {
+                    let x0 = rx0.clamp(0, sw);
+                    let y0 = ry0.clamp(0, sh);
+                    let x1 = rx1.clamp(0, sw);
+                    let y1 = ry1.clamp(0, sh);
+                    if x1 > x0 && y1 > y0 {
+                        total_area += (x1 - x0) as u64 * (y1 - y0) as u64;
+                        clamped.push((x0, y0, x1, y1));
+                    }
+                }
+                let screen_area = (sw.max(1) as u64) * (sh.max(1) as u64);
+                // If too many tiny rects, merge into bounding box so clip overhead stays tiny
+                if clamped.len() > 8 {
+                    let mut ux0 = sw;
+                    let mut uy0 = sh;
+                    let mut ux1 = 0;
+                    let mut uy1 = 0;
+                    for &(x0, y0, x1, y1) in &clamped {
+                        ux0 = ux0.min(x0);
+                        uy0 = uy0.min(y0);
+                        ux1 = ux1.max(x1);
+                        uy1 = uy1.max(y1);
+                    }
+                    clamped.clear();
+                    if ux1 > ux0 && uy1 > uy0 {
+                        total_area = (ux1 - ux0) as u64 * (uy1 - uy0) as u64;
+                        clamped.push((ux0, uy0, ux1, uy1));
+                    }
+                }
+                if !clamped.is_empty() && total_area * 100 < screen_area * 65 {
+                    use_partial = true;
+                }
+            }
+        }
 
         // Fast-path: skip copying 8-16 MB wallpaper when a fullscreen opaque window covers (0,0,sw,sh)
         let covered = windows
             .first()
             .map(|w| w.opaque && w.x <= 0 && w.y <= 0 && w.x + w.width >= sw && w.y + w.height >= sh)
             .unwrap_or(false);
+
+        if use_partial {
+            let stride = self.width as usize;
+            let mut drm_clips: Vec<DrmClipRect> = Vec::with_capacity(clamped.len() + 2);
+
+            // 1. Restore previous cursor patch from scene_cache so stale cursor pixels vanish
+            let prev_cursor = self.last_cursor_rect;
+            if let Some((ox0, oy0, ox1, oy1)) = prev_cursor {
+                if ox1 > ox0 && oy1 > oy0 {
+                    for y in oy0 as usize..oy1 as usize {
+                        let s = y * stride + ox0 as usize;
+                        let e = y * stride + ox1 as usize;
+                        self.backbuffer[s..e].copy_from_slice(&self.scene_cache[s..e]);
+                    }
+                }
+            }
+
+            // 2. Re-composite ONLY the damaged rectangles into backbuffer & scene_cache
+            for &(rx0, ry0, rx1, ry1) in &clamped {
+                if !covered {
+                    for y in ry0 as usize..ry1 as usize {
+                        let s = y * stride + rx0 as usize;
+                        let e = y * stride + rx1 as usize;
+                        self.backbuffer[s..e].copy_from_slice(&self.wallpaper[s..e]);
+                    }
+                }
+                for win in windows {
+                    self.blit_window_clipped(win, (rx0, ry0, rx1, ry1));
+                }
+                for y in ry0 as usize..ry1 as usize {
+                    let s = y * stride + rx0 as usize;
+                    let e = y * stride + rx1 as usize;
+                    self.scene_cache[s..e].copy_from_slice(&self.backbuffer[s..e]);
+                }
+            }
+
+            // 3. Blit cursor on top of backbuffer
+            if show_cursor {
+                cursor_renderer.blit_into(&mut self.backbuffer, sw, sh, cursor.0, cursor.1);
+                let (x0, y0, x1, y1) = cursor_renderer.bounds_at(cursor.0, cursor.1);
+                self.last_cursor_rect = Some((
+                    x0.clamp(0, sw),
+                    y0.clamp(0, sh),
+                    x1.clamp(0, sw),
+                    y1.clamp(0, sh),
+                ));
+            } else {
+                self.last_cursor_rect = None;
+            }
+
+            // 4. Flush ONLY damaged rects + old/new cursor rects to VRAM
+            for &(rx0, ry0, rx1, ry1) in &clamped {
+                self.present_rect_no_dirty(rx0 as u32, ry0 as u32, rx1 as u32, ry1 as u32);
+                drm_clips.push(DrmClipRect {
+                    x1: rx0 as u16,
+                    y1: ry0 as u16,
+                    x2: rx1 as u16,
+                    y2: ry1 as u16,
+                });
+            }
+            if let Some((ox0, oy0, ox1, oy1)) = prev_cursor {
+                if ox1 > ox0 && oy1 > oy0 {
+                    self.present_rect_no_dirty(ox0 as u32, oy0 as u32, ox1 as u32, oy1 as u32);
+                    drm_clips.push(DrmClipRect {
+                        x1: ox0 as u16,
+                        y1: oy0 as u16,
+                        x2: ox1 as u16,
+                        y2: oy1 as u16,
+                    });
+                }
+            }
+            if let Some((nx0, ny0, nx1, ny1)) = self.last_cursor_rect {
+                if nx1 > nx0 && ny1 > ny0 {
+                    self.present_rect_no_dirty(nx0 as u32, ny0 as u32, nx1 as u32, ny1 as u32);
+                    drm_clips.push(DrmClipRect {
+                        x1: nx0 as u16,
+                        y1: ny0 as u16,
+                        x2: nx1 as u16,
+                        y2: ny1 as u16,
+                    });
+                }
+            }
+            self.flush_drm_clips(&drm_clips);
+            return;
+        }
+
+        // Full-screen composite path
         if !covered {
             self.backbuffer.copy_from_slice(&self.wallpaper);
         }
@@ -661,7 +804,7 @@ impl DisplaySurface {
             {
                 self.draw_soft_shadow(win.x, win.y, win.width, win.height);
             }
-            self.blit_window(win);
+            self.blit_window_clipped(win, (0, 0, sw, sh));
         }
 
         // Snapshot cursor-free scene so mouse movement & droplet animation only touch tiny dirty rects!
@@ -681,6 +824,30 @@ impl DisplaySurface {
         }
 
         self.present();
+    }
+
+    fn flush_drm_clips(&self, clips: &[DrmClipRect]) {
+        if clips.is_empty() {
+            return;
+        }
+        if let Some(ref scan) = self.scanout {
+            if scan.is_drm {
+                let mut dirty = DrmModeFbDirtyCmd {
+                    fb_id: scan.drm_fb_id,
+                    flags: 0,
+                    color: 0,
+                    num_clips: clips.len() as u32,
+                    clips_ptr: clips.as_ptr() as u64,
+                };
+                unsafe {
+                    libc::ioctl(
+                        scan._file.as_raw_fd(),
+                        DRM_IOCTL_MODE_DIRTYFB as _,
+                        &mut dirty,
+                    );
+                }
+            }
+        }
     }
 
     /// Ultra-fast cursor-only update: restores the previous cursor/droplet patch from
@@ -816,23 +983,23 @@ impl DisplaySurface {
         }
     }
 
-    fn blit_window(&mut self, win: &BlitWindow<'_>) {
+    fn blit_window_clipped(&mut self, win: &BlitWindow<'_>, clip: (i32, i32, i32, i32)) {
         if win.width <= 0 || win.height <= 0 {
             return;
         }
-        let sw = self.width as i32;
-        let sh = self.height as i32;
+        let (cx0, cy0, cx1, cy1) = clip;
+        let dst_x0 = win.x.max(cx0).max(0);
+        let dst_y0 = win.y.max(cy0).max(0);
+        let dst_x1 = (win.x + win.width).min(cx1).min(self.width as i32);
+        let dst_y1 = (win.y + win.height).min(cy1).min(self.height as i32);
 
-        let src_x0 = (-win.x).max(0);
-        let src_y0 = (-win.y).max(0);
-        let dst_x0 = win.x.max(0);
-        let dst_y0 = win.y.max(0);
-        let copy_w = (win.width - src_x0).min(sw - dst_x0);
-        let copy_h = (win.height - src_y0).min(sh - dst_y0);
-
+        let copy_w = dst_x1 - dst_x0;
+        let copy_h = dst_y1 - dst_y0;
         if copy_w <= 0 || copy_h <= 0 {
             return;
         }
+        let src_x0 = dst_x0 - win.x;
+        let src_y0 = dst_y0 - win.y;
 
         let stride = win.width as usize;
         let dst_stride = self.width as usize;
@@ -883,18 +1050,30 @@ impl DisplaySurface {
             return;
         };
         let row_bytes = (self.width as usize) * 4;
-        for y in 0..self.height as usize {
-            let src_start = y * (self.width as usize);
-            let dst_off = y * scan.stride_bytes;
-            if dst_off + row_bytes > scan.map_len {
-                break;
-            }
+        let total_bytes = row_bytes * (self.height as usize);
+        if scan.stride_bytes == row_bytes && total_bytes <= scan.map_len {
+            // Single contiguous streaming memcpy into Write-Combining VRAM
             unsafe {
                 ptr::copy_nonoverlapping(
-                    self.backbuffer.as_ptr().add(src_start) as *const u8,
-                    scan.ptr.add(dst_off),
-                    row_bytes,
+                    self.backbuffer.as_ptr() as *const u8,
+                    scan.ptr,
+                    total_bytes,
                 );
+            }
+        } else {
+            for y in 0..self.height as usize {
+                let src_start = y * (self.width as usize);
+                let dst_off = y * scan.stride_bytes;
+                if dst_off + row_bytes > scan.map_len {
+                    break;
+                }
+                unsafe {
+                    ptr::copy_nonoverlapping(
+                        self.backbuffer.as_ptr().add(src_start) as *const u8,
+                        scan.ptr.add(dst_off),
+                        row_bytes,
+                    );
+                }
             }
         }
 
@@ -1004,5 +1183,45 @@ mod tests {
         assert_eq!(size_of::<DrmModeFbCmd>(), 28);
         assert_eq!(size_of::<DrmModeFbDirtyCmd>(), 24);
         assert_eq!(size_of::<DrmModeModeInfo>(), 68);
+    }
+
+    #[test]
+    fn partial_damage_composite_updates_only_damaged_region() {
+        let mut surf = DisplaySurface::new_memory(64, 64);
+        let cursor = CursorRenderer::new(Path::new("/tmp"));
+        let mut win_px = vec![0xFF11_2233u32; 64 * 64];
+        let win = BlitWindow {
+            x: 0,
+            y: 0,
+            width: 64,
+            height: 64,
+            opaque: true,
+            draw_shadow: false,
+            pixels_argb: &win_px,
+        };
+        surf.composite_frame(&[win], (0, 0), false, &cursor);
+        assert_eq!(surf.pixels()[0], 0xFF11_2233);
+        assert_eq!(surf.pixels()[20 * 64 + 20], 0xFF11_2233);
+
+        // Mutate a small 8x8 patch at (16, 16) and outside at (0, 0),
+        // then commit damage ONLY for (16..24, 16..24).
+        win_px[0] = 0xFFFF_0000;
+        for y in 16..24 {
+            for x in 16..24 {
+                win_px[y * 64 + x] = 0xFF00_FF88;
+            }
+        }
+        let win2 = BlitWindow {
+            x: 0,
+            y: 0,
+            width: 64,
+            height: 64,
+            opaque: true,
+            draw_shadow: false,
+            pixels_argb: &win_px,
+        };
+        surf.composite_frame_damaged(&[win2], Some(&[(16, 16, 24, 24)]), (0, 0), false, &cursor);
+        assert_eq!(surf.pixels()[20 * 64 + 20], 0xFF00_FF88);
+        assert_eq!(surf.pixels()[0], 0xFF11_2233);
     }
 }

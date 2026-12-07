@@ -3,7 +3,7 @@ use std::process::{Child, Command};
 use std::thread;
 use std::time::{Duration, Instant};
 use winos_dwm::display::{DisplayBackendKind, DisplaySurface};
-use winos_dwm::input::EvdevManager;
+use winos_dwm::input::{EvdevManager, InputEvent};
 use winos_dwm::{OutputGeometry, WinOsCompositor};
 
 fn main() {
@@ -12,6 +12,8 @@ fn main() {
         std::env::var("WINOS_WAYLAND_SOCKET").unwrap_or_else(|_| "winos-0".to_string());
     let mut exec_cmd: Option<String> = None;
     let mut headless = false;
+    let mut headless_w: u32 = 1280;
+    let mut headless_h: u32 = 800;
     let mut dump_ppm: Option<PathBuf> = None;
 
     let mut i = 1;
@@ -29,6 +31,18 @@ fn main() {
                 headless = true;
                 i += 1;
             }
+            "--width" if i + 1 < args.len() => {
+                if let Ok(v) = args[i + 1].parse::<u32>() {
+                    headless_w = v.clamp(320, 7680);
+                }
+                i += 2;
+            }
+            "--height" if i + 1 < args.len() => {
+                if let Ok(v) = args[i + 1].parse::<u32>() {
+                    headless_h = v.clamp(240, 4320);
+                }
+                i += 2;
+            }
             "--dump-ppm" if i + 1 < args.len() => {
                 dump_ppm = Some(PathBuf::from(&args[i + 1]));
                 i += 2;
@@ -38,7 +52,7 @@ fn main() {
     }
 
     let mut display_surf = if headless {
-        DisplaySurface::new_memory(1280, 800)
+        DisplaySurface::new_memory(headless_w, headless_h)
     } else {
         DisplaySurface::open_auto(1280, 800)
     };
@@ -112,6 +126,10 @@ fn main() {
     let start = Instant::now();
     let mut last_dump = Instant::now();
     let mut last_input_scan = Instant::now();
+    let frame_period_ms = (1_000_000 / output.refresh_mhz.max(60_000) as u64).clamp(7, 16);
+    let frame_period = Duration::from_millis(frame_period_ms);
+    let mut last_present = Instant::now() - frame_period;
+    let mut last_frame_cb = Instant::now() - frame_period;
 
     loop {
         if let Err(e) = compositor.poll_once() {
@@ -126,30 +144,83 @@ fn main() {
         }
 
         let time_ms = start.elapsed().as_millis() as u32;
-        for ev in evdev.poll_events() {
+        let raw_events = evdev.poll_events();
+        let had_input = !raw_events.is_empty();
+        if had_input {
             let mods = evdev.modifiers_depressed();
-            compositor
-                .state
-                .handle_input_event(ev, evdev.alt_down, evdev.shift_down, mods, time_ms);
+            // Coalesce consecutive 1000 Hz PointerMotion bursts into a single Wayland motion
+            // event while preserving exact ordering around clicks, keys, and scroll ticks!
+            let mut pending_motion: Option<(f64, f64)> = None;
+            for ev in raw_events {
+                match ev {
+                    InputEvent::PointerMotion { x, y } => {
+                        pending_motion = Some((x, y));
+                    }
+                    other => {
+                        if let Some((mx, my)) = pending_motion.take() {
+                            compositor.state.handle_input_event(
+                                InputEvent::PointerMotion { x: mx, y: my },
+                                evdev.alt_down,
+                                evdev.shift_down,
+                                mods,
+                                time_ms,
+                            );
+                        }
+                        compositor.state.handle_input_event(
+                            other,
+                            evdev.alt_down,
+                            evdev.shift_down,
+                            mods,
+                            time_ms,
+                        );
+                    }
+                }
+            }
+            if let Some((mx, my)) = pending_motion {
+                compositor.state.handle_input_event(
+                    InputEvent::PointerMotion { x: mx, y: my },
+                    evdev.alt_down,
+                    evdev.shift_down,
+                    mods,
+                    time_ms,
+                );
+            }
+            let _ = compositor.display.flush_clients();
         }
 
         // Advance liquid metaball cursor busy droplet & spinner physics at 60Hz when active
         compositor.tick_cursor();
 
-        if compositor.state.dirty {
+        // Pace DRM/VRAM scanout & Wayland frame callbacks to the monitor refresh rate
+        // (prevents 250Hz DIRTYFB stalls on AMD/Intel eDP PSR and kills unthrottled spin loops)
+        let present_due = last_present.elapsed() >= frame_period;
+        if compositor.state.dirty && present_due {
             compositor.composite_into(
                 &mut display_surf,
                 (evdev.cursor_x as i32, evdev.cursor_y as i32),
                 true,
             );
+            last_present = Instant::now();
+            compositor.fire_frame_callbacks(time_ms);
+            last_frame_cb = last_present;
             let _ = compositor.display.flush_clients();
-        } else if compositor.state.dirty_cursor {
+        } else if compositor.state.dirty_cursor && present_due {
             compositor.present_cursor_only(
                 &mut display_surf,
                 (evdev.cursor_x as i32, evdev.cursor_y as i32),
                 true,
             );
+            last_present = Instant::now();
             let _ = compositor.display.flush_clients();
+        }
+
+        // Always release queued wl_surface::frame callbacks at monitor cadence even if a
+        // client requested a frame callback without attaching a new buffer.
+        if !compositor.state.pending_frame_callbacks.is_empty()
+            && last_frame_cb.elapsed() >= frame_period
+        {
+            compositor.fire_frame_callbacks(time_ms);
+            last_frame_cb = Instant::now();
         }
 
         if let Some(ref ppm_path) = dump_ppm {

@@ -273,13 +273,20 @@ impl ShmBufferInfo {
         self.format == wl_shm::Format::Xrgb8888 as u32
     }
 
-    /// Reads the client's committed `wl_shm` pixel rows into a contiguous XRGB/ARGB8888 slice.
-    pub fn copy_pixels_argb8888(&self) -> Vec<u32> {
+    /// Copies committed `wl_shm` pixel rows into `dst` (reusing the allocation whenever size
+    /// matches!). When `damage` contains sub-rectangles covering part of the buffer, copies ONLY
+    /// those damaged rectangles and returns `true`; otherwise copies the full surface (`false`).
+    pub fn copy_pixels_into(
+        &self,
+        dst: &mut Vec<u32>,
+        damage: &[(i32, i32, i32, i32)],
+    ) -> bool {
         if self.width <= 0 || self.height <= 0 || self.stride < self.width * 4 {
-            return Vec::new();
+            dst.clear();
+            return false;
         }
         let Ok(guard) = self.pool.lock() else {
-            return Vec::new();
+            return false;
         };
         let bytes = guard.as_slice();
         let base = self.offset.max(0) as usize;
@@ -287,28 +294,92 @@ impl ShmBufferInfo {
         let h = self.height as usize;
         let stride = self.stride as usize;
         let opaque = self.is_opaque();
-        let mut out = vec![0u32; w * h];
+        let needed = w * h;
+
+        let full_copy = dst.len() != needed || damage.is_empty();
+        if dst.len() != needed {
+            dst.resize(needed, 0);
+        }
+
+        if !full_copy {
+            let mut copied_any = false;
+            let wi = self.width;
+            let hi = self.height;
+            for &(dx, dy, dw, dh) in damage {
+                if dw <= 0 || dh <= 0 {
+                    continue;
+                }
+                let x0 = dx.clamp(0, wi);
+                let y0 = dy.clamp(0, hi);
+                let x1 = dx.saturating_add(dw).clamp(0, wi);
+                let y1 = dy.saturating_add(dh).clamp(0, hi);
+                if x1 <= x0 || y1 <= y0 {
+                    continue;
+                }
+                copied_any = true;
+                let rw = (x1 - x0) as usize;
+                let row_bytes = rw * 4;
+                let ux0 = x0 as usize;
+                for y in y0 as usize..y1 as usize {
+                    let row_off = base + y * stride + ux0 * 4;
+                    if row_off + row_bytes > bytes.len() {
+                        break;
+                    }
+                    let d_off = y * w + ux0;
+                    unsafe {
+                        ptr::copy_nonoverlapping(
+                            bytes.as_ptr().add(row_off),
+                            dst.as_mut_ptr().add(d_off) as *mut u8,
+                            row_bytes,
+                        );
+                    }
+                    if opaque {
+                        for px in &mut dst[d_off..d_off + rw] {
+                            *px |= 0xFF00_0000;
+                        }
+                    }
+                }
+            }
+            if copied_any {
+                return true;
+            }
+        }
 
         let row_bytes = w * 4;
-        for y in 0..h {
-            let row_off = base + y * stride;
-            if row_off + row_bytes > bytes.len() {
-                break;
-            }
+        if stride == row_bytes && base + h * row_bytes <= bytes.len() {
             unsafe {
                 ptr::copy_nonoverlapping(
-                    bytes.as_ptr().add(row_off),
-                    out.as_mut_ptr().add(y * w) as *mut u8,
-                    row_bytes,
+                    bytes.as_ptr().add(base),
+                    dst.as_mut_ptr() as *mut u8,
+                    h * row_bytes,
                 );
             }
             if opaque {
-                for px in &mut out[y * w..(y + 1) * w] {
+                for px in dst.iter_mut() {
                     *px |= 0xFF00_0000;
                 }
             }
+        } else {
+            for y in 0..h {
+                let row_off = base + y * stride;
+                if row_off + row_bytes > bytes.len() {
+                    break;
+                }
+                unsafe {
+                    ptr::copy_nonoverlapping(
+                        bytes.as_ptr().add(row_off),
+                        dst.as_mut_ptr().add(y * w) as *mut u8,
+                        row_bytes,
+                    );
+                }
+                if opaque {
+                    for px in &mut dst[y * w..(y + 1) * w] {
+                        *px |= 0xFF00_0000;
+                    }
+                }
+            }
         }
-        out
+        false
     }
 }
 
@@ -318,6 +389,7 @@ pub struct SurfaceState {
     pub attached_buffer: Option<(ShmBufferInfo, WlBuffer)>,
     pub commit_count: u64,
     pub pending_callbacks: Vec<WlCallback>,
+    pub pending_damage: Vec<(i32, i32, i32, i32)>,
 }
 
 pub struct ManagedWindow {
@@ -362,6 +434,9 @@ pub struct CompositorState {
     pub entered_pointers: Vec<WlPointer>,
     pub cursor_pos: (f64, f64),
     pub dirty: bool,
+    pub dirty_full: bool,
+    pub dirty_rects: Vec<(i32, i32, i32, i32)>,
+    pub pending_frame_callbacks: Vec<WlCallback>,
     pub dirty_cursor: bool,
     pub cursor_anim_dirty: bool,
     pub app_window_just_mapped: bool,
@@ -384,6 +459,9 @@ impl CompositorState {
             entered_pointers: Vec::new(),
             cursor_pos: (output.width as f64 * 0.5, output.height as f64 * 0.5),
             dirty: true,
+            dirty_full: true,
+            dirty_rects: Vec::new(),
+            pending_frame_callbacks: Vec::new(),
             dirty_cursor: false,
             cursor_anim_dirty: false,
             app_window_just_mapped: false,
@@ -443,6 +521,7 @@ impl CompositorState {
         win.xdg_toplevel.configure(w, h, states);
         win.xdg_surface.configure(serial);
         self.dirty = true;
+        self.dirty_full = true;
         true
     }
 
@@ -450,6 +529,7 @@ impl CompositorState {
     pub fn switch_workspace(&mut self, workspace: usize) {
         self.current_workspace = workspace.min(2);
         self.dirty = true;
+        self.dirty_full = true;
     }
 
     /// Returns windows on the currently active workspace (plus any DesktopShell backdrop) in Z-order.
@@ -471,6 +551,7 @@ impl CompositorState {
         self.windows.push(win);
         self.set_keyboard_focus(Some(id));
         self.dirty = true;
+        self.dirty_full = true;
         Some(id)
     }
 
@@ -800,7 +881,20 @@ impl WinOsCompositor {
         }
     }
 
-    /// Composites all visible Wayland windows + wallpaper + cursor onto `surface`.
+    /// Fires queued Wayland `wl_surface::frame` callbacks paced to monitor refresh cadence.
+    pub fn fire_frame_callbacks(&mut self, time_ms: u32) {
+        if self.state.pending_frame_callbacks.is_empty() {
+            return;
+        }
+        let cbs = std::mem::take(&mut self.state.pending_frame_callbacks);
+        for cb in cbs {
+            cb.done(time_ms);
+        }
+        let _ = self.display.flush_clients();
+    }
+
+    /// Composites all visible Wayland windows + wallpaper + cursor onto `surface`
+    /// using tight Wayland damage rectangles whenever possible.
     pub fn composite_into(
         &mut self,
         surface: &mut DisplaySurface,
@@ -831,8 +925,15 @@ impl WinOsCompositor {
                 }
             }
         }
-        surface.composite_frame(&blits, cursor, show_cursor, &self.cursor_renderer);
+        let damage_slice = if !self.state.dirty_full && !self.state.dirty_rects.is_empty() {
+            Some(self.state.dirty_rects.as_slice())
+        } else {
+            None
+        };
+        surface.composite_frame_damaged(&blits, damage_slice, cursor, show_cursor, &self.cursor_renderer);
         self.state.dirty = false;
+        self.state.dirty_full = false;
+        self.state.dirty_rects.clear();
         self.state.dirty_cursor = false;
         self.state.cursor_anim_dirty = false;
     }
@@ -926,6 +1027,7 @@ impl Dispatch<WlCompositor, ()> for CompositorState {
                         attached_buffer: None,
                         commit_count: 0,
                         pending_callbacks: Vec::new(),
+                        pending_damage: Vec::new(),
                     },
                 );
             }
@@ -984,6 +1086,24 @@ impl Dispatch<WlSurface, u32> for CompositorState {
                     s.attached_buffer = attached;
                 }
             }
+            wl_surface::Request::Damage {
+                x,
+                y,
+                width,
+                height,
+            }
+            | wl_surface::Request::DamageBuffer {
+                x,
+                y,
+                width,
+                height,
+            } => {
+                if width > 0 && height > 0 {
+                    if let Some(s) = state.surfaces.get_mut(&surface_id) {
+                        s.pending_damage.push((x, y, width, height));
+                    }
+                }
+            }
             wl_surface::Request::Frame { callback } => {
                 let cb = data_init.init(callback, ());
                 if let Some(s) = state.surfaces.get_mut(&surface_id) {
@@ -993,49 +1113,81 @@ impl Dispatch<WlSurface, u32> for CompositorState {
             wl_surface::Request::Commit => {
                 let mut attached = None;
                 let mut cbs = Vec::new();
+                let mut damage = Vec::new();
                 if let Some(s) = state.surfaces.get_mut(&surface_id) {
                     s.commit_count += 1;
                     attached = s.attached_buffer.take();
                     std::mem::swap(&mut cbs, &mut s.pending_callbacks);
+                    std::mem::swap(&mut damage, &mut s.pending_damage);
                 }
                 if let Some((buf, wl_buf)) = attached {
-                    let pixels = buf.copy_pixels_argb8888();
-                    // Immediately release client buffer after copying into compositor cache
-                    wl_buf.release();
+                    let mut first_commit = false;
+                    let mut mapped_win_id = None;
+                    let mut mapped_is_app = false;
                     if let Some(win) = state
                         .windows
                         .iter_mut()
                         .find(|w| w.surface_id == surface_id)
                     {
-                        let first_commit = win.committed_buffer.is_none();
+                        first_commit = win.committed_buffer.is_none();
+                        let size_changed =
+                            win.width != buf.width || win.height != buf.height || first_commit;
+                        let used_partial = if size_changed {
+                            buf.copy_pixels_into(&mut win.committed_pixels, &[])
+                        } else {
+                            buf.copy_pixels_into(&mut win.committed_pixels, &damage)
+                        };
                         win.width = buf.width;
                         win.height = buf.height;
+                        let wx = win.x;
+                        let wy = win.y;
+                        let ww = win.width;
+                        let wh = win.height;
                         win.committed_buffer = Some(buf);
-                        win.committed_pixels = pixels;
                         state.dirty = true;
+                        if size_changed || !used_partial {
+                            state.dirty_full = true;
+                        } else {
+                            for &(dx, dy, dw, dh) in &damage {
+                                let x0 = dx.clamp(0, ww);
+                                let y0 = dy.clamp(0, wh);
+                                let x1 = dx.saturating_add(dw).clamp(0, ww);
+                                let y1 = dy.saturating_add(dh).clamp(0, wh);
+                                if x1 > x0 && y1 > y0 {
+                                    state.dirty_rects.push((wx + x0, wy + y0, wx + x1, wy + y1));
+                                }
+                            }
+                        }
                         if first_commit {
-                            let win_id = win.id;
-                            let is_app_window = win.snap != WindowSnap::DesktopShell;
+                            mapped_win_id = Some(win.id);
+                            mapped_is_app = win.snap != WindowSnap::DesktopShell;
                             println!(
                                 "[winos-dwm] Window '{}' mapped & committed ({}x{} at {},{})",
                                 win.title, win.width, win.height, win.x, win.y
                             );
-                            if is_app_window {
-                                state.app_window_just_mapped = true;
-                            }
-                            state.set_keyboard_focus(Some(win_id));
-                            state.update_pointer_focus(0, false);
                         }
                     }
+                    // Immediately release client wl_shm buffer after copying damaged pixels
+                    wl_buf.release();
+                    if first_commit {
+                        if mapped_is_app {
+                            state.app_window_just_mapped = true;
+                        }
+                        if let Some(win_id) = mapped_win_id {
+                            state.set_keyboard_focus(Some(win_id));
+                        }
+                        state.update_pointer_focus(0, false);
+                    }
                 }
-                for cb in cbs {
-                    cb.done(0);
+                if !cbs.is_empty() {
+                    state.pending_frame_callbacks.extend(cbs);
                 }
             }
             wl_surface::Request::Destroy => {
                 state.surfaces.remove(&surface_id);
                 state.windows.retain(|w| w.surface_id != surface_id);
                 state.dirty = true;
+                state.dirty_full = true;
                 state.update_pointer_focus(0, false);
             }
             _ => {}
@@ -1421,6 +1573,7 @@ impl Dispatch<XdgSurface, u32> for CompositorState {
             });
             state.set_keyboard_focus(Some(win_id));
             state.dirty = true;
+            state.dirty_full = true;
         }
     }
 }
@@ -1469,6 +1622,7 @@ impl Dispatch<XdgToplevel, u32> for CompositorState {
                     state.focused_window_id = state.windows.last().map(|w| w.id);
                 }
                 state.dirty = true;
+                state.dirty_full = true;
             }
             _ => {}
         }
