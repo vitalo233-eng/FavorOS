@@ -1433,6 +1433,7 @@ impl OverviewLayer {
             danger,
             separator_before: sep,
             enabled: true,
+            ..Default::default()
         };
         if let Some(name) = key.strip_prefix(app_grid::FOLDER_PREFIX) {
             let _ = name;

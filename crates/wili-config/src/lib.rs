@@ -217,15 +217,73 @@ pub struct Desktop {
     pub greeting: bool,
     pub icons: bool,
     pub workspaces: u32,
-    /// Pushing the pointer into the top-left corner opens the overview.
+    /// Hot corners master switch (each corner's action is in `hot_corners`).
     pub hot_corner: bool,
+    pub hot_corners: HotCorners,
     /// Alt+Tab lists only windows of the current workspace.
     pub switcher_current_workspace: bool,
 }
 
 impl Default for Desktop {
     fn default() -> Self {
-        Self { greeting: true, icons: true, workspaces: 4, hot_corner: true, switcher_current_workspace: false }
+        Self {
+            greeting: true,
+            icons: true,
+            workspaces: 4,
+            hot_corner: true,
+            hot_corners: HotCorners::default(),
+            switcher_current_workspace: false,
+        }
+    }
+}
+
+/// What happens when the pointer is pushed into a screen corner.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum HotAction {
+    #[default]
+    None,
+    Overview,
+    Apps,
+    ShowDesktop,
+    Notifications,
+    QuickSettings,
+    Lock,
+    ScreenOff,
+}
+
+impl HotAction {
+    pub const ALL: [HotAction; 8] = [
+        HotAction::None,
+        HotAction::Overview,
+        HotAction::Apps,
+        HotAction::ShowDesktop,
+        HotAction::Notifications,
+        HotAction::QuickSettings,
+        HotAction::Lock,
+        HotAction::ScreenOff,
+    ];
+    pub fn index(self) -> usize {
+        Self::ALL.iter().position(|a| *a == self).unwrap_or(0)
+    }
+    pub fn from_index(i: usize) -> Self {
+        Self::ALL.get(i).copied().unwrap_or_default()
+    }
+}
+
+/// Actions of the four screen corners (macOS-style hot corners).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HotCorners {
+    pub top_left: HotAction,
+    pub top_right: HotAction,
+    pub bottom_left: HotAction,
+    pub bottom_right: HotAction,
+}
+
+impl Default for HotCorners {
+    fn default() -> Self {
+        Self { top_left: HotAction::Overview, top_right: HotAction::None, bottom_left: HotAction::None, bottom_right: HotAction::None }
     }
 }
 

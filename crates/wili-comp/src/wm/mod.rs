@@ -38,8 +38,8 @@ use crate::{
 
 pub use placement::{clamp_window_to_work_area, place_centered_cascade};
 pub use snap::{
-    cursor_for_resize_edge, detect_resize_edge, detect_snap_zone, snap_rect, unsnap_drag_location,
-    SnapZone, WindowSnapState, RESIZE_BORDER_PX,
+    cursor_for_resize_edge, detect_resize_edge, detect_snap_zone, snap_layouts_geometry, snap_layouts_hit,
+    snap_layouts_wanted, snap_rect, unsnap_drag_location, SnapZone, WindowSnapState, RESIZE_BORDER_PX,
 };
 pub use workspace::WorkspaceManager;
 
@@ -114,6 +114,43 @@ pub struct PendingDockLaunch {
     pub exec_name: String,
     pub origin: Point<f64, Logical>,
     pub launched_at: Duration,
+}
+
+/// Snap layouts panel shown at the top while a window is dragged there.
+#[derive(Debug)]
+pub struct SnapLayoutsState {
+    pub alpha: Spring1D,
+    pub hovered: Option<(usize, SnapZone)>,
+    pub work_area: Rectangle<i32, Logical>,
+    pub ids: Vec<Id>,
+}
+
+impl SnapLayoutsState {
+    pub fn new() -> Self {
+        Self {
+            alpha: Spring1D::settled(0.0, SpringParams::ui()),
+            hovered: None,
+            work_area: Rectangle::from_size((1, 1).into()),
+            ids: (0..32).map(|_| Id::new()).collect(),
+        }
+    }
+
+    pub fn set_visible(&mut self, visible: bool, work_area: Rectangle<i32, Logical>, animate: bool) {
+        if visible {
+            self.work_area = work_area;
+        } else {
+            self.hovered = None;
+        }
+        self.alpha.set_target(if visible { 1.0 } else { 0.0 }, animate);
+    }
+
+    pub fn is_visible(&self) -> bool {
+        self.alpha.value() > 0.005 || self.alpha.target() > 0.5
+    }
+
+    pub fn is_animating(&self) -> bool {
+        !self.alpha.is_settled()
+    }
 }
 
 /// Animated translucent snap-zone preview shown while dragging a window near screen edges.
@@ -264,6 +301,7 @@ pub struct WmState {
     next_closing_id: u64,
     pub active_window_id: Option<u64>,
     pub snap_preview: SnapPreviewState,
+    pub snap_layouts: SnapLayoutsState,
     pub region_select: Option<RegionSelectState>,
     pub cursor_override: Option<CursorIcon>,
     /// Logical height reserved at the top edge by the built-in shell panel (0 when headless).
@@ -310,6 +348,7 @@ impl WmState {
             next_closing_id: 1,
             active_window_id: None,
             snap_preview: SnapPreviewState::new(),
+            snap_layouts: SnapLayoutsState::new(),
             region_select: None,
             cursor_override: None,
             top_panel_height: 0,
@@ -402,6 +441,7 @@ impl WmState {
         self.workspaces.is_animating()
             || !self.closing.is_empty()
             || self.snap_preview.is_animating()
+            || self.snap_layouts.is_animating()
             || self.windows.iter().any(|w| w.anim.is_some())
     }
 
@@ -472,6 +512,7 @@ impl WmState {
         self.workspaces.cancel_animation();
         self.closing.clear();
         self.snap_preview.alpha.snap_to_target();
+        self.snap_layouts.alpha.snap_to_target();
         for win in &mut self.windows {
             win.anim = None;
             win.needs_snapshot = false;
@@ -505,6 +546,9 @@ impl WmState {
             progressed = true;
         }
         if self.snap_preview.advance(dt) {
+            progressed = true;
+        }
+        if self.snap_layouts.alpha.advance(dt) {
             progressed = true;
         }
 
@@ -1548,9 +1592,18 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             let _ = self.wm_focus_window(top_id);
         } else {
             self.wm_set_active_id(None);
+            let desktop_focus = self.builtin_shell.is_enabled()
+                && !self.builtin_shell.is_installer_mode()
+                && !self.is_session_locked()
+                && !self.builtin_shell.is_overview_open()
+                && !self.builtin_shell.is_power_menu_open()
+                && !self.builtin_shell.is_screenshot_ui_open();
+            let target = desktop_focus.then_some(crate::focus::KeyboardFocusTarget::ShellLayer(
+                crate::builtin_shell::ShellLayerId::Desktop,
+            ));
             if let Some(keyboard) = self.seat.get_keyboard() {
                 if !keyboard.is_grabbed() {
-                    keyboard.set_focus(self, None, SCOUNTER.next_serial());
+                    keyboard.set_focus(self, target, SCOUNTER.next_serial());
                 }
             }
             self.schedule_pointer_focus_refresh();

@@ -24,6 +24,11 @@ pub enum SnapZone {
     BottomLeft,
     BottomRight,
     Maximize,
+    LeftThird,
+    CenterThird,
+    RightThird,
+    LeftTwoThirds,
+    RightTwoThirds,
 }
 
 impl SnapZone {
@@ -36,6 +41,11 @@ impl SnapZone {
             SnapZone::BottomLeft => "bottom-left",
             SnapZone::BottomRight => "bottom-right",
             SnapZone::Maximize => "maximize",
+            SnapZone::LeftThird => "left-third",
+            SnapZone::CenterThird => "center-third",
+            SnapZone::RightThird => "right-third",
+            SnapZone::LeftTwoThirds => "left-two-thirds",
+            SnapZone::RightTwoThirds => "right-two-thirds",
         }
     }
 
@@ -48,6 +58,11 @@ impl SnapZone {
             "bottom-left" | "bottomleft" => Some(SnapZone::BottomLeft),
             "bottom-right" | "bottomright" => Some(SnapZone::BottomRight),
             "maximize" | "top" | "full" => Some(SnapZone::Maximize),
+            "left-third" => Some(SnapZone::LeftThird),
+            "center-third" => Some(SnapZone::CenterThird),
+            "right-third" => Some(SnapZone::RightThird),
+            "left-two-thirds" => Some(SnapZone::LeftTwoThirds),
+            "right-two-thirds" => Some(SnapZone::RightTwoThirds),
             _ => None,
         }
     }
@@ -159,7 +174,82 @@ pub fn snap_rect(zone: SnapZone, work_area: Rectangle<i32, Logical>) -> Rectangl
             Rectangle::new((x + left_w, y + top_h).into(), (right_w.max(1), bottom_h.max(1)).into())
         }
         SnapZone::Maximize => Rectangle::new((x, y).into(), (w, h).into()),
+        SnapZone::LeftThird => Rectangle::new((x, y).into(), ((w / 3).max(1), h).into()),
+        SnapZone::CenterThird => Rectangle::new((x + w / 3, y).into(), ((w * 2 / 3 - w / 3).max(1), h).into()),
+        SnapZone::RightThird => Rectangle::new((x + w * 2 / 3, y).into(), ((w - w * 2 / 3).max(1), h).into()),
+        SnapZone::LeftTwoThirds => Rectangle::new((x, y).into(), ((w * 2 / 3).max(1), h).into()),
+        SnapZone::RightTwoThirds => Rectangle::new((x + w / 3, y).into(), ((w - w / 3).max(1), h).into()),
     }
+}
+
+/// Snap layouts offered by the panel that slides down while dragging a window to the top edge
+/// (Windows 11 / Ubuntu style): each group is a mini screen split into zones.
+pub const SNAP_LAYOUT_GROUPS: &[&[SnapZone]] = &[
+    &[SnapZone::Left, SnapZone::Right],
+    &[SnapZone::LeftTwoThirds, SnapZone::RightThird],
+    &[SnapZone::LeftThird, SnapZone::CenterThird, SnapZone::RightThird],
+    &[SnapZone::LeftThird, SnapZone::RightTwoThirds],
+    &[SnapZone::TopLeft, SnapZone::TopRight, SnapZone::BottomLeft, SnapZone::BottomRight],
+    &[SnapZone::Maximize],
+];
+
+pub const LAYOUT_GROUP_W: f64 = 104.0;
+pub const LAYOUT_GROUP_H: f64 = 64.0;
+pub const LAYOUT_PAD: f64 = 10.0;
+pub const LAYOUT_CELL_GAP: f64 = 3.0;
+
+/// Panel rectangle (top-centre of `work_area`) and every cell: (group index, zone, rect).
+pub fn snap_layouts_geometry(
+    work_area: Rectangle<i32, Logical>,
+) -> (Rectangle<f64, Logical>, Vec<(usize, SnapZone, Rectangle<f64, Logical>)>) {
+    let n = SNAP_LAYOUT_GROUPS.len() as f64;
+    let pw = n * LAYOUT_GROUP_W + (n + 1.0) * LAYOUT_PAD;
+    let ph = LAYOUT_GROUP_H + 2.0 * LAYOUT_PAD;
+    let px = work_area.loc.x as f64 + (work_area.size.w as f64 - pw) / 2.0;
+    let py = work_area.loc.y as f64 + 12.0;
+    let panel = Rectangle::new(Point::from((px, py)), Size::from((pw, ph)));
+    let mut cells = Vec::new();
+    for (g, zones) in SNAP_LAYOUT_GROUPS.iter().enumerate() {
+        let gx = px + LAYOUT_PAD + g as f64 * (LAYOUT_GROUP_W + LAYOUT_PAD);
+        let gy = py + LAYOUT_PAD;
+        // Map each zone's rect in a unit screen into the group's mini screen.
+        let unit = Rectangle::<i32, Logical>::new((0, 0).into(), (600, 600).into());
+        for z in zones.iter() {
+            let r = snap_rect(*z, unit);
+            let (fx, fy) = (r.loc.x as f64 / 600.0, r.loc.y as f64 / 600.0);
+            let (fw, fh) = (r.size.w as f64 / 600.0, r.size.h as f64 / 600.0);
+            let g2 = LAYOUT_CELL_GAP / 2.0;
+            let cell = Rectangle::new(
+                Point::from((gx + fx * LAYOUT_GROUP_W + g2, gy + fy * LAYOUT_GROUP_H + g2)),
+                Size::from(((fw * LAYOUT_GROUP_W - LAYOUT_CELL_GAP).max(4.0), (fh * LAYOUT_GROUP_H - LAYOUT_CELL_GAP).max(4.0))),
+            );
+            cells.push((g, *z, cell));
+        }
+    }
+    (panel, cells)
+}
+
+/// True while a dragged window's pointer is in the band that summons the layouts panel
+/// (near the top, around the centre); a visible panel stays while the pointer is over it.
+pub fn snap_layouts_wanted(cursor: Point<f64, Logical>, work_area: Rectangle<i32, Logical>, visible: bool) -> bool {
+    let (panel, _) = snap_layouts_geometry(work_area);
+    let top = work_area.loc.y as f64;
+    let band = if visible { panel.loc.y + panel.size.h + 40.0 } else { top + 70.0 };
+    let margin = if visible { 60.0 } else { 0.0 };
+    cursor.y <= band
+        && cursor.x >= panel.loc.x - margin
+        && cursor.x <= panel.loc.x + panel.size.w + margin
+}
+
+/// Zone of the panel cell under `cursor`.
+pub fn snap_layouts_hit(cursor: Point<f64, Logical>, work_area: Rectangle<i32, Logical>) -> Option<(usize, SnapZone)> {
+    let (_, cells) = snap_layouts_geometry(work_area);
+    cells
+        .into_iter()
+        .find(|(_, _, r)| {
+            cursor.x >= r.loc.x - 1.5 && cursor.x <= r.loc.x + r.size.w + 1.5 && cursor.y >= r.loc.y - 1.5 && cursor.y <= r.loc.y + r.size.h + 1.5
+        })
+        .map(|(g, z, _)| (g, z))
 }
 
 /// Compute the new top-left position when detaching (unsnapping) a maximized or snapped window
@@ -292,6 +382,23 @@ mod tests {
         assert_eq!(br.loc, (tl.loc.x + tl.size.w, tl.loc.y + tl.size.h).into());
 
         assert_eq!(snap_rect(SnapZone::Maximize, work), work);
+    }
+
+    #[test]
+    fn snap_layouts_panel_cells_and_hits() {
+        let work: Rectangle<i32, Logical> = Rectangle::new((0, 32).into(), (1920, 1048).into());
+        let (panel, cells) = snap_layouts_geometry(work);
+        assert!((panel.loc.x + panel.size.w / 2.0 - 960.0).abs() < 0.5, "centred");
+        assert_eq!(cells.len(), 2 + 2 + 3 + 2 + 4 + 1);
+        let (_, z, r) = cells.iter().find(|(g, _, _)| *g == 2).copied().unwrap();
+        assert_eq!(z, SnapZone::LeftThird);
+        let hit = snap_layouts_hit(Point::from((r.loc.x + 2.0, r.loc.y + 2.0)), work);
+        assert_eq!(hit, Some((2, SnapZone::LeftThird)));
+        assert!(snap_layouts_wanted(Point::from((960.0, 60.0)), work, false));
+        assert!(!snap_layouts_wanted(Point::from((100.0, 60.0)), work, false));
+        assert!(!snap_layouts_wanted(Point::from((960.0, 400.0)), work, true));
+        let t = snap_rect(SnapZone::RightTwoThirds, Rectangle::new((0, 0).into(), (1200, 800).into()));
+        assert_eq!((t.loc.x, t.size.w), (400, 800));
     }
 
     #[test]

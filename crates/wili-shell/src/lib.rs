@@ -259,4 +259,54 @@ mod theme_tests {
 
         let _ = std::fs::remove_dir_all(&tmp);
     }
+
+    #[test]
+    fn translations_match_slint_ui() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let ui_dir = root.join("ui");
+        let mut msgids = std::collections::BTreeSet::new();
+        for entry in std::fs::read_dir(&ui_dir).expect("read ui dir").flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("slint") {
+                continue;
+            }
+            let src = std::fs::read_to_string(&path).expect("read slint");
+            let mut rest = src.as_str();
+            while let Some(pos) = rest.find("@tr(\"") {
+                rest = &rest[pos + 5..];
+                if let Some(end) = rest.find('"') {
+                    msgids.insert(rest[..end].to_string());
+                    rest = &rest[end + 1..];
+                } else {
+                    break;
+                }
+            }
+        }
+        assert!(!msgids.is_empty());
+
+        let tsv = std::fs::read_to_string(root.join("po/translations.tsv")).expect("read tsv");
+        let tsv_keys: std::collections::HashSet<&str> = tsv
+            .lines()
+            .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
+            .filter_map(|l| l.split('\t').next())
+            .collect();
+
+        for lang in ["ru", "uk"] {
+            let po = std::fs::read_to_string(
+                root.join(format!("po/{lang}/LC_MESSAGES/wili-shell.po")),
+            )
+            .expect("read po");
+            for id in &msgids {
+                assert!(
+                    tsv_keys.contains(id.as_str()),
+                    "missing `{id}` in po/translations.tsv"
+                );
+                let needle = format!("msgid \"{id}\"");
+                assert!(
+                    po.contains(&needle),
+                    "missing `{id}` in po/{lang}/LC_MESSAGES/wili-shell.po"
+                );
+            }
+        }
+    }
 }

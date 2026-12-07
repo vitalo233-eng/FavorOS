@@ -7283,12 +7283,14 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "wili-config",
+ "wili-fileops",
  "wili-input",
  "wili-record",
  "wili-remote",
  "wili-shell",
  "wili-sys",
  "wili-wallpaper",
+ "winos-sysroot",
  "xcursor",
  "xkbcommon 0.8.0",
 ]
@@ -7303,6 +7305,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "wili-fileops"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "libc",
+ "winos-sysroot",
+]
+
+[[package]]
 name = "wili-files"
 version = "0.1.0"
 dependencies = [
@@ -7311,6 +7322,7 @@ dependencies = [
  "slint",
  "slint-build",
  "wili-config",
+ "wili-fileops",
  "wili-ui",
  "winos-sysroot",
 ]
@@ -7431,8 +7443,10 @@ dependencies = [
  "slint-build",
  "smithay",
  "wili-config",
+ "wili-fileops",
  "wili-install",
  "wili-ui",
+ "winos-sysroot",
 ]
 
 [[package]]

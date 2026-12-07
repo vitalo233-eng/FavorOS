@@ -12,6 +12,8 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 wili-ui.workspace = true
 libc.workspace = true
 wili-config.workspace = true
+wili-fileops.workspace = true
+winos-sysroot.workspace = true
 wili-install = { path = "../wili-install" }
 
 [build-dependencies]

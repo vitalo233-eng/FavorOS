@@ -76,9 +76,22 @@ impl<BackendData: Backend + 'static> PointerGrab<WiliState<BackendData>>
         }
         data.sync_space_stack_order();
 
-        // Update translucent snap-zone preview while dragging near output edges/corners.
-        let zone = detect_snap_zone(event.location, work_area);
+        // Snap layouts panel near the top centre (Windows 11 / Ubuntu): a hovered cell decides
+        // the zone; elsewhere the usual edge/corner zones apply.
         let animate = data.wm.animations_enabled();
+        let panel_wanted = crate::wm::snap_layouts_wanted(event.location, work_area, data.wm.snap_layouts.is_visible());
+        data.wm.snap_layouts.set_visible(panel_wanted, work_area, animate);
+        let layout_hit = if panel_wanted { crate::wm::snap_layouts_hit(event.location, work_area) } else { None };
+        data.wm.snap_layouts.hovered = layout_hit;
+        let over_panel = panel_wanted && {
+            let (p, _) = crate::wm::snap_layouts_geometry(work_area);
+            event.location.x >= p.loc.x && event.location.x <= p.loc.x + p.size.w && event.location.y >= p.loc.y && event.location.y <= p.loc.y + p.size.h
+        };
+        let zone = match layout_hit {
+            Some((_, z)) => Some(z),
+            None if over_panel => None,
+            None => detect_snap_zone(event.location, work_area),
+        };
         data.wm
             .snap_preview
             .set_zone(zone, work_area, animate, Some(self.window.id()));
@@ -107,6 +120,8 @@ impl<BackendData: Backend + 'static> PointerGrab<WiliState<BackendData>>
             let pending_zone = data.wm.snap_preview.zone;
             let animate = data.wm.animations_enabled();
             data.wm.snap_preview.clear(animate);
+            let wa = data.wm.snap_layouts.work_area;
+            data.wm.snap_layouts.set_visible(false, wa, animate);
             data.wm.cursor_override = None;
 
             handle.unset_grab(self, data, event.serial, event.time, false);

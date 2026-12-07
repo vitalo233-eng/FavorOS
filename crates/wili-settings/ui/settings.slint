@@ -1005,6 +1005,9 @@ component NotificationsPage inherits VerticalLayout {
 // ---------------------------------------------------------------------------
 component MultitaskingPage inherits VerticalLayout {
     in-out property <bool> hot-corner;
+    in-out property <[int]> corners: [1, 0, 0, 0];
+    property <[string]> actions: [@tr("Nothing"), @tr("Overview"), @tr("Applications"), @tr("Show desktop"), @tr("Notifications"), @tr("Quick settings"), @tr("Lock screen"), @tr("Turn off screen")];
+    property <[string]> corner-names: [@tr("Top left"), @tr("Top right"), @tr("Bottom left"), @tr("Bottom right")];
     in-out property <bool> switcher-current;
     callback changed();
     spacing: 18px;
@@ -1013,11 +1016,20 @@ component MultitaskingPage inherits VerticalLayout {
         title: @tr("General");
         SwitchRow {
             icon: Icons.grid;
-            title: @tr("Hot corner");
-            subtitle: @tr("Touch the top-left corner with the pointer to open the overview");
+            title: @tr("Hot corners");
+            subtitle: @tr("Push the pointer into a screen corner to run an action");
             checked <=> root.hot-corner;
-            divider: false;
+            divider: root.hot-corner;
             toggled(v) => { root.changed(); }
+        }
+        if root.hot-corner: VerticalLayout {
+            for c[i] in [0, 1, 2, 3]: ComboRow {
+                title: root.corner-names[i];
+                items: root.actions;
+                current: root.corners[i];
+                divider: i < 3;
+                selected(j) => { root.corners[i] = j; root.changed(); }
+            }
         }
     }
     PreferencesGroup {
@@ -2172,6 +2184,7 @@ export component SettingsWindow inherits Window {
     in property <[NotifyAppRow]> notify-apps;
     in property <[DefaultAppRow]> default-apps;
     in-out property <bool> hot-corner: true;
+    in-out property <[int]> hot-corners: [1, 0, 0, 0];
     in-out property <bool> switcher-current;
     callback notify-dnd-toggled(bool);
     callback notify-app-toggled(int, bool);
@@ -2562,6 +2575,7 @@ export component SettingsWindow inherits Window {
                     }
                     if root.section == 17: MultitaskingPage {
                         hot-corner <=> root.hot-corner;
+                        corners <=> root.hot-corners;
                         switcher-current <=> root.switcher-current;
                         changed => { root.changed(); }
                     }

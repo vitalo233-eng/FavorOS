@@ -86,11 +86,18 @@ fn push_default_apps(ui: &SettingsWindow, lang: &str) -> Vec<Vec<String>> {
 
 pub fn load(ui: &SettingsWindow, s: &Settings) {
     ui.set_hot_corner(s.desktop.hot_corner);
+    let c = s.desktop.hot_corners;
+    let v: Vec<i32> = [c.top_left, c.top_right, c.bottom_left, c.bottom_right].iter().map(|a| a.index() as i32).collect();
+    ui.set_hot_corners(ModelRc::new(VecModel::from(v)));
     ui.set_switcher_current(s.desktop.switcher_current_workspace);
 }
 
 pub fn store(ui: &SettingsWindow, s: &mut Settings) {
     s.desktop.hot_corner = ui.get_hot_corner();
+    use slint::Model;
+    let m = ui.get_hot_corners();
+    let at = |i: usize| wili_config::HotAction::from_index(m.row_data(i).unwrap_or(0).max(0) as usize);
+    s.desktop.hot_corners = wili_config::HotCorners { top_left: at(0), top_right: at(1), bottom_left: at(2), bottom_right: at(3) };
     s.desktop.switcher_current_workspace = ui.get_switcher_current();
 }
 

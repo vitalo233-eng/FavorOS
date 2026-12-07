@@ -23,6 +23,7 @@ members = [
     "crates/wili-firewall",
     "crates/wili-store",
     "crates/wili-files",
+    "crates/wili-fileops",
     "crates/wili-monitor",
     "crates/wili-viewer",
     "crates/wili-text",
@@ -50,6 +51,7 @@ wili-input = { path = "crates/wili-input" }
 wili-wallpaper = { path = "crates/wili-wallpaper" }
 wili-sys = { path = "crates/wili-sys" }
 wili-remote = { path = "crates/wili-remote" }
+wili-fileops = { path = "crates/wili-fileops" }
 libc = "0.2"
 clap = { version = "4", features = ["derive"] }
 tempfile = "3"

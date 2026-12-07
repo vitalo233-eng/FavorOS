@@ -996,6 +996,27 @@ impl DockLayer {
         ))
     }
 
+    /// Returns the dock item whose icon rectangle contains output-local point `(x, y)`.
+    pub fn item_at_output_pos(&self, x: f32, y: f32) -> Option<&DockItemState> {
+        let count = self.items.len();
+        for (idx, item) in self.items.iter().enumerate() {
+            let r = dock_icon_rect(
+                self.output_size.0 as f32,
+                self.output_size.1 as f32,
+                self.position,
+                self.icon_size,
+                count,
+                idx,
+            );
+            // Generous 8 px padding around each dock icon for comfortable drag-drop targeting.
+            let padded = RectF::new(r.x - 8.0, r.y - 8.0, r.w + 16.0, r.h + 16.0);
+            if padded.contains(x, y) {
+                return Some(item);
+            }
+        }
+        None
+    }
+
     /// Triggers a short damped spring bounce on the dock icon matching `window_id` / `app_id`.
     pub fn trigger_accept_pulse(&mut self, window_id: Option<u64>, app_id: &str, now: Duration) {
         if !self.animations_enabled {
@@ -1340,6 +1361,7 @@ impl DockLayer {
                 danger: false,
                 separator_before: false,
                 enabled: can_launch,
+                ..Default::default()
             },
             MenuItem {
                 title: if pinned {
@@ -1355,6 +1377,7 @@ impl DockLayer {
                 danger: false,
                 separator_before: false,
                 enabled: !is_launcher,
+                ..Default::default()
             },
             MenuItem {
                 title: self.component.get_tr_close_all(),
@@ -1362,6 +1385,7 @@ impl DockLayer {
                 danger: true,
                 separator_before: true,
                 enabled: running,
+                ..Default::default()
             },
         ]
     }

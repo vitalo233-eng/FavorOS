@@ -361,11 +361,42 @@ void main() {
 }
 "#;
 
+/// Rounded rectangle with premultiplied fill and border (snap layouts panel).
+const ROUNDED_FILL_SHADER: &str = r#"
+precision mediump float;
+varying vec2 v_coords;
+uniform vec2 size;
+uniform float alpha;
+uniform vec4 u_fill;
+uniform vec4 u_border;
+uniform float u_radius;
+#if defined(DEBUG_FLAGS)
+uniform float tint;
+#endif
+
+float sd_rounded_box(vec2 p, vec2 b, float r) {
+    vec2 q = abs(p) - b + vec2(r);
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+
+void main() {
+    vec2 p = v_coords * size;
+    vec2 half_size = max(0.5 * size - vec2(0.5), vec2(0.5));
+    float r = min(u_radius, min(half_size.x, half_size.y));
+    float d = sd_rounded_box(p - 0.5 * size, half_size, r);
+    float fill = 1.0 - smoothstep(-0.75, 0.75, d);
+    float border = (1.0 - smoothstep(-0.6, 0.6, abs(d + 0.75) - 0.75)) * fill;
+    vec4 c = u_fill * fill * (1.0 - border) + u_border * border;
+    gl_FragColor = c * alpha;
+}
+"#;
+
 /// Compiled custom GLES shaders cached per GL context.
 #[derive(Debug, Clone)]
 pub struct GlesShaders {
     pub shadow: GlesPixelProgram,
     pub snap_preview: GlesPixelProgram,
+    pub rounded_fill: GlesPixelProgram,
     pub rounded_tex: GlesTexProgram,
     pub genie: GlesTexProgram,
     pub wallpaper_image: GlesTexProgram,
@@ -391,6 +422,14 @@ impl GlesShaders {
             SNAP_PREVIEW_SHADER,
             &[
                 UniformName::new("u_color", UniformType::_3f),
+                UniformName::new("u_radius", UniformType::_1f),
+            ],
+        )?;
+        let rounded_fill = renderer.compile_custom_pixel_shader(
+            ROUNDED_FILL_SHADER,
+            &[
+                UniformName::new("u_fill", UniformType::_4f),
+                UniformName::new("u_border", UniformType::_4f),
                 UniformName::new("u_radius", UniformType::_1f),
             ],
         )?;
@@ -432,6 +471,7 @@ impl GlesShaders {
         Ok(Self {
             shadow,
             snap_preview,
+            rounded_fill,
             rounded_tex,
             genie,
             wallpaper_image,
@@ -2053,6 +2093,90 @@ fn push_window_elements<R>(
     );
 }
 
+/// Snap layouts panel (top centre while dragging a window): frosted panel, mini screens and
+/// their zones; the hovered zone glows in the accent colour. Slides down while appearing.
+fn push_snap_layouts_element<R>(
+    elements: &mut Vec<OutputRenderElements<R, WindowRenderElement<R>>>,
+    wm: &WmState,
+    output_geo: Rectangle<i32, Logical>,
+    shaders: Option<&GlesShaders>,
+    shader_cache: &mut ShaderCache,
+) where
+    R: WiliRenderer,
+    R::TextureId: Clone + Send + Texture + 'static,
+{
+    let a = wm.snap_layouts.alpha.value().clamp(0.0, 1.0) as f32;
+    let Some(shaders) = shaders else { return };
+    if a <= 0.004 {
+        return;
+    }
+    let (panel, cells) = crate::wm::snap_layouts_geometry(wm.snap_layouts.work_area);
+    let slide = (1.0 - a as f64) * -18.0;
+    let dark = wm.settings.appearance.dark;
+    let acc = wm.settings.appearance.accent.rgb();
+    let accent = [((acc >> 16) & 0xFF) as f32 / 255.0, ((acc >> 8) & 0xFF) as f32 / 255.0, (acc & 0xFF) as f32 / 255.0];
+    let pm = |c: [f32; 3], al: f32| [c[0] * al, c[1] * al, c[2] * al, al];
+    let to_area = |r: Rectangle<f64, Logical>| {
+        Rectangle::<i32, Logical>::new(
+            Point::from(((r.loc.x - output_geo.loc.x as f64).round() as i32, (r.loc.y + slide - output_geo.loc.y as f64).round() as i32)),
+            Size::from((r.size.w.round().max(1.0) as i32, r.size.h.round().max(1.0) as i32)),
+        )
+    };
+    let mut k = 0usize;
+    let mut push = |elements: &mut Vec<OutputRenderElements<R, WindowRenderElement<R>>>, r: Rectangle<f64, Logical>, fill: [f32; 4], border: [f32; 4], radius: f32| {
+        let Some(id) = wm.snap_layouts.ids.get(k).cloned() else { return };
+        k += 1;
+        let state_hash = hash_f32s(&[fill[0], fill[1], fill[2], fill[3], border[3], radius, a, slide as f32]);
+        let commit = shader_cache.commit_for(&id, state_hash);
+        elements.push(OutputRenderElements::Shader(WiliPixelShaderElement::new(
+            shaders.rounded_fill.clone(),
+            id,
+            commit,
+            to_area(r),
+            false,
+            a,
+            vec![
+                Uniform::new("u_fill", fill),
+                Uniform::new("u_border", border),
+                Uniform::new("u_radius", radius),
+            ],
+        )));
+    };
+    let hovered = wm.snap_layouts.hovered;
+    // Front-to-back: cells first, then group frames, the panel and its soft shadow.
+    for (g, z, r) in &cells {
+        let is_hot = hovered == Some((*g, *z));
+        let group_hot = hovered.is_some_and(|(hg, _)| hg == *g);
+        let fill = if is_hot {
+            pm(accent, 0.95)
+        } else if dark {
+            pm([1.0, 1.0, 1.0], if group_hot { 0.22 } else { 0.13 })
+        } else {
+            pm([0.06, 0.09, 0.16], if group_hot { 0.16 } else { 0.09 })
+        };
+        let border = if is_hot { pm([1.0, 1.0, 1.0], 0.55) } else { [0.0; 4] };
+        push(elements, *r, fill, border, 5.0);
+    }
+    for g in 0..crate::wm::snap::SNAP_LAYOUT_GROUPS.len() {
+        let gx = panel.loc.x + crate::wm::snap::LAYOUT_PAD + g as f64 * (crate::wm::snap::LAYOUT_GROUP_W + crate::wm::snap::LAYOUT_PAD);
+        let gr = Rectangle::new(Point::from((gx - 3.0, panel.loc.y + crate::wm::snap::LAYOUT_PAD - 3.0)), Size::from((crate::wm::snap::LAYOUT_GROUP_W + 6.0, crate::wm::snap::LAYOUT_GROUP_H + 6.0)));
+        let group_hot = hovered.is_some_and(|(hg, _)| hg == g);
+        let fill = if dark { pm([1.0, 1.0, 1.0], if group_hot { 0.08 } else { 0.03 }) } else { pm([1.0, 1.0, 1.0], 0.7) };
+        let border = if group_hot { pm(accent, 0.75) } else if dark { pm([1.0, 1.0, 1.0], 0.10) } else { pm([0.06, 0.09, 0.16], 0.10) };
+        push(elements, gr, fill, border, 9.0);
+    }
+    let bg = if dark { pm([0.055, 0.086, 0.157], 0.94) } else { pm([0.957, 0.969, 0.992], 0.96) };
+    let edge = if dark { pm([1.0, 1.0, 1.0], 0.14) } else { pm([0.06, 0.09, 0.16], 0.12) };
+    push(elements, panel, bg, edge, 18.0);
+    for (i, spread) in [4.0f64, 9.0, 16.0].iter().enumerate() {
+        let sh = Rectangle::new(
+            Point::from((panel.loc.x - spread, panel.loc.y - spread * 0.6 + 4.0)),
+            Size::from((panel.size.w + 2.0 * spread, panel.size.h + 2.0 * spread)),
+        );
+        push(elements, sh, [0.0, 0.0, 0.0, [0.16, 0.10, 0.06][i]], [0.0; 4], 18.0 + *spread as f32);
+    }
+}
+
 fn push_snap_preview_element<R>(
     elements: &mut Vec<OutputRenderElements<R, WindowRenderElement<R>>>,
     wm: &WmState,
@@ -2655,6 +2779,8 @@ where
         // Snap-zone preview is rendered UNDER the dragged window (so the dragged window never turns
         // blue) and ABOVE all other windows.
         let mut snap_preview_pending = wm.snap_preview.is_visible();
+        // Snap layouts panel above all windows (incl. the dragged one).
+        push_snap_layouts_element(&mut elements, wm, output_geo, shaders.as_ref(), shader_cache);
 
         for (ws, slide_dx) in ws_slices {
             // Closing windows animating out on top.
