@@ -83,6 +83,31 @@ fn thumb(st: &mut State, e: &Entry) -> Image {
     img
 }
 
+/// Item count and total bytes under `dir` (stops counting after `limit` entries).
+fn dir_usage(dir: &Path, limit: usize) -> (usize, u64) {
+    let mut n = 0;
+    let mut bytes = 0;
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            n += 1;
+            if n > limit {
+                return (n, bytes);
+            }
+            match e.metadata() {
+                Ok(m) if m.is_dir() => stack.push(e.path()),
+                Ok(m) => bytes += m.len(),
+                Err(_) => {}
+            }
+        }
+    }
+    (n, bytes)
+}
+
+fn kind_name(ui: &FilesWindow, k: Kind) -> String {
+    ui.invoke_kind_name(k.key().into()).to_string()
+}
+
 fn places(st: &State) -> Vec<Place> {
     let mut v = vec![st.home.clone()];
     for dir in ["Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos"] {
@@ -474,6 +499,35 @@ fn wire(ui: &FilesWindow, state: Shared) {
         ui.set_sort_descending(st.descending);
         refresh(&ui, st);
     });
+    on!(on_open_terminal, |ui, st| {
+        let _ = ui;
+        let _ = std::process::Command::new("wezterm-gui").args(["start", "--cwd"]).arg(&st.current).spawn();
+    });
+    on!(on_show_properties, |ui, st| {
+        let target = st.selected_paths().into_iter().next().unwrap_or_else(|| st.current.clone());
+        let meta = std::fs::metadata(&target).ok();
+        let is_dir = meta.as_ref().is_some_and(|m| m.is_dir());
+        let kind = fsops::kind_of(&target, is_dir);
+        let mut rows = vec![
+            (ui.get_t_name(), target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| fsops::display_path(st.sys(), &target))),
+            (ui.get_t_type(), kind_name(&ui, kind)),
+            (ui.get_t_location(), target.parent().map(|p| fsops::display_path(st.sys(), p)).unwrap_or_default()),
+        ];
+        if is_dir {
+            let (n, bytes) = dir_usage(&target, 200_000);
+            rows.push((ui.get_t_contents(), ui.get_t_items_n().replace("{}", &n.to_string())));
+            rows.push((ui.get_t_size(), fsops::human_size(bytes)));
+        } else if let Some(m) = &meta {
+            rows.push((ui.get_t_size(), format!("{} ({} B)", fsops::human_size(m.len()), m.len())));
+        }
+        if let Some(t) = meta.and_then(|m| m.modified().ok()) {
+            rows.push((ui.get_t_modified(), fsops::format_time(t)));
+        }
+        let model: Vec<PropRow> = rows.into_iter().map(|(k, v)| PropRow { k, v: v.into() }).collect();
+        ui.set_props_title(target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default().into());
+        ui.set_props(ModelRc::new(VecModel::from(model)));
+        ui.set_props_open(true);
+    });
     on!(on_toggle_hidden, |ui, st| {
         st.show_hidden = !st.show_hidden;
         refresh(&ui, st);
@@ -605,6 +659,15 @@ mod shots {
         ui.invoke_go_place(home.into());
         ui.invoke_new_folder();
         shot("new-folder")?;
+        ui.set_naming(false);
+        let docs = state.borrow().home.join("Documents").to_string_lossy().into_owned();
+        ui.invoke_go_place(docs.into());
+        ui.invoke_select(3, false);
+        ui.invoke_open_menu(330.0, 200.0, true);
+        shot("menu")?;
+        ui.set_menu_open(false);
+        ui.invoke_show_properties();
+        shot("props")?;
         let _ = std::fs::remove_dir_all(&root);
         Ok(())
     }

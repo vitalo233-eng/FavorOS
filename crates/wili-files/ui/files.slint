@@ -12,6 +12,11 @@ export struct Item {
     cut: bool,
 }
 
+export struct PropRow {
+    k: string,
+    v: string,
+}
+
 export struct Place {
     title: string,
     icon: image,
@@ -110,7 +115,7 @@ component Tile inherits Rectangle {
     in property <Item> item;
     callback clicked(bool);   // ctrl held
     callback activated();
-    callback context();
+    callback context(length, length);
     width: 112px;
     height: 118px;
     border-radius: Theme.radius-m;
@@ -150,7 +155,7 @@ component Tile inherits Rectangle {
     ta := TouchArea {
         pointer-event(e) => {
             if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
-                root.context();
+                root.context(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
             }
             if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
                 root.clicked(e.modifiers.control);
@@ -164,6 +169,7 @@ component Row inherits Rectangle {
     in property <Item> item;
     callback clicked(bool);
     callback activated();
+    callback context(length, length);
     height: 38px;
     border-radius: 8px;
     background: item.selected ? Theme.accent-soft : ta.has-hover ? Theme.surface-hover : transparent;
@@ -182,6 +188,9 @@ component Row inherits Rectangle {
         pointer-event(e) => {
             if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
                 root.clicked(e.modifiers.control);
+            }
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                root.context(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
             }
         }
         double-clicked => { root.activated(); }
@@ -256,6 +265,32 @@ export component FilesWindow inherits Window {
     out property <string> t-bad-name: @tr("This name cannot be used");
     out property <string> t-delete-forever-q: @tr("Delete the selected items forever?");
     out property <string> t-empty-trash-q: @tr("Delete everything in the trash forever?");
+
+    // Context menu and properties.
+    in-out property <bool> menu-open;
+    in-out property <length> menu-x;
+    in-out property <length> menu-y;
+    in-out property <bool> menu-on-item;
+    in-out property <bool> props-open;
+    in property <[PropRow]> props;
+    out property <string> t-name: @tr("Name");
+    out property <string> t-type: @tr("Type");
+    out property <string> t-location: @tr("Location");
+    out property <string> t-size: @tr("Size");
+    out property <string> t-modified: @tr("Modified");
+    out property <string> t-contents: @tr("Contents");
+    out property <string> t-items-n: @tr("{} items", "{}");
+    in property <string> props-title;
+    out property <string> t-open-in-terminal: @tr("Open in Terminal");
+    callback show-properties();
+    pure public function kind-name(k: string) -> string { Kinds.name(k) }
+    callback open-terminal();
+    public function open-menu(x: length, y: length, on-item: bool) {
+        root.menu-x = min(x, root.width - 230px);
+        root.menu-y = min(y, root.height - (on-item ? 300px : 170px));
+        root.menu-on-item = on-item;
+        root.menu-open = true;
+    }
 
     callback go-place(string);
     callback back();
@@ -393,7 +428,15 @@ export component FilesWindow inherits Window {
                 // Content
                 Rectangle {
                     vertical-stretch: 1;
-                    TouchArea { clicked => { root.clear-selection(); keys.focus(); } }
+                    TouchArea {
+                        clicked => { root.clear-selection(); keys.focus(); }
+                        pointer-event(e) => {
+                            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                                root.clear-selection();
+                                root.open-menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y, false);
+                            }
+                        }
+                    }
                     if root.items.length == 0: VerticalLayout {
                         alignment: center;
                         spacing: 10px;
@@ -418,7 +461,10 @@ export component FilesWindow inherits Window {
                                 item: it;
                                 clicked(add) => { root.select(i, add); keys.focus(); }
                                 activated => { root.activate(i); }
-                                context => { root.select(i, false); }
+                                context(x, y) => {
+                                    if !it.selected { root.select(i, false); }
+                                    root.open-menu(x, y, true);
+                                }
                             }
                         }
                     }
@@ -446,6 +492,10 @@ export component FilesWindow inherits Window {
                                     item: it;
                                     clicked(add) => { root.select(i, add); keys.focus(); }
                                     activated => { root.activate(i); }
+                                    context(x, y) => {
+                                        if !it.selected { root.select(i, false); }
+                                        root.open-menu(x, y, true);
+                                    }
                                 }
                             }
                         }
@@ -460,6 +510,98 @@ export component FilesWindow inherits Window {
             }
         }
 
+        // Context menu
+        if root.menu-open: Rectangle {
+            TouchArea { clicked => { root.menu-open = false; } pointer-event(e) => { if e.kind == PointerEventKind.down && e.button == PointerEventButton.right { root.menu-open = false; } } }
+            Rectangle {
+                x: root.menu-x;
+                y: root.menu-y;
+                width: 220px;
+                height: mcol.preferred-height;
+                border-radius: 12px;
+                background: Theme.dark ? #111A30F5 : #FFFFFFF8;
+                border-width: 1px;
+                border-color: Theme.border;
+                drop-shadow-blur: 20px;
+                drop-shadow-offset-y: 6px;
+                drop-shadow-color: #00000055;
+                mcol := VerticalLayout {
+                    padding: 6px;
+                    spacing: 1px;
+                    for m in root.menu-on-item ? [
+                        { id: "open", t: @tr("Open"), ic: Icons.folder-open, on: !root.in-trash },
+                        { id: "copy", t: @tr("Copy"), ic: Icons.copy, on: !root.in-trash },
+                        { id: "cut", t: @tr("Cut"), ic: Icons.cut, on: !root.in-trash },
+                        { id: "rename", t: @tr("Rename"), ic: Icons.edit, on: !root.in-trash && root.selected-count == 1 },
+                        { id: "delete", t: root.in-trash ? @tr("Delete forever") : @tr("Move to Trash"), ic: Icons.trash, on: true },
+                        { id: "restore", t: @tr("Restore"), ic: Icons.refresh, on: root.in-trash },
+                        { id: "props", t: @tr("Properties"), ic: Icons.info, on: root.selected-count == 1 && !root.in-trash },
+                    ] : [
+                        { id: "newfolder", t: @tr("New folder"), ic: Icons.folder, on: !root.in-trash },
+                        { id: "paste", t: @tr("Paste"), ic: Icons.paste, on: root.has-clipboard },
+                        { id: "terminal", t: root.t-open-in-terminal, ic: Icons.terminal, on: !root.in-trash },
+                        { id: "hidden", t: @tr("Show hidden files"), ic: Icons.eye, on: !root.in-trash },
+                        { id: "props", t: @tr("Properties"), ic: Icons.info, on: !root.in-trash },
+                    ]: Rectangle {
+                        visible: m.on;
+                        height: m.on ? 32px : 0px;
+                        border-radius: 8px;
+                        background: mta.has-hover ? (m.id == "delete" ? Theme.danger : Theme.accent) : transparent;
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            spacing: 10px;
+                            Image { y: (parent.height - self.height) / 2; source: m.ic; width: 16px; height: 16px; colorize: mta.has-hover ? #FFFFFF : m.id == "delete" ? Theme.danger : Theme.text-dim; }
+                            Text { text: m.t; color: mta.has-hover ? #FFFFFF : m.id == "delete" ? Theme.danger : Theme.text; font-size: 13px; vertical-alignment: center; }
+                        }
+                        mta := TouchArea {
+                            clicked => {
+                                root.menu-open = false;
+                                if m.id == "open" { root.open-selected(); }
+                                if m.id == "copy" { root.copy(); }
+                                if m.id == "cut" { root.cut(); }
+                                if m.id == "rename" { root.rename(); }
+                                if m.id == "delete" { root.delete(); }
+                                if m.id == "restore" { root.restore(); }
+                                if m.id == "props" { root.show-properties(); }
+                                if m.id == "newfolder" { root.new-folder(); }
+                                if m.id == "paste" { root.paste(); }
+                                if m.id == "terminal" { root.open-terminal(); }
+                                if m.id == "hidden" { root.toggle-hidden(); }
+                                keys.focus();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Properties
+        if root.props-open: Rectangle {
+            background: Theme.scrim;
+            TouchArea { clicked => { root.props-open = false; } }
+            Rectangle {
+                width: 460px;
+                height: pcol.preferred-height;
+                border-radius: Theme.radius-l;
+                background: Theme.window-bg;
+                border-width: 1px;
+                border-color: Theme.border;
+                TouchArea { }
+                pcol := VerticalLayout {
+                    padding: 20px;
+                    spacing: 10px;
+                    Text { text: root.props-title; color: Theme.text; font-size: Theme.font-l; font-weight: 700; overflow: elide; }
+                    for p in root.props: HorizontalLayout {
+                        spacing: 12px;
+                        Text { text: p.k; color: Theme.text-dim; width: 120px; font-size: 13px; }
+                        Text { text: p.v; color: Theme.text; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; }
+                    }
+                    HorizontalLayout {
+                        alignment: end;
+                        Button { text: @tr("Close"); clicked => { root.props-open = false; keys.focus(); } }
+                    }
+                }
+            }
+        }
         // Name dialog
         if root.naming: Rectangle {
             background: Theme.scrim;
