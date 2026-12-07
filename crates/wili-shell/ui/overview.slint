@@ -279,3 +279,59 @@ export component Overview inherits Rectangle {
         }
     }
 }
+
+export struct SwitcherItem {
+    title: string,
+    glyph: image,
+    color-a: color,
+    color-b: color,
+    thumb: image,
+}
+
+// Alt+Tab: recent windows in a row; the compositor moves `current` and activates on Alt release.
+export component WindowSwitcher inherits Rectangle {
+    in property <[SwitcherItem]> items;
+    in property <int> current;
+    callback picked(int);
+    width: min(row.preferred-width + 40px, 1400px);
+    height: 236px;
+    border-radius: 26px;
+    background: Theme.dark ? #0B1222E6 : #F8FAFFEE;
+    border-width: 1px;
+    border-color: Theme.dark ? #FFFFFF1F : #0F172A1A;
+    drop-shadow-blur: 40px;
+    drop-shadow-offset-y: 12px;
+    drop-shadow-color: #00000066;
+    row := HorizontalLayout {
+        x: 20px;
+        y: 20px;
+        spacing: 14px;
+        for it[i] in root.items: Rectangle {
+            width: 200px;
+            height: 196px;
+            border-radius: 16px;
+            background: i == root.current ? Theme.accent-soft : sta.has-hover ? Theme.surface-hover : transparent;
+            border-width: i == root.current ? 2px : 0px;
+            border-color: Theme.accent;
+            animate background { duration: 90ms; }
+            VerticalLayout {
+                padding: 10px;
+                spacing: 8px;
+                Rectangle {
+                    height: 120px;
+                    border-radius: 10px;
+                    clip: true;
+                    background: Theme.surface-2;
+                    if it.thumb.width > 0: Image { width: parent.width; height: parent.height; source: it.thumb; image-fit: cover; }
+                    if it.thumb.width == 0: AppTile { width: 56px; height: 56px; glyph: it.glyph; color-a: it.color-a; color-b: it.color-b; }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    AppTile { width: 24px; height: 24px; glyph: it.glyph; color-a: it.color-a; color-b: it.color-b; }
+                    Text { text: it.title; color: Theme.text; font-size: 12px; font-weight: 650; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                }
+            }
+            sta := TouchArea { clicked => { root.picked(i); } }
+        }
+    }
+}

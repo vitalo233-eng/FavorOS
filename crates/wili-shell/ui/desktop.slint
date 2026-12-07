@@ -1,5 +1,5 @@
 // Desktop layer contents: greeting in the top-left corner (icons may not be placed there).
-import { Theme } from "@wili";
+import { Theme, Icons } from "@wili";
 
 export global Greeting {
     // 0 night, 1 morning, 2 day, 3 evening — the compositor updates it on the hour.
@@ -40,5 +40,129 @@ export component DesktopGreeting inherits Rectangle {
             font-size: 18px;
             font-weight: 500;
         }
+    }
+}
+
+export struct DesktopItem {
+    name: string,
+    kind: string,     // folder, image, video, audio, text, code, archive, program, document, file
+    thumb: image,
+    x: length,        // position in the layer (computed by the compositor from the grid)
+    y: length,
+    selected: bool,
+}
+
+global DeskKinds {
+    pure public function icon(kind: string) -> image {
+        kind == "folder" ? Icons.folder
+        : kind == "image" ? Icons.file-image
+        : kind == "video" ? Icons.file-video
+        : kind == "audio" ? Icons.file-audio
+        : kind == "text" || kind == "document" ? Icons.file-text
+        : kind == "code" ? Icons.file-code
+        : kind == "archive" ? Icons.file-archive
+        : kind == "program" ? Icons.file-exe
+        : Icons.file
+    }
+    pure public function tint(kind: string) -> color {
+        kind == "folder" ? #7DD3FC
+        : kind == "image" ? #F9A8D4
+        : kind == "video" ? #C4B5FD
+        : kind == "audio" ? #FCD34D
+        : kind == "archive" ? #FDBA74
+        : kind == "program" ? #6EE7B7
+        : kind == "code" ? #67E8F9
+        : #E2E8F0
+    }
+}
+
+// Desktop icons (cell 96×104). Selection rectangle while dragging on empty space.
+export component DesktopIcons inherits Rectangle {
+    in property <[DesktopItem]> items;
+    in property <bool> light-wallpaper;
+    // Rubber band (layer coordinates), active while `band` is true.
+    in property <bool> band;
+    in property <length> band-x;
+    in property <length> band-y;
+    in property <length> band-w;
+    in property <length> band-h;
+    callback clicked(int, bool);
+    callback activated(int);
+    callback context(int, length, length);
+
+    for it[i] in root.items: Rectangle {
+        x: it.x;
+        y: it.y;
+        width: 96px;
+        height: 104px;
+        border-radius: 12px;
+        background: it.selected ? #FFFFFF33 : ta.has-hover ? #FFFFFF1A : transparent;
+        border-width: it.selected ? 1px : 0px;
+        border-color: #FFFFFF59;
+        animate background { duration: 120ms; }
+        VerticalLayout {
+            padding-top: 8px;
+            spacing: 6px;
+            alignment: start;
+            Rectangle {
+                height: 52px;
+                if it.thumb.width > 0: Image {
+                    width: 52px;
+                    height: 52px;
+                    source: it.thumb;
+                    image-fit: contain;
+                }
+                if it.thumb.width == 0: Rectangle {
+                    width: 50px;
+                    height: 50px;
+                    border-radius: 14px;
+                    background: #0B1222B3;
+                    border-width: 1px;
+                    border-color: #FFFFFF24;
+                    drop-shadow-blur: 10px;
+                    drop-shadow-color: #00000066;
+                    Image { source: DeskKinds.icon(it.kind); width: 28px; height: 28px; colorize: DeskKinds.tint(it.kind); }
+                }
+            }
+            // Label with a soft dark backing so it reads on any wallpaper.
+            Rectangle {
+                height: label.preferred-height + 4px;
+                width: min(90px, label.preferred-width + 12px);
+                border-radius: 6px;
+                background: it.selected ? Theme.accent.transparentize(0.1) : #00000040;
+                label := Text {
+                    width: 84px;
+                    text: it.name;
+                    color: #FFFFFF;
+                    font-size: 12px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                    overflow: elide;
+                    max-height: 32px;
+                }
+            }
+        }
+        ta := TouchArea {
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                    root.context(i, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                }
+                if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+                    root.clicked(i, e.modifiers.control);
+                }
+            }
+            double-clicked => { root.activated(i); }
+        }
+    }
+    if root.band: Rectangle {
+        x: root.band-x;
+        y: root.band-y;
+        width: root.band-w;
+        height: root.band-h;
+        border-radius: 4px;
+        background: Theme.accent.transparentize(0.8);
+        border-width: 1px;
+        border-color: Theme.accent;
     }
 }

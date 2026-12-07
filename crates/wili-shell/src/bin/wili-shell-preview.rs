@@ -7,7 +7,7 @@ use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgb
 use slint::platform::{Platform, WindowAdapter};
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 use wili_shell::overview::{arrange, Rect};
-use wili_shell::ui::{DayCell, DockApp, Greeting, Icons, LauncherApp, Notice, OverviewWindow, ShellPreview, ShellState, WorkspaceThumb};
+use wili_shell::ui::{DayCell, DesktopItem, DockApp, Greeting, Icons, LauncherApp, MenuItem, Notice, OverviewWindow, ShellPreview, ShellState, SwitcherItem, WorkspaceThumb};
 
 struct Offscreen(Rc<MinimalSoftwareWindow>);
 impl Platform for Offscreen {
@@ -136,6 +136,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         la("keyboard", "Раскладки", icons.get_keyboard(), 0xA3A3A3, 0x525252),
         la("help", "Справка", icons.get_info(), 0x38BDF8, 0x0EA5E9),
     ])));
+    // Desktop icons in the right column (macOS-like), never in the greeting corner.
+    let items = [("Проекты", "folder"), ("Документы", "folder"), ("План.md", "text"), ("Setup.exe", "program"), ("фото.zip", "archive")];
+    let desk: Vec<DesktopItem> = items
+        .iter()
+        .enumerate()
+        .map(|(i, (n, k))| DesktopItem { name: (*n).into(), kind: (*k).into(), thumb: Image::default(), x: 1440.0 - 24.0 - 96.0, y: 50.0 + i as f32 * 108.0, selected: i == 2 })
+        .collect();
+    ui.set_desktop_items(ModelRc::new(VecModel::from(desk)));
+    let sw = |t: &str, g: Image, a: u32, b: u32| SwitcherItem { title: t.into(), glyph: g, color_a: rgb(a), color_b: rgb(b), thumb: Image::default() };
+    ui.set_switcher_items(ModelRc::new(VecModel::from(vec![
+        sw("Проводник — Документы", icons.get_folder(), 0x38BDF8, 0x2563EB),
+        sw("Терминал — ~", icons.get_terminal(), 0x334155, 0x0F172A),
+        sw("Параметры", icons.get_settings(), 0x94A3B8, 0x475569),
+        sw("Брандмауэр", icons.get_shield(), 0x10B981, 0x0EA5E9),
+    ])));
+    ui.set_switcher_current(1);
+    let mi = |t: &str, i: Image, danger: bool, sep: bool| MenuItem { title: t.into(), icon: i, danger, separator_before: sep, enabled: true };
+    ui.set_menu_items(ModelRc::new(VecModel::from(vec![
+        mi("Создать папку", icons.get_folder(), false, false),
+        mi("Вставить", icons.get_paste(), false, false),
+        mi("Обновить", icons.get_refresh(), false, false),
+        mi("Сменить обои", icons.get_palette(), false, true),
+        mi("Параметры рабочего стола", icons.get_settings(), false, false),
+    ])));
+    ui.set_menu_x(1040.0);
+    ui.set_menu_y(330.0);
+
     let lock_wp = wp_dark.replace("-dark.png", "-dark-lock.png");
     ui.set_lock_wallpaper(Image::load_from_path(std::path::Path::new(&lock_wp)).unwrap_or_default());
 
@@ -144,7 +171,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ui.show()?;
 
     // name, dark, control, calendar, power, extra (0 none, 1 overview, 2 apps, 3 lock, 4 lock+password, 5 osd+banner)
-    let shots: [(&str, bool, bool, bool, bool, u8); 10] = [
+    let shots: [(&str, bool, bool, bool, bool, u8); 12] = [
+        ("desktop-menu-dark", true, false, false, false, 6),
+        ("alt-tab-dark", true, false, false, false, 7),
         ("desktop-dark", true, false, false, false, 0),
         ("control-dark", true, true, false, false, 0),
         ("calendar-dark", true, false, true, false, 0),
@@ -164,6 +193,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ui.set_lock_wrong(extra == 4);
         ui.set_osd_open(extra == 5);
         ui.set_banner_open(extra == 5);
+        ui.set_menu_open(extra == 6);
+        ui.set_switcher_open(extra == 7);
         let wp = if dark { &wp_dark } else { &wp_light };
         ui.set_wallpaper(Image::load_from_path(std::path::Path::new(wp)).unwrap_or_default());
         ui.set_light_wallpaper(!dark);

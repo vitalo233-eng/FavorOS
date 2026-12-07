@@ -28,10 +28,10 @@
    открыть (папка → `wili-files <путь>`, .exe → `winos`, картинка → `wili-viewer`, текст →
    `wili-text`, остальное — `xdg-open`), перетаскивание значка меняет позицию (сохранять в
    `C:\Users\<имя>\Desktop\.wili-layout.toml`), контекстное меню рабочего стола: «Создать
-   папку», «Обновить», «Параметры рабочего стола» (`wili-settings`), «Сменить обои». Новый
-   Slint-компонент `DesktopIcons` в `crates/wili-shell/ui/desktop.slint` — стиль как у
-   плиток `wili-files` (иконка 56 px со скруглённой подложкой цвета типа файла, подпись
-   до двух строк, белый текст с тенью для читаемости на обоях).
+   папку», «Вставить», «Обновить», «Сменить обои», «Параметры рабочего стола».
+   UI уже готов у Claude: `DesktopIcons` + `DesktopItem` (`desktop.slint`, позиции x/y
+   считает композитор, рамка выделения — свойства `band*`), `ContextMenu` + `MenuItem`
+   (`common.slint`) — его же используй для меню значков дока.
 3. **Док**: закреплённые приложения из `Settings.dock.pinned: Vec<String>` (id .desktop; по
    умолчанию `["wili-launcher","wili-files","wili-store","org.wezfurlong.wezterm",
    "wili-monitor","wili-firewall","wili-settings"]`, где `wili-launcher` — открыть обзор в

@@ -1,15 +1,15 @@
 // WiLi built-in shell layers. The compositor creates one Slint window per layer and feeds
 // `ShellState`; `ShellPreview` composes everything for off-screen screenshots.
 import { Theme, Icons } from "@wili";
-import { ShellState, DockApp, Notice, DayCell, AppTile } from "common.slint";
+import { ShellState, DockApp, Notice, DayCell, AppTile, MenuItem, ContextMenu } from "common.slint";
 import { Panel } from "panel.slint";
 import { Dock } from "dock.slint";
-import { Greeting, DesktopGreeting } from "desktop.slint";
+import { Greeting, DesktopGreeting, DesktopIcons, DesktopItem } from "desktop.slint";
 import { ControlCenter, CalendarPopover } from "control.slint";
 import { PowerMenu } from "power.slint";
-import { Overview, OverviewWindow, WorkspaceThumb, LauncherApp } from "overview.slint";
+import { Overview, OverviewWindow, WorkspaceThumb, LauncherApp, WindowSwitcher, SwitcherItem } from "overview.slint";
 import { LockScreen, Osd, Banner } from "lock.slint";
-export { Theme, Icons, ShellState, Greeting, DockApp, Notice, DayCell, OverviewWindow, WorkspaceThumb, LauncherApp }
+export { Theme, Icons, ShellState, Greeting, DockApp, Notice, DayCell, OverviewWindow, WorkspaceThumb, LauncherApp, DesktopItem, SwitcherItem, MenuItem }
 
 // Top bar layer (used by the GPU prototype and the compositor).
 export component TopBar inherits Window {
@@ -51,6 +51,14 @@ export component ShellPreview inherits Window {
     in property <bool> lock-wrong;
     in property <bool> osd-open;
     in property <bool> banner-open;
+    in property <[DesktopItem]> desktop-items;
+    in property <bool> switcher-open;
+    in property <[SwitcherItem]> switcher-items;
+    in property <int> switcher-current;
+    in property <bool> menu-open;
+    in property <[MenuItem]> menu-items;
+    in property <length> menu-x;
+    in property <length> menu-y;
     background: black;
 
     Image {
@@ -64,6 +72,11 @@ export component ShellPreview inherits Window {
         width: parent.width;
         height: 200px;
         light-wallpaper: root.light-wallpaper;
+    }
+    DesktopIcons {
+        width: parent.width;
+        height: parent.height;
+        items: root.desktop-items;
     }
     // A sample window so the screenshot shows the panel and dock over real content.
     if root.window-demo && !root.overview-open: Rectangle {
@@ -188,5 +201,16 @@ export component ShellPreview inherits Window {
         battery: ShellState.battery;
         unlock-stage: root.lock-stage;
         wrong: root.lock-wrong;
+    }
+    if root.switcher-open: WindowSwitcher {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        items: root.switcher-items;
+        current: root.switcher-current;
+    }
+    if root.menu-open: ContextMenu {
+        x: root.menu-x;
+        y: root.menu-y;
+        items: root.menu-items;
     }
 }
