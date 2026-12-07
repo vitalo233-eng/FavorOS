@@ -318,3 +318,8 @@ pub fn wire(ui: &SettingsWindow, root: &Path) {
         });
     }
 }
+
+/// Re-reads the layout list with names in the current UI language.
+pub fn relabel(ui: &SettingsWindow, root: &Path) {
+    refresh(ui, &InputConfig::load(root), &Shortcuts::load(root));
+}

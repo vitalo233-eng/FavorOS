@@ -137,14 +137,36 @@ fn load_firewall(ui: &SettingsWindow, root: &std::path::Path) {
     ui.set_fw_rules(cfg.rules.iter().filter(|r| r.enabled).count() as i32);
 }
 
+/// City names of `TIMEZONES` in ru/uk (same order).
+const ZONES_RU: [&str; 10] = ["Киев", "Варшава", "Берлин", "Лондон", "Москва", "Минск", "Алматы", "Тбилиси", "Нью-Йорк", "UTC"];
+const ZONES_UK: [&str; 10] = ["Київ", "Варшава", "Берлін", "Лондон", "Москва", "Мінськ", "Алмати", "Тбілісі", "Нью-Йорк", "UTC"];
+
+fn set_zone_names(ui: &SettingsWindow, lang: &str) {
+    let zones: Vec<SharedString> = TIMEZONES
+        .iter()
+        .enumerate()
+        .map(|(i, (_, l))| {
+            let local = match lang {
+                "ru" => ZONES_RU.get(i),
+                "uk" => ZONES_UK.get(i),
+                _ => None,
+            };
+            match (local, l.split_once(" (")) {
+                (Some(city), Some((_, off))) => format!("{city} ({off}").into(),
+                _ => (*l).into(),
+            }
+        })
+        .collect();
+    ui.set_timezones(ModelRc::new(VecModel::from(zones)));
+}
+
 fn build_ui(settings: &Settings) -> Result<SettingsWindow, slint::PlatformError> {
     let ui = SettingsWindow::new()?;
     wili_ui::init_app("wili-settings", &settings.locale.language);
     ui.set_wallpapers(wallpaper_model());
     let langs: Vec<SharedString> = wili_ui::LANGUAGES.iter().map(|(_, n)| (*n).into()).collect();
     ui.set_languages(ModelRc::new(VecModel::from(langs)));
-    let zones: Vec<SharedString> = TIMEZONES.iter().map(|(_, l)| (*l).into()).collect();
-    ui.set_timezones(ModelRc::new(VecModel::from(zones)));
+    set_zone_names(&ui, &settings.locale.language);
     ui.set_about(about::collect());
     ui.on_matches(|title, query| title.to_lowercase().contains(query.to_lowercase().trim()));
     load_into(&ui, settings);
@@ -187,10 +209,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ui.on_open_firewall(|| {
         let _ = std::process::Command::new("wili-firewall").spawn();
     });
-    ui.on_language_changed(|i| {
-        let code = wili_ui::LANGUAGES[i.clamp(0, 2) as usize].0;
-        wili_ui::apply_language(code);
-    });
+    {
+        let weak = ui.as_weak();
+        let root = root.clone();
+        ui.on_language_changed(move |i| {
+            let code = wili_ui::LANGUAGES[i.clamp(0, 2) as usize].0;
+            wili_ui::apply_language(code);
+            if let Some(ui) = weak.upgrade() {
+                set_zone_names(&ui, code);
+                keyboard::relabel(&ui, &root);
+            }
+        });
+    }
     ui.run()?;
     Ok(())
 }
@@ -234,8 +264,11 @@ mod shots {
         ui.set_fw_profile("home".into());
         ui.set_fw_rules(2);
         // Keyboard dialogs (rendered once, Russian, after the page loop below).
-        for (lang, _) in wili_ui::LANGUAGES {
+        for (li, (lang, _)) in wili_ui::LANGUAGES.iter().enumerate() {
             wili_ui::apply_language(lang);
+            ui.set_language(li as i32);
+            set_zone_names(&ui, lang);
+            keyboard::relabel(&ui, std::path::Path::new("/nonexistent"));
             for section in 0..13 {
                 for dark in [true, false] {
                     ui.set_section(section);
