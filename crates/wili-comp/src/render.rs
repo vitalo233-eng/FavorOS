@@ -66,19 +66,58 @@ type GlesUdevRenderer<'a> = MultiRenderer<
 >;
 
 const WINDOW_SHADOW_SHADER: &str = r#"
-precision mediump float;
+precision highp float;
 varying vec2 v_coords;
 uniform vec2 size;
 uniform float alpha;
 uniform vec2 u_rect_min;
 uniform vec2 u_rect_max;
 uniform float u_radius;
+// Key shadow (short, offset down) and ambient shadow (wide, centred), like macOS/GNOME.
 uniform float u_sigma;
 uniform float u_opacity;
+uniform float u_key_offset;
+uniform float u_sigma2;
+uniform float u_opacity2;
 #if defined(DEBUG_FLAGS)
 uniform float tint;
 #endif
 
+// Blurred rounded rectangle (Evan Wallace, "Fast rounded rectangle shadows"): exact gaussian
+// blur along x via erf, 4-tap integration along y — soft, physically plausible falloff
+// instead of a dark band at the edge.
+vec2 erf2(vec2 x) {
+    vec2 s = sign(x), a = abs(x);
+    x = 1.0 + (0.278393 + (0.230389 + 0.078108 * (a * a)) * a) * a;
+    x *= x;
+    return s - s / (x * x);
+}
+float gauss(float x, float sigma) {
+    return exp(-(x * x) / (2.0 * sigma * sigma)) / (2.50662827 * sigma);
+}
+float shadow_x(float x, float y, float sigma, float corner, vec2 half_size) {
+    float delta = min(half_size.y - corner - abs(y), 0.0);
+    float curved = half_size.x - corner + sqrt(max(0.0, corner * corner - delta * delta));
+    vec2 integral = 0.5 + 0.5 * erf2((x + vec2(-curved, curved)) * (0.70710678 / sigma));
+    return integral.y - integral.x;
+}
+float box_shadow(vec2 lower, vec2 upper, vec2 p, float sigma, float corner) {
+    vec2 center = (lower + upper) * 0.5;
+    vec2 half_size = (upper - lower) * 0.5;
+    p -= center;
+    float low = p.y - half_size.y;
+    float high = p.y + half_size.y;
+    float start = clamp(-3.0 * sigma, low, high);
+    float end = clamp(3.0 * sigma, low, high);
+    float step = (end - start) / 4.0;
+    float y = start + step * 0.5;
+    float value = 0.0;
+    for (int i = 0; i < 4; i++) {
+        value += shadow_x(p.x, p.y - y, sigma, corner, half_size) * gauss(y, sigma) * step;
+        y += step;
+    }
+    return value;
+}
 float sd_rounded_box(vec2 p, vec2 b, float r) {
     vec2 q = abs(p) - b + vec2(r);
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
@@ -86,15 +125,14 @@ float sd_rounded_box(vec2 p, vec2 b, float r) {
 
 void main() {
     vec2 p = v_coords * size;
-    vec2 center = 0.5 * (u_rect_min + u_rect_max);
     vec2 half_size = 0.5 * (u_rect_max - u_rect_min);
     float r = min(u_radius, min(half_size.x, half_size.y));
-    float d = sd_rounded_box(p - center, half_size, r);
-
-    float outside = max(d, 0.0);
-    float falloff = exp(-(outside * outside) / (2.0 * u_sigma * u_sigma));
-    float edge_cut = smoothstep(-2.0, 1.5, d);
-    float a = falloff * edge_cut * u_opacity * alpha;
+    float key = box_shadow(u_rect_min + vec2(0.0, u_key_offset), u_rect_max + vec2(0.0, u_key_offset), p, max(u_sigma, 0.5), r);
+    float ambient = box_shadow(u_rect_min, u_rect_max, p, max(u_sigma2, 0.5), r);
+    float a = clamp(key * u_opacity + ambient * u_opacity2, 0.0, 1.0);
+    // Nothing under the window itself (its rounded corners stay clean).
+    float d = sd_rounded_box(p - 0.5 * (u_rect_min + u_rect_max), half_size, r);
+    a *= smoothstep(-1.0, 1.0, d) * alpha;
 
     vec4 out_col = vec4(0.0, 0.0, 0.0, a);
 #if defined(DEBUG_FLAGS)
@@ -227,6 +265,9 @@ impl GlesShaders {
                 UniformName::new("u_radius", UniformType::_1f),
                 UniformName::new("u_sigma", UniformType::_1f),
                 UniformName::new("u_opacity", UniformType::_1f),
+                UniformName::new("u_key_offset", UniformType::_1f),
+                UniformName::new("u_sigma2", UniformType::_1f),
+                UniformName::new("u_opacity2", UniformType::_1f),
             ],
         )?;
         let snap_preview = renderer.compile_custom_pixel_shader(
@@ -1000,11 +1041,15 @@ fn push_window_elements<R>(
     // 4. Soft GPU drop shadow behind floating / snapped windows (stronger for active window).
     if let Some(shaders) = shaders {
         if !maximized {
-            let (sigma, opacity, y_offset, pad) = if active {
-                (17.0_f32, 0.50_f32, 9.0_f32, 42.0_f32)
+            // (key σ, key opacity, key offset ↓, ambient σ, ambient opacity): a short contact
+            // shadow plus a wide soft one; the focused window floats higher.
+            let (sigma, opacity, key_offset, sigma2, opacity2) = if active {
+                (7.0_f32, 0.26_f32, 8.0_f32, 26.0_f32, 0.30_f32)
             } else {
-                (10.0_f32, 0.24_f32, 4.0_f32, 26.0_f32)
+                (4.0_f32, 0.14_f32, 3.0_f32, 14.0_f32, 0.16_f32)
             };
+            let pad = 3.0 * sigma2.max(sigma) + key_offset;
+            let y_offset = 0.0_f32;
 
             let shadow_x = (vis_x as f32 - pad).floor() as i32;
             let shadow_y = (vis_y as f32 - pad + y_offset).floor() as i32;
@@ -1030,6 +1075,9 @@ fn push_window_elements<R>(
                 radius,
                 sigma,
                 opacity,
+                key_offset,
+                sigma2,
+                opacity2,
                 transform.alpha,
             ]);
             let commit = shader_cache.commit_for(&shadow_id, state_hash);
@@ -1047,6 +1095,9 @@ fn push_window_elements<R>(
                     Uniform::new("u_radius", radius),
                     Uniform::new("u_sigma", sigma),
                     Uniform::new("u_opacity", opacity),
+                    Uniform::new("u_key_offset", key_offset),
+                    Uniform::new("u_sigma2", sigma2),
+                    Uniform::new("u_opacity2", opacity2),
                 ],
             )));
         }
