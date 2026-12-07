@@ -59,3 +59,7 @@ winos-volumed = { path = "crates/winos-volumed" }
 winos-exec = { path = "crates/winos-exec" }
 winos-nt = { path = "crates/winos-nt" }
 winos-firewall = { path = "crates/winos-firewall", default-features = false }
+
+[profile.release]
+# Smaller binaries in the image (≈30 → 20 MB per Slint app); panics still print messages.
+strip = true
