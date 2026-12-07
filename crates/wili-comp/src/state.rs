@@ -212,6 +212,7 @@ pub struct WiliState<BackendData: Backend + 'static> {
     // Input state
     pub suppressed_keys: Vec<Keycode>,
     pub super_tap_pending: Option<u16>,
+    pub swipe_gesture: crate::gestures::SwipeGestureState,
     pub active_layout_index: u32,
     pub cursor_status: CursorImageStatus,
     pub seat_name: String,
@@ -785,6 +786,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             dnd_icon: None,
             suppressed_keys: Vec::new(),
             super_tap_pending: None,
+            swipe_gesture: crate::gestures::SwipeGestureState::default(),
             active_layout_index: 0,
             cursor_status: CursorImageStatus::default_named(),
             seat_name,
@@ -921,7 +923,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         if self.is_session_locked()
             || self.show_window_preview
             || self.builtin_shell.is_overview_visible()
-            || self.wm.workspaces.is_animating()
+            || self.wm.workspaces.is_transitioning()
         {
             return false;
         }
@@ -987,7 +989,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     || self.builtin_shell.is_overview_open();
                 self.background.set_lock_active(lock_active, now);
                 let wm = self.wm.advance_animations(now);
-                let shell = self.shell_tick_animations();
+                let shell = self.shell_tick_animations_at(now);
                 let bg = self
                     .background
                     .advance(now, 60_000, !self.is_gpu_backend() || self.idle.is_screen_off());
@@ -1002,7 +1004,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             || self.builtin_shell.is_overview_open();
         self.background.set_lock_active(lock_active, now);
         let wm = self.wm.advance_animations(now);
-        let shell = self.shell_tick_animations();
+        let shell = self.shell_tick_animations_at(now);
         let refresh_mhz = output
             .current_mode()
             .map(|mode| mode.refresh.max(0) as u32)

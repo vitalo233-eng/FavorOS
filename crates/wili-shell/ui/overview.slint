@@ -164,6 +164,10 @@ export component Overview inherits Rectangle {
     in property <bool> show-selection: false;
     // Animated from 0 to 1 when the overview opens.
     in property <float> progress: 1;
+    // Continuous 0..1 transition between Windows (0) and Applications grid (1).
+    in property <float> apps-progress: mode == 1 ? 1.0 : 0.0;
+    // Horizontal pixel offset of window cards during a workspace swipe in overview.
+    in property <length> workspace-offset: 0px;
     // Workspace index highlighted while dragging a window card over the strip (-1 = none).
     in property <int> drop-target-workspace: -1;
     // Window id currently being dragged by the compositor (-1 = none).
@@ -200,12 +204,12 @@ export component Overview inherits Rectangle {
         }
     }
     // Workspace strip
-    if root.mode == 0: HorizontalLayout {
+    if root.apps-progress < 0.999: HorizontalLayout {
         x: (parent.width - self.preferred-width) / 2;
         y: 110px;
         height: 96px;
         spacing: 14px;
-        opacity: root.progress;
+        opacity: root.progress * (1.0 - root.apps-progress);
         for ws[i] in root.workspaces: Rectangle {
             width: 152px;
             border-radius: 12px;
@@ -244,8 +248,11 @@ export component Overview inherits Rectangle {
         }
     }
     // Windows
-    if root.mode == 0: Rectangle {
-        opacity: root.progress;
+    if root.apps-progress < 0.999: Rectangle {
+        x: root.workspace-offset;
+        width: parent.width;
+        height: parent.height;
+        opacity: root.progress * (1.0 - root.apps-progress);
         for w in root.windows: WindowCard {
             win: w;
             draw-content: root.draw-content;
@@ -262,11 +269,12 @@ export component Overview inherits Rectangle {
         }
     }
     // All apps
-    if root.mode == 1: Rectangle {
+    if root.apps-progress > 0.001: Rectangle {
         x: (parent.width - self.width) / 2;
-        y: 120px;
+        y: 120px + (1.0 - root.apps-progress) * 90px;
         width: min(parent.width - 120px, 7 * 132px);
         height: parent.height - 260px;
+        opacity: root.progress * root.apps-progress;
         property <int> columns: max(1, floor(self.width / 132px));
         for a[i] in root.apps: LauncherItem {
             x: mod(i, parent.columns) * 132px + 8px;
@@ -293,7 +301,7 @@ export component Overview inherits Rectangle {
             width: mt.preferred-width + 28px;
             height: 32px;
             border-radius: 16px;
-            background: root.mode == i ? #FFFFFF2E : mta.has-hover ? #FFFFFF18 : transparent;
+            background: (i == 0 ? root.apps-progress < 0.5 : root.apps-progress >= 0.5) ? #FFFFFF2E : mta.has-hover ? #FFFFFF18 : transparent;
             mt := Text { text: m; color: #FFFFFF; font-size: 13px; font-weight: 650; }
             mta := TouchArea {
                 clicked => {

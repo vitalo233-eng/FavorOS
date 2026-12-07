@@ -75,6 +75,16 @@ pub enum WallpaperFit {
     Center,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum WallpaperFps {
+    /// Power-saving ~30 fps (2 vblanks at 60 Hz, 4 at 120 Hz, 5 at 144 Hz).
+    #[default]
+    Eco,
+    /// Full display refresh rate (every vblank).
+    Smooth,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Appearance {
@@ -86,6 +96,8 @@ pub struct Appearance {
     pub wallpaper_fit: WallpaperFit,
     /// Animate the live wallpaper (otherwise a still frame).
     pub animate_wallpaper: bool,
+    /// Frame rate mode for animated live wallpapers (`eco` = 30 fps, `smooth` = display rate).
+    pub wallpaper_fps: WallpaperFps,
     /// Window open/close/minimize and shell animations.
     pub animations: bool,
     /// Blur behind panels and menus (GPU only).
@@ -103,6 +115,7 @@ impl Default for Appearance {
             wallpaper_image: String::new(),
             wallpaper_fit: WallpaperFit::Cover,
             animate_wallpaper: false,
+            wallpaper_fps: WallpaperFps::Eco,
             animations: true,
             blur: true,
             scale_percent: 100,
@@ -291,6 +304,30 @@ pub enum ClickMethod {
     ButtonAreas,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum GestureFingers {
+    /// Three-finger touchpad swipe gestures only.
+    Three,
+    /// Four-finger touchpad swipe gestures only.
+    Four,
+    /// Both three- and four-finger touchpad swipe gestures (default, GNOME-style).
+    #[default]
+    Both,
+}
+
+impl GestureFingers {
+    /// Returns true if a swipe gesture with `fingers` fingers should be handled by the compositor.
+    #[inline]
+    pub fn matches(self, fingers: u32) -> bool {
+        match self {
+            GestureFingers::Three => fingers == 3,
+            GestureFingers::Four => fingers == 4,
+            GestureFingers::Both => fingers == 3 || fingers == 4,
+        }
+    }
+}
+
 /// Mouse and touchpad libinput configuration.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -315,6 +352,10 @@ pub struct Pointer {
     pub disable_while_typing: bool,
     /// Clickpad right-click method (`clickfinger` or `button_areas`).
     pub click_method: ClickMethod,
+    /// Enable multi-finger touchpad gestures (overview, app grid, workspace switching).
+    pub touchpad_gestures: bool,
+    /// Finger count(s) accepted for touchpad swipe gestures (`three`, `four`, or `both`).
+    pub gesture_fingers: GestureFingers,
 }
 
 impl Default for Pointer {
@@ -330,6 +371,8 @@ impl Default for Pointer {
             two_finger_scroll: true,
             disable_while_typing: true,
             click_method: ClickMethod::Clickfinger,
+            touchpad_gestures: true,
+            gesture_fingers: GestureFingers::Both,
         }
     }
 }
@@ -485,11 +528,33 @@ mod tests {
         s.pointer.two_finger_scroll = false;
         s.pointer.disable_while_typing = false;
         s.pointer.click_method = ClickMethod::ButtonAreas;
+        s.pointer.touchpad_gestures = false;
+        s.pointer.gesture_fingers = GestureFingers::Four;
         s.keyboard.repeat_delay = 300;
         s.keyboard.repeat_rate = 35;
         s.keyboard.numlock_on_start = false;
 
         let raw = s.to_toml();
         assert_eq!(Settings::from_toml(&raw), s);
+    }
+
+    #[test]
+    fn wallpaper_fps_default_and_toml_roundtrip() {
+        let def = Settings::default();
+        assert_eq!(def.appearance.wallpaper_fps, WallpaperFps::Eco);
+
+        // Old config without wallpaper_fps defaults to eco.
+        let legacy = Settings::from_toml("[appearance]\nanimate_wallpaper = true\n");
+        assert!(legacy.appearance.animate_wallpaper);
+        assert_eq!(legacy.appearance.wallpaper_fps, WallpaperFps::Eco);
+
+        // Explicit smooth and eco values serialize as snake_case strings.
+        let smooth = Settings::from_toml("[appearance]\nwallpaper_fps = \"smooth\"\n");
+        assert_eq!(smooth.appearance.wallpaper_fps, WallpaperFps::Smooth);
+        assert!(smooth.to_toml().contains("wallpaper_fps = \"smooth\""));
+
+        let eco = Settings::from_toml("[appearance]\nwallpaper_fps = \"eco\"\n");
+        assert_eq!(eco.appearance.wallpaper_fps, WallpaperFps::Eco);
+        assert!(eco.to_toml().contains("wallpaper_fps = \"eco\""));
     }
 }

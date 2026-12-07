@@ -45,6 +45,7 @@ use tracing::{debug, error, info, warn};
 use crate::{
     display::{OutputAction, OutputCommand},
     focus::PointerFocusTarget,
+    gestures::{SwipeEndOutcome, SwipeUpdateOutcome},
     shell::FullscreenSurface,
     state::Backend,
     udev::UdevData,
@@ -1281,8 +1282,223 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             }
             InputEvent::PointerButton { event } => self.on_pointer_button::<B>(event),
             InputEvent::PointerAxis { event } => self.on_pointer_axis::<B>(event),
+            InputEvent::GestureSwipeBegin { event } => self.on_gesture_swipe_begin::<B>(event),
+            InputEvent::GestureSwipeUpdate { event } => self.on_gesture_swipe_update::<B>(event),
+            InputEvent::GestureSwipeEnd { event } => self.on_gesture_swipe_end::<B>(event),
+            InputEvent::GesturePinchBegin { event } => self.on_gesture_pinch_begin::<B>(event),
+            InputEvent::GesturePinchUpdate { event } => self.on_gesture_pinch_update::<B>(event),
+            InputEvent::GesturePinchEnd { event } => self.on_gesture_pinch_end::<B>(event),
+            InputEvent::GestureHoldBegin { event } => self.on_gesture_hold_begin::<B>(event),
+            InputEvent::GestureHoldEnd { event } => self.on_gesture_hold_end::<B>(event),
             _ => (),
         }
+    }
+
+    fn should_intercept_swipe_gesture(&self, fingers: u32) -> bool {
+        let cfg = &self.wm.settings.pointer;
+        cfg.touchpad_gestures
+            && cfg.gesture_fingers.matches(fingers)
+            && !self.is_installer_mode()
+            && !self.is_session_locked()
+            && !self.builtin_shell.is_power_menu_open()
+            && !self.builtin_shell.is_switcher_open()
+            && self.wm.region_select.is_none()
+            && !self.pointer.is_grabbed()
+            && !self.builtin_shell.is_overview_dragging()
+            && !self.builtin_shell.is_desktop_dragging()
+    }
+
+    pub fn cancel_active_swipe_gesture(&mut self) {
+        if !self.swipe_gesture.is_active() {
+            return;
+        }
+        let ws_count = self.wm.workspaces.count();
+        match self.swipe_gesture.end(true, 0, ws_count) {
+            Some(SwipeEndOutcome::OverviewCommit {
+                target,
+                progress_vel,
+                apps_vel,
+            }) => {
+                self.finish_overview_gesture(target, progress_vel, apps_vel);
+            }
+            Some(SwipeEndOutcome::WorkspaceCommit {
+                target_ws,
+                velocity,
+            }) => {
+                self.wm_finish_workspace_gesture(target_ws, velocity);
+            }
+            _ => {}
+        }
+    }
+
+    fn on_gesture_swipe_begin<B: InputBackend>(&mut self, evt: B::GestureSwipeBeginEvent) {
+        let fingers = evt.fingers();
+        if self.should_intercept_swipe_gesture(fingers) {
+            self.swipe_gesture.begin(fingers, evt.time_msec());
+            return;
+        }
+        let serial = SCOUNTER.next_serial();
+        let pointer = self.pointer.clone();
+        pointer.gesture_swipe_begin(
+            self,
+            &GestureSwipeBeginEvent {
+                serial,
+                time: evt.time_msec(),
+                fingers,
+            },
+        );
+    }
+
+    fn on_gesture_swipe_update<B: InputBackend>(&mut self, evt: B::GestureSwipeUpdateEvent) {
+        if self.swipe_gesture.is_active() {
+            let delta = evt.delta();
+            if let Some(outcome) = self.swipe_gesture.update(delta.x, delta.y, evt.time_msec()) {
+                match outcome {
+                    SwipeUpdateOutcome::Pending => {}
+                    SwipeUpdateOutcome::LockVertical => {
+                        if let Some((stage, p, ap)) = self.begin_overview_gesture() {
+                            if let Some(SwipeUpdateOutcome::OverviewProgress {
+                                progress,
+                                apps_progress,
+                            }) = self.swipe_gesture.lock_vertical(stage, p, ap)
+                            {
+                                self.update_overview_gesture(progress, apps_progress);
+                            }
+                        }
+                    }
+                    SwipeUpdateOutcome::LockHorizontal => {
+                        let start_ws = self.wm.workspaces.active();
+                        let start_pos = self.wm.workspaces.begin_gesture();
+                        if let Some(SwipeUpdateOutcome::WorkspaceRawPos(raw_pos)) =
+                            self.swipe_gesture.lock_horizontal(start_ws, start_pos)
+                        {
+                            self.wm.workspaces.update_gesture(raw_pos);
+                            self.mark_dirty();
+                        }
+                    }
+                    SwipeUpdateOutcome::OverviewProgress {
+                        progress,
+                        apps_progress,
+                    } => {
+                        self.update_overview_gesture(progress, apps_progress);
+                    }
+                    SwipeUpdateOutcome::WorkspaceRawPos(raw_pos) => {
+                        self.wm.workspaces.update_gesture(raw_pos);
+                        self.mark_dirty();
+                    }
+                }
+            }
+            return;
+        }
+        let pointer = self.pointer.clone();
+        pointer.gesture_swipe_update(
+            self,
+            &GestureSwipeUpdateEvent {
+                time: evt.time_msec(),
+                delta: evt.delta(),
+            },
+        );
+    }
+
+    fn on_gesture_swipe_end<B: InputBackend>(&mut self, evt: B::GestureSwipeEndEvent) {
+        if self.swipe_gesture.is_active() {
+            let ws_count = self.wm.workspaces.count();
+            match self
+                .swipe_gesture
+                .end(evt.cancelled(), evt.time_msec(), ws_count)
+            {
+                Some(SwipeEndOutcome::OverviewCommit {
+                    target,
+                    progress_vel,
+                    apps_vel,
+                }) => {
+                    self.finish_overview_gesture(target, progress_vel, apps_vel);
+                }
+                Some(SwipeEndOutcome::WorkspaceCommit {
+                    target_ws,
+                    velocity,
+                }) => {
+                    self.wm_finish_workspace_gesture(target_ws, velocity);
+                }
+                _ => {}
+            }
+            return;
+        }
+        let serial = SCOUNTER.next_serial();
+        let pointer = self.pointer.clone();
+        pointer.gesture_swipe_end(
+            self,
+            &GestureSwipeEndEvent {
+                serial,
+                time: evt.time_msec(),
+                cancelled: evt.cancelled(),
+            },
+        );
+    }
+
+    fn on_gesture_pinch_begin<B: InputBackend>(&mut self, evt: B::GesturePinchBeginEvent) {
+        let serial = SCOUNTER.next_serial();
+        let pointer = self.pointer.clone();
+        pointer.gesture_pinch_begin(
+            self,
+            &GesturePinchBeginEvent {
+                serial,
+                time: evt.time_msec(),
+                fingers: evt.fingers(),
+            },
+        );
+    }
+
+    fn on_gesture_pinch_update<B: InputBackend>(&mut self, evt: B::GesturePinchUpdateEvent) {
+        let pointer = self.pointer.clone();
+        pointer.gesture_pinch_update(
+            self,
+            &GesturePinchUpdateEvent {
+                time: evt.time_msec(),
+                delta: evt.delta(),
+                scale: evt.scale(),
+                rotation: evt.rotation(),
+            },
+        );
+    }
+
+    fn on_gesture_pinch_end<B: InputBackend>(&mut self, evt: B::GesturePinchEndEvent) {
+        let serial = SCOUNTER.next_serial();
+        let pointer = self.pointer.clone();
+        pointer.gesture_pinch_end(
+            self,
+            &GesturePinchEndEvent {
+                serial,
+                time: evt.time_msec(),
+                cancelled: evt.cancelled(),
+            },
+        );
+    }
+
+    fn on_gesture_hold_begin<B: InputBackend>(&mut self, evt: B::GestureHoldBeginEvent) {
+        let serial = SCOUNTER.next_serial();
+        let pointer = self.pointer.clone();
+        pointer.gesture_hold_begin(
+            self,
+            &GestureHoldBeginEvent {
+                serial,
+                time: evt.time_msec(),
+                fingers: evt.fingers(),
+            },
+        );
+    }
+
+    fn on_gesture_hold_end<B: InputBackend>(&mut self, evt: B::GestureHoldEndEvent) {
+        let serial = SCOUNTER.next_serial();
+        let pointer = self.pointer.clone();
+        pointer.gesture_hold_end(
+            self,
+            &GestureHoldEndEvent {
+                serial,
+                time: evt.time_msec(),
+                cancelled: evt.cancelled(),
+            },
+        );
     }
 
     fn on_pointer_move_absolute_windowed<B: InputBackend>(
@@ -1316,6 +1532,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
     pub fn release_all_keys(&mut self) {
         self.super_tap_pending = None;
+        self.cancel_active_swipe_gesture();
         let Some(keyboard) = self.seat.get_keyboard() else {
             return;
         };
@@ -1766,108 +1983,6 @@ impl WiliState<UdevData> {
                 evt.time_msec(),
             );
         }
-    }
-
-    fn on_gesture_swipe_begin<B: InputBackend>(&mut self, evt: B::GestureSwipeBeginEvent) {
-        let serial = SCOUNTER.next_serial();
-        let pointer = self.pointer.clone();
-        pointer.gesture_swipe_begin(
-            self,
-            &GestureSwipeBeginEvent {
-                serial,
-                time: evt.time_msec(),
-                fingers: evt.fingers(),
-            },
-        );
-    }
-
-    fn on_gesture_swipe_update<B: InputBackend>(&mut self, evt: B::GestureSwipeUpdateEvent) {
-        let pointer = self.pointer.clone();
-        pointer.gesture_swipe_update(
-            self,
-            &GestureSwipeUpdateEvent {
-                time: evt.time_msec(),
-                delta: evt.delta(),
-            },
-        );
-    }
-
-    fn on_gesture_swipe_end<B: InputBackend>(&mut self, evt: B::GestureSwipeEndEvent) {
-        let serial = SCOUNTER.next_serial();
-        let pointer = self.pointer.clone();
-        pointer.gesture_swipe_end(
-            self,
-            &GestureSwipeEndEvent {
-                serial,
-                time: evt.time_msec(),
-                cancelled: evt.cancelled(),
-            },
-        );
-    }
-
-    fn on_gesture_pinch_begin<B: InputBackend>(&mut self, evt: B::GesturePinchBeginEvent) {
-        let serial = SCOUNTER.next_serial();
-        let pointer = self.pointer.clone();
-        pointer.gesture_pinch_begin(
-            self,
-            &GesturePinchBeginEvent {
-                serial,
-                time: evt.time_msec(),
-                fingers: evt.fingers(),
-            },
-        );
-    }
-
-    fn on_gesture_pinch_update<B: InputBackend>(&mut self, evt: B::GesturePinchUpdateEvent) {
-        let pointer = self.pointer.clone();
-        pointer.gesture_pinch_update(
-            self,
-            &GesturePinchUpdateEvent {
-                time: evt.time_msec(),
-                delta: evt.delta(),
-                scale: evt.scale(),
-                rotation: evt.rotation(),
-            },
-        );
-    }
-
-    fn on_gesture_pinch_end<B: InputBackend>(&mut self, evt: B::GesturePinchEndEvent) {
-        let serial = SCOUNTER.next_serial();
-        let pointer = self.pointer.clone();
-        pointer.gesture_pinch_end(
-            self,
-            &GesturePinchEndEvent {
-                serial,
-                time: evt.time_msec(),
-                cancelled: evt.cancelled(),
-            },
-        );
-    }
-
-    fn on_gesture_hold_begin<B: InputBackend>(&mut self, evt: B::GestureHoldBeginEvent) {
-        let serial = SCOUNTER.next_serial();
-        let pointer = self.pointer.clone();
-        pointer.gesture_hold_begin(
-            self,
-            &GestureHoldBeginEvent {
-                serial,
-                time: evt.time_msec(),
-                fingers: evt.fingers(),
-            },
-        );
-    }
-
-    fn on_gesture_hold_end<B: InputBackend>(&mut self, evt: B::GestureHoldEndEvent) {
-        let serial = SCOUNTER.next_serial();
-        let pointer = self.pointer.clone();
-        pointer.gesture_hold_end(
-            self,
-            &GestureHoldEndEvent {
-                serial,
-                time: evt.time_msec(),
-                cancelled: evt.cancelled(),
-            },
-        );
     }
 
     fn touch_location_transformed<B: InputBackend, E: AbsolutePositionEvent<B>>(

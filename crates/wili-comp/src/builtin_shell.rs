@@ -77,6 +77,7 @@ use crate::{
     background::WallpaperManager,
     decorations::DecorationTheme,
     focus::KeyboardFocusTarget,
+    gestures::OverviewStage,
     protocols::layer_shell::{ExclusiveEdge, ExclusiveZoneSpec},
     render::{
         render_window_thumbnail_rgba, render_workspace_thumbnail_rgba, OutputRenderElements,
@@ -496,8 +497,11 @@ pub struct BuiltinShell {
     overview: Option<OverviewLayer>,
     overview_backing: Option<LayerBacking>,
     overview_open: bool,
+    overview_gesture_active: bool,
     overview_spring: Spring1D,
+    overview_apps_spring: Spring1D,
     overview_last_anim_time: Option<Duration>,
+    overview_apps_last_anim_time: Option<Duration>,
     overview_scrim: SolidColorBuffer,
     overview_scrim_key: (i32, i32, u32),
     overview_thumbs_dirty: bool,
@@ -566,6 +570,7 @@ pub struct ShellRenderParams<'a> {
     pub settings: &'a wili_config::Settings,
     pub active_ws: u32,
     pub ws_count: u32,
+    pub ws_slide_dx: f64,
     pub active_app: &'a str,
     pub layout_short: &'a str,
     pub windows: &'a [WindowSummary],
@@ -610,8 +615,11 @@ impl BuiltinShell {
             overview: None,
             overview_backing: None,
             overview_open: false,
+            overview_gesture_active: false,
             overview_spring: Spring1D::settled(0.0, SpringParams::workspace()),
+            overview_apps_spring: Spring1D::settled(0.0, SpringParams::workspace()),
             overview_last_anim_time: None,
+            overview_apps_last_anim_time: None,
             overview_scrim: SolidColorBuffer::new((1, 1), [0.0, 0.0, 0.0, 0.0]),
             overview_scrim_key: (1, 1, 0),
             overview_thumbs_dirty: false,
@@ -826,7 +834,7 @@ impl BuiltinShell {
     }
 
     pub fn is_overview_visible(&self) -> bool {
-        self.overview_open || self.overview_spring.value() > 0.002
+        self.overview_open || self.overview_gesture_active || self.overview_spring.value() > 0.002
     }
 
     pub fn is_overview_visible_on(&self, output: &Output, primary_name: Option<&str>) -> bool {
@@ -837,8 +845,24 @@ impl BuiltinShell {
         self.overview_spring.value().clamp(0.0, 1.0) as f32
     }
 
+    pub fn overview_apps_progress(&self) -> f32 {
+        self.overview_apps_spring.value().clamp(0.0, 1.0) as f32
+    }
+
+    pub fn overview_stage(&self) -> OverviewStage {
+        if !self.overview_open {
+            OverviewStage::Desktop
+        } else if self.overview.as_ref().is_some_and(|o| o.mode() == 1)
+            || self.overview_apps_spring.target() >= 0.5
+        {
+            OverviewStage::AppGrid
+        } else {
+            OverviewStage::Overview
+        }
+    }
+
     pub fn overview_shows_windows(&self) -> bool {
-        self.overview.as_ref().is_none_or(|o| o.mode() == 0)
+        self.overview_apps_progress() < 0.999
     }
 
     pub fn overview_window_rect(&self, window_id: u64) -> Option<OverviewRect> {
@@ -884,7 +908,8 @@ impl BuiltinShell {
 
     pub fn has_active_animations(&self) -> bool {
         !self.dock_hide_spring.is_settled()
-            || !self.overview_spring.is_settled()
+            || (!self.overview_gesture_active && !self.overview_spring.is_settled())
+            || (!self.overview_gesture_active && !self.overview_apps_spring.is_settled())
             || self.control_anim.is_some_and(|t| !t.is_finished())
             || self.calendar_anim.is_some_and(|t| !t.is_finished())
             || self.power_anim.is_some_and(|t| !t.is_finished())
@@ -1044,6 +1069,7 @@ impl BuiltinShell {
             settings,
             active_ws,
             ws_count,
+            ws_slide_dx,
             active_app,
             layout_short,
             windows,
@@ -1291,6 +1317,7 @@ impl BuiltinShell {
         // Update Overview backdrop scrim buffer if output size or progress changed.
         if self.is_overview_visible() {
             let p = self.overview_progress();
+            let ap = self.overview_apps_progress();
             let alpha = (0.72 * p).clamp(0.0, 1.0);
             let key = (logical_w as i32, logical_h as i32, (alpha * 1000.0).round() as u32);
             if self.overview_scrim_key != key {
@@ -1302,6 +1329,8 @@ impl BuiltinShell {
             }
             if let Some(ov) = self.overview.as_mut() {
                 ov.set_progress(p);
+                ov.set_apps_progress(ap);
+                ov.set_workspace_offset(ws_slide_dx as f32);
             }
         }
 
@@ -3970,12 +3999,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
         let initial_mode = if initial_mode == 1 { 1 } else { 0 };
         if self.builtin_shell.is_overview_open() {
-            if let Some(ov) = self.builtin_shell.overview_mut() {
-                if ov.mode() != initial_mode {
-                    ov.set_mode(initial_mode);
-                    self.mark_dirty();
-                }
-            }
+            self.set_overview_mode(initial_mode);
             return;
         }
 
@@ -3991,15 +4015,20 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
         self.builtin_shell.overview_prev_focus_window = self.wm.active_window_id;
         self.builtin_shell.overview_open = true;
+        self.builtin_shell.overview_gesture_active = false;
         self.builtin_shell.overview_thumbs_dirty = true;
         let animate = self.wm.animations_enabled();
+        let target_apps = if initial_mode == 1 { 1.0 } else { 0.0 };
+        self.builtin_shell.overview_apps_spring.set_immediate(target_apps);
         self.builtin_shell.overview_spring.set_target(1.0, animate);
         self.builtin_shell.overview_last_anim_time = None;
+        self.builtin_shell.overview_apps_last_anim_time = None;
         let p = self.builtin_shell.overview_progress();
 
         if let Some(ov) = self.builtin_shell.overview_mut() {
             ov.prepare_open(initial_mode);
             ov.set_progress(p);
+            ov.set_apps_progress(target_apps as f32);
         }
         self.sync_overview_state();
 
@@ -4032,10 +4061,12 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             return;
         }
         self.builtin_shell.overview_open = false;
+        self.builtin_shell.overview_gesture_active = false;
         self.builtin_shell.overview_thumbs_dirty = false;
         let animate = self.wm.animations_enabled();
         self.builtin_shell.overview_spring.set_target(0.0, animate);
         self.builtin_shell.overview_last_anim_time = None;
+        self.builtin_shell.overview_apps_last_anim_time = None;
         let p = self.builtin_shell.overview_progress();
         if let Some(ov) = self.builtin_shell.overview_mut() {
             ov.prepare_close();
@@ -4085,16 +4116,183 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 .map(OverviewLayer::mode)
                 .unwrap_or(0);
             if mode == 1 && cur_mode != 1 {
-                if let Some(ov) = self.builtin_shell.overview_mut() {
-                    ov.set_mode(1);
-                }
-                self.mark_dirty();
+                self.set_overview_mode(1);
             } else {
                 self.close_overview(true);
             }
         } else {
             self.open_overview(mode);
         }
+    }
+
+    /// Transitions an open Overview between Windows (`0`) and Applications grid (`1`) with spring.
+    pub fn set_overview_mode(&mut self, mode: i32) {
+        let mode = if mode == 1 { 1 } else { 0 };
+        let target = if mode == 1 { 1.0 } else { 0.0 };
+        let animate = self.wm.animations_enabled();
+        self.builtin_shell
+            .overview_apps_spring
+            .set_target(target, animate);
+        self.builtin_shell.overview_apps_last_anim_time = None;
+        let ap = self.builtin_shell.overview_apps_progress();
+        if let Some(ov) = self.builtin_shell.overview_mut() {
+            ov.set_mode(mode);
+            ov.set_apps_progress(ap);
+        }
+        self.mark_dirty();
+    }
+
+    /// Starts an interactive 1:1 touchpad vertical gesture for Overview / App Grid.
+    /// Returns `(start_stage, start_progress, start_apps_progress)` if Overview is available.
+    pub fn begin_overview_gesture(&mut self) -> Option<(OverviewStage, f64, f64)> {
+        if !self.builtin_shell.is_enabled()
+            || self.builtin_shell.is_installer_mode()
+            || self.is_session_locked()
+        {
+            return None;
+        }
+        self.close_context_menu();
+        self.close_control_center();
+        self.close_calendar_popover();
+        if self.builtin_shell.is_switcher_open() {
+            self.cancel_window_switcher();
+        }
+        if let Some(tok) = self.builtin_shell.hot_corner_timer.take() {
+            self.handle.remove(tok);
+        }
+
+        let stage = self.builtin_shell.overview_stage();
+        let cur_p = self.builtin_shell.overview_spring.value().clamp(0.0, 1.0);
+        let cur_ap = if stage == OverviewStage::Desktop && cur_p <= 0.002 {
+            0.0
+        } else {
+            self.builtin_shell
+                .overview_apps_spring
+                .value()
+                .clamp(0.0, 1.0)
+        };
+
+        if stage == OverviewStage::Desktop {
+            if self.builtin_shell.overview_prev_focus_window.is_none() {
+                self.builtin_shell.overview_prev_focus_window = self.wm.active_window_id;
+            }
+            self.builtin_shell.overview_thumbs_dirty = true;
+            if let Some(ov) = self.builtin_shell.overview_mut() {
+                ov.prepare_open(0);
+                ov.prepare_close();
+                ov.set_progress(cur_p as f32);
+                ov.set_apps_progress(cur_ap as f32);
+            }
+            self.sync_overview_state();
+        }
+
+        self.builtin_shell.overview_gesture_active = true;
+        self.builtin_shell.overview_spring.set_immediate(cur_p);
+        self.builtin_shell.overview_apps_spring.set_immediate(cur_ap);
+        self.builtin_shell.overview_last_anim_time = None;
+        self.builtin_shell.overview_apps_last_anim_time = None;
+        Some((stage, cur_p, cur_ap))
+    }
+
+    /// Applies direct 1:1 finger progress to Overview without triggering any preset animation.
+    pub fn update_overview_gesture(&mut self, progress: f64, apps_progress: f64) {
+        let p = progress.clamp(0.0, 1.0);
+        let ap = apps_progress.clamp(0.0, 1.0);
+        self.builtin_shell.overview_spring.set_immediate(p);
+        self.builtin_shell.overview_apps_spring.set_immediate(ap);
+        if let Some(ov) = self.builtin_shell.overview_mut() {
+            ov.set_progress(p as f32);
+            ov.set_apps_progress(ap as f32);
+        }
+        self.mark_dirty();
+    }
+
+    /// Releases an interactive Overview gesture and settles with a critically damped spring toward
+    /// `target` (`Desktop`, `Overview`, or `AppGrid`).
+    pub fn finish_overview_gesture(
+        &mut self,
+        target: OverviewStage,
+        progress_vel: f64,
+        apps_vel: f64,
+    ) {
+        self.builtin_shell.overview_gesture_active = false;
+        let animate = self.wm.animations_enabled();
+        self.builtin_shell.overview_last_anim_time = None;
+        self.builtin_shell.overview_apps_last_anim_time = None;
+
+        match target {
+            OverviewStage::Desktop => {
+                self.builtin_shell.overview_open = false;
+                self.builtin_shell.overview_thumbs_dirty = false;
+                self.builtin_shell
+                    .overview_spring
+                    .set_target_with_velocity(0.0, progress_vel, animate);
+                self.builtin_shell
+                    .overview_apps_spring
+                    .set_target_with_velocity(0.0, apps_vel, animate);
+                let p = self.builtin_shell.overview_progress();
+                let ap = self.builtin_shell.overview_apps_progress();
+                if let Some(ov) = self.builtin_shell.overview_mut() {
+                    ov.prepare_close();
+                    ov.set_progress(p);
+                    ov.set_apps_progress(ap);
+                }
+
+                let active_ws = self.wm.workspaces.active();
+                let prev = self.builtin_shell.overview_prev_focus_window.take();
+                let can_restore_prev = prev.is_some_and(|id| {
+                    self.wm
+                        .window_by_id(id)
+                        .is_some_and(|w| w.workspace == active_ws && !w.minimized && w.window.alive())
+                });
+                if can_restore_prev {
+                    if let Some(id) = prev {
+                        let _ = self.wm_focus_window(id);
+                    }
+                } else {
+                    self.wm_focus_top_on_active_workspace();
+                }
+            }
+            OverviewStage::Overview | OverviewStage::AppGrid => {
+                let was_open = self.builtin_shell.overview_open;
+                let mode = if target == OverviewStage::AppGrid { 1 } else { 0 };
+                let target_apps = if mode == 1 { 1.0 } else { 0.0 };
+                self.builtin_shell.overview_open = true;
+                self.builtin_shell
+                    .overview_spring
+                    .set_target_with_velocity(1.0, progress_vel, animate);
+                self.builtin_shell
+                    .overview_apps_spring
+                    .set_target_with_velocity(target_apps, apps_vel, animate);
+                let p = self.builtin_shell.overview_progress();
+                let ap = self.builtin_shell.overview_apps_progress();
+                if let Some(ov) = self.builtin_shell.overview_mut() {
+                    ov.set_mode(mode);
+                    ov.set_progress(p);
+                    ov.set_apps_progress(ap);
+                }
+                if let Some(keyboard) = self.seat.get_keyboard() {
+                    if !keyboard.is_grabbed() {
+                        keyboard.set_focus(
+                            self,
+                            Some(KeyboardFocusTarget::ShellLayer(ShellLayerId::Overview)),
+                            SCOUNTER.next_serial(),
+                        );
+                    }
+                }
+                if !was_open {
+                    crate::ipc::broadcast_event(
+                        self,
+                        if mode == 1 { "overview-apps" } else { "overview" },
+                    );
+                }
+            }
+        }
+
+        self.sync_wallpaper_lock_target();
+        self.sync_dock_visibility();
+        self.schedule_pointer_focus_refresh();
+        self.mark_dirty();
     }
 
     /// Refreshes Overview window cards and workspace strip counts from current WM state.
@@ -4565,12 +4763,17 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         self.sync_shell_slint_timer();
     }
 
-    /// Advances Slint timers, dock launch bounce, and dock hide spring during the frame tick.
+    /// Advances Slint timers, dock launch bounce, and shell springs during the frame tick.
     pub fn shell_tick_animations(&mut self) -> bool {
+        let now: Duration = self.clock.now().into();
+        self.shell_tick_animations_at(now)
+    }
+
+    /// Advances Slint timers, dock launch bounce, and shell springs at timestamp `now`.
+    pub fn shell_tick_animations_at(&mut self, now: Duration) -> bool {
         if !self.builtin_shell.is_enabled() {
             return false;
         }
-        let now: Duration = self.clock.now().into();
         let mut progressed = false;
 
         if !self.builtin_shell.dock_hide_spring.is_settled() {
@@ -4587,7 +4790,9 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             self.builtin_shell.dock_last_anim_time = None;
         }
 
-        if !self.builtin_shell.overview_spring.is_settled() {
+        if !self.builtin_shell.overview_gesture_active
+            && !self.builtin_shell.overview_spring.is_settled()
+        {
             let dt = self
                 .builtin_shell
                 .overview_last_anim_time
@@ -4603,6 +4808,26 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             }
         } else {
             self.builtin_shell.overview_last_anim_time = None;
+        }
+
+        if !self.builtin_shell.overview_gesture_active
+            && !self.builtin_shell.overview_apps_spring.is_settled()
+        {
+            let dt = self
+                .builtin_shell
+                .overview_apps_last_anim_time
+                .map(|prev| now.saturating_sub(prev))
+                .unwrap_or(Duration::from_millis(16));
+            self.builtin_shell.overview_apps_last_anim_time = Some(now);
+            if self.builtin_shell.overview_apps_spring.advance(dt) {
+                let ap = self.builtin_shell.overview_apps_progress();
+                if let Some(ov) = self.builtin_shell.overview_mut() {
+                    ov.set_apps_progress(ap);
+                }
+                progressed = true;
+            }
+        } else {
+            self.builtin_shell.overview_apps_last_anim_time = None;
         }
 
         if let Some(dock) = self.builtin_shell.dock_mut() {
@@ -4994,8 +5219,8 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                             self.mark_dirty();
                         }
                     }
-                    OverviewAction::ModeChanged(_) => {
-                        self.mark_dirty();
+                    OverviewAction::ModeChanged(m) => {
+                        self.set_overview_mode(m);
                     }
                     OverviewAction::Dismiss => {
                         self.close_overview(true);
@@ -5419,6 +5644,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         let primary = self.shell_primary_output_name();
         let active_ws = self.wm.workspaces.active();
         let ws_count = self.wm.workspaces.count();
+        let ws_slide_dx = self.wm.workspaces.active_slide_dx(output_geo.size.w as f64);
         let active_app = self.shell_active_app_label();
         let (_, layout_short) = self.current_layout_info();
         let summaries = self.shell_window_summaries();
@@ -5432,6 +5658,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             settings: &self.wm.settings,
             active_ws,
             ws_count,
+            ws_slide_dx,
             active_app: &active_app,
             layout_short: &layout_short,
             windows: &summaries,

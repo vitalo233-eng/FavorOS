@@ -7,6 +7,7 @@
 #![allow(clippy::too_many_arguments)]
 
 use std::f32::consts::PI;
+use std::time::Duration;
 
 const TAU: f32 = PI * 2.0;
 
@@ -75,6 +76,217 @@ impl Kind {
         };
         format!("{}\n{}", include_str!("shaders/common.glsl"), body)
     }
+
+    /// Duration of the desktop -> lock-screen transition for this wallpaper (600..=900 ms).
+    pub const fn lock_duration(self) -> Duration {
+        let ms = match self {
+            Kind::Aurora => 820,
+            Kind::Waves => 760,
+            Kind::Particles => 850,
+            Kind::Folds => 720,
+            Kind::Hills => 880,
+            Kind::Petals => 780,
+            Kind::Prism => 700,
+            Kind::Bloom => 800,
+            Kind::Dunes => 840,
+            Kind::Horizon => 900,
+        };
+        Duration::from_millis(ms)
+    }
+
+    /// Duration of the lock-screen -> desktop unlock transition for this wallpaper (600..=900 ms).
+    pub const fn unlock_duration(self) -> Duration {
+        let ms = match self {
+            Kind::Aurora => 700,
+            Kind::Waves => 680,
+            Kind::Particles => 740,
+            Kind::Folds => 660,
+            Kind::Hills => 760,
+            Kind::Petals => 700,
+            Kind::Prism => 640,
+            Kind::Bloom => 700,
+            Kind::Dunes => 720,
+            Kind::Horizon => 780,
+        };
+        Duration::from_millis(ms)
+    }
+}
+
+/// Direction of a lock-screen wallpaper transition.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransitionDir {
+    Locking,
+    Unlocking,
+}
+
+/// Shader transition uniforms evaluated at a point in time.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TransitionSample {
+    /// Monotonic lock progress (`0.0` = desktop, `1.0` = lock screen).
+    pub lock: f32,
+    /// Asymmetric unlock "breath" impulse (`0.0` at rest or locking; peaks at ~33% of unlock).
+    pub unlock: f32,
+    /// Subtle wake-wave progress during unlock (`0.0` at rest or locking).
+    pub burst: f32,
+}
+
+/// Brisk wake-up easing for unlock (distinct from quintic ease-in-out used when locking,
+/// strictly monotonic on `[0, 1]`).
+#[inline]
+pub fn unlock_ease(x: f32) -> f32 {
+    let t = x.clamp(0.0, 1.0);
+    let inv = 1.0 - t;
+    let ease_out_cubic = 1.0 - inv * inv * inv;
+    0.65 * ease_out_cubic + 0.35 * smootherstep(t)
+}
+
+/// Smooth inhale-exhale envelope (`0 -> 1 -> 0`, peaking at `t = 1/3`) for the unlock breath.
+#[inline]
+pub fn unlock_breath(x: f32) -> f32 {
+    let t = x.clamp(0.0, 1.0);
+    let inv = 1.0 - t;
+    (6.75 * t * inv * inv).clamp(0.0, 1.0)
+}
+
+/// Per-wallpaper lock/unlock transition state machine driven by monotonic timestamps.
+#[derive(Debug, Clone, Copy)]
+pub struct LockTransition {
+    kind: Kind,
+    dir: TransitionDir,
+    start_time: Duration,
+    duration: Duration,
+    start_lock: f32,
+    target_lock: f32,
+    sample: TransitionSample,
+    finished: bool,
+}
+
+impl LockTransition {
+    /// Start a lock or unlock transition for `kind` from `current_lock` (`0.0..=1.0`)
+    /// using the wallpaper's bespoke 600–900 ms duration.
+    pub fn start(kind: Kind, current_lock: f32, active: bool, now: Duration) -> Self {
+        let base_dur = if active {
+            kind.lock_duration()
+        } else {
+            kind.unlock_duration()
+        };
+        Self::start_with_duration(kind, current_lock, active, now, base_dur)
+    }
+
+    /// Start a lock or unlock transition with an explicit base duration (e.g. shorter
+    /// static crossfade on the Pixman software path).
+    pub fn start_with_duration(
+        kind: Kind,
+        current_lock: f32,
+        active: bool,
+        now: Duration,
+        base_dur: Duration,
+    ) -> Self {
+        let start_lock = current_lock.clamp(0.0, 1.0);
+        let (dir, target_lock) = if active {
+            (TransitionDir::Locking, 1.0_f32)
+        } else {
+            (TransitionDir::Unlocking, 0.0_f32)
+        };
+        let span = (target_lock - start_lock).abs();
+        let finished = span < 1e-4;
+        // Scale duration smoothly if interrupted mid-flight while keeping a graceful minimum.
+        let base_ms = base_dur.as_millis() as u64;
+        let min_ms = 250u64.min(base_ms);
+        let duration = if finished {
+            Duration::ZERO
+        } else if span < 0.999 {
+            let scaled_ms = (base_ms as f64 * f64::from(span)).round() as u64;
+            Duration::from_millis(scaled_ms.clamp(min_ms, base_ms))
+        } else {
+            base_dur
+        };
+        Self {
+            kind,
+            dir,
+            start_time: now,
+            duration,
+            start_lock,
+            target_lock,
+            sample: TransitionSample {
+                lock: if finished { target_lock } else { start_lock },
+                unlock: 0.0,
+                burst: 0.0,
+            },
+            finished,
+        }
+    }
+
+    pub fn kind(&self) -> Kind {
+        self.kind
+    }
+
+    pub fn direction(&self) -> TransitionDir {
+        self.dir
+    }
+
+    pub fn duration(&self) -> Duration {
+        self.duration
+    }
+
+    pub fn sample(&self) -> TransitionSample {
+        self.sample
+    }
+
+    pub fn is_finished(&self) -> bool {
+        self.finished
+    }
+
+    /// Evaluate the transition at normalized progress `t in 0.0..=1.0` without mutating state.
+    pub fn evaluate_normalized(&self, t: f32) -> TransitionSample {
+        let t = t.clamp(0.0, 1.0);
+        if t >= 1.0 || self.finished {
+            return TransitionSample {
+                lock: self.target_lock,
+                unlock: 0.0,
+                burst: 0.0,
+            };
+        }
+        match self.dir {
+            TransitionDir::Locking => {
+                let e = smootherstep(t);
+                TransitionSample {
+                    lock: lerp(self.start_lock, self.target_lock, e),
+                    unlock: 0.0,
+                    burst: 0.0,
+                }
+            }
+            TransitionDir::Unlocking => {
+                let e = unlock_ease(t);
+                let amp = self.start_lock;
+                TransitionSample {
+                    lock: lerp(self.start_lock, self.target_lock, e),
+                    unlock: unlock_breath(t) * amp,
+                    burst: if t > 0.0 { t * amp } else { 0.0 },
+                }
+            }
+        }
+    }
+
+    /// Advance the transition to monotonic timestamp `now`. Returns `true` if state changed.
+    pub fn advance(&mut self, now: Duration) -> bool {
+        if self.finished {
+            return false;
+        }
+        let elapsed = now.saturating_sub(self.start_time);
+        if elapsed >= self.duration || self.duration.is_zero() {
+            self.sample = TransitionSample {
+                lock: self.target_lock,
+                unlock: 0.0,
+                burst: 0.0,
+            };
+            self.finished = true;
+            return true;
+        }
+        let t = (elapsed.as_secs_f64() / self.duration.as_secs_f64()) as f32;
+        self.sample = self.evaluate_normalized(t);
+        true
+    }
 }
 
 /// Per-frame parameters shared by the shader and CPU paths.
@@ -86,21 +298,47 @@ pub struct Params {
     pub burst: f32,
     pub energy: f32,
     pub dark: bool,
+    /// Asymmetric unlock "breath" impulse (`0.0` at rest or while locking; peaks mid-unlock).
+    pub unlock: f32,
 }
 
 impl Default for Params {
     fn default() -> Self {
-        Self { time: 0.0, phase: 0.0, lock: 0.0, burst: 0.0, energy: 0.85, dark: true }
+        Self {
+            time: 0.0,
+            phase: 0.0,
+            lock: 0.0,
+            burst: 0.0,
+            energy: 0.85,
+            dark: true,
+            unlock: 0.0,
+        }
     }
 }
 
 /// Extra float uniforms of every wallpaper shader, in this order.
-pub const UNIFORMS: [&str; 6] = ["u_time", "u_phase", "u_lock", "u_burst", "u_energy", "u_dark"];
+pub const UNIFORMS: [&str; 7] = [
+    "u_time",
+    "u_phase",
+    "u_lock",
+    "u_burst",
+    "u_energy",
+    "u_dark",
+    "u_unlock",
+];
 
 impl Params {
     /// Values for [`UNIFORMS`].
-    pub fn uniform_values(&self) -> [f32; 6] {
-        [self.time, self.phase, self.lock, self.burst, self.energy, if self.dark { 1.0 } else { 0.0 }]
+    pub fn uniform_values(&self) -> [f32; 7] {
+        [
+            self.time,
+            self.phase,
+            self.lock,
+            self.burst,
+            self.energy,
+            if self.dark { 1.0 } else { 0.0 },
+            self.unlock,
+        ]
     }
 }
 
@@ -526,7 +764,8 @@ pub fn render_live_rgba(
 /// Soft colour fields drifting on slow Lissajous paths (mesh-gradient look).
 fn shade_bloom(u: f32, v: f32, aspect: f32, t: f32, dark: bool) -> [f32; 3] {
     let base = if dark { [0.035, 0.045, 0.10] } else { [0.93, 0.94, 0.98] };
-    let blobs: [([f32; 3], [f32; 3], f32, f32, f32); 5] = [
+    type BloomBlob = ([f32; 3], [f32; 3], f32, f32, f32);
+    let blobs: [BloomBlob; 5] = [
         ([0.49, 0.23, 0.93], [0.66, 0.52, 0.98], 0.071, 0.0, 0.42),
         ([0.13, 0.83, 0.93], [0.42, 0.82, 0.96], 0.053, 1.7, 0.38),
         ([0.93, 0.28, 0.60], [0.98, 0.58, 0.74], 0.047, 3.1, 0.34),
@@ -590,7 +829,8 @@ fn shade_dunes(u: f32, v: f32, _aspect: f32, t: f32, dark: bool) -> [f32; 3] {
         c[k] += sun[k] * (glow * if dark { 0.30 } else { 0.45 } + disc * if dark { 0.55 } else { 0.75 });
     }
     // Ridges from back (high, hazy) to front (low, saturated).
-    let layers: [(f32, f32, f32, f32, [f32; 3], [f32; 3]); 5] = [
+    type DuneLayer = (f32, f32, f32, f32, [f32; 3], [f32; 3]);
+    let layers: [DuneLayer; 5] = [
         (0.50, 0.045, 3.1, 0.020, [0.30, 0.20, 0.42], [0.93, 0.66, 0.60]),
         (0.58, 0.065, 4.3, -0.028, [0.24, 0.15, 0.36], [0.89, 0.55, 0.50]),
         (0.67, 0.075, 2.7, 0.034, [0.17, 0.11, 0.28], [0.80, 0.44, 0.42]),
@@ -644,8 +884,8 @@ fn shade_horizon(u: f32, v: f32, aspect: f32, t: f32, dark: bool) -> [f32; 3] {
             let fy = (v * 50.0).fract() - 0.5;
             let tw = 0.55 + 0.45 * (t * (0.6 + hsh * 2.0) + hsh * 40.0).sin();
             let s = fast_exp_neg((fx * fx + fy * fy) * 40.0) * tw;
-            for k in 0..3 {
-                c[k] += s * 0.85;
+            for ch in &mut c {
+                *ch += s * 0.85;
             }
         }
     }
@@ -822,7 +1062,7 @@ fn ovi_ign_int(x: usize, y: usize) -> f32 {
     let qx = (x & 255) as f32;
     let qy = (y & 255) as f32;
     let inner = (qx * 0.06711056 + qy * 0.00583715).fract();
-    (52.9829189 * inner).fract()
+    (52.982_918 * inner).fract()
 }
 
 #[inline]
@@ -833,5 +1073,130 @@ fn ovi_smoothstep(e0: f32, e1: f32, x: f32) -> f32 {
     }
     let t = ((x - e0) / denom).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn all_kinds_have_600_to_900_ms_lock_and_unlock_durations() {
+        for kind in Kind::ALL {
+            let lock_ms = kind.lock_duration().as_millis();
+            let unlock_ms = kind.unlock_duration().as_millis();
+            assert!(
+                (600..=900).contains(&lock_ms),
+                "{}: lock duration {lock_ms} ms outside 600..=900 ms",
+                kind.key()
+            );
+            assert!(
+                (600..=900).contains(&unlock_ms),
+                "{}: unlock duration {unlock_ms} ms outside 600..=900 ms",
+                kind.key()
+            );
+            assert_ne!(
+                lock_ms,
+                unlock_ms,
+                "{}: unlock transition should have its own timing, not identical to lock",
+                kind.key()
+            );
+        }
+    }
+
+    #[test]
+    fn lock_transition_progress_is_monotonic_and_cleanly_settles() {
+        let start = Duration::from_secs(10);
+        for kind in Kind::ALL {
+            let mut tr = LockTransition::start(kind, 0.0, true, start);
+            assert_eq!(tr.direction(), TransitionDir::Locking);
+            assert!(!tr.is_finished());
+            let mut prev = tr.sample().lock;
+            let dur_ms = tr.duration().as_millis() as u64;
+            for step in 1..=dur_ms {
+                let now = start + Duration::from_millis(step);
+                tr.advance(now);
+                let s = tr.sample();
+                assert!(
+                    s.lock >= prev - 1e-6,
+                    "{}: non-monotonic lock progress at {step}ms: {prev} -> {}",
+                    kind.key(),
+                    s.lock
+                );
+                assert!(
+                    s.unlock.abs() < 1e-6,
+                    "{}: unlock breath must stay 0 while locking",
+                    kind.key()
+                );
+                prev = s.lock;
+            }
+            assert!(tr.is_finished());
+            assert!((tr.sample().lock - 1.0).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn unlock_transition_is_monotonic_and_distinct_from_simple_reverse() {
+        let start = Duration::from_secs(20);
+        for kind in Kind::ALL {
+            let lock_tr = LockTransition::start(kind, 0.0, true, start);
+            let mut unlock_tr = LockTransition::start(kind, 1.0, false, start);
+            assert_eq!(unlock_tr.direction(), TransitionDir::Unlocking);
+
+            // At midpoint (t = 0.5), unlock is NOT a mere reverse of lock:
+            // lock_mid = 0.5, unlock_mid != 0.5 and unlock breath > 0.
+            let lock_mid = lock_tr.evaluate_normalized(0.5);
+            let unlock_mid = unlock_tr.evaluate_normalized(0.5);
+            assert!(
+                (unlock_mid.lock - (1.0 - lock_mid.lock)).abs() > 0.15,
+                "{}: unlock curve should differ from simple reverse",
+                kind.key()
+            );
+            assert!(
+                unlock_mid.unlock > 0.5,
+                "{}: unlock should produce a visible breath impulse at t=0.5, got {}",
+                kind.key(),
+                unlock_mid.unlock
+            );
+
+            // Advance millisecond-by-millisecond: lock must decrease monotonically 1 -> 0,
+            // and breath must rise above 0.95 then settle cleanly back to 0.
+            let mut prev = unlock_tr.sample().lock;
+            let mut max_breath = 0.0_f32;
+            let dur_ms = unlock_tr.duration().as_millis() as u64;
+            for step in 1..=dur_ms {
+                unlock_tr.advance(start + Duration::from_millis(step));
+                let s = unlock_tr.sample();
+                assert!(
+                    s.lock <= prev + 1e-6,
+                    "{}: non-monotonic unlock progress at {step}ms: {prev} -> {}",
+                    kind.key(),
+                    s.lock
+                );
+                max_breath = max_breath.max(s.unlock);
+                prev = s.lock;
+            }
+            assert!(unlock_tr.is_finished());
+            assert!(unlock_tr.sample().lock.abs() < 1e-6);
+            assert!(unlock_tr.sample().unlock.abs() < 1e-6);
+            assert!(unlock_tr.sample().burst.abs() < 1e-6);
+            assert!(
+                max_breath > 0.95,
+                "{}: unlock breath peak too weak ({max_breath})",
+                kind.key()
+            );
+        }
+    }
+
+    #[test]
+    fn shader_sources_include_common_header_and_all_uniforms() {
+        for kind in Kind::ALL {
+            let src = kind.shader();
+            for u in UNIFORMS {
+                assert!(src.contains(u), "{}: shader missing uniform {u}", kind.key());
+            }
+            assert!(src.contains("px_unit"), "{}: shader should use px_unit() for 1:1 sharpness", kind.key());
+            assert!(src.contains("finish("), "{}: shader must call finish() for dithering", kind.key());
+        }
+    }
 }
 

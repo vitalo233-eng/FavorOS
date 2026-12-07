@@ -187,6 +187,8 @@ export component OverviewWindowLayer inherits Window {
     in property <int> selected-app: 0;
     in property <bool> show-selection: false;
     in property <float> progress: 1;
+    in property <float> apps-progress: 0;
+    in property <length> workspace-offset: 0px;
     in property <int> drop-target-workspace: -1;
     in property <int> dragging-window-id: -1;
     callback search(string);
@@ -216,6 +218,8 @@ export component OverviewWindowLayer inherits Window {
         selected-app: root.selected-app;
         show-selection: root.show-selection;
         progress: root.progress;
+        apps-progress: root.apps-progress;
+        workspace-offset: root.workspace-offset;
         drop-target-workspace: root.drop-target-workspace;
         dragging-window-id: root.dragging-window-id;
         search(q) => { root.search(q); }

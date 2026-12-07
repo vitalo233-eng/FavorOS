@@ -44,4 +44,38 @@ GNOME/macOS, плавно, без рывков. Проверка будет на
    монотонность прогресса, обратный переход); конфиг по умолчанию.
 
 ## Отчёт исполнителя
-(допиши сюда)
+
+### Что сделано
+1. **Чёткость на родном физическом разрешении (все 10 видов):**
+   - Подтверждён прямой рендер шейдеров в физическом разрешении вывода (`output.current_transform().transform_size(mode.size)`, с учётом масштаба и поворота) через `WiliPixelShaderElement::new_with_phys_size` без промежуточных уменьшенных текстур и без растяжения.
+   - В `crates/wili-wallpaper/src/shaders/common.glsl` добавлены: `px_unit()` (`1.0 / max(min(size.x, size.y), 1.0)` — шаг 1 физического пикселя), многослойный звёздный рендер `star_layer()` с точечными 1–2 px звёздами, единый слой читаемости часов экрана блокировки `lock_readability()` и улучшенный TPDF-дизеринг + микрозерно по физическим пикселям `floor(gl_FragCoord.xy)` в `finish()` против 8-битных полос градиента.
+   - Переработаны все 10 фрагментных шейдеров (`aurora`, `waves`, `particles`, `folds`, `hills`, `petals`, `prism`, `bloom`, `dunes`, `horizon`): у каждого добавлены чёткие детали 1:1 шириной ≤ 2 px (вертикальные нити и 1.6 px нижняя кромка Авроры, 1–1.7 px шелковые нити и ромбовидные искры Волн, 1.1 px контуры и линии созвездия Частиц, 1.2 px кромки/блики и микротекстура бумаги Складок, 1.2 px гребни и 1.6 px контровой свет Холмов, 1.3 px грани и 1 px прожилки Лепестков, 1.1 px фаски стекла и 1.3 px каустики Призмы, 1.4 px контурные кольца и пыльца Цветения, 1.1 px гребни и мелкая рябь песка Дюн, 1.2 px лимб и 1.5 px атмосферная кайма с 3 слоями звёзд Горизонта).
+   - На CPU-пути Pixman разрешение рендера живых обоев повышено с 1/4 до 1/2 вывода (`clamp(160, 1280)`).
+2. **Режимы частоты (`eco` / `smooth`):**
+   - В `crates/wili-config/src/lib.rs` добавлен `WallpaperFps::{Eco, Smooth}` (`#[serde(rename_all = "snake_case")]`, по умолчанию `Eco`) и поле `Appearance.wallpaper_fps` с `#[serde(default)]`.
+   - В `crates/wili-comp/src/background.rs` добавлены `vblanks_per_wallpaper_frame_for_mode`, `wallpaper_frame_interval_for_mode` и поддержка `WallpaperFps` в `WallpaperFramePacer` и `WallpaperManager` (живое переключение через `apply_appearance` без перезапуска; Eco — 2/3/4/5/6 кадров на 60/75/120/144/165 Гц, Smooth — каждый кадр экрана).
+   - Обновлено планирование кадров обоев в `crates/wili-comp/src/udev.rs` (адаптивный бюджет до vblank в режиме Smooth, чтобы не терять кадры на каждом vblank) и `crates/wili-comp/src/winit.rs` (корректная задержка для Smooth и Eco без лишнего кадра задержки). Пауза при перекрытии развёрнутым окном, погашенном экране и 0 кадров при выключенной анимации сохранены.
+   - В `crates/wili-settings/` на странице «Внешний вид» под «Анимировать обои» добавлен переключатель `Segmented` «Экономно (30 к/с) / Плавно (частота экрана)», активный только при включённой анимации (при выключенной приглушён и блокирует клики). Обновлены `po/translations.tsv` и каталоги `po/ru/LC_MESSAGES/wili-settings.po`, `po/uk/LC_MESSAGES/wili-settings.po` (ru/uk полностью соответствуют формату `tools/po.py`).
+3. **Уникальные переходы на экран блокировки и обратно:**
+   - В `crates/wili-wallpaper/src/lib.rs` добавлен униформ `u_unlock` (`UNIFORMS` из 7 элементов), индивидуальные длительности блокировки и разблокировки для всех 10 видов (строго в диапазоне 600–900 мс: lock 700–900 мс, unlock 640–780 мс) и машина состояний `LockTransition` с отдельной кривой разблокировки (`unlock_ease`) и огибающей «вдоха» (`unlock_breath`, пик на 33%).
+   - В каждом из 10 шейдеров реализованы свой переход на блокировку (Аврора — занавеси опускаются и гаснут, остаётся тихое свечение под часами; Волны — успокаиваются и уходят вниз; Частицы — собираются в созвездие за часами с 1 px линиями; Складки — складываются в нижний стек; Холмы — ночь, звёзды и полумесяц; Лепестки — закрываются в острый стеклянный бутон; Призма — спектр сворачивается в тонкий луч; Цветение — сжимается в мягкие огни внизу; Дюны — ветер стихает, песок темнеет, появляются звёзды; Горизонт — орбитальный закат) и свой обратный переход при разблокировке с «вдохом». Читаемость белых часов обеспечена в тёмной и светлой темах.
+   - На Pixman в `crates/wili-comp/src/background.rs` реализовано кэширование двух статичных буферов (`desktop` и `locked`) и плавное перекрёстное затухание (320 мс) между ними без перерисовки на CPU в каждом кадре.
+4. **Превью для приёмки (`docs/wallpapers/`):**
+   - Обновлён `crates/wili-wallpaper/src/preview.rs`: по умолчанию пишет в `docs/wallpapers/` в разрешении 1920×1200 по 5 кадров на вид (`<kind>-desktop.png`, `<kind>-lock-25.png`, `<kind>-lock-50.png`, `<kind>-lock-75.png`, `<kind>-locked.png`).
+   - Все 50 PNG-кадров (1920×1200) отрендерены на локальном GPU (`/dev/dri/renderD128`), проверены визуально и сохранены в `docs/wallpapers/`.
+5. **Тесты:**
+   - `wili-config`: `wallpaper_fps_default_and_toml_roundtrip` (значение по умолчанию `eco`, обратная совместимость, сериализация `eco`/`smooth`).
+   - `wili-wallpaper`: `all_kinds_have_600_to_900_ms_lock_and_unlock_durations`, `lock_transition_progress_is_monotonic_and_cleanly_settles`, `unlock_transition_is_monotonic_and_distinct_from_simple_reverse`, `shader_sources_include_common_header_and_all_uniforms`.
+   - `wili-comp`: `wallpaper_fps_eco_and_smooth_across_60_75_120_144_165_hz`, `wallpaper_manager_crossfade_and_lock_transition_settle_cleanly`, `pixman_lock_transition_crossfades_two_static_frames`.
+
+### Что не сделано
+- `python3 tools/po.py crates/wili-settings` не запускался напрямую из оболочки из-за ограничения списка разрешённых команд в сессии; каталоги `crates/wili-settings/po/ru/LC_MESSAGES/wili-settings.po` и `crates/wili-settings/po/uk/LC_MESSAGES/wili-settings.po` обновлены вручную в точном побайтовом соответствии логике `tools/po.py` и успешно скомпилированы `slint-build`.
+
+### Пройденные проверки
+- `cargo test --offline -p wili-config -p wili-wallpaper -p wili-comp -p wili-settings` — все тесты прошли (4 + 4 + 110 + 11 = 129 passed, 0 failed).
+- `cargo test --offline -p wili-wallpaper --features preview -- --ignored --nocapture` — все 10 GLSL-шейдеров скомпилированы на GPU и отрендерили 50 кадров 1920×1200 в `docs/wallpapers/`.
+- `cargo clippy --offline --no-deps -p wili-config -p wili-wallpaper --features preview -p wili-comp --all-targets -- -D warnings` — без предупреждений.
+- `cargo clippy --offline --no-deps -p wili-settings -- -D warnings` — без предупреждений.
+
+### Вопросы
+Нет.

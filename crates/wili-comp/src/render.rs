@@ -53,7 +53,9 @@ use crate::{
     shell::{FullscreenSurface, WindowElement, WindowRenderElement},
     wm::{WindowSnapState, WmState},
 };
-use wili_shell::overview::RgbaThumb;
+use wili_shell::overview::{
+    arrange as arrange_overview_windows, overview_windows_area, RgbaThumb, OVERVIEW_WINDOW_GAP,
+};
 
 type GlesUdevRenderer<'a> = MultiRenderer<
     'a,
@@ -1317,12 +1319,16 @@ where
             elements.push(ov_elem);
         }
 
-        // 2. Real window textures of the current workspace animated between their normal
-        //    positions and `arrange()` rectangles (hidden in Applications mode).
+        // 2. Real window textures animated between their normal positions and `arrange()`
+        //    rectangles, fading smoothly into the Applications grid and sliding horizontally
+        //    during 3/4-finger workspace swipes in Overview.
         let progress = f64::from(builtin_shell.overview_progress()).clamp(0.0, 1.0);
-        if builtin_shell.overview_shows_windows() {
+        let apps_progress = f64::from(builtin_shell.overview_apps_progress()).clamp(0.0, 1.0);
+        let windows_alpha = (1.0 - apps_progress).clamp(0.0, 1.0) as f32;
+        if windows_alpha > 0.004 {
             let active_ws = wm.workspaces.active();
             let drag_vis = builtin_shell.overview_drag_visual();
+            let ws_slices = wm.workspaces.visible_workspace_offsets(output_geo.size.w as f64);
 
             // Draw the dragged window card frontmost, following the pointer.
             if let Some(drag) = drag_vis {
@@ -1339,7 +1345,7 @@ where
                                     f64::from(drag.rect.h).max(1.0),
                                 )),
                             ),
-                            alpha: drag.alpha,
+                            alpha: drag.alpha * windows_alpha,
                         };
                         push_window_elements(
                             &mut elements,
@@ -1361,56 +1367,95 @@ where
                 }
             }
 
-            let ws_windows: Vec<_> = wm.visible_windows_on_workspace(active_ws).collect();
-            for win in ws_windows.into_iter().rev() {
-                if drag_vis.is_some_and(|d| d.window_id == win.id) {
-                    continue;
-                }
-                if !win.placed && win.window.geometry().size.w <= 0 {
-                    continue;
-                }
-                let mut normal = win.visual_transform().rect;
-                if win.anim.is_none() {
-                    if let Some(live_loc) = space.element_location(&win.window) {
-                        normal.loc = live_loc.to_f64();
+            let overview_area =
+                overview_windows_area(output_geo.size.w.max(1) as f32, output_geo.size.h.max(1) as f32);
+
+            for (ws, slide_dx) in ws_slices {
+                let ws_windows: Vec<_> = wm.visible_windows_on_workspace(ws).collect();
+                // Compute arranged rects for neighbor workspaces sliding into view during a swipe.
+                let neighbor_rects: Option<HashMap<u64, wili_shell::overview::Rect>> =
+                    if ws != active_ws {
+                        let mut sorted: Vec<(u64, (f32, f32))> = ws_windows
+                            .iter()
+                            .filter(|w| w.window.alive())
+                            .filter_map(|w| {
+                                let sz = w.frame_rect().size;
+                                (sz.w > 0 && sz.h > 0)
+                                    .then_some((w.id, (sz.w as f32, sz.h as f32)))
+                            })
+                            .collect();
+                        sorted.sort_by_key(|(id, _)| *id);
+                        let sizes: Vec<(f32, f32)> = sorted.iter().map(|(_, s)| *s).collect();
+                        let arranged =
+                            arrange_overview_windows(&sizes, overview_area, OVERVIEW_WINDOW_GAP);
+                        Some(
+                            sorted
+                                .into_iter()
+                                .zip(arranged)
+                                .map(|((id, _), r)| (id, r))
+                                .collect(),
+                        )
+                    } else {
+                        None
+                    };
+
+                for win in ws_windows.into_iter().rev() {
+                    if ws == active_ws && drag_vis.is_some_and(|d| d.window_id == win.id) {
+                        continue;
                     }
+                    if !win.placed && win.window.geometry().size.w <= 0 {
+                        continue;
+                    }
+                    let mut normal = win.visual_transform().rect;
+                    if win.anim.is_none() && ws == active_ws {
+                        if let Some(live_loc) = space.element_location(&win.window) {
+                            normal.loc = live_loc.to_f64();
+                        }
+                    }
+                    let target_local = if let Some(ref map) = neighbor_rects {
+                        map.get(&win.id).copied()
+                    } else {
+                        builtin_shell.overview_window_rect(win.id)
+                    };
+                    let transform = if let Some(target_local) = target_local {
+                        let tx = output_geo.loc.x as f64 + f64::from(target_local.x);
+                        let ty = output_geo.loc.y as f64 + f64::from(target_local.y);
+                        let tw = f64::from(target_local.w).max(1.0);
+                        let th = f64::from(target_local.h).max(1.0);
+                        let x = normal.loc.x + (tx - normal.loc.x) * progress;
+                        let y = normal.loc.y + (ty - normal.loc.y) * progress;
+                        let w = normal.size.w + (tw - normal.size.w) * progress;
+                        let h = normal.size.h + (th - normal.size.h) * progress;
+                        WindowVisualTransform {
+                            rect: Rectangle::new(
+                                Point::from((x, y)),
+                                Size::from((w.max(1.0), h.max(1.0))),
+                            ),
+                            alpha: windows_alpha,
+                        }
+                    } else {
+                        WindowVisualTransform {
+                            rect: normal,
+                            alpha: ((1.0 - progress).clamp(0.0, 1.0) as f32) * windows_alpha,
+                        }
+                    };
+                    push_window_elements(
+                        &mut elements,
+                        renderer,
+                        shaders.as_ref(),
+                        shader_cache,
+                        &win.window,
+                        transform,
+                        output_geo,
+                        slide_dx,
+                        scale,
+                        false,
+                        false,
+                        false,
+                        win.window.shadow_id(),
+                        theme,
+                    );
                 }
-                let transform = if let Some(target_local) = builtin_shell.overview_window_rect(win.id)
-                {
-                    let tx = output_geo.loc.x as f64 + f64::from(target_local.x);
-                    let ty = output_geo.loc.y as f64 + f64::from(target_local.y);
-                    let tw = f64::from(target_local.w).max(1.0);
-                    let th = f64::from(target_local.h).max(1.0);
-                    let x = normal.loc.x + (tx - normal.loc.x) * progress;
-                    let y = normal.loc.y + (ty - normal.loc.y) * progress;
-                    let w = normal.size.w + (tw - normal.size.w) * progress;
-                    let h = normal.size.h + (th - normal.size.h) * progress;
-                    WindowVisualTransform {
-                        rect: Rectangle::new(Point::from((x, y)), Size::from((w.max(1.0), h.max(1.0)))),
-                        alpha: 1.0,
-                    }
-                } else {
-                    WindowVisualTransform {
-                        rect: normal,
-                        alpha: (1.0 - progress).clamp(0.0, 1.0) as f32,
-                    }
-                };
-                push_window_elements(
-                    &mut elements,
-                    renderer,
-                    shaders.as_ref(),
-                    shader_cache,
-                    &win.window,
-                    transform,
-                    output_geo,
-                    0.0,
-                    scale,
-                    false,
-                    false,
-                    false,
-                    win.window.shadow_id(),
-                    theme,
-                );
             }
         }
 
@@ -1450,13 +1495,7 @@ where
 
         // Determine which workspace(s) are visible and their horizontal slide offsets.
         let active_ws = wm.workspaces.active();
-        let ws_slices: Vec<(u32, f64)> = if let Some((from_ws, from_dx, to_ws, to_dx)) =
-            wm.workspaces.slide_offsets(output_geo.size.w as f64)
-        {
-            vec![(to_ws, to_dx), (from_ws, from_dx)]
-        } else {
-            vec![(active_ws, 0.0)]
-        };
+        let ws_slices = wm.workspaces.visible_workspace_offsets(output_geo.size.w as f64);
 
         // Snap-zone preview is rendered UNDER the dragged window (so the dragged window never turns
         // blue) and ABOVE all other windows.

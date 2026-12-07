@@ -12,7 +12,9 @@ use std::{
 };
 
 use smithay::reexports::{
-    input::{self, AccelProfile, ClickMethod, DeviceCapability, Libinput, ScrollMethod},
+    input::{
+        self, AccelProfile, ClickMethod, DeviceCapability, Libinput, ScrollMethod, TapButtonMap,
+    },
     rustix::fs::inotify,
 };
 use tracing::{debug, info, warn};
@@ -84,7 +86,8 @@ pub fn configure_input_device(device: &mut input::Device, cfg: &PointerConfig) {
     }
 
     let name = device.name().to_string();
-    let is_touchpad = device.config_tap_finger_count() > 0;
+    let has_tap = device.config_tap_finger_count() > 0;
+    let is_touchpad = has_tap || device.has_capability(DeviceCapability::Gesture);
 
     let (speed, accel_profile, natural_scroll) = if is_touchpad {
         (
@@ -118,8 +121,13 @@ pub fn configure_input_device(device: &mut input::Device, cfg: &PointerConfig) {
     }
 
     if is_touchpad {
-        if let Err(err) = device.config_tap_set_enabled(cfg.tap_to_click) {
-            warn!(device = %name, tap = cfg.tap_to_click, ?err, "Failed to configure tap-to-click");
+        if has_tap {
+            if let Err(err) = device.config_tap_set_enabled(cfg.tap_to_click) {
+                warn!(device = %name, tap = cfg.tap_to_click, ?err, "Failed to configure tap-to-click");
+            }
+            if let Err(err) = device.config_tap_set_button_map(TapButtonMap::LeftRightMiddle) {
+                debug!(device = %name, ?err, "Failed to configure touchpad tap button map (LRM)");
+            }
         }
 
         let scroll_methods = device.config_scroll_methods();

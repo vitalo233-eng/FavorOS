@@ -218,6 +218,7 @@ component AppearancePage inherits VerticalLayout {
     in-out property <int> wallpaper-tab: picture >= 0 ? 1 : 0;
     in-out property <int> accent;
     in-out property <bool> animate-wallpaper;
+    in-out property <int> wallpaper-fps;
     in-out property <bool> animations;
     in-out property <bool> blur;
     callback changed();
@@ -292,6 +293,24 @@ component AppearancePage inherits VerticalLayout {
             title: @tr("Animate wallpaper");
             subtitle: @tr("Slow motion of the live wallpaper on the desktop");
             Toggle { checked <=> root.animate-wallpaper; toggled => { root.changed(); } }
+        }
+        if root.wallpaper-tab == 0: VerticalLayout {
+            spacing: 8px;
+            opacity: root.animate-wallpaper ? 1.0 : 0.45;
+            animate opacity { duration: Theme.fast; }
+            Caption { text: @tr("Animation frame rate"); }
+            Rectangle {
+                height: 34px;
+                Segmented {
+                    width: parent.width;
+                    items: [@tr("Eco (30 fps)"), @tr("Smooth (display rate)")];
+                    current <=> root.wallpaper-fps;
+                    selected => { if root.animate-wallpaper { root.changed(); } }
+                }
+                if !root.animate-wallpaper: TouchArea {
+                    mouse-cursor: default;
+                }
+            }
         }
     }
     Card {
@@ -1141,6 +1160,83 @@ component FirewallPage inherits VerticalLayout {
     }
 }
 
+component PointerPage inherits VerticalLayout {
+    in-out property <float> touchpad-speed;
+    in-out property <bool> touchpad-natural-scroll;
+    in-out property <bool> tap-to-click;
+    in-out property <bool> disable-while-typing;
+    in-out property <bool> touchpad-gestures;
+    in-out property <int> gesture-fingers; // 0 = 3, 1 = 4, 2 = 3 and 4
+    in-out property <float> mouse-speed;
+    in-out property <bool> mouse-natural-scroll;
+    callback changed();
+    spacing: Theme.gap-l;
+    alignment: start;
+    PageHeader {
+        title: @tr("Mouse and touchpad");
+        subtitle: @tr("Pointer speed, scrolling and touchpad gestures");
+    }
+    Card {
+        SectionTitle { text: @tr("Touchpad"); }
+        Caption { text: @tr("Pointer speed"); }
+        HorizontalLayout {
+            spacing: 12px;
+            Slider { minimum: -1.0; maximum: 1.0; value <=> root.touchpad-speed; changed => { root.changed(); } }
+            Text { text: round((root.touchpad-speed + 1.0) * 50) + "%"; color: Theme.text-dim; vertical-alignment: center; width: 44px; }
+        }
+        ListRow {
+            title: @tr("Natural scrolling");
+            subtitle: @tr("Content moves in the direction of your fingers");
+            Toggle { checked <=> root.touchpad-natural-scroll; toggled => { root.changed(); } }
+        }
+        ListRow {
+            title: @tr("Tap to click");
+            subtitle: @tr("Tap with one finger to left-click, two fingers to right-click");
+            Toggle { checked <=> root.tap-to-click; toggled => { root.changed(); } }
+        }
+        ListRow {
+            title: @tr("Disable while typing");
+            subtitle: @tr("Ignore accidental touches while typing on the keyboard");
+            Toggle { checked <=> root.disable-while-typing; toggled => { root.changed(); } }
+        }
+        ListRow {
+            title: @tr("Touchpad gestures");
+            subtitle: @tr("Swipe up for overview and apps, left or right to switch workspaces");
+            Toggle { checked <=> root.touchpad-gestures; toggled => { root.changed(); } }
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            opacity: root.touchpad-gestures ? 1.0 : 0.45;
+            animate opacity { duration: Theme.fast; }
+            Text { text: @tr("Fingers for gestures"); color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
+            Rectangle {
+                width: 260px;
+                height: 34px;
+                Segmented {
+                    width: parent.width;
+                    items: ["3", "4", @tr("3 and 4")];
+                    current <=> root.gesture-fingers;
+                    selected => { if root.touchpad-gestures { root.changed(); } }
+                }
+                if !root.touchpad-gestures: TouchArea { mouse-cursor: default; }
+            }
+        }
+    }
+    Card {
+        SectionTitle { text: @tr("Mouse"); }
+        Caption { text: @tr("Pointer speed"); }
+        HorizontalLayout {
+            spacing: 12px;
+            Slider { minimum: -1.0; maximum: 1.0; value <=> root.mouse-speed; changed => { root.changed(); } }
+            Text { text: round((root.mouse-speed + 1.0) * 50) + "%"; color: Theme.text-dim; vertical-alignment: center; width: 44px; }
+        }
+        ListRow {
+            title: @tr("Natural scrolling");
+            Toggle { checked <=> root.mouse-natural-scroll; toggled => { root.changed(); } }
+        }
+    }
+}
+
 export component SettingsWindow inherits Window {
     title: @tr("Settings");
     preferred-width: 1080px;
@@ -1162,6 +1258,7 @@ export component SettingsWindow inherits Window {
     in-out property <int> picture: -1;
     in-out property <int> accent;
     in-out property <bool> animate-wallpaper;
+    in-out property <int> wallpaper-fps;
     in-out property <bool> animations;
     in-out property <bool> blur;
     // Desktop
@@ -1298,6 +1395,15 @@ export component SettingsWindow inherits Window {
     in property <string> fw-profile;
     in property <int> fw-rules;
     callback open-firewall();
+    // Mouse and touchpad
+    in-out property <float> touchpad-speed;
+    in-out property <bool> touchpad-natural-scroll;
+    in-out property <bool> tap-to-click;
+    in-out property <bool> disable-while-typing;
+    in-out property <bool> touchpad-gestures;
+    in-out property <int> gesture-fingers;
+    in-out property <float> mouse-speed;
+    in-out property <bool> mouse-natural-scroll;
 
     callback changed();
     callback language-changed(int);
@@ -1312,6 +1418,7 @@ export component SettingsWindow inherits Window {
         { icon: Icons.bluetooth, title: @tr("Bluetooth"), page: 5 },
         { icon: Icons.volume, title: @tr("Sound and power"), page: 6 },
         { icon: Icons.keyboard, title: @tr("Keyboard"), page: 3 },
+        { icon: Icons.touchpad, title: @tr("Mouse and touchpad"), page: 13 },
         { icon: Icons.globe, title: @tr("Language and region"), page: 2 },
         { icon: Icons.user, title: @tr("Users"), page: 10 },
         { icon: Icons.remote, title: @tr("Remote access"), page: 7 },
@@ -1360,6 +1467,7 @@ export component SettingsWindow inherits Window {
                         picture <=> root.picture;
                         accent <=> root.accent;
                         animate-wallpaper <=> root.animate-wallpaper;
+                        wallpaper-fps <=> root.wallpaper-fps;
                         animations <=> root.animations;
                         blur <=> root.blur;
                         changed => { root.changed(); }
@@ -1497,6 +1605,17 @@ export component SettingsWindow inherits Window {
                         profile: root.fw-profile;
                         rules: root.fw-rules;
                         open-app => { root.open-firewall(); }
+                    }
+                    if root.section == 13: PointerPage {
+                        touchpad-speed <=> root.touchpad-speed;
+                        touchpad-natural-scroll <=> root.touchpad-natural-scroll;
+                        tap-to-click <=> root.tap-to-click;
+                        disable-while-typing <=> root.disable-while-typing;
+                        touchpad-gestures <=> root.touchpad-gestures;
+                        gesture-fingers <=> root.gesture-fingers;
+                        mouse-speed <=> root.mouse-speed;
+                        mouse-natural-scroll <=> root.mouse-natural-scroll;
+                        changed => { root.changed(); }
                     }
                 }
             }

@@ -651,12 +651,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         output_geo: Rectangle<i32, Logical>,
     ) -> Option<(u64, WindowElement, PointerFocusTarget, Point<f64, Logical>)> {
         let active_ws = self.wm.workspaces.active();
-        let slide_dx = self
-            .wm
-            .workspaces
-            .slide_offsets(output_geo.size.w as f64)
-            .and_then(|(_, _, to_ws, to_dx)| (to_ws == active_ws).then_some(to_dx))
-            .unwrap_or(0.0);
+        let slide_dx = self.wm.workspaces.active_slide_dx(output_geo.size.w as f64);
 
         for entry in self.wm.windows.iter().rev() {
             if entry.workspace != active_ws || entry.minimized || !entry.window.alive() {
@@ -1476,6 +1471,23 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         };
 
         // Unmap old workspace windows from `space` while keeping them in `wm.windows`.
+        self.apply_workspace_change(old_ws, new_ws);
+        Ok(())
+    }
+
+    /// Commits a touchpad workspace swipe gesture, launching the spring toward `target` with
+    /// release `velocity` (workspaces/sec) and syncing mapped windows and shell state if changed.
+    pub fn wm_finish_workspace_gesture(&mut self, target: u32, velocity: f64) {
+        self.wm.sync_locations_from_space(&self.space);
+        let animate = self.wm.animations_enabled();
+        if let Some((old_ws, new_ws)) = self.wm.workspaces.finish_gesture(target, velocity, animate) {
+            self.apply_workspace_change(old_ws, new_ws);
+        } else {
+            self.mark_dirty();
+        }
+    }
+
+    fn apply_workspace_change(&mut self, old_ws: u32, new_ws: u32) {
         let old_windows: Vec<WindowElement> = self
             .wm
             .windows
@@ -1508,7 +1520,6 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         self.schedule_pointer_focus_refresh();
         crate::ipc::broadcast_event(self, &format!("workspace {new_ws}"));
         self.mark_dirty();
-        Ok(())
     }
 
     pub fn wm_switch_workspace_relative(&mut self, delta: i32) {
@@ -2013,12 +2024,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         drop(layers);
 
         let active_ws = self.wm.workspaces.active();
-        let slide_dx = self
-            .wm
-            .workspaces
-            .slide_offsets(output_geo.size.w as f64)
-            .and_then(|(_, _, to_ws, to_dx)| (to_ws == active_ws).then_some(to_dx))
-            .unwrap_or(0.0);
+        let slide_dx = self.wm.workspaces.active_slide_dx(output_geo.size.w as f64);
 
         for entry in self.wm.windows.iter().rev() {
             if entry.workspace != active_ws || entry.minimized || !entry.window.alive() {

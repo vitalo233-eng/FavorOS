@@ -180,6 +180,32 @@ impl Spring1D {
         }
     }
 
+    /// Directly sets the current value (for 1:1 gesture tracking) and pauses spring integration.
+    pub fn set_immediate(&mut self, value: f64) {
+        self.value = value;
+        self.target = value;
+        self.velocity = 0.0;
+        self.settled = true;
+    }
+
+    /// Launches the spring from the current value to `target` with an overshoot-clamped initial
+    /// velocity (in units per second).
+    pub fn set_target_with_velocity(&mut self, target: f64, velocity: f64, animate: bool) {
+        self.target = target;
+        let clamped_vel = clamp_release_velocity(self.value, target, velocity, self.params);
+        if !animate
+            || ((self.target - self.value).abs() <= self.params.epsilon_pos
+                && clamped_vel.abs() <= self.params.epsilon_vel)
+        {
+            self.value = target;
+            self.velocity = 0.0;
+            self.settled = true;
+        } else {
+            self.velocity = clamped_vel;
+            self.settled = false;
+        }
+    }
+
     pub fn snap_to_target(&mut self) {
         self.value = self.target;
         self.velocity = 0.0;
@@ -189,6 +215,11 @@ impl Spring1D {
     #[inline]
     pub fn value(&self) -> f64 {
         self.value
+    }
+
+    #[inline]
+    pub fn velocity(&self) -> f64 {
+        self.velocity
     }
 
     #[inline]
@@ -250,6 +281,25 @@ impl Spring1D {
 
         true
     }
+}
+
+/// Bounds a gesture release velocity so a critically damped spring stays snappy without
+/// overshooting `target` (critically damped overshoot occurs when `v > omega * |target - value|`).
+fn clamp_release_velocity(value: f64, target: f64, velocity: f64, params: SpringParams) -> f64 {
+    if !velocity.is_finite() {
+        return 0.0;
+    }
+    let delta = target - value;
+    if delta.abs() <= params.epsilon_pos {
+        return 0.0;
+    }
+    // Only carry momentum moving toward the target; discard outward momentum (e.g. rubber-band).
+    if velocity * delta <= 0.0 {
+        return 0.0;
+    }
+    let omega = params.stiffness.sqrt();
+    let max_no_overshoot = (0.85 * omega * delta.abs()).min(8.0);
+    velocity.clamp(-max_no_overshoot, max_no_overshoot)
 }
 
 /// Spring-animated logical rectangle (x, y, w, h).

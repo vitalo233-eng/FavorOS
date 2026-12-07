@@ -10,6 +10,7 @@ uniform float u_lock;   // 0 = desktop, 1 = lock screen
 uniform float u_burst;  // 0..1 unlock shockwave, 0 = none
 uniform float u_energy; // 0..1 intensity
 uniform float u_dark;   // 1 = dark theme, 0 = light
+uniform float u_unlock; // 0..1 asymmetric unlock "breath" impulse, 0 at rest/locking
 #if defined(DEBUG_FLAGS)
 uniform float tint;
 #endif
@@ -26,6 +27,11 @@ float hash12(vec2 p) {
     vec3 p3 = fract(vec3(p.xyx) * 0.1031);
     p3 += dot(p3, p3.yzx + 33.33);
     return fract((p3.x + p3.y) * p3.z);
+}
+vec2 hash22(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.xx + p3.yz) * p3.zy);
 }
 float noise(vec2 p) {
     vec2 i = floor(p);
@@ -47,13 +53,50 @@ float fbm4(vec2 p) {
     }
     return v;
 }
-// Interleaved gradient noise for dithering (removes 8-bit banding).
+// Physical-pixel step in normalized Y coordinates (exact 1:1 native sharpness at any scale/rotation).
+float px_unit() {
+    return 1.0 / max(min(size.x, size.y), 1.0);
+}
+// Sharp 1..2 px pinpoint starfield layer on a cell grid scaled to physical aspect.
+float star_layer(vec2 uv, float aspect, float density, float thresh, float t, float seed, float px) {
+    vec2 g = vec2(uv.x * aspect * density, uv.y * density);
+    vec2 id = floor(g);
+    vec2 f = fract(g);
+    vec2 rnd = hash22(id + vec2(seed, seed * 1.73));
+    float h = hash12(id + vec2(seed * 3.1, 7.9));
+    if (h < thresh) return 0.0;
+    vec2 pos = vec2(0.18, 0.18) + rnd * 0.64;
+    float d = length(f - pos) / density;
+    float radius = px * (0.65 + 0.85 * fract(h * 43.17));
+    float core = exp(-d * d / (radius * radius));
+    float halo = exp(-d / (radius * 2.8)) * 0.22;
+    float tw = 0.62 + 0.38 * sin(t * (0.9 + fract(h * 19.3) * 2.2) + h * 62.83);
+    float mag = (h - thresh) / (1.0 - thresh);
+    return (core + halo) * tw * (0.35 + 0.65 * mag);
+}
+// Darkening veil behind the lock screen clock (centred around (0.5, 0.23)) and login card (0.5, 0.64).
+// Also deepens light mode toward dark twilight so white lock-screen typography stays legible.
+vec3 lock_readability(vec3 col, vec2 uv, float aspect, float m) {
+    if (m <= 0.0001) return col;
+    vec2 dc = vec2((uv.x - 0.5) * aspect * 0.72, (uv.y - 0.23) * 1.38);
+    float clock_scrim = exp(-dot(dc, dc) * 2.6);
+    vec2 dl = vec2((uv.x - 0.5) * aspect * 0.88, (uv.y - 0.64) * 1.45);
+    float card_scrim = exp(-dot(dl, dl) * 3.0);
+    float light_deepen = (1.0 - u_dark) * 0.48;
+    float dim = 1.0 - m * (0.20 + light_deepen + 0.38 * clock_scrim + 0.16 * card_scrim);
+    return col * clamp(dim, 0.16, 1.0);
+}
+// Interleaved gradient noise for triangular-PDF dithering (eliminates 8-bit gradient banding).
 float ign(vec2 px) {
     return fract(52.9829189 * fract(dot(px, vec2(0.06711056, 0.00583715))));
 }
 vec4 finish(vec3 c) {
-    vec2 px = v_coords * size;
-    float d = (ign(px) + ign(px + vec2(17.0, 41.0)) - 1.0) / 255.0;
+    // Physical pixel coordinates for exact 1:1 grain and TPDF dithering.
+    vec2 px = floor(gl_FragCoord.xy);
+    float n1 = ign(px);
+    float n2 = ign(px + vec2(17.0, 41.0));
+    // TPDF dither (+/- 1 LSB) + ultra-fine physical-pixel micro-grain (+/- 0.7 LSB) against banding.
+    float d = (n1 + n2 - 1.0) * (1.35 / 255.0);
     vec4 col = vec4(clamp(c + d, 0.0, 1.0), 1.0) * alpha;
 #if defined(DEBUG_FLAGS)
     if (tint == 1.0) col = vec4(0.0, 0.2, 0.0, 0.2) + col * 0.8;

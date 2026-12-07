@@ -14,7 +14,9 @@ mod pictures;
 
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
-use wili_config::{Accent, DockPosition, DockVisibility, LiveWallpaper, Settings};
+use wili_config::{
+    Accent, DockPosition, DockVisibility, GestureFingers, LiveWallpaper, Settings, WallpaperFps,
+};
 
 slint::include_modules!();
 
@@ -80,6 +82,10 @@ fn load_into(ui: &SettingsWindow, s: &Settings) {
     ui.set_accent_color(wili_ui::accent_color(s.appearance.accent));
     ui.set_wallpaper(WALLPAPERS.iter().position(|(w, _)| *w == s.appearance.wallpaper).unwrap_or(0) as i32);
     ui.set_animate_wallpaper(s.appearance.animate_wallpaper);
+    ui.set_wallpaper_fps(match s.appearance.wallpaper_fps {
+        WallpaperFps::Eco => 0,
+        WallpaperFps::Smooth => 1,
+    });
     ui.set_animations(s.appearance.animations);
     ui.global::<Theme>().set_animations(s.appearance.animations);
     ui.set_blur(s.appearance.blur);
@@ -103,6 +109,18 @@ fn load_into(ui: &SettingsWindow, s: &Settings) {
     ui.set_battery_percent(s.panel.show_battery_percent);
     ui.set_language(wili_ui::LANGUAGES.iter().position(|(c, _)| *c == s.locale.language).unwrap_or(0) as i32);
     ui.set_timezone(TIMEZONES.iter().position(|(z, _)| *z == s.locale.timezone).unwrap_or(0) as i32);
+    ui.set_touchpad_speed(s.pointer.touchpad_speed.clamp(-1.0, 1.0) as f32);
+    ui.set_touchpad_natural_scroll(s.pointer.touchpad_natural_scroll);
+    ui.set_tap_to_click(s.pointer.tap_to_click);
+    ui.set_disable_while_typing(s.pointer.disable_while_typing);
+    ui.set_touchpad_gestures(s.pointer.touchpad_gestures);
+    ui.set_gesture_fingers(match s.pointer.gesture_fingers {
+        GestureFingers::Three => 0,
+        GestureFingers::Four => 1,
+        GestureFingers::Both => 2,
+    });
+    ui.set_mouse_speed(s.pointer.mouse_speed.clamp(-1.0, 1.0) as f32);
+    ui.set_mouse_natural_scroll(s.pointer.mouse_natural_scroll);
 }
 
 fn store_from(ui: &SettingsWindow, s: &mut Settings) {
@@ -110,6 +128,11 @@ fn store_from(ui: &SettingsWindow, s: &mut Settings) {
     s.appearance.accent = Accent::ALL[ui.get_accent().clamp(0, 5) as usize];
     s.appearance.wallpaper = WALLPAPERS[ui.get_wallpaper().clamp(0, 9) as usize].0;
     s.appearance.animate_wallpaper = ui.get_animate_wallpaper();
+    s.appearance.wallpaper_fps = if ui.get_wallpaper_fps() == 1 {
+        WallpaperFps::Smooth
+    } else {
+        WallpaperFps::Eco
+    };
     s.appearance.animations = ui.get_animations();
     s.appearance.blur = ui.get_blur();
     s.desktop.greeting = ui.get_greeting();
@@ -125,6 +148,18 @@ fn store_from(ui: &SettingsWindow, s: &mut Settings) {
     s.panel.show_battery_percent = ui.get_battery_percent();
     s.locale.language = wili_ui::LANGUAGES[ui.get_language().clamp(0, 2) as usize].0.to_string();
     s.locale.timezone = TIMEZONES[ui.get_timezone().clamp(0, TIMEZONES.len() as i32 - 1) as usize].0.to_string();
+    s.pointer.touchpad_speed = f64::from(ui.get_touchpad_speed()).clamp(-1.0, 1.0);
+    s.pointer.touchpad_natural_scroll = ui.get_touchpad_natural_scroll();
+    s.pointer.tap_to_click = ui.get_tap_to_click();
+    s.pointer.disable_while_typing = ui.get_disable_while_typing();
+    s.pointer.touchpad_gestures = ui.get_touchpad_gestures();
+    s.pointer.gesture_fingers = match ui.get_gesture_fingers() {
+        0 => GestureFingers::Three,
+        1 => GestureFingers::Four,
+        _ => GestureFingers::Both,
+    };
+    s.pointer.mouse_speed = f64::from(ui.get_mouse_speed()).clamp(-1.0, 1.0);
+    s.pointer.mouse_natural_scroll = ui.get_mouse_natural_scroll();
     account::store(ui, s);
     s.appearance.wallpaper_image = pictures::selected_path(ui);
 }
@@ -259,6 +294,7 @@ fn page_index(name: &str) -> Option<i32> {
         "users" => 10,
         "updates" => 11,
         "firewall" => 12,
+        "mouse" | "touchpad" | "pointer" => 13,
         _ => return None,
     })
 }
@@ -307,7 +343,7 @@ mod shots {
             ui.set_language(li as i32);
             set_zone_names(&ui, lang);
             keyboard::relabel(&ui, std::path::Path::new("/nonexistent"));
-            for section in 0..13 {
+            for section in 0..14 {
                 for dark in [true, false] {
                     ui.set_section(section);
                     ui.set_dark(dark);

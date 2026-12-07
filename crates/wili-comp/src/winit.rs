@@ -440,6 +440,7 @@ fn render_winit(state: &mut WiliState<WinitData>, output: &Output) {
             );
             let active_ws = state.wm.workspaces.active();
             let ws_count = state.wm.workspaces.count();
+            let ws_slide_dx = state.wm.workspaces.active_slide_dx(output_geo.size.w as f64);
             let active_app = state.shell_active_app_label();
             let (_, layout_short) = state.current_layout_info();
             let windows = state.shell_window_summaries();
@@ -453,6 +454,7 @@ fn render_winit(state: &mut WiliState<WinitData>, output: &Output) {
                 settings: &state.wm.settings,
                 active_ws,
                 ws_count,
+                ws_slide_dx,
                 active_app: &active_app,
                 layout_short: &layout_short,
                 windows: &windows,
@@ -721,24 +723,27 @@ fn render_winit(state: &mut WiliState<WinitData>, output: &Output) {
                 }
             }
 
+            let frame_duration = output
+                .current_mode()
+                .map(|mode| Duration::from_secs_f64(1_000f64 / mode.refresh as f64))
+                .unwrap_or_else(|| Duration::from_millis(16));
             let next_timer_delay = if state.has_active_animations() {
-                Some(
-                    output
-                        .current_mode()
-                        .map(|mode| Duration::from_secs_f64(1_000f64 / mode.refresh as f64))
-                        .unwrap_or_else(|| Duration::from_millis(16)),
-                )
+                Some(frame_duration)
             } else if state.needs_wallpaper_animation_for_output(output) {
                 let refresh_mhz = output
                     .current_mode()
                     .map(|m| m.refresh.max(0) as u32)
                     .unwrap_or(60_000);
-                Some(
-                    state
-                        .background
-                        .delay_until_next_live_frame(state.clock.now().into(), refresh_mhz)
-                        .max(Duration::from_millis(1)),
-                )
+                if state.background.vblanks_per_frame(refresh_mhz) <= 1 {
+                    Some(frame_duration)
+                } else {
+                    Some(
+                        state
+                            .background
+                            .delay_until_next_live_frame(frame_target.into(), refresh_mhz)
+                            .max(Duration::from_millis(1)),
+                    )
+                }
             } else {
                 None
             };

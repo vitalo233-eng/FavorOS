@@ -436,6 +436,8 @@ pub struct OverviewLayer {
     selected_app: usize,
     show_selection: bool,
     progress: f32,
+    apps_progress: f32,
+    workspace_offset: f32,
     drag: CardDragState,
     last_pointer: Cell<LogicalPosition>,
     pointer_inside: Cell<bool>,
@@ -587,6 +589,8 @@ impl OverviewLayer {
             selected_app: 0,
             show_selection: false,
             progress: 0.0,
+            apps_progress: 0.0,
+            workspace_offset: 0.0,
             drag: CardDragState::None,
             last_pointer: Cell::new(LogicalPosition::new(0.0, 0.0)),
             pointer_inside: Cell::new(false),
@@ -722,10 +726,14 @@ impl OverviewLayer {
         self.refresh_catalog();
         self.drag = CardDragState::None;
         self.mode = if initial_mode == 1 { 1 } else { 0 };
+        self.apps_progress = if self.mode == 1 { 1.0 } else { 0.0 };
+        self.workspace_offset = 0.0;
         self.query.clear();
         self.selected_app = 0;
         self.show_selection = false;
         self.component.set_mode(self.mode);
+        self.component.set_apps_progress(self.apps_progress);
+        self.component.set_workspace_offset(0.0);
         self.component.set_query(SharedString::new());
         self.component.set_selected_app(0);
         self.component.set_show_selection(false);
@@ -760,6 +768,25 @@ impl OverviewLayer {
         if (self.progress - p).abs() > 1e-4 {
             self.progress = p;
             self.component.set_progress(p);
+            self.adapter.request_redraw_now();
+        }
+    }
+
+    /// Updates continuous transition progress between Windows (`0.0`) and Applications grid (`1.0`).
+    pub fn set_apps_progress(&mut self, progress: f32) {
+        let p = progress.clamp(0.0, 1.0);
+        if (self.apps_progress - p).abs() > 1e-4 {
+            self.apps_progress = p;
+            self.component.set_apps_progress(p);
+            self.adapter.request_redraw_now();
+        }
+    }
+
+    /// Updates horizontal logical pixel offset of window cards during a workspace swipe in Overview.
+    pub fn set_workspace_offset(&mut self, offset_px: f32) {
+        if (self.workspace_offset - offset_px).abs() > 0.25 {
+            self.workspace_offset = offset_px;
+            self.component.set_workspace_offset(offset_px);
             self.adapter.request_redraw_now();
         }
     }

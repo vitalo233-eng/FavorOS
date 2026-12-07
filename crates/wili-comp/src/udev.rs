@@ -88,7 +88,7 @@ use tracing::{debug, error, info, trace, warn};
 mod input_devices;
 
 use crate::{
-    background::{vblanks_per_wallpaper_frame, WallpaperManager},
+    background::WallpaperManager,
     builtin_shell::BuiltinShell,
     display::{
         auto_scale_for_dpi, find_saved_output_config, format_make_model, match_mode, parse_edid,
@@ -2356,15 +2356,28 @@ impl WiliState<UdevData> {
                 .current_mode()
                 .map(|m| m.refresh.max(0) as u32)
                 .unwrap_or(60_000);
-            let vblanks = vblanks_per_wallpaper_frame(refresh_mhz);
+            let vblanks = self.background.vblanks_per_frame(refresh_mhz);
             let interval = frame_duration.saturating_mul(vblanks);
             let next_frame_target = clock + interval;
-            let lead = Duration::from_secs_f64(frame_duration.as_secs_f64() * 0.4f64);
-            let repaint_delay = interval.saturating_sub(lead);
+            let budget = match std::env::var("WILI_REPAINT_BUDGET_MS")
+                .ok()
+                .and_then(|v| v.parse::<u64>().ok())
+            {
+                Some(ms) => Duration::from_millis(ms),
+                None => render_estimate.saturating_mul(2) + Duration::from_millis(3),
+            };
+            let timer = if vblanks == 1 && is_multigpu_copy {
+                Timer::immediate()
+            } else {
+                let min_lead = Duration::from_secs_f64(frame_duration.as_secs_f64() * 0.4f64);
+                let lead = budget.max(min_lead).min(frame_duration);
+                let repaint_delay = interval.saturating_sub(lead);
+                Timer::from_duration(repaint_delay)
+            };
 
             match self
                 .handle
-                .insert_source(Timer::from_duration(repaint_delay), move |_, _, data| {
+                .insert_source(timer, move |_, _, data| {
                     data.render_surface(dev_id, crtc, next_frame_target);
                     TimeoutAction::Drop
                 }) {
@@ -2558,6 +2571,7 @@ impl WiliState<UdevData> {
                                     settings: &self.wm.settings,
                                     active_ws,
                                     ws_count,
+                                    ws_slide_dx: self.wm.workspaces.active_slide_dx(geo.size.w as f64),
                                     active_app: &active_app,
                                     layout_short: &layout_short,
                                     windows: &shell_windows,
@@ -2621,6 +2635,7 @@ impl WiliState<UdevData> {
                             settings: &self.wm.settings,
                             active_ws,
                             ws_count,
+                            ws_slide_dx: self.wm.workspaces.active_slide_dx(geo.size.w as f64),
                             active_app: &active_app,
                             layout_short: &layout_short,
                             windows: &shell_windows,

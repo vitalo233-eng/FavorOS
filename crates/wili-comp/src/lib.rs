@@ -12,6 +12,7 @@ pub mod display;
 pub mod drawing;
 pub mod focus;
 pub mod frame_stats;
+pub mod gestures;
 pub mod input_handler;
 pub mod ipc;
 pub mod logging;

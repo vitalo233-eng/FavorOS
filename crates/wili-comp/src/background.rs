@@ -25,8 +25,8 @@ use smithay::{
     utils::{Buffer as BufferCoord, Logical, Physical, Point, Rectangle, Scale, Size, Transform},
 };
 use tracing::{debug, info, warn};
-use wili_config::{Appearance, LiveWallpaper, WallpaperFit};
-use wili_wallpaper::{Kind as WallpaperKind, Params as WallpaperParams, UNIFORMS};
+use wili_config::{Appearance, LiveWallpaper, WallpaperFit, WallpaperFps};
+use wili_wallpaper::{Kind as WallpaperKind, LockTransition, Params as WallpaperParams, UNIFORMS};
 
 use crate::{
     anim::{Easing, Tween},
@@ -36,8 +36,10 @@ use crate::{
 
 /// Crossfade duration when switching wallpapers.
 pub const WALLPAPER_CROSSFADE_DURATION: Duration = Duration::from_millis(400);
-/// Lock/overview blur and dim transition duration.
-pub const WALLPAPER_LOCK_TRANSITION_DURATION: Duration = Duration::from_millis(300);
+/// Default lock/overview transition duration (used for static images; live wallpapers use per-kind 600–900 ms).
+pub const WALLPAPER_LOCK_TRANSITION_DURATION: Duration = Duration::from_millis(760);
+/// Smooth two-frame static crossfade duration on the Pixman software renderer.
+pub const PIXMAN_LOCK_CROSSFADE_DURATION: Duration = Duration::from_millis(320);
 /// Maximum continuous refresh rate for animated live wallpapers when nothing else changes.
 pub const WALLPAPER_MAX_FPS: u32 = 30;
 /// Fixed shader timestamp used when `animate_wallpaper` is false (matches `wili-wallpaper` previews).
@@ -301,8 +303,7 @@ pub fn choose_downscale_size(img_size: (u32, u32), output_size: (u32, u32)) -> (
     (w, h)
 }
 
-/// Number of display vblanks between consecutive animated wallpaper updates so continuous
-/// wallpaper playback never exceeds `WALLPAPER_MAX_FPS` (30 fps).
+/// Number of display vblanks between consecutive animated wallpaper updates in Eco mode (~30 fps).
 pub fn vblanks_per_wallpaper_frame(refresh_mhz: u32) -> u32 {
     if refresh_mhz == 0 {
         return 1;
@@ -313,17 +314,37 @@ pub fn vblanks_per_wallpaper_frame(refresh_mhz: u32) -> u32 {
     ((refresh_mhz + cap / 2) / cap).max(1)
 }
 
-/// Target time interval between live wallpaper frames for a display with `refresh_mhz` milli-Hz.
-pub fn wallpaper_frame_interval(refresh_mhz: u32) -> Duration {
-    if refresh_mhz == 0 {
-        return Duration::from_nanos(1_000_000_000 / u64::from(WALLPAPER_MAX_FPS) + 1);
+/// Number of display vblanks between consecutive animated wallpaper updates for `mode`.
+/// - `Eco`: ~30 fps (2 at 60 Hz, 3 at 75 Hz, 4 at 120 Hz, 5 at 144 Hz, 6 at 165 Hz).
+/// - `Smooth`: 1 (every display vblank).
+pub fn vblanks_per_wallpaper_frame_for_mode(refresh_mhz: u32, mode: WallpaperFps) -> u32 {
+    match mode {
+        WallpaperFps::Smooth => 1,
+        WallpaperFps::Eco => vblanks_per_wallpaper_frame(refresh_mhz),
     }
-    let vblanks = u64::from(vblanks_per_wallpaper_frame(refresh_mhz));
+}
+
+/// Target time interval between live wallpaper frames in Eco mode (~30 fps).
+pub fn wallpaper_frame_interval(refresh_mhz: u32) -> Duration {
+    wallpaper_frame_interval_for_mode(refresh_mhz, WallpaperFps::Eco)
+}
+
+/// Target time interval between live wallpaper frames for a display with `refresh_mhz` milli-Hz
+/// and the selected `WallpaperFps` mode.
+pub fn wallpaper_frame_interval_for_mode(refresh_mhz: u32, mode: WallpaperFps) -> Duration {
+    if refresh_mhz == 0 {
+        let fps = match mode {
+            WallpaperFps::Eco => WALLPAPER_MAX_FPS,
+            WallpaperFps::Smooth => 60,
+        };
+        return Duration::from_nanos(1_000_000_000 / u64::from(fps) + 1);
+    }
+    let vblanks = u64::from(vblanks_per_wallpaper_frame_for_mode(refresh_mhz, mode));
     let frame_ns = 1_000_000_000_000u64 / u64::from(refresh_mhz);
     Duration::from_nanos(frame_ns.saturating_mul(vblanks))
 }
 
-/// Phase-locked frame rate pacer capping live wallpaper updates at `<= 30 fps`.
+/// Phase-locked frame rate pacer supporting `Eco` (~30 fps) and `Smooth` (display refresh rate).
 #[derive(Debug, Default, Clone, Copy)]
 pub struct WallpaperFramePacer {
     last_tick: Option<Duration>,
@@ -337,16 +358,27 @@ impl WallpaperFramePacer {
         Self::default()
     }
 
-    /// Reset pacing state (called when resuming from pause or toggling animation).
+    /// Reset pacing state (called when resuming from pause, changing FPS mode, or toggling animation).
     pub fn reset(&mut self) {
         self.last_tick = None;
         self.next_due = None;
     }
 
-    /// Check whether a live wallpaper frame should advance at presentation timestamp `now`.
-    /// Returns `Some(dt)` when due, or `None` when the frame should be skipped to stay `<= 30 fps`.
+    /// Check whether a live wallpaper frame should advance at presentation timestamp `now`
+    /// in Eco mode (~30 fps).
     pub fn try_advance(&mut self, now: Duration, refresh_mhz: u32) -> Option<Duration> {
-        let interval = wallpaper_frame_interval(refresh_mhz);
+        self.try_advance_with_mode(now, refresh_mhz, WallpaperFps::Eco)
+    }
+
+    /// Check whether a live wallpaper frame should advance at presentation timestamp `now`
+    /// under `mode` (`Eco` = ~30 fps, `Smooth` = every display vblank).
+    pub fn try_advance_with_mode(
+        &mut self,
+        now: Duration,
+        refresh_mhz: u32,
+        mode: WallpaperFps,
+    ) -> Option<Duration> {
+        let interval = wallpaper_frame_interval_for_mode(refresh_mhz, mode);
         match (self.last_tick, self.next_due) {
             (None, _) => {
                 self.last_tick = Some(now);
@@ -375,9 +407,19 @@ impl WallpaperFramePacer {
         }
     }
 
-    /// Remaining duration from `now` until the next live wallpaper tick is due.
+    /// Remaining duration from `now` until the next live wallpaper tick is due in Eco mode.
     pub fn delay_until_next(&self, now: Duration, refresh_mhz: u32) -> Duration {
-        let interval = wallpaper_frame_interval(refresh_mhz);
+        self.delay_until_next_with_mode(now, refresh_mhz, WallpaperFps::Eco)
+    }
+
+    /// Remaining duration from `now` until the next live wallpaper tick is due under `mode`.
+    pub fn delay_until_next_with_mode(
+        &self,
+        now: Duration,
+        refresh_mhz: u32,
+        mode: WallpaperFps,
+    ) -> Duration {
+        let interval = wallpaper_frame_interval_for_mode(refresh_mhz, mode);
         match self.next_due {
             Some(due) if due > now => due.saturating_sub(now),
             _ => interval,
@@ -449,7 +491,6 @@ struct PixmanCacheKey {
     phys_size: (u32, u32),
     layer_tag: PixmanLayerTag,
     dark: bool,
-    locked: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -461,7 +502,8 @@ enum PixmanLayerTag {
 #[derive(Debug)]
 struct PixmanCachedBg {
     key: PixmanCacheKey,
-    buffer: MemoryRenderBuffer,
+    desktop: Option<MemoryRenderBuffer>,
+    locked: Option<MemoryRenderBuffer>,
 }
 
 /// GPU texture render element for a static wallpaper image using `WALLPAPER_IMAGE_TEX_SHADER`.
@@ -595,8 +637,9 @@ impl<R: WiliRenderer> RenderElement<R> for WallpaperImageElement {
 }
 
 /// Manages live shader wallpapers, asynchronously decoded static image wallpapers,
-/// 400 ms crossfades, 300 ms lock/overview blur+dim transitions, 30 fps rate limiting,
-/// Pixman CPU caching, and offscreen texture rendering (for Overview thumbnails).
+/// 400 ms crossfades, per-wallpaper 600–900 ms lock/unlock transitions with distinct unlock breath,
+/// eco (30 fps) / smooth (display refresh) pacing, Pixman dual-frame crossfade caching,
+/// and offscreen texture rendering (for Overview thumbnails).
 #[derive(Debug)]
 pub struct WallpaperManager {
     current: WallpaperLayer,
@@ -604,13 +647,16 @@ pub struct WallpaperManager {
     crossfade: Option<Tween>,
     lock_morph: f32,
     lock_target: f32,
-    lock_tween: Option<Tween>,
+    unlock_breath: f32,
+    unlock_burst: f32,
+    lock_transition: Option<LockTransition>,
 
     desired_live: WallpaperKind,
     desired_dark: bool,
     desired_image_path: String,
     desired_fit: WallpaperFit,
     animate_wallpaper: bool,
+    wallpaper_fps: WallpaperFps,
     animations_enabled: bool,
 
     live_time: f32,
@@ -625,6 +671,7 @@ pub struct WallpaperManager {
     output_ids: HashMap<String, OutputWallpaperIds>,
     pixman_cache: HashMap<String, PixmanCachedBg>,
     has_rendered_once: bool,
+    pixman_mode: bool,
 }
 
 impl Default for WallpaperManager {
@@ -648,12 +695,15 @@ impl WallpaperManager {
             crossfade: None,
             lock_morph: 0.0,
             lock_target: 0.0,
-            lock_tween: None,
+            unlock_breath: 0.0,
+            unlock_burst: 0.0,
+            lock_transition: None,
             desired_live: live_kind,
             desired_dark: appearance.dark,
             desired_image_path: String::new(),
             desired_fit: appearance.wallpaper_fit,
             animate_wallpaper: appearance.animate_wallpaper,
+            wallpaper_fps: appearance.wallpaper_fps,
             animations_enabled: appearance.animations,
             live_time: WALLPAPER_STATIC_TIME_SECS,
             pacer: WallpaperFramePacer::new(),
@@ -665,6 +715,7 @@ impl WallpaperManager {
             output_ids: HashMap::new(),
             pixman_cache: HashMap::new(),
             has_rendered_once: false,
+            pixman_mode: false,
         };
         let trimmed = appearance.wallpaper_image.trim();
         if !trimmed.is_empty() {
@@ -690,6 +741,7 @@ impl WallpaperManager {
         let new_path = appearance.wallpaper_image.trim().to_string();
         let new_fit = appearance.wallpaper_fit;
         let new_animate = appearance.animate_wallpaper;
+        let new_fps = appearance.wallpaper_fps;
         let new_anims = appearance.animations;
 
         let changed = new_live != self.desired_live
@@ -697,6 +749,7 @@ impl WallpaperManager {
             || new_path != self.desired_image_path
             || new_fit != self.desired_fit
             || new_animate != self.animate_wallpaper
+            || new_fps != self.wallpaper_fps
             || new_anims != self.animations_enabled;
         if !changed {
             return false;
@@ -713,6 +766,10 @@ impl WallpaperManager {
             if !new_animate {
                 self.live_time = WALLPAPER_STATIC_TIME_SECS;
             }
+        }
+        if new_fps != self.wallpaper_fps {
+            self.wallpaper_fps = new_fps;
+            self.pacer.reset();
         }
 
         let prev_path = self.desired_image_path.clone();
@@ -812,7 +869,15 @@ impl WallpaperManager {
         }
     }
 
-    /// Set whether lock screen or overview blur/dimming (`lock = 1.0`) is active.
+    /// Active live wallpaper kind (or desired live kind when showing a static image).
+    fn active_live_kind(&self) -> WallpaperKind {
+        match &self.current {
+            WallpaperLayer::Live { kind, .. } => *kind,
+            WallpaperLayer::Image { .. } => self.desired_live,
+        }
+    }
+
+    /// Set whether lock screen or overview transition (`lock = 1.0`) is active.
     pub fn set_lock_active(&mut self, active: bool, now: Duration) -> bool {
         let target = if active { 1.0_f32 } else { 0.0_f32 };
         if (self.lock_target - target).abs() < 1e-4 {
@@ -820,23 +885,45 @@ impl WallpaperManager {
         }
         self.lock_target = target;
         if self.animations_enabled && self.has_rendered_once {
-            self.lock_tween = Some(Tween::new(
-                now,
-                WALLPAPER_LOCK_TRANSITION_DURATION,
-                f64::from(self.lock_morph),
-                f64::from(target),
-                Easing::EaseInOutCubic,
-            ));
+            let kind = self.active_live_kind();
+            let tr = if self.pixman_mode {
+                LockTransition::start_with_duration(
+                    kind,
+                    self.lock_morph,
+                    active,
+                    now,
+                    PIXMAN_LOCK_CROSSFADE_DURATION,
+                )
+            } else {
+                LockTransition::start(kind, self.lock_morph, active, now)
+            };
+            let sample = tr.sample();
+            self.lock_morph = sample.lock;
+            self.unlock_breath = sample.unlock;
+            self.unlock_burst = sample.burst;
+            self.lock_transition = if tr.is_finished() { None } else { Some(tr) };
         } else {
             self.lock_morph = target;
-            self.lock_tween = None;
+            self.unlock_breath = 0.0;
+            self.unlock_burst = 0.0;
+            self.lock_transition = None;
         }
         true
     }
 
-    /// True while a 400 ms crossfade or 300 ms lock/overview transition is running (full refresh rate).
+    /// True while a 400 ms crossfade or 600–900 ms lock/unlock transition is running (full refresh rate).
     pub fn has_transition_animations(&self) -> bool {
-        self.crossfade.is_some() || self.lock_tween.is_some()
+        self.crossfade.is_some() || self.lock_transition.is_some()
+    }
+
+    /// Current live wallpaper FPS mode (`Eco` or `Smooth`).
+    pub fn wallpaper_fps(&self) -> WallpaperFps {
+        self.wallpaper_fps
+    }
+
+    /// Number of vblanks between consecutive live wallpaper frames for `refresh_mhz`.
+    pub fn vblanks_per_frame(&self, refresh_mhz: u32) -> u32 {
+        vblanks_per_wallpaper_frame_for_mode(refresh_mhz, self.wallpaper_fps)
     }
 
     /// True if continuous live shader animation is enabled and a live shader is currently visible.
@@ -853,12 +940,18 @@ impl WallpaperManager {
         self.lock_morph
     }
 
-    /// Remaining delay until the next 30 fps live wallpaper tick.
-    pub fn delay_until_next_live_frame(&self, now: Duration, refresh_mhz: u32) -> Duration {
-        self.pacer.delay_until_next(now, refresh_mhz)
+    /// Current asymmetric unlock breath impulse in `0.0..=1.0`.
+    pub fn unlock_breath(&self) -> f32 {
+        self.unlock_breath
     }
 
-    /// Advance crossfade, lock morph, and (when unpaused & due) live wallpaper `time`.
+    /// Remaining delay until the next live wallpaper tick under the active FPS mode.
+    pub fn delay_until_next_live_frame(&self, now: Duration, refresh_mhz: u32) -> Duration {
+        self.pacer
+            .delay_until_next_with_mode(now, refresh_mhz, self.wallpaper_fps)
+    }
+
+    /// Advance crossfade, lock/unlock transition, and (when unpaused & due) live wallpaper `time`.
     /// Returns `true` if any wallpaper visual state changed.
     pub fn advance(&mut self, now: Duration, refresh_mhz: u32, live_paused: bool) -> bool {
         let mut progressed = false;
@@ -874,14 +967,19 @@ impl WallpaperManager {
             }
         }
 
-        if let Some(tween) = self.lock_tween.as_mut() {
-            if tween.advance(now) {
-                self.lock_morph = tween.value().clamp(0.0, 1.0) as f32;
+        if let Some(tr) = self.lock_transition.as_mut() {
+            if tr.advance(now) {
+                let sample = tr.sample();
+                self.lock_morph = sample.lock;
+                self.unlock_breath = sample.unlock;
+                self.unlock_burst = sample.burst;
                 progressed = true;
             }
-            if tween.is_finished() {
+            if tr.is_finished() {
                 self.lock_morph = self.lock_target;
-                self.lock_tween = None;
+                self.unlock_breath = 0.0;
+                self.unlock_burst = 0.0;
+                self.lock_transition = None;
                 progressed = true;
             }
         }
@@ -899,7 +997,10 @@ impl WallpaperManager {
             self.pacer.reset();
         }
 
-        if let Some(dt) = self.pacer.try_advance(now, refresh_mhz) {
+        if let Some(dt) = self
+            .pacer
+            .try_advance_with_mode(now, refresh_mhz, self.wallpaper_fps)
+        {
             let dt_secs = dt.as_secs_f32().min(MAX_ANIM_DT_SECS);
             if dt_secs > 0.0 {
                 self.live_time += dt_secs;
@@ -966,6 +1067,7 @@ impl WallpaperManager {
         self.has_rendered_once = true;
 
         let is_gles = renderer.as_gles_renderer_mut().is_some();
+        self.pixman_mode = !is_gles;
         if !is_gles {
             self.push_pixman_element(
                 elements,
@@ -994,6 +1096,8 @@ impl WallpaperManager {
             WALLPAPER_STATIC_TIME_SECS
         };
         let lock_morph = self.lock_morph;
+        let unlock_breath = self.unlock_breath;
+        let unlock_burst = self.unlock_burst;
 
         let crossfade_alpha = self
             .crossfade
@@ -1012,6 +1116,8 @@ impl WallpaperManager {
             output_phys_size,
             live_time,
             lock_morph,
+            unlock_breath,
+            unlock_burst,
             crossfade_alpha,
             !has_prev,
             &gles_shaders.wallpaper_image,
@@ -1030,6 +1136,8 @@ impl WallpaperManager {
                     output_phys_size,
                     live_time,
                     lock_morph,
+                    unlock_breath,
+                    unlock_burst,
                     1.0,
                     true,
                     &gles_shaders.wallpaper_image,
@@ -1055,8 +1163,12 @@ impl WallpaperManager {
     {
         let saved_target = self.lock_target;
         let saved_morph = self.lock_morph;
+        let saved_breath = self.unlock_breath;
+        let saved_burst = self.unlock_burst;
         self.lock_target = 0.0;
         self.lock_morph = 0.0;
+        self.unlock_breath = 0.0;
+        self.unlock_burst = 0.0;
         self.push_output_elements(
             elements,
             "__wili-ws-thumb",
@@ -1067,6 +1179,8 @@ impl WallpaperManager {
         );
         self.lock_target = saved_target;
         self.lock_morph = saved_morph;
+        self.unlock_breath = saved_breath;
+        self.unlock_burst = saved_burst;
     }
 
     /// Render the current wallpaper (live shader or static image, including crossfade and
@@ -1142,6 +1256,8 @@ impl WallpaperManager {
         let mut fb = renderer.bind(target)?;
         let mut frame = renderer.render(&mut fb, target_size, Transform::Normal)?;
 
+        let unlock_breath = if lock_override.is_some() { 0.0 } else { self.unlock_breath };
+        let unlock_burst = if lock_override.is_some() { 0.0 } else { self.unlock_burst };
         // Offscreen draw is painter's order (bottom-to-top): previous first, then current on top.
         if has_prev {
             if let Some(prev) = self.previous.as_ref() {
@@ -1151,6 +1267,8 @@ impl WallpaperManager {
                     target_size,
                     live_time,
                     lock_val,
+                    unlock_breath,
+                    unlock_burst,
                     1.0,
                     prev_live_prog.as_ref(),
                     img_prog.as_ref(),
@@ -1163,6 +1281,8 @@ impl WallpaperManager {
             target_size,
             live_time,
             lock_val,
+            unlock_breath,
+            unlock_burst,
             crossfade_alpha,
             curr_live_prog.as_ref(),
             img_prog.as_ref(),
@@ -1212,7 +1332,9 @@ impl WallpaperManager {
         self.crossfade = None;
         self.previous = None;
         self.lock_morph = self.lock_target;
-        self.lock_tween = None;
+        self.unlock_breath = 0.0;
+        self.unlock_burst = 0.0;
+        self.lock_transition = None;
     }
 
     fn spawn_image_decode(&mut self, path: String) {
@@ -1251,6 +1373,66 @@ impl WallpaperManager {
         }
     }
 
+    fn build_pixman_buffer(
+        &self,
+        dst_size: (u32, u32),
+        locked: bool,
+    ) -> MemoryRenderBuffer {
+        match &self.current {
+            WallpaperLayer::Live { kind, dark }
+                if !kind.has_cpu_renderer() && live_still_path(*kind, *dark).is_some() =>
+            {
+                let path = live_still_path(*kind, *dark).unwrap_or_default();
+                match render_image_file_to_pixman_buffer(
+                    &path,
+                    dst_size,
+                    WallpaperFit::Cover,
+                    *dark,
+                    locked,
+                ) {
+                    Ok(buf) => buf,
+                    Err(err) => {
+                        warn!("Live wallpaper still {}: {err}", path.display());
+                        render_live_cpu_to_pixman_buffer(*kind, *dark, locked, dst_size)
+                    }
+                }
+            }
+            WallpaperLayer::Live { kind, dark } => {
+                render_live_cpu_to_pixman_buffer(*kind, *dark, locked, dst_size)
+            }
+            WallpaperLayer::Image {
+                path,
+                cpu,
+                fit,
+                dark,
+                ..
+            } => {
+                if let Some(decoded) = cpu.as_ref() {
+                    render_decoded_to_pixman_buffer(decoded, dst_size, *fit, *dark, locked)
+                } else {
+                    match render_image_file_to_pixman_buffer(
+                        Path::new(path),
+                        dst_size,
+                        *fit,
+                        *dark,
+                        locked,
+                    ) {
+                        Ok(buf) => buf,
+                        Err(err) => {
+                            warn!(path = %path, %err, "Failed to re-decode static wallpaper for Pixman");
+                            render_live_cpu_to_pixman_buffer(
+                                self.desired_live,
+                                *dark,
+                                locked,
+                                dst_size,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     fn push_pixman_element<R>(
         &mut self,
         elements: &mut Vec<OutputRenderElements<R, WindowRenderElement<R>>>,
@@ -1262,10 +1444,13 @@ impl WallpaperManager {
         R: WiliRenderer,
         R::TextureId: Clone + Send + Texture + 'static,
     {
-        // Pixman uses static single-render buffers (no animation).
+        // Pixman caches two static buffers (desktop and locked) per output and smoothly
+        // crossfades between them during lock/unlock transitions without per-frame CPU rendering.
         let dst_w = output_phys_size.w.max(1) as u32;
         let dst_h = output_phys_size.h.max(1) as u32;
-        let locked = self.lock_target > 0.5 || self.lock_morph > 0.5;
+        let blend = wili_wallpaper::smootherstep(self.lock_morph.clamp(0.0, 1.0));
+        let need_desktop = blend < 0.998;
+        let need_locked = blend > 0.002;
 
         let (layer_tag, dark) = match &self.current {
             WallpaperLayer::Live { kind, dark } => {
@@ -1288,75 +1473,48 @@ impl WallpaperManager {
             phys_size: (dst_w, dst_h),
             layer_tag,
             dark,
-            locked,
         };
 
-        let needs_rebuild = self
+        let key_changed = self
             .pixman_cache
             .get(output_name)
             .is_none_or(|c| c.key != key);
-
-        if needs_rebuild {
-            let buffer = match &self.current {
-                WallpaperLayer::Live { kind, dark }
-                    if !kind.has_cpu_renderer() && live_still_path(*kind, *dark).is_some() =>
-                {
-                    // No CPU port of this shader: stream its pre-rendered 4K frame directly
-                    // into the target-sized `MemoryRenderBuffer` and drop the decoded image.
-                    let path = live_still_path(*kind, *dark).unwrap_or_default();
-                    match render_image_file_to_pixman_buffer(
-                        &path,
-                        (dst_w, dst_h),
-                        WallpaperFit::Cover,
-                        *dark,
-                        locked,
-                    ) {
-                        Ok(buf) => buf,
-                        Err(err) => {
-                            warn!("Live wallpaper still {}: {err}", path.display());
-                            render_live_cpu_to_pixman_buffer(*kind, *dark, locked, (dst_w, dst_h))
-                        }
-                    }
-                }
-                WallpaperLayer::Live { kind, dark } => {
-                    render_live_cpu_to_pixman_buffer(*kind, *dark, locked, (dst_w, dst_h))
-                }
-                WallpaperLayer::Image {
-                    path,
-                    cpu,
-                    fit,
-                    dark,
-                    ..
-                } => {
-                    if let Some(decoded) = cpu.as_ref() {
-                        render_decoded_to_pixman_buffer(decoded, (dst_w, dst_h), *fit, *dark, locked)
-                    } else {
-                        match render_image_file_to_pixman_buffer(
-                            Path::new(path),
-                            (dst_w, dst_h),
-                            *fit,
-                            *dark,
-                            locked,
-                        ) {
-                            Ok(buf) => buf,
-                            Err(err) => {
-                                warn!(path = %path, %err, "Failed to re-decode static wallpaper for Pixman");
-                                render_live_cpu_to_pixman_buffer(
-                                    self.desired_live,
-                                    *dark,
-                                    locked,
-                                    (dst_w, dst_h),
-                                )
-                            }
-                        }
-                    }
-                }
-            };
+        if key_changed {
             if self.pixman_cache.len() >= 8 && !self.pixman_cache.contains_key(output_name) {
                 self.pixman_cache.clear();
             }
-            self.pixman_cache
-                .insert(output_name.to_string(), PixmanCachedBg { key, buffer });
+            self.pixman_cache.insert(
+                output_name.to_string(),
+                PixmanCachedBg {
+                    key,
+                    desktop: None,
+                    locked: None,
+                },
+            );
+        }
+
+        let missing_desktop = need_desktop
+            && self
+                .pixman_cache
+                .get(output_name)
+                .is_none_or(|c| c.desktop.is_none());
+        let missing_locked = need_locked
+            && self
+                .pixman_cache
+                .get(output_name)
+                .is_none_or(|c| c.locked.is_none());
+
+        if missing_desktop {
+            let buf = self.build_pixman_buffer((dst_w, dst_h), false);
+            if let Some(entry) = self.pixman_cache.get_mut(output_name) {
+                entry.desktop = Some(buf);
+            }
+        }
+        if missing_locked {
+            let buf = self.build_pixman_buffer((dst_w, dst_h), true);
+            if let Some(entry) = self.pixman_cache.get_mut(output_name) {
+                entry.locked = Some(buf);
+            }
         }
 
         // Release full-size decoded RGBA buffers once Pixman's `MemoryRenderBuffer` is built.
@@ -1367,18 +1525,60 @@ impl WallpaperManager {
             *cpu = None;
         }
 
-        if let Some(cached) = self.pixman_cache.get(output_name) {
-            match MemoryRenderBufferRenderElement::from_buffer(
-                renderer,
-                Point::from((0.0, 0.0)),
-                &cached.buffer,
-                Some(1.0),
-                None,
-                Some(output_logical_size),
-                Kind::Unspecified,
-            ) {
-                Ok(elem) => elements.push(OutputRenderElements::Memory(elem)),
-                Err(err) => warn!("Failed to create Pixman wallpaper element: {err}"),
+        let Some(cached) = self.pixman_cache.get(output_name) else {
+            return;
+        };
+
+        // Smithay renders elements front-to-back: during a transition, push the locked frame
+        // on top with `alpha = blend` over the opaque desktop frame underneath.
+        if need_locked && need_desktop {
+            if let Some(locked_buf) = cached.locked.as_ref() {
+                match MemoryRenderBufferRenderElement::from_buffer(
+                    renderer,
+                    Point::from((0.0, 0.0)),
+                    locked_buf,
+                    Some(blend),
+                    None,
+                    Some(output_logical_size),
+                    Kind::Unspecified,
+                ) {
+                    Ok(elem) => elements.push(OutputRenderElements::Memory(elem)),
+                    Err(err) => warn!("Failed to create Pixman locked wallpaper element: {err}"),
+                }
+            }
+            if let Some(desktop_buf) = cached.desktop.as_ref() {
+                match MemoryRenderBufferRenderElement::from_buffer(
+                    renderer,
+                    Point::from((0.0, 0.0)),
+                    desktop_buf,
+                    Some(1.0),
+                    None,
+                    Some(output_logical_size),
+                    Kind::Unspecified,
+                ) {
+                    Ok(elem) => elements.push(OutputRenderElements::Memory(elem)),
+                    Err(err) => warn!("Failed to create Pixman desktop wallpaper element: {err}"),
+                }
+            }
+        } else {
+            let buf = if need_locked {
+                cached.locked.as_ref().or(cached.desktop.as_ref())
+            } else {
+                cached.desktop.as_ref().or(cached.locked.as_ref())
+            };
+            if let Some(buf) = buf {
+                match MemoryRenderBufferRenderElement::from_buffer(
+                    renderer,
+                    Point::from((0.0, 0.0)),
+                    buf,
+                    Some(1.0),
+                    None,
+                    Some(output_logical_size),
+                    Kind::Unspecified,
+                ) {
+                    Ok(elem) => elements.push(OutputRenderElements::Memory(elem)),
+                    Err(err) => warn!("Failed to create Pixman wallpaper element: {err}"),
+                }
             }
         }
     }
@@ -1537,6 +1737,8 @@ fn push_gles_layer_elements<R>(
     phys_size: Size<i32, Physical>,
     live_time: f32,
     lock_morph: f32,
+    unlock_breath: f32,
+    unlock_burst: f32,
     alpha: f32,
     opaque: bool,
     img_program: &GlesTexProgram,
@@ -1562,9 +1764,10 @@ fn push_gles_layer_elements<R>(
                 time: live_time,
                 phase: 0.0,
                 lock: lock_morph,
-                burst: 0.0,
+                burst: unlock_burst,
                 energy: 0.85,
                 dark: *dark,
+                unlock: unlock_breath,
             };
             let values = params.uniform_values();
             let uniforms: Vec<Uniform<'_>> = UNIFORMS
@@ -1579,6 +1782,8 @@ fn push_gles_layer_elements<R>(
                 phys_size.h as u64,
                 live_time.to_bits() as u64,
                 lock_morph.to_bits() as u64,
+                unlock_breath.to_bits() as u64,
+                unlock_burst.to_bits() as u64,
                 u64::from(*dark),
                 alpha.to_bits() as u64,
             ]);
@@ -1708,6 +1913,8 @@ fn draw_layer_into_frame(
     target_size: Size<i32, Physical>,
     live_time: f32,
     lock_morph: f32,
+    unlock_breath: f32,
+    unlock_burst: f32,
     alpha: f32,
     live_prog: Option<&smithay::backend::renderer::gles::GlesPixelProgram>,
     img_prog: Option<&GlesTexProgram>,
@@ -1727,9 +1934,10 @@ fn draw_layer_into_frame(
                 time: live_time,
                 phase: 0.0,
                 lock: lock_morph,
-                burst: 0.0,
+                burst: unlock_burst,
                 energy: 0.85,
                 dark: *dark,
+                unlock: unlock_breath,
             };
             let values = params.uniform_values();
             let uniforms: Vec<Uniform<'_>> = UNIFORMS
@@ -1876,8 +2084,8 @@ fn render_live_cpu_to_pixman_buffer(
     out_size: (u32, u32),
 ) -> MemoryRenderBuffer {
     let (dst_w, dst_h) = (out_size.0.max(1), out_size.1.max(1));
-    let src_w = (dst_w / 4).clamp(64, 960);
-    let src_h = (dst_h / 4).clamp(48, 540);
+    let src_w = (dst_w / 2).clamp(160, 1280);
+    let src_h = (dst_h / 2).clamp(120, 800);
     let params = WallpaperParams {
         time: WALLPAPER_STATIC_TIME_SECS,
         phase: 0.0,
@@ -1885,6 +2093,7 @@ fn render_live_cpu_to_pixman_buffer(
         burst: 0.0,
         energy: 0.85,
         dark,
+        unlock: 0.0,
     };
     let (buf_w, buf_h, pixels) = wili_wallpaper::render_cpu(kind, (src_w, src_h), (dst_w, dst_h), &params);
     let size = Size::from((buf_w as i32, buf_h as i32));
@@ -2303,14 +2512,150 @@ mod tests {
         assert!(mgr.advance(Duration::from_millis(1400), 60_000, false));
         assert!(!mgr.has_transition_animations());
 
-        // Entering lock/overview starts a 300 ms lock morph 0 -> 1.
+        // Entering lock/overview starts a per-kind 600–900 ms lock transition (Prism = 700 ms).
         assert!(mgr.set_lock_active(true, Duration::from_millis(2000)));
         assert!(mgr.has_transition_animations());
-        assert!(mgr.advance(Duration::from_millis(2150), 60_000, false));
+        assert!(mgr.advance(Duration::from_millis(2350), 60_000, false));
         assert!(mgr.lock_morph() > 0.2 && mgr.lock_morph() < 0.8);
-        assert!(mgr.advance(Duration::from_millis(2300), 60_000, false));
+        assert!(mgr.unlock_breath().abs() < 1e-6);
+        assert!(mgr.advance(Duration::from_millis(2700), 60_000, false));
         assert!((mgr.lock_morph() - 1.0).abs() < 1e-6);
         assert!(!mgr.has_transition_animations());
+
+        // Leaving lock starts an asymmetric unlock transition (Prism = 640 ms) with breath impulse.
+        assert!(mgr.set_lock_active(false, Duration::from_millis(3000)));
+        assert!(mgr.has_transition_animations());
+        assert!(mgr.advance(Duration::from_millis(3220), 60_000, false));
+        assert!(mgr.lock_morph() > 0.05 && mgr.lock_morph() < 0.95);
+        assert!(mgr.unlock_breath() > 0.5, "expected unlock breath impulse mid-unlock");
+        assert!(mgr.advance(Duration::from_millis(3640), 60_000, false));
+        assert!(mgr.lock_morph().abs() < 1e-6);
+        assert!(mgr.unlock_breath().abs() < 1e-6);
+        assert!(!mgr.has_transition_animations());
+    }
+
+    #[test]
+    fn wallpaper_fps_eco_and_smooth_across_60_75_120_144_165_hz() {
+        let rates = [
+            (60_000u32, 2u32, 600u32),
+            (75_000, 3, 750),
+            (120_000, 4, 1200),
+            (144_000, 5, 1440),
+            (165_000, 6, 1650),
+        ];
+        for (refresh_mhz, expected_eco_vblanks, frames_in_10s) in rates {
+            assert_eq!(
+                vblanks_per_wallpaper_frame_for_mode(refresh_mhz, WallpaperFps::Eco),
+                expected_eco_vblanks,
+                "eco vblanks mismatch for {refresh_mhz} mHz"
+            );
+            assert_eq!(
+                vblanks_per_wallpaper_frame_for_mode(refresh_mhz, WallpaperFps::Smooth),
+                1,
+                "smooth vblanks must be 1 for {refresh_mhz} mHz"
+            );
+
+            let frame_ns = 1_000_000_000_000u64 / u64::from(refresh_mhz);
+            let mut eco_pacer = WallpaperFramePacer::new();
+            let mut smooth_pacer = WallpaperFramePacer::new();
+            let mut eco_ticks = 0u32;
+            let mut smooth_ticks = 0u32;
+            for frame in 0..u64::from(frames_in_10s) {
+                let now = Duration::from_nanos(frame * frame_ns);
+                if eco_pacer
+                    .try_advance_with_mode(now, refresh_mhz, WallpaperFps::Eco)
+                    .is_some()
+                {
+                    eco_ticks += 1;
+                }
+                if smooth_pacer
+                    .try_advance_with_mode(now, refresh_mhz, WallpaperFps::Smooth)
+                    .is_some()
+                {
+                    smooth_ticks += 1;
+                }
+            }
+            let expected_eco_ticks = frames_in_10s / expected_eco_vblanks;
+            assert!(
+                eco_ticks.abs_diff(expected_eco_ticks) <= 5,
+                "eco at {refresh_mhz} mHz: expected ~{expected_eco_ticks} ticks, got {eco_ticks}"
+            );
+            assert_eq!(
+                smooth_ticks, frames_in_10s,
+                "smooth at {refresh_mhz} mHz must hit every display frame"
+            );
+        }
+
+        // Live switching between eco and smooth updates manager immediately without restart.
+        let mut appearance = Appearance {
+            animate_wallpaper: true,
+            wallpaper_fps: WallpaperFps::Eco,
+            ..Appearance::default()
+        };
+        let mut mgr = WallpaperManager::new(&appearance, None);
+        assert_eq!(mgr.vblanks_per_frame(60_000), 2);
+        assert_eq!(mgr.vblanks_per_frame(144_000), 5);
+        appearance.wallpaper_fps = WallpaperFps::Smooth;
+        assert!(mgr.apply_appearance(&appearance, Duration::from_millis(500)));
+        assert_eq!(mgr.wallpaper_fps(), WallpaperFps::Smooth);
+        assert_eq!(mgr.vblanks_per_frame(60_000), 1);
+        assert_eq!(mgr.vblanks_per_frame(144_000), 1);
+    }
+
+    #[test]
+    fn pixman_lock_transition_crossfades_two_static_frames() {
+        let appearance = Appearance::default();
+        let mut mgr = WallpaperManager::new(&appearance, None);
+        let mut renderer = smithay::backend::renderer::pixman::PixmanRenderer::new()
+            .expect("create pixman renderer");
+        let mut shaders = ShaderCache::default();
+        let mut elements = Vec::new();
+
+        // Settled desktop: emits 1 opaque buffer.
+        mgr.push_output_elements(
+            &mut elements,
+            "Virtual-1",
+            Size::from((160, 100)),
+            Size::from((160, 100)),
+            &mut shaders,
+            &mut renderer,
+        );
+        assert_eq!(elements.len(), 1);
+
+        // Start lock transition and advance to midpoint (160 ms of 320 ms Pixman crossfade):
+        // emits 2 buffers (locked blended over desktop).
+        assert!(mgr.set_lock_active(true, Duration::from_millis(1000)));
+        assert!(mgr.advance(Duration::from_millis(1160), 60_000, false));
+        elements.clear();
+        mgr.push_output_elements(
+            &mut elements,
+            "Virtual-1",
+            Size::from((160, 100)),
+            Size::from((160, 100)),
+            &mut shaders,
+            &mut renderer,
+        );
+        assert_eq!(
+            elements.len(),
+            2,
+            "Pixman lock transition must crossfade between desktop and locked static frames"
+        );
+        assert!(elements[0].alpha() > 0.1 && elements[0].alpha() < 0.9);
+        assert!((elements[1].alpha() - 1.0).abs() < 1e-6);
+
+        // Settled locked: emits 1 opaque locked buffer.
+        assert!(mgr.advance(Duration::from_millis(2000), 60_000, false));
+        elements.clear();
+        mgr.push_output_elements(
+            &mut elements,
+            "Virtual-1",
+            Size::from((160, 100)),
+            Size::from((160, 100)),
+            &mut shaders,
+            &mut renderer,
+        );
+        assert_eq!(elements.len(), 1);
+        assert!((elements[0].alpha() - 1.0).abs() < 1e-6);
     }
 
     #[test]
