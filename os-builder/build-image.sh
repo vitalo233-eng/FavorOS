@@ -207,7 +207,7 @@ done
 mkdir -p "${ROOTFS_DIR}/usr/share/applications" "${ROOTFS_DIR}/usr/share/icons/hicolor/scalable/apps"
 cp "${ROOT_DIR}"/config/applications/*.desktop "${ROOTFS_DIR}/usr/share/applications/"
 for pair in files:wili-files settings:wili-settings store:wili-store monitor:wili-monitor \
-            firewall:wili-firewall installer:wili-installer terminal:wili-terminal \\
+            firewall:wili-firewall installer:wili-installer terminal:wili-terminal \
             image-viewer:wili-viewer text-editor:wili-text; do
     src="${ROOT_DIR}/crates/wili-ui/ui/apps/${pair%%:*}.svg"
     [[ -f "${src}" ]] && cp "${src}" "${ROOTFS_DIR}/usr/share/icons/hicolor/scalable/apps/${pair##*:}.svg"
