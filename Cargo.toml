@@ -31,6 +31,7 @@ members = [
     "crates/wili-help",
     "crates/wili-portal",
     "crates/wili-notifyd",
+    "crates/wili-remote",
 ]
 
 [workspace.package]
@@ -49,6 +50,7 @@ wili-ui = { path = "crates/wili-ui" }
 wili-input = { path = "crates/wili-input" }
 wili-wallpaper = { path = "crates/wili-wallpaper" }
 wili-sys = { path = "crates/wili-sys" }
+wili-remote = { path = "crates/wili-remote" }
 libc = "0.2"
 clap = { version = "4", features = ["derive"] }
 tempfile = "3"

@@ -135,6 +135,7 @@ use crate::{
             init_content_type, init_xdg_toplevel_icon, ActivationState, XdgDialogState,
         },
     },
+    remote::RemoteState,
     render::ShaderCache,
     screenshot::{CaptureResult, ScreenshotQueue},
     shell::WindowElement,
@@ -167,6 +168,7 @@ pub struct WiliState<BackendData: Backend + 'static> {
     pub frame_stats: FrameStats,
     pub ipc: IpcState,
     pub screenshots: ScreenshotQueue,
+    pub remote: RemoteState,
     config_reload_timer: Option<RegistrationToken>,
     spawned_children: Vec<Child>,
     autostart_ran: bool,
@@ -574,6 +576,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         state.wm.top_panel_height = if installer_mode { 0 } else { BUILTIN_TOP_BAR_HEIGHT };
         let system_dir = state.wm.config_root().join("system");
         register_config_inotify_watcher(&handle, system_dir);
+        state.init_remote_desktop();
         state.start_shell_services();
         if !installer_mode {
             state.apply_startup_lock_policy();
@@ -745,6 +748,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             frame_stats: FrameStats::new(backend_kind),
             ipc,
             screenshots: ScreenshotQueue::default(),
+            remote: RemoteState::disabled(),
             config_reload_timer: None,
             spawned_children: Vec::new(),
             autostart_ran: false,
@@ -1031,8 +1035,10 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
     }
 
-    /// Poll `wili.toml`, `input.conf`, and `shortcuts.conf` for changes and apply them live.
+    /// Poll `wili.toml`, `input.conf`, `shortcuts.conf`, and `winos-remote.toml` for changes
+    /// and apply them live.
     pub fn poll_config_changes(&mut self) -> bool {
+        self.reload_remote_config();
         let changes = self.wm.reload_config_if_changed();
         if self.wm.settings.session.screen_off_min != self.idle.screen_off_minutes() {
             let handle = self.handle.clone();
@@ -1247,6 +1253,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 self.wm_relayout_for_work_area_change(output);
             }
         }
+        self.sync_remote_output_size();
         self.mark_dirty();
     }
 
@@ -2227,7 +2234,7 @@ const CONFIG_RELOAD_DEBOUNCE: Duration = Duration::from_millis(100);
 fn is_watched_config_file(name: &OsStr) -> bool {
     matches!(
         name.to_str(),
-        Some("wili.toml" | "input.conf" | "shortcuts.conf")
+        Some("wili.toml" | "input.conf" | "shortcuts.conf" | "winos-remote.toml")
     )
 }
 
@@ -2384,5 +2391,9 @@ mod tests {
 
         fs::write(sys.join("shortcuts.conf"), b"terminal = Ctrl+Alt+T\n").expect("write shortcuts.conf");
         assert!(watcher.drain_relevant().expect("drain shortcuts.conf"));
+
+        fs::write(sys.join("winos-remote.toml"), b"vnc_enabled = true\n")
+            .expect("write winos-remote.toml");
+        assert!(watcher.drain_relevant().expect("drain winos-remote.toml"));
     }
 }

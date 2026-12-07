@@ -47,8 +47,9 @@ use crate::{
     display::{DisplayMode, OutputInfo},
     drawing::PointerElement,
     frame_stats::BackendKind,
+    remote::RemoteCapturePlan,
     render::{fulfill_screencopies, output_elements, render_output, CustomRenderElements},
-    screenshot::capture_output_to_targets,
+    screenshot::{capture_output_to_targets, ScreenshotRenderer},
     state::{take_presentation_feedback, Backend, WiliState},
     supervisor::{spawn_client_supervisor, spawn_installer_supervisor},
 };
@@ -245,6 +246,7 @@ pub fn run_winit(socket_name: &str, exec_cmd: Option<String>, installer_mode: bo
         vrr_capable: false,
         vrr: false,
     });
+    state.sync_remote_output_size();
 
     let output_for_events = output.clone();
     event_loop
@@ -277,6 +279,7 @@ pub fn run_winit(socket_name: &str, exec_cmd: Option<String>, installer_mode: bo
                 state.wm_relayout_for_work_area_change(&output_for_events);
                 state.wm.sync_locations_from_space(&state.space);
                 state.sync_space_stack_order();
+                state.sync_remote_output_size();
                 state.backend_data.full_redraw = 4;
                 state.mark_dirty();
             }
@@ -349,6 +352,7 @@ pub fn run_winit(socket_name: &str, exec_cmd: Option<String>, installer_mode: bo
         if state.take_dirty()
             || state.screenshots.has_any_pending()
             || state.screencopy.has_immediate_pending()
+            || state.remote.needs_immediate_capture()
         {
             render_winit(&mut state, &output);
         }
@@ -582,8 +586,21 @@ fn render_winit(state: &mut WiliState<WinitData>, output: &Output) {
                 .screencopy
                 .take_ready_for_output(&output_name, has_rendered);
             let toplevel_copies = state.screencopy.take_ready_toplevels(has_rendered);
+            let remote_now = Instant::now();
+            let remote_capture_now = match state.remote.plan_capture(has_rendered, remote_now) {
+                RemoteCapturePlan::CaptureNow => true,
+                RemoteCapturePlan::Defer(delay) => {
+                    state.schedule_remote_throttle_timer(delay);
+                    false
+                }
+                RemoteCapturePlan::Skip => false,
+            };
 
-            if !capture_targets.is_empty() || !output_copies.is_empty() || !toplevel_copies.is_empty() {
+            if !capture_targets.is_empty()
+                || !output_copies.is_empty()
+                || !toplevel_copies.is_empty()
+                || remote_capture_now
+            {
                 let named_icon = match effective_cursor {
                     CursorImageStatus::Named(icon) => icon,
                     _ => CursorIcon::Default,
@@ -687,6 +704,17 @@ fn render_winit(state: &mut WiliState<WinitData>, output: &Output) {
                         toplevel_copies,
                         pres_time,
                     );
+                }
+                if remote_capture_now {
+                    match renderer.capture_output_rgba(output, &elements, clear_color) {
+                        Ok((width, height, rgba)) => {
+                            state.remote.publish_rgba(width, height, &rgba, remote_now);
+                        }
+                        Err(err) => {
+                            warn!(output = %output_name, %err, "Failed to capture remote desktop frame");
+                            state.remote.clear_force_capture();
+                        }
+                    }
                 }
                 if !shot_results.is_empty() {
                     state.complete_screenshot_output(&output_name, &shot_results);

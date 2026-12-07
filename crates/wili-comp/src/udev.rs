@@ -101,6 +101,7 @@ use crate::{
         screencopy::{ScreencopyRenderer, ScreencopyState},
         session_lock::SessionLock,
     },
+    remote::RemoteState,
     render::{
         fulfill_screencopies, output_elements, CustomRenderElements, OutputRenderElements,
         ShaderCache, WiliRenderer,
@@ -888,6 +889,7 @@ pub fn run_udev(socket_name: &str, exec_cmd: Option<String>, installer_mode: boo
 
     // Finalize SHM formats, EGL acceleration, dmabuf feedback, and syncobj protocol.
     state.finalize_render_backend(&display_handle);
+    state.sync_remote_output_size();
 
     event_loop
         .handle()
@@ -2101,11 +2103,12 @@ impl WiliState<UdevData> {
         let dirty = self.take_dirty();
         let pending_shots = self.screenshots.has_any_pending();
         let pending_copies = self.screencopy.has_immediate_pending();
+        let pending_remote = self.remote.needs_immediate_capture();
         let animating = self.has_active_animations();
-        if self.backend_data.dpms_off && !pending_shots && !pending_copies {
+        if self.backend_data.dpms_off && !pending_shots && !pending_copies && !pending_remote {
             return;
         }
-        if !dirty && !pending_shots && !pending_copies && !animating {
+        if !dirty && !pending_shots && !pending_copies && !pending_remote && !animating {
             return;
         }
 
@@ -2458,6 +2461,9 @@ impl WiliState<UdevData> {
         let capture_targets = self.screenshots.targets_for_output(&output_name);
         let pres_time: Duration = frame_target.into();
         let primary_output_name = self.shell_primary_output_name();
+        let is_primary_output = self
+            .primary_output()
+            .is_none_or(|primary| primary.name() == output_name);
         let active_ws = self.wm.workspaces.active();
         let ws_count = self.wm.workspaces.count();
         let active_app = self.shell_active_app_label();
@@ -2477,6 +2483,7 @@ impl WiliState<UdevData> {
             RenderElementStates,
             Option<SurfaceDmabufFeedback>,
             Vec<CaptureResult>,
+            Option<Duration>,
         );
 
         let result: Result<SurfaceRenderOutput, SwapBuffersError> = {
@@ -2556,6 +2563,8 @@ impl WiliState<UdevData> {
                                 &self.builtin_shell,
                                 primary_output_name.as_deref(),
                                 &mut self.screencopy,
+                                &mut self.remote,
+                                is_primary_output,
                                 &output,
                                 &mut self.background,
                                 &mut self.shader_cache,
@@ -2615,6 +2624,8 @@ impl WiliState<UdevData> {
                         &self.builtin_shell,
                         primary_output_name.as_deref(),
                         &mut self.screencopy,
+                        &mut self.remote,
+                        is_primary_output,
                         &output,
                         &mut self.background,
                         &mut self.shader_cache,
@@ -2632,8 +2643,8 @@ impl WiliState<UdevData> {
                 _ => return,
             };
 
-            render_res.map(|(has_rendered, states, shot_results)| {
-                (has_rendered, states, dmabuf_feedback, shot_results)
+            render_res.map(|(has_rendered, states, shot_results, remote_defer)| {
+                (has_rendered, states, dmabuf_feedback, shot_results, remote_defer)
             })
         };
 
@@ -2645,7 +2656,10 @@ impl WiliState<UdevData> {
         self.sync_shell_slint_timer();
 
         match result {
-            Ok((has_rendered, states, dmabuf_feedback, shot_results)) => {
+            Ok((has_rendered, states, dmabuf_feedback, shot_results, remote_defer)) => {
+                if let Some(delay) = remote_defer {
+                    self.schedule_remote_throttle_timer(delay);
+                }
                 if self.session_lock.is_locked() {
                     self.session_lock.confirm_lock();
                 }
@@ -2827,6 +2841,8 @@ fn render_drm_surface<R, A, F>(
     builtin_shell: &BuiltinShell,
     primary_output_name: Option<&str>,
     screencopy: &mut ScreencopyState,
+    remote: &mut RemoteState,
+    is_primary_output: bool,
     output: &Output,
     background: &mut WallpaperManager,
     shader_cache: &mut ShaderCache,
@@ -2839,7 +2855,7 @@ fn render_drm_surface<R, A, F>(
     show_window_preview: bool,
     capture_targets: &[CaptureTarget],
     presentation_time: Duration,
-) -> Result<(bool, RenderElementStates, Vec<CaptureResult>), SwapBuffersError>
+) -> Result<(bool, RenderElementStates, Vec<CaptureResult>, Option<Duration>), SwapBuffersError>
 where
     R: WiliRenderer + Bind<Dmabuf> + ScreenshotRenderer + ScreencopyRenderer,
     R::TextureId: Clone + Send + Texture + 'static,
@@ -2853,7 +2869,7 @@ where
     <F as ExportFramebuffer<<A as Allocator>::Buffer>>::Error: std::error::Error + Send + Sync + 'static,
 {
     let Some(output_geometry) = space.output_geometry(output) else {
-        return Ok((false, RenderElementStates::default(), Vec::new()));
+        return Ok((false, RenderElementStates::default(), Vec::new(), None));
     };
     let scale = Scale::from(output.current_scale().fractional_scale());
 
@@ -2981,7 +2997,16 @@ where
         );
     }
 
-    Ok((rendered, states, shot_results))
+    let remote_defer = remote.capture_if_needed(
+        renderer,
+        output,
+        &elements,
+        clear_color,
+        is_primary_output,
+        rendered,
+    );
+
+    Ok((rendered, states, shot_results, remote_defer))
 }
 
 fn read_connector_edid(drm_device: &DrmDevice, conn: connector::Handle) -> Option<Vec<u8>> {

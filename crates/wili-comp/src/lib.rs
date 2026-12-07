@@ -16,6 +16,7 @@ pub mod input_handler;
 pub mod ipc;
 pub mod logging;
 pub mod protocols;
+pub mod remote;
 pub mod render;
 pub mod screenshot;
 pub mod shell;

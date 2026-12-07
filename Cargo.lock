@@ -7132,6 +7132,7 @@ dependencies = [
  "tracing-subscriber",
  "wili-config",
  "wili-input",
+ "wili-remote",
  "wili-shell",
  "wili-sys",
  "wili-wallpaper",
@@ -7231,6 +7232,10 @@ dependencies = [
  "wili-ui",
  "zbus",
 ]
+
+[[package]]
+name = "wili-remote"
+version = "0.1.0"
 
 [[package]]
 name = "wili-settings"
