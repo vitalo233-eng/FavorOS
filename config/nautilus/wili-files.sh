@@ -13,6 +13,9 @@ wili_gtk_theme "$XDGD"
 [ -f "$HOME/.config/user-dirs.dirs" ] && ln -sf "$HOME/.config/user-dirs.dirs" "$XDGD/user-dirs.dirs"
 mkdir -p "$XDGD/gtk-3.0"
 [ -f "$XDGD/gtk-3.0/bookmarks" ] || printf "file:///var/lib/winos/drive_c Локальный диск (C:)\n" > "$XDGD/gtk-3.0/bookmarks"
+# Like Windows: AppData stays hidden in the home folder.
+[ -f "$HOME/.hidden" ] || printf "AppData\n" > "$HOME/.hidden"
+export LD_PRELOAD=/usr/lib/wili/nonroot-shim.so
 export GSETTINGS_SCHEMA_DIR=/usr/share/glib-2.0/schemas
 if [ $# -eq 0 ]; then exec nautilus --new-window "$HOME"; fi
 exec nautilus --new-window "$@"

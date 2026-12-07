@@ -293,8 +293,32 @@ if [[ -x /usr/bin/nautilus ]]; then
     glib-compile-schemas "${ROOTFS_DIR}/usr/share/glib-2.0/schemas"
     # Which app opens which file type (folders → Files, images → Viewer, text → Text editor).
     command -v update-desktop-database >/dev/null && update-desktop-database "${ROOTFS_DIR}/usr/share/applications"
+    # Search text parser for Nautilus (TinySPARQL loads it as a module).
+    if [[ -d /usr/lib/x86_64-linux-gnu/tinysparql-3.0 ]]; then
+        mkdir -p "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/tinysparql-3.0"
+        cp -aL /usr/lib/x86_64-linux-gnu/tinysparql-3.0/. "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/tinysparql-3.0/"
+        GTK_LIBS+=(/usr/lib/x86_64-linux-gnu/tinysparql-3.0/*.so)
+    fi
+    # Nautilus refuses to run as root (the WiLi session is root): tiny geteuid/getuid shim.
+    mkdir -p "${ROOTFS_DIR}/usr/lib/wili"
+    gcc -shared -fPIC -O2 -o "${ROOTFS_DIR}/usr/lib/wili/nonroot-shim.so" "${ROOT_DIR}/config/nautilus/nonroot-shim.c"
     copy_deps "${ROOTFS_DIR}" "${GTK_LIBS[@]}"
 fi
+# Locales + GTK/GNOME translations (Files, Mission Center, GTK dialogs speak ru/uk/en).
+mkdir -p "${ROOTFS_DIR}/usr/lib/locale"
+for loc in en_US ru_RU uk_UA; do
+    localedef -i "$loc" -f UTF-8 --no-archive "${ROOTFS_DIR}/usr/lib/locale/${loc}.UTF-8" 2>/dev/null \
+        || echo "  ! locale ${loc} not generated"
+done
+for lang in ru uk; do
+    mkdir -p "${ROOTFS_DIR}/usr/share/locale/${lang}/LC_MESSAGES"
+    for dom in nautilus gtk40 gtk40-properties libadwaita glib20 tinysparql3 localsearch3 glycin; do
+        for base in /usr/share/locale-langpack /usr/share/locale; do
+            f="${base}/${lang}/LC_MESSAGES/${dom}.mo"
+            if [[ -f "$f" ]]; then cp -L "$f" "${ROOTFS_DIR}/usr/share/locale/${lang}/LC_MESSAGES/"; break; fi
+        done
+    done
+done
 # libinput device quirks and a cursor theme for wili-comp.
 if [[ -d /usr/share/libinput ]]; then
     mkdir -p "${ROOTFS_DIR}/usr/share/libinput"
