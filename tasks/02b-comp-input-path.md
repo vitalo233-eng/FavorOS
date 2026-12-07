@@ -28,4 +28,26 @@
   набирается; подключение второй мыши на лету подхватывается.
 
 ## Отчёт исполнителя
-(допиши сюда)
+
+### Что сделано
+- Создан модуль `crates/wili-comp/src/input_devices.rs` (подключён из `crates/wili-comp/src/udev.rs` через `#[path = "input_devices.rs"] mod input_devices;`, новые зависимости в `Cargo.toml` не добавлялись):
+  - `has_udev_daemon()` проверяет наличие `/run/udev/control`: при наличии рабочего udevd сохраняется прежний режим `Libinput::new_with_udev` + `udev_assign_seat`; при отсутствии используется `Libinput::new_from_path` с `LibinputSessionInterface<LibSeatSession>`.
+  - `scan_event_devices()` / `is_event_device_name()` отбирают только узлы `event<число>` в `/dev/input` в детерминированном числовом порядке.
+  - `PathDeviceTracker` добавляет устройства через `path_add_device` (отвергнутые libinput пропускаются без ошибок с записью в debug-лог, не спамя повторными попытками при опросе), удаляет исчезнувшие через `path_remove_device`, очищает трекинг при `InputEvent::DeviceRemoved` по идентичности устройства и учитывает паузу/возобновление сессии (`PauseSession` / `ActivateSession` с повторной синхронизацией при активации).
+  - `InotifyInputWatcher` на базе `smithay::reexports::rustix::fs::inotify` (неблокирующий fd, встроен в `calloop` через `Generic`) отслеживает `CREATE`, `DELETE`, `MOVED_TO`, `MOVED_FROM`, `ATTRIB` и `QUEUE_OVERFLOW` в `/dev/input`; при первоначальном отказе на `CREATE` для существующего узла планируется одна повторная попытка через 250 мс. При ошибке инициализации или чтения inotify происходит автоматический откат на опрос каталога раз в 2 секунды (`Timer`).
+  - `configure_input_device()` настраивает тачпады (`config_tap_finger_count() > 0`): включает tap-to-click, естественную прокрутку и профиль ускорения `AccelProfile::Adaptive`. Вызывается сразу после `path_add_device` и при `InputEvent::DeviceAdded` (работает и в udev-, и в path-режиме).
+  - Добавлено 8 модульных тестов в `crates/wili-comp/src/input_devices.rs` (фильтрация имён `event*`, проверка `/run/udev/control`, сортировка при сканировании, добавление/пропуск отвергнутых/удаление, пауза/возобновление сессии, повторное использование пути после `DeviceRemoved`, работа inotify на одиночных событиях и на переполнении одного буфера >4 КБ).
+- Обновлён `crates/wili-comp/src/udev.rs`: выбор udev/path-режима, регистрация inotify-наблюдателя (с fallback на 2-секундный таймер), интеграция `PathDeviceTracker` с `DeviceAdded`/`DeviceRemoved` и `PauseSession`/`ActivateSession`.
+
+### Что не сделано
+- Проверка в реальной среде QEMU (usb-mouse, usb-kbd, горячее подключение второй мыши и клик по WezTerm) не выполнялась, так как запуск QEMU недоступен в рамках разрешённых команд проверки.
+
+### Проверки
+Все команды выполнены без ошибок и без предупреждений в `wili-comp`:
+- `cargo check --offline -p wili-comp` — ok
+- `cargo build --offline -p wili-comp` — ok
+- `cargo clippy --offline -p wili-comp --all-targets -- -D warnings` — ok
+- `cargo test --offline -p wili-comp` — ok (22 теста в `wili-comp`, включая 8 новых в `udev::input_devices::tests`, и 3 теста в `wili-ctl`)
+
+### Вопросы
+Нет.

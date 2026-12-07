@@ -1,0 +1,439 @@
+// WiLi OS installer. Source strings are English; ru/uk come from po/ catalogues.
+import { Theme, Icons, Card, SectionTitle, Caption, ListRow, Toggle, Segmented, SearchField, Button, ButtonKind, Spinner } from "@wili";
+export { Theme }
+
+export struct DiskItem {
+    title: string,
+    detail: string,
+    selected: bool,
+    usable: bool,
+}
+
+export struct RaidItem {
+    key: string,
+    enabled: bool,
+}
+
+export struct PartRow {
+    // existing | deleted | new | free
+    kind: string,
+    number: int,
+    index: int,
+    label: string,
+    detail: string,
+    size: string,
+    // "", "esp", "system"
+    role: string,
+}
+
+global Names {
+    public pure function raid-title(key: string) -> string {
+        if key == "single" { return @tr("One disk"); }
+        if key == "raid0" { return @tr("RAID 0 · speed"); }
+        if key == "raid1" { return @tr("RAID 1 · mirror"); }
+        if key == "raid5" { return @tr("RAID 5 · balance"); }
+        return @tr("RAID 10 · speed and safety");
+    }
+    public pure function raid-detail(key: string) -> string {
+        if key == "single" { return @tr("The whole disk is used for WiLi OS"); }
+        if key == "raid0" { return @tr("Disks work together, no protection from a disk failure"); }
+        if key == "raid1" { return @tr("Every disk holds a full copy; survives a failed disk"); }
+        if key == "raid5" { return @tr("Three or more disks; survives one failed disk"); }
+        return @tr("Four or more disks; fast and survives a failed disk");
+    }
+    public pure function role-title(role: string) -> string {
+        if role == "esp" { return @tr("Boot (EFI)"); }
+        if role == "system" { return @tr("Drive C:"); }
+        return "";
+    }
+}
+
+component StepDot inherits HorizontalLayout {
+    in property <string> title;
+    in property <int> index;
+    in property <int> current;
+    spacing: 8px;
+    Rectangle {
+        width: 26px;
+        height: 26px;
+        border-radius: 13px;
+        background: root.index < root.current ? Theme.accent : root.index == root.current ? Theme.accent-soft : Theme.surface-2;
+        border-width: root.index == root.current ? 2px : 0px;
+        border-color: Theme.accent;
+        animate background { duration: Theme.normal; }
+        if root.index < root.current: Image { source: Icons.check; width: 14px; height: 14px; colorize: Theme.text-on-accent; }
+        if root.index >= root.current: Text { text: root.index + 1; color: root.index == root.current ? Theme.accent : Theme.text-faint; font-size: 12px; font-weight: 700; }
+    }
+    Text {
+        text: root.title;
+        vertical-alignment: center;
+        color: root.index == root.current ? Theme.text : Theme.text-dim;
+        font-weight: root.index == root.current ? 650 : 400;
+    }
+}
+
+component Choice inherits Rectangle {
+    in property <string> title;
+    in property <string> detail;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    callback clicked();
+    min-height: detail != "" ? 64px : 48px;
+    border-radius: Theme.radius-m;
+    opacity: enabled ? 1 : 0.45;
+    background: selected ? Theme.accent-soft : ta.has-hover && enabled ? Theme.surface-hover : Theme.surface-2;
+    border-width: selected ? 2px : 1px;
+    border-color: selected ? Theme.accent : Theme.border;
+    animate background, border-color { duration: Theme.fast; }
+    HorizontalLayout {
+        padding: 12px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            horizontal-stretch: 1;
+            Text { text: root.title; color: Theme.text; font-size: Theme.font-m; font-weight: 600; }
+            if root.detail != "": Text { text: root.detail; color: Theme.text-dim; font-size: Theme.font-s; wrap: word-wrap; }
+        }
+        if root.selected: Image { source: Icons.check; width: 18px; height: 18px; y: (parent.height - self.height) / 2; colorize: Theme.accent; }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component Field inherits VerticalLayout {
+    in property <string> label;
+    in property <string> placeholder;
+    in-out property <string> text;
+    in property <bool> password;
+    callback edited();
+    spacing: 6px;
+    Text { text: root.label; color: Theme.text-dim; font-size: Theme.font-s; }
+    Rectangle {
+        height: 40px;
+        border-radius: Theme.radius-m;
+        background: Theme.surface-2;
+        border-width: input.has-focus ? 2px : 1px;
+        border-color: input.has-focus ? Theme.accent : Theme.border;
+        animate border-color { duration: Theme.fast; }
+        input := TextInput {
+            x: 12px;
+            width: parent.width - 24px;
+            text <=> root.text;
+            input-type: root.password ? InputType.password : InputType.text;
+            color: Theme.text;
+            font-size: Theme.font-m;
+            vertical-alignment: center;
+            single-line: true;
+            edited => { root.edited(); }
+        }
+        if input.text == "": Text {
+            x: 12px;
+            text: root.placeholder;
+            color: Theme.text-faint;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component Installer inherits Window {
+    title: @tr("WiLi OS installation");
+    preferred-width: 1280px;
+    preferred-height: 800px;
+    background: Theme.window-bg;
+    default-font-size: Theme.font-m;
+
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <int> step: 0;
+
+    // Language
+    in property <[string]> languages;
+    in-out property <int> language;
+    callback language-changed(int);
+    // Disks
+    in property <[DiskItem]> disks;
+    in-out property <bool> manual;
+    in property <[RaidItem]> raid-levels;
+    in-out property <int> raid;
+    in property <string> capacity;
+    in property <string> disk-error;
+    in property <[PartRow]> parts;
+    in property <bool> wipe-all;
+    in-out property <string> new-size;
+    callback toggle-disk(int);
+    callback set-manual(bool);
+    callback set-raid(int);
+    callback part-action(string, int, int);
+    callback set-wipe-all(bool);
+    // User
+    in-out property <string> user-name;
+    in-out property <string> password;
+    in-out property <string> password2;
+    in-out property <string> hostname;
+    in-out property <bool> auto-login;
+    in property <[string]> timezones;
+    in-out property <int> timezone;
+    in property <string> user-error;
+    callback user-edited();
+    // Review / install
+    in property <[string]> summary;
+    in property <float> progress;
+    in property <string> progress-text;
+    in property <bool> finished;
+    in property <string> install-error;
+    in property <bool> demo;
+    callback start-install();
+    callback reboot();
+
+    private property <[string]> steps: [@tr("Language"), @tr("Disk"), @tr("User"), @tr("Review"), @tr("Install")];
+    private property <bool> can-next:
+        step == 0 ? true :
+        step == 1 ? disk-error == "" :
+        step == 2 ? user-error == "" :
+        true;
+
+    // Soft gradient backdrop with a slowly drifting glow.
+    Rectangle {
+        background: @linear-gradient(160deg, Theme.dark ? #0B1230 : #EAF0FB 0%, Theme.dark ? #111C44 : #F7F9FE 100%);
+        Rectangle {
+            x: parent.width * (0.55 + 0.05 * sin(animation-tick() * 360deg / 20s));
+            y: -parent.height * 0.25;
+            width: parent.width * 0.7;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: @radial-gradient(circle, Theme.accent.transparentize(Theme.dark ? 0.82 : 0.88) 0%, transparent 70%);
+        }
+    }
+
+    HorizontalLayout {
+        padding: 36px;
+        spacing: 32px;
+        // Steps column
+        VerticalLayout {
+            width: 230px;
+            spacing: 18px;
+            alignment: start;
+            HorizontalLayout {
+                spacing: 12px;
+                Rectangle {
+                    width: 40px;
+                    height: 40px;
+                    border-radius: 12px;
+                    background: @linear-gradient(135deg, Theme.accent 0%, #6366F1 100%);
+                    Text { text: "W"; color: #FFFFFF; font-size: 20px; font-weight: 800; }
+                }
+                Text { text: "WiLi OS"; color: Theme.text; font-size: Theme.font-l; font-weight: 700; vertical-alignment: center; }
+            }
+            Rectangle { height: 12px; }
+            for s[i] in root.steps: StepDot { title: s; index: i; current: root.step; }
+        }
+        // Page
+        Rectangle {
+            border-radius: 22px;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 30px;
+            drop-shadow-color: #00000040;
+            VerticalLayout {
+                padding: 32px;
+                spacing: 20px;
+                // Language
+                if root.step == 0: VerticalLayout {
+                    spacing: 16px;
+                    alignment: start;
+                    Text { text: @tr("Welcome to WiLi OS"); color: Theme.text; font-size: 30px; font-weight: 750; }
+                    Caption { text: @tr("Choose the language of the system. You can change it later in Settings."); }
+                    for l[i] in root.languages: Choice {
+                        title: l;
+                        selected: root.language == i;
+                        clicked => { root.language = i; root.language-changed(i); }
+                    }
+                    Segmented {
+                        width: 260px;
+                        items: [@tr("Dark"), @tr("Light")];
+                        current: Theme.dark ? 0 : 1;
+                        selected(i) => { Theme.dark = i == 0; }
+                    }
+                }
+                // Disk
+                if root.step == 1: VerticalLayout {
+                    spacing: 14px;
+                    alignment: start;
+                    Text { text: @tr("Where to install"); color: Theme.text; font-size: 26px; font-weight: 750; }
+                    Segmented {
+                        width: 360px;
+                        items: [@tr("Whole disk"), @tr("Manual partitioning")];
+                        current: root.manual ? 1 : 0;
+                        selected(i) => { root.set-manual(i == 1); }
+                    }
+                    for d[i] in root.disks: Choice {
+                        title: d.title;
+                        detail: d.detail;
+                        selected: d.selected;
+                        enabled: d.usable;
+                        clicked => { root.toggle-disk(i); }
+                    }
+                    if !root.manual && root.raid-levels.length > 1: HorizontalLayout {
+                        spacing: 10px;
+                        for r[i] in root.raid-levels: Choice {
+                            title: Names.raid-title(r.key);
+                            detail: Names.raid-detail(r.key);
+                            selected: root.raid == i;
+                            enabled: r.enabled;
+                            clicked => { root.set-raid(i); }
+                        }
+                    }
+                    if !root.manual && root.capacity != "": Caption { text: root.capacity; }
+                    if root.manual: VerticalLayout {
+                        spacing: 6px;
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Caption { text: @tr("Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones."); horizontal-stretch: 1; }
+                            Text { text: @tr("Size, GB"); color: Theme.text-dim; vertical-alignment: center; font-size: Theme.font-s; }
+                            SearchField { width: 90px; text <=> root.new-size; placeholder: @tr("all"); }
+                            Button {
+                                text: root.wipe-all ? @tr("Keep partitions") : @tr("Erase disk");
+                                kind: root.wipe-all ? ButtonKind.secondary : ButtonKind.danger;
+                                clicked => { root.set-wipe-all(!root.wipe-all); }
+                            }
+                        }
+                        for p in root.parts: Rectangle {
+                            height: 50px;
+                            border-radius: Theme.radius-m;
+                            background: p.role != "" ? Theme.accent-soft : Theme.surface-2;
+                            opacity: p.kind == "deleted" ? 0.55 : 1;
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 8px;
+                                spacing: 10px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    horizontal-stretch: 1;
+                                    Text {
+                                        text: p.kind == "free" ? @tr("Free space") : p.kind == "new" ? @tr("New partition") : p.label;
+                                        color: Theme.text;
+                                        font-weight: 600;
+                                    }
+                                    Text {
+                                        text: p.kind == "deleted" ? @tr("Will be deleted") : p.detail;
+                                        color: Theme.text-dim;
+                                        font-size: Theme.font-s;
+                                    }
+                                }
+                                Text { text: p.size; color: Theme.text-dim; vertical-alignment: center; width: 80px; horizontal-alignment: right; }
+                                if p.role != "": Text { text: Names.role-title(p.role); color: Theme.accent; vertical-alignment: center; font-weight: 600; }
+                                if p.kind == "existing": Button { text: @tr("Drive C:"); kind: ButtonKind.flat; clicked => { root.part-action("system", p.number, p.index); } }
+                                if p.kind == "existing": Button { text: "EFI"; kind: ButtonKind.flat; clicked => { root.part-action("esp", p.number, p.index); } }
+                                if p.kind == "existing" && p.role != "": Button { text: @tr("Clear"); kind: ButtonKind.flat; clicked => { root.part-action("unset", p.number, p.index); } }
+                                if p.kind == "existing": Button { text: @tr("Delete"); kind: ButtonKind.flat; clicked => { root.part-action("delete", p.number, p.index); } }
+                                if p.kind == "deleted": Button { text: @tr("Restore"); kind: ButtonKind.flat; clicked => { root.part-action("restore", p.number, p.index); } }
+                                if p.kind == "new": Button { text: @tr("Remove"); kind: ButtonKind.flat; clicked => { root.part-action("remove-new", p.number, p.index); } }
+                                if p.kind == "free": Button { text: @tr("+ Drive C:"); kind: ButtonKind.flat; clicked => { root.part-action("create-system", p.number, p.index); } }
+                                if p.kind == "free": Button { text: @tr("+ EFI"); kind: ButtonKind.flat; clicked => { root.part-action("create-esp", p.number, p.index); } }
+                            }
+                        }
+                    }
+                    if root.disk-error != "": Text { text: root.disk-error; color: Theme.warn; wrap: word-wrap; }
+                }
+                // User
+                if root.step == 2: VerticalLayout {
+                    spacing: 14px;
+                    alignment: start;
+                    Text { text: @tr("About you"); color: Theme.text; font-size: 26px; font-weight: 750; }
+                    HorizontalLayout {
+                        spacing: 16px;
+                        Field { label: @tr("Your name"); placeholder: @tr("For example, Alex"); text <=> root.user-name; edited => { root.user-edited(); } }
+                        Field { label: @tr("Computer name"); text <=> root.hostname; edited => { root.user-edited(); } }
+                    }
+                    HorizontalLayout {
+                        spacing: 16px;
+                        Field { label: @tr("Password"); password: true; text <=> root.password; edited => { root.user-edited(); } }
+                        Field { label: @tr("Repeat the password"); password: true; text <=> root.password2; edited => { root.user-edited(); } }
+                    }
+                    Caption { text: @tr("The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password."); }
+                    ListRow {
+                        title: @tr("Sign in automatically");
+                        subtitle: @tr("Skip the lock screen when the computer starts");
+                        Toggle { checked <=> root.auto-login; toggled => { root.user-edited(); } }
+                    }
+                    Text { text: @tr("Time zone"); color: Theme.text-dim; font-size: Theme.font-s; }
+                    Flickable {
+                        height: 44px;
+                        content-width: tz-row.preferred-width;
+                        tz-row := HorizontalLayout {
+                            spacing: 6px;
+                            for z[i] in root.timezones: Button {
+                                text: z;
+                                kind: root.timezone == i ? ButtonKind.primary : ButtonKind.secondary;
+                                clicked => { root.timezone = i; root.user-edited(); }
+                            }
+                        }
+                    }
+                    if root.user-error != "": Text { text: root.user-error; color: Theme.warn; }
+                }
+                // Review
+                if root.step == 3: VerticalLayout {
+                    spacing: 12px;
+                    alignment: start;
+                    Text { text: @tr("Ready to install"); color: Theme.text; font-size: 26px; font-weight: 750; }
+                    Card {
+                        for line in root.summary: Text { text: line; color: Theme.text; wrap: word-wrap; }
+                    }
+                    Text {
+                        text: root.demo ? @tr("Preview mode: disks will not be changed.") : @tr("All data on the selected disks or partitions marked for erasing will be lost.");
+                        color: root.demo ? Theme.text-dim : Theme.warn;
+                        wrap: word-wrap;
+                    }
+                }
+                // Install
+                if root.step == 4: VerticalLayout {
+                    spacing: 18px;
+                    alignment: center;
+                    Text {
+                        text: root.install-error != "" ? @tr("Installation failed") : root.finished ? @tr("WiLi OS is installed") : @tr("Installing WiLi OS…");
+                        color: Theme.text;
+                        font-size: 28px;
+                        font-weight: 750;
+                        horizontal-alignment: center;
+                    }
+                    Rectangle {
+                        height: 10px;
+                        border-radius: 5px;
+                        background: Theme.surface-2;
+                        Rectangle {
+                            x: 0;
+                            width: parent.width * clamp(root.progress, 0, 1);
+                            border-radius: 5px;
+                            background: @linear-gradient(90deg, Theme.accent 0%, #6366F1 100%);
+                            animate width { duration: 400ms; easing: ease-out; }
+                        }
+                    }
+                    Text { text: root.install-error != "" ? root.install-error : root.progress-text; color: root.install-error != "" ? Theme.danger : Theme.text-dim; horizontal-alignment: center; wrap: word-wrap; }
+                    if root.finished: HorizontalLayout {
+                        alignment: center;
+                        Button { text: @tr("Restart now"); kind: ButtonKind.primary; clicked => { root.reboot(); } }
+                    }
+                }
+                Rectangle { vertical-stretch: 1; }
+                // Navigation
+                if root.step < 4: HorizontalLayout {
+                    spacing: 10px;
+                    if root.step > 0: Button { text: @tr("Back"); clicked => { root.step -= 1; } }
+                    Rectangle { horizontal-stretch: 1; }
+                    Button {
+                        text: root.step == 3 ? @tr("Install") : @tr("Next");
+                        kind: ButtonKind.primary;
+                        enabled: root.can-next;
+                        clicked => {
+                            if root.step == 3 { root.step = 4; root.start-install(); } else { root.step += 1; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

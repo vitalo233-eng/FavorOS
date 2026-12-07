@@ -7185,6 +7185,53 @@ name = "wili-input"
 version = "0.1.0"
 
 [[package]]
+name = "wili-install"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "libc",
+ "slint",
+ "slint-build",
+ "wili-config",
+ "wili-input",
+ "wili-ui",
+ "winos-sysroot",
+]
+
+[[package]]
+name = "wili-settings"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "slint",
+ "slint-build",
+ "wili-config",
+ "wili-input",
+ "wili-sys",
+ "wili-ui",
+]
+
+[[package]]
+name = "wili-shell"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "slint",
+ "slint-build",
+ "smithay",
+ "wili-config",
+ "wili-ui",
+]
+
+[[package]]
+name = "wili-sys"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "winos-firewall",
+]
+
+[[package]]
 name = "wili-ui"
 version = "0.1.0"
 dependencies = [

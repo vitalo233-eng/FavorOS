@@ -53,8 +53,9 @@ use smithay::{
     output::{Mode as WlMode, Output, PhysicalProperties},
     reexports::{
         calloop::{
+            generic::Generic,
             timer::{TimeoutAction, Timer},
-            EventLoop, RegistrationToken,
+            EventLoop, Interest, LoopHandle, Mode, PostAction, RegistrationToken,
         },
         drm::{
             control::{connector, crtc, Device, ModeTypeFlags},
@@ -81,6 +82,9 @@ use smithay::{
 };
 use smithay_drm_extras::drm_scanner::{DrmScanEvent, DrmScanner};
 use tracing::{debug, error, info, trace, warn};
+
+#[path = "input_devices.rs"]
+mod input_devices;
 
 use crate::{
     background::BackgroundGradient,
@@ -279,6 +283,7 @@ pub struct UdevData {
     pointer_image: crate::cursor::Cursor,
     debug_flags: DebugFlags,
     keyboards: Vec<smithay::reexports::input::Device>,
+    input_tracker: Option<input_devices::PathDeviceTracker>,
 }
 
 impl UdevData {
@@ -441,16 +446,41 @@ pub fn run_udev(socket_name: &str, exec_cmd: Option<String>) {
         pointer_element: PointerElement::default(),
         debug_flags: DebugFlags::empty(),
         keyboards: Vec::new(),
+        input_tracker: None,
     };
     let mut state = WiliState::init(display, event_loop.handle(), data, socket_name, backend_kind);
 
-    let mut libinput_context = Libinput::new_with_udev::<LibinputSessionInterface<LibSeatSession>>(
-        state.backend_data.session.clone().into(),
-    );
-    if let Err(()) = libinput_context.udev_assign_seat(&state.seat_name) {
-        error!("Failed to assign libinput seat '{}'", state.seat_name);
-        return;
-    }
+    let mut libinput_context = if input_devices::has_udev_daemon() {
+        info!(
+            "Detected udev daemon at {}, using libinput udev backend",
+            input_devices::UDEV_CONTROL_PATH
+        );
+        let mut ctx = Libinput::new_with_udev::<LibinputSessionInterface<LibSeatSession>>(
+            state.backend_data.session.clone().into(),
+        );
+        if let Err(()) = ctx.udev_assign_seat(&state.seat_name) {
+            error!("Failed to assign libinput seat '{}'", state.seat_name);
+            return;
+        }
+        ctx
+    } else {
+        info!(
+            "No udev daemon at {}, using libinput path backend on {}",
+            input_devices::UDEV_CONTROL_PATH,
+            input_devices::INPUT_DEV_DIR
+        );
+        let ctx = Libinput::new_from_path::<LibinputSessionInterface<LibSeatSession>>(
+            state.backend_data.session.clone().into(),
+        );
+        let mut tracker = input_devices::PathDeviceTracker::new(
+            ctx.clone(),
+            PathBuf::from(input_devices::INPUT_DEV_DIR),
+        );
+        tracker.sync_directory(false);
+        state.backend_data.input_tracker = Some(tracker);
+        register_path_input_watcher(&event_loop.handle());
+        ctx
+    };
     let libinput_backend = LibinputInputBackend::new(libinput_context.clone());
 
     event_loop
@@ -458,6 +488,7 @@ pub fn run_udev(socket_name: &str, exec_cmd: Option<String>) {
         .insert_source(libinput_backend, move |mut event, _, data| {
             let dh = data.backend_data.dh.clone();
             if let InputEvent::DeviceAdded { device } = &mut event {
+                input_devices::configure_input_device(device);
                 if device.has_capability(DeviceCapability::Keyboard) {
                     if let Some(led_state) = data.seat.get_keyboard().map(|keyboard| keyboard.led_state()) {
                         device.led_update(led_state.into());
@@ -467,6 +498,9 @@ pub fn run_udev(socket_name: &str, exec_cmd: Option<String>) {
             } else if let InputEvent::DeviceRemoved { ref device } = event {
                 if device.has_capability(DeviceCapability::Keyboard) {
                     data.backend_data.keyboards.retain(|item| item != device);
+                }
+                if let Some(tracker) = data.backend_data.input_tracker.as_mut() {
+                    tracker.on_device_removed(device);
                 }
             }
 
@@ -478,6 +512,9 @@ pub fn run_udev(socket_name: &str, exec_cmd: Option<String>) {
         .handle()
         .insert_source(notifier, move |event, &mut (), data| match event {
             SessionEvent::PauseSession => {
+                if let Some(tracker) = data.backend_data.input_tracker.as_mut() {
+                    tracker.set_session_active(false);
+                }
                 libinput_context.suspend();
                 info!("Pausing session");
 
@@ -503,6 +540,10 @@ pub fn run_udev(socket_name: &str, exec_cmd: Option<String>) {
 
                 if let Err(err) = libinput_context.resume() {
                     error!("Failed to resume libinput context: {:?}", err);
+                }
+                if let Some(tracker) = data.backend_data.input_tracker.as_mut() {
+                    tracker.set_session_active(true);
+                    tracker.sync_directory(true);
                 }
                 for backend in data.backend_data.backends.values_mut() {
                     if let Err(err) = backend.output_manager.activate(false) {
@@ -616,6 +657,97 @@ pub fn run_udev(socket_name: &str, exec_cmd: Option<String>) {
         if let Err(err) = display_handle.flush_clients() {
             warn!("Failed to flush Wayland clients: {err}");
         }
+    }
+}
+
+fn register_path_input_watcher(handle: &LoopHandle<'static, WiliState<UdevData>>) {
+    let dir = PathBuf::from(input_devices::INPUT_DEV_DIR);
+    match input_devices::InotifyInputWatcher::new(dir) {
+        Ok(watcher) => {
+            info!(
+                dir = input_devices::INPUT_DEV_DIR,
+                "Watching input devices for hotplug via inotify"
+            );
+            let source = Generic::new(watcher, Interest::READ, Mode::Level);
+            if let Err(err) = handle.insert_source(source, |_, watcher, data| {
+                let events = match watcher.read_events() {
+                    Ok(events) => events,
+                    Err(err) => {
+                        warn!(%err, "Error reading inotify input device events, switching to 2s polling");
+                        register_polling_input_watcher(&data.handle);
+                        return Ok(PostAction::Remove);
+                    }
+                };
+                for event in events {
+                    match event {
+                        input_devices::WatchEvent::Created(path) => {
+                            let outcome = data
+                                .backend_data
+                                .input_tracker
+                                .as_mut()
+                                .map(|tracker| tracker.add_path(&path, true));
+                            if outcome == Some(input_devices::AddOutcome::Rejected) && path.exists() {
+                                let retry_path = path.clone();
+                                let timer = Timer::from_duration(input_devices::HOTPLUG_RETRY_DELAY);
+                                if let Err(err) = data.handle.insert_source(timer, move |_, _, state| {
+                                    if retry_path.exists() {
+                                        if let Some(tracker) = state.backend_data.input_tracker.as_mut() {
+                                            tracker.add_path(&retry_path, true);
+                                        }
+                                    }
+                                    TimeoutAction::Drop
+                                }) {
+                                    debug!(
+                                        path = %path.display(),
+                                        %err,
+                                        "Failed to schedule hotplug retry timer"
+                                    );
+                                }
+                            }
+                        }
+                        input_devices::WatchEvent::AttributeChanged(path) => {
+                            if let Some(tracker) = data.backend_data.input_tracker.as_mut() {
+                                tracker.add_path(&path, true);
+                            }
+                        }
+                        input_devices::WatchEvent::Removed(path) => {
+                            if let Some(tracker) = data.backend_data.input_tracker.as_mut() {
+                                tracker.remove_path(&path);
+                            }
+                        }
+                        input_devices::WatchEvent::Rescan => {
+                            if let Some(tracker) = data.backend_data.input_tracker.as_mut() {
+                                tracker.sync_directory(false);
+                            }
+                        }
+                    }
+                }
+                Ok(PostAction::Continue)
+            }) {
+                warn!("Failed to register inotify input watcher ({err}), falling back to 2s polling");
+                register_polling_input_watcher(handle);
+            }
+        }
+        Err(err) => {
+            warn!(
+                dir = input_devices::INPUT_DEV_DIR,
+                %err,
+                "Failed to initialize inotify on input directory, falling back to 2s polling"
+            );
+            register_polling_input_watcher(handle);
+        }
+    }
+}
+
+fn register_polling_input_watcher(handle: &LoopHandle<'static, WiliState<UdevData>>) {
+    let timer = Timer::from_duration(input_devices::POLL_INTERVAL);
+    if let Err(err) = handle.insert_source(timer, |_, _, data| {
+        if let Some(tracker) = data.backend_data.input_tracker.as_mut() {
+            tracker.sync_directory(false);
+        }
+        TimeoutAction::ToDuration(input_devices::POLL_INTERVAL)
+    }) {
+        error!("Failed to register polling input device timer: {err}");
     }
 }
 
