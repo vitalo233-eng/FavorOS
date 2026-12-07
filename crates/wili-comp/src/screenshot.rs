@@ -2,6 +2,7 @@ use std::{
     fs::File,
     io::BufWriter,
     path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use image::{
@@ -23,25 +24,33 @@ use smithay::{
     },
     output::Output,
     reexports::pixman,
-    utils::{Buffer as BufferCoord, Rectangle, Scale, Size, Transform},
+    utils::{Buffer as BufferCoord, Logical, Rectangle, Scale, Size, Transform},
 };
 
 pub type CaptureResult = (PathBuf, Result<(), String>);
+
+/// One pending output capture target (full output or cropped logical region).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CaptureTarget {
+    pub path: PathBuf,
+    pub crop: Option<Rectangle<i32, Logical>>,
+}
 
 #[derive(Debug)]
 struct OutputCapture {
     output_name: String,
     path: PathBuf,
+    crop: Option<Rectangle<i32, Logical>>,
     result: Option<Result<(), String>>,
 }
 
 #[derive(Debug)]
 struct PendingScreenshot {
-    client_id: u64,
+    client_id: Option<u64>,
     targets: Vec<OutputCapture>,
 }
 
-/// Tracks in-flight IPC screenshot requests across one or more outputs.
+/// Tracks in-flight IPC and shortcut screenshot requests across one or more outputs.
 #[derive(Debug, Default)]
 pub struct ScreenshotQueue {
     pending: Vec<PendingScreenshot>,
@@ -54,6 +63,26 @@ impl ScreenshotQueue {
         base_path: PathBuf,
         output_names: &[String],
     ) -> Result<(), String> {
+        self.enqueue_internal(Some(client_id), base_path, output_names, None)
+    }
+
+    /// Queue a compositor-initiated screenshot (no IPC client to notify on completion).
+    pub fn enqueue_local(
+        &mut self,
+        base_path: PathBuf,
+        output_names: &[String],
+        crop: Option<Rectangle<i32, Logical>>,
+    ) -> Result<(), String> {
+        self.enqueue_internal(None, base_path, output_names, crop)
+    }
+
+    fn enqueue_internal(
+        &mut self,
+        client_id: Option<u64>,
+        base_path: PathBuf,
+        output_names: &[String],
+        crop: Option<Rectangle<i32, Logical>>,
+    ) -> Result<(), String> {
         if output_names.is_empty() {
             return Err("no outputs available".to_string());
         }
@@ -63,6 +92,7 @@ impl ScreenshotQueue {
             .map(|(output_name, path)| OutputCapture {
                 output_name,
                 path,
+                crop,
                 result: None,
             })
             .collect();
@@ -84,27 +114,32 @@ impl ScreenshotQueue {
     }
 
     pub fn has_pending_for_client(&self, client_id: u64) -> bool {
-        self.pending.iter().any(|req| req.client_id == client_id)
+        self.pending
+            .iter()
+            .any(|req| req.client_id == Some(client_id))
     }
 
-    /// Collect all target file paths waiting for the next rendered frame of `output_name`.
-    pub fn paths_for_output(&self, output_name: &str) -> Vec<PathBuf> {
-        let mut paths = Vec::new();
+    /// Collect all target paths and optional crop rectangles waiting for `output_name`.
+    pub fn targets_for_output(&self, output_name: &str) -> Vec<CaptureTarget> {
+        let mut targets = Vec::new();
         for req in &self.pending {
             for target in &req.targets {
-                if target.output_name == output_name
-                    && target.result.is_none()
-                    && !paths.contains(&target.path)
-                {
-                    paths.push(target.path.clone());
+                if target.output_name == output_name && target.result.is_none() {
+                    let entry = CaptureTarget {
+                        path: target.path.clone(),
+                        crop: target.crop,
+                    };
+                    if !targets.contains(&entry) {
+                        targets.push(entry);
+                    }
                 }
             }
         }
-        paths
+        targets
     }
 
     /// Record capture results for `output_name` and return `(client_id, response)` pairs
-    /// for all requests that are now complete.
+    /// for all IPC requests that are now complete.
     pub fn record_output_results(
         &mut self,
         output_name: &str,
@@ -136,7 +171,7 @@ impl ScreenshotQueue {
 
     /// Drop any pending requests owned by a disconnected IPC client.
     pub fn cancel_client(&mut self, client_id: u64) {
-        self.pending.retain(|req| req.client_id != client_id);
+        self.pending.retain(|req| req.client_id != Some(client_id));
     }
 
     fn drain_completed(&mut self) -> Vec<(u64, String)> {
@@ -161,7 +196,11 @@ impl ScreenshotQueue {
                         format!("ok {paths}")
                     }
                 };
-                completed.push((req.client_id, response));
+                if let Some(client_id) = req.client_id {
+                    completed.push((client_id, response));
+                } else {
+                    tracing::info!(result = %response, "Completed shortcut screenshot");
+                }
             } else {
                 remaining.push(req);
             }
@@ -331,6 +370,46 @@ where
     Ok((width, height, pixels[..expected_len].to_vec()))
 }
 
+/// Capture an output once and save each requested target (full frame or cropped logical region).
+pub fn capture_output_to_targets<R, E>(
+    renderer: &mut R,
+    output: &Output,
+    elements: &[E],
+    clear_color: Color32F,
+    targets: &[CaptureTarget],
+) -> Vec<CaptureResult>
+where
+    R: ScreenshotRenderer,
+    E: RenderElement<R>,
+{
+    let scale = output.current_scale().fractional_scale();
+    match renderer.capture_output_rgba(output, elements, clear_color) {
+        Ok((width, height, rgba)) => targets
+            .iter()
+            .map(|target| {
+                let res = match target.crop {
+                    Some(logical_crop) => {
+                        let px = (logical_crop.loc.x as f64 * scale).round() as i32;
+                        let py = (logical_crop.loc.y as f64 * scale).round() as i32;
+                        let pw = (logical_crop.size.w as f64 * scale).round() as i32;
+                        let ph = (logical_crop.size.h as f64 * scale).round() as i32;
+                        match crop_rgba(&rgba, width, height, px, py, pw, ph) {
+                            Some((cw, ch, cropped)) => save_rgba_png(&target.path, cw, ch, &cropped),
+                            None => Err("empty screenshot crop region".to_string()),
+                        }
+                    }
+                    None => save_rgba_png(&target.path, width, height, &rgba),
+                };
+                (target.path.clone(), res)
+            })
+            .collect(),
+        Err(err) => targets
+            .iter()
+            .map(|target| (target.path.clone(), Err(err.clone())))
+            .collect(),
+    }
+}
+
 /// Capture an output once and save the resulting PNG to each requested path.
 pub fn capture_output_to_paths<R, E>(
     renderer: &mut R,
@@ -343,20 +422,164 @@ where
     R: ScreenshotRenderer,
     E: RenderElement<R>,
 {
-    match renderer.capture_output_rgba(output, elements, clear_color) {
-        Ok((width, height, rgba)) => paths
-            .iter()
-            .map(|path| (path.clone(), save_rgba_png(path, width, height, &rgba)))
-            .collect(),
-        Err(err) => paths
-            .iter()
-            .map(|path| (path.clone(), Err(err.clone())))
-            .collect(),
+    let targets: Vec<CaptureTarget> = paths
+        .iter()
+        .map(|p| CaptureTarget {
+            path: p.clone(),
+            crop: None,
+        })
+        .collect();
+    capture_output_to_targets(renderer, output, elements, clear_color, &targets)
+}
+
+/// Crop an RGBA8 image buffer to `(x, y, w, h)` clamped within `(src_w, src_h)`.
+pub fn crop_rgba(
+    rgba: &[u8],
+    src_w: u32,
+    src_h: u32,
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+) -> Option<(u32, u32, Vec<u8>)> {
+    if src_w == 0 || src_h == 0 || w <= 0 || h <= 0 {
+        return None;
     }
+    let x0 = x.clamp(0, src_w as i32) as u32;
+    let y0 = y.clamp(0, src_h as i32) as u32;
+    let x1 = x.saturating_add(w).clamp(0, src_w as i32) as u32;
+    let y1 = y.saturating_add(h).clamp(0, src_h as i32) as u32;
+    if x1 <= x0 || y1 <= y0 {
+        return None;
+    }
+    let cw = x1 - x0;
+    let ch = y1 - y0;
+    let mut out = Vec::with_capacity((cw as usize) * (ch as usize) * 4);
+    let src_stride = (src_w as usize) * 4;
+    let row_bytes = (cw as usize) * 4;
+    for row in y0..y1 {
+        let start = (row as usize) * src_stride + (x0 as usize) * 4;
+        let end = start + row_bytes;
+        if end > rgba.len() {
+            return None;
+        }
+        out.extend_from_slice(&rgba[start..end]);
+    }
+    Some((cw, ch, out))
+}
+
+/// Resolve the screenshots directory from `xdg-user-dirs` (`user-dirs.dirs`) and UI language,
+/// falling back to `~/Pictures/Screenshots`.
+pub fn resolve_screenshots_dir(
+    home: &Path,
+    user_dirs_content: Option<&str>,
+    lang: &str,
+) -> PathBuf {
+    let pictures_dir = user_dirs_content.and_then(|raw| parse_xdg_pictures_dir(home, raw));
+    match pictures_dir {
+        Some(pic_dir) => {
+            let folder_name = pic_dir
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or_default();
+            let sub = if folder_name == "Изображения" || lang.starts_with("ru") {
+                "Снимки экрана"
+            } else if folder_name == "Зображення" || lang.starts_with("uk") {
+                "Знімки екрана"
+            } else {
+                "Screenshots"
+            };
+            pic_dir.join(sub)
+        }
+        None => home.join("Pictures").join("Screenshots"),
+    }
+}
+
+fn parse_xdg_pictures_dir(home: &Path, content: &str) -> Option<PathBuf> {
+    for line in content.lines() {
+        let line = line.trim();
+        if line.starts_with('#') {
+            continue;
+        }
+        let Some((key, val)) = line.split_once('=') else {
+            continue;
+        };
+        if key.trim() != "XDG_PICTURES_DIR" {
+            continue;
+        }
+        let val = val.trim().trim_matches('"').trim_matches('\'');
+        if val.is_empty() {
+            continue;
+        }
+        if let Some(rest) = val.strip_prefix("$HOME/") {
+            return Some(home.join(rest));
+        }
+        if val == "$HOME" {
+            return Some(home.to_path_buf());
+        }
+        if val.starts_with('/') {
+            return Some(PathBuf::from(val));
+        }
+    }
+    None
+}
+
+/// Build a unique timestamped PNG path inside the user's screenshots directory.
+pub fn default_screenshot_path(lang: &str) -> PathBuf {
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/tmp"));
+    let config_dir = std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(".config"));
+    let user_dirs = std::fs::read_to_string(config_dir.join("user-dirs.dirs")).ok();
+    let dir = resolve_screenshots_dir(&home, user_dirs.as_deref(), lang);
+
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let (year, month, day, hour, min, sec) = unix_secs_to_utc(secs);
+    let base = format!("screenshot-{year:04}{month:02}{day:02}-{hour:02}{min:02}{sec:02}");
+    let candidate = dir.join(format!("{base}.png"));
+    if !candidate.exists() {
+        return candidate;
+    }
+    for idx in 1..1000 {
+        let alt = dir.join(format!("{base}-{idx}.png"));
+        if !alt.exists() {
+            return alt;
+        }
+    }
+    candidate
+}
+
+fn unix_secs_to_utc(secs: u64) -> (i64, u32, u32, u32, u32, u32) {
+    let sec = (secs % 60) as u32;
+    let min = ((secs / 60) % 60) as u32;
+    let hour = ((secs / 3600) % 24) as u32;
+    let z = (secs / 86400) as i64 + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = y + i64::from(m <= 2);
+    (year, m as u32, d as u32, hour, min, sec)
 }
 
 /// Encode tightly packed RGBA8 pixel data to a PNG file.
 pub fn save_rgba_png(path: &Path, width: u32, height: u32, rgba: &[u8]) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)
+                .map_err(|err| format!("failed to create directory {}: {err}", parent.display()))?;
+        }
+    }
     let file = File::create(path).map_err(|err| format!("failed to create {}: {err}", path.display()))?;
     let writer = BufWriter::new(file);
     let encoder = PngEncoder::new_with_quality(writer, CompressionType::Fast, FilterType::Sub);
@@ -537,5 +760,46 @@ mod tests {
         assert_eq!(decoded.get_pixel(14, 14).0, [0, 0, 255, 255]);
         // Uncovered top-right corner: verifies clear color (green).
         assert_eq!(decoded.get_pixel(14, 1).0, [0, 255, 0, 255]);
+    }
+
+    #[test]
+    fn resolve_screenshots_dir_uses_xdg_user_dirs_and_fallback() {
+        let home = Path::new("/home/tester");
+
+        let ru_dirs = "# XDG dirs\nXDG_PICTURES_DIR=\"$HOME/Изображения\"\n";
+        assert_eq!(
+            resolve_screenshots_dir(home, Some(ru_dirs), "ru"),
+            PathBuf::from("/home/tester/Изображения/Снимки экрана")
+        );
+
+        let uk_dirs = "XDG_PICTURES_DIR=\"$HOME/Зображення\"\n";
+        assert_eq!(
+            resolve_screenshots_dir(home, Some(uk_dirs), "uk"),
+            PathBuf::from("/home/tester/Зображення/Знімки екрана")
+        );
+
+        let en_dirs = "XDG_PICTURES_DIR=\"$HOME/Pictures\"\n";
+        assert_eq!(
+            resolve_screenshots_dir(home, Some(en_dirs), "en"),
+            PathBuf::from("/home/tester/Pictures/Screenshots")
+        );
+
+        assert_eq!(
+            resolve_screenshots_dir(home, None, "ru"),
+            PathBuf::from("/home/tester/Pictures/Screenshots")
+        );
+    }
+
+    #[test]
+    fn crop_rgba_extracts_clamped_subregion() {
+        // 2x2 RGBA image: [R, G; B, W]
+        let rgba: [u8; 16] = [
+            255, 0, 0, 255, 0, 255, 0, 255,
+            0, 0, 255, 255, 255, 255, 255, 255,
+        ];
+        let (w, h, cropped) = crop_rgba(&rgba, 2, 2, 1, 1, 5, 5).expect("valid clamped crop");
+        assert_eq!((w, h), (1, 1));
+        assert_eq!(cropped, vec![255, 255, 255, 255]);
+        assert!(crop_rgba(&rgba, 2, 2, 10, 10, 2, 2).is_none());
     }
 }

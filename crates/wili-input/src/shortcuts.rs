@@ -89,7 +89,8 @@ impl Combo {
         Some(c)
     }
 
-    pub fn to_string(&self) -> String {
+    /// Human-readable form, e.g. `Ctrl+Super+Left` (also via `Display`).
+    pub fn render(&self) -> String {
         let mut v: Vec<String> = Vec::new();
         if self.ctrl {
             v.push("Ctrl".into());
@@ -254,5 +255,11 @@ mod tests {
         assert_eq!(s.lookup(c), Some("explorer"));
         assert_eq!(s.get("terminal"), None);
         assert_eq!(Shortcuts::parse(&s.serialize()), s);
+    }
+}
+
+impl std::fmt::Display for Combo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.render())
     }
 }

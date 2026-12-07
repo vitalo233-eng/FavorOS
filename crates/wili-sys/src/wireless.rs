@@ -90,8 +90,7 @@ pub fn query_iface_ipv4(iface: &str) -> Option<String> {
 
 /// Scans nearby Wi-Fi networks using real `iw dev <iface> scan` (standalone WiLi OS) or `nmcli` fallback.
 pub fn scan_wifi_networks() -> WirelessSnapshot {
-    let mut snap = WirelessSnapshot::default();
-    snap.wifi_iface = detect_wifi_interface();
+    let mut snap = WirelessSnapshot { wifi_iface: detect_wifi_interface(), ..Default::default() };
 
     if let Some(ref iface) = snap.wifi_iface {
         let _ = Command::new("rfkill")

@@ -1,4 +1,4 @@
-use std::{convert::TryInto, process::Command, sync::atomic::Ordering};
+use std::{convert::TryInto, path::Path, process::{Command, Stdio}, sync::atomic::Ordering};
 
 use smithay::{
     backend::{
@@ -17,19 +17,19 @@ use smithay::{
     input::{
         keyboard::{keysyms as xkb, FilterResult, Keysym, ModifiersState},
         pointer::{
-            AxisFrame, ButtonEvent, GestureHoldBeginEvent, GestureHoldEndEvent,
+            AxisFrame, ButtonEvent, CursorIcon, GestureHoldBeginEvent, GestureHoldEndEvent,
             GesturePinchBeginEvent, GesturePinchEndEvent, GesturePinchUpdateEvent,
             GestureSwipeBeginEvent, GestureSwipeEndEvent, GestureSwipeUpdateEvent, MotionEvent,
             RelativeMotionEvent,
         },
         touch::{DownEvent, UpEvent},
     },
-    output::{Output, Scale},
+    output::Output,
     reexports::{
         wayland_protocols::xdg::decoration::zv1::server::zxdg_toplevel_decoration_v1,
         wayland_server::{protocol::wl_pointer, DisplayHandle},
     },
-    utils::{Logical, Point, Serial, Transform, SERIAL_COUNTER as SCOUNTER},
+    utils::{Logical, Point, Serial, SERIAL_COUNTER as SCOUNTER},
     wayland::{
         compositor::with_states,
         input_method::InputMethodSeat,
@@ -43,15 +43,17 @@ use smithay::{
 use tracing::{debug, error, info, warn};
 
 use crate::{
+    display::{OutputAction, OutputCommand},
     focus::PointerFocusTarget,
     shell::FullscreenSurface,
     state::Backend,
     udev::UdevData,
-    wm::{cursor_for_resize_edge, SnapZone, WindowSnapState},
+    wm::{cursor_for_resize_edge, RegionSelectState, SnapZone, WindowSnapState},
     WiliState,
 };
 
 const BTN_LEFT: u32 = 0x110;
+const BTN_RIGHT: u32 = 0x111;
 
 impl<BackendData: Backend + 'static> WiliState<BackendData> {
     fn process_common_key_action(&mut self, action: KeyAction) {
@@ -65,11 +67,14 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
             KeyAction::Run(cmd) => {
                 info!(cmd, "Starting program");
-                if let Err(e) = Command::new(&cmd)
+                match Command::new(&cmd)
                     .env("WAYLAND_DISPLAY", &self.socket_name)
+                    .env("XDG_SESSION_TYPE", "wayland")
+                    .stdin(Stdio::null())
                     .spawn()
                 {
-                    error!(cmd, err = %e, "Failed to start program");
+                    Ok(child) => self.track_child(child),
+                    Err(e) => error!(cmd, err = %e, "Failed to start program"),
                 }
             }
 
@@ -174,9 +179,82 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 self.wm_cycle_focus();
             }
 
+            KeyAction::WmShowDesktop => {
+                self.wm_toggle_show_desktop();
+            }
+
+            KeyAction::LayoutNext => {
+                self.switch_layout_next();
+            }
+
+            KeyAction::ScreenshotFull => {
+                self.trigger_screenshot_full();
+            }
+
+            KeyAction::ScreenshotWindow => {
+                self.trigger_screenshot_active_window();
+            }
+
+            KeyAction::ScreenshotRegion => {
+                let pos = self.pointer.current_location();
+                self.wm.region_select = Some(RegionSelectState {
+                    anchor: None,
+                    current: pos,
+                });
+                self.wm.cursor_override = Some(CursorIcon::Crosshair);
+                self.mark_dirty();
+            }
+
+            KeyAction::VolumeUp => {
+                self.spawn_wpctl(&["set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "5%+"]);
+            }
+
+            KeyAction::VolumeDown => {
+                self.spawn_wpctl(&["set-volume", "@DEFAULT_AUDIO_SINK@", "5%-"]);
+            }
+
+            KeyAction::VolumeMute => {
+                self.spawn_wpctl(&["set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]);
+            }
+
+            KeyAction::BrightnessUp => {
+                if let Err(err) = step_backlight(5) {
+                    debug!(%err, "Backlight step up unavailable");
+                }
+            }
+
+            KeyAction::BrightnessDown => {
+                if let Err(err) = step_backlight(-5) {
+                    debug!(%err, "Backlight step down unavailable");
+                }
+            }
+
+            KeyAction::Lock => {
+                info!("Lock shortcut triggered, emitting lock event");
+                crate::ipc::broadcast_event(self, "lock");
+            }
+
+            KeyAction::PowerMenu => {
+                info!("Power shortcut triggered, emitting power-menu event");
+                crate::ipc::broadcast_event(self, "power-menu");
+            }
+
             other => {
                 warn!(?other, "Unhandled backend-specific key action");
             }
+        }
+    }
+
+    fn spawn_wpctl(&mut self, args: &[&str]) {
+        match Command::new("wpctl")
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+        {
+            Ok(child) => self.track_child(child),
+            Err(err) => debug!(?args, %err, "Failed to spawn wpctl"),
         }
     }
 
@@ -198,7 +276,37 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             keyboard.input::<(), _>(self, keycode, state, serial, time, |_, _, _| {
                 FilterResult::Forward
             });
+            self.sync_active_layout_and_broadcast();
             return KeyAction::None;
+        }
+
+        // Cancel interactive region-screenshot selection on Escape.
+        if self.wm.region_select.is_some() {
+            let evdev_code = keycode.raw().saturating_sub(8) as u16;
+            if state == KeyState::Pressed && evdev_code == 1 {
+                self.wm.region_select = None;
+                self.wm.cursor_override = None;
+                self.mark_dirty();
+                suppressed_keys.push(keycode);
+                self.suppressed_keys = suppressed_keys;
+                return KeyAction::None;
+            }
+        }
+
+        let evdev_raw = keycode.raw().saturating_sub(8) as u16;
+
+        // Hardware multimedia keys are always intercepted before forwarding to any client
+        // or exclusive layer surface (except session-lock handled above).
+        if let Some(hw_action) = lookup_fixed_hardware_key(evdev_raw) {
+            if state == KeyState::Pressed {
+                suppressed_keys.push(keycode);
+                self.suppressed_keys = suppressed_keys;
+                return hw_action;
+            } else if suppressed_keys.contains(&keycode) {
+                suppressed_keys.retain(|k| *k != keycode);
+                self.suppressed_keys = suppressed_keys;
+                return KeyAction::None;
+            }
         }
 
         for layer in self.layer_shell_state.layer_surfaces().rev() {
@@ -219,6 +327,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     keyboard.input::<(), _>(self, keycode, state, serial, time, |_, _, _| {
                         FilterResult::Forward
                     });
+                    self.sync_active_layout_and_broadcast();
                     return KeyAction::None;
                 }
             }
@@ -234,9 +343,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             .map(|inhibitor| inhibitor.is_active())
             .unwrap_or(false);
 
-        if self.wm.reload_config_if_changed() {
-            self.mark_dirty();
-        }
+        self.poll_config_changes();
         let shortcuts = self.wm.shortcuts.clone();
 
         let action = keyboard
@@ -253,6 +360,12 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 );
 
                 if let KeyState::Pressed = state {
+                    // Always intercept XF86 multimedia keys even when shortcuts are inhibited.
+                    if let Some(mm) = lookup_multimedia_keysym(keysym) {
+                        suppressed_keys.push(keycode);
+                        return FilterResult::Intercept(mm);
+                    }
+
                     if !inhibited {
                         let action = lookup_wm_shortcut(&shortcuts, *modifiers, evdev_code)
                             .or_else(|| process_keyboard_shortcut(*modifiers, keysym));
@@ -280,6 +393,12 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             .unwrap_or(KeyAction::None);
 
         self.suppressed_keys = suppressed_keys;
+        let layout_changed_by_xkb = self.sync_active_layout_and_broadcast();
+
+        // Avoid double-switching if XKB's `grp:...` option already toggled the layout on this key.
+        if matches!(action, KeyAction::LayoutNext) && layout_changed_by_xkb {
+            return KeyAction::None;
+        }
         action
     }
 
@@ -308,6 +427,38 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             );
             pointer.frame(self);
             self.mark_dirty();
+            return;
+        }
+
+        // Interactive Shift+Print region selection captures clicks without forwarding to clients.
+        if self.wm.region_select.is_some() {
+            if button == BTN_RIGHT && state == wl_pointer::ButtonState::Pressed {
+                self.wm.region_select = None;
+                self.wm.cursor_override = None;
+                self.mark_dirty();
+            } else if button == BTN_LEFT {
+                match state {
+                    wl_pointer::ButtonState::Pressed => {
+                        if let Some(sel) = self.wm.region_select.as_mut() {
+                            sel.anchor = Some(pointer_loc);
+                            sel.current = pointer_loc;
+                        }
+                        self.mark_dirty();
+                    }
+                    wl_pointer::ButtonState::Released => {
+                        let finished_rect = self.wm.region_select.take().and_then(|mut sel| {
+                            sel.current = pointer_loc;
+                            sel.rect()
+                        });
+                        self.wm.cursor_override = None;
+                        self.mark_dirty();
+                        if let Some(rect) = finished_rect {
+                            self.trigger_screenshot_region(rect);
+                        }
+                    }
+                    _ => {}
+                }
+            }
             return;
         }
 
@@ -387,6 +538,12 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             if self.wm.cursor_override.take().is_some() {
                 self.mark_dirty();
             }
+            return;
+        }
+        if let Some(sel) = self.wm.region_select.as_mut() {
+            sel.current = pos;
+            self.wm.cursor_override = Some(CursorIcon::Crosshair);
+            self.mark_dirty();
             return;
         }
         if self.pointer.is_grabbed() {
@@ -619,59 +776,43 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         match event {
             InputEvent::Keyboard { event } => match self.keyboard_key_to_action::<B>(event) {
                 KeyAction::ScaleUp => {
-                    let output = self.space.outputs().find(|o| o.name() == output_name).cloned();
-                    if let Some(output) = output {
-                        let current_scale = output.current_scale().fractional_scale();
-                        let new_scale = current_scale + 0.25;
-                        output.change_current_state(None, None, Some(Scale::Fractional(new_scale)), None);
-                        crate::shell::fixup_positions(&mut self.space, self.pointer.current_location());
-                        self.backend_data.reset_buffers(&output);
-                        self.mark_dirty();
+                    if let Some(cur) = self.display_state.get(output_name).map(|o| o.scale) {
+                        let next = (cur + 0.25).min(3.0);
+                        let _ = self.apply_output_command(OutputCommand {
+                            name: output_name.to_string(),
+                            action: OutputAction::Scale(next),
+                            try_secs: None,
+                        });
                     }
                 }
 
                 KeyAction::ScaleDown => {
-                    let output = self.space.outputs().find(|o| o.name() == output_name).cloned();
-                    if let Some(output) = output {
-                        let current_scale = output.current_scale().fractional_scale();
-                        let new_scale = f64::max(1.0, current_scale - 0.25);
-                        output.change_current_state(None, None, Some(Scale::Fractional(new_scale)), None);
-                        crate::shell::fixup_positions(&mut self.space, self.pointer.current_location());
-                        self.backend_data.reset_buffers(&output);
-                        self.mark_dirty();
+                    if let Some(cur) = self.display_state.get(output_name).map(|o| o.scale) {
+                        let next = (cur - 0.25).max(1.0);
+                        let _ = self.apply_output_command(OutputCommand {
+                            name: output_name.to_string(),
+                            action: OutputAction::Scale(next),
+                            try_secs: None,
+                        });
                     }
                 }
 
                 KeyAction::RotateOutput => {
-                    let output = self.space.outputs().find(|o| o.name() == output_name).cloned();
-                    if let Some(output) = output {
-                        let current_transform = output.current_transform();
-                        let new_transform = next_transform(current_transform);
-                        info!(?current_transform, ?new_transform, output = ?output.name(), "changing output transform");
-                        output.change_current_state(None, Some(new_transform), None, None);
-                        crate::shell::fixup_positions(&mut self.space, self.pointer.current_location());
-                        self.backend_data.reset_buffers(&output);
-                        self.mark_dirty();
+                    if let Some(cur) = self.display_state.get(output_name).map(|o| o.transform.as_str()) {
+                        let next = next_transform_name(cur).to_string();
+                        let _ = self.apply_output_command(OutputCommand {
+                            name: output_name.to_string(),
+                            action: OutputAction::Transform(next),
+                            try_secs: None,
+                        });
                     }
                 }
 
                 action => match action {
-                    KeyAction::None
-                    | KeyAction::Quit
-                    | KeyAction::Run(_)
-                    | KeyAction::TogglePreview
-                    | KeyAction::ToggleDecorations
-                    | KeyAction::WmMaximize
-                    | KeyAction::WmRestoreOrMinimize
-                    | KeyAction::WmSnapLeft
-                    | KeyAction::WmSnapRight
-                    | KeyAction::WmWorkspace(_)
-                    | KeyAction::WmWorkspaceRel(_)
-                    | KeyAction::WmMoveWorkspaceRel(_)
-                    | KeyAction::WmClose
-                    | KeyAction::WmCycleFocus => self.process_common_key_action(action),
-
-                    _ => warn!(?action, output_name, "Key action unsupported on windowed backend"),
+                    KeyAction::VtSwitch(_) | KeyAction::Screen(_) | KeyAction::ToggleTint => {
+                        warn!(?action, output_name, "Key action unsupported on windowed backend");
+                    }
+                    other => self.process_common_key_action(other),
                 },
             },
 
@@ -783,34 +924,14 @@ impl WiliState<UdevData> {
                         .cloned();
 
                     if let Some(output) = output {
-                        if let Some(output_geo) = self.space.output_geometry(&output) {
-                            let scale = output.current_scale().fractional_scale();
-                            let new_scale = scale + 0.25;
-                            output.change_current_state(None, None, Some(Scale::Fractional(new_scale)), None);
-
-                            let rescale = scale / new_scale;
-                            let output_location = output_geo.loc.to_f64();
-                            let mut pointer_output_location = self.pointer.current_location() - output_location;
-                            pointer_output_location.x *= rescale;
-                            pointer_output_location.y *= rescale;
-                            let pointer_location = output_location + pointer_output_location;
-
-                            crate::shell::fixup_positions(&mut self.space, pointer_location);
-                            let pointer = self.pointer.clone();
-                            let under = self.surface_under(pointer_location);
-                            pointer.motion(
-                                self,
-                                under,
-                                &MotionEvent {
-                                    location: pointer_location,
-                                    serial: SCOUNTER.next_serial(),
-                                    time: self.clock.now().as_millis(),
-                                },
-                            );
-                            pointer.frame(self);
-                            self.backend_data.reset_buffers(&output);
-                            self.mark_dirty();
-                        }
+                        let name = output.name();
+                        let scale = output.current_scale().fractional_scale();
+                        let new_scale = (scale + 0.25).min(3.0);
+                        let _ = self.apply_output_command(OutputCommand {
+                            name,
+                            action: OutputAction::Scale(new_scale),
+                            try_secs: None,
+                        });
                     }
                 }
                 KeyAction::ScaleDown => {
@@ -822,34 +943,14 @@ impl WiliState<UdevData> {
                         .cloned();
 
                     if let Some(output) = output {
-                        if let Some(output_geo) = self.space.output_geometry(&output) {
-                            let scale = output.current_scale().fractional_scale();
-                            let new_scale = f64::max(1.0, scale - 0.25);
-                            output.change_current_state(None, None, Some(Scale::Fractional(new_scale)), None);
-
-                            let rescale = scale / new_scale;
-                            let output_location = output_geo.loc.to_f64();
-                            let mut pointer_output_location = self.pointer.current_location() - output_location;
-                            pointer_output_location.x *= rescale;
-                            pointer_output_location.y *= rescale;
-                            let pointer_location = output_location + pointer_output_location;
-
-                            crate::shell::fixup_positions(&mut self.space, pointer_location);
-                            let pointer = self.pointer.clone();
-                            let under = self.surface_under(pointer_location);
-                            pointer.motion(
-                                self,
-                                under,
-                                &MotionEvent {
-                                    location: pointer_location,
-                                    serial: SCOUNTER.next_serial(),
-                                    time: self.clock.now().as_millis(),
-                                },
-                            );
-                            pointer.frame(self);
-                            self.backend_data.reset_buffers(&output);
-                            self.mark_dirty();
-                        }
+                        let name = output.name();
+                        let scale = output.current_scale().fractional_scale();
+                        let new_scale = (scale - 0.25).max(1.0);
+                        let _ = self.apply_output_command(OutputCommand {
+                            name,
+                            action: OutputAction::Scale(new_scale),
+                            try_secs: None,
+                        });
                     }
                 }
                 KeyAction::RotateOutput => {
@@ -861,11 +962,18 @@ impl WiliState<UdevData> {
                         .cloned();
 
                     if let Some(output) = output {
-                        let new_transform = next_transform(output.current_transform());
-                        output.change_current_state(None, Some(new_transform), None, None);
-                        crate::shell::fixup_positions(&mut self.space, self.pointer.current_location());
-                        self.backend_data.reset_buffers(&output);
-                        self.mark_dirty();
+                        let name = output.name();
+                        let cur = self
+                            .display_state
+                            .get(&name)
+                            .map(|o| o.transform.as_str())
+                            .unwrap_or("normal");
+                        let next = next_transform_name(cur).to_string();
+                        let _ = self.apply_output_command(OutputCommand {
+                            name,
+                            action: OutputAction::Transform(next),
+                            try_secs: None,
+                        });
                     }
                 }
                 KeyAction::ToggleTint => {
@@ -1397,43 +1505,43 @@ impl WiliState<UdevData> {
     }
 
     fn clamp_coords(&self, pos: Point<f64, Logical>) -> Point<f64, Logical> {
-        if self.space.outputs().next().is_none() {
+        let geos: Vec<_> = self
+            .space
+            .outputs()
+            .filter_map(|o| self.space.output_geometry(o))
+            .collect();
+        if geos.is_empty() {
             return pos;
         }
-
-        let (pos_x, pos_y) = pos.into();
-        let max_x = self
-            .space
-            .outputs()
-            .filter_map(|o| self.space.output_geometry(o))
-            .fold(0, |acc, geo| acc + geo.size.w);
-        let clamped_x = pos_x.clamp(0.0, max_x as f64);
-        let max_y = self
-            .space
-            .outputs()
-            .filter_map(|o| self.space.output_geometry(o))
-            .find(|geo| geo.contains((clamped_x as i32, 0)))
-            .map(|geo| geo.size.h);
-
-        if let Some(max_y) = max_y {
-            let clamped_y = pos_y.clamp(0.0, max_y as f64);
-            (clamped_x, clamped_y).into()
-        } else {
-            (clamped_x, pos_y).into()
+        if geos.iter().any(|g| g.to_f64().contains(pos)) {
+            return pos;
         }
+        // Snap to the closest point on the nearest output rectangle.
+        let mut best = pos;
+        let mut best_dist = f64::INFINITY;
+        for g in geos {
+            let min_x = g.loc.x as f64;
+            let min_y = g.loc.y as f64;
+            let max_x = (g.loc.x + g.size.w - 1).max(g.loc.x) as f64;
+            let max_y = (g.loc.y + g.size.h - 1).max(g.loc.y) as f64;
+            let cx = pos.x.clamp(min_x, max_x);
+            let cy = pos.y.clamp(min_y, max_y);
+            let dist = (pos.x - cx).powi(2) + (pos.y - cy).powi(2);
+            if dist < best_dist {
+                best_dist = dist;
+                best = Point::from((cx, cy));
+            }
+        }
+        best
     }
 }
 
-fn next_transform(current: Transform) -> Transform {
+fn next_transform_name(current: &str) -> &'static str {
     match current {
-        Transform::Normal => Transform::_90,
-        Transform::_90 => Transform::_180,
-        Transform::_180 => Transform::_270,
-        Transform::_270 => Transform::Flipped,
-        Transform::Flipped => Transform::Flipped90,
-        Transform::Flipped90 => Transform::Flipped180,
-        Transform::Flipped180 => Transform::Flipped270,
-        Transform::Flipped270 => Transform::Normal,
+        "normal" => "90",
+        "90" => "180",
+        "180" => "270",
+        _ => "normal",
     }
 }
 
@@ -1458,7 +1566,47 @@ enum KeyAction {
     WmMoveWorkspaceRel(i32),
     WmClose,
     WmCycleFocus,
+    WmShowDesktop,
+    LayoutNext,
+    ScreenshotFull,
+    ScreenshotWindow,
+    ScreenshotRegion,
+    VolumeUp,
+    VolumeDown,
+    VolumeMute,
+    BrightnessUp,
+    BrightnessDown,
+    Lock,
+    PowerMenu,
     None,
+}
+
+fn lookup_fixed_hardware_key(evdev_code: u16) -> Option<KeyAction> {
+    let action_name = wili_input::shortcuts::FIXED_KEYS
+        .iter()
+        .find(|&&(code, _)| code == evdev_code)
+        .map(|&(_, name)| name)?;
+    match action_name {
+        "vol_mute" => Some(KeyAction::VolumeMute),
+        "vol_down" => Some(KeyAction::VolumeDown),
+        "vol_up" => Some(KeyAction::VolumeUp),
+        "bright_down" => Some(KeyAction::BrightnessDown),
+        "bright_up" => Some(KeyAction::BrightnessUp),
+        "power" => Some(KeyAction::PowerMenu),
+        _ => None,
+    }
+}
+
+fn lookup_multimedia_keysym(keysym: Keysym) -> Option<KeyAction> {
+    match keysym.raw() {
+        xkb::KEY_XF86AudioMute => Some(KeyAction::VolumeMute),
+        xkb::KEY_XF86AudioLowerVolume => Some(KeyAction::VolumeDown),
+        xkb::KEY_XF86AudioRaiseVolume => Some(KeyAction::VolumeUp),
+        xkb::KEY_XF86MonBrightnessDown => Some(KeyAction::BrightnessDown),
+        xkb::KEY_XF86MonBrightnessUp => Some(KeyAction::BrightnessUp),
+        xkb::KEY_XF86PowerOff => Some(KeyAction::PowerMenu),
+        _ => None,
+    }
 }
 
 fn lookup_wm_shortcut(
@@ -1469,6 +1617,18 @@ fn lookup_wm_shortcut(
     if evdev_code == 0 || wili_input::shortcuts::is_modifier(evdev_code) {
         return None;
     }
+
+    // Window and region screenshot modifiers on Print (evdev 99) or the configured screenshot key.
+    let screenshot_key = shortcuts.get("screenshot").map(|c| c.key).unwrap_or(99);
+    if evdev_code == screenshot_key && !modifiers.ctrl && !modifiers.logo {
+        if modifiers.alt && !modifiers.shift {
+            return Some(KeyAction::ScreenshotWindow);
+        }
+        if modifiers.shift && !modifiers.alt {
+            return Some(KeyAction::ScreenshotRegion);
+        }
+    }
+
     let combo = wili_input::Combo {
         ctrl: modifiers.ctrl,
         alt: modifiers.alt,
@@ -1491,8 +1651,56 @@ fn lookup_wm_shortcut(
         "move_ws_next" => Some(KeyAction::WmMoveWorkspaceRel(1)),
         "close" => Some(KeyAction::WmClose),
         "switch_window" => Some(KeyAction::WmCycleFocus),
+        "desktop" => Some(KeyAction::WmShowDesktop),
+        "layout_next" => Some(KeyAction::LayoutNext),
+        "screenshot" => Some(KeyAction::ScreenshotFull),
+        "lock" => Some(KeyAction::Lock),
+        "power" => Some(KeyAction::PowerMenu),
+        "terminal" => Some(KeyAction::Run("wezterm-gui".into())),
+        "explorer" => Some(KeyAction::Run("wili-files".into())),
+        "settings" => Some(KeyAction::Run("wili-settings".into())),
         _ => None,
     }
+}
+
+/// Adjust `/sys/class/backlight/*/brightness` by `delta_pct` percent of `max_brightness`.
+fn step_backlight(delta_pct: i32) -> Result<(), String> {
+    let dir = Path::new("/sys/class/backlight");
+    let entry = std::fs::read_dir(dir)
+        .map_err(|e| format!("cannot open /sys/class/backlight: {e}"))?
+        .flatten()
+        .next()
+        .ok_or_else(|| "no backlight device found".to_string())?;
+    let dev_path = entry.path();
+    let cur: u32 = std::fs::read_to_string(dev_path.join("brightness"))
+        .map_err(|e| e.to_string())?
+        .trim()
+        .parse()
+        .map_err(|_| "invalid brightness value".to_string())?;
+    let max: u32 = std::fs::read_to_string(dev_path.join("max_brightness"))
+        .map_err(|e| e.to_string())?
+        .trim()
+        .parse()
+        .map_err(|_| "invalid max_brightness value".to_string())?;
+    if max == 0 {
+        return Err("max_brightness is zero".to_string());
+    }
+    let next = adjust_backlight_value(cur, max, delta_pct);
+    std::fs::write(dev_path.join("brightness"), next.to_string()).map_err(|e| e.to_string())
+}
+
+/// Compute the new raw backlight level given `current`, `max`, and a percentage delta.
+pub fn adjust_backlight_value(current: u32, max: u32, delta_pct: i32) -> u32 {
+    if max == 0 {
+        return 0;
+    }
+    let min_val = ((max as f64) * 0.05).round().max(1.0) as u32;
+    let step = ((max as f64) * (delta_pct.unsigned_abs() as f64 / 100.0))
+        .round()
+        .max(1.0) as i64;
+    let signed_delta = if delta_pct >= 0 { step } else { -step };
+    let candidate = (current as i64 + signed_delta).clamp(min_val as i64, max as i64);
+    candidate as u32
 }
 
 fn process_keyboard_shortcut(modifiers: ModifiersState, keysym: Keysym) -> Option<KeyAction> {
@@ -1521,5 +1729,59 @@ fn process_keyboard_shortcut(modifiers: ModifiersState, keysym: Keysym) -> Optio
         Some(KeyAction::ToggleDecorations)
     } else {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn backlight_step_clamps_between_min_and_max() {
+        assert_eq!(adjust_backlight_value(500, 1000, 5), 550);
+        assert_eq!(adjust_backlight_value(980, 1000, 5), 1000);
+        assert_eq!(adjust_backlight_value(60, 1000, -5), 50);
+        assert_eq!(adjust_backlight_value(50, 1000, -5), 50);
+        assert_eq!(adjust_backlight_value(0, 0, 5), 0);
+    }
+
+    #[test]
+    fn system_and_multimedia_shortcuts_resolve() {
+        let shortcuts = wili_input::Shortcuts::default();
+
+        // Print -> full screenshot, Alt+Print -> window, Shift+Print -> region
+        assert!(matches!(
+            lookup_wm_shortcut(&shortcuts, ModifiersState::default(), 99),
+            Some(KeyAction::ScreenshotFull)
+        ));
+        let alt_mod = ModifiersState { alt: true, ..Default::default() };
+        assert!(matches!(
+            lookup_wm_shortcut(&shortcuts, alt_mod, 99),
+            Some(KeyAction::ScreenshotWindow)
+        ));
+        let shift_mod = ModifiersState { shift: true, ..Default::default() };
+        assert!(matches!(
+            lookup_wm_shortcut(&shortcuts, shift_mod, 99),
+            Some(KeyAction::ScreenshotRegion)
+        ));
+
+        // Super+L -> lock, Super+Space -> layout_next
+        let super_mod = ModifiersState { logo: true, ..Default::default() };
+        assert!(matches!(
+            lookup_wm_shortcut(&shortcuts, super_mod, 38),
+            Some(KeyAction::Lock)
+        ));
+        assert!(matches!(
+            lookup_wm_shortcut(&shortcuts, super_mod, 57),
+            Some(KeyAction::LayoutNext)
+        ));
+
+        // Fixed hardware multimedia & power keys
+        assert!(matches!(lookup_fixed_hardware_key(113), Some(KeyAction::VolumeMute)));
+        assert!(matches!(lookup_fixed_hardware_key(114), Some(KeyAction::VolumeDown)));
+        assert!(matches!(lookup_fixed_hardware_key(115), Some(KeyAction::VolumeUp)));
+        assert!(matches!(lookup_fixed_hardware_key(224), Some(KeyAction::BrightnessDown)));
+        assert!(matches!(lookup_fixed_hardware_key(225), Some(KeyAction::BrightnessUp)));
+        assert!(matches!(lookup_fixed_hardware_key(116), Some(KeyAction::PowerMenu)));
     }
 }

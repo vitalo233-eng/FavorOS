@@ -12,10 +12,13 @@ use std::{
 };
 
 use smithay::reexports::{
-    input::{self, AccelProfile, Libinput},
+    input::{self, AccelProfile, ClickMethod, DeviceCapability, Libinput, ScrollMethod},
     rustix::fs::inotify,
 };
 use tracing::{debug, info, warn};
+use wili_config::{
+    AccelProfile as ConfigAccelProfile, ClickMethod as ConfigClickMethod, Pointer as PointerConfig,
+};
 
 /// Path to the systemd-udevd control socket used to detect an active udev daemon.
 pub const UDEV_CONTROL_PATH: &str = "/run/udev/control";
@@ -74,43 +77,101 @@ pub fn scan_event_devices(dir: &Path) -> io::Result<Vec<PathBuf>> {
     Ok(devices.into_iter().map(|(_, path)| path).collect())
 }
 
-/// Applies WiLi default configuration to a libinput device.
-///
-/// Touchpads (identified by supporting tap-to-click) get tap-to-click enabled,
-/// natural scrolling enabled, and adaptive pointer acceleration.
-pub fn configure_input_device(device: &mut input::Device) {
-    if device.config_tap_finger_count() == 0 {
+/// Applies WiLi mouse and touchpad settings from `wili.toml` to a libinput device.
+pub fn configure_input_device(device: &mut input::Device, cfg: &PointerConfig) {
+    if !device.has_capability(DeviceCapability::Pointer) {
         return;
     }
 
     let name = device.name().to_string();
+    let is_touchpad = device.config_tap_finger_count() > 0;
 
-    if let Err(err) = device.config_tap_set_enabled(true) {
-        warn!(device = %name, ?err, "Failed to enable tap-to-click on touchpad");
-    }
+    let (speed, accel_profile, natural_scroll) = if is_touchpad {
+        (
+            cfg.touchpad_speed.clamp(-1.0, 1.0),
+            to_libinput_accel(cfg.touchpad_accel_profile),
+            cfg.touchpad_natural_scroll,
+        )
+    } else {
+        (
+            cfg.mouse_speed.clamp(-1.0, 1.0),
+            to_libinput_accel(cfg.mouse_accel_profile),
+            cfg.mouse_natural_scroll,
+        )
+    };
 
-    if device.config_scroll_has_natural_scroll() {
-        if let Err(err) = device.config_scroll_set_natural_scroll_enabled(true) {
-            warn!(device = %name, ?err, "Failed to enable natural scrolling on touchpad");
+    if device.config_accel_is_available() {
+        if let Err(err) = device.config_accel_set_speed(speed) {
+            warn!(device = %name, speed, ?err, "Failed to set pointer acceleration speed");
+        }
+        if device.config_accel_profiles().contains(&accel_profile) {
+            if let Err(err) = device.config_accel_set_profile(accel_profile) {
+                warn!(device = %name, ?accel_profile, ?err, "Failed to set acceleration profile");
+            }
         }
     }
 
-    if device.config_accel_is_available()
-        && device.config_accel_profiles().contains(&AccelProfile::Adaptive)
-    {
-        if let Err(err) = device.config_accel_set_profile(AccelProfile::Adaptive) {
-            warn!(
-                device = %name,
-                ?err,
-                "Failed to set adaptive acceleration profile on touchpad"
-            );
+    if device.config_scroll_has_natural_scroll() {
+        if let Err(err) = device.config_scroll_set_natural_scroll_enabled(natural_scroll) {
+            warn!(device = %name, natural_scroll, ?err, "Failed to set natural scrolling");
+        }
+    }
+
+    if is_touchpad {
+        if let Err(err) = device.config_tap_set_enabled(cfg.tap_to_click) {
+            warn!(device = %name, tap = cfg.tap_to_click, ?err, "Failed to configure tap-to-click");
+        }
+
+        let scroll_methods = device.config_scroll_methods();
+        let target_scroll = if cfg.two_finger_scroll {
+            scroll_methods
+                .contains(&ScrollMethod::TwoFinger)
+                .then_some(ScrollMethod::TwoFinger)
+        } else if scroll_methods.contains(&ScrollMethod::Edge) {
+            Some(ScrollMethod::Edge)
+        } else if scroll_methods.contains(&ScrollMethod::NoScroll) {
+            Some(ScrollMethod::NoScroll)
+        } else {
+            None
+        };
+        if let Some(method) = target_scroll {
+            if let Err(err) = device.config_scroll_set_method(method) {
+                warn!(device = %name, ?method, ?err, "Failed to configure touchpad scroll method");
+            }
+        }
+
+        if device.config_dwt_is_available() {
+            if let Err(err) = device.config_dwt_set_enabled(cfg.disable_while_typing) {
+                warn!(device = %name, dwt = cfg.disable_while_typing, ?err, "Failed to configure DWT");
+            }
+        }
+
+        let click_method = match cfg.click_method {
+            ConfigClickMethod::Clickfinger => ClickMethod::Clickfinger,
+            ConfigClickMethod::ButtonAreas => ClickMethod::ButtonAreas,
+        };
+        if device.config_click_methods().contains(&click_method) {
+            if let Err(err) = device.config_click_set_method(click_method) {
+                warn!(device = %name, ?click_method, ?err, "Failed to configure touchpad click method");
+            }
         }
     }
 
     debug!(
         device = %name,
-        "Configured touchpad defaults (tap-to-click, natural scroll, adaptive accel)"
+        is_touchpad,
+        speed,
+        ?accel_profile,
+        natural_scroll,
+        "Applied pointer configuration"
     );
+}
+
+fn to_libinput_accel(profile: ConfigAccelProfile) -> AccelProfile {
+    match profile {
+        ConfigAccelProfile::Adaptive => AccelProfile::Adaptive,
+        ConfigAccelProfile::Flat => AccelProfile::Flat,
+    }
 }
 
 /// Abstraction over libinput's path device operations for unit testing.
@@ -127,7 +188,7 @@ impl PathDeviceBackend for Libinput {
 
     fn add_device(&mut self, path: &str) -> Option<Self::Device> {
         let mut device = self.path_add_device(path)?;
-        configure_input_device(&mut device);
+        configure_input_device(&mut device, &PointerConfig::default());
         Some(device)
     }
 

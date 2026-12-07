@@ -17,6 +17,7 @@ use smithay::{
 use tracing::{debug, info, warn};
 
 use crate::{
+    display::{parse_output_command, OutputCommand},
     state::{Backend, WiliState},
     supervisor::split_command,
     wm::SnapZone,
@@ -25,10 +26,22 @@ use crate::{
 const MAX_READ_BUFFER_BYTES: usize = 64 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LayoutCommand {
+    Next,
+    Index(u32),
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub enum IpcCommand {
     Screenshot(PathBuf),
     Stats,
+    Status,
     Outputs,
+    Output(OutputCommand),
+    OutputConfirm,
+    OutputRevert,
+    Layout(LayoutCommand),
+    Subscribe,
     Windows,
     Exec(String),
     Workspace(u32),
@@ -77,11 +90,57 @@ pub fn parse_command(line: &str) -> Result<IpcCommand, String> {
                 Err("stats takes no arguments".to_string())
             }
         }
+        "status" => {
+            if rest.is_empty() {
+                Ok(IpcCommand::Status)
+            } else {
+                Err("status takes no arguments".to_string())
+            }
+        }
         "outputs" => {
             if rest.is_empty() {
                 Ok(IpcCommand::Outputs)
             } else {
                 Err("outputs takes no arguments".to_string())
+            }
+        }
+        "output" => parse_output_command(rest).map(IpcCommand::Output),
+        "output-confirm" => {
+            if rest.is_empty() {
+                Ok(IpcCommand::OutputConfirm)
+            } else {
+                Err("output-confirm takes no arguments".to_string())
+            }
+        }
+        "output-revert" => {
+            if rest.is_empty() {
+                Ok(IpcCommand::OutputRevert)
+            } else {
+                Err("output-revert takes no arguments".to_string())
+            }
+        }
+        "layout" => {
+            let mut parts = rest.split_whitespace();
+            let Some(arg) = parts.next() else {
+                return Err("usage: layout <next|index>".to_string());
+            };
+            if parts.next().is_some() {
+                return Err("usage: layout <next|index>".to_string());
+            }
+            if arg.eq_ignore_ascii_case("next") {
+                Ok(IpcCommand::Layout(LayoutCommand::Next))
+            } else {
+                let idx = arg
+                    .parse::<u32>()
+                    .map_err(|_| format!("invalid layout index: {arg}"))?;
+                Ok(IpcCommand::Layout(LayoutCommand::Index(idx)))
+            }
+        }
+        "subscribe" => {
+            if rest.is_empty() {
+                Ok(IpcCommand::Subscribe)
+            } else {
+                Err("subscribe takes no arguments".to_string())
             }
         }
         "windows" => {
@@ -181,6 +240,7 @@ struct IpcClient {
     write_buf: VecDeque<u8>,
     read_eof: bool,
     write_interest: bool,
+    subscribed: bool,
     token: Option<RegistrationToken>,
 }
 
@@ -350,6 +410,7 @@ fn accept_client<BackendData: Backend + 'static>(state: &mut WiliState<BackendDa
             write_buf: VecDeque::new(),
             read_eof: false,
             write_interest: false,
+            subscribed: false,
             token: Some(token),
         },
     );
@@ -461,14 +522,15 @@ fn handle_client_event<BackendData: Backend + 'static>(
     let write_pending = !client.write_buf.is_empty();
     let read_eof = client.read_eof;
     let write_interest = client.write_interest;
+    let keep_alive = has_pending_shot || client.subscribed;
 
-    if read_eof && !write_pending && !has_pending_shot {
+    if read_eof && !write_pending && !keep_alive {
         state.ipc.clients.remove(&client_id);
         return PostAction::Remove;
     }
 
-    if read_eof && !write_pending && has_pending_shot {
-        // Avoid level-triggered EOF wakeups while waiting for an async screenshot.
+    if read_eof && !write_pending && keep_alive {
+        // Avoid level-triggered EOF wakeups while waiting for an async screenshot or events.
         if let Some(client) = state.ipc.clients.get_mut(&client_id) {
             client.token = None;
             client.write_interest = false;
@@ -546,8 +608,9 @@ pub fn send_response<BackendData: Backend + 'static>(
     let write_pending = !client.write_buf.is_empty();
     let read_eof = client.read_eof;
     let write_interest = client.write_interest;
+    let keep_alive = has_pending_shot || client.subscribed;
 
-    if read_eof && !write_pending && !has_pending_shot {
+    if read_eof && !write_pending && !keep_alive {
         if let Some(client) = state.ipc.clients.remove(&client_id) {
             if let Some(token) = client.token {
                 state.handle.remove(token);
@@ -593,14 +656,38 @@ pub fn send_response<BackendData: Backend + 'static>(
     }
 }
 
+/// Broadcast an event line (e.g. `layout 0 us`, `workspace 2`, `focus 7`, `lock`, `power-menu`)
+/// to all clients currently subscribed via `subscribe`.
+pub fn broadcast_event<BackendData: Backend + 'static>(
+    state: &mut WiliState<BackendData>,
+    event_line: &str,
+) {
+    let subscriber_ids: Vec<u64> = state
+        .ipc
+        .clients
+        .iter()
+        .filter_map(|(&id, c)| c.subscribed.then_some(id))
+        .collect();
+    for client_id in subscriber_ids {
+        send_response(state, client_id, event_line);
+    }
+}
+
 fn dispatch_line<BackendData: Backend + 'static>(
     state: &mut WiliState<BackendData>,
     client_id: u64,
     line: &str,
 ) -> Option<String> {
+    let is_output_cmd = line.trim_start().starts_with("output");
     let cmd = match parse_command(line) {
         Ok(cmd) => cmd,
-        Err(err) => return Some(format!("err {err}")),
+        Err(err) => {
+            return Some(if is_output_cmd {
+                format!("error: {err}")
+            } else {
+                format!("err {err}")
+            });
+        }
     };
 
     match cmd {
@@ -615,7 +702,42 @@ fn dispatch_line<BackendData: Backend + 'static>(
             }
         }
         IpcCommand::Stats => Some(format_stats(state)),
-        IpcCommand::Outputs => Some(format_outputs(state)),
+        IpcCommand::Status => Some(format_status(state)),
+        IpcCommand::Outputs => Some(state.display_state.format_outputs_json()),
+        IpcCommand::Output(out_cmd) => Some(match state.apply_output_command(out_cmd) {
+            Ok(()) => "ok".to_string(),
+            Err(err) => format!("error: {err}"),
+        }),
+        IpcCommand::OutputConfirm => Some(match state.confirm_display_trial() {
+            Ok(()) => "ok".to_string(),
+            Err(err) => format!("error: {err}"),
+        }),
+        IpcCommand::OutputRevert => Some(match state.revert_display_trial() {
+            Ok(()) => "ok".to_string(),
+            Err(err) => format!("error: {err}"),
+        }),
+        IpcCommand::Layout(lcmd) => Some(match lcmd {
+            LayoutCommand::Next => {
+                let (idx, short) = state.switch_layout_next();
+                format!("ok {idx} {short}")
+            }
+            LayoutCommand::Index(idx) => match state.switch_layout_index(idx) {
+                Ok((i, short)) => format!("ok {i} {short}"),
+                Err(err) => format!("error: {err}"),
+            },
+        }),
+        IpcCommand::Subscribe => {
+            let (layout_idx, layout_short) = state.current_layout_info();
+            let ws = state.wm.workspaces.active();
+            let focus = state.wm.active_window_id.unwrap_or(0);
+            if let Some(client) = state.ipc.clients.get_mut(&client_id) {
+                client.subscribed = true;
+                client.queue_response(&format!("layout {layout_idx} {layout_short}"));
+                client.queue_response(&format!("workspace {ws}"));
+                client.queue_response(&format!("focus {focus}"));
+            }
+            None
+        }
         IpcCommand::Windows => Some(format_windows(state)),
         IpcCommand::Exec(cmd_line) => Some(handle_exec(state, &cmd_line)),
         IpcCommand::Workspace(ws) => Some(match state.wm_switch_workspace(ws) {
@@ -655,6 +777,21 @@ fn dispatch_line<BackendData: Backend + 'static>(
     }
 }
 
+fn format_status<BackendData: Backend + 'static>(state: &WiliState<BackendData>) -> String {
+    let (layout_idx, layout_name) = state.current_layout_info();
+    let layouts = state.wm.input_config.layouts.join(",");
+    let ws = state.wm.workspaces.active();
+    let focus = state
+        .wm
+        .active_window_id
+        .map(|id| id.to_string())
+        .unwrap_or_else(|| "none".to_string());
+    let primary = state.display_state.primary_name().unwrap_or("none");
+    format!(
+        "ok workspace={ws} focus={focus} layout={layout_idx} layout_name={layout_name} layouts={layouts} primary={primary}"
+    )
+}
+
 fn format_stats<BackendData: Backend>(state: &mut WiliState<BackendData>) -> String {
     let snap = state.frame_stats.snapshot();
     let outputs = state
@@ -682,42 +819,6 @@ fn format_stats<BackendData: Backend>(state: &mut WiliState<BackendData>) -> Str
         windows,
         rss_kb
     )
-}
-
-fn format_outputs<BackendData: Backend>(state: &WiliState<BackendData>) -> String {
-    let entries = state
-        .space
-        .outputs()
-        .map(|output| {
-            let current = output
-                .current_mode()
-                .map(format_mode)
-                .unwrap_or_else(|| "none".to_string());
-            let preferred = output
-                .preferred_mode()
-                .map(format_mode)
-                .unwrap_or_else(|| "none".to_string());
-            let modes = output
-                .modes()
-                .into_iter()
-                .map(format_mode)
-                .collect::<Vec<_>>()
-                .join(",");
-            format!(
-                "{} current={} preferred={} modes={}",
-                output.name(),
-                current,
-                preferred,
-                modes
-            )
-        })
-        .collect::<Vec<_>>();
-
-    if entries.is_empty() {
-        "ok".to_string()
-    } else {
-        format!("ok {}", entries.join("; "))
-    }
 }
 
 fn format_windows<BackendData: Backend>(state: &WiliState<BackendData>) -> String {
@@ -853,6 +954,38 @@ mod tests {
             Ok(IpcCommand::Snap(2, None))
         );
         assert_eq!(parse_command("move 2 3"), Ok(IpcCommand::MoveWorkspace(2, 3)));
+        assert_eq!(parse_command("status"), Ok(IpcCommand::Status));
+        assert_eq!(parse_command("subscribe"), Ok(IpcCommand::Subscribe));
+        assert_eq!(parse_command("output-confirm"), Ok(IpcCommand::OutputConfirm));
+        assert_eq!(parse_command("output-revert"), Ok(IpcCommand::OutputRevert));
+        assert_eq!(
+            parse_command("layout next"),
+            Ok(IpcCommand::Layout(LayoutCommand::Next))
+        );
+        assert_eq!(
+            parse_command("layout 2"),
+            Ok(IpcCommand::Layout(LayoutCommand::Index(2)))
+        );
+        assert_eq!(
+            parse_command("output eDP-1 mode 1920x1080@60 --try 15"),
+            Ok(IpcCommand::Output(OutputCommand {
+                name: "eDP-1".into(),
+                action: crate::display::OutputAction::Mode {
+                    width: 1920,
+                    height: 1080,
+                    refresh_mhz: Some(60_000),
+                },
+                try_secs: Some(15),
+            }))
+        );
+        assert_eq!(
+            parse_command("output HDMI-A-1 position 1920,0"),
+            Ok(IpcCommand::Output(OutputCommand {
+                name: "HDMI-A-1".into(),
+                action: crate::display::OutputAction::Position(1920, 0),
+                try_secs: None,
+            }))
+        );
     }
 
     #[test]
@@ -862,7 +995,15 @@ mod tests {
         assert!(parse_command("screenshot").is_err());
         assert!(parse_command("screenshot   ").is_err());
         assert!(parse_command("stats extra").is_err());
+        assert!(parse_command("status extra").is_err());
+        assert!(parse_command("subscribe extra").is_err());
         assert!(parse_command("outputs extra").is_err());
+        assert!(parse_command("output").is_err());
+        assert!(parse_command("output eDP-1").is_err());
+        assert!(parse_command("output-confirm extra").is_err());
+        assert!(parse_command("output-revert extra").is_err());
+        assert!(parse_command("layout").is_err());
+        assert!(parse_command("layout invalid").is_err());
         assert!(parse_command("windows extra").is_err());
         assert!(parse_command("exec").is_err());
         assert!(parse_command("exec   ").is_err());

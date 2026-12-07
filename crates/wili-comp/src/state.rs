@@ -106,6 +106,10 @@ use smithay::{
 use crate::{
     background::BackgroundGradient,
     decorations::HEADER_BAR_HEIGHT,
+    display::{
+        find_saved_output_config, match_mode, parse_transform, sanitize_scale, DisplayState,
+        DisplayTrial, OutputAction, OutputCommand, OutputSnapshot,
+    },
     focus::{KeyboardFocusTarget, PointerFocusTarget},
     frame_stats::{BackendKind, FrameStats},
     ipc::{self, IpcState},
@@ -148,6 +152,7 @@ pub struct WiliState<BackendData: Backend + 'static> {
     pub background: BackgroundGradient,
     pub shader_cache: ShaderCache,
     pub wm: WmState,
+    pub display_state: DisplayState,
     pub frame_stats: FrameStats,
     pub ipc: IpcState,
     pub screenshots: ScreenshotQueue,
@@ -191,6 +196,7 @@ pub struct WiliState<BackendData: Backend + 'static> {
 
     // Input state
     pub suppressed_keys: Vec<Keycode>,
+    pub active_layout_index: u32,
     pub cursor_status: CursorImageStatus,
     pub seat_name: String,
     pub seat: Seat<WiliState<BackendData>>,
@@ -517,6 +523,15 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         info!(name = %bound_socket_name, "Listening on Wayland socket");
 
         let ipc = IpcState::start(&handle);
+        if let Err(err) = handle.insert_source(
+            Timer::from_duration(Duration::from_millis(500)),
+            |_, _, data: &mut WiliState<BackendData>| {
+                data.poll_config_changes();
+                TimeoutAction::ToDuration(Duration::from_millis(500))
+            },
+        ) {
+            warn!("Failed to register config watcher timer: {err}");
+        }
         Self::init_core(display, handle, backend_data, bound_socket_name, backend_kind, ipc)
     }
 
@@ -619,8 +634,34 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         let seat_name = backend_data.seat_name();
         let mut seat = seat_state.new_wl_seat(&dh, seat_name.clone());
         let pointer = seat.add_pointer();
-        seat.add_keyboard(XkbConfig::default(), 200, 25)
+
+        let layout_str = wm.input_config.layouts.join(",");
+        let variant_str = wm.input_config.variants.join(",");
+        let options_str = wm.input_config.xkb_options();
+        let xkb_cfg = XkbConfig {
+            rules: "evdev",
+            model: "",
+            layout: &layout_str,
+            variant: &variant_str,
+            options: (!options_str.is_empty()).then_some(options_str),
+        };
+        let repeat_delay = wm.settings.keyboard.repeat_delay.clamp(100, 2000);
+        let repeat_rate = wm.settings.keyboard.repeat_rate.clamp(1, 100);
+        let keyboard = seat
+            .add_keyboard(xkb_cfg, repeat_delay, repeat_rate)
+            .or_else(|err| {
+                warn!(?err, "Failed to compile configured XKB keymap, falling back to default");
+                seat.add_keyboard(XkbConfig::default(), repeat_delay, repeat_rate)
+            })
             .expect("Failed to initialize XKB keyboard");
+
+        let mut backend_data = backend_data;
+        if wm.settings.keyboard.numlock_on_start {
+            let mut mods = keyboard.modifier_state();
+            mods.num_lock = true;
+            keyboard.set_modifier_state(mods);
+            backend_data.update_led_state(keyboard.led_state());
+        }
 
         let keyboard_shortcuts_inhibit_state = KeyboardShortcutsInhibitState::new::<Self>(&dh);
 
@@ -633,6 +674,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             background: BackgroundGradient::new(),
             shader_cache: ShaderCache::default(),
             wm,
+            display_state: DisplayState::default(),
             frame_stats: FrameStats::new(backend_kind),
             ipc,
             screenshots: ScreenshotQueue::default(),
@@ -669,6 +711,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             screencopy,
             dnd_icon: None,
             suppressed_keys: Vec::new(),
+            active_layout_index: 0,
             cursor_status: CursorImageStatus::default_named(),
             seat_name,
             seat,
@@ -699,14 +742,694 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
     }
 
     pub fn advance_animations(&mut self, now: Duration) -> bool {
-        let cfg = self.wm.reload_config_if_changed();
+        let cfg = self.poll_config_changes();
+        let anim = self.wm.advance_animations(now);
+        cfg || anim
+    }
+
+    /// Poll `wili.toml`, `input.conf`, and `shortcuts.conf` for changes and apply them live.
+    pub fn poll_config_changes(&mut self) -> bool {
+        let changes = self.wm.reload_config_if_changed();
         if self.wm.settings.session.screen_off_min != self.idle.screen_off_minutes() {
             let handle = self.handle.clone();
             self.idle
                 .set_screen_off_minutes(self.wm.settings.session.screen_off_min, &handle);
         }
-        let anim = self.wm.advance_animations(now);
-        cfg || anim
+        if changes.pointer {
+            let pointer_cfg = self.wm.settings.pointer.clone();
+            self.backend_data.apply_pointer_config(&pointer_cfg);
+        }
+        if changes.input_config {
+            self.reload_xkb_keymap();
+        }
+        if changes.keyboard {
+            if let Some(keyboard) = self.seat.get_keyboard() {
+                let delay = self.wm.settings.keyboard.repeat_delay.clamp(100, 2000);
+                let rate = self.wm.settings.keyboard.repeat_rate.clamp(1, 100);
+                keyboard.change_repeat_info(rate, delay);
+            }
+        }
+        if changes.display && self.display_state.trial.is_none() {
+            self.apply_display_config_from_settings();
+        }
+        if changes.visual || changes.display {
+            self.mark_dirty();
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Return `(active_layout_index, short_name)` for status/events.
+    pub fn current_layout_info(&self) -> (u32, String) {
+        let idx = self.active_layout_index;
+        let short = self
+            .wm
+            .input_config
+            .layouts
+            .get(idx as usize)
+            .cloned()
+            .unwrap_or_else(|| {
+                self.wm
+                    .input_config
+                    .layouts
+                    .first()
+                    .cloned()
+                    .unwrap_or_else(|| "us".to_string())
+            });
+        (idx, short)
+    }
+
+    /// Read effective layout from XKB state, updating `active_layout_index` and broadcasting
+    /// a `layout <idx> <short-name>` event if it changed.
+    pub fn sync_active_layout_and_broadcast(&mut self) -> bool {
+        let Some(keyboard) = self.seat.get_keyboard() else {
+            return false;
+        };
+        let effective = keyboard.with_xkb_state(self, |ctx| {
+            ctx.xkb()
+                .lock()
+                .map(|xkb| xkb.active_layout().0)
+                .unwrap_or(0)
+        });
+        if effective != self.active_layout_index {
+            self.active_layout_index = effective;
+            let (idx, short) = self.current_layout_info();
+            ipc::broadcast_event(self, &format!("layout {idx} {short}"));
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Cycle forward to the next configured keyboard layout and notify IPC subscribers.
+    pub fn switch_layout_next(&mut self) -> (u32, String) {
+        let Some(keyboard) = self.seat.get_keyboard() else {
+            return self.current_layout_info();
+        };
+        let new_idx = keyboard.with_xkb_state(self, |mut ctx| {
+            ctx.cycle_next_layout();
+            ctx.xkb()
+                .lock()
+                .map(|xkb| xkb.active_layout().0)
+                .unwrap_or(0)
+        });
+        if new_idx != self.active_layout_index {
+            self.active_layout_index = new_idx;
+            let (idx, short) = self.current_layout_info();
+            ipc::broadcast_event(self, &format!("layout {idx} {short}"));
+        }
+        self.current_layout_info()
+    }
+
+    /// Switch directly to 0-based layout `target` and notify IPC subscribers.
+    pub fn switch_layout_index(&mut self, target: u32) -> Result<(u32, String), String> {
+        let count = self.wm.input_config.layouts.len().max(1) as u32;
+        if target >= count {
+            return Err(format!("layout index {target} out of range (0..{count})"));
+        }
+        let Some(keyboard) = self.seat.get_keyboard() else {
+            return Err("no keyboard initialized".to_string());
+        };
+        let new_idx = keyboard.with_xkb_state(self, |mut ctx| {
+            ctx.set_layout(smithay::input::keyboard::Layout(target));
+            ctx.xkb()
+                .lock()
+                .map(|xkb| xkb.active_layout().0)
+                .unwrap_or(target)
+        });
+        if new_idx != self.active_layout_index {
+            self.active_layout_index = new_idx;
+            let (idx, short) = self.current_layout_info();
+            ipc::broadcast_event(self, &format!("layout {idx} {short}"));
+        }
+        Ok(self.current_layout_info())
+    }
+
+    /// Recompile and apply the XKB keymap from `self.wm.input_config` live.
+    pub fn reload_xkb_keymap(&mut self) {
+        let Some(keyboard) = self.seat.get_keyboard() else {
+            return;
+        };
+        let prev_num_lock = keyboard.modifier_state().num_lock;
+        let prev_idx = self.active_layout_index;
+        let layout_count = self.wm.input_config.layouts.len().max(1) as u32;
+        let target_idx = if prev_idx < layout_count { prev_idx } else { 0 };
+
+        let layout_str = self.wm.input_config.layouts.join(",");
+        let variant_str = self.wm.input_config.variants.join(",");
+        let options_str = self.wm.input_config.xkb_options();
+        let xkb_cfg = XkbConfig {
+            rules: "evdev",
+            model: "",
+            layout: &layout_str,
+            variant: &variant_str,
+            options: (!options_str.is_empty()).then_some(options_str),
+        };
+        if let Err(err) = keyboard.set_xkb_config(self, xkb_cfg) {
+            warn!(?err, layouts = %layout_str, "Failed to reload XKB keymap");
+            return;
+        }
+        if prev_num_lock {
+            let mut mods = keyboard.modifier_state();
+            mods.num_lock = true;
+            keyboard.set_modifier_state(mods);
+            self.backend_data.update_led_state(keyboard.led_state());
+        }
+        keyboard.with_xkb_state(self, |mut ctx| {
+            ctx.set_layout(smithay::input::keyboard::Layout(target_idx));
+        });
+        self.active_layout_index = target_idx;
+        let (idx, short) = self.current_layout_info();
+        info!(idx, layout = %short, layouts = %layout_str, "Reloaded XKB keymap");
+        ipc::broadcast_event(self, &format!("layout {idx} {short}"));
+    }
+
+    /// Push the current fractional scale of `output` to every Wayland surface on that output.
+    pub fn notify_fractional_scale_for_output(&self, output: &Output) {
+        let frac = output.current_scale().fractional_scale();
+        self.space.elements().for_each(|window| {
+            if self.space.outputs_for_element(window).contains(output) {
+                window.with_surfaces(|_, states| {
+                    with_fractional_scale(states, |fs| fs.set_preferred_scale(frac));
+                });
+            }
+        });
+        let map = smithay::desktop::layer_map_for_output(output);
+        for layer_surface in map.layers() {
+            layer_surface.with_surfaces(|_, states| {
+                with_fractional_scale(states, |fs| fs.set_preferred_scale(frac));
+            });
+        }
+        drop(map);
+        if let Some(lock_surface) = self.session_lock.surface_for_output(output) {
+            with_surfaces_surface_tree(lock_surface.wl_surface(), |_, states| {
+                with_fractional_scale(states, |fs| fs.set_preferred_scale(frac));
+            });
+        }
+    }
+
+    /// Recompute logical positions for all enabled outputs, map them in `space`,
+    /// arrange layer-shell surfaces, and re-fit maximized/snapped windows.
+    pub fn relayout_outputs(&mut self) {
+        let positions = self.display_state.recompute_positions();
+        let outputs: Vec<Output> = self.space.outputs().cloned().collect();
+        for (name, pos) in positions {
+            if let Some(output) = outputs.iter().find(|o| o.name() == name) {
+                output.change_current_state(None, None, None, Some(pos));
+                self.space.map_output(output, pos);
+                smithay::desktop::layer_map_for_output(output).arrange();
+                self.session_lock.reconfigure_output(output);
+                self.notify_fractional_scale_for_output(output);
+                self.wm_relayout_for_work_area_change(output);
+            }
+        }
+        self.mark_dirty();
+    }
+
+    /// Apply an IPC `output <name> ...` command, optionally with a `--try <secs>` rollback timer.
+    pub fn apply_output_command(&mut self, cmd: OutputCommand) -> Result<(), String> {
+        if self.display_state.get(&cmd.name).is_none() {
+            return Err(format!("unknown output: {}", cmd.name));
+        }
+
+        // Preserve the original confirmed state when starting or replacing a trial.
+        let pre_trial_snapshot = if cmd.try_secs.is_some() {
+            if let Some(mut trial) = self.display_state.trial.take() {
+                if let Some(token) = trial.timer_token.take() {
+                    self.handle.remove(token);
+                }
+                Some(trial.snapshots)
+            } else {
+                Some(self.display_state.snapshot())
+            }
+        } else {
+            // Non-trial command cancels any pending trial timer.
+            if let Some(mut trial) = self.display_state.trial.take() {
+                if let Some(token) = trial.timer_token.take() {
+                    self.handle.remove(token);
+                }
+            }
+            None
+        };
+
+        let result = self.apply_output_action(&cmd.name, &cmd.action);
+        if let Err(err) = result {
+            if let Some(snaps) = pre_trial_snapshot {
+                // Keep previous trial untouched? Restore snapshot cleanly on failed try.
+                let _ = self.restore_display_snapshots(&snaps);
+            }
+            return Err(err);
+        }
+
+        if let Some(secs) = cmd.try_secs {
+            let timer = Timer::from_duration(Duration::from_secs(secs));
+            let token = self
+                .handle
+                .insert_source(timer, |_, _, state| {
+                    info!("Display trial expired without confirmation, reverting");
+                    let _ = state.revert_display_trial();
+                    TimeoutAction::Drop
+                })
+                .ok();
+            self.display_state.trial = Some(DisplayTrial {
+                snapshots: pre_trial_snapshot.unwrap_or_else(|| self.display_state.snapshot()),
+                timer_token: token,
+            });
+        } else {
+            self.persist_display_config();
+        }
+
+        Ok(())
+    }
+
+    /// Confirm an active `--try` display change and persist it to `wili.toml`.
+    pub fn confirm_display_trial(&mut self) -> Result<(), String> {
+        let Some(mut trial) = self.display_state.trial.take() else {
+            return Ok(());
+        };
+        if let Some(token) = trial.timer_token.take() {
+            self.handle.remove(token);
+        }
+        self.persist_display_config();
+        info!("Confirmed display trial settings and saved wili.toml");
+        Ok(())
+    }
+
+    /// Revert an active `--try` display change immediately back to the pre-trial snapshot.
+    pub fn revert_display_trial(&mut self) -> Result<(), String> {
+        let Some(mut trial) = self.display_state.trial.take() else {
+            return Ok(());
+        };
+        if let Some(token) = trial.timer_token.take() {
+            self.handle.remove(token);
+        }
+        self.restore_display_snapshots(&trial.snapshots)?;
+        info!("Reverted display trial settings");
+        Ok(())
+    }
+
+    fn persist_display_config(&mut self) {
+        self.wm.settings.display = self
+            .display_state
+            .merge_into_config(&self.wm.settings.display);
+        if let Err(err) = self.wm.save_settings() {
+            warn!(%err, "Failed to save display settings to wili.toml");
+        }
+    }
+
+    fn restore_display_snapshots(&mut self, snapshots: &[OutputSnapshot]) -> Result<(), String> {
+        for snap in snapshots {
+            let Some(cur_info) = self.display_state.get(&snap.name).cloned() else {
+                continue;
+            };
+            if snap.enabled && !cur_info.enabled {
+                let _ = self.apply_output_action(&snap.name, &OutputAction::Enable);
+            }
+            if snap.enabled {
+                if let Some(mode) = snap.current {
+                    if cur_info.current != Some(mode) {
+                        let _ = self.apply_output_action(
+                            &snap.name,
+                            &OutputAction::Mode {
+                                width: mode.width,
+                                height: mode.height,
+                                refresh_mhz: Some(mode.refresh_mhz),
+                            },
+                        );
+                    }
+                }
+                if (cur_info.scale - snap.scale).abs() > 1e-4 {
+                    let _ = self.apply_output_action(&snap.name, &OutputAction::Scale(snap.scale));
+                }
+                if cur_info.transform != snap.transform {
+                    let _ = self.apply_output_action(
+                        &snap.name,
+                        &OutputAction::Transform(snap.transform.clone()),
+                    );
+                }
+                if cur_info.vrr != snap.vrr {
+                    let _ = self.apply_output_action(&snap.name, &OutputAction::Vrr(snap.vrr));
+                }
+            }
+            if let Some(out) = self.display_state.get_mut(&snap.name) {
+                out.explicit_position = snap.explicit_position;
+                out.primary = snap.primary;
+            }
+            if !snap.enabled && cur_info.enabled {
+                let _ = self.apply_output_action(&snap.name, &OutputAction::Disable);
+            }
+        }
+        self.relayout_outputs();
+        Ok(())
+    }
+
+    fn apply_output_action(&mut self, name: &str, action: &OutputAction) -> Result<(), String> {
+        match action {
+            OutputAction::Mode {
+                width,
+                height,
+                refresh_mhz,
+            } => {
+                let info = self
+                    .display_state
+                    .get(name)
+                    .cloned()
+                    .ok_or_else(|| format!("unknown output: {name}"))?;
+                if !info.enabled {
+                    return Err(format!("output {name} is disabled"));
+                }
+                let target_mode = match_mode(&info.modes, *width, *height, *refresh_mhz).ok_or_else(|| {
+                    format!(
+                        "mode {}x{}{} not supported on {name}",
+                        width,
+                        height,
+                        refresh_mhz
+                            .map(|r| format!("@{:.2}", r as f64 / 1000.0))
+                            .unwrap_or_default()
+                    )
+                })?;
+
+                self.backend_data.apply_output_mode(name, target_mode)?;
+                if let Some(slot) = self.display_state.get_mut(name) {
+                    slot.current = Some(target_mode);
+                }
+                self.relayout_outputs();
+                Ok(())
+            }
+            OutputAction::Scale(scale) => {
+                let snapped = sanitize_scale(*scale);
+                let output = self
+                    .space
+                    .outputs()
+                    .find(|o| o.name() == name)
+                    .cloned();
+                if let Some(slot) = self.display_state.get_mut(name) {
+                    slot.scale = snapped;
+                } else {
+                    return Err(format!("unknown output: {name}"));
+                }
+                if let Some(output) = output {
+                    output.change_current_state(
+                        None,
+                        None,
+                        Some(smithay::output::Scale::Fractional(snapped)),
+                        None,
+                    );
+                    self.backend_data.reset_buffers(&output);
+                }
+                self.relayout_outputs();
+                Ok(())
+            }
+            OutputAction::Transform(t_str) => {
+                let transform = parse_transform(t_str)
+                    .ok_or_else(|| format!("invalid transform: {t_str}"))?;
+                let output = self
+                    .space
+                    .outputs()
+                    .find(|o| o.name() == name)
+                    .cloned();
+                if let Some(slot) = self.display_state.get_mut(name) {
+                    slot.transform = t_str.clone();
+                } else {
+                    return Err(format!("unknown output: {name}"));
+                }
+                if let Some(output) = output {
+                    let hw_transform = self.backend_data.compose_output_transform(transform);
+                    output.change_current_state(None, Some(hw_transform), None, None);
+                    self.backend_data.reset_buffers(&output);
+                }
+                self.relayout_outputs();
+                Ok(())
+            }
+            OutputAction::Enable => {
+                let info = self
+                    .display_state
+                    .get(name)
+                    .cloned()
+                    .ok_or_else(|| format!("unknown output: {name}"))?;
+                if info.enabled {
+                    return Ok(());
+                }
+                let maybe_output = self.backend_data.set_output_enabled(name, true)?;
+                if let Some(slot) = self.display_state.get_mut(name) {
+                    slot.enabled = true;
+                }
+                if let Some(output) = maybe_output {
+                    let scale = smithay::output::Scale::Fractional(sanitize_scale(info.scale));
+                    let tr = self.backend_data.compose_output_transform(
+                        parse_transform(&info.transform).unwrap_or(smithay::utils::Transform::Normal),
+                    );
+                    output.change_current_state(None, Some(tr), Some(scale), None);
+                    self.space.map_output(&output, (0, 0));
+                    self.backend_data.reset_buffers(&output);
+                }
+                self.relayout_outputs();
+                Ok(())
+            }
+            OutputAction::Disable => {
+                let info = self
+                    .display_state
+                    .get(name)
+                    .cloned()
+                    .ok_or_else(|| format!("unknown output: {name}"))?;
+                if !info.enabled {
+                    return Ok(());
+                }
+                if self.display_state.enabled_count() <= 1 {
+                    return Err("cannot disable the last enabled output".to_string());
+                }
+                let old_output = self.space.outputs().find(|o| o.name() == name).cloned();
+                let old_geo = old_output
+                    .as_ref()
+                    .and_then(|o| self.space.output_geometry(o));
+
+                self.backend_data.set_output_enabled(name, false)?;
+                if let Some(output) = old_output {
+                    self.space.unmap_output(&output);
+                }
+                if let Some(slot) = self.display_state.get_mut(name) {
+                    slot.enabled = false;
+                    slot.primary = false;
+                }
+                self.display_state.ensure_single_primary();
+                self.relayout_outputs();
+
+                if let Some(old_geo) = old_geo {
+                    if let Some(target) = self.primary_output() {
+                        self.wm_relocate_windows_from_output(old_geo, &target);
+                    }
+                }
+                Ok(())
+            }
+            OutputAction::Primary => {
+                self.display_state.set_primary(name)?;
+                self.relayout_outputs();
+                Ok(())
+            }
+            OutputAction::Position(x, y) => {
+                let Some(slot) = self.display_state.get_mut(name) else {
+                    return Err(format!("unknown output: {name}"));
+                };
+                slot.explicit_position = Some((*x, *y));
+                self.relayout_outputs();
+                Ok(())
+            }
+            OutputAction::Vrr(enabled) => {
+                let info = self
+                    .display_state
+                    .get(name)
+                    .cloned()
+                    .ok_or_else(|| format!("unknown output: {name}"))?;
+                if *enabled && !info.vrr_capable {
+                    return Err(format!("output {name} does not support VRR"));
+                }
+                self.backend_data.set_output_vrr(name, *enabled)?;
+                if let Some(slot) = self.display_state.get_mut(name) {
+                    slot.vrr = *enabled;
+                }
+                self.mark_dirty();
+                Ok(())
+            }
+        }
+    }
+
+    /// Apply changes from `self.wm.settings.display` when `wili.toml` is edited externally.
+    pub fn apply_display_config_from_settings(&mut self) {
+        let cfg = self.wm.settings.display.clone();
+        let names: Vec<(String, String)> = self
+            .display_state
+            .outputs
+            .iter()
+            .map(|o| (o.name.clone(), o.make_model()))
+            .collect();
+
+        for (name, mm) in names {
+            let Some(saved) = find_saved_output_config(&cfg, &name, &mm) else {
+                continue;
+            };
+            let Some(cur) = self.display_state.get(&name).cloned() else {
+                continue;
+            };
+
+            if saved.enabled != cur.enabled {
+                let act = if saved.enabled {
+                    OutputAction::Enable
+                } else {
+                    OutputAction::Disable
+                };
+                if let Err(err) = self.apply_output_action(&name, &act) {
+                    warn!(output = %name, %err, "Failed to apply enabled state from wili.toml");
+                }
+            }
+            if !saved.enabled {
+                continue;
+            }
+            if let Some((w, h, r)) = saved.mode {
+                let same = cur
+                    .current
+                    .is_some_and(|m| m.width == w && m.height == h && m.refresh_mhz.abs_diff(r) <= 1000);
+                if !same {
+                    if let Err(err) = self.apply_output_action(
+                        &name,
+                        &OutputAction::Mode {
+                            width: w,
+                            height: h,
+                            refresh_mhz: Some(r),
+                        },
+                    ) {
+                        warn!(output = %name, %err, "Failed to apply mode from wili.toml");
+                    }
+                }
+            }
+            let target_scale = sanitize_scale(saved.scale);
+            if (cur.scale - target_scale).abs() > 1e-4 {
+                let _ = self.apply_output_action(&name, &OutputAction::Scale(target_scale));
+            }
+            if !saved.transform.is_empty() && cur.transform != saved.transform {
+                let _ = self.apply_output_action(&name, &OutputAction::Transform(saved.transform.clone()));
+            }
+            if cur.explicit_position != saved.position {
+                if let Some(slot) = self.display_state.get_mut(&name) {
+                    slot.explicit_position = saved.position;
+                }
+            }
+            if cur.vrr != saved.vrr && (!saved.vrr || cur.vrr_capable) {
+                let _ = self.apply_output_action(&name, &OutputAction::Vrr(saved.vrr));
+            }
+            if saved.primary && !cur.primary {
+                let _ = self.display_state.set_primary(&name);
+            }
+        }
+        self.relayout_outputs();
+    }
+
+    /// Return the primary enabled `Output` (or the first mapped output as fallback).
+    pub fn primary_output(&self) -> Option<Output> {
+        if let Some(name) = self.display_state.primary_name() {
+            if let Some(out) = self.space.outputs().find(|o| o.name() == name) {
+                return Some(out.clone());
+            }
+        }
+        self.space.outputs().next().cloned()
+    }
+
+    /// Queue a full-screen screenshot saved to the localized screenshots directory.
+    pub fn trigger_screenshot_full(&mut self) {
+        let output_names: Vec<String> = self.space.outputs().map(|o| o.name()).collect();
+        let path = crate::screenshot::default_screenshot_path(&self.wm.settings.locale.language);
+        match self.screenshots.enqueue_local(path.clone(), &output_names, None) {
+            Ok(()) => {
+                info!(path = %path.display(), "Queued full-screen screenshot");
+                self.mark_dirty();
+            }
+            Err(err) => warn!(%err, "Failed to queue full-screen screenshot"),
+        }
+    }
+
+    /// Queue a screenshot cropped to the currently active window.
+    pub fn trigger_screenshot_active_window(&mut self) {
+        let Some(active_id) = self.wm.active_window_id else {
+            self.trigger_screenshot_full();
+            return;
+        };
+        let Some(win) = self.wm.window_by_id(active_id) else {
+            self.trigger_screenshot_full();
+            return;
+        };
+        let loc = self
+            .space
+            .element_location(&win.window)
+            .unwrap_or(win.location);
+        let size = win.window.geometry().size;
+        if size.w <= 0 || size.h <= 0 {
+            self.trigger_screenshot_full();
+            return;
+        }
+        let center = Point::from((loc.x + size.w / 2, loc.y + size.h / 2));
+        let Some(output) = self
+            .space
+            .outputs()
+            .find(|o| self.space.output_geometry(o).is_some_and(|g| g.contains(center)))
+            .cloned()
+            .or_else(|| self.space.outputs_for_element(&win.window).first().cloned())
+            .or_else(|| self.space.outputs().next().cloned())
+        else {
+            return;
+        };
+        let Some(out_geo) = self.space.output_geometry(&output) else {
+            return;
+        };
+        let rel_rect = Rectangle::new(Point::from((loc.x - out_geo.loc.x, loc.y - out_geo.loc.y)), size);
+        let path = crate::screenshot::default_screenshot_path(&self.wm.settings.locale.language);
+        match self
+            .screenshots
+            .enqueue_local(path.clone(), &[output.name()], Some(rel_rect))
+        {
+            Ok(()) => {
+                info!(path = %path.display(), window_id = active_id, "Queued window screenshot");
+                self.mark_dirty();
+            }
+            Err(err) => warn!(%err, "Failed to queue window screenshot"),
+        }
+    }
+
+    /// Queue a screenshot cropped to an arbitrary logical rectangle in compositor space.
+    pub fn trigger_screenshot_region(&mut self, region: Rectangle<i32, Logical>) {
+        if region.size.w < 2 || region.size.h < 2 {
+            return;
+        }
+        let center = Point::from((
+            region.loc.x + region.size.w / 2,
+            region.loc.y + region.size.h / 2,
+        ));
+        let Some(output) = self
+            .space
+            .outputs()
+            .find(|o| self.space.output_geometry(o).is_some_and(|g| g.contains(center)))
+            .or_else(|| self.space.outputs().next())
+            .cloned()
+        else {
+            return;
+        };
+        let Some(out_geo) = self.space.output_geometry(&output) else {
+            return;
+        };
+        let rel_rect = Rectangle::new(
+            Point::from((region.loc.x - out_geo.loc.x, region.loc.y - out_geo.loc.y)),
+            region.size,
+        );
+        let path = crate::screenshot::default_screenshot_path(&self.wm.settings.locale.language);
+        match self
+            .screenshots
+            .enqueue_local(path.clone(), &[output.name()], Some(rel_rect))
+        {
+            Ok(()) => {
+                info!(path = %path.display(), ?region, "Queued region screenshot");
+                self.mark_dirty();
+            }
+            Err(err) => warn!(%err, "Failed to queue region screenshot"),
+        }
     }
 
     pub fn track_child(&mut self, child: Child) {
@@ -1173,4 +1896,24 @@ pub trait Backend {
         Vec::new()
     }
     fn set_dpms(&mut self, _on: bool) {}
+    fn compose_output_transform(
+        &self,
+        logical: smithay::utils::Transform,
+    ) -> smithay::utils::Transform {
+        logical
+    }
+    fn apply_output_mode(
+        &mut self,
+        _output_name: &str,
+        _mode: crate::display::DisplayMode,
+    ) -> Result<(), String> {
+        Err("mode switching is not supported on this backend".to_string())
+    }
+    fn set_output_enabled(&mut self, _output_name: &str, _enabled: bool) -> Result<Option<Output>, String> {
+        Err("enabling/disabling outputs is not supported on this backend".to_string())
+    }
+    fn set_output_vrr(&mut self, _output_name: &str, _enabled: bool) -> Result<(), String> {
+        Err("VRR is not supported on this backend".to_string())
+    }
+    fn apply_pointer_config(&mut self, _cfg: &wili_config::Pointer) {}
 }

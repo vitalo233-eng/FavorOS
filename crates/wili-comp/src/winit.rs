@@ -42,10 +42,11 @@ use smithay::{
 use tracing::{error, info, warn};
 
 use crate::{
+    display::{DisplayMode, OutputInfo},
     drawing::PointerElement,
     frame_stats::BackendKind,
     render::{fulfill_screencopies, output_elements, render_output, CustomRenderElements},
-    screenshot::capture_output_to_paths,
+    screenshot::capture_output_to_targets,
     state::{take_presentation_feedback, Backend, WiliState},
     supervisor::spawn_client_supervisor,
 };
@@ -94,6 +95,15 @@ impl Backend for WinitData {
     }
     fn early_import(&mut self, _surface: &wl_surface::WlSurface) {}
     fn update_led_state(&mut self, _led_state: LedState) {}
+    fn compose_output_transform(&self, logical: Transform) -> Transform {
+        match logical {
+            Transform::Normal => Transform::Flipped180,
+            Transform::_90 => Transform::Flipped270,
+            Transform::_180 => Transform::Flipped,
+            Transform::_270 => Transform::Flipped90,
+            other => other,
+        }
+    }
     fn screencopy_dmabuf_device(&self) -> Option<u64> {
         self.render_node_dev_id
     }
@@ -210,6 +220,28 @@ pub fn run_winit(socket_name: &str, exec_cmd: Option<String>) {
         .shm_state
         .update_formats(state.backend_data.backend.renderer().shm_formats());
     state.space.map_output(&output, (0, 0));
+    let winit_mode = DisplayMode {
+        width: size.w.max(1) as u32,
+        height: size.h.max(1) as u32,
+        refresh_mhz: 60_000,
+        preferred: true,
+    };
+    state.display_state.upsert(OutputInfo {
+        name: OUTPUT_NAME.to_string(),
+        make: "WiLi".to_string(),
+        model: "Winit".to_string(),
+        physical_mm: (0, 0),
+        enabled: true,
+        primary: true,
+        current: Some(winit_mode),
+        modes: vec![winit_mode],
+        scale: 1.0,
+        transform: "normal".to_string(),
+        position: (0, 0),
+        explicit_position: None,
+        vrr_capable: false,
+        vrr: false,
+    });
 
     let output_for_events = output.clone();
     event_loop
@@ -228,6 +260,16 @@ pub fn run_winit(socket_name: &str, exec_cmd: Option<String>) {
                 }
                 output_for_events.change_current_state(Some(mode), None, None, None);
                 output_for_events.set_preferred(mode);
+                let dm = DisplayMode {
+                    width: size.w.max(1) as u32,
+                    height: size.h.max(1) as u32,
+                    refresh_mhz: 60_000,
+                    preferred: true,
+                };
+                if let Some(info) = state.display_state.get_mut(OUTPUT_NAME) {
+                    info.current = Some(dm);
+                    info.modes = vec![dm];
+                }
                 state.session_lock.reconfigure_output(&output_for_events);
                 crate::shell::fixup_positions(&mut state.space, state.pointer.current_location());
                 state.backend_data.full_redraw = 4;
@@ -447,13 +489,13 @@ fn render_winit(state: &mut WiliState<WinitData>, output: &Output) {
             state.post_repaint(output, frame_target, None, &states);
 
             let output_name = output.name();
-            let capture_paths = state.screenshots.paths_for_output(&output_name);
+            let capture_targets = state.screenshots.targets_for_output(&output_name);
             let output_copies = state
                 .screencopy
                 .take_ready_for_output(&output_name, has_rendered);
             let toplevel_copies = state.screencopy.take_ready_toplevels(has_rendered);
 
-            if !capture_paths.is_empty() || !output_copies.is_empty() || !toplevel_copies.is_empty() {
+            if !capture_targets.is_empty() || !output_copies.is_empty() || !toplevel_copies.is_empty() {
                 let named_icon = match effective_cursor {
                     CursorImageStatus::Named(icon) => icon,
                     _ => CursorIcon::Default,
@@ -531,8 +573,8 @@ fn render_winit(state: &mut WiliState<WinitData>, output: &Output) {
                     renderer,
                     state.show_window_preview,
                 );
-                let shot_results = if !capture_paths.is_empty() {
-                    capture_output_to_paths(renderer, output, &elements, clear_color, &capture_paths)
+                let shot_results = if !capture_targets.is_empty() {
+                    capture_output_to_targets(renderer, output, &elements, clear_color, &capture_targets)
                 } else {
                     Vec::new()
                 };

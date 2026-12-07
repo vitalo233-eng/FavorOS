@@ -1140,6 +1140,31 @@ where
         }
     }
 
+    // Translucent region-screenshot selection box (Shift+Print).
+    if let Some(sel_rect) = wm.region_select.as_ref().and_then(|s| s.rect()) {
+        if let Some(overlap) = sel_rect.intersection(output_geo) {
+            let local_loc = Point::from((
+                overlap.loc.x - output_geo.loc.x,
+                overlap.loc.y - output_geo.loc.y,
+            ));
+            let accent = wm.settings.appearance.accent.rgb();
+            let cr = ((accent >> 16) & 0xFF) as f32 / 255.0;
+            let cg = ((accent >> 8) & 0xFF) as f32 / 255.0;
+            let cb = (accent & 0xFF) as f32 / 255.0;
+            let a = 0.28_f32;
+            let buf = SolidColorBuffer::new(overlap.size, [cr * a, cg * a, cb * a, a]);
+            elements.push(OutputRenderElements::Solid(
+                SolidColorRenderElement::from_buffer(
+                    &buf,
+                    local_loc.to_physical_precise_round(scale),
+                    scale,
+                    1.0,
+                    Kind::Unspecified,
+                ),
+            ));
+        }
+    }
+
     // Determine which workspace(s) are visible and their horizontal slide offsets.
     let active_ws = wm.workspaces.active();
     let ws_slices: Vec<(u32, f64)> = if let Some((from_ws, from_dx, to_ws, to_dx)) =

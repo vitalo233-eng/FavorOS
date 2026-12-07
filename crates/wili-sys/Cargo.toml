@@ -8,3 +8,6 @@ description = "WiLi OS system actions: hardware, Wi-Fi/Bluetooth, remote access,
 [dependencies]
 winos-firewall.workspace = true
 libc.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

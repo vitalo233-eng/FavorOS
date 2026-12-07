@@ -6,6 +6,7 @@ pub mod anim;
 pub mod background;
 pub mod cursor;
 pub mod decorations;
+pub mod display;
 pub mod drawing;
 pub mod focus;
 pub mod frame_stats;

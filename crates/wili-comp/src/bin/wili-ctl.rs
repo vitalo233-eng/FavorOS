@@ -61,25 +61,39 @@ fn build_command_line(args: &[String]) -> Option<String> {
 }
 
 fn is_ok_response(response: &str) -> bool {
-    response == "ok" || response.starts_with("ok ")
+    response == "ok"
+        || response.starts_with("ok ")
+        || response.starts_with('[')
+        || response.starts_with('{')
 }
 
 fn print_usage() {
     println!("USAGE: wili-ctl <COMMAND> [ARGS...]");
     println!();
     println!("COMMANDS:");
-    println!("    screenshot <path.png>    Save next rendered frame of each output");
-    println!("    stats                    Show frame stats, outputs, windows, and RSS");
-    println!("    outputs                  List outputs and available modes");
-    println!("    windows                  List windows with id, app_id, title, workspace, geometry");
-    println!("    exec <command...>        Launch a program in the compositor environment");
-    println!("    workspace <n>            Switch to workspace <n>");
-    println!("    focus <id>               Focus and raise window <id>");
-    println!("    close <id>               Close window <id>");
-    println!("    maximize <id>            Toggle maximize/restore on window <id>");
-    println!("    minimize <id>            Toggle minimize/restore on window <id>");
-    println!("    snap <id> <zone>         Snap window <id> (left|right|top-left|top-right|bottom-left|bottom-right|maximize|none)");
-    println!("    move <id> <ws>           Move window <id> to workspace <ws>");
+    println!("    screenshot <path.png>                      Save next rendered frame of each output");
+    println!("    stats                                      Show frame stats, outputs, windows, and RSS");
+    println!("    status                                     Show workspace, focus, primary output, and layout");
+    println!("    outputs                                    List outputs and available modes as JSON");
+    println!("    output <name> mode <w>x<h>[@<hz>] [--try N] Change output mode (with optional trial revert)");
+    println!("    output <name> scale <1.0..3.0>             Change output scale (step 0.25)");
+    println!("    output <name> transform <normal|90|180|270> Rotate output");
+    println!("    output <name> enable|disable|primary       Enable, disable, or mark output as primary");
+    println!("    output <name> position <x>,<y>             Set output logical position");
+    println!("    output <name> vrr <on|off>                 Toggle Variable Refresh Rate if supported");
+    println!("    output-confirm                             Confirm pending --try display changes");
+    println!("    output-revert                              Revert pending --try display changes immediately");
+    println!("    layout <next|index>                        Switch active keyboard layout");
+    println!("    subscribe                                  Stream compositor events (layout, workspace, focus, lock, power-menu)");
+    println!("    windows                                    List windows with id, app_id, title, workspace, geometry");
+    println!("    exec <command...>                          Launch a program in the compositor environment");
+    println!("    workspace <n>                              Switch to workspace <n>");
+    println!("    focus <id>                                 Focus and raise window <id>");
+    println!("    close <id>                                 Close window <id>");
+    println!("    maximize <id>                              Toggle maximize/restore on window <id>");
+    println!("    minimize <id>                              Toggle minimize/restore on window <id>");
+    println!("    snap <id> <zone>                           Snap window <id> (left|right|top-left|top-right|bottom-left|bottom-right|maximize|none)");
+    println!("    move <id> <ws>                             Move window <id> to workspace <ws>");
 }
 
 fn main() -> ExitCode {
@@ -107,8 +121,9 @@ fn main() -> ExitCode {
         }
     };
 
+    let is_subscribe = command_line == "subscribe";
     let _ = stream.set_write_timeout(Some(WRITE_TIMEOUT));
-    let _ = stream.set_read_timeout(Some(READ_TIMEOUT));
+    let _ = stream.set_read_timeout(if is_subscribe { None } else { Some(READ_TIMEOUT) });
 
     if let Err(err) = writeln!(stream, "{command_line}") {
         eprintln!("err failed to write command: {err}");
@@ -120,6 +135,25 @@ fn main() -> ExitCode {
     }
 
     let mut reader = BufReader::new(stream);
+    if is_subscribe {
+        let mut line = String::new();
+        loop {
+            line.clear();
+            match reader.read_line(&mut line) {
+                Ok(0) => return ExitCode::SUCCESS,
+                Ok(_) => {
+                    let trimmed = line.trim_end_matches(&['\r', '\n'][..]);
+                    println!("{trimmed}");
+                    let _ = std::io::stdout().flush();
+                }
+                Err(err) => {
+                    eprintln!("err failed to read event stream: {err}");
+                    return ExitCode::from(1);
+                }
+            }
+        }
+    }
+
     let mut response = String::new();
     match reader.read_line(&mut response) {
         Ok(0) => {
@@ -174,7 +208,10 @@ mod tests {
     fn response_status_check() {
         assert!(is_ok_response("ok"));
         assert!(is_ok_response("ok /tmp/a.png"));
+        assert!(is_ok_response("[{\"name\":\"eDP-1\"}]"));
+        assert!(is_ok_response("[]"));
         assert!(!is_ok_response("err no outputs"));
+        assert!(!is_ok_response("error: unknown output"));
         assert!(!is_ok_response("okay"));
         assert!(!is_ok_response(""));
     }

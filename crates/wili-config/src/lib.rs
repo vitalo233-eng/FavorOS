@@ -221,6 +221,129 @@ impl Default for Session {
     }
 }
 
+/// Per-output display configuration persisted in `wili.toml`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OutputConfig {
+    /// DRM connector name (e.g. `"eDP-1"`, `"HDMI-A-1"`).
+    pub name: String,
+    /// Monitor make/model identifier used to match the display across ports.
+    pub make_model: String,
+    pub enabled: bool,
+    /// Explicit mode `(width, height, refresh_mhz)`; `None` selects the preferred mode.
+    pub mode: Option<(u32, u32, u32)>,
+    /// Output scale factor (`1.0..=3.0`, step `0.25`).
+    pub scale: f64,
+    /// Output rotation: `"normal"`, `"90"`, `"180"`, `"270"`.
+    pub transform: String,
+    /// Explicit logical position `(x, y)`; `None` lays out monitors left-to-right.
+    pub position: Option<(i32, i32)>,
+    pub vrr: bool,
+    pub primary: bool,
+}
+
+impl Default for OutputConfig {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            make_model: String::new(),
+            enabled: true,
+            mode: None,
+            scale: 1.0,
+            transform: "normal".into(),
+            position: None,
+            vrr: false,
+            primary: false,
+        }
+    }
+}
+
+/// Display layout and monitor configuration.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Display {
+    pub outputs: Vec<OutputConfig>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum AccelProfile {
+    #[default]
+    Adaptive,
+    Flat,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ClickMethod {
+    /// Two-finger click acts as right click (`clickfinger`).
+    #[default]
+    Clickfinger,
+    /// Bottom-right corner click acts as right click (`button_areas`).
+    ButtonAreas,
+}
+
+/// Mouse and touchpad libinput configuration.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Pointer {
+    /// Mouse acceleration speed (`-1.0..=1.0`).
+    pub mouse_speed: f64,
+    /// Mouse acceleration profile (`adaptive` or `flat`).
+    pub mouse_accel_profile: AccelProfile,
+    /// Natural scrolling on mice.
+    pub mouse_natural_scroll: bool,
+    /// Touchpad acceleration speed (`-1.0..=1.0`).
+    pub touchpad_speed: f64,
+    /// Touchpad acceleration profile (`adaptive` or `flat`).
+    pub touchpad_accel_profile: AccelProfile,
+    /// Natural scrolling on touchpads.
+    pub touchpad_natural_scroll: bool,
+    /// Tap-to-click on touchpads.
+    pub tap_to_click: bool,
+    /// Two-finger scrolling on touchpads.
+    pub two_finger_scroll: bool,
+    /// Disable touchpad while typing (DWT).
+    pub disable_while_typing: bool,
+    /// Clickpad right-click method (`clickfinger` or `button_areas`).
+    pub click_method: ClickMethod,
+}
+
+impl Default for Pointer {
+    fn default() -> Self {
+        Self {
+            mouse_speed: 0.0,
+            mouse_accel_profile: AccelProfile::Adaptive,
+            mouse_natural_scroll: false,
+            touchpad_speed: 0.0,
+            touchpad_accel_profile: AccelProfile::Adaptive,
+            touchpad_natural_scroll: true,
+            tap_to_click: true,
+            two_finger_scroll: true,
+            disable_while_typing: true,
+            click_method: ClickMethod::Clickfinger,
+        }
+    }
+}
+
+/// Keyboard repeat and startup LED options.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Keyboard {
+    /// Key repeat delay in milliseconds.
+    pub repeat_delay: i32,
+    /// Key repeat rate in characters per second.
+    pub repeat_rate: i32,
+    /// Turn NumLock on at compositor startup.
+    pub numlock_on_start: bool,
+}
+
+impl Default for Keyboard {
+    fn default() -> Self {
+        Self { repeat_delay: 250, repeat_rate: 25, numlock_on_start: true }
+    }
+}
+
 /// All system settings.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
@@ -231,6 +354,9 @@ pub struct Settings {
     pub desktop: Desktop,
     pub locale: Locale,
     pub session: Session,
+    pub display: Display,
+    pub pointer: Pointer,
+    pub keyboard: Keyboard,
 }
 
 impl Settings {
@@ -317,5 +443,45 @@ mod tests {
         assert!(!w.changed());
         assert_eq!(Settings::load(dir.path()).locale.language, "en");
         assert!(!settings_path(dir.path()).with_extension("toml.tmp").exists());
+    }
+
+    #[test]
+    fn display_pointer_keyboard_roundtrip_and_legacy_toml() {
+        // Legacy wili.toml without [display], [pointer], or [keyboard] loads with defaults.
+        let legacy = "[appearance]\ndark = false\n[desktop]\nworkspaces = 6\n";
+        let parsed = Settings::from_toml(legacy);
+        assert!(!parsed.appearance.dark);
+        assert_eq!(parsed.desktop.workspaces, 6);
+        assert_eq!(parsed.display, Display::default());
+        assert_eq!(parsed.pointer, Pointer::default());
+        assert_eq!(parsed.keyboard, Keyboard::default());
+
+        // Populated new sections roundtrip losslessly.
+        let mut s = Settings::default();
+        s.display.outputs.push(OutputConfig {
+            name: "eDP-1".into(),
+            make_model: "BOE NE160QDM".into(),
+            enabled: true,
+            mode: Some((2560, 1600, 165_000)),
+            scale: 1.5,
+            transform: "90".into(),
+            position: Some((0, 0)),
+            vrr: true,
+            primary: true,
+        });
+        s.pointer.mouse_speed = -0.25;
+        s.pointer.mouse_accel_profile = AccelProfile::Flat;
+        s.pointer.mouse_natural_scroll = true;
+        s.pointer.touchpad_speed = 0.5;
+        s.pointer.tap_to_click = false;
+        s.pointer.two_finger_scroll = false;
+        s.pointer.disable_while_typing = false;
+        s.pointer.click_method = ClickMethod::ButtonAreas;
+        s.keyboard.repeat_delay = 300;
+        s.keyboard.repeat_rate = 35;
+        s.keyboard.numlock_on_start = false;
+
+        let raw = s.to_toml();
+        assert_eq!(Settings::from_toml(&raw), s);
     }
 }

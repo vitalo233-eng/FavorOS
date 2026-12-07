@@ -19,7 +19,7 @@ use smithay::{
     utils::{IsAlive, Logical, Point, Rectangle, Size, SERIAL_COUNTER as SCOUNTER},
 };
 use wili_config::{Settings, Watcher};
-use wili_input::Shortcuts;
+use wili_input::{InputConfig, Shortcuts};
 
 use crate::{
     anim::{
@@ -172,6 +172,36 @@ impl Default for SnapPreviewState {
     }
 }
 
+/// Flags describing which configuration sections changed on disk.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ConfigChanges {
+    pub visual: bool,
+    pub display: bool,
+    pub pointer: bool,
+    pub keyboard: bool,
+    pub input_config: bool,
+}
+
+/// Interactive pointer-drag region selection for `Shift+Print` screenshots.
+#[derive(Debug, Clone)]
+pub struct RegionSelectState {
+    pub anchor: Option<Point<f64, Logical>>,
+    pub current: Point<f64, Logical>,
+}
+
+impl RegionSelectState {
+    pub fn rect(&self) -> Option<Rectangle<i32, Logical>> {
+        let a = self.anchor?;
+        let x0 = a.x.min(self.current.x).round() as i32;
+        let y0 = a.y.min(self.current.y).round() as i32;
+        let x1 = a.x.max(self.current.x).round() as i32;
+        let y1 = a.y.max(self.current.y).round() as i32;
+        let w = x1 - x0;
+        let h = y1 - y0;
+        (w >= 2 && h >= 2).then(|| Rectangle::new(Point::from((x0, y0)), Size::from((w, h))))
+    }
+}
+
 /// Core window manager state owned by `WiliState`.
 pub struct WmState {
     config_root: PathBuf,
@@ -179,11 +209,14 @@ pub struct WmState {
     config_watcher: Watcher,
     pub shortcuts: Shortcuts,
     shortcuts_stamp: Option<(SystemTime, u64)>,
+    pub input_config: InputConfig,
+    input_config_stamp: Option<(SystemTime, u64)>,
     pub workspaces: WorkspaceManager,
     pub windows: Vec<WmWindow>,
     pub closing: Vec<ClosingWindow>,
     pub active_window_id: Option<u64>,
     pub snap_preview: SnapPreviewState,
+    pub region_select: Option<RegionSelectState>,
     pub cursor_override: Option<CursorIcon>,
     last_anim_time: Option<Duration>,
 }
@@ -207,6 +240,9 @@ impl WmState {
         let shortcuts_path = Shortcuts::path(&config_root);
         let shortcuts = Shortcuts::load(&config_root);
         let shortcuts_stamp = file_stamp(&shortcuts_path);
+        let input_config_path = InputConfig::path(&config_root);
+        let input_config = InputConfig::load(&config_root);
+        let input_config_stamp = file_stamp(&input_config_path);
         let workspaces = WorkspaceManager::new(settings.desktop.workspaces);
 
         Self {
@@ -215,14 +251,29 @@ impl WmState {
             config_watcher,
             shortcuts,
             shortcuts_stamp,
+            input_config,
+            input_config_stamp,
             workspaces,
             windows: Vec::new(),
             closing: Vec::new(),
             active_window_id: None,
             snap_preview: SnapPreviewState::new(),
+            region_select: None,
             cursor_override: None,
             last_anim_time: None,
         }
+    }
+
+    pub fn config_root(&self) -> &std::path::Path {
+        &self.config_root
+    }
+
+    /// Persist `self.settings` atomically to `wili.toml` and advance the file watcher
+    /// so the compositor does not needlessly re-apply its own write.
+    pub fn save_settings(&mut self) -> std::io::Result<()> {
+        self.settings.save(&self.config_root)?;
+        let _ = self.config_watcher.changed();
+        Ok(())
     }
 
     #[inline]
@@ -230,10 +281,9 @@ impl WmState {
         self.settings.appearance.animations
     }
 
-    /// Check config and shortcut files for changes (cheap `stat()` per call).
-    /// Returns `true` if visual settings changed and a redraw is needed.
-    pub fn reload_config_if_changed(&mut self) -> bool {
-        let mut visual_changed = false;
+    /// Check `wili.toml`, `shortcuts.conf`, and `input.conf` for changes (cheap `stat()` per call).
+    pub fn reload_config_if_changed(&mut self) -> ConfigChanges {
+        let mut changes = ConfigChanges::default();
 
         if self.config_watcher.changed() {
             let new_settings = Settings::load(&self.config_root);
@@ -251,7 +301,16 @@ impl WmState {
                 self.finish_all_animations_immediately();
             }
             if new_settings.appearance != self.settings.appearance {
-                visual_changed = true;
+                changes.visual = true;
+            }
+            if new_settings.display != self.settings.display {
+                changes.display = true;
+            }
+            if new_settings.pointer != self.settings.pointer {
+                changes.pointer = true;
+            }
+            if new_settings.keyboard != self.settings.keyboard {
+                changes.keyboard = true;
             }
             self.settings = new_settings;
         }
@@ -263,7 +322,18 @@ impl WmState {
             self.shortcuts = Shortcuts::load(&self.config_root);
         }
 
-        visual_changed
+        let input_path = InputConfig::path(&self.config_root);
+        let input_stamp = file_stamp(&input_path);
+        if input_stamp != self.input_config_stamp {
+            self.input_config_stamp = input_stamp;
+            let new_input = InputConfig::load(&self.config_root);
+            if new_input != self.input_config {
+                self.input_config = new_input;
+                changes.input_config = true;
+            }
+        }
+
+        changes
     }
 
     pub fn has_active_animations(&self) -> bool {
@@ -628,6 +698,138 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         })
     }
 
+    /// Relocate all windows (across all workspaces) whose geometry belonged to `old_output_geo`
+    /// onto `target_output`, preserving relative positions and re-fitting tiled/maximized windows.
+    pub fn wm_relocate_windows_from_output(
+        &mut self,
+        old_output_geo: Rectangle<i32, Logical>,
+        target_output: &Output,
+    ) {
+        self.wm.sync_locations_from_space(&self.space);
+        let target_work_area = output_work_area(&self.space, target_output);
+        let active_ws = self.wm.workspaces.active();
+
+        struct RelocateCandidate {
+            id: u64,
+            window: WindowElement,
+            workspace: u32,
+            minimized: bool,
+            snap_state: WindowSnapState,
+            old_rect: Rectangle<i32, Logical>,
+        }
+
+        let to_relocate: Vec<RelocateCandidate> = self
+            .wm
+            .windows
+            .iter()
+            .filter_map(|w| {
+                let rect = w.frame_rect();
+                let center = Point::from((
+                    rect.loc.x + rect.size.w / 2,
+                    rect.loc.y + rect.size.h / 2,
+                ));
+                let on_old = old_output_geo.contains(center) || old_output_geo.contains(rect.loc);
+                on_old.then(|| RelocateCandidate {
+                    id: w.id,
+                    window: w.window.clone(),
+                    workspace: w.workspace,
+                    minimized: w.minimized,
+                    snap_state: w.snap_state,
+                    old_rect: rect,
+                })
+            })
+            .collect();
+
+        for RelocateCandidate {
+            id,
+            window,
+            workspace,
+            minimized,
+            snap_state,
+            old_rect,
+        } in to_relocate
+        {
+            match snap_state {
+                WindowSnapState::Maximized | WindowSnapState::Snapped(_) => {
+                    let zone = match snap_state {
+                        WindowSnapState::Maximized => SnapZone::Maximize,
+                        WindowSnapState::Snapped(z) => z,
+                        WindowSnapState::Floating => unreachable!(),
+                    };
+                    let target_rect = snap_rect(zone, target_work_area);
+                    let client_size = client_size_for_frame(&window, target_rect.size);
+                    #[allow(irrefutable_let_patterns)]
+                    if let Some(toplevel) = window.0.toplevel() {
+                        toplevel.with_pending_state(|state| {
+                            state.size = Some(client_size);
+                        });
+                        if toplevel.is_initial_configure_sent() {
+                            toplevel.send_pending_configure();
+                        }
+                    }
+                    if let Some(entry) = self.wm.window_by_id_mut(id) {
+                        entry.location = target_rect.loc;
+                        if let Some(saved) = entry.saved_floating_geo {
+                            let new_saved_loc = crate::display::relocate_window_rect(
+                                saved,
+                                old_output_geo,
+                                target_work_area,
+                            );
+                            entry.saved_floating_geo = Some(Rectangle::new(new_saved_loc, saved.size));
+                        }
+                    }
+                    if workspace == active_ws && !minimized {
+                        self.space.map_element(window, target_rect.loc, false);
+                    }
+                }
+                WindowSnapState::Floating => {
+                    let new_loc = crate::display::relocate_window_rect(
+                        old_rect,
+                        old_output_geo,
+                        target_work_area,
+                    );
+                    if let Some(entry) = self.wm.window_by_id_mut(id) {
+                        entry.location = new_loc;
+                    }
+                    if workspace == active_ws && !minimized {
+                        self.space.map_element(window, new_loc, false);
+                    }
+                }
+            }
+        }
+        self.mark_dirty();
+    }
+
+    /// Toggle "show desktop" on the active workspace: minimize all visible windows,
+    /// or unminimize all windows if none are currently visible.
+    pub fn wm_toggle_show_desktop(&mut self) {
+        let active_ws = self.wm.workspaces.active();
+        let visible_ids: Vec<u64> = self
+            .wm
+            .windows
+            .iter()
+            .filter(|w| w.workspace == active_ws && !w.minimized && w.window.alive())
+            .map(|w| w.id)
+            .collect();
+        if !visible_ids.is_empty() {
+            for id in visible_ids {
+                let _ = self.wm_minimize_window(id);
+            }
+        } else {
+            let minimized_ids: Vec<u64> = self
+                .wm
+                .windows
+                .iter()
+                .filter(|w| w.workspace == active_ws && w.minimized && w.window.alive())
+                .map(|w| w.id)
+                .collect();
+            for id in minimized_ids {
+                let _ = self.wm_unminimize_window(id);
+            }
+            self.wm_focus_top_on_active_workspace();
+        }
+    }
+
     /// Re-fit maximized and snapped windows on `output` when its exclusive work area changes.
     pub fn wm_relayout_for_work_area_change(&mut self, output: &Output) {
         let work_area = output_work_area(&self.space, output);
@@ -828,6 +1030,11 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             }
         }
         self.sync_foreign_toplevels();
+        if let Some(id) = new_active {
+            crate::ipc::broadcast_event(self, &format!("focus {id}"));
+        } else {
+            crate::ipc::broadcast_event(self, "focus 0");
+        }
         self.mark_dirty();
     }
 
@@ -909,6 +1116,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         self.wm_focus_top_on_active_workspace();
         self.sync_idle_inhibitors();
         self.sync_foreign_toplevels();
+        crate::ipc::broadcast_event(self, &format!("workspace {new_ws}"));
         self.mark_dirty();
         Ok(())
     }

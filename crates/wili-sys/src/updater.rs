@@ -600,6 +600,7 @@ impl Sha256 {
         }
     }
 
+    #[allow(clippy::needless_range_loop)] // SHA-256 rounds index several arrays by round number
     fn compress(h: &mut [u32; 8], block: &[u8; 64]) {
         let mut w = [0u32; 64];
         for i in 0..16 {

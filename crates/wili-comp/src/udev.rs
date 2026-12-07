@@ -21,7 +21,7 @@ use smithay::{
             exporter::{gbm::GbmFramebufferExporter, ExportFramebuffer},
             output::{DrmOutput, DrmOutputManager, DrmOutputRenderElements},
             CreateDrmNodeError, DrmAccessError, DrmDevice, DrmDeviceFd, DrmError, DrmEvent,
-            DrmEventMetadata, DrmEventTime, DrmNode, DrmSurface, NodeType,
+            DrmEventMetadata, DrmEventTime, DrmNode, DrmSurface, NodeType, VrrSupport,
         },
         egl::{self, context::ContextPriority, EGLDevice, EGLDisplay},
         input::InputEvent,
@@ -50,7 +50,7 @@ use smithay::{
         keyboard::LedState,
         pointer::{CursorIcon, CursorImageAttributes, CursorImageStatus},
     },
-    output::{Mode as WlMode, Output, PhysicalProperties},
+    output::{Mode as WlMode, Output, PhysicalProperties, Scale as OutputScale},
     reexports::{
         calloop::{
             generic::Generic,
@@ -88,6 +88,11 @@ mod input_devices;
 
 use crate::{
     background::BackgroundGradient,
+    display::{
+        auto_scale_for_dpi, find_saved_output_config, format_make_model, match_mode, parse_edid,
+        parse_transform, sanitize_scale, select_default_mode, transform_to_str, DisplayMode,
+        OutputInfo,
+    },
     drawing::PointerElement,
     frame_stats::BackendKind,
     protocols::{
@@ -98,7 +103,7 @@ use crate::{
         fulfill_screencopies, output_elements, CustomRenderElements, OutputRenderElements,
         ShaderCache, WiliRenderer,
     },
-    screenshot::{capture_output_to_paths, CaptureResult, ScreenshotRenderer},
+    screenshot::{capture_output_to_targets, CaptureResult, CaptureTarget, ScreenshotRenderer},
     shell::{WindowElement, WindowRenderElement},
     state::{
         take_presentation_feedback, update_primary_scanout_output, Backend, DndIcon,
@@ -277,6 +282,51 @@ impl SurfaceOutput {
             SurfaceOutput::Dumb(out) => out.frame_submitted().map_err(Into::into),
         }
     }
+
+    fn clear(&mut self) -> Result<(), String> {
+        match self {
+            SurfaceOutput::Gbm(out) => out.with_compositor(|c| c.clear()).map_err(|e| e.to_string()),
+            SurfaceOutput::Dumb(out) => out.with_compositor(|c| c.clear()).map_err(|e| e.to_string()),
+        }
+    }
+
+    fn vrr_supported(&self, conn: connector::Handle) -> bool {
+        match self {
+            SurfaceOutput::Gbm(out) => out.with_compositor(|c| {
+                matches!(
+                    c.vrr_supported(conn),
+                    Ok(VrrSupport::Supported | VrrSupport::RequiresModeset)
+                )
+            }),
+            SurfaceOutput::Dumb(out) => out.with_compositor(|c| {
+                matches!(
+                    c.vrr_supported(conn),
+                    Ok(VrrSupport::Supported | VrrSupport::RequiresModeset)
+                )
+            }),
+        }
+    }
+
+    fn use_vrr(&mut self, vrr: bool) -> Result<(), String> {
+        match self {
+            SurfaceOutput::Gbm(out) => out
+                .with_compositor(|c| c.use_vrr(vrr))
+                .map_err(|e| e.to_string()),
+            SurfaceOutput::Dumb(out) => out
+                .with_compositor(|c| c.use_vrr(vrr))
+                .map_err(|e| e.to_string()),
+        }
+    }
+}
+
+struct ConnectedOutput {
+    node: DrmNode,
+    #[allow(dead_code)]
+    connector: connector::Handle,
+    crtc: crtc::Handle,
+    output: Output,
+    drm_modes: Vec<smithay::reexports::drm::control::Mode>,
+    enabled: bool,
 }
 
 pub struct UdevData {
@@ -286,11 +336,13 @@ pub struct UdevData {
     _dmabuf_global: Option<DmabufGlobal>,
     render_backend: RenderBackend,
     backends: HashMap<DrmNode, BackendData>,
+    connector_outputs: HashMap<String, ConnectedOutput>,
     pointer_images: Vec<(xcursor::parser::Image, MemoryRenderBuffer)>,
     pointer_element: PointerElement,
     pointer_image: crate::cursor::Cursor,
     debug_flags: DebugFlags,
     keyboards: Vec<smithay::reexports::input::Device>,
+    pointer_devices: Vec<smithay::reexports::input::Device>,
     input_tracker: Option<input_devices::PathDeviceTracker>,
     dpms_off: bool,
 }
@@ -430,6 +482,166 @@ impl Backend for UdevData {
             }
         }
     }
+
+    fn apply_output_mode(&mut self, output_name: &str, target: DisplayMode) -> Result<(), String> {
+        let Some(conn) = self.connector_outputs.get(output_name) else {
+            return Err(format!("unknown DRM output: {output_name}"));
+        };
+        let node = conn.node;
+        let crtc = conn.crtc;
+        let output = conn.output.clone();
+
+        let drm_mode = conn
+            .drm_modes
+            .iter()
+            .copied()
+            .filter(|m| {
+                let (w, h) = m.size();
+                u32::from(w) == target.width && u32::from(h) == target.height
+            })
+            .min_by_key(|m| (WlMode::from(*m).refresh as u32).abs_diff(target.refresh_mhz))
+            .ok_or_else(|| {
+                format!(
+                    "DRM mode {}x{}@{:.2} not found on {output_name}",
+                    target.width,
+                    target.height,
+                    target.refresh_mhz as f64 / 1000.0
+                )
+            })?;
+
+        let old_wl_mode = output.current_mode();
+        let new_wl_mode = WlMode::from(drm_mode);
+        output.change_current_state(Some(new_wl_mode), None, None, None);
+
+        let UdevData {
+            render_backend,
+            backends,
+            ..
+        } = self;
+
+        let Some(device) = backends.get_mut(&node) else {
+            output.change_current_state(old_wl_mode, None, None, None);
+            return Err(format!("DRM device for {output_name} missing"));
+        };
+        let Some(surface) = device.surfaces.get_mut(&crtc) else {
+            output.change_current_state(old_wl_mode, None, None, None);
+            return Err(format!("DRM surface for {output_name} missing"));
+        };
+
+        let mode_res: Result<(), String> = match (&mut surface.drm_output, render_backend) {
+            (
+                SurfaceOutput::Gbm(drm_output),
+                RenderBackend::Gles {
+                    primary_gpu, gpus, ..
+                },
+            ) => {
+                let target_render_node = surface.render_node.unwrap_or(*primary_gpu);
+                match gpus.single_renderer(&target_render_node) {
+                    Ok(mut renderer) => drm_output
+                        .use_mode::<_, OutputRenderElements<
+                            GlesUdevRenderer<'_>,
+                            WindowRenderElement<GlesUdevRenderer<'_>>,
+                        >>(drm_mode, &mut renderer, &DrmOutputRenderElements::default())
+                        .map_err(|e| e.to_string()),
+                    Err(err) => Err(err.to_string()),
+                }
+            }
+            (SurfaceOutput::Dumb(drm_output), RenderBackend::Pixman { renderer }) => drm_output
+                .use_mode::<_, OutputRenderElements<PixmanRenderer, WindowRenderElement<PixmanRenderer>>>(
+                    drm_mode,
+                    renderer,
+                    &DrmOutputRenderElements::default(),
+                )
+                .map_err(|e| e.to_string()),
+            _ => Err("mismatched DRM output and renderer backend".to_string()),
+        };
+
+        match mode_res {
+            Ok(()) => {
+                surface.drm_output.reset_buffers();
+                surface.last_presentation_time = None;
+                info!(
+                    output = %output_name,
+                    width = new_wl_mode.size.w,
+                    height = new_wl_mode.size.h,
+                    refresh_mhz = new_wl_mode.refresh,
+                    "Applied DRM mode via atomic test+commit"
+                );
+                Ok(())
+            }
+            Err(err) => {
+                warn!(
+                    output = %output_name,
+                    %err,
+                    "DRM mode atomic test failed, rolling back output mode"
+                );
+                output.change_current_state(old_wl_mode, None, None, None);
+                Err(format!("mode change rejected by DRM: {err}"))
+            }
+        }
+    }
+
+    fn set_output_enabled(&mut self, output_name: &str, enabled: bool) -> Result<Option<Output>, String> {
+        let Some(conn) = self.connector_outputs.get_mut(output_name) else {
+            return Err(format!("unknown DRM output: {output_name}"));
+        };
+        let node = conn.node;
+        let crtc = conn.crtc;
+        let output = conn.output.clone();
+
+        let Some(device) = self.backends.get_mut(&node) else {
+            return Err(format!("DRM device for {output_name} missing"));
+        };
+        let Some(surface) = device.surfaces.get_mut(&crtc) else {
+            return Err(format!("DRM surface for {output_name} missing"));
+        };
+
+        if enabled {
+            if surface.global.is_none() {
+                surface.global = Some(output.create_global::<WiliState<UdevData>>(&self.dh));
+            }
+            surface.drm_output.reset_buffers();
+            surface.render_state = RenderState::Idle;
+            conn.enabled = true;
+            info!(output = %output_name, "Enabled DRM output");
+            Ok(Some(output))
+        } else {
+            if let Some(global) = surface.global.take() {
+                self.dh.remove_global::<WiliState<UdevData>>(global);
+            }
+            if let Err(err) = surface.drm_output.clear() {
+                warn!(output = %output_name, %err, "Failed to clear DRM surface while disabling output");
+            }
+            surface.render_state = RenderState::Idle;
+            conn.enabled = false;
+            info!(output = %output_name, "Disabled DRM output");
+            Ok(Some(output))
+        }
+    }
+
+    fn set_output_vrr(&mut self, output_name: &str, enabled: bool) -> Result<(), String> {
+        let Some(conn) = self.connector_outputs.get(output_name) else {
+            return Err(format!("unknown DRM output: {output_name}"));
+        };
+        let node = conn.node;
+        let crtc = conn.crtc;
+        let Some(surface) = self
+            .backends
+            .get_mut(&node)
+            .and_then(|d| d.surfaces.get_mut(&crtc))
+        else {
+            return Err(format!("DRM surface for {output_name} missing"));
+        };
+        surface.drm_output.use_vrr(enabled)?;
+        info!(output = %output_name, vrr = enabled, "Updated DRM VRR_ENABLED property");
+        Ok(())
+    }
+
+    fn apply_pointer_config(&mut self, cfg: &wili_config::Pointer) {
+        for dev in &mut self.pointer_devices {
+            input_devices::configure_input_device(dev, cfg);
+        }
+    }
 }
 
 pub fn run_udev(socket_name: &str, exec_cmd: Option<String>) {
@@ -502,11 +714,13 @@ pub fn run_udev(socket_name: &str, exec_cmd: Option<String>) {
         render_backend,
         session,
         backends: HashMap::new(),
+        connector_outputs: HashMap::new(),
         pointer_image: crate::cursor::Cursor::load(),
         pointer_images: Vec::new(),
         pointer_element: PointerElement::default(),
         debug_flags: DebugFlags::empty(),
         keyboards: Vec::new(),
+        pointer_devices: Vec::new(),
         input_tracker: None,
         dpms_off: false,
     };
@@ -550,7 +764,10 @@ pub fn run_udev(socket_name: &str, exec_cmd: Option<String>) {
         .insert_source(libinput_backend, move |mut event, _, data| {
             let dh = data.backend_data.dh.clone();
             if let InputEvent::DeviceAdded { device } = &mut event {
-                input_devices::configure_input_device(device);
+                input_devices::configure_input_device(device, &data.wm.settings.pointer);
+                if device.has_capability(DeviceCapability::Pointer) {
+                    data.backend_data.pointer_devices.push(device.clone());
+                }
                 if device.has_capability(DeviceCapability::Keyboard) {
                     if let Some(led_state) = data.seat.get_keyboard().map(|keyboard| keyboard.led_state()) {
                         device.led_update(led_state.into());
@@ -558,6 +775,9 @@ pub fn run_udev(socket_name: &str, exec_cmd: Option<String>) {
                     data.backend_data.keyboards.push(device.clone());
                 }
             } else if let InputEvent::DeviceRemoved { ref device } = event {
+                if device.has_capability(DeviceCapability::Pointer) {
+                    data.backend_data.pointer_devices.retain(|item| item != device);
+                }
                 if device.has_capability(DeviceCapability::Keyboard) {
                     data.backend_data.keyboards.retain(|item| item != device);
                 }
@@ -1362,8 +1582,11 @@ impl WiliState<UdevData> {
             })
             .unwrap_or(false);
 
-        let make = String::from("Unknown");
-        let model = String::from("Unknown");
+        let (make, model) = read_connector_edid(drm_device, connector.handle())
+            .and_then(|blob| parse_edid(&blob))
+            .unwrap_or_else(|| (String::from("Unknown"), String::from("Unknown")));
+
+        let prop_vrr_capable = read_connector_vrr_capable(drm_device, connector.handle());
 
         if non_desktop {
             info!("Connector {} is non-desktop, setting up for leasing", output_name);
@@ -1378,26 +1601,77 @@ impl WiliState<UdevData> {
             return;
         }
 
-        let mode_id = connector
-            .modes()
-            .iter()
-            .position(|mode| mode.mode_type().contains(ModeTypeFlags::PREFERRED))
-            .unwrap_or(0);
-
-        let Some(&drm_mode) = connector.modes().get(mode_id).or_else(|| connector.modes().first()) else {
+        let drm_modes: Vec<smithay::reexports::drm::control::Mode> = connector.modes().to_vec();
+        if drm_modes.is_empty() {
             warn!("Connector {} has no available modes", output_name);
             return;
-        };
+        }
+
+        let display_modes: Vec<DisplayMode> = drm_modes
+            .iter()
+            .map(|&m| {
+                let wl = WlMode::from(m);
+                DisplayMode {
+                    width: wl.size.w.max(1) as u32,
+                    height: wl.size.h.max(1) as u32,
+                    refresh_mhz: wl.refresh.max(0) as u32,
+                    preferred: m.mode_type().contains(ModeTypeFlags::PREFERRED),
+                }
+            })
+            .collect();
+
+        let make_model = format_make_model(&make, &model);
+        let saved_cfg = find_saved_output_config(&self.wm.settings.display, &output_name, &make_model).cloned();
+
+        let default_mode = select_default_mode(&display_modes).unwrap_or(display_modes[0]);
+        let chosen_mode = saved_cfg
+            .as_ref()
+            .and_then(|c| c.mode)
+            .and_then(|(w, h, r)| match_mode(&display_modes, w, h, Some(r)))
+            .unwrap_or(default_mode);
+
+        let drm_mode = drm_modes
+            .iter()
+            .copied()
+            .filter(|m| {
+                let (w, h) = m.size();
+                u32::from(w) == chosen_mode.width && u32::from(h) == chosen_mode.height
+            })
+            .min_by_key(|m| (WlMode::from(*m).refresh as u32).abs_diff(chosen_mode.refresh_mhz))
+            .unwrap_or(drm_modes[0]);
         let wl_mode = WlMode::from(drm_mode);
 
+        let preferred_drm_mode = drm_modes
+            .iter()
+            .copied()
+            .find(|m| m.mode_type().contains(ModeTypeFlags::PREFERRED))
+            .unwrap_or(drm_mode);
+
         let (phys_w, phys_h) = connector.size().unwrap_or((0, 0));
+        let chosen_scale = saved_cfg
+            .as_ref()
+            .map(|c| sanitize_scale(c.scale))
+            .unwrap_or_else(|| auto_scale_for_dpi(chosen_mode.width, chosen_mode.height, phys_w, phys_h));
+        let chosen_transform = saved_cfg
+            .as_ref()
+            .and_then(|c| parse_transform(&c.transform))
+            .unwrap_or(Transform::Normal);
+        let chosen_transform_str = transform_to_str(chosen_transform).to_string();
+        let explicit_position = saved_cfg.as_ref().and_then(|c| c.position);
+        let want_primary = saved_cfg.as_ref().is_some_and(|c| c.primary);
+        let start_enabled = saved_cfg
+            .as_ref()
+            .map(|c| c.enabled || self.display_state.enabled_count() == 0)
+            .unwrap_or(true);
+        let want_vrr = saved_cfg.as_ref().is_some_and(|c| c.vrr);
+
         let output = Output::new(
-            output_name,
+            output_name.clone(),
             PhysicalProperties {
                 size: (phys_w as i32, phys_h as i32).into(),
                 subpixel: connector.subpixel().into(),
-                make,
-                model,
+                make: make.clone(),
+                model: model.clone(),
             },
         );
         let global = output.create_global::<WiliState<UdevData>>(&self.display_handle);
@@ -1407,13 +1681,18 @@ impl WiliState<UdevData> {
             .outputs()
             .filter_map(|o| self.space.output_geometry(o))
             .fold(0, |acc, geo| acc + geo.size.w);
-        let position = (x, 0).into();
+        let position = explicit_position.map(Point::from).unwrap_or_else(|| (x, 0).into());
 
-        for &mode in connector.modes() {
+        for &mode in &drm_modes {
             output.add_mode(WlMode::from(mode));
         }
-        output.set_preferred(wl_mode);
-        output.change_current_state(Some(wl_mode), None, None, Some(position));
+        output.set_preferred(WlMode::from(preferred_drm_mode));
+        output.change_current_state(
+            Some(wl_mode),
+            Some(chosen_transform),
+            Some(OutputScale::Fractional(chosen_scale)),
+            Some(position),
+        );
         self.space.map_output(&output, position);
 
         output.user_data().insert_if_missing(|| UdevOutputId {
@@ -1552,12 +1831,34 @@ impl WiliState<UdevData> {
         };
 
         let disable_direct_scanout = std::env::var("WILI_DISABLE_DIRECT_SCANOUT").is_ok();
+        let vrr_capable = prop_vrr_capable || drm_output.vrr_supported(connector.handle());
+        let mut drm_output = drm_output;
+        let vrr_enabled = if want_vrr && vrr_capable {
+            match drm_output.use_vrr(true) {
+                Ok(()) => true,
+                Err(err) => {
+                    warn!(output = %output_name, %err, "Failed to enable VRR at connector setup");
+                    false
+                }
+            }
+        } else {
+            false
+        };
+
+        let mut surface_global = Some(global);
+        if !start_enabled {
+            if let Some(g) = surface_global.take() {
+                self.display_handle.remove_global::<WiliState<UdevData>>(g);
+            }
+            let _ = drm_output.clear();
+            self.space.unmap_output(&output);
+        }
 
         let surface = SurfaceData {
             dh: self.display_handle.clone(),
             device_id: node,
             render_node,
-            global: Some(global),
+            global: surface_global,
             drm_output,
             disable_direct_scanout,
             dmabuf_feedback,
@@ -1568,6 +1869,34 @@ impl WiliState<UdevData> {
         };
 
         device.surfaces.insert(crtc, surface);
+        self.backend_data.connector_outputs.insert(
+            output_name.clone(),
+            ConnectedOutput {
+                node,
+                connector: connector.handle(),
+                crtc,
+                output,
+                drm_modes,
+                enabled: start_enabled,
+            },
+        );
+        self.display_state.upsert(OutputInfo {
+            name: output_name,
+            make,
+            model,
+            physical_mm: (phys_w, phys_h),
+            enabled: start_enabled,
+            primary: want_primary,
+            current: Some(chosen_mode),
+            modes: display_modes,
+            scale: chosen_scale,
+            transform: chosen_transform_str,
+            position: (position.x, position.y),
+            explicit_position,
+            vrr_capable,
+            vrr: vrr_enabled,
+        });
+        self.relayout_outputs();
         self.mark_dirty();
     }
 
@@ -1595,6 +1924,7 @@ impl WiliState<UdevData> {
                 }
             }
 
+            let output_name = format!("{}-{}", connector.interface().as_str(), connector.interface_id());
             let output = self
                 .space
                 .outputs()
@@ -1606,10 +1936,21 @@ impl WiliState<UdevData> {
                 })
                 .cloned();
 
+            let old_geo = output.as_ref().and_then(|o| self.space.output_geometry(o));
+            let name = output.as_ref().map(Output::name).unwrap_or(output_name);
+
             if let Some(output) = output {
-                let name = output.name();
                 self.space.unmap_output(&output);
-                self.handle_output_disconnected(&name);
+            }
+            self.backend_data.connector_outputs.remove(&name);
+            self.display_state.remove(&name);
+            self.handle_output_disconnected(&name);
+            self.relayout_outputs();
+
+            if let Some(old_geo) = old_geo {
+                if let Some(target) = self.primary_output() {
+                    self.wm_relocate_windows_from_output(old_geo, &target);
+                }
             }
         }
 
@@ -1685,7 +2026,7 @@ impl WiliState<UdevData> {
             }
         }
 
-        crate::shell::fixup_positions(&mut self.space, self.pointer.current_location());
+        self.relayout_outputs();
         self.mark_dirty();
     }
 
@@ -1722,7 +2063,7 @@ impl WiliState<UdevData> {
             debug!("Dropped DRM device {}", node);
         }
 
-        crate::shell::fixup_positions(&mut self.space, self.pointer.current_location());
+        self.relayout_outputs();
         self.mark_dirty();
     }
 
@@ -1741,6 +2082,9 @@ impl WiliState<UdevData> {
         let mut to_render = Vec::new();
         for (&node, backend) in self.backend_data.backends.iter_mut() {
             for (&crtc, surface) in backend.surfaces.iter_mut() {
+                if surface.global.is_none() {
+                    continue;
+                }
                 match &mut surface.render_state {
                     RenderState::Idle => {
                         surface.render_state = RenderState::Scheduled;
@@ -2007,7 +2351,7 @@ impl WiliState<UdevData> {
 
         let pointer_location = self.pointer.current_location();
         let output_name = output.name();
-        let capture_paths = self.screenshots.paths_for_output(&output_name);
+        let capture_targets = self.screenshots.targets_for_output(&output_name);
         let pres_time: Duration = frame_target.into();
 
         type SurfaceRenderOutput = (
@@ -2068,7 +2412,7 @@ impl WiliState<UdevData> {
                             &self.dnd_icon,
                             &mut effective_cursor,
                             self.show_window_preview,
-                            &capture_paths,
+                            &capture_targets,
                             pres_time,
                         ),
                         Err(err) => Err(SwapBuffersError::ContextLost(Box::new(err))),
@@ -2092,7 +2436,7 @@ impl WiliState<UdevData> {
                     &self.dnd_icon,
                     &mut effective_cursor,
                     self.show_window_preview,
-                    &capture_paths,
+                    &capture_targets,
                     pres_time,
                 ),
                 _ => return,
@@ -2253,7 +2597,7 @@ fn render_drm_surface<R, A, F>(
     dnd_icon: &Option<DndIcon>,
     cursor_status: &mut CursorImageStatus,
     show_window_preview: bool,
-    capture_paths: &[PathBuf],
+    capture_targets: &[CaptureTarget],
     presentation_time: Duration,
 ) -> Result<(bool, RenderElementStates, Vec<CaptureResult>), SwapBuffersError>
 where
@@ -2366,8 +2710,8 @@ where
             .map_err(Into::<SwapBuffersError>::into)?;
     }
 
-    let shot_results = if !capture_paths.is_empty() {
-        capture_output_to_paths(renderer, output, &elements, clear_color, capture_paths)
+    let shot_results = if !capture_targets.is_empty() {
+        capture_output_to_targets(renderer, output, &elements, clear_color, capture_targets)
     } else {
         Vec::new()
     };
@@ -2394,4 +2738,34 @@ where
     }
 
     Ok((rendered, states, shot_results))
+}
+
+fn read_connector_edid(drm_device: &DrmDevice, conn: connector::Handle) -> Option<Vec<u8>> {
+    let props = drm_device.get_properties(conn).ok()?;
+    let (info, value) = props
+        .into_iter()
+        .filter_map(|(handle, value)| {
+            let info = drm_device.get_property(handle).ok()?;
+            Some((info, value))
+        })
+        .find(|(info, _)| info.name().to_str() == Ok("EDID"))?;
+    let blob = info.value_type().convert_value(value).as_blob()?;
+    drm_device.get_property_blob(blob).ok()
+}
+
+fn read_connector_vrr_capable(drm_device: &DrmDevice, conn: connector::Handle) -> bool {
+    drm_device
+        .get_properties(conn)
+        .ok()
+        .and_then(|props| {
+            let (info, value) = props
+                .into_iter()
+                .filter_map(|(handle, value)| {
+                    let info = drm_device.get_property(handle).ok()?;
+                    Some((info, value))
+                })
+                .find(|(info, _)| info.name().to_str() == Ok("vrr_capable"))?;
+            Some(value != 0 && info.value_type().convert_value(value).as_boolean().unwrap_or(value != 0))
+        })
+        .unwrap_or(false)
 }

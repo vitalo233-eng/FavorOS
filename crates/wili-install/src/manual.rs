@@ -4,6 +4,7 @@
 //! - удаляет ненужные разделы (или очищает диск целиком — новая таблица GPT);
 //! - назначает существующий раздел загрузочным (EFI) и/или диском C:;
 //! - создаёт новые разделы в свободном месте.
+//!
 //! Остальные разделы (например, Windows) не трогаются.
 
 use crate::storage::{format_capacity, partition_path, PhysicalDisk};
@@ -502,11 +503,16 @@ pub struct EspTarget {
 }
 
 /// Применяет ручную разметку. Возвращает раздел для C: (ещё не отформатирован) и загрузочный.
+/// Runs a command with arguments, returning stdout.
+pub type RunFn<'a> = &'a dyn Fn(&str, &[&str]) -> Result<String, String>;
+/// Runs a command feeding `stdin`.
+pub type RunStdinFn<'a> = &'a dyn Fn(&str, &[&str], &str) -> Result<(), String>;
+
 pub fn apply(
     m: &ManualLayout,
     log: &mut dyn FnMut(f32, String),
-    run: &dyn Fn(&str, &[&str]) -> Result<String, String>,
-    run_stdin: &dyn Fn(&str, &[&str], &str) -> Result<(), String>,
+    run: RunFn,
+    run_stdin: RunStdinFn,
     zero_head: &dyn Fn(&str),
 ) -> Result<(String, EspTarget), String> {
     m.validate()?;
