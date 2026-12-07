@@ -1,4 +1,8 @@
-use std::{borrow::Cow, time::Duration};
+use std::{
+    borrow::Cow,
+    sync::atomic::{AtomicU64, Ordering},
+    time::Duration,
+};
 
 use smithay::{
     backend::renderer::{
@@ -24,7 +28,12 @@ use smithay::{
     },
     render_elements,
     utils::{user_data::UserDataMap, IsAlive, Logical, Physical, Point, Rectangle, Scale, Serial},
-    wayland::{compositor::SurfaceData as WlSurfaceData, dmabuf::DmabufFeedback, seat::WaylandFocus},
+    wayland::{
+        compositor::{with_states, SurfaceData as WlSurfaceData},
+        dmabuf::DmabufFeedback,
+        seat::WaylandFocus,
+        shell::xdg::XdgToplevelSurfaceData,
+    },
 };
 
 use super::ssd::HEADER_BAR_HEIGHT;
@@ -41,7 +50,7 @@ impl WindowElement {
     ) -> Option<(PointerFocusTarget, Point<i32, Logical>)> {
         let state = self.decoration_state();
         if state.is_ssd && location.y < HEADER_BAR_HEIGHT as f64 {
-            return Some((PointerFocusTarget::SSD(SSD(self.clone())), Point::default()));
+            return Some((PointerFocusTarget::Ssd(Ssd(self.clone())), Point::default()));
         }
         let offset = if state.is_ssd {
             Point::from((0, HEADER_BAR_HEIGHT))
@@ -116,6 +125,42 @@ impl WindowElement {
     pub fn user_data(&self) -> &UserDataMap {
         self.0.user_data()
     }
+
+    pub fn id(&self) -> u64 {
+        struct WindowId(u64);
+        static NEXT_WINDOW_ID: AtomicU64 = AtomicU64::new(1);
+
+        self.user_data()
+            .insert_if_missing(|| WindowId(NEXT_WINDOW_ID.fetch_add(1, Ordering::Relaxed)));
+        self.user_data()
+            .get::<WindowId>()
+            .map(|id| id.0)
+            .unwrap_or(0)
+    }
+
+    pub fn app_id_and_title(&self) -> (String, String) {
+        self.wl_surface()
+            .map(|surface| {
+                with_states(&surface, |states| {
+                    states
+                        .data_map
+                        .get::<XdgToplevelSurfaceData>()
+                        .and_then(|data| data.lock().ok())
+                        .map(|data| {
+                            (
+                                data.app_id.clone().unwrap_or_default(),
+                                data.title.clone().unwrap_or_default(),
+                            )
+                        })
+                        .unwrap_or_default()
+                })
+            })
+            .unwrap_or_default()
+    }
+
+    pub fn workspace(&self) -> u32 {
+        self.decoration_state().workspace
+    }
 }
 
 impl IsAlive for WindowElement {
@@ -126,23 +171,23 @@ impl IsAlive for WindowElement {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct SSD(WindowElement);
+pub struct Ssd(WindowElement);
 
-impl IsAlive for SSD {
+impl IsAlive for Ssd {
     #[inline]
     fn alive(&self) -> bool {
         self.0.alive()
     }
 }
 
-impl WaylandFocus for SSD {
+impl WaylandFocus for Ssd {
     #[inline]
     fn wl_surface(&self) -> Option<Cow<'_, WlSurface>> {
         self.0.wl_surface()
     }
 }
 
-impl<BackendData: Backend> PointerTarget<WiliState<BackendData>> for SSD {
+impl<BackendData: Backend> PointerTarget<WiliState<BackendData>> for Ssd {
     fn enter(
         &self,
         _seat: &Seat<WiliState<BackendData>>,
@@ -265,7 +310,7 @@ impl<BackendData: Backend> PointerTarget<WiliState<BackendData>> for SSD {
     }
 }
 
-impl<BackendData: Backend> TouchTarget<WiliState<BackendData>> for SSD {
+impl<BackendData: Backend> TouchTarget<WiliState<BackendData>> for Ssd {
     fn down(
         &self,
         seat: &Seat<WiliState<BackendData>>,

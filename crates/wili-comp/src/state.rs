@@ -1,6 +1,7 @@
 use std::{
     collections::HashMap,
     os::unix::io::OwnedFd,
+    process::Child,
     sync::{atomic::AtomicBool, Arc},
     time::Duration,
 };
@@ -103,6 +104,8 @@ use crate::{
     background::BackgroundGradient,
     focus::{KeyboardFocusTarget, PointerFocusTarget},
     frame_stats::{BackendKind, FrameStats},
+    ipc::{self, IpcState},
+    screenshot::{CaptureResult, ScreenshotQueue},
     shell::WindowElement,
 };
 
@@ -126,6 +129,9 @@ pub struct WiliState<BackendData: Backend + 'static> {
     pub handle: LoopHandle<'static, WiliState<BackendData>>,
     pub background: BackgroundGradient,
     pub frame_stats: FrameStats,
+    pub ipc: IpcState,
+    pub screenshots: ScreenshotQueue,
+    spawned_children: Vec<Child>,
     dirty: bool,
 
     // Desktop state
@@ -595,6 +601,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             .expect("Failed to initialize XKB keyboard");
 
         let keyboard_shortcuts_inhibit_state = KeyboardShortcutsInhibitState::new::<Self>(&dh);
+        let ipc = IpcState::start(&handle);
 
         WiliState {
             backend_data,
@@ -604,6 +611,9 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             handle,
             background: BackgroundGradient::new(),
             frame_stats: FrameStats::new(backend_kind),
+            ipc,
+            screenshots: ScreenshotQueue::default(),
+            spawned_children: Vec::new(),
             dirty: true,
             space: Space::default(),
             popups: PopupManager::default(),
@@ -643,6 +653,33 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
     pub fn take_dirty(&mut self) -> bool {
         std::mem::replace(&mut self.dirty, false)
+    }
+
+    pub fn track_child(&mut self, child: Child) {
+        self.spawned_children.push(child);
+    }
+
+    pub fn reap_children(&mut self) {
+        self.spawned_children
+            .retain_mut(|child| matches!(child.try_wait(), Ok(None)));
+    }
+
+    pub fn complete_screenshot_output(
+        &mut self,
+        output_name: &str,
+        results: &[CaptureResult],
+    ) {
+        let completed = self.screenshots.record_output_results(output_name, results);
+        for (client_id, response) in completed {
+            ipc::send_response(self, client_id, &response);
+        }
+    }
+
+    pub fn handle_output_disconnected(&mut self, output_name: &str) {
+        let completed = self.screenshots.remove_output(output_name);
+        for (client_id, response) in completed {
+            ipc::send_response(self, client_id, &response);
+        }
     }
 
     pub fn record_frame(&mut self, render_time: Duration) {

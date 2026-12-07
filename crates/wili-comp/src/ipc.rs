@@ -1,0 +1,760 @@
+use std::{
+    collections::{HashMap, VecDeque},
+    io::{self, Read, Write},
+    os::unix::net::{UnixListener, UnixStream},
+    path::PathBuf,
+    process::{Command, Stdio},
+};
+
+use smithay::{
+    desktop::space::SpaceElement,
+    output::Mode as OutputMode,
+    reexports::calloop::{
+        generic::Generic, Interest, LoopHandle, Mode as TriggerMode, PostAction, Readiness,
+        RegistrationToken,
+    },
+};
+use tracing::{debug, info, warn};
+
+use crate::{
+    state::{Backend, WiliState},
+    supervisor::split_command,
+};
+
+const MAX_READ_BUFFER_BYTES: usize = 64 * 1024;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum IpcCommand {
+    Screenshot(PathBuf),
+    Stats,
+    Outputs,
+    Windows,
+    Exec(String),
+}
+
+/// Resolve the control socket path: `$XDG_RUNTIME_DIR/wili-comp.sock` or `/run/wili-comp.sock`.
+pub fn default_socket_path() -> PathBuf {
+    if let Ok(dir) = std::env::var("XDG_RUNTIME_DIR") {
+        if !dir.trim().is_empty() {
+            return PathBuf::from(dir).join("wili-comp.sock");
+        }
+    }
+    PathBuf::from("/run/wili-comp.sock")
+}
+
+/// Parse one line of the text IPC protocol into a typed command.
+pub fn parse_command(line: &str) -> Result<IpcCommand, String> {
+    let trimmed = line.trim();
+    if trimmed.is_empty() {
+        return Err("empty command".to_string());
+    }
+
+    let (cmd, rest) = match trimmed.find(char::is_whitespace) {
+        Some(idx) => (&trimmed[..idx], trimmed[idx..].trim()),
+        None => (trimmed, ""),
+    };
+
+    match cmd {
+        "screenshot" => {
+            if rest.is_empty() {
+                Err("usage: screenshot <path.png>".to_string())
+            } else {
+                Ok(IpcCommand::Screenshot(PathBuf::from(rest)))
+            }
+        }
+        "stats" => {
+            if rest.is_empty() {
+                Ok(IpcCommand::Stats)
+            } else {
+                Err("stats takes no arguments".to_string())
+            }
+        }
+        "outputs" => {
+            if rest.is_empty() {
+                Ok(IpcCommand::Outputs)
+            } else {
+                Err("outputs takes no arguments".to_string())
+            }
+        }
+        "windows" => {
+            if rest.is_empty() {
+                Ok(IpcCommand::Windows)
+            } else {
+                Err("windows takes no arguments".to_string())
+            }
+        }
+        "exec" => {
+            if rest.is_empty() {
+                Err("usage: exec <command>".to_string())
+            } else {
+                Ok(IpcCommand::Exec(rest.to_string()))
+            }
+        }
+        other => Err(format!("unknown command: {other}")),
+    }
+}
+
+#[derive(Debug)]
+struct IpcClient {
+    stream: UnixStream,
+    read_buf: Vec<u8>,
+    write_buf: VecDeque<u8>,
+    read_eof: bool,
+    write_interest: bool,
+    token: Option<RegistrationToken>,
+}
+
+impl IpcClient {
+    fn queue_response(&mut self, response: &str) {
+        self.write_buf.extend(response.as_bytes());
+        self.write_buf.push_back(b'\n');
+    }
+
+    fn try_flush(&mut self) -> io::Result<()> {
+        while !self.write_buf.is_empty() {
+            let (front, _) = self.write_buf.as_slices();
+            if front.is_empty() {
+                self.write_buf.make_contiguous();
+                continue;
+            }
+            match self.stream.write(front) {
+                Ok(0) => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::WriteZero,
+                        "IPC socket closed during write",
+                    ));
+                }
+                Ok(n) => {
+                    self.write_buf.drain(..n);
+                }
+                Err(err) if err.kind() == io::ErrorKind::WouldBlock => break,
+                Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
+                Err(err) => return Err(err),
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Non-blocking Unix socket IPC state embedded into `WiliState`.
+#[derive(Debug)]
+pub struct IpcState {
+    socket_path: Option<PathBuf>,
+    next_client_id: u64,
+    clients: HashMap<u64, IpcClient>,
+}
+
+impl Drop for IpcState {
+    fn drop(&mut self) {
+        if let Some(path) = self.socket_path.take() {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
+impl IpcState {
+    /// Bind the control Unix socket and register it with calloop.
+    pub fn start<BackendData: Backend + 'static>(
+        handle: &LoopHandle<'static, WiliState<BackendData>>,
+    ) -> Self {
+        let path = default_socket_path();
+        if path.exists() {
+            let _ = std::fs::remove_file(&path);
+        }
+
+        let listener = match UnixListener::bind(&path) {
+            Ok(listener) => listener,
+            Err(err) => {
+                warn!(path = %path.display(), "Failed to bind IPC socket: {err}");
+                return Self {
+                    socket_path: None,
+                    next_client_id: 1,
+                    clients: HashMap::new(),
+                };
+            }
+        };
+
+        if let Err(err) = listener.set_nonblocking(true) {
+            warn!(path = %path.display(), "Failed to set IPC socket non-blocking: {err}");
+            let _ = std::fs::remove_file(&path);
+            return Self {
+                socket_path: None,
+                next_client_id: 1,
+                clients: HashMap::new(),
+            };
+        }
+
+        let insert_res = handle.insert_source(
+            Generic::new(listener, Interest::READ, TriggerMode::Level),
+            |_, listener, state: &mut WiliState<BackendData>| {
+                loop {
+                    match listener.accept() {
+                        Ok((stream, _)) => accept_client(state, stream),
+                        Err(err) if err.kind() == io::ErrorKind::WouldBlock => break,
+                        Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
+                        Err(err) => {
+                            warn!("IPC accept error: {err}");
+                            break;
+                        }
+                    }
+                }
+                Ok(PostAction::Continue)
+            },
+        );
+
+        match insert_res {
+            Ok(_) => {
+                info!(path = %path.display(), "Listening on control IPC socket");
+                Self {
+                    socket_path: Some(path),
+                    next_client_id: 1,
+                    clients: HashMap::new(),
+                }
+            }
+            Err(err) => {
+                warn!("Failed to register IPC listener in calloop: {err}");
+                let _ = std::fs::remove_file(&path);
+                Self {
+                    socket_path: None,
+                    next_client_id: 1,
+                    clients: HashMap::new(),
+                }
+            }
+        }
+    }
+
+    fn alloc_client_id(&mut self) -> u64 {
+        let id = self.next_client_id;
+        self.next_client_id = self.next_client_id.wrapping_add(1).max(1);
+        id
+    }
+}
+
+fn accept_client<BackendData: Backend + 'static>(state: &mut WiliState<BackendData>, stream: UnixStream) {
+    if let Err(err) = stream.set_nonblocking(true) {
+        warn!("Failed to set IPC client non-blocking: {err}");
+        return;
+    }
+
+    let source_stream = match stream.try_clone() {
+        Ok(cloned) => cloned,
+        Err(err) => {
+            warn!("Failed to clone IPC client stream: {err}");
+            return;
+        }
+    };
+
+    let client_id = state.ipc.alloc_client_id();
+    let token = match register_client_source(&state.handle, client_id, source_stream, Interest::READ) {
+        Ok(token) => token,
+        Err(err) => {
+            warn!("Failed to register IPC client source: {err}");
+            return;
+        }
+    };
+
+    state.ipc.clients.insert(
+        client_id,
+        IpcClient {
+            stream,
+            read_buf: Vec::new(),
+            write_buf: VecDeque::new(),
+            read_eof: false,
+            write_interest: false,
+            token: Some(token),
+        },
+    );
+    debug!(client_id, "Accepted IPC client");
+}
+
+fn register_client_source<BackendData: Backend + 'static>(
+    handle: &LoopHandle<'static, WiliState<BackendData>>,
+    client_id: u64,
+    stream: UnixStream,
+    interest: Interest,
+) -> Result<RegistrationToken, smithay::reexports::calloop::InsertError<Generic<UnixStream>>> {
+    handle.insert_source(
+        Generic::new(stream, interest, TriggerMode::Level),
+        move |readiness, _, state: &mut WiliState<BackendData>| {
+            Ok(handle_client_event(state, client_id, readiness))
+        },
+    )
+}
+
+fn handle_client_event<BackendData: Backend + 'static>(
+    state: &mut WiliState<BackendData>,
+    client_id: u64,
+    readiness: Readiness,
+) -> PostAction {
+    let mut lines = Vec::new();
+    let mut fatal_error = false;
+    let mut overflow = false;
+
+    if readiness.readable {
+        if let Some(client) = state.ipc.clients.get_mut(&client_id) {
+            let mut chunk = [0u8; 4096];
+            loop {
+                match client.stream.read(&mut chunk) {
+                    Ok(0) => {
+                        client.read_eof = true;
+                        break;
+                    }
+                    Ok(n) => {
+                        if client.read_buf.len() + n > MAX_READ_BUFFER_BYTES {
+                            overflow = true;
+                            client.read_buf.clear();
+                            client.read_eof = true;
+                            break;
+                        }
+                        client.read_buf.extend_from_slice(&chunk[..n]);
+                    }
+                    Err(err) if err.kind() == io::ErrorKind::WouldBlock => break,
+                    Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
+                    Err(err) => {
+                        debug!(client_id, "IPC client read error: {err}");
+                        fatal_error = true;
+                        break;
+                    }
+                }
+            }
+
+            while let Some(pos) = client.read_buf.iter().position(|&b| b == b'\n') {
+                let raw: Vec<u8> = client.read_buf.drain(..=pos).collect();
+                lines.push(raw);
+            }
+            if client.read_eof && !client.read_buf.is_empty() && !overflow {
+                lines.push(std::mem::take(&mut client.read_buf));
+            }
+        } else {
+            return PostAction::Remove;
+        }
+    }
+
+    if overflow {
+        if let Some(client) = state.ipc.clients.get_mut(&client_id) {
+            client.queue_response("err command too long");
+        }
+    }
+
+    for raw_line in lines {
+        let response = match String::from_utf8(raw_line) {
+            Ok(line) => dispatch_line(state, client_id, &line),
+            Err(_) => Some("err invalid utf-8".to_string()),
+        };
+        if let Some(resp) = response {
+            if let Some(client) = state.ipc.clients.get_mut(&client_id) {
+                client.queue_response(&resp);
+            }
+        }
+    }
+
+    let has_pending_shot = state.screenshots.has_pending_for_client(client_id);
+
+    if !fatal_error {
+        if let Some(client) = state.ipc.clients.get_mut(&client_id) {
+            if let Err(err) = client.try_flush() {
+                debug!(client_id, "IPC client write error: {err}");
+                fatal_error = true;
+            }
+        }
+    }
+
+    if fatal_error {
+        state.ipc.clients.remove(&client_id);
+        state.screenshots.cancel_client(client_id);
+        return PostAction::Remove;
+    }
+
+    let Some(client) = state.ipc.clients.get(&client_id) else {
+        return PostAction::Remove;
+    };
+
+    let write_pending = !client.write_buf.is_empty();
+    let read_eof = client.read_eof;
+    let write_interest = client.write_interest;
+
+    if read_eof && !write_pending && !has_pending_shot {
+        state.ipc.clients.remove(&client_id);
+        return PostAction::Remove;
+    }
+
+    if read_eof && !write_pending && has_pending_shot {
+        // Avoid level-triggered EOF wakeups while waiting for an async screenshot.
+        if let Some(client) = state.ipc.clients.get_mut(&client_id) {
+            client.token = None;
+            client.write_interest = false;
+        }
+        return PostAction::Remove;
+    }
+
+    let desired_interest = match (read_eof, write_pending) {
+        (false, false) => Interest::READ,
+        (false, true) => Interest::BOTH,
+        (true, true) => Interest::WRITE,
+        (true, false) => unreachable!(),
+    };
+    let desired_write = write_pending;
+
+    if desired_write != write_interest || (read_eof && write_pending) {
+        let cloned = match client.stream.try_clone() {
+            Ok(s) => s,
+            Err(err) => {
+                warn!(client_id, "Failed to clone IPC stream for interest update: {err}");
+                state.ipc.clients.remove(&client_id);
+                state.screenshots.cancel_client(client_id);
+                return PostAction::Remove;
+            }
+        };
+        match register_client_source(&state.handle, client_id, cloned, desired_interest) {
+            Ok(new_token) => {
+                if let Some(client) = state.ipc.clients.get_mut(&client_id) {
+                    client.token = Some(new_token);
+                    client.write_interest = desired_write;
+                }
+                return PostAction::Remove;
+            }
+            Err(err) => {
+                warn!(client_id, "Failed to re-register IPC client source: {err}");
+                state.ipc.clients.remove(&client_id);
+                state.screenshots.cancel_client(client_id);
+                return PostAction::Remove;
+            }
+        }
+    }
+
+    PostAction::Continue
+}
+
+/// Queue and flush an asynchronous IPC response (e.g. after screenshot capture completes).
+pub fn send_response<BackendData: Backend + 'static>(
+    state: &mut WiliState<BackendData>,
+    client_id: u64,
+    response: &str,
+) {
+    let flush_result = {
+        let Some(client) = state.ipc.clients.get_mut(&client_id) else {
+            return;
+        };
+        client.queue_response(response);
+        client.try_flush()
+    };
+
+    if let Err(err) = flush_result {
+        debug!(client_id, "Failed to flush async IPC response: {err}");
+        if let Some(client) = state.ipc.clients.remove(&client_id) {
+            if let Some(token) = client.token {
+                state.handle.remove(token);
+            }
+        }
+        state.screenshots.cancel_client(client_id);
+        return;
+    }
+
+    let has_pending_shot = state.screenshots.has_pending_for_client(client_id);
+    let Some(client) = state.ipc.clients.get(&client_id) else {
+        return;
+    };
+    let write_pending = !client.write_buf.is_empty();
+    let read_eof = client.read_eof;
+    let write_interest = client.write_interest;
+
+    if read_eof && !write_pending && !has_pending_shot {
+        if let Some(client) = state.ipc.clients.remove(&client_id) {
+            if let Some(token) = client.token {
+                state.handle.remove(token);
+            }
+        }
+        return;
+    }
+
+    if write_pending && (!write_interest || client.token.is_none()) {
+        let interest = if read_eof {
+            Interest::WRITE
+        } else {
+            Interest::BOTH
+        };
+        let cloned = match client.stream.try_clone() {
+            Ok(s) => s,
+            Err(err) => {
+                warn!(client_id, "Failed to clone IPC stream for async write: {err}");
+                if let Some(client) = state.ipc.clients.remove(&client_id) {
+                    if let Some(token) = client.token {
+                        state.handle.remove(token);
+                    }
+                }
+                return;
+            }
+        };
+        let old_token = state.ipc.clients.get_mut(&client_id).and_then(|c| c.token.take());
+        if let Some(old_token) = old_token {
+            state.handle.remove(old_token);
+        }
+        match register_client_source(&state.handle, client_id, cloned, interest) {
+            Ok(new_token) => {
+                if let Some(client) = state.ipc.clients.get_mut(&client_id) {
+                    client.token = Some(new_token);
+                    client.write_interest = true;
+                }
+            }
+            Err(err) => {
+                warn!(client_id, "Failed to register IPC write interest: {err}");
+                state.ipc.clients.remove(&client_id);
+            }
+        }
+    }
+}
+
+fn dispatch_line<BackendData: Backend + 'static>(
+    state: &mut WiliState<BackendData>,
+    client_id: u64,
+    line: &str,
+) -> Option<String> {
+    let cmd = match parse_command(line) {
+        Ok(cmd) => cmd,
+        Err(err) => return Some(format!("err {err}")),
+    };
+
+    match cmd {
+        IpcCommand::Screenshot(path) => {
+            let output_names: Vec<String> = state.space.outputs().map(|o| o.name()).collect();
+            match state.screenshots.enqueue(client_id, path, &output_names) {
+                Ok(()) => {
+                    state.mark_dirty();
+                    None
+                }
+                Err(err) => Some(format!("err {err}")),
+            }
+        }
+        IpcCommand::Stats => Some(format_stats(state)),
+        IpcCommand::Outputs => Some(format_outputs(state)),
+        IpcCommand::Windows => Some(format_windows(state)),
+        IpcCommand::Exec(cmd_line) => Some(handle_exec(state, &cmd_line)),
+    }
+}
+
+fn format_stats<BackendData: Backend>(state: &mut WiliState<BackendData>) -> String {
+    let snap = state.frame_stats.snapshot();
+    let outputs = state
+        .space
+        .outputs()
+        .map(|output| {
+            let mode = output
+                .current_mode()
+                .map(format_mode)
+                .unwrap_or_else(|| "0x0@0".to_string());
+            format!("{}:{mode}", output.name())
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    let windows = state.space.elements().count();
+    let rss_kb = read_process_rss_kb();
+
+    format!(
+        "ok frames={} avg_ms={:.2} max_ms={:.2} backend={} outputs={} windows={} rss_kb={}",
+        snap.frames,
+        snap.avg_ms,
+        snap.max_ms,
+        snap.backend.as_str(),
+        outputs,
+        windows,
+        rss_kb
+    )
+}
+
+fn format_outputs<BackendData: Backend>(state: &WiliState<BackendData>) -> String {
+    let entries = state
+        .space
+        .outputs()
+        .map(|output| {
+            let current = output
+                .current_mode()
+                .map(format_mode)
+                .unwrap_or_else(|| "none".to_string());
+            let preferred = output
+                .preferred_mode()
+                .map(format_mode)
+                .unwrap_or_else(|| "none".to_string());
+            let modes = output
+                .modes()
+                .into_iter()
+                .map(format_mode)
+                .collect::<Vec<_>>()
+                .join(",");
+            format!(
+                "{} current={} preferred={} modes={}",
+                output.name(),
+                current,
+                preferred,
+                modes
+            )
+        })
+        .collect::<Vec<_>>();
+
+    if entries.is_empty() {
+        "ok".to_string()
+    } else {
+        format!("ok {}", entries.join("; "))
+    }
+}
+
+fn format_windows<BackendData: Backend>(state: &WiliState<BackendData>) -> String {
+    let entries = state
+        .space
+        .elements()
+        .map(|window| {
+            let id = window.id();
+            let (app_id, title) = window.app_id_and_title();
+            let workspace = window.workspace();
+            let geo = state
+                .space
+                .element_geometry(window)
+                .unwrap_or_else(|| window.geometry());
+            format!(
+                "id={} app_id={} title={} workspace={} geo={},{},{}x{}",
+                id,
+                escape_quoted(&app_id),
+                escape_quoted(&title),
+                workspace,
+                geo.loc.x,
+                geo.loc.y,
+                geo.size.w,
+                geo.size.h
+            )
+        })
+        .collect::<Vec<_>>();
+
+    if entries.is_empty() {
+        "ok".to_string()
+    } else {
+        format!("ok {}", entries.join("; "))
+    }
+}
+
+fn handle_exec<BackendData: Backend>(state: &mut WiliState<BackendData>, cmd_line: &str) -> String {
+    let Some((program, args)) = split_command(cmd_line) else {
+        return "err empty command".to_string();
+    };
+
+    match Command::new(&program)
+        .args(&args)
+        .env("WAYLAND_DISPLAY", &state.socket_name)
+        .env("XDG_SESSION_TYPE", "wayland")
+        .stdin(Stdio::null())
+        .spawn()
+    {
+        Ok(child) => {
+            let pid = child.id();
+            info!(cmd = %cmd_line, pid, wayland_display = %state.socket_name, "Spawned client via IPC exec");
+            state.track_child(child);
+            format!("ok pid={pid}")
+        }
+        Err(err) => format!("err failed to execute {program}: {err}"),
+    }
+}
+
+pub fn format_mode(mode: OutputMode) -> String {
+    let hz = ((mode.refresh as f64) / 1000.0).round() as i32;
+    format!("{}x{}@{}", mode.size.w, mode.size.h, hz)
+}
+
+pub fn escape_quoted(value: &str) -> String {
+    let mut out = String::with_capacity(value.len() + 2);
+    out.push('"');
+    for ch in value.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn read_process_rss_kb() -> u64 {
+    let Ok(status) = std::fs::read_to_string("/proc/self/status") else {
+        return 0;
+    };
+    parse_vm_rss_kb(&status).unwrap_or(0)
+}
+
+fn parse_vm_rss_kb(proc_status: &str) -> Option<u64> {
+    for line in proc_status.lines() {
+        if let Some(rest) = line.strip_prefix("VmRSS:") {
+            let value = rest.split_whitespace().next()?;
+            return value.parse::<u64>().ok();
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_valid_commands() {
+        assert_eq!(
+            parse_command("screenshot /tmp/a.png\n"),
+            Ok(IpcCommand::Screenshot(PathBuf::from("/tmp/a.png")))
+        );
+        assert_eq!(
+            parse_command("  screenshot   /tmp/my shot.png \r\n"),
+            Ok(IpcCommand::Screenshot(PathBuf::from("/tmp/my shot.png")))
+        );
+        assert_eq!(parse_command("stats"), Ok(IpcCommand::Stats));
+        assert_eq!(parse_command("stats\n"), Ok(IpcCommand::Stats));
+        assert_eq!(parse_command("outputs"), Ok(IpcCommand::Outputs));
+        assert_eq!(parse_command("windows"), Ok(IpcCommand::Windows));
+        assert_eq!(
+            parse_command("exec foot --title \"WiLi Term\""),
+            Ok(IpcCommand::Exec("foot --title \"WiLi Term\"".to_string()))
+        );
+    }
+
+    #[test]
+    fn parse_invalid_commands() {
+        assert!(parse_command("").is_err());
+        assert!(parse_command("   \r\n").is_err());
+        assert!(parse_command("screenshot").is_err());
+        assert!(parse_command("screenshot   ").is_err());
+        assert!(parse_command("stats extra").is_err());
+        assert!(parse_command("outputs extra").is_err());
+        assert!(parse_command("windows extra").is_err());
+        assert!(parse_command("exec").is_err());
+        assert!(parse_command("exec   ").is_err());
+        assert!(parse_command("unknown_cmd").is_err());
+    }
+
+    #[test]
+    fn format_mode_rounds_millihertz() {
+        let m60 = OutputMode {
+            size: (1920, 1200).into(),
+            refresh: 60_000,
+        };
+        let m5994 = OutputMode {
+            size: (1920, 1080).into(),
+            refresh: 59_940,
+        };
+        assert_eq!(format_mode(m60), "1920x1200@60");
+        assert_eq!(format_mode(m5994), "1920x1080@60");
+    }
+
+    #[test]
+    fn escape_quoted_sanitizes_control_and_quotes() {
+        assert_eq!(escape_quoted("plain"), "\"plain\"");
+        assert_eq!(
+            escape_quoted("a \"quote\"\\path\nline2"),
+            "\"a \\\"quote\\\"\\\\path\\nline2\""
+        );
+    }
+
+    #[test]
+    fn parse_vm_rss_extracts_kilobytes() {
+        let sample = "Name:\twili-comp\nVmPeak:\t200000 kB\nVmRSS:\t  48216 kB\nThreads:\t2\n";
+        assert_eq!(parse_vm_rss_kb(sample), Some(48_216));
+        assert_eq!(parse_vm_rss_kb("Name:\tfoo\n"), None);
+    }
+}

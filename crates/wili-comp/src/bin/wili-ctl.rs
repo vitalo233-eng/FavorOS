@@ -1,0 +1,174 @@
+use std::{
+    io::{BufRead, BufReader, Write},
+    os::unix::net::UnixStream,
+    path::PathBuf,
+    process::ExitCode,
+    time::Duration,
+};
+
+const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
+const READ_TIMEOUT: Duration = Duration::from_secs(30);
+
+fn socket_path() -> PathBuf {
+    if let Ok(dir) = std::env::var("XDG_RUNTIME_DIR") {
+        if !dir.trim().is_empty() {
+            return PathBuf::from(dir).join("wili-comp.sock");
+        }
+    }
+    PathBuf::from("/run/wili-comp.sock")
+}
+
+fn quote_exec_arg(arg: &str) -> String {
+    if !arg.is_empty()
+        && !arg
+            .chars()
+            .any(|c| c.is_whitespace() || c == '"' || c == '\'' || c == '\\')
+    {
+        return arg.to_string();
+    }
+
+    let mut quoted = String::with_capacity(arg.len() + 2);
+    quoted.push('"');
+    for ch in arg.chars() {
+        if ch == '\\' || ch == '"' {
+            quoted.push('\\');
+        }
+        quoted.push(ch);
+    }
+    quoted.push('"');
+    quoted
+}
+
+fn build_command_line(args: &[String]) -> Option<String> {
+    if args.is_empty() {
+        return None;
+    }
+    if args.len() == 1 {
+        let line = args[0].trim();
+        return (!line.is_empty()).then(|| line.to_string());
+    }
+
+    if args[0] == "exec" {
+        let mut parts = Vec::with_capacity(args.len());
+        parts.push(args[0].clone());
+        for arg in &args[1..] {
+            parts.push(quote_exec_arg(arg));
+        }
+        Some(parts.join(" "))
+    } else {
+        Some(args.join(" "))
+    }
+}
+
+fn is_ok_response(response: &str) -> bool {
+    response == "ok" || response.starts_with("ok ")
+}
+
+fn print_usage() {
+    println!("USAGE: wili-ctl <COMMAND> [ARGS...]");
+    println!();
+    println!("COMMANDS:");
+    println!("    screenshot <path.png>    Save next rendered frame of each output");
+    println!("    stats                    Show frame stats, outputs, windows, and RSS");
+    println!("    outputs                  List outputs and available modes");
+    println!("    windows                  List windows with id, app_id, title, workspace, geometry");
+    println!("    exec <command...>        Launch a program in the compositor environment");
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.is_empty() {
+        print_usage();
+        return ExitCode::from(2);
+    }
+    if args.len() == 1 && (args[0] == "-h" || args[0] == "--help") {
+        print_usage();
+        return ExitCode::SUCCESS;
+    }
+
+    let Some(command_line) = build_command_line(&args) else {
+        eprintln!("err empty command");
+        return ExitCode::from(1);
+    };
+
+    let path = socket_path();
+    let mut stream = match UnixStream::connect(&path) {
+        Ok(stream) => stream,
+        Err(err) => {
+            eprintln!("err failed to connect to {}: {err}", path.display());
+            return ExitCode::from(1);
+        }
+    };
+
+    let _ = stream.set_write_timeout(Some(WRITE_TIMEOUT));
+    let _ = stream.set_read_timeout(Some(READ_TIMEOUT));
+
+    if let Err(err) = writeln!(stream, "{command_line}") {
+        eprintln!("err failed to write command: {err}");
+        return ExitCode::from(1);
+    }
+    if let Err(err) = stream.flush() {
+        eprintln!("err failed to flush command: {err}");
+        return ExitCode::from(1);
+    }
+
+    let mut reader = BufReader::new(stream);
+    let mut response = String::new();
+    match reader.read_line(&mut response) {
+        Ok(0) => {
+            eprintln!("err empty response from compositor");
+            return ExitCode::from(1);
+        }
+        Ok(_) => {}
+        Err(err) => {
+            eprintln!("err failed to read response: {err}");
+            return ExitCode::from(1);
+        }
+    }
+
+    let trimmed = response.trim_end_matches(&['\r', '\n'][..]);
+    println!("{trimmed}");
+
+    if is_ok_response(trimmed) {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn command_line_preserves_exec_quotes() {
+        let args = vec![
+            "exec".to_string(),
+            "sh".to_string(),
+            "-c".to_string(),
+            "echo hello world".to_string(),
+        ];
+        assert_eq!(
+            build_command_line(&args),
+            Some("exec sh -c \"echo hello world\"".to_string())
+        );
+    }
+
+    #[test]
+    fn command_line_joins_screenshot_path() {
+        let args = vec!["screenshot".to_string(), "/tmp/a.png".to_string()];
+        assert_eq!(
+            build_command_line(&args),
+            Some("screenshot /tmp/a.png".to_string())
+        );
+    }
+
+    #[test]
+    fn response_status_check() {
+        assert!(is_ok_response("ok"));
+        assert!(is_ok_response("ok /tmp/a.png"));
+        assert!(!is_ok_response("err no outputs"));
+        assert!(!is_ok_response("okay"));
+        assert!(!is_ok_response(""));
+    }
+}

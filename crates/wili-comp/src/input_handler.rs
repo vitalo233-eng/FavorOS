@@ -691,13 +691,13 @@ impl WiliState<UdevData> {
                     self.seat.add_touch();
                 }
             }
-            InputEvent::DeviceRemoved { device } => {
-                if device.has_capability(DeviceCapability::TabletTool) {
-                    let tablet_seat = self.seat.tablet_seat();
-                    tablet_seat.remove_tablet(&TabletDescriptor::from(&device));
-                    if tablet_seat.count_tablets() == 0 {
-                        tablet_seat.clear_tools();
-                    }
+            InputEvent::DeviceRemoved { device }
+                if device.has_capability(DeviceCapability::TabletTool) =>
+            {
+                let tablet_seat = self.seat.tablet_seat();
+                tablet_seat.remove_tablet(&TabletDescriptor::from(&device));
+                if tablet_seat.count_tablets() == 0 {
+                    tablet_seat.clear_tools();
                 }
             }
             _ => {}

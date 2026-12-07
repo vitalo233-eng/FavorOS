@@ -87,7 +87,7 @@ fn sleep_interruptible(duration: Duration, running: &AtomicBool) {
 }
 
 /// Splits a command string into program and arguments, handling simple single/double quotes.
-fn split_command(input: &str) -> Option<(String, Vec<String>)> {
+pub fn split_command(input: &str) -> Option<(String, Vec<String>)> {
     let mut tokens = Vec::new();
     let mut current = String::new();
     let mut in_single = false;

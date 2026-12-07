@@ -5,11 +5,11 @@ use std::{
 
 use smithay::{
     backend::{
-        allocator::dmabuf::Dmabuf,
+        allocator::{dmabuf::Dmabuf, Fourcc},
         egl::EGLDevice,
         renderer::{
             damage::{Error as OutputDamageTrackerError, OutputDamageTracker},
-            element::AsRenderElements,
+            element::{memory::MemoryRenderBuffer, AsRenderElements},
             gles::GlesRenderer,
             ImportDma, ImportEgl, ImportMemWl,
         },
@@ -27,7 +27,7 @@ use smithay::{
         wayland_protocols::wp::presentation_time::server::wp_presentation_feedback,
         wayland_server::{protocol::wl_surface, Display},
     },
-    utils::{IsAlive, Scale, Transform},
+    utils::{IsAlive, Point, Scale, Transform},
     wayland::{
         compositor,
         dmabuf::{
@@ -41,7 +41,8 @@ use tracing::{error, info, warn};
 use crate::{
     drawing::PointerElement,
     frame_stats::BackendKind,
-    render::{render_output, CustomRenderElements},
+    render::{output_elements, render_output, CustomRenderElements},
+    screenshot::capture_output_to_paths,
     state::{take_presentation_feedback, Backend, WiliState},
     supervisor::spawn_client_supervisor,
 };
@@ -53,6 +54,8 @@ pub struct WinitData {
     damage_tracker: OutputDamageTracker,
     dmabuf_state: (DmabufState, DmabufGlobal, Option<DmabufFeedback>),
     pointer_element: PointerElement,
+    pointer_image: crate::cursor::Cursor,
+    pointer_images: Vec<(xcursor::parser::Image, MemoryRenderBuffer)>,
     full_redraw: u8,
 }
 
@@ -163,6 +166,8 @@ pub fn run_winit(socket_name: &str, exec_cmd: Option<String>) {
         damage_tracker: OutputDamageTracker::from_output(&output),
         dmabuf_state,
         pointer_element: PointerElement::default(),
+        pointer_image: crate::cursor::Cursor::load(),
+        pointer_images: Vec::new(),
         full_redraw: 1,
     };
 
@@ -188,6 +193,11 @@ pub fn run_winit(socket_name: &str, exec_cmd: Option<String>) {
                     size,
                     refresh: 60_000,
                 };
+                if let Some(old_mode) = output_for_events.current_mode() {
+                    if old_mode != mode {
+                        output_for_events.delete_mode(old_mode);
+                    }
+                }
                 output_for_events.change_current_state(Some(mode), None, None, None);
                 output_for_events.set_preferred(mode);
                 crate::shell::fixup_positions(&mut state.space, state.pointer.current_location());
@@ -237,7 +247,8 @@ pub fn run_winit(socket_name: &str, exec_cmd: Option<String>) {
             state.mark_dirty();
         }
 
-        if state.take_dirty() {
+        state.reap_children();
+        if state.take_dirty() || state.screenshots.has_any_pending() {
             render_winit(&mut state, &output);
         }
 
@@ -383,6 +394,79 @@ fn render_winit(state: &mut WiliState<WinitData>, output: &Output) {
             }
 
             state.post_repaint(output, frame_target, None, &states);
+
+            let output_name = output.name();
+            let capture_paths = state.screenshots.paths_for_output(&output_name);
+            if !capture_paths.is_empty() {
+                let frame = state
+                    .backend_data
+                    .pointer_image
+                    .get_image(1, state.clock.now().into());
+                let default_cursor_hotspot = Point::from((frame.xhot as i32, frame.yhot as i32));
+                let pointer_images = &mut state.backend_data.pointer_images;
+                let pointer_buffer = pointer_images
+                    .iter()
+                    .find_map(|(img, buf)| (img == &frame).then(|| buf.clone()))
+                    .unwrap_or_else(|| {
+                        let buf = MemoryRenderBuffer::from_slice(
+                            &frame.pixels_rgba,
+                            Fourcc::Abgr8888,
+                            (frame.width as i32, frame.height as i32),
+                            1,
+                            Transform::Normal,
+                            None,
+                        );
+                        pointer_images.push((frame, buf.clone()));
+                        buf
+                    });
+
+                let mut shot_pointer = PointerElement::default();
+                shot_pointer.set_buffer(pointer_buffer);
+                shot_pointer.set_status(state.cursor_status.clone());
+
+                let shot_hotspot = match state.cursor_status {
+                    CursorImageStatus::Surface(_) => cursor_hotspot,
+                    CursorImageStatus::Named(_) => default_cursor_hotspot,
+                    CursorImageStatus::Hidden => (0, 0).into(),
+                };
+
+                let renderer = state.backend_data.backend.renderer();
+                let mut custom_elements = Vec::<CustomRenderElements<GlesRenderer>>::new();
+                custom_elements.extend(shot_pointer.render_elements(
+                    renderer,
+                    (cursor_pos - shot_hotspot.to_f64())
+                        .to_physical(scale)
+                        .to_i32_round(),
+                    scale,
+                    1.0,
+                ));
+                if let Some(icon) = state.dnd_icon.as_ref() {
+                    let dnd_icon_pos = (cursor_pos + icon.offset.to_f64())
+                        .to_physical(scale)
+                        .to_i32_round();
+                    if icon.surface.alive() {
+                        custom_elements.extend(AsRenderElements::<GlesRenderer>::render_elements(
+                            &smithay::desktop::space::SurfaceTree::from_surface(&icon.surface),
+                            renderer,
+                            dnd_icon_pos,
+                            scale,
+                            1.0,
+                        ));
+                    }
+                }
+
+                let (elements, clear_color) = output_elements(
+                    output,
+                    &state.space,
+                    custom_elements,
+                    &state.background,
+                    renderer,
+                    state.show_window_preview,
+                );
+                let shot_results =
+                    capture_output_to_paths(renderer, output, &elements, clear_color, &capture_paths);
+                state.complete_screenshot_output(&output_name, &shot_results);
+            }
         }
         Err(SwapBuffersError::ContextLost(err)) => {
             error!("Critical rendering error: {}", err);

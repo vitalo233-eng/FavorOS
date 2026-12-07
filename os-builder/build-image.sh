@@ -190,6 +190,7 @@ chmod 0755 "${ROOTFS_DIR}/sbin/winos-init" "${ROOTFS_DIR}/usr/bin/winos" \
 ln -sf winos "${ROOTFS_DIR}/usr/bin/winos-exec"
 if [[ -f "${COMP_BIN}" ]]; then
     install -m 0755 "${COMP_BIN}" "${ROOTFS_DIR}/usr/bin/wili-comp"
+    install -m 0755 "${ROOT_DIR}/target/release/wili-ctl" "${ROOTFS_DIR}/usr/bin/wili-ctl"
 fi
 if [[ -n "${SEATD_BIN}" && -f "${SEATD_BIN}" ]]; then
     install -m 0755 "${SEATD_BIN}" "${ROOTFS_DIR}/usr/sbin/seatd"

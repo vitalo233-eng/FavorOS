@@ -24,7 +24,7 @@ use smithay::{
 };
 
 use crate::{
-    shell::{WindowElement, SSD},
+    shell::{Ssd, WindowElement},
     state::{Backend, WiliState},
 };
 
@@ -50,7 +50,7 @@ impl IsAlive for KeyboardFocusTarget {
 #[derive(Debug, Clone, PartialEq)]
 pub enum PointerFocusTarget {
     WlSurface(WlSurface),
-    SSD(SSD),
+    Ssd(Ssd),
 }
 
 impl IsAlive for PointerFocusTarget {
@@ -58,7 +58,7 @@ impl IsAlive for PointerFocusTarget {
     fn alive(&self) -> bool {
         match self {
             PointerFocusTarget::WlSurface(w) => w.alive(),
-            PointerFocusTarget::SSD(x) => x.alive(),
+            PointerFocusTarget::Ssd(x) => x.alive(),
         }
     }
 }
@@ -72,7 +72,7 @@ impl<BackendData: Backend> PointerTarget<WiliState<BackendData>> for PointerFocu
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => PointerTarget::enter(w, seat, data, event),
-            PointerFocusTarget::SSD(w) => PointerTarget::enter(w, seat, data, event),
+            PointerFocusTarget::Ssd(w) => PointerTarget::enter(w, seat, data, event),
         }
     }
     fn motion(
@@ -83,7 +83,7 @@ impl<BackendData: Backend> PointerTarget<WiliState<BackendData>> for PointerFocu
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => PointerTarget::motion(w, seat, data, event),
-            PointerFocusTarget::SSD(w) => PointerTarget::motion(w, seat, data, event),
+            PointerFocusTarget::Ssd(w) => PointerTarget::motion(w, seat, data, event),
         }
     }
     fn relative_motion(
@@ -94,7 +94,7 @@ impl<BackendData: Backend> PointerTarget<WiliState<BackendData>> for PointerFocu
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => PointerTarget::relative_motion(w, seat, data, event),
-            PointerFocusTarget::SSD(w) => PointerTarget::relative_motion(w, seat, data, event),
+            PointerFocusTarget::Ssd(w) => PointerTarget::relative_motion(w, seat, data, event),
         }
     }
     fn button(
@@ -105,7 +105,7 @@ impl<BackendData: Backend> PointerTarget<WiliState<BackendData>> for PointerFocu
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => PointerTarget::button(w, seat, data, event),
-            PointerFocusTarget::SSD(w) => PointerTarget::button(w, seat, data, event),
+            PointerFocusTarget::Ssd(w) => PointerTarget::button(w, seat, data, event),
         }
     }
     fn axis(
@@ -116,13 +116,13 @@ impl<BackendData: Backend> PointerTarget<WiliState<BackendData>> for PointerFocu
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => PointerTarget::axis(w, seat, data, frame),
-            PointerFocusTarget::SSD(w) => PointerTarget::axis(w, seat, data, frame),
+            PointerFocusTarget::Ssd(w) => PointerTarget::axis(w, seat, data, frame),
         }
     }
     fn frame(&self, seat: &Seat<WiliState<BackendData>>, data: &mut WiliState<BackendData>) {
         match self {
             PointerFocusTarget::WlSurface(w) => PointerTarget::frame(w, seat, data),
-            PointerFocusTarget::SSD(w) => PointerTarget::frame(w, seat, data),
+            PointerFocusTarget::Ssd(w) => PointerTarget::frame(w, seat, data),
         }
     }
     fn leave(
@@ -134,7 +134,7 @@ impl<BackendData: Backend> PointerTarget<WiliState<BackendData>> for PointerFocu
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => PointerTarget::leave(w, seat, data, serial, time),
-            PointerFocusTarget::SSD(w) => PointerTarget::leave(w, seat, data, serial, time),
+            PointerFocusTarget::Ssd(w) => PointerTarget::leave(w, seat, data, serial, time),
         }
     }
     fn gesture_swipe_begin(
@@ -145,7 +145,7 @@ impl<BackendData: Backend> PointerTarget<WiliState<BackendData>> for PointerFocu
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => PointerTarget::gesture_swipe_begin(w, seat, data, event),
-            PointerFocusTarget::SSD(w) => PointerTarget::gesture_swipe_begin(w, seat, data, event),
+            PointerFocusTarget::Ssd(w) => PointerTarget::gesture_swipe_begin(w, seat, data, event),
         }
     }
     fn gesture_swipe_update(
@@ -156,7 +156,7 @@ impl<BackendData: Backend> PointerTarget<WiliState<BackendData>> for PointerFocu
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => PointerTarget::gesture_swipe_update(w, seat, data, event),
-            PointerFocusTarget::SSD(w) => PointerTarget::gesture_swipe_update(w, seat, data, event),
+            PointerFocusTarget::Ssd(w) => PointerTarget::gesture_swipe_update(w, seat, data, event),
         }
     }
     fn gesture_swipe_end(
@@ -167,7 +167,7 @@ impl<BackendData: Backend> PointerTarget<WiliState<BackendData>> for PointerFocu
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => PointerTarget::gesture_swipe_end(w, seat, data, event),
-            PointerFocusTarget::SSD(w) => PointerTarget::gesture_swipe_end(w, seat, data, event),
+            PointerFocusTarget::Ssd(w) => PointerTarget::gesture_swipe_end(w, seat, data, event),
         }
     }
     fn gesture_pinch_begin(
@@ -178,7 +178,7 @@ impl<BackendData: Backend> PointerTarget<WiliState<BackendData>> for PointerFocu
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => PointerTarget::gesture_pinch_begin(w, seat, data, event),
-            PointerFocusTarget::SSD(w) => PointerTarget::gesture_pinch_begin(w, seat, data, event),
+            PointerFocusTarget::Ssd(w) => PointerTarget::gesture_pinch_begin(w, seat, data, event),
         }
     }
     fn gesture_pinch_update(
@@ -189,7 +189,7 @@ impl<BackendData: Backend> PointerTarget<WiliState<BackendData>> for PointerFocu
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => PointerTarget::gesture_pinch_update(w, seat, data, event),
-            PointerFocusTarget::SSD(w) => PointerTarget::gesture_pinch_update(w, seat, data, event),
+            PointerFocusTarget::Ssd(w) => PointerTarget::gesture_pinch_update(w, seat, data, event),
         }
     }
     fn gesture_pinch_end(
@@ -200,7 +200,7 @@ impl<BackendData: Backend> PointerTarget<WiliState<BackendData>> for PointerFocu
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => PointerTarget::gesture_pinch_end(w, seat, data, event),
-            PointerFocusTarget::SSD(w) => PointerTarget::gesture_pinch_end(w, seat, data, event),
+            PointerFocusTarget::Ssd(w) => PointerTarget::gesture_pinch_end(w, seat, data, event),
         }
     }
     fn gesture_hold_begin(
@@ -211,7 +211,7 @@ impl<BackendData: Backend> PointerTarget<WiliState<BackendData>> for PointerFocu
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => PointerTarget::gesture_hold_begin(w, seat, data, event),
-            PointerFocusTarget::SSD(w) => PointerTarget::gesture_hold_begin(w, seat, data, event),
+            PointerFocusTarget::Ssd(w) => PointerTarget::gesture_hold_begin(w, seat, data, event),
         }
     }
     fn gesture_hold_end(
@@ -222,7 +222,7 @@ impl<BackendData: Backend> PointerTarget<WiliState<BackendData>> for PointerFocu
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => PointerTarget::gesture_hold_end(w, seat, data, event),
-            PointerFocusTarget::SSD(w) => PointerTarget::gesture_hold_end(w, seat, data, event),
+            PointerFocusTarget::Ssd(w) => PointerTarget::gesture_hold_end(w, seat, data, event),
         }
     }
 }
@@ -315,7 +315,7 @@ impl<BackendData: Backend> TouchTarget<WiliState<BackendData>> for PointerFocusT
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => TouchTarget::down(w, seat, data, event, seq),
-            PointerFocusTarget::SSD(w) => TouchTarget::down(w, seat, data, event, seq),
+            PointerFocusTarget::Ssd(w) => TouchTarget::down(w, seat, data, event, seq),
         }
     }
 
@@ -328,7 +328,7 @@ impl<BackendData: Backend> TouchTarget<WiliState<BackendData>> for PointerFocusT
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => TouchTarget::up(w, seat, data, event, seq),
-            PointerFocusTarget::SSD(w) => TouchTarget::up(w, seat, data, event, seq),
+            PointerFocusTarget::Ssd(w) => TouchTarget::up(w, seat, data, event, seq),
         }
     }
 
@@ -341,21 +341,21 @@ impl<BackendData: Backend> TouchTarget<WiliState<BackendData>> for PointerFocusT
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => TouchTarget::motion(w, seat, data, event, seq),
-            PointerFocusTarget::SSD(w) => TouchTarget::motion(w, seat, data, event, seq),
+            PointerFocusTarget::Ssd(w) => TouchTarget::motion(w, seat, data, event, seq),
         }
     }
 
     fn frame(&self, seat: &Seat<WiliState<BackendData>>, data: &mut WiliState<BackendData>, seq: Serial) {
         match self {
             PointerFocusTarget::WlSurface(w) => TouchTarget::frame(w, seat, data, seq),
-            PointerFocusTarget::SSD(w) => TouchTarget::frame(w, seat, data, seq),
+            PointerFocusTarget::Ssd(w) => TouchTarget::frame(w, seat, data, seq),
         }
     }
 
     fn cancel(&self, seat: &Seat<WiliState<BackendData>>, data: &mut WiliState<BackendData>, seq: Serial) {
         match self {
             PointerFocusTarget::WlSurface(w) => TouchTarget::cancel(w, seat, data, seq),
-            PointerFocusTarget::SSD(w) => TouchTarget::cancel(w, seat, data, seq),
+            PointerFocusTarget::Ssd(w) => TouchTarget::cancel(w, seat, data, seq),
         }
     }
 
@@ -368,7 +368,7 @@ impl<BackendData: Backend> TouchTarget<WiliState<BackendData>> for PointerFocusT
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => TouchTarget::shape(w, seat, data, event, seq),
-            PointerFocusTarget::SSD(w) => TouchTarget::shape(w, seat, data, event, seq),
+            PointerFocusTarget::Ssd(w) => TouchTarget::shape(w, seat, data, event, seq),
         }
     }
 
@@ -381,7 +381,7 @@ impl<BackendData: Backend> TouchTarget<WiliState<BackendData>> for PointerFocusT
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => TouchTarget::orientation(w, seat, data, event, seq),
-            PointerFocusTarget::SSD(w) => TouchTarget::orientation(w, seat, data, event, seq),
+            PointerFocusTarget::Ssd(w) => TouchTarget::orientation(w, seat, data, event, seq),
         }
     }
 }
@@ -391,14 +391,14 @@ impl WaylandFocus for PointerFocusTarget {
     fn wl_surface(&self) -> Option<Cow<'_, WlSurface>> {
         match self {
             PointerFocusTarget::WlSurface(w) => w.wl_surface(),
-            PointerFocusTarget::SSD(_) => None,
+            PointerFocusTarget::Ssd(_) => None,
         }
     }
     #[inline]
     fn same_client_as(&self, object_id: &ObjectId) -> bool {
         match self {
             PointerFocusTarget::WlSurface(w) => w.same_client_as(object_id),
-            PointerFocusTarget::SSD(w) => w
+            PointerFocusTarget::Ssd(w) => w
                 .wl_surface()
                 .map(|surface| surface.same_client_as(object_id))
                 .unwrap_or(false),

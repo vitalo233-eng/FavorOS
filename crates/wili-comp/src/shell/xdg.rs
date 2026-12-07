@@ -45,6 +45,7 @@ impl<BackendData: Backend> XdgShellHandler for WiliState<BackendData> {
 
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
         let window = WindowElement(Window::new_wayland_window(surface.clone()));
+        let _ = window.id();
         place_new_window(&mut self.space, self.pointer.current_location(), &window, true);
 
         if let Some(keyboard) = self.seat.get_keyboard() {

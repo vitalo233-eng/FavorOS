@@ -20,6 +20,7 @@ use super::WindowElement;
 
 pub struct WindowState {
     pub is_ssd: bool,
+    pub workspace: u32,
     pub header_bar: HeaderBar,
 }
 
@@ -220,6 +221,7 @@ impl WindowElement {
         self.user_data().insert_if_missing(|| {
             RefCell::new(WindowState {
                 is_ssd: false,
+                workspace: 1,
                 header_bar: HeaderBar {
                     pointer_loc: None,
                     width: 0,

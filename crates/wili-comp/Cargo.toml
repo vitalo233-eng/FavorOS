@@ -9,6 +9,10 @@ description = "WiLi OS Wayland compositor with the built-in desktop shell (based
 name = "wili-comp"
 path = "src/main.rs"
 
+[[bin]]
+name = "wili-ctl"
+path = "src/bin/wili-ctl.rs"
+
 [dependencies]
 bitflags = "2.2.1"
 image = { version = "0.25", default-features = false, features = ["png"] }

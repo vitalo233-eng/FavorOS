@@ -87,6 +87,7 @@ use crate::{
     drawing::PointerElement,
     frame_stats::BackendKind,
     render::{output_elements, CustomRenderElements, OutputRenderElements},
+    screenshot::{capture_output_to_paths, CaptureResult, ScreenshotRenderer},
     shell::{WindowElement, WindowRenderElement},
     state::{
         take_presentation_feedback, update_primary_scanout_output, Backend, DndIcon,
@@ -609,6 +610,7 @@ pub fn run_udev(socket_name: &str, exec_cmd: Option<String>) {
             state.mark_dirty();
         }
 
+        state.reap_children();
         state.dispatch_repaints();
 
         if let Err(err) = display_handle.flush_clients() {
@@ -1211,6 +1213,9 @@ impl WiliState<UdevData> {
             .fold(0, |acc, geo| acc + geo.size.w);
         let position = (x, 0).into();
 
+        for &mode in connector.modes() {
+            output.add_mode(WlMode::from(mode));
+        }
         output.set_preferred(wl_mode);
         output.change_current_state(Some(wl_mode), None, None, Some(position));
         self.space.map_output(&output, position);
@@ -1406,7 +1411,9 @@ impl WiliState<UdevData> {
                 .cloned();
 
             if let Some(output) = output {
+                let name = output.name();
                 self.space.unmap_output(&output);
+                self.handle_output_disconnected(&name);
             }
         }
 
@@ -1524,7 +1531,9 @@ impl WiliState<UdevData> {
     }
 
     fn dispatch_repaints(&mut self) {
-        if !self.take_dirty() {
+        let dirty = self.take_dirty();
+        let pending_shots = self.screenshots.has_any_pending();
+        if !dirty && !pending_shots {
             return;
         }
 
@@ -1783,8 +1792,17 @@ impl WiliState<UdevData> {
             });
 
         let pointer_location = self.pointer.current_location();
+        let output_name = output.name();
+        let capture_paths = self.screenshots.paths_for_output(&output_name);
 
-        let result: Result<(bool, RenderElementStates, Option<SurfaceDmabufFeedback>), SwapBuffersError> = {
+        type SurfaceRenderOutput = (
+            bool,
+            RenderElementStates,
+            Option<SurfaceDmabufFeedback>,
+            Vec<CaptureResult>,
+        );
+
+        let result: Result<SurfaceRenderOutput, SwapBuffersError> = {
             let UdevData {
                 render_backend,
                 backends,
@@ -1831,6 +1849,7 @@ impl WiliState<UdevData> {
                             &self.dnd_icon,
                             &mut self.cursor_status,
                             self.show_window_preview,
+                            &capture_paths,
                         ),
                         Err(err) => Err(SwapBuffersError::ContextLost(Box::new(err))),
                     }
@@ -1849,15 +1868,21 @@ impl WiliState<UdevData> {
                     &self.dnd_icon,
                     &mut self.cursor_status,
                     self.show_window_preview,
+                    &capture_paths,
                 ),
                 _ => return,
             };
 
-            render_res.map(|(has_rendered, states)| (has_rendered, states, dmabuf_feedback))
+            render_res.map(|(has_rendered, states, shot_results)| {
+                (has_rendered, states, dmabuf_feedback, shot_results)
+            })
         };
 
         match result {
-            Ok((has_rendered, states, dmabuf_feedback)) => {
+            Ok((has_rendered, states, dmabuf_feedback, shot_results)) => {
+                if !shot_results.is_empty() {
+                    self.complete_screenshot_output(&output_name, &shot_results);
+                }
                 if has_rendered {
                     let elapsed = render_start.elapsed();
                     trace!(?elapsed, "Rendered surface");
@@ -1959,9 +1984,10 @@ fn render_drm_surface<R, A, F>(
     dnd_icon: &Option<DndIcon>,
     cursor_status: &mut CursorImageStatus,
     show_window_preview: bool,
-) -> Result<(bool, RenderElementStates), SwapBuffersError>
+    capture_paths: &[PathBuf],
+) -> Result<(bool, RenderElementStates, Vec<CaptureResult>), SwapBuffersError>
 where
-    R: Renderer + ImportAll + ImportMem + Bind<Dmabuf>,
+    R: Renderer + ImportAll + ImportMem + Bind<Dmabuf> + ScreenshotRenderer,
     R::TextureId: Clone + Send + Texture + 'static,
     R::Error: Into<SwapBuffersError> + Send + Sync + 'static,
     A: Allocator + Clone + std::fmt::Debug,
@@ -1973,7 +1999,7 @@ where
     <F as ExportFramebuffer<<A as Allocator>::Buffer>>::Error: std::error::Error + Send + Sync + 'static,
 {
     let Some(output_geometry) = space.output_geometry(output) else {
-        return Ok((false, RenderElementStates::default()));
+        return Ok((false, RenderElementStates::default(), Vec::new()));
     };
     let scale = Scale::from(output.current_scale().fractional_scale());
 
@@ -2063,5 +2089,11 @@ where
             .map_err(Into::<SwapBuffersError>::into)?;
     }
 
-    Ok((rendered, states))
+    let shot_results = if !capture_paths.is_empty() {
+        capture_output_to_paths(renderer, output, &elements, clear_color, capture_paths)
+    } else {
+        Vec::new()
+    };
+
+    Ok((rendered, states, shot_results))
 }
