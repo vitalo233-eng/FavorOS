@@ -132,6 +132,46 @@ pub fn appearance(s: &wili_config::Settings) -> HashMap<String, OwnedValue> {
     ])
 }
 
+const WM_NS: &str = "org.gnome.desktop.wm.preferences";
+
+/// GTK apps (Firefox, GNOME apps in Flatpak) read their title-bar buttons from here: the same
+/// minimize / maximize / close set as WiLi's own title bars.
+pub fn wm_preferences() -> HashMap<String, OwnedValue> {
+    HashMap::from([("button-layout".to_string(), owned(Value::from(":minimize,maximize,close")))])
+}
+
+/// Regenerates the WiLi GTK theme in `~/.config` (gtk-3.0/4.0 CSS + settings.ini, GSettings
+/// keyfile) so GTK title bars and widgets match the current theme and accent.
+fn refresh_gtk_theme() {
+    if std::path::Path::new("/usr/lib/wili/gtk-theme.sh").exists() {
+        let _ = std::process::Command::new("sh")
+            .args(["-c", ". /usr/lib/wili/gtk-theme.sh && wili_gtk_theme \"$HOME/.config\""])
+            .status();
+    }
+}
+
+/// Flatpak apps may read (not write) the GTK theme files: global user override, written once.
+fn ensure_flatpak_theme_access() {
+    let dir = std::env::var_os("FLATPAK_USER_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from("/var/lib/winos/flatpak"))
+        .join("overrides");
+    let global = dir.join("global");
+    let current = std::fs::read_to_string(&global).unwrap_or_default();
+    if current.contains("xdg-config/gtk-3.0") {
+        return;
+    }
+    let _ = std::fs::create_dir_all(&dir);
+    let body = if current.trim().is_empty() {
+        "[Context]\nfilesystems=xdg-config/gtk-3.0:ro;xdg-config/gtk-4.0:ro;\n".to_string()
+    } else if current.contains("filesystems=") {
+        current.replacen("filesystems=", "filesystems=xdg-config/gtk-3.0:ro;xdg-config/gtk-4.0:ro;", 1)
+    } else {
+        current.replacen("[Context]", "[Context]\nfilesystems=xdg-config/gtk-3.0:ro;xdg-config/gtk-4.0:ro;", 1)
+    };
+    let _ = std::fs::write(&global, body);
+}
+
 struct Settings;
 
 #[zbus::interface(name = "org.freedesktop.impl.portal.Settings")]
@@ -142,12 +182,20 @@ impl Settings {
         if wanted("org.freedesktop.appearance") {
             out.insert("org.freedesktop.appearance".to_string(), appearance(&wili_config::Settings::load(&wili_config::winos_root())));
         }
+        if wanted(WM_NS) {
+            out.insert(WM_NS.to_string(), wm_preferences());
+        }
         out
     }
 
     async fn read(&self, namespace: String, key: String) -> zbus::fdo::Result<OwnedValue> {
         if namespace == "org.freedesktop.appearance" {
             if let Some(v) = appearance(&wili_config::Settings::load(&wili_config::winos_root())).remove(&key) {
+                return Ok(v);
+            }
+        }
+        if namespace == WM_NS {
+            if let Some(v) = wm_preferences().remove(&key) {
                 return Ok(v);
             }
         }
@@ -174,12 +222,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut watcher = wili_config::Watcher::new(&root);
     let mut last = appearance(&wili_config::Settings::load(&root));
     let iface = conn.object_server().interface::<_, Settings>(PATH)?;
+    ensure_flatpak_theme_access();
+    refresh_gtk_theme();
     loop {
         std::thread::sleep(std::time::Duration::from_secs(2));
         if !watcher.changed() {
             continue;
         }
         let now = appearance(&wili_config::Settings::load(&root));
+        if now != last {
+            refresh_gtk_theme();
+        }
         for (k, v) in &now {
             if last.get(k) != Some(v) {
                 let v = Value::from(v.try_clone()?);

@@ -1651,6 +1651,11 @@ fn launch_wili_session(winos_root: &Path, live: bool) {
             let _ = fs::remove_file("/run/user/0/bus");
             spawn_session_reaped(&env, "/usr/bin/dbus-daemon", &["--session", "--nofork", "--address=unix:path=/run/user/0/bus"]);
         }
+        // Portal backend early: it also writes the GTK theme (title-bar buttons, colours) to
+        // ~/.config before the first GTK/Flatpak app starts.
+        if Path::new("/usr/bin/wili-portal").exists() {
+            spawn_session_reaped(&env, "/usr/bin/wili-portal", &[]);
+        }
         // Sound: PipeWire graph, WirePlumber (devices, volume), Pulse socket for apps/Flatpaks.
         if Path::new("/usr/bin/pipewire").exists() {
             std::thread::sleep(std::time::Duration::from_millis(200)); // session bus up first
