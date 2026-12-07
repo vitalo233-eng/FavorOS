@@ -346,13 +346,30 @@ impl WiliHeaderBar {
         };
 
         let buf_size = Size::from((phys_w as i32, phys_h as i32));
+        // Only the part outside the rounded top corners is opaque. Marking the whole buffer
+        // opaque made the renderer skip blending there: the transparent corner pixels showed
+        // as white wedges above every window.
+        let opaque = if rounded && !maximized {
+            let r = ((WINDOW_CORNER_RADIUS as f64) * clamped_scale).ceil() as i32;
+            let (w, h) = (phys_w as i32, phys_h as i32);
+            if w > 2 * r && h > r {
+                vec![
+                    Rectangle::new((r, 0).into(), (w - 2 * r, r).into()),
+                    Rectangle::new((0, r).into(), (w, h - r).into()),
+                ]
+            } else {
+                Vec::new()
+            }
+        } else {
+            vec![Rectangle::from_size(buf_size)]
+        };
         let buffer = MemoryRenderBuffer::from_slice(
             &pixels,
             Fourcc::Abgr8888,
             buf_size,
             1,
             Transform::Normal,
-            Some(vec![Rectangle::from_size(buf_size)]),
+            Some(opaque),
         );
 
         self.buffer = Some(buffer);
