@@ -49,7 +49,7 @@ use crate::{
     shell::FullscreenSurface,
     state::Backend,
     udev::UdevData,
-    wm::{cursor_for_resize_edge, RegionSelectState, SnapZone, WindowSnapState},
+    wm::{cursor_for_resize_edge, SnapZone, WindowSnapState},
     WiliState,
 };
 
@@ -63,9 +63,10 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 KeyAction::None
                 | KeyAction::Quit
                 | KeyAction::LayoutNext
+                | KeyAction::ScreenshotUi
                 | KeyAction::ScreenshotFull
                 | KeyAction::ScreenshotWindow
-                | KeyAction::ScreenshotRegion
+                | KeyAction::ToggleRecord
                 | KeyAction::VolumeUp
                 | KeyAction::VolumeDown
                 | KeyAction::VolumeMute
@@ -228,6 +229,13 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 self.switch_layout_next();
             }
 
+            KeyAction::ScreenshotUi => {
+                self.open_screenshot_ui(
+                    wili_shell::screenshot::CaptureMode::Region,
+                    wili_shell::screenshot::CaptureKind::Screenshot,
+                );
+            }
+
             KeyAction::ScreenshotFull => {
                 self.trigger_screenshot_full();
             }
@@ -236,14 +244,8 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 self.trigger_screenshot_active_window();
             }
 
-            KeyAction::ScreenshotRegion => {
-                let pos = self.pointer.current_location();
-                self.wm.region_select = Some(RegionSelectState {
-                    anchor: None,
-                    current: pos,
-                });
-                self.wm.cursor_override = Some(CursorIcon::Crosshair);
-                self.mark_dirty();
+            KeyAction::ToggleRecord => {
+                self.toggle_screen_recording();
             }
 
             KeyAction::VolumeUp => {
@@ -363,6 +365,31 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 self.close_power_menu();
             }
             self.sync_active_layout_and_broadcast();
+            return KeyAction::None;
+        }
+
+        // While the built-in Screenshot/Record overlay is open, route all keyboard input to it
+        // (Esc cancels, Enter/Space captures, Left/Right/Tab switch mode or window).
+        if self.builtin_shell.is_screenshot_ui_open() {
+            self.super_tap_pending = None;
+            let translated = keyboard.input(self, keycode, state, serial, time, |_, mods, handle| {
+                let sym = handle.modified_sym();
+                let raw_utf8 = ::xkbcommon::xkb::keysym_to_utf8(sym);
+                let utf8 = (!raw_utf8.is_empty()).then_some(raw_utf8);
+                FilterResult::Intercept((sym.raw(), utf8, mods.ctrl, mods.alt, mods.logo))
+            });
+            self.sync_active_layout_and_broadcast();
+            if let Some((keysym, utf8, ctrl, alt, logo)) = translated {
+                self.shell_key(
+                    crate::builtin_shell::ShellLayerId::Screenshot,
+                    keysym,
+                    utf8.as_deref(),
+                    state == KeyState::Pressed,
+                    ctrl,
+                    alt,
+                    logo,
+                );
+            }
             return KeyAction::None;
         }
 
@@ -530,11 +557,20 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             .unwrap_or(false);
 
         let shortcuts = self.wm.shortcuts.clone();
+        let record_shortcut = self.wm.settings.screenshot.record_shortcut.clone();
         let overview_open = self.builtin_shell.is_overview_open();
         let phys_shift_held = keyboard
             .pressed_keys()
             .iter()
             .any(|k| matches!(k.raw().saturating_sub(8), 42 | 54));
+        let phys_alt_held = keyboard
+            .pressed_keys()
+            .iter()
+            .any(|k| matches!(k.raw().saturating_sub(8), 56 | 100));
+        let phys_ctrl_held = keyboard
+            .pressed_keys()
+            .iter()
+            .any(|k| matches!(k.raw().saturating_sub(8), 29 | 97));
 
         let action = keyboard
             .input(self, keycode, state, serial, time, |_, modifiers, handle| {
@@ -543,6 +579,12 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 let mut eff_mods = *modifiers;
                 if phys_shift_held && !eff_mods.shift {
                     eff_mods.shift = true;
+                }
+                if phys_alt_held && !eff_mods.alt {
+                    eff_mods.alt = true;
+                }
+                if phys_ctrl_held && !eff_mods.ctrl {
+                    eff_mods.ctrl = true;
                 }
 
                 debug!(
@@ -561,8 +603,13 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     }
 
                     if !inhibited {
-                        let action = lookup_wm_shortcut(&shortcuts, eff_mods, evdev_code)
-                            .or_else(|| process_keyboard_shortcut(eff_mods, keysym));
+                        let action = lookup_wm_shortcut(
+                            &shortcuts,
+                            &record_shortcut,
+                            eff_mods,
+                            evdev_code,
+                        )
+                        .or_else(|| process_keyboard_shortcut(eff_mods, keysym));
 
                         if let Some(act) = action {
                             suppressed_keys.push(keycode);
@@ -657,8 +704,25 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             return;
         }
 
-        // Built-in LockScreen or modal PowerMenu captures pointer clicks exclusively.
-        if self.builtin_shell.is_locked() || self.builtin_shell.is_power_menu_open() {
+        // Built-in LockScreen, modal PowerMenu, or Screenshot UI captures pointer clicks exclusively.
+        if self.builtin_shell.is_locked()
+            || self.builtin_shell.is_power_menu_open()
+            || self.builtin_shell.is_screenshot_ui_open()
+        {
+            if self.builtin_shell.is_screenshot_ui_open()
+                && !self.builtin_shell.is_locked()
+                && !self.builtin_shell.is_power_menu_open()
+            {
+                let primary_geo = self
+                    .primary_output()
+                    .and_then(|o| self.space.output_geometry(&o));
+                if primary_geo.is_some_and(|g| !g.to_f64().contains(pointer_loc)) {
+                    if wl_pointer::ButtonState::Pressed == state {
+                        self.select_screenshot_output_at(pointer_loc);
+                    }
+                    return;
+                }
+            }
             if wl_pointer::ButtonState::Pressed == state && !self.pointer.is_grabbed() {
                 let under = self.surface_under(pointer_loc);
                 let needs_enter =
@@ -1719,7 +1783,10 @@ impl WiliState<UdevData> {
         let mut pointer_locked = false;
         let mut pointer_confined = false;
         let mut confine_region = None;
-        if !self.is_session_locked() && !self.builtin_shell.is_power_menu_open() {
+        if !self.is_session_locked()
+            && !self.builtin_shell.is_power_menu_open()
+            && !self.builtin_shell.is_screenshot_ui_open()
+        {
             if let Some((surface, surface_loc)) = under
                 .as_ref()
                 .and_then(|(target, l)| Some((target.wl_surface()?, l)))
@@ -1795,7 +1862,10 @@ impl WiliState<UdevData> {
         self.update_hover_resize_cursor(pointer_location);
         self.mark_dirty();
 
-        if !self.is_session_locked() && !self.builtin_shell.is_power_menu_open() {
+        if !self.is_session_locked()
+            && !self.builtin_shell.is_power_menu_open()
+            && !self.builtin_shell.is_screenshot_ui_open()
+        {
             if let Some((under, surface_location)) =
                 new_under.and_then(|(target, loc)| Some((target.wl_surface()?.into_owned(), loc)))
             {
@@ -2156,9 +2226,10 @@ enum KeyAction {
     WmCycleFocus { backward: bool },
     WmShowDesktop,
     LayoutNext,
+    ScreenshotUi,
     ScreenshotFull,
     ScreenshotWindow,
-    ScreenshotRegion,
+    ToggleRecord,
     VolumeUp,
     VolumeDown,
     VolumeMute,
@@ -2199,6 +2270,7 @@ fn lookup_multimedia_keysym(keysym: Keysym) -> Option<KeyAction> {
 
 fn lookup_wm_shortcut(
     shortcuts: &wili_input::Shortcuts,
+    record_shortcut: &str,
     modifiers: ModifiersState,
     evdev_code: u16,
 ) -> Option<KeyAction> {
@@ -2206,14 +2278,33 @@ fn lookup_wm_shortcut(
         return None;
     }
 
-    // Window and region screenshot modifiers on Print (evdev 99) or the configured screenshot key.
+    let combo = wili_input::Combo {
+        ctrl: modifiers.ctrl,
+        alt: modifiers.alt,
+        shift: modifiers.shift,
+        sup: modifiers.logo,
+        key: evdev_code,
+    };
+
+    // Screen recording toggle (default `Ctrl+Shift+Alt+R`, configurable in settings).
+    let trimmed_rec = record_shortcut.trim();
+    if !trimmed_rec.is_empty() && !trimmed_rec.eq_ignore_ascii_case("none") {
+        if let Some(rec_combo) = wili_input::Combo::parse(trimmed_rec) {
+            if rec_combo == combo {
+                return Some(KeyAction::ToggleRecord);
+            }
+        }
+    }
+
+    // Immediate window and full-screen modifiers on Print (evdev 99) or the configured screenshot key.
+    // Bare Print resolves via `shortcuts.lookup` to `ScreenshotUi`.
     let screenshot_key = shortcuts.get("screenshot").map(|c| c.key).unwrap_or(99);
     if evdev_code == screenshot_key && !modifiers.ctrl && !modifiers.logo {
         if modifiers.alt && !modifiers.shift {
             return Some(KeyAction::ScreenshotWindow);
         }
         if modifiers.shift && !modifiers.alt {
-            return Some(KeyAction::ScreenshotRegion);
+            return Some(KeyAction::ScreenshotFull);
         }
     }
 
@@ -2230,13 +2321,6 @@ fn lookup_wm_shortcut(
         }
     }
 
-    let combo = wili_input::Combo {
-        ctrl: modifiers.ctrl,
-        alt: modifiers.alt,
-        shift: modifiers.shift,
-        sup: modifiers.logo,
-        key: evdev_code,
-    };
     match shortcuts.lookup(combo)? {
         "launcher" => Some(KeyAction::OpenLauncher),
         "maximize" => Some(KeyAction::WmMaximize),
@@ -2255,7 +2339,7 @@ fn lookup_wm_shortcut(
         "switch_window" => Some(KeyAction::WmCycleFocus { backward: false }),
         "desktop" => Some(KeyAction::WmShowDesktop),
         "layout_next" => Some(KeyAction::LayoutNext),
-        "screenshot" => Some(KeyAction::ScreenshotFull),
+        "screenshot" => Some(KeyAction::ScreenshotUi),
         "lock" => Some(KeyAction::Lock),
         "power" => Some(KeyAction::PowerMenu),
         "terminal" => Some(KeyAction::Run("wili-terminal".into())),
@@ -2327,31 +2411,43 @@ mod tests {
     #[test]
     fn system_and_multimedia_shortcuts_resolve() {
         let shortcuts = wili_input::Shortcuts::default();
+        let rec = "Ctrl+Shift+Alt+R";
 
-        // Print -> full screenshot, Alt+Print -> window, Shift+Print -> region
+        // Print -> Screenshot UI, Shift+Print -> full screenshot, Alt+Print -> active window,
+        // Ctrl+Shift+Alt+R -> toggle screen recording
         assert!(matches!(
-            lookup_wm_shortcut(&shortcuts, ModifiersState::default(), 99),
-            Some(KeyAction::ScreenshotFull)
+            lookup_wm_shortcut(&shortcuts, rec, ModifiersState::default(), 99),
+            Some(KeyAction::ScreenshotUi)
         ));
         let alt_mod = ModifiersState { alt: true, ..Default::default() };
         assert!(matches!(
-            lookup_wm_shortcut(&shortcuts, alt_mod, 99),
+            lookup_wm_shortcut(&shortcuts, rec, alt_mod, 99),
             Some(KeyAction::ScreenshotWindow)
         ));
         let shift_mod = ModifiersState { shift: true, ..Default::default() };
         assert!(matches!(
-            lookup_wm_shortcut(&shortcuts, shift_mod, 99),
-            Some(KeyAction::ScreenshotRegion)
+            lookup_wm_shortcut(&shortcuts, rec, shift_mod, 99),
+            Some(KeyAction::ScreenshotFull)
+        ));
+        let rec_mod = ModifiersState {
+            ctrl: true,
+            shift: true,
+            alt: true,
+            ..Default::default()
+        };
+        assert!(matches!(
+            lookup_wm_shortcut(&shortcuts, rec, rec_mod, 19),
+            Some(KeyAction::ToggleRecord)
         ));
 
         // Super+L -> lock, Super+Space -> layout_next
         let super_mod = ModifiersState { logo: true, ..Default::default() };
         assert!(matches!(
-            lookup_wm_shortcut(&shortcuts, super_mod, 38),
+            lookup_wm_shortcut(&shortcuts, rec, super_mod, 38),
             Some(KeyAction::Lock)
         ));
         assert!(matches!(
-            lookup_wm_shortcut(&shortcuts, super_mod, 57),
+            lookup_wm_shortcut(&shortcuts, rec, super_mod, 57),
             Some(KeyAction::LayoutNext)
         ));
 

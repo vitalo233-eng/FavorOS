@@ -2,7 +2,7 @@ use std::{
     fs::File,
     io::BufWriter,
     path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use image::{
@@ -23,17 +23,30 @@ use smithay::{
         },
     },
     output::Output,
-    reexports::pixman,
+    reexports::{calloop::RegistrationToken, pixman},
     utils::{Buffer as BufferCoord, Logical, Rectangle, Scale, Size, Transform},
 };
 
 pub type CaptureResult = (PathBuf, Result<(), String>);
 
-/// One pending output capture target (full output or cropped logical region).
+/// One pending output capture target (full output, cropped logical region, or standalone window).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CaptureTarget {
     pub path: PathBuf,
     pub crop: Option<Rectangle<i32, Logical>>,
+    /// Standalone window id when capturing an individual window with rounded corners & shadow.
+    pub window_id: Option<u64>,
+    /// Whether the hardware/software pointer cursor should appear in the capture.
+    pub include_pointer: bool,
+}
+
+/// Completed compositor-initiated (non-IPC) screenshot for flash, clipboard copy, and notification.
+#[derive(Debug, Clone)]
+pub struct CompletedUserCapture {
+    pub output_name: String,
+    pub path: PathBuf,
+    pub flash_rect: Option<Rectangle<i32, Logical>>,
+    pub result: Result<(), String>,
 }
 
 #[derive(Debug)]
@@ -41,6 +54,9 @@ struct OutputCapture {
     output_name: String,
     path: PathBuf,
     crop: Option<Rectangle<i32, Logical>>,
+    window_id: Option<u64>,
+    include_pointer: bool,
+    flash_rect: Option<Rectangle<i32, Logical>>,
     result: Option<Result<(), String>>,
 }
 
@@ -54,6 +70,7 @@ struct PendingScreenshot {
 #[derive(Debug, Default)]
 pub struct ScreenshotQueue {
     pending: Vec<PendingScreenshot>,
+    completed_user: Vec<CompletedUserCapture>,
 }
 
 impl ScreenshotQueue {
@@ -63,7 +80,7 @@ impl ScreenshotQueue {
         base_path: PathBuf,
         output_names: &[String],
     ) -> Result<(), String> {
-        self.enqueue_internal(Some(client_id), base_path, output_names, None)
+        self.enqueue_internal(Some(client_id), base_path, output_names, None, None, true, None)
     }
 
     /// Queue a compositor-initiated screenshot (no IPC client to notify on completion).
@@ -73,15 +90,42 @@ impl ScreenshotQueue {
         output_names: &[String],
         crop: Option<Rectangle<i32, Logical>>,
     ) -> Result<(), String> {
-        self.enqueue_internal(None, base_path, output_names, crop)
+        self.enqueue_internal(None, base_path, output_names, crop, None, false, crop)
     }
 
+    /// Queue a user-initiated screenshot with explicit pointer visibility, optional window id,
+    /// and flash highlight rectangle.
+    #[allow(clippy::too_many_arguments)]
+    pub fn enqueue_user(
+        &mut self,
+        base_path: PathBuf,
+        output_names: &[String],
+        crop: Option<Rectangle<i32, Logical>>,
+        window_id: Option<u64>,
+        include_pointer: bool,
+        flash_rect: Option<Rectangle<i32, Logical>>,
+    ) -> Result<(), String> {
+        self.enqueue_internal(
+            None,
+            base_path,
+            output_names,
+            crop,
+            window_id,
+            include_pointer,
+            flash_rect,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn enqueue_internal(
         &mut self,
         client_id: Option<u64>,
         base_path: PathBuf,
         output_names: &[String],
         crop: Option<Rectangle<i32, Logical>>,
+        window_id: Option<u64>,
+        include_pointer: bool,
+        flash_rect: Option<Rectangle<i32, Logical>>,
     ) -> Result<(), String> {
         if output_names.is_empty() {
             return Err("no outputs available".to_string());
@@ -93,6 +137,9 @@ impl ScreenshotQueue {
                 output_name,
                 path,
                 crop,
+                window_id,
+                include_pointer,
+                flash_rect,
                 result: None,
             })
             .collect();
@@ -119,7 +166,7 @@ impl ScreenshotQueue {
             .any(|req| req.client_id == Some(client_id))
     }
 
-    /// Collect all target paths and optional crop rectangles waiting for `output_name`.
+    /// Collect all target paths and capture options waiting for `output_name`.
     pub fn targets_for_output(&self, output_name: &str) -> Vec<CaptureTarget> {
         let mut targets = Vec::new();
         for req in &self.pending {
@@ -128,6 +175,8 @@ impl ScreenshotQueue {
                     let entry = CaptureTarget {
                         path: target.path.clone(),
                         crop: target.crop,
+                        window_id: target.window_id,
+                        include_pointer: target.include_pointer,
                     };
                     if !targets.contains(&entry) {
                         targets.push(entry);
@@ -139,7 +188,8 @@ impl ScreenshotQueue {
     }
 
     /// Record capture results for `output_name` and return `(client_id, response)` pairs
-    /// for all IPC requests that are now complete.
+    /// for all IPC requests that are now complete. User captures are queued for
+    /// [`Self::take_completed_user_captures`].
     pub fn record_output_results(
         &mut self,
         output_name: &str,
@@ -155,6 +205,11 @@ impl ScreenshotQueue {
             }
         }
         self.drain_completed()
+    }
+
+    /// Drain completed user-initiated captures (for flash, clipboard, and notification handling).
+    pub fn take_completed_user_captures(&mut self) -> Vec<CompletedUserCapture> {
+        std::mem::take(&mut self.completed_user)
     }
 
     /// Fail pending captures for an output that was disconnected before rendering.
@@ -200,6 +255,16 @@ impl ScreenshotQueue {
                     completed.push((client_id, response));
                 } else {
                     tracing::info!(result = %response, "Completed shortcut screenshot");
+                    for target in req.targets {
+                        if let Some(res) = target.result {
+                            self.completed_user.push(CompletedUserCapture {
+                                output_name: target.output_name,
+                                path: target.path,
+                                flash_rect: target.flash_rect,
+                                result: res,
+                            });
+                        }
+                    }
                 }
             } else {
                 remaining.push(req);
@@ -208,6 +273,162 @@ impl ScreenshotQueue {
 
         self.pending = remaining;
         completed
+    }
+}
+
+/// Target surface/region captured by an active screen recording session.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RecordTarget {
+    Output {
+        output_name: String,
+        crop: Option<Rectangle<i32, Logical>>,
+    },
+    Window {
+        output_name: String,
+        window_id: u64,
+    },
+}
+
+impl RecordTarget {
+    pub fn output_name(&self) -> &str {
+        match self {
+            Self::Output { output_name, .. } | Self::Window { output_name, .. } => output_name,
+        }
+    }
+}
+
+/// Capture scheduling decision for one render pass of an output during screen recording.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecordCapturePlan {
+    Skip,
+    CaptureNow,
+    Defer(Duration),
+}
+
+/// Active screen recording session owned by `WiliState`.
+#[derive(Debug)]
+pub struct ActiveRecording {
+    pub recorder: wili_record::ScreenRecorder,
+    pub target: RecordTarget,
+    pub include_pointer: bool,
+    pub fps: u32,
+    pub started_at: Instant,
+    pub last_capture: Option<Instant>,
+    pub frame_timer: Option<RegistrationToken>,
+    pub elapsed_timer: Option<RegistrationToken>,
+    pub force_capture: bool,
+}
+
+/// Compositor-side screen recording state machine and frame pacer.
+#[derive(Debug, Default)]
+pub struct RecordingState {
+    active: Option<ActiveRecording>,
+}
+
+impl RecordingState {
+    #[inline]
+    pub fn is_active(&self) -> bool {
+        self.active.is_some()
+    }
+
+    pub fn active(&self) -> Option<&ActiveRecording> {
+        self.active.as_ref()
+    }
+
+    pub fn active_mut(&mut self) -> Option<&mut ActiveRecording> {
+        self.active.as_mut()
+    }
+
+    pub fn set_active(&mut self, rec: ActiveRecording) {
+        self.active = Some(rec);
+    }
+
+    pub fn take_active(&mut self) -> Option<ActiveRecording> {
+        self.active.take()
+    }
+
+    pub fn is_active_for_output(&self, output_name: &str) -> bool {
+        self.active
+            .as_ref()
+            .is_some_and(|r| r.target.output_name() == output_name)
+    }
+
+    pub fn include_pointer(&self) -> bool {
+        self.active.as_ref().is_some_and(|r| r.include_pointer)
+    }
+
+    pub fn elapsed_secs(&self, now: Instant) -> u64 {
+        self.active
+            .as_ref()
+            .map_or(0, |r| now.saturating_duration_since(r.started_at).as_secs())
+    }
+
+    pub fn frame_interval(&self) -> Duration {
+        let fps = self.active.as_ref().map_or(30, |r| r.fps.clamp(1, 60));
+        Duration::from_nanos(1_000_000_000 / u64::from(fps))
+    }
+
+    /// True if a recording frame is due right now (used to wake the render loop).
+    pub fn needs_immediate_capture(&self) -> bool {
+        let Some(rec) = self.active.as_ref() else {
+            return false;
+        };
+        if !rec.recorder.is_running() {
+            return false;
+        }
+        rec.force_capture || rec.last_capture.is_none()
+    }
+
+    /// True when the background encoder thread has already exited (e.g. low disk space).
+    pub fn has_worker_stopped(&self) -> bool {
+        self.active
+            .as_ref()
+            .is_some_and(|r| !r.recorder.is_running())
+    }
+
+    /// Decides whether `output_name` should capture a video frame at `now`.
+    pub fn plan_capture(&mut self, output_name: &str, now: Instant) -> RecordCapturePlan {
+        let Some(rec) = self.active.as_mut() else {
+            return RecordCapturePlan::Skip;
+        };
+        if rec.target.output_name() != output_name || !rec.recorder.is_running() {
+            return RecordCapturePlan::Skip;
+        }
+        let interval = Duration::from_nanos(1_000_000_000 / u64::from(rec.fps.clamp(1, 60)));
+        if let Some(last) = rec.last_capture {
+            let elapsed = now.saturating_duration_since(last);
+            if elapsed < interval {
+                return RecordCapturePlan::Defer(interval - elapsed);
+            }
+        }
+        RecordCapturePlan::CaptureNow
+    }
+
+    /// Submits a captured RGBA8 frame using wall-clock elapsed timestamp since recording start.
+    pub fn submit_rgba(&mut self, width: u32, height: u32, rgba: Vec<u8>, now: Instant) -> bool {
+        let Some(rec) = self.active.as_mut() else {
+            return false;
+        };
+        let ts = now.saturating_duration_since(rec.started_at);
+        rec.last_capture = Some(now);
+        rec.force_capture = false;
+        rec.recorder.push_rgba_frame(width, height, rgba, ts)
+    }
+
+    /// Submits a captured RGBA8 frame with an explicit timestamp (used by headless tests).
+    pub fn submit_rgba_at(
+        &mut self,
+        width: u32,
+        height: u32,
+        rgba: Vec<u8>,
+        timestamp: Duration,
+    ) -> bool {
+        let Some(rec) = self.active.as_mut() else {
+            return false;
+        };
+        rec.last_capture = Some(Instant::now());
+        rec.force_capture = false;
+        rec.recorder.push_rgba_frame(width, height, rgba, timestamp)
     }
 }
 
@@ -485,10 +706,8 @@ where
             .map(|target| {
                 let res = match target.crop {
                     Some(logical_crop) => {
-                        let px = (logical_crop.loc.x as f64 * scale).round() as i32;
-                        let py = (logical_crop.loc.y as f64 * scale).round() as i32;
-                        let pw = (logical_crop.size.w as f64 * scale).round() as i32;
-                        let ph = (logical_crop.size.h as f64 * scale).round() as i32;
+                        let (px, py, pw, ph) =
+                            logical_rect_to_physical_crop(logical_crop, scale, width, height);
                         match crop_rgba(&rgba, width, height, px, py, pw, ph) {
                             Some((cw, ch, cropped)) => save_rgba_png(&target.path, cw, ch, &cropped),
                             None => Err("empty screenshot crop region".to_string()),
@@ -504,6 +723,30 @@ where
             .map(|target| (target.path.clone(), Err(err.clone())))
             .collect(),
     }
+}
+
+/// Converts a logical output-local crop rectangle into clamped physical pixel coordinates
+/// `(x, y, w, h)`, matching `wili_shell::screenshot::logical_to_physical_crop`.
+pub fn logical_rect_to_physical_crop(
+    rect: Rectangle<i32, Logical>,
+    scale: f64,
+    phys_w: u32,
+    phys_h: u32,
+) -> (i32, i32, i32, i32) {
+    let sc = if scale.is_finite() && scale > 0.1 {
+        scale
+    } else {
+        1.0
+    };
+    let x0 = (f64::from(rect.loc.x) * sc).round().clamp(0.0, f64::from(phys_w)) as i32;
+    let y0 = (f64::from(rect.loc.y) * sc).round().clamp(0.0, f64::from(phys_h)) as i32;
+    let x1 = (f64::from(rect.loc.x + rect.size.w) * sc)
+        .round()
+        .clamp(f64::from(x0), f64::from(phys_w)) as i32;
+    let y1 = (f64::from(rect.loc.y + rect.size.h) * sc)
+        .round()
+        .clamp(f64::from(y0), f64::from(phys_h)) as i32;
+    (x0, y0, (x1 - x0).max(0), (y1 - y0).max(0))
 }
 
 /// Capture an output once and save the resulting PNG to each requested path.
@@ -523,6 +766,8 @@ where
         .map(|p| CaptureTarget {
             path: p.clone(),
             crop: None,
+            window_id: None,
+            include_pointer: true,
         })
         .collect();
     capture_output_to_targets(renderer, output, elements, clear_color, &targets)
@@ -565,7 +810,8 @@ pub fn crop_rgba(
 }
 
 /// Resolve the screenshots directory from `xdg-user-dirs` (`user-dirs.dirs`) and UI language,
-/// falling back to `~/Pictures/Screenshots`.
+/// falling back to the localized `Изображения/Снимки экрана` / `Зображення/Знімки екрана` /
+/// `Pictures/Screenshots` path.
 pub fn resolve_screenshots_dir(
     home: &Path,
     user_dirs_content: Option<&str>,
@@ -587,8 +833,36 @@ pub fn resolve_screenshots_dir(
             };
             pic_dir.join(sub)
         }
-        None => home.join("Pictures").join("Screenshots"),
+        None => {
+            if lang.starts_with("ru") {
+                home.join("Изображения").join("Снимки экрана")
+            } else if lang.starts_with("uk") {
+                home.join("Зображення").join("Знімки екрана")
+            } else {
+                home.join("Pictures").join("Screenshots")
+            }
+        }
     }
+}
+
+/// Formats a GNOME-style localized screenshot filename (e.g. `Снимок экрана от 2026-12-07 20-15-03.png`).
+pub fn format_screenshot_filename(
+    lang: &str,
+    year: i32,
+    month: u32,
+    day: u32,
+    hour: u32,
+    min: u32,
+    sec: u32,
+) -> String {
+    let prefix = if lang.starts_with("ru") {
+        "Снимок экрана от"
+    } else if lang.starts_with("uk") {
+        "Знімок екрана з"
+    } else {
+        "Screenshot from"
+    };
+    format!("{prefix} {year:04}-{month:02}-{day:02} {hour:02}-{min:02}-{sec:02}.png")
 }
 
 fn parse_xdg_pictures_dir(home: &Path, content: &str) -> Option<PathBuf> {
@@ -620,7 +894,7 @@ fn parse_xdg_pictures_dir(home: &Path, content: &str) -> Option<PathBuf> {
     None
 }
 
-/// Build a unique timestamped PNG path inside the user's screenshots directory.
+/// Build a unique timestamped PNG path inside the user's localized screenshots directory.
 pub fn default_screenshot_path(lang: &str) -> PathBuf {
     let home = std::env::var_os("HOME")
         .map(PathBuf::from)
@@ -636,36 +910,20 @@ pub fn default_screenshot_path(lang: &str) -> PathBuf {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let (year, month, day, hour, min, sec) = unix_secs_to_utc(secs);
-    let base = format!("screenshot-{year:04}{month:02}{day:02}-{hour:02}{min:02}{sec:02}");
-    let candidate = dir.join(format!("{base}.png"));
+    let (year, month, day, hour, min, sec) = wili_record::local_datetime_from_unix(secs);
+    let name = format_screenshot_filename(lang, year, month, day, hour, min, sec);
+    let candidate = dir.join(&name);
     if !candidate.exists() {
         return candidate;
     }
+    let stem = name.strip_suffix(".png").unwrap_or(&name);
     for idx in 1..1000 {
-        let alt = dir.join(format!("{base}-{idx}.png"));
+        let alt = dir.join(format!("{stem}-{idx}.png"));
         if !alt.exists() {
             return alt;
         }
     }
     candidate
-}
-
-fn unix_secs_to_utc(secs: u64) -> (i64, u32, u32, u32, u32, u32) {
-    let sec = (secs % 60) as u32;
-    let min = ((secs / 60) % 60) as u32;
-    let hour = ((secs / 3600) % 24) as u32;
-    let z = (secs / 86400) as i64 + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
-    let y = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = y + i64::from(m <= 2);
-    (year, m as u32, d as u32, hour, min, sec)
 }
 
 /// Encode tightly packed RGBA8 pixel data to a PNG file.
@@ -882,7 +1140,28 @@ mod tests {
 
         assert_eq!(
             resolve_screenshots_dir(home, None, "ru"),
+            PathBuf::from("/home/tester/Изображения/Снимки экрана")
+        );
+        assert_eq!(
+            resolve_screenshots_dir(home, None, "uk"),
+            PathBuf::from("/home/tester/Зображення/Знімки екрана")
+        );
+        assert_eq!(
+            resolve_screenshots_dir(home, None, "en"),
             PathBuf::from("/home/tester/Pictures/Screenshots")
+        );
+
+        assert_eq!(
+            format_screenshot_filename("ru", 2026, 12, 7, 20, 15, 3),
+            "Снимок экрана от 2026-12-07 20-15-03.png"
+        );
+        assert_eq!(
+            format_screenshot_filename("en", 2026, 12, 7, 20, 15, 3),
+            "Screenshot from 2026-12-07 20-15-03.png"
+        );
+        assert_eq!(
+            format_screenshot_filename("uk", 2026, 12, 7, 20, 15, 3),
+            "Знімок екрана з 2026-12-07 20-15-03.png"
         );
     }
 

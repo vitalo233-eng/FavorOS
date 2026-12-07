@@ -1,7 +1,8 @@
 use std::{
     collections::HashMap,
     ffi::OsStr,
-    fs, io,
+    fs,
+    io::{self, Write},
     mem::MaybeUninit,
     os::unix::{
         ffi::OsStrExt,
@@ -10,7 +11,7 @@ use std::{
     path::{Path, PathBuf},
     process::Child,
     sync::{atomic::AtomicBool, Arc},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use tracing::{info, warn};
@@ -86,8 +87,8 @@ use smithay::{
         security_context::SecurityContext,
         selection::{
             data_device::{
-                set_data_device_focus, ClientDndGrabHandler, DataDeviceHandler, DataDeviceState,
-                ServerDndGrabHandler,
+                set_data_device_focus, set_data_device_selection, ClientDndGrabHandler,
+                DataDeviceHandler, DataDeviceState, ServerDndGrabHandler,
             },
             primary_selection::{set_primary_focus, PrimarySelectionHandler, PrimarySelectionState},
             wlr_data_control::{DataControlHandler, DataControlState},
@@ -137,7 +138,7 @@ use crate::{
     },
     remote::RemoteState,
     render::ShaderCache,
-    screenshot::{CaptureResult, ScreenshotQueue},
+    screenshot::{ActiveRecording, CaptureResult, RecordTarget, RecordingState, ScreenshotQueue},
     shell::WindowElement,
     wm::WmState,
 };
@@ -168,6 +169,7 @@ pub struct WiliState<BackendData: Backend + 'static> {
     pub frame_stats: FrameStats,
     pub ipc: IpcState,
     pub screenshots: ScreenshotQueue,
+    pub recording: RecordingState,
     pub remote: RemoteState,
     config_reload_timer: Option<RegistrationToken>,
     spawned_children: Vec<Child>,
@@ -271,8 +273,14 @@ delegate_data_device!(@<BackendData: Backend + 'static> WiliState<BackendData>);
 impl<BackendData: Backend> OutputHandler for WiliState<BackendData> {}
 delegate_output!(@<BackendData: Backend + 'static> WiliState<BackendData>);
 
+/// Server-side clipboard payload owned by the compositor (e.g. PNG screenshot data).
+#[derive(Debug, Clone, Default)]
+pub struct CompositorClipboard {
+    pub png: Option<Arc<Vec<u8>>>,
+}
+
 impl<BackendData: Backend> SelectionHandler for WiliState<BackendData> {
-    type SelectionUserData = ();
+    type SelectionUserData = CompositorClipboard;
 
     fn new_selection(
         &mut self,
@@ -284,6 +292,28 @@ impl<BackendData: Backend> SelectionHandler for WiliState<BackendData> {
             let mimes = source.map(|s| s.mime_types()).unwrap_or_default();
             self.builtin_shell.set_clipboard_mimes(mimes);
         }
+    }
+
+    fn send_selection(
+        &mut self,
+        ty: SelectionTarget,
+        mime_type: String,
+        fd: OwnedFd,
+        _seat: Seat<Self>,
+        user_data: &Self::SelectionUserData,
+    ) {
+        if ty != SelectionTarget::Clipboard || mime_type != "image/png" {
+            return;
+        }
+        let Some(bytes) = user_data.png.clone() else {
+            return;
+        };
+        let _ = std::thread::Builder::new()
+            .name("wili-clip-send".into())
+            .spawn(move || {
+                let mut file = fs::File::from(fd);
+                let _ = file.write_all(&bytes);
+            });
     }
 }
 
@@ -749,6 +779,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             frame_stats: FrameStats::new(backend_kind),
             ipc,
             screenshots: ScreenshotQueue::default(),
+            recording: RecordingState::default(),
             remote: RemoteState::disabled(),
             config_reload_timer: None,
             spawned_children: Vec::new(),
@@ -1646,26 +1677,73 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         self.space.outputs().next().cloned()
     }
 
+    /// Places raw PNG bytes into the Wayland clipboard (`wl_data_device`) as `image/png`.
+    pub fn copy_png_bytes_to_clipboard(&mut self, bytes: Vec<u8>) {
+        if bytes.is_empty() {
+            return;
+        }
+        let payload = CompositorClipboard {
+            png: Some(Arc::new(bytes)),
+        };
+        set_data_device_selection(
+            &self.display_handle,
+            &self.seat,
+            vec!["image/png".to_string()],
+            payload,
+        );
+        self.builtin_shell
+            .set_clipboard_mimes(vec!["image/png".to_string()]);
+        let _ = self.display_handle.flush_clients();
+    }
+
+    /// Reads a PNG file from disk and copies it to the Wayland clipboard as `image/png`.
+    pub fn copy_png_file_to_clipboard(&mut self, path: &Path) {
+        match fs::read(path) {
+            Ok(bytes) => self.copy_png_bytes_to_clipboard(bytes),
+            Err(err) => warn!(path = %path.display(), %err, "Failed to read PNG for clipboard copy"),
+        }
+    }
+
     /// Queue a full-screen screenshot saved to the localized screenshots directory.
     pub fn trigger_screenshot_full(&mut self) {
         let output_names: Vec<String> = self.space.outputs().map(|o| o.name()).collect();
         let path = crate::screenshot::default_screenshot_path(&self.wm.settings.locale.language);
-        match self.screenshots.enqueue_local(path.clone(), &output_names, None) {
+        let include_pointer = self.wm.settings.screenshot.show_pointer;
+        match self
+            .screenshots
+            .enqueue_user(path.clone(), &output_names, None, None, include_pointer, None)
+        {
             Ok(()) => {
-                info!(path = %path.display(), "Queued full-screen screenshot");
+                info!(path = %path.display(), include_pointer, "Queued full-screen screenshot");
                 self.mark_dirty();
             }
             Err(err) => warn!(%err, "Failed to queue full-screen screenshot"),
         }
     }
 
-    /// Queue a screenshot cropped to the currently active window.
-    pub fn trigger_screenshot_active_window(&mut self) {
-        let Some(active_id) = self.wm.active_window_id else {
-            self.trigger_screenshot_full();
-            return;
-        };
-        let Some(win) = self.wm.window_by_id(active_id) else {
+    /// Queue a full screenshot of a single named output.
+    pub fn trigger_screenshot_output(&mut self, output_name: &str, include_pointer: bool) {
+        let path = crate::screenshot::default_screenshot_path(&self.wm.settings.locale.language);
+        match self.screenshots.enqueue_user(
+            path.clone(),
+            &[output_name.to_string()],
+            None,
+            None,
+            include_pointer,
+            None,
+        ) {
+            Ok(()) => {
+                info!(path = %path.display(), output = output_name, include_pointer, "Queued output screenshot");
+                self.mark_dirty();
+            }
+            Err(err) => warn!(%err, "Failed to queue output screenshot"),
+        }
+    }
+
+    /// Queue a standalone screenshot of `window_id` with rounded corners & shadow on a transparent
+    /// background, saved to the localized screenshots directory.
+    pub fn trigger_screenshot_window(&mut self, window_id: u64) {
+        let Some(win) = self.wm.window_by_id(window_id) else {
             self.trigger_screenshot_full();
             return;
         };
@@ -1694,15 +1772,62 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         };
         let rel_rect = Rectangle::new(Point::from((loc.x - out_geo.loc.x, loc.y - out_geo.loc.y)), size);
         let path = crate::screenshot::default_screenshot_path(&self.wm.settings.locale.language);
-        match self
-            .screenshots
-            .enqueue_local(path.clone(), &[output.name()], Some(rel_rect))
-        {
+        match self.screenshots.enqueue_user(
+            path.clone(),
+            &[output.name()],
+            None,
+            Some(window_id),
+            false,
+            Some(rel_rect),
+        ) {
             Ok(()) => {
-                info!(path = %path.display(), window_id = active_id, "Queued window screenshot");
+                info!(path = %path.display(), window_id, "Queued standalone window screenshot");
                 self.mark_dirty();
             }
             Err(err) => warn!(%err, "Failed to queue window screenshot"),
+        }
+    }
+
+    /// Queue a screenshot of the currently active window (with shadow & rounded corners on
+    /// transparent background), falling back to full-screen when no window is focused.
+    pub fn trigger_screenshot_active_window(&mut self) {
+        if let Some(active_id) = self.wm.active_window_id {
+            self.trigger_screenshot_window(active_id);
+        } else {
+            self.trigger_screenshot_full();
+        }
+    }
+
+    /// Queue a screenshot cropped to an output-local logical rectangle on `output_name`.
+    pub fn trigger_screenshot_region_on_output(
+        &mut self,
+        output_name: &str,
+        local_rect: Rectangle<i32, Logical>,
+        include_pointer: bool,
+    ) {
+        if local_rect.size.w < 2 || local_rect.size.h < 2 {
+            return;
+        }
+        let path = crate::screenshot::default_screenshot_path(&self.wm.settings.locale.language);
+        match self.screenshots.enqueue_user(
+            path.clone(),
+            &[output_name.to_string()],
+            Some(local_rect),
+            None,
+            include_pointer,
+            Some(local_rect),
+        ) {
+            Ok(()) => {
+                info!(
+                    path = %path.display(),
+                    output = output_name,
+                    ?local_rect,
+                    include_pointer,
+                    "Queued region screenshot"
+                );
+                self.mark_dirty();
+            }
+            Err(err) => warn!(%err, "Failed to queue region screenshot"),
         }
     }
 
@@ -1731,16 +1856,227 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             Point::from((region.loc.x - out_geo.loc.x, region.loc.y - out_geo.loc.y)),
             region.size,
         );
-        let path = crate::screenshot::default_screenshot_path(&self.wm.settings.locale.language);
-        match self
-            .screenshots
-            .enqueue_local(path.clone(), &[output.name()], Some(rel_rect))
-        {
-            Ok(()) => {
-                info!(path = %path.display(), ?region, "Queued region screenshot");
-                self.mark_dirty();
+        let include_pointer = self.wm.settings.screenshot.show_pointer;
+        self.trigger_screenshot_region_on_output(&output.name(), rel_rect, include_pointer);
+    }
+
+    /// Starts a background H.264/MP4 screen recording session targeting an output, region, or window.
+    pub fn start_screen_recording(
+        &mut self,
+        target: RecordTarget,
+        include_pointer: bool,
+        custom_path: Option<PathBuf>,
+    ) -> Result<PathBuf, String> {
+        if self.recording.is_active() {
+            let _ = self.stop_screen_recording();
+        }
+        let output_name = target.output_name().to_string();
+        let output = self
+            .space
+            .outputs()
+            .find(|o| o.name() == output_name)
+            .cloned()
+            .ok_or_else(|| format!("unknown output for recording: {output_name}"))?;
+        let mode = output
+            .current_mode()
+            .ok_or_else(|| format!("output {output_name} has no active mode"))?;
+        let phys_size = output.current_transform().transform_size(mode.size);
+        let phys_w = phys_size.w.max(1) as u32;
+        let phys_h = phys_size.h.max(1) as u32;
+        let scale = output.current_scale().fractional_scale();
+
+        let (raw_w, raw_h) = match &target {
+            RecordTarget::Output { crop: None, .. } => (phys_w, phys_h),
+            RecordTarget::Output {
+                crop: Some(rect), ..
+            } => {
+                let (_, _, cw, ch) =
+                    crate::screenshot::logical_rect_to_physical_crop(*rect, scale, phys_w, phys_h);
+                if cw < 16 || ch < 16 {
+                    return Err("recording region is too small".to_string());
+                }
+                (cw as u32, ch as u32)
             }
-            Err(err) => warn!(%err, "Failed to queue region screenshot"),
+            RecordTarget::Window { window_id, .. } => {
+                let win = self
+                    .wm
+                    .window_by_id(*window_id)
+                    .ok_or_else(|| format!("window {window_id} not found for recording"))?;
+                let sz = win.window.geometry().size;
+                if sz.w <= 0 || sz.h <= 0 {
+                    return Err("window has empty geometry".to_string());
+                }
+                let ww = (f64::from(sz.w) * scale).round().max(16.0) as u32;
+                let wh = (f64::from(sz.h) * scale).round().max(16.0) as u32;
+                (ww, wh)
+            }
+        };
+
+        let (width, height) = wili_record::align_even_dimensions(raw_w, raw_h);
+        let fps = self.wm.settings.screenshot.clamped_record_fps();
+        let path = custom_path
+            .unwrap_or_else(|| wili_record::default_recording_path(&self.wm.settings.locale.language));
+        let cfg = wili_record::RecordConfig::new(path.clone(), width, height, fps);
+        let recorder = wili_record::ScreenRecorder::start(cfg)?;
+
+        let started_at = Instant::now();
+        self.recording.set_active(ActiveRecording {
+            recorder,
+            target,
+            include_pointer,
+            fps,
+            started_at,
+            last_capture: None,
+            frame_timer: None,
+            elapsed_timer: None,
+            force_capture: true,
+        });
+        info!(path = %path.display(), width, height, fps, include_pointer, "Started screen recording");
+        self.sync_recording_shell_ui();
+        self.schedule_recording_elapsed_timer();
+        self.mark_dirty();
+        Ok(path)
+    }
+
+    /// Starts full-screen recording on the primary output using current screenshot settings.
+    pub fn start_screen_recording_full(&mut self) -> Result<PathBuf, String> {
+        let output = self
+            .primary_output()
+            .ok_or_else(|| "no outputs available for recording".to_string())?;
+        let include_pointer = self.wm.settings.screenshot.show_pointer;
+        self.start_screen_recording(
+            RecordTarget::Output {
+                output_name: output.name(),
+                crop: None,
+            },
+            include_pointer,
+            None,
+        )
+    }
+
+    /// Stops an active screen recording, finalizes the MP4 file, clears UI indicators, and posts
+    /// a completion (or low-disk/error) notification.
+    pub fn stop_screen_recording(&mut self) -> Option<wili_record::RecordingSummary> {
+        let mut active = self.recording.take_active()?;
+        if let Some(tok) = active.frame_timer.take() {
+            self.handle.remove(tok);
+        }
+        if let Some(tok) = active.elapsed_timer.take() {
+            self.handle.remove(tok);
+        }
+        self.sync_recording_shell_ui();
+        self.mark_dirty();
+
+        match active.recorder.stop() {
+            Ok(summary) => {
+                info!(
+                    path = %summary.path.display(),
+                    frames = summary.frames_written,
+                    dropped = summary.frames_dropped,
+                    duration_ms = summary.duration.as_millis() as u64,
+                    reason = ?summary.reason,
+                    "Stopped screen recording"
+                );
+                self.push_recording_finished_notification(&summary);
+                Some(summary)
+            }
+            Err(err) => {
+                warn!(%err, "Failed to finalize screen recording");
+                self.push_recording_error_notification(&err);
+                None
+            }
+        }
+    }
+
+    /// Starts full-screen recording if idle, or stops the active recording.
+    pub fn toggle_screen_recording(&mut self) {
+        if self.recording.is_active() {
+            let _ = self.stop_screen_recording();
+        } else if let Err(err) = self.start_screen_recording_full() {
+            warn!(%err, "Failed to start screen recording");
+            self.push_recording_error_notification(&err);
+        }
+    }
+
+    /// Arms a one-shot timer to wake the compositor for the next paced screen-recording frame.
+    pub fn schedule_recording_frame_timer(&mut self, delay: Duration) {
+        let Some(rec) = self.recording.active_mut() else {
+            return;
+        };
+        if rec.frame_timer.is_some() {
+            return;
+        }
+        let timer = Timer::from_duration(delay.max(Duration::from_millis(1)));
+        match self.handle.insert_source(timer, |_, _, state| {
+            if let Some(active) = state.recording.active_mut() {
+                active.frame_timer = None;
+                active.force_capture = true;
+            }
+            state.check_recording_health();
+            if state.recording.is_active() {
+                state.mark_dirty();
+            }
+            TimeoutAction::Drop
+        }) {
+            Ok(tok) => {
+                if let Some(active) = self.recording.active_mut() {
+                    active.frame_timer = Some(tok);
+                }
+            }
+            Err(err) => warn!(%err, "Failed to arm recording frame timer"),
+        }
+    }
+
+    /// Arms a 1-second timer to refresh the recording timer badge in TopBar/ControlCenter and
+    /// monitor background encoder health (e.g. low disk space stop).
+    pub fn schedule_recording_elapsed_timer(&mut self) {
+        if let Some(old) = self
+            .recording
+            .active_mut()
+            .and_then(|r| r.elapsed_timer.take())
+        {
+            self.handle.remove(old);
+        }
+        if !self.recording.is_active() {
+            return;
+        }
+        let timer = Timer::from_duration(Duration::from_secs(1));
+        if let Ok(tok) = self.handle.insert_source(timer, |_, _, state| {
+            if let Some(active) = state.recording.active_mut() {
+                active.elapsed_timer = None;
+            }
+            state.check_recording_health();
+            if state.recording.is_active() {
+                state.sync_recording_shell_ui();
+                state.schedule_recording_elapsed_timer();
+                state.mark_dirty();
+            }
+            TimeoutAction::Drop
+        }) {
+            if let Some(active) = self.recording.active_mut() {
+                active.elapsed_timer = Some(tok);
+            }
+        }
+    }
+
+    /// Finalizes the recording immediately if the encoder exited early (low disk space / error)
+    /// or if a targeted window closed.
+    pub fn check_recording_health(&mut self) {
+        let should_stop = if self.recording.has_worker_stopped() {
+            true
+        } else if let Some(active) = self.recording.active() {
+            match &active.target {
+                RecordTarget::Window { window_id, .. } => self
+                    .wm
+                    .window_by_id(*window_id)
+                    .is_none_or(|w| !w.window.alive()),
+                RecordTarget::Output { .. } => false,
+            }
+        } else {
+            false
+        };
+        if should_stop {
+            let _ = self.stop_screen_recording();
         }
     }
 
@@ -1762,12 +2098,31 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         for (client_id, response) in completed {
             ipc::send_response(self, client_id, &response);
         }
+        let user_done = self.screenshots.take_completed_user_captures();
+        for cap in user_done {
+            match cap.result {
+                Ok(()) => {
+                    self.trigger_screenshot_flash(&cap.output_name, cap.flash_rect);
+                    if self.wm.settings.screenshot.copy_to_clipboard {
+                        self.copy_png_file_to_clipboard(&cap.path);
+                    }
+                    self.push_screenshot_saved_notification(&cap.path);
+                }
+                Err(err) => {
+                    warn!(path = %cap.path.display(), %err, "User screenshot failed");
+                    self.push_screenshot_error_notification(&err);
+                }
+            }
+        }
     }
 
     pub fn handle_output_disconnected(&mut self, output_name: &str) {
         let completed = self.screenshots.remove_output(output_name);
         for (client_id, response) in completed {
             ipc::send_response(self, client_id, &response);
+        }
+        if self.recording.is_active_for_output(output_name) {
+            let _ = self.stop_screen_recording();
         }
         self.screencopy.stop_output_sessions(output_name);
     }
