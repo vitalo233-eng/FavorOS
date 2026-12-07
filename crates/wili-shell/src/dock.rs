@@ -1146,6 +1146,37 @@ impl DockLayer {
     }
 }
 
+thread_local! {
+    static REAL_ICONS: std::cell::RefCell<std::collections::HashMap<String, Image>> = Default::default();
+}
+
+/// The app's own icon for overview/switcher tiles: WiLi apps → built-in colour icons, others →
+/// the `.desktop`/Flatpak icon from `dirs`; an empty image when none exists (the tile then
+/// falls back to a glyph). Cached per thread.
+pub(crate) fn real_app_icon(app_icons: &AppIcons<'_>, dirs: &[PathBuf], id: &str, icon_name: &str) -> Image {
+    let key = format!("{id}::{icon_name}");
+    if let Some(img) = REAL_ICONS.with(|c| c.borrow().get(&key).cloned()) {
+        return img;
+    }
+    let img = if is_builtin_app(id) || is_builtin_app(icon_name) {
+        builtin_app_icon(app_icons, id, icon_name)
+    } else if let Some(path) = apps::find_icon(dirs, icon_name).or_else(|| apps::find_icon(dirs, id)) {
+        Image::load_from_path(&path).unwrap_or_default()
+    } else {
+        Image::default()
+    };
+    REAL_ICONS.with(|c| c.borrow_mut().insert(key, img.clone()));
+    img
+}
+
+fn is_builtin_app(key: &str) -> bool {
+    matches!(
+        key.to_ascii_lowercase().as_str(),
+        "wili-launcher" | "wili-files" | "wili-settings" | "wili-terminal" | "org.wezfurlong.wezterm" | "wili-store"
+            | "wili-monitor" | "wili-firewall" | "wili-install" | "wili-text" | "wili-calc" | "wili-viewer" | "wili-help"
+    )
+}
+
 fn builtin_app_icon(app_icons: &AppIcons<'_>, id: &str, icon_name: &str) -> Image {
     for key in [id, icon_name] {
         match key.to_ascii_lowercase().as_str() {

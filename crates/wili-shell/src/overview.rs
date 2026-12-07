@@ -25,7 +25,7 @@ use crate::platform::{
 };
 use crate::topbar::SoftwareFrame;
 use crate::ui::{
-    Icons, LauncherApp, OverviewWindow, OverviewWindowLayer, Theme, WorkspaceThumb,
+    AppIcons, Icons, LauncherApp, OverviewWindow, OverviewWindowLayer, Theme, WorkspaceThumb,
 };
 
 /// Maximum number of virtual workspaces allowed by the "+" button in Overview.
@@ -814,6 +814,7 @@ impl OverviewLayer {
 
     fn push_windows_to_slint(&self) {
         let icons = self.component.global::<Icons>();
+        let app_icons = self.component.global::<AppIcons>();
         let model: Vec<OverviewWindow> = self
             .cards
             .iter()
@@ -822,6 +823,7 @@ impl OverviewLayer {
                 let cats: &[String] = matched.map(|a| a.categories.as_slice()).unwrap_or(&[]);
                 let icon_name = matched.map(|a| a.icon.as_str()).unwrap_or("");
                 let (glyph, color_a, color_b) = app_tile_style(&icons, &c.app_id, icon_name, cats);
+                let icon = crate::dock::real_app_icon(&app_icons, &self.data_dirs, &c.app_id, icon_name);
                 let label = if c.title.is_empty() {
                     matched
                         .map(|a| a.name.as_str())
@@ -833,6 +835,7 @@ impl OverviewLayer {
                     id: c.slint_id,
                     title: SharedString::from(label),
                     glyph,
+                    icon,
                     color_a,
                     color_b,
                     x: c.rect.x,
@@ -896,16 +899,19 @@ impl OverviewLayer {
 
     fn push_apps_to_slint(&self) {
         let icons = self.component.global::<Icons>();
+        let app_icons = self.component.global::<AppIcons>();
         let model: Vec<LauncherApp> = self
             .filtered_apps
             .iter()
             .map(|a| {
                 let (glyph, color_a, color_b) =
                     app_tile_style(&icons, &a.id, &a.icon, &a.categories);
+                let icon = crate::dock::real_app_icon(&app_icons, &self.data_dirs, &a.id, &a.icon);
                 LauncherApp {
                     id: SharedString::from(a.id.as_str()),
                     title: SharedString::from(a.name.as_str()),
                     glyph,
+                    icon,
                     color_a,
                     color_b,
                 }

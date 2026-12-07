@@ -9,6 +9,7 @@ export struct OverviewWindow {
     id: int,
     title: string,
     glyph: image,
+    icon: image,
     color-a: color,
     color-b: color,
     x: length,
@@ -27,6 +28,7 @@ export struct LauncherApp {
     id: string,
     title: string,
     glyph: image,
+    icon: image,
     color-a: color,
     color-b: color,
 }
@@ -57,6 +59,7 @@ component WindowCard inherits Rectangle {
                 width: min(parent.width, parent.height) * 0.28;
                 height: self.width;
                 glyph: root.win.glyph;
+                icon: root.win.icon;
                 color-a: root.win.color-a;
                 color-b: root.win.color-b;
             }
@@ -122,6 +125,7 @@ component LauncherItem inherits VerticalLayout {
             width: ta.pressed ? 60px : ta.has-hover || root.selected ? 70px : 64px;
             height: self.width;
             glyph: root.app.glyph;
+            icon: root.app.icon;
             color-a: root.app.color-a;
             color-b: root.app.color-b;
             animate width, height { duration: Theme.fast; }
@@ -304,6 +308,7 @@ export component Overview inherits Rectangle {
 export struct SwitcherItem {
     title: string,
     glyph: image,
+    icon: image,
     color-a: color,
     color-b: color,
     thumb: image,
@@ -344,11 +349,11 @@ export component WindowSwitcher inherits Rectangle {
                     clip: true;
                     background: Theme.surface-2;
                     if it.thumb.width > 0: Image { width: parent.width; height: parent.height; source: it.thumb; image-fit: cover; }
-                    if it.thumb.width == 0: AppTile { width: 56px; height: 56px; glyph: it.glyph; color-a: it.color-a; color-b: it.color-b; }
+                    if it.thumb.width == 0: AppTile { width: 56px; height: 56px; glyph: it.glyph; icon: it.icon; color-a: it.color-a; color-b: it.color-b; }
                 }
                 HorizontalLayout {
                     spacing: 8px;
-                    AppTile { width: 24px; height: 24px; glyph: it.glyph; color-a: it.color-a; color-b: it.color-b; }
+                    AppTile { width: 24px; height: 24px; glyph: it.glyph; icon: it.icon; color-a: it.color-a; color-b: it.color-b; }
                     Text { text: it.title; color: Theme.text; font-size: 12px; font-weight: 650; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
                 }
             }

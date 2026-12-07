@@ -57,6 +57,8 @@ pub enum IpcCommand {
     Minimize(u64),
     Snap(u64, Option<SnapZone>),
     MoveWorkspace(u64, u32),
+    /// `overview [windows|apps|close]` — open/close the overview (tests, scripts, hot keys).
+    Overview(i32),
 }
 
 /// Resolve the control socket path: `$XDG_RUNTIME_DIR/wili-comp.sock` or `/run/wili-comp.sock`.
@@ -163,6 +165,12 @@ pub fn parse_command(line: &str) -> Result<IpcCommand, String> {
                 Ok(IpcCommand::Exec(rest.to_string()))
             }
         }
+        "overview" => match rest.trim() {
+            "" | "windows" => Ok(IpcCommand::Overview(0)),
+            "apps" => Ok(IpcCommand::Overview(1)),
+            "close" => Ok(IpcCommand::Overview(-1)),
+            other => Err(format!("usage: overview [windows|apps|close], got {other}")),
+        },
         "workspace" => {
             let mut parts = rest.split_whitespace();
             let Some(ws_str) = parts.next() else {
@@ -774,6 +782,17 @@ fn dispatch_line<BackendData: Backend + 'static>(
         }
         IpcCommand::Windows => Some(format_windows(state)),
         IpcCommand::Exec(cmd_line) => Some(handle_exec(state, &cmd_line)),
+        IpcCommand::Overview(mode) => {
+            if mode < 0 {
+                if state.builtin_shell.is_overview_open() {
+                    state.toggle_overview(0);
+                }
+            } else {
+                state.open_overview(mode);
+            }
+            state.mark_dirty();
+            Some("ok".to_string())
+        }
         IpcCommand::Workspace(ws) => Some(match state.wm_switch_workspace(ws) {
             Ok(()) => format!("ok workspace={}", state.wm.workspaces.active()),
             Err(err) => format!("err {err}"),

@@ -110,6 +110,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             id: i as i32,
             title: w.0.into(),
             glyph: w.1.clone(),
+            icon: Image::default(),
             color_a: rgb(w.2),
             color_b: rgb(w.3),
             x: r.x,
@@ -122,7 +123,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ui.set_overview_windows(ModelRc::new(VecModel::from(ow)));
     let thumbs: Vec<WorkspaceThumb> = [4, 1, 0, 0].iter().map(|n| WorkspaceThumb { windows: *n, thumb: Image::default() }).collect();
     ui.set_workspace_thumbs(ModelRc::new(VecModel::from(thumbs)));
-    let la = |id: &str, title: &str, glyph: Image, a: u32, b: u32| LauncherApp { id: id.into(), title: title.into(), glyph, color_a: rgb(a), color_b: rgb(b) };
+    let la = |id: &str, title: &str, glyph: Image, a: u32, b: u32| LauncherApp { id: id.into(), title: title.into(), glyph, icon: Image::default(), color_a: rgb(a), color_b: rgb(b) };
     ui.set_launcher_apps(ModelRc::new(VecModel::from(vec![
         la("files", "Проводник", icons.get_folder(), 0x38BDF8, 0x2563EB),
         la("terminal", "Терминал", icons.get_terminal(), 0x334155, 0x0F172A),
@@ -147,7 +148,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map(|(i, (n, k))| DesktopItem { name: (*n).into(), kind: (*k).into(), thumb: Image::default(), x: 1440.0 - 24.0 - 96.0, y: 50.0 + i as f32 * 108.0, selected: i == 2 })
         .collect();
     ui.set_desktop_items(ModelRc::new(VecModel::from(desk)));
-    let sw = |t: &str, g: Image, a: u32, b: u32| SwitcherItem { title: t.into(), glyph: g, color_a: rgb(a), color_b: rgb(b), thumb: Image::default() };
+    let sw = |t: &str, g: Image, a: u32, b: u32| SwitcherItem { title: t.into(), glyph: g, icon: Image::default(), color_a: rgb(a), color_b: rgb(b), thumb: Image::default() };
     ui.set_switcher_items(ModelRc::new(VecModel::from(vec![
         sw("Проводник — Документы", icons.get_folder(), 0x38BDF8, 0x2563EB),
         sw("Терминал — ~", icons.get_terminal(), 0x334155, 0x0F172A),

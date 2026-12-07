@@ -77,27 +77,36 @@ export component Glass inherits Rectangle {
     drop-shadow-color: #00000055;
 }
 
-// Coloured app icon: rounded square, soft vertical gradient, top highlight, white glyph.
+// App icon: the app's own icon when known (`icon`), otherwise a coloured rounded square with
+// a soft gradient, top highlight and white glyph.
 export component AppTile inherits Rectangle {
     in property <image> glyph;
+    in property <image> icon;
     in property <color> color-a: #6366F1;
     in property <color> color-b: #38BDF8;
+    property <bool> real: icon.width > 0;
     border-radius: self.width * 0.24;
-    background: @linear-gradient(180deg, color-a 0%, color-b 100%);
-    drop-shadow-blur: self.width * 0.12;
+    background: real ? transparent : @linear-gradient(180deg, color-a 0%, color-b 100%);
+    drop-shadow-blur: real ? 0 : self.width * 0.12;
     drop-shadow-offset-y: self.width * 0.05;
     drop-shadow-color: #00000050;
-    Rectangle {
+    if !root.real: Rectangle {
         y: 0;
         height: parent.height * 0.5;
         border-radius: parent.border-radius;
         background: @linear-gradient(180deg, #FFFFFF38 0%, #FFFFFF00 100%);
     }
-    Image {
+    if !root.real: Image {
         source: root.glyph;
         width: parent.width * 0.52;
         height: self.width;
         colorize: #FFFFFF;
+    }
+    if root.real: Image {
+        source: root.icon;
+        width: parent.width;
+        height: parent.height;
+        image-fit: contain;
     }
 }
 

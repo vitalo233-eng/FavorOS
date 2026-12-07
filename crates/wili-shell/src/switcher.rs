@@ -18,7 +18,7 @@ use crate::platform::{
     evdev_button_to_slint, init_platform, with_prepared_adapter, LayerWindowAdapter,
 };
 use crate::topbar::SoftwareFrame;
-use crate::ui::{Icons, SwitcherItem, Theme, WindowSwitcherWindow};
+use crate::ui::{AppIcons, Icons, SwitcherItem, Theme, WindowSwitcherWindow};
 
 const CARD_W: f32 = 200.0;
 const CARD_GAP: f32 = 14.0;
@@ -337,12 +337,15 @@ impl WindowSwitcherLayer {
             .set_logical_size_and_scale(win_w as u32, win_h as u32, self.scale);
 
         let icons = self.component.global::<Icons>();
+        let app_icons = self.component.global::<AppIcons>();
+        let dirs = crate::apps::data_dirs(&wili_config::winos_root().join("flatpak"));
         let model: Vec<SwitcherItem> = self.items[offset..offset + vis]
             .iter()
             .enumerate()
             .map(|(i, item)| {
                 let thumb = self.thumbs.get(offset + i).cloned().unwrap_or_default();
                 let (glyph, color_a, color_b) = app_tile_style(&icons, &item.app_id, "", &[]);
+                let icon = crate::dock::real_app_icon(&app_icons, &dirs, &item.app_id, &item.app_id);
                 let title = if item.title.is_empty() {
                     item.app_id.as_str()
                 } else {
@@ -351,6 +354,7 @@ impl WindowSwitcherLayer {
                 SwitcherItem {
                     title: SharedString::from(title),
                     glyph,
+                    icon,
                     color_a,
                     color_b,
                     thumb,
