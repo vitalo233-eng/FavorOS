@@ -91,7 +91,9 @@ pub fn parse<R: BufRead>(input: R, lang: &str) -> Vec<CatalogApp> {
     // Path of element names inside the current component and the language of the text node.
     let mut stack: Vec<String> = Vec::new();
     let mut text = String::new();
-    let mut text_lang: Option<String> = None;
+    // xml:lang of every open element; children inherit (Flathub often tags the whole
+    // <description> instead of each <p>).
+    let mut langs: Vec<Option<String>> = Vec::new();
     let mut icon_attrs: (bool, u32) = (false, 0);
     let mut custom_key = String::new();
 
@@ -111,15 +113,14 @@ pub fn parse<R: BufRead>(input: R, lang: &str) -> Vec<CatalogApp> {
                     cur = Some(Pending { is_app: ty == "desktop-application" || ty == "desktop" || ty == "console-application", ..Default::default() });
                     stack.clear();
                     stack.push(name);
+                    langs.clear();
+                    langs.push(None);
                 } else if cur.is_some() && INLINE.contains(&name.as_str()) {
                     // Inline markup inside a paragraph keeps the surrounding text.
                 } else if cur.is_some() {
                     text.clear();
-                    text_lang = e
-                        .try_get_attribute("xml:lang")
-                        .ok()
-                        .flatten()
-                        .and_then(|a| attr(&a).ok());
+                    let own = e.try_get_attribute("xml:lang").ok().flatten().and_then(|a| attr(&a).ok());
+                    langs.push(own.or_else(|| langs.last().cloned().flatten()));
                     if name == "icon" {
                         let cached = e
                             .try_get_attribute("type")
@@ -201,7 +202,7 @@ pub fn parse<R: BufRead>(input: R, lang: &str) -> Vec<CatalogApp> {
                     continue;
                 }
                 let parent = stack.len().checked_sub(2).and_then(|i| stack.get(i)).map(String::as_str);
-                let rank = lang_rank(text_lang.as_deref(), lang);
+                let rank = lang_rank(langs.last().cloned().flatten().as_deref(), lang);
                 let value = text.split_whitespace().collect::<Vec<_>>().join(" ");
                 match (name.as_str(), parent) {
                     ("id", Some("component")) if p.app.id.is_empty() => p.app.id = value,
@@ -240,6 +241,7 @@ pub fn parse<R: BufRead>(input: R, lang: &str) -> Vec<CatalogApp> {
                     _ => {}
                 }
                 stack.pop();
+                langs.pop();
                 text.clear();
             }
             Event::Eof => break,
@@ -337,6 +339,7 @@ mod tests {
       <p xml:lang="ru">Калькулятор <em>решает</em> уравнения.</p>
       <ul><li>Fast</li><li xml:lang="ru">Быстрый</li></ul>
     </description>
+    <description xml:lang="de"><p>Rechner löst Gleichungen.</p></description>
     <icon type="remote" height="128" width="128">https://example/x.png</icon>
     <icon type="cached" height="64" width="64">org.gnome.Calculator.png</icon>
     <icon type="cached" height="128" width="128">org.gnome.Calculator.png</icon>

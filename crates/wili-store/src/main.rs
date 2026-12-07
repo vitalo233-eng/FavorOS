@@ -389,7 +389,7 @@ mod shots {
             ("explore", 0, "", None, true),
             ("games", 2, "", None, true),
             ("search", 0, "редактор", None, true),
-            ("detail", 0, "", Some("com.obsproject.Studio"), true),
+            ("detail", 0, "", Some("com.github.tchx84.Flatseal"), true),
             ("installed-light", 8, "", None, false),
             ("installing", 0, "", Some("org.blender.Blender"), true),
         ];
