@@ -1912,6 +1912,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ui = TerminalWindow::new()?;
     wili_ui::init_app("wili-terminal", &settings.locale.language);
     ui.set_dark(settings.appearance.dark);
+    wili_ui::apply_accessibility!(ui.global::<Theme>(), &settings);
     ui.set_accent_color(wili_ui::accent_color(settings.appearance.accent));
     ui.set_animations(settings.appearance.animations);
 

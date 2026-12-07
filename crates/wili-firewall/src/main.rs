@@ -339,6 +339,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ui = FirewallWindow::new()?;
     wili_ui::init_app("wili-firewall", &settings.locale.language);
     ui.set_dark(settings.appearance.dark);
+    wili_ui::apply_accessibility!(ui.global::<Theme>(), &settings);
     ui.set_accent_color(wili_ui::accent_color(settings.appearance.accent));
     ui.global::<Theme>().set_animations(settings.appearance.animations);
     push_state(&ui, &state.borrow());

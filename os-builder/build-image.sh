@@ -46,7 +46,7 @@ cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" \
     -p winos-exec -p winos-init -p winos-firewall -p wili-comp
 COMP_BIN="${ROOT_DIR}/target/release/wili-comp"
 # New WiLi apps (Slint): Settings, Firewall, App Store, installer.
-WILI_APPS=(wili-settings wili-monitor wili-firewall wili-store wili-files wili-viewer wili-text wili-calc wili-help wili-portal wili-notifyd wili-install wili-terminal)
+WILI_APPS=(wili-settings wili-osk wili-monitor wili-firewall wili-store wili-files wili-viewer wili-text wili-calc wili-help wili-portal wili-notifyd wili-install wili-terminal)
 cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" $(printf -- '-p %s ' "${WILI_APPS[@]}") \
     || echo "  ! some WiLi apps did not build"
 WILI_APP_BINS=()

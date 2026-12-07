@@ -405,6 +405,7 @@ fn render_winit(state: &mut WiliState<WinitData>, output: &Output) {
         (0, 0).into()
     };
     let cursor_pos = state.pointer.current_location();
+    state.wm.magnifier.center = cursor_pos;
 
     state
         .backend_data

@@ -225,6 +225,12 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 self.wm_toggle_show_desktop();
             }
 
+            KeyAction::Magnifier(cmd) => {
+                self.wm.magnifier.center = self.pointer.current_location();
+                self.wm.magnifier_command(cmd);
+                self.mark_dirty();
+            }
+
             KeyAction::LayoutNext => {
                 self.switch_layout_next();
             }
@@ -286,6 +292,53 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
     }
 
     fn keyboard_key_to_action<B: InputBackend>(&mut self, evt: B::KeyboardKeyEvent) -> KeyAction {
+        if !self.wm.settings.accessibility.sticky_keys {
+            if !self.sticky.is_idle() {
+                let ops = self.sticky.reset();
+                self.inject_sticky(ops, Event::time_msec(&evt));
+            }
+            return self.keyboard_key_to_action_inner::<B>(evt);
+        }
+        let code = evt.key_code().raw();
+        let pressed = evt.state() == KeyState::Pressed;
+        let time = Event::time_msec(&evt);
+        let ops = self.sticky.before(code, pressed);
+        self.inject_sticky(ops, time);
+        let action = self.keyboard_key_to_action_inner::<B>(evt);
+        let ops = self.sticky.after(code, pressed);
+        self.inject_sticky(ops, time);
+        action
+    }
+
+    /// Feeds synthetic modifier presses/releases for sticky keys straight to the keyboard
+    /// (updates xkb state and the focused client, bypassing compositor shortcuts).
+    fn inject_sticky(&mut self, ops: Vec<crate::sticky::Inject>, time: u32) {
+        if ops.is_empty() {
+            return;
+        }
+        let Some(keyboard) = self.seat.get_keyboard() else { return };
+        for op in ops {
+            let (code, st) = match op {
+                crate::sticky::Inject::Press(c) => (c, KeyState::Pressed),
+                crate::sticky::Inject::Release(c) => (c, KeyState::Released),
+            };
+            let serial = SCOUNTER.next_serial();
+            keyboard.input::<(), _>(self, code.into(), st, serial, time, |_, _, _| FilterResult::Forward);
+        }
+    }
+
+    /// Types `mods + code` (evdev codes) into the focused client: used by the on-screen keyboard.
+    pub fn inject_chord(&mut self, code: u32, mods: &[u32]) {
+        use crate::sticky::Inject;
+        let time = self.clock.now().as_millis();
+        let mut ops: Vec<Inject> = mods.iter().map(|m| Inject::Press(m + 8)).collect();
+        ops.push(Inject::Press(code + 8));
+        ops.push(Inject::Release(code + 8));
+        ops.extend(mods.iter().rev().map(|m| Inject::Release(m + 8)));
+        self.inject_sticky(ops, time);
+    }
+
+    fn keyboard_key_to_action_inner<B: InputBackend>(&mut self, evt: B::KeyboardKeyEvent) -> KeyAction {
         let keycode = evt.key_code();
         let state = evt.state();
         debug!(?keycode, ?state, "key");
@@ -1073,6 +1126,21 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                         .layer_under(WlrLayer::Overlay, location - output_geo.loc.to_f64())
                         .or_else(|| layers.layer_under(WlrLayer::Top, location - output_geo.loc.to_f64()))
                     {
+                        if !layer.can_receive_keyboard_focus() {
+                            // On-screen keyboard and other passive overlays: a click must not
+                            // move keyboard focus away from the window being typed into.
+                            if let Some(layer_geo) = layers.layer_geometry(layer) {
+                                if layer
+                                    .surface_under(
+                                        location - output_geo.loc.to_f64() - layer_geo.loc.to_f64(),
+                                        WindowSurfaceType::ALL,
+                                    )
+                                    .is_some()
+                                {
+                                    return;
+                                }
+                            }
+                        }
                         if layer.can_receive_keyboard_focus() {
                             if let Some(layer_geo) = layers.layer_geometry(layer) {
                                 if layer
@@ -2236,6 +2304,7 @@ enum KeyAction {
     WmClose,
     WmCycleFocus { backward: bool },
     WmShowDesktop,
+    Magnifier(crate::wm::MagnifierCommand),
     LayoutNext,
     ScreenshotUi,
     ScreenshotFull,
@@ -2349,6 +2418,9 @@ fn lookup_wm_shortcut(
         "close" => Some(KeyAction::WmClose),
         "switch_window" => Some(KeyAction::WmCycleFocus { backward: false }),
         "desktop" => Some(KeyAction::WmShowDesktop),
+        "magnifier" => Some(KeyAction::Magnifier(crate::wm::MagnifierCommand::Toggle)),
+        "zoom_in" => Some(KeyAction::Magnifier(crate::wm::MagnifierCommand::ZoomIn)),
+        "zoom_out" => Some(KeyAction::Magnifier(crate::wm::MagnifierCommand::ZoomOut)),
         "layout_next" => Some(KeyAction::LayoutNext),
         "screenshot" => Some(KeyAction::ScreenshotUi),
         "lock" => Some(KeyAction::Lock),

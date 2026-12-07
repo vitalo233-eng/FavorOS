@@ -263,6 +263,7 @@ pub struct ConfigChanges {
     pub pointer: bool,
     pub keyboard: bool,
     pub input_config: bool,
+    pub accessibility: bool,
 }
 
 /// Interactive pointer-drag region selection for `Shift+Print` screenshots.
@@ -337,6 +338,13 @@ impl Default for Magnifier {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MagnifierCommand {
+    Toggle,
+    ZoomIn,
+    ZoomOut,
+}
+
 /// Logical rectangle the magnified frame is drawn into: `output` scaled by `zoom` about `center`
 /// (output-local), clamped so the enlarged frame always covers the whole output.
 pub fn magnified_rect(output: Size<f64, Logical>, center: Point<f64, Logical>, zoom: f64) -> Rectangle<f64, Logical> {
@@ -394,6 +402,9 @@ impl WmState {
         let input_config_path = InputConfig::path(&config_root);
         let input_config = InputConfig::load(&config_root);
         let input_config_stamp = file_stamp(&input_config_path);
+        let mut magnifier = Magnifier::new();
+        magnifier.level = settings.accessibility.magnifier_zoom.clamp(Magnifier::MIN, Magnifier::MAX);
+        magnifier.set_on(settings.accessibility.magnifier, false);
         let workspaces = WorkspaceManager::new(settings.desktop.workspaces);
 
         Self {
@@ -412,7 +423,7 @@ impl WmState {
             active_window_id: None,
             snap_preview: SnapPreviewState::new(),
             snap_layouts: SnapLayoutsState::new(),
-            magnifier: Magnifier::new(),
+            magnifier,
             region_select: None,
             cursor_override: None,
             top_panel_height: 0,
@@ -430,6 +441,37 @@ impl WmState {
         self.settings.save(&self.config_root)?;
         let _ = self.config_watcher.changed();
         Ok(())
+    }
+
+    /// Applies `accessibility.magnifier` / `magnifier_zoom` (startup and Settings changes).
+    pub fn sync_magnifier_from_settings(&mut self, animate: bool) {
+        let a = &self.settings.accessibility;
+        self.magnifier.level = a.magnifier_zoom.clamp(Magnifier::MIN, Magnifier::MAX);
+        let animate = animate && self.animations_enabled();
+        if a.magnifier != self.magnifier.is_on()
+            || (a.magnifier && (self.magnifier.zoom.target() - self.magnifier.level).abs() > 1e-3)
+        {
+            self.magnifier.set_on(a.magnifier, animate);
+        }
+    }
+
+    /// Keyboard control of the magnifier; the new state is saved to Settings.
+    pub fn magnifier_command(&mut self, cmd: MagnifierCommand) {
+        let animate = self.animations_enabled();
+        match cmd {
+            MagnifierCommand::Toggle => {
+                let on = !self.magnifier.is_on();
+                self.magnifier.set_on(on, animate);
+            }
+            MagnifierCommand::ZoomIn => self.magnifier.step(1.25, animate),
+            MagnifierCommand::ZoomOut => self.magnifier.step(0.8, animate),
+        }
+        let a = &mut self.settings.accessibility;
+        a.magnifier = self.magnifier.is_on();
+        a.magnifier_zoom = self.magnifier.level;
+        if let Err(err) = self.save_settings() {
+            tracing::warn!(%err, "Failed to save magnifier state");
+        }
     }
 
     #[inline]
@@ -477,7 +519,14 @@ impl WmState {
             if new_settings.keyboard != self.settings.keyboard {
                 changes.keyboard = true;
             }
+            if new_settings.accessibility != self.settings.accessibility {
+                changes.accessibility = true;
+                changes.shell = true;
+            }
             self.settings = new_settings;
+            if changes.accessibility {
+                self.sync_magnifier_from_settings(true);
+            }
         }
 
         let shortcuts_path = Shortcuts::path(&self.config_root);

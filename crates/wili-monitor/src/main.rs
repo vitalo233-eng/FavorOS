@@ -1513,6 +1513,7 @@ fn tick(ui: &MonitorWindow, st: &mut State) {
         ui.set_dark(s.appearance.dark);
         ui.set_accent_color(wili_ui::accent_color(s.appearance.accent));
         ui.global::<Theme>().set_animations(s.appearance.animations);
+        wili_ui::apply_accessibility!(ui.global::<Theme>(), &s);
     }
     // Minimized: stop sampling (the compositor tells us through its window list).
     let me = std::process::id();
@@ -1542,6 +1543,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ui = MonitorWindow::new()?;
     wili_ui::init_app("wili-monitor", &settings.locale.language);
     ui.set_dark(settings.appearance.dark);
+    wili_ui::apply_accessibility!(ui.global::<Theme>(), &settings);
     ui.set_accent_color(wili_ui::accent_color(settings.appearance.accent));
     ui.global::<Theme>().set_animations(settings.appearance.animations);
     // `--page performance` (or processes, startup, services, users), `--tile N`.

@@ -59,6 +59,21 @@ pub enum IpcCommand {
     MoveWorkspace(u64, u32),
     /// `overview [windows|apps|close]` — open/close the overview (tests, scripts, hot keys).
     Overview(i32),
+    /// `key <evdev code> [shift] [ctrl] [alt] [super] [altgr]` — types one chord into the focused
+    /// window (on-screen keyboard).
+    Key(u32, Vec<u32>),
+}
+
+/// evdev codes of the modifiers accepted by `key`.
+fn modifier_code(name: &str) -> Option<u32> {
+    Some(match name {
+        "shift" => 42,
+        "ctrl" => 29,
+        "alt" => 56,
+        "super" => 125,
+        "altgr" => 100,
+        _ => return None,
+    })
 }
 
 /// Resolve the control socket path: `$XDG_RUNTIME_DIR/wili-comp.sock` or `/run/wili-comp.sock`.
@@ -164,6 +179,18 @@ pub fn parse_command(line: &str) -> Result<IpcCommand, String> {
             } else {
                 Ok(IpcCommand::Exec(rest.to_string()))
             }
+        }
+        "key" => {
+            let mut parts = rest.split_whitespace();
+            let code: u32 = parts
+                .next()
+                .and_then(|c| c.parse().ok())
+                .filter(|c| *c > 0 && *c < 0x300)
+                .ok_or_else(|| "usage: key <evdev code> [shift|ctrl|alt|super|altgr]...".to_string())?;
+            let mods = parts
+                .map(|m| modifier_code(m).ok_or_else(|| format!("unknown modifier {m}")))
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(IpcCommand::Key(code, mods))
         }
         "overview" => match rest.trim() {
             "" | "windows" => Ok(IpcCommand::Overview(0)),
@@ -768,6 +795,10 @@ fn dispatch_line<BackendData: Backend + 'static>(
                 Err(err) => format!("error: {err}"),
             },
         }),
+        IpcCommand::Key(code, mods) => {
+            state.inject_chord(code, &mods);
+            Some("ok".to_string())
+        }
         IpcCommand::Subscribe => {
             let (layout_idx, layout_short) = state.current_layout_info();
             let ws = state.wm.workspaces.active();
@@ -1021,6 +1052,9 @@ mod tests {
         );
         assert_eq!(parse_command("move 2 3"), Ok(IpcCommand::MoveWorkspace(2, 3)));
         assert_eq!(parse_command("status"), Ok(IpcCommand::Status));
+        assert_eq!(parse_command("key 30 shift ctrl"), Ok(IpcCommand::Key(30, vec![42, 29])));
+        assert!(parse_command("key 30 hyper").is_err());
+        assert!(parse_command("key").is_err());
         assert_eq!(parse_command("subscribe"), Ok(IpcCommand::Subscribe));
         assert_eq!(parse_command("output-confirm"), Ok(IpcCommand::OutputConfirm));
         assert_eq!(parse_command("output-revert"), Ok(IpcCommand::OutputRevert));

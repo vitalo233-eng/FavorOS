@@ -279,6 +279,8 @@ fn render_dock_previews(out: &Path) -> Result<usize, Box<dyn std::error::Error>>
             dark,
             accent_rgb: wili_shell::accent_rgb(Accent::Ocean),
             animations: false,
+            high_contrast: false,
+            large_text: false,
         };
         let _ = wili_shell::apply_theme_to_global(&ui.global::<Theme>(), theme);
         ui.set_wallpaper(if dark { wp_dark.clone() } else { wp_light.clone() });
@@ -411,6 +413,8 @@ fn render_screenshot_previews(out: &Path) -> Result<usize, Box<dyn std::error::E
             dark,
             accent_rgb: wili_shell::accent_rgb(Accent::Ocean),
             animations: false,
+            high_contrast: false,
+            large_text: false,
         };
         let _ = wili_shell::apply_theme_to_global(&ui.global::<Theme>(), theme);
         ui.set_wallpaper(if dark { wp_dark.clone() } else { wp_light.clone() });
@@ -738,6 +742,8 @@ fn render_accent_previews(out: &Path) -> Result<usize, Box<dyn std::error::Error
             dark: true,
             accent_rgb: wili_shell::accent_rgb(accent),
             animations: false,
+            high_contrast: false,
+            large_text: false,
         };
         let _ = wili_shell::apply_theme_to_global(&ui.global::<Theme>(), theme);
 
@@ -760,6 +766,8 @@ fn render_accent_previews(out: &Path) -> Result<usize, Box<dyn std::error::Error
         dark: true,
         accent_rgb: wili_shell::accent_rgb(Accent::Coral),
         animations: false,
+            high_contrast: false,
+            large_text: false,
     };
     let _ = wili_shell::apply_theme_to_global(&ui.global::<Theme>(), coral);
     ui.set_wallpaper(Image::load_from_path(&out.join("aurora-coral.png")).unwrap_or_default());
@@ -781,6 +789,8 @@ fn render_accent_previews(out: &Path) -> Result<usize, Box<dyn std::error::Error
         dark: true,
         accent_rgb: wili_shell::accent_rgb(Accent::Violet),
         animations: false,
+            high_contrast: false,
+            large_text: false,
     };
     let _ = wili_shell::apply_theme_to_global(&ui.global::<Theme>(), violet);
     ui.set_overview_open(false);
@@ -1102,6 +1112,8 @@ fn render_desktop_previews(out: &Path) -> Result<usize, Box<dyn std::error::Erro
             dark,
             accent_rgb: wili_shell::accent_rgb(Accent::Ocean),
             animations: false,
+            high_contrast: false,
+            large_text: false,
         };
         let _ = wili_shell::apply_theme_to_global(&ui.global::<Theme>(), theme);
         ui.set_wallpaper(if dark { wp_dark.clone() } else { wp_light.clone() });

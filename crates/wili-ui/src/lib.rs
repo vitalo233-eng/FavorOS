@@ -140,3 +140,15 @@ pub mod picker {
         }
     }
 }
+
+/// Applies Settings → Accessibility (high contrast, large text) to an app's `Theme` global:
+/// `wili_ui::apply_accessibility!(ui.global::<Theme>(), &settings);`
+#[macro_export]
+macro_rules! apply_accessibility {
+    ($theme:expr, $settings:expr) => {{
+        let a = &$settings.accessibility;
+        let t = $theme;
+        t.set_high_contrast(a.high_contrast);
+        t.set_text_scale(a.text_scale());
+    }};
+}

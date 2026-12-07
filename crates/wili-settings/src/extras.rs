@@ -90,6 +90,15 @@ pub fn load(ui: &SettingsWindow, s: &Settings) {
     let v: Vec<i32> = [c.top_left, c.top_right, c.bottom_left, c.bottom_right].iter().map(|a| a.index() as i32).collect();
     ui.set_hot_corners(ModelRc::new(VecModel::from(v)));
     ui.set_switcher_current(s.desktop.switcher_current_workspace);
+    let a = &s.accessibility;
+    ui.set_a11y_magnifier(a.magnifier);
+    ui.set_a11y_zoom(a.magnifier_zoom as f32);
+    ui.set_a11y_contrast(a.high_contrast);
+    ui.set_a11y_large(a.large_text);
+    ui.set_a11y_sticky(a.sticky_keys);
+    ui.set_a11y_osk(a.screen_keyboard);
+    ui.set_a11y_reader(a.screen_reader);
+    ui.set_a11y_reader_available(["/usr/bin/espeak-ng", "/usr/bin/espeak"].iter().any(|p| std::path::Path::new(p).exists()));
 }
 
 pub fn store(ui: &SettingsWindow, s: &mut Settings) {
@@ -99,6 +108,14 @@ pub fn store(ui: &SettingsWindow, s: &mut Settings) {
     let at = |i: usize| wili_config::HotAction::from_index(m.row_data(i).unwrap_or(0).max(0) as usize);
     s.desktop.hot_corners = wili_config::HotCorners { top_left: at(0), top_right: at(1), bottom_left: at(2), bottom_right: at(3) };
     s.desktop.switcher_current_workspace = ui.get_switcher_current();
+    let a = &mut s.accessibility;
+    a.magnifier = ui.get_a11y_magnifier();
+    a.magnifier_zoom = ((ui.get_a11y_zoom() as f64) * 4.0).round() / 4.0;
+    a.high_contrast = ui.get_a11y_contrast();
+    a.large_text = ui.get_a11y_large();
+    a.sticky_keys = ui.get_a11y_sticky();
+    a.screen_keyboard = ui.get_a11y_osk();
+    a.screen_reader = ui.get_a11y_reader();
 }
 
 pub fn wire(ui: &SettingsWindow, settings: Rc<RefCell<Settings>>, root: PathBuf) {

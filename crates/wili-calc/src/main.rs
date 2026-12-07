@@ -138,6 +138,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ui = CalcWindow::new()?;
     wili_ui::init_app("wili-calc", &settings.locale.language);
     ui.set_dark(settings.appearance.dark);
+    wili_ui::apply_accessibility!(ui.global::<Theme>(), &settings);
     ui.set_accent_color(wili_ui::accent_color(settings.appearance.accent));
     wire(&ui, &settings.locale.language);
     ui.run()?;

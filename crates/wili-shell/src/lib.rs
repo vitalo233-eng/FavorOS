@@ -57,6 +57,8 @@ pub struct ShellTheme {
     pub dark: bool,
     pub accent_rgb: [u8; 3],
     pub animations: bool,
+    pub high_contrast: bool,
+    pub large_text: bool,
 }
 
 impl ShellTheme {
@@ -66,6 +68,8 @@ impl ShellTheme {
             dark: settings.appearance.dark,
             accent_rgb: accent_rgb(settings.appearance.accent),
             animations: settings.appearance.animations,
+            high_contrast: settings.accessibility.high_contrast,
+            large_text: settings.accessibility.large_text,
         }
     }
 
@@ -90,6 +94,15 @@ pub fn apply_theme_to_global(theme: &ui::Theme<'_>, spec: ShellTheme) -> bool {
     }
     if theme.get_animations() != spec.animations {
         theme.set_animations(spec.animations);
+        changed = true;
+    }
+    if theme.get_high_contrast() != spec.high_contrast {
+        theme.set_high_contrast(spec.high_contrast);
+        changed = true;
+    }
+    let ts = if spec.large_text { 1.2 } else { 1.0 };
+    if (theme.get_text_scale() - ts).abs() > f32::EPSILON {
+        theme.set_text_scale(ts);
         changed = true;
     }
     changed

@@ -214,6 +214,11 @@ pub struct WiliState<BackendData: Backend + 'static> {
 
     // Input state
     pub suppressed_keys: Vec<Keycode>,
+    /// Sticky keys (Settings → Accessibility).
+    pub sticky: crate::sticky::StickyKeys,
+    /// Running on-screen keyboard (`wili-osk`) and whether the setting was applied once.
+    osk_pid: Option<u32>,
+    osk_synced: bool,
     pub super_tap_pending: Option<u16>,
     pub swipe_gesture: crate::gestures::SwipeGestureState,
     pub active_layout_index: u32,
@@ -818,6 +823,9 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             screencopy,
             dnd_icon: None,
             suppressed_keys: Vec::new(),
+            sticky: Default::default(),
+            osk_pid: None,
+            osk_synced: false,
             super_tap_pending: None,
             swipe_gesture: crate::gestures::SwipeGestureState::default(),
             active_layout_index: 0,
@@ -917,6 +925,8 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             return;
         }
         self.autostart_ran = true;
+        self.osk_synced = true;
+        self.sync_screen_keyboard();
         let entries = crate::autostart::collect_all(
             self.wm.config_root(),
             &self.wm.settings.session.user_name,
@@ -1072,6 +1082,34 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
     /// Poll `wili.toml`, `input.conf`, `shortcuts.conf`, and `winos-remote.toml` for changes
     /// and apply them live.
+    /// Starts or stops `wili-osk` to match Settings → Accessibility → On-screen keyboard.
+    pub fn sync_screen_keyboard(&mut self) {
+        let want = self.wm.settings.accessibility.screen_keyboard;
+        let alive = self.osk_pid.is_some_and(|p| std::path::Path::new(&format!("/proc/{p}")).exists());
+        if want && !alive {
+            match std::process::Command::new("wili-osk")
+                .env("WAYLAND_DISPLAY", &self.socket_name)
+                .env("XDG_SESSION_TYPE", "wayland")
+                .stdin(std::process::Stdio::null())
+                .spawn()
+            {
+                Ok(child) => {
+                    self.osk_pid = Some(child.id());
+                    self.track_child(child);
+                }
+                Err(err) => {
+                    warn!(%err, "Cannot start the on-screen keyboard");
+                    self.osk_pid = None;
+                }
+            }
+        } else if !want {
+            if let (Some(pid), true) = (self.osk_pid.take(), alive) {
+                // SAFETY: kill(2) on the pid of a child this compositor spawned.
+                unsafe { libc::kill(pid as i32, libc::SIGTERM) };
+            }
+        }
+    }
+
     pub fn poll_config_changes(&mut self) -> bool {
         self.reload_remote_config();
         let changes = self.wm.reload_config_if_changed();
@@ -1085,6 +1123,10 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             let locked = self.is_session_locked();
             self.idle
                 .set_lock_after_minutes(self.wm.settings.session.lock_after_min, &handle, locked);
+        }
+        if changes.accessibility || !self.osk_synced {
+            self.osk_synced = true;
+            self.sync_screen_keyboard();
         }
         if changes.pointer {
             let pointer_cfg = self.wm.settings.pointer.clone();

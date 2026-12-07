@@ -97,6 +97,7 @@ fn wallpaper_model() -> ModelRc<WallpaperItem> {
 
 fn load_into(ui: &SettingsWindow, s: &Settings) {
     ui.set_dark(s.appearance.dark);
+    wili_ui::apply_accessibility!(ui.global::<Theme>(), &s);
     ui.set_accent(
         Accent::ALL
             .iter()
@@ -378,6 +379,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut s = s2.borrow_mut();
         store_from(&ui, &mut s);
         ui.set_accent_color(wili_ui::accent_color(s.appearance.accent));
+        wili_ui::apply_accessibility!(ui.global::<Theme>(), &*s);
         link_timezone(&s.locale.timezone);
         if let Err(e) = s.save(&root2) {
             eprintln!("wili-settings: cannot save settings: {e}");
@@ -445,6 +447,7 @@ pub fn page_index(name: &str) -> Option<i32> {
         "notifications" => 15,
         "apps" | "default-apps" => 16,
         "multitasking" => 17,
+        "accessibility" | "a11y" => 18,
         _ => return None,
     })
 }

@@ -25,6 +25,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ui = HelpWindow::new()?;
     wili_ui::init_app("wili-help", &settings.locale.language);
     ui.set_dark(settings.appearance.dark);
+    wili_ui::apply_accessibility!(ui.global::<Theme>(), &settings);
     ui.set_accent_color(wili_ui::accent_color(settings.appearance.accent));
     ui.set_user_name(settings.session.user_name.as_str().into());
     ui.set_show_on_start(!marker(&root).exists());

@@ -2515,6 +2515,7 @@ impl WiliState<UdevData> {
             });
 
         let pointer_location = self.pointer.current_location();
+        self.wm.magnifier.center = pointer_location;
         let output_name = output.name();
         let capture_targets = self.screenshots.targets_for_output(&output_name);
         let pres_time: Duration = frame_target.into();

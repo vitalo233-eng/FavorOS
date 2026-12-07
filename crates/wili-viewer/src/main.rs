@@ -222,6 +222,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ui = ViewerWindow::new()?;
     wili_ui::init_app("wili-viewer", &settings.locale.language);
     ui.set_dark(settings.appearance.dark);
+    wili_ui::apply_accessibility!(ui.global::<Theme>(), &settings);
     let _st = setup(&ui, args.get(1).map(PathBuf::from));
     ui.run()?;
     Ok(())

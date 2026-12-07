@@ -593,6 +593,8 @@ pub struct BuiltinShell {
     command_launcher: Option<Box<dyn FnMut(&[String])>>,
     theme_dark: bool,
     theme_animations: bool,
+    theme_high_contrast: bool,
+    theme_large_text: bool,
     accent_initialized: bool,
     accent_from: [u8; 3],
     accent_to: [u8; 3],
@@ -749,6 +751,8 @@ impl BuiltinShell {
             command_launcher: None,
             theme_dark: true,
             theme_animations: true,
+            theme_high_contrast: false,
+            theme_large_text: false,
             accent_initialized: false,
             accent_from: wili_shell::accent_rgb(wili_config::Accent::default()),
             accent_to: wili_shell::accent_rgb(wili_config::Accent::default()),
@@ -1299,6 +1303,8 @@ impl BuiltinShell {
         let target = wili_shell::accent_rgb(settings.appearance.accent);
         self.theme_dark = settings.appearance.dark;
         self.theme_animations = settings.appearance.animations;
+        self.theme_high_contrast = settings.accessibility.high_contrast;
+        self.theme_large_text = settings.accessibility.large_text;
 
         if !self.accent_initialized {
             self.accent_initialized = true;
@@ -1333,6 +1339,8 @@ impl BuiltinShell {
             dark: self.theme_dark,
             accent_rgb: self.accent_current,
             animations: self.theme_animations,
+            high_contrast: self.theme_high_contrast,
+            large_text: self.theme_large_text,
         };
         self.apply_theme_to_all_layers(spec)
     }
@@ -1359,6 +1367,8 @@ impl BuiltinShell {
             dark: self.theme_dark,
             accent_rgb: self.accent_current,
             animations: self.theme_animations,
+            high_contrast: self.theme_high_contrast,
+            large_text: self.theme_large_text,
         };
         progressed |= self.apply_theme_to_all_layers(spec);
         progressed

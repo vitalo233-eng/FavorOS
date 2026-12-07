@@ -1,0 +1,202 @@
+// WiLi on-screen keyboard: a frosted panel docked to the bottom of the screen. Keys never take
+// keyboard focus (wlr-layer-shell, no interactivity); presses are typed by the compositor.
+import { Theme, Icons } from "@wili";
+export { Theme }
+
+// kind: 0 character, 1 modifier, 2 action, 3 space, 4 layout switch, 5 hide, 6 emoji/extra
+export struct KeyCap {
+    code: int,
+    base: string,
+    shift: string,
+    row: int,
+    x: float,      // in key units
+    w: float,      // in key units
+    kind: int,
+    icon: string,  // "back", "forward", "up", "down" for arrow keys
+}
+
+component Key inherits Rectangle {
+    in property <KeyCap> cap;
+    in property <length> unit;
+    in property <bool> shifted;
+    in property <bool> active;      // modifier latched
+    in property <bool> locked;      // caps / double tap
+    in property <string> layout-name;
+    callback pressed();
+    callback released();
+
+    property <bool> down: ta.pressed;
+    property <bool> accent: cap.kind == 2 && cap.code == 28;
+    property <string> label: cap.kind == 4 ? layout-name : shifted && cap.shift != "" ? cap.shift : cap.base;
+
+    x: cap.x * unit + 3px;
+    y: cap.row * (unit * 0.86) + 3px;
+    width: cap.w * unit - 6px;
+    height: unit * 0.86 - 6px;
+    border-radius: 10px;
+    background: accent
+        ? (down ? Theme.accent.darker(0.15) : Theme.accent)
+        : active ? Theme.accent.transparentize(0.55)
+        : down ? Theme.surface-press
+        : ta.has-hover ? Theme.surface-hover
+        : cap.kind == 0 || cap.kind == 3 ? (Theme.dark ? #1E2A47 : #FFFFFF) : (Theme.dark ? #15203A : #E3EAF6);
+    animate background { duration: 90ms; }
+    border-width: 1px;
+    border-color: active ? Theme.accent : Theme.dark ? #FFFFFF12 : #0F172A14;
+    drop-shadow-offset-y: down ? 0px : 2px;
+    drop-shadow-blur: down ? 0px : 3px;
+    drop-shadow-color: #0000004D;
+
+    // Soft top highlight for a tactile look.
+    Rectangle {
+        y: 0;
+        height: parent.height / 2;
+        border-radius: parent.border-radius;
+        background: @linear-gradient(180deg, #FFFFFF10 0%, #FFFFFF00 100%);
+        visible: !accent;
+    }
+
+    // Press ripple.
+    Rectangle {
+        width: parent.width * (down ? 1 : 0.3);
+        height: parent.height * (down ? 1 : 0.3);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: parent.border-radius;
+        background: Theme.accent.transparentize(down ? 0.8 : 1);
+        animate width, height { duration: 160ms; easing: ease-out; }
+        animate background { duration: 220ms; }
+    }
+
+    if cap.icon == "": Text {
+        text: label;
+        color: accent ? #FFFFFF : active ? Theme.accent : cap.kind == 0 ? Theme.text : Theme.text-dim;
+        font-size: cap.kind == 0 ? unit * 0.34 : unit * 0.24;
+        font-weight: cap.kind == 0 ? 500 : 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    if cap.icon != "": Image {
+        source: cap.icon == "back" ? Icons.back : cap.icon == "forward" ? Icons.forward : cap.icon == "up" ? Icons.chevron-up
+            : cap.icon == "down" ? Icons.chevron-down : cap.icon == "hide" ? Icons.keyboard : Icons.globe;
+        width: unit * 0.32;
+        height: self.width;
+        colorize: Theme.text-dim;
+    }
+    // Caps-lock / locked modifier dot.
+    if locked: Rectangle {
+        x: parent.width - 12px;
+        y: 7px;
+        width: 5px;
+        height: 5px;
+        border-radius: 2.5px;
+        background: Theme.accent;
+    }
+
+    ta := TouchArea {
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down { root.pressed(); }
+            if e.kind == PointerEventKind.up { root.released(); }
+        }
+    }
+}
+
+export component Osk inherits Window {
+    in property <[KeyCap]> keys;
+    in property <float> units-wide: 15;
+    in property <int> rows: 5;
+    in property <string> layout-name: "EN";
+    // 0 off, 1 once, 2 caps lock
+    in-out property <int> shift-state;
+    in-out property <bool> ctrl;
+    in-out property <bool> alt;
+    in-out property <bool> super;
+    // Character bubble above the pressed key.
+    in-out property <string> bubble;
+    in-out property <length> bubble-x;
+    in-out property <length> bubble-y;
+    callback key-down(KeyCap);
+    callback key-up(KeyCap);
+
+    background: transparent;
+    no-frame: true;
+    title: @tr("On-screen keyboard");
+
+    property <length> pad: 10px;
+    property <length> unit: min((self.width - 2 * pad) / units-wide, 64px);
+    property <length> board-w: unit * units-wide;
+
+    // Frosted panel.
+    Rectangle {
+        y: 0;
+        height: parent.height;
+        border-radius: 0;
+        background: Theme.dark
+            ? @linear-gradient(180deg, #121B31F5 0%, #0A1020FA 100%)
+            : @linear-gradient(180deg, #F4F7FDF5 0%, #E7EDF8FA 100%);
+        Rectangle {
+            y: 0;
+            height: 1px;
+            background: @linear-gradient(90deg, Theme.accent.transparentize(1) 0%, Theme.accent.transparentize(0.4) 50%, Theme.accent.transparentize(1) 100%);
+        }
+        // Grab handle
+        Rectangle {
+            y: 5px;
+            width: 44px;
+            height: 4px;
+            border-radius: 2px;
+            background: Theme.text-faint.transparentize(0.5);
+        }
+    }
+
+    board := Rectangle {
+        x: (parent.width - root.board-w) / 2;
+        y: 14px;
+        width: root.board-w;
+        height: root.rows * root.unit * 0.86;
+        for k in root.keys: Key {
+            cap: k;
+            unit: root.unit;
+            layout-name: root.layout-name;
+            shifted: root.shift-state > 0;
+            active: (k.code == 42 || k.code == 54) ? root.shift-state > 0
+                : (k.code == 29 || k.code == 97) ? root.ctrl
+                : (k.code == 56 || k.code == 100) ? root.alt
+                : k.code == 125 ? root.super
+                : false;
+            locked: (k.code == 42 || k.code == 54) && root.shift-state == 2;
+            pressed => {
+                if k.kind == 0 {
+                    root.bubble = (root.shift-state > 0 && k.shift != "") ? k.shift : k.base;
+                    root.bubble-x = board.x + self.x + self.width / 2;
+                    root.bubble-y = board.y + self.y;
+                }
+                root.key-down(k);
+            }
+            released => {
+                root.bubble = "";
+                root.key-up(k);
+            }
+        }
+    }
+
+    // Enlarged character preview (as on phones).
+    if root.bubble != "": Rectangle {
+        width: root.unit * 1.25;
+        height: root.unit * 1.15;
+        x: root.bubble-x - self.width / 2;
+        y: max(0px, root.bubble-y - self.height + 6px);
+        border-radius: 14px;
+        background: Theme.dark ? #26365A : #FFFFFF;
+        border-width: 1px;
+        border-color: Theme.accent.transparentize(0.5);
+        drop-shadow-blur: 14px;
+        drop-shadow-color: #00000066;
+        Text {
+            text: root.bubble;
+            font-size: root.unit * 0.55;
+            font-weight: 600;
+            color: Theme.text;
+        }
+    }
+}

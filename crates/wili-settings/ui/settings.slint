@@ -270,6 +270,11 @@ global Names {
         if key == "screenshot" { return @tr("Screenshot"); }
         if key == "notifications" { return @tr("Notifications"); }
         if key == "power" { return @tr("Power menu"); }
+        if key == "magnifier" { return @tr("Magnifier"); }
+        if key == "zoom_in" { return @tr("Magnifier: zoom in"); }
+        if key == "zoom_out" { return @tr("Magnifier: zoom out"); }
+        if key == "clipboard" { return @tr("Clipboard history"); }
+        if key == "emoji" { return @tr("Emoji"); }
         return key;
     }
 
@@ -1279,6 +1284,135 @@ component MultitaskingPage inherits VerticalLayout {
             title: @tr("Only the current workspace");
             subtitle: @tr("Otherwise Alt+Tab shows windows from all workspaces");
             checked <=> root.switcher-current;
+            divider: false;
+            toggled(v) => { root.changed(); }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Accessibility
+// ---------------------------------------------------------------------------
+component AccessibilityPage inherits VerticalLayout {
+    in-out property <bool> magnifier;
+    in-out property <float> zoom: 2;
+    in-out property <bool> high-contrast;
+    in-out property <bool> large-text;
+    in-out property <bool> sticky-keys;
+    in-out property <bool> screen-keyboard;
+    in-out property <bool> screen-reader;
+    in property <bool> reader-available;
+    callback changed();
+    spacing: 18px;
+    PageHeader { title: @tr("Accessibility"); subtitle: @tr("Make WiLi OS easier to see, hear and use"); }
+
+    // Live sample: shows the effect of contrast and text size at once.
+    Rectangle {
+        height: 112px;
+        border-radius: Theme.radius-l;
+        background: @linear-gradient(120deg, Theme.accent.transparentize(0.55) 0%, Theme.surface 60%);
+        border-width: 1px;
+        border-color: Theme.border;
+        HorizontalLayout {
+            padding: 20px;
+            spacing: 18px;
+            Rectangle {
+                width: 72px;
+                height: 72px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 22px;
+                background: Theme.accent;
+                drop-shadow-blur: 18px;
+                drop-shadow-color: Theme.accent.with-alpha(0.5);
+                Image { source: Icons.accessibility; width: 38px; height: 38px; colorize: #FFFFFF; }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 4px;
+                horizontal-stretch: 1;
+                Text {
+                    overflow: elide;
+                    text: @tr("The quick brown fox jumps over the lazy dog");
+                    font-size: Theme.font-l;
+                    font-weight: 600;
+                    color: Theme.text;
+                    animate font-size { duration: Theme.normal; easing: ease-out; }
+                }
+                Text {
+                    overflow: elide;
+                    text: @tr("This is how text looks with your settings.");
+                    font-size: Theme.font-m;
+                    color: Theme.text-dim;
+                    animate font-size { duration: Theme.normal; easing: ease-out; }
+                }
+            }
+        }
+    }
+
+    PreferencesGroup {
+        title: @tr("Seeing");
+        SwitchRow {
+            icon: Icons.eye;
+            title: @tr("High contrast");
+            subtitle: @tr("Stronger text and borders in the shell and WiLi apps");
+            checked <=> root.high-contrast;
+            toggled(v) => { root.changed(); }
+        }
+        SwitchRow {
+            icon: Icons.file-text;
+            title: @tr("Large text");
+            subtitle: @tr("Text 20 % larger");
+            checked <=> root.large-text;
+            toggled(v) => { root.changed(); }
+        }
+        SwitchRow {
+            icon: Icons.search;
+            title: @tr("Magnifier");
+            subtitle: @tr("Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−");
+            checked <=> root.magnifier;
+            divider: root.magnifier;
+            toggled(v) => { root.changed(); }
+        }
+        if root.magnifier: SliderRow {
+            title: @tr("Magnification");
+            value-label: Math.round(root.zoom * 100) / 100 + "×";
+            minimum: 1.25;
+            maximum: 8;
+            value <=> root.zoom;
+            divider: false;
+            changed(v) => { root.changed(); }
+        }
+    }
+
+    PreferencesGroup {
+        title: @tr("Typing");
+        SwitchRow {
+            icon: Icons.keyboard;
+            title: @tr("Sticky keys");
+            subtitle: @tr("Press modifier keys one at a time: Ctrl, then C instead of Ctrl+C");
+            checked <=> root.sticky-keys;
+            toggled(v) => { root.changed(); }
+        }
+        SwitchRow {
+            icon: Icons.keyboard-layout;
+            title: @tr("On-screen keyboard");
+            subtitle: @tr("Type with the mouse or a touch screen; also opens from the keyboard icon in the panel");
+            checked <=> root.screen-keyboard;
+            divider: false;
+            toggled(v) => { root.changed(); }
+        }
+    }
+
+    PreferencesGroup {
+        title: @tr("Screen reader");
+        SwitchRow {
+            icon: Icons.volume;
+            title: @tr("Read aloud");
+            subtitle: root.reader-available
+                ? @tr("Speaks the focused window, notifications and menu items")
+                : @tr("Speech synthesis is not installed in this system image");
+            enabled: root.reader-available;
+            checked <=> root.screen-reader;
             divider: false;
             toggled(v) => { root.changed(); }
         }
@@ -2599,6 +2733,14 @@ export component SettingsWindow inherits Window {
     in-out property <bool> hot-corner: true;
     in-out property <[int]> hot-corners: [1, 0, 0, 0];
     in-out property <bool> switcher-current;
+    in-out property <bool> a11y-magnifier;
+    in-out property <float> a11y-zoom: 2;
+    in-out property <bool> a11y-contrast;
+    in-out property <bool> a11y-large;
+    in-out property <bool> a11y-sticky;
+    in-out property <bool> a11y-osk;
+    in-out property <bool> a11y-reader;
+    in property <bool> a11y-reader-available;
     callback notify-dnd-toggled(bool);
     callback notify-app-toggled(int, bool);
     callback default-app-chosen(int, int);
@@ -2720,6 +2862,7 @@ export component SettingsWindow inherits Window {
         { icon: Icons.palette, title: @tr("Appearance"), page: 0, sep: true },
         { icon: Icons.desktop, title: @tr("Desktop and dock"), page: 1, sep: false },
         { icon: Icons.grid, title: @tr("Multitasking"), page: 17, sep: false },
+        { icon: Icons.accessibility, title: @tr("Universal access"), page: 18, sep: false },
         { icon: Icons.apps, title: @tr("Apps"), page: 16, sep: false },
         { icon: Icons.touchpad, title: @tr("Mouse and touchpad"), page: 13, sep: true },
         { icon: Icons.keyboard, title: @tr("Keyboard"), page: 3, sep: false },
@@ -3030,6 +3173,17 @@ export component SettingsWindow inherits Window {
                         hot-corner <=> root.hot-corner;
                         corners <=> root.hot-corners;
                         switcher-current <=> root.switcher-current;
+                        changed => { root.changed(); }
+                    }
+                    if root.section == 18: AccessibilityPage {
+                        magnifier <=> root.a11y-magnifier;
+                        zoom <=> root.a11y-zoom;
+                        high-contrast <=> root.a11y-contrast;
+                        large-text <=> root.a11y-large;
+                        sticky-keys <=> root.a11y-sticky;
+                        screen-keyboard <=> root.a11y-osk;
+                        screen-reader <=> root.a11y-reader;
+                        reader-available: root.a11y-reader-available;
                         changed => { root.changed(); }
                     }
                     if root.section == 14: PowerPage {

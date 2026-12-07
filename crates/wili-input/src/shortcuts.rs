@@ -35,6 +35,9 @@ pub const ACTIONS: &[(&str, &str, &str)] = &[
     ("screenshot", "Print", "Снимок экрана"),
     ("notifications", "Super+N", "Центр уведомлений"),
     ("power", "Ctrl+Alt+Delete", "Меню питания"),
+    ("magnifier", "Alt+Super+8", "Экранная лупа"),
+    ("zoom_in", "Alt+Super+Equal", "Лупа: увеличить"),
+    ("zoom_out", "Alt+Super+Minus", "Лупа: уменьшить"),
 ];
 
 /// Hardware keys with fixed meaning (not user-editable).

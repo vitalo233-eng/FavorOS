@@ -639,6 +639,47 @@ impl Screenshot {
     }
 }
 
+/// Settings → Accessibility (seeing, hearing, typing).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Accessibility {
+    /// Full-screen magnifier following the pointer (Super+Alt+8).
+    pub magnifier: bool,
+    /// Magnification when the magnifier is on (1.25–8).
+    pub magnifier_zoom: f64,
+    /// Stronger borders and text contrast in the shell and WiLi apps.
+    pub high_contrast: bool,
+    /// Text 20 % larger in the shell and WiLi apps.
+    pub large_text: bool,
+    /// Modifier keys latch until the next key (press Shift, then A for «A»).
+    pub sticky_keys: bool,
+    /// Show the on-screen keyboard (also from the panel when it is on).
+    pub screen_keyboard: bool,
+    /// Read out focused windows, notifications and menu items (espeak-ng).
+    pub screen_reader: bool,
+}
+
+impl Default for Accessibility {
+    fn default() -> Self {
+        Self {
+            magnifier: false,
+            magnifier_zoom: 2.0,
+            high_contrast: false,
+            large_text: false,
+            sticky_keys: false,
+            screen_keyboard: false,
+            screen_reader: false,
+        }
+    }
+}
+
+impl Accessibility {
+    /// Text scale factor for `Theme.text-scale`.
+    pub fn text_scale(&self) -> f32 {
+        if self.large_text { 1.2 } else { 1.0 }
+    }
+}
+
 /// A named group of apps in the applications grid (GNOME-style app folder).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(default)]
@@ -679,6 +720,7 @@ pub struct Settings {
     pub screenshot: Screenshot,
     pub apps: Apps,
     pub notifications: Notifications,
+    pub accessibility: Accessibility,
 }
 
 impl Settings {
