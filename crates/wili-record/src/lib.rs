@@ -193,6 +193,7 @@ pub fn align_even_dimensions(width: u32, height: u32) -> (u32, u32) {
 ///
 /// `dst_w` and `dst_h` must be even and non-zero. If `src_w`/`src_h` differ from `dst_w`/`dst_h`,
 /// rows/columns are clamped or cropped cleanly without out-of-bounds access.
+#[allow(clippy::too_many_arguments)]
 pub fn rgba_to_i420(
     rgba: &[u8],
     src_w: u32,
@@ -465,7 +466,8 @@ pub fn default_recording_path(lang: &str) -> PathBuf {
     candidate
 }
 
-fn local_datetime_from_unix(secs: u64) -> (i32, u32, u32, u32, u32, u32) {
+/// Converts a Unix timestamp (seconds) into local wall-clock `(year, month, day, hour, min, sec)`.
+pub fn local_datetime_from_unix(secs: u64) -> (i32, u32, u32, u32, u32, u32) {
     let t = secs as libc::time_t;
     let mut tm: libc::tm = unsafe {
         // SAFETY: `libc::tm` is a POD C struct safe to zero-initialize.
@@ -948,6 +950,56 @@ fn run_encoder_loop(
         duration: Duration::from_millis(last_written_pts_ms),
         reason: stop_reason,
     }
+}
+
+/// Metadata inspected from a finalized MP4 recording file (avc1 track, dimensions, samples, duration).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mp4Info {
+    pub codec_box: String,
+    pub width: u16,
+    pub height: u16,
+    pub sample_count: u32,
+    pub duration: Duration,
+    pub first_sample_is_sync: bool,
+}
+
+/// Reads an MP4 file header and first sample to verify player/ffprobe-compatible H.264 structure.
+pub fn inspect_mp4_file(path: &Path) -> Result<Mp4Info, String> {
+    let file = File::open(path).map_err(|e| format!("failed to open {}: {e}", path.display()))?;
+    let size = file
+        .metadata()
+        .map_err(|e| format!("failed to stat {}: {e}", path.display()))?
+        .len();
+    let mut reader = mp4::Mp4Reader::read_header(std::io::BufReader::new(file), size)
+        .map_err(|e| format!("failed to read MP4 header: {e}"))?;
+    let track = reader
+        .tracks()
+        .get(&1)
+        .ok_or_else(|| "missing video track 1".to_string())?;
+    let codec_box = track
+        .box_type()
+        .map_err(|e| format!("failed to query box type: {e}"))?
+        .to_string();
+    let width = track.width();
+    let height = track.height();
+    let sample_count = track.sample_count();
+    let duration = reader.duration();
+    let first_sample_is_sync = if sample_count > 0 {
+        reader
+            .read_sample(1, 1)
+            .map_err(|e| format!("failed to read sample 1: {e}"))?
+            .is_some_and(|s| s.is_sync && !s.bytes.is_empty())
+    } else {
+        false
+    };
+    Ok(Mp4Info {
+        codec_box,
+        width,
+        height,
+        sample_count,
+        duration,
+        first_sample_is_sync,
+    })
 }
 
 fn classify_write_error(err: &mp4::Error) -> StopReason {

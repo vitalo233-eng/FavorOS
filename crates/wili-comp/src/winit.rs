@@ -49,10 +49,10 @@ use crate::{
     frame_stats::BackendKind,
     remote::RemoteCapturePlan,
     render::{
-        fulfill_screencopies, output_elements, prepare_window_snapshots, render_output,
-        CustomRenderElements,
+        capture_recording_frame, capture_targets_for_output, fulfill_screencopies,
+        output_elements_for_capture, prepare_window_snapshots, render_output, CustomRenderElements,
     },
-    screenshot::{capture_output_to_targets, ScreenshotRenderer},
+    screenshot::ScreenshotRenderer,
     state::{take_presentation_feedback, Backend, WiliState},
     supervisor::{spawn_client_supervisor, spawn_installer_supervisor},
 };
@@ -352,10 +352,12 @@ pub fn run_winit(socket_name: &str, exec_cmd: Option<String>, installer_mode: bo
         }
 
         state.reap_children();
+        state.check_recording_health();
         if state.take_dirty()
             || state.screenshots.has_any_pending()
             || state.screencopy.has_immediate_pending()
             || state.remote.needs_immediate_capture()
+            || state.recording.needs_immediate_capture()
         {
             render_winit(&mut state, &output);
         }
@@ -609,10 +611,13 @@ fn render_winit(state: &mut WiliState<WinitData>, output: &Output) {
                 RemoteCapturePlan::Skip => false,
             };
 
+            let recording_active_here = state.recording.is_active_for_output(&output_name);
+
             if !capture_targets.is_empty()
                 || !output_copies.is_empty()
                 || !toplevel_copies.is_empty()
                 || remote_capture_now
+                || recording_active_here
             {
                 let named_icon = match effective_cursor {
                     CursorImageStatus::Named(icon) => icon,
@@ -680,7 +685,7 @@ fn render_winit(state: &mut WiliState<WinitData>, output: &Output) {
                     }
                 }
 
-                let (elements, clear_color) = output_elements(
+                let (elements, clear_color) = output_elements_for_capture(
                     output,
                     &state.space,
                     &state.wm,
@@ -694,7 +699,21 @@ fn render_winit(state: &mut WiliState<WinitData>, output: &Output) {
                     state.show_window_preview,
                 );
                 let shot_results = if !capture_targets.is_empty() {
-                    capture_output_to_targets(renderer, output, &elements, clear_color, &capture_targets)
+                    capture_targets_for_output(
+                        renderer,
+                        output,
+                        &state.space,
+                        &state.wm,
+                        &state.session_lock,
+                        &state.builtin_shell,
+                        primary_output_name.as_deref(),
+                        &mut state.background,
+                        &mut state.shader_cache,
+                        state.show_window_preview,
+                        &elements,
+                        clear_color,
+                        &capture_targets,
+                    )
                 } else {
                     Vec::new()
                 };
@@ -728,6 +747,29 @@ fn render_winit(state: &mut WiliState<WinitData>, output: &Output) {
                             state.remote.clear_force_capture();
                         }
                     }
+                }
+                let record_defer = if recording_active_here {
+                    capture_recording_frame(
+                        renderer,
+                        output,
+                        &state.space,
+                        &state.wm,
+                        &state.session_lock,
+                        &state.builtin_shell,
+                        primary_output_name.as_deref(),
+                        &mut state.background,
+                        &mut state.shader_cache,
+                        state.show_window_preview,
+                        &elements,
+                        clear_color,
+                        &mut state.recording,
+                        Instant::now(),
+                    )
+                } else {
+                    None
+                };
+                if let Some(delay) = record_defer {
+                    state.schedule_recording_frame_timer(delay);
                 }
                 if !shot_results.is_empty() {
                     state.complete_screenshot_output(&output_name, &shot_results);

@@ -1,4 +1,7 @@
-use std::{collections::HashMap, time::Duration};
+use std::{
+    collections::HashMap,
+    time::{Duration, Instant},
+};
 
 use smithay::{
     backend::{
@@ -55,7 +58,11 @@ use crate::{
         screencopy::{fulfill_copy, PendingCopyTarget, PendingScreencopy, ScreencopyRenderer},
         session_lock::{SessionLock, LOCK_FALLBACK_COLOR},
     },
-    screenshot::ScreenshotRenderer,
+    screenshot::{
+        capture_output_to_targets, crop_rgba, logical_rect_to_physical_crop, save_rgba_png,
+        CaptureResult, CaptureTarget, RecordCapturePlan, RecordTarget, RecordingState,
+        ScreenshotRenderer,
+    },
     shell::{FullscreenSurface, WindowElement, WindowRenderElement},
     wm::{WindowSnapState, WmState},
 };
@@ -2130,6 +2137,78 @@ where
     R: WiliRenderer,
     R::TextureId: Clone + Send + Texture + 'static,
 {
+    output_elements_inner(
+        output,
+        space,
+        wm,
+        session_lock,
+        builtin_shell,
+        primary_output_name,
+        custom_elements,
+        background,
+        shader_cache,
+        renderer,
+        show_window_preview,
+        true,
+    )
+}
+
+/// Like [`output_elements`], but excludes the compositor's own Screenshot/Record UI overlay and
+/// capture flash so they never appear in captured screenshots or screen recordings.
+#[allow(clippy::too_many_arguments)]
+#[profiling::function]
+pub fn output_elements_for_capture<R>(
+    output: &Output,
+    space: &Space<WindowElement>,
+    wm: &WmState,
+    session_lock: &SessionLock,
+    builtin_shell: &BuiltinShell,
+    primary_output_name: Option<&str>,
+    custom_elements: impl IntoIterator<Item = CustomRenderElements<R>>,
+    background: &mut WallpaperManager,
+    shader_cache: &mut ShaderCache,
+    renderer: &mut R,
+    show_window_preview: bool,
+) -> (Vec<OutputRenderElements<R, WindowRenderElement<R>>>, Color32F)
+where
+    R: WiliRenderer,
+    R::TextureId: Clone + Send + Texture + 'static,
+{
+    output_elements_inner(
+        output,
+        space,
+        wm,
+        session_lock,
+        builtin_shell,
+        primary_output_name,
+        custom_elements,
+        background,
+        shader_cache,
+        renderer,
+        show_window_preview,
+        false,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn output_elements_inner<R>(
+    output: &Output,
+    space: &Space<WindowElement>,
+    wm: &WmState,
+    session_lock: &SessionLock,
+    builtin_shell: &BuiltinShell,
+    primary_output_name: Option<&str>,
+    custom_elements: impl IntoIterator<Item = CustomRenderElements<R>>,
+    background: &mut WallpaperManager,
+    shader_cache: &mut ShaderCache,
+    renderer: &mut R,
+    show_window_preview: bool,
+    include_screenshot_ui: bool,
+) -> (Vec<OutputRenderElements<R, WindowRenderElement<R>>>, Color32F)
+where
+    R: WiliRenderer,
+    R::TextureId: Clone + Send + Texture + 'static,
+{
     let scale = Scale::from(output.current_scale().fractional_scale());
     let output_phys_size = output
         .current_mode()
@@ -2208,15 +2287,25 @@ where
         let window_render_elements: Vec<WindowRenderElement<R>> =
             AsRenderElements::<R>::render_elements(&window, renderer, (0, 0).into(), scale, 1.0);
 
-        let elements = custom_elements
+        let mut elements = custom_elements
             .into_iter()
             .map(OutputRenderElements::from)
-            .chain(
-                window_render_elements
-                    .into_iter()
-                    .map(|e| OutputRenderElements::Window(Wrap::from(e))),
-            )
             .collect::<Vec<_>>();
+        if include_screenshot_ui {
+            if let Some(flash_elem) = builtin_shell.render_screenshot_flash_element(output, scale) {
+                elements.push(flash_elem);
+            }
+            if let Some(shot_elem) =
+                builtin_shell.render_screenshot_element(output, primary_output_name, renderer)
+            {
+                elements.push(shot_elem);
+            }
+        }
+        elements.extend(
+            window_render_elements
+                .into_iter()
+                .map(|e| OutputRenderElements::Window(Wrap::from(e))),
+        );
         return (elements, CLEAR_COLOR_FULLSCREEN);
     }
 
@@ -2233,6 +2322,18 @@ where
         builtin_shell.render_power_menu_element(output, primary_output_name, renderer)
     {
         elements.push(pm_elem);
+    }
+
+    // Built-in Screenshot capture flash and GNOME-style Screenshot/Record overlay (never captured).
+    if include_screenshot_ui {
+        if let Some(flash_elem) = builtin_shell.render_screenshot_flash_element(output, scale) {
+            elements.push(flash_elem);
+        }
+        if let Some(shot_elem) =
+            builtin_shell.render_screenshot_element(output, primary_output_name, renderer)
+        {
+            elements.push(shot_elem);
+        }
     }
 
     // Layer-shell Overlay surfaces.
@@ -2884,6 +2985,241 @@ where
             None
         }
     }
+}
+
+/// Renders a single standalone window at native output scale onto a transparent RGBA8 canvas,
+/// preserving rounded corners, server-side decorations, and drop shadow (when GLES shaders are
+/// available).
+pub fn capture_window_rgba<R>(
+    renderer: &mut R,
+    window: &WindowElement,
+    scale: Scale<f64>,
+    theme: DecorationTheme,
+    shader_cache: &mut ShaderCache,
+) -> Result<(u32, u32, Vec<u8>), String>
+where
+    R: WiliRenderer + ScreenshotRenderer,
+    R::TextureId: Clone + Send + Texture + 'static,
+{
+    let frame_size = window.geometry().size;
+    if frame_size.w <= 0 || frame_size.h <= 0 {
+        return Err(format!(
+            "window {} has invalid size {}x{}",
+            window.id(),
+            frame_size.w,
+            frame_size.h
+        ));
+    }
+
+    let shaders = renderer.gles_shaders(shader_cache);
+    let pad = if shaders.is_some() { 44 } else { 0 };
+    let canvas_logical = Size::from((frame_size.w + pad * 2, frame_size.h + pad * 2));
+    let canvas_phys = Size::from((
+        (f64::from(canvas_logical.w) * scale.x).round().max(1.0) as i32,
+        (f64::from(canvas_logical.h) * scale.y).round().max(1.0) as i32,
+    ));
+    let canvas_geo = Rectangle::from_size(canvas_logical);
+    let win_rect = Rectangle::new(Point::from((pad, pad)), frame_size);
+
+    let mut elems: Vec<OutputRenderElements<R, WindowRenderElement<R>>> = Vec::new();
+    push_window_elements(
+        &mut elems,
+        renderer,
+        shaders.as_ref(),
+        shader_cache,
+        window,
+        WindowVisualTransform::identity(win_rect),
+        canvas_geo,
+        0.0,
+        scale,
+        true,
+        false,
+        true,
+        window.shadow_id(),
+        theme,
+        WindowAnimRender::default(),
+    );
+
+    renderer.capture_elements_rgba(canvas_phys, scale, &elems, Color32F::TRANSPARENT)
+}
+
+/// Captures all queued screenshot targets for `output` (standalone windows with shadow/alpha,
+/// cursor-included output/region captures, and cursor-free output/region captures), excluding
+/// the compositor's own Screenshot UI overlay and flash.
+#[allow(clippy::too_many_arguments)]
+pub fn capture_targets_for_output<R>(
+    renderer: &mut R,
+    output: &Output,
+    space: &Space<WindowElement>,
+    wm: &WmState,
+    session_lock: &SessionLock,
+    builtin_shell: &BuiltinShell,
+    primary_output_name: Option<&str>,
+    background: &mut WallpaperManager,
+    shader_cache: &mut ShaderCache,
+    show_window_preview: bool,
+    elements_with_cursor_no_ui: &[OutputRenderElements<R, WindowRenderElement<R>>],
+    clear_color: Color32F,
+    targets: &[CaptureTarget],
+) -> Vec<CaptureResult>
+where
+    R: WiliRenderer + ScreenshotRenderer,
+    R::TextureId: Clone + Send + Texture + 'static,
+{
+    if targets.is_empty() {
+        return Vec::new();
+    }
+
+    let scale = Scale::from(output.current_scale().fractional_scale());
+    let theme = DecorationTheme::from_appearance(&wm.settings.appearance);
+
+    let mut results = Vec::with_capacity(targets.len());
+    let mut with_pointer = Vec::new();
+    let mut without_pointer = Vec::new();
+
+    for target in targets {
+        if let Some(wid) = target.window_id {
+            if let Some(win) = wm.window_by_id(wid) {
+                let res = capture_window_rgba(renderer, &win.window, scale, theme, shader_cache)
+                    .and_then(|(w, h, rgba)| save_rgba_png(&target.path, w, h, &rgba));
+                results.push((target.path.clone(), res));
+            } else if target.crop.is_some() {
+                if target.include_pointer {
+                    with_pointer.push(target.clone());
+                } else {
+                    without_pointer.push(target.clone());
+                }
+            } else {
+                results.push((
+                    target.path.clone(),
+                    Err(format!("window {wid} is no longer open")),
+                ));
+            }
+        } else if target.include_pointer {
+            with_pointer.push(target.clone());
+        } else {
+            without_pointer.push(target.clone());
+        }
+    }
+
+    if !with_pointer.is_empty() {
+        results.extend(capture_output_to_targets(
+            renderer,
+            output,
+            elements_with_cursor_no_ui,
+            clear_color,
+            &with_pointer,
+        ));
+    }
+
+    if !without_pointer.is_empty() {
+        let (cursorless_elems, cursorless_bg) = output_elements_for_capture(
+            output,
+            space,
+            wm,
+            session_lock,
+            builtin_shell,
+            primary_output_name,
+            std::iter::empty(),
+            background,
+            shader_cache,
+            renderer,
+            show_window_preview,
+        );
+        results.extend(capture_output_to_targets(
+            renderer,
+            output,
+            &cursorless_elems,
+            cursorless_bg,
+            &without_pointer,
+        ));
+    }
+
+    results
+}
+
+/// Captures a single video frame for an active screen recording session when due according to
+/// the configured FPS cadence, returning the delay until the next scheduled capture tick.
+#[allow(clippy::too_many_arguments)]
+pub fn capture_recording_frame<R>(
+    renderer: &mut R,
+    output: &Output,
+    space: &Space<WindowElement>,
+    wm: &WmState,
+    session_lock: &SessionLock,
+    builtin_shell: &BuiltinShell,
+    primary_output_name: Option<&str>,
+    background: &mut WallpaperManager,
+    shader_cache: &mut ShaderCache,
+    show_window_preview: bool,
+    elements_with_cursor_no_ui: &[OutputRenderElements<R, WindowRenderElement<R>>],
+    clear_color: Color32F,
+    recording: &mut RecordingState,
+    now: Instant,
+) -> Option<Duration>
+where
+    R: WiliRenderer + ScreenshotRenderer,
+    R::TextureId: Clone + Send + Texture + 'static,
+{
+    let output_name = output.name();
+    match recording.plan_capture(&output_name, now) {
+        RecordCapturePlan::Skip => return None,
+        RecordCapturePlan::Defer(delay) => return Some(delay),
+        RecordCapturePlan::CaptureNow => {}
+    }
+
+    let target = recording.active().map(|r| r.target.clone())?;
+    let include_pointer = recording.include_pointer();
+    let scale = output.current_scale().fractional_scale();
+    let theme = DecorationTheme::from_appearance(&wm.settings.appearance);
+
+    let captured = match target {
+        RecordTarget::Window { window_id, .. } => {
+            let win = wm.window_by_id(window_id)?;
+            capture_window_rgba(renderer, &win.window, Scale::from(scale), theme, shader_cache)
+        }
+        RecordTarget::Output { crop, .. } => {
+            let raw = if include_pointer {
+                renderer.capture_output_rgba(output, elements_with_cursor_no_ui, clear_color)
+            } else {
+                let (cursorless_elems, cursorless_bg) = output_elements_for_capture(
+                    output,
+                    space,
+                    wm,
+                    session_lock,
+                    builtin_shell,
+                    primary_output_name,
+                    std::iter::empty(),
+                    background,
+                    shader_cache,
+                    renderer,
+                    show_window_preview,
+                );
+                renderer.capture_output_rgba(output, &cursorless_elems, cursorless_bg)
+            };
+            match (raw, crop) {
+                (Ok((w, h, rgba)), Some(logical_crop)) => {
+                    let (px, py, pw, ph) =
+                        logical_rect_to_physical_crop(logical_crop, scale, w, h);
+                    crop_rgba(&rgba, w, h, px, py, pw, ph)
+                        .ok_or_else(|| "empty recording crop region".to_string())
+                }
+                (other, None) => other,
+                (Err(err), Some(_)) => Err(err),
+            }
+        }
+    };
+
+    match captured {
+        Ok((w, h, rgba)) => {
+            recording.submit_rgba(w, h, rgba, now);
+        }
+        Err(err) => {
+            warn!(output = %output_name, %err, "Failed to capture screen recording frame");
+        }
+    }
+
+    Some(recording.frame_interval())
 }
 
 /// Fulfill queued `wlr-screencopy-v1` and `ext-image-copy-capture-v1` requests for an output

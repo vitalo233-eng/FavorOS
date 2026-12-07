@@ -742,6 +742,16 @@ impl ScreenshotLayer {
         }
     }
 
+    /// Controls whether Window-pick cards render their Slint thumbnail/fallback content directly.
+    pub fn set_draw_window_content(&mut self, draw: bool) {
+        if self.component.get_draw_window_content() != draw {
+            self.component.set_draw_window_content(draw);
+            if self.open {
+                self.adapter.request_redraw_now();
+            }
+        }
+    }
+
     /// Updates arranged window cards for Window-pick mode.
     pub fn sync_windows(&mut self, windows: &[ScreenshotWindowInput], preferred_id: Option<u64>) {
         let sizes: Vec<(f32, f32)> = windows.iter().map(|w| w.size).collect();
@@ -752,7 +762,7 @@ impl ScreenshotLayer {
         self.window_ids_order.clear();
         let mut items = Vec::with_capacity(windows.len());
 
-        for (win, r) in windows.iter().zip(rects.into_iter()) {
+        for (win, r) in windows.iter().zip(rects) {
             self.window_rects.insert(win.id, r);
             self.window_ids_order.push(win.id);
 
@@ -847,6 +857,12 @@ impl ScreenshotLayer {
         } else {
             ScreenshotCursor::Default
         }
+    }
+
+    /// Returns the cursor shape at the last pointer position delivered to this layer.
+    pub fn cursor_at_last_pointer(&self) -> ScreenshotCursor {
+        let p = self.last_pointer.get();
+        self.cursor_at(p.x, p.y)
     }
 
     pub fn is_dragging_region(&self) -> bool {
@@ -1006,7 +1022,7 @@ impl ScreenshotLayer {
                     self.component.set_selected_window_id(next_id as i32);
                     self.adapter.request_redraw_now();
                 } else {
-                    let next_m = ((self.mode.get() as i32 + delta as i32).rem_euclid(3)) as i32;
+                    let next_m = (self.mode.get() as i32 + delta as i32).rem_euclid(3);
                     let next = CaptureMode::from_i32(next_m);
                     self.set_mode(next);
                     self.actions

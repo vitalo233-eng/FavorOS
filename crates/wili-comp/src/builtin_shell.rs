@@ -28,7 +28,7 @@ use smithay::{
         },
     },
     desktop::{space::SpaceElement, Space},
-    input::pointer::{CursorImageStatus, MotionEvent},
+    input::pointer::{CursorIcon, CursorImageStatus, MotionEvent},
     output::Output,
     reexports::{
         calloop::{
@@ -67,13 +67,18 @@ use wili_shell::{
     },
     gl_layer::GlLayer,
     lock::{LockAction, LockScreenLayer},
-    notify::{BannerQueue, NotificationHistory},
-    overview::{AppMenuEffect, 
+    notify::{BannerQueue, NotificationHistory, NotifyNote},
+    overview::{
+        AppMenuEffect,
         OverviewAction, OverviewDragVisual, OverviewLayer, OverviewWindowInput,
         Rect as OverviewRect, RgbaThumb, WorkspaceStripEntry, MAX_WORKSPACES,
     },
     platform::{duration_until_next_timer_update, take_any_redraw, update_timers_and_animations},
     power::{PowerAction, PowerMenuLayer, POWER_MENU_ANIM_DURATION},
+    screenshot::{
+        CaptureKind, CaptureMode, ScreenshotAction, ScreenshotCursor, ScreenshotLayer,
+        ScreenshotWindowInput, SCREENSHOT_FLASH_DURATION, SCREENSHOT_UI_ANIM_DURATION,
+    },
     switcher::{SwitcherWindowInput, WindowSwitcherLayer},
     topbar::{SoftwareFrame, TopBarAction, TopBarLayer, TOP_BAR_HEIGHT},
 };
@@ -89,7 +94,7 @@ use crate::{
         render_window_thumbnail_rgba, render_workspace_thumbnail_rgba, OutputRenderElements,
         ShaderCache, WiliRenderer,
     },
-    screenshot::ScreenshotRenderer,
+    screenshot::{RecordTarget, ScreenshotRenderer},
     shell::{WindowElement, WindowRenderElement},
     state::{Backend, WiliState},
     sys_monitor::{
@@ -131,6 +136,13 @@ pub enum ShellLayerId {
     WindowSwitcher,
     LockScreen,
     PowerMenu,
+    Screenshot,
+}
+
+#[derive(Debug, Clone)]
+struct LocalMediaNotice {
+    path: PathBuf,
+    is_video: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -546,6 +558,20 @@ pub struct BuiltinShell {
     power_closing: bool,
     #[allow(clippy::type_complexity)]
     power_action_hook: Option<Box<dyn FnMut(PowerAction)>>,
+    screenshot_ui: Option<ScreenshotLayer>,
+    screenshot_backing: Option<LayerBacking>,
+    screenshot_anim: Option<Tween>,
+    screenshot_closing: bool,
+    screenshot_thumbs_dirty: bool,
+    screenshot_target_output: Option<String>,
+    screenshot_flash_anim: Option<Tween>,
+    screenshot_flash_output: Option<String>,
+    screenshot_flash_rect: Option<Rectangle<i32, Logical>>,
+    screenshot_flash_buf: SolidColorBuffer,
+    screenshot_flash_key: (i32, i32, u32),
+    local_media_notices: HashMap<u32, LocalMediaNotice>,
+    recording_active_ui: bool,
+    recording_elapsed_ui: u64,
     hot_corner_timer: Option<RegistrationToken>,
     hot_corner_armed: bool,
     dock_hide_spring: Spring1D,
@@ -590,6 +616,7 @@ impl std::fmt::Debug for BuiltinShell {
             .field("menu_open", &self.is_context_menu_open())
             .field("locked", &self.locked)
             .field("power_open", &self.is_power_menu_open())
+            .field("screenshot_open", &self.is_screenshot_ui_open())
             .field("output_name", &self.output_name)
             .finish()
     }
@@ -686,6 +713,20 @@ impl BuiltinShell {
             power_anim: None,
             power_closing: false,
             power_action_hook: None,
+            screenshot_ui: None,
+            screenshot_backing: None,
+            screenshot_anim: None,
+            screenshot_closing: false,
+            screenshot_thumbs_dirty: false,
+            screenshot_target_output: None,
+            screenshot_flash_anim: None,
+            screenshot_flash_output: None,
+            screenshot_flash_rect: None,
+            screenshot_flash_buf: SolidColorBuffer::new((1, 1), [0.0, 0.0, 0.0, 0.0]),
+            screenshot_flash_key: (1, 1, 0),
+            local_media_notices: HashMap::new(),
+            recording_active_ui: false,
+            recording_elapsed_ui: 0,
             hot_corner_timer: None,
             hot_corner_armed: true,
             dock_hide_spring: Spring1D::settled(0.0, SpringParams::ui()),
@@ -847,6 +888,44 @@ impl BuiltinShell {
             .is_some_and(PowerMenuLayer::is_open)
     }
 
+    pub fn screenshot_ui(&self) -> Option<&ScreenshotLayer> {
+        self.screenshot_ui.as_ref()
+    }
+
+    pub fn screenshot_ui_mut(&mut self) -> Option<&mut ScreenshotLayer> {
+        self.screenshot_ui.as_mut()
+    }
+
+    pub fn is_screenshot_ui_open(&self) -> bool {
+        self.screenshot_ui
+            .as_ref()
+            .is_some_and(ScreenshotLayer::is_open)
+            && !self.screenshot_closing
+    }
+
+    pub fn is_screenshot_ui_visible(&self) -> bool {
+        self.screenshot_ui
+            .as_ref()
+            .is_some_and(ScreenshotLayer::is_open)
+    }
+
+    pub fn is_screenshot_dragging(&self) -> bool {
+        self.is_screenshot_ui_open()
+            && self
+                .screenshot_ui
+                .as_ref()
+                .is_some_and(ScreenshotLayer::is_dragging_region)
+    }
+
+    pub fn is_screenshot_flash_active(&self) -> bool {
+        self.screenshot_flash_anim
+            .is_some_and(|t| !t.is_finished())
+    }
+
+    pub fn clipboard_has_png(&self) -> bool {
+        self.clipboard_mimes.iter().any(|m| m == "image/png")
+    }
+
     pub fn is_context_menu_open(&self) -> bool {
         self.context_menu
             .as_ref()
@@ -995,6 +1074,7 @@ impl BuiltinShell {
         (self.overview_open && self.overview_thumbs_dirty)
             || (self.is_switcher_open() && self.switcher_thumbs_dirty)
             || (self.is_dock_preview_visible() && self.dock_preview_thumbs_dirty)
+            || (self.is_screenshot_ui_open() && self.screenshot_thumbs_dirty)
             || !self.pending_minimized_captures.is_empty()
     }
 
@@ -1017,6 +1097,8 @@ impl BuiltinShell {
             || self.dock_preview_anim.is_some_and(|t| !t.is_finished())
             || self.peek_tween.is_some_and(|t| !t.is_finished())
             || self.power_anim.is_some_and(|t| !t.is_finished())
+            || self.screenshot_anim.is_some_and(|t| !t.is_finished())
+            || self.screenshot_flash_anim.is_some_and(|t| !t.is_finished())
             || self.accent_tween.is_some_and(|t| !t.is_finished())
             || (self.locked
                 && self
@@ -1028,6 +1110,11 @@ impl BuiltinShell {
                     .power_menu
                     .as_ref()
                     .is_some_and(PowerMenuLayer::has_active_animations))
+            || (self.is_screenshot_ui_visible()
+                && self
+                    .screenshot_ui
+                    .as_ref()
+                    .is_some_and(ScreenshotLayer::has_active_animations))
             || self
                 .top_bar
                 .as_ref()
@@ -1131,6 +1218,11 @@ impl BuiltinShell {
                     .power_menu
                     .as_ref()
                     .is_some_and(PowerMenuLayer::needs_redraw))
+            || (self.is_screenshot_ui_visible()
+                && self
+                    .screenshot_ui
+                    .as_ref()
+                    .is_some_and(ScreenshotLayer::needs_redraw))
     }
 
     /// Single shared method applying `ShellTheme` across every initialized built-in shell layer.
@@ -1174,6 +1266,9 @@ impl BuiltinShell {
         }
         if let Some(pm) = self.power_menu.as_mut() {
             changed |= pm.apply_theme(theme);
+        }
+        if let Some(ss) = self.screenshot_ui.as_mut() {
+            changed |= ss.apply_theme(theme);
         }
         changed
     }
@@ -1341,6 +1436,7 @@ impl BuiltinShell {
             &self.switcher_backing,
             &self.lock_backing,
             &self.power_backing,
+            &self.screenshot_backing,
         ]
         .iter()
         .any(|b| {
@@ -1374,6 +1470,8 @@ impl BuiltinShell {
             self.lock_backing = None;
             self.power_menu = None;
             self.power_backing = None;
+            self.screenshot_ui = None;
+            self.screenshot_backing = None;
         }
 
         // In installer mode, keep TopBar/Desktop/Dock/Overview/Popovers uninitialized and hidden;
@@ -1507,6 +1605,9 @@ impl BuiltinShell {
         if self.power_menu.is_none() {
             self.init_power_menu(logical_w, logical_h, scale, settings, renderer);
         }
+        if self.screenshot_ui.is_none() {
+            self.init_screenshot_ui(logical_w, logical_h, scale, winos_root, settings, renderer);
+        }
 
         // Keep desktop icon insets in sync with dock exclusive zone.
         if let Some(desktop) = self.desktop.as_mut() {
@@ -1568,6 +1669,10 @@ impl BuiltinShell {
             .power_menu
             .as_mut()
             .is_some_and(|pm| pm.resize(logical_w, logical_h, scale));
+        let screenshot_resized = self
+            .screenshot_ui
+            .as_mut()
+            .is_some_and(|ss| ss.resize(logical_w, logical_h, scale));
 
         // Update Overview backdrop scrim buffer if output size or progress changed.
         if self.is_overview_visible() {
@@ -1740,6 +1845,34 @@ impl BuiltinShell {
             }
         }
 
+        // Render Screenshot UI overlay if open/animating and dirty.
+        if self.is_screenshot_ui_visible() {
+            if let (Some(ss), Some(backing)) =
+                (self.screenshot_ui.as_mut(), self.screenshot_backing.as_mut())
+            {
+                backing.set_logical_rect(desk_rect);
+                render_layer_backing(ss, backing, renderer, screenshot_resized, "Screenshot");
+            }
+        }
+
+        // Keep white capture flash buffer updated while animating (~120 ms ease-out).
+        if let Some(tween) = self.screenshot_flash_anim {
+            let alpha = (tween.value().clamp(0.0, 1.0) as f32) * 0.72;
+            let rect = self
+                .screenshot_flash_rect
+                .unwrap_or_else(|| Rectangle::from_size((logical_w as i32, logical_h as i32).into()));
+            let key = (
+                rect.size.w.max(1),
+                rect.size.h.max(1),
+                (alpha * 1000.0).round() as u32,
+            );
+            if self.screenshot_flash_key != key {
+                self.screenshot_flash_key = key;
+                self.screenshot_flash_buf
+                    .update((rect.size.w.max(1), rect.size.h.max(1)), [alpha, alpha, alpha, alpha]);
+            }
+        }
+
         just_created
     }
 
@@ -1773,6 +1906,7 @@ impl BuiltinShell {
                     bar.apply_system_status(&self.system_status);
                     bar.set_unread(self.notify_history.unread());
                     bar.set_popover_states(self.is_control_center_open(), self.is_calendar_open());
+                    bar.set_recording(self.recording_active_ui, self.recording_elapsed_ui);
                     bar.update_wm_state(active_ws, ws_count, active_app, layout_short);
                     self.top_bar = Some(bar);
                     self.top_bar_backing = Some(LayerBacking::new_gles(ctx_id, rect));
@@ -1788,6 +1922,7 @@ impl BuiltinShell {
                 bar.apply_system_status(&self.system_status);
                 bar.set_unread(self.notify_history.unread());
                 bar.set_popover_states(self.is_control_center_open(), self.is_calendar_open());
+                bar.set_recording(self.recording_active_ui, self.recording_elapsed_ui);
                 bar.update_wm_state(active_ws, ws_count, active_app, layout_short);
                 let phys = bar.physical_size();
                 self.top_bar = Some(bar);
@@ -2101,6 +2236,7 @@ impl BuiltinShell {
             };
             if let Ok(mut cc) = res {
                 cc.apply_system_status(&self.system_status);
+                cc.set_recording(self.recording_active_ui, self.recording_elapsed_ui);
                 let rect = rectf_to_logical(cc.window_rect());
                 self.control_center = Some(cc);
                 self.control_backing = Some(LayerBacking::new_gles(ctx_id, rect));
@@ -2109,6 +2245,7 @@ impl BuiltinShell {
         }
         if let Ok(mut cc) = ControlCenterLayer::new_software(output_w, output_h, scale, settings) {
             cc.apply_system_status(&self.system_status);
+            cc.set_recording(self.recording_active_ui, self.recording_elapsed_ui);
             let phys = cc.physical_size();
             let rect = rectf_to_logical(cc.window_rect());
             self.control_center = Some(cc);
@@ -2346,6 +2483,50 @@ impl BuiltinShell {
         }
     }
 
+    fn init_screenshot_ui<R: WiliRenderer>(
+        &mut self,
+        output_w: u32,
+        output_h: u32,
+        scale: f32,
+        winos_root: &Path,
+        settings: &wili_config::Settings,
+        renderer: &mut R,
+    ) {
+        let rect = Rectangle::new((0, 0).into(), (output_w as i32, output_h as i32).into());
+        if let Some(gles) = renderer.as_gles_renderer_mut() {
+            let ctx_id = gles.context_id();
+            let res = {
+                let egl_ctx = gles.egl_context();
+                let r = ScreenshotLayer::new_gl(
+                    egl_ctx.display(),
+                    egl_ctx,
+                    output_w,
+                    output_h,
+                    scale,
+                    winos_root,
+                    settings,
+                );
+                // SAFETY: restore Smithay's EGL context on the main thread after Slint init.
+                let _ = unsafe { egl_ctx.make_current() };
+                r
+            };
+            if let Ok(mut ss) = res {
+                ss.set_draw_window_content(true);
+                self.screenshot_ui = Some(ss);
+                self.screenshot_backing = Some(LayerBacking::new_gles(ctx_id, rect));
+                return;
+            }
+        }
+        if let Ok(mut ss) =
+            ScreenshotLayer::new_software(output_w, output_h, scale, winos_root, settings)
+        {
+            ss.set_draw_window_content(true);
+            let phys = ss.physical_size();
+            self.screenshot_ui = Some(ss);
+            self.screenshot_backing = Some(LayerBacking::new_software(phys, rect));
+        }
+    }
+
     /// Captures offscreen workspace thumbnails (for Overview) and window thumbnails (for Alt+Tab)
     /// when flagged dirty. Must be called BEFORE binding the main output framebuffer.
     #[allow(clippy::too_many_arguments)]
@@ -2505,6 +2686,46 @@ impl BuiltinShell {
                 }
             }
         }
+
+        // Capture live window thumbnails for the Screenshot UI Window-pick mode.
+        if self.is_screenshot_ui_open() && self.screenshot_thumbs_dirty {
+            self.screenshot_thumbs_dirty = false;
+            let active_ws = wm.workspaces.active();
+            let theme = DecorationTheme::from_appearance(&wm.settings.appearance);
+            let max_w = (420.0 * scale.clamp(1.0, 2.0)).round() as u32;
+            let max_h = (280.0 * scale.clamp(1.0, 2.0)).round() as u32;
+            let mut inputs = Vec::new();
+            for win in wm.visible_windows_on_workspace(active_ws) {
+                if !win.window.alive() {
+                    continue;
+                }
+                let sz = win.frame_rect().size;
+                if sz.w <= 0 || sz.h <= 0 {
+                    continue;
+                }
+                let (app_id, title) = win.window.app_id_and_title();
+                let display_title = if !title.is_empty() { title } else { app_id.clone() };
+                let thumb = render_window_thumbnail_rgba(
+                    renderer,
+                    &win.window,
+                    max_w,
+                    max_h,
+                    theme,
+                    shader_cache,
+                );
+                inputs.push(ScreenshotWindowInput {
+                    id: win.id,
+                    app_id,
+                    title: display_title,
+                    size: (sz.w as f32, sz.h as f32),
+                    thumb,
+                });
+            }
+            if let Some(ss) = self.screenshot_ui.as_mut() {
+                ss.set_draw_window_content(true);
+                ss.sync_windows(&inputs, wm.active_window_id);
+            }
+        }
     }
 
     /// Produces the render element for the built-in `LockScreen` (when locked, above blurred wallpaper).
@@ -2545,6 +2766,63 @@ impl BuiltinShell {
         self.power_backing
             .as_ref()?
             .render_element(renderer, scale, Point::from((0, 0)))
+    }
+
+    /// Produces the render element for the interactive GNOME-style Screenshot UI overlay.
+    pub fn render_screenshot_element<R>(
+        &self,
+        output: &Output,
+        primary_name: Option<&str>,
+        renderer: &mut R,
+    ) -> Option<OutputRenderElements<R, WindowRenderElement<R>>>
+    where
+        R: WiliRenderer,
+        R::TextureId: Clone + Send + Texture + 'static,
+    {
+        if self.installer_mode
+            || !self.is_panel_output(output, primary_name)
+            || !self.is_screenshot_ui_visible()
+        {
+            return None;
+        }
+        let scale = Scale::from(output.current_scale().fractional_scale());
+        self.screenshot_backing
+            .as_ref()?
+            .render_element(renderer, scale, Point::from((0, 0)))
+    }
+
+    /// Produces the 120 ms white capture flash element over the captured area on `output`.
+    pub fn render_screenshot_flash_element<R>(
+        &self,
+        output: &Output,
+        scale: Scale<f64>,
+    ) -> Option<OutputRenderElements<R, WindowRenderElement<R>>>
+    where
+        R: WiliRenderer,
+        R::TextureId: Clone + Send + Texture + 'static,
+    {
+        let tween = self.screenshot_flash_anim?;
+        if tween.is_finished() || tween.value() <= 0.005 {
+            return None;
+        }
+        if let Some(target_out) = self.screenshot_flash_output.as_deref() {
+            if output.name() != target_out {
+                return None;
+            }
+        }
+        let loc = self
+            .screenshot_flash_rect
+            .map(|r| r.loc)
+            .unwrap_or_else(|| Point::from((0, 0)));
+        Some(OutputRenderElements::Solid(
+            SolidColorRenderElement::from_buffer(
+                &self.screenshot_flash_buf,
+                loc.to_physical_precise_round(scale),
+                scale,
+                1.0,
+                Kind::Unspecified,
+            ),
+        ))
     }
 
     /// Produces the render element for the Alt+Tab WindowSwitcher (when open, above all layers).
@@ -3027,6 +3305,21 @@ impl ShellLayerRenderable for PowerMenuLayer {
     }
 }
 
+impl ShellLayerRenderable for ScreenshotLayer {
+    fn force_redraw(&self) {
+        ScreenshotLayer::force_redraw(self);
+    }
+    fn render_gl_if_needed(&self) -> Result<Option<u64>, String> {
+        ScreenshotLayer::render_gl_if_needed(self)
+    }
+    fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>> {
+        ScreenshotLayer::gl_layer(self)
+    }
+    fn render_software_if_needed(&mut self) -> Option<SoftwareFrame<'_>> {
+        ScreenshotLayer::render_software_if_needed(self)
+    }
+}
+
 fn rectf_to_logical(r: RectF) -> Rectangle<i32, Logical> {
     Rectangle::new(
         Point::from((r.x.round() as i32, r.y.round() as i32)),
@@ -3277,6 +3570,11 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         let pm_phys = pm.physical_size();
         let pm_rect = Rectangle::new((0, 0).into(), (logical_w as i32, logical_h as i32).into());
 
+        let mut ss = ScreenshotLayer::new_software(logical_w, logical_h, scale, &root, &settings)?;
+        ss.set_draw_window_content(true);
+        let ss_phys = ss.physical_size();
+        let ss_rect = Rectangle::new((0, 0).into(), (logical_w as i32, logical_h as i32).into());
+
         self.builtin_shell.enabled = true;
         self.builtin_shell.last_output_geo =
             Rectangle::new((0, 0).into(), (logical_w as i32, logical_h as i32).into());
@@ -3308,6 +3606,8 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         self.builtin_shell.lock_backing = Some(LayerBacking::new_software(ls_phys, ls_rect));
         self.builtin_shell.power_menu = Some(pm);
         self.builtin_shell.power_backing = Some(LayerBacking::new_software(pm_phys, pm_rect));
+        self.builtin_shell.screenshot_ui = Some(ss);
+        self.builtin_shell.screenshot_backing = Some(LayerBacking::new_software(ss_phys, ss_rect));
         self.ensure_lock_auth_ping();
         self.wm.top_panel_height = BUILTIN_TOP_BAR_HEIGHT;
         self.sync_shell_wm_state();
@@ -3462,6 +3762,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         self.close_control_center();
         self.close_calendar_popover();
         self.close_power_menu();
+        self.close_screenshot_ui(false);
         if self.builtin_shell.is_overview_open() {
             self.close_overview(false);
         }
@@ -3565,6 +3866,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         self.close_dock_preview(false);
         self.close_control_center();
         self.close_calendar_popover();
+        self.close_screenshot_ui(false);
         if self.builtin_shell.is_switcher_open() {
             self.cancel_window_switcher();
         }
@@ -3837,6 +4139,662 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             .banner_queue
             .push_local_error(app, title, body, now);
         self.sync_banners_and_timer();
+    }
+
+    /// Synchronizes the screen-recording red indicator & elapsed timer into TopBar and ControlCenter.
+    pub fn sync_recording_shell_ui(&mut self) {
+        let active = self.recording.is_active();
+        let elapsed = if active {
+            self.recording.elapsed_secs(std::time::Instant::now())
+        } else {
+            0
+        };
+        self.builtin_shell.recording_active_ui = active;
+        self.builtin_shell.recording_elapsed_ui = elapsed;
+        let mut changed = false;
+        if let Some(bar) = self.builtin_shell.top_bar.as_mut() {
+            changed |= bar.set_recording(active, elapsed);
+        }
+        if let Some(cc) = self.builtin_shell.control_center.as_mut() {
+            changed |= cc.set_recording(active, elapsed);
+        }
+        if changed {
+            self.mark_dirty();
+        }
+    }
+
+    /// Opens the GNOME-style interactive Screenshot & Screen Recording overlay with ~150 ms fade.
+    pub fn open_screenshot_ui(&mut self, mode: CaptureMode, kind: CaptureKind) {
+        if self.is_session_locked() || self.builtin_shell.is_power_menu_open() {
+            return;
+        }
+        if !self.builtin_shell.is_enabled() || self.builtin_shell.is_installer_mode() {
+            if kind == CaptureKind::Record {
+                self.toggle_screen_recording();
+            } else {
+                self.trigger_screenshot_full();
+            }
+            return;
+        }
+        self.close_context_menu();
+        self.close_dock_preview(false);
+        self.close_control_center();
+        self.close_calendar_popover();
+        if self.builtin_shell.is_switcher_open() {
+            self.cancel_window_switcher();
+        }
+        if self.builtin_shell.is_overview_open() {
+            self.close_overview(false);
+        }
+        if let Some(tok) = self.builtin_shell.hot_corner_timer.take() {
+            self.handle.remove(tok);
+        }
+
+        let target_output = self.primary_output();
+        let target_name = target_output.as_ref().map(Output::name);
+        let screen_label = target_output
+            .as_ref()
+            .map(format_output_screen_label)
+            .unwrap_or_default();
+        self.builtin_shell.screenshot_target_output = target_name;
+        self.builtin_shell.screenshot_thumbs_dirty = true;
+        self.builtin_shell.screenshot_closing = false;
+
+        let saved_region = self.wm.settings.screenshot.last_region;
+        if let Some(ss) = self.builtin_shell.screenshot_ui.as_mut() {
+            ss.open(mode, kind, &screen_label, saved_region);
+        }
+        self.sync_screenshot_windows_basic();
+
+        let now: Duration = self.clock.now().into();
+        let dur = if self.wm.animations_enabled() {
+            SCREENSHOT_UI_ANIM_DURATION
+        } else {
+            Duration::ZERO
+        };
+        let tween = Tween::new(now, dur, 0.0, 1.0, Easing::EaseOutCubic);
+        let init_p = tween.value() as f32;
+        if let Some(ss) = self.builtin_shell.screenshot_ui.as_mut() {
+            ss.set_progress(init_p);
+        }
+        self.builtin_shell.screenshot_anim = Some(tween);
+
+        if let Some(keyboard) = self.seat.get_keyboard() {
+            if !keyboard.is_grabbed() {
+                keyboard.set_focus(
+                    self,
+                    Some(KeyboardFocusTarget::ShellLayer(ShellLayerId::Screenshot)),
+                    SCOUNTER.next_serial(),
+                );
+            }
+        }
+        self.wm.cursor_override = (mode == CaptureMode::Region).then_some(CursorIcon::Crosshair);
+        self.schedule_pointer_focus_refresh();
+        self.mark_dirty();
+    }
+
+    /// Closes the interactive Screenshot UI overlay (instant when `animate == false` or animations off).
+    pub fn close_screenshot_ui(&mut self, animate: bool) {
+        if !self.builtin_shell.is_screenshot_ui_visible() {
+            return;
+        }
+        self.wm.cursor_override = None;
+        self.builtin_shell.screenshot_thumbs_dirty = false;
+        if animate && self.wm.animations_enabled() {
+            if self.builtin_shell.screenshot_closing {
+                return;
+            }
+            let now: Duration = self.clock.now().into();
+            let cur = self
+                .builtin_shell
+                .screenshot_anim
+                .map(|t| t.value())
+                .unwrap_or(1.0);
+            self.builtin_shell.screenshot_closing = true;
+            self.builtin_shell.screenshot_anim = Some(Tween::new(
+                now,
+                SCREENSHOT_UI_ANIM_DURATION,
+                cur,
+                0.0,
+                Easing::EaseInCubic,
+            ));
+        } else {
+            self.builtin_shell.screenshot_closing = false;
+            self.builtin_shell.screenshot_anim = None;
+            if let Some(ss) = self.builtin_shell.screenshot_ui.as_mut() {
+                ss.close();
+            }
+        }
+        self.wm_focus_top_on_active_workspace();
+        self.schedule_pointer_focus_refresh();
+        self.mark_dirty();
+    }
+
+    /// Selects the output under `global_pos` when picking a screen in multi-monitor Screen mode.
+    pub fn select_screenshot_output_at(&mut self, global_pos: Point<f64, Logical>) {
+        let Some(output) = self
+            .space
+            .outputs()
+            .find(|o| {
+                self.space
+                    .output_geometry(o)
+                    .is_some_and(|g| g.to_f64().contains(global_pos))
+            })
+            .cloned()
+        else {
+            return;
+        };
+        let name = output.name();
+        let label = format_output_screen_label(&output);
+        self.builtin_shell.screenshot_target_output = Some(name);
+        if let Some(ss) = self.builtin_shell.screenshot_ui.as_mut() {
+            ss.set_screen_label(&label, true);
+        }
+        self.mark_dirty();
+    }
+
+    /// Starts the ~120 ms white capture flash over `local_rect` (or full output if `None`),
+    /// respecting the system Animations toggle.
+    pub fn trigger_screenshot_flash(
+        &mut self,
+        output_name: &str,
+        local_rect: Option<Rectangle<i32, Logical>>,
+    ) {
+        if !self.wm.animations_enabled() {
+            self.builtin_shell.screenshot_flash_anim = None;
+            return;
+        }
+        let now: Duration = self.clock.now().into();
+        self.builtin_shell.screenshot_flash_output = Some(output_name.to_string());
+        self.builtin_shell.screenshot_flash_rect = local_rect;
+        self.builtin_shell.screenshot_flash_anim = Some(Tween::new(
+            now,
+            SCREENSHOT_FLASH_DURATION,
+            1.0,
+            0.0,
+            Easing::EaseOutCubic,
+        ));
+        self.mark_dirty();
+    }
+
+    /// Shows a localized "Screenshot saved" notification with thumbnail and Open / Show in folder /
+    /// Copy action buttons.
+    pub fn push_screenshot_saved_notification(&mut self, path: &Path) {
+        if !self.builtin_shell.is_enabled() {
+            return;
+        }
+        let lang = self.wm.settings.locale.language.as_str();
+        let (app, summary, open_lbl, folder_lbl, copy_lbl) = if lang.starts_with("uk") {
+            (
+                "Знімок екрана",
+                "Знімок екрана збережено",
+                "Відкрити",
+                "Показати в папці",
+                "Копіювати",
+            )
+        } else if lang.starts_with("en") {
+            (
+                "Screenshot",
+                "Screenshot saved",
+                "Open",
+                "Show in folder",
+                "Copy",
+            )
+        } else {
+            (
+                "Снимок экрана",
+                "Снимок экрана сохранён",
+                "Открыть",
+                "Показать в папке",
+                "Копировать",
+            )
+        };
+        let file_name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| path.to_string_lossy().into_owned());
+        let unix_now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let note = NotifyNote {
+            id: 0,
+            app: app.to_string(),
+            icon: path.to_string_lossy().into_owned(),
+            summary: summary.to_string(),
+            body: file_name,
+            actions: vec![
+                ("open".to_string(), open_lbl.to_string()),
+                ("folder".to_string(), folder_lbl.to_string()),
+                ("copy".to_string(), copy_lbl.to_string()),
+            ],
+            urgency: 1,
+            timeout_ms: 6000,
+            time: unix_now,
+        };
+        let now: Duration = self.clock.now().into();
+        let id = self.builtin_shell.banner_queue.push_local_note(note.clone(), now);
+        let mut hist_note = note;
+        hist_note.id = id;
+        self.builtin_shell
+            .notify_history
+            .upsert(hist_note, !self.builtin_shell.is_calendar_open());
+        if self.builtin_shell.local_media_notices.len() >= 64 {
+            self.builtin_shell.local_media_notices.clear();
+        }
+        self.builtin_shell.local_media_notices.insert(
+            id,
+            LocalMediaNotice {
+                path: path.to_path_buf(),
+                is_video: false,
+            },
+        );
+        self.sync_calendar_notices();
+        self.sync_banners_and_timer();
+    }
+
+    /// Shows a localized notification when a screenshot fails.
+    pub fn push_screenshot_error_notification(&mut self, err: &str) {
+        if !self.builtin_shell.is_enabled() {
+            return;
+        }
+        let lang = self.wm.settings.locale.language.as_str();
+        let (app, title) = if lang.starts_with("uk") {
+            ("Знімок екрана", "Не вдалося зробити знімок")
+        } else if lang.starts_with("en") {
+            ("Screenshot", "Screenshot failed")
+        } else {
+            ("Снимок экрана", "Не удалось сделать снимок")
+        };
+        self.push_local_error_banner(app.to_string(), title.to_string(), err.to_string());
+    }
+
+    /// Shows a localized notification when a screen recording finishes (or stops due to low disk).
+    pub fn push_recording_finished_notification(&mut self, summary: &wili_record::RecordingSummary) {
+        if !self.builtin_shell.is_enabled() {
+            return;
+        }
+        let lang = self.wm.settings.locale.language.as_str();
+        let (app, saved_title, low_disk_title, err_title, open_lbl, folder_lbl) =
+            if lang.starts_with("uk") {
+                (
+                    "Запис екрана",
+                    "Запис екрана збережено",
+                    "Запис зупинено: недостатньо місця на диску",
+                    "Помилка запису екрана",
+                    "Відкрити",
+                    "Показати в папці",
+                )
+            } else if lang.starts_with("en") {
+                (
+                    "Screen recording",
+                    "Screencast saved",
+                    "Recording stopped: low disk space",
+                    "Screen recording error",
+                    "Open",
+                    "Show in folder",
+                )
+            } else {
+                (
+                    "Запись экрана",
+                    "Запись экрана сохранена",
+                    "Запись остановлена: недостаточно места на диске",
+                    "Ошибка записи экрана",
+                    "Открыть",
+                    "Показать в папке",
+                )
+            };
+
+        let file_name = summary
+            .path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| summary.path.to_string_lossy().into_owned());
+
+        let (title, body, icon, urgency) = match &summary.reason {
+            wili_record::StopReason::UserRequested => {
+                (saved_title.to_string(), file_name, "video-x-generic", 1u8)
+            }
+            wili_record::StopReason::LowDiskSpace => {
+                (low_disk_title.to_string(), file_name, "dialog-warning", 2u8)
+            }
+            wili_record::StopReason::Error(msg) => {
+                (err_title.to_string(), msg.clone(), "dialog-error", 1u8)
+            }
+        };
+
+        let actions = if summary.frames_written > 0 && summary.path.exists() {
+            vec![
+                ("open".to_string(), open_lbl.to_string()),
+                ("folder".to_string(), folder_lbl.to_string()),
+            ]
+        } else {
+            Vec::new()
+        };
+
+        let unix_now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let note = NotifyNote {
+            id: 0,
+            app: app.to_string(),
+            icon: icon.to_string(),
+            summary: title,
+            body,
+            actions,
+            urgency,
+            timeout_ms: 6000,
+            time: unix_now,
+        };
+        let now: Duration = self.clock.now().into();
+        let id = self.builtin_shell.banner_queue.push_local_note(note.clone(), now);
+        let mut hist_note = note;
+        hist_note.id = id;
+        self.builtin_shell
+            .notify_history
+            .upsert(hist_note, !self.builtin_shell.is_calendar_open());
+        if summary.frames_written > 0 {
+            if self.builtin_shell.local_media_notices.len() >= 64 {
+                self.builtin_shell.local_media_notices.clear();
+            }
+            self.builtin_shell.local_media_notices.insert(
+                id,
+                LocalMediaNotice {
+                    path: summary.path.clone(),
+                    is_video: true,
+                },
+            );
+        }
+        self.sync_calendar_notices();
+        self.sync_banners_and_timer();
+    }
+
+    /// Shows a localized error notification when screen recording fails to start or finalize.
+    pub fn push_recording_error_notification(&mut self, err: &str) {
+        if !self.builtin_shell.is_enabled() {
+            return;
+        }
+        let lang = self.wm.settings.locale.language.as_str();
+        let (app, title) = if lang.starts_with("uk") {
+            ("Запис екрана", "Не вдалося записати екран")
+        } else if lang.starts_with("en") {
+            ("Screen recording", "Screen recording failed")
+        } else {
+            ("Запись экрана", "Не удалось записать экран")
+        };
+        self.push_local_error_banner(app.to_string(), title.to_string(), err.to_string());
+    }
+
+    fn sync_screenshot_windows_basic(&mut self) {
+        let active_ws = self.wm.workspaces.active();
+        let mut inputs = Vec::new();
+        for win in self.wm.visible_windows_on_workspace(active_ws) {
+            if !win.window.alive() {
+                continue;
+            }
+            let sz = win.frame_rect().size;
+            if sz.w <= 0 || sz.h <= 0 {
+                continue;
+            }
+            let (app_id, title) = win.window.app_id_and_title();
+            let display_title = if !title.is_empty() { title } else { app_id.clone() };
+            inputs.push(ScreenshotWindowInput {
+                id: win.id,
+                app_id,
+                title: display_title,
+                size: (sz.w as f32, sz.h as f32),
+                thumb: None,
+            });
+        }
+        let preferred = self.wm.active_window_id;
+        if let Some(ss) = self.builtin_shell.screenshot_ui.as_mut() {
+            ss.set_draw_window_content(true);
+            ss.sync_windows(&inputs, preferred);
+        }
+    }
+
+    fn apply_screenshot_cursor_hint(&mut self, hint: ScreenshotCursor) {
+        self.wm.cursor_override = match hint {
+            ScreenshotCursor::Default => None,
+            ScreenshotCursor::Crosshair => Some(CursorIcon::Crosshair),
+            ScreenshotCursor::Move => Some(CursorIcon::Move),
+            ScreenshotCursor::NwseResize => Some(CursorIcon::NwseResize),
+            ScreenshotCursor::NeswResize => Some(CursorIcon::NeswResize),
+            ScreenshotCursor::NsResize => Some(CursorIcon::NsResize),
+            ScreenshotCursor::EwResize => Some(CursorIcon::EwResize),
+        };
+    }
+
+    fn update_screenshot_cursor(&mut self, global_pos: Point<f64, Logical>) {
+        if !self.builtin_shell.is_screenshot_ui_open() {
+            return;
+        }
+        let out_geo = self.builtin_shell.last_output_geo;
+        let local_x = (global_pos.x - out_geo.loc.x as f64) as f32;
+        let local_y = (global_pos.y - out_geo.loc.y as f64) as f32;
+        self.update_screenshot_cursor_local(local_x, local_y);
+    }
+
+    fn update_screenshot_cursor_local(&mut self, local_x: f32, local_y: f32) {
+        if !self.builtin_shell.is_screenshot_ui_open() {
+            return;
+        }
+        let hint = self
+            .builtin_shell
+            .screenshot_ui
+            .as_ref()
+            .map(|ss| ss.cursor_at(local_x, local_y))
+            .unwrap_or(ScreenshotCursor::Default);
+        self.apply_screenshot_cursor_hint(hint);
+    }
+
+    fn update_screenshot_cursor_from_layer(&mut self) {
+        if !self.builtin_shell.is_screenshot_ui_open() {
+            return;
+        }
+        let hint = self
+            .builtin_shell
+            .screenshot_ui
+            .as_ref()
+            .map(ScreenshotLayer::cursor_at_last_pointer)
+            .unwrap_or(ScreenshotCursor::Default);
+        self.apply_screenshot_cursor_hint(hint);
+    }
+
+    fn handle_screenshot_action(&mut self, action: ScreenshotAction) {
+        match action {
+            ScreenshotAction::Cancel => {
+                self.close_screenshot_ui(true);
+            }
+            ScreenshotAction::ShowPointerChanged(show) => {
+                if self.wm.settings.screenshot.show_pointer != show {
+                    self.wm.settings.screenshot.show_pointer = show;
+                    let _ = self.wm.save_settings();
+                }
+            }
+            ScreenshotAction::RegionChanged(rect) => {
+                let arr = [
+                    rect.x.round() as i32,
+                    rect.y.round() as i32,
+                    rect.w.round() as i32,
+                    rect.h.round() as i32,
+                ];
+                if self.wm.settings.screenshot.last_region != Some(arr) {
+                    self.wm.settings.screenshot.last_region = Some(arr);
+                    let _ = self.wm.save_settings();
+                }
+            }
+            ScreenshotAction::ModeChanged(mode) => {
+                if mode == CaptureMode::Window {
+                    self.builtin_shell.screenshot_thumbs_dirty = true;
+                    self.sync_screenshot_windows_basic();
+                }
+                self.update_screenshot_cursor_from_layer();
+                self.mark_dirty();
+            }
+            ScreenshotAction::KindChanged(_) => {
+                self.mark_dirty();
+            }
+            ScreenshotAction::ScreenClicked { .. } => {
+                let outputs: Vec<Output> = self.space.outputs().cloned().collect();
+                if outputs.len() > 1 {
+                    let cur = self.builtin_shell.screenshot_target_output.as_deref();
+                    let next_idx = cur
+                        .and_then(|name| outputs.iter().position(|o| o.name() == name))
+                        .map(|i| (i + 1) % outputs.len())
+                        .unwrap_or(0);
+                    let next_out = &outputs[next_idx];
+                    let label = format_output_screen_label(next_out);
+                    self.builtin_shell.screenshot_target_output = Some(next_out.name());
+                    if let Some(ss) = self.builtin_shell.screenshot_ui.as_mut() {
+                        ss.set_screen_label(&label, true);
+                    }
+                    self.mark_dirty();
+                }
+            }
+            ScreenshotAction::Capture {
+                mode,
+                kind,
+                region,
+                window_id,
+                show_pointer,
+            } => {
+                // Persist last selection & pointer preference before closing.
+                let mut settings_dirty = false;
+                if self.wm.settings.screenshot.show_pointer != show_pointer {
+                    self.wm.settings.screenshot.show_pointer = show_pointer;
+                    settings_dirty = true;
+                }
+                if mode == CaptureMode::Region {
+                    let arr = [
+                        region.x.round() as i32,
+                        region.y.round() as i32,
+                        region.w.round() as i32,
+                        region.h.round() as i32,
+                    ];
+                    if self.wm.settings.screenshot.last_region != Some(arr) {
+                        self.wm.settings.screenshot.last_region = Some(arr);
+                        settings_dirty = true;
+                    }
+                }
+                if settings_dirty {
+                    let _ = self.wm.save_settings();
+                }
+
+                let target_output_name = self
+                    .builtin_shell
+                    .screenshot_target_output
+                    .clone()
+                    .or_else(|| self.primary_output().map(|o| o.name()))
+                    .unwrap_or_default();
+
+                // Close Screenshot UI immediately so scrim/pill never appear in captured pixels.
+                self.close_screenshot_ui(false);
+
+                let logical_region = Rectangle::new(
+                    Point::from((region.x.round() as i32, region.y.round() as i32)),
+                    Size::from((region.w.round().max(2.0) as i32, region.h.round().max(2.0) as i32)),
+                );
+
+                match kind {
+                    CaptureKind::Screenshot => match mode {
+                        CaptureMode::Region => {
+                            if !target_output_name.is_empty() {
+                                self.trigger_screenshot_region_on_output(
+                                    &target_output_name,
+                                    logical_region,
+                                    show_pointer,
+                                );
+                            }
+                        }
+                        CaptureMode::Screen => {
+                            if !target_output_name.is_empty() {
+                                self.trigger_screenshot_output(&target_output_name, show_pointer);
+                            } else {
+                                self.trigger_screenshot_full();
+                            }
+                        }
+                        CaptureMode::Window => {
+                            if let Some(wid) = window_id {
+                                self.trigger_screenshot_window(wid);
+                            } else if !target_output_name.is_empty() {
+                                self.trigger_screenshot_output(&target_output_name, show_pointer);
+                            }
+                        }
+                    },
+                    CaptureKind::Record => {
+                        let rec_target = match mode {
+                            CaptureMode::Region => RecordTarget::Output {
+                                output_name: target_output_name,
+                                crop: Some(logical_region),
+                            },
+                            CaptureMode::Screen => RecordTarget::Output {
+                                output_name: target_output_name,
+                                crop: None,
+                            },
+                            CaptureMode::Window => {
+                                if let Some(wid) = window_id {
+                                    let win_out = self
+                                        .wm
+                                        .window_by_id(wid)
+                                        .and_then(|w| {
+                                            self.space
+                                                .outputs_for_element(&w.window)
+                                                .first()
+                                                .map(Output::name)
+                                        })
+                                        .unwrap_or(target_output_name);
+                                    RecordTarget::Window {
+                                        output_name: win_out,
+                                        window_id: wid,
+                                    }
+                                } else {
+                                    RecordTarget::Output {
+                                        output_name: target_output_name,
+                                        crop: None,
+                                    }
+                                }
+                            }
+                        };
+                        if let Err(err) = self.start_screen_recording(rec_target, show_pointer, None)
+                        {
+                            warn!(%err, "Failed to start screen recording from Screenshot UI");
+                            self.push_recording_error_notification(&err);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn handle_local_media_action(&mut self, id: u32, key: &str) {
+        let Some(meta) = self.builtin_shell.local_media_notices.get(&id).cloned() else {
+            return;
+        };
+        match key {
+            "open" | "default" => {
+                let path_str = meta.path.to_string_lossy().into_owned();
+                if meta.is_video {
+                    self.spawn_shell_command(&["xdg-open".to_string(), path_str]);
+                } else {
+                    self.spawn_shell_command(&["wili-viewer".to_string(), path_str]);
+                }
+            }
+            "folder" => {
+                let dir = meta
+                    .path
+                    .parent()
+                    .unwrap_or(Path::new("/"))
+                    .to_string_lossy()
+                    .into_owned();
+                self.spawn_shell_command(&["wili-files".to_string(), dir]);
+            }
+            "copy" if !meta.is_video => {
+                self.copy_png_file_to_clipboard(&meta.path);
+            }
+            _ => {}
+        }
     }
 
     fn sync_calendar_notices(&mut self) {
@@ -4206,6 +5164,16 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             return None;
         }
 
+        // -0.5. Interactive Screenshot UI overlay captures the entire primary output above windows/panel/dock.
+        if self.builtin_shell.is_screenshot_ui_open()
+            && local_x >= 0.0
+            && local_x < output_geo.size.w as f32
+            && local_y >= 0.0
+            && local_y < output_geo.size.h as f32
+        {
+            return Some((ShellLayerId::Screenshot, output_geo.loc.to_f64()));
+        }
+
         // 0. Open Alt+Tab WindowSwitcher sits above everything else.
         if let Some(sw) = self.builtin_shell.switcher.as_ref() {
             if sw.is_open() && sw.card_rect().contains(local_x, local_y) {
@@ -4546,6 +5514,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         self.close_dock_preview(false);
         self.close_control_center();
         self.close_calendar_popover();
+        self.close_screenshot_ui(false);
         if self.builtin_shell.is_switcher_open() {
             self.cancel_window_switcher();
         }
@@ -4695,6 +5664,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         self.close_dock_preview(false);
         self.close_control_center();
         self.close_calendar_popover();
+        self.close_screenshot_ui(false);
         if self.builtin_shell.is_switcher_open() {
             self.cancel_window_switcher();
         }
@@ -5104,6 +6074,12 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         if let Some(backing) = self.builtin_shell.power_backing.as_mut() {
             backing.set_logical_rect(desk_rect);
         }
+        if let Some(ss) = self.builtin_shell.screenshot_ui.as_mut() {
+            ss.resize(logical_w, logical_h, scale);
+        }
+        if let Some(backing) = self.builtin_shell.screenshot_backing.as_mut() {
+            backing.set_logical_rect(desk_rect);
+        }
 
         self.sync_dock_visibility();
         self.schedule_pointer_focus_refresh();
@@ -5170,6 +6146,9 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
         if let Some(pm) = self.builtin_shell.power_menu.as_mut() {
             pm.apply_settings(&settings);
+        }
+        if let Some(ss) = self.builtin_shell.screenshot_ui.as_mut() {
+            ss.apply_settings(&settings);
         }
         // Apply theme & start smooth 200 ms accent interpolation across every layer in one place.
         self.builtin_shell.sync_theme_from_settings(&settings, now);
@@ -5505,6 +6484,40 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 } else {
                     self.builtin_shell.power_anim = None;
                 }
+            }
+        }
+
+        if let Some(ref mut tween) = self.builtin_shell.screenshot_anim {
+            if tween.advance(now) {
+                progressed = true;
+            }
+            let p = tween.value() as f32;
+            if let Some(ss) = self.builtin_shell.screenshot_ui.as_mut() {
+                ss.set_progress(p);
+            }
+            if tween.is_finished() {
+                if self.builtin_shell.screenshot_closing {
+                    self.builtin_shell.screenshot_closing = false;
+                    self.builtin_shell.screenshot_anim = None;
+                    if let Some(ss) = self.builtin_shell.screenshot_ui.as_mut() {
+                        ss.close();
+                    }
+                    progressed = true;
+                } else {
+                    self.builtin_shell.screenshot_anim = None;
+                }
+            }
+        }
+
+        if let Some(ref mut tween) = self.builtin_shell.screenshot_flash_anim {
+            if tween.advance(now) {
+                progressed = true;
+            }
+            if tween.is_finished() {
+                self.builtin_shell.screenshot_flash_anim = None;
+                self.builtin_shell.screenshot_flash_output = None;
+                self.builtin_shell.screenshot_flash_rect = None;
+                progressed = true;
             }
         }
 
@@ -6014,8 +7027,6 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         if let Some(actions) = self.builtin_shell.top_bar().map(TopBarLayer::take_actions) {
             for action in actions {
                 match action {
-                    // Wired by task 23 (screen recording).
-                    TopBarAction::StopRecording => {}
                     TopBarAction::Overview => {
                         self.toggle_overview(0);
                     }
@@ -6037,6 +7048,9 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     TopBarAction::PowerMenu => {
                         self.toggle_power_menu();
                         crate::ipc::broadcast_event(self, "power-menu");
+                    }
+                    TopBarAction::StopRecording => {
+                        let _ = self.stop_screen_recording();
                     }
                 }
             }
@@ -6396,13 +7410,23 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 self.handle_power_action(action);
             }
         }
+
+        // 12. Interactive Screenshot / Recording UI actions.
+        if let Some(actions) = self
+            .builtin_shell
+            .screenshot_ui
+            .as_ref()
+            .map(ScreenshotLayer::take_actions)
+        {
+            for action in actions {
+                self.handle_screenshot_action(action);
+            }
+        }
     }
 
     fn handle_control_action(&mut self, action: ControlAction) {
         let lang = self.wm.settings.locale.language.clone();
         match action {
-            // Wired by task 23 (screen recording).
-            ControlAction::ToggleRecord => {}
             ControlAction::ToggleWifi => {
                 if self.builtin_shell.system_status.has_wifi {
                     if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
@@ -6457,7 +7481,11 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             }
             ControlAction::Screenshot => {
                 self.close_control_center();
-                self.trigger_screenshot_full();
+                self.open_screenshot_ui(CaptureMode::Region, CaptureKind::Screenshot);
+            }
+            ControlAction::ToggleRecord => {
+                self.close_control_center();
+                self.toggle_screen_recording();
             }
             ControlAction::SetVolume(v) => {
                 let clamped = v.clamp(0.0, 100.0);
@@ -6535,7 +7563,10 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             CalendarAction::OpenNotice(id) => {
                 self.builtin_shell.notify_history.remove(id);
                 self.builtin_shell.banner_queue.close_remote(id, now);
-                if let Some(client) = self.builtin_shell.notify_client.as_ref() {
+                self.builtin_shell.banner_queue.close(id, true, now);
+                if self.builtin_shell.local_media_notices.contains_key(&id) {
+                    self.handle_local_media_action(id, "default");
+                } else if let Some(client) = self.builtin_shell.notify_client.as_ref() {
                     client.action(id, "default");
                 }
                 self.sync_calendar_notices();
@@ -6549,7 +7580,11 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         match action {
             BannerAction::Clicked { id, is_local } => {
                 self.builtin_shell.banner_queue.close(id, is_local, now);
-                if !is_local {
+                if is_local {
+                    self.builtin_shell.notify_history.remove(id);
+                    self.handle_local_media_action(id, "default");
+                    self.sync_calendar_notices();
+                } else {
                     self.builtin_shell.notify_history.remove(id);
                     if let Some(client) = self.builtin_shell.notify_client.as_ref() {
                         client.action(id, "default");
@@ -6560,7 +7595,11 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             }
             BannerAction::Action { id, key, is_local } => {
                 self.builtin_shell.banner_queue.close(id, is_local, now);
-                if !is_local {
+                if is_local {
+                    self.builtin_shell.notify_history.remove(id);
+                    self.handle_local_media_action(id, &key);
+                    self.sync_calendar_notices();
+                } else {
                     self.builtin_shell.notify_history.remove(id);
                     if let Some(client) = self.builtin_shell.notify_client.as_ref() {
                         client.action(id, &key);
@@ -6571,7 +7610,10 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             }
             BannerAction::Dismiss { id, is_local } => {
                 self.builtin_shell.banner_queue.close(id, is_local, now);
-                if !is_local {
+                if is_local {
+                    self.builtin_shell.notify_history.remove(id);
+                    self.sync_calendar_notices();
+                } else {
                     self.builtin_shell.notify_history.remove(id);
                     if let Some(client) = self.builtin_shell.notify_client.as_ref() {
                         client.dismiss(id);
@@ -6907,9 +7949,27 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         if !self.builtin_shell.is_enabled() || self.builtin_shell.is_installer_mode() {
             return;
         }
-        if self.is_session_locked() || self.builtin_shell.is_power_menu_open() {
+        if self.is_session_locked()
+            || self.builtin_shell.is_power_menu_open()
+            || self.builtin_shell.is_screenshot_ui_open()
+        {
             if let Some(tok) = self.builtin_shell.hot_corner_timer.take() {
                 self.handle.remove(tok);
+            }
+            if self.builtin_shell.is_screenshot_ui_open() {
+                let out_geo = self.builtin_shell.last_output_geo;
+                let local_x = (global_pos.x - out_geo.loc.x as f64) as f32;
+                let local_y = (global_pos.y - out_geo.loc.y as f64) as f32;
+                if self.builtin_shell.is_screenshot_dragging() {
+                    if let Some(ss) = self.builtin_shell.screenshot_ui.as_mut() {
+                        ss.on_pointer_motion(local_x, local_y);
+                    }
+                    self.drain_shell_actions();
+                    if self.builtin_shell.needs_redraw() || take_any_redraw() {
+                        self.mark_dirty();
+                    }
+                }
+                self.update_screenshot_cursor(global_pos);
             }
             return;
         }
@@ -7031,6 +8091,21 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         let out_geo = self.builtin_shell.last_output_geo;
         let local_x = (global_pos.x - out_geo.loc.x as f64) as f32;
         let local_y = (global_pos.y - out_geo.loc.y as f64) as f32;
+
+        // Finish an active screenshot region drag even if released outside the primary output.
+        if !pressed && button == 0x110 && self.builtin_shell.is_screenshot_dragging() {
+            if let Some(ss) = self.builtin_shell.screenshot_ui.as_mut() {
+                ss.on_pointer_motion(local_x, local_y);
+                ss.on_pointer_button(button, false);
+            }
+            self.drain_shell_actions();
+            self.update_screenshot_cursor(global_pos);
+            if self.builtin_shell.needs_redraw() || take_any_redraw() {
+                self.mark_dirty();
+            }
+            self.sync_shell_slint_timer();
+            return true;
+        }
 
         // Finish an active overview window-card drag even if released over TopBar or Dock.
         if !pressed && button == 0x110 && self.builtin_shell.is_overview_dragging() {
@@ -7240,6 +8315,12 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     pm.on_pointer_motion(local.x as f32, local.y as f32);
                 }
             }
+            ShellLayerId::Screenshot => {
+                if let Some(ss) = self.builtin_shell.screenshot_ui.as_mut() {
+                    ss.on_pointer_motion(local.x as f32, local.y as f32);
+                }
+                self.update_screenshot_cursor_local(local.x as f32, local.y as f32);
+            }
         }
         self.drain_shell_actions();
         if self.builtin_shell.needs_redraw() || take_any_redraw() {
@@ -7320,6 +8401,11 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     pm.on_pointer_leave();
                 }
             }
+            ShellLayerId::Screenshot => {
+                if let Some(ss) = self.builtin_shell.screenshot_ui.as_mut() {
+                    ss.on_pointer_leave();
+                }
+            }
         }
         self.drain_shell_actions();
         if self.builtin_shell.needs_redraw() || take_any_redraw() {
@@ -7397,6 +8483,11 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             ShellLayerId::PowerMenu => {
                 if let Some(pm) = self.builtin_shell.power_menu.as_ref() {
                     pm.on_pointer_button(button, pressed);
+                }
+            }
+            ShellLayerId::Screenshot => {
+                if let Some(ss) = self.builtin_shell.screenshot_ui.as_mut() {
+                    ss.on_pointer_button(button, pressed);
                 }
             }
         }
@@ -7499,6 +8590,11 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     pm.on_key(keysym, pressed);
                 }
             }
+            ShellLayerId::Screenshot => {
+                if let Some(ss) = self.builtin_shell.screenshot_ui.as_mut() {
+                    ss.on_key(keysym, pressed);
+                }
+            }
             ShellLayerId::DockPreview => {
                 if pressed && keysym == 0xff1b {
                     self.close_dock_preview(true);
@@ -7511,6 +8607,16 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             self.mark_dirty();
         }
         self.sync_shell_slint_timer();
+    }
+}
+
+fn format_output_screen_label(output: &Output) -> String {
+    let name = output.name();
+    if let Some(mode) = output.current_mode() {
+        let phys = output.current_transform().transform_size(mode.size);
+        format!("{name} · {}×{}", phys.w, phys.h)
+    } else {
+        name
     }
 }
 
@@ -7691,6 +8797,8 @@ mod tests {
         shell.banner = Some(BannerLayer::new_software(1280, 800, 1.0, &dir, &settings).expect("Banner"));
         shell.lock_screen = Some(LockScreenLayer::new_software(1280, 800, 1.0, &dir, &settings).expect("Lock"));
         shell.power_menu = Some(PowerMenuLayer::new_software(1280, 800, 1.0, &settings).expect("Power"));
+        shell.screenshot_ui =
+            Some(ScreenshotLayer::new_software(1280, 800, 1.0, &dir, &settings).expect("Screenshot"));
 
         let ocean = wili_shell::accent_rgb(wili_config::Accent::Ocean);
         let amber = wili_shell::accent_rgb(wili_config::Accent::Amber);
@@ -7726,6 +8834,7 @@ mod tests {
         assert_eq!(shell.banner.as_ref().expect("bn").theme_accent_rgb(), mid);
         assert_eq!(shell.lock_screen.as_ref().expect("ls").theme_accent_rgb(), mid);
         assert_eq!(shell.power_menu.as_ref().expect("pw").theme_accent_rgb(), mid);
+        assert_eq!(shell.screenshot_ui.as_ref().expect("ss").theme_accent_rgb(), mid);
 
         // End at 200 ms: settles cleanly on Amber across every layer.
         assert!(shell.tick_accent_transition(Duration::from_millis(2200)));
@@ -7734,6 +8843,7 @@ mod tests {
         assert_eq!(shell.top_bar.as_ref().expect("tb").theme_accent_rgb(), amber);
         assert_eq!(shell.lock_screen.as_ref().expect("ls").theme_accent_rgb(), amber);
         assert_eq!(shell.power_menu.as_ref().expect("pw").theme_accent_rgb(), amber);
+        assert_eq!(shell.screenshot_ui.as_ref().expect("ss").theme_accent_rgb(), amber);
 
         let _ = fs::remove_dir_all(&dir);
     }

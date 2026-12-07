@@ -103,10 +103,11 @@ use crate::{
     },
     remote::RemoteState,
     render::{
-        fulfill_screencopies, output_elements, CustomRenderElements, OutputRenderElements,
-        ShaderCache, WiliRenderer,
+        capture_recording_frame, capture_targets_for_output, fulfill_screencopies, output_elements,
+        output_elements_for_capture, CustomRenderElements, OutputRenderElements, ShaderCache,
+        WiliRenderer,
     },
-    screenshot::{capture_output_to_targets, CaptureResult, CaptureTarget, ScreenshotRenderer},
+    screenshot::{CaptureResult, CaptureTarget, RecordingState, ScreenshotRenderer},
     shell::{WindowElement, WindowRenderElement},
     state::{
         take_presentation_feedback, update_primary_scanout_output, Backend, DndIcon,
@@ -989,6 +990,7 @@ pub fn run_udev(socket_name: &str, exec_cmd: Option<String>, installer_mode: boo
         }
 
         state.reap_children();
+        state.check_recording_health();
         state.dispatch_repaints();
 
         if let Err(err) = display_handle.flush_clients() {
@@ -2131,11 +2133,23 @@ impl WiliState<UdevData> {
         let pending_shots = self.screenshots.has_any_pending();
         let pending_copies = self.screencopy.has_immediate_pending();
         let pending_remote = self.remote.needs_immediate_capture();
+        let pending_recording = self.recording.needs_immediate_capture();
         let animating = self.has_active_animations();
-        if self.backend_data.dpms_off && !pending_shots && !pending_copies && !pending_remote {
+        if self.backend_data.dpms_off
+            && !pending_shots
+            && !pending_copies
+            && !pending_remote
+            && !pending_recording
+        {
             return;
         }
-        if !dirty && !pending_shots && !pending_copies && !pending_remote && !animating {
+        if !dirty
+            && !pending_shots
+            && !pending_copies
+            && !pending_remote
+            && !pending_recording
+            && !animating
+        {
             return;
         }
 
@@ -2528,6 +2542,7 @@ impl WiliState<UdevData> {
             Option<SurfaceDmabufFeedback>,
             Vec<CaptureResult>,
             Option<Duration>,
+            Option<Duration>,
         );
 
         let result: Result<SurfaceRenderOutput, SwapBuffersError> = {
@@ -2616,6 +2631,7 @@ impl WiliState<UdevData> {
                                 primary_output_name.as_deref(),
                                 &mut self.screencopy,
                                 &mut self.remote,
+                                &mut self.recording,
                                 is_primary_output,
                                 &output,
                                 &mut self.background,
@@ -2685,6 +2701,7 @@ impl WiliState<UdevData> {
                         primary_output_name.as_deref(),
                         &mut self.screencopy,
                         &mut self.remote,
+                        &mut self.recording,
                         is_primary_output,
                         &output,
                         &mut self.background,
@@ -2703,9 +2720,18 @@ impl WiliState<UdevData> {
                 _ => return,
             };
 
-            render_res.map(|(has_rendered, states, shot_results, remote_defer)| {
-                (has_rendered, states, dmabuf_feedback, shot_results, remote_defer)
-            })
+            render_res.map(
+                |(has_rendered, states, shot_results, remote_defer, record_defer)| {
+                    (
+                        has_rendered,
+                        states,
+                        dmabuf_feedback,
+                        shot_results,
+                        remote_defer,
+                        record_defer,
+                    )
+                },
+            )
         };
 
         if shell_just_created {
@@ -2716,9 +2742,12 @@ impl WiliState<UdevData> {
         self.sync_shell_slint_timer();
 
         match result {
-            Ok((has_rendered, states, dmabuf_feedback, shot_results, remote_defer)) => {
+            Ok((has_rendered, states, dmabuf_feedback, shot_results, remote_defer, record_defer)) => {
                 if let Some(delay) = remote_defer {
                     self.schedule_remote_throttle_timer(delay);
+                }
+                if let Some(delay) = record_defer {
+                    self.schedule_recording_frame_timer(delay);
                 }
                 if self.session_lock.is_locked() {
                     self.session_lock.confirm_lock();
@@ -2915,6 +2944,14 @@ impl WiliState<UdevData> {
     }
 }
 
+type DrmRenderOutput = (
+    bool,
+    RenderElementStates,
+    Vec<CaptureResult>,
+    Option<Duration>,
+    Option<Duration>,
+);
+
 #[allow(clippy::too_many_arguments)]
 #[profiling::function]
 fn render_drm_surface<R, A, F>(
@@ -2928,6 +2965,7 @@ fn render_drm_surface<R, A, F>(
     primary_output_name: Option<&str>,
     screencopy: &mut ScreencopyState,
     remote: &mut RemoteState,
+    recording: &mut RecordingState,
     is_primary_output: bool,
     output: &Output,
     background: &mut WallpaperManager,
@@ -2941,7 +2979,7 @@ fn render_drm_surface<R, A, F>(
     show_window_preview: bool,
     capture_targets: &[CaptureTarget],
     presentation_time: Duration,
-) -> Result<(bool, RenderElementStates, Vec<CaptureResult>, Option<Duration>), SwapBuffersError>
+) -> Result<DrmRenderOutput, SwapBuffersError>
 where
     R: WiliRenderer + Bind<Dmabuf> + ScreenshotRenderer + ScreencopyRenderer,
     R::TextureId: Clone + Send + Texture + 'static,
@@ -2955,7 +2993,7 @@ where
     <F as ExportFramebuffer<<A as Allocator>::Buffer>>::Error: std::error::Error + Send + Sync + 'static,
 {
     let Some(output_geometry) = space.output_geometry(output) else {
-        return Ok((false, RenderElementStates::default(), Vec::new(), None));
+        return Ok((false, RenderElementStates::default(), Vec::new(), None, None));
     };
     let scale = Scale::from(output.current_scale().fractional_scale());
 
@@ -3054,13 +3092,92 @@ where
             .map_err(Into::<SwapBuffersError>::into)?;
     }
 
+    let output_name = output.name();
+    let recording_active_here = recording.is_active_for_output(&output_name);
+    let need_clean_capture = (!capture_targets.is_empty() || recording_active_here)
+        && (builtin_shell.is_screenshot_ui_visible() || builtin_shell.is_screenshot_flash_active());
+
+    let clean_capture = need_clean_capture.then(|| {
+        let mut cap_custom: Vec<CustomRenderElements<R>> = Vec::new();
+        if output_geometry.to_f64().contains(pointer_location) {
+            let cursor_hotspot = match cursor_status {
+                CursorImageStatus::Surface(ref surface) => compositor::with_states(surface, |states| {
+                    states
+                        .data_map
+                        .get::<Mutex<CursorImageAttributes>>()
+                        .and_then(|attrs| attrs.lock().ok())
+                        .map(|attrs| attrs.hotspot)
+                        .unwrap_or_default()
+                }),
+                CursorImageStatus::Named(_) => default_cursor_hotspot,
+                CursorImageStatus::Hidden => (0, 0).into(),
+            };
+            let cursor_pos = pointer_location - output_geometry.loc.to_f64();
+            cap_custom.extend(pointer_element.render_elements(
+                renderer,
+                (cursor_pos - cursor_hotspot.to_f64())
+                    .to_physical(scale)
+                    .to_i32_round(),
+                scale,
+                1.0,
+            ));
+            if !session_lock.is_locked() && !builtin_shell.is_locked() {
+                if let Some(icon) = dnd_icon.as_ref() {
+                    let dnd_icon_pos = (cursor_pos + icon.offset.to_f64())
+                        .to_physical(scale)
+                        .to_i32_round();
+                    if icon.surface.alive() {
+                        cap_custom.extend(AsRenderElements::<R>::render_elements(
+                            &SurfaceTree::from_surface(&icon.surface),
+                            renderer,
+                            dnd_icon_pos,
+                            scale,
+                            1.0,
+                        ));
+                    }
+                }
+            }
+        }
+        output_elements_for_capture(
+            output,
+            space,
+            wm,
+            session_lock,
+            builtin_shell,
+            primary_output_name,
+            cap_custom,
+            background,
+            shader_cache,
+            renderer,
+            show_window_preview,
+        )
+    });
+
+    let (cap_elems, cap_clear) = match clean_capture.as_ref() {
+        Some((elems, bg)) => (elems.as_slice(), *bg),
+        None => (elements.as_slice(), clear_color),
+    };
+
     let shot_results = if !capture_targets.is_empty() {
-        capture_output_to_targets(renderer, output, &elements, clear_color, capture_targets)
+        capture_targets_for_output(
+            renderer,
+            output,
+            space,
+            wm,
+            session_lock,
+            builtin_shell,
+            primary_output_name,
+            background,
+            shader_cache,
+            show_window_preview,
+            cap_elems,
+            cap_clear,
+            capture_targets,
+        )
     } else {
         Vec::new()
     };
 
-    let output_name = output.name();
     let output_copies = screencopy.take_ready_for_output(&output_name, rendered);
     let toplevel_copies = screencopy.take_ready_toplevels(rendered);
     if !output_copies.is_empty() || !toplevel_copies.is_empty() {
@@ -3092,7 +3209,28 @@ where
         rendered,
     );
 
-    Ok((rendered, states, shot_results, remote_defer))
+    let record_defer = if recording_active_here {
+        capture_recording_frame(
+            renderer,
+            output,
+            space,
+            wm,
+            session_lock,
+            builtin_shell,
+            primary_output_name,
+            background,
+            shader_cache,
+            show_window_preview,
+            cap_elems,
+            cap_clear,
+            recording,
+            Instant::now(),
+        )
+    } else {
+        None
+    };
+
+    Ok((rendered, states, shot_results, remote_defer, record_defer))
 }
 
 fn read_connector_edid(drm_device: &DrmDevice, conn: connector::Handle) -> Option<Vec<u8>> {

@@ -490,6 +490,16 @@ impl BannerQueue {
         self.push_inner(note, false, now)
     }
 
+    /// Enqueues a rich local shell notification banner (e.g. screenshot/recording saved with
+    /// thumbnail and action buttons). Returns the allocated local notification id.
+    pub fn push_local_note(&mut self, mut note: NotifyNote, now: Duration) -> u32 {
+        let id = self.next_local_id;
+        self.next_local_id = self.next_local_id.wrapping_add(1).max(0xF000_0000);
+        note.id = id;
+        self.push_inner(note, true, now);
+        id
+    }
+
     /// Enqueues a local shell banner (e.g. hardware tile error). Always shown (even under DND).
     pub fn push_local_error(&mut self, app: String, summary: String, body: String, now: Duration) -> u32 {
         let id = self.next_local_id;
