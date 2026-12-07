@@ -58,6 +58,8 @@ export global ShellState {
     // -1 = no power profile control, 0 power saver, 1 balanced, 2 performance.
     in-out property <int> power-mode: -1;
     in-out property <bool> night-light;
+    in-out property <[string]> sinks;
+    in-out property <int> sink-current: -1;
     in-out property <int> unread: 2;
     in-out property <bool> show-battery-percent: true;
     // Set to true only when the compositor provides real backdrop blur behind glass surfaces.

@@ -7463,6 +7463,12 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     worker.send(SysCommand::ToggleAirplane { lang });
                 }
             }
+            ControlAction::SelectSink(i) => {
+                let id = self.builtin_shell.system_status.sinks.get(i).map(|s| s.0);
+                if let (Some(id), Some(worker)) = (id, self.builtin_shell.sys_worker.as_ref()) {
+                    worker.send(SysCommand::SetDefaultSink(id));
+                }
+            }
             ControlAction::CyclePowerMode => {
                 if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
                     worker.send(SysCommand::CyclePowerMode);

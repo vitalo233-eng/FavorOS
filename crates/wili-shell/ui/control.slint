@@ -85,6 +85,8 @@ export component ControlCenter inherits Glass {
     callback airplane-toggled();
     callback power-mode-clicked();
     callback night-light-toggled();
+    callback sink-selected(int);
+    property <bool> sinks-open;
     callback screenshot();
     callback record-toggled();
     callback volume-changed(float);
@@ -195,11 +197,62 @@ export component ControlCenter inherits Glass {
             VerticalLayout {
                 padding: 10px;
                 spacing: 6px;
-                SliderRow {
-                    icon: ShellState.muted ? Icons.volume-mute : Icons.volume;
-                    value <=> ShellState.volume;
-                    changed(v) => { root.volume-changed(v); }
-                    icon-clicked => { root.mute-toggled(); }
+                HorizontalLayout {
+                    spacing: 6px;
+                    SliderRow {
+                        icon: ShellState.muted ? Icons.volume-mute : Icons.volume;
+                        value <=> ShellState.volume;
+                        changed(v) => { root.volume-changed(v); }
+                        icon-clicked => { root.mute-toggled(); }
+                    }
+                    if ShellState.sinks.length > 1: Rectangle {
+                        width: 32px;
+                        height: 32px;
+                        y: 0;
+                        border-radius: 16px;
+                        background: sta.has-hover || root.sinks-open ? Theme.surface-hover : transparent;
+                        Image {
+                            source: Icons.chevron-right;
+                            width: 14px;
+                            height: 14px;
+                            colorize: Theme.text-dim;
+                            transform-rotation: root.sinks-open ? 90deg : 0deg;
+                            animate transform-rotation { duration: Theme.fast; easing: ease-out; }
+                        }
+                        sta := TouchArea { clicked => { root.sinks-open = !root.sinks-open; } }
+                    }
+                }
+                // Output devices (GNOME-style expandable list).
+                if root.sinks-open && ShellState.sinks.length > 1: VerticalLayout {
+                    spacing: 2px;
+                    padding-left: 8px;
+                    padding-bottom: 4px;
+                    for name[i] in ShellState.sinks: Rectangle {
+                        height: 34px;
+                        border-radius: 10px;
+                        background: ota.has-hover ? Theme.surface-hover : transparent;
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            spacing: 10px;
+                            Image {
+                                source: i == ShellState.sink-current ? Icons.check : Icons.volume;
+                                width: 16px;
+                                height: 16px;
+                                y: (parent.height - self.height) / 2;
+                                colorize: i == ShellState.sink-current ? Theme.accent : Theme.text-dim;
+                            }
+                            Text {
+                                text: name;
+                                color: i == ShellState.sink-current ? Theme.text : Theme.text-dim;
+                                font-weight: i == ShellState.sink-current ? 600 : 400;
+                                font-size: 13px;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+                        ota := TouchArea { clicked => { root.sink-selected(i); } }
+                    }
                 }
                 if ShellState.has-backlight: SliderRow {
                     icon: Icons.brightness;

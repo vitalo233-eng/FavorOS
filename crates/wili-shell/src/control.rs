@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 use slint::platform::software_renderer::{PremultipliedRgbaColor, RepaintBufferType};
 use slint::platform::WindowEvent;
-use slint::{Color, ComponentHandle, Image, LogicalPosition, ModelRc, SharedString, VecModel};
+use slint::{Color, ComponentHandle, Image, LogicalPosition, Model, ModelRc, SharedString, VecModel};
 use smithay::backend::egl::{EGLContext, EGLDisplay};
 use wili_config::Settings;
 
@@ -64,6 +64,8 @@ pub struct SystemStatus {
     pub airplane: bool,
     /// 0 power saver, 1 balanced, 2 performance; `None` without a power profile backend.
     pub power_mode: Option<u8>,
+    /// Audio outputs: (PipeWire node id, description, is default).
+    pub sinks: Vec<(u32, String, bool)>,
 }
 
 impl Default for SystemStatus {
@@ -87,6 +89,7 @@ impl Default for SystemStatus {
             dnd: false,
             airplane: false,
             power_mode: None,
+            sinks: Vec::new(),
         }
     }
 }
@@ -94,6 +97,17 @@ impl Default for SystemStatus {
 /// Applies `SystemStatus` into a layer's `ShellState` global. Returns `true` if any field changed.
 pub fn apply_system_status_to_shell_state(st: &ShellState<'_>, status: &SystemStatus) -> bool {
     let mut changed = false;
+    let names: Vec<SharedString> = status.sinks.iter().map(|(_, d, _)| SharedString::from(d.as_str())).collect();
+    let cur = status.sinks.iter().position(|(_, _, def)| *def).map(|i| i as i32).unwrap_or(-1);
+    let model_names: Vec<SharedString> = (0..st.get_sinks().row_count()).filter_map(|i| st.get_sinks().row_data(i)).collect();
+    if model_names != names {
+        st.set_sinks(slint::ModelRc::new(slint::VecModel::from(names)));
+        changed = true;
+    }
+    if st.get_sink_current() != cur {
+        st.set_sink_current(cur);
+        changed = true;
+    }
     let pm = status.power_mode.map(i32::from).unwrap_or(-1);
     if st.get_power_mode() != pm {
         st.set_power_mode(pm);
@@ -190,6 +204,8 @@ pub enum ControlAction {
     ToggleAirplane,
     CyclePowerMode,
     ToggleNightLight,
+    /// Index into `SystemStatus::sinks`.
+    SelectSink(usize),
     Screenshot,
     ToggleRecord,
     SetVolume(f32),
@@ -278,6 +294,14 @@ impl ControlCenterLayer {
         bind_cb!(on_airplane_toggled, ControlAction::ToggleAirplane);
         bind_cb!(on_screenshot, ControlAction::Screenshot);
         bind_cb!(on_power_mode_clicked, ControlAction::CyclePowerMode);
+        {
+            let q = actions.clone();
+            component.on_sink_selected(move |i| {
+                if i >= 0 {
+                    q.borrow_mut().push(ControlAction::SelectSink(i as usize));
+                }
+            });
+        }
         bind_cb!(on_night_light_toggled, ControlAction::ToggleNightLight);
         bind_cb!(on_record_toggled, ControlAction::ToggleRecord);
         bind_cb!(on_mute_toggled, ControlAction::ToggleMute);

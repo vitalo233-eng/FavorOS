@@ -103,6 +103,8 @@ pub enum SysCommand {
     ToggleAirplane { lang: String },
     /// Balanced → power saver → performance → balanced (only modes the machine supports).
     CyclePowerMode,
+    /// Make this PipeWire sink the default output.
+    SetDefaultSink(u32),
     Shutdown,
 }
 
@@ -233,6 +235,12 @@ fn run_sys_worker(
             let prev = state.clone();
             match cmd {
                 SysCommand::Shutdown => return,
+                SysCommand::SetDefaultSink(id) => {
+                    if !wili_sys::audio::set_default_device(id) {
+                        warn!(id, "Failed to switch the default audio output");
+                    }
+                    refresh_audio(&mut state);
+                }
                 SysCommand::CyclePowerMode => {
                     let (cur, backend, choices) = wili_sys::power::probe_power_profile();
                     if backend != wili_sys::power::PowerBackend::None {
@@ -454,6 +462,9 @@ fn refresh_audio(status: &mut SystemStatus) {
     if let Some((vol, muted)) = wili_sys::hardware::read_pipewire_volume() {
         status.volume = vol;
         status.muted = muted;
+    }
+    if let Some(a) = wili_sys::audio::read_wpctl_status() {
+        status.sinks = a.sinks.iter().map(|d| (d.id, d.description.clone(), d.is_default)).collect();
     }
 }
 
