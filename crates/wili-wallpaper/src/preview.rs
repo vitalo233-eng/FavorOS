@@ -27,7 +27,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // SAFETY: the context was just created for this thread and is used only here.
     let mut renderer = unsafe { GlesRenderer::new(context)? };
 
-    let (w, h) = (960i32, 600i32);
+    // WP_SIZE=3840x2160 renders full-size stills; default is a quick preview.
+    let (w, h) = std::env::var("WP_SIZE")
+        .ok()
+        .and_then(|s| {
+            let (a, b) = s.split_once('x')?;
+            Some((a.parse::<i32>().ok()?, b.parse::<i32>().ok()?))
+        })
+        .unwrap_or((960, 600));
     let names: Vec<UniformName> = UNIFORMS.iter().map(|n| UniformName::new(*n, UniformType::_1f)).collect();
     for kind in Kind::ALL {
         let program = renderer.compile_custom_pixel_shader(kind.shader(), &names)
