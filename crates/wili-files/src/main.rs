@@ -14,6 +14,9 @@ use winos_sysroot::WinSysroot;
 
 slint::include_modules!();
 
+/// Set by «Cancel» on the progress bar; checked by the copy thread.
+static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Special location for the recycle bin in the history.
 const TRASH: &str = "trash://";
 /// Images larger than this get no thumbnail (decode cost).
@@ -420,25 +423,72 @@ fn wire(ui: &FilesWindow, state: Shared) {
         st.clip_cut = true;
         show(&ui, st);
     });
-    on!(on_paste, |ui, st| {
-        if st.in_trash() || st.clipboard.is_empty() {
-            return;
-        }
-        let mut err = None;
-        for p in st.clipboard.clone() {
-            if let Err(e) = fsops::paste(&p, &st.current.clone(), st.clip_cut) {
-                err = Some(format!("{}: {e}", p.file_name().unwrap_or_default().to_string_lossy()));
-            }
-        }
-        if st.clip_cut {
-            st.clipboard.clear();
-            st.clip_cut = false;
-        }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_paste(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let (items, dir, cut) = {
+                let mut st = state.borrow_mut();
+                if st.in_trash() || st.clipboard.is_empty() || ui.get_busy() {
+                    return;
+                }
+                let items = st.clipboard.clone();
+                let cut = st.clip_cut;
+                if cut {
+                    st.clipboard.clear();
+                    st.clip_cut = false;
+                }
+                (items, st.current.clone(), cut)
+            };
+            ui.set_busy(true);
+            ui.set_busy_progress(0.0);
+            ui.set_busy_text(if cut { ui.get_t_moving() } else { ui.get_t_copying() });
+            CANCEL.store(false, std::sync::atomic::Ordering::Relaxed);
+            let weak = ui.as_weak();
+            std::thread::spawn(move || {
+                let total: u64 = items.iter().map(|p| fsops::tree_size(p)).sum::<u64>().max(1);
+                let mut done = 0u64;
+                let mut last = std::time::Instant::now();
+                let mut err = None;
+                for p in &items {
+                    let w2 = weak.clone();
+                    let r = fsops::paste_progress(p, &dir, cut, &mut |n| {
+                        done += n;
+                        if last.elapsed().as_millis() > 100 {
+                            last = std::time::Instant::now();
+                            let f = done as f32 / total as f32;
+                            let w3 = w2.clone();
+                            let _ = slint::invoke_from_event_loop(move || {
+                                if let Some(ui) = w3.upgrade() {
+                                    ui.set_busy_progress(f);
+                                }
+                            });
+                        }
+                        !CANCEL.load(std::sync::atomic::Ordering::Relaxed)
+                    });
+                    if let Err(e) = r {
+                        err = Some(format!("{}: {e}", p.file_name().unwrap_or_default().to_string_lossy()));
+                        if e.kind() == std::io::ErrorKind::Interrupted {
+                            break;
+                        }
+                    }
+                }
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(ui) = weak.upgrade() else { return };
+                    ui.set_busy(false);
+                    ui.invoke_reload();
+                    if let Some(e) = err {
+                        ui.set_error(e.into());
+                    }
+                });
+            });
+        });
+    }
+    on!(on_reload, |ui, st| {
         refresh(&ui, st);
-        if let Some(e) = err {
-            ui.set_error(e.into());
-        }
     });
+    ui.on_cancel_busy(|| CANCEL.store(true, std::sync::atomic::Ordering::Relaxed));
     on!(on_delete, |ui, st| {
         if st.selected.is_empty() {
             return;

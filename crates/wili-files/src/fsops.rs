@@ -195,6 +195,12 @@ pub fn rename(path: &Path, new_name: &str) -> io::Result<PathBuf> {
 }
 
 fn copy_recursive(src: &Path, dst: &Path) -> io::Result<()> {
+    copy_progress(src, dst, &mut |_| true)
+}
+
+/// Copies with progress: `on_bytes(n)` after each chunk; returning false cancels.
+pub fn copy_progress(src: &Path, dst: &Path, on_bytes: &mut dyn FnMut(u64) -> bool) -> io::Result<()> {
+    use std::io::{Read, Write};
     let meta = fs::symlink_metadata(src)?;
     if meta.file_type().is_symlink() {
         let target = fs::read_link(src)?;
@@ -202,17 +208,47 @@ fn copy_recursive(src: &Path, dst: &Path) -> io::Result<()> {
     } else if meta.is_dir() {
         fs::create_dir_all(dst)?;
         for e in fs::read_dir(src)?.flatten() {
-            copy_recursive(&e.path(), &dst.join(e.file_name()))?;
+            copy_progress(&e.path(), &dst.join(e.file_name()), on_bytes)?;
         }
     } else {
-        fs::copy(src, dst)?;
+        let mut r = fs::File::open(src)?;
+        let mut w = fs::File::create(dst)?;
+        let mut buf = vec![0u8; 1 << 20];
+        loop {
+            let n = r.read(&mut buf)?;
+            if n == 0 {
+                break;
+            }
+            w.write_all(&buf[..n])?;
+            if !on_bytes(n as u64) {
+                drop(w);
+                let _ = fs::remove_file(dst);
+                return Err(io::Error::new(io::ErrorKind::Interrupted, "cancelled"));
+            }
+        }
+        let _ = w.set_permissions(meta.permissions());
     }
     Ok(())
 }
 
+/// Total size of files under `p` (for progress).
+pub fn tree_size(p: &Path) -> u64 {
+    match fs::symlink_metadata(p) {
+        Ok(m) if m.is_dir() => fs::read_dir(p).into_iter().flatten().flatten().map(|e| tree_size(&e.path())).sum(),
+        Ok(m) if m.is_file() => m.len(),
+        _ => 0,
+    }
+}
+
 /// Copies (or moves) `src` into `dir`, never overwriting: a clash gets a « (2)» suffix.
 /// Moving into the same folder is a no-op; copying a folder into itself is refused.
+#[cfg(test)]
 pub fn paste(src: &Path, dir: &Path, cut: bool) -> io::Result<PathBuf> {
+    paste_progress(src, dir, cut, &mut |_| true)
+}
+
+/// `paste` with byte progress (moves within one file system report nothing).
+pub fn paste_progress(src: &Path, dir: &Path, cut: bool, on_bytes: &mut dyn FnMut(u64) -> bool) -> io::Result<PathBuf> {
     let name = src.file_name().ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "no name"))?;
     if cut && src.parent() == Some(dir) {
         return Ok(src.to_path_buf());
@@ -227,10 +263,14 @@ pub fn paste(src: &Path, dir: &Path, cut: bool) -> io::Result<PathBuf> {
         if fs::rename(src, &target).is_ok() {
             return Ok(target);
         }
-        copy_recursive(src, &target)?;
+        if let Err(e) = copy_progress(src, &target, on_bytes) {
+            let _ = remove_any(&target);
+            return Err(e);
+        }
         remove_any(src)?;
-    } else {
-        copy_recursive(src, &target)?;
+    } else if let Err(e) = copy_progress(src, &target, on_bytes) {
+        let _ = remove_any(&target);
+        return Err(e);
     }
     Ok(target)
 }
@@ -468,6 +508,25 @@ mod tests {
         assert!(paste(&d.join("src"), &d.join("src/inner"), true).is_err());
         let m = paste(&d.join("src"), &d.join("dst/src"), true).unwrap();
         assert!(!d.join("src").exists() && m.join("inner/f.txt").exists());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn copy_progress_and_cancel() {
+        let d = tmp();
+        std::fs::write(d.join("big"), vec![7u8; 3 << 20]).unwrap();
+        std::fs::create_dir(d.join("out")).unwrap();
+        let mut seen = 0;
+        paste_progress(&d.join("big"), &d.join("out"), false, &mut |n| {
+            seen += n;
+            true
+        })
+        .unwrap();
+        assert_eq!(seen, 3 << 20);
+        assert_eq!(tree_size(&d.join("out")), 3 << 20);
+        let r = paste_progress(&d.join("big"), &d.join("out"), false, &mut |_| false);
+        assert!(r.is_err());
+        assert!(!d.join("out/big (2)").exists(), "cancelled copy is removed");
         let _ = fs::remove_dir_all(&d);
     }
 

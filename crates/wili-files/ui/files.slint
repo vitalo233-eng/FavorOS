@@ -283,6 +283,14 @@ export component FilesWindow inherits Window {
     in property <string> props-title;
     out property <string> t-open-in-terminal: @tr("Open in Terminal");
     callback show-properties();
+    // Background copy/move.
+    in property <bool> busy;
+    in property <float> busy-progress;
+    in property <string> busy-text;
+    out property <string> t-copying: @tr("Copying…");
+    out property <string> t-moving: @tr("Moving…");
+    callback reload();
+    callback cancel-busy();
     pure public function kind-name(k: string) -> string { Kinds.name(k) }
     callback open-terminal();
     public function open-menu(x: length, y: length, on-item: bool) {
@@ -499,6 +507,26 @@ export component FilesWindow inherits Window {
                                 }
                             }
                         }
+                    }
+                }
+                if root.busy: Rectangle {
+                    height: 40px;
+                    background: Theme.surface-2;
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 10px;
+                        spacing: 12px;
+                        Text { text: root.busy-text; color: Theme.text; vertical-alignment: center; font-size: 13px; }
+                        Rectangle {
+                            y: (parent.height - self.height) / 2;
+                            height: 6px;
+                            horizontal-stretch: 1;
+                            border-radius: 3px;
+                            background: Theme.surface-press;
+                            Rectangle { x: 0; width: parent.width * clamp(root.busy-progress, 0, 1); border-radius: 3px; background: Theme.accent; animate width { duration: 100ms; } }
+                        }
+                        Text { text: round(root.busy-progress * 100) + "%"; color: Theme.text-dim; vertical-alignment: center; font-size: 12px; width: 40px; }
+                        VerticalLayout { alignment: center; Button { text: @tr("Cancel"); kind: ButtonKind.flat; clicked => { root.cancel-busy(); } } }
                     }
                 }
                 // Status bar
