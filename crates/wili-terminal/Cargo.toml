@@ -1,0 +1,25 @@
+[package]
+name = "wili-terminal"
+version.workspace = true
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "WiLi OS Terminal"
+
+[[bin]]
+name = "wili-terminal"
+path = "src/main.rs"
+
+[dependencies]
+slint = { workspace = true, features = ["renderer-software"] }
+alacritty_terminal = "0.26"
+swash = "0.2"
+image = { version = "0.25", default-features = false, features = ["png"] }
+libc.workspace = true
+wili-ui.workspace = true
+wili-config.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true
