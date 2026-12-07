@@ -66,6 +66,8 @@ pub struct SystemStatus {
     pub power_mode: Option<u8>,
     /// Audio outputs: (PipeWire node id, description, is default).
     pub sinks: Vec<(u32, String, bool)>,
+    /// VPN: (connection name, 0 off / 1 busy / 2 connected); `None` when none is configured.
+    pub vpn: Option<(String, i32)>,
 }
 
 impl Default for SystemStatus {
@@ -89,6 +91,7 @@ impl Default for SystemStatus {
             dnd: false,
             airplane: false,
             power_mode: None,
+            vpn: None,
             sinks: Vec::new(),
         }
     }
@@ -106,6 +109,16 @@ pub fn apply_system_status_to_shell_state(st: &ShellState<'_>, status: &SystemSt
     }
     if st.get_sink_current() != cur {
         st.set_sink_current(cur);
+        changed = true;
+    }
+    let (has_vpn, vpn_name, vpn_state) = match &status.vpn {
+        Some((n, s)) => (true, n.as_str(), *s),
+        None => (false, "", 0),
+    };
+    if st.get_has_vpn() != has_vpn || st.get_vpn_name().as_str() != vpn_name || st.get_vpn_state() != vpn_state {
+        st.set_has_vpn(has_vpn);
+        st.set_vpn_name(SharedString::from(vpn_name));
+        st.set_vpn_state(vpn_state);
         changed = true;
     }
     let pm = status.power_mode.map(i32::from).unwrap_or(-1);
@@ -204,6 +217,7 @@ pub enum ControlAction {
     ToggleAirplane,
     CyclePowerMode,
     ToggleNightLight,
+    ToggleVpn,
     /// Index into `SystemStatus::sinks`.
     SelectSink(usize),
     Screenshot,
@@ -303,6 +317,7 @@ impl ControlCenterLayer {
             });
         }
         bind_cb!(on_night_light_toggled, ControlAction::ToggleNightLight);
+        bind_cb!(on_vpn_toggled, ControlAction::ToggleVpn);
         bind_cb!(on_record_toggled, ControlAction::ToggleRecord);
         bind_cb!(on_mute_toggled, ControlAction::ToggleMute);
         bind_cb!(on_open_settings, ControlAction::OpenSettings);

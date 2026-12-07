@@ -58,6 +58,10 @@ export global ShellState {
     // -1 = no power profile control, 0 power saver, 1 balanced, 2 performance.
     in-out property <int> power-mode: -1;
     in-out property <bool> night-light;
+    // VPN tile: shown when at least one connection is configured. 0 off, 1 busy, 2 connected.
+    in-out property <bool> has-vpn;
+    in-out property <string> vpn-name;
+    in-out property <int> vpn-state;
     in-out property <[string]> sinks;
     in-out property <int> sink-current: -1;
     in-out property <int> unread: 2;

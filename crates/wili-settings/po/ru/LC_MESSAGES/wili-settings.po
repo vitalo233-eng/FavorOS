@@ -123,6 +123,15 @@ msgstr "{} ч"
 msgid "{} h {} min"
 msgstr "{} ч {} мин"
 
+msgid "Connected · %1"
+msgstr "Подключено · %1"
+
+msgid "Connecting…"
+msgstr "Подключение…"
+
+msgid "Disconnecting…"
+msgstr "Отключение…"
+
 msgid "Network"
 msgstr "Сеть"
 
@@ -161,6 +170,66 @@ msgstr "Подключить"
 
 msgid "Cancel"
 msgstr "Отмена"
+
+msgid "VPN"
+msgstr "VPN"
+
+msgid "Secure tunnels to your office or a private network: WireGuard, OpenVPN and PPTP."
+msgstr "Защищённые туннели в офис или частную сеть: WireGuard, OpenVPN и PPTP."
+
+msgid "Add VPN"
+msgstr "Добавить VPN"
+
+msgid "No VPN connections"
+msgstr "Нет VPN-подключений"
+
+msgid "Import a WireGuard or OpenVPN file, or enter PPTP server details."
+msgstr "Импортируйте файл WireGuard или OpenVPN либо укажите данные PPTP-сервера."
+
+msgid "New VPN connection"
+msgstr "Новое VPN-подключение"
+
+msgid "The tools for this VPN type are not installed in this system image."
+msgstr "Программы для этого типа VPN не установлены в образе системы."
+
+msgid "Name"
+msgstr "Имя"
+
+msgid "e.g. Office"
+msgstr "например, Офис"
+
+msgid "WireGuard file"
+msgstr "Файл WireGuard"
+
+msgid "OpenVPN file"
+msgstr "Файл OpenVPN"
+
+msgid "No file chosen (.conf)"
+msgstr "Файл не выбран (.conf)"
+
+msgid "No file chosen (.ovpn)"
+msgstr "Файл не выбран (.ovpn)"
+
+msgid "Choose…"
+msgstr "Выбрать…"
+
+msgid "Server"
+msgstr "Сервер"
+
+msgid "User name"
+msgstr "Имя пользователя"
+
+msgid "If the server asks for it"
+msgstr "Если сервер требует"
+
+msgid "Require encryption (MPPE 128-bit)"
+msgstr "Требовать шифрование (MPPE 128 бит)"
+
+msgid "Turn off only for servers without encryption."
+msgstr "Отключайте только для серверов без шифрования."
+
+msgid "Add"
+msgstr "Добавить"
 
 msgid "Saved networks"
 msgstr "Сохранённые сети"
@@ -894,9 +963,6 @@ msgstr "Добавить раскладку…"
 msgid "Up to 4 layouts can be active at once."
 msgstr "Одновременно можно использовать до 4 раскладок."
 
-msgid "Add"
-msgstr "Добавить"
-
 msgid "Layout switching"
 msgstr "Переключение раскладок"
 
@@ -1004,9 +1070,6 @@ msgstr "Ваша учётная запись, пароль и вход"
 
 msgid "Administrator"
 msgstr "Администратор"
-
-msgid "Name"
-msgstr "Имя"
 
 msgid "Computer name"
 msgstr "Имя компьютера"
@@ -1256,3 +1319,12 @@ msgstr "Ничего не найдено"
 
 msgid "The picture of this layout is not available."
 msgstr "Изображение этой раскладки недоступно."
+
+msgid "WireGuard configuration"
+msgstr "Конфигурация WireGuard"
+
+msgid "OpenVPN configuration"
+msgstr "Конфигурация OpenVPN"
+
+msgid "Open"
+msgstr "Открыть"

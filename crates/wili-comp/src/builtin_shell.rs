@@ -7519,6 +7519,11 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     worker.send(SysCommand::SetDefaultSink(id));
                 }
             }
+            ControlAction::ToggleVpn => {
+                if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
+                    worker.send(SysCommand::ToggleVpn { lang });
+                }
+            }
             ControlAction::CyclePowerMode => {
                 if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
                     worker.send(SysCommand::CyclePowerMode);

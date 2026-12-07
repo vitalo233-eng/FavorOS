@@ -8,4 +8,5 @@ pub mod power;
 pub mod remote;
 pub mod sysinfo;
 pub mod updater;
+pub mod vpn;
 pub mod wireless;

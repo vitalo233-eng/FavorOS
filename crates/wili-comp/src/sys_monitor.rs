@@ -105,6 +105,10 @@ pub enum SysCommand {
     CyclePowerMode,
     /// Make this PipeWire sink the default output.
     SetDefaultSink(u32),
+    /// Connect the last used VPN, or disconnect the active one (on a helper thread).
+    ToggleVpn { lang: String },
+    /// Re-read VPN state (sent by the helper thread when it is done).
+    RefreshVpn,
     Shutdown,
 }
 
@@ -136,10 +140,11 @@ impl SysWorkerHandle {
         let (evt_tx, evt_rx) = calloop_channel::channel::<SysEvent>();
         let running = Arc::new(AtomicBool::new(true));
         let run_flag = running.clone();
+        let self_tx = cmd_tx.clone();
 
         let builder = thread::Builder::new().name("wili-sys-worker".to_string());
         if let Err(err) = builder.spawn(move || {
-            run_sys_worker(initial, cmd_rx, evt_tx, run_flag);
+            run_sys_worker(initial, cmd_rx, evt_tx, run_flag, self_tx);
         }) {
             warn!(%err, "Failed to spawn wili-sys-worker thread");
         }
@@ -192,7 +197,9 @@ fn run_sys_worker(
     rx: mpsc::Receiver<SysCommand>,
     tx: calloop_channel::Sender<SysEvent>,
     running: Arc<AtomicBool>,
+    self_tx: mpsc::Sender<SysCommand>,
 ) {
+    let vpn_busy: Arc<std::sync::Mutex<Option<String>>> = Arc::default();
     let mut backlight_path: Option<PathBuf> = None;
     // Initial full probe right at startup.
     refresh_power_and_backlight(&mut state, &mut backlight_path);
@@ -241,6 +248,11 @@ fn run_sys_worker(
                     }
                     refresh_audio(&mut state);
                 }
+                SysCommand::RefreshVpn => refresh_vpn(&mut state, &vpn_busy),
+                SysCommand::ToggleVpn { lang } => {
+                    toggle_vpn(&vpn_busy, &self_tx, &tx, lang);
+                    refresh_vpn(&mut state, &vpn_busy);
+                }
                 SysCommand::CyclePowerMode => {
                     let (cur, backend, choices) = wili_sys::power::probe_power_profile();
                     if backend != wili_sys::power::PowerBackend::None {
@@ -256,6 +268,7 @@ fn run_sys_worker(
                 }
                 SysCommand::RefreshAll => {
                     state.power_mode = probe_power_mode();
+                    refresh_vpn(&mut state, &vpn_busy);
                     refresh_power_and_backlight(&mut state, &mut backlight_path);
                     refresh_audio(&mut state);
                     refresh_network_and_bt(&mut state);
@@ -270,6 +283,7 @@ fn run_sys_worker(
                         last_audio_poll = now;
                     }
                     if now.duration_since(last_wireless_poll) >= MIN_WIRELESS_POLL_INTERVAL {
+                        refresh_vpn(&mut state, &vpn_busy);
                         refresh_network_and_bt(&mut state);
                         last_wireless_poll = now;
                     }
@@ -818,8 +832,72 @@ fn toggle_airplane_backend(enable: bool, lang: &str) -> Result<(), String> {
     }
 }
 
+/// The connection the VPN tile acts on: the active one, else the last used, else the first.
+fn vpn_target(list: &[wili_sys::vpn::VpnConnection]) -> Option<&wili_sys::vpn::VpnConnection> {
+    let last = fs::read_to_string(wili_sys::vpn::vpn_dir(&wili_config::winos_root()).join(".last")).unwrap_or_default();
+    list.iter()
+        .find(|c| wili_sys::vpn::is_connected(c))
+        .or_else(|| list.iter().find(|c| c.id == last.trim()))
+        .or_else(|| list.first())
+}
+
+fn refresh_vpn(status: &mut SystemStatus, busy: &std::sync::Mutex<Option<String>>) {
+    let list = wili_sys::vpn::list(&wili_config::winos_root());
+    let busy = busy.lock().ok().and_then(|b| b.clone());
+    status.vpn = vpn_target(&list).map(|c| {
+        let st = if busy.as_deref() == Some(c.id.as_str()) {
+            1
+        } else if wili_sys::vpn::is_connected(c) {
+            2
+        } else {
+            0
+        };
+        (c.name.clone(), st)
+    });
+}
+
+fn toggle_vpn(
+    busy: &Arc<std::sync::Mutex<Option<String>>>,
+    self_tx: &mpsc::Sender<SysCommand>,
+    tx: &calloop_channel::Sender<SysEvent>,
+    lang: String,
+) {
+    let list = wili_sys::vpn::list(&wili_config::winos_root());
+    let Some(c) = vpn_target(&list).cloned() else { return };
+    {
+        let Ok(mut b) = busy.lock() else { return };
+        if b.is_some() {
+            return; // already connecting/disconnecting
+        }
+        *b = Some(c.id.clone());
+    }
+    let (busy, self_tx, tx) = (busy.clone(), self_tx.clone(), tx.clone());
+    let _ = thread::Builder::new().name("wili-vpn".into()).spawn(move || {
+        let r = if wili_sys::vpn::is_connected(&c) {
+            wili_sys::vpn::disconnect(&c)
+        } else {
+            let _ = fs::write(wili_sys::vpn::vpn_dir(&wili_config::winos_root()).join(".last"), &c.id);
+            wili_sys::vpn::connect(&c)
+        };
+        if let Ok(mut b) = busy.lock() {
+            *b = None;
+        }
+        if let Err(msg) = r {
+            let _ = tx.send(SysEvent::TileError {
+                app: "VPN".to_string(),
+                title: localized_tile_error_title("vpn", &lang),
+                body: format!("{}: {msg}", c.name),
+            });
+        }
+        let _ = self_tx.send(SysCommand::RefreshVpn);
+    });
+}
+
 fn localized_tile_error_title(kind: &str, lang: &str) -> String {
     match (kind, lang) {
+        ("vpn", "uk") => "Не вдалося підключити VPN".to_string(),
+        ("vpn", "en") => "VPN connection failed".to_string(),
+        ("vpn", _) => "Не удалось подключить VPN".to_string(),
         ("wifi", _) => "Wi-Fi".to_string(),
         ("bt", _) => "Bluetooth".to_string(),
         ("airplane", "uk") => "Режим польоту".to_string(),

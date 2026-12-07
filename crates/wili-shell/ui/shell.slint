@@ -462,6 +462,7 @@ export component ControlCenterWindow inherits Window {
     callback airplane-toggled();
     callback power-mode-clicked();
     callback night-light-toggled();
+    callback vpn-toggled();
     callback sink-selected(int);
     callback screenshot();
     callback record-toggled();
@@ -486,6 +487,7 @@ export component ControlCenterWindow inherits Window {
         airplane-toggled => { root.airplane-toggled(); }
         power-mode-clicked => { root.power-mode-clicked(); }
         night-light-toggled => { root.night-light-toggled(); }
+        vpn-toggled => { root.vpn-toggled(); }
         sink-selected(i) => { root.sink-selected(i); }
         screenshot => { root.screenshot(); }
         record-toggled => { root.record-toggled(); }

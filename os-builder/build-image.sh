@@ -577,6 +577,24 @@ for bin_tool in /usr/bin/bluetoothctl /usr/bin/lspci /usr/bin/lsusb; do
         NET_BT_BINS+=("$bin_tool")
     fi
 done
+# VPN: iproute2 `ip` (WireGuard links), `wg` (wireguard-tools, from build/extra-drivers), OpenVPN,
+# pppd + pptp-linux (PPTP with MPPE). Settings → Network → VPN drives them (wili-sys/src/vpn.rs).
+echo "  + Packing VPN tools (ip, wg, openvpn, pppd, pptp)..."
+for vpn_tool in /usr/bin/ip:/usr/sbin/ip "${EXTRA_DRIVERS}/usr/bin/wg:/usr/bin/wg" /usr/sbin/openvpn:/usr/sbin/openvpn \
+                /usr/sbin/pppd:/usr/sbin/pppd /usr/sbin/pptp:/usr/sbin/pptp; do
+    src="${vpn_tool%%:*}"
+    dst="${vpn_tool#*:}"
+    if [[ -f "$src" ]]; then
+        cp -L "$src" "${ROOTFS_DIR}${dst}"
+        chmod 0755 "${ROOTFS_DIR}${dst}"
+        NET_BT_BINS+=("$src")
+    else
+        echo "    ! ${src} not found: that VPN type will be unavailable"
+    fi
+done
+mkdir -p "${ROOTFS_DIR}/etc/ppp/peers" "${ROOTFS_DIR}/var/lock"
+: > "${ROOTFS_DIR}/etc/ppp/options"
+install -m 0600 /dev/null "${ROOTFS_DIR}/etc/ppp/chap-secrets"
 if [[ -f "${EXTRA_DRIVERS}/usr/bin/dbus-daemon" ]]; then
     cp -L "${EXTRA_DRIVERS}/usr/bin/dbus-daemon" "${ROOTFS_DIR}/usr/bin/dbus-daemon"
     chmod 0755 "${ROOTFS_DIR}/usr/bin/dbus-daemon"

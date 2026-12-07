@@ -169,6 +169,7 @@ export component Panel inherits Rectangle {
                     y: (parent.height - self.height) / 2;
                     colorize: Theme.text-faint;
                 }
+                if ShellState.vpn-state == 2: Image { source: Icons.lock; width: 15px; height: 15px; y: (parent.height - self.height) / 2; colorize: Theme.accent; }
                 if ShellState.bt-on && ShellState.bt-device != "": Image { source: Icons.bluetooth; width: 16px; height: 16px; y: (parent.height - self.height) / 2; colorize: Theme.text; }
                 Image {
                     source: ShellState.muted || ShellState.volume < 1 ? Icons.volume-mute : ShellState.volume < 45 ? Icons.volume-low : Icons.volume;

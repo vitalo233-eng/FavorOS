@@ -85,6 +85,7 @@ export component ControlCenter inherits Glass {
     callback airplane-toggled();
     callback power-mode-clicked();
     callback night-light-toggled();
+    callback vpn-toggled();
     callback sink-selected(int);
     property <bool> sinks-open;
     callback screenshot();
@@ -181,11 +182,25 @@ export component ControlCenter inherits Glass {
                 }
             }
             Row {
-                QuickTile {
+                if !ShellState.has-vpn: QuickTile {
                     colspan: 2;
                     height: 54px;
                     icon: Icons.airplane;
                     title: @tr("Airplane mode");
+                    on: ShellState.airplane;
+                    toggled => { root.airplane-toggled(); }
+                }
+                if ShellState.has-vpn: QuickTile {
+                    icon: ShellState.vpn-state == 2 ? Icons.lock : Icons.shield;
+                    title: @tr("VPN");
+                    detail: ShellState.vpn-state == 1 ? @tr("Connecting…") : ShellState.vpn-name;
+                    on: ShellState.vpn-state != 0;
+                    toggled => { root.vpn-toggled(); }
+                }
+                if ShellState.has-vpn: QuickTile {
+                    icon: Icons.airplane;
+                    title: @tr("Airplane mode");
+                    detail: ShellState.airplane ? @tr("On") : @tr("Off");
                     on: ShellState.airplane;
                     toggled => { root.airplane-toggled(); }
                 }

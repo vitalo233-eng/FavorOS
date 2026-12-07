@@ -14,6 +14,7 @@ mod pictures;
 mod power;
 mod system;
 mod updates;
+mod vpn;
 mod xkbcat;
 
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
@@ -384,6 +385,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
     extras::wire(&ui, settings.clone(), root.clone());
     net::wire(&ui);
+    vpn::wire(&ui);
     system::wire(&ui);
     audio::wire(&ui);
     power::wire(&ui);
