@@ -42,7 +42,48 @@
 ≤ 2 мс на кадр.
 
 ## Отчёт исполнителя
-(допиши сюда)
+
+### Что сделано
+1. **Движок обоев (`crates/wili-comp/src/background.rs`, `Cargo.toml`)**:
+   - Подключён `wili-wallpaper.workspace = true`; для уже имеющейся зависимости `image` включены фичи `jpeg`, `webp`, `bmp` (все крейты уже были в `Cargo.lock`, сборка полностью офлайн).
+   - Реализован `WallpaperManager` взамен `BackgroundGradient`:
+     - При пустом `Settings.appearance.wallpaper_image` — рендер всех 10 живых обоев (`LiveWallpaper` → `wili_wallpaper::Kind`) GPU-шейдером на весь физический размер вывода с учётом масштаба и поворота (`output_phys_size`, `dark = appearance.dark`, ленивая компиляция и кэширование шейдеров по `(ContextId, Kind)` в `ShaderCache`).
+     - При заданном `wallpaper_image` — асинхронное декодирование в фоновом потоке (`std::thread` + `calloop::channel`), уменьшение больших картинок под размер вывода с жёстким потолком 4K (`3840×2160`, `choose_downscale_size`), однократная загрузка в `GlesTexture`, GPU-масштабирование `cover`/`contain`/`center` через `WALLPAPER_IMAGE_TEX_SHADER` (`WallpaperImageElement`), плавное перекрёстное затухание 400 мс (`EaseInOutCubic`) при смене обоев и откат на живые обои при ошибке чтения/декодирования.
+   - **Анимация и ограничение 30 к/с (`background.rs`, `state.rs`, `udev.rs`, `winit.rs`)**:
+     - Реализован `WallpaperFramePacer` (`vblanks_per_wallpaper_frame`, `wallpaper_frame_interval`) и состояние `RenderState::WallpaperScheduled` в `udev.rs` + таймер с шагом 30 к/с в `winit.rs`.
+     - При `animate_wallpaper = true` `u_time` продвигается по времени презентации, но не чаще 30 к/с в простое (если приходят события ввода/анимации окон, таймер обоев отменяется для мгновенного кадра без лишней перерисовки фона).
+     - Автоматическая пауза при перекрытии фона развёрнутым (`Maximized`) или полноэкранным (`FullscreenSurface`) окном (`is_output_background_occluded`) и при погашенном экране (`idle.is_screen_off()` / `dpms_off`).
+     - При `animate_wallpaper = false` — статичный кадр (`t = 37.0`) и 0 кадров в простое.
+   - **Экран блокировки и обзор (`background.rs`, `render.rs`, `protocols/session_lock.rs`, `builtin_shell.rs`, `input_handler.rs`)**:
+     - Плавный переход `lock` 0→1 за 300 мс (`set_lock_active`) при блокировке сессии (`ext-session-lock-v1`) и открытии обзора (`show_window_preview`).
+     - Для живых обоев передаётся `u_lock`; для статичных картинок — двухпроходное сепарабельное гауссово размытие на GPU (`GAUSSIAN_BLUR_TEX_SHADER`, горизонтальный + вертикальный проходы в кэшированную текстуру ¼ разрешения) + затемнение (`LOCK_DIM_STRENGTH = 0.38`) и плавное подмешивание при переходе.
+     - На экране блокировки обои рисуются под `LockSurface` (обычные окна и панель не рисуются).
+   - **Pixman (`background.rs`)**:
+     - Живые обои рендерятся один раз через `wili_wallpaper::render_cpu` в разрешении ¼ и кэшируются в `MemoryRenderBuffer` (без анимации); статичные картинки масштабируются/вписываются на CPU один раз с кэшированием по параметрам вывода и обоев.
+   - **Живая перезагрузка `wili.toml` (`state.rs`)**:
+     - В `poll_config_changes()` при `changes.visual` вызывается `background.apply_appearance(&appearance, now)` с мгновенным применением и 400 мс кроссфейдом.
+   - **Рендер фона в произвольную текстуру (`background.rs`)**:
+     - Добавлены `WallpaperManager::render_to_texture` и `WallpaperManager::render_to_new_texture` для миниатюр рабочих столов в обзоре (задача 09).
+2. **Исправления замечаний проверки (из приёмки 03c)**:
+   - В `input_handler.rs` добавлена поддержка `Super + ПКМ` в любой точке окна → интерактивное изменение размера (выбор квадранта `ResizeEdge` относительно окна, без передачи клика клиенту) в дополнение к `Super + ЛКМ` → перемещение.
+   - В `wm/mod.rs`, `shell/grabs.rs` и `render.rs` предпросмотр привязки (`SnapPreviewState`) хранит `window_id` перетаскиваемого окна и теперь рисуется строго **под** перетаскиваемым окном, но **над** остальными окнами.
+   - В `tests/input_focus_integration.rs` добавлен интеграционный тест `super_drag_moves_with_lmb_resizes_with_rmb_and_snap_preview_draws_below_dragged_window`, проверяющий `Super+ЛКМ` (перемещение + привязка без `xdg_toplevel.move`), `Super+ПКМ` (изменение размера с `State::Resizing`) и порядок слоёв рендера (перетаскиваемое окно → предпросмотр привязки → фоновое окно).
+3. **Модульные тесты (`background.rs`)**:
+   - Проверка расчёта прямоугольников и UV для `Cover`, `Contain`, `Center`.
+   - Проверка выбора разрешения уменьшения (сохранение мелких картинок, уменьшение под вывод, потолок 4K).
+   - Проверка ограничителя частоты кадров (60 Гц, 144 Гц, 1000 Гц ≤ 30 к/с).
+   - Проверка переходов кроссфейда (400 мс) и `lock_morph` (300 мс).
+
+### Что не сделано
+- Проверка в реальном QEMU (virgl) и замер `wili-ctl stats` на живом стенде не запускались в текущей песочнице (доступны только локальные офлайн-сборка, clippy и тесты).
+
+### Проверки
+- `cargo clippy --offline -p wili-comp --all-targets --no-deps -- -D warnings` — прошло без предупреждений (Примечание: без `--no-deps` clippy выдаёт 4 существующих предупреждения в чужом крейте `wili-wallpaper`, который нельзя менять по правилам `tasks/README.md`).
+- `cargo test --offline -p wili-comp` — прошло: 62 unit-теста (`lib`), 3 unit-теста (`wili-ctl`), 7 интеграционных тестов (`input_focus_integration`), 2 интеграционных теста (`protocols_integration`) — всего 74/74 OK.
+- `cargo build --offline -p wili-comp` — собралось без предупреждений.
+
+### Вопросы
+Нет.
 
 ## Замечания проверки (из приёмки 03c)
 - Добавь интеграционный тест (как `tests/input_focus_integration.rs`): Super зажат + ЛКМ в

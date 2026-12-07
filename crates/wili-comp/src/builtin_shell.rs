@@ -718,6 +718,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             match action {
                 TopBarAction::Overview => {
                     self.show_window_preview = !self.show_window_preview;
+                    self.sync_wallpaper_lock_target();
                     crate::ipc::broadcast_event(self, "overview");
                     self.mark_dirty();
                 }

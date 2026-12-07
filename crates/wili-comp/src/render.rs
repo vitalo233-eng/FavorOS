@@ -38,7 +38,10 @@ use tracing::warn;
 
 use crate::{
     anim::WindowVisualTransform,
-    background::BackgroundGradient,
+    background::{
+        live_wallpaper_cache_key, wallpaper_uniform_names, WallpaperImageElement, WallpaperManager,
+        GAUSSIAN_BLUR_TEX_SHADER, WALLPAPER_IMAGE_TEX_SHADER,
+    },
     builtin_shell::{BuiltinShell, ShellGlesTextureElement},
     decorations::{DecorationTheme, HEADER_BAR_HEIGHT, WINDOW_CORNER_RADIUS},
     drawing::{PointerRenderElement, CLEAR_COLOR, CLEAR_COLOR_FULLSCREEN},
@@ -56,38 +59,6 @@ type GlesUdevRenderer<'a> = MultiRenderer<
     GbmGlesBackend<GlesRenderer, DrmDeviceFd>,
     GbmGlesBackend<GlesRenderer, DrmDeviceFd>,
 >;
-
-const BG_GRADIENT_SHADER: &str = r#"
-precision mediump float;
-varying vec2 v_coords;
-uniform vec2 size;
-uniform float alpha;
-#if defined(DEBUG_FLAGS)
-uniform float tint;
-#endif
-
-float ign(vec2 p) {
-    vec3 magic = vec3(0.06711056, 0.00583715, 52.9829189);
-    return fract(magic.z * fract(dot(p, magic.xy)));
-}
-
-void main() {
-    vec3 top = vec3(11.0 / 255.0, 18.0 / 255.0, 48.0 / 255.0);
-    vec3 bot = vec3(17.0 / 255.0, 28.0 / 255.0, 68.0 / 255.0);
-    float t = clamp(v_coords.y, 0.0, 1.0);
-    vec3 col = mix(top, bot, t);
-    vec2 px = v_coords * size;
-    float d = (ign(px) + ign(px + vec2(17.0, 31.0)) - 1.0) / 255.0;
-    col = clamp(col + vec3(d), 0.0, 1.0);
-    vec4 out_col = vec4(col, 1.0) * alpha;
-#if defined(DEBUG_FLAGS)
-    if (tint == 1.0) {
-        out_col = vec4(0.0, 0.2, 0.0, 0.2) + out_col * 0.8;
-    }
-#endif
-    gl_FragColor = out_col;
-}
-"#;
 
 const WINDOW_SHADOW_SHADER: &str = r#"
 precision mediump float;
@@ -234,15 +205,15 @@ void main() {
 /// Compiled custom GLES shaders cached per GL context.
 #[derive(Debug, Clone)]
 pub struct GlesShaders {
-    pub background: GlesPixelProgram,
     pub shadow: GlesPixelProgram,
     pub snap_preview: GlesPixelProgram,
     pub rounded_tex: GlesTexProgram,
+    pub wallpaper_image: GlesTexProgram,
+    pub gaussian_blur: GlesTexProgram,
 }
 
 impl GlesShaders {
     fn compile(renderer: &mut GlesRenderer) -> Result<Self, GlesError> {
-        let background = renderer.compile_custom_pixel_shader(BG_GRADIENT_SHADER, &[])?;
         let shadow = renderer.compile_custom_pixel_shader(
             WINDOW_SHADOW_SHADER,
             &[
@@ -270,11 +241,25 @@ impl GlesShaders {
                 UniformName::new("u_radii", UniformType::_4f),
             ],
         )?;
+        let wallpaper_image = renderer.compile_custom_texture_shader(
+            WALLPAPER_IMAGE_TEX_SHADER,
+            &[
+                UniformName::new("u_uv_scale", UniformType::_2f),
+                UniformName::new("u_uv_offset", UniformType::_2f),
+                UniformName::new("u_bg_color", UniformType::_3f),
+                UniformName::new("u_dim", UniformType::_1f),
+            ],
+        )?;
+        let gaussian_blur = renderer.compile_custom_texture_shader(
+            GAUSSIAN_BLUR_TEX_SHADER,
+            &[UniformName::new("u_texel_dir", UniformType::_2f)],
+        )?;
         Ok(Self {
-            background,
             shadow,
             snap_preview,
             rounded_tex,
+            wallpaper_image,
+            gaussian_blur,
         })
     }
 }
@@ -283,6 +268,7 @@ impl GlesShaders {
 #[derive(Debug, Default)]
 pub struct ShaderCache {
     programs: HashMap<ContextId<GlesTexture>, Option<GlesShaders>>,
+    live_wallpapers: HashMap<(ContextId<GlesTexture>, u8), Option<GlesPixelProgram>>,
     commits: HashMap<Id, (u64, CommitCounter)>,
 }
 
@@ -300,6 +286,28 @@ impl ShaderCache {
             }
         };
         self.programs.insert(ctx_id, compiled.clone());
+        compiled
+    }
+
+    /// Lazily compile and cache a live wallpaper fragment shader for the current GL context.
+    pub fn get_or_compile_wallpaper(
+        &mut self,
+        renderer: &mut GlesRenderer,
+        kind: wili_wallpaper::Kind,
+    ) -> Option<GlesPixelProgram> {
+        let key = (renderer.context_id(), live_wallpaper_cache_key(kind));
+        if let Some(cached) = self.live_wallpapers.get(&key) {
+            return cached.clone();
+        }
+        let names = wallpaper_uniform_names();
+        let compiled = match renderer.compile_custom_pixel_shader(kind.shader(), &names) {
+            Ok(program) => Some(program),
+            Err(err) => {
+                warn!(wallpaper = kind.key(), "Failed to compile live wallpaper shader: {err}");
+                None
+            }
+        };
+        self.live_wallpapers.insert(key, compiled.clone());
         compiled
     }
 
@@ -394,6 +402,7 @@ pub struct WiliPixelShaderElement {
     id: Id,
     commit: CommitCounter,
     area: Rectangle<i32, Logical>,
+    phys_size: Option<Size<i32, Physical>>,
     opaque: bool,
     alpha: f32,
     uniforms: Vec<Uniform<'static>>,
@@ -414,9 +423,40 @@ impl WiliPixelShaderElement {
             id,
             commit,
             area,
+            phys_size: None,
             opaque,
             alpha,
             uniforms: uniforms.into_iter().map(|u| u.into_owned()).collect(),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn new_with_phys_size(
+        shader: GlesPixelProgram,
+        id: Id,
+        commit: CommitCounter,
+        area: Rectangle<i32, Logical>,
+        phys_size: Size<i32, Physical>,
+        opaque: bool,
+        alpha: f32,
+        uniforms: Vec<Uniform<'_>>,
+    ) -> Self {
+        Self {
+            shader,
+            id,
+            commit,
+            area,
+            phys_size: (phys_size.w > 0 && phys_size.h > 0).then_some(phys_size),
+            opaque,
+            alpha,
+            uniforms: uniforms.into_iter().map(|u| u.into_owned()).collect(),
+        }
+    }
+
+    fn buffer_size(&self) -> Size<i32, BufferCoord> {
+        match self.phys_size {
+            Some(phys) => Size::from((phys.w, phys.h)),
+            None => self.area.size.to_buffer(1, Transform::Normal),
         }
     }
 }
@@ -431,18 +471,19 @@ impl Element for WiliPixelShaderElement {
     }
 
     fn src(&self) -> Rectangle<f64, BufferCoord> {
-        Rectangle::from_size(self.area.size.to_f64().to_buffer(1.0, Transform::Normal))
+        Rectangle::from_size(self.buffer_size().to_f64())
     }
 
     fn geometry(&self, scale: Scale<f64>) -> Rectangle<i32, Physical> {
-        self.area.to_physical_precise_round(scale)
+        match self.phys_size {
+            Some(phys) => Rectangle::new(self.area.loc.to_physical_precise_round(scale), phys),
+            None => self.area.to_physical_precise_round(scale),
+        }
     }
 
     fn opaque_regions(&self, scale: Scale<f64>) -> OpaqueRegions<i32, Physical> {
         if self.opaque && self.alpha >= 0.999 {
-            OpaqueRegions::from_slice(&[Rectangle::from_size(
-                self.area.size.to_physical_precise_round(scale),
-            )])
+            OpaqueRegions::from_slice(&[Rectangle::from_size(self.geometry(scale).size)])
         } else {
             OpaqueRegions::default()
         }
@@ -474,7 +515,7 @@ impl<R: WiliRenderer> RenderElement<R> for WiliPixelShaderElement {
                 &self.shader,
                 src,
                 dst,
-                self.area.size.to_buffer(1, Transform::Normal),
+                self.buffer_size(),
                 Some(damage),
                 self.alpha,
                 &self.uniforms,
@@ -674,6 +715,7 @@ smithay::backend::renderer::element::render_elements! {
     Surface=WaylandSurfaceRenderElement<R>,
     Memory=MemoryRenderBufferRenderElement<R>,
     ShellTexture=ShellGlesTextureElement,
+    WallpaperImage=WallpaperImageElement,
     Shader=WiliPixelShaderElement,
     Solid=SolidColorRenderElement,
 }
@@ -690,6 +732,7 @@ impl<R: WiliRenderer, E: RenderElement<R> + std::fmt::Debug> std::fmt::Debug
             Self::Surface(arg0) => f.debug_tuple("Surface").field(arg0).finish(),
             Self::Memory(arg0) => f.debug_tuple("Memory").field(arg0).finish(),
             Self::ShellTexture(arg0) => f.debug_tuple("ShellTexture").field(arg0).finish(),
+            Self::WallpaperImage(arg0) => f.debug_tuple("WallpaperImage").field(arg0).finish(),
             Self::Shader(arg0) => f.debug_tuple("Shader").field(arg0).finish(),
             Self::Solid(arg0) => f.debug_tuple("Solid").field(arg0).finish(),
             Self::_GenericCatcher(arg0) => f.debug_tuple("_GenericCatcher").field(arg0).finish(),
@@ -1003,6 +1046,62 @@ fn push_window_elements<R>(
     }
 }
 
+fn push_snap_preview_element<R>(
+    elements: &mut Vec<OutputRenderElements<R, WindowRenderElement<R>>>,
+    wm: &WmState,
+    output_geo: Rectangle<i32, Logical>,
+    scale: Scale<f64>,
+    shaders: Option<&GlesShaders>,
+    shader_cache: &mut ShaderCache,
+) where
+    R: WiliRenderer,
+    R::TextureId: Clone + Send + Texture + 'static,
+{
+    let preview_alpha = wm.snap_preview.alpha.value().clamp(0.0, 1.0) as f32;
+    let r = wm.snap_preview.rect.rect_i32();
+    let inset = 8;
+    let area = Rectangle::new(
+        Point::from((
+            r.loc.x - output_geo.loc.x + inset,
+            r.loc.y - output_geo.loc.y + inset,
+        )),
+        Size::from(((r.size.w - inset * 2).max(1), (r.size.h - inset * 2).max(1))),
+    );
+    let accent = wm.settings.appearance.accent.rgb();
+    let cr = ((accent >> 16) & 0xFF) as f32 / 255.0;
+    let cg = ((accent >> 8) & 0xFF) as f32 / 255.0;
+    let cb = (accent & 0xFF) as f32 / 255.0;
+
+    if let Some(shaders) = shaders {
+        let state_hash = hash_f32s(&[cr, cg, cb, preview_alpha]);
+        let commit = shader_cache.commit_for(&wm.snap_preview.id, state_hash);
+        elements.push(OutputRenderElements::Shader(WiliPixelShaderElement::new(
+            shaders.snap_preview.clone(),
+            wm.snap_preview.id.clone(),
+            commit,
+            area,
+            false,
+            preview_alpha,
+            vec![
+                Uniform::new("u_color", [cr, cg, cb]),
+                Uniform::new("u_radius", 14.0_f32),
+            ],
+        )));
+    } else {
+        let a = 0.25 * preview_alpha;
+        let buf = SolidColorBuffer::new(area.size, [cr * a, cg * a, cb * a, a]);
+        elements.push(OutputRenderElements::Solid(
+            SolidColorRenderElement::from_buffer(
+                &buf,
+                area.loc.to_physical_precise_round(scale),
+                scale,
+                1.0,
+                Kind::Unspecified,
+            ),
+        ));
+    }
+}
+
 fn hash_f32s(values: &[f32]) -> u64 {
     let mut h: u64 = 0xcbf29ce484222325;
     for &v in values {
@@ -1022,7 +1121,7 @@ pub fn output_elements<R>(
     builtin_shell: &BuiltinShell,
     primary_output_name: Option<&str>,
     custom_elements: impl IntoIterator<Item = CustomRenderElements<R>>,
-    background: &mut BackgroundGradient,
+    background: &mut WallpaperManager,
     shader_cache: &mut ShaderCache,
     renderer: &mut R,
     show_window_preview: bool,
@@ -1031,10 +1130,22 @@ where
     R: WiliRenderer,
     R::TextureId: Clone + Send + Texture + 'static,
 {
-    // Session lock takes absolute precedence: render ONLY the lock surface (or solid color
-    // fallback if the lock client died or has not committed a surface for this output).
+    let scale = Scale::from(output.current_scale().fractional_scale());
+    let output_phys_size = output
+        .current_mode()
+        .map(|mode| output.current_transform().transform_size(mode.size))
+        .unwrap_or_default();
+    let output_geo = space.output_geometry(output).unwrap_or_else(|| {
+        let size = output_phys_size
+            .to_f64()
+            .to_logical(scale.x)
+            .to_i32_round();
+        Rectangle::from_size(size)
+    });
+
+    // Session lock takes absolute precedence: render ONLY the lock surface over the blurred/dimmed
+    // wallpaper (never normal client windows or desktop shell).
     if session_lock.is_locked() {
-        let scale = Scale::from(output.current_scale().fractional_scale());
         let mut elements: Vec<OutputRenderElements<R, WindowRenderElement<R>>> = custom_elements
             .into_iter()
             .map(OutputRenderElements::from)
@@ -1051,6 +1162,14 @@ where
                 );
             elements.extend(lock_elems.into_iter().map(OutputRenderElements::Surface));
         }
+        background.push_output_elements(
+            &mut elements,
+            &output.name(),
+            output_geo.size,
+            output_phys_size,
+            shader_cache,
+            renderer,
+        );
         return (elements, LOCK_FALLBACK_COLOR);
     }
 
@@ -1059,7 +1178,6 @@ where
         .get::<FullscreenSurface>()
         .and_then(|f| f.get())
     {
-        let scale = output.current_scale().fractional_scale().into();
         let window_render_elements: Vec<WindowRenderElement<R>> =
             AsRenderElements::<R>::render_elements(&window, renderer, (0, 0).into(), scale, 1.0);
 
@@ -1074,22 +1192,6 @@ where
             .collect::<Vec<_>>();
         return (elements, CLEAR_COLOR_FULLSCREEN);
     }
-
-    let scale = Scale::from(output.current_scale().fractional_scale());
-    let output_geo = space.output_geometry(output).unwrap_or_else(|| {
-        let size = output
-            .current_mode()
-            .map(|mode| {
-                output
-                    .current_transform()
-                    .transform_size(mode.size)
-                    .to_f64()
-                    .to_logical(scale.x)
-                    .to_i32_round()
-            })
-            .unwrap_or_default();
-        Rectangle::from_size(size)
-    });
 
     let shaders = renderer.gles_shaders(shader_cache);
     let theme = DecorationTheme::from_appearance(&wm.settings.appearance);
@@ -1126,53 +1228,6 @@ where
         elements.extend(space_preview_elements(renderer, space, output));
     }
 
-    // Translucent snap-zone preview while dragging a window near screen edges.
-    if wm.snap_preview.is_visible() {
-        let preview_alpha = wm.snap_preview.alpha.value().clamp(0.0, 1.0) as f32;
-        let r = wm.snap_preview.rect.rect_i32();
-        let inset = 8;
-        let area = Rectangle::new(
-            Point::from((
-                r.loc.x - output_geo.loc.x + inset,
-                r.loc.y - output_geo.loc.y + inset,
-            )),
-            Size::from(((r.size.w - inset * 2).max(1), (r.size.h - inset * 2).max(1))),
-        );
-        let accent = wm.settings.appearance.accent.rgb();
-        let cr = ((accent >> 16) & 0xFF) as f32 / 255.0;
-        let cg = ((accent >> 8) & 0xFF) as f32 / 255.0;
-        let cb = (accent & 0xFF) as f32 / 255.0;
-
-        if let Some(ref shaders) = shaders {
-            let state_hash = hash_f32s(&[cr, cg, cb, preview_alpha]);
-            let commit = shader_cache.commit_for(&wm.snap_preview.id, state_hash);
-            elements.push(OutputRenderElements::Shader(WiliPixelShaderElement::new(
-                shaders.snap_preview.clone(),
-                wm.snap_preview.id.clone(),
-                commit,
-                area,
-                false,
-                preview_alpha,
-                vec![
-                    Uniform::new("u_color", [cr, cg, cb]),
-                    Uniform::new("u_radius", 14.0_f32),
-                ],
-            )));
-        } else {
-            let a = 0.25 * preview_alpha;
-            let buf = SolidColorBuffer::new(area.size, [cr * a, cg * a, cb * a, a]);
-            elements.push(OutputRenderElements::Solid(
-                SolidColorRenderElement::from_buffer(
-                    &buf,
-                    area.loc.to_physical_precise_round(scale),
-                    scale,
-                    1.0,
-                    Kind::Unspecified,
-                ),
-            ));
-        }
-    }
-
     // Translucent region-screenshot selection box (Shift+Print).
     if let Some(sel_rect) = wm.region_select.as_ref().and_then(|s| s.rect()) {
         if let Some(overlap) = sel_rect.intersection(output_geo) {
@@ -1207,6 +1262,10 @@ where
     } else {
         vec![(active_ws, 0.0)]
     };
+
+    // Snap-zone preview is rendered UNDER the dragged window (so the dragged window never turns
+    // blue) and ABOVE all other windows.
+    let mut snap_preview_pending = wm.snap_preview.is_visible();
 
     for (ws, slide_dx) in ws_slices {
         // Closing windows animating out on top.
@@ -1263,7 +1322,33 @@ where
                 win.window.shadow_id(),
                 theme,
             );
+
+            if snap_preview_pending
+                && ws == active_ws
+                && wm.snap_preview.window_id == Some(win.id)
+            {
+                push_snap_preview_element(
+                    &mut elements,
+                    wm,
+                    output_geo,
+                    scale,
+                    shaders.as_ref(),
+                    shader_cache,
+                );
+                snap_preview_pending = false;
+            }
         }
+    }
+
+    if snap_preview_pending {
+        push_snap_preview_element(
+            &mut elements,
+            wm,
+            output_geo,
+            scale,
+            shaders.as_ref(),
+            shader_cache,
+        );
     }
 
     // Layer-shell Bottom & Background surfaces.
@@ -1274,30 +1359,15 @@ where
         &[WlrLayer::Bottom, WlrLayer::Background],
     ));
 
-    // Band-free background gradient (GPU IGN-dithered shader on GLES, Bayer-dithered buffer on Pixman).
-    if output_geo.size.w > 0 && output_geo.size.h > 0 {
-        if let Some(ref shaders) = shaders {
-            let bg_id = background.shader_id();
-            let commit = shader_cache.commit_for(
-                &bg_id,
-                ((output_geo.size.w as u64) << 32) | (output_geo.size.h as u64),
-            );
-            elements.push(OutputRenderElements::Shader(WiliPixelShaderElement::new(
-                shaders.background.clone(),
-                bg_id,
-                commit,
-                Rectangle::from_size(output_geo.size),
-                true,
-                1.0,
-                vec![],
-            )));
-        } else {
-            match background.render_element_pixman(renderer, output_geo.size) {
-                Ok(bg) => elements.push(OutputRenderElements::Memory(bg)),
-                Err(err) => warn!("Failed to create background gradient element: {err}"),
-            }
-        }
-    }
+    // Live shader or static image wallpaper (GPU on GLES, cached CPU buffer on Pixman).
+    background.push_output_elements(
+        &mut elements,
+        &output.name(),
+        output_geo.size,
+        output_phys_size,
+        shader_cache,
+        renderer,
+    );
 
     (elements, CLEAR_COLOR)
 }
@@ -1311,7 +1381,7 @@ pub fn render_output<'a, 'd, R>(
     builtin_shell: &'a BuiltinShell,
     primary_output_name: Option<&'a str>,
     custom_elements: impl IntoIterator<Item = CustomRenderElements<R>>,
-    background: &'a mut BackgroundGradient,
+    background: &'a mut WallpaperManager,
     shader_cache: &'a mut ShaderCache,
     renderer: &'a mut R,
     framebuffer: &'a mut R::Framebuffer<'_>,
@@ -1366,7 +1436,7 @@ pub fn fulfill_screencopies<R>(
     session_lock: &SessionLock,
     builtin_shell: &BuiltinShell,
     primary_output_name: Option<&str>,
-    background: &mut BackgroundGradient,
+    background: &mut WallpaperManager,
     shader_cache: &mut ShaderCache,
     show_window_preview: bool,
     elements_with_cursor: &[OutputRenderElements<R, WindowRenderElement<R>>],

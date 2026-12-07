@@ -337,6 +337,9 @@ pub fn run_winit(socket_name: &str, exec_cmd: Option<String>) {
 }
 
 fn render_winit(state: &mut WiliState<WinitData>, output: &Output) {
+    if let Some(tok) = state.backend_data.anim_timer.take() {
+        state.handle.remove(tok);
+    }
     let render_start = Instant::now();
     let now = state.clock.now();
     let frame_target = now
@@ -344,7 +347,7 @@ fn render_winit(state: &mut WiliState<WinitData>, output: &Output) {
             .current_mode()
             .map(|mode| Duration::from_secs_f64(1_000f64 / mode.refresh as f64))
             .unwrap_or_default();
-    state.advance_animations(frame_target.into());
+    state.advance_animations_for_output(frame_target.into(), output);
     state.pre_repaint(output, frame_target);
 
     if matches!(&state.cursor_status, CursorImageStatus::Surface(surface) if !surface.alive()) {
@@ -411,6 +414,15 @@ fn render_winit(state: &mut WiliState<WinitData>, output: &Output) {
             }
             state.sync_shell_slint_timer();
         }
+        let output_phys_size = output
+            .current_mode()
+            .map(|mode| output.current_transform().transform_size(mode.size))
+            .unwrap_or_default();
+        state.background.prepare_render(
+            state.backend_data.backend.renderer(),
+            &mut state.shader_cache,
+            output_phys_size,
+        );
     }
 
     let render_res = {
@@ -640,20 +652,39 @@ fn render_winit(state: &mut WiliState<WinitData>, output: &Output) {
                 }
             }
 
-            if state.has_active_animations() && state.backend_data.anim_timer.is_none() {
-                let frame_dur = output
+            let next_timer_delay = if state.has_active_animations() {
+                Some(
+                    output
+                        .current_mode()
+                        .map(|mode| Duration::from_secs_f64(1_000f64 / mode.refresh as f64))
+                        .unwrap_or_else(|| Duration::from_millis(16)),
+                )
+            } else if state.needs_wallpaper_animation_for_output(output) {
+                let refresh_mhz = output
                     .current_mode()
-                    .map(|mode| Duration::from_secs_f64(1_000f64 / mode.refresh as f64))
-                    .unwrap_or_else(|| Duration::from_millis(16));
-                if let Ok(token) = state
-                    .handle
-                    .insert_source(Timer::from_duration(frame_dur), |_, _, data| {
-                        data.backend_data.anim_timer = None;
-                        data.mark_dirty();
-                        TimeoutAction::Drop
-                    })
-                {
-                    state.backend_data.anim_timer = Some(token);
+                    .map(|m| m.refresh.max(0) as u32)
+                    .unwrap_or(60_000);
+                Some(
+                    state
+                        .background
+                        .delay_until_next_live_frame(state.clock.now().into(), refresh_mhz)
+                        .max(Duration::from_millis(1)),
+                )
+            } else {
+                None
+            };
+            if let Some(delay) = next_timer_delay {
+                if state.backend_data.anim_timer.is_none() {
+                    if let Ok(token) = state
+                        .handle
+                        .insert_source(Timer::from_duration(delay), |_, _, data| {
+                            data.backend_data.anim_timer = None;
+                            data.mark_dirty();
+                            TimeoutAction::Drop
+                        })
+                    {
+                        state.backend_data.anim_timer = Some(token);
+                    }
                 }
             }
         }

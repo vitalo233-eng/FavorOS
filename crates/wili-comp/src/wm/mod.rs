@@ -97,6 +97,7 @@ impl ClosingWindow {
 #[derive(Debug)]
 pub struct SnapPreviewState {
     pub zone: Option<SnapZone>,
+    pub window_id: Option<u64>,
     pub alpha: Spring1D,
     pub rect: SpringRect,
     pub id: Id,
@@ -106,13 +107,23 @@ impl SnapPreviewState {
     pub fn new() -> Self {
         Self {
             zone: None,
+            window_id: None,
             alpha: Spring1D::settled(0.0, SpringParams::ui()),
             rect: SpringRect::settled(Rectangle::from_size((1, 1).into()), SpringParams::geometry()),
             id: Id::new(),
         }
     }
 
-    pub fn set_zone(&mut self, zone: Option<SnapZone>, work_area: Rectangle<i32, Logical>, animate: bool) {
+    pub fn set_zone(
+        &mut self,
+        zone: Option<SnapZone>,
+        work_area: Rectangle<i32, Logical>,
+        animate: bool,
+        window_id: Option<u64>,
+    ) {
+        if zone.is_some() {
+            self.window_id = window_id;
+        }
         if self.zone == zone {
             return;
         }
@@ -140,6 +151,9 @@ impl SnapPreviewState {
             }
             None => {
                 self.alpha.set_target(0.0, animate);
+                if !animate {
+                    self.window_id = None;
+                }
             }
         }
     }
@@ -147,6 +161,9 @@ impl SnapPreviewState {
     pub fn clear(&mut self, animate: bool) {
         self.zone = None;
         self.alpha.set_target(0.0, animate);
+        if !animate {
+            self.window_id = None;
+        }
     }
 
     pub fn is_visible(&self) -> bool {
@@ -164,6 +181,9 @@ impl SnapPreviewState {
         } else {
             false
         };
+        if !self.is_visible() && self.zone.is_none() {
+            self.window_id = None;
+        }
         a || b
     }
 }

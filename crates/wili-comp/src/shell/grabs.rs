@@ -76,7 +76,9 @@ impl<BackendData: Backend + 'static> PointerGrab<WiliState<BackendData>>
         // Update translucent snap-zone preview while dragging near output edges/corners.
         let zone = detect_snap_zone(event.location, work_area);
         let animate = data.wm.animations_enabled();
-        data.wm.snap_preview.set_zone(zone, work_area, animate);
+        data.wm
+            .snap_preview
+            .set_zone(zone, work_area, animate, Some(self.window.id()));
 
         data.mark_dirty();
     }

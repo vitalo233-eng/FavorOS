@@ -15,7 +15,7 @@ path = "src/bin/wili-ctl.rs"
 
 [dependencies]
 bitflags = "2.2.1"
-image = { version = "0.25", default-features = false, features = ["png"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp"] }
 tracing = { version = "0.1.37", features = ["max_level_trace", "release_max_level_info"] }
 tracing-subscriber = { version = "0.3.16", features = ["env-filter"] }
 thiserror = "1"
@@ -24,6 +24,7 @@ xkbcommon = "0.8.0"
 profiling = "1.0"
 wili-config.workspace = true
 wili-input.workspace = true
+wili-wallpaper.workspace = true
 wili-shell = { path = "../wili-shell" }
 smithay-drm-extras = { git = "https://github.com/Smithay/smithay", tag = "v0.7.0", default-features = false }
 

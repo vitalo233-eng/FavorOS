@@ -1,76 +1,1270 @@
+use std::{
+    collections::HashMap,
+    path::PathBuf,
+    sync::Arc,
+    time::Duration,
+};
+
 use smithay::{
     backend::{
         allocator::Fourcc,
         renderer::{
             element::{
                 memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement},
-                Id, Kind,
+                Element, Id, Kind, RenderElement, UnderlyingStorage,
             },
-            ImportMem, Renderer,
+            gles::{
+                GlesError, GlesRenderer, GlesTexProgram, GlesTexture, Uniform, UniformName,
+                UniformType,
+            },
+            utils::{CommitCounter, OpaqueRegions},
+            Bind, ContextId, Frame, ImportMem, Offscreen, Renderer, Texture,
         },
     },
-    utils::{Logical, Point, Rectangle, Size, Transform},
+    reexports::calloop::channel,
+    utils::{Buffer as BufferCoord, Logical, Physical, Point, Rectangle, Scale, Size, Transform},
+};
+use tracing::{debug, info, warn};
+use wili_config::{Appearance, LiveWallpaper, WallpaperFit};
+use wili_wallpaper::{Kind as WallpaperKind, Params as WallpaperParams, UNIFORMS};
+
+use crate::{
+    anim::{Easing, Tween},
+    render::{OutputRenderElements, ShaderCache, WiliPixelShaderElement, WiliRenderer},
+    shell::WindowRenderElement,
 };
 
-const TOP_RGB: (f32, f32, f32) = (0x0B as f32, 0x12 as f32, 0x30 as f32);
-const BOTTOM_RGB: (f32, f32, f32) = (0x11 as f32, 0x1C as f32, 0x44 as f32);
+/// Crossfade duration when switching wallpapers.
+pub const WALLPAPER_CROSSFADE_DURATION: Duration = Duration::from_millis(400);
+/// Lock/overview blur and dim transition duration.
+pub const WALLPAPER_LOCK_TRANSITION_DURATION: Duration = Duration::from_millis(300);
+/// Maximum continuous refresh rate for animated live wallpapers when nothing else changes.
+pub const WALLPAPER_MAX_FPS: u32 = 30;
+/// Fixed shader timestamp used when `animate_wallpaper` is false (matches `wili-wallpaper` previews).
+pub const WALLPAPER_STATIC_TIME_SECS: f32 = 37.0;
+/// Hard ceiling for decoded static wallpaper textures (4K UHD).
+pub const MAX_DECODE_WIDTH: u32 = 3840;
+pub const MAX_DECODE_HEIGHT: u32 = 2160;
 
-/// 8x8 Bayer ordered dithering threshold matrix (0..63).
-const BAYER_8X8: [[u8; 8]; 8] = [
-    [0, 32, 8, 40, 2, 34, 10, 42],
-    [48, 16, 56, 24, 50, 18, 58, 26],
-    [12, 44, 4, 36, 14, 46, 6, 38],
-    [60, 28, 52, 20, 62, 30, 54, 22],
-    [3, 35, 11, 43, 1, 33, 9, 41],
-    [51, 19, 59, 27, 49, 17, 57, 25],
-    [15, 47, 7, 39, 13, 45, 5, 37],
-    [63, 31, 55, 23, 61, 29, 53, 21],
-];
+const BLUR_MAX_WIDTH: i32 = 960;
+const BLUR_MAX_HEIGHT: i32 = 540;
+const LOCK_DIM_STRENGTH: f32 = 0.38;
+const MAX_ANIM_DT_SECS: f32 = 0.1;
 
-/// Vertical background gradient (#0B1230 -> #111C44) with ordered dithering for software
-/// fallback (Pixman) and a stable element ID for the GPU gradient shader.
-#[derive(Debug)]
-pub struct BackgroundGradient {
-    shader_id: Id,
-    cached_size: Option<Size<i32, Logical>>,
-    cached_buffer: Option<MemoryRenderBuffer>,
+/// GLSL ES 1.00 texture shader for static wallpaper images with cover/contain/center UV fit,
+/// letterbox fill, dimming, and premultiplied alpha crossfade.
+pub(crate) const WALLPAPER_IMAGE_TEX_SHADER: &str = r#"#version 100
+
+//_DEFINES_
+
+#if defined(EXTERNAL)
+#extension GL_OES_EGL_image_external : require
+#endif
+
+precision mediump float;
+#if defined(EXTERNAL)
+uniform samplerExternalOES tex;
+#else
+uniform sampler2D tex;
+#endif
+
+uniform float alpha;
+varying vec2 v_coords;
+
+uniform vec2 u_uv_scale;
+uniform vec2 u_uv_offset;
+uniform vec3 u_bg_color;
+uniform float u_dim;
+
+#if defined(DEBUG_FLAGS)
+uniform float tint;
+#endif
+
+void main() {
+    vec2 uv = v_coords * u_uv_scale + u_uv_offset;
+    vec3 rgb;
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
+        rgb = u_bg_color;
+    } else {
+        rgb = texture2D(tex, clamp(uv, vec2(0.0), vec2(1.0))).rgb;
+    }
+    vec4 color = vec4(rgb * u_dim, 1.0) * alpha;
+
+#if defined(DEBUG_FLAGS)
+    if (tint == 1.0) {
+        color = vec4(0.0, 0.2, 0.0, 0.2) + color * 0.8;
+    }
+#endif
+
+    gl_FragColor = color;
 }
+"#;
 
-impl Default for BackgroundGradient {
-    fn default() -> Self {
-        Self::new()
+/// GLSL ES 1.00 separable 13-tap Gaussian blur shader (two passes: horizontal, then vertical).
+pub(crate) const GAUSSIAN_BLUR_TEX_SHADER: &str = r#"#version 100
+
+//_DEFINES_
+
+#if defined(EXTERNAL)
+#extension GL_OES_EGL_image_external : require
+#endif
+
+precision mediump float;
+#if defined(EXTERNAL)
+uniform samplerExternalOES tex;
+#else
+uniform sampler2D tex;
+#endif
+
+uniform float alpha;
+varying vec2 v_coords;
+
+uniform vec2 u_texel_dir;
+
+#if defined(DEBUG_FLAGS)
+uniform float tint;
+#endif
+
+void main() {
+    vec2 uv = clamp(v_coords, vec2(0.0), vec2(1.0));
+    vec3 sum = texture2D(tex, uv).rgb * 0.133571;
+    sum += (texture2D(tex, clamp(uv + u_texel_dir * 1.0, vec2(0.0), vec2(1.0))).rgb
+          + texture2D(tex, clamp(uv - u_texel_dir * 1.0, vec2(0.0), vec2(1.0))).rgb) * 0.126397;
+    sum += (texture2D(tex, clamp(uv + u_texel_dir * 2.0, vec2(0.0), vec2(1.0))).rgb
+          + texture2D(tex, clamp(uv - u_texel_dir * 2.0, vec2(0.0), vec2(1.0))).rgb) * 0.107268;
+    sum += (texture2D(tex, clamp(uv + u_texel_dir * 3.0, vec2(0.0), vec2(1.0))).rgb
+          + texture2D(tex, clamp(uv - u_texel_dir * 3.0, vec2(0.0), vec2(1.0))).rgb) * 0.081643;
+    sum += (texture2D(tex, clamp(uv + u_texel_dir * 4.0, vec2(0.0), vec2(1.0))).rgb
+          + texture2D(tex, clamp(uv - u_texel_dir * 4.0, vec2(0.0), vec2(1.0))).rgb) * 0.055726;
+    sum += (texture2D(tex, clamp(uv + u_texel_dir * 5.0, vec2(0.0), vec2(1.0))).rgb
+          + texture2D(tex, clamp(uv - u_texel_dir * 5.0, vec2(0.0), vec2(1.0))).rgb) * 0.034105;
+    sum += (texture2D(tex, clamp(uv + u_texel_dir * 6.0, vec2(0.0), vec2(1.0))).rgb
+          + texture2D(tex, clamp(uv - u_texel_dir * 6.0, vec2(0.0), vec2(1.0))).rgb) * 0.018725;
+    // Normalize exact sum (0.98130 -> 1.0).
+    vec4 color = vec4(sum * 1.01905, 1.0) * alpha;
+
+#if defined(DEBUG_FLAGS)
+    if (tint == 1.0) {
+        color = vec4(0.0, 0.2, 0.0, 0.2) + color * 0.8;
+    }
+#endif
+
+    gl_FragColor = color;
+}
+"#;
+
+/// Convert `wili_config::LiveWallpaper` into `wili_wallpaper::Kind`.
+pub fn map_live_wallpaper(wallpaper: LiveWallpaper) -> WallpaperKind {
+    match wallpaper {
+        LiveWallpaper::Aurora => WallpaperKind::Aurora,
+        LiveWallpaper::Waves => WallpaperKind::Waves,
+        LiveWallpaper::Particles => WallpaperKind::Particles,
+        LiveWallpaper::Folds => WallpaperKind::Folds,
+        LiveWallpaper::Hills => WallpaperKind::Hills,
+        LiveWallpaper::Petals => WallpaperKind::Petals,
+        LiveWallpaper::Prism => WallpaperKind::Prism,
+        LiveWallpaper::Bloom => WallpaperKind::Bloom,
+        LiveWallpaper::Dunes => WallpaperKind::Dunes,
+        LiveWallpaper::Horizon => WallpaperKind::Horizon,
     }
 }
 
-impl BackgroundGradient {
+/// Stable numeric key for caching compiled live wallpaper shaders in `ShaderCache`.
+pub fn live_wallpaper_cache_key(kind: WallpaperKind) -> u8 {
+    match kind {
+        WallpaperKind::Aurora => 0,
+        WallpaperKind::Bloom => 1,
+        WallpaperKind::Dunes => 2,
+        WallpaperKind::Horizon => 3,
+        WallpaperKind::Waves => 4,
+        WallpaperKind::Particles => 5,
+        WallpaperKind::Folds => 6,
+        WallpaperKind::Hills => 7,
+        WallpaperKind::Petals => 8,
+        WallpaperKind::Prism => 9,
+    }
+}
+
+/// Geometry and UV mapping for fitting a static wallpaper image into an output.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ImageFitGeometry {
+    /// Source crop rectangle inside the image in pixels `[0..img_w, 0..img_h]`.
+    pub src: Rectangle<f64, BufferCoord>,
+    /// Destination rectangle inside the output in pixels `[0..out_w, 0..out_h]`.
+    pub dst: Rectangle<i32, Physical>,
+    /// UV scale for full-output GPU shader (`uv = v_coords * uv_scale + uv_offset`).
+    pub uv_scale: [f32; 2],
+    /// UV offset for full-output GPU shader (`uv = v_coords * uv_scale + uv_offset`).
+    pub uv_offset: [f32; 2],
+}
+
+/// Compute crop, destination rectangle, and GPU UV mapping for `Cover`, `Contain`, or `Center`.
+pub fn compute_image_fit(
+    img_size: (u32, u32),
+    out_size: (u32, u32),
+    fit: WallpaperFit,
+) -> ImageFitGeometry {
+    let iw = img_size.0.max(1) as f64;
+    let ih = img_size.1.max(1) as f64;
+    let ow = out_size.0.max(1) as f64;
+    let oh = out_size.1.max(1) as f64;
+    let ow_i = out_size.0.max(1) as i32;
+    let oh_i = out_size.1.max(1) as i32;
+
+    let scale = match fit {
+        WallpaperFit::Cover => (ow / iw).max(oh / ih),
+        WallpaperFit::Contain => (ow / iw).min(oh / ih),
+        WallpaperFit::Center => 1.0,
+    };
+
+    let uv_sx = (ow / (iw * scale)) as f32;
+    let uv_sy = (oh / (ih * scale)) as f32;
+    let uv_scale = [uv_sx, uv_sy];
+    let uv_offset = [0.5 - 0.5 * uv_sx, 0.5 - 0.5 * uv_sy];
+
+    let (src, dst) = match fit {
+        WallpaperFit::Cover => {
+            let src_w = (ow / scale).min(iw);
+            let src_h = (oh / scale).min(ih);
+            let src_x = ((iw - src_w) * 0.5).max(0.0);
+            let src_y = ((ih - src_h) * 0.5).max(0.0);
+            (
+                Rectangle::new(Point::from((src_x, src_y)), Size::from((src_w, src_h))),
+                Rectangle::from_size(Size::from((ow_i, oh_i))),
+            )
+        }
+        WallpaperFit::Contain => {
+            let dst_w = (iw * scale).round().clamp(1.0, ow) as i32;
+            let dst_h = (ih * scale).round().clamp(1.0, oh) as i32;
+            let dst_x = ((ow_i - dst_w) / 2).max(0);
+            let dst_y = ((oh_i - dst_h) / 2).max(0);
+            (
+                Rectangle::from_size(Size::from((iw, ih))),
+                Rectangle::new(Point::from((dst_x, dst_y)), Size::from((dst_w, dst_h))),
+            )
+        }
+        WallpaperFit::Center => {
+            let (src_x, src_w, dst_x, dst_w) = if iw <= ow {
+                let dw = iw.round() as i32;
+                (0.0, iw, (ow_i - dw) / 2, dw)
+            } else {
+                ((iw - ow) * 0.5, ow, 0, ow_i)
+            };
+            let (src_y, src_h, dst_y, dst_h) = if ih <= oh {
+                let dh = ih.round() as i32;
+                (0.0, ih, (oh_i - dh) / 2, dh)
+            } else {
+                ((ih - oh) * 0.5, oh, 0, oh_i)
+            };
+            (
+                Rectangle::new(Point::from((src_x, src_y)), Size::from((src_w, src_h))),
+                Rectangle::new(Point::from((dst_x, dst_y)), Size::from((dst_w, dst_h))),
+            )
+        }
+    };
+
+    ImageFitGeometry {
+        src,
+        dst,
+        uv_scale,
+        uv_offset,
+    }
+}
+
+/// Choose target downscale resolution when decoding a static image on a background thread.
+///
+/// Never upscales small images, reduces oversized images to match `output_size` (preserving
+/// aspect ratio so `Cover` stays 1:1 sharp), and enforces a hard 4K (`3840x2160`) ceiling.
+pub fn choose_downscale_size(img_size: (u32, u32), output_size: (u32, u32)) -> (u32, u32) {
+    let iw = img_size.0.max(1);
+    let ih = img_size.1.max(1);
+    let cap_w = output_size.0.clamp(1, MAX_DECODE_WIDTH);
+    let cap_h = output_size.1.clamp(1, MAX_DECODE_HEIGHT);
+
+    if iw <= cap_w && ih <= cap_h {
+        return (iw, ih);
+    }
+
+    let iwf = iw as f64;
+    let ihf = ih as f64;
+    let s_cover = ((cap_w as f64) / iwf).max((cap_h as f64) / ihf).min(1.0);
+    let s_4k = ((MAX_DECODE_WIDTH as f64) / iwf)
+        .min((MAX_DECODE_HEIGHT as f64) / ihf)
+        .min(1.0);
+    let scale = s_cover.min(s_4k);
+    if scale >= 0.999 {
+        return (iw, ih);
+    }
+
+    let w = (iwf * scale).round().clamp(1.0, MAX_DECODE_WIDTH as f64) as u32;
+    let h = (ihf * scale).round().clamp(1.0, MAX_DECODE_HEIGHT as f64) as u32;
+    (w, h)
+}
+
+/// Number of display vblanks between consecutive animated wallpaper updates so continuous
+/// wallpaper playback never exceeds `WALLPAPER_MAX_FPS` (30 fps).
+pub fn vblanks_per_wallpaper_frame(refresh_mhz: u32) -> u32 {
+    if refresh_mhz == 0 {
+        return 1;
+    }
+    refresh_mhz.div_ceil(WALLPAPER_MAX_FPS * 1000).max(1)
+}
+
+/// Target time interval between live wallpaper frames for a display with `refresh_mhz` milli-Hz.
+pub fn wallpaper_frame_interval(refresh_mhz: u32) -> Duration {
+    if refresh_mhz == 0 {
+        return Duration::from_nanos(1_000_000_000 / u64::from(WALLPAPER_MAX_FPS) + 1);
+    }
+    let vblanks = u64::from(vblanks_per_wallpaper_frame(refresh_mhz));
+    let frame_ns = 1_000_000_000_000u64 / u64::from(refresh_mhz);
+    Duration::from_nanos(frame_ns.saturating_mul(vblanks))
+}
+
+/// Phase-locked frame rate pacer capping live wallpaper updates at `<= 30 fps`.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct WallpaperFramePacer {
+    last_tick: Option<Duration>,
+    next_due: Option<Duration>,
+}
+
+impl WallpaperFramePacer {
+    const VBLANK_JITTER_TOLERANCE: Duration = Duration::from_micros(500);
+
     pub fn new() -> Self {
-        Self {
-            shader_id: Id::new(),
-            cached_size: None,
-            cached_buffer: None,
+        Self::default()
+    }
+
+    /// Reset pacing state (called when resuming from pause or toggling animation).
+    pub fn reset(&mut self) {
+        self.last_tick = None;
+        self.next_due = None;
+    }
+
+    /// Check whether a live wallpaper frame should advance at presentation timestamp `now`.
+    /// Returns `Some(dt)` when due, or `None` when the frame should be skipped to stay `<= 30 fps`.
+    pub fn try_advance(&mut self, now: Duration, refresh_mhz: u32) -> Option<Duration> {
+        let interval = wallpaper_frame_interval(refresh_mhz);
+        match (self.last_tick, self.next_due) {
+            (None, _) => {
+                self.last_tick = Some(now);
+                self.next_due = Some(now + interval);
+                Some(Duration::ZERO)
+            }
+            (Some(last), Some(due)) => {
+                if now + Self::VBLANK_JITTER_TOLERANCE < due {
+                    return None;
+                }
+                let dt = now.saturating_sub(last);
+                self.last_tick = Some(now);
+                self.next_due = Some(if now >= due {
+                    now + interval
+                } else {
+                    due + interval
+                });
+                Some(dt)
+            }
+            (Some(last), None) => {
+                let dt = now.saturating_sub(last);
+                self.last_tick = Some(now);
+                self.next_due = Some(now + interval);
+                Some(dt)
+            }
         }
     }
 
-    pub fn shader_id(&self) -> Id {
-        self.shader_id.clone()
+    /// Remaining duration from `now` until the next live wallpaper tick is due.
+    pub fn delay_until_next(&self, now: Duration, refresh_mhz: u32) -> Duration {
+        let interval = wallpaper_frame_interval(refresh_mhz);
+        match self.next_due {
+            Some(due) if due > now => due.saturating_sub(now),
+            _ => interval,
+        }
+    }
+}
+
+/// Decoded static wallpaper RGBA8 image ready for GPU upload or Pixman CPU scaling.
+#[derive(Debug)]
+pub struct DecodedWallpaperImage {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
+/// Completion message sent from the background decode thread to the compositor event loop.
+#[derive(Debug)]
+pub struct WallpaperDecodeMessage {
+    pub generation: u64,
+    pub path: String,
+    pub result: Result<Arc<DecodedWallpaperImage>, String>,
+}
+
+#[derive(Debug, Clone)]
+struct GlesWallpaperImage {
+    context_id: ContextId<GlesTexture>,
+    sharp: GlesTexture,
+    blurred: Option<GlesTexture>,
+    size: Size<i32, BufferCoord>,
+}
+
+#[derive(Debug, Clone)]
+enum WallpaperLayer {
+    Live {
+        kind: WallpaperKind,
+        dark: bool,
+    },
+    Image {
+        fit: WallpaperFit,
+        dark: bool,
+        generation: u64,
+        cpu: Arc<DecodedWallpaperImage>,
+        gles: Option<GlesWallpaperImage>,
+    },
+}
+
+#[derive(Debug, Clone)]
+struct OutputWallpaperIds {
+    prev_primary: Id,
+    prev_blur: Id,
+    curr_primary: Id,
+    curr_blur: Id,
+}
+
+impl OutputWallpaperIds {
+    fn new() -> Self {
+        Self {
+            prev_primary: Id::new(),
+            prev_blur: Id::new(),
+            curr_primary: Id::new(),
+            curr_blur: Id::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct PixmanCacheKey {
+    phys_size: (u32, u32),
+    layer_tag: PixmanLayerTag,
+    dark: bool,
+    locked: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum PixmanLayerTag {
+    Live(u8),
+    Image { generation: u64, fit: WallpaperFit },
+}
+
+#[derive(Debug)]
+struct PixmanCachedBg {
+    key: PixmanCacheKey,
+    buffer: MemoryRenderBuffer,
+}
+
+/// GPU texture render element for a static wallpaper image using `WALLPAPER_IMAGE_TEX_SHADER`.
+#[derive(Debug, Clone)]
+pub struct WallpaperImageElement {
+    texture: GlesTexture,
+    program: GlesTexProgram,
+    id: Id,
+    commit: CommitCounter,
+    area: Rectangle<i32, Logical>,
+    phys_size: Size<i32, Physical>,
+    fit: WallpaperFit,
+    bg_color: [f32; 3],
+    dim: f32,
+    alpha: f32,
+    opaque: bool,
+}
+
+impl WallpaperImageElement {
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        texture: GlesTexture,
+        program: GlesTexProgram,
+        id: Id,
+        commit: CommitCounter,
+        area: Rectangle<i32, Logical>,
+        phys_size: Size<i32, Physical>,
+        fit: WallpaperFit,
+        bg_color: [f32; 3],
+        dim: f32,
+        alpha: f32,
+        opaque: bool,
+    ) -> Self {
+        Self {
+            texture,
+            program,
+            id,
+            commit,
+            area,
+            phys_size,
+            fit,
+            bg_color,
+            dim,
+            alpha,
+            opaque,
+        }
+    }
+}
+
+impl Element for WallpaperImageElement {
+    fn id(&self) -> &Id {
+        &self.id
     }
 
-    /// Generate or reuse an 8x8 Bayer-dithered RGBA gradient buffer at `output_logical_size`
-    /// for Pixman software rendering (eliminates 8-bit gradient banding).
-    pub fn render_element_pixman<R>(
+    fn current_commit(&self) -> CommitCounter {
+        self.commit
+    }
+
+    fn src(&self) -> Rectangle<f64, BufferCoord> {
+        Rectangle::from_size(self.texture.size().to_f64())
+    }
+
+    fn geometry(&self, scale: Scale<f64>) -> Rectangle<i32, Physical> {
+        if self.phys_size.w > 0 && self.phys_size.h > 0 {
+            Rectangle::new(self.area.loc.to_physical_precise_round(scale), self.phys_size)
+        } else {
+            self.area.to_physical_precise_round(scale)
+        }
+    }
+
+    fn opaque_regions(&self, scale: Scale<f64>) -> OpaqueRegions<i32, Physical> {
+        if self.opaque && self.alpha >= 0.999 {
+            OpaqueRegions::from_slice(&[Rectangle::from_size(self.geometry(scale).size)])
+        } else {
+            OpaqueRegions::default()
+        }
+    }
+
+    fn alpha(&self) -> f32 {
+        self.alpha
+    }
+
+    fn kind(&self) -> Kind {
+        Kind::Unspecified
+    }
+}
+
+impl<R: WiliRenderer> RenderElement<R> for WallpaperImageElement {
+    fn draw(
+        &self,
+        frame: &mut R::Frame<'_, '_>,
+        src: Rectangle<f64, BufferCoord>,
+        dst: Rectangle<i32, Physical>,
+        damage: &[Rectangle<i32, Physical>],
+        opaque_regions: &[Rectangle<i32, Physical>],
+    ) -> Result<(), R::Error> {
+        let Some(gles_frame) = R::frame_as_gles_mut(frame) else {
+            return Ok(());
+        };
+        let tex_size = self.texture.size();
+        let fit_geo = compute_image_fit(
+            (tex_size.w.max(1) as u32, tex_size.h.max(1) as u32),
+            (dst.size.w.max(1) as u32, dst.size.h.max(1) as u32),
+            self.fit,
+        );
+        let uniforms = [
+            Uniform::new("u_uv_scale", fit_geo.uv_scale),
+            Uniform::new("u_uv_offset", fit_geo.uv_offset),
+            Uniform::new("u_bg_color", self.bg_color),
+            Uniform::new("u_dim", self.dim),
+        ];
+        gles_frame
+            .render_texture_from_to(
+                &self.texture,
+                src,
+                dst,
+                damage,
+                opaque_regions,
+                Transform::Normal,
+                self.alpha,
+                Some(&self.program),
+                &uniforms,
+            )
+            .map_err(R::map_gles_error)
+    }
+
+    #[inline]
+    fn underlying_storage(&self, _renderer: &mut R) -> Option<UnderlyingStorage<'_>> {
+        None
+    }
+}
+
+/// Manages live shader wallpapers, asynchronously decoded static image wallpapers,
+/// 400 ms crossfades, 300 ms lock/overview blur+dim transitions, 30 fps rate limiting,
+/// Pixman CPU caching, and offscreen texture rendering (for Overview thumbnails).
+#[derive(Debug)]
+pub struct WallpaperManager {
+    current: WallpaperLayer,
+    previous: Option<WallpaperLayer>,
+    crossfade: Option<Tween>,
+    lock_morph: f32,
+    lock_target: f32,
+    lock_tween: Option<Tween>,
+
+    desired_live: WallpaperKind,
+    desired_dark: bool,
+    desired_image_path: String,
+    desired_fit: WallpaperFit,
+    animate_wallpaper: bool,
+    animations_enabled: bool,
+
+    live_time: f32,
+    pacer: WallpaperFramePacer,
+    live_paused: bool,
+
+    decode_gen: u64,
+    decode_in_flight: Option<u64>,
+    decode_tx: Option<channel::Sender<WallpaperDecodeMessage>>,
+    max_output_size: (u32, u32),
+
+    output_ids: HashMap<String, OutputWallpaperIds>,
+    pixman_cache: HashMap<String, PixmanCachedBg>,
+    has_rendered_once: bool,
+}
+
+impl Default for WallpaperManager {
+    fn default() -> Self {
+        Self::new(&Appearance::default(), None)
+    }
+}
+
+impl WallpaperManager {
+    pub fn new(
+        appearance: &Appearance,
+        decode_tx: Option<channel::Sender<WallpaperDecodeMessage>>,
+    ) -> Self {
+        let live_kind = map_live_wallpaper(appearance.wallpaper);
+        let mut mgr = Self {
+            current: WallpaperLayer::Live {
+                kind: live_kind,
+                dark: appearance.dark,
+            },
+            previous: None,
+            crossfade: None,
+            lock_morph: 0.0,
+            lock_target: 0.0,
+            lock_tween: None,
+            desired_live: live_kind,
+            desired_dark: appearance.dark,
+            desired_image_path: String::new(),
+            desired_fit: appearance.wallpaper_fit,
+            animate_wallpaper: appearance.animate_wallpaper,
+            animations_enabled: appearance.animations,
+            live_time: WALLPAPER_STATIC_TIME_SECS,
+            pacer: WallpaperFramePacer::new(),
+            live_paused: false,
+            decode_gen: 0,
+            decode_in_flight: None,
+            decode_tx,
+            max_output_size: (1920, 1080),
+            output_ids: HashMap::new(),
+            pixman_cache: HashMap::new(),
+            has_rendered_once: false,
+        };
+        let trimmed = appearance.wallpaper_image.trim();
+        if !trimmed.is_empty() {
+            mgr.desired_image_path = trimmed.to_string();
+            mgr.spawn_image_decode(trimmed.to_string());
+        }
+        mgr
+    }
+
+    /// Update the maximum known physical output resolution (used for downscaling large images).
+    pub fn update_max_output_size(&mut self, size: (u32, u32)) {
+        let w = size.0.clamp(1, MAX_DECODE_WIDTH);
+        let h = size.1.clamp(1, MAX_DECODE_HEIGHT);
+        if w > self.max_output_size.0 || h > self.max_output_size.1 {
+            self.max_output_size = (self.max_output_size.0.max(w), self.max_output_size.1.max(h));
+        }
+    }
+
+    /// Apply updated `Appearance` settings live (from `wili.toml` hot-reload).
+    pub fn apply_appearance(&mut self, appearance: &Appearance, now: Duration) -> bool {
+        let new_live = map_live_wallpaper(appearance.wallpaper);
+        let new_dark = appearance.dark;
+        let new_path = appearance.wallpaper_image.trim().to_string();
+        let new_fit = appearance.wallpaper_fit;
+        let new_animate = appearance.animate_wallpaper;
+        let new_anims = appearance.animations;
+
+        let changed = new_live != self.desired_live
+            || new_dark != self.desired_dark
+            || new_path != self.desired_image_path
+            || new_fit != self.desired_fit
+            || new_animate != self.animate_wallpaper
+            || new_anims != self.animations_enabled;
+        if !changed {
+            return false;
+        }
+
+        self.animations_enabled = new_anims;
+        if !new_anims {
+            self.finish_transitions_immediately();
+        }
+
+        if new_animate != self.animate_wallpaper {
+            self.animate_wallpaper = new_animate;
+            self.pacer.reset();
+            if !new_animate {
+                self.live_time = WALLPAPER_STATIC_TIME_SECS;
+            }
+        }
+
+        let prev_path = self.desired_image_path.clone();
+        self.desired_live = new_live;
+        self.desired_dark = new_dark;
+        self.desired_image_path = new_path.clone();
+        self.desired_fit = new_fit;
+
+        if new_path.is_empty() {
+            // Cancel any in-flight image decode and transition to live shader.
+            self.decode_gen = self.decode_gen.wrapping_add(1);
+            self.decode_in_flight = None;
+            let target = WallpaperLayer::Live {
+                kind: new_live,
+                dark: new_dark,
+            };
+            let need_switch = match &self.current {
+                WallpaperLayer::Live { kind, dark } => *kind != new_live || *dark != new_dark,
+                WallpaperLayer::Image { .. } => true,
+            };
+            if need_switch {
+                self.transition_to(target, now);
+            }
+        } else if new_path != prev_path {
+            // Start async decode for the new static image; keep current wallpaper visible until ready.
+            self.spawn_image_decode(new_path);
+        } else if let WallpaperLayer::Image { fit, dark, .. } = &mut self.current {
+            // Same image path; update fit mode and letterbox theme immediately.
+            *fit = new_fit;
+            *dark = new_dark;
+        } else if self.decode_in_flight.is_none() {
+            // Previously fell back to live wallpaper because the image failed; update live fallback.
+            let target = WallpaperLayer::Live {
+                kind: new_live,
+                dark: new_dark,
+            };
+            self.transition_to(target, now);
+        }
+
+        true
+    }
+
+    /// Handle completion of a background static image decode.
+    pub fn on_image_decoded(&mut self, msg: WallpaperDecodeMessage, now: Duration) -> bool {
+        if msg.generation != self.decode_gen {
+            debug!(
+                gen = msg.generation,
+                current = self.decode_gen,
+                "Ignoring stale wallpaper decode result"
+            );
+            return false;
+        }
+        self.decode_in_flight = None;
+
+        match msg.result {
+            Ok(decoded) => {
+                info!(
+                    path = %msg.path,
+                    width = decoded.width,
+                    height = decoded.height,
+                    "Loaded static wallpaper image"
+                );
+                let next = WallpaperLayer::Image {
+                    fit: self.desired_fit,
+                    dark: self.desired_dark,
+                    generation: msg.generation,
+                    cpu: decoded,
+                    gles: None,
+                };
+                if self.has_rendered_once {
+                    self.transition_to(next, now);
+                } else {
+                    self.previous = None;
+                    self.crossfade = None;
+                    self.current = next;
+                }
+                true
+            }
+            Err(err) => {
+                warn!(path = %msg.path, %err, "Failed to load static wallpaper image, falling back to live wallpaper");
+                let fallback = WallpaperLayer::Live {
+                    kind: self.desired_live,
+                    dark: self.desired_dark,
+                };
+                let need_switch = match &self.current {
+                    WallpaperLayer::Live { kind, dark } => {
+                        *kind != self.desired_live || *dark != self.desired_dark
+                    }
+                    WallpaperLayer::Image { .. } => true,
+                };
+                if need_switch {
+                    self.transition_to(fallback, now);
+                }
+                true
+            }
+        }
+    }
+
+    /// Set whether lock screen or overview blur/dimming (`lock = 1.0`) is active.
+    pub fn set_lock_active(&mut self, active: bool, now: Duration) -> bool {
+        let target = if active { 1.0_f32 } else { 0.0_f32 };
+        if (self.lock_target - target).abs() < 1e-4 {
+            return false;
+        }
+        self.lock_target = target;
+        if self.animations_enabled && self.has_rendered_once {
+            self.lock_tween = Some(Tween::new(
+                now,
+                WALLPAPER_LOCK_TRANSITION_DURATION,
+                f64::from(self.lock_morph),
+                f64::from(target),
+                Easing::EaseInOutCubic,
+            ));
+        } else {
+            self.lock_morph = target;
+            self.lock_tween = None;
+        }
+        true
+    }
+
+    /// True while a 400 ms crossfade or 300 ms lock/overview transition is running (full refresh rate).
+    pub fn has_transition_animations(&self) -> bool {
+        self.crossfade.is_some() || self.lock_tween.is_some()
+    }
+
+    /// True if continuous live shader animation is enabled and a live shader is currently visible.
+    pub fn is_live_animating(&self) -> bool {
+        if !self.animate_wallpaper {
+            return false;
+        }
+        matches!(self.current, WallpaperLayer::Live { .. })
+            || matches!(self.previous, Some(WallpaperLayer::Live { .. }))
+    }
+
+    /// Current lock/overview transition progress in `0.0..=1.0`.
+    pub fn lock_morph(&self) -> f32 {
+        self.lock_morph
+    }
+
+    /// Remaining delay until the next 30 fps live wallpaper tick.
+    pub fn delay_until_next_live_frame(&self, now: Duration, refresh_mhz: u32) -> Duration {
+        self.pacer.delay_until_next(now, refresh_mhz)
+    }
+
+    /// Advance crossfade, lock morph, and (when unpaused & due) live wallpaper `time`.
+    /// Returns `true` if any wallpaper visual state changed.
+    pub fn advance(&mut self, now: Duration, refresh_mhz: u32, live_paused: bool) -> bool {
+        let mut progressed = false;
+
+        if let Some(tween) = self.crossfade.as_mut() {
+            if tween.advance(now) {
+                progressed = true;
+            }
+            if tween.is_finished() {
+                self.crossfade = None;
+                self.previous = None;
+                progressed = true;
+            }
+        }
+
+        if let Some(tween) = self.lock_tween.as_mut() {
+            if tween.advance(now) {
+                self.lock_morph = tween.value().clamp(0.0, 1.0) as f32;
+                progressed = true;
+            }
+            if tween.is_finished() {
+                self.lock_morph = self.lock_target;
+                self.lock_tween = None;
+                progressed = true;
+            }
+        }
+
+        if !self.is_live_animating() || live_paused {
+            if !self.live_paused {
+                self.live_paused = true;
+                self.pacer.reset();
+            }
+            return progressed;
+        }
+
+        if self.live_paused {
+            self.live_paused = false;
+            self.pacer.reset();
+        }
+
+        if let Some(dt) = self.pacer.try_advance(now, refresh_mhz) {
+            let dt_secs = dt.as_secs_f32().min(MAX_ANIM_DT_SECS);
+            if dt_secs > 0.0 {
+                self.live_time += dt_secs;
+                progressed = true;
+            }
+        }
+
+        progressed
+    }
+
+    /// Prepare GPU textures and two-pass Gaussian blur targets BEFORE the output framebuffer is
+    /// bound (required so offscreen FBO binds never disturb `WinitGraphicsBackend::bind()`).
+    pub fn prepare_render<R: WiliRenderer>(
         &mut self,
         renderer: &mut R,
+        shader_cache: &mut ShaderCache,
+        output_phys_size: Size<i32, Physical>,
+    ) {
+        self.update_max_output_size((
+            output_phys_size.w.max(1) as u32,
+            output_phys_size.h.max(1) as u32,
+        ));
+
+        let Some(gles) = renderer.as_gles_renderer_mut() else {
+            return;
+        };
+
+        let need_blur = self.lock_morph > 0.001 || self.lock_target > 0.001;
+        let blur_prog = shader_cache
+            .get_or_compile(gles)
+            .map(|s| s.gaussian_blur);
+
+        ensure_layer_gles(&mut self.current, gles, blur_prog.as_ref(), need_blur);
+        if let Some(prev) = self.previous.as_mut() {
+            ensure_layer_gles(prev, gles, blur_prog.as_ref(), need_blur);
+        }
+    }
+
+    /// Append background render elements (front-to-back: crossfade-in current over previous)
+    /// for `output_name` to `elements`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn push_output_elements<R>(
+        &mut self,
+        elements: &mut Vec<OutputRenderElements<R, WindowRenderElement<R>>>,
+        output_name: &str,
         output_logical_size: Size<i32, Logical>,
-    ) -> Result<MemoryRenderBufferRenderElement<R>, R::Error>
-    where
-        R: Renderer + ImportMem,
-        R::TextureId: Send + Clone + 'static,
+        output_phys_size: Size<i32, Physical>,
+        shader_cache: &mut ShaderCache,
+        renderer: &mut R,
+    ) where
+        R: WiliRenderer,
+        R::TextureId: Clone + Send + Texture + 'static,
     {
-        if self.cached_size != Some(output_logical_size) || self.cached_buffer.is_none() {
-            let w = output_logical_size.w.max(1) as usize;
-            let h = output_logical_size.h.max(1) as usize;
-            let pixels = generate_dithered_gradient_rgba(w, h);
-            let size = Size::from((w as i32, h as i32));
+        if output_logical_size.w <= 0 || output_logical_size.h <= 0 {
+            return;
+        }
+        self.has_rendered_once = true;
+
+        let is_gles = renderer.as_gles_renderer_mut().is_some();
+        if !is_gles {
+            self.push_pixman_element(
+                elements,
+                output_name,
+                output_logical_size,
+                output_phys_size,
+                renderer,
+            );
+            return;
+        }
+
+        let Some(gles_shaders) = renderer.gles_shaders(shader_cache) else {
+            return;
+        };
+
+        let ids = self
+            .output_ids
+            .entry(output_name.to_string())
+            .or_insert_with(OutputWallpaperIds::new)
+            .clone();
+
+        let area = Rectangle::from_size(output_logical_size);
+        let live_time = if self.animate_wallpaper {
+            self.live_time
+        } else {
+            WALLPAPER_STATIC_TIME_SECS
+        };
+        let lock_morph = self.lock_morph;
+
+        let crossfade_alpha = self
+            .crossfade
+            .map(|t| t.value().clamp(0.0, 1.0) as f32)
+            .unwrap_or(1.0);
+        let has_prev = self.previous.is_some() && crossfade_alpha < 0.999;
+
+        // Smithay renders elements front-to-back: push current (with alpha = crossfade_alpha)
+        // on top of previous (with alpha = 1.0).
+        push_gles_layer_elements(
+            elements,
+            &self.current,
+            &ids.curr_primary,
+            &ids.curr_blur,
+            area,
+            output_phys_size,
+            live_time,
+            lock_morph,
+            crossfade_alpha,
+            !has_prev,
+            &gles_shaders.wallpaper_image,
+            shader_cache,
+            renderer,
+        );
+
+        if has_prev {
+            if let Some(prev) = self.previous.as_ref() {
+                push_gles_layer_elements(
+                    elements,
+                    prev,
+                    &ids.prev_primary,
+                    &ids.prev_blur,
+                    area,
+                    output_phys_size,
+                    live_time,
+                    lock_morph,
+                    1.0,
+                    true,
+                    &gles_shaders.wallpaper_image,
+                    shader_cache,
+                    renderer,
+                );
+            }
+        }
+    }
+
+    /// Render the current wallpaper (live shader or static image, including crossfade and
+    /// optional lock/overview blur+dim) into an arbitrary offscreen `GlesTexture`.
+    ///
+    /// Used by workspace thumbnails in Overview (task 09). Must be called on the GLES thread
+    /// when no output framebuffer is currently bound.
+    pub fn render_to_texture(
+        &mut self,
+        renderer: &mut GlesRenderer,
+        shader_cache: &mut ShaderCache,
+        target: &mut GlesTexture,
+        target_size: Size<i32, Physical>,
+        lock_override: Option<f32>,
+    ) -> Result<(), GlesError> {
+        if target_size.w <= 0 || target_size.h <= 0 {
+            return Ok(());
+        }
+
+        let lock_val = lock_override.unwrap_or(self.lock_morph).clamp(0.0, 1.0);
+        let need_blur = lock_val > 0.001;
+        let gles_shaders = shader_cache.get_or_compile(renderer);
+        let blur_prog = gles_shaders.as_ref().map(|s| s.gaussian_blur.clone());
+
+        ensure_layer_gles(&mut self.current, renderer, blur_prog.as_ref(), need_blur);
+        if let Some(prev) = self.previous.as_mut() {
+            ensure_layer_gles(prev, renderer, blur_prog.as_ref(), need_blur);
+        }
+
+        let live_time = if self.animate_wallpaper {
+            self.live_time
+        } else {
+            WALLPAPER_STATIC_TIME_SECS
+        };
+        let crossfade_alpha = self
+            .crossfade
+            .map(|t| t.value().clamp(0.0, 1.0) as f32)
+            .unwrap_or(1.0);
+        let has_prev = self.previous.is_some() && crossfade_alpha < 0.999;
+
+        // Pre-compile live shader(s) before binding the target framebuffer.
+        let curr_live_prog = match &self.current {
+            WallpaperLayer::Live { kind, .. } => {
+                shader_cache.get_or_compile_wallpaper(renderer, *kind)
+            }
+            WallpaperLayer::Image { .. } => None,
+        };
+        let prev_live_prog = if has_prev {
+            match self.previous.as_ref() {
+                Some(WallpaperLayer::Live { kind, .. }) => {
+                    shader_cache.get_or_compile_wallpaper(renderer, *kind)
+                }
+                _ => None,
+            }
+        } else {
+            None
+        };
+        let img_prog = gles_shaders.map(|s| s.wallpaper_image);
+
+        let mut fb = renderer.bind(target)?;
+        let mut frame = renderer.render(&mut fb, target_size, Transform::Normal)?;
+
+        // Offscreen draw is painter's order (bottom-to-top): previous first, then current on top.
+        if has_prev {
+            if let Some(prev) = self.previous.as_ref() {
+                draw_layer_into_frame(
+                    &mut frame,
+                    prev,
+                    target_size,
+                    live_time,
+                    lock_val,
+                    1.0,
+                    prev_live_prog.as_ref(),
+                    img_prog.as_ref(),
+                )?;
+            }
+        }
+        draw_layer_into_frame(
+            &mut frame,
+            &self.current,
+            target_size,
+            live_time,
+            lock_val,
+            crossfade_alpha,
+            curr_live_prog.as_ref(),
+            img_prog.as_ref(),
+        )?;
+
+        let sync = frame.finish()?;
+        let _ = sync.wait();
+        Ok(())
+    }
+
+    /// Allocate a fresh `Abgr8888` `GlesTexture` of `target_size` and render the current
+    /// wallpaper into it.
+    pub fn render_to_new_texture(
+        &mut self,
+        renderer: &mut GlesRenderer,
+        shader_cache: &mut ShaderCache,
+        target_size: Size<i32, Physical>,
+        lock_override: Option<f32>,
+    ) -> Result<GlesTexture, GlesError> {
+        let mut tex: GlesTexture = renderer.create_buffer(
+            Fourcc::Abgr8888,
+            Size::from((target_size.w.max(1), target_size.h.max(1))),
+        )?;
+        self.render_to_texture(renderer, shader_cache, &mut tex, target_size, lock_override)?;
+        Ok(tex)
+    }
+
+    fn transition_to(&mut self, next: WallpaperLayer, now: Duration) {
+        if self.animations_enabled && self.has_rendered_once {
+            let old = std::mem::replace(&mut self.current, next);
+            self.previous = Some(old);
+            self.crossfade = Some(Tween::new(
+                now,
+                WALLPAPER_CROSSFADE_DURATION,
+                0.0,
+                1.0,
+                Easing::EaseInOutCubic,
+            ));
+        } else {
+            self.previous = None;
+            self.crossfade = None;
+            self.current = next;
+        }
+    }
+
+    fn finish_transitions_immediately(&mut self) {
+        self.crossfade = None;
+        self.previous = None;
+        self.lock_morph = self.lock_target;
+        self.lock_tween = None;
+    }
+
+    fn spawn_image_decode(&mut self, path: String) {
+        self.decode_gen = self.decode_gen.wrapping_add(1);
+        let generation = self.decode_gen;
+        self.decode_in_flight = Some(generation);
+        let target_output = self.max_output_size;
+
+        let Some(tx) = self.decode_tx.clone() else {
+            // Headless tests without an async channel decode synchronously if the file exists.
+            let result = decode_image_file(&path, target_output).map(Arc::new);
+            let _ = self.on_image_decoded(
+                WallpaperDecodeMessage {
+                    generation,
+                    path,
+                    result,
+                },
+                Duration::ZERO,
+            );
+            return;
+        };
+
+        let spawn_res = std::thread::Builder::new()
+            .name("wili-wp-decode".to_string())
+            .spawn(move || {
+                let result = decode_image_file(&path, target_output).map(Arc::new);
+                let _ = tx.send(WallpaperDecodeMessage {
+                    generation,
+                    path,
+                    result,
+                });
+            });
+        if let Err(err) = spawn_res {
+            warn!(%err, "Failed to spawn wallpaper image decode thread");
+            self.decode_in_flight = None;
+        }
+    }
+
+    fn push_pixman_element<R>(
+        &mut self,
+        elements: &mut Vec<OutputRenderElements<R, WindowRenderElement<R>>>,
+        output_name: &str,
+        output_logical_size: Size<i32, Logical>,
+        output_phys_size: Size<i32, Physical>,
+        renderer: &mut R,
+    ) where
+        R: WiliRenderer,
+        R::TextureId: Clone + Send + Texture + 'static,
+    {
+        // Pixman uses static single-render buffers (no animation).
+        let dst_w = output_phys_size.w.max(1) as u32;
+        let dst_h = output_phys_size.h.max(1) as u32;
+        let locked = self.lock_target > 0.5 || self.lock_morph > 0.5;
+
+        let (layer_tag, dark) = match &self.current {
+            WallpaperLayer::Live { kind, dark } => {
+                (PixmanLayerTag::Live(live_wallpaper_cache_key(*kind)), *dark)
+            }
+            WallpaperLayer::Image {
+                generation,
+                fit,
+                dark,
+                ..
+            } => (
+                PixmanLayerTag::Image {
+                    generation: *generation,
+                    fit: *fit,
+                },
+                *dark,
+            ),
+        };
+        let key = PixmanCacheKey {
+            phys_size: (dst_w, dst_h),
+            layer_tag,
+            dark,
+            locked,
+        };
+
+        let needs_rebuild = self
+            .pixman_cache
+            .get(output_name)
+            .is_none_or(|c| c.key != key);
+
+        if needs_rebuild {
+            let (buf_w, buf_h, pixels) = match &self.current {
+                WallpaperLayer::Live { kind, dark } => {
+                    let src_w = (dst_w / 4).clamp(64, 960);
+                    let src_h = (dst_h / 4).clamp(48, 540);
+                    let params = WallpaperParams {
+                        time: WALLPAPER_STATIC_TIME_SECS,
+                        phase: 0.0,
+                        lock: if locked { 1.0 } else { 0.0 },
+                        burst: 0.0,
+                        energy: 0.85,
+                        dark: *dark,
+                    };
+                    wili_wallpaper::render_cpu(*kind, (src_w, src_h), (dst_w, dst_h), &params)
+                }
+                WallpaperLayer::Image {
+                    cpu, fit, dark, ..
+                } => {
+                    let rgba = render_static_image_cpu(cpu, (dst_w, dst_h), *fit, *dark, locked);
+                    (dst_w, dst_h, rgba)
+                }
+            };
+            let size = Size::from((buf_w as i32, buf_h as i32));
             let buffer = MemoryRenderBuffer::from_slice(
                 &pixels,
                 Fourcc::Abgr8888,
@@ -79,51 +1273,576 @@ impl BackgroundGradient {
                 Transform::Normal,
                 Some(vec![Rectangle::from_size(size)]),
             );
-            self.cached_size = Some(output_logical_size);
-            self.cached_buffer = Some(buffer);
+            if self.pixman_cache.len() >= 8 && !self.pixman_cache.contains_key(output_name) {
+                self.pixman_cache.clear();
+            }
+            self.pixman_cache
+                .insert(output_name.to_string(), PixmanCachedBg { key, buffer });
         }
 
-        let buffer = self
-            .cached_buffer
-            .as_ref()
-            .expect("cached_buffer was just populated");
-
-        MemoryRenderBufferRenderElement::from_buffer(
-            renderer,
-            Point::from((0.0, 0.0)),
-            buffer,
-            Some(1.0),
-            None,
-            Some(output_logical_size),
-            Kind::Unspecified,
-        )
+        if let Some(cached) = self.pixman_cache.get(output_name) {
+            match MemoryRenderBufferRenderElement::from_buffer(
+                renderer,
+                Point::from((0.0, 0.0)),
+                &cached.buffer,
+                Some(1.0),
+                None,
+                Some(output_logical_size),
+                Kind::Unspecified,
+            ) {
+                Ok(elem) => elements.push(OutputRenderElements::Memory(elem)),
+                Err(err) => warn!("Failed to create Pixman wallpaper element: {err}"),
+            }
+        }
     }
 }
 
-fn generate_dithered_gradient_rgba(w: usize, h: usize) -> Vec<u8> {
-    let mut pixels = vec![0u8; w * h * 4];
-    let denom = (h.saturating_sub(1)).max(1) as f32;
+fn letterbox_rgb(dark: bool) -> [f32; 3] {
+    if dark {
+        [0x0B as f32 / 255.0, 0x12 as f32 / 255.0, 0x30 as f32 / 255.0]
+    } else {
+        [0.88, 0.90, 0.95]
+    }
+}
 
-    for y in 0..h {
-        let t = y as f32 / denom;
-        let rf = TOP_RGB.0 + (BOTTOM_RGB.0 - TOP_RGB.0) * t;
-        let gf = TOP_RGB.1 + (BOTTOM_RGB.1 - TOP_RGB.1) * t;
-        let bf = TOP_RGB.2 + (BOTTOM_RGB.2 - TOP_RGB.2) * t;
-        let bayer_row = &BAYER_8X8[y & 7];
-        let row_off = y * w * 4;
+fn lock_dim_factor(lock_morph: f32) -> f32 {
+    let m = wili_wallpaper::smootherstep(lock_morph.clamp(0.0, 1.0));
+    1.0 - LOCK_DIM_STRENGTH * m
+}
 
-        for x in 0..w {
-            // Ordered threshold in [-0.5, +0.5) to break 8-bit quantization steps cleanly.
-            let dither = (bayer_row[x & 7] as f32 + 0.5) / 64.0 - 0.5;
-            let idx = row_off + x * 4;
-            pixels[idx] = (rf + dither).round().clamp(0.0, 255.0) as u8;
-            pixels[idx + 1] = (gf + dither).round().clamp(0.0, 255.0) as u8;
-            pixels[idx + 2] = (bf + dither).round().clamp(0.0, 255.0) as u8;
-            pixels[idx + 3] = 0xFF;
+fn ensure_layer_gles(
+    layer: &mut WallpaperLayer,
+    renderer: &mut GlesRenderer,
+    blur_prog: Option<&GlesTexProgram>,
+    need_blur: bool,
+) {
+    let WallpaperLayer::Image { cpu, gles, .. } = layer else {
+        return;
+    };
+
+    let ctx_id = renderer.context_id();
+    let need_upload = gles
+        .as_ref()
+        .is_none_or(|g| g.context_id != ctx_id);
+
+    if need_upload {
+        let size = Size::from((cpu.width as i32, cpu.height as i32));
+        match renderer.import_memory(&cpu.rgba, Fourcc::Abgr8888, size, false) {
+            Ok(sharp) => {
+                *gles = Some(GlesWallpaperImage {
+                    context_id: ctx_id,
+                    sharp,
+                    blurred: None,
+                    size,
+                });
+            }
+            Err(err) => {
+                warn!("Failed to upload static wallpaper texture to GLES: {err}");
+                return;
+            }
         }
     }
 
-    pixels
+    if need_blur {
+        if let (Some(img), Some(blur_prog)) = (gles.as_mut(), blur_prog) {
+            if img.blurred.is_none() {
+                match build_blurred_texture(renderer, blur_prog, &img.sharp, img.size) {
+                    Ok(tex) => {
+                        img.blurred = Some(tex);
+                    }
+                    Err(err) => {
+                        warn!("Failed to generate blurred static wallpaper texture: {err}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Two-pass separable GPU Gaussian blur (horizontal pass into temp texture, vertical pass into output).
+fn build_blurred_texture(
+    renderer: &mut GlesRenderer,
+    blur_program: &GlesTexProgram,
+    sharp: &GlesTexture,
+    src_size: Size<i32, BufferCoord>,
+) -> Result<GlesTexture, GlesError> {
+    let blur_w = (src_size.w / 4).clamp(16, BLUR_MAX_WIDTH);
+    let blur_h = (src_size.h / 4).clamp(16, BLUR_MAX_HEIGHT);
+    let blur_buf_size = Size::<i32, BufferCoord>::from((blur_w, blur_h));
+    let blur_phys_size = Size::<i32, Physical>::from((blur_w, blur_h));
+
+    let mut temp: GlesTexture = renderer.create_buffer(Fourcc::Abgr8888, blur_buf_size)?;
+    let mut out: GlesTexture = renderer.create_buffer(Fourcc::Abgr8888, blur_buf_size)?;
+
+    let dst_rect = Rectangle::from_size(blur_phys_size);
+    let damage = [dst_rect];
+
+    // Pass 1: Horizontal Gaussian blur (sharp -> temp).
+    {
+        let mut fb = renderer.bind(&mut temp)?;
+        let mut frame = renderer.render(&mut fb, blur_phys_size, Transform::Normal)?;
+        frame.render_texture_from_to(
+            sharp,
+            Rectangle::from_size(src_size.to_f64()),
+            dst_rect,
+            &damage,
+            &[],
+            Transform::Normal,
+            1.0,
+            Some(blur_program),
+            &[Uniform::new("u_texel_dir", [1.5 / blur_w as f32, 0.0])],
+        )?;
+        let sync = frame.finish()?;
+        let _ = sync.wait();
+    }
+
+    // Pass 2: Vertical Gaussian blur (temp -> out).
+    {
+        let mut fb = renderer.bind(&mut out)?;
+        let mut frame = renderer.render(&mut fb, blur_phys_size, Transform::Normal)?;
+        frame.render_texture_from_to(
+            &temp,
+            Rectangle::from_size(blur_buf_size.to_f64()),
+            dst_rect,
+            &damage,
+            &[],
+            Transform::Normal,
+            1.0,
+            Some(blur_program),
+            &[Uniform::new("u_texel_dir", [0.0, 1.5 / blur_h as f32])],
+        )?;
+        let sync = frame.finish()?;
+        let _ = sync.wait();
+    }
+
+    Ok(out)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn push_gles_layer_elements<R>(
+    elements: &mut Vec<OutputRenderElements<R, WindowRenderElement<R>>>,
+    layer: &WallpaperLayer,
+    primary_id: &Id,
+    blur_id: &Id,
+    area: Rectangle<i32, Logical>,
+    phys_size: Size<i32, Physical>,
+    live_time: f32,
+    lock_morph: f32,
+    alpha: f32,
+    opaque: bool,
+    img_program: &GlesTexProgram,
+    shader_cache: &mut ShaderCache,
+    renderer: &mut R,
+) where
+    R: WiliRenderer,
+    R::TextureId: Clone + Send + Texture + 'static,
+{
+    if alpha <= 0.002 {
+        return;
+    }
+
+    match layer {
+        WallpaperLayer::Live { kind, dark } => {
+            let Some(gles) = renderer.as_gles_renderer_mut() else {
+                return;
+            };
+            let Some(program) = shader_cache.get_or_compile_wallpaper(gles, *kind) else {
+                return;
+            };
+            let params = WallpaperParams {
+                time: live_time,
+                phase: 0.0,
+                lock: lock_morph,
+                burst: 0.0,
+                energy: 0.85,
+                dark: *dark,
+            };
+            let values = params.uniform_values();
+            let uniforms: Vec<Uniform<'_>> = UNIFORMS
+                .iter()
+                .zip(values)
+                .map(|(n, v)| Uniform::new(*n, v))
+                .collect();
+
+            let state_hash = hash_u64s(&[
+                live_wallpaper_cache_key(*kind) as u64,
+                phys_size.w as u64,
+                phys_size.h as u64,
+                live_time.to_bits() as u64,
+                lock_morph.to_bits() as u64,
+                u64::from(*dark),
+                alpha.to_bits() as u64,
+            ]);
+            let commit = shader_cache.commit_for(primary_id, state_hash);
+            elements.push(OutputRenderElements::Shader(
+                WiliPixelShaderElement::new_with_phys_size(
+                    program,
+                    primary_id.clone(),
+                    commit,
+                    area,
+                    phys_size,
+                    opaque,
+                    alpha,
+                    uniforms,
+                ),
+            ));
+        }
+        WallpaperLayer::Image {
+            fit,
+            dark,
+            generation,
+            gles: Some(gles_img),
+            ..
+        } => {
+            let bg = letterbox_rgb(*dark);
+            let m = wili_wallpaper::smootherstep(lock_morph.clamp(0.0, 1.0));
+            let dim = lock_dim_factor(lock_morph);
+
+            if m >= 0.999 {
+                let tex = gles_img.blurred.as_ref().unwrap_or(&gles_img.sharp);
+                let state_hash = hash_u64s(&[
+                    *generation,
+                    *fit as u64,
+                    u64::from(*dark),
+                    phys_size.w as u64,
+                    phys_size.h as u64,
+                    dim.to_bits() as u64,
+                    alpha.to_bits() as u64,
+                    1,
+                ]);
+                let commit = shader_cache.commit_for(blur_id, state_hash);
+                elements.push(OutputRenderElements::WallpaperImage(
+                    WallpaperImageElement::new(
+                        tex.clone(),
+                        img_program.clone(),
+                        blur_id.clone(),
+                        commit,
+                        area,
+                        phys_size,
+                        *fit,
+                        bg,
+                        dim,
+                        alpha,
+                        opaque,
+                    ),
+                ));
+            } else {
+                // During 0 -> 1 lock morph, blend blurred texture smoothly over sharp texture.
+                if m > 0.002 {
+                    if let Some(blurred) = gles_img.blurred.as_ref() {
+                        let blur_alpha = (alpha * m).clamp(0.0, 1.0);
+                        let blur_hash = hash_u64s(&[
+                            *generation,
+                            *fit as u64,
+                            u64::from(*dark),
+                            phys_size.w as u64,
+                            phys_size.h as u64,
+                            dim.to_bits() as u64,
+                            blur_alpha.to_bits() as u64,
+                            2,
+                        ]);
+                        let blur_commit = shader_cache.commit_for(blur_id, blur_hash);
+                        elements.push(OutputRenderElements::WallpaperImage(
+                            WallpaperImageElement::new(
+                                blurred.clone(),
+                                img_program.clone(),
+                                blur_id.clone(),
+                                blur_commit,
+                                area,
+                                phys_size,
+                                *fit,
+                                bg,
+                                dim,
+                                blur_alpha,
+                                false,
+                            ),
+                        ));
+                    }
+                }
+
+                let sharp_hash = hash_u64s(&[
+                    *generation,
+                    *fit as u64,
+                    u64::from(*dark),
+                    phys_size.w as u64,
+                    phys_size.h as u64,
+                    dim.to_bits() as u64,
+                    alpha.to_bits() as u64,
+                    0,
+                ]);
+                let sharp_commit = shader_cache.commit_for(primary_id, sharp_hash);
+                elements.push(OutputRenderElements::WallpaperImage(
+                    WallpaperImageElement::new(
+                        gles_img.sharp.clone(),
+                        img_program.clone(),
+                        primary_id.clone(),
+                        sharp_commit,
+                        area,
+                        phys_size,
+                        *fit,
+                        bg,
+                        dim,
+                        alpha,
+                        opaque,
+                    ),
+                ));
+            }
+        }
+        WallpaperLayer::Image { gles: None, .. } => {}
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_layer_into_frame(
+    frame: &mut smithay::backend::renderer::gles::GlesFrame<'_, '_>,
+    layer: &WallpaperLayer,
+    target_size: Size<i32, Physical>,
+    live_time: f32,
+    lock_morph: f32,
+    alpha: f32,
+    live_prog: Option<&smithay::backend::renderer::gles::GlesPixelProgram>,
+    img_prog: Option<&GlesTexProgram>,
+) -> Result<(), GlesError> {
+    if alpha <= 0.002 {
+        return Ok(());
+    }
+    let dst_rect = Rectangle::from_size(target_size);
+    let damage = [dst_rect];
+
+    match layer {
+        WallpaperLayer::Live { dark, .. } => {
+            let Some(prog) = live_prog else {
+                return Ok(());
+            };
+            let params = WallpaperParams {
+                time: live_time,
+                phase: 0.0,
+                lock: lock_morph,
+                burst: 0.0,
+                energy: 0.85,
+                dark: *dark,
+            };
+            let values = params.uniform_values();
+            let uniforms: Vec<Uniform<'_>> = UNIFORMS
+                .iter()
+                .zip(values)
+                .map(|(n, v)| Uniform::new(*n, v))
+                .collect();
+            let buf_size = Size::<i32, BufferCoord>::from((target_size.w, target_size.h));
+            frame.render_pixel_shader_to(
+                prog,
+                Rectangle::from_size(buf_size.to_f64()),
+                dst_rect,
+                buf_size,
+                Some(&damage),
+                alpha,
+                &uniforms,
+            )
+        }
+        WallpaperLayer::Image {
+            fit,
+            dark,
+            gles: Some(gles_img),
+            ..
+        } => {
+            let Some(prog) = img_prog else {
+                return Ok(());
+            };
+            let bg = letterbox_rgb(*dark);
+            let m = wili_wallpaper::smootherstep(lock_morph.clamp(0.0, 1.0));
+            let dim = lock_dim_factor(lock_morph);
+
+            let draw_tex = |frame: &mut smithay::backend::renderer::gles::GlesFrame<'_, '_>,
+                            tex: &GlesTexture,
+                            tex_alpha: f32|
+             -> Result<(), GlesError> {
+                let ts = tex.size();
+                let fit_geo = compute_image_fit(
+                    (ts.w.max(1) as u32, ts.h.max(1) as u32),
+                    (target_size.w.max(1) as u32, target_size.h.max(1) as u32),
+                    *fit,
+                );
+                let uniforms = [
+                    Uniform::new("u_uv_scale", fit_geo.uv_scale),
+                    Uniform::new("u_uv_offset", fit_geo.uv_offset),
+                    Uniform::new("u_bg_color", bg),
+                    Uniform::new("u_dim", dim),
+                ];
+                frame.render_texture_from_to(
+                    tex,
+                    Rectangle::from_size(ts.to_f64()),
+                    dst_rect,
+                    &damage,
+                    &[],
+                    Transform::Normal,
+                    tex_alpha,
+                    Some(prog),
+                    &uniforms,
+                )
+            };
+
+            if m >= 0.999 {
+                let tex = gles_img.blurred.as_ref().unwrap_or(&gles_img.sharp);
+                draw_tex(frame, tex, alpha)?;
+            } else {
+                draw_tex(frame, &gles_img.sharp, alpha)?;
+                if m > 0.002 {
+                    if let Some(blurred) = gles_img.blurred.as_ref() {
+                        draw_tex(frame, blurred, (alpha * m).clamp(0.0, 1.0))?;
+                    }
+                }
+            }
+            Ok(())
+        }
+        WallpaperLayer::Image { gles: None, .. } => Ok(()),
+    }
+}
+
+/// Compile the uniform descriptors required by all `wili-wallpaper` GLSL shaders.
+pub(crate) fn wallpaper_uniform_names() -> Vec<UniformName<'static>> {
+    UNIFORMS
+        .iter()
+        .map(|name| UniformName::new(*name, UniformType::_1f))
+        .collect()
+}
+
+/// Decode a static wallpaper image on a worker thread, downscaling oversized images to
+/// match `output_size` (capped at 4K).
+fn decode_image_file(
+    path: &str,
+    output_size: (u32, u32),
+) -> Result<DecodedWallpaperImage, String> {
+    let reader = image::ImageReader::open(PathBuf::from(path))
+        .map_err(|e| format!("open failed: {e}"))?
+        .with_guessed_format()
+        .map_err(|e| format!("format probe failed: {e}"))?;
+    let mut img = reader.decode().map_err(|e| format!("decode failed: {e}"))?;
+
+    let (orig_w, orig_h) = (img.width(), img.height());
+    let (target_w, target_h) = choose_downscale_size((orig_w, orig_h), output_size);
+    if target_w != orig_w || target_h != orig_h {
+        img = img.resize_exact(target_w, target_h, image::imageops::FilterType::Triangle);
+    }
+
+    let rgba = img.into_rgba8();
+    let (width, height) = rgba.dimensions();
+    Ok(DecodedWallpaperImage {
+        width,
+        height,
+        rgba: rgba.into_raw(),
+    })
+}
+
+/// CPU static image scaling/fitting (with optional lock-screen blur and dimming) for Pixman.
+fn render_static_image_cpu(
+    img: &DecodedWallpaperImage,
+    out_size: (u32, u32),
+    fit: WallpaperFit,
+    dark: bool,
+    locked: bool,
+) -> Vec<u8> {
+    let ow = out_size.0.max(1) as usize;
+    let oh = out_size.1.max(1) as usize;
+    let iw = img.width.max(1) as usize;
+    let ih = img.height.max(1) as usize;
+
+    let bg = letterbox_rgb(dark);
+    let bg_r = (bg[0] * 255.0).round().clamp(0.0, 255.0) as u8;
+    let bg_g = (bg[1] * 255.0).round().clamp(0.0, 255.0) as u8;
+    let bg_b = (bg[2] * 255.0).round().clamp(0.0, 255.0) as u8;
+
+    let mut out = vec![0u8; ow * oh * 4];
+    for px in out.as_chunks_mut::<4>().0 {
+        px[0] = bg_r;
+        px[1] = bg_g;
+        px[2] = bg_b;
+        px[3] = 255;
+    }
+
+    let fit_geo = compute_image_fit((img.width, img.height), out_size, fit);
+    let dst_x0 = fit_geo.dst.loc.x.max(0) as usize;
+    let dst_y0 = fit_geo.dst.loc.y.max(0) as usize;
+    let dst_w = (fit_geo.dst.size.w.max(0) as usize).min(ow.saturating_sub(dst_x0));
+    let dst_h = (fit_geo.dst.size.h.max(0) as usize).min(oh.saturating_sub(dst_y0));
+
+    if dst_w > 0 && dst_h > 0 {
+        let sx_step = fit_geo.src.size.w / dst_w as f64;
+        let sy_step = fit_geo.src.size.h / dst_h as f64;
+        let max_sx = (iw - 1) as f64;
+        let max_sy = (ih - 1) as f64;
+
+        for dy in 0..dst_h {
+            let sy = (fit_geo.src.loc.y + (dy as f64 + 0.5) * sy_step - 0.5).clamp(0.0, max_sy);
+            let y0 = sy.floor() as usize;
+            let y1 = (y0 + 1).min(ih - 1);
+            let fy = ((sy - y0 as f64) * 256.0) as u32;
+            let ify = 256 - fy;
+
+            let row0 = &img.rgba[y0 * iw * 4..(y0 + 1) * iw * 4];
+            let row1 = &img.rgba[y1 * iw * 4..(y1 + 1) * iw * 4];
+            let out_row = &mut out[(dst_y0 + dy) * ow * 4..(dst_y0 + dy + 1) * ow * 4];
+
+            for dx in 0..dst_w {
+                let sx =
+                    (fit_geo.src.loc.x + (dx as f64 + 0.5) * sx_step - 0.5).clamp(0.0, max_sx);
+                let x0 = sx.floor() as usize;
+                let x1 = (x0 + 1).min(iw - 1);
+                let fx = ((sx - x0 as f64) * 256.0) as u32;
+                let ifx = 256 - fx;
+
+                let w00 = ifx * ify;
+                let w10 = fx * ify;
+                let w01 = ifx * fy;
+                let w11 = fx * fy;
+
+                let o0 = x0 * 4;
+                let o1 = x1 * 4;
+                let r = (row0[o0] as u32 * w00
+                    + row0[o1] as u32 * w10
+                    + row1[o0] as u32 * w01
+                    + row1[o1] as u32 * w11)
+                    >> 16;
+                let g = (row0[o0 + 1] as u32 * w00
+                    + row0[o1 + 1] as u32 * w10
+                    + row1[o0 + 1] as u32 * w01
+                    + row1[o1 + 1] as u32 * w11)
+                    >> 16;
+                let b = (row0[o0 + 2] as u32 * w00
+                    + row0[o1 + 2] as u32 * w10
+                    + row1[o0 + 2] as u32 * w01
+                    + row1[o1 + 2] as u32 * w11)
+                    >> 16;
+
+                let di = (dst_x0 + dx) * 4;
+                out_row[di] = r as u8;
+                out_row[di + 1] = g as u8;
+                out_row[di + 2] = b as u8;
+                out_row[di + 3] = 255;
+            }
+        }
+    }
+
+    if locked {
+        // Fast CPU lock-screen dimming for Pixman fallback.
+        let dim = ((1.0 - LOCK_DIM_STRENGTH) * 256.0) as u32;
+        for px in out.as_chunks_mut::<4>().0 {
+            px[0] = ((px[0] as u32 * dim) >> 8) as u8;
+            px[1] = ((px[1] as u32 * dim) >> 8) as u8;
+            px[2] = ((px[2] as u32 * dim) >> 8) as u8;
+            px[3] = 255;
+        }
+    }
+
+    out
+}
+
+fn hash_u64s(values: &[u64]) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for &v in values {
+        h ^= v;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h
 }
 
 #[cfg(test)]
@@ -131,19 +1850,177 @@ mod tests {
     use super::*;
 
     #[test]
-    fn dithered_gradient_spans_top_to_bottom_colors_smoothly() {
-        let rgba = generate_dithered_gradient_rgba(16, 128);
-        assert_eq!(rgba.len(), 16 * 128 * 4);
-        // Top row should be within 1 step of #0B1230.
-        assert!((rgba[0] as i32 - 0x0B).abs() <= 1);
-        assert!((rgba[1] as i32 - 0x12).abs() <= 1);
-        assert!((rgba[2] as i32 - 0x30).abs() <= 1);
-        assert_eq!(rgba[3], 0xFF);
+    fn image_fit_cover_crops_wider_and_taller_images_centered() {
+        // 4:3 image (1600x1200) on 16:9 output (1920x1080): fills width, crops top/bottom.
+        let wide_out = compute_image_fit((1600, 1200), (1920, 1080), WallpaperFit::Cover);
+        assert_eq!(wide_out.dst, Rectangle::from_size(Size::from((1920, 1080))));
+        assert!((wide_out.src.loc.x - 0.0).abs() < 1e-6);
+        assert!((wide_out.src.size.w - 1600.0).abs() < 1e-6);
+        assert!((wide_out.src.size.h - 900.0).abs() < 1e-6);
+        assert!((wide_out.src.loc.y - 150.0).abs() < 1e-6);
+        assert!((wide_out.uv_scale[0] - 1.0).abs() < 1e-5);
+        assert!((wide_out.uv_scale[1] - 0.75).abs() < 1e-5);
+        assert!((wide_out.uv_offset[1] - 0.125).abs() < 1e-5);
 
-        // Bottom row should be within 1 step of #111C44.
-        let last = (127 * 16) * 4;
-        assert!((rgba[last] as i32 - 0x11).abs() <= 1);
-        assert!((rgba[last + 1] as i32 - 0x1C).abs() <= 1);
-        assert!((rgba[last + 2] as i32 - 0x44).abs() <= 1);
+        // Ultra-wide 21:9 image (2520x1080) on 16:9 output (1920x1080): fills height, crops sides.
+        let wide_img = compute_image_fit((2520, 1080), (1920, 1080), WallpaperFit::Cover);
+        assert_eq!(wide_img.dst, Rectangle::from_size(Size::from((1920, 1080))));
+        assert!((wide_img.src.loc.x - 300.0).abs() < 1e-6);
+        assert!((wide_img.src.size.w - 1920.0).abs() < 1e-6);
+        assert!((wide_img.src.loc.y - 0.0).abs() < 1e-6);
+        assert!((wide_img.src.size.h - 1080.0).abs() < 1e-6);
+        assert!((wide_img.uv_scale[1] - 1.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn image_fit_contain_letterboxes_preserving_aspect_ratio() {
+        // 4:3 image (1600x1200) on 16:9 output (1920x1080): scales to 1440x1080 centered horizontally.
+        let fit = compute_image_fit((1600, 1200), (1920, 1080), WallpaperFit::Contain);
+        assert_eq!(fit.src, Rectangle::from_size(Size::from((1600.0, 1200.0))));
+        assert_eq!(
+            fit.dst,
+            Rectangle::new(Point::from((240, 0)), Size::from((1440, 1080)))
+        );
+        // Output left edge (v=0) maps to uv.x < 0 (letterbox), image left edge (240/1920=0.125) maps to 0.
+        let u_left_edge = (240.0_f32 / 1920.0) * fit.uv_scale[0] + fit.uv_offset[0];
+        let u_right_edge = (1680.0_f32 / 1920.0) * fit.uv_scale[0] + fit.uv_offset[0];
+        assert!(u_left_edge.abs() < 1e-5);
+        assert!((u_right_edge - 1.0).abs() < 1e-5);
+
+        // Portrait rotated output (1080x1920) with landscape 16:9 image (1920x1080).
+        let rot = compute_image_fit((1920, 1080), (1080, 1920), WallpaperFit::Contain);
+        assert_eq!(rot.dst.size.w, 1080);
+        assert_eq!(rot.dst.size.h, 608);
+        assert_eq!(rot.dst.loc.x, 0);
+        assert_eq!(rot.dst.loc.y, (1920 - 608) / 2);
+    }
+
+    #[test]
+    fn image_fit_center_handles_smaller_larger_and_mixed_images() {
+        // Smaller than output: centered with margins, no scaling.
+        let small = compute_image_fit((800, 600), (1920, 1080), WallpaperFit::Center);
+        assert_eq!(small.src, Rectangle::from_size(Size::from((800.0, 600.0))));
+        assert_eq!(
+            small.dst,
+            Rectangle::new(Point::from((560, 240)), Size::from((800, 600)))
+        );
+
+        // Larger than output: centered crop at 1:1 pixels.
+        let big = compute_image_fit((2560, 1440), (1920, 1080), WallpaperFit::Center);
+        assert_eq!(
+            big.src,
+            Rectangle::new(Point::from((320.0, 180.0)), Size::from((1920.0, 1080.0)))
+        );
+        assert_eq!(big.dst, Rectangle::from_size(Size::from((1920, 1080))));
+
+        // Wider but shorter than output: crops X, letterboxes Y.
+        let mixed = compute_image_fit((2400, 600), (1920, 1080), WallpaperFit::Center);
+        assert_eq!(
+            mixed.src,
+            Rectangle::new(Point::from((240.0, 0.0)), Size::from((1920.0, 600.0)))
+        );
+        assert_eq!(
+            mixed.dst,
+            Rectangle::new(Point::from((0, 240)), Size::from((1920, 600)))
+        );
+    }
+
+    #[test]
+    fn downscale_size_respects_output_resolution_4k_cap_and_never_upscales() {
+        // Small images are never upscaled.
+        assert_eq!(choose_downscale_size((800, 600), (1920, 1080)), (800, 600));
+        assert_eq!(choose_downscale_size((1920, 1080), (1920, 1080)), (1920, 1080));
+
+        // 8K image on 1080p output downscales directly to 1920x1080.
+        assert_eq!(choose_downscale_size((7680, 4320), (1920, 1080)), (1920, 1080));
+
+        // 4:3 large image on 1080p downscales so cover stays 1:1 sharp (1920x1440).
+        assert_eq!(choose_downscale_size((4000, 3000), (1920, 1080)), (1920, 1440));
+
+        // 8K image on 5K output is still capped at 4K (3840x2160).
+        assert_eq!(choose_downscale_size((7680, 4320), (5120, 2880)), (3840, 2160));
+
+        // Extremely wide panoramic image stays strictly within 4K bounds.
+        let (w, h) = choose_downscale_size((12000, 1000), (1920, 1080));
+        assert!(w <= MAX_DECODE_WIDTH && h <= MAX_DECODE_HEIGHT);
+        assert_eq!((w, h), (3840, 320));
+    }
+
+    #[test]
+    fn wallpaper_frame_pacer_caps_fps_at_30_across_refresh_rates() {
+        assert_eq!(vblanks_per_wallpaper_frame(60_000), 2);
+        assert_eq!(vblanks_per_wallpaper_frame(59_940), 2);
+        assert_eq!(vblanks_per_wallpaper_frame(75_000), 3);
+        assert_eq!(vblanks_per_wallpaper_frame(120_000), 4);
+        assert_eq!(vblanks_per_wallpaper_frame(144_000), 5);
+        assert_eq!(vblanks_per_wallpaper_frame(30_000), 1);
+
+        // Simulate 10 seconds at 60 Hz (600 vblanks): must produce <= 300 ticks (<= 30 fps).
+        let mut pacer_60 = WallpaperFramePacer::new();
+        let mut ticks_60 = 0u32;
+        for frame in 0..600u64 {
+            let now = Duration::from_nanos(frame * 16_666_667);
+            if pacer_60.try_advance(now, 60_000).is_some() {
+                ticks_60 += 1;
+            }
+        }
+        assert!(
+            (295..=300).contains(&ticks_60),
+            "expected ~300 ticks (30 fps) over 10s at 60Hz, got {ticks_60}"
+        );
+
+        // Simulate 10 seconds at 144 Hz (1440 vblanks): must produce <= 300 ticks (28.8 fps).
+        let mut pacer_144 = WallpaperFramePacer::new();
+        let mut ticks_144 = 0u32;
+        for frame in 0..1440u64 {
+            let now = Duration::from_nanos(frame * 6_944_444);
+            if pacer_144.try_advance(now, 144_000).is_some() {
+                ticks_144 += 1;
+            }
+        }
+        assert!(
+            (280..=300).contains(&ticks_144),
+            "expected ~288 ticks (<=30 fps) over 10s at 144Hz, got {ticks_144}"
+        );
+
+        // Simulate 10 seconds at 1000 Hz burst calls: still strictly <= 300 ticks.
+        let mut pacer_1k = WallpaperFramePacer::new();
+        let mut ticks_1k = 0u32;
+        for ms in 0..10_000u64 {
+            if pacer_1k.try_advance(Duration::from_millis(ms), 60_000).is_some() {
+                ticks_1k += 1;
+            }
+        }
+        assert!(
+            (295..=301).contains(&ticks_1k),
+            "expected <=30 fps under 1000Hz stress, got {ticks_1k}"
+        );
+    }
+
+    #[test]
+    fn wallpaper_manager_crossfade_and_lock_transition_settle_cleanly() {
+        let mut appearance = Appearance::default();
+        let mut mgr = WallpaperManager::new(&appearance, None);
+        mgr.has_rendered_once = true;
+        assert!(!mgr.has_transition_animations());
+        assert!(!mgr.is_live_animating());
+
+        // Switching live wallpaper starts a 400 ms crossfade.
+        appearance.wallpaper = LiveWallpaper::Prism;
+        assert!(mgr.apply_appearance(&appearance, Duration::from_millis(1000)));
+        assert!(mgr.has_transition_animations());
+        assert!(mgr.advance(Duration::from_millis(1200), 60_000, false));
+        assert!(mgr.has_transition_animations());
+        assert!(mgr.advance(Duration::from_millis(1400), 60_000, false));
+        assert!(!mgr.has_transition_animations());
+
+        // Entering lock/overview starts a 300 ms lock morph 0 -> 1.
+        assert!(mgr.set_lock_active(true, Duration::from_millis(2000)));
+        assert!(mgr.has_transition_animations());
+        assert!(mgr.advance(Duration::from_millis(2150), 60_000, false));
+        assert!(mgr.lock_morph() > 0.2 && mgr.lock_morph() < 0.8);
+        assert!(mgr.advance(Duration::from_millis(2300), 60_000, false));
+        assert!((mgr.lock_morph() - 1.0).abs() < 1e-6);
+        assert!(!mgr.has_transition_animations());
     }
 }

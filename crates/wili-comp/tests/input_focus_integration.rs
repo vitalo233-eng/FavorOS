@@ -8,11 +8,15 @@ use std::{
 };
 
 use smithay::{
-    backend::input::{
-        AbsolutePositionEvent, ButtonState, Device, DeviceCapability, Event, InputBackend, InputEvent,
-        PointerButtonEvent, PointerMotionAbsoluteEvent, UnusedEvent,
+    backend::{
+        input::{
+            AbsolutePositionEvent, ButtonState, Device, DeviceCapability, Event, InputBackend,
+            InputEvent, KeyState, KeyboardKeyEvent, PointerButtonEvent, PointerMotionAbsoluteEvent,
+            UnusedEvent,
+        },
+        renderer::pixman::PixmanRenderer,
     },
-    input::keyboard::LedState,
+    input::keyboard::{Keycode, LedState},
     output::{Mode as OutputMode, Output, PhysicalProperties, Subpixel},
     reexports::{
         calloop::EventLoop,
@@ -25,6 +29,7 @@ use smithay::{
 
 use wili_comp::{
     frame_stats::BackendKind,
+    render::{output_elements, OutputRenderElements},
     state::{Backend, ClientState, WiliState},
     wm::{SnapZone, WindowSnapState},
 };
@@ -33,6 +38,8 @@ const OUTPUT_NAME: &str = "headless-1";
 const OUTPUT_W: i32 = 1280;
 const OUTPUT_H: i32 = 800;
 const BTN_LEFT: u32 = 0x110;
+const BTN_RIGHT: u32 = 0x111;
+const KEY_LEFTMETA: u32 = 125;
 
 struct HeadlessBackend;
 
@@ -125,11 +132,38 @@ impl PointerButtonEvent<MockInputBackend> for MockButton {
     }
 }
 
+struct MockKey {
+    evdev_code: u32,
+    state: KeyState,
+    time_us: u64,
+}
+
+impl Event<MockInputBackend> for MockKey {
+    fn time(&self) -> u64 {
+        self.time_us
+    }
+    fn device(&self) -> MockDevice {
+        MockDevice
+    }
+}
+
+impl KeyboardKeyEvent<MockInputBackend> for MockKey {
+    fn key_code(&self) -> Keycode {
+        Keycode::new(self.evdev_code + 8)
+    }
+    fn state(&self) -> KeyState {
+        self.state
+    }
+    fn count(&self) -> u32 {
+        1
+    }
+}
+
 struct MockInputBackend;
 
 impl InputBackend for MockInputBackend {
     type Device = MockDevice;
-    type KeyboardKeyEvent = UnusedEvent;
+    type KeyboardKeyEvent = MockKey;
     type PointerAxisEvent = UnusedEvent;
     type PointerButtonEvent = MockButton;
     type PointerMotionEvent = UnusedEvent;
@@ -193,6 +227,7 @@ struct ClientEvents {
     keyboard_enters: Vec<(u32, u32)>,       // (serial, surface_id)
     keyboard_leaves: Vec<(u32, u32)>,       // (serial, surface_id)
     toplevel_configures: Vec<Vec<u32>>,     // xdg_toplevel.configure states arrays
+    toplevel_configure_sizes: Vec<(i32, i32)>, // xdg_toplevel.configure (width, height)
     xdg_surface_configures: Vec<u32>,       // xdg_surface.configure serials
 }
 
@@ -209,6 +244,7 @@ struct TestClient {
     pointer_id: u32,
     keyboard_id: u32,
     surface_id: u32,
+    viewport_obj_id: Option<u32>,
     xdg_surface_id: u32,
     xdg_toplevel_id: u32,
     globals: HashMap<String, (u32, u32)>,
@@ -249,6 +285,7 @@ impl TestClient {
             pointer_id: 0,
             keyboard_id: 0,
             surface_id: 0,
+            viewport_obj_id: None,
             xdg_surface_id: 0,
             xdg_toplevel_id: 0,
             globals: HashMap::new(),
@@ -332,7 +369,6 @@ impl TestClient {
             write_wl_msg(&mut self.sock, self.xdg_surface_id, 4, &[serial]);
         }
         let buf_id = self.alloc_id();
-        let viewport_id = self.alloc_id();
         // wp_single_pixel_buffer_manager_v1.create_u32_rgba_buffer -> opcode 1
         write_wl_msg(
             &mut self.sock,
@@ -340,13 +376,21 @@ impl TestClient {
             1,
             &[buf_id, 0x3333_3333, 0x5555_5555, 0x8888_8888, u32::MAX],
         );
-        // wp_viewporter.get_viewport -> opcode 1
-        write_wl_msg(
-            &mut self.sock,
-            self.viewporter_id,
-            1,
-            &[viewport_id, self.surface_id],
-        );
+        let viewport_id = match self.viewport_obj_id {
+            Some(id) => id,
+            None => {
+                let id = self.alloc_id();
+                // wp_viewporter.get_viewport -> opcode 1
+                write_wl_msg(
+                    &mut self.sock,
+                    self.viewporter_id,
+                    1,
+                    &[id, self.surface_id],
+                );
+                self.viewport_obj_id = Some(id);
+                id
+            }
+        };
         // wp_viewport.set_destination(width, height) -> opcode 2
         write_wl_msg(&mut self.sock, viewport_id, 2, &[width as u32, height as u32]);
         // wl_surface.attach(buf_id, 0, 0) -> opcode 1
@@ -383,6 +427,7 @@ impl TestClient {
         self.events.keyboard_enters.clear();
         self.events.keyboard_leaves.clear();
         self.events.toplevel_configures.clear();
+        self.events.toplevel_configure_sizes.clear();
     }
 
     fn roundtrip(
@@ -485,6 +530,8 @@ impl TestClient {
                 }
             } else if obj_id == self.xdg_toplevel_id && opcode == 0 && payload.len() >= 12 {
                 // configure(width: i32, height: i32, states: array)
+                let width = i32::from_ne_bytes(payload[0..4].try_into().unwrap());
+                let height = i32::from_ne_bytes(payload[4..8].try_into().unwrap());
                 let arr_bytes = u32::from_ne_bytes(payload[8..12].try_into().unwrap()) as usize;
                 let mut states = Vec::new();
                 if 12 + arr_bytes <= payload.len() {
@@ -494,6 +541,7 @@ impl TestClient {
                     }
                 }
                 self.events.toplevel_configures.push(states);
+                self.events.toplevel_configure_sizes.push((width, height));
             } else if obj_id == self.xdg_surface_id && opcode == 0 && payload.len() >= 4 {
                 let serial = u32::from_ne_bytes(payload[0..4].try_into().unwrap());
                 self.events.xdg_surface_configures.push(serial);
@@ -575,6 +623,28 @@ fn inject_pointer_button(
                     ButtonState::Pressed
                 } else {
                     ButtonState::Released
+                },
+                time_us: time_ms * 1000,
+            },
+        },
+        OUTPUT_NAME,
+    );
+}
+
+fn inject_key(
+    state: &mut WiliState<HeadlessBackend>,
+    evdev_code: u32,
+    pressed: bool,
+    time_ms: u64,
+) {
+    state.process_input_event_windowed::<MockInputBackend>(
+        InputEvent::Keyboard {
+            event: MockKey {
+                evdev_code,
+                state: if pressed {
+                    KeyState::Pressed
+                } else {
+                    KeyState::Released
                 },
                 time_us: time_ms * 1000,
             },
@@ -978,5 +1048,168 @@ fn scale_change_returns_floating_windows_inside_new_work_area() {
         "floating window Y ({}) must be clamped inside scaled work area {:?}",
         clamped.y,
         work_area
+    );
+}
+
+#[test]
+fn super_drag_moves_with_lmb_resizes_with_rmb_and_snap_preview_draws_below_dragged_window() {
+    let (mut event_loop, mut state, output) = setup_headless_compositor();
+
+    // Window A (background) and Window B (foreground, e.g. WezTerm with integrated buttons that
+    // never sends xdg_toplevel.move itself).
+    let mut client_a = TestClient::connect(&mut event_loop, &mut state);
+    client_a.create_toplevel_initial_commit(&mut event_loop, &mut state);
+    client_a.commit_buffer(500, 400, &mut event_loop, &mut state);
+
+    let mut client_b = TestClient::connect(&mut event_loop, &mut state);
+    client_b.create_toplevel_initial_commit(&mut event_loop, &mut state);
+    client_b.commit_buffer(500, 400, &mut event_loop, &mut state);
+    let id_b = state.wm.windows[1].id;
+    let initial_loc = state.wm.window_by_id(id_b).unwrap().location;
+
+    // 1. Hold Super + LMB anywhere inside window B (e.g. near tab bar / center) -> move grab.
+    let grab_x = (initial_loc.x + 210) as f64;
+    let grab_y = (initial_loc.y + 22) as f64;
+    client_b.clear_events();
+
+    inject_key(&mut state, KEY_LEFTMETA, true, 600);
+    assert!(
+        state
+            .seat
+            .get_keyboard()
+            .is_some_and(|kb| kb.modifier_state().logo),
+        "Super modifier must be active while KEY_LEFTMETA is held"
+    );
+
+    inject_pointer_motion(&mut state, grab_x, grab_y, 610);
+    inject_pointer_button(&mut state, BTN_LEFT, true, 620);
+    client_b.roundtrip(&mut event_loop, &mut state);
+
+    assert!(
+        state.pointer.is_grabbed(),
+        "Super+LMB anywhere inside window must start compositor move grab"
+    );
+    assert!(
+        client_b.events.pointer_buttons.is_empty(),
+        "Super+LMB must be intercepted by compositor without forwarding click to client"
+    );
+
+    // Drag by (+70, +45): window B must move accordingly without client involvement.
+    inject_pointer_motion(&mut state, grab_x + 70.0, grab_y + 45.0, 630);
+    assert_eq!(
+        state.wm.window_by_id(id_b).unwrap().location,
+        Point::from((initial_loc.x + 70, initial_loc.y + 45))
+    );
+
+    // Drag to left edge to trigger snap preview.
+    inject_pointer_motion(&mut state, 5.0, 300.0, 640);
+    assert_eq!(state.wm.snap_preview.zone, Some(SnapZone::Left));
+    assert_eq!(state.wm.snap_preview.window_id, Some(id_b));
+
+    // Verify snap preview is rendered UNDER dragged window B and ABOVE background window A.
+    let mut pixman = PixmanRenderer::new().expect("create PixmanRenderer");
+    let (elements, _clear) = output_elements(
+        &output,
+        &state.space,
+        &state.wm,
+        &state.session_lock,
+        &state.builtin_shell,
+        None,
+        std::iter::empty(),
+        &mut state.background,
+        &mut state.shader_cache,
+        &mut pixman,
+        false,
+    );
+    let surface_indices: Vec<usize> = elements
+        .iter()
+        .enumerate()
+        .filter_map(|(i, el)| matches!(el, OutputRenderElements::RoundedSurface(_)).then_some(i))
+        .collect();
+    let preview_idx = elements
+        .iter()
+        .position(|el| matches!(el, OutputRenderElements::Solid(_)))
+        .expect("snap preview Solid element must be present while dragging near snap edge");
+    assert!(
+        surface_indices.len() >= 2,
+        "expected render elements for both dragged window B and background window A"
+    );
+    let dragged_win_idx = surface_indices[0];
+    let other_win_idx = *surface_indices.last().unwrap();
+    assert!(
+        dragged_win_idx < preview_idx && preview_idx < other_win_idx,
+        "snap preview (idx={preview_idx}) must draw UNDER dragged window (idx={dragged_win_idx}) and ABOVE other windows (idx={other_win_idx})"
+    );
+
+    // Release LMB -> snaps to Left, ends move grab.
+    inject_pointer_button(&mut state, BTN_LEFT, false, 650);
+    client_b.roundtrip(&mut event_loop, &mut state);
+    assert!(!state.pointer.is_grabbed());
+    assert_eq!(
+        state.wm.window_by_id(id_b).unwrap().snap_state,
+        WindowSnapState::Snapped(SnapZone::Left)
+    );
+
+    // Restore window B to floating so its geometry is 500x400 again, then test Super + RMB resize.
+    state.wm_restore_window(id_b).expect("restore window B");
+    client_b.commit_buffer(500, 400, &mut event_loop, &mut state);
+    let float_loc = state.wm.window_by_id(id_b).unwrap().location;
+    let resize_start_x = (float_loc.x + 380) as f64;
+    let resize_start_y = (float_loc.y + 300) as f64;
+    client_b.clear_events();
+
+    // 2. Super + RMB inside window B (bottom-right quadrant) -> resize grab.
+    inject_pointer_motion(&mut state, resize_start_x, resize_start_y, 700);
+    inject_pointer_button(&mut state, BTN_RIGHT, true, 710);
+    client_b.roundtrip(&mut event_loop, &mut state);
+
+    assert!(
+        state.pointer.is_grabbed(),
+        "Super+RMB anywhere inside window must start compositor resize grab"
+    );
+    assert!(
+        client_b.events.pointer_buttons.is_empty(),
+        "Super+RMB must be intercepted by compositor without forwarding right-click to client"
+    );
+
+    // Drag (+80, +60): client B must receive Resizing configure with enlarged size (580x460).
+    inject_pointer_motion(&mut state, resize_start_x + 80.0, resize_start_y + 60.0, 720);
+    client_b.roundtrip(&mut event_loop, &mut state);
+
+    assert!(
+        client_b
+            .events
+            .toplevel_configures
+            .last()
+            .is_some_and(|states| states.contains(&(xdg_toplevel::State::Resizing as u32))),
+        "Super+RMB drag must send xdg_toplevel.configure with State::Resizing"
+    );
+    assert_eq!(
+        client_b.events.toplevel_configure_sizes.last().copied(),
+        Some((580, 460)),
+        "Super+RMB drag by (+80, +60) in bottom-right quadrant must request 580x460"
+    );
+
+    // Release RMB and Super -> resize grab ends and Resizing state clears.
+    client_b.clear_events();
+    inject_pointer_button(&mut state, BTN_RIGHT, false, 730);
+    inject_key(&mut state, KEY_LEFTMETA, false, 740);
+    client_b.roundtrip(&mut event_loop, &mut state);
+
+    assert!(!state.pointer.is_grabbed());
+    assert!(
+        client_b
+            .events
+            .toplevel_configures
+            .last()
+            .is_some_and(|states| !states.contains(&(xdg_toplevel::State::Resizing as u32))),
+        "releasing Super+RMB must clear State::Resizing"
+    );
+    assert!(
+        !state
+            .seat
+            .get_keyboard()
+            .is_some_and(|kb| kb.modifier_state().logo),
+        "Super modifier must clear after releasing KEY_LEFTMETA"
     );
 }

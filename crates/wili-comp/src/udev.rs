@@ -87,7 +87,7 @@ use tracing::{debug, error, info, trace, warn};
 mod input_devices;
 
 use crate::{
-    background::BackgroundGradient,
+    background::{vblanks_per_wallpaper_frame, WallpaperManager},
     builtin_shell::BuiltinShell,
     display::{
         auto_scale_for_dpi, find_saved_output_config, format_make_model, match_mode, parse_edid,
@@ -164,6 +164,7 @@ struct UdevOutputId {
 enum RenderState {
     Idle,
     Scheduled,
+    WallpaperScheduled,
     WaitingForVBlank { dirty: bool },
 }
 
@@ -2081,6 +2082,7 @@ impl WiliState<UdevData> {
         }
 
         let mut to_render = Vec::new();
+        let mut timers_to_cancel = Vec::new();
         for (&node, backend) in self.backend_data.backends.iter_mut() {
             for (&crtc, surface) in backend.surfaces.iter_mut() {
                 if surface.global.is_none() {
@@ -2091,12 +2093,22 @@ impl WiliState<UdevData> {
                         surface.render_state = RenderState::Scheduled;
                         to_render.push((node, crtc));
                     }
+                    RenderState::WallpaperScheduled => {
+                        if let Some(tok) = surface.repaint_timer.take() {
+                            timers_to_cancel.push(tok);
+                        }
+                        surface.render_state = RenderState::Scheduled;
+                        to_render.push((node, crtc));
+                    }
                     RenderState::WaitingForVBlank { dirty } => {
                         *dirty = true;
                     }
                     RenderState::Scheduled => {}
                 }
             }
+        }
+        for tok in timers_to_cancel {
+            self.handle.remove(tok);
         }
 
         let now = self.clock.now();
@@ -2212,9 +2224,14 @@ impl WiliState<UdevData> {
         surface.last_presentation_time = Some(clock);
 
         let submit_result = surface.drm_output.frame_submitted();
-        let needs_next_frame = matches!(surface.render_state, RenderState::WaitingForVBlank { dirty: true })
-            || self.wm.has_active_animations()
-            || self.builtin_shell.has_active_animations();
+        let was_dirty = matches!(surface.render_state, RenderState::WaitingForVBlank { dirty: true });
+        let is_multigpu_copy = match &self.backend_data.render_backend {
+            RenderBackend::Gles { primary_gpu, .. } => surface
+                .render_node
+                .map(|rn| rn != *primary_gpu)
+                .unwrap_or(true),
+            RenderBackend::Pixman { .. } => false,
+        };
 
         let can_schedule = match submit_result {
             Ok(user_data) => {
@@ -2246,17 +2263,13 @@ impl WiliState<UdevData> {
             }
         };
 
-        if can_schedule && needs_next_frame {
+        let needs_high_rate = was_dirty || self.has_active_animations();
+        let needs_wallpaper = !self.backend_data.dpms_off
+            && self.needs_wallpaper_animation_for_output(&output);
+
+        if can_schedule && needs_high_rate {
             let next_frame_target = clock + frame_duration;
             let repaint_delay = Duration::from_secs_f64(frame_duration.as_secs_f64() * 0.6f64);
-
-            let is_multigpu_copy = match &self.backend_data.render_backend {
-                RenderBackend::Gles { primary_gpu, .. } => surface
-                    .render_node
-                    .map(|rn| rn != *primary_gpu)
-                    .unwrap_or(true),
-                RenderBackend::Pixman { .. } => false,
-            };
 
             let timer = if is_multigpu_copy {
                 trace!("Scheduling immediate repaint timer on {:?}", crtc);
@@ -2271,17 +2284,78 @@ impl WiliState<UdevData> {
                 TimeoutAction::Drop
             }) {
                 Ok(token) => {
-                    surface.repaint_timer = Some(token);
-                    surface.render_state = RenderState::Scheduled;
+                    if let Some(surface) = self
+                        .backend_data
+                        .backends
+                        .get_mut(&dev_id)
+                        .and_then(|b| b.surfaces.get_mut(&crtc))
+                    {
+                        surface.repaint_timer = Some(token);
+                        surface.render_state = RenderState::Scheduled;
+                    }
                 }
                 Err(err) => {
                     warn!("Failed to schedule repaint timer: {err}");
-                    surface.render_state = RenderState::Idle;
+                    if let Some(surface) = self
+                        .backend_data
+                        .backends
+                        .get_mut(&dev_id)
+                        .and_then(|b| b.surfaces.get_mut(&crtc))
+                    {
+                        surface.render_state = RenderState::Idle;
+                    }
+                }
+            }
+        } else if can_schedule && needs_wallpaper {
+            let refresh_mhz = output
+                .current_mode()
+                .map(|m| m.refresh.max(0) as u32)
+                .unwrap_or(60_000);
+            let vblanks = vblanks_per_wallpaper_frame(refresh_mhz);
+            let interval = frame_duration.saturating_mul(vblanks);
+            let next_frame_target = clock + interval;
+            let lead = Duration::from_secs_f64(frame_duration.as_secs_f64() * 0.4f64);
+            let repaint_delay = interval.saturating_sub(lead);
+
+            match self
+                .handle
+                .insert_source(Timer::from_duration(repaint_delay), move |_, _, data| {
+                    data.render_surface(dev_id, crtc, next_frame_target);
+                    TimeoutAction::Drop
+                }) {
+                Ok(token) => {
+                    if let Some(surface) = self
+                        .backend_data
+                        .backends
+                        .get_mut(&dev_id)
+                        .and_then(|b| b.surfaces.get_mut(&crtc))
+                    {
+                        surface.repaint_timer = Some(token);
+                        surface.render_state = RenderState::WallpaperScheduled;
+                    }
+                }
+                Err(err) => {
+                    warn!("Failed to schedule wallpaper repaint timer: {err}");
+                    if let Some(surface) = self
+                        .backend_data
+                        .backends
+                        .get_mut(&dev_id)
+                        .and_then(|b| b.surfaces.get_mut(&crtc))
+                    {
+                        surface.render_state = RenderState::Idle;
+                    }
                 }
             }
         } else {
             // Stay completely idle with zero active timers until the next event.
-            surface.render_state = RenderState::Idle;
+            if let Some(surface) = self
+                .backend_data
+                .backends
+                .get_mut(&dev_id)
+                .and_then(|b| b.surfaces.get_mut(&crtc))
+            {
+                surface.render_state = RenderState::Idle;
+            }
         }
     }
 
@@ -2312,7 +2386,7 @@ impl WiliState<UdevData> {
             return;
         };
 
-        self.advance_animations(frame_target.into());
+        self.advance_animations_for_output(frame_target.into(), &output);
         self.pre_repaint(&output, frame_target);
 
         let render_start = Instant::now();
@@ -2361,6 +2435,10 @@ impl WiliState<UdevData> {
         let active_app = self.shell_active_app_label();
         let (_, layout_short) = self.current_layout_info();
         let output_geo_for_shell = self.space.output_geometry(&output);
+        let output_phys_size = output
+            .current_mode()
+            .map(|mode| output.current_transform().transform_size(mode.size))
+            .unwrap_or_default();
         let mut shell_just_created = false;
 
         type SurfaceRenderOutput = (
@@ -2419,6 +2497,11 @@ impl WiliState<UdevData> {
                                     .builtin_shell
                                     .prepare_render(&params, &mut renderer);
                             }
+                            self.background.prepare_render(
+                                &mut renderer,
+                                &mut self.shader_cache,
+                                output_phys_size,
+                            );
                             render_drm_surface(
                                 drm_output,
                                 disable_direct_scanout,
@@ -2460,6 +2543,11 @@ impl WiliState<UdevData> {
                         };
                         shell_just_created = self.builtin_shell.prepare_render(&params, renderer);
                     }
+                    self.background.prepare_render(
+                        renderer,
+                        &mut self.shader_cache,
+                        output_phys_size,
+                    );
                     render_drm_surface(
                         drm_output,
                         true,
@@ -2506,6 +2594,8 @@ impl WiliState<UdevData> {
                     self.complete_screenshot_output(&output_name, &shot_results);
                 }
                 let still_animating = self.has_active_animations();
+                let needs_wallpaper = !self.backend_data.dpms_off
+                    && self.needs_wallpaper_animation_for_output(&output);
                 if has_rendered {
                     let elapsed = render_start.elapsed();
                     trace!(?elapsed, "Rendered surface");
@@ -2544,6 +2634,45 @@ impl WiliState<UdevData> {
                         }
                         Err(err) => {
                             warn!("Failed to schedule animation continuation timer: {err}");
+                            if let Some(surface) = self
+                                .backend_data
+                                .backends
+                                .get_mut(&node)
+                                .and_then(|b| b.surfaces.get_mut(&crtc))
+                            {
+                                surface.render_state = RenderState::Idle;
+                            }
+                        }
+                    }
+                } else if needs_wallpaper {
+                    let refresh_mhz = output
+                        .current_mode()
+                        .map(|m| m.refresh.max(0) as u32)
+                        .unwrap_or(60_000);
+                    let delay = self
+                        .background
+                        .delay_until_next_live_frame(self.clock.now().into(), refresh_mhz)
+                        .max(Duration::from_millis(1));
+                    let next_target = self.clock.now() + delay;
+                    match self
+                        .handle
+                        .insert_source(Timer::from_duration(delay), move |_, _, data| {
+                            data.render_surface(node, crtc, next_target);
+                            TimeoutAction::Drop
+                        }) {
+                        Ok(token) => {
+                            if let Some(surface) = self
+                                .backend_data
+                                .backends
+                                .get_mut(&node)
+                                .and_then(|b| b.surfaces.get_mut(&crtc))
+                            {
+                                surface.repaint_timer = Some(token);
+                                surface.render_state = RenderState::WallpaperScheduled;
+                            }
+                        }
+                        Err(err) => {
+                            warn!("Failed to schedule wallpaper continuation timer: {err}");
                             if let Some(surface) = self
                                 .backend_data
                                 .backends
@@ -2640,7 +2769,7 @@ fn render_drm_surface<R, A, F>(
     primary_output_name: Option<&str>,
     screencopy: &mut ScreencopyState,
     output: &Output,
-    background: &mut BackgroundGradient,
+    background: &mut WallpaperManager,
     shader_cache: &mut ShaderCache,
     pointer_location: Point<f64, Logical>,
     default_cursor_hotspot: Point<i32, Logical>,

@@ -49,6 +49,7 @@ use smithay::{
     output::Output,
     reexports::{
         calloop::{
+            channel,
             generic::Generic,
             timer::{TimeoutAction, Timer},
             Interest, LoopHandle, Mode, PostAction, RegistrationToken,
@@ -63,7 +64,7 @@ use smithay::{
             Client, Display, DisplayHandle, Resource,
         },
     },
-    utils::{Clock, Logical, Monotonic, Point, Rectangle, Time},
+    utils::{Clock, IsAlive, Logical, Monotonic, Point, Rectangle, Time},
     wayland::{
         commit_timing::{CommitTimerBarrierStateUserData, CommitTimingManagerState},
         compositor::{get_parent, with_states, CompositorClientState, CompositorHandler, CompositorState},
@@ -112,7 +113,7 @@ use smithay::{
 };
 
 use crate::{
-    background::BackgroundGradient,
+    background::{WallpaperDecodeMessage, WallpaperManager},
     builtin_shell::{BuiltinShell, BUILTIN_TOP_BAR_HEIGHT},
     decorations::HEADER_BAR_HEIGHT,
     display::{
@@ -158,7 +159,7 @@ pub struct WiliState<BackendData: Backend + 'static> {
     pub display_handle: DisplayHandle,
     pub running: Arc<AtomicBool>,
     pub handle: LoopHandle<'static, WiliState<BackendData>>,
-    pub background: BackgroundGradient,
+    pub background: WallpaperManager,
     pub shader_cache: ShaderCache,
     pub builtin_shell: BuiltinShell,
     pub wm: WmState,
@@ -681,13 +682,26 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
         let keyboard_shortcuts_inhibit_state = KeyboardShortcutsInhibitState::new::<Self>(&dh);
 
+        let (wp_tx, wp_rx) = channel::channel::<WallpaperDecodeMessage>();
+        let background = WallpaperManager::new(&wm.settings.appearance, Some(wp_tx));
+        if let Err(err) = handle.insert_source(wp_rx, |event, _, data| {
+            if let channel::Event::Msg(msg) = event {
+                let now: Duration = data.clock.now().into();
+                if data.background.on_image_decoded(msg, now) {
+                    data.mark_dirty();
+                }
+            }
+        }) {
+            warn!("Failed to register wallpaper decode channel: {err}");
+        }
+
         WiliState {
             backend_data,
             display_handle: dh,
             socket_name: bound_socket_name,
             running: Arc::new(AtomicBool::new(true)),
             handle,
-            background: BackgroundGradient::new(),
+            background,
             shader_cache: ShaderCache::default(),
             builtin_shell,
             wm,
@@ -755,14 +769,101 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
     }
 
+    #[inline]
+    pub fn is_gpu_backend(&self) -> bool {
+        !matches!(self.frame_stats.backend(), BackendKind::Pixman)
+    }
+
+    /// True while a maximized or fullscreen window completely covers `output`'s background
+    /// (excluding overview, session lock, and workspace slide transitions).
+    pub fn is_output_background_occluded(&self, output: &Output) -> bool {
+        if self.session_lock.is_locked()
+            || self.show_window_preview
+            || self.wm.workspaces.is_animating()
+        {
+            return false;
+        }
+        if output
+            .user_data()
+            .get::<crate::shell::FullscreenSurface>()
+            .and_then(|f| f.get())
+            .is_some()
+        {
+            return true;
+        }
+        let active_ws = self.wm.workspaces.active();
+        let output_geo = self.space.output_geometry(output);
+        self.wm.visible_windows_on_workspace(active_ws).any(|win| {
+            if win.minimized
+                || win.anim.is_some()
+                || win.snap_state != crate::wm::WindowSnapState::Maximized
+                || !win.window.alive()
+            {
+                return false;
+            }
+            if self.space.outputs_for_element(&win.window).contains(output) {
+                return true;
+            }
+            output_geo.is_some_and(|geo| geo.contains(win.location))
+        })
+    }
+
+    /// True if `output` should schedule 30 fps live wallpaper frames while otherwise idle.
+    pub fn needs_wallpaper_animation_for_output(&self, output: &Output) -> bool {
+        self.is_gpu_backend()
+            && !self.idle.is_screen_off()
+            && self.background.is_live_animating()
+            && !self.is_output_background_occluded(output)
+    }
+
+    /// True while any full-refresh-rate animation (WM, shell, or wallpaper crossfade/lock morph)
+    /// is actively running.
     pub fn has_active_animations(&self) -> bool {
-        self.wm.has_active_animations() || self.builtin_shell.has_active_animations()
+        self.wm.has_active_animations()
+            || self.builtin_shell.has_active_animations()
+            || self.background.has_transition_animations()
+    }
+
+    /// Sync the wallpaper lock/overview target (`1.0` when locked or in overview, `0.0` otherwise).
+    pub fn sync_wallpaper_lock_target(&mut self) {
+        let lock_active = self.session_lock.is_locked() || self.show_window_preview;
+        let now: Duration = self.clock.now().into();
+        if self.background.set_lock_active(lock_active, now) {
+            self.mark_dirty();
+        }
     }
 
     pub fn advance_animations(&mut self, now: Duration) -> bool {
+        let output = self.space.outputs().next().cloned();
+        match output {
+            Some(ref out) => self.advance_animations_for_output(now, out),
+            None => {
+                let lock_active = self.session_lock.is_locked() || self.show_window_preview;
+                self.background.set_lock_active(lock_active, now);
+                let wm = self.wm.advance_animations(now);
+                let shell = self.shell_tick_animations();
+                let bg = self
+                    .background
+                    .advance(now, 60_000, !self.is_gpu_backend() || self.idle.is_screen_off());
+                wm || shell || bg
+            }
+        }
+    }
+
+    pub fn advance_animations_for_output(&mut self, now: Duration, output: &Output) -> bool {
+        let lock_active = self.session_lock.is_locked() || self.show_window_preview;
+        self.background.set_lock_active(lock_active, now);
         let wm = self.wm.advance_animations(now);
         let shell = self.shell_tick_animations();
-        wm || shell
+        let refresh_mhz = output
+            .current_mode()
+            .map(|mode| mode.refresh.max(0) as u32)
+            .unwrap_or(60_000);
+        let live_paused = !self.is_gpu_backend()
+            || self.idle.is_screen_off()
+            || self.is_output_background_occluded(output);
+        let bg = self.background.advance(now, refresh_mhz, live_paused);
+        wm || shell || bg
     }
 
     /// Schedule a debounced (100 ms) one-shot config reload after an inotify event on `system/`.
@@ -810,6 +911,11 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
         if changes.display && self.display_state.trial.is_none() {
             self.apply_display_config_from_settings();
+        }
+        if changes.visual {
+            let appearance = self.wm.settings.appearance.clone();
+            let now: Duration = self.clock.now().into();
+            self.background.apply_appearance(&appearance, now);
         }
         if changes.shell || changes.visual {
             self.on_shell_settings_changed();

@@ -62,6 +62,11 @@ impl FrameStats {
         self.backend = backend;
     }
 
+    #[inline]
+    pub fn backend(&self) -> BackendKind {
+        self.backend
+    }
+
     /// Record a rendered frame. Returns `true` when the caller should arm the 10-second flush timer.
     pub fn record_frame(&mut self, render_time: Duration) -> bool {
         self.record_frame_at(Instant::now(), render_time)

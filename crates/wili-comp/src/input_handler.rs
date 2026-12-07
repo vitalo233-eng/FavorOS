@@ -13,7 +13,7 @@ use smithay::{
         renderer::DebugFlags,
         session::Session,
     },
-    desktop::{layer_map_for_output, WindowSurfaceType},
+    desktop::{layer_map_for_output, space::SpaceElement, WindowSurfaceType},
     input::{
         keyboard::{keysyms as xkb, FilterResult, Keysym, ModifiersState},
         pointer::{
@@ -80,6 +80,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
             KeyAction::TogglePreview => {
                 self.show_window_preview = !self.show_window_preview;
+                self.sync_wallpaper_lock_target();
                 self.mark_dirty();
             }
 
@@ -463,21 +464,54 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             return;
         }
 
-        if wl_pointer::ButtonState::Pressed == state && button == BTN_LEFT && !self.pointer.is_grabbed() {
+        if wl_pointer::ButtonState::Pressed == state && !self.pointer.is_grabbed() {
             let super_held = self
                 .seat
                 .get_keyboard()
                 .is_some_and(|kb| kb.modifier_state().logo);
 
-            // Super + Left-drag anywhere on a window moves it without forwarding the click.
-            if super_held && !self.top_layer_or_fullscreen_covers(pointer_loc) {
+            // Super + Left-drag anywhere on a window moves it; Super + Right-drag resizes it,
+            // without forwarding the button press to the client.
+            if super_held
+                && (button == BTN_LEFT || button == BTN_RIGHT)
+                && !self.top_layer_or_fullscreen_covers(pointer_loc)
+            {
                 if let Some((id, window)) = self.wm_window_under(pointer_loc) {
                     let _ = self.wm_focus_window(id);
                     let Ok(button_state) = state.try_into() else {
                         return;
                     };
                     let serial = SCOUNTER.next_serial();
-                    self.start_compositor_move_grab(window, button, serial, pointer_loc);
+                    if button == BTN_LEFT {
+                        self.start_compositor_move_grab(window, button, serial, pointer_loc);
+                    } else {
+                        let loc = self
+                            .space
+                            .element_location(&window)
+                            .or_else(|| self.wm.window_by_id(id).map(|w| w.location))
+                            .unwrap_or_default();
+                        let size = window.geometry().size;
+                        let rel_x = pointer_loc.x - loc.x as f64;
+                        let rel_y = pointer_loc.y - loc.y as f64;
+                        let mut edges = crate::shell::ResizeEdge::empty();
+                        if rel_x < size.w as f64 * 0.5 {
+                            edges |= crate::shell::ResizeEdge::LEFT;
+                        } else {
+                            edges |= crate::shell::ResizeEdge::RIGHT;
+                        }
+                        if rel_y < size.h as f64 * 0.5 {
+                            edges |= crate::shell::ResizeEdge::TOP;
+                        } else {
+                            edges |= crate::shell::ResizeEdge::BOTTOM;
+                        }
+                        self.start_compositor_resize_grab(
+                            window,
+                            edges,
+                            button,
+                            serial,
+                            pointer_loc,
+                        );
+                    }
                     let pointer = self.pointer.clone();
                     pointer.button(
                         self,
@@ -494,25 +528,27 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             }
 
             // 8 px edge/corner resize grab without forwarding the border click.
-            if let Some((window, id, edges)) = self.wm_resize_edge_under(pointer_loc) {
-                let _ = self.wm_focus_window(id);
-                let Ok(button_state) = state.try_into() else {
+            if button == BTN_LEFT {
+                if let Some((window, id, edges)) = self.wm_resize_edge_under(pointer_loc) {
+                    let _ = self.wm_focus_window(id);
+                    let Ok(button_state) = state.try_into() else {
+                        return;
+                    };
+                    let serial = SCOUNTER.next_serial();
+                    self.start_compositor_resize_grab(window, edges, button, serial, pointer_loc);
+                    let pointer = self.pointer.clone();
+                    pointer.button(
+                        self,
+                        &ButtonEvent {
+                            button,
+                            state: button_state,
+                            serial,
+                            time: evt.time_msec(),
+                        },
+                    );
+                    pointer.frame(self);
                     return;
-                };
-                let serial = SCOUNTER.next_serial();
-                self.start_compositor_resize_grab(window, edges, button, serial, pointer_loc);
-                let pointer = self.pointer.clone();
-                pointer.button(
-                    self,
-                    &ButtonEvent {
-                        button,
-                        state: button_state,
-                        serial,
-                        time: evt.time_msec(),
-                    },
-                );
-                pointer.frame(self);
-                return;
+                }
             }
         }
 

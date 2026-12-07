@@ -221,6 +221,7 @@ impl<BackendData: Backend + 'static> SessionLockHandler for WiliState<BackendDat
         }
 
         self.sync_idle_inhibitors();
+        self.sync_wallpaper_lock_target();
         self.mark_dirty();
     }
 
@@ -233,6 +234,7 @@ impl<BackendData: Backend + 'static> SessionLockHandler for WiliState<BackendDat
 
         self.wm_focus_top_on_active_workspace();
         self.sync_idle_inhibitors();
+        self.sync_wallpaper_lock_target();
         self.mark_dirty();
     }
 
