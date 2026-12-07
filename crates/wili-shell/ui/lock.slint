@@ -67,9 +67,9 @@ export component LockScreen inherits Rectangle {
                 height: 96px;
                 border-radius: 48px;
                 clip: true;
-                background: @linear-gradient(135deg, Theme.accent 0%, #6366F1 100%);
+                background: @linear-gradient(135deg, Theme.accent 0%, Theme.accent.darker(0.35) 100%);
                 border-width: 2px;
-                border-color: #FFFFFF60;
+                border-color: Theme.accent.brighter(0.35).transparentize(0.35);
                 if root.avatar.width > 0: Image { width: parent.width; height: parent.height; source: root.avatar; image-fit: cover; }
                 if root.avatar.width == 0: Image { source: Icons.user; width: 44px; height: 44px; colorize: #FFFFFF; }
             }
@@ -85,8 +85,8 @@ export component LockScreen inherits Rectangle {
                 border-radius: 22px;
                 opacity: root.lockout-seconds > 0 ? 0.5 : 1.0;
                 background: #FFFFFF26;
-                border-width: 1px;
-                border-color: (root.wrong || root.lockout-seconds > 0) ? Theme.danger : pw.has-focus ? #FFFFFFA0 : #FFFFFF40;
+                border-width: (root.wrong || root.lockout-seconds > 0 || pw.has-focus) ? 2px : 1px;
+                border-color: (root.wrong || root.lockout-seconds > 0) ? Theme.danger : pw.has-focus ? Theme.accent : #FFFFFF40;
                 animate border-color { duration: Theme.fast; }
                 HorizontalLayout {
                     padding-left: 18px;
@@ -117,8 +117,9 @@ export component LockScreen inherits Rectangle {
                         width: 32px;
                         height: 32px;
                         border-radius: 16px;
-                        background: (pw.text == "" || root.checking || root.lockout-seconds > 0) ? transparent : sta.has-hover ? Theme.accent : #FFFFFF40;
-                        Image { source: Icons.chevron-right; width: 18px; height: 18px; colorize: #FFFFFF; visible: !root.checking && root.lockout-seconds <= 0; }
+                        background: (pw.text == "" || root.checking || root.lockout-seconds > 0) ? transparent : sta.has-hover ? Theme.accent-hover : Theme.accent;
+                        animate background { duration: Theme.fast; }
+                        Image { source: Icons.chevron-right; width: 18px; height: 18px; colorize: (pw.text == "" || root.checking || root.lockout-seconds > 0) ? #FFFFFF80 : Theme.text-on-accent; visible: !root.checking && root.lockout-seconds <= 0; }
                         sta := TouchArea {
                             enabled: !root.checking && root.lockout-seconds <= 0;
                             clicked => { root.submit(pw.text); }
@@ -177,7 +178,8 @@ export component LockScreen inherits Rectangle {
             width: 28px;
             height: 28px;
             border-radius: 14px;
-            background: pta.has-hover ? #FFFFFF28 : transparent;
+            background: pta.has-hover ? Theme.accent.transparentize(0.25) : transparent;
+            animate background { duration: Theme.fast; }
             Image { source: Icons.power; width: 18px; height: 18px; colorize: #FFFFFF; }
             pta := TouchArea { clicked => { root.power-menu(); } }
         }
@@ -224,7 +226,17 @@ export component Banner inherits Glass {
     width: 380px;
     height: col.preferred-height;
     border-radius: 20px;
+    border-color: Theme.accent.transparentize(0.62);
     strength: 1.28;
+    // Left accent indicator bar tying banners into the active system accent colour.
+    Rectangle {
+        x: 6px;
+        y: 14px;
+        width: 3px;
+        height: max(0px, parent.height - 28px);
+        border-radius: 1.5px;
+        background: Theme.accent;
+    }
     TouchArea {
         clicked => { root.clicked(); }
         pointer-event(e) => {
@@ -235,6 +247,7 @@ export component Banner inherits Glass {
     }
     col := VerticalLayout {
         padding: 14px;
+        padding-left: 18px;
         spacing: 10px;
         HorizontalLayout {
             spacing: 12px;
@@ -255,8 +268,18 @@ export component Banner inherits Glass {
             for a[i] in root.actions: Rectangle {
                 height: 32px;
                 border-radius: 10px;
-                background: bta.has-hover ? Theme.surface-hover : Theme.surface-2;
-                Text { text: a; color: Theme.text; font-size: 12px; font-weight: 650; }
+                background: i == 0
+                    ? (bta.has-hover ? Theme.accent : Theme.accent-soft)
+                    : (bta.has-hover ? Theme.accent-soft : Theme.surface-2);
+                border-width: i == 0 ? 1px : 0px;
+                border-color: Theme.accent.transparentize(0.45);
+                animate background, border-color { duration: Theme.fast; }
+                Text {
+                    text: a;
+                    color: (i == 0 && bta.has-hover) ? Theme.text-on-accent : Theme.text;
+                    font-size: 12px;
+                    font-weight: 650;
+                }
                 bta := TouchArea { clicked => { root.action(i); } }
             }
         }

@@ -190,21 +190,27 @@ impl TopBarLayer {
         changed
     }
 
+    /// Applies dark mode, accent colour, and animation settings through the shared helper.
+    pub fn apply_theme(&mut self, theme: crate::ShellTheme) -> bool {
+        let changed = crate::apply_theme_to_global(&self.component.global::<Theme>(), theme);
+        if changed {
+            self.adapter.request_redraw_now();
+        }
+        changed
+    }
+
+    /// Current `Theme.accent` colour applied to this layer as `[r, g, b]`.
+    pub fn theme_accent_rgb(&self) -> [u8; 3] {
+        crate::theme_accent_rgb(&self.component.global::<Theme>())
+    }
+
     /// Applies theme, accent, animations, language, panel options, and clock from `Settings`.
     pub fn apply_settings(&mut self, settings: &Settings) {
         wili_ui::apply_language(&settings.locale.language);
-
-        let theme = self.component.global::<Theme>();
-        if theme.get_dark() != settings.appearance.dark {
-            theme.set_dark(settings.appearance.dark);
-        }
-        let accent = wili_ui::accent_color(settings.appearance.accent);
-        if theme.get_accent() != accent {
-            theme.set_accent(accent);
-        }
-        if theme.get_animations() != settings.appearance.animations {
-            theme.set_animations(settings.appearance.animations);
-        }
+        let _ = crate::apply_theme_to_global(
+            &self.component.global::<Theme>(),
+            crate::ShellTheme::from_settings(settings),
+        );
 
         let st = self.component.global::<ShellState>();
         if st.get_show_battery_percent() != settings.panel.show_battery_percent {

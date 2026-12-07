@@ -11,7 +11,7 @@ component WorkspaceDots inherits HorizontalLayout {
         width: i == ShellState.workspace ? 22px : 7px;
         height: 7px;
         border-radius: 3.5px;
-        background: i == ShellState.workspace ? Theme.text : Theme.text.transparentize(0.6);
+        background: i == ShellState.workspace ? Theme.accent : Theme.text.transparentize(0.55);
         animate width, background { duration: Theme.normal; easing: ease-out; }
         TouchArea { clicked => { root.switch(i); } }
     }

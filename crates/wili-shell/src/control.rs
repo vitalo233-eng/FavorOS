@@ -334,19 +334,26 @@ impl ControlCenterLayer {
         self.adapter.physical_size()
     }
 
+    /// Applies dark mode, accent colour, and animation settings through the shared helper.
+    pub fn apply_theme(&mut self, theme: crate::ShellTheme) -> bool {
+        let changed = crate::apply_theme_to_global(&self.component.global::<Theme>(), theme);
+        if changed && self.open {
+            self.adapter.request_redraw_now();
+        }
+        changed
+    }
+
+    /// Current `Theme.accent` colour applied to this layer as `[r, g, b]`.
+    pub fn theme_accent_rgb(&self) -> [u8; 3] {
+        crate::theme_accent_rgb(&self.component.global::<Theme>())
+    }
+
     pub fn apply_settings(&mut self, settings: &Settings) {
         wili_ui::apply_language(&settings.locale.language);
-        let theme = self.component.global::<Theme>();
-        if theme.get_dark() != settings.appearance.dark {
-            theme.set_dark(settings.appearance.dark);
-        }
-        let accent = wili_ui::accent_color(settings.appearance.accent);
-        if theme.get_accent() != accent {
-            theme.set_accent(accent);
-        }
-        if theme.get_animations() != settings.appearance.animations {
-            theme.set_animations(settings.appearance.animations);
-        }
+        let _ = crate::apply_theme_to_global(
+            &self.component.global::<Theme>(),
+            crate::ShellTheme::from_settings(settings),
+        );
         let st = self.component.global::<ShellState>();
         if st.get_show_battery_percent() != settings.panel.show_battery_percent {
             st.set_show_battery_percent(settings.panel.show_battery_percent);
@@ -682,19 +689,26 @@ impl CalendarLayer {
         (self.view_year, self.view_month)
     }
 
+    /// Applies dark mode, accent colour, and animation settings through the shared helper.
+    pub fn apply_theme(&mut self, theme: crate::ShellTheme) -> bool {
+        let changed = crate::apply_theme_to_global(&self.component.global::<Theme>(), theme);
+        if changed && self.open {
+            self.adapter.request_redraw_now();
+        }
+        changed
+    }
+
+    /// Current `Theme.accent` colour applied to this layer as `[r, g, b]`.
+    pub fn theme_accent_rgb(&self) -> [u8; 3] {
+        crate::theme_accent_rgb(&self.component.global::<Theme>())
+    }
+
     pub fn apply_settings(&mut self, settings: &Settings) {
         wili_ui::apply_language(&settings.locale.language);
-        let theme = self.component.global::<Theme>();
-        if theme.get_dark() != settings.appearance.dark {
-            theme.set_dark(settings.appearance.dark);
-        }
-        let accent = wili_ui::accent_color(settings.appearance.accent);
-        if theme.get_accent() != accent {
-            theme.set_accent(accent);
-        }
-        if theme.get_animations() != settings.appearance.animations {
-            theme.set_animations(settings.appearance.animations);
-        }
+        let _ = crate::apply_theme_to_global(
+            &self.component.global::<Theme>(),
+            crate::ShellTheme::from_settings(settings),
+        );
         self.lang = settings.locale.language.clone();
         self.timezone = settings.locale.timezone.clone();
         self.clock_24h = settings.panel.clock_24h;
@@ -1033,18 +1047,25 @@ impl OsdLayer {
         self.adapter.physical_size()
     }
 
+    /// Applies dark mode, accent colour, and animation settings through the shared helper.
+    pub fn apply_theme(&mut self, theme: crate::ShellTheme) -> bool {
+        let changed = crate::apply_theme_to_global(&self.component.global::<Theme>(), theme);
+        if changed && self.visible {
+            self.adapter.request_redraw_now();
+        }
+        changed
+    }
+
+    /// Current `Theme.accent` colour applied to this layer as `[r, g, b]`.
+    pub fn theme_accent_rgb(&self) -> [u8; 3] {
+        crate::theme_accent_rgb(&self.component.global::<Theme>())
+    }
+
     pub fn apply_settings(&mut self, settings: &Settings) {
-        let theme = self.component.global::<Theme>();
-        if theme.get_dark() != settings.appearance.dark {
-            theme.set_dark(settings.appearance.dark);
-        }
-        let accent = wili_ui::accent_color(settings.appearance.accent);
-        if theme.get_accent() != accent {
-            theme.set_accent(accent);
-        }
-        if theme.get_animations() != settings.appearance.animations {
-            theme.set_animations(settings.appearance.animations);
-        }
+        let _ = crate::apply_theme_to_global(
+            &self.component.global::<Theme>(),
+            crate::ShellTheme::from_settings(settings),
+        );
         self.dock_clearance = match settings.dock.position {
             wili_config::DockPosition::Bottom => (settings.dock.icon_size.clamp(32, 72) as f32) + 46.0,
             _ => 36.0,
@@ -1325,19 +1346,26 @@ impl BannerLayer {
         self.adapter.physical_size()
     }
 
+    /// Applies dark mode, accent colour, and animation settings through the shared helper.
+    pub fn apply_theme(&mut self, theme: crate::ShellTheme) -> bool {
+        let changed = crate::apply_theme_to_global(&self.component.global::<Theme>(), theme);
+        if changed && self.visible_count > 0 {
+            self.adapter.request_redraw_now();
+        }
+        changed
+    }
+
+    /// Current `Theme.accent` colour applied to this layer as `[r, g, b]`.
+    pub fn theme_accent_rgb(&self) -> [u8; 3] {
+        crate::theme_accent_rgb(&self.component.global::<Theme>())
+    }
+
     pub fn apply_settings(&mut self, settings: &Settings) {
         wili_ui::apply_language(&settings.locale.language);
-        let theme = self.component.global::<Theme>();
-        if theme.get_dark() != settings.appearance.dark {
-            theme.set_dark(settings.appearance.dark);
-        }
-        let accent = wili_ui::accent_color(settings.appearance.accent);
-        if theme.get_accent() != accent {
-            theme.set_accent(accent);
-        }
-        if theme.get_animations() != settings.appearance.animations {
-            theme.set_animations(settings.appearance.animations);
-        }
+        let _ = crate::apply_theme_to_global(
+            &self.component.global::<Theme>(),
+            crate::ShellTheme::from_settings(settings),
+        );
         self.clock_24h = settings.panel.clock_24h;
         if self.visible_count > 0 {
             self.adapter.request_redraw_now();

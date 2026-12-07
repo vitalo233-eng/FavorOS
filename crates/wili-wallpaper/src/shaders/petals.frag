@@ -1,5 +1,6 @@
 // Petals: curved translucent frosted-glass botanical blades fanning from the base with razor-sharp
-// 1.3 px glass rim highlights, delicate 1 px longitudinal veins, and pinpoint light motes.
+// 1.3 px glass rim highlights, delicate 1 px longitudinal veins, and pinpoint light motes,
+// tinted harmoniously by u_accent.
 // Lock: petals close smoothly inward into a serene glowing glass bud centered below the clock.
 // Unlock: the bud blooms open with a crisp inhale flare and crystalline specular glint along the veins.
 void main() {
@@ -10,7 +11,6 @@ void main() {
     float t = u_time * 0.045 + u_phase * 2.0;
     vec2 uv = (v_coords - 0.5) * (1.0 - 0.020 * ub) + 0.5;
 
-    // Pivot sits just below the bottom edge; slightly lower when closed into a bud.
     vec2 c = vec2(0.5 * aspect, mix(1.22, 1.30, m));
     vec2 p = vec2(uv.x * aspect, uv.y) - c;
     float r = length(p);
@@ -18,74 +18,92 @@ void main() {
 
     float lm = m * 0.90;
     float dark_mix = clamp(u_dark + lm * (1.0 - u_dark), 0.0, 1.0);
-    vec3 bg_top = mix(vec3(0.95, 0.92, 0.98), vec3(0.022, 0.016, 0.075), dark_mix);
-    vec3 bg_bot = mix(vec3(0.98, 0.94, 0.96), vec3(0.055, 0.028, 0.135), dark_mix);
+
+    vec3 a_d = accent_hi();
+    vec3 b_d = accent_pos();
+    vec3 e_d = accent_neg();
+
+    vec3 bg_top = mix(accent_light_bg(vec3(0.95, 0.93, 0.98), 0.72), accent_deep(vec3(0.020, 0.015, 0.068), 0.55), dark_mix);
+    vec3 bg_bot = mix(accent_light_bg(vec3(0.98, 0.94, 0.96), 0.68), accent_deep(vec3(0.050, 0.026, 0.125), 0.62), dark_mix);
     vec3 col = mix(bg_top, bg_bot, smoothstep(0.0, 1.0, uv.y));
 
-    if (dark_mix > 0.1) {
+    if (dark_mix > 0.1 && uv.y < 0.85) {
         float st = star_layer(uv, aspect, 46.0, 0.962, u_time, 4.8, px);
-        col += vec3(0.96, 0.88, 1.0) * st * 0.45 * dark_mix * smoothstep(0.85, 0.08, uv.y);
+        col += mix(vec3(0.94, 0.90, 1.0), a_d, 0.30) * st * 0.45 * dark_mix * smoothstep(0.85, 0.08, uv.y);
     }
 
-    // Angular fan spread narrows dramatically on lock (2.2 -> 0.48 rad = closed bud), flares slightly on unlock.
     float fan_spread = mix(2.25, 0.46, m) * (1.0 + 0.10 * ub);
     float max_reach = mix(1.78, 1.02, m) * (1.0 + 0.05 * ub);
 
-    for (int i = 0; i < 9; i++) {
-        float fi = float(i);
-        float k = fi / 8.0;
-        float sway = 0.05 * (1.0 - 0.72 * m) * sin(t * 2.8 + fi * 1.15);
-        float centre = -1.5708 + (k - 0.5) * fan_spread + sway;
-
-        // Curve straightens slightly as petals tuck into the bud.
-        float curve = mix(0.32, 0.12, m) * (k - 0.5 >= 0.0 ? 1.0 : -1.0);
-        float ang = a - centre - curve * (r - 0.55) + sin(t * 1.2) * 0.04 * (1.0 - m);
-        // Signed angular distance scaled by radius = true Euclidean distance in screen units!
-        float d_ang = abs(sin(ang * 0.5) * 2.0);
-        float half_w = mix(0.165 + 0.038 * sin(fi * 1.3), 0.115 + 0.02 * sin(fi * 1.3), m);
-        // Taper petal cleanly to a pointed crystalline lotus tip.
+    if (r > 0.21 && r < max_reach + 0.02) {
+        float r_eff = max(r, 0.25);
         float tip_t = clamp((r - 0.24) / max(max_reach - 0.24, 0.1), 0.0, 1.0);
-        float lobe = pow(max(sin(tip_t * 3.14159), 0.0), 0.72);
-        float profile_w = half_w * mix(0.42 + 0.65 * lobe, 0.02 + 1.02 * lobe, m);
-        float dist_edge = (d_ang - profile_w) * max(r, 0.25);
-
-        // Razor-sharp 1.3 px AA glass edge + crisp 1.5 px glass rim specular.
-        float aa = max(px * 1.3, 0.0009);
-        float blade = 1.0 - smoothstep(-aa, aa, dist_edge);
-        float rim_w = max(px * 1.5, 0.0011);
-        float rim = exp(-(dist_edge * dist_edge) / (rim_w * rim_w));
-
-        // Delicate 1.0 px central vein + side micro-ribs inside each glass petal.
-        float mid_d = d_ang * max(r, 0.25);
-        float vein_w = max(px * 1.0, 0.0008);
-        float vein = exp(-(mid_d * mid_d) / (vein_w * vein_w)) * blade * 0.55;
-        float rib_d = abs(d_ang - profile_w * 0.52) * max(r, 0.25);
-        float rib = exp(-(rib_d * rib_d) / (vein_w * vein_w)) * blade * 0.26;
-
+        float s_tip = max(sin(tip_t * 3.14159), 0.0);
+        float lobe = mix(s_tip, sqrt(s_tip), 0.56);
+        float prof_scale = mix(0.42 + 0.65 * lobe, 0.02 + 1.02 * lobe, m);
         float fade = smoothstep(0.22, 0.44, r) * (1.0 - smoothstep(max_reach - 0.02, max_reach + 0.01, r));
-        vec3 cd = mix(vec3(0.96, 0.28, 0.56), vec3(0.32, 0.48, 1.00), k);
-        vec3 cl = mix(vec3(1.00, 0.54, 0.66), vec3(0.48, 0.64, 1.00), k);
-        vec3 tint = mix(cl, cd, dark_mix);
 
-        float body_grad = 0.65 + 0.52 * (1.0 - tip_t);
-        float glass_alpha = blade * fade * mix(0.44, 0.38, m);
-        col = mix(col, tint * body_grad, glass_alpha);
-        if (dark_mix > 0.4) {
-            col += tint * blade * fade * 0.14 * (1.0 - 0.3 * m + 0.35 * ub);
-        }
+        float aa = max(px * 1.3, 0.0009);
+        float rim_w = max(px * 1.5, 0.0011);
+        float inv_rim2 = 1.0 / (rim_w * rim_w);
+        float vein_w = max(px * 1.0, 0.0008);
+        float inv_vein2 = 1.0 / (vein_w * vein_w);
 
-        // Specular glint travelling stem-to-tip during unlock bloom.
         float glint_r = mix(0.35, max_reach, clamp(u_burst * 1.25, 0.0, 1.0));
-        float unlock_glint = ub * exp(-pow((r - glint_r) / 0.14, 2.0)) * 0.55;
-        vec3 spec_col = mix(tint, vec3(1.0), 0.72);
-        col += spec_col * (rim * (0.34 + 0.32 * ub) + (vein + rib) * (0.28 + 0.36 * ub) + blade * unlock_glint * 0.18)
-             * fade * (1.0 - 0.28 * m);
+        float gr = (r - glint_r) * (1.0 / 0.14);
+        float unlock_glint = ub * fast_exp_neg(gr * gr) * 0.55;
+        float sway_base = 0.05 * (1.0 - 0.72 * m);
+        float global_ang = sin(t * 1.2) * 0.04 * (1.0 - m);
+        float body_grad = 0.65 + 0.52 * (1.0 - tip_t);
+        float glass_k = fade * mix(0.44, 0.38, m);
+        float dark_add = smoothstep(0.35, 0.65, dark_mix) * fade * 0.14 * (1.0 - 0.3 * m + 0.35 * ub);
+        float spec_fade = fade * (1.0 - 0.28 * m);
+        float rim_k = 0.34 + 0.32 * ub;
+        float vein_k = 0.28 + 0.36 * ub;
+        float curve_mag = mix(0.32, 0.12, m) * (r - 0.55);
+
+        vec3 p_a = mix(mix(vec3(1.0), mix(e_d, a_d, 0.35), 0.68), mix(e_d, a_d, 0.35), dark_mix);
+        vec3 p_b = mix(mix(vec3(1.0), b_d, 0.65), b_d, dark_mix);
+
+        // 9-petal fan with coarse angular cull outside each petal's 1.5 px rim.
+        for (int i = 0; i < 9; i++) {
+            float fi = float(i);
+            float k = fi * 0.125;
+            float sway = sway_base * sin(t * 2.8 + fi * 1.15);
+            float centre = -1.5708 + (k - 0.5) * fan_spread + sway;
+
+            float side_sign = k >= 0.5 ? 1.0 : -1.0;
+            float ang = a - centre - curve_mag * side_sign + global_ang;
+            float d_ang = abs(sin(ang * 0.5) * 2.0);
+            float half_w = mix(0.165 + 0.038 * sin(fi * 1.3), 0.115 + 0.02 * sin(fi * 1.3), m);
+            float profile_w = half_w * prof_scale;
+            float dist_edge = (d_ang - profile_w) * r_eff;
+            if (dist_edge > rim_w * 4.5) continue;
+
+            float blade = 1.0 - smoothstep(-aa, aa, dist_edge);
+            float rim = abs(dist_edge) < rim_w * 4.5 ? exp(-(dist_edge * dist_edge) * inv_rim2) : 0.0;
+            float veins = 0.0;
+            if (blade > 0.001) {
+                float mid_d = d_ang * r_eff;
+                float rib_d = abs(d_ang - profile_w * 0.52) * r_eff;
+                if (mid_d < vein_w * 4.0) veins += exp(-(mid_d * mid_d) * inv_vein2) * 0.55;
+                if (rib_d < vein_w * 4.0) veins += exp(-(rib_d * rib_d) * inv_vein2) * 0.26;
+                veins *= blade;
+            }
+
+            vec3 tint = mix(p_a, p_b, k);
+            col = mix(col, tint * body_grad, blade * glass_k);
+            col += tint * (blade * dark_add);
+
+            vec3 spec_col = mix(tint, vec3(1.0), 0.72);
+            col += spec_col * (rim * rim_k + veins * vein_k + blade * unlock_glint * 0.18) * spec_fade;
+        }
     }
 
     // Soft inner-lit bud heart glow at the bottom center when locked.
-    if (m > 0.05) {
+    if (m > 0.05 && uv.y > 0.45) {
         vec2 bp = vec2((uv.x - 0.5) * aspect, uv.y - 0.84);
-        col += vec3(0.76, 0.44, 0.94) * exp(-dot(bp, bp) * 9.0) * 0.20 * m;
+        col += mix(a_d, b_d, 0.4) * fast_exp_neg(dot(bp, bp) * 9.0) * 0.22 * m;
     }
 
     col = lock_readability(col, uv, aspect, m);

@@ -98,6 +98,7 @@ pub const BUILTIN_TOP_BAR_HEIGHT: i32 = TOP_BAR_HEIGHT as i32;
 
 const DESKTOP_RELOAD_DEBOUNCE: Duration = Duration::from_millis(100);
 const POPOVER_ANIM_DURATION: Duration = Duration::from_millis(180);
+const ACCENT_TRANSITION_DURATION: Duration = Duration::from_millis(200);
 const POPOVER_START_SCALE: f64 = 0.96;
 const OSD_DISPLAY_DURATION: Duration = Duration::from_millis(1500);
 const SYS_POLL_IDLE_INTERVAL: Duration = Duration::from_secs(6);
@@ -537,6 +538,13 @@ pub struct BuiltinShell {
     clipboard_mimes: Vec<String>,
     #[allow(clippy::type_complexity)]
     command_launcher: Option<Box<dyn FnMut(&[String])>>,
+    theme_dark: bool,
+    theme_animations: bool,
+    accent_initialized: bool,
+    accent_from: [u8; 3],
+    accent_to: [u8; 3],
+    accent_current: [u8; 3],
+    accent_tween: Option<Tween>,
 }
 
 impl std::fmt::Debug for BuiltinShell {
@@ -653,6 +661,13 @@ impl BuiltinShell {
             desktop_reload_timer: None,
             clipboard_mimes: Vec::new(),
             command_launcher: None,
+            theme_dark: true,
+            theme_animations: true,
+            accent_initialized: false,
+            accent_from: wili_shell::accent_rgb(wili_config::Accent::default()),
+            accent_to: wili_shell::accent_rgb(wili_config::Accent::default()),
+            accent_current: wili_shell::accent_rgb(wili_config::Accent::default()),
+            accent_tween: None,
         }
     }
 
@@ -913,6 +928,7 @@ impl BuiltinShell {
             || self.control_anim.is_some_and(|t| !t.is_finished())
             || self.calendar_anim.is_some_and(|t| !t.is_finished())
             || self.power_anim.is_some_and(|t| !t.is_finished())
+            || self.accent_tween.is_some_and(|t| !t.is_finished())
             || (self.locked
                 && self
                     .lock_screen
@@ -1016,6 +1032,128 @@ impl BuiltinShell {
                     .power_menu
                     .as_ref()
                     .is_some_and(PowerMenuLayer::needs_redraw))
+    }
+
+    /// Single shared method applying `ShellTheme` across every initialized built-in shell layer.
+    pub fn apply_theme_to_all_layers(&mut self, theme: wili_shell::ShellTheme) -> bool {
+        let mut changed = false;
+        if let Some(bar) = self.top_bar.as_mut() {
+            changed |= bar.apply_theme(theme);
+        }
+        if let Some(desk) = self.desktop.as_mut() {
+            changed |= desk.apply_theme(theme);
+        }
+        if let Some(dock) = self.dock.as_mut() {
+            changed |= dock.apply_theme(theme);
+        }
+        if let Some(menu) = self.context_menu.as_mut() {
+            changed |= menu.apply_theme(theme);
+        }
+        if let Some(ov) = self.overview.as_mut() {
+            changed |= ov.apply_theme(theme);
+        }
+        if let Some(sw) = self.switcher.as_mut() {
+            changed |= sw.apply_theme(theme);
+        }
+        if let Some(cc) = self.control_center.as_mut() {
+            changed |= cc.apply_theme(theme);
+        }
+        if let Some(cal) = self.calendar.as_mut() {
+            changed |= cal.apply_theme(theme);
+        }
+        if let Some(osd) = self.osd.as_mut() {
+            changed |= osd.apply_theme(theme);
+        }
+        if let Some(bn) = self.banner.as_mut() {
+            changed |= bn.apply_theme(theme);
+        }
+        if let Some(ls) = self.lock_screen.as_mut() {
+            changed |= ls.apply_theme(theme);
+        }
+        if let Some(pm) = self.power_menu.as_mut() {
+            changed |= pm.apply_theme(theme);
+        }
+        changed
+    }
+
+    /// Synchronises theme & accent across all shell layers from `settings`, starting a smooth
+    /// 200 ms RGB transition when `accent` changes live with animations enabled.
+    pub fn sync_theme_from_settings(
+        &mut self,
+        settings: &wili_config::Settings,
+        now: Duration,
+    ) -> bool {
+        let target = wili_shell::accent_rgb(settings.appearance.accent);
+        self.theme_dark = settings.appearance.dark;
+        self.theme_animations = settings.appearance.animations;
+
+        if !self.accent_initialized {
+            self.accent_initialized = true;
+            self.accent_from = target;
+            self.accent_to = target;
+            self.accent_current = target;
+            self.accent_tween = None;
+        } else if target != self.accent_to {
+            if settings.appearance.animations {
+                self.accent_from = self.accent_current;
+                self.accent_to = target;
+                self.accent_tween = Some(Tween::new(
+                    now,
+                    ACCENT_TRANSITION_DURATION,
+                    0.0,
+                    1.0,
+                    Easing::EaseInOutCubic,
+                ));
+            } else {
+                self.accent_from = target;
+                self.accent_to = target;
+                self.accent_current = target;
+                self.accent_tween = None;
+            }
+        } else if !settings.appearance.animations && self.accent_tween.is_some() {
+            self.accent_from = self.accent_to;
+            self.accent_current = self.accent_to;
+            self.accent_tween = None;
+        }
+
+        let spec = wili_shell::ShellTheme {
+            dark: self.theme_dark,
+            accent_rgb: self.accent_current,
+            animations: self.theme_animations,
+        };
+        self.apply_theme_to_all_layers(spec)
+    }
+
+    /// Advances the 200 ms accent colour tween at `now` and pushes the interpolated colour to
+    /// every shell layer through the single shared `apply_theme_to_all_layers` helper.
+    pub fn tick_accent_transition(&mut self, now: Duration) -> bool {
+        let Some(mut tween) = self.accent_tween else {
+            return false;
+        };
+        let mut progressed = tween.advance(now);
+        let finished = tween.is_finished();
+        if finished {
+            self.accent_current = self.accent_to;
+            self.accent_from = self.accent_to;
+            self.accent_tween = None;
+            progressed = true;
+        } else {
+            let k = tween.value().clamp(0.0, 1.0) as f32;
+            self.accent_current = wili_shell::lerp_rgb_u8(self.accent_from, self.accent_to, k);
+            self.accent_tween = Some(tween);
+        }
+        let spec = wili_shell::ShellTheme {
+            dark: self.theme_dark,
+            accent_rgb: self.accent_current,
+            animations: self.theme_animations,
+        };
+        progressed |= self.apply_theme_to_all_layers(spec);
+        progressed
+    }
+
+    /// Current interpolated shell accent RGB `[r, g, b]`.
+    pub fn current_accent_rgb(&self) -> [u8; 3] {
+        self.accent_current
     }
 
     /// Returns `true` if `output` hosts the built-in shell layers.
@@ -1188,6 +1326,9 @@ impl BuiltinShell {
                 layout_short,
                 renderer,
             );
+        }
+        if !self.accent_initialized {
+            self.sync_theme_from_settings(settings, now);
         }
 
         // 2. Lazily initialize Desktop (greeting + icons).
@@ -4608,6 +4749,8 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         if let Some(pm) = self.builtin_shell.power_menu.as_mut() {
             pm.apply_settings(&settings);
         }
+        // Apply theme & start smooth 200 ms accent interpolation across every layer in one place.
+        self.builtin_shell.sync_theme_from_settings(&settings, now);
 
         if let Some(primary) = self.primary_output() {
             self.wm_relayout_for_work_area_change(&primary);
@@ -4892,6 +5035,10 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     self.builtin_shell.power_anim = None;
                 }
             }
+        }
+
+        if self.builtin_shell.tick_accent_transition(now) {
+            progressed = true;
         }
 
         if self.builtin_shell.locked {
@@ -6350,5 +6497,77 @@ mod tests {
 
         settings.dock.visibility = DockVisibility::AutoHide;
         assert!(dock_exclusive_zone_spec(&settings).is_none());
+    }
+
+    #[test]
+    fn builtin_shell_accent_applies_to_all_layers_with_smooth_200ms_transition() {
+        let dir =
+            std::env::temp_dir().join(format!("wili-comp-shell-accent-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("create temp dir");
+
+        let mut settings = wili_config::Settings::default();
+        settings.appearance.accent = wili_config::Accent::Ocean;
+        settings.appearance.animations = true;
+
+        let mut shell = BuiltinShell::new_enabled();
+        let mut bar = TopBarLayer::new_software(1280, 1.0).expect("TopBar");
+        bar.apply_settings(&settings);
+        shell.top_bar = Some(bar);
+        shell.desktop = Some(DesktopLayer::new_software(1280, 800, 1.0, &dir, &settings).expect("Desktop"));
+        shell.dock = Some(DockLayer::new_software(1280, 800, 1.0, &dir, &settings).expect("Dock"));
+        shell.context_menu = Some(ContextMenuLayer::new_software(1.0, &settings).expect("ContextMenu"));
+        shell.overview = Some(OverviewLayer::new_software(1280, 800, 1.0, &dir, &settings).expect("Overview"));
+        shell.switcher = Some(WindowSwitcherLayer::new_software(1280, 800, 1.0, &settings).expect("Switcher"));
+        shell.control_center = Some(ControlCenterLayer::new_software(1280, 800, 1.0, &settings).expect("Control"));
+        shell.calendar = Some(CalendarLayer::new_software(1280, 800, 1.0, &dir, &settings).expect("Calendar"));
+        shell.osd = Some(OsdLayer::new_software(1280, 800, 1.0, &settings).expect("Osd"));
+        shell.banner = Some(BannerLayer::new_software(1280, 800, 1.0, &dir, &settings).expect("Banner"));
+        shell.lock_screen = Some(LockScreenLayer::new_software(1280, 800, 1.0, &dir, &settings).expect("Lock"));
+        shell.power_menu = Some(PowerMenuLayer::new_software(1280, 800, 1.0, &settings).expect("Power"));
+
+        let ocean = wili_shell::accent_rgb(wili_config::Accent::Ocean);
+        let amber = wili_shell::accent_rgb(wili_config::Accent::Amber);
+
+        // Initial sync snaps immediately to startup accent.
+        shell.sync_theme_from_settings(&settings, Duration::from_millis(1000));
+        assert!(!shell.has_active_animations());
+        assert_eq!(shell.current_accent_rgb(), ocean);
+        assert_eq!(shell.top_bar.as_ref().expect("tb").theme_accent_rgb(), ocean);
+        assert_eq!(shell.lock_screen.as_ref().expect("ls").theme_accent_rgb(), ocean);
+        assert_eq!(shell.banner.as_ref().expect("bn").theme_accent_rgb(), ocean);
+
+        // Live accent change starts a smooth 200 ms interpolation.
+        settings.appearance.accent = wili_config::Accent::Amber;
+        shell.sync_theme_from_settings(&settings, Duration::from_millis(2000));
+        assert!(shell.has_active_animations());
+
+        // Midpoint at 100 ms: colour is strictly between Ocean and Amber on every layer.
+        assert!(shell.tick_accent_transition(Duration::from_millis(2100)));
+        let mid = shell.current_accent_rgb();
+        assert_ne!(mid, ocean);
+        assert_ne!(mid, amber);
+        assert_eq!(shell.top_bar.as_ref().expect("tb").theme_accent_rgb(), mid);
+        assert_eq!(shell.desktop.as_ref().expect("dk").theme_accent_rgb(), mid);
+        assert_eq!(shell.dock.as_ref().expect("dc").theme_accent_rgb(), mid);
+        assert_eq!(shell.context_menu.as_ref().expect("cm").theme_accent_rgb(), mid);
+        assert_eq!(shell.overview.as_ref().expect("ov").theme_accent_rgb(), mid);
+        assert_eq!(shell.switcher.as_ref().expect("sw").theme_accent_rgb(), mid);
+        assert_eq!(shell.control_center.as_ref().expect("cc").theme_accent_rgb(), mid);
+        assert_eq!(shell.calendar.as_ref().expect("ca").theme_accent_rgb(), mid);
+        assert_eq!(shell.osd.as_ref().expect("os").theme_accent_rgb(), mid);
+        assert_eq!(shell.banner.as_ref().expect("bn").theme_accent_rgb(), mid);
+        assert_eq!(shell.lock_screen.as_ref().expect("ls").theme_accent_rgb(), mid);
+        assert_eq!(shell.power_menu.as_ref().expect("pw").theme_accent_rgb(), mid);
+
+        // End at 200 ms: settles cleanly on Amber across every layer.
+        assert!(shell.tick_accent_transition(Duration::from_millis(2200)));
+        assert!(!shell.has_active_animations());
+        assert_eq!(shell.current_accent_rgb(), amber);
+        assert_eq!(shell.top_bar.as_ref().expect("tb").theme_accent_rgb(), amber);
+        assert_eq!(shell.lock_screen.as_ref().expect("ls").theme_accent_rgb(), amber);
+        assert_eq!(shell.power_menu.as_ref().expect("pw").theme_accent_rgb(), amber);
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

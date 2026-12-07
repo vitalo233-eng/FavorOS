@@ -722,8 +722,13 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                     .current_mode()
                     .map(|mode| output.current_transform().transform_size(mode.size))
                     .unwrap_or_default();
-                self.background
-                    .prepare_render(renderer, &mut self.shader_cache, output_phys_size);
+                let output_name = output.name();
+                self.background.prepare_render(
+                    renderer,
+                    &mut self.shader_cache,
+                    &output_name,
+                    output_phys_size,
+                );
                 self.prepare_shell_render(output, renderer);
                 let primary_name = self.shell_primary_output_name();
                 let (elements, clear_color) = output_elements(

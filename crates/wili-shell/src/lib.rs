@@ -26,3 +26,214 @@ pub mod topbar;
 pub mod ui {
     slint::include_modules!();
 }
+
+/// Converts a `wili_config::Accent` preset into 8-bit sRGB `[r, g, b]`.
+pub fn accent_rgb(accent: wili_config::Accent) -> [u8; 3] {
+    let rgb = accent.rgb();
+    [
+        ((rgb >> 16) & 0xFF) as u8,
+        ((rgb >> 8) & 0xFF) as u8,
+        (rgb & 0xFF) as u8,
+    ]
+}
+
+/// Linearly interpolates two sRGB colours for smooth 200 ms accent transitions.
+pub fn lerp_rgb_u8(a: [u8; 3], b: [u8; 3], t: f32) -> [u8; 3] {
+    let k = t.clamp(0.0, 1.0);
+    let mix = |c0: u8, c1: u8| -> u8 {
+        (c0 as f32 + (c1 as f32 - c0 as f32) * k)
+            .round()
+            .clamp(0.0, 255.0) as u8
+    };
+    [mix(a[0], b[0]), mix(a[1], b[1]), mix(a[2], b[2])]
+}
+
+/// Shared theme parameters applied consistently across every Slint shell layer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShellTheme {
+    pub dark: bool,
+    pub accent_rgb: [u8; 3],
+    pub animations: bool,
+}
+
+impl ShellTheme {
+    /// Builds a `ShellTheme` from `wili_config::Settings`.
+    pub fn from_settings(settings: &wili_config::Settings) -> Self {
+        Self {
+            dark: settings.appearance.dark,
+            accent_rgb: accent_rgb(settings.appearance.accent),
+            animations: settings.appearance.animations,
+        }
+    }
+
+    /// Converts `accent_rgb` to a `slint::Color`.
+    pub fn accent_color(self) -> slint::Color {
+        slint::Color::from_rgb_u8(self.accent_rgb[0], self.accent_rgb[1], self.accent_rgb[2])
+    }
+}
+
+/// Single shared function that applies dark mode, accent colour, and animation preference
+/// to a shell layer's Slint `Theme` global. Returns `true` if any property changed.
+pub fn apply_theme_to_global(theme: &ui::Theme<'_>, spec: ShellTheme) -> bool {
+    let mut changed = false;
+    if theme.get_dark() != spec.dark {
+        theme.set_dark(spec.dark);
+        changed = true;
+    }
+    let accent = spec.accent_color();
+    if theme.get_accent() != accent {
+        theme.set_accent(accent);
+        changed = true;
+    }
+    if theme.get_animations() != spec.animations {
+        theme.set_animations(spec.animations);
+        changed = true;
+    }
+    changed
+}
+
+/// Extracts `[r, g, b]` from a shell layer's `Theme.accent`.
+pub fn theme_accent_rgb(theme: &ui::Theme<'_>) -> [u8; 3] {
+    let c = theme.get_accent();
+    [c.red(), c.green(), c.blue()]
+}
+
+#[cfg(test)]
+mod theme_tests {
+    use std::path::Path;
+
+    use wili_config::{Accent, Settings};
+
+    use super::*;
+    use crate::{
+        context_menu::ContextMenuLayer,
+        control::{BannerLayer, CalendarLayer, ControlCenterLayer, OsdLayer},
+        desktop::DesktopLayer,
+        dock::DockLayer,
+        lock::LockScreenLayer,
+        overview::OverviewLayer,
+        power::PowerMenuLayer,
+        switcher::WindowSwitcherLayer,
+        topbar::TopBarLayer,
+    };
+
+    #[test]
+    fn shared_theme_helper_applies_all_six_accents_across_all_twelve_shell_layers() {
+        let tmp =
+            std::env::temp_dir().join(format!("wili-shell-accent-test-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&tmp);
+        let root: &Path = &tmp;
+
+        let mut settings = Settings::default();
+        settings.appearance.accent = Accent::Coral;
+        let expected_coral = accent_rgb(Accent::Coral);
+
+        let mut top_bar = TopBarLayer::new_software(1280, 1.0).expect("TopBar");
+        top_bar.apply_settings(&settings);
+        let mut desktop =
+            DesktopLayer::new_software(1280, 800, 1.0, root, &settings).expect("Desktop");
+        let mut dock = DockLayer::new_software(1280, 800, 1.0, root, &settings).expect("Dock");
+        let mut menu = ContextMenuLayer::new_software(1.0, &settings).expect("ContextMenu");
+        let mut overview =
+            OverviewLayer::new_software(1280, 800, 1.0, root, &settings).expect("Overview");
+        let mut switcher =
+            WindowSwitcherLayer::new_software(1280, 800, 1.0, &settings).expect("Switcher");
+        let mut control =
+            ControlCenterLayer::new_software(1280, 800, 1.0, &settings).expect("Control");
+        let mut calendar =
+            CalendarLayer::new_software(1280, 800, 1.0, root, &settings).expect("Calendar");
+        let mut osd = OsdLayer::new_software(1280, 800, 1.0, &settings).expect("Osd");
+        let mut banner =
+            BannerLayer::new_software(1280, 800, 1.0, root, &settings).expect("Banner");
+        let mut lock =
+            LockScreenLayer::new_software(1280, 800, 1.0, root, &settings).expect("Lock");
+        let mut power = PowerMenuLayer::new_software(1280, 800, 1.0, &settings).expect("Power");
+
+        let check_all = |expected: [u8; 3],
+                         tb: &TopBarLayer,
+                         dk: &DesktopLayer,
+                         dc: &DockLayer,
+                         cm: &ContextMenuLayer,
+                         ov: &OverviewLayer,
+                         sw: &WindowSwitcherLayer,
+                         cc: &ControlCenterLayer,
+                         ca: &CalendarLayer,
+                         os: &OsdLayer,
+                         bn: &BannerLayer,
+                         lk: &LockScreenLayer,
+                         pw: &PowerMenuLayer| {
+            assert_eq!(tb.theme_accent_rgb(), expected, "TopBar accent mismatch");
+            assert_eq!(dk.theme_accent_rgb(), expected, "Desktop accent mismatch");
+            assert_eq!(dc.theme_accent_rgb(), expected, "Dock accent mismatch");
+            assert_eq!(cm.theme_accent_rgb(), expected, "ContextMenu accent mismatch");
+            assert_eq!(ov.theme_accent_rgb(), expected, "Overview accent mismatch");
+            assert_eq!(sw.theme_accent_rgb(), expected, "WindowSwitcher accent mismatch");
+            assert_eq!(cc.theme_accent_rgb(), expected, "ControlCenter accent mismatch");
+            assert_eq!(ca.theme_accent_rgb(), expected, "Calendar accent mismatch");
+            assert_eq!(os.theme_accent_rgb(), expected, "Osd accent mismatch");
+            assert_eq!(bn.theme_accent_rgb(), expected, "Banner accent mismatch");
+            assert_eq!(lk.theme_accent_rgb(), expected, "LockScreen accent mismatch");
+            assert_eq!(pw.theme_accent_rgb(), expected, "PowerMenu accent mismatch");
+        };
+
+        // Startup accent is applied to every layer.
+        check_all(
+            expected_coral,
+            &top_bar,
+            &desktop,
+            &dock,
+            &menu,
+            &overview,
+            &switcher,
+            &control,
+            &calendar,
+            &osd,
+            &banner,
+            &lock,
+            &power,
+        );
+
+        // Live reload across all 6 accents updates every layer via `apply_theme`.
+        for accent in [
+            Accent::Ocean,
+            Accent::Violet,
+            Accent::Emerald,
+            Accent::Coral,
+            Accent::Amber,
+            Accent::Graphite,
+        ] {
+            settings.appearance.accent = accent;
+            let spec = ShellTheme::from_settings(&settings);
+            top_bar.apply_theme(spec);
+            desktop.apply_theme(spec);
+            dock.apply_theme(spec);
+            menu.apply_theme(spec);
+            overview.apply_theme(spec);
+            switcher.apply_theme(spec);
+            control.apply_theme(spec);
+            calendar.apply_theme(spec);
+            osd.apply_theme(spec);
+            banner.apply_theme(spec);
+            lock.apply_theme(spec);
+            power.apply_theme(spec);
+
+            check_all(
+                spec.accent_rgb,
+                &top_bar,
+                &desktop,
+                &dock,
+                &menu,
+                &overview,
+                &switcher,
+                &control,
+                &calendar,
+                &osd,
+                &banner,
+                &lock,
+                &power,
+            );
+        }
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+}

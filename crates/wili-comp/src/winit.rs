@@ -421,9 +421,11 @@ fn render_winit(state: &mut WiliState<WinitData>, output: &Output) {
             .current_mode()
             .map(|mode| output.current_transform().transform_size(mode.size))
             .unwrap_or_default();
+        let output_name = output.name();
         state.background.prepare_render(
             state.backend_data.backend.renderer(),
             &mut state.shader_cache,
+            &output_name,
             output_phys_size,
         );
         let output_geo = state.space.output_geometry(output);

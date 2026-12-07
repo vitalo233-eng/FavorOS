@@ -39,8 +39,9 @@ use tracing::warn;
 use crate::{
     anim::WindowVisualTransform,
     background::{
-        live_wallpaper_cache_key, wallpaper_uniform_names, WallpaperImageElement, WallpaperManager,
-        GAUSSIAN_BLUR_TEX_SHADER, WALLPAPER_IMAGE_TEX_SHADER,
+        live_wallpaper_cache_key, wallpaper_uniform_names, CachedWallpaperElement,
+        WallpaperImageElement, WallpaperManager, GAUSSIAN_BLUR_TEX_SHADER,
+        WALLPAPER_IMAGE_TEX_SHADER,
     },
     builtin_shell::{BuiltinShell, ShellGlesTextureElement},
     decorations::{DecorationTheme, HEADER_BAR_HEIGHT, WINDOW_CORNER_RADIUS},
@@ -719,6 +720,7 @@ smithay::backend::renderer::element::render_elements! {
     Surface=WaylandSurfaceRenderElement<R>,
     Memory=MemoryRenderBufferRenderElement<R>,
     ShellTexture=ShellGlesTextureElement,
+    CachedWallpaper=CachedWallpaperElement,
     WallpaperImage=WallpaperImageElement,
     Shader=WiliPixelShaderElement,
     Solid=SolidColorRenderElement,
@@ -736,6 +738,7 @@ impl<R: WiliRenderer, E: RenderElement<R> + std::fmt::Debug> std::fmt::Debug
             Self::Surface(arg0) => f.debug_tuple("Surface").field(arg0).finish(),
             Self::Memory(arg0) => f.debug_tuple("Memory").field(arg0).finish(),
             Self::ShellTexture(arg0) => f.debug_tuple("ShellTexture").field(arg0).finish(),
+            Self::CachedWallpaper(arg0) => f.debug_tuple("CachedWallpaper").field(arg0).finish(),
             Self::WallpaperImage(arg0) => f.debug_tuple("WallpaperImage").field(arg0).finish(),
             Self::Shader(arg0) => f.debug_tuple("Shader").field(arg0).finish(),
             Self::Solid(arg0) => f.debug_tuple("Solid").field(arg0).finish(),

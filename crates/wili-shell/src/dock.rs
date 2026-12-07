@@ -816,6 +816,24 @@ impl DockLayer {
             .set_logical_size_and_scale(lw, lh, self.scale)
     }
 
+    /// Applies dark mode, accent colour, and animation settings through the shared helper.
+    pub fn apply_theme(&mut self, theme: crate::ShellTheme) -> bool {
+        let changed = crate::apply_theme_to_global(&self.component.global::<Theme>(), theme);
+        self.animations_enabled = theme.animations;
+        if !self.animations_enabled {
+            self.launching.clear();
+        }
+        if changed {
+            self.adapter.request_redraw_now();
+        }
+        changed
+    }
+
+    /// Current `Theme.accent` colour applied to this layer as `[r, g, b]`.
+    pub fn theme_accent_rgb(&self) -> [u8; 3] {
+        crate::theme_accent_rgb(&self.component.global::<Theme>())
+    }
+
     /// Applies theme, language, position, visibility, icon size, magnification, and pinned apps.
     pub fn apply_settings(&mut self, settings: &Settings) {
         self.apply_settings_inner(settings, true);
@@ -823,18 +841,10 @@ impl DockLayer {
 
     fn apply_settings_inner(&mut self, settings: &Settings, recompute_geo: bool) {
         wili_ui::apply_language(&settings.locale.language);
-
-        let theme = self.component.global::<Theme>();
-        if theme.get_dark() != settings.appearance.dark {
-            theme.set_dark(settings.appearance.dark);
-        }
-        let accent = wili_ui::accent_color(settings.appearance.accent);
-        if theme.get_accent() != accent {
-            theme.set_accent(accent);
-        }
-        if theme.get_animations() != settings.appearance.animations {
-            theme.set_animations(settings.appearance.animations);
-        }
+        let _ = crate::apply_theme_to_global(
+            &self.component.global::<Theme>(),
+            crate::ShellTheme::from_settings(settings),
+        );
         self.animations_enabled = settings.appearance.animations;
         if !self.animations_enabled {
             self.launching.clear();

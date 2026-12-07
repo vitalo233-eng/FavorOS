@@ -25,8 +25,11 @@ use smithay::{
     utils::{Buffer as BufferCoord, Logical, Physical, Point, Rectangle, Scale, Size, Transform},
 };
 use tracing::{debug, info, warn};
-use wili_config::{Appearance, LiveWallpaper, WallpaperFit, WallpaperFps};
-use wili_wallpaper::{Kind as WallpaperKind, LockTransition, Params as WallpaperParams, UNIFORMS};
+use wili_config::{Accent, Appearance, LiveWallpaper, WallpaperFit, WallpaperFps};
+use wili_wallpaper::{
+    accent_from_rgb, tint_rgba_with_accent, Kind as WallpaperKind, LockTransition,
+    Params as WallpaperParams, ACCENT_UNIFORM, UNIFORMS,
+};
 
 use crate::{
     anim::{Easing, Tween},
@@ -499,6 +502,7 @@ struct PixmanCacheKey {
     phys_size: (u32, u32),
     layer_tag: PixmanLayerTag,
     dark: bool,
+    accent_rgb: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -512,6 +516,113 @@ struct PixmanCachedBg {
     key: PixmanCacheKey,
     desktop: Option<MemoryRenderBuffer>,
     locked: Option<MemoryRenderBuffer>,
+}
+
+/// Cached last-rendered live wallpaper frame per output on GLES.
+/// Avoids re-running fragment shaders on 60 fps UI frames when wallpaper state has not changed.
+#[derive(Debug)]
+struct GlesLiveFrameCache {
+    context_id: ContextId<GlesTexture>,
+    texture: GlesTexture,
+    size: Size<i32, Physical>,
+    state_hash: u64,
+    id: Id,
+    commit: CommitCounter,
+}
+
+/// Fast opaque texture-blit element for the cached last-rendered live wallpaper frame.
+#[derive(Debug, Clone)]
+pub struct CachedWallpaperElement {
+    texture: GlesTexture,
+    id: Id,
+    commit: CommitCounter,
+    area: Rectangle<i32, Logical>,
+    phys_size: Size<i32, Physical>,
+}
+
+impl CachedWallpaperElement {
+    pub fn new(
+        texture: GlesTexture,
+        id: Id,
+        commit: CommitCounter,
+        area: Rectangle<i32, Logical>,
+        phys_size: Size<i32, Physical>,
+    ) -> Self {
+        Self {
+            texture,
+            id,
+            commit,
+            area,
+            phys_size,
+        }
+    }
+}
+
+impl Element for CachedWallpaperElement {
+    fn id(&self) -> &Id {
+        &self.id
+    }
+
+    fn current_commit(&self) -> CommitCounter {
+        self.commit
+    }
+
+    fn src(&self) -> Rectangle<f64, BufferCoord> {
+        Rectangle::from_size(self.texture.size().to_f64())
+    }
+
+    fn geometry(&self, scale: Scale<f64>) -> Rectangle<i32, Physical> {
+        if self.phys_size.w > 0 && self.phys_size.h > 0 {
+            Rectangle::new(self.area.loc.to_physical_precise_round(scale), self.phys_size)
+        } else {
+            self.area.to_physical_precise_round(scale)
+        }
+    }
+
+    fn opaque_regions(&self, scale: Scale<f64>) -> OpaqueRegions<i32, Physical> {
+        OpaqueRegions::from_slice(&[Rectangle::from_size(self.geometry(scale).size)])
+    }
+
+    fn alpha(&self) -> f32 {
+        1.0
+    }
+
+    fn kind(&self) -> Kind {
+        Kind::Unspecified
+    }
+}
+
+impl<R: WiliRenderer> RenderElement<R> for CachedWallpaperElement {
+    fn draw(
+        &self,
+        frame: &mut R::Frame<'_, '_>,
+        src: Rectangle<f64, BufferCoord>,
+        dst: Rectangle<i32, Physical>,
+        damage: &[Rectangle<i32, Physical>],
+        opaque_regions: &[Rectangle<i32, Physical>],
+    ) -> Result<(), R::Error> {
+        let Some(gles_frame) = R::frame_as_gles_mut(frame) else {
+            return Ok(());
+        };
+        gles_frame
+            .render_texture_from_to(
+                &self.texture,
+                src,
+                dst,
+                damage,
+                opaque_regions,
+                Transform::Normal,
+                1.0,
+                None,
+                &[],
+            )
+            .map_err(R::map_gles_error)
+    }
+
+    #[inline]
+    fn underlying_storage(&self, _renderer: &mut R) -> Option<UnderlyingStorage<'_>> {
+        None
+    }
 }
 
 /// GPU texture render element for a static wallpaper image using `WALLPAPER_IMAGE_TEX_SHADER`.
@@ -661,6 +772,11 @@ pub struct WallpaperManager {
 
     desired_live: WallpaperKind,
     desired_dark: bool,
+    desired_accent: Accent,
+    accent_from: [f32; 3],
+    accent_to: [f32; 3],
+    accent_current: [f32; 3],
+    accent_tween: Option<Tween>,
     desired_image_path: String,
     desired_fit: WallpaperFit,
     animate_wallpaper: bool,
@@ -677,6 +793,7 @@ pub struct WallpaperManager {
     max_output_size: (u32, u32),
 
     output_ids: HashMap<String, OutputWallpaperIds>,
+    live_cache: HashMap<String, GlesLiveFrameCache>,
     pixman_cache: HashMap<String, PixmanCachedBg>,
     has_rendered_once: bool,
     pixman_mode: bool,
@@ -694,6 +811,7 @@ impl WallpaperManager {
         decode_tx: Option<channel::Sender<WallpaperDecodeMessage>>,
     ) -> Self {
         let live_kind = map_live_wallpaper(appearance.wallpaper);
+        let accent_rgb = accent_from_rgb(appearance.accent.rgb());
         let mut mgr = Self {
             current: WallpaperLayer::Live {
                 kind: live_kind,
@@ -708,6 +826,11 @@ impl WallpaperManager {
             lock_transition: None,
             desired_live: live_kind,
             desired_dark: appearance.dark,
+            desired_accent: appearance.accent,
+            accent_from: accent_rgb,
+            accent_to: accent_rgb,
+            accent_current: accent_rgb,
+            accent_tween: None,
             desired_image_path: String::new(),
             desired_fit: appearance.wallpaper_fit,
             animate_wallpaper: appearance.animate_wallpaper,
@@ -721,6 +844,7 @@ impl WallpaperManager {
             decode_tx,
             max_output_size: (1920, 1080),
             output_ids: HashMap::new(),
+            live_cache: HashMap::new(),
             pixman_cache: HashMap::new(),
             has_rendered_once: false,
             pixman_mode: false,
@@ -746,6 +870,7 @@ impl WallpaperManager {
     pub fn apply_appearance(&mut self, appearance: &Appearance, now: Duration) -> bool {
         let new_live = map_live_wallpaper(appearance.wallpaper);
         let new_dark = appearance.dark;
+        let new_accent = appearance.accent;
         let new_path = appearance.wallpaper_image.trim().to_string();
         let new_fit = appearance.wallpaper_fit;
         let new_animate = appearance.animate_wallpaper;
@@ -754,6 +879,7 @@ impl WallpaperManager {
 
         let changed = new_live != self.desired_live
             || new_dark != self.desired_dark
+            || new_accent != self.desired_accent
             || new_path != self.desired_image_path
             || new_fit != self.desired_fit
             || new_animate != self.animate_wallpaper
@@ -766,6 +892,27 @@ impl WallpaperManager {
         self.animations_enabled = new_anims;
         if !new_anims {
             self.finish_transitions_immediately();
+        }
+
+        if new_accent != self.desired_accent {
+            self.desired_accent = new_accent;
+            let target_rgb = accent_from_rgb(new_accent.rgb());
+            if self.animations_enabled && self.has_rendered_once {
+                self.accent_from = self.accent_current;
+                self.accent_to = target_rgb;
+                self.accent_tween = Some(Tween::new(
+                    now,
+                    WALLPAPER_CROSSFADE_DURATION,
+                    0.0,
+                    1.0,
+                    Easing::EaseInOutCubic,
+                ));
+            } else {
+                self.accent_from = target_rgb;
+                self.accent_to = target_rgb;
+                self.accent_current = target_rgb;
+                self.accent_tween = None;
+            }
         }
 
         if new_animate != self.animate_wallpaper {
@@ -919,9 +1066,14 @@ impl WallpaperManager {
         true
     }
 
-    /// True while a 400 ms crossfade or 600–900 ms lock/unlock transition is running (full refresh rate).
+    /// True while a 400 ms crossfade/accent tween or 600–900 ms lock/unlock transition is running.
     pub fn has_transition_animations(&self) -> bool {
-        self.crossfade.is_some() || self.lock_transition.is_some()
+        self.crossfade.is_some() || self.accent_tween.is_some() || self.lock_transition.is_some()
+    }
+
+    /// Current interpolated normalized RGB accent colour passed to live wallpaper shaders.
+    pub fn current_accent_rgb(&self) -> [f32; 3] {
+        self.accent_current
     }
 
     /// Current live wallpaper FPS mode (`Eco` or `Smooth`).
@@ -975,6 +1127,20 @@ impl WallpaperManager {
             }
         }
 
+        if let Some(tween) = self.accent_tween.as_mut() {
+            if tween.advance(now) {
+                let k = tween.value().clamp(0.0, 1.0) as f32;
+                self.accent_current = lerp_rgb(self.accent_from, self.accent_to, k);
+                progressed = true;
+            }
+            if tween.is_finished() {
+                self.accent_current = self.accent_to;
+                self.accent_from = self.accent_to;
+                self.accent_tween = None;
+                progressed = true;
+            }
+        }
+
         if let Some(tr) = self.lock_transition.as_mut() {
             if tr.advance(now) {
                 let sample = tr.sample();
@@ -1019,12 +1185,83 @@ impl WallpaperManager {
         progressed
     }
 
-    /// Prepare GPU textures and two-pass Gaussian blur targets BEFORE the output framebuffer is
-    /// bound (required so offscreen FBO binds never disturb `WinitGraphicsBackend::bind()`).
+    /// Compute a stable hash of the visual state that determines a cached live wallpaper frame.
+    fn compute_live_frame_hash(
+        &self,
+        phys_size: Size<i32, Physical>,
+        live_time: f32,
+        crossfade_alpha: f32,
+        has_prev: bool,
+    ) -> u64 {
+        let mut vals = [0u64; 18];
+        let mut n = 0usize;
+        let mut push = |v: u64| {
+            vals[n] = v;
+            n += 1;
+        };
+        push(phys_size.w as u64);
+        push(phys_size.h as u64);
+        push(live_time.to_bits() as u64);
+        push(self.lock_morph.to_bits() as u64);
+        push(self.unlock_breath.to_bits() as u64);
+        push(self.unlock_burst.to_bits() as u64);
+        push(self.accent_current[0].to_bits() as u64);
+        push(self.accent_current[1].to_bits() as u64);
+        push(self.accent_current[2].to_bits() as u64);
+        push(crossfade_alpha.to_bits() as u64);
+        match &self.current {
+            WallpaperLayer::Live { kind, dark } => {
+                push(1);
+                push(live_wallpaper_cache_key(*kind) as u64);
+                push(u64::from(*dark));
+            }
+            WallpaperLayer::Image {
+                generation,
+                fit,
+                dark,
+                ..
+            } => {
+                push(2);
+                push(*generation);
+                push((*fit as u64) | (u64::from(*dark) << 8));
+            }
+        }
+        if has_prev {
+            match self.previous.as_ref() {
+                Some(WallpaperLayer::Live { kind, dark }) => {
+                    push(1);
+                    push(live_wallpaper_cache_key(*kind) as u64);
+                    push(u64::from(*dark));
+                }
+                Some(WallpaperLayer::Image {
+                    generation,
+                    fit,
+                    dark,
+                    ..
+                }) => {
+                    push(2);
+                    push(*generation);
+                    push((*fit as u64) | (u64::from(*dark) << 8));
+                }
+                None => push(0),
+            }
+        }
+        hash_u64s(&vals[..n])
+    }
+
+    fn has_live_layer(&self) -> bool {
+        matches!(self.current, WallpaperLayer::Live { .. })
+            || matches!(self.previous, Some(WallpaperLayer::Live { .. }))
+    }
+
+    /// Prepare GPU textures, cached live wallpaper frame, and two-pass Gaussian blur targets
+    /// BEFORE the output framebuffer is bound (required so offscreen FBO binds never disturb
+    /// `WinitGraphicsBackend::bind()`).
     pub fn prepare_render<R: WiliRenderer>(
         &mut self,
         renderer: &mut R,
         shader_cache: &mut ShaderCache,
+        output_name: &str,
         output_phys_size: Size<i32, Physical>,
     ) {
         self.update_max_output_size((
@@ -1037,9 +1274,8 @@ impl WallpaperManager {
         };
 
         let need_blur = self.lock_morph > 0.001 || self.lock_target > 0.001;
-        let blur_prog = shader_cache
-            .get_or_compile(gles)
-            .map(|s| s.gaussian_blur);
+        let gles_shaders = shader_cache.get_or_compile(gles);
+        let blur_prog = gles_shaders.as_ref().map(|s| s.gaussian_blur.clone());
 
         let max_output_size = self.max_output_size;
         ensure_layer_gles(
@@ -1051,6 +1287,152 @@ impl WallpaperManager {
         );
         if let Some(prev) = self.previous.as_mut() {
             ensure_layer_gles(prev, gles, blur_prog.as_ref(), need_blur, max_output_size);
+        }
+
+        // Release cached live frame textures once switched to a pure static image wallpaper.
+        if !self.has_live_layer() {
+            self.live_cache.clear();
+            return;
+        }
+        if output_phys_size.w <= 0 || output_phys_size.h <= 0 {
+            return;
+        }
+
+        let live_time = if self.animate_wallpaper {
+            self.live_time
+        } else {
+            WALLPAPER_STATIC_TIME_SECS
+        };
+        let crossfade_alpha = self
+            .crossfade
+            .map(|t| t.value().clamp(0.0, 1.0) as f32)
+            .unwrap_or(1.0);
+        let has_prev = self.previous.is_some() && crossfade_alpha < 0.999;
+        let state_hash =
+            self.compute_live_frame_hash(output_phys_size, live_time, crossfade_alpha, has_prev);
+        let ctx_id = gles.context_id();
+
+        let cache_hit = self.live_cache.get(output_name).is_some_and(|c| {
+            c.context_id == ctx_id && c.size == output_phys_size && c.state_hash == state_hash
+        });
+        if cache_hit {
+            // Same wallpaper visual state as last rendered frame: reuse cached texture without
+            // re-running the wallpaper fragment shader during 60 fps UI animations.
+            return;
+        }
+
+        // Pre-compile live shader(s) before binding the offscreen cache framebuffer.
+        let curr_live_prog = match &self.current {
+            WallpaperLayer::Live { kind, .. } => {
+                shader_cache.get_or_compile_wallpaper(gles, *kind)
+            }
+            WallpaperLayer::Image { .. } => None,
+        };
+        let prev_live_prog = if has_prev {
+            match self.previous.as_ref() {
+                Some(WallpaperLayer::Live { kind, .. }) => {
+                    shader_cache.get_or_compile_wallpaper(gles, *kind)
+                }
+                _ => None,
+            }
+        } else {
+            None
+        };
+        let img_prog = gles_shaders.as_ref().map(|s| &s.wallpaper_image);
+
+        let need_alloc = self
+            .live_cache
+            .get(output_name)
+            .is_none_or(|c| c.context_id != ctx_id || c.size != output_phys_size);
+        if need_alloc {
+            if self.live_cache.len() >= 8 && !self.live_cache.contains_key(output_name) {
+                self.live_cache.clear();
+            }
+            let buf_size = Size::<i32, BufferCoord>::from((output_phys_size.w, output_phys_size.h));
+            match gles.create_buffer(Fourcc::Abgr8888, buf_size) {
+                Ok(texture) => {
+                    let prev_id = self
+                        .live_cache
+                        .get(output_name)
+                        .map(|c| c.id.clone())
+                        .unwrap_or_else(Id::new);
+                    let mut commit = self
+                        .live_cache
+                        .get(output_name)
+                        .map(|c| c.commit)
+                        .unwrap_or_default();
+                    commit.increment();
+                    self.live_cache.insert(
+                        output_name.to_string(),
+                        GlesLiveFrameCache {
+                            context_id: ctx_id,
+                            texture,
+                            size: output_phys_size,
+                            state_hash: state_hash.wrapping_sub(1),
+                            id: prev_id,
+                            commit,
+                        },
+                    );
+                }
+                Err(err) => {
+                    warn!("Failed to allocate cached live wallpaper texture: {err}");
+                    self.live_cache.remove(output_name);
+                    return;
+                }
+            }
+        }
+
+        let Some(entry) = self.live_cache.get_mut(output_name) else {
+            return;
+        };
+        let render_res = (|| -> Result<(), GlesError> {
+            let mut fb = gles.bind(&mut entry.texture)?;
+            let mut frame = gles.render(&mut fb, output_phys_size, Transform::Normal)?;
+            if has_prev {
+                if let Some(prev) = self.previous.as_ref() {
+                    draw_layer_into_frame(
+                        &mut frame,
+                        prev,
+                        output_phys_size,
+                        live_time,
+                        self.lock_morph,
+                        self.unlock_breath,
+                        self.unlock_burst,
+                        self.accent_current,
+                        1.0,
+                        prev_live_prog.as_ref(),
+                        img_prog,
+                    )?;
+                }
+            }
+            draw_layer_into_frame(
+                &mut frame,
+                &self.current,
+                output_phys_size,
+                live_time,
+                self.lock_morph,
+                self.unlock_breath,
+                self.unlock_burst,
+                self.accent_current,
+                crossfade_alpha,
+                curr_live_prog.as_ref(),
+                img_prog,
+            )?;
+            // Do not stall CPU waiting on the fence: GLES guarantees in-order sampling within
+            // the same context when the output frame subsequently blits `entry.texture`.
+            let _ = frame.finish()?;
+            Ok(())
+        })();
+
+        match render_res {
+            Ok(()) => {
+                entry.state_hash = state_hash;
+                entry.commit.increment();
+            }
+            Err(err) => {
+                warn!("Failed to render cached live wallpaper frame: {err}");
+                self.live_cache.remove(output_name);
+            }
         }
     }
 
@@ -1106,12 +1488,44 @@ impl WallpaperManager {
         let lock_morph = self.lock_morph;
         let unlock_breath = self.unlock_breath;
         let unlock_burst = self.unlock_burst;
+        let accent = self.accent_current;
 
         let crossfade_alpha = self
             .crossfade
             .map(|t| t.value().clamp(0.0, 1.0) as f32)
             .unwrap_or(1.0);
         let has_prev = self.previous.is_some() && crossfade_alpha < 0.999;
+
+        // Reuse the cached live wallpaper texture whenever `prepare_render` populated it for
+        // this output & state, avoiding re-running the shader on 60 fps UI-only frames.
+        if self.has_live_layer() {
+            let state_hash = self.compute_live_frame_hash(
+                output_phys_size,
+                live_time,
+                crossfade_alpha,
+                has_prev,
+            );
+            let ctx_id = renderer.as_gles_renderer_mut().map(|g| g.context_id());
+            if let Some(ctx_id) = ctx_id {
+                if let Some(cached) = self.live_cache.get(output_name) {
+                    if cached.context_id == ctx_id
+                        && cached.size == output_phys_size
+                        && cached.state_hash == state_hash
+                    {
+                        elements.push(OutputRenderElements::CachedWallpaper(
+                            CachedWallpaperElement::new(
+                                cached.texture.clone(),
+                                cached.id.clone(),
+                                cached.commit,
+                                area,
+                                output_phys_size,
+                            ),
+                        ));
+                        return;
+                    }
+                }
+            }
+        }
 
         // Smithay renders elements front-to-back: push current (with alpha = crossfade_alpha)
         // on top of previous (with alpha = 1.0).
@@ -1126,6 +1540,7 @@ impl WallpaperManager {
             lock_morph,
             unlock_breath,
             unlock_burst,
+            accent,
             crossfade_alpha,
             !has_prev,
             &gles_shaders.wallpaper_image,
@@ -1146,6 +1561,7 @@ impl WallpaperManager {
                     lock_morph,
                     unlock_breath,
                     unlock_burst,
+                    accent,
                     1.0,
                     true,
                     &gles_shaders.wallpaper_image,
@@ -1277,6 +1693,7 @@ impl WallpaperManager {
                     lock_val,
                     unlock_breath,
                     unlock_burst,
+                    self.accent_current,
                     1.0,
                     prev_live_prog.as_ref(),
                     img_prog.as_ref(),
@@ -1291,6 +1708,7 @@ impl WallpaperManager {
             lock_val,
             unlock_breath,
             unlock_burst,
+            self.accent_current,
             crossfade_alpha,
             curr_live_prog.as_ref(),
             img_prog.as_ref(),
@@ -1339,6 +1757,9 @@ impl WallpaperManager {
     fn finish_transitions_immediately(&mut self) {
         self.crossfade = None;
         self.previous = None;
+        self.accent_current = self.accent_to;
+        self.accent_from = self.accent_to;
+        self.accent_tween = None;
         self.lock_morph = self.lock_target;
         self.unlock_breath = 0.0;
         self.unlock_burst = 0.0;
@@ -1386,6 +1807,7 @@ impl WallpaperManager {
         dst_size: (u32, u32),
         locked: bool,
     ) -> MemoryRenderBuffer {
+        let accent = accent_from_rgb(self.desired_accent.rgb());
         match &self.current {
             WallpaperLayer::Live { kind, dark }
                 if !kind.has_cpu_renderer() && live_still_path(*kind, *dark).is_some() =>
@@ -1397,16 +1819,17 @@ impl WallpaperManager {
                     WallpaperFit::Cover,
                     *dark,
                     locked,
+                    Some(accent),
                 ) {
                     Ok(buf) => buf,
                     Err(err) => {
                         warn!("Live wallpaper still {}: {err}", path.display());
-                        render_live_cpu_to_pixman_buffer(*kind, *dark, locked, dst_size)
+                        render_live_cpu_to_pixman_buffer(*kind, *dark, locked, accent, dst_size)
                     }
                 }
             }
             WallpaperLayer::Live { kind, dark } => {
-                render_live_cpu_to_pixman_buffer(*kind, *dark, locked, dst_size)
+                render_live_cpu_to_pixman_buffer(*kind, *dark, locked, accent, dst_size)
             }
             WallpaperLayer::Image {
                 path,
@@ -1424,6 +1847,7 @@ impl WallpaperManager {
                         *fit,
                         *dark,
                         locked,
+                        None,
                     ) {
                         Ok(buf) => buf,
                         Err(err) => {
@@ -1432,6 +1856,7 @@ impl WallpaperManager {
                                 self.desired_live,
                                 *dark,
                                 locked,
+                                accent,
                                 dst_size,
                             )
                         }
@@ -1481,6 +1906,10 @@ impl WallpaperManager {
             phys_size: (dst_w, dst_h),
             layer_tag,
             dark,
+            accent_rgb: match &self.current {
+                WallpaperLayer::Live { .. } => self.desired_accent.rgb(),
+                WallpaperLayer::Image { .. } => 0,
+            },
         };
 
         let key_changed = self
@@ -1747,6 +2176,7 @@ fn push_gles_layer_elements<R>(
     lock_morph: f32,
     unlock_breath: f32,
     unlock_burst: f32,
+    accent: [f32; 3],
     alpha: f32,
     opaque: bool,
     img_program: &GlesTexProgram,
@@ -1776,13 +2206,9 @@ fn push_gles_layer_elements<R>(
                 energy: 0.85,
                 dark: *dark,
                 unlock: unlock_breath,
+                accent,
             };
-            let values = params.uniform_values();
-            let uniforms: Vec<Uniform<'_>> = UNIFORMS
-                .iter()
-                .zip(values)
-                .map(|(n, v)| Uniform::new(*n, v))
-                .collect();
+            let uniforms = build_wallpaper_uniforms(&params);
 
             let state_hash = hash_u64s(&[
                 live_wallpaper_cache_key(*kind) as u64,
@@ -1792,6 +2218,9 @@ fn push_gles_layer_elements<R>(
                 lock_morph.to_bits() as u64,
                 unlock_breath.to_bits() as u64,
                 unlock_burst.to_bits() as u64,
+                accent[0].to_bits() as u64,
+                accent[1].to_bits() as u64,
+                accent[2].to_bits() as u64,
                 u64::from(*dark),
                 alpha.to_bits() as u64,
             ]);
@@ -1923,6 +2352,7 @@ fn draw_layer_into_frame(
     lock_morph: f32,
     unlock_breath: f32,
     unlock_burst: f32,
+    accent: [f32; 3],
     alpha: f32,
     live_prog: Option<&smithay::backend::renderer::gles::GlesPixelProgram>,
     img_prog: Option<&GlesTexProgram>,
@@ -1946,13 +2376,9 @@ fn draw_layer_into_frame(
                 energy: 0.85,
                 dark: *dark,
                 unlock: unlock_breath,
+                accent,
             };
-            let values = params.uniform_values();
-            let uniforms: Vec<Uniform<'_>> = UNIFORMS
-                .iter()
-                .zip(values)
-                .map(|(n, v)| Uniform::new(*n, v))
-                .collect();
+            let uniforms = build_wallpaper_uniforms(&params);
             let buf_size = Size::<i32, BufferCoord>::from((target_size.w, target_size.h));
             frame.render_pixel_shader_to(
                 prog,
@@ -2025,10 +2451,32 @@ fn draw_layer_into_frame(
 
 /// Compile the uniform descriptors required by all `wili-wallpaper` GLSL shaders.
 pub(crate) fn wallpaper_uniform_names() -> Vec<UniformName<'static>> {
-    UNIFORMS
+    let mut names: Vec<UniformName<'static>> = UNIFORMS
         .iter()
         .map(|name| UniformName::new(*name, UniformType::_1f))
-        .collect()
+        .collect();
+    names.push(UniformName::new(ACCENT_UNIFORM, UniformType::_3f));
+    names
+}
+
+/// Build the full uniform list (all scalar uniforms + `u_accent` vec3) for a live wallpaper draw.
+pub(crate) fn build_wallpaper_uniforms(params: &WallpaperParams) -> Vec<Uniform<'static>> {
+    let mut uniforms: Vec<Uniform<'static>> = UNIFORMS
+        .iter()
+        .zip(params.uniform_values())
+        .map(|(n, v)| Uniform::new(*n, v))
+        .collect();
+    uniforms.push(Uniform::new(ACCENT_UNIFORM, params.accent));
+    uniforms
+}
+
+fn lerp_rgb(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
+    let k = t.clamp(0.0, 1.0);
+    [
+        a[0] + (b[0] - a[0]) * k,
+        a[1] + (b[1] - a[1]) * k,
+        a[2] + (b[2] - a[2]) * k,
+    ]
 }
 
 /// Pre-rendered frame of a live wallpaper (`wili-<kind>-4k-<dark|light>.jpg`) for the
@@ -2089,6 +2537,7 @@ fn render_live_cpu_to_pixman_buffer(
     kind: WallpaperKind,
     dark: bool,
     locked: bool,
+    accent: [f32; 3],
     out_size: (u32, u32),
 ) -> MemoryRenderBuffer {
     let (dst_w, dst_h) = (out_size.0.max(1), out_size.1.max(1));
@@ -2102,6 +2551,7 @@ fn render_live_cpu_to_pixman_buffer(
         energy: 0.85,
         dark,
         unlock: 0.0,
+        accent,
     };
     let (buf_w, buf_h, pixels) = wili_wallpaper::render_cpu(kind, (src_w, src_h), (dst_w, dst_h), &params);
     let size = Size::from((buf_w as i32, buf_h as i32));
@@ -2123,6 +2573,7 @@ fn render_image_file_to_pixman_buffer(
     fit: WallpaperFit,
     dark: bool,
     locked: bool,
+    accent_tint: Option<[f32; 3]>,
 ) -> Result<MemoryRenderBuffer, String> {
     let reader = image::ImageReader::open(path)
         .map_err(|e| format!("open failed: {e}"))?
@@ -2146,6 +2597,9 @@ fn render_image_file_to_pixman_buffer(
                 dst_h as usize,
                 fit_geo.dst,
             );
+            if let Some(accent) = accent_tint {
+                tint_rgba_with_accent(dst, accent);
+            }
             if locked {
                 apply_lock_dim_rgba(dst);
             }
@@ -2729,5 +3183,98 @@ mod tests {
         ));
 
         let _ = std::fs::remove_file(&tmp);
+    }
+
+    #[test]
+    fn wallpaper_uniforms_include_accent_vec3_and_value() {
+        let names = wallpaper_uniform_names();
+        assert!(
+            names
+                .iter()
+                .any(|u| u.name == ACCENT_UNIFORM && u.type_ == UniformType::_3f),
+            "wallpaper_uniform_names must register u_accent as vec3 (_3f)"
+        );
+
+        let coral = accent_from_rgb(Accent::Coral.rgb());
+        let params = WallpaperParams {
+            accent: coral,
+            ..WallpaperParams::default()
+        };
+        let uniforms = build_wallpaper_uniforms(&params);
+        let accent_uniform = uniforms
+            .iter()
+            .find(|u| u.name == ACCENT_UNIFORM)
+            .expect("build_wallpaper_uniforms must pass u_accent");
+        assert_eq!(accent_uniform.name, ACCENT_UNIFORM);
+        assert_eq!(uniforms.len(), UNIFORMS.len() + 1);
+    }
+
+    #[test]
+    fn wallpaper_manager_accent_crossfades_over_400ms_and_invalidates_pixman_cache() {
+        let mut appearance = Appearance {
+            accent: Accent::Ocean,
+            ..Appearance::default()
+        };
+        let mut mgr = WallpaperManager::new(&appearance, None);
+        mgr.has_rendered_once = true;
+        let ocean = accent_from_rgb(Accent::Ocean.rgb());
+        let coral = accent_from_rgb(Accent::Coral.rgb());
+        assert_eq!(mgr.current_accent_rgb(), ocean);
+
+        // Changing accent starts a smooth 400 ms transition.
+        appearance.accent = Accent::Coral;
+        assert!(mgr.apply_appearance(&appearance, Duration::from_millis(1000)));
+        assert!(mgr.has_transition_animations());
+
+        // Midpoint (200 ms): RGB is smoothly interpolated between Ocean and Coral.
+        assert!(mgr.advance(Duration::from_millis(1200), 60_000, false));
+        let mid = mgr.current_accent_rgb();
+        assert!(
+            (mid[0] - ocean[0]).abs() > 0.1 && (mid[0] - coral[0]).abs() > 0.1,
+            "expected midpoint accent between Ocean {ocean:?} and Coral {coral:?}, got {mid:?}"
+        );
+        assert!(mgr.has_transition_animations());
+
+        // End (400 ms): settles cleanly on Coral.
+        assert!(mgr.advance(Duration::from_millis(1400), 60_000, false));
+        let settled = mgr.current_accent_rgb();
+        for c in 0..3 {
+            assert!((settled[c] - coral[c]).abs() < 1e-5);
+        }
+        assert!(!mgr.has_transition_animations());
+
+        // Pixman cache key tracks accent RGB and rebuilds on accent change.
+        let mut renderer = smithay::backend::renderer::pixman::PixmanRenderer::new()
+            .expect("create pixman renderer");
+        let mut shaders = ShaderCache::default();
+        let mut elements = Vec::new();
+        mgr.push_output_elements(
+            &mut elements,
+            "Virtual-1",
+            Size::from((120, 80)),
+            Size::from((120, 80)),
+            &mut shaders,
+            &mut renderer,
+        );
+        assert_eq!(
+            mgr.pixman_cache.get("Virtual-1").map(|c| c.key.accent_rgb),
+            Some(Accent::Coral.rgb())
+        );
+
+        appearance.accent = Accent::Emerald;
+        assert!(mgr.apply_appearance(&appearance, Duration::from_millis(2000)));
+        elements.clear();
+        mgr.push_output_elements(
+            &mut elements,
+            "Virtual-1",
+            Size::from((120, 80)),
+            Size::from((120, 80)),
+            &mut shaders,
+            &mut renderer,
+        );
+        assert_eq!(
+            mgr.pixman_cache.get("Virtual-1").map(|c| c.key.accent_rgb),
+            Some(Accent::Emerald.rgb())
+        );
     }
 }

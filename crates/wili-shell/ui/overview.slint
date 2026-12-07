@@ -135,7 +135,10 @@ component LauncherItem inherits VerticalLayout {
     Rectangle {
         height: 34px;
         border-radius: 8px;
-        background: root.selected ? Theme.accent.transparentize(0.6) : transparent;
+        background: root.selected ? Theme.accent.transparentize(0.52) : transparent;
+        border-width: root.selected ? 1.5px : 0px;
+        border-color: Theme.accent;
+        animate background, border-color { duration: Theme.fast; }
         Text {
             width: parent.width - 8px;
             text: root.app.title;
@@ -227,13 +230,19 @@ export component Overview inherits Rectangle {
                 font-size: 11px;
                 font-weight: 600;
             }
-            Text {
-                x: 10px;
+            Rectangle {
+                x: 8px;
                 y: 8px;
-                text: i + 1;
-                color: #FFFFFF;
-                font-size: 15px;
-                font-weight: 750;
+                width: 24px;
+                height: 24px;
+                border-radius: 12px;
+                background: i == root.current-workspace ? Theme.accent : #0B122299;
+                Text {
+                    text: i + 1;
+                    color: i == root.current-workspace ? Theme.text-on-accent : #FFFFFF;
+                    font-size: 13px;
+                    font-weight: 750;
+                }
             }
             wta := TouchArea { clicked => { root.switch-workspace(i); } }
         }
@@ -298,11 +307,13 @@ export component Overview inherits Rectangle {
         spacing: 8px;
         opacity: root.progress;
         for m[i] in [@tr("Windows"), @tr("Applications")]: Rectangle {
+            private property <bool> active: i == 0 ? root.apps-progress < 0.5 : root.apps-progress >= 0.5;
             width: mt.preferred-width + 28px;
             height: 32px;
             border-radius: 16px;
-            background: (i == 0 ? root.apps-progress < 0.5 : root.apps-progress >= 0.5) ? #FFFFFF2E : mta.has-hover ? #FFFFFF18 : transparent;
-            mt := Text { text: m; color: #FFFFFF; font-size: 13px; font-weight: 650; }
+            background: active ? Theme.accent : mta.has-hover ? #FFFFFF1A : transparent;
+            animate background { duration: Theme.fast; }
+            mt := Text { text: m; color: active ? Theme.text-on-accent : #FFFFFF; font-size: 13px; font-weight: 650; }
             mta := TouchArea {
                 clicked => {
                     root.mode = i;
@@ -347,7 +358,7 @@ export component WindowSwitcher inherits Rectangle {
             background: i == root.current ? Theme.accent-soft : sta.has-hover ? Theme.surface-hover : transparent;
             border-width: i == root.current ? 2px : 0px;
             border-color: Theme.accent;
-            animate background { duration: 90ms; }
+            animate background, border-color { duration: 90ms; }
             VerticalLayout {
                 padding: 10px;
                 spacing: 8px;

@@ -94,8 +94,8 @@ export component Dock inherits Rectangle {
                 width: app.focused ? 14px : 5px;
                 height: 4px;
                 border-radius: 2px;
-                background: app.focused ? Theme.accent : Theme.text.transparentize(0.3);
-                animate width { duration: Theme.normal; }
+                background: app.focused ? Theme.accent : Theme.accent.transparentize(0.45);
+                animate width, background { duration: Theme.normal; }
             }
             item-ta := TouchArea {
                 enabled: !root.vertical;
@@ -172,8 +172,8 @@ export component Dock inherits Rectangle {
                 width: 4px;
                 height: app.focused ? 14px : 5px;
                 border-radius: 2px;
-                background: app.focused ? Theme.accent : Theme.text.transparentize(0.3);
-                animate height { duration: Theme.normal; }
+                background: app.focused ? Theme.accent : Theme.accent.transparentize(0.45);
+                animate height, background { duration: Theme.normal; }
             }
             vitem-ta := TouchArea {
                 enabled: root.vertical;

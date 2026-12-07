@@ -758,21 +758,32 @@ impl DesktopLayer {
         }
     }
 
+    /// Applies dark mode, accent colour, and animation settings through the shared helper.
+    pub fn apply_theme(&mut self, theme: crate::ShellTheme) -> bool {
+        let changed = crate::apply_theme_to_global(&self.component.global::<Theme>(), theme);
+        let light_wp = !theme.dark;
+        let wp_changed = self.component.get_light_wallpaper() != light_wp;
+        if wp_changed {
+            self.component.set_light_wallpaper(light_wp);
+        }
+        if changed || wp_changed {
+            self.adapter.request_redraw_now();
+        }
+        changed || wp_changed
+    }
+
+    /// Current `Theme.accent` colour applied to this layer as `[r, g, b]`.
+    pub fn theme_accent_rgb(&self) -> [u8; 3] {
+        crate::theme_accent_rgb(&self.component.global::<Theme>())
+    }
+
     /// Applies theme, language, greeting visibility, user name, and icon visibility from `Settings`.
     pub fn apply_settings(&mut self, settings: &Settings, winos_root: &Path) {
         wili_ui::apply_language(&settings.locale.language);
-
-        let theme = self.component.global::<Theme>();
-        if theme.get_dark() != settings.appearance.dark {
-            theme.set_dark(settings.appearance.dark);
-        }
-        let accent = wili_ui::accent_color(settings.appearance.accent);
-        if theme.get_accent() != accent {
-            theme.set_accent(accent);
-        }
-        if theme.get_animations() != settings.appearance.animations {
-            theme.set_animations(settings.appearance.animations);
-        }
+        let _ = crate::apply_theme_to_global(
+            &self.component.global::<Theme>(),
+            crate::ShellTheme::from_settings(settings),
+        );
 
         let light_wp = !settings.appearance.dark;
         if self.component.get_light_wallpaper() != light_wp {

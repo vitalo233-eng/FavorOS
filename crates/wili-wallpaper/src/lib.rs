@@ -289,6 +289,19 @@ impl LockTransition {
     }
 }
 
+/// Default accent colour (Ocean `#38BDF8`) in normalized linear-ish sRGB `[0..=1]`.
+pub const DEFAULT_ACCENT: [f32; 3] = [56.0 / 255.0, 189.0 / 255.0, 248.0 / 255.0];
+
+/// Convert a `0xRRGGBB` colour (e.g. `wili_config::Accent::rgb()`) to normalized `[r, g, b]`.
+#[inline]
+pub fn accent_from_rgb(rgb: u32) -> [f32; 3] {
+    [
+        ((rgb >> 16) & 0xFF) as f32 / 255.0,
+        ((rgb >> 8) & 0xFF) as f32 / 255.0,
+        (rgb & 0xFF) as f32 / 255.0,
+    ]
+}
+
 /// Per-frame parameters shared by the shader and CPU paths.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Params {
@@ -300,6 +313,8 @@ pub struct Params {
     pub dark: bool,
     /// Asymmetric unlock "breath" impulse (`0.0` at rest or while locking; peaks mid-unlock).
     pub unlock: f32,
+    /// Normalized RGB accent colour (`[0..=1]`) passed as `vec3 u_accent`.
+    pub accent: [f32; 3],
 }
 
 impl Default for Params {
@@ -312,6 +327,7 @@ impl Default for Params {
             energy: 0.85,
             dark: true,
             unlock: 0.0,
+            accent: DEFAULT_ACCENT,
         }
     }
 }
@@ -326,6 +342,9 @@ pub const UNIFORMS: [&str; 7] = [
     "u_dark",
     "u_unlock",
 ];
+
+/// Name of the `vec3` accent colour uniform declared by every wallpaper shader.
+pub const ACCENT_UNIFORM: &str = "u_accent";
 
 impl Params {
     /// Values for [`UNIFORMS`].
@@ -342,10 +361,50 @@ impl Params {
     }
 }
 
+/// Harmoniously shifts an RGBA8 buffer toward `accent` while preserving luminance and contrast.
+/// Used by CPU/Pixman wallpaper rendering and pre-rendered still fallbacks.
+pub fn tint_rgba_with_accent(rgba: &mut [u8], accent: [f32; 3]) {
+    let diff = (accent[0] - DEFAULT_ACCENT[0]).abs()
+        + (accent[1] - DEFAULT_ACCENT[1]).abs()
+        + (accent[2] - DEFAULT_ACCENT[2]).abs();
+    if diff < 0.01 {
+        return;
+    }
+    let ar = accent[0].clamp(0.0, 1.0);
+    let ag = accent[1].clamp(0.0, 1.0);
+    let ab = accent[2].clamp(0.0, 1.0);
+    let a_luma = (0.299 * ar + 0.587 * ag + 0.114 * ab).max(0.15);
+    // Normalize tint colour to preserve overall brightness.
+    let tr = (ar / a_luma).clamp(0.35, 1.85);
+    let tg = (ag / a_luma).clamp(0.35, 1.85);
+    let tb = (ab / a_luma).clamp(0.35, 1.85);
+
+    for px in rgba.as_chunks_mut::<4>().0 {
+        let r = px[0] as f32 / 255.0;
+        let g = px[1] as f32 / 255.0;
+        let b = px[2] as f32 / 255.0;
+        let luma = 0.299 * r + 0.587 * g + 0.114 * b;
+        let max_c = r.max(g).max(b);
+        let min_c = r.min(g).min(b);
+        let sat = max_c - min_c;
+        // Shift saturated glow/ribbons more strongly than neutral dark sky/white highlights.
+        let w = (0.22 + 0.52 * sat).clamp(0.0, 0.72);
+        let nr = lerp(r, (luma * tr).clamp(0.0, 1.0), w);
+        let ng = lerp(g, (luma * tg).clamp(0.0, 1.0), w);
+        let nb = lerp(b, (luma * tb).clamp(0.0, 1.0), w);
+        px[0] = (nr.clamp(0.0, 1.0) * 255.0) as u8;
+        px[1] = (ng.clamp(0.0, 1.0) * 255.0) as u8;
+        px[2] = (nb.clamp(0.0, 1.0) * 255.0) as u8;
+    }
+}
+
 /// CPU path: renders at `src` size and upscales to exactly `dst` (RGBA, opaque).
 pub fn render_cpu(kind: Kind, src: (u32, u32), dst: (u32, u32), p: &Params) -> (u32, u32, Vec<u8>) {
     let kind = if kind.has_cpu_renderer() { kind } else { Kind::Aurora };
-    render_live_prescaled_rgba(kind, src.0, src.1, dst.0, dst.1, p.time, p.phase, p.lock, p.burst, p.energy, p.dark)
+    let (w, h, mut pixels) =
+        render_live_prescaled_rgba(kind, src.0, src.1, dst.0, dst.1, p.time, p.phase, p.lock, p.burst, p.energy, p.dark);
+    tint_rgba_with_accent(&mut pixels, p.accent);
+    (w, h, pixels)
 }
 
 /// Quintic smootherstep (`6t⁵ - 15t⁴ + 10t³`) for C²-continuous cinematic morphing.
@@ -1194,9 +1253,38 @@ mod tests {
             for u in UNIFORMS {
                 assert!(src.contains(u), "{}: shader missing uniform {u}", kind.key());
             }
+            assert!(
+                src.contains(ACCENT_UNIFORM),
+                "{}: shader missing vec3 accent uniform {ACCENT_UNIFORM}",
+                kind.key()
+            );
             assert!(src.contains("px_unit"), "{}: shader should use px_unit() for 1:1 sharpness", kind.key());
             assert!(src.contains("finish("), "{}: shader must call finish() for dithering", kind.key());
         }
+    }
+
+    #[test]
+    fn cpu_render_tints_pixels_according_to_accent() {
+        let ocean = Params {
+            time: 37.0,
+            accent: accent_from_rgb(0x38BDF8),
+            ..Params::default()
+        };
+        let coral = Params {
+            time: 37.0,
+            accent: accent_from_rgb(0xFB7185),
+            ..Params::default()
+        };
+        let (_, _, px_ocean) = render_cpu(Kind::Aurora, (64, 40), (64, 40), &ocean);
+        let (_, _, px_coral) = render_cpu(Kind::Aurora, (64, 40), (64, 40), &coral);
+        assert_ne!(px_ocean, px_coral, "CPU render must shift palette with accent");
+        let avg_r = |buf: &[u8]| -> f64 {
+            buf.as_chunks::<4>().0.iter().map(|p| f64::from(p[0])).sum::<f64>() / (buf.len() / 4) as f64
+        };
+        assert!(
+            avg_r(&px_coral) > avg_r(&px_ocean) + 5.0,
+            "coral accent should increase red channel average over ocean"
+        );
     }
 }
 

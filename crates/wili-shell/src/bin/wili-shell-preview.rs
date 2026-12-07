@@ -1,13 +1,19 @@
 //! Off-screen screenshots of the shell layers over a wallpaper (software renderer).
 //! `wili-shell-preview <out-dir> <wallpaper.png> [light-wallpaper.png]`
+//! `wili-shell-preview --accents [out-dir]`
 
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType};
 use slint::platform::{Platform, WindowAdapter};
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
+use wili_config::Accent;
 use wili_shell::overview::{arrange, Rect};
-use wili_shell::ui::{DayCell, DesktopItem, DockApp, Greeting, Icons, LauncherApp, MenuItem, Notice, OverviewWindow, ShellPreview, ShellState, SwitcherItem, WorkspaceThumb};
+use wili_shell::ui::{
+    DayCell, DesktopItem, DockApp, Greeting, Icons, LauncherApp, MenuItem, Notice, OverviewWindow,
+    ShellPreview, ShellState, SwitcherItem, Theme, WorkspaceThumb,
+};
 
 struct Offscreen(Rc<MinimalSoftwareWindow>);
 impl Platform for Offscreen {
@@ -20,18 +26,21 @@ fn rgb(hex: u32) -> slint::Color {
     slint::Color::from_rgb_u8((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let args: Vec<String> = std::env::args().collect();
-    let out = std::path::PathBuf::from(args.get(1).cloned().unwrap_or_else(|| ".".into()));
-    let wp_dark = args.get(2).cloned().unwrap_or_default();
-    let wp_light = args.get(3).cloned().unwrap_or_else(|| wp_dark.clone());
-    std::fs::create_dir_all(&out)?;
-    wili_ui::apply_language("ru");
+const ACCENTS: &[(&str, Accent)] = &[
+    ("ocean", Accent::Ocean),
+    ("violet", Accent::Violet),
+    ("emerald", Accent::Emerald),
+    ("coral", Accent::Coral),
+    ("amber", Accent::Amber),
+    ("graphite", Accent::Graphite),
+];
 
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(Offscreen(window.clone()))).map_err(|e| format!("{e}"))?;
-    let ui = ShellPreview::new()?;
-    ui.global::<wili_shell::ui::Theme>().set_animations(false);
+fn default_accent_out_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/wallpapers/accent")
+}
+
+fn populate_preview_ui(ui: &ShellPreview) {
+    ui.global::<Theme>().set_animations(false);
     let icons = ui.global::<Icons>();
 
     let app = |id: &str, title: &str, glyph: Image, a: u32, b: u32, running: bool, focused: bool| DockApp {
@@ -71,7 +80,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         notice("Брандмауэр", icons.get_shield(), 0x10B981, 0x0EA5E9, "Заблокировано подключение", "192.168.1.77 пытался подключиться к порту 445 (SMB).", "03:58"),
     ])));
 
-    // December 2026 starts on Tuesday.
     let mut days = Vec::new();
     days.push(DayCell { day: 30, current_month: false, today: false });
     for d in 1..=31 {
@@ -93,7 +101,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let g = ui.global::<Greeting>();
     g.set_user_name("Alex".into());
 
-    // Overview: four windows on the current desktop.
     let wins = [
         ("Проводник — Документы", icons.get_folder(), 0x38BDF8, 0x2563EB, (1100.0, 720.0)),
         ("Терминал — ~", icons.get_terminal(), 0x334155, 0x0F172A, (900.0, 560.0)),
@@ -140,7 +147,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         la("keyboard", "Раскладки", icons.get_keyboard(), 0xA3A3A3, 0x525252),
         la("help", "Справка", icons.get_info(), 0x38BDF8, 0x0EA5E9),
     ])));
-    // Desktop icons in the right column (macOS-like), never in the greeting corner.
     let items = [("Проекты", "folder"), ("Документы", "folder"), ("План.md", "text"), ("Setup.exe", "program"), ("фото.zip", "archive")];
     let desk: Vec<DesktopItem> = items
         .iter()
@@ -166,15 +172,136 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ])));
     ui.set_menu_x(1040.0);
     ui.set_menu_y(330.0);
+}
 
-    let lock_wp = wp_dark.replace("-dark.png", "-dark-lock.png");
-    ui.set_lock_wallpaper(Image::load_from_path(std::path::Path::new(&lock_wp)).unwrap_or_default());
+fn save_frame(
+    window: &MinimalSoftwareWindow,
+    w: u32,
+    h: u32,
+    path: &Path,
+) -> Result<(), Box<dyn std::error::Error>> {
+    slint::platform::update_timers_and_animations();
+    let mut buf = vec![PremultipliedRgbaColor::default(); (w * h) as usize];
+    window.request_redraw();
+    window.draw_if_needed(|r| {
+        r.render(&mut buf, w as usize);
+    });
+    let mut img = image::RgbaImage::new(w, h);
+    for (px, c) in img.pixels_mut().zip(buf.iter()) {
+        *px = image::Rgba([c.red, c.green, c.blue, 255]);
+    }
+    img.save(path)?;
+    Ok(())
+}
+
+fn render_accent_previews(out: &Path) -> Result<usize, Box<dyn std::error::Error>> {
+    std::fs::create_dir_all(out)?;
+    wili_ui::apply_language("ru");
+
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(Offscreen(window.clone()))).map_err(|e| format!("{e}"))?;
+    let ui = ShellPreview::new()?;
+    populate_preview_ui(&ui);
 
     let (w, h) = (1440u32, 900u32);
     window.set_size(slint::PhysicalSize::new(w, h));
     ui.show()?;
 
-    // name, dark, control, calendar, power, extra (0 none, 1 overview, 2 apps, 3 lock, 4 lock+password, 5 osd+banner)
+    let mut written = 0usize;
+    for &(key, accent) in ACCENTS {
+        let wp_path = out.join(format!("aurora-{key}.png"));
+        ui.set_wallpaper(Image::load_from_path(&wp_path).unwrap_or_default());
+        ui.set_light_wallpaper(false);
+        let theme = wili_shell::ShellTheme {
+            dark: true,
+            accent_rgb: wili_shell::accent_rgb(accent),
+            animations: false,
+        };
+        let _ = wili_shell::apply_theme_to_global(&ui.global::<Theme>(), theme);
+
+        // Main shell accent screenshot: TopBar + Dock + ControlCenter + OSD + Desktop selection.
+        ui.set_overview_open(false);
+        ui.set_lock_open(false);
+        ui.set_power_open(false);
+        ui.set_calendar_open(false);
+        ui.set_menu_open(false);
+        ui.set_switcher_open(false);
+        ui.set_banner_open(false);
+        ui.set_control_open(true);
+        ui.set_osd_open(true);
+        save_frame(&window, w, h, &out.join(format!("shell-{key}.png")))?;
+        written += 1;
+    }
+
+    // Additional accent showcase shots (Overview, Banner + Calendar, LockScreen) using Coral & Violet.
+    let coral = wili_shell::ShellTheme {
+        dark: true,
+        accent_rgb: wili_shell::accent_rgb(Accent::Coral),
+        animations: false,
+    };
+    let _ = wili_shell::apply_theme_to_global(&ui.global::<Theme>(), coral);
+    ui.set_wallpaper(Image::load_from_path(&out.join("aurora-coral.png")).unwrap_or_default());
+    ui.set_control_open(false);
+    ui.set_osd_open(false);
+    ui.set_calendar_open(true);
+    ui.set_banner_open(true);
+    save_frame(&window, w, h, &out.join("shell-calendar-banner-coral.png"))?;
+    written += 1;
+
+    ui.set_calendar_open(false);
+    ui.set_banner_open(false);
+    ui.set_overview_open(true);
+    ui.set_overview_mode(0);
+    save_frame(&window, w, h, &out.join("shell-overview-coral.png"))?;
+    written += 1;
+
+    let violet = wili_shell::ShellTheme {
+        dark: true,
+        accent_rgb: wili_shell::accent_rgb(Accent::Violet),
+        animations: false,
+    };
+    let _ = wili_shell::apply_theme_to_global(&ui.global::<Theme>(), violet);
+    ui.set_overview_open(false);
+    let folds_locked = out.parent().unwrap_or(out).join("folds-locked.png");
+    ui.set_lock_wallpaper(Image::load_from_path(&folds_locked).unwrap_or_default());
+    ui.set_lock_open(true);
+    ui.set_lock_stage(1.0);
+    ui.set_lock_wrong(false);
+    save_frame(&window, w, h, &out.join("shell-lock-violet.png"))?;
+    written += 1;
+
+    Ok(written)
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("--accents") {
+        let out = args
+            .get(2)
+            .map(PathBuf::from)
+            .unwrap_or_else(default_accent_out_dir);
+        render_accent_previews(&out)?;
+        return Ok(());
+    }
+
+    let out = PathBuf::from(args.get(1).cloned().unwrap_or_else(|| ".".into()));
+    let wp_dark = args.get(2).cloned().unwrap_or_default();
+    let wp_light = args.get(3).cloned().unwrap_or_else(|| wp_dark.clone());
+    std::fs::create_dir_all(&out)?;
+    wili_ui::apply_language("ru");
+
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(Offscreen(window.clone()))).map_err(|e| format!("{e}"))?;
+    let ui = ShellPreview::new()?;
+    populate_preview_ui(&ui);
+
+    let lock_wp = wp_dark.replace("-dark.png", "-dark-lock.png");
+    ui.set_lock_wallpaper(Image::load_from_path(Path::new(&lock_wp)).unwrap_or_default());
+
+    let (w, h) = (1440u32, 900u32);
+    window.set_size(slint::PhysicalSize::new(w, h));
+    ui.show()?;
+
     let shots: [(&str, bool, bool, bool, bool, u8); 12] = [
         ("desktop-menu-dark", true, false, false, false, 6),
         ("alt-tab-dark", true, false, false, false, 7),
@@ -200,23 +327,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ui.set_menu_open(extra == 6);
         ui.set_switcher_open(extra == 7);
         let wp = if dark { &wp_dark } else { &wp_light };
-        ui.set_wallpaper(Image::load_from_path(std::path::Path::new(wp)).unwrap_or_default());
+        ui.set_wallpaper(Image::load_from_path(Path::new(wp)).unwrap_or_default());
         ui.set_light_wallpaper(!dark);
         ui.set_dark(dark);
         ui.set_control_open(control);
         ui.set_calendar_open(calendar);
         ui.set_power_open(power);
-        slint::platform::update_timers_and_animations();
-        let mut buf = vec![PremultipliedRgbaColor::default(); (w * h) as usize];
-        window.request_redraw();
-        window.draw_if_needed(|r| {
-            r.render(&mut buf, w as usize);
-        });
-        let mut img = image::RgbaImage::new(w, h);
-        for (px, c) in img.pixels_mut().zip(buf.iter()) {
-            *px = image::Rgba([c.red, c.green, c.blue, 255]);
-        }
-        img.save(out.join(format!("shell-{name}.png")))?;
+        save_frame(&window, w, h, &out.join(format!("shell-{name}.png")))?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Generates shell screenshots for all 6 accents + accent showcase overlays into `docs/wallpapers/accent/`.
+    #[test]
+    #[ignore]
+    fn generate_docs_shell_accent_previews() {
+        let out = default_accent_out_dir();
+        let written = render_accent_previews(&out).expect("render shell accent previews");
+        assert_eq!(written, ACCENTS.len() + 3);
+    }
 }

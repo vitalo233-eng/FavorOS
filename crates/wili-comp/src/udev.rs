@@ -2359,21 +2359,12 @@ impl WiliState<UdevData> {
             let vblanks = self.background.vblanks_per_frame(refresh_mhz);
             let interval = frame_duration.saturating_mul(vblanks);
             let next_frame_target = clock + interval;
-            let budget = match std::env::var("WILI_REPAINT_BUDGET_MS")
-                .ok()
-                .and_then(|v| v.parse::<u64>().ok())
-            {
-                Some(ms) => Duration::from_millis(ms),
-                None => render_estimate.saturating_mul(2) + Duration::from_millis(3),
-            };
-            let timer = if vblanks == 1 && is_multigpu_copy {
+            let now: Duration = self.clock.now().into();
+            let repaint_delay =
+                compute_wallpaper_repaint_delay(clock.into(), now, frame_duration, vblanks);
+            let timer = if vblanks <= 1 || repaint_delay.is_zero() {
                 Timer::immediate()
             } else {
-                // Wallpaper frames start right after the previous vblank: latency does not matter
-                // for them, and the shader's GPU time (≈10 ms on a Radeon 680M) is not part of
-                // `render_estimate` (CPU only). Starting later made every tick miss its vblank.
-                let _ = budget;
-                let repaint_delay = interval.saturating_sub(frame_duration);
                 Timer::from_duration(repaint_delay)
             };
 
@@ -2552,6 +2543,7 @@ impl WiliState<UdevData> {
                             self.background.prepare_render(
                                 &mut renderer,
                                 &mut self.shader_cache,
+                                &output_name,
                                 output_phys_size,
                             );
                             if let Some(geo) = output_geo_for_shell {
@@ -2616,6 +2608,7 @@ impl WiliState<UdevData> {
                     self.background.prepare_render(
                         renderer,
                         &mut self.shader_cache,
+                        &output_name,
                         output_phys_size,
                     );
                     if let Some(geo) = output_geo_for_shell {
@@ -2755,14 +2748,27 @@ impl WiliState<UdevData> {
                         .current_mode()
                         .map(|m| m.refresh.max(0) as u32)
                         .unwrap_or(60_000);
-                    let delay = self
+                    let frame_duration = output
+                        .current_mode()
+                        .map(|mode| Duration::from_secs_f64(1_000f64 / mode.refresh as f64))
+                        .unwrap_or_else(|| Duration::from_millis(16));
+                    let now_time = self.clock.now();
+                    let due_delay = self
                         .background
-                        .delay_until_next_live_frame(self.clock.now().into(), refresh_mhz)
-                        .max(Duration::from_millis(1));
-                    let next_target = self.clock.now() + delay;
+                        .delay_until_next_live_frame(now_time.into(), refresh_mhz);
+                    let next_target = now_time + due_delay;
+                    // Wake one refresh period before `next_target` (plus a small safety margin)
+                    // so CPU+GPU finish well before the target vblank instead of sleeping until
+                    // `next_target` and missing it by one vblank.
+                    let margin = Duration::from_millis(1).min(frame_duration / 4);
+                    let sleep_delay = if due_delay > frame_duration {
+                        due_delay.saturating_sub(frame_duration).saturating_add(margin)
+                    } else {
+                        Duration::from_millis(1)
+                    };
                     match self
                         .handle
-                        .insert_source(Timer::from_duration(delay), move |_, _, data| {
+                        .insert_source(Timer::from_duration(sleep_delay), move |_, _, data| {
                             data.render_surface(node, crtc, next_target);
                             TimeoutAction::Drop
                         }) {
@@ -3081,4 +3087,89 @@ fn read_connector_vrr_capable(drm_device: &DrmDevice, conn: connector::Handle) -
             Some(value != 0 && info.value_type().convert_value(value).as_boolean().unwrap_or(value != 0))
         })
         .unwrap_or(false)
+}
+
+/// Compute the wall-clock delay from `now` until the compositor should start rendering the next
+/// live wallpaper frame after a pageflip completed at hardware timestamp `vblank_clock`.
+///
+/// - For `vblanks <= 1` (`Smooth` mode), returns `Duration::ZERO` so rendering starts immediately
+///   after every vblank and stays locked to the full display refresh rate (e.g. 60 fps).
+/// - For `vblanks >= 2` (`Eco` mode), wakes ~1 ms after the vblank immediately preceding the
+///   target vblank (`vblank_clock + (vblanks - 1) * frame_duration + margin`), relative to
+///   `vblank_clock` rather than `now`. That guarantees epoll lag cannot drift the wakeup closer
+///   to the target vblank, prevents committing early on the skipped vblank, and leaves nearly a
+///   full refresh period for CPU+GPU rendering so Eco stays locked at 30 fps (300 frames / 10 s).
+pub(crate) fn compute_wallpaper_repaint_delay(
+    vblank_clock: Duration,
+    now: Duration,
+    frame_duration: Duration,
+    vblanks: u32,
+) -> Duration {
+    if vblanks <= 1 {
+        return Duration::ZERO;
+    }
+    let margin = Duration::from_millis(1).min(frame_duration / 4);
+    let target_wake = vblank_clock
+        .saturating_add(frame_duration.saturating_mul(vblanks - 1))
+        .saturating_add(margin);
+    target_wake.saturating_sub(now)
+}
+
+#[cfg(test)]
+mod pacing_tests {
+    use super::*;
+    use crate::background::{vblanks_per_wallpaper_frame_for_mode, WallpaperFramePacer};
+    use wili_config::WallpaperFps;
+
+    /// Simulate 10 seconds of DRM vblank cadence with epoll lag, timer slack, and 2 ms GPU shader
+    /// execution to confirm Eco hits exactly 30 fps (300/10 s) and Smooth hits 60 fps (600/10 s).
+    #[test]
+    fn drm_wallpaper_pacing_hits_exact_30_fps_eco_and_60_fps_smooth_at_60hz() {
+        let refresh_mhz = 60_000u32;
+        let frame_ns = 1_000_000_000_000u64 / u64::from(refresh_mhz);
+        let frame_duration = Duration::from_nanos(frame_ns);
+        let epoll_lag = Duration::from_micros(600);
+        let timer_slack = Duration::from_micros(400);
+        let gpu_plus_cpu = Duration::from_millis(3);
+        let ten_secs = Duration::from_secs(10);
+
+        for (mode, expected_frames) in [(WallpaperFps::Eco, 300u32), (WallpaperFps::Smooth, 600u32)]
+        {
+            let vblanks = vblanks_per_wallpaper_frame_for_mode(refresh_mhz, mode);
+            let mut pacer = WallpaperFramePacer::new();
+            let mut vblank_clock = Duration::ZERO;
+            let mut presented = 0u32;
+
+            while vblank_clock + frame_duration <= ten_secs {
+                let now = vblank_clock + epoll_lag;
+                let delay = compute_wallpaper_repaint_delay(
+                    vblank_clock,
+                    now,
+                    frame_duration,
+                    vblanks,
+                );
+                let wake_time = now + delay + timer_slack;
+                let target_vblank = vblank_clock + frame_duration.saturating_mul(vblanks);
+                assert!(
+                    pacer
+                        .try_advance_with_mode(target_vblank, refresh_mhz, mode)
+                        .is_some(),
+                    "{mode:?}: pacer unexpectedly rejected target vblank {target_vblank:?}"
+                );
+                let submit_done = wake_time + gpu_plus_cpu;
+                // DRM latches the flip on the first vblank strictly after `submit_done`.
+                let latched_idx = (submit_done.as_nanos() / frame_ns as u128) + 1;
+                vblank_clock = Duration::from_nanos((latched_idx as u64) * frame_ns);
+                assert_eq!(
+                    vblank_clock, target_vblank,
+                    "{mode:?}: expected flip on {target_vblank:?}, latched on {vblank_clock:?}"
+                );
+                presented += 1;
+            }
+            assert_eq!(
+                presented, expected_frames,
+                "{mode:?}: expected {expected_frames} frames in 10s at 60Hz, got {presented}"
+            );
+        }
+    }
 }

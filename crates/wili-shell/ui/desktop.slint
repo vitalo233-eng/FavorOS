@@ -96,10 +96,10 @@ export component DesktopIcons inherits Rectangle {
         width: 96px;
         height: 104px;
         border-radius: 12px;
-        background: it.selected ? #FFFFFF33 : ta.has-hover ? #FFFFFF1A : transparent;
-        border-width: it.selected ? 1px : 0px;
-        border-color: #FFFFFF59;
-        animate background { duration: 120ms; }
+        background: it.selected ? Theme.accent.transparentize(0.72) : ta.has-hover ? #FFFFFF1A : transparent;
+        border-width: it.selected ? 1.5px : 0px;
+        border-color: Theme.accent;
+        animate background, border-color { duration: 120ms; }
         VerticalLayout {
             padding-top: 8px;
             spacing: 6px;
@@ -133,7 +133,7 @@ export component DesktopIcons inherits Rectangle {
                 label := Text {
                     width: 84px;
                     text: it.name;
-                    color: #FFFFFF;
+                    color: it.selected ? Theme.text-on-accent : #FFFFFF;
                     font-size: 12px;
                     font-weight: 600;
                     horizontal-alignment: center;

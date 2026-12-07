@@ -17,9 +17,9 @@ component PowerAction inherits VerticalLayout {
             background: ta.pressed ? (root.danger ? Theme.danger : Theme.accent)
                 : ta.has-hover ? (root.danger ? Theme.danger.transparentize(0.25) : Theme.accent.transparentize(0.25))
                 : #FFFFFF1F;
-            border-width: 1px;
-            border-color: #FFFFFF30;
-            animate background { duration: Theme.fast; }
+            border-width: 1.5px;
+            border-color: (ta.has-hover || ta.pressed) ? (root.danger ? Theme.danger : Theme.accent) : #FFFFFF30;
+            animate background, border-color { duration: Theme.fast; }
             Image { source: root.icon; width: 32px; height: 32px; colorize: #FFFFFF; }
             ta := TouchArea { width: parent.width; height: parent.height; clicked => { root.clicked(); } }
         }
