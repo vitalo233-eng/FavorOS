@@ -386,7 +386,15 @@ impl WallpaperFramePacer {
                 Some(Duration::ZERO)
             }
             (Some(last), Some(due)) => {
-                if now + Self::VBLANK_JITTER_TOLERANCE < due {
+                // Presentation targets are vblank-aligned but jitter by more than 0.5 ms; with a
+                // tiny tolerance every second due tick was rejected and Eco ran at 20 fps on 60 Hz.
+                // Half a refresh interval keeps the cadence locked to whole vblanks.
+                let half_frame = if refresh_mhz > 0 {
+                    Duration::from_nanos(500_000_000_000u64 / u64::from(refresh_mhz))
+                } else {
+                    Self::VBLANK_JITTER_TOLERANCE
+                };
+                if now + half_frame.max(Self::VBLANK_JITTER_TOLERANCE) < due {
                     return None;
                 }
                 let dt = now.saturating_sub(last);

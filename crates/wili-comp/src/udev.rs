@@ -2369,9 +2369,11 @@ impl WiliState<UdevData> {
             let timer = if vblanks == 1 && is_multigpu_copy {
                 Timer::immediate()
             } else {
-                let min_lead = Duration::from_secs_f64(frame_duration.as_secs_f64() * 0.4f64);
-                let lead = budget.max(min_lead).min(frame_duration);
-                let repaint_delay = interval.saturating_sub(lead);
+                // Wallpaper frames start right after the previous vblank: latency does not matter
+                // for them, and the shader's GPU time (≈10 ms on a Radeon 680M) is not part of
+                // `render_estimate` (CPU only). Starting later made every tick miss its vblank.
+                let _ = budget;
+                let repaint_delay = interval.saturating_sub(frame_duration);
                 Timer::from_duration(repaint_delay)
             };
 
