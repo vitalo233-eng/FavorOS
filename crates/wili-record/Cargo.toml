@@ -1,0 +1,13 @@
+[package]
+name = "wili-record"
+version.workspace = true
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "WiLi screen recording: RGBA frames -> H.264 (OpenH264) -> MP4"
+
+[dependencies]
+openh264 = "0.9"
+mp4 = "0.14"
+
+[dev-dependencies]
+tempfile.workspace = true
