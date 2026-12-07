@@ -437,6 +437,8 @@ pub struct BuiltinShell {
     desktop_watched_path: Option<PathBuf>,
     desktop_reload_timer: Option<RegistrationToken>,
     clipboard_mimes: Vec<String>,
+    #[allow(clippy::type_complexity)]
+    command_launcher: Option<Box<dyn FnMut(&[String])>>,
 }
 
 impl std::fmt::Debug for BuiltinShell {
@@ -509,6 +511,7 @@ impl BuiltinShell {
             desktop_watched_path: None,
             desktop_reload_timer: None,
             clipboard_mimes: Vec::new(),
+            command_launcher: None,
         }
     }
 
@@ -544,6 +547,16 @@ impl BuiltinShell {
 
     pub fn dock_mut(&mut self) -> Option<&mut DockLayer> {
         self.dock.as_mut()
+    }
+
+    /// Overrides application spawning from built-in shell layers (used by integration tests).
+    pub fn set_command_launcher(&mut self, launcher: impl FnMut(&[String]) + 'static) {
+        self.command_launcher = Some(Box::new(launcher));
+    }
+
+    /// Restores default process spawning for built-in shell layers.
+    pub fn clear_command_launcher(&mut self) {
+        self.command_launcher = None;
     }
 
     pub fn is_context_menu_open(&self) -> bool {
@@ -900,12 +913,7 @@ impl BuiltinShell {
 
         // Render Dock if dirty.
         if let (Some(dock), Some(backing)) = (self.dock.as_mut(), self.dock_backing.as_mut()) {
-            let wr = dock.window_rect();
-            let dock_rect = Rectangle::new(
-                Point::from((wr.x.round() as i32, wr.y.round() as i32)),
-                Size::from((wr.w.ceil().max(1.0) as i32, wr.h.ceil().max(1.0) as i32)),
-            );
-            backing.set_logical_rect(dock_rect);
+            backing.set_logical_rect(dock_logical_rect(dock));
             render_layer_backing(dock, backing, renderer, dock_resized, "Dock");
         }
 
@@ -1092,11 +1100,7 @@ impl BuiltinShell {
                 Ok(mut dock) => {
                     info!(output = %output.name(), width = logical_w, height = logical_h, scale, "Initialized built-in Slint Dock (FemtoVG GPU)");
                     dock.sync_windows(windows, now);
-                    let wr = dock.window_rect();
-                    let rect = Rectangle::new(
-                        Point::from((wr.x.round() as i32, wr.y.round() as i32)),
-                        Size::from((wr.w.ceil().max(1.0) as i32, wr.h.ceil().max(1.0) as i32)),
-                    );
+                    let rect = dock_logical_rect(&dock);
                     self.dock = Some(dock);
                     self.dock_backing = Some(LayerBacking::new_gles(ctx_id, rect));
                     return true;
@@ -1108,11 +1112,7 @@ impl BuiltinShell {
             Ok(mut dock) => {
                 info!(output = %output.name(), width = logical_w, height = logical_h, scale, "Initialized built-in Slint Dock (Software)");
                 dock.sync_windows(windows, now);
-                let wr = dock.window_rect();
-                let rect = Rectangle::new(
-                    Point::from((wr.x.round() as i32, wr.y.round() as i32)),
-                    Size::from((wr.w.ceil().max(1.0) as i32, wr.h.ceil().max(1.0) as i32)),
-                );
+                let rect = dock_logical_rect(&dock);
                 let phys = dock.physical_size();
                 self.dock = Some(dock);
                 self.dock_backing = Some(LayerBacking::new_software(phys, rect));
@@ -1618,6 +1618,15 @@ fn render_layer_backing<R: WiliRenderer, L: ShellLayerRenderable>(
     }
 }
 
+/// Converts a `DockLayer`'s snapped `window_rect` into an integer logical rectangle.
+fn dock_logical_rect(dock: &DockLayer) -> Rectangle<i32, Logical> {
+    let wr = dock.window_rect();
+    Rectangle::new(
+        Point::from((wr.x.round() as i32, wr.y.round() as i32)),
+        Size::from((wr.w.ceil().max(1.0) as i32, wr.h.ceil().max(1.0) as i32)),
+    )
+}
+
 /// Computes `(bottom, left, right)` exclusive insets for desktop icon layout based on `Settings.dock`.
 fn dock_desktop_insets(settings: &wili_config::Settings) -> (f32, f32, f32) {
     let thick = dock_exclusive_thickness(settings.dock.icon_size, settings.dock.visibility) as f32;
@@ -1735,11 +1744,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         let summaries = self.shell_window_summaries();
         let now: Duration = self.clock.now().into();
         dock.sync_windows(&summaries, now);
-        let dock_wr = dock.window_rect();
-        let dock_rect = Rectangle::new(
-            Point::from((dock_wr.x.round() as i32, dock_wr.y.round() as i32)),
-            Size::from((dock_wr.w.ceil().max(1.0) as i32, dock_wr.h.ceil().max(1.0) as i32)),
-        );
+        let dock_rect = dock_logical_rect(&dock);
         let dock_phys = dock.physical_size();
 
         let menu = ContextMenuLayer::new_software(scale, &settings)?;
@@ -2319,6 +2324,67 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         self.mark_dirty();
     }
 
+    /// Resizes built-in shell layers immediately after an output's mode, scale, transform, or
+    /// logical position changes so hit-testing (`shell_layer_under`) stays exact before the next frame.
+    pub fn sync_shell_output_geometry(&mut self, output: &Output) {
+        if !self.builtin_shell.is_enabled() {
+            return;
+        }
+        let primary = self.shell_primary_output_name();
+        if !self.builtin_shell.is_panel_output(output, primary.as_deref()) {
+            return;
+        }
+        let Some(output_geo) = self.space.output_geometry(output) else {
+            return;
+        };
+        let logical_w = output_geo.size.w.max(1) as u32;
+        let logical_h = output_geo.size.h.max(1) as u32;
+        let scale = output.current_scale().fractional_scale() as f32;
+
+        self.builtin_shell.output_name = Some(output.name());
+        self.builtin_shell.last_output_geo = output_geo;
+        self.builtin_shell.last_scale = scale;
+
+        let top_rect = Rectangle::new((0, 0).into(), (logical_w as i32, BUILTIN_TOP_BAR_HEIGHT).into());
+        if let Some(bar) = self.builtin_shell.top_bar.as_mut() {
+            bar.resize(logical_w, scale);
+        }
+        if let Some(backing) = self.builtin_shell.top_bar_backing.as_mut() {
+            backing.set_logical_rect(top_rect);
+        }
+
+        let desk_rect = Rectangle::new((0, 0).into(), (logical_w as i32, logical_h as i32).into());
+        if let Some(desk) = self.builtin_shell.desktop.as_mut() {
+            desk.resize(logical_w, logical_h, scale);
+        }
+        if let Some(backing) = self.builtin_shell.desktop_backing.as_mut() {
+            backing.set_logical_rect(desk_rect);
+        }
+
+        if let Some(dock) = self.builtin_shell.dock.as_mut() {
+            dock.resize_output(logical_w, logical_h, scale);
+            let dock_rect = dock_logical_rect(dock);
+            if let Some(backing) = self.builtin_shell.dock_backing.as_mut() {
+                backing.set_logical_rect(dock_rect);
+            }
+        }
+
+        if let Some(ov) = self.builtin_shell.overview.as_mut() {
+            ov.resize(logical_w, logical_h, scale);
+        }
+        if let Some(backing) = self.builtin_shell.overview_backing.as_mut() {
+            backing.set_logical_rect(desk_rect);
+        }
+
+        if let Some(sw) = self.builtin_shell.switcher.as_mut() {
+            sw.resize_output(logical_w, logical_h, scale);
+        }
+
+        self.sync_dock_visibility();
+        self.schedule_pointer_focus_refresh();
+        self.mark_dirty();
+    }
+
     /// Applies updated `wili_config::Settings` to all built-in shell layers and re-layouts windows
     /// when dock exclusive zones change.
     pub fn on_shell_settings_changed(&mut self) {
@@ -2337,9 +2403,13 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             desk.apply_settings(&settings, &root);
             desk.set_dock_insets(dock_desktop_insets(&settings));
         }
-        if let Some(dock) = self.builtin_shell.dock_mut() {
+        if let Some(dock) = self.builtin_shell.dock.as_mut() {
             dock.apply_settings(&settings);
             dock.sync_windows(&summaries, now);
+            let dock_rect = dock_logical_rect(dock);
+            if let Some(backing) = self.builtin_shell.dock_backing.as_mut() {
+                backing.set_logical_rect(dock_rect);
+            }
         }
         if let Some(menu) = self.builtin_shell.context_menu.as_mut() {
             menu.apply_settings(&settings);
@@ -2356,6 +2426,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         }
         self.ensure_desktop_inotify_watcher();
         self.sync_dock_visibility();
+        self.schedule_pointer_focus_refresh();
         self.schedule_shell_clock_timer();
         self.sync_shell_slint_timer();
         self.mark_dirty();
@@ -2561,6 +2632,10 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             return;
         }
         info!(program = %program, args = ?&argv[1..], "Launching application from built-in shell");
+        if let Some(launcher) = self.builtin_shell.command_launcher.as_mut() {
+            launcher(argv);
+            return;
+        }
         match Command::new(program)
             .args(&argv[1..])
             .env("WAYLAND_DISPLAY", &self.socket_name)

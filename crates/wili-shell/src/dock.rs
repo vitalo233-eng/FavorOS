@@ -409,26 +409,35 @@ pub fn dock_window_geometry(
     icon_size: u32,
     item_count: usize,
 ) -> (RectF, RectF) {
+    let out_w = output_w.floor().max(1.0);
+    let out_h = output_h.floor().max(1.0);
     let icon = icon_size.clamp(32, 72) as f32;
     let count = item_count.max(1) as f32;
     let base_span = count * icon + (count - 1.0) * DOCK_GAP;
     let dock_span = base_span + 2.0 * DOCK_PAD + icon * 2.0;
     let dock_depth = icon * DOCK_MAGNIFICATION + 2.0 * DOCK_PAD + 6.0;
-    let glass = dock_glass_thickness(icon_size);
+    let hit_depth = (dock_depth + DOCK_EDGE_MARGIN).ceil();
+    let hit_span = (base_span + 2.0 * DOCK_PAD + icon * 1.6).ceil();
 
     match position {
         DockPosition::Bottom => {
-            let win_w = (dock_span + 2.0 * DOCK_SIDE_MARGIN).min(output_w).max(64.0);
+            let win_w = (dock_span + 2.0 * DOCK_SIDE_MARGIN)
+                .ceil()
+                .max(64.0)
+                .min(out_w);
             let win_h = (dock_depth + DOCK_EDGE_MARGIN + DOCK_TOOLTIP_HEADROOM)
-                .min(output_h)
-                .max(64.0);
-            let win_x = ((output_w - win_w) * 0.5).max(0.0);
-            let win_y = (output_h - win_h).max(0.0);
+                .ceil()
+                .max(64.0)
+                .min(out_h);
+            let win_x = ((out_w - win_w) * 0.5).floor().max(0.0);
+            let win_y = (out_h - win_h).floor().max(0.0);
 
-            let hit_w = (base_span + 2.0 * DOCK_PAD + icon * 1.2).min(win_w);
-            let hit_h = (glass + DOCK_EDGE_MARGIN + icon * 0.45).min(win_h);
-            let hit_x = ((output_w - hit_w) * 0.5).max(0.0);
-            let hit_y = (output_h - hit_h).max(0.0);
+            let hit_w = hit_span.min(win_w);
+            let hit_h = hit_depth.min(win_h);
+            let hit_x = ((out_w - hit_w) * 0.5)
+                .floor()
+                .clamp(win_x, (win_x + win_w - hit_w).max(win_x));
+            let hit_y = (out_h - hit_h).floor().max(win_y);
             (
                 RectF::new(win_x, win_y, win_w, win_h),
                 RectF::new(hit_x, hit_y, hit_w, hit_h),
@@ -436,14 +445,20 @@ pub fn dock_window_geometry(
         }
         DockPosition::Left => {
             let win_w = (dock_depth + DOCK_EDGE_MARGIN + DOCK_TOOLTIP_HEADROOM + 96.0)
-                .min(output_w)
-                .max(64.0);
-            let win_h = (dock_span + 2.0 * DOCK_SIDE_MARGIN).min(output_h).max(64.0);
-            let win_y = ((output_h - win_h) * 0.5).max(0.0);
+                .ceil()
+                .max(64.0)
+                .min(out_w);
+            let win_h = (dock_span + 2.0 * DOCK_SIDE_MARGIN)
+                .ceil()
+                .max(64.0)
+                .min(out_h);
+            let win_y = ((out_h - win_h) * 0.5).floor().max(0.0);
 
-            let hit_w = (glass + DOCK_EDGE_MARGIN + icon * 0.45).min(win_w);
-            let hit_h = (base_span + 2.0 * DOCK_PAD + icon * 1.2).min(win_h);
-            let hit_y = ((output_h - hit_h) * 0.5).max(0.0);
+            let hit_w = hit_depth.min(win_w);
+            let hit_h = hit_span.min(win_h);
+            let hit_y = ((out_h - hit_h) * 0.5)
+                .floor()
+                .clamp(win_y, (win_y + win_h - hit_h).max(win_y));
             (
                 RectF::new(0.0, win_y, win_w, win_h),
                 RectF::new(0.0, hit_y, hit_w, hit_h),
@@ -451,16 +466,22 @@ pub fn dock_window_geometry(
         }
         DockPosition::Right => {
             let win_w = (dock_depth + DOCK_EDGE_MARGIN + DOCK_TOOLTIP_HEADROOM + 96.0)
-                .min(output_w)
-                .max(64.0);
-            let win_h = (dock_span + 2.0 * DOCK_SIDE_MARGIN).min(output_h).max(64.0);
-            let win_x = (output_w - win_w).max(0.0);
-            let win_y = ((output_h - win_h) * 0.5).max(0.0);
+                .ceil()
+                .max(64.0)
+                .min(out_w);
+            let win_h = (dock_span + 2.0 * DOCK_SIDE_MARGIN)
+                .ceil()
+                .max(64.0)
+                .min(out_h);
+            let win_x = (out_w - win_w).floor().max(0.0);
+            let win_y = ((out_h - win_h) * 0.5).floor().max(0.0);
 
-            let hit_w = (glass + DOCK_EDGE_MARGIN + icon * 0.45).min(win_w);
-            let hit_h = (base_span + 2.0 * DOCK_PAD + icon * 1.2).min(win_h);
-            let hit_x = (output_w - hit_w).max(0.0);
-            let hit_y = ((output_h - hit_h) * 0.5).max(0.0);
+            let hit_w = hit_depth.min(win_w);
+            let hit_h = hit_span.min(win_h);
+            let hit_x = (out_w - hit_w).floor().max(win_x);
+            let hit_y = ((out_h - hit_h) * 0.5)
+                .floor()
+                .clamp(win_y, (win_y + win_h - hit_h).max(win_y));
             (
                 RectF::new(win_x, win_y, win_w, win_h),
                 RectF::new(hit_x, hit_y, hit_w, hit_h),
@@ -689,7 +710,7 @@ impl DockLayer {
             sw_buf: Vec::new(),
             sw_rgba: Vec::new(),
         };
-        layer.apply_settings(settings);
+        layer.apply_settings_inner(settings, false);
         layer.sync_windows(&[], Duration::ZERO);
         Ok(layer)
     }
@@ -740,6 +761,15 @@ impl DockLayer {
         self.pointer_inside
     }
 
+    /// Returns the app id of the dock icon currently hovered by the pointer, if any.
+    pub fn hovered_app_id(&self) -> Option<String> {
+        if !self.pointer_inside {
+            return None;
+        }
+        let id = self.component.get_hovered_app_id();
+        (!id.is_empty()).then(|| id.to_string())
+    }
+
     pub fn is_bouncing(&self) -> bool {
         self.animations_enabled && !self.launching.is_empty()
     }
@@ -775,6 +805,10 @@ impl DockLayer {
 
     /// Applies theme, language, position, visibility, icon size, magnification, and pinned apps.
     pub fn apply_settings(&mut self, settings: &Settings) {
+        self.apply_settings_inner(settings, true);
+    }
+
+    fn apply_settings_inner(&mut self, settings: &Settings, recompute_geo: bool) {
         wili_ui::apply_language(&settings.locale.language);
 
         let theme = self.component.global::<Theme>();
@@ -798,11 +832,16 @@ impl DockLayer {
             self.catalog = apps::scan(&self.data_dirs, &self.language);
         }
 
+        let position_changed = self.position != settings.dock.position;
         self.position = settings.dock.position;
         self.visibility = settings.dock.visibility;
         self.icon_size = settings.dock.icon_size.clamp(32, 72);
         self.magnification = settings.dock.magnification;
         self.pinned = settings.dock.pinned.clone();
+
+        if position_changed {
+            self.on_pointer_leave();
+        }
 
         let pos_int = match self.position {
             DockPosition::Bottom => 0,
@@ -812,7 +851,9 @@ impl DockLayer {
         self.component.set_position(pos_int);
         self.component.set_icon_size(self.icon_size as f32);
         self.component.set_magnify(self.magnification);
-        self.recompute_geometry();
+        if recompute_geo {
+            self.recompute_geometry();
+        }
         self.adapter.request_redraw_now();
     }
 
@@ -1022,6 +1063,7 @@ impl DockLayer {
         if self.pointer_inside {
             self.pointer_inside = false;
             self.component.set_pointer_hover(false);
+            self.component.set_hovered_app_id(SharedString::default());
             let _ = self.adapter.dispatch_event(WindowEvent::PointerExited);
         }
     }
@@ -1360,5 +1402,119 @@ mod tests {
         assert!(!dock.needs_redraw());
         assert!(!dock.has_active_animations());
         assert!(dock.render_software_if_needed().is_none());
+    }
+
+    #[test]
+    fn dock_window_geometry_snaps_to_integers_and_covers_magnified_icons() {
+        for (out_w, out_h) in [(1600.0_f32, 1000.0_f32), (1067.0, 667.0)] {
+            for pos in [DockPosition::Bottom, DockPosition::Left, DockPosition::Right] {
+                let (wr, hr) = dock_window_geometry(out_w, out_h, pos, 44, 7);
+                assert_eq!(wr.x, wr.x.floor(), "win_x must be integer for {pos:?}");
+                assert_eq!(wr.y, wr.y.floor(), "win_y must be integer for {pos:?}");
+                assert_eq!(wr.w, wr.w.floor(), "win_w must be integer for {pos:?}");
+                assert_eq!(wr.h, wr.h.floor(), "win_h must be integer for {pos:?}");
+                assert!(wr.x >= 0.0 && wr.y >= 0.0);
+                assert!(wr.right() <= out_w && wr.bottom() <= out_h);
+                assert!(hr.x >= wr.x && hr.y >= wr.y);
+                assert!(hr.right() <= wr.right() && hr.bottom() <= wr.bottom());
+            }
+        }
+    }
+
+    #[test]
+    fn dock_pointer_hover_click_and_context_work_across_positions_and_scales() {
+        for (out_w, out_h, scale) in [(1600u32, 1000u32, 1.0_f32), (1067, 667, 1.5)] {
+            for pos in [DockPosition::Bottom, DockPosition::Left, DockPosition::Right] {
+                let mut settings = Settings::default();
+                settings.appearance.animations = false;
+                settings.dock.position = pos;
+                let mut dock = DockLayer::new_software(
+                    out_w,
+                    out_h,
+                    scale,
+                    Path::new("/nonexistent"),
+                    &settings,
+                )
+                .expect("create software dock");
+                update_timers_and_animations();
+                let _ = dock.render_software_if_needed();
+
+                let wr = dock.window_rect();
+                let hr = dock.hit_rect();
+                let icon = settings.dock.icon_size as f32;
+                let gap = DOCK_GAP;
+                let base_span = 7.0 * icon + 6.0 * gap;
+
+                // Item 1 ("wili-files") and item 3 ("org.wezfurlong.wezterm") rest centers.
+                let (p1, p3, edge_p1) = match pos {
+                    DockPosition::Bottom => {
+                        let start_x = (wr.w - base_span) * 0.5;
+                        let x1 = start_x + 1.0 * (icon + gap) + icon * 0.5;
+                        let x3 = start_x + 3.0 * (icon + gap) + icon * 0.5;
+                        let y_mid = wr.h - DOCK_EDGE_MARGIN - DOCK_PAD - 6.0 - icon * 0.5;
+                        let y_edge = wr.h - 2.0;
+                        ((x1, y_mid), (x3, y_mid), (x1, y_edge))
+                    }
+                    DockPosition::Left => {
+                        let start_y = (wr.h - base_span) * 0.5;
+                        let y1 = start_y + 1.0 * (icon + gap) + icon * 0.5;
+                        let y3 = start_y + 3.0 * (icon + gap) + icon * 0.5;
+                        let x_mid = DOCK_EDGE_MARGIN + DOCK_PAD + 6.0 + icon * 0.5;
+                        let x_edge = 2.0;
+                        ((x_mid, y1), (x_mid, y3), (x_edge, y1))
+                    }
+                    DockPosition::Right => {
+                        let start_y = (wr.h - base_span) * 0.5;
+                        let y1 = start_y + 1.0 * (icon + gap) + icon * 0.5;
+                        let y3 = start_y + 3.0 * (icon + gap) + icon * 0.5;
+                        let x_mid = wr.w - DOCK_EDGE_MARGIN - DOCK_PAD - 6.0 - icon * 0.5;
+                        let x_edge = wr.w - 2.0;
+                        ((x_mid, y1), (x_mid, y3), (x_edge, y1))
+                    }
+                };
+
+                assert!(hr.contains(wr.x + p1.0, wr.y + p1.1), "p1 inside hit_rect for {pos:?}");
+                assert!(
+                    hr.contains(wr.x + edge_p1.0, wr.y + edge_p1.1),
+                    "screen-edge point inside hit_rect for {pos:?}"
+                );
+
+                // Hover item 1, then move to item 3: hovered_app_id must update.
+                dock.on_pointer_motion(p1.0, p1.1);
+                assert_eq!(dock.hovered_app_id().as_deref(), Some("wili-files"));
+
+                dock.on_pointer_motion(p3.0, p3.1);
+                assert_eq!(
+                    dock.hovered_app_id().as_deref(),
+                    Some("org.wezfurlong.wezterm")
+                );
+
+                // Screen-edge click (Fitts's law) over item 1 must still launch "wili-files".
+                dock.on_pointer_motion(edge_p1.0, edge_p1.1);
+                assert_eq!(dock.hovered_app_id().as_deref(), Some("wili-files"));
+                dock.on_pointer_button(0x110, true);
+                dock.on_pointer_button(0x110, false);
+                assert_eq!(
+                    dock.take_actions(),
+                    vec![DockAction::Clicked("wili-files".to_string())]
+                );
+
+                // Right-click over item 1 opens context menu for "wili-files".
+                dock.on_pointer_button(0x111, true);
+                dock.on_pointer_button(0x111, false);
+                let rmb = dock.take_actions();
+                assert!(
+                    matches!(
+                        rmb.as_slice(),
+                        [DockAction::OpenContextMenu { id, .. }] if id == "wili-files"
+                    ),
+                    "expected RMB context menu for wili-files at {pos:?} scale={scale}, got {rmb:?}"
+                );
+
+                // Leaving dock clears hover state.
+                dock.on_pointer_leave();
+                assert_eq!(dock.hovered_app_id(), None);
+            }
+        }
     }
 }

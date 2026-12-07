@@ -787,7 +787,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         let Some(output) = self.space.outputs().find(|o| {
             self.space
                 .output_geometry(o)
-                .is_some_and(|geometry| geometry.contains(pos.to_i32_round()))
+                .is_some_and(|geometry| geometry.to_f64().contains(pos))
         }) else {
             return false;
         };
@@ -976,7 +976,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         let output = self.space.outputs().find(|o| {
             self.space
                 .output_geometry(o)
-                .is_some_and(|geometry| geometry.contains(pos.to_i32_round()))
+                .is_some_and(|geometry| geometry.to_f64().contains(pos))
         })?;
         let output_geo = self.space.output_geometry(output)?;
 

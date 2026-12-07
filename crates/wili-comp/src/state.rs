@@ -1114,6 +1114,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 smithay::desktop::layer_map_for_output(output).arrange();
                 self.session_lock.reconfigure_output(output);
                 self.notify_fractional_scale_for_output(output);
+                self.sync_shell_output_geometry(output);
                 self.wm_relayout_for_work_area_change(output);
             }
         }

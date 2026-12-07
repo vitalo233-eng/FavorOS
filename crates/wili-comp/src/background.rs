@@ -1,6 +1,6 @@
 use std::{
     collections::HashMap,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
 };
@@ -413,10 +413,11 @@ enum WallpaperLayer {
         dark: bool,
     },
     Image {
+        path: String,
         fit: WallpaperFit,
         dark: bool,
         generation: u64,
-        cpu: Arc<DecodedWallpaperImage>,
+        cpu: Option<Arc<DecodedWallpaperImage>>,
         gles: Option<GlesWallpaperImage>,
     },
 }
@@ -772,10 +773,11 @@ impl WallpaperManager {
                     "Loaded static wallpaper image"
                 );
                 let next = WallpaperLayer::Image {
+                    path: msg.path,
                     fit: self.desired_fit,
                     dark: self.desired_dark,
                     generation: msg.generation,
-                    cpu: decoded,
+                    cpu: Some(decoded),
                     gles: None,
                 };
                 if self.has_rendered_once {
@@ -927,9 +929,16 @@ impl WallpaperManager {
             .get_or_compile(gles)
             .map(|s| s.gaussian_blur);
 
-        ensure_layer_gles(&mut self.current, gles, blur_prog.as_ref(), need_blur);
+        let max_output_size = self.max_output_size;
+        ensure_layer_gles(
+            &mut self.current,
+            gles,
+            blur_prog.as_ref(),
+            need_blur,
+            max_output_size,
+        );
         if let Some(prev) = self.previous.as_mut() {
-            ensure_layer_gles(prev, gles, blur_prog.as_ref(), need_blur);
+            ensure_layer_gles(prev, gles, blur_prog.as_ref(), need_blur, max_output_size);
         }
     }
 
@@ -1079,9 +1088,22 @@ impl WallpaperManager {
         let gles_shaders = shader_cache.get_or_compile(renderer);
         let blur_prog = gles_shaders.as_ref().map(|s| s.gaussian_blur.clone());
 
-        ensure_layer_gles(&mut self.current, renderer, blur_prog.as_ref(), need_blur);
+        let max_output_size = self.max_output_size;
+        ensure_layer_gles(
+            &mut self.current,
+            renderer,
+            blur_prog.as_ref(),
+            need_blur,
+            max_output_size,
+        );
         if let Some(prev) = self.previous.as_mut() {
-            ensure_layer_gles(prev, renderer, blur_prog.as_ref(), need_blur);
+            ensure_layer_gles(
+                prev,
+                renderer,
+                blur_prog.as_ref(),
+                need_blur,
+                max_output_size,
+            );
         }
 
         let live_time = if self.animate_wallpaper {
@@ -1272,57 +1294,74 @@ impl WallpaperManager {
             .is_none_or(|c| c.key != key);
 
         if needs_rebuild {
-            let (buf_w, buf_h, pixels) = match &self.current {
-                WallpaperLayer::Live { kind, dark } if !kind.has_cpu_renderer() && live_still_path(*kind, *dark).is_some() => {
-                    // No CPU port of this shader: show its pre-rendered 4K frame instead of
-                    // silently falling back to Aurora.
+            let buffer = match &self.current {
+                WallpaperLayer::Live { kind, dark }
+                    if !kind.has_cpu_renderer() && live_still_path(*kind, *dark).is_some() =>
+                {
+                    // No CPU port of this shader: stream its pre-rendered 4K frame directly
+                    // into the target-sized `MemoryRenderBuffer` and drop the decoded image.
                     let path = live_still_path(*kind, *dark).unwrap_or_default();
-                    match decode_image_file(&path.to_string_lossy(), (dst_w, dst_h)) {
-                        Ok(img) => {
-                            let rgba = render_static_image_cpu(&img, (dst_w, dst_h), WallpaperFit::Cover, *dark, locked);
-                            (dst_w, dst_h, rgba)
-                        }
+                    match render_image_file_to_pixman_buffer(
+                        &path,
+                        (dst_w, dst_h),
+                        WallpaperFit::Cover,
+                        *dark,
+                        locked,
+                    ) {
+                        Ok(buf) => buf,
                         Err(err) => {
                             warn!("Live wallpaper still {}: {err}", path.display());
-                            let params = WallpaperParams { time: WALLPAPER_STATIC_TIME_SECS, phase: 0.0, lock: if locked { 1.0 } else { 0.0 }, burst: 0.0, energy: 0.85, dark: *dark };
-                            wili_wallpaper::render_cpu(*kind, ((dst_w / 4).clamp(64, 960), (dst_h / 4).clamp(48, 540)), (dst_w, dst_h), &params)
+                            render_live_cpu_to_pixman_buffer(*kind, *dark, locked, (dst_w, dst_h))
                         }
                     }
                 }
                 WallpaperLayer::Live { kind, dark } => {
-                    let src_w = (dst_w / 4).clamp(64, 960);
-                    let src_h = (dst_h / 4).clamp(48, 540);
-                    let params = WallpaperParams {
-                        time: WALLPAPER_STATIC_TIME_SECS,
-                        phase: 0.0,
-                        lock: if locked { 1.0 } else { 0.0 },
-                        burst: 0.0,
-                        energy: 0.85,
-                        dark: *dark,
-                    };
-                    wili_wallpaper::render_cpu(*kind, (src_w, src_h), (dst_w, dst_h), &params)
+                    render_live_cpu_to_pixman_buffer(*kind, *dark, locked, (dst_w, dst_h))
                 }
                 WallpaperLayer::Image {
-                    cpu, fit, dark, ..
+                    path,
+                    cpu,
+                    fit,
+                    dark,
+                    ..
                 } => {
-                    let rgba = render_static_image_cpu(cpu, (dst_w, dst_h), *fit, *dark, locked);
-                    (dst_w, dst_h, rgba)
+                    if let Some(decoded) = cpu.as_ref() {
+                        render_decoded_to_pixman_buffer(decoded, (dst_w, dst_h), *fit, *dark, locked)
+                    } else {
+                        match render_image_file_to_pixman_buffer(
+                            Path::new(path),
+                            (dst_w, dst_h),
+                            *fit,
+                            *dark,
+                            locked,
+                        ) {
+                            Ok(buf) => buf,
+                            Err(err) => {
+                                warn!(path = %path, %err, "Failed to re-decode static wallpaper for Pixman");
+                                render_live_cpu_to_pixman_buffer(
+                                    self.desired_live,
+                                    *dark,
+                                    locked,
+                                    (dst_w, dst_h),
+                                )
+                            }
+                        }
+                    }
                 }
             };
-            let size = Size::from((buf_w as i32, buf_h as i32));
-            let buffer = MemoryRenderBuffer::from_slice(
-                &pixels,
-                Fourcc::Abgr8888,
-                size,
-                1,
-                Transform::Normal,
-                Some(vec![Rectangle::from_size(size)]),
-            );
             if self.pixman_cache.len() >= 8 && !self.pixman_cache.contains_key(output_name) {
                 self.pixman_cache.clear();
             }
             self.pixman_cache
                 .insert(output_name.to_string(), PixmanCachedBg { key, buffer });
+        }
+
+        // Release full-size decoded RGBA buffers once Pixman's `MemoryRenderBuffer` is built.
+        if let WallpaperLayer::Image { cpu, .. } = &mut self.current {
+            *cpu = None;
+        }
+        if let Some(WallpaperLayer::Image { cpu, .. }) = self.previous.as_mut() {
+            *cpu = None;
         }
 
         if let Some(cached) = self.pixman_cache.get(output_name) {
@@ -1360,8 +1399,12 @@ fn ensure_layer_gles(
     renderer: &mut GlesRenderer,
     blur_prog: Option<&GlesTexProgram>,
     need_blur: bool,
+    max_output_size: (u32, u32),
 ) {
-    let WallpaperLayer::Image { cpu, gles, .. } = layer else {
+    let WallpaperLayer::Image {
+        path, cpu, gles, ..
+    } = layer
+    else {
         return;
     };
 
@@ -1371,8 +1414,22 @@ fn ensure_layer_gles(
         .is_none_or(|g| g.context_id != ctx_id);
 
     if need_upload {
-        let size = Size::from((cpu.width as i32, cpu.height as i32));
-        match renderer.import_memory(&cpu.rgba, Fourcc::Abgr8888, size, false) {
+        let owned_reload;
+        let decoded: &DecodedWallpaperImage = match cpu.as_deref() {
+            Some(img) => img,
+            None => match decode_image_file(path, max_output_size) {
+                Ok(img) => {
+                    owned_reload = img;
+                    &owned_reload
+                }
+                Err(err) => {
+                    warn!(path = %path, %err, "Failed to re-decode static wallpaper for GLES upload");
+                    return;
+                }
+            },
+        };
+        let size = Size::from((decoded.width as i32, decoded.height as i32));
+        match renderer.import_memory(&decoded.rgba, Fourcc::Abgr8888, size, false) {
             Ok(sharp) => {
                 *gles = Some(GlesWallpaperImage {
                     context_id: ctx_id,
@@ -1380,12 +1437,16 @@ fn ensure_layer_gles(
                     blurred: None,
                     size,
                 });
+                // Free the full-size CPU RGBA image immediately once resident on GPU.
+                *cpu = None;
             }
             Err(err) => {
                 warn!("Failed to upload static wallpaper texture to GLES: {err}");
                 return;
             }
         }
+    } else if cpu.is_some() {
+        *cpu = None;
     }
 
     if need_blur {
@@ -1761,8 +1822,8 @@ fn live_still_path(kind: WallpaperKind, dark: bool) -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
-/// Decode a static wallpaper image on a worker thread, downscaling oversized images to
-/// match `output_size` (capped at 4K).
+/// Decode a static wallpaper image on a worker thread, downscaling oversized images directly
+/// without allocating full-resolution intermediate RGBA buffers.
 fn decode_image_file(
     path: &str,
     output_size: (u32, u32),
@@ -1771,124 +1832,294 @@ fn decode_image_file(
         .map_err(|e| format!("open failed: {e}"))?
         .with_guessed_format()
         .map_err(|e| format!("format probe failed: {e}"))?;
-    let mut img = reader.decode().map_err(|e| format!("decode failed: {e}"))?;
+    let img = reader.decode().map_err(|e| format!("decode failed: {e}"))?;
 
-    let (orig_w, orig_h) = (img.width(), img.height());
+    let (orig_w, orig_h) = (img.width().max(1), img.height().max(1));
     let (target_w, target_h) = choose_downscale_size((orig_w, orig_h), output_size);
-    if target_w != orig_w || target_h != orig_h {
-        img = img.resize_exact(target_w, target_h, image::imageops::FilterType::Triangle);
+    if target_w == orig_w && target_h == orig_h {
+        let rgba = img.into_rgba8();
+        let (width, height) = rgba.dimensions();
+        return Ok(DecodedWallpaperImage {
+            width,
+            height,
+            rgba: rgba.into_raw(),
+        });
     }
 
-    let rgba = img.into_rgba8();
-    let (width, height) = rgba.dimensions();
+    let mut rgba = vec![0u8; (target_w as usize) * (target_h as usize) * 4];
+    let src_rect: Rectangle<f64, BufferCoord> =
+        Rectangle::from_size(Size::from((orig_w as f64, orig_h as f64)));
+    let dst_rect: Rectangle<i32, Physical> =
+        Rectangle::from_size(Size::from((target_w as i32, target_h as i32)));
+    blit_dynamic_image_to_rgba(
+        &img,
+        src_rect,
+        &mut rgba,
+        target_w as usize,
+        target_h as usize,
+        dst_rect,
+    );
     Ok(DecodedWallpaperImage {
-        width,
-        height,
-        rgba: rgba.into_raw(),
+        width: target_w,
+        height: target_h,
+        rgba,
     })
 }
 
-/// CPU static image scaling/fitting (with optional lock-screen blur and dimming) for Pixman.
-fn render_static_image_cpu(
+fn render_live_cpu_to_pixman_buffer(
+    kind: WallpaperKind,
+    dark: bool,
+    locked: bool,
+    out_size: (u32, u32),
+) -> MemoryRenderBuffer {
+    let (dst_w, dst_h) = (out_size.0.max(1), out_size.1.max(1));
+    let src_w = (dst_w / 4).clamp(64, 960);
+    let src_h = (dst_h / 4).clamp(48, 540);
+    let params = WallpaperParams {
+        time: WALLPAPER_STATIC_TIME_SECS,
+        phase: 0.0,
+        lock: if locked { 1.0 } else { 0.0 },
+        burst: 0.0,
+        energy: 0.85,
+        dark,
+    };
+    let (buf_w, buf_h, pixels) = wili_wallpaper::render_cpu(kind, (src_w, src_h), (dst_w, dst_h), &params);
+    let size = Size::from((buf_w as i32, buf_h as i32));
+    MemoryRenderBuffer::from_slice(
+        &pixels,
+        Fourcc::Abgr8888,
+        size,
+        1,
+        Transform::Normal,
+        Some(vec![Rectangle::from_size(size)]),
+    )
+}
+
+/// Decodes `path` and downscales directly into a target-sized Pixman `MemoryRenderBuffer`,
+/// dropping the decoded image immediately so no full-size RGBA buffer is retained.
+fn render_image_file_to_pixman_buffer(
+    path: &Path,
+    out_size: (u32, u32),
+    fit: WallpaperFit,
+    dark: bool,
+    locked: bool,
+) -> Result<MemoryRenderBuffer, String> {
+    let reader = image::ImageReader::open(path)
+        .map_err(|e| format!("open failed: {e}"))?
+        .with_guessed_format()
+        .map_err(|e| format!("format probe failed: {e}"))?;
+    let img = reader.decode().map_err(|e| format!("decode failed: {e}"))?;
+
+    let (dst_w, dst_h) = (out_size.0.max(1), out_size.1.max(1));
+    let size = Size::from((dst_w as i32, dst_h as i32));
+    let mut buffer = MemoryRenderBuffer::new(Fourcc::Abgr8888, size, 1, Transform::Normal, None);
+    {
+        let mut ctx = buffer.render();
+        let _ = ctx.draw(|dst| {
+            fill_letterbox_rgba(dst, dark);
+            let fit_geo = compute_image_fit((img.width().max(1), img.height().max(1)), (dst_w, dst_h), fit);
+            blit_dynamic_image_to_rgba(
+                &img,
+                fit_geo.src,
+                dst,
+                dst_w as usize,
+                dst_h as usize,
+                fit_geo.dst,
+            );
+            if locked {
+                apply_lock_dim_rgba(dst);
+            }
+            Ok::<_, ()>(vec![Rectangle::from_size(size)])
+        });
+    }
+    drop(img);
+    Ok(buffer)
+}
+
+/// Renders an already-decoded RGBA wallpaper directly into a Pixman `MemoryRenderBuffer`
+/// without allocating an intermediate output `Vec<u8>`.
+fn render_decoded_to_pixman_buffer(
     img: &DecodedWallpaperImage,
     out_size: (u32, u32),
     fit: WallpaperFit,
     dark: bool,
     locked: bool,
-) -> Vec<u8> {
-    let ow = out_size.0.max(1) as usize;
-    let oh = out_size.1.max(1) as usize;
-    let iw = img.width.max(1) as usize;
-    let ih = img.height.max(1) as usize;
+) -> MemoryRenderBuffer {
+    let (dst_w, dst_h) = (out_size.0.max(1), out_size.1.max(1));
+    let size = Size::from((dst_w as i32, dst_h as i32));
+    let mut buffer = MemoryRenderBuffer::new(Fourcc::Abgr8888, size, 1, Transform::Normal, None);
+    {
+        let mut ctx = buffer.render();
+        let _ = ctx.draw(|dst| {
+            fill_letterbox_rgba(dst, dark);
+            let fit_geo = compute_image_fit((img.width.max(1), img.height.max(1)), (dst_w, dst_h), fit);
+            blit_raw_bilinear_to_rgba(
+                &img.rgba,
+                img.width.max(1) as usize,
+                img.height.max(1) as usize,
+                4,
+                fit_geo.src,
+                dst,
+                dst_w as usize,
+                dst_h as usize,
+                fit_geo.dst,
+            );
+            if locked {
+                apply_lock_dim_rgba(dst);
+            }
+            Ok::<_, ()>(vec![Rectangle::from_size(size)])
+        });
+    }
+    buffer
+}
 
+fn fill_letterbox_rgba(out: &mut [u8], dark: bool) {
     let bg = letterbox_rgb(dark);
     let bg_r = (bg[0] * 255.0).round().clamp(0.0, 255.0) as u8;
     let bg_g = (bg[1] * 255.0).round().clamp(0.0, 255.0) as u8;
     let bg_b = (bg[2] * 255.0).round().clamp(0.0, 255.0) as u8;
-
-    let mut out = vec![0u8; ow * oh * 4];
     for px in out.as_chunks_mut::<4>().0 {
         px[0] = bg_r;
         px[1] = bg_g;
         px[2] = bg_b;
         px[3] = 255;
     }
+}
 
-    let fit_geo = compute_image_fit((img.width, img.height), out_size, fit);
-    let dst_x0 = fit_geo.dst.loc.x.max(0) as usize;
-    let dst_y0 = fit_geo.dst.loc.y.max(0) as usize;
-    let dst_w = (fit_geo.dst.size.w.max(0) as usize).min(ow.saturating_sub(dst_x0));
-    let dst_h = (fit_geo.dst.size.h.max(0) as usize).min(oh.saturating_sub(dst_y0));
+fn apply_lock_dim_rgba(out: &mut [u8]) {
+    let dim = ((1.0 - LOCK_DIM_STRENGTH) * 256.0) as u32;
+    for px in out.as_chunks_mut::<4>().0 {
+        px[0] = ((px[0] as u32 * dim) >> 8) as u8;
+        px[1] = ((px[1] as u32 * dim) >> 8) as u8;
+        px[2] = ((px[2] as u32 * dim) >> 8) as u8;
+        px[3] = 255;
+    }
+}
 
-    if dst_w > 0 && dst_h > 0 {
-        let sx_step = fit_geo.src.size.w / dst_w as f64;
-        let sy_step = fit_geo.src.size.h / dst_h as f64;
-        let max_sx = (iw - 1) as f64;
-        let max_sy = (ih - 1) as f64;
+fn blit_dynamic_image_to_rgba(
+    img: &image::DynamicImage,
+    src_rect: Rectangle<f64, BufferCoord>,
+    dst: &mut [u8],
+    ow: usize,
+    oh: usize,
+    dst_rect: Rectangle<i32, Physical>,
+) {
+    if let Some(rgb) = img.as_rgb8() {
+        blit_raw_bilinear_to_rgba(
+            rgb.as_raw(),
+            rgb.width().max(1) as usize,
+            rgb.height().max(1) as usize,
+            3,
+            src_rect,
+            dst,
+            ow,
+            oh,
+            dst_rect,
+        );
+    } else if let Some(rgba) = img.as_rgba8() {
+        blit_raw_bilinear_to_rgba(
+            rgba.as_raw(),
+            rgba.width().max(1) as usize,
+            rgba.height().max(1) as usize,
+            4,
+            src_rect,
+            dst,
+            ow,
+            oh,
+            dst_rect,
+        );
+    } else {
+        let rgb = img.to_rgb8();
+        blit_raw_bilinear_to_rgba(
+            rgb.as_raw(),
+            rgb.width().max(1) as usize,
+            rgb.height().max(1) as usize,
+            3,
+            src_rect,
+            dst,
+            ow,
+            oh,
+            dst_rect,
+        );
+    }
+}
 
-        for dy in 0..dst_h {
-            let sy = (fit_geo.src.loc.y + (dy as f64 + 0.5) * sy_step - 0.5).clamp(0.0, max_sy);
-            let y0 = sy.floor() as usize;
-            let y1 = (y0 + 1).min(ih - 1);
-            let fy = ((sy - y0 as f64) * 256.0) as u32;
-            let ify = 256 - fy;
+/// Bilinear sampler from packed RGB8 (`bpp = 3`) or RGBA8 (`bpp = 4`) straight into an RGBA8 target.
+#[allow(clippy::too_many_arguments)]
+fn blit_raw_bilinear_to_rgba(
+    src: &[u8],
+    iw: usize,
+    ih: usize,
+    bpp: usize,
+    src_rect: Rectangle<f64, BufferCoord>,
+    out: &mut [u8],
+    ow: usize,
+    oh: usize,
+    dst_rect: Rectangle<i32, Physical>,
+) {
+    let dst_x0 = dst_rect.loc.x.max(0) as usize;
+    let dst_y0 = dst_rect.loc.y.max(0) as usize;
+    let dst_w = (dst_rect.size.w.max(0) as usize).min(ow.saturating_sub(dst_x0));
+    let dst_h = (dst_rect.size.h.max(0) as usize).min(oh.saturating_sub(dst_y0));
 
-            let row0 = &img.rgba[y0 * iw * 4..(y0 + 1) * iw * 4];
-            let row1 = &img.rgba[y1 * iw * 4..(y1 + 1) * iw * 4];
-            let out_row = &mut out[(dst_y0 + dy) * ow * 4..(dst_y0 + dy + 1) * ow * 4];
-
-            for dx in 0..dst_w {
-                let sx =
-                    (fit_geo.src.loc.x + (dx as f64 + 0.5) * sx_step - 0.5).clamp(0.0, max_sx);
-                let x0 = sx.floor() as usize;
-                let x1 = (x0 + 1).min(iw - 1);
-                let fx = ((sx - x0 as f64) * 256.0) as u32;
-                let ifx = 256 - fx;
-
-                let w00 = ifx * ify;
-                let w10 = fx * ify;
-                let w01 = ifx * fy;
-                let w11 = fx * fy;
-
-                let o0 = x0 * 4;
-                let o1 = x1 * 4;
-                let r = (row0[o0] as u32 * w00
-                    + row0[o1] as u32 * w10
-                    + row1[o0] as u32 * w01
-                    + row1[o1] as u32 * w11)
-                    >> 16;
-                let g = (row0[o0 + 1] as u32 * w00
-                    + row0[o1 + 1] as u32 * w10
-                    + row1[o0 + 1] as u32 * w01
-                    + row1[o1 + 1] as u32 * w11)
-                    >> 16;
-                let b = (row0[o0 + 2] as u32 * w00
-                    + row0[o1 + 2] as u32 * w10
-                    + row1[o0 + 2] as u32 * w01
-                    + row1[o1 + 2] as u32 * w11)
-                    >> 16;
-
-                let di = (dst_x0 + dx) * 4;
-                out_row[di] = r as u8;
-                out_row[di + 1] = g as u8;
-                out_row[di + 2] = b as u8;
-                out_row[di + 3] = 255;
-            }
-        }
+    if dst_w == 0 || dst_h == 0 || iw == 0 || ih == 0 || bpp < 3 {
+        return;
     }
 
-    if locked {
-        // Fast CPU lock-screen dimming for Pixman fallback.
-        let dim = ((1.0 - LOCK_DIM_STRENGTH) * 256.0) as u32;
-        for px in out.as_chunks_mut::<4>().0 {
-            px[0] = ((px[0] as u32 * dim) >> 8) as u8;
-            px[1] = ((px[1] as u32 * dim) >> 8) as u8;
-            px[2] = ((px[2] as u32 * dim) >> 8) as u8;
-            px[3] = 255;
+    let row_stride = iw * bpp;
+    let sx_step = src_rect.size.w / dst_w as f64;
+    let sy_step = src_rect.size.h / dst_h as f64;
+    let max_sx = (iw - 1) as f64;
+    let max_sy = (ih - 1) as f64;
+
+    for dy in 0..dst_h {
+        let sy = (src_rect.loc.y + (dy as f64 + 0.5) * sy_step - 0.5).clamp(0.0, max_sy);
+        let y0 = sy.floor() as usize;
+        let y1 = (y0 + 1).min(ih - 1);
+        let fy = ((sy - y0 as f64) * 256.0) as u32;
+        let ify = 256 - fy;
+
+        let row0 = &src[y0 * row_stride..(y0 + 1) * row_stride];
+        let row1 = &src[y1 * row_stride..(y1 + 1) * row_stride];
+        let out_row = &mut out[(dst_y0 + dy) * ow * 4..(dst_y0 + dy + 1) * ow * 4];
+
+        for dx in 0..dst_w {
+            let sx = (src_rect.loc.x + (dx as f64 + 0.5) * sx_step - 0.5).clamp(0.0, max_sx);
+            let x0 = sx.floor() as usize;
+            let x1 = (x0 + 1).min(iw - 1);
+            let fx = ((sx - x0 as f64) * 256.0) as u32;
+            let ifx = 256 - fx;
+
+            let w00 = ifx * ify;
+            let w10 = fx * ify;
+            let w01 = ifx * fy;
+            let w11 = fx * fy;
+
+            let o0 = x0 * bpp;
+            let o1 = x1 * bpp;
+            let r = (row0[o0] as u32 * w00
+                + row0[o1] as u32 * w10
+                + row1[o0] as u32 * w01
+                + row1[o1] as u32 * w11)
+                >> 16;
+            let g = (row0[o0 + 1] as u32 * w00
+                + row0[o1 + 1] as u32 * w10
+                + row1[o0 + 1] as u32 * w01
+                + row1[o1 + 1] as u32 * w11)
+                >> 16;
+            let b = (row0[o0 + 2] as u32 * w00
+                + row0[o1 + 2] as u32 * w10
+                + row1[o0 + 2] as u32 * w01
+                + row1[o1 + 2] as u32 * w11)
+                >> 16;
+
+            let di = (dst_x0 + dx) * 4;
+            out_row[di] = r as u8;
+            out_row[di + 1] = g as u8;
+            out_row[di + 2] = b as u8;
+            out_row[di + 3] = 255;
         }
     }
-
-    out
 }
 
 fn hash_u64s(values: &[u64]) -> u64 {
@@ -2077,5 +2308,70 @@ mod tests {
         assert!(mgr.advance(Duration::from_millis(2300), 60_000, false));
         assert!((mgr.lock_morph() - 1.0).abs() < 1e-6);
         assert!(!mgr.has_transition_animations());
+    }
+
+    #[test]
+    fn pixman_static_wallpaper_releases_cpu_rgba_after_cache_build_and_rebuilds_on_resize() {
+        let tmp = std::env::temp_dir().join(format!(
+            "wili-wp-rss-test-{}.png",
+            std::process::id()
+        ));
+        let img = image::RgbImage::from_fn(64, 48, |x, y| {
+            image::Rgb([(x * 4) as u8, (y * 5) as u8, 128])
+        });
+        img.save(&tmp).expect("save test wallpaper png");
+
+        let appearance = Appearance {
+            wallpaper_image: tmp.to_string_lossy().into_owned(),
+            ..Appearance::default()
+        };
+        let mut mgr = WallpaperManager::new(&appearance, None);
+
+        // Before first Pixman render, the decoded image is staged in `cpu`.
+        assert!(matches!(
+            mgr.current,
+            WallpaperLayer::Image { cpu: Some(_), .. }
+        ));
+
+        let mut renderer = smithay::backend::renderer::pixman::PixmanRenderer::new()
+            .expect("create pixman renderer");
+        let mut shaders = ShaderCache::default();
+        let mut elements = Vec::new();
+        mgr.push_output_elements(
+            &mut elements,
+            "Virtual-1",
+            Size::from((160, 100)),
+            Size::from((160, 100)),
+            &mut shaders,
+            &mut renderer,
+        );
+        assert_eq!(elements.len(), 1);
+        assert!(mgr.pixman_cache.contains_key("Virtual-1"));
+        assert!(
+            matches!(mgr.current, WallpaperLayer::Image { cpu: None, .. }),
+            "full-size decoded RGBA buffer must be released after building Pixman MemoryRenderBuffer"
+        );
+
+        // Output resize rebuilds the Pixman cache cleanly from disk and again drops the decoded image.
+        elements.clear();
+        mgr.push_output_elements(
+            &mut elements,
+            "Virtual-1",
+            Size::from((200, 120)),
+            Size::from((200, 120)),
+            &mut shaders,
+            &mut renderer,
+        );
+        assert_eq!(elements.len(), 1);
+        assert_eq!(
+            mgr.pixman_cache.get("Virtual-1").map(|c| c.key.phys_size),
+            Some((200, 120))
+        );
+        assert!(matches!(
+            mgr.current,
+            WallpaperLayer::Image { cpu: None, .. }
+        ));
+
+        let _ = std::fs::remove_file(&tmp);
     }
 }

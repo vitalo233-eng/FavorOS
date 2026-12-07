@@ -12,6 +12,7 @@ export component Dock inherits Rectangle {
     in property <bool> external-pointer: false;
     in property <bool> pointer-hover: false;
     in property <length> pointer-pos: 0px;
+    in-out property <string> hovered-app-id;
     callback launch(string);
     callback context(string, length, length);
 
@@ -22,8 +23,8 @@ export component Dock inherits Rectangle {
     private property <length> base-span: max(0, apps.length) * icon-size + max(0, apps.length - 1) * gap;
     // Pointer position along the main axis relative to the first icon's start edge (unmagnified layout).
     private property <length> axis-pointer: root.vertical
-        ? ((external-pointer ? pointer-pos : ta.mouse-y) - (self.height - root.base-span) / 2 - pad)
-        : ((external-pointer ? pointer-pos : ta.mouse-x) - (self.width - root.base-span) / 2 - pad);
+        ? ((external-pointer ? pointer-pos : ta.mouse-y) - (self.height - root.base-span) / 2)
+        : ((external-pointer ? pointer-pos : ta.mouse-x) - (self.width - root.base-span) / 2);
 
     pure function size-of(i: int) -> length {
         if !root.magnify || !root.hovering { return root.icon-size; }
@@ -51,7 +52,7 @@ export component Dock inherits Rectangle {
         height: col.preferred-height + 2 * root.pad;
         border-radius: 22px;
     }
-    ta := TouchArea { }
+    ta := TouchArea { enabled: !root.external-pointer; }
 
     row := HorizontalLayout {
         visible: !root.vertical;
@@ -63,7 +64,7 @@ export component Dock inherits Rectangle {
         for app[i] in root.apps: Rectangle {
             private property <length> s: root.size-of(i);
             width: s;
-            animate width { duration: 90ms; }
+            animate width { duration: Theme.animations ? 90ms : 0ms; }
             Rectangle {
                 y: -app.bounce;
                 width: parent.width;
@@ -74,7 +75,7 @@ export component Dock inherits Rectangle {
                     y: root.icon-size - s;
                     source: app.icon;
                     image-fit: contain;
-                    animate width, height, y { duration: 90ms; }
+                    animate width, height, y { duration: Theme.animations ? 90ms : 0ms; }
                 }
                 if app.icon.width == 0: AppTile {
                     width: s;
@@ -83,7 +84,7 @@ export component Dock inherits Rectangle {
                     glyph: app.glyph;
                     color-a: app.color-a;
                     color-b: app.color-b;
-                    animate width, height, y { duration: 90ms; }
+                    animate width, height, y { duration: Theme.animations ? 90ms : 0ms; }
                 }
             }
             // Running indicator (wider for the focused app).
@@ -97,6 +98,18 @@ export component Dock inherits Rectangle {
                 animate width { duration: Theme.normal; }
             }
             item-ta := TouchArea {
+                enabled: !root.vertical;
+                x: -root.gap / 2;
+                y: root.icon-size - s - app.bounce;
+                width: parent.width + root.gap;
+                height: s + app.bounce + root.pad + 16px;
+                changed has-hover => {
+                    if self.has-hover {
+                        root.hovered-app-id = app.id;
+                    } else if root.hovered-app-id == app.id {
+                        root.hovered-app-id = "";
+                    }
+                }
                 clicked => { root.launch(app.id); }
                 pointer-event(e) => {
                     if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
@@ -130,7 +143,7 @@ export component Dock inherits Rectangle {
         for app[i] in root.apps: Rectangle {
             private property <length> s: root.size-of(i);
             height: s;
-            animate height { duration: 90ms; }
+            animate height { duration: Theme.animations ? 90ms : 0ms; }
             Rectangle {
                 x: root.position == 1 ? app.bounce : -app.bounce;
                 width: parent.width;
@@ -141,7 +154,7 @@ export component Dock inherits Rectangle {
                     x: root.position == 1 ? 0px : (root.icon-size - s);
                     source: app.icon;
                     image-fit: contain;
-                    animate width, height, x { duration: 90ms; }
+                    animate width, height, x { duration: Theme.animations ? 90ms : 0ms; }
                 }
                 if app.icon.width == 0: AppTile {
                     width: s;
@@ -150,7 +163,7 @@ export component Dock inherits Rectangle {
                     glyph: app.glyph;
                     color-a: app.color-a;
                     color-b: app.color-b;
-                    animate width, height, x { duration: 90ms; }
+                    animate width, height, x { duration: Theme.animations ? 90ms : 0ms; }
                 }
             }
             if app.running: Rectangle {
@@ -163,10 +176,26 @@ export component Dock inherits Rectangle {
                 animate height { duration: Theme.normal; }
             }
             vitem-ta := TouchArea {
+                enabled: root.vertical;
+                x: root.position == 1 ? -(root.pad + 16px) : (root.icon-size - s - app.bounce);
+                y: -root.gap / 2;
+                width: s + app.bounce + root.pad + 16px;
+                height: parent.height + root.gap;
+                changed has-hover => {
+                    if self.has-hover {
+                        root.hovered-app-id = app.id;
+                    } else if root.hovered-app-id == app.id {
+                        root.hovered-app-id = "";
+                    }
+                }
                 clicked => { root.launch(app.id); }
                 pointer-event(e) => {
                     if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
-                        root.context(app.id, self.absolute-position.x + self.width / 2, self.absolute-position.y + self.height / 2);
+                        root.context(
+                            app.id,
+                            root.position == 1 ? (self.absolute-position.x + self.width) : self.absolute-position.x,
+                            self.absolute-position.y + self.height / 2,
+                        );
                     }
                 }
             }

@@ -92,6 +92,7 @@ export component DockWindow inherits Window {
     in property <int> position: 0;
     in property <bool> pointer-hover: false;
     in property <length> pointer-pos: 0px;
+    in-out property <string> hovered-app-id <=> dock.hovered-app-id;
     callback launch(string);
     callback context(string, length, length);
 
