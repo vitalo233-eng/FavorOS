@@ -1,0 +1,139 @@
+// WiLi Image Viewer. Source strings are English; ru/uk in po/.
+import { Theme, Icons, Caption } from "@wili";
+export { Theme }
+
+component RoundButton inherits Rectangle {
+    in property <image> icon;
+    in property <bool> enabled: true;
+    callback clicked();
+    width: 40px;
+    height: 40px;
+    border-radius: 20px;
+    opacity: enabled ? 1 : 0.35;
+    background: ta.pressed ? #FFFFFF40 : ta.has-hover ? #FFFFFF26 : #FFFFFF14;
+    animate background { duration: Theme.fast; }
+    Image { source: root.icon; width: 20px; height: 20px; colorize: #FFFFFF; }
+    ta := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+}
+
+export component ViewerWindow inherits Window {
+    title: root.file-name == "" ? @tr("Image Viewer") : root.file-name + " — " + @tr("Image Viewer");
+    preferred-width: 1100px;
+    preferred-height: 760px;
+    min-width: 480px;
+    min-height: 360px;
+    background: #0A0D14;
+    default-font-size: Theme.font-m;
+    forward-focus: keys;
+
+    in-out property <bool> dark <=> Theme.dark;
+    in property <image> picture;
+    in property <string> file-name;
+    in property <string> info;       // "4000 × 3000 · 3.2 MB"
+    in property <string> position;   // "3 / 12"
+    in property <string> error;
+    in-out property <float> zoom: 0; // 0 = fit
+    in-out property <int> rotation: 0; // quarter turns
+    in property <bool> has-prev;
+    in property <bool> has-next;
+    out property <string> t-no-images: @tr("No pictures here");
+    out property <string> t-cannot-open: @tr("Cannot open the picture");
+    callback prev();
+    callback next();
+    callback delete();
+    callback open-folder();
+
+    private property <bool> sideways: mod(root.rotation, 2) == 1;
+    private property <length> img-w: (sideways ? root.picture.height : root.picture.width) * 1px;
+    private property <length> img-h: (sideways ? root.picture.width : root.picture.height) * 1px;
+    private property <float> fit: min(1, min(view.width / max(1px, img-w), view.height / max(1px, img-h)));
+    private property <float> scale: root.zoom <= 0 ? fit : root.zoom;
+
+    function zoom-by(k: float) {
+        root.zoom = clamp((root.zoom <= 0 ? root.fit : root.zoom) * k, 0.05, 16);
+    }
+
+    keys := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.LeftArrow || e.text == Key.PageUp { root.prev(); return accept; }
+            if e.text == Key.RightArrow || e.text == Key.PageDown || e.text == " " { root.next(); return accept; }
+            if e.text == "+" || e.text == "=" { root.zoom-by(1.25); return accept; }
+            if e.text == "-" { root.zoom-by(0.8); return accept; }
+            if e.text == "0" || e.text == "f" || e.text == "а" { root.zoom = 0; return accept; }
+            if e.text == "1" { root.zoom = 1; return accept; }
+            if e.text == "r" || e.text == "к" { root.rotation = mod(root.rotation + 1, 4); return accept; }
+            if e.text == Key.Delete { root.delete(); return accept; }
+            reject
+        }
+        view := Flickable {
+            width: parent.width;
+            height: parent.height;
+            content-width: max(self.width, root.img-w * root.scale);
+            content-height: max(self.height, root.img-h * root.scale);
+            Image {
+                source: root.picture;
+                width: root.picture.width * 1px * root.scale;
+                height: root.picture.height * 1px * root.scale;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                transform-rotation: root.rotation * 90deg;
+                image-rendering: root.scale >= 3 ? pixelated : smooth;
+            }
+            TouchArea {
+                scroll-event(e) => {
+                    if e.delta-y > 0 { root.zoom-by(1.15); } else if e.delta-y < 0 { root.zoom-by(1 / 1.15); }
+                    accept
+                }
+                double-clicked => { root.zoom = root.zoom <= 0 ? 1 : 0; }
+            }
+        }
+        if root.error != "": VerticalLayout {
+            alignment: center;
+            spacing: 10px;
+            Image { source: Icons.file-image; width: 56px; height: 56px; colorize: #FFFFFF60; }
+            Text { text: root.error; color: #FFFFFFA0; horizontal-alignment: center; wrap: word-wrap; }
+        }
+        // Side arrows
+        if root.has-prev: RoundButton { x: 16px; y: (parent.height - self.height) / 2; icon: Icons.chevron-left; clicked => { root.prev(); } }
+        if root.has-next: RoundButton { x: parent.width - self.width - 16px; y: (parent.height - self.height) / 2; icon: Icons.chevron-right; clicked => { root.next(); } }
+        // Bottom bar
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: parent.height - self.height - 18px;
+            width: bar.preferred-width + 24px;
+            height: 56px;
+            border-radius: 28px;
+            background: #0B1222D8;
+            border-width: 1px;
+            border-color: #FFFFFF1C;
+            bar := HorizontalLayout {
+                x: 12px;
+                spacing: 6px;
+                alignment: center;
+                VerticalLayout {
+                    alignment: center;
+                    padding-right: 10px;
+                    padding-left: 6px;
+                    Text { text: root.file-name; color: #FFFFFF; font-weight: 650; overflow: elide; max-width: 300px; }
+                    Text { text: root.info + (root.position != "" ? "  ·  " + root.position : ""); color: #FFFFFF90; font-size: 11px; }
+                }
+                VerticalLayout { alignment: center; RoundButton { icon: Icons.minus; clicked => { root.zoom-by(0.8); } } }
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 64px;
+                        height: 40px;
+                        border-radius: 20px;
+                        background: zta.has-hover ? #FFFFFF26 : #FFFFFF14;
+                        Text { text: round(root.scale * 100) + "%"; color: #FFFFFF; font-size: 12px; font-weight: 650; }
+                        zta := TouchArea { clicked => { root.zoom = root.zoom <= 0 ? 1 : 0; } }
+                    }
+                }
+                VerticalLayout { alignment: center; RoundButton { icon: Icons.plus; clicked => { root.zoom-by(1.25); } } }
+                VerticalLayout { alignment: center; RoundButton { icon: Icons.refresh; clicked => { root.rotation = mod(root.rotation + 1, 4); } } }
+                VerticalLayout { alignment: center; RoundButton { icon: Icons.folder-open; clicked => { root.open-folder(); } } }
+                VerticalLayout { alignment: center; RoundButton { icon: Icons.trash; enabled: root.file-name != ""; clicked => { root.delete(); } } }
+            }
+        }
+    }
+}
