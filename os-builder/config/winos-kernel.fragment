@@ -356,3 +356,19 @@ CONFIG_NFT_FIB_IPV4=y
 CONFIG_NFT_FIB_IPV6=y
 CONFIG_NFT_FIB_INET=y
 CONFIG_NFT_CONNLIMIT=y
+
+# Memory: zram (primary compressed swap in RAM, sized = RAM by winos-init) + disk swap file
+# (½ RAM, lower priority). zswap is built but off by default (it would compress twice in
+# front of zram); enable with `zswap.enabled=1` if a disk-only setup is used.
+CONFIG_SWAP=y
+CONFIG_ZSMALLOC=y
+CONFIG_ZRAM=y
+CONFIG_ZRAM_BACKEND_ZSTD=y
+CONFIG_ZRAM_BACKEND_LZ4=y
+CONFIG_ZRAM_DEF_COMP_ZSTD=y
+CONFIG_ZRAM_WRITEBACK=y
+CONFIG_ZSWAP=y
+# CONFIG_ZSWAP_DEFAULT_ON is not set
+CONFIG_CRYPTO_ZSTD=y
+CONFIG_CRYPTO_LZ4=y
+CONFIG_CRYPTO_LZO=y

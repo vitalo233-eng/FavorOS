@@ -870,6 +870,9 @@ fn run_stage2() {
         if has_flatpak { "OK" } else { "--" }
     );
 
+    // 8b. Swap: zram (= RAM, priority 100) + disk swap file (= ½ RAM, priority 10).
+    setup_swap(winos_root, cmdline_has("winos.live=1"));
+
     // 9. Graphical session: wili-comp on DRM/KMS (simpledrm included); console otherwise.
     let cmdline = fs::read_to_string("/proc/cmdline").unwrap_or_default();
     let nogui = cmdline.contains("winos.nogui");
@@ -927,6 +930,102 @@ fn run_stage2() {
         };
         println!("[winos-init] Сессия консоли завершена, перезапуск (Ctrl+A X в QEMU для выхода)...");
     }
+}
+
+fn cmdline_has(flag: &str) -> bool {
+    fs::read_to_string("/proc/cmdline").map(|c| c.split_whitespace().any(|w| w == flag)).unwrap_or(false)
+}
+
+fn mem_total_bytes() -> u64 {
+    fs::read_to_string("/proc/meminfo")
+        .ok()
+        .and_then(|m| m.lines().find(|l| l.starts_with("MemTotal:")).and_then(|l| l.split_whitespace().nth(1)?.parse::<u64>().ok()))
+        .map(|kb| kb * 1024)
+        .unwrap_or(0)
+}
+
+/// Writes a v1 swap header (what `mkswap` does) to the first page of `dev` of `size` bytes.
+fn write_swap_header(dev: &Path, size: u64) -> std::io::Result<()> {
+    use std::io::{Seek, SeekFrom, Write};
+    const PAGE: u64 = 4096;
+    let pages = size / PAGE;
+    if pages < 10 {
+        return Err(std::io::Error::other("swap area too small"));
+    }
+    let mut page = vec![0u8; PAGE as usize];
+    // struct swap_header_v1_2 at offset 1024: version, last_page, nr_badpages, uuid[16], label[16].
+    page[1024..1028].copy_from_slice(&1u32.to_le_bytes());
+    page[1028..1032].copy_from_slice(&((pages - 1) as u32).to_le_bytes());
+    let mut uuid = [0u8; 16];
+    if let Ok(mut r) = fs::File::open("/dev/urandom") {
+        use std::io::Read;
+        let _ = r.read_exact(&mut uuid);
+    }
+    uuid[6] = (uuid[6] & 0x0F) | 0x40;
+    uuid[8] = (uuid[8] & 0x3F) | 0x80;
+    page[1036..1052].copy_from_slice(&uuid);
+    page[(PAGE as usize - 10)..].copy_from_slice(b"SWAPSPACE2");
+    let mut f = OpenOptions::new().write(true).open(dev)?;
+    f.seek(SeekFrom::Start(0))?;
+    f.write_all(&page)?;
+    f.sync_all()
+}
+
+fn swap_on(path: &Path, priority: i32) -> bool {
+    const SWAP_FLAG_PREFER: libc::c_int = 0x8000;
+    let Ok(c) = CString::new(path.to_string_lossy().as_bytes()) else { return false };
+    let flags = SWAP_FLAG_PREFER | (priority & 0x7FFF);
+    unsafe { libc::swapon(c.as_ptr(), flags) == 0 }
+}
+
+/// zram as large as RAM (zstd, highest priority) — compressed swap in memory first; then a
+/// swap file of ½ RAM on drive C: with lower priority for the rest. zswap stays off: in front
+/// of zram it would compress every page twice. Runs in a thread (does not delay the desktop).
+fn setup_swap(winos_root: &Path, live: bool) {
+    let root = winos_root.to_path_buf();
+    std::thread::spawn(move || {
+        let ram = mem_total_bytes();
+        if ram == 0 {
+            return;
+        }
+        let _ = fs::write("/sys/module/zswap/parameters/enabled", "N");
+        // zram0 (built into the kernel): algorithm before size, then format and enable.
+        let zram = Path::new("/sys/block/zram0");
+        if zram.exists() {
+            let _ = fs::write(zram.join("reset"), "1");
+            let _ = fs::write(zram.join("comp_algorithm"), "zstd");
+            if fs::write(zram.join("disksize"), ram.to_string()).is_ok()
+                && write_swap_header(Path::new("/dev/zram0"), ram).is_ok()
+                && swap_on(Path::new("/dev/zram0"), 100)
+            {
+                println!("[winos-init] zram: {} МБ (zstd), приоритет 100", ram >> 20);
+            } else {
+                println!("[winos-init] zram не включён");
+            }
+        }
+        // Disk swap file only on the installed system (drive C: is on a real disk).
+        if !live {
+            let file = root.join("system/swapfile");
+            let want = (ram / 2) & !4095;
+            let ok_size = fs::metadata(&file).map(|m| m.len() == want).unwrap_or(false);
+            let ready = ok_size || {
+                let _ = fs::remove_file(&file);
+                OpenOptions::new().create(true).write(true).open(&file).ok().is_some_and(|f| {
+                    let _ = fs::set_permissions(&file, fs::Permissions::from_mode(0o600));
+                    unsafe { libc::fallocate(f.as_raw_fd(), 0, 0, want as libc::off_t) == 0 }
+                })
+            };
+            if ready && write_swap_header(&file, want).is_ok() && swap_on(&file, 10) {
+                println!("[winos-init] файл подкачки: {} МБ на диске C:, приоритет 10", want >> 20);
+            } else {
+                let _ = fs::remove_file(&file);
+                println!("[winos-init] файл подкачки на диске не включён");
+            }
+        }
+        // Swap to compressed RAM eagerly, read one page at a time (zram has no seek cost).
+        let _ = fs::write("/proc/sys/vm/swappiness", "180");
+        let _ = fs::write("/proc/sys/vm/page-cluster", "0");
+    });
 }
 
 /// PID 1 inherits every orphan (e.g. `flatpak` helpers whose parent exited). Children that
@@ -2001,4 +2100,24 @@ fn start_udevd() {
     let _ = Command::new("/usr/bin/udevadm").args(["trigger", "--action=add", "--type=devices"]).status();
     let _ = Command::new("/usr/bin/udevadm").args(["settle", "--timeout=8"]).status();
     println!("[winos-init] udevd запущен");
+}
+
+#[cfg(test)]
+mod swap_tests {
+    use super::*;
+
+    #[test]
+    fn swap_header_is_valid() {
+        let p = std::env::temp_dir().join(format!("wili-swap-{}", std::process::id()));
+        let f = OpenOptions::new().create(true).write(true).truncate(true).open(&p).unwrap();
+        f.set_len(1 << 20).unwrap();
+        write_swap_header(&p, 1 << 20).unwrap();
+        let b = fs::read(&p).unwrap();
+        assert_eq!(&b[4086..4096], b"SWAPSPACE2");
+        assert_eq!(u32::from_le_bytes(b[1024..1028].try_into().unwrap()), 1);
+        assert_eq!(u32::from_le_bytes(b[1028..1032].try_into().unwrap()), 255);
+        if std::env::var_os("KEEP_SWAP_TEST").is_none() {
+            let _ = fs::remove_file(&p);
+        }
+    }
 }
