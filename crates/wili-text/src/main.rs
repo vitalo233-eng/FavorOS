@@ -1,0 +1,338 @@
+//! WiLi Text Editor: `wili-text [file]`. Plain UTF-8 text with find/replace, wrap toggle,
+//! font size, unsaved-changes guard. Paths may be typed as C:\… (WiLi drive) or Linux paths.
+//! `wili-text --screenshots <dir>` renders a demo off-screen.
+
+use slint::ComponentHandle;
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use winos_sysroot::WinSysroot;
+
+slint::include_modules!();
+
+#[derive(Default)]
+struct State {
+    path: Option<PathBuf>,
+    /// What to do after «Discard»: 0 new file, 1 open dialog.
+    pending: u8,
+    last_match: Option<usize>,
+}
+
+fn sysroot() -> WinSysroot {
+    let root = wili_config::winos_root();
+    let user = wili_config::Settings::load(&root).session.user_name;
+    WinSysroot::new(root, user)
+}
+
+/// `C:\…` → Linux path via the WiLi drive; absolute Linux paths stay.
+pub fn resolve(sys: &WinSysroot, text: &str) -> Option<PathBuf> {
+    let t = text.trim();
+    if t.len() >= 2 && t.as_bytes()[1] == b':' {
+        return sys.win_to_linux(t).ok();
+    }
+    t.starts_with('/').then(|| PathBuf::from(t))
+}
+
+fn display(sys: &WinSysroot, p: &Path) -> String {
+    sys.linux_to_win(p).unwrap_or_else(|| p.to_string_lossy().into_owned())
+}
+
+/// Next match of `needle` at or after byte offset `from` (wraps around). Byte offsets.
+pub fn find_from(hay: &str, needle: &str, from: usize) -> Option<usize> {
+    if needle.is_empty() {
+        return None;
+    }
+    let from = from.min(hay.len());
+    let from = (from..=hay.len()).find(|i| hay.is_char_boundary(*i)).unwrap_or(hay.len());
+    hay[from..].find(needle).map(|i| i + from).or_else(|| hay.find(needle))
+}
+
+fn load(ui: &TextWindow, st: &mut State, path: &Path) {
+    match std::fs::read(path) {
+        Ok(bytes) => {
+            let text = String::from_utf8_lossy(&bytes).into_owned();
+            ui.set_text(text.into());
+            ui.set_modified(false);
+            st.path = Some(path.to_path_buf());
+            st.last_match = None;
+            ui.set_file_name(path.file_name().unwrap_or_default().to_string_lossy().as_ref().into());
+            ui.set_file_path(display(&sysroot(), path).into());
+            ui.set_message("".into());
+            ui.set_message_error(false);
+        }
+        Err(e) => {
+            ui.set_message(format!("{}: {e}", path.display()).into());
+            ui.set_message_error(true);
+        }
+    }
+}
+
+fn write(ui: &TextWindow, st: &mut State, path: &Path) {
+    let text = ui.get_text();
+    let r = path.parent().map(std::fs::create_dir_all).unwrap_or(Ok(())).and_then(|_| {
+        // Write to a temp file and rename, so a crash never leaves half a file.
+        let tmp = path.with_extension("wili-tmp");
+        std::fs::write(&tmp, text.as_bytes())?;
+        std::fs::rename(&tmp, path)
+    });
+    match r {
+        Ok(()) => {
+            st.path = Some(path.to_path_buf());
+            ui.set_modified(false);
+            ui.set_file_name(path.file_name().unwrap_or_default().to_string_lossy().as_ref().into());
+            ui.set_file_path(display(&sysroot(), path).into());
+            ui.set_message(ui.get_t_saved());
+            ui.set_message_error(false);
+        }
+        Err(e) => {
+            ui.set_message(e.to_string().into());
+            ui.set_message_error(true);
+        }
+    }
+}
+
+fn default_dir() -> PathBuf {
+    let sys = sysroot();
+    let root = wili_config::winos_root();
+    let user = wili_config::Settings::load(&root).session.user_name;
+    sys.drive_c().join("Users").join(user).join("Documents")
+}
+
+fn wire(ui: &TextWindow, st: Rc<RefCell<State>>) {
+    ui.on_lines_count(|t| (t.matches('\n').count() + 1) as i32);
+    {
+        let (weak, st) = (ui.as_weak(), st.clone());
+        ui.on_new_file(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            if ui.get_modified() {
+                st.borrow_mut().pending = 0;
+                ui.set_confirm_discard(true);
+                return;
+            }
+            ui.set_text("".into());
+            ui.set_modified(false);
+            ui.set_file_name("".into());
+            ui.set_file_path("".into());
+            st.borrow_mut().path = None;
+        });
+    }
+    {
+        let (weak, st) = (ui.as_weak(), st.clone());
+        ui.on_open_file(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            if ui.get_modified() {
+                st.borrow_mut().pending = 1;
+                ui.set_confirm_discard(true);
+                return;
+            }
+            let dir = st.borrow().path.as_ref().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_else(default_dir);
+            let mut shown = display(&sysroot(), &dir);
+            shown.push(if shown.contains('\\') { '\\' } else { '/' });
+            ui.set_path_text(shown.into());
+            ui.set_asking_open(true);
+        });
+    }
+    {
+        let (weak, st) = (ui.as_weak(), st.clone());
+        ui.on_discard_confirmed(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            ui.set_modified(false);
+            let pending = st.borrow().pending;
+            if pending == 0 {
+                ui.invoke_new_file();
+            } else {
+                ui.invoke_open_file();
+            }
+        });
+    }
+    {
+        let (weak, st) = (ui.as_weak(), st.clone());
+        ui.on_open_path(move |t| {
+            let Some(ui) = weak.upgrade() else { return };
+            match resolve(&sysroot(), &t) {
+                Some(p) if p.is_file() => {
+                    ui.set_asking_open(false);
+                    load(&ui, &mut st.borrow_mut(), &p);
+                }
+                _ => {
+                    ui.set_message(format!("{}: {t}", ui.get_t_not_found()).into());
+                    ui.set_message_error(true);
+                }
+            }
+        });
+    }
+    {
+        let (weak, st) = (ui.as_weak(), st.clone());
+        ui.on_save(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let path = st.borrow().path.clone();
+            match path {
+                Some(p) => write(&ui, &mut st.borrow_mut(), &p),
+                None => {
+                    let mut d = display(&sysroot(), &default_dir());
+                    d.push('\\');
+                    ui.set_path_text(d.into());
+                    ui.set_asking_path(true);
+                }
+            }
+        });
+    }
+    {
+        let (weak, st) = (ui.as_weak(), st.clone());
+        ui.on_save_as(move |t| {
+            let Some(ui) = weak.upgrade() else { return };
+            match resolve(&sysroot(), &t).filter(|p| p.file_name().is_some() && !t.ends_with(['\\', '/'])) {
+                Some(p) => {
+                    ui.set_asking_path(false);
+                    write(&ui, &mut st.borrow_mut(), &p);
+                }
+                None => {
+                    ui.set_message(format!("{}: {t}", ui.get_t_not_found()).into());
+                    ui.set_message_error(true);
+                }
+            }
+        });
+    }
+    {
+        let (weak, st) = (ui.as_weak(), st.clone());
+        ui.on_find_next(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let text = ui.get_text();
+            let needle = ui.get_find_text();
+            let from = st.borrow().last_match.map(|m| m + 1).unwrap_or(0);
+            match find_from(&text, &needle, from) {
+                Some(i) => {
+                    st.borrow_mut().last_match = Some(i);
+                    ui.invoke_select_range(i as i32, (i + needle.len()) as i32);
+                    ui.set_find_status("".into());
+                }
+                None => ui.set_find_status(ui.get_t_not_found()),
+            }
+        });
+    }
+    {
+        let (weak, st) = (ui.as_weak(), st.clone());
+        ui.on_replace_one(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let text = ui.get_text().to_string();
+            let needle = ui.get_find_text().to_string();
+            let at = st.borrow().last_match.filter(|i| text.get(*i..*i + needle.len()) == Some(needle.as_str()));
+            if let Some(i) = at {
+                let new = format!("{}{}{}", &text[..i], ui.get_replace_text(), &text[i + needle.len()..]);
+                ui.set_text(new.into());
+                ui.set_modified(true);
+                st.borrow_mut().last_match = Some(i + ui.get_replace_text().len().saturating_sub(1));
+            }
+            ui.invoke_find_next();
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_replace_all(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let needle = ui.get_find_text().to_string();
+            if needle.is_empty() {
+                return;
+            }
+            let text = ui.get_text().to_string();
+            let n = text.matches(&needle).count();
+            if n > 0 {
+                ui.set_text(text.replace(&needle, &ui.get_replace_text()).into());
+                ui.set_modified(true);
+            }
+            ui.set_find_status(ui.get_t_replaced().replace("{}", &n.to_string()).into());
+        });
+    }
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(i) = args.iter().position(|a| a == "--screenshots") {
+        return shots(Path::new(args.get(i + 1).map(String::as_str).unwrap_or(".")));
+    }
+    let root = wili_config::winos_root();
+    let settings = wili_config::Settings::load(&root);
+    wili_ui::apply_language(&settings.locale.language);
+    let ui = TextWindow::new()?;
+    ui.set_dark(settings.appearance.dark);
+    ui.set_accent_color(wili_ui::accent_color(settings.appearance.accent));
+    let st = Rc::new(RefCell::new(State::default()));
+    wire(&ui, st.clone());
+    if let Some(p) = args.get(1) {
+        let path = resolve(&sysroot(), p).unwrap_or_else(|| PathBuf::from(p));
+        if path.exists() {
+            load(&ui, &mut st.borrow_mut(), &path);
+        } else {
+            st.borrow_mut().path = Some(path.clone());
+            ui.set_file_name(path.file_name().unwrap_or_default().to_string_lossy().as_ref().into());
+        }
+    }
+    ui.run()?;
+    Ok(())
+}
+
+fn shots(dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType};
+    use slint::platform::{Platform, WindowAdapter};
+    struct Offscreen(Rc<MinimalSoftwareWindow>);
+    impl Platform for Offscreen {
+        fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
+            Ok(self.0.clone())
+        }
+    }
+    std::fs::create_dir_all(dir)?;
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(Offscreen(window.clone()))).map_err(|e| format!("{e}"))?;
+    wili_ui::apply_language("ru");
+    let ui = TextWindow::new()?;
+    ui.global::<Theme>().set_animations(false);
+    let st = Rc::new(RefCell::new(State::default()));
+    wire(&ui, st);
+    ui.set_text("# План WiLi OS\n\nНовая оболочка на GPU:\n- панель, док, обзор окон\n- центр управления и уведомления\n- экран блокировки\n\nПриложения: Параметры, Проводник, Магазин, Диспетчер задач, Брандмауэр.\n".into());
+    ui.set_file_name("План WiLi OS.md".into());
+    ui.set_modified(true);
+    ui.set_finding(true);
+    ui.set_find_text("панель".into());
+    let (w, h) = (980u32, 620u32);
+    window.set_size(slint::PhysicalSize::new(w, h));
+    ui.show()?;
+    ui.invoke_find_next();
+    slint::platform::update_timers_and_animations();
+    let mut buf = vec![PremultipliedRgbaColor::default(); (w * h) as usize];
+    window.request_redraw();
+    window.draw_if_needed(|r| {
+        r.render(&mut buf, w as usize);
+    });
+    let mut out = image::RgbaImage::new(w, h);
+    for (px, c) in out.pixels_mut().zip(buf.iter()) {
+        *px = image::Rgba([c.red, c.green, c.blue, 255]);
+    }
+    out.save(dir.join("text.png"))?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn find_wraps_and_respects_boundaries() {
+        let s = "ааа bb ааа";
+        assert_eq!(find_from(s, "ааа", 0), Some(0));
+        assert_eq!(find_from(s, "ааа", 1), Some(10));
+        assert_eq!(find_from(s, "ааа", 11), Some(0));
+        assert_eq!(find_from(s, "zz", 0), None);
+        assert_eq!(find_from(s, "", 0), None);
+    }
+
+    #[test]
+    fn paths() {
+        let d = std::env::temp_dir().join(format!("wili-text-{}", std::process::id()));
+        let sys = WinSysroot::new(&d, "Alex");
+        std::fs::create_dir_all(sys.drive_c().join("Users/Alex")).unwrap();
+        assert_eq!(resolve(&sys, "C:\\Users\\Alex\\a.txt"), Some(sys.drive_c().join("Users/Alex/a.txt")));
+        assert_eq!(resolve(&sys, "/etc/hosts"), Some(PathBuf::from("/etc/hosts")));
+        assert_eq!(resolve(&sys, "relative"), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}

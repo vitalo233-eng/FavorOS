@@ -1,0 +1,20 @@
+[package]
+name = "wili-text"
+version.workspace = true
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "WiLi OS Text Editor"
+
+[[bin]]
+name = "wili-text"
+path = "src/main.rs"
+
+[dependencies]
+slint = { workspace = true, features = ["renderer-software"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+wili-ui.workspace = true
+wili-config.workspace = true
+winos-sysroot.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true

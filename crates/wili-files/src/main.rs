@@ -246,6 +246,10 @@ fn open_path(ui: &FilesWindow, st: &mut State, path: PathBuf, kind: Kind) {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     let result = if matches!(ext.as_str(), "exe" | "msi" | "bat" | "cmd" | "lnk") {
         std::process::Command::new("winos").arg(&path).spawn().map(|_| ())
+    } else if kind == Kind::Image {
+        std::process::Command::new("wili-viewer").arg(&path).spawn().map(|_| ())
+    } else if matches!(kind, Kind::Text | Kind::Code) {
+        std::process::Command::new("wili-text").arg(&path).spawn().map(|_| ())
     } else if ext == "flatpakref" {
         std::process::Command::new("wili-store").arg(&path).spawn().map(|_| ())
     } else {
