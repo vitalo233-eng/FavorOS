@@ -195,6 +195,17 @@ fi
 if [[ -n "${SEATD_BIN}" && -f "${SEATD_BIN}" ]]; then
     install -m 0755 "${SEATD_BIN}" "${ROOTFS_DIR}/usr/sbin/seatd"
 fi
+# systemd-udevd (udevadm) + rules + hwdb: libinput needs initialised devices with ID_INPUT_*.
+if [[ -x /usr/bin/udevadm ]]; then
+    install -m 0755 /usr/bin/udevadm "${ROOTFS_DIR}/usr/bin/udevadm"
+    mkdir -p "${ROOTFS_DIR}/usr/lib/systemd" "${ROOTFS_DIR}/usr/lib/udev" "${ROOTFS_DIR}/etc/udev"
+    ln -sf ../../bin/udevadm "${ROOTFS_DIR}/usr/lib/systemd/systemd-udevd"
+    cp -a /usr/lib/udev/rules.d /usr/lib/udev/hwdb.bin "${ROOTFS_DIR}/usr/lib/udev/"
+    for helper in ata_id cdrom_id scsi_id mtd_probe libinput-device-group; do
+        [[ -e /usr/lib/udev/$helper ]] && cp -a /usr/lib/udev/$helper "${ROOTFS_DIR}/usr/lib/udev/"
+    done
+    UDEV_BIN=/usr/bin/udevadm
+fi
 # Mesa GBM backend: without it GBM (and the GPU renderer of wili-comp) cannot initialise.
 if [[ -d /usr/lib/x86_64-linux-gnu/gbm ]]; then
     mkdir -p "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/gbm"
@@ -735,7 +746,7 @@ fi
 echo "  + Resolving shared library dependencies..."
 copy_deps "${ROOTFS_DIR}" \
     "${INIT_BIN}" "${WINOS_BIN}" "${DWM_BIN}" "${FIREWALL_BIN}" "${SHELL_BIN}" "${INSTALLER_BIN}" "${BUSYBOX_BIN}" \
-    "${COMP_BIN}" ${SEATD_BIN:+"${SEATD_BIN}"} ${GBM_LIB:+"${GBM_LIB}"} \
+    "${COMP_BIN}" ${SEATD_BIN:+"${SEATD_BIN}"} ${GBM_LIB:+"${GBM_LIB}"} ${UDEV_BIN:+"${UDEV_BIN}"} \
     "${MDADM_BIN}" "${SFDISK_BIN}" "${MKFS_VFAT_BIN}" "${MKFS_EXT4_BIN}" "${BLKID_BIN}" "${EFIBOOTMGR_BIN}" \
     ${MODPROBE_BIN:+"${MODPROBE_BIN}"} \
     ${NET_BT_BINS[@]+"${NET_BT_BINS[@]}"} \

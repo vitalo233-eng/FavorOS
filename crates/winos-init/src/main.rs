@@ -707,6 +707,7 @@ fn run_stage2() {
     // 2.5 Coldplug real laptop/PC PCI, ACPI, HID & USB hardware drivers (i915/xe/amdgpu/nouveau/Wi-Fi)
     //     now that /lib/firmware and /lib/modules are available on the mounted RootFS!
     coldplug_hardware_modules();
+    start_udevd();
 
     // 3. Load native WiLi OS Ring 0 kernel modules (winos_nt.ko + binfmt_pe.ko)
     let winos_nt_loaded = load_kernel_module("/lib/modules/winos/winos_nt.ko");
@@ -1729,4 +1730,19 @@ mod power {
             );
         }
     }
+}
+
+/// Starts systemd-udevd (from udevadm) so libinput and others see initialised devices with
+/// ID_INPUT_* properties and hwdb quirks; mdev keeps handling /dev for early boot.
+fn start_udevd() {
+    let udevd = "/usr/lib/systemd/systemd-udevd";
+    if !Path::new(udevd).exists() {
+        return;
+    }
+    let _ = fs::create_dir_all("/run/udev");
+    let _ = Command::new(udevd).arg("--daemon").status();
+    let _ = Command::new("/usr/bin/udevadm").args(["trigger", "--action=add", "--type=subsystems"]).status();
+    let _ = Command::new("/usr/bin/udevadm").args(["trigger", "--action=add", "--type=devices"]).status();
+    let _ = Command::new("/usr/bin/udevadm").args(["settle", "--timeout=8"]).status();
+    println!("[winos-init] udevd запущен");
 }
