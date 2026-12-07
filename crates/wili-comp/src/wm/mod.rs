@@ -286,6 +286,67 @@ impl RegionSelectState {
 }
 
 /// Core window manager state owned by `WiliState`.
+/// Screen magnifier: the frame is drawn offscreen and shown enlarged around the pointer
+/// (the point under the pointer stays fixed, so input needs no remapping).
+#[derive(Debug, Clone)]
+pub struct Magnifier {
+    pub zoom: Spring1D,
+    /// Zoom used when the magnifier is switched on (kept between toggles).
+    pub level: f64,
+    /// Global logical pointer position the view follows.
+    pub center: Point<f64, Logical>,
+}
+
+impl Magnifier {
+    pub const MIN: f64 = 1.25;
+    pub const MAX: f64 = 8.0;
+
+    pub fn new() -> Self {
+        Self { zoom: Spring1D::settled(1.0, SpringParams::ui()), level: 2.0, center: Point::default() }
+    }
+
+    pub fn is_on(&self) -> bool {
+        self.zoom.target() > 1.0
+    }
+
+    /// Current zoom factor (1.0 = off and settled).
+    pub fn factor(&self) -> f64 {
+        self.zoom.value().max(1.0)
+    }
+
+    pub fn set_on(&mut self, on: bool, animate: bool) {
+        self.zoom.set_target(if on { self.level } else { 1.0 }, animate);
+    }
+
+    /// Multiplies the zoom (switching the magnifier on when it is off).
+    pub fn step(&mut self, factor: f64, animate: bool) {
+        let base = if self.is_on() { self.zoom.target() } else { 1.0 };
+        let next = (base * factor).clamp(1.0, Self::MAX);
+        if next < Self::MIN {
+            self.zoom.set_target(1.0, animate);
+        } else {
+            self.level = next;
+            self.zoom.set_target(next, animate);
+        }
+    }
+}
+
+impl Default for Magnifier {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Logical rectangle the magnified frame is drawn into: `output` scaled by `zoom` about `center`
+/// (output-local), clamped so the enlarged frame always covers the whole output.
+pub fn magnified_rect(output: Size<f64, Logical>, center: Point<f64, Logical>, zoom: f64) -> Rectangle<f64, Logical> {
+    let w = output.w * zoom;
+    let h = output.h * zoom;
+    let x = (center.x - center.x * zoom).clamp(output.w - w, 0.0);
+    let y = (center.y - center.y * zoom).clamp(output.h - h, 0.0);
+    Rectangle::new((x, y).into(), (w, h).into())
+}
+
 pub struct WmState {
     config_root: PathBuf,
     pub settings: Settings,
@@ -302,6 +363,8 @@ pub struct WmState {
     pub active_window_id: Option<u64>,
     pub snap_preview: SnapPreviewState,
     pub snap_layouts: SnapLayoutsState,
+    /// Full-screen magnifier (Super+Alt+8, Super+Alt+= / -).
+    pub magnifier: Magnifier,
     pub region_select: Option<RegionSelectState>,
     pub cursor_override: Option<CursorIcon>,
     /// Logical height reserved at the top edge by the built-in shell panel (0 when headless).
@@ -349,6 +412,7 @@ impl WmState {
             active_window_id: None,
             snap_preview: SnapPreviewState::new(),
             snap_layouts: SnapLayoutsState::new(),
+            magnifier: Magnifier::new(),
             region_select: None,
             cursor_override: None,
             top_panel_height: 0,
@@ -442,6 +506,7 @@ impl WmState {
             || !self.closing.is_empty()
             || self.snap_preview.is_animating()
             || self.snap_layouts.is_animating()
+            || !self.magnifier.zoom.is_settled()
             || self.windows.iter().any(|w| w.anim.is_some())
     }
 
@@ -549,6 +614,9 @@ impl WmState {
             progressed = true;
         }
         if self.snap_layouts.alpha.advance(dt) {
+            progressed = true;
+        }
+        if self.magnifier.zoom.advance(dt) {
             progressed = true;
         }
 

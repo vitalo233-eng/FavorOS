@@ -409,7 +409,7 @@ component VpnRow inherits Rectangle {
                 }
             }
             Text {
-                text: root.item.state == 2 ? @tr("Connected · %1", root.item.server)
+                text: root.item.state == 2 ? @tr("Connected · {}", root.item.server)
                     : root.item.state == 1 ? @tr("Connecting…")
                     : root.item.state == 4 ? @tr("Disconnecting…")
                     : root.item.state == 3 ? root.item.message
@@ -488,7 +488,7 @@ component NetworkPage inherits VerticalLayout {
     spacing: Theme.gap-l;
     alignment: start;
 
-    PageHeader { title: @tr("Network"); subtitle: @tr("Wi-Fi connection"); }
+    PageHeader { title: @tr("Network"); subtitle: @tr("Wi-Fi and VPN"); }
 
     PreferencesGroup {
         Row {

@@ -2333,6 +2333,77 @@ where
     R: WiliRenderer,
     R::TextureId: Clone + Send + Texture + 'static,
 {
+    let (elements, clear) = output_elements_base(
+        output,
+        space,
+        wm,
+        session_lock,
+        builtin_shell,
+        primary_output_name,
+        custom_elements,
+        background,
+        shader_cache,
+        renderer,
+        show_window_preview,
+        include_screenshot_ui,
+    );
+    let zoom = wm.magnifier.factor();
+    // Screenshots and recordings show the real screen, not the magnified view.
+    if !include_screenshot_ui || zoom <= 1.0005 {
+        return (elements, clear);
+    }
+    let Some(output_geo) = space.output_geometry(output) else { return (elements, clear) };
+    let scale = Scale::from(output.current_scale().fractional_scale());
+    let phys_size = output
+        .current_mode()
+        .map(|mode| output.current_transform().transform_size(mode.size))
+        .unwrap_or_default();
+    let center = wm.magnifier.center - output_geo.loc.to_f64();
+    if !output_geo.to_f64().contains(wm.magnifier.center) && space.outputs().count() > 1 {
+        return (elements, clear);
+    }
+    let Some(backing) = renderer.render_offscreen_snapshot(phys_size, scale, &elements) else {
+        return (elements, clear);
+    };
+    static MAGNIFIER_ID: std::sync::OnceLock<Id> = std::sync::OnceLock::new();
+    static MAGNIFIER_FRAME: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let frame = MAGNIFIER_FRAME.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let snap = WindowSnapshot {
+        id: MAGNIFIER_ID.get_or_init(Id::new).clone(),
+        backing,
+        logical_size: output_geo.size,
+        phys_size,
+    };
+    let rect = crate::wm::magnified_rect(output_geo.size.to_f64(), center, zoom);
+    // The texture holds new pixels every frame: alternate the tracked hash so the damage
+    // tracker always redraws it.
+    let _ = shader_cache.commit_for(&snap.id, u64::from(frame) | (1 << 63));
+    let mut out = Vec::with_capacity(1);
+    if !push_snapshot_element(&mut out, renderer, None, shader_cache, &snap, rect, scale, 0.0, 1.0) {
+        return (elements, clear);
+    }
+    (out, clear)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn output_elements_base<R>(
+    output: &Output,
+    space: &Space<WindowElement>,
+    wm: &WmState,
+    session_lock: &SessionLock,
+    builtin_shell: &BuiltinShell,
+    primary_output_name: Option<&str>,
+    custom_elements: impl IntoIterator<Item = CustomRenderElements<R>>,
+    background: &mut WallpaperManager,
+    shader_cache: &mut ShaderCache,
+    renderer: &mut R,
+    show_window_preview: bool,
+    include_screenshot_ui: bool,
+) -> (Vec<OutputRenderElements<R, WindowRenderElement<R>>>, Color32F)
+where
+    R: WiliRenderer,
+    R::TextureId: Clone + Send + Texture + 'static,
+{
     let scale = Scale::from(output.current_scale().fractional_scale());
     let output_phys_size = output
         .current_mode()

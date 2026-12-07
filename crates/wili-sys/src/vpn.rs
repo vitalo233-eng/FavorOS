@@ -546,7 +546,10 @@ fn connect_pptp(c: &VpnConnection) -> Result<(), String> {
         let _ = run("ip", &["route", "replace", &format!("{ip}/32"), "via", &gw, "dev", &gdev]);
     }
     let _ = fs::remove_file("/etc/ppp/resolv.conf");
-    run("pppd", &["call", &format!("wili-{}", c.id)])?;
+    run("pppd", &["call", &format!("wili-{}", c.id)]).map_err(|e| {
+        let detail = e.rsplit(": ").next().unwrap_or("").trim().to_string();
+        if detail.is_empty() { "PPTP: pppd could not start".to_string() } else { format!("PPTP: {detail}") }
+    })?;
     if !wait_iface(&c.iface(), Duration::from_secs(30)) {
         let _ = disconnect(c);
         return Err("PPTP: no answer from the server or wrong login".into());
@@ -578,9 +581,8 @@ pub fn connect(c: &VpnConnection) -> Result<(), String> {
         VpnKind::Pptp => connect_pptp(c),
     };
     if let Err(e) = &r {
-        if c.kind == VpnKind::WireGuard {
-            let _ = run("ip", &["link", "del", "dev", &c.iface()]);
-        }
+        // Undo whatever got half set up (link, host route, DNS, daemons).
+        let _ = disconnect(c);
         set_error(c, e);
     }
     r

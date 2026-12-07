@@ -593,6 +593,12 @@ for vpn_tool in /usr/bin/ip:/usr/sbin/ip "${EXTRA_DRIVERS}/usr/bin/wg:/usr/bin/w
     fi
 done
 mkdir -p "${ROOTFS_DIR}/etc/ppp/peers" "${ROOTFS_DIR}/var/lock"
+# pppd/openvpn keep pid files in /var/run; MS-CHAPv2 (PPTP) needs MD4/DES from OpenSSL's legacy provider.
+[[ -e "${ROOTFS_DIR}/var/run" ]] || ln -s ../run "${ROOTFS_DIR}/var/run"
+if [[ -f /usr/lib/x86_64-linux-gnu/ossl-modules/legacy.so ]]; then
+    mkdir -p "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/ossl-modules"
+    cp -L /usr/lib/x86_64-linux-gnu/ossl-modules/legacy.so "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/ossl-modules/"
+fi
 : > "${ROOTFS_DIR}/etc/ppp/options"
 install -m 0600 /dev/null "${ROOTFS_DIR}/etc/ppp/chap-secrets"
 if [[ -f "${EXTRA_DRIVERS}/usr/bin/dbus-daemon" ]]; then
