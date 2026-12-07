@@ -82,7 +82,14 @@ pub fn list(dir: &Path, show_hidden: bool, sort: Sort, descending: bool) -> io::
     let mut v = Vec::new();
     for e in fs::read_dir(dir)?.flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
-        let hidden = name.starts_with('.') || name.ends_with(".winos_meta");
+        // Like Windows: AppData and system files (desktop.ini, thumbs.db) are hidden too.
+        let lower = name.to_ascii_lowercase();
+        let hidden = name.starts_with('.')
+            || name.ends_with(".winos_meta")
+            || lower == "appdata"
+            || lower == "desktop.ini"
+            || lower == "thumbs.db"
+            || lower == "ntuser.dat";
         if hidden && !show_hidden {
             continue;
         }
