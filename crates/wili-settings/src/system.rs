@@ -1,17 +1,9 @@
 //! Sound/brightness/battery and remote-access pages.
 
 use crate::SettingsWindow;
-use slint::{ComponentHandle, SharedString};
+use slint::ComponentHandle;
 use std::path::PathBuf;
 use wili_sys::{hardware, remote};
-
-fn battery_text(b: &hardware::BatteryStatus) -> SharedString {
-    if b.charging {
-        slint::format!("{}% · charging", b.percent)
-    } else {
-        slint::format!("{}%", b.percent)
-    }
-}
 
 fn local_address() -> String {
     wili_sys::wireless::detect_wifi_interface()
@@ -34,7 +26,8 @@ pub fn wire(ui: &SettingsWindow) {
         None => None,
     };
     if let Some(b) = hardware::read_battery() {
-        ui.set_battery(battery_text(&b));
+        ui.set_battery(b.percent as i32);
+        ui.set_charging(b.charging);
     }
     ui.on_volume_changed(|v| hardware::set_pipewire_volume(v));
     ui.on_mute_changed(|_| hardware::toggle_pipewire_mute());
@@ -91,7 +84,8 @@ pub fn demo_data(ui: &SettingsWindow) {
     ui.set_volume(64.0);
     ui.set_has_backlight(true);
     ui.set_brightness(80.0);
-    ui.set_battery(battery_text(&hardware::BatteryStatus { percent: 76, charging: true }));
+    ui.set_battery(76);
+    ui.set_charging(true);
     ui.set_remote_ssh(true);
     ui.set_remote_ssh_password(true);
     ui.set_remote_address("192.168.1.111".into());

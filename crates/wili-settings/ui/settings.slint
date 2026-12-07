@@ -469,7 +469,8 @@ component SoundPowerPage inherits VerticalLayout {
     in property <bool> has-audio;
     in-out property <float> brightness;
     in property <bool> has-backlight;
-    in property <string> battery;
+    in property <int> battery;
+    in property <bool> charging;
     callback volume-changed(float);
     callback mute-changed(bool);
     callback brightness-changed(float);
@@ -500,8 +501,12 @@ component SoundPowerPage inherits VerticalLayout {
             Text { text: round(root.brightness) + "%"; color: Theme.text-dim; vertical-alignment: center; width: 44px; }
         }
     }
-    if root.battery != "": Card {
-        ListRow { icon: Icons.battery; title: @tr("Battery"); subtitle: root.battery; }
+    if root.battery >= 0: Card {
+        ListRow {
+            icon: Icons.battery;
+            title: @tr("Battery");
+            subtitle: root.charging ? @tr("{}% · charging", root.battery) : @tr("{}%", root.battery);
+        }
     }
 }
 
@@ -644,7 +649,8 @@ export component SettingsWindow inherits Window {
     in property <bool> has-audio;
     in-out property <float> brightness;
     in property <bool> has-backlight;
-    in property <string> battery;
+    in property <int> battery: -1;
+    in property <bool> charging;
     callback volume-changed(float);
     callback mute-changed(bool);
     callback brightness-changed(float);
@@ -767,6 +773,7 @@ export component SettingsWindow inherits Window {
                         brightness <=> root.brightness;
                         has-backlight: root.has-backlight;
                         battery: root.battery;
+                        charging: root.charging;
                         volume-changed(v) => { root.volume-changed(v); }
                         mute-changed(v) => { root.mute-changed(v); }
                         brightness-changed(v) => { root.brightness-changed(v); }
