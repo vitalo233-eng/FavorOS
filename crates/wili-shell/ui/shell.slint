@@ -344,6 +344,8 @@ export component ControlCenterWindow inherits Window {
     callback dnd-toggled();
     callback theme-toggled();
     callback airplane-toggled();
+    callback power-mode-clicked();
+    callback night-light-toggled();
     callback screenshot();
     callback record-toggled();
     callback volume-changed(float);
@@ -365,6 +367,8 @@ export component ControlCenterWindow inherits Window {
         dnd-toggled => { root.dnd-toggled(); }
         theme-toggled => { root.theme-toggled(); }
         airplane-toggled => { root.airplane-toggled(); }
+        power-mode-clicked => { root.power-mode-clicked(); }
+        night-light-toggled => { root.night-light-toggled(); }
         screenshot => { root.screenshot(); }
         record-toggled => { root.record-toggled(); }
         volume-changed(v) => { root.volume-changed(v); }

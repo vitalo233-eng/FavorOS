@@ -457,6 +457,25 @@ impl Backend for UdevData {
         }
     }
 
+    fn set_color_gains(&mut self, gains: [f32; 3]) {
+        for backend in self.backends.values_mut() {
+            let crtcs: Vec<crtc::Handle> = backend.surfaces.keys().copied().collect();
+            let drm_dev = backend.output_manager.device();
+            for crtc in crtcs {
+                let len = drm_dev.get_crtc(crtc).map(|c| c.gamma_length() as usize).unwrap_or(0);
+                if len < 2 {
+                    continue;
+                }
+                let r = crate::night_light::gamma_ramp(len, gains[0]);
+                let g = crate::night_light::gamma_ramp(len, gains[1]);
+                let b = crate::night_light::gamma_ramp(len, gains[2]);
+                if let Err(err) = drm_dev.set_gamma(crtc, &r, &g, &b) {
+                    debug!(?crtc, %err, "Failed to set CRTC gamma for night light");
+                }
+            }
+        }
+    }
+
     fn set_dpms(&mut self, on: bool) {
         self.dpms_off = !on;
         let dpms_val: u64 = if on { 0 } else { 3 }; // DRM_MODE_DPMS_ON = 0, DRM_MODE_DPMS_OFF = 3
@@ -830,6 +849,8 @@ pub fn run_udev(socket_name: &str, exec_cmd: Option<String>, installer_mode: boo
             }
             SessionEvent::ActivateSession => {
                 info!("Resuming session");
+                // The kernel may reset CRTC gamma while another VT owned the display.
+                data.handle.insert_idle(|state| state.reapply_night_light());
 
                 if let Err(err) = libinput_context.resume() {
                     error!("Failed to resume libinput context: {:?}", err);
@@ -1592,6 +1613,8 @@ impl WiliState<UdevData> {
     }
 
     fn connector_connected(&mut self, node: DrmNode, connector: connector::Info, crtc: crtc::Handle) {
+        // A new monitor starts with neutral gamma: apply night light once its CRTC exists.
+        self.handle.insert_idle(|state| state.reapply_night_light());
         let Some(device) = self.backend_data.backends.get_mut(&node) else {
             return;
         };

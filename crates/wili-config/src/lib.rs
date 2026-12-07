@@ -302,12 +302,67 @@ pub struct Display {
     pub outputs: Vec<OutputConfig>,
     /// Allow non-integer display scales (125%, 150%, 175%).
     pub fractional_scaling: bool,
+    /// Night light: warmer colours to reduce blue light.
+    pub night_light: bool,
+    /// Colour temperature while night light is on, Kelvin (2500..=6000).
+    pub night_light_temperature: u32,
+    /// Turn night light on by schedule (`night_light_from`..`night_light_to`, local time).
+    pub night_light_scheduled: bool,
+    /// "HH:MM".
+    pub night_light_from: String,
+    pub night_light_to: String,
 }
 
 impl Default for Display {
     fn default() -> Self {
-        Self { outputs: Vec::new(), fractional_scaling: true }
+        Self {
+            outputs: Vec::new(),
+            fractional_scaling: true,
+            night_light: false,
+            night_light_temperature: 4000,
+            night_light_scheduled: false,
+            night_light_from: "20:00".into(),
+            night_light_to: "07:00".into(),
+        }
     }
+}
+
+impl Display {
+    /// Whether night light should be on at local time `minutes` after midnight.
+    pub fn night_light_active_at(&self, minutes: u32) -> bool {
+        if !self.night_light_scheduled {
+            return self.night_light;
+        }
+        let parse = |s: &str| -> Option<u32> {
+            let (h, m) = s.trim().split_once(':')?;
+            Some(h.parse::<u32>().ok()?.min(23) * 60 + m.parse::<u32>().ok()?.min(59))
+        };
+        let (Some(from), Some(to)) = (parse(&self.night_light_from), parse(&self.night_light_to)) else {
+            return self.night_light;
+        };
+        if from == to {
+            false
+        } else if from < to {
+            minutes >= from && minutes < to
+        } else {
+            minutes >= from || minutes < to
+        }
+    }
+}
+
+/// RGB gains (0..=1) for a colour temperature in Kelvin (Tanner Helland's approximation,
+/// normalised so 6500 K is neutral).
+pub fn temperature_rgb(kelvin: u32) -> [f32; 3] {
+    fn raw(k: f64) -> [f64; 3] {
+        let t = k / 100.0;
+        let r = if t <= 66.0 { 255.0 } else { 329.698_727_446 * (t - 60.0).powf(-0.133_204_759_2) };
+        let g = if t <= 66.0 { 99.470_802_586_1 * t.ln() - 161.119_568_166_1 } else { 288.122_169_528_3 * (t - 60.0).powf(-0.075_514_849_2) };
+        let b = if t >= 66.0 { 255.0 } else if t <= 19.0 { 0.0 } else { 138.517_731_223_1 * (t - 10.0).ln() - 305.044_792_730_7 };
+        [r.clamp(0.0, 255.0), g.clamp(0.0, 255.0), b.clamp(0.0, 255.0)]
+    }
+    let k = kelvin.clamp(1000, 6500) as f64;
+    let (c, n) = (raw(k), raw(6500.0));
+    [(c[0] / n[0]).min(1.0) as f32, (c[1] / n[1]).min(1.0) as f32, (c[2] / n[2]).min(1.0) as f32]
 }
 
 /// System sound and alert preferences.
@@ -599,6 +654,24 @@ impl Watcher {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn night_light_schedule_and_temperature() {
+        let mut d = Display::default();
+        assert!(!d.night_light_active_at(22 * 60));
+        d.night_light_scheduled = true;
+        assert!(d.night_light_active_at(22 * 60));
+        assert!(d.night_light_active_at(3 * 60));
+        assert!(!d.night_light_active_at(12 * 60));
+        d.night_light_from = "08:00".into();
+        d.night_light_to = "09:30".into();
+        assert!(d.night_light_active_at(9 * 60));
+        assert!(!d.night_light_active_at(10 * 60));
+        let n = temperature_rgb(6500);
+        assert!(n.iter().all(|c| (*c - 1.0).abs() < 0.01));
+        let w = temperature_rgb(3500);
+        assert!(w[0] > 0.99 && w[1] < 0.9 && w[2] < w[1]);
+    }
 
     #[test]
     fn defaults_roundtrip_and_partial_files() {

@@ -101,6 +101,8 @@ pub enum SysCommand {
     ToggleWifi { lang: String },
     ToggleBt { lang: String },
     ToggleAirplane { lang: String },
+    /// Balanced → power saver → performance → balanced (only modes the machine supports).
+    CyclePowerMode,
     Shutdown,
 }
 
@@ -161,6 +163,19 @@ impl Drop for SysWorkerHandle {
     }
 }
 
+/// Current power mode as 0 saver / 1 balanced / 2 performance (`None` without a backend).
+fn probe_power_mode() -> Option<u8> {
+    let (mode, backend, _) = wili_sys::power::probe_power_profile();
+    if backend == wili_sys::power::PowerBackend::None {
+        return None;
+    }
+    Some(match mode {
+        wili_sys::power::PowerMode::PowerSaver => 0,
+        wili_sys::power::PowerMode::Balanced => 1,
+        wili_sys::power::PowerMode::Performance => 2,
+    })
+}
+
 /// Fast, non-blocking pure-sysfs hardware probe (no subprocesses) used for initial shell state
 /// so the very first frame never displays placeholder values.
 pub fn probe_sysfs_fast() -> SystemStatus {
@@ -218,7 +233,21 @@ fn run_sys_worker(
             let prev = state.clone();
             match cmd {
                 SysCommand::Shutdown => return,
+                SysCommand::CyclePowerMode => {
+                    let (cur, backend, choices) = wili_sys::power::probe_power_profile();
+                    if backend != wili_sys::power::PowerBackend::None {
+                        use wili_sys::power::PowerMode::*;
+                        let order = [Balanced, PowerSaver, Performance];
+                        let i = order.iter().position(|m| *m == cur).unwrap_or(0);
+                        let next = (1..=3).map(|k| order[(i + k) % 3]).find(|m| choices.contains(m)).unwrap_or(cur);
+                        if let Err(err) = wili_sys::power::set_power_mode(next) {
+                            warn!(%err, "Failed to switch power mode");
+                        }
+                    }
+                    state.power_mode = probe_power_mode();
+                }
                 SysCommand::RefreshAll => {
+                    state.power_mode = probe_power_mode();
                     refresh_power_and_backlight(&mut state, &mut backlight_path);
                     refresh_audio(&mut state);
                     refresh_network_and_bt(&mut state);

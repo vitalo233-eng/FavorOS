@@ -83,6 +83,8 @@ export component ControlCenter inherits Glass {
     callback dnd-toggled();
     callback theme-toggled();
     callback airplane-toggled();
+    callback power-mode-clicked();
+    callback night-light-toggled();
     callback screenshot();
     callback record-toggled();
     callback volume-changed(float);
@@ -102,7 +104,13 @@ export component ControlCenter inherits Glass {
         GridLayout {
             spacing: 10px;
             Row {
-                QuickTile {
+                if !ShellState.has-wifi && ShellState.ethernet-connected: QuickTile {
+                    icon: Icons.network-drive;
+                    title: @tr("Wired");
+                    detail: ShellState.ethernet-name != "" ? ShellState.ethernet-name : @tr("Connected");
+                    on: true;
+                }
+                if ShellState.has-wifi || !ShellState.ethernet-connected: QuickTile {
                     icon: Icons.wifi;
                     title: @tr("Wi-Fi");
                     enabled: ShellState.has-wifi;
@@ -121,6 +129,23 @@ export component ControlCenter inherits Glass {
                         : @tr("Off");
                     on: ShellState.has-bt && ShellState.bt-on;
                     toggled => { root.bt-toggled(); }
+                }
+            }
+            Row {
+                QuickTile {
+                    icon: ShellState.power-mode == 2 ? Icons.activity : ShellState.power-mode == 0 ? Icons.battery-low : Icons.power;
+                    title: ShellState.power-mode == 0 ? @tr("Power saver") : ShellState.power-mode == 2 ? @tr("Performance") : @tr("Balanced");
+                    detail: ShellState.power-mode < 0 ? @tr("Not available") : @tr("Power mode");
+                    enabled: ShellState.power-mode >= 0;
+                    on: ShellState.power-mode == 0 || ShellState.power-mode == 2;
+                    toggled => { root.power-mode-clicked(); }
+                }
+                QuickTile {
+                    icon: Icons.brightness;
+                    title: @tr("Night light");
+                    detail: ShellState.night-light ? @tr("On") : @tr("Off");
+                    on: ShellState.night-light;
+                    toggled => { root.night-light-toggled(); }
                 }
             }
             Row {

@@ -497,7 +497,7 @@ pub struct BuiltinShell {
     context_menu: Option<ContextMenuLayer>,
     menu_backing: Option<LayerBacking>,
     active_menu: Option<ActiveContextMenu>,
-    control_center: Option<ControlCenterLayer>,
+    pub(crate) control_center: Option<ControlCenterLayer>,
     control_backing: Option<LayerBacking>,
     control_anim: Option<Tween>,
     control_closing: bool,
@@ -5083,6 +5083,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         let root = self.wm.config_root().to_path_buf();
         let summaries = self.shell_window_summaries();
         let now: Duration = self.clock.now().into();
+        self.update_night_light();
 
         if let Some(bar) = self.builtin_shell.top_bar_mut() {
             bar.apply_settings(&settings);
@@ -5256,6 +5257,8 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         if changed {
             self.mark_dirty();
         }
+        // Scheduled night light switches on/off at the minute boundary.
+        self.update_night_light();
         self.schedule_shell_clock_timer();
     }
 
@@ -6398,6 +6401,22 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
                     worker.send(SysCommand::ToggleAirplane { lang });
                 }
+            }
+            ControlAction::CyclePowerMode => {
+                if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
+                    worker.send(SysCommand::CyclePowerMode);
+                }
+            }
+            ControlAction::ToggleNightLight => {
+                let d = &mut self.wm.settings.display;
+                let on_now = d.night_light_active_at(crate::night_light::local_minutes());
+                // A manual toggle overrides the schedule, like GNOME's «Disable until tomorrow».
+                d.night_light_scheduled = false;
+                d.night_light = !on_now;
+                if let Err(err) = self.wm.save_settings() {
+                    warn!(%err, "Failed to save night light setting");
+                }
+                self.update_night_light();
             }
             ControlAction::Screenshot => {
                 self.close_control_center();

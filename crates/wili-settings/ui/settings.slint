@@ -511,6 +511,12 @@ component DisplayPage inherits VerticalLayout {
     in property <int> confirm-seconds;
     in property <string> message;
     in-out property <bool> fractional-scaling;
+    in-out property <bool> night-light;
+    in-out property <float> night-temperature: 4000;
+    in-out property <bool> night-scheduled;
+    in-out property <string> night-from: "20:00";
+    in-out property <string> night-to: "07:00";
+    callback night-changed();
     in-out property <float> brightness;
     in property <bool> has-backlight;
     callback set-resolution(int, int);
@@ -694,6 +700,45 @@ component DisplayPage inherits VerticalLayout {
                 text: @tr("Make primary");
                 clicked => { root.set-primary(root.sel); }
             }
+        }
+    }
+
+    PreferencesGroup {
+        title: @tr("Night light");
+        SwitchRow {
+            icon: Icons.moon;
+            title: @tr("Night light");
+            subtitle: @tr("Warmer colours in the evening are easier on the eyes and help you fall asleep");
+            checked <=> root.night-light;
+            toggled(v) => { root.night-changed(); }
+        }
+        SwitchRow {
+            icon: Icons.time;
+            title: @tr("On a schedule");
+            subtitle: root.night-scheduled ? (root.night-from + " – " + root.night-to) : @tr("Turn on and off at set times");
+            checked <=> root.night-scheduled;
+            toggled(v) => { root.night-changed(); }
+        }
+        if root.night-scheduled: Row {
+            title: @tr("From");
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: end;
+                SearchField { width: 90px; text <=> root.night-from; accepted(t) => { root.night-changed(); } edited(t) => { if t.character-count == 5 { root.night-changed(); } } }
+                Text { text: @tr("to"); color: Theme.text-dim; vertical-alignment: center; }
+                SearchField { width: 90px; text <=> root.night-to; accepted(t) => { root.night-changed(); } edited(t) => { if t.character-count == 5 { root.night-changed(); } } }
+            }
+        }
+        SliderRow {
+            icon: Icons.brightness;
+            title: @tr("Colour warmth");
+            minimum: 2500;
+            maximum: 6000;
+            value: 8500 - root.night-temperature;
+            value-label: round(root.night-temperature) + " K";
+            slider-width: 240px;
+            divider: false;
+            changed(v) => { root.night-temperature = 8500 - v; root.night-changed(); }
         }
     }
 
@@ -2012,6 +2057,11 @@ export component SettingsWindow inherits Window {
     in property <int> display-confirm;
     in property <string> display-message;
     in-out property <bool> fractional-scaling: true;
+    in-out property <bool> night-light;
+    in-out property <float> night-temperature: 4000;
+    in-out property <bool> night-scheduled;
+    in-out property <string> night-from: "20:00";
+    in-out property <string> night-to: "07:00";
     in-out property <float> brightness;
     in property <bool> has-backlight;
     callback display-resolution(int, int);
@@ -2317,6 +2367,12 @@ export component SettingsWindow inherits Window {
                         confirm-seconds: root.display-confirm;
                         message: root.display-message;
                         fractional-scaling <=> root.fractional-scaling;
+                        night-light <=> root.night-light;
+                        night-temperature <=> root.night-temperature;
+                        night-scheduled <=> root.night-scheduled;
+                        night-from <=> root.night-from;
+                        night-to <=> root.night-to;
+                        night-changed => { root.changed(); }
                         brightness <=> root.brightness;
                         has-backlight: root.has-backlight;
                         set-resolution(o, v) => { root.display-resolution(o, v); }

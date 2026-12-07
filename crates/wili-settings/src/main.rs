@@ -167,6 +167,11 @@ fn load_into(ui: &SettingsWindow, s: &Settings) {
     ui.set_mouse_speed(s.pointer.mouse_speed.clamp(-1.0, 1.0) as f32);
     ui.set_mouse_natural_scroll(s.pointer.mouse_natural_scroll);
     ui.set_fractional_scaling(s.display.fractional_scaling);
+    ui.set_night_light(s.display.night_light);
+    ui.set_night_temperature(s.display.night_light_temperature as f32);
+    ui.set_night_scheduled(s.display.night_light_scheduled);
+    ui.set_night_from(s.display.night_light_from.as_str().into());
+    ui.set_night_to(s.display.night_light_to.as_str().into());
     ui.set_system_sounds_enabled(s.audio.system_sounds_enabled);
     ui.set_system_sounds_volume(s.audio.system_sounds_volume.min(100) as f32);
     power::load_config(ui, s);
@@ -229,6 +234,17 @@ fn store_from(ui: &SettingsWindow, s: &mut Settings) {
     s.pointer.mouse_speed = f64::from(ui.get_mouse_speed()).clamp(-1.0, 1.0);
     s.pointer.mouse_natural_scroll = ui.get_mouse_natural_scroll();
     s.display.fractional_scaling = ui.get_fractional_scaling();
+    s.display.night_light = ui.get_night_light();
+    s.display.night_light_temperature = (ui.get_night_temperature().round() as u32).clamp(2500, 6000);
+    s.display.night_light_scheduled = ui.get_night_scheduled();
+    let hhmm = |t: &str, fallback: &str| {
+        let ok = t.trim().split_once(':').is_some_and(|(h, m)| {
+            h.parse::<u32>().is_ok_and(|h| h < 24) && m.len() == 2 && m.parse::<u32>().is_ok_and(|m| m < 60)
+        });
+        if ok { t.trim().to_string() } else { fallback.to_string() }
+    };
+    s.display.night_light_from = hhmm(&ui.get_night_from(), &s.display.night_light_from.clone());
+    s.display.night_light_to = hhmm(&ui.get_night_to(), &s.display.night_light_to.clone());
     s.audio.system_sounds_enabled = ui.get_system_sounds_enabled();
     s.audio.system_sounds_volume = ui.get_system_sounds_volume().round().clamp(0.0, 100.0) as u32;
     account::store(ui, s);

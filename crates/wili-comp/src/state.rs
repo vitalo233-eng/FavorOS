@@ -156,6 +156,7 @@ impl ClientData for ClientState {
 #[derive(Debug)]
 pub struct WiliState<BackendData: Backend + 'static> {
     pub backend_data: BackendData,
+    pub night_light: crate::night_light::NightLightState,
     pub socket_name: String,
     pub display_handle: DisplayHandle,
     pub running: Arc<AtomicBool>,
@@ -737,6 +738,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
 
         WiliState {
             backend_data,
+            night_light: Default::default(),
             display_handle: dh,
             socket_name: bound_socket_name,
             running: Arc::new(AtomicBool::new(true)),
@@ -2208,6 +2210,8 @@ pub trait Backend {
         Vec::new()
     }
     fn set_dpms(&mut self, _on: bool) {}
+    /// Multiplies the output colour channels (night light); DRM backends set CRTC gamma.
+    fn set_color_gains(&mut self, _gains: [f32; 3]) {}
     fn compose_output_transform(
         &self,
         logical: smithay::utils::Transform,

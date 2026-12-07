@@ -16,6 +16,7 @@ pub mod gestures;
 pub mod input_handler;
 pub mod ipc;
 pub mod logging;
+pub mod night_light;
 pub mod protocols;
 pub mod remote;
 pub mod render;

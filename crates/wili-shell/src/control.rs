@@ -62,6 +62,8 @@ pub struct SystemStatus {
     pub charging: bool,
     pub dnd: bool,
     pub airplane: bool,
+    /// 0 power saver, 1 balanced, 2 performance; `None` without a power profile backend.
+    pub power_mode: Option<u8>,
 }
 
 impl Default for SystemStatus {
@@ -84,6 +86,7 @@ impl Default for SystemStatus {
             charging: false,
             dnd: false,
             airplane: false,
+            power_mode: None,
         }
     }
 }
@@ -91,6 +94,11 @@ impl Default for SystemStatus {
 /// Applies `SystemStatus` into a layer's `ShellState` global. Returns `true` if any field changed.
 pub fn apply_system_status_to_shell_state(st: &ShellState<'_>, status: &SystemStatus) -> bool {
     let mut changed = false;
+    let pm = status.power_mode.map(i32::from).unwrap_or(-1);
+    if st.get_power_mode() != pm {
+        st.set_power_mode(pm);
+        changed = true;
+    }
 
     if st.get_has_wifi() != status.has_wifi {
         st.set_has_wifi(status.has_wifi);
@@ -180,6 +188,8 @@ pub enum ControlAction {
     ToggleDnd,
     ToggleTheme,
     ToggleAirplane,
+    CyclePowerMode,
+    ToggleNightLight,
     Screenshot,
     ToggleRecord,
     SetVolume(f32),
@@ -267,6 +277,8 @@ impl ControlCenterLayer {
         bind_cb!(on_theme_toggled, ControlAction::ToggleTheme);
         bind_cb!(on_airplane_toggled, ControlAction::ToggleAirplane);
         bind_cb!(on_screenshot, ControlAction::Screenshot);
+        bind_cb!(on_power_mode_clicked, ControlAction::CyclePowerMode);
+        bind_cb!(on_night_light_toggled, ControlAction::ToggleNightLight);
         bind_cb!(on_record_toggled, ControlAction::ToggleRecord);
         bind_cb!(on_mute_toggled, ControlAction::ToggleMute);
         bind_cb!(on_open_settings, ControlAction::OpenSettings);
@@ -348,6 +360,15 @@ impl ControlCenterLayer {
     /// Current `Theme.accent` colour applied to this layer as `[r, g, b]`.
     pub fn theme_accent_rgb(&self) -> [u8; 3] {
         crate::theme_accent_rgb(&self.component.global::<Theme>())
+    }
+
+    /// Night light tile state (on now, manually or by schedule).
+    pub fn set_night_light(&mut self, on: bool) {
+        let st = self.component.global::<ShellState>();
+        if st.get_night_light() != on {
+            st.set_night_light(on);
+            self.adapter.request_redraw_now();
+        }
     }
 
     pub fn apply_settings(&mut self, settings: &Settings) {
