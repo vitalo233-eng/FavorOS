@@ -886,6 +886,7 @@ fn run_stage2() {
     // If kernel cmdline ends with `console=tty0` (real PC monitor+keyboard) while `console=ttyS0`
     // is also configured, spawn a parallel maintenance shell on `/dev/ttyS0` for serial/QEMU access.
     spawn_serial_shell_if_needed(&cmdline);
+    spawn_orphan_reaper();
 
     println!();
     println!("WiLi OS готова. Команды: `wili update`, `winos doctor`, `winos nt-check`, `winos drives`, `winos inspect`, `winos run`.");
@@ -931,6 +932,39 @@ fn run_stage2() {
         };
         println!("[winos-init] Сессия консоли завершена, перезапуск (Ctrl+A X в QEMU для выхода)...");
     }
+}
+
+/// PID 1 inherits every orphan (e.g. `flatpak` helpers whose parent exited). Children that
+/// init owns are reaped by their own threads within ~2 s; a zombie that is still there on two
+/// scans 5 s apart has no owner and is reaped here.
+fn spawn_orphan_reaper() {
+    std::thread::spawn(|| {
+        let mut seen: Vec<libc::pid_t> = Vec::new();
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(5));
+            let now = zombie_children_of_init();
+            for pid in &now {
+                if seen.contains(pid) {
+                    unsafe { libc::waitpid(*pid, std::ptr::null_mut(), libc::WNOHANG) };
+                }
+            }
+            seen = now;
+        }
+    });
+}
+
+fn zombie_children_of_init() -> Vec<libc::pid_t> {
+    let Ok(rd) = fs::read_dir("/proc") else { return Vec::new() };
+    rd.flatten()
+        .filter_map(|e| e.file_name().to_str()?.parse::<libc::pid_t>().ok())
+        .filter(|pid| {
+            let stat = fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+            // "pid (comm) S ppid ..." — comm may contain spaces, so parse after the last ')'.
+            let rest = stat.rsplit_once(')').map(|(_, r)| r).unwrap_or("");
+            let mut f = rest.split_whitespace();
+            f.next() == Some("Z") && f.next() == Some("1")
+        })
+        .collect()
 }
 
 fn spawn_serial_shell_if_needed(cmdline: &str) {
