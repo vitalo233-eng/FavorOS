@@ -1,0 +1,9 @@
+//! WiLi OS system actions shared by Settings and the shell (moved from the old winos-shell):
+//! audio/backlight/battery, Wi-Fi and Bluetooth, system snapshot, remote access (SSH/RDP/VNC)
+//! and GitHub-release updates. All functions are blocking: call them off the UI thread.
+
+pub mod hardware;
+pub mod remote;
+pub mod sysinfo;
+pub mod updater;
+pub mod wireless;

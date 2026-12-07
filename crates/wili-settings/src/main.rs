@@ -3,6 +3,7 @@
 //! (for reviews and tests).
 
 mod about;
+mod net;
 
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
@@ -156,6 +157,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             eprintln!("wili-settings: cannot save settings: {e}");
         }
     });
+    net::wire(&ui);
     ui.on_language_changed(|i| {
         let code = wili_ui::LANGUAGES[i.clamp(0, 2) as usize].0;
         wili_ui::apply_language(code);
@@ -188,9 +190,10 @@ mod shots {
         let (w, h) = (1080u32, 820u32);
         window.set_size(slint::PhysicalSize::new(w, h));
         ui.show()?;
+        net::demo_data(&ui);
         for (lang, _) in wili_ui::LANGUAGES {
             wili_ui::apply_language(lang);
-            for section in 0..4 {
+            for section in 0..6 {
                 for dark in [true, false] {
                     ui.set_section(section);
                     ui.set_dark(dark);

@@ -1,5 +1,5 @@
 // WiLi Settings. Source strings are English; ru/uk come from po/ catalogues.
-import { Theme, Icons, Card, SectionTitle, Caption, ListRow, Toggle, Slider, Segmented, SearchField, Button, ButtonKind } from "@wili";
+import { Theme, Icons, Card, SectionTitle, Caption, ListRow, Toggle, Slider, Segmented, SearchField, Button, ButtonKind, Spinner } from "@wili";
 export { Theme }
 
 export struct WallpaperItem {
@@ -7,6 +7,20 @@ export struct WallpaperItem {
     title: string,
     thumb-dark: image,
     thumb-light: image,
+}
+
+export struct WifiItem {
+    ssid: string,
+    signal: int,
+    secured: bool,
+    connected: bool,
+}
+
+export struct BtItem {
+    mac: string,
+    name: string,
+    paired: bool,
+    connected: bool,
 }
 
 export struct AboutInfo {
@@ -310,6 +324,145 @@ component LanguagePage inherits VerticalLayout {
     }
 }
 
+
+component NetworkPage inherits VerticalLayout {
+    in property <string> iface;
+    in property <string> connected-ssid;
+    in property <string> ip;
+    in property <[WifiItem]> networks;
+    in property <bool> busy;
+    in property <string> message;
+    in-out property <string> pending-ssid;
+    in-out property <string> password;
+    callback scan();
+    callback connect(string, string);
+    spacing: Theme.gap-l;
+    alignment: start;
+    PageHeader { title: @tr("Network"); subtitle: @tr("Wi-Fi connection"); }
+    Card {
+        HorizontalLayout {
+            spacing: 14px;
+            Rectangle {
+                width: 44px;
+                height: 44px;
+                border-radius: 12px;
+                background: Theme.accent-soft;
+                Image { source: Icons.wifi; width: 24px; height: 24px; colorize: Theme.accent; }
+            }
+            VerticalLayout {
+                alignment: center;
+                Text {
+                    text: root.connected-ssid != "" ? root.connected-ssid : root.iface == "" ? @tr("No Wi-Fi adapter") : @tr("Not connected");
+                    font-size: Theme.font-l;
+                    font-weight: 650;
+                    color: Theme.text;
+                }
+                Text {
+                    text: root.ip != "" ? @tr("IP address: {}", root.ip) : root.iface;
+                    color: Theme.text-dim;
+                    font-size: Theme.font-s;
+                }
+            }
+            Rectangle { }
+            if root.busy: Spinner { y: (parent.height - self.height) / 2; }
+            Button {
+                text: @tr("Search");
+                enabled: !root.busy && root.iface != "";
+                clicked => { root.scan(); }
+            }
+        }
+        if root.message != "": Caption { text: root.message; }
+    }
+    if root.networks.length > 0: Card {
+        SectionTitle { text: @tr("Available networks"); }
+        for n in root.networks: VerticalLayout {
+            ListRow {
+                title: n.ssid;
+                subtitle: n.connected ? @tr("Connected") : n.secured ? @tr("Secured · signal {}%", n.signal) : @tr("Open · signal {}%", n.signal);
+                clickable: !n.connected;
+                clicked => {
+                    if n.secured {
+                        root.pending-ssid = n.ssid;
+                        root.password = "";
+                    } else {
+                        root.connect(n.ssid, "");
+                    }
+                }
+                if n.connected: Image { source: Icons.check; width: 18px; height: 18px; colorize: Theme.accent; }
+            }
+            if root.pending-ssid == n.ssid: HorizontalLayout {
+                padding-left: 10px;
+                padding-bottom: 8px;
+                spacing: 10px;
+                SearchField {
+                    placeholder: @tr("Password");
+                    text <=> root.password;
+                    accepted => { root.connect(n.ssid, root.password); }
+                }
+                Button {
+                    text: @tr("Connect");
+                    kind: ButtonKind.primary;
+                    enabled: root.password != "" && !root.busy;
+                    clicked => { root.connect(n.ssid, root.password); }
+                }
+                Button {
+                    text: @tr("Cancel");
+                    kind: ButtonKind.flat;
+                    clicked => { root.pending-ssid = ""; }
+                }
+            }
+        }
+    }
+}
+
+component BluetoothPage inherits VerticalLayout {
+    in property <bool> available;
+    in-out property <bool> powered;
+    in property <[BtItem]> devices;
+    in property <bool> busy;
+    in property <string> message;
+    callback set-power(bool);
+    callback scan();
+    callback connect(string);
+    callback disconnect(string);
+    spacing: Theme.gap-l;
+    alignment: start;
+    PageHeader { title: @tr("Bluetooth"); subtitle: @tr("Headphones, mice, keyboards and other devices"); }
+    Card {
+        ListRow {
+            icon: Icons.bluetooth;
+            title: @tr("Bluetooth");
+            subtitle: !root.available ? @tr("No Bluetooth adapter") : root.powered ? @tr("On") : @tr("Off");
+            Toggle {
+                enabled: root.available && !root.busy;
+                checked <=> root.powered;
+                toggled(v) => { root.set-power(v); }
+            }
+        }
+        if root.message != "": Caption { text: root.message; }
+    }
+    if root.powered: Card {
+        HorizontalLayout {
+            SectionTitle { text: @tr("Devices"); horizontal-stretch: 1; }
+            if root.busy: Spinner { y: (parent.height - self.height) / 2; }
+            Button { text: @tr("Search"); enabled: !root.busy; clicked => { root.scan(); } }
+        }
+        if root.devices.length == 0: Caption { text: @tr("No devices found. Put the device into pairing mode and press Search."); }
+        for d in root.devices: ListRow {
+            title: d.name != "" ? d.name : d.mac;
+            subtitle: d.connected ? @tr("Connected") : d.paired ? @tr("Paired") : d.mac;
+            Button {
+                text: d.connected ? @tr("Disconnect") : @tr("Connect");
+                kind: d.connected ? ButtonKind.secondary : ButtonKind.primary;
+                enabled: !root.busy;
+                clicked => {
+                    if d.connected { root.disconnect(d.mac); } else { root.connect(d.mac); }
+                }
+            }
+        }
+    }
+}
+
 component AboutPage inherits VerticalLayout {
     in property <AboutInfo> info;
     spacing: Theme.gap-l;
@@ -381,6 +534,27 @@ export component SettingsWindow inherits Window {
     in-out property <int> language;
     in property <[string]> timezones;
     in-out property <int> timezone;
+    // Network
+    in property <string> wifi-iface;
+    in property <string> wifi-ssid;
+    in property <string> wifi-ip;
+    in property <[WifiItem]> wifi-networks;
+    in property <bool> wifi-busy;
+    in property <string> wifi-message;
+    in-out property <string> wifi-pending;
+    in-out property <string> wifi-password;
+    callback wifi-scan();
+    callback wifi-connect(string, string);
+    // Bluetooth
+    in property <bool> bt-available;
+    in-out property <bool> bt-powered;
+    in property <[BtItem]> bt-devices;
+    in property <bool> bt-busy;
+    in property <string> bt-message;
+    callback bt-power(bool);
+    callback bt-scan();
+    callback bt-connect(string);
+    callback bt-disconnect(string);
     // About
     in property <AboutInfo> about;
 
@@ -392,6 +566,8 @@ export component SettingsWindow inherits Window {
         { icon: Icons.palette, title: @tr("Appearance") },
         { icon: Icons.desktop, title: @tr("Desktop and dock") },
         { icon: Icons.globe, title: @tr("Language and region") },
+        { icon: Icons.wifi, title: @tr("Network") },
+        { icon: Icons.bluetooth, title: @tr("Bluetooth") },
         { icon: Icons.info, title: @tr("About") },
     ];
 
@@ -457,7 +633,30 @@ export component SettingsWindow inherits Window {
                         timezone <=> root.timezone;
                         changed => { root.language-changed(root.language); root.changed(); }
                     }
-                    if root.section == 3: AboutPage { info: root.about; }
+                    if root.section == 3: NetworkPage {
+                        iface: root.wifi-iface;
+                        connected-ssid: root.wifi-ssid;
+                        ip: root.wifi-ip;
+                        networks: root.wifi-networks;
+                        busy: root.wifi-busy;
+                        message: root.wifi-message;
+                        pending-ssid <=> root.wifi-pending;
+                        password <=> root.wifi-password;
+                        scan => { root.wifi-scan(); }
+                        connect(ssid, pw) => { root.wifi-connect(ssid, pw); }
+                    }
+                    if root.section == 4: BluetoothPage {
+                        available: root.bt-available;
+                        powered <=> root.bt-powered;
+                        devices: root.bt-devices;
+                        busy: root.bt-busy;
+                        message: root.bt-message;
+                        set-power(v) => { root.bt-power(v); }
+                        scan => { root.bt-scan(); }
+                        connect(m) => { root.bt-connect(m); }
+                        disconnect(m) => { root.bt-disconnect(m); }
+                    }
+                    if root.section == 5: AboutPage { info: root.about; }
                 }
             }
         }

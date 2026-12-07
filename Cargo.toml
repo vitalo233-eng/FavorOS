@@ -19,6 +19,7 @@ members = [
     "crates/wili-wallpaper",
     "crates/wili-shell",
     "crates/wili-settings",
+    "crates/wili-sys",
 ]
 
 [workspace.package]
@@ -36,6 +37,7 @@ wili-config = { path = "crates/wili-config" }
 wili-ui = { path = "crates/wili-ui" }
 wili-input = { path = "crates/wili-input" }
 wili-wallpaper = { path = "crates/wili-wallpaper" }
+wili-sys = { path = "crates/wili-sys" }
 libc = "0.2"
 clap = { version = "4", features = ["derive"] }
 tempfile = "3"
