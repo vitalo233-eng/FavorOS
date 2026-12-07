@@ -158,6 +158,19 @@ fn item_matches_window_app_id(item: &DockItemState, catalog: &[App], app_id: &st
         && terminal_aliases.iter().any(|a| id_lc == *a)
 }
 
+/// Pinned apps; on the live system (booted from the USB stick) «Install WiLi OS» is added,
+/// so after «Try WiLi OS» the installer stays one click away.
+pub fn effective_pinned(settings: &wili_config::Settings) -> Vec<String> {
+    let mut v = settings.dock.pinned.clone();
+    let live = std::fs::read_to_string("/proc/cmdline")
+        .map(|c| c.split_whitespace().any(|w| w == "winos.live=1" || w == "winos.installer=1"))
+        .unwrap_or(false);
+    if live && !v.iter().any(|p| p == "wili-install") {
+        v.push("wili-install".into());
+    }
+    v
+}
+
 /// Merges `Settings.dock.pinned` and active `windows` against `catalog` into ordered dock entries.
 pub fn resolve_dock_items<F>(
     pinned: &[String],
@@ -699,7 +712,7 @@ impl DockLayer {
             magnification: settings.dock.magnification,
             animations_enabled: settings.appearance.animations,
             language: settings.locale.language.clone(),
-            pinned: settings.dock.pinned.clone(),
+            pinned: effective_pinned(settings),
             data_dirs,
             catalog,
             icon_cache: HashMap::new(),
@@ -837,7 +850,7 @@ impl DockLayer {
         self.visibility = settings.dock.visibility;
         self.icon_size = settings.dock.icon_size.clamp(32, 72);
         self.magnification = settings.dock.magnification;
-        self.pinned = settings.dock.pinned.clone();
+        self.pinned = effective_pinned(settings);
 
         if position_changed {
             self.on_pointer_leave();
