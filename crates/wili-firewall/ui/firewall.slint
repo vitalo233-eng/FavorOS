@@ -1,0 +1,479 @@
+// WiLi Firewall. Source strings are English; ru/uk come from po/ catalogues.
+import { Theme, Icons, Card, SectionTitle, Caption, ListRow, Toggle, Segmented, SearchField, Button, ButtonKind, IconButton } from "@wili";
+export { Theme }
+
+export struct RuleItem {
+    id: int,
+    enabled: bool,
+    name: string,
+    inbound: bool,
+    action: int,     // 0 allow, 1 block (drop), 2 reject
+    protocol: string,
+    port: string,
+    source: string,
+    managed: string, // "ssh" / "rdp" / "vnc" or ""
+}
+
+export struct PortItem {
+    proto: string,
+    address: string,
+    port: int,
+    process: string,
+    allowed: bool,
+}
+
+export global Names {
+    pure public function action-title(a: int) -> string {
+        a == 0 ? @tr("Allow") : a == 1 ? @tr("Block") : @tr("Reject")
+    }
+    pure public function profile-title(p: int) -> string {
+        p == 0 ? @tr("Home network") : p == 1 ? @tr("Public network") : @tr("Strict")
+    }
+    pure public function profile-detail(p: int) -> string {
+        p == 0 ? @tr("Incoming connections are closed; ping and discovery in the local network work.")
+        : p == 1 ? @tr("Invisible on the network: no ping replies, protection against scans and SYN floods.")
+        : @tr("Maximum isolation: stealth mode and every blocked packet is logged.")
+    }
+    pure public function managed-title(m: string) -> string {
+        m == "ssh" ? @tr("SSH server (remote terminal)")
+        : m == "rdp" ? @tr("RDP server (remote desktop)")
+        : m == "vnc" ? @tr("VNC server (screen sharing)") : ""
+    }
+}
+
+component NavItem inherits Rectangle {
+    in property <image> icon;
+    in property <string> title;
+    in property <bool> selected;
+    callback clicked();
+    height: 38px;
+    border-radius: Theme.radius-m;
+    background: selected ? Theme.accent-soft : ta.has-hover ? Theme.surface-hover : transparent;
+    animate background { duration: Theme.fast; }
+    HorizontalLayout {
+        padding-left: 10px;
+        spacing: 10px;
+        Image { source: root.icon; width: 18px; height: 18px; y: (parent.height - self.height) / 2; colorize: root.selected ? Theme.accent : Theme.text-dim; }
+        Text { text: root.title; color: Theme.text; vertical-alignment: center; font-weight: root.selected ? 600 : 400; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Stat inherits Rectangle {
+    in property <string> value;
+    in property <string> label;
+    in property <color> tint: Theme.accent;
+    border-radius: Theme.radius-m;
+    background: Theme.surface-2;
+    min-height: 74px;
+    VerticalLayout {
+        padding: 14px;
+        spacing: 2px;
+        alignment: center;
+        Text { text: root.value; color: root.tint; font-size: Theme.font-xl; font-weight: 700; }
+        Text { text: root.label; color: Theme.text-dim; font-size: Theme.font-s; }
+    }
+}
+
+component Tag inherits Rectangle {
+    in property <string> text;
+    in property <color> tint: Theme.text-dim;
+    height: 22px;
+    width: t.preferred-width + 16px;
+    border-radius: 11px;
+    background: tint.transparentize(0.85);
+    t := Text { text: root.text; color: root.tint; font-size: Theme.font-s; font-weight: 600; }
+}
+
+component Field inherits VerticalLayout {
+    in property <string> label;
+    in-out property <string> text;
+    in property <string> placeholder;
+    spacing: 4px;
+    Text { text: root.label; color: Theme.text-dim; font-size: Theme.font-s; }
+    SearchField { text <=> root.text; placeholder: root.placeholder; }
+}
+
+export component FirewallWindow inherits Window {
+    title: @tr("Firewall");
+    preferred-width: 1000px;
+    preferred-height: 700px;
+    min-width: 760px;
+    min-height: 520px;
+    background: Theme.window-bg;
+    default-font-size: Theme.font-m;
+
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent-color <=> Theme.accent;
+    in-out property <int> page: 0;
+
+    // State
+    in-out property <bool> enabled: true;
+    in-out property <int> profile: 0;
+    in-out property <bool> allow-icmp;
+    in-out property <bool> lan-discovery;
+    in-out property <bool> stealth;
+    in-out property <bool> syn-flood;
+    in-out property <bool> log-blocked;
+    in-out property <bool> block-outbound;
+    in property <bool> nft-available;
+    in property <bool> active;
+    in property <string> accepted: "0";
+    in property <string> dropped: "0";
+    in property <[RuleItem]> rules;
+    in property <[PortItem]> ports;
+    in property <[string]> log;
+    // 0 none, 1 applied, 2 saved (not live), 3 error (status-detail), 4 disabled & applied
+    in property <int> status: 0;
+    in property <string> status-detail;
+    in property <bool> dirty;
+    in property <bool> busy;
+
+    // New rule form
+    in-out property <bool> adding;
+    in-out property <string> new-name;
+    in-out property <int> new-direction: 0;
+    in-out property <int> new-action: 0;
+    in-out property <int> new-protocol: 0;
+    in-out property <string> new-port;
+    in-out property <string> new-source;
+    // 0 ok, 1 bad port, 2 bad source, 3 empty name, 4 ICMP with port
+    in property <int> form-error;
+
+    callback set-enabled(bool);
+    callback set-profile(int);
+    callback option-changed();
+    callback rule-toggled(int, bool);
+    callback rule-delete(int);
+    callback rule-add();
+    callback allow-port(string, int);
+    callback apply();
+    callback revert();
+    callback refresh();
+
+    HorizontalLayout {
+        // Sidebar
+        Rectangle {
+            width: 230px;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.border;
+            VerticalLayout {
+                padding: 16px;
+                spacing: 4px;
+                alignment: start;
+                HorizontalLayout {
+                    spacing: 10px;
+                    padding-bottom: 14px;
+                    Rectangle {
+                        width: 36px;
+                        height: 36px;
+                        border-radius: 10px;
+                        background: @linear-gradient(135deg, root.enabled ? #10B981 : #64748B 0%, root.enabled ? #0EA5E9 : #334155 100%);
+                        animate background { duration: Theme.normal; }
+                        Image { source: Icons.shield; width: 20px; height: 20px; colorize: #FFFFFF; }
+                    }
+                    Text { text: @tr("Firewall"); color: Theme.text; font-size: Theme.font-l; font-weight: 700; vertical-alignment: center; }
+                }
+                NavItem { icon: Icons.shield; title: @tr("Overview"); selected: root.page == 0; clicked => { root.page = 0; } }
+                NavItem { icon: Icons.apps; title: @tr("Rules"); selected: root.page == 1; clicked => { root.page = 1; } }
+                NavItem { icon: Icons.remote; title: @tr("Open ports"); selected: root.page == 2; clicked => { root.page = 2; root.refresh(); } }
+                NavItem { icon: Icons.info; title: @tr("Log"); selected: root.page == 3; clicked => { root.page = 3; root.refresh(); } }
+            }
+        }
+        // Content
+        VerticalLayout {
+            padding: 24px;
+            spacing: 16px;
+            Flickable {
+                vertical-stretch: 1;
+                content-height: content.preferred-height;
+                content := VerticalLayout {
+                    width: parent.width;
+                    spacing: 16px;
+                    alignment: start;
+
+                    if root.page == 0: VerticalLayout {
+                        spacing: 16px;
+                        // Hero status
+                        Rectangle {
+                            height: 150px;
+                            border-radius: Theme.radius-l;
+                            background: root.enabled
+                                ? @linear-gradient(120deg, Theme.dark ? #0B3B3A : #D1FAE5 0%, Theme.dark ? #0B2A4A : #E0F2FE 100%)
+                                : @linear-gradient(120deg, Theme.dark ? #3B1424 : #FFE4E6 0%, Theme.dark ? #241A33 : #F1F5F9 100%);
+                            animate background { duration: Theme.slow; }
+                            HorizontalLayout {
+                                padding: 24px;
+                                spacing: 20px;
+                                Rectangle {
+                                    width: 92px;
+                                    height: 92px;
+                                    y: (parent.height - self.height) / 2;
+                                    border-radius: 46px;
+                                    background: (root.enabled ? Theme.ok : Theme.danger).transparentize(0.8);
+                                    Rectangle {
+                                        width: 62px;
+                                        height: 62px;
+                                        border-radius: 31px;
+                                        background: root.enabled ? Theme.ok : Theme.danger;
+                                        animate background { duration: Theme.normal; }
+                                        Image { source: root.enabled ? Icons.shield : Icons.power; width: 30px; height: 30px; colorize: #FFFFFF; }
+                                    }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 6px;
+                                    horizontal-stretch: 1;
+                                    Text {
+                                        text: root.enabled ? @tr("Your computer is protected") : @tr("Protection is off");
+                                        color: Theme.text;
+                                        font-size: Theme.font-xl;
+                                        font-weight: 750;
+                                    }
+                                    Text {
+                                        text: !root.enabled ? @tr("All incoming connections are allowed. Turn protection on to block them.")
+                                            : !root.nft-available ? @tr("nftables is not available here; rules are saved and applied in WiLi OS.")
+                                            : root.active ? @tr("Rules are active in the kernel. Profile: {}", Names.profile-title(root.profile))
+                                            : @tr("Rules are saved but not active yet. Press Apply.");
+                                        color: Theme.text-dim;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    Toggle { checked: root.enabled; toggled(v) => { root.set-enabled(v); } }
+                                }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 12px;
+                            Stat { value: root.accepted; label: @tr("Packets allowed"); tint: Theme.ok; }
+                            Stat { value: root.dropped; label: @tr("Packets blocked"); tint: Theme.danger; }
+                            Stat { value: root.rules.length; label: @tr("Rules"); }
+                            Stat { value: root.ports.length; label: @tr("Listening ports"); tint: Theme.warn; }
+                        }
+                        Card {
+                            SectionTitle { text: @tr("Network profile"); }
+                            HorizontalLayout {
+                                alignment: start;
+                                Segmented {
+                                    width: 480px;
+                                    items: [Names.profile-title(0), Names.profile-title(1), Names.profile-title(2)];
+                                    current: root.profile;
+                                    selected(i) => { root.set-profile(i); }
+                                }
+                            }
+                            Caption { text: Names.profile-detail(root.profile); }
+                        }
+                        Card {
+                            SectionTitle { text: @tr("Protection"); }
+                            ListRow {
+                                title: @tr("Answer ping");
+                                subtitle: @tr("Other computers can check that this one is online.");
+                                Toggle { checked <=> root.allow-icmp; toggled => { root.option-changed(); } }
+                            }
+                            ListRow {
+                                title: @tr("Local network discovery");
+                                subtitle: @tr("mDNS, printers and file sharing in the home network.");
+                                Toggle { checked <=> root.lan-discovery; toggled => { root.option-changed(); } }
+                            }
+                            ListRow {
+                                title: @tr("Stealth mode");
+                                subtitle: @tr("Silently drop unwanted packets instead of refusing them.");
+                                Toggle { checked <=> root.stealth; toggled => { root.option-changed(); } }
+                            }
+                            ListRow {
+                                title: @tr("SYN flood protection");
+                                subtitle: @tr("Limit the rate of new connections.");
+                                Toggle { checked <=> root.syn-flood; toggled => { root.option-changed(); } }
+                            }
+                            ListRow {
+                                title: @tr("Log blocked packets");
+                                subtitle: @tr("Shown on the Log page.");
+                                Toggle { checked <=> root.log-blocked; toggled => { root.option-changed(); } }
+                            }
+                            ListRow {
+                                title: @tr("Block outgoing by default");
+                                subtitle: @tr("Only programs allowed by rules can connect out. For experts.");
+                                Toggle { checked <=> root.block-outbound; toggled => { root.option-changed(); } }
+                            }
+                        }
+                    }
+
+                    if root.page == 1: VerticalLayout {
+                        spacing: 16px;
+                        HorizontalLayout {
+                            spacing: 12px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 4px;
+                                Text { text: @tr("Rules"); color: Theme.text; font-size: Theme.font-xl; font-weight: 750; }
+                                Caption { text: @tr("Rules are checked from top to bottom; anything not allowed is blocked."); }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                Button {
+                                    text: root.adding ? @tr("Cancel") : @tr("Add rule");
+                                    kind: root.adding ? ButtonKind.secondary : ButtonKind.primary;
+                                    clicked => { root.adding = !root.adding; }
+                                }
+                            }
+                        }
+                        if root.adding: Card {
+                            SectionTitle { text: @tr("New rule"); }
+                            HorizontalLayout {
+                                spacing: 12px;
+                                Field { label: @tr("Name"); text <=> root.new-name; placeholder: @tr("For example, Game server"); }
+                                Field { label: @tr("Port or range"); text <=> root.new-port; placeholder: "8080, 27015-27030"; }
+                                Field { label: @tr("Source address"); text <=> root.new-source; placeholder: @tr("any or 192.168.1.0/24"); }
+                            }
+                            HorizontalLayout {
+                                spacing: 12px;
+                                Segmented { horizontal-stretch: 2; items: [@tr("Incoming"), @tr("Outgoing")]; current <=> root.new-direction; }
+                                Segmented { horizontal-stretch: 3; items: [Names.action-title(0), Names.action-title(1), Names.action-title(2)]; current <=> root.new-action; }
+                                Segmented { horizontal-stretch: 3; items: ["TCP", "UDP", "TCP+UDP", "ICMP"]; current <=> root.new-protocol; }
+                            }
+                            HorizontalLayout {
+                                spacing: 12px;
+                                Text {
+                                    text: root.form-error == 1 ? @tr("Port must be a number 1–65535, a range like 6000-6010 or a list.")
+                                        : root.form-error == 2 ? @tr("Source must be any, an IP address or a network like 192.168.1.0/24.")
+                                        : root.form-error == 3 ? @tr("Enter a name for the rule.")
+                                        : root.form-error == 4 ? @tr("ICMP has no ports; leave the port empty.") : "";
+                                    color: Theme.danger; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
+                                Button { text: @tr("Add"); kind: ButtonKind.primary; clicked => { root.rule-add(); } }
+                            }
+                        }
+                        Card {
+                            pad: 8px;
+                            if root.rules.length == 0: Caption { text: @tr("No rules yet."); }
+                            for r in root.rules: Rectangle {
+                                min-height: 58px;
+                                border-radius: Theme.radius-m;
+                                background: rt.has-hover ? Theme.surface-hover : transparent;
+                                rt := TouchArea { }
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    padding-right: 8px;
+                                    spacing: 12px;
+                                    Rectangle {
+                                        width: 34px;
+                                        Rectangle {
+                                            width: 34px;
+                                            height: 34px;
+                                            border-radius: 10px;
+                                            background: (r.action == 0 ? Theme.ok : Theme.danger).transparentize(0.82);
+                                            Image {
+                                                source: r.inbound ? Icons.storage : Icons.update;
+                                                width: 18px;
+                                                height: 18px;
+                                                colorize: r.action == 0 ? Theme.ok : Theme.danger;
+                                            }
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 4px;
+                                        horizontal-stretch: 1;
+                                        Text {
+                                            text: r.managed != "" ? Names.managed-title(r.managed) : r.name;
+                                            color: r.enabled ? Theme.text : Theme.text-faint;
+                                            font-weight: 600;
+                                            overflow: elide;
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            alignment: start;
+                                            Tag { text: Names.action-title(r.action); tint: r.action == 0 ? Theme.ok : Theme.danger; }
+                                            Tag { text: r.inbound ? @tr("Incoming") : @tr("Outgoing"); }
+                                            Tag { text: r.protocol; }
+                                            if r.port != "any": Tag { text: @tr("port {}", r.port); }
+                                            if r.source != "any": Tag { text: @tr("from {}", r.source); }
+                                            if r.managed != "": Tag { text: @tr("system"); tint: Theme.accent; }
+                                        }
+                                    }
+                                    VerticalLayout { alignment: center; Toggle { checked: r.enabled; toggled(v) => { root.rule-toggled(r.id, v); } } }
+                                    if r.managed != "": Rectangle { width: 92px; }
+                                    if r.managed == "": VerticalLayout {
+                                        alignment: center;
+                                        width: 92px;
+                                        Button { text: @tr("Delete"); kind: ButtonKind.flat; clicked => { root.rule-delete(r.id); } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if root.page == 2: VerticalLayout {
+                        spacing: 16px;
+                        Text { text: @tr("Open ports"); color: Theme.text; font-size: Theme.font-xl; font-weight: 750; }
+                        Caption { text: @tr("Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it."); }
+                        Card {
+                            pad: 8px;
+                            if root.ports.length == 0: Caption { text: @tr("No programs are listening for connections."); }
+                            for p in root.ports: HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 8px;
+                                spacing: 12px;
+                                min-height: 50px;
+                                Text { text: p.port; color: Theme.text; font-weight: 700; width: 70px; vertical-alignment: center; }
+                                Tag { y: (parent.height - self.height) / 2; text: p.proto; }
+                                VerticalLayout {
+                                    alignment: center;
+                                    horizontal-stretch: 1;
+                                    Text { text: p.process != "" ? p.process : @tr("Unknown program"); color: Theme.text; overflow: elide; }
+                                    Text { text: p.address; color: Theme.text-dim; font-size: Theme.font-s; }
+                                }
+                                if p.allowed: Tag { y: (parent.height - self.height) / 2; text: @tr("Allowed"); tint: Theme.ok; }
+                                if !p.allowed: VerticalLayout {
+                                    alignment: center;
+                                    Button { text: @tr("Allow"); kind: ButtonKind.secondary; clicked => { root.allow-port(p.proto, p.port); } }
+                                }
+                            }
+                        }
+                    }
+
+                    if root.page == 3: VerticalLayout {
+                        spacing: 16px;
+                        Text { text: @tr("Log"); color: Theme.text; font-size: Theme.font-xl; font-weight: 750; }
+                        Caption { text: root.log-blocked ? @tr("Recently blocked connections.") : @tr("Logging of blocked packets is off (Overview → Protection)."); }
+                        Card {
+                            pad: 12px;
+                            if root.log.length == 0: Caption { text: @tr("Nothing was blocked recently."); }
+                            for l in root.log: Text {
+                                text: l;
+                                color: Theme.text-dim;
+                                font-family: "monospace";
+                                font-size: Theme.font-s;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+            }
+            // Footer with apply
+            HorizontalLayout {
+                spacing: 12px;
+                Text {
+                    text: root.dirty ? @tr("There are unsaved changes.")
+                        : root.status == 1 ? @tr("Rules applied.")
+                        : root.status == 2 ? @tr("Rules saved. They will be applied when WiLi OS starts (no permission to change them now).")
+                        : root.status == 3 ? @tr("Could not apply the rules: {}", root.status-detail)
+                        : root.status == 4 ? @tr("Firewall turned off.") : "";
+                    color: root.dirty ? Theme.text-dim : root.status == 3 ? Theme.danger : root.status == 2 ? Theme.warn : Theme.ok;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    wrap: word-wrap;
+                }
+                if root.dirty: Button { text: @tr("Revert"); clicked => { root.revert(); } }
+                Button {
+                    text: root.busy ? @tr("Applying…") : @tr("Apply");
+                    kind: ButtonKind.primary;
+                    enabled: root.dirty && !root.busy;
+                    clicked => { root.apply(); }
+                }
+            }
+        }
+    }
+}

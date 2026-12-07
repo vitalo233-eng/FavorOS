@@ -1,0 +1,232 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ru\n"
+
+msgid "Allow"
+msgstr "Разрешить"
+
+msgid "Block"
+msgstr "Блокировать"
+
+msgid "Reject"
+msgstr "Отклонить"
+
+msgid "Home network"
+msgstr "Домашняя сеть"
+
+msgid "Public network"
+msgstr "Общественная сеть"
+
+msgid "Strict"
+msgstr "Строгий"
+
+msgid "Incoming connections are closed; ping and discovery in the local network work."
+msgstr "Входящие подключения закрыты; ping и обнаружение в локальной сети работают."
+
+msgid "Invisible on the network: no ping replies, protection against scans and SYN floods."
+msgstr "Невидимость в сети: нет ответов на ping, защита от сканирования и SYN-флуда."
+
+msgid "Maximum isolation: stealth mode and every blocked packet is logged."
+msgstr "Максимальная изоляция: режим невидимости и запись каждого заблокированного пакета."
+
+msgid "SSH server (remote terminal)"
+msgstr "SSH-сервер (удалённый терминал)"
+
+msgid "RDP server (remote desktop)"
+msgstr "RDP-сервер (удалённый рабочий стол)"
+
+msgid "VNC server (screen sharing)"
+msgstr "VNC-сервер (общий экран)"
+
+msgid "Firewall"
+msgstr "Брандмауэр"
+
+msgid "Overview"
+msgstr "Обзор"
+
+msgid "Rules"
+msgstr "Правила"
+
+msgid "Open ports"
+msgstr "Открытые порты"
+
+msgid "Log"
+msgstr "Журнал"
+
+msgid "Your computer is protected"
+msgstr "Компьютер защищён"
+
+msgid "Protection is off"
+msgstr "Защита выключена"
+
+msgid "All incoming connections are allowed. Turn protection on to block them."
+msgstr "Все входящие подключения разрешены. Включите защиту, чтобы блокировать их."
+
+msgid "nftables is not available here; rules are saved and applied in WiLi OS."
+msgstr "nftables здесь недоступен; правила сохраняются и применяются в WiLi OS."
+
+msgid "Rules are active in the kernel. Profile: {}"
+msgstr "Правила действуют в ядре. Профиль: {}"
+
+msgid "Rules are saved but not active yet. Press Apply."
+msgstr "Правила сохранены, но ещё не действуют. Нажмите «Применить»."
+
+msgid "Packets allowed"
+msgstr "Пропущено пакетов"
+
+msgid "Packets blocked"
+msgstr "Заблокировано пакетов"
+
+msgid "Listening ports"
+msgstr "Слушающих портов"
+
+msgid "Network profile"
+msgstr "Профиль сети"
+
+msgid "Protection"
+msgstr "Защита"
+
+msgid "Answer ping"
+msgstr "Отвечать на ping"
+
+msgid "Other computers can check that this one is online."
+msgstr "Другие компьютеры смогут проверить, что этот в сети."
+
+msgid "Local network discovery"
+msgstr "Обнаружение в локальной сети"
+
+msgid "mDNS, printers and file sharing in the home network."
+msgstr "mDNS, принтеры и общий доступ к файлам в домашней сети."
+
+msgid "Stealth mode"
+msgstr "Режим невидимости"
+
+msgid "Silently drop unwanted packets instead of refusing them."
+msgstr "Молча отбрасывать нежелательные пакеты вместо отказа."
+
+msgid "SYN flood protection"
+msgstr "Защита от SYN-флуда"
+
+msgid "Limit the rate of new connections."
+msgstr "Ограничивать частоту новых подключений."
+
+msgid "Log blocked packets"
+msgstr "Записывать заблокированные пакеты"
+
+msgid "Shown on the Log page."
+msgstr "Видны на странице «Журнал»."
+
+msgid "Block outgoing by default"
+msgstr "Блокировать исходящие по умолчанию"
+
+msgid "Only programs allowed by rules can connect out. For experts."
+msgstr "Выходить в сеть смогут только разрешённые правилами программы. Для опытных."
+
+msgid "Rules are checked from top to bottom; anything not allowed is blocked."
+msgstr "Правила проверяются сверху вниз; всё, что не разрешено, блокируется."
+
+msgid "Cancel"
+msgstr "Отмена"
+
+msgid "Add rule"
+msgstr "Добавить правило"
+
+msgid "New rule"
+msgstr "Новое правило"
+
+msgid "Name"
+msgstr "Название"
+
+msgid "For example, Game server"
+msgstr "Например, Игровой сервер"
+
+msgid "Port or range"
+msgstr "Порт или диапазон"
+
+msgid "Source address"
+msgstr "Адрес источника"
+
+msgid "any or 192.168.1.0/24"
+msgstr "любой или 192.168.1.0/24"
+
+msgid "Incoming"
+msgstr "Входящие"
+
+msgid "Outgoing"
+msgstr "Исходящие"
+
+msgid "Port must be a number 1–65535, a range like 6000-6010 or a list."
+msgstr "Порт — число 1–65535, диапазон вида 6000-6010 или список."
+
+msgid "Source must be any, an IP address or a network like 192.168.1.0/24."
+msgstr "Источник — any, IP-адрес или сеть вида 192.168.1.0/24."
+
+msgid "Enter a name for the rule."
+msgstr "Введите название правила."
+
+msgid "ICMP has no ports; leave the port empty."
+msgstr "У ICMP нет портов; оставьте поле порта пустым."
+
+msgid "Add"
+msgstr "Добавить"
+
+msgid "No rules yet."
+msgstr "Правил пока нет."
+
+msgid "port {}"
+msgstr "порт {}"
+
+msgid "from {}"
+msgstr "от {}"
+
+msgid "system"
+msgstr "системное"
+
+msgid "Delete"
+msgstr "Удалить"
+
+msgid "Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it."
+msgstr "Программы на этом компьютере, которые ждут сетевых подключений. Порт доступен снаружи, только если его разрешает правило."
+
+msgid "No programs are listening for connections."
+msgstr "Ни одна программа не ждёт подключений."
+
+msgid "Unknown program"
+msgstr "Неизвестная программа"
+
+msgid "Allowed"
+msgstr "Разрешён"
+
+msgid "Recently blocked connections."
+msgstr "Недавно заблокированные подключения."
+
+msgid "Logging of blocked packets is off (Overview → Protection)."
+msgstr "Запись заблокированных пакетов выключена (Обзор → Защита)."
+
+msgid "Nothing was blocked recently."
+msgstr "В последнее время ничего не блокировалось."
+
+msgid "There are unsaved changes."
+msgstr "Есть несохранённые изменения."
+
+msgid "Rules applied."
+msgstr "Правила применены."
+
+msgid "Rules saved. They will be applied when WiLi OS starts (no permission to change them now)."
+msgstr "Правила сохранены и будут применены при запуске WiLi OS (сейчас нет прав на изменение)."
+
+msgid "Could not apply the rules: {}"
+msgstr "Не удалось применить правила: {}"
+
+msgid "Firewall turned off."
+msgstr "Брандмауэр выключен."
+
+msgid "Revert"
+msgstr "Отменить изменения"
+
+msgid "Applying…"
+msgstr "Применение…"
+
+msgid "Apply"
+msgstr "Применить"

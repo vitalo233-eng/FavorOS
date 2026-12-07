@@ -7167,6 +7167,8 @@ dependencies = [
  "thiserror 1.0.69",
  "tracing",
  "tracing-subscriber",
+ "wili-config",
+ "wili-input",
  "xcursor",
  "xkbcommon 0.8.0",
 ]
@@ -7178,6 +7180,18 @@ dependencies = [
  "serde",
  "tempfile",
  "toml 0.8.23",
+]
+
+[[package]]
+name = "wili-firewall"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "slint",
+ "slint-build",
+ "wili-config",
+ "wili-ui",
+ "winos-firewall",
 ]
 
 [[package]]
