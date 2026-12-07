@@ -1498,6 +1498,15 @@ fn child_alive(pid: libc::pid_t) -> bool {
     r == 0
 }
 
+/// Starts a session helper and reaps it from a thread, so it never lingers as a zombie.
+fn spawn_session_reaped(env: &[(String, String)], program: &str, args: &[&str]) {
+    if let Some(mut child) = spawn_session_client(env, program, args) {
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+    }
+}
+
 fn spawn_session_client(env: &[(String, String)], program: &str, args: &[&str]) -> Option<std::process::Child> {
     let mut cmd = Command::new(program);
     cmd.args(args).stdin(Stdio::null());
@@ -1527,12 +1536,12 @@ fn launch_wili_session(winos_root: &Path, live: bool) {
         let env = wili_session_env(&root);
         if Path::new("/usr/sbin/seatd").exists() || Path::new("/usr/bin/seatd").exists() {
             let seatd = if Path::new("/usr/sbin/seatd").exists() { "/usr/sbin/seatd" } else { "/usr/bin/seatd" };
-            let _ = spawn_session_client(&env, seatd, &["-g", "root"]);
+            spawn_session_reaped(&env, seatd, &["-g", "root"]);
             std::thread::sleep(std::time::Duration::from_millis(300));
         }
         if Path::new("/usr/bin/dbus-daemon").exists() {
             let _ = fs::remove_file("/run/user/0/bus");
-            let _ = spawn_session_client(&env, "/usr/bin/dbus-daemon", &["--session", "--nofork", "--address=unix:path=/run/user/0/bus"]);
+            spawn_session_reaped(&env, "/usr/bin/dbus-daemon", &["--session", "--nofork", "--address=unix:path=/run/user/0/bus"]);
         }
         let mut crashes = 0u32;
         loop {
@@ -1566,7 +1575,7 @@ fn launch_wili_session(winos_root: &Path, live: bool) {
             let mut installer = if live && Path::new("/usr/bin/wili-install").exists() {
                 spawn_session_client(&env, "/usr/bin/wili-install", &[])
             } else {
-                let _ = spawn_session_client(&env, "/usr/bin/wili-help", &["--first-run"]);
+                spawn_session_reaped(&env, "/usr/bin/wili-help", &["--first-run"]);
                 None
             };
             while child_alive(pid) {
@@ -1577,6 +1586,11 @@ fn launch_wili_session(winos_root: &Path, live: bool) {
                         installer = if status.code() == Some(3) { None } else { spawn_session_client(&env, "/usr/bin/wili-install", &[]) };
                     }
                 }
+            }
+            // The installer lost its display with the compositor: stop it and reap it.
+            if let Some(mut child) = installer.take() {
+                let _ = child.kill();
+                let _ = child.wait();
             }
             if started.elapsed() < std::time::Duration::from_secs(60) {
                 crashes += 1;

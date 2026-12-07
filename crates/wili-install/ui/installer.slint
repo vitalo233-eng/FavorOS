@@ -211,11 +211,11 @@ export component Installer inherits Window {
         step == 2 ? user-error == 0 :
         true;
 
-    // Soft gradient backdrop with a slowly drifting glow.
+    // Soft gradient backdrop with a glow (static: a drifting one redraws the window 60×/s).
     Rectangle {
         background: @linear-gradient(160deg, Theme.dark ? #0B1230 : #EAF0FB 0%, Theme.dark ? #111C44 : #F7F9FE 100%);
         Rectangle {
-            x: parent.width * (0.55 + 0.05 * sin(animation-tick() * 360deg / 20s));
+            x: parent.width * 0.55;
             y: -parent.height * 0.25;
             width: parent.width * 0.7;
             height: self.width;
