@@ -19,6 +19,16 @@ import {
 } from "@wili";
 export { Theme }
 
+export struct DefaultAppRow {
+    items: [string],
+    current: int,
+}
+
+export struct NotifyAppRow {
+    name: string,
+    banners: bool,
+}
+
 export struct WallpaperItem {
     key: string,
     title: string,
@@ -927,6 +937,102 @@ component SoundPage inherits VerticalLayout {
 // ---------------------------------------------------------------------------
 // 5. Power (GNOME Power style, no brightness here)
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Default apps (GNOME «Default Apps»)
+// ---------------------------------------------------------------------------
+component DefaultAppsPage inherits VerticalLayout {
+    in property <[DefaultAppRow]> rows;
+    callback chosen(int, int);
+    spacing: 18px;
+    property <[string]> titles: [@tr("Web browser"), @tr("Mail"), @tr("Music"), @tr("Video"), @tr("Photos"), @tr("Text files"), @tr("PDF documents"), @tr("Folders")];
+    property <[image]> icons: [Icons.globe, Icons.bell, Icons.file-audio, Icons.file-video, Icons.file-image, Icons.file-text, Icons.file-pdf, Icons.folder];
+    PageHeader { title: @tr("Default apps"); subtitle: @tr("Which app opens links, music, videos, photos and documents"); }
+    PreferencesGroup {
+        for r[i] in root.rows: ComboRow {
+            icon: root.icons[i];
+            title: root.titles[i];
+            items: r.items;
+            current: r.current;
+            placeholder: r.items.length == 0 ? @tr("No suitable apps") : @tr("Not chosen");
+            enabled: r.items.length > 0;
+            divider: i < root.rows.length - 1;
+            selected(j) => { root.chosen(i, j); }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Notifications
+// ---------------------------------------------------------------------------
+component NotificationsPage inherits VerticalLayout {
+    in-out property <bool> dnd;
+    in property <[NotifyAppRow]> apps;
+    callback dnd-toggled(bool);
+    callback app-toggled(int, bool);
+    spacing: 18px;
+    PageHeader { title: @tr("Notifications"); subtitle: @tr("Banners, «Do not disturb» and notifications from apps"); }
+    PreferencesGroup {
+        SwitchRow {
+            icon: Icons.moon;
+            title: @tr("Do not disturb");
+            subtitle: @tr("Only urgent notifications show banners; the rest wait in the list");
+            checked <=> root.dnd;
+            divider: false;
+            toggled(v) => { root.dnd-toggled(v); }
+        }
+    }
+    PreferencesGroup {
+        title: @tr("App notifications");
+        if root.apps.length == 0: Row {
+            icon: Icons.bell;
+            title: @tr("No apps yet");
+            subtitle: @tr("Apps appear here after they send their first notification.");
+            divider: false;
+        }
+        for a[i] in root.apps: SwitchRow {
+            icon: Icons.bell;
+            title: a.name;
+            subtitle: a.banners ? @tr("Banners on screen") : @tr("Only in the notification list");
+            checked: a.banners;
+            divider: i < root.apps.length - 1;
+            toggled(v) => { root.app-toggled(i, v); }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Multitasking
+// ---------------------------------------------------------------------------
+component MultitaskingPage inherits VerticalLayout {
+    in-out property <bool> hot-corner;
+    in-out property <bool> switcher-current;
+    callback changed();
+    spacing: 18px;
+    PageHeader { title: @tr("Multitasking"); subtitle: @tr("Hot corner, window switching and workspaces"); }
+    PreferencesGroup {
+        title: @tr("General");
+        SwitchRow {
+            icon: Icons.grid;
+            title: @tr("Hot corner");
+            subtitle: @tr("Touch the top-left corner with the pointer to open the overview");
+            checked <=> root.hot-corner;
+            divider: false;
+            toggled(v) => { root.changed(); }
+        }
+    }
+    PreferencesGroup {
+        title: @tr("Switching between apps (Alt+Tab)");
+        SwitchRow {
+            icon: Icons.apps;
+            title: @tr("Only the current workspace");
+            subtitle: @tr("Otherwise Alt+Tab shows windows from all workspaces");
+            checked <=> root.switcher-current;
+            divider: false;
+            toggled(v) => { root.changed(); }
+        }
+    }
+}
+
 component PowerPage inherits VerticalLayout {
     in property <int> battery;
     in property <int> battery-state; // 0 unknown, 1 charging, 2 discharging, 3 full, 4 not charging
@@ -2062,6 +2168,14 @@ export component SettingsWindow inherits Window {
     in-out property <bool> night-scheduled;
     in-out property <string> night-from: "20:00";
     in-out property <string> night-to: "07:00";
+    in-out property <bool> notify-dnd;
+    in property <[NotifyAppRow]> notify-apps;
+    in property <[DefaultAppRow]> default-apps;
+    in-out property <bool> hot-corner: true;
+    in-out property <bool> switcher-current;
+    callback notify-dnd-toggled(bool);
+    callback notify-app-toggled(int, bool);
+    callback default-app-chosen(int, int);
     in-out property <float> brightness;
     in property <bool> has-backlight;
     callback display-resolution(int, int);
@@ -2164,8 +2278,11 @@ export component SettingsWindow inherits Window {
         { icon: Icons.display, title: @tr("Display"), page: 9, sep: true },
         { icon: Icons.volume, title: @tr("Sound"), page: 6, sep: false },
         { icon: Icons.battery, title: @tr("Power"), page: 14, sep: false },
+        { icon: Icons.bell, title: @tr("Notifications"), page: 15, sep: false },
         { icon: Icons.palette, title: @tr("Appearance"), page: 0, sep: true },
         { icon: Icons.desktop, title: @tr("Desktop and dock"), page: 1, sep: false },
+        { icon: Icons.grid, title: @tr("Multitasking"), page: 17, sep: false },
+        { icon: Icons.apps, title: @tr("Default apps"), page: 16, sep: false },
         { icon: Icons.touchpad, title: @tr("Mouse and touchpad"), page: 13, sep: true },
         { icon: Icons.keyboard, title: @tr("Keyboard"), page: 3, sep: false },
         { icon: Icons.globe, title: @tr("Language and region"), page: 2, sep: true },
@@ -2431,6 +2548,21 @@ export component SettingsWindow inherits Window {
                         click-method <=> root.click-method;
                         mouse-speed <=> root.mouse-speed;
                         mouse-natural-scroll <=> root.mouse-natural-scroll;
+                        changed => { root.changed(); }
+                    }
+                    if root.section == 15: NotificationsPage {
+                        dnd <=> root.notify-dnd;
+                        apps: root.notify-apps;
+                        dnd-toggled(v) => { root.notify-dnd-toggled(v); }
+                        app-toggled(i, v) => { root.notify-app-toggled(i, v); }
+                    }
+                    if root.section == 16: DefaultAppsPage {
+                        rows: root.default-apps;
+                        chosen(c, i) => { root.default-app-chosen(c, i); }
+                    }
+                    if root.section == 17: MultitaskingPage {
+                        hot-corner <=> root.hot-corner;
+                        switcher-current <=> root.switcher-current;
                         changed => { root.changed(); }
                     }
                     if root.section == 14: PowerPage {

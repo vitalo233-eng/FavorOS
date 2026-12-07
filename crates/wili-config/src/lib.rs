@@ -217,12 +217,26 @@ pub struct Desktop {
     pub greeting: bool,
     pub icons: bool,
     pub workspaces: u32,
+    /// Pushing the pointer into the top-left corner opens the overview.
+    pub hot_corner: bool,
+    /// Alt+Tab lists only windows of the current workspace.
+    pub switcher_current_workspace: bool,
 }
 
 impl Default for Desktop {
     fn default() -> Self {
-        Self { greeting: true, icons: true, workspaces: 4 }
+        Self { greeting: true, icons: true, workspaces: 4, hot_corner: true, switcher_current_workspace: false }
     }
+}
+
+/// Notification preferences (banners are shown by the shell, stored by wili-notifyd).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Notifications {
+    /// App names whose notifications go straight to the list without a banner.
+    pub muted_apps: Vec<String>,
+    /// Hide notification text on the lock screen.
+    pub hide_on_lock_screen: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -591,6 +605,7 @@ pub struct Settings {
     pub power: Power,
     pub screenshot: Screenshot,
     pub apps: Apps,
+    pub notifications: Notifications,
 }
 
 impl Settings {

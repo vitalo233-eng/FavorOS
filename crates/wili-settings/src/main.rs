@@ -5,7 +5,9 @@
 mod about;
 mod account;
 mod audio;
+mod defaultapps;
 mod display;
+mod extras;
 mod keyboard;
 mod net;
 mod pictures;
@@ -166,6 +168,7 @@ fn load_into(ui: &SettingsWindow, s: &Settings) {
     });
     ui.set_mouse_speed(s.pointer.mouse_speed.clamp(-1.0, 1.0) as f32);
     ui.set_mouse_natural_scroll(s.pointer.mouse_natural_scroll);
+    extras::load(ui, s);
     ui.set_fractional_scaling(s.display.fractional_scaling);
     ui.set_night_light(s.display.night_light);
     ui.set_night_temperature(s.display.night_light_temperature as f32);
@@ -233,6 +236,7 @@ fn store_from(ui: &SettingsWindow, s: &mut Settings) {
     };
     s.pointer.mouse_speed = f64::from(ui.get_mouse_speed()).clamp(-1.0, 1.0);
     s.pointer.mouse_natural_scroll = ui.get_mouse_natural_scroll();
+    extras::store(ui, s);
     s.display.fractional_scaling = ui.get_fractional_scaling();
     s.display.night_light = ui.get_night_light();
     s.display.night_light_temperature = (ui.get_night_temperature().round() as u32).clamp(2500, 6000);
@@ -357,6 +361,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             eprintln!("wili-settings: cannot save settings: {e}");
         }
     });
+    extras::wire(&ui, settings.clone(), root.clone());
     net::wire(&ui);
     system::wire(&ui);
     audio::wire(&ui);

@@ -1,0 +1,134 @@
+//! Settings pages: Notifications (DND via wili-notifyd, per-app banners), Default apps
+//! (`mimeapps.list`) and Multitasking (hot corner, Alt+Tab scope).
+
+use crate::defaultapps;
+use crate::{DefaultAppRow, SettingsWindow, NotifyAppRow};
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use std::cell::RefCell;
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::Duration;
+use wili_config::Settings;
+
+fn notify_socket() -> PathBuf {
+    let dir = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/run/user/0".into());
+    PathBuf::from(dir).join("wili-notify.sock")
+}
+
+/// Current «Do not disturb» from wili-notifyd (its `subscribe` reply starts with `dnd 0|1`).
+fn query_dnd() -> Option<bool> {
+    let mut s = UnixStream::connect(notify_socket()).ok()?;
+    s.set_read_timeout(Some(Duration::from_millis(300))).ok()?;
+    s.write_all(b"subscribe\n").ok()?;
+    let mut r = BufReader::new(s);
+    for _ in 0..64 {
+        let mut line = String::new();
+        if r.read_line(&mut line).ok()? == 0 {
+            return None;
+        }
+        if let Some(v) = line.trim().strip_prefix("dnd ") {
+            return Some(v.trim() == "1");
+        }
+    }
+    None
+}
+
+fn set_dnd(on: bool) {
+    if let Ok(mut s) = UnixStream::connect(notify_socket()) {
+        let _ = s.set_write_timeout(Some(Duration::from_millis(300)));
+        let _ = s.write_all(if on { b"dnd on\n" } else { b"dnd off\n" });
+    }
+}
+
+fn notification_apps() -> Vec<String> {
+    let home = std::env::var("HOME").unwrap_or_else(|_| "/root".into());
+    let mut v: Vec<String> = std::fs::read_to_string(Path::new(&home).join(".local/state/wili/notification-apps"))
+        .unwrap_or_default()
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(String::from)
+        .collect();
+    v.sort_by_key(|a| a.to_lowercase());
+    v.dedup();
+    v
+}
+
+fn push_notify_apps(ui: &SettingsWindow, s: &Settings, apps: &[String]) {
+    let rows: Vec<NotifyAppRow> = apps
+        .iter()
+        .map(|a| NotifyAppRow {
+            name: a.as_str().into(),
+            banners: !s.notifications.muted_apps.iter().any(|m| m.eq_ignore_ascii_case(a)),
+        })
+        .collect();
+    ui.set_notify_apps(ModelRc::new(VecModel::from(rows)));
+}
+
+fn push_default_apps(ui: &SettingsWindow, lang: &str) -> Vec<Vec<String>> {
+    let cats = defaultapps::load(&defaultapps::data_dirs(), lang, &defaultapps::mimeapps_path());
+    let mut ids = Vec::new();
+    let rows: Vec<DefaultAppRow> = cats
+        .into_iter()
+        .map(|(cands, cur)| {
+            ids.push(cands.iter().map(|c| c.id.clone()).collect());
+            DefaultAppRow {
+                items: ModelRc::new(VecModel::from(cands.iter().map(|c| SharedString::from(c.name.as_str())).collect::<Vec<_>>())),
+                current: cur.map(|c| c as i32).unwrap_or(-1),
+            }
+        })
+        .collect();
+    ui.set_default_apps(ModelRc::new(VecModel::from(rows)));
+    ids
+}
+
+pub fn load(ui: &SettingsWindow, s: &Settings) {
+    ui.set_hot_corner(s.desktop.hot_corner);
+    ui.set_switcher_current(s.desktop.switcher_current_workspace);
+}
+
+pub fn store(ui: &SettingsWindow, s: &mut Settings) {
+    s.desktop.hot_corner = ui.get_hot_corner();
+    s.desktop.switcher_current_workspace = ui.get_switcher_current();
+}
+
+pub fn wire(ui: &SettingsWindow, settings: Rc<RefCell<Settings>>, root: PathBuf) {
+    ui.set_notify_dnd(query_dnd().unwrap_or(false));
+    let apps = Rc::new(notification_apps());
+    push_notify_apps(ui, &settings.borrow(), &apps);
+    let lang = settings.borrow().locale.language.clone();
+    let ids = Rc::new(RefCell::new(push_default_apps(ui, &lang)));
+
+    ui.on_notify_dnd_toggled(set_dnd);
+    {
+        let (weak, settings, apps, root) = (ui.as_weak(), settings.clone(), apps.clone(), root.clone());
+        ui.on_notify_app_toggled(move |i, banners| {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(app) = apps.get(i as usize) else { return };
+            let mut s = settings.borrow_mut();
+            s.notifications.muted_apps.retain(|m| !m.eq_ignore_ascii_case(app));
+            if !banners {
+                s.notifications.muted_apps.push(app.clone());
+            }
+            if let Err(e) = s.save(&root) {
+                eprintln!("wili-settings: cannot save settings: {e}");
+            }
+            push_notify_apps(&ui, &s, &apps);
+        });
+    }
+    {
+        let (weak, ids) = (ui.as_weak(), ids.clone());
+        ui.on_default_app_chosen(move |cat, idx| {
+            let Some(ui) = weak.upgrade() else { return };
+            let id = ids.borrow().get(cat as usize).and_then(|v| v.get(idx as usize)).cloned();
+            if let Some(id) = id {
+                if let Err(e) = defaultapps::choose(&defaultapps::mimeapps_path(), cat as usize, &id) {
+                    eprintln!("wili-settings: cannot write mimeapps.list: {e}");
+                }
+            }
+            *ids.borrow_mut() = push_default_apps(&ui, &lang);
+        });
+    }
+}

@@ -3174,6 +3174,24 @@ impl AsFd for DesktopInotifyWatcher {
     }
 }
 
+/// Remembers apps that sent notifications (`~/.local/state/wili/notification-apps`, one name
+/// per line) so Settings → Notifications can list them.
+fn record_notification_app(app: &str) {
+    let app = app.trim();
+    if app.is_empty() {
+        return;
+    }
+    let Some(home) = std::env::var_os("HOME") else { return };
+    let dir = std::path::PathBuf::from(home).join(".local/state/wili");
+    let path = dir.join("notification-apps");
+    let known = std::fs::read_to_string(&path).unwrap_or_default();
+    if known.lines().any(|l| l == app) {
+        return;
+    }
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::write(&path, format!("{known}{app}\n"));
+}
+
 impl<BackendData: Backend + 'static> WiliState<BackendData> {
     /// Returns the name of the primary output hosting the built-in shell, if any.
     pub fn shell_primary_output_name(&self) -> Option<String> {
@@ -3768,7 +3786,16 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
                 self.builtin_shell
                     .notify_history
                     .upsert(note.clone(), !cal_open);
-                let dnd = self.builtin_shell.system_status.dnd;
+                record_notification_app(&note.app);
+                let muted = self
+                    .wm
+                    .settings
+                    .notifications
+                    .muted_apps
+                    .iter()
+                    .any(|a| a.eq_ignore_ascii_case(&note.app));
+                // Muted apps (Settings → Notifications) still land in the list, without a banner.
+                let dnd = self.builtin_shell.system_status.dnd || (muted && note.urgency < 2);
                 self.builtin_shell.banner_queue.push_remote(note, now, dnd);
                 self.sync_calendar_notices();
                 self.sync_banners_and_timer();
@@ -4907,11 +4934,21 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         self.close_control_center();
         self.close_calendar_popover();
 
-        // Build MRU list across all workspaces: non-minimized first, then minimized.
+        // Build MRU list (all workspaces, or the current one per Settings → Multitasking):
+        // non-minimized first, then minimized.
+        let only_ws = self
+            .wm
+            .settings
+            .desktop
+            .switcher_current_workspace
+            .then(|| self.wm.workspaces.active());
         let mut items = Vec::new();
         for minimized_pass in [false, true] {
             for win in self.wm.windows.iter().rev() {
                 if !win.window.alive() || win.minimized != minimized_pass {
+                    continue;
+                }
+                if only_ws.is_some_and(|ws| win.workspace != ws) {
                     continue;
                 }
                 let (app_id, title) = win.window.app_id_and_title();
@@ -6881,8 +6918,9 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         let local_y = (global_pos.y - out_geo.loc.y as f64) as f32;
 
         // Top-left hot corner (1 px, 150 ms delay) opens Overview.
-        let in_hot_corner =
-            (0.0..HOT_CORNER_PX).contains(&local_x) && (0.0..HOT_CORNER_PX).contains(&local_y);
+        let in_hot_corner = self.wm.settings.desktop.hot_corner
+            && (0.0..HOT_CORNER_PX).contains(&local_x)
+            && (0.0..HOT_CORNER_PX).contains(&local_y);
         if in_hot_corner {
             if self.builtin_shell.hot_corner_armed
                 && self.builtin_shell.hot_corner_timer.is_none()
