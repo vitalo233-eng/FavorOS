@@ -1,5 +1,5 @@
 // FavorOS Store: Flathub apps through Flatpak. Source strings are English; ru/uk in po/.
-import { Theme, Icons, SearchField, Button, ButtonKind, Caption, Spinner } from "@favor";
+import { Theme, Icons, SearchField, Button, ButtonKind, Caption, Spinner, GlassBackdrop} from "@favor";
 export { Theme }
 
 export struct AppCard {
@@ -113,6 +113,7 @@ export component StoreWindow inherits Window {
     min-width: 820px;
     min-height: 540px;
     background: Theme.window-bg;
+    GlassBackdrop { width: parent.width; height: parent.height; }
     default-font-size: Theme.font-m;
 
     in-out property <bool> dark <=> Theme.dark;

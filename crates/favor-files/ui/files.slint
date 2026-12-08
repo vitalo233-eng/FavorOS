@@ -1,6 +1,6 @@
 // FavorOS Files — Finder + Nautilus inspired file manager in FavorOS style.
 // Source strings are English; ru/uk translations live in po/.
-import { Theme, Icons, SearchField, Button, ButtonKind, Caption, Slider, Spinner } from "@favor";
+import { Theme, Icons, SearchField, Button, ButtonKind, Caption, Slider, Spinner, GlassBackdrop} from "@favor";
 import {
     Item, TabInfo, Breadcrumb, Place, DriveInfo, TagInfo,
     HistoryEntry, PathSuggestion, ColumnData, PreviewInfo,
@@ -99,6 +99,7 @@ export component FilesWindow inherits Window {
     min-width: 780px;
     min-height: 500px;
     background: Theme.window-bg;
+    GlassBackdrop { width: parent.width; height: parent.height; }
     default-font-size: Theme.font-m;
     forward-focus: keys;
 

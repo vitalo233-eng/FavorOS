@@ -20,8 +20,7 @@ import {
     IconButton,
     FilePicker,
     PickerPlace,
-    PickerEntry,
-} from "@favor";
+    PickerEntry, GlassBackdrop} from "@favor";
 export { Theme, Icons }
 
 export struct DefaultAppRow {
@@ -3388,6 +3387,7 @@ export component SettingsWindow inherits Window {
     min-width: 780px;
     min-height: 540px;
     background: Theme.window-bg;
+    GlassBackdrop { width: parent.width; height: parent.height; }
     default-font-size: Theme.font-m;
 
     in-out property <bool> dark <=> Theme.dark;

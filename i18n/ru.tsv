@@ -149,6 +149,7 @@ Applying…	Применение…
 Apps	Приложения
 Apps appear here after they send their first notification.	Приложения появятся здесь после первого уведомления.
 Apps from Flathub run in a sandbox and are updated separately from FavorOS.	Приложения из Flathub работают в песочнице и обновляются отдельно от FavorOS.
+Apps from Flathub, Linux distributions and Windows are removed here; FavorOS apps stay.	Здесь удаляются приложения из Flathub, дистрибутивов Linux и Windows; приложения FavorOS остаются.
 Arch Linux package	Пакет Arch Linux
 Archive	Архив
 Archives	Архивы
@@ -256,6 +257,7 @@ Clear all	Очистить всё
 Clearing old RAID metadata and preparing disks...	Очистка старых метаданных RAID и подготовка дисков...
 Click a display to configure its settings.	Нажмите на экран, чтобы изменить его параметры.
 Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	Нажмите на сочетание и введите новые клавиши. Esc — отмена, Backspace — отключить.
+Click and press the keys that should switch the layout	Нажмите и введите клавиши для переключения раскладки
 Click the clock at the top of the screen.	Нажмите на часы вверху экрана.
 Click to insert · Esc close	Щёлкните, чтобы вставить · Esc закрыть
 Click to sign in	Нажмите, чтобы войти
@@ -322,12 +324,15 @@ Could not create {}: {1}	Не удалось создать {}: {1}
 could not download the components: check your internet connection	не удалось загрузить компоненты — проверьте подключение к интернету
 Could not download the files. Check your internet connection and try again.	Не удалось скачать файлы — проверьте подключение к интернету и попробуйте ещё раз.
 Could not download the Flathub catalogue. Check the internet connection.	Не удалось загрузить каталог Flathub. Проверьте подключение к интернету.
+Could not download {0}. Check the internet connection.	Не удалось скачать {0}. Проверьте подключение к интернету.
 Could not end PID {1}: {}	Не удалось завершить PID {1}: {}
 Could not initialize C:\\: {0}	Не удалось инициализировать C:\\: {0}
+Could not install	Не получилось установить
 Could not install “{}”	Не удалось установить «{}»
 Could not open {} for SHA-256: {1}	Не удалось открыть {} для SHA-256: {1}
 Could not parse number '{0}'	Не удалось разобрать число '{0}'
 Could not prepare the update file: {0}	Не удалось подготовить файл обновления: {0}
+Could not remove {}	Не удалось удалить {}
 Could not save the password: {}	Не удалось сохранить пароль: {}
 Could not save {}: {1}	Не удалось сохранить {}: {1}
 could not set up yay	не удалось подготовить yay
@@ -422,6 +427,7 @@ Download error {}: {}	Ошибка скачивания {}: {}
 Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	Скачанный файл {} не является корректным образом SquashFS (повреждён или HTML-ответ).
 Downloading FavorOS {}…	Загрузка FavorOS {}…
 Downloading the Flathub catalogue…	Загрузка каталога Flathub…
+Downloading {0}…	Скачивание: {0}…
 Downloading {} components…	Загрузка компонентов {}…
 Downloads	Загрузки
 Drag a window to a screen edge to fill half of it, to the top — to maximise.	Перетащите окно к краю экрана — оно займёт половину, к верхнему краю — развернётся.
@@ -500,6 +506,7 @@ favor-box launch <box> <package>	favor-box launch <box> <пакет>
 favor-box: unknown command \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>	favor-box: неизвестная команда «{0}»\n  list | create <box> | enter <box> | run <box> -- cmd | install <файл> | sync | rm <box>
 favor-svc — FavorOS service manager\n\n  favor-svc daemon\n  favor-svc <systemctl command> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]	favor-svc — менеджер служб FavorOS\n\n  favor-svc daemon\n  favor-svc <команда systemctl> [служба…]\n  service <служба> start|stop|restart|status\n  journalctl -u <служба> [-f] [-n N]
 Favorites	Избранное
+FavorOS	FavorOS
 FavorOS (mirror {})	FavorOS (зеркало {})
 FavorOS apps ({}):	Приложения FavorOS ({}):
 FavorOS connects to these networks automatically. The last one you chose is preferred.	FavorOS подключается к этим сетям автоматически. Предпочитается последняя выбранная.
@@ -636,7 +643,7 @@ Input device	Устройство ввода
 Input level	Уровень сигнала
 Input sources	Раскладки клавиатуры
 Input volume	Громкость микрофона
-Install	Установка
+Install	Установить
 Install a program	Установка программы
 Install now	Установить
 Install on a single disk.	Установка на один диск.
@@ -645,9 +652,13 @@ Installation failed (code {0}).	Установка не удалась (код {
 Installation failed.	Установка не удалась.
 installed	установлен
 Installed	Установленные
+Installed apps	Установленные приложения
+Installed apps and which app opens links, music, videos, photos and documents	Установленные приложения и чем открывать ссылки, музыку, видео, фото и документы
 Installed version: {}	Установлена версия: {}
 Installing FavorOS…	Установка FavorOS…
 Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	Установка UEFI-загрузчика (BOOTX64.EFI + ядро) на {2} (зеркало {}/{})...
+Installing {0} ended with code {1}.	Установка {0} завершилась с кодом {1}.
+Installing {0}…	Установка: {0}…
 Installing…	Установка…
 Interface language	Язык интерфейса
 Interface language, clock and time zone	Язык интерфейса, часы и часовой пояс
@@ -676,6 +687,7 @@ Keep partitions	Сохранить разделы
 Keep these display settings?	Оставить эти настройки экрана?
 Kernel	Ядро
 Keyboard	Клавиатура
+Keyboard backlight	Подсветка клавиатуры
 Keyboard shortcuts	Горячие клавиши
 Landscape	Альбомная
 Landscape (flipped)	Альбомная (перевёрнутая)
@@ -690,6 +702,7 @@ Layout switching	Переключение раскладок
 Layouts and keyboard shortcuts	Раскладки и сочетания клавиш
 Leave the new password empty to remove it.	Оставьте новый пароль пустым, чтобы убрать пароль.
 Left	Слева
+Left Win	Левый Win
 Left {}%	Левый {}%
 Licences	Лицензии
 License	Лицензия
@@ -758,6 +771,7 @@ Middle click emulation	Эмуляция средней кнопки
 Minimize animation	Анимация сворачивания
 Mirror	Зеркало
 Missing tag_name field in the GitHub Releases response	Отсутствует поле tag_name в ответе GitHub Releases
+Missing: {0}. FavorOS can download it from Microsoft and install it for you — it takes a couple of minutes.	Не хватает: {0}. FavorOS может скачать его с сайта Microsoft и установить сам — это займёт пару минут.
 Mode	Режим
 Model	Модель
 Modified	Изменён
@@ -877,6 +891,7 @@ not loaded (run: modprobe ntsync)	не загружен (выполните: mod
 not loaded (using user-space fallback)	не загружен (используется user-space fallback)
 Not measured	Не измерено
 Not mounted	Не подключён
+Not now	Не сейчас
 not registered	не зарегистрирован
 Not running	Не запущено
 not set	не задан
@@ -898,7 +913,7 @@ Off	Выключено
 Off: the date and time are set below	Выключено: дата и время задаются ниже
 Off: the pointer moves exactly with the mouse — better for games and precise work	Выключено: указатель движется точно вслед за мышью — лучше для игр и точной работы
 Office	Офис
-OK	ОК
+OK	Понятно
 Older	Ранее
 on	вкл
 On	Включено
@@ -1178,6 +1193,7 @@ Scrollback history	История прокрутки
 Scrolling speed	Скорость прокрутки
 Search	Поиск
 Search again	Искать снова
+Search apps	Поиск приложений
 Search by name or PID	Поиск по имени или ИД
 Search emoji	Поиск эмодзи
 Search in current folder and subfolders…	Поиск в текущей папке и подпапках…
@@ -1378,6 +1394,7 @@ The prepared update was cancelled and removed from disk.	Подготовлен�
 The previous settings return in {} s.	Прежние настройки вернутся через {} с.
 The previous version will start after restart	После перезагрузки запустится прежняя версия
 The printing service is not running in this system image.	Служба печати не запущена в этом образе системы.
+The program is missing files: {0}. They cannot be added automatically — they usually come with the program's installer or from its developer's website. Download and install them, then start the program again.	Программе не хватает файлов: {0}. Автоматически их не поставить — обычно они идут с установщиком программы или с сайта её разработчика. Скачайте и установите их, затем запустите программу снова.
 The quick brown fox jumps over the lazy dog	Съешь же ещё этих мягких французских булок, да выпей чаю
 The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	Выбраны диски разного объёма ({} и {}): массив RAID выравнивается по меньшему диску ({}).
 The speed of RAID 0 and the reliability of RAID 1.	Скорость RAID 0 и надёжность RAID 1.
@@ -1544,9 +1561,11 @@ Yesterday	Вчера
 You can change them in Settings → Keyboard.	Их можно изменить в Параметрах → Клавиатура.
 You can find it in the app menu.	Она уже в меню приложений.
 Your account, password and sign-in	Ваша учётная запись, пароль и вход
+Your combination	Ваше сочетание
 Your computer is protected	Компьютер защищён
 Your desktop	Ваш рабочий стол
 Your name	Ваше имя
+Your own combination	Своё сочетание
 Zombie	Зомби
 {0} (Flathub, bwrap sandbox={1})	{0} (Flathub, песочница bwrap={1})
 {0} B	{0} Б
@@ -1578,18 +1597,40 @@ Zombie	Зомби
 {} until full	{} до полного заряда
 {}% · charging	{}% · заряжается
 {}: timed out	{}: превышено время ожидания
+«{0}» does not start	«{0}» не запускается
+«{0}» needs a component	Программе «{0}» нужен компонент
 “%1” did not close. End it forcibly? Unsaved data will be lost.	«%1» не закрылось. Завершить принудительно? Несохранённые данные будут потеряны.
 “{}” is installed	«{}» установлена
 ↑↓ choose · Enter paste · Esc close	↑↓ выбор · Enter вставить · Esc закрыть
 ↗ Link	↗ Ссылка
-Apps from Flathub, Linux distributions and Windows are removed here; FavorOS apps stay.	Здесь удаляются приложения из Flathub, дистрибутивов Linux и Windows; приложения FavorOS остаются.
-Click and press the keys that should switch the layout	Нажмите и введите клавиши для переключения раскладки
-Could not remove {}	Не удалось удалить {}
-FavorOS	FavorOS
-Installed apps	Установленные приложения
-Installed apps and which app opens links, music, videos, photos and documents	Установленные приложения и чем открывать ссылки, музыку, видео, фото и документы
-Keyboard backlight	Подсветка клавиатуры
-Left Win	Левый Win
-Search apps	Поиск приложений
-Your combination	Ваше сочетание
-Your own combination	Своё сочетание
+Alert	Сигнал
+Charger connected	Зарядка подключена
+Charger disconnected	Зарядка отключена
+Choose which events make a sound; the speaker button plays it.	Выберите, какие события озвучивать; кнопка с динамиком проигрывает звук.
+Closing the lid	Закрытие крышки
+Critically low battery	Критически низкий заряд
+Device connected	Устройство подключено
+Device disconnected	Устройство отключено
+Do nothing	Ничего не делать
+Error	Ошибка
+Event sounds	Звуки событий
+Hibernate	Гибернация
+Hibernation saves everything open to the disk and turns the laptop off; it uses no battery and comes back as it was.	Гибернация сохраняет всё открытое на диск и выключает ноутбук: батарея не расходуется, а при включении всё возвращается как было.
+Information	Информация
+Low battery	Низкий заряд
+Message	Сообщение
+Moved to trash	Перемещено в корзину
+Network connected	Сеть подключена
+Network lost	Сеть потеряна
+Notification	Уведомление
+Question	Вопрос
+Recording started	Запись начата
+Recording stopped	Запись остановлена
+Sign in	Вход в систему
+Sign out	Выход из системы
+Task completed	Задача завершена
+Theme changed	Тема изменена
+Trash emptied	Корзина очищена
+Unlock	Разблокировка
+Volume change	Изменение громкости
+Warning	Предупреждение

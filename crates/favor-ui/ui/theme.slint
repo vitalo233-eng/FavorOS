@@ -14,8 +14,9 @@ export global Theme {
     // violet accent gives violet-navy windows, an emerald one green-navy (Settings → Appearance).
     // `mix(accent, f)` keeps `f` of the base; the default ocean accent stays close to the classic navy.
     out property <color> window-bg: high-contrast ? (dark ? #000000 : #FFFFFF) : dark ? #090D19.mix(accent, 0.93) : #F4F6FB.mix(accent, 0.95);
-    out property <color> surface: dark ? #10162AE6.mix(accent.transparentize(0.1), 0.92) : #FFFFFFE6.mix(accent.transparentize(0.1), 0.97);
-    out property <color> surface-2: dark ? #161E36F0.mix(accent.transparentize(0.06), 0.91) : #EEF2F9F0.mix(accent.transparentize(0.06), 0.95);
+    // Translucent: the bokeh of the window background glows through cards, menus and popups.
+    out property <color> surface: dark ? #10162AC4.mix(accent.transparentize(0.22), 0.92) : #FFFFFFC0.mix(accent.transparentize(0.22), 0.97);
+    out property <color> surface-2: dark ? #161E36D8.mix(accent.transparentize(0.14), 0.91) : #EEF2F9D8.mix(accent.transparentize(0.14), 0.95);
     out property <color> surface-hover: dark ? #1C2742.mix(accent, 0.89) : #E6EBF6.mix(accent, 0.93);
     out property <color> surface-press: dark ? #233150.mix(accent, 0.87) : #DAE2F2.mix(accent, 0.91);
     out property <color> border: high-contrast ? (dark ? #FFFFFF8C : #0F172A99) : dark ? #FFFFFF14 : #0F172A14;

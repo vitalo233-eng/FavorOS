@@ -1,5 +1,5 @@
 // FavorOS installer. Source strings are English; ru/uk come from po/ catalogues.
-import { Theme, Icons, Card, SectionTitle, Caption, ListRow, Toggle, Segmented, SearchField, SearchComboRow, SwitchRow, LiveAvatar, Button, ButtonKind, Spinner } from "@favor";
+import { Theme, Icons, Card, SectionTitle, Caption, ListRow, Toggle, Segmented, SearchField, SearchComboRow, SwitchRow, LiveAvatar, Button, ButtonKind, Spinner, GlassBackdrop} from "@favor";
 export { Theme }
 
 export struct LangItem {
@@ -158,6 +158,7 @@ export component Installer inherits Window {
     preferred-width: 1280px;
     preferred-height: 800px;
     background: Theme.window-bg;
+    GlassBackdrop { width: parent.width; height: parent.height; }
     default-font-size: Theme.font-m;
 
     in-out property <bool> dark <=> Theme.dark;

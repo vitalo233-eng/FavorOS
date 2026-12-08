@@ -1,5 +1,5 @@
 // FavorOS Text Editor. Source strings are English; ru/uk in po/.
-import { Theme, Icons, SearchField, Button, ButtonKind, Caption, Toggle, FilePicker, PickerPlace, PickerEntry } from "@favor";
+import { Theme, Icons, SearchField, Button, ButtonKind, Caption, Toggle, FilePicker, PickerPlace, PickerEntry, GlassBackdrop} from "@favor";
 import { TextEdit, Palette } from "std-widgets.slint";
 export { Theme, Icons }
 
@@ -23,6 +23,7 @@ export component TextWindow inherits Window {
     min-width: 520px;
     min-height: 360px;
     background: Theme.window-bg;
+    GlassBackdrop { width: parent.width; height: parent.height; }
     default-font-size: Theme.font-m;
 
     in-out property <bool> dark <=> Theme.dark;

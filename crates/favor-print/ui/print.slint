@@ -1,5 +1,5 @@
 // FavorOS print dialog: live first-page preview on the left, options on the right.
-import { Theme, Icons, Button, ButtonKind, Segmented, Toggle, SearchField, Spinner, ComboRow } from "@favor";
+import { Theme, Icons, Button, ButtonKind, Segmented, Toggle, SearchField, Spinner, ComboRow, GlassBackdrop} from "@favor";
 export { Theme }
 
 export component PrintWindow inherits Window {
@@ -26,6 +26,7 @@ export component PrintWindow inherits Window {
 
     title: @tr("Print");
     background: Theme.window-bg;
+    GlassBackdrop { width: parent.width; height: parent.height; }
     preferred-width: 820px;
     preferred-height: 560px;
     min-width: 720px;

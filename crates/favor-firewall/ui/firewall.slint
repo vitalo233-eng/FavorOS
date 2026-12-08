@@ -1,5 +1,5 @@
 // FavorOS Firewall. Source strings are English; ru/uk come from po/ catalogues.
-import { Theme, Icons, Card, SectionTitle, Caption, ListRow, Toggle, Segmented, SearchField, Button, ButtonKind, IconButton } from "@favor";
+import { Theme, Icons, Card, SectionTitle, Caption, ListRow, Toggle, Segmented, SearchField, Button, ButtonKind, IconButton, GlassBackdrop} from "@favor";
 export { Theme }
 
 export struct RuleItem {
@@ -101,6 +101,7 @@ export component FirewallWindow inherits Window {
     min-width: 760px;
     min-height: 520px;
     background: Theme.window-bg;
+    GlassBackdrop { width: parent.width; height: parent.height; }
     default-font-size: Theme.font-m;
 
     in-out property <bool> dark <=> Theme.dark;

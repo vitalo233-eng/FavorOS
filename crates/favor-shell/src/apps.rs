@@ -164,7 +164,10 @@ pub fn scan(dirs: &[PathBuf], lang: &str) -> Vec<App> {
             seen.insert(id, entry);
         }
     }
-    let live = crate::dock::is_live_session();
+    // Live / installer session (booted from the stick); also built into favor-monitor via #[path].
+    let live = std::fs::read_to_string("/proc/cmdline")
+        .map(|c| c.split_whitespace().any(|w| w == "favoros.live=1" || w == "favoros.installer=1"))
+        .unwrap_or(false);
     let mut v: Vec<App> = seen
         .into_values()
         .flatten()

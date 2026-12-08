@@ -1,5 +1,5 @@
 // Standalone file chooser window (used by the FavorOS desktop portal).
-import { Theme, Icons, FilePicker, PickerPlace, PickerEntry } from "@favor";
+import { Theme, Icons, FilePicker, PickerPlace, PickerEntry, GlassBackdrop} from "@favor";
 export { Theme, Icons }
 
 export component PickerWindow inherits Window {
@@ -7,6 +7,7 @@ export component PickerWindow inherits Window {
     preferred-width: 900px;
     preferred-height: 620px;
     background: Theme.window-bg;
+    GlassBackdrop { width: parent.width; height: parent.height; }
     default-font-size: Theme.font-m;
     in-out property <bool> dark <=> Theme.dark;
     in-out property <color> accent-color <=> Theme.accent;

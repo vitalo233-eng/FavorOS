@@ -1,7 +1,7 @@
 // FavorOS Task Manager. Layout after Windows 11 Task Manager (sidebar, grouped process table with
 // load heat, performance tiles), with macOS Activity Monitor's memory pressure.
 // Source strings are English; ru/uk in po/.
-import { Theme, Icons, AppIcons, SearchField, Button, ButtonKind, Toggle, Segmented } from "@favor";
+import { Theme, Icons, AppIcons, SearchField, Button, ButtonKind, Toggle, Segmented, GlassBackdrop} from "@favor";
 export { Theme, AppIcons }
 
 // Words Rust needs for formatted values.
@@ -368,6 +368,7 @@ export component MonitorWindow inherits Window {
     min-width: 780px;
     min-height: 500px;
     background: Theme.window-bg;
+    GlassBackdrop { width: parent.width; height: parent.height; }
     default-font-size: Theme.font-m;
 
     in-out property <bool> dark <=> Theme.dark;

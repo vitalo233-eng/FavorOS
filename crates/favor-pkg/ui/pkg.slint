@@ -1,5 +1,5 @@
 // FavorOS package installer: confirm → progress → done / error, in one calm card.
-import { Theme, Icons, Button, ButtonKind } from "@favor";
+import { Theme, Icons, Button, ButtonKind, GlassBackdrop} from "@favor";
 export { Theme }
 
 export enum Phase { confirm, working, done, failed }
@@ -25,6 +25,7 @@ export component PkgWindow inherits Window {
 
     title: @tr("Install a program");
     background: Theme.window-bg;
+    GlassBackdrop { width: parent.width; height: parent.height; }
     preferred-width: 540px;
     preferred-height: 400px;
     min-width: 480px;

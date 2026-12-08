@@ -149,6 +149,7 @@ Applying…	Застосування…
 Apps	Застосунки
 Apps appear here after they send their first notification.	Застосунки з’являться тут після першого сповіщення.
 Apps from Flathub run in a sandbox and are updated separately from FavorOS.	Застосунки з Flathub працюють у пісочниці й оновлюються окремо від FavorOS.
+Apps from Flathub, Linux distributions and Windows are removed here; FavorOS apps stay.	Тут видаляються застосунки з Flathub, дистрибутивів Linux і Windows; застосунки FavorOS залишаються.
 Arch Linux package	Пакет Arch Linux
 Archive	Архів
 Archives	Архіви
@@ -256,6 +257,7 @@ Clear all	Очистити все
 Clearing old RAID metadata and preparing disks...	Очищення старих метаданих RAID і підготовка дисків...
 Click a display to configure its settings.	Натисніть на екран, щоб змінити його параметри.
 Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	Натисніть на сполучення та введіть нові клавіші. Esc — скасувати, Backspace — вимкнути.
+Click and press the keys that should switch the layout	Натисніть і введіть клавіші для перемикання розкладки
 Click the clock at the top of the screen.	Натисніть на годинник угорі екрана.
 Click to insert · Esc close	Клацніть, щоб вставити · Esc закрити
 Click to sign in	Натисніть, щоб увійти
@@ -322,12 +324,15 @@ Could not create {}: {1}	Не вдалося створити {}: {1}
 could not download the components: check your internet connection	не вдалося завантажити компоненти — перевірте підключення до інтернету
 Could not download the files. Check your internet connection and try again.	Не вдалося завантажити файли — перевірте підключення до інтернету та спробуйте ще раз.
 Could not download the Flathub catalogue. Check the internet connection.	Не вдалося завантажити каталог Flathub. Перевірте підключення до інтернету.
+Could not download {0}. Check the internet connection.	Не вдалося завантажити {0}. Перевірте підключення до інтернету.
 Could not end PID {1}: {}	Не вдалося завершити PID {1}: {}
 Could not initialize C:\\: {0}	Не вдалося ініціалізувати C:\\: {0}
+Could not install	Не вдалося встановити
 Could not install “{}”	Не вдалося встановити «{}»
 Could not open {} for SHA-256: {1}	Не вдалося відкрити {} для SHA-256: {1}
 Could not parse number '{0}'	Не вдалося розібрати число '{0}'
 Could not prepare the update file: {0}	Не вдалося підготувати файл оновлення: {0}
+Could not remove {}	Не вдалося видалити {}
 Could not save the password: {}	Не вдалося зберегти пароль: {}
 Could not save {}: {1}	Не вдалося зберегти {}: {1}
 could not set up yay	не вдалося підготувати yay
@@ -422,6 +427,7 @@ Download error {}: {}	Помилка завантаження {}: {}
 Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	Завантажений файл {} не є коректним образом SquashFS (пошкоджений або HTML-відповідь).
 Downloading FavorOS {}…	Завантаження FavorOS {}…
 Downloading the Flathub catalogue…	Завантаження каталогу Flathub…
+Downloading {0}…	Завантаження: {0}…
 Downloading {} components…	Завантаження компонентів {}…
 Downloads	Завантаження
 Drag a window to a screen edge to fill half of it, to the top — to maximise.	Перетягніть вікно до краю екрана — воно займе половину, до верхнього краю — розгорнеться.
@@ -500,6 +506,7 @@ favor-box launch <box> <package>	favor-box launch <box> <пакет>
 favor-box: unknown command \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>	favor-box: невідома команда «{0}»\n  list | create <box> | enter <box> | run <box> -- cmd | install <файл> | sync | rm <box>
 favor-svc — FavorOS service manager\n\n  favor-svc daemon\n  favor-svc <systemctl command> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]	favor-svc — менеджер служб FavorOS\n\n  favor-svc daemon\n  favor-svc <команда systemctl> [служба…]\n  service <служба> start|stop|restart|status\n  journalctl -u <служба> [-f] [-n N]
 Favorites	Вибране
+FavorOS	FavorOS
 FavorOS (mirror {})	FavorOS (дзеркало {})
 FavorOS apps ({}):	Програми FavorOS ({}):
 FavorOS connects to these networks automatically. The last one you chose is preferred.	FavorOS підключається до цих мереж автоматично. Перевага — останній вибраній.
@@ -636,7 +643,7 @@ Input device	Пристрій введення
 Input level	Рівень сигналу
 Input sources	Розкладки клавіатури
 Input volume	Гучність мікрофона
-Install	Встановлення
+Install	Встановити
 Install a program	Встановлення програми
 Install now	Встановити
 Install on a single disk.	Встановлення на один диск.
@@ -645,9 +652,13 @@ Installation failed (code {0}).	Встановлення не вдалося (к
 Installation failed.	Встановлення не вдалося.
 installed	встановлено
 Installed	Встановлені
+Installed apps	Встановлені застосунки
+Installed apps and which app opens links, music, videos, photos and documents	Встановлені застосунки і чим відкривати посилання, музику, відео, фото й документи
 Installed version: {}	Встановлена версія: {}
 Installing FavorOS…	Встановлення FavorOS…
 Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	Встановлення UEFI-завантажувача (BOOTX64.EFI + ядро) на {2} (дзеркало {}/{})...
+Installing {0} ended with code {1}.	Встановлення {0} завершилося з кодом {1}.
+Installing {0}…	Встановлення: {0}…
 Installing…	Встановлення…
 Interface language	Мова інтерфейсу
 Interface language, clock and time zone	Мова інтерфейсу, годинник і часовий пояс
@@ -676,6 +687,7 @@ Keep partitions	Зберегти розділи
 Keep these display settings?	Залишити ці налаштування екрана?
 Kernel	Ядро
 Keyboard	Клавіатура
+Keyboard backlight	Підсвічування клавіатури
 Keyboard shortcuts	Гарячі клавіші
 Landscape	Альбомна
 Landscape (flipped)	Альбомна (перевернута)
@@ -690,6 +702,7 @@ Layout switching	Перемикання розкладок
 Layouts and keyboard shortcuts	Розкладки та сполучення клавіш
 Leave the new password empty to remove it.	Залиште новий пароль порожнім, щоб прибрати пароль.
 Left	Ліворуч
+Left Win	Лівий Win
 Left {}%	Лівий {}%
 Licences	Ліцензії
 License	Ліцензія
@@ -758,6 +771,7 @@ Middle click emulation	Емуляція середньої кнопки
 Minimize animation	Анімація згортання
 Mirror	Дзеркало
 Missing tag_name field in the GitHub Releases response	Відсутнє поле tag_name у відповіді GitHub Releases
+Missing: {0}. FavorOS can download it from Microsoft and install it for you — it takes a couple of minutes.	Бракує: {0}. FavorOS може завантажити його із сайту Microsoft і встановити сам — це займе кілька хвилин.
 Mode	Режим
 Model	Модель
 Modified	Змінено
@@ -877,6 +891,7 @@ not loaded (run: modprobe ntsync)	не завантажено (виконайт�
 not loaded (using user-space fallback)	не завантажено (використовується user-space fallback)
 Not measured	Не виміряно
 Not mounted	Не підключено
+Not now	Не зараз
 not registered	не зареєстровано
 Not running	Не запущено
 not set	не задано
@@ -898,7 +913,7 @@ Off	Вимкнено
 Off: the date and time are set below	Вимкнено: дата і час задаються нижче
 Off: the pointer moves exactly with the mouse — better for games and precise work	Вимкнено: вказівник рухається точно за мишею — краще для ігор і точної роботи
 Office	Офіс
-OK	ОК
+OK	Зрозуміло
 Older	Раніше
 on	увімк
 On	Увімкнено
@@ -1178,6 +1193,7 @@ Scrollback history	Історія прокрутки
 Scrolling speed	Швидкість прокручування
 Search	Пошук
 Search again	Шукати знову
+Search apps	Пошук застосунків
 Search by name or PID	Пошук за назвою або ІД
 Search emoji	Пошук емодзі
 Search in current folder and subfolders…	Пошук у поточній теці та підтеках…
@@ -1378,6 +1394,7 @@ The prepared update was cancelled and removed from disk.	Підготовлен�
 The previous settings return in {} s.	Попередні налаштування повернуться через {} с.
 The previous version will start after restart	Після перезавантаження запуститься попередня версія
 The printing service is not running in this system image.	Служба друку не запущена в цьому образі системи.
+The program is missing files: {0}. They cannot be added automatically — they usually come with the program's installer or from its developer's website. Download and install them, then start the program again.	Програмі бракує файлів: {0}. Автоматично їх не додати — зазвичай вони йдуть з інсталятором програми або із сайту її розробника. Завантажте й встановіть їх, потім запустіть програму знову.
 The quick brown fox jumps over the lazy dog	Чуєш їх, доцю, га? Кумедна ж ти, прощайся без ґольфів!
 The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	Вибрано диски різного обсягу ({} і {}): масив RAID вирівнюється за меншим диском ({}).
 The speed of RAID 0 and the reliability of RAID 1.	Швидкість RAID 0 і надійність RAID 1.
@@ -1544,9 +1561,11 @@ Yesterday	Вчора
 You can change them in Settings → Keyboard.	Їх можна змінити в Параметрах → Клавіатура.
 You can find it in the app menu.	Вона вже в меню застосунків.
 Your account, password and sign-in	Ваш обліковий запис, пароль і вхід
+Your combination	Ваше поєднання
 Your computer is protected	Комп'ютер захищено
 Your desktop	Ваш робочий стіл
 Your name	Ваше ім'я
+Your own combination	Своє поєднання
 Zombie	Зомбі
 {0} (Flathub, bwrap sandbox={1})	{0} (Flathub, пісочниця bwrap={1})
 {0} B	{0} Б
@@ -1578,18 +1597,40 @@ Zombie	Зомбі
 {} until full	{} до повного заряду
 {}% · charging	{}% · заряджається
 {}: timed out	{}: перевищено час очікування
+«{0}» does not start	«{0}» не запускається
+«{0}» needs a component	Програмі «{0}» потрібен компонент
 “%1” did not close. End it forcibly? Unsaved data will be lost.	«%1» не закрилося. Завершити примусово? Незбережені дані буде втрачено.
 “{}” is installed	«{}» встановлено
 ↑↓ choose · Enter paste · Esc close	↑↓ вибір · Enter вставити · Esc закрити
 ↗ Link	↗ Посилання
-Apps from Flathub, Linux distributions and Windows are removed here; FavorOS apps stay.	Тут видаляються застосунки з Flathub, дистрибутивів Linux і Windows; застосунки FavorOS залишаються.
-Click and press the keys that should switch the layout	Натисніть і введіть клавіші для перемикання розкладки
-Could not remove {}	Не вдалося видалити {}
-FavorOS	FavorOS
-Installed apps	Встановлені застосунки
-Installed apps and which app opens links, music, videos, photos and documents	Встановлені застосунки і чим відкривати посилання, музику, відео, фото й документи
-Keyboard backlight	Підсвічування клавіатури
-Left Win	Лівий Win
-Search apps	Пошук застосунків
-Your combination	Ваше поєднання
-Your own combination	Своє поєднання
+Alert	Сигнал
+Charger connected	Зарядку під'єднано
+Charger disconnected	Зарядку від'єднано
+Choose which events make a sound; the speaker button plays it.	Виберіть, які події озвучувати; кнопка з динаміком програє звук.
+Closing the lid	Закриття кришки
+Critically low battery	Критично низький заряд
+Device connected	Пристрій під'єднано
+Device disconnected	Пристрій від'єднано
+Do nothing	Нічого не робити
+Error	Помилка
+Event sounds	Звуки подій
+Hibernate	Гібернація
+Hibernation saves everything open to the disk and turns the laptop off; it uses no battery and comes back as it was.	Гібернація зберігає все відкрите на диск і вимикає ноутбук: батарея не витрачається, а після ввімкнення все повертається як було.
+Information	Інформація
+Low battery	Низький заряд
+Message	Повідомлення
+Moved to trash	Переміщено до кошика
+Network connected	Мережу під'єднано
+Network lost	Мережу втрачено
+Notification	Сповіщення
+Question	Запитання
+Recording started	Запис розпочато
+Recording stopped	Запис зупинено
+Sign in	Вхід у систему
+Sign out	Вихід із системи
+Task completed	Завдання виконано
+Theme changed	Тему змінено
+Trash emptied	Кошик очищено
+Unlock	Розблокування
+Volume change	Зміна гучності
+Warning	Попередження

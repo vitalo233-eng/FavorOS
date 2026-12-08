@@ -1,5 +1,5 @@
 // FavorOS Calculator. Source strings are English; ru/uk in po/.
-import { Theme, Icons, Segmented } from "@favor";
+import { Theme, Icons, Segmented, GlassBackdrop} from "@favor";
 export { Theme }
 
 component Key inherits Rectangle {
@@ -30,6 +30,7 @@ export component CalcWindow inherits Window {
     min-width: 320px;
     min-height: 520px;
     background: Theme.window-bg;
+    GlassBackdrop { width: parent.width; height: parent.height; }
     default-font-size: Theme.font-m;
     forward-focus: keys;
 

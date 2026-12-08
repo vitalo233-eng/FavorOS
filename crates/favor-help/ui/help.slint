@@ -1,5 +1,5 @@
 // FavorOS Help / Welcome. Source strings are English; ru/uk in po/.
-import { Theme, Icons, AppIcons, Button, ButtonKind, Caption, Toggle } from "@favor";
+import { Theme, Icons, AppIcons, Button, ButtonKind, Caption, Toggle, GlassBackdrop} from "@favor";
 export { Theme }
 
 component Feature inherits Rectangle {
@@ -74,6 +74,7 @@ export component HelpWindow inherits Window {
     min-width: 640px;
     min-height: 520px;
     background: Theme.window-bg;
+    GlassBackdrop { width: parent.width; height: parent.height; }
     default-font-size: Theme.font-m;
 
     in-out property <bool> dark <=> Theme.dark;

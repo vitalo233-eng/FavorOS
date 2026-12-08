@@ -1,6 +1,6 @@
 // FavorOS PDF viewer: continuous pages with soft shadows, thumbnails, zoom, search with
 // highlighted matches. Pages are rendered by poppler in the background.
-import { Theme, Icons, IconButton, SearchField, Spinner, FilePicker, PickerPlace, PickerEntry } from "@favor";
+import { Theme, Icons, IconButton, SearchField, Spinner, FilePicker, PickerPlace, PickerEntry, GlassBackdrop} from "@favor";
 export { Theme, Icons }
 
 export struct Hit {
@@ -95,6 +95,7 @@ export component PdfWindow inherits Window {
 
     title: root.doc-title != "" ? root.doc-title + " — " + @tr("PDF Viewer") : @tr("PDF Viewer");
     background: Theme.window-bg;
+    GlassBackdrop { width: parent.width; height: parent.height; }
     preferred-width: 1100px;
     preferred-height: 820px;
     min-width: 520px;
