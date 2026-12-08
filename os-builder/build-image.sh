@@ -666,6 +666,10 @@ if [[ -x /usr/sbin/cupsd ]]; then
     # Logs and the spool live in RAM; the configuration (printers.conf, PPDs) is persistent,
     # see winos-init (ServerRoot under /var/lib/winos/system/cups).
     sed -i 's/^LogFileGroup .*/LogFileGroup root/; s/^SystemGroup .*/SystemGroup root lpadmin/' "${ROOTFS_DIR}/etc/cups/cups-files.conf" 2>/dev/null || true
+    # WiLi test page (PostScript → PDF with ghostscript).
+    mkdir -p "${ROOTFS_DIR}/usr/share/wili"
+    gs -q -dBATCH -dNOPAUSE -dSAFER -sDEVICE=pdfwrite -sOutputFile="${ROOTFS_DIR}/usr/share/wili/testpage.pdf" \
+        "${ROOT_DIR}/config/print/testpage.ps" 2>/dev/null || echo "    ! test page not generated"
     [[ -f /etc/avahi/avahi-daemon.conf ]] && cp -L /etc/avahi/avahi-daemon.conf "${ROOTFS_DIR}/etc/avahi/"
     [[ -f /usr/share/dbus-1/system.d/avahi-dbus.conf ]] && cp -L /usr/share/dbus-1/system.d/avahi-dbus.conf "${ROOTFS_DIR}/usr/share/dbus-1/system.d/"
     # «Print to PDF» (cups-pdf); the backend must be 0700 root to run as root.

@@ -181,7 +181,9 @@ pub fn add(dev: &Device) -> Result<String, String> {
         drivers.lines().next().and_then(|l| l.split_whitespace().next()).map(String::from).ok_or("no driver found for this printer")?
     };
     run("lpadmin", &["-p", &name, "-E", "-v", &dev.uri, "-m", &model, "-D", label])?;
-    if existing.is_empty() {
+    // The first real printer becomes the default (instead of «Print to PDF»).
+    let default = run("lpstat", &["-d"]).ok().and_then(|t| t.split(": ").nth(1).map(|s| s.trim().to_string())).unwrap_or_default();
+    if default.is_empty() || default == "PDF" {
         let _ = run("lpadmin", &["-d", &name]);
     }
     Ok(name)
@@ -213,7 +215,7 @@ pub fn set_default(name: &str) -> Result<(), String> {
 }
 
 pub fn test_page(name: &str) -> Result<(), String> {
-    let page = ["/usr/share/cups/data/testprint", "/usr/share/cups/data/default-testpage.pdf"]
+    let page = ["/usr/share/wili/testpage.pdf", "/usr/share/cups/data/testprint", "/usr/share/cups/data/default-testpage.pdf"]
         .into_iter()
         .find(|p| std::path::Path::new(p).exists())
         .ok_or("no test page in this system")?;

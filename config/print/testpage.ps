@@ -1,0 +1,47 @@
+%!PS-Adobe-3.0
+%%Title: WiLi OS printer test page
+%%BoundingBox: 0 0 595 842
+%%Pages: 1
+%%EndComments
+% WiLi OS printer test page (A4): brand header, colour wheel, grey ramp, alignment frame.
+/mm { 72 25.4 div mul } def
+/rgb { setrgbcolor } def
+%%Page: 1 1
+% Alignment frame 10 mm from the edges
+0.6 setlinewidth 0.6 setgray
+10 mm 10 mm 190 mm 277 mm rectstroke
+% Header band: ocean gradient
+0 1 99 {
+  /i exch def
+  0.05 i 400 div add 0.45 i 300 div add 0.85 rgb
+  10 mm i 1.9 mm mul add 247 mm 1.95 mm 40 mm rectfill
+} for
+1 1 1 rgb
+/Helvetica-Bold findfont 34 scalefont setfont
+22 mm 270 mm moveto (WiLi OS) show
+/Helvetica findfont 15 scalefont setfont
+22 mm 259 mm moveto (Printer test page) show
+% Colour wheel: 12 segments
+/cx 105 mm def /cy 175 mm def /r 45 mm def
+0 1 11 {
+  /k exch def
+  k 12 div 1 1 sethsbcolor
+  newpath cx cy moveto cx cy r k 30 mul k 1 add 30 mul arc closepath fill
+} for
+1 setgray newpath cx cy r 0.42 mul 0 360 arc fill
+0.1 setgray /Helvetica-Bold findfont 14 scalefont setfont
+cx 9 mm sub cy 2 mm sub moveto (CMYK) show
+% Primary swatches
+/sw { /c exch def /x exch def x 95 mm 22 mm 14 mm c aload pop rgb rectfill } def
+22 mm [0 1 1] sw 50 mm [1 0 1] sw 78 mm [1 1 0] sw 106 mm [0 0 0] sw
+134 mm [1 0 0] sw 162 mm [0 0.7 0] sw
+% Grey ramp
+0 1 19 { /g exch def g 19 div setgray 22 mm g 8.3 mm mul add 75 mm 8.3 mm 12 mm rectfill } for
+0.2 setgray /Helvetica findfont 10 scalefont setfont
+22 mm 62 mm moveto (If the colours, the grey ramp and the frame print cleanly, the printer works.) show
+22 mm 55 mm moveto (Settings > Printers in WiLi OS manages printers and the print queue.) show
+% Fine lines for sharpness
+0.1 setgray
+0 1 40 { /l exch def l 0.06 mul setlinewidth 22 mm l 4 mm mul add 30 mm moveto 0 15 mm rlineto stroke } for
+showpage
+%%EOF
