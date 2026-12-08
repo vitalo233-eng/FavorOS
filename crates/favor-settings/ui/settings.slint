@@ -1155,6 +1155,17 @@ component SoundPage inherits VerticalLayout {
     in property <float> input-level;
     in-out property <bool> system-sounds-enabled;
     in-out property <float> system-sounds-volume;
+    // One switch per event sound (same order as favor_config::sound::ALL).
+    in property <[bool]> event-sounds;
+    callback event-sound-toggled(int, bool);
+    callback event-sound-preview(int);
+    property <[string]> event-titles: [
+        @tr("Sign in"), @tr("Sign out"), @tr("Shut down"), @tr("Lock screen"), @tr("Unlock"),
+        @tr("Notification"), @tr("Message"), @tr("Information"), @tr("Question"), @tr("Warning"),
+        @tr("Error"), @tr("Alert"), @tr("Volume change"), @tr("Screenshot"), @tr("Recording started"),
+        @tr("Recording stopped"), @tr("Device connected"), @tr("Device disconnected"), @tr("Charger connected"),
+        @tr("Charger disconnected"), @tr("Low battery"), @tr("Critically low battery"), @tr("Network connected"),
+        @tr("Network lost"), @tr("Task completed"), @tr("Theme changed"), @tr("Moved to trash"), @tr("Trash emptied")];
     in property <string> message;
     callback output-selected(int);
     callback volume-changed(float);
@@ -1289,6 +1300,30 @@ component SoundPage inherits VerticalLayout {
             slider-width: 210px;
             divider: false;
             changed => { root.system-changed(); }
+        }
+    }
+
+    PreferencesGroup {
+        title: @tr("Event sounds");
+        description: @tr("Choose which events make a sound; the speaker button plays it.");
+        for on[i] in root.event-sounds: Row {
+            title: root.event-titles[i];
+            enabled: root.system-sounds-enabled;
+            divider: i < root.event-sounds.length - 1;
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: end;
+                IconButton {
+                    icon: Icons.volume;
+                    y: (parent.height - self.height) / 2;
+                    clicked => { root.event-sound-preview(i); }
+                }
+                Toggle {
+                    checked: on;
+                    y: (parent.height - self.height) / 2;
+                    toggled(v) => { root.event-sound-toggled(i, v); }
+                }
+            }
         }
     }
 
@@ -1810,6 +1845,8 @@ component PowerPage inherits VerticalLayout {
     in-out property <int> screen-off;
     in-out property <int> suspend-battery;
     in-out property <int> suspend-ac;
+    in-out property <int> lid-battery;
+    in-out property <int> lid-ac;
     in-out property <bool> battery-percent;
     callback power-mode-selected(int);
     callback changed();
@@ -1944,6 +1981,27 @@ component PowerPage inherits VerticalLayout {
             items: [@tr("15 min"), @tr("30 min"), @tr("1 hour"), @tr("2 hours"), @tr("Never")];
             current <=> root.suspend-ac;
             popup-width: 200px;
+            divider: false;
+            selected => { root.changed(); }
+        }
+    }
+
+    // Laptops: what closing the lid does (with an external monitor connected, nothing).
+    if root.battery >= 0: PreferencesGroup {
+        title: @tr("Closing the lid");
+        description: @tr("Hibernation saves everything open to the disk and turns the laptop off; it uses no battery and comes back as it was.");
+        ComboRow {
+            title: @tr("On battery");
+            items: [@tr("Sleep"), @tr("Hibernate"), @tr("Lock"), @tr("Turn off screen"), @tr("Shut down"), @tr("Do nothing")];
+            current <=> root.lid-battery;
+            popup-width: 220px;
+            selected => { root.changed(); }
+        }
+        ComboRow {
+            title: @tr("Plugged in");
+            items: [@tr("Sleep"), @tr("Hibernate"), @tr("Lock"), @tr("Turn off screen"), @tr("Shut down"), @tr("Do nothing")];
+            current <=> root.lid-ac;
+            popup-width: 220px;
             divider: false;
             selected => { root.changed(); }
         }
@@ -3466,6 +3524,9 @@ export component SettingsWindow inherits Window {
     in property <float> input-level;
     in-out property <bool> system-sounds-enabled: true;
     in-out property <float> system-sounds-volume: 80;
+    in property <[bool]> event-sounds;
+    callback event-sound-toggled(int, bool);
+    callback event-sound-preview(int);
     in property <string> audio-message;
     callback audio-output-selected(int);
     callback volume-changed(float);
@@ -3484,6 +3545,8 @@ export component SettingsWindow inherits Window {
     in property <int> power-backend;
     in property <string> power-message;
     in-out property <int> screen-off;
+    in-out property <int> lid-battery;
+    in-out property <int> lid-ac;
     in-out property <int> suspend-battery;
     in-out property <int> suspend-ac;
     callback power-mode-selected(int);
@@ -3944,6 +4007,9 @@ export component SettingsWindow inherits Window {
                         input-volume-changed(v) => { root.input-volume-changed(v); }
                         input-mute-changed(v) => { root.input-mute-changed(v); }
                         system-changed => { root.changed(); }
+                        event-sounds: root.event-sounds;
+                        event-sound-toggled(i, v) => { root.event-sound-toggled(i, v); }
+                        event-sound-preview(i) => { root.event-sound-preview(i); }
                     }
                     if root.section == 7: RemotePage {
                         ssh <=> root.remote-ssh;
@@ -4110,6 +4176,8 @@ export component SettingsWindow inherits Window {
                         screen-off <=> root.screen-off;
                         suspend-battery <=> root.suspend-battery;
                         suspend-ac <=> root.suspend-ac;
+                        lid-battery <=> root.lid-battery;
+                        lid-ac <=> root.lid-ac;
                         battery-percent <=> root.battery-percent;
                         power-mode-selected(m) => { root.power-mode-selected(m); }
                         changed => { root.changed(); }

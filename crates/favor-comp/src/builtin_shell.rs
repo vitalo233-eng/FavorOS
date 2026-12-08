@@ -556,6 +556,8 @@ pub struct BuiltinShell {
     lock_screen: Option<LockScreenLayer>,
     lock_backing: Option<LayerBacking>,
     locked: bool,
+    /// A system status has arrived (network sounds only for later changes).
+    net_status_seen: bool,
     /// Lock / unlock effect in progress: when it started and whether the screen is locking.
     lock_fx: Option<(std::time::Instant, bool)>,
     lock_auth_ping: Option<Ping>,
@@ -720,6 +722,7 @@ impl BuiltinShell {
             lock_backing: None,
             locked: false,
             lock_fx: None,
+            net_status_seen: false,
             lock_auth_ping: None,
             lock_lockout_timer: None,
             power_menu: None,
@@ -4041,6 +4044,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             PowerAction::Logout => {
                 self.close_power_menu();
                 info!("PowerMenu: Log out — exiting compositor to restart session");
+                favor_config::sound::play(favor_config::sound::event::LOGOUT);
                 self.running.store(false, Ordering::SeqCst);
             }
             PowerAction::Sleep => {
@@ -4057,19 +4061,23 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                         }
                     });
             }
-            PowerAction::Restart => {
+            PowerAction::Restart | PowerAction::Shutdown => {
                 self.close_power_menu();
-                info!("PowerMenu: Restart — sending SIGTERM to PID 1 (favor-init)");
-                if let Err(err) = favor_shell::power::signal_init_restart() {
-                    warn!(%err, "Failed to send SIGTERM to PID 1 for restart");
-                }
-            }
-            PowerAction::Shutdown => {
-                self.close_power_menu();
-                info!("PowerMenu: Shut down — sending SIGUSR2 to PID 1 (favor-init)");
-                if let Err(err) = favor_shell::power::signal_init_shutdown() {
-                    warn!(%err, "Failed to send SIGUSR2 to PID 1 for shutdown");
-                }
+                let restart = action == PowerAction::Restart;
+                info!(restart, "PowerMenu: restart / shut down — signalling PID 1 (favor-init)");
+                // The shut-down sound plays out before the session goes.
+                favor_config::sound::play(favor_config::sound::event::SHUTDOWN);
+                let _ = std::thread::Builder::new().name("favor-poweroff".into()).spawn(move || {
+                    std::thread::sleep(Duration::from_millis(900));
+                    let r = if restart {
+                        favor_shell::power::signal_init_restart()
+                    } else {
+                        favor_shell::power::signal_init_shutdown()
+                    };
+                    if let Err(err) = r {
+                        warn!(%err, "Failed to signal PID 1 for restart / shutdown");
+                    }
+                });
             }
         }
     }
@@ -4127,10 +4135,18 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 if let (Some(was), Some(now_pct)) = (old.battery, status.battery) {
                     if status.charging != old.charging {
                         play(if status.charging { event::POWER_PLUG } else { event::POWER_UNPLUG });
+                    } else if !status.charging && was > 5 && now_pct <= 5 {
+                        play(event::BATTERY_CRITICAL);
                     } else if !status.charging && was > 10 && now_pct <= 10 {
                         play(event::BATTERY_LOW);
                     }
                 }
+                // Network: online (Wi-Fi joined or cable in) / offline, after the first status.
+                let net = |s: &favor_shell::control::SystemStatus| s.ethernet_connected || (s.wifi_on && !s.wifi_ssid.is_empty());
+                if self.builtin_shell.net_status_seen && net(old) != net(&status) {
+                    play(if net(&status) { event::NETWORK_UP } else { event::NETWORK_DOWN });
+                }
+                self.builtin_shell.net_status_seen = true;
                 self.apply_shell_system_status(status);
             }
             SysEvent::OsdVolume { volume, muted } => {
@@ -5125,6 +5141,45 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         self.mark_dirty();
     }
 
+    /// The laptop lid was closed: Settings → Power decides (on battery or plugged in). With an
+    /// external monitor the laptop keeps working with the lid closed, as on every desktop OS.
+    pub fn on_lid_closed(&mut self) {
+        use favor_config::LidAction;
+        if self.space.outputs().count() > 1 {
+            info!("Lid closed with an external monitor: nothing to do");
+            return;
+        }
+        let st = &self.builtin_shell.system_status;
+        let on_battery = st.battery.is_some() && !st.charging;
+        let p = &self.wm.settings.power;
+        let action = if on_battery { p.lid_battery } else { p.lid_ac };
+        info!(?action, on_battery, "Lid closed");
+        match action {
+            LidAction::Nothing => {}
+            LidAction::Lock => self.lock_builtin_session(),
+            LidAction::ScreenOff => self.screen_off_now(),
+            LidAction::Shutdown => {
+                let _ = favor_shell::power::signal_init_shutdown();
+            }
+            LidAction::Suspend | LidAction::Hibernate => {
+                self.lock_builtin_session();
+                let hibernate = action == LidAction::Hibernate;
+                let _ = std::thread::Builder::new().name("favor-lid".into()).spawn(move || {
+                    // The locked frame reaches the screen before the machine sleeps.
+                    std::thread::sleep(Duration::from_millis(150));
+                    let r = if hibernate {
+                        favor_shell::power::hibernate_or_suspend()
+                    } else {
+                        favor_shell::power::write_sys_power_mem()
+                    };
+                    if let Err(err) = r {
+                        warn!(%err, "Lid: could not suspend / hibernate");
+                    }
+                });
+            }
+        }
+    }
+
     /// Keyboard backlight keys: one level up / down, or on/off (off ↔ the last level, or max).
     pub fn handle_kbd_backlight(&mut self, dir: i32) {
         static LAST_ON: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
@@ -6064,6 +6119,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         save_settings: bool,
         snap_wallpaper: bool,
     ) {
+        if self.wm.settings.appearance.dark != dark {
+            favor_config::sound::play(favor_config::sound::event::THEME);
+        }
         self.wm.settings.appearance.dark = dark;
         if save_settings {
             if let Err(err) = self.wm.save_settings() {

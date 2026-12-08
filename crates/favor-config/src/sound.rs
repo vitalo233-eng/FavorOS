@@ -7,26 +7,48 @@ use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-/// Event names of the theme (freedesktop sound naming spec, plus lock/unlock).
+/// Event names of the theme (freedesktop sound naming spec plus FavorOS ones), after the
+/// Windows and macOS sound schemes.
 pub mod event {
     pub const LOGIN: &str = "desktop-login";
+    pub const LOGOUT: &str = "desktop-logout";
+    pub const SHUTDOWN: &str = "system-shutdown";
     pub const LOCK: &str = "desktop-screen-lock";
     pub const UNLOCK: &str = "desktop-screen-unlock";
     pub const NOTIFICATION: &str = "message-new-instant";
+    pub const MESSAGE: &str = "message";
     pub const INFORMATION: &str = "dialog-information";
+    pub const QUESTION: &str = "dialog-question";
     pub const WARNING: &str = "dialog-warning";
     pub const ERROR: &str = "dialog-error";
     pub const BELL: &str = "bell";
     pub const VOLUME: &str = "audio-volume-change";
     pub const SCREENSHOT: &str = "screen-capture";
+    pub const RECORDING_START: &str = "screen-recording-start";
+    pub const RECORDING_STOP: &str = "screen-recording-stop";
     pub const DEVICE_ADDED: &str = "device-added";
     pub const DEVICE_REMOVED: &str = "device-removed";
     pub const POWER_PLUG: &str = "power-plug";
     pub const POWER_UNPLUG: &str = "power-unplug";
     pub const BATTERY_LOW: &str = "battery-low";
+    pub const BATTERY_CRITICAL: &str = "battery-caution";
+    pub const NETWORK_UP: &str = "network-connectivity-established";
+    pub const NETWORK_DOWN: &str = "network-connectivity-lost";
     pub const COMPLETE: &str = "complete";
+    pub const THEME: &str = "theme-change";
     pub const TRASH_EMPTY: &str = "trash-empty";
+    pub const DELETED: &str = "item-deleted";
 }
+
+/// Every event in the order Settings → Sound lists them (each can be switched off).
+pub const ALL: [&str; 28] = [
+    event::LOGIN, event::LOGOUT, event::SHUTDOWN, event::LOCK, event::UNLOCK,
+    event::NOTIFICATION, event::MESSAGE, event::INFORMATION, event::QUESTION, event::WARNING,
+    event::ERROR, event::BELL, event::VOLUME, event::SCREENSHOT, event::RECORDING_START,
+    event::RECORDING_STOP, event::DEVICE_ADDED, event::DEVICE_REMOVED, event::POWER_PLUG,
+    event::POWER_UNPLUG, event::BATTERY_LOW, event::BATTERY_CRITICAL, event::NETWORK_UP,
+    event::NETWORK_DOWN, event::COMPLETE, event::THEME, event::DELETED, event::TRASH_EMPTY,
+];
 
 const THEME_DIR: &str = "/usr/share/sounds/favoros/stereo";
 const PLAYER: &str = "/usr/bin/pw-play";
@@ -46,7 +68,10 @@ pub fn play(event: &str) {
     // Reading the settings and starting the player stay off the caller's thread (the compositor).
     std::thread::spawn(move || {
         let audio = crate::Settings::load(&crate::favor_root()).audio;
-        if audio.system_sounds_enabled && audio.system_sounds_volume > 0 {
+        if audio.system_sounds_enabled
+            && audio.system_sounds_volume > 0
+            && !audio.muted_sounds.iter().any(|e| *e == event)
+        {
             play_at(&event, audio.system_sounds_volume);
         }
     });
@@ -89,13 +114,7 @@ mod tests {
     #[test]
     fn theme_ships_every_event() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/sounds/favoros/stereo");
-        for e in [
-            super::event::LOGIN, super::event::LOCK, super::event::UNLOCK, super::event::NOTIFICATION,
-            super::event::INFORMATION, super::event::WARNING, super::event::ERROR, super::event::BELL,
-            super::event::VOLUME, super::event::SCREENSHOT, super::event::DEVICE_ADDED,
-            super::event::DEVICE_REMOVED, super::event::POWER_PLUG, super::event::POWER_UNPLUG,
-            super::event::BATTERY_LOW, super::event::COMPLETE, super::event::TRASH_EMPTY,
-        ] {
+        for e in super::ALL {
             assert!(dir.join(format!("{e}.wav")).is_file(), "missing sound {e}");
         }
     }

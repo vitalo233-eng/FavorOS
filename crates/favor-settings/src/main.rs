@@ -429,6 +429,38 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     extras::wire(&ui, settings.clone(), root.clone());
+    // Settings → Sound → Event sounds: one switch per event, and a preview.
+    {
+        let push = |ui: &SettingsWindow, s: &Settings| {
+            let on: Vec<bool> = favor_config::sound::ALL.iter().map(|e| !s.audio.muted_sounds.iter().any(|m| m == e)).collect();
+            ui.set_event_sounds(ModelRc::new(VecModel::from(on)));
+        };
+        push(&ui, &settings.borrow());
+        let weak = ui.as_weak();
+        let s3 = settings.clone();
+        let root3 = root.clone();
+        ui.on_event_sound_toggled(move |i, on| {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(ev) = favor_config::sound::ALL.get(i as usize) else { return };
+            let mut s = s3.borrow_mut();
+            s.audio.muted_sounds.retain(|m| m != ev);
+            if !on {
+                s.audio.muted_sounds.push(ev.to_string());
+            } else {
+                favor_config::sound::play_at(ev, s.audio.system_sounds_volume);
+            }
+            if let Err(e) = s.save(&root3) {
+                eprintln!("favor-settings: cannot save settings: {e}");
+            }
+            push(&ui, &s);
+        });
+        let s4 = settings.clone();
+        ui.on_event_sound_preview(move |i| {
+            if let Some(ev) = favor_config::sound::ALL.get(i as usize) {
+                favor_config::sound::play_at(ev, s4.borrow().audio.system_sounds_volume.max(40));
+            }
+        });
+    }
     installed::wire(&ui);
     net::wire(&ui);
     vpn::wire(&ui);

@@ -335,6 +335,13 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         }
     }
 
+    /// Turns the displays off now (lid closed with «Turn off screen»); input turns them on.
+    pub fn screen_off_now(&mut self) {
+        self.cancel_screen_fade();
+        self.idle.screen_off = true;
+        self.backend_data.set_dpms(false);
+    }
+
     /// Triggers the idle auto-lock timeout immediately (used by tests).
     pub fn trigger_idle_lock(&mut self) {
         let handle = self.handle.clone();

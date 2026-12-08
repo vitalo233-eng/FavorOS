@@ -143,6 +143,43 @@ pub struct Appearance {
     pub blur: bool,
     /// UI scale in percent (100, 125, 150, 175, 200).
     pub scale_percent: u32,
+    /// Effects (animations, moving wallpaper, blur) were turned off automatically because the
+    /// computer has no graphics acceleration; they come back by themselves when it has.
+    pub effects_auto_off: bool,
+}
+
+/// True when a hardware GPU driver (amdgpu, i915, nouveau, nvidia, …) drives a render node.
+/// Without one everything is drawn by the processor (llvmpipe / software).
+pub fn hardware_acceleration() -> bool {
+    const HW: [&str; 14] =
+        ["amdgpu", "radeon", "i915", "xe", "nouveau", "nvidia", "msm", "panfrost", "panthor", "lima", "v3d", "etnaviv", "asahi", "powervr"];
+    let Ok(rd) = std::fs::read_dir("/sys/class/drm") else { return false };
+    rd.flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with("renderD"))
+        .filter_map(|e| std::fs::read_link(e.path().join("device/driver")).ok())
+        .any(|drv| drv.file_name().is_some_and(|n| HW.contains(&n.to_string_lossy().as_ref())))
+}
+
+impl Appearance {
+    /// Matches the effects to the hardware: off without graphics acceleration (remembered as
+    /// automatic), back on when acceleration appears. A manual choice in Settings is kept.
+    /// Returns true when something changed.
+    pub fn fit_effects_to_hardware(&mut self, accelerated: bool) -> bool {
+        if !accelerated && !self.effects_auto_off {
+            self.effects_auto_off = true;
+            self.animations = false;
+            self.animate_wallpaper = false;
+            self.blur = false;
+            true
+        } else if accelerated && self.effects_auto_off {
+            self.effects_auto_off = false;
+            self.animations = true;
+            self.blur = true;
+            true
+        } else {
+            false
+        }
+    }
 }
 
 impl Default for Appearance {
@@ -160,6 +197,7 @@ impl Default for Appearance {
             minimize_style: MinimizeStyle::Genie,
             blur: true,
             scale_percent: 100,
+            effects_auto_off: false,
         }
     }
 }
@@ -479,11 +517,14 @@ pub struct Audio {
     pub system_sounds_volume: u32,
     /// Play system alert sounds.
     pub system_sounds_enabled: bool,
+    /// Events whose sound is switched off (names from `sound::ALL`).
+    pub muted_sounds: Vec<String>,
 }
 
 impl Default for Audio {
     fn default() -> Self {
-        Self { system_sounds_volume: 80, system_sounds_enabled: true }
+        // Quiet by default, as on Windows and macOS: no sound for every volume step.
+        Self { system_sounds_volume: 70, system_sounds_enabled: true, muted_sounds: vec!["audio-volume-change".into()] }
     }
 }
 
@@ -506,12 +547,46 @@ pub struct Power {
     pub suspend_battery_min: u32,
     /// Auto-suspend after this many minutes idle when plugged in (0 = never).
     pub suspend_ac_min: u32,
+    /// What closing the laptop lid does on battery / plugged in.
+    pub lid_battery: LidAction,
+    pub lid_ac: LidAction,
 }
 
 impl Default for Power {
     fn default() -> Self {
-        Self { profile: PowerProfile::Balanced, suspend_battery_min: 20, suspend_ac_min: 0 }
+        Self {
+            profile: PowerProfile::Balanced,
+            suspend_battery_min: 20,
+            suspend_ac_min: 0,
+            lid_battery: LidAction::Hibernate,
+            lid_ac: LidAction::Hibernate,
+        }
     }
+}
+
+/// Laptop lid closed: what happens (with an external monitor connected, nothing).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum LidAction {
+    Suspend,
+    /// Memory saved to disk, power off; sleep when hibernation is not available.
+    #[default]
+    Hibernate,
+    Lock,
+    ScreenOff,
+    Shutdown,
+    Nothing,
+}
+
+impl LidAction {
+    pub const ALL: [LidAction; 6] = [
+        LidAction::Suspend,
+        LidAction::Hibernate,
+        LidAction::Lock,
+        LidAction::ScreenOff,
+        LidAction::Shutdown,
+        LidAction::Nothing,
+    ];
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]

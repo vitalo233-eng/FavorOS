@@ -1983,6 +1983,7 @@ fn finish_transfer_job(
         ui.set_error(e.as_str().into());
     } else {
         ctrl.set_status(JobStatus::Done, None);
+        favor_config::sound::play(favor_config::sound::event::COMPLETE);
         if !outcome.completed_pairs.is_empty() {
             let mut st = state.borrow_mut();
             match mode {
@@ -4342,6 +4343,7 @@ fn wire(ui: &FilesWindow, state: Shared) {
                 }
             }
             if !trashed_pairs.is_empty() {
+                favor_config::sound::play(favor_config::sound::event::DELETED);
                 st.undo_stack.push(UndoAction::Trash {
                     items: trashed_pairs,
                 });
@@ -4357,7 +4359,10 @@ fn wire(ui: &FilesWindow, state: Shared) {
         ui.set_confirming(false);
         let action = state.borrow_mut().confirm_action.take();
         let r: std::io::Result<()> = match action {
-            Some(ConfirmAction::EmptyTrash) => fsops::empty_trash(&state.borrow().sys),
+            Some(ConfirmAction::EmptyTrash) => {
+                favor_config::sound::play(favor_config::sound::event::TRASH_EMPTY);
+                fsops::empty_trash(&state.borrow().sys)
+            }
             Some(ConfirmAction::DeleteTrashSelected) => {
                 let st = state.borrow();
                 let doomed: Vec<fsops::Trashed> = st
@@ -4390,6 +4395,7 @@ fn wire(ui: &FilesWindow, state: Shared) {
                     }
                 }
                 if !pairs.is_empty() {
+                    favor_config::sound::play(favor_config::sound::event::DELETED);
                     st.undo_stack.push(UndoAction::Trash { items: pairs });
                 }
                 Ok(())
@@ -4875,6 +4881,7 @@ fn wire(ui: &FilesWindow, state: Shared) {
                 }
             }
             if !pairs.is_empty() {
+                favor_config::sound::play(favor_config::sound::event::DELETED);
                 st.undo_stack.push(UndoAction::Trash { items: pairs });
             }
             drop(st);

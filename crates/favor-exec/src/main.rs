@@ -65,6 +65,8 @@ enum Commands {
     },
     /// Проверяет готовность ядра Linux (ntsync, KVM, Vulkan/DRI, binfmt, casefold, runtime)
     Doctor,
+    /// Готовит слой Windows заранее и без окон (после входа в систему)
+    Prepare,
     /// Проверяет и подготавливает OTA-обновление FavorOS через GitHub Releases (vitalo233-eng/WiLi-OS)
     Update {
         /// Скачать и подготовить образ RootFS (.sqsh) к атомарной установке при перезагрузке
@@ -85,7 +87,7 @@ enum Commands {
 
 /// A path to a Windows program rather than a subcommand.
 fn is_direct_target(arg: &str) -> bool {
-    const SUBCOMMANDS: [&str; 10] = ["init", "drives", "apps", "inspect", "run", "doctor", "update", "nt-check", "gen-test-exe", "help"];
+    const SUBCOMMANDS: [&str; 11] = ["init", "drives", "apps", "inspect", "run", "doctor", "prepare", "update", "nt-check", "gen-test-exe", "help"];
     if arg.starts_with('-') || SUBCOMMANDS.contains(&arg) {
         return false;
     }
@@ -261,6 +263,7 @@ fn main() -> ExitCode {
             target,
             args,
         } => run_target(&sysroot, &target, &args, dry_run),
+        Commands::Prepare => prepare(&sysroot),
         Commands::Doctor => {
             let caps = KernelCapabilities::detect();
             let status = sysroot.status();
@@ -535,27 +538,72 @@ fn run_target(
     // started by a root process such as the Files app or the app menu.
     // SAFETY: getuid is always safe.
     let as_user = unsafe { libc::getuid() } == 0 && Path::new("/usr/bin/favor-box").exists() && session_user_exists();
-    let mut cmd = if as_user {
-        let mut c = Command::new("/usr/bin/favor-box");
-        c.arg("as-user").arg("--").arg(&runtime_bin);
+    let env = plan.env.clone();
+    let wayland = plan.wayland_active;
+    let runtime = runtime_bin.clone();
+    // Any Wine command in this program's environment, as its user (the program itself, or a
+    // component installer from the fixer).
+    let make_cmd = std::sync::Arc::new(move |argv: &[String]| -> Command {
+        let mut c = if as_user {
+            let mut c = Command::new("/usr/bin/favor-box");
+            c.arg("as-user").arg("--").arg(&runtime);
+            c
+        } else {
+            Command::new(&runtime)
+        };
+        c.args(argv);
+        for (k, v) in &env {
+            c.env(k, v);
+        }
+        if wayland {
+            c.env_remove("DISPLAY");
+        }
         c
-    } else {
-        Command::new(&runtime_bin)
-    };
-    cmd.args(&plan.argv);
-    for (k, v) in &plan.env {
-        cmd.env(k, v);
+    });
+
+    // Components the program needs that the Windows layer lacks (.NET 5+ …): offered before it
+    // starts, installed silently from Microsoft.
+    let exe = plan.resolved_linux_path.clone();
+    let app_name = exe.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let x86 = PeInfo::from_file(&exe).is_ok_and(|pe| pe.arch == favor_pe::PeArch::X86);
+    let cache = sysroot.drive_c().join("ProgramData/FavorOS/components");
+    let needed = favor_exec::fixer::missing_before_launch(&exe, &sysroot.drive_c(), x86);
+    if !needed.is_empty() {
+        favor_exec::fixer::offer(&app_name, &needed, &cache, make_cmd.clone());
     }
-    if plan.wayland_active {
-        cmd.env_remove("DISPLAY");
-    }
-    cmd.stderr(Stdio::piped());
 
     // Signal compositor cursor droplet spinner while the app initializes
     // (auto-clears in favor-dwm the instant the app window maps, or on exit).
     let _busy_guard = CursorLaunchGuard::acquire(8_000);
 
-    match cmd.output() {
+    let mut result = make_cmd(&plan.argv).stderr(Stdio::piped()).output();
+    // Missing DLLs: install the component that brings them and start again (once); without a
+    // known fix, say what is missing.
+    if let Ok(out) = &result {
+        if !out.status.success() {
+            let dlls = favor_exec::fixer::missing_dlls(&String::from_utf8_lossy(&out.stderr));
+            if !dlls.is_empty() {
+                let mut comps: Vec<favor_exec::fixer::Component> = Vec::new();
+                let mut unknown = Vec::new();
+                for d in &dlls {
+                    match favor_exec::fixer::component_for_dll(d, x86) {
+                        Some(c) if !comps.contains(&c) => comps.push(c),
+                        Some(_) => {}
+                        None => unknown.push(d.clone()),
+                    }
+                }
+                if !comps.is_empty() {
+                    if favor_exec::fixer::offer(&app_name, &comps, &cache, make_cmd.clone()) {
+                        result = make_cmd(&plan.argv).stderr(Stdio::piped()).output();
+                    }
+                } else if !unknown.is_empty() {
+                    favor_exec::fixer::tell(&app_name, &unknown);
+                }
+            }
+        }
+    }
+
+    match result {
         Ok(output) => {
             if !output.stdout.is_empty() {
                 let _ = std::io::Write::write_all(&mut std::io::stdout(), &output.stdout);
@@ -585,6 +633,38 @@ fn run_target(
             ExitCode::FAILURE
         }
     }
+}
+
+/// `favor-win prepare`: creates / updates the user's Windows prefix with no window on screen,
+/// so the first program opens at once (run by the compositor right after sign-in).
+fn prepare(sysroot: &WinSysroot) -> ExitCode {
+    if !sysroot.drive_c().exists() && sysroot.initialize().is_err() {
+        return ExitCode::FAILURE;
+    }
+    let Some(runtime) = find_runtime_binary(sysroot) else { return ExitCode::FAILURE };
+    let prefix = sysroot.ensure_wine_prefix().unwrap_or_else(|_| sysroot.wine_prefix());
+    // SAFETY: getuid is always safe.
+    let as_user = unsafe { libc::getuid() } == 0 && Path::new("/usr/bin/favor-box").exists() && session_user_exists();
+    let mut c = if as_user {
+        let mut c = Command::new("/usr/bin/favor-box");
+        c.args(["as-user", "--", "nice", "-n", "19"]).arg(&runtime);
+        c
+    } else {
+        Command::new(&runtime)
+    };
+    let ok = c
+        .args(["cmd", "/c", "exit"])
+        .env("WINEPREFIX", &prefix)
+        .env("WINEARCH", "win64")
+        .env("WINEDEBUG", "-all")
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success());
+    if ok { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
 
 /// The desktop account programs run as (`user`, see favor-box as-user).

@@ -705,6 +705,16 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             builtin_shell,
         );
         state.wm.top_panel_height = if installer_mode { 0 } else { BUILTIN_TOP_BAR_HEIGHT };
+        // No graphics acceleration (the processor draws everything): effects off, also in the
+        // installer; they return when a GPU driver is there. The saved file is picked up by the
+        // settings watcher like any other change.
+        let accelerated = favor_config::hardware_acceleration();
+        if state.wm.settings.appearance.fit_effects_to_hardware(accelerated) {
+            info!(accelerated, "Effects matched to the graphics hardware");
+            if let Err(err) = state.wm.save_settings() {
+                warn!(%err, "Failed to save effects settings");
+            }
+        }
         let system_dir = state.wm.config_root().join("system");
         register_config_inotify_watcher(&handle, system_dir);
         state.init_remote_desktop();
@@ -1040,8 +1050,8 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         // Windows programs: create / update the user's Wine prefix now, quietly and at low
         // priority, so the first .exe opens at once with no setup windows in front of it.
         if std::path::Path::new("/opt/favoros/runtime/bin/wine").exists() {
-            let _ = std::process::Command::new("favor-box")
-                .args(["as-user", "--", "nice", "-n", "19", "/opt/favoros/runtime/bin/wine", "cmd", "/c", "exit"])
+            let _ = std::process::Command::new("/usr/bin/favor-win")
+                .arg("prepare")
                 .env_remove("DISPLAY")
                 .env_remove("WAYLAND_DISPLAY")
                 .stdin(std::process::Stdio::null())
@@ -2330,11 +2340,15 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
     /// Starts full-screen recording if idle, or stops the active recording.
     pub fn toggle_screen_recording(&mut self) {
+        use favor_config::sound::{event, play};
         if self.recording.is_active() {
+            play(event::RECORDING_STOP);
             let _ = self.stop_screen_recording();
         } else if let Err(err) = self.start_screen_recording_full() {
             warn!(%err, "Failed to start screen recording");
             self.push_recording_error_notification(&err);
+        } else {
+            play(event::RECORDING_START);
         }
     }
 

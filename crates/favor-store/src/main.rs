@@ -314,6 +314,7 @@ fn run_transaction(ui: &StoreWindow, id: String, kind: &'static str) {
                             ui.set_busy_text(what.into());
                         }
                         packages::Event::Done => {
+                            favor_config::sound::play(favor_config::sound::event::COMPLETE);
                             ui.set_busy_id("".into());
                             reload_installed(&ui);
                             start_next(&ui);
@@ -341,6 +342,7 @@ fn run_transaction(ui: &StoreWindow, id: String, kind: &'static str) {
                         ui.set_busy_text(format!("{step}/{steps} · {what}").into());
                     }
                     flatpak::Progress::Done => {
+                        favor_config::sound::play(favor_config::sound::event::COMPLETE);
                         ui.set_busy_id("".into());
                         reload_installed(&ui);
                         start_next(&ui);

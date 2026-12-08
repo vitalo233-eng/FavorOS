@@ -19,6 +19,8 @@ favor-volumed.workspace = true
 favor-config.workspace = true
 favor-nt.workspace = true
 libc.workspace = true
+serde_json = "1"
+slint = { workspace = true, features = ["renderer-software"] }
 
 [dev-dependencies]
 tempfile.workspace = true

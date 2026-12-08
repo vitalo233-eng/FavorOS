@@ -63,6 +63,24 @@ pub fn write_sys_power_mem() -> io::Result<()> {
     fs::write("/sys/power/state", b"mem")
 }
 
+/// Hibernation is ready: the kernel supports it and favor-init pointed it at the swap file.
+pub fn hibernation_available() -> bool {
+    let states = fs::read_to_string("/sys/power/state").unwrap_or_default();
+    let resume = fs::read_to_string("/sys/power/resume").unwrap_or_default();
+    states.split_whitespace().any(|s| s == "disk") && !resume.trim().is_empty() && resume.trim() != "0:0"
+}
+
+/// Hibernates (memory image to the swap file, power off); falls back to suspend-to-RAM.
+pub fn hibernate_or_suspend() -> io::Result<()> {
+    if hibernation_available() {
+        let _ = fs::write("/sys/power/disk", b"shutdown");
+        if fs::write("/sys/power/state", b"disk").is_ok() {
+            return Ok(());
+        }
+    }
+    write_sys_power_mem()
+}
+
 /// Embedded Slint `PowerMenuWindow` layer supporting GPU (FemtoVG) and software rendering.
 pub struct PowerMenuLayer {
     component: PowerMenuWindow,

@@ -1732,6 +1732,20 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
 impl FavorState<UdevData> {
     pub fn process_input_event<B: InputBackend>(&mut self, dh: &DisplayHandle, event: InputEvent<B>) {
+        // Device sounds for keyboards / mice / tablets plugged in or out later (the start-up
+        // enumeration stays silent).
+        {
+            static FIRST: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+            let first = *FIRST.get_or_init(std::time::Instant::now);
+            if first.elapsed() > std::time::Duration::from_secs(15) {
+                use favor_config::sound::{event as ev, play};
+                match &event {
+                    InputEvent::DeviceAdded { .. } => play(ev::DEVICE_ADDED),
+                    InputEvent::DeviceRemoved { .. } => play(ev::DEVICE_REMOVED),
+                    _ => {}
+                }
+            }
+        }
         if !matches!(
             event,
             InputEvent::DeviceAdded { .. } | InputEvent::DeviceRemoved { .. }
@@ -1882,6 +1896,12 @@ impl FavorState<UdevData> {
                 tablet_seat.remove_tablet(&TabletDescriptor::from(&device));
                 if tablet_seat.count_tablets() == 0 {
                     tablet_seat.clear_tools();
+                }
+            }
+            InputEvent::SwitchToggle { event } => {
+                use smithay::backend::input::{Switch, SwitchState, SwitchToggleEvent};
+                if event.switch() == Some(Switch::Lid) && event.state() == SwitchState::On {
+                    self.on_lid_closed();
                 }
             }
             _ => {}

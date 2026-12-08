@@ -58,13 +58,7 @@ pub fn prefer_software_renderer() {
 
 /// True when a render node is driven by a hardware GPU driver.
 pub fn has_hardware_gpu() -> bool {
-    const HW: [&str; 14] =
-        ["amdgpu", "radeon", "i915", "xe", "nouveau", "nvidia", "msm", "panfrost", "panthor", "lima", "v3d", "etnaviv", "asahi", "powervr"];
-    let Ok(rd) = std::fs::read_dir("/sys/class/drm") else { return false };
-    rd.flatten()
-        .filter(|e| e.file_name().to_string_lossy().starts_with("renderD"))
-        .filter_map(|e| std::fs::read_link(e.path().join("device/driver")).ok())
-        .any(|drv| drv.file_name().is_some_and(|n| HW.contains(&n.to_string_lossy().as_ref())))
+    favor_config::hardware_acceleration()
 }
 
 /// Call right after creating the first window component (Slint's context exists only then)

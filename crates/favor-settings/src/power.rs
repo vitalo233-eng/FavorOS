@@ -34,6 +34,9 @@ pub fn load_config(ui: &SettingsWindow, s: &Settings) {
     ui.set_screen_off(nearest_index(&SCREEN_BLANK_MIN, s.session.screen_off_min));
     ui.set_suspend_battery(nearest_index(&SUSPEND_BAT_MIN, s.power.suspend_battery_min));
     ui.set_suspend_ac(nearest_index(&SUSPEND_AC_MIN, s.power.suspend_ac_min));
+    let lid = |a| favor_config::LidAction::ALL.iter().position(|x| *x == a).unwrap_or(0) as i32;
+    ui.set_lid_battery(lid(s.power.lid_battery));
+    ui.set_lid_ac(lid(s.power.lid_ac));
     ui.set_power_mode(match s.power.profile {
         PowerProfile::PowerSaver => 0,
         PowerProfile::Balanced => 1,
@@ -48,6 +51,9 @@ pub fn store_config(ui: &SettingsWindow, s: &mut Settings) {
         SUSPEND_BAT_MIN[ui.get_suspend_battery().clamp(0, SUSPEND_BAT_MIN.len() as i32 - 1) as usize];
     s.power.suspend_ac_min =
         SUSPEND_AC_MIN[ui.get_suspend_ac().clamp(0, SUSPEND_AC_MIN.len() as i32 - 1) as usize];
+    let all = favor_config::LidAction::ALL;
+    s.power.lid_battery = all[ui.get_lid_battery().clamp(0, all.len() as i32 - 1) as usize];
+    s.power.lid_ac = all[ui.get_lid_ac().clamp(0, all.len() as i32 - 1) as usize];
     s.power.profile = match ui.get_power_mode() {
         0 => PowerProfile::PowerSaver,
         2 => PowerProfile::Performance,

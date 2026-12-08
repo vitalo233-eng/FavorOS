@@ -21,14 +21,29 @@ def t_axis(dur):
 
 
 def note(freq, dur, decay=3.0, bright=0.35, attack=0.004):
-    """A glassy mallet tone: sine + softly decaying inharmonic partials, smooth attack."""
+    """A soft, warm mallet tone (felt marimba / muted key): a sine with a quiet octave and a
+    touch of fifth that fade faster, a rounded attack and no metallic partials — calm, not a
+    ringing bell. `bright` scales the overtones."""
     t = t_axis(dur)
-    env = (1 - np.exp(-t / attack)) * np.exp(-t * decay)
+    att = max(attack, 0.006)
+    env = (1 - np.exp(-t / att)) * np.exp(-t * decay)
     s = np.sin(2 * np.pi * freq * t)
-    # Glass/marimba partials (decay faster than the fundamental).
-    for ratio, amp, dk in ((2.0, 0.30, 2.2), (3.01, 0.12 * bright / 0.35, 3.5), (4.17, 0.06 * bright / 0.35, 5.0)):
-        s += amp * np.sin(2 * np.pi * freq * ratio * t + ratio) * np.exp(-t * decay * dk)
+    s += 0.22 * bright / 0.35 * np.sin(2 * np.pi * freq * 2 * t) * np.exp(-t * decay * 2.5)
+    s += 0.06 * bright / 0.35 * np.sin(2 * np.pi * freq * 3 * t) * np.exp(-t * decay * 4.0)
+    # A soft wooden «knock» in the first milliseconds gives the note its start without a click.
+    s += 0.10 * np.sin(2 * np.pi * freq * 0.5 * t) * np.exp(-t * 60.0)
     return s * env
+
+
+def lowpass(x, cutoff=3200.0):
+    """Gentle one-pole low-pass: takes the edge off the highs."""
+    a = np.exp(-2 * np.pi * cutoff / RATE)
+    y = np.zeros_like(x)
+    acc = 0.0
+    for i in range(len(x)):
+        acc = (1 - a) * x[i] + a * acc
+        y[i] = acc
+    return y
 
 
 def place(buf, sig, at):
@@ -37,7 +52,7 @@ def place(buf, sig, at):
     buf[i:end] += sig[: end - i]
 
 
-def reverb(x, wet=0.18, room=0.32):
+def reverb(x, wet=0.10, room=0.25):
     """Small, soft room: a few damped feedback combs + allpass (Schroeder)."""
     out = np.zeros_like(x)
     for d_ms, g in ((29.7, 0.70), (37.1, 0.68), (41.1, 0.66), (43.7, 0.64)):
@@ -63,6 +78,7 @@ def reverb(x, wet=0.18, room=0.32):
 
 def finish(name, mono, level=0.32, width=0.0018, tail=0.25):
     mono = np.concatenate([mono, np.zeros(int(tail * RATE))])
+    mono = lowpass(mono)
     mono = reverb(mono)
     # Gentle fade at the very end, normalize to a quiet peak.
     fade = int(0.03 * RATE)
@@ -119,37 +135,51 @@ def main():
     with open(os.path.join(OUT, "index.theme"), "w") as f:
         f.write("[Sound Theme]\nName=FavorOS\nComment=FavorOS system sounds\nInherits=freedesktop\nDirectories=stereo\n\n[stereo]\nOutputProfile=stereo\n")
 
-    # Session start: a soft rising arpeggio that settles on an open chord.
-    finish("desktop-login", seq([(0.00, C5, 0.8), (0.11, G5, 0.7), (0.22, E6, 0.55), (0.34, C6, 0.6)], 1.5, decay=2.2), level=0.30, tail=0.4)
-    # Lock: two notes falling; unlock: the same rising (short, airy).
-    finish("desktop-screen-lock", seq([(0.0, G5, 0.9), (0.09, C5, 0.8)], 0.55, decay=5.0), level=0.26)
-    finish("desktop-screen-unlock", seq([(0.0, C5, 0.8), (0.08, G5, 0.9)], 0.55, decay=5.0), level=0.26)
-    # Notification: a light double glass tap.
-    finish("message-new-instant", seq([(0.0, E6, 0.8), (0.085, B5 * 2, 0.55)], 0.6, decay=5.5, bright=0.5), level=0.24)
-    finish("dialog-information", seq([(0.0, A5, 0.8), (0.09, E6, 0.6)], 0.6, decay=5.0), level=0.24)
-    # Warning / error: lower and rounder, never harsh.
-    finish("dialog-warning", seq([(0.0, A4, 0.9), (0.12, C5, 0.75)], 0.7, decay=4.0, bright=0.2), level=0.28)
-    finish("dialog-error", seq([(0.0, E5, 0.85), (0.11, C5, 0.9)], 0.7, decay=4.0, bright=0.2), level=0.28)
-    finish("bell", seq([(0.0, G5, 1.0)], 0.6, decay=5.0), level=0.24)
-    # Volume step: a tiny soft tick.
-    finish("audio-volume-change", seq([(0.0, A5 * 2, 1.0)], 0.09, decay=40.0, bright=0.1), level=0.20, tail=0.05)
-    # Screenshot: a soft shutter (short filtered noise) with a little glint.
-    shutter = noise_swoosh(0.07, 5000, 1500, 0.9)
-    buf = np.zeros(int(0.35 * RATE))
-    place(buf, shutter, 0.0)
-    place(buf, 0.35 * note(E6 * 1.5, 0.3, decay=12.0), 0.05)
-    finish("screen-capture", buf, level=0.24, tail=0.1)
-    # Devices and power: quick two-note blips up (in) / down (out).
-    finish("device-added", seq([(0.0, E5, 0.8), (0.06, B5, 0.8)], 0.4, decay=7.0), level=0.24)
-    finish("device-removed", seq([(0.0, B5, 0.8), (0.06, E5, 0.8)], 0.4, decay=7.0), level=0.24)
-    finish("power-plug", seq([(0.0, C5, 0.8), (0.06, E5, 0.7), (0.12, G5, 0.7)], 0.5, decay=6.0), level=0.24)
-    finish("power-unplug", seq([(0.0, G5, 0.7), (0.06, E5, 0.7), (0.12, C5, 0.8)], 0.5, decay=6.0), level=0.24)
-    finish("battery-low", seq([(0.0, E5, 0.8), (0.16, E5, 0.6)], 0.7, decay=4.5, bright=0.2), level=0.26)
-    # Done (downloads, installs): three light ascending notes.
-    finish("complete", seq([(0.0, C6, 0.7), (0.07, E6, 0.65), (0.14, G6, 0.6)], 0.6, decay=6.0, bright=0.45), level=0.22)
-    # Empty trash: a soft paper swoosh.
-    finish("trash-empty", noise_swoosh(0.45, 600, 3200, 1.0), level=0.20, tail=0.1)
+    # Notes a little lower than before (E4 … E6), short and rounded.
+    C4, D4, G4, B4, D5, Fs5 = 261.63, 293.66, 392.0, 493.88, 587.33, 739.99
 
+    # Session: start (rising, settles on an open chord), sign-out and shut-down (falling).
+    finish("desktop-login", seq([(0.00, G4, 0.7), (0.12, D5, 0.6), (0.24, G5, 0.55), (0.38, B5, 0.45)], 1.4, decay=3.0), level=0.26, tail=0.3)
+    finish("desktop-logout", seq([(0.00, G5, 0.55), (0.12, D5, 0.6), (0.24, G4, 0.7)], 1.0, decay=3.6), level=0.24, tail=0.25)
+    finish("system-shutdown", seq([(0.00, D5, 0.55), (0.14, A4, 0.6), (0.28, D4, 0.75)], 1.2, decay=3.0), level=0.24, tail=0.3)
+    # Lock / unlock: two soft notes, falling / rising.
+    finish("desktop-screen-lock", seq([(0.0, G5, 0.7), (0.08, C5, 0.75)], 0.45, decay=7.0), level=0.22)
+    finish("desktop-screen-unlock", seq([(0.0, C5, 0.7), (0.07, G5, 0.65)], 0.45, decay=7.0), level=0.22)
+    # Notification and its relatives (Windows «Notification», «Asterisk», «Question»).
+    finish("message-new-instant", seq([(0.0, A5, 0.65), (0.09, E5, 0.6)], 0.55, decay=6.5, bright=0.25), level=0.22)
+    finish("message", seq([(0.0, E5, 0.6), (0.08, A5, 0.55)], 0.5, decay=7.0, bright=0.25), level=0.2)
+    finish("dialog-information", seq([(0.0, E5, 0.7)], 0.5, decay=6.0, bright=0.25), level=0.22)
+    finish("dialog-question", seq([(0.0, D5, 0.65), (0.10, Fs5, 0.6)], 0.55, decay=6.0, bright=0.25), level=0.22)
+    # Warning / error: lower and rounder, never harsh (Windows «Exclamation», «Critical Stop»).
+    finish("dialog-warning", seq([(0.0, A4, 0.8), (0.12, C5, 0.65)], 0.6, decay=5.0, bright=0.15), level=0.24)
+    finish("dialog-error", seq([(0.0, E4, 0.8), (0.10, C4, 0.85)], 0.65, decay=4.5, bright=0.15), level=0.26)
+    finish("bell", seq([(0.0, G4, 0.85)], 0.4, decay=8.0, bright=0.2), level=0.2)
+    # Volume step: a tiny soft tick.
+    finish("audio-volume-change", seq([(0.0, A5, 1.0)], 0.07, decay=55.0, bright=0.05), level=0.16, tail=0.04)
+    # Screenshot: a soft shutter; recording start / stop: a short up / down pair.
+    shutter = noise_swoosh(0.06, 3800, 1200, 0.8)
+    buf = np.zeros(int(0.3 * RATE))
+    place(buf, shutter, 0.0)
+    place(buf, 0.3 * note(E5, 0.25, decay=14.0, bright=0.1), 0.045)
+    finish("screen-capture", buf, level=0.2, tail=0.08)
+    finish("screen-recording-start", seq([(0.0, C5, 0.6), (0.07, E5, 0.6)], 0.35, decay=9.0, bright=0.15), level=0.2)
+    finish("screen-recording-stop", seq([(0.0, E5, 0.6), (0.07, C5, 0.6)], 0.35, decay=9.0, bright=0.15), level=0.2)
+    # Devices and power (Windows «Device Connect / Disconnect», macOS power chime).
+    finish("device-added", seq([(0.0, D5, 0.65), (0.06, A5, 0.6)], 0.35, decay=9.0, bright=0.2), level=0.2)
+    finish("device-removed", seq([(0.0, A5, 0.6), (0.06, D5, 0.65)], 0.35, decay=9.0, bright=0.2), level=0.2)
+    finish("power-plug", seq([(0.0, C5, 0.6), (0.06, E5, 0.55), (0.12, G5, 0.55)], 0.45, decay=8.0, bright=0.2), level=0.2)
+    finish("power-unplug", seq([(0.0, G5, 0.55), (0.06, E5, 0.55), (0.12, C5, 0.6)], 0.45, decay=8.0, bright=0.2), level=0.2)
+    finish("battery-low", seq([(0.0, E5, 0.65), (0.18, E5, 0.5)], 0.6, decay=6.0, bright=0.15), level=0.22)
+    finish("battery-caution", seq([(0.0, E5, 0.7), (0.16, C5, 0.7), (0.32, A4, 0.75)], 0.85, decay=5.0, bright=0.15), level=0.24)
+    # Network connected / lost.
+    finish("network-connectivity-established", seq([(0.0, G4, 0.55), (0.08, D5, 0.55)], 0.4, decay=8.0, bright=0.15), level=0.18)
+    finish("network-connectivity-lost", seq([(0.0, D5, 0.55), (0.08, G4, 0.55)], 0.4, decay=8.0, bright=0.15), level=0.18)
+    # Done (downloads, installs, printing) and the theme switch.
+    finish("complete", seq([(0.0, C5, 0.6), (0.07, E5, 0.55), (0.14, G5, 0.5)], 0.55, decay=7.0, bright=0.25), level=0.2)
+    finish("theme-change", seq([(0.0, E5, 0.5), (0.05, B5, 0.4)], 0.6, decay=5.0, bright=0.2), level=0.16)
+    # Files: moved to the trash (a short paper flick) and emptied (a longer swoosh).
+    finish("trash-empty", noise_swoosh(0.4, 500, 2400, 1.0), level=0.17, tail=0.08)
+    finish("item-deleted", noise_swoosh(0.16, 900, 2600, 1.0), level=0.14, tail=0.05)
 
 if __name__ == "__main__":
     main()

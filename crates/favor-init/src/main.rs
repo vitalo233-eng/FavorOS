@@ -477,6 +477,8 @@ fn is_valid_squashfs_image(path: &str) -> bool {
 /// `/system/favor-rootfs.sqsh` + OverlayFS, records the installed volume path for Stage 2,
 /// and `switch_root`s cleanly into `/sbin/favor-init`.
 fn try_switch_root_installed(dev: &str) -> bool {
+    // A hibernated system comes back here, before drive C: is mounted for writing.
+    try_resume_from_hibernation(dev);
     let _ = fs::create_dir_all("/mnt/installed");
     let _ = fs::create_dir_all("/mnt/ro");
     let _ = fs::create_dir_all("/mnt/rw");
@@ -1182,6 +1184,91 @@ fn write_swap_header(dev: &Path, size: u64) -> std::io::Result<()> {
     f.sync_all()
 }
 
+/// File with where the hibernation image goes: "major:minor offset" (device of drive C: and the
+/// swap file's first page on it), written by stage 2.
+const RESUME_FILE: &str = "system/hibernate-resume";
+
+/// Stage 1: if a hibernation image is waiting in the swap file, resume from it. Drive C: is
+/// read with `ro,noload` (no journal replay — the hibernated system still has it mounted), then
+/// unmounted; writing `/sys/power/resume` makes the kernel load the image and never return here.
+fn try_resume_from_hibernation(dev: &str) {
+    let probe = "/mnt/resume-probe";
+    if !mount_fs(dev, probe, "ext4", MS_RDONLY, Some("noload")) {
+        return;
+    }
+    let info = fs::read_to_string(Path::new(probe).join(RESUME_FILE)).unwrap_or_default();
+    unsafe {
+        let c = CString::new(probe).unwrap_or_default();
+        libc::umount2(c.as_ptr(), 0);
+    }
+    let mut it = info.split_whitespace();
+    let (Some(devno), Some(offset)) = (it.next(), it.next()) else { return };
+    if devno.split(':').count() != 2 || offset.parse::<u64>().is_err() {
+        return;
+    }
+    println!("[favor-init] Stage 1: проверка образа гибернации ({devno}, смещение {offset})");
+    let _ = fs::write("/sys/power/resume_offset", offset);
+    let _ = fs::write("/sys/power/resume", devno);
+    // Still here: there was no image (a normal boot).
+}
+
+/// Stage 2: points the kernel at the swap file for hibernation and records the place for
+/// stage 1 (see [`try_resume_from_hibernation`]).
+fn prepare_hibernation(favor_root: &Path, swapfile: &Path, size: u64) {
+    use std::os::unix::fs::MetadataExt;
+    let Ok(meta) = fs::metadata(swapfile) else { return };
+    let devno = format!("{}:{}", libc::major(meta.dev()), libc::minor(meta.dev()));
+    let Some(phys) = first_physical_offset(swapfile) else { return };
+    let page = 4096u64;
+    let offset = phys / page;
+    let _ = fs::write("/sys/power/resume_offset", offset.to_string());
+    let _ = fs::write("/sys/power/resume", &devno);
+    // The image has to fit the swap file (compressed, it usually is much smaller).
+    let _ = fs::write("/sys/power/image_size", (size * 9 / 10).to_string());
+    let _ = fs::write(favor_root.join(RESUME_FILE), format!("{devno} {offset}\n"));
+    println!("[favor-init] гибернация: файл подкачки {devno}, смещение {offset}");
+}
+
+/// Physical byte offset (on its block device) of a file's first extent, via FIEMAP.
+fn first_physical_offset(path: &Path) -> Option<u64> {
+    #[repr(C)]
+    struct Fiemap {
+        start: u64,
+        length: u64,
+        flags: u32,
+        mapped: u32,
+        count: u32,
+        reserved: u32,
+        // One fiemap_extent.
+        logical: u64,
+        physical: u64,
+        ext_len: u64,
+        res64: [u64; 2],
+        ext_flags: u32,
+        res32: [u32; 3],
+    }
+    const FS_IOC_FIEMAP: libc::c_ulong = 0xC020_660B;
+    const FIEMAP_FLAG_SYNC: u32 = 1;
+    let f = fs::File::open(path).ok()?;
+    let mut m = Fiemap {
+        start: 0,
+        length: u64::MAX,
+        flags: FIEMAP_FLAG_SYNC,
+        mapped: 0,
+        count: 1,
+        reserved: 0,
+        logical: 0,
+        physical: 0,
+        ext_len: 0,
+        res64: [0; 2],
+        ext_flags: 0,
+        res32: [0; 3],
+    };
+    // SAFETY: FIEMAP with room for exactly one extent, as requested in `count`.
+    let rc = unsafe { libc::ioctl(f.as_raw_fd(), FS_IOC_FIEMAP, &mut m as *mut Fiemap) };
+    (rc == 0 && m.mapped >= 1 && m.physical > 0).then_some(m.physical)
+}
+
 fn swap_on(path: &Path, priority: i32) -> bool {
     const SWAP_FLAG_PREFER: libc::c_int = 0x8000;
     let Ok(c) = CString::new(path.to_string_lossy().as_bytes()) else { return false };
@@ -1228,6 +1315,7 @@ fn setup_swap(favor_root: &Path, live: bool) {
             };
             if ready && write_swap_header(&file, want).is_ok() && swap_on(&file, 10) {
                 println!("[favor-init] файл подкачки: {} МБ на диске C:, приоритет 10", want >> 20);
+                prepare_hibernation(&root, &file, want);
             } else {
                 let _ = fs::remove_file(&file);
                 println!("[favor-init] файл подкачки на диске не включён");
