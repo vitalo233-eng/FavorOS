@@ -2603,23 +2603,13 @@ fn decode_image_file(
         });
     }
 
-    let mut rgba = vec![0u8; (target_w as usize) * (target_h as usize) * 4];
-    let src_rect: Rectangle<f64, BufferCoord> =
-        Rectangle::from_size(Size::from((orig_w as f64, orig_h as f64)));
-    let dst_rect: Rectangle<i32, Physical> =
-        Rectangle::from_size(Size::from((target_w as i32, target_h as i32)));
-    blit_dynamic_image_to_rgba(
-        &img,
-        src_rect,
-        &mut rgba,
-        target_w as usize,
-        target_h as usize,
-        dst_rect,
-    );
+    // A real resampling filter (every source pixel contributes): bilinear sampling skipped
+    // pixels when shrinking a 4K picture to the screen, which made it jagged and grainy.
+    let rgba = image::imageops::resize(&img.into_rgba8(), target_w, target_h, image::imageops::FilterType::CatmullRom);
     Ok(DecodedWallpaperImage {
         width: target_w,
         height: target_h,
-        rgba,
+        rgba: rgba.into_raw(),
     })
 }
 
