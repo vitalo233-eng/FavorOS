@@ -827,6 +827,11 @@ done
 mkdir -p "${ROOTFS_DIR}/usr/sbin" "${ROOTFS_DIR}/usr/lib/systemd/system" "${ROOTFS_DIR}/etc/systemd/system"
 ln -sf ../bin/favor-svc "${ROOTFS_DIR}/usr/sbin/service"
 ln -sf ../bin/favor-svc "${ROOTFS_DIR}/usr/sbin/shutdown"
+# reboot / poweroff / halt (BusyBox used to provide them): favor-svc signals PID 1 by its name.
+for cmd in reboot poweroff halt; do
+    ln -sf ../bin/favor-svc "${ROOTFS_DIR}/usr/sbin/${cmd}"
+    ln -sf ../usr/bin/favor-svc "${ROOTFS_DIR}/bin/${cmd}"
+done
 # Distro containers: package managers of Ubuntu/Debian, Fedora and Arch (+AUR) on the host.
 for cmd in apt apt-get apt-cache dpkg dnf yum rpm pacman yay paru; do
     ln -sf favor-box "${ROOTFS_DIR}/usr/bin/${cmd}"

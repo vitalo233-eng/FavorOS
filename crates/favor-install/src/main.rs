@@ -529,7 +529,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     ui.on_reboot(move || {
         if !demo {
-            let _ = std::process::Command::new("/bin/reboot").spawn();
+            // favor-init (PID 1) restarts the machine on SIGTERM after syncing and unmounting.
+            // SAFETY: kill(2) with a constant pid and signal.
+            unsafe { libc::kill(1, libc::SIGTERM) };
         }
     });
 
