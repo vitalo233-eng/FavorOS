@@ -2467,6 +2467,8 @@ impl FavorState<UdevData> {
     }
 
     fn render_surface(&mut self, node: DrmNode, crtc: crtc::Handle, frame_target: Time<Monotonic>) {
+        // Read before backend data is borrowed: the lock screen hides the theme reveal.
+        let locked_now = self.is_session_locked();
         profiling::scope!("render_surface", &format!("{crtc:?}"));
 
         if let Some(surface) = self
@@ -2792,7 +2794,12 @@ impl FavorState<UdevData> {
                                     .builtin_shell
                                     .prepare_render(&params, &mut renderer);
                             }
-                            let theme_reveal = build_theme_reveal_element(
+                            // The reveal shows a snapshot of the previous frame (maybe the
+                            // desktop with windows): never draw it over the lock screen.
+                            let theme_reveal = if locked_now {
+                                None
+                            } else {
+                                build_theme_reveal_element(
                                 &self.theme_transition,
                                 &output_name,
                                 output_phys_size,
@@ -2801,7 +2808,8 @@ impl FavorState<UdevData> {
                                 self.wm.settings.appearance.accent,
                                 &mut renderer,
                                 &mut self.shader_cache,
-                            );
+                            )
+                            };
                             render_drm_surface(
                                 drm_output,
                                 disable_direct_scanout,

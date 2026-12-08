@@ -252,7 +252,7 @@ pub fn on_layer_surface_commit<BackendData: Backend + 'static>(
     }
     drop(map);
 
-    if !state.session_lock.is_locked() {
+    if !state.is_session_locked() {
         if let Some(layer) = layer_handle {
             let cached = with_states(layer.wl_surface(), |states| {
                 *states.cached_state.get::<LayerSurfaceCachedState>().current()
@@ -364,7 +364,7 @@ impl<BackendData: Backend + 'static> WlrLayerShellHandler for FavorState<Backend
                 .and_then(|f| f.wl_surface().map(|s| s.into_owned()))
                 .is_some_and(|s| s == destroyed_wl);
 
-            if had_focus && !self.session_lock.is_locked() {
+            if had_focus && !self.is_session_locked() {
                 if let Some(next_layer) = exclusive_keyboard_layer(self) {
                     if let Some(keyboard) = self.seat.get_keyboard() {
                         self.wm_set_active_id(None);

@@ -372,6 +372,11 @@ impl<BackendData: Backend + 'static> XdgShellHandler for FavorState<BackendData>
         let Some(seat) = Seat::<FavorState<BackendData>>::from_resource(&seat) else {
             return;
         };
+        if self.is_session_locked() {
+            // Menus of hidden windows must not capture input from the lock screen.
+            surface.send_popup_done();
+            return;
+        }
         let kind = PopupKind::Xdg(surface);
         if let Some(root) = find_popup_root_surface(&kind).ok().and_then(|root| {
             self.window_for_surface(&root)

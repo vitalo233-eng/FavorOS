@@ -226,7 +226,7 @@ impl<BackendData: Backend + 'static> Dispatch<XdgActivationV1, ()> for FavorStat
                     return;
                 };
 
-                if authorized && !state.session_lock.is_locked() {
+                if authorized && !state.is_session_locked() {
                     debug!(window_id = win_id, "Activating window via valid xdg-activation token");
                     let _ = state.wm_focus_window(win_id);
                 } else {

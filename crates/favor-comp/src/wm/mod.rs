@@ -1272,7 +1272,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 self.wm_ensure_modal_stacking(id);
             }
             // Keep keyboard focus and Activated state intact for newly placed active windows.
-            if self.wm.active_window_id == Some(id) && !self.session_lock.is_locked() {
+            if self.wm.active_window_id == Some(id) && !self.is_session_locked() {
                 self.wm_set_active_id(Some(id));
                 if let Some(keyboard) = self.seat.get_keyboard() {
                     if !keyboard.is_grabbed() {
@@ -1720,6 +1720,11 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
         self.wm.raise_in_stack(target_id);
         self.sync_space_stack_order();
+        if self.is_session_locked() {
+            // It comes up front after unlocking; nothing may take input from the lock screen.
+            self.mark_dirty();
+            return Ok(());
+        }
         self.wm_set_active_id(Some(target_id));
 
         if let Some(keyboard) = self.seat.get_keyboard() {
@@ -1734,6 +1739,10 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
     /// Focus the topmost non-minimized window on the active workspace, or clear focus if empty.
     pub fn wm_focus_top_on_active_workspace(&mut self) {
+        // The lock screen keeps the keyboard; focus is restored on unlock.
+        if self.is_session_locked() {
+            return;
+        }
         let active_ws = self.wm.workspaces.active();
         if let Some(top_id) = self.wm.top_window_on_workspace(active_ws) {
             let _ = self.wm_focus_window(top_id);

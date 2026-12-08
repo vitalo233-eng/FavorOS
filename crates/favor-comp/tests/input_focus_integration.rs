@@ -1584,3 +1584,76 @@ fn alt_tab_switches_windows_across_workspaces_in_mru_order_and_supports_click() 
     assert_eq!(state.wm.workspaces.active(), 1);
     assert_eq!(state.wm.active_window_id, Some(w1));
 }
+
+/// Nothing of the desktop shows through or takes input while the built-in lock screen is up: a
+/// window that opens (an error dialog, a program started by a timer) is not drawn, does not get
+/// the keyboard, and activating it does not move the focus. After unlocking it works normally.
+#[test]
+fn windows_stay_hidden_and_inputless_under_the_lock_screen() {
+    let (mut event_loop, mut state, output) = setup_headless_compositor();
+    state
+        .enable_headless_shell(OUTPUT_W as u32, 1.0)
+        .expect("enable headless built-in shell");
+    state.lock_builtin_session();
+    assert!(state.is_session_locked());
+
+    let mut client = TestClient::connect(&mut event_loop, &mut state);
+    client.create_toplevel_initial_commit(&mut event_loop, &mut state);
+    client.commit_buffer(500, 400, &mut event_loop, &mut state);
+    assert_eq!(state.wm.windows.len(), 1);
+    let id = state.wm.windows[0].id;
+
+    let lock_focus = |state: &FavorState<HeadlessBackend>| {
+        matches!(
+            state.seat.get_keyboard().and_then(|kb| kb.current_focus()),
+            Some(favor_comp::focus::KeyboardFocusTarget::ShellLayer(
+                favor_comp::builtin_shell::ShellLayerId::LockScreen
+            ))
+        )
+    };
+    assert!(lock_focus(&state), "a window mapped under the lock screen must not take the keyboard");
+    assert!(client.events.keyboard_enters.is_empty(), "the client must not get wl_keyboard.enter");
+
+    // Activation (xdg-activation, dock, IPC) only raises it.
+    let _ = state.wm_focus_window(id);
+    assert!(lock_focus(&state), "activating a window must not move focus off the lock screen");
+
+    // Not a single window surface in the frame.
+    let mut pixman = PixmanRenderer::new().expect("create PixmanRenderer");
+    let (elements, _) = output_elements(
+        &output,
+        &state.space,
+        &state.wm,
+        &state.session_lock,
+        &state.builtin_shell,
+        None,
+        std::iter::empty(),
+        &mut state.background,
+        &mut state.shader_cache,
+        &mut pixman,
+        false,
+    );
+    assert!(
+        !elements.iter().any(|e| matches!(
+            e,
+            OutputRenderElements::Window(_)
+                | OutputRenderElements::RoundedSurface(_)
+                | OutputRenderElements::Preview(_)
+                | OutputRenderElements::Snapshot(_)
+                | OutputRenderElements::ThemeReveal(_)
+        )),
+        "nothing of a window may be rendered over the lock screen"
+    );
+
+    // Unlocked: the window is back and can be focused.
+    state.unlock_builtin_session();
+    assert!(!state.is_session_locked());
+    let _ = state.wm_focus_window(id);
+    let focused = state
+        .seat
+        .get_keyboard()
+        .and_then(|kb| kb.current_focus())
+        .and_then(|f| f.wl_surface().map(|s| s.into_owned()));
+    let window_surface = state.wm.window_by_id(id).and_then(|w| w.window.wl_surface().map(|s| s.into_owned()));
+    assert_eq!(focused, window_surface, "after unlocking the window takes the keyboard again");
+}
