@@ -14,6 +14,7 @@ pub mod control;
 pub mod desktop;
 pub mod dock;
 pub mod dock_preview;
+pub mod file_search;
 pub mod gl_layer;
 pub mod lock;
 pub mod notify;

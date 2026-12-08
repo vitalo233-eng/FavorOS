@@ -5044,6 +5044,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(i) = args.iter().position(|a| a == "--screenshots") {
         return shots::render_all(Path::new(args.get(i + 1).map(String::as_str).unwrap_or(".")));
     }
+    // `wili-files --open <file>`: open with the default app (overview file search, scripts).
+    if args.get(1).map(String::as_str) == Some("--open") {
+        if let Some(p) = args.get(2).map(PathBuf::from) {
+            let lang = wili_config::Settings::load(&wili_config::winos_root()).locale.language;
+            let kind = fsops::kind_of(&p, p.is_dir());
+            if let Some(app) = apps::default_app_for_file(&apps::default_desktop_dirs(), &apps::default_mimeapps_path(), &p, kind, &lang) {
+                if apps::launch_with_app(&app, &p).is_ok() {
+                    return Ok(());
+                }
+            }
+            // No default app: show the file selected in Files.
+            let _ = std::process::Command::new(std::env::current_exe()?).arg("--select").arg(&p).spawn();
+        }
+        return Ok(());
+    }
     let root = wili_config::winos_root();
     let settings = wili_config::Settings::load(&root);
     let ui = FilesWindow::new()?;

@@ -8,11 +8,11 @@ import { DockPreview, DockPreviewItem } from "dock_preview.slint";
 import { Greeting, DesktopGreeting, DesktopIcons, DesktopItem } from "desktop.slint";
 import { ControlCenter, CalendarPopover } from "control.slint";
 import { PowerMenu } from "power.slint";
-import { Overview, OverviewWindow, WorkspaceThumb, LauncherApp, WindowSwitcher, SwitcherItem } from "overview.slint";
+import { Overview, OverviewWindow, WorkspaceThumb, LauncherApp, FileResult, WindowSwitcher, SwitcherItem } from "overview.slint";
 import { LockScreen, Osd, Banner } from "lock.slint";
 import { ScreenshotOverlay, ScreenshotWindowItem } from "screenshot.slint";
 import { WindowTitleBar } from "titlebar.slint";
-export { Theme, Icons, AppIcons, ShellState, Greeting, DockApp, DockPreviewItem, Notice, DayCell, OverviewWindow, WorkspaceThumb, LauncherApp, DesktopItem, SwitcherItem, MenuItem, ScreenshotWindowItem, WindowTitleBar }
+export { Theme, Icons, AppIcons, ShellState, Greeting, DockApp, DockPreviewItem, Notice, DayCell, OverviewWindow, WorkspaceThumb, LauncherApp, FileResult, DesktopItem, SwitcherItem, MenuItem, ScreenshotWindowItem, WindowTitleBar }
 
 export struct BannerItem {
     notice: Notice,
@@ -374,6 +374,9 @@ export component OverviewWindowLayer inherits Window {
     out property <string> tr-rename-folder: @tr("Rename folder");
     out property <string> tr-dissolve: @tr("Ungroup folder");
     out property <string> tr-sort-alpha: @tr("Sort alphabetically");
+    in property <[FileResult]> files;
+    in property <int> selected-file: -1;
+    callback open-file(int);
     callback search(string);
     callback activate-window(int);
     callback close-window(int);
@@ -417,6 +420,9 @@ export component OverviewWindowLayer inherits Window {
         folder-selected: root.folder-selected;
         folder-renamed(n) => { root.folder-renamed(n); }
         folder-close => { root.folder-close(); }
+        files: root.files;
+        selected-file: root.selected-file;
+        open-file(i) => { root.open-file(i); }
         search(q) => { root.search(q); }
         activate-window(id) => { root.activate-window(id); }
         close-window(id) => { root.close-window(id); }

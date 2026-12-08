@@ -24,6 +24,14 @@ export struct WorkspaceThumb {
     thumb: image,
 }
 
+export struct FileResult {
+    name: string,
+    folder: string,
+    is-dir: bool,
+    // "image", "video", "audio", "doc", "archive", "code", "exe", "other"
+    kind: string,
+}
+
 export struct LauncherApp {
     id: string,
     title: string,
@@ -253,6 +261,9 @@ export component Overview inherits Rectangle {
     in property <int> folder-selected: -1;
     callback folder-renamed(string);
     callback folder-close();
+    in property <[FileResult]> files;
+    in property <int> selected-file: -1;
+    callback open-file(int);
     callback search(string);
     callback activate-window(int);
     callback close-window(int);
@@ -284,6 +295,75 @@ export component Overview inherits Rectangle {
             root.search(t);
         }
     }
+    // File results (search): a frosted list above the dock.
+    if root.query != "" && root.files.length > 0: Rectangle {
+        width: min(620px, parent.width - 80px);
+        height: files-col.preferred-height + 16px;
+        x: (parent.width - self.width) / 2;
+        // Directly under the search field when no app matches, otherwise above the mode switch.
+        y: root.apps.length == 0 ? 112px : max(112px, parent.height - self.height - 190px);
+        animate y { duration: Theme.normal; easing: ease-out; }
+        border-radius: 18px;
+        background: Theme.dark ? #0B1324E6 : #FFFFFFE6;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000066;
+        opacity: root.progress;
+        files-col := VerticalLayout {
+            padding: 8px;
+            spacing: 2px;
+            HorizontalLayout {
+                padding-left: 10px;
+                height: 22px;
+                Text {
+                    text: @tr("Files found");
+                    font-size: Theme.font-s;
+                    font-weight: 650;
+                    color: Theme.text-faint;
+                    vertical-alignment: center;
+                }
+            }
+            for f[i] in root.files: Rectangle {
+                height: 44px;
+                border-radius: 10px;
+                background: fta.pressed ? Theme.surface-press : fta.has-hover || i == root.selected-file ? Theme.surface-hover : transparent;
+                animate background { duration: Theme.fast; }
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 12px;
+                    spacing: 12px;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 30px;
+                            height: 30px;
+                            border-radius: 8px;
+                            background: f.is-dir ? #F59E0B33 : f.kind == "image" ? #22C55E33 : f.kind == "video" ? #A855F733
+                                : f.kind == "audio" ? #EC489933 : f.kind == "archive" ? #F9731633 : f.kind == "exe" ? #38BDF833 : Theme.accent-soft;
+                            Image {
+                                width: 17px;
+                                height: 17px;
+                                source: f.is-dir ? Icons.folder : f.kind == "image" ? Icons.file-image : f.kind == "video" ? Icons.file-video
+                                    : f.kind == "audio" ? Icons.file-audio : f.kind == "archive" ? Icons.file-archive : f.kind == "code" ? Icons.file-code
+                                    : f.kind == "exe" ? Icons.file-exe : f.kind == "pdf" ? Icons.file-pdf : Icons.file-text;
+                                colorize: f.is-dir ? #F59E0B : f.kind == "image" ? #22C55E : f.kind == "video" ? #A855F7
+                                    : f.kind == "audio" ? #EC4899 : f.kind == "archive" ? #F97316 : f.kind == "exe" ? #38BDF8 : Theme.accent;
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Text { text: f.name; font-size: Theme.font-m; color: Theme.text; overflow: elide; }
+                        Text { text: f.folder; font-size: Theme.font-s; color: Theme.text-dim; overflow: elide; }
+                    }
+                }
+                fta := TouchArea { mouse-cursor: pointer; clicked => { root.open-file(i); } }
+            }
+        }
+    }
+
     // Workspace strip
     if root.apps-progress < 0.999: HorizontalLayout {
         x: (parent.width - self.preferred-width) / 2;
@@ -372,7 +452,7 @@ export component Overview inherits Rectangle {
             app: a;
             selected: i == root.selected-app && (root.query != "" || root.show-selection);
         }
-        if root.apps.length == 0: Text {
+        if root.apps.length == 0 && root.files.length == 0: Text {
             x: (parent.width - self.width) / 2;
             y: 80px;
             text: @tr("Nothing found");

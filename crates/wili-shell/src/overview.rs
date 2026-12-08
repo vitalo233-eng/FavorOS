@@ -26,7 +26,7 @@ use crate::platform::{
 };
 use crate::topbar::SoftwareFrame;
 use crate::ui::{
-    AppIcons, Icons, LauncherApp, MenuItem, OverviewWindow, OverviewWindowLayer, Theme,
+    AppIcons, FileResult, Icons, LauncherApp, MenuItem, OverviewWindow, OverviewWindowLayer, Theme,
     WorkspaceThumb,
 };
 
@@ -466,6 +466,7 @@ enum SlintCallbackEvent {
     ModeChanged(i32),
     FolderRenamed(String),
     FolderClose,
+    OpenFile(i32),
 }
 
 /// Embedded Slint `OverviewWindowLayer` supporting GPU (FemtoVG) and software rendering.
@@ -487,6 +488,9 @@ pub struct OverviewLayer {
     ws_thumbs: HashMap<u32, Image>,
     mode: i32,
     query: String,
+    files: crate::file_search::FileSearch,
+    file_hits: Vec<crate::file_search::FileHit>,
+    winos_root: PathBuf,
     selected_app: usize,
     show_selection: bool,
     progress: f32,
@@ -580,6 +584,12 @@ impl OverviewLayer {
         }
         {
             let q = slint_events.clone();
+            component.on_open_file(move |i| {
+                q.borrow_mut().push(SlintCallbackEvent::OpenFile(i));
+            });
+        }
+        {
+            let q = slint_events.clone();
             component.on_activate_window(move |id| {
                 q.borrow_mut().push(SlintCallbackEvent::ActivateWindow(id));
             });
@@ -657,6 +667,12 @@ impl OverviewLayer {
             ws_thumbs: HashMap::new(),
             mode: 0,
             query: String::new(),
+            files: crate::file_search::FileSearch::new(crate::file_search::FileSearch::default_roots(
+                &wili_config::winos_root(),
+                &settings.session.user_name,
+            )),
+            file_hits: Vec::new(),
+            winos_root: wili_config::winos_root(),
             selected_app: 0,
             show_selection: false,
             progress: 0.0,
@@ -842,6 +858,7 @@ impl OverviewLayer {
         self.component.set_show_selection(false);
         self.component.set_drop_target_workspace(-1);
         self.component.set_dragging_window_id(-1);
+        self.files.refresh_if_stale();
         self.apply_search_filter();
         self.component.invoke_focus_search();
         self.adapter.request_redraw_now();
@@ -1042,6 +1059,32 @@ impl OverviewLayer {
         self.component.set_show_selection(self.show_selection);
         self.push_apps_to_slint();
         self.push_folder_to_slint();
+        self.push_files_to_slint();
+    }
+
+    fn push_files_to_slint(&mut self) {
+        self.file_hits = if self.query.trim().is_empty() { Vec::new() } else { self.files.search(&self.query) };
+        let rows: Vec<FileResult> = self
+            .file_hits
+            .iter()
+            .map(|h| FileResult {
+                name: h.name.as_str().into(),
+                folder: crate::file_search::display_parent(h, &self.winos_root).into(),
+                is_dir: h.is_dir,
+                kind: file_kind(&h.path).into(),
+            })
+            .collect();
+        // Without app matches, Enter opens the first file.
+        self.component.set_selected_file(if self.grid_items.is_empty() && !rows.is_empty() { 0 } else { -1 });
+        self.component.set_files(slint::ModelRc::new(slint::VecModel::from(rows)));
+    }
+
+    fn open_file(&mut self, index: usize) {
+        let Some(hit) = self.file_hits.get(index) else { return };
+        let (prog, args) = crate::file_search::open_command(hit);
+        let mut exec = vec![prog];
+        exec.extend(args);
+        self.actions.push(OverviewAction::LaunchApp { id: String::new(), exec, terminal: false });
     }
 
     fn launcher_app(&self, item: &GridItem, slot: usize) -> LauncherApp {
@@ -1848,7 +1891,9 @@ impl OverviewLayer {
             }
             // Return / KP_Enter
             0xff0d | 0xff8d => {
-                if self.mode == 1 || !self.query.is_empty() {
+                if self.grid_items.is_empty() && !self.file_hits.is_empty() {
+                    self.open_file(0);
+                } else if self.mode == 1 || !self.query.is_empty() {
                     self.activate_item(self.selected_app);
                 }
                 return;
@@ -1961,6 +2006,9 @@ impl OverviewLayer {
                     if (self.ws_count as u32) < MAX_WORKSPACES {
                         self.actions.push(OverviewAction::AddWorkspace);
                     }
+                }
+                SlintCallbackEvent::OpenFile(i) => {
+                    self.open_file(i.max(0) as usize);
                 }
                 SlintCallbackEvent::Launch(app_id) => {
                     if let Some(app) = self
@@ -2335,5 +2383,20 @@ mod tests {
         assert_eq!(ov.apply_app_menu("a.calc", 2), Some(AppMenuEffect::AddToDesktop("a.calc".into())));
 
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+}
+
+/// Icon family for an overview file result.
+fn file_kind(path: &std::path::Path) -> &'static str {
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    match ext.as_str() {
+        "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" | "svg" | "tiff" | "heic" | "avif" => "image",
+        "mp4" | "mkv" | "webm" | "avi" | "mov" | "m4v" => "video",
+        "mp3" | "flac" | "ogg" | "wav" | "m4a" | "opus" | "aac" => "audio",
+        "zip" | "7z" | "rar" | "tar" | "gz" | "xz" | "zst" | "bz2" => "archive",
+        "rs" | "py" | "js" | "ts" | "c" | "cpp" | "h" | "sh" | "json" | "toml" | "yaml" | "yml" | "html" | "css" => "code",
+        "exe" | "msi" | "bat" | "cmd" => "exe",
+        "pdf" => "pdf",
+        _ => "doc",
     }
 }
