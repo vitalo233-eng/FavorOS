@@ -1239,24 +1239,33 @@ export component LiveAvatar inherits Rectangle {
         }
     }
 
-    if root.k == 0: AvatarAurora    { t: root.t; s: root.width; }
-    if root.k == 1: AvatarWaves     { t: root.t; s: root.width; }
-    if root.k == 2: AvatarParticles { t: root.t; s: root.width; }
-    if root.k == 3: AvatarFolds     { t: root.t; s: root.width; }
-    if root.k == 4: AvatarHills     { t: root.t; s: root.width; }
-    if root.k == 5: AvatarPetals    { t: root.t; s: root.width; }
-    if root.k == 6: AvatarPrism     { t: root.t; s: root.width; }
-    if root.k == 7: AvatarBloom     { t: root.t; s: root.width; }
-    if root.k == 8: AvatarDunes     { t: root.t; s: root.width; }
-    if root.k == 9: AvatarHorizon   { t: root.t; s: root.width; }
-
-    // Soft top-dome glass specular highlight for subtle 3D orb depth.
+    // The moving shapes overflow the circle. With the OpenGL renderer a rounded clip is drawn through
+    // a layer sized by its children's bounds, which then change every frame and make the whole circle
+    // jitter by a few pixels; a plain rectangular clip of exactly the avatar's size in between keeps
+    // those bounds fixed.
     Rectangle {
-        x: root.width * 0.14;
-        y: -root.width * 0.08;
-        width: root.width * 0.72;
-        height: root.width * 0.44;
-        background: @radial-gradient(ellipse, #FFFFFF34 0%, #FFFFFF10 42%, #00000000 70%);
+        width: root.width;
+        height: root.height;
+        clip: true;
+        if root.k == 0: AvatarAurora    { t: root.t; s: root.width; }
+        if root.k == 1: AvatarWaves     { t: root.t; s: root.width; }
+        if root.k == 2: AvatarParticles { t: root.t; s: root.width; }
+        if root.k == 3: AvatarFolds     { t: root.t; s: root.width; }
+        if root.k == 4: AvatarHills     { t: root.t; s: root.width; }
+        if root.k == 5: AvatarPetals    { t: root.t; s: root.width; }
+        if root.k == 6: AvatarPrism     { t: root.t; s: root.width; }
+        if root.k == 7: AvatarBloom     { t: root.t; s: root.width; }
+        if root.k == 8: AvatarDunes     { t: root.t; s: root.width; }
+        if root.k == 9: AvatarHorizon   { t: root.t; s: root.width; }
+
+        // Soft top-dome glass specular highlight for subtle 3D orb depth.
+        Rectangle {
+            x: root.width * 0.14;
+            y: -root.width * 0.08;
+            width: root.width * 0.72;
+            height: root.width * 0.44;
+            background: @radial-gradient(ellipse, #FFFFFF34 0%, #FFFFFF10 42%, #00000000 70%);
+        }
     }
 
     // Frosted glass sheen and crisp light rim matching the lock-screen avatar style.
