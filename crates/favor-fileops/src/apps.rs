@@ -696,16 +696,9 @@ pub fn is_linux_package(path: &Path) -> bool {
     n.ends_with(".deb") || n.ends_with(".rpm") || n.contains(".pkg.tar.")
 }
 
-/// Installs a .deb / .rpm / Arch package in a terminal window (progress and questions visible).
+/// Installs a .deb / .rpm / Arch package with the FavorOS installer window (favor-pkg).
 pub fn install_linux_package(path: &Path) -> io::Result<()> {
-    Command::new("favor-terminal")
-        .arg("-e")
-        .arg("favor-box")
-        .arg("install")
-        .arg("--wait")
-        .arg(path)
-        .spawn()
-        .map(|_| ())
+    Command::new("favor-pkg").arg(path).spawn().map(|_| ())
 }
 
 /// Marks `path` executable and starts it in its own folder (AppImages fall back to

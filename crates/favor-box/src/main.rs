@@ -53,10 +53,52 @@ fn root_of(b: &str) -> PathBuf {
 }
 
 fn exists(b: &str) -> bool {
-    root_of(b).join("etc/os-release").exists()
+    root_of(b).join("etc/os-release").exists() && !boxes_dir().join(b).join(".partial").exists()
+}
+
+/// `--gui`: progress for the FavorOS package installer window on stdout, one event per line
+/// (`@@STAGE\ttext`, `@@PROGRESS\tpercent`, `@@INFO\tname\tversion\tsummary`,
+/// `@@APP\tname\ticon\tdesktop-file`, `@@ERROR\ttext`); tool output goes to the log.
+static GUI: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn gui() -> bool {
+    GUI.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+fn event(kind: &str, fields: &[&str]) {
+    if gui() {
+        let clean: Vec<String> = fields.iter().map(|f| f.replace(['\t', '\n'], " ")).collect();
+        println!("@@{kind}\t{}", clean.join("\t"));
+        let _ = std::io::stdout().flush();
+    }
+}
+
+fn progress(p: f64) {
+    event("PROGRESS", &[&format!("{:.0}", p.clamp(0.0, 100.0))]);
+}
+
+/// Serializes box creation and package transactions (two installs at once).
+struct BoxLock(#[allow(dead_code)] fs::File);
+
+fn lock_box(b: &str) -> BoxLock {
+    let _ = fs::create_dir_all(boxes_dir());
+    let f = fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(boxes_dir().join(format!(".{b}.lock")))
+        .unwrap_or_else(|e| die(&format!("{}: {e}", boxes_dir().display())));
+    use std::os::unix::io::AsRawFd;
+    // SAFETY: flock on an open file; released when the file is closed.
+    unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX) };
+    BoxLock(f)
 }
 
 fn say(msg: &str) {
+    if gui() {
+        event("STAGE", &[msg]);
+        return;
+    }
     if std::io::stderr().is_terminal() {
         eprintln!("\x1b[1;36m::\x1b[0m \x1b[1m{msg}\x1b[0m");
     } else {
@@ -65,6 +107,7 @@ fn say(msg: &str) {
 }
 
 fn die(msg: &str) -> ! {
+    event("ERROR", &[msg]);
     eprintln!("favor-box: {msg}");
     std::process::exit(1)
 }
@@ -107,6 +150,47 @@ fn fetch(url: &str, out: Option<&Path>) -> std::io::Result<std::process::Output>
     c.arg(url).output()
 }
 
+/// Download with a progress range [from, to] reported to the installer window.
+fn download_with_progress(url: &str, out: &Path, from: f64, to: f64) -> bool {
+    // Size from the headers of the final redirect target.
+    let total: u64 = Command::new("curl")
+        .args(["-sIL", "--proto", "=https", "--tlsv1.2", url])
+        .output()
+        .ok()
+        .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
+        .and_then(|h| {
+            h.lines()
+                .filter_map(|l| {
+                    let l = l.to_ascii_lowercase();
+                    l.strip_prefix("content-length:").and_then(|v| v.trim().parse::<u64>().ok())
+                })
+                .last()
+        })
+        .unwrap_or(0);
+    let Ok(mut child) = Command::new("curl")
+        .args(["-fsSL", "--proto", "=https", "--tlsv1.2", "--retry", "3", "-o"])
+        .arg(out)
+        .arg(url)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return false;
+    };
+    loop {
+        match child.try_wait() {
+            Ok(Some(st)) => return st.success(),
+            Ok(None) => {}
+            Err(_) => return false,
+        }
+        if total > 0 {
+            let got = fs::metadata(out).map(|m| m.len()).unwrap_or(0);
+            progress(from + (to - from) * (got as f64 / total as f64).min(1.0));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(300));
+    }
+}
+
 /// Picks the image path from the LXC index.
 fn image_path(d: &Distro) -> Result<String, String> {
     let out = fetch(&format!("{LXC}/meta/1.0/index-system"), None).map_err(|e| format!("curl: {e}"))?;
@@ -138,23 +222,34 @@ fn create(b: &str) {
     clear_casefold(&boxes_dir());
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(dir.join("rootfs")).unwrap_or_else(|e| die(&format!("{}: {e}", dir.display())));
+    // Until setup finishes the box does not count as existing (an interrupted download
+    // starts over next time instead of leaving a broken box).
+    let _ = fs::write(dir.join(".partial"), "");
     clear_casefold(&dir);
     clear_casefold(&dir.join("rootfs"));
-    say(&format!("Загружаю {} (официальный образ, ~100–200 МБ)…", d.title));
+    say(&format!("Загрузка компонентов {}…", d.title));
     let path = image_path(d).unwrap_or_else(|e| die(&e));
     let tarball = dir.join("rootfs.tar.xz");
-    if !fetch(&format!("{LXC}{path}rootfs.tar.xz"), Some(&tarball)).is_ok_and(|o| o.status.success()) {
+    let url = format!("{LXC}{path}rootfs.tar.xz");
+    let ok = if gui() { download_with_progress(&url, &tarball, 2.0, 30.0) } else { fetch(&url, Some(&tarball)).is_ok_and(|o| o.status.success()) };
+    if !ok {
         let _ = fs::remove_dir_all(&dir);
-        die("загрузка не удалась");
+        die("не удалось загрузить компоненты — проверьте подключение к интернету");
     }
-    say("Распаковываю…");
+    say("Подготовка…");
+    progress(31.0);
     if !sh(Command::new("tar").args(["-xJf", &tarball.to_string_lossy(), "-C", &dir.join("rootfs").to_string_lossy()])).success() {
         let _ = fs::remove_dir_all(&dir);
         die("распаковка не удалась");
     }
     let _ = fs::remove_file(&tarball);
+    progress(36.0);
     setup(d);
-    say(&format!("Контейнер {} готов. Программы из него появятся в меню FavorOS.", d.title));
+    let _ = fs::remove_file(dir.join(".partial"));
+    progress(40.0);
+    if !gui() {
+        say(&format!("Контейнер {} готов. Программы из него появятся в меню FavorOS.", d.title));
+    }
 }
 
 /// One-time adjustments so package managers work inside bubblewrap as root.
@@ -286,7 +381,8 @@ fn enter_cmd(b: &str, argv: &[&str]) -> Command {
 }
 
 fn run_in(b: &str, argv: &[&str], replace: bool) -> i32 {
-    if !exists(b) {
+    // The root file system is enough (setup runs commands before the box is marked ready).
+    if !root_of(b).join("etc/os-release").exists() {
         die(&format!("контейнера «{b}» нет: favor-box create {b}"));
     }
     let mut c = enter_cmd(b, argv);
@@ -294,24 +390,83 @@ fn run_in(b: &str, argv: &[&str], replace: bool) -> i32 {
         let e = c.exec();
         die(&format!("{}: {e}", argv[0]));
     }
+    if gui() {
+        if let Ok(f) = fs::OpenOptions::new().create(true).append(true).open(log_file()) {
+            if let Ok(f2) = f.try_clone() {
+                c.stdout(Stdio::from(f)).stderr(Stdio::from(f2));
+            }
+        }
+    }
     sh(&mut c).code().unwrap_or(1)
 }
 
-fn ensure(b: &str, assume_yes: bool) {
+/// Full output of package tools while the installer window shows progress.
+fn log_file() -> PathBuf {
+    PathBuf::from(format!("/tmp/favor-install-{}.log", std::process::id()))
+}
+
+/// Runs a package transaction, turning its output into progress in [from, to].
+fn run_tracked(b: &str, argv: &[&str], from: f64, to: f64) -> i32 {
+    if !gui() {
+        return run_in(b, argv, false);
+    }
+    use std::io::BufRead;
+    let mut c = enter_cmd(b, argv);
+    c.env("DEBIAN_FRONTEND", "noninteractive").stdin(Stdio::null()).stdout(Stdio::piped());
+    if let Ok(f) = fs::OpenOptions::new().create(true).append(true).open(log_file()) {
+        c.stderr(Stdio::from(f));
+    }
+    let Ok(mut child) = c.spawn() else { return 1 };
+    let mut log = fs::OpenOptions::new().create(true).append(true).open(log_file()).ok();
+    if let Some(out) = child.stdout.take() {
+        for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
+            if let Some(l) = log.as_mut() {
+                let _ = writeln!(l, "{line}");
+            }
+            if let Some((p, msg)) = parse_progress(&line) {
+                progress(from + (to - from) * p / 100.0);
+                if !msg.is_empty() {
+                    event("DETAIL", &[&msg]);
+                }
+            }
+        }
+    }
+    child.wait().ok().and_then(|s| s.code()).unwrap_or(1)
+}
+
+/// apt `Status-Fd` lines (`dlstatus:pkg:42.5:Downloading…`, `pmstatus:pkg:70:Installing…`;
+/// downloads count for the first 40 %), dnf / pacman `[ 3/10]` / `( 3/10)` counters.
+fn parse_progress(line: &str) -> Option<(f64, String)> {
+    let mut it = line.splitn(4, ':');
+    let kind = it.next()?;
+    if kind == "dlstatus" || kind == "pmstatus" {
+        let _pkg = it.next()?;
+        let pct: f64 = it.next()?.trim().parse().ok()?;
+        let msg = it.next().unwrap_or("").trim().to_string();
+        let p = if kind == "dlstatus" { pct * 0.4 } else { 40.0 + pct * 0.6 };
+        return Some((p, msg));
+    }
+    let t = line.trim_start();
+    let (open, close) = match t.chars().next()? {
+        '(' => ('(', ')'),
+        '[' => ('[', ']'),
+        _ => return None,
+    };
+    let inner = t.strip_prefix(open)?.split(close).next()?;
+    let (a, b) = inner.split_once('/')?;
+    let (a, b): (f64, f64) = (a.trim().parse().ok()?, b.trim().parse().ok()?);
+    (b > 0.0 && a <= b).then(|| (100.0 * a / b, t.split(close).nth(1).unwrap_or("").trim().to_string()))
+}
+
+/// Creates the box on first use, silently: the user only asked for a program.
+fn ensure(b: &str, _assume_yes: bool) {
     if exists(b) {
         return;
     }
-    let d = distro(b).unwrap_or_else(|| die("неизвестный контейнер"));
-    if std::io::stdin().is_terminal() && !assume_yes {
-        eprint!("Для этой команды нужен контейнер {} (~150–400 МБ на диске). Создать? [Y/n] ", d.title);
-        let _ = std::io::stderr().flush();
-        let mut a = String::new();
-        let _ = std::io::stdin().read_line(&mut a);
-        if a.trim().to_lowercase().starts_with('n') {
-            std::process::exit(1);
-        }
+    let _lock = lock_box(b);
+    if !exists(b) {
+        create(b);
     }
-    create(b);
 }
 
 fn sync_box(b: &str, quiet: bool) {
@@ -319,10 +474,12 @@ fn sync_box(b: &str, quiet: bool) {
     if !exists(b) {
         return;
     }
-    let added = export::sync(b, d.title, &root_of(b), &export::apps_dir());
-    if !quiet {
-        for a in &added {
-            say(&format!("В меню добавлено: {a}"));
+    let _ = d;
+    let added = export::sync(b, &root_of(b), &export::apps_dir());
+    for a in &added {
+        event("APP", &[&a.name, &a.icon, &a.desktop.to_string_lossy()]);
+        if !quiet && !gui() {
+            say(&format!("В меню добавлено: {}", a.name));
         }
     }
 }
@@ -395,22 +552,38 @@ fn ensure_yay() {
 }
 
 /// Installs a package file into the matching box (dependencies from the distro's repositories).
+/// Package name, version and summary read from the package file inside its box.
+fn package_info(b: &str, staged_in_box: &str, kind: &str) -> Option<(String, String, String)> {
+    let script = match kind {
+        "deb" => format!("dpkg-deb -f '{staged_in_box}' Package Version Description"),
+        "rpm" => format!("rpm -qp --qf 'Package: %{{NAME}}\\nVersion: %{{VERSION}}\\nDescription: %{{SUMMARY}}\\n' '{staged_in_box}'"),
+        _ => format!("pacman -Qip '{staged_in_box}' | sed -e 's/^Name *:/Package:/' -e 's/^Version *:/Version:/' -e 's/^Description *:/Description:/'"),
+    };
+    let out = enter_cmd(b, &["sh", "-c", &script]).stderr(Stdio::null()).output().ok()?;
+    let text = String::from_utf8_lossy(&out.stdout).to_string();
+    let get = |k: &str| text.lines().find_map(|l| l.strip_prefix(k).map(|v| v.trim().to_string())).unwrap_or_default();
+    let name = get("Package:");
+    (!name.is_empty()).then(|| (name, get("Version:"), get("Description:")))
+}
+
+/// Installs a package file into the matching box (dependencies from the distro's repositories).
 fn install(file: &Path, wait: bool) -> i32 {
     let name = file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     let lower = name.to_lowercase();
-    let (b, argv): (&str, Vec<String>) = if lower.ends_with(".deb") {
+    let (b, kind, argv): (&str, &str, Vec<String>) = if lower.ends_with(".deb") {
         let b = if !exists("ubuntu") && exists("debian") { "debian" } else { "ubuntu" };
-        (b, vec!["apt-get".into(), "install".into(), "-y".into()])
+        (b, "deb", vec!["apt-get".into(), "install".into(), "-y".into(), "-o".into(), "APT::Status-Fd=1".into()])
     } else if lower.ends_with(".rpm") {
-        ("fedora", vec!["dnf".into(), "install".into(), "-y".into()])
+        ("fedora", "rpm", vec!["dnf".into(), "install".into(), "-y".into()])
     } else if lower.contains(".pkg.tar") {
-        ("arch", vec!["pacman".into(), "-U".into(), "--noconfirm".into()])
+        ("arch", "pkg", vec!["pacman".into(), "-U".into(), "--noconfirm".into()])
     } else {
         die(&format!("{name}: неизвестный тип пакета (нужен .deb, .rpm или .pkg.tar.zst)"));
     };
     let src = fs::canonicalize(file).unwrap_or_else(|e| die(&format!("{}: {e}", file.display())));
+    progress(1.0);
     ensure(b, true);
-    say(&format!("Устанавливаю {name} в контейнер {}…", distro(b).map(|d| d.title).unwrap_or(b)));
+    let _lock = lock_box(b);
     // The file may live outside the shared folders: copy it into the box.
     let staging = root_of(b).join("var/tmp/favor-install");
     let _ = fs::create_dir_all(&staging);
@@ -418,18 +591,31 @@ fn install(file: &Path, wait: bool) -> i32 {
     if let Err(e) = fs::copy(&src, &staged) {
         die(&format!("{}: {e}", src.display()));
     }
+    let in_box = format!("/var/tmp/favor-install/{name}");
+    if let Some((pkg, ver, summary)) = package_info(b, &in_box, kind) {
+        event("INFO", &[&pkg, &ver, &summary]);
+    }
+    say("Установка…");
+    progress(42.0);
     let mut argv = argv;
-    argv.push(format!("/var/tmp/favor-install/{name}"));
+    argv.push(in_box);
     let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
-    let code = run_in(b, &refs, false);
+    let code = run_tracked(b, &refs, 42.0, 97.0);
     let _ = fs::remove_file(&staged);
     sync_box(b, false);
     if code == 0 {
-        say("Готово.");
+        progress(100.0);
+        event("DONE", &["0"]);
+        if !gui() {
+            say("Готово.");
+        }
     } else {
-        eprintln!("Установка не удалась (код {code}).");
+        event("ERROR", &[&format!("Установка не удалась. Подробности: {}", log_file().display())]);
+        if !gui() {
+            eprintln!("Установка не удалась (код {code}).");
+        }
     }
-    if wait && std::io::stdin().is_terminal() {
+    if wait && !gui() && std::io::stdin().is_terminal() {
         eprint!("\nНажмите Enter, чтобы закрыть окно…");
         let _ = std::io::stderr().flush();
         let mut s = String::new();
@@ -489,6 +675,9 @@ fn main() {
         }
         Some("install") => {
             let wait = rest.iter().any(|a| a == "--wait");
+            if rest.iter().any(|a| a == "--gui") {
+                GUI.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
             let files: Vec<&String> = rest[1..].iter().filter(|a| !a.starts_with("--")).collect();
             if files.is_empty() {
                 die("favor-box install <файл.deb|.rpm|.pkg.tar.zst>");
@@ -518,4 +707,18 @@ fn main() {
         }
     };
     std::process::exit(code);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn progress_lines() {
+        assert_eq!(parse_progress("dlstatus:libx:50.0:Retrieving file 3 of 9"), Some((20.0, "Retrieving file 3 of 9".into())));
+        assert_eq!(parse_progress("pmstatus:gimp:50:Installing gimp"), Some((70.0, "Installing gimp".into())));
+        assert_eq!(parse_progress("  ( 3/12) installing gimp").map(|p| p.0), Some(25.0));
+        assert_eq!(parse_progress("[2/4] Installing x").map(|p| p.0), Some(50.0));
+        assert_eq!(parse_progress("Reading package lists..."), None);
+    }
 }

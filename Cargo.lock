@@ -1914,6 +1914,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "favor-pkg"
+version = "0.1.0"
+dependencies = [
+ "favor-config",
+ "favor-ui",
+ "image",
+ "slint",
+ "slint-build",
+]
+
+[[package]]
 name = "favor-portal"
 version = "0.1.0"
 dependencies = [

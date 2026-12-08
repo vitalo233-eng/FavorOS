@@ -73,16 +73,14 @@ pub fn resolve_icon(root: &Path, name: &str) -> Option<PathBuf> {
 }
 
 /// Rewrites one desktop entry for the host.
-pub fn rewrite(text: &str, box_name: &str, title: &str, root: &Path) -> String {
+pub fn rewrite(text: &str, box_name: &str, root: &Path) -> String {
     let mut out = String::new();
-    let mut group = String::new();
     for l in text.lines() {
         let t = l.trim_start();
         if t.starts_with('[') {
-            group = t.trim().to_string();
             out.push_str(l);
             out.push('\n');
-            if group == "[Desktop Entry]" {
+            if t.trim() == "[Desktop Entry]" {
                 out.push_str(&format!("X-FavorBox={box_name}\n"));
             }
             continue;
@@ -101,12 +99,6 @@ pub fn rewrite(text: &str, box_name: &str, title: &str, root: &Path) -> String {
             }
             continue;
         }
-        if group == "[Desktop Entry]" && (t.starts_with("Comment=") || t.starts_with("Comment[")) {
-            if let Some((k, v)) = t.split_once('=') {
-                out.push_str(&format!("{k}={v} ({title})\n"));
-                continue;
-            }
-        }
         out.push_str(l);
         out.push('\n');
     }
@@ -118,8 +110,16 @@ pub fn apps_dir() -> PathBuf {
     PathBuf::from(home).join(".local/share/applications")
 }
 
-/// Brings the exported entries of one box up to date. Returns the names of new apps.
-pub fn sync(box_name: &str, title: &str, root: &Path, dest: &Path) -> Vec<String> {
+/// A program that just appeared in the menu.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Added {
+    pub name: String,
+    pub icon: String,
+    pub desktop: PathBuf,
+}
+
+/// Brings the exported entries of one box up to date. Returns the new apps.
+pub fn sync(box_name: &str, root: &Path, dest: &Path) -> Vec<Added> {
     let _ = fs::create_dir_all(dest);
     let mine = format!("{PREFIX}{box_name}-");
     let mut keep = vec![];
@@ -131,14 +131,15 @@ pub fn sync(box_name: &str, title: &str, root: &Path, dest: &Path) -> Vec<String
         }
         let file = format!("{mine}{}", src.file_name().unwrap_or_default().to_string_lossy());
         let dst = dest.join(&file);
-        let new = rewrite(&text, box_name, title, root);
+        let new = rewrite(&text, box_name, root);
         if fs::read_to_string(&dst).ok().as_deref() != Some(new.as_str()) {
             if !dst.exists() {
-                let name = main_group(&text)
-                    .lines()
-                    .find_map(|l| l.trim().strip_prefix("Name=").map(String::from))
-                    .unwrap_or_else(|| file.clone());
-                added.push(name);
+                let key = |k: &str| main_group(&new).lines().find_map(|l| l.trim().strip_prefix(k).map(String::from));
+                added.push(Added {
+                    name: key("Name=").unwrap_or_else(|| file.clone()),
+                    icon: key("Icon=").unwrap_or_default(),
+                    desktop: dst.clone(),
+                });
             }
             let _ = fs::write(&dst, new);
         }
@@ -182,17 +183,19 @@ mod tests {
         )
         .unwrap();
         fs::write(apps.join("hidden.desktop"), "[Desktop Entry]\nType=Application\nName=H\nNoDisplay=true\nExec=h\n").unwrap();
-        let added = sync("ubuntu", "Ubuntu", root.path(), dest.path());
-        assert_eq!(added, vec!["GIMP"]);
+        let added = sync("ubuntu", root.path(), dest.path());
+        assert_eq!(added.len(), 1);
+        assert_eq!(added[0].name, "GIMP");
+        assert!(added[0].icon.ends_with("hicolor/48x48/apps/gimp.png"));
         let out = fs::read_to_string(dest.path().join("favorbox-ubuntu-gimp.desktop")).unwrap();
         assert!(out.contains("Exec=favor-box run ubuntu -- gimp-2.10 %U"));
         assert!(out.contains("Exec=favor-box run ubuntu -- gimp --new"));
-        assert!(out.contains("Comment=Edit images (Ubuntu)"));
+        assert!(out.contains("Comment=Edit images\n"));
         assert!(out.contains("hicolor/48x48/apps/gimp.png"));
         assert!(!out.contains("TryExec"));
         assert!(!dest.path().join("favorbox-ubuntu-hidden.desktop").exists());
         fs::remove_file(apps.join("gimp.desktop")).unwrap();
-        assert!(sync("ubuntu", "Ubuntu", root.path(), dest.path()).is_empty());
+        assert!(sync("ubuntu", root.path(), dest.path()).is_empty());
         assert!(!dest.path().join("favorbox-ubuntu-gimp.desktop").exists());
     }
 }

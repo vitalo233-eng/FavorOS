@@ -47,7 +47,7 @@ cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" \
     -p favor-exec -p favor-init -p favor-fwcore -p favor-comp
 COMP_BIN="${ROOT_DIR}/target/release/favor-comp"
 # New FavorOS apps (Slint): Settings, Firewall, App Store, installer.
-FAVOR_APPS=(favor-svc favor-box favor-splash favor-settings favor-osk favor-clip favor-media favor-pdf favor-print favor-monitor favor-firewall favor-store favor-files favor-viewer favor-text favor-calc favor-help favor-portal favor-notifyd favor-install favor-terminal)
+FAVOR_APPS=(favor-svc favor-box favor-pkg favor-splash favor-settings favor-osk favor-clip favor-media favor-pdf favor-print favor-monitor favor-firewall favor-store favor-files favor-viewer favor-text favor-calc favor-help favor-portal favor-notifyd favor-install favor-terminal)
 cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" $(printf -- '-p %s ' "${FAVOR_APPS[@]}") \
     || echo "  ! some FavorOS apps did not build"
 FAVOR_APP_BINS=()
