@@ -30,10 +30,10 @@ wait_for favor-install 80 || { log "FAIL: installer did not start"; exit 1; }
 sleep 5; shot 01-language
 click 1495 915; shot 02-disk
 click 1495 915; shot 03-user-empty
-click 853 203                                   # a live avatar
-click 615 287; python3 "$Q/input.py" type "Alex"
-click 610 362; python3 "$Q/input.py" type "$PASS"
-click 1218 362; python3 "$Q/input.py" type "$PASS"
+# The first live picture is preselected; the fields sit below the two picture sections.
+click 615 409; python3 "$Q/input.py" type "Alex"
+click 610 484; python3 "$Q/input.py" type "$PASS"
+click 1218 484; python3 "$Q/input.py" type "$PASS"
 shot 04-user-filled
 click 1495 915; shot 05-review
 click 1477 915 3
