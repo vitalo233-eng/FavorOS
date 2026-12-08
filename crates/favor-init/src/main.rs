@@ -112,8 +112,9 @@ fn main() {
                     if dev != "auto" {
                         installed_candidates.push(dev.clone());
                     }
-                    // Ручная разметка: раздел C: может быть любым — ищем по GPT-имени (FavorOS + legacy FavorOS).
-                    for gpt_name in ["FavorOS Drive C", "FavorOS Drive C"] {
+                    // Ручная разметка: раздел C: может быть любым — ищем по GPT-имени (FavorOS и
+                    // имена старых установок WiLi OS / WinOS).
+                    for gpt_name in ["FavorOS Drive C", "WiLi OS Drive C", "WinOS Drive C"] {
                         for dev in partitions_named(gpt_name) {
                             if !installed_candidates.contains(&dev) {
                                 installed_candidates.push(dev);

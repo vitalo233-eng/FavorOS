@@ -13,7 +13,7 @@ pub fn installation_dir() -> PathBuf {
     if let Some(d) = std::env::var_os("FLATPAK_USER_DIR").filter(|d| !d.is_empty()) {
         return PathBuf::from(d);
     }
-    if Path::new("/etc/favor-release").exists() || Path::new("/etc/favor-release").exists() {
+    if Path::new("/etc/favor-release").exists() {
         return PathBuf::from("/var/lib/favoros/flatpak");
     }
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/root"));

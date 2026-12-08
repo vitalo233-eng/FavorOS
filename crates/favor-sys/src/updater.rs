@@ -70,7 +70,7 @@ pub fn is_newer_version(current: &str, candidate: &str) -> bool {
 /// Reads the installed FavorOS version from `/etc/favor-release` (falling back to
 /// `/etc/favor-release`, `/etc/os-release` when `ID=favoros`, and compiled-in `CURRENT_VERSION`).
 pub fn read_installed_version() -> String {
-    for path in ["/etc/favor-release", "/etc/favor-release", "/etc/os-release"] {
+    for path in ["/etc/favor-release", "/etc/os-release"] {
         if let Ok(content) = fs::read_to_string(path) {
             if path == "/etc/os-release" {
                 let id = parse_release_key(&content, "ID").unwrap_or_default();

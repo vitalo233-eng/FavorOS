@@ -544,7 +544,7 @@ fn mark(ok: bool) -> &'static str {
 
 fn read_os_release_field(key: &str) -> Option<String> {
     let prefix = format!("{key}=");
-    for path in ["/etc/favor-release", "/etc/favor-release", "/etc/os-release"] {
+    for path in ["/etc/favor-release", "/etc/os-release"] {
         if let Ok(content) = fs::read_to_string(path) {
             if path == "/etc/os-release" {
                 let is_favor = content.lines().any(|l| {

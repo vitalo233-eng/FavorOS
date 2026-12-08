@@ -108,7 +108,6 @@ HOME_URL="https://github.com/vitalo233-eng/WiLi-OS"
 UPDATE_REPO="vitalo233-eng/WiLi-OS"
 EOF
 cp "${ROOTFS_DIR}/etc/favor-release" "${ROOTFS_DIR}/etc/os-release"
-ln -sf /etc/favor-release "${ROOTFS_DIR}/etc/favor-release"
 
 cat > "${ROOTFS_DIR}/etc/passwd" <<'EOF'
 root:x:0:0:FavorOS Administrator:/root:/usr/bin/fish
