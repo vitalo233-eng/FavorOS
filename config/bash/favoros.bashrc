@@ -15,6 +15,14 @@ fi
 # Interactive shells only from here on.
 case $- in *i*) ;; *) return 0 2>/dev/null || exit 0 ;; esac
 
+# Serial and kernel consoles (debugging, test tools): a plain prompt, no colours or titles.
+case "$(tty 2>/dev/null)" in
+    /dev/ttyS*|/dev/console)
+        PS1='C:\> '
+        bind 'set enable-bracketed-paste off' 2>/dev/null
+        return 0 2>/dev/null || exit 0 ;;
+esac
+
 # --- Theme: the colours follow Settings → Appearance (dark / light) --------------------------
 __favor_dark=1
 if grep -qE '^\s*dark\s*=\s*false' "${FAVOR_ROOT:-/var/lib/favoros}/system/favor.toml" 2>/dev/null; then

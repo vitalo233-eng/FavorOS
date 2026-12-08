@@ -15,7 +15,8 @@ shot() { timeout 40 sh "$Q/shot.sh" "$OUT/$1.png" >/dev/null 2>&1; log "shot $1"
 click() { python3 "$Q/input.py" click "$1" "$2"; sleep "${3:-1.5}"; }
 wait_for() { # wait_for <process> <tries>
     for _ in $(seq 1 "${2:-60}"); do
-        ser "pgrep -x $1 >/dev/null && echo UP-$1" 2 | grep -q "^UP-$1" && return 0
+        # The answer is computed ($((…))), so the echoed command line never matches it.
+        ser "pgrep -x $1 >/dev/null && echo UP-\$((40+2))" 2 | grep -q "UP-42" && return 0
         sleep 3
     done
     return 1
@@ -37,11 +38,17 @@ shot 04-user-filled
 click 1495 915; shot 05-review
 click 1477 915 3
 log "installing…"
-for _ in $(seq 1 90); do
-    ser "pgrep -x favor-install >/dev/null && echo STILL" 2 | grep -q "^STILL" || break
-    if ser "grep -q . /tmp/favor-install-done 2>/dev/null && echo DONE" 2 | grep -q "^DONE"; then break; fi
+# The installer window stays open at the end ("Restart"): it is done when it has had no child
+# processes (sfdisk, mkfs, copying…) for two checks in a row.
+sleep 30; shot 06-progress
+idle=0
+for _ in $(seq 1 120); do
+    if ser "pgrep -P \$(pgrep -x favor-install | head -1) >/dev/null && echo BUSY-\$((40+2))" 2 | grep -q "BUSY-42"; then
+        idle=0
+    else
+        idle=$((idle + 1)); [[ $idle -ge 2 ]] && break
+    fi
     sleep 5
-    [[ $(( $(date +%s) % 30 )) -lt 5 ]] && shot 06-progress
 done
 sleep 20; shot 07-finished
 
