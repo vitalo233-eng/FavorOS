@@ -79,8 +79,10 @@ fn main() {
                 .find_map(|tok| tok.strip_prefix("favoros.installed="))
                 .map(|s| s.to_string());
 
-            // Wait briefly for USB/NVMe/CD-ROM block devices to enumerate (crucial on real PCs!)
-            for attempt in 0..32 {
+            // Wait for USB/NVMe/CD-ROM block devices to enumerate (crucial on real PCs!): a USB
+            // SSD behind UAS or a hub can take well over 8 s; booting from a stick waits up to 30 s.
+            let attempts = if live_requested { 120 } else { 32 };
+            for attempt in 0..attempts {
                 if attempt > 0 {
                     std::thread::sleep(std::time::Duration::from_millis(250));
                     if Path::new("/bin/mdev").exists() {
@@ -160,14 +162,58 @@ fn main() {
                 }
 
                 // If running in quick QEMU mode with /dev/vda present and not waiting on USB/installed, stop early
-                if forced_installed.is_none() && attempt >= 4 {
+                if !live_requested && forced_installed.is_none() && attempt >= 4 {
                     break;
                 }
+            }
+            if live_requested {
+                live_media_not_found(iso_hint.as_deref());
             }
         }
     }
 
     run_stage2();
+}
+
+/// The live system could not be found (stick not detected, ISO not on a readable partition):
+/// say so on the screen with what was seen, and open a shell instead of hanging on a black screen.
+fn live_media_not_found(iso_hint: Option<&str>) {
+    use std::io::Write;
+    let mut msg = String::from(
+        "\n\n  FavorOS: не найден образ системы на загрузочном носителе.\n  \
+         FavorOS: the system image was not found on the boot medium.\n\n  Диски / disks:\n",
+    );
+    if let Ok(rd) = fs::read_dir("/sys/class/block") {
+        let mut names: Vec<String> = rd.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        names.sort();
+        for n in names.iter().filter(|n| !n.starts_with("loop") && !n.starts_with("ram")) {
+            let size = fs::read_to_string(format!("/sys/class/block/{n}/size"))
+                .ok()
+                .and_then(|s| s.trim().parse::<u64>().ok())
+                .map(|s| s * 512 / 1_000_000_000)
+                .unwrap_or(0);
+            msg.push_str(&format!("    /dev/{n}  {size} GB\n"));
+        }
+    }
+    msg.push_str(&format!(
+        "\n  Ищу favoros*.iso на разделах exFAT/FAT32/NTFS/ext4 (Ventoy) или /live/favor-rootfs.sqsh.\n  \
+         Подсказка ISO: {}\n  Консоль для диагностики (busybox sh):\n\n",
+        iso_hint.unwrap_or("—")
+    ));
+    // The quiet boot keeps fbcon off tty1 (fbcon=vc:2-6), so tty1 shows nothing: switch the screen to
+    // tty2 and put the message and a shell there; the serial console gets the same text.
+    let _ = fs::write("/dev/console", &msg);
+    let Ok(vt) = OpenOptions::new().read(true).write(true).open("/dev/tty2") else { return };
+    unsafe {
+        libc::ioctl(vt.as_raw_fd(), 0x5606 /* VT_ACTIVATE */, 2);
+        libc::ioctl(vt.as_raw_fd(), 0x5607 /* VT_WAITACTIVE */, 2);
+    }
+    let _ = (&vt).write_all(msg.as_bytes());
+    if Path::new("/bin/busybox").exists() {
+        if let (Ok(o), Ok(e)) = (vt.try_clone(), vt.try_clone()) {
+            let _ = Command::new("/bin/busybox").arg("sh").stdin(Stdio::from(vt)).stdout(Stdio::from(o)).stderr(Stdio::from(e)).status();
+        }
+    }
 }
 
 /// Scans attached USB flash drives, ISO/CD-ROMs, Ventoy exFAT/NTFS/FAT32/ext4 partitions,
