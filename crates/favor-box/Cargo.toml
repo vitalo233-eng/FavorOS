@@ -1,0 +1,13 @@
+[package]
+name = "favor-box"
+version.workspace = true
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "FavorOS distro containers: .deb/.rpm/pacman/AUR packages via Ubuntu, Debian, Fedora and Arch boxes"
+
+[dependencies]
+libc.workspace = true
+favor-config.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

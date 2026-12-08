@@ -2070,6 +2070,14 @@ fn open_path(ui: &FilesWindow, state: &Shared, path: PathBuf, kind: Kind) {
         let _ = xbel::record_recent(&st.xbel_path, &path, &apps::mime_for_path(&path, kind));
     }
 
+    // .deb / .rpm / Arch packages: installed into a distro container, apps land in the menu.
+    if apps::is_linux_package(&path) {
+        if let Err(e) = apps::install_linux_package(&path) {
+            ui.set_error(format!("{}: {e}", path.file_name().unwrap_or_default().to_string_lossy()).into());
+        }
+        return;
+    }
+
     // Linux programs: AppImages and native binaries (e.g. WinBox) run directly.
     if apps::is_linux_program(&path) {
         if let Err(e) = apps::run_linux_program(&path) {

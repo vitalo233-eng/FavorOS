@@ -47,7 +47,7 @@ cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" \
     -p favor-exec -p favor-init -p favor-fwcore -p favor-comp
 COMP_BIN="${ROOT_DIR}/target/release/favor-comp"
 # New FavorOS apps (Slint): Settings, Firewall, App Store, installer.
-FAVOR_APPS=(favor-svc favor-splash favor-settings favor-osk favor-clip favor-media favor-pdf favor-print favor-monitor favor-firewall favor-store favor-files favor-viewer favor-text favor-calc favor-help favor-portal favor-notifyd favor-install favor-terminal)
+FAVOR_APPS=(favor-svc favor-box favor-splash favor-settings favor-osk favor-clip favor-media favor-pdf favor-print favor-monitor favor-firewall favor-store favor-files favor-viewer favor-text favor-calc favor-help favor-portal favor-notifyd favor-install favor-terminal)
 cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" $(printf -- '-p %s ' "${FAVOR_APPS[@]}") \
     || echo "  ! some FavorOS apps did not build"
 FAVOR_APP_BINS=()
@@ -707,12 +707,17 @@ done
 mkdir -p "${ROOTFS_DIR}/usr/sbin" "${ROOTFS_DIR}/usr/lib/systemd/system" "${ROOTFS_DIR}/etc/systemd/system"
 ln -sf ../bin/favor-svc "${ROOTFS_DIR}/usr/sbin/service"
 ln -sf ../bin/favor-svc "${ROOTFS_DIR}/usr/sbin/shutdown"
+# Distro containers: package managers of Ubuntu/Debian, Fedora and Arch (+AUR) on the host.
+for cmd in apt apt-get apt-cache dpkg dnf yum rpm pacman yay paru; do
+    ln -sf favor-box "${ROOTFS_DIR}/usr/bin/${cmd}"
+done
 # A WiLi OS stage 1 (initramfs still on the ESP) switch_roots into /sbin/winos-init.
 ln -sf favor-init "${ROOTFS_DIR}/sbin/winos-init"
-# X11 programs and AppImages: XWayland (started by favor-comp), xkbcomp, FUSE 2/3 for AppImages
+# X11 programs and AppImages: XWayland (started by favor-comp), xkbcomp, FUSE 2/3 for AppImages,
+# curl (verified HTTPS downloads for favor-box)
 # and the X11/GTK client libraries such programs expect from the system.
 echo "  + Packing XWayland, FUSE and X11/GTK client libraries..."
-for b in /usr/bin/Xwayland /usr/bin/xkbcomp /usr/bin/fusermount3; do
+for b in /usr/bin/Xwayland /usr/bin/xkbcomp /usr/bin/fusermount3 /usr/bin/curl; do
     [[ -f "$b" ]] || { echo "    ! $b missing"; continue; }
     cp -L "$b" "${ROOTFS_DIR}${b}"; chmod 0755 "${ROOTFS_DIR}${b}"; NET_BT_BINS+=("$b")
 done

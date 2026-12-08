@@ -1,0 +1,501 @@
+//! favor-box — Linux distributions in containers, so packages from their repositories work on
+//! FavorOS: Ubuntu / Debian (.deb, apt), Fedora (.rpm, dnf) and Arch (pacman, AUR via yay).
+//!
+//! A box is a distro root file system (official LXC image) in `<favor_root>/boxes/<name>`, run
+//! in its own mount namespace (chroot): host network, devices, /tmp, the Wayland/X11/PipeWire sockets and the home
+//! folder are shared, so GUI programs just work. Their menu entries are exported to
+//! `~/.local/share/applications`.
+//!
+//!   favor-box list | create <box> | enter <box> | run <box> -- cmd… | rm <box>
+//!   favor-box install <file.deb|.rpm|.pkg.tar.zst> | sync
+//! Host commands (symlinks): apt, apt-get, dpkg, dnf, yum, rpm, pacman, yay, paru.
+
+mod export;
+
+use std::fs;
+use std::io::{IsTerminal, Write};
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitStatus, Stdio};
+
+const LXC: &str = "https://images.linuxcontainers.org";
+
+struct Distro {
+    /// Box name and the name used on the command line.
+    id: &'static str,
+    title: &'static str,
+    lxc: &'static str,
+    /// Preferred releases, newest first; empty = highest numbered release.
+    releases: &'static [&'static str],
+}
+
+const DISTROS: &[Distro] = &[
+    Distro { id: "ubuntu", title: "Ubuntu", lxc: "ubuntu", releases: &["resolute", "questing", "noble"] },
+    Distro { id: "debian", title: "Debian", lxc: "debian", releases: &["trixie", "bookworm"] },
+    Distro { id: "fedora", title: "Fedora", lxc: "fedora", releases: &[] },
+    Distro { id: "arch", title: "Arch Linux", lxc: "archlinux", releases: &["current"] },
+];
+
+fn distro(id: &str) -> Option<&'static Distro> {
+    let id = match id {
+        "archlinux" => "arch",
+        o => o,
+    };
+    DISTROS.iter().find(|d| d.id == id)
+}
+
+fn boxes_dir() -> PathBuf {
+    favor_config::favor_root().join("boxes")
+}
+
+fn root_of(b: &str) -> PathBuf {
+    boxes_dir().join(b).join("rootfs")
+}
+
+fn exists(b: &str) -> bool {
+    root_of(b).join("etc/os-release").exists()
+}
+
+fn say(msg: &str) {
+    if std::io::stderr().is_terminal() {
+        eprintln!("\x1b[1;36m::\x1b[0m \x1b[1m{msg}\x1b[0m");
+    } else {
+        eprintln!(":: {msg}");
+    }
+}
+
+fn die(msg: &str) -> ! {
+    eprintln!("favor-box: {msg}");
+    std::process::exit(1)
+}
+
+/// Clears the case-insensitive flag (ext4 casefold) on a new empty directory: a Linux root
+/// file system needs exact names.
+fn clear_casefold(dir: &Path) {
+    const FS_IOC_GETFLAGS: libc::c_ulong = 0x8008_6601;
+    const FS_IOC_SETFLAGS: libc::c_ulong = 0x4008_6602;
+    const FS_CASEFOLD_FL: libc::c_long = 0x4000_0000;
+    let Ok(f) = fs::File::open(dir) else { return };
+    use std::os::unix::io::AsRawFd;
+    let mut flags: libc::c_long = 0;
+    // SAFETY: ioctl on an open directory with a valid pointer.
+    unsafe {
+        if libc::ioctl(f.as_raw_fd(), FS_IOC_GETFLAGS, &mut flags) == 0 && flags & FS_CASEFOLD_FL != 0 {
+            flags &= !FS_CASEFOLD_FL;
+            libc::ioctl(f.as_raw_fd(), FS_IOC_SETFLAGS, &flags);
+        }
+    }
+}
+
+fn sh(cmd: &mut Command) -> ExitStatus {
+    cmd.status().unwrap_or_else(|e| die(&format!("{:?}: {e}", cmd.get_program())))
+}
+
+/// HTTPS download with certificate checks (curl); busybox wget does not verify TLS, so it
+/// is not used for root file systems.
+fn fetch(url: &str, out: Option<&Path>) -> std::io::Result<std::process::Output> {
+    let mut c = Command::new("curl");
+    c.args(["-fL", "--proto", "=https", "--tlsv1.2", "--retry", "3"]);
+    match out {
+        Some(p) => {
+            c.arg("--progress-bar").arg("-o").arg(p).stdout(Stdio::inherit()).stderr(Stdio::inherit());
+        }
+        None => {
+            c.arg("-sS");
+        }
+    }
+    c.arg(url).output()
+}
+
+/// Picks the image path from the LXC index.
+fn image_path(d: &Distro) -> Result<String, String> {
+    let out = fetch(&format!("{LXC}/meta/1.0/index-system"), None).map_err(|e| format!("curl: {e}"))?;
+    let text = String::from_utf8_lossy(&out.stdout).to_string();
+    if text.is_empty() {
+        return Err("нет доступа к images.linuxcontainers.org — проверьте интернет".into());
+    }
+    let rows: Vec<Vec<&str>> = text
+        .lines()
+        .map(|l| l.split(';').collect::<Vec<_>>())
+        .filter(|f| f.len() >= 6 && f[0] == d.lxc && f[2] == "amd64" && f[3] == "default")
+        .collect();
+    let pick = if d.releases.is_empty() {
+        rows.iter().filter(|f| f[1].parse::<u32>().is_ok()).max_by_key(|f| f[1].parse::<u32>().unwrap_or(0))
+    } else {
+        d.releases.iter().find_map(|r| rows.iter().find(|f| f[1] == *r))
+    };
+    pick.map(|f| f[5].to_string()).ok_or_else(|| format!("в каталоге нет образа {}", d.title))
+}
+
+fn create(b: &str) {
+    let d = distro(b).unwrap_or_else(|| die(&format!("неизвестный дистрибутив «{b}» (есть: ubuntu, debian, fedora, arch)")));
+    if exists(b) {
+        say(&format!("Контейнер {} уже есть", d.title));
+        return;
+    }
+    let dir = boxes_dir().join(b);
+    let _ = fs::create_dir_all(boxes_dir());
+    clear_casefold(&boxes_dir());
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(dir.join("rootfs")).unwrap_or_else(|e| die(&format!("{}: {e}", dir.display())));
+    clear_casefold(&dir);
+    clear_casefold(&dir.join("rootfs"));
+    say(&format!("Загружаю {} (официальный образ, ~100–200 МБ)…", d.title));
+    let path = image_path(d).unwrap_or_else(|e| die(&e));
+    let tarball = dir.join("rootfs.tar.xz");
+    if !fetch(&format!("{LXC}{path}rootfs.tar.xz"), Some(&tarball)).is_ok_and(|o| o.status.success()) {
+        let _ = fs::remove_dir_all(&dir);
+        die("загрузка не удалась");
+    }
+    say("Распаковываю…");
+    if !sh(Command::new("tar").args(["-xJf", &tarball.to_string_lossy(), "-C", &dir.join("rootfs").to_string_lossy()])).success() {
+        let _ = fs::remove_dir_all(&dir);
+        die("распаковка не удалась");
+    }
+    let _ = fs::remove_file(&tarball);
+    setup(d);
+    say(&format!("Контейнер {} готов. Программы из него появятся в меню FavorOS.", d.title));
+}
+
+/// One-time adjustments so package managers work inside bubblewrap as root.
+fn setup(d: &Distro) {
+    let root = root_of(d.id);
+    let resolv = root.join("etc/resolv.conf");
+    let _ = fs::remove_file(&resolv);
+    let _ = fs::copy("/etc/resolv.conf", &resolv);
+    let _ = fs::write(root.join("etc/hostname"), format!("{}\n", d.id));
+    match d.id {
+        "ubuntu" | "debian" => {
+            let _ = fs::write(
+                root.join("etc/apt/apt.conf.d/99favoros"),
+                "APT::Sandbox::User \"root\";\nAPT::Install-Recommends \"false\";\nDpkg::Options { \"--force-confdef\"; \"--force-confold\"; };\n",
+            );
+            // No init system in a box: package scripts must not try to start services.
+            let _ = fs::write(root.join("usr/sbin/policy-rc.d"), "#!/bin/sh\nexit 101\n");
+            set_exec(&root.join("usr/sbin/policy-rc.d"));
+            say("Обновляю список пакетов…");
+            let _ = run_in(d.id, &["apt-get", "update"], false);
+        }
+        "fedora" => {
+            let conf = root.join("etc/dnf/dnf.conf");
+            if let Ok(t) = fs::read_to_string(&conf) {
+                if !t.contains("install_weak_deps") {
+                    let _ = fs::write(&conf, t + "install_weak_deps=False\nmax_parallel_downloads=10\n");
+                }
+            }
+        }
+        "arch" => {
+            let conf = root.join("etc/pacman.conf");
+            if let Ok(t) = fs::read_to_string(&conf) {
+                if !t.contains("DisableSandbox") {
+                    let _ = fs::write(&conf, t.replacen("[options]", "[options]\nDisableSandbox\nParallelDownloads = 8", 1));
+                }
+            }
+            say("Подготавливаю ключи pacman…");
+            let _ = run_in(d.id, &["sh", "-c", "pacman-key --init && pacman-key --populate archlinux && pacman -Sy --noconfirm"], false);
+        }
+        _ => {}
+    }
+}
+
+fn set_exec(p: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let _ = fs::set_permissions(p, fs::Permissions::from_mode(0o755));
+}
+
+fn host_home() -> String {
+    std::env::var("HOME").unwrap_or_else(|_| "/root".into())
+}
+
+/// Command running `argv` inside box `b`: a private mount namespace with the host's /dev,
+/// /proc, /sys, /tmp, runtime sockets and home bound into the box, then chroot. (No
+/// no_new_privs, unlike bubblewrap, so sudo / su work for AUR builds.)
+fn enter_cmd(b: &str, argv: &[&str]) -> Command {
+    use std::ffi::CString;
+    let root = root_of(b);
+    let home = host_home();
+    let mut binds: Vec<(String, bool)> = vec![];
+    for p in ["/dev", "/proc", "/sys", "/tmp", "/run/user", "/run/dbus", "/media", "/mnt"] {
+        if Path::new(p).is_dir() {
+            binds.push((p.to_string(), true));
+        }
+    }
+    if Path::new(&home).is_dir() && home != "/root" {
+        binds.push((home.clone(), true));
+    }
+    if Path::new("/etc/resolv.conf").exists() {
+        binds.push(("/etc/resolv.conf".to_string(), false));
+    }
+    let mut mounts: Vec<(CString, CString)> = vec![];
+    for (src, dir) in &binds {
+        let dst = root.join(src.trim_start_matches('/'));
+        if *dir {
+            let _ = fs::create_dir_all(&dst);
+        } else if !dst.exists() || fs::symlink_metadata(&dst).is_ok_and(|m| m.file_type().is_symlink()) {
+            let _ = fs::remove_file(&dst);
+            let _ = fs::write(&dst, "");
+        }
+        if let (Ok(a), Ok(b)) = (CString::new(src.as_bytes()), CString::new(dst.to_string_lossy().as_bytes())) {
+            mounts.push((a, b));
+        }
+    }
+    let root_c = CString::new(root.to_string_lossy().as_bytes()).unwrap_or_default();
+    let cwd = std::env::current_dir()
+        .ok()
+        .filter(|d| d.starts_with(&home) || d.starts_with("/tmp"))
+        .unwrap_or_else(|| PathBuf::from("/"));
+    let cwd_c = CString::new(cwd.to_string_lossy().as_bytes()).unwrap_or_default();
+    let slash = CString::new("/").unwrap_or_default();
+    let mut c = Command::new(argv[0]);
+    c.args(&argv[1..]);
+    c.env("container", "favor-box").env("FAVOR_BOX", b);
+    c.env("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin");
+    c.env("HOME", &home);
+    if std::env::var_os("LANG").is_none() {
+        c.env("LANG", "C.UTF-8");
+    }
+    // SAFETY: only syscalls between fork and exec; all strings prepared above.
+    unsafe {
+        c.pre_exec(move || {
+            if libc::unshare(libc::CLONE_NEWNS) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            libc::mount(std::ptr::null(), slash.as_ptr(), std::ptr::null(), libc::MS_REC | libc::MS_PRIVATE, std::ptr::null());
+            for (src, dst) in &mounts {
+                if libc::mount(src.as_ptr(), dst.as_ptr(), std::ptr::null(), libc::MS_BIND | libc::MS_REC, std::ptr::null()) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+            }
+            if libc::chroot(root_c.as_ptr()) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            if libc::chdir(cwd_c.as_ptr()) != 0 {
+                libc::chdir(slash.as_ptr());
+            }
+            Ok(())
+        });
+    }
+    c
+}
+
+fn run_in(b: &str, argv: &[&str], replace: bool) -> i32 {
+    if !exists(b) {
+        die(&format!("контейнера «{b}» нет: favor-box create {b}"));
+    }
+    let mut c = enter_cmd(b, argv);
+    if replace {
+        let e = c.exec();
+        die(&format!("{}: {e}", argv[0]));
+    }
+    sh(&mut c).code().unwrap_or(1)
+}
+
+fn ensure(b: &str, assume_yes: bool) {
+    if exists(b) {
+        return;
+    }
+    let d = distro(b).unwrap_or_else(|| die("неизвестный контейнер"));
+    if std::io::stdin().is_terminal() && !assume_yes {
+        eprint!("Для этой команды нужен контейнер {} (~150–400 МБ на диске). Создать? [Y/n] ", d.title);
+        let _ = std::io::stderr().flush();
+        let mut a = String::new();
+        let _ = std::io::stdin().read_line(&mut a);
+        if a.trim().to_lowercase().starts_with('n') {
+            std::process::exit(1);
+        }
+    }
+    create(b);
+}
+
+fn sync_box(b: &str, quiet: bool) {
+    let Some(d) = distro(b) else { return };
+    if !exists(b) {
+        return;
+    }
+    let added = export::sync(b, d.title, &root_of(b), &export::apps_dir());
+    if !quiet {
+        for a in &added {
+            say(&format!("В меню добавлено: {a}"));
+        }
+    }
+}
+
+/// Package-manager front-end on the host: forwards into the right box, then refreshes the menu.
+fn pm(cmd: &str, args: &[String]) -> i32 {
+    let b = match cmd {
+        "apt" | "apt-get" | "apt-cache" | "dpkg" => "ubuntu",
+        "dnf" | "yum" | "rpm" => "fedora",
+        _ => "arch",
+    };
+    let b = if b == "ubuntu" && !exists("ubuntu") && exists("debian") { "debian" } else { b };
+    let yes = args.iter().any(|a| a == "-y" || a == "--yes" || a == "--assumeyes" || a == "--noconfirm");
+    // `dpkg -i x.deb` / `rpm -i x.rpm`: install with dependency resolution.
+    if (cmd == "dpkg" && args.iter().any(|a| a == "-i" || a == "--install"))
+        || (cmd == "rpm" && args.iter().any(|a| a.starts_with("-i") || a.starts_with("-U") || a.starts_with("--install")))
+    {
+        let files: Vec<&String> = args.iter().filter(|a| !a.starts_with('-')).collect();
+        let mut code = 0;
+        for f in files {
+            code = code.max(install(Path::new(f), false));
+        }
+        return code;
+    }
+    ensure(b, yes);
+    let mut argv: Vec<String> = vec![];
+    if cmd == "yay" || cmd == "paru" {
+        ensure_yay();
+        argv.extend(["sudo", "-H", "-u", "builder", "yay"].map(String::from));
+    } else {
+        argv.push(cmd.to_string());
+    }
+    argv.extend(args.iter().cloned());
+    let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
+    let code = run_in(b, &refs, false);
+    sync_box(b, false);
+    code
+}
+
+/// AUR: a `builder` user with password-less sudo and yay (from yay-bin) in the Arch box.
+fn ensure_yay() {
+    if root_of("arch").join("usr/bin/yay").exists() {
+        return;
+    }
+    say("Готовлю сборку пакетов AUR (base-devel, git, yay)…");
+    let script = "set -e\n\
+        pacman -S --needed --noconfirm base-devel git sudo\n\
+        id builder >/dev/null 2>&1 || useradd -m builder\n\
+        echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder\n\
+        rm -rf /tmp/yay-bin-build\n\
+        sudo -H -u builder git clone https://aur.archlinux.org/yay-bin.git /tmp/yay-bin-build\n\
+        cd /tmp/yay-bin-build && sudo -H -u builder makepkg -si --noconfirm\n\
+        rm -rf /tmp/yay-bin-build\n";
+    if run_in("arch", &["sh", "-c", script], false) != 0 {
+        die("не удалось подготовить yay");
+    }
+}
+
+/// Installs a package file into the matching box (dependencies from the distro's repositories).
+fn install(file: &Path, wait: bool) -> i32 {
+    let name = file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let lower = name.to_lowercase();
+    let (b, argv): (&str, Vec<String>) = if lower.ends_with(".deb") {
+        let b = if !exists("ubuntu") && exists("debian") { "debian" } else { "ubuntu" };
+        (b, vec!["apt-get".into(), "install".into(), "-y".into()])
+    } else if lower.ends_with(".rpm") {
+        ("fedora", vec!["dnf".into(), "install".into(), "-y".into()])
+    } else if lower.contains(".pkg.tar") {
+        ("arch", vec!["pacman".into(), "-U".into(), "--noconfirm".into()])
+    } else {
+        die(&format!("{name}: неизвестный тип пакета (нужен .deb, .rpm или .pkg.tar.zst)"));
+    };
+    let src = fs::canonicalize(file).unwrap_or_else(|e| die(&format!("{}: {e}", file.display())));
+    ensure(b, true);
+    say(&format!("Устанавливаю {name} в контейнер {}…", distro(b).map(|d| d.title).unwrap_or(b)));
+    // The file may live outside the shared folders: copy it into the box.
+    let staging = root_of(b).join("var/tmp/favor-install");
+    let _ = fs::create_dir_all(&staging);
+    let staged = staging.join(&name);
+    if let Err(e) = fs::copy(&src, &staged) {
+        die(&format!("{}: {e}", src.display()));
+    }
+    let mut argv = argv;
+    argv.push(format!("/var/tmp/favor-install/{name}"));
+    let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
+    let code = run_in(b, &refs, false);
+    let _ = fs::remove_file(&staged);
+    sync_box(b, false);
+    if code == 0 {
+        say("Готово.");
+    } else {
+        eprintln!("Установка не удалась (код {code}).");
+    }
+    if wait && std::io::stdin().is_terminal() {
+        eprint!("\nНажмите Enter, чтобы закрыть окно…");
+        let _ = std::io::stderr().flush();
+        let mut s = String::new();
+        let _ = std::io::stdin().read_line(&mut s);
+    }
+    code
+}
+
+fn list() -> i32 {
+    println!("{:<8} {:<12} {:<10} {}", "BOX", "DISTRO", "SIZE", "STATUS");
+    for d in DISTROS {
+        let st = if exists(d.id) { "установлен" } else { "—" };
+        let size = if exists(d.id) {
+            Command::new("du")
+                .args(["-sh", &root_of(d.id).to_string_lossy()])
+                .stderr(Stdio::null())
+                .output()
+                .ok()
+                .and_then(|o| String::from_utf8_lossy(&o.stdout).split_whitespace().next().map(String::from))
+                .unwrap_or_default()
+        } else {
+            String::new()
+        };
+        println!("{:<8} {:<12} {:<10} {st}", d.id, d.title, size);
+    }
+    0
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let argv0 = Path::new(&args[0]).file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    let rest: Vec<String> = args[1..].to_vec();
+    if matches!(argv0.as_str(), "apt" | "apt-get" | "apt-cache" | "dpkg" | "dnf" | "yum" | "rpm" | "pacman" | "yay" | "paru") {
+        std::process::exit(pm(&argv0, &rest));
+    }
+    let code = match rest.first().map(String::as_str) {
+        Some("list") | Some("ls") | None => list(),
+        Some("create") => {
+            for b in &rest[1..] {
+                create(b);
+            }
+            0
+        }
+        Some("enter") | Some("shell") => {
+            let b = rest.get(1).map(String::as_str).unwrap_or("ubuntu");
+            ensure(b, false);
+            let shell = if root_of(b).join("bin/bash").exists() { "bash" } else { "sh" };
+            run_in(b, &[shell, "-l"], true)
+        }
+        Some("run") => {
+            let b = rest.get(1).map(String::as_str).unwrap_or_else(|| die("favor-box run <box> -- cmd"));
+            let cmd: Vec<&str> = rest[2..].iter().map(String::as_str).skip_while(|a| *a == "--").collect();
+            if cmd.is_empty() {
+                die("нет команды");
+            }
+            run_in(b, &cmd, true)
+        }
+        Some("install") => {
+            let wait = rest.iter().any(|a| a == "--wait");
+            let files: Vec<&String> = rest[1..].iter().filter(|a| !a.starts_with("--")).collect();
+            if files.is_empty() {
+                die("favor-box install <файл.deb|.rpm|.pkg.tar.zst>");
+            }
+            files.iter().map(|f| install(Path::new(f), wait)).max().unwrap_or(0)
+        }
+        Some("sync") => {
+            for d in DISTROS {
+                sync_box(d.id, false);
+            }
+            0
+        }
+        Some("rm") | Some("remove") => {
+            for b in &rest[1..] {
+                if distro(b).is_some() {
+                    export::remove_all(b, &export::apps_dir());
+                    let _ = fs::remove_dir_all(boxes_dir().join(b));
+                    say(&format!("Контейнер {b} удалён"));
+                }
+            }
+            0
+        }
+        Some(pm_cmd @ ("apt" | "apt-get" | "dnf" | "pacman" | "yay")) => pm(pm_cmd, &rest[1..]),
+        Some(o) => {
+            eprintln!("favor-box: неизвестная команда «{o}»\n  list | create <box> | enter <box> | run <box> -- cmd | install <файл> | sync | rm <box>");
+            1
+        }
+    };
+    std::process::exit(code);
+}

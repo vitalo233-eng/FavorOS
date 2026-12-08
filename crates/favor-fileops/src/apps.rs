@@ -690,6 +690,24 @@ pub fn is_linux_program(path: &Path) -> bool {
     fs::File::open(path).and_then(|mut f| std::io::Read::read_exact(&mut f, &mut magic)).is_ok() && &magic == b"\x7fELF"
 }
 
+/// A Linux package installable through a distro container (favor-box).
+pub fn is_linux_package(path: &Path) -> bool {
+    let n = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+    n.ends_with(".deb") || n.ends_with(".rpm") || n.contains(".pkg.tar.")
+}
+
+/// Installs a .deb / .rpm / Arch package in a terminal window (progress and questions visible).
+pub fn install_linux_package(path: &Path) -> io::Result<()> {
+    Command::new("favor-terminal")
+        .arg("-e")
+        .arg("favor-box")
+        .arg("install")
+        .arg("--wait")
+        .arg(path)
+        .spawn()
+        .map(|_| ())
+}
+
 /// Marks `path` executable and starts it in its own folder (AppImages fall back to
 /// self-extraction when FUSE is unavailable).
 pub fn run_linux_program(path: &Path) -> io::Result<()> {
@@ -712,6 +730,14 @@ pub fn run_linux_program(path: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn linux_packages() {
+        assert!(is_linux_package(Path::new("/x/google-chrome-stable_current_amd64.deb")));
+        assert!(is_linux_package(Path::new("a.RPM")));
+        assert!(is_linux_package(Path::new("yay-12.4-1-x86_64.pkg.tar.zst")));
+        assert!(!is_linux_package(Path::new("debian.txt")));
+    }
 
     #[test]
     fn mimeapps_list_read_write_preserves_sections() {
