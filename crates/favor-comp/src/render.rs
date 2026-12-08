@@ -2626,7 +2626,7 @@ where
     R: FavorRenderer,
     R::TextureId: Clone + Send + Texture + 'static,
 {
-    let (elements, clear) = output_elements_base(
+    let (mut elements, clear) = output_elements_base(
         output,
         space,
         wm,
@@ -2640,6 +2640,24 @@ where
         show_window_preview,
         include_screenshot_ui,
     );
+    // Idle fade-out before the displays go off: black over everything, on top.
+    let fade = crate::protocols::idle::screen_fade();
+    if include_screenshot_ui && fade > 0.001 {
+        if let Some(geo) = space.output_geometry(output) {
+            let scale = Scale::from(output.current_scale().fractional_scale());
+            let buf = SolidColorBuffer::new(geo.size, [0.0, 0.0, 0.0, fade]);
+            elements.insert(
+                0,
+                OutputRenderElements::Solid(SolidColorRenderElement::from_buffer(
+                    &buf,
+                    Point::<i32, Logical>::from((0, 0)).to_physical_precise_round(scale),
+                    scale,
+                    1.0,
+                    Kind::Unspecified,
+                )),
+            );
+        }
+    }
     let zoom = wm.magnifier.factor();
     // Screenshots and recordings show the real screen, not the magnified view.
     if !include_screenshot_ui || zoom <= 1.0005 {

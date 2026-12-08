@@ -9,10 +9,10 @@ pub const WINDOW_CLOSE_DURATION: Duration = Duration::from_millis(190);
 pub const WINDOW_OPEN_CLOSE_DURATION: Duration = WINDOW_CLOSE_DURATION;
 /// Duration of the opacity fade-in when opening a window (140 ms).
 pub const WINDOW_OPEN_FADE_DURATION: Duration = Duration::from_millis(140);
-/// Duration of the macOS-style Genie minimize/unminimize animation (350 ms).
-pub const WINDOW_GENIE_DURATION: Duration = Duration::from_millis(350);
-/// Duration of the fallback scale minimize/unminimize animation (260 ms).
-pub const WINDOW_SCALE_MINIMIZE_DURATION: Duration = Duration::from_millis(260);
+/// Duration of the macOS-style Genie minimize/unminimize animation (460 ms).
+pub const WINDOW_GENIE_DURATION: Duration = Duration::from_millis(460);
+/// Duration of the fallback scale minimize/unminimize animation (360 ms).
+pub const WINDOW_SCALE_MINIMIZE_DURATION: Duration = Duration::from_millis(360);
 /// Duration of the old-to-new frame crossfade once the client commits its resized buffer.
 pub const WINDOW_CROSSFADE_DURATION: Duration = Duration::from_millis(160);
 /// Maximum time to wait for a client buffer resize before starting crossfade anyway.
@@ -144,11 +144,12 @@ impl SpringParams {
         }
     }
 
-    /// Snappy critically damped spring settling in ~240 ms for window geometry transitions.
+    /// Critically damped spring for window geometry transitions (maximize, restore, snap):
+    /// unhurried, settling visibly in ~350 ms (720 felt abrupt on real screens).
     pub const fn geometry() -> Self {
         Self {
-            stiffness: 720.0,
-            damping: 53.67,
+            stiffness: 300.0,
+            damping: 34.64,
             epsilon_pos: 0.5,
             epsilon_vel: 1.0,
         }
@@ -167,8 +168,8 @@ impl SpringParams {
     /// Critically damped spring for corner roundness and shadow transitions matching `geometry()`.
     pub const fn roundness() -> Self {
         Self {
-            stiffness: 720.0,
-            damping: 53.67,
+            stiffness: 300.0,
+            damping: 34.64,
             epsilon_pos: 0.002,
             epsilon_vel: 0.01,
         }
@@ -1520,7 +1521,7 @@ mod tests {
             DockPosition::Bottom,
             MinimizeStyle::Genie,
         );
-        let t_mid = t0 + Duration::from_millis(160);
+        let t_mid = t0 + WINDOW_GENIE_DURATION / 2;
         min_anim.advance(t_mid, Duration::from_millis(16));
         let p_before = min_anim.minimize_progress().expect("minimize progress");
         assert!(p_before > 0.2 && p_before < 0.8);

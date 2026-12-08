@@ -23,6 +23,44 @@ use crate::state::{Backend, FavorState};
 /// Default idle timeout before turning displays off (minutes) when not configured.
 pub const DEFAULT_SCREEN_OFF_MIN: u32 = 10;
 
+/// How long the screen fades out (darkening overlay + lowering backlight) before it goes off.
+const SCREEN_FADE_DURATION: Duration = Duration::from_millis(3000);
+const SCREEN_FADE_TICK: Duration = Duration::from_millis(33);
+/// The backlight goes down to this share of its level while the screen fades.
+const SCREEN_FADE_BACKLIGHT_FLOOR: f32 = 0.25;
+
+/// Darkening over all outputs while the screen fades out (`0` none … `1` black), read by the
+/// renderer. Stored as `f32` bits.
+static SCREEN_FADE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Current screen fade-out amount (see [`SCREEN_FADE`]).
+pub fn screen_fade() -> f32 {
+    f32::from_bits(SCREEN_FADE.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+fn set_screen_fade(v: f32) {
+    SCREEN_FADE.store(v.clamp(0.0, 1.0).to_bits(), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The panel backlight as raw sysfs values, so the original level comes back exactly.
+#[derive(Debug, Clone)]
+struct Backlight {
+    dir: std::path::PathBuf,
+    raw: u64,
+}
+
+impl Backlight {
+    fn now() -> Option<Self> {
+        let dir = std::fs::read_dir("/sys/class/backlight").ok()?.flatten().next()?.path();
+        let raw = std::fs::read_to_string(dir.join("brightness")).ok()?.trim().parse().ok()?;
+        Some(Self { dir, raw })
+    }
+
+    fn write(&self, raw: u64) {
+        let _ = std::fs::write(self.dir.join("brightness"), raw.to_string());
+    }
+}
+
 /// Combined idle-notify, idle-inhibit, idle session-lock, and compositor screen-off DPMS timer state.
 #[derive(Debug)]
 pub struct IdleState<BackendData: Backend + 'static> {
@@ -35,6 +73,9 @@ pub struct IdleState<BackendData: Backend + 'static> {
     screen_off_timer: Option<RegistrationToken>,
     lock_after_min: u32,
     lock_timer: Option<RegistrationToken>,
+    /// Running screen fade-out: its tick timer and the backlight level to come back to.
+    fade_timer: Option<RegistrationToken>,
+    fade_backlight: Option<Backlight>,
 }
 
 impl<BackendData: Backend + 'static> IdleState<BackendData> {
@@ -56,6 +97,8 @@ impl<BackendData: Backend + 'static> IdleState<BackendData> {
             screen_off_timer: None,
             lock_after_min,
             lock_timer: None,
+            fade_timer: None,
+            fade_backlight: None,
         };
         state.arm_screen_off_timer(handle);
         state.arm_lock_timer(handle, false);
@@ -144,12 +187,11 @@ impl<BackendData: Backend + 'static> IdleState<BackendData> {
             data.idle.screen_off_timer = None;
             data.sync_idle_inhibitors();
             if !data.idle.effective_inhibited && data.idle.screen_off_min > 0 {
-                data.idle.screen_off = true;
                 info!(
                     minutes = data.idle.screen_off_min,
-                    "Compositor idle timeout reached, turning displays off"
+                    "Compositor idle timeout reached, fading displays out"
                 );
-                data.backend_data.set_dpms(false);
+                data.start_screen_fade();
             }
             TimeoutAction::Drop
         }) {
@@ -203,9 +245,71 @@ impl<BackendData: Backend + 'static> IdleState<BackendData> {
 }
 
 impl<BackendData: Backend + 'static> FavorState<BackendData> {
+    /// Fades the screen out (darkening + lower backlight, ~3 s), then turns the displays off.
+    /// Any input meanwhile brings the screen straight back ([`Self::cancel_screen_fade`]).
+    fn start_screen_fade(&mut self) {
+        if self.idle.fade_timer.is_some() || self.idle.screen_off {
+            return;
+        }
+        if !self.wm.animations_enabled() {
+            self.finish_screen_fade();
+            return;
+        }
+        self.idle.fade_backlight = Backlight::now();
+        let started = std::time::Instant::now();
+        let timer = Timer::from_duration(SCREEN_FADE_TICK);
+        match self.handle.insert_source(timer, move |_, _, data| {
+            let t = (started.elapsed().as_secs_f32() / SCREEN_FADE_DURATION.as_secs_f32()).min(1.0);
+            // Slow at first (a gentle dim), then into black.
+            let e = t * t * (3.0 - 2.0 * t);
+            set_screen_fade(e);
+            if let Some(b) = data.idle.fade_backlight.as_ref() {
+                let k = 1.0 - (1.0 - SCREEN_FADE_BACKLIGHT_FLOOR) * e;
+                b.write(((b.raw as f32 * k).round() as u64).max(1));
+            }
+            data.mark_dirty();
+            if t >= 1.0 {
+                data.idle.fade_timer = None;
+                data.finish_screen_fade();
+                TimeoutAction::Drop
+            } else {
+                TimeoutAction::ToDuration(SCREEN_FADE_TICK)
+            }
+        }) {
+            Ok(token) => self.idle.fade_timer = Some(token),
+            Err(err) => {
+                warn!("Failed to start the screen fade: {err}");
+                self.finish_screen_fade();
+            }
+        }
+    }
+
+    /// End of the fade: displays off, then the backlight back to its level for the wake-up.
+    fn finish_screen_fade(&mut self) {
+        self.idle.screen_off = true;
+        self.backend_data.set_dpms(false);
+        if let Some(b) = self.idle.fade_backlight.take() {
+            b.write(b.raw);
+        }
+        set_screen_fade(0.0);
+    }
+
+    /// Input during the fade: the screen comes back at once.
+    fn cancel_screen_fade(&mut self) {
+        if let Some(token) = self.idle.fade_timer.take() {
+            self.handle.remove(token);
+            if let Some(b) = self.idle.fade_backlight.take() {
+                b.write(b.raw);
+            }
+            set_screen_fade(0.0);
+            self.mark_dirty();
+        }
+    }
+
     /// Notify idle protocols and reset compositor idle timers on any user input.
     pub fn notify_user_activity(&mut self) {
         self.idle.notifier.notify_activity(&self.seat);
+        self.cancel_screen_fade();
 
         if self.idle.screen_off {
             self.idle.screen_off = false;
