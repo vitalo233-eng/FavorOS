@@ -701,7 +701,9 @@ pub(crate) fn zero_head(dev: &str) {
 
 /// Kernel arguments for a silent boot: messages go to the serial port only, the screen keeps
 /// the firmware logo until favor-splash draws (fbcon never owns the first console).
-pub const QUIET_ARGS: &str = "console=ttyS0 quiet loglevel=0 rd.udev.log_level=0 vt.global_cursor_default=0 fbcon=vc:2-6 udev.log_priority=3";
+// The screen (tty0) must be the last console = /dev/console: on laptops ttyS0 often exists without a
+// wired UART, its buffer never drains and the first console write blocks boot forever.
+pub const QUIET_ARGS: &str = "console=ttyS0 console=tty0 quiet loglevel=0 rd.udev.log_level=0 vt.global_cursor_default=0 fbcon=vc:2-6 udev.log_priority=3";
 
 /// GRUB config written to every ESP: no visible menu and no delay; holding Shift shows the
 /// menu with the recovery console.
@@ -733,7 +735,9 @@ mod grub_tests {
         let c = super::installed_grub_cfg("RAID 1");
         assert!(c.contains("set timeout=0") && c.contains("timeout_style=hidden") && c.contains("keystatus --shift"));
         let first = c.split("menuentry").nth(1).unwrap();
-        assert!(first.contains("quiet") && !first.contains("console=tty0") && first.contains("fbcon=vc:2-6"));
+        assert!(first.contains("quiet") && first.contains("fbcon=vc:2-6"));
+        // /dev/console is the screen, never a possibly unwired serial port.
+        assert!(first.rfind("console=tty0") > first.rfind("console=ttyS0"));
     }
 }
 

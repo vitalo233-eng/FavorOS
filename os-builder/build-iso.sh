@@ -89,6 +89,8 @@ cp "${INITRAMFS}" "${ISO_ROOT}/boot/favor-initramfs.cpio.gz"
 cp "${ROOTFS}"    "${ISO_ROOT}/live/favor-rootfs.sqsh"
 
 cat > "${ISO_ROOT}/boot/grub/grub.cfg" <<'EOF'
+# console=tty0 goes last (it becomes /dev/console): laptops often have a ttyS0 with no wired UART,
+# whose never-draining buffer blocks the first console write and hangs boot after «Booting».
 # No visible menu: the live session starts with the installer (which also offers «Try FavorOS»).
 # Hold Shift for the menu with the recovery console.
 insmod all_video
@@ -108,12 +110,12 @@ if [ -n "$iso_path" ]; then
 fi
 
 menuentry "FavorOS" {
-    linux /boot/vmlinuz-favoros console=ttyS0 quiet loglevel=0 rd.udev.log_level=0 vt.global_cursor_default=0 fbcon=vc:2-6 udev.log_priority=3 rdinit=/init favoros.live=1 favoros.installer=1 $favor_iso_arg
+    linux /boot/vmlinuz-favoros console=ttyS0 console=tty0 quiet loglevel=0 rd.udev.log_level=0 vt.global_cursor_default=0 fbcon=vc:2-6 udev.log_priority=3 rdinit=/init favoros.live=1 favoros.installer=1 $favor_iso_arg
     initrd /boot/favor-initramfs.cpio.gz
 }
 
 menuentry "FavorOS — Live (без установщика)" {
-    linux /boot/vmlinuz-favoros console=ttyS0 quiet loglevel=0 vt.global_cursor_default=0 fbcon=vc:2-6 rdinit=/init favoros.live=1 $favor_iso_arg
+    linux /boot/vmlinuz-favoros console=ttyS0 console=tty0 quiet loglevel=0 vt.global_cursor_default=0 fbcon=vc:2-6 rdinit=/init favoros.live=1 $favor_iso_arg
     initrd /boot/favor-initramfs.cpio.gz
 }
 
