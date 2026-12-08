@@ -258,6 +258,7 @@ impl Default for SnapPreviewState {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ConfigChanges {
     pub visual: bool,
+    pub theme_dark_changed: Option<bool>,
     pub shell: bool,
     pub display: bool,
     pub pointer: bool,
@@ -496,6 +497,9 @@ impl WmState {
             if new_settings.appearance != self.settings.appearance {
                 changes.visual = true;
                 changes.shell = true;
+                if new_settings.appearance.dark != self.settings.appearance.dark {
+                    changes.theme_dark_changed = Some(new_settings.appearance.dark);
+                }
             }
             if new_settings.locale != self.settings.locale
                 || new_settings.panel != self.settings.panel

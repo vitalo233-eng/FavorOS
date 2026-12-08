@@ -103,9 +103,9 @@ use crate::{
     },
     remote::RemoteState,
     render::{
-        capture_recording_frame, capture_targets_for_output, fulfill_screencopies, output_elements,
-        output_elements_for_capture, CustomRenderElements, OutputRenderElements, ShaderCache,
-        FavorRenderer,
+        build_theme_reveal_element, capture_recording_frame, capture_targets_for_output,
+        fulfill_screencopies, output_elements, output_elements_for_capture, CustomRenderElements,
+        OutputRenderElements, ShaderCache, FavorRenderer,
     },
     screenshot::{CaptureResult, CaptureTarget, RecordingState, ScreenshotRenderer},
     shell::{WindowElement, WindowRenderElement},
@@ -2555,7 +2555,158 @@ impl FavorState<UdevData> {
         let mut shell_just_created = false;
         let shell_windows = self.shell_window_summaries();
         let shell_root = self.wm.config_root().to_path_buf();
-        let shell_now: Duration = self.clock.now().into();
+        let mut shell_now: Duration = self.clock.now().into();
+
+        // Capture old-theme offscreen GPU snapshot BEFORE committing the new theme so the
+        // circular reveal always wipes away the previous theme cleanly (cursor excluded).
+        if self.theme_transition.is_capture_requested() {
+            let mapped_outputs: Vec<String> = self.space.outputs().map(Output::name).collect();
+            self.theme_transition.prune_pending_outputs(&mapped_outputs);
+            if self.theme_transition.needs_capture_for(&output_name) {
+                let captured = {
+                    let UdevData {
+                        render_backend,
+                        backends,
+                        ..
+                    } = &mut self.backend_data;
+
+                    match (
+                        backends
+                            .get_mut(&node)
+                            .and_then(|d| d.surfaces.get_mut(&crtc)),
+                        render_backend,
+                    ) {
+                        (
+                            Some(surface),
+                            RenderBackend::Gles {
+                                primary_gpu, gpus, ..
+                            },
+                        ) => {
+                            let drm_format = match &surface.drm_output {
+                                SurfaceOutput::Gbm(drm_output) => Some(drm_output.format()),
+                                SurfaceOutput::Dumb(_) => None,
+                            };
+                            if let Some(format) = drm_format {
+                                let render_node = surface.render_node.unwrap_or(*primary_gpu);
+                                let renderer_res = if *primary_gpu == render_node {
+                                    gpus.single_renderer(&render_node)
+                                } else {
+                                    gpus.renderer(primary_gpu, &render_node, format)
+                                };
+                                match renderer_res {
+                                    Ok(mut renderer) => {
+                                        crate::render::prepare_window_snapshots(
+                                            &mut renderer,
+                                            &mut self.wm,
+                                            &mut self.shader_cache,
+                                            output_scale,
+                                        );
+                                        self.background.prepare_render(
+                                            &mut renderer,
+                                            &mut self.shader_cache,
+                                            &output_name,
+                                            output_phys_size,
+                                        );
+                                        if let Some(geo) = output_geo_for_shell {
+                                            let params = crate::builtin_shell::ShellRenderParams {
+                                                output: &output,
+                                                output_geo: geo,
+                                                primary_name: primary_output_name.as_deref(),
+                                                favor_root: &shell_root,
+                                                settings: &self.wm.settings,
+                                                active_ws,
+                                                ws_count,
+                                                ws_slide_dx: self
+                                                    .wm
+                                                    .workspaces
+                                                    .active_slide_dx(geo.size.w as f64),
+                                                active_app: &active_app,
+                                                layout_short: &layout_short,
+                                                windows: &shell_windows,
+                                                now: shell_now,
+                                            };
+                                            shell_just_created |= self
+                                                .builtin_shell
+                                                .prepare_render(&params, &mut renderer);
+                                        }
+                                        let (old_elements, old_clear) = output_elements(
+                                            &output,
+                                            &self.space,
+                                            &self.wm,
+                                            &self.session_lock,
+                                            &self.builtin_shell,
+                                            primary_output_name.as_deref(),
+                                            std::iter::empty(),
+                                            &mut self.background,
+                                            &mut self.shader_cache,
+                                            &mut renderer,
+                                            self.show_window_preview,
+                                        );
+                                        renderer.render_offscreen_gles_texture(
+                                            output_phys_size,
+                                            output_scale,
+                                            &old_elements,
+                                            old_clear,
+                                        )
+                                    }
+                                    Err(err) => {
+                                        warn!(
+                                            output = %output_name,
+                                            %err,
+                                            "Failed to acquire GLES renderer for theme reveal snapshot"
+                                        );
+                                        None
+                                    }
+                                }
+                            } else {
+                                None
+                            }
+                        }
+                        _ => None,
+                    }
+                };
+
+                match captured {
+                    Some((context_id, texture)) => {
+                        self.theme_transition.record_capture(
+                            &output_name,
+                            context_id,
+                            texture,
+                            output_phys_size,
+                        );
+                        if let Some((dark, save_settings)) =
+                            self.theme_transition.try_begin_running(pres_time)
+                        {
+                            self.apply_theme_dark_now(dark, save_settings, true);
+                            shell_now = self.clock.now().into();
+                            if self.space.outputs().count() > 1 {
+                                self.mark_dirty();
+                            }
+                        } else {
+                            self.mark_dirty();
+                        }
+                    }
+                    None => {
+                        warn!(
+                            output = %output_name,
+                            "Offscreen snapshot for theme reveal failed; applying theme immediately"
+                        );
+                        if let Some((dark, save_settings)) = self.theme_transition.abort_capture() {
+                            self.apply_theme_dark_now(dark, save_settings, false);
+                            shell_now = self.clock.now().into();
+                        }
+                    }
+                }
+            } else if let Some((dark, save_settings)) =
+                self.theme_transition.try_begin_running(pres_time)
+            {
+                self.apply_theme_dark_now(dark, save_settings, true);
+                shell_now = self.clock.now().into();
+                if self.space.outputs().count() > 1 {
+                    self.mark_dirty();
+                }
+            }
+        }
 
         type SurfaceRenderOutput = (
             bool,
@@ -2637,10 +2788,20 @@ impl FavorState<UdevData> {
                                     windows: &shell_windows,
                                     now: shell_now,
                                 };
-                                shell_just_created = self
+                                shell_just_created |= self
                                     .builtin_shell
                                     .prepare_render(&params, &mut renderer);
                             }
+                            let theme_reveal = build_theme_reveal_element(
+                                &self.theme_transition,
+                                &output_name,
+                                output_phys_size,
+                                output_scale,
+                                pres_time,
+                                self.wm.settings.appearance.accent,
+                                &mut renderer,
+                                &mut self.shader_cache,
+                            );
                             render_drm_surface(
                                 drm_output,
                                 disable_direct_scanout,
@@ -2666,6 +2827,7 @@ impl FavorState<UdevData> {
                                 self.show_window_preview,
                                 &capture_targets,
                                 pres_time,
+                                theme_reveal,
                             )
                         }
                         Err(err) => Err(SwapBuffersError::ContextLost(Box::new(err))),
@@ -2709,7 +2871,7 @@ impl FavorState<UdevData> {
                             windows: &shell_windows,
                             now: shell_now,
                         };
-                        shell_just_created = self.builtin_shell.prepare_render(&params, renderer);
+                        shell_just_created |= self.builtin_shell.prepare_render(&params, renderer);
                     }
                     render_drm_surface(
                         drm_output,
@@ -2736,6 +2898,7 @@ impl FavorState<UdevData> {
                         self.show_window_preview,
                         &capture_targets,
                         pres_time,
+                        None,
                     )
                 }
                 _ => return,
@@ -3000,6 +3163,7 @@ fn render_drm_surface<R, A, F>(
     show_window_preview: bool,
     capture_targets: &[CaptureTarget],
     presentation_time: Duration,
+    theme_reveal: Option<OutputRenderElements<R, WindowRenderElement<R>>>,
 ) -> Result<DrmRenderOutput, SwapBuffersError>
 where
     R: FavorRenderer + Bind<Dmabuf> + ScreenshotRenderer + ScreencopyRenderer,
@@ -3071,7 +3235,8 @@ where
         }
     }
 
-    let (elements, clear_color) = output_elements(
+    let custom_count = custom_elements.len();
+    let (mut elements, clear_color) = output_elements(
         output,
         space,
         wm,
@@ -3084,6 +3249,15 @@ where
         renderer,
         show_window_preview,
     );
+
+    if let Some(reveal_elem) = theme_reveal {
+        let idx = if wm.magnifier.factor() > 1.0005 {
+            0
+        } else {
+            custom_count.min(elements.len())
+        };
+        elements.insert(idx, reveal_elem);
+    }
 
     let frame_mode = if disable_direct_scanout {
         FrameFlags::empty()

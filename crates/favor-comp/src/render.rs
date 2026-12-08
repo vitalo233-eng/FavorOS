@@ -64,6 +64,7 @@ use crate::{
         ScreenshotRenderer,
     },
     shell::{FullscreenSurface, WindowElement, WindowRenderElement},
+    theme_transition::{ThemeRevealUniforms, ThemeTransition},
     wm::{WindowSnapState, WmState},
 };
 use favor_shell::overview::{
@@ -391,6 +392,75 @@ void main() {
 }
 "#;
 
+/// Circular-reveal overlay shader: shows the captured old-theme snapshot outside an expanding
+/// soft-feathered circle while leaving the interior transparent, with a luminous accent rim.
+const THEME_REVEAL_TEX_SHADER: &str = r#"#version 100
+
+//_DEFINES_
+
+#if defined(EXTERNAL)
+#extension GL_OES_EGL_image_external : require
+#endif
+
+precision highp float;
+#if defined(EXTERNAL)
+uniform samplerExternalOES tex;
+#else
+uniform sampler2D tex;
+#endif
+
+uniform float alpha;
+varying vec2 v_coords;
+
+uniform vec2 u_size;
+uniform vec2 u_center;
+uniform float u_radius;
+uniform float u_feather;
+uniform vec4 u_ring_color;
+uniform float u_ring_alpha;
+
+#if defined(DEBUG_FLAGS)
+uniform float tint;
+#endif
+
+void main() {
+    vec2 pos = v_coords * u_size;
+    float dist = length(pos - u_center);
+
+    float f = max(u_feather, 1.0);
+    float eff_f = clamp(u_radius * 1.5, 1.0, f);
+    float mask = smoothstep(u_radius - eff_f, u_radius, dist);
+
+    vec4 old_px = texture2D(tex, v_coords);
+#if defined(NO_ALPHA)
+    old_px = vec4(old_px.rgb, 1.0);
+#endif
+    vec4 base = old_px * mask;
+
+    // Thin luminous accent rim (~2.5-3 px core + subtle soft glow) along the wave front.
+    float ring_center = max(u_radius - 0.35 * eff_f, 0.0);
+    float ring_d = dist - ring_center;
+    float core = exp(-(ring_d * ring_d) / 3.2);
+    float halo = exp(-(ring_d * ring_d) / 180.0) * 0.22;
+    float ring_a = clamp((core + halo) * u_ring_color.a * u_ring_alpha, 0.0, 1.0);
+    vec3 ring_rgb = mix(u_ring_color.rgb, vec3(1.0), core * 0.35);
+
+    // Porter-Duff source-over (premultiplied): rim over masked old-theme snapshot.
+    vec4 color = vec4(
+        ring_rgb * ring_a + base.rgb * (1.0 - ring_a),
+        ring_a + base.a * (1.0 - ring_a)
+    ) * alpha;
+
+#if defined(DEBUG_FLAGS)
+    if (tint == 1.0) {
+        color = vec4(0.0, 0.2, 0.0, 0.2) + color * 0.8;
+    }
+#endif
+
+    gl_FragColor = color;
+}
+"#;
+
 /// Compiled custom GLES shaders cached per GL context.
 #[derive(Debug, Clone)]
 pub struct GlesShaders {
@@ -401,6 +471,7 @@ pub struct GlesShaders {
     pub genie: GlesTexProgram,
     pub wallpaper_image: GlesTexProgram,
     pub gaussian_blur: GlesTexProgram,
+    pub theme_reveal: GlesTexProgram,
 }
 
 impl GlesShaders {
@@ -468,6 +539,17 @@ impl GlesShaders {
             GAUSSIAN_BLUR_TEX_SHADER,
             &[UniformName::new("u_texel_dir", UniformType::_2f)],
         )?;
+        let theme_reveal = renderer.compile_custom_texture_shader(
+            THEME_REVEAL_TEX_SHADER,
+            &[
+                UniformName::new("u_size", UniformType::_2f),
+                UniformName::new("u_center", UniformType::_2f),
+                UniformName::new("u_radius", UniformType::_1f),
+                UniformName::new("u_feather", UniformType::_1f),
+                UniformName::new("u_ring_color", UniformType::_4f),
+                UniformName::new("u_ring_alpha", UniformType::_1f),
+            ],
+        )?;
         Ok(Self {
             shadow,
             snap_preview,
@@ -476,6 +558,7 @@ impl GlesShaders {
             genie,
             wallpaper_image,
             gaussian_blur,
+            theme_reveal,
         })
     }
 }
@@ -588,6 +671,18 @@ pub trait FavorRenderer: Renderer + ImportAll + ImportMem + Sized {
         scale: Scale<f64>,
         elements: &[E],
     ) -> Option<SnapshotBacking>;
+    /// Renders `elements` into a GPU-resident `GlesTexture` with `clear_color` (no CPU readback).
+    /// Returns `None` on non-GLES renderers or allocation/render failure.
+    fn render_offscreen_gles_texture<E: RenderElement<Self>>(
+        &mut self,
+        phys_size: Size<i32, Physical>,
+        scale: Scale<f64>,
+        elements: &[E],
+        clear_color: Color32F,
+    ) -> Option<(ContextId<GlesTexture>, GlesTexture)> {
+        let _ = (phys_size, scale, elements, clear_color);
+        None
+    }
 }
 
 impl FavorRenderer for GlesRenderer {
@@ -632,6 +727,28 @@ impl FavorRenderer for GlesRenderer {
             texture: tex,
         })
     }
+
+    fn render_offscreen_gles_texture<E: RenderElement<Self>>(
+        &mut self,
+        phys_size: Size<i32, Physical>,
+        scale: Scale<f64>,
+        elements: &[E],
+        clear_color: Color32F,
+    ) -> Option<(ContextId<GlesTexture>, GlesTexture)> {
+        if phys_size.w <= 0 || phys_size.h <= 0 {
+            return None;
+        }
+        let buf_size: Size<i32, BufferCoord> = (phys_size.w, phys_size.h).into();
+        let mut tex: GlesTexture = self.create_buffer(Fourcc::Abgr8888, buf_size).ok()?;
+        {
+            let mut fb = self.bind(&mut tex).ok()?;
+            let mut tracker = OutputDamageTracker::new(phys_size, scale, Transform::Normal);
+            tracker
+                .render_output(self, &mut fb, 0, elements, clear_color)
+                .ok()?;
+        }
+        Some((self.context_id(), tex))
+    }
 }
 
 impl FavorRenderer for GlesUdevRenderer<'_> {
@@ -675,6 +792,28 @@ impl FavorRenderer for GlesUdevRenderer<'_> {
             context_id: self.as_mut().context_id(),
             texture: tex,
         })
+    }
+
+    fn render_offscreen_gles_texture<E: RenderElement<Self>>(
+        &mut self,
+        phys_size: Size<i32, Physical>,
+        scale: Scale<f64>,
+        elements: &[E],
+        clear_color: Color32F,
+    ) -> Option<(ContextId<GlesTexture>, GlesTexture)> {
+        if phys_size.w <= 0 || phys_size.h <= 0 {
+            return None;
+        }
+        let buf_size: Size<i32, BufferCoord> = (phys_size.w, phys_size.h).into();
+        let mut tex: GlesTexture = self.create_buffer(Fourcc::Abgr8888, buf_size).ok()?;
+        {
+            let mut fb = self.bind(&mut tex).ok()?;
+            let mut tracker = OutputDamageTracker::new(phys_size, scale, Transform::Normal);
+            tracker
+                .render_output(self, &mut fb, 0, elements, clear_color)
+                .ok()?;
+        }
+        Some((self.as_mut().context_id(), tex))
     }
 }
 
@@ -1259,6 +1398,158 @@ impl<R: FavorRenderer> RenderElement<R> for SnapshotTextureElement {
     }
 }
 
+/// GPU texture render element compositing the captured old-theme snapshot with an expanding
+/// circular cutout (`THEME_REVEAL_TEX_SHADER`).
+#[derive(Debug, Clone)]
+pub struct ThemeRevealElement {
+    texture: GlesTexture,
+    program: GlesTexProgram,
+    id: Id,
+    commit: CommitCounter,
+    phys_size: Size<i32, Physical>,
+    uniforms: ThemeRevealUniforms,
+}
+
+impl ThemeRevealElement {
+    pub fn new(
+        texture: GlesTexture,
+        program: GlesTexProgram,
+        id: Id,
+        commit: CommitCounter,
+        phys_size: Size<i32, Physical>,
+        uniforms: ThemeRevealUniforms,
+    ) -> Self {
+        Self {
+            texture,
+            program,
+            id,
+            commit,
+            phys_size,
+            uniforms,
+        }
+    }
+}
+
+impl Element for ThemeRevealElement {
+    fn id(&self) -> &Id {
+        &self.id
+    }
+
+    fn current_commit(&self) -> CommitCounter {
+        self.commit
+    }
+
+    fn src(&self) -> Rectangle<f64, BufferCoord> {
+        Rectangle::from_size(self.texture.size().to_f64())
+    }
+
+    fn geometry(&self, _scale: Scale<f64>) -> Rectangle<i32, Physical> {
+        Rectangle::from_size(self.phys_size)
+    }
+
+    fn opaque_regions(&self, _scale: Scale<f64>) -> OpaqueRegions<i32, Physical> {
+        OpaqueRegions::default()
+    }
+
+    fn alpha(&self) -> f32 {
+        1.0
+    }
+
+    fn kind(&self) -> Kind {
+        Kind::Unspecified
+    }
+}
+
+impl<R: FavorRenderer> RenderElement<R> for ThemeRevealElement {
+    fn draw(
+        &self,
+        frame: &mut R::Frame<'_, '_>,
+        src: Rectangle<f64, BufferCoord>,
+        dst: Rectangle<i32, Physical>,
+        damage: &[Rectangle<i32, Physical>],
+        _opaque_regions: &[Rectangle<i32, Physical>],
+    ) -> Result<(), R::Error> {
+        let Some(gles_frame) = R::frame_as_gles_mut(frame) else {
+            return Ok(());
+        };
+        let uniforms = [
+            Uniform::new("u_size", self.uniforms.size_log),
+            Uniform::new("u_center", self.uniforms.center_log),
+            Uniform::new("u_radius", self.uniforms.radius_log),
+            Uniform::new("u_feather", self.uniforms.feather_log),
+            Uniform::new("u_ring_color", self.uniforms.ring_color),
+            Uniform::new("u_ring_alpha", self.uniforms.ring_alpha),
+        ];
+        gles_frame
+            .render_texture_from_to(
+                &self.texture,
+                src,
+                dst,
+                damage,
+                &[],
+                Transform::Normal,
+                1.0,
+                Some(&self.program),
+                &uniforms,
+            )
+            .map_err(R::map_gles_error)
+    }
+
+    #[inline]
+    fn underlying_storage(&self, _renderer: &mut R) -> Option<UnderlyingStorage<'_>> {
+        None
+    }
+}
+
+/// Build the circular-reveal overlay element for `output_name` while `transition` is `Running`.
+#[allow(clippy::too_many_arguments)]
+pub fn build_theme_reveal_element<R>(
+    transition: &ThemeTransition,
+    output_name: &str,
+    output_phys_size: Size<i32, Physical>,
+    output_scale: Scale<f64>,
+    now: Duration,
+    accent: favor_config::Accent,
+    renderer: &mut R,
+    shader_cache: &mut ShaderCache,
+) -> Option<OutputRenderElements<R, WindowRenderElement<R>>>
+where
+    R: FavorRenderer,
+    R::TextureId: Clone + Send + Texture + 'static,
+{
+    if output_phys_size.w <= 0 || output_phys_size.h <= 0 {
+        return None;
+    }
+    let gles_ctx = renderer.as_gles_renderer_mut().map(|g| g.context_id())?;
+    let logical_size = output_phys_size.to_f64().to_logical(output_scale.x);
+    let (snap, uniforms) = transition.sample_for_output(output_name, now, logical_size, accent)?;
+    if snap.context_id != gles_ctx {
+        return None;
+    }
+    let shaders = renderer.gles_shaders(shader_cache)?;
+    let state_hash = hash_f32s(&[
+        uniforms.size_log[0],
+        uniforms.size_log[1],
+        uniforms.center_log[0],
+        uniforms.center_log[1],
+        uniforms.radius_log,
+        uniforms.feather_log,
+        uniforms.ring_color[0],
+        uniforms.ring_color[1],
+        uniforms.ring_color[2],
+        uniforms.ring_alpha,
+    ]);
+    let commit = shader_cache.commit_for(&snap.id, state_hash);
+    Some(OutputRenderElements::ThemeReveal(ThemeRevealElement::new(
+        snap.texture.clone(),
+        shaders.theme_reveal,
+        snap.id.clone(),
+        commit,
+        output_phys_size,
+        uniforms,
+    )))
+}
+
 type WindowSurfacePipeline<R> =
     RoundedSurfaceElement<RescaleRenderElement<CropRenderElement<WaylandSurfaceRenderElement<R>>>>;
 type RoundedHeaderElement<R> = RoundedSurfaceElement<MemoryRenderBufferRenderElement<R>>;
@@ -1291,6 +1582,7 @@ smithay::backend::renderer::element::render_elements! {
     Memory=MemoryRenderBufferRenderElement<R>,
     Genie=GenieTextureElement,
     Snapshot=SnapshotTextureElement,
+    ThemeReveal=ThemeRevealElement,
     ShellTexture=ShellGlesTextureElement,
     CachedWallpaper=CachedWallpaperElement,
     WallpaperImage=WallpaperImageElement,
@@ -1312,6 +1604,7 @@ impl<R: FavorRenderer, E: RenderElement<R> + std::fmt::Debug> std::fmt::Debug
             Self::Memory(arg0) => f.debug_tuple("Memory").field(arg0).finish(),
             Self::Genie(arg0) => f.debug_tuple("Genie").field(arg0).finish(),
             Self::Snapshot(arg0) => f.debug_tuple("Snapshot").field(arg0).finish(),
+            Self::ThemeReveal(arg0) => f.debug_tuple("ThemeReveal").field(arg0).finish(),
             Self::ShellTexture(arg0) => f.debug_tuple("ShellTexture").field(arg0).finish(),
             Self::CachedWallpaper(arg0) => f.debug_tuple("CachedWallpaper").field(arg0).finish(),
             Self::WallpaperImage(arg0) => f.debug_tuple("WallpaperImage").field(arg0).finish(),

@@ -28,6 +28,7 @@ pub mod sticky;
 pub mod state;
 pub mod supervisor;
 pub mod sys_monitor;
+pub mod theme_transition;
 pub mod udev;
 pub mod watchdog;
 pub mod winit;

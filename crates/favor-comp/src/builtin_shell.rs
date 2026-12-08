@@ -5909,21 +5909,63 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 !(7..19).contains(&h)
             }
         };
-        if dark != ap.dark {
-            self.set_theme_dark(dark);
+        let effective_dark = self.theme_transition.pending_dark().unwrap_or(ap.dark);
+        if dark != effective_dark {
+            self.set_theme_dark_from(dark, crate::theme_transition::SUN_REVEAL_CENTER);
         }
     }
 
-    /// Switches the system theme: saves it (apps follow the settings file) and re-themes the
-    /// shell and the wallpaper at once.
+    /// Switches the system theme: on GLES with animations enabled, defers application until the
+    /// next render frame captures an old-theme GPU snapshot for the circular reveal; otherwise
+    /// applies immediately.
     pub fn set_theme_dark(&mut self, dark: bool) {
+        self.set_theme_dark_from(dark, crate::theme_transition::SUN_REVEAL_CENTER);
+    }
+
+    /// Like [`Self::set_theme_dark`], with an explicit normalized reveal origin `[0..1, 0..1]`.
+    pub fn set_theme_dark_from(&mut self, dark: bool, center: [f32; 2]) {
+        if dark == self.wm.settings.appearance.dark {
+            let _ = self.theme_transition.cancel();
+            if let Err(err) = self.wm.save_settings() {
+                warn!(%err, "Failed to persist Settings.appearance.dark");
+            }
+            self.mark_dirty();
+            return;
+        }
+        if self.can_animate_theme_reveal() {
+            self.request_theme_transition(dark, center, true);
+        } else {
+            let _ = self.theme_transition.cancel();
+            self.apply_theme_dark_now(dark, true, false);
+        }
+    }
+
+    /// Immediately commits `appearance.dark`, optionally persists `favor.toml`, and updates
+    /// wallpaper and built-in shell layers.
+    pub(crate) fn apply_theme_dark_now(
+        &mut self,
+        dark: bool,
+        save_settings: bool,
+        snap_wallpaper: bool,
+    ) {
         self.wm.settings.appearance.dark = dark;
-        if let Err(err) = self.wm.save_settings() {
-            warn!(%err, "Failed to persist Settings.appearance.dark");
+        if save_settings {
+            if let Err(err) = self.wm.save_settings() {
+                warn!(%err, "Failed to persist Settings.appearance.dark");
+            }
         }
         let appearance = self.wm.settings.appearance.clone();
         let now: Duration = self.clock.now().into();
-        self.background.apply_appearance(&appearance, now);
+        if snap_wallpaper && appearance.animations {
+            // Let the circular reveal carry the theme transition instead of a separate 400 ms
+            // wallpaper crossfade inside the expanding circle.
+            let mut snap = appearance.clone();
+            snap.animations = false;
+            self.background.apply_appearance(&snap, now);
+            self.background.apply_appearance(&appearance, now);
+        } else {
+            self.background.apply_appearance(&appearance, now);
+        }
         self.on_shell_settings_changed();
     }
 
@@ -7638,8 +7680,20 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             ControlAction::ToggleTheme => {
                 // A manual choice ends the automatic schedule (as on macOS).
                 self.wm.settings.appearance.auto_theme = false;
-                let dark = !self.wm.settings.appearance.dark;
-                self.set_theme_dark(dark);
+                let current_dark = self
+                    .theme_transition
+                    .pending_dark()
+                    .unwrap_or(self.wm.settings.appearance.dark);
+                let dark = !current_dark;
+                let center = crate::theme_transition::control_center_reveal_center(
+                    self.builtin_shell.last_output_geo,
+                    self.builtin_shell
+                        .control_center
+                        .as_ref()
+                        .map(ControlCenterLayer::panel_rect),
+                    self.pointer.current_location(),
+                );
+                self.set_theme_dark_from(dark, center);
             }
             ControlAction::ToggleAirplane => {
                 if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {

@@ -140,6 +140,7 @@ use crate::{
     render::ShaderCache,
     screenshot::{ActiveRecording, CaptureResult, RecordTarget, RecordingState, ScreenshotQueue},
     shell::WindowElement,
+    theme_transition::{ThemeTransition, SUN_REVEAL_CENTER},
     wm::WmState,
 };
 
@@ -163,6 +164,7 @@ pub struct FavorState<BackendData: Backend + 'static> {
     pub running: Arc<AtomicBool>,
     pub handle: LoopHandle<'static, FavorState<BackendData>>,
     pub background: WallpaperManager,
+    pub theme_transition: ThemeTransition,
     pub shader_cache: ShaderCache,
     pub builtin_shell: BuiltinShell,
     pub wm: WmState,
@@ -835,6 +837,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             running: Arc::new(AtomicBool::new(true)),
             handle,
             background,
+            theme_transition: ThemeTransition::default(),
             shader_cache: ShaderCache::default(),
             builtin_shell,
             wm,
@@ -1068,12 +1071,35 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             && !self.is_output_background_occluded(output)
     }
 
-    /// True while any full-refresh-rate animation (WM, shell, or wallpaper crossfade/lock morph)
-    /// is actively running.
+    /// True while any full-refresh-rate animation (WM, shell, wallpaper crossfade/lock morph,
+    /// or circular theme reveal) is actively running.
     pub fn has_active_animations(&self) -> bool {
         self.wm.has_active_animations()
             || self.builtin_shell.has_active_animations()
             || self.background.has_transition_animations()
+            || self.theme_transition.is_active()
+    }
+
+    /// True when the circular-reveal theme transition can run (animations enabled, udev GLES
+    /// backend, display awake, and at least one mapped output).
+    pub fn can_animate_theme_reveal(&self) -> bool {
+        self.wm.animations_enabled()
+            && self.frame_stats.backend() == BackendKind::Gles
+            && !self.idle.is_screen_off()
+            && self.space.outputs().next().is_some()
+    }
+
+    /// Schedules an old-theme GPU snapshot across all mapped outputs before applying `dark`.
+    pub fn request_theme_transition(&mut self, dark: bool, center: [f32; 2], save_settings: bool) {
+        let outputs: Vec<String> = self.space.outputs().map(Output::name).collect();
+        if outputs.is_empty() {
+            let _ = self.theme_transition.cancel();
+            self.apply_theme_dark_now(dark, save_settings, false);
+            return;
+        }
+        self.theme_transition
+            .request_capture(dark, center, save_settings, outputs);
+        self.mark_dirty();
     }
 
     /// Sync the wallpaper lock/overview target (`1.0` when locked or in overview, `0.0` otherwise).
@@ -1101,7 +1127,13 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 let bg = self
                     .background
                     .advance(now, 60_000, !self.is_gpu_backend() || self.idle.is_screen_off());
-                wm || shell || bg
+                let (theme_prog, pending_theme) = self
+                    .theme_transition
+                    .advance(now, self.wm.animations_enabled());
+                if let Some((dark, save_settings)) = pending_theme {
+                    self.apply_theme_dark_now(dark, save_settings, false);
+                }
+                wm || shell || bg || theme_prog
             }
         }
     }
@@ -1121,7 +1153,13 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             || self.idle.is_screen_off()
             || self.is_output_background_occluded(output);
         let bg = self.background.advance(now, refresh_mhz, live_paused);
-        wm || shell || bg
+        let (theme_prog, pending_theme) = self
+            .theme_transition
+            .advance(now, self.wm.animations_enabled());
+        if let Some((dark, save_settings)) = pending_theme {
+            self.apply_theme_dark_now(dark, save_settings, false);
+        }
+        wm || shell || bg || theme_prog
     }
 
     /// Schedule a debounced (100 ms) one-shot config reload after an inotify event on `system/`.
@@ -1228,15 +1266,36 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         if changes.display && self.display_state.trial.is_none() {
             self.apply_display_config_from_settings();
         }
-        if changes.visual {
-            let appearance = self.wm.settings.appearance.clone();
-            let now: Duration = self.clock.now().into();
-            self.background.apply_appearance(&appearance, now);
+        let defer_theme = if let Some(new_dark) = changes.theme_dark_changed {
+            if self.can_animate_theme_reveal() {
+                // Keep the previous `appearance.dark` active until `render_surface` captures
+                // the old-theme GPU snapshot, then apply `new_dark` with the updated settings.
+                self.wm.settings.appearance.dark = !new_dark;
+                self.request_theme_transition(new_dark, SUN_REVEAL_CENTER, false);
+                true
+            } else {
+                let _ = self.theme_transition.cancel();
+                false
+            }
+        } else {
+            if !self.wm.animations_enabled() {
+                if let Some((dark, save_settings)) = self.theme_transition.cancel() {
+                    self.apply_theme_dark_now(dark, save_settings, false);
+                }
+            }
+            false
+        };
+        if !defer_theme {
+            if changes.visual {
+                let appearance = self.wm.settings.appearance.clone();
+                let now: Duration = self.clock.now().into();
+                self.background.apply_appearance(&appearance, now);
+            }
+            if changes.shell || changes.visual {
+                self.on_shell_settings_changed();
+            }
         }
-        if changes.shell || changes.visual {
-            self.on_shell_settings_changed();
-        }
-        if changes.visual || changes.display || changes.shell {
+        if changes.visual || changes.display || changes.shell || defer_theme {
             self.mark_dirty();
             true
         } else {
@@ -2297,6 +2356,11 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             let _ = self.stop_screen_recording();
         }
         self.screencopy.stop_output_sessions(output_name);
+        let now: Duration = self.clock.now().into();
+        if let Some((dark, save_settings)) = self.theme_transition.remove_output(output_name, now) {
+            let snap = self.theme_transition.is_running();
+            self.apply_theme_dark_now(dark, save_settings, snap);
+        }
     }
 
     pub fn record_frame(&mut self, render_time: Duration) {
