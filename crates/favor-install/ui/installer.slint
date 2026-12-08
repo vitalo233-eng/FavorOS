@@ -199,7 +199,7 @@ export component Installer inherits Window {
     // -1: no picture (the default silhouette).
     in-out property <int> avatar-index: -1;
     // Animated picture 0..9 (shown after the still ones), -1 = none.
-    in-out property <int> live-index: -1;
+    in-out property <int> live-index: 0;  // the first live picture by default
     in-out property <string> timezone-id: "Europe/Kyiv";
     // The user chose the zone by hand: the installed system keeps it instead of following the network.
     in-out property <bool> timezone-manual;
@@ -448,9 +448,27 @@ export component Installer inherits Window {
                     Text { text: @tr("About you"); color: Theme.text; font-size: 26px; font-weight: 750; }
                     // Account picture: shown on the lock screen and in Settings.
                     // All pictures visible at once: wrapped rows instead of a hidden scroll.
-                    if root.avatars.length > 0: Rectangle {
+                    // Live pictures first (the first one is the default), then still pictures and «none».
+                    Caption { text: @tr("Live pictures"); }
+                    Rectangle {
                         property <int> cols: max(1, floor((self.width + 10px) / 62px));
-                        height: ceil((root.avatars.length + 11) / self.cols) * 62px - 6px;
+                        height: ceil(10 / self.cols) * 62px - 6px;
+                        for k in 10: Rectangle {
+                            x: Math.mod(k, parent.cols) * 62px;
+                            y: floor(k / parent.cols) * 62px;
+                            width: 56px;
+                            height: 56px;
+                            border-radius: 28px;
+                            border-width: k == root.live-index ? 3px : 0px;
+                            border-color: Theme.accent;
+                            LiveAvatar { x: 3px; y: 3px; width: 50px; height: 50px; kind: k; animate: lva.has-hover || k == root.live-index; }
+                            lva := TouchArea { mouse-cursor: pointer; clicked => { root.live-index = k; root.avatar-index = -1; } }
+                        }
+                    }
+                    Caption { text: @tr("Pictures"); }
+                    Rectangle {
+                        property <int> cols: max(1, floor((self.width + 10px) / 62px));
+                        height: ceil((root.avatars.length + 1) / self.cols) * 62px - 6px;
                         Rectangle {
                             x: 0;
                             y: 0;
@@ -482,17 +500,6 @@ export component Installer inherits Window {
                                 Rectangle { background: ata.has-hover ? #FFFFFF26 : transparent; animate background { duration: Theme.fast; } }
                             }
                             ata := TouchArea { mouse-cursor: pointer; clicked => { root.avatar-index = i; root.live-index = -1; } }
-                        }
-                        for k in 10: Rectangle {
-                            x: Math.mod(root.avatars.length + 1 + k, parent.cols) * 62px;
-                            y: floor((root.avatars.length + 1 + k) / parent.cols) * 62px;
-                            width: 56px;
-                            height: 56px;
-                            border-radius: 28px;
-                            border-width: k == root.live-index ? 3px : 0px;
-                            border-color: Theme.accent;
-                            LiveAvatar { x: 3px; y: 3px; width: 50px; height: 50px; kind: k; animate: lva.has-hover || k == root.live-index; }
-                            lva := TouchArea { mouse-cursor: pointer; clicked => { root.live-index = k; root.avatar-index = -1; } }
                         }
                     }
                     HorizontalLayout {

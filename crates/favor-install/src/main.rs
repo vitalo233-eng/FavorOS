@@ -616,6 +616,15 @@ mod shots {
             .into(),
         );
         snap(ui, &dir.join("install-4.png"))?;
+        // The playing live picture over time: it must move inside its circle, never the circle itself.
+        if std::env::var_os("FAVOR_SHOTS_AVATAR_FRAMES").is_some() {
+            ui.global::<Theme>().set_animations(true);
+            ui.set_step(2);
+            for f in 0..8 {
+                std::thread::sleep(std::time::Duration::from_millis(900));
+                snap(ui, &dir.join(format!("avatar-frame-{f}.png")))?;
+            }
+        }
         Ok(())
     }
 }
