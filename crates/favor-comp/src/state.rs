@@ -196,6 +196,9 @@ pub struct FavorState<BackendData: Backend + 'static> {
     _viewporter_state: ViewporterState,
     pub activation_state: ActivationState,
     pub xdg_decoration_state: XdgDecorationState,
+    /// KDE's server-decoration protocol: GTK3 apps (Firefox, …) ask for decorations through it,
+    /// not through xdg-decoration; server-side by default so they get FavorOS titlebars.
+    pub kde_decoration_state: smithay::wayland::shell::kde::decoration::KdeDecorationState,
     pub xdg_shell_state: XdgShellState,
     pub xwayland_shell_state: smithay::wayland::xwayland_shell::XWaylandShellState,
     /// X11 window manager for XWayland (None until XWayland is ready).
@@ -568,6 +571,40 @@ impl<BackendData: Backend> XdgDecorationHandler for FavorState<BackendData> {
 }
 delegate_xdg_decoration!(@<BackendData: Backend + 'static> FavorState<BackendData>);
 
+impl<BackendData: Backend> smithay::wayland::shell::kde::decoration::KdeDecorationHandler for FavorState<BackendData> {
+    fn kde_decoration_state(&self) -> &smithay::wayland::shell::kde::decoration::KdeDecorationState {
+        &self.kde_decoration_state
+    }
+
+    fn request_mode(
+        &mut self,
+        surface: &WlSurface,
+        decoration: &smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration::OrgKdeKwinServerDecoration,
+        mode: smithay::reexports::wayland_server::WEnum<
+            smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration::Mode,
+        >,
+    ) {
+        use smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration::Mode as KdeMode;
+        use xdg_decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode;
+        let smithay::reexports::wayland_server::WEnum::Value(mode) = mode else { return };
+        decoration.mode(mode);
+        // Carry the choice into the toplevel state: the commit/ack path draws (or drops) the
+        // FavorOS titlebar from `decoration_mode`, as for xdg-decoration clients.
+        let server = mode == KdeMode::Server;
+        if let Some(window) = self.window_for_surface(surface) {
+            if let Some(toplevel) = window.0.toplevel() {
+                toplevel.with_pending_state(|state| {
+                    state.decoration_mode = Some(if server { Mode::ServerSide } else { Mode::ClientSide });
+                });
+                if toplevel.is_initial_configure_sent() {
+                    toplevel.send_pending_configure();
+                }
+            }
+        }
+    }
+}
+smithay::delegate_kde_decoration!(@<BackendData: Backend + 'static> FavorState<BackendData>);
+
 delegate_xdg_shell!(@<BackendData: Backend + 'static> FavorState<BackendData>);
 smithay::delegate_xwayland_shell!(@<BackendData: Backend + 'static> FavorState<BackendData>);
 delegate_layer_shell!(@<BackendData: Backend + 'static> FavorState<BackendData>);
@@ -743,6 +780,10 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let viewporter_state = ViewporterState::new::<Self>(&dh);
         let activation_state = ActivationState::new::<BackendData>(&dh);
         let xdg_decoration_state = XdgDecorationState::new::<Self>(&dh);
+        let kde_decoration_state = smithay::wayland::shell::kde::decoration::KdeDecorationState::new::<Self>(
+            &dh,
+            smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration_manager::Mode::Server,
+        );
         let xdg_shell_state = XdgShellState::new::<Self>(&dh);
         let xwayland_shell_state = smithay::wayland::xwayland_shell::XWaylandShellState::new::<Self>(&dh);
         let xdg_dialog_state = XdgDialogState::new::<BackendData>(&dh);
@@ -865,6 +906,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             _viewporter_state: viewporter_state,
             activation_state,
             xdg_decoration_state,
+            kde_decoration_state,
             xdg_shell_state,
             xwayland_shell_state,
             xwm: None,

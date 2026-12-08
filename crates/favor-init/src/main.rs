@@ -2165,6 +2165,8 @@ fn favor_session_env(favor_root: &Path) -> Vec<(String, String)> {
         ("QT_QPA_PLATFORM".into(), "wayland;xcb".into()),
         ("ELECTRON_OZONE_PLATFORM_HINT".into(), "auto".into()),
         ("MOZ_ENABLE_WAYLAND".into(), "1".into()),
+        // Firefox: the system titlebar (FavorOS server-side one) instead of tabs drawn in its own.
+        ("MOZ_GTK_TITLEBAR_DECORATION".into(), "system".into()),
         ("_JAVA_AWT_WM_NONREPARENTING".into(), "1".into()),
     ];
     if let Ok(tz) = std::env::var("TZ") {

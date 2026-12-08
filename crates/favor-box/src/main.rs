@@ -384,6 +384,7 @@ pub fn wayland_first_env() -> Vec<(String, String)> {
         ("QT_QPA_PLATFORM", "wayland;xcb"),
         ("ELECTRON_OZONE_PLATFORM_HINT", "auto"),
         ("MOZ_ENABLE_WAYLAND", "1"),
+        ("MOZ_GTK_TITLEBAR_DECORATION", "system"),
         // Java (AWT) has no Wayland backend: behave well on XWayland with our window manager.
         ("_JAVA_AWT_WM_NONREPARENTING", "1"),
     ]
