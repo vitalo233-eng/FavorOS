@@ -611,6 +611,7 @@ export component LockScreenWindow inherits Window {
     in property <string> long-date;
     in property <string> user-name;
     in property <image> avatar;
+    in property <int> live-avatar: -1;
     in property <bool> needs-password: true;
     in property <bool> checking: false;
     in property <bool> wrong: false;
@@ -636,6 +637,7 @@ export component LockScreenWindow inherits Window {
         long-date: root.long-date;
         user-name: root.user-name;
         avatar: root.avatar;
+        live-avatar: root.live-avatar;
         needs-password: root.needs-password;
         checking: root.checking;
         wrong: root.wrong;

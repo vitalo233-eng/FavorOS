@@ -9,6 +9,7 @@ import {
     SliderRow,
     ComboRow,
     SearchComboRow,
+    LiveAvatar,
     Caption,
     Toggle,
     Segmented,
@@ -2760,6 +2761,7 @@ component UsersPage inherits VerticalLayout {
     in property <image> avatar;
     in property <[image]> avatars;
     in property <int> avatar-index: -1;
+    in-out property <int> live-avatar: -1;
     callback save-names();
     callback change-password();
     callback changed();
@@ -2790,8 +2792,9 @@ component UsersPage inherits VerticalLayout {
                         border-width: 2px;
                         border-color: ava.has-hover ? Theme.accent : #FFFFFF30;
                         animate border-color { duration: Theme.fast; }
-                        if root.avatar.width > 0: Image { width: parent.width; height: parent.height; source: root.avatar; image-fit: cover; }
-                        if root.avatar.width == 0: Image { source: Icons.user; width: 32px; height: 32px; colorize: #FFFFFF; }
+                        if root.live-avatar < 0 && root.avatar.width > 0: Image { width: parent.width; height: parent.height; source: root.avatar; image-fit: cover; }
+                        if root.live-avatar < 0 && root.avatar.width == 0: Image { source: Icons.user; width: 32px; height: 32px; colorize: #FFFFFF; }
+                        if root.live-avatar >= 0: LiveAvatar { kind: root.live-avatar; width: parent.width; height: parent.height; }
                         // "Edit" veil on hover.
                         Rectangle {
                             y: parent.height - 24px;
@@ -2828,7 +2831,7 @@ component UsersPage inherits VerticalLayout {
                         width: 64px;
                         height: 64px;
                         border-radius: 32px;
-                        border-width: i == root.avatar-index ? 3px : 0px;
+                        border-width: i == root.avatar-index && root.live-avatar < 0 ? 3px : 0px;
                         border-color: Theme.accent;
                         Rectangle {
                             x: 4px;
@@ -2840,7 +2843,7 @@ component UsersPage inherits VerticalLayout {
                             Image { width: parent.width; height: parent.height; source: img; image-fit: cover; }
                             Rectangle { background: ta.has-hover ? #FFFFFF26 : transparent; animate background { duration: Theme.fast; } }
                         }
-                        ta := TouchArea { mouse-cursor: pointer; clicked => { root.pick-avatar(i); } }
+                        ta := TouchArea { mouse-cursor: pointer; clicked => { root.live-avatar = -1; root.pick-avatar(i); } }
                     }
                     // "No picture" (initial icon).
                     Rectangle {
@@ -2849,11 +2852,26 @@ component UsersPage inherits VerticalLayout {
                         width: 64px;
                         height: 64px;
                         border-radius: 32px;
-                        border-width: root.avatar-index < 0 ? 3px : 1px;
-                        border-color: root.avatar-index < 0 ? Theme.accent : Theme.border;
+                        border-width: root.avatar-index < 0 && root.live-avatar < 0 ? 3px : 1px;
+                        border-color: root.avatar-index < 0 && root.live-avatar < 0 ? Theme.accent : Theme.border;
                         background: nta.has-hover ? Theme.surface-hover : Theme.surface-2;
                         Image { source: Icons.user; width: 26px; height: 26px; colorize: Theme.text-dim; }
-                        nta := TouchArea { mouse-cursor: pointer; clicked => { root.remove-avatar(); } }
+                        nta := TouchArea { mouse-cursor: pointer; clicked => { root.live-avatar = -1; root.remove-avatar(); } }
+                    }
+                }
+                // Live pictures: they come alive under the pointer (and on the lock screen).
+                Caption { text: @tr("Live pictures"); }
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    for k in 10: Rectangle {
+                        width: 64px;
+                        height: 64px;
+                        border-radius: 32px;
+                        border-width: k == root.live-avatar ? 3px : 0px;
+                        border-color: Theme.accent;
+                        LiveAvatar { x: 4px; y: 4px; width: 56px; height: 56px; kind: k; animate: lta.has-hover || k == root.live-avatar; }
+                        lta := TouchArea { mouse-cursor: pointer; clicked => { root.live-avatar = k; root.changed(); } }
                     }
                 }
             }
@@ -3454,6 +3472,7 @@ export component SettingsWindow inherits Window {
     in property <image> avatar;
     in property <[image]> avatars;
     in property <int> avatar-index: -1;
+    in-out property <int> live-avatar: -1;
     callback pick-avatar(int);
     callback remove-avatar();
     callback save-names();
@@ -3803,8 +3822,9 @@ export component SettingsWindow inherits Window {
                         avatar: root.avatar;
                         avatars: root.avatars;
                         avatar-index: root.avatar-index;
-                        pick-avatar(i) => { root.pick-avatar(i); }
-                        remove-avatar => { root.remove-avatar(); }
+                        live-avatar <=> root.live-avatar;
+                        pick-avatar(i) => { root.pick-avatar(i); root.changed(); }
+                        remove-avatar => { root.remove-avatar(); root.changed(); }
                         save-names => { root.save-names(); }
                         change-password => { root.change-password(); }
                         changed => { root.changed(); }

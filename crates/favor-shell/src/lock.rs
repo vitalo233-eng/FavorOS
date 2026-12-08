@@ -461,6 +461,7 @@ impl LockScreenLayer {
         if let Some(img) = load_user_avatar(favor_root, &user) {
             self.component.set_avatar(img);
         }
+        self.component.set_live_avatar(settings.session.live_avatar.clamp(-1, 9));
 
         self.reload_password_hash(favor_root);
         self.update_clock(settings);
@@ -508,7 +509,12 @@ impl LockScreenLayer {
     pub fn update_clock(&mut self, settings: &Settings) -> bool {
         let dt = clock::now(&settings.locale.timezone);
         let time_str = clock::time_text(&dt, settings.panel.clock_24h, false);
-        let date_str = clock::long_date(&dt, &settings.locale.language);
+        // "Вторник, 8 декабря": capitalised, as on the macOS lock screen.
+        let date_str = {
+            let d = clock::long_date(&dt, &settings.locale.language);
+            let mut c = d.chars();
+            c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+        };
         let mut changed = false;
         if self.component.get_clock().as_str() != time_str {
             let (glyphs, suffix) = clock_glyphs(&time_str);

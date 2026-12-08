@@ -87,6 +87,7 @@ fn wallpaper_model() -> ModelRc<WallpaperItem> {
 fn load_into(ui: &SettingsWindow, s: &Settings) {
     ui.set_dark(s.appearance.dark);
     ui.set_auto_theme(s.appearance.auto_theme);
+    ui.set_live_avatar(s.session.live_avatar);
     favor_ui::apply_accessibility!(ui.global::<Theme>(), &s);
     ui.set_accent(
         Accent::ALL
@@ -182,6 +183,7 @@ fn load_into(ui: &SettingsWindow, s: &Settings) {
 fn store_from(ui: &SettingsWindow, s: &mut Settings) {
     s.appearance.dark = ui.get_dark();
     s.appearance.auto_theme = ui.get_auto_theme();
+    s.session.live_avatar = ui.get_live_avatar().clamp(-1, 9);
     s.appearance.accent = Accent::ALL[ui.get_accent().clamp(0, 5) as usize];
     s.appearance.wallpaper = WALLPAPERS[ui.get_wallpaper().clamp(0, 9) as usize].0;
     s.appearance.animate_wallpaper = ui.get_animate_wallpaper();

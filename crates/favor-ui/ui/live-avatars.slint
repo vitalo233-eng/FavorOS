@@ -1,0 +1,1256 @@
+// Ten animated circular user avatars echoing FavorOS live wallpapers.
+// Built purely with Slint primitives and gradients (no shaders), compatible with
+// both FemtoVG and the software renderer, scaling proportionally from `width`.
+
+import { Theme } from "theme.slint";
+
+export global LiveAvatars {
+    out property <[string]> names-ru: [
+        "Аврора",
+        "Световые волны",
+        "Частицы",
+        "Складки",
+        "Холмы",
+        "Лепестки",
+        "Призма",
+        "Цветение",
+        "Дюны",
+        "Горизонт",
+    ];
+    out property <[string]> names-en: [
+        "Aurora",
+        "Light waves",
+        "Particles",
+        "Folds",
+        "Hills",
+        "Petals",
+        "Prism",
+        "Bloom",
+        "Dunes",
+        "Horizon",
+    ];
+    out property <[string]> names-uk: [
+        "Аврора",
+        "Світлові хвилі",
+        "Частинки",
+        "Складки",
+        "Пагорби",
+        "Пелюстки",
+        "Призма",
+        "Цвітіння",
+        "Дюни",
+        "Горизонт",
+    ];
+}
+
+struct StarDot {
+    x: float,
+    y: float,
+    r: float,
+    phase: float,
+    col: color,
+}
+
+struct ParticleItem {
+    x0: float,
+    speed: float,
+    phase: float,
+    size: float,
+    sway: float,
+    ring: bool,
+    col: color,
+}
+
+struct PetalSpec {
+    idx: int,
+    col-a: color,
+    col-b: color,
+}
+
+struct BokehRing {
+    x0: float,
+    y0: float,
+    r: float,
+    dx: float,
+    dy: float,
+    phase: float,
+    fill: color,
+    rim: color,
+}
+
+struct DustSpec {
+    y0: float,
+    phase: float,
+    r: float,
+    amp: float,
+}
+
+// 0 — Aurora: flowing emerald, cyan and violet northern-lights curtains over a starry night sky.
+component AvatarAurora inherits Rectangle {
+    in property <float> t;
+    in property <length> s;
+
+    private property <angle> a: root.t * 360deg;
+    private property <angle> ang1: 126deg + 10deg * Math.sin(root.a);
+    private property <angle> ang2: 148deg - 11deg * Math.cos(root.a);
+    private property <float> shift1: 0.04 * Math.sin(root.a);
+    private property <float> shift2: 0.045 * Math.cos(root.a);
+
+    private property <[StarDot]> stars: [
+        { x: 0.22, y: 0.16, r: 0.028, phase: 0.0, col: #E0F2FE },
+        { x: 0.42, y: 0.12, r: 0.022, phase: 0.28, col: #FFFFFF },
+        { x: 0.66, y: 0.15, r: 0.030, phase: 0.52, col: #BAE6FD },
+        { x: 0.78, y: 0.26, r: 0.024, phase: 0.74, col: #FFFFFF },
+        { x: 0.30, y: 0.27, r: 0.020, phase: 0.40, col: #C7D2FE },
+        { x: 0.56, y: 0.23, r: 0.022, phase: 0.86, col: #E0F2FE },
+    ];
+
+    background: @linear-gradient(176deg, #060B18 0%, #0B1220 40%, #16183D 78%, #1E1B4B 100%);
+
+    // Twinkling arctic stars.
+    for st in root.stars: Rectangle {
+        property <length> d: root.s * st.r;
+        x: root.s * st.x - self.d / 2;
+        y: root.s * st.y - self.d / 2;
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        background: st.col;
+        opacity: 0.32 + 0.68 * (0.5 + 0.5 * Math.sin(root.a * 2 + st.phase * 360deg));
+    }
+
+    // Soft emerald-cyan ambient sky glow.
+    Rectangle {
+        x: root.s * (-0.18 + 0.05 * Math.sin(root.a));
+        y: root.s * (0.18 + 0.04 * Math.cos(root.a));
+        width: root.s * 1.36;
+        height: root.s * 0.90;
+        background: @radial-gradient(ellipse, #34D39954 0%, #38BDF82A 38%, #00000000 70%);
+    }
+
+    // Upper violet-indigo aurora drape.
+    Rectangle {
+        property <float> s0: 0.16 + root.shift1;
+        property <float> s1: 0.38 + root.shift1;
+        property <float> s2: 0.50 + root.shift1;
+        property <float> s3: 0.62 + root.shift1;
+        property <float> s4: 0.78 + root.shift1;
+        background: @linear-gradient(root.ang1,
+            #A855F700 self.s0,
+            #A855F79E self.s1,
+            #6366F1CC self.s2,
+            #38BDF848 self.s3,
+            #38BDF800 self.s4);
+    }
+
+    // Primary luminous emerald-cyan aurora curtain with bright lower rim.
+    Rectangle {
+        property <float> s0: 0.22 + root.shift2;
+        property <float> s1: 0.43 + root.shift2;
+        property <float> s2: 0.54 + root.shift2;
+        property <float> s3: 0.59 + root.shift2;
+        property <float> s4: 0.72 + root.shift2;
+        background: @linear-gradient(root.ang2,
+            #34D39900 self.s0,
+            #38BDF899 self.s1,
+            #34D399E6 self.s2,
+            #A7F3D0D9 self.s3,
+            #34D39900 self.s4);
+    }
+
+    // Four vertical aurora striation filaments drifting slowly.
+    for i in 4: Rectangle {
+        property <float> ph: i * 0.25;
+        x: root.s * (0.08 + i * 0.22 + 0.05 * Math.sin(root.a + self.ph * 360deg));
+        y: root.s * (0.14 + 0.04 * Math.cos(root.a + self.ph * 360deg));
+        width: root.s * 0.22;
+        height: root.s * 0.64;
+        opacity: 0.35 + 0.55 * (0.5 + 0.5 * Math.sin(root.a + self.ph * 360deg));
+        background: @radial-gradient(ellipse, #A7F3D073 0%, #38BDF830 42%, #00000000 70%);
+    }
+
+    // Counter-swaying aqua-violet lower glow wave.
+    Rectangle {
+        x: root.s * (0.04 - 0.08 * Math.cos(root.a));
+        y: root.s * (0.42 + 0.04 * Math.sin(root.a));
+        width: root.s * 1.05;
+        height: root.s * 0.56;
+        background: @radial-gradient(ellipse, #38BDF894 0%, #A855F74D 40%, #00000000 70%);
+    }
+
+    // Deep polar horizon veil framing the glowing sky.
+    Rectangle {
+        y: root.s * 0.64;
+        height: root.s * 0.36;
+        background: @linear-gradient(180deg, #0B122000 0%, #0B1220B8 68%, #060B18F0 100%);
+    }
+}
+
+// 1 — Light waves: interwoven luminous silk arcs and traveling shimmer pearls over deep indigo.
+component AvatarWaves inherits Rectangle {
+    in property <float> t;
+    in property <length> s;
+
+    private property <angle> a: root.t * 360deg;
+    private property <length> bw: max(1.2px, root.s * 0.022);
+
+    private property <[StarDot]> sparkles: [
+        { x: 0.24, y: 0.22, r: 0.026, phase: 0.10, col: #E0F2FE },
+        { x: 0.72, y: 0.20, r: 0.024, phase: 0.45, col: #FFFFFF },
+        { x: 0.62, y: 0.78, r: 0.022, phase: 0.72, col: #C7D2FE },
+        { x: 0.30, y: 0.80, r: 0.025, phase: 0.28, col: #BAE6FD },
+    ];
+
+    background: @linear-gradient(170deg, #060B1A 0%, #0B1220 44%, #151E46 80%, #1E1B4B 100%);
+
+    // Soft glowing silk mist cradling the wave bundle.
+    Rectangle {
+        x: root.s * (-0.16 + 0.04 * Math.sin(root.a));
+        y: root.s * (0.20 + 0.03 * Math.cos(root.a));
+        width: root.s * 1.32;
+        height: root.s * 0.62;
+        background: @radial-gradient(ellipse, #38BDF860 0%, #6366F138 38%, #A855F718 55%, #00000000 70%);
+    }
+
+    // Upper-sweeping violet wave arc (circle centered above the frame).
+    Rectangle {
+        property <length> d: root.s * 1.65;
+        x: root.s * (-0.28 + 0.14 * Math.sin(root.a));
+        y: root.s * (-1.14 + 0.045 * Math.cos(root.a));
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        border-width: root.bw;
+        border-color: #A855F7C8;
+        background: @linear-gradient(180deg, #A855F700 72%, #A855F72E 100%);
+    }
+
+    // Upper-sweeping cyan-indigo ribbon.
+    Rectangle {
+        property <length> d: root.s * 1.90;
+        x: root.s * (-0.52 - 0.15 * Math.cos(root.a));
+        y: root.s * (-1.34 - 0.04 * Math.sin(root.a));
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        border-width: root.bw;
+        border-color: #38BDF8D8;
+        background: @linear-gradient(180deg, #38BDF800 74%, #38BDF826 100%);
+    }
+
+    // Lower-sweeping bright sky-white primary crest.
+    Rectangle {
+        property <length> d: root.s * 1.72;
+        x: root.s * (-0.36 + 0.16 * Math.cos(root.a));
+        y: root.s * (0.43 + 0.045 * Math.sin(root.a));
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        border-width: max(1.4px, root.s * 0.026);
+        border-color: #E0F2FEE8;
+        background: @linear-gradient(180deg, #38BDF838 0%, #6366F11A 18%, #00000000 38%);
+    }
+
+    // Lower-sweeping indigo-violet crest.
+    Rectangle {
+        property <length> d: root.s * 1.56;
+        x: root.s * (-0.18 - 0.14 * Math.sin(root.a));
+        y: root.s * (0.50 - 0.04 * Math.cos(root.a));
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        border-width: root.bw;
+        border-color: #6366F1D9;
+        background: @linear-gradient(180deg, #6366F130 0%, #A855F714 18%, #00000000 36%);
+    }
+
+    // Accent rose-pink interference thread.
+    Rectangle {
+        property <length> d: root.s * 1.85;
+        x: root.s * (-0.58 + 0.12 * Math.sin(root.a * 2));
+        y: root.s * (0.55 + 0.035 * Math.cos(root.a));
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        border-width: max(1px, root.s * 0.018);
+        border-color: #F472B6B0;
+        background: @linear-gradient(180deg, #F472B622 0%, #00000000 28%);
+    }
+
+    // Accent mint-cyan harmonic thread.
+    Rectangle {
+        property <length> d: root.s * 1.50;
+        x: root.s * (-0.34 - 0.12 * Math.cos(root.a));
+        y: root.s * (-0.98 + 0.04 * Math.sin(root.a * 2));
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        border-width: max(1px, root.s * 0.016);
+        border-color: #34D399B5;
+    }
+
+    // Three traveling shimmer pearls gliding seamlessly along the silk crests.
+    for i in 3: Rectangle {
+        property <float> u: Math.mod(root.t + i * 0.333, 1.0);
+        property <length> d: root.s * (0.16 + 0.03 * i);
+        x: root.s * (-0.08 + 1.16 * self.u) - self.d / 2;
+        y: root.s * (0.49 + 0.06 * Math.sin(self.u * 360deg + i * 110deg)) - self.d / 2;
+        width: self.d;
+        height: self.d;
+        opacity: Math.sin(self.u * 180deg);
+        background: @radial-gradient(circle, #FFFFFFF0 0%, #38BDF899 30%, #A855F730 52%, #00000000 70%);
+    }
+
+    // Subtle diamond sparkles in the upper and lower sky.
+    for sp in root.sparkles: Rectangle {
+        property <length> d: root.s * sp.r;
+        x: root.s * sp.x - self.d / 2;
+        y: root.s * sp.y - self.d / 2;
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        background: sp.col;
+        opacity: 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(root.a * 2 + sp.phase * 360deg));
+    }
+}
+
+// 2 — Particles: slowly rising luminous bokeh spheres and glowing rings over cosmic indigo.
+component AvatarParticles inherits Rectangle {
+    in property <float> t;
+    in property <length> s;
+
+    private property <angle> a: root.t * 360deg;
+
+    private property <[ParticleItem]> items: [
+        { x0: 0.22, speed: 1.0, phase: 0.06, size: 0.20, sway: 0.045, ring: false, col: #38BDF8 },
+        { x0: 0.72, speed: 1.0, phase: 0.17, size: 0.17, sway: 0.040, ring: true,  col: #A855F7 },
+        { x0: 0.46, speed: 1.0, phase: 0.28, size: 0.24, sway: 0.035, ring: false, col: #F472B6 },
+        { x0: 0.80, speed: 1.0, phase: 0.39, size: 0.14, sway: 0.050, ring: false, col: #34D399 },
+        { x0: 0.28, speed: 1.0, phase: 0.48, size: 0.16, sway: 0.042, ring: true,  col: #38BDF8 },
+        { x0: 0.58, speed: 1.0, phase: 0.59, size: 0.19, sway: 0.038, ring: false, col: #6366F1 },
+        { x0: 0.18, speed: 1.0, phase: 0.68, size: 0.13, sway: 0.045, ring: false, col: #FB923C },
+        { x0: 0.66, speed: 1.0, phase: 0.77, size: 0.22, sway: 0.032, ring: false, col: #A855F7 },
+        { x0: 0.40, speed: 1.0, phase: 0.86, size: 0.15, sway: 0.048, ring: true,  col: #F472B6 },
+        { x0: 0.52, speed: 2.0, phase: 0.12, size: 0.10, sway: 0.055, ring: false, col: #E0F2FE },
+    ];
+
+    private property <[StarDot]> dust: [
+        { x: 0.20, y: 0.30, r: 0.022, phase: 0.0, col: #E0F2FE },
+        { x: 0.78, y: 0.28, r: 0.024, phase: 0.33, col: #FBCFE8 },
+        { x: 0.34, y: 0.72, r: 0.020, phase: 0.62, col: #BAE6FD },
+        { x: 0.70, y: 0.74, r: 0.022, phase: 0.85, col: #DDD6FE },
+    ];
+
+    background: @linear-gradient(145deg, #080E20 0%, #0B1220 44%, #1A1642 82%, #24194F 100%);
+
+    // Breathing deep cosmic nebulae.
+    Rectangle {
+        x: root.s * (0.18 + 0.06 * Math.sin(root.a));
+        y: root.s * (-0.06 + 0.05 * Math.cos(root.a));
+        width: root.s * 0.90;
+        height: root.s * 0.90;
+        background: @radial-gradient(circle, #6366F150 0%, #A855F728 40%, #00000000 70%);
+    }
+    Rectangle {
+        x: root.s * (-0.12 - 0.05 * Math.cos(root.a));
+        y: root.s * (0.28 - 0.05 * Math.sin(root.a));
+        width: root.s * 0.82;
+        height: root.s * 0.82;
+        background: @radial-gradient(circle, #38BDF844 0%, #34D3991E 40%, #00000000 70%);
+    }
+
+    // Micro starlight dust.
+    for d in root.dust: Rectangle {
+        property <length> sz: root.s * d.r;
+        x: root.s * d.x - self.sz / 2;
+        y: root.s * d.y - self.sz / 2;
+        width: self.sz;
+        height: self.sz;
+        border-radius: self.sz / 2;
+        background: d.col;
+        opacity: 0.25 + 0.65 * (0.5 + 0.5 * Math.sin(root.a * 2 + d.phase * 360deg));
+    }
+
+    // Ten seamlessly rising particles (soft glowing orbs & crisp bokeh rings).
+    for p in root.items: Rectangle {
+        property <float> u: Math.mod(root.t * p.speed + p.phase, 1.0);
+        property <length> d: root.s * p.size;
+        x: root.s * (p.x0 + p.sway * Math.sin(self.u * 360deg + p.phase * 360deg)) - self.d / 2;
+        y: root.s * (1.10 - 1.24 * self.u) - self.d / 2;
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        opacity: Math.sin(self.u * 180deg);
+        border-width: p.ring ? max(1.1px, root.s * 0.018) : 0px;
+        border-color: p.ring ? p.col.with-alpha(0.85) : transparent;
+        background: p.ring
+            ? @radial-gradient(circle, p.col.with-alpha(0.24) 0%, p.col.with-alpha(0.06) 65%, #00000000 72%)
+            : @radial-gradient(circle, #FFFFFFEB 0%, p.col.with-alpha(0.88) 28%, p.col.with-alpha(0.28) 50%, #00000000 70%);
+    }
+}
+
+// 3 — Folds: stacked diagonal silk sheets with cast shadows and razor-crisp lit fold rims.
+component AvatarFolds inherits Rectangle {
+    in property <float> t;
+    in property <length> s;
+
+    private property <angle> a: root.t * 360deg;
+
+    background: @linear-gradient(148deg, #FB923C 0%, #F472B6 38%, #6366F1 82%, #1E1B4B 100%);
+
+    // Fold 1: warm coral-rose silk sheet.
+    Rectangle {
+        property <angle> ang: 142deg + 3.5deg * Math.sin(root.a);
+        property <float> p: 0.24 + 0.028 * Math.sin(root.a);
+        property <float> p0: self.p - 0.065;
+        property <float> p1: self.p - 0.009;
+        property <float> p2: self.p + 0.016;
+        property <float> p3: self.p + 0.24;
+        background: @linear-gradient(self.ang,
+            #00000000 self.p0,
+            #0B06185E self.p1,
+            #FFF1F2C4 self.p,
+            #F472B6 self.p2,
+            #A855F7 self.p3,
+            #4C1D95 100%);
+    }
+
+    // Fold 2: orchid-violet silk sheet.
+    Rectangle {
+        property <angle> ang: 147deg - 3.5deg * Math.cos(root.a);
+        property <float> p: 0.40 + 0.030 * Math.cos(root.a);
+        property <float> p0: self.p - 0.065;
+        property <float> p1: self.p - 0.009;
+        property <float> p2: self.p + 0.016;
+        property <float> p3: self.p + 0.24;
+        background: @linear-gradient(self.ang,
+            #00000000 self.p0,
+            #0905186A self.p1,
+            #F5D0FECC self.p,
+            #A855F7 self.p2,
+            #6366F1 self.p3,
+            #312E81 100%);
+    }
+
+    // Fold 3: indigo-sky silk sheet.
+    Rectangle {
+        property <angle> ang: 152deg + 3.2deg * Math.sin(root.a + 70deg);
+        property <float> p: 0.56 + 0.028 * Math.sin(root.a + 90deg);
+        property <float> p0: self.p - 0.065;
+        property <float> p1: self.p - 0.009;
+        property <float> p2: self.p + 0.016;
+        property <float> p3: self.p + 0.22;
+        background: @linear-gradient(self.ang,
+            #00000000 self.p0,
+            #06091A75 self.p1,
+            #BAE6FDD9 self.p,
+            #38BDF8 self.p2,
+            #4F46E5 self.p3,
+            #1E1B4B 100%);
+    }
+
+    // Fold 4: deep sapphire-navy foreground velvet fold.
+    Rectangle {
+        property <angle> ang: 157deg - 3.0deg * Math.sin(root.a + 35deg);
+        property <float> p: 0.72 + 0.026 * Math.cos(root.a + 50deg);
+        property <float> p0: self.p - 0.060;
+        property <float> p1: self.p - 0.009;
+        property <float> p2: self.p + 0.015;
+        property <float> p3: self.p + 0.18;
+        background: @linear-gradient(self.ang,
+            #00000000 self.p0,
+            #04071285 self.p1,
+            #7DD3FCC4 self.p,
+            #1E3A8A self.p2,
+            #1E1B4B self.p3,
+            #0B1220 100%);
+    }
+
+    // Soft specular gleam gliding across the silk ridges.
+    Rectangle {
+        x: root.s * (0.14 + 0.16 * Math.sin(root.a));
+        y: root.s * (0.06 + 0.12 * Math.cos(root.a));
+        width: root.s * 0.72;
+        height: root.s * 0.72;
+        background: @radial-gradient(circle, #FFFFFF30 0%, #FFFFFF0E 36%, #00000000 70%);
+    }
+}
+
+// 4 — Hills: twilight sunset sky, softly drifting clouds, radiant sun and layered silhouette ridges.
+component AvatarHills inherits Rectangle {
+    in property <float> t;
+    in property <length> s;
+
+    private property <angle> a: root.t * 360deg;
+    private property <float> c1: Math.mod(root.t + 0.18, 1.0);
+    private property <float> c2: Math.mod(root.t + 0.62, 1.0);
+    private property <float> c3: Math.mod(root.t + 0.85, 1.0);
+
+    background: @linear-gradient(180deg, #1E1B4B 0%, #4338CA 28%, #A855F7 52%, #F472B6 74%, #FB923C 94%);
+
+    // Zenith dusk stars.
+    Rectangle {
+        property <length> d: root.s * 0.026;
+        x: root.s * 0.64;
+        y: root.s * 0.13;
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        background: #FFFFFF;
+        opacity: 0.40 + 0.55 * (0.5 + 0.5 * Math.sin(root.a * 2));
+    }
+    Rectangle {
+        property <length> d: root.s * 0.020;
+        x: root.s * 0.76;
+        y: root.s * 0.21;
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        background: #E0F2FE;
+        opacity: 0.35 + 0.55 * (0.5 + 0.5 * Math.cos(root.a * 2));
+    }
+
+    // Radiant sun halo.
+    Rectangle {
+        property <length> d: root.s * (0.56 + 0.04 * Math.sin(root.a));
+        x: root.s * 0.30 - self.d / 2;
+        y: root.s * (0.29 + 0.015 * Math.sin(root.a)) - self.d / 2;
+        width: self.d;
+        height: self.d;
+        background: @radial-gradient(circle, #FEF3C7B8 0%, #FB923C55 34%, #F472B614 55%, #00000000 70%);
+    }
+
+    // Crisp sun disc.
+    Rectangle {
+        property <length> d: root.s * 0.17;
+        x: root.s * 0.30 - self.d / 2;
+        y: root.s * (0.29 + 0.015 * Math.sin(root.a)) - self.d / 2;
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        background: @linear-gradient(160deg, #FFFFFF 0%, #FEF3C7 48%, #FB923C 100%);
+    }
+
+    // Drifting cloud 1 (bounded container so opacity layer never clips upper puffs).
+    Rectangle {
+        x: root.s * (-0.34 + 1.46 * root.c1);
+        y: root.s * 0.17;
+        width: root.s * 0.34;
+        height: root.s * 0.15;
+        opacity: Math.sin(root.c1 * 180deg) * 0.86;
+        Rectangle {
+            x: parent.width * 0.22;
+            y: 0px;
+            width: root.s * 0.115;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: @linear-gradient(180deg, #FFFFFFEB 0%, #FDE68A55 100%);
+        }
+        Rectangle {
+            x: 0px;
+            y: parent.height - self.height;
+            width: parent.width;
+            height: root.s * 0.095;
+            border-radius: self.height / 2;
+            background: @linear-gradient(180deg, #FFFFFFE0 0%, #FBCFE878 100%);
+        }
+    }
+
+    // Drifting cloud 2 (lower, wider).
+    Rectangle {
+        x: root.s * (-0.38 + 1.50 * root.c2);
+        y: root.s * 0.32;
+        width: root.s * 0.38;
+        height: root.s * 0.145;
+        opacity: Math.sin(root.c2 * 180deg) * 0.74;
+        Rectangle {
+            x: parent.width * 0.34;
+            y: 0px;
+            width: root.s * 0.105;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: @linear-gradient(180deg, #FFFFFFD8 0%, #FBCFE855 100%);
+        }
+        Rectangle {
+            x: 0px;
+            y: parent.height - self.height;
+            width: parent.width;
+            height: root.s * 0.09;
+            border-radius: self.height / 2;
+            background: @linear-gradient(180deg, #FFF7EDD0 0%, #F472B660 100%);
+        }
+    }
+
+    // Drifting cloud 3 (small high wisp).
+    Rectangle {
+        x: root.s * (-0.24 + 1.38 * root.c3);
+        y: root.s * 0.16;
+        width: root.s * 0.22;
+        height: root.s * 0.065;
+        border-radius: self.height / 2;
+        opacity: Math.sin(root.c3 * 180deg) * 0.58;
+        background: @linear-gradient(180deg, #FFFFFFC0 0%, #E0E7FF44 100%);
+    }
+
+    // Warm horizon mist behind the ridges.
+    Rectangle {
+        x: -root.s * 0.10;
+        y: root.s * 0.38;
+        width: root.s * 1.20;
+        height: root.s * 0.40;
+        background: @radial-gradient(ellipse, #F472B666 0%, #FB923C28 42%, #00000000 70%);
+    }
+
+    // Hill 1 (far right ridge).
+    Rectangle {
+        property <length> d: root.s * 1.36;
+        x: root.s * (0.04 + 0.03 * Math.sin(root.a));
+        y: root.s * 0.49;
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        border-width: max(1px, root.s * 0.015);
+        border-color: #F472B688;
+        background: @linear-gradient(175deg, #6D3B9E 0%, #372A7A 35%, #1E1B4B 75%);
+    }
+
+    // Hill 2 (mid-far left ridge).
+    Rectangle {
+        property <length> d: root.s * 1.42;
+        x: root.s * (-0.54 - 0.035 * Math.sin(root.a));
+        y: root.s * 0.56;
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        border-width: max(1px, root.s * 0.015);
+        border-color: #A855F778;
+        background: @linear-gradient(165deg, #433288 0%, #24215E 36%, #13163B 75%);
+    }
+
+    // Hill 3 (mid-near right ridge).
+    Rectangle {
+        property <length> d: root.s * 1.50;
+        x: root.s * (-0.08 + 0.045 * Math.cos(root.a));
+        y: root.s * 0.65;
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        border-width: max(1px, root.s * 0.015);
+        border-color: #38BDF85E;
+        background: @linear-gradient(175deg, #1E2B64 0%, #111A3D 38%, #0B1220 75%);
+    }
+
+    // Hill 4 (foreground deep valley crest).
+    Rectangle {
+        property <length> d: root.s * 1.56;
+        x: root.s * (-0.64 - 0.05 * Math.cos(root.a));
+        y: root.s * 0.74;
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        border-width: max(1px, root.s * 0.014);
+        border-color: #34D3994D;
+        background: @linear-gradient(170deg, #10203E 0%, #0B1220 42%, #050914 80%);
+    }
+}
+
+// 5 — Petals: slowly rotating frosted-glass botanical flower with glowing warm core.
+component AvatarPetals inherits Rectangle {
+    in property <float> t;
+    in property <length> s;
+
+    private property <angle> rot: root.t * 360deg;
+    private property <angle> neg-rot: -root.t * 360deg;
+
+    private property <[PetalSpec]> outer-petals: [
+        { idx: 0, col-a: #F472B6D9, col-b: #A855F780 },
+        { idx: 1, col-a: #A855F7D9, col-b: #6366F180 },
+        { idx: 2, col-a: #38BDF8D9, col-b: #6366F180 },
+        { idx: 3, col-a: #6366F1D9, col-b: #A855F780 },
+        { idx: 4, col-a: #F472B6D9, col-b: #FB923C80 },
+        { idx: 5, col-a: #FB923CD9, col-b: #F472B680 },
+    ];
+
+    private property <[PetalSpec]> inner-petals: [
+        { idx: 0, col-a: #FBCFE8D0, col-b: #F472B666 },
+        { idx: 1, col-a: #E9D5FFD0, col-b: #A855F766 },
+        { idx: 2, col-a: #BAE6FDD0, col-b: #38BDF866 },
+        { idx: 3, col-a: #C7D2FED0, col-b: #6366F166 },
+        { idx: 4, col-a: #FBCFE8D0, col-b: #F472B666 },
+        { idx: 5, col-a: #FED7AAD0, col-b: #FB923C66 },
+    ];
+
+    background: @radial-gradient(circle, #2E1A5E 0%, #1E1B4B 48%, #0B1220 100%);
+
+    // Rotating 6-ray botanical conic light burst behind the petals.
+    Rectangle {
+        opacity: 0.42;
+        background: @conic-gradient(from root.rot,
+            #F472B666 0deg,   #1E1B4B00 30deg,
+            #A855F766 60deg,  #1E1B4B00 90deg,
+            #38BDF866 120deg, #1E1B4B00 150deg,
+            #6366F166 180deg, #1E1B4B00 210deg,
+            #F472B666 240deg, #1E1B4B00 270deg,
+            #FB923C66 300deg, #1E1B4B00 330deg,
+            #F472B666 360deg);
+    }
+
+    // Six outer rotating frosted-glass petals.
+    for p in root.outer-petals: Rectangle {
+        property <angle> ang: p.idx * 60deg + root.rot;
+        property <length> rad: root.s * (0.22 + 0.022 * Math.sin(root.rot * 2 + p.idx * 60deg));
+        property <length> d: root.s * 0.41;
+        x: root.s * 0.5 + self.rad * Math.cos(self.ang) - self.d / 2;
+        y: root.s * 0.5 + self.rad * Math.sin(self.ang) - self.d / 2;
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        border-width: max(1px, root.s * 0.015);
+        border-color: #FFFFFF5E;
+        background: @linear-gradient(self.ang + 90deg, #FFFFFF99 0%, p.col-a 38%, p.col-b 100%);
+    }
+
+    // Six inner counter-rotating delicate glass petals.
+    for p in root.inner-petals: Rectangle {
+        property <angle> ang: p.idx * 60deg + 30deg + root.neg-rot;
+        property <length> rad: root.s * (0.13 + 0.016 * Math.cos(root.rot * 2 + p.idx * 60deg));
+        property <length> d: root.s * 0.25;
+        x: root.s * 0.5 + self.rad * Math.cos(self.ang) - self.d / 2;
+        y: root.s * 0.5 + self.rad * Math.sin(self.ang) - self.d / 2;
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        border-width: max(1px, root.s * 0.012);
+        border-color: #FFFFFF70;
+        background: @linear-gradient(self.ang + 90deg, #FFFFFFB8 0%, p.col-a 42%, p.col-b 100%);
+    }
+
+    // Warm golden-rose inner bloom halo.
+    Rectangle {
+        property <length> d: root.s * (0.36 + 0.04 * Math.sin(root.rot * 2));
+        x: root.s * 0.5 - self.d / 2;
+        y: root.s * 0.5 - self.d / 2;
+        width: self.d;
+        height: self.d;
+        background: @radial-gradient(circle, #FFF7EDFF 0%, #FB923CCC 26%, #F472B644 50%, #00000000 70%);
+    }
+
+    // Luminous flower core pearl.
+    Rectangle {
+        property <length> d: root.s * 0.13;
+        x: root.s * 0.5 - self.d / 2;
+        y: root.s * 0.5 - self.d / 2;
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        background: @radial-gradient(circle, #FFFFFF 0%, #FEF3C7 55%, #FB923C 100%);
+    }
+}
+
+// 6 — Prism: iridescent rainbow optical dispersion beam over beveled dark crystal glass.
+component AvatarPrism inherits Rectangle {
+    in property <float> t;
+    in property <length> s;
+
+    private property <angle> a: root.t * 360deg;
+    private property <angle> beam-ang: 132deg + 9deg * Math.sin(root.a);
+    private property <float> shift: 0.035 * Math.cos(root.a);
+    private property <length> apex-x: root.s * 0.36;
+    private property <length> apex-y: root.s * 0.38;
+
+    private property <[StarDot]> glints: [
+        { x: 0.24, y: 0.28, r: 0.030, phase: 0.0,  col: #FFFFFF },
+        { x: 0.48, y: 0.48, r: 0.034, phase: 0.22, col: #BAE6FD },
+        { x: 0.64, y: 0.62, r: 0.028, phase: 0.48, col: #FBCFE8 },
+        { x: 0.76, y: 0.72, r: 0.024, phase: 0.70, col: #A7F3D0 },
+        { x: 0.54, y: 0.34, r: 0.022, phase: 0.85, col: #DDD6FE },
+    ];
+
+    background: @linear-gradient(150deg, #060914 0%, #0B1220 52%, #151436 100%);
+
+    // Rotating conic iridescent crystal refraction halo anchored at the prism apex.
+    Rectangle {
+        opacity: 0.44;
+        background: @conic-gradient(from root.a at root.apex-x root.apex-y,
+            #38BDF8 0deg,
+            #6366F1 55deg,
+            #A855F7 115deg,
+            #F472B6 175deg,
+            #FB923C 235deg,
+            #34D399 295deg,
+            #38BDF8 360deg);
+    }
+
+    // Crisp architectural glass bevel plane dividing the dark crystal.
+    Rectangle {
+        background: @linear-gradient(54deg,
+            #0B1220AA 0%,
+            #1E1B4B70 43.5%,
+            #FFFFFF4D 45.0%,
+            #0B122040 46.5%,
+            #06091488 100%);
+    }
+
+    // Primary diagonal rainbow dispersion spectrum.
+    Rectangle {
+        property <float> p0: 0.14 + root.shift;
+        property <float> p1: 0.28 + root.shift;
+        property <float> p2: 0.37 + root.shift;
+        property <float> p3: 0.46 + root.shift;
+        property <float> p4: 0.55 + root.shift;
+        property <float> p5: 0.64 + root.shift;
+        property <float> p6: 0.73 + root.shift;
+        property <float> p7: 0.86 + root.shift;
+        background: @linear-gradient(root.beam-ang,
+            #00000000 self.p0,
+            #FB923CA6 self.p1,
+            #F472B6D9 self.p2,
+            #A855F7E8 self.p3,
+            #6366F1E8 self.p4,
+            #38BDF8E8 self.p5,
+            #34D399C0 self.p6,
+            #00000000 self.p7);
+    }
+
+    // Razor-crisp optical caustic white-cyan core beam.
+    Rectangle {
+        property <float> p0: 0.43 + root.shift;
+        property <float> p1: 0.475 + root.shift;
+        property <float> p2: 0.50 + root.shift;
+        property <float> p3: 0.525 + root.shift;
+        property <float> p4: 0.57 + root.shift;
+        background: @linear-gradient(root.beam-ang,
+            #00000000 self.p0,
+            #38BDF866 self.p1,
+            #FFFFFFF0 self.p2,
+            #F472B666 self.p3,
+            #00000000 self.p4);
+    }
+
+    // Secondary subtle glass facet highlight.
+    Rectangle {
+        background: @linear-gradient(218deg,
+            #00000000 58%,
+            #FFFFFF30 60%,
+            #38BDF818 62%,
+            #00000000 68%);
+    }
+
+    // Optical refraction apex flare.
+    Rectangle {
+        property <length> d: root.s * (0.44 + 0.05 * Math.sin(root.a * 2));
+        x: root.apex-x - self.d / 2;
+        y: root.apex-y - self.d / 2;
+        width: self.d;
+        height: self.d;
+        background: @radial-gradient(circle, #FFFFFFF2 0%, #38BDF899 24%, #A855F73B 46%, #00000000 70%);
+    }
+
+    // Five diamond optical glints along the spectral corridor.
+    for g in root.glints: Rectangle {
+        property <length> d: root.s * g.r;
+        x: root.s * g.x - self.d / 2;
+        y: root.s * g.y - self.d / 2;
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        background: g.col;
+        opacity: 0.30 + 0.70 * (0.5 + 0.5 * Math.sin(root.a * 2 + g.phase * 360deg));
+    }
+}
+
+// 7 — Bloom: organic pulsing mesh-gradient color fields with floating translucent bokeh rings.
+component AvatarBloom inherits Rectangle {
+    in property <float> t;
+    in property <length> s;
+
+    private property <angle> a: root.t * 360deg;
+
+    private property <[BokehRing]> rings: [
+        { x0: 0.30, y0: 0.34, r: 0.28, dx: 0.05,  dy: -0.04, phase: 0.0,  fill: #38BDF824, rim: #BAE6FD66 },
+        { x0: 0.68, y0: 0.40, r: 0.32, dx: -0.05, dy: 0.05,  phase: 0.28, fill: #F472B622, rim: #FBCFE860 },
+        { x0: 0.44, y0: 0.68, r: 0.24, dx: 0.06,  dy: 0.04,  phase: 0.56, fill: #A855F724, rim: #E9D5FF5E },
+        { x0: 0.66, y0: 0.72, r: 0.20, dx: -0.04, dy: -0.05, phase: 0.80, fill: #34D39920, rim: #A7F3D059 },
+    ];
+
+    private property <[StarDot]> motes: [
+        { x: 0.26, y: 0.24, r: 0.028, phase: 0.05, col: #FFFFFF },
+        { x: 0.72, y: 0.28, r: 0.024, phase: 0.30, col: #FBCFE8 },
+        { x: 0.52, y: 0.48, r: 0.030, phase: 0.55, col: #E0F2FE },
+        { x: 0.32, y: 0.76, r: 0.022, phase: 0.75, col: #FDE68A },
+        { x: 0.76, y: 0.66, r: 0.024, phase: 0.90, col: #A7F3D0 },
+    ];
+
+    background: @linear-gradient(158deg, #080E1E 0%, #121236 52%, #1E1B4B 100%);
+
+    // Five orbiting, breathing mesh-gradient color orbs.
+    Rectangle {
+        property <length> d: root.s * (0.92 + 0.08 * Math.sin(root.a));
+        x: root.s * (0.28 + 0.14 * Math.sin(root.a)) - self.d / 2;
+        y: root.s * (0.30 + 0.11 * Math.cos(root.a)) - self.d / 2;
+        width: self.d;
+        height: self.d;
+        background: @radial-gradient(circle, #38BDF8D9 0%, #38BDF85C 36%, #00000000 70%);
+    }
+    Rectangle {
+        property <length> d: root.s * (0.88 + 0.08 * Math.cos(root.a));
+        x: root.s * (0.74 - 0.13 * Math.cos(root.a)) - self.d / 2;
+        y: root.s * (0.32 + 0.14 * Math.sin(root.a)) - self.d / 2;
+        width: self.d;
+        height: self.d;
+        background: @radial-gradient(circle, #A855F7DE 0%, #6366F160 36%, #00000000 70%);
+    }
+    Rectangle {
+        property <length> d: root.s * (0.84 + 0.09 * Math.sin(root.a + 120deg));
+        x: root.s * (0.62 + 0.12 * Math.sin(root.a + 140deg)) - self.d / 2;
+        y: root.s * (0.68 - 0.12 * Math.cos(root.a + 90deg)) - self.d / 2;
+        width: self.d;
+        height: self.d;
+        background: @radial-gradient(circle, #F472B6D9 0%, #F472B655 36%, #00000000 70%);
+    }
+    Rectangle {
+        property <length> d: root.s * (0.76 + 0.08 * Math.cos(root.a + 60deg));
+        x: root.s * (0.28 - 0.10 * Math.cos(root.a + 40deg)) - self.d / 2;
+        y: root.s * (0.72 + 0.10 * Math.sin(root.a + 40deg)) - self.d / 2;
+        width: self.d;
+        height: self.d;
+        background: @radial-gradient(circle, #FB923CC8 0%, #FB923C4A 36%, #00000000 70%);
+    }
+    Rectangle {
+        property <length> d: root.s * (0.68 + 0.07 * Math.sin(root.a * 2));
+        x: root.s * (0.50 + 0.10 * Math.cos(root.a)) - self.d / 2;
+        y: root.s * (0.48 - 0.09 * Math.sin(root.a)) - self.d / 2;
+        width: self.d;
+        height: self.d;
+        background: @radial-gradient(circle, #34D3999E 0%, #34D39938 38%, #00000000 70%);
+    }
+
+    // Four translucent pulsing bokeh rings with crisp gossamer rims.
+    for b in root.rings: Rectangle {
+        property <float> pulse: Math.sin(root.a + b.phase * 360deg);
+        property <length> d: root.s * (b.r + 0.03 * self.pulse);
+        x: root.s * (b.x0 + b.dx * self.pulse) - self.d / 2;
+        y: root.s * (b.y0 + b.dy * Math.cos(root.a + b.phase * 360deg)) - self.d / 2;
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        background: b.fill;
+        border-width: max(1px, root.s * 0.015);
+        border-color: b.rim;
+        opacity: 0.65 + 0.35 * (0.5 + 0.5 * self.pulse);
+    }
+
+    // Sparkling pollen motes.
+    for m in root.motes: Rectangle {
+        property <length> d: root.s * m.r;
+        x: root.s * (m.x + 0.025 * Math.sin(root.a + m.phase * 360deg)) - self.d / 2;
+        y: root.s * (m.y + 0.025 * Math.cos(root.a + m.phase * 360deg)) - self.d / 2;
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        background: m.col;
+        opacity: 0.30 + 0.70 * (0.5 + 0.5 * Math.sin(root.a * 2 + m.phase * 360deg));
+    }
+}
+
+// 8 — Dunes: warm desert sunset sky, glowing celestial disc, wind-carved sand ridges and dust shimmer.
+component AvatarDunes inherits Rectangle {
+    in property <float> t;
+    in property <length> s;
+
+    private property <angle> a: root.t * 360deg;
+
+    private property <[DustSpec]> dust: [
+        { y0: 0.58, phase: 0.08, r: 0.024, amp: 0.022 },
+        { y0: 0.68, phase: 0.32, r: 0.020, amp: 0.026 },
+        { y0: 0.76, phase: 0.54, r: 0.026, amp: 0.018 },
+        { y0: 0.63, phase: 0.74, r: 0.018, amp: 0.024 },
+        { y0: 0.82, phase: 0.90, r: 0.022, amp: 0.020 },
+    ];
+
+    background: @linear-gradient(180deg, #1E1B4B 0%, #4C1D95 26%, #BE185D 50%, #FB923C 74%, #FDE68A 94%);
+
+    // High dusk stars on the cool upper-left horizon.
+    Rectangle {
+        property <length> d: root.s * 0.024;
+        x: root.s * 0.26;
+        y: root.s * 0.16;
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        background: #FFFFFF;
+        opacity: 0.35 + 0.60 * (0.5 + 0.5 * Math.sin(root.a * 2));
+    }
+    Rectangle {
+        property <length> d: root.s * 0.020;
+        x: root.s * 0.40;
+        y: root.s * 0.12;
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        background: #FEF3C7;
+        opacity: 0.30 + 0.60 * (0.5 + 0.5 * Math.cos(root.a * 2));
+    }
+    Rectangle {
+        property <length> d: root.s * 0.018;
+        x: root.s * 0.19;
+        y: root.s * 0.28;
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        background: #E0E7FF;
+        opacity: 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(root.a * 2 + 120deg));
+    }
+
+    // Radiant golden sun halo.
+    Rectangle {
+        property <length> d: root.s * (0.58 + 0.05 * Math.sin(root.a));
+        x: root.s * 0.68 - self.d / 2;
+        y: root.s * (0.28 + 0.018 * Math.sin(root.a)) - self.d / 2;
+        width: self.d;
+        height: self.d;
+        background: @radial-gradient(circle, #FEF3C7CC 0%, #FB923C60 34%, #F472B614 55%, #00000000 70%);
+    }
+
+    // Sun / desert moon disc.
+    Rectangle {
+        property <length> d: root.s * 0.19;
+        x: root.s * 0.68 - self.d / 2;
+        y: root.s * (0.28 + 0.018 * Math.sin(root.a)) - self.d / 2;
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        background: @linear-gradient(145deg, #FFFFFF 0%, #FEF3C7 45%, #FB923C 100%);
+    }
+
+    // Dune 1 (far left sunlit ridge).
+    Rectangle {
+        property <length> d: root.s * 1.48;
+        x: root.s * (-0.54 + 0.035 * Math.sin(root.a));
+        y: root.s * 0.48;
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        border-width: max(1px, root.s * 0.017);
+        border-color: #FDE68AB8;
+        background: @linear-gradient(115deg, #FB923C 0%, #D95B86 38%, #5B2168 76%);
+    }
+
+    // Dune 2 (mid-far right ridge).
+    Rectangle {
+        property <length> d: root.s * 1.56;
+        x: root.s * (-0.04 - 0.045 * Math.sin(root.a));
+        y: root.s * 0.56;
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        border-width: max(1px, root.s * 0.017);
+        border-color: #FDBA74A8;
+        background: @linear-gradient(245deg, #F472B6 0%, #8C3174 42%, #2E1A5E 80%);
+    }
+
+    // Dune 3 (mid-near left sweeping ridge).
+    Rectangle {
+        property <length> d: root.s * 1.66;
+        x: root.s * (-0.66 + 0.055 * Math.cos(root.a));
+        y: root.s * 0.66;
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        border-width: max(1px, root.s * 0.016);
+        border-color: #FB923C94;
+        background: @linear-gradient(120deg, #C2416C 0%, #5B2168 44%, #1E1B4B 82%);
+    }
+
+    // Dune 4 (foreground deep twilight dune).
+    Rectangle {
+        property <length> d: root.s * 1.72;
+        x: root.s * (-0.10 - 0.06 * Math.cos(root.a));
+        y: root.s * 0.75;
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        border-width: max(1px, root.s * 0.015);
+        border-color: #F472B670;
+        background: @linear-gradient(240deg, #6D286B 0%, #271A4B 44%, #0B1220 84%);
+    }
+
+    // Wind-carried golden sand sparkles drifting across the crests.
+    for sp in root.dust: Rectangle {
+        property <float> u: Math.mod(root.t + sp.phase, 1.0);
+        property <length> d: root.s * sp.r;
+        x: root.s * (-0.06 + 1.12 * self.u) - self.d / 2;
+        y: root.s * (sp.y0 + sp.amp * Math.sin(self.u * 360deg)) - self.d / 2;
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        background: #FEF3C7;
+        opacity: Math.sin(self.u * 180deg) * 0.85;
+    }
+}
+
+// 9 — Horizon: orbital planet limb rising under a starfield with an atmospheric sunrise diamond-ring.
+component AvatarHorizon inherits Rectangle {
+    in property <float> t;
+    in property <length> s;
+
+    private property <angle> a: root.t * 360deg;
+    // Planet geometry: huge circle centered below, top limb at `limb-y`.
+    private property <length> planet-d: root.s * 1.76;
+    private property <length> planet-r: root.planet-d / 2;
+    private property <length> limb-y: root.s * (0.57 - 0.015 * Math.sin(root.a));
+    private property <length> planet-cy: root.limb-y + root.planet-r;
+    // Sunrise diamond-ring angle locked to the curved planet limb.
+    private property <angle> sun-ang: -90deg + 17deg * Math.sin(root.a);
+    private property <length> sun-x: root.s * 0.5 + root.planet-r * Math.cos(root.sun-ang);
+    private property <length> sun-y: root.planet-cy + root.planet-r * Math.sin(root.sun-ang);
+
+    private property <[StarDot]> stars: [
+        { x: 0.22, y: 0.20, r: 0.028, phase: 0.0,  col: #BAE6FD },
+        { x: 0.38, y: 0.13, r: 0.022, phase: 0.22, col: #FFFFFF },
+        { x: 0.58, y: 0.16, r: 0.030, phase: 0.45, col: #FEF3C7 },
+        { x: 0.76, y: 0.24, r: 0.024, phase: 0.68, col: #FFFFFF },
+        { x: 0.30, y: 0.34, r: 0.020, phase: 0.35, col: #C7D2FE },
+        { x: 0.70, y: 0.38, r: 0.022, phase: 0.85, col: #E0F2FE },
+    ];
+
+    background: @linear-gradient(180deg, #030612 0%, #070C1E 48%, #0B1220 100%);
+
+    // Subtle cosmic Milky Way nebula band.
+    Rectangle {
+        x: root.s * (-0.12 + 0.04 * Math.sin(root.a));
+        y: root.s * 0.08;
+        width: root.s * 1.24;
+        height: root.s * 0.46;
+        background: @radial-gradient(ellipse, #6366F142 0%, #A855F720 40%, #00000000 70%);
+    }
+
+    // Crisp multi-tinted orbital starfield.
+    for st in root.stars: Rectangle {
+        property <length> d: root.s * st.r;
+        x: root.s * st.x - self.d / 2;
+        y: root.s * st.y - self.d / 2;
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        background: st.col;
+        opacity: 0.32 + 0.68 * (0.5 + 0.5 * Math.sin(root.a * 2 + st.phase * 360deg));
+    }
+
+    // Wide atmospheric scattering aura rising above the planetary limb.
+    Rectangle {
+        property <length> d: root.s * (1.16 + 0.06 * Math.sin(root.a));
+        x: root.s * 0.5 - self.d / 2;
+        y: root.limb-y - self.d * 0.44;
+        width: self.d;
+        height: self.d;
+        background: @radial-gradient(circle, #38BDF8AA 0%, #6366F166 28%, #A855F726 50%, #00000000 70%);
+    }
+
+    // Warm-cyan orbital sunrise glow behind the limb flare.
+    Rectangle {
+        property <length> d: root.s * (0.62 + 0.05 * Math.cos(root.a * 2));
+        x: root.sun-x - self.d / 2;
+        y: root.sun-y - self.d / 2;
+        width: self.d;
+        height: self.d;
+        background: @radial-gradient(circle, #FFFFFFF5 0%, #BAE6FDCC 18%, #38BDF870 38%, #FB923C24 54%, #00000000 70%);
+    }
+
+    // Planet night-side body crowned with a razor-crisp atmospheric scattering rim.
+    Rectangle {
+        x: root.s * 0.5 - root.planet-r;
+        y: root.limb-y;
+        width: root.planet-d;
+        height: root.planet-d;
+        border-radius: root.planet-r;
+        border-width: max(1.5px, root.s * 0.028);
+        border-color: #38BDF8F0;
+        background: @radial-gradient(circle, #0D1936 0%, #060B18 52%, #02040A 100%);
+    }
+
+    // Inner ozone crescent shimmer hugging the upper planetary curve.
+    Rectangle {
+        property <length> d: root.planet-d - max(3px, root.s * 0.05);
+        x: root.s * 0.5 - self.d / 2;
+        y: root.limb-y + max(1.5px, root.s * 0.025);
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        border-width: max(1px, root.s * 0.014);
+        border-color: #BAE6FD66;
+    }
+
+    // Orbital sunrise diamond-ring core riding the exact curve of the horizon.
+    Rectangle {
+        property <length> d: root.s * (0.22 + 0.03 * Math.sin(root.a * 2));
+        x: root.sun-x - self.d / 2;
+        y: root.sun-y - self.d / 2;
+        width: self.d;
+        height: self.d;
+        background: @radial-gradient(circle, #FFFFFF 0%, #E0F2FEE0 28%, #38BDF848 52%, #00000000 70%);
+    }
+    Rectangle {
+        property <length> d: root.s * 0.055;
+        x: root.sun-x - self.d / 2;
+        y: root.sun-y - self.d / 2;
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        background: #FFFFFF;
+    }
+}
+
+export component LiveAvatar inherits Rectangle {
+    in property <int> kind;           // 0..9
+    in property <bool> animate: true; // false — frozen balanced frame
+
+    width: 92px;
+    height: 92px;
+    border-radius: self.width / 2;
+    clip: true;
+    background: #0B1220;
+
+    private property <int> k: Math.mod(root.kind, 10);
+    private property <bool> live: root.animate && Theme.animations;
+    private property <duration> period:
+        root.k == 0 ? 14s :
+        root.k == 1 ? 10s :
+        root.k == 2 ? 12s :
+        root.k == 3 ? 16s :
+        root.k == 4 ? 18s :
+        root.k == 5 ? 16s :
+        root.k == 6 ? 12s :
+        root.k == 7 ? 14s :
+        root.k == 8 ? 18s : 16s;
+    // Frozen at a balanced keyframe (0.22) without evaluating animation-tick() when paused.
+    private property <float> t: root.live ? Math.mod(animation-tick(), root.period) / root.period : 0.22;
+
+    if root.k == 0: AvatarAurora    { t: root.t; s: root.width; }
+    if root.k == 1: AvatarWaves     { t: root.t; s: root.width; }
+    if root.k == 2: AvatarParticles { t: root.t; s: root.width; }
+    if root.k == 3: AvatarFolds     { t: root.t; s: root.width; }
+    if root.k == 4: AvatarHills     { t: root.t; s: root.width; }
+    if root.k == 5: AvatarPetals    { t: root.t; s: root.width; }
+    if root.k == 6: AvatarPrism     { t: root.t; s: root.width; }
+    if root.k == 7: AvatarBloom     { t: root.t; s: root.width; }
+    if root.k == 8: AvatarDunes     { t: root.t; s: root.width; }
+    if root.k == 9: AvatarHorizon   { t: root.t; s: root.width; }
+
+    // Soft top-dome glass specular highlight for subtle 3D orb depth.
+    Rectangle {
+        x: root.width * 0.14;
+        y: -root.width * 0.08;
+        width: root.width * 0.72;
+        height: root.width * 0.44;
+        background: @radial-gradient(ellipse, #FFFFFF34 0%, #FFFFFF10 42%, #00000000 70%);
+    }
+
+    // Frosted glass sheen and crisp light rim matching the lock-screen avatar style.
+    Rectangle {
+        border-radius: root.width / 2;
+        border-width: max(1px, root.width * 0.016);
+        border-color: #FFFFFF59;
+        background: @linear-gradient(180deg, #FFFFFF24 0%, #FFFFFF00 45%, #00000000 80%, #00000024 100%);
+    }
+}

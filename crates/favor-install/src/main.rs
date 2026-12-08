@@ -190,6 +190,7 @@ fn build_plan(ui: &Installer, st: &State) -> InstallPlan {
     favor.locale.auto_timezone = !ui.get_timezone_manual();
     favor.appearance.dark = ui.get_dark();
     favor.appearance.auto_theme = ui.get_auto_theme();
+    favor.session.live_avatar = ui.get_live_index().clamp(-1, 9);
     favor.session.user_name = ui.get_user_name().trim().to_string();
     favor.session.auto_login = ui.get_auto_login();
     InstallPlan {

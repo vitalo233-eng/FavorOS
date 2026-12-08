@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <radialGradient id="bg" cx="128" cy="128" r="168" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E1B4B"/>
+      <stop offset="56%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#0B1220"/>
+    </radialGradient>
+    <radialGradient id="outer-halo" cx="128" cy="128" r="106" gradientUnits="userSpaceOnUse">
+      <stop offset="58%" stop-color="#38BDF8" stop-opacity="0.30"/>
+      <stop offset="78%" stop-color="#6366F1" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#0B1220" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sheen" cx="56" cy="50" r="164" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#BAE6FD" stop-opacity="0.16"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="orb-base" x1="60" y1="54" x2="196" y2="202" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E1B4B"/>
+      <stop offset="50%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#0B1220"/>
+    </linearGradient>
+    <linearGradient id="aurora-green" x1="56" y1="168" x2="202" y2="76" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399"/>
+      <stop offset="48%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#0EA5E9"/>
+    </linearGradient>
+    <linearGradient id="aurora-violet" x1="56" y1="88" x2="204" y2="174" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A855F7"/>
+      <stop offset="52%" stop-color="#6366F1"/>
+      <stop offset="100%" stop-color="#F472B6"/>
+    </linearGradient>
+    <radialGradient id="bloom-mint" cx="110" cy="108" r="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A7F3D0" stop-opacity="0.72"/>
+      <stop offset="48%" stop-color="#38BDF8" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="bloom-violet" cx="154" cy="158" r="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E879F9" stop-opacity="0.58"/>
+      <stop offset="52%" stop-color="#6366F1" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#6366F1" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="orb-shade" cx="114" cy="110" r="88" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B1220" stop-opacity="0"/>
+      <stop offset="62%" stop-color="#0B1220" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#0B1220" stop-opacity="0.62"/>
+    </radialGradient>
+    <radialGradient id="glass-spec" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.66"/>
+      <stop offset="52%" stop-color="#FFFFFF" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="orb-rim" x1="72" y1="72" x2="184" y2="184" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#BAE6FD" stop-opacity="0.82"/>
+      <stop offset="50%" stop-color="#38BDF8" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#A855F7" stop-opacity="0.68"/>
+    </linearGradient>
+    <clipPath id="clip-orb">
+      <circle cx="128" cy="128" r="78"/>
+    </clipPath>
+  </defs>
+  <rect width="256" height="256" fill="url(#bg)"/>
+  <circle cx="128" cy="128" r="106" fill="url(#outer-halo)"/>
+  <g clip-path="url(#clip-orb)">
+    <circle cx="128" cy="128" r="78" fill="url(#orb-base)"/>
+    <path d="M 38 106 C 82 72, 134 152, 214 114 L 214 196 C 154 206, 98 156, 38 168 Z" fill="url(#aurora-violet)" opacity="0.86"/>
+    <path d="M 38 156 C 82 128, 122 86, 214 82 L 214 134 C 154 148, 108 178, 38 198 Z" fill="url(#aurora-green)" opacity="0.84"/>
+    <circle cx="110" cy="108" r="58" fill="url(#bloom-mint)"/>
+    <circle cx="154" cy="158" r="56" fill="url(#bloom-violet)"/>
+    <circle cx="128" cy="128" r="78" fill="url(#orb-shade)"/>
+    <ellipse cx="98" cy="86" rx="34" ry="18" transform="rotate(-34 98 86)" fill="url(#glass-spec)"/>
+  </g>
+  <circle cx="128" cy="128" r="77.2" fill="none" stroke="url(#orb-rim)" stroke-width="1.6"/>
+  <rect width="256" height="256" fill="url(#sheen)"/>
+</svg>

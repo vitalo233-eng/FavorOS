@@ -1,6 +1,59 @@
 // Lock screen, OSD (volume/brightness) and notification banners.
-import { Theme, Icons } from "@favor";
+import { Theme, Icons, LiveAvatar } from "@favor";
 import { AppTile, Glass, Notice, ShellState } from "common.slint";
+
+/// A clock glyph drawn as frosted glass: a soft shadow below for contrast on any wallpaper, a
+/// translucent white body and a brighter upper half, like light falling on glass.
+component GlassText inherits Rectangle {
+    in property <string> text;
+    in property <length> size;
+    property <length> lift: root.size * 0.025;
+    // Shadow: two offset copies make a soft edge without blur.
+    for d in [1.0, 2.0]: Text {
+        x: 0;
+        y: root.lift * d;
+        width: root.width;
+        height: root.height;
+        text: root.text;
+        color: #02061733;
+        font-family: "Inter Display";
+        font-size: root.size;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    // Body: translucent, the wallpaper glows through.
+    Text {
+        width: root.width;
+        height: root.height;
+        text: root.text;
+        color: #FFFFFF9E;
+        font-family: "Inter Display";
+        font-size: root.size;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    // Light falling from above: thin stacked layers make a smooth top-to-bottom gradient
+    // (text brushes are solid colours in the software renderer).
+    for i in 8: Rectangle {
+        y: 0;
+        height: root.height * (0.30 + i * 0.05);
+        clip: true;
+        Text {
+            y: 0;
+            width: root.width;
+            height: root.height;
+            text: root.text;
+            color: #FFFFFF12;
+            font-family: "Inter Display";
+            font-size: root.size;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}
 
 /// One glyph of the lock-screen clock. A new value rolls in from below while the old one drifts
 /// up and fades (three slots take turns: centre, waiting below, leaving above).
@@ -25,22 +78,18 @@ component RollGlyph inherits Rectangle {
         root.n += 1;
     }
 
-    for k in 3: Text {
+    for k in 3: GlassText {
         // 0 centre, 1 below, 2 above
         property <int> role: Math.mod(k + 2 * root.n, 3);
         x: 0;
         width: root.width;
+        height: root.height;
+        size: root.size;
         y: role == 0 ? 0px : role == 1 ? root.size * 0.55 : -root.size * 0.55;
         opacity: role == 0 ? 1 : 0;
         animate y { duration: role == 1 ? 0ms : Theme.slow * 1.6; easing: cubic-bezier(0.22, 1, 0.36, 1); }
         animate opacity { duration: role == 1 ? 0ms : Theme.slow * 1.2; easing: ease-out; }
         text: k == 0 ? root.s0 : k == 1 ? root.s1 : root.s2;
-        color: #FFFFFFE8;
-        font-family: "Inter Display";
-        font-size: root.size;
-        font-weight: 600;
-        horizontal-alignment: center;
-        vertical-alignment: center;
     }
 }
 
@@ -53,6 +102,8 @@ export component LockScreen inherits Rectangle {
     in property <string> long-date;
     in property <string> user-name;
     in property <image> avatar;
+    // Animated account picture (0..9), -1 = the still `avatar`.
+    in property <int> live-avatar: -1;
     in property <bool> needs-password: true;
     in property <bool> checking;
     in property <bool> wrong;
@@ -77,7 +128,7 @@ export component LockScreen inherits Rectangle {
     // Field look shared by the password capsule and the "unlock" button.
     property <bool> blocked: root.checking || root.lockout-seconds > 0;
     property <bool> bad: root.wrong || root.lockout-seconds > 0;
-    property <length> clock-size: clamp(root.height * 0.165, 84px, 168px);
+    property <length> clock-size: clamp(root.height * 0.19, 88px, 196px);
 
     if root.wallpaper.width > 0: Image { width: parent.width; height: parent.height; source: root.wallpaper; image-fit: cover; }
     // Legibility veil: light at rest, deeper while signing in (macOS-style frosted dim).
@@ -107,7 +158,7 @@ export component LockScreen inherits Rectangle {
         animate y, opacity { duration: Theme.slow; easing: ease-out; }
         Text {
             text: root.long-date;
-            color: #FFFFFFD9;
+            color: #FFFFFFCC;
             font-size: clamp(root.clock-size * 0.15, 15px, 24px);
             font-weight: 600;
             horizontal-alignment: center;
@@ -152,8 +203,9 @@ export component LockScreen inherits Rectangle {
                 border-radius: 46px;
                 clip: true;
                 background: @linear-gradient(135deg, Theme.accent 0%, #6366F1 100%);
-                if root.avatar.width > 0: Image { width: parent.width; height: parent.height; source: root.avatar; image-fit: cover; }
-                if root.avatar.width == 0: Image { source: Icons.user; width: 42px; height: 42px; colorize: #FFFFFF; }
+                if root.live-avatar < 0 && root.avatar.width > 0: Image { width: parent.width; height: parent.height; source: root.avatar; image-fit: cover; }
+                if root.live-avatar < 0 && root.avatar.width == 0: Image { source: Icons.user; width: 42px; height: 42px; colorize: #FFFFFF; }
+                if root.live-avatar >= 0: LiveAvatar { kind: root.live-avatar; width: parent.width; height: parent.height; }
                 // Glass rim with a top highlight.
                 Rectangle {
                     border-radius: 46px;

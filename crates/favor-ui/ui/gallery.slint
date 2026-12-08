@@ -1,4 +1,5 @@
 // Component gallery: used for screenshots and visual review of the library.
+import { LiveAvatar } from "live-avatars.slint";
 import { Theme, Button, ButtonKind, Toggle, Slider, Card, SectionTitle, Caption, ListRow, SearchField, Segmented, Spinner } from "lib.slint";
 
 export component Gallery inherits Window {
@@ -62,5 +63,27 @@ export component Gallery inherits Window {
                 Button { text: @tr("Other networks"); kind: ButtonKind.flat; }
             }
         }
+    }
+}
+
+// The ten live account pictures, large and at the installer size.
+export component LiveAvatarGallery inherits Window {
+    in-out property <bool> animations <=> Theme.animations;
+    width: 760px;
+    height: 360px;
+    background: #0B1220;
+    for k in 10: LiveAvatar {
+        kind: k;
+        x: 20px + Math.mod(k, 5) * 148px;
+        y: 16px + floor(k / 5) * 140px;
+        width: 128px;
+        height: 128px;
+    }
+    for k in 10: LiveAvatar {
+        kind: k;
+        x: 20px + k * 64px;
+        y: 298px;
+        width: 50px;
+        height: 50px;
     }
 }

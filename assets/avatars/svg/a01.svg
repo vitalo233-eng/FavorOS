@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="sky" x1="32" y1="0" x2="216" y2="210" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E1B4B"/>
+      <stop offset="32%" stop-color="#4338CA"/>
+      <stop offset="56%" stop-color="#A855F7"/>
+      <stop offset="76%" stop-color="#F472B6"/>
+      <stop offset="94%" stop-color="#FB923C"/>
+    </linearGradient>
+    <radialGradient id="sheen" cx="56" cy="48" r="168" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.20"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sun-glow" cx="154" cy="106" r="72" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF08A" stop-opacity="0.62"/>
+      <stop offset="45%" stop-color="#FB923C" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#F472B6" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sun-disc" x1="154" y1="76" x2="154" y2="136" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF9C3"/>
+      <stop offset="48%" stop-color="#FACC15"/>
+      <stop offset="100%" stop-color="#FB923C"/>
+    </linearGradient>
+    <linearGradient id="ridge-back" x1="128" y1="124" x2="128" y2="210" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8B5CF6"/>
+      <stop offset="48%" stop-color="#4338CA"/>
+      <stop offset="100%" stop-color="#1E1B4B"/>
+    </linearGradient>
+    <linearGradient id="peak-dark" x1="76" y1="114" x2="124" y2="248" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#312E81"/>
+      <stop offset="42%" stop-color="#1E1B4B"/>
+      <stop offset="100%" stop-color="#0B1220"/>
+    </linearGradient>
+    <linearGradient id="peak-lit" x1="112" y1="114" x2="156" y2="206" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F472B6"/>
+      <stop offset="44%" stop-color="#A855F7"/>
+      <stop offset="100%" stop-color="#312E81"/>
+    </linearGradient>
+    <linearGradient id="right-dark" x1="186" y1="142" x2="212" y2="252" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E1B4B"/>
+      <stop offset="68%" stop-color="#0B1220"/>
+      <stop offset="100%" stop-color="#070B14"/>
+    </linearGradient>
+    <linearGradient id="right-lit" x1="166" y1="142" x2="134" y2="214" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FB923C"/>
+      <stop offset="42%" stop-color="#F472B6"/>
+      <stop offset="100%" stop-color="#312E81"/>
+    </linearGradient>
+    <linearGradient id="mist" x1="128" y1="144" x2="128" y2="200" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F472B6" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#1E1B4B" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" fill="url(#sky)"/>
+  <circle cx="154" cy="106" r="72" fill="url(#sun-glow)"/>
+  <circle cx="154" cy="106" r="28" fill="url(#sun-disc)"/>
+  <path d="M 0 184 L 56 140 Q 64 134 72 140 L 122 174 L 182 134 Q 190 128 198 134 L 256 176 L 256 256 L 0 256 Z" fill="url(#ridge-back)" opacity="0.88"/>
+  <rect x="0" y="144" width="256" height="56" fill="url(#mist)"/>
+  <path d="M 0 208 L 96 116 Q 104 108 112 116 L 194 216 L 194 256 L 0 256 Z" fill="url(#peak-dark)"/>
+  <path d="M 104 112 Q 108 112 112 116 L 186 206 L 128 214 L 114 166 Z" fill="url(#peak-lit)"/>
+  <path d="M 102 256 L 166 146 Q 174 138 182 146 L 256 218 L 256 256 Z" fill="url(#right-dark)"/>
+  <path d="M 108 256 L 166 146 Q 170 142 174 142 L 162 190 L 136 256 Z" fill="url(#right-lit)" opacity="0.86"/>
+  <rect width="256" height="256" fill="url(#sheen)"/>
+</svg>

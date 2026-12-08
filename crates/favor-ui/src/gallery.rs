@@ -50,5 +50,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("{}", name.display());
         }
     }
+    // Live account pictures (a still frame: animations are off).
+    let av = LiveAvatarGallery::new()?;
+    av.set_animations(false);
+    let (w, h) = (760u32, 360u32);
+    window.set_size(slint::PhysicalSize::new(w, h));
+    av.show()?;
+    slint::platform::update_timers_and_animations();
+    let mut buf = vec![PremultipliedRgbaColor::default(); (w * h) as usize];
+    window.request_redraw();
+    window.draw_if_needed(|r| {
+        r.render(&mut buf, w as usize);
+    });
+    let mut img = image::RgbaImage::new(w, h);
+    for (px, c) in img.pixels_mut().zip(buf.iter()) {
+        *px = image::Rgba([c.red, c.green, c.blue, 255]);
+    }
+    let name = out.join("live-avatars.png");
+    img.save(&name)?;
+    println!("{}", name.display());
     Ok(())
 }

@@ -353,11 +353,13 @@ pub struct Session {
     pub lock_after_min: u32,
     /// Turn the screen off after this many minutes idle (0 = never).
     pub screen_off_min: u32,
+    /// Animated account picture (`LiveAvatar` kind 0..9); -1 = the still picture.
+    pub live_avatar: i32,
 }
 
 impl Default for Session {
     fn default() -> Self {
-        Self { user_name: "User".into(), auto_login: false, lock_after_min: 5, screen_off_min: 10 }
+        Self { user_name: "User".into(), auto_login: false, lock_after_min: 5, screen_off_min: 10, live_avatar: -1 }
     }
 }
 

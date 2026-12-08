@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="28" y1="0" x2="228" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0C4A6E"/>
+      <stop offset="48%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#0B1220"/>
+    </linearGradient>
+    <radialGradient id="aura" cx="128" cy="116" r="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.34"/>
+      <stop offset="60%" stop-color="#0EA5E9" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#0B1220" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sheen" cx="58" cy="50" r="168" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#BAE6FD" stop-opacity="0.24"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="wave-back" x1="40" y1="112" x2="220" y2="236" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0EA5E9"/>
+      <stop offset="55%" stop-color="#0369A1"/>
+      <stop offset="100%" stop-color="#0B1220"/>
+    </linearGradient>
+    <linearGradient id="wave-main" x1="56" y1="70" x2="188" y2="236" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#BAE6FD"/>
+      <stop offset="28%" stop-color="#38BDF8"/>
+      <stop offset="68%" stop-color="#0EA5E9"/>
+      <stop offset="100%" stop-color="#0369A1"/>
+    </linearGradient>
+    <linearGradient id="crest-foam" x1="56" y1="158" x2="188" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0"/>
+      <stop offset="32%" stop-color="#BAE6FD" stop-opacity="0.78"/>
+      <stop offset="72%" stop-color="#FFFFFF" stop-opacity="0.94"/>
+      <stop offset="100%" stop-color="#E0F2FE" stop-opacity="0.58"/>
+    </linearGradient>
+    <linearGradient id="wave-front" x1="20" y1="170" x2="224" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0284C7"/>
+      <stop offset="52%" stop-color="#075985"/>
+      <stop offset="100%" stop-color="#0B1220"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" fill="url(#bg)"/>
+  <circle cx="128" cy="116" r="108" fill="url(#aura)"/>
+  <path d="M 0 176 C 54 128, 122 108, 186 132 C 216 144, 238 156, 256 154 L 256 256 L 0 256 Z" fill="url(#wave-back)" opacity="0.72"/>
+  <path d="M 0 202 C 40 156, 66 72, 138 72 C 180 72, 202 106, 186 134 C 182 141, 172 139, 172 131 C 172 114, 156 102, 138 104 C 110 108, 100 138, 120 162 C 142 186, 198 184, 256 164 L 256 256 L 0 256 Z" fill="url(#wave-main)"/>
+  <path d="M 0 202 C 40 156, 66 72, 138 72 C 180 72, 202 106, 186 134 C 182 140, 174 138, 174 130 C 176 106, 162 86, 138 86 C 84 86, 56 146, 18 196 Z" fill="url(#crest-foam)"/>
+  <path d="M 0 218 C 52 178, 108 176, 158 200 C 194 218, 228 214, 256 196 L 256 256 L 0 256 Z" fill="url(#wave-front)" opacity="0.92"/>
+  <rect width="256" height="256" fill="url(#sheen)"/>
+</svg>
