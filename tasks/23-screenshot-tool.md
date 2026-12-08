@@ -4,26 +4,26 @@
 Изображения → Снимки экрана; в меню, где Wi‑Fi, Bluetooth и т. д., — утилита снимков и
 записи экрана, как в GNOME».
 
-Что уже есть (`crates/wili-comp`): Print — снимок всего экрана, Alt+Print — окна,
+Что уже есть (`crates/favor-comp`): Print — снимок всего экрана, Alt+Print — окна,
 Shift+Print — выделение области (`wm.region_select`, рамка в `render.rs`), захват в RGBA
 (`screenshot.rs`: `capture_output_rgba`, `capture_elements_rgba`, `crop_rgba`,
 `resolve_screenshots_dir` → `~/Изображения/Снимки экрана` для ru), плитка «Снимок экрана»
-в быстрых настройках (`wili-shell/ui/control.slint`, `ControlAction::Screenshot`),
-уведомления (`wili-notifyd`, `wili-ctl notify`). Каркас `crates/wili-record` (зависимости
+в быстрых настройках (`favor-shell/ui/control.slint`, `ControlAction::Screenshot`),
+уведомления (`favor-notifyd`, `favor-ctl notify`). Каркас `crates/favor-record` (зависимости
 `openh264 0.9` с `source`, `mp4 0.14` скачаны).
 
 ## Можно менять
-`crates/wili-comp/` (input_handler, screenshot.rs, render.rs, builtin_shell.rs, ipc.rs),
-`crates/wili-shell/` (новый слой интерфейса снимков `ui/screenshot.slint` +
+`crates/favor-comp/` (input_handler, screenshot.rs, render.rs, builtin_shell.rs, ipc.rs),
+`crates/favor-shell/` (новый слой интерфейса снимков `ui/screenshot.slint` +
 `src/screenshot.rs`, плитки в `control.slint`, индикатор записи в верхней панели
-`topbar`), `crates/wili-record/` (всё), `crates/wili-config/` (настройки снимков),
-`crates/wili-settings/` (раздел «Снимки экрана» в «Клавиатура» или отдельный, если
+`topbar`), `crates/favor-record/` (всё), `crates/favor-config/` (настройки снимков),
+`crates/favor-settings/` (раздел «Снимки экрана» в «Клавиатура» или отдельный, если
 уместно), переводы + `python3 tools/po.py`. Новые зависимости — только уже скачанные.
 Не трогай без необходимости файлы, которые меняет задача 22 (превью окон в доке).
 
 ## Интерфейс (по образцу GNOME 42+ «Screenshot UI»)
 1. **Print** открывает интерфейс снимка поверх экрана (затемнение ~40 %, плавное появление
-   ~150 мс): внизу по центру плашка в стиле WiLi (стекло, скругление, тень, акцент):
+   ~150 мс): внизу по центру плашка в стиле FavorOS (стекло, скругление, тень, акцент):
    - переключатель режима: **Область** / **Экран** / **Окно** (значки);
    - переключатель **Снимок / Запись** (камера / видеокамера);
    - «Показывать указатель» (вкл/выкл);
@@ -39,13 +39,13 @@ Shift+Print — выделение области (`wm.region_select`, рамк�
    прозрачном фоне); **Ctrl+Shift+Alt+R** — начать/остановить запись экрана.
    Настраиваются в существующем механизме `shortcuts`.
 3. После снимка: короткая белая вспышка (~120 мс) по области, звук затвора не обязателен,
-   уведомление «Снимок экрана сохранён» с миниатюрой и кнопками **Открыть** (wili-viewer),
-   **Показать в папке** (wili-files), **Копировать** — снимок одновременно кладётся в
+   уведомление «Снимок экрана сохранён» с миниатюрой и кнопками **Открыть** (favor-viewer),
+   **Показать в папке** (favor-files), **Копировать** — снимок одновременно кладётся в
    буфер обмена как `image/png` (wl-data-device, через существующий механизм клипборда
    композитора или `wl-copy`, если есть). Имя файла: `Снимок экрана от 2026-12-07
    20-15-03.png` (ru), `Screenshot from …` (en), `Знімок екрана з …` (uk); папка —
    `~/Изображения/Снимки экрана` (по языку, как в `resolve_screenshots_dir`).
-4. **Запись экрана** (`crates/wili-record`): кадры экрана/области/окна захватываются
+4. **Запись экрана** (`crates/favor-record`): кадры экрана/области/окна захватываются
    композитором на GPU не чаще 30 к/с (60 к/с — настройка), конвертируются в I420 и
    кодируются в H.264 (OpenH264) в отдельном потоке с ограниченной очередью (кадры
    отбрасываются, а не копятся при перегрузке), упаковка в MP4 (`mp4`), файл
@@ -56,7 +56,7 @@ Shift+Print — выделение области (`wm.region_select`, рамк�
    с уведомлением. Звук не записывается (как в GNOME по умолчанию).
 5. **Быстрые настройки** (меню Wi‑Fi/Bluetooth): плитки «Снимок экрана» (открывает
    интерфейс из п.1) и «Запись экрана» (старт/стоп), в стиле остальных плиток.
-6. Портал: снимки для приложений через `wili-portal` (если уже есть Screenshot-интерфейс
+6. Портал: снимки для приложений через `favor-portal` (если уже есть Screenshot-интерфейс
    портала — не ломать).
 
 ## Требования
@@ -70,21 +70,21 @@ Shift+Print — выделение области (`wm.region_select`, рамк�
 - Анимации от выключателя «Анимации».
 - Тесты: имя файла и папка по языку, раскладка плашки, геометрия рамки области (ручки,
   ограничение экраном), выбор окна, конвертация RGBA→I420, запись 30 кадров синтетики в
-  MP4 и чтение обратно (`wili-record`), очередь с отбрасыванием кадров.
+  MP4 и чтение обратно (`favor-record`), очередь с отбрасыванием кадров.
 - Снимки интерфейса `docs/screenshot/` (тёмная и светлая): плашка в режимах Область /
   Экран / Окно, режим записи, индикатор записи в панели, уведомление после снимка,
   плитки в быстрых настройках.
 
 ## Замечания проверки (исправь всё)
 Прошлый прогон прервался (не по твоей вине) до отчёта. Закоммичено (905f976): слой
-`wili-shell/src/screenshot.rs` + `ui/screenshot.slint`, плитки и индикатор в shell,
-`wili-record` (4 теста проходят), снимки `docs/screenshot/`. **Не сделано**:
-1. `wili-comp` не собирается: не обработаны `TopBarAction::StopRecording` и
+`favor-shell/src/screenshot.rs` + `ui/screenshot.slint`, плитки и индикатор в shell,
+`favor-record` (4 теста проходят), снимки `docs/screenshot/`. **Не сделано**:
+1. `favor-comp` не собирается: не обработаны `TopBarAction::StopRecording` и
    `ControlAction::ToggleRecord` (E0004).
 2. В композиторе нет интеграции: Print → открыть интерфейс снимка, Shift+Print / Alt+Print
    → сразу снимок, Ctrl+Shift+Alt+R → запись; захват выбранной области/экрана/окна,
    вспышка, сохранение по `resolve_screenshots_dir`, копирование в буфер обмена,
-   уведомление с кнопками; запись: зависимость `wili-record` в `wili-comp`, захват кадров
+   уведомление с кнопками; запись: зависимость `favor-record` в `favor-comp`, захват кадров
    на GPU ≤30 к/с, поток кодера с ограниченной очередью, индикатор/плитка, остановка,
    уведомление. Портал не ломать.
 3. Тесты композитора (интеграционный: открыть интерфейс, выбрать область, захват →
@@ -94,42 +94,42 @@ Shift+Print — выделение области (`wm.region_select`, рамк�
 ## Отчёт исполнителя
 
 ### Что сделано (исправлены все 4 пункта из «Замечаний проверки»)
-1. **Сборка `wili-comp` и интеграция shell-слоя (`crates/wili-comp/src/builtin_shell.rs`, `crates/wili-shell/src/screenshot.rs`, `crates/wili-shell/src/notify.rs`)**:
+1. **Сборка `favor-comp` и интеграция shell-слоя (`crates/favor-comp/src/builtin_shell.rs`, `crates/favor-shell/src/screenshot.rs`, `crates/favor-shell/src/notify.rs`)**:
    - Обработаны `TopBarAction::StopRecording`, `ControlAction::ToggleRecord` и `ControlAction::Screenshot` (открывает интерфейс снимка).
    - Подключён слой `ShellLayerId::Screenshot` (`ScreenshotLayer` в GLES и Software режимах) с плавным появлением ~150 мс (уважающим настройку «Анимации»), захватом миниатюр окон для режима «Окно», обработкой мыши/перетаскивания рамки/выбора монитора на мультимониторе и клавиатуры (`Esc`, `Enter`/`Space`, стрелки, `Tab`), без повторного захвата мьютекса `PointerHandle` внутри pointer-коллбэков.
    - Добавлена белая вспышка ~120 мс по захваченной области (`trigger_screenshot_flash`, `render_screenshot_flash_element`, выключается при `animations = false`).
    - Добавлены локализованные уведомления (ru/en/uk) через `BannerQueue::push_local_note` и историю центра уведомлений:
-     - после снимка: с миниатюрой сохранённого PNG и кнопками **Открыть** (`wili-viewer`), **Показать в папке** (`wili-files`), **Копировать** (копирует PNG в Wayland-буфер обмена);
-     - после записи экрана: с длительностью/причиной остановки (включая нехватку места на диске) и кнопками **Открыть** (`xdg-open`) и **Показать в папке** (`wili-files`).
+     - после снимка: с миниатюрой сохранённого PNG и кнопками **Открыть** (`favor-viewer`), **Показать в папке** (`favor-files`), **Копировать** (копирует PNG в Wayland-буфер обмена);
+     - после записи экрана: с длительностью/причиной остановки (включая нехватку места на диске) и кнопками **Открыть** (`xdg-open`) и **Показать в папке** (`favor-files`).
    - Синхронизация красного индикатора и таймера записи в `TopBar` и плитки «Остановить запись» в `ControlCenter` (`sync_recording_shell_ui` + секундный calloop-таймер).
 
-2. **Горячие клавиши и буфер обмена (`crates/wili-comp/src/input_handler.rs`, `crates/wili-comp/src/state.rs`, `crates/wili-comp/src/screenshot.rs`)**:
+2. **Горячие клавиши и буфер обмена (`crates/favor-comp/src/input_handler.rs`, `crates/favor-comp/src/state.rs`, `crates/favor-comp/src/screenshot.rs`)**:
    - `Print` → открыть интерактивный интерфейс снимка экрана; `Shift+Print` → немедленный снимок всего экрана; `Alt+Print` → немедленный снимок активного окна; `Ctrl+Shift+Alt+R` (настраивается через `settings.screenshot.record_shortcut`) → старт/стоп записи экрана.
    - Учтены физические модификаторы `Shift`/`Alt`/`Ctrl`, чтобы комбинация `Ctrl+Shift+Alt+R` стабильно срабатывала при активной XKB-опции `grp:alt_shift_toggle` вне зависимости от порядка нажатия модификаторов.
    - Реализовано серверное копирование PNG в Wayland-буфер обмена (`wl_data_device`, MIME `image/png`, `SelectionHandler::send_selection` с неблокирующей записью в `fd` в фоновом потоке) при включённой настройке `copy_to_clipboard` и по кнопке «Копировать».
-   - Локализованные пути и имена снимков (`resolve_screenshots_dir` + `format_screenshot_filename`: `Снимок экрана от … .png` / `Screenshot from … .png` / `Знімок екрана з … .png`, время локальное через `wili_record::local_datetime_from_unix`).
+   - Локализованные пути и имена снимков (`resolve_screenshots_dir` + `format_screenshot_filename`: `Снимок экрана от … .png` / `Screenshot from … .png` / `Знімок екрана з … .png`, время локальное через `favor_record::local_datetime_from_unix`).
 
-3. **Рендер-пайплайн захвата и запись экрана (`crates/wili-comp/Cargo.toml`, `crates/wili-comp/src/render.rs`, `crates/wili-comp/src/winit.rs`, `crates/wili-comp/src/udev.rs`, `crates/wili-record/src/lib.rs`)**:
-   - Добавлена зависимость `wili-record` в `wili-comp` и машина состояния `RecordingState` / `RecordTarget` (`Output` с опциональной обрезкой области или `Window`).
+3. **Рендер-пайплайн захвата и запись экрана (`crates/favor-comp/Cargo.toml`, `crates/favor-comp/src/render.rs`, `crates/favor-comp/src/winit.rs`, `crates/favor-comp/src/udev.rs`, `crates/favor-record/src/lib.rs`)**:
+   - Добавлена зависимость `favor-record` в `favor-comp` и машина состояния `RecordingState` / `RecordTarget` (`Output` с опциональной обрезкой области или `Window`).
    - Выделена функция `output_elements_for_capture`, гарантированно исключающая собственный UI снимка экрана и вспышку из захваченных кадров и скриншотов.
    - Добавлен `capture_window_rgba` (рендер отдельного окна с закруглением, SSD-заголовком и тенью на прозрачном фоне) и `capture_targets_for_output` (с учётом настройки `show_pointer` и точного пересчёта логических координат в физические пиксели через `logical_rect_to_physical_crop` для дробных масштабов, например 1,25×).
    - Подключён покадровый захват `capture_recording_frame` (ограничение частоты `record_fps` — 30 к/с по умолчанию, до 60 к/с; кодирование OpenH264 → MP4 в отдельном потоке с ограниченной drop-on-full очередью, остановка по таймеру/клику/хоткею/нехватке диска/отключению монитора) в бэкендах `winit` и `udev` (GLES и Pixman).
-   - Добавлен публичный помощник `wili_record::inspect_mp4_file` для проверки структуры готового MP4 (`avc1`, размеры, число сэмплов, длительность, ключевой кадр).
-   - `wili-portal`, `wlr-screencopy-v1` и `ext-image-copy-capture-v1` не затронуты и собираются без ошибок.
+   - Добавлен публичный помощник `favor_record::inspect_mp4_file` для проверки структуры готового MP4 (`avc1`, размеры, число сэмплов, длительность, ключевой кадр).
+   - `favor-portal`, `wlr-screencopy-v1` и `ext-image-copy-capture-v1` не затронуты и собираются без ошибок.
 
-4. **Интеграционные тесты композитора (`crates/wili-comp/tests/screenshot_record_integration.rs`)**:
+4. **Интеграционные тесты композитора (`crates/favor-comp/tests/screenshot_record_integration.rs`)**:
    - `screenshot_ui_region_capture_at_fractional_scale_saves_png_clipboard_flash_and_banner`: `Print` → выделение области `(100, 80, 400×300)` мышью на выводе 1600×900 при масштабе 1,25× → `Enter` → UI закрыт до захвата, PNG в `~/Изображения/Снимки экрана/Снимок экрана от ….png` ровно `500×375` физических пикселей, активна вспышка ~120 мс, в буфере обмена `image/png`, показан баннер с миниатюрой и кнопками `open`/`folder`/`copy`.
    - `shortcuts_shift_print_escape_and_record_toggle_work`: `Print`+`Esc`, `Shift+Print` (полный экран `1280×720` без открытия UI), `Ctrl+Shift+Alt+R` (старт и остановка записи).
    - `screen_recording_end_to_end_produces_valid_h264_mp4_and_notification`: запись 36 синтетических кадров (1,2 с при 30 к/с) через рендерер композитора → файл в `~/Видео/Записи экрана/Запись экрана от ….mp4`, проверка `inspect_mp4_file` (`avc1`, `640×360`, ≥30 сэмплов, длительность ≥900 мс, первый кадр sync/IDR), уведомление с кнопками `open`/`folder`.
 
 ### Проверка
-- `cargo test --offline -p wili-record` — **4/4 пройдены**.
-- `cargo test --offline -p wili-shell` — **55/55 пройдены** (3 `#[ignore]` генератора docs-скриншотов).
-- `cargo test --offline -p wili-comp` — **все 90 модульных и все интеграционные тесты пройдены** (включая 3/3 в `screenshot_record_integration`).
-- `cargo clippy --offline -p wili-record --all-targets -- -D warnings` — **0 предупреждений**.
-- `cargo clippy --offline -p wili-shell --all-targets --no-deps -- -D warnings` — **0 предупреждений**.
-- `cargo clippy --offline -p wili-comp --all-targets --no-deps -- -D warnings` — **0 предупреждений**.
-- `cargo check --offline -p wili-portal` — **успешно**.
+- `cargo test --offline -p favor-record` — **4/4 пройдены**.
+- `cargo test --offline -p favor-shell` — **55/55 пройдены** (3 `#[ignore]` генератора docs-скриншотов).
+- `cargo test --offline -p favor-comp` — **все 90 модульных и все интеграционные тесты пройдены** (включая 3/3 в `screenshot_record_integration`).
+- `cargo clippy --offline -p favor-record --all-targets -- -D warnings` — **0 предупреждений**.
+- `cargo clippy --offline -p favor-shell --all-targets --no-deps -- -D warnings` — **0 предупреждений**.
+- `cargo clippy --offline -p favor-comp --all-targets --no-deps -- -D warnings` — **0 предупреждений**.
+- `cargo check --offline -p favor-portal` — **успешно**.
 
 ### Что не проверялось на реальном железе
 - Профилирование записи 1920×1200@30 непосредственно на Radeon 680M (проверено в headless-интеграции и модульных тестах очереди/кодера с `num_threads(1)` и drop-on-full очередью, чтобы не блокировать поток композитора).

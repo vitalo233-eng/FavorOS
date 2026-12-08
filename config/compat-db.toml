@@ -1,4 +1,4 @@
-# WiLi OS Compatibility Database
+# FavorOS Compatibility Database
 # Автоматические правила совместимости для бесшовного запуска Windows-приложений
 # без ручных настроек Wine / winetricks.
 
@@ -45,7 +45,7 @@ dll_overrides = { d3d9 = "native,builtin", d3d8 = "native,builtin" }
 name = "Electron / Chromium / WebView2 Applications"
 match_imports = ["webview2loader.dll", "libcef.dll"]
 windows_version = "win11"
-env = { WINOS_GPU_SANDBOX_COMPAT = "1" }
+env = { FAVOR_GPU_SANDBOX_COMPAT = "1" }
 extra_args = ["--no-sandbox"]
 
 [[app]]

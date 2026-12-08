@@ -1,0 +1,10 @@
+[package]
+name = "favor-volumed"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+serde.workspace = true
+favor-sysroot.workspace = true

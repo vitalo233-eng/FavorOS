@@ -1,0 +1,312 @@
+// Shared data structs and file-kind metadata for FavorOS Files.
+import { Theme, Icons } from "@favor";
+
+export struct Item {
+    index: int,
+    is-group: bool,
+    group-title: string,
+    group-count: int,
+    name: string,
+    path: string,
+    kind: string,
+    is-dir: bool,
+    size-text: string,
+    modified: string,
+    created: string,
+    perms: string,
+    owner: string,
+    thumb: image,
+    selected: bool,
+    focused: bool,
+    cut: bool,
+    depth: int,
+    expanded: bool,
+    match-prefix: string,
+    match-part: string,
+    match-suffix: string,
+    rel-path: string,
+    tag1: color,
+    tag2: color,
+    tag3: color,
+    tag-count: int,
+    vx: length,
+    vy: length,
+    vw: length,
+    vh: length,
+    odd: bool,
+}
+
+export struct TabInfo {
+    title: string,
+    path: string,
+    active: bool,
+}
+
+export struct Breadcrumb {
+    label: string,
+    path: string,
+    display: string,
+}
+
+export struct Place {
+    title: string,
+    icon: image,
+    path: string,
+    is-bookmark: bool,
+    badge: int,
+}
+
+export struct DriveInfo {
+    id: string,
+    title: string,
+    path: string,
+    device: string,
+    fs-type: string,
+    usage: float,
+    detail: string,
+    removable: bool,
+    mounted: bool,
+    is-system: bool,
+}
+
+export struct TagInfo {
+    id: string,
+    label: string,
+    dot-color: color,
+    count: int,
+    active: bool,
+}
+
+export struct HistoryEntry {
+    index: int,
+    label: string,
+    path: string,
+}
+
+export struct PathSuggestion {
+    name: string,
+    display: string,
+    path: string,
+}
+
+export struct ColumnItem {
+    name: string,
+    path: string,
+    kind: string,
+    is-dir: bool,
+    selected: bool,
+    tag1: color,
+    tag2: color,
+    tag-count: int,
+}
+
+export struct ColumnData {
+    title: string,
+    path: string,
+    items: [ColumnItem],
+}
+
+export struct PreviewInfo {
+    has-item: bool,
+    name: string,
+    path: string,
+    kind: string,
+    is-dir: bool,
+    size-text: string,
+    modified: string,
+    created: string,
+    perms: string,
+    owner: string,
+    thumb: image,
+    text-snippet: string,
+    tag1: color,
+    tag2: color,
+    tag3: color,
+    tag-count: int,
+}
+
+export struct JobUi {
+    id: int,
+    title: string,
+    detail: string,
+    progress: float,
+    speed: string,
+    eta: string,
+    size-progress: string,
+    paused: bool,
+    done: bool,
+    failed: bool,
+    error: string,
+}
+
+export struct ConflictUi {
+    open: bool,
+    name: string,
+    src-size: string,
+    dst-size: string,
+    src-modified: string,
+    dst-modified: string,
+    src-newer: bool,
+    dst-newer: bool,
+    src-thumb: image,
+    dst-thumb: image,
+    kind: string,
+    apply-all: bool,
+}
+
+export struct BatchPreviewRow {
+    old-name: string,
+    new-name: string,
+    changed: bool,
+    conflict: bool,
+    invalid: bool,
+}
+
+export struct AppItem {
+    desktop-id: string,
+    name: string,
+    exec: string,
+    is-default: bool,
+    recommended: bool,
+}
+
+export struct TemplateItem {
+    name: string,
+    path: string,
+}
+
+export struct QuickLookUi {
+    open: bool,
+    mode: string, // "image" | "text" | "media" | "folder" | "generic"
+    name: string,
+    path: string,
+    kind: string,
+    size-text: string,
+    modified: string,
+    dimensions: string,
+    image: image,
+    text-content: string,
+    text-truncated: bool,
+    text-lines: int,
+    media-format: string,
+    media-duration: string,
+    media-resolution: string,
+    media-audio: string,
+    media-title: string,
+    media-artist: string,
+    media-album: string,
+    media-bitrate: string,
+    folder-summary: string,
+    folder-children: [string],
+    open-with-label: string,
+    index: int,
+    total: int,
+}
+
+export struct PropertiesUi {
+    open: bool,
+    path: string,
+    name: string,
+    kind: string,
+    mime: string,
+    is-dir: bool,
+    is-drive: bool,
+    size-text: string,
+    size-loading: bool,
+    location: string,
+    modified: string,
+    created: string,
+    dimensions: string,
+    owner: string,
+    group: string,
+    mode-octal: string,
+    mode-str: string,
+    can-chmod: bool,
+    u-r: bool,
+    u-w: bool,
+    u-x: bool,
+    g-r: bool,
+    g-w: bool,
+    g-x: bool,
+    o-r: bool,
+    o-w: bool,
+    o-x: bool,
+    default-app-name: string,
+    drive-fs: string,
+    drive-device: string,
+    drive-usage: float,
+    drive-detail: string,
+    thumb: image,
+    tag-red: bool,
+    tag-orange: bool,
+    tag-yellow: bool,
+    tag-green: bool,
+    tag-blue: bool,
+    tag-purple: bool,
+    tag-gray: bool,
+}
+
+export struct DragUi {
+    active: bool,
+    count: int,
+    label: string,
+    action-label: string,
+    action-kind: string, // "move" | "copy" | "link"
+    cursor-x: length,
+    cursor-y: length,
+    hover-target: string,
+    hover-label: string,
+}
+
+export global Kinds {
+    pure public function icon(kind: string) -> image {
+        kind == "folder" ? Icons.folder
+        : kind == "system-folder" ? Icons.settings
+        : kind == "image" ? Icons.file-image
+        : kind == "video" ? Icons.file-video
+        : kind == "audio" ? Icons.file-audio
+        : kind == "pdf" ? Icons.file-pdf
+        : kind == "spreadsheet" ? Icons.file-spreadsheet
+        : kind == "presentation" ? Icons.file-presentation
+        : kind == "document" ? Icons.file-text
+        : kind == "text" ? Icons.file-text
+        : kind == "code" ? Icons.file-code
+        : kind == "archive" ? Icons.file-archive
+        : kind == "program" ? Icons.file-exe
+        : Icons.file
+    }
+
+    pure public function tint(kind: string) -> color {
+        kind == "folder" ? Theme.accent
+        : kind == "system-folder" ? #38BDF8
+        : kind == "image" ? #F472B6
+        : kind == "video" ? #A78BFA
+        : kind == "audio" ? #F59E0B
+        : kind == "pdf" ? #F87171
+        : kind == "spreadsheet" ? #34D399
+        : kind == "presentation" ? #FB923C
+        : kind == "document" ? #60A5FA
+        : kind == "text" ? #94A3B8
+        : kind == "code" ? #22D3EE
+        : kind == "archive" ? #FBBF24
+        : kind == "program" ? #2DD4BF
+        : Theme.text-dim
+    }
+
+    pure public function name(kind: string) -> string {
+        kind == "folder" ? @tr("Folder")
+        : kind == "system-folder" ? @tr("System folder")
+        : kind == "image" ? @tr("Image")
+        : kind == "video" ? @tr("Video")
+        : kind == "audio" ? @tr("Audio")
+        : kind == "pdf" ? @tr("PDF document")
+        : kind == "spreadsheet" ? @tr("Spreadsheet")
+        : kind == "presentation" ? @tr("Presentation")
+        : kind == "document" ? @tr("Document")
+        : kind == "text" ? @tr("Text")
+        : kind == "code" ? @tr("Source code")
+        : kind == "archive" ? @tr("Archive")
+        : kind == "program" ? @tr("Program")
+        : @tr("File")
+    }
+}

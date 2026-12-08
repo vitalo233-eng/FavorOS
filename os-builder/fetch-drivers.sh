@@ -73,17 +73,17 @@ for deb in "${DEB_DIR}"/*.deb; do
     dpkg-deb -x "${deb}" "${STAGE_DIR}"
 done
 if [[ -f "${DEB_DIR}/MissionCenter-1.2.0-x86_64.AppImage" ]]; then
-    echo "  + Extracting Mission Center 1.2.0 AppImage -> ${STAGE_DIR}/opt/winos/missioncenter..."
+    echo "  + Extracting Mission Center 1.2.0 AppImage -> ${STAGE_DIR}/opt/favoros/missioncenter..."
     chmod +x "${DEB_DIR}/MissionCenter-1.2.0-x86_64.AppImage"
     MC_TMP="$(mktemp -d)"
     (
         cd "${MC_TMP}"
         "${DEB_DIR}/MissionCenter-1.2.0-x86_64.AppImage" --appimage-extract >/dev/null 2>&1
     )
-    mkdir -p "${STAGE_DIR}/opt/winos"
-    rm -rf "${STAGE_DIR}/opt/winos/missioncenter"
+    mkdir -p "${STAGE_DIR}/opt/favoros"
+    rm -rf "${STAGE_DIR}/opt/favoros/missioncenter"
     SRC_DIR="$(readlink -f "${MC_TMP}/squashfs-root")"
-    mv "${SRC_DIR}" "${STAGE_DIR}/opt/winos/missioncenter"
+    mv "${SRC_DIR}" "${STAGE_DIR}/opt/favoros/missioncenter"
     rm -rf "${MC_TMP}"
 fi
 

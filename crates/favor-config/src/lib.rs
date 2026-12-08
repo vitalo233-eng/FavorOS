@@ -1,0 +1,1046 @@
+//! FavorOS system settings.
+//!
+//! One TOML file (`<root>/system/favor.toml`, root = `$FAVOR_ROOT` or `/var/lib/favoros`) shared by
+//! the compositor, the built-in shell and the apps. Every field has a default, unknown keys are
+//! ignored, so old files keep loading after upgrades. Writers save atomically (temp + rename);
+//! readers poll [`Watcher::changed`] (one `stat` per call).
+
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
+/// Root of the persistent FavorOS data (`C:` drive and system settings).
+pub fn favor_root() -> PathBuf {
+    std::env::var_os("FAVOR_ROOT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/var/lib/favoros"))
+}
+
+/// Path of the settings file under `root`.
+pub fn settings_path(root: &Path) -> PathBuf {
+    root.join("system").join("favor.toml")
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Accent {
+    #[default]
+    Ocean,
+    Violet,
+    Emerald,
+    Coral,
+    Amber,
+    Graphite,
+}
+
+impl Accent {
+    pub const ALL: [Accent; 6] =
+        [Accent::Ocean, Accent::Violet, Accent::Emerald, Accent::Coral, Accent::Amber, Accent::Graphite];
+
+    /// Main accent colour as 0xRRGGBB.
+    pub fn rgb(self) -> u32 {
+        match self {
+            Accent::Ocean => 0x38BDF8,
+            Accent::Violet => 0xA78BFA,
+            Accent::Emerald => 0x34D399,
+            Accent::Coral => 0xFB7185,
+            Accent::Amber => 0xFBBF24,
+            Accent::Graphite => 0x94A3B8,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum LiveWallpaper {
+    #[default]
+    Aurora,
+    Waves,
+    Particles,
+    Folds,
+    Hills,
+    Petals,
+    Prism,
+    Bloom,
+    Dunes,
+    Horizon,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum WallpaperFit {
+    #[default]
+    Cover,
+    Contain,
+    Center,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum WallpaperFps {
+    /// Power-saving ~30 fps (2 vblanks at 60 Hz, 4 at 120 Hz, 5 at 144 Hz).
+    #[default]
+    Eco,
+    /// Full display refresh rate (every vblank).
+    Smooth,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum MinimizeStyle {
+    /// macOS-style curved funnel deformation into the dock icon (GLES, falls back to scale on Pixman).
+    #[default]
+    Genie,
+    /// Uniform scale + fade toward the dock icon.
+    Scale,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Appearance {
+    pub dark: bool,
+    pub accent: Accent,
+    pub wallpaper: LiveWallpaper,
+    /// Custom image; empty = use `wallpaper`.
+    pub wallpaper_image: String,
+    pub wallpaper_fit: WallpaperFit,
+    /// Animate the live wallpaper (otherwise a still frame).
+    pub animate_wallpaper: bool,
+    /// Frame rate mode for animated live wallpapers (`eco` = 30 fps, `smooth` = display rate).
+    pub wallpaper_fps: WallpaperFps,
+    /// Window open/close/minimize and shell animations.
+    pub animations: bool,
+    /// Window minimize/unminimize animation style (`genie` or `scale`).
+    pub minimize_style: MinimizeStyle,
+    /// Blur behind panels and menus (GPU only).
+    pub blur: bool,
+    /// UI scale in percent (100, 125, 150, 175, 200).
+    pub scale_percent: u32,
+}
+
+impl Default for Appearance {
+    fn default() -> Self {
+        Self {
+            dark: true,
+            accent: Accent::Ocean,
+            wallpaper: LiveWallpaper::Aurora,
+            wallpaper_image: String::new(),
+            wallpaper_fit: WallpaperFit::Cover,
+            animate_wallpaper: false,
+            wallpaper_fps: WallpaperFps::Eco,
+            animations: true,
+            minimize_style: MinimizeStyle::Genie,
+            blur: true,
+            scale_percent: 100,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum DockPosition {
+    #[default]
+    Bottom,
+    Left,
+    Right,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum DockVisibility {
+    /// Always shown, windows avoid it.
+    #[default]
+    Always,
+    /// Hides when a window overlaps it.
+    Intelligent,
+    /// Hidden until the pointer touches the screen edge.
+    AutoHide,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Dock {
+    pub position: DockPosition,
+    pub visibility: DockVisibility,
+    /// Icon size in logical pixels (32..=72).
+    pub icon_size: u32,
+    pub magnification: bool,
+    /// Show live window preview thumbnails when hovering running dock icons.
+    pub window_previews: bool,
+    /// Pinned apps by desktop-entry id (e.g. `favor-files`).
+    pub pinned: Vec<String>,
+}
+
+impl Default for Dock {
+    fn default() -> Self {
+        Self {
+            position: DockPosition::Bottom,
+            visibility: DockVisibility::Always,
+            icon_size: 44,
+            magnification: true,
+            window_previews: true,
+            pinned: [
+                "favor-launcher",
+                "favor-files",
+                "favor-store",
+                "favor-terminal",
+                "favor-monitor",
+                "favor-firewall",
+                "favor-settings",
+            ]
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Panel {
+    pub show_seconds: bool,
+    pub show_date: bool,
+    pub show_battery_percent: bool,
+    pub clock_24h: bool,
+}
+
+impl Default for Panel {
+    fn default() -> Self {
+        Self { show_seconds: false, show_date: true, show_battery_percent: true, clock_24h: true }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Desktop {
+    /// Greeting with the user name and date in the top-left corner.
+    pub greeting: bool,
+    pub icons: bool,
+    pub workspaces: u32,
+    /// Hot corners master switch (each corner's action is in `hot_corners`).
+    pub hot_corner: bool,
+    pub hot_corners: HotCorners,
+    /// Alt+Tab lists only windows of the current workspace.
+    pub switcher_current_workspace: bool,
+}
+
+impl Default for Desktop {
+    fn default() -> Self {
+        Self {
+            greeting: true,
+            icons: true,
+            workspaces: 4,
+            hot_corner: true,
+            hot_corners: HotCorners::default(),
+            switcher_current_workspace: false,
+        }
+    }
+}
+
+/// What happens when the pointer is pushed into a screen corner.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum HotAction {
+    #[default]
+    None,
+    Overview,
+    Apps,
+    ShowDesktop,
+    Notifications,
+    QuickSettings,
+    Lock,
+    ScreenOff,
+}
+
+impl HotAction {
+    pub const ALL: [HotAction; 8] = [
+        HotAction::None,
+        HotAction::Overview,
+        HotAction::Apps,
+        HotAction::ShowDesktop,
+        HotAction::Notifications,
+        HotAction::QuickSettings,
+        HotAction::Lock,
+        HotAction::ScreenOff,
+    ];
+    pub fn index(self) -> usize {
+        Self::ALL.iter().position(|a| *a == self).unwrap_or(0)
+    }
+    pub fn from_index(i: usize) -> Self {
+        Self::ALL.get(i).copied().unwrap_or_default()
+    }
+}
+
+/// Actions of the four screen corners (macOS-style hot corners).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HotCorners {
+    pub top_left: HotAction,
+    pub top_right: HotAction,
+    pub bottom_left: HotAction,
+    pub bottom_right: HotAction,
+}
+
+impl Default for HotCorners {
+    fn default() -> Self {
+        Self { top_left: HotAction::Overview, top_right: HotAction::None, bottom_left: HotAction::None, bottom_right: HotAction::None }
+    }
+}
+
+/// Notification preferences (banners are shown by the shell, stored by favor-notifyd).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Notifications {
+    /// App names whose notifications go straight to the list without a banner.
+    pub muted_apps: Vec<String>,
+    /// Hide notification text on the lock screen.
+    pub hide_on_lock_screen: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Locale {
+    /// UI language code: `ru`, `en`, `uk`.
+    pub language: String,
+    /// IANA time zone, e.g. `Europe/Kyiv`.
+    pub timezone: String,
+}
+
+impl Default for Locale {
+    fn default() -> Self {
+        Self { language: "ru".into(), timezone: "Europe/Kyiv".into() }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Session {
+    /// Display name of the user (also the Linux login alias).
+    pub user_name: String,
+    pub auto_login: bool,
+    /// Lock after this many minutes idle (0 = never).
+    pub lock_after_min: u32,
+    /// Turn the screen off after this many minutes idle (0 = never).
+    pub screen_off_min: u32,
+}
+
+impl Default for Session {
+    fn default() -> Self {
+        Self { user_name: "User".into(), auto_login: false, lock_after_min: 5, screen_off_min: 10 }
+    }
+}
+
+/// Per-output display configuration persisted in `favor.toml`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OutputConfig {
+    /// DRM connector name (e.g. `"eDP-1"`, `"HDMI-A-1"`).
+    pub name: String,
+    /// Monitor make/model identifier used to match the display across ports.
+    pub make_model: String,
+    pub enabled: bool,
+    /// Explicit mode `(width, height, refresh_mhz)`; `None` selects the preferred mode.
+    pub mode: Option<(u32, u32, u32)>,
+    /// Output scale factor (`1.0..=3.0`, step `0.25`).
+    pub scale: f64,
+    /// Output rotation: `"normal"`, `"90"`, `"180"`, `"270"`.
+    pub transform: String,
+    /// Explicit logical position `(x, y)`; `None` lays out monitors left-to-right.
+    pub position: Option<(i32, i32)>,
+    pub vrr: bool,
+    pub primary: bool,
+}
+
+impl Default for OutputConfig {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            make_model: String::new(),
+            enabled: true,
+            mode: None,
+            scale: 1.0,
+            transform: "normal".into(),
+            position: None,
+            vrr: false,
+            primary: false,
+        }
+    }
+}
+
+/// Display layout and monitor configuration.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Display {
+    pub outputs: Vec<OutputConfig>,
+    /// Allow non-integer display scales (125%, 150%, 175%).
+    pub fractional_scaling: bool,
+    /// Night light: warmer colours to reduce blue light.
+    pub night_light: bool,
+    /// Colour temperature while night light is on, Kelvin (2500..=6000).
+    pub night_light_temperature: u32,
+    /// Turn night light on by schedule (`night_light_from`..`night_light_to`, local time).
+    pub night_light_scheduled: bool,
+    /// "HH:MM".
+    pub night_light_from: String,
+    pub night_light_to: String,
+}
+
+impl Default for Display {
+    fn default() -> Self {
+        Self {
+            outputs: Vec::new(),
+            fractional_scaling: true,
+            night_light: false,
+            night_light_temperature: 4000,
+            night_light_scheduled: false,
+            night_light_from: "20:00".into(),
+            night_light_to: "07:00".into(),
+        }
+    }
+}
+
+impl Display {
+    /// Whether night light should be on at local time `minutes` after midnight.
+    pub fn night_light_active_at(&self, minutes: u32) -> bool {
+        if !self.night_light_scheduled {
+            return self.night_light;
+        }
+        let parse = |s: &str| -> Option<u32> {
+            let (h, m) = s.trim().split_once(':')?;
+            Some(h.parse::<u32>().ok()?.min(23) * 60 + m.parse::<u32>().ok()?.min(59))
+        };
+        let (Some(from), Some(to)) = (parse(&self.night_light_from), parse(&self.night_light_to)) else {
+            return self.night_light;
+        };
+        if from == to {
+            false
+        } else if from < to {
+            minutes >= from && minutes < to
+        } else {
+            minutes >= from || minutes < to
+        }
+    }
+}
+
+/// RGB gains (0..=1) for a colour temperature in Kelvin (Tanner Helland's approximation,
+/// normalised so 6500 K is neutral).
+pub fn temperature_rgb(kelvin: u32) -> [f32; 3] {
+    fn raw(k: f64) -> [f64; 3] {
+        let t = k / 100.0;
+        let r = if t <= 66.0 { 255.0 } else { 329.698_727_446 * (t - 60.0).powf(-0.133_204_759_2) };
+        let g = if t <= 66.0 { 99.470_802_586_1 * t.ln() - 161.119_568_166_1 } else { 288.122_169_528_3 * (t - 60.0).powf(-0.075_514_849_2) };
+        let b = if t >= 66.0 { 255.0 } else if t <= 19.0 { 0.0 } else { 138.517_731_223_1 * (t - 10.0).ln() - 305.044_792_730_7 };
+        [r.clamp(0.0, 255.0), g.clamp(0.0, 255.0), b.clamp(0.0, 255.0)]
+    }
+    let k = kelvin.clamp(1000, 6500) as f64;
+    let (c, n) = (raw(k), raw(6500.0));
+    [(c[0] / n[0]).min(1.0) as f32, (c[1] / n[1]).min(1.0) as f32, (c[2] / n[2]).min(1.0) as f32]
+}
+
+/// System sound and alert preferences.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Audio {
+    /// Alert / system sound volume in percent (0..=100).
+    pub system_sounds_volume: u32,
+    /// Play system alert sounds.
+    pub system_sounds_enabled: bool,
+}
+
+impl Default for Audio {
+    fn default() -> Self {
+        Self { system_sounds_volume: 80, system_sounds_enabled: true }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum PowerProfile {
+    PowerSaver,
+    #[default]
+    Balanced,
+    Performance,
+}
+
+/// Power management and automatic suspend preferences.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Power {
+    /// Active performance/power profile.
+    pub profile: PowerProfile,
+    /// Auto-suspend after this many minutes idle on battery (0 = never).
+    pub suspend_battery_min: u32,
+    /// Auto-suspend after this many minutes idle when plugged in (0 = never).
+    pub suspend_ac_min: u32,
+}
+
+impl Default for Power {
+    fn default() -> Self {
+        Self { profile: PowerProfile::Balanced, suspend_battery_min: 20, suspend_ac_min: 0 }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum AccelProfile {
+    #[default]
+    Adaptive,
+    Flat,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ClickMethod {
+    /// Two-finger click acts as right click (`clickfinger`).
+    #[default]
+    Clickfinger,
+    /// Bottom-right corner click acts as right click (`button_areas`).
+    ButtonAreas,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum GestureFingers {
+    /// Three-finger touchpad swipe gestures only.
+    Three,
+    /// Four-finger touchpad swipe gestures only.
+    Four,
+    /// Both three- and four-finger touchpad swipe gestures (default, GNOME-style).
+    #[default]
+    Both,
+}
+
+impl GestureFingers {
+    /// Returns true if a swipe gesture with `fingers` fingers should be handled by the compositor.
+    #[inline]
+    pub fn matches(self, fingers: u32) -> bool {
+        match self {
+            GestureFingers::Three => fingers == 3,
+            GestureFingers::Four => fingers == 4,
+            GestureFingers::Both => fingers == 3 || fingers == 4,
+        }
+    }
+}
+
+/// Mouse and touchpad libinput configuration.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Pointer {
+    /// Mouse acceleration speed (`-1.0..=1.0`).
+    pub mouse_speed: f64,
+    /// Mouse acceleration profile (`adaptive` or `flat`).
+    pub mouse_accel_profile: AccelProfile,
+    /// Natural scrolling on mice.
+    pub mouse_natural_scroll: bool,
+    /// Touchpad acceleration speed (`-1.0..=1.0`).
+    pub touchpad_speed: f64,
+    /// Touchpad acceleration profile (`adaptive` or `flat`).
+    pub touchpad_accel_profile: AccelProfile,
+    /// Natural scrolling on touchpads.
+    pub touchpad_natural_scroll: bool,
+    /// Tap-to-click on touchpads.
+    pub tap_to_click: bool,
+    /// Two-finger scrolling on touchpads.
+    pub two_finger_scroll: bool,
+    /// Disable touchpad while typing (DWT).
+    pub disable_while_typing: bool,
+    /// Clickpad right-click method (`clickfinger` or `button_areas`).
+    pub click_method: ClickMethod,
+    /// Enable multi-finger touchpad gestures (overview, app grid, workspace switching).
+    pub touchpad_gestures: bool,
+    /// Finger count(s) accepted for touchpad swipe gestures (`three`, `four`, or `both`).
+    pub gesture_fingers: GestureFingers,
+    /// Primary button on the right (left-handed mouse).
+    pub left_handed: bool,
+    /// Pressing left+right together acts as the middle button.
+    pub middle_click_emulation: bool,
+    /// Scroll distance multiplier for mouse wheels (0.25..=4.0).
+    pub mouse_scroll_speed: f64,
+    /// Scroll distance multiplier for touchpads (0.25..=4.0).
+    pub touchpad_scroll_speed: f64,
+    /// Pointer (cursor) size in logical pixels: 24, 32, 48 or 64.
+    pub cursor_size: u32,
+}
+
+impl Default for Pointer {
+    fn default() -> Self {
+        Self {
+            mouse_speed: 0.0,
+            mouse_accel_profile: AccelProfile::Adaptive,
+            mouse_natural_scroll: false,
+            touchpad_speed: 0.0,
+            touchpad_accel_profile: AccelProfile::Adaptive,
+            touchpad_natural_scroll: true,
+            tap_to_click: true,
+            two_finger_scroll: true,
+            disable_while_typing: true,
+            click_method: ClickMethod::Clickfinger,
+            touchpad_gestures: true,
+            gesture_fingers: GestureFingers::Both,
+            left_handed: false,
+            middle_click_emulation: false,
+            mouse_scroll_speed: 1.0,
+            touchpad_scroll_speed: 1.0,
+            cursor_size: 24,
+        }
+    }
+}
+
+/// Keyboard repeat and startup LED options.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Keyboard {
+    /// Key repeat delay in milliseconds.
+    pub repeat_delay: i32,
+    /// Key repeat rate in characters per second.
+    pub repeat_rate: i32,
+    /// Turn NumLock on at compositor startup.
+    pub numlock_on_start: bool,
+}
+
+impl Default for Keyboard {
+    fn default() -> Self {
+        Self { repeat_delay: 250, repeat_rate: 25, numlock_on_start: true }
+    }
+}
+
+/// Screenshot and screen-recording preferences.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Screenshot {
+    /// Include the mouse pointer in screenshots and screen recordings.
+    pub show_pointer: bool,
+    /// Copy screenshots to the Wayland clipboard as `image/png`.
+    pub copy_to_clipboard: bool,
+    /// Target frame rate for screen recording (30 or 60 fps).
+    pub record_fps: u32,
+    /// Last selected logical capture region `[x, y, w, h]`.
+    pub last_region: Option<[i32; 4]>,
+    /// Shortcut combo to start/stop screen recording (e.g. `Ctrl+Shift+Alt+R`).
+    pub record_shortcut: String,
+}
+
+impl Default for Screenshot {
+    fn default() -> Self {
+        Self {
+            show_pointer: false,
+            copy_to_clipboard: true,
+            record_fps: 30,
+            last_region: None,
+            record_shortcut: "Ctrl+Shift+Alt+R".into(),
+        }
+    }
+}
+
+impl Screenshot {
+    /// Clamped recording frame rate (30 or 60 fps).
+    pub fn clamped_record_fps(&self) -> u32 {
+        if self.record_fps >= 60 { 60 } else { 30 }
+    }
+}
+
+/// Settings → Network: manual wired address, DNS servers and proxy.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Network {
+    /// Wired connection: static address instead of DHCP.
+    pub wired_manual: bool,
+    /// `192.168.1.50/24`
+    pub wired_address: String,
+    pub wired_gateway: String,
+    /// Own DNS servers for every connection (empty = from DHCP / the VPN).
+    pub dns_servers: Vec<String>,
+    /// Manual proxy for apps (http_proxy, https_proxy, … in their environment).
+    pub proxy_manual: bool,
+    /// `host:port`
+    pub proxy_http: String,
+    pub proxy_https: String,
+    pub proxy_socks: String,
+    /// Comma-separated hosts that bypass the proxy.
+    pub proxy_ignore: String,
+}
+
+impl Network {
+    /// Environment variables apps get for the proxy (empty when off).
+    pub fn proxy_env(&self) -> Vec<(&'static str, String)> {
+        if !self.proxy_manual {
+            return Vec::new();
+        }
+        let url = |scheme: &str, v: &str| {
+            let v = v.trim();
+            if v.is_empty() {
+                None
+            } else if v.contains("://") {
+                Some(v.to_string())
+            } else {
+                Some(format!("{scheme}://{v}"))
+            }
+        };
+        let mut env = Vec::new();
+        if let Some(h) = url("http", &self.proxy_http) {
+            env.push(("http_proxy", h.clone()));
+            env.push(("HTTP_PROXY", h));
+        }
+        if let Some(h) = url("http", &self.proxy_https).or_else(|| url("http", &self.proxy_http)) {
+            env.push(("https_proxy", h.clone()));
+            env.push(("HTTPS_PROXY", h));
+        }
+        if let Some(h) = url("socks5h", &self.proxy_socks) {
+            env.push(("all_proxy", h.clone()));
+            env.push(("ALL_PROXY", h));
+        }
+        let ignore = if self.proxy_ignore.trim().is_empty() { "localhost,127.0.0.1,::1".to_string() } else { self.proxy_ignore.replace(' ', "") };
+        env.push(("no_proxy", ignore.clone()));
+        env.push(("NO_PROXY", ignore));
+        env
+    }
+}
+
+/// Settings → Accessibility (seeing, hearing, typing).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Accessibility {
+    /// Full-screen magnifier following the pointer (Super+Alt+8).
+    pub magnifier: bool,
+    /// Magnification when the magnifier is on (1.25–8).
+    pub magnifier_zoom: f64,
+    /// Stronger borders and text contrast in the shell and FavorOS apps.
+    pub high_contrast: bool,
+    /// Text 20 % larger in the shell and FavorOS apps.
+    pub large_text: bool,
+    /// Modifier keys latch until the next key (press Shift, then A for «A»).
+    pub sticky_keys: bool,
+    /// Show the on-screen keyboard (also from the panel when it is on).
+    pub screen_keyboard: bool,
+    /// Read out focused windows, notifications and menu items (espeak-ng).
+    pub screen_reader: bool,
+}
+
+impl Default for Accessibility {
+    fn default() -> Self {
+        Self {
+            magnifier: false,
+            magnifier_zoom: 2.0,
+            high_contrast: false,
+            large_text: false,
+            sticky_keys: false,
+            screen_keyboard: false,
+            screen_reader: false,
+        }
+    }
+}
+
+impl Accessibility {
+    /// Text scale factor for `Theme.text-scale`.
+    pub fn text_scale(&self) -> f32 {
+        if self.large_text { 1.2 } else { 1.0 }
+    }
+}
+
+/// A named group of apps in the applications grid (GNOME-style app folder).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct AppFolder {
+    pub name: String,
+    /// Desktop-entry ids in display order.
+    pub apps: Vec<String>,
+}
+
+/// Applications grid layout: custom order and folders.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Apps {
+    /// `false` = alphabetical (default), `true` = the user's own order in `order`.
+    pub custom_order: bool,
+    /// Top-level grid items: app ids and `folder:<name>` entries.
+    pub order: Vec<String>,
+    pub folders: Vec<AppFolder>,
+    /// Apps launched at least once (others carry a «new» dot after installation).
+    pub seen: Vec<String>,
+}
+
+/// All system settings.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Settings {
+    pub appearance: Appearance,
+    pub dock: Dock,
+    pub panel: Panel,
+    pub desktop: Desktop,
+    pub locale: Locale,
+    pub session: Session,
+    pub display: Display,
+    pub pointer: Pointer,
+    pub keyboard: Keyboard,
+    pub audio: Audio,
+    pub power: Power,
+    pub screenshot: Screenshot,
+    pub apps: Apps,
+    pub notifications: Notifications,
+    pub accessibility: Accessibility,
+    pub network: Network,
+}
+
+impl Settings {
+    /// Parses TOML; unreadable or invalid files give defaults (never fails at boot).
+    pub fn from_toml(raw: &str) -> Self {
+        toml::from_str(raw).unwrap_or_default()
+    }
+
+    pub fn to_toml(&self) -> String {
+        toml::to_string_pretty(self).unwrap_or_default()
+    }
+
+    pub fn load(root: &Path) -> Self {
+        std::fs::read_to_string(settings_path(root))
+            .map(|s| Self::from_toml(&s))
+            .unwrap_or_default()
+    }
+
+    /// Saves atomically (write temp file, then rename over the old one).
+    pub fn save(&self, root: &Path) -> std::io::Result<()> {
+        let path = settings_path(root);
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let tmp = path.with_extension("toml.tmp");
+        std::fs::write(&tmp, self.to_toml())?;
+        std::fs::rename(&tmp, &path)
+    }
+}
+
+/// Cheap change detection for the settings file (modification time + size).
+pub struct Watcher {
+    path: PathBuf,
+    stamp: Option<(SystemTime, u64)>,
+}
+
+impl Watcher {
+    pub fn new(root: &Path) -> Self {
+        let path = settings_path(root);
+        let stamp = Self::stamp_of(&path);
+        Self { path, stamp }
+    }
+
+    fn stamp_of(path: &Path) -> Option<(SystemTime, u64)> {
+        let m = std::fs::metadata(path).ok()?;
+        Some((m.modified().ok()?, m.len()))
+    }
+
+    /// True once after every change of the file (including creation and removal).
+    pub fn changed(&mut self) -> bool {
+        let now = Self::stamp_of(&self.path);
+        if now != self.stamp {
+            self.stamp = now;
+            true
+        } else {
+            false
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn night_light_schedule_and_temperature() {
+        let mut d = Display::default();
+        assert!(!d.night_light_active_at(22 * 60));
+        d.night_light_scheduled = true;
+        assert!(d.night_light_active_at(22 * 60));
+        assert!(d.night_light_active_at(3 * 60));
+        assert!(!d.night_light_active_at(12 * 60));
+        d.night_light_from = "08:00".into();
+        d.night_light_to = "09:30".into();
+        assert!(d.night_light_active_at(9 * 60));
+        assert!(!d.night_light_active_at(10 * 60));
+        let n = temperature_rgb(6500);
+        assert!(n.iter().all(|c| (*c - 1.0).abs() < 0.01));
+        let w = temperature_rgb(3500);
+        assert!(w[0] > 0.99 && w[1] < 0.9 && w[2] < w[1]);
+    }
+
+    #[test]
+    fn defaults_roundtrip_and_partial_files() {
+        let s = Settings::default();
+        assert_eq!(Settings::from_toml(&s.to_toml()), s);
+        let partial = Settings::from_toml("[appearance]\ndark = false\nunknown = 1\n");
+        assert!(!partial.appearance.dark);
+        assert_eq!(partial.dock, Dock::default());
+        assert_eq!(Settings::from_toml("not toml at all ]]"), Settings::default());
+    }
+
+    #[test]
+    fn save_is_atomic_and_watched() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = Watcher::new(dir.path());
+        assert!(!w.changed());
+        let mut s = Settings::default();
+        s.locale.language = "en".into();
+        s.save(dir.path()).unwrap();
+        assert!(w.changed());
+        assert!(!w.changed());
+        assert_eq!(Settings::load(dir.path()).locale.language, "en");
+        assert!(!settings_path(dir.path()).with_extension("toml.tmp").exists());
+    }
+
+    #[test]
+    fn display_pointer_keyboard_roundtrip_and_legacy_toml() {
+        // Legacy favor.toml without [display], [pointer], or [keyboard] loads with defaults.
+        let legacy = "[appearance]\ndark = false\n[desktop]\nworkspaces = 6\n";
+        let parsed = Settings::from_toml(legacy);
+        assert!(!parsed.appearance.dark);
+        assert_eq!(parsed.desktop.workspaces, 6);
+        assert_eq!(parsed.display, Display::default());
+        assert_eq!(parsed.pointer, Pointer::default());
+        assert_eq!(parsed.keyboard, Keyboard::default());
+
+        // Populated new sections roundtrip losslessly.
+        let mut s = Settings::default();
+        s.display.outputs.push(OutputConfig {
+            name: "eDP-1".into(),
+            make_model: "BOE NE160QDM".into(),
+            enabled: true,
+            mode: Some((2560, 1600, 165_000)),
+            scale: 1.5,
+            transform: "90".into(),
+            position: Some((0, 0)),
+            vrr: true,
+            primary: true,
+        });
+        s.pointer.mouse_speed = -0.25;
+        s.pointer.mouse_accel_profile = AccelProfile::Flat;
+        s.pointer.mouse_natural_scroll = true;
+        s.pointer.touchpad_speed = 0.5;
+        s.pointer.tap_to_click = false;
+        s.pointer.two_finger_scroll = false;
+        s.pointer.disable_while_typing = false;
+        s.pointer.click_method = ClickMethod::ButtonAreas;
+        s.pointer.touchpad_gestures = false;
+        s.pointer.gesture_fingers = GestureFingers::Four;
+        s.keyboard.repeat_delay = 300;
+        s.keyboard.repeat_rate = 35;
+        s.keyboard.numlock_on_start = false;
+
+        let raw = s.to_toml();
+        assert_eq!(Settings::from_toml(&raw), s);
+    }
+
+    #[test]
+    fn wallpaper_fps_default_and_toml_roundtrip() {
+        let def = Settings::default();
+        assert_eq!(def.appearance.wallpaper_fps, WallpaperFps::Eco);
+
+        // Old config without wallpaper_fps defaults to eco.
+        let legacy = Settings::from_toml("[appearance]\nanimate_wallpaper = true\n");
+        assert!(legacy.appearance.animate_wallpaper);
+        assert_eq!(legacy.appearance.wallpaper_fps, WallpaperFps::Eco);
+
+        // Explicit smooth and eco values serialize as snake_case strings.
+        let smooth = Settings::from_toml("[appearance]\nwallpaper_fps = \"smooth\"\n");
+        assert_eq!(smooth.appearance.wallpaper_fps, WallpaperFps::Smooth);
+        assert!(smooth.to_toml().contains("wallpaper_fps = \"smooth\""));
+
+        let eco = Settings::from_toml("[appearance]\nwallpaper_fps = \"eco\"\n");
+        assert_eq!(eco.appearance.wallpaper_fps, WallpaperFps::Eco);
+        assert!(eco.to_toml().contains("wallpaper_fps = \"eco\""));
+    }
+
+    #[test]
+    fn audio_power_and_fractional_scaling_roundtrip() {
+        // Legacy TOML without new fields loads defaults cleanly.
+        let legacy = Settings::from_toml("[appearance]\ndark = true\n");
+        assert!(legacy.display.fractional_scaling);
+        assert_eq!(legacy.audio, Audio::default());
+        assert_eq!(legacy.power, Power::default());
+
+        let mut s = Settings::default();
+        s.display.fractional_scaling = false;
+        s.audio.system_sounds_volume = 55;
+        s.audio.system_sounds_enabled = false;
+        s.power.profile = PowerProfile::Performance;
+        s.power.suspend_battery_min = 30;
+        s.power.suspend_ac_min = 60;
+        let raw = s.to_toml();
+        assert_eq!(Settings::from_toml(&raw), s);
+    }
+
+    #[test]
+    fn minimize_style_default_and_toml_roundtrip() {
+        let def = Settings::default();
+        assert_eq!(def.appearance.minimize_style, MinimizeStyle::Genie);
+
+        let legacy = Settings::from_toml("[appearance]\nanimations = true\n");
+        assert_eq!(legacy.appearance.minimize_style, MinimizeStyle::Genie);
+
+        let scale = Settings::from_toml("[appearance]\nminimize_style = \"scale\"\n");
+        assert_eq!(scale.appearance.minimize_style, MinimizeStyle::Scale);
+        assert!(scale.to_toml().contains("minimize_style = \"scale\""));
+
+        let genie = Settings::from_toml("[appearance]\nminimize_style = \"genie\"\n");
+        assert_eq!(genie.appearance.minimize_style, MinimizeStyle::Genie);
+        assert!(genie.to_toml().contains("minimize_style = \"genie\""));
+    }
+
+    #[test]
+    fn dock_window_previews_default_and_roundtrip() {
+        let def = Settings::default();
+        assert!(def.dock.window_previews);
+
+        let legacy = Settings::from_toml("[dock]\nicon_size = 48\n");
+        assert_eq!(legacy.dock.icon_size, 48);
+        assert!(legacy.dock.window_previews);
+
+        let disabled = Settings::from_toml("[dock]\nwindow_previews = false\n");
+        assert!(!disabled.dock.window_previews);
+        assert!(disabled.to_toml().contains("window_previews = false"));
+        assert_eq!(Settings::from_toml(&disabled.to_toml()), disabled);
+    }
+
+    #[test]
+    fn screenshot_settings_defaults_and_roundtrip() {
+        let def = Settings::default();
+        assert!(!def.screenshot.show_pointer);
+        assert!(def.screenshot.copy_to_clipboard);
+        assert_eq!(def.screenshot.record_fps, 30);
+        assert_eq!(def.screenshot.last_region, None);
+        assert_eq!(def.screenshot.record_shortcut, "Ctrl+Shift+Alt+R");
+        assert_eq!(def.screenshot.clamped_record_fps(), 30);
+
+        // Legacy TOML without [screenshot] loads with defaults.
+        let legacy = Settings::from_toml("[appearance]\ndark = true\n");
+        assert_eq!(legacy.screenshot, Screenshot::default());
+
+        let mut s = Settings::default();
+        s.screenshot.show_pointer = true;
+        s.screenshot.copy_to_clipboard = false;
+        s.screenshot.record_fps = 60;
+        s.screenshot.last_region = Some([120, 80, 640, 480]);
+        s.screenshot.record_shortcut = "Ctrl+Alt+R".into();
+        assert_eq!(s.screenshot.clamped_record_fps(), 60);
+        assert_eq!(Settings::from_toml(&s.to_toml()), s);
+    }
+}
+
+#[cfg(test)]
+mod network_tests {
+    use super::*;
+
+    #[test]
+    fn proxy_environment() {
+        let mut n = Network::default();
+        assert!(n.proxy_env().is_empty());
+        n.proxy_manual = true;
+        n.proxy_http = "10.0.0.1:3128".into();
+        n.proxy_socks = "socks.lan:1080".into();
+        let env = n.proxy_env();
+        let get = |k: &str| env.iter().find(|(key, _)| *key == k).map(|(_, v)| v.clone());
+        assert_eq!(get("http_proxy").as_deref(), Some("http://10.0.0.1:3128"));
+        assert_eq!(get("https_proxy").as_deref(), Some("http://10.0.0.1:3128"), "HTTPS falls back to the HTTP proxy");
+        assert_eq!(get("all_proxy").as_deref(), Some("socks5h://socks.lan:1080"));
+        assert_eq!(get("no_proxy").as_deref(), Some("localhost,127.0.0.1,::1"));
+        let s = Settings { network: n.clone(), ..Default::default() };
+        assert_eq!(Settings::from_toml(&s.to_toml()).network, n);
+    }
+}

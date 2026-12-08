@@ -1,0 +1,24 @@
+[package]
+name = "favor-portal"
+version.workspace = true
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "FavorOS xdg-desktop-portal backend (FileChooser, Settings) and file chooser window"
+
+[[bin]]
+name = "favor-portal"
+path = "src/main.rs"
+
+[[bin]]
+name = "favor-picker"
+path = "src/bin/favor-picker.rs"
+
+[dependencies]
+zbus = "5"
+async-process = "2"
+slint = { workspace = true, features = ["renderer-software"] }
+favor-ui.workspace = true
+favor-config.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true

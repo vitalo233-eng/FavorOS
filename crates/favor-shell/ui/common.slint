@@ -1,0 +1,294 @@
+// Shared shell pieces: glass surfaces, app tiles, data structs.
+import { Theme, Icons } from "@favor";
+
+export struct DockApp {
+    id: string,
+    title: string,
+    glyph: image,
+    icon: image,
+    color-a: color,
+    color-b: color,
+    running: bool,
+    focused: bool,
+    bounce: length,
+}
+
+export struct Notice {
+    app: string,
+    glyph: image,
+    icon: image,
+    color-a: color,
+    color-b: color,
+    title: string,
+    body: string,
+    time: string,
+}
+
+export struct DayCell {
+    day: int,
+    current-month: bool,
+    today: bool,
+}
+
+// Shell-wide state the compositor feeds in (one instance shared by all layers).
+export global ShellState {
+    in-out property <int> workspace: 0;
+    in-out property <int> workspaces: 4;
+    in-out property <string> active-app;
+    in-out property <string> clock: "04:20";
+    in-out property <string> date-short: "пн, 7 дек";
+    in-out property <string> layout: "RU";
+    in-out property <bool> has-wifi: true;
+    in-out property <bool> wifi-on: true;
+    in-out property <int> wifi-signal: 3;
+    in-out property <string> wifi-ssid: "Home-5G";
+    in-out property <bool> ethernet-connected: false;
+    in-out property <string> ethernet-name;
+    in-out property <bool> has-bt: true;
+    in-out property <bool> bt-on: true;
+    in-out property <string> bt-device;
+    in-out property <float> volume: 64;
+    in-out property <bool> muted;
+    in-out property <float> brightness: 80;
+    in-out property <bool> has-backlight: true;
+    in-out property <int> battery: 76;
+    in-out property <bool> charging;
+    in-out property <bool> dnd;
+    in-out property <bool> airplane;
+    // -1 = no power profile control, 0 power saver, 1 balanced, 2 performance.
+    in-out property <int> power-mode: -1;
+    in-out property <bool> night-light;
+    // VPN tile: shown when at least one connection is configured. 0 off, 1 busy, 2 connected.
+    in-out property <bool> has-vpn;
+    in-out property <string> vpn-name;
+    in-out property <int> vpn-state;
+    in-out property <[string]> sinks;
+    in-out property <int> sink-current: -1;
+    in-out property <int> unread: 2;
+    in-out property <bool> show-battery-percent: true;
+    // Set to true only when the compositor provides real backdrop blur behind glass surfaces.
+    in-out property <bool> has-blur: false;
+    // Active screen recording indicator state (synced to top bar & quick settings).
+    in-out property <bool> recording: false;
+    in-out property <string> recording-time: "00:00";
+}
+
+// Frosted panel surface. The compositor blurs what is underneath (task 08); here we only tint.
+// Without backdrop blur (e.g. software renderer), `opaque-without-blur` keeps popovers nearly
+// opaque (>= 0.94) so underlying window text does not bleed through.
+export component Glass inherits Rectangle {
+    in property <float> strength: 1.0;
+    in property <bool> opaque-without-blur: false;
+    property <float> dark-alpha: (opaque-without-blur && !ShellState.has-blur) ? max(0.96, min(1.0, 0.72 * strength)) : min(1.0, 0.72 * strength);
+    property <float> light-alpha: (opaque-without-blur && !ShellState.has-blur) ? max(0.96, min(1.0, 0.78 * strength)) : min(1.0, 0.78 * strength);
+    background: Theme.dark ? (#0B1222).transparentize(1 - dark-alpha) : (#F8FAFF).transparentize(1 - light-alpha);
+    border-width: 1px;
+    border-color: Theme.dark ? #FFFFFF1F : #FFFFFF99;
+    drop-shadow-blur: 28px;
+    drop-shadow-offset-y: 8px;
+    drop-shadow-color: #00000055;
+}
+
+// App icon: the app's own icon when known (`icon`), otherwise a coloured rounded square with
+// a soft gradient, top highlight and white glyph.
+export component AppTile inherits Rectangle {
+    in property <image> glyph;
+    in property <image> icon;
+    in property <color> color-a: #6366F1;
+    in property <color> color-b: #38BDF8;
+    property <bool> real: icon.width > 0;
+    border-radius: self.width * 0.24;
+    background: real ? transparent : @linear-gradient(180deg, color-a 0%, color-b 100%);
+    drop-shadow-blur: real ? 0 : self.width * 0.12;
+    drop-shadow-offset-y: self.width * 0.05;
+    drop-shadow-color: #00000050;
+    if !root.real: Rectangle {
+        y: 0;
+        height: parent.height * 0.5;
+        border-radius: parent.border-radius;
+        background: @linear-gradient(180deg, #FFFFFF38 0%, #FFFFFF00 100%);
+    }
+    if !root.real: Image {
+        source: root.glyph;
+        width: parent.width * 0.52;
+        height: self.width;
+        colorize: #FFFFFF;
+    }
+    if root.real: Image {
+        source: root.icon;
+        width: parent.width;
+        height: parent.height;
+        image-fit: contain;
+    }
+}
+
+export component PanelButton inherits Rectangle {
+    in property <bool> active;
+    callback clicked();
+    out property <bool> hovered: ta.has-hover;
+    horizontal-stretch: 0;
+    border-radius: 11px;
+    background: active ? Theme.accent-soft : ta.pressed ? Theme.surface-press.transparentize(0.3) : ta.has-hover ? Theme.surface-hover.transparentize(0.35) : transparent;
+    border-width: active ? 1px : 0px;
+    border-color: Theme.accent.transparentize(0.45);
+    animate background, border-color { duration: Theme.fast; }
+    ta := TouchArea {
+        width: parent.width;
+        height: parent.height;
+        clicked => { root.clicked(); }
+    }
+    @children
+}
+
+export struct MenuItem {
+    title: string,
+    icon: image,
+    shortcut: string,
+    danger: bool,
+    separator-before: bool,
+    enabled: bool,
+    has-submenu: bool,
+    checked: bool,
+    is-tag-row: bool,
+    tag-mask: int,
+}
+
+// Context menu (desktop, dock, panel). Supports icons, shortcuts, checkmarks, submenus, and Finder tag dots.
+export component ContextMenu inherits Glass {
+    in property <[MenuItem]> items;
+    in property <length> menu-width: 324px;
+    in property <int> active-submenu-index: -1;
+    in property <int> forced-hover-index: -1;
+    callback activated(int);
+    callback hovered(int);
+    callback tag-clicked(int);
+    strength: 1.35;
+    opaque-without-blur: true;
+    width: root.menu-width;
+    height: col.preferred-height;
+    border-radius: 14px;
+    col := VerticalLayout {
+        padding: 6px;
+        spacing: 1px;
+        for it[i] in root.items: VerticalLayout {
+            if it.separator-before: Rectangle {
+                height: 9px;
+                Rectangle {
+                    x: 8px;
+                    y: 4px;
+                    width: parent.width - 16px;
+                    height: 1px;
+                    background: Theme.border;
+                }
+            }
+            if it.is-tag-row: Rectangle {
+                height: 36px;
+                border-radius: 9px;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 8px;
+                    alignment: space-between;
+                    Text {
+                        text: it.title;
+                        color: Theme.text-dim;
+                        font-size: 12px;
+                        font-weight: 500;
+                        vertical-alignment: center;
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: center;
+                        for tag-col[ti] in [#EF4444, #F97316, #EAB308, #22C55E, #3B82F6, #A855F7, #94A3B8]: Rectangle {
+                            private property <bool> active: Math.mod(Math.floor(it.tag-mask / Math.pow(2, ti)), 2) >= 1;
+                            y: (parent.height - self.height) / 2;
+                            width: 18px;
+                            height: 18px;
+                            border-radius: 9px;
+                            border-width: active ? 2px : (dot-ta.has-hover ? 1.5px : 0px);
+                            border-color: Theme.dark ? #FFFFFFDD : #0F172ACC;
+                            background: transparent;
+                            Rectangle {
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                                width: dot-ta.has-hover ? 13px : 12px;
+                                height: self.width;
+                                border-radius: self.width / 2;
+                                background: tag-col;
+                                animate width, height { duration: Theme.animations ? 100ms : 0ms; }
+                            }
+                            dot-ta := TouchArea {
+                                clicked => { root.tag-clicked(ti); }
+                            }
+                        }
+                    }
+                }
+            }
+            if !it.is-tag-row: Rectangle {
+                private property <bool> is-hovered: (ta.has-hover || root.forced-hover-index == i) && it.enabled;
+                private property <bool> is-sub-open: root.active-submenu-index == i && it.enabled;
+                height: 32px;
+                border-radius: 9px;
+                opacity: it.enabled ? 1 : 0.42;
+                background: is-hovered
+                    ? (it.danger ? Theme.danger : Theme.accent)
+                    : is-sub-open ? Theme.accent.transparentize(0.82) : transparent;
+                animate background { duration: Theme.animations ? 90ms : 0ms; }
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 9px;
+                    Rectangle {
+                        width: 16px;
+                        if it.checked: Image {
+                            width: 15px;
+                            height: 15px;
+                            source: Icons.check;
+                            colorize: is-hovered ? #FFFFFF : Theme.accent;
+                        }
+                        if !it.checked && it.icon.width > 0: Image {
+                            width: 16px;
+                            height: 16px;
+                            source: it.icon;
+                            colorize: is-hovered ? #FFFFFF : it.danger ? Theme.danger : Theme.text-dim;
+                        }
+                    }
+                    Text {
+                        text: it.title;
+                        color: is-hovered ? #FFFFFF : it.danger ? Theme.danger : Theme.text;
+                        font-size: 13px;
+                        font-weight: it.checked ? 600 : 400;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                    }
+                    if it.shortcut != "": Text {
+                        text: it.shortcut;
+                        color: is-hovered ? #FFFFFFCC : Theme.text-dim;
+                        font-size: 11px;
+                        font-weight: 500;
+                        vertical-alignment: center;
+                    }
+                    if it.has-submenu: Rectangle {
+                        width: 14px;
+                        Image {
+                            width: 13px;
+                            height: 13px;
+                            source: Icons.chevron-right;
+                            colorize: is-hovered ? #FFFFFF : Theme.text-dim;
+                        }
+                    }
+                }
+                ta := TouchArea {
+                    enabled: it.enabled;
+                    changed has-hover => {
+                        if self.has-hover {
+                            root.hovered(i);
+                        }
+                    }
+                    clicked => { root.activated(i); }
+                }
+            }
+        }
+    }
+}

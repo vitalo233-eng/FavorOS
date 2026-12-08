@@ -1,0 +1,1633 @@
+// FavorOS Files — Finder + Nautilus inspired file manager in FavorOS style.
+// Source strings are English; ru/uk translations live in po/.
+import { Theme, Icons, SearchField, Button, ButtonKind, Caption, Slider, Spinner } from "@favor";
+import {
+    Item, TabInfo, Breadcrumb, Place, DriveInfo, TagInfo,
+    HistoryEntry, PathSuggestion, ColumnData, PreviewInfo,
+    JobUi, ConflictUi, BatchPreviewRow, AppItem, TemplateItem,
+    QuickLookUi, PropertiesUi, DragUi, Kinds
+} from "types.slint";
+import { Sidebar } from "sidebar.slint";
+import { TabStrip, Toolbar } from "toolbar.slint";
+import { IconsView, ListViewPane, ColumnsView, GalleryView } from "views.slint";
+import {
+    QuickLookOverlay, PropertiesPanel, BatchRenameDialog,
+    ConflictDialog, OpenWithDialog, OperationsPopover
+} from "dialogs.slint";
+
+export {
+    Theme, Icons, Kinds,
+    Item, TabInfo, Breadcrumb, Place, DriveInfo, TagInfo,
+    HistoryEntry, PathSuggestion, ColumnData, PreviewInfo,
+    JobUi, ConflictUi, BatchPreviewRow, AppItem, TemplateItem,
+    QuickLookUi, PropertiesUi, DragUi
+}
+
+component PopupSurface inherits Rectangle {
+    border-radius: Theme.radius-m;
+    background: Theme.dark ? #111A30F7 : #FFFFFFFA;
+    border-width: 1px;
+    border-color: Theme.border-strong;
+    drop-shadow-blur: 22px;
+    drop-shadow-offset-y: 6px;
+    drop-shadow-color: Theme.dark ? #00000066 : #0F172A24;
+}
+
+component MenuAction inherits Rectangle {
+    in property <string> label;
+    in property <string> shortcut;
+    in property <image> icon;
+    in property <bool> checked: false;
+    in property <bool> danger: false;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: 29px;
+    border-radius: 7px;
+    opacity: enabled ? 1.0 : 0.42;
+    background: ta.has-hover && enabled ? (danger ? Theme.danger : Theme.accent) : transparent;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 9px;
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: 15px;
+                height: 15px;
+                colorize: ta.has-hover && root.enabled ? #FFFFFF : root.danger ? Theme.danger : Theme.text-dim;
+            }
+        }
+        Text {
+            text: root.label;
+            font-size: 13px;
+            color: ta.has-hover && root.enabled ? #FFFFFF : root.danger ? Theme.danger : Theme.text;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        if root.shortcut != "": Text {
+            text: root.shortcut;
+            font-size: 11px;
+            color: ta.has-hover && root.enabled ? #FFFFFFCC : Theme.text-faint;
+            vertical-alignment: center;
+        }
+        if root.checked: VerticalLayout {
+            alignment: center;
+            Image {
+                source: Icons.check;
+                width: 14px;
+                height: 14px;
+                colorize: ta.has-hover && root.enabled ? #FFFFFF : Theme.accent;
+            }
+        }
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component FilesWindow inherits Window {
+    title: root.location-title + " — " + @tr("Files");
+    preferred-width: 1220px;
+    preferred-height: 760px;
+    min-width: 780px;
+    min-height: 500px;
+    background: Theme.window-bg;
+    default-font-size: Theme.font-m;
+    forward-focus: keys;
+
+    // Theme bindings
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent-color <=> Theme.accent;
+
+    // Tabs & Navigation
+    in property <[TabInfo]> tabs;
+    in property <[Breadcrumb]> breadcrumbs;
+    in property <string> location-title;
+    in property <string> current-place;
+    in property <bool> can-back;
+    in property <bool> can-forward;
+    in property <bool> in-trash;
+    in property <bool> loading;
+    in-out property <string> error;
+    in-out property <string> toast;
+
+    // Path input & autocomplete
+    in-out property <bool> editing-path;
+    in-out property <string> path-input;
+    in property <[PathSuggestion]> path-suggestions;
+    in-out property <int> path-suggestion-idx: -1;
+
+    // Sidebar
+    in-out property <bool> sidebar-collapsed;
+    in-out property <length> sidebar-width: 224px;
+    in property <[Place]> favorites;
+    in property <[Place]> bookmarks;
+    in property <[DriveInfo]> drives;
+    in property <[TagInfo]> tags;
+    in property <int> trash-count;
+    in property <bool> drag-bookmark-active;
+
+    // View mode, sorting, grouping, columns
+    in-out property <int> view-mode; // 0=icons, 1=list, 2=columns, 3=gallery
+    in-out property <float> icon-size-px: 80;
+    in property <int> sort-column;
+    in property <bool> sort-descending;
+    in property <bool> folders-first: true;
+    in property <int> group-by; // 0=none, 1=type, 2=date, 3=tag
+    in property <bool> show-hidden;
+    in property <bool> show-created;
+    in property <bool> show-perms;
+    in property <bool> show-owner;
+
+    // Virtualized items (Icons & List)
+    in property <[Item]> visible-items;
+    in property <length> virtual-content-height;
+    in property <int> total-items;
+    in property <bool> is-empty;
+
+    // Columns & Gallery data
+    in property <[ColumnData]> miller-columns;
+    in property <length> miller-scroll-x;
+    in property <[Item]> gallery-items;
+    in property <int> gallery-selected;
+    in property <PreviewInfo> preview;
+
+    // Search & Finder type-ahead
+    in-out property <bool> search-open;
+    in-out property <string> search-text;
+    in property <bool> search-busy;
+    in property <int> search-type-filter;
+    in property <int> search-date-filter;
+    in property <string> type-ahead-text;
+
+    // Status bar, Selection & Undo state
+    in property <string> status-left;
+    in property <string> status-right;
+    in property <bool> has-clipboard;
+    in property <int> selected-count;
+    in property <bool> selected-is-dir;
+    in property <bool> selected-is-archive;
+    in property <bool> can-undo;
+    in property <bool> can-redo;
+    in property <string> undo-label;
+    in property <string> redo-label;
+    in property <[TemplateItem]> templates;
+
+    // Long-running Operations (Nautilus)
+    in property <[JobUi]> jobs;
+    in property <int> jobs-count;
+    in property <bool> jobs-active;
+    in property <float> jobs-progress;
+    in-out property <bool> ops-open;
+    in-out property <length> ops-anchor-x;
+    in-out property <length> ops-anchor-y;
+
+    // Drag & Drop visual state
+    in-out property <DragUi> drag;
+
+    // Popovers state
+    in-out property <bool> history-open;
+    in-out property <length> history-x;
+    in-out property <length> history-y;
+    in property <[HistoryEntry]> history-entries;
+
+    in-out property <bool> crumb-menu-open;
+    in-out property <length> crumb-menu-x;
+    in-out property <length> crumb-menu-y;
+    in-out property <string> crumb-menu-path;
+    in-out property <string> crumb-menu-display;
+
+    in-out property <bool> bm-menu-open;
+    in-out property <length> bm-menu-x;
+    in-out property <length> bm-menu-y;
+    in-out property <string> bm-menu-path;
+    in-out property <string> bm-menu-name;
+
+    in-out property <bool> drive-menu-open;
+    in-out property <length> drive-menu-x;
+    in-out property <length> drive-menu-y;
+    in-out property <string> drive-menu-id;
+    in-out property <bool> drive-menu-mounted;
+    in-out property <bool> drive-menu-removable;
+
+    in-out property <bool> trash-menu-open;
+    in-out property <length> trash-menu-x;
+    in-out property <length> trash-menu-y;
+
+    in-out property <bool> col-menu-open;
+    in-out property <length> col-menu-x;
+    in-out property <length> col-menu-y;
+
+    in-out property <bool> sort-menu-open;
+    in-out property <length> sort-menu-x;
+    in-out property <length> sort-menu-y;
+
+    in-out property <bool> more-menu-open;
+    in-out property <length> more-menu-x;
+    in-out property <length> more-menu-y;
+
+    in-out property <bool> menu-open;
+    in-out property <length> menu-x;
+    in-out property <length> menu-y;
+    in-out property <bool> menu-on-item;
+    in-out property <bool> templates-sub-open;
+
+    // Dialogs & Overlays
+    in-out property <bool> naming;
+    in-out property <string> name-text;
+    in property <string> name-title;
+    in property <int> name-select-end; // byte offset for stem-only F2 selection!
+    in-out property <bool> confirming;
+    in property <string> confirm-text;
+    in property <string> confirm-detail;
+    in property <string> confirm-ok-label;
+
+    in-out property <QuickLookUi> quicklook;
+    in-out property <PropertiesUi> props-panel;
+    in-out property <ConflictUi> conflict;
+
+    // Batch Rename state
+    in-out property <bool> batch-open;
+    in-out property <int> batch-mode;
+    in-out property <string> batch-find;
+    in-out property <string> batch-replace;
+    in-out property <bool> batch-case;
+    in-out property <bool> batch-ext;
+    in-out property <string> batch-add-text;
+    in-out property <int> batch-add-pos: 1;
+    in-out property <string> batch-base-name;
+    in-out property <int> batch-format-style;
+    in-out property <string> batch-start-num: "1";
+    in-out property <bool> batch-place-before;
+    in property <[BatchPreviewRow]> batch-preview;
+    in property <bool> batch-can-apply;
+    in property <bool> batch-has-conflicts;
+    in property <int> batch-count;
+
+    // Open With dialog state
+    in-out property <bool> open-with-open;
+    in property <string> open-with-file;
+    in property <string> open-with-mime;
+    in property <[AppItem]> open-with-recommended;
+    in property <[AppItem]> open-with-other;
+    in-out property <string> open-with-selected-id;
+    in-out property <bool> open-with-set-default;
+    in-out property <bool> open-with-show-other;
+
+    // Localized strings exposed to Rust
+    out property <string> t-recent: @tr("Recent");
+    out property <string> t-home: @tr("Home");
+    out property <string> t-desktop: @tr("Desktop");
+    out property <string> t-documents: @tr("Documents");
+    out property <string> t-downloads: @tr("Downloads");
+    out property <string> t-pictures: @tr("Pictures");
+    out property <string> t-music: @tr("Music");
+    out property <string> t-videos: @tr("Videos");
+    out property <string> t-trash: @tr("Trash");
+    out property <string> t-system-drive: @tr("Local disk (C:)");
+    out property <string> t-tag-red: @tr("Red");
+    out property <string> t-tag-orange: @tr("Orange");
+    out property <string> t-tag-yellow: @tr("Yellow");
+    out property <string> t-tag-green: @tr("Green");
+    out property <string> t-tag-blue: @tr("Blue");
+    out property <string> t-tag-purple: @tr("Purple");
+    out property <string> t-tag-gray: @tr("Gray");
+    out property <string> t-tag-untagged: @tr("Untagged");
+    out property <string> t-date-today: @tr("Today");
+    out property <string> t-date-yesterday: @tr("Yesterday");
+    out property <string> t-date-this-week: @tr("This week");
+    out property <string> t-date-last-week: @tr("Last week");
+    out property <string> t-date-this-month: @tr("This month");
+    out property <string> t-date-earlier-year: @tr("Earlier this year");
+    out property <string> t-date-older: @tr("Older");
+    out property <string> t-date-unknown: @tr("Unknown date");
+    out property <string> t-no-app: @tr("No app to open this file");
+    out property <string> t-not-found: @tr("Folder not found");
+    out property <string> t-new-folder: @tr("New folder");
+    out property <string> t-new-folder-sel: @tr("New folder with selection");
+    out property <string> t-new-document-name: @tr("New document.txt");
+    out property <string> t-rename: @tr("Rename");
+    out property <string> t-rename-bookmark: @tr("Rename bookmark");
+    out property <string> t-bad-name: @tr("This name cannot be used");
+    out property <string> t-delete-forever-q: @tr("Delete the selected items forever?");
+    out property <string> t-empty-trash-q: @tr("Delete everything in the trash forever?");
+    out property <string> t-cannot-undo: @tr("This cannot be undone.");
+    out property <string> t-linux-apps-warn-title: @tr("Remove installed Linux applications?");
+    out property <string> t-linux-apps-warn-body: @tr("These are installed applications. Please remove them via the Store.");
+    out property <string> t-delete-btn: @tr("Delete");
+    out property <string> t-move-to-trash-btn: @tr("Move to Trash");
+    out property <string> t-items-n: @tr("{} items", "{}");
+    out property <string> t-selected-n: @tr("selected {}", "{}");
+    out property <string> t-free-space: @tr("{} free", "{}");
+    out property <string> t-unit-b: @tr("B");
+    out property <string> t-unit-kb: @tr("KB");
+    out property <string> t-unit-mb: @tr("MB");
+    out property <string> t-unit-gb: @tr("GB");
+    out property <string> t-unit-tb: @tr("TB");
+    out property <string> t-per-sec: @tr("/s");
+    out property <string> t-sec-short: @tr("s");
+    out property <string> t-min-short: @tr("m");
+    out property <string> t-hour-short: @tr("h");
+    out property <string> t-eta-left: @tr("{} left", "{}");
+    out property <string> t-copying: @tr("Copying…");
+    out property <string> t-moving: @tr("Moving…");
+    out property <string> t-duplicating: @tr("Creating copy…");
+    out property <string> t-compressing: @tr("Compressing…");
+    out property <string> t-extracting: @tr("Extracting…");
+    out property <string> t-copied-path: @tr("Path copied");
+    out property <string> t-open-in: @tr("Open in {}", "{}");
+    out property <string> t-open: @tr("Open");
+    out property <string> t-calculating: @tr("Calculating…");
+    out property <string> t-default-system: @tr("System default");
+    out property <string> t-safe-eject-title: @tr("Safe to remove hardware");
+    out property <string> t-safe-eject-body: @tr("Device {} can now be safely removed.", "{}");
+    out property <string> t-unmounted: @tr("Not mounted");
+    out property <string> t-drag-move: @tr("Move");
+    out property <string> t-drag-copy: @tr("Copy");
+    out property <string> t-drag-link: @tr("Link");
+    out property <string> t-undo-done: @tr("Undone");
+    out property <string> t-redo-done: @tr("Redone");
+    out property <string> t-archive-stem: @tr("Archive");
+
+    pure public function kind-name(k: string) -> string { Kinds.name(k) }
+
+    public function close-all-popups() {
+        root.history-open = false;
+        root.crumb-menu-open = false;
+        root.bm-menu-open = false;
+        root.drive-menu-open = false;
+        root.trash-menu-open = false;
+        root.col-menu-open = false;
+        root.sort-menu-open = false;
+        root.more-menu-open = false;
+        root.ops-open = false;
+        root.menu-open = false;
+        root.templates-sub-open = false;
+    }
+
+    public function open-context-menu(x: length, y: length, on-item: bool) {
+        root.close-all-popups();
+        root.menu-x = clamp(x, 8px, root.width - 252px);
+        root.menu-y = clamp(y, 8px, root.height - (on-item ? 450px : 330px));
+        root.menu-on-item = on-item;
+        root.menu-open = true;
+    }
+
+    public function scroll-views-to-top() {
+        icons-v.scroll-to-top();
+        list-v.scroll-to-top();
+    }
+
+    public function scroll-view-to-y(y: length, h: length) {
+        if root.view-mode == 0 {
+            icons-v.scroll-to-y(y, h);
+        } else if root.view-mode == 1 {
+            list-v.scroll-to-y(y, h);
+        }
+    }
+
+    // Callbacks to Rust
+    callback select-tab(int);
+    callback close-tab(int);
+    callback new-tab();
+    callback next-tab(bool);
+    callback reorder-tab(int, int);
+    callback new-window();
+    callback open-in-new-window(string);
+
+    callback go-place(string);
+    callback open-in-new-tab(string);
+    callback back();
+    callback forward();
+    callback up();
+    callback request-history(bool);
+    callback jump-history(int);
+
+    callback enter-path-edit();
+    callback path-edited(string);
+    callback path-tab-complete();
+    callback go-location(string);
+    callback copy-path-text(string);
+    callback copy-selected-path();
+
+    callback set-view-mode(int);
+    callback set-icon-size(int);
+    callback viewport-changed(length, length, length);
+    callback sort-by(int);
+    callback toggle-folders-first();
+    callback set-group-by(int);
+    callback toggle-column(string);
+    callback toggle-hidden();
+    callback sidebar-resized(length);
+    callback toggle-sidebar();
+
+    callback bookmark-current();
+    callback bookmark-selected();
+    callback rename-bookmark-start(string, string);
+    callback remove-bookmark(string);
+    callback drive-clicked(string);
+    callback prepare-drive-menu(string);
+    callback mount-drive(string);
+    callback eject-drive(string);
+    callback drive-properties(string);
+    callback toggle-tag-on-selected(string);
+
+    callback toggle-search();
+    callback search-changed(string);
+    callback set-search-type(int);
+    callback set-search-date(int);
+    callback type-ahead-char(string);
+    callback type-ahead-clear();
+
+    callback select(int, bool, bool);
+    callback marquee-select(length, length, length, length, bool);
+    callback select-all();
+    callback invert-selection();
+    callback clear-selection();
+    callback move-focus(string, bool); // "up"|"down"|"left"|"right"|"home"|"end"|"pgup"|"pgdn", shift
+    callback activate(int);
+    callback middle-click(int);
+    callback toggle-expand(int);
+    callback open-selected();
+    callback step-gallery(int);
+
+    callback select-column-item(int, int);
+    callback activate-column-item(int, int);
+    callback middle-column-item(int, int);
+
+    callback new-folder();
+    callback new-folder-with-selection();
+    callback new-from-template(string); // empty path = blank document
+    callback rename();
+    callback name-accepted(string);
+    callback copy();
+    callback cut();
+    callback paste();
+    callback duplicate();
+    callback compress-selected();
+    callback extract-selected();
+    callback delete(bool); // permanent (Shift+Delete)
+    callback confirmed();
+    callback restore();
+    callback empty-trash();
+    callback undo();
+    callback redo();
+    callback reload();
+    callback open-terminal();
+
+    // Quick Look
+    callback open-quicklook();
+    callback close-quicklook();
+    callback step-quicklook(int);
+
+    // Properties
+    callback show-properties();
+    callback close-properties();
+    callback props-rename(string);
+    callback props-toggle-perm(int);
+    callback props-toggle-tag(string);
+
+    // Batch Rename
+    callback open-batch-rename();
+    callback batch-spec-changed();
+    callback batch-apply();
+
+    // Open With
+    callback open-with-start(bool); // default_only_mode
+    callback open-with-launch(string, bool);
+
+    // Operations & Conflicts
+    callback ops-toggle-pause(int);
+    callback ops-cancel-job(int);
+    callback ops-clear-finished();
+    callback resolve-conflict(string, bool);
+
+    // Drag & Drop
+    callback drag-start(int, length, length, bool, bool, bool);
+    callback drag-move(length, length, bool, bool, bool);
+    callback drag-hover-target(string, string);
+    callback drag-drop-target(string, bool, bool, bool);
+    callback drag-cancel();
+    callback spring-open-folder(string);
+
+    keys := FocusScope {
+        key-pressed(e) => {
+            if root.naming || root.confirming || root.editing-path
+                || root.batch-open || root.open-with-open || root.conflict.open
+                || root.props-panel.open || root.quicklook.open
+            {
+                if e.text == Key.Escape {
+                    root.naming = false;
+                    root.confirming = false;
+                    root.batch-open = false;
+                    root.open-with-open = false;
+                    if root.props-panel.open { root.close-properties(); }
+                    if root.quicklook.open { root.close-quicklook(); }
+                    return accept;
+                }
+                return reject;
+            }
+
+            // Tab & window shortcuts
+            if e.modifiers.control && (e.text == "t" || e.text == "е") { root.new-tab(); return accept; }
+            if e.modifiers.control && (e.text == "w" || e.text == "ц") { root.close-tab(-1); return accept; }
+            if e.modifiers.control && e.text == Key.Tab { root.next-tab(e.modifiers.shift); return accept; }
+            if e.modifiers.control && !e.modifiers.shift && (e.text == "n" || e.text == "т") { root.new-window(); return accept; }
+            if e.modifiers.control && e.modifiers.shift && (e.text == "n" || e.text == "N" || e.text == "т" || e.text == "Т") { root.new-folder(); return accept; }
+
+            // Undo / Redo (Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y)
+            if e.modifiers.control && !e.modifiers.shift && (e.text == "z" || e.text == "я") { root.undo(); return accept; }
+            if e.modifiers.control && e.modifiers.shift && (e.text == "z" || e.text == "Z" || e.text == "я" || e.text == "Я") { root.redo(); return accept; }
+            if e.modifiers.control && (e.text == "y" || e.text == "н") { root.redo(); return accept; }
+
+            // Path bar, Search, Duplicate/Bookmark, Hidden, Properties, Invert selection
+            if e.modifiers.control && (e.text == "l" || e.text == "д") { root.enter-path-edit(); return accept; }
+            if e.modifiers.control && (e.text == "f" || e.text == "а") { root.toggle-search(); return accept; }
+            if e.modifiers.control && !e.modifiers.shift && (e.text == "d" || e.text == "в") {
+                if root.selected-count > 0 && !root.in-trash { root.duplicate(); }
+                else { root.bookmark-current(); }
+                return accept;
+            }
+            if e.modifiers.control && e.modifiers.shift && (e.text == "d" || e.text == "D" || e.text == "в" || e.text == "В") { root.bookmark-current(); return accept; }
+            if e.modifiers.control && (e.text == "h" || e.text == "р") { root.toggle-hidden(); return accept; }
+            if e.modifiers.control && !e.modifiers.shift && (e.text == "i" || e.text == "ш") { root.show-properties(); return accept; }
+            if e.modifiers.control && e.modifiers.shift && (e.text == "i" || e.text == "I" || e.text == "ш" || e.text == "Ш") { root.invert-selection(); return accept; }
+
+            // View modes Ctrl+1..4 & Icon zoom Ctrl+±
+            if e.modifiers.control && e.text == "1" { root.set-view-mode(0); return accept; }
+            if e.modifiers.control && e.text == "2" { root.set-view-mode(1); return accept; }
+            if e.modifiers.control && e.text == "3" { root.set-view-mode(2); return accept; }
+            if e.modifiers.control && e.text == "4" { root.set-view-mode(3); return accept; }
+            if e.modifiers.control && (e.text == "+" || e.text == "=") { root.set-icon-size(round(root.icon-size-px) + 10); return accept; }
+            if e.modifiers.control && e.text == "-" { root.set-icon-size(round(root.icon-size-px) - 10); return accept; }
+
+            // File actions
+            if e.modifiers.control && (e.text == "c" || e.text == "с") { root.copy(); return accept; }
+            if e.modifiers.control && (e.text == "x" || e.text == "ч") { root.cut(); return accept; }
+            if e.modifiers.control && (e.text == "v" || e.text == "м") { root.paste(); return accept; }
+            if e.modifiers.control && (e.text == "a" || e.text == "ф") { root.select-all(); return accept; }
+            if e.text == Key.Delete { root.delete(e.modifiers.shift); return accept; }
+            if e.text == Key.F2 { root.rename(); return accept; }
+            if e.text == Key.Return { root.open-selected(); return accept; }
+            if e.text == " " && !e.modifiers.control && !e.modifiers.alt && root.selected-count > 0 {
+                root.open-quicklook();
+                return accept;
+            }
+            if e.text == Key.Backspace || (e.modifiers.alt && e.text == Key.UpArrow) {
+                if root.type-ahead-text != "" && e.text == Key.Backspace {
+                    root.type-ahead-clear();
+                } else {
+                    root.up();
+                }
+                return accept;
+            }
+            if e.modifiers.alt && e.text == Key.LeftArrow { root.back(); return accept; }
+            if e.modifiers.alt && e.text == Key.RightArrow { root.forward(); return accept; }
+
+            // Keyboard navigation (arrows, Home, End, PgUp, PgDn + Shift range)
+            if e.text == Key.UpArrow { root.move-focus("up", e.modifiers.shift); return accept; }
+            if e.text == Key.DownArrow { root.move-focus("down", e.modifiers.shift); return accept; }
+            if e.text == Key.LeftArrow { root.move-focus("left", e.modifiers.shift); return accept; }
+            if e.text == Key.RightArrow { root.move-focus("right", e.modifiers.shift); return accept; }
+            if e.text == Key.Home { root.move-focus("home", e.modifiers.shift); return accept; }
+            if e.text == Key.End { root.move-focus("end", e.modifiers.shift); return accept; }
+            if e.text == Key.PageUp { root.move-focus("pgup", e.modifiers.shift); return accept; }
+            if e.text == Key.PageDown { root.move-focus("pgdn", e.modifiers.shift); return accept; }
+
+            if e.text == Key.Escape {
+                if root.drag.active { root.drag-cancel(); }
+                else if root.type-ahead-text != "" { root.type-ahead-clear(); }
+                else if root.search-open { root.toggle-search(); }
+                else { root.close-all-popups(); root.clear-selection(); }
+                return accept;
+            }
+
+            // Finder type-ahead prefix jump (when search bar is closed)
+            if !e.modifiers.control && !e.modifiers.alt && !e.modifiers.meta
+                && e.text != "" && e.text != " " && e.text != Key.Tab
+            {
+                root.type-ahead-char(e.text);
+                return accept;
+            }
+            reject
+        }
+
+        HorizontalLayout {
+            // Left Finder Sidebar
+            Sidebar {
+                favorites: root.favorites;
+                bookmarks: root.bookmarks;
+                drives: root.drives;
+                tags: root.tags;
+                current-place: root.current-place;
+                trash-count: root.trash-count;
+                drag-bookmark-active: root.drag-bookmark-active;
+                drag-active: root.drag.active;
+                drag-hover-target: root.drag.hover-target;
+                collapsed: root.sidebar-collapsed;
+                panel-width <=> root.sidebar-width;
+                go-place(p) => { root.go-place(p); keys.focus(); }
+                open-in-new-tab(p) => { root.open-in-new-tab(p); }
+                bookmark-menu(p, n, x, y) => {
+                    root.close-all-popups();
+                    root.bm-menu-path = p;
+                    root.bm-menu-name = n;
+                    root.bm-menu-x = clamp(x, 8px, root.width - 210px);
+                    root.bm-menu-y = clamp(y, 8px, root.height - 130px);
+                    root.bm-menu-open = true;
+                }
+                drive-clicked(id) => { root.drive-clicked(id); keys.focus(); }
+                drive-menu(id, x, y) => {
+                    root.close-all-popups();
+                    root.drive-menu-id = id;
+                    root.prepare-drive-menu(id);
+                    root.drive-menu-x = clamp(x, 8px, root.width - 220px);
+                    root.drive-menu-y = clamp(y, 8px, root.height - 160px);
+                    root.drive-menu-open = true;
+                }
+                trash-menu(x, y) => {
+                    root.close-all-popups();
+                    root.trash-menu-x = clamp(x, 8px, root.width - 210px);
+                    root.trash-menu-y = clamp(y, 8px, root.height - 110px);
+                    root.trash-menu-open = true;
+                }
+                eject-drive(id) => { root.eject-drive(id); }
+                drop-bookmark => { root.bookmark-selected(); root.drag-cancel(); }
+                drag-hover-target-changed(p, lbl) => { root.drag-hover-target(p, lbl); }
+                drag-drop-on-place(p) => { root.drag-drop-target(p, false, false, false); }
+                width-committed(w) => { root.sidebar-resized(w); }
+            }
+
+            // Main right pane
+            VerticalLayout {
+                horizontal-stretch: 1;
+
+                // Tab bar
+                TabStrip {
+                    tabs: root.tabs;
+                    drag-active: root.drag.active;
+                    drag-hover-target: root.drag.hover-target;
+                    select-tab(i) => { root.select-tab(i); keys.focus(); }
+                    close-tab(i) => { root.close-tab(i); keys.focus(); }
+                    new-tab => { root.new-tab(); keys.focus(); }
+                    reorder-tab(a, b) => { root.reorder-tab(a, b); }
+                    drag-hover-tab(_, p) => { root.drag-hover-target(p, ""); }
+                    drag-drop-tab(p) => { root.drag-drop-target(p, false, false, false); }
+                }
+
+                // Navigation & Search Toolbar (with Nautilus circular progress button)
+                tbar := Toolbar {
+                    sidebar-collapsed: root.sidebar-collapsed;
+                    can-back: root.can-back;
+                    can-forward: root.can-forward;
+                    breadcrumbs: root.breadcrumbs;
+                    editing-path <=> root.editing-path;
+                    path-input <=> root.path-input;
+                    path-suggestions: root.path-suggestions;
+                    path-suggestion-idx <=> root.path-suggestion-idx;
+                    view-mode: root.view-mode;
+                    search-open: root.search-open;
+                    search-text <=> root.search-text;
+                    search-busy: root.search-busy;
+                    search-type-filter: root.search-type-filter;
+                    search-date-filter: root.search-date-filter;
+                    group-active: root.group-by != 0;
+                    in-trash: root.in-trash;
+                    jobs-count: root.jobs-count;
+                    jobs-active: root.jobs-active;
+                    jobs-progress: root.jobs-progress;
+                    ops-open: root.ops-open;
+                    drag-active: root.drag.active;
+                    drag-hover-target: root.drag.hover-target;
+
+                    toggle-sidebar => { root.toggle-sidebar(); }
+                    back => { root.back(); keys.focus(); }
+                    forward => { root.forward(); keys.focus(); }
+                    show-back-history(x, y) => {
+                        root.close-all-popups();
+                        root.request-history(true);
+                        root.history-x = clamp(x, 8px, root.width - 260px);
+                        root.history-y = y;
+                        root.history-open = true;
+                    }
+                    show-forward-history(x, y) => {
+                        root.close-all-popups();
+                        root.request-history(false);
+                        root.history-x = clamp(x, 8px, root.width - 260px);
+                        root.history-y = y;
+                        root.history-open = true;
+                    }
+                    go-breadcrumb(p) => { root.go-place(p); keys.focus(); }
+                    breadcrumb-middle(p) => { root.open-in-new-tab(p); }
+                    breadcrumb-menu(p, disp, x, y) => {
+                        root.close-all-popups();
+                        root.crumb-menu-path = p;
+                        root.crumb-menu-display = disp;
+                        root.crumb-menu-x = clamp(x, 8px, root.width - 220px);
+                        root.crumb-menu-y = clamp(y, 8px, root.height - 100px);
+                        root.crumb-menu-open = true;
+                    }
+                    drag-hover-crumb(p) => { root.drag-hover-target(p, ""); }
+                    drag-drop-crumb(p) => { root.drag-drop-target(p, false, false, false); }
+                    enter-path-edit => { root.enter-path-edit(); }
+                    path-edited(t) => { root.path-edited(t); }
+                    path-tab-complete => { root.path-tab-complete(); }
+                    path-accepted(t) => { root.go-location(t); keys.focus(); }
+                    path-cancelled => { root.editing-path = false; keys.focus(); }
+                    pick-suggestion(p) => { root.editing-path = false; root.go-place(p); keys.focus(); }
+                    set-view-mode(m) => { root.set-view-mode(m); keys.focus(); }
+                    open-sort-menu(x, y) => {
+                        root.close-all-popups();
+                        root.sort-menu-x = clamp(x, 8px, root.width - 240px);
+                        root.sort-menu-y = y;
+                        root.sort-menu-open = true;
+                    }
+                    toggle-search => { root.toggle-search(); }
+                    search-changed(t) => { root.search-changed(t); }
+                    set-search-type(i) => { root.set-search-type(i); }
+                    set-search-date(i) => { root.set-search-date(i); }
+                    new-folder => { root.new-folder(); }
+                    open-ops-popover(x, y) => {
+                        let was = root.ops-open;
+                        root.close-all-popups();
+                        root.ops-anchor-x = x;
+                        root.ops-anchor-y = y;
+                        root.ops-open = !was;
+                    }
+                    open-more-menu(x, y) => {
+                        root.close-all-popups();
+                        root.more-menu-x = clamp(x, 8px, root.width - 246px);
+                        root.more-menu-y = y;
+                        root.more-menu-open = true;
+                    }
+                }
+
+                // Trash action banner
+                if root.in-trash: Rectangle {
+                    height: 40px;
+                    background: Theme.surface;
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 12px;
+                        spacing: 8px;
+                        Text {
+                            text: @tr("Items in Trash can be restored or permanently removed.");
+                            color: Theme.text-dim;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Button { text: @tr("Restore"); kind: ButtonKind.secondary; enabled: root.selected-count > 0; clicked => { root.restore(); } }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Button { text: @tr("Empty trash"); kind: ButtonKind.danger; enabled: !root.is-empty; clicked => { root.empty-trash(); } }
+                        }
+                    }
+                    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+                }
+
+                // Error banner
+                if root.error != "": Rectangle {
+                    height: 34px;
+                    background: Theme.danger.transparentize(0.84);
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 10px;
+                        Text { text: root.error; color: Theme.text; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 22px; height: 22px; border-radius: 6px;
+                                Image { source: Icons.close; width: 12px; height: 12px; colorize: Theme.text; }
+                                TouchArea { mouse-cursor: pointer; clicked => { root.error = ""; } }
+                            }
+                        }
+                    }
+                }
+
+                // Non-error info toast banner (e.g. safe USB eject, undo/redo feedback)
+                if root.toast != "": Rectangle {
+                    height: 32px;
+                    background: Theme.accent-soft;
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 10px;
+                        spacing: 8px;
+                        VerticalLayout { alignment: center; Image { source: Icons.info; width: 14px; height: 14px; colorize: Theme.accent; } }
+                        Text { text: root.toast; color: Theme.text; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 20px; height: 20px; border-radius: 6px;
+                                Image { source: Icons.close; width: 11px; height: 11px; colorize: Theme.text-dim; }
+                                TouchArea { mouse-cursor: pointer; clicked => { root.toast = ""; } }
+                            }
+                        }
+                    }
+                }
+
+                // Main Content Area
+                Rectangle {
+                    vertical-stretch: 1;
+                    clip: true;
+
+                    // Empty state
+                    if root.is-empty && !root.loading && root.view-mode != 2: VerticalLayout {
+                        alignment: center;
+                        spacing: 10px;
+                        Image {
+                            source: root.search-open ? Icons.search : root.in-trash ? Icons.trash : Icons.folder-open;
+                            width: 48px;
+                            height: 48px;
+                            colorize: Theme.text-faint;
+                        }
+                        Text {
+                            text: root.search-open ? @tr("No matching files found")
+                                : root.in-trash ? @tr("Trash is empty")
+                                : @tr("This folder is empty");
+                            color: Theme.text-faint;
+                            font-size: 14px;
+                            horizontal-alignment: center;
+                        }
+                    }
+
+                    // 0. Icons View
+                    icons-v := IconsView {
+                        visible: root.view-mode == 0 && !root.is-empty;
+                        items: root.visible-items;
+                        content-height: root.virtual-content-height;
+                        icon-size: root.icon-size-px * 1px;
+                        search-mode: root.search-open;
+                        in-trash: root.in-trash;
+                        drag-active: root.drag.active;
+                        drag-hover-target: root.drag.hover-target;
+                        viewport-changed(sy, vh, vw) => { root.viewport-changed(sy, vh, vw); }
+                        select(idx, ctrl, shift) => { root.select(idx, ctrl, shift); keys.focus(); }
+                        marquee-select(x1, y1, x2, y2, add) => { root.marquee-select(x1, y1, x2, y2, add); keys.focus(); }
+                        activate(idx) => { root.activate(idx); }
+                        middle-click(idx) => { root.middle-click(idx); }
+                        context(idx, x, y) => {
+                            if root.selected-count <= 1 { root.select(idx, false, false); }
+                            root.open-context-menu(x, y, true);
+                        }
+                        empty-clicked => { root.clear-selection(); keys.focus(); }
+                        empty-context(x, y) => {
+                            root.clear-selection();
+                            root.open-context-menu(x, y, false);
+                        }
+                        zoom-delta(d) => { root.set-icon-size(round(root.icon-size-px) + d); }
+                        drag-start(idx, wx, wy, c, s, a) => { root.drag-start(idx, wx, wy, c, s, a); }
+                        drag-move(wx, wy, c, s, a) => { root.drag-move(wx, wy, c, s, a); }
+                        drag-hover-folder(p, lbl) => { root.drag-hover-target(p, lbl); }
+                        drag-drop-folder(p, c, s, a) => { root.drag-drop-target(p, c, s, a); }
+                        drag-cancel => { root.drag-cancel(); }
+                        spring-open-folder(p) => { root.spring-open-folder(p); }
+                    }
+
+                    // 1. List View
+                    list-v := ListViewPane {
+                        visible: root.view-mode == 1 && !root.is-empty;
+                        items: root.visible-items;
+                        content-height: root.virtual-content-height;
+                        sort-column: root.sort-column;
+                        sort-descending: root.sort-descending;
+                        show-created: root.show-created;
+                        show-perms: root.show-perms;
+                        show-owner: root.show-owner;
+                        search-mode: root.search-open;
+                        in-trash: root.in-trash;
+                        drag-active: root.drag.active;
+                        drag-hover-target: root.drag.hover-target;
+                        viewport-changed(sy, vh, vw) => { root.viewport-changed(sy, vh, vw); }
+                        sort-by(c) => { root.sort-by(c); }
+                        header-menu(x, y) => {
+                            root.close-all-popups();
+                            root.col-menu-x = clamp(x, 8px, root.width - 210px);
+                            root.col-menu-y = clamp(y, 8px, root.height - 140px);
+                            root.col-menu-open = true;
+                        }
+                        toggle-expand(idx) => { root.toggle-expand(idx); }
+                        select(idx, ctrl, shift) => { root.select(idx, ctrl, shift); keys.focus(); }
+                        marquee-select(x1, y1, x2, y2, add) => { root.marquee-select(x1, y1, x2, y2, add); keys.focus(); }
+                        activate(idx) => { root.activate(idx); }
+                        middle-click(idx) => { root.middle-click(idx); }
+                        context(idx, x, y) => {
+                            if root.selected-count <= 1 { root.select(idx, false, false); }
+                            root.open-context-menu(x, y, true);
+                        }
+                        empty-clicked => { root.clear-selection(); keys.focus(); }
+                        empty-context(x, y) => {
+                            root.clear-selection();
+                            root.open-context-menu(x, y, false);
+                        }
+                        drag-start(idx, wx, wy, c, s, a) => { root.drag-start(idx, wx, wy, c, s, a); }
+                        drag-move(wx, wy, c, s, a) => { root.drag-move(wx, wy, c, s, a); }
+                        drag-hover-folder(p, lbl) => { root.drag-hover-target(p, lbl); }
+                        drag-drop-folder(p, c, s, a) => { root.drag-drop-target(p, c, s, a); }
+                        spring-open-folder(p) => { root.spring-open-folder(p); }
+                    }
+
+                    // 2. Columns View
+                    if root.view-mode == 2: ColumnsView {
+                        columns: root.miller-columns;
+                        preview: root.preview;
+                        target-scroll-x: root.miller-scroll-x;
+                        select-column-item(ci, ii) => { root.select-column-item(ci, ii); keys.focus(); }
+                        activate-column-item(ci, ii) => { root.activate-column-item(ci, ii); }
+                        middle-column-item(ci, ii) => { root.middle-column-item(ci, ii); }
+                        open-preview => { root.open-selected(); }
+                        more-preview => { root.show-properties(); }
+                    }
+
+                    // 3. Gallery View
+                    if root.view-mode == 3 && !root.is-empty: GalleryView {
+                        filmstrip: root.gallery-items;
+                        preview: root.preview;
+                        selected-film-index: root.gallery-selected;
+                        select-film(idx) => { root.select(idx, false, false); keys.focus(); }
+                        activate-film(idx) => { root.activate(idx); }
+                        middle-film(idx) => { root.middle-click(idx); }
+                        open-preview => { root.open-selected(); }
+                        more-preview => { root.show-properties(); }
+                    }
+
+                    // Finder Type-Ahead Floating Pill
+                    if root.type-ahead-text != "": PopupSurface {
+                        x: parent.width - self.width - 14px;
+                        y: parent.height - self.height - 12px;
+                        width: ta-row.preferred-width + 20px;
+                        height: 30px;
+                        border-radius: 15px;
+                        ta-row := HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 10px;
+                            spacing: 6px;
+                            alignment: center;
+                            Image { source: Icons.search; width: 13px; height: 13px; colorize: Theme.accent; y: 8px; }
+                            Text { text: root.type-ahead-text; font-size: 12px; font-weight: 600; color: Theme.text; vertical-alignment: center; }
+                        }
+                    }
+                }
+
+                // Status Bar
+                Rectangle {
+                    height: 30px;
+                    background: Theme.surface;
+                    Rectangle { y: 0; height: 1px; background: Theme.border; }
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        spacing: 14px;
+
+                        Text {
+                            text: root.status-left;
+                            color: Theme.text-dim;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                        }
+
+                        if root.loading: VerticalLayout {
+                            alignment: center;
+                            Spinner { width: 14px; height: 14px; }
+                        }
+
+                        if root.status-right != "": Text {
+                            text: root.status-right;
+                            color: Theme.text-faint;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                        }
+
+                        // Finder-style icon size slider in Icons view
+                        if root.view-mode == 0: HorizontalLayout {
+                            spacing: 6px;
+                            alignment: center;
+                            VerticalLayout {
+                                alignment: center;
+                                Image { source: Icons.minus; width: 12px; height: 12px; colorize: Theme.text-faint; }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                Slider {
+                                    width: 120px;
+                                    minimum: 56;
+                                    maximum: 136;
+                                    value <=> root.icon-size-px;
+                                    changed(v) => { root.set-icon-size(round(v)); }
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                Image { source: Icons.plus; width: 12px; height: 12px; colorize: Theme.text-faint; }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---------- Floating Autocomplete Suggestions Dropdown (Path input mode) ----------
+        if root.editing-path && root.path-suggestions.length > 0: PopupSurface {
+            x: (root.sidebar-collapsed ? 0px : root.sidebar-width) + 124px;
+            y: 84px;
+            width: clamp(root.width - (root.sidebar-collapsed ? 0px : root.sidebar-width) - 360px, 280px, 560px);
+            height: ac-col.preferred-height;
+
+            ac-col := VerticalLayout {
+                padding: 6px;
+                spacing: 2px;
+                for s[si] in root.path-suggestions: Rectangle {
+                    height: 30px;
+                    border-radius: 7px;
+                    background: si == root.path-suggestion-idx || sta.has-hover ? Theme.accent-soft : transparent;
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        spacing: 8px;
+                        VerticalLayout {
+                            alignment: center;
+                            Image { source: Icons.folder; width: 15px; height: 15px; colorize: Theme.accent; }
+                        }
+                        Text {
+                            text: s.name;
+                            font-size: 13px;
+                            font-weight: 500;
+                            color: Theme.text;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: s.display;
+                            font-size: 11px;
+                            color: Theme.text-faint;
+                            vertical-alignment: center;
+                            horizontal-alignment: right;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                        }
+                    }
+                    sta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.editing-path = false;
+                            root.go-place(s.path);
+                            keys.focus();
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---------- Floating Drag & Drop Ghost Badge ----------
+        if root.drag.active: PopupSurface {
+            x: clamp(root.drag.cursor-x + 14px, 8px, root.width - 230px);
+            y: clamp(root.drag.cursor-y + 14px, 8px, root.height - 52px);
+            width: ghost-row.preferred-width + 24px;
+            height: 36px;
+            border-radius: 10px;
+            border-color: Theme.accent;
+            border-width: 1.5px;
+
+            ghost-row := HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 12px;
+                spacing: 8px;
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        min-width: 22px;
+                        height: 20px;
+                        border-radius: 10px;
+                        background: Theme.accent;
+                        HorizontalLayout {
+                            padding-left: 6px; padding-right: 6px;
+                            Text { text: root.drag.count; font-size: 11px; font-weight: 700; color: Theme.text-on-accent; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                    }
+                }
+                Text {
+                    text: root.drag.label;
+                    font-size: 12px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    max-width: 180px;
+                    overflow: elide;
+                }
+                if root.drag.action-label != "": Rectangle {
+                    y: 7px;
+                    height: 20px;
+                    border-radius: 6px;
+                    background: Theme.accent-soft;
+                    HorizontalLayout {
+                        padding-left: 6px; padding-right: 6px;
+                        Text {
+                            text: root.drag.hover-label != ""
+                                ? root.drag.action-label + " → " + root.drag.hover-label
+                                : root.drag.action-label;
+                            font-size: 10px;
+                            font-weight: 700;
+                            color: Theme.accent;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---------- Back/Forward History Dropdown ----------
+        if root.history-open: Rectangle {
+            TouchArea { clicked => { root.history-open = false; } }
+            PopupSurface {
+                x: root.history-x;
+                y: root.history-y;
+                width: 248px;
+                height: hcol.preferred-height;
+                hcol := VerticalLayout {
+                    padding: 6px;
+                    spacing: 2px;
+                    for h in root.history-entries: MenuAction {
+                        label: h.label;
+                        icon: Icons.folder;
+                        clicked => {
+                            root.history-open = false;
+                            root.jump-history(h.index);
+                            keys.focus();
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---------- Breadcrumb Context Menu ----------
+        if root.crumb-menu-open: Rectangle {
+            TouchArea { clicked => { root.crumb-menu-open = false; } }
+            PopupSurface {
+                x: root.crumb-menu-x;
+                y: root.crumb-menu-y;
+                width: 214px;
+                height: cmcol.preferred-height;
+                cmcol := VerticalLayout {
+                    padding: 6px;
+                    spacing: 2px;
+                    MenuAction {
+                        label: @tr("Open in new tab");
+                        icon: Icons.plus;
+                        clicked => { root.crumb-menu-open = false; root.open-in-new-tab(root.crumb-menu-path); }
+                    }
+                    MenuAction {
+                        label: @tr("Open in new window");
+                        icon: Icons.external;
+                        clicked => { root.crumb-menu-open = false; root.open-in-new-window(root.crumb-menu-path); }
+                    }
+                    MenuAction {
+                        label: @tr("Copy path");
+                        icon: Icons.copy;
+                        clicked => { root.crumb-menu-open = false; root.copy-path-text(root.crumb-menu-display); }
+                    }
+                }
+            }
+        }
+
+        // ---------- Sidebar Bookmark Context Menu ----------
+        if root.bm-menu-open: Rectangle {
+            TouchArea { clicked => { root.bm-menu-open = false; } }
+            PopupSurface {
+                x: root.bm-menu-x;
+                y: root.bm-menu-y;
+                width: 204px;
+                height: bmcol.preferred-height;
+                bmcol := VerticalLayout {
+                    padding: 6px;
+                    spacing: 2px;
+                    MenuAction {
+                        label: @tr("Open in new tab");
+                        icon: Icons.plus;
+                        clicked => { root.bm-menu-open = false; root.open-in-new-tab(root.bm-menu-path); }
+                    }
+                    MenuAction {
+                        label: @tr("Rename");
+                        icon: Icons.edit;
+                        clicked => { root.bm-menu-open = false; root.rename-bookmark-start(root.bm-menu-path, root.bm-menu-name); }
+                    }
+                    MenuAction {
+                        label: @tr("Remove");
+                        icon: Icons.trash;
+                        danger: true;
+                        clicked => { root.bm-menu-open = false; root.remove-bookmark(root.bm-menu-path); }
+                    }
+                }
+            }
+        }
+
+        // ---------- Sidebar Drive Context Menu ----------
+        if root.drive-menu-open: Rectangle {
+            TouchArea { clicked => { root.drive-menu-open = false; } }
+            PopupSurface {
+                x: root.drive-menu-x;
+                y: root.drive-menu-y;
+                width: 224px;
+                height: dmcol.preferred-height;
+                dmcol := VerticalLayout {
+                    padding: 6px;
+                    spacing: 2px;
+                    if root.drive-menu-mounted: MenuAction {
+                        label: @tr("Open");
+                        icon: Icons.folder-open;
+                        clicked => { root.drive-menu-open = false; root.drive-clicked(root.drive-menu-id); }
+                    }
+                    if !root.drive-menu-mounted: MenuAction {
+                        label: @tr("Mount");
+                        icon: Icons.drive;
+                        clicked => { root.drive-menu-open = false; root.mount-drive(root.drive-menu-id); }
+                    }
+                    if root.drive-menu-removable && root.drive-menu-mounted: MenuAction {
+                        label: @tr("Safely eject");
+                        icon: Icons.eject;
+                        clicked => { root.drive-menu-open = false; root.eject-drive(root.drive-menu-id); }
+                    }
+                    Rectangle { height: 1px; background: Theme.border; }
+                    MenuAction {
+                        label: @tr("Properties");
+                        icon: Icons.info;
+                        clicked => { root.drive-menu-open = false; root.drive-properties(root.drive-menu-id); }
+                    }
+                }
+            }
+        }
+
+        // ---------- Sidebar Trash Context Menu ----------
+        if root.trash-menu-open: Rectangle {
+            TouchArea { clicked => { root.trash-menu-open = false; } }
+            PopupSurface {
+                x: root.trash-menu-x;
+                y: root.trash-menu-y;
+                width: 204px;
+                height: tmcol.preferred-height;
+                tmcol := VerticalLayout {
+                    padding: 6px;
+                    spacing: 2px;
+                    MenuAction {
+                        label: @tr("Open");
+                        icon: Icons.folder-open;
+                        clicked => { root.trash-menu-open = false; root.go-place("trash://"); }
+                    }
+                    MenuAction {
+                        label: @tr("Empty trash");
+                        icon: Icons.trash;
+                        danger: true;
+                        enabled: root.trash-count > 0;
+                        clicked => { root.trash-menu-open = false; root.empty-trash(); }
+                    }
+                }
+            }
+        }
+
+        // ---------- List Column Header Context Menu ----------
+        if root.col-menu-open: Rectangle {
+            TouchArea { clicked => { root.col-menu-open = false; } }
+            PopupSurface {
+                x: root.col-menu-x;
+                y: root.col-menu-y;
+                width: 200px;
+                height: colm.preferred-height;
+                colm := VerticalLayout {
+                    padding: 6px;
+                    spacing: 2px;
+                    MenuAction { label: @tr("Created"); checked: root.show-created; clicked => { root.toggle-column("created"); } }
+                    MenuAction { label: @tr("Permissions"); checked: root.show-perms; clicked => { root.toggle-column("perms"); } }
+                    MenuAction { label: @tr("Owner"); checked: root.show-owner; clicked => { root.toggle-column("owner"); } }
+                }
+            }
+        }
+
+        // ---------- Sort & Group Popover ----------
+        if root.sort-menu-open: Rectangle {
+            TouchArea { clicked => { root.sort-menu-open = false; } }
+            PopupSurface {
+                x: root.sort-menu-x;
+                y: root.sort-menu-y;
+                width: 230px;
+                height: scol.preferred-height;
+                scol := VerticalLayout {
+                    padding: 6px;
+                    spacing: 2px;
+                    HorizontalLayout { padding-left: 10px; height: 22px; Text { text: @tr("Sort by"); color: Theme.text-faint; font-size: 11px; font-weight: 700; vertical-alignment: center; } }
+                    MenuAction { label: @tr("Name"); checked: root.sort-column == 0; clicked => { root.sort-by(0); root.sort-menu-open = false; } }
+                    MenuAction { label: @tr("Size"); checked: root.sort-column == 1; clicked => { root.sort-by(1); root.sort-menu-open = false; } }
+                    MenuAction { label: @tr("Type"); checked: root.sort-column == 2; clicked => { root.sort-by(2); root.sort-menu-open = false; } }
+                    MenuAction { label: @tr("Modified"); checked: root.sort-column == 3; clicked => { root.sort-by(3); root.sort-menu-open = false; } }
+                    Rectangle { height: 1px; background: Theme.border; }
+                    MenuAction { label: @tr("Folders first"); checked: root.folders-first; clicked => { root.toggle-folders-first(); } }
+                    Rectangle { height: 1px; background: Theme.border; }
+                    HorizontalLayout { padding-left: 10px; height: 22px; Text { text: @tr("Use groups"); color: Theme.text-faint; font-size: 11px; font-weight: 700; vertical-alignment: center; } }
+                    MenuAction { label: @tr("None"); checked: root.group-by == 0; clicked => { root.set-group-by(0); root.sort-menu-open = false; } }
+                    MenuAction { label: @tr("By type"); checked: root.group-by == 1; clicked => { root.set-group-by(1); root.sort-menu-open = false; } }
+                    MenuAction { label: @tr("By date"); checked: root.group-by == 2; clicked => { root.set-group-by(2); root.sort-menu-open = false; } }
+                    MenuAction { label: @tr("By tags"); checked: root.group-by == 3; clicked => { root.set-group-by(3); root.sort-menu-open = false; } }
+                }
+            }
+        }
+
+        // ---------- More Toolbar Menu ----------
+        if root.more-menu-open: Rectangle {
+            TouchArea { clicked => { root.more-menu-open = false; } }
+            PopupSurface {
+                x: root.more-menu-x;
+                y: root.more-menu-y;
+                width: 244px;
+                height: mmcol.preferred-height;
+                mmcol := VerticalLayout {
+                    padding: 6px;
+                    spacing: 2px;
+                    MenuAction { label: @tr("New tab"); shortcut: "Ctrl+T"; icon: Icons.plus; clicked => { root.more-menu-open = false; root.new-tab(); } }
+                    MenuAction { label: @tr("New window"); shortcut: "Ctrl+N"; icon: Icons.external; clicked => { root.more-menu-open = false; root.new-window(); } }
+                    Rectangle { height: 1px; background: Theme.border; }
+                    MenuAction { label: @tr("Undo"); shortcut: "Ctrl+Z"; icon: Icons.back; enabled: root.can-undo; clicked => { root.more-menu-open = false; root.undo(); } }
+                    MenuAction { label: @tr("Redo"); shortcut: "Ctrl+Shift+Z"; icon: Icons.forward; enabled: root.can-redo; clicked => { root.more-menu-open = false; root.redo(); } }
+                    Rectangle { height: 1px; background: Theme.border; }
+                    MenuAction { label: @tr("Select all"); shortcut: "Ctrl+A"; clicked => { root.more-menu-open = false; root.select-all(); } }
+                    MenuAction { label: @tr("Invert selection"); shortcut: "Ctrl+Shift+I"; clicked => { root.more-menu-open = false; root.invert-selection(); } }
+                    Rectangle { height: 1px; background: Theme.border; }
+                    MenuAction { label: @tr("Add to favorites"); icon: Icons.bookmark; clicked => { root.more-menu-open = false; root.bookmark-current(); } }
+                    MenuAction { label: @tr("Show hidden files"); shortcut: "Ctrl+H"; icon: Icons.eye; checked: root.show-hidden; clicked => { root.more-menu-open = false; root.toggle-hidden(); } }
+                    MenuAction { label: @tr("Open in Terminal"); icon: Icons.terminal; clicked => { root.more-menu-open = false; root.open-terminal(); } }
+                }
+            }
+        }
+
+        // ---------- Full Context-Sensitive Menu (File / Folder / Multi / Empty / Trash) ----------
+        if root.menu-open: Rectangle {
+            TouchArea {
+                clicked => { root.menu-open = false; root.templates-sub-open = false; }
+                pointer-event(e) => { if e.kind == PointerEventKind.down && e.button == PointerEventButton.right { root.menu-open = false; root.templates-sub-open = false; } }
+            }
+            PopupSurface {
+                x: root.menu-x;
+                y: root.menu-y;
+                width: 248px;
+                height: mcol.preferred-height;
+                mcol := VerticalLayout {
+                    padding: 6px;
+                    spacing: 2px;
+
+                    // --- Item Context Menu (non-trash) ---
+                    if root.menu-on-item && !root.in-trash: MenuAction { label: @tr("Open"); shortcut: "Enter"; icon: Icons.folder-open; clicked => { root.menu-open = false; root.open-selected(); } }
+                    if root.menu-on-item && !root.in-trash && root.selected-count == 1 && !root.selected-is-dir: MenuAction { label: @tr("Open with…"); icon: Icons.apps; clicked => { root.menu-open = false; root.open-with-start(false); } }
+                    if root.menu-on-item && !root.in-trash && root.selected-count == 1 && root.selected-is-dir: MenuAction { label: @tr("Open in new tab"); icon: Icons.plus; clicked => { root.menu-open = false; root.middle-click(-1); } }
+                    if root.menu-on-item && !root.in-trash && root.selected-count == 1 && root.selected-is-dir: MenuAction { label: @tr("Open in new window"); icon: Icons.external; clicked => { root.menu-open = false; root.open-in-new-window(""); } }
+                    if root.menu-on-item && !root.in-trash: MenuAction { label: @tr("Quick Look"); shortcut: "Space"; icon: Icons.eye; clicked => { root.menu-open = false; root.open-quicklook(); } }
+
+                    if root.menu-on-item && !root.in-trash && root.selected-count > 1: MenuAction {
+                        label: @tr("New folder with selection");
+                        icon: Icons.folder-plus;
+                        clicked => { root.menu-open = false; root.new-folder-with-selection(); }
+                    }
+
+                    if root.menu-on-item && !root.in-trash: Rectangle { height: 1px; background: Theme.border; }
+                    if root.menu-on-item && !root.in-trash: MenuAction { label: @tr("Copy"); shortcut: "Ctrl+C"; icon: Icons.copy; clicked => { root.menu-open = false; root.copy(); } }
+                    if root.menu-on-item && !root.in-trash: MenuAction { label: @tr("Cut"); shortcut: "Ctrl+X"; icon: Icons.cut; clicked => { root.menu-open = false; root.cut(); } }
+                    if root.menu-on-item && !root.in-trash: MenuAction { label: @tr("Make a copy"); shortcut: "Ctrl+D"; icon: Icons.copy; clicked => { root.menu-open = false; root.duplicate(); } }
+                    if root.menu-on-item && !root.in-trash && root.selected-count == 1: MenuAction { label: @tr("Rename"); shortcut: "F2"; icon: Icons.edit; clicked => { root.menu-open = false; root.rename(); } }
+                    if root.menu-on-item && !root.in-trash && root.selected-count > 1: MenuAction { label: @tr("Batch rename…"); shortcut: "F2"; icon: Icons.edit; clicked => { root.menu-open = false; root.open-batch-rename(); } }
+                    if root.menu-on-item && !root.in-trash: MenuAction { label: @tr("Compress"); icon: Icons.file-archive; clicked => { root.menu-open = false; root.compress-selected(); } }
+                    if root.menu-on-item && !root.in-trash && root.selected-count == 1 && root.selected-is-archive: MenuAction { label: @tr("Extract here"); icon: Icons.folder-open; clicked => { root.menu-open = false; root.extract-selected(); } }
+
+                    // Finder colored tag dots row directly in context menu
+                    if root.menu-on-item && !root.in-trash: Rectangle { height: 1px; background: Theme.border; }
+                    if root.menu-on-item && !root.in-trash: HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        padding-top: 6px;
+                        padding-bottom: 6px;
+                        spacing: 10px;
+                        alignment: center;
+                        for t in root.tags: Rectangle {
+                            width: 19px;
+                            height: 19px;
+                            border-radius: 10px;
+                            background: t.dot-color;
+                            border-width: tdot-ta.has-hover ? 2px : 0px;
+                            border-color: Theme.text;
+                            tdot-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.menu-open = false; root.toggle-tag-on-selected(t.id); }
+                            }
+                        }
+                    }
+
+                    if root.menu-on-item && !root.in-trash: Rectangle { height: 1px; background: Theme.border; }
+                    if root.menu-on-item && !root.in-trash && root.selected-count == 1 && root.selected-is-dir: MenuAction { label: @tr("Add to favorites"); icon: Icons.bookmark; clicked => { root.menu-open = false; root.bookmark-selected(); } }
+                    if root.menu-on-item && !root.in-trash: MenuAction { label: @tr("Copy path"); icon: Icons.copy; clicked => { root.menu-open = false; root.copy-selected-path(); } }
+                    if root.menu-on-item && !root.in-trash && root.selected-count == 1 && root.selected-is-dir: MenuAction { label: @tr("Open in Terminal"); icon: Icons.terminal; clicked => { root.menu-open = false; root.open-terminal(); } }
+
+                    // --- Trash Item Actions ---
+                    if root.menu-on-item && root.in-trash: MenuAction { label: @tr("Restore"); icon: Icons.refresh; clicked => { root.menu-open = false; root.restore(); } }
+                    if root.menu-on-item: MenuAction {
+                        label: root.in-trash ? @tr("Delete forever") : @tr("Move to Trash");
+                        shortcut: root.in-trash ? "" : "Del";
+                        icon: Icons.trash;
+                        danger: true;
+                        clicked => { root.menu-open = false; root.delete(false); }
+                    }
+                    if root.menu-on-item && !root.in-trash && root.selected-count == 1: MenuAction { label: @tr("Properties"); shortcut: "Ctrl+I"; icon: Icons.info; clicked => { root.menu-open = false; root.show-properties(); } }
+
+                    // --- Empty Space Context Menu ---
+                    if !root.menu-on-item && !root.in-trash: MenuAction { label: @tr("New folder"); shortcut: "Ctrl+Shift+N"; icon: Icons.folder-plus; clicked => { root.menu-open = false; root.new-folder(); } }
+                    if !root.menu-on-item && !root.in-trash: MenuAction {
+                        label: @tr("New document");
+                        shortcut: "▸";
+                        icon: Icons.file-text;
+                        clicked => { root.templates-sub-open = !root.templates-sub-open; }
+                    }
+                    if !root.menu-on-item && !root.in-trash && root.templates-sub-open: VerticalLayout {
+                        padding-left: 16px;
+                        spacing: 1px;
+                        MenuAction {
+                            label: @tr("Empty document");
+                            icon: Icons.file;
+                            clicked => { root.menu-open = false; root.templates-sub-open = false; root.new-from-template(""); }
+                        }
+                        for tpl in root.templates: MenuAction {
+                            label: tpl.name;
+                            icon: Icons.file-text;
+                            clicked => { root.menu-open = false; root.templates-sub-open = false; root.new-from-template(tpl.path); }
+                        }
+                    }
+                    if !root.menu-on-item && !root.in-trash: Rectangle { height: 1px; background: Theme.border; }
+                    if !root.menu-on-item && !root.in-trash: MenuAction { label: @tr("Paste"); shortcut: "Ctrl+V"; icon: Icons.paste; enabled: root.has-clipboard; clicked => { root.menu-open = false; root.paste(); } }
+                    if !root.menu-on-item && !root.in-trash && root.can-undo: MenuAction { label: @tr("Undo"); shortcut: "Ctrl+Z"; icon: Icons.back; clicked => { root.menu-open = false; root.undo(); } }
+                    if !root.menu-on-item && !root.in-trash: Rectangle { height: 1px; background: Theme.border; }
+                    if !root.menu-on-item && !root.in-trash: MenuAction { label: @tr("Select all"); shortcut: "Ctrl+A"; clicked => { root.menu-open = false; root.select-all(); } }
+                    if !root.menu-on-item && !root.in-trash: MenuAction { label: @tr("Invert selection"); shortcut: "Ctrl+Shift+I"; clicked => { root.menu-open = false; root.invert-selection(); } }
+                    if !root.menu-on-item && !root.in-trash: Rectangle { height: 1px; background: Theme.border; }
+                    if !root.menu-on-item && !root.in-trash: MenuAction { label: @tr("Add to favorites"); icon: Icons.bookmark; clicked => { root.menu-open = false; root.bookmark-current(); } }
+                    if !root.menu-on-item && !root.in-trash: MenuAction { label: @tr("Open in Terminal"); icon: Icons.terminal; clicked => { root.menu-open = false; root.open-terminal(); } }
+                    if !root.menu-on-item && !root.in-trash: MenuAction { label: @tr("Show hidden files"); icon: Icons.eye; checked: root.show-hidden; clicked => { root.menu-open = false; root.toggle-hidden(); } }
+                    if !root.menu-on-item && !root.in-trash: MenuAction { label: @tr("Properties"); shortcut: "Ctrl+I"; icon: Icons.info; clicked => { root.menu-open = false; root.show-properties(); } }
+
+                    if !root.menu-on-item && root.in-trash: MenuAction { label: @tr("Empty trash"); icon: Icons.trash; danger: true; enabled: !root.is-empty; clicked => { root.menu-open = false; root.empty-trash(); } }
+                }
+            }
+        }
+
+        // ---------- Nautilus Operations Popover ----------
+        if root.ops-open && root.jobs.length > 0: OperationsPopover {
+            jobs: root.jobs;
+            anchor-x: root.ops-anchor-x;
+            anchor-y: root.ops-anchor-y;
+            close => { root.ops-open = false; }
+            toggle-pause(id) => { root.ops-toggle-pause(id); }
+            cancel-job(id) => { root.ops-cancel-job(id); }
+            clear-finished => { root.ops-clear-finished(); }
+        }
+
+        // ---------- Quick Look Overlay (Spacebar) ----------
+        if root.quicklook.open: QuickLookOverlay {
+            ql: root.quicklook;
+            close => { root.close-quicklook(); keys.focus(); }
+            step(d) => { root.step-quicklook(d); }
+            open-default => { root.close-quicklook(); root.open-selected(); }
+        }
+
+        // ---------- Properties Inspector Panel (Ctrl+I) ----------
+        if root.props-panel.open: PropertiesPanel {
+            props <=> root.props-panel;
+            all-tags: root.tags;
+            close => { root.close-properties(); keys.focus(); }
+            rename-target(n) => { root.props-rename(n); }
+            toggle-perm-bit(bit) => { root.props-toggle-perm(bit); }
+            change-default-app => { root.open-with-start(true); }
+            toggle-prop-tag(id) => { root.props-toggle-tag(id); }
+            copy-location => { root.copy-path-text(root.props-panel.location); }
+        }
+
+        // ---------- Batch Rename Dialog ----------
+        if root.batch-open: BatchRenameDialog {
+            mode <=> root.batch-mode;
+            find-text <=> root.batch-find;
+            replace-text <=> root.batch-replace;
+            case-sensitive <=> root.batch-case;
+            include-ext <=> root.batch-ext;
+            add-text <=> root.batch-add-text;
+            add-pos <=> root.batch-add-pos;
+            base-name <=> root.batch-base-name;
+            format-style <=> root.batch-format-style;
+            start-number <=> root.batch-start-num;
+            place-before <=> root.batch-place-before;
+            preview-rows: root.batch-preview;
+            can-apply: root.batch-can-apply;
+            has-conflicts: root.batch-has-conflicts;
+            item-count: root.batch-count;
+            spec-changed => { root.batch-spec-changed(); }
+            apply => { root.batch-apply(); keys.focus(); }
+            cancel => { root.batch-open = false; keys.focus(); }
+        }
+
+        // ---------- Open With Dialog ----------
+        if root.open-with-open: OpenWithDialog {
+            file-name: root.open-with-file;
+            mime-type: root.open-with-mime;
+            recommended-apps: root.open-with-recommended;
+            other-apps: root.open-with-other;
+            selected-id <=> root.open-with-selected-id;
+            set-default <=> root.open-with-set-default;
+            show-other <=> root.open-with-show-other;
+            launch(id, def) => { root.open-with-launch(id, def); keys.focus(); }
+            cancel => { root.open-with-open = false; keys.focus(); }
+        }
+
+        // ---------- Conflict Resolution Dialog ----------
+        if root.conflict.open: ConflictDialog {
+            conflict <=> root.conflict;
+            resolve(choice, all) => { root.resolve-conflict(choice, all); }
+        }
+
+        // ---------- Name / Rename Dialog (with stem-only selection on F2!) ----------
+        if root.naming: Rectangle {
+            background: Theme.scrim;
+            TouchArea { }
+            PopupSurface {
+                width: 420px;
+                height: 174px;
+                border-radius: Theme.radius-l;
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 14px;
+                    Text { text: root.name-title; color: Theme.text; font-size: Theme.font-l; font-weight: 700; }
+                    Rectangle {
+                        height: 36px;
+                        border-radius: Theme.radius-m;
+                        background: Theme.surface-2;
+                        border-width: 2px;
+                        border-color: Theme.accent;
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            rename-in := TextInput {
+                                text <=> root.name-text;
+                                font-size: 14px;
+                                color: Theme.text;
+                                vertical-alignment: center;
+                                single-line: true;
+                                accepted => { root.name-accepted(self.text); keys.focus(); }
+                                key-pressed(e) => {
+                                    if e.text == Key.Escape {
+                                        root.naming = false;
+                                        keys.focus();
+                                        return accept;
+                                    }
+                                    reject
+                                }
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        alignment: end;
+                        spacing: 8px;
+                        Button { text: @tr("Cancel"); clicked => { root.naming = false; keys.focus(); } }
+                        Button { text: @tr("OK"); kind: ButtonKind.primary; clicked => { root.name-accepted(root.name-text); keys.focus(); } }
+                    }
+                }
+            }
+            init => {
+                rename-in.focus();
+                rename-in.set-selection-offsets(0, root.name-select-end);
+            }
+        }
+
+        // ---------- Confirm Permanent Delete / Protected Linux Apps Dialog ----------
+        if root.confirming: Rectangle {
+            background: Theme.scrim;
+            TouchArea { }
+            PopupSurface {
+                width: 460px;
+                height: cfcol.preferred-height;
+                border-radius: Theme.radius-l;
+                cfcol := VerticalLayout {
+                    padding: 20px;
+                    spacing: 14px;
+                    Text { text: root.confirm-text; color: Theme.text; font-size: Theme.font-m; font-weight: 600; wrap: word-wrap; }
+                    Caption { text: root.confirm-detail; }
+                    HorizontalLayout {
+                        alignment: end;
+                        spacing: 8px;
+                        Button { text: @tr("Cancel"); clicked => { root.confirming = false; keys.focus(); } }
+                        Button { text: root.confirm-ok-label != "" ? root.confirm-ok-label : @tr("Delete"); kind: ButtonKind.danger; clicked => { root.confirmed(); keys.focus(); } }
+                    }
+                }
+            }
+        }
+    }
+}

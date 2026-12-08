@@ -1,42 +1,42 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/winos-pe",
-    "crates/winos-compat",
-    "crates/winos-sysroot",
-    "crates/winos-volumed",
-    "crates/winos-exec",
-    "crates/winos-init",
-    "crates/winos-nt",
-    "crates/winos-firewall",
-    "crates/wili-comp",
-    "crates/wili-config",
-    "crates/wili-ui",
-    "crates/wili-input",
-    "crates/wili-wallpaper",
-    "crates/wili-shell",
-    "crates/wili-settings",
-    "crates/wili-record",
-    "crates/wili-sys",
-    "crates/wili-terminal",
-    "crates/wili-install",
-    "crates/wili-firewall",
-    "crates/wili-store",
-    "crates/wili-files",
-    "crates/wili-fileops",
-    "crates/wili-monitor",
-    "crates/wili-viewer",
-    "crates/wili-text",
-    "crates/wili-calc",
-    "crates/wili-osk",
-    "crates/wili-clip",
-    "crates/wili-media",
-    "crates/wili-pdf",
-    "crates/wili-print",
-    "crates/wili-help",
-    "crates/wili-portal",
-    "crates/wili-notifyd",
-    "crates/wili-remote",
+    "crates/favor-pe",
+    "crates/favor-compat",
+    "crates/favor-sysroot",
+    "crates/favor-volumed",
+    "crates/favor-exec",
+    "crates/favor-init",
+    "crates/favor-nt",
+    "crates/favor-fwcore",
+    "crates/favor-comp",
+    "crates/favor-config",
+    "crates/favor-ui",
+    "crates/favor-input",
+    "crates/favor-wallpaper",
+    "crates/favor-shell",
+    "crates/favor-settings",
+    "crates/favor-record",
+    "crates/favor-sys",
+    "crates/favor-terminal",
+    "crates/favor-install",
+    "crates/favor-firewall",
+    "crates/favor-store",
+    "crates/favor-files",
+    "crates/favor-fileops",
+    "crates/favor-monitor",
+    "crates/favor-viewer",
+    "crates/favor-text",
+    "crates/favor-calc",
+    "crates/favor-osk",
+    "crates/favor-clip",
+    "crates/favor-media",
+    "crates/favor-pdf",
+    "crates/favor-print",
+    "crates/favor-help",
+    "crates/favor-portal",
+    "crates/favor-notifyd",
+    "crates/favor-remote",
 ]
 
 [workspace.package]
@@ -50,23 +50,23 @@ serde = { version = "1", features = ["derive"] }
 toml = "0.8"
 slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-femtovg", "accessibility"] }
 slint-build = "=1.19.1"
-wili-config = { path = "crates/wili-config" }
-wili-ui = { path = "crates/wili-ui" }
-wili-input = { path = "crates/wili-input" }
-wili-wallpaper = { path = "crates/wili-wallpaper" }
-wili-sys = { path = "crates/wili-sys" }
-wili-remote = { path = "crates/wili-remote" }
-wili-fileops = { path = "crates/wili-fileops" }
+favor-config = { path = "crates/favor-config" }
+favor-ui = { path = "crates/favor-ui" }
+favor-input = { path = "crates/favor-input" }
+favor-wallpaper = { path = "crates/favor-wallpaper" }
+favor-sys = { path = "crates/favor-sys" }
+favor-remote = { path = "crates/favor-remote" }
+favor-fileops = { path = "crates/favor-fileops" }
 libc = "0.2"
 clap = { version = "4", features = ["derive"] }
 tempfile = "3"
 iced = { version = "0.14", features = ["wgpu", "tiny-skia", "image", "svg", "canvas", "smol"] }
-winos-pe = { path = "crates/winos-pe" }
-winos-compat = { path = "crates/winos-compat" }
-winos-sysroot = { path = "crates/winos-sysroot" }
-winos-volumed = { path = "crates/winos-volumed" }
-winos-nt = { path = "crates/winos-nt" }
-winos-firewall = { path = "crates/winos-firewall", default-features = false }
+favor-pe = { path = "crates/favor-pe" }
+favor-compat = { path = "crates/favor-compat" }
+favor-sysroot = { path = "crates/favor-sysroot" }
+favor-volumed = { path = "crates/favor-volumed" }
+favor-nt = { path = "crates/favor-nt" }
+favor-fwcore = { path = "crates/favor-fwcore", default-features = false }
 
 [profile.release]
 # Smaller binaries in the image (≈30 → 20 MB per Slint app); panics still print messages.

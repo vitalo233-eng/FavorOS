@@ -1,0 +1,493 @@
+// Finder-style collapsible, resizable sidebar: Favorites (+ bookmarks), Drives (with usage bar & Eject),
+// 7 colored Finder Tags, and Trash (with item badge).
+import { Theme, Icons } from "@favor";
+import { Place, DriveInfo, TagInfo } from "types.slint";
+
+component SectionHeader inherits Text {
+    color: Theme.text-faint;
+    font-size: 11px;
+    font-weight: 700;
+    height: 22px;
+    vertical-alignment: bottom;
+}
+
+component SideRow inherits Rectangle {
+    in property <string> label;
+    in property <image> icon;
+    in property <bool> selected;
+    in property <bool> drop-highlight;
+    in property <bool> drag-active;
+    in property <int> badge;
+    in property <bool> has-dot;
+    in property <color> dot-color;
+    callback clicked();
+    callback middle-clicked();
+    callback right-clicked(length, length);
+    callback drag-hover(bool);
+    callback drag-drop();
+
+    height: 29px;
+    border-radius: Theme.radius-s;
+    background: drop-highlight ? Theme.accent-soft
+        : selected ? Theme.accent-soft : ta.has-hover ? Theme.surface-hover : transparent;
+    border-width: drop-highlight ? 1.5px : 0px;
+    border-color: Theme.accent;
+    animate background { duration: Theme.fast; }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 8px;
+        spacing: 9px;
+        if root.has-dot: VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Rectangle {
+                width: 11px;
+                height: 11px;
+                border-radius: 6px;
+                background: root.dot-color;
+                border-width: root.selected ? 2px : 0px;
+                border-color: Theme.text;
+            }
+        }
+        if !root.has-dot && root.icon.width > 0: VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Image {
+                source: root.icon;
+                width: 16px;
+                height: 16px;
+                colorize: root.selected ? Theme.accent : Theme.text-dim;
+            }
+        }
+        Text {
+            text: root.label;
+            color: root.selected ? Theme.text : Theme.text;
+            font-size: 13px;
+            font-weight: root.selected ? 600 : 400;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        if root.badge > 0: VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Rectangle {
+                min-width: 20px;
+                height: 18px;
+                border-radius: 9px;
+                background: root.selected ? Theme.accent : Theme.surface-press;
+                HorizontalLayout {
+                    padding-left: 6px;
+                    padding-right: 6px;
+                    Text {
+                        text: root.badge;
+                        font-size: 11px;
+                        font-weight: 600;
+                        color: root.selected ? Theme.text-on-accent : Theme.text-dim;
+                        vertical-alignment: center;
+                        horizontal-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        changed has-hover => {
+            if root.drag-active {
+                root.drag-hover(self.has-hover);
+            }
+        }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+                if root.drag-active {
+                    root.drag-drop();
+                } else {
+                    root.clicked();
+                }
+            }
+            if e.kind == PointerEventKind.up && e.button == PointerEventButton.middle {
+                root.middle-clicked();
+            }
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                root.right-clicked(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+}
+
+component DriveRow inherits Rectangle {
+    in property <DriveInfo> drive;
+    in property <bool> selected;
+    in property <bool> drop-highlight;
+    in property <bool> drag-active;
+    callback clicked();
+    callback middle-clicked();
+    callback right-clicked(length, length);
+    callback eject();
+    callback drag-hover(bool);
+    callback drag-drop();
+
+    height: 48px;
+    border-radius: Theme.radius-s;
+    background: drop-highlight ? Theme.accent-soft
+        : selected ? Theme.accent-soft : ta.has-hover ? Theme.surface-hover : transparent;
+    border-width: drop-highlight ? 1.5px : 0px;
+    border-color: Theme.accent;
+    animate background { duration: Theme.fast; }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        changed has-hover => {
+            if root.drag-active && root.drive.mounted {
+                root.drag-hover(self.has-hover);
+            }
+        }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+                if root.drag-active && root.drive.mounted {
+                    root.drag-drop();
+                } else {
+                    root.clicked();
+                }
+            }
+            if e.kind == PointerEventKind.up && e.button == PointerEventButton.middle {
+                root.middle-clicked();
+            }
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                root.right-clicked(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 8px;
+        spacing: 9px;
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Image {
+                source: root.drive.removable ? Icons.usb : Icons.drive;
+                width: 17px;
+                height: 17px;
+                opacity: root.drive.mounted ? 1.0 : 0.55;
+                colorize: root.selected ? Theme.accent : Theme.text-dim;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            horizontal-stretch: 1;
+            HorizontalLayout {
+                spacing: 4px;
+                Text {
+                    text: root.drive.title;
+                    color: root.drive.mounted ? Theme.text : Theme.text-dim;
+                    font-size: 13px;
+                    font-weight: root.selected ? 600 : 400;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+                if !root.drive.mounted: Text {
+                    text: @tr("Mount");
+                    color: Theme.accent;
+                    font-size: 10px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+            }
+            if root.drive.mounted: Rectangle {
+                height: 4px;
+                border-radius: 2px;
+                background: Theme.surface-press;
+                Rectangle {
+                    x: 0;
+                    width: parent.width * clamp(root.drive.usage, 0, 1);
+                    border-radius: 2px;
+                    background: root.drive.usage > 0.9 ? Theme.danger : Theme.accent;
+                }
+            }
+            Text {
+                text: root.drive.detail;
+                color: Theme.text-faint;
+                font-size: 10px;
+                overflow: elide;
+            }
+        }
+
+        if root.drive.removable && root.drive.mounted: VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Rectangle {
+                width: 24px;
+                height: 24px;
+                border-radius: 6px;
+                background: eject-ta.has-hover ? Theme.surface-press : transparent;
+                Image {
+                    source: Icons.eject;
+                    width: 13px;
+                    height: 13px;
+                    colorize: eject-ta.has-hover ? Theme.text : Theme.text-dim;
+                }
+                eject-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.eject(); }
+                }
+            }
+        }
+    }
+}
+
+export component Sidebar inherits Rectangle {
+    in property <[Place]> favorites;
+    in property <[Place]> bookmarks;
+    in property <[DriveInfo]> drives;
+    in property <[TagInfo]> tags;
+    in property <string> current-place;
+    in property <int> trash-count;
+    in property <bool> drag-bookmark-active;
+    in property <bool> drag-active;
+    in property <string> drag-hover-target;
+    in property <bool> collapsed;
+    in-out property <length> panel-width: 224px;
+
+    callback go-place(string);
+    callback open-in-new-tab(string);
+    callback bookmark-menu(string, string, length, length);
+    callback drive-clicked(string); // drive id (mounts if unmounted, navigates if mounted)
+    callback drive-menu(string, length, length);
+    callback trash-menu(length, length);
+    callback eject-drive(string);
+    callback drop-bookmark();
+    callback drag-hover-target-changed(string, string); // target_path, target_label
+    callback drag-drop-on-place(string);
+    callback width-committed(length);
+
+    private property <string> spring-path;
+    side-spring := Timer {
+        interval: 650ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            if root.drag-active && root.spring-path != "" {
+                root.go-place(root.spring-path);
+            }
+        }
+    }
+
+    width: collapsed ? 0px : panel-width;
+    clip: true;
+    background: Theme.surface;
+    animate width { duration: Theme.normal; easing: ease-out; }
+
+    if !collapsed: HorizontalLayout {
+        VerticalLayout {
+            horizontal-stretch: 1;
+            Flickable {
+                vertical-stretch: 1;
+                content-height: content.preferred-height + 12px;
+                content := VerticalLayout {
+                    width: parent.width;
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    padding-top: 6px;
+                    padding-bottom: 8px;
+                    spacing: 1px;
+                    alignment: start;
+
+                    // Favorites section
+                    SectionHeader { text: @tr("Favorites"); }
+                    for p in root.favorites: SideRow {
+                        label: p.title;
+                        icon: p.icon;
+                        selected: p.path == root.current-place;
+                        drag-active: root.drag-active && p.path != "recent://";
+                        drop-highlight: root.drag-active && root.drag-hover-target == p.path;
+                        badge: p.badge;
+                        clicked => { root.go-place(p.path); }
+                        middle-clicked => { root.open-in-new-tab(p.path); }
+                        drag-hover(h) => {
+                            if h {
+                                root.drag-hover-target-changed(p.path, p.title);
+                                root.spring-path = p.path;
+                                side-spring.restart();
+                            } else if root.spring-path == p.path {
+                                side-spring.stop();
+                                root.spring-path = "";
+                                root.drag-hover-target-changed("", "");
+                            }
+                        }
+                        drag-drop => { side-spring.stop(); root.drag-drop-on-place(p.path); }
+                    }
+
+                    // User bookmarks
+                    if root.bookmarks.length > 0: Rectangle { height: 4px; }
+                    for b in root.bookmarks: SideRow {
+                        label: b.title;
+                        icon: Icons.bookmark;
+                        selected: b.path == root.current-place;
+                        drag-active: root.drag-active;
+                        drop-highlight: root.drag-active && root.drag-hover-target == b.path;
+                        clicked => { root.go-place(b.path); }
+                        middle-clicked => { root.open-in-new-tab(b.path); }
+                        right-clicked(x, y) => { root.bookmark-menu(b.path, b.title, x, y); }
+                        drag-hover(h) => {
+                            if h {
+                                root.drag-hover-target-changed(b.path, b.title);
+                                root.spring-path = b.path;
+                                side-spring.restart();
+                            } else if root.spring-path == b.path {
+                                side-spring.stop();
+                                root.spring-path = "";
+                                root.drag-hover-target-changed("", "");
+                            }
+                        }
+                        drag-drop => { side-spring.stop(); root.drag-drop-on-place(b.path); }
+                    }
+
+                    if root.drag-bookmark-active: Rectangle {
+                        height: 30px;
+                        border-radius: Theme.radius-s;
+                        background: bm-drop-ta.has-hover ? Theme.accent.transparentize(0.75) : Theme.accent-soft;
+                        border-width: 1.5px;
+                        border-color: Theme.accent;
+                        Text {
+                            text: @tr("Drop here to bookmark");
+                            color: Theme.accent;
+                            font-size: 12px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        bm-drop-ta := TouchArea {
+                            pointer-event(e) => {
+                                if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+                                    root.drop-bookmark();
+                                }
+                            }
+                        }
+                    }
+
+                    // Drives section
+                    Rectangle { height: 4px; }
+                    SectionHeader { text: @tr("Drives"); }
+                    for d in root.drives: DriveRow {
+                        drive: d;
+                        selected: d.mounted && d.path == root.current-place;
+                        drag-active: root.drag-active && d.mounted;
+                        drop-highlight: root.drag-active && d.mounted && root.drag-hover-target == d.path;
+                        clicked => { root.drive-clicked(d.id); }
+                        middle-clicked => { if d.mounted { root.open-in-new-tab(d.path); } }
+                        right-clicked(x, y) => { root.drive-menu(d.id, x, y); }
+                        eject => { root.eject-drive(d.id); }
+                        drag-hover(h) => {
+                            if h {
+                                root.drag-hover-target-changed(d.path, d.title);
+                                root.spring-path = d.path;
+                                side-spring.restart();
+                            } else if root.spring-path == d.path {
+                                side-spring.stop();
+                                root.spring-path = "";
+                                root.drag-hover-target-changed("", "");
+                            }
+                        }
+                        drag-drop => { side-spring.stop(); root.drag-drop-on-place(d.path); }
+                    }
+
+                    // Finder Tags section (7 colors)
+                    Rectangle { height: 4px; }
+                    SectionHeader { text: @tr("Tags"); }
+                    for t in root.tags: SideRow {
+                        label: t.label;
+                        has-dot: true;
+                        dot-color: t.dot-color;
+                        selected: t.active;
+                        drag-active: root.drag-active;
+                        drop-highlight: root.drag-active && root.drag-hover-target == ("tag://" + t.id);
+                        badge: t.count;
+                        clicked => { root.go-place("tag://" + t.id); }
+                        middle-clicked => { root.open-in-new-tab("tag://" + t.id); }
+                        drag-hover(h) => {
+                            if h {
+                                root.drag-hover-target-changed("tag://" + t.id, t.label);
+                            } else if root.drag-hover-target == ("tag://" + t.id) {
+                                root.drag-hover-target-changed("", "");
+                            }
+                        }
+                        drag-drop => { root.drag-drop-on-place("tag://" + t.id); }
+                    }
+                }
+            }
+
+            // Pinned Trash footer (always visible with item count badge)
+            Rectangle {
+                height: 44px;
+                background: Theme.surface;
+                Rectangle { y: 0; height: 1px; background: Theme.border; }
+                VerticalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    alignment: center;
+                    SideRow {
+                        label: @tr("Trash");
+                        icon: Icons.trash;
+                        selected: root.current-place == "trash://";
+                        drag-active: root.drag-active;
+                        drop-highlight: root.drag-active && root.drag-hover-target == "trash://";
+                        badge: root.trash-count;
+                        clicked => { root.go-place("trash://"); }
+                        middle-clicked => { root.open-in-new-tab("trash://"); }
+                        right-clicked(x, y) => { root.trash-menu(x, y); }
+                        drag-hover(h) => {
+                            if h {
+                                root.drag-hover-target-changed("trash://", @tr("Trash"));
+                            } else if root.drag-hover-target == "trash://" {
+                                root.drag-hover-target-changed("", "");
+                            }
+                        }
+                        drag-drop => { root.drag-drop-on-place("trash://"); }
+                    }
+                }
+            }
+        }
+
+        // Right divider + draggable splitter handle
+        Rectangle {
+            width: 5px;
+            background: transparent;
+            Rectangle {
+                x: 4px;
+                width: 1px;
+                background: split-ta.pressed || split-ta.has-hover ? Theme.accent : Theme.border;
+            }
+            split-ta := TouchArea {
+                mouse-cursor: col-resize;
+                private property <length> drag-start-x;
+                private property <length> drag-start-w;
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                        self.drag-start-x = self.absolute-position.x + self.mouse-x;
+                        self.drag-start-w = root.panel-width;
+                    }
+                    if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+                        root.width-committed(root.panel-width);
+                    }
+                }
+                moved => {
+                    if self.pressed {
+                        root.panel-width = clamp(
+                            self.drag-start-w + (self.absolute-position.x + self.mouse-x - self.drag-start-x),
+                            170px,
+                            360px
+                        );
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,60 @@
+// Standalone file chooser window (used by the FavorOS desktop portal).
+import { Theme, Icons, FilePicker, PickerPlace, PickerEntry } from "@favor";
+export { Theme, Icons }
+
+export component PickerWindow inherits Window {
+    title: root.heading;
+    preferred-width: 900px;
+    preferred-height: 620px;
+    background: Theme.window-bg;
+    default-font-size: Theme.font-m;
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent-color <=> Theme.accent;
+    in property <string> heading;
+    in property <string> ok-label;
+    in property <bool> save-mode;
+    in-out property <string> file-name;
+    in property <[PickerPlace]> places;
+    in property <[PickerEntry]> entries;
+    in property <string> current;
+    in property <string> location;
+    in property <bool> can-up;
+    in-out property <int> selected: -1;
+    callback go(string);
+    callback up();
+    callback open-entry(int);
+    callback accept();
+    callback cancel();
+    out property <string> t-open: @tr("Open");
+    out property <string> t-save: @tr("Save");
+    out property <string> t-select-folder: @tr("Select folder");
+    out property <string> t-home: @tr("Home");
+    out property <string> t-desktop: @tr("Desktop");
+    out property <string> t-documents: @tr("Documents");
+    out property <string> t-downloads: @tr("Downloads");
+    out property <string> t-pictures: @tr("Pictures");
+    out property <string> t-music: @tr("Music");
+    out property <string> t-videos: @tr("Videos");
+    FilePicker {
+        width: parent.width;
+        height: parent.height;
+        background: transparent;
+        title: root.heading;
+        ok-text: root.ok-label;
+        cancel-text: @tr("Cancel");
+        name-label: @tr("Name");
+        save-mode: root.save-mode;
+        file-name <=> root.file-name;
+        places: root.places;
+        entries: root.entries;
+        current: root.current;
+        location: root.location;
+        can-up: root.can-up;
+        selected <=> root.selected;
+        go(p) => { root.go(p); }
+        up => { root.up(); }
+        open-entry(i) => { root.open-entry(i); }
+        accept => { root.accept(); }
+        cancel => { root.cancel(); }
+    }
+}

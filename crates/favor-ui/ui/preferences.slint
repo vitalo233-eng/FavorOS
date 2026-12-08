@@ -1,0 +1,636 @@
+// GNOME Settings / libadwaita-inspired preference rows and groups in FavorOS style:
+// PreferencesGroup (title, description, rounded list card with thin dividers),
+// Row, SwitchRow, SliderRow, and ComboRow (scrollable keyboard-accessible popup).
+
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Button, ButtonKind, Toggle, Slider, Spinner } from "controls.slint";
+
+export component PreferencesGroup inherits VerticalLayout {
+    in property <string> title;
+    in property <string> description;
+    in property <string> action-text;
+    in property <bool> action-enabled: true;
+    in property <bool> busy: false;
+    callback action-clicked();
+
+    spacing: 8px;
+
+    if root.title != "" || root.description != "" || root.action-text != "" || root.busy: HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 4px;
+        spacing: 10px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            if root.title != "": Text {
+                text: root.title;
+                font-size: Theme.font-m + 1px;
+                font-weight: 650;
+                color: Theme.text;
+            }
+            if root.description != "": Text {
+                text: root.description;
+                font-size: Theme.font-s;
+                color: Theme.text-dim;
+                wrap: word-wrap;
+            }
+        }
+        if root.busy: VerticalLayout {
+            alignment: center;
+            Spinner { }
+        }
+        if root.action-text != "": VerticalLayout {
+            alignment: center;
+            Button {
+                text: root.action-text;
+                kind: ButtonKind.flat;
+                enabled: root.action-enabled && !root.busy;
+                clicked => { root.action-clicked(); }
+            }
+        }
+    }
+
+    Rectangle {
+        border-radius: Theme.radius-l;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 14px;
+        drop-shadow-offset-y: 3px;
+        drop-shadow-color: Theme.dark ? #00000038 : #0F172A0F;
+        clip: true;
+
+        VerticalLayout {
+            spacing: 0px;
+            alignment: start;
+            @children
+        }
+    }
+}
+
+// Action / value row inside a PreferencesGroup.
+export component Row inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <string> value;
+    in property <image> icon;
+    in property <bool> clickable: false;
+    in property <bool> enabled: true;
+    in property <bool> divider: true;
+    in property <bool> show-chevron: false;
+    callback clicked();
+
+    min-height: subtitle != "" ? 60px : 50px;
+    opacity: enabled ? 1.0 : 0.48;
+    background: clickable && enabled
+        ? (ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : transparent)
+        : transparent;
+    animate background { duration: Theme.fast; }
+
+    ta := TouchArea {
+        enabled: root.clickable && root.enabled;
+        mouse-cursor: root.clickable && root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 14px;
+
+        if icon.width > 0: VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Rectangle {
+                width: 34px;
+                height: 34px;
+                border-radius: 10px;
+                background: Theme.accent-soft;
+                Image {
+                    source: root.icon;
+                    width: 18px;
+                    height: 18px;
+                    colorize: Theme.accent;
+                }
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text {
+                text: root.title;
+                font-size: Theme.font-m;
+                font-weight: 500;
+                color: Theme.text;
+                overflow: elide;
+            }
+            if root.subtitle != "": Text {
+                text: root.subtitle;
+                font-size: Theme.font-s;
+                color: Theme.text-dim;
+                wrap: word-wrap;
+            }
+        }
+
+        if root.value != "": Text {
+            text: root.value;
+            font-size: Theme.font-m;
+            color: Theme.text-dim;
+            vertical-alignment: center;
+            horizontal-alignment: right;
+            overflow: elide;
+            max-width: 440px;
+        }
+
+        HorizontalLayout {
+            horizontal-stretch: 0;
+            spacing: 8px;
+            alignment: center;
+            @children
+        }
+
+        if root.show-chevron: VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Image {
+                source: Icons.chevron-right;
+                width: 16px;
+                height: 16px;
+                colorize: Theme.text-faint;
+            }
+        }
+    }
+
+    if root.divider: Rectangle {
+        x: 16px;
+        y: parent.height - 1px;
+        width: max(0px, parent.width - 32px);
+        height: 1px;
+        background: Theme.border;
+    }
+}
+
+// Switch row (AdwSwitchRow): clicking the row or the switch toggles the value.
+export component SwitchRow inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <image> icon;
+    in-out property <bool> checked;
+    in property <bool> enabled: true;
+    in property <bool> divider: true;
+    callback toggled(bool);
+
+    min-height: subtitle != "" ? 60px : 50px;
+    opacity: enabled ? 1.0 : 0.48;
+    background: enabled
+        ? (ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : transparent)
+        : transparent;
+    animate background { duration: Theme.fast; }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 14px;
+
+        if icon.width > 0: VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Rectangle {
+                width: 34px;
+                height: 34px;
+                border-radius: 10px;
+                background: Theme.accent-soft;
+                Image {
+                    source: root.icon;
+                    width: 18px;
+                    height: 18px;
+                    colorize: Theme.accent;
+                }
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text {
+                text: root.title;
+                font-size: Theme.font-m;
+                font-weight: 500;
+                color: Theme.text;
+                overflow: elide;
+            }
+            if root.subtitle != "": Text {
+                text: root.subtitle;
+                font-size: Theme.font-s;
+                color: Theme.text-dim;
+                wrap: word-wrap;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Toggle {
+                checked <=> root.checked;
+                enabled: root.enabled;
+                toggled(v) => { root.toggled(v); }
+            }
+        }
+    }
+
+    if root.divider: Rectangle {
+        x: 16px;
+        y: parent.height - 1px;
+        width: max(0px, parent.width - 32px);
+        height: 1px;
+        background: Theme.border;
+    }
+}
+
+// Slider row for volume, brightness, pointer speed, balance, etc.
+export component SliderRow inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <string> value-label;
+    in property <image> icon;
+    in-out property <float> value: 50;
+    in property <float> minimum: 0;
+    in property <float> maximum: 100;
+    in property <bool> enabled: true;
+    in property <bool> divider: true;
+    in property <length> slider-width: 210px;
+    callback changed(float);
+
+    min-height: subtitle != "" ? 62px : 52px;
+    opacity: enabled ? 1.0 : 0.48;
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 14px;
+
+        if icon.width > 0: VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Rectangle {
+                width: 34px;
+                height: 34px;
+                border-radius: 10px;
+                background: Theme.accent-soft;
+                Image {
+                    source: root.icon;
+                    width: 18px;
+                    height: 18px;
+                    colorize: Theme.accent;
+                }
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text {
+                text: root.title;
+                font-size: Theme.font-m;
+                font-weight: 500;
+                color: Theme.text;
+                overflow: elide;
+            }
+            if root.subtitle != "": Text {
+                text: root.subtitle;
+                font-size: Theme.font-s;
+                color: Theme.text-dim;
+                wrap: word-wrap;
+            }
+        }
+
+        HorizontalLayout {
+            horizontal-stretch: 0;
+            spacing: 10px;
+            alignment: center;
+            @children
+            VerticalLayout {
+                alignment: center;
+                Slider {
+                    width: root.slider-width;
+                    minimum: root.minimum;
+                    maximum: root.maximum;
+                    value <=> root.value;
+                    changed(v) => { if root.enabled { root.changed(v); } }
+                }
+            }
+            if root.value-label != "": Text {
+                text: root.value-label;
+                font-size: Theme.font-s + 1px;
+                color: Theme.text-dim;
+                vertical-alignment: center;
+                horizontal-alignment: right;
+                min-width: 52px;
+            }
+        }
+    }
+
+    if root.divider: Rectangle {
+        x: 16px;
+        y: parent.height - 1px;
+        width: max(0px, parent.width - 32px);
+        height: 1px;
+        background: Theme.border;
+    }
+}
+
+// Dropdown row (AdwComboRow): displays the selected item on the right and opens a
+// scrollable, keyboard-accessible popup menu with a checkmark on the active item.
+export component ComboRow inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <image> icon;
+    in property <[string]> items;
+    in-out property <int> current: 0;
+    in property <string> placeholder: "—";
+    in property <bool> enabled: true;
+    in property <bool> divider: true;
+    in property <length> popup-width: 300px;
+    callback selected(int);
+
+    property <int> highlighted: 0;
+    property <length> item-h: 38px;
+    property <int> visible-rows: min(7, max(1, items.length));
+    property <length> popup-scroll-y: 0px;
+    property <string> current-label: (current >= 0 && current < items.length) ? items[current] : placeholder;
+
+    public function open-popup() {
+        if !root.enabled || root.items.length == 0 {
+            return;
+        }
+        root.highlighted = clamp(root.current, 0, root.items.length - 1);
+        root.scroll-to-item(root.highlighted);
+        popup.show();
+    }
+
+    function commit(idx: int) {
+        if idx >= 0 && idx < root.items.length {
+            root.current = idx;
+            root.selected(idx);
+        }
+        popup.close();
+    }
+
+    function scroll-to-item(idx: int) {
+        let top = idx * root.item-h;
+        let bottom = top + root.item-h;
+        let view-h = root.visible-rows * root.item-h;
+        if -root.popup-scroll-y > top {
+            root.popup-scroll-y = -top;
+        } else if -root.popup-scroll-y + view-h < bottom {
+            root.popup-scroll-y = -(bottom - view-h);
+        }
+    }
+
+    min-height: subtitle != "" ? 60px : 52px;
+    opacity: enabled ? 1.0 : 0.48;
+    background: enabled && items.length > 0
+        ? (ta.pressed ? Theme.surface-press : (ta.has-hover || row-fs.has-focus) ? Theme.surface-hover : transparent)
+        : transparent;
+    animate background { duration: Theme.fast; }
+    forward-focus: row-fs;
+
+    row-fs := FocusScope {
+        enabled: root.enabled && root.items.length > 0;
+        key-pressed(ev) => {
+            if ev.text == Key.Return || ev.text == " " || ev.text == Key.DownArrow {
+                root.open-popup();
+                return accept;
+            }
+            reject
+        }
+
+        ta := TouchArea {
+            enabled: root.enabled && root.items.length > 0;
+            mouse-cursor: root.enabled && root.items.length > 0 ? pointer : default;
+            clicked => {
+                row-fs.focus();
+                root.open-popup();
+            }
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 14px;
+
+        if icon.width > 0: VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Rectangle {
+                width: 34px;
+                height: 34px;
+                border-radius: 10px;
+                background: Theme.accent-soft;
+                Image {
+                    source: root.icon;
+                    width: 18px;
+                    height: 18px;
+                    colorize: Theme.accent;
+                }
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text {
+                text: root.title;
+                font-size: Theme.font-m;
+                font-weight: 500;
+                color: Theme.text;
+                overflow: elide;
+            }
+            if root.subtitle != "": Text {
+                text: root.subtitle;
+                font-size: Theme.font-s;
+                color: Theme.text-dim;
+                wrap: word-wrap;
+            }
+        }
+
+        // Right-aligned selected value pill + chevron.
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Rectangle {
+                height: 32px;
+                border-radius: Theme.radius-s;
+                background: ta.has-hover ? Theme.surface-2 : transparent;
+                border-width: 1px;
+                border-color: ta.has-hover ? Theme.border : transparent;
+                animate background { duration: Theme.fast; }
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 8px;
+                    spacing: 6px;
+                    Text {
+                        text: root.current-label;
+                        font-size: Theme.font-m;
+                        color: Theme.text-dim;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        max-width: 260px;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Image {
+                            source: Icons.chevron-down;
+                            width: 15px;
+                            height: 15px;
+                            colorize: Theme.text-dim;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.divider: Rectangle {
+        x: 16px;
+        y: parent.height - 1px;
+        width: max(0px, parent.width - 32px);
+        height: 1px;
+        background: Theme.border;
+    }
+
+    popup := PopupWindow {
+        property <length> pw: clamp(root.popup-width, 220px, max(220px, root.width - 24px));
+        x: max(12px, root.width - self.pw - 12px);
+        y: root.height + 4px;
+        width: self.pw;
+        height: root.visible-rows * root.item-h + 12px;
+        close-policy: close-on-click-outside;
+        forward-focus: pop-fs;
+
+        pop-fs := FocusScope {
+            key-pressed(ev) => {
+                if ev.text == Key.Escape {
+                    popup.close();
+                    return accept;
+                }
+                if ev.text == Key.UpArrow {
+                    root.highlighted = max(0, root.highlighted - 1);
+                    root.scroll-to-item(root.highlighted);
+                    return accept;
+                }
+                if ev.text == Key.DownArrow {
+                    root.highlighted = min(root.items.length - 1, root.highlighted + 1);
+                    root.scroll-to-item(root.highlighted);
+                    return accept;
+                }
+                if ev.text == Key.Home {
+                    root.highlighted = 0;
+                    root.scroll-to-item(0);
+                    return accept;
+                }
+                if ev.text == Key.End {
+                    root.highlighted = max(0, root.items.length - 1);
+                    root.scroll-to-item(root.highlighted);
+                    return accept;
+                }
+                if ev.text == Key.Return || ev.text == " " {
+                    root.commit(root.highlighted);
+                    return accept;
+                }
+                reject
+            }
+
+            Rectangle {
+                width: 100%;
+                height: 100%;
+                border-radius: Theme.radius-m;
+                background: Theme.dark ? #141F38 : #FFFFFF;
+                border-width: 1px;
+                border-color: Theme.border-strong;
+                drop-shadow-blur: 24px;
+                drop-shadow-offset-y: 8px;
+                drop-shadow-color: Theme.dark ? #00000075 : #0F172A28;
+                clip: true;
+
+                list-flick := Flickable {
+                    x: 6px;
+                    y: 6px;
+                    width: parent.width - 12px;
+                    height: parent.height - 12px;
+                    content-height: root.items.length * root.item-h;
+                    content-y <=> root.popup-scroll-y;
+
+                    for item[i] in root.items: Rectangle {
+                        x: 0px;
+                        y: i * root.item-h;
+                        width: parent.width;
+                        height: root.item-h;
+                        border-radius: Theme.radius-s;
+                        background: ita.pressed
+                            ? Theme.surface-press
+                            : (ita.has-hover || i == root.highlighted)
+                                ? Theme.surface-hover
+                                : (i == root.current ? Theme.accent-soft : transparent);
+                        animate background { duration: Theme.fast; }
+
+                        ita := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.commit(i); }
+                        }
+
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            spacing: 8px;
+                            Text {
+                                text: item;
+                                font-size: Theme.font-m;
+                                font-weight: i == root.current ? 600 : 400;
+                                color: i == root.current ? Theme.accent : Theme.text;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                            }
+                            if i == root.current: VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 0;
+                                Image {
+                                    source: Icons.check;
+                                    width: 16px;
+                                    height: 16px;
+                                    colorize: Theme.accent;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

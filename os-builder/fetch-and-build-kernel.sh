@@ -8,7 +8,7 @@ KERNEL_MAJOR="${KERNEL_VERSION%%.*}"
 TARBALL="linux-${KERNEL_VERSION}.tar.xz"
 URL="https://cdn.kernel.org/pub/linux/kernel/v${KERNEL_MAJOR}.x/${TARBALL}"
 SRC_DIR="${BUILD_DIR}/linux-${KERNEL_VERSION}"
-OUT_KERNEL="${BUILD_DIR}/vmlinuz-winos"
+OUT_KERNEL="${BUILD_DIR}/vmlinuz-favoros"
 
 mkdir -p "${BUILD_DIR}"
 
@@ -22,24 +22,24 @@ if [[ ! -d "${SRC_DIR}" ]]; then
     tar -xf "${BUILD_DIR}/${TARBALL}" -C "${BUILD_DIR}"
 fi
 
-echo "[3/4] Configuring and compiling WiLi OS kernel ${KERNEL_VERSION} (NTSYNC + casefold + DRM/KMS + VirtIO + 1000Hz)..."
+echo "[3/4] Configuring and compiling FavorOS kernel ${KERNEL_VERSION} (NTSYNC + casefold + DRM/KMS + VirtIO + 1000Hz)..."
 cd "${SRC_DIR}"
 if [[ ! -f .config ]]; then
     make x86_64_defconfig
 fi
-scripts/kconfig/merge_config.sh -m .config "${ROOT_DIR}/os-builder/config/winos-kernel.fragment"
+scripts/kconfig/merge_config.sh -m .config "${ROOT_DIR}/os-builder/config/favor-kernel.fragment"
 scripts/config --disable WERROR
 make olddefconfig
 make -j"$(nproc)" KCFLAGS="-Wno-unterminated-string-initialization" bzImage modules
 
 cp arch/x86/boot/bzImage "${OUT_KERNEL}"
 
-echo "[4/4] Building WiLi OS native kernel modules (binfmt_pe.ko + winos_nt.ko) against WiLi OS kernel..."
+echo "[4/4] Building FavorOS native kernel modules (binfmt_pe.ko + favor_nt.ko) against FavorOS kernel..."
 mkdir -p "${BUILD_DIR}/modules"
 make -C "${ROOT_DIR}/kernel/binfmt_pe" KDIR="${SRC_DIR}" clean all
 cp "${ROOT_DIR}/kernel/binfmt_pe/binfmt_pe.ko" "${BUILD_DIR}/modules/"
-make -C "${ROOT_DIR}/kernel/winos_nt" KDIR="${SRC_DIR}" clean all
-cp "${ROOT_DIR}/kernel/winos_nt/winos_nt.ko" "${BUILD_DIR}/modules/"
+make -C "${ROOT_DIR}/kernel/favor_nt" KDIR="${SRC_DIR}" clean all
+cp "${ROOT_DIR}/kernel/favor_nt/favor_nt.ko" "${BUILD_DIR}/modules/"
 
 echo "[5/5] Installing stripped kernel modules + NVIDIA 620-open + depmod..."
 MOD_STAGE="${BUILD_DIR}/kernel-modules"
@@ -66,5 +66,5 @@ if [[ -n "${NV_SRC_DIR}" && -d "${NV_SRC_DIR}" ]]; then
 fi
 depmod -b "${MOD_STAGE}" "${KERNEL_VERSION}"
 
-echo "Built standalone WiLi OS kernel + native modules + NVIDIA open:"
+echo "Built standalone FavorOS kernel + native modules + NVIDIA open:"
 ls -lh "${OUT_KERNEL}" "${BUILD_DIR}/modules/"*.ko "${MOD_STAGE}/lib/modules/${KERNEL_VERSION}/extra/nvidia/"*.ko 2>/dev/null || true

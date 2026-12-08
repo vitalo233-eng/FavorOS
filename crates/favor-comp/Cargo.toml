@@ -1,0 +1,59 @@
+[package]
+name = "favor-comp"
+version.workspace = true
+edition = "2021"
+license = "MIT"
+description = "FavorOS Wayland compositor with the built-in desktop shell (based on Smithay's anvil)"
+
+[[bin]]
+name = "favor-comp"
+path = "src/main.rs"
+
+[[bin]]
+name = "favor-ctl"
+path = "src/bin/favor-ctl.rs"
+
+[dependencies]
+libc.workspace = true
+bitflags = "2.2.1"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp"] }
+tracing = { version = "0.1.37", features = ["max_level_trace", "release_max_level_info"] }
+tracing-subscriber = { version = "0.3.16", features = ["env-filter"] }
+thiserror = "1"
+xcursor = "0.3.3"
+xkbcommon = "0.8.0"
+profiling = "1.0"
+favor-config.workspace = true
+favor-fileops.workspace = true
+favor-sysroot.workspace = true
+favor-input.workspace = true
+favor-wallpaper.workspace = true
+favor-sys.workspace = true
+favor-remote.workspace = true
+favor-record = { path = "../favor-record" }
+favor-shell = { path = "../favor-shell" }
+smithay-drm-extras = { git = "https://github.com/Smithay/smithay", tag = "v0.7.0", default-features = false }
+
+[dependencies.smithay]
+git = "https://github.com/Smithay/smithay"
+tag = "v0.7.0"
+default-features = false
+features = [
+  "desktop",
+  "wayland_frontend",
+  "use_system_lib",
+  "backend_egl",
+  "backend_winit",
+  "backend_drm",
+  "backend_gbm",
+  "backend_libinput",
+  "backend_udev",
+  "backend_session_libseat",
+  "renderer_gl",
+  "renderer_pixman",
+  "renderer_multi",
+]
+
+
+[dev-dependencies]
+tempfile.workspace = true

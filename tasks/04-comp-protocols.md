@@ -1,4 +1,4 @@
-# 04 — Протоколы Wayland в wili-comp
+# 04 — Протоколы Wayland в favor-comp
 
 План: `docs/SHELL2-PLAN.md`, этап A. Правила: `tasks/README.md`. Опирается на 01–03.
 
@@ -8,7 +8,7 @@
 перетаскивание, аппаратное видео, захват экрана, блокировка, активация окон.
 
 ## Можно менять
-`crates/wili-comp/` (новые модули — `src/protocols/*.rs` по одному на группу).
+`crates/favor-comp/` (новые модули — `src/protocols/*.rs` по одному на группу).
 Справка: `../ref/smithay/anvil/` и `../ref/smithay/src/wayland/` (есть `delegate_*!` для всего ниже).
 
 ## Что сделать
@@ -66,7 +66,7 @@
 ## Отчёт исполнителя
 
 ### Что сделано
-- Создана модульная структура `crates/wili-comp/src/protocols/` (и `crates/wili-comp/src/lib.rs` для интеграционных тестов без изменения зависимостей в `Cargo.toml`):
+- Создана модульная структура `crates/favor-comp/src/protocols/` (и `crates/favor-comp/src/lib.rs` для интеграционных тестов без изменения зависимостей в `Cargo.toml`):
   1. **wlr-layer-shell** (`src/protocols/layer_shell.rs`): слои `Background`/`Bottom`/`Top`/`Overlay`, якоря, отступы, `exclusive_zone` через общую чистую функцию `compute_work_area` / `output_work_area` (переиспользуется в `wm::output_work_area` и `shell::fixup_positions`, с автоматическим переразмещением максимизированных/пристыкованных окон при изменении рабочей области), `keyboard_interactivity` (`None`/`OnDemand`/`Exclusive`), обработка popup-окон layer-поверхностей (`new_popup` + рендер в `render.rs`), фильтрация через `security-context`.
   2. **linux-dmabuf v4 + wl_drm**: проверено и сохранено — в GLES-режиме `udev.rs`/`winit.rs` объявляют `zwp_linux_dmabuf_v1` v4 с feedback (main device = render node, tranche для scanout) и привязывают `wl_drm` через `bind_wl_display`; в Pixman-режиме dmabuf и `wl_drm` не объявляются.
   3. **viewporter, fractional-scale-v1, single-pixel-buffer, presentation-time, content-type** (`src/protocols/xdg_extras.rs`): добавлен `wp_content_type_manager_v1` (`ContentTypeHint`: None/Photo/Video/Game сохраняется в `WmWindow.content_type` на commit); остальные 4 протокола проверены и активны.
@@ -83,7 +83,7 @@
      - `ext-foreign-toplevel-list-v1` и `zwlr_foreign_toplevel_manager_v1` (v3): синхронизируются с жизненным циклом окон (`title`, `app_id`, `state`, `output_enter`/`output_leave`, `parent`, `closed`), обрабатывают запросы активации, закрытия, максимизации, минимизации и fullscreen; скрыты от песочницы.
   10. **cursor-shape-v1, tablet v2, text-input-v3, input-method-v2** (`src/protocols/cursor_shape.rs`, `src/cursor.rs`): подключён `wp_cursor_shape_manager_v1`, загрузка темы курсоров в `src/cursor.rs` переведена на `Adwaita` по умолчанию (с fallback на `default` и процедурные курсоры), расширены алиасы форм курсора и ограничён размер кеша `MemoryRenderBuffer` (64 записи); `tablet v2`, `text-input-v3`, `input-method-v2` подключены (`input-method-v2` и `virtual-keyboard-v1` дополнительно скрыты от песочницы).
   11. **security-context-v1** (`src/protocols/security.rs`): централизованная таблица политики `ProtocolGlobal::SANDBOX_POLICY_TABLE` и фильтр `can_view` для всех привилегированных протоколов (`wlr-data-control`, `wlr-screencopy`, `ext-image-copy-capture`, `ext-image-capture-source` output/toplevel, `wlr-foreign-toplevel-management`, `ext-foreign-toplevel-list`, `ext-session-lock`, `wlr-layer-shell`, `wp-security-context`, `input-method-v2`, `virtual-keyboard-v1`).
-- Добавлены модульные тесты (`protocols::security::tests::*`, `protocols::layer_shell::tests::*`) и headless-интеграционные тесты в `crates/wili-comp/tests/protocols_integration.rs` (проверка полного списка глобалов для обычного клиента, сокрытия привилегированных глобалов для Flatpak-клиента с `wp_security_context`, и сохранности блокировки `ext-session-lock-v1` при падении клиента).
+- Добавлены модульные тесты (`protocols::security::tests::*`, `protocols::layer_shell::tests::*`) и headless-интеграционные тесты в `crates/favor-comp/tests/protocols_integration.rs` (проверка полного списка глобалов для обычного клиента, сокрытия привилегированных глобалов для Flatpak-клиента с `wp_security_context`, и сохранности блокировки `ext-session-lock-v1` при падении клиента).
 
 ### Что не сделано
 - Проверка в QEMU (virtio-vga-gl) с живыми клиентами (`wl-copy`/`wl-paste`, `grim`, `mpv`, `wayland-info` и т.д.) и замер RSS — выполняется на этапе приёмки в QEMU.
@@ -91,10 +91,10 @@
 - `ext_image_copy_capture_cursor_session_v1`: отвечает корректным `leave`/`stopped` (отдельный поток захвата только спрайта курсора не реализуется; курсор композитится в основной кадр через `Options::PaintCursors`).
 
 ### Команды проверки
-- `cargo check --offline -p wili-comp` — успешно, 0 предупреждений в `wili-comp`.
-- `cargo clippy --offline -p wili-comp --all-targets` — успешно, 0 предупреждений в `wili-comp`.
-- `cargo test --offline -p wili-comp` — успешно: 44 unit-теста (`lib`), 3 unit-теста (`wili-ctl`), 2 headless-интеграционных теста (`tests/protocols_integration.rs`), всего 49 passed / 0 failed.
-- `cargo build --offline -p wili-comp` — успешно, 0 предупреждений в `wili-comp`.
+- `cargo check --offline -p favor-comp` — успешно, 0 предупреждений в `favor-comp`.
+- `cargo clippy --offline -p favor-comp --all-targets` — успешно, 0 предупреждений в `favor-comp`.
+- `cargo test --offline -p favor-comp` — успешно: 44 unit-теста (`lib`), 3 unit-теста (`favor-ctl`), 2 headless-интеграционных теста (`tests/protocols_integration.rs`), всего 49 passed / 0 failed.
+- `cargo build --offline -p favor-comp` — успешно, 0 предупреждений в `favor-comp`.
 
 ### Вопросы
 Нет. Новые зависимости в `Cargo.toml` не потребовались.

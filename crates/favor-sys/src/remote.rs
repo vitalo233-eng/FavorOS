@@ -1,0 +1,894 @@
+//! Remote Access Controller («Удалённое управление») for FavorOS.
+//!
+//! Manages three native remote-access servers plus automatic `nftables` firewall rules
+//! and launching the standalone «Брандмауэр FavorOS» GUI application:
+//! 1. **SSH (`dropbear`)** — lightweight zero-systemd OpenSSH-compatible server on TCP 22 (configurable),
+//!    supporting `/etc/shadow` password authentication and persistent Ed25519/RSA keys + `authorized_keys`.
+//! 2. **RDP (`xrdp` + `libvnc.so` -> `favor-comp` `127.0.0.1:5901`)** — full Microsoft Remote Desktop
+//!    Protocol (TLS 1.2/1.3, Fast-Path, Windows `mstsc.exe` / Remmina / FreeRDP) bridged directly to the
+//!    live FavorOS Wayland/DRM desktop without X11!
+//! 3. **VNC (native RFB 3.8 in `favor-comp` (crate favor-remote))** — pure-Rust live framebuffer streaming on TCP 5900
+//!    with RFC 6143 DES authentication and optional view-only mode.
+
+use std::fs::{self, OpenOptions};
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use favor_fwcore::{
+    apply_firewall_config, list_listening_ports, sync_remote_service_firewall, FirewallConfig,
+    RuleProtocol,
+};
+
+pub const SSH_PID_FILE: &str = "/run/favor-ssh.pid";
+pub const RDP_PID_FILE: &str = "/run/favor-rdp.pid";
+pub const RDP_INI_FILE: &str = "/run/favor-xrdp.ini";
+pub const RDP_LOG_FILE: &str = "/run/favor-xrdp.log";
+pub const RDP_BRIDGE_PORT: u16 = 5901;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoteAccessConfig {
+    pub ssh_enabled: bool,
+    pub ssh_port: u16,
+    pub ssh_allow_password: bool,
+    pub rdp_enabled: bool,
+    pub rdp_port: u16,
+    pub rdp_require_tls: bool,
+    pub rdp_password: String,
+    pub vnc_enabled: bool,
+    pub vnc_port: u16,
+    pub vnc_password: String,
+    pub vnc_view_only: bool,
+    pub auto_open_firewall: bool,
+}
+
+impl Default for RemoteAccessConfig {
+    fn default() -> Self {
+        Self {
+            ssh_enabled: false,
+            ssh_port: 22,
+            ssh_allow_password: true,
+            rdp_enabled: false,
+            rdp_port: 3389,
+            rdp_require_tls: true,
+            rdp_password: String::new(),
+            vnc_enabled: false,
+            vnc_port: 5900,
+            vnc_password: String::new(),
+            vnc_view_only: false,
+            auto_open_firewall: true,
+        }
+    }
+}
+
+impl RemoteAccessConfig {
+    pub fn config_path(favor_root: &Path) -> PathBuf {
+        favor_root.join("system").join("favor-remote.toml")
+    }
+
+    pub fn load(favor_root: &Path) -> Self {
+        let mut cfg = Self::default();
+        let Ok(raw) = fs::read_to_string(Self::config_path(favor_root)) else {
+            return cfg;
+        };
+        for line in raw.lines() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() || trimmed.starts_with('#') {
+                continue;
+            }
+            let Some((k, v)) = trimmed.split_once('=') else {
+                continue;
+            };
+            let key = k.trim();
+            let val = v.trim().trim_matches('"');
+            match key {
+                "ssh_enabled" => cfg.ssh_enabled = val == "true",
+                "ssh_port" => {
+                    if let Ok(p) = val.parse::<u16>() {
+                        if p > 0 {
+                            cfg.ssh_port = p;
+                        }
+                    }
+                }
+                "ssh_allow_password" => cfg.ssh_allow_password = val != "false",
+                "rdp_enabled" => cfg.rdp_enabled = val == "true",
+                "rdp_port" => {
+                    if let Ok(p) = val.parse::<u16>() {
+                        if p > 0 {
+                            cfg.rdp_port = p;
+                        }
+                    }
+                }
+                "rdp_require_tls" => cfg.rdp_require_tls = val != "false",
+                "rdp_password" => cfg.rdp_password = val.to_string(),
+                "vnc_enabled" => cfg.vnc_enabled = val == "true",
+                "vnc_port" => {
+                    if let Ok(p) = val.parse::<u16>() {
+                        if p >= 1024 {
+                            cfg.vnc_port = p;
+                        }
+                    }
+                }
+                "vnc_password" => cfg.vnc_password = val.to_string(),
+                "vnc_view_only" => cfg.vnc_view_only = val == "true",
+                "auto_open_firewall" => cfg.auto_open_firewall = val != "false",
+                _ => {}
+            }
+        }
+        cfg
+    }
+
+    pub fn save(&self, favor_root: &Path) -> Result<(), String> {
+        let path = Self::config_path(favor_root);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("Не удалось создать {}: {e}", parent.display()))?;
+        }
+        let clean_rdp_pw = sanitize_toml_value(&self.rdp_password);
+        let clean_vnc_pw = sanitize_toml_value(&self.vnc_password);
+        let body = format!(
+            "# FavorOS Remote Access Configuration\n\
+             ssh_enabled = {}\n\
+             ssh_port = {}\n\
+             ssh_allow_password = {}\n\
+             rdp_enabled = {}\n\
+             rdp_port = {}\n\
+             rdp_require_tls = {}\n\
+             rdp_password = \"{}\"\n\
+             vnc_enabled = {}\n\
+             vnc_port = {}\n\
+             vnc_password = \"{}\"\n\
+             vnc_view_only = {}\n\
+             auto_open_firewall = {}\n",
+            self.ssh_enabled,
+            self.ssh_port,
+            self.ssh_allow_password,
+            self.rdp_enabled,
+            self.rdp_port,
+            self.rdp_require_tls,
+            clean_rdp_pw,
+            self.vnc_enabled,
+            self.vnc_port,
+            clean_vnc_pw,
+            self.vnc_view_only,
+            self.auto_open_firewall,
+        );
+        fs::write(&path, body).map_err(|e| format!("Не удалось сохранить {}: {e}", path.display()))
+    }
+}
+
+fn sanitize_toml_value(s: &str) -> String {
+    s.chars()
+        .filter(|&c| c != '"' && c != '\n' && c != '\r' && c != '\\')
+        .collect()
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct RemoteRuntimeStatus {
+    pub ssh_listening: bool,
+    pub rdp_listening: bool,
+    pub rdp_bridge_ready: bool,
+    pub rdp_clients: usize,
+    pub vnc_listening: bool,
+    pub vnc_clients: usize,
+    pub local_ips: Vec<String>,
+    pub authorized_keys: Vec<String>,
+    pub dropbear_installed: bool,
+    pub xrdp_installed: bool,
+    pub fw_enabled: bool,
+    pub fw_profile_label: String,
+    pub fw_active_rules: usize,
+}
+
+impl RemoteRuntimeStatus {
+    pub fn primary_ip(&self) -> &str {
+        self.local_ips
+            .first()
+            .map(String::as_str)
+            .unwrap_or("127.0.0.1")
+    }
+}
+
+fn is_root() -> bool {
+    unsafe { libc::geteuid() == 0 }
+}
+
+fn find_binary(candidates: &[&'static str]) -> Option<&'static str> {
+    candidates
+        .iter()
+        .copied()
+        .find(|p| Path::new(p).is_file())
+}
+
+fn pid_matches_comm(pid: i32, expected_prefix: &str) -> bool {
+    if pid <= 1 {
+        return false;
+    }
+    let comm_path = format!("/proc/{pid}/comm");
+    fs::read_to_string(comm_path)
+        .map(|s| s.trim().starts_with(expected_prefix))
+        .unwrap_or(false)
+}
+
+fn stop_pid_file(pid_file: &str, expected_comm: &str) {
+    let Ok(raw) = fs::read_to_string(pid_file) else {
+        return;
+    };
+    if let Ok(pid) = raw.trim().parse::<i32>() {
+        if pid_matches_comm(pid, expected_comm) {
+            unsafe {
+                libc::kill(pid, libc::SIGTERM);
+            }
+            for _ in 0..10 {
+                if !pid_matches_comm(pid, expected_comm) {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(30));
+            }
+            if pid_matches_comm(pid, expected_comm) {
+                unsafe {
+                    libc::kill(pid, libc::SIGKILL);
+                }
+            }
+        }
+    }
+    let _ = fs::remove_file(pid_file);
+}
+
+fn is_pid_file_alive(pid_file: &str, expected_comm: &str) -> bool {
+    let Ok(raw) = fs::read_to_string(pid_file) else {
+        return false;
+    };
+    raw.trim()
+        .parse::<i32>()
+        .map(|pid| pid_matches_comm(pid, expected_comm))
+        .unwrap_or(false)
+}
+
+fn ensure_dropbear_host_keys(favor_root: &Path) -> Vec<PathBuf> {
+    let key_dir = favor_root.join("system").join("ssh");
+    let _ = fs::create_dir_all(&key_dir);
+    let mut keys = Vec::new();
+    let Some(keygen) = find_binary(&["/usr/bin/dropbearkey", "/usr/sbin/dropbearkey"]) else {
+        return keys;
+    };
+    for (algo, filename) in [
+        ("ed25519", "dropbear_ed25519_host_key"),
+        ("rsa", "dropbear_rsa_host_key"),
+    ] {
+        let key_path = key_dir.join(filename);
+        if !key_path.is_file() {
+            let _ = Command::new(keygen)
+                .args(["-t", algo, "-f"])
+                .arg(&key_path)
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+            let _ = fs::set_permissions(&key_path, fs::Permissions::from_mode(0o600));
+        }
+        if key_path.is_file() {
+            keys.push(key_path);
+        }
+    }
+    keys
+}
+
+/// Applies SSH (`dropbear`) configuration, restarts or stops the daemon, and syncs `nftables`.
+pub fn apply_ssh_service(favor_root: &Path, cfg: &RemoteAccessConfig) -> Result<String, String> {
+    cfg.save(favor_root)?;
+    let mut fw_note = String::new();
+    if cfg.auto_open_firewall {
+        match sync_remote_service_firewall(
+            favor_root,
+            "ssh",
+            "SSH-сервер (Удалённый терминал)",
+            cfg.ssh_port,
+            cfg.ssh_enabled,
+        ) {
+            Ok(_) => {
+                fw_note = if cfg.ssh_enabled {
+                    format!(" • порт {}/TCP открыт в брандмауэре", cfg.ssh_port)
+                } else {
+                    " • правило SSH в брандмауэре отключено".to_string()
+                };
+            }
+            Err(e) => {
+                fw_note = format!(" • брандмауэр: {e}");
+            }
+        }
+    }
+
+    stop_pid_file(SSH_PID_FILE, "dropbear");
+    if !cfg.ssh_enabled {
+        return Ok(format!("SSH-сервер остановлен{fw_note}"));
+    }
+
+    // Sync persistent authorized_keys into /root/.ssh/authorized_keys before starting dropbear
+    let _ = sync_authorized_keys_to_root(favor_root);
+
+    let Some(dropbear) = find_binary(&["/usr/sbin/dropbear", "/usr/bin/dropbear"]) else {
+        return Ok(format!(
+            "SSH настроен на порт {} (демон dropbear запустится в среде FavorOS){fw_note}",
+            cfg.ssh_port
+        ));
+    };
+    if !is_root() {
+        return Ok(format!(
+            "Настройки SSH (порт {}) сохранены (для живого запуска на хосте нужны права root){fw_note}",
+            cfg.ssh_port
+        ));
+    }
+
+    let _ = fs::create_dir_all("/etc/dropbear");
+    let host_keys = ensure_dropbear_host_keys(favor_root);
+
+    let mut cmd = Command::new(dropbear);
+    cmd.args(["-E", "-p", &cfg.ssh_port.to_string(), "-P", SSH_PID_FILE]);
+    if host_keys.is_empty() {
+        cmd.arg("-R");
+    } else {
+        for k in &host_keys {
+            cmd.arg("-r").arg(k);
+        }
+    }
+    if !cfg.ssh_allow_password {
+        cmd.arg("-s");
+    }
+    if let Ok(log) = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open("/run/favor-ssh.log")
+    {
+        if let Ok(log_err) = log.try_clone() {
+            cmd.stdout(Stdio::from(log));
+            cmd.stderr(Stdio::from(log_err));
+        }
+    }
+    let status = cmd
+        .status()
+        .map_err(|e| format!("Не удалось запустить dropbear: {e}"))?;
+    if !status.success() {
+        return Err(format!(
+            "dropbear завершился с ошибкой (код {:?}). Проверьте /run/favor-ssh.log",
+            status.code()
+        ));
+    }
+    Ok(format!(
+        "SSH-сервер (Dropbear) запущен на порту {}{fw_note}",
+        cfg.ssh_port
+    ))
+}
+
+/// Generates a clean standalone `xrdp.ini` that bridges Microsoft RDP directly into
+/// `favor-comp` native loopback VNC bridge (`127.0.0.1:5901`) via `libvnc.so`.
+pub fn generate_xrdp_ini(cfg: &RemoteAccessConfig) -> String {
+    let sec_layer = if cfg.rdp_require_tls {
+        "tls"
+    } else {
+        "negotiate"
+    };
+    let has_pw = !cfg.rdp_password.is_empty();
+    let autorun = if has_pw { "" } else { "FavorOS" };
+    let pw_mode = if has_pw { "ask" } else { "" };
+
+    format!(
+        "[Globals]\n\
+         ini_version=1\n\
+         fork=true\n\
+         port={}\n\
+         tcp_nodelay=true\n\
+         tcp_keepalive=true\n\
+         security_layer={sec_layer}\n\
+         crypt_level=high\n\
+         certificate=/etc/xrdp/cert.pem\n\
+         key_file=/etc/xrdp/key.pem\n\
+         ssl_protocols=TLSv1.2, TLSv1.3\n\
+         autorun={autorun}\n\
+         allow_channels=true\n\
+         allow_multimon=false\n\
+         bitmap_cache=true\n\
+         bitmap_compression=true\n\
+         bulk_compression=true\n\
+         max_bpp=32\n\
+         new_cursors=true\n\
+         use_fastpath=both\n\
+         ls_title=FavorOS Remote Desktop\n\
+         ls_top_window_bg_color=0b1220\n\
+         ls_bg_color=f1f5f9\n\
+         ls_width=360\n\
+         ls_height=340\n\
+         \n\
+         [Logging]\n\
+         LogFile=/run/favor-xrdp.log\n\
+         LogLevel=INFO\n\
+         EnableSyslog=false\n\
+         \n\
+         [Channels]\n\
+         rdpdr=false\n\
+         rdpsnd=false\n\
+         drdynvc=true\n\
+         cliprdr=true\n\
+         rail=false\n\
+         xrdpvr=false\n\
+         \n\
+         [FavorOS]\n\
+         name=FavorOS Desktop\n\
+         lib=libvnc.so\n\
+         ip=127.0.0.1\n\
+         port={RDP_BRIDGE_PORT}\n\
+         username=na\n\
+         password={pw_mode}\n",
+        cfg.rdp_port
+    )
+}
+
+/// Applies RDP (`xrdp` + `favor-comp` loopback bridge) configuration and syncs `nftables`.
+pub fn apply_rdp_service(favor_root: &Path, cfg: &RemoteAccessConfig) -> Result<String, String> {
+    cfg.save(favor_root)?;
+    let mut fw_note = String::new();
+    if cfg.auto_open_firewall {
+        match sync_remote_service_firewall(
+            favor_root,
+            "rdp",
+            "RDP-сервер (Удалённый рабочий стол)",
+            cfg.rdp_port,
+            cfg.rdp_enabled,
+        ) {
+            Ok(_) => {
+                fw_note = if cfg.rdp_enabled {
+                    format!(" • порт {}/TCP открыт в брандмауэре", cfg.rdp_port)
+                } else {
+                    " • правило RDP в брандмауэре отключено".to_string()
+                };
+            }
+            Err(e) => {
+                fw_note = format!(" • брандмауэр: {e}");
+            }
+        }
+    }
+
+    stop_pid_file(RDP_PID_FILE, "xrdp");
+    if !cfg.rdp_enabled {
+        return Ok(format!("RDP-сервер остановлен{fw_note}"));
+    }
+
+    let ini_content = generate_xrdp_ini(cfg);
+    let ini_path = if Path::new("/run").is_dir() && is_root() {
+        PathBuf::from(RDP_INI_FILE)
+    } else {
+        favor_root.join("system").join("favor-xrdp.ini")
+    };
+    let _ = fs::write(&ini_path, &ini_content);
+
+    let Some(xrdp) = find_binary(&["/usr/sbin/xrdp", "/usr/bin/xrdp"]) else {
+        return Ok(format!(
+            "RDP настроен на порт {} (xrdp + мост favor-comp запустятся в среде FavorOS){fw_note}",
+            cfg.rdp_port
+        ));
+    };
+    if !is_root() {
+        return Ok(format!(
+            "Настройки RDP (порт {}) сохранены (для живого запуска на хосте нужны права root){fw_note}",
+            cfg.rdp_port
+        ));
+    }
+
+    let _ = fs::create_dir_all("/run/xrdp");
+    let mut cmd = Command::new(xrdp);
+    cmd.args(["--nodaemon", "-c"]).arg(&ini_path);
+    if let Ok(log) = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(RDP_LOG_FILE)
+    {
+        if let Ok(log_err) = log.try_clone() {
+            cmd.stdout(Stdio::from(log));
+            cmd.stderr(Stdio::from(log_err));
+        }
+    }
+    let child = cmd
+        .spawn()
+        .map_err(|e| format!("Не удалось запустить xrdp: {e}"))?;
+    let _ = fs::write(RDP_PID_FILE, format!("{}\n", child.id()));
+
+    Ok(format!(
+        "RDP-сервер (xrdp) запущен на порту {} (мост favor-comp :{}){fw_note}",
+        cfg.rdp_port, RDP_BRIDGE_PORT
+    ))
+}
+
+/// Applies native VNC (RFB 3.8 inside `favor-comp`) configuration and syncs `nftables`.
+pub fn apply_vnc_service(favor_root: &Path, cfg: &RemoteAccessConfig) -> Result<String, String> {
+    if cfg.vnc_port < 1024 {
+        return Err("Порт VNC должен быть в диапазоне 1024..65535 (обычно 5900).".to_string());
+    }
+    if cfg.rdp_enabled && cfg.vnc_port == RDP_BRIDGE_PORT {
+        return Err(format!(
+            "Порт {RDP_BRIDGE_PORT} зарезервирован для локального RDP-моста — выберите другой порт (например, 5900)."
+        ));
+    }
+    cfg.save(favor_root)?;
+    let mut fw_note = String::new();
+    if cfg.auto_open_firewall {
+        match sync_remote_service_firewall(
+            favor_root,
+            "vnc",
+            "VNC-сервер (Экран FavorOS)",
+            cfg.vnc_port,
+            cfg.vnc_enabled,
+        ) {
+            Ok(_) => {
+                fw_note = if cfg.vnc_enabled {
+                    format!(" • порт {}/TCP открыт в брандмауэре", cfg.vnc_port)
+                } else {
+                    " • правило VNC в брандмауэре отключено".to_string()
+                };
+            }
+            Err(e) => {
+                fw_note = format!(" • брандмауэр: {e}");
+            }
+        }
+    }
+
+    if cfg.vnc_enabled {
+        let auth_desc = if cfg.vnc_password.is_empty() {
+            "без пароля"
+        } else {
+            "пароль RFB/DES"
+        };
+        let mode = if cfg.vnc_view_only {
+            ", только просмотр"
+        } else {
+            ""
+        };
+        Ok(format!(
+            "VNC-сервер (RFB 3.8) активен на порту {} ({auth_desc}{mode}){fw_note}",
+            cfg.vnc_port
+        ))
+    } else {
+        Ok(format!("VNC-сервер отключён{fw_note}"))
+    }
+}
+
+/// Re-synchronizes all 3 remote access rules in `nftables` when auto-firewall is toggled ON.
+pub fn sync_all_remote_firewall(
+    favor_root: &Path,
+    cfg: &RemoteAccessConfig,
+) -> Result<String, String> {
+    cfg.save(favor_root)?;
+    if !cfg.auto_open_firewall {
+        return Ok("Автосинхронизация с брандмауэром отключена".to_string());
+    }
+    let mut fw = FirewallConfig::load(favor_root);
+    fw.sync_managed_service(
+        "ssh",
+        "SSH-сервер (Удалённый терминал)",
+        cfg.ssh_port,
+        RuleProtocol::Tcp,
+        cfg.ssh_enabled,
+    );
+    fw.sync_managed_service(
+        "rdp",
+        "RDP-сервер (Удалённый рабочий стол)",
+        cfg.rdp_port,
+        RuleProtocol::Tcp,
+        cfg.rdp_enabled,
+    );
+    fw.sync_managed_service(
+        "vnc",
+        "VNC-сервер (Экран FavorOS)",
+        cfg.vnc_port,
+        RuleProtocol::Tcp,
+        cfg.vnc_enabled,
+    );
+    let res = apply_firewall_config(favor_root, &fw)?;
+    Ok(res.message)
+}
+
+fn authorized_keys_storage(favor_root: &Path) -> PathBuf {
+    favor_root
+        .join("system")
+        .join("ssh")
+        .join("authorized_keys")
+}
+
+pub fn load_ssh_authorized_keys(favor_root: &Path) -> Vec<String> {
+    let mut keys = Vec::new();
+    for path in [
+        authorized_keys_storage(favor_root),
+        PathBuf::from("/root/.ssh/authorized_keys"),
+    ] {
+        if let Ok(raw) = fs::read_to_string(&path) {
+            for line in raw.lines() {
+                let clean = line.trim();
+                if clean.is_empty() || clean.starts_with('#') {
+                    continue;
+                }
+                if !keys.iter().any(|k| k == clean) {
+                    keys.push(clean.to_string());
+                }
+            }
+        }
+    }
+    keys
+}
+
+fn sync_authorized_keys_to_root(favor_root: &Path) -> Result<(), String> {
+    let keys = load_ssh_authorized_keys(favor_root);
+    let body = if keys.is_empty() {
+        String::new()
+    } else {
+        format!("{}\n", keys.join("\n"))
+    };
+    let stored = authorized_keys_storage(favor_root);
+    if let Some(p) = stored.parent() {
+        fs::create_dir_all(p).map_err(|e| format!("Ошибка создания {}: {e}", p.display()))?;
+    }
+    fs::write(&stored, &body).map_err(|e| format!("Ошибка записи {}: {e}", stored.display()))?;
+
+    if is_root() {
+        let root_ssh = Path::new("/root/.ssh");
+        let _ = fs::create_dir_all(root_ssh);
+        let _ = fs::set_permissions(root_ssh, fs::Permissions::from_mode(0o700));
+        let root_auth = root_ssh.join("authorized_keys");
+        if fs::write(&root_auth, &body).is_ok() {
+            let _ = fs::set_permissions(&root_auth, fs::Permissions::from_mode(0o600));
+        }
+    }
+    Ok(())
+}
+
+pub fn validate_ssh_public_key(line: &str) -> Result<String, String> {
+    let clean = line.trim();
+    if clean.is_empty() {
+        return Err("Вставьте публичный SSH-ключ (ssh-ed25519 или ssh-rsa)".to_string());
+    }
+    if clean.contains('\n') || clean.contains('\r') {
+        return Err("Ключ должен быть в одной строке".to_string());
+    }
+    let parts: Vec<&str> = clean.split_whitespace().collect();
+    if parts.len() < 2 {
+        return Err("Неполный формат SSH-ключа (ожидается: <тип> <base64> [комментарий])".to_string());
+    }
+    let valid_prefix = matches!(
+        parts[0],
+        "ssh-ed25519"
+            | "ssh-rsa"
+            | "ecdsa-sha2-nistp256"
+            | "ecdsa-sha2-nistp384"
+            | "ecdsa-sha2-nistp521"
+            | "sk-ssh-ed25519@openssh.com"
+    );
+    if !valid_prefix {
+        return Err(format!("Неподдерживаемый тип SSH-ключа: {}", parts[0]));
+    }
+    if parts[1].len() < 32 {
+        return Err("Повреждённые данные base64 в SSH-ключе".to_string());
+    }
+    Ok(clean.to_string())
+}
+
+pub fn add_ssh_authorized_key(favor_root: &Path, key_line: &str) -> Result<usize, String> {
+    let valid = validate_ssh_public_key(key_line)?;
+    let mut keys = load_ssh_authorized_keys(favor_root);
+    if !keys.iter().any(|k| k == &valid) {
+        keys.push(valid);
+    }
+    let stored = authorized_keys_storage(favor_root);
+    if let Some(p) = stored.parent() {
+        fs::create_dir_all(p).map_err(|e| format!("Ошибка создания {}: {e}", p.display()))?;
+    }
+    let body = format!("{}\n", keys.join("\n"));
+    fs::write(&stored, &body).map_err(|e| format!("Ошибка сохранения ключа: {e}"))?;
+    let _ = sync_authorized_keys_to_root(favor_root);
+    Ok(keys.len())
+}
+
+pub fn remove_ssh_authorized_key(favor_root: &Path, index: usize) -> Result<usize, String> {
+    let mut keys = load_ssh_authorized_keys(favor_root);
+    if index < keys.len() {
+        keys.remove(index);
+    }
+    let stored = authorized_keys_storage(favor_root);
+    if let Some(p) = stored.parent() {
+        fs::create_dir_all(p).map_err(|e| format!("Ошибка создания {}: {e}", p.display()))?;
+    }
+    let body = if keys.is_empty() {
+        String::new()
+    } else {
+        format!("{}\n", keys.join("\n"))
+    };
+    fs::write(&stored, &body).map_err(|e| format!("Ошибка сохранения ключей: {e}"))?;
+    if is_root() {
+        let _ = fs::write("/root/.ssh/authorized_keys", &body);
+    }
+    Ok(keys.len())
+}
+
+fn detect_local_ipv4_addrs() -> Vec<String> {
+    let mut ips = Vec::new();
+    for ip_bin in ["/bin/ip", "/sbin/ip", "/usr/sbin/ip", "/usr/bin/ip", "ip"] {
+        if let Ok(out) = Command::new(ip_bin)
+            .args(["-4", "-o", "addr", "show"])
+            .output()
+        {
+            if out.status.success() {
+                let text = String::from_utf8_lossy(&out.stdout);
+                for line in text.lines() {
+                    let toks: Vec<&str> = line.split_whitespace().collect();
+                    if let Some(pos) = toks.iter().position(|&t| t == "inet") {
+                        if let Some(cidr) = toks.get(pos + 1) {
+                            let ip = cidr.split('/').next().unwrap_or("");
+                            if !ip.is_empty()
+                                && !ip.starts_with("127.")
+                                && !ips.iter().any(|x| x == ip)
+                            {
+                                ips.push(ip.to_string());
+                            }
+                        }
+                    }
+                }
+                break;
+            }
+        }
+    }
+    ips
+}
+
+fn read_vnc_status() -> (bool, usize, bool, usize) {
+    let status_path = if Path::new("/run/favor-vnc.status").is_file() {
+        PathBuf::from("/run/favor-vnc.status")
+    } else {
+        std::env::temp_dir().join("favor-vnc.status")
+    };
+    let Ok(raw) = fs::read_to_string(status_path) else {
+        return (false, 0, false, 0);
+    };
+    let mut vnc_listening = false;
+    let mut vnc_clients = 0usize;
+    let mut rdp_bridge = false;
+    let mut rdp_clients = 0usize;
+    for line in raw.lines() {
+        if let Some((k, v)) = line.split_once('=') {
+            let val = v.trim();
+            match k.trim() {
+                "vnc_listening" => vnc_listening = val == "true",
+                "vnc_clients" => vnc_clients = val.parse().unwrap_or(0),
+                "rdp_bridge_listening" => rdp_bridge = val == "true",
+                "rdp_bridge_clients" => rdp_clients = val.parse().unwrap_or(0),
+                _ => {}
+            }
+        }
+    }
+    (vnc_listening, vnc_clients, rdp_bridge, rdp_clients)
+}
+
+/// Probes live SSH/RDP/VNC daemon states, active ports, local IPs, SSH keys, and Firewall summary.
+pub fn probe_remote_runtime(
+    favor_root: &Path,
+    cfg: &RemoteAccessConfig,
+) -> RemoteRuntimeStatus {
+    let listening = list_listening_ports();
+    let port_open = |p: u16| {
+        listening
+            .iter()
+            .any(|lp| lp.port == p && lp.proto.starts_with("TCP"))
+    };
+    let (vnc_stat_listen, vnc_clients, rdp_bridge_ready, rdp_clients) = read_vnc_status();
+
+    let ssh_running = is_pid_file_alive(SSH_PID_FILE, "dropbear");
+    let rdp_running = is_pid_file_alive(RDP_PID_FILE, "xrdp");
+
+    let fw = FirewallConfig::load(favor_root);
+    let fw_active_rules = fw.rules.iter().filter(|r| r.enabled).count();
+
+    RemoteRuntimeStatus {
+        ssh_listening: ssh_running || port_open(cfg.ssh_port),
+        rdp_listening: rdp_running || port_open(cfg.rdp_port),
+        rdp_bridge_ready: rdp_bridge_ready || port_open(RDP_BRIDGE_PORT),
+        rdp_clients,
+        vnc_listening: vnc_stat_listen || (cfg.vnc_enabled && port_open(cfg.vnc_port)),
+        vnc_clients,
+        local_ips: detect_local_ipv4_addrs(),
+        authorized_keys: load_ssh_authorized_keys(favor_root),
+        dropbear_installed: find_binary(&["/usr/sbin/dropbear", "/usr/bin/dropbear"]).is_some(),
+        xrdp_installed: find_binary(&["/usr/sbin/xrdp", "/usr/bin/xrdp"]).is_some(),
+        fw_enabled: fw.enabled,
+        fw_profile_label: fw.profile.label_ru().to_string(),
+        fw_active_rules,
+    }
+}
+
+/// Launches the standalone «Брандмауэр FavorOS» GUI program (`/usr/bin/favor-fwcore`)
+/// as an independent floating Wayland application window.
+pub fn launch_firewall_app() -> Result<String, String> {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            candidates.push(dir.join("favor-fwcore"));
+        }
+    }
+    candidates.push(PathBuf::from("/usr/bin/favor-fwcore"));
+    candidates.push(PathBuf::from("target/release/favor-fwcore"));
+    candidates.push(PathBuf::from("target/debug/favor-fwcore"));
+
+    let Some(bin) = candidates.into_iter().find(|p| p.is_file()) else {
+        return Err("Приложение favor-fwcore не найдено (/usr/bin/favor-fwcore)".to_string());
+    };
+
+    let mut cmd = Command::new(&bin);
+    cmd.env("ICED_BACKEND", "tiny-skia");
+    if let Ok(v) = std::env::var("WAYLAND_DISPLAY") {
+        cmd.env("WAYLAND_DISPLAY", v);
+    }
+    if let Ok(v) = std::env::var("XDG_RUNTIME_DIR") {
+        cmd.env("XDG_RUNTIME_DIR", v);
+    }
+    if let Ok(v) = std::env::var("FAVOR_ROOT") {
+        cmd.env("FAVOR_ROOT", v);
+    }
+    if let Ok(v) = std::env::var("FAVOR_DESKTOP_SESSION") {
+        cmd.env("FAVOR_DESKTOP_SESSION", v);
+    }
+    cmd.stdout(Stdio::null()).stderr(Stdio::null());
+
+    cmd.spawn()
+        .map_err(|e| format!("Не удалось запустить {}: {e}", bin.display()))?;
+    Ok("Запущено отдельное приложение «Брандмауэр FavorOS»".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remote_config_roundtrip() {
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = RemoteAccessConfig {
+            ssh_enabled: true,
+            ssh_port: 2222,
+            ssh_allow_password: false,
+            rdp_enabled: true,
+            rdp_port: 3390,
+            rdp_require_tls: true,
+            rdp_password: "secret".to_string(),
+            vnc_enabled: true,
+            vnc_port: 5905,
+            vnc_password: "vncpass".to_string(),
+            vnc_view_only: true,
+            auto_open_firewall: true,
+        };
+        cfg.save(dir.path()).unwrap();
+        let loaded = RemoteAccessConfig::load(dir.path());
+        assert_eq!(loaded, cfg);
+    }
+
+    #[test]
+    fn xrdp_ini_targets_favor_dwm_bridge() {
+        let mut cfg = RemoteAccessConfig::default();
+        cfg.rdp_port = 3389;
+        cfg.rdp_require_tls = true;
+        let ini = generate_xrdp_ini(&cfg);
+        assert!(ini.contains("port=3389"));
+        assert!(ini.contains("security_layer=tls"));
+        assert!(ini.contains("autorun=FavorOS"));
+        assert!(ini.contains("lib=libvnc.so"));
+        assert!(ini.contains("ip=127.0.0.1"));
+        assert!(ini.contains("port=5901"));
+        assert!(!ini.contains("runtime_user=xrdp"));
+
+        cfg.rdp_password = "pass".to_string();
+        let ini_pw = generate_xrdp_ini(&cfg);
+        assert!(ini_pw.contains("autorun=\n"));
+        assert!(ini_pw.contains("password=ask"));
+    }
+
+    #[test]
+    fn ssh_key_validation_works() {
+        assert!(validate_ssh_public_key(
+            "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl user@pc"
+        )
+        .is_ok());
+        assert!(validate_ssh_public_key("not-a-key").is_err());
+        assert!(validate_ssh_public_key("ssh-rsa short").is_err());
+    }
+}

@@ -4,7 +4,7 @@
  *
  * Unlike generic binfmt_misc (which only matches 2 bytes "MZ"), this module
  * verifies the actual Windows PE\0\0 signature at e_lfanew before dispatching
- * transparently to the WiLi OS userspace executor (/usr/bin/winos-exec).
+ * transparently to the FavorOS userspace executor (/usr/bin/favor-exec).
  */
 
 #include <linux/binfmts.h>
@@ -28,9 +28,9 @@
 #define PE_LFANEW_OFF  0x3C
 #define PE_MAX_LFANEW  (64 * 1024)
 
-static char *interp = "/usr/bin/winos-exec";
+static char *interp = "/usr/bin/favor-exec";
 module_param(interp, charp, 0644);
-MODULE_PARM_DESC(interp, "Path to the WiLi OS PE executor binary (default: /usr/bin/winos-exec)");
+MODULE_PARM_DESC(interp, "Path to the FavorOS PE executor binary (default: /usr/bin/favor-exec)");
 
 static bool verify_pe_signature(struct linux_binprm *bprm)
 {
@@ -110,19 +110,19 @@ static struct linux_binfmt pe_format = {
 static int __init init_pe_binfmt(void)
 {
 	insert_binfmt(&pe_format);
-	pr_info("binfmt_pe: registered WiLi OS PE (.exe) handler -> %s\n", interp);
+	pr_info("binfmt_pe: registered FavorOS PE (.exe) handler -> %s\n", interp);
 	return 0;
 }
 
 static void __exit exit_pe_binfmt(void)
 {
 	unregister_binfmt(&pe_format);
-	pr_info("binfmt_pe: unregistered WiLi OS PE handler\n");
+	pr_info("binfmt_pe: unregistered FavorOS PE handler\n");
 }
 
 module_init(init_pe_binfmt);
 module_exit(exit_pe_binfmt);
 
 MODULE_LICENSE("GPL");
-MODULE_AUTHOR("WiLi OS Project");
+MODULE_AUTHOR("FavorOS Project");
 MODULE_DESCRIPTION("Native Linux binary format handler for Windows PE executables");

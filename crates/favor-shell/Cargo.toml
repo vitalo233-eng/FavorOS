@@ -1,0 +1,23 @@
+[package]
+name = "favor-shell"
+version.workspace = true
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "FavorOS built-in shell: Slint UI layers rendered on the compositor's GPU"
+
+[dependencies]
+slint = { workspace = true, features = ["renderer-femtovg", "renderer-software"] }
+smithay = { git = "https://github.com/Smithay/smithay", tag = "v0.7.0", default-features = false, features = ["use_system_lib", "backend_egl", "backend_gbm", "renderer_gl"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+favor-ui.workspace = true
+libc.workspace = true
+favor-config.workspace = true
+favor-fileops.workspace = true
+favor-sysroot.workspace = true
+favor-install = { path = "../favor-install" }
+
+[build-dependencies]
+slint-build.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

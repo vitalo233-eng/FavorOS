@@ -1,0 +1,18 @@
+[package]
+name = "favor-ui"
+version.workspace = true
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "FavorOS Slint component library, theme and translations"
+
+[dependencies]
+slint = { workspace = true, features = ["renderer-software"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+favor-config.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true
+
+[[bin]]
+name = "favor-ui-gallery"
+path = "src/gallery.rs"

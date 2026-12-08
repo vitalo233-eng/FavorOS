@@ -1,0 +1,25 @@
+[package]
+name = "favor-fwcore"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "favor_fwcore"
+path = "src/lib.rs"
+
+[[bin]]
+name = "favor-fwcore"
+path = "src/main.rs"
+required-features = ["gui"]
+
+[features]
+default = ["gui"]
+gui = ["dep:iced", "dep:favor-sysroot"]
+
+[dependencies]
+iced = { workspace = true, optional = true }
+favor-sysroot = { workspace = true, optional = true }
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -1,0 +1,57 @@
+// FavorOS design tokens: deep-navy glass in dark mode, porcelain frost in light mode.
+// Apps and the built-in shell bind `Theme.dark` / `Theme.accent` to the system settings.
+
+export global Theme {
+    in-out property <bool> dark: true;
+    in-out property <color> accent: #38BDF8;
+    // Global switch for animations (Settings → Appearance → Animations).
+    in-out property <bool> animations: true;
+    // Accessibility: stronger contrast, larger text (Settings → Accessibility).
+    in-out property <bool> high-contrast: false;
+    in-out property <float> text-scale: 1.0;
+
+    // Surfaces (window background → cards → raised elements)
+    out property <color> window-bg: high-contrast ? (dark ? #000000 : #FFFFFF) : dark ? #0A1020 : #F4F7FD;
+    out property <color> surface: dark ? #111A30E6 : #FFFFFFE6;
+    out property <color> surface-2: dark ? #18233DF0 : #EEF3FBF0;
+    out property <color> surface-hover: dark ? #1F2C4A : #E6EEFA;
+    out property <color> surface-press: dark ? #26365A : #DCE6F6;
+    out property <color> border: high-contrast ? (dark ? #FFFFFF8C : #0F172A99) : dark ? #FFFFFF14 : #0F172A14;
+    out property <color> border-strong: high-contrast ? (dark ? #FFFFFFD9 : #0F172AD9) : dark ? #FFFFFF26 : #0F172A26;
+    out property <color> scrim: dark ? #02040ACC : #0F172A66;
+
+    // Text
+    out property <color> text: high-contrast ? (dark ? #FFFFFF : #000000) : dark ? #F1F5F9 : #0F172A;
+    out property <color> text-dim: high-contrast ? (dark ? #E5ECF5 : #1E293B) : dark ? #A9B4C7 : #475569;
+    out property <color> text-faint: high-contrast ? (dark ? #C7D2E2 : #334155) : dark ? #6B7891 : #8391A7;
+    out property <color> text-on-accent: #04111F;
+
+    // Accent derivatives
+    out property <color> accent-soft: accent.transparentize(dark ? 0.78 : 0.82);
+    out property <color> accent-hover: dark ? accent.brighter(0.12) : accent.darker(0.08);
+
+    // States
+    out property <color> ok: dark ? #34D399 : #059669;
+    out property <color> warn: dark ? #FBBF24 : #D97706;
+    out property <color> danger: dark ? #FB7185 : #E11D48;
+
+    // Shape and spacing
+    out property <length> radius-s: 8px;
+    out property <length> radius-m: 12px;
+    out property <length> radius-l: 18px;
+    out property <length> gap-s: 6px;
+    out property <length> gap-m: 12px;
+    out property <length> gap-l: 20px;
+
+    // Typography
+    out property <length> font-s: 12px * text-scale;
+    out property <length> font-m: 14px * text-scale;
+    out property <length> font-l: 17px * text-scale;
+    out property <length> font-xl: 24px * text-scale;
+    out property <length> font-hero: 44px * text-scale;
+
+    // Motion (0 when animations are off)
+    out property <duration> fast: animations ? 120ms : 0ms;
+    out property <duration> normal: animations ? 220ms : 0ms;
+    out property <duration> slow: animations ? 380ms : 0ms;
+}

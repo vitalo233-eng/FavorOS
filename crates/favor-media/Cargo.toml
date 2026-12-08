@@ -1,0 +1,22 @@
+[package]
+name = "favor-media"
+version.workspace = true
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "FavorOS media player (libmpv)"
+
+[[bin]]
+name = "favor-media"
+path = "src/main.rs"
+
+[dependencies]
+slint = { workspace = true, features = ["renderer-software"] }
+favor-ui.workspace = true
+favor-config.workspace = true
+libc.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true

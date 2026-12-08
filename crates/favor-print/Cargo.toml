@@ -1,0 +1,20 @@
+[package]
+name = "favor-print"
+version.workspace = true
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "FavorOS print dialog (CUPS)"
+
+[[bin]]
+name = "favor-print"
+path = "src/main.rs"
+
+[dependencies]
+slint = { workspace = true, features = ["renderer-software"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+favor-ui.workspace = true
+favor-config.workspace = true
+favor-sys.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true

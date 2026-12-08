@@ -1,0 +1,18 @@
+[package]
+name = "favor-clip"
+version.workspace = true
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "FavorOS clipboard history and emoji panel"
+
+[[bin]]
+name = "favor-clip"
+path = "src/main.rs"
+
+[dependencies]
+slint = { workspace = true, features = ["renderer-software"] }
+favor-ui.workspace = true
+favor-config.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true

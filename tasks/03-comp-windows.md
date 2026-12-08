@@ -1,19 +1,19 @@
-# 03 — Управление окнами wili-comp
+# 03 — Управление окнами favor-comp
 
 План: `docs/SHELL2-PLAN.md`, этап A. Правила: `tasks/README.md`. Опирается на 01 и 02.
 
 ## Цель
 Поведение окон как в GNOME/macOS: фокус, стек, перемещение и изменение размера, привязка
 к краям, развёртывание, сворачивание, рабочие столы со своими окнами, наши серверные
-заголовки окон в стиле WiLi, плавные анимации — всё по vblank.
+заголовки окон в стиле FavorOS, плавные анимации — всё по vblank.
 
 ## Можно менять
-`crates/wili-comp/` (новые модули — `src/wm/*.rs`, `src/anim.rs`, `src/decorations.rs`).
-Можно читать `crates/wili-config`, `crates/wili-input` и подключить их зависимостями
-(`wili-config.workspace = true`, `wili-input.workspace = true`) — это разрешено.
+`crates/favor-comp/` (новые модули — `src/wm/*.rs`, `src/anim.rs`, `src/decorations.rs`).
+Можно читать `crates/favor-config`, `crates/favor-input` и подключить их зависимостями
+(`favor-config.workspace = true`, `favor-input.workspace = true`) — это разрешено.
 
 ## Что сделать
-1. **Рабочие столы**: число из `wili_config::Settings.desktop.workspaces` (по умолчанию 4);
+1. **Рабочие столы**: число из `favor_config::Settings.desktop.workspaces` (по умолчанию 4);
    у каждого свой набор окон; переключение — анимированный сдвиг всего стола по горизонтали
    (пружина ~300 мс); окно можно перенести на другой стол.
 2. **Фокус и стек**: клик поднимает окно и даёт фокус; фокус переходит к следующему окну при
@@ -27,8 +27,8 @@
    развернуть/восстановить. Восстановление прежней геометрии при «отклеивании».
 5. **Серверные заголовки** (xdg-decoration: предпочитать server-side для тех, кто согласен):
    высота 38 px, скругление верхних углов 12 px, цвета из темы (тёмная/светлая, акцент из
-   `wili_config`), заголовок окна по центру, справа три кнопки «свернуть / развернуть /
-   закрыть» в виде круглых значков (как сейчас в оболочке WiLi), подсветка при наведении.
+   `favor_config`), заголовок окна по центру, справа три кнопки «свернуть / развернуть /
+   закрыть» в виде круглых значков (как сейчас в оболочке FavorOS), подсветка при наведении.
    Клиенты с собственными заголовками (GTK CSD) не трогать.
 6. **Скругление и тени**: у всех окон скругление 12 px и мягкая тень (активное — сильнее);
    реализовать шейдером на GPU (в Pixman — без скругления и тени).
@@ -39,7 +39,7 @@
    Пока идёт анимация, кадры идут по vblank; когда анимаций нет — простой без кадров.
 8. Сочетания (временно, до оболочки): Super+↑/↓/←/→, Super+1..4, Ctrl+Super+←/→,
    Shift+Super+←/→, Alt+F4, Alt+Tab (просто переключить фокус по кругу) — по таблице
-   `wili_input::Shortcuts` (чтение `shortcuts.conf`).
+   `favor_input::Shortcuts` (чтение `shortcuts.conf`).
 9. Команды в сокет из задачи 02: `workspace <n>`, `focus <id>`, `close <id>`,
    `maximize <id>`, `minimize <id>`, `snap <id> <left|right|top-left|...>`, `move <id> <ws>`.
 
@@ -51,45 +51,45 @@
 ## Критерии приёмки
 - Сборка и clippy без предупреждений, тесты на расчёт привязок и пружин.
 - В QEMU (virtio-vga-gl) Claude проверит сценарии из пунктов 1–8 с двумя окнами WezTerm и
-  окном GTK (Mission Center); снимки через `wili-ctl screenshot`; во время анимаций журнал
+  окном GTK (Mission Center); снимки через `favor-ctl screenshot`; во время анимаций журнал
   кадров показывает кадры, в простое — 0.
 
 ## Отчёт исполнителя
 
 ### Что сделано
-1. **Зависимости** (`crates/wili-comp/Cargo.toml`): подключены `wili-config.workspace = true` и `wili-input.workspace = true`, удалена неиспользуемая зависимость `rand` (после замены случайного размещения anvil).
-2. **Анимации по vblank** (`crates/wili-comp/src/anim.rs`, интеграция в `udev.rs` и `winit.rs`):
+1. **Зависимости** (`crates/favor-comp/Cargo.toml`): подключены `favor-config.workspace = true` и `favor-input.workspace = true`, удалена неиспользуемая зависимость `rand` (после замены случайного размещения anvil).
+2. **Анимации по vblank** (`crates/favor-comp/src/anim.rs`, интеграция в `udev.rs` и `winit.rs`):
    - Реализованы общие примитивы `Spring1D` (RK4-интеграция, критически демпфированные пресеты `workspace` ≈ 300 мс, `geometry`, `ui`), `SpringRect`, `Tween` с кривыми `EaseOutCubic`/`EaseInCubic`/`EaseInOutCubic`.
    - Анимации открытия (масштаб `0.92 -> 1.0`, прозрачность `0 -> 1`, 220 мс), закрытия (обратная 220 мс, закрываемое окно удерживается в `wm.closing` до конца анимации), сворачивания/разворачивания к точке дока внизу по центру (`240 мс`), интерполяции геометрии при развёртывании и привязке.
-   - При `appearance.animations = false` все переходы выполняются мгновенно; переключение настроек подхватывается через `wili_config::Watcher`.
+   - При `appearance.animations = false` все переходы выполняются мгновенно; переключение настроек подхватывается через `favor_config::Watcher`.
    - Цикл кадров в `udev.rs` и `winit.rs` продвигает анимации по метке времени презентации (`frame_target`) и полностью останавливается (`RenderState::Idle`, 0 кадров) по завершении всех анимаций.
-3. **Рабочие столы, фокус, стек и размещение** (`crates/wili-comp/src/wm/mod.rs`, `src/wm/workspace.rs`, `src/wm/placement.rs`):
-   - Число рабочих столов берётся из `wili_config::Settings.desktop.workspaces` (по умолчанию 4); каждый стол хранит свой набор окон и порядок стека, переключение выполняется с горизонтальным сдвигом на пружине (~300 мс), окна переносятся между столами.
+3. **Рабочие столы, фокус, стек и размещение** (`crates/favor-comp/src/wm/mod.rs`, `src/wm/workspace.rs`, `src/wm/placement.rs`):
+   - Число рабочих столов берётся из `favor_config::Settings.desktop.workspaces` (по умолчанию 4); каждый стол хранит свой набор окон и порядок стека, переключение выполняется с горизонтальным сдвигом на пружине (~300 мс), окна переносятся между столами.
    - Клик поднимает окно, обновляет состояние `Activated` у `xdg_toplevel` и передаёт фокус; при закрытии/сворачивании/переносе фокус автоматически переходит к следующему видимому окну на активном столе.
    - Новые плавающие окна размещаются по центру рабочей области (после первого коммита с реальным размером окна) с каскадом `+32 px` и строгим ограничением границами рабочей области — никогда не за пределами экрана.
-4. **Перемещение, изменение размера и привязка** (`crates/wili-comp/src/wm/snap.rs`, `src/shell/grabs.rs`, `src/shell/xdg.rs`, `src/input_handler.rs`, `src/cursor.rs`):
+4. **Перемещение, изменение размера и привязка** (`crates/favor-comp/src/wm/snap.rs`, `src/shell/grabs.rs`, `src/shell/xdg.rs`, `src/input_handler.rs`, `src/cursor.rs`):
    - Перетаскивание за наш SSD-заголовок, через `xdg_toplevel.move`, а также `Super + ЛКМ` в любом месте окна (без утечки клика клиенту).
    - Изменение размера за края и углы (зона 8 px, учёт высоты заголовка SSD при отправке `configure`), курсоры изменения размера (`n/s/e/w/nw/ne/sw/se-resize` и `grabbing`) с загрузкой из темы XCursor и процедурными запасными битмапами.
    - Привязка к левому/правому краю (половина), верхнему (развернуть), углам (четверти) с полупрозрачным скруглённым предпросмотром области (плавное появление на пружине). Двойной клик по заголовку разворачивает/восстанавливает окно; при отклеивании (после порога 6 px, чтобы не ломать двойной клик) восстанавливается сохранённая плавающая геометрия под курсором.
    - Обрезка клиентских поверхностей по `xdg_surface.set_window_geometry` через `CropRenderElement` (всплывающие окна не обрезаются).
-5. **Серверные заголовки WiLi** (`crates/wili-comp/src/decorations.rs`, `src/shell/ssd.rs`, `src/shell/element.rs`, `src/state.rs`):
+5. **Серверные заголовки FavorOS** (`crates/favor-comp/src/decorations.rs`, `src/shell/ssd.rs`, `src/shell/element.rs`, `src/state.rs`):
    - `XdgDecorationHandler` предпочитает `ServerSide` для клиентов, поддерживающих `xdg-decoration`, уважает явный запрос `ClientSide` и не трогает CSD-клиентов (например, GTK).
-   - Высота 38 px, скругление верхних углов 12 px (прямые в развёрнутом режиме), цвета и акцент из `wili_config::Appearance`, визуальное отличие активного и неактивного заголовка, заголовок окна по центру (встроенный пропорциональный растровый шрифт с поддержкой ASCII + кириллицы ru/uk), три круглые кнопки справа («свернуть / развернуть / закрыть») с подсветкой при наведении и нажатии.
-6. **GPU-шейдеры: скругление, тени и фон без полос** (`crates/wili-comp/src/render.rs`, `src/background.rs`):
-   - Реализован трейт `WiliRenderer` для `GlesRenderer`, `MultiRenderer` (udev/GLES) и `PixmanRenderer` с кэшем шейдеров `ShaderCache` и стабильным `OutputDamageTracker`.
+   - Высота 38 px, скругление верхних углов 12 px (прямые в развёрнутом режиме), цвета и акцент из `favor_config::Appearance`, визуальное отличие активного и неактивного заголовка, заголовок окна по центру (встроенный пропорциональный растровый шрифт с поддержкой ASCII + кириллицы ru/uk), три круглые кнопки справа («свернуть / развернуть / закрыть») с подсветкой при наведении и нажатии.
+6. **GPU-шейдеры: скругление, тени и фон без полос** (`crates/favor-comp/src/render.rs`, `src/background.rs`):
+   - Реализован трейт `FavorRenderer` для `GlesRenderer`, `MultiRenderer` (udev/GLES) и `PixmanRenderer` с кэшем шейдеров `ShaderCache` и стабильным `OutputDamageTracker`.
    - На GPU (GLES): скругление 12 px шейдером `GlesTexProgram` (с точным обратным преобразованием `gl_FragCoord` через `GlesFrame::projection()`), мягкая SDF-тень (сильнее у активного окна), скруглённый предпросмотр привязки, фоновый градиент `#0B1230 -> #111C44` с IGN-дизерингом (без полос).
    - На Pixman: без скругления и теней; фон с 8×8 Bayer-дизерингом без полос; предпросмотр привязки — полупрозрачным прямоугольником.
-7. **Сочетания клавиш и IPC** (`crates/wili-comp/src/input_handler.rs`, `src/ipc.rs`, `src/bin/wili-ctl.rs`):
-   - Подключена таблица `wili_input::Shortcuts` (`shortcuts.conf`): `Super+Up/Down/Left/Right`, `Super+1..4`, `Ctrl+Super+Left/Right`, `Shift+Super+Left/Right`, `Alt+F4`, `Alt+Tab` (циклическое переключение фокуса).
-   - Добавлены команды сокета: `workspace <n>`, `focus <id>`, `close <id>`, `maximize <id>`, `minimize <id>`, `snap <id> <left|right|top-left|top-right|bottom-left|bottom-right|maximize|none>`, `move <id> <ws>`; обновлены справка `wili-ctl` и вывод `windows`.
+7. **Сочетания клавиш и IPC** (`crates/favor-comp/src/input_handler.rs`, `src/ipc.rs`, `src/bin/favor-ctl.rs`):
+   - Подключена таблица `favor_input::Shortcuts` (`shortcuts.conf`): `Super+Up/Down/Left/Right`, `Super+1..4`, `Ctrl+Super+Left/Right`, `Shift+Super+Left/Right`, `Alt+F4`, `Alt+Tab` (циклическое переключение фокуса).
+   - Добавлены команды сокета: `workspace <n>`, `focus <id>`, `close <id>`, `maximize <id>`, `minimize <id>`, `snap <id> <left|right|top-left|top-right|bottom-left|bottom-right|maximize|none>`, `move <id> <ws>`; обновлены справка `favor-ctl` и вывод `windows`.
 
 ### Что не сделано
 - Проверка в QEMU (`virtio-vga-gl`) и снятие скриншотов с реальными окнами WezTerm / Mission Center выполняются на этапе приёмки (вне разрешённых команд исполнителя).
 
 ### Проверки
-- `cargo test --offline -p wili-comp` — пройдено (37/37 тестов в `wili-comp` + 3/3 в `wili-ctl`, включая тесты расчёта привязок, ресайз-границ, отклеивания, размещения с каскадом, пружин, твинов, слайда столов, дизеринга фона, обратного преобразования проекции и парсера IPC).
-- `cargo clippy --offline -p wili-comp --all-targets` — пройдено, 0 предупреждений в `wili-comp`.
-- `cargo build --offline -p wili-comp` — пройдено без предупреждений в `wili-comp`.
+- `cargo test --offline -p favor-comp` — пройдено (37/37 тестов в `favor-comp` + 3/3 в `favor-ctl`, включая тесты расчёта привязок, ресайз-границ, отклеивания, размещения с каскадом, пружин, твинов, слайда столов, дизеринга фона, обратного преобразования проекции и парсера IPC).
+- `cargo clippy --offline -p favor-comp --all-targets` — пройдено, 0 предупреждений в `favor-comp`.
+- `cargo build --offline -p favor-comp` — пройдено без предупреждений в `favor-comp`.
 
 ### Вопросы
 - Нет. При необходимости рендера системных TrueType-шрифтов в SSD-заголовках (вместо встроенного растрового шрифта) можно подключить крейт вроде `fontdue` или `ab_glyph` в следующих задачах.

@@ -33,7 +33,7 @@
    если есть.
 8. **Открыть с помощью:** список программ по MIME из `.desktop` (`MimeType=`), «Другая
    программа…», «Использовать по умолчанию» (пишет `~/.config/mimeapps.list`);
-   `.exe`/`.msi` — через `winos`.
+   `.exe`/`.msi` — через `favoros`.
 
 ## Просмотр и свойства
 9. **Быстрый просмотр (Finder Quick Look) по пробелу:** плавно вырастает из значка,
@@ -86,7 +86,7 @@
    - Внутри окна: перетаскивание на папки в видах Значки/Список, на хлебные крошки, на вкладки, на боковую панель (Избранное, Закладки + зона «Отпустите, чтобы закрепить», Диски, Теги, Корзина).
    - Автовыбор действия по устройству ФС (`st_dev`: перемещение в пределах диска, копирование между дисками) с переопределением модификаторами (`Ctrl` — копия, `Shift` — перемещение, `Alt` — символическая ссылка).
    - Подсветка цели, плавающий бейдж с числом объектов и действием, **«пружинящие папки»** (таймер 650 мс автоматически открывает папку/вкладку при удержании).
-   - Межоконная передача между окнами `wili-files` через `$XDG_RUNTIME_DIR/wili-files-drag.uri` (`text/uri-list`).
+   - Межоконная передача между окнами `favor-files` через `$XDG_RUNTIME_DIR/favor-files-drag.uri` (`text/uri-list`).
 
 5. **Пакетное переименование (`src/batch_rename.rs`, `ui/dialogs.slint`)**:
    - Три режима: «Заменить текст» (с опциями регистра и расширения), «Добавить текст» (в начало/конец), «Формат» (имя + `001` / `1` / дата, в начало/конец).
@@ -97,7 +97,7 @@
    - Двойной клик или «Извлечь сюда» по `.zip`, `.tar.gz`/`.tgz`, `.tar.xz`, `.tar.bz2`, `.tar.zst`, `.tar`, `.7z` → фоновое извлечение рядом в уникальную папку с отображением в поповере операций; абстракция `CommandRunner` для юнит-тестов с подменой команд.
 
 7. **Открыть с помощью и `mimeapps.list` (`src/apps.rs`, `ui/dialogs.slint`)**:
-   - Сканирование `.desktop` (`MimeType=`, `Name[ru]`/`Name[uk]`, `Exec=`, `Terminal=`), встроенные приложения WiLi, запуск `.exe`/`.msi`/`.bat`/`.cmd`/`.lnk` через `winos`.
+   - Сканирование `.desktop` (`MimeType=`, `Name[ru]`/`Name[uk]`, `Exec=`, `Terminal=`), встроенные приложения FavorOS, запуск `.exe`/`.msi`/`.bat`/`.cmd`/`.lnk` через `favoros`.
    - Диалог «Открыть с помощью» с рекомендуемыми приложениями, раскрываемым списком «Другая программа…» и переключателем «Использовать по умолчанию» (чтение и запись `~/.config/mimeapps.list` с сохранением остальных секций).
 
 8. **Быстрый просмотр (Quick Look) и Свойства (`src/quicklook.rs`, `ui/dialogs.slint`)**:
@@ -115,24 +115,24 @@
 11. **Раскладка диска `C:` (`src/fsops.rs`, `src/main.rs`)**:
     - `/home/<X>/...` отображается как `C:\Users\<X>\...` (в строке пути и хлебных крошках), ввод и автодополнение принимают оба вида.
     - `C:\Program Files\Linux` показывается обычной папкой, при попытке удаления выводится предупреждение «Это установленные программы, удаляйте через Магазин.».
-    - `C:\WiLi` отображается со значком системы (`Kind::SystemFolder`).
+    - `C:\FavorOS` отображается со значком системы (`Kind::SystemFolder`).
     - `C:\Windows`, `C:\ProgramData` (и `C:\$Recycle.Bin`) скрыты по умолчанию и видны при включении «Показать скрытые файлы».
 
 12. **Переводы, снимки и тесты**:
-    - Добавлены 87 новых строк `@tr(...)` в `crates/wili-files/po/translations.tsv` и сгенерированы `po/ru/LC_MESSAGES/wili-files.po` и `po/uk/LC_MESSAGES/wili-files.po` в формате `tools/po.py` (100% покрытие проверено тестом `translations_match_slint_ui`).
+    - Добавлены 87 новых строк `@tr(...)` в `crates/favor-files/po/translations.tsv` и сгенерированы `po/ru/LC_MESSAGES/favor-files.po` и `po/uk/LC_MESSAGES/favor-files.po` в формате `tools/po.py` (100% покрытие проверено тестом `translations_match_slint_ui`).
     - Сформированы и проверены визуально 14 новых снимков 18b (тёмная и светлая темы) в `docs/files/`: `09-quicklook`, `10-properties`, `11-conflict`, `12-progress`, `13-batch-rename`, `14-context-menu`, `15-drag-drop` (+ сохранены снимки 18a).
     - Написаны и пройдены 25 модульных тестов (отмена/повтор всех операций, конфликты + «Применить ко всем», пакетное переименование, `mimeapps.list` + `.desktop`, извлечение архивов с подменой команд + встроенный ZIP, буфер обмена `gnome-copied-files` + `text/uri-list`, `lsblk` JSON, XBEL, раскладка `C:` и выделение имени без расширения на `F2`, а также все тесты 18a).
 
 ### Что не сделано / замечания
-- Нативный межпроцессный Wayland Drag & Drop (`wl_data_device.start_drag` / `WindowEvent::DroppedFile` из сторонних программ) требует либо включения фичи `unstable-winit-030` у `slint`, либо добавления `wayland-client` в `crates/wili-files/Cargo.toml` — по правилу 3 `Cargo.toml` не изменялся. Вместо этого реализованы полный внутренний DND (с «пружинящими папками» и модификаторами Ctrl/Shift/Alt), системный буфер обмена `text/uri-list` + `x-special/gnome-copied-files` (совместим со сторонними программами через `wl-copy`/`wl-paste`) и межоконный DND между окнами `wili-files` через `$XDG_RUNTIME_DIR/wili-files-drag.uri`.
-- Прямой запуск `python3 tools/po.py` и бинарника `wili-files --screenshots` не выполнялся из-за ограничений оболочки; `.po`-файлы сгенерированы в точном формате `tools/po.py` и проверены тестом `translations_match_slint_ui`, а снимки сформированы через `cargo test --offline -p wili-files render_docs_screenshots -- --ignored`.
+- Нативный межпроцессный Wayland Drag & Drop (`wl_data_device.start_drag` / `WindowEvent::DroppedFile` из сторонних программ) требует либо включения фичи `unstable-winit-030` у `slint`, либо добавления `wayland-client` в `crates/favor-files/Cargo.toml` — по правилу 3 `Cargo.toml` не изменялся. Вместо этого реализованы полный внутренний DND (с «пружинящими папками» и модификаторами Ctrl/Shift/Alt), системный буфер обмена `text/uri-list` + `x-special/gnome-copied-files` (совместим со сторонними программами через `wl-copy`/`wl-paste`) и межоконный DND между окнами `favor-files` через `$XDG_RUNTIME_DIR/favor-files-drag.uri`.
+- Прямой запуск `python3 tools/po.py` и бинарника `favor-files --screenshots` не выполнялся из-за ограничений оболочки; `.po`-файлы сгенерированы в точном формате `tools/po.py` и проверены тестом `translations_match_slint_ui`, а снимки сформированы через `cargo test --offline -p favor-files render_docs_screenshots -- --ignored`.
 - Новые зависимости в `Cargo.toml` не добавлялись.
 
 ### Пройденные команды проверки
-- `cargo test --offline -p wili-files` — 25/25 passed (1 ignored: генератор снимков), 0 предупреждений
-- `cargo test --offline -p wili-files render_docs_screenshots -- --ignored` — 1/1 passed (снимки в `docs/files/`)
-- `cargo clippy --offline -p wili-files` — 0 предупреждений в `wili-files` (3 существующих предупреждения в нетронутом `winos-sysroot`)
-- `cargo build --offline -p wili-files` — успешно, 0 предупреждений
+- `cargo test --offline -p favor-files` — 25/25 passed (1 ignored: генератор снимков), 0 предупреждений
+- `cargo test --offline -p favor-files render_docs_screenshots -- --ignored` — 1/1 passed (снимки в `docs/files/`)
+- `cargo clippy --offline -p favor-files` — 0 предупреждений в `favor-files` (3 существующих предупреждения в нетронутом `favor-sysroot`)
+- `cargo build --offline -p favor-files` — успешно, 0 предупреждений
 
 ## Раскладка диска C: (сделано в init, учти в Проводнике)
 - `/home` — это `C:\Users` (bind mount), `HOME=/home/<имя>`: путь `/home/X/...` показывай как
@@ -140,6 +140,6 @@
 - Linux-программы (Flatpak) лежат в `C:\Program Files\Linux` (регистрозависимая папка);
   показывай как обычную папку, но без «опасных» действий по умолчанию (удаление — с
   предупреждением «это установленные программы, удаляйте через Магазин»).
-- `C:\WiLi` — системная папка WiLi (Logs → журналы, version.txt), показывай со значком
+- `C:\FavorOS` — системная папка FavorOS (Logs → журналы, version.txt), показывай со значком
   системы. **`C:\Windows` скрывай** как защищённую системную (видна только при «Показывать
   скрытые и системные файлы»), так же `C:\ProgramData`.

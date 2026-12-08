@@ -1,0 +1,11 @@
+[package]
+name = "favor-fileops"
+version.workspace = true
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Shared file-system operations, clipboard, undo, archives, apps, thumbnails, tags, and watcher for FavorOS Files and Desktop"
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
+libc.workspace = true
+favor-sysroot.workspace = true

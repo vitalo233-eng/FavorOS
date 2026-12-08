@@ -3,7 +3,7 @@
 
 TSV columns: msgid, ru, uk (tab separated, '#' comments). Every @tr("...") string found in
 <crate>/ui/*.slint must be present; missing ones are listed and the script exits with 1.
-Usage: tools/po.py crates/wili-settings
+Usage: tools/po.py crates/favor-settings
 """
 import os, re, sys, glob
 

@@ -1,4 +1,4 @@
-# 07c — Набор значков WiLi OS
+# 07c — Набор значков FavorOS
 
 Правила: `tasks/README.md`. Задание без Rust-кода: нужны SVG-файлы.
 
@@ -8,12 +8,12 @@
 дока, лаунчера, окон).
 
 ## Можно менять
-- `crates/wili-ui/ui/icons/` — системные значки (39 уже есть, их стиль — эталон; не меняй и не перерисовывай существующие файлы, только добавляй недостающие).
-- `crates/wili-ui/ui/apps/` — значки приложений (создай).
-- `crates/wili-ui/ui/icons.slint` — дописать новые значки в `global Icons` по образцу.
-- `crates/wili-ui/ui/apps.slint` — новый `export global AppIcons { ... }` по тому же образцу,
-  и строка `export { AppIcons } from "apps.slint";` в `crates/wili-ui/ui/lib.slint`.
-- `crates/wili-ui/ui/icons/README.md` — список значков с назначением.
+- `crates/favor-ui/ui/icons/` — системные значки (39 уже есть, их стиль — эталон; не меняй и не перерисовывай существующие файлы, только добавляй недостающие).
+- `crates/favor-ui/ui/apps/` — значки приложений (создай).
+- `crates/favor-ui/ui/icons.slint` — дописать новые значки в `global Icons` по образцу.
+- `crates/favor-ui/ui/apps.slint` — новый `export global AppIcons { ... }` по тому же образцу,
+  и строка `export { AppIcons } from "apps.slint";` в `crates/favor-ui/ui/lib.slint`.
+- `crates/favor-ui/ui/icons/README.md` — список значков с назначением.
 
 ## Системные значки (стиль как у существующих)
 SVG 24×24, `fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round"
@@ -49,13 +49,13 @@ SVG 64×64, цветные: скруглённый квадрат (радиус 
 ## Требования
 - Валидный SVG без внешних ссылок, шрифтов и текста; только path/rect/circle/ellipse/
   linearGradient. Компактно, без лишних групп и метаданных редакторов.
-- Всё оригинальное, нарисованное для WiLi OS.
-- Проверка: `cargo build --offline -p wili-ui` (Slint собирает все `@image-url`).
+- Всё оригинальное, нарисованное для FavorOS.
+- Проверка: `cargo build --offline -p favor-ui` (Slint собирает все `@image-url`).
 
 ## Отчёт исполнителя
 
 ### Что сделано
-- **Системные значки (`crates/wili-ui/ui/icons/`)**:
+- **Системные значки (`crates/favor-ui/ui/icons/`)**:
   - Все 45 существующих SVG-файлов оставлены без изменений.
   - Добавлено 78 недостающих контурных SVG-значков (`24×24`, `fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"`, только `path`/`rect`/`circle`/`ellipse`, без групп, текста и метаданных):
     - панель/трей (9 новых): `volume-low`, `wifi-off`, `wifi-1`, `wifi-2`, `bluetooth-off`, `battery-charging`, `battery-low`, `screenshot`, `keyboard-layout` (остальные из списка уже существовали);
@@ -64,21 +64,21 @@ SVG 64×64, цветные: скруглённый квадрат (радиус 
     - файлы/места (17 новых): `folder-open`, `file`, `file-image`, `file-audio`, `file-video`, `file-archive`, `file-code`, `file-exe`, `desktop-folder`, `documents`, `downloads`, `pictures`, `videos`, `drive`, `usb`, `network-drive`, `recycle` (`folder`, `file-text`, `music` уже существовали);
     - разделы параметров (19 новых): `display`, `dock`, `panel`, `language`, `time`, `users`, `password`, `firewall`, `ssh`, `printer`, `mouse`, `touchpad`, `apps-default`, `privacy`, `accessibility`, `notifications`, `storage-usage`, `backup`, `developer` (`gamepad` уже существовал).
   - Итого в `Icons` — 123 системных значка.
-- **Значки приложений (`crates/wili-ui/ui/apps/`)**:
-  - Создано 19 оригинальных цветных SVG-значков (`64×64`, скруглённый квадрат `rx="14"` с вертикальным градиентом, верхним бликом, лёгкой внутренней кромкой и белым/светлым символом в палитре WiLi OS; только `defs`/`linearGradient`/`stop`/`rect`/`path`/`circle`/`ellipse`, без групп, текста и внешних ссылок):
+- **Значки приложений (`crates/favor-ui/ui/apps/`)**:
+  - Создано 19 оригинальных цветных SVG-значков (`64×64`, скруглённый квадрат `rx="14"` с вертикальным градиентом, верхним бликом, лёгкой внутренней кромкой и белым/светлым символом в палитре FavorOS; только `defs`/`linearGradient`/`stop`/`rect`/`path`/`circle`/`ellipse`, без групп, текста и внешних ссылок):
     `files`, `settings`, `terminal`, `store`, `monitor`, `firewall`, `installer`, `launcher`, `text-editor`, `calculator`, `image-viewer`, `media-player`, `browser`, `archive`, `disks`, `help`, `wine`, `updates`, `default-app`.
 - **Slint-модули и документация**:
-  - В `crates/wili-ui/ui/icons.slint` дописаны все 78 новых свойств `out property <image> ...: @image-url("icons/....svg");` в `export global Icons`.
-  - Создан `crates/wili-ui/ui/apps.slint` с `export global AppIcons` для всех 19 значков приложений.
-  - В `crates/wili-ui/ui/lib.slint` добавлен экспорт `export { AppIcons } from "apps.slint";`.
-  - Создан `crates/wili-ui/ui/icons/README.md` с полным каталогом и назначением всех 123 системных значков и 19 значков приложений.
+  - В `crates/favor-ui/ui/icons.slint` дописаны все 78 новых свойств `out property <image> ...: @image-url("icons/....svg");` в `export global Icons`.
+  - Создан `crates/favor-ui/ui/apps.slint` с `export global AppIcons` для всех 19 значков приложений.
+  - В `crates/favor-ui/ui/lib.slint` добавлен экспорт `export { AppIcons } from "apps.slint";`.
+  - Создан `crates/favor-ui/ui/icons/README.md` с полным каталогом и назначением всех 123 системных значков и 19 значков приложений.
 
 ### Что не сделано
 - Всё запланированное по заданию выполнено полностью.
 
 ### Проверка
-- `cargo build --manifest-path /home/sotiomake/.gemini/antigravity/scratch/winos/Cargo.toml --offline -p wili-ui` — успешно, без предупреждений в `wili-ui` (присутствует только существующее предупреждение манифеста workspace про `wili-wallpaper`).
-- `cargo clippy --manifest-path /home/sotiomake/.gemini/antigravity/scratch/winos/Cargo.toml --offline -p wili-ui` — успешно, без замечаний по `wili-ui`.
+- `cargo build --manifest-path /home/sotiomake/.gemini/antigravity/scratch/favoros/Cargo.toml --offline -p favor-ui` — успешно, без предупреждений в `favor-ui` (присутствует только существующее предупреждение манифеста workspace про `favor-wallpaper`).
+- `cargo clippy --manifest-path /home/sotiomake/.gemini/antigravity/scratch/favoros/Cargo.toml --offline -p favor-ui` — успешно, без замечаний по `favor-ui`.
 
 ### Вопросы
-- Вопросов нет. Замечание: `gallery.slint` сейчас импортирует только компоненты из `lib.slint`, но не ссылается на свойства `Icons`/`AppIcons` напрямую (Slint проверяет синтаксис и модули при сборке `wili-ui`, а фактическая растеризация `@image-url` произойдёт при использовании этих свойств в компонентах).
+- Вопросов нет. Замечание: `gallery.slint` сейчас импортирует только компоненты из `lib.slint`, но не ссылается на свойства `Icons`/`AppIcons` напрямую (Slint проверяет синтаксис и модули при сборке `favor-ui`, а фактическая растеризация `@image-url` произойдёт при использовании этих свойств в компонентах).

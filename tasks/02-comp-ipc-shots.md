@@ -1,4 +1,4 @@
-# 02 — Канал управления wili-comp, снимки экрана, замеры
+# 02 — Канал управления favor-comp, снимки экрана, замеры
 
 План: `docs/SHELL2-PLAN.md`, этап A. Правила: `tasks/README.md`. Опирается на задание 01.
 
@@ -8,12 +8,12 @@
 экран сам, поэтому снимки делает композитор: это нужно для проверки каждой следующей задачи.
 
 ## Можно менять
-`crates/wili-comp/` (новые модули — `src/ipc.rs`, `src/screenshot.rs`; правки в остальных
+`crates/favor-comp/` (новые модули — `src/ipc.rs`, `src/screenshot.rs`; правки в остальных
 модулях по необходимости). Новая зависимость `png = "0.18"` уже есть в workspace-локе —
-если понадобится, добавь её в `crates/wili-comp/Cargo.toml` (это разрешено в этом задании).
+если понадобится, добавь её в `crates/favor-comp/Cargo.toml` (это разрешено в этом задании).
 
 ## Что сделать
-1. Unix-сокет `$XDG_RUNTIME_DIR/wili-comp.sock` (по умолчанию `/run/wili-comp.sock`),
+1. Unix-сокет `$XDG_RUNTIME_DIR/favor-comp.sock` (по умолчанию `/run/favor-comp.sock`),
    текстовый протокол: одна команда — одна строка, ответ — одна строка `ok ...` или
    `err <текст>`. Неблокирующий, встроен в calloop. Команды:
    - `screenshot <путь.png>` — сохранить следующий отрисованный кадр каждого вывода
@@ -23,47 +23,47 @@
    - `outputs` — список выводов с режимами (текущий, предпочтительный, все доступные).
    - `windows` — список окон: id, app_id, title, рабочий стол, геометрия.
    - `exec <команда>` — запустить программу с окружением композитора (WAYLAND_DISPLAY и пр.).
-2. Утилита `wili-ctl` (второй бинарь в этом же крейте, `src/bin/wili-ctl.rs`):
-   `wili-ctl <команда ...>` — отправляет строку в сокет, печатает ответ, код выхода 1 при `err`.
+2. Утилита `favor-ctl` (второй бинарь в этом же крейте, `src/bin/favor-ctl.rs`):
+   `favor-ctl <команда ...>` — отправляет строку в сокет, печатает ответ, код выхода 1 при `err`.
 3. Снимок должен соответствовать реальному изображению на экране (проверь в winit-режиме:
    то, что в окне, и то, что в PNG, совпадает; цвета не перепутаны R/B).
-4. Тесты: разбор команд протокола (`cargo test -p wili-comp`).
+4. Тесты: разбор команд протокола (`cargo test -p favor-comp`).
 
 ## Критерии приёмки
-- `cargo build --offline --release -p wili-comp` без предупреждений, `cargo test` проходит.
-- В QEMU (virtio-vga-gl) Claude выполнит `wili-ctl screenshot /tmp/a.png` при открытом
+- `cargo build --offline --release -p favor-comp` без предупреждений, `cargo test` проходит.
+- В QEMU (virtio-vga-gl) Claude выполнит `favor-ctl screenshot /tmp/a.png` при открытом
   терминале — на PNG виден фон и окно терминала с правильными цветами.
-- `wili-ctl stats` в простое показывает `frames=0`.
+- `favor-ctl stats` в простое показывает `frames=0`.
 
 ## Отчёт исполнителя
 
 ### Что сделано
-- **Неблокирующий IPC-сервер (`crates/wili-comp/src/ipc.rs`)**, встроенный в `calloop` на сокете `$XDG_RUNTIME_DIR/wili-comp.sock` (по умолчанию `/run/wili-comp.sock`, сокет очищается при старте и завершении):
+- **Неблокирующий IPC-сервер (`crates/favor-comp/src/ipc.rs`)**, встроенный в `calloop` на сокете `$XDG_RUNTIME_DIR/favor-comp.sock` (по умолчанию `/run/favor-comp.sock`, сокет очищается при старте и завершении):
   - Текстовый протокол «одна строка — одна команда, одна строка ответа (`ok ...` / `err <текст>`)».
   - `screenshot <путь.png>` — ставит в очередь снимок следующего отрисованного кадра всех активных выводов (для нескольких мониторов формирует `<stem>-<имя вывода>.png`), включает курсор и отвечает `ok <пути через пробел>` только после записи PNG.
   - `stats` — `ok frames=<N за 10с> avg_ms=<..> max_ms=<..> backend=<..> outputs=<имя:WxH@Hz,...> windows=<N> rss_kb=<RSS>`. В `frame_stats.rs` добавлено скользящее окно 10 с (в простое после 10 с выдаёт `frames=0`), RSS читается из `/proc/self/status` (`VmRSS`).
   - `outputs` — список выводов с `current=`, `preferred=` и `modes=` (все доступные режимы; в `udev.rs` добавлена регистрация всех режимов DRM-коннектора через `output.add_mode`, в `winit.rs` обновляется список режимов при ресайзе).
   - `windows` — список окон с `id=`, `app_id=`, `title=`, `workspace=`, `geo=X,Y,WxH` (строки экранированы в кавычках для сохранения однострочного протокола; стабильный `id` и `workspace` добавлены в `shell/element.rs` и `shell/ssd.rs`).
   - `exec <команда>` — запуск программы с `WAYLAND_DISPLAY` и `XDG_SESSION_TYPE=wayland`, возврат `ok pid=<PID>`, сборка завершившихся дочерних процессов без зомби.
-- **Снимки экрана (`crates/wili-comp/src/screenshot.rs`, интеграция в `udev.rs` и `winit.rs`)**:
+- **Снимки экрана (`crates/favor-comp/src/screenshot.rs`, интеграция в `udev.rs` и `winit.rs`)**:
   - Единый путь рендеринга элементов кадра (фон, окна, слои, курсор, DnD-иконка) в offscreen-буфер формата `Fourcc::Abgr8888` (`[R, G, B, A]`) с `Transform::Normal` для `GlesRenderer`, `MultiRenderer` (DRM/GLES, с резервом `GlesRenderbuffer` → `GlesTexture`) и `PixmanRenderer`.
   - В `winit.rs` загружается курсор для включения в снимок без дублирования хост-курсора в окне.
   - Кодирование PNG выполняется через уже подключённый в `Cargo.toml` крейт `image` (`PngEncoder` с `CompressionType::Fast` / `FilterType::Sub`), новая зависимость `png` не понадобилась, а предупреждение о неиспользуемом `image` исчезло.
-- **Утилита `wili-ctl` (`crates/wili-comp/src/bin/wili-ctl.rs`)**: добавлен второй бинарь в `crates/wili-comp/Cargo.toml`, подключается к сокету, отправляет команду, печатает ответ, возвращает код выхода `0` при `ok` и `1` при `err` или ошибке соединения.
+- **Утилита `favor-ctl` (`crates/favor-comp/src/bin/favor-ctl.rs`)**: добавлен второй бинарь в `crates/favor-comp/Cargo.toml`, подключается к сокету, отправляет команду, печатает ответ, возвращает код выхода `0` при `ok` и `1` при `err` или ошибке соединения.
 - **Исправлены все 3 замечания clippy из задачи 01**: `SSD` → `Ssd` (`shell/element.rs`, `focus.rs`), свёрнут `if` в `match` (`input_handler.rs`).
-- **Тесты**: 17 модульных тестов (разбор команд протокола, пути для одного/нескольких мониторов, очередь снимков, скользящее окно `FrameStats`, `wili-ctl`, кодирование PNG и сквозной тест рендера+захвата через `PixmanRenderer` с проверкой каналов R/G/B и ориентации).
+- **Тесты**: 17 модульных тестов (разбор команд протокола, пути для одного/нескольких мониторов, очередь снимков, скользящее окно `FrameStats`, `favor-ctl`, кодирование PNG и сквозной тест рендера+захвата через `PixmanRenderer` с проверкой каналов R/G/B и ориентации).
 
 ### Что не сделано
-- Живой визуальный прогон в `--winit`-режиме не выполнялся (в окружении исполнителя нет графического дисплея и запуск `wili-comp` запрещён ограничениями оболочки). Корректность порядка каналов R/G/B/A (`Fourcc::Abgr8888`) и вертикальной ориентации проверена по коду `GlesRenderer`/`PixmanRenderer` в Smithay 0.7.0 и подтверждена сквозным модульным тестом на `PixmanRenderer`.
+- Живой визуальный прогон в `--winit`-режиме не выполнялся (в окружении исполнителя нет графического дисплея и запуск `favor-comp` запрещён ограничениями оболочки). Корректность порядка каналов R/G/B/A (`Fourcc::Abgr8888`) и вертикальной ориентации проверена по коду `GlesRenderer`/`PixmanRenderer` в Smithay 0.7.0 и подтверждена сквозным модульным тестом на `PixmanRenderer`.
 
 ### Проверки
-- `cargo clippy --offline -p wili-comp --all-targets` — без предупреждений в `wili-comp`.
-- `cargo test --offline -p wili-comp` — 17 passed, 0 failed (14 в `wili-comp`, 3 в `wili-ctl`).
-- `cargo build --offline --release -p wili-comp` — сборка без предупреждений в `wili-comp`.
+- `cargo clippy --offline -p favor-comp --all-targets` — без предупреждений в `favor-comp`.
+- `cargo test --offline -p favor-comp` — 17 passed, 0 failed (14 в `favor-comp`, 3 в `favor-ctl`).
+- `cargo build --offline --release -p favor-comp` — сборка без предупреждений в `favor-comp`.
 
 ### Вопросы
 Нет.
 
 ## Дополнительно
 - Исправь 3 замечания clippy из задачи 01 (`SSD` → `Ssd`, сворачиваемый `if` в `match`);
-  `cargo clippy --offline -p wili-comp` теперь доступен и должен быть чистым.
+  `cargo clippy --offline -p favor-comp` теперь доступен и должен быть чистым.

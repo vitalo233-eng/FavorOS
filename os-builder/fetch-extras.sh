@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Downloads ready-made Linux components WiLi OS reuses and unpacks them into
+# Downloads ready-made Linux components FavorOS reuses and unpacks them into
 # build/extra-drivers (no root needed: apt-get download + dpkg -x):
 #   - wireguard-tools (wg) for VPN
 #   - espeak-ng for the screen reader
-#   - libmpv2 and its codec/filter libraries for WiLi Media
+#   - libmpv2 and its codec/filter libraries for FavorOS Media
 #   - printer-driver-cups-pdf for the «Print to PDF» printer
 # Re-run after a distribution upgrade; build-image.sh picks the files up from there.
 set -euo pipefail

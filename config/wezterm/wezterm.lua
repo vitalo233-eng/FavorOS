@@ -1,4 +1,4 @@
--- WiLi OS Terminal configuration.
+-- FavorOS Terminal configuration.
 -- Follows the system theme and accent, uses a translucent glass window (the compositor shows
 -- the desktop wallpaper — animated when live wallpaper is on — through it at no CPU cost),
 -- a softly blinking cursor and a quiet tab bar. Nothing redraws while the terminal is idle.
@@ -8,26 +8,26 @@ local act = wezterm.action
 local config = wezterm.config_builder()
 
 -- ============================================================================
--- 1. Live WiLi OS System Settings Sync (dark_mode + accent preset)
+-- 1. Live FavorOS System Settings Sync (dark_mode + accent preset)
 -- ============================================================================
-local function resolve_winos_root()
-  local env_root = os.getenv('WINOS_ROOT')
+local function resolve_favor_root()
+  local env_root = os.getenv('FAVOR_ROOT')
   if env_root and #env_root > 0 then
     return env_root
   end
-  local f = io.open('/var/lib/winos/system/winos-settings.toml', 'r')
+  local f = io.open('/var/lib/favoros/system/favor-settings.toml', 'r')
   if f then
     f:close()
-    return '/var/lib/winos'
+    return '/var/lib/favoros'
   end
   local home = os.getenv('HOME') or '/root'
-  return home .. '/.local/share/winos'
+  return home .. '/.local/share/favoros'
 end
 
-local function read_wili_settings()
+local function read_favor_settings()
   local dark_mode = true
   local accent = 'sky'
-  local path = resolve_winos_root() .. '/system/winos-settings.toml'
+  local path = resolve_favor_root() .. '/system/favor-settings.toml'
   wezterm.add_to_config_reload_watch_list(path)
   local f = io.open(path, 'r')
   if f then
@@ -53,13 +53,13 @@ local ACCENTS = {
   rose    = { main = '#FB7185', soft = '#FDA4AF', glow = '#F43F5E', alt = '#A855F7', dim = '#881337' },
 }
 
-local is_dark, accent_key = read_wili_settings()
+local is_dark, accent_key = read_favor_settings()
 local ac = ACCENTS[accent_key] or ACCENTS.ocean
 
 -- Locate Fish shell (standalone RootFS or staged dev fallback)
 local function resolve_fish_prog()
   local candidates = {
-    os.getenv('WILI_FISH_BIN') or '',
+    os.getenv('FAVOR_FISH_BIN') or '',
     '/usr/bin/fish',
     '/bin/fish',
     '/bin/sh',
@@ -80,7 +80,7 @@ local function resolve_fish_prog()
 end
 
 -- ============================================================================
--- 2. Rendering Engine & Smooth Animations (60 FPS, wl_shm Software on winos-dwm)
+-- 2. Rendering Engine & Smooth Animations (60 FPS, wl_shm Software on favor-dwm)
 -- ============================================================================
 config.front_end = 'Software'
 config.enable_wayland = true
@@ -128,7 +128,7 @@ config.line_height = 1.18
 config.cell_width = 1.0
 
 -- ============================================================================
--- 4. WiLi OS Glass Geometry, Frosted Window & Animated OVI Aurora Background
+-- 4. FavorOS Glass Geometry, Frosted Window & Animated OVI Aurora Background
 -- ============================================================================
 config.initial_cols = 104
 config.initial_rows = 25
@@ -201,7 +201,7 @@ config.window_background_opacity = is_dark and 0.88 or 0.92
 config.text_background_opacity = 1.0
 
 -- ============================================================================
--- 5. WiLi OS OVI Aurora Color Palette (Dark Glass / Light Frost)
+-- 5. FavorOS OVI Aurora Color Palette (Dark Glass / Light Frost)
 -- ============================================================================
 local bar_bg       = is_dark and '#0B1120' or '#E6EEF9'
 local tab_bg       = is_dark and '#131C33' or '#D8E3F4'
@@ -340,7 +340,7 @@ local function windows_path(pane)
   local p = cwd_uri and cwd_uri.file_path or nil
   if not p then return nil end
   p = p:gsub('/$', '')
-  local root = '/var/lib/winos/drive_c'
+  local root = '/var/lib/favoros/drive_c'
   if p:sub(1, #root) == root then
     local rest = p:sub(#root + 1):gsub('/', '\\')
     return 'C:' .. (#rest > 0 and rest or '\\')

@@ -7,7 +7,7 @@
   vm.py sh "<cmd>"        -> строка в serial-консоль
 """
 import os, sys, socket, subprocess, time
-W="/home/sotiomake/.gemini/antigravity/scratch/winos"
+W="/home/sotiomake/.gemini/antigravity/scratch/favoros"
 D=os.path.dirname(os.path.abspath(__file__))
 MON="/tmp/claude-1000/wq/mon"; SER="/tmp/claude-1000/wq/ser"
 def mon(cmd, wait=0.3):
@@ -26,7 +26,7 @@ def mon(cmd, wait=0.3):
     s.close(); return out.decode(errors="replace")
 a=sys.argv[1]
 if a=="start":
-    iso=os.environ.get("ISO", f"{W}/build/winos-0.5-x86_64.iso")
+    iso=os.environ.get("ISO", f"{W}/build/favor-0.5-x86_64.iso")
     for p in (MON,SER):
         if os.path.exists(p): os.unlink(p)
     import shutil; (None if "--keepvars" in sys.argv else shutil.copyfile("/usr/share/OVMF/OVMF_VARS_4M.fd", f"{D}/vars.fd"))

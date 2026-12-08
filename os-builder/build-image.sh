@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Builds complete standalone WiLi OS v0.5 images:
-#   1. build/winos-initramfs.cpio.gz  — Tiny Stage-1 boot initramfs (switch_root -> SquashFS+OverlayFS)
-#   2. build/winos-rootfs.sqsh        — Complete immutable OS userspace (winos-init, winos, wili-comp,
-#                                       WiLi apps, winos_nt.ko, binfmt_pe.ko, Wine 10.0, DXVK 2.6,
+# Builds complete standalone FavorOS v0.5 images:
+#   1. build/favor-initramfs.cpio.gz  — Tiny Stage-1 boot initramfs (switch_root -> SquashFS+OverlayFS)
+#   2. build/favor-rootfs.sqsh        — Complete immutable OS userspace (favor-init, favoros, favor-comp,
+#                                       FavorOS apps, favor_nt.ko, binfmt_pe.ko, Wine 10.0, DXVK 2.6,
 #                                       VKD3D, Vulkan ICDs, DejaVu fonts, busybox mdev/udhcpc)
 #   3. build/drive_c.img              — Persistent 512M ext4 Drive C:\ with kernel casefold
 
@@ -14,8 +14,8 @@ INITRAMFS_DIR="${BUILD_DIR}/initramfs-root"
 ROOTFS_DIR="${BUILD_DIR}/rootfs-staging"
 WIN32_STAGE="${BUILD_DIR}/win32-runtime"
 EXTRA_DRIVERS="${BUILD_DIR}/extra-drivers"
-INITRAMFS_IMG="${BUILD_DIR}/winos-initramfs.cpio.gz"
-ROOTFS_SQSH="${BUILD_DIR}/winos-rootfs.sqsh"
+INITRAMFS_IMG="${BUILD_DIR}/favor-initramfs.cpio.gz"
+ROOTFS_SQSH="${BUILD_DIR}/favor-rootfs.sqsh"
 DRIVE_C_IMG="${BUILD_DIR}/drive_c.img"
 
 export PATH="${HOME}/.cargo/bin:${PATH}"
@@ -42,23 +42,23 @@ copy_deps() {
     done
 }
 
-echo "[1/5] Building WiLi OS Rust binaries (release)..."
+echo "[1/5] Building FavorOS Rust binaries (release)..."
 cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" \
-    -p winos-exec -p winos-init -p winos-firewall -p wili-comp
-COMP_BIN="${ROOT_DIR}/target/release/wili-comp"
-# New WiLi apps (Slint): Settings, Firewall, App Store, installer.
-WILI_APPS=(wili-settings wili-osk wili-clip wili-media wili-pdf wili-print wili-monitor wili-firewall wili-store wili-files wili-viewer wili-text wili-calc wili-help wili-portal wili-notifyd wili-install wili-terminal)
-cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" $(printf -- '-p %s ' "${WILI_APPS[@]}") \
-    || echo "  ! some WiLi apps did not build"
-WILI_APP_BINS=()
-for app in "${WILI_APPS[@]}" wili-picker; do
-    [[ -f "${ROOT_DIR}/target/release/${app}" ]] && WILI_APP_BINS+=("${ROOT_DIR}/target/release/${app}")
+    -p favor-exec -p favor-init -p favor-fwcore -p favor-comp
+COMP_BIN="${ROOT_DIR}/target/release/favor-comp"
+# New FavorOS apps (Slint): Settings, Firewall, App Store, installer.
+FAVOR_APPS=(favor-settings favor-osk favor-clip favor-media favor-pdf favor-print favor-monitor favor-firewall favor-store favor-files favor-viewer favor-text favor-calc favor-help favor-portal favor-notifyd favor-install favor-terminal)
+cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" $(printf -- '-p %s ' "${FAVOR_APPS[@]}") \
+    || echo "  ! some FavorOS apps did not build"
+FAVOR_APP_BINS=()
+for app in "${FAVOR_APPS[@]}" favor-picker; do
+    [[ -f "${ROOT_DIR}/target/release/${app}" ]] && FAVOR_APP_BINS+=("${ROOT_DIR}/target/release/${app}")
 done
 SEATD_BIN="$(which seatd 2>/dev/null || true)"
 
-WINOS_BIN="${ROOT_DIR}/target/release/winos"
-INIT_BIN="${ROOT_DIR}/target/release/winos-init"
-FIREWALL_BIN="${ROOT_DIR}/target/release/winos-firewall"
+FAVOR_BIN="${ROOT_DIR}/target/release/favor-win"
+INIT_BIN="${ROOT_DIR}/target/release/favor-init"
+FIREWALL_BIN="${ROOT_DIR}/target/release/favor-fwcore"
 BUSYBOX_BIN="$(which busybox)"
 MDADM_BIN="$(which mdadm)"
 SFDISK_BIN="$(which sfdisk)"
@@ -89,33 +89,33 @@ copy_deps "${INITRAMFS_DIR}" "${INIT_BIN}" "${BUSYBOX_BIN}" "${MDADM_BIN}"
     find . -print0 | cpio --null -ov --format=newc 2>/dev/null | gzip -9 > "${INITRAMFS_IMG}"
 )
 
-echo "[3/5] Assembling Stage-2 standalone WiLi OS RootFS..."
+echo "[3/5] Assembling Stage-2 standalone FavorOS RootFS..."
 rm -rf "${ROOTFS_DIR}"
-mkdir -p "${ROOTFS_DIR}"/{bin,sbin,root,boot/live,usr/bin,usr/sbin,usr/lib/x86_64-linux-gnu,usr/share/winos/demos,usr/share/fonts/truetype/dejavu,usr/share/vulkan/icd.d,usr/share/vulkan/implicit_layer.d,usr/share/glvnd/egl_vendor.d,usr/share/egl/egl_external_platform.d,usr/share/dbus-1/system.d,usr/share/misc,etc/fonts/conf.d,etc/dbus-1/system.d,etc/modprobe.d,proc,sys,dev/pts,dev/shm,run,tmp,var/lib/winos,var/lib/dbus,var/lib/bluetooth,lib,lib64,lib/modules/winos,opt/winos/runtime}
+mkdir -p "${ROOTFS_DIR}"/{bin,sbin,root,boot/live,usr/bin,usr/sbin,usr/lib/x86_64-linux-gnu,usr/share/favoros/demos,usr/share/fonts/truetype/dejavu,usr/share/vulkan/icd.d,usr/share/vulkan/implicit_layer.d,usr/share/glvnd/egl_vendor.d,usr/share/egl/egl_external_platform.d,usr/share/dbus-1/system.d,usr/share/misc,etc/fonts/conf.d,etc/dbus-1/system.d,etc/modprobe.d,proc,sys,dev/pts,dev/shm,run,tmp,var/lib/favoros,var/lib/dbus,var/lib/bluetooth,lib,lib64,lib/modules/favoros,opt/favoros/runtime}
 
 # Stage-2 marker & OS metadata
-touch "${ROOTFS_DIR}/etc/winos-stage2"
+touch "${ROOTFS_DIR}/etc/favor-stage2"
 echo "57696e4f533035303030303030303031" > "${ROOTFS_DIR}/etc/machine-id"
 ln -sf /etc/machine-id "${ROOTFS_DIR}/var/lib/dbus/machine-id"
-WILI_VER="${WILI_VERSION:-0.5.0}"
-cat > "${ROOTFS_DIR}/etc/wili-release" <<EOF
-NAME="WiLi OS"
-VERSION="${WILI_VER}"
-VERSION_ID="${WILI_VER}"
-ID=wilios
-PRETTY_NAME="WiLi OS ${WILI_VER} (Linux 7.3 + Native NT/PE + Wayland DWM + NVIDIA 620/Mesa 3D + Wine 10/DXVK/VKD3D)"
+FAVOR_VER="${FAVOR_VERSION:-0.5.0}"
+cat > "${ROOTFS_DIR}/etc/favor-release" <<EOF
+NAME="FavorOS"
+VERSION="${FAVOR_VER}"
+VERSION_ID="${FAVOR_VER}"
+ID=favoros
+PRETTY_NAME="FavorOS ${FAVOR_VER} (Linux 7.3 + Native NT/PE + Wayland DWM + NVIDIA 620/Mesa 3D + Wine 10/DXVK/VKD3D)"
 HOME_URL="https://github.com/vitalo233-eng/WiLi-OS"
 UPDATE_REPO="vitalo233-eng/WiLi-OS"
 EOF
-cp "${ROOTFS_DIR}/etc/wili-release" "${ROOTFS_DIR}/etc/os-release"
-ln -sf /etc/wili-release "${ROOTFS_DIR}/etc/winos-release"
+cp "${ROOTFS_DIR}/etc/favor-release" "${ROOTFS_DIR}/etc/os-release"
+ln -sf /etc/favor-release "${ROOTFS_DIR}/etc/favor-release"
 
 cat > "${ROOTFS_DIR}/etc/passwd" <<'EOF'
-root:x:0:0:WiLi OS Administrator:/root:/usr/bin/fish
+root:x:0:0:FavorOS Administrator:/root:/usr/bin/fish
 messagebus:x:100:100:D-Bus System Bus:/nonexistent:/bin/false
 lp:x:7:7:Printing:/var/spool/lpd:/bin/false
 avahi:x:102:104:Avahi mDNS daemon:/run/avahi-daemon:/bin/false
-user:x:1000:1000:WiLi OS User:/var/lib/winos/drive_c/Users/User:/usr/bin/fish
+user:x:1000:1000:FavorOS User:/var/lib/favoros/drive_c/Users/User:/usr/bin/fish
 EOF
 cat > "${ROOTFS_DIR}/etc/group" <<'EOF'
 root:x:0:
@@ -130,8 +130,8 @@ avahi:x:104:
 user:x:1000:
 EOF
 cat > "${ROOTFS_DIR}/etc/hosts" <<'EOF'
-127.0.0.1 localhost WiLi-PC
-::1       localhost WiLi-PC
+127.0.0.1 localhost FavorOS-PC
+::1       localhost FavorOS-PC
 EOF
 cat > "${ROOTFS_DIR}/etc/resolv.conf" <<'EOF'
 nameserver 10.0.2.3
@@ -176,9 +176,9 @@ case "$1" in
         # Own DNS servers (Settings → Network) win over DHCP; while a VPN is connected its DNS
         # stays in /etc/resolv.conf and the backup it restores is updated instead.
         target=/etc/resolv.conf
-        [ -f /run/wili-vpn/resolv.conf.orig ] && target=/run/wili-vpn/resolv.conf.orig
-        if [ -s /var/lib/winos/system/dns.override ]; then
-            cp /var/lib/winos/system/dns.override "$target"
+        [ -f /run/favor-vpn/resolv.conf.orig ] && target=/run/favor-vpn/resolv.conf.orig
+        if [ -s /var/lib/favoros/system/dns.override ]; then
+            cp /var/lib/favoros/system/dns.override "$target"
         elif [ -n "${dns:-}" ]; then
             : > "$target"
             for d in $dns; do
@@ -190,21 +190,21 @@ esac
 EOF
 chmod 0755 "${ROOTFS_DIR}/etc/udhcpc.script"
 
-# Core WiLi OS Rust binaries (including standalone Firewall GUI + graphical/CLI RAID installer!)
-cp "${INIT_BIN}"      "${ROOTFS_DIR}/sbin/winos-init"
-cp "${WINOS_BIN}"     "${ROOTFS_DIR}/usr/bin/winos"
-cp "${FIREWALL_BIN}"  "${ROOTFS_DIR}/usr/bin/winos-firewall"
-chmod 0755 "${ROOTFS_DIR}/sbin/winos-init" "${ROOTFS_DIR}/usr/bin/winos" \
-           "${ROOTFS_DIR}/usr/bin/winos-firewall"
-ln -sf winos "${ROOTFS_DIR}/usr/bin/winos-exec"
+# Core FavorOS Rust binaries (including standalone Firewall GUI + graphical/CLI RAID installer!)
+cp "${INIT_BIN}"      "${ROOTFS_DIR}/sbin/favor-init"
+cp "${FAVOR_BIN}"     "${ROOTFS_DIR}/usr/bin/favor-win"
+cp "${FIREWALL_BIN}"  "${ROOTFS_DIR}/usr/bin/favor-fwcore"
+chmod 0755 "${ROOTFS_DIR}/sbin/favor-init" "${ROOTFS_DIR}/usr/bin/favor-win" \
+           "${ROOTFS_DIR}/usr/bin/favor-fwcore"
+ln -sf favor-win "${ROOTFS_DIR}/usr/bin/favor-exec"
 if [[ -f "${COMP_BIN}" ]]; then
-    install -m 0755 "${COMP_BIN}" "${ROOTFS_DIR}/usr/bin/wili-comp"
-    install -m 0755 "${ROOT_DIR}/target/release/wili-ctl" "${ROOTFS_DIR}/usr/bin/wili-ctl"
+    install -m 0755 "${COMP_BIN}" "${ROOTFS_DIR}/usr/bin/favor-comp"
+    install -m 0755 "${ROOT_DIR}/target/release/favor-ctl" "${ROOTFS_DIR}/usr/bin/favor-ctl"
 fi
-for bin in ${WILI_APP_BINS[@]+"${WILI_APP_BINS[@]}"}; do
+for bin in ${FAVOR_APP_BINS[@]+"${FAVOR_APP_BINS[@]}"}; do
     install -m 0755 "${bin}" "${ROOTFS_DIR}/usr/bin/$(basename "${bin}")"
 done
-# Time zones (clock, /etc/localtime set by winos-init from Settings).
+# Time zones (clock, /etc/localtime set by favor-init from Settings).
 if [[ -d /usr/share/zoneinfo ]]; then
     mkdir -p "${ROOTFS_DIR}/usr/share"
     cp -rL /usr/share/zoneinfo "${ROOTFS_DIR}/usr/share/zoneinfo"
@@ -221,15 +221,15 @@ if [[ -d /usr/share/X11/locale ]]; then
     done
 fi
 # Static wallpapers (Settings → Appearance → Pictures).
-mkdir -p "${ROOTFS_DIR}/usr/share/wili/wallpapers"
-cp "${ROOT_DIR}"/crates/wili-wallpaper/images/*.jpg "${ROOTFS_DIR}/usr/share/wili/wallpapers/" 2>/dev/null || true
-# Desktop entries + app icons (from the WiLi icon set) for the dock, overview and search.
+mkdir -p "${ROOTFS_DIR}/usr/share/favor/wallpapers"
+cp "${ROOT_DIR}"/crates/favor-wallpaper/images/*.jpg "${ROOTFS_DIR}/usr/share/favor/wallpapers/" 2>/dev/null || true
+# Desktop entries + app icons (from the FavorOS icon set) for the dock, overview and search.
 mkdir -p "${ROOTFS_DIR}/usr/share/applications" "${ROOTFS_DIR}/usr/share/icons/hicolor/scalable/apps"
 cp "${ROOT_DIR}"/config/applications/*.desktop "${ROOTFS_DIR}/usr/share/applications/"
-for pair in files:wili-files settings:wili-settings store:wili-store monitor:wili-monitor \
-            firewall:wili-firewall installer:wili-installer terminal:wili-terminal \
-            image-viewer:wili-viewer text-editor:wili-text calculator:wili-calc help:wili-help; do
-    src="${ROOT_DIR}/crates/wili-ui/ui/apps/${pair%%:*}.svg"
+for pair in files:favor-files settings:favor-settings store:favor-store monitor:favor-monitor \
+            firewall:favor-firewall installer:favor-installer terminal:favor-terminal \
+            image-viewer:favor-viewer text-editor:favor-text calculator:favor-calc help:favor-help; do
+    src="${ROOT_DIR}/crates/favor-ui/ui/apps/${pair%%:*}.svg"
     [[ -f "${src}" ]] && cp "${src}" "${ROOTFS_DIR}/usr/share/icons/hicolor/scalable/apps/${pair##*:}.svg"
 done
 if [[ -n "${SEATD_BIN}" && -f "${SEATD_BIN}" ]]; then
@@ -246,7 +246,7 @@ if [[ -x /usr/bin/udevadm ]]; then
     done
     UDEV_BIN=/usr/bin/udevadm
 fi
-# Mesa GBM backend: without it GBM (and the GPU renderer of wili-comp) cannot initialise.
+# Mesa GBM backend: without it GBM (and the GPU renderer of favor-comp) cannot initialise.
 if [[ -d /usr/lib/x86_64-linux-gnu/gbm ]]; then
     mkdir -p "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/gbm"
     # Only Mesa's backend: a build host with the proprietary NVIDIA driver also has
@@ -275,9 +275,9 @@ for d in pipewire wireplumber alsa alsa-card-profile; do
 done
 copy_deps "${ROOTFS_DIR}" ${AUDIO_LIBS[@]+"${AUDIO_LIBS[@]}"}
 echo "  + Audio: PipeWire/WirePlumber (${#AUDIO_LIBS[@]} binaries and plugins)"
-# WiLi GTK theme helper (GTK/Flatpak apps) — generated from wili.toml at app start.
-mkdir -p "${ROOTFS_DIR}/usr/lib/wili"
-install -m 0644 "${ROOT_DIR}/config/gtk/wili-gtk-theme.sh" "${ROOTFS_DIR}/usr/lib/wili/gtk-theme.sh"
+# FavorOS GTK theme helper (GTK/Flatpak apps) — generated from favor.toml at app start.
+mkdir -p "${ROOTFS_DIR}/usr/lib/favor"
+install -m 0644 "${ROOT_DIR}/config/gtk/favor-gtk-theme.sh" "${ROOTFS_DIR}/usr/lib/favor/gtk-theme.sh"
 # Locales + GTK/GNOME translations (GTK apps and dialogs speak ru/uk/en).
 mkdir -p "${ROOTFS_DIR}/usr/lib/locale"
 for loc in en_US ru_RU uk_UA; do
@@ -293,7 +293,7 @@ for lang in ru uk; do
         done
     done
 done
-# libinput device quirks and a cursor theme for wili-comp.
+# libinput device quirks and a cursor theme for favor-comp.
 if [[ -d /usr/share/libinput ]]; then
     mkdir -p "${ROOTFS_DIR}/usr/share/libinput"
     cp -a /usr/share/libinput/. "${ROOTFS_DIR}/usr/share/libinput/"
@@ -305,7 +305,7 @@ if [[ -d /usr/share/icons/Adwaita/cursors ]]; then
     mkdir -p "${ROOTFS_DIR}/usr/share/icons/default"
     printf '[Icon Theme]\nInherits=Adwaita\n' > "${ROOTFS_DIR}/usr/share/icons/default/index.theme"
 fi
-ln -sf winos "${ROOTFS_DIR}/usr/bin/wili"
+ln -sf favoros "${ROOTFS_DIR}/usr/bin/favor"
 
 # Storage, GPT, UEFI & RAID system tools for real disk installation
 for tool in "${MDADM_BIN}" "${SFDISK_BIN}" "${MKFS_VFAT_BIN}" "${MKFS_EXT4_BIN}" "${BLKID_BIN}" "${EFIBOOTMGR_BIN}"; do
@@ -315,16 +315,16 @@ for tool in "${MDADM_BIN}" "${SFDISK_BIN}" "${MKFS_VFAT_BIN}" "${MKFS_EXT4_BIN}"
     fi
 done
 
-# Pack WiLi OS native Ring 0 kernel modules
-for kmod in winos_nt.ko binfmt_pe.ko; do
+# Pack FavorOS native Ring 0 kernel modules
+for kmod in favor_nt.ko binfmt_pe.ko; do
     if [[ -f "${BUILD_DIR}/modules/${kmod}" ]]; then
-        cp "${BUILD_DIR}/modules/${kmod}" "${ROOTFS_DIR}/lib/modules/winos/${kmod}"
-        echo "  + Packed Ring 0 kernel module: /lib/modules/winos/${kmod}"
+        cp "${BUILD_DIR}/modules/${kmod}" "${ROOTFS_DIR}/lib/modules/favoros/${kmod}"
+        echo "  + Packed Ring 0 kernel module: /lib/modules/favoros/${kmod}"
     fi
 done
 
 # Тестовые PE-заглушки в образ не кладём: они попадали в C:\Program Files пользователя.
-rm -f "${ROOTFS_DIR}"/usr/share/winos/demos/*.exe
+rm -f "${ROOTFS_DIR}"/usr/share/favoros/demos/*.exe
 
 # Busybox core CLI & service utilities (mdev, udhcpc, ip, ping, insmod, killall, terminal tools, etc.)
 cp "${BUSYBOX_BIN}" "${ROOTFS_DIR}/bin/busybox"
@@ -339,7 +339,7 @@ for applet in sh ash ls cat cp mv rm mkdir rmdir mount umount losetup dd ps top 
     ln -sf busybox "${ROOTFS_DIR}/bin/${applet}"
 done
 
-# Fonts, Fontconfig & XKB Compose locales (required by WiLi apps, WezTerm & xkbcommon)
+# Fonts, Fontconfig & XKB Compose locales (required by FavorOS apps, WezTerm & xkbcommon)
 if [[ -d /usr/share/fonts/truetype/dejavu ]]; then
     cp -a /usr/share/fonts/truetype/dejavu/*.ttf "${ROOTFS_DIR}/usr/share/fonts/truetype/dejavu/"
 fi
@@ -381,9 +381,9 @@ cat > "${ROOTFS_DIR}/etc/fonts/fonts.conf" <<'EOF'
 EOF
 
 # Pack staged Win32 Runtime (Wine 10.0 + DXVK 2.6 + VKD3D) if fetched
-if [[ -d "${WIN32_STAGE}/opt/winos/runtime" ]]; then
+if [[ -d "${WIN32_STAGE}/opt/favoros/runtime" ]]; then
     echo "  + Packing bundled Win32 Runtime (Wine 10.0 + DXVK 2.6 + VKD3D)..."
-    cp -a "${WIN32_STAGE}/opt/winos/runtime/." "${ROOTFS_DIR}/opt/winos/runtime/"
+    cp -a "${WIN32_STAGE}/opt/favoros/runtime/." "${ROOTFS_DIR}/opt/favoros/runtime/"
     if [[ -d "${WIN32_STAGE}/usr/lib" ]]; then
         cp -a "${WIN32_STAGE}/usr/lib/." "${ROOTFS_DIR}/usr/lib/"
     fi
@@ -419,7 +419,7 @@ if [[ -d "${BUILD_DIR}/kernel-modules/lib/modules" ]]; then
     rm -f "${ROOTFS_DIR}/lib/modules"/*/build "${ROOTFS_DIR}/lib/modules"/*/source 2>/dev/null || true
 fi
 
-cat > "${ROOTFS_DIR}/etc/modprobe.d/winos-nvidia.conf" <<'EOF'
+cat > "${ROOTFS_DIR}/etc/modprobe.d/favor-nvidia.conf" <<'EOF'
 # Official NVIDIA 620-open KMS & DRM framebuffer scanout
 options nvidia-drm modeset=1 fbdev=1
 options nvidia NVreg_PreserveVideoMemoryAllocations=1
@@ -427,7 +427,7 @@ EOF
 
 # The compositor draws into CPU-mapped dumb buffers. Panel Self Refresh (PSR / PSR-SU) on AMD
 # laptop panels stalls or freezes such updates, so keep it off.
-cat > "${ROOTFS_DIR}/etc/modprobe.d/wili-amdgpu.conf" <<'EOF'
+cat > "${ROOTFS_DIR}/etc/modprobe.d/favor-amdgpu.conf" <<'EOF'
 options amdgpu dcdebugmask=0x10
 EOF
 
@@ -595,7 +595,7 @@ for bin_tool in /usr/bin/bluetoothctl /usr/bin/lspci /usr/bin/lsusb; do
     fi
 done
 # VPN: iproute2 `ip` (WireGuard links), `wg` (wireguard-tools, from build/extra-drivers), OpenVPN,
-# pppd + pptp-linux (PPTP with MPPE). Settings → Network → VPN drives them (wili-sys/src/vpn.rs).
+# pppd + pptp-linux (PPTP with MPPE). Settings → Network → VPN drives them (favor-sys/src/vpn.rs).
 echo "  + Packing VPN tools (ip, wg, openvpn, pppd, pptp)..."
 for vpn_tool in /usr/bin/ip:/usr/sbin/ip "${EXTRA_DRIVERS}/usr/bin/wg:/usr/bin/wg" /usr/sbin/openvpn:/usr/sbin/openvpn \
                 /usr/sbin/pppd:/usr/sbin/pppd /usr/sbin/pptp:/usr/sbin/pptp; do
@@ -618,18 +618,18 @@ if [[ -f /usr/lib/x86_64-linux-gnu/ossl-modules/legacy.so ]]; then
 fi
 : > "${ROOTFS_DIR}/etc/ppp/options"
 install -m 0600 /dev/null "${ROOTFS_DIR}/etc/ppp/chap-secrets"
-# WiLi Media: libmpv (ffmpeg, libass, …) from build/extra-drivers (os-builder/fetch-extras.sh),
+# FavorOS Media: libmpv (ffmpeg, libass, …) from build/extra-drivers (os-builder/fetch-extras.sh),
 # with its whole dependency closure; libraries already in the image are kept.
 MPV_LIB="${EXTRA_DRIVERS}/usr/lib/x86_64-linux-gnu/libmpv.so.2"
 if [[ -f "$MPV_LIB" ]]; then
-    echo "  + Packing libmpv for WiLi Media..."
+    echo "  + Packing libmpv for FavorOS Media..."
     EL="${EXTRA_DRIVERS}/usr/lib/x86_64-linux-gnu"
     for lib in "$MPV_LIB" $(LD_LIBRARY_PATH="$EL" ldd "$MPV_LIB" | grep -oE '=> /[^ ]+' | cut -c4-); do
         dest="${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/$(basename "$lib")"
         [[ -e "$dest" || -e "${ROOTFS_DIR}/lib/x86_64-linux-gnu/$(basename "$lib")" ]] || cp -L "$lib" "$dest"
     done
 else
-    echo "  ! libmpv not found (run os-builder/fetch-extras.sh): WiLi Media will not play"
+    echo "  ! libmpv not found (run os-builder/fetch-extras.sh): FavorOS Media will not play"
 fi
 # PDF viewer backend: poppler-utils (pdfinfo, pdftocairo, pdftotext).
 for pdf_tool in pdfinfo pdftocairo pdftotext; do
@@ -664,11 +664,11 @@ if [[ -x /usr/sbin/cupsd ]]; then
         [[ -f "/etc/cups/$f" ]] && cp -L "/etc/cups/$f" "${ROOTFS_DIR}/etc/cups/"
     done
     # Logs and the spool live in RAM; the configuration (printers.conf, PPDs) is persistent,
-    # see winos-init (ServerRoot under /var/lib/winos/system/cups).
+    # see favor-init (ServerRoot under /var/lib/favoros/system/cups).
     sed -i 's/^LogFileGroup .*/LogFileGroup root/; s/^SystemGroup .*/SystemGroup root lpadmin/' "${ROOTFS_DIR}/etc/cups/cups-files.conf" 2>/dev/null || true
-    # WiLi test page (PostScript → PDF with ghostscript).
-    mkdir -p "${ROOTFS_DIR}/usr/share/wili"
-    gs -q -dBATCH -dNOPAUSE -dSAFER -sDEVICE=pdfwrite -sOutputFile="${ROOTFS_DIR}/usr/share/wili/testpage.pdf" \
+    # FavorOS test page (PostScript → PDF with ghostscript).
+    mkdir -p "${ROOTFS_DIR}/usr/share/favor"
+    gs -q -dBATCH -dNOPAUSE -dSAFER -sDEVICE=pdfwrite -sOutputFile="${ROOTFS_DIR}/usr/share/favor/testpage.pdf" \
         "${ROOT_DIR}/config/print/testpage.ps" 2>/dev/null || echo "    ! test page not generated"
     [[ -f /etc/avahi/avahi-daemon.conf ]] && cp -L /etc/avahi/avahi-daemon.conf "${ROOTFS_DIR}/etc/avahi/"
     [[ -f /usr/share/dbus-1/system.d/avahi-dbus.conf ]] && cp -L /usr/share/dbus-1/system.d/avahi-dbus.conf "${ROOTFS_DIR}/usr/share/dbus-1/system.d/"
@@ -689,6 +689,9 @@ if [[ -x /usr/sbin/cupsd ]]; then
 else
     echo "  ! CUPS not installed on the build host: printing will be unavailable"
 fi
+# Compatibility with WiLi OS names (old binfmt module parameter, old shortcuts).
+ln -sf favor-win "${ROOTFS_DIR}/usr/bin/winos-exec"
+ln -sf favor-win "${ROOTFS_DIR}/usr/bin/winos"
 # Screen reader voice: espeak-ng (from build/extra-drivers), Russian/Ukrainian/English only.
 ESPEAK_LIB="${EXTRA_DRIVERS}/usr/lib/x86_64-linux-gnu"
 if [[ -f "${EXTRA_DRIVERS}/usr/bin/espeak-ng" && -d "${ESPEAK_LIB}/espeak-ng-data" ]]; then
@@ -735,7 +738,7 @@ if [[ -f "${EXTRA_DRIVERS}/usr/sbin/dropbear" ]]; then
     chmod 0700 "${ROOTFS_DIR}/root/.ssh"
     # Optional maintainer keys for remote diagnostics (kept outside the repository).
     # SSH stays off until it is enabled in Settings -> Remote access.
-    EXTRA_SSH_KEYS="${WILI_EXTRA_AUTHORIZED_KEYS:-$HOME/.ssh/wili_access.pub}"
+    EXTRA_SSH_KEYS="${FAVOR_EXTRA_AUTHORIZED_KEYS:-$HOME/.ssh/favor_access.pub}"
     if [[ -f "${EXTRA_SSH_KEYS}" ]]; then
         cat "${EXTRA_SSH_KEYS}" >> "${ROOTFS_DIR}/root/.ssh/authorized_keys"
         chmod 0600 "${ROOTFS_DIR}/root/.ssh/authorized_keys"
@@ -784,7 +787,7 @@ if [[ -f "${EXTRA_DRIVERS}/usr/sbin/xrdp" ]]; then
         openssl req -x509 -newkey rsa:2048 -nodes \
             -keyout "${ROOTFS_DIR}/etc/xrdp/key.pem" \
             -out "${ROOTFS_DIR}/etc/xrdp/cert.pem" \
-            -days 3650 -subj "/CN=WiLi-PC/O=WiLi OS" >/dev/null 2>&1 || true
+            -days 3650 -subj "/CN=FavorOS-PC/O=FavorOS" >/dev/null 2>&1 || true
         chmod 0600 "${ROOTFS_DIR}/etc/xrdp/key.pem" 2>/dev/null || true
     fi
     if [[ -f "${EXTRA_DRIVERS}/usr/bin/xrdp-keygen" ]]; then
@@ -792,7 +795,7 @@ if [[ -f "${EXTRA_DRIVERS}/usr/sbin/xrdp" ]]; then
             "${EXTRA_DRIVERS}/usr/bin/xrdp-keygen" xrdp "${ROOTFS_DIR}/etc/xrdp/rsakeys.ini" 2048 >/dev/null 2>&1 || true
         chmod 0600 "${ROOTFS_DIR}/etc/xrdp/rsakeys.ini" 2>/dev/null || true
     fi
-    # Default /etc/xrdp/xrdp.ini bridged directly to the wili-comp desktop (127.0.0.1:5901)
+    # Default /etc/xrdp/xrdp.ini bridged directly to the favor-comp desktop (127.0.0.1:5901)
     cat > "${ROOTFS_DIR}/etc/xrdp/xrdp.ini" <<'EOF'
 [Globals]
 ini_version=1
@@ -805,7 +808,7 @@ crypt_level=high
 certificate=/etc/xrdp/cert.pem
 key_file=/etc/xrdp/key.pem
 ssl_protocols=TLSv1.2, TLSv1.3
-autorun=WiLi-OS
+autorun=FavorOS
 allow_channels=true
 allow_multimon=false
 bitmap_cache=true
@@ -814,10 +817,10 @@ bulk_compression=true
 max_bpp=32
 new_cursors=true
 use_fastpath=both
-ls_title=WiLi OS Remote Desktop
+ls_title=FavorOS Remote Desktop
 
 [Logging]
-LogFile=/run/wili-xrdp.log
+LogFile=/run/favor-xrdp.log
 LogLevel=INFO
 EnableSyslog=false
 
@@ -829,8 +832,8 @@ cliprdr=true
 rail=false
 xrdpvr=false
 
-[WiLi-OS]
-name=WiLi OS Desktop
+[FavorOS]
+name=FavorOS Desktop
 lib=libvnc.so
 ip=127.0.0.1
 port=5901
@@ -840,7 +843,7 @@ EOF
 fi
 
 # Pack Fish 4.9 Interactive Shell + Styled WezTerm Aurora Terminal Emulator + Terminfo
-echo "  + Packing Fish 4.9 shell + WiLi OS Aurora WezTerm + terminfo..."
+echo "  + Packing Fish 4.9 shell + FavorOS Aurora WezTerm + terminfo..."
 SHELL_TERM_BINS=()
 if [[ -d /usr/share/terminfo ]]; then
     mkdir -p "${ROOTFS_DIR}/usr/share/terminfo"
@@ -861,8 +864,8 @@ if [[ -f "${EXTRA_DRIVERS}/usr/bin/fish" ]]; then
     if [[ -d "${EXTRA_DRIVERS}/etc/fish" ]]; then
         cp -a "${EXTRA_DRIVERS}/etc/fish/." "${ROOTFS_DIR}/etc/fish/"
     fi
-    if [[ -f "${ROOT_DIR}/config/fish/wili-os.fish" ]]; then
-        cp "${ROOT_DIR}/config/fish/wili-os.fish" "${ROOTFS_DIR}/etc/fish/conf.d/wili-os.fish"
+    if [[ -f "${ROOT_DIR}/config/fish/favoros.fish" ]]; then
+        cp "${ROOT_DIR}/config/fish/favoros.fish" "${ROOTFS_DIR}/etc/fish/conf.d/favoros.fish"
     fi    # Debian's profile hook calls /usr/bin/id (absent here) and prints errors on every start.
     rm -f "${ROOTFS_DIR}/usr/share/fish/vendor_conf.d/00debian-profile.fish"
 fi
@@ -889,15 +892,15 @@ if [[ -f "${EXTRA_DRIVERS}/usr/bin/wezterm-gui" ]]; then
     fi
 fi
 
-# Pack Flatpak 1.18.4 + Bubblewrap (bwrap) + Flathub GPG + TLS CA bundle for WiLi OS App Store
+# Pack Flatpak 1.18.4 + Bubblewrap (bwrap) + Flathub GPG + TLS CA bundle for FavorOS App Store
 echo "  + Packing Flatpak App Store runtime (flatpak + bwrap + Flathub + TLS certs)..."
-mkdir -p "${ROOTFS_DIR}/etc/winos" \
+mkdir -p "${ROOTFS_DIR}/etc/favoros" \
          "${ROOTFS_DIR}/etc/ssl/certs" \
          "${ROOTFS_DIR}/usr/libexec" \
          "${ROOTFS_DIR}/usr/share/flatpak" \
          "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/gio/modules"
 if [[ -f "${ROOT_DIR}/config/flathub.flatpakrepo" ]]; then
-    cp "${ROOT_DIR}/config/flathub.flatpakrepo" "${ROOTFS_DIR}/etc/winos/flathub.flatpakrepo"
+    cp "${ROOT_DIR}/config/flathub.flatpakrepo" "${ROOTFS_DIR}/etc/favoros/flathub.flatpakrepo"
 fi
 if [[ -f /etc/ssl/certs/ca-certificates.crt ]]; then
     cp -L /etc/ssl/certs/ca-certificates.crt "${ROOTFS_DIR}/etc/ssl/certs/ca-certificates.crt"
@@ -921,16 +924,16 @@ for helper in /usr/libexec/flatpak-portal /usr/libexec/flatpak-session-helper \
         FLATPAK_BINS+=("$helper")
     fi
 done
-# Desktop portals: upstream frontend + document portal, WiLi backend (wili-portal/wili-picker).
+# Desktop portals: upstream frontend + document portal, FavorOS backend (favor-portal/favor-picker).
 mkdir -p "${ROOTFS_DIR}/usr/share/dbus-1/services" "${ROOTFS_DIR}/usr/share/xdg-desktop-portal/portals"
 for svc in org.freedesktop.portal.Desktop org.freedesktop.portal.Documents org.freedesktop.impl.portal.PermissionStore \
            org.freedesktop.portal.Flatpak; do
     [[ -f "/usr/share/dbus-1/services/${svc}.service" ]] && cp "/usr/share/dbus-1/services/${svc}.service" "${ROOTFS_DIR}/usr/share/dbus-1/services/"
 done
-cp "${ROOT_DIR}/crates/wili-portal/data/org.freedesktop.impl.portal.desktop.wili.service" "${ROOTFS_DIR}/usr/share/dbus-1/services/"
-cp "${ROOT_DIR}/crates/wili-notifyd/data/org.freedesktop.Notifications.service" "${ROOTFS_DIR}/usr/share/dbus-1/services/"
-cp "${ROOT_DIR}/crates/wili-portal/data/wili.portal" "${ROOTFS_DIR}/usr/share/xdg-desktop-portal/portals/"
-cp "${ROOT_DIR}/crates/wili-portal/data/wili-portals.conf" "${ROOTFS_DIR}/usr/share/xdg-desktop-portal/"
+cp "${ROOT_DIR}/crates/favor-portal/data/org.freedesktop.impl.portal.desktop.favor.service" "${ROOTFS_DIR}/usr/share/dbus-1/services/"
+cp "${ROOT_DIR}/crates/favor-notifyd/data/org.freedesktop.Notifications.service" "${ROOTFS_DIR}/usr/share/dbus-1/services/"
+cp "${ROOT_DIR}/crates/favor-portal/data/favor.portal" "${ROOTFS_DIR}/usr/share/xdg-desktop-portal/portals/"
+cp "${ROOT_DIR}/crates/favor-portal/data/favor-portals.conf" "${ROOTFS_DIR}/usr/share/xdg-desktop-portal/"
 if [[ -d /usr/share/flatpak/triggers ]]; then
     cp -a /usr/share/flatpak/triggers "${ROOTFS_DIR}/usr/share/flatpak/"
 fi
@@ -945,11 +948,11 @@ if [[ -d /usr/lib/x86_64-linux-gnu/gio/modules ]]; then
     fi
 fi
 
-# Resolve transitive dynamic library dependencies for all WiLi OS binaries, Wine core, Flatpak, and runtime libs
+# Resolve transitive dynamic library dependencies for all FavorOS binaries, Wine core, Flatpak, and runtime libs
 echo "  + Resolving shared library dependencies..."
 copy_deps "${ROOTFS_DIR}" \
-    "${INIT_BIN}" "${WINOS_BIN}" "${FIREWALL_BIN}" "${BUSYBOX_BIN}" \
-    "${COMP_BIN}" ${WILI_APP_BINS[@]+"${WILI_APP_BINS[@]}"} ${SEATD_BIN:+"${SEATD_BIN}"} ${GBM_LIB:+"${GBM_LIB}"} ${UDEV_BIN:+"${UDEV_BIN}"} \
+    "${INIT_BIN}" "${FAVOR_BIN}" "${FIREWALL_BIN}" "${BUSYBOX_BIN}" \
+    "${COMP_BIN}" ${FAVOR_APP_BINS[@]+"${FAVOR_APP_BINS[@]}"} ${SEATD_BIN:+"${SEATD_BIN}"} ${GBM_LIB:+"${GBM_LIB}"} ${UDEV_BIN:+"${UDEV_BIN}"} \
     "${MDADM_BIN}" "${SFDISK_BIN}" "${MKFS_VFAT_BIN}" "${MKFS_EXT4_BIN}" "${BLKID_BIN}" "${EFIBOOTMGR_BIN}" \
     ${MODPROBE_BIN:+"${MODPROBE_BIN}"} \
     ${NET_BT_BINS[@]+"${NET_BT_BINS[@]}"} \
@@ -972,7 +975,7 @@ copy_deps "${ROOTFS_DIR}" \
     "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/libvkd3d.so.1" \
     "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/libvkd3d-shader.so.1"
 
-echo "[4/5] Compressing immutable WiLi OS RootFS -> ${ROOTFS_SQSH} (SquashFS zstd)..."
+echo "[4/5] Compressing immutable FavorOS RootFS -> ${ROOTFS_SQSH} (SquashFS zstd)..."
 rm -f "${ROOTFS_SQSH}"
 # System files belong to root (the build runs unprivileged); /root stays private.
 chmod 0700 "${ROOTFS_DIR}/root"
@@ -982,9 +985,9 @@ mksquashfs "${ROOTFS_DIR}" "${ROOTFS_SQSH}" -comp zstd -Xcompression-level 6 -no
 echo "[5/5] Creating clean casefold-enabled 4G sparse ext4 Drive C:\\ image (${DRIVE_C_IMG})..."
 rm -f "${DRIVE_C_IMG}"
 truncate -s 4G "${DRIVE_C_IMG}"
-mkfs.ext4 -q -F -L "WiLiOS_C" -O casefold "${DRIVE_C_IMG}"
+mkfs.ext4 -q -F -L "FavorOS_C" -O casefold "${DRIVE_C_IMG}"
 
 echo
-echo "=== WiLi OS v0.5 Standalone OS Build Complete ==="
+echo "=== FavorOS v0.5 Standalone OS Build Complete ==="
 ls -lh "${INITRAMFS_IMG}" "${ROOTFS_SQSH}" "${DRIVE_C_IMG}"
 echo "Boot with: ./os-builder/run-qemu.sh"

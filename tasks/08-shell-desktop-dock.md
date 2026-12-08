@@ -4,18 +4,18 @@
 слоёв Slint в композиторе, `TopBar` уже встроен).
 
 ## Готово у Claude (НЕ переписывать вид, только встраивать)
-- `crates/wili-shell/ui/desktop.slint` — `DesktopGreeting`, глобал `Greeting`
+- `crates/favor-shell/ui/desktop.slint` — `DesktopGreeting`, глобал `Greeting`
   (`part-of-day`, `user-name`, `long-date`), выход `reserved-width/height` — зона, где
   нельзя ставить значки.
-- `crates/wili-shell/ui/dock.slint` — `Dock` (увеличение под курсором, индикаторы, подсказки,
+- `crates/favor-shell/ui/dock.slint` — `Dock` (увеличение под курсором, индикаторы, подсказки,
   колбэки `launch(id)`, `context(id, x, y)`), структура `DockApp` в `common.slint`.
-- `crates/wili-shell/src/apps.rs` — каталог приложений (.desktop, Flatpak, иконки, поиск,
-  `for_window(app_id)`), `config/applications/*.desktop` для приложений WiLi.
-- Значки приложений: `wili-ui/ui/apps/*.svg` (`AppIcons`), система — `/usr/share/icons/hicolor`.
+- `crates/favor-shell/src/apps.rs` — каталог приложений (.desktop, Flatpak, иконки, поиск,
+  `for_window(app_id)`), `config/applications/*.desktop` для приложений FavorOS.
+- Значки приложений: `favor-ui/ui/apps/*.svg` (`AppIcons`), система — `/usr/share/icons/hicolor`.
 
 ## Можно менять
-`crates/wili-comp/`, `crates/wili-shell/` (новые модули в `src/`, свойства/колбэки в ui — да,
-внешний вид — нет), `crates/wili-config/` (только добавлять поля с `#[serde(default)]`).
+`crates/favor-comp/`, `crates/favor-shell/` (новые модули в `src/`, свойства/колбэки в ui — да,
+внешний вид — нет), `crates/favor-config/` (только добавлять поля с `#[serde(default)]`).
 
 ## Что сделать
 1. **Слой рабочего стола** (под окнами, над обоями): `DesktopGreeting` в левом верхнем углу
@@ -25,16 +25,16 @@
 2. **Значки на рабочем столе** (`Settings.desktop.icons`): содержимое
    `C:\Users\<имя>\Desktop` сеткой 96×104 px справа налево сверху вниз (как macOS) или слева,
    НО никогда в зоне приветствия; выделение кликом и рамкой (drag-select), двойной клик —
-   открыть (папка → `wili-files <путь>`, .exe → `winos`, картинка → `wili-viewer`, текст →
-   `wili-text`, остальное — `xdg-open`), перетаскивание значка меняет позицию (сохранять в
-   `C:\Users\<имя>\Desktop\.wili-layout.toml`), контекстное меню рабочего стола: «Создать
+   открыть (папка → `favor-files <путь>`, .exe → `favoros`, картинка → `favor-viewer`, текст →
+   `favor-text`, остальное — `xdg-open`), перетаскивание значка меняет позицию (сохранять в
+   `C:\Users\<имя>\Desktop\.favor-layout.toml`), контекстное меню рабочего стола: «Создать
    папку», «Вставить», «Обновить», «Сменить обои», «Параметры рабочего стола».
    UI уже готов у Claude: `DesktopIcons` + `DesktopItem` (`desktop.slint`, позиции x/y
    считает композитор, рамка выделения — свойства `band*`), `ContextMenu` + `MenuItem`
    (`common.slint`) — его же используй для меню значков дока.
 3. **Док**: закреплённые приложения из `Settings.dock.pinned: Vec<String>` (id .desktop; по
-   умолчанию `["wili-launcher","wili-files","wili-store","org.wezfurlong.wezterm",
-   "wili-monitor","wili-firewall","wili-settings"]`, где `wili-launcher` — открыть обзор в
+   умолчанию `["favor-launcher","favor-files","favor-store","org.wezfurlong.wezterm",
+   "favor-monitor","favor-firewall","favor-settings"]`, где `favor-launcher` — открыть обзор в
    режиме «Программы»), плюс запущенные окна, не входящие в закреплённые (по `apps::for_window`),
    индикатор запущенности/фокуса, клик: не запущено → запустить (`exec` из .desktop, окружение
    с `WAYLAND_DISPLAY`), запущено → фокус/свернуть-развернуть (как macOS), несколько окон —
@@ -44,7 +44,7 @@
    (svg/png) через `slint::Image::load_from_path`, нет иконки — `AppIcons.default-app`.
 4. Окна не перекрывают док при развёртывании/привязке (зона исключения внизу на высоту дока,
    кроме «авто»), анимация запуска: значок «подпрыгивает» до появления окна (макс. 5 с).
-5. Все тексты — через @tr с переводами ru/uk (`crates/wili-shell/po/translations.tsv`).
+5. Все тексты — через @tr с переводами ru/uk (`crates/favor-shell/po/translations.tsv`).
 
 ## Тесты
 Раскладка значков (зона приветствия, переполнение, сохранение позиций), сопоставление окон и
@@ -57,39 +57,39 @@
 ## Отчёт исполнителя
 
 ### Что сделано
-1. **Слой рабочего стола (`crates/wili-shell/src/desktop.rs`, `DesktopWindow` в `crates/wili-shell/ui/shell.slint`)**:
+1. **Слой рабочего стола (`crates/favor-shell/src/desktop.rs`, `DesktopWindow` в `crates/favor-shell/ui/shell.slint`)**:
    - Встроен слой рабочего стола под окнами и над обоями (`render.rs`), поддерживающий GPU (FemtoVG) и программный (Pixman) рендеринг.
    - `DesktopGreeting` в левом верхнем углу под верхней панелью (`Settings.desktop.greeting`), с приветствием по времени суток (`0–5` ночь, `6–11` утро, `12–17` день, `18–23` вечер), именем из `Settings.session.user_name` и длинной датой на языке системы (`clock::long_date`), с обновлением по минутному таймеру (перерисовка только при изменении текста, 0 кадров в простое).
-   - Значки рабочего стола (`Settings.desktop.icons`) из `C:\Users\<имя>\Desktop` (`<WINOS_ROOT>/drive_c/Users/<имя>/Desktop`), с наблюдением изменений каталога через `inotify` (без опроса в простое) и кэшированием миниатюр изображений.
+   - Значки рабочего стола (`Settings.desktop.icons`) из `C:\Users\<имя>\Desktop` (`<FAVOR_ROOT>/drive_c/Users/<имя>/Desktop`), с наблюдением изменений каталога через `inotify` (без опроса в простое) и кэшированием миниатюр изображений.
    - Сетка 96×104 px справа налево сверху вниз (как macOS) с обязательным исключением зоны приветствия (`reserved-width/height`) и учётом зоны исключения дока.
-   - Интерактивность: выделение кликом / `Ctrl`+кликом и рамкой (drag-select), двойной клик открывает объекты (папка → `wili-files <путь>`, `.exe` → `winos`, картинка → `wili-viewer`, текст/код → `wili-text`, остальное → `xdg-open`), перетаскивание значков привязывает к ближайшей свободной допустимой ячейке и атомарно сохраняет позиции в `C:\Users\<имя>\Desktop\.wili-layout.toml`.
+   - Интерактивность: выделение кликом / `Ctrl`+кликом и рамкой (drag-select), двойной клик открывает объекты (папка → `favor-files <путь>`, `.exe` → `favoros`, картинка → `favor-viewer`, текст/код → `favor-text`, остальное → `xdg-open`), перетаскивание значков привязывает к ближайшей свободной допустимой ячейке и атомарно сохраняет позиции в `C:\Users\<имя>\Desktop\.favor-layout.toml`.
    - Контекстное меню рабочего стола (общий `ContextMenu`): «Создать папку», «Вставить» (чтение `x-special/gnome-copied-files` / `text/uri-list` из Wayland-буфера обмена через `wl_data_device`), «Обновить», «Сменить обои», «Параметры рабочего стола».
 
-2. **Слой дока (`crates/wili-shell/src/dock.rs`, `DockWindow` в `crates/wili-shell/ui/shell.slint`, расширения свойств/позиций в `crates/wili-shell/ui/dock.slint` и `common.slint`)**:
-   - Закреплённые приложения из `Settings.dock.pinned` (обновлён дефолт в `crates/wili-config/src/lib.rs`: `["wili-launcher","wili-files","wili-store","org.wezfurlong.wezterm","wili-monitor","wili-firewall","wili-settings"]`, при этом `org.wezfurlong.wezterm` и `wili-terminal` сопоставляются без дублирования), плюс запущенные незакреплённые окна по `apps::for_window`.
-   - Иконки приложений: загрузка файлов SVG/PNG из `apps::find_icon` через `slint::Image::load_from_path`, встроенные `AppIcons` для приложений WiLi и резерв `AppIcons.default-app`. В `DockApp` добавлены свойства `icon` (полноцветная иконка без `colorize`) и `bounce`, с сохранением обратной совместимости `AppTile` для `ShellPreview`.
+2. **Слой дока (`crates/favor-shell/src/dock.rs`, `DockWindow` в `crates/favor-shell/ui/shell.slint`, расширения свойств/позиций в `crates/favor-shell/ui/dock.slint` и `common.slint`)**:
+   - Закреплённые приложения из `Settings.dock.pinned` (обновлён дефолт в `crates/favor-config/src/lib.rs`: `["favor-launcher","favor-files","favor-store","org.wezfurlong.wezterm","favor-monitor","favor-firewall","favor-settings"]`, при этом `org.wezfurlong.wezterm` и `favor-terminal` сопоставляются без дублирования), плюс запущенные незакреплённые окна по `apps::for_window`.
+   - Иконки приложений: загрузка файлов SVG/PNG из `apps::find_icon` через `slint::Image::load_from_path`, встроенные `AppIcons` для приложений FavorOS и резерв `AppIcons.default-app`. В `DockApp` добавлены свойства `icon` (полноцветная иконка без `colorize`) и `bounce`, с сохранением обратной совместимости `AppTile` для `ShellPreview`.
    - Индикаторы запущенности и фокуса, увеличение под курсором (с корректной передачей координаты указателя поверх `TouchArea` иконок), подсказки.
-   - Клик по значку: `wili-launcher` — переключение обзора в режиме «Программы» (событие `overview-apps`), не запущено — запуск `exec` с `WAYLAND_DISPLAY`, одно окно — фокус/сворачивание-разворачивание, несколько окон — циклическое переключение.
-   - Контекстное меню значка дока (общий `ContextMenu`): «Новое окно», «Закрепить/Открепить» (сохраняется в `wili.toml`), «Закрыть все окна».
+   - Клик по значку: `favor-launcher` — переключение обзора в режиме «Программы» (событие `overview-apps`), не запущено — запуск `exec` с `WAYLAND_DISPLAY`, одно окно — фокус/сворачивание-разворачивание, несколько окон — циклическое переключение.
+   - Контекстное меню значка дока (общий `ContextMenu`): «Новое окно», «Закрепить/Открепить» (сохраняется в `favor.toml`), «Закрыть все окна».
    - Позиции (`bottom`/`left`/`right`), режимы видимости (`always`/`intelligent`/`auto_hide` с плавным выездом/скрытием на пружине и раскрытием при касании края экрана), размер иконки и включение увеличения из `Settings.dock`.
    - Зона исключения дока для развёртывания/привязки окон (`protocols/layer_shell.rs`, `wm/mod.rs`) во всех режимах, кроме `auto_hide`, с автоперекладкой окон при смене настроек.
    - Анимация запуска: подпрыгивание значка до появления окна приложения, не более 5 секунд; при отсутствии анимаций — 0 кадров в простое.
 
 3. **Общий слой контекстного меню и переводы**:
-   - Добавлен `crates/wili-shell/src/context_menu.rs` (`ContextMenuWindow`), рендерится поверх панели и дока, не выходит за границы экрана (разворот у краёв), закрывается кликом вне меню и по `Esc`.
-   - Все новые строки интерфейса вынесены через `@tr` с переводами `ru`/`uk` в `crates/wili-shell/po/translations.tsv`.
+   - Добавлен `crates/favor-shell/src/context_menu.rs` (`ContextMenuWindow`), рендерится поверх панели и дока, не выходит за границы экрана (разворот у краёв), закрывается кликом вне меню и по `Esc`.
+   - Все новые строки интерфейса вынесены через `@tr` с переводами `ru`/`uk` в `crates/favor-shell/po/translations.tsv`.
    - В `WmState::reload_config_if_changed` добавлено отслеживание изменений `settings.dock` и `settings.session` для живого применения из «Параметров».
 
 ### Что не сделано / ограничения
-- В `wili-settings` пока нет CLI-флага для прямого открытия конкретной вкладки (править `wili-settings` задание не разрешает), поэтому пункты «Сменить обои» и «Параметры рабочего стола» запускают `wili-settings`.
-- «Программы» (`wili-launcher`) переключает текущий режим обзора композитора и рассылает IPC-событие `overview-apps` (полноценный Slint-слой обзора будет встроен в задании 10).
+- В `favor-settings` пока нет CLI-флага для прямого открытия конкретной вкладки (править `favor-settings` задание не разрешает), поэтому пункты «Сменить обои» и «Параметры рабочего стола» запускают `favor-settings`.
+- «Программы» (`favor-launcher`) переключает текущий режим обзора композитора и рассылает IPC-событие `overview-apps` (полноценный Slint-слой обзора будет встроен в задании 10).
 
 ### Проверки
-- `cargo test --offline -p wili-config` — прошёл (3 теста).
-- `cargo test --offline -p wili-shell` — прошёл (27 тестов: раскладка сетки, исключение зоны приветствия, переполнение, сохранение `.wili-layout.toml`, перетаскивание, сопоставление окон и дока, клик/цикл/сворачивание, «умное» скрытие и все режимы видимости, подпрыгивание и простой, контекстное меню).
-- `cargo test --offline -p wili-comp` — прошёл (64 unit-теста + 3 `wili-ctl` + 8 интеграционных `input_focus_integration` + 2 `protocols_integration`).
-- `cargo clippy --offline --no-deps -p wili-config -p wili-shell -p wili-comp --all-targets -- -D warnings` — прошёл чисто, без предупреждений.
-- `cargo build --offline -p wili-comp` — сборка чистая.
+- `cargo test --offline -p favor-config` — прошёл (3 теста).
+- `cargo test --offline -p favor-shell` — прошёл (27 тестов: раскладка сетки, исключение зоны приветствия, переполнение, сохранение `.favor-layout.toml`, перетаскивание, сопоставление окон и дока, клик/цикл/сворачивание, «умное» скрытие и все режимы видимости, подпрыгивание и простой, контекстное меню).
+- `cargo test --offline -p favor-comp` — прошёл (64 unit-теста + 3 `favor-ctl` + 8 интеграционных `input_focus_integration` + 2 `protocols_integration`).
+- `cargo clippy --offline --no-deps -p favor-config -p favor-shell -p favor-comp --all-targets -- -D warnings` — прошёл чисто, без предупреждений.
+- `cargo build --offline -p favor-comp` — сборка чистая.
 
 ### Вопросы
 Нет.

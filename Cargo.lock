@@ -7259,28 +7259,28 @@ dependencies = [
 ]
 
 [[package]]
-name = "wili-calc"
+name = "favor-calc"
 version = "0.1.0"
 dependencies = [
  "image",
  "slint",
  "slint-build",
- "wili-config",
- "wili-ui",
+ "favor-config",
+ "favor-ui",
 ]
 
 [[package]]
-name = "wili-clip"
+name = "favor-clip"
 version = "0.1.0"
 dependencies = [
  "slint",
  "slint-build",
- "wili-config",
- "wili-ui",
+ "favor-config",
+ "favor-ui",
 ]
 
 [[package]]
-name = "wili-comp"
+name = "favor-comp"
 version = "0.1.0"
 dependencies = [
  "bitflags 2.13.2",
@@ -7293,21 +7293,21 @@ dependencies = [
  "thiserror 1.0.69",
  "tracing",
  "tracing-subscriber",
- "wili-config",
- "wili-fileops",
- "wili-input",
- "wili-record",
- "wili-remote",
- "wili-shell",
- "wili-sys",
- "wili-wallpaper",
- "winos-sysroot",
+ "favor-config",
+ "favor-fileops",
+ "favor-input",
+ "favor-record",
+ "favor-remote",
+ "favor-shell",
+ "favor-sys",
+ "favor-wallpaper",
+ "favor-sysroot",
  "xcursor",
  "xkbcommon 0.8.0",
 ]
 
 [[package]]
-name = "wili-config"
+name = "favor-config"
 version = "0.1.0"
 dependencies = [
  "serde",
@@ -7316,103 +7316,103 @@ dependencies = [
 ]
 
 [[package]]
-name = "wili-fileops"
+name = "favor-fileops"
 version = "0.1.0"
 dependencies = [
  "image",
  "libc",
- "winos-sysroot",
+ "favor-sysroot",
 ]
 
 [[package]]
-name = "wili-files"
-version = "0.1.0"
-dependencies = [
- "image",
- "libc",
- "slint",
- "slint-build",
- "wili-config",
- "wili-fileops",
- "wili-ui",
- "winos-sysroot",
-]
-
-[[package]]
-name = "wili-firewall"
-version = "0.1.0"
-dependencies = [
- "image",
- "slint",
- "slint-build",
- "wili-config",
- "wili-ui",
- "winos-firewall",
-]
-
-[[package]]
-name = "wili-help"
-version = "0.1.0"
-dependencies = [
- "image",
- "slint",
- "slint-build",
- "wili-config",
- "wili-ui",
-]
-
-[[package]]
-name = "wili-input"
-version = "0.1.0"
-
-[[package]]
-name = "wili-install"
+name = "favor-files"
 version = "0.1.0"
 dependencies = [
  "image",
  "libc",
  "slint",
  "slint-build",
- "wili-config",
- "wili-ui",
- "winos-sysroot",
+ "favor-config",
+ "favor-fileops",
+ "favor-ui",
+ "favor-sysroot",
 ]
 
 [[package]]
-name = "wili-media"
-version = "0.1.0"
-dependencies = [
- "libc",
- "slint",
- "slint-build",
- "tempfile",
- "wili-config",
- "wili-ui",
-]
-
-[[package]]
-name = "wili-monitor"
+name = "favor-firewall"
 version = "0.1.0"
 dependencies = [
  "image",
+ "slint",
+ "slint-build",
+ "favor-config",
+ "favor-ui",
+ "favor-fwcore",
+]
+
+[[package]]
+name = "favor-help"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "slint",
+ "slint-build",
+ "favor-config",
+ "favor-ui",
+]
+
+[[package]]
+name = "favor-input"
+version = "0.1.0"
+
+[[package]]
+name = "favor-install"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "libc",
+ "slint",
+ "slint-build",
+ "favor-config",
+ "favor-ui",
+ "favor-sysroot",
+]
+
+[[package]]
+name = "favor-media"
+version = "0.1.0"
+dependencies = [
  "libc",
  "slint",
  "slint-build",
  "tempfile",
- "wili-config",
- "wili-sys",
- "wili-ui",
+ "favor-config",
+ "favor-ui",
 ]
 
 [[package]]
-name = "wili-notifyd"
+name = "favor-monitor"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "libc",
+ "slint",
+ "slint-build",
+ "tempfile",
+ "favor-config",
+ "favor-sys",
+ "favor-ui",
+]
+
+[[package]]
+name = "favor-notifyd"
 version = "0.1.0"
 dependencies = [
  "zbus",
 ]
 
 [[package]]
-name = "wili-osk"
+name = "favor-osk"
 version = "0.1.0"
 dependencies = [
  "libc",
@@ -7420,47 +7420,47 @@ dependencies = [
  "slint-build",
  "smithay-client-toolkit 0.19.2",
  "wayland-client",
- "wili-config",
- "wili-ui",
+ "favor-config",
+ "favor-ui",
 ]
 
 [[package]]
-name = "wili-pdf"
+name = "favor-pdf"
 version = "0.1.0"
 dependencies = [
  "image",
  "slint",
  "slint-build",
- "wili-config",
- "wili-ui",
+ "favor-config",
+ "favor-ui",
 ]
 
 [[package]]
-name = "wili-portal"
+name = "favor-portal"
 version = "0.1.0"
 dependencies = [
  "async-process",
  "slint",
  "slint-build",
- "wili-config",
- "wili-ui",
+ "favor-config",
+ "favor-ui",
  "zbus",
 ]
 
 [[package]]
-name = "wili-print"
+name = "favor-print"
 version = "0.1.0"
 dependencies = [
  "image",
  "slint",
  "slint-build",
- "wili-config",
- "wili-sys",
- "wili-ui",
+ "favor-config",
+ "favor-sys",
+ "favor-ui",
 ]
 
 [[package]]
-name = "wili-record"
+name = "favor-record"
 version = "0.1.0"
 dependencies = [
  "libc",
@@ -7470,11 +7470,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "wili-remote"
+name = "favor-remote"
 version = "0.1.0"
 
 [[package]]
-name = "wili-settings"
+name = "favor-settings"
 version = "0.1.0"
 dependencies = [
  "image",
@@ -7483,17 +7483,17 @@ dependencies = [
  "slint",
  "slint-build",
  "tempfile",
- "wili-config",
- "wili-input",
- "wili-install",
- "wili-sys",
- "wili-ui",
- "winos-firewall",
+ "favor-config",
+ "favor-input",
+ "favor-install",
+ "favor-sys",
+ "favor-ui",
+ "favor-fwcore",
  "xkbcommon 0.9.0",
 ]
 
 [[package]]
-name = "wili-shell"
+name = "favor-shell"
 version = "0.1.0"
 dependencies = [
  "image",
@@ -7502,15 +7502,15 @@ dependencies = [
  "slint-build",
  "smithay",
  "tempfile",
- "wili-config",
- "wili-fileops",
- "wili-install",
- "wili-ui",
- "winos-sysroot",
+ "favor-config",
+ "favor-fileops",
+ "favor-install",
+ "favor-ui",
+ "favor-sysroot",
 ]
 
 [[package]]
-name = "wili-store"
+name = "favor-store"
 version = "0.1.0"
 dependencies = [
  "flate2",
@@ -7519,22 +7519,22 @@ dependencies = [
  "quick-xml",
  "slint",
  "slint-build",
- "wili-config",
- "wili-ui",
+ "favor-config",
+ "favor-ui",
 ]
 
 [[package]]
-name = "wili-sys"
+name = "favor-sys"
 version = "0.1.0"
 dependencies = [
  "libc",
  "tempfile",
- "wili-config",
- "winos-firewall",
+ "favor-config",
+ "favor-fwcore",
 ]
 
 [[package]]
-name = "wili-terminal"
+name = "favor-terminal"
 version = "0.1.0"
 dependencies = [
  "alacritty_terminal",
@@ -7546,45 +7546,45 @@ dependencies = [
  "swash",
  "tempfile",
  "toml 0.8.23",
- "wili-config",
- "wili-ui",
+ "favor-config",
+ "favor-ui",
 ]
 
 [[package]]
-name = "wili-text"
+name = "favor-text"
 version = "0.1.0"
 dependencies = [
  "image",
  "slint",
  "slint-build",
- "wili-config",
- "wili-ui",
- "winos-sysroot",
+ "favor-config",
+ "favor-ui",
+ "favor-sysroot",
 ]
 
 [[package]]
-name = "wili-ui"
+name = "favor-ui"
 version = "0.1.0"
 dependencies = [
  "image",
  "slint",
  "slint-build",
- "wili-config",
+ "favor-config",
 ]
 
 [[package]]
-name = "wili-viewer"
+name = "favor-viewer"
 version = "0.1.0"
 dependencies = [
  "image",
  "slint",
  "slint-build",
- "wili-config",
- "wili-ui",
+ "favor-config",
+ "favor-ui",
 ]
 
 [[package]]
-name = "wili-wallpaper"
+name = "favor-wallpaper"
 version = "0.1.0"
 dependencies = [
  "image",
@@ -8031,52 +8031,52 @@ dependencies = [
 ]
 
 [[package]]
-name = "winos-compat"
+name = "favor-compat"
 version = "0.1.0"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
  "toml 0.8.23",
- "winos-pe",
+ "favor-pe",
 ]
 
 [[package]]
-name = "winos-exec"
+name = "favor-exec"
 version = "0.1.0"
 dependencies = [
  "clap",
  "serde",
  "tempfile",
  "thiserror 2.0.21",
- "winos-compat",
- "winos-nt",
- "winos-pe",
- "winos-sysroot",
- "winos-volumed",
+ "favor-compat",
+ "favor-nt",
+ "favor-pe",
+ "favor-sysroot",
+ "favor-volumed",
 ]
 
 [[package]]
-name = "winos-firewall"
+name = "favor-fwcore"
 version = "0.1.0"
 dependencies = [
  "iced",
  "tempfile",
- "winos-sysroot",
+ "favor-sysroot",
 ]
 
 [[package]]
-name = "winos-init"
+name = "favor-init"
 version = "0.1.0"
 dependencies = [
  "libc",
- "wili-config",
- "winos-firewall",
- "winos-sysroot",
- "winos-volumed",
+ "favor-config",
+ "favor-fwcore",
+ "favor-sysroot",
+ "favor-volumed",
 ]
 
 [[package]]
-name = "winos-nt"
+name = "favor-nt"
 version = "0.1.0"
 dependencies = [
  "libc",
@@ -8085,7 +8085,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "winos-pe"
+name = "favor-pe"
 version = "0.1.0"
 dependencies = [
  "serde",
@@ -8093,7 +8093,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "winos-sysroot"
+name = "favor-sysroot"
 version = "0.1.0"
 dependencies = [
  "libc",
@@ -8103,12 +8103,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "winos-volumed"
+name = "favor-volumed"
 version = "0.1.0"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
- "winos-sysroot",
+ "favor-sysroot",
 ]
 
 [[package]]

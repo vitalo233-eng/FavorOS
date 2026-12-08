@@ -1,0 +1,21 @@
+[package]
+name = "favor-osk"
+version.workspace = true
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "FavorOS on-screen keyboard (wlr-layer-shell, no keyboard focus)"
+
+[[bin]]
+name = "favor-osk"
+path = "src/main.rs"
+
+[dependencies]
+slint = { workspace = true, features = ["renderer-software"] }
+favor-ui.workspace = true
+favor-config.workspace = true
+libc.workspace = true
+smithay-client-toolkit = { version = "0.19.2", default-features = false }
+wayland-client = "0.31"
+
+[build-dependencies]
+slint-build.workspace = true

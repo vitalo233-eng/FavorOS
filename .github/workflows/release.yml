@@ -1,4 +1,4 @@
-name: WiLi OS GitHub Release
+name: FavorOS GitHub Release
 
 on:
   push:
@@ -19,10 +19,10 @@ env:
 
 jobs:
   release:
-    name: Build & Publish WiLi OS Release
+    name: Build & Publish FavorOS Release
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout WiLi OS
+      - name: Checkout FavorOS
         uses: actions/checkout@v4
 
       - name: Resolve release tag
@@ -56,31 +56,31 @@ jobs:
       - name: Run workspace tests
         run: cargo test --workspace
 
-      - name: Build WiLi OS core binaries (release)
+      - name: Build FavorOS core binaries (release)
         run: |
           cargo build --release \
-            -p winos-init \
-            -p winos-exec \
-            -p winos-dwm \
-            -p winos-firewall \
-            -p winos-shell \
-            -p winos-installer
+            -p favor-init \
+            -p favor-exec \
+            -p favor-dwm \
+            -p favor-fwcore \
+            -p favor-shell \
+            -p favor-installer
 
       - name: Package release archive & SHA256SUMS
         run: |
           VER="${{ steps.tag.outputs.ver }}"
-          mkdir -p "dist/wili-os-${VER}-x86_64"
-          cp target/release/winos-init \
-             target/release/winos \
-             target/release/winos-dwm \
-             target/release/winos-firewall \
-             target/release/winos-shell \
-             target/release/winos-installer \
-             "dist/wili-os-${VER}-x86_64/"
-          cp config/compat-db.toml "dist/wili-os-${VER}-x86_64/"
-          tar -C dist -cJf "dist/wili-os-userspace-${VER}-x86_64.tar.xz" \
-            "wili-os-${VER}-x86_64"
-          (cd dist && sha256sum "wili-os-userspace-${VER}-x86_64.tar.xz" > SHA256SUMS-userspace.txt)
+          mkdir -p "dist/favoros-${VER}-x86_64"
+          cp target/release/favor-init \
+             target/release/favoros \
+             target/release/favor-dwm \
+             target/release/favor-fwcore \
+             target/release/favor-shell \
+             target/release/favor-installer \
+             "dist/favoros-${VER}-x86_64/"
+          cp config/compat-db.toml "dist/favoros-${VER}-x86_64/"
+          tar -C dist -cJf "dist/favoros-userspace-${VER}-x86_64.tar.xz" \
+            "favoros-${VER}-x86_64"
+          (cd dist && sha256sum "favoros-userspace-${VER}-x86_64.tar.xz" > SHA256SUMS-userspace.txt)
 
       - name: Create or update GitHub Release
         env:
@@ -89,26 +89,26 @@ jobs:
           TAG="${{ steps.tag.outputs.tag }}"
           VER="${{ steps.tag.outputs.ver }}"
           printf '%s\n' \
-            "## WiLi OS ${VER}" \
+            "## FavorOS ${VER}" \
             "" \
             "Автономная Windows-совместимая ОС на базе ядра Linux и системной оркестрации на Rust." \
             "" \
-            "### Обновление установленной WiLi OS" \
+            "### Обновление установленной FavorOS" \
             "- В интерфейсе ОС: **Настройки системы → Обновление ОС → Проверить обновления**" \
-            "- В терминале: \`wili update\` / \`wili update --apply\`" \
+            "- В терминале: \`favor update\` / \`favor update --apply\`" \
             "" \
-            "> Для полной OTA-раздачи SquashFS-образа (\`wili-os-rootfs.sqsh\`), загрузочного ISO (\`wili-os-${VER}-x86_64.iso\`) и \`SHA256SUMS.txt\` выполните локально:" \
+            "> Для полной OTA-раздачи SquashFS-образа (\`favoros-rootfs.sqsh\`), загрузочного ISO (\`favoros-${VER}-x86_64.iso\`) и \`SHA256SUMS.txt\` выполните локально:" \
             "> \`./os-builder/publish-release.sh ${TAG}\`" \
             > dist/RELEASE_NOTES.md
           if gh release view "${TAG}" >/dev/null 2>&1; then
             gh release upload "${TAG}" \
-              "dist/wili-os-userspace-${VER}-x86_64.tar.xz" \
+              "dist/favoros-userspace-${VER}-x86_64.tar.xz" \
               dist/SHA256SUMS-userspace.txt \
               --clobber
           else
             gh release create "${TAG}" \
-              "dist/wili-os-userspace-${VER}-x86_64.tar.xz" \
+              "dist/favoros-userspace-${VER}-x86_64.tar.xz" \
               dist/SHA256SUMS-userspace.txt \
-              --title "WiLi OS ${VER}" \
+              --title "FavorOS ${VER}" \
               --notes-file dist/RELEASE_NOTES.md
           fi

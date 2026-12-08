@@ -1,4 +1,4 @@
-name: WiLi OS CI
+name: FavorOS CI
 
 on:
   push:
@@ -14,7 +14,7 @@ jobs:
     name: Rust Workspace Tests
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout WiLi OS
+      - name: Checkout FavorOS
         uses: actions/checkout@v4
 
       - name: Install native build dependencies

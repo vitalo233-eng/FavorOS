@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Generates seamless-looping OVI Aurora animated GIF backdrops for WiLi OS WezTerm.
+"""Generates seamless-looping OVI Aurora animated GIF backdrops for FavorOS WezTerm.
 
 Outputs compact 288x162 smooth aurora bokeh ribbons (upscaled cleanly by WezTerm)
-for both Dark Glass and Light Frost themes so WezTerm matches WiLi OS's live OVI Aurora
+for both Dark Glass and Light Frost themes so WezTerm matches FavorOS's live OVI Aurora
 desktop aesthetic with silky motion and minimal CPU/RAM overhead.
 """
 
@@ -93,8 +93,8 @@ def build_animation(out_path: str, dark: bool, frames: int = 36, w: int = 420, h
 
 def main():
     out_dir = sys.argv[1] if len(sys.argv) > 1 else "/tmp"
-    build_animation(os.path.join(out_dir, "wili-aurora-dark.png"), dark=True)
-    build_animation(os.path.join(out_dir, "wili-aurora-light.png"), dark=False)
+    build_animation(os.path.join(out_dir, "favor-aurora-dark.png"), dark=True)
+    build_animation(os.path.join(out_dir, "favor-aurora-light.png"), dark=False)
 
 
 if __name__ == "__main__":

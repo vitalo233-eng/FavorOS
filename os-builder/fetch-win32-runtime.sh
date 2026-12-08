@@ -43,8 +43,8 @@ for deb in "${DEB_DIR}"/*.deb; do
     dpkg-deb -x "${deb}" "${STAGE_DIR}"
 done
 
-echo "[3/3] Creating normalized /opt/winos/runtime layout..."
-RUNTIME_DIR="${STAGE_DIR}/opt/winos/runtime"
+echo "[3/3] Creating normalized /opt/favoros/runtime layout..."
+RUNTIME_DIR="${STAGE_DIR}/opt/favoros/runtime"
 mkdir -p "${RUNTIME_DIR}/bin" "${RUNTIME_DIR}/dxvk"
 
 # Locate wine / wineserver binaries across Debian/Ubuntu Wine 10+ layouts
@@ -62,7 +62,7 @@ REL_WINE="/${WINE_BIN#${STAGE_DIR}/}"
 echo "  Found wine binary      : ${REL_WINE}"
 echo "  Found wineserver       : /${WINESERVER_BIN#${STAGE_DIR}/}"
 
-# Create clean entrypoints in /opt/winos/runtime/bin
+# Create clean entrypoints in /opt/favoros/runtime/bin
 cat > "${RUNTIME_DIR}/bin/wine" <<EOF
 #!/bin/sh
 export WINELOADER="${REL_WINE}"
@@ -90,10 +90,10 @@ if [[ -f "${STAGE_DIR}/usr/i686-w64-mingw32/lib/zlib1.dll" && -d "${STAGE_DIR}/u
           "${STAGE_DIR}/usr/lib/x86_64-linux-gnu/wine/i386-windows/zlib1.dll"
 fi
 
-# Collect DXVK x86_64 DLLs (.dll or .dll.so) into /opt/winos/runtime/dxvk
+# Collect DXVK x86_64 DLLs (.dll or .dll.so) into /opt/favoros/runtime/dxvk
 find "${STAGE_DIR}/usr/lib/dxvk" -type f \( -name '*.dll' -o -name '*.dll.so' \) -exec cp -f {} "${RUNTIME_DIR}/dxvk/" \; 2>/dev/null || true
 
-# Strip man/doc/lintian to keep WiLi OS rootfs lean and fast
+# Strip man/doc/lintian to keep FavorOS rootfs lean and fast
 rm -rf "${STAGE_DIR}/usr/share/doc" "${STAGE_DIR}/usr/share/man" "${STAGE_DIR}/usr/share/bug" "${STAGE_DIR}/usr/share/lintian"
 
 echo "=== Win32 Runtime staged ==="

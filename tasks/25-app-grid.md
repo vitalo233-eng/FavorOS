@@ -2,16 +2,16 @@
 
 Пользователь: «в меню приложений нельзя перетащить значок установленного приложения в
 док или на рабочий стол, нельзя сгруппировать по папкам». Меню приложений — режим
-«Приложения» обзора: `crates/wili-shell/src/overview.rs` (`filtered_apps`,
+«Приложения» обзора: `crates/favor-shell/src/overview.rs` (`filtered_apps`,
 `push_apps_to_slint`, `app_grid_columns`, поиск, стрелки), `ui/overview*.slint`; док —
 `dock.rs` (`effective_pinned`, `Settings.dock.pinned`, перестановка значков), рабочий стол
 — `desktop.rs` (задача 24 параллельно его расширяет: не ломай её работу, согласуй API
 добавления ярлыка), список приложений — `apps.rs` (`scan`, `.desktop` + Flatpak).
 
 ## Можно менять
-`crates/wili-shell/` (overview, dock, desktop — только точка «положить ярлык», apps),
-`crates/wili-comp/` (builtin_shell.rs — DnD между слоями обзора, дока и рабочего стола),
-`crates/wili-config/` (хранение порядка и папок), переводы + `python3 tools/po.py`.
+`crates/favor-shell/` (overview, dock, desktop — только точка «положить ярлык», apps),
+`crates/favor-comp/` (builtin_shell.rs — DnD между слоями обзора, дока и рабочего стола),
+`crates/favor-config/` (хранение порядка и папок), переводы + `python3 tools/po.py`.
 Без новых зависимостей (`--offline`).
 
 ## Что сделать
@@ -40,7 +40,7 @@
    с подтверждением).
 4. **Порядок**: переключатель в обзоре «По алфавиту / Свой порядок»; поиск ищет и внутри
    папок; новые установленные приложения — в конец (и отметка «Новое» до первого запуска).
-5. Хранение в `wili.toml` (`[apps] order = [...]`, `[[apps.folders]] name, apps`),
+5. Хранение в `favor.toml` (`[apps] order = [...]`, `[[apps.folders]] name, apps`),
    изменения применяются сразу и переживают перезагрузку; удалённые приложения
    исчезают из папок/порядка автоматически.
 
@@ -51,7 +51,7 @@
   меню значка.
 - Снимки `docs/apps/` (тёмная/светлая): сетка с папками, открытая папка, перетаскивание
   в док (значок над доком, раздвинутые соседи), меню значка.
-- `cargo test --offline -p wili-shell -p wili-comp -p wili-config`, clippy без новых
+- `cargo test --offline -p favor-shell -p favor-comp -p favor-config`, clippy без новых
   предупреждений.
 
 ## Отчёт исполнителя

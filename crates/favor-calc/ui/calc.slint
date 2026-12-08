@@ -1,0 +1,185 @@
+// FavorOS Calculator. Source strings are English; ru/uk in po/.
+import { Theme, Icons, Segmented } from "@favor";
+export { Theme }
+
+component Key inherits Rectangle {
+    in property <string> label;
+    in property <int> kind; // 0 digit, 1 operator, 2 function, 3 equals, 4 clear
+    callback pressed();
+    min-height: 40px;
+    border-radius: 16px;
+    background: kind == 3 ? (ta.pressed ? Theme.accent.darker(0.15) : ta.has-hover ? Theme.accent-hover : Theme.accent)
+        : kind == 1 ? (ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : Theme.accent-soft)
+        : kind == 4 ? (ta.pressed ? Theme.danger.darker(0.2) : ta.has-hover ? Theme.danger.transparentize(0.6) : Theme.danger.transparentize(0.78))
+        : kind == 2 ? (ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : transparent)
+        : (ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : Theme.surface-2);
+    animate background { duration: 80ms; }
+    Text {
+        text: root.label;
+        color: root.kind == 3 ? Theme.text-on-accent : root.kind == 1 ? Theme.accent : root.kind == 4 ? Theme.danger : Theme.text;
+        font-size: root.kind == 2 ? 16px : 22px;
+        font-weight: root.kind == 0 ? 500 : 650;
+    }
+    ta := TouchArea { clicked => { root.pressed(); } }
+}
+
+export component CalcWindow inherits Window {
+    title: @tr("Calculator");
+    preferred-width: 380px;
+    preferred-height: 600px;
+    min-width: 320px;
+    min-height: 520px;
+    background: Theme.window-bg;
+    default-font-size: Theme.font-m;
+    forward-focus: keys;
+
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent-color <=> Theme.accent;
+    in property <string> expression;
+    in property <string> preview;     // live result while typing
+    in property <bool> error;
+    in property <[string]> history;
+    in-out property <bool> scientific;
+    in-out property <bool> degrees: true;
+    out property <string> t-div-zero: @tr("Cannot divide by zero");
+    out property <string> t-domain: @tr("Not defined");
+    out property <string> t-syntax: @tr("Incomplete expression");
+    callback input(string);           // token: digit, operator, function, "AC", "⌫", "="
+    callback recall(int);
+
+    keys := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Return || e.text == "=" { root.input("="); return accept; }
+            if e.text == Key.Backspace { root.input("⌫"); return accept; }
+            if e.text == Key.Escape || e.text == Key.Delete { root.input("AC"); return accept; }
+            if e.text == "*" { root.input("×"); return accept; }
+            if e.text == "/" { root.input("÷"); return accept; }
+            if e.text == "-" { root.input("−"); return accept; }
+            if e.modifiers.control { return reject; }
+            if e.text == "+" || e.text == "^" || e.text == "%" || e.text == "(" || e.text == ")" || e.text == "." || e.text == "," {
+                root.input(e.text); return accept;
+            }
+            if e.text >= "0" && e.text <= "9" && e.text.character-count == 1 { root.input(e.text); return accept; }
+            reject
+        }
+        VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+            HorizontalLayout {
+                alignment: space-between;
+                Segmented {
+                    width: 220px;
+                    items: [@tr("Basic"), @tr("Scientific")];
+                    current: root.scientific ? 1 : 0;
+                    selected(i) => { root.scientific = i == 1; keys.focus(); }
+                }
+                if root.scientific: Segmented {
+                    width: 110px;
+                    items: ["DEG", "RAD"];
+                    current: root.degrees ? 0 : 1;
+                    selected(i) => { root.degrees = i == 0; keys.focus(); }
+                }
+            }
+            // History
+            Rectangle {
+                vertical-stretch: 1;
+                min-height: 30px;
+                clip: true;
+                VerticalLayout {
+                    y: parent.height - self.height;
+                    height: self.preferred-height;
+                    alignment: end;
+                    spacing: 2px;
+                    for h[i] in root.history: Rectangle {
+                        height: 24px;
+                        Text {
+                            width: parent.width;
+                            text: h;
+                            color: ht.has-hover ? Theme.text : Theme.text-faint;
+                            font-size: 13px;
+                            horizontal-alignment: right;
+                            overflow: elide;
+                        }
+                        ht := TouchArea { clicked => { root.recall(i); keys.focus(); } }
+                    }
+                }
+            }
+            // Display
+            VerticalLayout {
+                spacing: 4px;
+                Text {
+                    text: root.expression == "" ? "0" : root.expression;
+                    color: root.error ? Theme.danger : Theme.text;
+                    font-size: self.text.character-count > 14 ? 26px : 40px;
+                    font-weight: 300;
+                    horizontal-alignment: right;
+                    overflow: elide;
+                }
+                Text {
+                    text: root.preview;
+                    color: root.error ? Theme.danger : Theme.text-dim;
+                    font-size: 18px;
+                    horizontal-alignment: right;
+                    height: 24px;
+                    overflow: elide;
+                }
+            }
+            // Keys
+            if root.scientific: GridLayout {
+                spacing: 8px;
+                vertical-stretch: 0;
+                min-height: 88px;
+                Row {
+                    Key { label: "sin"; kind: 2; pressed => { root.input("sin("); } }
+                    Key { label: "cos"; kind: 2; pressed => { root.input("cos("); } }
+                    Key { label: "tan"; kind: 2; pressed => { root.input("tan("); } }
+                    Key { label: "π"; kind: 2; pressed => { root.input("π"); } }
+                    Key { label: "e"; kind: 2; pressed => { root.input("e"); } }
+                }
+                Row {
+                    Key { label: "ln"; kind: 2; pressed => { root.input("ln("); } }
+                    Key { label: "log"; kind: 2; pressed => { root.input("log("); } }
+                    Key { label: "x²"; kind: 2; pressed => { root.input("^2"); } }
+                    Key { label: "xʸ"; kind: 2; pressed => { root.input("^"); } }
+                    Key { label: "√"; kind: 2; pressed => { root.input("√"); } }
+                }
+            }
+            GridLayout {
+                spacing: 8px;
+                vertical-stretch: 3;
+                min-height: 260px;
+                Row {
+                    Key { label: "AC"; kind: 4; pressed => { root.input("AC"); } }
+                    Key { label: "( )"; kind: 1; pressed => { root.input("()"); } }
+                    Key { label: "%"; kind: 1; pressed => { root.input("%"); } }
+                    Key { label: "÷"; kind: 1; pressed => { root.input("÷"); } }
+                }
+                Row {
+                    Key { label: "7"; pressed => { root.input("7"); } }
+                    Key { label: "8"; pressed => { root.input("8"); } }
+                    Key { label: "9"; pressed => { root.input("9"); } }
+                    Key { label: "×"; kind: 1; pressed => { root.input("×"); } }
+                }
+                Row {
+                    Key { label: "4"; pressed => { root.input("4"); } }
+                    Key { label: "5"; pressed => { root.input("5"); } }
+                    Key { label: "6"; pressed => { root.input("6"); } }
+                    Key { label: "−"; kind: 1; pressed => { root.input("−"); } }
+                }
+                Row {
+                    Key { label: "1"; pressed => { root.input("1"); } }
+                    Key { label: "2"; pressed => { root.input("2"); } }
+                    Key { label: "3"; pressed => { root.input("3"); } }
+                    Key { label: "+"; kind: 1; pressed => { root.input("+"); } }
+                }
+                Row {
+                    Key { label: "0"; pressed => { root.input("0"); } }
+                    Key { label: root.decimal; pressed => { root.input(","); } }
+                    Key { label: "⌫"; kind: 2; pressed => { root.input("⌫"); } }
+                    Key { label: "="; kind: 3; pressed => { root.input("="); } }
+                }
+            }
+        }
+    }
+    in property <string> decimal: ",";
+}

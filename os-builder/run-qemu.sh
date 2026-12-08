@@ -4,16 +4,16 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="${ROOT_DIR}/build"
 
-KERNEL="${KERNEL:-${BUILD_DIR}/vmlinuz-winos}"
-INITRAMFS="${INITRAMFS:-${BUILD_DIR}/winos-initramfs.cpio.gz}"
-ROOTFS="${ROOTFS:-${BUILD_DIR}/winos-rootfs.sqsh}"
+KERNEL="${KERNEL:-${BUILD_DIR}/vmlinuz-favoros}"
+INITRAMFS="${INITRAMFS:-${BUILD_DIR}/favor-initramfs.cpio.gz}"
+ROOTFS="${ROOTFS:-${BUILD_DIR}/favor-rootfs.sqsh}"
 DRIVE_C="${DRIVE_C:-${BUILD_DIR}/drive_c.img}"
-HEADLESS="${WINOS_HEADLESS:-0}"
-INSTALLER_MODE="${WINOS_INSTALLER:-0}"
-BOOT_RAID="${WINOS_BOOT_RAID:-0}"
+HEADLESS="${FAVOR_HEADLESS:-0}"
+INSTALLER_MODE="${FAVOR_INSTALLER:-0}"
+BOOT_RAID="${FAVOR_BOOT_RAID:-0}"
 
 if [[ ! -f "${INITRAMFS}" || ! -f "${ROOTFS}" || ! -f "${DRIVE_C}" ]]; then
-    echo "Missing initramfs, winos-rootfs.sqsh, or drive_c.img — run os-builder/build-image.sh first."
+    echo "Missing initramfs, favor-rootfs.sqsh, or drive_c.img — run os-builder/build-image.sh first."
     exit 1
 fi
 
@@ -44,12 +44,12 @@ if [[ "${BOOT_RAID}" == "1" ]]; then
     NV1="${BUILD_DIR}/nvme1.img"
     EXTRA_DRIVES=(
         -drive "file=${NV0},format=raw,if=none,id=nv0"
-        -device "nvme,drive=nv0,serial=WINOS_NVME_0"
+        -device "nvme,drive=nv0,serial=FAVOR_NVME_0"
         -drive "file=${NV1},format=raw,if=none,id=nv1"
-        -device "nvme,drive=nv1,serial=WINOS_NVME_1"
+        -device "nvme,drive=nv1,serial=FAVOR_NVME_1"
     )
-    CMDLINE="console=ttyS0 quiet loglevel=3 rdinit=/init winos.installed=/dev/md0"
-    echo "Booting INSTALLED WiLi OS from 2x NVMe RAID 0 (/dev/md0)..."
+    CMDLINE="console=ttyS0 quiet loglevel=3 rdinit=/init favoros.installed=/dev/md0"
+    echo "Booting INSTALLED FavorOS from 2x NVMe RAID 0 (/dev/md0)..."
 elif [[ "${INSTALLER_MODE}" == "1" ]]; then
     NV0="${BUILD_DIR}/nvme0.img"
     NV1="${BUILD_DIR}/nvme1.img"
@@ -58,18 +58,18 @@ elif [[ "${INSTALLER_MODE}" == "1" ]]; then
     EXTRA_DRIVES=(
         -drive "file=${ROOTFS},format=raw,if=virtio,readonly=on"
         -drive "file=${NV0},format=raw,if=none,id=nv0"
-        -device "nvme,drive=nv0,serial=WINOS_NVME_0"
+        -device "nvme,drive=nv0,serial=FAVOR_NVME_0"
         -drive "file=${NV1},format=raw,if=none,id=nv1"
-        -device "nvme,drive=nv1,serial=WINOS_NVME_1"
+        -device "nvme,drive=nv1,serial=FAVOR_NVME_1"
     )
-    CMDLINE="console=ttyS0 quiet loglevel=3 rdinit=/init winos.installer=1"
-    echo "Booting WiLi OS v0.5 Live Installer with 2x 4GB Virtual NVMe SSDs..."
+    CMDLINE="console=ttyS0 quiet loglevel=3 rdinit=/init favoros.installer=1"
+    echo "Booting FavorOS v0.5 Live Installer with 2x 4GB Virtual NVMe SSDs..."
 else
     EXTRA_DRIVES=(
         -drive "file=${ROOTFS},format=raw,if=virtio,readonly=on"
         -drive "file=${DRIVE_C},format=raw,if=virtio"
     )
-    echo "Booting WiLi OS v0.5 Live Desktop in QEMU/KVM..."
+    echo "Booting FavorOS v0.5 Live Desktop in QEMU/KVM..."
 fi
 
 echo "  Kernel    : ${KERNEL} (Linux 7.3.8 + NVMe + RAID 0/1/5/10 + NTSYNC)"

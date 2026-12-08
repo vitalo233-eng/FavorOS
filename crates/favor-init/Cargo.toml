@@ -1,0 +1,16 @@
+[package]
+name = "favor-init"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "favor-init"
+path = "src/main.rs"
+
+[dependencies]
+favor-config.workspace = true
+libc.workspace = true
+favor-sysroot.workspace = true
+favor-volumed.workspace = true
+favor-fwcore.workspace = true

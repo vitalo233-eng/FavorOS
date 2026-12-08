@@ -1,0 +1,226 @@
+// FavorOS Help / Welcome. Source strings are English; ru/uk in po/.
+import { Theme, Icons, AppIcons, Button, ButtonKind, Caption, Toggle } from "@favor";
+export { Theme }
+
+component Feature inherits Rectangle {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> text;
+    border-radius: Theme.radius-l;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.border;
+    HorizontalLayout {
+        padding: 16px;
+        spacing: 14px;
+        Rectangle {
+            width: 44px;
+            height: 44px;
+            y: 0;
+            border-radius: 12px;
+            background: Theme.accent-soft;
+            Image { source: root.icon; width: 22px; height: 22px; colorize: Theme.accent; }
+        }
+        VerticalLayout {
+            spacing: 4px;
+            Text { text: root.title; color: Theme.text; font-weight: 700; }
+            Text { text: root.text; color: Theme.text-dim; font-size: Theme.font-s; wrap: word-wrap; }
+        }
+    }
+}
+
+component KeyCap inherits Rectangle {
+    in property <string> label;
+    height: 26px;
+    width: t.preferred-width + 16px;
+    border-radius: 7px;
+    background: Theme.surface-2;
+    border-width: 1px;
+    border-color: Theme.border-strong;
+    t := Text { text: root.label; color: Theme.text; font-size: 12px; font-weight: 700; }
+}
+
+component Shortcut inherits HorizontalLayout {
+    in property <[string]> keys;
+    in property <string> action;
+    spacing: 6px;
+    height: 36px;
+    HorizontalLayout {
+        spacing: 4px;
+        width: 220px;
+        alignment: start;
+        for k[i] in root.keys: HorizontalLayout {
+            spacing: 4px;
+            if i > 0: Text { text: "+"; color: Theme.text-faint; vertical-alignment: center; }
+            VerticalLayout { alignment: center; KeyCap { label: k; } }
+        }
+    }
+    Text { text: root.action; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
+}
+
+component Dot inherits Rectangle {
+    in property <bool> active;
+    width: active ? 22px : 8px;
+    height: 8px;
+    border-radius: 4px;
+    background: active ? Theme.accent : Theme.border-strong;
+    animate width { duration: Theme.normal; }
+}
+
+export component HelpWindow inherits Window {
+    title: @tr("Welcome to FavorOS");
+    preferred-width: 900px;
+    preferred-height: 640px;
+    min-width: 640px;
+    min-height: 520px;
+    background: Theme.window-bg;
+    default-font-size: Theme.font-m;
+
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent-color <=> Theme.accent;
+    in-out property <int> page: 0;
+    in-out property <bool> show-on-start: true;
+    in property <string> user-name;
+    callback open-app(string);
+    callback finished();
+
+    VerticalLayout {
+        // Pages
+        Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+            if root.page == 0: VerticalLayout {
+                padding: 48px;
+                spacing: 18px;
+                alignment: center;
+                Rectangle {
+                    height: 96px;
+                    Rectangle {
+                        width: 96px;
+                        height: 96px;
+                        border-radius: 28px;
+                        background: @linear-gradient(135deg, Theme.accent 0%, #6366F1 100%);
+                        drop-shadow-blur: 30px;
+                        drop-shadow-color: Theme.accent.transparentize(0.5);
+                        Text { text: "W"; color: #FFFFFF; font-size: 52px; font-weight: 800; }
+                    }
+                }
+                Text {
+                    text: root.user-name == "" ? @tr("Welcome to FavorOS") : @tr("Welcome, {}!", root.user-name);
+                    color: Theme.text;
+                    font-size: 34px;
+                    font-weight: 750;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: @tr("A fast system that runs Windows and Linux programs side by side. A short tour — one minute.");
+                    color: Theme.text-dim;
+                    font-size: Theme.font-l;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+            if root.page == 1: VerticalLayout {
+                padding: 36px;
+                spacing: 14px;
+                alignment: start;
+                Text { text: @tr("Your desktop"); color: Theme.text; font-size: Theme.font-xl; font-weight: 750; }
+                GridLayout {
+                    spacing: 12px;
+                    Row {
+                        Feature { icon: Icons.grid; title: @tr("Overview"); text: @tr("Press Super to see all windows, switch desktops and search for apps."); }
+                        Feature { icon: Icons.dock; title: @tr("Dock"); text: @tr("Pinned and running apps. Click a running app to show or hide it."); }
+                    }
+                    Row {
+                        Feature { icon: Icons.notifications; title: @tr("Notifications and calendar"); text: @tr("Click the clock at the top of the screen."); }
+                        Feature { icon: Icons.settings; title: @tr("Control centre"); text: @tr("Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right."); }
+                    }
+                    Row {
+                        Feature { icon: Icons.snap-left; title: @tr("Snap windows"); text: @tr("Drag a window to a screen edge to fill half of it, to the top — to maximise."); }
+                        Feature { icon: Icons.desktop; title: @tr("Several desktops"); text: @tr("Each desktop keeps its own windows. Super+1…4 switches between them."); }
+                    }
+                }
+            }
+            if root.page == 2: VerticalLayout {
+                padding: 36px;
+                spacing: 14px;
+                alignment: start;
+                Text { text: @tr("Programs"); color: Theme.text; font-size: Theme.font-xl; font-weight: 750; }
+                GridLayout {
+                    spacing: 12px;
+                    Row {
+                        Feature { icon: Icons.file-exe; title: @tr("Windows programs"); text: @tr("Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows."); }
+                        Feature { icon: Icons.store; title: @tr("App Store"); text: @tr("Thousands of Linux apps from Flathub: browsers, office, games, graphics."); }
+                    }
+                    Row {
+                        Feature { icon: Icons.firewall; title: @tr("Firewall"); text: @tr("Incoming connections are closed by default. Change profiles and rules in the Firewall app."); }
+                        Feature { icon: Icons.update; title: @tr("Updates"); text: @tr("The whole system updates at once and can roll back if something goes wrong."); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+                    Button { text: @tr("Open the App Store"); kind: ButtonKind.primary; clicked => { root.open-app("favor-store"); } }
+                    Button { text: @tr("Open Settings"); clicked => { root.open-app("favor-settings"); } }
+                }
+            }
+            if root.page == 3: VerticalLayout {
+                padding: 36px;
+                spacing: 10px;
+                alignment: start;
+                Text { text: @tr("Keyboard shortcuts"); color: Theme.text; font-size: Theme.font-xl; font-weight: 750; }
+                Caption { text: @tr("You can change them in Settings → Keyboard."); }
+                HorizontalLayout {
+                    spacing: 30px;
+                    VerticalLayout {
+                        alignment: start;
+                        Shortcut { keys: ["Super"]; action: @tr("Overview and search"); }
+                        Shortcut { keys: ["Alt", "Tab"]; action: @tr("Switch windows"); }
+                        Shortcut { keys: ["Super", "←/→"]; action: @tr("Snap to the left / right half"); }
+                        Shortcut { keys: ["Super", "↑"]; action: @tr("Maximise"); }
+                        Shortcut { keys: ["Super", "1…4"]; action: @tr("Go to desktop 1…4"); }
+                        Shortcut { keys: ["Alt", "F4"]; action: @tr("Close the window"); }
+                    }
+                    VerticalLayout {
+                        alignment: start;
+                        Shortcut { keys: ["Super", "L"]; action: @tr("Lock the screen"); }
+                        Shortcut { keys: ["Print"]; action: @tr("Screenshot of the screen"); }
+                        Shortcut { keys: ["Shift", "Print"]; action: @tr("Screenshot of an area"); }
+                        Shortcut { keys: ["Alt", "Shift"]; action: @tr("Switch keyboard layout"); }
+                        Shortcut { keys: ["Ctrl", "Alt", "T"]; action: @tr("Terminal"); }
+                        Shortcut { keys: ["Super", "E"]; action: @tr("Files"); }
+                        Shortcut { keys: ["Ctrl", "Shift", "Esc"]; action: @tr("Task Manager"); }
+                    }
+                }
+            }
+        }
+        // Footer
+        Rectangle {
+            height: 72px;
+            background: Theme.surface;
+            HorizontalLayout {
+                padding-left: 24px;
+                padding-right: 24px;
+                spacing: 12px;
+                VerticalLayout { alignment: center; Toggle { checked <=> root.show-on-start; } }
+                Text { text: @tr("Show at start"); color: Theme.text-dim; vertical-alignment: center; }
+                Rectangle { horizontal-stretch: 1; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: center;
+                    for i in 4: VerticalLayout { alignment: center; Dot { active: root.page == i; } }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                VerticalLayout { alignment: center; if root.page > 0: Button { text: @tr("Back"); clicked => { root.page -= 1; } } }
+                VerticalLayout {
+                    alignment: center;
+                    Button {
+                        text: root.page == 3 ? @tr("Start") : @tr("Next");
+                        kind: ButtonKind.primary;
+                        clicked => { if root.page == 3 { root.finished(); } else { root.page += 1; } }
+                    }
+                }
+            }
+        }
+    }
+}
