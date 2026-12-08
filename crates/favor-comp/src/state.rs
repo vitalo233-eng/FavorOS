@@ -645,6 +645,13 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             })
             .expect("Failed to register Wayland listening socket source");
         info!(name = %bound_socket_name, installer_mode, "Listening on Wayland socket");
+        // Programs of the desktop user (not root) connect too: open the socket for them right
+        // away (the runtime dir itself is 0711, so it is reachable but not listable).
+        if let Some(rt) = std::env::var_os("XDG_RUNTIME_DIR") {
+            use std::os::unix::fs::PermissionsExt;
+            let path = std::path::Path::new(&rt).join(&bound_socket_name);
+            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o666));
+        }
 
         let ipc = IpcState::start(&handle);
         let mut builtin_shell = BuiltinShell::new_enabled();

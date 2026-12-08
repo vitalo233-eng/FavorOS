@@ -365,12 +365,27 @@ fn user_env(u: &SessionUser) -> Vec<(String, String)> {
     if std::env::var_os("LANG").is_none() {
         v.push(("LANG".to_string(), "C.UTF-8".to_string()));
     }
-    let wl = std::env::var("WAYLAND_DISPLAY").unwrap_or_else(|_| "favor-0".into());
-    if !wl.starts_with('/') {
-        let base = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/run/user/0".into());
-        v.push(("WAYLAND_DISPLAY".to_string(), format!("{base}/{wl}")));
-    }
+    // `wayland-0` in the user's own runtime dir (a link to the compositor socket, see
+    // ensure_wayland_link): what toolkits and Flatpak's sandbox expect.
+    v.push(("WAYLAND_DISPLAY".to_string(), "wayland-0".to_string()));
     v
+}
+
+/// `/run/user/<uid>/wayland-0` → the compositor socket (as root, before dropping privileges).
+fn ensure_wayland_link(u: &SessionUser) {
+    let wl = std::env::var("WAYLAND_DISPLAY").unwrap_or_else(|_| "favor-0".into());
+    let target = if wl.starts_with('/') {
+        wl
+    } else {
+        format!("{}/{wl}", std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/run/user/0".into()))
+    };
+    let link = PathBuf::from(format!("/run/user/{}/wayland-0", u.uid));
+    if fs::read_link(&link).ok().as_deref() != Some(Path::new(&target)) {
+        let _ = fs::create_dir_all(link.parent().unwrap_or(Path::new("/run/user")));
+        let _ = fs::remove_file(&link);
+        let _ = std::os::unix::fs::symlink(&target, &link);
+        let _ = std::os::unix::fs::lchown(&link, Some(u.uid), Some(u.gid));
+    }
 }
 
 /// Drops root to the session user in a `pre_exec` (setgroups, setgid, setuid).
@@ -395,6 +410,7 @@ fn as_user(argv: &[&str]) -> ! {
     if unsafe { libc::getuid() } == 0 {
         match session_user() {
             Some(u) => {
+                ensure_wayland_link(&u);
                 c.envs(user_env(&u));
                 if std::env::current_dir().is_err() || std::env::current_dir().is_ok_and(|d| d.starts_with("/root")) {
                     c.current_dir(&u.home);
@@ -461,6 +477,7 @@ fn enter_cmd_full(b: &str, argv: &[&str], user: Option<&str>, cwd: Option<&str>,
     let mut ids = user.map(|spec| box_user(b, spec).map(|(u, g, h)| (u, g, h, vec![g])).unwrap_or_else(|| die(&format!("пользователь «{spec}» не найден в контейнере {b}"))));
     if let Some(su) = session {
         ensure_box_user(b, su);
+        ensure_wayland_link(su);
         ids = Some((su.uid, su.gid, su.home.clone(), su.groups.clone()));
     }
     let root = root_of(b);

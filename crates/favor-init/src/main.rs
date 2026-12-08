@@ -2167,6 +2167,9 @@ fn launch_favor_session(favor_root: &Path, live: bool) {
                 if Path::new("/run/user/0/favor-0").exists() {
                     // The user's programs connect to the compositor too (and to XWayland).
                     user_session::open_sockets(&["/run/user/0/favor-0"], &[]);
+                    // The user's programs find it as wayland-0 in their own runtime dir.
+                    let _ = fs::remove_file("/run/user/1000/wayland-0");
+                    let _ = std::os::unix::fs::symlink("/run/user/0/favor-0", "/run/user/1000/wayland-0");
                     std::thread::spawn(|| user_session::open_sockets(&["/tmp/.X11-unix/X0"], &[]));
                     break;
                 }
