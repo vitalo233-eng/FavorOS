@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Downloads and extracts a self-contained Win32 engine (Wine 10.0 + DXVK 2.6 + VKD3D)
-# completely unprivileged (no sudo / no host system pollution) into build/win32-runtime.
+# Downloads and extracts a self-contained Win32 engine — Wine 11.0 (WineHQ's own build: new
+# WoW64 with 64- and 32-bit Windows code in one package, NTSync) + DXVK + VKD3D — completely
+# unprivileged (no sudo / no host system pollution) into build/win32-runtime.
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="${ROOT_DIR}/build"
@@ -11,12 +12,13 @@ STAGE_DIR="${BUILD_DIR}/win32-runtime"
 
 mkdir -p "${DEB_DIR}" "${STAGE_DIR}"
 
+# Wine itself comes from WineHQ (Ubuntu ships 10.0); pinned version and checksum.
+WINE_VER="11.0.0.0~stonking-1"
+WINE_DEB="wine-stable_${WINE_VER}_amd64.deb"
+WINE_URL="https://dl.winehq.org/wine-builds/ubuntu/pool/main/w/wine/${WINE_DEB}"
+WINE_SHA256="a5d6dcd5695bf62adb3685e1193fb1e7ab3d743b8304134ee0e0aa21b7c0868d"
+
 PACKAGES=(
-    wine64
-    wine64-preloader
-    wine-common
-    libwine
-    libz-mingw-w64
     dxvk
     dxvk-wine64
     libvkd3d1
@@ -25,9 +27,17 @@ PACKAGES=(
     libxkbregistry0
 )
 
-echo "[1/3] Downloading Win32 runtime packages (Wine 10.0 + DXVK 2.6 + VKD3D)..."
+echo "[1/3] Downloading Win32 runtime packages (Wine 11.0 + DXVK + VKD3D)..."
 (
     cd "${DEB_DIR}"
+    # Older Ubuntu Wine 10 packages must not be extracted over WineHQ's Wine.
+    rm -f wine64_*.deb wine64-preloader_*.deb wine-common_*.deb libwine_*.deb
+    if [[ ! -f "${WINE_DEB}" ]] || ! echo "${WINE_SHA256}  ${WINE_DEB}" | sha256sum -c --quiet - 2>/dev/null; then
+        echo "  -> ${WINE_URL}"
+        curl -fL --proto =https --tlsv1.2 --retry 3 -o "${WINE_DEB}.part" "${WINE_URL}"
+        echo "${WINE_SHA256}  ${WINE_DEB}.part" | sha256sum -c --quiet - || { echo "ERROR: ${WINE_DEB}: checksum mismatch"; exit 1; }
+        mv "${WINE_DEB}.part" "${WINE_DEB}"
+    fi
     for pkg in "${PACKAGES[@]}"; do
         if ! ls "${pkg}_"*.deb >/dev/null 2>&1; then
             echo "  -> apt-get download ${pkg}"
@@ -47,10 +57,14 @@ echo "[3/3] Creating normalized /opt/favoros/runtime layout..."
 RUNTIME_DIR="${STAGE_DIR}/opt/favoros/runtime"
 mkdir -p "${RUNTIME_DIR}/bin" "${RUNTIME_DIR}/dxvk"
 
-# Locate wine / wineserver binaries across Debian/Ubuntu Wine 10+ layouts
-WINE_BIN="$(find "${STAGE_DIR}/usr" -type f \( -name 'wine' -o -name 'wine64' \) -executable 2>/dev/null | grep -E '/wine/(wine|wine64)$|/bin/(wine|wine64)$' | head -n 1 || true)"
-WINESERVER_BIN="$(find "${STAGE_DIR}/usr" -type f -name 'wineserver' -executable 2>/dev/null | head -n 1 || true)"
-PRELOADER_BIN="$(find "${STAGE_DIR}/usr" -type f \( -name 'wine-preloader' -o -name 'wine64-preloader' \) -executable 2>/dev/null | head -n 1 || true)"
+# WineHQ layout: /opt/wine-stable/{bin,lib/wine/{x86_64-unix,x86_64-windows,i386-windows}}.
+WINE_BIN="${STAGE_DIR}/opt/wine-stable/bin/wine"
+WINESERVER_BIN="${STAGE_DIR}/opt/wine-stable/bin/wineserver"
+PRELOADER_BIN=""
+[[ -x "${WINE_BIN}" ]] || WINE_BIN=""
+# Developer tools are not needed at run time.
+rm -f "${STAGE_DIR}"/opt/wine-stable/bin/{widl,winebuild,winedump,winegcc,wineg++,winecpp,winemaker,wmc,wrc,function_grep.pl}
+rm -rf "${STAGE_DIR}/opt/wine-stable/include" "${STAGE_DIR}/opt/wine-stable/share/man"
 
 if [[ -z "${WINE_BIN}" ]]; then
     echo "ERROR: Could not locate extracted wine binary inside ${STAGE_DIR}"
@@ -67,7 +81,7 @@ cat > "${RUNTIME_DIR}/bin/wine" <<EOF
 #!/bin/sh
 export WINELOADER="${REL_WINE}"
 export WINESERVER="/${WINESERVER_BIN#${STAGE_DIR}/}"
-export LD_LIBRARY_PATH="/usr/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu/wine:/lib/x86_64-linux-gnu:\${LD_LIBRARY_PATH:-}"
+export LD_LIBRARY_PATH="/usr/lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu:\${LD_LIBRARY_PATH:-}"
 exec "${REL_WINE}" "\$@"
 EOF
 chmod 0755 "${RUNTIME_DIR}/bin/wine"
@@ -81,13 +95,13 @@ if [[ -n "${PRELOADER_BIN}" ]]; then
 fi
 
 # Ensure user32.dll can always find mingw zlib1.dll in both 64-bit & 32-bit WoW64 directories
-if [[ -f "${STAGE_DIR}/usr/x86_64-w64-mingw32/lib/zlib1.dll" && -d "${STAGE_DIR}/usr/lib/x86_64-linux-gnu/wine/x86_64-windows" ]]; then
+if [[ -f "${STAGE_DIR}/usr/x86_64-w64-mingw32/lib/zlib1.dll" && -d "${STAGE_DIR}/opt/wine-stable/lib/wine/x86_64-windows" ]]; then
     cp -f "${STAGE_DIR}/usr/x86_64-w64-mingw32/lib/zlib1.dll" \
-          "${STAGE_DIR}/usr/lib/x86_64-linux-gnu/wine/x86_64-windows/zlib1.dll"
+          "${STAGE_DIR}/opt/wine-stable/lib/wine/x86_64-windows/zlib1.dll"
 fi
-if [[ -f "${STAGE_DIR}/usr/i686-w64-mingw32/lib/zlib1.dll" && -d "${STAGE_DIR}/usr/lib/x86_64-linux-gnu/wine/i386-windows" ]]; then
+if [[ -f "${STAGE_DIR}/usr/i686-w64-mingw32/lib/zlib1.dll" && -d "${STAGE_DIR}/opt/wine-stable/lib/wine/i386-windows" ]]; then
     cp -f "${STAGE_DIR}/usr/i686-w64-mingw32/lib/zlib1.dll" \
-          "${STAGE_DIR}/usr/lib/x86_64-linux-gnu/wine/i386-windows/zlib1.dll"
+          "${STAGE_DIR}/opt/wine-stable/lib/wine/i386-windows/zlib1.dll"
 fi
 
 # Collect DXVK x86_64 DLLs (.dll or .dll.so) into /opt/favoros/runtime/dxvk

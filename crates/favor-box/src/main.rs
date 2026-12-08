@@ -358,8 +358,17 @@ fn user_env(u: &SessionUser) -> Vec<(String, String)> {
         ("PULSE_SERVER".to_string(), "unix:/run/user/0/pulse/native".to_string()),
         ("PIPEWIRE_REMOTE".to_string(), "/run/user/0/pipewire-0".to_string()),
     ];
+    // Started outside the session (services, consoles): the system language, and the X server
+    // the compositor runs for X11 programs (Wine uses X11 by default).
     if std::env::var_os("LANG").is_none() {
-        v.push(("LANG".to_string(), "C.UTF-8".to_string()));
+        let code = favor_config::Settings::load(&favor_config::favor_root()).locale.language;
+        let lang = favor_config::i18n::language(&code);
+        v.push(("LANG".to_string(), format!("{}.UTF-8", lang.locale)));
+        let base = lang.code.split('_').next().unwrap_or("en");
+        v.push(("LANGUAGE".to_string(), if base == lang.code { base.to_string() } else { format!("{}:{base}", lang.code) }));
+    }
+    if std::env::var_os("DISPLAY").is_none() && std::path::Path::new("/tmp/.X11-unix/X0").exists() {
+        v.push(("DISPLAY".to_string(), ":0".to_string()));
     }
     // `wayland-0` in the user's own runtime dir (a link to the compositor socket, see
     // ensure_wayland_link): what toolkits and Flatpak's sandbox expect.

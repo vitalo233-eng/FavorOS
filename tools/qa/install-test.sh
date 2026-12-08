@@ -24,7 +24,7 @@ wait_for() { # wait_for <process> <tries>
 
 python3 "$Q/vm.py" stop >/dev/null 2>&1; sleep 2
 rm -f "$QA_DIR/nvme0.img" "$QA_DIR/nvme1.img"
-python3 "$Q/vm.py" start --disk >/dev/null
+MEM=${MEM:-6144} python3 "$Q/vm.py" start --disk >/dev/null
 log "VM: live ISO"
 wait_for favor-install 80 || { log "FAIL: installer did not start"; exit 1; }
 sleep 5; shot 01-language
@@ -54,7 +54,7 @@ sleep 20; shot 07-finished
 
 log "reboot from the disk"
 python3 "$Q/vm.py" stop >/dev/null 2>&1; sleep 3
-python3 "$Q/vm.py" start --disk --noiso --keepvars >/dev/null
+MEM=${MEM:-6144} python3 "$Q/vm.py" start --disk --noiso --keepvars >/dev/null
 wait_for favor-comp 80 || { log "FAIL: no session after reboot"; exit 1; }
 sleep 15; shot 08-lock
 python3 "$Q/input.py" click 800 831; sleep 1

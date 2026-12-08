@@ -5,7 +5,10 @@
 #   - espeak-ng for the screen reader
 #   - libmpv2 and its codec/filter libraries for FavorOS Media
 #   - printer-driver-cups-pdf for the «Print to PDF» printer
+#   - GStreamer with the plugins Wine plays video and audio through (Media Foundation,
+#     DirectShow): demuxers (MP4, MKV, AVI, Ogg), parsers and FFmpeg decoders (gst-libav)
 #   - util-linux-extra (hwclock: the hardware clock after network time sync)
+#   - Cascadia Code/Mono (Microsoft, OFL): Consolas / console font replacement for Windows programs
 #   - Inter, the interface font of FavorOS (Inter Display for large numbers such as clocks)
 #   - metric-compatible fonts for Windows programs (Liberation = Arial/Times/Courier,
 #     Carlito = Calibri, Caladea = Cambria, fonts-wine = Tahoma/Marlett …)
@@ -28,8 +31,10 @@ PKGS=(
   libopenal1 libraw1394-11 libavc1394-0 libiec61883-0 libdc1394-25 libfftw3-double3
   printer-driver-cups-pdf
   fonts-liberation fonts-liberation2 fonts-crosextra-carlito fonts-crosextra-caladea fonts-wine
-  fonts-inter
+  fonts-inter fonts-cascadia-code
   util-linux-extra
+  libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 libgstreamer-plugins-bad1.0-0
+  gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
 )
 for p in "${PKGS[@]}"; do
   ls "${p}"_*.deb >/dev/null 2>&1 || apt-get download "$p" >/dev/null 2>&1 || echo "  ! cannot download $p"
@@ -42,9 +47,9 @@ missing=$(LD_LIBRARY_PATH="$L" ldd "$L/libmpv.so.2" 2>/dev/null | grep "not foun
 if [[ -n "$missing" ]]; then
   echo "libmpv still misses:"; echo "$missing"; exit 1
 fi
-# wine-mono / wine-gecko versions that match the packaged Wine (10.0).
+# wine-mono / wine-gecko versions that match the packaged Wine (11.0, dlls/appwiz.cpl/addons.c).
 WINE_SHARE="${ROOT_DIR}/build/win32-runtime/usr/share/wine"
-MONO_VER=9.4.0
+MONO_VER=10.4.1
 GECKO_VER=2.47.4
 fetch_tar() { # url dest-dir
   local name; name="$(basename "$1")"

@@ -352,7 +352,7 @@ GNU_TOOLS=(
     kmod insmod lsmod rmmod modinfo modprobe depmod
     ip ss ping dhcpcd
     grep egrep fgrep sed gawk find xargs diff cmp tar gzip gunzip zcat unzip
-    less nano vim.tiny xxd hexdump clear tput reset which hostname nc wget
+    less nano vim.tiny xxd hexdump clear tput reset which hostname nc wget ldd
 )
 declare -A GNU_COPIED=()
 GNU_ELF=()
@@ -437,6 +437,12 @@ if [[ -f /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc ]]; then
 else
     echo "WARNING: Noto Sans CJK missing (apt install fonts-noto-cjk): Chinese/Japanese/Korean will not render" >&2
 fi
+# Cascadia Mono (Microsoft, OFL, with Cyrillic): what Windows programs get for Consolas and
+# other console fonts.
+if compgen -G "${EXTRA_DRIVERS}/usr/share/fonts/truetype/cascadia-code/*.ttf" >/dev/null; then
+    mkdir -p "${ROOTFS_DIR}/usr/share/fonts/truetype/cascadia-code"
+    cp -a "${EXTRA_DRIVERS}/usr/share/fonts/truetype/cascadia-code/"*.ttf "${ROOTFS_DIR}/usr/share/fonts/truetype/cascadia-code/"
+fi
 # Colour emoji for apps and terminals (the emoji panel ships its own sprites).
 if [[ -f /usr/share/fonts/truetype/noto/NotoColorEmoji.ttf ]]; then
     mkdir -p "${ROOTFS_DIR}/usr/share/fonts/truetype/noto"
@@ -486,10 +492,14 @@ cat > "${ROOTFS_DIR}/etc/fonts/fonts.conf" <<'EOF'
 </fontconfig>
 EOF
 
-# Pack staged Win32 Runtime (Wine 10.0 + DXVK 2.6 + VKD3D) if fetched
+# Pack staged Win32 Runtime (Wine 11.0 + DXVK + VKD3D) if fetched
 if [[ -d "${WIN32_STAGE}/opt/favoros/runtime" ]]; then
-    echo "  + Packing bundled Win32 Runtime (Wine 10.0 + DXVK 2.6 + VKD3D)..."
+    echo "  + Packing bundled Win32 Runtime (Wine 11.0 + DXVK + VKD3D)..."
     cp -a "${WIN32_STAGE}/opt/favoros/runtime/." "${ROOTFS_DIR}/opt/favoros/runtime/"
+    if [[ -d "${WIN32_STAGE}/opt/wine-stable" ]]; then
+        mkdir -p "${ROOTFS_DIR}/opt/wine-stable"
+        cp -a "${WIN32_STAGE}/opt/wine-stable/." "${ROOTFS_DIR}/opt/wine-stable/"
+    fi
     if [[ -d "${WIN32_STAGE}/usr/lib" ]]; then
         cp -a "${WIN32_STAGE}/usr/lib/." "${ROOTFS_DIR}/usr/lib/"
     fi
@@ -1114,19 +1124,51 @@ copy_deps "${ROOTFS_DIR}" \
     ${NVIDIA_EXTRA_DEPS[@]+"${NVIDIA_EXTRA_DEPS[@]}"} \
     "${FLATPAK_BINS[@]}" \
     "${EXTRA_LIBS[@]}" \
-    "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/wine/wine" \
-    "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/wine/wineserver" \
-    "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/wine/x86_64-unix/ntdll.so" \
-    "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/wine/x86_64-unix/win32u.so" \
-    "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/wine/x86_64-unix/winewayland.so" \
-    "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/wine/x86_64-unix/winealsa.so" \
-    "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/wine/x86_64-unix/winevulkan.so" \
-    "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/wine/x86_64-unix/ws2_32.so" \
-    "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/wine/x86_64-unix/bcrypt.so" \
-    "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/wine/x86_64-unix/crypt32.so" \
-    "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/wine/x86_64-unix/secur32.so" \
+    "${ROOTFS_DIR}/opt/wine-stable/bin/wine" \
+    "${ROOTFS_DIR}/opt/wine-stable/bin/wineserver" \
+    "${ROOTFS_DIR}/opt/wine-stable/lib/wine/x86_64-unix/ntdll.so" \
+    "${ROOTFS_DIR}/opt/wine-stable/lib/wine/x86_64-unix/win32u.so" \
+    "${ROOTFS_DIR}/opt/wine-stable/lib/wine/x86_64-unix/winewayland.so" \
+    "${ROOTFS_DIR}/opt/wine-stable/lib/wine/x86_64-unix/winealsa.so" \
+    "${ROOTFS_DIR}/opt/wine-stable/lib/wine/x86_64-unix/winevulkan.so" \
+    "${ROOTFS_DIR}/opt/wine-stable/lib/wine/x86_64-unix/ws2_32.so" \
+    "${ROOTFS_DIR}/opt/wine-stable/lib/wine/x86_64-unix/bcrypt.so" \
+    "${ROOTFS_DIR}/opt/wine-stable/lib/wine/x86_64-unix/crypt32.so" \
+    "${ROOTFS_DIR}/opt/wine-stable/lib/wine/x86_64-unix/secur32.so" \
+    "${ROOTFS_DIR}/opt/wine-stable/lib/wine/x86_64-unix/winegstreamer.so" \
+    "${ROOTFS_DIR}/opt/wine-stable/lib/wine/x86_64-unix/winedmo.so" \
     "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/libvkd3d.so.1" \
     "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/libvkd3d-shader.so.1"
+
+# GStreamer for Windows programs' video and audio (Wine's winegstreamer): core, base, the
+# demuxers/parsers Wine's media pipeline builds and FFmpeg decoders; libraries from extra-drivers.
+GST_SRC="${EXTRA_DRIVERS}/usr/lib/x86_64-linux-gnu"
+if [[ -d "${GST_SRC}/gstreamer-1.0" ]]; then
+    echo "  + Packing GStreamer (video/audio for Windows programs)"
+    GST_DST="${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu"
+    mkdir -p "${GST_DST}/gstreamer-1.0" "${GST_DST}/gstreamer1.0/gstreamer-1.0"
+    cp -a "${GST_SRC}"/libgst*.so* "${GST_DST}/"
+    GST_ELF=()
+    for pl in coreelements playback typefindfunctions app audioconvert audioresample videoconvertscale \
+              videorate volume ogg vorbis opus theora pbtypes rawparse isomp4 matroska avi wavparse \
+              audioparsers id3demux mpg123 apetag flac libav videoparsersbad; do
+        f="${GST_SRC}/gstreamer-1.0/libgst${pl}.so"
+        [[ -f "$f" ]] || { echo "    ! GStreamer plugin ${pl} not found"; continue; }
+        cp -a "$f" "${GST_DST}/gstreamer-1.0/"
+        GST_ELF+=("$f")
+    done
+    [[ -x "${GST_SRC}/gstreamer1.0/gstreamer-1.0/gst-plugin-scanner" ]] && \
+        cp -a "${GST_SRC}/gstreamer1.0/gstreamer-1.0/gst-plugin-scanner" "${GST_DST}/gstreamer1.0/gstreamer-1.0/"
+    # Libraries the plugins need that the image does not have yet (looked up in extra-drivers
+    # first, then on the build host).
+    LD_LIBRARY_PATH="${GST_SRC}" ldd "${GST_ELF[@]}" "${GST_SRC}"/libgst*.so* 2>/dev/null | awk '/=> \//{print $3}' | sort -u |
+    while read -r lib; do
+        [[ -e "${ROOTFS_DIR}${lib}" || -e "${GST_DST}/$(basename "$lib")" ]] && continue
+        cp -L "$lib" "${GST_DST}/$(basename "$lib")"
+    done
+else
+    echo "WARNING: GStreamer missing (run os-builder/fetch-extras.sh): video in Windows programs will not play" >&2
+fi
 
 # Licence texts of everything in the image (GPL/LGPL/OFL/MIT require shipping them).
 "${ROOT_DIR}/os-builder/collect-licenses.sh" "${ROOTFS_DIR}" "${ROOT_DIR}" "${BUILD_DIR}"
