@@ -7390,6 +7390,20 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                     } => {
                         self.open_dock_context_menu(id, local_x, local_y);
                     }
+                    DockAction::DragMove { local_x, local_y, .. } => {
+                        self.close_dock_preview(false);
+                        let now: Duration = self.clock.now().into();
+                        let (x, y) = self.dock_local_to_output(local_x, local_y);
+                        if let Some(dock) = self.builtin_shell.dock_mut() {
+                            let slot = dock.drop_slot_at(x, y);
+                            dock.set_drop_slot(slot, now);
+                        }
+                        self.mark_dirty();
+                    }
+                    DockAction::DragEnd { id, local_x, local_y } => {
+                        let (x, y) = self.dock_local_to_output(local_x, local_y);
+                        self.drop_dock_icon(&id, x, y);
+                    }
                 }
             }
         }
@@ -7983,6 +7997,60 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 }
             }
         }
+    }
+
+    /// Dock-local position (from the dock window) in output-local logical coordinates.
+    fn dock_local_to_output(&self, local_x: f32, local_y: f32) -> (f32, f32) {
+        match self.builtin_shell.dock() {
+            Some(dock) => {
+                let wr = dock.window_rect();
+                let slide = self.builtin_shell.dock_slide_offset();
+                (wr.x + slide.x as f32 + local_x, wr.y + slide.y as f32 + local_y)
+            }
+            None => (local_x, local_y),
+        }
+    }
+
+    /// An icon dragged inside the dock was released: it moves to the slot under the pointer
+    /// (an open, unpinned app gets pinned there). Dropped away from the dock, nothing changes.
+    fn drop_dock_icon(&mut self, id: &str, x: f32, y: f32) {
+        let now: Duration = self.clock.now().into();
+        let slot = self.builtin_shell.dock().and_then(|d| d.drop_slot_at(x, y));
+        if let Some(dock) = self.builtin_shell.dock_mut() {
+            dock.set_drop_slot(None, now);
+        }
+        if id == favor_shell::dock::LAUNCHER_APP_ID {
+            self.mark_dirty();
+            return;
+        }
+        if let Some(slot) = slot {
+            // The dragged icon itself occupies a slot before the drop point: count without it.
+            let own = self
+                .builtin_shell
+                .dock()
+                .and_then(|d| d.slot_of(id))
+                .filter(|own| *own < slot);
+            let slot = if own.is_some() { slot - 1 } else { slot };
+            let key = self.builtin_shell.dock().and_then(|d| d.pin_key_of(id)).unwrap_or_else(|| id.to_string());
+            let pins = &mut self.wm.settings.dock.pinned;
+            pins.retain(|p| !p.eq_ignore_ascii_case(id) && !p.eq_ignore_ascii_case(&key));
+            let index = self
+                .builtin_shell
+                .dock()
+                .map(|d| d.pinned_index_for_slot_excluding(slot, &self.wm.settings.dock.pinned, id))
+                .unwrap_or(self.wm.settings.dock.pinned.len());
+            let pins = &mut self.wm.settings.dock.pinned;
+            let index = index.min(pins.len());
+            pins.insert(index, key);
+            if let Err(err) = self.wm.save_settings() {
+                warn!(%err, "Failed to save dock pinned apps to favor.toml");
+            }
+            self.on_shell_settings_changed();
+            if let Some(dock) = self.builtin_shell.dock_mut() {
+                dock.trigger_accept_pulse(None, id, now);
+            }
+        }
+        self.mark_dirty();
     }
 
     /// Pins `id` at the dock slot under `(x, y)` (output-local logical), or puts a shortcut on
@@ -9237,9 +9305,12 @@ mod tests {
         assert!(spec.size >= 70);
 
         settings.dock.position = DockPosition::Left;
-        settings.dock.visibility = DockVisibility::Intelligent;
-        let spec = dock_exclusive_zone_spec(&settings).expect("intelligent reserves left zone");
+        let spec = dock_exclusive_zone_spec(&settings).expect("always reserves left zone");
         assert_eq!(spec.edge, ExclusiveEdge::Left);
+
+        // Smart hiding: windows use the whole screen, the dock hides when covered.
+        settings.dock.visibility = DockVisibility::Intelligent;
+        assert!(dock_exclusive_zone_spec(&settings).is_none());
 
         settings.dock.visibility = DockVisibility::AutoHide;
         assert!(dock_exclusive_zone_spec(&settings).is_none());

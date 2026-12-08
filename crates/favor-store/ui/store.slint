@@ -11,6 +11,7 @@ export struct AppCard {
     verified: bool,
     installed: bool,
     update: bool,
+    queued: bool,
 }
 
 export struct AppDetail {
@@ -98,7 +99,8 @@ component Card inherits Rectangle {
         VerticalLayout {
             alignment: center;
             if root.busy: Spinner { }
-            if !root.busy && !root.app.installed: Button { text: @tr("Install"); kind: ButtonKind.primary; clicked => { root.install(); } }
+            if !root.busy && root.app.queued: Text { text: @tr("Queued"); color: Theme.text-dim; font-size: Theme.font-s; horizontal-alignment: center; }
+            if !root.busy && !root.app.queued && !root.app.installed: Button { text: @tr("Install"); kind: ButtonKind.primary; clicked => { root.install(); } }
             if !root.busy && root.app.installed: Button { text: @tr("Open"); clicked => { root.launch(); } }
         }
     }
@@ -127,6 +129,8 @@ export component StoreWindow inherits Window {
     in property <string> busy-id;
     in property <float> busy-progress;  // 0..1, negative = indeterminate
     in property <string> busy-text;
+    // The open app waits in the install queue (installs run one after another).
+    in property <bool> detail-queued;
     in property <string> error;
     in-out property <bool> detail-open;
     in property <AppDetail> detail;
@@ -293,10 +297,13 @@ export component StoreWindow inherits Window {
                                 }
                                 Text { text: root.busy-text; color: Theme.text-dim; font-size: Theme.font-s; horizontal-alignment: center; overflow: elide; }
                             }
-                            if root.busy-id != root.detail.id && !root.detail.installed: Button {
+                            if root.busy-id != root.detail.id && root.detail-queued: Button {
+                                text: @tr("Queued");
+                                enabled: false;
+                            }
+                            if root.busy-id != root.detail.id && !root.detail-queued && !root.detail.installed: Button {
                                 text: @tr("Install");
                                 kind: ButtonKind.primary;
-                                enabled: root.busy-id == "";
                                 clicked => { root.install(root.detail.id); }
                             }
                             if root.busy-id != root.detail.id && root.detail.installed: Button { text: @tr("Open"); kind: ButtonKind.primary; clicked => { root.launch(root.detail.id); } }

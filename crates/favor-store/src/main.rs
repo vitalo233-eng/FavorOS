@@ -7,7 +7,7 @@ mod flatpak;
 mod packages;
 
 use catalog::CatalogApp;
-use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -48,11 +48,42 @@ fn pkg_card(st: &mut State, h: &packages::Hit) -> AppCard {
         verified: false,
         installed: st.pkg_installed.contains(&h.name),
         update: false,
+        queued: is_queued(&h.id),
     }
 }
 
 thread_local! {
     static STATE: RefCell<State> = RefCell::new(State::default());
+    /// Transactions waiting for the running one (Flatpak serializes them anyway).
+    static QUEUE: RefCell<std::collections::VecDeque<(String, &'static str)>> = RefCell::new(Default::default());
+}
+
+fn is_queued(id: &str) -> bool {
+    QUEUE.with(|q| q.borrow().iter().any(|(i, _)| i == id))
+}
+
+/// Mirrors the queue into the cards and the open app page.
+fn sync_queue_ui(ui: &StoreWindow) {
+    let apps = ui.get_apps();
+    for i in 0..apps.row_count() {
+        if let Some(mut c) = apps.row_data(i) {
+            let q = is_queued(&c.id);
+            if c.queued != q {
+                c.queued = q;
+                apps.set_row_data(i, c);
+            }
+        }
+    }
+    ui.set_detail_queued(is_queued(&ui.get_detail().id));
+}
+
+/// Starts the next queued transaction, if any.
+fn start_next(ui: &StoreWindow) {
+    let next = QUEUE.with(|q| q.borrow_mut().pop_front());
+    sync_queue_ui(ui);
+    if let Some((id, kind)) = next {
+        run_transaction(ui, id, kind);
+    }
 }
 
 fn icon_for(st: &mut State, app: &CatalogApp) -> Image {
@@ -78,6 +109,7 @@ fn card(st: &mut State, a: &CatalogApp) -> AppCard {
         verified: a.verified,
         installed: st.installed.contains_key(&a.id),
         update: st.updates.contains(&a.id),
+        queued: is_queued(&a.id),
     }
 }
 
@@ -137,6 +169,7 @@ fn fill_detail(ui: &StoreWindow, st: &mut State, id: &str) {
             installed: st.pkg_installed.contains(&h.name),
             update: false,
         };
+        ui.set_detail_queued(is_queued(&d.id));
         ui.set_detail(d);
         return;
     }
@@ -162,6 +195,7 @@ fn fill_detail(ui: &StoreWindow, st: &mut State, id: &str) {
         installed: inst.is_some(),
         update: st.updates.contains(id),
     };
+    ui.set_detail_queued(is_queued(&d.id));
     ui.set_detail(d);
 }
 
@@ -256,6 +290,11 @@ fn load_catalogue(ui: &StoreWindow, lang: String, refresh: bool) {
 /// Runs a Flatpak transaction for `id` ("*" = update everything) with progress in the UI.
 fn run_transaction(ui: &StoreWindow, id: String, kind: &'static str) {
     if !ui.get_busy_id().is_empty() {
+        // Busy: queue it (once) instead of ignoring the click.
+        if ui.get_busy_id() != id.as_str() && !is_queued(&id) {
+            QUEUE.with(|q| q.borrow_mut().push_back((id, kind)));
+            sync_queue_ui(ui);
+        }
         return;
     }
     ui.set_error("".into());
@@ -277,11 +316,13 @@ fn run_transaction(ui: &StoreWindow, id: String, kind: &'static str) {
                         packages::Event::Done => {
                             ui.set_busy_id("".into());
                             reload_installed(&ui);
+                            start_next(&ui);
                         }
                         packages::Event::Failed(e) => {
                             ui.set_busy_id("".into());
                             ui.set_error(e.into());
                             reload_installed(&ui);
+                            start_next(&ui);
                         }
                     }
                 });
@@ -302,11 +343,13 @@ fn run_transaction(ui: &StoreWindow, id: String, kind: &'static str) {
                     flatpak::Progress::Done => {
                         ui.set_busy_id("".into());
                         reload_installed(&ui);
+                        start_next(&ui);
                     }
                     flatpak::Progress::Failed(e) => {
                         ui.set_busy_id("".into());
                         ui.set_error(e.into());
                         reload_installed(&ui);
+                        start_next(&ui);
                     }
                 }
             });

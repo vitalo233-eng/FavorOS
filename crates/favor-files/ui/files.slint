@@ -998,16 +998,20 @@ export component FilesWindow inherits Window {
                             overflow: elide;
                         }
 
-                        if root.loading: VerticalLayout {
-                            alignment: center;
-                            Spinner { width: 14px; height: 14px; }
+                        // Fixed slots: the spinner and the free-space text come and go while a
+                        // folder loads; they must not push the other status bar items around.
+                        Rectangle {
+                            width: 14px;
+                            if root.loading: Spinner { width: 14px; height: 14px; y: (parent.height - self.height) / 2; }
                         }
 
-                        if root.status-right != "": Text {
+                        Text {
                             text: root.status-right;
                             color: Theme.text-faint;
                             font-size: 12px;
                             vertical-alignment: center;
+                            horizontal-alignment: right;
+                            min-width: 120px;
                         }
 
                         // Finder-style icon size slider in Icons view

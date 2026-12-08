@@ -139,6 +139,10 @@ fn load_into(ui: &SettingsWindow, s: &Settings) {
     ui.set_language(favor_ui::language_index(&s.locale.language));
     ui.set_timezone_id(favor_ui::zones::canonical(&s.locale.timezone).into());
     ui.set_touchpad_speed(s.pointer.touchpad_speed.clamp(-1.0, 1.0) as f32);
+    // Laptops open «Mouse and touchpad» on the touchpad tab.
+    let has_touchpad = std::fs::read_to_string("/proc/bus/input/devices")
+        .is_ok_and(|d| d.lines().any(|l| l.starts_with("N: Name=") && l.to_lowercase().contains("touchpad")));
+    ui.set_pointer_tab(i32::from(has_touchpad));
     ui.set_touchpad_natural_scroll(s.pointer.touchpad_natural_scroll);
     ui.set_tap_to_click(s.pointer.tap_to_click);
     ui.set_disable_while_typing(s.pointer.disable_while_typing);
