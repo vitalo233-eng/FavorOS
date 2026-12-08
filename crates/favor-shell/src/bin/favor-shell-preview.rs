@@ -514,6 +514,15 @@ fn render_screenshot_previews(out: &Path) -> Result<usize, Box<dyn std::error::E
         save_frame(&window, w, h, &out.join(format!("quick-settings-{suffix}.png")))?;
         written += 1;
 
+        // 5b. A VPN appearing while the panel exists (its tiles are created at runtime): the rows
+        // must keep two tiles each.
+        st.set_has_vpn(true);
+        st.set_vpn_state(2);
+        st.set_vpn_name("Office".into());
+        save_frame(&window, w, h, &out.join(format!("quick-settings-vpn-{suffix}.png")))?;
+        written += 1;
+        st.set_has_vpn(false);
+
         // 6. Active recording indicator in top bar + Quick Settings ("Stop recording")
         st.set_recording(true);
         st.set_recording_time("00:42".into());

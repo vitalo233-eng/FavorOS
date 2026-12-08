@@ -97,6 +97,8 @@ export component ControlCenter inherits Glass {
     callback lock();
     callback power-menu();
     width: 392px;
+    // Two tiles per row: panel width minus the 14 px padding on each side and the 10 px gap.
+    property <length> tile-w: (self.width - 28px - 10px) / 2;
     strength: 1.28;
     opaque-without-blur: true;
     height: cc.preferred-height;
@@ -104,16 +106,23 @@ export component ControlCenter inherits Glass {
     cc := VerticalLayout {
         padding: 14px;
         spacing: 12px;
-        GridLayout {
+        // Rows of fixed-width tiles, not a GridLayout: tiles that appear later (VPN, wired network)
+        // inside a GridLayout lose their row and were appended to the row above, turning the grid
+        // into four squeezed columns.
+        VerticalLayout {
             spacing: 10px;
-            Row {
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
                 if !ShellState.has-wifi && ShellState.ethernet-connected: QuickTile {
+                    width: root.tile-w;
                     icon: Icons.network-drive;
                     title: @tr("Wired");
                     detail: ShellState.ethernet-name != "" ? ShellState.ethernet-name : @tr("Connected");
                     on: true;
                 }
                 if ShellState.has-wifi || !ShellState.ethernet-connected: QuickTile {
+                    width: root.tile-w;
                     icon: Icons.wifi;
                     title: @tr("Wi-Fi");
                     enabled: ShellState.has-wifi;
@@ -124,6 +133,7 @@ export component ControlCenter inherits Glass {
                     toggled => { root.wifi-toggled(); }
                 }
                 QuickTile {
+                    width: root.tile-w;
                     icon: Icons.bluetooth;
                     title: @tr("Bluetooth");
                     enabled: ShellState.has-bt;
@@ -134,8 +144,11 @@ export component ControlCenter inherits Glass {
                     toggled => { root.bt-toggled(); }
                 }
             }
-            Row {
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
                 QuickTile {
+                    width: root.tile-w;
                     icon: ShellState.power-mode == 2 ? Icons.activity : ShellState.power-mode == 0 ? Icons.battery-low : Icons.power;
                     title: ShellState.power-mode == 0 ? @tr("Power saver") : ShellState.power-mode == 2 ? @tr("Performance") : @tr("Balanced");
                     detail: ShellState.power-mode < 0 ? @tr("Not available") : @tr("Power mode");
@@ -144,6 +157,7 @@ export component ControlCenter inherits Glass {
                     toggled => { root.power-mode-clicked(); }
                 }
                 QuickTile {
+                    width: root.tile-w;
                     icon: Icons.brightness;
                     title: @tr("Night light");
                     detail: ShellState.night-light ? @tr("On") : @tr("Off");
@@ -151,8 +165,11 @@ export component ControlCenter inherits Glass {
                     toggled => { root.night-light-toggled(); }
                 }
             }
-            Row {
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
                 QuickTile {
+                    width: root.tile-w;
                     icon: Icons.moon;
                     title: @tr("Do not disturb");
                     detail: ShellState.dnd ? @tr("On") : @tr("Off");
@@ -160,19 +177,24 @@ export component ControlCenter inherits Glass {
                     toggled => { root.dnd-toggled(); }
                 }
                 QuickTile {
+                    width: root.tile-w;
                     icon: Icons.palette;
                     title: Theme.dark ? @tr("Dark style") : @tr("Light style");
                     on: Theme.dark;
                     toggled => { root.theme-toggled(); }
                 }
             }
-            Row {
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
                 QuickTile {
+                    width: root.tile-w;
                     icon: Icons.camera;
                     title: @tr("Screenshot");
                     toggled => { root.screenshot(); }
                 }
                 QuickTile {
+                    width: root.tile-w;
                     icon: Icons.file-video;
                     title: ShellState.recording ? @tr("Stop recording") : @tr("Screen recording");
                     detail: ShellState.recording ? ShellState.recording-time : "";
@@ -181,9 +203,11 @@ export component ControlCenter inherits Glass {
                     toggled => { root.record-toggled(); }
                 }
             }
-            Row {
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
                 if !ShellState.has-vpn: QuickTile {
-                    colspan: 2;
+                    width: 2 * root.tile-w + 10px;
                     height: 54px;
                     icon: Icons.airplane;
                     title: @tr("Airplane mode");
@@ -191,6 +215,7 @@ export component ControlCenter inherits Glass {
                     toggled => { root.airplane-toggled(); }
                 }
                 if ShellState.has-vpn: QuickTile {
+                    width: root.tile-w;
                     icon: ShellState.vpn-state == 2 ? Icons.lock : Icons.shield;
                     title: @tr("VPN");
                     detail: ShellState.vpn-state == 1 ? @tr("Connecting…") : ShellState.vpn-name;
@@ -198,6 +223,7 @@ export component ControlCenter inherits Glass {
                     toggled => { root.vpn-toggled(); }
                 }
                 if ShellState.has-vpn: QuickTile {
+                    width: root.tile-w;
                     icon: Icons.airplane;
                     title: @tr("Airplane mode");
                     detail: ShellState.airplane ? @tr("On") : @tr("Off");
