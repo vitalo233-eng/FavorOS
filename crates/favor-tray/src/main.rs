@@ -10,8 +10,8 @@
 
 mod icons;
 mod menu;
+mod xembed;
 
-use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
@@ -187,9 +187,23 @@ fn find(items: &Items, key: &str) -> Option<ItemRef> {
 }
 
 /// One control command; the reply is written back on the same connection.
-fn handle(conn: &Connection, items: &Items, line: &str) -> String {
+fn handle(conn: &Connection, items: &Items, xe: &xembed::SharedRef, line: &str) -> String {
     let f: Vec<&str> = line.split_whitespace().collect();
     let (Some(cmd), Some(key)) = (f.first(), f.get(1)) else { return "ERR usage".into() };
+    // XEmbed icons (Wine, old X11 programs): clicks go to the icon window; their menus are the
+    // program's own popup windows.
+    if let Some(win) = key.strip_prefix("xembed:").and_then(|w| w.parse::<u32>().ok()) {
+        let button = match *cmd {
+            "activate" => 1,
+            "secondary" => 2,
+            "menu" => 3,
+            _ => return "OK".into(),
+        };
+        if let Ok(mut s) = xe.lock() {
+            s.clicks.push((win, button));
+        }
+        return if *cmd == "menu" { "[]".into() } else { "OK".into() };
+    }
     let Some(it) = find(items, key) else { return "ERR unknown item".into() };
     let num = |i: usize| f.get(i).and_then(|v| v.parse::<i32>().ok()).unwrap_or(0);
     match *cmd {
@@ -226,14 +240,14 @@ fn handle(conn: &Connection, items: &Items, line: &str) -> String {
     }
 }
 
-fn serve_client(conn: Connection, items: Items, s: UnixStream) {
+fn serve_client(conn: Connection, items: Items, xe: xembed::SharedRef, s: UnixStream) {
     let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
     let mut line = String::new();
     let Ok(read) = s.try_clone() else { return };
     if BufReader::new(read).read_line(&mut line).is_err() {
         return;
     }
-    let reply = handle(&conn, &items, line.trim());
+    let reply = handle(&conn, &items, &xe, line.trim());
     let mut s = s;
     let _ = writeln!(s, "{reply}");
 }
@@ -252,16 +266,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let state_path = dir.join("items.json");
     write_state(&state_path, &[]);
 
+    // X11 tray (XEmbed) for Wine and older X11 programs, on XWayland.
+    let xe: xembed::SharedRef = Arc::default();
+    {
+        let (dir, xe) = (icon_dir.clone(), xe.clone());
+        std::thread::spawn(move || xembed::run(dir, xe));
+    }
+
     // Control socket for the panel (the compositor runs as root and may always connect).
     let sock = dir.join("ctl");
     let _ = std::fs::remove_file(&sock);
     let listener = UnixListener::bind(&sock)?;
     {
-        let (conn, items) = (conn.clone(), items.clone());
+        let (conn, items, xe) = (conn.clone(), items.clone(), xe.clone());
         std::thread::spawn(move || {
             for s in listener.incoming().flatten() {
-                let (conn, items) = (conn.clone(), items.clone());
-                std::thread::spawn(move || serve_client(conn, items, s));
+                let (conn, items, xe) = (conn.clone(), items.clone(), xe.clone());
+                std::thread::spawn(move || serve_client(conn, items, xe, s));
             }
         });
     }
@@ -270,7 +291,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let emitter = iface.signal_emitter().to_owned();
     let dbus = zbus::blocking::fdo::DBusProxy::new(&conn)?;
     let mut last: Vec<ItemState> = vec![];
-    let mut seen_icons: HashMap<String, String> = HashMap::new();
     loop {
         // Drop items whose program has gone (no owner for their bus name).
         let current: Vec<ItemRef> = items.lock().expect("items").clone();
@@ -287,12 +307,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let _ = zbus::block_on(Watcher::status_notifier_item_unregistered(&emitter, &it.key()));
             }
         }
-        let states: Vec<ItemState> = alive.iter().filter_map(|it| read_item(&conn, it, &icon_dir)).collect();
+        let mut states: Vec<ItemState> = alive.iter().filter_map(|it| read_item(&conn, it, &icon_dir)).collect();
+        if let Ok(x) = xe.lock() {
+            for i in &x.icons {
+                // The PNG's mtime changes when the picture does: include it so the panel reloads.
+                let stamp = std::fs::metadata(&i.icon).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis()).unwrap_or(0);
+                states.push(ItemState {
+                    key: i.key.clone(),
+                    title: i.title.clone(),
+                    tooltip: i.title.clone(),
+                    icon: format!("{}", i.icon.display()),
+                    status: format!("Active#{stamp}"),
+                    item_is_menu: false,
+                    has_menu: true,
+                });
+            }
+        }
         if states != last {
             write_state(&state_path, &states);
-            for s in &states {
-                seen_icons.insert(s.key.clone(), s.icon.clone());
-            }
             last = states;
         }
         std::thread::sleep(Duration::from_millis(900));

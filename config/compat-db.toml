@@ -5,7 +5,9 @@
 [defaults]
 windows_version = "win11"
 use_ntsync = true
-use_wayland = true
+# X11 driver through XWayland: Wine's mature path (Proton uses it too), with the system tray
+# (XEmbed) and FavorOS window frames. Wine 10's Wayland driver is experimental and has no tray.
+use_wayland = false
 enable_dxvk = true
 enable_vkd3d = true
 large_address_aware = true

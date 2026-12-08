@@ -61,7 +61,7 @@ impl Default for CompatDefaults {
         Self {
             windows_version: default_win_ver(),
             use_ntsync: true,
-            use_wayland: true,
+            use_wayland: false,
             enable_dxvk: true,
             enable_vkd3d: true,
             large_address_aware: true,
@@ -306,7 +306,8 @@ mod tests {
 
         assert_eq!(profile.graphics_backend, GraphicsBackend::Vkd3d);
         assert!(profile.use_ntsync);
-        assert!(profile.use_wayland);
+        // X11 driver by default (tray, mature path); Wayland only by explicit rule.
+        assert!(!profile.use_wayland);
         assert!(profile.required_runtimes.contains("vcredist-2022"));
         assert!(profile.dll_overrides.contains_key("d3d12"));
         assert!(profile.formatted_dll_overrides().unwrap().contains("d3d12=native,builtin"));
