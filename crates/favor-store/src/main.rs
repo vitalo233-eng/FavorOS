@@ -4,6 +4,7 @@
 
 mod catalog;
 mod flatpak;
+mod packages;
 
 use catalog::CatalogApp;
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
@@ -26,6 +27,28 @@ struct State {
     updates: HashSet<String>,
     icons: HashMap<String, Image>,
     detail: Option<String>,
+    /// Linux packages found for `pkg_query` (Arch Linux + AUR).
+    pkg_query: String,
+    pkg_hits: Vec<packages::Hit>,
+    pkg_installed: HashSet<String>,
+    pkg_icon: Option<Image>,
+}
+
+fn pkg_icon(st: &mut State) -> Image {
+    st.pkg_icon.get_or_insert_with(|| Image::load_from_svg_data(packages::PACKAGE_ICON_SVG).unwrap_or_default()).clone()
+}
+
+fn pkg_card(st: &mut State, h: &packages::Hit) -> AppCard {
+    AppCard {
+        id: h.id.as_str().into(),
+        name: h.name.as_str().into(),
+        summary: h.summary.as_str().into(),
+        developer: h.source.as_str().into(),
+        icon: pkg_icon(st),
+        verified: false,
+        installed: st.pkg_installed.contains(&h.name),
+        update: false,
+    }
 }
 
 thread_local! {
@@ -80,7 +103,15 @@ fn show_list(ui: &StoreWindow) {
         } else {
             catalog::section(&st.apps, section.clamp(0, 7) as usize).into_iter().take(LIST_LIMIT).cloned().collect()
         };
-        let cards: Vec<AppCard> = list.iter().map(|a| card(&mut st, a)).collect();
+        let mut cards: Vec<AppCard> = list.iter().map(|a| card(&mut st, a)).collect();
+        // Linux packages after the Flathub apps (the search runs in the background).
+        if !query.trim().is_empty() && st.pkg_query == query.trim() {
+            let hits = st.pkg_hits.clone();
+            let names: HashSet<String> = list.iter().map(|a| a.name.to_lowercase()).collect();
+            for h in hits.iter().filter(|h| !names.contains(&h.name.to_lowercase())) {
+                cards.push(pkg_card(&mut st, h));
+            }
+        }
         ui.set_apps(ModelRc::new(VecModel::from(cards)));
         ui.set_updates_count(st.updates.len() as i32);
         if let Some(id) = st.detail.clone() {
@@ -90,6 +121,25 @@ fn show_list(ui: &StoreWindow) {
 }
 
 fn fill_detail(ui: &StoreWindow, st: &mut State, id: &str) {
+    if packages::is_pkg(id) {
+        let Some(h) = st.pkg_hits.iter().find(|h| h.id == id).cloned() else { return };
+        let d = AppDetail {
+            id: h.id.as_str().into(),
+            name: h.name.as_str().into(),
+            summary: h.summary.as_str().into(),
+            description: format!("{}\n\n{}", h.summary, h.url).trim().into(),
+            developer: h.source.as_str().into(),
+            license: h.license.as_str().into(),
+            version: h.version.as_str().into(),
+            size: Default::default(),
+            icon: pkg_icon(st),
+            verified: false,
+            installed: st.pkg_installed.contains(&h.name),
+            update: false,
+        };
+        ui.set_detail(d);
+        return;
+    }
     let app = st
         .apps
         .iter()
@@ -124,12 +174,26 @@ fn human(bytes: u64) -> String {
     }
 }
 
+/// Flatpak errors in words a person understands (the raw text stays in the log).
+fn friendly_error(raw: &str) -> String {
+    let l = raw.to_lowercase();
+    if l.contains("min-free-space") || l.contains("no space left") {
+        "Недостаточно места на диске.".into()
+    } else if l.contains("could not resolve") || l.contains("timeout") || l.contains("timed out") || l.contains("network") {
+        String::new() // the notice already says: check the connection
+    } else {
+        eprintln!("[favor-store] {raw}");
+        String::new()
+    }
+}
+
 /// Re-reads installed apps and pending updates in the background.
 fn reload_installed(ui: &StoreWindow) {
     let weak = ui.as_weak();
     std::thread::spawn(move || {
         let installed = flatpak::installed();
         let updates = flatpak::updates();
+        let pkgs = packages::installed();
         let free = flatpak::free_bytes(&flatpak::installation_dir());
         let _ = slint::invoke_from_event_loop(move || {
             let Some(ui) = weak.upgrade() else { return };
@@ -137,6 +201,7 @@ fn reload_installed(ui: &StoreWindow) {
                 let mut st = s.borrow_mut();
                 st.installed = installed.into_iter().map(|i| (i.id.clone(), i)).collect();
                 st.updates = updates.into_iter().collect();
+                st.pkg_installed = pkgs;
             });
             ui.set_free_space(free.map(human).unwrap_or_default().into());
             show_list(&ui);
@@ -173,8 +238,15 @@ fn load_catalogue(ui: &StoreWindow, lang: String, refresh: bool) {
                 ui.set_notice(0);
             }
             if let (true, Some(e)) = (empty, failed) {
-                ui.set_notice(3);
-                ui.set_notice_detail(e.into());
+                let space = e.contains("min-free-space") || e.to_lowercase().contains("no space left");
+                if space && flatpak::on_tmpfs(&flatpak::installation_dir()) {
+                    // Live USB: memory is the disk; say that instead of "check the internet".
+                    ui.set_notice(4);
+                    ui.set_notice_detail("".into());
+                } else {
+                    ui.set_notice(3);
+                    ui.set_notice_detail(friendly_error(&e).into());
+                }
             }
             show_list(&ui);
         });
@@ -191,6 +263,32 @@ fn run_transaction(ui: &StoreWindow, id: String, kind: &'static str) {
     ui.set_busy_progress(-1.0);
     ui.set_busy_text("".into());
     let weak = ui.as_weak();
+    if packages::is_pkg(&id) {
+        std::thread::spawn(move || {
+            packages::transaction(&id, kind == "remove", |e| {
+                let weak = weak.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(ui) = weak.upgrade() else { return };
+                    match e {
+                        packages::Event::Progress(p, what) => {
+                            ui.set_busy_progress(p);
+                            ui.set_busy_text(what.into());
+                        }
+                        packages::Event::Done => {
+                            ui.set_busy_id("".into());
+                            reload_installed(&ui);
+                        }
+                        packages::Event::Failed(e) => {
+                            ui.set_busy_id("".into());
+                            ui.set_error(e.into());
+                            reload_installed(&ui);
+                        }
+                    }
+                });
+            });
+        });
+        return;
+    }
     std::thread::spawn(move || {
         let report = |p: flatpak::Progress| {
             let weak = weak.clone();
@@ -232,6 +330,35 @@ fn wire(ui: &StoreWindow) {
             if let Some(ui) = weak.upgrade() {
                 STATE.with(|s| s.borrow_mut().detail = None);
                 show_list(&ui);
+                // Linux packages: after a short pause in typing, in the background.
+                let query = ui.get_query().trim().to_string();
+                if query.chars().count() >= 2 && STATE.with(|s| s.borrow().pkg_query != query) {
+                    let weak = ui.as_weak();
+                    std::thread::spawn(move || {
+                        std::thread::sleep(std::time::Duration::from_millis(400));
+                        let still = {
+                            let (w, q) = (weak.clone(), query.clone());
+                            let (tx, rx) = std::sync::mpsc::channel();
+                            let _ = slint::invoke_from_event_loop(move || {
+                                let _ = tx.send(w.upgrade().is_some_and(|ui| ui.get_query().trim() == q));
+                            });
+                            rx.recv().unwrap_or(false)
+                        };
+                        if !still {
+                            return;
+                        }
+                        let hits = packages::search(&query, 30);
+                        let _ = slint::invoke_from_event_loop(move || {
+                            let Some(ui) = weak.upgrade() else { return };
+                            STATE.with(|s| {
+                                let mut st = s.borrow_mut();
+                                st.pkg_query = query;
+                                st.pkg_hits = hits;
+                            });
+                            show_list(&ui);
+                        });
+                    });
+                }
             }
         });
     }
@@ -265,7 +392,10 @@ fn wire(ui: &StoreWindow) {
             let has_runtime = STATE.with(|s| !s.borrow().installed.is_empty());
             if let Some(f) = free.filter(|f| *f < flatpak::MIN_FREE_BYTES && !has_runtime) {
                 ui.set_error(format!("{} < 2 GB", human(f)).into());
-                ui.set_notice(if flatpak::on_tmpfs(&flatpak::installation_dir()) { 4 } else { ui.get_notice() });
+                if flatpak::on_tmpfs(&flatpak::installation_dir()) {
+                    ui.set_notice(4);
+                    ui.set_notice_detail("".into());
+                }
             }
             run_transaction(&ui, id.to_string(), "install");
         });
@@ -290,7 +420,8 @@ fn wire(ui: &StoreWindow) {
         let weak = ui.as_weak();
         ui.on_launch(move |id| {
             let Some(ui) = weak.upgrade() else { return };
-            if let Err(e) = flatpak::launch(&id) {
+            let r = if packages::is_pkg(&id) { packages::launch(&id) } else { flatpak::launch(&id) };
+            if let Err(e) = r {
                 ui.set_error(e.into());
             }
         });

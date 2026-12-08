@@ -73,7 +73,10 @@ pub fn resolve_icon(root: &Path, name: &str) -> Option<PathBuf> {
 }
 
 /// Rewrites one desktop entry for the host.
-pub fn rewrite(text: &str, box_name: &str, root: &Path) -> String {
+/// `stem`: the original file name without `.desktop` — the Wayland app_id of most programs,
+/// written as StartupWMClass so the dock shows the right icon for their windows.
+pub fn rewrite_as(text: &str, box_name: &str, root: &Path, stem: &str) -> String {
+    let has_wm_class = main_group(text).lines().any(|l| l.trim_start().starts_with("StartupWMClass="));
     let mut out = String::new();
     for l in text.lines() {
         let t = l.trim_start();
@@ -82,6 +85,9 @@ pub fn rewrite(text: &str, box_name: &str, root: &Path) -> String {
             out.push('\n');
             if t.trim() == "[Desktop Entry]" {
                 out.push_str(&format!("X-FavorBox={box_name}\n"));
+                if !has_wm_class && !stem.is_empty() {
+                    out.push_str(&format!("StartupWMClass={stem}\n"));
+                }
             }
             continue;
         }
@@ -131,7 +137,8 @@ pub fn sync(box_name: &str, root: &Path, dest: &Path) -> Vec<Added> {
         }
         let file = format!("{mine}{}", src.file_name().unwrap_or_default().to_string_lossy());
         let dst = dest.join(&file);
-        let new = rewrite(&text, box_name, root);
+        let stem = src.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+        let new = rewrite_as(&text, box_name, root, &stem);
         if fs::read_to_string(&dst).ok().as_deref() != Some(new.as_str()) {
             if !dst.exists() {
                 let key = |k: &str| main_group(&new).lines().find_map(|l| l.trim().strip_prefix(k).map(String::from));
@@ -193,6 +200,7 @@ mod tests {
         assert!(out.contains("Comment=Edit images\n"));
         assert!(out.contains("hicolor/48x48/apps/gimp.png"));
         assert!(!out.contains("TryExec"));
+        assert!(out.contains("StartupWMClass=gimp\n"));
         assert!(!dest.path().join("favorbox-ubuntu-hidden.desktop").exists());
         fs::remove_file(apps.join("gimp.desktop")).unwrap();
         assert!(sync("ubuntu", root.path(), dest.path()).is_empty());

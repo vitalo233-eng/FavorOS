@@ -290,6 +290,7 @@ fn setup(d: &Distro) {
                     let _ = fs::write(&conf, t.replacen("[options]", "[options]\nDisableSandbox\nParallelDownloads = 8", 1));
                 }
             }
+            let _ = fs::write(root.join("etc/pacman.d/mirrorlist"), ARCH_MIRRORS);
             say("Подготавливаю ключи pacman…");
             let _ = run_in(d.id, &["sh", "-c", "pacman-key --init && pacman-key --populate archlinux && pacman -Sy --noconfirm"], false);
         }
@@ -435,6 +436,24 @@ fn run_in(b: &str, argv: &[&str], replace: bool) -> i32 {
         }
     }
     sh(&mut c).code().unwrap_or(1)
+}
+
+/// A human explanation of a failed package transaction, from its log.
+fn explain_failure() -> String {
+    let log = fs::read_to_string(log_file()).unwrap_or_default().to_lowercase();
+    let has = |p: &[&str]| p.iter().any(|x| log.contains(x));
+    let why = if has(&["no space left", "not enough free disk space", "you don't have enough free space"]) {
+        "Недостаточно места на диске."
+    } else if has(&["failed retrieving", "could not resolve", "temporary failure resolving", "failed to fetch", "connection timed out", "cannot download", "curl error", "failed to download"]) {
+        "Не удалось скачать файлы — проверьте подключение к интернету и попробуйте ещё раз."
+    } else if has(&["target not found", "unable to locate package", "no match for argument", "could not find"]) {
+        "Пакет не найден в репозиториях."
+    } else if has(&["conflict", "breaks", "unmet dependencies", "could not satisfy dependencies"]) {
+        "Пакет конфликтует с уже установленными программами."
+    } else {
+        "Установка не удалась."
+    };
+    format!("{why} Подробности: {}", log_file().display())
 }
 
 /// Full output of package tools while the installer window shows progress.
@@ -609,8 +628,20 @@ fn pm(cmd: &str, args: &[String]) -> i32 {
 
 /// AUR: a `builder` user with password-less sudo and yay (from yay-bin) in the Arch box.
 /// Box tweaks added after a box was created (older favor-box): applied again, idempotent.
+/// Several Arch mirrors (the image ships one; when it is slow every install fails).
+const ARCH_MIRRORS: &str = "# FavorOS: geo-routed mirror first, pacman falls back to the next one.\n\
+Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch\n\
+Server = https://mirror.rackspace.com/archlinux/$repo/os/$arch\n\
+Server = https://mirrors.edge.kernel.org/archlinux/$repo/os/$arch\n\
+Server = https://mirror.leaseweb.net/archlinux/$repo/os/$arch\n\
+Server = https://mirrors.kernel.org/archlinux/$repo/os/$arch\n";
+
 fn refresh_setup(b: &str) {
     if b == "arch" {
+        let ml = root_of(b).join("etc/pacman.d/mirrorlist");
+        if !fs::read_to_string(&ml).unwrap_or_default().contains("# FavorOS") {
+            let _ = fs::write(&ml, ARCH_MIRRORS);
+        }
         let conf = root_of(b).join("etc/pacman.conf");
         if let Ok(t) = fs::read_to_string(&conf) {
             if !t.lines().any(|l| l.trim() == "DisableSandbox") {
@@ -697,7 +728,7 @@ fn install(file: &Path, wait: bool) -> i32 {
             say("Готово.");
         }
     } else {
-        event("ERROR", &[&format!("Установка не удалась. Подробности: {}", log_file().display())]);
+        event("ERROR", &[&explain_failure()]);
         if !gui() {
             eprintln!("Установка не удалась (код {code}).");
         }
@@ -709,6 +740,109 @@ fn install(file: &Path, wait: bool) -> i32 {
         let _ = std::io::stdin().read_line(&mut s);
     }
     code
+}
+
+/// Store installs: `favor-box get [--gui] [--remove] arch|aur <package>`.
+fn get(source: &str, pkg: &str, remove: bool) -> i32 {
+    if !pkg.chars().all(|c| c.is_ascii_alphanumeric() || "-_.+@".contains(c)) || pkg.starts_with('-') {
+        die("недопустимое имя пакета");
+    }
+    let b = match source {
+        "arch" | "aur" => "arch",
+        "ubuntu" | "debian" | "fedora" => source,
+        _ => die("неизвестный источник"),
+    };
+    progress(1.0);
+    ensure(b, true);
+    refresh_setup(b);
+    let _lock = lock_box(b);
+    let argv: Vec<String> = match (b, source, remove) {
+        ("arch", _, true) => vec!["pacman".into(), "-Rns".into(), "--noconfirm".into(), pkg.into()],
+        ("arch", "aur", false) => {
+            say("Подготовка…");
+            ensure_yay();
+            ["sudo", "-H", "-u", "builder", "yay", "-S", "--noconfirm", "--needed", "--answerdiff", "None", "--answerclean", "None", "--removemake", pkg]
+                .iter()
+                .map(|s| s.to_string())
+                .collect()
+        }
+        ("arch", _, false) => vec!["pacman".into(), "-S".into(), "--noconfirm".into(), "--needed".into(), pkg.into()],
+        ("fedora", _, r) => vec!["dnf".into(), if r { "remove".into() } else { "install".into() }, "-y".into(), pkg.into()],
+        (_, _, r) => vec![
+            "apt-get".into(),
+            if r { "purge".into() } else { "install".into() },
+            "-y".into(),
+            "-o".into(),
+            "APT::Status-Fd=1".into(),
+            pkg.into(),
+        ],
+    };
+    say(if remove { "Удаление…" } else { "Установка…" });
+    progress(42.0);
+    let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
+    let code = run_tracked(b, &refs, 42.0, 97.0);
+    sync_box(b, false);
+    if code == 0 {
+        progress(100.0);
+        event("DONE", &["0"]);
+    } else {
+        event("ERROR", &[&explain_failure()]);
+    }
+    code
+}
+
+/// Package names installed in a box (for the Store's "Installed" marks).
+fn installed(b: &str) -> i32 {
+    if !exists(b) {
+        return 0;
+    }
+    let argv: &[&str] = match b {
+        "arch" => &["pacman", "-Qq"],
+        "fedora" => &["rpm", "-qa", "--qf", "%{NAME}\\n"],
+        _ => &["dpkg-query", "-W", "-f", "${Package}\\n"],
+    };
+    let out = enter_cmd(b, argv).stderr(Stdio::null()).output();
+    if let Ok(o) = out {
+        print!("{}", String::from_utf8_lossy(&o.stdout));
+    }
+    0
+}
+
+/// Starts the program a package installed (its exported menu entry).
+fn launch(b: &str, pkg: &str) -> i32 {
+    let list: &[&str] = match b {
+        "arch" => &["pacman", "-Qlq", pkg],
+        "fedora" => &["rpm", "-ql", pkg],
+        _ => &["dpkg", "-L", pkg],
+    };
+    let files = enter_cmd(b, list).stderr(Stdio::null()).output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
+    // The first of the package's desktop entries that is in the menu (hidden ones are not).
+    let text = files
+        .lines()
+        .filter(|l| l.starts_with("/usr/share/applications/") && l.ends_with(".desktop"))
+        .filter_map(|d| {
+            let name = Path::new(d).file_name()?.to_string_lossy().to_string();
+            fs::read_to_string(export::apps_dir().join(format!("{}{b}-{name}", export::PREFIX))).ok()
+        })
+        .next()
+        .unwrap_or_else(|| die("у этого пакета нет программы с окном — запустите её из Терминала"));
+    let Some(cmd) = text.lines().find_map(|l| l.strip_prefix("Exec=")) else { die("программа не найдена в меню") };
+    let clean: String = {
+        let mut out = String::new();
+        let mut it = cmd.chars();
+        while let Some(c) = it.next() {
+            if c == '%' {
+                if it.next() == Some('%') {
+                    out.push('%');
+                }
+            } else {
+                out.push(c);
+            }
+        }
+        out
+    };
+    let e = Command::new("sh").arg("-c").arg(format!("exec {clean}")).exec();
+    die(&format!("{e}"))
 }
 
 fn list() -> i32 {
@@ -794,6 +928,22 @@ fn main() {
             }
             files.iter().map(|f| install(Path::new(f), wait)).max().unwrap_or(0)
         }
+        Some("get") => {
+            if rest.iter().any(|a| a == "--gui") {
+                GUI.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            let remove = rest.iter().any(|a| a == "--remove");
+            let pos: Vec<&String> = rest[1..].iter().filter(|a| !a.starts_with("--")).collect();
+            match (pos.first(), pos.get(1)) {
+                (Some(src), Some(pkg)) => get(src, pkg, remove),
+                _ => die("favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <пакет>"),
+            }
+        }
+        Some("installed") => installed(rest.get(1).map(String::as_str).unwrap_or("arch")),
+        Some("launch") => match (rest.get(1), rest.get(2)) {
+            (Some(b), Some(p)) => launch(b, p),
+            _ => die("favor-box launch <box> <пакет>"),
+        },
         Some("sync") => {
             for d in DISTROS {
                 sync_box(d.id, false);

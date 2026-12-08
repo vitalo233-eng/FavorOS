@@ -173,7 +173,7 @@ export component StoreWindow inherits Window {
                     Text { text: @tr("App Store"); color: Theme.text; font-size: 15px; font-weight: 700; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
                 }
                 SearchField {
-                    placeholder: @tr("Search Flathub");
+                    placeholder: @tr("Search programs");
                     text <=> root.query;
                     edited(t) => { root.detail-open = false; root.search(t); }
                 }
@@ -209,6 +209,7 @@ export component StoreWindow inherits Window {
         }
         // Content
         VerticalLayout {
+            horizontal-stretch: 1;
             padding: 24px;
             spacing: 16px;
             // Notices
@@ -370,7 +371,11 @@ export component StoreWindow inherits Window {
                     VerticalLayout {
                         alignment: center;
                         spacing: 10px;
-                        Image { source: root.section == 9 ? Icons.check : Icons.search; width: 44px; height: 44px; colorize: Theme.text-faint; }
+                        // Fixed-width image in its own row: it must not cap the column width.
+                        HorizontalLayout {
+                            alignment: center;
+                            Image { source: root.section == 9 ? Icons.check : Icons.search; width: 44px; height: 44px; colorize: Theme.text-faint; }
+                        }
                         Text {
                             text: root.query != "" ? @tr("Nothing found")
                                 : root.section == 8 ? @tr("No apps installed yet")

@@ -716,6 +716,8 @@ pub struct DockLayer {
     pinned: Vec<String>,
     data_dirs: Vec<PathBuf>,
     catalog: Vec<App>,
+    /// Modification times of the `applications` folders at the last scan.
+    catalog_stamp: Vec<Option<std::time::SystemTime>>,
     icon_cache: HashMap<String, Image>,
     items: Vec<DockItemState>,
     launching: HashMap<String, LaunchingEntry>,
@@ -726,6 +728,10 @@ pub struct DockLayer {
     pointer_inside: bool,
     sw_buf: Vec<PremultipliedRgbaColor>,
     sw_rgba: Vec<u8>,
+}
+
+fn apps_stamp(dirs: &[PathBuf]) -> Vec<Option<std::time::SystemTime>> {
+    dirs.iter().map(|d| std::fs::metadata(d.join("applications")).and_then(|m| m.modified()).ok()).collect()
 }
 
 impl DockLayer {
@@ -854,6 +860,7 @@ impl DockLayer {
             animations_enabled: settings.appearance.animations,
             language: settings.locale.language.clone(),
             pinned: effective_pinned(settings),
+            catalog_stamp: apps_stamp(&data_dirs),
             data_dirs,
             catalog,
             icon_cache: HashMap::new(),
@@ -1132,7 +1139,16 @@ impl DockLayer {
     /// Re-scans desktop entries (e.g. after Flatpak install).
     pub fn refresh_catalog(&mut self) {
         self.catalog = apps::scan(&self.data_dirs, &self.language);
+        self.catalog_stamp = apps_stamp(&self.data_dirs);
         self.icon_cache.clear();
+    }
+
+    /// Re-scans when a program was installed or removed since the last scan (a few stat
+    /// calls; checked whenever the window list changes).
+    fn refresh_catalog_if_changed(&mut self) {
+        if apps_stamp(&self.data_dirs) != self.catalog_stamp {
+            self.refresh_catalog();
+        }
     }
 
     /// Starts the up-to-5-second launch bounce animation for `app_id`.
@@ -1158,6 +1174,7 @@ impl DockLayer {
     /// Updates dock entries from current compositor windows and clears finished launch bounces.
     /// Returns `true` if the visible dock model changed.
     pub fn sync_windows(&mut self, windows: &[WindowSummary], now: Duration) -> bool {
+        self.refresh_catalog_if_changed();
         let tr_apps = self.component.get_tr_applications().to_string();
         let tr_files = self.component.get_tr_files().to_string();
         let tr_store = self.component.get_tr_store().to_string();
