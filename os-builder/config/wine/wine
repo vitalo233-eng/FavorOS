@@ -33,6 +33,9 @@ if [ -f "$tune" ] && [ ! -e "$mark" ] && [ "${1:-}" != "regedit" ] && [ "${1:-}"
     env -u DISPLAY -u WAYLAND_DISPLAY "$WINELOADER" wineboot -u >/dev/null 2>&1
     put_zlib
     env -u DISPLAY -u WAYLAND_DISPLAY "$WINELOADER" wineboot -u >/dev/null 2>&1   # second pass completes what needed user32
-    "$WINELOADER" regedit /S "$tune" >/dev/null 2>&1 && : > "$mark"
+    # Without a screen too (a prefix update it might start must not show windows); the mark is
+    # written either way, otherwise every start would run wineboot again.
+    env -u DISPLAY -u WAYLAND_DISPLAY "$WINELOADER" regedit /S "$tune" >/dev/null 2>&1
+    : > "$mark"
 fi
 exec "$WINELOADER" "$@"

@@ -1,0 +1,146 @@
+diff --git a/dlls/wow64/file.c b/dlls/wow64/file.c
+index b7e5758..fca5f21 100644
+--- a/dlls/wow64/file.c
++++ b/dlls/wow64/file.c
+@@ -633,6 +633,23 @@ NTSTATUS WINAPI wow64_NtQueryInformationFile( UINT *args )
+     IO_STATUS_BLOCK io;
+     NTSTATUS status;
+ 
++    if (class == FileProcessIdsUsingFileInformation)
++    {
++        /* ULONG count + ULONG_PTR ids: 32-bit ids for the 32-bit caller. */
++        ULONG len64 = len < 4 ? 8 : 8 + (len - 4) / 4 * 8, i, *out = info;
++        ULONG64 *buf = Wow64AllocateTemp( len64 );
++
++        status = NtQueryInformationFile( handle, iosb_32to64( &io, io32 ), buf, len64, class );
++        if (!status)
++        {
++            ULONG count = *(ULONG *)buf;
++            out[0] = count;
++            for (i = 0; i < count; i++) out[1 + i] = (ULONG)buf[1 + i];
++            io.Information = 4 + count * 4;
++        }
++        put_iosb( io32, &io );
++        return status;
++    }
+     status = NtQueryInformationFile( handle, iosb_32to64( &io, io32 ), info, len, class );
+     put_iosb( io32, &io );
+     return status;
+diff --git a/include/winternl.h b/include/winternl.h
+index 94d044d..e420452 100644
+--- a/include/winternl.h
++++ b/include/winternl.h
+@@ -1540,6 +1540,11 @@ typedef struct _FILE_ID_128 {
+     UCHAR Identifier[16];
+ } FILE_ID_128, *PFILE_ID_128;
+ 
++typedef struct _FILE_PROCESS_IDS_USING_FILE_INFORMATION {
++    ULONG NumberOfProcessIdsInList;
++    ULONG_PTR ProcessIdList[1];
++} FILE_PROCESS_IDS_USING_FILE_INFORMATION, *PFILE_PROCESS_IDS_USING_FILE_INFORMATION;
++
+ typedef struct _FILE_ID_INFORMATION {
+     ULONGLONG VolumeSerialNumber;
+     FILE_ID_128 FileId;
+diff --git a/server/fd.c b/server/fd.c
+index 7384cf0..869e419 100644
+--- a/server/fd.c
++++ b/server/fd.c
+@@ -2575,10 +2575,84 @@ static void delete_reparse_point( struct fd *fd, struct async *async )
+ }
+ 
+ /* default get_file_info() routine */
++/* FileProcessIdsUsingFileInformation: the processes holding a handle to the same file */
++struct file_users
++{
++    struct inode   *inode;
++    process_id_t   *pids;
++    unsigned int    count;
++    unsigned int    size;
++};
++
++static int add_file_user( struct process *process, struct object *obj, void *user )
++{
++    struct file_users *users = user;
++    struct fd *fd;
++    unsigned int i;
++
++    if (!obj->ops->get_fd || !(fd = obj->ops->get_fd( obj ))) return 0;
++    if (fd->inode == users->inode)
++    {
++        for (i = 0; i < users->count; i++) if (users->pids[i] == process->id) break;
++        if (i == users->count)
++        {
++            if (users->count == users->size)
++            {
++                unsigned int size = users->size ? users->size * 2 : 16;
++                process_id_t *pids = realloc( users->pids, size * sizeof(*pids) );
++                if (!pids) { release_object( fd ); return 1; }
++                users->pids = pids;
++                users->size = size;
++            }
++            users->pids[users->count++] = process->id;
++        }
++    }
++    release_object( fd );
++    return 0;
++}
++
++static void get_file_process_ids( struct fd *fd )
++{
++    struct file_users users = { fd->inode };
++    data_size_t size;
++    unsigned int i;
++    char *data;
++
++    if (!fd->inode)
++    {
++        set_error( STATUS_OBJECT_TYPE_MISMATCH );
++        return;
++    }
++    enum_handles_of_type( NULL, add_file_user, &users );
++    clear_error();
++    /* 64-bit layout: ULONG count, then ULONG_PTR ids (wow64 converts for 32-bit callers). */
++    size = 8 + users.count * 8;
++    if (get_reply_max_size() < size)
++    {
++        set_error( STATUS_INFO_LENGTH_MISMATCH );
++        free( users.pids );
++        return;
++    }
++    if ((data = set_reply_data_size( size )))
++    {
++        memset( data, 0, size );
++        memcpy( data, &users.count, sizeof(users.count) );
++        for (i = 0; i < users.count; i++)
++        {
++            unsigned long long id = users.pids[i];
++            memcpy( data + 8 + i * 8, &id, 8 );
++        }
++    }
++    free( users.pids );
++}
++
+ void default_fd_get_file_info( struct fd *fd, obj_handle_t handle, unsigned int info_class )
+ {
+     switch (info_class)
+     {
++    case FileProcessIdsUsingFileInformation:
++        get_file_process_ids( fd );
++        break;
+     case FileAccessInformation:
+         {
+             FILE_ACCESS_INFORMATION info;
+diff --git a/server/handle.c b/server/handle.c
+index 1933b2f..fd4fa6f 100644
+--- a/server/handle.c
++++ b/server/handle.c
+@@ -895,7 +895,7 @@ static int enum_process_handles_cb( struct process *process, void *user )
+ 
+     for (i = 0, entry = table->entries; i <= table->last; i++, entry++)
+     {
+-        if (!entry->ptr || entry->ptr->ops != info->ops) continue;
++        if (!entry->ptr || (info->ops && entry->ptr->ops != info->ops)) continue;
+         if ((info->cb)( process, entry->ptr, info->user )) return 1;
+     }
+ 

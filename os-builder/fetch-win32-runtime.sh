@@ -53,6 +53,16 @@ for deb in "${DEB_DIR}"/*.deb; do
     dpkg-deb -x "${deb}" "${STAGE_DIR}"
 done
 
+# FavorOS's own Wine (os-builder/build-wine.sh: upstream + our patches + LiberNT code) replaces
+# WineHQ's package when it has been built.
+FAVOR_WINE="${BUILD_DIR}/wine-favor/opt/wine-stable"
+if [[ -x "${FAVOR_WINE}/bin/wine" ]]; then
+    echo "  + FavorOS Wine: $(cat "${FAVOR_WINE}/FAVOROS-BUILD" 2>/dev/null)"
+    rm -rf "${STAGE_DIR}/opt/wine-stable"
+    mkdir -p "${STAGE_DIR}/opt"
+    cp -a "${FAVOR_WINE}" "${STAGE_DIR}/opt/wine-stable"
+fi
+
 echo "[3/3] Creating normalized /opt/favoros/runtime layout..."
 RUNTIME_DIR="${STAGE_DIR}/opt/favoros/runtime"
 mkdir -p "${RUNTIME_DIR}/bin" "${RUNTIME_DIR}/dxvk"

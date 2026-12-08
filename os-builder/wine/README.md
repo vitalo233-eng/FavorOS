@@ -1,0 +1,22 @@
+# FavorOS Wine
+
+`os-builder/build-wine.sh` builds FavorOS's own Wine: upstream Wine at a pinned tag, plus
+
+* `patches/*.patch` — changes to Wine's own files (applied with `patch -p1` in name order);
+* `overlay/` — whole files copied over the Wine tree (new DLLs, or DLLs replaced by code from
+  LiberNT / ReactOS).
+
+It installs into `build/wine-favor/opt/wine-stable` (the same place as WineHQ's package);
+`fetch-win32-runtime.sh` then takes it instead of WineHQ's build.
+
+## Where the code comes from
+
+| Part | Source | License |
+|---|---|---|
+| Wine | gitlab.winehq.org/wine/wine, tag in `build-wine.sh` | LGPL-2.1-or-later |
+| `overlay/dlls/rstrtmgr` — Restart Manager (Wine: stub) | LiberNT `dll/win32/rstrtmgr` | GPL-3.0-or-later |
+| `patches/0001-ntdll-server-file-process-ids` — which processes hold a file open (`FileProcessIdsUsingFileInformation`, used by the Restart Manager and installers) | FavorOS | LGPL-2.1-or-later |
+
+Wine's LGPL allows combining with GPL-3.0 code; the DLLs taken from LiberNT stay GPL-3.0-or-later
+(as does FavorOS). Every file taken from elsewhere keeps its original header and gets a note on
+what was changed.

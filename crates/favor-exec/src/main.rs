@@ -652,7 +652,8 @@ fn prepare(sysroot: &WinSysroot) -> ExitCode {
     let nice: &[&str] = if Path::new("/usr/bin/nice").exists() { &["/usr/bin/nice", "-n", "19"] } else { &[] };
     let mut c = if as_user {
         let mut c = Command::new("/usr/bin/favor-box");
-        c.args(["as-user", "--"]).args(nice).arg(&runtime);
+        // as-user sets DISPLAY for the session: the warm-up must not show windows.
+        c.args(["as-user", "--", "/usr/bin/env", "-u", "DISPLAY", "-u", "WAYLAND_DISPLAY"]).args(nice).arg(&runtime);
         c
     } else if let Some((n, rest)) = nice.split_first() {
         let mut c = Command::new(n);
