@@ -4391,10 +4391,7 @@ fn wire(ui: &FilesWindow, state: Shared) {
                     }
                 })
         };
-        let _ = std::process::Command::new("wezterm-gui")
-            .args(["start", "--cwd"])
-            .arg(&dir)
-            .spawn();
+        let _ = std::process::Command::new("wili-terminal").arg("--cwd").arg(&dir).spawn();
     });
 
     // Quick Look (Spacebar)

@@ -648,18 +648,13 @@ fn split_exec_tokens(exec: &str) -> Vec<String> {
     out
 }
 
-/// Launches `app` with `target` (wrapping in `wezterm-gui` if `app.terminal` is true).
+/// Launches `app` with `target` (inside `wili-terminal -e` if `app.terminal` is true).
 pub fn launch_with_app(app: &AppEntry, target: &Path) -> io::Result<()> {
     let Some((prog, args)) = expand_exec(&app.exec, target) else {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "empty Exec"));
     };
     if app.terminal {
-        Command::new("wezterm-gui")
-            .arg("start")
-            .arg("--")
-            .arg(&prog)
-            .args(&args)
-            .spawn()?;
+        Command::new("wili-terminal").arg("-e").arg(&prog).args(&args).spawn()?;
     } else {
         Command::new(&prog).args(&args).spawn()?;
     }
