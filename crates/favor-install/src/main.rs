@@ -232,7 +232,29 @@ fn build_plan(ui: &Installer, st: &State) -> InstallPlan {
         password_plain,
         favor_toml: favor.to_toml(),
         manual,
+        avatar: usize::try_from(ui.get_avatar_index()).ok().and_then(|i| avatar_files().into_iter().nth(i)),
     }
+}
+
+/// Built-in account pictures (the same set as Settings → Users).
+fn avatar_files() -> Vec<std::path::PathBuf> {
+    for dir in [
+        std::path::PathBuf::from("/usr/share/favoros/avatars"),
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/avatars"),
+    ] {
+        let mut v: Vec<std::path::PathBuf> = std::fs::read_dir(&dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|e| e == "png"))
+            .collect();
+        if !v.is_empty() {
+            v.sort();
+            return v;
+        }
+    }
+    vec![]
 }
 
 fn summary(plan: &InstallPlan, raid_key: &str, lang: &str) -> Vec<SummaryLine> {
@@ -283,6 +305,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ui.set_demo(demo);
     refresh_disks(&ui, &state.borrow());
     validate_user(&ui);
+    let pics: Vec<slint::Image> = avatar_files().iter().filter_map(|p| slint::Image::load_from_path(p).ok()).collect();
+    ui.set_avatars(ModelRc::new(VecModel::from(pics)));
 
     ui.set_live(!demo || args.iter().any(|a| a == "--live"));
     ui.on_try_live(|| std::process::exit(3));

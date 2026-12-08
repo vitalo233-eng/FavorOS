@@ -201,6 +201,10 @@ pub fn execute_real_install(
         let cfg_toml = plan.render_install_config_toml(raid_uuid.as_deref());
         fs::write(sys_dir.join("favor-install.toml"), cfg_toml)
             .map_err(|e| format!("write favor-install.toml: {e}"))?;
+        // Account picture for the lock screen and Settings (optional).
+        if let Some(a) = plan.avatar.as_ref().filter(|a| a.is_file()) {
+            let _ = fs::copy(a, sys_dir.join("avatar.png"));
+        }
 
         if !plan.favor_toml.is_empty() {
             fs::write(sys_dir.join("favor.toml"), &plan.favor_toml)

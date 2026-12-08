@@ -186,6 +186,9 @@ export component Installer inherits Window {
     in-out property <string> password2;
     in-out property <string> hostname;
     in-out property <bool> auto-login;
+    in property <[image]> avatars;
+    // -1: no picture (the default silhouette).
+    in-out property <int> avatar-index: -1;
     in property <[string]> timezones;
     in-out property <int> timezone;
     // 0 ok, 1 empty name, 2 password too short, 3 passwords differ
@@ -402,6 +405,45 @@ export component Installer inherits Window {
                     spacing: 14px;
                     alignment: start;
                     Text { text: @tr("About you"); color: Theme.text; font-size: 26px; font-weight: 750; }
+                    // Account picture: shown on the lock screen and in Settings.
+                    if root.avatars.length > 0: Flickable {
+                        height: 64px;
+                        content-width: av-row.preferred-width;
+                        av-row := HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            Rectangle {
+                                width: 56px;
+                                height: 56px;
+                                y: 4px;
+                                border-radius: 28px;
+                                border-width: root.avatar-index < 0 ? 3px : 1px;
+                                border-color: root.avatar-index < 0 ? Theme.accent : Theme.border;
+                                background: nta.has-hover ? Theme.surface-hover : Theme.surface-2;
+                                Image { source: Icons.user; width: 24px; height: 24px; colorize: Theme.text-dim; }
+                                nta := TouchArea { mouse-cursor: pointer; clicked => { root.avatar-index = -1; } }
+                            }
+                            for img[i] in root.avatars: Rectangle {
+                                width: 56px;
+                                height: 56px;
+                                y: 4px;
+                                border-radius: 28px;
+                                border-width: i == root.avatar-index ? 3px : 0px;
+                                border-color: Theme.accent;
+                                Rectangle {
+                                    x: 3px;
+                                    y: 3px;
+                                    width: 50px;
+                                    height: 50px;
+                                    border-radius: 25px;
+                                    clip: true;
+                                    Image { width: parent.width; height: parent.height; source: img; image-fit: cover; }
+                                    Rectangle { background: ata.has-hover ? #FFFFFF26 : transparent; animate background { duration: Theme.fast; } }
+                                }
+                                ata := TouchArea { mouse-cursor: pointer; clicked => { root.avatar-index = i; } }
+                            }
+                        }
+                    }
                     HorizontalLayout {
                         spacing: 16px;
                         Field { label: @tr("Your name"); placeholder: @tr("For example, Alex"); text <=> root.user-name; edited => { root.user-edited(); } }

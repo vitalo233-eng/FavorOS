@@ -292,6 +292,8 @@ pub struct InstallPlan {
     pub favor_toml: String,
     /// Ручная разметка (если выбрана) — тогда `disks` содержит один диск.
     pub manual: Option<crate::manual::ManualLayout>,
+    /// Account picture chosen in the installer (copied to `system/avatar.png`).
+    pub avatar: Option<std::path::PathBuf>,
 }
 
 impl InstallPlan {
@@ -506,6 +508,7 @@ mod tests {
             password_plain: String::new(),
             favor_toml: String::new(),
             manual: None,
+            avatar: None,
         };
         assert_eq!(plan.esp_partitions(), vec!["/dev/nvme0n1p1", "/dev/nvme1n1p1"]);
         assert_eq!(plan.data_partitions(), vec!["/dev/nvme0n1p2", "/dev/nvme1n1p2"]);
