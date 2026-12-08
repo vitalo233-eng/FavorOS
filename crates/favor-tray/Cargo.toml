@@ -9,5 +9,5 @@ description = "FavorOS system tray: StatusNotifierWatcher/host and dbusmenu brid
 zbus = "5"
 serde = { workspace = true }
 serde_json = "1"
-x11rb = { version = "0.13", default-features = false, features = ["composite"] }
+x11rb = { version = "0.13", default-features = false, features = ["composite", "xtest"] }
 image = { version = "0.25", default-features = false, features = ["png"] }

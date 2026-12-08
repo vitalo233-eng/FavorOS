@@ -6724,21 +6724,22 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let out = self.builtin_shell.last_output_geo;
         let (sx, sy) = (out.loc.x + x as i32, out.loc.y + TOP_BAR_HEIGHT as i32);
         match button {
-            1 => self.open_tray_menu(key, x),
+            1 => self.open_tray_menu(key, x, sx, sy),
             2 => self.builtin_shell.tray.send_async(format!("secondary {key} {sx} {sy}")),
-            _ if entry.item_is_menu => self.open_tray_menu(key, x),
+            _ if entry.item_is_menu => self.open_tray_menu(key, x, sx, sy),
             _ => {
                 let reply = self.builtin_shell.tray.request(&format!("activate {key} {sx} {sy}"), Duration::from_millis(600));
                 // Items without Activate (libappindicator) show their menu instead.
                 if reply.as_deref() == Some("MENU") {
-                    self.open_tray_menu(key, x);
+                    self.open_tray_menu(key, x, sx, sy);
                 }
             }
         }
     }
 
-    fn open_tray_menu(&mut self, key: &str, x: f32) {
-        let Some(json) = self.builtin_shell.tray.request(&format!("menu {key}"), Duration::from_millis(700)) else { return };
+    /// `sx`, `sy`: screen position of the click (X11 tray icons open their own menu there).
+    fn open_tray_menu(&mut self, key: &str, x: f32, sx: i32, sy: i32) {
+        let Some(json) = self.builtin_shell.tray.request(&format!("menu {key} {sx} {sy}"), Duration::from_millis(700)) else { return };
         let nodes: Vec<favor_shell::tray::MenuNode> = serde_json::from_str(&json).unwrap_or_default();
         if nodes.is_empty() {
             return;

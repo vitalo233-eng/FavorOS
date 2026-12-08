@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use x11rb::connection::Connection;
 use x11rb::protocol::composite::{ConnectionExt as _, Redirect};
+use x11rb::protocol::xtest::ConnectionExt as _;
 use x11rb::protocol::xproto::*;
 use x11rb::protocol::Event;
 use x11rb::rust_connection::RustConnection;
@@ -43,6 +44,7 @@ struct Atoms {
     xembed: Atom,
     visual: Atom,
     orientation: Atom,
+    colors: Atom,
     net_wm_name: Atom,
     utf8: Atom,
 }
@@ -63,7 +65,8 @@ pub struct Bridge {
 #[derive(Default)]
 pub struct Shared {
     pub icons: Vec<XIcon>,
-    pub clicks: Vec<(Window, u8)>,
+    /// (icon, button, screen x, screen y) — where the panel icon was clicked.
+    pub clicks: Vec<(Window, u8, i16, i16)>,
 }
 
 pub type SharedRef = Arc<Mutex<Shared>>;
@@ -98,6 +101,7 @@ impl Bridge {
             xembed: atom(&conn, "_XEMBED")?,
             visual: atom(&conn, "_NET_SYSTEM_TRAY_VISUAL")?,
             orientation: atom(&conn, "_NET_SYSTEM_TRAY_ORIENTATION")?,
+            colors: atom(&conn, "_NET_SYSTEM_TRAY_COLORS")?,
             net_wm_name: atom(&conn, "_NET_WM_NAME")?,
             utf8: atom(&conn, "UTF8_STRING")?,
         };
@@ -119,6 +123,14 @@ impl Bridge {
         )?;
         conn.change_property32(PropMode::REPLACE, owner, atoms.visual, AtomEnum::VISUALID, &[visual])?;
         conn.change_property32(PropMode::REPLACE, owner, atoms.orientation, AtomEnum::CARDINAL, &[0])?;
+        // Colours for symbolic icons (GTK): light foreground for the dark glass panel;
+        // error, warning, success as in the FavorOS palette (16-bit channels).
+        let c = |r: u32, g: u32, b: u32| [r * 257, g * 257, b * 257];
+        let mut colors = vec![];
+        for rgb in [c(0xE8, 0xEC, 0xF4), c(0xF4, 0x3F, 0x5E), c(0xF5, 0x9E, 0x0B), c(0x22, 0xC5, 0x5E)] {
+            colors.extend_from_slice(&rgb);
+        }
+        conn.change_property32(PropMode::REPLACE, owner, atoms.colors, AtomEnum::CARDINAL, &colors)?;
         conn.set_selection_owner(owner, atoms.selection, CURRENT_TIME)?;
         let got = conn.get_selection_owner(atoms.selection)?.reply()?.owner;
         if got != owner {
@@ -212,27 +224,28 @@ impl Bridge {
         }
     }
 
-    /// Button click on an icon: press + release in its centre.
-    fn click(&self, icon: Window, button: u8) {
-        let c = (SIZE / 2) as i16;
-        for (kind, mask) in [(BUTTON_PRESS_EVENT, EventMask::BUTTON_PRESS), (BUTTON_RELEASE_EVENT, EventMask::BUTTON_RELEASE)] {
-            let ev = ButtonPressEvent {
-                response_type: kind,
-                detail: button,
-                sequence: 0,
-                time: CURRENT_TIME,
-                root: self.root,
-                event: icon,
-                child: x11rb::NONE,
-                root_x: c,
-                root_y: c,
-                event_x: c,
-                event_y: c,
-                state: KeyButMask::default(),
-                same_screen: true,
-            };
-            let _ = self.conn.send_event(false, icon, mask, ev);
-        }
+    /// Click on an icon. Toolkits read real input (XInput2), not synthetic events, so the icon
+    /// is briefly placed exactly under the pointer — over its own picture in the panel — and
+    /// the click is injected with XTest; menus then open at the pointer, as on any tray.
+    fn click(&self, icon: Window, button: u8, x: i16, y: i16) {
+        let Some(d) = self.icons.get(&icon) else { return };
+        let half = (SIZE / 2) as i32;
+        // `y` is the bottom of the panel: the icon sits inside the panel, and the pointer goes to
+        // its lower edge so the program's own menu opens just below the panel.
+        let (cx, cy) = (x as i32 - half, (y as i32 - SIZE as i32).max(0));
+        let _ = self.conn.configure_window(d.container, &ConfigureWindowAux::new().x(cx).y(cy).stack_mode(StackMode::ABOVE));
+        let _ = self.conn.flush();
+        let _ = self.conn.get_input_focus().map(|c| c.reply()); // round trip: moved before input
+        let (px, py) = (x, (cy + SIZE as i32 - 2) as i16);
+        let _ = self.conn.xtest_fake_input(MOTION_NOTIFY_EVENT, 0, CURRENT_TIME, self.root, px, py, 0);
+        let _ = self.conn.xtest_fake_input(BUTTON_PRESS_EVENT, button, CURRENT_TIME, self.root, px, py, 0);
+        let _ = self.conn.xtest_fake_input(BUTTON_RELEASE_EVENT, button, CURRENT_TIME, self.root, px, py, 0);
+        let _ = self.conn.flush();
+        let _ = self.conn.get_input_focus().map(|c| c.reply());
+        std::thread::sleep(Duration::from_millis(120));
+        // Back off-screen.
+        let n = self.icons.keys().position(|k| *k == icon).unwrap_or(0) as i32;
+        let _ = self.conn.configure_window(d.container, &ConfigureWindowAux::new().x(-2000 - n * (SIZE as i32 + 8)).y(-2000));
         let _ = self.conn.flush();
     }
 
@@ -327,9 +340,9 @@ pub fn run(icon_dir: PathBuf, shared: SharedRef) {
                     Err(_) => break 'session, // X server gone
                 }
             }
-            let clicks: Vec<(Window, u8)> = shared.lock().map(|mut s| std::mem::take(&mut s.clicks)).unwrap_or_default();
-            for (w, button) in clicks {
-                b.click(w, button);
+            let clicks: Vec<(Window, u8, i16, i16)> = shared.lock().map(|mut s| std::mem::take(&mut s.clicks)).unwrap_or_default();
+            for (w, button, x, y) in clicks {
+                b.click(w, button, x, y);
             }
             if last_capture.elapsed() >= Duration::from_millis(800) {
                 let all: Vec<Window> = b.icons.keys().copied().collect();

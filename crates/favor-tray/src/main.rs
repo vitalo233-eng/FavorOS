@@ -199,8 +199,9 @@ fn handle(conn: &Connection, items: &Items, xe: &xembed::SharedRef, line: &str) 
             "menu" => 3,
             _ => return "OK".into(),
         };
+        let at = |i: usize| f.get(i).and_then(|v| v.parse::<i16>().ok()).unwrap_or(0);
         if let Ok(mut s) = xe.lock() {
-            s.clicks.push((win, button));
+            s.clicks.push((win, button, at(2), at(3)));
         }
         return if *cmd == "menu" { "[]".into() } else { "OK".into() };
     }
