@@ -3129,6 +3129,7 @@ component UpdatesPage inherits VerticalLayout {
 component AboutPage inherits VerticalLayout {
     in property <AboutInfo> info;
     in-out property <bool> keep-file-cache;
+    callback open-licenses();
     callback changed();
 
     spacing: Theme.gap-l;
@@ -3188,7 +3189,12 @@ component AboutPage inherits VerticalLayout {
         Row {
             title: @tr("Platform");
             subtitle: @tr("FavorOS is built with Smithay and Slint (slint.dev).");
+        }
+        Row {
+            title: @tr("Licences");
+            subtitle: @tr("FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses.");
             divider: false;
+            Button { text: @tr("Open"); clicked => { root.open-licenses(); } }
         }
     }
 }
@@ -3235,6 +3241,7 @@ export component SettingsWindow inherits Window {
     in-out property <bool> auto-theme;
     in property <string> theme-schedule;
     in-out property <bool> keep-file-cache;
+    callback open-licenses();
     in-out property <bool> auto-time: true;
     in-out property <bool> auto-timezone: true;
     in property <bool> tz-detecting;
@@ -3814,6 +3821,7 @@ export component SettingsWindow inherits Window {
                         info: root.about;
                         keep-file-cache <=> root.keep-file-cache;
                         changed => { root.changed(); }
+                        open-licenses => { root.open-licenses(); }
                     }
                     if root.section == 9: DisplayPage {
                         outputs: root.outputs;

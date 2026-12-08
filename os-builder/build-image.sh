@@ -1089,6 +1089,9 @@ copy_deps "${ROOTFS_DIR}" \
     "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/libvkd3d.so.1" \
     "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/libvkd3d-shader.so.1"
 
+# Licence texts of everything in the image (GPL/LGPL/OFL/MIT require shipping them).
+"${ROOT_DIR}/os-builder/collect-licenses.sh" "${ROOTFS_DIR}" "${ROOT_DIR}" "${BUILD_DIR}"
+
 echo "[4/5] Compressing immutable FavorOS RootFS -> ${ROOTFS_SQSH} (SquashFS zstd)..."
 rm -f "${ROOTFS_SQSH}"
 # System files belong to root (the build runs unprivileged); /root stays private.

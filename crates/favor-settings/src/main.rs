@@ -434,6 +434,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     updates::wire(&ui, &root);
     load_firewall(&ui, &root);
     pictures::load(&ui, settings.borrow().appearance.wallpaper_image.clone());
+    ui.on_open_licenses(|| {
+        let _ = std::process::Command::new("favor-files").arg("/usr/share/licenses").spawn();
+    });
     ui.on_open_firewall(|| {
         let _ = std::process::Command::new("favor-firewall").spawn();
     });
@@ -573,13 +576,15 @@ pub mod shots {
         ui.set_fw_profile("home".into());
         ui.set_fw_rules(2);
 
-        // Render all 15 pages in Russian (dark + light).
-        favor_ui::apply_language("ru");
-        ui.set_language(0);
-        set_zone_names(&ui, &favor_ui::zones::Picker::new("ru"), "ru");
-        clock::relabel(&ui, "ru");
+        // Render all pages in Russian (dark + light); FAVOR_SHOTS_LANG picks another language.
+        let lang = std::env::var("FAVOR_SHOTS_LANG").unwrap_or_else(|_| "ru".into());
+        let lang = favor_config::i18n::language(&lang).code;
+        favor_ui::apply_language(lang);
+        ui.set_language(favor_ui::language_index(lang));
+        set_zone_names(&ui, &favor_ui::zones::Picker::new(lang), lang);
+        clock::relabel(&ui, lang);
         keyboard::relabel(&ui, std::path::Path::new("/nonexistent"));
-        display::relabel(&ui, "ru");
+        display::relabel(&ui, lang);
 
         for (section, slug) in PAGES {
             for dark in [true, false] {
