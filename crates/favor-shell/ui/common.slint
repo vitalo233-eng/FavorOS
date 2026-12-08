@@ -140,6 +140,14 @@ export component PanelButton inherits Rectangle {
     @children
 }
 
+// Tray icon of a running program (StatusNotifierItem, via favor-tray).
+export struct TrayIcon {
+    key: string,
+    icon: image,
+    tooltip: string,
+    attention: bool,
+}
+
 export struct MenuItem {
     title: string,
     icon: image,

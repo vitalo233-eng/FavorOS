@@ -1711,6 +1711,7 @@ dependencies = [
  "image",
  "libc",
  "profiling",
+ "serde_json",
  "smithay",
  "smithay-drm-extras",
  "tempfile",
@@ -1993,6 +1994,8 @@ dependencies = [
  "favor-ui",
  "image",
  "libc",
+ "serde",
+ "serde_json",
  "slint",
  "slint-build",
  "smithay",
@@ -2079,6 +2082,16 @@ dependencies = [
  "image",
  "slint",
  "slint-build",
+]
+
+[[package]]
+name = "favor-tray"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "serde",
+ "serde_json",
+ "zbus",
 ]
 
 [[package]]

@@ -970,8 +970,9 @@ pub fn run_udev(socket_name: &str, exec_cmd: Option<String>, installer_mode: boo
     let heartbeat = crate::watchdog::start();
     {
         let hb = heartbeat.clone();
-        if let Err(err) = event_loop.handle().insert_source(Timer::from_duration(crate::watchdog::BEAT), move |_, _, _| {
+        if let Err(err) = event_loop.handle().insert_source(Timer::from_duration(crate::watchdog::BEAT), move |_, _, data| {
             hb.beat();
+            data.poll_tray();
             TimeoutAction::ToDuration(crate::watchdog::BEAT)
         }) {
             warn!("Watchdog timer: {err}");

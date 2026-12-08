@@ -1,7 +1,7 @@
 // FavorOS built-in shell layers. The compositor creates one Slint window per layer and feeds
 // `ShellState`; `ShellPreview` composes everything for off-screen screenshots.
 import { Theme, Icons, AppIcons } from "@favor";
-import { ShellState, DockApp, Notice, DayCell, AppTile, MenuItem, ContextMenu } from "common.slint";
+import { ShellState, DockApp, Notice, DayCell, AppTile, MenuItem, ContextMenu, TrayIcon } from "common.slint";
 import { Panel } from "panel.slint";
 import { Dock } from "dock.slint";
 import { DockPreview, DockPreviewItem } from "dock_preview.slint";
@@ -12,7 +12,7 @@ import { Overview, OverviewWindow, WorkspaceThumb, LauncherApp, FileResult, Wind
 import { LockScreen, Osd, Banner } from "lock.slint";
 import { ScreenshotOverlay, ScreenshotWindowItem } from "screenshot.slint";
 import { WindowTitleBar } from "titlebar.slint";
-export { Theme, Icons, AppIcons, ShellState, Greeting, DockApp, DockPreviewItem, Notice, DayCell, OverviewWindow, WorkspaceThumb, LauncherApp, FileResult, DesktopItem, SwitcherItem, MenuItem, ScreenshotWindowItem, WindowTitleBar }
+export { Theme, Icons, AppIcons, ShellState, Greeting, DockApp, DockPreviewItem, Notice, DayCell, OverviewWindow, WorkspaceThumb, LauncherApp, FileResult, DesktopItem, SwitcherItem, MenuItem, TrayIcon, ScreenshotWindowItem, WindowTitleBar }
 
 export struct BannerItem {
     notice: Notice,
@@ -34,6 +34,9 @@ export component TopBar inherits Window {
     callback toggle-control();
     callback power-menu();
     callback stop-recording();
+    in property <[TrayIcon]> tray;
+    callback tray-click(string, int, length);
+    callback tray-scroll(string, int);
     out property <length> clock-btn-x: panel.clock-btn-x;
     out property <length> clock-btn-w: panel.clock-btn-w;
     out property <length> control-btn-x: panel.control-btn-x;
@@ -53,6 +56,9 @@ export component TopBar inherits Window {
         toggle-control => { root.toggle-control(); }
         power-menu => { root.power-menu(); }
         stop-recording => { root.stop-recording(); }
+        tray: root.tray;
+        tray-click(k, b, x) => { root.tray-click(k, b, x); }
+        tray-scroll(k, d) => { root.tray-scroll(k, d); }
     }
 }
 

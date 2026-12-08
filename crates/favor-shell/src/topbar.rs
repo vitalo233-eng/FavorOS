@@ -24,8 +24,12 @@ use crate::ui::{ShellState, Theme, TopBar};
 pub const TOP_BAR_HEIGHT: u32 = 34;
 
 /// Actions emitted by user interactions with the top panel.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum TopBarAction {
+    /// Tray icon clicked: item key, button (0 left, 1 right, 2 middle), icon centre x (logical).
+    Tray { key: String, button: i32, x: f32 },
+    /// Wheel over a tray icon (+1 / -1).
+    TrayScroll { key: String, delta: i32 },
     Overview,
     /// 1-based workspace number selected by clicking a workspace dot.
     SwitchWorkspace(u32),
@@ -149,6 +153,18 @@ impl TopBarLayer {
             let q = actions.clone();
             component.on_power_menu(move || {
                 q.borrow_mut().push(TopBarAction::PowerMenu);
+            });
+        }
+        {
+            let q = actions.clone();
+            component.on_tray_click(move |key, button, x| {
+                q.borrow_mut().push(TopBarAction::Tray { key: key.to_string(), button, x });
+            });
+        }
+        {
+            let q = actions.clone();
+            component.on_tray_scroll(move |key, delta| {
+                q.borrow_mut().push(TopBarAction::TrayScroll { key: key.to_string(), delta });
             });
         }
         {
@@ -392,6 +408,12 @@ impl TopBarLayer {
     }
 
     /// Updates the unread notification indicator dot next to the panel clock.
+    /// Tray icons of running programs (empty hides the tray).
+    pub fn set_tray(&mut self, items: Vec<crate::ui::TrayIcon>) {
+        self.component.set_tray(slint::ModelRc::new(slint::VecModel::from(items)));
+        self.adapter.request_redraw_now();
+    }
+
     pub fn set_unread(&mut self, unread: u32) -> bool {
         let st = self.component.global::<ShellState>();
         let count = unread as i32;

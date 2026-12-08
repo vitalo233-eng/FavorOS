@@ -25,6 +25,7 @@ pub mod screenshot;
 pub mod switcher;
 pub mod titlebar;
 pub mod topbar;
+pub mod tray;
 
 /// Generated Slint components for all shell layers (`ui/shell.slint`).
 pub mod ui {

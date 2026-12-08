@@ -2109,6 +2109,10 @@ fn launch_favor_session(favor_root: &Path, live: bool) {
             // The desktop user's own session bus (programs started as the user).
             if let Some(u) = &user {
                 user_session::spawn_user_bus(u);
+                // System tray (StatusNotifierWatcher) on the user's bus, before programs start.
+                if Path::new("/usr/bin/favor-tray").exists() {
+                    user_session::spawn_supervised(u, "/usr/bin/favor-tray", &env);
+                }
             }
             // Menu entries of distro boxes: refresh (e.g. to the run-as-user form).
             if Path::new("/usr/bin/favor-box").exists() {
@@ -2646,6 +2650,48 @@ mod user_session {
                 let _ = child.wait();
             });
         }
+    }
+
+    /// Runs a session helper as the desktop user (its bus, runtime dir, home), restarting it
+    /// if it exits.
+    pub fn spawn_supervised(u: &User, program: &'static str, env: &[(String, String)]) {
+        let (uid, gid) = (u.uid, u.gid);
+        let home = env.iter().find(|(k, _)| k == "HOME").map(|(_, v)| v.clone()).unwrap_or_default();
+        let keep: Vec<(String, String)> = env
+            .iter()
+            .filter(|(k, _)| matches!(k.as_str(), "LANG" | "XDG_DATA_DIRS" | "PATH" | "FAVOR_ROOT"))
+            .cloned()
+            .collect();
+        std::thread::sleep(std::time::Duration::from_millis(400)); // user bus up first
+        std::thread::spawn(move || loop {
+            let started = std::time::Instant::now();
+            let mut c = Command::new(program);
+            c.env_clear()
+                .envs(keep.iter().map(|(a, b)| (a, b)))
+                .env("HOME", &home)
+                .env("USER", "user")
+                .env("XDG_RUNTIME_DIR", format!("/run/user/{uid}"))
+                .env("DBUS_SESSION_BUS_ADDRESS", format!("unix:path=/run/user/{uid}/bus"))
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null());
+            // SAFETY: only setsid/setgroups/setgid/setuid between fork and exec.
+            unsafe {
+                c.pre_exec(move || {
+                    libc::setsid();
+                    let g = [gid];
+                    if libc::setgroups(1, g.as_ptr()) != 0 || libc::setgid(gid) != 0 || libc::setuid(uid) != 0 {
+                        return Err(std::io::Error::last_os_error());
+                    }
+                    Ok(())
+                });
+            }
+            if let Ok(mut child) = c.spawn() {
+                let _ = child.wait();
+            }
+            let wait = if started.elapsed() < std::time::Duration::from_secs(10) { 5 } else { 1 };
+            std::thread::sleep(std::time::Duration::from_secs(wait));
+        });
     }
 
     /// Waits (≤ 15 s) for sockets and makes them usable by the desktop user.

@@ -151,6 +151,8 @@ enum ActiveContextMenu {
     Dock { app_id: String },
     /// Applications grid tile (`key`: app id or `folder:<name>`).
     AppGrid { key: String },
+    /// Menu of a tray icon: dbusmenu ids behind the rows.
+    Tray { key: String, ids: Vec<i32>, sub_ids: HashMap<usize, Vec<i32>> },
 }
 
 /// GPU texture render element for a FemtoVG-rendered Slint layer.
@@ -509,6 +511,7 @@ pub struct BuiltinShell {
     context_menu: Option<ContextMenuLayer>,
     menu_backing: Option<LayerBacking>,
     active_menu: Option<ActiveContextMenu>,
+    pub(crate) tray: favor_shell::tray::Tray,
     pub(crate) control_center: Option<ControlCenterLayer>,
     control_backing: Option<LayerBacking>,
     control_anim: Option<Tween>,
@@ -670,6 +673,7 @@ impl BuiltinShell {
             context_menu: None,
             menu_backing: None,
             active_menu: None,
+            tray: favor_shell::tray::Tray::default(),
             control_center: None,
             control_backing: None,
             control_anim: None,
@@ -6703,6 +6707,60 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         }
     }
 
+    /// Picks up tray changes published by favor-tray (called every second).
+    pub fn poll_tray(&mut self) {
+        if let Some(icons) = self.builtin_shell.tray.poll() {
+            if let Some(tb) = self.builtin_shell.top_bar_mut() {
+                tb.set_tray(icons);
+            }
+            self.mark_dirty();
+        }
+    }
+
+    /// Tray icon click: left = the program's action (or its menu), right = menu, middle =
+    /// secondary action.
+    fn tray_click(&mut self, key: &str, button: i32, x: f32) {
+        let Some(entry) = self.builtin_shell.tray.entry(key).cloned() else { return };
+        let out = self.builtin_shell.last_output_geo;
+        let (sx, sy) = (out.loc.x + x as i32, out.loc.y + TOP_BAR_HEIGHT as i32);
+        match button {
+            1 => self.open_tray_menu(key, x),
+            2 => self.builtin_shell.tray.send_async(format!("secondary {key} {sx} {sy}")),
+            _ if entry.item_is_menu => self.open_tray_menu(key, x),
+            _ => {
+                let reply = self.builtin_shell.tray.request(&format!("activate {key} {sx} {sy}"), Duration::from_millis(600));
+                // Items without Activate (libappindicator) show their menu instead.
+                if reply.as_deref() == Some("MENU") {
+                    self.open_tray_menu(key, x);
+                }
+            }
+        }
+    }
+
+    fn open_tray_menu(&mut self, key: &str, x: f32) {
+        let Some(json) = self.builtin_shell.tray.request(&format!("menu {key}"), Duration::from_millis(700)) else { return };
+        let nodes: Vec<favor_shell::tray::MenuNode> = serde_json::from_str(&json).unwrap_or_default();
+        if nodes.is_empty() {
+            return;
+        }
+        let built = favor_shell::tray::build_menu(&nodes);
+        let out_geo = self.builtin_shell.last_output_geo;
+        let scale = self.builtin_shell.last_scale;
+        if let Some(menu) = self.builtin_shell.context_menu.as_mut() {
+            menu.open_with_submenus(
+                built.items,
+                built.submenus,
+                x,
+                TOP_BAR_HEIGHT as f32,
+                out_geo.size.w.max(1) as f32,
+                out_geo.size.h.max(1) as f32,
+                scale,
+            );
+            self.builtin_shell.active_menu = Some(ActiveContextMenu::Tray { key: key.to_string(), ids: built.ids, sub_ids: built.sub_ids });
+            self.mark_dirty();
+        }
+    }
+
     /// Closes the shared context menu if open. Returns `true` if a menu was dismissed.
     pub fn close_context_menu(&mut self) -> bool {
         if !self.builtin_shell.is_context_menu_open() {
@@ -7127,6 +7185,12 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                     TopBarAction::StopRecording => {
                         let _ = self.stop_screen_recording();
                     }
+                    TopBarAction::Tray { key, button, x } => {
+                        self.tray_click(&key, button, x);
+                    }
+                    TopBarAction::TrayScroll { key, delta } => {
+                        self.builtin_shell.tray.send_async(format!("scroll {key} {delta}"));
+                    }
                 }
             }
         }
@@ -7283,6 +7347,16 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 Some(ActiveContextMenu::AppGrid { key }) => {
                     if let MenuActivation::Primary(idx) = act {
                         self.handle_app_grid_menu_action(&key, idx);
+                    }
+                }
+                Some(ActiveContextMenu::Tray { key, ids, sub_ids }) => {
+                    let id = match act {
+                        MenuActivation::Primary(i) => ids.get(i).copied(),
+                        MenuActivation::Submenu { parent, index } => sub_ids.get(&parent).and_then(|v| v.get(index)).copied(),
+                        MenuActivation::Tag(_) => None,
+                    };
+                    if let Some(id) = id {
+                        self.builtin_shell.tray.send_async(format!("click {key} {id}"));
                     }
                 }
                 None => {}

@@ -1,6 +1,6 @@
 // Top panel: workspaces + active app, date/time, status indicators.
 import { Theme, Icons } from "@favor";
-import { ShellState, PanelButton } from "common.slint";
+import { ShellState, PanelButton, TrayIcon } from "common.slint";
 
 component WorkspaceDots inherits HorizontalLayout {
     callback switch(int);
@@ -27,6 +27,10 @@ export component Panel inherits Rectangle {
     callback toggle-control();
     callback power-menu();
     callback stop-recording();
+    in property <[TrayIcon]> tray;
+    // button: 0 left, 1 right, 2 middle; x: centre of the icon in panel coordinates.
+    callback tray-click(string, int, length);
+    callback tray-scroll(string, int);
     out property <length> clock-btn-x: cal-btn.x;
     out property <length> clock-btn-w: cal-btn.width;
     out property <length> control-btn-x: right-box.x + ctrl-btn.x;
@@ -130,6 +134,50 @@ export component Panel inherits Rectangle {
             rta := TouchArea {
                 mouse-cursor: pointer;
                 clicked => { root.stop-recording(); }
+            }
+        }
+        // Tray: icons of running programs (Telegram, Discord, Steam …).
+        if root.tray.length > 0: tray-row := HorizontalLayout {
+            spacing: 2px;
+            padding-right: 4px;
+            for t in root.tray: Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: 26px;
+                height: 26px;
+                border-radius: 8px;
+                background: tta.pressed ? Theme.surface-press.transparentize(0.3) : tta.has-hover ? Theme.surface-hover.transparentize(0.35) : transparent;
+                animate background { duration: Theme.fast; }
+                Image {
+                    width: 18px;
+                    height: 18px;
+                    source: t.icon;
+                    image-fit: contain;
+                }
+                // Attention dot (new message …).
+                if t.attention: Rectangle {
+                    x: parent.width - 9px;
+                    y: 3px;
+                    width: 7px;
+                    height: 7px;
+                    border-radius: 3.5px;
+                    background: #F43F5E;
+                    border-width: 1px;
+                    border-color: Theme.dark ? #070C18 : #FFFFFF;
+                }
+                tta := TouchArea {
+                    mouse-cursor: pointer;
+                    pointer-event(e) => {
+                        if e.kind == PointerEventKind.up {
+                            root.tray-click(t.key,
+                                e.button == PointerEventButton.right ? 1 : e.button == PointerEventButton.middle ? 2 : 0,
+                                right-box.x + tray-row.x + parent.x + parent.width / 2);
+                        }
+                    }
+                    scroll-event(e) => {
+                        root.tray-scroll(t.key, e.delta-y > 0 ? 1 : -1);
+                        accept
+                    }
+                }
             }
         }
         Text {
