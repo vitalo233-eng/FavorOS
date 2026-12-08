@@ -1,0 +1,59 @@
+#!/bin/bash
+# Full install test on the QA VM: boots the ISO, goes through the installer (Russian, one disk,
+# user Alex with a live avatar and the test password), reboots from the disk, signs in and
+# collects screenshots and checks into $OUT (default ~/wili/qa/install-test).
+# Coordinates are for the 1600×1000 guest screen.
+set -u
+Q=$(cd "$(dirname "$0")" && pwd)
+OUT=${OUT:-$HOME/wili/qa/install-test}
+PASS=${PASS:-test1234}
+export QA_DIR=${QA_DIR:-$HOME/wili/qa} QA_SOCK=${QA_SOCK:-/tmp/claude-1000/wq2}
+rm -rf "$OUT"; mkdir -p "$OUT"
+log() { echo "[$(date +%T)] $*" | tee -a "$OUT/log.txt"; }
+ser() { timeout 20 python3 "$Q/sercmd.py" "$1" "${2:-3}" 2>/dev/null; }
+shot() { timeout 40 sh "$Q/shot.sh" "$OUT/$1.png" >/dev/null 2>&1; log "shot $1"; }
+click() { python3 "$Q/input.py" click "$1" "$2"; sleep "${3:-1.5}"; }
+wait_for() { # wait_for <process> <tries>
+    for _ in $(seq 1 "${2:-60}"); do
+        ser "pgrep -x $1 >/dev/null && echo UP-$1" 2 | grep -q "^UP-$1" && return 0
+        sleep 3
+    done
+    return 1
+}
+
+python3 "$Q/vm.py" stop >/dev/null 2>&1; sleep 2
+rm -f "$QA_DIR/nvme0.img" "$QA_DIR/nvme1.img"
+python3 "$Q/vm.py" start --disk >/dev/null
+log "VM: live ISO"
+wait_for favor-install 80 || { log "FAIL: installer did not start"; exit 1; }
+sleep 5; shot 01-language
+click 1495 915; shot 02-disk
+click 1495 915; shot 03-user-empty
+click 853 203                                   # a live avatar
+click 615 287; python3 "$Q/input.py" type "Alex"
+click 610 362; python3 "$Q/input.py" type "$PASS"
+click 1218 362; python3 "$Q/input.py" type "$PASS"
+shot 04-user-filled
+click 1495 915; shot 05-review
+click 1477 915 3
+log "installing…"
+for _ in $(seq 1 90); do
+    ser "pgrep -x favor-install >/dev/null && echo STILL" 2 | grep -q "^STILL" || break
+    if ser "grep -q . /tmp/favor-install-done 2>/dev/null && echo DONE" 2 | grep -q "^DONE"; then break; fi
+    sleep 5
+    [[ $(( $(date +%s) % 30 )) -lt 5 ]] && shot 06-progress
+done
+sleep 20; shot 07-finished
+
+log "reboot from the disk"
+python3 "$Q/vm.py" stop >/dev/null 2>&1; sleep 3
+python3 "$Q/vm.py" start --disk --noiso --keepvars >/dev/null
+wait_for favor-comp 80 || { log "FAIL: no session after reboot"; exit 1; }
+sleep 15; shot 08-lock
+python3 "$Q/input.py" click 800 831; sleep 1
+python3 "$Q/input.py" type "$PASS"; python3 "$Q/input.py" key ret
+sleep 8; shot 09-desktop
+
+log "checks"
+ser "echo SH=\$(readlink -f /bin/sh); bash --version | head -1; ls /bin/busybox 2>&1 | head -1; pgrep -a dhcpcd; ip -4 -o addr show | grep -v ' lo '; cat /etc/resolv.conf; grep -E '^(root|alex):' /etc/shadow | cut -c1-20; grep -E '^(root|alex):' /etc/passwd; date; cat /run/favoros/timesync | head -3; ls -la /etc/localtime; cat /proc/sys/vm/vfs_cache_pressure; ls /usr/share/licenses | wc -l" 8 > "$OUT/checks.txt"
+log "done: $OUT"
