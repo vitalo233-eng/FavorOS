@@ -51,6 +51,25 @@ export struct WifiItem {
     connected: bool,
 }
 
+export struct PrinterItem {
+    name: string,
+    title: string,
+    model: string,
+    uri: string,
+    // 3 idle, 4 printing, 5 stopped
+    state: int,
+    reasons: string,
+    is-default: bool,
+    jobs: int,
+}
+
+export struct DeviceItem {
+    uri: string,
+    title: string,
+    detail: string,
+    network: bool,
+}
+
 export struct VpnItem {
     id: string,
     name: string,
@@ -1419,6 +1438,193 @@ component AccessibilityPage inherits VerticalLayout {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Printers
+// ---------------------------------------------------------------------------
+component PrinterCard inherits Rectangle {
+    in property <PrinterItem> p;
+    in property <bool> busy;
+    callback make-default();
+    callback test();
+    callback cancel-jobs();
+    callback remove();
+    property <color> tone: p.state == 5 || p.reasons != "" ? Theme.warn : p.state == 4 ? Theme.accent : Theme.ok;
+    height: col.preferred-height;
+    border-radius: Theme.radius-l;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: p.is-default ? Theme.accent.transparentize(0.5) : Theme.border;
+    col := VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+        HorizontalLayout {
+            spacing: 14px;
+            // Printer glyph with a live status dot.
+            Rectangle {
+                width: 52px;
+                height: 52px;
+                border-radius: 16px;
+                background: @linear-gradient(135deg, Theme.accent.transparentize(0.6) 0%, Theme.accent.transparentize(0.85) 100%);
+                Image { source: Icons.printer; width: 26px; height: 26px; colorize: Theme.accent; }
+                Rectangle {
+                    x: parent.width - 14px;
+                    y: parent.height - 14px;
+                    width: 14px;
+                    height: 14px;
+                    border-radius: 7px;
+                    background: root.tone;
+                    border-width: 2px;
+                    border-color: Theme.surface;
+                    // Breathing while printing.
+                    property <float> t: root.p.state == 4 && Theme.animations ? Math.mod(animation-tick() / 1200ms, 1) : 0;
+                    drop-shadow-blur: root.p.state == 4 ? 4px + 6px * Math.sin(self.t * 180deg) : 0px;
+                    drop-shadow-color: root.tone;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 3px;
+                horizontal-stretch: 1;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: root.p.title != "" ? root.p.title : root.p.name; font-size: Theme.font-m + 1px; font-weight: 650; color: Theme.text; overflow: elide; }
+                    if root.p.is-default: Rectangle {
+                        width: dt.preferred-width + 14px;
+                        height: 20px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 10px;
+                        background: Theme.accent-soft;
+                        dt := Text { text: @tr("Default"); font-size: Theme.font-s - 1px; font-weight: 650; color: Theme.accent; }
+                    }
+                }
+                Text { text: root.p.model; font-size: Theme.font-s; color: Theme.text-dim; overflow: elide; }
+                Text {
+                    text: root.p.state == 4 ? @tr("Printing…") : root.p.state == 5 ? @tr("Stopped") : root.p.reasons != "" ? root.p.reasons : @tr("Ready");
+                    font-size: Theme.font-s;
+                    color: root.tone;
+                }
+            }
+            if root.p.jobs > 0: VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: jt.preferred-width + 18px;
+                    height: 26px;
+                    border-radius: 13px;
+                    background: Theme.surface-2;
+                    jt := Text { text: @tr("{} in queue", root.p.jobs); font-size: Theme.font-s; color: Theme.text; }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: end;
+            if !root.p.is-default: Button { text: @tr("Make default"); kind: ButtonKind.flat; enabled: !root.busy; clicked => { root.make-default(); } }
+            if root.p.jobs > 0: Button { text: @tr("Cancel jobs"); kind: ButtonKind.flat; enabled: !root.busy; clicked => { root.cancel-jobs(); } }
+            Button { text: @tr("Print test page"); enabled: !root.busy; clicked => { root.test(); } }
+            Button { text: @tr("Remove"); kind: ButtonKind.danger; enabled: !root.busy; clicked => { root.remove(); } }
+        }
+    }
+}
+
+component PrintersPage inherits VerticalLayout {
+    in property <bool> available;
+    in property <[PrinterItem]> printers;
+    in property <[DeviceItem]> devices;
+    in property <bool> discovering;
+    in property <bool> busy;
+    in property <string> message;
+    in-out property <bool> adding;
+    in-out property <string> address;
+    callback refresh();
+    callback discover();
+    callback add-device(int);
+    callback add-address(string);
+    callback make-default(string);
+    callback test(string);
+    callback cancel-jobs(string);
+    callback remove(string);
+    spacing: 18px;
+    alignment: start;
+
+    PageHeader { title: @tr("Printers"); subtitle: @tr("USB and network printers, print queue"); }
+
+    if !root.available: BannerBox { text: @tr("The printing service is not running in this system image."); }
+    if root.message != "": BannerBox { text: root.message; }
+
+    if root.available && root.printers.length == 0 && !root.adding: Rectangle {
+        height: 200px;
+        border-radius: Theme.radius-l;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.border;
+        VerticalLayout {
+            alignment: center;
+            spacing: 10px;
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 72px;
+                    height: 72px;
+                    border-radius: 24px;
+                    background: Theme.accent-soft;
+                    Image { source: Icons.printer; width: 34px; height: 34px; colorize: Theme.accent; }
+                }
+            }
+            Text { text: @tr("No printers yet"); font-size: Theme.font-l; font-weight: 650; color: Theme.text; horizontal-alignment: center; }
+            Text { text: @tr("Connect a printer with USB or add one from your network."); color: Theme.text-dim; horizontal-alignment: center; }
+            HorizontalLayout { alignment: center; Button { text: @tr("Add printer"); kind: ButtonKind.primary; clicked => { root.adding = true; root.discover(); } } }
+        }
+    }
+
+    for pr in root.printers: PrinterCard {
+        p: pr;
+        busy: root.busy;
+        make-default => { root.make-default(pr.name); }
+        test => { root.test(pr.name); }
+        cancel-jobs => { root.cancel-jobs(pr.name); }
+        remove => { root.remove(pr.name); }
+    }
+
+    if root.available && root.printers.length > 0 && !root.adding: HorizontalLayout {
+        alignment: start;
+        Button { text: @tr("Add printer"); clicked => { root.adding = true; root.discover(); } }
+    }
+
+    if root.adding: PreferencesGroup {
+        title: @tr("Add a printer");
+        description: @tr("Printers connected with USB and printers on your network that support IPP Everywhere or AirPrint are found automatically.");
+        busy: root.discovering;
+        action-text: root.discovering ? "" : @tr("Search again");
+        action-clicked => { root.discover(); }
+        if !root.discovering && root.devices.length == 0: Row {
+            icon: Icons.search;
+            title: @tr("No new printers found");
+            subtitle: @tr("Check that the printer is switched on, or enter its address below.");
+            divider: true;
+        }
+        for d[i] in root.devices: Row {
+            icon: d.network ? Icons.network-drive : Icons.usb;
+            title: d.title;
+            subtitle: d.detail;
+            Button { text: @tr("Add"); kind: ButtonKind.primary; enabled: !root.busy; clicked => { root.add-device(i); } }
+        }
+        Rectangle {
+            HorizontalLayout {
+                padding: 14px;
+                spacing: 10px;
+                SearchField {
+                    horizontal-stretch: 1;
+                    placeholder: @tr("Printer address, e.g. 192.168.1.50");
+                    text <=> root.address;
+                    accepted => { root.add-address(root.address); }
+                }
+                Button { text: @tr("Add by address"); enabled: root.address != "" && !root.busy; clicked => { root.add-address(root.address); } }
+                Button { text: @tr("Close"); kind: ButtonKind.flat; clicked => { root.adding = false; } }
+            }
+        }
+    }
+}
+
 component PowerPage inherits VerticalLayout {
     in property <int> battery;
     in property <int> battery-state; // 0 unknown, 1 charging, 2 discharging, 3 full, 4 not charging
@@ -2733,6 +2939,24 @@ export component SettingsWindow inherits Window {
     in-out property <bool> hot-corner: true;
     in-out property <[int]> hot-corners: [1, 0, 0, 0];
     in-out property <bool> switcher-current;
+    in property <bool> pr-available;
+    in property <[PrinterItem]> pr-printers;
+    in property <[DeviceItem]> pr-devices;
+    in property <bool> pr-discovering;
+    in property <bool> pr-busy;
+    in-out property <string> pr-message;
+    in-out property <bool> pr-adding;
+    in-out property <string> pr-address;
+    callback pr-discover();
+    callback pr-add-device(int);
+    callback pr-add-address(string);
+    callback pr-default(string);
+    callback pr-test(string);
+    callback pr-cancel(string);
+    callback pr-remove(string);
+    out property <string> t-network-printer: @tr("Network printer");
+    out property <string> t-usb-printer: @tr("Connected with USB");
+    out property <string> t-cannot-add-printer: @tr("Cannot add the printer");
     in-out property <bool> a11y-magnifier;
     in-out property <float> a11y-zoom: 2;
     in-out property <bool> a11y-contrast;
@@ -2866,6 +3090,7 @@ export component SettingsWindow inherits Window {
         { icon: Icons.apps, title: @tr("Apps"), page: 16, sep: false },
         { icon: Icons.touchpad, title: @tr("Mouse and touchpad"), page: 13, sep: true },
         { icon: Icons.keyboard, title: @tr("Keyboard"), page: 3, sep: false },
+        { icon: Icons.printer, title: @tr("Printers"), page: 19, sep: false },
         { icon: Icons.globe, title: @tr("Language and region"), page: 2, sep: true },
         { icon: Icons.user, title: @tr("Users"), page: 10, sep: false },
         { icon: Icons.remote, title: @tr("Remote access"), page: 7, sep: false },
@@ -3174,6 +3399,23 @@ export component SettingsWindow inherits Window {
                         corners <=> root.hot-corners;
                         switcher-current <=> root.switcher-current;
                         changed => { root.changed(); }
+                    }
+                    if root.section == 19: PrintersPage {
+                        available: root.pr-available;
+                        printers: root.pr-printers;
+                        devices: root.pr-devices;
+                        discovering: root.pr-discovering;
+                        busy: root.pr-busy;
+                        message: root.pr-message;
+                        adding <=> root.pr-adding;
+                        address <=> root.pr-address;
+                        discover => { root.pr-discover(); }
+                        add-device(i) => { root.pr-add-device(i); }
+                        add-address(a) => { root.pr-add-address(a); }
+                        make-default(n) => { root.pr-default(n); }
+                        test(n) => { root.pr-test(n); }
+                        cancel-jobs(n) => { root.pr-cancel(n); }
+                        remove(n) => { root.pr-remove(n); }
                     }
                     if root.section == 18: AccessibilityPage {
                         magnifier <=> root.a11y-magnifier;

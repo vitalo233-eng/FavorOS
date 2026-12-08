@@ -12,6 +12,7 @@ mod keyboard;
 mod net;
 mod pictures;
 mod power;
+mod printers;
 mod system;
 mod updates;
 mod vpn;
@@ -388,6 +389,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     extras::wire(&ui, settings.clone(), root.clone());
     net::wire(&ui);
     vpn::wire(&ui);
+    printers::wire(&ui);
     system::wire(&ui);
     audio::wire(&ui);
     power::wire(&ui);
@@ -448,6 +450,7 @@ pub fn page_index(name: &str) -> Option<i32> {
         "apps" | "default-apps" => 16,
         "multitasking" => 17,
         "accessibility" | "a11y" => 18,
+        "printers" | "printer" => 19,
         _ => return None,
     })
 }

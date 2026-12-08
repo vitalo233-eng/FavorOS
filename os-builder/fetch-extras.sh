@@ -4,6 +4,7 @@
 #   - wireguard-tools (wg) for VPN
 #   - espeak-ng for the screen reader
 #   - libmpv2 and its codec/filter libraries for WiLi Media
+#   - printer-driver-cups-pdf for the «Print to PDF» printer
 # Re-run after a distribution upgrade; build-image.sh picks the files up from there.
 set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -19,6 +20,7 @@ PKGS=(
   librubberband3 libzimg2 libsndio7.0 libsixel1 libxpresent1 libva-wayland2 libunibreak7 libbs2b0
   liblilv-0-0 libserd-0-0 libsord-0-0 libsratom-0-0 libzix-0-0 libmysofa1 libflite1 libvidstab1.2
   libopenal1 libraw1394-11 libavc1394-0 libiec61883-0 libdc1394-25 libfftw3-double3
+  printer-driver-cups-pdf
 )
 for p in "${PKGS[@]}"; do
   ls "${p}"_*.deb >/dev/null 2>&1 || apt-get download "$p" >/dev/null 2>&1 || echo "  ! cannot download $p"

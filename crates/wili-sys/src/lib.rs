@@ -5,6 +5,7 @@
 pub mod audio;
 pub mod hardware;
 pub mod power;
+pub mod printers;
 pub mod remote;
 pub mod sysinfo;
 pub mod updater;

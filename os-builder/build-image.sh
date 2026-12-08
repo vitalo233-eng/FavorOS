@@ -46,7 +46,7 @@ cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" \
     -p winos-exec -p winos-init -p winos-firewall -p wili-comp
 COMP_BIN="${ROOT_DIR}/target/release/wili-comp"
 # New WiLi apps (Slint): Settings, Firewall, App Store, installer.
-WILI_APPS=(wili-settings wili-osk wili-clip wili-media wili-pdf wili-monitor wili-firewall wili-store wili-files wili-viewer wili-text wili-calc wili-help wili-portal wili-notifyd wili-install wili-terminal)
+WILI_APPS=(wili-settings wili-osk wili-clip wili-media wili-pdf wili-print wili-monitor wili-firewall wili-store wili-files wili-viewer wili-text wili-calc wili-help wili-portal wili-notifyd wili-install wili-terminal)
 cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" $(printf -- '-p %s ' "${WILI_APPS[@]}") \
     || echo "  ! some WiLi apps did not build"
 WILI_APP_BINS=()
@@ -112,6 +112,8 @@ ln -sf /etc/wili-release "${ROOTFS_DIR}/etc/winos-release"
 cat > "${ROOTFS_DIR}/etc/passwd" <<'EOF'
 root:x:0:0:WiLi OS Administrator:/root:/usr/bin/fish
 messagebus:x:100:100:D-Bus System Bus:/nonexistent:/bin/false
+lp:x:7:7:Printing:/var/spool/lpd:/bin/false
+avahi:x:102:104:Avahi mDNS daemon:/run/avahi-daemon:/bin/false
 user:x:1000:1000:WiLi OS User:/var/lib/winos/drive_c/Users/User:/usr/bin/fish
 EOF
 cat > "${ROOTFS_DIR}/etc/group" <<'EOF'
@@ -121,6 +123,9 @@ audio:x:29:
 messagebus:x:100:
 input:x:104:
 bluetooth:x:111:
+lp:x:7:
+lpadmin:x:120:
+avahi:x:104:
 user:x:1000:
 EOF
 cat > "${ROOTFS_DIR}/etc/hosts" <<'EOF'
@@ -629,6 +634,50 @@ for pdf_tool in pdfinfo pdftocairo pdftotext; do
         echo "  ! /usr/bin/${pdf_tool} missing (poppler-utils): PDF viewer will not open files"
     fi
 done
+# Printing: CUPS (cupsd, lp/lpstat/lpadmin, filters, backends, drivers), ghostscript for raster
+# printers and avahi-daemon to discover network printers (IPP Everywhere / AirPrint).
+if [[ -x /usr/sbin/cupsd ]]; then
+    echo "  + Packing CUPS printing system (+ ghostscript, avahi)..."
+    for b in /usr/sbin/cupsd /usr/sbin/lpadmin /usr/sbin/lpinfo /usr/sbin/cupsaccept /usr/sbin/cupsenable \
+             /usr/sbin/cupsdisable /usr/sbin/cupsreject /usr/sbin/cupsctl /usr/sbin/avahi-daemon; do
+        [[ -f "$b" ]] || continue
+        cp -L "$b" "${ROOTFS_DIR}${b}"; chmod 0755 "${ROOTFS_DIR}${b}"; NET_BT_BINS+=("$b")
+    done
+    for b in /usr/bin/lp /usr/bin/lpr /usr/bin/lpq /usr/bin/lprm /usr/bin/lpstat /usr/bin/cancel /usr/bin/lpoptions \
+             /usr/bin/ipptool /usr/bin/ippfind /usr/bin/driverless /usr/bin/gs; do
+        [[ -f "$b" ]] || continue
+        cp -L "$b" "${ROOTFS_DIR}${b}"; chmod 0755 "${ROOTFS_DIR}${b}"; NET_BT_BINS+=("$b")
+    done
+    mkdir -p "${ROOTFS_DIR}/usr/lib/cups" "${ROOTFS_DIR}/usr/share/cups" "${ROOTFS_DIR}/usr/share/ppd" "${ROOTFS_DIR}/etc/cups" "${ROOTFS_DIR}/etc/avahi"
+    cp -aL /usr/lib/cups/. "${ROOTFS_DIR}/usr/lib/cups/" 2>/dev/null || true
+    cp -aL /usr/share/cups/. "${ROOTFS_DIR}/usr/share/cups/" 2>/dev/null || true
+    cp -aL /usr/share/ppd/. "${ROOTFS_DIR}/usr/share/ppd/" 2>/dev/null || true
+    [[ -d /usr/share/ghostscript ]] && cp -aL /usr/share/ghostscript "${ROOTFS_DIR}/usr/share/"
+    for f in cupsd.conf cups-files.conf snmp.conf raw.convs raw.types; do
+        [[ -f "/etc/cups/$f" ]] && cp -L "/etc/cups/$f" "${ROOTFS_DIR}/etc/cups/"
+    done
+    # Logs and the spool live in RAM; the configuration (printers.conf, PPDs) is persistent,
+    # see winos-init (ServerRoot under /var/lib/winos/system/cups).
+    sed -i 's/^LogFileGroup .*/LogFileGroup root/; s/^SystemGroup .*/SystemGroup root lpadmin/' "${ROOTFS_DIR}/etc/cups/cups-files.conf" 2>/dev/null || true
+    [[ -f /etc/avahi/avahi-daemon.conf ]] && cp -L /etc/avahi/avahi-daemon.conf "${ROOTFS_DIR}/etc/avahi/"
+    [[ -f /usr/share/dbus-1/system.d/avahi-dbus.conf ]] && cp -L /usr/share/dbus-1/system.d/avahi-dbus.conf "${ROOTFS_DIR}/usr/share/dbus-1/system.d/"
+    # «Print to PDF» (cups-pdf); the backend must be 0700 root to run as root.
+    if [[ -f "${EXTRA_DRIVERS}/usr/lib/cups/backend/cups-pdf" ]]; then
+        install -m 0700 "${EXTRA_DRIVERS}/usr/lib/cups/backend/cups-pdf" "${ROOTFS_DIR}/usr/lib/cups/backend/cups-pdf"
+        mkdir -p "${ROOTFS_DIR}/usr/share/ppd/cups-pdf"
+        cp -L "${EXTRA_DRIVERS}"/usr/share/ppd/cups-pdf/*.ppd "${ROOTFS_DIR}/usr/share/ppd/cups-pdf/"
+        cp -L "${EXTRA_DRIVERS}/etc/cups/cups-pdf.conf" "${ROOTFS_DIR}/etc/cups/cups-pdf.conf"
+        NET_BT_BINS+=("${EXTRA_DRIVERS}/usr/lib/cups/backend/cups-pdf")
+    fi
+    while IFS= read -r -d '' exe; do
+        NET_BT_BINS+=("$exe")
+    done < <(find /usr/lib/cups -type f -perm -u+x -print0 2>/dev/null)
+    for so in /usr/lib/x86_64-linux-gnu/libgs.so.10 /usr/lib/x86_64-linux-gnu/libcupsfilters.so.2 /usr/lib/x86_64-linux-gnu/libppd.so.2; do
+        [[ -e "$so" ]] && NET_BT_BINS+=("$so")
+    done
+else
+    echo "  ! CUPS not installed on the build host: printing will be unavailable"
+fi
 # Screen reader voice: espeak-ng (from build/extra-drivers), Russian/Ukrainian/English only.
 ESPEAK_LIB="${EXTRA_DRIVERS}/usr/lib/x86_64-linux-gnu"
 if [[ -f "${EXTRA_DRIVERS}/usr/bin/espeak-ng" && -d "${ESPEAK_LIB}/espeak-ng-data" ]]; then

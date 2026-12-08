@@ -7379,6 +7379,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "wili-media"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "slint",
+ "slint-build",
+ "tempfile",
+ "wili-config",
+ "wili-ui",
+]
+
+[[package]]
 name = "wili-monitor"
 version = "0.1.0"
 dependencies = [
@@ -7413,6 +7425,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "wili-pdf"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "slint",
+ "slint-build",
+ "wili-config",
+ "wili-ui",
+]
+
+[[package]]
 name = "wili-portal"
 version = "0.1.0"
 dependencies = [
@@ -7422,6 +7445,18 @@ dependencies = [
  "wili-config",
  "wili-ui",
  "zbus",
+]
+
+[[package]]
+name = "wili-print"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "slint",
+ "slint-build",
+ "wili-config",
+ "wili-sys",
+ "wili-ui",
 ]
 
 [[package]]

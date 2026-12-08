@@ -1,0 +1,158 @@
+// WiLi print dialog: live first-page preview on the left, options on the right.
+import { Theme, Icons, Button, ButtonKind, Segmented, Toggle, SearchField, Spinner, ComboRow } from "@wili";
+export { Theme }
+
+export component PrintWindow inherits Window {
+    in property <string> file-name;
+    in property <image> preview;
+    in property <bool> has-preview;
+    in property <bool> landscape-preview;
+    in property <int> page-count;
+    in property <[string]> printers;
+    in-out property <int> printer: 0;
+    in-out property <int> copies: 1;
+    in-out property <int> range-mode: 0;     // 0 all, 1 custom
+    in-out property <string> pages;
+    in-out property <bool> duplex;
+    in-out property <int> orientation: 0;   // 0 portrait, 1 landscape
+    in-out property <int> color-mode: 0;         // 0 colour, 1 grayscale
+    in property <bool> busy;
+    in property <string> status;
+    in property <bool> done;
+    callback print();
+    callback cancel();
+    callback manage-printers();
+    out property <string> t-sent: @tr("Sent to the printer");
+
+    title: @tr("Print");
+    background: Theme.window-bg;
+    preferred-width: 820px;
+    preferred-height: 560px;
+    min-width: 720px;
+    min-height: 500px;
+
+    HorizontalLayout {
+        // Preview
+        Rectangle {
+            width: 340px;
+            background: Theme.dark ? #151B2B : #E5EAF2;
+            VerticalLayout {
+                padding: 28px;
+                spacing: 14px;
+                alignment: center;
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        property <float> ratio: root.orientation == 1 ? 0.707 : 1.414;
+                        width: root.orientation == 1 ? 270px : 200px;
+                        height: self.width * self.ratio;
+                        animate width { duration: Theme.normal; easing: ease-out; }
+                        background: #FFFFFF;
+                        border-radius: 3px;
+                        drop-shadow-blur: 22px;
+                        drop-shadow-offset-y: 6px;
+                        drop-shadow-color: #00000055;
+                        clip: true;
+                        if root.has-preview: Image {
+                            width: parent.width;
+                            height: parent.height;
+                            source: root.preview;
+                            image-fit: contain;
+                        }
+                        if !root.has-preview: Image { source: Icons.file-text; width: 48px; height: 48px; colorize: #CBD5E1; }
+                        // Grayscale preview: a desaturating veil.
+                        if root.color-mode == 1 && root.has-preview: Rectangle { background: #80808033; }
+                        if root.copies > 1: Rectangle {
+                            x: parent.width - 44px;
+                            y: 8px;
+                            width: 36px;
+                            height: 22px;
+                            border-radius: 11px;
+                            background: Theme.accent;
+                            Text { text: "×" + root.copies; color: #FFFFFF; font-size: 12px; font-weight: 700; }
+                        }
+                    }
+                }
+                Text { text: root.file-name; color: Theme.text; font-weight: 600; horizontal-alignment: center; overflow: elide; }
+                if root.page-count > 0: Text { text: @tr("{} pages", root.page-count); color: Theme.text-dim; font-size: Theme.font-s; horizontal-alignment: center; }
+            }
+        }
+        // Options
+        VerticalLayout {
+            padding: 24px;
+            spacing: 16px;
+            Text { text: @tr("Print"); font-size: Theme.font-xl; font-weight: 700; color: Theme.text; }
+            if root.printers.length == 0: Rectangle {
+                height: 64px;
+                border-radius: Theme.radius-m;
+                background: Theme.surface;
+                HorizontalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+                    Text { text: @tr("No printers are set up yet."); color: Theme.text-dim; vertical-alignment: center; horizontal-stretch: 1; }
+                    Button { text: @tr("Add printer…"); clicked => { root.manage-printers(); } }
+                }
+            }
+            if root.printers.length > 0: Rectangle {
+                border-radius: Theme.radius-m;
+                background: Theme.surface;
+                height: opts.preferred-height;
+                opts := VerticalLayout {
+                    ComboRow { title: @tr("Printer"); items: root.printers; current <=> root.printer; }
+                    HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        height: 52px;
+                        Text { text: @tr("Copies"); color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: end;
+                            VerticalLayout { alignment: center; Button { text: "−"; kind: ButtonKind.flat; enabled: root.copies > 1; clicked => { root.copies -= 1; } } }
+                            Text { text: root.copies; width: 30px; horizontal-alignment: center; vertical-alignment: center; color: Theme.text; font-size: Theme.font-l; font-weight: 650; }
+                            VerticalLayout { alignment: center; Button { text: "+"; kind: ButtonKind.flat; enabled: root.copies < 99; clicked => { root.copies += 1; } } }
+                        }
+                    }
+                    HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        spacing: 10px;
+                        height: 52px;
+                        Text { text: @tr("Pages"); color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
+                        VerticalLayout { alignment: center; Segmented { width: 170px; items: [@tr("All"), @tr("Range")]; current <=> root.range-mode; } }
+                        if root.range-mode == 1: VerticalLayout { alignment: center; SearchField { width: 120px; placeholder: "1-3, 5"; text <=> root.pages; } }
+                    }
+                    HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        height: 52px;
+                        Text { text: @tr("Orientation"); color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
+                        VerticalLayout { alignment: center; Segmented { width: 220px; items: [@tr("Portrait"), @tr("Landscape")]; current <=> root.orientation; } }
+                    }
+                    HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        height: 52px;
+                        Text { text: @tr("Colour"); color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
+                        VerticalLayout { alignment: center; Segmented { width: 220px; items: [@tr("Colour"), @tr("Black and white")]; current <=> root.color-mode; } }
+                    }
+                    HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        height: 52px;
+                        Text { text: @tr("Print on both sides"); color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
+                        VerticalLayout { alignment: center; Toggle { checked <=> root.duplex; } }
+                    }
+                }
+            }
+            Rectangle { vertical-stretch: 1; }
+            if root.status != "": Text { text: root.status; color: root.done ? Theme.ok : Theme.danger; wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: end;
+                if root.busy: VerticalLayout { alignment: center; Spinner { } }
+                Button { text: root.done ? @tr("Close") : @tr("Cancel"); kind: ButtonKind.flat; clicked => { root.cancel(); } }
+                if !root.done: Button { text: @tr("Print"); kind: ButtonKind.primary; enabled: root.printers.length > 0 && !root.busy; clicked => { root.print(); } }
+            }
+        }
+    }
+}

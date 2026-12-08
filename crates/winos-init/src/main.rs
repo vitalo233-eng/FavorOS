@@ -841,6 +841,7 @@ fn run_stage2() {
     winos_sysroot::accounts::apply(&installed_user, &linux_hash);
     apply_timezone(winos_root);
     bring_up_network();
+    init_printing(winos_root);
     init_firewall(winos_root);
     init_remote_services(winos_root);
     init_flatpak_store();
@@ -1318,6 +1319,108 @@ fn apply_timezone(winos_root: &Path) {
     } else {
         eprintln!("[winos-init] Нет данных часового пояса {zone}");
     }
+}
+
+/// Printing: avahi-daemon (network printer discovery) and cupsd. Printer configuration lives
+/// in `<winos_root>/system/cups` so added printers survive reboots; spool and logs are in RAM.
+fn init_printing(winos_root: &Path) {
+    if Path::new("/usr/sbin/avahi-daemon").is_file() && Path::new("/run/dbus/system_bus_socket").exists() {
+        let _ = fs::create_dir_all("/run/avahi-daemon");
+        let _ = Command::new("/usr/sbin/avahi-daemon")
+            .args(["-D", "--no-chroot"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+    if !Path::new("/usr/sbin/cupsd").is_file() {
+        return;
+    }
+    let root = winos_root.join("system").join("cups");
+    let _ = fs::create_dir_all(root.join("ppd"));
+    let _ = fs::create_dir_all(root.join("ssl"));
+    for f in ["cupsd.conf", "snmp.conf", "raw.convs", "raw.types"] {
+        let dst = root.join(f);
+        if !dst.exists() {
+            let _ = fs::copy(Path::new("/etc/cups").join(f), &dst);
+        }
+    }
+    // cups-files.conf is regenerated each boot so image updates apply; ServerRoot points at
+    // the persistent directory.
+    let base = fs::read_to_string("/etc/cups/cups-files.conf").unwrap_or_default();
+    let body: String = base
+        .lines()
+        .filter(|l| !l.trim_start().starts_with("ServerRoot"))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    let _ = fs::write(root.join("cups-files.conf"), format!("{body}ServerRoot {}\n", root.display()));
+    for d in ["/var/spool/cups/tmp", "/var/cache/cups", "/var/log/cups", "/run/cups/certs"] {
+        let _ = fs::create_dir_all(d);
+    }
+    let _ = Command::new("chmod").args(["1777", "/var/spool/cups/tmp"]).status();
+    match Command::new("/usr/sbin/cupsd")
+        .arg("-c")
+        .arg(root.join("cupsd.conf"))
+        .arg("-s")
+        .arg(root.join("cups-files.conf"))
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+    {
+        Ok(st) if st.success() => {
+            println!("[winos-init] Печать: CUPS запущен");
+            setup_pdf_printer(winos_root, &root);
+        }
+        _ => eprintln!("[winos-init] Печать: cupsd не запустился"),
+    }
+}
+
+/// «Print to PDF»: cups-pdf writes into the user's Documents\PDF; the queue is created once.
+fn setup_pdf_printer(winos_root: &Path, cups_root: &Path) {
+    if !Path::new("/usr/lib/cups/backend/cups-pdf").exists() {
+        return;
+    }
+    let user = fs::read_to_string(winos_root.join("system").join("wili.toml"))
+        .ok()
+        .and_then(|t| {
+            t.lines().find_map(|l| {
+                let l = l.trim();
+                l.strip_prefix("user_name").and_then(|v| v.split_once('=')).map(|(_, v)| v.trim().trim_matches('"').to_string())
+            })
+        })
+        .filter(|u| !u.is_empty())
+        .unwrap_or_else(|| "User".into());
+    let out = winos_root.join("drive_c").join("Users").join(&user).join("Documents").join("PDF");
+    let _ = fs::create_dir_all(&out);
+    let conf = fs::read_to_string("/etc/cups/cups-pdf.conf").unwrap_or_default();
+    let body: String = conf
+        .lines()
+        .filter(|l| !l.trim_start().starts_with("Out ") && !l.trim_start().starts_with("Grp "))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    let _ = fs::write("/etc/cups/cups-pdf.conf", format!("{body}Out {}\nGrp root\n", out.display()));
+    if cups_root.join("printers.conf").exists() {
+        return;
+    }
+    let ppd = fs::read_dir("/usr/share/ppd/cups-pdf")
+        .ok()
+        .and_then(|d| d.flatten().map(|e| e.path()).find(|p| p.to_string_lossy().ends_with("_opt.ppd")));
+    let Some(ppd) = ppd else { return };
+    // cupsd forks before it listens: retry for a few seconds in the background.
+    std::thread::spawn(move || {
+        for _ in 0..20 {
+            let ok = Command::new("/usr/sbin/lpadmin")
+                .args(["-p", "PDF", "-E", "-v", "cups-pdf:/", "-D", "Печать в PDF", "-P"])
+                .arg(&ppd)
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .is_ok_and(|s| s.success());
+            if ok {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+    });
 }
 
 fn bring_up_network() {
