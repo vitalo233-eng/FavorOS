@@ -65,8 +65,9 @@ void main() {
         }
     }
 
-    // Coarse cull: hills start below y = 0.28.
-    if (uv.y > 0.24) {
+    // Coarse cull above the first hill's mist (it fades out completely 0.18 above the ridge;
+    // ridges reach 0.087 above their base), so the cut never shows as a horizontal line.
+    if (uv.y > 0.15) {
         float aa = max(px * 1.15, 0.0008);
         float rim_w = max(px * 1.6, 0.0011);
         float inv_rim2 = 1.0 / (rim_w * rim_w);
@@ -91,7 +92,7 @@ void main() {
             float fi = float(i);
             float k = fi * 0.2;
             float base_y = 0.43 + k * 0.095;
-            if (uv.y < base_y - 0.14) continue;
+            if (uv.y < base_y - 0.27) continue;
             float drift = t * (0.25 + k * 0.18) * (1.0 - 0.65 * m);
             float h = base_y
                     + 0.058 * sin(x * (0.95 + k * 0.65) + fi * 2.3 + drift)
@@ -102,7 +103,8 @@ void main() {
             if (dy < -0.18) continue;
             float cover = smoothstep(-aa, aa, dy);
             if (cover < 0.999) {
-                float mist = (1.0 - cover) * exp(-max(-dy, 0.0) * 16.0) * (0.16 - 0.09 * k) * mist_fade;
+                float mist = (1.0 - cover) * exp(-max(-dy, 0.0) * 16.0) * (0.16 - 0.09 * k) * mist_fade
+                           * smoothstep(0.18, 0.12, -dy);
                 col += mist_col * mist;
             }
             if (cover > 0.001) {

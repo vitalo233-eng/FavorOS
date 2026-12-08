@@ -313,6 +313,10 @@ pub struct Params {
     pub dark: bool,
     /// Asymmetric unlock "breath" impulse (`0.0` at rest or while locking; peaks mid-unlock).
     pub unlock: f32,
+    /// Overview look amount (`0..=1`): the wallpaper recedes, muted, with a vignette.
+    pub overview: f32,
+    /// App-menu look amount (`0..=1`): frosted, slightly zoomed-in, tinted by the accent.
+    pub menu: f32,
     /// Normalized RGB accent colour (`[0..=1]`) passed as `vec3 u_accent`.
     pub accent: [f32; 3],
 }
@@ -327,13 +331,15 @@ impl Default for Params {
             energy: 0.85,
             dark: true,
             unlock: 0.0,
+            overview: 0.0,
+            menu: 0.0,
             accent: DEFAULT_ACCENT,
         }
     }
 }
 
 /// Extra float uniforms of every wallpaper shader, in this order.
-pub const UNIFORMS: [&str; 7] = [
+pub const UNIFORMS: [&str; 9] = [
     "u_time",
     "u_phase",
     "u_lock",
@@ -341,6 +347,8 @@ pub const UNIFORMS: [&str; 7] = [
     "u_energy",
     "u_dark",
     "u_unlock",
+    "u_overview",
+    "u_menu",
 ];
 
 /// Name of the `vec3` accent colour uniform declared by every wallpaper shader.
@@ -348,7 +356,7 @@ pub const ACCENT_UNIFORM: &str = "u_accent";
 
 impl Params {
     /// Values for [`UNIFORMS`].
-    pub fn uniform_values(&self) -> [f32; 7] {
+    pub fn uniform_values(&self) -> [f32; 9] {
         [
             self.time,
             self.phase,
@@ -357,6 +365,8 @@ impl Params {
             self.energy,
             if self.dark { 1.0 } else { 0.0 },
             self.unlock,
+            self.overview,
+            self.menu,
         ]
     }
 }

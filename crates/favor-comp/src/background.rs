@@ -39,6 +39,30 @@ use crate::{
 
 /// Crossfade duration when switching wallpapers.
 pub const WALLPAPER_CROSSFADE_DURATION: Duration = Duration::from_millis(400);
+/// Full-screen view whose look the wallpaper takes while the lock morph is up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WallpaperView {
+    /// The wallpaper's own lock-screen transformation.
+    Lock,
+    /// Overview: the wallpaper recedes into depth, muted, with a vignette.
+    Overview,
+    /// App menu: frosted, softly zoomed-in glass tinted by the accent colour.
+    Menu,
+}
+
+impl WallpaperView {
+    fn weights(self) -> [f32; 3] {
+        match self {
+            WallpaperView::Lock => [1.0, 0.0, 0.0],
+            WallpaperView::Overview => [0.0, 1.0, 0.0],
+            WallpaperView::Menu => [0.0, 0.0, 1.0],
+        }
+    }
+}
+
+/// Time constant of the overview ↔ menu look blend.
+const VIEW_BLEND_TAU: f32 = 0.12;
+
 /// Default lock/overview transition duration (used for static images; live wallpapers use per-kind 600–900 ms).
 pub const WALLPAPER_LOCK_TRANSITION_DURATION: Duration = Duration::from_millis(760);
 /// Smooth two-frame static crossfade duration on the Pixman software renderer.
@@ -769,6 +793,12 @@ pub struct WallpaperManager {
     unlock_breath: f32,
     unlock_burst: f32,
     lock_transition: Option<LockTransition>,
+    /// What the lock morph currently shows: lock screen, overview or app menu (each has its own
+    /// look). Weights `[lock, overview, menu]` glide toward the active view (sum = 1) so switching
+    /// overview ↔ menu cross-blends; with no view active the last one stays for the fade-out.
+    view: WallpaperView,
+    view_w: [f32; 3],
+    view_last: Option<Duration>,
 
     desired_live: WallpaperKind,
     desired_dark: bool,
@@ -824,6 +854,9 @@ impl WallpaperManager {
             unlock_breath: 0.0,
             unlock_burst: 0.0,
             lock_transition: None,
+            view: WallpaperView::Lock,
+            view_w: [1.0, 0.0, 0.0],
+            view_last: None,
             desired_live: live_kind,
             desired_dark: appearance.dark,
             desired_accent: appearance.accent,
@@ -1032,6 +1065,25 @@ impl WallpaperManager {
         }
     }
 
+    /// Which full-screen view the lock morph belongs to (call before [`Self::set_lock_active`]).
+    pub fn set_view(&mut self, view: WallpaperView) -> bool {
+        if self.view == view {
+            return false;
+        }
+        self.view = view;
+        // Entering from the desktop: take the new look at once, nothing to blend from.
+        if self.lock_morph < 0.002 || !self.animations_enabled {
+            self.view_w = view.weights();
+        }
+        true
+    }
+
+    /// Wallpaper shader weights of the lock-screen, overview and menu looks.
+    pub fn view_weights(&self) -> [f32; 3] {
+        let m = self.lock_morph;
+        [m * self.view_w[0], m * self.view_w[1], m * self.view_w[2]]
+    }
+
     /// Set whether lock screen or overview transition (`lock = 1.0`) is active.
     pub fn set_lock_active(&mut self, active: bool, now: Duration) -> bool {
         let target = if active { 1.0_f32 } else { 0.0_f32 };
@@ -1068,7 +1120,10 @@ impl WallpaperManager {
 
     /// True while a 400 ms crossfade/accent tween or 600–900 ms lock/unlock transition is running.
     pub fn has_transition_animations(&self) -> bool {
-        self.crossfade.is_some() || self.accent_tween.is_some() || self.lock_transition.is_some()
+        self.crossfade.is_some()
+            || self.accent_tween.is_some()
+            || self.lock_transition.is_some()
+            || self.view_w != self.view.weights()
     }
 
     /// Current interpolated normalized RGB accent colour passed to live wallpaper shaders.
@@ -1141,6 +1196,24 @@ impl WallpaperManager {
             }
         }
 
+        let target_w = self.view.weights();
+        if self.view_w != target_w {
+            let dt = self.view_last.map(|t| now.saturating_sub(t).as_secs_f32()).unwrap_or(0.0).min(0.1);
+            let k = 1.0 - (-dt / VIEW_BLEND_TAU).exp();
+            let mut done = true;
+            for i in 0..3 {
+                self.view_w[i] += (target_w[i] - self.view_w[i]) * k;
+                if (self.view_w[i] - target_w[i]).abs() > 0.004 {
+                    done = false;
+                }
+            }
+            if done {
+                self.view_w = target_w;
+            }
+            progressed = true;
+        }
+        self.view_last = Some(now);
+
         if let Some(tr) = self.lock_transition.as_mut() {
             if tr.advance(now) {
                 let sample = tr.sample();
@@ -1193,7 +1266,7 @@ impl WallpaperManager {
         crossfade_alpha: f32,
         has_prev: bool,
     ) -> u64 {
-        let mut vals = [0u64; 18];
+        let mut vals = [0u64; 24];
         let mut n = 0usize;
         let mut push = |v: u64| {
             vals[n] = v;
@@ -1205,6 +1278,9 @@ impl WallpaperManager {
         push(self.lock_morph.to_bits() as u64);
         push(self.unlock_breath.to_bits() as u64);
         push(self.unlock_burst.to_bits() as u64);
+        for w in self.view_w {
+            push(w.to_bits() as u64);
+        }
         push(self.accent_current[0].to_bits() as u64);
         push(self.accent_current[1].to_bits() as u64);
         push(self.accent_current[2].to_bits() as u64);
@@ -1398,6 +1474,7 @@ impl WallpaperManager {
                         self.lock_morph,
                         self.unlock_breath,
                         self.unlock_burst,
+                        self.view_w,
                         self.accent_current,
                         1.0,
                         prev_live_prog.as_ref(),
@@ -1413,6 +1490,7 @@ impl WallpaperManager {
                 self.lock_morph,
                 self.unlock_breath,
                 self.unlock_burst,
+                self.view_w,
                 self.accent_current,
                 crossfade_alpha,
                 curr_live_prog.as_ref(),
@@ -1488,6 +1566,7 @@ impl WallpaperManager {
         let lock_morph = self.lock_morph;
         let unlock_breath = self.unlock_breath;
         let unlock_burst = self.unlock_burst;
+        let view_w = self.view_w;
         let accent = self.accent_current;
 
         let crossfade_alpha = self
@@ -1540,6 +1619,7 @@ impl WallpaperManager {
             lock_morph,
             unlock_breath,
             unlock_burst,
+            view_w,
             accent,
             crossfade_alpha,
             !has_prev,
@@ -1561,6 +1641,7 @@ impl WallpaperManager {
                     lock_morph,
                     unlock_breath,
                     unlock_burst,
+                    view_w,
                     accent,
                     1.0,
                     true,
@@ -1682,6 +1763,7 @@ impl WallpaperManager {
 
         let unlock_breath = if lock_override.is_some() { 0.0 } else { self.unlock_breath };
         let unlock_burst = if lock_override.is_some() { 0.0 } else { self.unlock_burst };
+        let view_w = if lock_override.is_some() { [1.0, 0.0, 0.0] } else { self.view_w };
         // Offscreen draw is painter's order (bottom-to-top): previous first, then current on top.
         if has_prev {
             if let Some(prev) = self.previous.as_ref() {
@@ -1693,6 +1775,7 @@ impl WallpaperManager {
                     lock_val,
                     unlock_breath,
                     unlock_burst,
+                    view_w,
                     self.accent_current,
                     1.0,
                     prev_live_prog.as_ref(),
@@ -1708,6 +1791,7 @@ impl WallpaperManager {
             lock_val,
             unlock_breath,
             unlock_burst,
+            view_w,
             self.accent_current,
             crossfade_alpha,
             curr_live_prog.as_ref(),
@@ -2176,6 +2260,7 @@ fn push_gles_layer_elements<R>(
     lock_morph: f32,
     unlock_breath: f32,
     unlock_burst: f32,
+    view_w: [f32; 3],
     accent: [f32; 3],
     alpha: f32,
     opaque: bool,
@@ -2201,11 +2286,13 @@ fn push_gles_layer_elements<R>(
             let params = WallpaperParams {
                 time: live_time,
                 phase: 0.0,
-                lock: lock_morph,
-                burst: unlock_burst,
+                lock: lock_morph * view_w[0],
+                burst: unlock_burst * view_w[0],
                 energy: 0.85,
                 dark: *dark,
-                unlock: unlock_breath,
+                unlock: unlock_breath * view_w[0],
+                overview: lock_morph * view_w[1],
+                menu: lock_morph * view_w[2],
                 accent,
             };
             let uniforms = build_wallpaper_uniforms(&params);
@@ -2352,6 +2439,7 @@ fn draw_layer_into_frame(
     lock_morph: f32,
     unlock_breath: f32,
     unlock_burst: f32,
+    view_w: [f32; 3],
     accent: [f32; 3],
     alpha: f32,
     live_prog: Option<&smithay::backend::renderer::gles::GlesPixelProgram>,
@@ -2371,11 +2459,13 @@ fn draw_layer_into_frame(
             let params = WallpaperParams {
                 time: live_time,
                 phase: 0.0,
-                lock: lock_morph,
-                burst: unlock_burst,
+                lock: lock_morph * view_w[0],
+                burst: unlock_burst * view_w[0],
                 energy: 0.85,
                 dark: *dark,
-                unlock: unlock_breath,
+                unlock: unlock_breath * view_w[0],
+                overview: lock_morph * view_w[1],
+                menu: lock_morph * view_w[2],
                 accent,
             };
             let uniforms = build_wallpaper_uniforms(&params);
@@ -2551,6 +2641,8 @@ fn render_live_cpu_to_pixman_buffer(
         energy: 0.85,
         dark,
         unlock: 0.0,
+        overview: 0.0,
+        menu: 0.0,
         accent,
     };
     let (buf_w, buf_h, pixels) = favor_wallpaper::render_cpu(kind, (src_w, src_h), (dst_w, dst_h), &params);

@@ -200,11 +200,19 @@ fn render_previews(out: &Path, node: &str, w: i32, h: i32) -> Result<usize, Box<
             .compile_custom_pixel_shader(kind.shader(), &names)
             .map_err(|e| format!("{}: shader compile failed: {e:?}", kind.key()))?;
 
-        for (suffix, lock) in LOCK_STAGES {
+        // Lock stages, then the overview and app-menu looks (dark and light).
+        let views = [("overview", 1.0, 0.0, true), ("menu", 0.0, 1.0, true), ("overview-light", 1.0, 0.0, false), ("menu-light", 0.0, 1.0, false)];
+        let stages = LOCK_STAGES
+            .iter()
+            .map(|&(s, l)| (s, l, 0.0, 0.0, true))
+            .chain(views.iter().map(|&(s, o, m, d)| (s, 0.0, o, m, d)));
+        for (suffix, lock, overview, menu, dark) in stages {
             let p = Params {
                 time: PREVIEW_TIME_SECS,
                 lock,
-                dark: true,
+                overview,
+                menu,
+                dark,
                 ..Params::default()
             };
             let uniforms = build_uniforms(&p);

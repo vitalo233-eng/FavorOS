@@ -100,8 +100,9 @@ void main() {
         }
     }
 
-    // Soft inner-lit bud heart glow at the bottom center when locked.
-    if (m > 0.05 && uv.y > 0.45) {
+    // Soft inner-lit bud heart glow at the bottom center when locked (no cut-off by height: a
+    // `uv.y > 0.45` test used to leave a visible horizontal line across the middle of the screen).
+    if (m > 0.0) {
         vec2 bp = vec2((uv.x - 0.5) * aspect, uv.y - 0.84);
         col += mix(a_d, b_d, 0.4) * fast_exp_neg(dot(bp, bp) * 9.0) * 0.22 * m;
     }

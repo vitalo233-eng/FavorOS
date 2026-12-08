@@ -12,9 +12,20 @@ uniform float u_energy;  // 0..1 intensity
 uniform float u_dark;    // 1 = dark theme, 0 = light
 uniform float u_unlock;  // 0..1 asymmetric unlock "breath" impulse, 0 at rest/locking
 uniform vec3 u_accent;   // normalized RGB accent colour (0..1)
+uniform float u_overview; // 0..1 overview look (the wallpaper recedes, muted, vignetted)
+uniform float u_menu;     // 0..1 app-menu look (frosted glass leaning in, accent-lit)
 #if defined(DEBUG_FLAGS)
 uniform float tint;
 #endif
+
+// Overview and menu move the camera, not the scene: overview pulls back (more of the wallpaper,
+// smaller), the menu leans in. Every shader reads `v_coords`, so it is redirected here.
+vec2 favor_view_uv() {
+    float ov = u_overview * u_overview * (3.0 - 2.0 * u_overview);
+    float mn = u_menu * u_menu * (3.0 - 2.0 * u_menu);
+    return (v_coords - 0.5) * (1.0 + 0.14 * ov - 0.06 * mn) + 0.5;
+}
+#define v_coords favor_view_uv()
 
 float sstep(float e0, float e1, float x) {
     float t = clamp((x - e0) / (e1 - e0), 0.0, 1.0);
@@ -124,7 +135,34 @@ vec3 lock_readability(vec3 col, vec2 uv, float aspect, float m) {
 float ign(vec2 px) {
     return fract(52.9829189 * fract(dot(px, vec2(0.06711056, 0.00583715))));
 }
+// The overview and menu looks, applied on top of the wallpaper's own colours.
+vec3 view_grade(vec3 c) {
+    float ov = smoother(u_overview);
+    float mn = smoother(u_menu);
+    if (ov + mn < 0.0005) return c;
+    vec2 q = gl_FragCoord.xy / max(size, vec2(1.0)) - 0.5;
+    q.x *= size.x / max(size.y, 1.0);
+    float luma = dot(c, vec3(0.299, 0.587, 0.114));
+    float vig = smoothstep(0.30, 1.05, length(q));
+    // Overview: depth. Muted colour and a wide soft vignette that frames the window thumbnails:
+    // deeper toward the edges in the dark theme, misty-light in the light one.
+    vec3 o = mix(vec3(luma), c, 0.60);
+    vec3 o_dark = mix(o, accent_deep(vec3(0.020, 0.024, 0.060), 0.55), 0.22) * 0.68 * (1.0 - 0.45 * vig);
+    vec3 mist = accent_light_bg(vec3(0.94, 0.95, 0.98), 0.60);
+    vec3 o_light = mix(mix(o, mist, 0.30), mist, 0.45 * vig);
+    o = mix(o_light, o_dark, u_dark);
+    // Menu: frosted glass. Colour kept, contrast eased toward a rich accent-deep (dark theme) or
+    // a pale accent mist (light theme), with a soft accent light blooming from the centre.
+    float soft = 0.5 + 0.5 * smoothstep(0.0, 1.0, luma);
+    vec3 f_dark = mix(c, accent_deep(vec3(0.030, 0.034, 0.085), 0.80), 0.50) * (0.78 + 0.22 * soft);
+    vec3 f_light = mix(c, accent_light_bg(vec3(0.96, 0.97, 0.99), 0.70), 0.58);
+    vec3 frost = mix(f_light, f_dark, u_dark);
+    frost += mix(accent_hi(), u_accent, 0.5) * (mix(0.06, 0.13, u_dark) * exp(-dot(q, q) * 2.6));
+    c = mix(c, o, ov);
+    return mix(c, frost, mn);
+}
 vec4 finish(vec3 c) {
+    c = view_grade(c);
     // Physical pixel coordinates for exact 1:1 grain and TPDF dithering.
     vec2 px = floor(gl_FragCoord.xy);
     float n1 = ign(px);
