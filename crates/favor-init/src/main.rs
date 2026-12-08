@@ -1021,6 +1021,7 @@ fn run_stage2() {
     favor_config::i18n::set_lang(&favor_config::Settings::load(favor_root).locale.language);
     bring_up_network();
     spawn_time_sync(favor_root);
+    spawn_kernel_log();
     spawn_cache_reaper(favor_root);
     init_printing(favor_root);
     init_firewall(favor_root);
@@ -1608,6 +1609,37 @@ fn spawn_cache_reaper(favor_root: &Path) {
 
 /// Network time: right after the network comes up (retrying while it is not there yet), then
 /// hourly. Settings → Language, date and time turns it off (`locale.auto_time`).
+/// Kernel messages go to /var/log/kernel.log as they come (synced to disk): after a hard hang
+/// (GPU, suspend) the last lines before it are still there. The previous boot's log is kept
+/// as kernel.log.1; the file stops at 8 MB.
+fn spawn_kernel_log() {
+    use std::io::{BufRead, BufReader, Write};
+    let _ = fs::create_dir_all("/var/log");
+    let _ = fs::rename("/var/log/kernel.log", "/var/log/kernel.log.1");
+    std::thread::spawn(|| {
+        let Ok(kmsg) = fs::File::open("/dev/kmsg") else { return };
+        let Ok(mut out) = OpenOptions::new().create(true).append(true).open("/var/log/kernel.log") else { return };
+        let mut written = 0usize;
+        // /dev/kmsg: one record per read: "prio,seq,usec,flags;text".
+        for line in BufReader::new(kmsg).lines() {
+            let Ok(line) = line else { continue };
+            let text = match line.split_once(';') {
+                Some((head, msg)) => {
+                    let usec: u64 = head.split(',').nth(2).and_then(|v| v.parse().ok()).unwrap_or(0);
+                    format!("[{:>6}.{:06}] {msg}\n", usec / 1_000_000, usec % 1_000_000)
+                }
+                None => continue,
+            };
+            if written > 8 << 20 {
+                continue;
+            }
+            written += text.len();
+            let _ = out.write_all(text.as_bytes());
+            let _ = out.sync_data();
+        }
+    });
+}
+
 fn spawn_time_sync(favor_root: &Path) {
     let root = favor_root.to_path_buf();
     std::thread::spawn(move || {

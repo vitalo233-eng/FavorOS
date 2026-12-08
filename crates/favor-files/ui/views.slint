@@ -5,7 +5,7 @@
 // 2: ColumnsView (Finder Miller columns + auto-scrolling + right-hand Preview Pane with "More...")
 // 3: GalleryView (large centerpiece preview + bottom thumbnail filmstrip)
 import { Theme, Icons, Button, ButtonKind } from "@favor";
-import { Item, ColumnData, PreviewInfo, Kinds } from "types.slint";
+import { Item, ColumnData, PreviewInfo, Kinds, Swipe } from "types.slint";
 
 component TagDots inherits HorizontalLayout {
     in property <color> tag1;
@@ -222,6 +222,7 @@ export component IconsView inherits Rectangle {
                     else if ev.delta-y < 0 { root.zoom-delta(-8); }
                     return accept;
                 }
+                if Swipe.feed(ev.delta-x, ev.delta-y) { return accept; }
                 reject
             }
             pointer-event(e) => {
@@ -424,6 +425,10 @@ export component IconsView inherits Rectangle {
                         }
                     }
                     double-clicked => { root.activate(it.index); }
+                    scroll-event(ev) => {
+                        if Swipe.feed(ev.delta-x, ev.delta-y) { return accept; }
+                        reject
+                    }
                 }
             }
         }
@@ -846,6 +851,10 @@ export component ListViewPane inherits Rectangle {
                             }
                         }
                         double-clicked => { root.activate(it.index); }
+                        scroll-event(ev) => {
+                            if Swipe.feed(ev.delta-x, ev.delta-y) { return accept; }
+                            reject
+                        }
                     }
 
                     HorizontalLayout {

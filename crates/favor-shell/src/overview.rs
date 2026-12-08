@@ -508,6 +508,10 @@ pub struct OverviewLayer {
     open_folder: Option<String>,
     /// Slot the pointer rests over between tiles, and since when (see `REFLOW_DWELL`).
     pending_slot: Option<(usize, std::time::Instant)>,
+    /// Window cards and workspace thumbnails, updated row by row: replacing the models on
+    /// every thumbnail refresh recreated the items, so hover and clicks jumped off them.
+    windows_model: Rc<VecModel<OverviewWindow>>,
+    workspaces_model: Rc<VecModel<WorkspaceThumb>>,
     grid_scroll: f32,
     last_pointer: Cell<LogicalPosition>,
     pointer_inside: Cell<bool>,
@@ -691,12 +695,16 @@ impl OverviewLayer {
             app_drag: AppDrag::None,
             open_folder: None,
             pending_slot: None,
+            windows_model: Rc::new(VecModel::default()),
+            workspaces_model: Rc::new(VecModel::default()),
             grid_scroll: 0.0,
             last_pointer: Cell::new(LogicalPosition::new(0.0, 0.0)),
             pointer_inside: Cell::new(false),
             sw_buf: Vec::new(),
             sw_rgba: Vec::new(),
         };
+        layer.component.set_windows(ModelRc::from(layer.windows_model.clone()));
+        layer.component.set_workspaces(ModelRc::from(layer.workspaces_model.clone()));
         layer.apply_settings(settings);
         layer.push_apps_to_slint();
         Ok(layer)
@@ -1004,8 +1012,7 @@ impl OverviewLayer {
                 }
             })
             .collect();
-        self.component
-            .set_windows(ModelRc::new(VecModel::from(model)));
+        update_model(&self.windows_model, model);
     }
 
     /// Updates workspace strip counts, thumbnails, and active workspace (`1`-based).
@@ -1029,8 +1036,7 @@ impl OverviewLayer {
                 thumb: self.ws_thumbs.get(&e.workspace).cloned().unwrap_or_default(),
             })
             .collect();
-        self.component
-            .set_workspaces(ModelRc::new(VecModel::from(model)));
+        update_model(&self.workspaces_model, model);
         self.component
             .set_current_workspace(self.current_workspace.saturating_sub(1) as i32);
         self.adapter.request_redraw_now();
@@ -2141,6 +2147,21 @@ fn sanitize_scale(scale: f32) -> f32 {
         scale.clamp(0.5, 4.0)
     } else {
         1.0
+    }
+}
+
+/// Puts `rows` into `model` keeping existing rows (and the Slint items bound to them) where the
+/// count is unchanged; only rows that differ are touched.
+fn update_model<T: Clone + PartialEq + 'static>(model: &VecModel<T>, rows: Vec<T>) {
+    use slint::Model;
+    if model.row_count() != rows.len() {
+        model.set_vec(rows);
+        return;
+    }
+    for (i, r) in rows.into_iter().enumerate() {
+        if model.row_data(i).as_ref() != Some(&r) {
+            model.set_row_data(i, r);
+        }
     }
 }
 

@@ -509,6 +509,13 @@ if [[ -d "${WIN32_STAGE}/opt/favoros/runtime" ]]; then
         mkdir -p "${ROOTFS_DIR}/usr/share/wine"
         cp -a "${WIN32_STAGE}/usr/share/wine/." "${ROOTFS_DIR}/usr/share/wine/"
     fi
+    # WineHQ's Wine looks for wine-mono / wine-gecko under its own data dir only: without these
+    # links it offers to download them on the first start of a program.
+    for addon in mono gecko; do
+        if [[ -d "${ROOTFS_DIR}/usr/share/wine/${addon}" && -d "${ROOTFS_DIR}/opt/wine-stable/share/wine" ]]; then
+            ln -sfn /usr/share/wine/${addon} "${ROOTFS_DIR}/opt/wine-stable/share/wine/${addon}"
+        fi
+    done
     # Third-party PE libraries Wine was linked against (zlib1.dll, libgnutls …): Ubuntu's Wine
     # looks in the *ucrt* trees too; without them user32.dll fails to load (zlib1.dll).
     for d in "${WIN32_STAGE}"/usr/*-w64-mingw32*; do

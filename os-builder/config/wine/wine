@@ -15,13 +15,26 @@ put_zlib() {
     done
 }
 put_zlib
+# The prefix is created / updated (after a Wine update) without a screen: no «Wine configuration
+# is being updated» window and no add-on offers in front of the program. favor-init also does
+# this in the background right after sign-in, so a program normally starts at once.
+inf="/opt/wine-stable/share/wine/wine.inf"
+stamp=$(cut -d' ' -f1 "$prefix/.update-timestamp" 2>/dev/null)
+if [ "${1:-}" != "wineboot" ] && { [ ! -f "$prefix/system.reg" ] || { [ -f "$inf" ] && [ "$stamp" != "$(stat -c %Y "$inf")" ]; }; }; then
+    env -u DISPLAY -u WAYLAND_DISPLAY WINEDLLOVERRIDES="winemenubuilder.exe=d" \
+        "$WINELOADER" wineboot -u >/dev/null 2>&1
+    "$WINESERVER" -w 2>/dev/null
+    put_zlib
+fi
 tune="/usr/share/favoros/wine/prefix-tuning.reg"
 mark="$prefix/.favoros-tuning-2"  # bumped when prefix-tuning.reg changes
 if [ -f "$tune" ] && [ ! -e "$mark" ] && [ "${1:-}" != "regedit" ] && [ "${1:-}" != "wineboot" ]; then
     # Creates the prefix if needed (wine-mono / wine-gecko come from /usr/share/wine).
-    "$WINELOADER" wineboot -u >/dev/null 2>&1
+    env -u DISPLAY -u WAYLAND_DISPLAY "$WINELOADER" wineboot -u >/dev/null 2>&1
     put_zlib
-    "$WINELOADER" wineboot -u >/dev/null 2>&1   # second pass completes what needed user32
+    env -u DISPLAY -u WAYLAND_DISPLAY "$WINELOADER" wineboot -u >/dev/null 2>&1   # second pass completes what needed user32
     "$WINELOADER" regedit /S "$tune" >/dev/null 2>&1 && : > "$mark"
 fi
+# Wine's own menu entries and file associations stay out: FavorOS integrates programs itself.
+export WINEDLLOVERRIDES="winemenubuilder.exe=d${WINEDLLOVERRIDES:+;$WINEDLLOVERRIDES}"
 exec "$WINELOADER" "$@"

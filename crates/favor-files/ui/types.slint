@@ -1,6 +1,38 @@
 // Shared data structs and file-kind metadata for FavorOS Files.
 import { Theme, Icons } from "@favor";
 
+// Two-finger horizontal swipe on the touchpad = back / forward (like a browser): fingers to the
+// right go back. One step per swipe; vertical scrolling is left alone.
+export global Swipe {
+    callback navigate(int); // -1 back, +1 forward
+    in-out property <length> acc;
+    in-out property <duration> last-event;
+    in-out property <duration> last-fire;
+    public function feed(dx: length, dy: length) -> bool {
+        if abs(dx) <= abs(dy) * 1.5 || abs(dx) < 0.5px {
+            return false;
+        }
+        if animation-tick() - self.last-event > 250ms {
+            self.acc = 0px;
+        }
+        self.last-event = animation-tick();
+        if animation-tick() - self.last-fire < 700ms {
+            return true;
+        }
+        self.acc += dx;
+        if self.acc > 150px {
+            self.acc = 0px;
+            self.last-fire = animation-tick();
+            self.navigate(-1);
+        } else if self.acc < -150px {
+            self.acc = 0px;
+            self.last-fire = animation-tick();
+            self.navigate(1);
+        }
+        return true;
+    }
+}
+
 export struct Item {
     index: int,
     is-group: bool,

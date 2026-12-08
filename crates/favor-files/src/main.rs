@@ -934,6 +934,39 @@ fn tag_dots_for(store: &Store, path: &Path) -> (Color, Color, Color, i32) {
     (c(0), c(1), c(2), tags.len().min(3) as i32)
 }
 
+thread_local! {
+    /// The views' item models, updated row by row: replacing them on every change (a click
+    /// selecting a file, a thumbnail arriving) recreated the items between the two clicks of a
+    /// double-click, so folders did not open.
+    static VISIBLE_ITEMS: std::rc::Rc<VecModel<Item>> = std::rc::Rc::new(VecModel::default());
+    static GALLERY_ITEMS: std::rc::Rc<VecModel<Item>> = std::rc::Rc::new(VecModel::default());
+}
+
+/// Fills a view model in place, binding it to the window property first if it is not yet.
+fn update_rows<T: Clone + PartialEq + 'static>(
+    model: &'static std::thread::LocalKey<std::rc::Rc<VecModel<T>>>,
+    rows: Vec<T>,
+    current: ModelRc<T>,
+    bind: impl FnOnce(ModelRc<T>),
+) {
+    use slint::Model;
+    model.with(|m| {
+        let ours = ModelRc::from(m.clone());
+        if current != ours {
+            bind(ours);
+        }
+        if m.row_count() != rows.len() {
+            m.set_vec(rows);
+            return;
+        }
+        for (i, r) in rows.into_iter().enumerate() {
+            if m.row_data(i).as_ref() != Some(&r) {
+                m.set_row_data(i, r);
+            }
+        }
+    });
+}
+
 fn row_to_slint_item(
     ui: &FilesWindow,
     st: &AppState,
@@ -1062,7 +1095,7 @@ fn push_viewport(ui: &FilesWindow, st: &mut AppState) {
                 }
                 visible.push(row_to_slint_item(ui, st, i, r, &cut_set, in_home));
             }
-            ui.set_visible_items(ModelRc::new(VecModel::from(visible)));
+            update_rows(&VISIBLE_ITEMS, visible, ui.get_visible_items(), |m| ui.set_visible_items(m));
             request_thumbs(st, need_thumbs);
         }
         ViewMode::Columns => push_miller_columns(ui, st),
@@ -1317,7 +1350,7 @@ fn push_gallery(ui: &FilesWindow, st: &mut AppState, cut_set: &HashSet<PathBuf>,
     let preview_entry = active_row
         .and_then(|i| st.tab().display_rows.get(i).and_then(|r| r.entry.clone()));
     let preview = build_preview_info(ui, st, preview_entry.as_ref());
-    ui.set_gallery_items(ModelRc::new(VecModel::from(film)));
+    update_rows(&GALLERY_ITEMS, film, ui.get_gallery_items(), |m| ui.set_gallery_items(m));
     ui.set_gallery_selected(active_row.map(|i| i as i32).unwrap_or(-1));
     ui.set_preview(preview);
 }
@@ -2925,6 +2958,19 @@ fn wire(ui: &FilesWindow, state: Shared) {
             navigate(&ui, &state, p, false);
         }
     });
+
+    {
+        let weak = ui.as_weak();
+        ui.global::<Swipe>().on_navigate(move |dir| {
+            if let Some(ui) = weak.upgrade() {
+                if dir < 0 {
+                    ui.invoke_back();
+                } else {
+                    ui.invoke_forward();
+                }
+            }
+        });
+    }
 
     on!(on_up, |ui, state| {
         let parent = {

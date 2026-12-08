@@ -1037,6 +1037,19 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         self.osk_synced = true;
         self.sync_screen_keyboard();
         apply_proxy_env(&self.wm.settings.network);
+        // Windows programs: create / update the user's Wine prefix now, quietly and at low
+        // priority, so the first .exe opens at once with no setup windows in front of it.
+        if std::path::Path::new("/opt/favoros/runtime/bin/wine").exists() {
+            let _ = std::process::Command::new("favor-box")
+                .args(["as-user", "--", "nice", "-n", "19", "/opt/favoros/runtime/bin/wine", "cmd", "/c", "exit"])
+                .env_remove("DISPLAY")
+                .env_remove("WAYLAND_DISPLAY")
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+                .map(|mut c| std::thread::spawn(move || c.wait()));
+        }
         let entries = crate::autostart::collect_all(
             self.wm.config_root(),
             &self.wm.settings.session.user_name,

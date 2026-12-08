@@ -485,6 +485,9 @@ impl LayerBacking {
 }
 
 /// Built-in Slint shell controller embedded in `FavorState`.
+/// Length of the lock / unlock effect.
+const LOCK_FX_DURATION: Duration = Duration::from_millis(380);
+
 pub struct BuiltinShell {
     enabled: bool,
     installer_mode: bool,
@@ -553,6 +556,8 @@ pub struct BuiltinShell {
     lock_screen: Option<LockScreenLayer>,
     lock_backing: Option<LayerBacking>,
     locked: bool,
+    /// Lock / unlock effect in progress: when it started and whether the screen is locking.
+    lock_fx: Option<(std::time::Instant, bool)>,
     lock_auth_ping: Option<Ping>,
     lock_lockout_timer: Option<RegistrationToken>,
     power_menu: Option<PowerMenuLayer>,
@@ -714,6 +719,7 @@ impl BuiltinShell {
             lock_screen: None,
             lock_backing: None,
             locked: false,
+            lock_fx: None,
             lock_auth_ping: None,
             lock_lockout_timer: None,
             power_menu: None,
@@ -873,6 +879,39 @@ impl BuiltinShell {
 
     pub fn is_locked(&self) -> bool {
         self.locked
+    }
+
+    /// Eased progress `0..=1` of the lock/unlock effect and whether it is locking.
+    fn lock_fx_progress(&self) -> Option<(f32, bool)> {
+        let (start, locking) = self.lock_fx?;
+        let t = (start.elapsed().as_secs_f32() / LOCK_FX_DURATION.as_secs_f32()).min(1.0);
+        Some((1.0 - (1.0 - t).powi(3), locking))
+    }
+
+    /// While the screen locks, the desktop stays drawn under the incoming lock screen.
+    pub fn is_lock_fx_entering(&self) -> bool {
+        self.lock_fx_progress().is_some_and(|(_, locking)| locking)
+    }
+
+    /// The lock screen layer over the desktop during the effect: fading in with a slight zoom
+    /// while locking, out while unlocking.
+    pub fn render_lock_fx_element<R>(
+        &self,
+        output: &Output,
+        primary_name: Option<&str>,
+        renderer: &mut R,
+    ) -> Option<OutputRenderElements<R, WindowRenderElement<R>>>
+    where
+        R: FavorRenderer,
+        R::TextureId: Clone + Send + Texture + 'static,
+    {
+        let (e, locking) = self.lock_fx_progress()?;
+        if !self.is_panel_output(output, primary_name) {
+            return None;
+        }
+        let (alpha, zoom) = if locking { (e, 1.04 - 0.04 * e as f64) } else { (1.0 - e, 1.0 + 0.04 * e as f64) };
+        let scale = Scale::from(output.current_scale().fractional_scale());
+        self.lock_backing.as_ref()?.render_element_transformed(renderer, scale, Point::from((0, 0)), zoom, alpha)
     }
 
     pub fn lock_screen(&self) -> Option<&LockScreenLayer> {
@@ -3786,6 +3825,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             return;
         }
         let was_locked = self.builtin_shell.locked;
+        info!("lock: begin");
         self.ensure_lock_auth_ping();
         self.close_context_menu();
         self.close_dock_preview(false);
@@ -3837,6 +3877,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         }
 
         self.builtin_shell.locked = true;
+        if !was_locked && self.wm.animations_enabled() {
+            self.builtin_shell.lock_fx = Some((std::time::Instant::now(), true));
+        }
         let handle = self.handle.clone();
         self.idle.cancel_lock_timer(&handle);
 
@@ -3845,11 +3888,13 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let settings = self.wm.settings.clone();
         let status = self.builtin_shell.system_status.clone();
         let (_, layout_short) = self.current_layout_info();
+        info!("lock: input released, opening the lock screen");
         if let Some(ls) = self.builtin_shell.lock_screen.as_mut() {
             ls.apply_system_status(&status);
             ls.update_layout(&layout_short);
             ls.open(&root, &settings, now);
         }
+        info!("lock: lock screen open");
 
         self.sync_idle_inhibitors();
         self.sync_wallpaper_lock_target();
@@ -3869,6 +3914,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             return;
         }
         self.builtin_shell.locked = false;
+        self.builtin_shell.lock_fx = self.wm.animations_enabled().then(|| (std::time::Instant::now(), false));
         if let Some(old) = self.builtin_shell.lock_lockout_timer.take() {
             self.handle.remove(old);
         }
@@ -6494,6 +6540,19 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             return false;
         }
         let mut progressed = false;
+
+        // Lock / unlock effect: windows fade against the lock screen.
+        match self.builtin_shell.lock_fx_progress() {
+            Some((e, locking)) => {
+                crate::render::set_windows_fade(if locking { 1.0 - e } else { e });
+                if e >= 1.0 {
+                    self.builtin_shell.lock_fx = None;
+                    crate::render::set_windows_fade(1.0);
+                }
+                progressed = true;
+            }
+            None => crate::render::set_windows_fade(1.0),
+        }
 
         if !self.builtin_shell.dock_hide_spring.is_settled() {
             let dt = self

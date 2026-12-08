@@ -2035,6 +2035,18 @@ where
 }
 
 #[allow(clippy::too_many_arguments)]
+/// Opacity of all windows (`1` normally): the lock screen fades them out as it comes in and back
+/// as it leaves. Stored as `f32` bits; set by the compositor's lock transition.
+static WINDOWS_FADE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x3F80_0000);
+
+pub fn windows_fade() -> f32 {
+    f32::from_bits(WINDOWS_FADE.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+pub fn set_windows_fade(v: f32) {
+    WINDOWS_FADE.store(v.clamp(0.0, 1.0).to_bits(), std::sync::atomic::Ordering::Relaxed);
+}
+
 fn push_window_elements<R>(
     out: &mut Vec<OutputRenderElements<R, WindowRenderElement<R>>>,
     renderer: &mut R,
@@ -2055,6 +2067,11 @@ fn push_window_elements<R>(
     R: FavorRenderer,
     R::TextureId: Clone + Send + Texture + 'static,
 {
+    // Lock / unlock: windows fade with the lock screen's entrance and exit.
+    let mut transform = transform;
+    let fade = windows_fade();
+    transform.alpha *= fade;
+    transform.shadow_alpha *= fade;
     // Path A: GLES Genie minimize/unminimize deformation (single GPU textured quad + fading shadow).
     if let (Some(mut gp), Some(snap), Some(shaders)) = (anim_render.genie, anim_render.snapshot, shaders) {
         if let SnapshotBacking::Gles {
@@ -2640,6 +2657,12 @@ where
         show_window_preview,
         include_screenshot_ui,
     );
+    // Lock / unlock effect: the lock screen over the (fading) desktop.
+    if !builtin_shell.is_locked() || builtin_shell.is_lock_fx_entering() {
+        if let Some(e) = builtin_shell.render_lock_fx_element(output, primary_output_name, renderer) {
+            elements.insert(0, e);
+        }
+    }
     // Idle fade-out before the displays go off: black over everything, on top.
     let fade = crate::protocols::idle::screen_fade();
     if include_screenshot_ui && fade > 0.001 {
@@ -2759,7 +2782,7 @@ where
     }
 
     // Built-in LockScreen (task 11): rendered above everything over the blurred/dimmed live wallpaper.
-    if builtin_shell.is_locked() {
+    if builtin_shell.is_locked() && !builtin_shell.is_lock_fx_entering() {
         let mut elements: Vec<OutputRenderElements<R, WindowRenderElement<R>>> = custom_elements
             .into_iter()
             .map(OutputRenderElements::from)
@@ -3199,9 +3222,12 @@ where
                 );
             }
 
-            // Visible windows in top-to-bottom order.
-            let ws_windows: Vec<_> = wm.visible_windows_on_workspace(ws).collect();
-            for win in ws_windows.into_iter().rev() {
+            // Visible windows in top-to-bottom order; a window flying to or from the dock is
+            // drawn above the rest, otherwise windows over it hide its (un)minimize animation.
+            let mut ws_windows: Vec<_> = wm.visible_windows_on_workspace(ws).collect();
+            ws_windows.reverse();
+            ws_windows.sort_by_key(|w| w.anim.as_ref().and_then(crate::anim::WindowAnim::minimize_progress).is_none());
+            for win in ws_windows {
                 // Skip unplaced windows until their first real buffer commit sets valid geometry.
                 if !win.placed && win.window.geometry().size.w <= 0 {
                     continue;
