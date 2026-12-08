@@ -552,11 +552,32 @@ msgstr "PDF dokumenti"
 msgid "Folders"
 msgstr "Mape"
 
+msgid "Apps"
+msgstr "Aplikacije"
+
+msgid "Installed apps and which app opens links, music, videos, photos and documents"
+msgstr "Instalirane aplikacije i čime se otvaraju poveznice, glazba, videozapisi, fotografije i dokumenti"
+
+msgid "Installed apps"
+msgstr "Instalirane aplikacije"
+
+msgid "Apps from Flathub, Linux distributions and Windows are removed here; FavorOS apps stay."
+msgstr "Ovdje se uklanjaju aplikacije s Flathuba, Linux distribucija i Windowsa; aplikacije FavorOS ostaju."
+
+msgid "Search apps"
+msgstr "Pretraži aplikacije"
+
+msgid "Could not remove {}"
+msgstr "Nije moguće ukloniti {}"
+
+msgid "Remove"
+msgstr "Ukloni"
+
+msgid "Open"
+msgstr "Otvori"
+
 msgid "Default apps"
 msgstr "Zadane aplikacije"
-
-msgid "Which app opens links, music, videos, photos and documents"
-msgstr "Koja aplikacija otvara poveznice, glazbu, videozapise, fotografije i dokumente"
 
 msgid "No suitable apps"
 msgstr "Nema prikladnih aplikacija"
@@ -722,9 +743,6 @@ msgstr "Otkaži zadatke"
 
 msgid "Print test page"
 msgstr "Ispiši probnu stranicu"
-
-msgid "Remove"
-msgstr "Ukloni"
 
 msgid "Printers"
 msgstr "Pisači"
@@ -1116,15 +1134,6 @@ msgstr "Veliko"
 msgid "Huge"
 msgstr "Ogromno"
 
-msgid "Try it: click or double-click here, scroll over it"
-msgstr "Isprobajte: kliknite ili dvaput kliknite ovdje, pomičite kotačićem"
-
-msgid "Double click!"
-msgstr "Dvostruki klik!"
-
-msgid "Single click"
-msgstr "Jednostruki klik"
-
 msgid "Keyboard"
 msgstr "Tipkovnica"
 
@@ -1149,6 +1158,27 @@ msgstr "Promjena rasporeda"
 msgid "Switch layouts with"
 msgstr "Mijenjaj rasporede pomoću"
 
+msgid "Right Ctrl"
+msgstr "Desni Ctrl"
+
+msgid "Right Alt"
+msgstr "Desni Alt"
+
+msgid "Left Win"
+msgstr "Lijevi Win"
+
+msgid "Your own combination"
+msgstr "Vlastita kombinacija"
+
+msgid "Your combination"
+msgstr "Vaša kombinacija"
+
+msgid "Click and press the keys that should switch the layout"
+msgstr "Kliknite i pritisnite tipke koje će mijenjati raspored"
+
+msgid "Press keys…"
+msgstr "Pritisnite tipke…"
+
 msgid "Caps Lock key"
 msgstr "Tipka Caps Lock"
 
@@ -1167,23 +1197,20 @@ msgstr "Tipka Compose unosi znakove poput «, », —, €, ©, é: pritisnite j
 msgid "Compose key"
 msgstr "Tipka Compose"
 
-msgid "Right Alt"
-msgstr "Desni Alt"
-
 msgid "Right Win"
 msgstr "Desni Win"
 
 msgid "Menu key"
 msgstr "Tipka izbornika"
 
-msgid "Right Ctrl"
-msgstr "Desni Ctrl"
-
 msgid "Swap Alt and Win"
 msgstr "Zamijeni Alt i Win"
 
 msgid "Useful for Mac keyboards"
 msgstr "Korisno za Mac tipkovnice"
+
+msgid "Keyboard backlight"
+msgstr "Osvjetljenje tipkovnice"
 
 msgid "Repeat delay"
 msgstr "Odgoda ponavljanja"
@@ -1217,9 +1244,6 @@ msgstr "Kliknite prečac i pritisnite nove tipke. Esc odustaje, Backspace isklju
 
 msgid "Reset all"
 msgstr "Vrati sve na zadano"
-
-msgid "Press keys…"
-msgstr "Pritisnite tipke…"
 
 msgid "Date, time and language"
 msgstr "Datum, vrijeme i jezik"
@@ -1545,8 +1569,8 @@ msgstr "Licence"
 msgid "FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses."
 msgstr "FavorOS je slobodni softver pod licencom GNU GPL verzije 3 ili novije. Licence svih njegovih komponenti nalaze se u /usr/share/licenses."
 
-msgid "Open"
-msgstr "Otvori"
+msgid "FavorOS"
+msgstr "FavorOS"
 
 msgid "gateway"
 msgstr "mrežni pristupnik"
@@ -1574,9 +1598,6 @@ msgstr "Nije moguće dodati pisač"
 
 msgid "Universal access"
 msgstr "Opća pristupačnost"
-
-msgid "Apps"
-msgstr "Aplikacije"
 
 msgid "Search settings"
 msgstr "Pretraži postavke"

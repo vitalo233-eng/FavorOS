@@ -981,6 +981,37 @@ fn installed(b: &str) -> i32 {
     0
 }
 
+/// Removes the program behind a box menu entry (`stem` = the original `.desktop` name inside the
+/// box): finds the package that owns it, removes it with the box's package manager, refreshes the
+/// menu (Settings → Apps → Remove).
+fn remove_app(b: &str, stem: &str) -> i32 {
+    if !exists(b) {
+        return 1;
+    }
+    let file = format!("/usr/share/applications/{stem}.desktop");
+    let owner: &[&str] = match b {
+        "arch" => &["pacman", "-Qqo"],
+        "fedora" => &["rpm", "-qf", "--qf", "%{NAME}\\n"],
+        _ => &["dpkg", "-S"],
+    };
+    let mut argv: Vec<&str> = owner.to_vec();
+    argv.push(&file);
+    let Ok(out) = enter_cmd(b, &argv).stderr(Stdio::null()).output() else { return 1 };
+    let text = String::from_utf8_lossy(&out.stdout);
+    // dpkg -S prints "pkg: /path", the others just the name.
+    let Some(pkg) = text.lines().next().map(|l| l.split(':').next().unwrap_or(l).trim().to_string()).filter(|p| !p.is_empty()) else {
+        return 1;
+    };
+    let remove: Vec<&str> = match b {
+        "arch" => vec!["pacman", "-Rns", "--noconfirm", &pkg],
+        "fedora" => vec!["dnf", "remove", "-y", &pkg],
+        _ => vec!["apt-get", "remove", "-y", &pkg],
+    };
+    let code = run_in(b, &remove, false);
+    sync_box(b, true);
+    code
+}
+
 /// Starts the program a package installed (its exported menu entry).
 fn launch(b: &str, pkg: &str) -> i32 {
     let list: &[&str] = match b {
@@ -1131,6 +1162,10 @@ fn main() {
         Some("launch") => match (rest.get(1), rest.get(2)) {
             (Some(b), Some(p)) => launch(b, p),
             _ => die(pick("favor-box launch <box> <пакет>", "favor-box launch <box> <package>", "favor-box launch <box> <пакет>")),
+        },
+        Some("remove-app") => match (rest.get(1), rest.get(2)) {
+            (Some(b), Some(stem)) => remove_app(b, stem),
+            _ => die("favor-box remove-app <box> <desktop-stem>"),
         },
         Some("sync") => {
             for d in DISTROS {

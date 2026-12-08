@@ -29,6 +29,16 @@ export struct DefaultAppRow {
     current: int,
 }
 
+// Settings → Apps → Installed apps.
+export struct InstalledApp {
+    index: int,
+    name: string,
+    source: string,
+    icon: image,
+    kind: int,      // 0 FavorOS, 1 Flathub, 2 Linux box, 3 Windows
+    removable: bool,
+}
+
 export struct NotifyAppRow {
     name: string,
     banners: bool,
@@ -1294,11 +1304,88 @@ component SoundPage inherits VerticalLayout {
 component DefaultAppsPage inherits VerticalLayout {
     in property <[DefaultAppRow]> rows;
     callback chosen(int, int);
+    in property <[InstalledApp]> apps;
+    in-out property <string> query;
+    in property <int> busy: -1;
+    in property <string> error;
+    callback search();
+    callback open(int);
+    callback remove(int);
+    property <int> confirm: -1;
     spacing: 18px;
     property <[string]> titles: [@tr("Web browser"), @tr("Mail"), @tr("Music"), @tr("Video"), @tr("Photos"), @tr("Text files"), @tr("PDF documents"), @tr("Folders")];
     property <[image]> icons: [Icons.globe, Icons.bell, Icons.file-audio, Icons.file-video, Icons.file-image, Icons.file-text, Icons.file-pdf, Icons.folder];
-    PageHeader { title: @tr("Default apps"); subtitle: @tr("Which app opens links, music, videos, photos and documents"); }
+    PageHeader { title: @tr("Apps"); subtitle: @tr("Installed apps and which app opens links, music, videos, photos and documents"); }
     PreferencesGroup {
+        title: @tr("Installed apps");
+        description: @tr("Apps from Flathub, Linux distributions and Windows are removed here; FavorOS apps stay.");
+        Rectangle {
+            height: 56px;
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                padding-top: 10px;
+                padding-bottom: 10px;
+                SearchField {
+                    placeholder: @tr("Search apps");
+                    text <=> root.query;
+                    edited => { root.search(); }
+                }
+            }
+        }
+        if root.error != "": Text {
+            text: "    " + @tr("Could not remove {}", root.error);
+            color: Theme.danger;
+            font-size: Theme.font-s;
+        }
+        for a[i] in root.apps: Rectangle {
+            height: 58px;
+            background: row-ta.has-hover ? Theme.surface-hover : transparent;
+            animate background { duration: Theme.fast; }
+            row-ta := TouchArea { }
+            Rectangle { y: parent.height - 1px; x: 16px; width: parent.width - 32px; height: 1px; background: Theme.border; visible: i < root.apps.length - 1; }
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 12px;
+                spacing: 12px;
+                if a.icon.width > 0: Image { source: a.icon; width: 32px; height: 32px; y: (parent.height - self.height) / 2; image-fit: contain; }
+                if a.icon.width == 0: Rectangle {
+                    width: 32px;
+                    height: 32px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 9px;
+                    background: Theme.accent-soft;
+                    Image { source: Icons.apps; width: 18px; height: 18px; colorize: Theme.accent; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    horizontal-stretch: 1;
+                    Text { text: a.name; color: Theme.text; font-size: Theme.font-m; font-weight: 500; overflow: elide; }
+                    Text { text: a.source; color: Theme.text-dim; font-size: Theme.font-s; overflow: elide; }
+                }
+                if root.busy == a.index: Spinner { width: 20px; height: 20px; y: (parent.height - self.height) / 2; }
+                if root.busy != a.index && root.confirm == a.index: VerticalLayout {
+                    alignment: center;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Button { text: @tr("Remove"); kind: ButtonKind.danger; clicked => { root.confirm = -1; root.remove(a.index); } }
+                        Button { text: @tr("Cancel"); kind: ButtonKind.flat; clicked => { root.confirm = -1; } }
+                    }
+                }
+                if root.busy != a.index && root.confirm != a.index: VerticalLayout {
+                    alignment: center;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Button { text: @tr("Open"); kind: ButtonKind.flat; clicked => { root.open(a.index); } }
+                        if a.removable: Button { text: @tr("Remove"); kind: ButtonKind.flat; clicked => { root.confirm = a.index; } }
+                    }
+                }
+            }
+        }
+    }
+    PreferencesGroup {
+        title: @tr("Default apps");
         for r[i] in root.rows: ComboRow {
             icon: root.icons[i];
             title: root.titles[i];
@@ -3415,6 +3502,14 @@ export component SettingsWindow inherits Window {
     in-out property <bool> notify-dnd;
     in property <[NotifyAppRow]> notify-apps;
     in property <[DefaultAppRow]> default-apps;
+    in property <[InstalledApp]> installed-apps;
+    in-out property <string> apps-query;
+    in-out property <int> app-busy: -1;
+    in-out property <string> app-error;
+    out property <string> tr-app-system: @tr("FavorOS");
+    callback apps-search();
+    callback app-open(int);
+    callback app-remove(int);
     in-out property <bool> hot-corner: true;
     in-out property <[int]> hot-corners: [1, 0, 0, 0];
     in-out property <bool> switcher-current;
@@ -3962,6 +4057,13 @@ export component SettingsWindow inherits Window {
                     if root.section == 16: DefaultAppsPage {
                         rows: root.default-apps;
                         chosen(c, i) => { root.default-app-chosen(c, i); }
+                        apps: root.installed-apps;
+                        query <=> root.apps-query;
+                        busy: root.app-busy;
+                        error: root.app-error;
+                        search => { root.apps-search(); }
+                        open(i) => { root.app-open(i); }
+                        remove(i) => { root.app-error = ""; root.app-remove(i); }
                     }
                     if root.section == 17: MultitaskingPage {
                         hot-corner <=> root.hot-corner;

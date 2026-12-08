@@ -35,6 +35,4 @@ if [ -f "$tune" ] && [ ! -e "$mark" ] && [ "${1:-}" != "regedit" ] && [ "${1:-}"
     env -u DISPLAY -u WAYLAND_DISPLAY "$WINELOADER" wineboot -u >/dev/null 2>&1   # second pass completes what needed user32
     "$WINELOADER" regedit /S "$tune" >/dev/null 2>&1 && : > "$mark"
 fi
-# Wine's own menu entries and file associations stay out: FavorOS integrates programs itself.
-export WINEDLLOVERRIDES="winemenubuilder.exe=d${WINEDLLOVERRIDES:+;$WINEDLLOVERRIDES}"
 exec "$WINELOADER" "$@"

@@ -149,6 +149,7 @@ Applying…	favor-firewall:ui
 Apps	favor-monitor:ui, favor-settings:ui
 Apps appear here after they send their first notification.	favor-settings:ui
 Apps from Flathub run in a sandbox and are updated separately from FavorOS.	favor-store:ui
+Apps from Flathub, Linux distributions and Windows are removed here; FavorOS apps stay.	favor-settings:ui
 Arch Linux package	favor-pkg:rust
 Archive	favor-files:ui
 Archives	favor-files:ui
@@ -256,6 +257,7 @@ Clear all	favor-clip:ui
 Clearing old RAID metadata and preparing disks...	favor-install:rust
 Click a display to configure its settings.	favor-settings:ui
 Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	favor-settings:ui
+Click and press the keys that should switch the layout	favor-settings:ui
 Click the clock at the top of the screen.	favor-help:ui
 Click to insert · Esc close	favor-clip:ui
 Click to sign in	favor-shell:ui
@@ -328,6 +330,7 @@ Could not install “{}”	favor-pkg:ui
 Could not open {} for SHA-256: {1}	favor-sys:rust
 Could not parse number '{0}'	favor-sys:rust
 Could not prepare the update file: {0}	favor-sys:rust
+Could not remove {}	favor-settings:ui
 Could not save the password: {}	favor-settings:ui
 Could not save {}: {1}	favor-sys:rust
 could not set up yay	favor-box:rust
@@ -416,7 +419,6 @@ Documents	favor-files:ui, favor-portal:ui, favor-text:ui
 Done	favor-settings:ui
 Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	favor-install:rust
 Done.	favor-box:rust
-Double click!	favor-settings:ui
 Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	favor-help:ui
 Download and install	favor-settings:ui
 Download error {}: {}	favor-sys:rust
@@ -501,6 +503,7 @@ favor-box launch <box> <package>	favor-box:rust
 favor-box: unknown command \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>	favor-box:rust
 favor-svc — FavorOS service manager\n\n  favor-svc daemon\n  favor-svc <systemctl command> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]	favor-svc:rust
 Favorites	favor-files:ui
+FavorOS	favor-settings:ui
 FavorOS (mirror {})	favor-install:rust
 FavorOS apps ({}):	favor-exec:rust
 FavorOS connects to these networks automatically. The last one you chose is preferred.	favor-settings:ui
@@ -646,6 +649,8 @@ Installation failed (code {0}).	favor-box:rust
 Installation failed.	favor-box:rust, favor-pkg:rust
 installed	favor-box:rust
 Installed	favor-store:ui
+Installed apps	favor-settings:ui
+Installed apps and which app opens links, music, videos, photos and documents	favor-settings:ui
 Installed version: {}	favor-settings:ui
 Installing FavorOS…	favor-install:ui
 Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	favor-install:rust
@@ -677,6 +682,7 @@ Keep partitions	favor-install:ui
 Keep these display settings?	favor-settings:ui
 Kernel	favor-settings:ui
 Keyboard	favor-settings:ui
+Keyboard backlight	favor-settings:ui
 Keyboard shortcuts	favor-help:ui, favor-settings:ui
 Landscape	favor-print:ui, favor-settings:ui
 Landscape (flipped)	favor-settings:ui
@@ -691,6 +697,7 @@ Layout switching	favor-settings:ui
 Layouts and keyboard shortcuts	favor-settings:ui
 Leave the new password empty to remove it.	favor-settings:ui
 Left	favor-settings:ui
+Left Win	favor-settings:ui
 Left {}%	favor-settings:ui
 Licences	favor-settings:ui
 License	favor-store:ui
@@ -1179,6 +1186,7 @@ Scrollback history	favor-terminal:ui
 Scrolling speed	favor-settings:ui
 Search	favor-settings:ui
 Search again	favor-settings:ui
+Search apps	favor-settings:ui
 Search by name or PID	favor-monitor:ui
 Search emoji	favor-clip:ui
 Search in current folder and subfolders…	favor-files:ui
@@ -1244,7 +1252,6 @@ Sign in automatically	favor-install:ui, favor-settings:ui
 Sign-in and lock	favor-settings:ui
 Signal	favor-monitor:ui
 Silently drop unwanted packets instead of refusing them.	favor-firewall:ui
-Single click	favor-settings:ui
 Single disk	favor-install:rust
 Size	favor-files:ui, favor-monitor:ui, favor-shell:ui, favor-store:ui
 Size, GB	favor-install:ui
@@ -1431,7 +1438,6 @@ Trash is empty	favor-files:ui
 Try again	favor-store:ui
 Try FavorOS without installing	favor-install:ui
 Try it	favor-settings:ui
-Try it: click or double-click here, scroll over it	favor-settings:ui
 Turn off only for servers without encryption.	favor-settings:ui
 Turn off screen	favor-settings:ui
 Turn off to allow keys only	favor-settings:ui
@@ -1514,7 +1520,6 @@ Welcome to FavorOS	favor-help:ui, favor-install:ui
 Welcome, {}!	favor-help:ui
 What do you want to do?	favor-shell:ui
 Where to install	favor-install:ui
-Which app opens links, music, videos, photos and documents	favor-settings:ui
 Wi-Fi	favor-monitor:ui, favor-shell:ui
 Wi-Fi and VPN	favor-settings:ui
 Wi-Fi connection	favor-monitor:ui
@@ -1548,9 +1553,11 @@ Yesterday	favor-files:ui
 You can change them in Settings → Keyboard.	favor-help:ui
 You can find it in the app menu.	favor-pkg:ui
 Your account, password and sign-in	favor-settings:ui
+Your combination	favor-settings:ui
 Your computer is protected	favor-firewall:ui
 Your desktop	favor-help:ui
 Your name	favor-install:ui
+Your own combination	favor-settings:ui
 Zombie	favor-monitor:ui
 {0} (Flathub, bwrap sandbox={1})	favor-exec:rust
 {0} B	favor-install:rust, favor-sys:rust

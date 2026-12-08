@@ -9,6 +9,7 @@ mod clock;
 mod defaultapps;
 mod display;
 mod extras;
+mod installed;
 mod keyboard;
 mod net;
 mod netconf;
@@ -428,6 +429,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     extras::wire(&ui, settings.clone(), root.clone());
+    installed::wire(&ui);
     net::wire(&ui);
     vpn::wire(&ui);
     netconf::wire(&ui);
@@ -518,7 +520,7 @@ pub mod shots {
         }
     }
 
-    const PAGES: [(i32, &str); 15] = [
+    const PAGES: [(i32, &str); 16] = [
         (4, "01-network"),
         (5, "02-bluetooth"),
         (9, "03-display"),
@@ -534,6 +536,7 @@ pub mod shots {
         (12, "13-firewall"),
         (11, "14-updates"),
         (8, "15-about"),
+        (16, "16-apps"),
     ];
 
     fn render_frame(
@@ -584,6 +587,12 @@ pub mod shots {
         ui.set_fw_enabled(true);
         ui.set_fw_profile("home".into());
         ui.set_fw_rules(2);
+        ui.set_installed_apps(ModelRc::new(VecModel::from(vec![
+            InstalledApp { index: 0, name: "Firefox".into(), source: "Flathub".into(), icon: Default::default(), kind: 1, removable: true },
+            InstalledApp { index: 1, name: "GIMP".into(), source: "Fedora".into(), icon: Default::default(), kind: 2, removable: true },
+            InstalledApp { index: 2, name: "WinBox".into(), source: "Windows".into(), icon: Default::default(), kind: 3, removable: true },
+            InstalledApp { index: 3, name: "Проводник".into(), source: "FavorOS".into(), icon: Default::default(), kind: 0, removable: false },
+        ])));
 
         // Render all pages in Russian (dark + light); FAVOR_SHOTS_LANG picks another language.
         let lang = std::env::var("FAVOR_SHOTS_LANG").unwrap_or_else(|_| "ru".into());
