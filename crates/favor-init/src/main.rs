@@ -1534,7 +1534,13 @@ fn spawn_cache_reaper(favor_root: &Path) {
                     }
                 }
             }
-            let exited = big.keys().any(|pid| !now.contains_key(pid) && !Path::new(&format!("/proc/{pid}")).exists());
+            // Gone, or a zombie waiting to be reaped (its /proc entry is still there).
+            let gone = |pid: &u32| {
+                fs::read_to_string(format!("/proc/{pid}/status"))
+                    .map(|st| st.lines().any(|l| l.starts_with("State:") && l.contains('Z')))
+                    .unwrap_or(true)
+            };
+            let exited = big.keys().any(|pid| !now.contains_key(pid) && gone(pid));
             big = now;
             if exited && !keep {
                 // Let the program's helpers finish too, then drop clean page cache, dentries and
