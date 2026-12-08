@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use slint::platform::software_renderer::{PremultipliedRgbaColor, RepaintBufferType};
 use slint::platform::WindowEvent;
-use slint::{ComponentHandle, Image, LogicalPosition, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Image, LogicalPosition, Model, ModelRc, SharedString, VecModel};
 use smithay::backend::egl::{EGLContext, EGLDisplay};
 use favor_config::{DockPosition, Settings};
 
@@ -508,6 +508,10 @@ pub struct DockPreviewLayer {
     pointer_inside: Cell<bool>,
     sw_buf: Vec<PremultipliedRgbaColor>,
     sw_rgba: Vec<u8>,
+    /// The cards' model, updated row by row: replacing it on every live-thumbnail refresh
+    /// recreated the cards, which reset their hover (the highlight blinked) and lost a click
+    /// on the close button pressed on the old card.
+    model: Rc<VecModel<DockPreviewItem>>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -651,7 +655,9 @@ impl DockPreviewLayer {
             pointer_inside: Cell::new(false),
             sw_buf: Vec::new(),
             sw_rgba: Vec::new(),
+            model: Rc::new(VecModel::default()),
         };
+        layer.component.set_items(ModelRc::from(layer.model.clone()));
         layer.apply_settings(settings);
         Ok(layer)
     }
@@ -854,8 +860,7 @@ impl DockPreviewLayer {
             self.pointer_inside.set(false);
             self.raw_actions.borrow_mut().clear();
             self.component.set_hovered_index(-1);
-            self.component
-                .set_items(ModelRc::new(VecModel::<DockPreviewItem>::default()));
+            self.model.set_vec(Vec::new());
         }
     }
 
@@ -933,8 +938,17 @@ impl DockPreviewLayer {
             })
             .collect();
 
-        self.component
-            .set_items(ModelRc::new(VecModel::from(model)));
+        let same_windows = self.model.row_count() == model.len()
+            && model.iter().enumerate().all(|(i, it)| self.model.row_data(i).is_some_and(|old| old.window_id == it.window_id));
+        if same_windows {
+            for (i, it) in model.into_iter().enumerate() {
+                if self.model.row_data(i).as_ref() != Some(&it) {
+                    self.model.set_row_data(i, it);
+                }
+            }
+        } else {
+            self.model.set_vec(model);
+        }
         self.adapter.request_redraw_now();
     }
 
