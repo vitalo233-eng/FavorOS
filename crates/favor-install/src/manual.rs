@@ -629,7 +629,7 @@ pub fn apply(
         run_stdin("sfdisk", &["--force", "--append", disk], &script)?;
     }
 
-    let _ = std::process::Command::new("/bin/mdev").arg("-s").status();
+    refresh_devices();
 
     // Номера новых разделов узнаём по их началу на диске.
     let mut fresh = probe_layout(&m.disk);
@@ -642,7 +642,7 @@ pub fn apply(
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(250));
-        let _ = std::process::Command::new("/bin/mdev").arg("-s").status();
+        refresh_devices();
         fresh = probe_layout(&m.disk);
     }
     let resolve = |role: Role| -> Result<(u32, bool), String> {
@@ -696,7 +696,7 @@ pub fn apply(
     if format_esp {
         let _ = run("sfdisk", &["--force", "--part-type", disk, &esp_num_s, GUID_ESP]);
     }
-    let _ = std::process::Command::new("/bin/mdev").arg("-s").status();
+    refresh_devices();
 
     zero_head(&sys_dev);
     if format_esp {
@@ -814,5 +814,15 @@ mod tests {
         assert!(m.create(0, Role::System, Some(2 * GIB)).is_err());
         m.create(0, Role::System, None).unwrap();
         assert!(m.validate().is_ok());
+    }
+}
+
+/// New partitions appear in /dev: udevd creates the nodes (wait for it), mdev on old images.
+pub(crate) fn refresh_devices() {
+    use std::process::{Command, Stdio};
+    if std::path::Path::new("/usr/bin/udevadm").exists() {
+        let _ = Command::new("/usr/bin/udevadm").args(["settle", "--timeout=5"]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    } else if std::path::Path::new("/bin/mdev").exists() {
+        let _ = Command::new("/bin/mdev").arg("-s").status();
     }
 }

@@ -110,7 +110,7 @@ pub fn execute_real_install(
         }
 
         // Trigger kernel/mdev partition node creation and wait until all partition nodes appear
-        let _ = Command::new("/bin/mdev").arg("-s").status();
+        crate::manual::refresh_devices();
         wait_for_paths(&plan.esp_partitions(), 50)?;
         wait_for_paths(&plan.data_partitions(), 50)?;
         // Новые разделы могут лечь ровно на старые: удаляем оставшиеся подписи RAID/ФС.
@@ -150,7 +150,7 @@ pub fn execute_real_install(
             );
             let arg_refs: Vec<&str> = md_args.iter().map(|s| s.as_str()).collect();
             run_cmd("mdadm", &arg_refs)?;
-            let _ = Command::new("/bin/mdev").arg("-s").status();
+            crate::manual::refresh_devices();
             wait_for_paths(std::slice::from_ref(&target_vol), 50)?;
 
             if let Ok(out) = Command::new("mdadm").args(["--detail", "--brief", &target_vol]).output() {
@@ -599,7 +599,7 @@ fn wait_for_paths(paths: &[String], retries: usize) -> Result<(), String> {
         if paths.iter().all(|p| Path::new(p).exists()) {
             return Ok(());
         }
-        let _ = Command::new("/bin/mdev").arg("-s").status();
+        crate::manual::refresh_devices();
         thread::sleep(Duration::from_millis(100));
     }
     let missing: Vec<&str> = paths
@@ -671,7 +671,7 @@ pub(crate) fn release_disks(disks: &[String]) {
     for md in &md_devs {
         let _ = Command::new("mdadm").args(["--stop", md]).output();
     }
-    let _ = Command::new("/bin/mdev").arg("-s").status();
+    crate::manual::refresh_devices();
 }
 
 /// Пути существующих разделов диска (по /sys/block/<disk>/).

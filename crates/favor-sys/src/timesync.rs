@@ -139,18 +139,27 @@ pub fn set_clock(unix: f64) -> io::Result<()> {
     if unsafe { libc::clock_settime(libc::CLOCK_REALTIME, &ts) } != 0 {
         return Err(io::Error::last_os_error());
     }
-    write_rtc();
+    let _ = write_rtc();
     Ok(())
 }
 
-/// System time → hardware clock, so the next boot starts with the right time.
-pub fn write_rtc() {
-    if Path::new("/dev/rtc0").exists() || Path::new("/dev/rtc").exists() {
-        let _ = std::process::Command::new("hwclock")
-            .args(["-w", "-u"])
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status();
+/// System time → hardware clock (UTC) through the kernel RTC driver, so the next boot starts
+/// with the right time. True when written.
+pub fn write_rtc() -> bool {
+    use std::os::fd::AsRawFd;
+    // struct rtc_time from <linux/rtc.h>: nine ints.
+    #[repr(C)]
+    struct RtcTime([libc::c_int; 9]);
+    const RTC_SET_TIME: libc::c_ulong = 0x4024_700a; // _IOW('p', 0x0a, struct rtc_time)
+    let Some(dev) = ["/dev/rtc0", "/dev/rtc"].into_iter().find(|d| Path::new(d).exists()) else { return false };
+    let Ok(f) = std::fs::OpenOptions::new().read(true).write(true).open(dev) else { return false };
+    // SAFETY: time/gmtime_r fill our zeroed tm; the ioctl reads a valid rtc_time.
+    unsafe {
+        let t = libc::time(std::ptr::null_mut());
+        let mut tm: libc::tm = std::mem::zeroed();
+        libc::gmtime_r(&t, &mut tm);
+        let rt = RtcTime([tm.tm_sec, tm.tm_min, tm.tm_hour, tm.tm_mday, tm.tm_mon, tm.tm_year, tm.tm_wday, tm.tm_yday, 0]);
+        libc::ioctl(f.as_raw_fd(), RTC_SET_TIME as _, &rt) == 0
     }
 }
 

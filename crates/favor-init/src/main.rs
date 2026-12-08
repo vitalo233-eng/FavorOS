@@ -1261,6 +1261,10 @@ fn spawn_serial_shell_if_needed(cmdline: &str) {
         let mut cmd = Command::new(shell);
         if shell == "/bin/busybox" {
             cmd.arg("sh");
+        } else if shell.ends_with("bash") {
+            // Debug console for tools that drive it over the serial line: a plain "C:\>" prompt
+            // without the colours and window titles of the Terminal.
+            cmd.args(["--norc", "--noprofile", "-i"]);
         }
         cmd.stdin(Stdio::from(tty))
             .stdout(Stdio::from(tty_out))

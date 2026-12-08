@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""FavorOS QA virtual machine (QEMU/KVM, UEFI): the ISO as a USB stick, two NVMe disks to install
+to, virtio GPU with OpenGL, USB keyboard and tablet. Control sockets live in $QA_SOCK
+(default /tmp/claude-1000/wq): serial console `ser`, human monitor `mon`, QMP `qmp`.
+
+  vm.py start [--disk] [--noiso] [--keepvars]   start in the background
+  vm.py stop                                    quit QEMU
+  vm.py mon "<monitor command>" [wait]          run a monitor command, print the answer
+  vm.py shot <out.png>                          QEMU screendump (black with GL output: use shot.sh)
+
+Environment: ISO (path), VGA (QEMU -device for the GPU), MEM (MB), EXTRA (more QEMU args),
+QA_DIR (disk images, default: this directory).
+"""
+import os
+import shlex
+import socket
+import subprocess
+import sys
+import time
+
+D = os.environ.get("QA_DIR", os.path.dirname(os.path.abspath(__file__)))
+S = os.environ.get("QA_SOCK", "/tmp/claude-1000/wq")
+W = os.path.expanduser("~/wili/winos")
+
+
+def mon(cmd, wait=0.3):
+    s = socket.socket(socket.AF_UNIX)
+    s.connect(f"{S}/mon")
+    s.settimeout(wait + 1)
+    time.sleep(0.1)
+    try:
+        s.recv(65536)
+    except OSError:
+        pass
+    s.sendall((cmd + "\n").encode())
+    time.sleep(wait)
+    out = b""
+    try:
+        while True:
+            c = s.recv(65536)
+            if not c:
+                break
+            out += c
+    except OSError:
+        pass
+    s.close()
+    return out.decode(errors="replace")
+
+
+def disk(name, size="64G"):
+    p = f"{D}/{name}"
+    if not os.path.exists(p):
+        subprocess.run(["truncate", "-s", size, p], check=True)
+    return p
+
+
+def start():
+    os.makedirs(S, exist_ok=True)
+    iso = os.environ.get("ISO", f"{W}/build/favoros-0.5-x86_64.iso")
+    vars_fd = f"{D}/vars.fd"
+    if "--keepvars" not in sys.argv or not os.path.exists(vars_fd):
+        import shutil
+        shutil.copyfile("/usr/share/OVMF/OVMF_VARS_4M.fd", vars_fd)
+    args = [
+        "qemu-system-x86_64", "-enable-kvm", "-cpu", "host", "-machine", "q35",
+        "-m", os.environ.get("MEM", "3072"), "-smp", "4",
+        "-drive", "if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd",
+        "-drive", f"if=pflash,format=raw,file={vars_fd}",
+        "-device", "qemu-xhci,id=xhci",
+    ]
+    if "--disk" in sys.argv:
+        for i in (0, 1):
+            args += ["-drive", f"file={disk(f'nvme{i}.img')},format=raw,if=none,id=nv{i}",
+                     "-device", f"nvme,drive=nv{i},serial=QA_NVME_{i}"]
+    if "--noiso" not in sys.argv:
+        args += ["-drive", f"if=none,id=usbstick,format=raw,readonly=on,file={iso}",
+                 "-device", "usb-storage,bus=xhci.0,drive=usbstick,bootindex=1"]
+    args += [
+        "-device", os.environ.get("VGA", "virtio-vga-gl,xres=1600,yres=1000"),
+        "-device", "usb-kbd,bus=xhci.0", "-device", "usb-tablet,bus=xhci.0",
+        "-netdev", "user,id=n0", "-device", "virtio-net-pci,netdev=n0",
+        "-display", "egl-headless,rendernode=/dev/dri/renderD128",
+        "-serial", f"unix:{S}/ser,server,nowait",
+        "-monitor", f"unix:{S}/mon,server,nowait",
+        "-qmp", f"unix:{S}/qmp,server,nowait",
+    ]
+    args += shlex.split(os.environ.get("EXTRA", ""))
+    p = subprocess.Popen(args, stdout=open(f"{D}/qemu.log", "w"), stderr=subprocess.STDOUT,
+                         start_new_session=True)
+    print("pid", p.pid)
+
+
+a = sys.argv[1] if len(sys.argv) > 1 else ""
+if a == "start":
+    start()
+elif a == "mon":
+    print(mon(sys.argv[2], float(sys.argv[3]) if len(sys.argv) > 3 else 0.3))
+elif a == "shot":
+    ppm = f"{D}/s.ppm"
+    mon(f"screendump {ppm}", 1.0)
+    from PIL import Image
+    Image.open(ppm).save(sys.argv[2])
+    print(sys.argv[2])
+elif a == "stop":
+    try:
+        mon("quit")
+    except OSError:
+        pass
+else:
+    print(__doc__)

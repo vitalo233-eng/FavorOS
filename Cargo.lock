@@ -1707,6 +1707,7 @@ dependencies = [
  "favor-shell",
  "favor-sys",
  "favor-sysroot",
+ "favor-ui",
  "favor-wallpaper",
  "image",
  "libc",
@@ -1748,6 +1749,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "favor-compat",
+ "favor-config",
  "favor-nt",
  "favor-pe",
  "favor-sysroot",
@@ -1762,6 +1764,7 @@ dependencies = [
 name = "favor-fileops"
 version = "0.1.0"
 dependencies = [
+ "favor-config",
  "favor-sysroot",
  "image",
  "libc",
@@ -1819,6 +1822,7 @@ version = "0.1.0"
 dependencies = [
  "favor-config",
  "favor-fwcore",
+ "favor-sys",
  "favor-sysroot",
  "favor-volumed",
  "libc",
@@ -1827,12 +1831,17 @@ dependencies = [
 [[package]]
 name = "favor-input"
 version = "0.1.0"
+dependencies = [
+ "favor-config",
+]
 
 [[package]]
 name = "favor-install"
 version = "0.1.0"
 dependencies = [
  "favor-config",
+ "favor-input",
+ "favor-sys",
  "favor-sysroot",
  "favor-ui",
  "image",
@@ -1975,6 +1984,7 @@ dependencies = [
  "favor-sys",
  "favor-ui",
  "image",
+ "libc",
  "serde",
  "serde_json",
  "slint",
@@ -2051,6 +2061,7 @@ version = "0.1.0"
 dependencies = [
  "libc",
  "serde",
+ "sha2",
  "tempfile",
  "thiserror 2.0.21",
 ]
@@ -2101,6 +2112,7 @@ version = "0.1.0"
 dependencies = [
  "favor-config",
  "image",
+ "libc",
  "slint",
  "slint-build",
 ]
@@ -2120,6 +2132,7 @@ dependencies = [
 name = "favor-volumed"
 version = "0.1.0"
 dependencies = [
+ "favor-config",
  "favor-sysroot",
  "serde",
  "thiserror 2.0.21",

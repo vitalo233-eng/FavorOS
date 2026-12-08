@@ -357,7 +357,8 @@ GNU_TOOLS=(
 declare -A GNU_COPIED=()
 GNU_ELF=()
 for t in "${GNU_TOOLS[@]}"; do
-    p=$(command -v "$t" 2>/dev/null || true)
+    # type -P: the file, also for names bash has built in (printf, echo, test, kill …).
+    p=$(type -P "$t" 2>/dev/null || true)
     [[ -z "$p" && -x "/usr/sbin/$t" ]] && p="/usr/sbin/$t"
     [[ -n "$p" && "$p" == /* ]] || { echo "    ! $t not found on the build host" >&2; continue; }
     real=$(readlink -f "$p")
@@ -713,7 +714,8 @@ for vpn_tool in /usr/bin/ip:/usr/sbin/ip "${EXTRA_DRIVERS}/usr/bin/wg:/usr/bin/w
     src="${vpn_tool%%:*}"
     dst="${vpn_tool#*:}"
     if [[ -f "$src" ]]; then
-        cp -L "$src" "${ROOTFS_DIR}${dst}"
+        # `ip` may already be a link to the same file (GNU command line above).
+        cp -L --remove-destination "$src" "${ROOTFS_DIR}${dst}"
         chmod 0755 "${ROOTFS_DIR}${dst}"
         NET_BT_BINS+=("$src")
     else
