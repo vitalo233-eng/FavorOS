@@ -362,6 +362,9 @@ fn user_env(u: &SessionUser) -> Vec<(String, String)> {
         ("PULSE_SERVER".to_string(), "unix:/run/user/0/pulse/native".to_string()),
         ("PIPEWIRE_REMOTE".to_string(), "/run/user/0/pipewire-0".to_string()),
     ];
+    if std::env::var_os("LANG").is_none() {
+        v.push(("LANG".to_string(), "C.UTF-8".to_string()));
+    }
     let wl = std::env::var("WAYLAND_DISPLAY").unwrap_or_else(|_| "favor-0".into());
     if !wl.starts_with('/') {
         let base = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/run/user/0".into());

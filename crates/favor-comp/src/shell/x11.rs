@@ -146,6 +146,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                         // Programs started from now on find the X server.
                         std::env::set_var("DISPLAY", format!(":{display_number}"));
                         tracing::info!(display_number, "XWayland ready");
+                        allow_session_user(display_number);
                     }
                     Err(err) => warn!(?err, "Failed to attach the X11 window manager"),
                 }
@@ -380,4 +381,30 @@ impl<BackendData: Backend + 'static> XwmHandler for FavorState<BackendData> {
             }
         }
     }
+}
+
+/// The X server only admits its owner (root). Programs of the desktop user (uid 1000) are X11
+/// clients too: allow that account, like `xhost +si:localuser:user` (from a helper thread so
+/// the event loop never waits on the X server).
+fn allow_session_user(display: u32) {
+    use x11rb::connection::Connection;
+    use x11rb::protocol::xproto::{ConnectionExt, Family, HostMode};
+    let user = std::env::var("FAVOR_SESSION_USER").unwrap_or_else(|_| "user".into());
+    std::thread::spawn(move || {
+        let Ok((conn, _)) = x11rb::rust_connection::RustConnection::connect(Some(&format!(":{display}"))) else {
+            warn!("XWayland: cannot connect to grant access to {user}");
+            return;
+        };
+        let mut addr = b"localuser\0".to_vec();
+        addr.extend_from_slice(user.as_bytes());
+        match conn.change_hosts(HostMode::INSERT, Family::SERVER_INTERPRETED, &addr) {
+            Ok(cookie) => {
+                if let Err(err) = cookie.check() {
+                    warn!(?err, "XWayland: ChangeHosts failed");
+                }
+            }
+            Err(err) => warn!(?err, "XWayland: ChangeHosts failed"),
+        }
+        let _ = conn.flush();
+    });
 }
