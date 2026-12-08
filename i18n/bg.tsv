@@ -1,0 +1,1587 @@
+# English source	translation
+       Restart the computer: favor-init will apply it atomically with a .prev backup.	       Рестартирайте компютъра — favor-init ще го приложи атомарно с резервно копие .prev.
+  [OK] Case-insensitive NT Registry: {0}	  [OK] NT регистър без разлика в регистъра: {0}
+  [OK] FavorOS {1} update prepared ({}).	  [OK] Обновяването на FavorOS {1} е подготвено ({}).
+  [{}] Drive C:\\         : {} (casefold={})	  [{}] Диск C:\\          : {} (casefold={})
+  [{}] Flatpak store     : {}	  [{}] Магазин Flatpak   : {}
+  [{}] Kernel /dev/ntsync: {}	  [{}] Ядро /dev/ntsync  : {}
+  [{}] KVM virtualization: {}	  [{}] KVM виртуализация : {}
+  [{}] Module /dev/favor_nt: {}	  [{}] Модул /dev/favor_nt: {}
+  [{}] Module binfmt_pe  : {}	  [{}] Модул binfmt_pe   : {}
+  [{}] Wayland session   : {}	  [{}] Wayland сесия     : {}
+  [{}] Win32 engine      : {}	  [{}] Win32 двигател    : {}
+  Architecture   : {}	  Архитектура    : {}
+  Command        : {}	  Команда        : {}
+  Current version: {0}	  Текуща версия  : {0}
+  Database rules : {}	  Правила в базата: {}
+  Downloading    : {0}	  Изтегляне      : {0}
+  Drive C:\\   : {}	  Диск C:\\    : {}
+  Drive Z:\\   : {}	  Диск Z:\\    : {}
+  Environment    :	  Среда          :
+  Graphics       : {}	  Графика        : {}
+  Hint           : run `favor update --apply` or open \"Settings -> OS Update\".	  Съвет          : изпълнете `favor update --apply` или отворете „Настройки -> Обновяване на ОС“.
+  Icon saved: {} ({} bytes)	  Иконата е запазена: {} ({} байта)
+  Icons in .rsrc : {}	  Икони в .rsrc  : {}
+  Imports ({})    : {}	  Импорти ({})    : {}
+  Installer      : {}	  Инсталатор     : {}
+  Latest release : {0} ({1})	  Последно издание: {0} ({1})
+  Linux path     : {}	  Linux път      : {}
+  Manifest DPI   : {}	  Манифест DPI   : {}
+  Manifest UAC   : {}	  Манифест UAC   : {}
+  OS root     : {}	  Корен на ОС : {}
+  OTA image      : not attached (expected favoros-rootfs.sqsh in the release).	  OTA образ      : не е прикачен (очаква се favoros-rootfs.sqsh в изданието).
+  OTA image      : {0}	  OTA образ      : {0}
+  Page           : https://github.com/{0}/releases	  Страница       : https://github.com/{0}/releases
+  Repository     : https://github.com/{0}	  Хранилище      : https://github.com/{0}
+  Runtimes       : {}	  Рънтайми       : {}
+  Sections ({})   : {}	  Секции ({})     : {}
+  Shader cache: {}	  Кеш на шейдъри: {}
+  Status         : FavorOS {0} is up to date.	  Статус         : FavorOS {0} е актуална.
+  Status         : the repository has no published releases yet.	  Статус         : хранилището все още няма публикувани издания.
+  Status         : update available {0} -> {1}!	  Статус         : налично е обновяване {0} -> {1}!
+  Subsystem      : {}	  Подсистема     : {}
+  Target type    : {}	  Целеви тип     : {}
+  Type           : {}	  Тип            : {}
+  Wayland driver : {}	  Wayland драйвер: {}
+  Win32 engine   : {}	  Win32 двигател : {}
+  Windows path   : {}	  Windows път    : {}
+  Windows version: {}	  Версия на Windows: {}
+ • firewall: {0}	 • защитна стена: {0}
+ • port {}/TCP opened in the firewall	 • порт {}/TCP е отворен в защитната стена
+ • RDP firewall rule disabled	 • правилото за RDP в защитната стена е изключено
+ • SSH firewall rule disabled	 • правилото за SSH в защитната стена е изключено
+ • VNC firewall rule disabled	 • правилото за VNC в защитната стена е изключено
+% Utilization	% натоварване
+(built-in FavorOS service)	(вградена услуга на FavorOS)
+(outside C:\\)	(извън C:\\)
++ Copy	+ Копирай
++ Drive C:	+ Диск C:
++ EFI	+ EFI
+, view only	, само за преглед
+.deb package (Debian / Ubuntu)	Пакет .deb (Debian / Ubuntu)
+.rpm package (Fedora / Red Hat)	Пакет .rpm (Fedora / Red Hat)
+/s	/с
+1 hour	1 час
+1 min	1 мин
+10 min	10 мин
+15 min	15 мин
+2 hours	2 часа
+2 min	2 мин
+20 min	20 мин
+24-hour clock	24-часов часовник
+3 and 4	3 и 4
+30 days	30 дни
+30 min	30 мин
+45 min	45 мин
+5 min	5 мин
+60 seconds	60 секунди
+7 days	7 дни
+<not installed>	<не е инсталиран>
+=== PE analysis: {} ===	=== PE анализ: {} ===
+[Preview] Checking {} selected disks and clearing old metadata...	[Преглед] Проверка на {} избрани диска и изчистване на стари метаданни...
+[Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Преглед] Разполагане на FavorOS 0.5 и профил C:\\Users\\{} (парола: {}, автовход: {})
+[Preview] mdadm {}	[Преглед] mdadm {}
+[Preview] Mirroring the UEFI bootloader to {} ESP partition(s)...	[Преглед] Огледално копиране на UEFI буутлоудъра към {} ESP дял(а)...
+[Preview] mkfs.ext4 -L FavorOS_C -O casefold {}	[Преглед] mkfs.ext4 -L FavorOS_C -O casefold {}
+[Preview] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}	[Преглед] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}
+\n=== FavorOS auto profile (no manual setup) ===	\n=== Автопрофил на FavorOS (без ръчна настройка) ===
+\nPress Enter to close the window…	\nНатиснете Enter, за да затворите прозореца…
+A fast system that runs Windows and Linux programs side by side. A short tour — one minute.	Бърза система, в която програмите за Windows и Linux работят рамо до рамо. Кратка обиколка — една минута.
+A program is still running in this terminal. Closing will terminate it.	В този терминал все още работи програма. Затварянето ще я прекрати.
+About	За системата
+About you	За вас
+Above normal	Над нормалното
+Accent colour	Акцентен цвят
+Access to display, keyboard and mouse	Достъп до екрана, клавиатурата и мишката
+Accessibility	Достъпност
+active	активна
+active (kernel NT Registry + Named Pipes)	активен (ядрен NT регистър + Named Pipes)
+Active time	Активно време
+active via binfmt_misc	активен чрез binfmt_misc
+Adapter	Адаптер
+Add	Добави
+Add a layout	Добавяне на подредба
+Add a printer	Добавяне на принтер
+Add by address	Добави по адрес
+Add layout…	Добави подредба…
+Add printer	Добави принтер
+Add printer…	Добави принтер…
+Add rule	Добави правило
+Add text	Добави текст
+Add to desktop	Добави на работния плот
+Add to favorites	Добави в любими
+Add VPN	Добави VPN
+Added to the menu: {}	Добавено в менюто: {}
+Address	Адрес
+Address of this computer: {}	Адрес на този компютър: {}
+administrator	администратор
+Administrator	Администратор
+After name	След името
+Airplane mode	Самолетен режим
+Alert sounds	Звуци за предупреждение
+Algorithm	Алгоритъм
+Align to grid	Подравни по мрежата
+All	Всички
+all	всичко
+All apps	Всички приложения
+All apps are up to date	Всички приложения са актуални
+All data on the selected disks or partitions marked for erasing will be lost.	Всички данни на избраните дискове или дялове, маркирани за изтриване, ще бъдат загубени.
+All incoming connections are allowed.	Всички входящи връзки са разрешени.
+All incoming connections are allowed. Turn protection on to block them.	Всички входящи връзки са разрешени. Включете защитата, за да ги блокирате.
+Allow	Разреши
+Allow password sign-in	Разреши вход с парола
+Allowed	Разрешено
+Always	Винаги
+An item with this name already exists	Вече съществува елемент с това име
+Animate wallpaper	Анимирай тапета
+Animation frame rate	Честота на анимацията
+Animations	Анимации
+Answer ping	Отговаряй на ping
+any or 192.168.1.0/24	всякакъв или 192.168.1.0/24
+Any time	По всяко време
+App notifications	Известия от приложения
+App Store	Магазин за приложения
+Appearance	Външен вид
+Applications	Приложения
+Apply	Приложи
+Apply to all	Приложи за всички
+Applying…	Прилагане…
+Apps	Приложения
+Apps appear here after they send their first notification.	Приложенията се появяват тук, след като изпратят първото си известие.
+Apps from Flathub run in a sandbox and are updated separately from FavorOS.	Приложенията от Flathub работят в изолирана среда и се обновяват отделно от FavorOS.
+Arch Linux package	Пакет за Arch Linux
+Archive	Архив
+Archives	Архиви
+Array type	Тип на масива
+Assembling array {} ({}) on {}...	Сглобяване на масив {} ({}) върху {}...
+Audio	Аудио
+Audio and video server	Аудио и видео сървър
+Audio device manager	Диспечер на аудио устройства
+Aurora	Аврора
+Auto	Автоматично
+Auto-hide	Автоматично скриване
+Automatic DNS	Автоматичен DNS
+Automatic firewall sync is off	Автоматичната синхронизация със защитната стена е изключена
+Automatic suspend (on battery)	Автоматично приспиване (на батерия)
+Automatic suspend (plugged in)	Автоматично приспиване (на захранване)
+Available	Налични
+available (/dev/dri)	наличен (/dev/dri)
+available (/dev/kvm)	наличен (/dev/kvm)
+Available networks	Налични мрежи
+Average frame time	Средно време на кадър
+B	Б
+Back	Назад
+Background opacity	Непрозрачност на фона
+Background processes	Фонови процеси
+Backup of the previous version (favor-rootfs.sqsh.prev) not found.	Резервното копие на предишната версия (favor-rootfs.sqsh.prev) не е намерено.
+Balance	Баланс
+Balanced	Балансиран
+Banners on screen	Банери на екрана
+Banners, «Do not disturb» and notifications from apps	Банери, „Не безпокойте“ и известия от приложения
+Base name	Основно име
+Base speed	Базова честота
+Basic	Основен
+Batch rename	Групово преименуване
+Batch rename…	Групово преименуване…
+Battery	Батерия
+Battery health	Състояние на батерията
+Battery, power mode and automatic suspend	Батерия, режим на захранване и автоматично приспиване
+Beam	Черта
+Before name	Преди името
+Below normal	Под нормалното
+Bitrate	Битрейт
+Black and white	Черно-бяло
+Blinking cursor	Мигащ курсор
+Block	Блокирай
+Block outgoing by default	Блокирай изходящите по подразбиране
+Bloom	Цъфтеж
+Blue	Син
+Bluetooth	Bluetooth
+Bluetooth pairing	Сдвояване чрез Bluetooth
+Blur behind panels	Размазване зад панелите
+Boot (EFI)	Стартиращ (EFI)
+Bottom	Долу
+Bottom left	Долу вляво
+Bottom right	Долу вдясно
+Bottom-right corner	Долен десен ъгъл
+Brightness	Яркост
+Brightness is controlled by the monitor.	Яркостта се управлява от монитора.
+Buffers	Буфери
+By date	По дата
+By tags	По етикети
+By type	По тип
+Bypass for	Без прокси за
+cache	кеш
+Cached	Кеширано
+Calculating…	Изчисляване…
+Calculator	Калкулатор
+Cancel	Отказ
+Cancel jobs	Отмени задачите
+Cancel the update	Отмени обновяването
+Cannot add the printer	Принтерът не може да бъде добавен
+Cannot divide by zero	Не може да се дели на нула
+Cannot end a system process or the FavorOS shell itself.	Не може да се прекрати системен процес или самата обвивка на FavorOS.
+Cannot open the picture	Изображението не може да бъде отворено
+Cannot play this file	Този файл не може да бъде възпроизведен
+cannot reach images.linuxcontainers.org: check your internet connection	няма връзка с images.linuxcontainers.org: проверете интернет връзката си
+Cannot start the player	Плейърът не може да се стартира
+Capacity	Капацитет
+Caps Lock key	Клавиш Caps Lock
+Case sensitive	С разлика между главни и малки букви
+Center	В центъра
+Change password	Смени паролата
+Change picture	Смени снимката
+Change wallpaper	Смени тапета
+Change…	Промени…
+Characters: {}	Символи: {}
+Charge	Заряд
+Charge cycles	Цикли на зареждане
+Charging	Зарежда се
+Check for updates	Провери за обновления
+Check now	Провери сега
+Check that the printer is switched on, or enter its address below.	Проверете дали принтерът е включен или въведете адреса му по-долу.
+Check the address: it should look like 192.168.1.50/24.	Проверете адреса: трябва да изглежда като 192.168.1.50/24.
+Check the clock against internet time servers	Сверявай часовника със сървъри за точно време в интернет
+Checking for updates…	Проверка за обновления…
+Checking…	Проверка…
+Choose a balance between performance and battery life	Изберете баланс между производителност и живот на батерията
+Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	Изберете дял за диск C: и стартиращ (EFI) дял. Свободното място може да се използва за нови.
+Choose a picture for the lock screen and the sign-in screen	Изберете изображение за заключения екран и екрана за вход
+Choose the language of the system. You can change it later in Settings.	Изберете езика на системата. Можете да го промените по-късно в Настройки.
+Choose…	Избери…
+City, country or UTC offset	Град, държава или отместване от UTC
+Clear	Изчисти
+Clear all	Изчисти всичко
+Clearing old RAID metadata and preparing disks...	Изчистване на стари RAID метаданни и подготовка на дисковете...
+Click a display to configure its settings.	Щракнете върху дисплей, за да конфигурирате настройките му.
+Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	Щракнете върху комбинация и натиснете нови клавиши. Esc отказва, Backspace изключва комбинацията.
+Click the clock at the top of the screen.	Щракнете върху часовника в горната част на екрана.
+Click to insert · Esc close	Щракнете за вмъкване · Esc затваря
+Click to sign in	Щракнете за вход
+Click to unlock	Щракнете за отключване
+Clipboard	Буфер за обмен
+Clipboard and emoji	Буфер за обмен и емоджита
+Clipboard history	История на буфера за обмен
+Close	Затвори
+Close all windows	Затвори всички прозорци
+Close tab	Затвори раздела
+Close terminal?	Затваряне на терминала?
+Close the window	Затвори прозореца
+Close window	Затвори прозореца
+Colour	Цвят
+Colour warmth	Топлина на цветовете
+Combines the disks into one fast drive C:.	Обединява дисковете в един бърз диск C:.
+Command line	Команден ред
+Compatibility for X11 programs	Съвместимост с програми за X11
+Completed	Завършено
+Compose key	Клавиш Compose
+Compositor and desktop shell	Композитор и обвивка на работния плот
+Compositor frames	Кадри на композитора
+Compress	Компресирай
+Compressed memory (zram)	Компресирана памет (zram)
+Compressing…	Компресиране…
+Compression ratio	Степен на компресия
+Computer name	Име на компютъра
+Confirm	Потвърди
+Confirm that this code matches the one shown on {}:	Потвърдете, че този код съвпада с показания на {}:
+Connect	Свържи
+Connect a printer with USB or add one from your network.	Свържете принтер чрез USB или добавете мрежов.
+Connect to this computer over the network	Свързване към този компютър по мрежата
+Connected	Свързано
+Connected to Wi-Fi “{0}”	Свързано към Wi-Fi „{0}“
+Connected to Wi-Fi “{0}” ({1}: {2})	Свързано към Wi-Fi „{0}“ ({1}: {2})
+Connected with USB	Свързан чрез USB
+Connected · battery {}%	Свързано · батерия {}%
+Connected · {}	Свързано · {}
+Connecting…	Свързване…
+Container {0} removed	Контейнерът {0} е премахнат
+Content moves in the direction of your fingers	Съдържанието се движи по посока на пръстите ви
+Contents	Съдържание
+Control centre	Контролен център
+Controlled via ACPI platform profile	Управлява се чрез профил на платформата ACPI
+Controlled via CPU energy performance preference (EPP)	Управлява се чрез енергиен профил на CPU (EPP)
+Controlled via power-profiles-daemon	Управлява се чрез power-profiles-daemon
+Copies	Копия
+Copy	Копирай
+Copy path	Копирай пътя
+Copy text or a picture — it will show up here so you can paste it again later.	Копирайте текст или изображение — те ще се появят тук, за да можете да ги поставите отново по-късно.
+Copying the FavorOS system image (SquashFS) to the target volume...	Копиране на системния образ на FavorOS (SquashFS) върху целевия том...
+Copying the system image…	Копиране на системния образ…
+Copying the system…	Копиране на системата…
+Copying…	Копиране…
+Cores	Ядра
+Corrupted base64 data in the SSH key	Повредени base64 данни в SSH ключа
+Could not apply the rules: {}	Правилата не можаха да бъдат приложени: {}
+Could not authenticate to “{0}” (check the Wi-Fi password)	Неуспешно удостоверяване в „{0}“ (проверете паролата за Wi-Fi)
+Could not check for updates	Неуспешна проверка за обновления
+Could not connect to api.github.com. Check your internet access.	Неуспешно свързване с api.github.com. Проверете достъпа си до интернет.
+Could not create folder {}: {1}	Неуспешно създаване на папка {}: {1}
+Could not create {}: {1}	Неуспешно създаване на {}: {1}
+could not download the components: check your internet connection	компонентите не можаха да бъдат изтеглени: проверете интернет връзката си
+Could not download the files. Check your internet connection and try again.	Файловете не можаха да бъдат изтеглени. Проверете интернет връзката си и опитайте отново.
+Could not download the Flathub catalogue. Check the internet connection.	Каталогът на Flathub не можа да бъде изтеглен. Проверете интернет връзката.
+Could not end PID {1}: {}	Неуспешно прекратяване на PID {1}: {}
+Could not initialize C:\\: {0}	Неуспешно инициализиране на C:\\: {0}
+Could not install “{}”	Неуспешно инсталиране на „{}“
+Could not open {} for SHA-256: {1}	Неуспешно отваряне на {} за SHA-256: {1}
+Could not parse number '{0}'	Неуспешен разбор на числото '{0}'
+Could not prepare the update file: {0}	Неуспешна подготовка на файла за обновяване: {0}
+Could not save the password: {}	Паролата не можа да бъде запазена: {}
+Could not save {}: {1}	Неуспешно запазване на {}: {1}
+could not set up yay	неуспешна настройка на yay
+Could not start curl to check GitHub Releases: {0}	Неуспешно стартиране на curl за проверка на GitHub Releases: {0}
+Could not start dropbear: {0}	Неуспешно стартиране на dropbear: {0}
+Could not start nmcli: {0}	Неуспешно стартиране на nmcli: {0}
+Could not start the curl download: {0}	Неуспешно стартиране на изтеглянето с curl: {0}
+Could not start wpa_supplicant: {0}	Неуспешно стартиране на wpa_supplicant: {0}
+Could not start xrdp: {0}	Неуспешно стартиране на xrdp: {0}
+Could not start {}: {1}	Неуспешно стартиране на {}: {1}
+Could not write the rollback flag: {0}	Неуспешен запис на флага за връщане: {0}
+Could not write {0}: {1}	Неуспешен запис на {0}: {1}
+Could not write {}: {1}	Неуспешен запис на {}: {1}
+CPU	CPU
+CPU time	Време на CPU
+Create	Създай
+Create folder	Създай папка
+Create: {} — {}	Създаване: {} — {}
+Created	Създаден
+Creating copy…	Създаване на копие…
+Creating drive C:…	Създаване на диск C:…
+Creating GPT partition table on {} ({})...	Създаване на GPT таблица на дяловете на {} ({})...
+Creating partition: {} ({})	Създаване на дял: {} ({})
+Current password	Текуща парола
+Cursor shape	Форма на курсора
+Cut	Изрежи
+d	д
+Dark	Тъмна
+Dark style	Тъмен стил
+Data is stored on every disk. Losing one is not a problem.	Данните се съхраняват на всеки диск. Загубата на един не е проблем.
+Data will be lost	Данните ще бъдат загубени
+Date	Дата
+Date and time	Дата и час
+Date modified	Дата на промяна
+Date, time and language	Дата, час и език
+Default	По подразбиране
+Default apps	Приложения по подразбиране
+Degraded — a disk failed	Влошен — един диск е повреден
+Delete	Изтрий
+Delete everything in the trash forever?	Изтриване на всичко в кошчето завинаги?
+Delete forever	Изтрий завинаги
+Delete partition {} ({}, {})	Изтриване на дял {} ({}, {})
+Delete permanently	Изтрий завинаги
+Delete permanently?	Изтриване завинаги?
+Delete the selected items forever?	Изтриване на избраните елементи завинаги?
+Deleted	Изтрит
+Deleting partitions {} on {1}	Изтриване на дялове {} на {1}
+Description	Описание
+Design capacity	Проектен капацитет
+Desktop	Работен плот
+Desktop and dock	Работен плот и док
+Desktop portal: file dialogs, screenshots, settings for apps	Портал за работния плот: файлови диалози, снимки на екрана, настройки за приложения
+Desktop settings	Настройки на работния плот
+Desktop, dock, top bar and workspaces	Работен плот, док, горна лента и работни пространства
+Details	Подробности
+Developer tools	Инструменти за разработчици
+Device	Устройство
+Device detection	Откриване на устройства
+Device {} can now be safely removed.	Устройството {} вече може да бъде безопасно извадено.
+Devices did not appear: {}	Устройствата не се появиха: {}
+Dimensions	Размери
+Disable while typing	Изключи при писане
+Disabled	Изключено
+Discard	Отхвърли
+Disconnect	Прекъсни
+Disconnected	Прекъснато
+Disconnecting…	Прекъсване…
+Disk	Диск
+Disk read / written	Прочетено / записано на диска
+Disk too small: at least 2 GB is required on each disk.	Дискът е твърде малък: необходими са поне 2 ГБ на всеки диск.
+Disk {}	Диск {}
+Disks	Дискове
+Disks and USB drives	Дискове и USB устройства
+Disks work together, no protection from a disk failure	Дисковете работят заедно, без защита при повреда на диск
+Display	Дисплей
+Display arrangement	Подредба на дисплеите
+Display charge percentage next to the battery icon in the top bar	Показвай процента на заряда до иконата на батерията в горната лента
+Display settings are not available	Настройките на дисплея не са налични
+DNS	DNS
+DNS servers must be IP addresses, e.g. 1.1.1.1.	DNS сървърите трябва да са IP адреси, напр. 1.1.1.1.
+Do not disturb	Не безпокойте
+Dock	Док
+Document	Документ
+Documents	Документи
+Done	Готово
+Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	Готово! (Режим на преглед: реалните дискове на хоста не бяха променени. В Live FavorOS: {})
+Done.	Готово.
+Double click!	Двойно щракване!
+Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	Щракнете двукратно върху .exe файл, за да го стартирате. Игрите и програмите се съхраняват на диск C:, както в Windows.
+Download and install	Изтегли и инсталирай
+Download error {}: {}	Грешка при изтегляне {}: {}
+Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	Изтегленият файл {} не е валиден SquashFS образ (повреден или HTML отговор).
+Downloading FavorOS {}…	Изтегляне на FavorOS {}…
+Downloading the Flathub catalogue…	Изтегляне на каталога на Flathub…
+Downloading {} components…	Изтегляне на компоненти на {}…
+Downloads	Изтегляния
+Drag a window to a screen edge to fill half of it, to the top — to maximise.	Плъзнете прозорец към края на екрана, за да заеме половината, или към горния край — за да се разшири.
+Drive C:	Диск C:
+Drive C: needs at least 4 GB.	Диск C: изисква поне 4 ГБ.
+drive C: {}	диск C: {}
+Driver	Драйвер
+Drives	Дискове
+Drop here to bookmark	Пуснете тук за отметка
+Drop on another app to make a folder	Пуснете върху друго приложение, за да създадете папка
+dropbear exited with an error (code {}). Check /run/favor-ssh.log	dropbear завърши с грешка (код {}). Проверете /run/favor-ssh.log
+Dunes	Дюни
+Duplicate	Дублирай
+Duration	Продължителност
+DVD/ISO drive	DVD/ISO устройство
+e.g. Office	напр. Офис
+Each desktop keeps its own windows. Super+1…4 switches between them.	Всеки работен плот пази своите прозорци. Super+1…4 превключва между тях.
+Earlier this year	По-рано тази година
+Eco (30 fps)	Еко (30 к/с)
+Edit	Редактирай
+Effects	Ефекти
+Emoji	Емоджита
+Empty	Празно
+empty command	празна команда
+Empty document	Празен документ
+Empty trash	Изпразни кошчето
+Empty Trash	Изпразни кошчето
+en {}	bg {}
+Enable intermediate 125%, 150% and 175% scale steps	Включи междинните стъпки за мащабиране 125%, 150% и 175%
+Enabled	Включено
+ENABLED (Linux kernel)	ВКЛЮЧЕНО (ядро на Linux)
+End	Прекрати
+End process tree	Прекрати дървото от процеси
+End task	Прекрати задачата
+End “%1” and all its child processes? Unsaved data will be lost.	Прекратяване на „%1“ и всички негови дъщерни процеси? Незапазените данни ще бъдат загубени.
+Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	Увеличава екрана около показалеца · Super+Alt+8, мащаб със Super+Alt+= и Super+Alt+−
+Enter a name for the rule.	Въведете име за правилото.
+Enter Password	Въведете парола
+Enter the network name (SSID)	Въведете името на мрежата (SSID)
+Enter the PIN or passkey for {}:	Въведете PIN или ключ за {}:
+Enter this code on {}:	Въведете този код на {}:
+Enter your name.	Въведете името си.
+EnvironmentFile {} not found	EnvironmentFile {} не е намерен
+Erase disk	Изтрий диска
+Error creating {}: {1}	Грешка при създаване на {}: {1}
+Error downloading the OTA image.	Грешка при изтегляне на OTA образа.
+Error reading volumes: {0}	Грешка при четене на томове: {0}
+Error reading {} for SHA-256: {1}	Грешка при четене на {} за SHA-256: {1}
+Error saving the key: {0}	Грешка при запазване на ключа: {0}
+Error saving the keys: {0}	Грешка при запазване на ключовете: {0}
+Error saving the pending image: {0}	Грешка при запазване на очакващия образ: {0}
+Error starting curl: {0}	Грешка при стартиране на curl: {0}
+Error starting engine {}: {1}	Грешка при стартиране на двигател {}: {1}
+Error writing {}: {1}	Грешка при запис на {}: {1}
+Ethernet	Ethernet
+Every disk holds a full copy; survives a failed disk	Всеки диск съдържа пълно копие; издържа на повреда на диск
+Existing file	Съществуващ файл
+exit code {}	код за изход {}
+Expected ',' or ']' at position {}	Очаква се ',' или ']' на позиция {}
+Expected ',' or '}}' at position {}	Очаква се ',' или '}}' на позиция {}
+Expected ':' after key \"{0}\"	Очаква се ':' след ключ „{0}“
+Expected a JSON literal at position {}	Очаква се JSON литерал на позиция {}
+Expected a JSON string at position {}	Очаква се JSON низ на позиция {}
+Explore	Преглед
+Extra Ctrl	Допълнителен Ctrl
+Extract here	Разархивирай тук
+Extracting…	Разархивиране…
+Failed to run rfkill	Неуспешно стартиране на rfkill
+Failed to start {0}: {1}	Неуспешно стартиране на {0}: {1}
+Fast finger movements move the pointer further	Бързите движения с пръст придвижват показалеца по-далеч
+Faster than one disk and survives the failure of any one of them.	По-бързо от един диск и издържа на повреда на който и да е от тях.
+favor-box as-user -- program [arguments]	favor-box as-user -- програма [аргументи]
+favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <package>	favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <пакет>
+favor-box install <file.deb|.rpm|.pkg.tar.zst>	favor-box install <файл.deb|.rpm|.pkg.tar.zst>
+favor-box launch <box> <package>	favor-box launch <box> <пакет>
+favor-box: unknown command \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>	favor-box: неизвестна команда „{0}“\n  list | create <box> | enter <box> | run <box> -- cmd | install <файл> | sync | rm <box>
+favor-svc — FavorOS service manager\n\n  favor-svc daemon\n  favor-svc <systemctl command> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]	favor-svc — диспечер на услугите на FavorOS\n\n  favor-svc daemon\n  favor-svc <команда на systemctl> [услуга…]\n  service <услуга> start|stop|restart|status\n  journalctl -u <услуга> [-f] [-n N]
+Favorites	Любими
+FavorOS (mirror {})	FavorOS (огледало {})
+FavorOS apps ({}):	Приложения на FavorOS ({}):
+FavorOS connects to these networks automatically. The last one you chose is preferred.	FavorOS се свързва автоматично с тези мрежи. Предпочита се последната избрана.
+FavorOS diagnostics:	Диагностика на FavorOS:
+FavorOS drives found:	Открити дискове на FavorOS:
+FavorOS installation	Инсталиране на FavorOS
+FavorOS installation complete! Volume: {} ({}) • casefold={}	Инсталирането на FavorOS завърши! Том: {} ({}) • casefold={}
+FavorOS is built with Smithay and Slint (slint.dev).	FavorOS е изградена със Smithay и Slint (slint.dev).
+FavorOS is installed	FavorOS е инсталирана
+FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.	FavorOS работи от USB устройството: приложенията се съхраняват в паметта и големите няма да се поберат. Инсталирайте FavorOS, за да използвате магазина пълноценно.
+FavorOS is up to date	FavorOS е актуална
+FavorOS Media	FavorOS Медия
+FavorOS sysroot initialized:	Системният корен на FavorOS е инициализиран:
+FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.	Обновяването на FavorOS {} ({:.1} МБ, {2}) е готово за инсталиране. Рестартирайте компютъра, за да го приложите.
+FavorOS updates as a whole: the system image is replaced on restart, your files stay.	FavorOS се обновява изцяло: системният образ се заменя при рестартиране, а файловете ви остават.
+FavorOS Windows Runner	FavorOS Windows среда
+FavorOS {} is available	Налична е FavorOS {}
+File	Файл
+File already exists	Файлът вече съществува
+File operations	Файлови операции
+Files	Файлове
+Files found	Намерени файлове
+Filesystem	Файлова система
+Find	Намери
+Find in document	Намери в документа
+Find in history…	Търсене в историята…
+Finding out where you are…	Определяне на местоположението ви…
+Fingers for gestures	Пръсти за жестове
+Finishing the setup…	Завършване на настройката…
+Firewall	Защитна стена
+Firewall turned off.	Защитната стена е изключена.
+Flatpak is not installed in this system.	Flatpak не е инсталиран в тази система.
+Folder	Папка
+Folder not found	Папката не е намерена
+Folders	Папки
+Folders first	Първо папките
+Folds	Гънки
+Font	Шрифт
+Font size	Размер на шрифта
+For apps started after the change	За приложения, стартирани след промяната
+For example, Alex	Например Алекс
+For example, Game server	Например Игрови сървър
+For left-handed use, choose the right button	За работа с лява ръка изберете десния бутон
+Forget	Забрави
+Format	Формат
+format as boot partition	форматирай като стартиращ дял
+format as drive C:	форматирай като диск C:
+Formatting boot partition {0}	Форматиране на стартиращ дял {0}
+Formatting the UEFI system partition (FAT32) on {0}...	Форматиране на системния дял UEFI (FAT32) на {0}...
+Formatting {0} as ext4 (casefold for C:\\)...	Форматиране на {0} като ext4 (casefold за C:\\)...
+Four or more disks; fast and survives a failed disk	Четири или повече диска; бързо и издържа на повреда на диск
+fps	к/с
+Fractional scaling	Дробно мащабиране
+Free	Свободно
+Free space	Свободно място
+Free space: {}	Свободно място: {}
+Frequency driver	Драйвер за честота
+From	От
+From the location of your network	Според местоположението на мрежата ви
+from {}	от {}
+Frosted glass under the top bar, dock and menus	Матирано стъкло под горната лента, дока и менютата
+Full charge capacity	Капацитет при пълно зареждане
+Fully charged	Напълно заредена
+Games	Игри
+Gateway	Шлюз
+gateway	шлюз
+GB	ГБ
+General	Общи
+Genie	Джин
+GHz	ГХц
+GitHub API rate limit reached. Try again in a few minutes.	Достигнат е лимитът на заявки към GitHub API. Опитайте отново след няколко минути.
+GitHub API returned HTTP {0}. Check your internet connection.	GitHub API върна HTTP {0}. Проверете интернет връзката си.
+GitHub API returned HTTP {0}. Repository: {1}	GitHub API върна HTTP {0}. Хранилище: {1}
+GitHub connection error: {0}	Грешка при свързване с GitHub: {0}
+Go to desktop 1…4	Към работен плот 1…4
+Good afternoon, {}	Добър ден, {}
+Good evening, {}	Добър вечер, {}
+Good morning and the date in the top-left corner	„Добро утро“ и датата в горния ляв ъгъл
+Good morning, {}	Добро утро, {}
+Good night, {}	Лека нощ, {}
+GPU	GPU
+GPU clock	Честота на GPU
+Graphics	Графика
+Graphics and photo	Графика и снимки
+Gray	Сив
+Green	Зелен
+Greeting	Поздрав
+Group	Група
+h	ч
+Handles	Дескриптори
+Hard disk ({0})	Твърд диск ({0})
+Hardware address	Хардуерен адрес
+HDD	HDD
+Headphones, mice, keyboards and other devices	Слушалки, мишки, клавиатури и други устройства
+Healthy	Изправен
+hidden (Linux root isolated)	скрит (коренът на Linux е изолиран)
+High	Високо
+High contrast	Висок контраст
+High performance and power usage	Висока производителност и разход на енергия
+High priority	Висок приоритет
+Hills	Хълмове
+Hold a key here…	Задръжте клавиш тук…
+Home	Начало
+Home network	Домашна мрежа
+Horizon	Хоризонт
+Hot corner, window switching and workspaces	Активен ъгъл, превключване на прозорци и работни пространства
+Hot corners	Активни ъгли
+How long to hold a key before it repeats	Колко дълго да се задържи клавиш преди повторение
+Huge	Огромен
+ICMP has no ports; leave the port empty.	ICMP няма портове; оставете полето за порт празно.
+Icon size	Размер на иконите
+Icons grow under the pointer	Иконите се уголемяват под показалеца
+Icons on the desktop	Икони на работния плот
+If any disk fails, the data will be lost. Keep backups.	Ако някой диск се повреди, данните ще бъдат загубени. Правете резервни копия.
+If something broke after the last update.	Ако нещо се е повредило след последното обновяване.
+If the server asks for it	Ако сървърът го изисква
+Ignore accidental touches while typing on the keyboard	Пренебрегвай случайни докосвания по време на писане
+Image	Изображение
+Image Viewer	Преглед на изображения
+Images	Изображения
+Import a WireGuard or OpenVPN file, or enter PPTP server details.	Импортирайте файл за WireGuard или OpenVPN или въведете данните за PPTP сървър.
+In use	Използва се
+Include extension	Включи разширението
+Incoming	Входящи
+Incoming connections are closed by default. Change profiles and rules in the Firewall app.	Входящите връзки са затворени по подразбиране. Променяйте профилите и правилата в приложението „Защитна стена“.
+Incoming connections are closed; ping and discovery in the local network work.	Входящите връзки са затворени; ping и откриването в локалната мрежа работят.
+Incomplete expression	Непълен израз
+Incomplete SSH key format (expected: <type> <base64> [comment])	Непълен формат на SSH ключ (очаква се: <тип> <base64> [коментар])
+Initialization error: {0}	Грешка при инициализация: {0}
+Initializing unified drive C:\\ (casefold, user {})...	Инициализиране на общ диск C:\\ (casefold, потребител {})...
+Input	Вход
+Input device	Входно устройство
+Input level	Входно ниво
+Input sources	Източници на въвеждане
+Input volume	Сила на микрофона
+Install	Инсталирай
+Install a program	Инсталиране на програма
+Install now	Инсталирай сега
+Install on a single disk.	Инсталиране на един диск.
+Installation failed	Инсталирането се провали
+Installation failed (code {0}).	Инсталирането се провали (код {0}).
+Installation failed.	Инсталирането се провали.
+installed	инсталиран
+Installed	Инсталирани
+Installed version: {}	Инсталирана версия: {}
+Installing FavorOS…	Инсталиране на FavorOS…
+Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	Инсталиране на UEFI буутлоудър (BOOTX64.EFI + ядро) на {2} (огледало {}/{})...
+Installing…	Инсталиране…
+Interface language	Език на интерфейса
+Interface language, clock and time zone	Език на интерфейса, часовник и часова зона
+internal error	вътрешна грешка
+Internet	Интернет
+Invalid \\uXXXX	Невалиден \\uXXXX
+Invalid characters in name	Невалидни символи в името
+Invalid disk configuration.	Невалидна конфигурация на дисковете.
+Invalid GitHub API response: {0}	Невалиден отговор от GitHub API: {0}
+Invalid hex number \\u{0}	Невалидно шестнайсетично число \\u{0}
+Invalid JSON number	Невалидно JSON число
+invalid package name	невалидно име на пакет
+Invalid UTF-8 string in JSON	Невалиден UTF-8 низ в JSON
+Invert selection	Обърни избора
+Invisible on the network: no ping replies, protection against scans and SYN floods.	Невидимост в мрежата: без отговори на ping, защита от сканиране и SYN флуд.
+IP address: {}	IP адрес: {}
+IPv4 address	IPv4 адрес
+IPv6 address	IPv6 адрес
+Items in Trash can be restored or permanently removed.	Елементите в кошчето могат да бъдат възстановени или изтрити завинаги.
+Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}	Задачата за {0}.service се провали: {1}\nВижте: systemctl status {0} или journalctl -u {0}
+KB	КБ
+Keep	Запази
+Keep both	Запази и двата
+Keep partitions	Запази дяловете
+Keep these display settings?	Да се запазят ли тези настройки на дисплея?
+Kernel	Ядро
+Keyboard	Клавиатура
+Keyboard shortcuts	Клавишни комбинации
+Landscape	Пейзажна
+Landscape (flipped)	Пейзажна (обърната)
+Language	Език
+Large	Голям
+Large text	Едър текст
+Last week	Миналата седмица
+Late frames	Закъснели кадри
+Later	По-късно
+Launch preparation error: {0}	Грешка при подготовка за стартиране: {0}
+Layout switching	Превключване на подредбата
+Layouts and keyboard shortcuts	Подредби и клавишни комбинации
+Leave the new password empty to remove it.	Оставете новата парола празна, за да я премахнете.
+Left	Вляво
+Left {}%	Ляв {}%
+License	Лиценз
+Light	Светла
+Light style	Светъл стил
+Light waves	Светлинни вълни
+Limit the rate of new connections.	Ограничи честотата на новите връзки.
+lines	реда
+Lines: {}	Редове: {}
+Link	Връзка
+Link speed	Скорост на връзката
+Listening ports	Слушащи портове
+Live	Живи
+Live microphone level	Ниво на микрофона в реално време
+Live pictures	Живи картини
+Live wallpapers are drawn by the graphics card and do not load the processor.	Живите тапети се рисуват от видеокартата и не натоварват процесора.
+Loading pictures…	Зареждане на изображения…
+Local disk	Локален диск
+Local disk (C:)	Локален диск (C:)
+Local network discovery	Откриване в локалната мрежа
+Location	Местоположение
+Lock	Заключи
+Lock screen	Заключване на екрана
+Lock the screen	Заключи екрана
+Lock the screen after	Заключване на екрана след
+Log	Дневник
+Log blocked packets	Записвай блокираните пакети
+Log out	Изход
+Logging of blocked packets is off (Overview → Protection).	Записването на блокирани пакети е изключено (Преглед → Защита).
+Logical processors	Логически процесори
+Low	Ниско
+Low priority	Нисък приоритет
+m	мин
+Magnification	Увеличение
+Magnifier	Лупа
+Magnifier: zoom in	Лупа: увеличи
+Magnifier: zoom out	Лупа: намали
+Mail	Поща
+Make a copy	Направи копие
+Make default	Задай по подразбиране
+Make FavorOS easier to see, hear and use	Направете FavorOS по-лесна за виждане, чуване и използване
+Make primary	Задай като основен
+Manual address	Ръчен адрес
+Manual partitioning	Ръчно разделяне
+Maximise	Уголеми
+Maximize window	Уголеми прозореца
+Maximum isolation: stealth mode and every blocked packet is logged.	Максимална изолация: скрит режим и записване на всеки блокиран пакет.
+Maximum speed	Максимална скорост
+MB	МБ
+Mbit/s	Мбит/с
+mDNS, printers and file sharing in the home network.	mDNS, принтери и споделяне на файлове в домашната мрежа.
+Media	Медия
+Media Player	Медиен плейър
+Medium	Средно
+Members	Участници
+Memory	Памет
+Memory clock	Честота на паметта
+Memory composition	Състав на паметта
+Memory pressure	Натоварване на паметта
+Menu key	Клавиш за меню
+Message bus between programs	Шина за съобщения между програмите
+MHz	МХц
+Middle click emulation	Емулация на среден бутон
+Minimize animation	Анимация при минимизиране
+Mirror	Огледало
+Missing tag_name field in the GitHub Releases response	Липсва поле tag_name в отговора от GitHub Releases
+Mode	Режим
+Model	Модел
+Modified	Променен
+Modified:	Променен:
+More…	Още…
+Mount	Монтирай
+Mounted at	Монтиран в
+Mouse	Мишка
+Mouse and touchpad	Мишка и тъчпад
+Move	Премести
+Move to Trash	Премести в кошчето
+Move to “%1”	Премести в „%1“
+Move window to the next workspace	Премести прозореца в следващото работно пространство
+Move window to the previous workspace	Премести прозореца в предишното работно пространство
+Moving…	Преместване…
+ms	мс
+Multitasking	Многозадачност
+Music	Музика
+Music and video	Музика и видео
+Muted	Заглушен
+My devices	Моите устройства
+Name	Име
+Name + 001	Име + 001
+Name + 1	Име + 1
+Name + Date	Име + Дата
+Name cannot be empty	Името не може да е празно
+Named Pipe creation error: {0}	Грешка при създаване на Named Pipe: {0}
+Named Pipe read error: {0}	Грешка при четене от Named Pipe: {0}
+Named Pipe write error: {0}	Грешка при запис в Named Pipe: {0}
+native binfmt_pe.ko in the kernel	вграден binfmt_pe.ko в ядрото
+Natural scrolling	Естествено превъртане
+Nearby devices	Устройства наблизо
+Needs {} disks	Необходими са {} диска
+Network	Мрежа
+Network connections	Мрежови връзки
+Network error while contacting GitHub: {0}	Мрежова грешка при връзка с GitHub: {0}
+Network name	Име на мрежата
+Network printer	Мрежов принтер
+Network profile	Мрежов профил
+Network settings applied.	Мрежовите настройки са приложени.
+Never	Никога
+new build	нова компилация
+New devices appear here automatically.	Новите устройства се появяват тук автоматично.
+New document	Нов документ
+New document.txt	Нов документ.txt
+New folder	Нова папка
+New folder with selection	Нова папка с избраните
+New partition	Нов дял
+New password	Нова парола
+New rule	Ново правило
+New tab	Нов раздел
+New VPN connection	Нова VPN връзка
+New window	Нов прозорец
+Newer	По-нови
+Next	Напред
+Next keyboard layout	Следваща клавиатурна подредба
+Next workspace	Следващо работно пространство
+nftables is not available here; rules are saved and applied in FavorOS.	nftables не е наличен тук; правилата се запазват и прилагат във FavorOS.
+Night light	Нощна светлина
+no	не
+no (console / X11)	не (конзола / X11)
+No adapter	Няма адаптер
+No app to open this file	Няма приложение за отваряне на този файл
+No applications available	Няма налични приложения
+No apps installed yet	Все още няма инсталирани приложения
+No apps yet	Все още няма приложения
+No Bluetooth adapter	Няма Bluetooth адаптер
+No Bluetooth adapter found	Не е намерен Bluetooth адаптер
+no command	няма команда
+No connection to GitHub. Check Wi-Fi or Ethernet.	Няма връзка с GitHub. Проверете Wi-Fi или Ethernet.
+no container \"{0}\"	няма контейнер „{0}“
+no container \"{0}\": favor-box create {0}	няма контейнер „{0}“: favor-box create {0}
+No emoji found	Няма намерени емоджита
+no ExecStart=	няма ExecStart=
+No file chosen (.conf)	Не е избран файл (.conf)
+No file chosen (.ovpn)	Не е избран файл (.ovpn)
+No free space found.	Не е намерено свободно място.
+No matches	Няма съвпадения
+No matching files found	Няма намерени съвпадащи файлове
+No microphone	Няма микрофон
+No new printers found	Не са намерени нови принтери
+No notifications	Няма известия
+No open windows	Няма отворени прозорци
+No paired devices	Няма сдвоени устройства
+No partition selected for \"{}\".	Не е избран дял за „{}“.
+no password	без парола
+No pictures here	Тук няма изображения
+No printers are set up yet.	Все още няма настроени принтери.
+No printers yet	Все още няма принтери
+No programs are listening for connections.	Никоя програма не очаква връзки.
+No response from the GitHub API.	Няма отговор от GitHub API.
+No RootFS image (*.sqsh) found in the GitHub release.	Не е намерен RootFS образ (*.sqsh) в изданието в GitHub.
+No RT_GROUP_ICON icon group found in the file.	Във файла не е намерена група икони RT_GROUP_ICON.
+No rules yet.	Все още няма правила.
+No sound output found.	Не е намерено устройство за изход на звук.
+No startup apps. Apps added to startup in their settings, and programs in the Windows Startup folder, appear here.	Няма стартови приложения. Приложенията, добавени за автоматично стартиране в настройките им, както и програмите в папката Startup на Windows, се появяват тук.
+No suitable apps	Няма подходящи приложения
+No VPN connections	Няма VPN връзки
+No Wi-Fi adapter	Няма Wi-Fi адаптер
+No Wi-Fi adapter found	Не е намерен Wi-Fi адаптер
+No Wi-Fi adapter found (/sys/class/net/*/wireless)	Не е намерен Wi-Fi адаптер (/sys/class/net/*/wireless)
+No windows on this desktop	Няма прозорци на този работен плот
+no {} image in the catalog	в каталога няма образ {}
+None	Няма
+none	няма
+Normal	Нормален
+Not available	Недостъпно
+Not chosen	Не е избрано
+Not connected	Няма връзка
+Not defined	Не е зададено
+Not enough disk space.	Няма достатъчно дисково пространство.
+Not found	Не е намерено
+not installed	не е инсталиран
+not installed (expected in {})	не е инсталиран (очаква се в {})
+not loaded (run: modprobe ntsync)	не е зареден (изпълнете: modprobe ntsync)
+not loaded (using user-space fallback)	не е зареден (използва се резервен режим в потребителското пространство)
+Not measured	Не е измерено
+Not mounted	Не е монтиран
+not registered	не е регистриран
+Not running	Не работи
+not set	не е зададено
+Not synchronized	Не е синхронизирано
+Note: \"{0}\" is run as \"{1}\".	Забележка: „{0}“ се изпълнява като „{1}“.
+Nothing	Нищо
+Nothing found	Нищо не е намерено
+Nothing here yet	Тук все още няма нищо
+Nothing was blocked recently.	Наскоро нищо не е блокирано.
+Notifications	Известия
+Notifications and calendar	Известия и календар
+NT Registry read error: {0}	Грешка при четене от NT регистъра: {0}
+NT Registry write error: {0}	Грешка при запис в NT регистъра: {0}
+NumLock on at startup	Включен NumLock при стартиране
+NVMe drive ({0})	NVMe устройство ({0})
+occupies	заема
+off	изкл.
+Off	Изключено
+Off: the pointer moves exactly with the mouse — better for games and precise work	Изключено: показалецът следва точно мишката — по-добре за игри и прецизна работа
+Office	Офис
+OK	OK
+Older	По-стари
+on	вкл.
+On	Включено
+On a schedule	По график
+On battery	На батерия
+On-screen keyboard	Екранна клавиатура
+One disk	Един диск
+Only in the notification list	Само в списъка с известия
+Only programs allowed by rules can connect out. For experts.	Само програмите, разрешени от правилата, могат да се свързват навън. За напреднали.
+Only the current workspace	Само текущото работно пространство
+Only urgent notifications show banners; the rest wait in the list	Само спешните известия показват банери; останалите чакат в списъка
+Open	Отвори
+Open a PDF document to read it	Отворете PDF документ, за да го прочетете
+Open a video or music file to start playing	Отворете видео или музикален файл, за да започнете възпроизвеждане
+Open Desktop in Files	Отвори Работен плот във Файлове
+Open document	Отвори документ
+Open document…	Отвори документ…
+Open file	Отвори файл
+Open file location	Отвори местоположението на файла
+Open files	Отворени файлове
+Open file…	Отвори файл…
+Open Firewall	Отвори Защитна стена
+Open in new tab	Отвори в нов раздел
+Open in new window	Отвори в нов прозорец
+Open in Terminal	Отвори в Терминал
+Open in {}	Отвори в {}
+Open media	Отвори медия
+Open ports	Отворени портове
+Open Settings	Отвори Настройки
+Open Terminal here	Отвори Терминал тук
+Open the App Store	Отвори Магазина за приложения
+Open Trash	Отвори кошчето
+Open with	Отваряне с
+Open With	Отвори с
+Open with…	Отвори с…
+Open · signal {}%	Отворена · сигнал {}%
+OpenVPN configuration	Конфигурация на OpenVPN
+OpenVPN file	OpenVPN файл
+Orange	Оранжев
+Orientation	Ориентация
+Other application…	Друго приложение…
+Other computers can check that this one is online.	Другите компютри могат да проверяват дали този е онлайн.
+Other partitions left unchanged: {0}	Другите дялове остават непроменени: {0}
+Others	Други
+Otherwise Alt+Tab shows windows from all workspaces	В противен случай Alt+Tab показва прозорците от всички работни пространства
+Outgoing	Изходящи
+Output	Изход
+Output and input devices, volume and system sounds	Устройства за изход и вход, сила на звука и системни звуци
+Output device	Изходно устройство
+Overall utilization	Общо натоварване
+Overview	Преглед
+Overview and search	Преглед и търсене
+Owner	Собственик
+Package not found in the repositories.	Пакетът не е намерен в хранилищата.
+Packets allowed	Разрешени пакети
+Packets blocked	Блокирани пакети
+Pages	Страници
+Pair	Сдвой
+Parent process	Родителски процес
+Particles	Частици
+Partition {} ({}, {}): {}	Дял {} ({}, {}): {}
+Password	Парола
+Password changed.	Паролата е променена.
+Password removed. Anyone can unlock this computer.	Паролата е премахната. Всеки може да отключи този компютър.
+Paste	Постави
+Paste a public SSH key (ssh-ed25519 or ssh-rsa)	Поставете публичен SSH ключ (ssh-ed25519 или ssh-rsa)
+Path	Път
+Path copied	Пътят е копиран
+Pattern	Шаблон
+Paused	На пауза
+PDF document	PDF документ
+PDF documents	PDF документи
+PDF Viewer	Преглед на PDF
+PE parse error: {0}	Грешка при разбор на PE: {0}
+per second	в секунда
+Performance	Производителност
+Permissions	Права
+Petals	Венчелистчета
+Photos	Снимки
+Pictures	Изображения
+PID	PID
+PIN or passkey	PIN или ключ
+Pin to dock	Закачи в дока
+Pinned and running apps. Click a running app to show or hide it.	Закачени и работещи приложения. Щракнете върху работещо приложение, за да го покажете или скриете.
+Platform	Платформа
+Play a short chime on the active output	Възпроизведи кратък звук на активния изход
+Play sounds for notifications and system events	Възпроизвеждай звуци за известия и системни събития
+Plugged in	На захранване
+Plugged in, not charging	На захранване, не се зарежда
+Pointer	Показалец
+Pointer acceleration	Ускорение на показалеца
+Pointer size	Размер на показалеца
+Pointer speed	Скорост на показалеца
+Pointer speed, scrolling and touchpad gestures	Скорост на показалеца, превъртане и жестове на тъчпада
+Port 22. Sign in with the system password or a key.	Порт 22. Вход със системната парола или ключ.
+Port 3389, for the Windows Remote Desktop client	Порт 3389, за клиента за отдалечен работен плот на Windows
+Port 5900	Порт 5900
+Port must be a number 1–65535, a range like 6000-6010 or a list.	Портът трябва да е число 1–65535, диапазон като 6000-6010 или списък.
+Port or range	Порт или диапазон
+Port {0} is reserved for the local RDP bridge — choose another port (for example, 5900).	Порт {0} е запазен за локалния RDP мост — изберете друг порт (например 5900).
+port {}	порт {}
+Portals for Flatpak apps	Портали за Flatpak приложения
+Portrait	Портретна
+Portrait (flipped)	Портретна (обърната)
+Position	Позиция
+Power	Мощност
+Power menu	Меню за захранване
+Power mode	Режим на захранване
+Power saver	Енергоспестяване
+Power saving	Енергоспестяване
+Preparing AUR package builds (base-devel, git, yay)…	Подготовка за компилиране на пакети от AUR (base-devel, git, yay)…
+Preparing disk {0}...	Подготовка на диск {0}...
+Preparing pacman keys…	Подготовка на ключовете на pacman…
+Preparing the disks…	Подготовка на дисковете…
+Preparing…	Подготовка…
+Presentation	Презентация
+Press Esc to cancel	Натиснете Esc за отказ
+Press keys…	Натиснете клавиши…
+Press left and right buttons together for a middle click	Натиснете едновременно левия и десния бутон за средно щракване
+Press modifier keys one at a time: Ctrl, then C instead of Ctrl+C	Натискайте модификаторите един по един: Ctrl, после C вместо Ctrl+C
+Press Super to see all windows, switch desktops and search for apps.	Натиснете Super, за да видите всички прозорци, да превключите работния плот и да търсите приложения.
+Preview	Преглед
+Preview mode: disks will not be changed.	Режим на преглед: дисковете няма да бъдат променяни.
+Preview open windows when hovering a dock icon	Показвай преглед на отворените прозорци при посочване на икона в дока
+Previous workspace	Предишно работно пространство
+Primary	Основен
+Primary button	Основен бутон
+Primary display	Основен дисплей
+Print	Печат
+Print on both sides	Двустранен печат
+Print test page	Отпечатай пробна страница
+Printer	Принтер
+Printer address, e.g. 192.168.1.50	Адрес на принтера, напр. 192.168.1.50
+Printers	Принтери
+Printers connected with USB and printers on your network that support IPP Everywhere or AirPrint are found automatically.	Принтерите, свързани чрез USB, и мрежовите принтери с поддръжка на IPP Everywhere или AirPrint се откриват автоматично.
+Printing…	Печатане…
+Priority	Приоритет
+Prism	Призма
+Private memory	Лична памет
+Processes	Процеси
+Processor	Процесор
+Profile: {}. Rules: {}.	Профил: {}. Правила: {}.
+Program	Програма
+program not found in the menu	програмата не е намерена в менюто
+Programs	Програми
+Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it.	Програми на този компютър, които очакват мрежови връзки. Портът е достъпен отвън само ако правило го разрешава.
+Properties	Свойства
+protected	защитено
+Protection	Защита
+Protection is off	Защитата е изключена
+Protection is on	Защитата е включена
+Protects this computer from unwanted network connections	Защитава този компютър от нежелани мрежови връзки
+Proxy	Прокси
+Public network	Обществена мрежа
+PulseAudio compatibility	Съвместимост с PulseAudio
+Purple	Лилав
+Push the pointer into a screen corner to run an action	Преместете показалеца в ъгъл на екрана, за да изпълните действие
+Put your device into pairing mode to make it visible here.	Поставете устройството си в режим на сдвояване, за да се появи тук.
+Quick Look	Бърз преглед
+Quick settings	Бързи настройки
+RAID 0 · speed	RAID 0 · скорост
+RAID 1 · mirror	RAID 1 · огледало
+RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {0}).	RAID 10 изисква четен брой дискове, поне 4 (4, 6, 8; избрани: {0}).
+RAID 10 · speed and safety	RAID 10 · скорост и сигурност
+RAID 5 needs at least 3 disks (selected: {0}).	RAID 5 изисква поне 3 диска (избрани: {0}).
+RAID 5 · balance	RAID 5 · баланс
+RAID array	RAID масив
+Range	Диапазон
+RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	RDP е конфигуриран на порт {} (xrdp + мостът favor-comp ще се стартират във FavorOS){1}
+RDP server (remote desktop)	RDP сървър (отдалечен работен плот)
+RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	RDP сървърът (xrdp) работи на порт {} (мост favor-comp :{}){2}
+RDP server stopped{0}	RDP сървърът е спрян{0}
+RDP settings (port {}) saved (starting it live on the host needs root){1}	Настройките на RDP (порт {}) са запазени (стартирането на живо на хоста изисква root){1}
+Read	Четене
+Read aloud	Прочети на глас
+reads up to {0}× faster	четене до {0}× по-бързо
+reads up to {}× faster	четене до {}× по-бързо
+Ready	Готово
+Ready to install	Готово за инсталиране
+real write	реален запис
+Receive	Получаване
+Received	Получено
+Recent	Скорошни
+Recent documents	Скорошни документи
+Recently blocked connections.	Наскоро блокирани връзки.
+Recently played	Наскоро възпроизведени
+Recently used	Наскоро използвани
+recommended	препоръчително
+Recommended applications	Препоръчителни приложения
+Recovery	Възстановяване
+Red	Червен
+Redo	Върни
+Redone	Върнато
+Reduced performance and power usage	Намалена производителност и разход на енергия
+Refresh	Обнови
+Refresh rate	Честота на опресняване
+Reject	Отхвърли
+Release over the dock to pin, or on the desktop to add a shortcut	Пуснете над дока, за да закачите, или на работния плот, за да добавите пряк път
+Release {0} has no *.sqsh file for an OTA update.	Изданието {0} няма файл *.sqsh за OTA обновяване.
+Remote access	Отдалечен достъп
+Remote desktop (RDP)	Отдалечен работен плот (RDP)
+Removable	Преносим
+Removable disk	Преносим диск
+Remove	Премахни
+Remove from folder	Премахни от папката
+Remove installed Linux applications?	Премахване на инсталираните Linux приложения?
+Remove the installation media and restart the computer.	Извадете инсталационния носител и рестартирайте компютъра.
+Removing…	Премахване…
+Rename	Преименувай
+Rename bookmark	Преименувай отметката
+Rename folder	Преименувай папката
+Repeat	Повтори
+Repeat delay	Забавяне при повторение
+Repeat speed	Скорост на повторение
+Repeat the password	Повторете паролата
+Replace	Замени
+Replace all	Замени всички
+Replace text	Замени текст
+Replace with	Замени с
+Replaced: {}	Заменени: {}
+Require encryption (MPPE 128-bit)	Изисквай криптиране (MPPE 128-битово)
+Reset all	Нулирай всички
+Resolution	Разделителна способност
+Resolution, refresh rate, scale, orientation and brightness	Разделителна способност, честота на опресняване, мащаб, ориентация и яркост
+Restart	Рестартирай
+Restart now	Рестартирай сега
+Restart to finish the update	Рестартирайте, за да завършите обновяването
+restarted too often (start-limit-hit)	рестартирана твърде често (start-limit-hit)
+Restore	Възстанови
+Restore or minimize window	Възстанови или минимизирай прозореца
+Results for “{}”	Резултати за „{}“
+Return to the previous version	Върни се към предишната версия
+Revert	Върни промените
+Review	Преглед
+RFB/DES password	RFB/DES парола
+Right	Вдясно
+Right Alt	Десен Alt
+Right Ctrl	Десен Ctrl
+Right Win	Десен Win
+Right {}%	Десен {}%
+Roll back	Върни назад
+Rollback to the previous FavorOS version is scheduled. Restart the system to perform it.	Връщането към предишната версия на FavorOS е насрочено. Рестартирайте системата, за да го извършите.
+Rules	Правила
+Rules applied.	Правилата са приложени.
+Rules are active in the kernel. Profile: {}	Правилата са активни в ядрото. Профил: {}
+Rules are checked from top to bottom; anything not allowed is blocked.	Правилата се проверяват отгоре надолу; всичко неразрешено се блокира.
+Rules are saved but not active yet. Press Apply.	Правилата са запазени, но все още не са активни. Натиснете „Приложи“.
+Rules saved. They will be applied when FavorOS starts (no permission to change them now).	Правилата са запазени. Ще бъдат приложени при стартиране на FavorOS (няма права за промяната им сега).
+Run	Изпълни
+Run new task	Изпълни нова задача
+Run with FavorOS (Windows)	Изпълни с FavorOS (Windows)
+Running	Работи
+s	с
+Safe to remove hardware	Безопасно премахване на хардуер
+Safely eject	Извади безопасно
+Same as HTTP	Същото като HTTP
+Save	Запази
+Save as	Запази като
+Save as…	Запази като…
+Save name	Запази името
+Saved	Запазено
+Saved networks	Запазени мрежи
+Scale	Мащаб
+Scheduled rollback cancelled.	Насроченото връщане е отменено.
+Scientific	Научен
+Screen	Екран
+Screen blank	Изключване на екрана
+Screen brightness	Яркост на екрана
+Screen reader	Екранен четец
+Screen recording	Запис на екрана
+Screen sharing (VNC)	Споделяне на екрана (VNC)
+Screenshot	Снимка на екрана
+Screenshot of an area	Снимка на област
+Screenshot of the screen	Снимка на екрана
+Scrollback history	История на превъртането
+Scrolling speed	Скорост на превъртане
+Search	Търсене
+Search again	Търси отново
+Search by name or PID	Търсене по име или PID
+Search emoji	Търсене на емоджита
+Search in current folder and subfolders…	Търсене в текущата папка и подпапките…
+Search languages	Търсене на езици
+Search languages and layouts	Търсене на езици и подредби
+Search programs	Търсене на програми
+Search settings	Търсене в настройките
+Searching for nearby devices…	Търсене на устройства наблизо…
+Secondary click	Вторично щракване
+Secure tunnels to your office or a private network: WireGuard, OpenVPN and PPTP.	Защитени тунели към офиса или частна мрежа: WireGuard, OpenVPN и PPTP.
+Secured · signal {}%	Защитена · сигнал {}%
+Seeing	Зрение
+Select a disk.	Изберете диск.
+Select a nearby device below to pair it.	Изберете устройство наблизо по-долу, за да го сдвоите.
+Select all	Избери всички
+Select at least 2 disks for RAID 0.	Изберете поне 2 диска за RAID 0.
+Select at least 2 disks for RAID 1.	Изберете поне 2 диска за RAID 1.
+Select folder	Избери папка
+Select one disk.	Изберете един диск.
+Select or create a boot partition (EFI, 512 MB).	Изберете или създайте стартиращ дял (EFI, 512 МБ).
+Select or create a partition for drive C:.	Изберете или създайте дял за диск C:.
+Selected items will be permanently deleted and cannot be restored.	Избраните елементи ще бъдат изтрити завинаги и няма да могат да бъдат възстановени.
+selected {}	избрани {}
+Selection	Избор
+Send	Изпращане
+Sent	Изпратено
+Sent to the printer	Изпратено към принтера
+Server	Сървър
+Servers	Сървъри
+Servers from your router or provider	Сървъри от вашия рутер или доставчик
+Services	Услуги
+session user not found, running as root	потребителят на сесията не е намерен, стартиране като root
+Set	Задай
+set (SHA-256)	зададена (SHA-256)
+Set a password	Задай парола
+Set manually	Зададено ръчно
+Set the time zone automatically	Задавай часовата зона автоматично
+Set time automatically	Задавай часа автоматично
+Setting up account {} (password={}, auto-login={})...	Настройване на акаунт {} (парола={}, автовход={})...
+Settings	Настройки
+Several desktops	Няколко работни плота
+SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.	Несъответствие на контролната сума SHA-256! Очаквано {}, получено {}. Изтеглянето е отхвърлено.
+SHA-256 verified ✓	SHA-256 проверен ✓
+Shared	Споделена
+Shared GPU memory	Споделена GPU памет
+Show at start	Показвай при стартиране
+Show battery percentage	Показвай процента на батерията
+Show desktop	Покажи работния плот
+Show details	Покажи подробности
+Show hidden files	Покажи скритите файлове
+Show in Files	Покажи във Файлове
+Show in Store	Покажи в Магазина
+Show pointer	Показвай показалеца
+Show seconds	Показвай секунди
+Show the date	Показвай датата
+Show the top bar and dock on this screen	Показвай горната лента и дока на този екран
+Show Trash on Desktop	Показвай кошчето на работния плот
+Show window previews	Показвай преглед на прозорците
+Showing first 200 KB	Показани са първите 200 КБ
+Shown on the Log page.	Показва се на страницата „Дневник“.
+Shut down	Изключи
+Sign in automatically	Влизай автоматично
+Sign-in and lock	Вход и заключване
+Signal	Сигнал
+Silently drop unwanted packets instead of refusing them.	Тихо отхвърляй нежеланите пакети вместо да ги отказваш.
+Single click	Единично щракване
+Single disk	Един диск
+Size	Размер
+Size, GB	Размер, ГБ
+Skip	Пропусни
+Skip the lock screen when the computer starts	Пропусни заключения екран при стартиране на компютъра
+Sleep	Приспиване
+Slow motion of the live wallpaper on the desktop	Бавно движение на живия тапет на работния плот
+Small	Малък
+Smart	Интелигентно
+Smooth (display rate)	Плавно (честота на дисплея)
+Smooth cursor animation	Плавна анимация на курсора
+Smooth transitions in windows and menus	Плавни преходи в прозорци и менюта
+Snap to the left / right half	Прилепване към лявата / дясната половина
+Snap windows	Прилепване на прозорци
+software fallback (FS without -O casefold)	софтуерен резервен режим (ФС без -O casefold)
+Some target names conflict with existing files.	Някои целеви имена са в конфликт със съществуващи файлове.
+Sort alphabetically	Подреди по азбучен ред
+Sort by	Подреди по
+Sound	Звук
+Sound test	Тест на звука
+Source	Източник
+Source address	Адрес на източника
+Source code	Изходен код
+Source file	Изходен файл
+Source must be any, an IP address or a network like 192.168.1.0/24.	Източникът трябва да е any, IP адрес или мрежа като 192.168.1.0/24.
+Speaks the focused window, notifications and menu items	Прочита активния прозорец, известията и елементите в менютата
+Special characters	Специални символи
+Speech synthesis is not installed in this system image	Синтезът на реч не е инсталиран в този системен образ
+Speed	Скорост
+Speed and mirror	Скорост и огледало
+Speed and protection	Скорост и защита
+Spreadsheet	Електронна таблица
+SquashFS verified ✓	SquashFS проверен ✓
+SSD	SSD
+SSD drive ({0})	SSD устройство ({0})
+SSH (terminal)	SSH (терминал)
+SSH configured on port {} (the dropbear daemon will start in FavorOS){1}	SSH е конфигуриран на порт {} (демонът dropbear ще се стартира във FavorOS){1}
+SSH remote access	Отдалечен достъп чрез SSH
+SSH server (Dropbear) running on port {}{1}	SSH сървърът (Dropbear) работи на порт {}{1}
+SSH server (remote terminal)	SSH сървър (отдалечен терминал)
+SSH server stopped{0}	SSH сървърът е спрян{0}
+SSH settings (port {}) saved (starting it live on the host needs root){1}	Настройките на SSH (порт {}) са запазени (стартирането на живо на хоста изисква root){1}
+Standard performance and power usage	Стандартна производителност и разход на енергия
+Start	Старт
+Start at	Започни от
+Start it: favor-svc daemon &	Стартирайте го: favor-svc daemon &
+start process did not finish in time	процесът на стартиране не завърши навреме
+start process exited: {}	процесът на стартиране завърши: {}
+Started	Стартирано
+Started the separate “FavorOS Firewall” app	Стартирано е отделното приложение „Защитна стена на FavorOS“
+Starting service {0}…	Стартиране на услуга {0}…
+Startup apps	Стартови приложения
+Startup impact	Влияние при стартиране
+State	Състояние
+Status	Статус
+Stealth mode	Скрит режим
+Sticky keys	Залепващи клавиши
+Stop recording	Спри записа
+Stopped	Спряна
+Stored	Съхранено
+Strict	Строг
+Stronger text and borders in the shell and FavorOS apps	По-контрастен текст и рамки в обвивката и приложенията на FavorOS
+Style	Стил
+Suspended	Приспан
+Swap	Суап
+Swap Alt and Win	Размени Alt и Win
+Swap file	Суап файл
+Swipe up for overview and apps, left or right to switch workspaces	Плъзнете нагоре за преглед и приложения, наляво или надясно за смяна на работните пространства
+Switch keyboard layout	Смени клавиатурната подредба
+Switch layouts with	Смяна на подредбата с
+Switch window	Превключи прозореца
+Switch windows	Превключи прозорците
+Switching between apps (Alt+Tab)	Превключване между приложения (Alt+Tab)
+Symbols	Символи
+SYN flood protection	Защита от SYN флуд
+Synchronize	Синхронизирай
+Synchronize now	Синхронизирай сега
+Synchronized	Синхронизирано
+system	системно
+System default	Системно по подразбиране
+System details	Подробности за системата
+System folder	Системна папка
+System library {0} is missing: add it to the C:\\Windows\\System32 base layer or a compat-db.toml rule	Липсва системна библиотека {0}: добавете я в базовия слой C:\\Windows\\System32 или в правило на compat-db.toml
+System processes	Системни процеси
+System sounds	Системни звуци
+System sounds volume	Сила на системните звуци
+Tags	Етикети
+Tap to click	Докосване за щракване
+Tap with one finger to left-click, two fingers to right-click	Докоснете с един пръст за ляво щракване, с два пръста за дясно
+Task Manager	Диспечер на задачите
+Task manager	Диспечер на задачите
+TB	ТБ
+Technology	Технология
+Temperature	Температура
+Terminal	Терминал
+Test	Тест
+Test PE generated ({2}): {} ({} bytes)	Генериран е тестов PE ({2}): {} ({} байта)
+Text	Текст
+Text 20 % larger	Текст с 20 % по-голям
+Text document	Текстов документ
+Text Editor	Текстов редактор
+Text files	Текстови файлове
+Text to add	Текст за добавяне
+The app exited with code {}.	Приложението завърши с код {}.
+The app needs the .NET / Wine Mono runtime in the FavorOS image	Приложението се нуждае от .NET / Wine Mono рънтайм в образа на FavorOS
+The boot partition is too small (100 MB or more is needed).	Стартиращият дял е твърде малък (необходими са поне 100 МБ).
+The boot partition needs 512 MB of free space.	Стартиращият дял се нуждае от 512 МБ свободно място.
+The built-in Win32 engine was not found (expected in {}/bin/wine or in PATH).\nIn Stage 2 the engine (Wine + DXVK + VKD3D) will be packaged into the FavorOS image.	Вграденият Win32 двигател не е намерен (очаква се в {}/bin/wine или в PATH).\nВ Етап 2 двигателят (Wine + DXVK + VKD3D) ще бъде включен в образа на FavorOS.
+The catalogue is empty	Каталогът е празен
+The Compose key types characters like «, », —, €, ©, é: press it, then two keys (for example Compose < < = «).	Клавишът Compose въвежда символи като «, », —, €, ©, é: натиснете го, след това два клавиша (например Compose < < = «).
+The current password is wrong.	Текущата парола е грешна.
+the daemon exited right after starting	демонът завърши веднага след стартиране
+The disk uses the old MBR format. To install FavorOS, wipe the disk (a GPT table will be created).	Дискът използва стария MBR формат. За да инсталирате FavorOS, изтрийте диска (ще бъде създадена GPT таблица).
+The disk will be wiped completely ({} partitions will be deleted)	Дискът ще бъде изтрит напълно ({} дяла ще бъдат изтрити)
+The document has unsaved changes. Discard them?	Документът има незапазени промени. Да се отхвърлят ли?
+The downloaded file is not a valid SquashFS image.	Изтегленият файл не е валиден SquashFS образ.
+The favor-fwcore app was not found (/usr/bin/favor-fwcore)	Приложението favor-fwcore не е намерено (/usr/bin/favor-fwcore)
+The FavorOS service manager is not responding ({}: {1}).	Диспечерът на услуги на FavorOS не отговаря ({}: {1}).
+The first layout is used by default. Switch between them with the shortcut below or from the top bar.	Първата подредба се използва по подразбиране. Превключвайте между тях с комбинацията по-долу или от горната лента.
+The gateway must be in the same network as the address.	Шлюзът трябва да е в същата мрежа като адреса.
+The key must be on a single line	Ключът трябва да е на един ред
+The language changes immediately in the shell and the apps.	Езикът се променя незабавно в обвивката и приложенията.
+The new partition \"{}\" did not appear in the system.	Новият дял „{}“ не се появи в системата.
+The package conflicts with programs already installed.	Пакетът е в конфликт с вече инсталирани програми.
+The password must be at least 4 characters long.	Паролата трябва да съдържа поне 4 символа.
+The password must have at least 4 characters.	Паролата трябва да има поне 4 символа.
+The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password.	Паролата защитава заключения екран и отдалечения вход (SSH). Оставете празно за вход без парола.
+The password protects the lock screen, the console and remote sign-in (SSH).	Паролата защитава заключения екран, конзолата и отдалечения вход (SSH).
+The passwords do not match.	Паролите не съвпадат.
+The picture of this layout is not available.	Изображението на тази подредба не е налично.
+The prepared update was cancelled and removed from disk.	Подготвеното обновяване беше отменено и премахнато от диска.
+The previous settings return in {} s.	Предишните настройки се връщат след {} с.
+The previous version will start after restart	Предишната версия ще се стартира след рестартиране
+The printing service is not running in this system image.	Услугата за печат не работи в този системен образ.
+The quick brown fox jumps over the lazy dog	Жълтата дюля беше щастлива, че пухът, който цъфна, замръзна като гьон.
+The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	Избраните дискове се различават по размер ({} и {}): размерът на RAID масива се определя от най-малкия диск ({}).
+The speed of RAID 0 and the reliability of RAID 1.	Скоростта на RAID 0 и надеждността на RAID 1.
+The Start menu is empty ({}).	Менюто „Старт“ е празно ({}).
+The system keeps running	Системата продължава да работи
+The tools for this VPN type are not installed in this system image.	Инструментите за този тип VPN не са инсталирани в този системен образ.
+The VNC port must be in the range 1024..65535 (usually 5900).	VNC портът трябва да е в диапазона 1024..65535 (обикновено 5900).
+The whole disk is erased and used for FavorOS.	Целият диск се изтрива и използва за FavorOS.
+The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	Целият диск се изтрива. Имате няколко диска? Изберете „RAID масив“, за да ги обедините.
+The whole disk is used for FavorOS	Целият диск се използва за FavorOS
+The whole system updates at once and can roll back if something goes wrong.	Цялата система се обновява наведнъж и може да се върне назад, ако нещо се обърка.
+The {} container already exists	Контейнерът {} вече съществува
+The {} container is ready. Its programs will appear in the FavorOS menu.	Контейнерът {} е готов. Програмите му ще се появят в менюто на FavorOS.
+Theme	Тема
+Theme, accent colour and wallpaper	Тема, акцентен цвят и тапет
+There are unsaved changes.	Има незапазени промени.
+These are installed applications. Please remove them via the Store.	Това са инсталирани приложения. Моля, премахнете ги през Магазина.
+They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	Те работят в сесията на FavorOS (favor-comp). Стартирайте FavorOS нормално и отворете тази страница отново.
+This cannot be undone.	Това действие не може да бъде отменено.
+This folder is empty	Тази папка е празна
+This is how text looks with your settings.	Така изглежда текстът с вашите настройки.
+This is the installation USB drive — you cannot install onto it.	Това е инсталационното USB устройство — не можете да инсталирате на него.
+This item will be permanently deleted and cannot be restored.	Този елемент ще бъде изтрит завинаги и не може да бъде възстановен.
+This month	Този месец
+This name cannot be used	Това име не може да се използва
+this package has no windowed program: start it from the Terminal	този пакет няма прозоречна програма: стартирайте го от Терминала
+This release only has an ISO image. For a seamless OTA update, attach favoros-rootfs.sqsh (script os-builder/publish-release.sh).	Това издание съдържа само ISO образ. За безпроблемно OTA обновяване прикачете favoros-rootfs.sqsh (скрипт os-builder/publish-release.sh).
+This week	Тази седмица
+Thousands of Linux apps from Flathub: browsers, office, games, graphics.	Хиляди Linux приложения от Flathub: браузъри, офис, игри, графика.
+Threads	Нишки
+Three or more disks; survives one failed disk	Три или повече диска; издържа на повреда на един диск
+Throughput	Пропускателна способност
+Tick two or more disks — they become one drive C:. Everything on them will be erased.	Отметнете два или повече диска — те ще станат един диск C:. Всичко на тях ще бъде изтрито.
+Time	Час
+Time left	Оставащо време
+Time zone	Часова зона
+to	до
+Today	Днес
+Too many attempts. Try again in {} s.	Твърде много опити. Опитайте отново след {} с.
+Top bar	Горна лента
+Top left	Горе вляво
+Top right	Горе вдясно
+Touchpad	Тъчпад
+Touchpad gestures	Жестове на тъчпада
+Transfer rate	Скорост на пренос
+Trash	Кошче
+Trash is empty	Кошчето е празно
+Try again	Опитай отново
+Try FavorOS without installing	Изпробвай FavorOS без инсталиране
+Try it	Изпробвай
+Try it: click or double-click here, scroll over it	Изпробвайте: щракнете веднъж или два пъти тук, превъртете отгоре
+Turn off only for servers without encryption.	Изключвайте само за сървъри без криптиране.
+Turn off screen	Изключи екрана
+Turn off to allow keys only	Изключете, за да разрешите само ключове
+Turn on and off at set times	Включвай и изключвай в зададени часове
+Turn the screen off after inactivity	Изключвай екрана при бездействие
+Two-finger click	Щракване с два пръста
+Type	Тип
+Type the name of a program, a command or a Windows program (.exe).	Въведете име на програма, команда или програма за Windows (.exe).
+Type to search apps and files	Пишете за търсене на приложения и файлове
+Type with the mouse or a touch screen; also opens from the keyboard icon in the panel	Пишете с мишката или сензорен екран; отваря се и от иконата на клавиатурата в панела
+Type:	Тип:
+Typing	Въвеждане на текст
+Underline	Подчертаване
+Undo	Отмени
+Undone	Отменено
+Unexpected character '{}' at position {}	Неочакван символ '{}' на позиция {}
+Unexpected end of JSON	Неочакван край на JSON
+Ungroup folder	Разгрупирай папката
+Universal access	Универсален достъп
+Unknown date	Неизвестна дата
+unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	неизвестна дистрибуция „{0}“ (налични: ubuntu, debian, fedora, arch)
+Unknown program	Неизвестна програма
+unknown source	неизвестен източник
+unpacking failed	разопаковането се провали
+Unpin from dock	Откачи от дока
+Unsupported SSH key type: {}	Неподдържан тип SSH ключ: {}
+Untagged	Без етикети
+Unterminated \\uXXXX escape	Незавършена escape последователност \\uXXXX
+Unterminated escape sequence	Незавършена escape последователност
+Unterminated JSON string	Незатворен JSON низ
+Until full	До пълно зареждане
+Untitled	Неозаглавен
+Up time	Време на работа
+Up to 4 layouts can be active at once.	Едновременно могат да бъдат активни до 4 подредби.
+up to {0}× faster	до {0}× по-бързо
+up to {}× faster	до {}× по-бързо
+Update	Обнови
+Update all	Обнови всички
+Updates	Обновления
+Updates work on the installed system	Обновленията работят на инсталираната система
+Updating the package list…	Обновяване на списъка с пакети…
+Usage: service <service> start|stop|restart|reload|status | service --status-all	Употреба: service <услуга> start|stop|restart|reload|status | service --status-all
+USB and network printers, print queue	USB и мрежови принтери, опашка за печат
+USB drive ({0})	USB устройство ({0})
+Use a fixed IP address instead of getting one automatically (DHCP)	Използвай фиксиран IP адрес вместо автоматично получаване (DHCP)
+Use a proxy server	Използвай прокси сървър
+use as boot partition (no formatting)	използвай като стартиращ дял (без форматиране)
+Use as default	Използвай по подразбиране
+Use groups	Използвай групи
+Useful for Mac keyboards	Полезно за клавиатури на Mac
+User	Потребител
+user \"{0}\" not found	потребителят „{0}“ не е намерен
+user \"{0}\" not found in /etc/passwd	потребителят „{0}“ не е намерен в /etc/passwd
+user \"{0}\" not found in container {1}	потребителят „{0}“ не е намерен в контейнер {1}
+User name	Потребителско име
+Users	Потребители
+Utilities	Помощни програми
+Utilization	Натоварване
+Version	Версия
+Version {}	Версия {}
+Version, hardware and what FavorOS is built on	Версия, хардуер и на какво е изградена FavorOS
+Video	Видео
+Video memory	Видеопамет
+Videos	Видеоклипове
+VirtIO virtual disk ({0})	Виртуален диск VirtIO ({0})
+Visibility	Видимост
+visible	видимо
+VNC server (RFB 3.8) active on port {} ({1}{2}){3}	VNC сървърът (RFB 3.8) е активен на порт {} ({1}{2}){3}
+VNC server (screen sharing)	VNC сървър (споделяне на екрана)
+VNC server disabled{0}	VNC сървърът е изключен{0}
+Volume	Сила на звука
+VPN	VPN
+Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD	Грешка при инициализация на Vulkan (DXVK/VKD3D): проверете драйвера на GPU (/dev/dri) и Vulkan ICD
+W	Вт
+Wallpaper	Тапет
+Warmer colours in the evening are easier on the eyes and help you fall asleep	По-топлите цветове вечер са по-щадящи за очите и помагат да заспите
+Web browser	Уеб браузър
+Welcome to FavorOS	Добре дошли във FavorOS
+Welcome, {}!	Добре дошли, {}!
+What do you want to do?	Какво искате да направите?
+Where to install	Къде да се инсталира
+Which app opens links, music, videos, photos and documents	Кое приложение отваря връзки, музика, видеоклипове, снимки и документи
+Wi-Fi	Wi-Fi
+Wi-Fi and VPN	Wi-Fi и VPN
+Wi-Fi connection	Wi-Fi връзка
+Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right.	Wi-Fi, Bluetooth, звук, яркост и тъмен стил — горе вдясно.
+Will be deleted	Ще бъде изтрит
+Window	Прозорец
+Window to the left half	Прозорец в лявата половина
+Window to the right half	Прозорец в дясната половина
+Windows	Windows
+Windows and workspaces overview	Преглед на прозорци и работни пространства
+Windows programs	Програми за Windows
+Windows: {}	Прозорци: {}
+Wired	Кабелна връзка
+Wired connection	Кабелна връзка
+WireGuard configuration	Конфигурация на WireGuard
+WireGuard file	WireGuard файл
+Working folder	Работна папка
+Working set	Работен набор
+Workspace 1	Работно пространство 1
+Workspace 2	Работно пространство 2
+Workspace 3	Работно пространство 3
+Workspace 4	Работно пространство 4
+wpa_supplicant error: {}	Грешка на wpa_supplicant: {}
+Wrap	Пренасяне
+Write	Запис
+Wrong password. Try again.	Грешна парола. Опитайте отново.
+Yellow	Жълт
+Yes	Да
+yes	да
+Yesterday	Вчера
+You can change them in Settings → Keyboard.	Можете да ги промените в Настройки → Клавиатура.
+You can find it in the app menu.	Можете да го намерите в менюто с приложения.
+Your account, password and sign-in	Вашият акаунт, парола и вход
+Your computer is protected	Компютърът ви е защитен
+Your desktop	Вашият работен плот
+Your name	Вашето име
+Zombie	Зомби
+{0} (Flathub, bwrap sandbox={1})	{0} (Flathub, bwrap изолирана среда={1})
+{0} B	{0} Б
+{0}: a built-in FavorOS service, always enabled.\n	{0}: вградена услуга на FavorOS, винаги включена.\n
+{0}: a built-in FavorOS service, managed by the system.	{0}: вградена услуга на FavorOS, управлявана от системата.
+{0}: a built-in FavorOS service, started by the system.	{0}: вградена услуга на FavorOS, стартирана от системата.
+{0}: this unit type is not supported in FavorOS, skipping.	{0}: този тип модул не се поддържа във FavorOS, пропускане.
+{0}: unknown package type (need .deb, .rpm or .pkg.tar.zst)	{0}: неизвестен тип пакет (необходим е .deb, .rpm или .pkg.tar.zst)
+{1} Details: {}	{1} Подробности: {}
+{1} error: {}	{1} грешка: {}
+{1} Release page: {}	{1} Страница на изданието: {}
+{1} {} failed: {2} {3}	{1} {} се провали: {2} {3}
+{:.0} GB, {:.0} GB free	{:.0} ГБ, {:.0} ГБ свободни
+{:.0} KB	{:.0} КБ
+{:.0} MB	{:.0} МБ
+{:.1} GB	{:.1} ГБ
+{:.1} MB	{:.1} МБ
+{:.2} TB	{:.2} ТБ
+{} exited: {1}	{} завърши: {1}
+{} free	{} свободни
+{} h	{} ч
+{} h {} min	{} ч {} мин
+{} in queue	{} в опашката
+{} items	{} елемента
+{} left	остават {}
+{} min	{} мин
+{} pages	{} страници
+{} remaining	остават {}
+{} until full	{} до пълно зареждане
+{}% · charging	{}% · зарежда се
+{}: timed out	{}: времето за изчакване изтече
+“%1” did not close. End it forcibly? Unsaved data will be lost.	„%1“ не се затвори. Принудително прекратяване? Незапазените данни ще бъдат загубени.
+“{}” is installed	„{}“ е инсталирано
+↑↓ choose · Enter paste · Esc close	↑↓ избор · Enter постави · Esc затвори
+↗ Link	↗ Връзка
+Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.	Затворените програми се отварят отново по-бързо, но заетата памет не намалява. Когато е изключено, кешът се изчиства няколко секунди след затварянето на програма.
+Keep file cache in memory	Запазване на файловия кеш в паметта
+Cannot set the clock	Часовникът не може да бъде настроен
+dark from	тъмна от
+FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses.	FavorOS е свободен софтуер под лиценза GNU GPL версия 3 или по-нова. Лицензите на всички компоненти се намират в /usr/share/licenses.
+Licences	Лицензи
+Light by day, dark after sunset	Светла през деня, тъмна след залез
+light from	светла от
+No connection to the time servers	Няма връзка със сървърите за време
+Off: the date and time are set below	Изключено: датата и часът се задават по-долу
+Synchronized at	Синхронизирано в
+This date does not exist	Такава дата не съществува
+Waiting for the network	Изчакване на мрежата

@@ -1,5 +1,5 @@
 //! Applies Settings → Network: a static wired address (instead of DHCP) and own DNS servers.
-//! DNS: `<favor_root>/system/dns.override` is read by `/etc/udhcpc.script`, so DHCP renewals
+//! DNS: `<favor_root>/system/dns.override` is read by `/etc/favor-dhcp.script`, so DHCP renewals
 //! keep the chosen servers; an active VPN still installs its own DNS while connected.
 
 use std::fs;
@@ -67,8 +67,21 @@ pub fn wired_iface() -> Option<String> {
     v.into_iter().next()
 }
 
-/// Stops udhcpc instances serving `iface` (busybox udhcpc started with `-i iface`).
-fn stop_dhcp(iface: &str) {
+const DHCPCD: &str = "/usr/sbin/dhcpcd";
+/// DNS hook for dhcpcd: own DNS servers (Settings → Network) win over DHCP, a connected VPN keeps
+/// its DNS (written by os-builder/build-image.sh).
+const DHCP_SCRIPT: &str = "/etc/favor-dhcp.script";
+
+/// A DHCP client is available on this system.
+pub fn dhcp_available() -> bool {
+    Path::new(DHCPCD).exists() || Path::new("/bin/udhcpc").exists()
+}
+
+/// Stops the DHCP client serving `iface` (dhcpcd, or udhcpc on older images).
+pub fn stop_dhcp(iface: &str) {
+    if Path::new(DHCPCD).exists() {
+        let _ = Command::new(DHCPCD).args(["-x", iface]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    }
     for e in fs::read_dir("/proc").into_iter().flatten().flatten() {
         let Ok(pid) = e.file_name().to_string_lossy().parse::<i32>() else { continue };
         let Ok(cmd) = fs::read(e.path().join("cmdline")) else { continue };
@@ -82,8 +95,16 @@ fn stop_dhcp(iface: &str) {
     }
 }
 
-fn start_dhcp(iface: &str) {
-    if Path::new("/bin/udhcpc").exists() {
+/// Starts DHCP on `iface` in the background (the lease is renewed while the client runs).
+pub fn start_dhcp(iface: &str) {
+    if Path::new(DHCPCD).exists() {
+        let _ = Command::new(DHCPCD)
+            .args(["-b", "-q", "-c", DHCP_SCRIPT, iface])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    } else if Path::new("/bin/udhcpc").exists() {
         let pid = format!("/run/udhcpc.{iface}.pid");
         let _ = Command::new("/bin/udhcpc")
             .args(["-i", iface, "-b", "-p", &pid, "-s", "/etc/udhcpc.script"])

@@ -1,0 +1,1587 @@
+# English source	translation
+       Restart the computer: favor-init will apply it atomically with a .prev backup.	       Επανεκκινήστε τον υπολογιστή: το favor-init θα την εφαρμόσει ατομικά με αντίγραφο ασφαλείας .prev.
+  [OK] Case-insensitive NT Registry: {0}	  [OK] Μητρώο NT χωρίς διάκριση πεζών/κεφαλαίων: {0}
+  [OK] FavorOS {1} update prepared ({}).	  [OK] Η ενημέρωση FavorOS {1} προετοιμάστηκε ({}).
+  [{}] Drive C:\\         : {} (casefold={})	  [{}] Μονάδα C:\\        : {} (casefold={})
+  [{}] Flatpak store     : {}	  [{}] Κατάστημα Flatpak : {}
+  [{}] Kernel /dev/ntsync: {}	  [{}] Πυρήνας /dev/ntsync: {}
+  [{}] KVM virtualization: {}	  [{}] Εικονικοποίηση KVM: {}
+  [{}] Module /dev/favor_nt: {}	  [{}] Άρθρωμα /dev/favor_nt: {}
+  [{}] Module binfmt_pe  : {}	  [{}] Άρθρωμα binfmt_pe : {}
+  [{}] Wayland session   : {}	  [{}] Συνεδρία Wayland  : {}
+  [{}] Win32 engine      : {}	  [{}] Μηχανή Win32      : {}
+  Architecture   : {}	  Αρχιτεκτονική  : {}
+  Command        : {}	  Εντολή         : {}
+  Current version: {0}	  Τρέχουσα έκδοση: {0}
+  Database rules : {}	  Κανόνες βάσης  : {}
+  Downloading    : {0}	  Λήψη           : {0}
+  Drive C:\\   : {}	  Μονάδα C:\\  : {}
+  Drive Z:\\   : {}	  Μονάδα Z:\\  : {}
+  Environment    :	  Περιβάλλον     :
+  Graphics       : {}	  Γραφικά        : {}
+  Hint           : run `favor update --apply` or open \"Settings -> OS Update\".	  Υπόδειξη       : εκτελέστε `favor update --apply` ή ανοίξτε «Ρυθμίσεις -> Ενημέρωση ΛΣ».
+  Icon saved: {} ({} bytes)	  Το εικονίδιο αποθηκεύτηκε: {} ({} bytes)
+  Icons in .rsrc : {}	  Εικονίδια στο .rsrc: {}
+  Imports ({})    : {}	  Εισαγωγές ({})  : {}
+  Installer      : {}	  Πρόγραμμα εγκατάστασης: {}
+  Latest release : {0} ({1})	  Τελευταία έκδοση: {0} ({1})
+  Linux path     : {}	  Διαδρομή Linux : {}
+  Manifest DPI   : {}	  Δήλωση DPI     : {}
+  Manifest UAC   : {}	  Δήλωση UAC     : {}
+  OS root     : {}	  Ρίζα ΛΣ     : {}
+  OTA image      : not attached (expected favoros-rootfs.sqsh in the release).	  Εικόνα OTA     : δεν επισυνάφθηκε (αναμενόταν favoros-rootfs.sqsh στην έκδοση).
+  OTA image      : {0}	  Εικόνα OTA     : {0}
+  Page           : https://github.com/{0}/releases	  Σελίδα         : https://github.com/{0}/releases
+  Repository     : https://github.com/{0}	  Αποθετήριο     : https://github.com/{0}
+  Runtimes       : {}	  Περιβάλλοντα   : {}
+  Sections ({})   : {}	  Ενότητες ({})   : {}
+  Shader cache: {}	  Κρυφή μνήμη shader: {}
+  Status         : FavorOS {0} is up to date.	  Κατάσταση      : το FavorOS {0} είναι ενημερωμένο.
+  Status         : the repository has no published releases yet.	  Κατάσταση      : το αποθετήριο δεν έχει ακόμη δημοσιευμένες εκδόσεις.
+  Status         : update available {0} -> {1}!	  Κατάσταση      : διαθέσιμη ενημέρωση {0} -> {1}!
+  Subsystem      : {}	  Υποσύστημα     : {}
+  Target type    : {}	  Τύπος στόχου   : {}
+  Type           : {}	  Τύπος          : {}
+  Wayland driver : {}	  Οδηγός Wayland : {}
+  Win32 engine   : {}	  Μηχανή Win32   : {}
+  Windows path   : {}	  Διαδρομή Windows: {}
+  Windows version: {}	  Έκδοση Windows : {}
+ • firewall: {0}	 • τείχος προστασίας: {0}
+ • port {}/TCP opened in the firewall	 • η θύρα {}/TCP άνοιξε στο τείχος προστασίας
+ • RDP firewall rule disabled	 • ο κανόνας RDP του τείχους προστασίας απενεργοποιήθηκε
+ • SSH firewall rule disabled	 • ο κανόνας SSH του τείχους προστασίας απενεργοποιήθηκε
+ • VNC firewall rule disabled	 • ο κανόνας VNC του τείχους προστασίας απενεργοποιήθηκε
+% Utilization	% χρήσης
+(built-in FavorOS service)	(ενσωματωμένη υπηρεσία FavorOS)
+(outside C:\\)	(εκτός C:\\)
++ Copy	+ Αντιγραφή
++ Drive C:	+ Μονάδα C:
++ EFI	+ EFI
+, view only	, μόνο προβολή
+.deb package (Debian / Ubuntu)	Πακέτο .deb (Debian / Ubuntu)
+.rpm package (Fedora / Red Hat)	Πακέτο .rpm (Fedora / Red Hat)
+/s	/δ
+1 hour	1 ώρα
+1 min	1 λεπτό
+10 min	10 λεπτά
+15 min	15 λεπτά
+2 hours	2 ώρες
+2 min	2 λεπτά
+20 min	20 λεπτά
+24-hour clock	24ωρο ρολόι
+3 and 4	3 και 4
+30 days	30 ημέρες
+30 min	30 λεπτά
+45 min	45 λεπτά
+5 min	5 λεπτά
+60 seconds	60 δευτερόλεπτα
+7 days	7 ημέρες
+<not installed>	<δεν έχει εγκατασταθεί>
+=== PE analysis: {} ===	=== Ανάλυση PE: {} ===
+[Preview] Checking {} selected disks and clearing old metadata...	[Προεπισκόπηση] Έλεγχος {} επιλεγμένων δίσκων και εκκαθάριση παλιών μεταδεδομένων...
+[Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Προεπισκόπηση] Ανάπτυξη FavorOS 0.5 και προφίλ C:\\Users\\{} (κωδικός: {}, αυτόματη είσοδος: {})
+[Preview] mdadm {}	[Προεπισκόπηση] mdadm {}
+[Preview] Mirroring the UEFI bootloader to {} ESP partition(s)...	[Προεπισκόπηση] Κατοπτρισμός του φορτωτή εκκίνησης UEFI σε {} κατατμήσεις ESP...
+[Preview] mkfs.ext4 -L FavorOS_C -O casefold {}	[Προεπισκόπηση] mkfs.ext4 -L FavorOS_C -O casefold {}
+[Preview] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}	[Προεπισκόπηση] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}
+\n=== FavorOS auto profile (no manual setup) ===	\n=== Αυτόματο προφίλ FavorOS (χωρίς χειροκίνητη ρύθμιση) ===
+\nPress Enter to close the window…	\nΠατήστε Enter για να κλείσετε το παράθυρο…
+A fast system that runs Windows and Linux programs side by side. A short tour — one minute.	Ένα γρήγορο σύστημα που εκτελεί προγράμματα Windows και Linux μαζί. Μια σύντομη περιήγηση — ένα λεπτό.
+A program is still running in this terminal. Closing will terminate it.	Ένα πρόγραμμα εκτελείται ακόμη σε αυτό το τερματικό. Το κλείσιμο θα το τερματίσει.
+About	Πληροφορίες
+About you	Για εσάς
+Above normal	Πάνω από το κανονικό
+Accent colour	Χρώμα έμφασης
+Access to display, keyboard and mouse	Πρόσβαση σε οθόνη, πληκτρολόγιο και ποντίκι
+Accessibility	Προσβασιμότητα
+active	ενεργό
+active (kernel NT Registry + Named Pipes)	ενεργό (Μητρώο NT πυρήνα + Named Pipes)
+Active time	Χρόνος λειτουργίας
+active via binfmt_misc	ενεργό μέσω binfmt_misc
+Adapter	Προσαρμογέας
+Add	Προσθήκη
+Add a layout	Προσθήκη διάταξης
+Add a printer	Προσθήκη εκτυπωτή
+Add by address	Προσθήκη με διεύθυνση
+Add layout…	Προσθήκη διάταξης…
+Add printer	Προσθήκη εκτυπωτή
+Add printer…	Προσθήκη εκτυπωτή…
+Add rule	Προσθήκη κανόνα
+Add text	Προσθήκη κειμένου
+Add to desktop	Προσθήκη στην επιφάνεια εργασίας
+Add to favorites	Προσθήκη στα αγαπημένα
+Add VPN	Προσθήκη VPN
+Added to the menu: {}	Προστέθηκε στο μενού: {}
+Address	Διεύθυνση
+Address of this computer: {}	Διεύθυνση αυτού του υπολογιστή: {}
+administrator	διαχειριστής
+Administrator	Διαχειριστής
+After name	Μετά το όνομα
+Airplane mode	Λειτουργία πτήσης
+Alert sounds	Ήχοι ειδοποίησης
+Algorithm	Αλγόριθμος
+Align to grid	Στοίχιση στο πλέγμα
+All	Όλα
+all	όλα
+All apps	Όλες οι εφαρμογές
+All apps are up to date	Όλες οι εφαρμογές είναι ενημερωμένες
+All data on the selected disks or partitions marked for erasing will be lost.	Όλα τα δεδομένα στους επιλεγμένους δίσκους ή κατατμήσεις προς διαγραφή θα χαθούν.
+All incoming connections are allowed.	Επιτρέπονται όλες οι εισερχόμενες συνδέσεις.
+All incoming connections are allowed. Turn protection on to block them.	Επιτρέπονται όλες οι εισερχόμενες συνδέσεις. Ενεργοποιήστε την προστασία για αποκλεισμό.
+Allow	Αποδοχή
+Allow password sign-in	Επιτρέπεται είσοδος με κωδικό
+Allowed	Επιτρέπεται
+Always	Πάντα
+An item with this name already exists	Υπάρχει ήδη ένα στοιχείο με αυτό το όνομα
+Animate wallpaper	Κίνηση ταπετσαρίας
+Animation frame rate	Ρυθμός καρέ κίνησης
+Animations	Εφέ κίνησης
+Answer ping	Απάντηση σε ping
+any or 192.168.1.0/24	οποιαδήποτε ή 192.168.1.0/24
+Any time	Οποτεδήποτε
+App notifications	Ειδοποιήσεις εφαρμογών
+App Store	Κατάστημα εφαρμογών
+Appearance	Εμφάνιση
+Applications	Εφαρμογές
+Apply	Εφαρμογή
+Apply to all	Εφαρμογή σε όλα
+Applying…	Εφαρμογή…
+Apps	Εφαρμογές
+Apps appear here after they send their first notification.	Οι εφαρμογές εμφανίζονται εδώ αφού στείλουν την πρώτη τους ειδοποίηση.
+Apps from Flathub run in a sandbox and are updated separately from FavorOS.	Οι εφαρμογές από το Flathub εκτελούνται σε απομονωμένο περιβάλλον και ενημερώνονται ξεχωριστά από το FavorOS.
+Arch Linux package	Πακέτο Arch Linux
+Archive	Συμπιεσμένο αρχείο
+Archives	Συμπιεσμένα αρχεία
+Array type	Τύπος συστοιχίας
+Assembling array {} ({}) on {}...	Συναρμολόγηση συστοιχίας {} ({}) σε {}...
+Audio	Ήχος
+Audio and video server	Διακομιστής ήχου και βίντεο
+Audio device manager	Διαχειριστής συσκευών ήχου
+Aurora	Σέλας
+Auto	Αυτόματο
+Auto-hide	Αυτόματη απόκρυψη
+Automatic DNS	Αυτόματο DNS
+Automatic firewall sync is off	Ο αυτόματος συγχρονισμός τείχους προστασίας είναι ανενεργός
+Automatic suspend (on battery)	Αυτόματη αναστολή (με μπαταρία)
+Automatic suspend (plugged in)	Αυτόματη αναστολή (στο ρεύμα)
+Available	Διαθέσιμη
+available (/dev/dri)	διαθέσιμο (/dev/dri)
+available (/dev/kvm)	διαθέσιμο (/dev/kvm)
+Available networks	Διαθέσιμα δίκτυα
+Average frame time	Μέσος χρόνος καρέ
+B	B
+Back	Πίσω
+Background opacity	Αδιαφάνεια φόντου
+Background processes	Διεργασίες παρασκηνίου
+Backup of the previous version (favor-rootfs.sqsh.prev) not found.	Δεν βρέθηκε αντίγραφο ασφαλείας της προηγούμενης έκδοσης (favor-rootfs.sqsh.prev).
+Balance	Ισορροπία
+Balanced	Ισορροπημένη
+Banners on screen	Πλαίσια ειδοποιήσεων στην οθόνη
+Banners, «Do not disturb» and notifications from apps	Πλαίσια, «Μην ενοχλείτε» και ειδοποιήσεις εφαρμογών
+Base name	Βασικό όνομα
+Base speed	Βασική ταχύτητα
+Basic	Βασική
+Batch rename	Μαζική μετονομασία
+Batch rename…	Μαζική μετονομασία…
+Battery	Μπαταρία
+Battery health	Υγεία μπαταρίας
+Battery, power mode and automatic suspend	Μπαταρία, λειτουργία ενέργειας και αυτόματη αναστολή
+Beam	Γραμμή
+Before name	Πριν το όνομα
+Below normal	Κάτω από το κανονικό
+Bitrate	Ρυθμός bit
+Black and white	Ασπρόμαυρη
+Blinking cursor	Δρομέας που αναβοσβήνει
+Block	Αποκλεισμός
+Block outgoing by default	Αποκλεισμός εξερχόμενων από προεπιλογή
+Bloom	Άνθιση
+Blue	Μπλε
+Bluetooth	Bluetooth
+Bluetooth pairing	Σύζευξη Bluetooth
+Blur behind panels	Θόλωμα πίσω από τις μπάρες
+Boot (EFI)	Εκκίνηση (EFI)
+Bottom	Κάτω
+Bottom left	Κάτω αριστερά
+Bottom right	Κάτω δεξιά
+Bottom-right corner	Κάτω δεξιά γωνία
+Brightness	Φωτεινότητα
+Brightness is controlled by the monitor.	Η φωτεινότητα ελέγχεται από την οθόνη.
+Buffers	Ενδιάμεσες μνήμες
+By date	Κατά ημερομηνία
+By tags	Κατά ετικέτες
+By type	Κατά τύπο
+Bypass for	Παράκαμψη για
+cache	κρυφή μνήμη
+Cached	Σε κρυφή μνήμη
+Calculating…	Υπολογισμός…
+Calculator	Αριθμομηχανή
+Cancel	Ακύρωση
+Cancel jobs	Ακύρωση εργασιών
+Cancel the update	Ακύρωση της ενημέρωσης
+Cannot add the printer	Αδυναμία προσθήκης του εκτυπωτή
+Cannot divide by zero	Δεν επιτρέπεται η διαίρεση με το μηδέν
+Cannot end a system process or the FavorOS shell itself.	Δεν είναι δυνατός ο τερματισμός μιας διεργασίας συστήματος ή του ίδιου του κελύφους FavorOS.
+Cannot open the picture	Αδυναμία ανοίγματος της εικόνας
+Cannot play this file	Αδυναμία αναπαραγωγής αυτού του αρχείου
+cannot reach images.linuxcontainers.org: check your internet connection	αδυναμία πρόσβασης στο images.linuxcontainers.org: ελέγξτε τη σύνδεση στο διαδίκτυο
+Cannot start the player	Αδυναμία εκκίνησης της αναπαραγωγής
+Capacity	Χωρητικότητα
+Caps Lock key	Πλήκτρο Caps Lock
+Case sensitive	Διάκριση πεζών/κεφαλαίων
+Center	Κέντρο
+Change password	Αλλαγή κωδικού
+Change picture	Αλλαγή εικόνας
+Change wallpaper	Αλλαγή ταπετσαρίας
+Change…	Αλλαγή…
+Characters: {}	Χαρακτήρες: {}
+Charge	Φόρτιση
+Charge cycles	Κύκλοι φόρτισης
+Charging	Φορτίζει
+Check for updates	Έλεγχος για ενημερώσεις
+Check now	Έλεγχος τώρα
+Check that the printer is switched on, or enter its address below.	Βεβαιωθείτε ότι ο εκτυπωτής είναι ενεργοποιημένος ή πληκτρολογήστε τη διεύθυνσή του παρακάτω.
+Check the address: it should look like 192.168.1.50/24.	Ελέγξτε τη διεύθυνση: πρέπει να έχει τη μορφή 192.168.1.50/24.
+Check the clock against internet time servers	Συγχρονισμός ρολογιού με διακομιστές ώρας διαδικτύου
+Checking for updates…	Έλεγχος για ενημερώσεις…
+Checking…	Έλεγχος…
+Choose a balance between performance and battery life	Επιλέξτε ισορροπία μεταξύ απόδοσης και διάρκειας μπαταρίας
+Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	Επιλέξτε κατάτμηση για τη μονάδα C: και κατάτμηση εκκίνησης (EFI). Ο ελεύθερος χώρος μπορεί να χρησιμοποιηθεί για νέες.
+Choose a picture for the lock screen and the sign-in screen	Επιλέξτε εικόνα για την οθόνη κλειδώματος και εισόδου
+Choose the language of the system. You can change it later in Settings.	Επιλέξτε τη γλώσσα του συστήματος. Μπορείτε να την αλλάξετε αργότερα στις Ρυθμίσεις.
+Choose…	Επιλογή…
+City, country or UTC offset	Πόλη, χώρα ή διαφορά UTC
+Clear	Εκκαθάριση
+Clear all	Εκκαθάριση όλων
+Clearing old RAID metadata and preparing disks...	Εκκαθάριση παλιών μεταδεδομένων RAID και προετοιμασία δίσκων...
+Click a display to configure its settings.	Κάντε κλικ σε μια οθόνη για να διαμορφώσετε τις ρυθμίσεις της.
+Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	Κάντε κλικ σε μια συντόμευση και πατήστε νέα πλήκτρα. Το Esc ακυρώνει, το Backspace την απενεργοποιεί.
+Click the clock at the top of the screen.	Κάντε κλικ στο ρολόι στο επάνω μέρος της οθόνης.
+Click to insert · Esc close	Κλικ για εισαγωγή · Esc κλείσιμο
+Click to sign in	Κλικ για είσοδο
+Click to unlock	Κλικ για ξεκλείδωμα
+Clipboard	Πρόχειρο
+Clipboard and emoji	Πρόχειρο και emoji
+Clipboard history	Ιστορικό προχείρου
+Close	Κλείσιμο
+Close all windows	Κλείσιμο όλων των παραθύρων
+Close tab	Κλείσιμο καρτέλας
+Close terminal?	Κλείσιμο τερματικού;
+Close the window	Κλείσιμο παραθύρου
+Close window	Κλείσιμο παραθύρου
+Colour	Χρώμα
+Colour warmth	Θερμότητα χρώματος
+Combines the disks into one fast drive C:.	Συνδυάζει τους δίσκους σε μία γρήγορη μονάδα C:.
+Command line	Γραμμή εντολών
+Compatibility for X11 programs	Συμβατότητα για προγράμματα X11
+Completed	Ολοκληρώθηκε
+Compose key	Πλήκτρο Compose
+Compositor and desktop shell	Συνθέτης και κέλυφος επιφάνειας εργασίας
+Compositor frames	Καρέ συνθέτη
+Compress	Συμπίεση
+Compressed memory (zram)	Συμπιεσμένη μνήμη (zram)
+Compressing…	Συμπίεση…
+Compression ratio	Λόγος συμπίεσης
+Computer name	Όνομα υπολογιστή
+Confirm	Επιβεβαίωση
+Confirm that this code matches the one shown on {}:	Επιβεβαιώστε ότι αυτός ο κωδικός ταιριάζει με αυτόν που εμφανίζεται στο {}:
+Connect	Σύνδεση
+Connect a printer with USB or add one from your network.	Συνδέστε έναν εκτυπωτή με USB ή προσθέστε έναν από το δίκτυό σας.
+Connect to this computer over the network	Σύνδεση σε αυτόν τον υπολογιστή μέσω δικτύου
+Connected	Συνδεδεμένο
+Connected to Wi-Fi “{0}”	Συνδέθηκε στο Wi-Fi «{0}»
+Connected to Wi-Fi “{0}” ({1}: {2})	Συνδέθηκε στο Wi-Fi «{0}» ({1}: {2})
+Connected with USB	Συνδεδεμένος με USB
+Connected · battery {}%	Συνδεδεμένο · μπαταρία {}%
+Connected · {}	Συνδεδεμένο · {}
+Connecting…	Σύνδεση…
+Container {0} removed	Το κοντέινερ {0} αφαιρέθηκε
+Content moves in the direction of your fingers	Το περιεχόμενο κινείται προς την κατεύθυνση των δακτύλων σας
+Contents	Περιεχόμενα
+Control centre	Κέντρο ελέγχου
+Controlled via ACPI platform profile	Ελέγχεται μέσω προφίλ πλατφόρμας ACPI
+Controlled via CPU energy performance preference (EPP)	Ελέγχεται μέσω προτίμησης ενέργειας CPU (EPP)
+Controlled via power-profiles-daemon	Ελέγχεται μέσω power-profiles-daemon
+Copies	Αντίγραφα
+Copy	Αντιγραφή
+Copy path	Αντιγραφή διαδρομής
+Copy text or a picture — it will show up here so you can paste it again later.	Αντιγράψτε κείμενο ή εικόνα — θα εμφανιστεί εδώ για να το επικολλήσετε ξανά αργότερα.
+Copying the FavorOS system image (SquashFS) to the target volume...	Αντιγραφή της εικόνας συστήματος FavorOS (SquashFS) στον τόμο προορισμού...
+Copying the system image…	Αντιγραφή της εικόνας συστήματος…
+Copying the system…	Αντιγραφή του συστήματος…
+Copying…	Αντιγραφή…
+Cores	Πυρήνες
+Corrupted base64 data in the SSH key	Κατεστραμμένα δεδομένα base64 στο κλειδί SSH
+Could not apply the rules: {}	Αδυναμία εφαρμογής των κανόνων: {}
+Could not authenticate to “{0}” (check the Wi-Fi password)	Αδυναμία ταυτοποίησης στο «{0}» (ελέγξτε τον κωδικό Wi-Fi)
+Could not check for updates	Αδυναμία ελέγχου για ενημερώσεις
+Could not connect to api.github.com. Check your internet access.	Αδυναμία σύνδεσης με το api.github.com. Ελέγξτε την πρόσβαση στο διαδίκτυο.
+Could not create folder {}: {1}	Αδυναμία δημιουργίας φακέλου {}: {1}
+Could not create {}: {1}	Αδυναμία δημιουργίας {}: {1}
+could not download the components: check your internet connection	αδυναμία λήψης των στοιχείων: ελέγξτε τη σύνδεση στο διαδίκτυο
+Could not download the files. Check your internet connection and try again.	Αδυναμία λήψης των αρχείων. Ελέγξτε τη σύνδεση στο διαδίκτυο και δοκιμάστε ξανά.
+Could not download the Flathub catalogue. Check the internet connection.	Αδυναμία λήψης του καταλόγου Flathub. Ελέγξτε τη σύνδεση στο διαδίκτυο.
+Could not end PID {1}: {}	Αδυναμία τερματισμού του PID {1}: {}
+Could not initialize C:\\: {0}	Αδυναμία αρχικοποίησης C:\\: {0}
+Could not install “{}”	Αδυναμία εγκατάστασης «{}»
+Could not open {} for SHA-256: {1}	Αδυναμία ανοίγματος {} για SHA-256: {1}
+Could not parse number '{0}'	Αδυναμία ανάλυσης του αριθμού '{0}'
+Could not prepare the update file: {0}	Αδυναμία προετοιμασίας του αρχείου ενημέρωσης: {0}
+Could not save the password: {}	Αδυναμία αποθήκευσης του κωδικού: {}
+Could not save {}: {1}	Αδυναμία αποθήκευσης {}: {1}
+could not set up yay	αδυναμία ρύθμισης του yay
+Could not start curl to check GitHub Releases: {0}	Αδυναμία εκκίνησης του curl για έλεγχο GitHub Releases: {0}
+Could not start dropbear: {0}	Αδυναμία εκκίνησης του dropbear: {0}
+Could not start nmcli: {0}	Αδυναμία εκκίνησης του nmcli: {0}
+Could not start the curl download: {0}	Αδυναμία εκκίνησης της λήψης curl: {0}
+Could not start wpa_supplicant: {0}	Αδυναμία εκκίνησης του wpa_supplicant: {0}
+Could not start xrdp: {0}	Αδυναμία εκκίνησης του xrdp: {0}
+Could not start {}: {1}	Αδυναμία εκκίνησης {}: {1}
+Could not write the rollback flag: {0}	Αδυναμία εγγραφής της σημαίας επαναφοράς: {0}
+Could not write {0}: {1}	Αδυναμία εγγραφής {0}: {1}
+Could not write {}: {1}	Αδυναμία εγγραφής {}: {1}
+CPU	CPU
+CPU time	Χρόνος CPU
+Create	Δημιουργία
+Create folder	Δημιουργία φακέλου
+Create: {} — {}	Δημιουργία: {} — {}
+Created	Δημιουργήθηκε
+Creating copy…	Δημιουργία αντιγράφου…
+Creating drive C:…	Δημιουργία μονάδας C:…
+Creating GPT partition table on {} ({})...	Δημιουργία πίνακα κατατμήσεων GPT σε {} ({})...
+Creating partition: {} ({})	Δημιουργία κατάτμησης: {} ({})
+Current password	Τρέχων κωδικός
+Cursor shape	Σχήμα δρομέα
+Cut	Αποκοπή
+d	η
+Dark	Σκούρο
+Dark style	Σκούρο θέμα
+Data is stored on every disk. Losing one is not a problem.	Τα δεδομένα αποθηκεύονται σε κάθε δίσκο. Η απώλεια ενός δεν είναι πρόβλημα.
+Data will be lost	Τα δεδομένα θα χαθούν
+Date	Ημερομηνία
+Date and time	Ημερομηνία και ώρα
+Date modified	Ημερομηνία τροποποίησης
+Date, time and language	Ημερομηνία, ώρα και γλώσσα
+Default	Προεπιλογή
+Default apps	Προεπιλεγμένες εφαρμογές
+Degraded — a disk failed	Υποβαθμισμένη — ένας δίσκος απέτυχε
+Delete	Διαγραφή
+Delete everything in the trash forever?	Οριστική διαγραφή όλων στα απορρίμματα;
+Delete forever	Οριστική διαγραφή
+Delete partition {} ({}, {})	Διαγραφή κατάτμησης {} ({}, {})
+Delete permanently	Οριστική διαγραφή
+Delete permanently?	Οριστική διαγραφή;
+Delete the selected items forever?	Οριστική διαγραφή των επιλεγμένων στοιχείων;
+Deleted	Διαγράφηκε
+Deleting partitions {} on {1}	Διαγραφή κατατμήσεων {} στο {1}
+Description	Περιγραφή
+Design capacity	Ονομαστική χωρητικότητα
+Desktop	Επιφάνεια εργασίας
+Desktop and dock	Επιφάνεια εργασίας και Dock
+Desktop portal: file dialogs, screenshots, settings for apps	Πύλη επιφάνειας εργασίας: διάλογοι αρχείων, στιγμιότυπα οθόνης, ρυθμίσεις εφαρμογών
+Desktop settings	Ρυθμίσεις επιφάνειας εργασίας
+Desktop, dock, top bar and workspaces	Επιφάνεια εργασίας, Dock, επάνω γραμμή και χώροι εργασίας
+Details	Λεπτομέρειες
+Developer tools	Εργαλεία ανάπτυξης
+Device	Συσκευή
+Device detection	Ανίχνευση συσκευών
+Device {} can now be safely removed.	Η συσκευή {} μπορεί τώρα να αφαιρεθεί με ασφάλεια.
+Devices did not appear: {}	Οι συσκευές δεν εμφανίστηκαν: {}
+Dimensions	Διαστάσεις
+Disable while typing	Απενεργοποίηση κατά την πληκτρολόγηση
+Disabled	Απενεργοποιημένο
+Discard	Απόρριψη
+Disconnect	Αποσύνδεση
+Disconnected	Αποσυνδεδεμένο
+Disconnecting…	Αποσύνδεση…
+Disk	Δίσκος
+Disk read / written	Ανάγνωση / εγγραφή δίσκου
+Disk too small: at least 2 GB is required on each disk.	Πολύ μικρός δίσκος: απαιτούνται τουλάχιστον 2 GB σε κάθε δίσκο.
+Disk {}	Δίσκος {}
+Disks	Δίσκοι
+Disks and USB drives	Δίσκοι και μονάδες USB
+Disks work together, no protection from a disk failure	Οι δίσκοι λειτουργούν μαζί, χωρίς προστασία από βλάβη δίσκου
+Display	Οθόνη
+Display arrangement	Διάταξη οθονών
+Display charge percentage next to the battery icon in the top bar	Εμφάνιση ποσοστού φόρτισης δίπλα στο εικονίδιο μπαταρίας στην επάνω γραμμή
+Display settings are not available	Οι ρυθμίσεις οθόνης δεν είναι διαθέσιμες
+DNS	DNS
+DNS servers must be IP addresses, e.g. 1.1.1.1.	Οι διακομιστές DNS πρέπει να είναι διευθύνσεις IP, π.χ. 1.1.1.1.
+Do not disturb	Μην ενοχλείτε
+Dock	Dock
+Document	Έγγραφο
+Documents	Έγγραφα
+Done	Τέλος
+Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	Έτοιμο! (Λειτουργία προεπισκόπησης: οι πραγματικοί δίσκοι δεν άλλαξαν. Στο Live FavorOS: {})
+Done.	Έτοιμο.
+Double click!	Διπλό κλικ!
+Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	Κάντε διπλό κλικ σε ένα αρχείο .exe για εκτέλεση. Παιχνίδια και προγράμματα αποθηκεύονται στη μονάδα C:, όπως στα Windows.
+Download and install	Λήψη και εγκατάσταση
+Download error {}: {}	Σφάλμα λήψης {}: {}
+Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	Το ληφθέν αρχείο {} δεν είναι έγκυρη εικόνα SquashFS (κατεστραμμένο ή απάντηση HTML).
+Downloading FavorOS {}…	Λήψη FavorOS {}…
+Downloading the Flathub catalogue…	Λήψη καταλόγου Flathub…
+Downloading {} components…	Λήψη στοιχείων {}…
+Downloads	Λήψεις
+Drag a window to a screen edge to fill half of it, to the top — to maximise.	Σύρετε ένα παράθυρο σε μια άκρη της οθόνης για να καλύψει τη μισή, επάνω για μεγιστοποίηση.
+Drive C:	Μονάδα C:
+Drive C: needs at least 4 GB.	Η μονάδα C: χρειάζεται τουλάχιστον 4 GB.
+drive C: {}	μονάδα C: {}
+Driver	Πρόγραμμα οδήγησης
+Drives	Μονάδες δίσκου
+Drop here to bookmark	Αφήστε εδώ για σελιδοδείκτη
+Drop on another app to make a folder	Αφήστε πάνω σε άλλη εφαρμογή για δημιουργία φακέλου
+dropbear exited with an error (code {}). Check /run/favor-ssh.log	το dropbear τερματίστηκε με σφάλμα (κωδικός {}). Ελέγξτε το /run/favor-ssh.log
+Dunes	Αμμόλοφοι
+Duplicate	Δημιουργία αντιγράφου
+Duration	Διάρκεια
+DVD/ISO drive	Μονάδα DVD/ISO
+e.g. Office	π.χ. Γραφείο
+Each desktop keeps its own windows. Super+1…4 switches between them.	Κάθε επιφάνεια εργασίας κρατά τα δικά της παράθυρα. Το Super+1…4 εναλλάσσει μεταξύ τους.
+Earlier this year	Νωρίτερα φέτος
+Eco (30 fps)	Οικονομία (30 fps)
+Edit	Επεξεργασία
+Effects	Εφέ
+Emoji	Emoji
+Empty	Κενό
+empty command	κενή εντολή
+Empty document	Κενό έγγραφο
+Empty trash	Άδειασμα απορριμμάτων
+Empty Trash	Άδειασμα απορριμμάτων
+en {}	el {}
+Enable intermediate 125%, 150% and 175% scale steps	Ενεργοποίηση ενδιάμεσων κλιμάκων 125%, 150% και 175%
+Enabled	Ενεργοποιημένο
+ENABLED (Linux kernel)	ΕΝΕΡΓΟΠΟΙΗΜΕΝΟ (πυρήνας Linux)
+End	Τερματισμός
+End process tree	Τερματισμός δέντρου διεργασιών
+End task	Τερματισμός εργασίας
+End “%1” and all its child processes? Unsaved data will be lost.	Τερματισμός «%1» και όλων των θυγατρικών διεργασιών του; Τα μη αποθηκευμένα δεδομένα θα χαθούν.
+Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	Μεγεθύνει την οθόνη γύρω από τον δείκτη · Super+Alt+8, ζουμ με Super+Alt+= και Super+Alt+−
+Enter a name for the rule.	Εισαγάγετε όνομα για τον κανόνα.
+Enter Password	Εισαγωγή κωδικού
+Enter the network name (SSID)	Εισαγάγετε το όνομα δικτύου (SSID)
+Enter the PIN or passkey for {}:	Εισαγάγετε το PIN ή το κλειδί πρόσβασης για {}:
+Enter this code on {}:	Εισαγάγετε αυτόν τον κωδικό στο {}:
+Enter your name.	Εισαγάγετε το όνομά σας.
+EnvironmentFile {} not found	Δεν βρέθηκε το EnvironmentFile {}
+Erase disk	Διαγραφή δίσκου
+Error creating {}: {1}	Σφάλμα δημιουργίας {}: {1}
+Error downloading the OTA image.	Σφάλμα λήψης της εικόνας OTA.
+Error reading volumes: {0}	Σφάλμα ανάγνωσης τόμων: {0}
+Error reading {} for SHA-256: {1}	Σφάλμα ανάγνωσης {} για SHA-256: {1}
+Error saving the key: {0}	Σφάλμα αποθήκευσης κλειδιού: {0}
+Error saving the keys: {0}	Σφάλμα αποθήκευσης κλειδιών: {0}
+Error saving the pending image: {0}	Σφάλμα αποθήκευσης της εκκρεμούς εικόνας: {0}
+Error starting curl: {0}	Σφάλμα εκκίνησης curl: {0}
+Error starting engine {}: {1}	Σφάλμα εκκίνησης μηχανής {}: {1}
+Error writing {}: {1}	Σφάλμα εγγραφής {}: {1}
+Ethernet	Ethernet
+Every disk holds a full copy; survives a failed disk	Κάθε δίσκος κρατά πλήρες αντίγραφο· αντέχει βλάβη ενός δίσκου
+Existing file	Υπάρχον αρχείο
+exit code {}	κωδικός εξόδου {}
+Expected ',' or ']' at position {}	Αναμενόταν ',' ή ']' στη θέση {}
+Expected ',' or '}}' at position {}	Αναμενόταν ',' ή '}}' στη θέση {}
+Expected ':' after key \"{0}\"	Αναμενόταν ':' μετά το κλειδί \"{0}\"
+Expected a JSON literal at position {}	Αναμενόταν σταθερά JSON στη θέση {}
+Expected a JSON string at position {}	Αναμενόταν συμβολοσειρά JSON στη θέση {}
+Explore	Εξερεύνηση
+Extra Ctrl	Επιπλέον Ctrl
+Extract here	Εξαγωγή εδώ
+Extracting…	Εξαγωγή…
+Failed to run rfkill	Αποτυχία εκτέλεσης του rfkill
+Failed to start {0}: {1}	Αποτυχία εκκίνησης {0}: {1}
+Fast finger movements move the pointer further	Οι γρήγορες κινήσεις των δακτύλων μετακινούν τον δείκτη πιο μακριά
+Faster than one disk and survives the failure of any one of them.	Ταχύτερο από έναν δίσκο και αντέχει τη βλάβη οποιουδήποτε από αυτούς.
+favor-box as-user -- program [arguments]	favor-box as-user -- πρόγραμμα [ορίσματα]
+favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <package>	favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <πακέτο>
+favor-box install <file.deb|.rpm|.pkg.tar.zst>	favor-box install <αρχείο.deb|.rpm|.pkg.tar.zst>
+favor-box launch <box> <package>	favor-box launch <box> <πακέτο>
+favor-box: unknown command \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>	favor-box: άγνωστη εντολή «{0}»\n  list | create <box> | enter <box> | run <box> -- cmd | install <αρχείο> | sync | rm <box>
+favor-svc — FavorOS service manager\n\n  favor-svc daemon\n  favor-svc <systemctl command> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]	favor-svc — διαχειριστής υπηρεσιών FavorOS\n\n  favor-svc daemon\n  favor-svc <εντολή systemctl> [υπηρεσία…]\n  service <υπηρεσία> start|stop|restart|status\n  journalctl -u <υπηρεσία> [-f] [-n N]
+Favorites	Αγαπημένα
+FavorOS (mirror {})	FavorOS (κάτοπτρο {})
+FavorOS apps ({}):	Εφαρμογές FavorOS ({}):
+FavorOS connects to these networks automatically. The last one you chose is preferred.	Το FavorOS συνδέεται αυτόματα σε αυτά τα δίκτυα. Προτιμάται το τελευταίο που επιλέξατε.
+FavorOS diagnostics:	Διαγνωστικά FavorOS:
+FavorOS drives found:	Βρέθηκαν μονάδες FavorOS:
+FavorOS installation	Εγκατάσταση FavorOS
+FavorOS installation complete! Volume: {} ({}) • casefold={}	Η εγκατάσταση του FavorOS ολοκληρώθηκε! Τόμος: {} ({}) • casefold={}
+FavorOS is built with Smithay and Slint (slint.dev).	Το FavorOS βασίζεται στα Smithay και Slint (slint.dev).
+FavorOS is installed	Το FavorOS εγκαταστάθηκε
+FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.	Το FavorOS εκτελείται από τη μονάδα USB: οι εφαρμογές μένουν στη μνήμη και οι μεγάλες δεν χωρούν. Εγκαταστήστε το FavorOS για πλήρη χρήση του καταστήματος.
+FavorOS is up to date	Το FavorOS είναι ενημερωμένο
+FavorOS Media	FavorOS Πολυμέσα
+FavorOS sysroot initialized:	Το sysroot του FavorOS αρχικοποιήθηκε:
+FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.	Η ενημέρωση FavorOS {} ({:.1} MB, {2}) είναι έτοιμη για εγκατάσταση. Επανεκκινήστε τον υπολογιστή για εφαρμογή.
+FavorOS updates as a whole: the system image is replaced on restart, your files stay.	Το FavorOS ενημερώνεται συνολικά: η εικόνα συστήματος αντικαθίσταται στην επανεκκίνηση, τα αρχεία σας παραμένουν.
+FavorOS Windows Runner	Εκτέλεση Windows (FavorOS)
+FavorOS {} is available	Διαθέσιμο το FavorOS {}
+File	Αρχείο
+File already exists	Το αρχείο υπάρχει ήδη
+File operations	Εργασίες αρχείων
+Files	Αρχεία
+Files found	Αρχεία που βρέθηκαν
+Filesystem	Σύστημα αρχείων
+Find	Εύρεση
+Find in document	Εύρεση στο έγγραφο
+Find in history…	Εύρεση στο ιστορικό…
+Finding out where you are…	Εντοπισμός τοποθεσίας…
+Fingers for gestures	Δάχτυλα για χειρονομίες
+Finishing the setup…	Ολοκλήρωση ρύθμισης…
+Firewall	Τείχος προστασίας
+Firewall turned off.	Το τείχος προστασίας απενεργοποιήθηκε.
+Flatpak is not installed in this system.	Το Flatpak δεν είναι εγκατεστημένο σε αυτό το σύστημα.
+Folder	Φάκελος
+Folder not found	Ο φάκελος δεν βρέθηκε
+Folders	Φάκελοι
+Folders first	Φάκελοι πρώτα
+Folds	Πτυχώσεις
+Font	Γραμματοσειρά
+Font size	Μέγεθος γραμματοσειράς
+For apps started after the change	Για εφαρμογές που ξεκινούν μετά την αλλαγή
+For example, Alex	Για παράδειγμα, Αλέξης
+For example, Game server	Για παράδειγμα, Διακομιστής παιχνιδιών
+For left-handed use, choose the right button	Για αριστερόχειρες, επιλέξτε το δεξί κουμπί
+Forget	Κατάργηση
+Format	Μορφή
+format as boot partition	διαμόρφωση ως κατάτμηση εκκίνησης
+format as drive C:	διαμόρφωση ως μονάδα C:
+Formatting boot partition {0}	Διαμόρφωση κατάτμησης εκκίνησης {0}
+Formatting the UEFI system partition (FAT32) on {0}...	Διαμόρφωση κατάτμησης συστήματος UEFI (FAT32) σε {0}...
+Formatting {0} as ext4 (casefold for C:\\)...	Διαμόρφωση {0} ως ext4 (casefold για C:\\)...
+Four or more disks; fast and survives a failed disk	Τέσσερις ή περισσότεροι δίσκοι· γρήγορο και αντέχει βλάβη δίσκου
+fps	fps
+Fractional scaling	Κλασματική κλιμάκωση
+Free	Ελεύθερη
+Free space	Ελεύθερος χώρος
+Free space: {}	Ελεύθερος χώρος: {}
+Frequency driver	Οδηγός συχνότητας
+From	Από
+From the location of your network	Από την τοποθεσία του δικτύου σας
+from {}	από {}
+Frosted glass under the top bar, dock and menus	Θολό γυαλί κάτω από την επάνω γραμμή, το Dock και τα μενού
+Full charge capacity	Χωρητικότητα πλήρους φόρτισης
+Fully charged	Πλήρως φορτισμένη
+Games	Παιχνίδια
+Gateway	Πύλη
+gateway	πύλη
+GB	GB
+General	Γενικά
+Genie	Τζίνι
+GHz	GHz
+GitHub API rate limit reached. Try again in a few minutes.	Συμπληρώθηκε το όριο αιτημάτων του GitHub API. Δοκιμάστε ξανά σε λίγα λεπτά.
+GitHub API returned HTTP {0}. Check your internet connection.	Το GitHub API επέστρεψε HTTP {0}. Ελέγξτε τη σύνδεση στο διαδίκτυο.
+GitHub API returned HTTP {0}. Repository: {1}	Το GitHub API επέστρεψε HTTP {0}. Αποθετήριο: {1}
+GitHub connection error: {0}	Σφάλμα σύνδεσης με το GitHub: {0}
+Go to desktop 1…4	Μετάβαση στην επιφάνεια 1…4
+Good afternoon, {}	Καλό απόγευμα, {}
+Good evening, {}	Καλησπέρα, {}
+Good morning and the date in the top-left corner	Χαιρετισμός και ημερομηνία στην επάνω αριστερή γωνία
+Good morning, {}	Καλημέρα, {}
+Good night, {}	Καληνύχτα, {}
+GPU	GPU
+GPU clock	Συχνότητα GPU
+Graphics	Γραφικά
+Graphics and photo	Γραφικά και φωτογραφία
+Gray	Γκρι
+Green	Πράσινο
+Greeting	Χαιρετισμός
+Group	Ομάδα
+h	ώ
+Handles	Δείκτες
+Hard disk ({0})	Σκληρός δίσκος ({0})
+Hardware address	Διεύθυνση υλικού
+HDD	HDD
+Headphones, mice, keyboards and other devices	Ακουστικά, ποντίκια, πληκτρολόγια και άλλες συσκευές
+Healthy	Υγιής
+hidden (Linux root isolated)	κρυφό (η ρίζα Linux είναι απομονωμένη)
+High	Υψηλή
+High contrast	Υψηλή αντίθεση
+High performance and power usage	Υψηλή απόδοση και κατανάλωση ενέργειας
+High priority	Υψηλή προτεραιότητα
+Hills	Λόφοι
+Hold a key here…	Κρατήστε πατημένο ένα πλήκτρο εδώ…
+Home	Προσωπικός φάκελος
+Home network	Οικιακό δίκτυο
+Horizon	Ορίζοντας
+Hot corner, window switching and workspaces	Ενεργή γωνία, εναλλαγή παραθύρων και χώροι εργασίας
+Hot corners	Ενεργές γωνίες
+How long to hold a key before it repeats	Πόση ώρα να κρατάτε ένα πλήκτρο πριν επαναληφθεί
+Huge	Τεράστιο
+ICMP has no ports; leave the port empty.	Το ICMP δεν έχει θύρες· αφήστε το πεδίο θύρας κενό.
+Icon size	Μέγεθος εικονιδίων
+Icons grow under the pointer	Τα εικονίδια μεγεθύνονται κάτω από τον δείκτη
+Icons on the desktop	Εικονίδια στην επιφάνεια εργασίας
+If any disk fails, the data will be lost. Keep backups.	Αν αποτύχει οποιοσδήποτε δίσκος, τα δεδομένα θα χαθούν. Κρατήστε αντίγραφα ασφαλείας.
+If something broke after the last update.	Αν κάτι χάλασε μετά την τελευταία ενημέρωση.
+If the server asks for it	Αν το ζητήσει ο διακομιστής
+Ignore accidental touches while typing on the keyboard	Αγνόηση τυχαίων αγγιγμάτων κατά την πληκτρολόγηση
+Image	Εικόνα
+Image Viewer	Προβολή εικόνων
+Images	Εικόνες
+Import a WireGuard or OpenVPN file, or enter PPTP server details.	Εισαγάγετε αρχείο WireGuard ή OpenVPN, ή πληκτρολογήστε στοιχεία διακομιστή PPTP.
+In use	Σε χρήση
+Include extension	Συμπερίληψη επέκτασης
+Incoming	Εισερχόμενες
+Incoming connections are closed by default. Change profiles and rules in the Firewall app.	Οι εισερχόμενες συνδέσεις είναι κλειστές από προεπιλογή. Αλλάξτε προφίλ και κανόνες στο Τείχος προστασίας.
+Incoming connections are closed; ping and discovery in the local network work.	Οι εισερχόμενες συνδέσεις είναι κλειστές· το ping και η ανακάλυψη στο τοπικό δίκτυο λειτουργούν.
+Incomplete expression	Μη ολοκληρωμένη έκφραση
+Incomplete SSH key format (expected: <type> <base64> [comment])	Ελλιπής μορφή κλειδιού SSH (αναμενόταν: <τύπος> <base64> [σχόλιο])
+Initialization error: {0}	Σφάλμα αρχικοποίησης: {0}
+Initializing unified drive C:\\ (casefold, user {})...	Αρχικοποίηση ενιαίας μονάδας C:\\ (casefold, χρήστης {})...
+Input	Είσοδος
+Input device	Συσκευή εισόδου
+Input level	Επίπεδο εισόδου
+Input sources	Πηγές εισόδου
+Input volume	Ένταση εισόδου
+Install	Εγκατάσταση
+Install a program	Εγκατάσταση προγράμματος
+Install now	Εγκατάσταση τώρα
+Install on a single disk.	Εγκατάσταση σε έναν δίσκο.
+Installation failed	Η εγκατάσταση απέτυχε
+Installation failed (code {0}).	Η εγκατάσταση απέτυχε (κωδικός {0}).
+Installation failed.	Η εγκατάσταση απέτυχε.
+installed	εγκατεστημένο
+Installed	Εγκατεστημένες
+Installed version: {}	Εγκατεστημένη έκδοση: {}
+Installing FavorOS…	Εγκατάσταση FavorOS…
+Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	Εγκατάσταση φορτωτή εκκίνησης UEFI (BOOTX64.EFI + πυρήνας) σε {2} (κάτοπτρο {}/{})...
+Installing…	Εγκατάσταση…
+Interface language	Γλώσσα διεπαφής
+Interface language, clock and time zone	Γλώσσα διεπαφής, ρολόι και ζώνη ώρας
+internal error	εσωτερικό σφάλμα
+Internet	Διαδίκτυο
+Invalid \\uXXXX	Μη έγκυρο \\uXXXX
+Invalid characters in name	Μη έγκυροι χαρακτήρες στο όνομα
+Invalid disk configuration.	Μη έγκυρη διαμόρφωση δίσκων.
+Invalid GitHub API response: {0}	Μη έγκυρη απάντηση του GitHub API: {0}
+Invalid hex number \\u{0}	Μη έγκυρος δεκαεξαδικός αριθμός \\u{0}
+Invalid JSON number	Μη έγκυρος αριθμός JSON
+invalid package name	μη έγκυρο όνομα πακέτου
+Invalid UTF-8 string in JSON	Μη έγκυρη συμβολοσειρά UTF-8 σε JSON
+Invert selection	Αντιστροφή επιλογής
+Invisible on the network: no ping replies, protection against scans and SYN floods.	Αόρατος στο δίκτυο: χωρίς απαντήσεις ping, προστασία από σαρώσεις και επιθέσεις SYN.
+IP address: {}	Διεύθυνση IP: {}
+IPv4 address	Διεύθυνση IPv4
+IPv6 address	Διεύθυνση IPv6
+Items in Trash can be restored or permanently removed.	Τα στοιχεία στα απορρίμματα μπορούν να επαναφερθούν ή να διαγραφούν οριστικά.
+Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}	Η εργασία για {0}.service απέτυχε: {1}\nΔείτε: systemctl status {0} ή journalctl -u {0}
+KB	KB
+Keep	Διατήρηση
+Keep both	Διατήρηση και των δύο
+Keep partitions	Διατήρηση κατατμήσεων
+Keep these display settings?	Διατήρηση αυτών των ρυθμίσεων οθόνης;
+Kernel	Πυρήνας
+Keyboard	Πληκτρολόγιο
+Keyboard shortcuts	Συντομεύσεις πληκτρολογίου
+Landscape	Οριζόντιος
+Landscape (flipped)	Οριζόντιος (ανεστραμμένος)
+Language	Γλώσσα
+Large	Μεγάλο
+Large text	Μεγάλο κείμενο
+Last week	Την περασμένη εβδομάδα
+Late frames	Καθυστερημένα καρέ
+Later	Αργότερα
+Launch preparation error: {0}	Σφάλμα προετοιμασίας εκκίνησης: {0}
+Layout switching	Εναλλαγή διάταξης
+Layouts and keyboard shortcuts	Διατάξεις και συντομεύσεις πληκτρολογίου
+Leave the new password empty to remove it.	Αφήστε τον νέο κωδικό κενό για να τον αφαιρέσετε.
+Left	Αριστερά
+Left {}%	Αριστερά {}%
+License	Άδεια χρήσης
+Light	Φωτεινό
+Light style	Φωτεινό θέμα
+Light waves	Κύματα φωτός
+Limit the rate of new connections.	Περιορισμός ρυθμού νέων συνδέσεων.
+lines	γραμμές
+Lines: {}	Γραμμές: {}
+Link	Σύνδεσμος
+Link speed	Ταχύτητα σύνδεσης
+Listening ports	Θύρες σε ακρόαση
+Live	Ζωντανές
+Live microphone level	Ζωντανή στάθμη μικροφώνου
+Live pictures	Ζωντανές εικόνες
+Live wallpapers are drawn by the graphics card and do not load the processor.	Οι ζωντανές ταπετσαρίες σχεδιάζονται από την κάρτα γραφικών και δεν επιβαρύνουν τον επεξεργαστή.
+Loading pictures…	Φόρτωση εικόνων…
+Local disk	Τοπικός δίσκος
+Local disk (C:)	Τοπικός δίσκος (C:)
+Local network discovery	Ανακάλυψη στο τοπικό δίκτυο
+Location	Τοποθεσία
+Lock	Κλείδωμα
+Lock screen	Κλείδωμα οθόνης
+Lock the screen	Κλείδωμα οθόνης
+Lock the screen after	Κλείδωμα οθόνης μετά από
+Log	Αρχείο καταγραφής
+Log blocked packets	Καταγραφή αποκλεισμένων πακέτων
+Log out	Αποσύνδεση
+Logging of blocked packets is off (Overview → Protection).	Η καταγραφή αποκλεισμένων πακέτων είναι ανενεργή (Επισκόπηση → Προστασία).
+Logical processors	Λογικοί επεξεργαστές
+Low	Χαμηλή
+Low priority	Χαμηλή προτεραιότητα
+m	λ
+Magnification	Μεγέθυνση
+Magnifier	Μεγεθυντικός φακός
+Magnifier: zoom in	Φακός: μεγέθυνση
+Magnifier: zoom out	Φακός: σμίκρυνση
+Mail	Αλληλογραφία
+Make a copy	Δημιουργία αντιγράφου
+Make default	Ορισμός ως προεπιλογή
+Make FavorOS easier to see, hear and use	Κάντε το FavorOS πιο εύκολο στην όραση, την ακοή και τη χρήση
+Make primary	Ορισμός ως κύρια
+Manual address	Χειροκίνητη διεύθυνση
+Manual partitioning	Χειροκίνητη διαμέριση
+Maximise	Μεγιστοποίηση
+Maximize window	Μεγιστοποίηση παραθύρου
+Maximum isolation: stealth mode and every blocked packet is logged.	Μέγιστη απομόνωση: αόρατη λειτουργία και καταγραφή κάθε αποκλεισμένου πακέτου.
+Maximum speed	Μέγιστη ταχύτητα
+MB	MB
+Mbit/s	Mbit/s
+mDNS, printers and file sharing in the home network.	mDNS, εκτυπωτές και κοινή χρήση αρχείων στο οικιακό δίκτυο.
+Media	Πολυμέσα
+Media Player	Αναπαραγωγή πολυμέσων
+Medium	Μεσαίο
+Members	Μέλη
+Memory	Μνήμη
+Memory clock	Συχνότητα μνήμης
+Memory composition	Σύνθεση μνήμης
+Memory pressure	Πίεση μνήμης
+Menu key	Πλήκτρο μενού
+Message bus between programs	Δίαυλος μηνυμάτων μεταξύ προγραμμάτων
+MHz	MHz
+Middle click emulation	Εξομοίωση μεσαίου κλικ
+Minimize animation	Εφέ ελαχιστοποίησης
+Mirror	Κάτοπτρο
+Missing tag_name field in the GitHub Releases response	Λείπει το πεδίο tag_name στην απάντηση του GitHub Releases
+Mode	Λειτουργία
+Model	Μοντέλο
+Modified	Τροποποιήθηκε
+Modified:	Τροποποιήθηκε:
+More…	Περισσότερα…
+Mount	Προσάρτηση
+Mounted at	Προσαρτημένο σε
+Mouse	Ποντίκι
+Mouse and touchpad	Ποντίκι και επιφάνεια αφής
+Move	Μετακίνηση
+Move to Trash	Μετακίνηση στα απορρίμματα
+Move to “%1”	Μετακίνηση σε «%1»
+Move window to the next workspace	Μετακίνηση παραθύρου στον επόμενο χώρο εργασίας
+Move window to the previous workspace	Μετακίνηση παραθύρου στον προηγούμενο χώρο εργασίας
+Moving…	Μετακίνηση…
+ms	ms
+Multitasking	Πολυδιεργασία
+Music	Μουσική
+Music and video	Μουσική και βίντεο
+Muted	Σε σίγαση
+My devices	Οι συσκευές μου
+Name	Όνομα
+Name + 001	Όνομα + 001
+Name + 1	Όνομα + 1
+Name + Date	Όνομα + Ημερομηνία
+Name cannot be empty	Το όνομα δεν μπορεί να είναι κενό
+Named Pipe creation error: {0}	Σφάλμα δημιουργίας Named Pipe: {0}
+Named Pipe read error: {0}	Σφάλμα ανάγνωσης Named Pipe: {0}
+Named Pipe write error: {0}	Σφάλμα εγγραφής Named Pipe: {0}
+native binfmt_pe.ko in the kernel	εγγενές binfmt_pe.ko στον πυρήνα
+Natural scrolling	Φυσική κύλιση
+Nearby devices	Κοντινές συσκευές
+Needs {} disks	Απαιτούνται {} δίσκοι
+Network	Δίκτυο
+Network connections	Συνδέσεις δικτύου
+Network error while contacting GitHub: {0}	Σφάλμα δικτύου κατά την επικοινωνία με το GitHub: {0}
+Network name	Όνομα δικτύου
+Network printer	Εκτυπωτής δικτύου
+Network profile	Προφίλ δικτύου
+Network settings applied.	Οι ρυθμίσεις δικτύου εφαρμόστηκαν.
+Never	Ποτέ
+new build	νέα έκδοση
+New devices appear here automatically.	Νέες συσκευές εμφανίζονται εδώ αυτόματα.
+New document	Νέο έγγραφο
+New document.txt	Νέο έγγραφο.txt
+New folder	Νέος φάκελος
+New folder with selection	Νέος φάκελος με την επιλογή
+New partition	Νέα κατάτμηση
+New password	Νέος κωδικός
+New rule	Νέος κανόνας
+New tab	Νέα καρτέλα
+New VPN connection	Νέα σύνδεση VPN
+New window	Νέο παράθυρο
+Newer	Νεότερα
+Next	Επόμενο
+Next keyboard layout	Επόμενη διάταξη πληκτρολογίου
+Next workspace	Επόμενος χώρος εργασίας
+nftables is not available here; rules are saved and applied in FavorOS.	Το nftables δεν είναι διαθέσιμο εδώ· οι κανόνες αποθηκεύονται και εφαρμόζονται στο FavorOS.
+Night light	Νυχτερινός φωτισμός
+no	όχι
+no (console / X11)	όχι (κονσόλα / X11)
+No adapter	Χωρίς προσαρμογέα
+No app to open this file	Καμία εφαρμογή δεν ανοίγει αυτό το αρχείο
+No applications available	Δεν υπάρχουν διαθέσιμες εφαρμογές
+No apps installed yet	Δεν έχουν εγκατασταθεί ακόμη εφαρμογές
+No apps yet	Καμία εφαρμογή ακόμη
+No Bluetooth adapter	Χωρίς προσαρμογέα Bluetooth
+No Bluetooth adapter found	Δεν βρέθηκε προσαρμογέας Bluetooth
+no command	χωρίς εντολή
+No connection to GitHub. Check Wi-Fi or Ethernet.	Χωρίς σύνδεση με το GitHub. Ελέγξτε το Wi-Fi ή το Ethernet.
+no container \"{0}\"	δεν υπάρχει κοντέινερ «{0}»
+no container \"{0}\": favor-box create {0}	δεν υπάρχει κοντέινερ «{0}»: favor-box create {0}
+No emoji found	Δεν βρέθηκαν emoji
+no ExecStart=	λείπει το ExecStart=
+No file chosen (.conf)	Δεν επιλέχθηκε αρχείο (.conf)
+No file chosen (.ovpn)	Δεν επιλέχθηκε αρχείο (.ovpn)
+No free space found.	Δεν βρέθηκε ελεύθερος χώρος.
+No matches	Δεν βρέθηκαν αντιστοιχίες
+No matching files found	Δεν βρέθηκαν αντίστοιχα αρχεία
+No microphone	Χωρίς μικρόφωνο
+No new printers found	Δεν βρέθηκαν νέοι εκτυπωτές
+No notifications	Χωρίς ειδοποιήσεις
+No open windows	Δεν υπάρχουν ανοιχτά παράθυρα
+No paired devices	Δεν υπάρχουν συζευγμένες συσκευές
+No partition selected for \"{}\".	Δεν επιλέχθηκε κατάτμηση για «{}».
+no password	χωρίς κωδικό
+No pictures here	Δεν υπάρχουν εικόνες εδώ
+No printers are set up yet.	Δεν έχουν ρυθμιστεί ακόμη εκτυπωτές.
+No printers yet	Κανένας εκτυπωτής ακόμη
+No programs are listening for connections.	Κανένα πρόγραμμα δεν αναμένει συνδέσεις.
+No response from the GitHub API.	Καμία απάντηση από το GitHub API.
+No RootFS image (*.sqsh) found in the GitHub release.	Δεν βρέθηκε εικόνα RootFS (*.sqsh) στην έκδοση GitHub.
+No RT_GROUP_ICON icon group found in the file.	Δεν βρέθηκε ομάδα εικονιδίων RT_GROUP_ICON στο αρχείο.
+No rules yet.	Δεν υπάρχουν ακόμη κανόνες.
+No sound output found.	Δεν βρέθηκε έξοδος ήχου.
+No startup apps. Apps added to startup in their settings, and programs in the Windows Startup folder, appear here.	Δεν υπάρχουν εφαρμογές εκκίνησης. Οι εφαρμογές που προστίθενται στην εκκίνηση και τα προγράμματα από τον φάκελο Εκκίνησης των Windows εμφανίζονται εδώ.
+No suitable apps	Δεν υπάρχουν κατάλληλες εφαρμογές
+No VPN connections	Δεν υπάρχουν συνδέσεις VPN
+No Wi-Fi adapter	Χωρίς προσαρμογέα Wi-Fi
+No Wi-Fi adapter found	Δεν βρέθηκε προσαρμογέας Wi-Fi
+No Wi-Fi adapter found (/sys/class/net/*/wireless)	Δεν βρέθηκε προσαρμογέας Wi-Fi (/sys/class/net/*/wireless)
+No windows on this desktop	Δεν υπάρχουν παράθυρα σε αυτή την επιφάνεια εργασίας
+no {} image in the catalog	δεν υπάρχει εικόνα {} στον κατάλογο
+None	Κανένα
+none	κανένα
+Normal	Κανονική
+Not available	Μη διαθέσιμο
+Not chosen	Δεν επιλέχθηκε
+Not connected	Μη συνδεδεμένο
+Not defined	Μη ορισμένο
+Not enough disk space.	Δεν υπάρχει αρκετός χώρος στον δίσκο.
+Not found	Δεν βρέθηκε
+not installed	δεν έχει εγκατασταθεί
+not installed (expected in {})	δεν έχει εγκατασταθεί (αναμενόταν στο {})
+not loaded (run: modprobe ntsync)	δεν έχει φορτωθεί (εκτελέστε: modprobe ntsync)
+not loaded (using user-space fallback)	δεν έχει φορτωθεί (χρήση εναλλακτικής χώρου χρήστη)
+Not measured	Δεν μετρήθηκε
+Not mounted	Μη προσαρτημένο
+not registered	μη καταχωρημένο
+Not running	Δεν εκτελείται
+not set	δεν ορίστηκε
+Not synchronized	Μη συγχρονισμένο
+Note: \"{0}\" is run as \"{1}\".	Σημείωση: το «{0}» εκτελείται ως «{1}».
+Nothing	Τίποτα
+Nothing found	Δεν βρέθηκε τίποτα
+Nothing here yet	Δεν υπάρχει τίποτα εδώ ακόμη
+Nothing was blocked recently.	Δεν αποκλείστηκε τίποτα πρόσφατα.
+Notifications	Ειδοποιήσεις
+Notifications and calendar	Ειδοποιήσεις και ημερολόγιο
+NT Registry read error: {0}	Σφάλμα ανάγνωσης Μητρώου NT: {0}
+NT Registry write error: {0}	Σφάλμα εγγραφής Μητρώου NT: {0}
+NumLock on at startup	NumLock ενεργό στην εκκίνηση
+NVMe drive ({0})	Μονάδα NVMe ({0})
+occupies	καταλαμβάνει
+off	ανενεργό
+Off	Ανενεργό
+Off: the pointer moves exactly with the mouse — better for games and precise work	Ανενεργό: ο δείκτης κινείται ακριβώς με το ποντίκι — καλύτερο για παιχνίδια και ακρίβεια
+Office	Γραφείο
+OK	Εντάξει
+Older	Παλαιότερα
+on	ενεργό
+On	Ενεργό
+On a schedule	Με πρόγραμμα
+On battery	Με μπαταρία
+On-screen keyboard	Πληκτρολόγιο οθόνης
+One disk	Ένας δίσκος
+Only in the notification list	Μόνο στη λίστα ειδοποιήσεων
+Only programs allowed by rules can connect out. For experts.	Μόνο προγράμματα που επιτρέπονται από κανόνες συνδέονται προς τα έξω. Για προχωρημένους.
+Only the current workspace	Μόνο ο τρέχων χώρος εργασίας
+Only urgent notifications show banners; the rest wait in the list	Μόνο επείγουσες ειδοποιήσεις εμφανίζουν πλαίσια· οι υπόλοιπες περιμένουν στη λίστα
+Open	Άνοιγμα
+Open a PDF document to read it	Ανοίξτε ένα έγγραφο PDF για ανάγνωση
+Open a video or music file to start playing	Ανοίξτε ένα αρχείο βίντεο ή μουσικής για αναπαραγωγή
+Open Desktop in Files	Άνοιγμα επιφάνειας εργασίας στα Αρχεία
+Open document	Άνοιγμα εγγράφου
+Open document…	Άνοιγμα εγγράφου…
+Open file	Άνοιγμα αρχείου
+Open file location	Άνοιγμα τοποθεσίας αρχείου
+Open files	Ανοιχτά αρχεία
+Open file…	Άνοιγμα αρχείου…
+Open Firewall	Άνοιγμα τείχους προστασίας
+Open in new tab	Άνοιγμα σε νέα καρτέλα
+Open in new window	Άνοιγμα σε νέο παράθυρο
+Open in Terminal	Άνοιγμα στο Τερματικό
+Open in {}	Άνοιγμα με {}
+Open media	Άνοιγμα πολυμέσων
+Open ports	Ανοιχτές θύρες
+Open Settings	Άνοιγμα ρυθμίσεων
+Open Terminal here	Άνοιγμα Τερματικού εδώ
+Open the App Store	Άνοιγμα καταστήματος εφαρμογών
+Open Trash	Άνοιγμα απορριμμάτων
+Open with	Άνοιγμα με
+Open With	Άνοιγμα με
+Open with…	Άνοιγμα με…
+Open · signal {}%	Ανοιχτό · σήμα {}%
+OpenVPN configuration	Ρύθμιση OpenVPN
+OpenVPN file	Αρχείο OpenVPN
+Orange	Πορτοκαλί
+Orientation	Προσανατολισμός
+Other application…	Άλλη εφαρμογή…
+Other computers can check that this one is online.	Άλλοι υπολογιστές μπορούν να ελέγχουν αν αυτός είναι συνδεδεμένος.
+Other partitions left unchanged: {0}	Άλλες κατατμήσεις χωρίς αλλαγές: {0}
+Others	Άλλοι
+Otherwise Alt+Tab shows windows from all workspaces	Διαφορετικά το Alt+Tab εμφανίζει παράθυρα από όλους τους χώρους εργασίας
+Outgoing	Εξερχόμενες
+Output	Έξοδος
+Output and input devices, volume and system sounds	Συσκευές εξόδου και εισόδου, ένταση και ήχοι συστήματος
+Output device	Συσκευή εξόδου
+Overall utilization	Συνολική χρήση
+Overview	Επισκόπηση
+Overview and search	Επισκόπηση και αναζήτηση
+Owner	Κάτοχος
+Package not found in the repositories.	Το πακέτο δεν βρέθηκε στα αποθετήρια.
+Packets allowed	Επιτρεπόμενα πακέτα
+Packets blocked	Αποκλεισμένα πακέτα
+Pages	Σελίδες
+Pair	Σύζευξη
+Parent process	Γονική διεργασία
+Particles	Σωματίδια
+Partition {} ({}, {}): {}	Κατάτμηση {} ({}, {}): {}
+Password	Κωδικός πρόσβασης
+Password changed.	Ο κωδικός πρόσβασης άλλαξε.
+Password removed. Anyone can unlock this computer.	Ο κωδικός αφαιρέθηκε. Οποιοσδήποτε μπορεί να ξεκλειδώσει αυτόν τον υπολογιστή.
+Paste	Επικόλληση
+Paste a public SSH key (ssh-ed25519 or ssh-rsa)	Επικολλήστε ένα δημόσιο κλειδί SSH (ssh-ed25519 ή ssh-rsa)
+Path	Διαδρομή
+Path copied	Η διαδρομή αντιγράφηκε
+Pattern	Μοτίβο
+Paused	Σε παύση
+PDF document	Έγγραφο PDF
+PDF documents	Έγγραφα PDF
+PDF Viewer	Προβολή PDF
+PE parse error: {0}	Σφάλμα ανάλυσης PE: {0}
+per second	ανά δευτερόλεπτο
+Performance	Επιδόσεις
+Permissions	Δικαιώματα
+Petals	Πέταλα
+Photos	Φωτογραφίες
+Pictures	Εικόνες
+PID	PID
+PIN or passkey	PIN ή κλειδί πρόσβασης
+Pin to dock	Καρφίτσωμα στο Dock
+Pinned and running apps. Click a running app to show or hide it.	Καρφιτσωμένες και ενεργές εφαρμογές. Κάντε κλικ σε μια ενεργή εφαρμογή για εμφάνιση ή απόκρυψη.
+Platform	Πλατφόρμα
+Play a short chime on the active output	Αναπαραγωγή σύντομου ήχου στην ενεργή έξοδο
+Play sounds for notifications and system events	Αναπαραγωγή ήχων για ειδοποιήσεις και συμβάντα συστήματος
+Plugged in	Στο ρεύμα
+Plugged in, not charging	Στο ρεύμα, δεν φορτίζει
+Pointer	Δείκτης
+Pointer acceleration	Επιτάχυνση δείκτη
+Pointer size	Μέγεθος δείκτη
+Pointer speed	Ταχύτητα δείκτη
+Pointer speed, scrolling and touchpad gestures	Ταχύτητα δείκτη, κύλιση και χειρονομίες επιφάνειας αφής
+Port 22. Sign in with the system password or a key.	Θύρα 22. Είσοδος με τον κωδικό συστήματος ή κλειδί.
+Port 3389, for the Windows Remote Desktop client	Θύρα 3389, για το πρόγραμμα Απομακρυσμένης επιφάνειας εργασίας Windows
+Port 5900	Θύρα 5900
+Port must be a number 1–65535, a range like 6000-6010 or a list.	Η θύρα πρέπει να είναι αριθμός 1–65535, εύρος όπως 6000-6010 ή λίστα.
+Port or range	Θύρα ή εύρος
+Port {0} is reserved for the local RDP bridge — choose another port (for example, 5900).	Η θύρα {0} είναι δεσμευμένη για την τοπική γέφυρα RDP — επιλέξτε άλλη θύρα (π.χ. 5900).
+port {}	θύρα {}
+Portals for Flatpak apps	Πύλες για εφαρμογές Flatpak
+Portrait	Κατακόρυφος
+Portrait (flipped)	Κατακόρυφος (ανεστραμμένος)
+Position	Θέση
+Power	Ενέργεια
+Power menu	Μενού ενέργειας
+Power mode	Λειτουργία ενέργειας
+Power saver	Εξοικονόμηση ενέργειας
+Power saving	Εξοικονόμηση ενέργειας
+Preparing AUR package builds (base-devel, git, yay)…	Προετοιμασία δόμησης πακέτων AUR (base-devel, git, yay)…
+Preparing disk {0}...	Προετοιμασία δίσκου {0}...
+Preparing pacman keys…	Προετοιμασία κλειδιών pacman…
+Preparing the disks…	Προετοιμασία δίσκων…
+Preparing…	Προετοιμασία…
+Presentation	Παρουσίαση
+Press Esc to cancel	Πατήστε Esc για ακύρωση
+Press keys…	Πατήστε πλήκτρα…
+Press left and right buttons together for a middle click	Πατήστε μαζί αριστερό και δεξί κουμπί για μεσαίο κλικ
+Press modifier keys one at a time: Ctrl, then C instead of Ctrl+C	Πατήστε τα πλήκτρα τροποποίησης ένα-ένα: Ctrl και μετά C αντί Ctrl+C
+Press Super to see all windows, switch desktops and search for apps.	Πατήστε Super για να δείτε όλα τα παράθυρα, να αλλάξετε επιφάνειες και να αναζητήσετε εφαρμογές.
+Preview	Προεπισκόπηση
+Preview mode: disks will not be changed.	Λειτουργία προεπισκόπησης: οι δίσκοι δεν θα τροποποιηθούν.
+Preview open windows when hovering a dock icon	Προεπισκόπηση ανοιχτών παραθύρων κατά την κατάδειξη εικονιδίου στο Dock
+Previous workspace	Προηγούμενος χώρος εργασίας
+Primary	Κύρια
+Primary button	Κύριο κουμπί
+Primary display	Κύρια οθόνη
+Print	Εκτύπωση
+Print on both sides	Εκτύπωση διπλής όψης
+Print test page	Εκτύπωση δοκιμαστικής σελίδας
+Printer	Εκτυπωτής
+Printer address, e.g. 192.168.1.50	Διεύθυνση εκτυπωτή, π.χ. 192.168.1.50
+Printers	Εκτυπωτές
+Printers connected with USB and printers on your network that support IPP Everywhere or AirPrint are found automatically.	Οι εκτυπωτές USB και οι εκτυπωτές δικτύου με υποστήριξη IPP Everywhere ή AirPrint εντοπίζονται αυτόματα.
+Printing…	Εκτύπωση…
+Priority	Προτεραιότητα
+Prism	Πρίσμα
+Private memory	Ιδιωτική μνήμη
+Processes	Διεργασίες
+Processor	Επεξεργαστής
+Profile: {}. Rules: {}.	Προφίλ: {}. Κανόνες: {}.
+Program	Πρόγραμμα
+program not found in the menu	το πρόγραμμα δεν βρέθηκε στο μενού
+Programs	Προγράμματα
+Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it.	Προγράμματα σε αυτόν τον υπολογιστή που αναμένουν συνδέσεις δικτύου. Μια θύρα είναι προσβάσιμη απ' έξω μόνο αν την επιτρέπει κανόνας.
+Properties	Ιδιότητες
+protected	προστατευμένο
+Protection	Προστασία
+Protection is off	Η προστασία είναι ανενεργή
+Protection is on	Η προστασία είναι ενεργή
+Protects this computer from unwanted network connections	Προστατεύει αυτόν τον υπολογιστή από ανεπιθύμητες συνδέσεις δικτύου
+Proxy	Διαμεσολαβητής
+Public network	Δημόσιο δίκτυο
+PulseAudio compatibility	Συμβατότητα PulseAudio
+Purple	Μωβ
+Push the pointer into a screen corner to run an action	Μετακινήστε τον δείκτη σε μια γωνία της οθόνης για εκτέλεση ενέργειας
+Put your device into pairing mode to make it visible here.	Θέστε τη συσκευή σας σε λειτουργία σύζευξης για να εμφανιστεί εδώ.
+Quick Look	Γρήγορη προεπισκόπηση
+Quick settings	Γρήγορες ρυθμίσεις
+RAID 0 · speed	RAID 0 · ταχύτητα
+RAID 1 · mirror	RAID 1 · κάτοπτρο
+RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {0}).	Το RAID 10 απαιτεί άρτιο αριθμό δίσκων, τουλάχιστον 4 (4, 6, 8· επιλεγμένοι: {0}).
+RAID 10 · speed and safety	RAID 10 · ταχύτητα και ασφάλεια
+RAID 5 needs at least 3 disks (selected: {0}).	Το RAID 5 απαιτεί τουλάχιστον 3 δίσκους (επιλεγμένοι: {0}).
+RAID 5 · balance	RAID 5 · ισορροπία
+RAID array	Συστοιχία RAID
+Range	Εύρος
+RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	Το RDP ρυθμίστηκε στη θύρα {} (το xrdp + η γέφυρα favor-comp θα ξεκινήσουν στο FavorOS){1}
+RDP server (remote desktop)	Διακομιστής RDP (απομακρυσμένη επιφάνεια)
+RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	Ο διακομιστής RDP (xrdp) εκτελείται στη θύρα {} (γέφυρα favor-comp :{}){2}
+RDP server stopped{0}	Ο διακομιστής RDP διακόπηκε{0}
+RDP settings (port {}) saved (starting it live on the host needs root){1}	Οι ρυθμίσεις RDP (θύρα {}) αποθηκεύτηκαν (η ζωντανή εκκίνηση απαιτεί δικαιώματα root){1}
+Read	Ανάγνωση
+Read aloud	Ανάγνωση δυνατά
+reads up to {0}× faster	ανάγνωση έως {0}× ταχύτερη
+reads up to {}× faster	ανάγνωση έως {}× ταχύτερη
+Ready	Έτοιμο
+Ready to install	Έτοιμο για εγκατάσταση
+real write	πραγματική εγγραφή
+Receive	Λήψη
+Received	Ελήφθησαν
+Recent	Πρόσφατα
+Recent documents	Πρόσφατα έγγραφα
+Recently blocked connections.	Πρόσφατα αποκλεισμένες συνδέσεις.
+Recently played	Πρόσφατη αναπαραγωγή
+Recently used	Πρόσφατα
+recommended	προτεινόμενο
+Recommended applications	Προτεινόμενες εφαρμογές
+Recovery	Ανάκτηση
+Red	Κόκκινο
+Redo	Επανάληψη
+Redone	Επαναλήφθηκε
+Reduced performance and power usage	Μειωμένη απόδοση και κατανάλωση ενέργειας
+Refresh	Ανανέωση
+Refresh rate	Ρυθμός ανανέωσης
+Reject	Απόρριψη
+Release over the dock to pin, or on the desktop to add a shortcut	Αφήστε στο Dock για καρφίτσωμα, ή στην επιφάνεια εργασίας για συντόμευση
+Release {0} has no *.sqsh file for an OTA update.	Η έκδοση {0} δεν περιέχει αρχείο *.sqsh για ενημέρωση OTA.
+Remote access	Απομακρυσμένη πρόσβαση
+Remote desktop (RDP)	Απομακρυσμένη επιφάνεια (RDP)
+Removable	Αφαιρούμενο
+Removable disk	Αφαιρούμενος δίσκος
+Remove	Αφαίρεση
+Remove from folder	Αφαίρεση από φάκελο
+Remove installed Linux applications?	Αφαίρεση των εγκατεστημένων εφαρμογών Linux;
+Remove the installation media and restart the computer.	Αφαιρέστε το μέσο εγκατάστασης και επανεκκινήστε τον υπολογιστή.
+Removing…	Αφαίρεση…
+Rename	Μετονομασία
+Rename bookmark	Μετονομασία σελιδοδείκτη
+Rename folder	Μετονομασία φακέλου
+Repeat	Επανάληψη
+Repeat delay	Καθυστέρηση επανάληψης
+Repeat speed	Ταχύτητα επανάληψης
+Repeat the password	Επανάληψη κωδικού
+Replace	Αντικατάσταση
+Replace all	Αντικατάσταση όλων
+Replace text	Αντικατάσταση κειμένου
+Replace with	Αντικατάσταση με
+Replaced: {}	Αντικαταστάθηκαν: {}
+Require encryption (MPPE 128-bit)	Απαίτηση κρυπτογράφησης (MPPE 128-bit)
+Reset all	Επαναφορά όλων
+Resolution	Ανάλυση
+Resolution, refresh rate, scale, orientation and brightness	Ανάλυση, ρυθμός ανανέωσης, κλίμακα, προσανατολισμός και φωτεινότητα
+Restart	Επανεκκίνηση
+Restart now	Επανεκκίνηση τώρα
+Restart to finish the update	Επανεκκινήστε για ολοκλήρωση της ενημέρωσης
+restarted too often (start-limit-hit)	πολύ συχνές επανεκκινήσεις (start-limit-hit)
+Restore	Επαναφορά
+Restore or minimize window	Επαναφορά ή ελαχιστοποίηση παραθύρου
+Results for “{}”	Αποτελέσματα για «{}»
+Return to the previous version	Επιστροφή στην προηγούμενη έκδοση
+Revert	Επαναφορά
+Review	Επιθεώρηση
+RFB/DES password	κωδικός RFB/DES
+Right	Δεξιά
+Right Alt	Δεξί Alt
+Right Ctrl	Δεξί Ctrl
+Right Win	Δεξί Win
+Right {}%	Δεξιά {}%
+Roll back	Επαναφορά
+Rollback to the previous FavorOS version is scheduled. Restart the system to perform it.	Προγραμματίστηκε επιστροφή στην προηγούμενη έκδοση FavorOS. Επανεκκινήστε το σύστημα για εκτέλεση.
+Rules	Κανόνες
+Rules applied.	Οι κανόνες εφαρμόστηκαν.
+Rules are active in the kernel. Profile: {}	Οι κανόνες είναι ενεργοί στον πυρήνα. Προφίλ: {}
+Rules are checked from top to bottom; anything not allowed is blocked.	Οι κανόνες ελέγχονται από πάνω προς τα κάτω· ό,τι δεν επιτρέπεται αποκλείεται.
+Rules are saved but not active yet. Press Apply.	Οι κανόνες αποθηκεύτηκαν αλλά δεν είναι ακόμη ενεργοί. Πατήστε Εφαρμογή.
+Rules saved. They will be applied when FavorOS starts (no permission to change them now).	Οι κανόνες αποθηκεύτηκαν. Θα εφαρμοστούν κατά την εκκίνηση του FavorOS (χωρίς δικαιώματα αλλαγής τώρα).
+Run	Εκτέλεση
+Run new task	Εκτέλεση νέας εργασίας
+Run with FavorOS (Windows)	Εκτέλεση με FavorOS (Windows)
+Running	Εκτελείται
+s	δ
+Safe to remove hardware	Ασφαλής κατάργηση υλικού
+Safely eject	Ασφαλής εξαγωγή
+Same as HTTP	Ίδιο με HTTP
+Save	Αποθήκευση
+Save as	Αποθήκευση ως
+Save as…	Αποθήκευση ως…
+Save name	Αποθήκευση ονόματος
+Saved	Αποθηκεύτηκε
+Saved networks	Αποθηκευμένα δίκτυα
+Scale	Κλίμακα
+Scheduled rollback cancelled.	Η προγραμματισμένη επαναφορά ακυρώθηκε.
+Scientific	Επιστημονική
+Screen	Οθόνη
+Screen blank	Σβήσιμο οθόνης
+Screen brightness	Φωτεινότητα οθόνης
+Screen reader	Αναγνώστης οθόνης
+Screen recording	Εγγραφή οθόνης
+Screen sharing (VNC)	Κοινή χρήση οθόνης (VNC)
+Screenshot	Στιγμιότυπο οθόνης
+Screenshot of an area	Στιγμιότυπο περιοχής
+Screenshot of the screen	Στιγμιότυπο της οθόνης
+Scrollback history	Ιστορικό κύλισης
+Scrolling speed	Ταχύτητα κύλισης
+Search	Αναζήτηση
+Search again	Αναζήτηση ξανά
+Search by name or PID	Αναζήτηση κατά όνομα ή PID
+Search emoji	Αναζήτηση emoji
+Search in current folder and subfolders…	Αναζήτηση στον τρέχοντα φάκελο και υποφακέλους…
+Search languages	Αναζήτηση γλωσσών
+Search languages and layouts	Αναζήτηση γλωσσών και διατάξεων
+Search programs	Αναζήτηση προγραμμάτων
+Search settings	Αναζήτηση ρυθμίσεων
+Searching for nearby devices…	Αναζήτηση κοντινών συσκευών…
+Secondary click	Δευτερεύον κλικ
+Secure tunnels to your office or a private network: WireGuard, OpenVPN and PPTP.	Ασφαλείς συνδέσεις με το γραφείο ή ιδιωτικό δίκτυο: WireGuard, OpenVPN και PPTP.
+Secured · signal {}%	Ασφαλές · σήμα {}%
+Seeing	Όραση
+Select a disk.	Επιλέξτε έναν δίσκο.
+Select a nearby device below to pair it.	Επιλέξτε μια κοντινή συσκευή παρακάτω για σύζευξη.
+Select all	Επιλογή όλων
+Select at least 2 disks for RAID 0.	Επιλέξτε τουλάχιστον 2 δίσκους για RAID 0.
+Select at least 2 disks for RAID 1.	Επιλέξτε τουλάχιστον 2 δίσκους για RAID 1.
+Select folder	Επιλογή φακέλου
+Select one disk.	Επιλέξτε έναν δίσκο.
+Select or create a boot partition (EFI, 512 MB).	Επιλέξτε ή δημιουργήστε κατάτμηση εκκίνησης (EFI, 512 MB).
+Select or create a partition for drive C:.	Επιλέξτε ή δημιουργήστε κατάτμηση για τη μονάδα C:.
+Selected items will be permanently deleted and cannot be restored.	Τα επιλεγμένα στοιχεία θα διαγραφούν οριστικά και δεν μπορούν να επαναφερθούν.
+selected {}	επιλεγμένα {}
+Selection	Επιλογή
+Send	Αποστολή
+Sent	Απεστάλησαν
+Sent to the printer	Στάλθηκε στον εκτυπωτή
+Server	Διακομιστής
+Servers	Διακομιστές
+Servers from your router or provider	Διακομιστές από τον δρομολογητή ή τον πάροχο
+Services	Υπηρεσίες
+session user not found, running as root	δεν βρέθηκε χρήστης συνεδρίας, εκτέλεση ως root
+Set	Ορισμός
+set (SHA-256)	ορίστηκε (SHA-256)
+Set a password	Ορισμός κωδικού
+Set manually	Χειροκίνητη ρύθμιση
+Set the time zone automatically	Αυτόματος ορισμός ζώνης ώρας
+Set time automatically	Αυτόματος ορισμός ώρας
+Setting up account {} (password={}, auto-login={})...	Ρύθμιση λογαριασμού {} (κωδικός={}, αυτόματη είσοδος={})...
+Settings	Ρυθμίσεις
+Several desktops	Πολλές επιφάνειες εργασίας
+SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.	Ασυμφωνία αθροίσματος ελέγχου SHA-256! Αναμενόταν {}, λήφθηκε {}. Η λήψη απορρίφθηκε.
+SHA-256 verified ✓	SHA-256 επαληθεύτηκε ✓
+Shared	Κοινόχρηστη
+Shared GPU memory	Κοινόχρηστη μνήμη GPU
+Show at start	Εμφάνιση στην εκκίνηση
+Show battery percentage	Εμφάνιση ποσοστού μπαταρίας
+Show desktop	Εμφάνιση επιφάνειας εργασίας
+Show details	Εμφάνιση λεπτομερειών
+Show hidden files	Εμφάνιση κρυφών αρχείων
+Show in Files	Εμφάνιση στα Αρχεία
+Show in Store	Εμφάνιση στο Κατάστημα
+Show pointer	Εμφάνιση δείκτη
+Show seconds	Εμφάνιση δευτερολέπτων
+Show the date	Εμφάνιση ημερομηνίας
+Show the top bar and dock on this screen	Εμφάνιση επάνω γραμμής και Dock σε αυτή την οθόνη
+Show Trash on Desktop	Εμφάνιση απορριμμάτων στην επιφάνεια
+Show window previews	Εμφάνιση προεπισκοπήσεων παραθύρων
+Showing first 200 KB	Εμφάνιση πρώτων 200 KB
+Shown on the Log page.	Εμφανίζονται στη σελίδα Αρχείο καταγραφής.
+Shut down	Τερματισμός
+Sign in automatically	Αυτόματη είσοδος
+Sign-in and lock	Είσοδος και κλείδωμα
+Signal	Σήμα
+Silently drop unwanted packets instead of refusing them.	Σιωπηρή απόρριψη ανεπιθύμητων πακέτων αντί άρνησης.
+Single click	Μονό κλικ
+Single disk	Ένας δίσκος
+Size	Μέγεθος
+Size, GB	Μέγεθος, GB
+Skip	Παράλειψη
+Skip the lock screen when the computer starts	Παράλειψη οθόνης κλειδώματος κατά την εκκίνηση του υπολογιστή
+Sleep	Αναστολή
+Slow motion of the live wallpaper on the desktop	Αργή κίνηση της ζωντανής ταπετσαρίας στην επιφάνεια εργασίας
+Small	Μικρό
+Smart	Έξυπνο
+Smooth (display rate)	Ομαλή (ρυθμός οθόνης)
+Smooth cursor animation	Ομαλή κίνηση δρομέα
+Smooth transitions in windows and menus	Ομαλές μεταβάσεις σε παράθυρα και μενού
+Snap to the left / right half	Προσκόλληση στο αριστερό / δεξί μισό
+Snap windows	Προσκόλληση παραθύρων
+software fallback (FS without -O casefold)	εναλλακτική λογισμικού (ΣΑ χωρίς -O casefold)
+Some target names conflict with existing files.	Ορισμένα ονόματα προορισμού συγκρούονται με υπάρχοντα αρχεία.
+Sort alphabetically	Αλφαβητική ταξινόμηση
+Sort by	Ταξινόμηση κατά
+Sound	Ήχος
+Sound test	Δοκιμή ήχου
+Source	Πηγή
+Source address	Διεύθυνση πηγής
+Source code	Πηγαίος κώδικας
+Source file	Αρχείο πηγής
+Source must be any, an IP address or a network like 192.168.1.0/24.	Η πηγή πρέπει να είναι any, διεύθυνση IP ή δίκτυο όπως 192.168.1.0/24.
+Speaks the focused window, notifications and menu items	Εκφωνεί το ενεργό παράθυρο, τις ειδοποιήσεις και τα στοιχεία μενού
+Special characters	Ειδικοί χαρακτήρες
+Speech synthesis is not installed in this system image	Η σύνθεση ομιλίας δεν είναι εγκατεστημένη σε αυτή την εικόνα συστήματος
+Speed	Ταχύτητα
+Speed and mirror	Ταχύτητα και κάτοπτρο
+Speed and protection	Ταχύτητα και προστασία
+Spreadsheet	Υπολογιστικό φύλλο
+SquashFS verified ✓	SquashFS επαληθεύτηκε ✓
+SSD	SSD
+SSD drive ({0})	Μονάδα SSD ({0})
+SSH (terminal)	SSH (τερματικό)
+SSH configured on port {} (the dropbear daemon will start in FavorOS){1}	Το SSH ρυθμίστηκε στη θύρα {} (ο δαίμονας dropbear θα ξεκινήσει στο FavorOS){1}
+SSH remote access	Απομακρυσμένη πρόσβαση SSH
+SSH server (Dropbear) running on port {}{1}	Ο διακομιστής SSH (Dropbear) εκτελείται στη θύρα {}{1}
+SSH server (remote terminal)	Διακομιστής SSH (απομακρυσμένο τερματικό)
+SSH server stopped{0}	Ο διακομιστής SSH διακόπηκε{0}
+SSH settings (port {}) saved (starting it live on the host needs root){1}	Οι ρυθμίσεις SSH (θύρα {}) αποθηκεύτηκαν (η ζωντανή εκκίνηση απαιτεί δικαιώματα root){1}
+Standard performance and power usage	Τυπική απόδοση και κατανάλωση ενέργειας
+Start	Έναρξη
+Start at	Έναρξη από
+Start it: favor-svc daemon &	Εκκινήστε το: favor-svc daemon &
+start process did not finish in time	η διεργασία εκκίνησης δεν ολοκληρώθηκε έγκαιρα
+start process exited: {}	η διεργασία εκκίνησης τερματίστηκε: {}
+Started	Ξεκίνησε
+Started the separate “FavorOS Firewall” app	Ξεκίνησε η ξεχωριστή εφαρμογή «Τείχος προστασίας FavorOS»
+Starting service {0}…	Εκκίνηση υπηρεσίας {0}…
+Startup apps	Εφαρμογές εκκίνησης
+Startup impact	Επίδραση εκκίνησης
+State	Κατάσταση
+Status	Κατάσταση
+Stealth mode	Αόρατη λειτουργία
+Sticky keys	Κολλητά πλήκτρα
+Stop recording	Διακοπή εγγραφής
+Stopped	Διακόπηκε
+Stored	Αποθηκευμένη
+Strict	Αυστηρό
+Stronger text and borders in the shell and FavorOS apps	Πιο έντονο κείμενο και περιγράμματα στο κέλυφος και στις εφαρμογές FavorOS
+Style	Στυλ
+Suspended	Σε αναστολή
+Swap	Αντιμετάθεση
+Swap Alt and Win	Εναλλαγή Alt και Win
+Swap file	Αρχείο αντιμετάθεσης
+Swipe up for overview and apps, left or right to switch workspaces	Σύρετε επάνω για επισκόπηση και εφαρμογές, αριστερά ή δεξιά για εναλλαγή χώρων εργασίας
+Switch keyboard layout	Αλλαγή διάταξης πληκτρολογίου
+Switch layouts with	Εναλλαγή διατάξεων με
+Switch window	Εναλλαγή παραθύρου
+Switch windows	Εναλλαγή παραθύρων
+Switching between apps (Alt+Tab)	Εναλλαγή εφαρμογών (Alt+Tab)
+Symbols	Σύμβολα
+SYN flood protection	Προστασία από επίθεση SYN
+Synchronize	Συγχρονισμός
+Synchronize now	Συγχρονισμός τώρα
+Synchronized	Συγχρονισμένο
+system	σύστημα
+System default	Προεπιλογή συστήματος
+System details	Λεπτομέρειες συστήματος
+System folder	Φάκελος συστήματος
+System library {0} is missing: add it to the C:\\Windows\\System32 base layer or a compat-db.toml rule	Λείπει η βιβλιοθήκη συστήματος {0}: προσθέστε την στο βασικό επίπεδο C:\\Windows\\System32 ή σε κανόνα compat-db.toml
+System processes	Διεργασίες συστήματος
+System sounds	Ήχοι συστήματος
+System sounds volume	Ένταση ήχων συστήματος
+Tags	Ετικέτες
+Tap to click	Άγγιγμα για κλικ
+Tap with one finger to left-click, two fingers to right-click	Άγγιγμα με ένα δάχτυλο για αριστερό κλικ, με δύο για δεξί κλικ
+Task Manager	Διαχείριση εργασιών
+Task manager	Διαχείριση εργασιών
+TB	TB
+Technology	Τεχνολογία
+Temperature	Θερμοκρασία
+Terminal	Τερματικό
+Test	Δοκιμή
+Test PE generated ({2}): {} ({} bytes)	Δημιουργήθηκε δοκιμαστικό PE ({2}): {} ({} bytes)
+Text	Κείμενο
+Text 20 % larger	Κείμενο 20 % μεγαλύτερο
+Text document	Έγγραφο κειμένου
+Text Editor	Επεξεργαστής κειμένου
+Text files	Αρχεία κειμένου
+Text to add	Κείμενο προς προσθήκη
+The app exited with code {}.	Η εφαρμογή τερματίστηκε με κωδικό {}.
+The app needs the .NET / Wine Mono runtime in the FavorOS image	Η εφαρμογή χρειάζεται το περιβάλλον .NET / Wine Mono στην εικόνα FavorOS
+The boot partition is too small (100 MB or more is needed).	Η κατάτμηση εκκίνησης είναι πολύ μικρή (απαιτούνται 100 MB ή περισσότερα).
+The boot partition needs 512 MB of free space.	Η κατάτμηση εκκίνησης χρειάζεται 512 MB ελεύθερου χώρου.
+The built-in Win32 engine was not found (expected in {}/bin/wine or in PATH).\nIn Stage 2 the engine (Wine + DXVK + VKD3D) will be packaged into the FavorOS image.	Η ενσωματωμένη μηχανή Win32 δεν βρέθηκε (αναμενόταν στο {}/bin/wine ή στο PATH).\nΣτο Στάδιο 2 η μηχανή (Wine + DXVK + VKD3D) θα ενσωματωθεί στην εικόνα FavorOS.
+The catalogue is empty	Ο κατάλογος είναι κενός
+The Compose key types characters like «, », —, €, ©, é: press it, then two keys (for example Compose < < = «).	Το πλήκτρο Compose πληκτρολογεί χαρακτήρες όπως «, », —, €, ©, é: πατήστε το και μετά δύο πλήκτρα (π.χ. Compose < < = «).
+The current password is wrong.	Ο τρέχων κωδικός είναι λάθος.
+the daemon exited right after starting	ο δαίμονας τερματίστηκε αμέσως μετά την εκκίνηση
+The disk uses the old MBR format. To install FavorOS, wipe the disk (a GPT table will be created).	Ο δίσκος χρησιμοποιεί την παλιά μορφή MBR. Για εγκατάσταση του FavorOS, διαγράψτε τον δίσκο (θα δημιουργηθεί πίνακας GPT).
+The disk will be wiped completely ({} partitions will be deleted)	Ο δίσκος θα διαγραφεί πλήρως (θα διαγραφούν {} κατατμήσεις)
+The document has unsaved changes. Discard them?	Το έγγραφο έχει μη αποθηκευμένες αλλαγές. Απόρριψη;
+The downloaded file is not a valid SquashFS image.	Το ληφθέν αρχείο δεν είναι έγκυρη εικόνα SquashFS.
+The favor-fwcore app was not found (/usr/bin/favor-fwcore)	Η εφαρμογή favor-fwcore δεν βρέθηκε (/usr/bin/favor-fwcore)
+The FavorOS service manager is not responding ({}: {1}).	Ο διαχειριστής υπηρεσιών FavorOS δεν αποκρίνεται ({}: {1}).
+The first layout is used by default. Switch between them with the shortcut below or from the top bar.	Η πρώτη διάταξη χρησιμοποιείται από προεπιλογή. Αλλάξτε διάταξη με τη συντόμευση παρακάτω ή από την επάνω γραμμή.
+The gateway must be in the same network as the address.	Η πύλη πρέπει να βρίσκεται στο ίδιο δίκτυο με τη διεύθυνση.
+The key must be on a single line	Το κλειδί πρέπει να είναι σε μία γραμμή
+The language changes immediately in the shell and the apps.	Η γλώσσα αλλάζει αμέσως στο κέλυφος και στις εφαρμογές.
+The new partition \"{}\" did not appear in the system.	Η νέα κατάτμηση «{}» δεν εμφανίστηκε στο σύστημα.
+The package conflicts with programs already installed.	Το πακέτο συγκρούεται με ήδη εγκατεστημένα προγράμματα.
+The password must be at least 4 characters long.	Ο κωδικός πρέπει να έχει τουλάχιστον 4 χαρακτήρες.
+The password must have at least 4 characters.	Ο κωδικός πρέπει να έχει τουλάχιστον 4 χαρακτήρες.
+The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password.	Ο κωδικός προστατεύει την οθόνη κλειδώματος και την απομακρυσμένη είσοδο (SSH). Αφήστε τον κενό για είσοδο χωρίς κωδικό.
+The password protects the lock screen, the console and remote sign-in (SSH).	Ο κωδικός προστατεύει την οθόνη κλειδώματος, την κονσόλα και την απομακρυσμένη είσοδο (SSH).
+The passwords do not match.	Οι κωδικοί δεν ταιριάζουν.
+The picture of this layout is not available.	Η εικόνα αυτής της διάταξης δεν είναι διαθέσιμη.
+The prepared update was cancelled and removed from disk.	Η προετοιμασμένη ενημέρωση ακυρώθηκε και αφαιρέθηκε από τον δίσκο.
+The previous settings return in {} s.	Οι προηγούμενες ρυθμίσεις επανέρχονται σε {} δ.
+The previous version will start after restart	Η προηγούμενη έκδοση θα ξεκινήσει μετά την επανεκκίνηση
+The printing service is not running in this system image.	Η υπηρεσία εκτύπωσης δεν εκτελείται σε αυτή την εικόνα συστήματος.
+The quick brown fox jumps over the lazy dog	Ταχίστη αλώπηξ βαφής ψημένη γη, δρασκελίζει υπέρ νωθρού κυνός
+The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	Οι επιλεγμένοι δίσκοι διαφέρουν σε μέγεθος ({} και {}): η συστοιχία RAID προσαρμόζεται στον μικρότερο δίσκο ({}).
+The speed of RAID 0 and the reliability of RAID 1.	Η ταχύτητα του RAID 0 και η αξιοπιστία του RAID 1.
+The Start menu is empty ({}).	Το μενού Έναρξης είναι κενό ({}).
+The system keeps running	Το σύστημα συνεχίζει να λειτουργεί
+The tools for this VPN type are not installed in this system image.	Τα εργαλεία για αυτόν τον τύπο VPN δεν είναι εγκατεστημένα σε αυτή την εικόνα συστήματος.
+The VNC port must be in the range 1024..65535 (usually 5900).	Η θύρα VNC πρέπει να είναι στο εύρος 1024..65535 (συνήθως 5900).
+The whole disk is erased and used for FavorOS.	Διαγράφεται όλος ο δίσκος και χρησιμοποιείται για το FavorOS.
+The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	Διαγράφεται όλος ο δίσκος. Έχετε πολλούς δίσκους; Επιλέξτε «Συστοιχία RAID» για να τους συνδυάσετε.
+The whole disk is used for FavorOS	Όλος ο δίσκος χρησιμοποιείται για το FavorOS
+The whole system updates at once and can roll back if something goes wrong.	Όλο το σύστημα ενημερώνεται μαζί και μπορεί να επανέλθει αν κάτι πάει στραβά.
+The {} container already exists	Το κοντέινερ {} υπάρχει ήδη
+The {} container is ready. Its programs will appear in the FavorOS menu.	Το κοντέινερ {} είναι έτοιμο. Τα προγράμματά του θα εμφανιστούν στο μενού FavorOS.
+Theme	Θέμα
+Theme, accent colour and wallpaper	Θέμα, χρώμα έμφασης και ταπετσαρία
+There are unsaved changes.	Υπάρχουν μη αποθηκευμένες αλλαγές.
+These are installed applications. Please remove them via the Store.	Αυτές είναι εγκατεστημένες εφαρμογές. Αφαιρέστε τες από το Κατάστημα.
+They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	Λειτουργούν στη συνεδρία FavorOS (favor-comp). Εκκινήστε κανονικά το FavorOS και ανοίξτε ξανά αυτή τη σελίδα.
+This cannot be undone.	Αυτή η ενέργεια δεν αναιρείται.
+This folder is empty	Αυτός ο φάκελος είναι κενός
+This is how text looks with your settings.	Έτσι φαίνεται το κείμενο με τις ρυθμίσεις σας.
+This is the installation USB drive — you cannot install onto it.	Αυτή είναι η μονάδα USB εγκατάστασης — δεν μπορείτε να εγκαταστήσετε σε αυτήν.
+This item will be permanently deleted and cannot be restored.	Αυτό το στοιχείο θα διαγραφεί οριστικά και δεν μπορεί να επαναφερθεί.
+This month	Αυτόν τον μήνα
+This name cannot be used	Αυτό το όνομα δεν μπορεί να χρησιμοποιηθεί
+this package has no windowed program: start it from the Terminal	αυτό το πακέτο δεν έχει γραφικό πρόγραμμα: εκκινήστε το από το Τερματικό
+This release only has an ISO image. For a seamless OTA update, attach favoros-rootfs.sqsh (script os-builder/publish-release.sh).	Αυτή η έκδοση έχει μόνο εικόνα ISO. Για απρόσκοπτη ενημέρωση OTA, επισυνάψτε το favoros-rootfs.sqsh (script os-builder/publish-release.sh).
+This week	Αυτή την εβδομάδα
+Thousands of Linux apps from Flathub: browsers, office, games, graphics.	Χιλιάδες εφαρμογές Linux από το Flathub: περιηγητές, γραφείο, παιχνίδια, γραφικά.
+Threads	Νήματα
+Three or more disks; survives one failed disk	Τρεις ή περισσότεροι δίσκοι· αντέχει βλάβη ενός δίσκου
+Throughput	Ρυθμαπόδοση
+Tick two or more disks — they become one drive C:. Everything on them will be erased.	Επιλέξτε δύο ή περισσότερους δίσκους — γίνονται μία μονάδα C:. Όλα τα δεδομένα τους θα διαγραφούν.
+Time	Ώρα
+Time left	Υπολειπόμενος χρόνος
+Time zone	Ζώνη ώρας
+to	έως
+Today	Σήμερα
+Too many attempts. Try again in {} s.	Πάρα πολλές προσπάθειες. Δοκιμάστε ξανά σε {} δ.
+Top bar	Επάνω γραμμή
+Top left	Επάνω αριστερά
+Top right	Επάνω δεξιά
+Touchpad	Επιφάνεια αφής
+Touchpad gestures	Χειρονομίες επιφάνειας αφής
+Transfer rate	Ρυθμός μεταφοράς
+Trash	Απορρίμματα
+Trash is empty	Τα απορρίμματα είναι άδεια
+Try again	Δοκιμή ξανά
+Try FavorOS without installing	Δοκιμή FavorOS χωρίς εγκατάσταση
+Try it	Δοκιμή
+Try it: click or double-click here, scroll over it	Δοκιμάστε το: κάντε κλικ ή διπλό κλικ εδώ, κυλίστε από πάνω
+Turn off only for servers without encryption.	Απενεργοποιήστε μόνο για διακομιστές χωρίς κρυπτογράφηση.
+Turn off screen	Σβήσιμο οθόνης
+Turn off to allow keys only	Απενεργοποιήστε για να επιτρέπονται μόνο κλειδιά
+Turn on and off at set times	Ενεργοποίηση και απενεργοποίηση σε ορισμένες ώρες
+Turn the screen off after inactivity	Σβήσιμο οθόνης μετά από αδράνεια
+Two-finger click	Κλικ με δύο δάχτυλα
+Type	Τύπος
+Type the name of a program, a command or a Windows program (.exe).	Πληκτρολογήστε όνομα προγράμματος, εντολή ή πρόγραμμα Windows (.exe).
+Type to search apps and files	Πληκτρολογήστε για αναζήτηση εφαρμογών και αρχείων
+Type with the mouse or a touch screen; also opens from the keyboard icon in the panel	Πληκτρολογήστε με ποντίκι ή οθόνη αφής· ανοίγει και από το εικονίδιο πληκτρολογίου στη γραμμή
+Type:	Τύπος:
+Typing	Πληκτρολόγηση
+Underline	Υπογράμμιση
+Undo	Αναίρεση
+Undone	Αναιρέθηκε
+Unexpected character '{}' at position {}	Μη αναμενόμενος χαρακτήρας '{}' στη θέση {}
+Unexpected end of JSON	Μη αναμενόμενο τέλος JSON
+Ungroup folder	Κατάργηση ομάδας φακέλου
+Universal access	Καθολική πρόσβαση
+Unknown date	Άγνωστη ημερομηνία
+unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	άγνωστη διανομή «{0}» (διαθέσιμες: ubuntu, debian, fedora, arch)
+Unknown program	Άγνωστο πρόγραμμα
+unknown source	άγνωστη πηγή
+unpacking failed	η αποσυμπίεση απέτυχε
+Unpin from dock	Ξεκαρφίτσωμα από το Dock
+Unsupported SSH key type: {}	Μη υποστηριζόμενος τύπος κλειδιού SSH: {}
+Untagged	Χωρίς ετικέτα
+Unterminated \\uXXXX escape	Ανολοκλήρωτη ακολουθία διαφυγής \\uXXXX
+Unterminated escape sequence	Ανολοκλήρωτη ακολουθία διαφυγής
+Unterminated JSON string	Ανολοκλήρωτη συμβολοσειρά JSON
+Until full	Μέχρι πλήρη φόρτιση
+Untitled	Χωρίς τίτλο
+Up time	Χρόνος λειτουργίας
+Up to 4 layouts can be active at once.	Μπορούν να είναι ενεργές έως 4 διατάξεις ταυτόχρονα.
+up to {0}× faster	έως {0}× ταχύτερα
+up to {}× faster	έως {}× ταχύτερα
+Update	Ενημέρωση
+Update all	Ενημέρωση όλων
+Updates	Ενημερώσεις
+Updates work on the installed system	Οι ενημερώσεις λειτουργούν στο εγκατεστημένο σύστημα
+Updating the package list…	Ενημέρωση λίστας πακέτων…
+Usage: service <service> start|stop|restart|reload|status | service --status-all	Χρήση: service <υπηρεσία> start|stop|restart|reload|status | service --status-all
+USB and network printers, print queue	Εκτυπωτές USB και δικτύου, ουρά εκτύπωσης
+USB drive ({0})	Μονάδα USB ({0})
+Use a fixed IP address instead of getting one automatically (DHCP)	Χρήση σταθερής διεύθυνσης IP αντί αυτόματης λήψης (DHCP)
+Use a proxy server	Χρήση διακομιστή μεσολάβησης
+use as boot partition (no formatting)	χρήση ως κατάτμηση εκκίνησης (χωρίς διαμόρφωση)
+Use as default	Χρήση ως προεπιλογή
+Use groups	Χρήση ομάδων
+Useful for Mac keyboards	Χρήσιμο για πληκτρολόγια Mac
+User	Χρήστης
+user \"{0}\" not found	ο χρήστης «{0}» δεν βρέθηκε
+user \"{0}\" not found in /etc/passwd	ο χρήστης «{0}» δεν βρέθηκε στο /etc/passwd
+user \"{0}\" not found in container {1}	ο χρήστης «{0}» δεν βρέθηκε στο κοντέινερ {1}
+User name	Όνομα χρήστη
+Users	Χρήστες
+Utilities	Βοηθήματα
+Utilization	Χρήση
+Version	Έκδοση
+Version {}	Έκδοση {}
+Version, hardware and what FavorOS is built on	Έκδοση, υλικό και υποδομή του FavorOS
+Video	Βίντεο
+Video memory	Μνήμη βίντεο
+Videos	Βίντεο
+VirtIO virtual disk ({0})	Εικονικός δίσκος VirtIO ({0})
+Visibility	Ορατότητα
+visible	ορατό
+VNC server (RFB 3.8) active on port {} ({1}{2}){3}	Ο διακομιστής VNC (RFB 3.8) είναι ενεργός στη θύρα {} ({1}{2}){3}
+VNC server (screen sharing)	Διακομιστής VNC (κοινή χρήση οθόνης)
+VNC server disabled{0}	Ο διακομιστής VNC απενεργοποιήθηκε{0}
+Volume	Ένταση
+VPN	VPN
+Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD	Σφάλμα αρχικοποίησης Vulkan (DXVK/VKD3D): ελέγξτε τον οδηγό GPU (/dev/dri) και το Vulkan ICD
+W	W
+Wallpaper	Ταπετσαρία
+Warmer colours in the evening are easier on the eyes and help you fall asleep	Πιο ζεστά χρώματα το βράδυ ξεκουράζουν τα μάτια και βοηθούν στον ύπνο
+Web browser	Περιηγητής ιστού
+Welcome to FavorOS	Καλώς ήρθατε στο FavorOS
+Welcome, {}!	Καλώς ήρθατε, {}!
+What do you want to do?	Τι θέλετε να κάνετε;
+Where to install	Πού να εγκατασταθεί
+Which app opens links, music, videos, photos and documents	Ποια εφαρμογή ανοίγει συνδέσμους, μουσική, βίντεο, φωτογραφίες και έγγραφα
+Wi-Fi	Wi-Fi
+Wi-Fi and VPN	Wi-Fi και VPN
+Wi-Fi connection	Σύνδεση Wi-Fi
+Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right.	Wi-Fi, Bluetooth, ήχος, φωτεινότητα και σκούρο θέμα — επάνω δεξιά.
+Will be deleted	Θα διαγραφεί
+Window	Παράθυρο
+Window to the left half	Παράθυρο στο αριστερό μισό
+Window to the right half	Παράθυρο στο δεξί μισό
+Windows	Windows
+Windows and workspaces overview	Επισκόπηση παραθύρων και χώρων εργασίας
+Windows programs	Προγράμματα Windows
+Windows: {}	Παράθυρα: {}
+Wired	Ενσύρματο
+Wired connection	Ενσύρματη σύνδεση
+WireGuard configuration	Ρύθμιση WireGuard
+WireGuard file	Αρχείο WireGuard
+Working folder	Φάκελος εργασίας
+Working set	Σύνολο εργασίας
+Workspace 1	Χώρος εργασίας 1
+Workspace 2	Χώρος εργασίας 2
+Workspace 3	Χώρος εργασίας 3
+Workspace 4	Χώρος εργασίας 4
+wpa_supplicant error: {}	Σφάλμα wpa_supplicant: {}
+Wrap	Αναδίπλωση
+Write	Εγγραφή
+Wrong password. Try again.	Λάθος κωδικός πρόσβασης. Δοκιμάστε ξανά.
+Yellow	Κίτρινο
+Yes	Ναι
+yes	ναι
+Yesterday	Χθες
+You can change them in Settings → Keyboard.	Μπορείτε να τα αλλάξετε στις Ρυθμίσεις → Πληκτρολόγιο.
+You can find it in the app menu.	Μπορείτε να το βρείτε στο μενού εφαρμογών.
+Your account, password and sign-in	Ο λογαριασμός, ο κωδικός και η είσοδός σας
+Your computer is protected	Ο υπολογιστής σας προστατεύεται
+Your desktop	Η επιφάνεια εργασίας σας
+Your name	Το όνομά σας
+Zombie	Ζόμπι
+{0} (Flathub, bwrap sandbox={1})	{0} (Flathub, απομόνωση bwrap={1})
+{0} B	{0} B
+{0}: a built-in FavorOS service, always enabled.\n	{0}: ενσωματωμένη υπηρεσία FavorOS, πάντα ενεργή.\n
+{0}: a built-in FavorOS service, managed by the system.	{0}: ενσωματωμένη υπηρεσία FavorOS, διαχειρίζεται από το σύστημα.
+{0}: a built-in FavorOS service, started by the system.	{0}: ενσωματωμένη υπηρεσία FavorOS, ξεκινά από το σύστημα.
+{0}: this unit type is not supported in FavorOS, skipping.	{0}: αυτός ο τύπος μονάδας δεν υποστηρίζεται στο FavorOS, παράλειψη.
+{0}: unknown package type (need .deb, .rpm or .pkg.tar.zst)	{0}: άγνωστος τύπος πακέτου (απαιτείται .deb, .rpm ή .pkg.tar.zst)
+{1} Details: {}	{1} Λεπτομέρειες: {}
+{1} error: {}	{1} σφάλμα: {}
+{1} Release page: {}	{1} Σελίδα έκδοσης: {}
+{1} {} failed: {2} {3}	{1} {} απέτυχε: {2} {3}
+{:.0} GB, {:.0} GB free	{:.0} GB, {:.0} GB ελεύθερα
+{:.0} KB	{:.0} KB
+{:.0} MB	{:.0} MB
+{:.1} GB	{:.1} GB
+{:.1} MB	{:.1} MB
+{:.2} TB	{:.2} TB
+{} exited: {1}	{} τερματίστηκε: {1}
+{} free	{} ελεύθερα
+{} h	{} ώ
+{} h {} min	{} ώ {} λ
+{} in queue	{} στην ουρά
+{} items	{} στοιχεία
+{} left	απομένουν {}
+{} min	{} λ
+{} pages	{} σελίδες
+{} remaining	απομένουν {}
+{} until full	{} μέχρι πλήρη φόρτιση
+{}% · charging	{}% · φόρτιση
+{}: timed out	{}: έληξε το χρονικό όριο
+“%1” did not close. End it forcibly? Unsaved data will be lost.	Το «%1» δεν έκλεισε. Αναγκαστικός τερματισμός; Τα μη αποθηκευμένα δεδομένα θα χαθούν.
+“{}” is installed	Το «{}» εγκαταστάθηκε
+↑↓ choose · Enter paste · Esc close	↑↓ επιλογή · Enter επικόλληση · Esc κλείσιμο
+↗ Link	↗ Σύνδεσμος
+Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.	Τα κλειστά προγράμματα ανοίγουν ξανά πιο γρήγορα, αλλά η χρησιμοποιούμενη μνήμη δεν μειώνεται. Όταν είναι ανενεργό, η κρυφή μνήμη καθαρίζεται λίγα δευτερόλεπτα μετά το κλείσιμο ενός προγράμματος.
+Keep file cache in memory	Διατήρηση κρυφής μνήμης αρχείων στη μνήμη
+Cannot set the clock	Αδυναμία ρύθμισης του ρολογιού
+dark from	σκούρο από
+FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses.	Το FavorOS είναι ελεύθερο λογισμικό υπό την άδεια GNU GPL έκδοση 3 ή νεότερη. Οι άδειες όλων των στοιχείων του βρίσκονται στο /usr/share/licenses.
+Licences	Άδειες χρήσης
+Light by day, dark after sunset	Φωτεινό την ημέρα, σκούρο μετά τη δύση του ηλίου
+light from	φωτεινό από
+No connection to the time servers	Δεν υπάρχει σύνδεση με τους διακομιστές ώρας
+Off: the date and time are set below	Ανενεργό: η ημερομηνία και η ώρα ορίζονται παρακάτω
+Synchronized at	Συγχρονίστηκε στις
+This date does not exist	Αυτή η ημερομηνία δεν υπάρχει
+Waiting for the network	Αναμονή για δίκτυο

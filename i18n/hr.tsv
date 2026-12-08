@@ -1,0 +1,1587 @@
+# English source	translation
+       Restart the computer: favor-init will apply it atomically with a .prev backup.	       Ponovno pokrenite računalo: favor-init će ga primijeniti atomično sa sigurnosnom kopijom .prev.
+  [OK] Case-insensitive NT Registry: {0}	  [OK] NT registar neosjetljiv na veličinu slova: {0}
+  [OK] FavorOS {1} update prepared ({}).	  [OK] Ažuriranje za FavorOS {1} je pripremljeno ({}).
+  [{}] Drive C:\\         : {} (casefold={})	  [{}] Pogon C:\\         : {} (casefold={})
+  [{}] Flatpak store     : {}	  [{}] Trgovina Flatpak  : {}
+  [{}] Kernel /dev/ntsync: {}	  [{}] Jezgra /dev/ntsync: {}
+  [{}] KVM virtualization: {}	  [{}] KVM virtualizacija: {}
+  [{}] Module /dev/favor_nt: {}	  [{}] Modul /dev/favor_nt: {}
+  [{}] Module binfmt_pe  : {}	  [{}] Modul binfmt_pe   : {}
+  [{}] Wayland session   : {}	  [{}] Sesija Wayland    : {}
+  [{}] Win32 engine      : {}	  [{}] Win32 mehanizam   : {}
+  Architecture   : {}	  Arhitektura    : {}
+  Command        : {}	  Naredba        : {}
+  Current version: {0}	  Trenutna verzija: {0}
+  Database rules : {}	  Pravila baze   : {}
+  Downloading    : {0}	  Preuzimanje    : {0}
+  Drive C:\\   : {}	  Pogon C:\\   : {}
+  Drive Z:\\   : {}	  Pogon Z:\\   : {}
+  Environment    :	  Okruženje      :
+  Graphics       : {}	  Grafika        : {}
+  Hint           : run `favor update --apply` or open \"Settings -> OS Update\".	  Savjet         : pokrenite `favor update --apply` ili otvorite „Postavke -> Ažuriranje OS-a“.
+  Icon saved: {} ({} bytes)	  Ikona spremljena: {} ({} bajtova)
+  Icons in .rsrc : {}	  Ikone u .rsrc  : {}
+  Imports ({})    : {}	  Uvozi ({})      : {}
+  Installer      : {}	  Instalater     : {}
+  Latest release : {0} ({1})	  Najnovije izd. : {0} ({1})
+  Linux path     : {}	  Linux putanja  : {}
+  Manifest DPI   : {}	  Manifest DPI   : {}
+  Manifest UAC   : {}	  Manifest UAC   : {}
+  OS root     : {}	  Korijen OS-a: {}
+  OTA image      : not attached (expected favoros-rootfs.sqsh in the release).	  OTA slika      : nije priložena (očekuje se favoros-rootfs.sqsh u izdanju).
+  OTA image      : {0}	  OTA slika      : {0}
+  Page           : https://github.com/{0}/releases	  Stranica       : https://github.com/{0}/releases
+  Repository     : https://github.com/{0}	  Repozitorij    : https://github.com/{0}
+  Runtimes       : {}	  Izvršna okruž. : {}
+  Sections ({})   : {}	  Sekcije ({})    : {}
+  Shader cache: {}	  Predmemorija shadera: {}
+  Status         : FavorOS {0} is up to date.	  Status         : FavorOS {0} je ažuran.
+  Status         : the repository has no published releases yet.	  Status         : repozitorij još nema objavljenih izdanja.
+  Status         : update available {0} -> {1}!	  Status         : dostupno je ažuriranje {0} -> {1}!
+  Subsystem      : {}	  Podsustav      : {}
+  Target type    : {}	  Vrsta cilja    : {}
+  Type           : {}	  Vrsta          : {}
+  Wayland driver : {}	  Wayland upr. pr.: {}
+  Win32 engine   : {}	  Win32 mehanizam: {}
+  Windows path   : {}	  Windows putanja: {}
+  Windows version: {}	  Windows verzija: {}
+ • firewall: {0}	 • vatrozid: {0}
+ • port {}/TCP opened in the firewall	 • priključak {}/TCP otvoren u vatrozidu
+ • RDP firewall rule disabled	 • RDP pravilo u vatrozidu onemogućeno
+ • SSH firewall rule disabled	 • SSH pravilo u vatrozidu onemogućeno
+ • VNC firewall rule disabled	 • VNC pravilo u vatrozidu onemogućeno
+% Utilization	% iskorištenosti
+(built-in FavorOS service)	(ugrađena usluga sustava FavorOS)
+(outside C:\\)	(izvan C:\\)
++ Copy	+ Kopiraj
++ Drive C:	+ Pogon C:
++ EFI	+ EFI
+, view only	, samo prikaz
+.deb package (Debian / Ubuntu)	Paket .deb (Debian / Ubuntu)
+.rpm package (Fedora / Red Hat)	Paket .rpm (Fedora / Red Hat)
+/s	/s
+1 hour	1 sat
+1 min	1 min
+10 min	10 min
+15 min	15 min
+2 hours	2 sata
+2 min	2 min
+20 min	20 min
+24-hour clock	24-satni sat
+3 and 4	3 i 4
+30 days	30 dana
+30 min	30 min
+45 min	45 min
+5 min	5 min
+60 seconds	60 sekundi
+7 days	7 dana
+<not installed>	<nije instalirano>
+=== PE analysis: {} ===	=== PE analiza: {} ===
+[Preview] Checking {} selected disks and clearing old metadata...	[Pregled] Provjera {} odabranih diskova i brisanje starih metapodataka...
+[Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Pregled] Postavljanje sustava FavorOS 0.5 i profila C:\\Users\\{} (lozinka: {}, automatska prijava: {})
+[Preview] mdadm {}	[Pregled] mdadm {}
+[Preview] Mirroring the UEFI bootloader to {} ESP partition(s)...	[Pregled] Zrcaljenje UEFI pokretačkog programa na {} ESP particija...
+[Preview] mkfs.ext4 -L FavorOS_C -O casefold {}	[Pregled] mkfs.ext4 -L FavorOS_C -O casefold {}
+[Preview] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}	[Pregled] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}
+\n=== FavorOS auto profile (no manual setup) ===	\n=== Automatski profil sustava FavorOS (bez ručnog postavljanja) ===
+\nPress Enter to close the window…	\nPritisnite Enter za zatvaranje prozora…
+A fast system that runs Windows and Linux programs side by side. A short tour — one minute.	Brz sustav u kojem programi za Windows i Linux rade jedni uz druge. Kratak obilazak — jedna minuta.
+A program is still running in this terminal. Closing will terminate it.	Program se još uvijek izvodi u ovom terminalu. Zatvaranjem ćete ga prekinuti.
+About	O sustavu
+About you	O vama
+Above normal	Iznad normale
+Accent colour	Boja isticanja
+Access to display, keyboard and mouse	Pristup zaslonu, tipkovnici i mišu
+Accessibility	Pristupačnost
+active	aktivna
+active (kernel NT Registry + Named Pipes)	aktivan (jezgreni NT registar + Named Pipes)
+Active time	Aktivno vrijeme
+active via binfmt_misc	aktivan putem binfmt_misc
+Adapter	Prilagodnik
+Add	Dodaj
+Add a layout	Dodaj raspored
+Add a printer	Dodaj pisač
+Add by address	Dodaj prema adresi
+Add layout…	Dodaj raspored…
+Add printer	Dodaj pisač
+Add printer…	Dodaj pisač…
+Add rule	Dodaj pravilo
+Add text	Dodaj tekst
+Add to desktop	Dodaj na radnu površinu
+Add to favorites	Dodaj u omiljene
+Add VPN	Dodaj VPN
+Added to the menu: {}	Dodano u izbornik: {}
+Address	Adresa
+Address of this computer: {}	Adresa ovog računala: {}
+administrator	administrator
+Administrator	Administrator
+After name	Nakon naziva
+Airplane mode	Zrakoplovni način
+Alert sounds	Zvukovi upozorenja
+Algorithm	Algoritam
+Align to grid	Poravnaj po mreži
+All	Sve
+all	sve
+All apps	Sve aplikacije
+All apps are up to date	Sve aplikacije su ažurne
+All data on the selected disks or partitions marked for erasing will be lost.	Svi podaci na odabranim diskovima ili particijama označenim za brisanje bit će izgubljeni.
+All incoming connections are allowed.	Sve dolazne veze su dopuštene.
+All incoming connections are allowed. Turn protection on to block them.	Sve dolazne veze su dopuštene. Uključite zaštitu kako biste ih blokirali.
+Allow	Dopusti
+Allow password sign-in	Dopusti prijavu lozinkom
+Allowed	Dopušteno
+Always	Uvijek
+An item with this name already exists	Stavka s tim nazivom već postoji
+Animate wallpaper	Animiraj pozadinu
+Animation frame rate	Brzina sličica animacije
+Animations	Animacije
+Answer ping	Odgovaraj na ping
+any or 192.168.1.0/24	any ili 192.168.1.0/24
+Any time	Bilo kada
+App notifications	Obavijesti aplikacija
+App Store	Trgovina aplikacija
+Appearance	Izgled
+Applications	Aplikacije
+Apply	Primijeni
+Apply to all	Primijeni na sve
+Applying…	Primjenjivanje…
+Apps	Aplikacije
+Apps appear here after they send their first notification.	Aplikacije će se pojaviti ovdje nakon što pošalju svoju prvu obavijest.
+Apps from Flathub run in a sandbox and are updated separately from FavorOS.	Aplikacije s Flathuba izvode se u izoliranom okruženju i ažuriraju se odvojeno od sustava FavorOS.
+Arch Linux package	Paket za Arch Linux
+Archive	Arhiva
+Archives	Arhive
+Array type	Vrsta polja
+Assembling array {} ({}) on {}...	Sastavljanje polja {} ({}) na {}...
+Audio	Zvuk
+Audio and video server	Poslužitelj zvuka i videa
+Audio device manager	Upravitelj zvučnih uređaja
+Aurora	Aurora
+Auto	Automatski
+Auto-hide	Automatsko skrivanje
+Automatic DNS	Automatski DNS
+Automatic firewall sync is off	Automatska sinkronizacija vatrozida je isključena
+Automatic suspend (on battery)	Automatsko spavanje (na bateriji)
+Automatic suspend (plugged in)	Automatsko spavanje (na napajanju)
+Available	Dostupno
+available (/dev/dri)	dostupno (/dev/dri)
+available (/dev/kvm)	dostupno (/dev/kvm)
+Available networks	Dostupne mreže
+Average frame time	Prosječno vrijeme sličice
+B	B
+Back	Natrag
+Background opacity	Neprozirnost pozadine
+Background processes	Pozadinski procesi
+Backup of the previous version (favor-rootfs.sqsh.prev) not found.	Sigurnosna kopija prethodne verzije (favor-rootfs.sqsh.prev) nije pronađena.
+Balance	Ravnoteža
+Balanced	Uravnoteženo
+Banners on screen	Natpisi na zaslonu
+Banners, «Do not disturb» and notifications from apps	Natpisi, „Ne ometaj“ i obavijesti aplikacija
+Base name	Osnovni naziv
+Base speed	Osnovna brzina
+Basic	Osnovni
+Batch rename	Skupno preimenovanje
+Batch rename…	Skupno preimenovanje…
+Battery	Baterija
+Battery health	Stanje baterije
+Battery, power mode and automatic suspend	Baterija, način napajanja i automatsko spavanje
+Beam	Crta
+Before name	Prije naziva
+Below normal	Ispod normale
+Bitrate	Brzina prijenosa
+Black and white	Crno-bijelo
+Blinking cursor	Treperenje pokazivača
+Block	Blokiraj
+Block outgoing by default	Zadano blokiraj odlazne veze
+Bloom	Cvjetanje
+Blue	Plava
+Bluetooth	Bluetooth
+Bluetooth pairing	Uparivanje Bluetooth uređaja
+Blur behind panels	Zamućenje iza ploča
+Boot (EFI)	Pokretanje (EFI)
+Bottom	Dolje
+Bottom left	Dolje lijevo
+Bottom right	Dolje desno
+Bottom-right corner	Donji desni kut
+Brightness	Svjetlina
+Brightness is controlled by the monitor.	Svjetlinom upravlja monitor.
+Buffers	Međuspremnici
+By date	Prema datumu
+By tags	Prema oznakama
+By type	Prema vrsti
+Bypass for	Zaobiđi za
+cache	predmemorija
+Cached	Predmemorirano
+Calculating…	Izračunavanje…
+Calculator	Kalkulator
+Cancel	Odustani
+Cancel jobs	Otkaži zadatke
+Cancel the update	Otkaži ažuriranje
+Cannot add the printer	Nije moguće dodati pisač
+Cannot divide by zero	Nije moguće dijeliti s nulom
+Cannot end a system process or the FavorOS shell itself.	Nije moguće završiti sistemski proces niti samu ljusku FavorOS.
+Cannot open the picture	Nije moguće otvoriti sliku
+Cannot play this file	Nije moguće reproducirati ovu datoteku
+cannot reach images.linuxcontainers.org: check your internet connection	nije moguće dosegnuti images.linuxcontainers.org: provjerite internetsku vezu
+Cannot start the player	Nije moguće pokrenuti reproduktor
+Capacity	Kapacitet
+Caps Lock key	Tipka Caps Lock
+Case sensitive	Razlikuj velika i mala slova
+Center	Sredina
+Change password	Promijeni lozinku
+Change picture	Promijeni sliku
+Change wallpaper	Promijeni pozadinu
+Change…	Promijeni…
+Characters: {}	Znakovi: {}
+Charge	Napunjenost
+Charge cycles	Ciklusi punjenja
+Charging	Puni se
+Check for updates	Provjeri ažuriranja
+Check now	Provjeri sada
+Check that the printer is switched on, or enter its address below.	Provjerite je li pisač uključen ili unesite njegovu adresu ispod.
+Check the address: it should look like 192.168.1.50/24.	Provjerite adresu: trebala bi izgledati kao 192.168.1.50/24.
+Check the clock against internet time servers	Provjeri sat pomoću internetskih poslužitelja vremena
+Checking for updates…	Provjera ažuriranja…
+Checking…	Provjera…
+Choose a balance between performance and battery life	Odaberite ravnotežu između performansi i trajanja baterije
+Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	Odaberite particiju za pogon C: i particiju za pokretanje (EFI). Slobodan prostor može se upotrijebiti za nove.
+Choose a picture for the lock screen and the sign-in screen	Odaberite sliku za zaključani zaslon i zaslon za prijavu
+Choose the language of the system. You can change it later in Settings.	Odaberite jezik sustava. Možete ga promijeniti kasnije u Postavkama.
+Choose…	Odaberi…
+City, country or UTC offset	Grad, država ili pomak od UTC-a
+Clear	Očisti
+Clear all	Očisti sve
+Clearing old RAID metadata and preparing disks...	Brisanje starih RAID metapodataka i priprema diskova...
+Click a display to configure its settings.	Kliknite zaslon kako biste konfigurirali njegove postavke.
+Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	Kliknite prečac i pritisnite nove tipke. Esc odustaje, Backspace isključuje prečac.
+Click the clock at the top of the screen.	Kliknite sat pri vrhu zaslona.
+Click to insert · Esc close	Kliknite za umetanje · Esc zatvara
+Click to sign in	Kliknite za prijavu
+Click to unlock	Kliknite za otključavanje
+Clipboard	Međuspremnik
+Clipboard and emoji	Međuspremnik i emojiji
+Clipboard history	Povijest međuspremnika
+Close	Zatvori
+Close all windows	Zatvori sve prozore
+Close tab	Zatvori karticu
+Close terminal?	Zatvoriti terminal?
+Close the window	Zatvori prozor
+Close window	Zatvori prozor
+Colour	Boja
+Colour warmth	Toplina boje
+Combines the disks into one fast drive C:.	Spaja diskove u jedan brzi pogon C:.
+Command line	Naredbeni redak
+Compatibility for X11 programs	Kompatibilnost za X11 programe
+Completed	Dovršeno
+Compose key	Tipka Compose
+Compositor and desktop shell	Kompozitor i ljuska radne površine
+Compositor frames	Sličice kompozitora
+Compress	Sažmi
+Compressed memory (zram)	Sažeta memorija (zram)
+Compressing…	Sažimanje…
+Compression ratio	Omjer sažimanja
+Computer name	Naziv računala
+Confirm	Potvrdi
+Confirm that this code matches the one shown on {}:	Potvrdite da ovaj kôd odgovara onome prikazanom na {}:
+Connect	Poveži se
+Connect a printer with USB or add one from your network.	Povežite pisač putem USB-a ili dodajte pisač s mreže.
+Connect to this computer over the network	Povezivanje s ovim računalom putem mreže
+Connected	Povezano
+Connected to Wi-Fi “{0}”	Povezano na Wi-Fi „{0}“
+Connected to Wi-Fi “{0}” ({1}: {2})	Povezano na Wi-Fi „{0}“ ({1}: {2})
+Connected with USB	Povezano putem USB-a
+Connected · battery {}%	Povezano · baterija {}%
+Connected · {}	Povezano · {}
+Connecting…	Povezivanje…
+Container {0} removed	Spremnik {0} je uklonjen
+Content moves in the direction of your fingers	Sadržaj se pomiče u smjeru vaših prstiju
+Contents	Sadržaj
+Control centre	Upravljački centar
+Controlled via ACPI platform profile	Upravlja se putem profila platforme ACPI
+Controlled via CPU energy performance preference (EPP)	Upravlja se putem postavke energetske učinkovitosti CPU-a (EPP)
+Controlled via power-profiles-daemon	Upravlja se putem power-profiles-daemon
+Copies	Kopije
+Copy	Kopiraj
+Copy path	Kopiraj putanju
+Copy text or a picture — it will show up here so you can paste it again later.	Kopirajte tekst ili sliku — pojavit će se ovdje kako biste ih kasnije ponovno zalijepili.
+Copying the FavorOS system image (SquashFS) to the target volume...	Kopiranje sistemske slike sustava FavorOS (SquashFS) na odredišni volumen...
+Copying the system image…	Kopiranje sistemske slike…
+Copying the system…	Kopiranje sustava…
+Copying…	Kopiranje…
+Cores	Jezgre
+Corrupted base64 data in the SSH key	Oštećeni base64 podaci u SSH ključu
+Could not apply the rules: {}	Nije moguće primijeniti pravila: {}
+Could not authenticate to “{0}” (check the Wi-Fi password)	Autentifikacija na „{0}“ nije uspjela (provjerite Wi-Fi lozinku)
+Could not check for updates	Nije moguće provjeriti ažuriranja
+Could not connect to api.github.com. Check your internet access.	Nije moguće povezati se s api.github.com. Provjerite internetsku vezu.
+Could not create folder {}: {1}	Nije moguće stvoriti mapu {}: {1}
+Could not create {}: {1}	Nije moguće stvoriti {}: {1}
+could not download the components: check your internet connection	nije moguće preuzeti komponente: provjerite internetsku vezu
+Could not download the files. Check your internet connection and try again.	Nije moguće preuzeti datoteke. Provjerite internetsku vezu i pokušajte ponovno.
+Could not download the Flathub catalogue. Check the internet connection.	Nije moguće preuzeti katalog Flathub. Provjerite internetsku vezu.
+Could not end PID {1}: {}	Nije moguće završiti PID {1}: {}
+Could not initialize C:\\: {0}	Nije moguće inicijalizirati C:\\: {0}
+Could not install “{}”	Nije moguće instalirati „{}“
+Could not open {} for SHA-256: {1}	Nije moguće otvoriti {} za SHA-256: {1}
+Could not parse number '{0}'	Nije moguće raščlaniti broj '{0}'
+Could not prepare the update file: {0}	Nije moguće pripremiti datoteku ažuriranja: {0}
+Could not save the password: {}	Nije moguće spremiti lozinku: {}
+Could not save {}: {1}	Nije moguće spremiti {}: {1}
+could not set up yay	nije moguće postaviti yay
+Could not start curl to check GitHub Releases: {0}	Nije moguće pokrenuti curl za provjeru GitHub Releases: {0}
+Could not start dropbear: {0}	Nije moguće pokrenuti dropbear: {0}
+Could not start nmcli: {0}	Nije moguće pokrenuti nmcli: {0}
+Could not start the curl download: {0}	Nije moguće pokrenuti preuzimanje pomoću curl: {0}
+Could not start wpa_supplicant: {0}	Nije moguće pokrenuti wpa_supplicant: {0}
+Could not start xrdp: {0}	Nije moguće pokrenuti xrdp: {0}
+Could not start {}: {1}	Nije moguće pokrenuti {}: {1}
+Could not write the rollback flag: {0}	Nije moguće zapisati oznaku vraćanja: {0}
+Could not write {0}: {1}	Nije moguće zapisati {0}: {1}
+Could not write {}: {1}	Nije moguće zapisati {}: {1}
+CPU	CPU
+CPU time	Vrijeme CPU-a
+Create	Stvori
+Create folder	Stvori mapu
+Create: {} — {}	Stvori: {} — {}
+Created	Stvoreno
+Creating copy…	Stvaranje kopije…
+Creating drive C:…	Stvaranje pogona C:…
+Creating GPT partition table on {} ({})...	Stvaranje GPT tablice particija na {} ({})...
+Creating partition: {} ({})	Stvaranje particije: {} ({})
+Current password	Trenutna lozinka
+Cursor shape	Oblik pokazivača
+Cut	Izreži
+d	d
+Dark	Tamna
+Dark style	Tamni stil
+Data is stored on every disk. Losing one is not a problem.	Podaci se pohranjuju na svakom disku. Gubitak jednog nije problem.
+Data will be lost	Podaci će biti izgubljeni
+Date	Datum
+Date and time	Datum i vrijeme
+Date modified	Datum izmjene
+Date, time and language	Datum, vrijeme i jezik
+Default	Zadano
+Default apps	Zadane aplikacije
+Degraded — a disk failed	Degradirano — jedan disk je otkazao
+Delete	Obriši
+Delete everything in the trash forever?	Trajno obrisati sve iz smeća?
+Delete forever	Obriši trajno
+Delete partition {} ({}, {})	Obriši particiju {} ({}, {})
+Delete permanently	Obriši trajno
+Delete permanently?	Obrisati trajno?
+Delete the selected items forever?	Trajno obrisati odabrane stavke?
+Deleted	Obrisano
+Deleting partitions {} on {1}	Brisanje particija {} na {1}
+Description	Opis
+Design capacity	Nazivni kapacitet
+Desktop	Radna površina
+Desktop and dock	Radna površina i Dock
+Desktop portal: file dialogs, screenshots, settings for apps	Portal radne površine: dijalozi datoteka, snimke zaslona, postavke za aplikacije
+Desktop settings	Postavke radne površine
+Desktop, dock, top bar and workspaces	Radna površina, Dock, gornja traka i radni prostori
+Details	Pojedinosti
+Developer tools	Alati za razvoj
+Device	Uređaj
+Device detection	Otkrivanje uređaja
+Device {} can now be safely removed.	Uređaj {} sada se može sigurno ukloniti.
+Devices did not appear: {}	Uređaji se nisu pojavili: {}
+Dimensions	Dimenzije
+Disable while typing	Onemogući tijekom tipkanja
+Disabled	Onemogućeno
+Discard	Odbaci
+Disconnect	Prekini vezu
+Disconnected	Veza prekinuta
+Disconnecting…	Prekidanje veze…
+Disk	Disk
+Disk read / written	Pročitano / zapisano na disk
+Disk too small: at least 2 GB is required on each disk.	Disk je premalen: potrebno je najmanje 2 GB na svakom disku.
+Disk {}	Disk {}
+Disks	Diskovi
+Disks and USB drives	Diskovi i USB pogoni
+Disks work together, no protection from a disk failure	Diskovi rade zajedno, bez zaštite od kvara diska
+Display	Zaslon
+Display arrangement	Raspored zaslona
+Display charge percentage next to the battery icon in the top bar	Prikaži postotak napunjenosti pokraj ikone baterije u gornjoj traci
+Display settings are not available	Postavke zaslona nisu dostupne
+DNS	DNS
+DNS servers must be IP addresses, e.g. 1.1.1.1.	DNS poslužitelji moraju biti IP adrese, npr. 1.1.1.1.
+Do not disturb	Ne ometaj
+Dock	Dock
+Document	Dokument
+Documents	Dokumenti
+Done	Gotovo
+Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	Gotovo! (Način pregleda: stvarni diskovi računala nisu promijenjeni. U Live FavorOS: {})
+Done.	Gotovo.
+Double click!	Dvostruki klik!
+Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	Dvaput kliknite .exe datoteku da biste je pokrenuli. Igre i programi čuvaju se na pogonu C:, kao u sustavu Windows.
+Download and install	Preuzmi i instaliraj
+Download error {}: {}	Pogreška preuzimanja {}: {}
+Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	Preuzeta datoteka {} nije valjana SquashFS slika (oštećena je ili je HTML odgovor).
+Downloading FavorOS {}…	Preuzimanje sustava FavorOS {}…
+Downloading the Flathub catalogue…	Preuzimanje kataloga Flathub…
+Downloading {} components…	Preuzimanje komponenti {}…
+Downloads	Preuzimanja
+Drag a window to a screen edge to fill half of it, to the top — to maximise.	Povucite prozor do ruba zaslona da zauzme polovicu ili do vrha da ga maksimizirate.
+Drive C:	Pogon C:
+Drive C: needs at least 4 GB.	Pogonu C: potrebno je najmanje 4 GB.
+drive C: {}	pogon C: {}
+Driver	Upravljački program
+Drives	Pogoni
+Drop here to bookmark	Ispustite ovdje za oznaku
+Drop on another app to make a folder	Ispustite na drugu aplikaciju za stvaranje mape
+dropbear exited with an error (code {}). Check /run/favor-ssh.log	dropbear je završio s pogreškom (kôd {}). Provjerite /run/favor-ssh.log
+Dunes	Dine
+Duplicate	Dupliciraj
+Duration	Trajanje
+DVD/ISO drive	DVD/ISO pogon
+e.g. Office	npr. Ured
+Each desktop keeps its own windows. Super+1…4 switches between them.	Svaka radna površina čuva vlastite prozore. Super+1…4 prebacuje između njih.
+Earlier this year	Ranije ove godine
+Eco (30 fps)	Štedljivo (30 fps)
+Edit	Uredi
+Effects	Efekti
+Emoji	Emojiji
+Empty	Prazno
+empty command	prazna naredba
+Empty document	Prazan dokument
+Empty trash	Isprazni smeće
+Empty Trash	Isprazni smeće
+en {}	hr {}
+Enable intermediate 125%, 150% and 175% scale steps	Omogući međukorake skaliranja 125%, 150% i 175%
+Enabled	Omogućeno
+ENABLED (Linux kernel)	OMOGUĆENO (jezgra Linuxa)
+End	Završi
+End process tree	Završi stablo procesa
+End task	Završi zadatak
+End “%1” and all its child processes? Unsaved data will be lost.	Završiti „%1“ i sve njegove podređene procese? Nespremljeni podaci bit će izgubljeni.
+Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	Povećava zaslon oko pokazivača · Super+Alt+8, zumiranje pomoću Super+Alt+= i Super+Alt+−
+Enter a name for the rule.	Unesite naziv pravila.
+Enter Password	Unesite lozinku
+Enter the network name (SSID)	Unesite naziv mreže (SSID)
+Enter the PIN or passkey for {}:	Unesite PIN ili ključ za {}:
+Enter this code on {}:	Unesite ovaj kôd na {}:
+Enter your name.	Unesite svoje ime.
+EnvironmentFile {} not found	EnvironmentFile {} nije pronađena
+Erase disk	Obriši disk
+Error creating {}: {1}	Pogreška pri stvaranju {}: {1}
+Error downloading the OTA image.	Pogreška pri preuzimanju OTA slike.
+Error reading volumes: {0}	Pogreška pri čitanju volumena: {0}
+Error reading {} for SHA-256: {1}	Pogreška pri čitanju {} za SHA-256: {1}
+Error saving the key: {0}	Pogreška pri spremanju ključa: {0}
+Error saving the keys: {0}	Pogreška pri spremanju ključeva: {0}
+Error saving the pending image: {0}	Pogreška pri spremanju slike na čekanju: {0}
+Error starting curl: {0}	Pogreška pri pokretanju curl: {0}
+Error starting engine {}: {1}	Pogreška pri pokretanju mehanizma {}: {1}
+Error writing {}: {1}	Pogreška pri pisanju {}: {1}
+Ethernet	Ethernet
+Every disk holds a full copy; survives a failed disk	Svaki disk sadrži potpunu kopiju; podnosi kvar diska
+Existing file	Postojeća datoteka
+exit code {}	izlazni kôd {}
+Expected ',' or ']' at position {}	Očekivano ',' ili ']' na poziciji {}
+Expected ',' or '}}' at position {}	Očekivano ',' ili '}}' na poziciji {}
+Expected ':' after key \"{0}\"	Očekivano ':' nakon ključa \"{0}\"
+Expected a JSON literal at position {}	Očekivan JSON literal na poziciji {}
+Expected a JSON string at position {}	Očekivan JSON niz na poziciji {}
+Explore	Istraži
+Extra Ctrl	Dodatni Ctrl
+Extract here	Raspakiraj ovdje
+Extracting…	Raspakiravanje…
+Failed to run rfkill	Pokretanje rfkill nije uspjelo
+Failed to start {0}: {1}	Pokretanje {0} nije uspjelo: {1}
+Fast finger movements move the pointer further	Brzi pokreti prsta pomiču pokazivač dalje
+Faster than one disk and survives the failure of any one of them.	Brže od jednog diska i podnosi kvar bilo kojeg od njih.
+favor-box as-user -- program [arguments]	favor-box as-user -- program [argumenti]
+favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <package>	favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <paket>
+favor-box install <file.deb|.rpm|.pkg.tar.zst>	favor-box install <datoteka.deb|.rpm|.pkg.tar.zst>
+favor-box launch <box> <package>	favor-box launch <box> <paket>
+favor-box: unknown command \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>	favor-box: nepoznata naredba \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <datoteka> | sync | rm <box>
+favor-svc — FavorOS service manager\n\n  favor-svc daemon\n  favor-svc <systemctl command> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]	favor-svc — upravitelj usluga sustava FavorOS\n\n  favor-svc daemon\n  favor-svc <systemctl naredba> [usluga…]\n  service <usluga> start|stop|restart|status\n  journalctl -u <usluga> [-f] [-n N]
+Favorites	Omiljeno
+FavorOS (mirror {})	FavorOS (zrcalo {})
+FavorOS apps ({}):	Aplikacije sustava FavorOS ({}):
+FavorOS connects to these networks automatically. The last one you chose is preferred.	FavorOS se automatski povezuje s ovim mrežama. Prednost ima posljednja koju ste odabrali.
+FavorOS diagnostics:	Dijagnostika sustava FavorOS:
+FavorOS drives found:	Pronađeni pogoni sustava FavorOS:
+FavorOS installation	Instalacija sustava FavorOS
+FavorOS installation complete! Volume: {} ({}) • casefold={}	Instalacija sustava FavorOS dovršena! Volumen: {} ({}) • casefold={}
+FavorOS is built with Smithay and Slint (slint.dev).	FavorOS je izgrađen pomoću Smithaya i Slinta (slint.dev).
+FavorOS is installed	FavorOS je instaliran
+FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.	FavorOS se izvodi s USB pogona: aplikacije se čuvaju u memoriji i velike neće stati. Instalirajte FavorOS kako biste u potpunosti koristili trgovinu.
+FavorOS is up to date	FavorOS je ažuran
+FavorOS Media	FavorOS Mediji
+FavorOS sysroot initialized:	Inicijaliziran sysroot sustava FavorOS:
+FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.	Ažuriranje sustava FavorOS {} ({:.1} MB, {2}) spremno je za instalaciju. Ponovno pokrenite računalo kako biste ga primijenili.
+FavorOS updates as a whole: the system image is replaced on restart, your files stay.	FavorOS se ažurira u cijelosti: slika sustava zamjenjuje se pri ponovnom pokretanju, a vaše datoteke ostaju.
+FavorOS Windows Runner	FavorOS pokretač za Windows
+FavorOS {} is available	Dostupan je FavorOS {}
+File	Datoteka
+File already exists	Datoteka već postoji
+File operations	Radnje s datotekama
+Files	Datoteke
+Files found	Pronađene datoteke
+Filesystem	Datotečni sustav
+Find	Traži
+Find in document	Traži u dokumentu
+Find in history…	Traži u povijesti…
+Finding out where you are…	Utvrđivanje vaše lokacije…
+Fingers for gestures	Prsti za geste
+Finishing the setup…	Dovršavanje postavljanja…
+Firewall	Vatrozid
+Firewall turned off.	Vatrozid je isključen.
+Flatpak is not installed in this system.	Flatpak nije instaliran na ovom sustavu.
+Folder	Mapa
+Folder not found	Mapa nije pronađena
+Folders	Mape
+Folders first	Prvo mape
+Folds	Nabori
+Font	Font
+Font size	Veličina fonta
+For apps started after the change	Za aplikacije pokrenute nakon promjene
+For example, Alex	Na primjer, Ivan
+For example, Game server	Na primjer, Poslužitelj za igre
+For left-handed use, choose the right button	Za ljevoruke odaberite desnu tipku
+Forget	Zaboravi
+Format	Format
+format as boot partition	formatiraj kao particiju za pokretanje
+format as drive C:	formatiraj kao pogon C:
+Formatting boot partition {0}	Formatiranje particije za pokretanje {0}
+Formatting the UEFI system partition (FAT32) on {0}...	Formatiranje UEFI sistemske particije (FAT32) na {0}...
+Formatting {0} as ext4 (casefold for C:\\)...	Formatiranje {0} kao ext4 (casefold za C:\\)...
+Four or more disks; fast and survives a failed disk	Četiri ili više diskova; brzo i podnosi kvar diska
+fps	fps
+Fractional scaling	Razlomljeno skaliranje
+Free	Slobodno
+Free space	Slobodan prostor
+Free space: {}	Slobodan prostor: {}
+Frequency driver	Upravljački program frekvencije
+From	Od
+From the location of your network	Prema lokaciji vaše mreže
+from {}	od {}
+Frosted glass under the top bar, dock and menus	Mutno staklo ispod gornje trake, Docka i izbornika
+Full charge capacity	Kapacitet pri punoj napunjenosti
+Fully charged	Potpuno napunjeno
+Games	Igre
+Gateway	Mrežni pristupnik
+gateway	mrežni pristupnik
+GB	GB
+General	Općenito
+Genie	Duh
+GHz	GHz
+GitHub API rate limit reached. Try again in a few minutes.	Dosegnuto je ograničenje zahtjeva GitHub API-ja. Pokušajte ponovno za nekoliko minuta.
+GitHub API returned HTTP {0}. Check your internet connection.	GitHub API vratio je HTTP {0}. Provjerite internetsku vezu.
+GitHub API returned HTTP {0}. Repository: {1}	GitHub API vratio je HTTP {0}. Repozitorij: {1}
+GitHub connection error: {0}	Pogreška povezivanja s GitHubom: {0}
+Go to desktop 1…4	Prijeđi na radnu površinu 1…4
+Good afternoon, {}	Dobar dan, {}
+Good evening, {}	Dobra večer, {}
+Good morning and the date in the top-left corner	„Dobro jutro“ i datum u gornjem lijevom kutu
+Good morning, {}	Dobro jutro, {}
+Good night, {}	Laku noć, {}
+GPU	GPU
+GPU clock	Takt GPU-a
+Graphics	Grafika
+Graphics and photo	Grafika i fotografija
+Gray	Siva
+Green	Zelena
+Greeting	Pozdrav
+Group	Grupa
+h	h
+Handles	Ručice
+Hard disk ({0})	Tvrdi disk ({0})
+Hardware address	Fizička adresa
+HDD	HDD
+Headphones, mice, keyboards and other devices	Slušalice, miševi, tipkovnice i drugi uređaji
+Healthy	Ispravan
+hidden (Linux root isolated)	skriven (korijen Linuxa je izoliran)
+High	Visoko
+High contrast	Visoki kontrast
+High performance and power usage	Visoke performanse i veća potrošnja energije
+High priority	Visoki prioritet
+Hills	Brežuljci
+Hold a key here…	Držite tipku ovdje…
+Home	Osobna mapa
+Home network	Kućna mreža
+Horizon	Obzor
+Hot corner, window switching and workspaces	Aktivni kut, prebacivanje prozora i radni prostori
+Hot corners	Aktivni kutovi
+How long to hold a key before it repeats	Koliko dugo držati tipku prije ponavljanja
+Huge	Ogromno
+ICMP has no ports; leave the port empty.	ICMP nema priključke; ostavite polje priključka prazno.
+Icon size	Veličina ikona
+Icons grow under the pointer	Ikone se povećavaju ispod pokazivača
+Icons on the desktop	Ikone na radnoj površini
+If any disk fails, the data will be lost. Keep backups.	Ako bilo koji disk otkaže, podaci će biti izgubljeni. Čuvajte sigurnosne kopije.
+If something broke after the last update.	Ako se nešto pokvarilo nakon zadnjeg ažuriranja.
+If the server asks for it	Ako poslužitelj to zatraži
+Ignore accidental touches while typing on the keyboard	Zanemari slučajne dodire tijekom tipkanja na tipkovnici
+Image	Slika
+Image Viewer	Preglednik slika
+Images	Slike
+Import a WireGuard or OpenVPN file, or enter PPTP server details.	Uvezite WireGuard ili OpenVPN datoteku ili unesite podatke o PPTP poslužitelju.
+In use	U upotrebi
+Include extension	Uključi nastavak
+Incoming	Dolazne
+Incoming connections are closed by default. Change profiles and rules in the Firewall app.	Dolazne veze su zadano zatvorene. Profile i pravila promijenite u aplikaciji Vatrozid.
+Incoming connections are closed; ping and discovery in the local network work.	Dolazne veze su zatvorene; ping i otkrivanje u lokalnoj mreži rade.
+Incomplete expression	Nepotpun izraz
+Incomplete SSH key format (expected: <type> <base64> [comment])	Nepotpun format SSH ključa (očekuje se: <vrsta> <base64> [komentar])
+Initialization error: {0}	Pogreška inicijalizacije: {0}
+Initializing unified drive C:\\ (casefold, user {})...	Inicijalizacija objedinjenog pogona C:\\ (casefold, korisnik {})...
+Input	Ulaz
+Input device	Ulazni uređaj
+Input level	Razina ulaza
+Input sources	Izvori unosa
+Input volume	Glasnoća ulaza
+Install	Instaliraj
+Install a program	Instalacija programa
+Install now	Instaliraj sada
+Install on a single disk.	Instaliraj na jedan disk.
+Installation failed	Instalacija nije uspjela
+Installation failed (code {0}).	Instalacija nije uspjela (kôd {0}).
+Installation failed.	Instalacija nije uspjela.
+installed	instalirano
+Installed	Instalirano
+Installed version: {}	Instalirana verzija: {}
+Installing FavorOS…	Instaliranje sustava FavorOS…
+Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	Instaliranje UEFI pokretačkog programa (BOOTX64.EFI + jezgra) na {2} (zrcalo {}/{})...
+Installing…	Instaliranje…
+Interface language	Jezik sučelja
+Interface language, clock and time zone	Jezik sučelja, sat i vremenska zona
+internal error	unutarnja pogreška
+Internet	Internet
+Invalid \\uXXXX	Nevaljani \\uXXXX
+Invalid characters in name	Nedopušteni znakovi u nazivu
+Invalid disk configuration.	Nevaljana konfiguracija diskova.
+Invalid GitHub API response: {0}	Nevaljani odgovor GitHub API-ja: {0}
+Invalid hex number \\u{0}	Nevaljani heksadekadski broj \\u{0}
+Invalid JSON number	Nevaljani JSON broj
+invalid package name	nevaljani naziv paketa
+Invalid UTF-8 string in JSON	Nevaljani UTF-8 niz u JSON-u
+Invert selection	Obrni odabir
+Invisible on the network: no ping replies, protection against scans and SYN floods.	Nevidljivo na mreži: bez odgovora na ping, zaštita od skeniranja i SYN napada.
+IP address: {}	IP adresa: {}
+IPv4 address	IPv4 adresa
+IPv6 address	IPv6 adresa
+Items in Trash can be restored or permanently removed.	Stavke u smeću mogu se vratiti ili trajno ukloniti.
+Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}	Zadatak za {0}.service nije uspio: {1}\nPogledajte: systemctl status {0} ili journalctl -u {0}
+KB	KB
+Keep	Zadrži
+Keep both	Zadrži obje
+Keep partitions	Zadrži particije
+Keep these display settings?	Zadržati ove postavke zaslona?
+Kernel	Jezgra
+Keyboard	Tipkovnica
+Keyboard shortcuts	Tipkovni prečaci
+Landscape	Vodoravno
+Landscape (flipped)	Vodoravno (okrenuto)
+Language	Jezik
+Large	Veliko
+Large text	Veliki tekst
+Last week	Prošli tjedan
+Late frames	Zakašnjele sličice
+Later	Kasnije
+Launch preparation error: {0}	Pogreška pripreme pokretanja: {0}
+Layout switching	Promjena rasporeda
+Layouts and keyboard shortcuts	Rasporedi i tipkovni prečaci
+Leave the new password empty to remove it.	Ostavite novu lozinku praznom kako biste je uklonili.
+Left	Lijevo
+Left {}%	Lijevo {}%
+License	Licenca
+Light	Svijetla
+Light style	Svijetli stil
+Light waves	Svjetlosni valovi
+Limit the rate of new connections.	Ograniči učestalost novih veza.
+lines	redaka
+Lines: {}	Redaka: {}
+Link	Poveznica
+Link speed	Brzina veze
+Listening ports	Aktivni priključci
+Live	Žive
+Live microphone level	Trenutna razina mikrofona
+Live pictures	Žive slike
+Live wallpapers are drawn by the graphics card and do not load the processor.	Žive pozadine iscrtava grafička kartica i ne opterećuju procesor.
+Loading pictures…	Učitavanje slika…
+Local disk	Lokalni disk
+Local disk (C:)	Lokalni disk (C:)
+Local network discovery	Otkrivanje u lokalnoj mreži
+Location	Lokacija
+Lock	Zaključaj
+Lock screen	Zaključani zaslon
+Lock the screen	Zaključaj zaslon
+Lock the screen after	Zaključaj zaslon nakon
+Log	Zapisnik
+Log blocked packets	Zapisuj blokirane pakete
+Log out	Odjavi se
+Logging of blocked packets is off (Overview → Protection).	Zapisivanje blokiranih paketa je isključeno (Pregled → Zaštita).
+Logical processors	Logički procesori
+Low	Nisko
+Low priority	Niski prioritet
+m	m
+Magnification	Povećanje
+Magnifier	Povećalo
+Magnifier: zoom in	Povećalo: uvećaj
+Magnifier: zoom out	Povećalo: umanji
+Mail	Pošta
+Make a copy	Napravi kopiju
+Make default	Postavi kao zadano
+Make FavorOS easier to see, hear and use	Učinite FavorOS lakšim za gledanje, slušanje i korištenje
+Make primary	Postavi kao glavni
+Manual address	Ručna adresa
+Manual partitioning	Ručno particioniranje
+Maximise	Maksimiziraj
+Maximize window	Maksimiziraj prozor
+Maximum isolation: stealth mode and every blocked packet is logged.	Maksimalna izolacija: nevidljivi način i zapisivanje svakog blokiranog paketa.
+Maximum speed	Maksimalna brzina
+MB	MB
+Mbit/s	Mbit/s
+mDNS, printers and file sharing in the home network.	mDNS, pisači i dijeljenje datoteka u kućnoj mreži.
+Media	Mediji
+Media Player	Medijski reproduktor
+Medium	Srednje
+Members	Članovi
+Memory	Memorija
+Memory clock	Takt memorije
+Memory composition	Sastav memorije
+Memory pressure	Opterećenje memorije
+Menu key	Tipka izbornika
+Message bus between programs	Sabirnica poruka između programa
+MHz	MHz
+Middle click emulation	Emulacija srednjeg klika
+Minimize animation	Animacija minimiziranja
+Mirror	Zrcalo
+Missing tag_name field in the GitHub Releases response	Nedostaje polje tag_name u odgovoru GitHub Releases
+Mode	Način rada
+Model	Model
+Modified	Izmijenjeno
+Modified:	Izmijenjeno:
+More…	Više…
+Mount	Montiraj
+Mounted at	Montirano na
+Mouse	Miš
+Mouse and touchpad	Miš i dodirna ploha
+Move	Premjesti
+Move to Trash	Premjesti u smeće
+Move to “%1”	Premjesti u „%1“
+Move window to the next workspace	Premjesti prozor u sljedeći radni prostor
+Move window to the previous workspace	Premjesti prozor u prethodni radni prostor
+Moving…	Premještanje…
+ms	ms
+Multitasking	Višezadaćnost
+Music	Glazba
+Music and video	Glazba i video
+Muted	Isključen zvuk
+My devices	Moji uređaji
+Name	Naziv
+Name + 001	Naziv + 001
+Name + 1	Naziv + 1
+Name + Date	Naziv + datum
+Name cannot be empty	Naziv ne može biti prazan
+Named Pipe creation error: {0}	Pogreška stvaranja Named Pipe: {0}
+Named Pipe read error: {0}	Pogreška čitanja Named Pipe: {0}
+Named Pipe write error: {0}	Pogreška pisanja Named Pipe: {0}
+native binfmt_pe.ko in the kernel	izvorni binfmt_pe.ko u jezgri
+Natural scrolling	Prirodno pomicanje
+Nearby devices	Uređaji u blizini
+Needs {} disks	Potrebno diskova: {}
+Network	Mreža
+Network connections	Mrežne veze
+Network error while contacting GitHub: {0}	Mrežna pogreška pri povezivanju s GitHubom: {0}
+Network name	Naziv mreže
+Network printer	Mrežni pisač
+Network profile	Mrežni profil
+Network settings applied.	Mrežne postavke su primijenjene.
+Never	Nikad
+new build	nova inačica
+New devices appear here automatically.	Novi uređaji pojavljuju se ovdje automatski.
+New document	Novi dokument
+New document.txt	Novi dokument.txt
+New folder	Nova mapa
+New folder with selection	Nova mapa s odabranim
+New partition	Nova particija
+New password	Nova lozinka
+New rule	Novo pravilo
+New tab	Nova kartica
+New VPN connection	Nova VPN veza
+New window	Novi prozor
+Newer	Novije
+Next	Sljedeće
+Next keyboard layout	Sljedeći raspored tipkovnice
+Next workspace	Sljedeći radni prostor
+nftables is not available here; rules are saved and applied in FavorOS.	nftables ovdje nije dostupan; pravila se spremaju i primjenjuju u sustavu FavorOS.
+Night light	Noćno svjetlo
+no	ne
+no (console / X11)	ne (konzola / X11)
+No adapter	Nema prilagodnika
+No app to open this file	Nema aplikacije za otvaranje ove datoteke
+No applications available	Nema dostupnih aplikacija
+No apps installed yet	Još nema instaliranih aplikacija
+No apps yet	Još nema aplikacija
+No Bluetooth adapter	Nema Bluetooth prilagodnika
+No Bluetooth adapter found	Bluetooth prilagodnik nije pronađen
+no command	nema naredbe
+No connection to GitHub. Check Wi-Fi or Ethernet.	Nema veze s GitHubom. Provjerite Wi-Fi ili Ethernet.
+no container \"{0}\"	nema spremnika \"{0}\"
+no container \"{0}\": favor-box create {0}	nema spremnika \"{0}\": favor-box create {0}
+No emoji found	Nema pronađenih emojija
+no ExecStart=	nema ExecStart=
+No file chosen (.conf)	Nije odabrana datoteka (.conf)
+No file chosen (.ovpn)	Nije odabrana datoteka (.ovpn)
+No free space found.	Nije pronađen slobodan prostor.
+No matches	Nema podudaranja
+No matching files found	Nisu pronađene odgovarajuće datoteke
+No microphone	Nema mikrofona
+No new printers found	Nisu pronađeni novi pisači
+No notifications	Nema obavijesti
+No open windows	Nema otvorenih prozora
+No paired devices	Nema uparenih uređaja
+No partition selected for \"{}\".	Nije odabrana particija za „{}“.
+no password	bez lozinke
+No pictures here	Ovdje nema slika
+No printers are set up yet.	Još nije postavljen nijedan pisač.
+No printers yet	Još nema pisača
+No programs are listening for connections.	Nijedan program ne čeka veze.
+No response from the GitHub API.	Nema odgovora od GitHub API-ja.
+No RootFS image (*.sqsh) found in the GitHub release.	U GitHub izdanju nije pronađena RootFS slika (*.sqsh).
+No RT_GROUP_ICON icon group found in the file.	U datoteci nije pronađena grupa ikona RT_GROUP_ICON.
+No rules yet.	Još nema pravila.
+No sound output found.	Nije pronađen izlaz zvuka.
+No startup apps. Apps added to startup in their settings, and programs in the Windows Startup folder, appear here.	Nema aplikacija pri pokretanju. Aplikacije dodane pri pokretanju u svojim postavkama i programi u mapi Startup sustava Windows pojavljuju se ovdje.
+No suitable apps	Nema prikladnih aplikacija
+No VPN connections	Nema VPN veza
+No Wi-Fi adapter	Nema Wi-Fi prilagodnika
+No Wi-Fi adapter found	Wi-Fi prilagodnik nije pronađen
+No Wi-Fi adapter found (/sys/class/net/*/wireless)	Wi-Fi prilagodnik nije pronađen (/sys/class/net/*/wireless)
+No windows on this desktop	Nema prozora na ovoj radnoj površini
+no {} image in the catalog	nema slike {} u katalogu
+None	Ništa
+none	ništa
+Normal	Normalno
+Not available	Nije dostupno
+Not chosen	Nije odabrano
+Not connected	Nije povezano
+Not defined	Nije definirano
+Not enough disk space.	Nema dovoljno prostora na disku.
+Not found	Nije pronađeno
+not installed	nije instalirano
+not installed (expected in {})	nije instalirano (očekuje se u {})
+not loaded (run: modprobe ntsync)	nije učitan (pokrenite: modprobe ntsync)
+not loaded (using user-space fallback)	nije učitan (koristi se pričuvni korisnički prostor)
+Not measured	Nije izmjereno
+Not mounted	Nije montirano
+not registered	nije registriran
+Not running	Ne izvodi se
+not set	nije postavljeno
+Not synchronized	Nije sinkronizirano
+Note: \"{0}\" is run as \"{1}\".	Napomena: „{0}“ se izvodi kao „{1}“.
+Nothing	Ništa
+Nothing found	Ništa nije pronađeno
+Nothing here yet	Ovdje još nema ničega
+Nothing was blocked recently.	Nedavno ništa nije blokirano.
+Notifications	Obavijesti
+Notifications and calendar	Obavijesti i kalendar
+NT Registry read error: {0}	Pogreška čitanja NT registra: {0}
+NT Registry write error: {0}	Pogreška pisanja u NT registar: {0}
+NumLock on at startup	NumLock uključen pri pokretanju
+NVMe drive ({0})	NVMe pogon ({0})
+occupies	zauzima
+off	isklj.
+Off	Isključeno
+Off: the pointer moves exactly with the mouse — better for games and precise work	Isključeno: pokazivač se pomiče točno s mišem — bolje za igre i precizan rad
+Office	Ured
+OK	U redu
+Older	Starije
+on	uklj.
+On	Uključeno
+On a schedule	Prema rasporedu
+On battery	Na bateriji
+On-screen keyboard	Zaslonska tipkovnica
+One disk	Jedan disk
+Only in the notification list	Samo na popisu obavijesti
+Only programs allowed by rules can connect out. For experts.	Samo programi dopušteni pravilima mogu se povezivati prema van. Za napredne korisnike.
+Only the current workspace	Samo trenutni radni prostor
+Only urgent notifications show banners; the rest wait in the list	Samo hitne obavijesti prikazuju natpise; ostale čekaju na popisu
+Open	Otvori
+Open a PDF document to read it	Otvorite PDF dokument da biste ga pročitali
+Open a video or music file to start playing	Otvorite videozapis ili glazbenu datoteku za početak reprodukcije
+Open Desktop in Files	Otvori radnu površinu u Datotekama
+Open document	Otvori dokument
+Open document…	Otvori dokument…
+Open file	Otvori datoteku
+Open file location	Otvori lokaciju datoteke
+Open files	Otvorene datoteke
+Open file…	Otvori datoteku…
+Open Firewall	Otvori Vatrozid
+Open in new tab	Otvori u novoj kartici
+Open in new window	Otvori u novom prozoru
+Open in Terminal	Otvori u Terminalu
+Open in {}	Otvori u {}
+Open media	Otvori medij
+Open ports	Otvoreni priključci
+Open Settings	Otvori Postavke
+Open Terminal here	Otvori Terminal ovdje
+Open the App Store	Otvori Trgovinu aplikacija
+Open Trash	Otvori smeće
+Open with	Otvori pomoću
+Open With	Otvori pomoću
+Open with…	Otvori pomoću…
+Open · signal {}%	Otvorena · signal {}%
+OpenVPN configuration	Konfiguracija OpenVPN-a
+OpenVPN file	Datoteka OpenVPN
+Orange	Narančasta
+Orientation	Orijentacija
+Other application…	Druga aplikacija…
+Other computers can check that this one is online.	Druga računala mogu provjeriti je li ovo računalo na mreži.
+Other partitions left unchanged: {0}	Ostale particije ostaju nepromijenjene: {0}
+Others	Ostali
+Otherwise Alt+Tab shows windows from all workspaces	Inače Alt+Tab prikazuje prozore iz svih radnih prostora
+Outgoing	Odlazne
+Output	Izlaz
+Output and input devices, volume and system sounds	Izlazni i ulazni uređaji, glasnoća i zvukovi sustava
+Output device	Izlazni uređaj
+Overall utilization	Ukupna iskorištenost
+Overview	Pregled
+Overview and search	Pregled i pretraživanje
+Owner	Vlasnik
+Package not found in the repositories.	Paket nije pronađen u repozitorijima.
+Packets allowed	Dopušteni paketi
+Packets blocked	Blokirani paketi
+Pages	Stranice
+Pair	Upari
+Parent process	Nadređeni proces
+Particles	Čestice
+Partition {} ({}, {}): {}	Particija {} ({}, {}): {}
+Password	Lozinka
+Password changed.	Lozinka je promijenjena.
+Password removed. Anyone can unlock this computer.	Lozinka je uklonjena. Svatko može otključati ovo računalo.
+Paste	Zalijepi
+Paste a public SSH key (ssh-ed25519 or ssh-rsa)	Zalijepite javni SSH ključ (ssh-ed25519 ili ssh-rsa)
+Path	Putanja
+Path copied	Putanja je kopirana
+Pattern	Uzorak
+Paused	Pauzirano
+PDF document	PDF dokument
+PDF documents	PDF dokumenti
+PDF Viewer	Preglednik PDF-a
+PE parse error: {0}	Pogreška raščlanjivanja PE datoteke: {0}
+per second	u sekundi
+Performance	Performanse
+Permissions	Dozvole
+Petals	Latice
+Photos	Fotografije
+Pictures	Slike
+PID	PID
+PIN or passkey	PIN ili pristupni ključ
+Pin to dock	Prikvači na Dock
+Pinned and running apps. Click a running app to show or hide it.	Prikvačene i pokrenute aplikacije. Kliknite pokrenutu aplikaciju kako biste je prikazali ili sakrili.
+Platform	Platforma
+Play a short chime on the active output	Reproduciraj kratki zvuk na aktivnom izlazu
+Play sounds for notifications and system events	Reproduciraj zvukove za obavijesti i događaje sustava
+Plugged in	Na napajanju
+Plugged in, not charging	Na napajanju, ne puni se
+Pointer	Pokazivač
+Pointer acceleration	Ubrzanje pokazivača
+Pointer size	Veličina pokazivača
+Pointer speed	Brzina pokazivača
+Pointer speed, scrolling and touchpad gestures	Brzina pokazivača, pomicanje i geste dodirne plohe
+Port 22. Sign in with the system password or a key.	Priključak 22. Prijavite se lozinkom sustava ili ključem.
+Port 3389, for the Windows Remote Desktop client	Priključak 3389, za klijent Udaljene radne površine sustava Windows
+Port 5900	Priključak 5900
+Port must be a number 1–65535, a range like 6000-6010 or a list.	Priključak mora biti broj 1–65535, raspon poput 6000-6010 ili popis.
+Port or range	Priključak ili raspon
+Port {0} is reserved for the local RDP bridge — choose another port (for example, 5900).	Priključak {0} rezerviran je za lokalni RDP most — odaberite drugi priključak (na primjer, 5900).
+port {}	priključak {}
+Portals for Flatpak apps	Portali za Flatpak aplikacije
+Portrait	Okomito
+Portrait (flipped)	Okomito (okrenuto)
+Position	Položaj
+Power	Napajanje
+Power menu	Izbornik napajanja
+Power mode	Način napajanja
+Power saver	Ušteda energije
+Power saving	Štednja energije
+Preparing AUR package builds (base-devel, git, yay)…	Priprema izgradnje AUR paketa (base-devel, git, yay)…
+Preparing disk {0}...	Priprema diska {0}...
+Preparing pacman keys…	Priprema pacman ključeva…
+Preparing the disks…	Priprema diskova…
+Preparing…	Priprema…
+Presentation	Prezentacija
+Press Esc to cancel	Pritisnite Esc za odustajanje
+Press keys…	Pritisnite tipke…
+Press left and right buttons together for a middle click	Pritisnite lijevu i desnu tipku zajedno za srednji klik
+Press modifier keys one at a time: Ctrl, then C instead of Ctrl+C	Pritišćite modifikacijske tipke jednu po jednu: Ctrl, zatim C umjesto Ctrl+C
+Press Super to see all windows, switch desktops and search for apps.	Pritisnite Super da vidite sve prozore, prebacite radne površine i pretražujete aplikacije.
+Preview	Pregled
+Preview mode: disks will not be changed.	Način pregleda: diskovi se neće mijenjati.
+Preview open windows when hovering a dock icon	Prikaži pregled otvorenih prozora pri prelasku preko ikone na Docku
+Previous workspace	Prethodni radni prostor
+Primary	Glavni
+Primary button	Glavna tipka
+Primary display	Glavni zaslon
+Print	Ispiši
+Print on both sides	Obostrani ispis
+Print test page	Ispiši probnu stranicu
+Printer	Pisač
+Printer address, e.g. 192.168.1.50	Adresa pisača, npr. 192.168.1.50
+Printers	Pisači
+Printers connected with USB and printers on your network that support IPP Everywhere or AirPrint are found automatically.	Pisači povezani putem USB-a i mrežni pisači koji podržavaju IPP Everywhere ili AirPrint pronalaze se automatski.
+Printing…	Ispisivanje…
+Priority	Prioritet
+Prism	Prizma
+Private memory	Privatna memorija
+Processes	Procesi
+Processor	Procesor
+Profile: {}. Rules: {}.	Profil: {}. Pravila: {}.
+Program	Program
+program not found in the menu	program nije pronađen u izborniku
+Programs	Programi
+Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it.	Programi na ovom računalu koji čekaju mrežne veze. Priključak je dostupan izvana samo ako ga pravilo dopušta.
+Properties	Svojstva
+protected	zaštićeno
+Protection	Zaštita
+Protection is off	Zaštita je isključena
+Protection is on	Zaštita je uključena
+Protects this computer from unwanted network connections	Štiti ovo računalo od neželjenih mrežnih veza
+Proxy	Proxy
+Public network	Javna mreža
+PulseAudio compatibility	Kompatibilnost s PulseAudio
+Purple	Ljubičasta
+Push the pointer into a screen corner to run an action	Gurnite pokazivač u kut zaslona za pokretanje radnje
+Put your device into pairing mode to make it visible here.	Postavite uređaj u način uparivanja kako bi se pojavio ovdje.
+Quick Look	Brzi pregled
+Quick settings	Brze postavke
+RAID 0 · speed	RAID 0 · brzina
+RAID 1 · mirror	RAID 1 · zrcalo
+RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {0}).	RAID 10 zahtijeva paran broj diskova, najmanje 4 (4, 6, 8; odabrano: {0}).
+RAID 10 · speed and safety	RAID 10 · brzina i sigurnost
+RAID 5 needs at least 3 disks (selected: {0}).	RAID 5 zahtijeva najmanje 3 diska (odabrano: {0}).
+RAID 5 · balance	RAID 5 · ravnoteža
+RAID array	RAID polje
+Range	Raspon
+RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	RDP je konfiguriran na priključku {} (xrdp + most favor-comp pokrenut će se u sustavu FavorOS){1}
+RDP server (remote desktop)	RDP poslužitelj (udaljena radna površina)
+RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	RDP poslužitelj (xrdp) izvodi se na priključku {} (most favor-comp :{}){2}
+RDP server stopped{0}	RDP poslužitelj je zaustavljen{0}
+RDP settings (port {}) saved (starting it live on the host needs root){1}	Postavke RDP-a (priključak {}) su spremljene (pokretanje uživo na računalu zahtijeva root ovlasti){1}
+Read	Čitanje
+Read aloud	Čitaj naglas
+reads up to {0}× faster	čitanje do {0}× brže
+reads up to {}× faster	čitanje do {}× brže
+Ready	Spremno
+Ready to install	Spremno za instalaciju
+real write	stvarno pisanje
+Receive	Primanje
+Received	Primljeno
+Recent	Nedavno
+Recent documents	Nedavni dokumenti
+Recently blocked connections.	Nedavno blokirane veze.
+Recently played	Nedavno reproducirano
+Recently used	Nedavno korišteno
+recommended	preporučeno
+Recommended applications	Preporučene aplikacije
+Recovery	Oporavak
+Red	Crvena
+Redo	Ponovi
+Redone	Ponovljeno
+Reduced performance and power usage	Smanjene performanse i potrošnja energije
+Refresh	Osvježi
+Refresh rate	Brzina osvježavanja
+Reject	Odbij
+Release over the dock to pin, or on the desktop to add a shortcut	Otpustite iznad Docka za prikvačivanje ili na radnoj površini za dodavanje prečaca
+Release {0} has no *.sqsh file for an OTA update.	Izdanje {0} nema datoteku *.sqsh za OTA ažuriranje.
+Remote access	Udaljeni pristup
+Remote desktop (RDP)	Udaljena radna površina (RDP)
+Removable	Uklonjivi
+Removable disk	Uklonjivi disk
+Remove	Ukloni
+Remove from folder	Ukloni iz mape
+Remove installed Linux applications?	Ukloniti instalirane Linux aplikacije?
+Remove the installation media and restart the computer.	Uklonite instalacijski medij i ponovno pokrenite računalo.
+Removing…	Uklanjanje…
+Rename	Preimenuj
+Rename bookmark	Preimenuj oznaku
+Rename folder	Preimenuj mapu
+Repeat	Ponovite
+Repeat delay	Odgoda ponavljanja
+Repeat speed	Brzina ponavljanja
+Repeat the password	Ponovite lozinku
+Replace	Zamijeni
+Replace all	Zamijeni sve
+Replace text	Zamijeni tekst
+Replace with	Zamijeni sa
+Replaced: {}	Zamijenjeno: {}
+Require encryption (MPPE 128-bit)	Zahtijevaj šifriranje (MPPE 128-bitno)
+Reset all	Vrati sve na zadano
+Resolution	Razlučivost
+Resolution, refresh rate, scale, orientation and brightness	Razlučivost, brzina osvježavanja, skaliranje, orijentacija i svjetlina
+Restart	Ponovno pokreni
+Restart now	Ponovno pokreni sada
+Restart to finish the update	Ponovno pokrenite računalo za dovršetak ažuriranja
+restarted too often (start-limit-hit)	prečesto ponovno pokretano (start-limit-hit)
+Restore	Vrati
+Restore or minimize window	Vrati ili minimiziraj prozor
+Results for “{}”	Rezultati za „{}“
+Return to the previous version	Vrati se na prethodnu verziju
+Revert	Vrati promjene
+Review	Pregled
+RFB/DES password	RFB/DES lozinka
+Right	Desno
+Right Alt	Desni Alt
+Right Ctrl	Desni Ctrl
+Right Win	Desni Win
+Right {}%	Desno {}%
+Roll back	Vrati unatrag
+Rollback to the previous FavorOS version is scheduled. Restart the system to perform it.	Zakazano je vraćanje na prethodnu verziju sustava FavorOS. Ponovno pokrenite sustav kako biste ga izvršili.
+Rules	Pravila
+Rules applied.	Pravila su primijenjena.
+Rules are active in the kernel. Profile: {}	Pravila su aktivna u jezgri. Profil: {}
+Rules are checked from top to bottom; anything not allowed is blocked.	Pravila se provjeravaju odozgo prema dolje; sve što nije dopušteno se blokira.
+Rules are saved but not active yet. Press Apply.	Pravila su spremljena, ali još nisu aktivna. Pritisnite Primijeni.
+Rules saved. They will be applied when FavorOS starts (no permission to change them now).	Pravila su spremljena. Primijenit će se pri pokretanju sustava FavorOS (trenutno nema dozvole za njihovu izmjenu).
+Run	Pokreni
+Run new task	Pokreni novi zadatak
+Run with FavorOS (Windows)	Pokreni pomoću sustava FavorOS (Windows)
+Running	Izvodi se
+s	s
+Safe to remove hardware	Sigurno za uklanjanje hardvera
+Safely eject	Sigurno izbaci
+Same as HTTP	Isto kao HTTP
+Save	Spremi
+Save as	Spremi kao
+Save as…	Spremi kao…
+Save name	Spremi naziv
+Saved	Spremljeno
+Saved networks	Spremljene mreže
+Scale	Skaliranje
+Scheduled rollback cancelled.	Zakazano vraćanje je otkazano.
+Scientific	Znanstveni
+Screen	Zaslon
+Screen blank	Zatamnjenje zaslona
+Screen brightness	Svjetlina zaslona
+Screen reader	Čitač zaslona
+Screen recording	Snimanje zaslona
+Screen sharing (VNC)	Dijeljenje zaslona (VNC)
+Screenshot	Snimka zaslona
+Screenshot of an area	Snimka područja zaslona
+Screenshot of the screen	Snimka cijelog zaslona
+Scrollback history	Povijest pomicanja
+Scrolling speed	Brzina pomicanja
+Search	Pretraživanje
+Search again	Traži ponovno
+Search by name or PID	Pretraži po nazivu ili PID-u
+Search emoji	Pretraži emojije
+Search in current folder and subfolders…	Pretraži u trenutnoj mapi i podmapama…
+Search languages	Pretraži jezike
+Search languages and layouts	Pretraži jezike i rasporede
+Search programs	Pretraži programe
+Search settings	Pretraži postavke
+Searching for nearby devices…	Traženje uređaja u blizini…
+Secondary click	Sekundarni klik
+Secure tunnels to your office or a private network: WireGuard, OpenVPN and PPTP.	Sigurni tuneli do ureda ili privatne mreže: WireGuard, OpenVPN i PPTP.
+Secured · signal {}%	Zaštićena · signal {}%
+Seeing	Vid
+Select a disk.	Odaberite disk.
+Select a nearby device below to pair it.	Odaberite uređaj u blizini ispod za uparivanje.
+Select all	Odaberi sve
+Select at least 2 disks for RAID 0.	Odaberite najmanje 2 diska za RAID 0.
+Select at least 2 disks for RAID 1.	Odaberite najmanje 2 diska za RAID 1.
+Select folder	Odaberi mapu
+Select one disk.	Odaberite jedan disk.
+Select or create a boot partition (EFI, 512 MB).	Odaberite ili stvorite particiju za pokretanje (EFI, 512 MB).
+Select or create a partition for drive C:.	Odaberite ili stvorite particiju za pogon C:.
+Selected items will be permanently deleted and cannot be restored.	Odabrane stavke bit će trajno obrisane i neće ih biti moguće vratiti.
+selected {}	odabrano {}
+Selection	Odabir
+Send	Slanje
+Sent	Poslano
+Sent to the printer	Poslano na pisač
+Server	Poslužitelj
+Servers	Poslužitelji
+Servers from your router or provider	Poslužitelji vašeg usmjerivača ili davatelja usluga
+Services	Usluge
+session user not found, running as root	korisnik sesije nije pronađen, izvodi se kao root
+Set	Postavi
+set (SHA-256)	postavljeno (SHA-256)
+Set a password	Postavi lozinku
+Set manually	Postavljeno ručno
+Set the time zone automatically	Automatski postavi vremensku zonu
+Set time automatically	Automatski postavi vrijeme
+Setting up account {} (password={}, auto-login={})...	Postavljanje računa {} (lozinka={}, automatska prijava={})...
+Settings	Postavke
+Several desktops	Više radnih površina
+SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.	Nepodudaranje kontrolnog zbroja SHA-256! Očekivano {}, dobiveno {}. Preuzimanje je odbijeno.
+SHA-256 verified ✓	SHA-256 potvrđen ✓
+Shared	Dijeljeno
+Shared GPU memory	Dijeljena memorija GPU-a
+Show at start	Prikaži pri pokretanju
+Show battery percentage	Prikaži postotak baterije
+Show desktop	Prikaži radnu površinu
+Show details	Prikaži pojedinosti
+Show hidden files	Prikaži skrivene datoteke
+Show in Files	Prikaži u Datotekama
+Show in Store	Prikaži u Trgovini
+Show pointer	Prikaži pokazivač
+Show seconds	Prikaži sekunde
+Show the date	Prikaži datum
+Show the top bar and dock on this screen	Prikaži gornju traku i Dock na ovom zaslonu
+Show Trash on Desktop	Prikaži Smeće na radnoj površini
+Show window previews	Prikaži preglede prozora
+Showing first 200 KB	Prikazano prvih 200 KB
+Shown on the Log page.	Prikazano na stranici Zapisnik.
+Shut down	Isključi
+Sign in automatically	Prijavi se automatski
+Sign-in and lock	Prijava i zaključavanje
+Signal	Signal
+Silently drop unwanted packets instead of refusing them.	Tiho odbacuj neželjene pakete umjesto da ih odbijaš.
+Single click	Jednostruki klik
+Single disk	Jedan disk
+Size	Veličina
+Size, GB	Veličina, GB
+Skip	Preskoči
+Skip the lock screen when the computer starts	Preskoči zaključani zaslon pri pokretanju računala
+Sleep	Spavanje
+Slow motion of the live wallpaper on the desktop	Polagano kretanje žive pozadine na radnoj površini
+Small	Malo
+Smart	Pametno
+Smooth (display rate)	Glatko (brzina zaslona)
+Smooth cursor animation	Glatka animacija pokazivača
+Smooth transitions in windows and menus	Glatki prijelazi u prozorima i izbornicima
+Snap to the left / right half	Prilijepi na lijevu / desnu polovicu
+Snap windows	Priljepljivanje prozora
+software fallback (FS without -O casefold)	softverska pričuva (FS bez -O casefold)
+Some target names conflict with existing files.	Neki ciljni nazivi u sukobu su s postojećim datotekama.
+Sort alphabetically	Razvrstaj abecedno
+Sort by	Razvrstaj po
+Sound	Zvuk
+Sound test	Provjera zvuka
+Source	Izvor
+Source address	Izvorna adresa
+Source code	Izvorni kôd
+Source file	Izvorna datoteka
+Source must be any, an IP address or a network like 192.168.1.0/24.	Izvor mora biti any, IP adresa ili mreža poput 192.168.1.0/24.
+Speaks the focused window, notifications and menu items	Čita naglas aktivni prozor, obavijesti i stavke izbornika
+Special characters	Posebni znakovi
+Speech synthesis is not installed in this system image	Sinteza govora nije instalirana u ovoj slici sustava
+Speed	Brzina
+Speed and mirror	Brzina i zrcalo
+Speed and protection	Brzina i zaštita
+Spreadsheet	Proračunska tablica
+SquashFS verified ✓	SquashFS potvrđen ✓
+SSD	SSD
+SSD drive ({0})	SSD pogon ({0})
+SSH (terminal)	SSH (terminal)
+SSH configured on port {} (the dropbear daemon will start in FavorOS){1}	SSH je konfiguriran na priključku {} (demon dropbear pokrenut će se u sustavu FavorOS){1}
+SSH remote access	SSH udaljeni pristup
+SSH server (Dropbear) running on port {}{1}	SSH poslužitelj (Dropbear) izvodi se na priključku {}{1}
+SSH server (remote terminal)	SSH poslužitelj (udaljeni terminal)
+SSH server stopped{0}	SSH poslužitelj je zaustavljen{0}
+SSH settings (port {}) saved (starting it live on the host needs root){1}	Postavke SSH-a (priključak {}) su spremljene (pokretanje uživo na računalu zahtijeva root ovlasti){1}
+Standard performance and power usage	Standardne performanse i potrošnja energije
+Start	Pokreni
+Start at	Počni od
+Start it: favor-svc daemon &	Pokrenite ga: favor-svc daemon &
+start process did not finish in time	proces pokretanja nije završio na vrijeme
+start process exited: {}	proces pokretanja je završio: {}
+Started	Pokrenuto
+Started the separate “FavorOS Firewall” app	Pokrenuta je zasebna aplikacija „FavorOS Vatrozid“
+Starting service {0}…	Pokretanje usluge {0}…
+Startup apps	Aplikacije pri pokretanju
+Startup impact	Utjecaj na pokretanje
+State	Stanje
+Status	Status
+Stealth mode	Nevidljivi način
+Sticky keys	Ljepljive tipke
+Stop recording	Zaustavi snimanje
+Stopped	Zaustavljeno
+Stored	Pohranjeno
+Strict	Strogi
+Stronger text and borders in the shell and FavorOS apps	Izraženiji tekst i rubovi u ljusci i aplikacijama sustava FavorOS
+Style	Stil
+Suspended	Obustavljeno
+Swap	Swap
+Swap Alt and Win	Zamijeni Alt i Win
+Swap file	Swap datoteka
+Swipe up for overview and apps, left or right to switch workspaces	Povucite prema gore za pregled i aplikacije, ulijevo ili udesno za promjenu radnih prostora
+Switch keyboard layout	Promijeni raspored tipkovnice
+Switch layouts with	Mijenjaj rasporede pomoću
+Switch window	Prebaci prozor
+Switch windows	Prebacivanje prozora
+Switching between apps (Alt+Tab)	Prebacivanje između aplikacija (Alt+Tab)
+Symbols	Simboli
+SYN flood protection	Zaštita od SYN napada
+Synchronize	Sinkroniziraj
+Synchronize now	Sinkroniziraj sada
+Synchronized	Sinkronizirano
+system	sustav
+System default	Zadano sustavom
+System details	Pojedinosti o sustavu
+System folder	Sistemska mapa
+System library {0} is missing: add it to the C:\\Windows\\System32 base layer or a compat-db.toml rule	Nedostaje sistemska biblioteka {0}: dodajte je u osnovni sloj C:\\Windows\\System32 ili u pravilo compat-db.toml
+System processes	Sistemski procesi
+System sounds	Zvukovi sustava
+System sounds volume	Glasnoća zvukova sustava
+Tags	Oznake
+Tap to click	Dodir za klik
+Tap with one finger to left-click, two fingers to right-click	Dodirnite jednim prstom za lijevi klik, a s dva prsta za desni klik
+Task Manager	Upravitelj zadataka
+Task manager	Upravitelj zadataka
+TB	TB
+Technology	Tehnologija
+Temperature	Temperatura
+Terminal	Terminal
+Test	Provjeri
+Test PE generated ({2}): {} ({} bytes)	Generiran probni PE ({2}): {} ({} bajtova)
+Text	Tekst
+Text 20 % larger	Tekst 20 % veći
+Text document	Tekstualni dokument
+Text Editor	Uređivač teksta
+Text files	Tekstualne datoteke
+Text to add	Tekst za dodavanje
+The app exited with code {}.	Aplikacija je završila s kodom {}.
+The app needs the .NET / Wine Mono runtime in the FavorOS image	Aplikaciji je potrebno .NET / Wine Mono izvršno okruženje u slici sustava FavorOS
+The boot partition is too small (100 MB or more is needed).	Particija za pokretanje je premalena (potrebno je najmanje 100 MB).
+The boot partition needs 512 MB of free space.	Particija za pokretanje zahtijeva 512 MB slobodnog prostora.
+The built-in Win32 engine was not found (expected in {}/bin/wine or in PATH).\nIn Stage 2 the engine (Wine + DXVK + VKD3D) will be packaged into the FavorOS image.	Ugrađeni Win32 mehanizam nije pronađen (očekuje se u {}/bin/wine ili u PATH).\nU 2. fazi mehanizam (Wine + DXVK + VKD3D) bit će uključen u sliku sustava FavorOS.
+The catalogue is empty	Katalog je prazan
+The Compose key types characters like «, », —, €, ©, é: press it, then two keys (for example Compose < < = «).	Tipka Compose unosi znakove poput «, », —, €, ©, é: pritisnite je, a zatim dvije tipke (na primjer Compose < < = «).
+The current password is wrong.	Trenutna lozinka je netočna.
+the daemon exited right after starting	demon je završio odmah nakon pokretanja
+The disk uses the old MBR format. To install FavorOS, wipe the disk (a GPT table will be created).	Disk koristi stari MBR format. Da biste instalirali FavorOS, izbrišite disk (stvorit će se GPT tablica).
+The disk will be wiped completely ({} partitions will be deleted)	Disk će biti potpuno izbrisan (bit će obrisano {} particija)
+The document has unsaved changes. Discard them?	Dokument ima nespremljene promjene. Odbaciti ih?
+The downloaded file is not a valid SquashFS image.	Preuzeta datoteka nije valjana SquashFS slika.
+The favor-fwcore app was not found (/usr/bin/favor-fwcore)	Aplikacija favor-fwcore nije pronađena (/usr/bin/favor-fwcore)
+The FavorOS service manager is not responding ({}: {1}).	Upravitelj usluga sustava FavorOS ne odgovara ({}: {1}).
+The first layout is used by default. Switch between them with the shortcut below or from the top bar.	Prvi raspored koristi se zadano. Prebacujte ih pomoću prečaca ispod ili iz gornje trake.
+The gateway must be in the same network as the address.	Mrežni pristupnik mora biti u istoj mreži kao i adresa.
+The key must be on a single line	Ključ mora biti u jednom retku
+The language changes immediately in the shell and the apps.	Jezik se odmah mijenja u ljusci i aplikacijama.
+The new partition \"{}\" did not appear in the system.	Nova particija „{}“ nije se pojavila u sustavu.
+The package conflicts with programs already installed.	Paket je u sukobu s već instaliranim programima.
+The password must be at least 4 characters long.	Lozinka mora imati najmanje 4 znaka.
+The password must have at least 4 characters.	Lozinka mora imati najmanje 4 znaka.
+The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password.	Lozinka štiti zaključani zaslon i udaljenu prijavu (SSH). Ostavite prazno za prijavu bez lozinke.
+The password protects the lock screen, the console and remote sign-in (SSH).	Lozinka štiti zaključani zaslon, konzolu i udaljenu prijavu (SSH).
+The passwords do not match.	Lozinke se ne podudaraju.
+The picture of this layout is not available.	Slika ovog rasporeda nije dostupna.
+The prepared update was cancelled and removed from disk.	Pripremljeno ažuriranje je otkazano i uklonjeno s diska.
+The previous settings return in {} s.	Prethodne postavke vraćaju se za {} s.
+The previous version will start after restart	Prethodna verzija pokrenut će se nakon ponovnog pokretanja
+The printing service is not running in this system image.	Usluga ispisa ne izvodi se u ovoj slici sustava.
+The quick brown fox jumps over the lazy dog	Gojazni đačić s biciklom drži hmelj i finu vatu u džepu nošnje
+The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	Odabrani diskovi razlikuju se po veličini ({} i {}): veličina RAID polja određuje se prema najmanjem disku ({}).
+The speed of RAID 0 and the reliability of RAID 1.	Brzina polja RAID 0 i pouzdanost polja RAID 1.
+The Start menu is empty ({}).	Izbornik Start je prazan ({}).
+The system keeps running	Sustav nastavlja raditi
+The tools for this VPN type are not installed in this system image.	Alati za ovu vrstu VPN-a nisu instalirani u ovoj slici sustava.
+The VNC port must be in the range 1024..65535 (usually 5900).	VNC priključak mora biti u rasponu 1024..65535 (obično 5900).
+The whole disk is erased and used for FavorOS.	Cijeli disk se briše i koristi za FavorOS.
+The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	Cijeli disk se briše. Imate više diskova? Odaberite „RAID polje“ da ih spojite.
+The whole disk is used for FavorOS	Cijeli disk koristi se za FavorOS
+The whole system updates at once and can roll back if something goes wrong.	Cijeli sustav ažurira se odjednom i može se vratiti unatrag ako nešto pođe po zlu.
+The {} container already exists	Spremnik {} već postoji
+The {} container is ready. Its programs will appear in the FavorOS menu.	Spremnik {} je spreman. Njegovi programi pojavit će se u izborniku sustava FavorOS.
+Theme	Tema
+Theme, accent colour and wallpaper	Tema, boja isticanja i pozadina
+There are unsaved changes.	Postoje nespremljene promjene.
+These are installed applications. Please remove them via the Store.	Ovo su instalirane aplikacije. Uklonite ih putem Trgovine.
+They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	Rade u sesiji sustava FavorOS (favor-comp). Pokrenite FavorOS uobičajeno i ponovno otvorite ovu stranicu.
+This cannot be undone.	Ovo se ne može poništiti.
+This folder is empty	Ova je mapa prazna
+This is how text looks with your settings.	Ovako izgleda tekst s vašim postavkama.
+This is the installation USB drive — you cannot install onto it.	Ovo je instalacijski USB pogon — ne možete instalirati na njega.
+This item will be permanently deleted and cannot be restored.	Ova stavka bit će trajno obrisana i neće je biti moguće vratiti.
+This month	Ovaj mjesec
+This name cannot be used	Ovaj naziv ne može se upotrijebiti
+this package has no windowed program: start it from the Terminal	ovaj paket nema program s prozorom: pokrenite ga iz Terminala
+This release only has an ISO image. For a seamless OTA update, attach favoros-rootfs.sqsh (script os-builder/publish-release.sh).	Ovo izdanje ima samo ISO sliku. Za besprijekorno OTA ažuriranje priložite favoros-rootfs.sqsh (skripta os-builder/publish-release.sh).
+This week	Ovaj tjedan
+Thousands of Linux apps from Flathub: browsers, office, games, graphics.	Tisuće Linux aplikacija s Flathuba: preglednici, uredski alati, igre, grafika.
+Threads	Niti
+Three or more disks; survives one failed disk	Tri ili više diskova; podnosi kvar jednog diska
+Throughput	Propusnost
+Tick two or more disks — they become one drive C:. Everything on them will be erased.	Označite dva ili više diskova — postat će jedan pogon C:. Sve na njima bit će izbrisano.
+Time	Vrijeme
+Time left	Preostalo vrijeme
+Time zone	Vremenska zona
+to	do
+Today	Danas
+Too many attempts. Try again in {} s.	Previše pokušaja. Pokušajte ponovno za {} s.
+Top bar	Gornja traka
+Top left	Gore lijevo
+Top right	Gore desno
+Touchpad	Dodirna ploha
+Touchpad gestures	Geste dodirne plohe
+Transfer rate	Brzina prijenosa
+Trash	Smeće
+Trash is empty	Smeće je prazno
+Try again	Pokušaj ponovno
+Try FavorOS without installing	Isprobaj FavorOS bez instalacije
+Try it	Isprobaj
+Try it: click or double-click here, scroll over it	Isprobajte: kliknite ili dvaput kliknite ovdje, pomičite kotačićem
+Turn off only for servers without encryption.	Isključite samo za poslužitelje bez šifriranja.
+Turn off screen	Isključi zaslon
+Turn off to allow keys only	Isključite kako biste dopustili samo ključeve
+Turn on and off at set times	Uključi i isključi u zadano vrijeme
+Turn the screen off after inactivity	Isključi zaslon nakon neaktivnosti
+Two-finger click	Klik s dva prsta
+Type	Vrsta
+Type the name of a program, a command or a Windows program (.exe).	Upišite naziv programa, naredbu ili Windows program (.exe).
+Type to search apps and files	Upišite za pretraživanje aplikacija i datoteka
+Type with the mouse or a touch screen; also opens from the keyboard icon in the panel	Tipkajte mišem ili na dodirnom zaslonu; otvara se i putem ikone tipkovnice na ploči
+Type:	Vrsta:
+Typing	Tipkanje
+Underline	Podcrta
+Undo	Poništi
+Undone	Poništeno
+Unexpected character '{}' at position {}	Neočekivani znak '{}' na poziciji {}
+Unexpected end of JSON	Neočekivani kraj JSON-a
+Ungroup folder	Razgrupiraj mapu
+Universal access	Opća pristupačnost
+Unknown date	Nepoznat datum
+unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	nepoznata distribucija \"{0}\" (dostupno: ubuntu, debian, fedora, arch)
+Unknown program	Nepoznat program
+unknown source	nepoznat izvor
+unpacking failed	raspakiravanje nije uspjelo
+Unpin from dock	Otkvači s Docka
+Unsupported SSH key type: {}	Nepodržana vrsta SSH ključa: {}
+Untagged	Bez oznaka
+Unterminated \\uXXXX escape	Nezavršeni \\uXXXX izlazni niz
+Unterminated escape sequence	Nezavršeni izlazni niz
+Unterminated JSON string	Nezatvoreni JSON niz
+Until full	Do pune napunjenosti
+Untitled	Bez naslova
+Up time	Vrijeme rada
+Up to 4 layouts can be active at once.	Odjednom mogu biti aktivna do 4 rasporeda.
+up to {0}× faster	do {0}× brže
+up to {}× faster	do {}× brže
+Update	Ažuriraj
+Update all	Ažuriraj sve
+Updates	Ažuriranja
+Updates work on the installed system	Ažuriranja rade na instaliranom sustavu
+Updating the package list…	Ažuriranje popisa paketa…
+Usage: service <service> start|stop|restart|reload|status | service --status-all	Upotreba: service <usluga> start|stop|restart|reload|status | service --status-all
+USB and network printers, print queue	USB i mrežni pisači, red čekanja ispisa
+USB drive ({0})	USB pogon ({0})
+Use a fixed IP address instead of getting one automatically (DHCP)	Koristi fiksnu IP adresu umjesto automatskog dohvaćanja (DHCP)
+Use a proxy server	Koristi proxy poslužitelj
+use as boot partition (no formatting)	koristi kao particiju za pokretanje (bez formatiranja)
+Use as default	Koristi kao zadano
+Use groups	Koristi grupe
+Useful for Mac keyboards	Korisno za Mac tipkovnice
+User	Korisnik
+user \"{0}\" not found	korisnik \"{0}\" nije pronađen
+user \"{0}\" not found in /etc/passwd	korisnik \"{0}\" nije pronađen u /etc/passwd
+user \"{0}\" not found in container {1}	korisnik \"{0}\" nije pronađen u spremniku {1}
+User name	Korisničko ime
+Users	Korisnici
+Utilities	Uslužni programi
+Utilization	Iskorištenost
+Version	Verzija
+Version {}	Verzija {}
+Version, hardware and what FavorOS is built on	Verzija, hardver i osnova sustava FavorOS
+Video	Video
+Video memory	Video memorija
+Videos	Videozapisi
+VirtIO virtual disk ({0})	VirtIO virtualni disk ({0})
+Visibility	Vidljivost
+visible	vidljivo
+VNC server (RFB 3.8) active on port {} ({1}{2}){3}	VNC poslužitelj (RFB 3.8) aktivan na priključku {} ({1}{2}){3}
+VNC server (screen sharing)	VNC poslužitelj (dijeljenje zaslona)
+VNC server disabled{0}	VNC poslužitelj je onemogućen{0}
+Volume	Glasnoća
+VPN	VPN
+Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD	Pogreška inicijalizacije Vulkana (DXVK/VKD3D): provjerite upravljački program GPU-a (/dev/dri) i Vulkan ICD
+W	W
+Wallpaper	Pozadina
+Warmer colours in the evening are easier on the eyes and help you fall asleep	Toplije boje navečer manje umaraju oči i pomažu vam da lakše zaspite
+Web browser	Web-preglednik
+Welcome to FavorOS	Dobro došli u FavorOS
+Welcome, {}!	Dobro došli, {}!
+What do you want to do?	Što želite učiniti?
+Where to install	Gdje instalirati
+Which app opens links, music, videos, photos and documents	Koja aplikacija otvara poveznice, glazbu, videozapise, fotografije i dokumente
+Wi-Fi	Wi-Fi
+Wi-Fi and VPN	Wi-Fi i VPN
+Wi-Fi connection	Wi-Fi veza
+Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right.	Wi-Fi, Bluetooth, zvuk, svjetlina i tamni stil — gore desno.
+Will be deleted	Bit će obrisano
+Window	Prozor
+Window to the left half	Prozor u lijevu polovicu
+Window to the right half	Prozor u desnu polovicu
+Windows	Windows
+Windows and workspaces overview	Pregled prozora i radnih prostora
+Windows programs	Windows programi
+Windows: {}	Prozori: {}
+Wired	Žično
+Wired connection	Žična veza
+WireGuard configuration	Konfiguracija WireGuarda
+WireGuard file	Datoteka WireGuard
+Working folder	Radna mapa
+Working set	Radni skup
+Workspace 1	Radni prostor 1
+Workspace 2	Radni prostor 2
+Workspace 3	Radni prostor 3
+Workspace 4	Radni prostor 4
+wpa_supplicant error: {}	Pogreška wpa_supplicant: {}
+Wrap	Prelamanje
+Write	Pisanje
+Wrong password. Try again.	Pogrešna lozinka. Pokušajte ponovno.
+Yellow	Žuta
+Yes	Da
+yes	da
+Yesterday	Jučer
+You can change them in Settings → Keyboard.	Možete ih promijeniti u Postavke → Tipkovnica.
+You can find it in the app menu.	Možete je pronaći u izborniku aplikacija.
+Your account, password and sign-in	Vaš račun, lozinka i prijava
+Your computer is protected	Vaše je računalo zaštićeno
+Your desktop	Vaša radna površina
+Your name	Vaše ime
+Zombie	Zombi
+{0} (Flathub, bwrap sandbox={1})	{0} (Flathub, izolirano okruženje bwrap={1})
+{0} B	{0} B
+{0}: a built-in FavorOS service, always enabled.\n	{0}: ugrađena usluga sustava FavorOS, uvijek omogućena.\n
+{0}: a built-in FavorOS service, managed by the system.	{0}: ugrađena usluga sustava FavorOS kojom upravlja sustav.
+{0}: a built-in FavorOS service, started by the system.	{0}: ugrađena usluga sustava FavorOS koju pokreće sustav.
+{0}: this unit type is not supported in FavorOS, skipping.	{0}: ova vrsta jedinice nije podržana u sustavu FavorOS, preskače se.
+{0}: unknown package type (need .deb, .rpm or .pkg.tar.zst)	{0}: nepoznata vrsta paketa (potreban je .deb, .rpm ili .pkg.tar.zst)
+{1} Details: {}	{1} Pojedinosti: {}
+{1} error: {}	{1} pogreška: {}
+{1} Release page: {}	{1} Stranica izdanja: {}
+{1} {} failed: {2} {3}	{1} {} nije uspjelo: {2} {3}
+{:.0} GB, {:.0} GB free	{:.0} GB, {:.0} GB slobodno
+{:.0} KB	{:.0} KB
+{:.0} MB	{:.0} MB
+{:.1} GB	{:.1} GB
+{:.1} MB	{:.1} MB
+{:.2} TB	{:.2} TB
+{} exited: {1}	{} završilo: {1}
+{} free	{} slobodno
+{} h	{} h
+{} h {} min	{} h {} min
+{} in queue	{} u redu čekanja
+{} items	Stavki: {}
+{} left	preostalo {}
+{} min	{} min
+{} pages	Stranica: {}
+{} remaining	preostalo {}
+{} until full	{} do pune napunjenosti
+{}% · charging	{}% · puni se
+{}: timed out	{}: isteklo je vrijeme čekanja
+“%1” did not close. End it forcibly? Unsaved data will be lost.	„%1“ se nije zatvorilo. Prisilno završiti? Nespremljeni podaci bit će izgubljeni.
+“{}” is installed	„{}“ je instalirano
+↑↓ choose · Enter paste · Esc close	↑↓ odabir · Enter zalijepi · Esc zatvori
+↗ Link	↗ Poveznica
+Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.	Zatvoreni programi ponovno se otvaraju brže, ali zauzeta memorija ne pada. Kada je isključeno, predmemorija se briše nekoliko sekundi nakon zatvaranja programa.
+Keep file cache in memory	Zadrži predmemoriju datoteka u memoriji
+Cannot set the clock	Nije moguće postaviti sat
+dark from	tamna od
+FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses.	FavorOS je slobodni softver pod licencom GNU GPL verzije 3 ili novije. Licence svih njegovih komponenti nalaze se u /usr/share/licenses.
+Licences	Licence
+Light by day, dark after sunset	Svijetla danju, tamna nakon zalaska sunca
+light from	svijetla od
+No connection to the time servers	Nema veze s poslužiteljima vremena
+Off: the date and time are set below	Isključeno: datum i vrijeme postavljaju se ispod
+Synchronized at	Sinkronizirano u
+This date does not exist	Ovaj datum ne postoji
+Waiting for the network	Čekanje mreže

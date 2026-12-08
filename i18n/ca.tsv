@@ -1,0 +1,1587 @@
+# English source	translation
+       Restart the computer: favor-init will apply it atomically with a .prev backup.	       Reinicieu l'ordinador: favor-init l'aplicarà atòmicament amb una còpia de seguretat .prev.
+  [OK] Case-insensitive NT Registry: {0}	  [OK] Registre NT insensible a majúscules: {0}
+  [OK] FavorOS {1} update prepared ({}).	  [OK] Actualització de FavorOS {1} preparada ({}).
+  [{}] Drive C:\\         : {} (casefold={})	  [{}] Unitat C:\\        : {} (casefold={})
+  [{}] Flatpak store     : {}	  [{}] Botiga Flatpak    : {}
+  [{}] Kernel /dev/ntsync: {}	  [{}] Nucli /dev/ntsync : {}
+  [{}] KVM virtualization: {}	  [{}] Virtualització KVM: {}
+  [{}] Module /dev/favor_nt: {}	  [{}] Mòdul /dev/favor_nt: {}
+  [{}] Module binfmt_pe  : {}	  [{}] Mòdul binfmt_pe   : {}
+  [{}] Wayland session   : {}	  [{}] Sessió Wayland    : {}
+  [{}] Win32 engine      : {}	  [{}] Motor Win32       : {}
+  Architecture   : {}	  Arquitectura   : {}
+  Command        : {}	  Ordre          : {}
+  Current version: {0}	  Versió actual  : {0}
+  Database rules : {}	  Regles de base : {}
+  Downloading    : {0}	  Baixant        : {0}
+  Drive C:\\   : {}	  Unitat C:\\  : {}
+  Drive Z:\\   : {}	  Unitat Z:\\  : {}
+  Environment    :	  Entorn         :
+  Graphics       : {}	  Gràfics        : {}
+  Hint           : run `favor update --apply` or open \"Settings -> OS Update\".	  Consell        : executeu `favor update --apply` o obriu «Configuració -> Actualització del sistema».
+  Icon saved: {} ({} bytes)	  Icona desada: {} ({} bytes)
+  Icons in .rsrc : {}	  Icones a .rsrc : {}
+  Imports ({})    : {}	  Importacions ({}): {}
+  Installer      : {}	  Instal·lador   : {}
+  Latest release : {0} ({1})	  Darrera versió : {0} ({1})
+  Linux path     : {}	  Camí de Linux  : {}
+  Manifest DPI   : {}	  Manifest DPI   : {}
+  Manifest UAC   : {}	  Manifest UAC   : {}
+  OS root     : {}	  Arrel del SO: {}
+  OTA image      : not attached (expected favoros-rootfs.sqsh in the release).	  Imatge OTA     : no adjunta (s'esperava favoros-rootfs.sqsh a la versió).
+  OTA image      : {0}	  Imatge OTA     : {0}
+  Page           : https://github.com/{0}/releases	  Pàgina         : https://github.com/{0}/releases
+  Repository     : https://github.com/{0}	  Repositori     : https://github.com/{0}
+  Runtimes       : {}	  Entorns        : {}
+  Sections ({})   : {}	  Seccions ({})  : {}
+  Shader cache: {}	  Memòria cau de shaders: {}
+  Status         : FavorOS {0} is up to date.	  Estat          : FavorOS {0} està actualitzat.
+  Status         : the repository has no published releases yet.	  Estat          : el repositori encara no té versions publicades.
+  Status         : update available {0} -> {1}!	  Estat          : actualització disponible {0} -> {1}!
+  Subsystem      : {}	  Subsistema     : {}
+  Target type    : {}	  Tipus de destí : {}
+  Type           : {}	  Tipus          : {}
+  Wayland driver : {}	  Controlador Wayland: {}
+  Win32 engine   : {}	  Motor Win32    : {}
+  Windows path   : {}	  Camí de Windows: {}
+  Windows version: {}	  Versió de Windows: {}
+ • firewall: {0}	 • tallafocs: {0}
+ • port {}/TCP opened in the firewall	 • port {}/TCP obert al tallafocs
+ • RDP firewall rule disabled	 • regla RDP del tallafocs desactivada
+ • SSH firewall rule disabled	 • regla SSH del tallafocs desactivada
+ • VNC firewall rule disabled	 • regla VNC del tallafocs desactivada
+% Utilization	% d'ús
+(built-in FavorOS service)	(servei integrat de FavorOS)
+(outside C:\\)	(fora de C:\\)
++ Copy	+ Copia
++ Drive C:	+ Unitat C:
++ EFI	+ EFI
+, view only	, només lectura
+.deb package (Debian / Ubuntu)	Paquet .deb (Debian / Ubuntu)
+.rpm package (Fedora / Red Hat)	Paquet .rpm (Fedora / Red Hat)
+/s	/s
+1 hour	1 hora
+1 min	1 min
+10 min	10 min
+15 min	15 min
+2 hours	2 hores
+2 min	2 min
+20 min	20 min
+24-hour clock	Rellotge de 24 hores
+3 and 4	3 i 4
+30 days	30 dies
+30 min	30 min
+45 min	45 min
+5 min	5 min
+60 seconds	60 segons
+7 days	7 dies
+<not installed>	<no instal·lat>
+=== PE analysis: {} ===	=== Anàlisi PE: {} ===
+[Preview] Checking {} selected disks and clearing old metadata...	[Previsualització] S'estan comprovant {} discos seleccionats i netejant metadades antigues...
+[Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Previsualització] S'està desplegant FavorOS 0.5 i el perfil C:\\Users\\{} (contrasenya: {}, inici automàtic: {})
+[Preview] mdadm {}	[Previsualització] mdadm {}
+[Preview] Mirroring the UEFI bootloader to {} ESP partition(s)...	[Previsualització] S'està replicant el carregador UEFI a {} particions ESP...
+[Preview] mkfs.ext4 -L FavorOS_C -O casefold {}	[Previsualització] mkfs.ext4 -L FavorOS_C -O casefold {}
+[Preview] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}	[Previsualització] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}
+\n=== FavorOS auto profile (no manual setup) ===	\n=== Perfil automàtic de FavorOS (sense configuració manual) ===
+\nPress Enter to close the window…	\nPremeu Enter per tancar la finestra…
+A fast system that runs Windows and Linux programs side by side. A short tour — one minute.	Un sistema ràpid que executa programes de Windows i Linux plegats. Un recorregut breu — un minut.
+A program is still running in this terminal. Closing will terminate it.	Encara hi ha un programa en execució en aquest terminal. Si el tanqueu, es finalitzarà.
+About	Quant a
+About you	Sobre vós
+Above normal	Per sobre del normal
+Accent colour	Color d'accent
+Access to display, keyboard and mouse	Accés a la pantalla, el teclat i el ratolí
+Accessibility	Accessibilitat
+active	actiu
+active (kernel NT Registry + Named Pipes)	actiu (Registre NT del nucli + Named Pipes)
+Active time	Temps actiu
+active via binfmt_misc	actiu mitjançant binfmt_misc
+Adapter	Adaptador
+Add	Afegeix
+Add a layout	Afegeix una disposició
+Add a printer	Afegeix una impressora
+Add by address	Afegeix per adreça
+Add layout…	Afegeix disposició…
+Add printer	Afegeix impressora
+Add printer…	Afegeix impressora…
+Add rule	Afegeix regla
+Add text	Afegeix text
+Add to desktop	Afegeix a l'escriptori
+Add to favorites	Afegeix als preferits
+Add VPN	Afegeix VPN
+Added to the menu: {}	S'ha afegit al menú: {}
+Address	Adreça
+Address of this computer: {}	Adreça d'aquest ordinador: {}
+administrator	administrador
+Administrator	Administrador
+After name	Després del nom
+Airplane mode	Mode d'avió
+Alert sounds	Sons d'alerta
+Algorithm	Algorisme
+Align to grid	Alinea a la graella
+All	Tot
+all	tot
+All apps	Totes les aplicacions
+All apps are up to date	Totes les aplicacions estan actualitzades
+All data on the selected disks or partitions marked for erasing will be lost.	Es perdran totes les dades dels discos o particions marcats per esborrar.
+All incoming connections are allowed.	Totes les connexions entrants estan permeses.
+All incoming connections are allowed. Turn protection on to block them.	Totes les connexions entrants estan permeses. Activeu la protecció per bloquejar-les.
+Allow	Permet
+Allow password sign-in	Permet l'inici de sessió amb contrasenya
+Allowed	Permès
+Always	Sempre
+An item with this name already exists	Ja existeix un element amb aquest nom
+Animate wallpaper	Anima el fons de pantalla
+Animation frame rate	Freqüència d'animació
+Animations	Animacions
+Answer ping	Respon al ping
+any or 192.168.1.0/24	qualsevol o 192.168.1.0/24
+Any time	Qualsevol moment
+App notifications	Notificacions d'aplicacions
+App Store	Botiga d'aplicacions
+Appearance	Aparença
+Applications	Aplicacions
+Apply	Aplica
+Apply to all	Aplica a tot
+Applying…	S'està aplicant…
+Apps	Aplicacions
+Apps appear here after they send their first notification.	Les aplicacions apareixen aquí després d'enviar la primera notificació.
+Apps from Flathub run in a sandbox and are updated separately from FavorOS.	Les aplicacions de Flathub s'executen en un entorn aïllat i s'actualitzen per separat de FavorOS.
+Arch Linux package	Paquet d'Arch Linux
+Archive	Arxiu comprimit
+Archives	Arxius comprimits
+Array type	Tipus de matriu
+Assembling array {} ({}) on {}...	S'està muntant la matriu {} ({}) a {}...
+Audio	Àudio
+Audio and video server	Servidor d'àudio i vídeo
+Audio device manager	Gestor de dispositius d'àudio
+Aurora	Aurora
+Auto	Automàtic
+Auto-hide	Ocultació automàtica
+Automatic DNS	DNS automàtic
+Automatic firewall sync is off	La sincronització automàtica del tallafocs està desactivada
+Automatic suspend (on battery)	Suspensió automàtica (amb bateria)
+Automatic suspend (plugged in)	Suspensió automàtica (endollat)
+Available	Disponible
+available (/dev/dri)	disponible (/dev/dri)
+available (/dev/kvm)	disponible (/dev/kvm)
+Available networks	Xarxes disponibles
+Average frame time	Temps mitjà de fotograma
+B	B
+Back	Enrere
+Background opacity	Opacitat del fons
+Background processes	Processos en segon pla
+Backup of the previous version (favor-rootfs.sqsh.prev) not found.	No s'ha trobat la còpia de seguretat de la versió anterior (favor-rootfs.sqsh.prev).
+Balance	Balanç
+Balanced	Equilibrat
+Banners on screen	Bàners a la pantalla
+Banners, «Do not disturb» and notifications from apps	Bàners, «No molesteu» i notificacions d'aplicacions
+Base name	Nom base
+Base speed	Velocitat base
+Basic	Bàsica
+Batch rename	Canvi de nom massiu
+Batch rename…	Canvi de nom massiu…
+Battery	Bateria
+Battery health	Estat de la bateria
+Battery, power mode and automatic suspend	Bateria, mode d'energia i suspensió automàtica
+Beam	Barra
+Before name	Abans del nom
+Below normal	Per sota del normal
+Bitrate	Taxa de bits
+Black and white	Blanc i negre
+Blinking cursor	Cursor intermitent
+Block	Bloqueja
+Block outgoing by default	Bloqueja sortints per defecte
+Bloom	Floració
+Blue	Blau
+Bluetooth	Bluetooth
+Bluetooth pairing	Emparellament Bluetooth
+Blur behind panels	Difuminat rere els plafons
+Boot (EFI)	Arrencada (EFI)
+Bottom	Inferior
+Bottom left	Inferior esquerra
+Bottom right	Inferior dreta
+Bottom-right corner	Cantonada inferior dreta
+Brightness	Brillantor
+Brightness is controlled by the monitor.	La brillantor es controla des del monitor.
+Buffers	Memòries intermèdies
+By date	Per data
+By tags	Per etiquetes
+By type	Per tipus
+Bypass for	Omet per a
+cache	memòria cau
+Cached	En memòria cau
+Calculating…	S'està calculant…
+Calculator	Calculadora
+Cancel	Cancel·la
+Cancel jobs	Cancel·la les tasques
+Cancel the update	Cancel·la l'actualització
+Cannot add the printer	No es pot afegir la impressora
+Cannot divide by zero	No es pot dividir per zero
+Cannot end a system process or the FavorOS shell itself.	No es pot finalitzar un procés del sistema ni l'intèrpret de FavorOS.
+Cannot open the picture	No es pot obrir la imatge
+Cannot play this file	No es pot reproduir aquest fitxer
+cannot reach images.linuxcontainers.org: check your internet connection	no es pot accedir a images.linuxcontainers.org: comproveu la connexió a Internet
+Cannot start the player	No es pot iniciar el reproductor
+Capacity	Capacitat
+Caps Lock key	Tecla Caps Lock
+Case sensitive	Distingeix majúscules
+Center	Centre
+Change password	Canvia la contrasenya
+Change picture	Canvia la imatge
+Change wallpaper	Canvia el fons de pantalla
+Change…	Canvia…
+Characters: {}	Caràcters: {}
+Charge	Càrrega
+Charge cycles	Cicles de càrrega
+Charging	Carregant
+Check for updates	Cerca actualitzacions
+Check now	Comprova ara
+Check that the printer is switched on, or enter its address below.	Comproveu que la impressora estigui encesa o introduïu-ne l'adreça a sota.
+Check the address: it should look like 192.168.1.50/24.	Comproveu l'adreça: ha de tenir un format com 192.168.1.50/24.
+Check the clock against internet time servers	Sincronitza el rellotge amb servidors d'hora d'Internet
+Checking for updates…	S'estan cercant actualitzacions…
+Checking…	S'està comprovant…
+Choose a balance between performance and battery life	Trieu l'equilibri entre rendiment i durada de la bateria
+Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	Trieu una partició per a la unitat C: i una partició d'arrencada (EFI). Podeu usar l'espai lliure per crear-ne de noves.
+Choose a picture for the lock screen and the sign-in screen	Trieu una imatge per a la pantalla de bloqueig i d'inici de sessió
+Choose the language of the system. You can change it later in Settings.	Trieu la llengua del sistema. Podeu canviar-la més endavant a Configuració.
+Choose…	Tria…
+City, country or UTC offset	Ciutat, país o desplaçament UTC
+Clear	Neteja
+Clear all	Neteja-ho tot
+Clearing old RAID metadata and preparing disks...	S'estan netejant les metadades RAID antigues i preparant els discos...
+Click a display to configure its settings.	Feu clic en una pantalla per configurar-ne els paràmetres.
+Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	Feu clic en una drecera i premeu les tecles noves. Esc cancel·la, Backspace la desactiva.
+Click the clock at the top of the screen.	Feu clic al rellotge a la part superior de la pantalla.
+Click to insert · Esc close	Clic per inserir · Esc tanca
+Click to sign in	Feu clic per iniciar sessió
+Click to unlock	Feu clic per desbloquejar
+Clipboard	Portapapers
+Clipboard and emoji	Portapapers i emojis
+Clipboard history	Historial del portapapers
+Close	Tanca
+Close all windows	Tanca totes les finestres
+Close tab	Tanca la pestanya
+Close terminal?	Voleu tancar el terminal?
+Close the window	Tanca la finestra
+Close window	Tanca la finestra
+Colour	Color
+Colour warmth	Calidesa del color
+Combines the disks into one fast drive C:.	Combina els discos en una sola unitat C: ràpida.
+Command line	Línia d'ordres
+Compatibility for X11 programs	Compatibilitat per a programes X11
+Completed	Completat
+Compose key	Tecla Compose
+Compositor and desktop shell	Compositor i entorn d'escriptori
+Compositor frames	Fotogrames del compositor
+Compress	Comprimeix
+Compressed memory (zram)	Memòria comprimida (zram)
+Compressing…	S'està comprimint…
+Compression ratio	Relació de compressió
+Computer name	Nom de l'ordinador
+Confirm	Confirma
+Confirm that this code matches the one shown on {}:	Confirmeu que aquest codi coincideix amb el mostrat a {}:
+Connect	Connecta
+Connect a printer with USB or add one from your network.	Connecteu una impressora per USB o afegiu-ne una de la xarxa.
+Connect to this computer over the network	Connecta a aquest ordinador per xarxa
+Connected	Connectat
+Connected to Wi-Fi “{0}”	Connectat al Wi-Fi «{0}»
+Connected to Wi-Fi “{0}” ({1}: {2})	Connectat al Wi-Fi «{0}» ({1}: {2})
+Connected with USB	Connectada per USB
+Connected · battery {}%	Connectat · bateria {}%
+Connected · {}	Connectat · {}
+Connecting…	S'està connectant…
+Container {0} removed	Contenidor {0} eliminat
+Content moves in the direction of your fingers	El contingut es mou en la direcció dels dits
+Contents	Contingut
+Control centre	Centre de control
+Controlled via ACPI platform profile	Controlat mitjançant el perfil de plataforma ACPI
+Controlled via CPU energy performance preference (EPP)	Controlat mitjançant la preferència d'energia de la CPU (EPP)
+Controlled via power-profiles-daemon	Controlat mitjançant power-profiles-daemon
+Copies	Còpies
+Copy	Copia
+Copy path	Copia el camí
+Copy text or a picture — it will show up here so you can paste it again later.	Copieu text o una imatge — apareixerà aquí per tornar-ho a enganxar més tard.
+Copying the FavorOS system image (SquashFS) to the target volume...	S'està copiant la imatge del sistema FavorOS (SquashFS) al volum de destí...
+Copying the system image…	S'està copiant la imatge del sistema…
+Copying the system…	S'està copiant el sistema…
+Copying…	S'està copiant…
+Cores	Nuclis
+Corrupted base64 data in the SSH key	Dades base64 malmeses a la clau SSH
+Could not apply the rules: {}	No s'han pogut aplicar les regles: {}
+Could not authenticate to “{0}” (check the Wi-Fi password)	No s'ha pogut autenticar a «{0}» (comproveu la contrasenya del Wi-Fi)
+Could not check for updates	No s'han pogut cercar actualitzacions
+Could not connect to api.github.com. Check your internet access.	No s'ha pogut connectar a api.github.com. Comproveu l'accés a Internet.
+Could not create folder {}: {1}	No s'ha pogut crear la carpeta {}: {1}
+Could not create {}: {1}	No s'ha pogut crear {}: {1}
+could not download the components: check your internet connection	no s'han pogut baixar els components: comproveu la connexió a Internet
+Could not download the files. Check your internet connection and try again.	No s'han pogut baixar els fitxers. Comproveu la connexió a Internet i torneu-ho a provar.
+Could not download the Flathub catalogue. Check the internet connection.	No s'ha pogut baixar el catàleg de Flathub. Comproveu la connexió a Internet.
+Could not end PID {1}: {}	No s'ha pogut finalitzar el PID {1}: {}
+Could not initialize C:\\: {0}	No s'ha pogut inicialitzar C:\\: {0}
+Could not install “{}”	No s'ha pogut instal·lar «{}»
+Could not open {} for SHA-256: {1}	No s'ha pogut obrir {} per a SHA-256: {1}
+Could not parse number '{0}'	No s'ha pogut analitzar el número '{0}'
+Could not prepare the update file: {0}	No s'ha pogut preparar el fitxer d'actualització: {0}
+Could not save the password: {}	No s'ha pogut desar la contrasenya: {}
+Could not save {}: {1}	No s'ha pogut desar {}: {1}
+could not set up yay	no s'ha pogut configurar yay
+Could not start curl to check GitHub Releases: {0}	No s'ha pogut iniciar curl per comprovar GitHub Releases: {0}
+Could not start dropbear: {0}	No s'ha pogut iniciar dropbear: {0}
+Could not start nmcli: {0}	No s'ha pogut iniciar nmcli: {0}
+Could not start the curl download: {0}	No s'ha pogut iniciar la baixada amb curl: {0}
+Could not start wpa_supplicant: {0}	No s'ha pogut iniciar wpa_supplicant: {0}
+Could not start xrdp: {0}	No s'ha pogut iniciar xrdp: {0}
+Could not start {}: {1}	No s'ha pogut iniciar {}: {1}
+Could not write the rollback flag: {0}	No s'ha pogut escriure l'indicador de reversió: {0}
+Could not write {0}: {1}	No s'ha pogut escriure {0}: {1}
+Could not write {}: {1}	No s'ha pogut escriure {}: {1}
+CPU	CPU
+CPU time	Temps de CPU
+Create	Crea
+Create folder	Crea una carpeta
+Create: {} — {}	Crea: {} — {}
+Created	Creat
+Creating copy…	S'està creant la còpia…
+Creating drive C:…	S'està creant la unitat C:…
+Creating GPT partition table on {} ({})...	S'està creant la taula de particions GPT a {} ({})...
+Creating partition: {} ({})	S'està creant la partició: {} ({})
+Current password	Contrasenya actual
+Cursor shape	Forma del cursor
+Cut	Retalla
+d	d
+Dark	Fosc
+Dark style	Estil fosc
+Data is stored on every disk. Losing one is not a problem.	Les dades es desen a cada disc. Perdre'n un no és cap problema.
+Data will be lost	Es perdran dades
+Date	Data
+Date and time	Data i hora
+Date modified	Data de modificació
+Date, time and language	Data, hora i llengua
+Default	Per defecte
+Default apps	Aplicacions per defecte
+Degraded — a disk failed	Degradat — ha fallat un disc
+Delete	Suprimeix
+Delete everything in the trash forever?	Voleu suprimir per sempre tot el contingut de la paperera?
+Delete forever	Suprimeix per sempre
+Delete partition {} ({}, {})	Suprimeix la partició {} ({}, {})
+Delete permanently	Suprimeix permanentment
+Delete permanently?	Voleu suprimir-ho permanentment?
+Delete the selected items forever?	Voleu suprimir per sempre els elements seleccionats?
+Deleted	Suprimit
+Deleting partitions {} on {1}	S'estan suprimint les particions {} a {1}
+Description	Descripció
+Design capacity	Capacitat de disseny
+Desktop	Escriptori
+Desktop and dock	Escriptori i dock
+Desktop portal: file dialogs, screenshots, settings for apps	Portal d'escriptori: diàlegs de fitxers, captures de pantalla, configuració d'aplicacions
+Desktop settings	Configuració de l'escriptori
+Desktop, dock, top bar and workspaces	Escriptori, dock, barra superior i espais de treball
+Details	Detalls
+Developer tools	Desenvolupament
+Device	Dispositiu
+Device detection	Detecció de dispositius
+Device {} can now be safely removed.	Ara podeu extreure el dispositiu {} amb seguretat.
+Devices did not appear: {}	Els dispositius no han aparegut: {}
+Dimensions	Dimensions
+Disable while typing	Desactiva mentre s'escriu
+Disabled	Desactivat
+Discard	Descarta
+Disconnect	Desconnecta
+Disconnected	Desconnectat
+Disconnecting…	S'està desconnectant…
+Disk	Disc
+Disk read / written	Lectura / escriptura de disc
+Disk too small: at least 2 GB is required on each disk.	Disc massa petit: calen com a mínim 2 GB a cada disc.
+Disk {}	Disc {}
+Disks	Discos
+Disks and USB drives	Discos i unitats USB
+Disks work together, no protection from a disk failure	Els discos treballen plegats, sense protecció davant la fallada d'un disc
+Display	Pantalla
+Display arrangement	Disposició de les pantalles
+Display charge percentage next to the battery icon in the top bar	Mostra el percentatge de càrrega al costat de la icona de bateria a la barra superior
+Display settings are not available	La configuració de pantalla no està disponible
+DNS	DNS
+DNS servers must be IP addresses, e.g. 1.1.1.1.	Els servidors DNS han de ser adreces IP, p. ex. 1.1.1.1.
+Do not disturb	No molesteu
+Dock	Dock
+Document	Document
+Documents	Documents
+Done	Fet
+Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	Fet! (Mode de previsualització: no s'han modificat els discos reals de l'amfitrió. A FavorOS Live: {})
+Done.	Fet.
+Double click!	Doble clic!
+Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	Feu doble clic en un fitxer .exe per executar-lo. Els jocs i programes es desen a la unitat C:, com a Windows.
+Download and install	Baixa i instal·la
+Download error {}: {}	Error de baixada {}: {}
+Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	El fitxer baixat {} no és una imatge SquashFS vàlida (malmès o resposta HTML).
+Downloading FavorOS {}…	S'està baixant FavorOS {}…
+Downloading the Flathub catalogue…	S'està baixant el catàleg de Flathub…
+Downloading {} components…	S'estan baixant els components de {}…
+Downloads	Baixades
+Drag a window to a screen edge to fill half of it, to the top — to maximise.	Arrossegueu una finestra a una vora de la pantalla per ocupar-ne la meitat, a dalt per maximitzar-la.
+Drive C:	Unitat C:
+Drive C: needs at least 4 GB.	La unitat C: necessita com a mínim 4 GB.
+drive C: {}	unitat C: {}
+Driver	Controlador
+Drives	Unitats
+Drop here to bookmark	Deixeu anar aquí per afegir un marcador
+Drop on another app to make a folder	Deixeu anar sobre una altra aplicació per crear una carpeta
+dropbear exited with an error (code {}). Check /run/favor-ssh.log	dropbear ha sortit amb un error (codi {}). Comproveu /run/favor-ssh.log
+Dunes	Dunes
+Duplicate	Duplica
+Duration	Durada
+DVD/ISO drive	Unitat DVD/ISO
+e.g. Office	p. ex. Oficina
+Each desktop keeps its own windows. Super+1…4 switches between them.	Cada escriptori conserva les seves finestres. Super+1…4 hi alterna.
+Earlier this year	A principis d'any
+Eco (30 fps)	Eco (30 fps)
+Edit	Edita
+Effects	Efectes
+Emoji	Emojis
+Empty	Buit
+empty command	ordre buida
+Empty document	Document buit
+Empty trash	Buida la paperera
+Empty Trash	Buida la paperera
+en {}	ca {}
+Enable intermediate 125%, 150% and 175% scale steps	Activa els passos d'escala intermedis de 125%, 150% i 175%
+Enabled	Activat
+ENABLED (Linux kernel)	ACTIVAT (nucli Linux)
+End	Finalitza
+End process tree	Finalitza l'arbre de processos
+End task	Finalitza la tasca
+End “%1” and all its child processes? Unsaved data will be lost.	Voleu finalitzar «%1» i tots els seus processos fills? Es perdran les dades no desades.
+Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	Amplia la pantalla al voltant del punter · Super+Alt+8, zoom amb Super+Alt+= i Super+Alt+−
+Enter a name for the rule.	Introduïu un nom per a la regla.
+Enter Password	Introduïu la contrasenya
+Enter the network name (SSID)	Introduïu el nom de la xarxa (SSID)
+Enter the PIN or passkey for {}:	Introduïu el PIN o la clau d'accés per a {}:
+Enter this code on {}:	Introduïu aquest codi a {}:
+Enter your name.	Introduïu el vostre nom.
+EnvironmentFile {} not found	No s'ha trobat EnvironmentFile {}
+Erase disk	Esborra el disc
+Error creating {}: {1}	Error en crear {}: {1}
+Error downloading the OTA image.	Error en baixar la imatge OTA.
+Error reading volumes: {0}	Error en llegir els volums: {0}
+Error reading {} for SHA-256: {1}	Error en llegir {} per a SHA-256: {1}
+Error saving the key: {0}	Error en desar la clau: {0}
+Error saving the keys: {0}	Error en desar les claus: {0}
+Error saving the pending image: {0}	Error en desar la imatge pendent: {0}
+Error starting curl: {0}	Error en iniciar curl: {0}
+Error starting engine {}: {1}	Error en iniciar el motor {}: {1}
+Error writing {}: {1}	Error en escriure {}: {1}
+Ethernet	Ethernet
+Every disk holds a full copy; survives a failed disk	Cada disc conté una còpia completa; resisteix la fallada d'un disc
+Existing file	Fitxer existent
+exit code {}	codi de sortida {}
+Expected ',' or ']' at position {}	S'esperava ',' o ']' a la posició {}
+Expected ',' or '}}' at position {}	S'esperava ',' o '}}' a la posició {}
+Expected ':' after key \"{0}\"	S'esperava ':' després de la clau \"{0}\"
+Expected a JSON literal at position {}	S'esperava un literal JSON a la posició {}
+Expected a JSON string at position {}	S'esperava una cadena JSON a la posició {}
+Explore	Explora
+Extra Ctrl	Ctrl addicional
+Extract here	Extreu aquí
+Extracting…	S'està extraient…
+Failed to run rfkill	No s'ha pogut executar rfkill
+Failed to start {0}: {1}	No s'ha pogut iniciar {0}: {1}
+Fast finger movements move the pointer further	Els moviments ràpids dels dits desplacen el punter més lluny
+Faster than one disk and survives the failure of any one of them.	Més ràpid que un sol disc i resisteix la fallada de qualsevol d'ells.
+favor-box as-user -- program [arguments]	favor-box as-user -- programa [arguments]
+favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <package>	favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <paquet>
+favor-box install <file.deb|.rpm|.pkg.tar.zst>	favor-box install <fitxer.deb|.rpm|.pkg.tar.zst>
+favor-box launch <box> <package>	favor-box launch <contenidor> <paquet>
+favor-box: unknown command \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>	favor-box: ordre desconeguda «{0}»\n  list | create <contenidor> | enter <contenidor> | run <contenidor> -- ordre | install <fitxer> | sync | rm <contenidor>
+favor-svc — FavorOS service manager\n\n  favor-svc daemon\n  favor-svc <systemctl command> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]	favor-svc — gestor de serveis de FavorOS\n\n  favor-svc daemon\n  favor-svc <ordre systemctl> [servei…]\n  service <servei> start|stop|restart|status\n  journalctl -u <servei> [-f] [-n N]
+Favorites	Preferits
+FavorOS (mirror {})	FavorOS (rèplica {})
+FavorOS apps ({}):	Aplicacions de FavorOS ({}):
+FavorOS connects to these networks automatically. The last one you chose is preferred.	FavorOS es connecta automàticament a aquestes xarxes. Es prefereix l'última triada.
+FavorOS diagnostics:	Diagnòstic de FavorOS:
+FavorOS drives found:	Unitats de FavorOS trobades:
+FavorOS installation	Instal·lació de FavorOS
+FavorOS installation complete! Volume: {} ({}) • casefold={}	Instal·lació de FavorOS completada! Volum: {} ({}) • casefold={}
+FavorOS is built with Smithay and Slint (slint.dev).	FavorOS està construït amb Smithay i Slint (slint.dev).
+FavorOS is installed	FavorOS està instal·lat
+FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.	FavorOS s'executa des de la unitat USB: les aplicacions es mantenen en memòria i les grans no hi cabran. Instal·leu FavorOS per usar la botiga completament.
+FavorOS is up to date	FavorOS està actualitzat
+FavorOS Media	FavorOS Multimèdia
+FavorOS sysroot initialized:	Sysroot de FavorOS inicialitzat:
+FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.	L'actualització de FavorOS {} ({:.1} MB, {2}) és a punt per instal·lar. Reinicieu l'ordinador per aplicar-la.
+FavorOS updates as a whole: the system image is replaced on restart, your files stay.	FavorOS s'actualitza com un tot: la imatge del sistema se substitueix en reiniciar i els vostres fitxers es conserven.
+FavorOS Windows Runner	Execució de Windows (FavorOS)
+FavorOS {} is available	FavorOS {} està disponible
+File	Fitxer
+File already exists	El fitxer ja existeix
+File operations	Operacions de fitxers
+Files	Fitxers
+Files found	Fitxers trobats
+Filesystem	Sistema de fitxers
+Find	Cerca
+Find in document	Cerca al document
+Find in history…	Cerca a l'historial…
+Finding out where you are…	S'està determinant la vostra ubicació…
+Fingers for gestures	Dits per als gestos
+Finishing the setup…	S'està finalitzant la configuració…
+Firewall	Tallafocs
+Firewall turned off.	Tallafocs desactivat.
+Flatpak is not installed in this system.	Flatpak no està instal·lat en aquest sistema.
+Folder	Carpeta
+Folder not found	No s'ha trobat la carpeta
+Folders	Carpetes
+Folders first	Carpetes primer
+Folds	Plecs
+Font	Tipus de lletra
+Font size	Mida de la lletra
+For apps started after the change	Per a les aplicacions iniciades després del canvi
+For example, Alex	Per exemple, Àlex
+For example, Game server	Per exemple, Servidor de jocs
+For left-handed use, choose the right button	Per a esquerrans, trieu el botó dret
+Forget	Oblida
+Format	Format
+format as boot partition	formata com a partició d'arrencada
+format as drive C:	formata com a unitat C:
+Formatting boot partition {0}	S'està formatant la partició d'arrencada {0}
+Formatting the UEFI system partition (FAT32) on {0}...	S'està formatant la partició del sistema UEFI (FAT32) a {0}...
+Formatting {0} as ext4 (casefold for C:\\)...	S'està formatant {0} com a ext4 (casefold per a C:\\)...
+Four or more disks; fast and survives a failed disk	Quatre o més discos; ràpid i resisteix la fallada d'un disc
+fps	fps
+Fractional scaling	Escalat fraccionari
+Free	Lliure
+Free space	Espai lliure
+Free space: {}	Espai lliure: {}
+Frequency driver	Controlador de freqüència
+From	De
+From the location of your network	Segons la ubicació de la xarxa
+from {}	de {}
+Frosted glass under the top bar, dock and menus	Vidre translúcid sota la barra superior, el dock i els menús
+Full charge capacity	Capacitat de càrrega completa
+Fully charged	Completament carregada
+Games	Jocs
+Gateway	Passarel·la
+gateway	passarel·la
+GB	GB
+General	General
+Genie	Geni
+GHz	GHz
+GitHub API rate limit reached. Try again in a few minutes.	S'ha arribat al límit de peticions de l'API de GitHub. Torneu-ho a provar d'aquí a uns minuts.
+GitHub API returned HTTP {0}. Check your internet connection.	L'API de GitHub ha retornat HTTP {0}. Comproveu la connexió a Internet.
+GitHub API returned HTTP {0}. Repository: {1}	L'API de GitHub ha retornat HTTP {0}. Repositori: {1}
+GitHub connection error: {0}	Error de connexió amb GitHub: {0}
+Go to desktop 1…4	Ves a l'escriptori 1…4
+Good afternoon, {}	Bona tarda, {}
+Good evening, {}	Bon vespre, {}
+Good morning and the date in the top-left corner	Salutació i data a la cantonada superior esquerra
+Good morning, {}	Bon dia, {}
+Good night, {}	Bona nit, {}
+GPU	GPU
+GPU clock	Freqüència de GPU
+Graphics	Gràfics
+Graphics and photo	Gràfics i fotografia
+Gray	Gris
+Green	Verd
+Greeting	Salutació
+Group	Grup
+h	h
+Handles	Descriptors
+Hard disk ({0})	Disc dur ({0})
+Hardware address	Adreça de maquinari
+HDD	HDD
+Headphones, mice, keyboards and other devices	Auriculars, ratolins, teclats i altres dispositius
+Healthy	En bon estat
+hidden (Linux root isolated)	ocult (arrel de Linux aïllada)
+High	Alt
+High contrast	Contrast alt
+High performance and power usage	Alt rendiment i consum d'energia
+High priority	Prioritat alta
+Hills	Turons
+Hold a key here…	Manteniu premuda una tecla aquí…
+Home	Carpeta personal
+Home network	Xarxa domèstica
+Horizon	Horitzó
+Hot corner, window switching and workspaces	Cantonada activa, canvi de finestres i espais de treball
+Hot corners	Cantonades actives
+How long to hold a key before it repeats	Temps que cal mantenir una tecla abans que es repeteixi
+Huge	Enorme
+ICMP has no ports; leave the port empty.	ICMP no té ports; deixeu el camp del port buit.
+Icon size	Mida de les icones
+Icons grow under the pointer	Les icones creixen sota el punter
+Icons on the desktop	Icones a l'escriptori
+If any disk fails, the data will be lost. Keep backups.	Si falla algun disc, es perdran les dades. Feu còpies de seguretat.
+If something broke after the last update.	Si alguna cosa ha fallat després de la darrera actualització.
+If the server asks for it	Si el servidor ho demana
+Ignore accidental touches while typing on the keyboard	Ignora els tocs accidentals mentre s'escriu al teclat
+Image	Imatge
+Image Viewer	Visualitzador d'imatges
+Images	Imatges
+Import a WireGuard or OpenVPN file, or enter PPTP server details.	Importeu un fitxer WireGuard o OpenVPN, o introduïu les dades del servidor PPTP.
+In use	En ús
+Include extension	Inclou l'extensió
+Incoming	Entrant
+Incoming connections are closed by default. Change profiles and rules in the Firewall app.	Les connexions entrants estan tancades per defecte. Canvieu perfils i regles a l'aplicació Tallafocs.
+Incoming connections are closed; ping and discovery in the local network work.	Les connexions entrants estan tancades; el ping i la detecció a la xarxa local funcionen.
+Incomplete expression	Expressió incompleta
+Incomplete SSH key format (expected: <type> <base64> [comment])	Format de clau SSH incomplet (s'esperava: <tipus> <base64> [comentari])
+Initialization error: {0}	Error d'inicialització: {0}
+Initializing unified drive C:\\ (casefold, user {})...	S'està inicialitzant la unitat C:\\ unificada (casefold, usuari {})...
+Input	Entrada
+Input device	Dispositiu d'entrada
+Input level	Nivell d'entrada
+Input sources	Fonts d'entrada
+Input volume	Volum d'entrada
+Install	Instal·la
+Install a program	Instal·la un programa
+Install now	Instal·la ara
+Install on a single disk.	Instal·la en un sol disc.
+Installation failed	La instal·lació ha fallat
+Installation failed (code {0}).	La instal·lació ha fallat (codi {0}).
+Installation failed.	La instal·lació ha fallat.
+installed	instal·lat
+Installed	Instal·lades
+Installed version: {}	Versió instal·lada: {}
+Installing FavorOS…	S'està instal·lant FavorOS…
+Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	S'està instal·lant el carregador UEFI (BOOTX64.EFI + nucli) a {2} (rèplica {}/{})...
+Installing…	S'està instal·lant…
+Interface language	Llengua de la interfície
+Interface language, clock and time zone	Llengua de la interfície, rellotge i fus horari
+internal error	error intern
+Internet	Internet
+Invalid \\uXXXX	\\uXXXX no vàlid
+Invalid characters in name	Caràcters no vàlids al nom
+Invalid disk configuration.	Configuració de discos no vàlida.
+Invalid GitHub API response: {0}	Resposta no vàlida de l'API de GitHub: {0}
+Invalid hex number \\u{0}	Número hexadecimal no vàlid \\u{0}
+Invalid JSON number	Número JSON no vàlid
+invalid package name	nom de paquet no vàlid
+Invalid UTF-8 string in JSON	Cadena UTF-8 no vàlida en JSON
+Invert selection	Inverteix la selecció
+Invisible on the network: no ping replies, protection against scans and SYN floods.	Invisible a la xarxa: sense respostes ping, protecció contra escanejos i inundacions SYN.
+IP address: {}	Adreça IP: {}
+IPv4 address	Adreça IPv4
+IPv6 address	Adreça IPv6
+Items in Trash can be restored or permanently removed.	Els elements de la paperera es poden restaurar o suprimir permanentment.
+Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}	La tasca de {0}.service ha fallat: {1}\nVegeu: systemctl status {0} o journalctl -u {0}
+KB	KB
+Keep	Conserva
+Keep both	Conserva tots dos
+Keep partitions	Conserva les particions
+Keep these display settings?	Voleu conservar aquesta configuració de pantalla?
+Kernel	Nucli
+Keyboard	Teclat
+Keyboard shortcuts	Dreceres de teclat
+Landscape	Horitzontal
+Landscape (flipped)	Horitzontal (invertit)
+Language	Llengua
+Large	Gran
+Large text	Text gran
+Last week	La setmana passada
+Late frames	Fotogrames retardats
+Later	Més tard
+Launch preparation error: {0}	Error de preparació del llançament: {0}
+Layout switching	Canvi de disposició
+Layouts and keyboard shortcuts	Disposicions i dreceres de teclat
+Leave the new password empty to remove it.	Deixeu la nova contrasenya buida per eliminar-la.
+Left	Esquerra
+Left {}%	Esquerra {}%
+License	Llicència
+Light	Clar
+Light style	Estil clar
+Light waves	Ones de llum
+Limit the rate of new connections.	Limita la freqüència de connexions noves.
+lines	línies
+Lines: {}	Línies: {}
+Link	Enllaç
+Link speed	Velocitat d'enllaç
+Listening ports	Ports a l'escolta
+Live	Vius
+Live microphone level	Nivell del micròfon en directe
+Live pictures	Imatges animades
+Live wallpapers are drawn by the graphics card and do not load the processor.	Els fons de pantalla animats es dibuixen amb la targeta gràfica i no carreguen el processador.
+Loading pictures…	S'estan carregant les imatges…
+Local disk	Disc local
+Local disk (C:)	Disc local (C:)
+Local network discovery	Detecció a la xarxa local
+Location	Ubicació
+Lock	Bloqueja
+Lock screen	Bloqueja la pantalla
+Lock the screen	Bloqueja la pantalla
+Lock the screen after	Bloqueja la pantalla al cap de
+Log	Registre
+Log blocked packets	Registra els paquets bloquejats
+Log out	Tanca la sessió
+Logging of blocked packets is off (Overview → Protection).	El registre de paquets bloquejats està desactivat (Resum → Protecció).
+Logical processors	Processadors lògics
+Low	Baix
+Low priority	Prioritat baixa
+m	m
+Magnification	Ampliació
+Magnifier	Lupa
+Magnifier: zoom in	Lupa: amplia
+Magnifier: zoom out	Lupa: redueix
+Mail	Correu
+Make a copy	Fes una còpia
+Make default	Fes predeterminat
+Make FavorOS easier to see, hear and use	Feu FavorOS més fàcil de veure, sentir i utilitzar
+Make primary	Fes principal
+Manual address	Adreça manual
+Manual partitioning	Particionament manual
+Maximise	Maximitza
+Maximize window	Maximitza la finestra
+Maximum isolation: stealth mode and every blocked packet is logged.	Aïllament màxim: mode sigil·lós i registre de cada paquet bloquejat.
+Maximum speed	Velocitat màxima
+MB	MB
+Mbit/s	Mbit/s
+mDNS, printers and file sharing in the home network.	mDNS, impressores i compartició de fitxers a la xarxa domèstica.
+Media	Multimèdia
+Media Player	Reproductor multimèdia
+Medium	Mitjà
+Members	Membres
+Memory	Memòria
+Memory clock	Freqüència de memòria
+Memory composition	Composició de la memòria
+Memory pressure	Pressió de memòria
+Menu key	Tecla Menú
+Message bus between programs	Bus de missatges entre programes
+MHz	MHz
+Middle click emulation	Emulació del clic central
+Minimize animation	Animació de minimització
+Mirror	Rèplica
+Missing tag_name field in the GitHub Releases response	Falta el camp tag_name a la resposta de GitHub Releases
+Mode	Mode
+Model	Model
+Modified	Modificat
+Modified:	Modificat:
+More…	Més…
+Mount	Munta
+Mounted at	Muntat a
+Mouse	Ratolí
+Mouse and touchpad	Ratolí i ratolí tàctil
+Move	Mou
+Move to Trash	Mou a la paperera
+Move to “%1”	Mou a «%1»
+Move window to the next workspace	Mou la finestra a l'espai de treball següent
+Move window to the previous workspace	Mou la finestra a l'espai de treball anterior
+Moving…	S'està movent…
+ms	ms
+Multitasking	Multitasca
+Music	Música
+Music and video	Música i vídeo
+Muted	Silenciat
+My devices	Els meus dispositius
+Name	Nom
+Name + 001	Nom + 001
+Name + 1	Nom + 1
+Name + Date	Nom + Data
+Name cannot be empty	El nom no pot estar buit
+Named Pipe creation error: {0}	Error en crear Named Pipe: {0}
+Named Pipe read error: {0}	Error de lectura de Named Pipe: {0}
+Named Pipe write error: {0}	Error d'escriptura de Named Pipe: {0}
+native binfmt_pe.ko in the kernel	binfmt_pe.ko natiu al nucli
+Natural scrolling	Desplaçament natural
+Nearby devices	Dispositius propers
+Needs {} disks	Calen {} discos
+Network	Xarxa
+Network connections	Connexions de xarxa
+Network error while contacting GitHub: {0}	Error de xarxa en contactar amb GitHub: {0}
+Network name	Nom de la xarxa
+Network printer	Impressora de xarxa
+Network profile	Perfil de xarxa
+Network settings applied.	S'ha aplicat la configuració de xarxa.
+Never	Mai
+new build	nova compilació
+New devices appear here automatically.	Els dispositius nous apareixen aquí automàticament.
+New document	Document nou
+New document.txt	Document nou.txt
+New folder	Carpeta nova
+New folder with selection	Carpeta nova amb la selecció
+New partition	Partició nova
+New password	Contrasenya nova
+New rule	Regla nova
+New tab	Pestanya nova
+New VPN connection	Connexió VPN nova
+New window	Finestra nova
+Newer	Més recent
+Next	Següent
+Next keyboard layout	Disposició de teclat següent
+Next workspace	Espai de treball següent
+nftables is not available here; rules are saved and applied in FavorOS.	nftables no està disponible aquí; les regles es desen i s'apliquen a FavorOS.
+Night light	Llum nocturna
+no	no
+no (console / X11)	no (consola / X11)
+No adapter	Sense adaptador
+No app to open this file	Cap aplicació pot obrir aquest fitxer
+No applications available	No hi ha cap aplicació disponible
+No apps installed yet	Encara no hi ha cap aplicació instal·lada
+No apps yet	Encara no hi ha aplicacions
+No Bluetooth adapter	Cap adaptador Bluetooth
+No Bluetooth adapter found	No s'ha trobat cap adaptador Bluetooth
+no command	sense ordre
+No connection to GitHub. Check Wi-Fi or Ethernet.	Sense connexió amb GitHub. Comproveu el Wi-Fi o l'Ethernet.
+no container \"{0}\"	no existeix el contenidor «{0}»
+no container \"{0}\": favor-box create {0}	no existeix el contenidor «{0}»: favor-box create {0}
+No emoji found	No s'ha trobat cap emoji
+no ExecStart=	falta ExecStart=
+No file chosen (.conf)	Cap fitxer triat (.conf)
+No file chosen (.ovpn)	Cap fitxer triat (.ovpn)
+No free space found.	No s'ha trobat espai lliure.
+No matches	Sense coincidències
+No matching files found	No s'han trobat fitxers coincidents
+No microphone	Cap micròfon
+No new printers found	No s'han trobat impressores noves
+No notifications	Sense notificacions
+No open windows	No hi ha finestres obertes
+No paired devices	Cap dispositiu emparellat
+No partition selected for \"{}\".	No s'ha seleccionat cap partició per a «{}».
+no password	sense contrasenya
+No pictures here	Aquí no hi ha imatges
+No printers are set up yet.	Encara no hi ha cap impressora configurada.
+No printers yet	Encara no hi ha impressores
+No programs are listening for connections.	Cap programa espera connexions.
+No response from the GitHub API.	Sense resposta de l'API de GitHub.
+No RootFS image (*.sqsh) found in the GitHub release.	No s'ha trobat cap imatge RootFS (*.sqsh) a la versió de GitHub.
+No RT_GROUP_ICON icon group found in the file.	No s'ha trobat el grup d'icones RT_GROUP_ICON al fitxer.
+No rules yet.	Encara no hi ha regles.
+No sound output found.	No s'ha trobat cap sortida de so.
+No startup apps. Apps added to startup in their settings, and programs in the Windows Startup folder, appear here.	No hi ha aplicacions d'inici. Aquí apareixen les aplicacions afegides a l'inici i els programes de la carpeta Startup de Windows.
+No suitable apps	Cap aplicació adequada
+No VPN connections	Sense connexions VPN
+No Wi-Fi adapter	Cap adaptador Wi-Fi
+No Wi-Fi adapter found	No s'ha trobat cap adaptador Wi-Fi
+No Wi-Fi adapter found (/sys/class/net/*/wireless)	No s'ha trobat cap adaptador Wi-Fi (/sys/class/net/*/wireless)
+No windows on this desktop	No hi ha finestres en aquest escriptori
+no {} image in the catalog	no hi ha cap imatge {} al catàleg
+None	Cap
+none	cap
+Normal	Normal
+Not available	No disponible
+Not chosen	No triat
+Not connected	No connectat
+Not defined	No definit
+Not enough disk space.	No hi ha prou espai al disc.
+Not found	No trobat
+not installed	no instal·lat
+not installed (expected in {})	no instal·lat (s'esperava a {})
+not loaded (run: modprobe ntsync)	no carregat (executeu: modprobe ntsync)
+not loaded (using user-space fallback)	no carregat (s'usa el mode alternatiu d'espai d'usuari)
+Not measured	No mesurat
+Not mounted	No muntat
+not registered	no registrat
+Not running	No en execució
+not set	no definit
+Not synchronized	No sincronitzat
+Note: \"{0}\" is run as \"{1}\".	Nota: «{0}» s'executa com a «{1}».
+Nothing	Res
+Nothing found	No s'ha trobat res
+Nothing here yet	Encara no hi ha res aquí
+Nothing was blocked recently.	No s'ha bloquejat res recentment.
+Notifications	Notificacions
+Notifications and calendar	Notificacions i calendari
+NT Registry read error: {0}	Error de lectura del Registre NT: {0}
+NT Registry write error: {0}	Error d'escriptura al Registre NT: {0}
+NumLock on at startup	NumLock activat a l'inici
+NVMe drive ({0})	Unitat NVMe ({0})
+occupies	ocupa
+off	desactivat
+Off	Desactivat
+Off: the pointer moves exactly with the mouse — better for games and precise work	Desactivat: el punter es mou exactament amb el ratolí — millor per a jocs i feina precisa
+Office	Oficina
+OK	D'acord
+Older	Més antic
+on	activat
+On	Activat
+On a schedule	Segons horari
+On battery	Amb bateria
+On-screen keyboard	Teclat en pantalla
+One disk	Un disc
+Only in the notification list	Només a la llista de notificacions
+Only programs allowed by rules can connect out. For experts.	Només els programes permesos per regles poden connectar-se a l'exterior. Per a experts.
+Only the current workspace	Només l'espai de treball actual
+Only urgent notifications show banners; the rest wait in the list	Només les notificacions urgents mostren bàners; la resta esperen a la llista
+Open	Obre
+Open a PDF document to read it	Obriu un document PDF per llegir-lo
+Open a video or music file to start playing	Obriu un fitxer de vídeo o música per reproduir-lo
+Open Desktop in Files	Obre l'escriptori a Fitxers
+Open document	Obre un document
+Open document…	Obre un document…
+Open file	Obre un fitxer
+Open file location	Obre la ubicació del fitxer
+Open files	Fitxers oberts
+Open file…	Obre un fitxer…
+Open Firewall	Obre el Tallafocs
+Open in new tab	Obre en una pestanya nova
+Open in new window	Obre en una finestra nova
+Open in Terminal	Obre al Terminal
+Open in {}	Obre amb {}
+Open media	Obre multimèdia
+Open ports	Ports oberts
+Open Settings	Obre la Configuració
+Open Terminal here	Obre el Terminal aquí
+Open the App Store	Obre la Botiga d'aplicacions
+Open Trash	Obre la paperera
+Open with	Obre amb
+Open With	Obre amb
+Open with…	Obre amb…
+Open · signal {}%	Oberta · senyal {}%
+OpenVPN configuration	Configuració d'OpenVPN
+OpenVPN file	Fitxer OpenVPN
+Orange	Taronja
+Orientation	Orientació
+Other application…	Altra aplicació…
+Other computers can check that this one is online.	Altres ordinadors poden comprovar que aquest és en línia.
+Other partitions left unchanged: {0}	Altres particions sense canvis: {0}
+Others	Altres
+Otherwise Alt+Tab shows windows from all workspaces	En cas contrari, Alt+Tab mostra finestres de tots els espais de treball
+Outgoing	Sortint
+Output	Sortida
+Output and input devices, volume and system sounds	Dispositius de sortida i entrada, volum i sons del sistema
+Output device	Dispositiu de sortida
+Overall utilization	Ús global
+Overview	Resum
+Overview and search	Vista general i cerca
+Owner	Propietari
+Package not found in the repositories.	No s'ha trobat el paquet als repositoris.
+Packets allowed	Paquets permesos
+Packets blocked	Paquets bloquejats
+Pages	Pàgines
+Pair	Emparella
+Parent process	Procés pare
+Particles	Partícules
+Partition {} ({}, {}): {}	Partició {} ({}, {}): {}
+Password	Contrasenya
+Password changed.	Contrasenya canviada.
+Password removed. Anyone can unlock this computer.	Contrasenya eliminada. Qualsevol persona pot desbloquejar aquest ordinador.
+Paste	Enganxa
+Paste a public SSH key (ssh-ed25519 or ssh-rsa)	Enganxeu una clau SSH pública (ssh-ed25519 o ssh-rsa)
+Path	Camí
+Path copied	Camí copiat
+Pattern	Patró
+Paused	En pausa
+PDF document	Document PDF
+PDF documents	Documents PDF
+PDF Viewer	Visualitzador de PDF
+PE parse error: {0}	Error d'anàlisi PE: {0}
+per second	per segon
+Performance	Rendiment
+Permissions	Permisos
+Petals	Pètals
+Photos	Fotos
+Pictures	Imatges
+PID	PID
+PIN or passkey	PIN o clau d'accés
+Pin to dock	Fixa al dock
+Pinned and running apps. Click a running app to show or hide it.	Aplicacions fixades i obertes. Feu clic en una aplicació oberta per mostrar-la o ocultar-la.
+Platform	Plataforma
+Play a short chime on the active output	Reprodueix un so breu a la sortida activa
+Play sounds for notifications and system events	Reprodueix sons per a notificacions i esdeveniments del sistema
+Plugged in	Endollat
+Plugged in, not charging	Endollat, no carrega
+Pointer	Punter
+Pointer acceleration	Acceleració del punter
+Pointer size	Mida del punter
+Pointer speed	Velocitat del punter
+Pointer speed, scrolling and touchpad gestures	Velocitat del punter, desplaçament i gestos del ratolí tàctil
+Port 22. Sign in with the system password or a key.	Port 22. Inicieu sessió amb la contrasenya del sistema o una clau.
+Port 3389, for the Windows Remote Desktop client	Port 3389, per al client d'Escriptori remot de Windows
+Port 5900	Port 5900
+Port must be a number 1–65535, a range like 6000-6010 or a list.	El port ha de ser un número 1–65535, un interval com 6000-6010 o una llista.
+Port or range	Port o interval
+Port {0} is reserved for the local RDP bridge — choose another port (for example, 5900).	El port {0} està reservat per al pont RDP local — trieu un altre port (per exemple, 5900).
+port {}	port {}
+Portals for Flatpak apps	Portals per a aplicacions Flatpak
+Portrait	Vertical
+Portrait (flipped)	Vertical (invertit)
+Position	Posició
+Power	Energia
+Power menu	Menú d'energia
+Power mode	Mode d'energia
+Power saver	Estalvi d'energia
+Power saving	Estalvi d'energia
+Preparing AUR package builds (base-devel, git, yay)…	S'està preparant la compilació de paquets AUR (base-devel, git, yay)…
+Preparing disk {0}...	S'està preparant el disc {0}...
+Preparing pacman keys…	S'estan preparant les claus de pacman…
+Preparing the disks…	S'estan preparant els discos…
+Preparing…	S'està preparant…
+Presentation	Presentació
+Press Esc to cancel	Premeu Esc per cancel·lar
+Press keys…	Premeu les tecles…
+Press left and right buttons together for a middle click	Premeu els botons esquerre i dret alhora per fer un clic central
+Press modifier keys one at a time: Ctrl, then C instead of Ctrl+C	Premeu les tecles modificadores d'una en una: Ctrl, i després C en lloc de Ctrl+C
+Press Super to see all windows, switch desktops and search for apps.	Premeu Super per veure totes les finestres, canviar d'escriptori i cercar aplicacions.
+Preview	Previsualització
+Preview mode: disks will not be changed.	Mode de previsualització: no es modificaran els discos.
+Preview open windows when hovering a dock icon	Previsualitza les finestres obertes en passar per sobre d'una icona del dock
+Previous workspace	Espai de treball anterior
+Primary	Principal
+Primary button	Botó principal
+Primary display	Pantalla principal
+Print	Imprimeix
+Print on both sides	Imprimeix a doble cara
+Print test page	Imprimeix pàgina de prova
+Printer	Impressora
+Printer address, e.g. 192.168.1.50	Adreça de la impressora, p. ex. 192.168.1.50
+Printers	Impressores
+Printers connected with USB and printers on your network that support IPP Everywhere or AirPrint are found automatically.	Les impressores USB i les de xarxa compatibles amb IPP Everywhere o AirPrint es detecten automàticament.
+Printing…	S'està imprimint…
+Priority	Prioritat
+Prism	Prisma
+Private memory	Memòria privada
+Processes	Processos
+Processor	Processador
+Profile: {}. Rules: {}.	Perfil: {}. Regles: {}.
+Program	Programa
+program not found in the menu	no s'ha trobat el programa al menú
+Programs	Programes
+Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it.	Programes d'aquest ordinador que esperen connexions de xarxa. Un port només és accessible des de fora si una regla ho permet.
+Properties	Propietats
+protected	protegit
+Protection	Protecció
+Protection is off	La protecció està desactivada
+Protection is on	La protecció està activada
+Protects this computer from unwanted network connections	Protegeix aquest ordinador de connexions de xarxa no desitjades
+Proxy	Servidor intermediari
+Public network	Xarxa pública
+PulseAudio compatibility	Compatibilitat amb PulseAudio
+Purple	Porpra
+Push the pointer into a screen corner to run an action	Porteu el punter a una cantonada de la pantalla per executar una acció
+Put your device into pairing mode to make it visible here.	Poseu el dispositiu en mode d'emparellament perquè sigui visible aquí.
+Quick Look	Vista ràpida
+Quick settings	Configuració ràpida
+RAID 0 · speed	RAID 0 · velocitat
+RAID 1 · mirror	RAID 1 · rèplica
+RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {0}).	RAID 10 necessita un nombre parell de discos, com a mínim 4 (4, 6, 8; seleccionats: {0}).
+RAID 10 · speed and safety	RAID 10 · velocitat i seguretat
+RAID 5 needs at least 3 disks (selected: {0}).	RAID 5 necessita com a mínim 3 discos (seleccionats: {0}).
+RAID 5 · balance	RAID 5 · equilibri
+RAID array	Matriu RAID
+Range	Interval
+RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	RDP configurat al port {} (xrdp + el pont favor-comp s'iniciaran a FavorOS){1}
+RDP server (remote desktop)	Servidor RDP (escriptori remot)
+RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	Servidor RDP (xrdp) en execució al port {} (pont favor-comp :{}){2}
+RDP server stopped{0}	Servidor RDP aturat{0}
+RDP settings (port {}) saved (starting it live on the host needs root){1}	Configuració RDP (port {}) desada (iniciar-lo en directe a l'amfitrió requereix root){1}
+Read	Lectura
+Read aloud	Llegeix en veu alta
+reads up to {0}× faster	lectures fins a {0}× més ràpides
+reads up to {}× faster	lectures fins a {}× més ràpides
+Ready	Preparat
+Ready to install	A punt per instal·lar
+real write	escriptura real
+Receive	Recepció
+Received	Rebut
+Recent	Recents
+Recent documents	Documents recents
+Recently blocked connections.	Connexions bloquejades recentment.
+Recently played	Reproduïts recentment
+Recently used	Usats recentment
+recommended	recomanat
+Recommended applications	Aplicacions recomanades
+Recovery	Recuperació
+Red	Vermell
+Redo	Refés
+Redone	Refet
+Reduced performance and power usage	Rendiment i consum d'energia reduïts
+Refresh	Actualitza
+Refresh rate	Freqüència d'actualització
+Reject	Rebutja
+Release over the dock to pin, or on the desktop to add a shortcut	Deixeu anar sobre el dock per fixar-lo, o a l'escriptori per afegir una drecera
+Release {0} has no *.sqsh file for an OTA update.	La versió {0} no té cap fitxer *.sqsh per a una actualització OTA.
+Remote access	Accés remot
+Remote desktop (RDP)	Escriptori remot (RDP)
+Removable	Extraïble
+Removable disk	Disc extraïble
+Remove	Elimina
+Remove from folder	Treu de la carpeta
+Remove installed Linux applications?	Voleu eliminar les aplicacions de Linux instal·lades?
+Remove the installation media and restart the computer.	Retireu el suport d'instal·lació i reinicieu l'ordinador.
+Removing…	S'està eliminant…
+Rename	Canvia el nom
+Rename bookmark	Canvia el nom del marcador
+Rename folder	Canvia el nom de la carpeta
+Repeat	Repeteix
+Repeat delay	Retard de repetició
+Repeat speed	Velocitat de repetició
+Repeat the password	Repetiu la contrasenya
+Replace	Substitueix
+Replace all	Substitueix-ho tot
+Replace text	Substitueix text
+Replace with	Substitueix per
+Replaced: {}	Substituïts: {}
+Require encryption (MPPE 128-bit)	Requereix xifratge (MPPE 128 bits)
+Reset all	Restableix-ho tot
+Resolution	Resolució
+Resolution, refresh rate, scale, orientation and brightness	Resolució, freqüència, escala, orientació i brillantor
+Restart	Reinicia
+Restart now	Reinicia ara
+Restart to finish the update	Reinicieu per completar l'actualització
+restarted too often (start-limit-hit)	reiniciat massa vegades (start-limit-hit)
+Restore	Restaura
+Restore or minimize window	Restaura o minimitza la finestra
+Results for “{}”	Resultats per a «{}»
+Return to the previous version	Torna a la versió anterior
+Revert	Reverteix
+Review	Revisió
+RFB/DES password	contrasenya RFB/DES
+Right	Dreta
+Right Alt	Alt dret
+Right Ctrl	Ctrl dret
+Right Win	Win dret
+Right {}%	Dreta {}%
+Roll back	Reverteix
+Rollback to the previous FavorOS version is scheduled. Restart the system to perform it.	S'ha programat la reversió a la versió anterior de FavorOS. Reinicieu el sistema per dur-la a terme.
+Rules	Regles
+Rules applied.	Regles aplicades.
+Rules are active in the kernel. Profile: {}	Les regles estan actives al nucli. Perfil: {}
+Rules are checked from top to bottom; anything not allowed is blocked.	Les regles es comproven de dalt a baix; tot el que no es permet es bloqueja.
+Rules are saved but not active yet. Press Apply.	Les regles s'han desat però encara no estan actives. Premeu Aplica.
+Rules saved. They will be applied when FavorOS starts (no permission to change them now).	Regles desades. S'aplicaran en iniciar FavorOS (ara no teniu permís per canviar-les).
+Run	Executa
+Run new task	Executa una tasca nova
+Run with FavorOS (Windows)	Executa amb FavorOS (Windows)
+Running	En execució
+s	s
+Safe to remove hardware	Extracció segura de maquinari
+Safely eject	Extreu amb seguretat
+Same as HTTP	Igual que HTTP
+Save	Desa
+Save as	Desa com a
+Save as…	Desa com a…
+Save name	Desa el nom
+Saved	Desat
+Saved networks	Xarxes desades
+Scale	Escala
+Scheduled rollback cancelled.	S'ha cancel·lat la reversió programada.
+Scientific	Científica
+Screen	Pantalla
+Screen blank	Apagat de pantalla
+Screen brightness	Brillantor de la pantalla
+Screen reader	Lector de pantalla
+Screen recording	Enregistrament de pantalla
+Screen sharing (VNC)	Compartició de pantalla (VNC)
+Screenshot	Captura de pantalla
+Screenshot of an area	Captura d'una àrea
+Screenshot of the screen	Captura de la pantalla
+Scrollback history	Historial de desplaçament
+Scrolling speed	Velocitat de desplaçament
+Search	Cerca
+Search again	Cerca de nou
+Search by name or PID	Cerca per nom o PID
+Search emoji	Cerca emojis
+Search in current folder and subfolders…	Cerca a la carpeta actual i subcarpetes…
+Search languages	Cerca llengües
+Search languages and layouts	Cerca llengües i disposicions
+Search programs	Cerca programes
+Search settings	Cerca a la configuració
+Searching for nearby devices…	S'estan cercant dispositius propers…
+Secondary click	Clic secundari
+Secure tunnels to your office or a private network: WireGuard, OpenVPN and PPTP.	Túnels segurs cap a l'oficina o una xarxa privada: WireGuard, OpenVPN i PPTP.
+Secured · signal {}%	Protegida · senyal {}%
+Seeing	Visió
+Select a disk.	Seleccioneu un disc.
+Select a nearby device below to pair it.	Seleccioneu un dispositiu proper a sota per emparellar-lo.
+Select all	Selecciona-ho tot
+Select at least 2 disks for RAID 0.	Seleccioneu com a mínim 2 discos per a RAID 0.
+Select at least 2 disks for RAID 1.	Seleccioneu com a mínim 2 discos per a RAID 1.
+Select folder	Selecciona una carpeta
+Select one disk.	Seleccioneu un disc.
+Select or create a boot partition (EFI, 512 MB).	Seleccioneu o creeu una partició d'arrencada (EFI, 512 MB).
+Select or create a partition for drive C:.	Seleccioneu o creeu una partició per a la unitat C:.
+Selected items will be permanently deleted and cannot be restored.	Els elements seleccionats se suprimiran permanentment i no es podran restaurar.
+selected {}	seleccionats {}
+Selection	Selecció
+Send	Enviament
+Sent	Enviat
+Sent to the printer	Enviat a la impressora
+Server	Servidor
+Servers	Servidors
+Servers from your router or provider	Servidors de l'encaminador o proveïdor
+Services	Serveis
+session user not found, running as root	no s'ha trobat l'usuari de la sessió, s'executa com a root
+Set	Defineix
+set (SHA-256)	definida (SHA-256)
+Set a password	Defineix una contrasenya
+Set manually	Definit manualment
+Set the time zone automatically	Defineix el fus horari automàticament
+Set time automatically	Defineix l'hora automàticament
+Setting up account {} (password={}, auto-login={})...	S'està configurant el compte {} (contrasenya={}, inici automàtic={})...
+Settings	Configuració
+Several desktops	Diversos escriptoris
+SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.	La suma de verificació SHA-256 no coincideix! S'esperava {}, s'ha obtingut {}. Baixada rebutjada.
+SHA-256 verified ✓	SHA-256 verificat ✓
+Shared	Compartida
+Shared GPU memory	Memòria GPU compartida
+Show at start	Mostra a l'inici
+Show battery percentage	Mostra el percentatge de bateria
+Show desktop	Mostra l'escriptori
+Show details	Mostra els detalls
+Show hidden files	Mostra els fitxers ocults
+Show in Files	Mostra a Fitxers
+Show in Store	Mostra a la Botiga
+Show pointer	Mostra el punter
+Show seconds	Mostra els segons
+Show the date	Mostra la data
+Show the top bar and dock on this screen	Mostra la barra superior i el dock en aquesta pantalla
+Show Trash on Desktop	Mostra la paperera a l'escriptori
+Show window previews	Mostra previsualitzacions de finestres
+Showing first 200 KB	Es mostren els primers 200 KB
+Shown on the Log page.	Es mostren a la pàgina Registre.
+Shut down	Atura
+Sign in automatically	Inicia la sessió automàticament
+Sign-in and lock	Inici de sessió i bloqueig
+Signal	Senyal
+Silently drop unwanted packets instead of refusing them.	Descarta silenciosament els paquets no desitjats en lloc de rebutjar-los.
+Single click	Clic simple
+Single disk	Un sol disc
+Size	Mida
+Size, GB	Mida, GB
+Skip	Omet
+Skip the lock screen when the computer starts	Omet la pantalla de bloqueig quan s'inicia l'ordinador
+Sleep	Suspèn
+Slow motion of the live wallpaper on the desktop	Moviment suau del fons de pantalla animat a l'escriptori
+Small	Petit
+Smart	Intel·ligent
+Smooth (display rate)	Fluida (freqüència de pantalla)
+Smooth cursor animation	Animació suau del cursor
+Smooth transitions in windows and menus	Transicions suaus a les finestres i als menús
+Snap to the left / right half	Ajusta a la meitat esquerra / dreta
+Snap windows	Ajust de finestres
+software fallback (FS without -O casefold)	mode alternatiu per programari (SF sense -O casefold)
+Some target names conflict with existing files.	Alguns noms de destí entren en conflicte amb fitxers existents.
+Sort alphabetically	Ordena alfabèticament
+Sort by	Ordena per
+Sound	So
+Sound test	Prova de so
+Source	Origen
+Source address	Adreça d'origen
+Source code	Codi font
+Source file	Fitxer d'origen
+Source must be any, an IP address or a network like 192.168.1.0/24.	L'origen ha de ser any, una adreça IP o una xarxa com 192.168.1.0/24.
+Speaks the focused window, notifications and menu items	Llegeix la finestra activa, les notificacions i els elements de menú
+Special characters	Caràcters especials
+Speech synthesis is not installed in this system image	La síntesi de veu no està instal·lada en aquesta imatge del sistema
+Speed	Velocitat
+Speed and mirror	Velocitat i rèplica
+Speed and protection	Velocitat i protecció
+Spreadsheet	Full de càlcul
+SquashFS verified ✓	SquashFS verificat ✓
+SSD	SSD
+SSD drive ({0})	Unitat SSD ({0})
+SSH (terminal)	SSH (terminal)
+SSH configured on port {} (the dropbear daemon will start in FavorOS){1}	SSH configurat al port {} (el dimoni dropbear s'iniciarà a FavorOS){1}
+SSH remote access	Accés remot SSH
+SSH server (Dropbear) running on port {}{1}	Servidor SSH (Dropbear) en execució al port {}{1}
+SSH server (remote terminal)	Servidor SSH (terminal remot)
+SSH server stopped{0}	Servidor SSH aturat{0}
+SSH settings (port {}) saved (starting it live on the host needs root){1}	Configuració SSH (port {}) desada (iniciar-lo en directe a l'amfitrió requereix root){1}
+Standard performance and power usage	Rendiment i consum d'energia estàndard
+Start	Inicia
+Start at	Comença a
+Start it: favor-svc daemon &	Inicieu-lo: favor-svc daemon &
+start process did not finish in time	el procés d'inici no ha acabat a temps
+start process exited: {}	el procés d'inici ha sortit: {}
+Started	Iniciat
+Started the separate “FavorOS Firewall” app	S'ha iniciat l'aplicació independent «Tallafocs de FavorOS»
+Starting service {0}…	S'està iniciant el servei {0}…
+Startup apps	Aplicacions d'inici
+Startup impact	Impacte a l'inici
+State	Estat
+Status	Estat
+Stealth mode	Mode sigil·lós
+Sticky keys	Tecles enganxoses
+Stop recording	Atura l'enregistrament
+Stopped	Aturat
+Stored	Emmagatzemat
+Strict	Estricte
+Stronger text and borders in the shell and FavorOS apps	Text i vores més marcats a l'entorn i les aplicacions de FavorOS
+Style	Estil
+Suspended	Suspès
+Swap	Intercanvi
+Swap Alt and Win	Intercanvia Alt i Win
+Swap file	Fitxer d'intercanvi
+Swipe up for overview and apps, left or right to switch workspaces	Llisqueu amunt per a la vista general i aplicacions, esquerra o dreta per canviar d'espai de treball
+Switch keyboard layout	Canvia la disposició del teclat
+Switch layouts with	Canvia les disposicions amb
+Switch window	Canvia de finestra
+Switch windows	Canvia de finestra
+Switching between apps (Alt+Tab)	Canvi entre aplicacions (Alt+Tab)
+Symbols	Símbols
+SYN flood protection	Protecció contra inundacions SYN
+Synchronize	Sincronitza
+Synchronize now	Sincronitza ara
+Synchronized	Sincronitzat
+system	sistema
+System default	Per defecte del sistema
+System details	Detalls del sistema
+System folder	Carpeta del sistema
+System library {0} is missing: add it to the C:\\Windows\\System32 base layer or a compat-db.toml rule	Falta la biblioteca del sistema {0}: afegiu-la a la capa base C:\\Windows\\System32 o a una regla compat-db.toml
+System processes	Processos del sistema
+System sounds	Sons del sistema
+System sounds volume	Volum dels sons del sistema
+Tags	Etiquetes
+Tap to click	Toca per fer clic
+Tap with one finger to left-click, two fingers to right-click	Toqueu amb un dit per al clic esquerre, amb dos per al clic dret
+Task Manager	Gestor de tasques
+Task manager	Gestor de tasques
+TB	TB
+Technology	Tecnologia
+Temperature	Temperatura
+Terminal	Terminal
+Test	Prova
+Test PE generated ({2}): {} ({} bytes)	PE de prova generat ({2}): {} ({} bytes)
+Text	Text
+Text 20 % larger	Text un 20 % més gran
+Text document	Document de text
+Text Editor	Editor de text
+Text files	Fitxers de text
+Text to add	Text per afegir
+The app exited with code {}.	L'aplicació ha sortit amb el codi {}.
+The app needs the .NET / Wine Mono runtime in the FavorOS image	L'aplicació necessita l'entorn .NET / Wine Mono a la imatge de FavorOS
+The boot partition is too small (100 MB or more is needed).	La partició d'arrencada és massa petita (calen 100 MB o més).
+The boot partition needs 512 MB of free space.	La partició d'arrencada necessita 512 MB d'espai lliure.
+The built-in Win32 engine was not found (expected in {}/bin/wine or in PATH).\nIn Stage 2 the engine (Wine + DXVK + VKD3D) will be packaged into the FavorOS image.	No s'ha trobat el motor Win32 integrat (s'esperava a {}/bin/wine o a PATH).\nA la fase 2 el motor (Wine + DXVK + VKD3D) s'empaquetarà dins la imatge de FavorOS.
+The catalogue is empty	El catàleg és buit
+The Compose key types characters like «, », —, €, ©, é: press it, then two keys (for example Compose < < = «).	La tecla Compose escriu caràcters com «, », —, €, ©, é: premeu-la i després dues tecles (per exemple Compose < < = «).
+The current password is wrong.	La contrasenya actual no és correcta.
+the daemon exited right after starting	el dimoni ha sortit just després d'iniciar-se
+The disk uses the old MBR format. To install FavorOS, wipe the disk (a GPT table will be created).	El disc utilitza el format antic MBR. Per instal·lar FavorOS, esborreu el disc (es crearà una taula GPT).
+The disk will be wiped completely ({} partitions will be deleted)	El disc s'esborrarà completament (se suprimiran {} particions)
+The document has unsaved changes. Discard them?	El document té canvis sense desar. Voleu descartar-los?
+The downloaded file is not a valid SquashFS image.	El fitxer baixat no és una imatge SquashFS vàlida.
+The favor-fwcore app was not found (/usr/bin/favor-fwcore)	No s'ha trobat l'aplicació favor-fwcore (/usr/bin/favor-fwcore)
+The FavorOS service manager is not responding ({}: {1}).	El gestor de serveis de FavorOS no respon ({}: {1}).
+The first layout is used by default. Switch between them with the shortcut below or from the top bar.	La primera disposició s'usa per defecte. Canvieu-hi amb la drecera inferior o des de la barra superior.
+The gateway must be in the same network as the address.	La passarel·la ha d'estar a la mateixa xarxa que l'adreça.
+The key must be on a single line	La clau ha d'estar en una sola línia
+The language changes immediately in the shell and the apps.	La llengua canvia immediatament a l'entorn i a les aplicacions.
+The new partition \"{}\" did not appear in the system.	La nova partició «{}» no ha aparegut al sistema.
+The package conflicts with programs already installed.	El paquet entra en conflicte amb programes ja instal·lats.
+The password must be at least 4 characters long.	La contrasenya ha de tenir com a mínim 4 caràcters.
+The password must have at least 4 characters.	La contrasenya ha de tenir com a mínim 4 caràcters.
+The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password.	La contrasenya protegeix la pantalla de bloqueig i l'accés remot (SSH). Deixeu-la buida per iniciar sessió sense contrasenya.
+The password protects the lock screen, the console and remote sign-in (SSH).	La contrasenya protegeix la pantalla de bloqueig, la consola i l'accés remot (SSH).
+The passwords do not match.	Les contrasenyes no coincideixen.
+The picture of this layout is not available.	La imatge d'aquesta disposició no està disponible.
+The prepared update was cancelled and removed from disk.	L'actualització preparada s'ha cancel·lat i eliminat del disc.
+The previous settings return in {} s.	La configuració anterior tornarà en {} s.
+The previous version will start after restart	La versió anterior s'iniciarà en reiniciar
+The printing service is not running in this system image.	El servei d'impressió no s'executa en aquesta imatge del sistema.
+The quick brown fox jumps over the lazy dog	Jove xef, porti whisky amb quinze glaçons d'hidrogen, coi!
+The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	Els discos seleccionats tenen mides diferents ({} i {}): la matriu RAID s'ajusta al disc més petit ({}).
+The speed of RAID 0 and the reliability of RAID 1.	La velocitat del RAID 0 i la fiabilitat del RAID 1.
+The Start menu is empty ({}).	El menú d'inici és buit ({}).
+The system keeps running	El sistema continua funcionant
+The tools for this VPN type are not installed in this system image.	Les eines per a aquest tipus de VPN no estan instal·lades en aquesta imatge del sistema.
+The VNC port must be in the range 1024..65535 (usually 5900).	El port VNC ha d'estar entre 1024..65535 (normalment 5900).
+The whole disk is erased and used for FavorOS.	S'esborra tot el disc i s'utilitza per a FavorOS.
+The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	S'esborra tot el disc. Teniu diversos discos? Trieu «Matriu RAID» per combinar-los.
+The whole disk is used for FavorOS	Tot el disc s'utilitza per a FavorOS
+The whole system updates at once and can roll back if something goes wrong.	Tot el sistema s'actualitza d'un cop i pot revertir si alguna cosa va malament.
+The {} container already exists	El contenidor {} ja existeix
+The {} container is ready. Its programs will appear in the FavorOS menu.	El contenidor {} és a punt. Els seus programes apareixeran al menú de FavorOS.
+Theme	Tema
+Theme, accent colour and wallpaper	Tema, color d'accent i fons de pantalla
+There are unsaved changes.	Hi ha canvis sense desar.
+These are installed applications. Please remove them via the Store.	Són aplicacions instal·lades. Elimineu-les des de la Botiga.
+They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	Funcionen a la sessió de FavorOS (favor-comp). Inicieu FavorOS normalment i torneu a obrir aquesta pàgina.
+This cannot be undone.	Aquesta acció no es pot desfer.
+This folder is empty	Aquesta carpeta és buida
+This is how text looks with your settings.	Així es veu el text amb la vostra configuració.
+This is the installation USB drive — you cannot install onto it.	Aquesta és la unitat USB d'instal·lació — no s'hi pot instal·lar.
+This item will be permanently deleted and cannot be restored.	Aquest element se suprimirà permanentment i no es podrà restaurar.
+This month	Aquest mes
+This name cannot be used	No es pot fer servir aquest nom
+this package has no windowed program: start it from the Terminal	aquest paquet no té cap programa amb finestra: inicieu-lo des del Terminal
+This release only has an ISO image. For a seamless OTA update, attach favoros-rootfs.sqsh (script os-builder/publish-release.sh).	Aquesta versió només té una imatge ISO. Per a una actualització OTA fluida, adjunteu favoros-rootfs.sqsh (script os-builder/publish-release.sh).
+This week	Aquesta setmana
+Thousands of Linux apps from Flathub: browsers, office, games, graphics.	Milers d'aplicacions de Linux de Flathub: navegadors, oficina, jocs, gràfics.
+Threads	Fils
+Three or more disks; survives one failed disk	Tres o més discos; resisteix la fallada d'un disc
+Throughput	Rendiment
+Tick two or more disks — they become one drive C:. Everything on them will be erased.	Marqueu dos o més discos — formaran una sola unitat C:. S'esborrarà tot el seu contingut.
+Time	Hora
+Time left	Temps restant
+Time zone	Fus horari
+to	a
+Today	Avui
+Too many attempts. Try again in {} s.	Massa intents. Torneu-ho a provar en {} s.
+Top bar	Barra superior
+Top left	Superior esquerra
+Top right	Superior dreta
+Touchpad	Ratolí tàctil
+Touchpad gestures	Gestos del ratolí tàctil
+Transfer rate	Velocitat de transferència
+Trash	Paperera
+Trash is empty	La paperera és buida
+Try again	Torna-ho a provar
+Try FavorOS without installing	Prova FavorOS sense instal·lar
+Try it	Prova-ho
+Try it: click or double-click here, scroll over it	Proveu-ho: feu clic o doble clic aquí, desplaceu-vos per sobre
+Turn off only for servers without encryption.	Desactiveu-ho només per a servidors sense xifratge.
+Turn off screen	Apaga la pantalla
+Turn off to allow keys only	Desactiveu-ho per permetre només claus
+Turn on and off at set times	Activa i desactiva en horaris definits
+Turn the screen off after inactivity	Apaga la pantalla després d'un temps d'inactivitat
+Two-finger click	Clic amb dos dits
+Type	Tipus
+Type the name of a program, a command or a Windows program (.exe).	Escriviu el nom d'un programa, una ordre o un programa de Windows (.exe).
+Type to search apps and files	Escriviu per cercar aplicacions i fitxers
+Type with the mouse or a touch screen; also opens from the keyboard icon in the panel	Escriviu amb el ratolí o una pantalla tàctil; també s'obre des de la icona de teclat al plafó
+Type:	Tipus:
+Typing	Escriptura
+Underline	Subratllat
+Undo	Desfés
+Undone	Desfet
+Unexpected character '{}' at position {}	Caràcter inesperat '{}' a la posició {}
+Unexpected end of JSON	Final inesperat de JSON
+Ungroup folder	Desagrupa la carpeta
+Universal access	Accés universal
+Unknown date	Data desconeguda
+unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	distribució desconeguda «{0}» (disponibles: ubuntu, debian, fedora, arch)
+Unknown program	Programa desconegut
+unknown source	origen desconegut
+unpacking failed	ha fallat la desempaquetació
+Unpin from dock	Desfixa del dock
+Unsupported SSH key type: {}	Tipus de clau SSH no compatible: {}
+Untagged	Sense etiquetes
+Unterminated \\uXXXX escape	Seqüència d'escapament \\uXXXX sense tancar
+Unterminated escape sequence	Seqüència d'escapament sense tancar
+Unterminated JSON string	Cadena JSON sense tancar
+Until full	Fins a completar
+Untitled	Sense títol
+Up time	Temps d'activitat
+Up to 4 layouts can be active at once.	Es poden tenir fins a 4 disposicions actives alhora.
+up to {0}× faster	fins a {0}× més ràpid
+up to {}× faster	fins a {}× més ràpid
+Update	Actualitza
+Update all	Actualitza-ho tot
+Updates	Actualitzacions
+Updates work on the installed system	Les actualitzacions funcionen al sistema instal·lat
+Updating the package list…	S'està actualitzant la llista de paquets…
+Usage: service <service> start|stop|restart|reload|status | service --status-all	Ús: service <servei> start|stop|restart|reload|status | service --status-all
+USB and network printers, print queue	Impressores USB i de xarxa, cua d'impressió
+USB drive ({0})	Unitat USB ({0})
+Use a fixed IP address instead of getting one automatically (DHCP)	Utilitza una adreça IP fixa en lloc d'obtenir-ne una automàticament (DHCP)
+Use a proxy server	Utilitza un servidor intermediari
+use as boot partition (no formatting)	usa com a partició d'arrencada (sense formatar)
+Use as default	Utilitza per defecte
+Use groups	Utilitza grups
+Useful for Mac keyboards	Útil per a teclats Mac
+User	Usuari
+user \"{0}\" not found	no s'ha trobat l'usuari «{0}»
+user \"{0}\" not found in /etc/passwd	no s'ha trobat l'usuari «{0}» a /etc/passwd
+user \"{0}\" not found in container {1}	no s'ha trobat l'usuari «{0}» al contenidor {1}
+User name	Nom d'usuari
+Users	Usuaris
+Utilities	Utilitats
+Utilization	Ús
+Version	Versió
+Version {}	Versió {}
+Version, hardware and what FavorOS is built on	Versió, maquinari i tecnologia de FavorOS
+Video	Vídeo
+Video memory	Memòria de vídeo
+Videos	Vídeos
+VirtIO virtual disk ({0})	Disc virtual VirtIO ({0})
+Visibility	Visibilitat
+visible	visible
+VNC server (RFB 3.8) active on port {} ({1}{2}){3}	Servidor VNC (RFB 3.8) actiu al port {} ({1}{2}){3}
+VNC server (screen sharing)	Servidor VNC (compartició de pantalla)
+VNC server disabled{0}	Servidor VNC desactivat{0}
+Volume	Volum
+VPN	VPN
+Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD	Error d'inicialització de Vulkan (DXVK/VKD3D): comproveu el controlador GPU (/dev/dri) i l'ICD de Vulkan
+W	W
+Wallpaper	Fons de pantalla
+Warmer colours in the evening are easier on the eyes and help you fall asleep	Els colors càlids al vespre descansen la vista i ajuden a agafar el son
+Web browser	Navegador web
+Welcome to FavorOS	Us donem la benvinguda a FavorOS
+Welcome, {}!	Us donem la benvinguda, {}!
+What do you want to do?	Què voleu fer?
+Where to install	On instal·lar
+Which app opens links, music, videos, photos and documents	Quina aplicació obre enllaços, música, vídeos, fotos i documents
+Wi-Fi	Wi-Fi
+Wi-Fi and VPN	Wi-Fi i VPN
+Wi-Fi connection	Connexió Wi-Fi
+Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right.	Wi-Fi, Bluetooth, so, brillantor i estil fosc — a dalt a la dreta.
+Will be deleted	Se suprimirà
+Window	Finestra
+Window to the left half	Finestra a la meitat esquerra
+Window to the right half	Finestra a la meitat dreta
+Windows	Windows
+Windows and workspaces overview	Vista general de finestres i espais de treball
+Windows programs	Programes de Windows
+Windows: {}	Finestres: {}
+Wired	Per cable
+Wired connection	Connexió per cable
+WireGuard configuration	Configuració de WireGuard
+WireGuard file	Fitxer WireGuard
+Working folder	Carpeta de treball
+Working set	Conjunt de treball
+Workspace 1	Espai de treball 1
+Workspace 2	Espai de treball 2
+Workspace 3	Espai de treball 3
+Workspace 4	Espai de treball 4
+wpa_supplicant error: {}	Error de wpa_supplicant: {}
+Wrap	Ajusta línies
+Write	Escriptura
+Wrong password. Try again.	Contrasenya incorrecta. Torneu-ho a provar.
+Yellow	Groc
+Yes	Sí
+yes	sí
+Yesterday	Ahir
+You can change them in Settings → Keyboard.	Podeu canviar-ho a Configuració → Teclat.
+You can find it in the app menu.	El trobareu al menú d'aplicacions.
+Your account, password and sign-in	El vostre compte, contrasenya i inici de sessió
+Your computer is protected	El vostre ordinador està protegit
+Your desktop	El vostre escriptori
+Your name	El vostre nom
+Zombie	Zombi
+{0} (Flathub, bwrap sandbox={1})	{0} (Flathub, entorn aïllat bwrap={1})
+{0} B	{0} B
+{0}: a built-in FavorOS service, always enabled.\n	{0}: servei integrat de FavorOS, sempre activat.\n
+{0}: a built-in FavorOS service, managed by the system.	{0}: servei integrat de FavorOS, gestionat pel sistema.
+{0}: a built-in FavorOS service, started by the system.	{0}: servei integrat de FavorOS, iniciat pel sistema.
+{0}: this unit type is not supported in FavorOS, skipping.	{0}: aquest tipus d'unitat no és compatible amb FavorOS, s'omet.
+{0}: unknown package type (need .deb, .rpm or .pkg.tar.zst)	{0}: tipus de paquet desconegut (cal .deb, .rpm o .pkg.tar.zst)
+{1} Details: {}	{1} Detalls: {}
+{1} error: {}	{1} error: {}
+{1} Release page: {}	{1} Pàgina de la versió: {}
+{1} {} failed: {2} {3}	{1} {} ha fallat: {2} {3}
+{:.0} GB, {:.0} GB free	{:.0} GB, {:.0} GB lliures
+{:.0} KB	{:.0} KB
+{:.0} MB	{:.0} MB
+{:.1} GB	{:.1} GB
+{:.1} MB	{:.1} MB
+{:.2} TB	{:.2} TB
+{} exited: {1}	{} ha sortit: {1}
+{} free	{} lliures
+{} h	{} h
+{} h {} min	{} h {} min
+{} in queue	{} a la cua
+{} items	{} elements
+{} left	falten {}
+{} min	{} min
+{} pages	{} pàgines
+{} remaining	resten {}
+{} until full	{} fins a completar
+{}% · charging	{}% · carregant
+{}: timed out	{}: s'ha esgotat el temps
+“%1” did not close. End it forcibly? Unsaved data will be lost.	«%1» no s'ha tancat. Voleu forçar-ne el tancament? Es perdran les dades no desades.
+“{}” is installed	«{}» s'ha instal·lat
+↑↓ choose · Enter paste · Esc close	↑↓ tria · Enter enganxa · Esc tanca
+↗ Link	↗ Enllaç
+Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.	Els programes tancats es tornen a obrir més ràpidament, però la memòria en ús no baixa. Si està desactivat, la memòria cau es buida uns segons després de tancar un programa.
+Keep file cache in memory	Mantenir la memòria cau dels fitxers en memòria
+Cannot set the clock	No s'ha pogut ajustar el rellotge
+dark from	fosc des de
+FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses.	FavorOS és programari lliure sota la llicència GNU GPL versió 3 o posterior. Les llicències de tots els seus components es troben a /usr/share/licenses.
+Licences	Llicències
+Light by day, dark after sunset	Clar de dia, fosc després de la posta de sol
+light from	clar des de
+No connection to the time servers	Sense connexió amb els servidors horaris
+Off: the date and time are set below	Desactivat: la data i l'hora s'estableixen a continuació
+Synchronized at	Sincronitzat a les
+This date does not exist	Aquesta data no existeix
+Waiting for the network	S'està esperant la xarxa

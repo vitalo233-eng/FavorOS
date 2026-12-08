@@ -224,6 +224,7 @@ Cannot end a system process or the FavorOS shell itself.	Нельзя завер
 Cannot open the picture	Не удалось открыть изображение
 Cannot play this file	Не удалось воспроизвести файл
 cannot reach images.linuxcontainers.org: check your internet connection	нет доступа к images.linuxcontainers.org — проверьте интернет
+Cannot set the clock	Не удалось установить время
 Cannot start the player	Не удалось запустить проигрыватель
 Capacity	Ёмкость
 Caps Lock key	Клавиша Caps Lock
@@ -355,6 +356,7 @@ Cursor shape	Форма курсора
 Cut	Вырезать
 d	д
 Dark	Тёмная
+dark from	тёмная с
 Dark style	Тёмная тема
 Data is stored on every disk. Losing one is not a problem.	Данные хранятся на каждом диске. Поломка одного не страшна.
 Data will be lost	Данные потеряются
@@ -507,6 +509,7 @@ FavorOS drives found:	Обнаруженные диски FavorOS:
 FavorOS installation	Установка FavorOS
 FavorOS installation complete! Volume: {} ({}) • casefold={}	Установка FavorOS завершена! Том: {} ({}) • casefold={}
 FavorOS is built with Smithay and Slint (slint.dev).	FavorOS сделана на Smithay и Slint (slint.dev).
+FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses.	FavorOS — свободное программное обеспечение под лицензией GNU GPL версии 3 или более поздней. Лицензии всех компонентов — в /usr/share/licenses.
 FavorOS is installed	FavorOS установлена
 FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.	FavorOS запущена с флешки: приложения хранятся в памяти, и большие не поместятся. Установите FavorOS, чтобы пользоваться магазином полностью.
 FavorOS is up to date	FavorOS обновлена
@@ -689,8 +692,11 @@ Layouts and keyboard shortcuts	Раскладки и сочетания клав
 Leave the new password empty to remove it.	Оставьте новый пароль пустым, чтобы убрать пароль.
 Left	Слева
 Left {}%	Левый {}%
+Licences	Лицензии
 License	Лицензия
 Light	Светлая
+Light by day, dark after sunset	Светлая днём, тёмная после заката
+light from	светлая с
 Light style	Светлая тема
 Light waves	Световые волны
 Limit the rate of new connections.	Ограничивать частоту новых подключений.
@@ -823,6 +829,7 @@ No Bluetooth adapter	Нет адаптера Bluetooth
 No Bluetooth adapter found	Bluetooth адаптер не обнаружен
 no command	нет команды
 No connection to GitHub. Check Wi-Fi or Ethernet.	Нет подключения к GitHub. Проверьте Wi-Fi или Ethernet.
+No connection to the time servers	Нет связи с серверами времени
 no container \"{0}\"	контейнера «{0}» нет
 no container \"{0}\": favor-box create {0}	контейнера «{0}» нет: favor-box create {0}
 No emoji found	Ничего не найдено
@@ -889,6 +896,7 @@ NVMe drive ({0})	NVMe накопитель ({0})
 occupies	Занимает в ОЗУ
 off	выкл
 Off	Выключено
+Off: the date and time are set below	Выключено: дата и время задаются ниже
 Off: the pointer moves exactly with the mouse — better for games and precise work	Выключено: указатель движется точно вслед за мышью — лучше для игр и точной работы
 Office	Офис
 OK	ОК
@@ -1314,6 +1322,7 @@ SYN flood protection	Защита от SYN-флуда
 Synchronize	Синхронизировать
 Synchronize now	Синхронизировать сейчас
 Synchronized	Синхронизировано
+Synchronized at	Сверено в
 system	системное
 System default	По умолчанию
 System details	Сведения о системе
@@ -1389,6 +1398,7 @@ There are unsaved changes.	Есть несохранённые изменени�
 These are installed applications. Please remove them via the Store.	Это установленные программы, удаляйте через Магазин.
 They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	Они работают в сеансе FavorOS (favor-comp). Запустите FavorOS обычным образом и откройте эту страницу снова.
 This cannot be undone.	Это действие нельзя отменить.
+This date does not exist	Такой даты не существует
 This folder is empty	Папка пуста
 This is how text looks with your settings.	Так выглядит текст с вашими настройками.
 This is the installation USB drive — you cannot install onto it.	Это установочная флешка — на неё ставить нельзя.
@@ -1495,6 +1505,7 @@ Volume	Громкость
 VPN	VPN
 Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD	Ошибка инициализации Vulkan (DXVK/VKD3D) — проверьте драйвер GPU (/dev/dri) и наличие Vulkan ICD
 W	Вт
+Waiting for the network	Ожидание сети
 Wallpaper	Обои
 Warmer colours in the evening are easier on the eyes and help you fall asleep	Тёплые цвета вечером меньше утомляют глаза и помогают уснуть
 Web browser	Браузер

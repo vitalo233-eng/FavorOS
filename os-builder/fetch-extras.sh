@@ -5,6 +5,7 @@
 #   - espeak-ng for the screen reader
 #   - libmpv2 and its codec/filter libraries for FavorOS Media
 #   - printer-driver-cups-pdf for the «Print to PDF» printer
+#   - util-linux-extra (hwclock: the hardware clock after network time sync)
 #   - Inter, the interface font of FavorOS (Inter Display for large numbers such as clocks)
 #   - metric-compatible fonts for Windows programs (Liberation = Arial/Times/Courier,
 #     Carlito = Calibri, Caladea = Cambria, fonts-wine = Tahoma/Marlett …)
@@ -28,6 +29,7 @@ PKGS=(
   printer-driver-cups-pdf
   fonts-liberation fonts-liberation2 fonts-crosextra-carlito fonts-crosextra-caladea fonts-wine
   fonts-inter
+  util-linux-extra
 )
 for p in "${PKGS[@]}"; do
   ls "${p}"_*.deb >/dev/null 2>&1 || apt-get download "$p" >/dev/null 2>&1 || echo "  ! cannot download $p"

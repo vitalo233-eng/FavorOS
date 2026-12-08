@@ -1,0 +1,1587 @@
+# English source	translation
+       Restart the computer: favor-init will apply it atomically with a .prev backup.	       გადატვირთეთ კომპიუტერი: favor-init ატომურად გამოიყენებს მას .prev სარეზერვო ასლით.
+  [OK] Case-insensitive NT Registry: {0}	  [OK] რეგისტრისადმი არამგრძნობიარე NT რეესტრი: {0}
+  [OK] FavorOS {1} update prepared ({}).	  [OK] FavorOS {1} განახლება მზადაა ({}).
+  [{}] Drive C:\\         : {} (casefold={})	  [{}] დისკი C:\\         : {} (casefold={})
+  [{}] Flatpak store     : {}	  [{}] Flatpak მაღაზია  : {}
+  [{}] Kernel /dev/ntsync: {}	  [{}] ბირთვი /dev/ntsync: {}
+  [{}] KVM virtualization: {}	  [{}] KVM ვირტუალიზაცია : {}
+  [{}] Module /dev/favor_nt: {}	  [{}] მოდული /dev/favor_nt: {}
+  [{}] Module binfmt_pe  : {}	  [{}] მოდული binfmt_pe  : {}
+  [{}] Wayland session   : {}	  [{}] Wayland სესია     : {}
+  [{}] Win32 engine      : {}	  [{}] Win32 ძრავა       : {}
+  Architecture   : {}	  არქიტექტურა    : {}
+  Command        : {}	  ბრძანება       : {}
+  Current version: {0}	  მიმდინარე ვერსია: {0}
+  Database rules : {}	  ბაზის წესები   : {}
+  Downloading    : {0}	  ჩამოტვირთვა    : {0}
+  Drive C:\\   : {}	  დისკი C:\\   : {}
+  Drive Z:\\   : {}	  დისკი Z:\\   : {}
+  Environment    :	  გარემო         :
+  Graphics       : {}	  გრაფიკა        : {}
+  Hint           : run `favor update --apply` or open \"Settings -> OS Update\".	  მინიშნება      : გაუშვით `favor update --apply` ან გახსენით „პარამეტრები -> სისტემის განახლება“.
+  Icon saved: {} ({} bytes)	  ხატულა შენახულია: {} ({} ბაიტი)
+  Icons in .rsrc : {}	  ხატულები .rsrc-ში: {}
+  Imports ({})    : {}	  იმპორტები ({})  : {}
+  Installer      : {}	  ინსტალატორი    : {}
+  Latest release : {0} ({1})	  ბოლო გამოშვება : {0} ({1})
+  Linux path     : {}	  Linux გზა      : {}
+  Manifest DPI   : {}	  მანიფესტი DPI  : {}
+  Manifest UAC   : {}	  მანიფესტი UAC  : {}
+  OS root     : {}	  OS ძირი     : {}
+  OTA image      : not attached (expected favoros-rootfs.sqsh in the release).	  OTA ანაბეჭდი   : არ არის მიმაგრებული (გამოშვებაში მოსალოდნელია favoros-rootfs.sqsh).
+  OTA image      : {0}	  OTA ანაბეჭდი   : {0}
+  Page           : https://github.com/{0}/releases	  გვერდი         : https://github.com/{0}/releases
+  Repository     : https://github.com/{0}	  რეპოზიტორია    : https://github.com/{0}
+  Runtimes       : {}	  გარემოები      : {}
+  Sections ({})   : {}	  სექციები ({})   : {}
+  Shader cache: {}	  შეიდერების ქეში: {}
+  Status         : FavorOS {0} is up to date.	  სტატუსი        : FavorOS {0} განახლებულია.
+  Status         : the repository has no published releases yet.	  სტატუსი        : რეპოზიტორიაში ჯერ არ არის გამოქვეყნებული გამოშვებები.
+  Status         : update available {0} -> {1}!	  სტატუსი        : ხელმისაწვდომია განახლება {0} -> {1}!
+  Subsystem      : {}	  ქვესისტემა     : {}
+  Target type    : {}	  მიზნის ტიპი    : {}
+  Type           : {}	  ტიპი           : {}
+  Wayland driver : {}	  Wayland დრაივერი: {}
+  Win32 engine   : {}	  Win32 ძრავა    : {}
+  Windows path   : {}	  Windows გზა    : {}
+  Windows version: {}	  Windows ვერსია : {}
+ • firewall: {0}	 • ბრანდმაუერი: {0}
+ • port {}/TCP opened in the firewall	 • პორტი {}/TCP გახსნილია ბრანდმაუერში
+ • RDP firewall rule disabled	 • RDP ბრანდმაუერის წესი გამორთულია
+ • SSH firewall rule disabled	 • SSH ბრანდმაუერის წესი გამორთულია
+ • VNC firewall rule disabled	 • VNC ბრანდმაუერის წესი გამორთულია
+% Utilization	დატვირთვა %
+(built-in FavorOS service)	(FavorOS-ის ჩაშენებული სერვისი)
+(outside C:\\)	(C:\\-ს გარეთ)
++ Copy	+ ასლი
++ Drive C:	+ დისკი C:
++ EFI	+ EFI
+, view only	, მხოლოდ ნახვა
+.deb package (Debian / Ubuntu)	.deb პაკეტი (Debian / Ubuntu)
+.rpm package (Fedora / Red Hat)	.rpm პაკეტი (Fedora / Red Hat)
+/s	/წმ
+1 hour	1 საათი
+1 min	1 წთ
+10 min	10 წთ
+15 min	15 წთ
+2 hours	2 საათი
+2 min	2 წთ
+20 min	20 წთ
+24-hour clock	24-საათიანი საათი
+3 and 4	3 და 4
+30 days	30 დღე
+30 min	30 წთ
+45 min	45 წთ
+5 min	5 წთ
+60 seconds	60 წამი
+7 days	7 დღე
+<not installed>	<არ არის დაყენებული>
+=== PE analysis: {} ===	=== PE ანალიზი: {} ===
+[Preview] Checking {} selected disks and clearing old metadata...	[წინასწარი ნახვა] {} არჩეული დისკის შემოწმება და ძველი მეტამონაცემების გასუფთავება...
+[Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[წინასწარი ნახვა] FavorOS 0.5-ისა და პროფილის C:\\Users\\{} განლაგება (პაროლი: {}, ავტოშესვლა: {})
+[Preview] mdadm {}	[წინასწარი ნახვა] mdadm {}
+[Preview] Mirroring the UEFI bootloader to {} ESP partition(s)...	[წინასწარი ნახვა] UEFI ჩამტვირთავის სარკისებური კოპირება {} ESP დანაყოფზე...
+[Preview] mkfs.ext4 -L FavorOS_C -O casefold {}	[წინასწარი ნახვა] mkfs.ext4 -L FavorOS_C -O casefold {}
+[Preview] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}	[წინასწარი ნახვა] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}
+\n=== FavorOS auto profile (no manual setup) ===	\n=== FavorOS ავტოპროფილი (ხელით გამართვის გარეშე) ===
+\nPress Enter to close the window…	\nფანჯრის დასახურად დააჭირეთ Enter-ს…
+A fast system that runs Windows and Linux programs side by side. A short tour — one minute.	სწრაფი სისტემა, რომელიც Windows-ისა და Linux-ის პროგრამებს ერთად უშვებს. მოკლე მიმოხილვა — ერთი წუთი.
+A program is still running in this terminal. Closing will terminate it.	ამ ტერმინალში პროგრამა ჯერ კიდევ მუშაობს. დახურვა მას შეწყვეტს.
+About	სისტემის შესახებ
+About you	თქვენ შესახებ
+Above normal	საშუალოზე მაღალი
+Accent colour	აქცენტის ფერი
+Access to display, keyboard and mouse	წვდომა ეკრანზე, კლავიატურასა და მაუსზე
+Accessibility	ხელმისაწვდომობა
+active	აქტიური
+active (kernel NT Registry + Named Pipes)	აქტიური (ბირთვის NT რეესტრი + Named Pipes)
+Active time	აქტიური დრო
+active via binfmt_misc	აქტიურია binfmt_misc-ით
+Adapter	ადაპტერი
+Add	დამატება
+Add a layout	განლაგების დამატება
+Add a printer	პრინტერის დამატება
+Add by address	მისამართით დამატება
+Add layout…	განლაგების დამატება…
+Add printer	პრინტერის დამატება
+Add printer…	პრინტერის დამატება…
+Add rule	წესის დამატება
+Add text	ტექსტის დამატება
+Add to desktop	სამუშაო მაგიდაზე დამატება
+Add to favorites	რჩეულებში დამატება
+Add VPN	VPN-ის დამატება
+Added to the menu: {}	მენიუში დამატებულია: {}
+Address	მისამართი
+Address of this computer: {}	ამ კომპიუტერის მისამართი: {}
+administrator	ადმინისტრატორი
+Administrator	ადმინისტრატორი
+After name	სახელის შემდეგ
+Airplane mode	ფრენის რეჟიმი
+Alert sounds	შეტყობინების ხმები
+Algorithm	ალგორითმი
+Align to grid	ბადეზე გასწორება
+All	ყველა
+all	ყველა
+All apps	ყველა აპი
+All apps are up to date	ყველა აპი განახლებულია
+All data on the selected disks or partitions marked for erasing will be lost.	წასაშლელად მონიშნულ დისკებსა და დანაყოფებზე არსებული ყველა მონაცემი დაიკარგება.
+All incoming connections are allowed.	ყველა შემომავალი კავშირი დაშვებულია.
+All incoming connections are allowed. Turn protection on to block them.	ყველა შემომავალი კავშირი დაშვებულია. მათ დასაბლოკად ჩართეთ დაცვა.
+Allow	დაშვება
+Allow password sign-in	პაროლით შესვლის დაშვება
+Allowed	დაშვებულია
+Always	ყოველთვის
+An item with this name already exists	ამ სახელის ელემენტი უკვე არსებობს
+Animate wallpaper	ფონის ანიმაცია
+Animation frame rate	ანიმაციის კადრთა სიხშირე
+Animations	ანიმაციები
+Answer ping	პასუხი ping-ზე
+any or 192.168.1.0/24	any ან 192.168.1.0/24
+Any time	ნებისმიერ დროს
+App notifications	აპების შეტყობინებები
+App Store	აპების მაღაზია
+Appearance	გარეგნობა
+Applications	აპლიკაციები
+Apply	გამოყენება
+Apply to all	ყველაზე გამოყენება
+Applying…	გამოყენება…
+Apps	აპები
+Apps appear here after they send their first notification.	აპები აქ გამოჩნდება პირველი შეტყობინების გაგზავნის შემდეგ.
+Apps from Flathub run in a sandbox and are updated separately from FavorOS.	Flathub-ის აპები იზოლირებულ გარემოში მუშაობს და FavorOS-ისგან დამოუკიდებლად ახლდება.
+Arch Linux package	Arch Linux პაკეტი
+Archive	არქივი
+Archives	არქივები
+Array type	მასივის ტიპი
+Assembling array {} ({}) on {}...	მასივის {} ({}) აწყობა {}-ზე...
+Audio	აუდიო
+Audio and video server	აუდიო და ვიდეო სერვერი
+Audio device manager	აუდიო მოწყობილობების მმართველი
+Aurora	ავრორა
+Auto	ავტო
+Auto-hide	ავტოდამალვა
+Automatic DNS	ავტომატური DNS
+Automatic firewall sync is off	ბრანდმაუერის ავტოსინქრონიზაცია გამორთულია
+Automatic suspend (on battery)	ავტომატური ძილი (ბატარეაზე)
+Automatic suspend (plugged in)	ავტომატური ძილი (ქსელიდან)
+Available	ხელმისაწვდომი
+available (/dev/dri)	ხელმისაწვდომია (/dev/dri)
+available (/dev/kvm)	ხელმისაწვდომია (/dev/kvm)
+Available networks	ხელმისაწვდომი ქსელები
+Average frame time	კადრის საშუალო დრო
+B	ბ
+Back	უკან
+Background opacity	ფონის გაუმჭვირვალობა
+Background processes	ფონური პროცესები
+Backup of the previous version (favor-rootfs.sqsh.prev) not found.	წინა ვერსიის სარეზერვო ასლი (favor-rootfs.sqsh.prev) ვერ მოიძებნა.
+Balance	ბალანსი
+Balanced	დაბალანსებული
+Banners on screen	ბანერები ეკრანზე
+Banners, «Do not disturb» and notifications from apps	ბანერები, „არ შემაწუხოთ“ და აპების შეტყობინებები
+Base name	საბაზისო სახელი
+Base speed	საბაზისო სიჩქარე
+Basic	ძირითადი
+Batch rename	ჯგუფური გადარქმევა
+Batch rename…	ჯგუფური გადარქმევა…
+Battery	ბატარეა
+Battery health	ბატარეის მდგომარეობა
+Battery, power mode and automatic suspend	ბატარეა, კვების რეჟიმი და ავტომატური ძილი
+Beam	ხაზი
+Before name	სახელის წინ
+Below normal	საშუალოზე დაბალი
+Bitrate	ბიტრეიტი
+Black and white	შავ-თეთრი
+Blinking cursor	მოციმციმე კურსორი
+Block	დაბლოკვა
+Block outgoing by default	გამავალის დაბლოკვა ნაგულისხმევად
+Bloom	ყვავილობა
+Blue	ლურჯი
+Bluetooth	Bluetooth
+Bluetooth pairing	Bluetooth დაწყვილება
+Blur behind panels	ბუნდოვანება პანელების უკან
+Boot (EFI)	ჩატვირთვა (EFI)
+Bottom	ქვემოთ
+Bottom left	ქვედა მარცხენა
+Bottom right	ქვედა მარჯვენა
+Bottom-right corner	ქვედა მარჯვენა კუთხე
+Brightness	სიკაშკაშე
+Brightness is controlled by the monitor.	სიკაშკაშე მონიტორიდან რეგულირდება.
+Buffers	ბუფერები
+By date	თარიღით
+By tags	ტეგებით
+By type	ტიპით
+Bypass for	გამონაკლისი
+cache	ქეში
+Cached	ქეშირებული
+Calculating…	გამოთვლა…
+Calculator	კალკულატორი
+Cancel	გაუქმება
+Cancel jobs	დავალებების გაუქმება
+Cancel the update	განახლების გაუქმება
+Cannot add the printer	პრინტერის დამატება ვერ მოხერხდა
+Cannot divide by zero	ნულზე გაყოფა შეუძლებელია
+Cannot end a system process or the FavorOS shell itself.	სისტემური პროცესის ან თავად FavorOS გარსის დასრულება შეუძლებელია.
+Cannot open the picture	სურათის გახსნა ვერ მოხერხდა
+Cannot play this file	ამ ფაილის დაკვრა ვერ მოხერხდა
+cannot reach images.linuxcontainers.org: check your internet connection	images.linuxcontainers.org მიუწვდომელია: შეამოწმეთ ინტერნეტკავშირი
+Cannot start the player	დამკვრელის გაშვება ვერ მოხერხდა
+Capacity	ტევადობა
+Caps Lock key	Caps Lock ღილაკი
+Case sensitive	რეგისტრის გათვალისწინება
+Center	ცენტრი
+Change password	პაროლის შეცვლა
+Change picture	სურათის შეცვლა
+Change wallpaper	ფონის შეცვლა
+Change…	შეცვლა…
+Characters: {}	სიმბოლოები: {}
+Charge	მუხტი
+Charge cycles	დამუხტვის ციკლები
+Charging	იტენება
+Check for updates	განახლებების შემოწმება
+Check now	შემოწმება ახლა
+Check that the printer is switched on, or enter its address below.	შეამოწმეთ, რომ პრინტერი ჩართულია, ან შეიყვანეთ მისი მისამართი ქვემოთ.
+Check the address: it should look like 192.168.1.50/24.	შეამოწმეთ მისამართი: ფორმატი უნდა იყოს 192.168.1.50/24.
+Check the clock against internet time servers	საათის შედარება ინტერნეტის დროის სერვერებთან
+Checking for updates…	განახლებების შემოწმება…
+Checking…	შემოწმება…
+Choose a balance between performance and battery life	აირჩიეთ ბალანსი წარმადობასა და ბატარეის მუშაობას შორის
+Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	აირჩიეთ დანაყოფი დისკისთვის C: და ჩატვირთვის დანაყოფი (EFI). თავისუფალი ადგილი ახლების შესაქმნელად გამოდგება.
+Choose a picture for the lock screen and the sign-in screen	აირჩიეთ სურათი დაბლოკვისა და შესვლის ეკრანისთვის
+Choose the language of the system. You can change it later in Settings.	აირჩიეთ სისტემის ენა. მისი შეცვლა მოგვიანებით პარამეტრებში შეგიძლიათ.
+Choose…	არჩევა…
+City, country or UTC offset	ქალაქი, ქვეყანა ან UTC წანაცვლება
+Clear	გასუფთავება
+Clear all	ყველას გასუფთავება
+Clearing old RAID metadata and preparing disks...	ძველი RAID მეტამონაცემების გასუფთავება და დისკების მომზადება...
+Click a display to configure its settings.	პარამეტრების მოსარგებად დააწკაპუნეთ ეკრანზე.
+Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	დააწკაპუნეთ მალსახმობზე და დააჭირეთ ახალ ღილაკებს. Esc — გაუქმება, Backspace — გამორთვა.
+Click the clock at the top of the screen.	დააწკაპუნეთ საათზე ეკრანის ზედა ნაწილში.
+Click to insert · Esc close	დაწკაპუნება ჩასასმელად · Esc დახურვა
+Click to sign in	დააწკაპუნეთ შესასვლელად
+Click to unlock	დააწკაპუნეთ განსაბლოკად
+Clipboard	ბუფერი
+Clipboard and emoji	ბუფერი და ემოჯი
+Clipboard history	ბუფერის ისტორია
+Close	დახურვა
+Close all windows	ყველა ფანჯრის დახურვა
+Close tab	ჩანართის დახურვა
+Close terminal?	დაიხუროს ტერმინალი?
+Close the window	ფანჯრის დახურვა
+Close window	ფანჯრის დახურვა
+Colour	ფერი
+Colour warmth	ფერის სითბო
+Combines the disks into one fast drive C:.	აერთიანებს დისკებს ერთ სწრაფ დისკად C:.
+Command line	ბრძანების სტრიქონი
+Compatibility for X11 programs	თავსებადობა X11 პროგრამებისთვის
+Completed	დასრულებულია
+Compose key	Compose ღილაკი
+Compositor and desktop shell	კომპოზიტორი და სამუშაო მაგიდის გარსი
+Compositor frames	კომპოზიტორის კადრები
+Compress	შეკუმშვა
+Compressed memory (zram)	შეკუმშული მეხსიერება (zram)
+Compressing…	შეკუმშვა…
+Compression ratio	შეკუმშვის კოეფიციენტი
+Computer name	კომპიუტერის სახელი
+Confirm	დადასტურება
+Confirm that this code matches the one shown on {}:	დაადასტურეთ, რომ ეს კოდი ემთხვევა {}-ზე ნაჩვენებს:
+Connect	დაკავშირება
+Connect a printer with USB or add one from your network.	შეაერთეთ პრინტერი USB-ით ან დაამატეთ ქსელიდან.
+Connect to this computer over the network	ამ კომპიუტერთან დაკავშირება ქსელით
+Connected	დაკავშირებულია
+Connected to Wi-Fi “{0}”	დაკავშირებულია Wi-Fi-სთან „{0}“
+Connected to Wi-Fi “{0}” ({1}: {2})	დაკავშირებულია Wi-Fi-სთან „{0}“ ({1}: {2})
+Connected with USB	შეერთებულია USB-ით
+Connected · battery {}%	დაკავშირებულია · ბატარეა {}%
+Connected · {}	დაკავშირებულია · {}
+Connecting…	დაკავშირება…
+Container {0} removed	კონტეინერი {0} წაიშალა
+Content moves in the direction of your fingers	შიგთავსი თითების მიმართულებით მოძრაობს
+Contents	შიგთავსი
+Control centre	მართვის ცენტრი
+Controlled via ACPI platform profile	იმართება ACPI პლატფორმის პროფილით
+Controlled via CPU energy performance preference (EPP)	იმართება CPU ენერგოპროფილით (EPP)
+Controlled via power-profiles-daemon	იმართება power-profiles-daemon-ით
+Copies	ასლები
+Copy	კოპირება
+Copy path	გზის კოპირება
+Copy text or a picture — it will show up here so you can paste it again later.	დააკოპირეთ ტექსტი ან სურათი — ის აქ გამოჩნდება, რომ მოგვიანებით ისევ ჩასვათ.
+Copying the FavorOS system image (SquashFS) to the target volume...	FavorOS-ის სისტემური ანაბეჭდის (SquashFS) კოპირება მიზნობრივ ტომზე...
+Copying the system image…	სისტემური ანაბეჭდის კოპირება…
+Copying the system…	სისტემის კოპირება…
+Copying…	კოპირება…
+Cores	ბირთვები
+Corrupted base64 data in the SSH key	დაზიანებული base64 მონაცემები SSH გასაღებში
+Could not apply the rules: {}	წესების გამოყენება ვერ მოხერხდა: {}
+Could not authenticate to “{0}” (check the Wi-Fi password)	„{0}“-ზე ავთენტიფიკაცია ვერ მოხერხდა (შეამოწმეთ Wi-Fi პაროლი)
+Could not check for updates	განახლებების შემოწმება ვერ მოხერხდა
+Could not connect to api.github.com. Check your internet access.	api.github.com-თან დაკავშირება ვერ მოხერხდა. შეამოწმეთ ინტერნეტზე წვდომა.
+Could not create folder {}: {1}	საქაღალდის {} შექმნა ვერ მოხერხდა: {1}
+Could not create {}: {1}	{}-ის შექმნა ვერ მოხერხდა: {1}
+could not download the components: check your internet connection	კომპონენტების ჩამოტვირთვა ვერ მოხერხდა: შეამოწმეთ ინტერნეტკავშირი
+Could not download the files. Check your internet connection and try again.	ფაილების ჩამოტვირთვა ვერ მოხერხდა. შეამოწმეთ ინტერნეტკავშირი და სცადეთ ხელახლა.
+Could not download the Flathub catalogue. Check the internet connection.	Flathub კატალოგის ჩამოტვირთვა ვერ მოხერხდა. შეამოწმეთ ინტერნეტკავშირი.
+Could not end PID {1}: {}	PID {1}-ის დასრულება ვერ მოხერხდა: {}
+Could not initialize C:\\: {0}	C:\\-ის ინიციალიზაცია ვერ მოხერხდა: {0}
+Could not install “{}”	„{}“-ის დაყენება ვერ მოხერხდა
+Could not open {} for SHA-256: {1}	{}-ის გახსნა SHA-256-ისთვის ვერ მოხერხდა: {1}
+Could not parse number '{0}'	რიცხვის '{0}' გარჩევა ვერ მოხერხდა
+Could not prepare the update file: {0}	განახლების ფაილის მომზადება ვერ მოხერხდა: {0}
+Could not save the password: {}	პაროლის შენახვა ვერ მოხერხდა: {}
+Could not save {}: {1}	{}-ის შენახვა ვერ მოხერხდა: {1}
+could not set up yay	yay-ის გამართვა ვერ მოხერხდა
+Could not start curl to check GitHub Releases: {0}	GitHub Releases-ის შესამოწმებლად curl-ის გაშვება ვერ მოხერხდა: {0}
+Could not start dropbear: {0}	dropbear-ის გაშვება ვერ მოხერხდა: {0}
+Could not start nmcli: {0}	nmcli-ის გაშვება ვერ მოხერხდა: {0}
+Could not start the curl download: {0}	curl ჩამოტვირთვის გაშვება ვერ მოხერხდა: {0}
+Could not start wpa_supplicant: {0}	wpa_supplicant-ის გაშვება ვერ მოხერხდა: {0}
+Could not start xrdp: {0}	xrdp-ის გაშვება ვერ მოხერხდა: {0}
+Could not start {}: {1}	{}-ის გაშვება ვერ მოხერხდა: {1}
+Could not write the rollback flag: {0}	დაბრუნების ნიშნულის ჩაწერა ვერ მოხერხდა: {0}
+Could not write {0}: {1}	{0}-ის ჩაწერა ვერ მოხერხდა: {1}
+Could not write {}: {1}	{}-ის ჩაწერა ვერ მოხერხდა: {1}
+CPU	CPU
+CPU time	CPU დრო
+Create	შექმნა
+Create folder	საქაღალდის შექმნა
+Create: {} — {}	შექმნა: {} — {}
+Created	შექმნილია
+Creating copy…	ასლის შექმნა…
+Creating drive C:…	დისკის C: შექმნა…
+Creating GPT partition table on {} ({})...	GPT დანაყოფების ცხრილის შექმნა {}-ზე ({})...
+Creating partition: {} ({})	დანაყოფის შექმნა: {} ({})
+Current password	მიმდინარე პაროლი
+Cursor shape	კურსორის ფორმა
+Cut	ამოჭრა
+d	დ
+Dark	მუქი
+Dark style	მუქი სტილი
+Data is stored on every disk. Losing one is not a problem.	მონაცემები ყველა დისკზე ინახება. ერთის დაკარგვა პრობლემა არ არის.
+Data will be lost	მონაცემები დაიკარგება
+Date	თარიღი
+Date and time	თარიღი და დრო
+Date modified	შეცვლის თარიღი
+Date, time and language	თარიღი, დრო და ენა
+Default	ნაგულისხმევი
+Default apps	ნაგულისხმევი აპები
+Degraded — a disk failed	დეგრადირებული — დისკი მწყობრიდან გამოვიდა
+Delete	წაშლა
+Delete everything in the trash forever?	წაიშალოს ურნის მთელი შიგთავსი სამუდამოდ?
+Delete forever	სამუდამოდ წაშლა
+Delete partition {} ({}, {})	დანაყოფის {} ({}, {}) წაშლა
+Delete permanently	სამუდამოდ წაშლა
+Delete permanently?	წაიშალოს სამუდამოდ?
+Delete the selected items forever?	წაიშალოს არჩეული ელემენტები სამუდამოდ?
+Deleted	წაშლილია
+Deleting partitions {} on {1}	დანაყოფების {} წაშლა {1}-ზე
+Description	აღწერა
+Design capacity	საპასპორტო ტევადობა
+Desktop	სამუშაო მაგიდა
+Desktop and dock	სამუშაო მაგიდა და დოკი
+Desktop portal: file dialogs, screenshots, settings for apps	სამუშაო მაგიდის პორტალი: ფაილების დიალოგები, ეკრანის სურათები, აპების პარამეტრები
+Desktop settings	სამუშაო მაგიდის პარამეტრები
+Desktop, dock, top bar and workspaces	სამუშაო მაგიდა, დოკი, ზედა პანელი და სამუშაო სივრცეები
+Details	დეტალები
+Developer tools	დეველოპერის ხელსაწყოები
+Device	მოწყობილობა
+Device detection	მოწყობილობების აღმოჩენა
+Device {} can now be safely removed.	მოწყობილობის {} უსაფრთხოდ გამოძრობა უკვე შესაძლებელია.
+Devices did not appear: {}	მოწყობილობები არ გამოჩნდა: {}
+Dimensions	ზომები
+Disable while typing	გამორთვა აკრეფისას
+Disabled	გამორთულია
+Discard	უარყოფა
+Disconnect	გათიშვა
+Disconnected	გათიშულია
+Disconnecting…	გათიშვა…
+Disk	დისკი
+Disk read / written	დისკის წაკითხვა / ჩაწერა
+Disk too small: at least 2 GB is required on each disk.	დისკი ძალიან პატარაა: თითოეულ დისკზე საჭიროა მინიმუმ 2 გბ.
+Disk {}	დისკი {}
+Disks	დისკები
+Disks and USB drives	დისკები და USB მოწყობილობები
+Disks work together, no protection from a disk failure	დისკები ერთად მუშაობს, დისკის დაზიანებისგან დაცვის გარეშე
+Display	ეკრანი
+Display arrangement	ეკრანების განლაგება
+Display charge percentage next to the battery icon in the top bar	მუხტის პროცენტის ჩვენება ბატარეის ხატულასთან ზედა პანელზე
+Display settings are not available	ეკრანის პარამეტრები მიუწვდომელია
+DNS	DNS
+DNS servers must be IP addresses, e.g. 1.1.1.1.	DNS სერვერები უნდა იყოს IP მისამართები, მაგ. 1.1.1.1.
+Do not disturb	არ შემაწუხოთ
+Dock	დოკი
+Document	დოკუმენტი
+Documents	დოკუმენტები
+Done	მზადაა
+Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	მზადაა! (წინასწარი ნახვის რეჟიმი: რეალური დისკები არ შეცვლილა. Live FavorOS-ში: {})
+Done.	მზადაა.
+Double click!	ორმაგი დაწკაპუნება!
+Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	გასაშვებად ორჯერ დააწკაპუნეთ .exe ფაილზე. თამაშები და პროგრამები დისკზე C: ინახება, როგორც Windows-ში.
+Download and install	ჩამოტვირთვა და დაყენება
+Download error {}: {}	ჩამოტვირთვის შეცდომა {}: {}
+Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	ჩამოტვირთული ფაილი {} არ არის სწორი SquashFS ანაბეჭდი (დაზიანებულია ან HTML პასუხია).
+Downloading FavorOS {}…	FavorOS {}-ის ჩამოტვირთვა…
+Downloading the Flathub catalogue…	Flathub კატალოგის ჩამოტვირთვა…
+Downloading {} components…	{} კომპონენტების ჩამოტვირთვა…
+Downloads	ჩამოტვირთვები
+Drag a window to a screen edge to fill half of it, to the top — to maximise.	გადაიტანეთ ფანჯარა ეკრანის კიდესთან მის ნახევარზე გასაშლელად, ზემოთ — მთელ ეკრანზე.
+Drive C:	დისკი C:
+Drive C: needs at least 4 GB.	დისკს C: სჭირდება მინიმუმ 4 გბ.
+drive C: {}	დისკი C: {}
+Driver	დრაივერი
+Drives	დისკები
+Drop here to bookmark	ჩააგდეთ აქ სანიშნად დასამატებლად
+Drop on another app to make a folder	ჩააგდეთ სხვა აპზე საქაღალდის შესაქმნელად
+dropbear exited with an error (code {}). Check /run/favor-ssh.log	dropbear შეცდომით დასრულდა (კოდი {}). შეამოწმეთ /run/favor-ssh.log
+Dunes	დიუნები
+Duplicate	დუბლირება
+Duration	ხანგრძლივობა
+DVD/ISO drive	DVD/ISO წამყვანი
+e.g. Office	მაგ. ოფისი
+Each desktop keeps its own windows. Super+1…4 switches between them.	თითოეულ სამუშაო მაგიდას თავისი ფანჯრები აქვს. Super+1…4 მათ შორის გადართავს.
+Earlier this year	წლის დასაწყისში
+Eco (30 fps)	ეკო (30 კ/წმ)
+Edit	რედაქტირება
+Effects	ეფექტები
+Emoji	ემოჯი
+Empty	ცარიელია
+empty command	ცარიელი ბრძანება
+Empty document	ცარიელი დოკუმენტი
+Empty trash	ურნის დაცლა
+Empty Trash	ურნის დაცლა
+en {}	ka {}
+Enable intermediate 125%, 150% and 175% scale steps	შუალედური 125%, 150% და 175% მასშტაბების ჩართვა
+Enabled	ჩართულია
+ENABLED (Linux kernel)	ჩართულია (Linux ბირთვი)
+End	დასრულება
+End process tree	პროცესების ხის დასრულება
+End task	ამოცანის დასრულება
+End “%1” and all its child processes? Unsaved data will be lost.	დასრულდეს „%1“ და მისი ყველა შვილობილი პროცესი? შეუნახავი მონაცემები დაიკარგება.
+Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	ადიდებს ეკრანს მაჩვენებლის გარშემო · Super+Alt+8, მასშტაბი — Super+Alt+= და Super+Alt+−
+Enter a name for the rule.	შეიყვანეთ წესის სახელი.
+Enter Password	შეიყვანეთ პაროლი
+Enter the network name (SSID)	შეიყვანეთ ქსელის სახელი (SSID)
+Enter the PIN or passkey for {}:	შეიყვანეთ PIN ან გასაღები {}-სთვის:
+Enter this code on {}:	შეიყვანეთ ეს კოდი {}-ზე:
+Enter your name.	შეიყვანეთ თქვენი სახელი.
+EnvironmentFile {} not found	EnvironmentFile {} ვერ მოიძებნა
+Erase disk	დისკის წაშლა
+Error creating {}: {1}	{}-ის შექმნის შეცდომა: {1}
+Error downloading the OTA image.	OTA ანაბეჭდის ჩამოტვირთვის შეცდომა.
+Error reading volumes: {0}	ტომების წაკითხვის შეცდომა: {0}
+Error reading {} for SHA-256: {1}	{}-ის წაკითხვის შეცდომა SHA-256-ისთვის: {1}
+Error saving the key: {0}	გასაღების შენახვის შეცდომა: {0}
+Error saving the keys: {0}	გასაღებების შენახვის შეცდომა: {0}
+Error saving the pending image: {0}	მომზადებული ანაბეჭდის შენახვის შეცდომა: {0}
+Error starting curl: {0}	curl-ის გაშვების შეცდომა: {0}
+Error starting engine {}: {1}	ძრავის {} გაშვების შეცდომა: {1}
+Error writing {}: {1}	{}-ის ჩაწერის შეცდომა: {1}
+Ethernet	Ethernet
+Every disk holds a full copy; survives a failed disk	თითოეულ დისკზე სრული ასლია; უძლებს ერთი დისკის დაზიანებას
+Existing file	არსებული ფაილი
+exit code {}	გასვლის კოდი {}
+Expected ',' or ']' at position {}	მოსალოდნელი იყო ',' ან ']' პოზიციაზე {}
+Expected ',' or '}}' at position {}	მოსალოდნელი იყო ',' ან '}}' პოზიციაზე {}
+Expected ':' after key \"{0}\"	მოსალოდნელი იყო ':' გასაღების \"{0}\" შემდეგ
+Expected a JSON literal at position {}	მოსალოდნელი იყო JSON ლიტერალი პოზიციაზე {}
+Expected a JSON string at position {}	მოსალოდნელი იყო JSON სტრიქონი პოზიციაზე {}
+Explore	მიმოხილვა
+Extra Ctrl	დამატებითი Ctrl
+Extract here	აქ ამოარქივება
+Extracting…	ამოარქივება…
+Failed to run rfkill	rfkill-ის გაშვება ვერ მოხერხდა
+Failed to start {0}: {1}	{0}-ის გაშვება ვერ მოხერხდა: {1}
+Fast finger movements move the pointer further	თითის სწრაფი მოძრაობა მაჩვენებელს უფრო შორს გადაადგილებს
+Faster than one disk and survives the failure of any one of them.	ერთ დისკზე სწრაფია და უძლებს ნებისმიერი ერთის დაზიანებას.
+favor-box as-user -- program [arguments]	favor-box as-user -- პროგრამა [არგუმენტები]
+favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <package>	favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <პაკეტი>
+favor-box install <file.deb|.rpm|.pkg.tar.zst>	favor-box install <ფაილი.deb|.rpm|.pkg.tar.zst>
+favor-box launch <box> <package>	favor-box launch <კონტეინერი> <პაკეტი>
+favor-box: unknown command \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>	favor-box: უცნობი ბრძანება „{0}“\n  list | create <კონტეინერი> | enter <კონტეინერი> | run <კონტეინერი> -- cmd | install <ფაილი> | sync | rm <კონტეინერი>
+favor-svc — FavorOS service manager\n\n  favor-svc daemon\n  favor-svc <systemctl command> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]	favor-svc — FavorOS სერვისების მმართველი\n\n  favor-svc daemon\n  favor-svc <systemctl ბრძანება> [სერვისი…]\n  service <სერვისი> start|stop|restart|status\n  journalctl -u <სერვისი> [-f] [-n N]
+Favorites	რჩეულები
+FavorOS (mirror {})	FavorOS (სარკე {})
+FavorOS apps ({}):	FavorOS აპები ({}):
+FavorOS connects to these networks automatically. The last one you chose is preferred.	FavorOS ამ ქსელებს ავტომატურად უკავშირდება. უპირატესობა ბოლო არჩეულს ენიჭება.
+FavorOS diagnostics:	FavorOS დიაგნოსტიკა:
+FavorOS drives found:	ნაპოვნი FavorOS დისკები:
+FavorOS installation	FavorOS-ის დაყენება
+FavorOS installation complete! Volume: {} ({}) • casefold={}	FavorOS-ის დაყენება დასრულდა! ტომი: {} ({}) • casefold={}
+FavorOS is built with Smithay and Slint (slint.dev).	FavorOS აწყობილია Smithay-სა და Slint-ზე (slint.dev).
+FavorOS is installed	FavorOS დაყენებულია
+FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.	FavorOS გაშვებულია USB-დან: აპები მეხსიერებაში ინახება და დიდები არ დაეტევა. მაღაზიის სრულად გამოსაყენებლად დააყენეთ FavorOS.
+FavorOS is up to date	FavorOS განახლებულია
+FavorOS Media	FavorOS მედია
+FavorOS sysroot initialized:	FavorOS sysroot ინიციალიზებულია:
+FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.	FavorOS განახლება {} ({:.1} მბ, {2}) მზადაა დასაყენებლად. გამოსაყენებლად გადატვირთეთ კომპიუტერი.
+FavorOS updates as a whole: the system image is replaced on restart, your files stay.	FavorOS მთლიანად ახლდება: სისტემის ანაბეჭდი გადატვირთვისას იცვლება, თქვენი ფაილები კი რჩება.
+FavorOS Windows Runner	FavorOS Windows გარემო
+FavorOS {} is available	ხელმისაწვდომია FavorOS {}
+File	ფაილი
+File already exists	ფაილი უკვე არსებობს
+File operations	ფაილების ოპერაციები
+Files	ფაილები
+Files found	ნაპოვნი ფაილები
+Filesystem	ფაილური სისტემა
+Find	ძებნა
+Find in document	დოკუმენტში ძებნა
+Find in history…	ისტორიაში ძებნა…
+Finding out where you are…	მდებარეობის დადგენა…
+Fingers for gestures	თითები ჟესტებისთვის
+Finishing the setup…	გამართვის დასრულება…
+Firewall	ბრანდმაუერი
+Firewall turned off.	ბრანდმაუერი გამორთულია.
+Flatpak is not installed in this system.	ამ სისტემაში Flatpak არ არის დაყენებული.
+Folder	საქაღალდე
+Folder not found	საქაღალდე ვერ მოიძებნა
+Folders	საქაღალდეები
+Folders first	ჯერ საქაღალდეები
+Folds	ნაკეცები
+Font	შრიფტი
+Font size	შრიფტის ზომა
+For apps started after the change	ცვლილების შემდეგ გაშვებული აპებისთვის
+For example, Alex	მაგალითად, გიორგი
+For example, Game server	მაგალითად, თამაშის სერვერი
+For left-handed use, choose the right button	ცაციებისთვის აირჩიეთ მარჯვენა ღილაკი
+Forget	დავიწყება
+Format	ფორმატი
+format as boot partition	ჩატვირთვის დანაყოფად დაფორმატება
+format as drive C:	დისკად C: დაფორმატება
+Formatting boot partition {0}	ჩატვირთვის დანაყოფის {0} დაფორმატება
+Formatting the UEFI system partition (FAT32) on {0}...	UEFI სისტემური დანაყოფის (FAT32) დაფორმატება {0}-ზე...
+Formatting {0} as ext4 (casefold for C:\\)...	{0}-ის დაფორმატება ext4-ში (casefold C:\\-სთვის)...
+Four or more disks; fast and survives a failed disk	ოთხი ან მეტი დისკი; სწრაფია და უძლებს ერთი დისკის დაზიანებას
+fps	კ/წმ
+Fractional scaling	წილადური მასშტაბირება
+Free	თავისუფალი
+Free space	თავისუფალი ადგილი
+Free space: {}	თავისუფალი ადგილი: {}
+Frequency driver	სიხშირის დრაივერი
+From	-დან
+From the location of your network	თქვენი ქსელის მდებარეობის მიხედვით
+from {}	{}-დან
+Frosted glass under the top bar, dock and menus	დაბურული მინა ზედა პანელის, დოკისა და მენიუების ქვეშ
+Full charge capacity	სრული დამუხტვის ტევადობა
+Fully charged	სრულად დამუხტულია
+Games	თამაშები
+Gateway	კარიბჭე
+gateway	კარიბჭე
+GB	გბ
+General	ზოგადი
+Genie	ჯინი
+GHz	გჰც
+GitHub API rate limit reached. Try again in a few minutes.	GitHub API-ის მოთხოვნების ლიმიტი ამოიწურა. სცადეთ რამდენიმე წუთში.
+GitHub API returned HTTP {0}. Check your internet connection.	GitHub API-მ დააბრუნა HTTP {0}. შეამოწმეთ ინტერნეტკავშირი.
+GitHub API returned HTTP {0}. Repository: {1}	GitHub API-მ დააბრუნა HTTP {0}. რეპოზიტორია: {1}
+GitHub connection error: {0}	GitHub-თან დაკავშირების შეცდომა: {0}
+Go to desktop 1…4	გადასვლა სამუშაო მაგიდაზე 1…4
+Good afternoon, {}	შუადღე მშვიდობისა, {}
+Good evening, {}	საღამო მშვიდობისა, {}
+Good morning and the date in the top-left corner	მისალმება და თარიღი ზედა მარცხენა კუთხეში
+Good morning, {}	დილა მშვიდობისა, {}
+Good night, {}	ღამე მშვიდობისა, {}
+GPU	GPU
+GPU clock	GPU სიხშირე
+Graphics	გრაფიკა
+Graphics and photo	გრაფიკა და ფოტო
+Gray	ნაცრისფერი
+Green	მწვანე
+Greeting	მისალმება
+Group	ჯგუფი
+h	სთ
+Handles	დესკრიპტორები
+Hard disk ({0})	მყარი დისკი ({0})
+Hardware address	ფიზიკური მისამართი
+HDD	HDD
+Headphones, mice, keyboards and other devices	ყურსასმენები, მაუსები, კლავიატურები და სხვა მოწყობილობები
+Healthy	გამართული
+hidden (Linux root isolated)	დამალულია (Linux ძირი იზოლირებულია)
+High	მაღალი
+High contrast	მაღალი კონტრასტი
+High performance and power usage	მაღალი წარმადობა და ენერგიის მოხმარება
+High priority	მაღალი პრიორიტეტი
+Hills	ბორცვები
+Hold a key here…	გეჭიროთ ღილაკი აქ…
+Home	სახლი
+Home network	სახლის ქსელი
+Horizon	ჰორიზონტი
+Hot corner, window switching and workspaces	ცხელი კუთხე, ფანჯრების გადართვა და სამუშაო სივრცეები
+Hot corners	ცხელი კუთხეები
+How long to hold a key before it repeats	რამდენ ხანს უნდა გეჭიროთ ღილაკი გამეორებამდე
+Huge	უზარმაზარი
+ICMP has no ports; leave the port empty.	ICMP-ს პორტები არ აქვს; დატოვეთ პორტის ველი ცარიელი.
+Icon size	ხატულების ზომა
+Icons grow under the pointer	ხატულები იზრდება მაჩვენებლის ქვეშ
+Icons on the desktop	ხატულები სამუშაო მაგიდაზე
+If any disk fails, the data will be lost. Keep backups.	ნებისმიერი დისკის დაზიანებისას მონაცემები დაიკარგება. გააკეთეთ სარეზერვო ასლები.
+If something broke after the last update.	თუ ბოლო განახლების შემდეგ რამე დაზიანდა.
+If the server asks for it	თუ სერვერი ითხოვს
+Ignore accidental touches while typing on the keyboard	შემთხვევითი შეხებების იგნორირება აკრეფისას
+Image	სურათი
+Image Viewer	სურათების მნახველი
+Images	სურათები
+Import a WireGuard or OpenVPN file, or enter PPTP server details.	შემოიტანეთ WireGuard ან OpenVPN ფაილი, ან შეიყვანეთ PPTP სერვერის მონაცემები.
+In use	გამოიყენება
+Include extension	გაფართოების ჩათვლით
+Incoming	შემომავალი
+Incoming connections are closed by default. Change profiles and rules in the Firewall app.	შემომავალი კავშირები ნაგულისხმევად დახურულია. შეცვალეთ პროფილები და წესები აპში „ბრანდმაუერი“.
+Incoming connections are closed; ping and discovery in the local network work.	შემომავალი კავშირები დახურულია; ping და ადგილობრივ ქსელში აღმოჩენა მუშაობს.
+Incomplete expression	დაუსრულებელი გამოსახულება
+Incomplete SSH key format (expected: <type> <base64> [comment])	არასრული SSH გასაღების ფორმატი (მოსალოდნელია: <ტიპი> <base64> [კომენტარი])
+Initialization error: {0}	ინიციალიზაციის შეცდომა: {0}
+Initializing unified drive C:\\ (casefold, user {})...	ერთიანი დისკის C:\\ ინიციალიზაცია (casefold, მომხმარებელი {})...
+Input	შემავალი
+Input device	შემავალი მოწყობილობა
+Input level	შემავალი დონე
+Input sources	კლავიატურის განლაგებები
+Input volume	შემავალი ხმა
+Install	დაყენება
+Install a program	პროგრამის დაყენება
+Install now	დაყენება ახლა
+Install on a single disk.	დაყენება ერთ დისკზე.
+Installation failed	დაყენება ვერ მოხერხდა
+Installation failed (code {0}).	დაყენება ვერ მოხერხდა (კოდი {0}).
+Installation failed.	დაყენება ვერ მოხერხდა.
+installed	დაყენებულია
+Installed	დაყენებული
+Installed version: {}	დაყენებული ვერსია: {}
+Installing FavorOS…	FavorOS-ის დაყენება…
+Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	UEFI ჩამტვირთავის (BOOTX64.EFI + ბირთვი) დაყენება {2}-ზე (სარკე {}/{})...
+Installing…	დაყენება…
+Interface language	ინტერფეისის ენა
+Interface language, clock and time zone	ინტერფეისის ენა, საათი და დროის სარტყელი
+internal error	შიდა შეცდომა
+Internet	ინტერნეტი
+Invalid \\uXXXX	არასწორი \\uXXXX
+Invalid characters in name	დაუშვებელი სიმბოლოები სახელში
+Invalid disk configuration.	დისკების არასწორი კონფიგურაცია.
+Invalid GitHub API response: {0}	GitHub API-ის არასწორი პასუხი: {0}
+Invalid hex number \\u{0}	არასწორი თექვსმეტობითი რიცხვი \\u{0}
+Invalid JSON number	არასწორი JSON რიცხვი
+invalid package name	პაკეტის არასწორი სახელი
+Invalid UTF-8 string in JSON	არასწორი UTF-8 სტრიქონი JSON-ში
+Invert selection	მონიშვნის შებრუნება
+Invisible on the network: no ping replies, protection against scans and SYN floods.	უხილავია ქსელში: ping პასუხების გარეშე, დაცვა სკანირებისა და SYN შეტევებისგან.
+IP address: {}	IP მისამართი: {}
+IPv4 address	IPv4 მისამართი
+IPv6 address	IPv6 მისამართი
+Items in Trash can be restored or permanently removed.	ურნაში არსებული ელემენტების აღდგენა ან სამუდამოდ წაშლა შესაძლებელია.
+Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}	{0}.service დავალება ვერ შესრულდა: {1}\nიხილეთ: systemctl status {0} ან journalctl -u {0}
+KB	კბ
+Keep	შენარჩუნება
+Keep both	ორივეს შენარჩუნება
+Keep partitions	დანაყოფების შენარჩუნება
+Keep these display settings?	შენარჩუნდეს ეკრანის ეს პარამეტრები?
+Kernel	ბირთვი
+Keyboard	კლავიატურა
+Keyboard shortcuts	კლავიატურის მალსახმობები
+Landscape	ალბომური
+Landscape (flipped)	ალბომური (ამობრუნებული)
+Language	ენა
+Large	დიდი
+Large text	დიდი ტექსტი
+Last week	გასულ კვირას
+Late frames	დაგვიანებული კადრები
+Later	მოგვიანებით
+Launch preparation error: {0}	გაშვების მომზადების შეცდომა: {0}
+Layout switching	განლაგების გადართვა
+Layouts and keyboard shortcuts	განლაგებები და კლავიატურის მალსახმობები
+Leave the new password empty to remove it.	პაროლის წასაშლელად დატოვეთ ახალი პაროლი ცარიელი.
+Left	მარცხნივ
+Left {}%	მარცხენა {}%
+License	ლიცენზია
+Light	ღია
+Light style	ღია სტილი
+Light waves	სინათლის ტალღები
+Limit the rate of new connections.	ახალი კავშირების სიხშირის შეზღუდვა.
+lines	ხაზი
+Lines: {}	ხაზები: {}
+Link	ბმული
+Link speed	კავშირის სიჩქარე
+Listening ports	მომსმენი პორტები
+Live	ცოცხალი
+Live microphone level	მიკროფონის დონე რეალურ დროში
+Live pictures	ცოცხალი სურათები
+Live wallpapers are drawn by the graphics card and do not load the processor.	ცოცხალ ფონებს ვიდეობარათი ხატავს და პროცესორს არ ტვირთავს.
+Loading pictures…	სურათების ჩატვირთვა…
+Local disk	ადგილობრივი დისკი
+Local disk (C:)	ადგილობრივი დისკი (C:)
+Local network discovery	ადგილობრივ ქსელში აღმოჩენა
+Location	მდებარეობა
+Lock	დაბლოკვა
+Lock screen	ეკრანის დაბლოკვა
+Lock the screen	ეკრანის დაბლოკვა
+Lock the screen after	ეკრანის დაბლოკვა
+Log	ჟურნალი
+Log blocked packets	დაბლოკილი პაკეტების ჩაწერა
+Log out	გასვლა
+Logging of blocked packets is off (Overview → Protection).	დაბლოკილი პაკეტების ჟურნალი გამორთულია (მიმოხილვა → დაცვა).
+Logical processors	ლოგიკური პროცესორები
+Low	დაბალი
+Low priority	დაბალი პრიორიტეტი
+m	წთ
+Magnification	გადიდება
+Magnifier	გამადიდებელი
+Magnifier: zoom in	გამადიდებელი: გადიდება
+Magnifier: zoom out	გამადიდებელი: შემცირება
+Mail	ფოსტა
+Make a copy	ასლის შექმნა
+Make default	ნაგულისხმევად დაყენება
+Make FavorOS easier to see, hear and use	გახადეთ FavorOS უფრო მოსახერხებელი მხედველობის, სმენისა და მართვისთვის
+Make primary	ძირითადად დაყენება
+Manual address	ხელით მისამართი
+Manual partitioning	ხელით დაყოფა
+Maximise	გაშლა
+Maximize window	ფანჯრის გაშლა
+Maximum isolation: stealth mode and every blocked packet is logged.	მაქსიმალური იზოლაცია: უხილავი რეჟიმი და ყოველი დაბლოკილი პაკეტის ჩაწერა.
+Maximum speed	მაქსიმალური სიჩქარე
+MB	მბ
+Mbit/s	მბიტ/წმ
+mDNS, printers and file sharing in the home network.	mDNS, პრინტერები და ფაილების გაზიარება სახლის ქსელში.
+Media	მედია
+Media Player	მედია დამკვრელი
+Medium	საშუალო
+Members	შემადგენლობა
+Memory	მეხსიერება
+Memory clock	მეხსიერების სიხშირე
+Memory composition	მეხსიერების შემადგენლობა
+Memory pressure	მეხსიერების დატვირთვა
+Menu key	მენიუს ღილაკი
+Message bus between programs	შეტყობინებების არხი პროგრამებს შორის
+MHz	მჰც
+Middle click emulation	შუა ღილაკის ემულაცია
+Minimize animation	ჩაკეცვის ანიმაცია
+Mirror	სარკე
+Missing tag_name field in the GitHub Releases response	GitHub Releases პასუხში აკლია tag_name ველი
+Mode	რეჟიმი
+Model	მოდელი
+Modified	შეცვლილია
+Modified:	შეცვლილია:
+More…	მეტი…
+Mount	მიმაგრება
+Mounted at	მიმაგრებულია
+Mouse	მაუსი
+Mouse and touchpad	მაუსი და სენსორული პანელი
+Move	გადატანა
+Move to Trash	ურნაში გადატანა
+Move to “%1”	„%1“-ში გადატანა
+Move window to the next workspace	ფანჯრის გადატანა შემდეგ სამუშაო სივრცეში
+Move window to the previous workspace	ფანჯრის გადატანა წინა სამუშაო სივრცეში
+Moving…	გადატანა…
+ms	მწმ
+Multitasking	მრავალამოცანიანობა
+Music	მუსიკა
+Music and video	მუსიკა და ვიდეო
+Muted	დადუმებულია
+My devices	ჩემი მოწყობილობები
+Name	სახელი
+Name + 001	სახელი + 001
+Name + 1	სახელი + 1
+Name + Date	სახელი + თარიღი
+Name cannot be empty	სახელი ცარიელი ვერ იქნება
+Named Pipe creation error: {0}	Named Pipe-ის შექმნის შეცდომა: {0}
+Named Pipe read error: {0}	Named Pipe-ის წაკითხვის შეცდომა: {0}
+Named Pipe write error: {0}	Named Pipe-ის ჩაწერის შეცდომა: {0}
+native binfmt_pe.ko in the kernel	ჩაშენებული binfmt_pe.ko ბირთვში
+Natural scrolling	ბუნებრივი გადახვევა
+Nearby devices	ახლომდებარე მოწყობილობები
+Needs {} disks	საჭიროა {} დისკი
+Network	ქსელი
+Network connections	ქსელური კავშირები
+Network error while contacting GitHub: {0}	ქსელის შეცდომა GitHub-თან დაკავშირებისას: {0}
+Network name	ქსელის სახელი
+Network printer	ქსელური პრინტერი
+Network profile	ქსელის პროფილი
+Network settings applied.	ქსელის პარამეტრები გამოყენებულია.
+Never	არასდროს
+new build	ახალი ანაწყობი
+New devices appear here automatically.	ახალი მოწყობილობები აქ ავტომატურად გამოჩნდება.
+New document	ახალი დოკუმენტი
+New document.txt	ახალი დოკუმენტი.txt
+New folder	ახალი საქაღალდე
+New folder with selection	ახალი საქაღალდე მონიშნულით
+New partition	ახალი დანაყოფი
+New password	ახალი პაროლი
+New rule	ახალი წესი
+New tab	ახალი ჩანართი
+New VPN connection	ახალი VPN კავშირი
+New window	ახალი ფანჯარა
+Newer	უფრო ახალი
+Next	შემდეგი
+Next keyboard layout	შემდეგი განლაგება
+Next workspace	შემდეგი სამუშაო სივრცე
+nftables is not available here; rules are saved and applied in FavorOS.	nftables აქ მიუწვდომელია; წესები შეინახება და გამოყენებული იქნება FavorOS-ში.
+Night light	ღამის შუქი
+no	არა
+no (console / X11)	არა (კონსოლი / X11)
+No adapter	ადაპტერი არ არის
+No app to open this file	ამ ფაილის გასახსნელი აპი არ არის
+No applications available	ხელმისაწვდომი აპლიკაციები არ არის
+No apps installed yet	აპები ჯერ არ არის დაყენებული
+No apps yet	აპები ჯერ არ არის
+No Bluetooth adapter	Bluetooth ადაპტერი არ არის
+No Bluetooth adapter found	Bluetooth ადაპტერი ვერ მოიძებნა
+no command	ბრძანება არ არის
+No connection to GitHub. Check Wi-Fi or Ethernet.	GitHub-თან კავშირი არ არის. შეამოწმეთ Wi-Fi ან Ethernet.
+no container \"{0}\"	კონტეინერი „{0}“ არ არსებობს
+no container \"{0}\": favor-box create {0}	კონტეინერი „{0}“ არ არსებობს: favor-box create {0}
+No emoji found	ემოჯი ვერ მოიძებნა
+no ExecStart=	ExecStart= არ არის
+No file chosen (.conf)	ფაილი არ არის არჩეული (.conf)
+No file chosen (.ovpn)	ფაილი არ არის არჩეული (.ovpn)
+No free space found.	თავისუფალი ადგილი ვერ მოიძებნა.
+No matches	დამთხვევები არ არის
+No matching files found	შესაბამისი ფაილები ვერ მოიძებნა
+No microphone	მიკროფონი არ არის
+No new printers found	ახალი პრინტერები ვერ მოიძებნა
+No notifications	შეტყობინებები არ არის
+No open windows	ღია ფანჯრები არ არის
+No paired devices	დაწყვილებული მოწყობილობები არ არის
+No partition selected for \"{}\".	დანაყოფი არ არის არჩეული „{}“-სთვის.
+no password	პაროლის გარეშე
+No pictures here	აქ სურათები არ არის
+No printers are set up yet.	პრინტერები ჯერ არ არის გამართული.
+No printers yet	პრინტერები ჯერ არ არის
+No programs are listening for connections.	კავშირებს არცერთი პროგრამა არ ელოდება.
+No response from the GitHub API.	GitHub API-დან პასუხი არ არის.
+No RootFS image (*.sqsh) found in the GitHub release.	GitHub გამოშვებაში RootFS ანაბეჭდი (*.sqsh) ვერ მოიძებნა.
+No RT_GROUP_ICON icon group found in the file.	ფაილში RT_GROUP_ICON ხატულების ჯგუფი ვერ მოიძებნა.
+No rules yet.	წესები ჯერ არ არის.
+No sound output found.	ხმის გამომავალი მოწყობილობა ვერ მოიძებნა.
+No startup apps. Apps added to startup in their settings, and programs in the Windows Startup folder, appear here.	ავტოგაშვების აპები არ არის. აქ გამოჩნდება ავტოგაშვებაში დამატებული აპები და Windows-ის Startup საქაღალდის პროგრამები.
+No suitable apps	შესაფერისი აპები არ არის
+No VPN connections	VPN კავშირები არ არის
+No Wi-Fi adapter	Wi-Fi ადაპტერი არ არის
+No Wi-Fi adapter found	Wi-Fi ადაპტერი ვერ მოიძებნა
+No Wi-Fi adapter found (/sys/class/net/*/wireless)	Wi-Fi ადაპტერი ვერ მოიძებნა (/sys/class/net/*/wireless)
+No windows on this desktop	ამ სამუშაო მაგიდაზე ფანჯრები არ არის
+no {} image in the catalog	კატალოგში {} ანაბეჭდი არ არის
+None	არცერთი
+none	არაფერი
+Normal	ჩვეულებრივი
+Not available	მიუწვდომელია
+Not chosen	არ არის არჩეული
+Not connected	არ არის დაკავშირებული
+Not defined	განუსაზღვრელია
+Not enough disk space.	დისკზე საკმარისი ადგილი არ არის.
+Not found	ვერ მოიძებნა
+not installed	არ არის დაყენებული
+not installed (expected in {})	არ არის დაყენებული (მოსალოდნელია {}-ში)
+not loaded (run: modprobe ntsync)	არ არის ჩატვირთული (გაუშვით: modprobe ntsync)
+not loaded (using user-space fallback)	არ არის ჩატვირთული (გამოიყენება მომხმარებლის სივრცის რეჟიმი)
+Not measured	არ გაზომილა
+Not mounted	არ არის მიმაგრებული
+not registered	არ არის რეგისტრირებული
+Not running	არ მუშაობს
+not set	არ არის დაყენებული
+Not synchronized	არ არის სინქრონიზებული
+Note: \"{0}\" is run as \"{1}\".	შენიშვნა: „{0}“ ეშვება როგორც „{1}“.
+Nothing	არაფერი
+Nothing found	ვერაფერი მოიძებნა
+Nothing here yet	აქ ჯერ არაფერია
+Nothing was blocked recently.	ბოლო დროს არაფერი დაბლოკილა.
+Notifications	შეტყობინებები
+Notifications and calendar	შეტყობინებები და კალენდარი
+NT Registry read error: {0}	NT რეესტრის წაკითხვის შეცდომა: {0}
+NT Registry write error: {0}	NT რეესტრში ჩაწერის შეცდომა: {0}
+NumLock on at startup	NumLock ჩართულია გაშვებისას
+NVMe drive ({0})	NVMe დისკი ({0})
+occupies	იკავებს
+off	გამორთ.
+Off	გამორთულია
+Off: the pointer moves exactly with the mouse — better for games and precise work	გამორთული: მაჩვენებელი ზუსტად მიჰყვება მაუსს — უკეთესია თამაშებისა და ზუსტი მუშაობისთვის
+Office	ოფისი
+OK	კარგი
+Older	უფრო ძველი
+on	ჩართ.
+On	ჩართულია
+On a schedule	განრიგით
+On battery	ბატარეაზე
+On-screen keyboard	ეკრანის კლავიატურა
+One disk	ერთი დისკი
+Only in the notification list	მხოლოდ შეტყობინებების სიაში
+Only programs allowed by rules can connect out. For experts.	გარეთ დაკავშირება მხოლოდ წესებით დაშვებულ პროგრამებს შეუძლია. გამოცდილი მომხმარებლებისთვის.
+Only the current workspace	მხოლოდ მიმდინარე სამუშაო სივრცე
+Only urgent notifications show banners; the rest wait in the list	ბანერები მხოლოდ სასწრაფო შეტყობინებებისთვისაა; დანარჩენი სიაში იცდის
+Open	გახსნა
+Open a PDF document to read it	წასაკითხად გახსენით PDF დოკუმენტი
+Open a video or music file to start playing	დასაკრავად გახსენით ვიდეო ან მუსიკის ფაილი
+Open Desktop in Files	სამუშაო მაგიდის გახსნა ფაილებში
+Open document	დოკუმენტის გახსნა
+Open document…	დოკუმენტის გახსნა…
+Open file	ფაილის გახსნა
+Open file location	ფაილის მდებარეობის გახსნა
+Open files	ღია ფაილები
+Open file…	ფაილის გახსნა…
+Open Firewall	ბრანდმაუერის გახსნა
+Open in new tab	ახალ ჩანართში გახსნა
+Open in new window	ახალ ფანჯარაში გახსნა
+Open in Terminal	ტერმინალში გახსნა
+Open in {}	გახსნა {}-ში
+Open media	მედიის გახსნა
+Open ports	ღია პორტები
+Open Settings	პარამეტრების გახსნა
+Open Terminal here	ტერმინალის აქ გახსნა
+Open the App Store	აპების მაღაზიის გახსნა
+Open Trash	ურნის გახსნა
+Open with	გახსნა პროგრამით
+Open With	გახსნა პროგრამით
+Open with…	გახსნა პროგრამით…
+Open · signal {}%	ღია · სიგნალი {}%
+OpenVPN configuration	OpenVPN კონფიგურაცია
+OpenVPN file	OpenVPN ფაილი
+Orange	ნარინჯისფერი
+Orientation	ორიენტაცია
+Other application…	სხვა აპლიკაცია…
+Other computers can check that this one is online.	სხვა კომპიუტერებს შეუძლიათ შეამოწმონ, რომ ეს ქსელშია.
+Other partitions left unchanged: {0}	სხვა დანაყოფები უცვლელი დარჩა: {0}
+Others	სხვები
+Otherwise Alt+Tab shows windows from all workspaces	წინააღმდეგ შემთხვევაში Alt+Tab ყველა სამუშაო სივრცის ფანჯრებს აჩვენებს
+Outgoing	გამავალი
+Output	გამომავალი
+Output and input devices, volume and system sounds	გამომავალი და შემავალი მოწყობილობები, ხმა და სისტემური ხმები
+Output device	გამომავალი მოწყობილობა
+Overall utilization	საერთო დატვირთვა
+Overview	მიმოხილვა
+Overview and search	მიმოხილვა და ძებნა
+Owner	მფლობელი
+Package not found in the repositories.	პაკეტი რეპოზიტორიებში ვერ მოიძებნა.
+Packets allowed	დაშვებული პაკეტები
+Packets blocked	დაბლოკილი პაკეტები
+Pages	გვერდები
+Pair	დაწყვილება
+Parent process	მშობელი პროცესი
+Particles	ნაწილაკები
+Partition {} ({}, {}): {}	დანაყოფი {} ({}, {}): {}
+Password	პაროლი
+Password changed.	პაროლი შეიცვალა.
+Password removed. Anyone can unlock this computer.	პაროლი წაიშალა. ამ კომპიუტერის განბლოკვა ნებისმიერს შეუძლია.
+Paste	ჩასმა
+Paste a public SSH key (ssh-ed25519 or ssh-rsa)	ჩასვით საჯარო SSH გასაღები (ssh-ed25519 ან ssh-rsa)
+Path	გზა
+Path copied	გზა დაკოპირდა
+Pattern	ნიმუში
+Paused	დაპაუზებულია
+PDF document	PDF დოკუმენტი
+PDF documents	PDF დოკუმენტები
+PDF Viewer	PDF მნახველი
+PE parse error: {0}	PE გარჩევის შეცდომა: {0}
+per second	წამში
+Performance	წარმადობა
+Permissions	უფლებები
+Petals	ფურცლები
+Photos	ფოტოები
+Pictures	სურათები
+PID	PID
+PIN or passkey	PIN ან გასაღები
+Pin to dock	დოკზე მიმაგრება
+Pinned and running apps. Click a running app to show or hide it.	მიმაგრებული და გაშვებული აპები. გაშვებულ აპზე დაწკაპუნებით გამოჩნდება ან დაიმალება.
+Platform	პლატფორმა
+Play a short chime on the active output	მოკლე ხმოვანი სიგნალის დაკვრა აქტიურ მოწყობილობაზე
+Play sounds for notifications and system events	ხმების დაკვრა შეტყობინებებისა და სისტემური მოვლენებისთვის
+Plugged in	ქსელშია შეერთებული
+Plugged in, not charging	შეერთებულია, არ იტენება
+Pointer	მაჩვენებელი
+Pointer acceleration	მაჩვენებლის აჩქარება
+Pointer size	მაჩვენებლის ზომა
+Pointer speed	მაჩვენებლის სიჩქარე
+Pointer speed, scrolling and touchpad gestures	მაჩვენებლის სიჩქარე, გადახვევა და სენსორული პანელის ჟესტები
+Port 22. Sign in with the system password or a key.	პორტი 22. შესვლა სისტემის პაროლით ან გასაღებით.
+Port 3389, for the Windows Remote Desktop client	პორტი 3389, Windows-ის დისტანციური სამუშაო მაგიდის კლიენტისთვის
+Port 5900	პორტი 5900
+Port must be a number 1–65535, a range like 6000-6010 or a list.	პორტი უნდა იყოს რიცხვი 1–65535, დიაპაზონი 6000-6010 ან სია.
+Port or range	პორტი ან დიაპაზონი
+Port {0} is reserved for the local RDP bridge — choose another port (for example, 5900).	პორტი {0} დაკავებულია ლოკალური RDP ხიდისთვის — აირჩიეთ სხვა პორტი (მაგალითად, 5900).
+port {}	პორტი {}
+Portals for Flatpak apps	პორტალები Flatpak აპებისთვის
+Portrait	წიგნური
+Portrait (flipped)	წიგნური (ამობრუნებული)
+Position	მდებარეობა
+Power	კვება
+Power menu	კვების მენიუ
+Power mode	კვების რეჟიმი
+Power saver	ენერგიის დაზოგვა
+Power saving	ენერგიის დაზოგვა
+Preparing AUR package builds (base-devel, git, yay)…	AUR პაკეტების აწყობის მომზადება (base-devel, git, yay)…
+Preparing disk {0}...	დისკის {0} მომზადება...
+Preparing pacman keys…	pacman გასაღებების მომზადება…
+Preparing the disks…	დისკების მომზადება…
+Preparing…	მომზადება…
+Presentation	პრეზენტაცია
+Press Esc to cancel	გასაუქმებლად დააჭირეთ Esc-ს
+Press keys…	დააჭირეთ ღილაკებს…
+Press left and right buttons together for a middle click	შუა დაწკაპუნებისთვის ერთდროულად დააჭირეთ მარცხენა და მარჯვენა ღილაკებს
+Press modifier keys one at a time: Ctrl, then C instead of Ctrl+C	მოდიფიკატორი ღილაკების სათითაოდ დაჭერა: Ctrl, შემდეგ C, Ctrl+C-ის ნაცვლად
+Press Super to see all windows, switch desktops and search for apps.	დააჭირეთ Super-ს ყველა ფანჯრის სანახავად, სამუშაო მაგიდების გადასართავად და აპების მოსაძებნად.
+Preview	წინასწარი ნახვა
+Preview mode: disks will not be changed.	წინასწარი ნახვის რეჟიმი: დისკები არ შეიცვლება.
+Preview open windows when hovering a dock icon	ღია ფანჯრების ესკიზები დოკის ხატულაზე მიტანისას
+Previous workspace	წინა სამუშაო სივრცე
+Primary	ძირითადი
+Primary button	ძირითადი ღილაკი
+Primary display	ძირითადი ეკრანი
+Print	ბეჭდვა
+Print on both sides	ორმხრივი ბეჭდვა
+Print test page	სატესტო გვერდის ბეჭდვა
+Printer	პრინტერი
+Printer address, e.g. 192.168.1.50	პრინტერის მისამართი, მაგ. 192.168.1.50
+Printers	პრინტერები
+Printers connected with USB and printers on your network that support IPP Everywhere or AirPrint are found automatically.	USB პრინტერები და ქსელური პრინტერები IPP Everywhere ან AirPrint მხარდაჭერით ავტომატურად მოიძებნება.
+Printing…	იბეჭდება…
+Priority	პრიორიტეტი
+Prism	პრიზმა
+Private memory	პირადი მეხსიერება
+Processes	პროცესები
+Processor	პროცესორი
+Profile: {}. Rules: {}.	პროფილი: {}. წესები: {}.
+Program	პროგრამა
+program not found in the menu	პროგრამა მენიუში ვერ მოიძებნა
+Programs	პროგრამები
+Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it.	ამ კომპიუტერის პროგრამები, რომლებიც ქსელურ კავშირებს ელოდება. პორტი გარედან ხელმისაწვდომია მხოლოდ წესის დაშვებით.
+Properties	თვისებები
+protected	დაცულია
+Protection	დაცვა
+Protection is off	დაცვა გამორთულია
+Protection is on	დაცვა ჩართულია
+Protects this computer from unwanted network connections	იცავს ამ კომპიუტერს არასასურველი ქსელური კავშირებისგან
+Proxy	პროქსი
+Public network	საჯარო ქსელი
+PulseAudio compatibility	PulseAudio თავსებადობა
+Purple	იისფერი
+Push the pointer into a screen corner to run an action	მოქმედების გასაშვებად მიიტანეთ მაჩვენებელი ეკრანის კუთხეში
+Put your device into pairing mode to make it visible here.	გადაიყვანეთ მოწყობილობა დაწყვილების რეჟიმში, რომ აქ გამოჩნდეს.
+Quick Look	სწრაფი ნახვა
+Quick settings	სწრაფი პარამეტრები
+RAID 0 · speed	RAID 0 · სიჩქარე
+RAID 1 · mirror	RAID 1 · სარკე
+RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {0}).	RAID 10-ს სჭირდება დისკების ლუწი რაოდენობა, მინიმუმ 4 (4, 6, 8; არჩეულია: {0}).
+RAID 10 · speed and safety	RAID 10 · სიჩქარე და საიმედოობა
+RAID 5 needs at least 3 disks (selected: {0}).	RAID 5-ს სჭირდება მინიმუმ 3 დისკი (არჩეულია: {0}).
+RAID 5 · balance	RAID 5 · ბალანსი
+RAID array	RAID მასივი
+Range	დიაპაზონი
+RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	RDP გამართულია პორტზე {} (xrdp + favor-comp ხიდი გაეშვება FavorOS-ში){1}
+RDP server (remote desktop)	RDP სერვერი (დისტანციური მაგიდა)
+RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	RDP სერვერი (xrdp) მუშაობს პორტზე {} (favor-comp ხიდი :{}){2}
+RDP server stopped{0}	RDP სერვერი გაჩერებულია{0}
+RDP settings (port {}) saved (starting it live on the host needs root){1}	RDP პარამეტრები (პორტი {}) შენახულია (ჰოსტზე გასაშვებად საჭიროა root){1}
+Read	წაკითხვა
+Read aloud	ხმამაღლა წაკითხვა
+reads up to {0}× faster	წაკითხვა {0}×-მდე სწრაფი
+reads up to {}× faster	წაკითხვა {}×-მდე სწრაფი
+Ready	მზადაა
+Ready to install	დასაყენებლად მზადაა
+real write	რეალური ჩაწერა
+Receive	მიღება
+Received	მიღებულია
+Recent	ბოლოდროინდელი
+Recent documents	ბოლო დოკუმენტები
+Recently blocked connections.	ბოლო დროს დაბლოკილი კავშირები.
+Recently played	ბოლოს დაკრული
+Recently used	ბოლოს გამოყენებული
+recommended	რეკომენდებული
+Recommended applications	რეკომენდებული აპები
+Recovery	აღდგენა
+Red	წითელი
+Redo	გამეორება
+Redone	განმეორდა
+Reduced performance and power usage	შემცირებული წარმადობა და ენერგიის მოხმარება
+Refresh	განახლება
+Refresh rate	განახლების სიხშირე
+Reject	უარყოფა
+Release over the dock to pin, or on the desktop to add a shortcut	გაუშვით დოკზე მისამაგრებლად, ან სამუშაო მაგიდაზე მალსახმობის შესაქმნელად
+Release {0} has no *.sqsh file for an OTA update.	გამოშვებაში {0} არ არის *.sqsh ფაილი OTA განახლებისთვის.
+Remote access	დისტანციური წვდომა
+Remote desktop (RDP)	დისტანციური მაგიდა (RDP)
+Removable	მოსახსნელი
+Removable disk	მოსახსნელი დისკი
+Remove	წაშლა
+Remove from folder	საქაღალდიდან ამოღება
+Remove installed Linux applications?	წაიშალოს დაყენებული Linux აპლიკაციები?
+Remove the installation media and restart the computer.	გამოაძრეთ საინსტალაციო მედია და გადატვირთეთ კომპიუტერი.
+Removing…	წაშლა…
+Rename	სახელის შეცვლა
+Rename bookmark	სანიშნის სახელის შეცვლა
+Rename folder	საქაღალდის სახელის შეცვლა
+Repeat	გამეორება
+Repeat delay	გამეორების დაყოვნება
+Repeat speed	გამეორების სიჩქარე
+Repeat the password	გაიმეორეთ პაროლი
+Replace	ჩანაცვლება
+Replace all	ყველას ჩანაცვლება
+Replace text	ტექსტის ჩანაცვლება
+Replace with	ჩანაცვლება ტექსტით
+Replaced: {}	ჩანაცვლებულია: {}
+Require encryption (MPPE 128-bit)	დაშიფვრის მოთხოვნა (MPPE 128-ბიტიანი)
+Reset all	ყველას ჩამოყრა
+Resolution	გარჩევადობა
+Resolution, refresh rate, scale, orientation and brightness	გარჩევადობა, განახლების სიხშირე, მასშტაბი, ორიენტაცია და სიკაშკაშე
+Restart	გადატვირთვა
+Restart now	გადატვირთვა ახლა
+Restart to finish the update	განახლების დასასრულებლად გადატვირთეთ
+restarted too often (start-limit-hit)	ძალიან ხშირი გადატვირთვა (start-limit-hit)
+Restore	აღდგენა
+Restore or minimize window	ფანჯრის აღდგენა ან ჩაკეცვა
+Results for “{}”	შედეგები „{}“-სთვის
+Return to the previous version	წინა ვერსიაზე დაბრუნება
+Revert	დაბრუნება
+Review	შემოწმება
+RFB/DES password	RFB/DES პაროლი
+Right	მარჯვნივ
+Right Alt	მარჯვენა Alt
+Right Ctrl	მარჯვენა Ctrl
+Right Win	მარჯვენა Win
+Right {}%	მარჯვენა {}%
+Roll back	დაბრუნება
+Rollback to the previous FavorOS version is scheduled. Restart the system to perform it.	დაიგეგმა FavorOS-ის წინა ვერსიაზე დაბრუნება. შესასრულებლად გადატვირთეთ სისტემა.
+Rules	წესები
+Rules applied.	წესები გამოყენებულია.
+Rules are active in the kernel. Profile: {}	წესები აქტიურია ბირთვში. პროფილი: {}
+Rules are checked from top to bottom; anything not allowed is blocked.	წესები მოწმდება ზემოდან ქვემოთ; ყველაფერი დაუშვებელი იბლოკება.
+Rules are saved but not active yet. Press Apply.	წესები შენახულია, მაგრამ ჯერ არ მოქმედებს. დააჭირეთ გამოყენებას.
+Rules saved. They will be applied when FavorOS starts (no permission to change them now).	წესები შენახულია. ისინი გამოყენებული იქნება FavorOS-ის გაშვებისას (ახლა შეცვლის უფლება არ არის).
+Run	გაშვება
+Run new task	ახალი ამოცანის გაშვება
+Run with FavorOS (Windows)	გაშვება FavorOS-ით (Windows)
+Running	მუშაობს
+s	წმ
+Safe to remove hardware	მოწყობილობის უსაფრთხო გამოძრობა
+Safely eject	უსაფრთხოდ გამოძრობა
+Same as HTTP	როგორც HTTP
+Save	შენახვა
+Save as	შენახვა როგორც
+Save as…	შენახვა როგორც…
+Save name	სახელის შენახვა
+Saved	შენახულია
+Saved networks	შენახული ქსელები
+Scale	მასშტაბი
+Scheduled rollback cancelled.	დაგეგმილი დაბრუნება გაუქმდა.
+Scientific	სამეცნიერო
+Screen	ეკრანი
+Screen blank	ეკრანის ჩაქრობა
+Screen brightness	ეკრანის სიკაშკაშე
+Screen reader	ეკრანის მკითხველი
+Screen recording	ეკრანის ჩაწერა
+Screen sharing (VNC)	ეკრანის გაზიარება (VNC)
+Screenshot	ეკრანის სურათი
+Screenshot of an area	არის სურათი
+Screenshot of the screen	მთელი ეკრანის სურათი
+Scrollback history	გადახვევის ისტორია
+Scrolling speed	გადახვევის სიჩქარე
+Search	ძებნა
+Search again	ხელახლა ძებნა
+Search by name or PID	ძებნა სახელით ან PID-ით
+Search emoji	ემოჯის ძებნა
+Search in current folder and subfolders…	ძებნა მიმდინარე საქაღალდესა და ქვესაქაღალდეებში…
+Search languages	ენების ძებნა
+Search languages and layouts	ენებისა და განლაგებების ძებნა
+Search programs	პროგრამების ძებნა
+Search settings	პარამეტრების ძებნა
+Searching for nearby devices…	ახლომდებარე მოწყობილობების ძებნა…
+Secondary click	მარჯვენა დაწკაპუნება
+Secure tunnels to your office or a private network: WireGuard, OpenVPN and PPTP.	დაცული გვირაბები ოფისთან ან პირად ქსელთან: WireGuard, OpenVPN და PPTP.
+Secured · signal {}%	დაცული · სიგნალი {}%
+Seeing	მხედველობა
+Select a disk.	აირჩიეთ დისკი.
+Select a nearby device below to pair it.	დასაწყვილებლად ქვემოთ აირჩიეთ ახლომდებარე მოწყობილობა.
+Select all	ყველას მონიშვნა
+Select at least 2 disks for RAID 0.	RAID 0-ისთვის აირჩიეთ მინიმუმ 2 დისკი.
+Select at least 2 disks for RAID 1.	RAID 1-ისთვის აირჩიეთ მინიმუმ 2 დისკი.
+Select folder	საქაღალდის არჩევა
+Select one disk.	აირჩიეთ ერთი დისკი.
+Select or create a boot partition (EFI, 512 MB).	აირჩიეთ ან შექმენით ჩატვირთვის დანაყოფი (EFI, 512 მბ).
+Select or create a partition for drive C:.	აირჩიეთ ან შექმენით დანაყოფი დისკისთვის C:.
+Selected items will be permanently deleted and cannot be restored.	არჩეული ელემენტები სამუდამოდ წაიშლება და აღდგენა შეუძლებელი იქნება.
+selected {}	მონიშნულია {}
+Selection	მონიშნული არე
+Send	გაგზავნა
+Sent	გაგზავნილია
+Sent to the printer	გაიგზავნა პრინტერზე
+Server	სერვერი
+Servers	სერვერები
+Servers from your router or provider	სერვერები როუტერიდან ან პროვაიდერიდან
+Services	სერვისები
+session user not found, running as root	სესიის მომხმარებელი ვერ მოიძებნა, გაშვება root-ით
+Set	დაყენება
+set (SHA-256)	დაყენებულია (SHA-256)
+Set a password	პაროლის დაყენება
+Set manually	ხელით დაყენებული
+Set the time zone automatically	დროის სარტყლის ავტომატური დაყენება
+Set time automatically	დროის ავტომატური დაყენება
+Setting up account {} (password={}, auto-login={})...	ანგარიშის {} გამართვა (პაროლი={}, ავტოშესვლა={})...
+Settings	პარამეტრები
+Several desktops	რამდენიმე სამუშაო მაგიდა
+SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.	SHA-256 საკონტროლო ჯამი არ ემთხვევა! მოსალოდნელი იყო {}, მიღებულია {}. ჩამოტვირთვა უარყოფილია.
+SHA-256 verified ✓	SHA-256 დადასტურებულია ✓
+Shared	საერთო
+Shared GPU memory	საერთო GPU მეხსიერება
+Show at start	ჩვენება გაშვებისას
+Show battery percentage	ბატარეის პროცენტის ჩვენება
+Show desktop	სამუშაო მაგიდის ჩვენება
+Show details	დეტალების ჩვენება
+Show hidden files	დამალული ფაილების ჩვენება
+Show in Files	ფაილებში ჩვენება
+Show in Store	მაღაზიაში ჩვენება
+Show pointer	მაჩვენებლის ჩვენება
+Show seconds	წამების ჩვენება
+Show the date	თარიღის ჩვენება
+Show the top bar and dock on this screen	ზედა პანელისა და დოკის ჩვენება ამ ეკრანზე
+Show Trash on Desktop	ურნის ჩვენება სამუშაო მაგიდაზე
+Show window previews	ფანჯრების ესკიზების ჩვენება
+Showing first 200 KB	ნაჩვენებია პირველი 200 კბ
+Shown on the Log page.	ნაჩვენებია გვერდზე „ჟურნალი“.
+Shut down	გამორთვა
+Sign in automatically	ავტომატური შესვლა
+Sign-in and lock	შესვლა და დაბლოკვა
+Signal	სიგნალი
+Silently drop unwanted packets instead of refusing them.	არასასურველი პაკეტების ჩუმად უარყოფა პასუხის გარეშე.
+Single click	ერთჯერადი დაწკაპუნება
+Single disk	ერთი დისკი
+Size	ზომა
+Size, GB	ზომა, გბ
+Skip	გამოტოვება
+Skip the lock screen when the computer starts	დაბლოკვის ეკრანის გამოტოვება კომპიუტერის ჩართვისას
+Sleep	ძილი
+Slow motion of the live wallpaper on the desktop	ცოცხალი ფონის ნელი მოძრაობა სამუშაო მაგიდაზე
+Small	პატარა
+Smart	ჭკვიანი
+Smooth (display rate)	გლუვი (ეკრანის სიხშირე)
+Smooth cursor animation	კურსორის გლუვი ანიმაცია
+Smooth transitions in windows and menus	გლუვი გადასვლები ფანჯრებსა და მენიუებში
+Snap to the left / right half	მიბმა მარცხენა / მარჯვენა ნახევარზე
+Snap windows	ფანჯრების მიბმა
+software fallback (FS without -O casefold)	პროგრამული რეჟიმი (FS -O casefold-ის გარეშე)
+Some target names conflict with existing files.	ზოგიერთი სახელი ემთხვევა არსებულ ფაილებს.
+Sort alphabetically	ანბანით დალაგება
+Sort by	დალაგება
+Sound	ხმა
+Sound test	ხმის შემოწმება
+Source	წყარო
+Source address	წყაროს მისამართი
+Source code	საწყისი კოდი
+Source file	წყარო ფაილი
+Source must be any, an IP address or a network like 192.168.1.0/24.	წყარო უნდა იყოს any, IP მისამართი ან ქსელი, მაგ. 192.168.1.0/24.
+Speaks the focused window, notifications and menu items	ხმამაღლა კითხულობს აქტიურ ფანჯარას, შეტყობინებებსა და მენიუს პუნქტებს
+Special characters	სპეციალური სიმბოლოები
+Speech synthesis is not installed in this system image	მეტყველების სინთეზი ამ სისტემის ანაბეჭდში არ არის დაყენებული
+Speed	სიჩქარე
+Speed and mirror	სიჩქარე და სარკე
+Speed and protection	სიჩქარე და დაცვა
+Spreadsheet	ელცხრილი
+SquashFS verified ✓	SquashFS დადასტურებულია ✓
+SSD	SSD
+SSD drive ({0})	SSD დისკი ({0})
+SSH (terminal)	SSH (ტერმინალი)
+SSH configured on port {} (the dropbear daemon will start in FavorOS){1}	SSH გამართულია პორტზე {} (dropbear დემონი გაეშვება FavorOS-ში){1}
+SSH remote access	SSH დისტანციური წვდომა
+SSH server (Dropbear) running on port {}{1}	SSH სერვერი (Dropbear) მუშაობს პორტზე {}{1}
+SSH server (remote terminal)	SSH სერვერი (დისტანციური ტერმინალი)
+SSH server stopped{0}	SSH სერვერი გაჩერებულია{0}
+SSH settings (port {}) saved (starting it live on the host needs root){1}	SSH პარამეტრები (პორტი {}) შენახულია (ჰოსტზე გასაშვებად საჭიროა root){1}
+Standard performance and power usage	სტანდარტული წარმადობა და ენერგიის მოხმარება
+Start	დაწყება
+Start at	დაწყება
+Start it: favor-svc daemon &	გაუშვით: favor-svc daemon &
+start process did not finish in time	გაშვების პროცესი დროულად არ დასრულდა
+start process exited: {}	გაშვების პროცესი დასრულდა: {}
+Started	გაშვებულია
+Started the separate “FavorOS Firewall” app	გაეშვა ცალკე აპი „FavorOS ბრანდმაუერი“
+Starting service {0}…	სერვისის {0} გაშვება…
+Startup apps	ავტოგაშვების აპები
+Startup impact	გავლენა გაშვებაზე
+State	მდგომარეობა
+Status	სტატუსი
+Stealth mode	უხილავი რეჟიმი
+Sticky keys	წებოვანი ღილაკები
+Stop recording	ჩაწერის გაჩერება
+Stopped	გაჩერებულია
+Stored	შენახულია
+Strict	მკაცრი
+Stronger text and borders in the shell and FavorOS apps	უფრო მკაფიო ტექსტი და საზღვრები გარსსა და FavorOS აპებში
+Style	სტილი
+Suspended	შეჩერებულია
+Swap	სვოპი
+Swap Alt and Win	Alt-ისა და Win-ის გაცვლა
+Swap file	სვოპ ფაილი
+Swipe up for overview and apps, left or right to switch workspaces	ასრიალეთ ზემოთ მიმოხილვისა და აპებისთვის, მარცხნივ ან მარჯვნივ — სამუშაო სივრცეების გადასართავად
+Switch keyboard layout	კლავიატურის განლაგების შეცვლა
+Switch layouts with	განლაგების შეცვლა
+Switch window	ფანჯრის გადართვა
+Switch windows	ფანჯრების გადართვა
+Switching between apps (Alt+Tab)	აპებს შორის გადართვა (Alt+Tab)
+Symbols	სიმბოლოები
+SYN flood protection	დაცვა SYN შეტევისგან
+Synchronize	სინქრონიზაცია
+Synchronize now	სინქრონიზაცია ახლა
+Synchronized	სინქრონიზებულია
+system	სისტემური
+System default	სისტემის ნაგულისხმევი
+System details	სისტემის მონაცემები
+System folder	სისტემური საქაღალდე
+System library {0} is missing: add it to the C:\\Windows\\System32 base layer or a compat-db.toml rule	სისტემური ბიბლიოთეკა {0} არ არის: დაამატეთ C:\\Windows\\System32 საბაზისო ფენაში ან compat-db.toml წესში
+System processes	სისტემური პროცესები
+System sounds	სისტემური ხმები
+System sounds volume	სისტემური ხმების დონე
+Tags	ტეგები
+Tap to click	შეხებით დაწკაპუნება
+Tap with one finger to left-click, two fingers to right-click	ერთი თითით შეხება — მარცხენა, ორით — მარჯვენა დაწკაპუნება
+Task Manager	ამოცანების მმართველი
+Task manager	ამოცანების მმართველი
+TB	ტბ
+Technology	ტექნოლოგია
+Temperature	ტემპერატურა
+Terminal	ტერმინალი
+Test	შემოწმება
+Test PE generated ({2}): {} ({} bytes)	სატესტო PE შეიქმნა ({2}): {} ({} ბაიტი)
+Text	ტექსტი
+Text 20 % larger	ტექსტი 20 %-ით დიდი
+Text document	ტექსტური დოკუმენტი
+Text Editor	ტექსტური რედაქტორი
+Text files	ტექსტური ფაილები
+Text to add	დასამატებელი ტექსტი
+The app exited with code {}.	აპი დასრულდა კოდით {}.
+The app needs the .NET / Wine Mono runtime in the FavorOS image	აპს სჭირდება .NET / Wine Mono გარემო FavorOS-ის ანაბეჭდში
+The boot partition is too small (100 MB or more is needed).	ჩატვირთვის დანაყოფი ძალიან პატარაა (საჭიროა 100 მბ ან მეტი).
+The boot partition needs 512 MB of free space.	ჩატვირთვის დანაყოფს სჭირდება 512 მბ თავისუფალი ადგილი.
+The built-in Win32 engine was not found (expected in {}/bin/wine or in PATH).\nIn Stage 2 the engine (Wine + DXVK + VKD3D) will be packaged into the FavorOS image.	ჩაშენებული Win32 ძრავა ვერ მოიძებნა (მოსალოდნელია {}/bin/wine-ში ან PATH-ში).\nმე-2 ეტაპზე ძრავა (Wine + DXVK + VKD3D) FavorOS-ის ანაბეჭდში შევა.
+The catalogue is empty	კატალოგი ცარიელია
+The Compose key types characters like «, », —, €, ©, é: press it, then two keys (for example Compose < < = «).	Compose ღილაკი კრეფს სიმბოლოებს «, », —, €, ©, é: დააჭირეთ მას, შემდეგ ორ ღილაკს (მაგ. Compose < < = «).
+The current password is wrong.	მიმდინარე პაროლი არასწორია.
+the daemon exited right after starting	დემონი გაშვებისთანავე გაჩერდა
+The disk uses the old MBR format. To install FavorOS, wipe the disk (a GPT table will be created).	დისკი იყენებს ძველ MBR ფორმატს. FavorOS-ის დასაყენებლად წაშალეთ დისკი (შეიქმნება GPT ცხრილი).
+The disk will be wiped completely ({} partitions will be deleted)	დისკი მთლიანად წაიშლება (წაიშლება {} დანაყოფი)
+The document has unsaved changes. Discard them?	დოკუმენტში შეუნახავი ცვლილებებია. უარყოთ ისინი?
+The downloaded file is not a valid SquashFS image.	ჩამოტვირთული ფაილი არ არის სწორი SquashFS ანაბეჭდი.
+The favor-fwcore app was not found (/usr/bin/favor-fwcore)	აპი favor-fwcore ვერ მოიძებნა (/usr/bin/favor-fwcore)
+The FavorOS service manager is not responding ({}: {1}).	FavorOS სერვისების მმართველი არ პასუხობს ({}: {1}).
+The first layout is used by default. Switch between them with the shortcut below or from the top bar.	პირველი განლაგება გამოიყენება ნაგულისხმევად. გადართეთ ქვემოთ მოცემული მალსახმობით ან ზედა პანელიდან.
+The gateway must be in the same network as the address.	კარიბჭე უნდა იყოს იმავე ქსელში, რომელშიც მისამართია.
+The key must be on a single line	გასაღები ერთ ხაზზე უნდა იყოს
+The language changes immediately in the shell and the apps.	ენა მაშინვე იცვლება გარსსა და აპებში.
+The new partition \"{}\" did not appear in the system.	ახალი დანაყოფი „{}“ სისტემაში არ გამოჩნდა.
+The package conflicts with programs already installed.	პაკეტი კონფლიქტშია უკვე დაყენებულ პროგრამებთან.
+The password must be at least 4 characters long.	პაროლი უნდა შედგებოდეს მინიმუმ 4 სიმბოლოსგან.
+The password must have at least 4 characters.	პაროლი უნდა შეიცავდეს მინიმუმ 4 სიმბოლოს.
+The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password.	პაროლი იცავს დაბლოკვის ეკრანს და დისტანციურ შესვლას (SSH). პაროლის გარეშე შესასვლელად დატოვეთ ცარიელი.
+The password protects the lock screen, the console and remote sign-in (SSH).	პაროლი იცავს დაბლოკვის ეკრანს, კონსოლს და დისტანციურ შესვლას (SSH).
+The passwords do not match.	პაროლები არ ემთხვევა.
+The picture of this layout is not available.	ამ განლაგების სურათი მიუწვდომელია.
+The prepared update was cancelled and removed from disk.	მომზადებული განახლება გაუქმდა და წაიშალა დისკიდან.
+The previous settings return in {} s.	წინა პარამეტრები დაბრუნდება {} წმ-ში.
+The previous version will start after restart	გადატვირთვის შემდეგ გაეშვება წინა ვერსია
+The printing service is not running in this system image.	ბეჭდვის სერვისი ამ სისტემის ანაბეჭდში არ მუშაობს.
+The quick brown fox jumps over the lazy dog	სწრაფი ყავისფერი მელა ზარმაც ძაღლს გადაახტა
+The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	არჩეული დისკები ზომით განსხვავდება ({} და {}): RAID მასივი უმცირესი დისკის ზომას ემთხვევა ({}).
+The speed of RAID 0 and the reliability of RAID 1.	RAID 0-ის სიჩქარე და RAID 1-ის საიმედოობა.
+The Start menu is empty ({}).	მენიუ „დაწყება“ ცარიელია ({}).
+The system keeps running	სისტემა აგრძელებს მუშაობას
+The tools for this VPN type are not installed in this system image.	ამ VPN ტიპის ხელსაწყოები ამ სისტემის ანაბეჭდში არ არის დაყენებული.
+The VNC port must be in the range 1024..65535 (usually 5900).	VNC პორტი უნდა იყოს 1024..65535 დიაპაზონში (ჩვეულებრივ 5900).
+The whole disk is erased and used for FavorOS.	მთელი დისკი წაიშლება და FavorOS-ისთვის გამოიყენება.
+The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	მთელი დისკი წაიშლება. რამდენიმე დისკი გაქვთ? გასაერთიანებლად აირჩიეთ „RAID მასივი“.
+The whole disk is used for FavorOS	მთელი დისკი FavorOS-ისთვის გამოიყენება
+The whole system updates at once and can roll back if something goes wrong.	მთელი სისტემა ერთად ახლდება და პრობლემისას წინა ვერსიაზე დაბრუნება შეუძლია.
+The {} container already exists	კონტეინერი {} უკვე არსებობს
+The {} container is ready. Its programs will appear in the FavorOS menu.	კონტეინერი {} მზადაა. მისი პროგრამები FavorOS-ის მენიუში გამოჩნდება.
+Theme	თემა
+Theme, accent colour and wallpaper	თემა, აქცენტის ფერი და ფონი
+There are unsaved changes.	არის შეუნახავი ცვლილებები.
+These are installed applications. Please remove them via the Store.	ეს დაყენებული აპებია. წაშალეთ ისინი მაღაზიიდან.
+They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	ისინი FavorOS სესიაში (favor-comp) მუშაობს. გაუშვით FavorOS ჩვეულებრივ და ისევ გახსენით ეს გვერდი.
+This cannot be undone.	ეს მოქმედება შეუქცევადია.
+This folder is empty	ეს საქაღალდე ცარიელია
+This is how text looks with your settings.	ასე გამოიყურება ტექსტი თქვენი პარამეტრებით.
+This is the installation USB drive — you cannot install onto it.	ეს საინსტალაციო USB დისკია — მასზე დაყენება შეუძლებელია.
+This item will be permanently deleted and cannot be restored.	ეს ელემენტი სამუდამოდ წაიშლება და აღდგენა შეუძლებელი იქნება.
+This month	ამ თვეში
+This name cannot be used	ამ სახელის გამოყენება შეუძლებელია
+this package has no windowed program: start it from the Terminal	ამ პაკეტს ფანჯრიანი პროგრამა არ აქვს: გაუშვით ტერმინალიდან
+This release only has an ISO image. For a seamless OTA update, attach favoros-rootfs.sqsh (script os-builder/publish-release.sh).	ამ გამოშვებას მხოლოდ ISO ანაბეჭდი აქვს. უწყვეტი OTA განახლებისთვის მიამაგრეთ favoros-rootfs.sqsh (სკრიპტი os-builder/publish-release.sh).
+This week	ამ კვირაში
+Thousands of Linux apps from Flathub: browsers, office, games, graphics.	ათასობით Linux აპი Flathub-დან: ბრაუზერები, ოფისი, თამაშები, გრაფიკა.
+Threads	ნაკადები
+Three or more disks; survives one failed disk	სამი ან მეტი დისკი; უძლებს ერთი დისკის დაზიანებას
+Throughput	გამტარუნარიანობა
+Tick two or more disks — they become one drive C:. Everything on them will be erased.	მონიშნეთ ორი ან მეტი დისკი — ისინი ერთ დისკად C: გაერთიანდება. მათზე ყველაფერი წაიშლება.
+Time	დრო
+Time left	დარჩენილი დრო
+Time zone	დროის სარტყელი
+to	-მდე
+Today	დღეს
+Too many attempts. Try again in {} s.	ძალიან ბევრი მცდელობაა. სცადეთ {} წმ-ში.
+Top bar	ზედა პანელი
+Top left	ზედა მარცხენა
+Top right	ზედა მარჯვენა
+Touchpad	სენსორული პანელი
+Touchpad gestures	სენსორული პანელის ჟესტები
+Transfer rate	გადაცემის სიჩქარე
+Trash	ურნა
+Trash is empty	ურნა ცარიელია
+Try again	ხელახლა ცდა
+Try FavorOS without installing	FavorOS-ის ცდა დაყენების გარეშე
+Try it	შემოწმება
+Try it: click or double-click here, scroll over it	სცადეთ: დააწკაპუნეთ ერთხელ ან ორჯერ, გადაახვიეთ აქ
+Turn off only for servers without encryption.	გამორთეთ მხოლოდ დაშიფვრის არმქონე სერვერებისთვის.
+Turn off screen	ეკრანის გამორთვა
+Turn off to allow keys only	გამორთეთ, რომ მხოლოდ გასაღებები დაიშვას
+Turn on and off at set times	ჩართვა და გამორთვა მითითებულ დროს
+Turn the screen off after inactivity	ეკრანის გამორთვა უმოქმედობის შემდეგ
+Two-finger click	ორი თითით დაწკაპუნება
+Type	ტიპი
+Type the name of a program, a command or a Windows program (.exe).	აკრიფეთ პროგრამის სახელი, ბრძანება ან Windows პროგრამა (.exe).
+Type to search apps and files	აკრიფეთ აპებისა და ფაილების მოსაძებნად
+Type with the mouse or a touch screen; also opens from the keyboard icon in the panel	აკრიფეთ მაუსით ან სენსორული ეკრანით; ასევე იხსნება პანელის კლავიატურის ხატულიდან
+Type:	ტიპი:
+Typing	აკრეფა
+Underline	ხაზგასმა
+Undo	გაუქმება
+Undone	გაუქმდა
+Unexpected character '{}' at position {}	მოულოდნელი სიმბოლო '{}' პოზიციაზე {}
+Unexpected end of JSON	JSON-ის მოულოდნელი დასასრული
+Ungroup folder	საქაღალდის დაშლა
+Universal access	უნივერსალური წვდომა
+Unknown date	უცნობი თარიღი
+unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	უცნობი დისტრიბუტივი „{0}“ (ხელმისაწვდომია: ubuntu, debian, fedora, arch)
+Unknown program	უცნობი პროგრამა
+unknown source	უცნობი წყარო
+unpacking failed	ამოარქივება ვერ მოხერხდა
+Unpin from dock	დოკიდან მოხსნა
+Unsupported SSH key type: {}	SSH გასაღების მხარდაუჭერელი ტიპი: {}
+Untagged	ტეგის გარეშე
+Unterminated \\uXXXX escape	დაუსრულებელი \\uXXXX მიმდევრობა
+Unterminated escape sequence	დაუსრულებელი escape მიმდევრობა
+Unterminated JSON string	დაუხურავი JSON სტრიქონი
+Until full	სრულ დამუხტვამდე
+Untitled	უსახელო
+Up time	მუშაობის დრო
+Up to 4 layouts can be active at once.	ერთდროულად 4-მდე განლაგება შეიძლება იყოს აქტიური.
+up to {0}× faster	{0}×-მდე სწრაფი
+up to {}× faster	{}×-მდე სწრაფი
+Update	განახლება
+Update all	ყველას განახლება
+Updates	განახლებები
+Updates work on the installed system	განახლებები დაყენებულ სისტემაზე მუშაობს
+Updating the package list…	პაკეტების სიის განახლება…
+Usage: service <service> start|stop|restart|reload|status | service --status-all	გამოყენება: service <სერვისი> start|stop|restart|reload|status | service --status-all
+USB and network printers, print queue	USB და ქსელური პრინტერები, ბეჭდვის რიგი
+USB drive ({0})	USB მოწყობილობა ({0})
+Use a fixed IP address instead of getting one automatically (DHCP)	ფიქსირებული IP მისამართის გამოყენება ავტომატურის (DHCP) ნაცვლად
+Use a proxy server	პროქსი სერვერის გამოყენება
+use as boot partition (no formatting)	ჩატვირთვის დანაყოფად გამოყენება (დაფორმატების გარეშე)
+Use as default	ნაგულისხმევად გამოყენება
+Use groups	ჯგუფების გამოყენება
+Useful for Mac keyboards	გამოსადეგია Mac კლავიატურებისთვის
+User	მომხმარებელი
+user \"{0}\" not found	მომხმარებელი „{0}“ ვერ მოიძებნა
+user \"{0}\" not found in /etc/passwd	მომხმარებელი „{0}“ ვერ მოიძებნა /etc/passwd-ში
+user \"{0}\" not found in container {1}	მომხმარებელი „{0}“ ვერ მოიძებნა კონტეინერში {1}
+User name	მომხმარებლის სახელი
+Users	მომხმარებლები
+Utilities	ხელსაწყოები
+Utilization	დატვირთვა
+Version	ვერსია
+Version {}	ვერსია {}
+Version, hardware and what FavorOS is built on	ვერსია, აპარატურა და FavorOS-ის საფუძველი
+Video	ვიდეო
+Video memory	ვიდეომეხსიერება
+Videos	ვიდეოები
+VirtIO virtual disk ({0})	VirtIO ვირტუალური დისკი ({0})
+Visibility	ხილვადობა
+visible	ხილული
+VNC server (RFB 3.8) active on port {} ({1}{2}){3}	VNC სერვერი (RFB 3.8) აქტიურია პორტზე {} ({1}{2}){3}
+VNC server (screen sharing)	VNC სერვერი (ეკრანის გაზიარება)
+VNC server disabled{0}	VNC სერვერი გამორთულია{0}
+Volume	ხმის დონე
+VPN	VPN
+Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD	Vulkan (DXVK/VKD3D) ინიციალიზაციის შეცდომა: შეამოწმეთ GPU დრაივერი (/dev/dri) და Vulkan ICD
+W	ვტ
+Wallpaper	ფონი
+Warmer colours in the evening are easier on the eyes and help you fall asleep	საღამოს თბილი ფერები თვალებს არ ღლის და დაძინებას უწყობს ხელს
+Web browser	ვებბრაუზერი
+Welcome to FavorOS	მოგესალმებით FavorOS-ში
+Welcome, {}!	მოგესალმებით, {}!
+What do you want to do?	რა გსურთ გააკეთოთ?
+Where to install	სად დაყენდეს
+Which app opens links, music, videos, photos and documents	რომელი აპი ხსნის ბმულებს, მუსიკას, ვიდეოებს, ფოტოებსა და დოკუმენტებს
+Wi-Fi	Wi-Fi
+Wi-Fi and VPN	Wi-Fi და VPN
+Wi-Fi connection	Wi-Fi კავშირი
+Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right.	Wi-Fi, Bluetooth, ხმა, სიკაშკაშე და მუქი სტილი — ზედა მარჯვენა კუთხეში.
+Will be deleted	წაიშლება
+Window	ფანჯარა
+Window to the left half	ფანჯარა მარცხენა ნახევარზე
+Window to the right half	ფანჯარა მარჯვენა ნახევარზე
+Windows	Windows
+Windows and workspaces overview	ფანჯრებისა და სამუშაო სივრცეების მიმოხილვა
+Windows programs	Windows პროგრამები
+Windows: {}	ფანჯრები: {}
+Wired	სადენიანი
+Wired connection	სადენიანი კავშირი
+WireGuard configuration	WireGuard კონფიგურაცია
+WireGuard file	WireGuard ფაილი
+Working folder	სამუშაო საქაღალდე
+Working set	სამუშაო ნაკრები
+Workspace 1	სამუშაო სივრცე 1
+Workspace 2	სამუშაო სივრცე 2
+Workspace 3	სამუშაო სივრცე 3
+Workspace 4	სამუშაო სივრცე 4
+wpa_supplicant error: {}	wpa_supplicant შეცდომა: {}
+Wrap	ხაზის გადატანა
+Write	ჩაწერა
+Wrong password. Try again.	არასწორი პაროლი. სცადეთ ხელახლა.
+Yellow	ყვითელი
+Yes	დიახ
+yes	დიახ
+Yesterday	გუშინ
+You can change them in Settings → Keyboard.	მათი შეცვლა შეგიძლიათ პარამეტრები → კლავიატურა.
+You can find it in the app menu.	იპოვით აპების მენიუში.
+Your account, password and sign-in	თქვენი ანგარიში, პაროლი და შესვლა
+Your computer is protected	თქვენი კომპიუტერი დაცულია
+Your desktop	თქვენი სამუშაო მაგიდა
+Your name	თქვენი სახელი
+Zombie	ზომბი
+{0} (Flathub, bwrap sandbox={1})	{0} (Flathub, bwrap იზოლაცია={1})
+{0} B	{0} ბ
+{0}: a built-in FavorOS service, always enabled.\n	{0}: FavorOS-ის ჩაშენებული სერვისი, ყოველთვის ჩართულია.\n
+{0}: a built-in FavorOS service, managed by the system.	{0}: FavorOS-ის ჩაშენებული სერვისი, იმართება სისტემის მიერ.
+{0}: a built-in FavorOS service, started by the system.	{0}: FavorOS-ის ჩაშენებული სერვისი, ეშვება სისტემის მიერ.
+{0}: this unit type is not supported in FavorOS, skipping.	{0}: ეს ერთეულის ტიპი FavorOS-ში მხარდაჭერილი არ არის, გამოტოვება.
+{0}: unknown package type (need .deb, .rpm or .pkg.tar.zst)	{0}: უცნობი პაკეტის ტიპი (საჭიროა .deb, .rpm ან .pkg.tar.zst)
+{1} Details: {}	{1} დეტალები: {}
+{1} error: {}	{1} შეცდომა: {}
+{1} Release page: {}	{1} გამოშვების გვერდი: {}
+{1} {} failed: {2} {3}	{1} {} ვერ შესრულდა: {2} {3}
+{:.0} GB, {:.0} GB free	{:.0} გბ, {:.0} გბ თავისუფალი
+{:.0} KB	{:.0} კბ
+{:.0} MB	{:.0} მბ
+{:.1} GB	{:.1} გბ
+{:.1} MB	{:.1} მბ
+{:.2} TB	{:.2} ტბ
+{} exited: {1}	{} დასრულდა: {1}
+{} free	{} თავისუფალი
+{} h	{} სთ
+{} h {} min	{} სთ {} წთ
+{} in queue	{} რიგში
+{} items	{} ელემენტი
+{} left	დარჩა {}
+{} min	{} წთ
+{} pages	{} გვერდი
+{} remaining	დარჩენილია {}
+{} until full	{} სრულ დამუხტვამდე
+{}% · charging	{}% · იტენება
+{}: timed out	{}: დრო ამოიწურა
+“%1” did not close. End it forcibly? Unsaved data will be lost.	„%1“ არ დაიხურა. დასრულდეს იძულებით? შეუნახავი მონაცემები დაიკარგება.
+“{}” is installed	„{}“ დაყენებულია
+↑↓ choose · Enter paste · Esc close	↑↓ არჩევა · Enter ჩასმა · Esc დახურვა
+↗ Link	↗ ბმული
+Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.	დახურული პროგრამები უფრო სწრაფად იხსნება ხელახლა, მაგრამ გამოყენებული მეხსიერება არ მცირდება. გამორთვისას ქეში პროგრამის დახურვიდან რამდენიმე წამში იწმინდება.
+Keep file cache in memory	ფაილების ქეშის მეხსიერებაში შენახვა
+Cannot set the clock	საათის დაყენება ვერ მოხერხდა
+dark from	მუქი დაწყება:
+FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses.	FavorOS არის თავისუფალი პროგრამული უზრუნველყოფა GNU GPL მე-3 ან უფრო ახალი ვერსიის ლიცენზიით. ყველა კომპონენტის ლიცენზია განთავსებულია /usr/share/licenses-ში.
+Licences	ლიცენზიები
+Light by day, dark after sunset	დღისით ღია, მზის ჩასვლის შემდეგ მუქი
+light from	ღია დაწყება:
+No connection to the time servers	დროის სერვერებთან კავშირი არ არის
+Off: the date and time are set below	გამორთულია: თარიღი და დრო ქვემოთ მიეთითება
+Synchronized at	სინქრონიზაციის დრო:
+This date does not exist	ასეთი თარიღი არ არსებობს
+Waiting for the network	ქსელის მოლოდინი

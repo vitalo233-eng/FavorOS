@@ -1,0 +1,17 @@
+# FavorOS readline: arrows search the history by what is typed, Tab completes without caring
+# about case and shows every choice at once, completions are coloured like ls.
+set bell-style none
+set completion-ignore-case on
+set completion-map-case on
+set show-all-if-ambiguous on
+set colored-stats on
+set colored-completion-prefix on
+set mark-symlinked-directories on
+set visible-stats on
+"\e[A": history-search-backward
+"\e[B": history-search-forward
+"\e[1;5C": forward-word
+"\e[1;5D": backward-word
+"\e[3~": delete-char
+"\e[H": beginning-of-line
+"\e[F": end-of-line

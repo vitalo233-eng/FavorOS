@@ -1,0 +1,1587 @@
+# English source	translation
+       Restart the computer: favor-init will apply it atomically with a .prev backup.	       Riavvia il computer: favor-init lo applicherà atomicamente con un backup .prev.
+  [OK] Case-insensitive NT Registry: {0}	  [OK] Registro NT case-insensitive: {0}
+  [OK] FavorOS {1} update prepared ({}).	  [OK] Aggiornamento FavorOS {1} preparato ({}).
+  [{}] Drive C:\\         : {} (casefold={})	  [{}] Unità C:\\           : {} (casefold={})
+  [{}] Flatpak store     : {}	  [{}] Store Flatpak       : {}
+  [{}] Kernel /dev/ntsync: {}	  [{}] Kernel /dev/ntsync  : {}
+  [{}] KVM virtualization: {}	  [{}] Virtualizzazione KVM: {}
+  [{}] Module /dev/favor_nt: {}	  [{}] Modulo /dev/favor_nt: {}
+  [{}] Module binfmt_pe  : {}	  [{}] Modulo binfmt_pe    : {}
+  [{}] Wayland session   : {}	  [{}] Sessione Wayland    : {}
+  [{}] Win32 engine      : {}	  [{}] Motore Win32        : {}
+  Architecture   : {}	  Architettura    : {}
+  Command        : {}	  Comando         : {}
+  Current version: {0}	  Versione attuale: {0}
+  Database rules : {}	  Regole database : {}
+  Downloading    : {0}	  Download        : {0}
+  Drive C:\\   : {}	  Unità C:\\    : {}
+  Drive Z:\\   : {}	  Unità Z:\\    : {}
+  Environment    :	  Ambiente        :
+  Graphics       : {}	  Grafica         : {}
+  Hint           : run `favor update --apply` or open \"Settings -> OS Update\".	  Suggerimento    : esegui `favor update --apply` o apri «Impostazioni -> Aggiornamento OS».
+  Icon saved: {} ({} bytes)	  Icona salvata: {} ({} byte)
+  Icons in .rsrc : {}	  Icone in .rsrc  : {}
+  Imports ({})    : {}	  Importazioni ({}): {}
+  Installer      : {}	  Installer       : {}
+  Latest release : {0} ({1})	  Ultima versione : {0} ({1})
+  Linux path     : {}	  Percorso Linux  : {}
+  Manifest DPI   : {}	  Manifest DPI    : {}
+  Manifest UAC   : {}	  Manifest UAC    : {}
+  OS root     : {}	  Root OS     : {}
+  OTA image      : not attached (expected favoros-rootfs.sqsh in the release).	  Immagine OTA    : non allegata (previsto favoros-rootfs.sqsh nella release).
+  OTA image      : {0}	  Immagine OTA    : {0}
+  Page           : https://github.com/{0}/releases	  Pagina          : https://github.com/{0}/releases
+  Repository     : https://github.com/{0}	  Repository      : https://github.com/{0}
+  Runtimes       : {}	  Runtime         : {}
+  Sections ({})   : {}	  Sezioni ({})     : {}
+  Shader cache: {}	  Cache shader: {}
+  Status         : FavorOS {0} is up to date.	  Stato           : FavorOS {0} è aggiornato.
+  Status         : the repository has no published releases yet.	  Stato           : il repository non ha ancora release pubblicate.
+  Status         : update available {0} -> {1}!	  Stato           : aggiornamento disponibile {0} -> {1}!
+  Subsystem      : {}	  Sottosistema    : {}
+  Target type    : {}	  Tipo target     : {}
+  Type           : {}	  Tipo            : {}
+  Wayland driver : {}	  Driver Wayland  : {}
+  Win32 engine   : {}	  Motore Win32    : {}
+  Windows path   : {}	  Percorso Windows: {}
+  Windows version: {}	  Versione Windows: {}
+ • firewall: {0}	 • firewall: {0}
+ • port {}/TCP opened in the firewall	 • porta {}/TCP aperta nel firewall
+ • RDP firewall rule disabled	 • regola firewall RDP disattivata
+ • SSH firewall rule disabled	 • regola firewall SSH disattivata
+ • VNC firewall rule disabled	 • regola firewall VNC disattivata
+% Utilization	% utilizzo
+(built-in FavorOS service)	(servizio integrato di FavorOS)
+(outside C:\\)	(fuori da C:\\)
++ Copy	+ Copia
++ Drive C:	+ Unità C:
++ EFI	+ EFI
+, view only	, solo visualizzazione
+.deb package (Debian / Ubuntu)	Pacchetto .deb (Debian / Ubuntu)
+.rpm package (Fedora / Red Hat)	Pacchetto .rpm (Fedora / Red Hat)
+/s	/s
+1 hour	1 ora
+1 min	1 min
+10 min	10 min
+15 min	15 min
+2 hours	2 ore
+2 min	2 min
+20 min	20 min
+24-hour clock	Formato 24 ore
+3 and 4	3 e 4
+30 days	30 giorni
+30 min	30 min
+45 min	45 min
+5 min	5 min
+60 seconds	60 secondi
+7 days	7 giorni
+<not installed>	<non installato>
+=== PE analysis: {} ===	=== Analisi PE: {} ===
+[Preview] Checking {} selected disks and clearing old metadata...	[Anteprima] Controllo di {} dischi selezionati e pulizia vecchi metadati...
+[Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Anteprima] Distribuzione di FavorOS 0.5 e del profilo C:\\Users\\{} (password: {}, accesso automatico: {})
+[Preview] mdadm {}	[Anteprima] mdadm {}
+[Preview] Mirroring the UEFI bootloader to {} ESP partition(s)...	[Anteprima] Mirroring del bootloader UEFI su {} partizione/i ESP...
+[Preview] mkfs.ext4 -L FavorOS_C -O casefold {}	[Anteprima] mkfs.ext4 -L FavorOS_C -O casefold {}
+[Preview] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}	[Anteprima] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}
+\n=== FavorOS auto profile (no manual setup) ===	\n=== Profilo automatico FavorOS (senza configurazione manuale) ===
+\nPress Enter to close the window…	\nPremi Enter per chiudere la finestra…
+A fast system that runs Windows and Linux programs side by side. A short tour — one minute.	Un sistema veloce che esegue programmi Windows e Linux fianco a fianco. Un breve tour — un minuto.
+A program is still running in this terminal. Closing will terminate it.	Un programma è ancora in esecuzione in questo terminale. La chiusura lo terminerà.
+About	Informazioni
+About you	Su di te
+Above normal	Superiore alla norma
+Accent colour	Colore principale
+Access to display, keyboard and mouse	Accesso a schermo, tastiera e mouse
+Accessibility	Accessibilità
+active	attiva
+active (kernel NT Registry + Named Pipes)	attivo (Registro NT del kernel + Named Pipes)
+Active time	Tempo attivo
+active via binfmt_misc	attivo tramite binfmt_misc
+Adapter	Adattatore
+Add	Aggiungi
+Add a layout	Aggiungi un layout
+Add a printer	Aggiungi una stampante
+Add by address	Aggiungi per indirizzo
+Add layout…	Aggiungi layout…
+Add printer	Aggiungi stampante
+Add printer…	Aggiungi stampante…
+Add rule	Aggiungi regola
+Add text	Aggiungi testo
+Add to desktop	Aggiungi alla scrivania
+Add to favorites	Aggiungi ai preferiti
+Add VPN	Aggiungi VPN
+Added to the menu: {}	Aggiunto al menu: {}
+Address	Indirizzo
+Address of this computer: {}	Indirizzo di questo computer: {}
+administrator	amministratore
+Administrator	Amministratore
+After name	Dopo il nome
+Airplane mode	Modalità aereo
+Alert sounds	Suoni di avviso
+Algorithm	Algoritmo
+Align to grid	Allinea alla griglia
+All	Tutti
+all	tutto
+All apps	Tutte le app
+All apps are up to date	Tutte le app sono aggiornate
+All data on the selected disks or partitions marked for erasing will be lost.	Tutti i dati sui dischi o sulle partizioni selezionati per la cancellazione andranno persi.
+All incoming connections are allowed.	Tutte le connessioni in ingresso sono consentite.
+All incoming connections are allowed. Turn protection on to block them.	Tutte le connessioni in ingresso sono consentite. Attiva la protezione per bloccarle.
+Allow	Consenti
+Allow password sign-in	Consenti accesso con password
+Allowed	Consentito
+Always	Sempre
+An item with this name already exists	Esiste già un elemento con questo nome
+Animate wallpaper	Anima sfondo
+Animation frame rate	Frequenza fotogrammi animazione
+Animations	Animazioni
+Answer ping	Rispondi ai ping
+any or 192.168.1.0/24	qualsiasi o 192.168.1.0/24
+Any time	Qualsiasi momento
+App notifications	Notifiche delle app
+App Store	App Store
+Appearance	Aspetto
+Applications	Applicazioni
+Apply	Applica
+Apply to all	Applica a tutti
+Applying…	Applicazione…
+Apps	App
+Apps appear here after they send their first notification.	Le app appaiono qui dopo l'invio della loro prima notifica.
+Apps from Flathub run in a sandbox and are updated separately from FavorOS.	Le app di Flathub vengono eseguite in una sandbox e si aggiornano separatamente da FavorOS.
+Arch Linux package	Pacchetto Arch Linux
+Archive	Archivio
+Archives	Archivi
+Array type	Tipo di array
+Assembling array {} ({}) on {}...	Assemblaggio dell'array {} ({}) su {}...
+Audio	Audio
+Audio and video server	Server audio e video
+Audio device manager	Gestore dispositivi audio
+Aurora	Aurora
+Auto	Auto
+Auto-hide	Nascondi automaticamente
+Automatic DNS	DNS automatico
+Automatic firewall sync is off	La sincronizzazione automatica del firewall è disattivata
+Automatic suspend (on battery)	Sospensione automatica (a batteria)
+Automatic suspend (plugged in)	Sospensione automatica (alimentato)
+Available	Disponibile
+available (/dev/dri)	disponibile (/dev/dri)
+available (/dev/kvm)	disponibile (/dev/kvm)
+Available networks	Reti disponibili
+Average frame time	Tempo medio per fotogramma
+B	B
+Back	Indietro
+Background opacity	Opacità sfondo
+Background processes	Processi in background
+Backup of the previous version (favor-rootfs.sqsh.prev) not found.	Backup della versione precedente (favor-rootfs.sqsh.prev) non trovato.
+Balance	Bilanciamento
+Balanced	Bilanciato
+Banners on screen	Banner sullo schermo
+Banners, «Do not disturb» and notifications from apps	Banner, «Non disturbare» e notifiche delle app
+Base name	Nome base
+Base speed	Velocità di base
+Basic	Base
+Batch rename	Rinomina in blocco
+Batch rename…	Rinomina in blocco…
+Battery	Batteria
+Battery health	Stato della batteria
+Battery, power mode and automatic suspend	Batteria, modalità energetica e sospensione automatica
+Beam	Barra
+Before name	Prima del nome
+Below normal	Inferiore alla norma
+Bitrate	Bitrate
+Black and white	Bianco e nero
+Blinking cursor	Cursore lampeggiante
+Block	Blocca
+Block outgoing by default	Blocca uscita per impostazione predefinita
+Bloom	Fioritura
+Blue	Blu
+Bluetooth	Bluetooth
+Bluetooth pairing	Associazione Bluetooth
+Blur behind panels	Sfocatura dietro i pannelli
+Boot (EFI)	Avvio (EFI)
+Bottom	In basso
+Bottom left	In basso a sinistra
+Bottom right	In basso a destra
+Bottom-right corner	Angolo in basso a destra
+Brightness	Luminosità
+Brightness is controlled by the monitor.	La luminosità è controllata dal monitor.
+Buffers	Buffer
+By date	Per data
+By tags	Per tag
+By type	Per tipo
+Bypass for	Ignora per
+cache	cache
+Cached	In cache
+Calculating…	Calcolo…
+Calculator	Calcolatrice
+Cancel	Annulla
+Cancel jobs	Annulla stampe
+Cancel the update	Annulla l'aggiornamento
+Cannot add the printer	Impossibile aggiungere la stampante
+Cannot divide by zero	Impossibile dividere per zero
+Cannot end a system process or the FavorOS shell itself.	Impossibile terminare un processo di sistema o la shell stessa di FavorOS.
+Cannot open the picture	Impossibile aprire l'immagine
+Cannot play this file	Impossibile riprodurre questo file
+cannot reach images.linuxcontainers.org: check your internet connection	impossibile raggiungere images.linuxcontainers.org: controlla la connessione Internet
+Cannot start the player	Impossibile avviare il lettore
+Capacity	Capacità
+Caps Lock key	Tasto Caps Lock
+Case sensitive	Distingui maiuscole/minuscole
+Center	Al centro
+Change password	Cambia password
+Change picture	Cambia immagine
+Change wallpaper	Cambia sfondo
+Change…	Cambia…
+Characters: {}	Caratteri: {}
+Charge	Carica
+Charge cycles	Cicli di carica
+Charging	In carica
+Check for updates	Controlla aggiornamenti
+Check now	Controlla ora
+Check that the printer is switched on, or enter its address below.	Controlla che la stampante sia accesa oppure inserisci il suo indirizzo qui sotto.
+Check the address: it should look like 192.168.1.50/24.	Controlla l'indirizzo: dovrebbe avere il formato 192.168.1.50/24.
+Check the clock against internet time servers	Sincronizza l'orologio con i server orari Internet
+Checking for updates…	Controllo aggiornamenti…
+Checking…	Controllo…
+Choose a balance between performance and battery life	Scegli un equilibrio tra prestazioni e autonomia della batteria
+Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	Scegli una partizione per l'unità C: e una partizione di avvio (EFI). Lo spazio libero può essere usato per crearne di nuove.
+Choose a picture for the lock screen and the sign-in screen	Scegli un'immagine per la schermata di blocco e di accesso
+Choose the language of the system. You can change it later in Settings.	Scegli la lingua del sistema. Puoi cambiarla in seguito in Impostazioni.
+Choose…	Scegli…
+City, country or UTC offset	Città, paese o fuso UTC
+Clear	Pulisci
+Clear all	Cancella tutto
+Clearing old RAID metadata and preparing disks...	Pulizia vecchi metadati RAID e preparazione dischi...
+Click a display to configure its settings.	Fai clic su uno schermo per configurarne le impostazioni.
+Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	Fai clic su una scorciatoia e premi i nuovi tasti. Esc annulla, Backspace disattiva la scorciatoia.
+Click the clock at the top of the screen.	Fai clic sull'orologio nella parte superiore dello schermo.
+Click to insert · Esc close	Clic per inserire · Esc chiudi
+Click to sign in	Fai clic per accedere
+Click to unlock	Fai clic per sbloccare
+Clipboard	Appunti
+Clipboard and emoji	Appunti ed emoji
+Clipboard history	Cronologia appunti
+Close	Chiudi
+Close all windows	Chiudi tutte le finestre
+Close tab	Chiudi scheda
+Close terminal?	Chiudere il terminale?
+Close the window	Chiudi la finestra
+Close window	Chiudi finestra
+Colour	Colore
+Colour warmth	Calore del colore
+Combines the disks into one fast drive C:.	Combina i dischi in un'unica unità C: veloce.
+Command line	Riga di comando
+Compatibility for X11 programs	Compatibilità per programmi X11
+Completed	Completato
+Compose key	Tasto Compose
+Compositor and desktop shell	Compositor e shell della scrivania
+Compositor frames	Fotogrammi del compositor
+Compress	Comprimi
+Compressed memory (zram)	Memoria compressa (zram)
+Compressing…	Compressione…
+Compression ratio	Rapporto di compressione
+Computer name	Nome del computer
+Confirm	Conferma
+Confirm that this code matches the one shown on {}:	Conferma che questo codice corrisponda a quello mostrato su {}:
+Connect	Connetti
+Connect a printer with USB or add one from your network.	Collega una stampante tramite USB o aggiungine una dalla rete.
+Connect to this computer over the network	Connettiti a questo computer tramite la rete
+Connected	Connesso
+Connected to Wi-Fi “{0}”	Connesso al Wi-Fi «{0}»
+Connected to Wi-Fi “{0}” ({1}: {2})	Connesso al Wi-Fi «{0}» ({1}: {2})
+Connected with USB	Connessa tramite USB
+Connected · battery {}%	Connesso · batteria {}%
+Connected · {}	Connesso · {}
+Connecting…	Connessione…
+Container {0} removed	Container {0} rimosso
+Content moves in the direction of your fingers	Il contenuto si muove nella direzione delle dita
+Contents	Contenuto
+Control centre	Centro di controllo
+Controlled via ACPI platform profile	Controllato tramite profilo piattaforma ACPI
+Controlled via CPU energy performance preference (EPP)	Controllato tramite preferenza energetica CPU (EPP)
+Controlled via power-profiles-daemon	Controllato tramite power-profiles-daemon
+Copies	Copie
+Copy	Copia
+Copy path	Copia percorso
+Copy text or a picture — it will show up here so you can paste it again later.	Copia testo o un'immagine: apparirà qui così potrai incollarlo di nuovo in seguito.
+Copying the FavorOS system image (SquashFS) to the target volume...	Copia dell'immagine di sistema FavorOS (SquashFS) sul volume di destinazione...
+Copying the system image…	Copia dell'immagine di sistema…
+Copying the system…	Copia del sistema…
+Copying…	Copia…
+Cores	Core
+Corrupted base64 data in the SSH key	Dati base64 danneggiati nella chiave SSH
+Could not apply the rules: {}	Impossibile applicare le regole: {}
+Could not authenticate to “{0}” (check the Wi-Fi password)	Impossibile autenticarsi su «{0}» (controlla la password Wi-Fi)
+Could not check for updates	Impossibile controllare gli aggiornamenti
+Could not connect to api.github.com. Check your internet access.	Impossibile connettersi a api.github.com. Controlla l'accesso a Internet.
+Could not create folder {}: {1}	Impossibile creare la cartella {}: {1}
+Could not create {}: {1}	Impossibile creare {}: {1}
+could not download the components: check your internet connection	impossibile scaricare i componenti: controlla la connessione Internet
+Could not download the files. Check your internet connection and try again.	Impossibile scaricare i file. Controlla la connessione Internet e riprova.
+Could not download the Flathub catalogue. Check the internet connection.	Impossibile scaricare il catalogo Flathub. Controlla la connessione Internet.
+Could not end PID {1}: {}	Impossibile terminare il PID {1}: {}
+Could not initialize C:\\: {0}	Impossibile inizializzare C:\\: {0}
+Could not install “{}”	Impossibile installare «{}»
+Could not open {} for SHA-256: {1}	Impossibile aprire {} per SHA-256: {1}
+Could not parse number '{0}'	Impossibile analizzare il numero '{0}'
+Could not prepare the update file: {0}	Impossibile preparare il file di aggiornamento: {0}
+Could not save the password: {}	Impossibile salvare la password: {}
+Could not save {}: {1}	Impossibile salvare {}: {1}
+could not set up yay	impossibile configurare yay
+Could not start curl to check GitHub Releases: {0}	Impossibile avviare curl per controllare le release di GitHub: {0}
+Could not start dropbear: {0}	Impossibile avviare dropbear: {0}
+Could not start nmcli: {0}	Impossibile avviare nmcli: {0}
+Could not start the curl download: {0}	Impossibile avviare il download con curl: {0}
+Could not start wpa_supplicant: {0}	Impossibile avviare wpa_supplicant: {0}
+Could not start xrdp: {0}	Impossibile avviare xrdp: {0}
+Could not start {}: {1}	Impossibile avviare {}: {1}
+Could not write the rollback flag: {0}	Impossibile scrivere il flag di ripristino: {0}
+Could not write {0}: {1}	Impossibile scrivere {0}: {1}
+Could not write {}: {1}	Impossibile scrivere {}: {1}
+CPU	CPU
+CPU time	Tempo CPU
+Create	Crea
+Create folder	Crea cartella
+Create: {} — {}	Crea: {} — {}
+Created	Creato
+Creating copy…	Creazione copia…
+Creating drive C:…	Creazione unità C:…
+Creating GPT partition table on {} ({})...	Creazione tabella delle partizioni GPT su {} ({})...
+Creating partition: {} ({})	Creazione partizione: {} ({})
+Current password	Password attuale
+Cursor shape	Forma del cursore
+Cut	Taglia
+d	g
+Dark	Scuro
+Dark style	Stile scuro
+Data is stored on every disk. Losing one is not a problem.	I dati sono archiviati su ogni disco. Perderne uno non è un problema.
+Data will be lost	I dati andranno persi
+Date	Data
+Date and time	Data e ora
+Date modified	Data di modifica
+Date, time and language	Data, ora e lingua
+Default	Predefinito
+Default apps	App predefinite
+Degraded — a disk failed	Degradato — un disco è guasto
+Delete	Elimina
+Delete everything in the trash forever?	Eliminare definitivamente tutto dal cestino?
+Delete forever	Elimina definitivamente
+Delete partition {} ({}, {})	Elimina partizione {} ({}, {})
+Delete permanently	Elimina definitivamente
+Delete permanently?	Eliminare definitivamente?
+Delete the selected items forever?	Eliminare definitivamente gli elementi selezionati?
+Deleted	Eliminato
+Deleting partitions {} on {1}	Eliminazione delle partizioni {} su {1}
+Description	Descrizione
+Design capacity	Capacità nominale
+Desktop	Scrivania
+Desktop and dock	Scrivania e dock
+Desktop portal: file dialogs, screenshots, settings for apps	Portale scrivania: finestre di dialogo file, schermate, impostazioni per le app
+Desktop settings	Impostazioni scrivania
+Desktop, dock, top bar and workspaces	Scrivania, dock, barra superiore e spazi di lavoro
+Details	Dettagli
+Developer tools	Strumenti di sviluppo
+Device	Dispositivo
+Device detection	Rilevamento dispositivi
+Device {} can now be safely removed.	Il dispositivo {} può ora essere rimosso in sicurezza.
+Devices did not appear: {}	I dispositivi non sono apparsi: {}
+Dimensions	Dimensioni
+Disable while typing	Disattiva durante la digitazione
+Disabled	Disattivato
+Discard	Scarta
+Disconnect	Disconnetti
+Disconnected	Disconnesso
+Disconnecting…	Disconnessione…
+Disk	Disco
+Disk read / written	Disco letto / scritto
+Disk too small: at least 2 GB is required on each disk.	Disco troppo piccolo: sono richiesti almeno 2 GB su ogni disco.
+Disk {}	Disco {}
+Disks	Dischi
+Disks and USB drives	Dischi e unità USB
+Disks work together, no protection from a disk failure	I dischi lavorano insieme, senza protezione da guasti
+Display	Schermo
+Display arrangement	Disposizione degli schermi
+Display charge percentage next to the battery icon in the top bar	Mostra la percentuale di carica accanto all'icona della batteria nella barra superiore
+Display settings are not available	Le impostazioni dello schermo non sono disponibili
+DNS	DNS
+DNS servers must be IP addresses, e.g. 1.1.1.1.	I server DNS devono essere indirizzi IP, es. 1.1.1.1.
+Do not disturb	Non disturbare
+Dock	Dock
+Document	Documento
+Documents	Documenti
+Done	Fatto
+Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	Fatto! (Modalità anteprima: i dischi reali dell'host non sono stati modificati. In Live FavorOS: {})
+Done.	Fatto.
+Double click!	Doppio clic!
+Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	Fai doppio clic su un file .exe per eseguirlo. Giochi e programmi sono salvati sull'unità C:, come in Windows.
+Download and install	Scarica e installa
+Download error {}: {}	Errore di download {}: {}
+Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	Il file scaricato {} non è un'immagine SquashFS valida (danneggiato o risposta HTML).
+Downloading FavorOS {}…	Download di FavorOS {}…
+Downloading the Flathub catalogue…	Download del catalogo Flathub…
+Downloading {} components…	Download dei componenti di {}…
+Downloads	Scaricati
+Drag a window to a screen edge to fill half of it, to the top — to maximise.	Trascina una finestra verso un bordo dello schermo per occuparne metà, verso l'alto per ingrandirla.
+Drive C:	Unità C:
+Drive C: needs at least 4 GB.	L'unità C: richiede almeno 4 GB.
+drive C: {}	unità C: {}
+Driver	Driver
+Drives	Unità
+Drop here to bookmark	Rilascia qui per aggiungere ai segnalibri
+Drop on another app to make a folder	Rilascia su un'altra app per creare una cartella
+dropbear exited with an error (code {}). Check /run/favor-ssh.log	dropbear è terminato con un errore (codice {}). Controlla /run/favor-ssh.log
+Dunes	Dune
+Duplicate	Duplica
+Duration	Durata
+DVD/ISO drive	Unità DVD/ISO
+e.g. Office	es. Ufficio
+Each desktop keeps its own windows. Super+1…4 switches between them.	Ogni spazio di lavoro mantiene le proprie finestre. Super+1…4 passa da uno all'altro.
+Earlier this year	All'inizio dell'anno
+Eco (30 fps)	Eco (30 fps)
+Edit	Modifica
+Effects	Effetti
+Emoji	Emoji
+Empty	Vuoto
+empty command	comando vuoto
+Empty document	Documento vuoto
+Empty trash	Svuota cestino
+Empty Trash	Svuota Cestino
+en {}	it {}
+Enable intermediate 125%, 150% and 175% scale steps	Attiva i livelli intermedi di scala 125%, 150% e 175%
+Enabled	Attivato
+ENABLED (Linux kernel)	ATTIVATO (kernel Linux)
+End	Termina
+End process tree	Termina albero dei processi
+End task	Termina attività
+End “%1” and all its child processes? Unsaved data will be lost.	Terminare «%1» e tutti i suoi processi figli? I dati non salvati andranno persi.
+Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	Ingrandisce lo schermo intorno al puntatore · Super+Alt+8, zoom con Super+Alt+= e Super+Alt+−
+Enter a name for the rule.	Inserisci un nome per la regola.
+Enter Password	Inserisci password
+Enter the network name (SSID)	Inserisci il nome della rete (SSID)
+Enter the PIN or passkey for {}:	Inserisci il PIN o la passkey per {}:
+Enter this code on {}:	Inserisci questo codice su {}:
+Enter your name.	Inserisci il tuo nome.
+EnvironmentFile {} not found	EnvironmentFile {} non trovato
+Erase disk	Cancella disco
+Error creating {}: {1}	Errore durante la creazione di {}: {1}
+Error downloading the OTA image.	Errore durante il download dell'immagine OTA.
+Error reading volumes: {0}	Errore durante la lettura dei volumi: {0}
+Error reading {} for SHA-256: {1}	Errore durante la lettura di {} per SHA-256: {1}
+Error saving the key: {0}	Errore durante il salvataggio della chiave: {0}
+Error saving the keys: {0}	Errore durante il salvataggio delle chiavi: {0}
+Error saving the pending image: {0}	Errore durante il salvataggio dell'immagine in sospeso: {0}
+Error starting curl: {0}	Errore durante l'avvio di curl: {0}
+Error starting engine {}: {1}	Errore durante l'avvio del motore {}: {1}
+Error writing {}: {1}	Errore durante la scrittura di {}: {1}
+Ethernet	Ethernet
+Every disk holds a full copy; survives a failed disk	Ogni disco contiene una copia completa; resiste al guasto di un disco
+Existing file	File esistente
+exit code {}	codice di uscita {}
+Expected ',' or ']' at position {}	Previsto ',' o ']' alla posizione {}
+Expected ',' or '}}' at position {}	Previsto ',' o '}}' alla posizione {}
+Expected ':' after key \"{0}\"	Previsto ':' dopo la chiave \"{0}\"
+Expected a JSON literal at position {}	Previsto un valore letterale JSON alla posizione {}
+Expected a JSON string at position {}	Prevista una stringa JSON alla posizione {}
+Explore	Esplora
+Extra Ctrl	Ctrl aggiuntivo
+Extract here	Estrai qui
+Extracting…	Estrazione…
+Failed to run rfkill	Impossibile eseguire rfkill
+Failed to start {0}: {1}	Impossibile avviare {0}: {1}
+Fast finger movements move the pointer further	I movimenti rapidi delle dita spostano il puntatore più lontano
+Faster than one disk and survives the failure of any one of them.	Più veloce di un singolo disco e resiste al guasto di uno qualsiasi di essi.
+favor-box as-user -- program [arguments]	favor-box as-user -- programma [argomenti]
+favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <package>	favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <pacchetto>
+favor-box install <file.deb|.rpm|.pkg.tar.zst>	favor-box install <file.deb|.rpm|.pkg.tar.zst>
+favor-box launch <box> <package>	favor-box launch <box> <pacchetto>
+favor-box: unknown command \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>	favor-box: comando sconosciuto «{0}»\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>
+favor-svc — FavorOS service manager\n\n  favor-svc daemon\n  favor-svc <systemctl command> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]	favor-svc — gestore servizi di FavorOS\n\n  favor-svc daemon\n  favor-svc <comando systemctl> [servizio…]\n  service <servizio> start|stop|restart|status\n  journalctl -u <servizio> [-f] [-n N]
+Favorites	Preferiti
+FavorOS (mirror {})	FavorOS (mirror {})
+FavorOS apps ({}):	App di FavorOS ({}):
+FavorOS connects to these networks automatically. The last one you chose is preferred.	FavorOS si connette automaticamente a queste reti. Viene preferita l'ultima scelta.
+FavorOS diagnostics:	Diagnostica FavorOS:
+FavorOS drives found:	Unità FavorOS trovate:
+FavorOS installation	Installazione di FavorOS
+FavorOS installation complete! Volume: {} ({}) • casefold={}	Installazione di FavorOS completata! Volume: {} ({}) • casefold={}
+FavorOS is built with Smithay and Slint (slint.dev).	FavorOS è realizzato con Smithay e Slint (slint.dev).
+FavorOS is installed	FavorOS è installato
+FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.	FavorOS è in esecuzione dall'unità USB: le app restano in memoria e quelle grandi non ci stanno. Installa FavorOS per usare completamente lo Store.
+FavorOS is up to date	FavorOS è aggiornato
+FavorOS Media	FavorOS Media
+FavorOS sysroot initialized:	Sysroot di FavorOS inizializzato:
+FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.	L'aggiornamento FavorOS {} ({:.1} MB, {2}) è pronto per l'installazione. Riavvia il computer per applicarlo.
+FavorOS updates as a whole: the system image is replaced on restart, your files stay.	FavorOS si aggiorna in blocco: l'immagine di sistema viene sostituita al riavvio, i tuoi file restano.
+FavorOS Windows Runner	Ambiente Windows FavorOS
+FavorOS {} is available	FavorOS {} è disponibile
+File	File
+File already exists	Il file esiste già
+File operations	Operazioni sui file
+Files	File
+Files found	File trovati
+Filesystem	File system
+Find	Trova
+Find in document	Trova nel documento
+Find in history…	Cerca nella cronologia…
+Finding out where you are…	Rilevamento della posizione…
+Fingers for gestures	Dita per i gesti
+Finishing the setup…	Completamento della configurazione…
+Firewall	Firewall
+Firewall turned off.	Firewall disattivato.
+Flatpak is not installed in this system.	Flatpak non è installato in questo sistema.
+Folder	Cartella
+Folder not found	Cartella non trovata
+Folders	Cartelle
+Folders first	Prima le cartelle
+Folds	Pieghe
+Font	Carattere
+Font size	Dimensione carattere
+For apps started after the change	Per le app avviate dopo la modifica
+For example, Alex	Per esempio, Alex
+For example, Game server	Per esempio, Server di gioco
+For left-handed use, choose the right button	Per l'uso con la mano sinistra, scegli il pulsante destro
+Forget	Dimentica
+Format	Formato
+format as boot partition	formatta come partizione di avvio
+format as drive C:	formatta come unità C:
+Formatting boot partition {0}	Formattazione della partizione di avvio {0}
+Formatting the UEFI system partition (FAT32) on {0}...	Formattazione della partizione di sistema UEFI (FAT32) su {0}...
+Formatting {0} as ext4 (casefold for C:\\)...	Formattazione di {0} come ext4 (casefold per C:\\)...
+Four or more disks; fast and survives a failed disk	Quattro o più dischi; veloce e resiste al guasto di un disco
+fps	fps
+Fractional scaling	Ridimensionamento frazionario
+Free	Libero
+Free space	Spazio libero
+Free space: {}	Spazio libero: {}
+Frequency driver	Driver di frequenza
+From	Da
+From the location of your network	Dalla posizione della rete
+from {}	da {}
+Frosted glass under the top bar, dock and menus	Vetro satinato sotto barra superiore, dock e menu
+Full charge capacity	Capacità a carica completa
+Fully charged	Completamente carica
+Games	Giochi
+Gateway	Gateway
+gateway	gateway
+GB	GB
+General	Generali
+Genie	Genio
+GHz	GHz
+GitHub API rate limit reached. Try again in a few minutes.	Limite di richieste API GitHub raggiunto. Riprova tra qualche minuto.
+GitHub API returned HTTP {0}. Check your internet connection.	L'API GitHub ha restituito HTTP {0}. Controlla la connessione Internet.
+GitHub API returned HTTP {0}. Repository: {1}	L'API GitHub ha restituito HTTP {0}. Repository: {1}
+GitHub connection error: {0}	Errore di connessione a GitHub: {0}
+Go to desktop 1…4	Vai allo spazio di lavoro 1…4
+Good afternoon, {}	Buon pomeriggio, {}
+Good evening, {}	Buonasera, {}
+Good morning and the date in the top-left corner	«Buongiorno» e la data nell'angolo in alto a sinistra
+Good morning, {}	Buongiorno, {}
+Good night, {}	Buonanotte, {}
+GPU	GPU
+GPU clock	Frequenza GPU
+Graphics	Scheda grafica
+Graphics and photo	Grafica e foto
+Gray	Grigio
+Green	Verde
+Greeting	Saluto
+Group	Gruppo
+h	h
+Handles	Handle
+Hard disk ({0})	Disco rigido ({0})
+Hardware address	Indirizzo hardware
+HDD	HDD
+Headphones, mice, keyboards and other devices	Cuffie, mouse, tastiere e altri dispositivi
+Healthy	Integro
+hidden (Linux root isolated)	nascosta (root Linux isolata)
+High	Alta
+High contrast	Contrasto elevato
+High performance and power usage	Alte prestazioni e consumo energetico elevato
+High priority	Priorità alta
+Hills	Colline
+Hold a key here…	Tieni premuto un tasto qui…
+Home	Home
+Home network	Rete domestica
+Horizon	Orizzonte
+Hot corner, window switching and workspaces	Angoli attivi, cambio finestra e spazi di lavoro
+Hot corners	Angoli attivi
+How long to hold a key before it repeats	Quanto tenere premuto un tasto prima della ripetizione
+Huge	Enorme
+ICMP has no ports; leave the port empty.	ICMP non ha porte; lascia vuoto il campo porta.
+Icon size	Dimensione icone
+Icons grow under the pointer	Le icone si ingrandiscono sotto il puntatore
+Icons on the desktop	Icone sulla scrivania
+If any disk fails, the data will be lost. Keep backups.	Se un disco si guasta, i dati andranno persi. Conserva dei backup.
+If something broke after the last update.	Se qualcosa non funziona dopo l'ultimo aggiornamento.
+If the server asks for it	Se richiesto dal server
+Ignore accidental touches while typing on the keyboard	Ignora i tocchi accidentali durante la digitazione sulla tastiera
+Image	Immagine
+Image Viewer	Visualizzatore immagini
+Images	Immagini
+Import a WireGuard or OpenVPN file, or enter PPTP server details.	Importa un file WireGuard o OpenVPN, oppure inserisci i dettagli del server PPTP.
+In use	In uso
+Include extension	Includi estensione
+Incoming	In ingresso
+Incoming connections are closed by default. Change profiles and rules in the Firewall app.	Le connessioni in ingresso sono bloccate per impostazione predefinita. Modifica profili e regole nell'app Firewall.
+Incoming connections are closed; ping and discovery in the local network work.	Le connessioni in ingresso sono bloccate; ping e rilevamento nella rete locale funzionano.
+Incomplete expression	Espressione incompleta
+Incomplete SSH key format (expected: <type> <base64> [comment])	Formato chiave SSH incompleto (previsto: <tipo> <base64> [commento])
+Initialization error: {0}	Errore di inizializzazione: {0}
+Initializing unified drive C:\\ (casefold, user {})...	Inizializzazione dell'unità C:\\ unificata (casefold, utente {})...
+Input	Ingresso
+Input device	Dispositivo di ingresso
+Input level	Livello di ingresso
+Input sources	Layout tastiera
+Input volume	Volume di ingresso
+Install	Installa
+Install a program	Installa un programma
+Install now	Installa ora
+Install on a single disk.	Installa su un singolo disco.
+Installation failed	Installazione non riuscita
+Installation failed (code {0}).	Installazione non riuscita (codice {0}).
+Installation failed.	Installazione non riuscita.
+installed	installato
+Installed	Installate
+Installed version: {}	Versione installata: {}
+Installing FavorOS…	Installazione di FavorOS…
+Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	Installazione del bootloader UEFI (BOOTX64.EFI + kernel) su {2} (mirror {}/{})...
+Installing…	Installazione…
+Interface language	Lingua dell'interfaccia
+Interface language, clock and time zone	Lingua dell'interfaccia, orologio e fuso orario
+internal error	errore interno
+Internet	Internet
+Invalid \\uXXXX	\\uXXXX non valido
+Invalid characters in name	Caratteri non validi nel nome
+Invalid disk configuration.	Configurazione dischi non valida.
+Invalid GitHub API response: {0}	Risposta API GitHub non valida: {0}
+Invalid hex number \\u{0}	Numero esadecimale non valido \\u{0}
+Invalid JSON number	Numero JSON non valido
+invalid package name	nome pacchetto non valido
+Invalid UTF-8 string in JSON	Stringa UTF-8 non valida in JSON
+Invert selection	Inverti selezione
+Invisible on the network: no ping replies, protection against scans and SYN floods.	Invisibile sulla rete: nessuna risposta ai ping, protezione da scansioni e SYN flood.
+IP address: {}	Indirizzo IP: {}
+IPv4 address	Indirizzo IPv4
+IPv6 address	Indirizzo IPv6
+Items in Trash can be restored or permanently removed.	Gli elementi nel Cestino possono essere ripristinati o eliminati definitivamente.
+Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}	Operazione per {0}.service non riuscita: {1}\nVedi: systemctl status {0} o journalctl -u {0}
+KB	KB
+Keep	Mantieni
+Keep both	Mantieni entrambi
+Keep partitions	Mantieni partizioni
+Keep these display settings?	Mantenere queste impostazioni dello schermo?
+Kernel	Kernel
+Keyboard	Tastiera
+Keyboard shortcuts	Scorciatoie da tastiera
+Landscape	Orizzontale
+Landscape (flipped)	Orizzontale (capovolto)
+Language	Lingua
+Large	Grande
+Large text	Testo grande
+Last week	La settimana scorsa
+Late frames	Fotogrammi in ritardo
+Later	Più tardi
+Launch preparation error: {0}	Errore di preparazione all'avvio: {0}
+Layout switching	Cambio layout
+Layouts and keyboard shortcuts	Layout e scorciatoie da tastiera
+Leave the new password empty to remove it.	Lascia vuota la nuova password per rimuoverla.
+Left	A sinistra
+Left {}%	Sinistra {}%
+License	Licenza
+Light	Chiaro
+Light style	Stile chiaro
+Light waves	Onde di luce
+Limit the rate of new connections.	Limita la frequenza delle nuove connessioni.
+lines	righe
+Lines: {}	Righe: {}
+Link	Collegamento
+Link speed	Velocità collegamento
+Listening ports	Porte in ascolto
+Live	Animati
+Live microphone level	Livello microfono in tempo reale
+Live pictures	Immagini animate
+Live wallpapers are drawn by the graphics card and do not load the processor.	Gli sfondi animati sono disegnati dalla scheda grafica e non caricano il processore.
+Loading pictures…	Caricamento immagini…
+Local disk	Disco locale
+Local disk (C:)	Disco locale (C:)
+Local network discovery	Rilevamento rete locale
+Location	Posizione
+Lock	Blocca
+Lock screen	Blocca schermo
+Lock the screen	Blocca lo schermo
+Lock the screen after	Blocca lo schermo dopo
+Log	Registro
+Log blocked packets	Registra pacchetti bloccati
+Log out	Esci
+Logging of blocked packets is off (Overview → Protection).	La registrazione dei pacchetti bloccati è disattivata (Panoramica → Protezione).
+Logical processors	Processori logici
+Low	Bassa
+Low priority	Priorità bassa
+m	m
+Magnification	Ingrandimento
+Magnifier	Lente d'ingrandimento
+Magnifier: zoom in	Lente: ingrandisci
+Magnifier: zoom out	Lente: riduci
+Mail	Posta
+Make a copy	Crea una copia
+Make default	Imposta come predefinito
+Make FavorOS easier to see, hear and use	Rendi FavorOS più facile da vedere, ascoltare e usare
+Make primary	Imposta come principale
+Manual address	Indirizzo manuale
+Manual partitioning	Partizionamento manuale
+Maximise	Ingrandisci
+Maximize window	Ingrandisci finestra
+Maximum isolation: stealth mode and every blocked packet is logged.	Isolamento massimo: modalità invisibile e ogni pacchetto bloccato viene registrato.
+Maximum speed	Velocità massima
+MB	MB
+Mbit/s	Mbit/s
+mDNS, printers and file sharing in the home network.	mDNS, stampanti e condivisione file nella rete domestica.
+Media	Media
+Media Player	Lettore multimediale
+Medium	Medio
+Members	Membri
+Memory	Memoria
+Memory clock	Frequenza memoria
+Memory composition	Composizione memoria
+Memory pressure	Pressione memoria
+Menu key	Tasto Menu
+Message bus between programs	Bus di messaggi tra programmi
+MHz	MHz
+Middle click emulation	Emulazione clic centrale
+Minimize animation	Animazione riduzione a icona
+Mirror	Mirror
+Missing tag_name field in the GitHub Releases response	Campo tag_name mancante nella risposta di GitHub Releases
+Mode	Modalità
+Model	Modello
+Modified	Modificato
+Modified:	Modificato:
+More…	Altro…
+Mount	Monta
+Mounted at	Montato in
+Mouse	Mouse
+Mouse and touchpad	Mouse e touchpad
+Move	Sposta
+Move to Trash	Sposta nel Cestino
+Move to “%1”	Sposta in «%1»
+Move window to the next workspace	Sposta finestra allo spazio di lavoro successivo
+Move window to the previous workspace	Sposta finestra allo spazio di lavoro precedente
+Moving…	Spostamento…
+ms	ms
+Multitasking	Multitasking
+Music	Musica
+Music and video	Musica e video
+Muted	Muto
+My devices	I miei dispositivi
+Name	Nome
+Name + 001	Nome + 001
+Name + 1	Nome + 1
+Name + Date	Nome + Data
+Name cannot be empty	Il nome non può essere vuoto
+Named Pipe creation error: {0}	Errore creazione Named Pipe: {0}
+Named Pipe read error: {0}	Errore lettura Named Pipe: {0}
+Named Pipe write error: {0}	Errore scrittura Named Pipe: {0}
+native binfmt_pe.ko in the kernel	binfmt_pe.ko nativo nel kernel
+Natural scrolling	Scorrimento naturale
+Nearby devices	Dispositivi nelle vicinanze
+Needs {} disks	Richiede {} dischi
+Network	Rete
+Network connections	Connessioni di rete
+Network error while contacting GitHub: {0}	Errore di rete durante la connessione a GitHub: {0}
+Network name	Nome rete
+Network printer	Stampante di rete
+Network profile	Profilo di rete
+Network settings applied.	Impostazioni di rete applicate.
+Never	Mai
+new build	nuova build
+New devices appear here automatically.	I nuovi dispositivi appaiono qui automaticamente.
+New document	Nuovo documento
+New document.txt	Nuovo documento.txt
+New folder	Nuova cartella
+New folder with selection	Nuova cartella con selezione
+New partition	Nuova partizione
+New password	Nuova password
+New rule	Nuova regola
+New tab	Nuova scheda
+New VPN connection	Nuova connessione VPN
+New window	Nuova finestra
+Newer	Più recente
+Next	Avanti
+Next keyboard layout	Layout tastiera successivo
+Next workspace	Spazio di lavoro successivo
+nftables is not available here; rules are saved and applied in FavorOS.	nftables non è disponibile qui; le regole sono salvate e applicate in FavorOS.
+Night light	Luce notturna
+no	no
+no (console / X11)	no (console / X11)
+No adapter	Nessun adattatore
+No app to open this file	Nessuna app per aprire questo file
+No applications available	Nessuna applicazione disponibile
+No apps installed yet	Nessuna app installata
+No apps yet	Nessuna app
+No Bluetooth adapter	Nessun adattatore Bluetooth
+No Bluetooth adapter found	Nessun adattatore Bluetooth trovato
+no command	nessun comando
+No connection to GitHub. Check Wi-Fi or Ethernet.	Nessuna connessione a GitHub. Controlla Wi-Fi o Ethernet.
+no container \"{0}\"	nessun container «{0}»
+no container \"{0}\": favor-box create {0}	nessun container «{0}»: favor-box create {0}
+No emoji found	Nessuna emoji trovata
+no ExecStart=	nessun ExecStart=
+No file chosen (.conf)	Nessun file scelto (.conf)
+No file chosen (.ovpn)	Nessun file scelto (.ovpn)
+No free space found.	Nessuno spazio libero trovato.
+No matches	Nessuna corrispondenza
+No matching files found	Nessun file corrispondente trovato
+No microphone	Nessun microfono
+No new printers found	Nessuna nuova stampante trovata
+No notifications	Nessuna notifica
+No open windows	Nessuna finestra aperta
+No paired devices	Nessun dispositivo associato
+No partition selected for \"{}\".	Nessuna partizione selezionata per «{}».
+no password	nessuna password
+No pictures here	Nessuna immagine qui
+No printers are set up yet.	Nessuna stampante ancora configurata.
+No printers yet	Nessuna stampante
+No programs are listening for connections.	Nessun programma è in ascolto di connessioni.
+No response from the GitHub API.	Nessuna risposta dall'API GitHub.
+No RootFS image (*.sqsh) found in the GitHub release.	Nessuna immagine RootFS (*.sqsh) trovata nella release di GitHub.
+No RT_GROUP_ICON icon group found in the file.	Nessun gruppo di icone RT_GROUP_ICON trovato nel file.
+No rules yet.	Nessuna regola.
+No sound output found.	Nessuna uscita audio trovata.
+No startup apps. Apps added to startup in their settings, and programs in the Windows Startup folder, appear here.	Nessuna app all'avvio. Le app aggiunte all'avvio nelle loro impostazioni e i programmi nella cartella Esecuzione automatica di Windows appaiono qui.
+No suitable apps	Nessuna app adatta
+No VPN connections	Nessuna connessione VPN
+No Wi-Fi adapter	Nessun adattatore Wi-Fi
+No Wi-Fi adapter found	Nessun adattatore Wi-Fi trovato
+No Wi-Fi adapter found (/sys/class/net/*/wireless)	Nessun adattatore Wi-Fi trovato (/sys/class/net/*/wireless)
+No windows on this desktop	Nessuna finestra in questo spazio di lavoro
+no {} image in the catalog	nessuna immagine {} nel catalogo
+None	Nessuno
+none	nessuno
+Normal	Normale
+Not available	Non disponibile
+Not chosen	Non scelto
+Not connected	Non connesso
+Not defined	Non definito
+Not enough disk space.	Spazio su disco insufficiente.
+Not found	Non trovato
+not installed	non installato
+not installed (expected in {})	non installato (previsto in {})
+not loaded (run: modprobe ntsync)	non caricato (esegui: modprobe ntsync)
+not loaded (using user-space fallback)	non caricato (in uso fallback user-space)
+Not measured	Non misurato
+Not mounted	Non montato
+not registered	non registrato
+Not running	Non in esecuzione
+not set	non impostato
+Not synchronized	Non sincronizzato
+Note: \"{0}\" is run as \"{1}\".	Nota: «{0}» viene eseguito come «{1}».
+Nothing	Niente
+Nothing found	Nessun risultato
+Nothing here yet	Ancora niente qui
+Nothing was blocked recently.	Nulla è stato bloccato di recente.
+Notifications	Notifiche
+Notifications and calendar	Notifiche e calendario
+NT Registry read error: {0}	Errore lettura Registro NT: {0}
+NT Registry write error: {0}	Errore scrittura Registro NT: {0}
+NumLock on at startup	NumLock attivo all'avvio
+NVMe drive ({0})	Unità NVMe ({0})
+occupies	occupa
+off	disattivo
+Off	Disattivo
+Off: the pointer moves exactly with the mouse — better for games and precise work	Disattivo: il puntatore segue esattamente il mouse — meglio per giochi e lavori di precisione
+Office	Ufficio
+OK	OK
+Older	Più vecchio
+on	attivo
+On	Attivo
+On a schedule	Programmato
+On battery	A batteria
+On-screen keyboard	Tastiera su schermo
+One disk	Un disco
+Only in the notification list	Solo nell'elenco delle notifiche
+Only programs allowed by rules can connect out. For experts.	Solo i programmi consentiti dalle regole possono connettersi in uscita. Per esperti.
+Only the current workspace	Solo lo spazio di lavoro attuale
+Only urgent notifications show banners; the rest wait in the list	Solo le notifiche urgenti mostrano banner; le altre attendono nell'elenco
+Open	Apri
+Open a PDF document to read it	Apri un documento PDF per leggerlo
+Open a video or music file to start playing	Apri un file video o musicale per avviare la riproduzione
+Open Desktop in Files	Apri Scrivania in File
+Open document	Apri documento
+Open document…	Apri documento…
+Open file	Apri file
+Open file location	Apri percorso file
+Open files	File aperti
+Open file…	Apri file…
+Open Firewall	Apri Firewall
+Open in new tab	Apri in una nuova scheda
+Open in new window	Apri in una nuova finestra
+Open in Terminal	Apri nel Terminale
+Open in {}	Apri in {}
+Open media	Apri file multimediale
+Open ports	Porte aperte
+Open Settings	Apri Impostazioni
+Open Terminal here	Apri Terminale qui
+Open the App Store	Apri App Store
+Open Trash	Apri Cestino
+Open with	Apri con
+Open With	Apri con
+Open with…	Apri con…
+Open · signal {}%	Aperta · segnale {}%
+OpenVPN configuration	Configurazione OpenVPN
+OpenVPN file	File OpenVPN
+Orange	Arancione
+Orientation	Orientamento
+Other application…	Altra applicazione…
+Other computers can check that this one is online.	Gli altri computer possono verificare se questo è online.
+Other partitions left unchanged: {0}	Altre partizioni rimaste invariate: {0}
+Others	Altri
+Otherwise Alt+Tab shows windows from all workspaces	Altrimenti Alt+Tab mostra le finestre di tutti gli spazi di lavoro
+Outgoing	In uscita
+Output	Uscita
+Output and input devices, volume and system sounds	Dispositivi di uscita e ingresso, volume e suoni di sistema
+Output device	Dispositivo di uscita
+Overall utilization	Utilizzo complessivo
+Overview	Panoramica
+Overview and search	Panoramica e ricerca
+Owner	Proprietario
+Package not found in the repositories.	Pacchetto non trovato nei repository.
+Packets allowed	Pacchetti consentiti
+Packets blocked	Pacchetti bloccati
+Pages	Pagine
+Pair	Associa
+Parent process	Processo padre
+Particles	Particelle
+Partition {} ({}, {}): {}	Partizione {} ({}, {}): {}
+Password	Password
+Password changed.	Password cambiata.
+Password removed. Anyone can unlock this computer.	Password rimossa. Chiunque può sbloccare questo computer.
+Paste	Incolla
+Paste a public SSH key (ssh-ed25519 or ssh-rsa)	Incolla una chiave SSH pubblica (ssh-ed25519 o ssh-rsa)
+Path	Percorso
+Path copied	Percorso copiato
+Pattern	Modello
+Paused	In pausa
+PDF document	Documento PDF
+PDF documents	Documenti PDF
+PDF Viewer	Visualizzatore PDF
+PE parse error: {0}	Errore analisi PE: {0}
+per second	al secondo
+Performance	Prestazioni
+Permissions	Permessi
+Petals	Petali
+Photos	Foto
+Pictures	Immagini
+PID	PID
+PIN or passkey	PIN o passkey
+Pin to dock	Fissa sul dock
+Pinned and running apps. Click a running app to show or hide it.	App fissate e in esecuzione. Fai clic su un'app in esecuzione per mostrarla o nasconderla.
+Platform	Piattaforma
+Play a short chime on the active output	Riproduci un breve segnale acustico sull'uscita attiva
+Play sounds for notifications and system events	Riproduci suoni per notifiche ed eventi di sistema
+Plugged in	Alimentato
+Plugged in, not charging	Alimentato, non in carica
+Pointer	Puntatore
+Pointer acceleration	Accelerazione puntatore
+Pointer size	Dimensione puntatore
+Pointer speed	Velocità puntatore
+Pointer speed, scrolling and touchpad gestures	Velocità del puntatore, scorrimento e gesti del touchpad
+Port 22. Sign in with the system password or a key.	Porta 22. Accedi con la password di sistema o una chiave.
+Port 3389, for the Windows Remote Desktop client	Porta 3389, per il client Desktop remoto di Windows
+Port 5900	Porta 5900
+Port must be a number 1–65535, a range like 6000-6010 or a list.	La porta deve essere un numero 1–65535, un intervallo come 6000-6010 o un elenco.
+Port or range	Porta o intervallo
+Port {0} is reserved for the local RDP bridge — choose another port (for example, 5900).	La porta {0} è riservata al bridge RDP locale — scegli un'altra porta (ad esempio, 5900).
+port {}	porta {}
+Portals for Flatpak apps	Portali per le app Flatpak
+Portrait	Verticale
+Portrait (flipped)	Verticale (capovolto)
+Position	Posizione
+Power	Alimentazione
+Power menu	Menu di alimentazione
+Power mode	Modalità energetica
+Power saver	Risparmio energetico
+Power saving	Risparmio energetico
+Preparing AUR package builds (base-devel, git, yay)…	Preparazione compilazione pacchetti AUR (base-devel, git, yay)…
+Preparing disk {0}...	Preparazione disco {0}...
+Preparing pacman keys…	Preparazione chiavi pacman…
+Preparing the disks…	Preparazione dei dischi…
+Preparing…	Preparazione…
+Presentation	Presentazione
+Press Esc to cancel	Premi Esc per annullare
+Press keys…	Premi i tasti…
+Press left and right buttons together for a middle click	Premi insieme i pulsanti sinistro e destro per il clic centrale
+Press modifier keys one at a time: Ctrl, then C instead of Ctrl+C	Premi i tasti modificatori uno alla volta: Ctrl, poi C invece di Ctrl+C
+Press Super to see all windows, switch desktops and search for apps.	Premi Super per vedere tutte le finestre, cambiare spazio di lavoro e cercare app.
+Preview	Anteprima
+Preview mode: disks will not be changed.	Modalità anteprima: i dischi non verranno modificati.
+Preview open windows when hovering a dock icon	Mostra anteprima delle finestre aperte passando su un'icona del dock
+Previous workspace	Spazio di lavoro precedente
+Primary	Principale
+Primary button	Pulsante principale
+Primary display	Schermo principale
+Print	Stampa
+Print on both sides	Stampa fronte/retro
+Print test page	Stampa pagina di prova
+Printer	Stampante
+Printer address, e.g. 192.168.1.50	Indirizzo stampante, es. 192.168.1.50
+Printers	Stampanti
+Printers connected with USB and printers on your network that support IPP Everywhere or AirPrint are found automatically.	Le stampanti collegate tramite USB e quelle in rete che supportano IPP Everywhere o AirPrint vengono rilevate automaticamente.
+Printing…	Stampa in corso…
+Priority	Priorità
+Prism	Prisma
+Private memory	Memoria privata
+Processes	Processi
+Processor	Processore
+Profile: {}. Rules: {}.	Profilo: {}. Regole: {}.
+Program	Programma
+program not found in the menu	programma non trovato nel menu
+Programs	Programmi
+Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it.	Programmi su questo computer in attesa di connessioni di rete. Una porta è raggiungibile dall'esterno solo se una regola lo consente.
+Properties	Proprietà
+protected	protetto
+Protection	Protezione
+Protection is off	La protezione è disattivata
+Protection is on	La protezione è attiva
+Protects this computer from unwanted network connections	Protegge questo computer da connessioni di rete indesiderate
+Proxy	Proxy
+Public network	Rete pubblica
+PulseAudio compatibility	Compatibilità PulseAudio
+Purple	Viola
+Push the pointer into a screen corner to run an action	Spingi il puntatore in un angolo dello schermo per eseguire un'azione
+Put your device into pairing mode to make it visible here.	Metti il dispositivo in modalità di associazione per renderlo visibile qui.
+Quick Look	Anteprima rapida
+Quick settings	Impostazioni rapide
+RAID 0 · speed	RAID 0 · velocità
+RAID 1 · mirror	RAID 1 · mirror
+RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {0}).	RAID 10 richiede un numero pari di dischi, almeno 4 (4, 6, 8; selezionati: {0}).
+RAID 10 · speed and safety	RAID 10 · velocità e sicurezza
+RAID 5 needs at least 3 disks (selected: {0}).	RAID 5 richiede almeno 3 dischi (selezionati: {0}).
+RAID 5 · balance	RAID 5 · bilanciato
+RAID array	Array RAID
+Range	Intervallo
+RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	RDP configurato sulla porta {} (xrdp + il bridge favor-comp si avvieranno in FavorOS){1}
+RDP server (remote desktop)	Server RDP (desktop remoto)
+RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	Server RDP (xrdp) in esecuzione sulla porta {} (bridge favor-comp :{}){2}
+RDP server stopped{0}	Server RDP arrestato{0}
+RDP settings (port {}) saved (starting it live on the host needs root){1}	Impostazioni RDP (porta {}) salvate (l'avvio diretto sull'host richiede root){1}
+Read	Lettura
+Read aloud	Leggi ad alta voce
+reads up to {0}× faster	letture fino a {0}× più veloci
+reads up to {}× faster	letture fino a {}× più veloci
+Ready	Pronto
+Ready to install	Pronto per l'installazione
+real write	scrittura reale
+Receive	Ricezione
+Received	Ricevuti
+Recent	Recenti
+Recent documents	Documenti recenti
+Recently blocked connections.	Connessioni bloccate di recente.
+Recently played	Riprodotti di recente
+Recently used	Usati di recente
+recommended	consigliato
+Recommended applications	Applicazioni consigliate
+Recovery	Ripristino
+Red	Rosso
+Redo	Ripeti
+Redone	Ripetuto
+Reduced performance and power usage	Prestazioni e consumo energetico ridotti
+Refresh	Aggiorna
+Refresh rate	Frequenza di aggiornamento
+Reject	Rifiuta
+Release over the dock to pin, or on the desktop to add a shortcut	Rilascia sul dock per fissare, o sulla scrivania per aggiungere un collegamento
+Release {0} has no *.sqsh file for an OTA update.	La release {0} non contiene alcun file *.sqsh per l'aggiornamento OTA.
+Remote access	Accesso remoto
+Remote desktop (RDP)	Desktop remoto (RDP)
+Removable	Rimovibile
+Removable disk	Disco rimovibile
+Remove	Rimuovi
+Remove from folder	Rimuovi dalla cartella
+Remove installed Linux applications?	Rimuovere le applicazioni Linux installate?
+Remove the installation media and restart the computer.	Rimuovi il supporto di installazione e riavvia il computer.
+Removing…	Rimozione…
+Rename	Rinomina
+Rename bookmark	Rinomina segnalibro
+Rename folder	Rinomina cartella
+Repeat	Ripeti
+Repeat delay	Ritardo ripetizione
+Repeat speed	Velocità ripetizione
+Repeat the password	Ripeti la password
+Replace	Sostituisci
+Replace all	Sostituisci tutto
+Replace text	Sostituisci testo
+Replace with	Sostituisci con
+Replaced: {}	Sostituiti: {}
+Require encryption (MPPE 128-bit)	Richiedi crittografia (MPPE 128 bit)
+Reset all	Ripristina tutto
+Resolution	Risoluzione
+Resolution, refresh rate, scale, orientation and brightness	Risoluzione, frequenza di aggiornamento, scala, orientamento e luminosità
+Restart	Riavvia
+Restart now	Riavvia ora
+Restart to finish the update	Riavvia per completare l'aggiornamento
+restarted too often (start-limit-hit)	riavviato troppo spesso (start-limit-hit)
+Restore	Ripristina
+Restore or minimize window	Ripristina o riduci a icona la finestra
+Results for “{}”	Risultati per «{}»
+Return to the previous version	Torna alla versione precedente
+Revert	Annulla modifiche
+Review	Riepilogo
+RFB/DES password	password RFB/DES
+Right	A destra
+Right Alt	Alt destro
+Right Ctrl	Ctrl destro
+Right Win	Win destro
+Right {}%	Destra {}%
+Roll back	Ripristina
+Rollback to the previous FavorOS version is scheduled. Restart the system to perform it.	Il ripristino alla versione precedente di FavorOS è programmato. Riavvia il sistema per eseguirlo.
+Rules	Regole
+Rules applied.	Regole applicate.
+Rules are active in the kernel. Profile: {}	Le regole sono attive nel kernel. Profilo: {}
+Rules are checked from top to bottom; anything not allowed is blocked.	Le regole vengono controllate dall'alto verso il basso; tutto ciò che non è consentito viene bloccato.
+Rules are saved but not active yet. Press Apply.	Le regole sono salvate ma non ancora attive. Premi Applica.
+Rules saved. They will be applied when FavorOS starts (no permission to change them now).	Regole salvate. Verranno applicate all'avvio di FavorOS (permessi insufficienti per modificarle ora).
+Run	Esegui
+Run new task	Esegui nuova attività
+Run with FavorOS (Windows)	Esegui con FavorOS (Windows)
+Running	In esecuzione
+s	s
+Safe to remove hardware	Rimozione sicura dell'hardware
+Safely eject	Espelli in sicurezza
+Same as HTTP	Come HTTP
+Save	Salva
+Save as	Salva con nome
+Save as…	Salva con nome…
+Save name	Salva nome
+Saved	Salvato
+Saved networks	Reti salvate
+Scale	Scala
+Scheduled rollback cancelled.	Ripristino programmato annullato.
+Scientific	Scientifica
+Screen	Schermo
+Screen blank	Spegnimento schermo
+Screen brightness	Luminosità schermo
+Screen reader	Lettore di schermo
+Screen recording	Registrazione schermo
+Screen sharing (VNC)	Condivisione schermo (VNC)
+Screenshot	Schermata
+Screenshot of an area	Schermata di un'area
+Screenshot of the screen	Schermata intera
+Scrollback history	Cronologia scorrimento
+Scrolling speed	Velocità scorrimento
+Search	Cerca
+Search again	Cerca di nuovo
+Search by name or PID	Cerca per nome o PID
+Search emoji	Cerca emoji
+Search in current folder and subfolders…	Cerca nella cartella corrente e nelle sottocartelle…
+Search languages	Cerca lingue
+Search languages and layouts	Cerca lingue e layout
+Search programs	Cerca programmi
+Search settings	Cerca impostazioni
+Searching for nearby devices…	Ricerca dispositivi nelle vicinanze…
+Secondary click	Clic secondario
+Secure tunnels to your office or a private network: WireGuard, OpenVPN and PPTP.	Tunnel sicuri verso l'ufficio o una rete privata: WireGuard, OpenVPN e PPTP.
+Secured · signal {}%	Protetta · segnale {}%
+Seeing	Vista
+Select a disk.	Seleziona un disco.
+Select a nearby device below to pair it.	Seleziona un dispositivo nelle vicinanze qui sotto per associarlo.
+Select all	Seleziona tutto
+Select at least 2 disks for RAID 0.	Seleziona almeno 2 dischi per RAID 0.
+Select at least 2 disks for RAID 1.	Seleziona almeno 2 dischi per RAID 1.
+Select folder	Seleziona cartella
+Select one disk.	Seleziona un disco.
+Select or create a boot partition (EFI, 512 MB).	Seleziona o crea una partizione di avvio (EFI, 512 MB).
+Select or create a partition for drive C:.	Seleziona o crea una partizione per l'unità C:.
+Selected items will be permanently deleted and cannot be restored.	Gli elementi selezionati verranno eliminati definitivamente e non potranno essere ripristinati.
+selected {}	selezionati {}
+Selection	Selezione
+Send	Invio
+Sent	Inviati
+Sent to the printer	Inviato alla stampante
+Server	Server
+Servers	Server
+Servers from your router or provider	Server dal router o dal provider
+Services	Servizi
+session user not found, running as root	utente di sessione non trovato, esecuzione come root
+Set	Imposta
+set (SHA-256)	impostata (SHA-256)
+Set a password	Imposta una password
+Set manually	Impostato manualmente
+Set the time zone automatically	Imposta il fuso orario automaticamente
+Set time automatically	Imposta l'ora automaticamente
+Setting up account {} (password={}, auto-login={})...	Configurazione account {} (password={}, accesso automatico={})...
+Settings	Impostazioni
+Several desktops	Più spazi di lavoro
+SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.	Checksum SHA-256 non corrispondente! Previsto {}, ottenuto {}. Download rifiutato.
+SHA-256 verified ✓	SHA-256 verificato ✓
+Shared	Condivisa
+Shared GPU memory	Memoria GPU condivisa
+Show at start	Mostra all'avvio
+Show battery percentage	Mostra percentuale batteria
+Show desktop	Mostra scrivania
+Show details	Mostra dettagli
+Show hidden files	Mostra file nascosti
+Show in Files	Mostra in File
+Show in Store	Mostra nello Store
+Show pointer	Mostra puntatore
+Show seconds	Mostra secondi
+Show the date	Mostra la data
+Show the top bar and dock on this screen	Mostra barra superiore e dock su questo schermo
+Show Trash on Desktop	Mostra Cestino sulla Scrivania
+Show window previews	Mostra anteprime finestre
+Showing first 200 KB	Visualizzati i primi 200 KB
+Shown on the Log page.	Mostrati nella pagina Registro.
+Shut down	Spegni
+Sign in automatically	Accedi automaticamente
+Sign-in and lock	Accesso e blocco
+Signal	Segnale
+Silently drop unwanted packets instead of refusing them.	Scarta silenziosamente i pacchetti indesiderati invece di rifiutarli.
+Single click	Clic singolo
+Single disk	Disco singolo
+Size	Dimensione
+Size, GB	Dimensione, GB
+Skip	Salta
+Skip the lock screen when the computer starts	Salta la schermata di blocco all'avvio del computer
+Sleep	Sospendi
+Slow motion of the live wallpaper on the desktop	Movimento lento dello sfondo animato sulla scrivania
+Small	Piccolo
+Smart	Intelligente
+Smooth (display rate)	Fluido (frequenza schermo)
+Smooth cursor animation	Animazione fluida del cursore
+Smooth transitions in windows and menus	Transizioni fluide in finestre e menu
+Snap to the left / right half	Aggancia a metà sinistra / destra
+Snap windows	Aggancia finestre
+software fallback (FS without -O casefold)	fallback software (FS senza -O casefold)
+Some target names conflict with existing files.	Alcuni nomi di destinazione sono in conflitto con file esistenti.
+Sort alphabetically	Ordina alfabeticamente
+Sort by	Ordina per
+Sound	Audio
+Sound test	Test audio
+Source	Origine
+Source address	Indirizzo di origine
+Source code	Codice sorgente
+Source file	File sorgente
+Source must be any, an IP address or a network like 192.168.1.0/24.	L'origine deve essere any, un indirizzo IP o una rete come 192.168.1.0/24.
+Speaks the focused window, notifications and menu items	Legge ad alta voce la finestra attiva, le notifiche e le voci di menu
+Special characters	Caratteri speciali
+Speech synthesis is not installed in this system image	La sintesi vocale non è installata in questa immagine di sistema
+Speed	Velocità
+Speed and mirror	Velocità e mirror
+Speed and protection	Velocità e protezione
+Spreadsheet	Foglio di calcolo
+SquashFS verified ✓	SquashFS verificato ✓
+SSD	SSD
+SSD drive ({0})	Unità SSD ({0})
+SSH (terminal)	SSH (terminale)
+SSH configured on port {} (the dropbear daemon will start in FavorOS){1}	SSH configurato sulla porta {} (il demone dropbear si avvierà in FavorOS){1}
+SSH remote access	Accesso remoto SSH
+SSH server (Dropbear) running on port {}{1}	Server SSH (Dropbear) in esecuzione sulla porta {}{1}
+SSH server (remote terminal)	Server SSH (terminale remoto)
+SSH server stopped{0}	Server SSH arrestato{0}
+SSH settings (port {}) saved (starting it live on the host needs root){1}	Impostazioni SSH (porta {}) salvate (l'avvio diretto sull'host richiede root){1}
+Standard performance and power usage	Prestazioni e consumo energetico standard
+Start	Avvia
+Start at	Inizia da
+Start it: favor-svc daemon &	Avvialo: favor-svc daemon &
+start process did not finish in time	il processo di avvio non è terminato in tempo
+start process exited: {}	processo di avvio terminato: {}
+Started	Avviato
+Started the separate “FavorOS Firewall” app	Avviata l'app separata «FavorOS Firewall»
+Starting service {0}…	Avvio del servizio {0}…
+Startup apps	App all'avvio
+Startup impact	Impatto sull'avvio
+State	Stato
+Status	Stato
+Stealth mode	Modalità invisibile
+Sticky keys	Tasti permanenti
+Stop recording	Interrompi registrazione
+Stopped	Arrestato
+Stored	Archiviato
+Strict	Restrittivo
+Stronger text and borders in the shell and FavorOS apps	Testo e bordi più marcati nella shell e nelle app di FavorOS
+Style	Stile
+Suspended	Sospeso
+Swap	Swap
+Swap Alt and Win	Scambia Alt e Win
+Swap file	File di swap
+Swipe up for overview and apps, left or right to switch workspaces	Scorri verso l'alto per panoramica e app, a sinistra o destra per cambiare spazio di lavoro
+Switch keyboard layout	Cambia layout tastiera
+Switch layouts with	Cambia layout con
+Switch window	Cambia finestra
+Switch windows	Cambia finestre
+Switching between apps (Alt+Tab)	Passaggio tra le app (Alt+Tab)
+Symbols	Simboli
+SYN flood protection	Protezione da SYN flood
+Synchronize	Sincronizza
+Synchronize now	Sincronizza ora
+Synchronized	Sincronizzato
+system	sistema
+System default	Predefinito di sistema
+System details	Dettagli di sistema
+System folder	Cartella di sistema
+System library {0} is missing: add it to the C:\\Windows\\System32 base layer or a compat-db.toml rule	Libreria di sistema {0} mancante: aggiungila al livello base C:\\Windows\\System32 o a una regola di compat-db.toml
+System processes	Processi di sistema
+System sounds	Suoni di sistema
+System sounds volume	Volume suoni di sistema
+Tags	Tag
+Tap to click	Tocca per fare clic
+Tap with one finger to left-click, two fingers to right-click	Tocca con un dito per il clic sinistro, con due dita per il clic destro
+Task Manager	Gestione attività
+Task manager	Gestione attività
+TB	TB
+Technology	Tecnologia
+Temperature	Temperatura
+Terminal	Terminale
+Test	Prova
+Test PE generated ({2}): {} ({} bytes)	PE di test generato ({2}): {} ({} byte)
+Text	Testo
+Text 20 % larger	Testo più grande del 20 %
+Text document	Documento di testo
+Text Editor	Editor di testo
+Text files	File di testo
+Text to add	Testo da aggiungere
+The app exited with code {}.	L'app è terminata con codice {}.
+The app needs the .NET / Wine Mono runtime in the FavorOS image	L'app richiede il runtime .NET / Wine Mono nell'immagine di FavorOS
+The boot partition is too small (100 MB or more is needed).	La partizione di avvio è troppo piccola (servono almeno 100 MB).
+The boot partition needs 512 MB of free space.	La partizione di avvio richiede 512 MB di spazio libero.
+The built-in Win32 engine was not found (expected in {}/bin/wine or in PATH).\nIn Stage 2 the engine (Wine + DXVK + VKD3D) will be packaged into the FavorOS image.	Il motore Win32 integrato non è stato trovato (previsto in {}/bin/wine o in PATH).\nNella Fase 2 il motore (Wine + DXVK + VKD3D) verrà integrato nell'immagine di FavorOS.
+The catalogue is empty	Il catalogo è vuoto
+The Compose key types characters like «, », —, €, ©, é: press it, then two keys (for example Compose < < = «).	Il tasto Compose digita caratteri come «, », —, €, ©, é: premilo e poi premi due tasti (ad esempio Compose < < = «).
+The current password is wrong.	La password attuale è errata.
+the daemon exited right after starting	il demone è terminato subito dopo l'avvio
+The disk uses the old MBR format. To install FavorOS, wipe the disk (a GPT table will be created).	Il disco usa il vecchio formato MBR. Per installare FavorOS, cancella il disco (verrà creata una tabella GPT).
+The disk will be wiped completely ({} partitions will be deleted)	Il disco verrà cancellato completamente ({} partizioni saranno eliminate)
+The document has unsaved changes. Discard them?	Il documento ha modifiche non salvate. Scartarle?
+The downloaded file is not a valid SquashFS image.	Il file scaricato non è un'immagine SquashFS valida.
+The favor-fwcore app was not found (/usr/bin/favor-fwcore)	L'app favor-fwcore non è stata trovata (/usr/bin/favor-fwcore)
+The FavorOS service manager is not responding ({}: {1}).	Il gestore servizi di FavorOS non risponde ({}: {1}).
+The first layout is used by default. Switch between them with the shortcut below or from the top bar.	Il primo layout è usato come predefinito. Cambialo con la scorciatoia qui sotto o dalla barra superiore.
+The gateway must be in the same network as the address.	Il gateway deve trovarsi nella stessa rete dell'indirizzo.
+The key must be on a single line	La chiave deve stare su una sola riga
+The language changes immediately in the shell and the apps.	La lingua cambia immediatamente nella shell e nelle app.
+The new partition \"{}\" did not appear in the system.	La nuova partizione «{}» non è apparsa nel sistema.
+The package conflicts with programs already installed.	Il pacchetto è in conflitto con programmi già installati.
+The password must be at least 4 characters long.	La password deve contenere almeno 4 caratteri.
+The password must have at least 4 characters.	La password deve avere almeno 4 caratteri.
+The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password.	La password protegge la schermata di blocco e l'accesso remoto (SSH). Lasciala vuota per accedere senza password.
+The password protects the lock screen, the console and remote sign-in (SSH).	La password protegge la schermata di blocco, la console e l'accesso remoto (SSH).
+The passwords do not match.	Le password non corrispondono.
+The picture of this layout is not available.	L'immagine di questo layout non è disponibile.
+The prepared update was cancelled and removed from disk.	L'aggiornamento preparato è stato annullato e rimosso dal disco.
+The previous settings return in {} s.	Le impostazioni precedenti verranno ripristinate tra {} s.
+The previous version will start after restart	La versione precedente si avvierà dopo il riavvio
+The printing service is not running in this system image.	Il servizio di stampa non è in esecuzione in questa immagine di sistema.
+The quick brown fox jumps over the lazy dog	Ma la volpe, col suo balzo, ha raggiunto il quieto Fido
+The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	I dischi selezionati hanno dimensioni diverse ({} e {}): l'array RAID è dimensionato sul disco più piccolo ({}).
+The speed of RAID 0 and the reliability of RAID 1.	La velocità di RAID 0 e l'affidabilità di RAID 1.
+The Start menu is empty ({}).	Il menu Start è vuoto ({}).
+The system keeps running	Il sistema continua a funzionare
+The tools for this VPN type are not installed in this system image.	Gli strumenti per questo tipo di VPN non sono installati in questa immagine di sistema.
+The VNC port must be in the range 1024..65535 (usually 5900).	La porta VNC deve essere nell'intervallo 1024..65535 (di solito 5900).
+The whole disk is erased and used for FavorOS.	L'intero disco viene cancellato e usato per FavorOS.
+The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	L'intero disco viene cancellato. Hai più dischi? Scegli «Array RAID» per combinarli.
+The whole disk is used for FavorOS	L'intero disco è usato per FavorOS
+The whole system updates at once and can roll back if something goes wrong.	L'intero sistema si aggiorna in una volta e può tornare indietro se qualcosa va storto.
+The {} container already exists	Il container {} esiste già
+The {} container is ready. Its programs will appear in the FavorOS menu.	Il container {} è pronto. I suoi programmi appariranno nel menu di FavorOS.
+Theme	Tema
+Theme, accent colour and wallpaper	Tema, colore principale e sfondo
+There are unsaved changes.	Ci sono modifiche non salvate.
+These are installed applications. Please remove them via the Store.	Queste sono applicazioni installate. Rimuovile tramite lo Store.
+They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	Funzionano nella sessione FavorOS (favor-comp). Avvia normalmente FavorOS e riapri questa pagina.
+This cannot be undone.	Questa azione non può essere annullata.
+This folder is empty	Questa cartella è vuota
+This is how text looks with your settings.	Ecco come appare il testo con le tue impostazioni.
+This is the installation USB drive — you cannot install onto it.	Questa è l'unità USB di installazione — non puoi installarci sopra.
+This item will be permanently deleted and cannot be restored.	Questo elemento verrà eliminato definitivamente e non potrà essere ripristinato.
+This month	Questo mese
+This name cannot be used	Questo nome non può essere usato
+this package has no windowed program: start it from the Terminal	questo pacchetto non ha un programma con finestra: avvialo dal Terminale
+This release only has an ISO image. For a seamless OTA update, attach favoros-rootfs.sqsh (script os-builder/publish-release.sh).	Questa release contiene solo un'immagine ISO. Per un aggiornamento OTA diretto, allega favoros-rootfs.sqsh (script os-builder/publish-release.sh).
+This week	Questa settimana
+Thousands of Linux apps from Flathub: browsers, office, games, graphics.	Migliaia di app Linux da Flathub: browser, ufficio, giochi, grafica.
+Threads	Thread
+Three or more disks; survives one failed disk	Tre o più dischi; resiste al guasto di un disco
+Throughput	Throughput
+Tick two or more disks — they become one drive C:. Everything on them will be erased.	Seleziona due o più dischi: diventeranno un'unica unità C:. Tutto ciò che contengono verrà cancellato.
+Time	Ora
+Time left	Tempo rimanente
+Time zone	Fuso orario
+to	a
+Today	Oggi
+Too many attempts. Try again in {} s.	Troppi tentativi. Riprova tra {} s.
+Top bar	Barra superiore
+Top left	In alto a sinistra
+Top right	In alto a destra
+Touchpad	Touchpad
+Touchpad gestures	Gesti del touchpad
+Transfer rate	Velocità di trasferimento
+Trash	Cestino
+Trash is empty	Il cestino è vuoto
+Try again	Riprova
+Try FavorOS without installing	Prova FavorOS senza installare
+Try it	Prova
+Try it: click or double-click here, scroll over it	Prova: fai clic o doppio clic qui, scorri sopra
+Turn off only for servers without encryption.	Disattiva solo per i server senza crittografia.
+Turn off screen	Spegni schermo
+Turn off to allow keys only	Disattiva per consentire solo le chiavi
+Turn on and off at set times	Attiva e disattiva a orari prestabiliti
+Turn the screen off after inactivity	Spegni lo schermo dopo inattività
+Two-finger click	Clic con due dita
+Type	Tipo
+Type the name of a program, a command or a Windows program (.exe).	Digita il nome di un programma, un comando o un programma Windows (.exe).
+Type to search apps and files	Digita per cercare app e file
+Type with the mouse or a touch screen; also opens from the keyboard icon in the panel	Digita con il mouse o un touchscreen; si apre anche dall'icona della tastiera nel pannello
+Type:	Tipo:
+Typing	Digitazione
+Underline	Sottolineatura
+Undo	Annulla
+Undone	Annullato
+Unexpected character '{}' at position {}	Carattere imprevisto '{}' alla posizione {}
+Unexpected end of JSON	Fine imprevista del JSON
+Ungroup folder	Separa cartella
+Universal access	Accesso universale
+Unknown date	Data sconosciuta
+unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	distribuzione sconosciuta «{0}» (disponibili: ubuntu, debian, fedora, arch)
+Unknown program	Programma sconosciuto
+unknown source	sorgente sconosciuta
+unpacking failed	decompressione non riuscita
+Unpin from dock	Rimuovi dal dock
+Unsupported SSH key type: {}	Tipo di chiave SSH non supportato: {}
+Untagged	Senza tag
+Unterminated \\uXXXX escape	Sequenza escape \\uXXXX non terminata
+Unterminated escape sequence	Sequenza escape non terminata
+Unterminated JSON string	Stringa JSON non terminata
+Until full	Alla carica completa
+Untitled	Senza titolo
+Up time	Tempo di attività
+Up to 4 layouts can be active at once.	Possono essere attivi fino a 4 layout contemporaneamente.
+up to {0}× faster	fino a {0}× più veloce
+up to {}× faster	fino a {}× più veloce
+Update	Aggiorna
+Update all	Aggiorna tutto
+Updates	Aggiornamenti
+Updates work on the installed system	Gli aggiornamenti funzionano sul sistema installato
+Updating the package list…	Aggiornamento elenco pacchetti…
+Usage: service <service> start|stop|restart|reload|status | service --status-all	Uso: service <servizio> start|stop|restart|reload|status | service --status-all
+USB and network printers, print queue	Stampanti USB e di rete, coda di stampa
+USB drive ({0})	Unità USB ({0})
+Use a fixed IP address instead of getting one automatically (DHCP)	Usa un indirizzo IP fisso invece di ottenerne uno automaticamente (DHCP)
+Use a proxy server	Usa un server proxy
+use as boot partition (no formatting)	usa come partizione di avvio (senza formattare)
+Use as default	Usa come predefinito
+Use groups	Usa gruppi
+Useful for Mac keyboards	Utile per tastiere Mac
+User	Utente
+user \"{0}\" not found	utente «{0}» non trovato
+user \"{0}\" not found in /etc/passwd	utente «{0}» non trovato in /etc/passwd
+user \"{0}\" not found in container {1}	utente «{0}» non trovato nel container {1}
+User name	Nome utente
+Users	Utenti
+Utilities	Utilità
+Utilization	Utilizzo
+Version	Versione
+Version {}	Versione {}
+Version, hardware and what FavorOS is built on	Versione, hardware e tecnologie di FavorOS
+Video	Video
+Video memory	Memoria video
+Videos	Video
+VirtIO virtual disk ({0})	Disco virtuale VirtIO ({0})
+Visibility	Visibilità
+visible	visibile
+VNC server (RFB 3.8) active on port {} ({1}{2}){3}	Server VNC (RFB 3.8) attivo sulla porta {} ({1}{2}){3}
+VNC server (screen sharing)	Server VNC (condivisione schermo)
+VNC server disabled{0}	Server VNC disattivato{0}
+Volume	Volume
+VPN	VPN
+Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD	Errore di inizializzazione Vulkan (DXVK/VKD3D): controlla il driver GPU (/dev/dri) e l'ICD Vulkan
+W	W
+Wallpaper	Sfondo
+Warmer colours in the evening are easier on the eyes and help you fall asleep	I colori più caldi alla sera affaticano meno gli occhi e aiutano a dormire
+Web browser	Browser web
+Welcome to FavorOS	Benvenuto in FavorOS
+Welcome, {}!	Benvenuto, {}!
+What do you want to do?	Cosa vuoi fare?
+Where to install	Dove installare
+Which app opens links, music, videos, photos and documents	Quale app apre collegamenti, musica, video, foto e documenti
+Wi-Fi	Wi-Fi
+Wi-Fi and VPN	Wi-Fi e VPN
+Wi-Fi connection	Connessione Wi-Fi
+Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right.	Wi-Fi, Bluetooth, audio, luminosità e stile scuro — in alto a destra.
+Will be deleted	Verrà eliminato
+Window	Finestra
+Window to the left half	Finestra a metà sinistra
+Window to the right half	Finestra a metà destra
+Windows	Windows
+Windows and workspaces overview	Panoramica finestre e spazi di lavoro
+Windows programs	Programmi Windows
+Windows: {}	Finestre: {}
+Wired	Via cavo
+Wired connection	Connessione via cavo
+WireGuard configuration	Configurazione WireGuard
+WireGuard file	File WireGuard
+Working folder	Cartella di lavoro
+Working set	Working set
+Workspace 1	Spazio di lavoro 1
+Workspace 2	Spazio di lavoro 2
+Workspace 3	Spazio di lavoro 3
+Workspace 4	Spazio di lavoro 4
+wpa_supplicant error: {}	errore wpa_supplicant: {}
+Wrap	A capo automatico
+Write	Scrittura
+Wrong password. Try again.	Password errata. Riprova.
+Yellow	Giallo
+Yes	Sì
+yes	sì
+Yesterday	Ieri
+You can change them in Settings → Keyboard.	Puoi cambiarle in Impostazioni → Tastiera.
+You can find it in the app menu.	Puoi trovarlo nel menu delle app.
+Your account, password and sign-in	Il tuo account, la password e l'accesso
+Your computer is protected	Il computer è protetto
+Your desktop	La tua scrivania
+Your name	Il tuo nome
+Zombie	Zombie
+{0} (Flathub, bwrap sandbox={1})	{0} (Flathub, sandbox bwrap={1})
+{0} B	{0} B
+{0}: a built-in FavorOS service, always enabled.\n	{0}: servizio integrato di FavorOS, sempre attivo.\n
+{0}: a built-in FavorOS service, managed by the system.	{0}: servizio integrato di FavorOS, gestito dal sistema.
+{0}: a built-in FavorOS service, started by the system.	{0}: servizio integrato di FavorOS, avviato dal sistema.
+{0}: this unit type is not supported in FavorOS, skipping.	{0}: questo tipo di unità non è supportato in FavorOS, ignorato.
+{0}: unknown package type (need .deb, .rpm or .pkg.tar.zst)	{0}: tipo di pacchetto sconosciuto (richiesto .deb, .rpm o .pkg.tar.zst)
+{1} Details: {}	{1} Dettagli: {}
+{1} error: {}	{1} errore: {}
+{1} Release page: {}	{1} Pagina della release: {}
+{1} {} failed: {2} {3}	{1} {} non riuscito: {2} {3}
+{:.0} GB, {:.0} GB free	{:.0} GB, {:.0} GB liberi
+{:.0} KB	{:.0} KB
+{:.0} MB	{:.0} MB
+{:.1} GB	{:.1} GB
+{:.1} MB	{:.1} MB
+{:.2} TB	{:.2} TB
+{} exited: {1}	{} terminato: {1}
+{} free	{} liberi
+{} h	{} h
+{} h {} min	{} h {} min
+{} in queue	{} in coda
+{} items	{} elementi
+{} left	{} rimanenti
+{} min	{} min
+{} pages	{} pagine
+{} remaining	{} rimanenti
+{} until full	{} alla carica completa
+{}% · charging	{}% · in carica
+{}: timed out	{}: tempo scaduto
+“%1” did not close. End it forcibly? Unsaved data will be lost.	«%1» non si è chiuso. Terminarlo forzatamente? I dati non salvati andranno persi.
+“{}” is installed	«{}» è installato
+↑↓ choose · Enter paste · Esc close	↑↓ scegli · Enter incolla · Esc chiudi
+↗ Link	↗ Collegamento
+Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.	I programmi chiusi si riaprono più velocemente, ma la memoria utilizzata non diminuisce. Se disattivato, la cache viene svuotata pochi secondi dopo la chiusura di un programma.
+Keep file cache in memory	Mantieni la cache dei file in memoria
+Cannot set the clock	Impossibile impostare l'orologio
+dark from	scuro dalle
+FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses.	FavorOS è software libero con licenza GNU GPL versione 3 o successiva. Le licenze di tutti i suoi componenti si trovano in /usr/share/licenses.
+Licences	Licenze
+Light by day, dark after sunset	Chiaro di giorno, scuro dopo il tramonto
+light from	chiaro dalle
+No connection to the time servers	Nessuna connessione ai server dell'ora
+Off: the date and time are set below	Disattivato: data e ora si impostano di seguito
+Synchronized at	Sincronizzato alle
+This date does not exist	Questa data non esiste
+Waiting for the network	In attesa della rete

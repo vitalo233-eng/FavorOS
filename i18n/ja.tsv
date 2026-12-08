@@ -1,0 +1,1587 @@
+# English source	translation
+       Restart the computer: favor-init will apply it atomically with a .prev backup.	       コンピューターを再起動してください。favor-init が .prev バックアップを作成してアトミックに適用します。
+  [OK] Case-insensitive NT Registry: {0}	  [OK] 大文字・小文字を区別しない NT レジストリ: {0}
+  [OK] FavorOS {1} update prepared ({}).	  [OK] FavorOS {1} のアップデートを準備しました ({})。
+  [{}] Drive C:\\         : {} (casefold={})	  [{}] ドライブ C:\\     : {} (casefold={})
+  [{}] Flatpak store     : {}	  [{}] Flatpak ストア    : {}
+  [{}] Kernel /dev/ntsync: {}	  [{}] カーネル /dev/ntsync: {}
+  [{}] KVM virtualization: {}	  [{}] KVM 仮想化        : {}
+  [{}] Module /dev/favor_nt: {}	  [{}] モジュール /dev/favor_nt: {}
+  [{}] Module binfmt_pe  : {}	  [{}] モジュール binfmt_pe: {}
+  [{}] Wayland session   : {}	  [{}] Wayland セッション: {}
+  [{}] Win32 engine      : {}	  [{}] Win32 エンジン    : {}
+  Architecture   : {}	  アーキテクチャ : {}
+  Command        : {}	  コマンド       : {}
+  Current version: {0}	  現在のバージョン: {0}
+  Database rules : {}	  データベースルール: {}
+  Downloading    : {0}	  ダウンロード中 : {0}
+  Drive C:\\   : {}	  ドライブ C:\\ : {}
+  Drive Z:\\   : {}	  ドライブ Z:\\ : {}
+  Environment    :	  環境           :
+  Graphics       : {}	  グラフィックス : {}
+  Hint           : run `favor update --apply` or open \"Settings -> OS Update\".	  ヒント         : `favor update --apply` を実行するか、「設定 -> OS アップデート」を開いてください。
+  Icon saved: {} ({} bytes)	  アイコンを保存しました: {} ({} バイト)
+  Icons in .rsrc : {}	  .rsrc 内のアイコン: {}
+  Imports ({})    : {}	  インポート ({}) : {}
+  Installer      : {}	  インストーラー : {}
+  Latest release : {0} ({1})	  最新リリース   : {0} ({1})
+  Linux path     : {}	  Linux パス     : {}
+  Manifest DPI   : {}	  マニフェスト DPI: {}
+  Manifest UAC   : {}	  マニフェスト UAC: {}
+  OS root     : {}	  OS ルート   : {}
+  OTA image      : not attached (expected favoros-rootfs.sqsh in the release).	  OTA イメージ   : 添付されていません (リリースに favoros-rootfs.sqsh が必要です)。
+  OTA image      : {0}	  OTA イメージ   : {0}
+  Page           : https://github.com/{0}/releases	  ページ         : https://github.com/{0}/releases
+  Repository     : https://github.com/{0}	  リポジトリ     : https://github.com/{0}
+  Runtimes       : {}	  ランタイム     : {}
+  Sections ({})   : {}	  セクション ({}) : {}
+  Shader cache: {}	  シェーダーキャッシュ: {}
+  Status         : FavorOS {0} is up to date.	  状態           : FavorOS {0} は最新です。
+  Status         : the repository has no published releases yet.	  状態           : リポジトリにはまだ公開されたリリースがありません。
+  Status         : update available {0} -> {1}!	  状態           : アップデートが利用可能です {0} -> {1}!
+  Subsystem      : {}	  サブシステム   : {}
+  Target type    : {}	  ターゲット種別 : {}
+  Type           : {}	  種類           : {}
+  Wayland driver : {}	  Wayland ドライバー: {}
+  Win32 engine   : {}	  Win32 エンジン : {}
+  Windows path   : {}	  Windows パス   : {}
+  Windows version: {}	  Windows バージョン: {}
+ • firewall: {0}	 • ファイアウォール: {0}
+ • port {}/TCP opened in the firewall	 • ファイアウォールでポート {}/TCP を開放しました
+ • RDP firewall rule disabled	 • RDP のファイアウォールルールを無効にしました
+ • SSH firewall rule disabled	 • SSH のファイアウォールルールを無効にしました
+ • VNC firewall rule disabled	 • VNC のファイアウォールルールを無効にしました
+% Utilization	使用率 (%)
+(built-in FavorOS service)	(組み込み FavorOS サービス)
+(outside C:\\)	(C:\\ 外部)
++ Copy	+ コピー
++ Drive C:	+ ドライブ C:
++ EFI	+ EFI
+, view only	、表示専用
+.deb package (Debian / Ubuntu)	.deb パッケージ (Debian / Ubuntu)
+.rpm package (Fedora / Red Hat)	.rpm パッケージ (Fedora / Red Hat)
+/s	/秒
+1 hour	1時間
+1 min	1分
+10 min	10分
+15 min	15分
+2 hours	2時間
+2 min	2分
+20 min	20分
+24-hour clock	24時間表示
+3 and 4	3本指と4本指
+30 days	30日
+30 min	30分
+45 min	45分
+5 min	5分
+60 seconds	60秒
+7 days	7日
+<not installed>	<未インストール>
+=== PE analysis: {} ===	=== PE 解析: {} ===
+[Preview] Checking {} selected disks and clearing old metadata...	[プレビュー] 選択された {} 台のディスクを確認し、古いメタデータを消去しています...
+[Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[プレビュー] FavorOS 0.5 とプロファイル C:\\Users\\{} を展開しています (パスワード: {}、自動ログイン: {})
+[Preview] mdadm {}	[プレビュー] mdadm {}
+[Preview] Mirroring the UEFI bootloader to {} ESP partition(s)...	[プレビュー] UEFI ブートローダーを {} 個の ESP パーティションにミラーリングしています...
+[Preview] mkfs.ext4 -L FavorOS_C -O casefold {}	[プレビュー] mkfs.ext4 -L FavorOS_C -O casefold {}
+[Preview] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}	[プレビュー] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}
+\n=== FavorOS auto profile (no manual setup) ===	\n=== FavorOS 自動プロファイル (手動設定不要) ===
+\nPress Enter to close the window…	\nEnter キーを押してウィンドウを閉じます…
+A fast system that runs Windows and Linux programs side by side. A short tour — one minute.	Windows と Linux のプログラムを並べて快適に動かせる高速なシステムです。約1分の簡単なツアーをご覧ください。
+A program is still running in this terminal. Closing will terminate it.	このターミナルではプログラムが実行中です。閉じると終了されます。
+About	このシステムについて
+About you	ユーザー情報
+Above normal	通常以上
+Accent colour	アクセントカラー
+Access to display, keyboard and mouse	画面、キーボード、マウスへのアクセス
+Accessibility	アクセシビリティ
+active	有効
+active (kernel NT Registry + Named Pipes)	有効 (カーネル NT レジストリ + Named Pipes)
+Active time	アクティブ時間
+active via binfmt_misc	binfmt_misc 経由で有効
+Adapter	アダプター
+Add	追加
+Add a layout	レイアウトを追加
+Add a printer	プリンターを追加
+Add by address	アドレスで追加
+Add layout…	レイアウトを追加…
+Add printer	プリンターを追加
+Add printer…	プリンターを追加…
+Add rule	ルールを追加
+Add text	テキストを追加
+Add to desktop	デスクトップに追加
+Add to favorites	お気に入りに追加
+Add VPN	VPN を追加
+Added to the menu: {}	メニューに追加しました：{}
+Address	アドレス
+Address of this computer: {}	このコンピューターのアドレス：{}
+administrator	管理者
+Administrator	管理者
+After name	名前の後ろ
+Airplane mode	機内モード
+Alert sounds	警告音
+Algorithm	アルゴリズム
+Align to grid	グリッドに揃える
+All	すべて
+all	すべて
+All apps	すべてのアプリ
+All apps are up to date	すべてのアプリは最新です
+All data on the selected disks or partitions marked for erasing will be lost.	選択したディスクや消去対象に指定されたパーティションのデータはすべて失われます。
+All incoming connections are allowed.	すべての着信接続が許可されています。
+All incoming connections are allowed. Turn protection on to block them.	すべての着信接続が許可されています。ブロックするには保護をオンにしてください。
+Allow	許可
+Allow password sign-in	パスワードでのサインインを許可
+Allowed	許可
+Always	常に
+An item with this name already exists	同じ名前の項目がすでに存在します
+Animate wallpaper	壁紙をアニメーション表示
+Animation frame rate	アニメーションフレームレート
+Animations	アニメーション
+Answer ping	ping に応答する
+any or 192.168.1.0/24	any または 192.168.1.0/24
+Any time	すべての日時
+App notifications	アプリの通知
+App Store	アプリストア
+Appearance	外観
+Applications	アプリケーション
+Apply	適用
+Apply to all	すべてに適用
+Applying…	適用中…
+Apps	アプリ
+Apps appear here after they send their first notification.	アプリが最初の通知を送信すると、ここに表示されます。
+Apps from Flathub run in a sandbox and are updated separately from FavorOS.	Flathub のアプリはサンドボックス内で動作し、FavorOS とは別にアップデートされます。
+Arch Linux package	Arch Linux パッケージ
+Archive	アーカイブ
+Archives	アーカイブ
+Array type	アレイの種類
+Assembling array {} ({}) on {}...	アレイ {} ({}) を {} 上で構成しています...
+Audio	オーディオ
+Audio and video server	音声・映像サーバー
+Audio device manager	オーディオデバイスマネージャー
+Aurora	オーロラ
+Auto	自動
+Auto-hide	自動的に隠す
+Automatic DNS	自動 DNS
+Automatic firewall sync is off	ファイアウォールの自動同期はオフです
+Automatic suspend (on battery)	自動サスペンド (バッテリー駆動時)
+Automatic suspend (plugged in)	自動サスペンド (電源接続時)
+Available	利用可能
+available (/dev/dri)	利用可能 (/dev/dri)
+available (/dev/kvm)	利用可能 (/dev/kvm)
+Available networks	利用可能なネットワーク
+Average frame time	平均フレーム時間
+B	B
+Back	戻る
+Background opacity	背景の不透明度
+Background processes	バックグラウンドプロセス
+Backup of the previous version (favor-rootfs.sqsh.prev) not found.	以前のバージョンのバックアップ (favor-rootfs.sqsh.prev) が見つかりません。
+Balance	バランス
+Balanced	バランス
+Banners on screen	画面上のバナー
+Banners, «Do not disturb» and notifications from apps	バナー、「応答不可」、アプリからの通知
+Base name	ベース名
+Base speed	基本速度
+Basic	標準
+Batch rename	一括で名前を変更
+Batch rename…	一括で名前を変更…
+Battery	バッテリー
+Battery health	バッテリーの状態
+Battery, power mode and automatic suspend	バッテリー、電源モード、自動サスペンド
+Beam	縦線
+Before name	名前の前
+Below normal	通常以下
+Bitrate	ビットレート
+Black and white	白黒
+Blinking cursor	カーソルの点滅
+Block	ブロック
+Block outgoing by default	デフォルトで発信をブロック
+Bloom	ブルーム
+Blue	青
+Bluetooth	Bluetooth
+Bluetooth pairing	Bluetooth ペアリング
+Blur behind panels	パネルの背景をぼかす
+Boot (EFI)	ブート (EFI)
+Bottom	下
+Bottom left	左下
+Bottom right	右下
+Bottom-right corner	右下の角
+Brightness	明るさ
+Brightness is controlled by the monitor.	明るさはモニター側で調整されます。
+Buffers	バッファー
+By date	日付順
+By tags	タグ順
+By type	種類順
+Bypass for	プロキシを使用しないアドレス
+cache	キャッシュ
+Cached	キャッシュ済み
+Calculating…	計算中…
+Calculator	電卓
+Cancel	キャンセル
+Cancel jobs	ジョブをキャンセル
+Cancel the update	アップデートをキャンセル
+Cannot add the printer	プリンターを追加できません
+Cannot divide by zero	0 で割ることはできません
+Cannot end a system process or the FavorOS shell itself.	システムプロセスや FavorOS シェル自体は終了できません。
+Cannot open the picture	画像を開けません
+Cannot play this file	このファイルを再生できません
+cannot reach images.linuxcontainers.org: check your internet connection	images.linuxcontainers.org に接続できません。インターネット接続を確認してください
+Cannot start the player	プレーヤーを起動できません
+Capacity	容量
+Caps Lock key	Caps Lock キー
+Case sensitive	大文字と小文字を区別
+Center	中央
+Change password	パスワードを変更
+Change picture	画像を変更
+Change wallpaper	壁紙を変更
+Change…	変更…
+Characters: {}	文字数：{}
+Charge	充電量
+Charge cycles	充放電回数
+Charging	充電中
+Check for updates	アップデートを確認
+Check now	今すぐ確認
+Check that the printer is switched on, or enter its address below.	プリンターの電源が入っているか確認するか、下の欄にアドレスを入力してください。
+Check the address: it should look like 192.168.1.50/24.	アドレスを確認してください。192.168.1.50/24 のような形式で入力する必要があります。
+Check the clock against internet time servers	インターネット時刻サーバーと時計を照合します
+Checking for updates…	アップデートを確認中…
+Checking…	確認中…
+Choose a balance between performance and battery life	パフォーマンスとバッテリー駆動時間のバランスを選択します
+Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	ドライブ C: 用のパーティションとブート (EFI) パーティションを選択してください。空き領域に新しく作成することもできます。
+Choose a picture for the lock screen and the sign-in screen	ロック画面およびサインイン画面の画像を選択します
+Choose the language of the system. You can change it later in Settings.	システムの言語を選択してください。あとから「設定」で変更できます。
+Choose…	選択…
+City, country or UTC offset	都市、国、または UTC オフセット
+Clear	クリア
+Clear all	すべてクリア
+Clearing old RAID metadata and preparing disks...	古い RAID メタデータを消去し、ディスクを準備しています...
+Click a display to configure its settings.	ディスプレイをクリックして設定を変更します。
+Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	ショートカットをクリックして新しいキーを押します。Esc でキャンセル、Backspace で無効にします。
+Click the clock at the top of the screen.	画面上部の時計をクリックします。
+Click to insert · Esc close	クリックで挿入 · Esc で閉じる
+Click to sign in	クリックしてサインイン
+Click to unlock	クリックしてロック解除
+Clipboard	クリップボード
+Clipboard and emoji	クリップボードと絵文字
+Clipboard history	クリップボード履歴
+Close	閉じる
+Close all windows	すべてのウィンドウを閉じる
+Close tab	タブを閉じる
+Close terminal?	ターミナルを閉じますか？
+Close the window	ウィンドウを閉じる
+Close window	ウィンドウを閉じる
+Colour	カラー
+Colour warmth	色温度
+Combines the disks into one fast drive C:.	複数のディスクを1つの高速なドライブ C: にまとめます。
+Command line	コマンドライン
+Compatibility for X11 programs	X11 プログラム互換機能
+Completed	完了
+Compose key	Compose キー
+Compositor and desktop shell	コンポジターおよびデスクトップシェル
+Compositor frames	コンポジターフレーム
+Compress	圧縮
+Compressed memory (zram)	圧縮メモリ (zram)
+Compressing…	圧縮中…
+Compression ratio	圧縮率
+Computer name	コンピューター名
+Confirm	確認
+Confirm that this code matches the one shown on {}:	このコードが {} に表示されているものと一致することを確認してください：
+Connect	接続
+Connect a printer with USB or add one from your network.	USB でプリンターを接続するか、ネットワーク上のプリンターを追加してください。
+Connect to this computer over the network	ネットワーク経由でこのコンピューターに接続
+Connected	接続済み
+Connected to Wi-Fi “{0}”	Wi-Fi「{0}」に接続しました
+Connected to Wi-Fi “{0}” ({1}: {2})	Wi-Fi「{0}」に接続しました ({1}：{2})
+Connected with USB	USB で接続済み
+Connected · battery {}%	接続済み · バッテリー {}%
+Connected · {}	接続済み · {}
+Connecting…	接続中…
+Container {0} removed	コンテナー {0} を削除しました
+Content moves in the direction of your fingers	指の動きと同じ方向に画面がスクロールします
+Contents	内容
+Control centre	コントロールセンター
+Controlled via ACPI platform profile	ACPI プラットフォームプロファイルで制御
+Controlled via CPU energy performance preference (EPP)	CPU の省電力パフォーマンス設定 (EPP) で制御
+Controlled via power-profiles-daemon	power-profiles-daemon で制御
+Copies	部数
+Copy	コピー
+Copy path	パスをコピー
+Copy text or a picture — it will show up here so you can paste it again later.	テキストや画像をコピーするとここに表示され、あとから何度でも貼り付けられます。
+Copying the FavorOS system image (SquashFS) to the target volume...	FavorOS システムイメージ (SquashFS) を対象ボリュームにコピーしています...
+Copying the system image…	システムイメージをコピー中…
+Copying the system…	システムをコピー中…
+Copying…	コピー中…
+Cores	コア数
+Corrupted base64 data in the SSH key	SSH キーの base64 データが破損しています
+Could not apply the rules: {}	ルールを適用できませんでした：{}
+Could not authenticate to “{0}” (check the Wi-Fi password)	「{0}」への認証に失敗しました (Wi-Fi パスワードを確認してください)
+Could not check for updates	アップデートを確認できませんでした
+Could not connect to api.github.com. Check your internet access.	api.github.com に接続できませんでした。インターネット接続を確認してください。
+Could not create folder {}: {1}	フォルダー {} を作成できませんでした：{1}
+Could not create {}: {1}	{} を作成できませんでした：{1}
+could not download the components: check your internet connection	コンポーネントをダウンロードできませんでした。インターネット接続を確認してください
+Could not download the files. Check your internet connection and try again.	ファイルをダウンロードできませんでした。インターネット接続を確認して、もう一度お試しください。
+Could not download the Flathub catalogue. Check the internet connection.	Flathub カタログをダウンロードできませんでした。インターネット接続を確認してください。
+Could not end PID {1}: {}	PID {1} を終了できませんでした：{}
+Could not initialize C:\\: {0}	C:\\ を初期化できませんでした：{0}
+Could not install “{}”	「{}」をインストールできませんでした
+Could not open {} for SHA-256: {1}	SHA-256 計算用に {} を開けませんでした：{1}
+Could not parse number '{0}'	数値 '{0}' を解析できませんでした
+Could not prepare the update file: {0}	アップデートファイルを準備できませんでした：{0}
+Could not save the password: {}	パスワードを保存できませんでした：{}
+Could not save {}: {1}	{} を保存できませんでした：{1}
+could not set up yay	yay をセットアップできませんでした
+Could not start curl to check GitHub Releases: {0}	GitHub Releases 確認用の curl を起動できませんでした：{0}
+Could not start dropbear: {0}	dropbear を起動できませんでした：{0}
+Could not start nmcli: {0}	nmcli を起動できませんでした：{0}
+Could not start the curl download: {0}	curl によるダウンロードを開始できませんでした：{0}
+Could not start wpa_supplicant: {0}	wpa_supplicant を起動できませんでした：{0}
+Could not start xrdp: {0}	xrdp を起動できませんでした：{0}
+Could not start {}: {1}	{} を起動できませんでした：{1}
+Could not write the rollback flag: {0}	ロールバックフラグを書き込めませんでした：{0}
+Could not write {0}: {1}	{0} に書き込めませんでした：{1}
+Could not write {}: {1}	{} に書き込めませんでした：{1}
+CPU	CPU
+CPU time	CPU 時間
+Create	作成
+Create folder	フォルダーを作成
+Create: {} — {}	作成：{} — {}
+Created	作成日時
+Creating copy…	コピーを作成中…
+Creating drive C:…	ドライブ C: を作成中…
+Creating GPT partition table on {} ({})...	{} ({}) に GPT パーティションテーブルを作成しています...
+Creating partition: {} ({})	パーティションを作成しています：{} ({})
+Current password	現在のパスワード
+Cursor shape	カーソルの形状
+Cut	切り取り
+d	日
+Dark	ダーク
+Dark style	ダークスタイル
+Data is stored on every disk. Losing one is not a problem.	すべてのディスクにデータが保存されます。1台故障しても問題ありません。
+Data will be lost	データは失われます
+Date	日付
+Date and time	日付と時刻
+Date modified	更新日時
+Date, time and language	日付、時刻、言語
+Default	デフォルト
+Default apps	デフォルトアプリ
+Degraded — a disk failed	縮退 — ディスクに障害が発生しました
+Delete	削除
+Delete everything in the trash forever?	ゴミ箱内のすべての項目を完全に削除しますか？
+Delete forever	完全に削除
+Delete partition {} ({}, {})	パーティション {} ({}、{}) を削除
+Delete permanently	完全に削除
+Delete permanently?	完全に削除しますか？
+Delete the selected items forever?	選択した項目を完全に削除しますか？
+Deleted	削除日時
+Deleting partitions {} on {1}	パーティション {} を {1} から削除しています
+Description	説明
+Design capacity	設計容量
+Desktop	デスクトップ
+Desktop and dock	デスクトップとドック
+Desktop portal: file dialogs, screenshots, settings for apps	デスクトップポータル：ファイルダイアログ、スクリーンショット、アプリ向け設定
+Desktop settings	デスクトップの設定
+Desktop, dock, top bar and workspaces	デスクトップ、ドック、トップバー、ワークスペース
+Details	詳細
+Developer tools	開発ツール
+Device	デバイス
+Device detection	デバイス検出
+Device {} can now be safely removed.	デバイス {} を安全に取り外せるようになりました。
+Devices did not appear: {}	デバイスが検出されませんでした：{}
+Dimensions	サイズ
+Disable while typing	入力中は無効にする
+Disabled	無効
+Discard	破棄
+Disconnect	切断
+Disconnected	未接続
+Disconnecting…	切断中…
+Disk	ディスク
+Disk read / written	ディスク読み取り / 書き込み
+Disk too small: at least 2 GB is required on each disk.	ディスク容量が不足しています。各ディスクに最低 2 GB 必要です。
+Disk {}	ディスク {}
+Disks	ディスク
+Disks and USB drives	ディスクと USB ドライブ
+Disks work together, no protection from a disk failure	複数ディスクを連携して高速化 (障害保護なし)
+Display	ディスプレイ
+Display arrangement	ディスプレイの配置
+Display charge percentage next to the battery icon in the top bar	トップバーのバッテリーアイコンの横に充電残量 (%) を表示します
+Display settings are not available	ディスプレイ設定は利用できません
+DNS	DNS
+DNS servers must be IP addresses, e.g. 1.1.1.1.	DNS サーバーには IP アドレスを指定してください (例：1.1.1.1)。
+Do not disturb	応答不可
+Dock	ドック
+Document	ドキュメント
+Documents	ドキュメント
+Done	完了
+Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	完了しました！(プレビューモード：ホストの実ディスクは変更されていません。Live FavorOS では：{})
+Done.	完了しました。
+Double click!	ダブルクリック！
+Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	.exe ファイルをダブルクリックすると実行できます。ゲームやプログラムは Windows と同様にドライブ C: に保存されます。
+Download and install	ダウンロードしてインストール
+Download error {}: {}	ダウンロードエラー {}：{}
+Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	ダウンロードしたファイル {} は有効な SquashFS イメージではありません (破損しているか HTML 応答です)。
+Downloading FavorOS {}…	FavorOS {} をダウンロード中…
+Downloading the Flathub catalogue…	Flathub カタログをダウンロード中…
+Downloading {} components…	{} コンポーネントをダウンロード中…
+Downloads	ダウンロード
+Drag a window to a screen edge to fill half of it, to the top — to maximise.	ウィンドウを画面の端にドラッグすると半画面表示、上端にドラッグすると最大化されます。
+Drive C:	ドライブ C:
+Drive C: needs at least 4 GB.	ドライブ C: には最低 4 GB 必要です。
+drive C: {}	ドライブ C: {}
+Driver	ドライバー
+Drives	ドライブ
+Drop here to bookmark	ここにドロップしてブックマークに追加
+Drop on another app to make a folder	別のアプリの上にドロップしてフォルダーを作成
+dropbear exited with an error (code {}). Check /run/favor-ssh.log	dropbear がエラーで終了しました (コード {})。/run/favor-ssh.log を確認してください
+Dunes	砂丘
+Duplicate	複製
+Duration	再生時間
+DVD/ISO drive	DVD/ISO ドライブ
+e.g. Office	例：オフィス
+Each desktop keeps its own windows. Super+1…4 switches between them.	各デスクトップで独自のウィンドウを保持できます。Super+1…4 で切り替えられます。
+Earlier this year	今年
+Eco (30 fps)	省電力 (30 fps)
+Edit	編集
+Effects	エフェクト
+Emoji	絵文字
+Empty	空
+empty command	空のコマンド
+Empty document	空のドキュメント
+Empty trash	ゴミ箱を空にする
+Empty Trash	ゴミ箱を空にする
+en {}	ja {}
+Enable intermediate 125%, 150% and 175% scale steps	125%、150%、175% の中間スケール段階を有効にします
+Enabled	有効
+ENABLED (Linux kernel)	有効 (Linux カーネル)
+End	終了
+End process tree	プロセスツリーの終了
+End task	タスクの終了
+End “%1” and all its child processes? Unsaved data will be lost.	「%1」とすべての子プロセスを終了しますか？未保存のデータは失われます。
+Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	ポインターの周囲を拡大します · Super+Alt+8 で切り替え、Super+Alt+= と Super+Alt+− でズーム
+Enter a name for the rule.	ルール名を入力してください。
+Enter Password	パスワードを入力
+Enter the network name (SSID)	ネットワーク名 (SSID) を入力してください
+Enter the PIN or passkey for {}:	{} の PIN またはパスキーを入力してください：
+Enter this code on {}:	このコードを {} で入力してください：
+Enter your name.	名前を入力してください。
+EnvironmentFile {} not found	EnvironmentFile {} が見つかりません
+Erase disk	ディスクを消去
+Error creating {}: {1}	{} の作成エラー：{1}
+Error downloading the OTA image.	OTA イメージのダウンロード中にエラーが発生しました。
+Error reading volumes: {0}	ボリュームの読み取りエラー：{0}
+Error reading {} for SHA-256: {1}	SHA-256 計算用の {} の読み取りエラー：{1}
+Error saving the key: {0}	キーの保存エラー：{0}
+Error saving the keys: {0}	キーの保存エラー：{0}
+Error saving the pending image: {0}	保留イメージの保存エラー：{0}
+Error starting curl: {0}	curl の起動エラー：{0}
+Error starting engine {}: {1}	エンジン {} の起動エラー：{1}
+Error writing {}: {1}	{} の書き込みエラー：{1}
+Ethernet	Ethernet
+Every disk holds a full copy; survives a failed disk	各ディスクに完全なコピーを保存 (1台の故障に耐える)
+Existing file	既存のファイル
+exit code {}	終了コード {}
+Expected ',' or ']' at position {}	位置 {} に ',' または ']' が必要です
+Expected ',' or '}}' at position {}	位置 {} に ',' または '}}' が必要です
+Expected ':' after key \"{0}\"	キー「{0}」の後に ':' が必要です
+Expected a JSON literal at position {}	位置 {} に JSON リテラルが必要です
+Expected a JSON string at position {}	位置 {} に JSON 文字列が必要です
+Explore	見つける
+Extra Ctrl	追加の Ctrl
+Extract here	ここに展開
+Extracting…	展開中…
+Failed to run rfkill	rfkill の実行に失敗しました
+Failed to start {0}: {1}	{0} の起動に失敗しました：{1}
+Fast finger movements move the pointer further	指を速く動かすとポインターが大きく移動します
+Faster than one disk and survives the failure of any one of them.	単一ディスクより高速で、いずれか1台が故障しても動作を継続できます。
+favor-box as-user -- program [arguments]	favor-box as-user -- プログラム [引数]
+favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <package>	favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <パッケージ>
+favor-box install <file.deb|.rpm|.pkg.tar.zst>	favor-box install <ファイル.deb|.rpm|.pkg.tar.zst>
+favor-box launch <box> <package>	favor-box launch <ボックス> <パッケージ>
+favor-box: unknown command \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>	favor-box: 不明なコマンド「{0}」\n  list | create <box> | enter <box> | run <box> -- cmd | install <ファイル> | sync | rm <box>
+favor-svc — FavorOS service manager\n\n  favor-svc daemon\n  favor-svc <systemctl command> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]	favor-svc — FavorOS サービスマネージャー\n\n  favor-svc daemon\n  favor-svc <systemctl コマンド> [サービス…]\n  service <サービス> start|stop|restart|status\n  journalctl -u <サービス> [-f] [-n N]
+Favorites	お気に入り
+FavorOS (mirror {})	FavorOS (ミラー {})
+FavorOS apps ({}):	FavorOS アプリ ({})：
+FavorOS connects to these networks automatically. The last one you chose is preferred.	FavorOS はこれらのネットワークに自動接続します。最後に選択したネットワークが優先されます。
+FavorOS diagnostics:	FavorOS 診断：
+FavorOS drives found:	検出された FavorOS ドライブ：
+FavorOS installation	FavorOS のインストール
+FavorOS installation complete! Volume: {} ({}) • casefold={}	FavorOS のインストールが完了しました！ボリューム：{} ({}) • casefold={}
+FavorOS is built with Smithay and Slint (slint.dev).	FavorOS は Smithay と Slint (slint.dev) で構築されています。
+FavorOS is installed	FavorOS がインストールされました
+FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.	FavorOS は USB ドライブから起動中です。アプリはメモリ上に保持されるため、容量の大きいアプリは収まりません。ストアをフル活用するには FavorOS をインストールしてください。
+FavorOS is up to date	FavorOS は最新です
+FavorOS Media	FavorOS メディア
+FavorOS sysroot initialized:	FavorOS sysroot を初期化しました：
+FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.	FavorOS アップデート {} ({:.1} MB、{2}) をインストールする準備ができました。適用するにはコンピューターを再起動してください。
+FavorOS updates as a whole: the system image is replaced on restart, your files stay.	FavorOS はシステム全体を一括でアップデートします。再起動時にシステムイメージが置き換わりますが、ファイルはそのまま残ります。
+FavorOS Windows Runner	FavorOS Windows ランナー
+FavorOS {} is available	FavorOS {} が利用可能です
+File	ファイル
+File already exists	ファイルがすでに存在します
+File operations	ファイル操作
+Files	ファイル
+Files found	見つかったファイル
+Filesystem	ファイルシステム
+Find	検索
+Find in document	ドキュメント内を検索
+Find in history…	履歴を検索…
+Finding out where you are…	現在地を確認中…
+Fingers for gestures	ジェスチャーに使う指の本数
+Finishing the setup…	セットアップを完了中…
+Firewall	ファイアウォール
+Firewall turned off.	ファイアウォールをオフにしました。
+Flatpak is not installed in this system.	このシステムには Flatpak がインストールされていません。
+Folder	フォルダー
+Folder not found	フォルダーが見つかりません
+Folders	フォルダー
+Folders first	フォルダーを先頭に表示
+Folds	フォールド
+Font	フォント
+Font size	フォントサイズ
+For apps started after the change	変更後に起動したアプリに適用されます
+For example, Alex	例：太郎
+For example, Game server	例：ゲームサーバー
+For left-handed use, choose the right button	左利きの方は右ボタンを選択してください
+Forget	削除
+Format	形式
+format as boot partition	ブートパーティションとしてフォーマット
+format as drive C:	ドライブ C: としてフォーマット
+Formatting boot partition {0}	ブートパーティション {0} をフォーマットしています
+Formatting the UEFI system partition (FAT32) on {0}...	{0} 上の UEFI システムパーティション (FAT32) をフォーマットしています...
+Formatting {0} as ext4 (casefold for C:\\)...	{0} を ext4 (C:\\ 用 casefold) でフォーマットしています...
+Four or more disks; fast and survives a failed disk	4台以上のディスク構成。高速で1台の故障に耐える
+fps	fps
+Fractional scaling	小数点スケーリング
+Free	空き
+Free space	空き領域
+Free space: {}	空き領域：{}
+Frequency driver	周波数ドライバー
+From	開始
+From the location of your network	ネットワークの位置情報から取得
+from {}	{} から
+Frosted glass under the top bar, dock and menus	トップバー、ドック、メニューの背景をすりガラス風にする
+Full charge capacity	満充電容量
+Fully charged	充電完了
+Games	ゲーム
+Gateway	ゲートウェイ
+gateway	ゲートウェイ
+GB	GB
+General	一般
+Genie	ジニー
+GHz	GHz
+GitHub API rate limit reached. Try again in a few minutes.	GitHub API のレート制限に達しました。数分後にもう一度お試しください。
+GitHub API returned HTTP {0}. Check your internet connection.	GitHub API が HTTP {0} を返しました。インターネット接続を確認してください。
+GitHub API returned HTTP {0}. Repository: {1}	GitHub API が HTTP {0} を返しました。リポジトリ：{1}
+GitHub connection error: {0}	GitHub 接続エラー：{0}
+Go to desktop 1…4	デスクトップ 1…4 に移動
+Good afternoon, {}	こんにちは、{} さん
+Good evening, {}	こんばんは、{} さん
+Good morning and the date in the top-left corner	左上に挨拶と日付を表示します
+Good morning, {}	おはようございます、{} さん
+Good night, {}	おやすみなさい、{} さん
+GPU	GPU
+GPU clock	GPU クロック
+Graphics	グラフィックス
+Graphics and photo	グラフィックス・写真
+Gray	グレー
+Green	緑
+Greeting	挨拶
+Group	グループ
+h	時間
+Handles	ハンドル
+Hard disk ({0})	ハードディスク ({0})
+Hardware address	ハードウェアアドレス
+HDD	HDD
+Headphones, mice, keyboards and other devices	ヘッドホン、マウス、キーボード、その他のデバイス
+Healthy	正常
+hidden (Linux root isolated)	非表示 (Linux ルート隔離済み)
+High	高
+High contrast	ハイコントラスト
+High performance and power usage	高パフォーマンス・高消費電力
+High priority	高い優先度
+Hills	丘陵
+Hold a key here…	ここでキーを押し続けてください…
+Home	ホーム
+Home network	ホームネットワーク
+Horizon	地平線
+Hot corner, window switching and workspaces	ホットコーナー、ウィンドウ切り替え、ワークスペース
+Hot corners	ホットコーナー
+How long to hold a key before it repeats	キーを押し続けてからリピートが始まるまでの時間
+Huge	特大
+ICMP has no ports; leave the port empty.	ICMP にはポートがありません。ポート欄は空のままにしてください。
+Icon size	アイコンサイズ
+Icons grow under the pointer	ポインターを合わせるとアイコンを拡大
+Icons on the desktop	デスクトップ上のアイコン
+If any disk fails, the data will be lost. Keep backups.	いずれか1台でもディスクが故障するとデータが失われます。必ずバックアップを取ってください。
+If something broke after the last update.	前回のアップデート後に不具合が発生した場合に使用します。
+If the server asks for it	サーバーから要求された場合
+Ignore accidental touches while typing on the keyboard	キーボード入力中の誤タッチを無視します
+Image	画像
+Image Viewer	画像ビューアー
+Images	画像
+Import a WireGuard or OpenVPN file, or enter PPTP server details.	WireGuard または OpenVPN のファイルをインポートするか、PPTP サーバー情報を入力してください。
+In use	使用中
+Include extension	拡張子を含める
+Incoming	着信
+Incoming connections are closed by default. Change profiles and rules in the Firewall app.	着信接続はデフォルトで遮断されています。プロファイルやルールはファイアウォールアプリで変更できます。
+Incoming connections are closed; ping and discovery in the local network work.	着信接続は遮断されますが、ローカルネットワーク内での ping とデバイス検出は機能します。
+Incomplete expression	式が不完全です
+Incomplete SSH key format (expected: <type> <base64> [comment])	SSH キーの形式が不完全です (期待される形式：<type> <base64> [comment])
+Initialization error: {0}	初期化エラー：{0}
+Initializing unified drive C:\\ (casefold, user {})...	統合ドライブ C:\\ を初期化しています (casefold、ユーザー {})...
+Input	入力
+Input device	入力デバイス
+Input level	入力レベル
+Input sources	入力ソース
+Input volume	入力音量
+Install	インストール
+Install a program	プログラムをインストール
+Install now	今すぐインストール
+Install on a single disk.	単一のディスクにインストールします。
+Installation failed	インストールに失敗しました
+Installation failed (code {0}).	インストールに失敗しました (コード {0})。
+Installation failed.	インストールに失敗しました。
+installed	インストール済み
+Installed	インストール済み
+Installed version: {}	インストール済みバージョン：{}
+Installing FavorOS…	FavorOS をインストール中…
+Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	{2} に UEFI ブートローダー (BOOTX64.EFI + カーネル) をインストールしています (ミラー {}/{})...
+Installing…	インストール中…
+Interface language	インターフェース言語
+Interface language, clock and time zone	インターフェース言語、時計、タイムゾーン
+internal error	内部エラー
+Internet	インターネット
+Invalid \\uXXXX	無効な \\uXXXX
+Invalid characters in name	名前に使用できない文字が含まれています
+Invalid disk configuration.	ディスク構成が無効です。
+Invalid GitHub API response: {0}	無効な GitHub API 応答です：{0}
+Invalid hex number \\u{0}	無効な16進数 \\u{0}
+Invalid JSON number	無効な JSON 数値です
+invalid package name	無効なパッケージ名です
+Invalid UTF-8 string in JSON	JSON 内に無効な UTF-8 文字列があります
+Invert selection	選択を反転
+Invisible on the network: no ping replies, protection against scans and SYN floods.	ネットワーク上で非表示：ping に応答せず、スキャンや SYN フラッドから保護します。
+IP address: {}	IP アドレス：{}
+IPv4 address	IPv4 アドレス
+IPv6 address	IPv6 アドレス
+Items in Trash can be restored or permanently removed.	ゴミ箱内の項目は復元するか、完全に削除できます。
+Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}	{0}.service のジョブに失敗しました：{1}\n確認：systemctl status {0} または journalctl -u {0}
+KB	KB
+Keep	維持
+Keep both	両方残す
+Keep partitions	パーティションを維持
+Keep these display settings?	このディスプレイ設定を維持しますか？
+Kernel	カーネル
+Keyboard	キーボード
+Keyboard shortcuts	キーボードショートカット
+Landscape	横向き
+Landscape (flipped)	横向き (反転)
+Language	言語
+Large	大
+Large text	大きい文字
+Last week	先週
+Late frames	遅延フレーム
+Later	あとで
+Launch preparation error: {0}	起動準備エラー：{0}
+Layout switching	レイアウト切り替え
+Layouts and keyboard shortcuts	レイアウトとキーボードショートカット
+Leave the new password empty to remove it.	パスワードを削除するには、新しいパスワードを空のままにしてください。
+Left	左
+Left {}%	左 {}%
+License	ライセンス
+Light	ライト
+Light style	ライトスタイル
+Light waves	光の波
+Limit the rate of new connections.	新規接続のレートを制限します。
+lines	行
+Lines: {}	行数：{}
+Link	リンク
+Link speed	リンク速度
+Listening ports	待ち受けポート
+Live	ライブ
+Live microphone level	リアルタイムのマイク入力レベル
+Live pictures	ライブ壁紙
+Live wallpapers are drawn by the graphics card and do not load the processor.	ライブ壁紙はグラフィックカードで描画されるため、CPU に負荷をかけません。
+Loading pictures…	画像を読み込み中…
+Local disk	ローカルディスク
+Local disk (C:)	ローカルディスク (C:)
+Local network discovery	ローカルネットワーク検出
+Location	場所
+Lock	ロック
+Lock screen	画面をロック
+Lock the screen	画面をロック
+Lock the screen after	画面をロックするまでの時間
+Log	ログ
+Log blocked packets	ブロックしたパケットを記録
+Log out	ログアウト
+Logging of blocked packets is off (Overview → Protection).	ブロックしたパケットの記録はオフです (概要 → 保護)。
+Logical processors	論理プロセッサ
+Low	低
+Low priority	低い優先度
+m	分
+Magnification	拡大
+Magnifier	拡大鏡
+Magnifier: zoom in	拡大鏡：拡大
+Magnifier: zoom out	拡大鏡：縮小
+Mail	メール
+Make a copy	コピーを作成
+Make default	デフォルトに設定
+Make FavorOS easier to see, hear and use	FavorOS を見やすく、聞きやすく、使いやすく設定します
+Make primary	プライマリに設定
+Manual address	手動アドレス
+Manual partitioning	手動パーティション設定
+Maximise	最大化
+Maximize window	ウィンドウを最大化
+Maximum isolation: stealth mode and every blocked packet is logged.	最大限の隔離：ステルスモードを有効にし、ブロックしたすべてのパケットを記録します。
+Maximum speed	最大速度
+MB	MB
+Mbit/s	Mbit/s
+mDNS, printers and file sharing in the home network.	ホームネットワーク内での mDNS、プリンター、ファイル共有を許可します。
+Media	メディア
+Media Player	メディアプレーヤー
+Medium	中
+Members	メンバー
+Memory	メモリ
+Memory clock	メモリクロック
+Memory composition	メモリ構成
+Memory pressure	メモリ負荷
+Menu key	メニューキー
+Message bus between programs	プログラム間のメッセージバス
+MHz	MHz
+Middle click emulation	中クリックのエミュレーション
+Minimize animation	最小化アニメーション
+Mirror	ミラー
+Missing tag_name field in the GitHub Releases response	GitHub Releases の応答に tag_name フィールドがありません
+Mode	モード
+Model	モデル
+Modified	更新日時
+Modified:	更新日時：
+More…	その他…
+Mount	マウント
+Mounted at	マウント先
+Mouse	マウス
+Mouse and touchpad	マウスとタッチパッド
+Move	移動
+Move to Trash	ゴミ箱へ移動
+Move to “%1”	「%1」へ移動
+Move window to the next workspace	ウィンドウを次のワークスペースへ移動
+Move window to the previous workspace	ウィンドウを前のワークスペースへ移動
+Moving…	移動中…
+ms	ms
+Multitasking	マルチタスク
+Music	ミュージック
+Music and video	音楽・動画
+Muted	ミュート中
+My devices	自分のデバイス
+Name	名前
+Name + 001	名前 + 001
+Name + 1	名前 + 1
+Name + Date	名前 + 日付
+Name cannot be empty	名前を入力してください
+Named Pipe creation error: {0}	Named Pipe の作成エラー：{0}
+Named Pipe read error: {0}	Named Pipe の読み取りエラー：{0}
+Named Pipe write error: {0}	Named Pipe の書き込みエラー：{0}
+native binfmt_pe.ko in the kernel	カーネルのネイティブ binfmt_pe.ko
+Natural scrolling	ナチュラルスクロール
+Nearby devices	近くのデバイス
+Needs {} disks	{} 台のディスクが必要
+Network	ネットワーク
+Network connections	ネットワーク接続
+Network error while contacting GitHub: {0}	GitHub への接続中にネットワークエラーが発生しました：{0}
+Network name	ネットワーク名
+Network printer	ネットワークプリンター
+Network profile	ネットワークプロファイル
+Network settings applied.	ネットワーク設定を適用しました。
+Never	しない
+new build	新しいビルド
+New devices appear here automatically.	新しいデバイスはここに自動的に表示されます。
+New document	新しいドキュメント
+New document.txt	新しいドキュメント.txt
+New folder	新しいフォルダー
+New folder with selection	選択項目で新しいフォルダーを作成
+New partition	新しいパーティション
+New password	新しいパスワード
+New rule	新しいルール
+New tab	新しいタブ
+New VPN connection	新しい VPN 接続
+New window	新しいウィンドウ
+Newer	新しい
+Next	次へ
+Next keyboard layout	次のキーボードレイアウト
+Next workspace	次のワークスペース
+nftables is not available here; rules are saved and applied in FavorOS.	ここでは nftables を利用できません。ルールは保存され、FavorOS 起動時に適用されます。
+Night light	夜間モード
+no	いいえ
+no (console / X11)	いいえ (コンソール / X11)
+No adapter	アダプターなし
+No app to open this file	このファイルを開けるアプリがありません
+No applications available	利用できるアプリケーションがありません
+No apps installed yet	まだアプリがインストールされていません
+No apps yet	アプリはまだありません
+No Bluetooth adapter	Bluetooth アダプターがありません
+No Bluetooth adapter found	Bluetooth アダプターが見つかりません
+no command	コマンドがありません
+No connection to GitHub. Check Wi-Fi or Ethernet.	GitHub に接続できません。Wi-Fi または Ethernet を確認してください。
+no container \"{0}\"	コンテナー「{0}」がありません
+no container \"{0}\": favor-box create {0}	コンテナー「{0}」がありません：favor-box create {0}
+No emoji found	絵文字が見つかりません
+no ExecStart=	ExecStart= がありません
+No file chosen (.conf)	ファイル未選択 (.conf)
+No file chosen (.ovpn)	ファイル未選択 (.ovpn)
+No free space found.	空き領域が見つかりません。
+No matches	一致する項目がありません
+No matching files found	一致するファイルが見つかりません
+No microphone	マイクがありません
+No new printers found	新しいプリンターは見つかりませんでした
+No notifications	通知はありません
+No open windows	開いているウィンドウはありません
+No paired devices	ペアリング済みデバイスはありません
+No partition selected for \"{}\".	「{}」のパーティションが選択されていません。
+no password	パスワードなし
+No pictures here	ここには画像がありません
+No printers are set up yet.	プリンターはまだ設定されていません。
+No printers yet	プリンターはまだありません
+No programs are listening for connections.	接続を待ち受けているプログラムはありません。
+No response from the GitHub API.	GitHub API からの応答がありません。
+No RootFS image (*.sqsh) found in the GitHub release.	GitHub リリースに RootFS イメージ (*.sqsh) が見つかりませんでした。
+No RT_GROUP_ICON icon group found in the file.	ファイル内に RT_GROUP_ICON アイコングループが見つかりませんでした。
+No rules yet.	ルールはまだありません。
+No sound output found.	サウンド出力デバイスが見つかりません。
+No startup apps. Apps added to startup in their settings, and programs in the Windows Startup folder, appear here.	スタートアップアプリはありません。アプリの設定でスタートアップに追加した項目や、Windows のスタートアップフォルダー内のプログラムがここに表示されます。
+No suitable apps	適切なアプリがありません
+No VPN connections	VPN 接続はありません
+No Wi-Fi adapter	Wi-Fi アダプターがありません
+No Wi-Fi adapter found	Wi-Fi アダプターが見つかりません
+No Wi-Fi adapter found (/sys/class/net/*/wireless)	Wi-Fi アダプターが見つかりません (/sys/class/net/*/wireless)
+No windows on this desktop	このデスクトップにウィンドウはありません
+no {} image in the catalog	カタログに {} イメージがありません
+None	なし
+none	なし
+Normal	通常
+Not available	利用不可
+Not chosen	未選択
+Not connected	未接続
+Not defined	未定義
+Not enough disk space.	ディスクの空き容量が不足しています。
+Not found	見つかりません
+not installed	未インストール
+not installed (expected in {})	未インストール ({} に必要)
+not loaded (run: modprobe ntsync)	未読み込み (実行：modprobe ntsync)
+not loaded (using user-space fallback)	未読み込み (ユーザー空間フォールバックを使用)
+Not measured	未計測
+Not mounted	未マウント
+not registered	未登録
+Not running	停止中
+not set	未設定
+Not synchronized	未同期
+Note: \"{0}\" is run as \"{1}\".	注意：「{0}」は「{1}」として実行されます。
+Nothing	なし
+Nothing found	何も見つかりませんでした
+Nothing here yet	まだ何もありません
+Nothing was blocked recently.	最近ブロックされた接続はありません。
+Notifications	通知
+Notifications and calendar	通知とカレンダー
+NT Registry read error: {0}	NT レジストリの読み取りエラー：{0}
+NT Registry write error: {0}	NT レジストリの書き込みエラー：{0}
+NumLock on at startup	起動時に NumLock をオンにする
+NVMe drive ({0})	NVMe ドライブ ({0})
+occupies	占有量
+off	オフ
+Off	オフ
+Off: the pointer moves exactly with the mouse — better for games and precise work	オフ：ポインターがマウスの動きにそのまま追従します。ゲームや精密な作業に適しています
+Office	オフィス
+OK	OK
+Older	古い
+on	オン
+On	オン
+On a schedule	スケジュールで切り替え
+On battery	バッテリー駆動中
+On-screen keyboard	オンスクリーンキーボード
+One disk	単一ディスク
+Only in the notification list	通知リストにのみ表示
+Only programs allowed by rules can connect out. For experts.	ルールで許可されたプログラムのみ外部に接続できます。上級者向け。
+Only the current workspace	現在のワークスペースのみ
+Only urgent notifications show banners; the rest wait in the list	緊急の通知のみバナーを表示し、その他はリストにまとめます
+Open	開く
+Open a PDF document to read it	PDF ドキュメントを開いて閲覧します
+Open a video or music file to start playing	動画または音楽ファイルを開いて再生を開始します
+Open Desktop in Files	ファイルでデスクトップを開く
+Open document	ドキュメントを開く
+Open document…	ドキュメントを開く…
+Open file	ファイルを開く
+Open file location	ファイルの場所を開く
+Open files	開いているファイル
+Open file…	ファイルを開く…
+Open Firewall	ファイアウォールを開く
+Open in new tab	新しいタブで開く
+Open in new window	新しいウィンドウで開く
+Open in Terminal	ターミナルで開く
+Open in {}	{} で開く
+Open media	メディアを開く
+Open ports	開放ポート
+Open Settings	設定を開く
+Open Terminal here	ここでターミナルを開く
+Open the App Store	アプリストアを開く
+Open Trash	ゴミ箱を開く
+Open with	別のアプリで開く
+Open With	プログラムから開く
+Open with…	別のアプリで開く…
+Open · signal {}%	オープン · 電波強度 {}%
+OpenVPN configuration	OpenVPN 設定
+OpenVPN file	OpenVPN ファイル
+Orange	オレンジ
+Orientation	向き
+Other application…	その他のアプリケーション…
+Other computers can check that this one is online.	他のコンピューターからこのコンピューターのオンライン状態を確認できます。
+Other partitions left unchanged: {0}	変更されないその他のパーティション：{0}
+Others	その他
+Otherwise Alt+Tab shows windows from all workspaces	オフにすると Alt+Tab で全ワークスペースのウィンドウを表示します
+Outgoing	発信
+Output	出力
+Output and input devices, volume and system sounds	入出力デバイス、音量、システムサウンド
+Output device	出力デバイス
+Overall utilization	全体の使用率
+Overview	概要
+Overview and search	概要と検索
+Owner	所有者
+Package not found in the repositories.	リポジトリにパッケージが見つかりません。
+Packets allowed	許可されたパケット
+Packets blocked	ブロックされたパケット
+Pages	ページ
+Pair	ペアリング
+Parent process	親プロセス
+Particles	パーティクル
+Partition {} ({}, {}): {}	パーティション {} ({}、{})：{}
+Password	パスワード
+Password changed.	パスワードを変更しました。
+Password removed. Anyone can unlock this computer.	パスワードを削除しました。誰でもこのコンピューターをロック解除できます。
+Paste	貼り付け
+Paste a public SSH key (ssh-ed25519 or ssh-rsa)	SSH 公開キー (ssh-ed25519 または ssh-rsa) を貼り付けてください
+Path	パス
+Path copied	パスをコピーしました
+Pattern	パターン
+Paused	一時停止
+PDF document	PDF ドキュメント
+PDF documents	PDF ドキュメント
+PDF Viewer	PDF ビューアー
+PE parse error: {0}	PE 解析エラー：{0}
+per second	回/秒
+Performance	パフォーマンス
+Permissions	アクセス権
+Petals	花びら
+Photos	写真
+Pictures	ピクチャ
+PID	PID
+PIN or passkey	PIN またはパスキー
+Pin to dock	ドックに固定
+Pinned and running apps. Click a running app to show or hide it.	固定済みおよび実行中のアプリです。実行中のアプリをクリックすると表示・非表示を切り替えられます。
+Platform	プラットフォーム
+Play a short chime on the active output	現在選択中の出力デバイスで短い確認音を鳴らします
+Play sounds for notifications and system events	通知やシステムイベントの効果音を再生します
+Plugged in	電源に接続中
+Plugged in, not charging	電源に接続中 (充電していません)
+Pointer	ポインター
+Pointer acceleration	ポインターの加速
+Pointer size	ポインターのサイズ
+Pointer speed	ポインターの速度
+Pointer speed, scrolling and touchpad gestures	ポインター速度、スクロール、タッチパッドジェスチャー
+Port 22. Sign in with the system password or a key.	ポート 22。システムパスワードまたは SSH キーでサインインします。
+Port 3389, for the Windows Remote Desktop client	ポート 3389。Windows リモートデスクトップクライアント用
+Port 5900	ポート 5900
+Port must be a number 1–65535, a range like 6000-6010 or a list.	ポートには 1–65535 の数値、6000-6010 のような範囲、またはカンマ区切りのリストを指定してください。
+Port or range	ポートまたは範囲
+Port {0} is reserved for the local RDP bridge — choose another port (for example, 5900).	ポート {0} はローカル RDP ブリッジ用に予約されています。別のポートを選択してください (例：5900)。
+port {}	ポート {}
+Portals for Flatpak apps	Flatpak アプリ向けポータル
+Portrait	縦向き
+Portrait (flipped)	縦向き (反転)
+Position	位置
+Power	電源
+Power menu	電源メニュー
+Power mode	電源モード
+Power saver	省電力
+Power saving	省電力
+Preparing AUR package builds (base-devel, git, yay)…	AUR パッケージのビルド環境を準備中 (base-devel, git, yay)…
+Preparing disk {0}...	ディスク {0} を準備しています...
+Preparing pacman keys…	pacman キーを準備中…
+Preparing the disks…	ディスクを準備中…
+Preparing…	準備中…
+Presentation	プレゼンテーション
+Press Esc to cancel	Esc キーでキャンセル
+Press keys…	キーを押してください…
+Press left and right buttons together for a middle click	左ボタンと右ボタンを同時に押すと中クリックになります
+Press modifier keys one at a time: Ctrl, then C instead of Ctrl+C	修飾キーを1つずつ押して入力できます (Ctrl+C の代わりに Ctrl、次に C)
+Press Super to see all windows, switch desktops and search for apps.	Super キーを押すと、すべてのウィンドウの表示、デスクトップの切り替え、アプリの検索ができます。
+Preview	プレビュー
+Preview mode: disks will not be changed.	プレビューモード：ディスクは変更されません。
+Preview open windows when hovering a dock icon	ドックアイコンにカーソルを合わせたときにウィンドウのプレビューを表示します
+Previous workspace	前のワークスペース
+Primary	プライマリ
+Primary button	主ボタン
+Primary display	プライマリディスプレイ
+Print	印刷
+Print on both sides	両面印刷
+Print test page	テストページを印刷
+Printer	プリンター
+Printer address, e.g. 192.168.1.50	プリンターのアドレス (例：192.168.1.50)
+Printers	プリンター
+Printers connected with USB and printers on your network that support IPP Everywhere or AirPrint are found automatically.	USB で接続されたプリンターや、IPP Everywhere・AirPrint に対応したネットワークプリンターは自動的に検出されます。
+Printing…	印刷中…
+Priority	優先度
+Prism	プリズム
+Private memory	プライベートメモリ
+Processes	プロセス
+Processor	プロセッサ
+Profile: {}. Rules: {}.	プロファイル：{}。ルール：{}。
+Program	プログラム
+program not found in the menu	メニューにプログラムが見つかりません
+Programs	プログラム
+Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it.	このコンピューター上でネットワーク接続を待ち受けているプログラムです。外部からポートに接続できるのは、ルールで許可された場合のみです。
+Properties	プロパティ
+protected	保護あり
+Protection	保護
+Protection is off	保護はオフです
+Protection is on	保護はオンです
+Protects this computer from unwanted network connections	不要なネットワーク接続からこのコンピューターを保護します
+Proxy	プロキシ
+Public network	パブリックネットワーク
+PulseAudio compatibility	PulseAudio 互換機能
+Purple	紫
+Push the pointer into a screen corner to run an action	ポインターを画面の角に移動してアクションを実行します
+Put your device into pairing mode to make it visible here.	ここに表示するには、デバイスをペアリングモードにしてください。
+Quick Look	クイックルック
+Quick settings	クイック設定
+RAID 0 · speed	RAID 0 · 高速
+RAID 1 · mirror	RAID 1 · ミラーリング
+RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {0}).	RAID 10 には4台以上の偶数台のディスクが必要です (4、6、8台など。選択済み：{0})。
+RAID 10 · speed and safety	RAID 10 · 高速と安全性
+RAID 5 needs at least 3 disks (selected: {0}).	RAID 5 には3台以上のディスクが必要です (選択済み：{0})。
+RAID 5 · balance	RAID 5 · バランス
+RAID array	RAID アレイ
+Range	ページ指定
+RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	RDP をポート {} で設定しました (FavorOS 起動時に xrdp + favor-comp ブリッジが開始されます){1}
+RDP server (remote desktop)	RDP サーバー (リモートデスクトップ)
+RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	RDP サーバー (xrdp) がポート {} で実行中です (favor-comp ブリッジ :{}){2}
+RDP server stopped{0}	RDP サーバーを停止しました{0}
+RDP settings (port {}) saved (starting it live on the host needs root){1}	RDP 設定 (ポート {}) を保存しました (ホスト上で直接起動するには root 権限が必要です){1}
+Read	読み取り
+Read aloud	読み上げ
+reads up to {0}× faster	読み取り最大 {0}倍高速
+reads up to {}× faster	読み取り最大 {}倍高速
+Ready	準備完了
+Ready to install	インストールの準備ができました
+real write	実書き込み
+Receive	受信
+Received	受信済み
+Recent	最近使用した項目
+Recent documents	最近のドキュメント
+Recently blocked connections.	最近ブロックされた接続です。
+Recently played	最近再生した項目
+Recently used	最近使用した項目
+recommended	推奨
+Recommended applications	おすすめのアプリケーション
+Recovery	リカバリー
+Red	赤
+Redo	やり直す
+Redone	やり直しました
+Reduced performance and power usage	パフォーマンスと消費電力を抑えて駆動時間を延ばします
+Refresh	更新
+Refresh rate	リフレッシュレート
+Reject	拒否
+Release over the dock to pin, or on the desktop to add a shortcut	ドック上で離すと固定、デスクトップ上で離すとショートカットを作成します
+Release {0} has no *.sqsh file for an OTA update.	リリース {0} には OTA アップデート用の *.sqsh ファイルがありません。
+Remote access	リモートアクセス
+Remote desktop (RDP)	リモートデスクトップ (RDP)
+Removable	リムーバブル
+Removable disk	リムーバブルディスク
+Remove	削除
+Remove from folder	フォルダーから取り出す
+Remove installed Linux applications?	インストール済みの Linux アプリケーションを削除しますか？
+Remove the installation media and restart the computer.	インストールメディアを取り外して、コンピューターを再起動してください。
+Removing…	削除中…
+Rename	名前を変更
+Rename bookmark	ブックマークの名前を変更
+Rename folder	フォルダーの名前を変更
+Repeat	確認入力
+Repeat delay	リピート開始までの遅延
+Repeat speed	リピート速度
+Repeat the password	パスワードを再入力
+Replace	置換
+Replace all	すべて置換
+Replace text	テキストを置換
+Replace with	置換後の文字列
+Replaced: {}	置換件数：{}
+Require encryption (MPPE 128-bit)	暗号化を必須にする (MPPE 128-bit)
+Reset all	すべてリセット
+Resolution	解像度
+Resolution, refresh rate, scale, orientation and brightness	解像度、リフレッシュレート、スケール、向き、明るさ
+Restart	再起動
+Restart now	今すぐ再起動
+Restart to finish the update	アップデートを完了するには再起動してください
+restarted too often (start-limit-hit)	再起動の回数が多すぎます (start-limit-hit)
+Restore	復元
+Restore or minimize window	ウィンドウを復元または最小化
+Results for “{}”	「{}」の検索結果
+Return to the previous version	以前のバージョンに戻す
+Revert	元に戻す
+Review	確認
+RFB/DES password	RFB/DES パスワード
+Right	右
+Right Alt	右 Alt
+Right Ctrl	右 Ctrl
+Right Win	右 Win
+Right {}%	右 {}%
+Roll back	ロールバック
+Rollback to the previous FavorOS version is scheduled. Restart the system to perform it.	以前の FavorOS バージョンへのロールバックを予約しました。実行するにはシステムを再起動してください。
+Rules	ルール
+Rules applied.	ルールを適用しました。
+Rules are active in the kernel. Profile: {}	ルールはカーネルで有効です。プロファイル：{}
+Rules are checked from top to bottom; anything not allowed is blocked.	ルールは上から順に評価され、許可されていない接続はすべてブロックされます。
+Rules are saved but not active yet. Press Apply.	ルールは保存されましたが、まだ有効になっていません。「適用」を押してください。
+Rules saved. They will be applied when FavorOS starts (no permission to change them now).	ルールを保存しました。FavorOS 起動時に適用されます (現在は変更権限がありません)。
+Run	実行
+Run new task	新しいタスクを実行
+Run with FavorOS (Windows)	FavorOS (Windows) で実行
+Running	実行中
+s	秒
+Safe to remove hardware	ハードウェアを安全に取り外せます
+Safely eject	安全に取り外す
+Same as HTTP	HTTP と同じ
+Save	保存
+Save as	名前を付けて保存
+Save as…	名前を付けて保存…
+Save name	名前を保存
+Saved	保存済み
+Saved networks	保存済みネットワーク
+Scale	スケール
+Scheduled rollback cancelled.	予約されていたロールバックをキャンセルしました。
+Scientific	関数
+Screen	画面
+Screen blank	画面ブランク
+Screen brightness	画面の明るさ
+Screen reader	スクリーンリーダー
+Screen recording	画面録画
+Screen sharing (VNC)	画面共有 (VNC)
+Screenshot	スクリーンショット
+Screenshot of an area	範囲を指定してスクリーンショット
+Screenshot of the screen	画面全体のスクリーンショット
+Scrollback history	スクロールバック履歴
+Scrolling speed	スクロール速度
+Search	検索
+Search again	再検索
+Search by name or PID	名前または PID で検索
+Search emoji	絵文字を検索
+Search in current folder and subfolders…	現在のフォルダーとサブフォルダー内を検索…
+Search languages	言語を検索
+Search languages and layouts	言語やレイアウトを検索
+Search programs	プログラムを検索
+Search settings	設定を検索
+Searching for nearby devices…	近くのデバイスを検索中…
+Secondary click	副ボタンクリック
+Secure tunnels to your office or a private network: WireGuard, OpenVPN and PPTP.	オフィスやプライベートネットワークへの安全なトンネル接続：WireGuard、OpenVPN、PPTP。
+Secured · signal {}%	保護あり · 電波強度 {}%
+Seeing	視覚
+Select a disk.	ディスクを選択してください。
+Select a nearby device below to pair it.	ペアリングする近くのデバイスを以下から選択してください。
+Select all	すべて選択
+Select at least 2 disks for RAID 0.	RAID 0 には2台以上のディスクを選択してください。
+Select at least 2 disks for RAID 1.	RAID 1 には2台以上のディスクを選択してください。
+Select folder	フォルダーを選択
+Select one disk.	ディスクを1台選択してください。
+Select or create a boot partition (EFI, 512 MB).	ブートパーティション (EFI、512 MB) を選択または作成してください。
+Select or create a partition for drive C:.	ドライブ C: 用のパーティションを選択または作成してください。
+Selected items will be permanently deleted and cannot be restored.	選択した項目は完全に削除され、元に戻せません。
+selected {}	{} 件選択中
+Selection	選択範囲
+Send	送信
+Sent	送信済み
+Sent to the printer	プリンターに送信しました
+Server	サーバー
+Servers	サーバー
+Servers from your router or provider	ルーターまたはプロバイダーから取得したサーバー
+Services	サービス
+session user not found, running as root	セッションユーザーが見つからないため、root として実行します
+Set	設定
+set (SHA-256)	設定済み (SHA-256)
+Set a password	パスワードを設定
+Set manually	手動設定
+Set the time zone automatically	タイムゾーンを自動的に設定
+Set time automatically	時刻を自動的に設定
+Setting up account {} (password={}, auto-login={})...	アカウント {} をセットアップしています (パスワード={}、自動ログイン={})...
+Settings	設定
+Several desktops	複数のデスクトップ
+SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.	SHA-256 チェックサムが一致しません！期待値：{}、取得値：{}。ダウンロードを拒否しました。
+SHA-256 verified ✓	SHA-256 検証済み ✓
+Shared	共有
+Shared GPU memory	共有 GPU メモリ
+Show at start	起動時に表示
+Show battery percentage	バッテリー残量 (%) を表示
+Show desktop	デスクトップを表示
+Show details	詳細を表示
+Show hidden files	隠しファイルを表示
+Show in Files	ファイルで表示
+Show in Store	アプリストアで表示
+Show pointer	ポインターを表示
+Show seconds	秒を表示
+Show the date	日付を表示
+Show the top bar and dock on this screen	この画面にトップバーとドックを表示
+Show Trash on Desktop	デスクトップにゴミ箱を表示
+Show window previews	ウィンドウプレビューを表示
+Showing first 200 KB	先頭 200 KB を表示中
+Shown on the Log page.	「ログ」ページに表示されます。
+Shut down	シャットダウン
+Sign in automatically	自動的にサインイン
+Sign-in and lock	サインインとロック
+Signal	信号
+Silently drop unwanted packets instead of refusing them.	不要なパケットを拒否応答せず静かに破棄します。
+Single click	シングルクリック
+Single disk	単一ディスク
+Size	サイズ
+Size, GB	サイズ (GB)
+Skip	スキップ
+Skip the lock screen when the computer starts	コンピューター起動時にロック画面をスキップします
+Sleep	スリープ
+Slow motion of the live wallpaper on the desktop	デスクトップのライブ壁紙をゆっくり動かします
+Small	小
+Smart	スマート
+Smooth (display rate)	滑らか (ディスプレイ周波数)
+Smooth cursor animation	カーソルの滑らかなアニメーション
+Smooth transitions in windows and menus	ウィンドウやメニューの滑らかな切り替え効果
+Snap to the left / right half	左右半分にスナップ
+Snap windows	ウィンドウスナップ
+software fallback (FS without -O casefold)	ソフトウェアフォールバック (-O casefold なしのファイルシステム)
+Some target names conflict with existing files.	一部の変更後の名前が既存のファイルと重複しています。
+Sort alphabetically	名前順に並べ替え
+Sort by	並べ替え
+Sound	サウンド
+Sound test	サウンドテスト
+Source	送信元
+Source address	送信元アドレス
+Source code	ソースコード
+Source file	ソースファイル
+Source must be any, an IP address or a network like 192.168.1.0/24.	送信元には any、IP アドレス、または 192.168.1.0/24 のようなネットワークを指定してください。
+Speaks the focused window, notifications and menu items	フォーカス中のウィンドウ、通知、メニュー項目を読み上げます
+Special characters	特殊文字
+Speech synthesis is not installed in this system image	このシステムイメージには音声合成がインストールされていません
+Speed	速度
+Speed and mirror	高速化とミラーリング
+Speed and protection	高速化と障害保護
+Spreadsheet	スプレッドシート
+SquashFS verified ✓	SquashFS 検証済み ✓
+SSD	SSD
+SSD drive ({0})	SSD ドライブ ({0})
+SSH (terminal)	SSH (ターミナル)
+SSH configured on port {} (the dropbear daemon will start in FavorOS){1}	SSH をポート {} で設定しました (FavorOS 起動時に dropbear デーモンが開始されます){1}
+SSH remote access	SSH リモートアクセス
+SSH server (Dropbear) running on port {}{1}	SSH サーバー (Dropbear) がポート {} で実行中です{1}
+SSH server (remote terminal)	SSH サーバー (リモートターミナル)
+SSH server stopped{0}	SSH サーバーを停止しました{0}
+SSH settings (port {}) saved (starting it live on the host needs root){1}	SSH 設定 (ポート {}) を保存しました (ホスト上で直接起動するには root 権限が必要です){1}
+Standard performance and power usage	標準的なパフォーマンスと消費電力
+Start	開始
+Start at	開始番号
+Start it: favor-svc daemon &	起動コマンド：favor-svc daemon &
+start process did not finish in time	起動プロセスが時間内に完了しませんでした
+start process exited: {}	起動プロセスが終了しました：{}
+Started	開始済み
+Started the separate “FavorOS Firewall” app	別ウィンドウで「FavorOS ファイアウォール」アプリを起動しました
+Starting service {0}…	サービス {0} を起動中…
+Startup apps	スタートアップアプリ
+Startup impact	スタートアップへの影響
+State	状態
+Status	ステータス
+Stealth mode	ステルスモード
+Sticky keys	固定キー機能
+Stop recording	録画を停止
+Stopped	停止済み
+Stored	保存容量
+Strict	厳格
+Stronger text and borders in the shell and FavorOS apps	シェルと FavorOS アプリの文字や枠線をくっきり表示します
+Style	スタイル
+Suspended	一時停止中
+Swap	スワップ
+Swap Alt and Win	Alt と Win を入れ替える
+Swap file	スワップファイル
+Swipe up for overview and apps, left or right to switch workspaces	上にスワイプで概要とアプリ一覧、左右にスワイプでワークスペース切り替え
+Switch keyboard layout	キーボードレイアウトを切り替え
+Switch layouts with	レイアウト切り替えキー
+Switch window	ウィンドウを切り替え
+Switch windows	ウィンドウを切り替え
+Switching between apps (Alt+Tab)	アプリの切り替え (Alt+Tab)
+Symbols	記号
+SYN flood protection	SYN フラッド対策
+Synchronize	同期
+Synchronize now	今すぐ同期
+Synchronized	同期済み
+system	システム
+System default	システムデフォルト
+System details	システムの詳細
+System folder	システムフォルダー
+System library {0} is missing: add it to the C:\\Windows\\System32 base layer or a compat-db.toml rule	システムライブラリ {0} が見つかりません。C:\\Windows\\System32 ベースレイヤーまたは compat-db.toml ルールに追加してください
+System processes	システムプロセス
+System sounds	システムサウンド
+System sounds volume	システムサウンドの音量
+Tags	タグ
+Tap to click	タップでクリック
+Tap with one finger to left-click, two fingers to right-click	1本指タップで左クリック、2本指タップで右クリック
+Task Manager	タスクマネージャー
+Task manager	タスクマネージャー
+TB	TB
+Technology	種類
+Temperature	温度
+Terminal	ターミナル
+Test	テスト
+Test PE generated ({2}): {} ({} bytes)	テスト PE を生成しました ({2})：{} ({} バイト)
+Text	テキスト
+Text 20 % larger	文字を 20% 大きく表示
+Text document	テキストドキュメント
+Text Editor	テキストエディター
+Text files	テキストファイル
+Text to add	追加するテキスト
+The app exited with code {}.	アプリが終了コード {} で終了しました。
+The app needs the .NET / Wine Mono runtime in the FavorOS image	このアプリを実行するには FavorOS イメージ内の .NET / Wine Mono ランタイムが必要です
+The boot partition is too small (100 MB or more is needed).	ブートパーティションの容量が小さすぎます (100 MB 以上必要です)。
+The boot partition needs 512 MB of free space.	ブートパーティションには 512 MB の空き領域が必要です。
+The built-in Win32 engine was not found (expected in {}/bin/wine or in PATH).\nIn Stage 2 the engine (Wine + DXVK + VKD3D) will be packaged into the FavorOS image.	組み込みの Win32 エンジンが見つかりませんでした ({}/bin/wine または PATH 内に必要です)。\nステージ 2 ではエンジン (Wine + DXVK + VKD3D) が FavorOS イメージに同梱されます。
+The catalogue is empty	カタログが空です
+The Compose key types characters like «, », —, €, ©, é: press it, then two keys (for example Compose < < = «).	Compose キーを使うと «、»、—、€、©、é などの文字を入力できます。Compose キーに続けて2つのキーを押します (例：Compose < < = «)。
+The current password is wrong.	現在のパスワードが正しくありません。
+the daemon exited right after starting	デーモンが起動直後に終了しました
+The disk uses the old MBR format. To install FavorOS, wipe the disk (a GPT table will be created).	このディスクは古い MBR 形式です。FavorOS をインストールするにはディスクを消去してください (GPT テーブルが作成されます)。
+The disk will be wiped completely ({} partitions will be deleted)	ディスクは完全に消去されます ({} 個のパーティションが削除されます)
+The document has unsaved changes. Discard them?	ドキュメントに未保存の変更があります。破棄しますか？
+The downloaded file is not a valid SquashFS image.	ダウンロードしたファイルは有効な SquashFS イメージではありません。
+The favor-fwcore app was not found (/usr/bin/favor-fwcore)	favor-fwcore アプリが見つかりません (/usr/bin/favor-fwcore)
+The FavorOS service manager is not responding ({}: {1}).	FavorOS サービスマネージャーが応答しません ({}：{1})。
+The first layout is used by default. Switch between them with the shortcut below or from the top bar.	先頭のレイアウトがデフォルトで使用されます。下のショートカットまたはトップバーから切り替えられます。
+The gateway must be in the same network as the address.	ゲートウェイはアドレスと同じネットワーク内である必要があります。
+The key must be on a single line	キーは1行で入力してください
+The language changes immediately in the shell and the apps.	言語の変更はシェルとアプリに即座に反映されます。
+The new partition \"{}\" did not appear in the system.	新しいパーティション「{}」がシステムに認識されませんでした。
+The package conflicts with programs already installed.	このパッケージはすでにインストールされているプログラムと競合しています。
+The password must be at least 4 characters long.	パスワードは4文字以上にする必要があります。
+The password must have at least 4 characters.	パスワードは4文字以上入力してください。
+The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password.	パスワードはロック画面とリモートサインイン (SSH) を保護します。空のままにするとパスワードなしでサインインできます。
+The password protects the lock screen, the console and remote sign-in (SSH).	パスワードはロック画面、コンソール、リモートサインイン (SSH) を保護します。
+The passwords do not match.	パスワードが一致しません。
+The picture of this layout is not available.	このレイアウトの画像は利用できません。
+The prepared update was cancelled and removed from disk.	準備されていたアップデートをキャンセルし、ディスクから削除しました。
+The previous settings return in {} s.	{} 秒後に元の設定に戻ります。
+The previous version will start after restart	再起動後に以前のバージョンが起動します
+The printing service is not running in this system image.	このシステムイメージでは印刷サービスが実行されていません。
+The quick brown fox jumps over the lazy dog	色は匂へど 散りぬるを 我が世誰ぞ 常ならむ
+The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	選択したディスクの容量が異なります ({} と {})。RAID アレイは最小のディスク容量 ({}) に合わせて作成されます。
+The speed of RAID 0 and the reliability of RAID 1.	RAID 0 の速度と RAID 1 の信頼性を兼ね備えています。
+The Start menu is empty ({}).	スタートメニューが空です ({})。
+The system keeps running	システムはそのまま動作を続けます
+The tools for this VPN type are not installed in this system image.	この VPN の種類に必要なツールはこのシステムイメージにインストールされていません。
+The VNC port must be in the range 1024..65535 (usually 5900).	VNC ポートは 1024..65535 の範囲で指定してください (通常は 5900)。
+The whole disk is erased and used for FavorOS.	ディスク全体が消去され、FavorOS 用に使用されます。
+The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	ディスク全体が消去されます。複数のディスクがある場合は「RAID アレイ」を選択して統合できます。
+The whole disk is used for FavorOS	ディスク全体が FavorOS 用に使用されます
+The whole system updates at once and can roll back if something goes wrong.	システム全体を一括でアップデートし、問題が起きた場合は元に戻せます。
+The {} container already exists	コンテナー {} はすでに存在します
+The {} container is ready. Its programs will appear in the FavorOS menu.	コンテナー {} の準備ができました。中のプログラムは FavorOS メニューに表示されます。
+Theme	テーマ
+Theme, accent colour and wallpaper	テーマ、アクセントカラー、壁紙
+There are unsaved changes.	未保存の変更があります。
+These are installed applications. Please remove them via the Store.	これらはインストール済みのアプリケーションです。アプリストアから削除してください。
+They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	これらは FavorOS セッション (favor-comp) 内で動作します。FavorOS を通常起動して、もう一度このページを開いてください。
+This cannot be undone.	この操作は元に戻せません。
+This folder is empty	このフォルダーは空です
+This is how text looks with your settings.	現在の設定でのテキストの表示例です。
+This is the installation USB drive — you cannot install onto it.	これはインストール用の USB ドライブです。ここにはインストールできません。
+This item will be permanently deleted and cannot be restored.	この項目は完全に削除され、元に戻せません。
+This month	今月
+This name cannot be used	この名前は使用できません
+this package has no windowed program: start it from the Terminal	このパッケージにはウィンドウ表示のプログラムがありません。ターミナルから起動してください
+This release only has an ISO image. For a seamless OTA update, attach favoros-rootfs.sqsh (script os-builder/publish-release.sh).	このリリースには ISO イメージのみが含まれています。シームレスな OTA アップデートを行うには favoros-rootfs.sqsh を添付してください (スクリプト os-builder/publish-release.sh)。
+This week	今週
+Thousands of Linux apps from Flathub: browsers, office, games, graphics.	Flathub から数千種類の Linux アプリ (ブラウザー、オフィス、ゲーム、グラフィックス) を利用できます。
+Threads	スレッド
+Three or more disks; survives one failed disk	3台以上のディスク構成。1台の故障に耐える
+Throughput	スループット
+Tick two or more disks — they become one drive C:. Everything on them will be erased.	2台以上のディスクにチェックを入れると、1つのドライブ C: として統合されます。ディスク内のデータはすべて消去されます。
+Time	時刻
+Time left	残り時間
+Time zone	タイムゾーン
+to	〜
+Today	今日
+Too many attempts. Try again in {} s.	試行回数が多すぎます。{} 秒後にもう一度お試しください。
+Top bar	トップバー
+Top left	左上
+Top right	右上
+Touchpad	タッチパッド
+Touchpad gestures	タッチパッドジェスチャー
+Transfer rate	転送速度
+Trash	ゴミ箱
+Trash is empty	ゴミ箱は空です
+Try again	再試行
+Try FavorOS without installing	インストールせずに FavorOS を試す
+Try it	試してみる
+Try it: click or double-click here, scroll over it	テスト：ここをクリックまたはダブルクリックしたり、上でスクロールしてみてください
+Turn off only for servers without encryption.	暗号化に対応していないサーバーの場合のみオフにしてください。
+Turn off screen	画面をオフにする
+Turn off to allow keys only	オフにすると SSH キー認証のみ許可します
+Turn on and off at set times	指定した時刻に自動でオン・オフします
+Turn the screen off after inactivity	無操作状態が続いたときに画面をオフにします
+Two-finger click	2本指クリック
+Type	種類
+Type the name of a program, a command or a Windows program (.exe).	プログラム名、コマンド、または Windows プログラム (.exe) を入力してください。
+Type to search apps and files	入力してアプリやファイルを検索
+Type with the mouse or a touch screen; also opens from the keyboard icon in the panel	マウスやタッチスクリーンで文字入力できます。パネルのキーボードアイコンからも開けます
+Type:	種類：
+Typing	入力
+Underline	下線
+Undo	元に戻す
+Undone	元に戻しました
+Unexpected character '{}' at position {}	予期しない文字 '{}' が位置 {} にあります
+Unexpected end of JSON	JSON が途中で終了しました
+Ungroup folder	フォルダーを解除
+Universal access	ユニバーサルアクセス
+Unknown date	日時不明
+unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	不明なディストリビューション「{0}」(利用可能：ubuntu, debian, fedora, arch)
+Unknown program	不明なプログラム
+unknown source	不明なソース
+unpacking failed	展開に失敗しました
+Unpin from dock	ドックから固定解除
+Unsupported SSH key type: {}	未対応の SSH キーの種類です：{}
+Untagged	タグなし
+Unterminated \\uXXXX escape	終了していない \\uXXXX エスケープです
+Unterminated escape sequence	終了していないエスケープシーケンスです
+Unterminated JSON string	閉じられていない JSON 文字列です
+Until full	充電完了まで
+Untitled	無題
+Up time	稼働時間
+Up to 4 layouts can be active at once.	同時に最大4つまでレイアウトを有効にできます。
+up to {0}× faster	最大 {0}倍高速
+up to {}× faster	最大 {}倍高速
+Update	アップデート
+Update all	すべてアップデート
+Updates	アップデート
+Updates work on the installed system	アップデートはインストール済みのシステムで利用できます
+Updating the package list…	パッケージリストを更新中…
+Usage: service <service> start|stop|restart|reload|status | service --status-all	使用法: service <サービス> start|stop|restart|reload|status | service --status-all
+USB and network printers, print queue	USB およびネットワークプリンター、印刷キュー
+USB drive ({0})	USB ドライブ ({0})
+Use a fixed IP address instead of getting one automatically (DHCP)	自動取得 (DHCP) の代わりに固定 IP アドレスを使用します
+Use a proxy server	プロキシサーバーを使用
+use as boot partition (no formatting)	ブートパーティションとして使用 (フォーマットなし)
+Use as default	デフォルトとして使用
+Use groups	グループを使用
+Useful for Mac keyboards	Mac 用キーボードに便利です
+User	ユーザー
+user \"{0}\" not found	ユーザー「{0}」が見つかりません
+user \"{0}\" not found in /etc/passwd	/etc/passwd にユーザー「{0}」が見つかりません
+user \"{0}\" not found in container {1}	コンテナー {1} 内にユーザー「{0}」が見つかりません
+User name	ユーザー名
+Users	ユーザー
+Utilities	ユーティリティ
+Utilization	使用率
+Version	バージョン
+Version {}	バージョン {}
+Version, hardware and what FavorOS is built on	バージョン、ハードウェア、FavorOS の構成情報
+Video	ビデオ
+Video memory	ビデオメモリ
+Videos	ビデオ
+VirtIO virtual disk ({0})	VirtIO 仮想ディスク ({0})
+Visibility	表示
+visible	表示
+VNC server (RFB 3.8) active on port {} ({1}{2}){3}	VNC サーバー (RFB 3.8) がポート {} で稼働中です ({1}{2}){3}
+VNC server (screen sharing)	VNC サーバー (画面共有)
+VNC server disabled{0}	VNC サーバーを無効にしました{0}
+Volume	音量
+VPN	VPN
+Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD	Vulkan (DXVK/VKD3D) の初期化エラー：GPU ドライバー (/dev/dri) と Vulkan ICD を確認してください
+W	W
+Wallpaper	壁紙
+Warmer colours in the evening are easier on the eyes and help you fall asleep	夜間に暖色寄りの表示にすることで目の負担を軽減し、入眠を助けます
+Web browser	Web ブラウザー
+Welcome to FavorOS	FavorOS へようこそ
+Welcome, {}!	ようこそ、{} さん！
+What do you want to do?	操作を選択してください
+Where to install	インストール先
+Which app opens links, music, videos, photos and documents	リンク、音楽、動画、写真、ドキュメントを開くアプリを設定します
+Wi-Fi	Wi-Fi
+Wi-Fi and VPN	Wi-Fi と VPN
+Wi-Fi connection	Wi-Fi 接続
+Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right.	Wi-Fi、Bluetooth、サウンド、明るさ、ダークスタイルは右上にあります。
+Will be deleted	削除されます
+Window	ウィンドウ
+Window to the left half	ウィンドウを左半分に配置
+Window to the right half	ウィンドウを右半分に配置
+Windows	Windows
+Windows and workspaces overview	ウィンドウとワークスペースの概要
+Windows programs	Windows プログラム
+Windows: {}	ウィンドウ数：{}
+Wired	有線
+Wired connection	有線接続
+WireGuard configuration	WireGuard 設定
+WireGuard file	WireGuard ファイル
+Working folder	作業フォルダー
+Working set	ワーキングセット
+Workspace 1	ワークスペース 1
+Workspace 2	ワークスペース 2
+Workspace 3	ワークスペース 3
+Workspace 4	ワークスペース 4
+wpa_supplicant error: {}	wpa_supplicant エラー：{}
+Wrap	折り返し
+Write	書き込み
+Wrong password. Try again.	パスワードが正しくありません。もう一度お試しください。
+Yellow	黄
+Yes	はい
+yes	はい
+Yesterday	昨日
+You can change them in Settings → Keyboard.	「設定 → キーボード」で変更できます。
+You can find it in the app menu.	アプリメニューから起動できます。
+Your account, password and sign-in	アカウント、パスワード、サインイン
+Your computer is protected	コンピューターは保護されています
+Your desktop	デスクトップ
+Your name	名前
+Zombie	ゾンビ
+{0} (Flathub, bwrap sandbox={1})	{0} (Flathub、bwrap サンドボックス={1})
+{0} B	{0} B
+{0}: a built-in FavorOS service, always enabled.\n	{0}: 組み込みの FavorOS サービスのため、常に有効です。\n
+{0}: a built-in FavorOS service, managed by the system.	{0}: 組み込みの FavorOS サービスのため、システムにより管理されています。
+{0}: a built-in FavorOS service, started by the system.	{0}: 組み込みの FavorOS サービスのため、システムにより起動されます。
+{0}: this unit type is not supported in FavorOS, skipping.	{0}: このユニット種別は FavorOS ではサポートされていないためスキップします。
+{0}: unknown package type (need .deb, .rpm or .pkg.tar.zst)	{0}: 不明なパッケージ形式です (.deb、.rpm、または .pkg.tar.zst が必要です)
+{1} Details: {}	{1} 詳細：{}
+{1} error: {}	{1} エラー：{}
+{1} Release page: {}	{1} リリースページ：{}
+{1} {} failed: {2} {3}	{1} {} が失敗しました：{2} {3}
+{:.0} GB, {:.0} GB free	{:.0} GB (空き {:.0} GB)
+{:.0} KB	{:.0} KB
+{:.0} MB	{:.0} MB
+{:.1} GB	{:.1} GB
+{:.1} MB	{:.1} MB
+{:.2} TB	{:.2} TB
+{} exited: {1}	{} が終了しました：{1}
+{} free	空き {}
+{} h	{}時間
+{} h {} min	{}時間{}分
+{} in queue	{} 件待機中
+{} items	{} 個の項目
+{} left	残り {}
+{} min	{}分
+{} pages	{} ページ
+{} remaining	残り {}
+{} until full	充電完了まで {}
+{}% · charging	{}% · 充電中
+{}: timed out	{}: タイムアウトしました
+“%1” did not close. End it forcibly? Unsaved data will be lost.	「%1」を閉じられませんでした。強制終了しますか？未保存のデータは失われます。
+“{}” is installed	「{}」をインストールしました
+↑↓ choose · Enter paste · Esc close	↑↓ 選択 · Enter 貼り付け · Esc 閉じる
+↗ Link	↗ リンク
+Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.	閉じたプログラムを再び開く速度が上がりますが、使用中のメモリは減りません。オフにすると、プログラムを閉じて数秒後にキャッシュが消去されます。
+Keep file cache in memory	ファイルキャッシュをメモリに保持
+Cannot set the clock	時計を設定できません
+dark from	ダーク開始
+FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses.	FavorOSはGNU GPLバージョン3以降のフリーソフトウェアです。すべてのコンポーネントのライセンスは /usr/share/licenses にあります。
+Licences	ライセンス
+Light by day, dark after sunset	日中はライト、日没後はダーク
+light from	ライト開始
+No connection to the time servers	タイムサーバーに接続できません
+Off: the date and time are set below	オフ：日付と時刻は下で設定します
+Synchronized at	同期時刻
+This date does not exist	この日付は存在しません
+Waiting for the network	ネットワーク接続を待機中

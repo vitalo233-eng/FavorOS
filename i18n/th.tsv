@@ -1,0 +1,1587 @@
+# English source	translation
+       Restart the computer: favor-init will apply it atomically with a .prev backup.	       รีสตาร์ตคอมพิวเตอร์: favor-init จะดำเนินการอัปเดตแบบอะตอมมิกพร้อมสำรองไฟล์ .prev ไว้
+  [OK] Case-insensitive NT Registry: {0}	  [OK] NT Registry แบบไม่สนตัวพิมพ์เล็ก-ใหญ่: {0}
+  [OK] FavorOS {1} update prepared ({}).	  [OK] เตรียมอัปเดต FavorOS {1} เรียบร้อยแล้ว ({})
+  [{}] Drive C:\\         : {} (casefold={})	  [{}] ไดรฟ์ C:\\         : {} (casefold={})
+  [{}] Flatpak store     : {}	  [{}] ร้านค้า Flatpak   : {}
+  [{}] Kernel /dev/ntsync: {}	  [{}] เคอร์เนล /dev/ntsync: {}
+  [{}] KVM virtualization: {}	  [{}] การจำลองเสมือน KVM: {}
+  [{}] Module /dev/favor_nt: {}	  [{}] โมดูล /dev/favor_nt: {}
+  [{}] Module binfmt_pe  : {}	  [{}] โมดูล binfmt_pe  : {}
+  [{}] Wayland session   : {}	  [{}] เซสชัน Wayland   : {}
+  [{}] Win32 engine      : {}	  [{}] เอนจิน Win32     : {}
+  Architecture   : {}	  สถาปัตยกรรม    : {}
+  Command        : {}	  คำสั่ง          : {}
+  Current version: {0}	  เวอร์ชันปัจจุบัน  : {0}
+  Database rules : {}	  กฎฐานข้อมูล    : {}
+  Downloading    : {0}	  กำลังดาวน์โหลด  : {0}
+  Drive C:\\   : {}	  ไดรฟ์ C:\\   : {}
+  Drive Z:\\   : {}	  ไดรฟ์ Z:\\   : {}
+  Environment    :	  สภาพแวดล้อม    :
+  Graphics       : {}	  กราฟิก         : {}
+  Hint           : run `favor update --apply` or open \"Settings -> OS Update\".	  คำแนะนำ        : เรียกใช้ `favor update --apply` หรือเปิด \"การตั้งค่า -> อัปเดต OS\"
+  Icon saved: {} ({} bytes)	  บันทึกไอคอนแล้ว: {} ({} ไบต์)
+  Icons in .rsrc : {}	  ไอคอนใน .rsrc  : {}
+  Imports ({})    : {}	  การนำเข้า ({})  : {}
+  Installer      : {}	  ตัวติดตั้ง       : {}
+  Latest release : {0} ({1})	  รุ่นล่าสุด       : {0} ({1})
+  Linux path     : {}	  พาธ Linux      : {}
+  Manifest DPI   : {}	  Manifest DPI   : {}
+  Manifest UAC   : {}	  Manifest UAC   : {}
+  OS root     : {}	  รูต OS      : {}
+  OTA image      : not attached (expected favoros-rootfs.sqsh in the release).	  อิมเมจ OTA     : ไม่ได้แนบมา (คาดว่าจะมี favoros-rootfs.sqsh ในรุ่นนี้)
+  OTA image      : {0}	  อิมเมจ OTA     : {0}
+  Page           : https://github.com/{0}/releases	  หน้าเว็บ        : https://github.com/{0}/releases
+  Repository     : https://github.com/{0}	  รีโพซิทอรี      : https://github.com/{0}
+  Runtimes       : {}	  รันไทม์         : {}
+  Sections ({})   : {}	  เซกชัน ({})     : {}
+  Shader cache: {}	  แคชเชเดอร์: {}
+  Status         : FavorOS {0} is up to date.	  สถานะ          : FavorOS {0} เป็นเวอร์ชันล่าสุดแล้ว
+  Status         : the repository has no published releases yet.	  สถานะ          : รีโพซิทอรียังไม่มีรุ่นที่เผยแพร่
+  Status         : update available {0} -> {1}!	  สถานะ          : มีอัปเดตพร้อมใช้งาน {0} -> {1}!
+  Subsystem      : {}	  ระบบย่อย       : {}
+  Target type    : {}	  ประเภทเป้าหมาย : {}
+  Type           : {}	  ประเภท         : {}
+  Wayland driver : {}	  ไดรเวอร์ Wayland: {}
+  Win32 engine   : {}	  เอนจิน Win32   : {}
+  Windows path   : {}	  พาธ Windows    : {}
+  Windows version: {}	  เวอร์ชัน Windows: {}
+ • firewall: {0}	 • ไฟร์วอลล์: {0}
+ • port {}/TCP opened in the firewall	 • เปิดพอร์ต {}/TCP ในไฟร์วอลล์แล้ว
+ • RDP firewall rule disabled	 • ปิดใช้งานกฎไฟร์วอลล์ RDP แล้ว
+ • SSH firewall rule disabled	 • ปิดใช้งานกฎไฟร์วอลล์ SSH แล้ว
+ • VNC firewall rule disabled	 • ปิดใช้งานกฎไฟร์วอลล์ VNC แล้ว
+% Utilization	% การใช้งาน
+(built-in FavorOS service)	(บริการในตัวของ FavorOS)
+(outside C:\\)	(นอก C:\\)
++ Copy	+ คัดลอก
++ Drive C:	+ ไดรฟ์ C:
++ EFI	+ EFI
+, view only	, ดูอย่างเดียว
+.deb package (Debian / Ubuntu)	แพ็กเกจ .deb (Debian / Ubuntu)
+.rpm package (Fedora / Red Hat)	แพ็กเกจ .rpm (Fedora / Red Hat)
+/s	/วินาที
+1 hour	1 ชั่วโมง
+1 min	1 นาที
+10 min	10 นาที
+15 min	15 นาที
+2 hours	2 ชั่วโมง
+2 min	2 นาที
+20 min	20 นาที
+24-hour clock	นาฬิกาแบบ 24 ชั่วโมง
+3 and 4	3 และ 4
+30 days	30 วัน
+30 min	30 นาที
+45 min	45 นาที
+5 min	5 นาที
+60 seconds	60 วินาที
+7 days	7 วัน
+<not installed>	<ไม่ได้ติดตั้ง>
+=== PE analysis: {} ===	=== การวิเคราะห์ PE: {} ===
+[Preview] Checking {} selected disks and clearing old metadata...	[ตัวอย่าง] กำลังตรวจสอบดิสก์ที่เลือก {} ลูก และล้างข้อมูลเมตาเก่า...
+[Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[ตัวอย่าง] กำลังติดตั้ง FavorOS 0.5 และโปรไฟล์ C:\\Users\\{} (รหัสผ่าน: {}, เข้าสู่ระบบอัตโนมัติ: {})
+[Preview] mdadm {}	[ตัวอย่าง] mdadm {}
+[Preview] Mirroring the UEFI bootloader to {} ESP partition(s)...	[ตัวอย่าง] กำลังมิเรอร์บูตโหลดเดอร์ UEFI ไปยังพาร์ติชัน ESP จำนวน {} พาร์ติชัน...
+[Preview] mkfs.ext4 -L FavorOS_C -O casefold {}	[ตัวอย่าง] mkfs.ext4 -L FavorOS_C -O casefold {}
+[Preview] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}	[ตัวอย่าง] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}
+\n=== FavorOS auto profile (no manual setup) ===	\n=== โปรไฟล์อัตโนมัติของ FavorOS (ไม่ต้องตั้งค่าด้วยตนเอง) ===
+\nPress Enter to close the window…	\nกด Enter เพื่อปิดหน้าต่าง…
+A fast system that runs Windows and Linux programs side by side. A short tour — one minute.	ระบบที่รวดเร็วซึ่งรันโปรแกรม Windows และ Linux ควบคู่กัน แนะนำการใช้งานสั้นๆ — หนึ่งนาที
+A program is still running in this terminal. Closing will terminate it.	ยังมีโปรแกรมทำงานอยู่ในเทอร์มินัลนี้ การปิดจะยุติการทำงานของโปรแกรม
+About	เกี่ยวกับระบบ
+About you	เกี่ยวกับคุณ
+Above normal	สูงกว่าปกติ
+Accent colour	สีเน้น
+Access to display, keyboard and mouse	เข้าถึงหน้าจอ แป้นพิมพ์ และเมาส์
+Accessibility	การช่วยการเข้าถึง
+active	ทำงานอยู่
+active (kernel NT Registry + Named Pipes)	ทำงานอยู่ (เคอร์เนล NT Registry + Named Pipes)
+Active time	เวลาใช้งาน
+active via binfmt_misc	ทำงานผ่าน binfmt_misc
+Adapter	อะแดปเตอร์
+Add	เพิ่ม
+Add a layout	เพิ่มผังแป้นพิมพ์
+Add a printer	เพิ่มเครื่องพิมพ์
+Add by address	เพิ่มตามที่อยู่
+Add layout…	เพิ่มผังแป้นพิมพ์…
+Add printer	เพิ่มเครื่องพิมพ์
+Add printer…	เพิ่มเครื่องพิมพ์…
+Add rule	เพิ่มกฎ
+Add text	เพิ่มข้อความ
+Add to desktop	เพิ่มไปยังเดสก์ท็อป
+Add to favorites	เพิ่มในรายการโปรด
+Add VPN	เพิ่ม VPN
+Added to the menu: {}	เพิ่มไปยังเมนูแล้ว: {}
+Address	ที่อยู่
+Address of this computer: {}	ที่อยู่ของคอมพิวเตอร์เครื่องนี้: {}
+administrator	ผู้ดูแลระบบ
+Administrator	ผู้ดูแลระบบ
+After name	หลังชื่อ
+Airplane mode	โหมดเครื่องบิน
+Alert sounds	เสียงแจ้งเตือน
+Algorithm	อัลกอริทึม
+Align to grid	จัดเรียงตามตาราง
+All	ทั้งหมด
+all	ทั้งหมด
+All apps	แอปทั้งหมด
+All apps are up to date	แอปทั้งหมดเป็นเวอร์ชันล่าสุดแล้ว
+All data on the selected disks or partitions marked for erasing will be lost.	ข้อมูลทั้งหมดบนดิสก์หรือพาร์ติชันที่เลือกให้ลบจะสูญหาย
+All incoming connections are allowed.	อนุญาตการเชื่อมต่อขาเข้าทั้งหมด
+All incoming connections are allowed. Turn protection on to block them.	อนุญาตการเชื่อมต่อขาเข้าทั้งหมด เปิดการป้องกันเพื่อบล็อก
+Allow	อนุญาต
+Allow password sign-in	อนุญาตการลงชื่อเข้าใช้ด้วยรหัสผ่าน
+Allowed	อนุญาตแล้ว
+Always	เสมอ
+An item with this name already exists	มีรายการชื่อนี้อยู่แล้ว
+Animate wallpaper	แสดงวอลเปเปอร์แบบเคลื่อนไหว
+Animation frame rate	อัตราเฟรมภาพเคลื่อนไหว
+Animations	ภาพเคลื่อนไหว
+Answer ping	ตอบกลับ ping
+any or 192.168.1.0/24	ใดก็ได้ หรือ 192.168.1.0/24
+Any time	ทุกเวลา
+App notifications	การแจ้งเตือนของแอป
+App Store	ร้านค้าแอป
+Appearance	รูปลักษณ์
+Applications	แอปพลิเคชัน
+Apply	ใช้
+Apply to all	ใช้กับทั้งหมด
+Applying…	กำลังใช้…
+Apps	แอป
+Apps appear here after they send their first notification.	แอปจะปรากฏที่นี่หลังจากส่งการแจ้งเตือนครั้งแรก
+Apps from Flathub run in a sandbox and are updated separately from FavorOS.	แอปจาก Flathub ทำงานในแซนด์บ็อกซ์และอัปเดตแยกต่างหากจาก FavorOS
+Arch Linux package	แพ็กเกจ Arch Linux
+Archive	ไฟล์บีบอัด
+Archives	ไฟล์บีบอัด
+Array type	ประเภทอาร์เรย์
+Assembling array {} ({}) on {}...	กำลังประกอบอาร์เรย์ {} ({}) บน {}...
+Audio	เสียง
+Audio and video server	เซิร์ฟเวอร์เสียงและวิดีโอ
+Audio device manager	ตัวจัดการอุปกรณ์เสียง
+Aurora	ออโรรา
+Auto	อัตโนมัติ
+Auto-hide	ซ่อนอัตโนมัติ
+Automatic DNS	DNS อัตโนมัติ
+Automatic firewall sync is off	ปิดการซิงค์ไฟร์วอลล์อัตโนมัติอยู่
+Automatic suspend (on battery)	พักเครื่องอัตโนมัติ (เมื่อใช้แบตเตอรี่)
+Automatic suspend (plugged in)	พักเครื่องอัตโนมัติ (เมื่อเสียบปลั๊ก)
+Available	พร้อมใช้งาน
+available (/dev/dri)	พร้อมใช้งาน (/dev/dri)
+available (/dev/kvm)	พร้อมใช้งาน (/dev/kvm)
+Available networks	เครือข่ายที่พร้อมใช้งาน
+Average frame time	เวลาเฟรมเฉลี่ย
+B	ไบต์
+Back	ย้อนกลับ
+Background opacity	ความทึบของพื้นหลัง
+Background processes	กระบวนการเบื้องหลัง
+Backup of the previous version (favor-rootfs.sqsh.prev) not found.	ไม่พบไฟล์สำรองของเวอร์ชันก่อนหน้า (favor-rootfs.sqsh.prev)
+Balance	สมดุล
+Balanced	สมดุล
+Banners on screen	แบนเนอร์บนหน้าจอ
+Banners, «Do not disturb» and notifications from apps	แบนเนอร์ «ห้ามรบกวน» และการแจ้งเตือนจากแอป
+Base name	ชื่อหลัก
+Base speed	ความเร็วพื้นฐาน
+Basic	พื้นฐาน
+Batch rename	เปลี่ยนชื่อเป็นชุด
+Batch rename…	เปลี่ยนชื่อเป็นชุด…
+Battery	แบตเตอรี่
+Battery health	สุขภาพแบตเตอรี่
+Battery, power mode and automatic suspend	แบตเตอรี่ โหมดพลังงาน และการพักเครื่องอัตโนมัติ
+Beam	เส้นตั้ง
+Before name	หน้าชื่อ
+Below normal	ต่ำกว่าปกติ
+Bitrate	บิตเรต
+Black and white	ขาวดำ
+Blinking cursor	เคอร์เซอร์กะพริบ
+Block	บล็อก
+Block outgoing by default	บล็อกขาออกเป็นค่าเริ่มต้น
+Bloom	เบ่งบาน
+Blue	น้ำเงิน
+Bluetooth	Bluetooth
+Bluetooth pairing	การจับคู่ Bluetooth
+Blur behind panels	เบลอพื้นหลังแผงควบคุม
+Boot (EFI)	บูต (EFI)
+Bottom	ด้านล่าง
+Bottom left	มุมซ้ายล่าง
+Bottom right	มุมขวาล่าง
+Bottom-right corner	มุมขวาล่าง
+Brightness	ความสว่าง
+Brightness is controlled by the monitor.	ความสว่างถูกควบคุมโดยหน้าจอ
+Buffers	บัฟเฟอร์
+By date	ตามวันที่
+By tags	ตามแท็ก
+By type	ตามประเภท
+Bypass for	ข้ามพร็อกซีสำหรับ
+cache	แคช
+Cached	แคชไว้
+Calculating…	กำลังคำนวณ…
+Calculator	เครื่องคิดเลข
+Cancel	ยกเลิก
+Cancel jobs	ยกเลิกงานพิมพ์
+Cancel the update	ยกเลิกการอัปเดต
+Cannot add the printer	ไม่สามารถเพิ่มเครื่องพิมพ์ได้
+Cannot divide by zero	ไม่สามารถหารด้วยศูนย์ได้
+Cannot end a system process or the FavorOS shell itself.	ไม่สามารถสิ้นสุดกระบวนการของระบบหรือเชลล์ของ FavorOS ได้
+Cannot open the picture	ไม่สามารถเปิดรูปภาพได้
+Cannot play this file	ไม่สามารถเล่นไฟล์นี้ได้
+cannot reach images.linuxcontainers.org: check your internet connection	ไม่สามารถเข้าถึง images.linuxcontainers.org ได้: โปรดตรวจสอบการเชื่อมต่ออินเทอร์เน็ต
+Cannot start the player	ไม่สามารถเริ่มโปรแกรมเล่นได้
+Capacity	ความจุ
+Caps Lock key	ปุ่ม Caps Lock
+Case sensitive	ตรงตามตัวพิมพ์ใหญ่-เล็ก
+Center	ตรงกลาง
+Change password	เปลี่ยนรหัสผ่าน
+Change picture	เปลี่ยนรูปภาพ
+Change wallpaper	เปลี่ยนวอลเปเปอร์
+Change…	เปลี่ยน…
+Characters: {}	ตัวอักษร: {}
+Charge	ประจุไฟ
+Charge cycles	รอบการชาร์จ
+Charging	กำลังชาร์จ
+Check for updates	ตรวจสอบการอัปเดต
+Check now	ตรวจสอบทันที
+Check that the printer is switched on, or enter its address below.	ตรวจสอบว่าเปิดเครื่องพิมพ์แล้ว หรือป้อนที่อยู่ของเครื่องพิมพ์ด้านล่าง
+Check the address: it should look like 192.168.1.50/24.	ตรวจสอบที่อยู่: ควรมีรูปแบบเช่น 192.168.1.50/24
+Check the clock against internet time servers	เทียบเวลากับเซิร์ฟเวอร์เวลาทางอินเทอร์เน็ต
+Checking for updates…	กำลังตรวจสอบการอัปเดต…
+Checking…	กำลังตรวจสอบ…
+Choose a balance between performance and battery life	เลือกสมดุลระหว่างประสิทธิภาพและอายุการใช้งานแบตเตอรี่
+Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	เลือกพาร์ติชันสำหรับไดรฟ์ C: และพาร์ติชันบูต (EFI) สามารถใช้พื้นที่ว่างเพื่อสร้างใหม่ได้
+Choose a picture for the lock screen and the sign-in screen	เลือกรูปภาพสำหรับหน้าจอล็อกและหน้าจอลงชื่อเข้าใช้
+Choose the language of the system. You can change it later in Settings.	เลือกภาษาของระบบ คุณสามารถเปลี่ยนได้ภายหลังในการตั้งค่า
+Choose…	เลือก…
+City, country or UTC offset	เมือง ประเทศ หรือส่วนต่าง UTC
+Clear	ล้าง
+Clear all	ล้างทั้งหมด
+Clearing old RAID metadata and preparing disks...	กำลังล้างข้อมูลเมตา RAID เก่าและเตรียมดิสก์...
+Click a display to configure its settings.	คลิกที่จอแสดงผลเพื่อกำหนดค่า
+Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	คลิกที่แป้นพิมพ์ลัดแล้วกดปุ่มใหม่ กด Esc เพื่อยกเลิก กด Backspace เพื่อปิดใช้งาน
+Click the clock at the top of the screen.	คลิกที่นาฬิกาด้านบนของหน้าจอ
+Click to insert · Esc close	คลิกเพื่อแทรก · กด Esc เพื่อปิด
+Click to sign in	คลิกเพื่อลงชื่อเข้าใช้
+Click to unlock	คลิกเพื่อปลดล็อก
+Clipboard	คลิปบอร์ด
+Clipboard and emoji	คลิปบอร์ดและอิโมจิ
+Clipboard history	ประวัติคลิปบอร์ด
+Close	ปิด
+Close all windows	ปิดหน้าต่างทั้งหมด
+Close tab	ปิดแท็บ
+Close terminal?	ปิดเทอร์มินัลหรือไม่?
+Close the window	ปิดหน้าต่าง
+Close window	ปิดหน้าต่าง
+Colour	สี
+Colour warmth	ความอุ่นของสี
+Combines the disks into one fast drive C:.	รวมดิสก์เข้าเป็นไดรฟ์ C: ที่รวดเร็วเพียงไดรฟ์เดียว
+Command line	บรรทัดคำสั่ง
+Compatibility for X11 programs	ความเข้ากันได้สำหรับโปรแกรม X11
+Completed	เสร็จสมบูรณ์
+Compose key	ปุ่ม Compose
+Compositor and desktop shell	คอมโพซิเตอร์และเชลล์เดสก์ท็อป
+Compositor frames	เฟรมของคอมโพซิเตอร์
+Compress	บีบอัด
+Compressed memory (zram)	หน่วยความจำแบบบีบอัด (zram)
+Compressing…	กำลังบีบอัด…
+Compression ratio	อัตราการบีบอัด
+Computer name	ชื่อคอมพิวเตอร์
+Confirm	ยืนยัน
+Confirm that this code matches the one shown on {}:	ยืนยันว่ารหัสนี้ตรงกับที่แสดงบน {}:
+Connect	เชื่อมต่อ
+Connect a printer with USB or add one from your network.	เชื่อมต่อเครื่องพิมพ์ผ่าน USB หรือเพิ่มจากเครือข่ายของคุณ
+Connect to this computer over the network	เชื่อมต่อกับคอมพิวเตอร์เครื่องนี้ผ่านเครือข่าย
+Connected	เชื่อมต่อแล้ว
+Connected to Wi-Fi “{0}”	เชื่อมต่อกับ Wi-Fi “{0}” แล้ว
+Connected to Wi-Fi “{0}” ({1}: {2})	เชื่อมต่อกับ Wi-Fi “{0}” ({1}: {2}) แล้ว
+Connected with USB	เชื่อมต่อผ่าน USB
+Connected · battery {}%	เชื่อมต่อแล้ว · แบตเตอรี่ {}%
+Connected · {}	เชื่อมต่อแล้ว · {}
+Connecting…	กำลังเชื่อมต่อ…
+Container {0} removed	ลบคอนเทนเนอร์ {0} แล้ว
+Content moves in the direction of your fingers	เนื้อหาเลื่อนไปตามทิศทางของนิ้ว
+Contents	เนื้อหา
+Control centre	ศูนย์ควบคุม
+Controlled via ACPI platform profile	ควบคุมผ่านโปรไฟล์แพลตฟอร์ม ACPI
+Controlled via CPU energy performance preference (EPP)	ควบคุมผ่านค่ากำหนดประสิทธิภาพพลังงาน CPU (EPP)
+Controlled via power-profiles-daemon	ควบคุมผ่าน power-profiles-daemon
+Copies	จำนวนสำเนา
+Copy	คัดลอก
+Copy path	คัดลอกพาธ
+Copy text or a picture — it will show up here so you can paste it again later.	คัดลอกข้อความหรือรูปภาพ — รายการจะปรากฏที่นี่เพื่อให้คุณวางซ้ำได้ในภายหลัง
+Copying the FavorOS system image (SquashFS) to the target volume...	กำลังคัดลอกอิมเมจระบบ FavorOS (SquashFS) ไปยังวอลุ่มปลายทาง...
+Copying the system image…	กำลังคัดลอกอิมเมจระบบ…
+Copying the system…	กำลังคัดลอกระบบ…
+Copying…	กำลังคัดลอก…
+Cores	คอร์
+Corrupted base64 data in the SSH key	ข้อมูล base64 ในคีย์ SSH เสียหาย
+Could not apply the rules: {}	ไม่สามารถใช้กฎได้: {}
+Could not authenticate to “{0}” (check the Wi-Fi password)	ไม่สามารถยืนยันตัวตนกับ “{0}” ได้ (ตรวจสอบรหัสผ่าน Wi-Fi)
+Could not check for updates	ไม่สามารถตรวจสอบการอัปเดตได้
+Could not connect to api.github.com. Check your internet access.	ไม่สามารถเชื่อมต่อกับ api.github.com ได้ โปรดตรวจสอบการเชื่อมต่ออินเทอร์เน็ต
+Could not create folder {}: {1}	ไม่สามารถสร้างโฟลเดอร์ {} ได้: {1}
+Could not create {}: {1}	ไม่สามารถสร้าง {} ได้: {1}
+could not download the components: check your internet connection	ไม่สามารถดาวน์โหลดส่วนประกอบได้: โปรดตรวจสอบการเชื่อมต่ออินเทอร์เน็ต
+Could not download the files. Check your internet connection and try again.	ไม่สามารถดาวน์โหลดไฟล์ได้ โปรดตรวจสอบการเชื่อมต่ออินเทอร์เน็ตแล้วลองอีกครั้ง
+Could not download the Flathub catalogue. Check the internet connection.	ไม่สามารถดาวน์โหลดแค็ตตาล็อก Flathub ได้ โปรดตรวจสอบการเชื่อมต่ออินเทอร์เน็ต
+Could not end PID {1}: {}	ไม่สามารถสิ้นสุด PID {1} ได้: {}
+Could not initialize C:\\: {0}	ไม่สามารถเริ่มต้น C:\\ ได้: {0}
+Could not install “{}”	ไม่สามารถติดตั้ง “{}” ได้
+Could not open {} for SHA-256: {1}	ไม่สามารถเปิด {} สำหรับ SHA-256 ได้: {1}
+Could not parse number '{0}'	ไม่สามารถแยกวิเคราะห์ตัวเลข '{0}' ได้
+Could not prepare the update file: {0}	ไม่สามารถเตรียมไฟล์อัปเดตได้: {0}
+Could not save the password: {}	ไม่สามารถบันทึกรหัสผ่านได้: {}
+Could not save {}: {1}	ไม่สามารถบันทึก {} ได้: {1}
+could not set up yay	ไม่สามารถตั้งค่า yay ได้
+Could not start curl to check GitHub Releases: {0}	ไม่สามารถเริ่ม curl เพื่อตรวจสอบ GitHub Releases ได้: {0}
+Could not start dropbear: {0}	ไม่สามารถเริ่ม dropbear ได้: {0}
+Could not start nmcli: {0}	ไม่สามารถเริ่ม nmcli ได้: {0}
+Could not start the curl download: {0}	ไม่สามารถเริ่มการดาวน์โหลดด้วย curl ได้: {0}
+Could not start wpa_supplicant: {0}	ไม่สามารถเริ่ม wpa_supplicant ได้: {0}
+Could not start xrdp: {0}	ไม่สามารถเริ่ม xrdp ได้: {0}
+Could not start {}: {1}	ไม่สามารถเริ่ม {} ได้: {1}
+Could not write the rollback flag: {0}	ไม่สามารถเขียนแฟล็กการย้อนกลับได้: {0}
+Could not write {0}: {1}	ไม่สามารถเขียน {0} ได้: {1}
+Could not write {}: {1}	ไม่สามารถเขียน {} ได้: {1}
+CPU	CPU
+CPU time	เวลา CPU
+Create	สร้าง
+Create folder	สร้างโฟลเดอร์
+Create: {} — {}	สร้าง: {} — {}
+Created	สร้างเมื่อ
+Creating copy…	กำลังสร้างสำเนา…
+Creating drive C:…	กำลังสร้างไดรฟ์ C:…
+Creating GPT partition table on {} ({})...	กำลังสร้างตารางพาร์ติชัน GPT บน {} ({})...
+Creating partition: {} ({})	กำลังสร้างพาร์ติชัน: {} ({})
+Current password	รหัสผ่านปัจจุบัน
+Cursor shape	รูปร่างเคอร์เซอร์
+Cut	ตัด
+d	วัน
+Dark	มืด
+Dark style	ธีมมืด
+Data is stored on every disk. Losing one is not a problem.	ข้อมูลถูกจัดเก็บไว้ในดิสก์ทุกลูก หากเสียไปหนึ่งลูกจะไม่ส่งผลกระทบ
+Data will be lost	ข้อมูลจะสูญหาย
+Date	วันที่
+Date and time	วันที่และเวลา
+Date modified	วันที่แก้ไข
+Date, time and language	วันที่ เวลา และภาษา
+Default	ค่าเริ่มต้น
+Default apps	แอปเริ่มต้น
+Degraded — a disk failed	ประสิทธิภาพลดลง — มีดิสก์เสียหาย
+Delete	ลบ
+Delete everything in the trash forever?	ลบทุกอย่างในถังขยะอย่างถาวรหรือไม่?
+Delete forever	ลบอย่างถาวร
+Delete partition {} ({}, {})	ลบพาร์ติชัน {} ({}, {})
+Delete permanently	ลบอย่างถาวร
+Delete permanently?	ลบอย่างถาวรหรือไม่?
+Delete the selected items forever?	ลบรายการที่เลือกอย่างถาวรหรือไม่?
+Deleted	ลบแล้ว
+Deleting partitions {} on {1}	กำลังลบพาร์ติชัน {} บน {1}
+Description	คำอธิบาย
+Design capacity	ความจุตามสเปก
+Desktop	เดสก์ท็อป
+Desktop and dock	เดสก์ท็อปและด็อก
+Desktop portal: file dialogs, screenshots, settings for apps	พอร์ทัลเดสก์ท็อป: กล่องโต้ตอบไฟล์ ภาพหน้าจอ และการตั้งค่าสำหรับแอป
+Desktop settings	การตั้งค่าเดสก์ท็อป
+Desktop, dock, top bar and workspaces	เดสก์ท็อป ด็อก แถบด้านบน และพื้นที่ทำงาน
+Details	รายละเอียด
+Developer tools	เครื่องมือสำหรับนักพัฒนา
+Device	อุปกรณ์
+Device detection	การตรวจจับอุปกรณ์
+Device {} can now be safely removed.	สามารถถอดอุปกรณ์ {} ออกได้อย่างปลอดภัยแล้ว
+Devices did not appear: {}	ไม่พบอุปกรณ์: {}
+Dimensions	ขนาดภาพ
+Disable while typing	ปิดใช้งานขณะพิมพ์
+Disabled	ปิดใช้งาน
+Discard	ละทิ้ง
+Disconnect	ตัดการเชื่อมต่อ
+Disconnected	ตัดการเชื่อมต่อแล้ว
+Disconnecting…	กำลังตัดการเชื่อมต่อ…
+Disk	ดิสก์
+Disk read / written	อ่าน / เขียนดิสก์
+Disk too small: at least 2 GB is required on each disk.	ดิสก์เล็กเกินไป: ต้องมีพื้นที่อย่างน้อย 2 GB ในดิสก์แต่ละลูก
+Disk {}	ดิสก์ {}
+Disks	ดิสก์
+Disks and USB drives	ดิสก์และไดรฟ์ USB
+Disks work together, no protection from a disk failure	ดิสก์ทำงานร่วมกัน โดยไม่มีการป้องกันหากดิสก์เสียหาย
+Display	จอแสดงผล
+Display arrangement	การจัดเรียงจอแสดงผล
+Display charge percentage next to the battery icon in the top bar	แสดงเปอร์เซ็นต์แบตเตอรี่ข้างไอคอนแบตเตอรี่บนแถบด้านบน
+Display settings are not available	การตั้งค่าจอแสดงผลไม่พร้อมใช้งาน
+DNS	DNS
+DNS servers must be IP addresses, e.g. 1.1.1.1.	เซิร์ฟเวอร์ DNS ต้องเป็นที่อยู่ IP เช่น 1.1.1.1
+Do not disturb	ห้ามรบกวน
+Dock	ด็อก
+Document	เอกสาร
+Documents	เอกสาร
+Done	เสร็จสิ้น
+Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	เสร็จสิ้น! (โหมดตัวอย่าง: ดิสก์จริงของเครื่องไม่ได้ถูกเปลี่ยนแปลง ใน Live FavorOS: {})
+Done.	เสร็จสิ้น
+Double click!	ดับเบิลคลิก!
+Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	ดับเบิลคลิกที่ไฟล์ .exe เพื่อเปิดใช้งาน เกมและโปรแกรมจะถูกเก็บไว้ในไดรฟ์ C: เหมือนใน Windows
+Download and install	ดาวน์โหลดและติดตั้ง
+Download error {}: {}	ข้อผิดพลาดในการดาวน์โหลด {}: {}
+Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	ไฟล์ที่ดาวน์โหลด {} ไม่ใช่อิมเมจ SquashFS ที่ถูกต้อง (ไฟล์เสียหายหรือเป็นการตอบกลับแบบ HTML)
+Downloading FavorOS {}…	กำลังดาวน์โหลด FavorOS {}…
+Downloading the Flathub catalogue…	กำลังดาวน์โหลดแค็ตตาล็อก Flathub…
+Downloading {} components…	กำลังดาวน์โหลดส่วนประกอบ {}…
+Downloads	ดาวน์โหลด
+Drag a window to a screen edge to fill half of it, to the top — to maximise.	ลากหน้าต่างไปที่ขอบหน้าจอเพื่อแสดงเต็มครึ่งจอ หรือลากไปด้านบนเพื่อขยายเต็มจอ
+Drive C:	ไดรฟ์ C:
+Drive C: needs at least 4 GB.	ไดรฟ์ C: ต้องมีพื้นที่อย่างน้อย 4 GB
+drive C: {}	ไดรฟ์ C: {}
+Driver	ไดรเวอร์
+Drives	ไดรฟ์
+Drop here to bookmark	วางที่นี่เพื่อปักหมุด
+Drop on another app to make a folder	วางบนแอปอื่นเพื่อสร้างโฟลเดอร์
+dropbear exited with an error (code {}). Check /run/favor-ssh.log	dropbear จบการทำงานด้วยข้อผิดพลาด (รหัส {}) ตรวจสอบ /run/favor-ssh.log
+Dunes	เนินทราย
+Duplicate	ทำสำเนา
+Duration	ระยะเวลา
+DVD/ISO drive	ไดรฟ์ DVD/ISO
+e.g. Office	เช่น สำนักงาน
+Each desktop keeps its own windows. Super+1…4 switches between them.	แต่ละเดสก์ท็อปเก็บหน้าต่างแยกจากกัน กด Super+1…4 เพื่อสลับไปมา
+Earlier this year	ก่อนหน้านี้ในปีนี้
+Eco (30 fps)	ประหยัดพลังงาน (30 fps)
+Edit	แก้ไข
+Effects	เอฟเฟกต์
+Emoji	อิโมจิ
+Empty	ว่างเปล่า
+empty command	คำสั่งว่างเปล่า
+Empty document	เอกสารเปล่า
+Empty trash	ล้างถังขยะ
+Empty Trash	ล้างถังขยะ
+en {}	th {}
+Enable intermediate 125%, 150% and 175% scale steps	เปิดใช้ระดับมาตราส่วนเพิ่มเติม 125%, 150% และ 175%
+Enabled	เปิดใช้งาน
+ENABLED (Linux kernel)	เปิดใช้งานแล้ว (เคอร์เนล Linux)
+End	สิ้นสุด
+End process tree	สิ้นสุดโครงสร้างกระบวนการ
+End task	สิ้นสุดงาน
+End “%1” and all its child processes? Unsaved data will be lost.	สิ้นสุด “%1” และกระบวนการลูกทั้งหมดหรือไม่? ข้อมูลที่ยังไม่ได้บันทึกจะสูญหาย
+Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	ขยายหน้าจอรอบตัวชี้ · Super+Alt+8, ซูมด้วย Super+Alt+= และ Super+Alt+−
+Enter a name for the rule.	ป้อนชื่อสำหรับกฎ
+Enter Password	ป้อนรหัสผ่าน
+Enter the network name (SSID)	ป้อนชื่อเครือข่าย (SSID)
+Enter the PIN or passkey for {}:	ป้อน PIN หรือรหัสผ่านสำหรับ {}:
+Enter this code on {}:	ป้อนรหัสนี้บน {}:
+Enter your name.	ป้อนชื่อของคุณ
+EnvironmentFile {} not found	ไม่พบ EnvironmentFile {}
+Erase disk	ล้างดิสก์
+Error creating {}: {1}	เกิดข้อผิดพลาดขณะสร้าง {}: {1}
+Error downloading the OTA image.	เกิดข้อผิดพลาดขณะดาวน์โหลดอิมเมจ OTA
+Error reading volumes: {0}	เกิดข้อผิดพลาดขณะอ่านวอลุ่ม: {0}
+Error reading {} for SHA-256: {1}	เกิดข้อผิดพลาดขณะอ่าน {} สำหรับ SHA-256: {1}
+Error saving the key: {0}	เกิดข้อผิดพลาดขณะบันทึกคีย์: {0}
+Error saving the keys: {0}	เกิดข้อผิดพลาดขณะบันทึกคีย์: {0}
+Error saving the pending image: {0}	เกิดข้อผิดพลาดขณะบันทึกอิมเมจที่รอดำเนินการ: {0}
+Error starting curl: {0}	เกิดข้อผิดพลาดขณะเริ่ม curl: {0}
+Error starting engine {}: {1}	เกิดข้อผิดพลาดขณะเริ่มเอนจิน {}: {1}
+Error writing {}: {1}	เกิดข้อผิดพลาดขณะเขียน {}: {1}
+Ethernet	Ethernet
+Every disk holds a full copy; survives a failed disk	ดิสก์ทุกลูกเก็บสำเนาเต็มรูปแบบ ทนทานหากดิสก์เสียหายหนึ่งลูก
+Existing file	ไฟล์ที่มีอยู่แล้ว
+exit code {}	รหัสออก {}
+Expected ',' or ']' at position {}	คาดหวัง ',' หรือ ']' ที่ตำแหน่ง {}
+Expected ',' or '}}' at position {}	คาดหวัง ',' หรือ '}}' ที่ตำแหน่ง {}
+Expected ':' after key \"{0}\"	คาดหวัง ':' หลังคีย์ \"{0}\"
+Expected a JSON literal at position {}	คาดหวังค่าคงที่ JSON ที่ตำแหน่ง {}
+Expected a JSON string at position {}	คาดหวังสตริง JSON ที่ตำแหน่ง {}
+Explore	สำรวจ
+Extra Ctrl	ใช้เป็น Ctrl เพิ่มเติม
+Extract here	แตกไฟล์ที่นี่
+Extracting…	กำลังแตกไฟล์…
+Failed to run rfkill	ไม่สามารถเรียกใช้ rfkill ได้
+Failed to start {0}: {1}	ไม่สามารถเริ่ม {0} ได้: {1}
+Fast finger movements move the pointer further	การเลื่อนนิ้วเร็วจะขยับตัวชี้ไปได้ไกลขึ้น
+Faster than one disk and survives the failure of any one of them.	เร็วกว่าดิสก์ลูกเดียวและทนทานหากดิสก์ลูกใดลูกหนึ่งเสียหาย
+favor-box as-user -- program [arguments]	favor-box as-user -- โปรแกรม [อาร์กิวเมนต์]
+favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <package>	favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <แพ็กเกจ>
+favor-box install <file.deb|.rpm|.pkg.tar.zst>	favor-box install <ไฟล์.deb|.rpm|.pkg.tar.zst>
+favor-box launch <box> <package>	favor-box launch <box> <แพ็กเกจ>
+favor-box: unknown command \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>	favor-box: ไม่รู้จักคำสั่ง \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <ไฟล์> | sync | rm <box>
+favor-svc — FavorOS service manager\n\n  favor-svc daemon\n  favor-svc <systemctl command> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]	favor-svc — ตัวจัดการบริการของ FavorOS\n\n  favor-svc daemon\n  favor-svc <คำสั่ง systemctl> [บริการ…]\n  service <บริการ> start|stop|restart|status\n  journalctl -u <บริการ> [-f] [-n N]
+Favorites	รายการโปรด
+FavorOS (mirror {})	FavorOS (มิเรอร์ {})
+FavorOS apps ({}):	แอป FavorOS ({}):
+FavorOS connects to these networks automatically. The last one you chose is preferred.	FavorOS จะเชื่อมต่อเครือข่ายเหล่านี้โดยอัตโนมัติ โดยเลือกเครือข่ายล่าสุดที่คุณใช้เป็นอันดับแรก
+FavorOS diagnostics:	การวินิจฉัย FavorOS:
+FavorOS drives found:	พบไดรฟ์ FavorOS:
+FavorOS installation	การติดตั้ง FavorOS
+FavorOS installation complete! Volume: {} ({}) • casefold={}	ติดตั้ง FavorOS เสร็จสมบูรณ์! วอลุ่ม: {} ({}) • casefold={}
+FavorOS is built with Smithay and Slint (slint.dev).	FavorOS สร้างขึ้นด้วย Smithay และ Slint (slint.dev)
+FavorOS is installed	ติดตั้ง FavorOS แล้ว
+FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.	FavorOS กำลังทำงานจากไดรฟ์ USB: แอปจะถูกเก็บไว้ในหน่วยความจำและแอปขนาดใหญ่จะไม่สามารถติดตั้งได้ ติดตั้ง FavorOS เพื่อใช้งานร้านค้าแอปได้อย่างเต็มรูปแบบ
+FavorOS is up to date	FavorOS เป็นเวอร์ชันล่าสุดแล้ว
+FavorOS Media	FavorOS มีเดีย
+FavorOS sysroot initialized:	เริ่มต้น FavorOS sysroot แล้ว:
+FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.	อัปเดต FavorOS {} ({:.1} MB, {2}) พร้อมติดตั้งแล้ว รีสตาร์ตคอมพิวเตอร์เพื่อดำเนินการอัปเดต
+FavorOS updates as a whole: the system image is replaced on restart, your files stay.	FavorOS อัปเดตทั้งระบบพร้อมกัน: อิมเมจระบบจะถูกแทนที่เมื่อรีสตาร์ต โดยไฟล์ของคุณยังคงอยู่ครบถ้วน
+FavorOS Windows Runner	ตัวรัน Windows ของ FavorOS
+FavorOS {} is available	มี FavorOS {} พร้อมใช้งาน
+File	ไฟล์
+File already exists	มีไฟล์นี้อยู่แล้ว
+File operations	การทำงานกับไฟล์
+Files	ไฟล์
+Files found	ไฟล์ที่พบ
+Filesystem	ระบบไฟล์
+Find	ค้นหา
+Find in document	ค้นหาในเอกสาร
+Find in history…	ค้นหาในประวัติ…
+Finding out where you are…	กำลังระบุตำแหน่งของคุณ…
+Fingers for gestures	จำนวนนิ้วสำหรับท่าทาง
+Finishing the setup…	กำลังตั้งค่าขั้นตอนสุดท้าย…
+Firewall	ไฟร์วอลล์
+Firewall turned off.	ปิดไฟร์วอลล์แล้ว
+Flatpak is not installed in this system.	ไม่ได้ติดตั้ง Flatpak ในระบบนี้
+Folder	โฟลเดอร์
+Folder not found	ไม่พบโฟลเดอร์
+Folders	โฟลเดอร์
+Folders first	แสดงโฟลเดอร์ก่อน
+Folds	รอยพับ
+Font	แบบอักษร
+Font size	ขนาดอักษร
+For apps started after the change	สำหรับแอปที่เปิดหลังจากเปลี่ยนการตั้งค่า
+For example, Alex	เช่น สมชาย
+For example, Game server	เช่น เซิร์ฟเวอร์เกม
+For left-handed use, choose the right button	สำหรับผู้ถนัดซ้าย ให้เลือกปุ่มขวา
+Forget	ลืมเครือข่าย
+Format	รูปแบบ
+format as boot partition	ฟอร์แมตเป็นพาร์ติชันบูต
+format as drive C:	ฟอร์แมตเป็นไดรฟ์ C:
+Formatting boot partition {0}	กำลังฟอร์แมตพาร์ติชันบูต {0}
+Formatting the UEFI system partition (FAT32) on {0}...	กำลังฟอร์แมตพาร์ติชันระบบ UEFI (FAT32) บน {0}...
+Formatting {0} as ext4 (casefold for C:\\)...	กำลังฟอร์แมต {0} เป็น ext4 (casefold สำหรับ C:\\)...
+Four or more disks; fast and survives a failed disk	ดิสก์สี่ลูกขึ้นไป รวดเร็วและทนทานหากดิสก์เสียหายหนึ่งลูก
+fps	fps
+Fractional scaling	มาตราส่วนแบบทศนิยม
+Free	ว่าง
+Free space	พื้นที่ว่าง
+Free space: {}	พื้นที่ว่าง: {}
+Frequency driver	ไดรเวอร์ความถี่
+From	ตั้งแต่
+From the location of your network	ตามตำแหน่งของเครือข่ายคุณ
+from {}	จาก {}
+Frosted glass under the top bar, dock and menus	เอฟเฟกต์กระจกฝ้าใต้แถบด้านบน ด็อก และเมนู
+Full charge capacity	ความจุเมื่อชาร์จเต็ม
+Fully charged	ชาร์จเต็มแล้ว
+Games	เกม
+Gateway	เกตเวย์
+gateway	เกตเวย์
+GB	GB
+General	ทั่วไป
+Genie	จินนี่
+GHz	GHz
+GitHub API rate limit reached. Try again in a few minutes.	ถึงขีดจำกัดคำขอของ GitHub API แล้ว โปรดลองอีกครั้งในอีกไม่กี่นาที
+GitHub API returned HTTP {0}. Check your internet connection.	GitHub API ส่งกลับ HTTP {0} โปรดตรวจสอบการเชื่อมต่ออินเทอร์เน็ต
+GitHub API returned HTTP {0}. Repository: {1}	GitHub API ส่งกลับ HTTP {0} รีโพซิทอรี: {1}
+GitHub connection error: {0}	ข้อผิดพลาดการเชื่อมต่อ GitHub: {0}
+Go to desktop 1…4	ไปยังเดสก์ท็อป 1…4
+Good afternoon, {}	สวัสดีตอนบ่าย {}
+Good evening, {}	สวัสดีตอนเย็น {}
+Good morning and the date in the top-left corner	“สวัสดีตอนเช้า” และวันที่ที่มุมซ้ายบน
+Good morning, {}	สวัสดีตอนเช้า {}
+Good night, {}	ราตรีสวัสดิ์ {}
+GPU	GPU
+GPU clock	ความเร็วสัญญาณนาฬิกา GPU
+Graphics	กราฟิก
+Graphics and photo	กราฟิกและรูปภาพ
+Gray	เทา
+Green	เขียว
+Greeting	คำทักทาย
+Group	จัดกลุ่ม
+h	ชม.
+Handles	แฮนเดิล
+Hard disk ({0})	ฮาร์ดดิสก์ ({0})
+Hardware address	ที่อยู่ฮาร์ดแวร์
+HDD	HDD
+Headphones, mice, keyboards and other devices	หูฟัง เมาส์ แป้นพิมพ์ และอุปกรณ์อื่นๆ
+Healthy	ปกติ
+hidden (Linux root isolated)	ซ่อนอยู่ (รูต Linux ถูกแยกส่วน)
+High	สูง
+High contrast	คอนทราสต์สูง
+High performance and power usage	ประสิทธิภาพสูงสุดและการใช้พลังงานสูง
+High priority	ลำดับความสำคัญสูง
+Hills	เนินเขา
+Hold a key here…	กดปุ่มค้างไว้ที่นี่…
+Home	หน้าหลัก
+Home network	เครือข่ายในบ้าน
+Horizon	เส้นขอบฟ้า
+Hot corner, window switching and workspaces	มุมลัด การสลับหน้าต่าง และพื้นที่ทำงาน
+Hot corners	มุมลัด
+How long to hold a key before it repeats	ระยะเวลาที่กดปุ่มค้างไว้ก่อนจะพิมพ์ซ้ำ
+Huge	ใหญ่มาก
+ICMP has no ports; leave the port empty.	ICMP ไม่มีพอร์ต ให้เว้นช่องพอร์ตว่างไว้
+Icon size	ขนาดไอคอน
+Icons grow under the pointer	ไอคอนขยายใหญ่ขึ้นเมื่อชี้เมาส์
+Icons on the desktop	ไอคอนบนเดสก์ท็อป
+If any disk fails, the data will be lost. Keep backups.	หากดิสก์ลูกใดลูกหนึ่งเสียหาย ข้อมูลจะสูญหาย ควรสำรองข้อมูลไว้เสมอ
+If something broke after the last update.	หากมีบางอย่างทำงานผิดปกติหลังการอัปเดตครั้งล่าสุด
+If the server asks for it	หากเซิร์ฟเวอร์ร้องขอ
+Ignore accidental touches while typing on the keyboard	ละเว้นการสัมผัสโดยไม่ได้ตั้งใจขณะพิมพ์บนแป้นพิมพ์
+Image	รูปภาพ
+Image Viewer	โปรแกรมดูรูปภาพ
+Images	รูปภาพ
+Import a WireGuard or OpenVPN file, or enter PPTP server details.	นำเข้าไฟล์ WireGuard หรือ OpenVPN หรือป้อนรายละเอียดเซิร์ฟเวอร์ PPTP
+In use	กำลังใช้งาน
+Include extension	รวมส่วนขยายไฟล์
+Incoming	ขาเข้า
+Incoming connections are closed by default. Change profiles and rules in the Firewall app.	การเชื่อมต่อขาเข้าถูกปิดเป็นค่าเริ่มต้น เปลี่ยนโปรไฟล์และกฎได้ในแอปไฟร์วอลล์
+Incoming connections are closed; ping and discovery in the local network work.	การเชื่อมต่อขาเข้าถูกปิด การ ping และการค้นพบในเครือข่ายท้องถิ่นยังคงทำงานได้
+Incomplete expression	นิพจน์ไม่สมบูรณ์
+Incomplete SSH key format (expected: <type> <base64> [comment])	รูปแบบคีย์ SSH ไม่สมบูรณ์ (รูปแบบที่คาดหวัง: <type> <base64> [comment])
+Initialization error: {0}	ข้อผิดพลาดในการเริ่มต้น: {0}
+Initializing unified drive C:\\ (casefold, user {})...	กำลังเริ่มต้นไดรฟ์ C:\\ แบบรวม (casefold, ผู้ใช้ {})...
+Input	อินพุต
+Input device	อุปกรณ์อินพุต
+Input level	ระดับสัญญาณเข้า
+Input sources	ผังแป้นพิมพ์
+Input volume	ระดับเสียงอินพุต
+Install	ติดตั้ง
+Install a program	ติดตั้งโปรแกรม
+Install now	ติดตั้งทันที
+Install on a single disk.	ติดตั้งบนดิสก์ลูกเดียว
+Installation failed	การติดตั้งล้มเหลว
+Installation failed (code {0}).	การติดตั้งล้มเหลว (รหัส {0})
+Installation failed.	การติดตั้งล้มเหลว
+installed	ติดตั้งแล้ว
+Installed	ติดตั้งแล้ว
+Installed version: {}	เวอร์ชันที่ติดตั้ง: {}
+Installing FavorOS…	กำลังติดตั้ง FavorOS…
+Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	กำลังติดตั้งบูตโหลดเดอร์ UEFI (BOOTX64.EFI + เคอร์เนล) บน {2} (มิเรอร์ {}/{})...
+Installing…	กำลังติดตั้ง…
+Interface language	ภาษาของอินเทอร์เฟซ
+Interface language, clock and time zone	ภาษาของอินเทอร์เฟซ นาฬิกา และเขตเวลา
+internal error	ข้อผิดพลาดภายใน
+Internet	อินเทอร์เน็ต
+Invalid \\uXXXX	\\uXXXX ไม่ถูกต้อง
+Invalid characters in name	มีอักขระที่ไม่ถูกต้องในชื่อ
+Invalid disk configuration.	การกำหนดค่าดิสก์ไม่ถูกต้อง
+Invalid GitHub API response: {0}	การตอบกลับจาก GitHub API ไม่ถูกต้อง: {0}
+Invalid hex number \\u{0}	เลขฐานสิบหก \\u{0} ไม่ถูกต้อง
+Invalid JSON number	ตัวเลข JSON ไม่ถูกต้อง
+invalid package name	ชื่อแพ็กเกจไม่ถูกต้อง
+Invalid UTF-8 string in JSON	สตริง UTF-8 ใน JSON ไม่ถูกต้อง
+Invert selection	กลับด้านการเลือก
+Invisible on the network: no ping replies, protection against scans and SYN floods.	ซ่อนตัวบนเครือข่าย: ไม่ตอบกลับ ping และป้องกันการสแกนและการโจมตี SYN flood
+IP address: {}	ที่อยู่ IP: {}
+IPv4 address	ที่อยู่ IPv4
+IPv6 address	ที่อยู่ IPv6
+Items in Trash can be restored or permanently removed.	รายการในถังขยะสามารถกู้คืนหรือลบอย่างถาวรได้
+Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}	งานสำหรับ {0}.service ล้มเหลว: {1}\nดูรายละเอียด: systemctl status {0} หรือ journalctl -u {0}
+KB	KB
+Keep	เก็บไว้
+Keep both	เก็บไว้ทั้งคู่
+Keep partitions	เก็บพาร์ติชันไว้
+Keep these display settings?	เก็บการตั้งค่าจอแสดงผลเหล่านี้ไว้หรือไม่?
+Kernel	เคอร์เนล
+Keyboard	แป้นพิมพ์
+Keyboard shortcuts	แป้นพิมพ์ลัด
+Landscape	แนวนอน
+Landscape (flipped)	แนวนอน (กลับด้าน)
+Language	ภาษา
+Large	ใหญ่
+Large text	ข้อความขนาดใหญ่
+Last week	สัปดาห์ที่แล้ว
+Late frames	เฟรมล่าช้า
+Later	ภายหลัง
+Launch preparation error: {0}	ข้อผิดพลาดในการเตรียมเปิดใช้งาน: {0}
+Layout switching	การสลับผังแป้นพิมพ์
+Layouts and keyboard shortcuts	ผังแป้นพิมพ์และแป้นพิมพ์ลัด
+Leave the new password empty to remove it.	เว้นช่องรหัสผ่านใหม่ว่างไว้หากต้องการลบรหัสผ่าน
+Left	ซ้าย
+Left {}%	ซ้าย {}%
+License	สัญญาอนุญาต
+Light	สว่าง
+Light style	ธีมสว่าง
+Light waves	คลื่นแสง
+Limit the rate of new connections.	จำกัดอัตราการเชื่อมต่อใหม่
+lines	บรรทัด
+Lines: {}	บรรทัด: {}
+Link	ลิงก์
+Link speed	ความเร็วการเชื่อมต่อ
+Listening ports	พอร์ตที่รอรับการเชื่อมต่อ
+Live	เคลื่อนไหว
+Live microphone level	ระดับเสียงไมโครโฟนแบบเรียลไทม์
+Live pictures	ภาพเคลื่อนไหว
+Live wallpapers are drawn by the graphics card and do not load the processor.	วอลเปเปอร์แบบเคลื่อนไหวถูกเรนเดอร์โดยการ์ดจอและไม่เพิ่มภาระให้ซีพียู
+Loading pictures…	กำลังโหลดรูปภาพ…
+Local disk	ดิสก์ภายในเครื่อง
+Local disk (C:)	ดิสก์ภายในเครื่อง (C:)
+Local network discovery	การค้นพบในเครือข่ายท้องถิ่น
+Location	ตำแหน่ง
+Lock	ล็อก
+Lock screen	หน้าจอล็อก
+Lock the screen	ล็อกหน้าจอ
+Lock the screen after	ล็อกหน้าจอหลังจาก
+Log	บันทึก
+Log blocked packets	บันทึกแพ็กเก็ตที่ถูกบล็อก
+Log out	ออกจากระบบ
+Logging of blocked packets is off (Overview → Protection).	ปิดการบันทึกแพ็กเก็ตที่ถูกบล็อกอยู่ (ภาพรวม → การป้องกัน)
+Logical processors	โปรเซสเซอร์แบบลอจิคัล
+Low	ต่ำ
+Low priority	ลำดับความสำคัญต่ำ
+m	นาที
+Magnification	การขยาย
+Magnifier	แว่นขยาย
+Magnifier: zoom in	แว่นขยาย: ซูมเข้า
+Magnifier: zoom out	แว่นขยาย: ซูมออก
+Mail	เมล
+Make a copy	สร้างสำเนา
+Make default	ตั้งเป็นค่าเริ่มต้น
+Make FavorOS easier to see, hear and use	ทำให้ FavorOS มองเห็น ได้ยิน และใช้งานได้ง่ายขึ้น
+Make primary	ตั้งเป็นจอหลัก
+Manual address	กำหนดที่อยู่ด้วยตนเอง
+Manual partitioning	แบ่งพาร์ติชันด้วยตนเอง
+Maximise	ขยายใหญ่สุด
+Maximize window	ขยายหน้าต่างใหญ่สุด
+Maximum isolation: stealth mode and every blocked packet is logged.	การแยกส่วนสูงสุด: โหมดซ่อนตัวและบันทึกแพ็กเก็ตที่ถูกบล็อกทุกแพ็กเก็ต
+Maximum speed	ความเร็วสูงสุด
+MB	MB
+Mbit/s	Mbit/s
+mDNS, printers and file sharing in the home network.	mDNS เครื่องพิมพ์ และการแชร์ไฟล์ในเครือข่ายในบ้าน
+Media	สื่อ
+Media Player	โปรแกรมเล่นสื่อ
+Medium	ปานกลาง
+Members	สมาชิก
+Memory	หน่วยความจำ
+Memory clock	ความเร็วสัญญาณนาฬิกาหน่วยความจำ
+Memory composition	องค์ประกอบของหน่วยความจำ
+Memory pressure	แรงกดดันหน่วยความจำ
+Menu key	ปุ่มเมนู
+Message bus between programs	บัสข้อความระหว่างโปรแกรม
+MHz	MHz
+Middle click emulation	จำลองการคลิกปุ่มกลาง
+Minimize animation	ภาพเคลื่อนไหวเมื่อย่อหน้าต่าง
+Mirror	มิเรอร์
+Missing tag_name field in the GitHub Releases response	ไม่พบฟิลด์ tag_name ในการตอบกลับจาก GitHub Releases
+Mode	โหมด
+Model	รุ่น
+Modified	แก้ไขเมื่อ
+Modified:	แก้ไขเมื่อ:
+More…	เพิ่มเติม…
+Mount	เมานต์
+Mounted at	เมานต์ที่
+Mouse	เมาส์
+Mouse and touchpad	เมาส์และทัชแพด
+Move	ย้าย
+Move to Trash	ย้ายไปที่ถังขยะ
+Move to “%1”	ย้ายไปยัง “%1”
+Move window to the next workspace	ย้ายหน้าต่างไปยังพื้นที่ทำงานถัดไป
+Move window to the previous workspace	ย้ายหน้าต่างไปยังพื้นที่ทำงานก่อนหน้า
+Moving…	กำลังย้าย…
+ms	ms
+Multitasking	การทำงานหลายอย่างพร้อมกัน
+Music	เพลง
+Music and video	เพลงและวิดีโอ
+Muted	ปิดเสียง
+My devices	อุปกรณ์ของฉัน
+Name	ชื่อ
+Name + 001	ชื่อ + 001
+Name + 1	ชื่อ + 1
+Name + Date	ชื่อ + วันที่
+Name cannot be empty	ชื่อต้องไม่ว่างเปล่า
+Named Pipe creation error: {0}	ข้อผิดพลาดในการสร้าง Named Pipe: {0}
+Named Pipe read error: {0}	ข้อผิดพลาดในการอ่าน Named Pipe: {0}
+Named Pipe write error: {0}	ข้อผิดพลาดในการเขียน Named Pipe: {0}
+native binfmt_pe.ko in the kernel	binfmt_pe.ko แบบเนทีฟในเคอร์เนล
+Natural scrolling	การเลื่อนแบบธรรมชาติ
+Nearby devices	อุปกรณ์ใกล้เคียง
+Needs {} disks	ต้องใช้ดิสก์ {} ลูก
+Network	เครือข่าย
+Network connections	การเชื่อมต่อเครือข่าย
+Network error while contacting GitHub: {0}	ข้อผิดพลาดเครือข่ายขณะติดต่อ GitHub: {0}
+Network name	ชื่อเครือข่าย
+Network printer	เครื่องพิมพ์เครือข่าย
+Network profile	โปรไฟล์เครือข่าย
+Network settings applied.	ใช้การตั้งค่าเครือข่ายแล้ว
+Never	ไม่เคย
+new build	บิลด์ใหม่
+New devices appear here automatically.	อุปกรณ์ใหม่จะปรากฏที่นี่โดยอัตโนมัติ
+New document	เอกสารใหม่
+New document.txt	เอกสารใหม่.txt
+New folder	โฟลเดอร์ใหม่
+New folder with selection	สร้างโฟลเดอร์ใหม่จากรายการที่เลือก
+New partition	พาร์ติชันใหม่
+New password	รหัสผ่านใหม่
+New rule	กฎใหม่
+New tab	แท็บใหม่
+New VPN connection	การเชื่อมต่อ VPN ใหม่
+New window	หน้าต่างใหม่
+Newer	ใหม่กว่า
+Next	ถัดไป
+Next keyboard layout	ผังแป้นพิมพ์ถัดไป
+Next workspace	พื้นที่ทำงานถัดไป
+nftables is not available here; rules are saved and applied in FavorOS.	nftables ไม่พร้อมใช้งานที่นี่ กฎจะถูกบันทึกและนำไปใช้ใน FavorOS
+Night light	แสงกลางคืน
+no	ไม่
+no (console / X11)	ไม่ (คอนโซล / X11)
+No adapter	ไม่มีอะแดปเตอร์
+No app to open this file	ไม่มีแอปสำหรับเปิดไฟล์นี้
+No applications available	ไม่มีแอปพลิเคชันที่พร้อมใช้งาน
+No apps installed yet	ยังไม่ได้ติดตั้งแอปใดๆ
+No apps yet	ยังไม่มีแอป
+No Bluetooth adapter	ไม่มีอะแดปเตอร์ Bluetooth
+No Bluetooth adapter found	ไม่พบอะแดปเตอร์ Bluetooth
+no command	ไม่มีคำสั่ง
+No connection to GitHub. Check Wi-Fi or Ethernet.	ไม่มีการเชื่อมต่อกับ GitHub โปรดตรวจสอบ Wi-Fi หรือ Ethernet
+no container \"{0}\"	ไม่มีคอนเทนเนอร์ \"{0}\"
+no container \"{0}\": favor-box create {0}	ไม่มีคอนเทนเนอร์ \"{0}\": favor-box create {0}
+No emoji found	ไม่พบอิโมจิ
+no ExecStart=	ไม่มี ExecStart=
+No file chosen (.conf)	ยังไม่ได้เลือกไฟล์ (.conf)
+No file chosen (.ovpn)	ยังไม่ได้เลือกไฟล์ (.ovpn)
+No free space found.	ไม่พบพื้นที่ว่าง
+No matches	ไม่พบรายการที่ตรงกัน
+No matching files found	ไม่พบไฟล์ที่ตรงกัน
+No microphone	ไม่มีไมโครโฟน
+No new printers found	ไม่พบเครื่องพิมพ์ใหม่
+No notifications	ไม่มีการแจ้งเตือน
+No open windows	ไม่มีหน้าต่างที่เปิดอยู่
+No paired devices	ไม่มีอุปกรณ์ที่จับคู่ไว้
+No partition selected for \"{}\".	ไม่ได้เลือกพาร์ติชันสำหรับ \"{}\"
+no password	ไม่มีรหัสผ่าน
+No pictures here	ไม่มีรูปภาพที่นี่
+No printers are set up yet.	ยังไม่ได้ตั้งค่าเครื่องพิมพ์
+No printers yet	ยังไม่มีเครื่องพิมพ์
+No programs are listening for connections.	ไม่มีโปรแกรมใดกำลังรอรับการเชื่อมต่อ
+No response from the GitHub API.	ไม่มีการตอบกลับจาก GitHub API
+No RootFS image (*.sqsh) found in the GitHub release.	ไม่พบอิมเมจ RootFS (*.sqsh) ในรุ่น GitHub นี้
+No RT_GROUP_ICON icon group found in the file.	ไม่พบกลุ่มไอคอน RT_GROUP_ICON ในไฟล์
+No rules yet.	ยังไม่มีกฎ
+No sound output found.	ไม่พบอุปกรณ์ส่งออกเสียง
+No startup apps. Apps added to startup in their settings, and programs in the Windows Startup folder, appear here.	ไม่มีแอปเริ่มต้นระบบ แอปที่เพิ่มในการเริ่มต้นระบบจากการตั้งค่าของแอป และโปรแกรมในโฟลเดอร์ Startup ของ Windows จะปรากฏที่นี่
+No suitable apps	ไม่มีแอปที่เหมาะสม
+No VPN connections	ไม่มีการเชื่อมต่อ VPN
+No Wi-Fi adapter	ไม่มีอะแดปเตอร์ Wi-Fi
+No Wi-Fi adapter found	ไม่พบอะแดปเตอร์ Wi-Fi
+No Wi-Fi adapter found (/sys/class/net/*/wireless)	ไม่พบอะแดปเตอร์ Wi-Fi (/sys/class/net/*/wireless)
+No windows on this desktop	ไม่มีหน้าต่างบนเดสก์ท็อปนี้
+no {} image in the catalog	ไม่มีอิมเมจ {} ในแค็ตตาล็อก
+None	ไม่มี
+none	ไม่มี
+Normal	ปกติ
+Not available	ไม่พร้อมใช้งาน
+Not chosen	ไม่ได้เลือก
+Not connected	ไม่ได้เชื่อมต่อ
+Not defined	ไม่ได้กำหนด
+Not enough disk space.	พื้นที่ดิสก์ไม่เพียงพอ
+Not found	ไม่พบ
+not installed	ไม่ได้ติดตั้ง
+not installed (expected in {})	ไม่ได้ติดตั้ง (คาดว่าอยู่ใน {})
+not loaded (run: modprobe ntsync)	ไม่ได้โหลด (เรียกใช้: modprobe ntsync)
+not loaded (using user-space fallback)	ไม่ได้โหลด (กำลังใช้โหมดสำรองใน user-space)
+Not measured	ไม่ได้วัดค่า
+Not mounted	ไม่ได้เมานต์
+not registered	ไม่ได้ลงทะเบียน
+Not running	ไม่ได้ทำงาน
+not set	ไม่ได้ตั้งค่า
+Not synchronized	ไม่ได้ซิงโครไนซ์
+Note: \"{0}\" is run as \"{1}\".	หมายเหตุ: \"{0}\" ถูกรันเป็น \"{1}\"
+Nothing	ไม่มี
+Nothing found	ไม่พบสิ่งใด
+Nothing here yet	ยังไม่มีอะไรที่นี่
+Nothing was blocked recently.	ไม่มีสิ่งใดถูกบล็อกเมื่อเร็วๆ นี้
+Notifications	การแจ้งเตือน
+Notifications and calendar	การแจ้งเตือนและปฏิทิน
+NT Registry read error: {0}	ข้อผิดพลาดในการอ่าน NT Registry: {0}
+NT Registry write error: {0}	ข้อผิดพลาดในการเขียน NT Registry: {0}
+NumLock on at startup	เปิด NumLock เมื่อเริ่มต้นระบบ
+NVMe drive ({0})	ไดรฟ์ NVMe ({0})
+occupies	ใช้พื้นที่
+off	ปิด
+Off	ปิด
+Off: the pointer moves exactly with the mouse — better for games and precise work	ปิด: ตัวชี้เคลื่อนที่ตรงตามเมาส์อย่างแม่นยำ — เหมาะสำหรับเกมและงานที่ต้องการความละเอียด
+Office	สำนักงาน
+OK	ตกลง
+Older	เก่ากว่า
+on	เปิด
+On	เปิด
+On a schedule	ตามกำหนดเวลา
+On battery	ใช้แบตเตอรี่
+On-screen keyboard	แป้นพิมพ์บนหน้าจอ
+One disk	ดิสก์ลูกเดียว
+Only in the notification list	เฉพาะในรายการแจ้งเตือน
+Only programs allowed by rules can connect out. For experts.	เฉพาะโปรแกรมที่กฎอนุญาตเท่านั้นที่เชื่อมต่อออกไปได้ สำหรับผู้ใช้ขั้นสูง
+Only the current workspace	เฉพาะพื้นที่ทำงานปัจจุบัน
+Only urgent notifications show banners; the rest wait in the list	แสดงแบนเนอร์เฉพาะการแจ้งเตือนเร่งด่วน รายการอื่นจะรออยู่ในรายการ
+Open	เปิด
+Open a PDF document to read it	เปิดเอกสาร PDF เพื่ออ่าน
+Open a video or music file to start playing	เปิดไฟล์วิดีโอหรือเพลงเพื่อเริ่มเล่น
+Open Desktop in Files	เปิดเดสก์ท็อปในไฟล์
+Open document	เปิดเอกสาร
+Open document…	เปิดเอกสาร…
+Open file	เปิดไฟล์
+Open file location	เปิดตำแหน่งที่ตั้งไฟล์
+Open files	ไฟล์ที่เปิดอยู่
+Open file…	เปิดไฟล์…
+Open Firewall	เปิดไฟร์วอลล์
+Open in new tab	เปิดในแท็บใหม่
+Open in new window	เปิดในหน้าต่างใหม่
+Open in Terminal	เปิดในเทอร์มินัล
+Open in {}	เปิดใน {}
+Open media	เปิดไฟล์สื่อ
+Open ports	พอร์ตที่เปิดอยู่
+Open Settings	เปิดการตั้งค่า
+Open Terminal here	เปิดเทอร์มินัลที่นี่
+Open the App Store	เปิดร้านค้าแอป
+Open Trash	เปิดถังขยะ
+Open with	เปิดด้วย
+Open With	เปิดด้วย
+Open with…	เปิดด้วย…
+Open · signal {}%	เปิด · สัญญาณ {}%
+OpenVPN configuration	การกำหนดค่า OpenVPN
+OpenVPN file	ไฟล์ OpenVPN
+Orange	ส้ม
+Orientation	การวางแนว
+Other application…	แอปพลิเคชันอื่น…
+Other computers can check that this one is online.	คอมพิวเตอร์เครื่องอื่นสามารถตรวจสอบได้ว่าเครื่องนี้ออนไลน์อยู่
+Other partitions left unchanged: {0}	พาร์ติชันอื่นยังคงเดิม: {0}
+Others	อื่นๆ
+Otherwise Alt+Tab shows windows from all workspaces	มิฉะนั้น Alt+Tab จะแสดงหน้าต่างจากทุกพื้นที่ทำงาน
+Outgoing	ขาออก
+Output	เอาต์พุต
+Output and input devices, volume and system sounds	อุปกรณ์ส่งออกและรับเข้า ระดับเสียง และเสียงระบบ
+Output device	อุปกรณ์ส่งออกเสียง
+Overall utilization	การใช้งานโดยรวม
+Overview	ภาพรวม
+Overview and search	ภาพรวมและการค้นหา
+Owner	เจ้าของ
+Package not found in the repositories.	ไม่พบแพ็กเกจในรีโพซิทอรี
+Packets allowed	แพ็กเก็ตที่อนุญาต
+Packets blocked	แพ็กเก็ตที่ถูกบล็อก
+Pages	หน้า
+Pair	จับคู่
+Parent process	กระบวนการแม่
+Particles	อนุภาค
+Partition {} ({}, {}): {}	พาร์ติชัน {} ({}, {}): {}
+Password	รหัสผ่าน
+Password changed.	เปลี่ยนรหัสผ่านแล้ว
+Password removed. Anyone can unlock this computer.	ลบรหัสผ่านแล้ว ทุกคนสามารถปลดล็อกคอมพิวเตอร์เครื่องนี้ได้
+Paste	วาง
+Paste a public SSH key (ssh-ed25519 or ssh-rsa)	วางคีย์สาธารณะ SSH (ssh-ed25519 หรือ ssh-rsa)
+Path	พาธ
+Path copied	คัดลอกพาธแล้ว
+Pattern	รูปแบบ
+Paused	หยุดชั่วคราว
+PDF document	เอกสาร PDF
+PDF documents	เอกสาร PDF
+PDF Viewer	โปรแกรมอ่าน PDF
+PE parse error: {0}	ข้อผิดพลาดในการแยกวิเคราะห์ PE: {0}
+per second	ต่อวินาที
+Performance	ประสิทธิภาพ
+Permissions	สิทธิ์การเข้าถึง
+Petals	กลีบดอกไม้
+Photos	รูปถ่าย
+Pictures	รูปภาพ
+PID	PID
+PIN or passkey	PIN หรือรหัสผ่าน
+Pin to dock	ปักหมุดไว้ที่ด็อก
+Pinned and running apps. Click a running app to show or hide it.	แอปที่ปักหมุดและกำลังทำงาน คลิกแอปที่กำลังทำงานเพื่อแสดงหรือซ่อน
+Platform	แพลตฟอร์ม
+Play a short chime on the active output	เล่นเสียงสั้นๆ บนอุปกรณ์ส่งออกเสียงที่ใช้งานอยู่
+Play sounds for notifications and system events	เล่นเสียงสำหรับการแจ้งเตือนและเหตุการณ์ของระบบ
+Plugged in	เสียบปลั๊กอยู่
+Plugged in, not charging	เสียบปลั๊กอยู่ ไม่ได้ชาร์จ
+Pointer	ตัวชี้
+Pointer acceleration	การเร่งความเร็วตัวชี้
+Pointer size	ขนาดตัวชี้
+Pointer speed	ความเร็วตัวชี้
+Pointer speed, scrolling and touchpad gestures	ความเร็วตัวชี้ การเลื่อน และท่าทางทัชแพด
+Port 22. Sign in with the system password or a key.	พอร์ต 22 ลงชื่อเข้าใช้ด้วยรหัสผ่านระบบหรือคีย์
+Port 3389, for the Windows Remote Desktop client	พอร์ต 3389 สำหรับไคลเอนต์ Remote Desktop ของ Windows
+Port 5900	พอร์ต 5900
+Port must be a number 1–65535, a range like 6000-6010 or a list.	พอร์ตต้องเป็นตัวเลข 1–65535 ช่วงเช่น 6000-6010 หรือรายการ
+Port or range	พอร์ตหรือช่วง
+Port {0} is reserved for the local RDP bridge — choose another port (for example, 5900).	พอร์ต {0} ถูกสงวนไว้สำหรับบริดจ์ RDP ในเครื่อง — โปรดเลือกพอร์ตอื่น (เช่น 5900)
+port {}	พอร์ต {}
+Portals for Flatpak apps	พอร์ทัลสำหรับแอป Flatpak
+Portrait	แนวตั้ง
+Portrait (flipped)	แนวตั้ง (กลับด้าน)
+Position	ตำแหน่ง
+Power	พลังงาน
+Power menu	เมนูเปิด/ปิดเครื่อง
+Power mode	โหมดพลังงาน
+Power saver	ประหยัดพลังงาน
+Power saving	ประหยัดพลังงาน
+Preparing AUR package builds (base-devel, git, yay)…	กำลังเตรียมการสร้างแพ็กเกจ AUR (base-devel, git, yay)…
+Preparing disk {0}...	กำลังเตรียมดิสก์ {0}...
+Preparing pacman keys…	กำลังเตรียมคีย์ pacman…
+Preparing the disks…	กำลังเตรียมดิสก์…
+Preparing…	กำลังเตรียม…
+Presentation	การนำเสนอ
+Press Esc to cancel	กด Esc เพื่อยกเลิก
+Press keys…	กดปุ่ม…
+Press left and right buttons together for a middle click	กดปุ่มซ้ายและขวาพร้อมกันเพื่อคลิกปุ่มกลาง
+Press modifier keys one at a time: Ctrl, then C instead of Ctrl+C	กดปุ่มปรับแต่งทีละปุ่ม: กด Ctrl แล้วกด C แทนการกด Ctrl+C
+Press Super to see all windows, switch desktops and search for apps.	กด Super เพื่อดูหน้าต่างทั้งหมด สลับเดสก์ท็อป และค้นหาแอป
+Preview	ตัวอย่าง
+Preview mode: disks will not be changed.	โหมดตัวอย่าง: ดิสก์จะไม่ถูกเปลี่ยนแปลง
+Preview open windows when hovering a dock icon	แสดงตัวอย่างหน้าต่างที่เปิดอยู่เมื่อวางเมาส์เหนือไอคอนบนด็อก
+Previous workspace	พื้นที่ทำงานก่อนหน้า
+Primary	หลัก
+Primary button	ปุ่มหลัก
+Primary display	จอแสดงผลหลัก
+Print	พิมพ์
+Print on both sides	พิมพ์สองหน้า
+Print test page	พิมพ์หน้าทดสอบ
+Printer	เครื่องพิมพ์
+Printer address, e.g. 192.168.1.50	ที่อยู่เครื่องพิมพ์ เช่น 192.168.1.50
+Printers	เครื่องพิมพ์
+Printers connected with USB and printers on your network that support IPP Everywhere or AirPrint are found automatically.	เครื่องพิมพ์ที่เชื่อมต่อผ่าน USB และเครื่องพิมพ์ในเครือข่ายที่รองรับ IPP Everywhere หรือ AirPrint จะถูกตรวจพบโดยอัตโนมัติ
+Printing…	กำลังพิมพ์…
+Priority	ลำดับความสำคัญ
+Prism	ปริซึม
+Private memory	หน่วยความจำส่วนตัว
+Processes	กระบวนการ
+Processor	โปรเซสเซอร์
+Profile: {}. Rules: {}.	โปรไฟล์: {} กฎ: {}
+Program	โปรแกรม
+program not found in the menu	ไม่พบโปรแกรมในเมนู
+Programs	โปรแกรม
+Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it.	โปรแกรมบนคอมพิวเตอร์เครื่องนี้ที่รอรับการเชื่อมต่อเครือข่าย พอร์ตจะเข้าถึงได้จากภายนอกก็ต่อเมื่อมีกฎอนุญาตเท่านั้น
+Properties	คุณสมบัติ
+protected	ได้รับการป้องกัน
+Protection	การป้องกัน
+Protection is off	ปิดการป้องกันอยู่
+Protection is on	เปิดการป้องกันอยู่
+Protects this computer from unwanted network connections	ปกป้องคอมพิวเตอร์เครื่องนี้จากการเชื่อมต่อเครือข่ายที่ไม่พึงประสงค์
+Proxy	พร็อกซี
+Public network	เครือข่ายสาธารณะ
+PulseAudio compatibility	ความเข้ากันได้กับ PulseAudio
+Purple	ม่วง
+Push the pointer into a screen corner to run an action	เลื่อนตัวชี้ไปที่มุมหน้าจอเพื่อดำเนินการ
+Put your device into pairing mode to make it visible here.	ตั้งอุปกรณ์ของคุณให้อยู่ในโหมดจับคู่เพื่อให้ปรากฏที่นี่
+Quick Look	ดูตัวอย่างด่วน
+Quick settings	การตั้งค่าด่วน
+RAID 0 · speed	RAID 0 · ความเร็ว
+RAID 1 · mirror	RAID 1 · มิเรอร์
+RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {0}).	RAID 10 ต้องใช้จำนวนดิสก์เป็นเลขคู่อย่างน้อย 4 ลูก (4, 6, 8; เลือกแล้ว: {0})
+RAID 10 · speed and safety	RAID 10 · ความเร็วและความปลอดภัย
+RAID 5 needs at least 3 disks (selected: {0}).	RAID 5 ต้องใช้ดิสก์อย่างน้อย 3 ลูก (เลือกแล้ว: {0})
+RAID 5 · balance	RAID 5 · สมดุล
+RAID array	อาร์เรย์ RAID
+Range	ช่วงหน้า
+RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	กำหนดค่า RDP บนพอร์ต {} แล้ว (xrdp + บริดจ์ favor-comp จะเริ่มทำงานใน FavorOS){1}
+RDP server (remote desktop)	เซิร์ฟเวอร์ RDP (เดสก์ท็อประยะไกล)
+RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	เซิร์ฟเวอร์ RDP (xrdp) กำลังทำงานบนพอร์ต {} (บริดจ์ favor-comp :{}){2}
+RDP server stopped{0}	หยุดเซิร์ฟเวอร์ RDP แล้ว{0}
+RDP settings (port {}) saved (starting it live on the host needs root){1}	บันทึกการตั้งค่า RDP (พอร์ต {}) แล้ว (การเริ่มทำงานจริงบนโฮสต์ต้องใช้สิทธิ์ root){1}
+Read	อ่าน
+Read aloud	อ่านออกเสียง
+reads up to {0}× faster	อ่านเร็วขึ้นสูงสุด {0}×
+reads up to {}× faster	อ่านเร็วขึ้นสูงสุด {}×
+Ready	พร้อมใช้งาน
+Ready to install	พร้อมติดตั้งแล้ว
+real write	การเขียนจริง
+Receive	รับ
+Received	รับแล้ว
+Recent	ล่าสุด
+Recent documents	เอกสารล่าสุด
+Recently blocked connections.	การเชื่อมต่อที่ถูกบล็อกล่าสุด
+Recently played	เล่นล่าสุด
+Recently used	ใช้ล่าสุด
+recommended	แนะนำ
+Recommended applications	แอปพลิเคชันที่แนะนำ
+Recovery	การกู้คืน
+Red	แดง
+Redo	ทำซ้ำ
+Redone	ทำซ้ำแล้ว
+Reduced performance and power usage	ลดประสิทธิภาพและการใช้พลังงาน
+Refresh	รีเฟรช
+Refresh rate	อัตรารีเฟรช
+Reject	ปฏิเสธ
+Release over the dock to pin, or on the desktop to add a shortcut	ปล่อยเหนือด็อกเพื่อปักหมุด หรือปล่อยบนเดสก์ท็อปเพื่อสร้างทางลัด
+Release {0} has no *.sqsh file for an OTA update.	รุ่น {0} ไม่มีไฟล์ *.sqsh สำหรับการอัปเดต OTA
+Remote access	การเข้าถึงระยะไกล
+Remote desktop (RDP)	เดสก์ท็อประยะไกล (RDP)
+Removable	ถอดออกได้
+Removable disk	ดิสก์แบบถอดได้
+Remove	ลบออก
+Remove from folder	นำออกจากโฟลเดอร์
+Remove installed Linux applications?	ลบแอปพลิเคชัน Linux ที่ติดตั้งไว้ออกหรือไม่?
+Remove the installation media and restart the computer.	ถอดสื่อการติดตั้งออกแล้วรีสตาร์ตคอมพิวเตอร์
+Removing…	กำลังลบออก…
+Rename	เปลี่ยนชื่อ
+Rename bookmark	เปลี่ยนชื่อบุ๊กมาร์ก
+Rename folder	เปลี่ยนชื่อโฟลเดอร์
+Repeat	พิมพ์ซ้ำ
+Repeat delay	ความหน่วงการพิมพ์ซ้ำ
+Repeat speed	ความเร็วการพิมพ์ซ้ำ
+Repeat the password	ป้อนรหัสผ่านอีกครั้ง
+Replace	แทนที่
+Replace all	แทนที่ทั้งหมด
+Replace text	แทนที่ข้อความ
+Replace with	แทนที่ด้วย
+Replaced: {}	แทนที่แล้ว: {}
+Require encryption (MPPE 128-bit)	ต้องมีการเข้ารหัส (MPPE 128-bit)
+Reset all	รีเซ็ตทั้งหมด
+Resolution	ความละเอียด
+Resolution, refresh rate, scale, orientation and brightness	ความละเอียด อัตรารีเฟรช มาตราส่วน การวางแนว และความสว่าง
+Restart	รีสตาร์ต
+Restart now	รีสตาร์ตทันที
+Restart to finish the update	รีสตาร์ตเพื่อสิ้นสุดการอัปเดต
+restarted too often (start-limit-hit)	รีสตาร์ตบ่อยเกินไป (start-limit-hit)
+Restore	กู้คืน
+Restore or minimize window	คืนค่าหรือย่อหน้าต่าง
+Results for “{}”	ผลลัพธ์สำหรับ “{}”
+Return to the previous version	กลับไปยังเวอร์ชันก่อนหน้า
+Revert	ย้อนกลับ
+Review	ตรวจสอบ
+RFB/DES password	รหัสผ่าน RFB/DES
+Right	ขวา
+Right Alt	Alt ขวา
+Right Ctrl	Ctrl ขวา
+Right Win	Win ขวา
+Right {}%	ขวา {}%
+Roll back	ย้อนกลับ
+Rollback to the previous FavorOS version is scheduled. Restart the system to perform it.	กำหนดการย้อนกลับไปยัง FavorOS เวอร์ชันก่อนหน้าแล้ว รีสตาร์ตระบบเพื่อดำเนินการ
+Rules	กฎ
+Rules applied.	ใช้กฎแล้ว
+Rules are active in the kernel. Profile: {}	กฎกำลังทำงานในเคอร์เนล โปรไฟล์: {}
+Rules are checked from top to bottom; anything not allowed is blocked.	กฎจะถูกตรวจสอบจากบนลงล่าง สิ่งที่ไม่ได้รับอนุญาตจะถูกบล็อก
+Rules are saved but not active yet. Press Apply.	บันทึกกฎแล้วแต่ยังไม่มีผล กดปุ่มใช้
+Rules saved. They will be applied when FavorOS starts (no permission to change them now).	บันทึกกฎแล้ว กฎจะมีผลเมื่อ FavorOS เริ่มทำงาน (ไม่มีสิทธิ์เปลี่ยนแปลงในขณะนี้)
+Run	เรียกใช้
+Run new task	เรียกใช้งานใหม่
+Run with FavorOS (Windows)	เรียกใช้ด้วย FavorOS (Windows)
+Running	กำลังทำงาน
+s	วิ.
+Safe to remove hardware	ถอดฮาร์ดแวร์อย่างปลอดภัย
+Safely eject	นำออกอย่างปลอดภัย
+Same as HTTP	เหมือนกับ HTTP
+Save	บันทึก
+Save as	บันทึกเป็น
+Save as…	บันทึกเป็น…
+Save name	บันทึกชื่อ
+Saved	บันทึกแล้ว
+Saved networks	เครือข่ายที่บันทึกไว้
+Scale	มาตราส่วน
+Scheduled rollback cancelled.	ยกเลิกกำหนดการย้อนกลับแล้ว
+Scientific	วิทยาศาสตร์
+Screen	หน้าจอ
+Screen blank	ดับหน้าจอ
+Screen brightness	ความสว่างหน้าจอ
+Screen reader	โปรแกรมอ่านหน้าจอ
+Screen recording	การบันทึกหน้าจอ
+Screen sharing (VNC)	การแชร์หน้าจอ (VNC)
+Screenshot	ภาพหน้าจอ
+Screenshot of an area	ภาพหน้าจอของพื้นที่ที่เลือก
+Screenshot of the screen	ภาพหน้าจอทั้งจอ
+Scrollback history	ประวัติการเลื่อนย้อนหลัง
+Scrolling speed	ความเร็วการเลื่อน
+Search	ค้นหา
+Search again	ค้นหาอีกครั้ง
+Search by name or PID	ค้นหาตามชื่อหรือ PID
+Search emoji	ค้นหาอิโมจิ
+Search in current folder and subfolders…	ค้นหาในโฟลเดอร์ปัจจุบันและโฟลเดอร์ย่อย…
+Search languages	ค้นหาภาษา
+Search languages and layouts	ค้นหาภาษาและผังแป้นพิมพ์
+Search programs	ค้นหาโปรแกรม
+Search settings	ค้นหาการตั้งค่า
+Searching for nearby devices…	กำลังค้นหาอุปกรณ์ใกล้เคียง…
+Secondary click	คลิกรอง
+Secure tunnels to your office or a private network: WireGuard, OpenVPN and PPTP.	อุโมงค์เชื่อมต่อที่ปลอดภัยไปยังสำนักงานหรือเครือข่ายส่วนตัว: WireGuard, OpenVPN และ PPTP
+Secured · signal {}%	ปลอดภัย · สัญญาณ {}%
+Seeing	การมองเห็น
+Select a disk.	เลือกดิสก์
+Select a nearby device below to pair it.	เลือกอุปกรณ์ใกล้เคียงด้านล่างเพื่อจับคู่
+Select all	เลือกทั้งหมด
+Select at least 2 disks for RAID 0.	เลือกดิสก์อย่างน้อย 2 ลูกสำหรับ RAID 0
+Select at least 2 disks for RAID 1.	เลือกดิสก์อย่างน้อย 2 ลูกสำหรับ RAID 1
+Select folder	เลือกโฟลเดอร์
+Select one disk.	เลือกดิสก์หนึ่งลูก
+Select or create a boot partition (EFI, 512 MB).	เลือกหรือสร้างพาร์ติชันบูต (EFI, 512 MB)
+Select or create a partition for drive C:.	เลือกหรือสร้างพาร์ติชันสำหรับไดรฟ์ C:
+Selected items will be permanently deleted and cannot be restored.	รายการที่เลือกจะถูกลบอย่างถาวรและไม่สามารถกู้คืนได้
+selected {}	เลือกแล้ว {}
+Selection	พื้นที่ที่เลือก
+Send	ส่ง
+Sent	ส่งแล้ว
+Sent to the printer	ส่งไปยังเครื่องพิมพ์แล้ว
+Server	เซิร์ฟเวอร์
+Servers	เซิร์ฟเวอร์
+Servers from your router or provider	เซิร์ฟเวอร์จากเราเตอร์หรือผู้ให้บริการของคุณ
+Services	บริการ
+session user not found, running as root	ไม่พบผู้ใช้เซสชัน กำลังรันในฐานะ root
+Set	ตั้งค่า
+set (SHA-256)	ตั้งค่าแล้ว (SHA-256)
+Set a password	ตั้งรหัสผ่าน
+Set manually	ตั้งค่าด้วยตนเอง
+Set the time zone automatically	ตั้งเขตเวลาโดยอัตโนมัติ
+Set time automatically	ตั้งเวลาโดยอัตโนมัติ
+Setting up account {} (password={}, auto-login={})...	กำลังตั้งค่าบัญชี {} (รหัสผ่าน={}, เข้าสู่ระบบอัตโนมัติ={})...
+Settings	การตั้งค่า
+Several desktops	หลายเดสก์ท็อป
+SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.	ผลรวมตรวจสอบ SHA-256 ไม่ตรงกัน! คาดหวัง {} แต่ได้ {} ปฏิเสธการดาวน์โหลดแล้ว
+SHA-256 verified ✓	ตรวจสอบ SHA-256 แล้ว ✓
+Shared	ใช้ร่วมกัน
+Shared GPU memory	หน่วยความจำ GPU ที่ใช้ร่วมกัน
+Show at start	แสดงเมื่อเริ่มต้น
+Show battery percentage	แสดงเปอร์เซ็นต์แบตเตอรี่
+Show desktop	แสดงเดสก์ท็อป
+Show details	แสดงรายละเอียด
+Show hidden files	แสดงไฟล์ที่ซ่อนไว้
+Show in Files	แสดงในไฟล์
+Show in Store	แสดงในร้านค้าแอป
+Show pointer	แสดงตัวชี้
+Show seconds	แสดงวินาที
+Show the date	แสดงวันที่
+Show the top bar and dock on this screen	แสดงแถบด้านบนและด็อกบนหน้าจอนี้
+Show Trash on Desktop	แสดงถังขยะบนเดสก์ท็อป
+Show window previews	แสดงตัวอย่างหน้าต่าง
+Showing first 200 KB	กำลังแสดง 200 KB แรก
+Shown on the Log page.	แสดงในหน้าบันทึก
+Shut down	ปิดเครื่อง
+Sign in automatically	ลงชื่อเข้าใช้โดยอัตโนมัติ
+Sign-in and lock	การลงชื่อเข้าใช้และการล็อก
+Signal	สัญญาณ
+Silently drop unwanted packets instead of refusing them.	ทิ้งแพ็กเก็ตที่ไม่พึงประสงค์อย่างเงียบๆ แทนการปฏิเสธ
+Single click	คลิกเดียว
+Single disk	ดิสก์เดี่ยว
+Size	ขนาด
+Size, GB	ขนาด (GB)
+Skip	ข้าม
+Skip the lock screen when the computer starts	ข้ามหน้าจอล็อกเมื่อเปิดคอมพิวเตอร์
+Sleep	พักเครื่อง
+Slow motion of the live wallpaper on the desktop	การเคลื่อนไหวช้าๆ ของวอลเปเปอร์เคลื่อนไหวบนเดสก์ท็อป
+Small	เล็ก
+Smart	อัจฉริยะ
+Smooth (display rate)	ลื่นไหล (ตามอัตรารีเฟรชจอ)
+Smooth cursor animation	ภาพเคลื่อนไหวเคอร์เซอร์แบบลื่นไหล
+Smooth transitions in windows and menus	การเปลี่ยนผ่านที่ลื่นไหลในหน้าต่างและเมนู
+Snap to the left / right half	จัดวางชิดครึ่งซ้าย / ขวา
+Snap windows	จัดวางหน้าต่างชิดขอบ
+software fallback (FS without -O casefold)	โหมดสำรองซอฟต์แวร์ (ระบบไฟล์ที่ไม่มี -O casefold)
+Some target names conflict with existing files.	ชื่อปลายทางบางรายการซ้ำกับไฟล์ที่มีอยู่แล้ว
+Sort alphabetically	เรียงตามตัวอักษร
+Sort by	เรียงตาม
+Sound	เสียง
+Sound test	ทดสอบเสียง
+Source	ต้นทาง
+Source address	ที่อยู่ต้นทาง
+Source code	ซอร์สโค้ด
+Source file	ไฟล์ต้นฉบับ
+Source must be any, an IP address or a network like 192.168.1.0/24.	ต้นทางต้องเป็น any ที่อยู่ IP หรือเครือข่าย เช่น 192.168.1.0/24
+Speaks the focused window, notifications and menu items	อ่านออกเสียงหน้าต่างที่โฟกัส การแจ้งเตือน และรายการเมนู
+Special characters	อักขระพิเศษ
+Speech synthesis is not installed in this system image	ไม่ได้ติดตั้งระบบสังเคราะห์เสียงพูดในอิมเมจระบบนี้
+Speed	ความเร็ว
+Speed and mirror	ความเร็วและมิเรอร์
+Speed and protection	ความเร็วและการป้องกัน
+Spreadsheet	สเปรดชีต
+SquashFS verified ✓	ตรวจสอบ SquashFS แล้ว ✓
+SSD	SSD
+SSD drive ({0})	ไดรฟ์ SSD ({0})
+SSH (terminal)	SSH (เทอร์มินัล)
+SSH configured on port {} (the dropbear daemon will start in FavorOS){1}	กำหนดค่า SSH บนพอร์ต {} แล้ว (เดมอน dropbear จะเริ่มทำงานใน FavorOS){1}
+SSH remote access	การเข้าถึงระยะไกลผ่าน SSH
+SSH server (Dropbear) running on port {}{1}	เซิร์ฟเวอร์ SSH (Dropbear) กำลังทำงานบนพอร์ต {}{1}
+SSH server (remote terminal)	เซิร์ฟเวอร์ SSH (เทอร์มินัลระยะไกล)
+SSH server stopped{0}	หยุดเซิร์ฟเวอร์ SSH แล้ว{0}
+SSH settings (port {}) saved (starting it live on the host needs root){1}	บันทึกการตั้งค่า SSH (พอร์ต {}) แล้ว (การเริ่มทำงานจริงบนโฮสต์ต้องใช้สิทธิ์ root){1}
+Standard performance and power usage	ประสิทธิภาพและการใช้พลังงานระดับมาตรฐาน
+Start	เริ่มต้น
+Start at	เริ่มต้นที่
+Start it: favor-svc daemon &	เริ่มต้นด้วยคำสั่ง: favor-svc daemon &
+start process did not finish in time	กระบวนการเริ่มต้นไม่เสร็จสิ้นภายในเวลาที่กำหนด
+start process exited: {}	กระบวนการเริ่มต้นจบการทำงานแล้ว: {}
+Started	เริ่มแล้ว
+Started the separate “FavorOS Firewall” app	เปิดแอป “ไฟร์วอลล์ FavorOS” แยกต่างหากแล้ว
+Starting service {0}…	กำลังเริ่มบริการ {0}…
+Startup apps	แอปเริ่มต้นระบบ
+Startup impact	ผลกระทบต่อการเริ่มต้นระบบ
+State	สถานะ
+Status	สถานะ
+Stealth mode	โหมดซ่อนตัว
+Sticky keys	ปุ่มค้าง
+Stop recording	หยุดการบันทึก
+Stopped	หยุดแล้ว
+Stored	จัดเก็บไว้
+Strict	เข้มงวด
+Stronger text and borders in the shell and FavorOS apps	เพิ่มความคมชัดของข้อความและเส้นขอบในเชลล์และแอป FavorOS
+Style	รูปแบบ
+Suspended	พักการทำงาน
+Swap	สวอป
+Swap Alt and Win	สลับปุ่ม Alt และ Win
+Swap file	ไฟล์สวอป
+Swipe up for overview and apps, left or right to switch workspaces	ปัดขึ้นเพื่อดูภาพรวมและแอป ปัดซ้ายหรือขวาเพื่อสลับพื้นที่ทำงาน
+Switch keyboard layout	สลับผังแป้นพิมพ์
+Switch layouts with	สลับผังแป้นพิมพ์ด้วย
+Switch window	สลับหน้าต่าง
+Switch windows	สลับหน้าต่าง
+Switching between apps (Alt+Tab)	การสลับระหว่างแอป (Alt+Tab)
+Symbols	สัญลักษณ์
+SYN flood protection	การป้องกัน SYN flood
+Synchronize	ซิงโครไนซ์
+Synchronize now	ซิงโครไนซ์ทันที
+Synchronized	ซิงโครไนซ์แล้ว
+system	ระบบ
+System default	ค่าเริ่มต้นของระบบ
+System details	รายละเอียดระบบ
+System folder	โฟลเดอร์ระบบ
+System library {0} is missing: add it to the C:\\Windows\\System32 base layer or a compat-db.toml rule	ไม่พบไลบรารีระบบ {0}: โปรดเพิ่มลงในเลเยอร์พื้นฐาน C:\\Windows\\System32 หรือกฎใน compat-db.toml
+System processes	กระบวนการของระบบ
+System sounds	เสียงระบบ
+System sounds volume	ระดับเสียงระบบ
+Tags	แท็ก
+Tap to click	แตะเพื่อคลิก
+Tap with one finger to left-click, two fingers to right-click	แตะหนึ่งนิ้วเพื่อคลิกซ้าย แตะสองนิ้วเพื่อคลิกขวา
+Task Manager	ตัวจัดการงาน
+Task manager	ตัวจัดการงาน
+TB	TB
+Technology	เทคโนโลยี
+Temperature	อุณหภูมิ
+Terminal	เทอร์มินัล
+Test	ทดสอบ
+Test PE generated ({2}): {} ({} bytes)	สร้างไฟล์ PE ทดสอบแล้ว ({2}): {} ({} ไบต์)
+Text	ข้อความ
+Text 20 % larger	ข้อความใหญ่ขึ้น 20 %
+Text document	เอกสารข้อความ
+Text Editor	โปรแกรมแก้ไขข้อความ
+Text files	ไฟล์ข้อความ
+Text to add	ข้อความที่จะเพิ่ม
+The app exited with code {}.	แอปปิดการทำงานด้วยรหัส {}
+The app needs the .NET / Wine Mono runtime in the FavorOS image	แอปต้องใช้รันไทม์ .NET / Wine Mono ในอิมเมจ FavorOS
+The boot partition is too small (100 MB or more is needed).	พาร์ติชันบูตเล็กเกินไป (ต้องมีอย่างน้อย 100 MB)
+The boot partition needs 512 MB of free space.	พาร์ติชันบูตต้องการพื้นที่ว่าง 512 MB
+The built-in Win32 engine was not found (expected in {}/bin/wine or in PATH).\nIn Stage 2 the engine (Wine + DXVK + VKD3D) will be packaged into the FavorOS image.	ไม่พบเอนจิน Win32 ในตัว (คาดว่าอยู่ใน {}/bin/wine หรือใน PATH)\nในระยะที่ 2 เอนจิน (Wine + DXVK + VKD3D) จะถูกรวมไว้ในอิมเมจ FavorOS
+The catalogue is empty	แค็ตตาล็อกว่างเปล่า
+The Compose key types characters like «, », —, €, ©, é: press it, then two keys (for example Compose < < = «).	ปุ่ม Compose ใช้พิมพ์อักขระอย่าง «, », —, €, ©, é: กดปุ่มนี้แล้วตามด้วยอีกสองปุ่ม (เช่น Compose < < = «)
+The current password is wrong.	รหัสผ่านปัจจุบันไม่ถูกต้อง
+the daemon exited right after starting	เดมอนจบการทำงานทันทีหลังจากเริ่ม
+The disk uses the old MBR format. To install FavorOS, wipe the disk (a GPT table will be created).	ดิสก์ใช้รูปแบบ MBR แบบเก่า หากต้องการติดตั้ง FavorOS ให้ล้างดิสก์ (ระบบจะสร้างตาราง GPT ใหม่)
+The disk will be wiped completely ({} partitions will be deleted)	ดิสก์จะถูกล้างทั้งหมด (พาร์ติชัน {} พาร์ติชันจะถูกลบ)
+The document has unsaved changes. Discard them?	เอกสารมีการเปลี่ยนแปลงที่ยังไม่ได้บันทึก ต้องการละทิ้งหรือไม่?
+The downloaded file is not a valid SquashFS image.	ไฟล์ที่ดาวน์โหลดไม่ใช่อิมเมจ SquashFS ที่ถูกต้อง
+The favor-fwcore app was not found (/usr/bin/favor-fwcore)	ไม่พบแอป favor-fwcore (/usr/bin/favor-fwcore)
+The FavorOS service manager is not responding ({}: {1}).	ตัวจัดการบริการ FavorOS ไม่ตอบสนอง ({}: {1})
+The first layout is used by default. Switch between them with the shortcut below or from the top bar.	ผังแรกจะถูกใช้เป็นค่าเริ่มต้น สลับระหว่างผังแป้นพิมพ์ได้ด้วยปุ่มลัดด้านล่างหรือจากแถบด้านบน
+The gateway must be in the same network as the address.	เกตเวย์ต้องอยู่ในเครือข่ายเดียวกับที่อยู่
+The key must be on a single line	คีย์ต้องอยู่ในบรรทัดเดียว
+The language changes immediately in the shell and the apps.	ภาษาจะเปลี่ยนทันทีในเชลล์และแอปต่างๆ
+The new partition \"{}\" did not appear in the system.	พาร์ติชันใหม่ \"{}\" ไม่ปรากฏในระบบ
+The package conflicts with programs already installed.	แพ็กเกจขัดแย้งกับโปรแกรมที่ติดตั้งไว้แล้ว
+The password must be at least 4 characters long.	รหัสผ่านต้องมีความยาวอย่างน้อย 4 ตัวอักษร
+The password must have at least 4 characters.	รหัสผ่านต้องมีอย่างน้อย 4 ตัวอักษร
+The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password.	รหัสผ่านจะปกป้องหน้าจอล็อกและการลงชื่อเข้าใช้ระยะไกล (SSH) เว้นว่างไว้หากต้องการลงชื่อเข้าใช้โดยไม่ใช้รหัสผ่าน
+The password protects the lock screen, the console and remote sign-in (SSH).	รหัสผ่านจะปกป้องหน้าจอล็อก คอนโซล และการลงชื่อเข้าใช้ระยะไกล (SSH)
+The passwords do not match.	รหัสผ่านไม่ตรงกัน
+The picture of this layout is not available.	ไม่มีภาพของผังแป้นพิมพ์นี้
+The prepared update was cancelled and removed from disk.	ยกเลิกและลบอัปเดตที่เตรียมไว้ออกจากดิสก์แล้ว
+The previous settings return in {} s.	การตั้งค่าก่อนหน้าจะกลับมาใน {} วินาที
+The previous version will start after restart	เวอร์ชันก่อนหน้าจะเริ่มทำงานหลังรีสตาร์ต
+The printing service is not running in this system image.	บริการการพิมพ์ไม่ได้ทำงานอยู่ในอิมเมจระบบนี้
+The quick brown fox jumps over the lazy dog	เป็นมนุษย์สุดประเสริฐเลิศคุณค่า กว่าบรรดาฝูงสัตว์เดรัจฉาน
+The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	ดิสก์ที่เลือกมีขนาดต่างกัน ({} และ {}): อาร์เรย์ RAID จะปรับขนาดตามดิสก์ที่เล็กที่สุด ({})
+The speed of RAID 0 and the reliability of RAID 1.	ความเร็วของ RAID 0 และความเสถียรของ RAID 1
+The Start menu is empty ({}).	เมนูเริ่มว่างเปล่า ({})
+The system keeps running	ระบบยังคงทำงานต่อไป
+The tools for this VPN type are not installed in this system image.	ไม่ได้ติดตั้งเครื่องมือสำหรับ VPN ประเภทนี้ในอิมเมจระบบนี้
+The VNC port must be in the range 1024..65535 (usually 5900).	พอร์ต VNC ต้องอยู่ในช่วง 1024..65535 (ปกติคือ 5900)
+The whole disk is erased and used for FavorOS.	ดิสก์ทั้งลูกจะถูกล้างและใช้สำหรับ FavorOS
+The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	ดิสก์ทั้งลูกจะถูกล้าง หากมีดิสก์หลายลูก ให้เลือก «อาร์เรย์ RAID» เพื่อรวมเข้าด้วยกัน
+The whole disk is used for FavorOS	ใช้ดิสก์ทั้งลูกสำหรับ FavorOS
+The whole system updates at once and can roll back if something goes wrong.	ทั้งระบบจะอัปเดตพร้อมกันและสามารถย้อนกลับได้หากมีสิ่งผิดปกติเกิดขึ้น
+The {} container already exists	มีคอนเทนเนอร์ {} อยู่แล้ว
+The {} container is ready. Its programs will appear in the FavorOS menu.	คอนเทนเนอร์ {} พร้อมใช้งานแล้ว โปรแกรมในนั้นจะปรากฏในเมนู FavorOS
+Theme	ธีม
+Theme, accent colour and wallpaper	ธีม สีเน้น และวอลเปเปอร์
+There are unsaved changes.	มีการเปลี่ยนแปลงที่ยังไม่ได้บันทึก
+These are installed applications. Please remove them via the Store.	รายการเหล่านี้เป็นแอปพลิเคชันที่ติดตั้งไว้ โปรดลบออกผ่านร้านค้าแอป
+They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	ใช้งานได้ในเซสชัน FavorOS (favor-comp) เริ่ม FavorOS ตามปกติแล้วเปิดหน้านี้อีกครั้ง
+This cannot be undone.	การดำเนินการนี้ไม่สามารถเลิกทำได้
+This folder is empty	โฟลเดอร์นี้ว่างเปล่า
+This is how text looks with your settings.	นี่คือลักษณะของข้อความตามการตั้งค่าของคุณ
+This is the installation USB drive — you cannot install onto it.	นี่คือไดรฟ์ USB สำหรับติดตั้ง — ไม่สามารถติดตั้งลงบนไดรฟ์นี้ได้
+This item will be permanently deleted and cannot be restored.	รายการนี้จะถูกลบอย่างถาวรและไม่สามารถกู้คืนได้
+This month	เดือนนี้
+This name cannot be used	ไม่สามารถใช้ชื่อนี้ได้
+this package has no windowed program: start it from the Terminal	แพ็กเกจนี้ไม่มีโปรแกรมแบบหน้าต่าง: ให้เริ่มจากเทอร์มินัล
+This release only has an ISO image. For a seamless OTA update, attach favoros-rootfs.sqsh (script os-builder/publish-release.sh).	รุ่นนี้มีเฉพาะอิมเมจ ISO เท่านั้น หากต้องการอัปเดต OTA แบบไร้รอยต่อ ให้แนบไฟล์ favoros-rootfs.sqsh (สคริปต์ os-builder/publish-release.sh)
+This week	สัปดาห์นี้
+Thousands of Linux apps from Flathub: browsers, office, games, graphics.	แอป Linux นับพันรายการจาก Flathub: เบราว์เซอร์ สำนักงาน เกม และกราฟิก
+Threads	เธรด
+Three or more disks; survives one failed disk	ดิสก์สามลูกขึ้นไป ทนทานหากดิสก์เสียหายหนึ่งลูก
+Throughput	ปริมาณงานที่ส่งผ่าน
+Tick two or more disks — they become one drive C:. Everything on them will be erased.	เลือกดิสก์สองลูกขึ้นไป — ดิสก์จะรวมเป็นไดรฟ์ C: เดียว ข้อมูลทั้งหมดในดิสก์จะถูกลบ
+Time	เวลา
+Time left	เวลาที่เหลือ
+Time zone	เขตเวลา
+to	ถึง
+Today	วันนี้
+Too many attempts. Try again in {} s.	พยายามมากเกินไป ลองอีกครั้งใน {} วินาที
+Top bar	แถบด้านบน
+Top left	มุมซ้ายบน
+Top right	มุมขวาบน
+Touchpad	ทัชแพด
+Touchpad gestures	ท่าทางทัชแพด
+Transfer rate	อัตราการถ่ายโอน
+Trash	ถังขยะ
+Trash is empty	ถังขยะว่างเปล่า
+Try again	ลองอีกครั้ง
+Try FavorOS without installing	ทดลองใช้ FavorOS โดยไม่ต้องติดตั้ง
+Try it	ลองใช้งาน
+Try it: click or double-click here, scroll over it	ลองทดสอบ: คลิกหรือดับเบิลคลิกที่นี่ และเลื่อนเมาส์ด้านบน
+Turn off only for servers without encryption.	ปิดเฉพาะสำหรับเซิร์ฟเวอร์ที่ไม่มีการเข้ารหัส
+Turn off screen	ปิดหน้าจอ
+Turn off to allow keys only	ปิดเพื่ออนุญาตเฉพาะคีย์เท่านั้น
+Turn on and off at set times	เปิดและปิดตามเวลาที่กำหนด
+Turn the screen off after inactivity	ปิดหน้าจอเมื่อไม่มีการใช้งาน
+Two-finger click	คลิกสองนิ้ว
+Type	ประเภท
+Type the name of a program, a command or a Windows program (.exe).	พิมพ์ชื่อโปรแกรม คำสั่ง หรือโปรแกรม Windows (.exe)
+Type to search apps and files	พิมพ์เพื่อค้นหาแอปและไฟล์
+Type with the mouse or a touch screen; also opens from the keyboard icon in the panel	พิมพ์ด้วยเมาส์หรือหน้าจอสัมผัส สามารถเปิดจากไอคอนแป้นพิมพ์บนแผงควบคุมได้เช่นกัน
+Type:	ประเภท:
+Typing	การพิมพ์
+Underline	ขีดเส้นใต้
+Undo	เลิกทำ
+Undone	เลิกทำแล้ว
+Unexpected character '{}' at position {}	พบอักขระที่ไม่คาดคิด '{}' ที่ตำแหน่ง {}
+Unexpected end of JSON	จุดสิ้นสุด JSON ที่ไม่คาดคิด
+Ungroup folder	ยกเลิกการจัดกลุ่มโฟลเดอร์
+Universal access	การช่วยการเข้าถึง
+Unknown date	ไม่ทราบวันที่
+unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	ไม่รู้จักดิสทริบิวชัน \"{0}\" (ที่มีให้ใช้: ubuntu, debian, fedora, arch)
+Unknown program	โปรแกรมที่ไม่รู้จัก
+unknown source	ไม่ทราบแหล่งที่มา
+unpacking failed	การแตกแพ็กเกจล้มเหลว
+Unpin from dock	ถอนหมุดจากด็อก
+Unsupported SSH key type: {}	ไม่รองรับประเภทคีย์ SSH: {}
+Untagged	ไม่มีแท็ก
+Unterminated \\uXXXX escape	อักขระหลีก \\uXXXX ไม่สมบูรณ์
+Unterminated escape sequence	ลำดับอักขระหลีกไม่สมบูรณ์
+Unterminated JSON string	สตริง JSON ไม่ปิดท้าย
+Until full	จนกว่าจะเต็ม
+Untitled	ไม่มีชื่อ
+Up time	เวลาทำงานของระบบ
+Up to 4 layouts can be active at once.	สามารถเปิดใช้งานได้สูงสุด 4 ผังแป้นพิมพ์พร้อมกัน
+up to {0}× faster	เร็วขึ้นสูงสุด {0}×
+up to {}× faster	เร็วขึ้นสูงสุด {}×
+Update	อัปเดต
+Update all	อัปเดตทั้งหมด
+Updates	การอัปเดต
+Updates work on the installed system	การอัปเดตใช้งานได้บนระบบที่ติดตั้งแล้ว
+Updating the package list…	กำลังอัปเดตรายการแพ็กเกจ…
+Usage: service <service> start|stop|restart|reload|status | service --status-all	วิธีใช้: service <บริการ> start|stop|restart|reload|status | service --status-all
+USB and network printers, print queue	เครื่องพิมพ์ USB และเครือข่าย รวมถึงคิวการพิมพ์
+USB drive ({0})	ไดรฟ์ USB ({0})
+Use a fixed IP address instead of getting one automatically (DHCP)	ใช้ที่อยู่ IP แบบคงที่แทนการรับอัตโนมัติ (DHCP)
+Use a proxy server	ใช้พร็อกซีเซิร์ฟเวอร์
+use as boot partition (no formatting)	ใช้เป็นพาร์ติชันบูต (ไม่ฟอร์แมต)
+Use as default	ใช้เป็นค่าเริ่มต้น
+Use groups	ใช้การจัดกลุ่ม
+Useful for Mac keyboards	มีประโยชน์สำหรับแป้นพิมพ์ Mac
+User	ผู้ใช้
+user \"{0}\" not found	ไม่พบผู้ใช้ \"{0}\"
+user \"{0}\" not found in /etc/passwd	ไม่พบผู้ใช้ \"{0}\" ใน /etc/passwd
+user \"{0}\" not found in container {1}	ไม่พบผู้ใช้ \"{0}\" ในคอนเทนเนอร์ {1}
+User name	ชื่อผู้ใช้
+Users	ผู้ใช้
+Utilities	ยูทิลิตี
+Utilization	การใช้งาน
+Version	เวอร์ชัน
+Version {}	เวอร์ชัน {}
+Version, hardware and what FavorOS is built on	เวอร์ชัน ฮาร์ดแวร์ และเทคโนโลยีที่ใช้สร้าง FavorOS
+Video	วิดีโอ
+Video memory	หน่วยความจำวิดีโอ
+Videos	วิดีโอ
+VirtIO virtual disk ({0})	ดิสก์เสมือน VirtIO ({0})
+Visibility	การมองเห็น
+visible	มองเห็นได้
+VNC server (RFB 3.8) active on port {} ({1}{2}){3}	เซิร์ฟเวอร์ VNC (RFB 3.8) ทำงานบนพอร์ต {} ({1}{2}){3}
+VNC server (screen sharing)	เซิร์ฟเวอร์ VNC (การแชร์หน้าจอ)
+VNC server disabled{0}	ปิดใช้งานเซิร์ฟเวอร์ VNC แล้ว{0}
+Volume	ระดับเสียง
+VPN	VPN
+Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD	ข้อผิดพลาดในการเริ่มต้น Vulkan (DXVK/VKD3D): ตรวจสอบไดรเวอร์ GPU (/dev/dri) และ Vulkan ICD
+W	วัตต์
+Wallpaper	วอลเปเปอร์
+Warmer colours in the evening are easier on the eyes and help you fall asleep	สีที่อุ่นขึ้นในตอนเย็นช่วยถนอมสายตาและช่วยให้หลับสบายขึ้น
+Web browser	เว็บเบราว์เซอร์
+Welcome to FavorOS	ยินดีต้อนรับสู่ FavorOS
+Welcome, {}!	ยินดีต้อนรับ {}!
+What do you want to do?	คุณต้องการทำอะไร?
+Where to install	ตำแหน่งที่จะติดตั้ง
+Which app opens links, music, videos, photos and documents	กำหนดแอปสำหรับเปิดลิงก์ เพลง วิดีโอ รูปภาพ และเอกสาร
+Wi-Fi	Wi-Fi
+Wi-Fi and VPN	Wi-Fi และ VPN
+Wi-Fi connection	การเชื่อมต่อ Wi-Fi
+Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right.	Wi-Fi, Bluetooth, เสียง, ความสว่าง และธีมมืด — อยู่ที่มุมขวาบน
+Will be deleted	จะถูกลบ
+Window	หน้าต่าง
+Window to the left half	จัดหน้าต่างไว้ครึ่งซ้าย
+Window to the right half	จัดหน้าต่างไว้ครึ่งขวา
+Windows	Windows
+Windows and workspaces overview	ภาพรวมหน้าต่างและพื้นที่ทำงาน
+Windows programs	โปรแกรม Windows
+Windows: {}	หน้าต่าง: {}
+Wired	ใช้สาย
+Wired connection	การเชื่อมต่อแบบใช้สาย
+WireGuard configuration	การกำหนดค่า WireGuard
+WireGuard file	ไฟล์ WireGuard
+Working folder	โฟลเดอร์ทำงาน
+Working set	ชุดการทำงาน
+Workspace 1	พื้นที่ทำงาน 1
+Workspace 2	พื้นที่ทำงาน 2
+Workspace 3	พื้นที่ทำงาน 3
+Workspace 4	พื้นที่ทำงาน 4
+wpa_supplicant error: {}	ข้อผิดพลาด wpa_supplicant: {}
+Wrap	ตัดคำขึ้นบรรทัดใหม่
+Write	เขียน
+Wrong password. Try again.	รหัสผ่านไม่ถูกต้อง ลองอีกครั้ง
+Yellow	เหลือง
+Yes	ใช่
+yes	ใช่
+Yesterday	เมื่อวาน
+You can change them in Settings → Keyboard.	คุณสามารถเปลี่ยนได้ในการตั้งค่า → แป้นพิมพ์
+You can find it in the app menu.	คุณสามารถพบได้ในเมนูแอป
+Your account, password and sign-in	บัญชี รหัสผ่าน และการลงชื่อเข้าใช้ของคุณ
+Your computer is protected	คอมพิวเตอร์ของคุณได้รับการปกป้องแล้ว
+Your desktop	เดสก์ท็อปของคุณ
+Your name	ชื่อของคุณ
+Zombie	ซอมบี
+{0} (Flathub, bwrap sandbox={1})	{0} (Flathub, แซนด์บ็อกซ์ bwrap={1})
+{0} B	{0} ไบต์
+{0}: a built-in FavorOS service, always enabled.\n	{0}: บริการในตัวของ FavorOS เปิดใช้งานอยู่เสมอ\n
+{0}: a built-in FavorOS service, managed by the system.	{0}: บริการในตัวของ FavorOS ที่จัดการโดยระบบ
+{0}: a built-in FavorOS service, started by the system.	{0}: บริการในตัวของ FavorOS ที่เริ่มทำงานโดยระบบ
+{0}: this unit type is not supported in FavorOS, skipping.	{0}: ประเภทยูนิตนี้ไม่รองรับใน FavorOS กำลังข้าม
+{0}: unknown package type (need .deb, .rpm or .pkg.tar.zst)	{0}: ไม่รู้จักประเภทแพ็กเกจ (ต้องเป็น .deb, .rpm หรือ .pkg.tar.zst)
+{1} Details: {}	{1} รายละเอียด: {}
+{1} error: {}	{1} ข้อผิดพลาด: {}
+{1} Release page: {}	{1} หน้าเผยแพร่รุ่น: {}
+{1} {} failed: {2} {3}	{1} {} ล้มเหลว: {2} {3}
+{:.0} GB, {:.0} GB free	{:.0} GB, ว่าง {:.0} GB
+{:.0} KB	{:.0} KB
+{:.0} MB	{:.0} MB
+{:.1} GB	{:.1} GB
+{:.1} MB	{:.1} MB
+{:.2} TB	{:.2} TB
+{} exited: {1}	{} จบการทำงานแล้ว: {1}
+{} free	ว่าง {}
+{} h	{} ชม.
+{} h {} min	{} ชม. {} นาที
+{} in queue	{} รายการในคิว
+{} items	{} รายการ
+{} left	เหลือ {}
+{} min	{} นาที
+{} pages	{} หน้า
+{} remaining	เหลือ {}
+{} until full	{} จนกว่าจะเต็ม
+{}% · charging	{}% · กำลังชาร์จ
+{}: timed out	{}: หมดเวลาการเชื่อมต่อ
+“%1” did not close. End it forcibly? Unsaved data will be lost.	“%1” ไม่ยอมปิด ต้องการบังคับปิดหรือไม่? ข้อมูลที่ยังไม่ได้บันทึกจะสูญหาย
+“{}” is installed	ติดตั้ง “{}” แล้ว
+↑↓ choose · Enter paste · Esc close	↑↓ เลือก · Enter วาง · Esc ปิด
+↗ Link	↗ ลิงก์
+Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.	โปรแกรมที่ปิดไปแล้วจะเปิดใหม่ได้เร็วขึ้น แต่หน่วยความจำที่ใช้งานจะไม่ลดลง เมื่อปิดใช้งาน แคชจะถูกล้างหลังจากปิดโปรแกรมไม่กี่วินาที
+Keep file cache in memory	เก็บแคชไฟล์ไว้ในหน่วยความจำ
+Cannot set the clock	ไม่สามารถตั้งนาฬิกาได้
+dark from	มืดตั้งแต่
+FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses.	FavorOS เป็นซอฟต์แวร์เสรีภายใต้สัญญาอนุญาต GNU GPL รุ่นที่ 3 หรือใหม่กว่า สัญญาอนุญาตขององค์ประกอบทั้งหมดอยู่ใน /usr/share/licenses
+Licences	สัญญาอนุญาต
+Light by day, dark after sunset	สว่างตอนกลางวัน มืดหลังพระอาทิตย์ตก
+light from	สว่างตั้งแต่
+No connection to the time servers	ไม่สามารถเชื่อมต่อกับเซิร์ฟเวอร์เวลาได้
+Off: the date and time are set below	ปิด: ตั้งค่าวันที่และเวลาด้านล่าง
+Synchronized at	ซิงค์เมื่อ
+This date does not exist	ไม่มีวันที่นี้
+Waiting for the network	กำลังรอเครือข่าย

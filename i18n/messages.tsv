@@ -224,6 +224,7 @@ Cannot end a system process or the FavorOS shell itself.	favor-sys:rust
 Cannot open the picture	favor-viewer:ui
 Cannot play this file	favor-media:ui
 cannot reach images.linuxcontainers.org: check your internet connection	favor-box:rust
+Cannot set the clock	favor-settings:rust
 Cannot start the player	favor-media:ui
 Capacity	favor-monitor:ui
 Caps Lock key	favor-settings:ui
@@ -355,6 +356,7 @@ Cursor shape	favor-terminal:ui
 Cut	favor-files:ui, favor-shell:ui
 d	favor-monitor:ui
 Dark	favor-install:ui, favor-settings:ui
+dark from	favor-settings:rust
 Dark style	favor-shell:ui
 Data is stored on every disk. Losing one is not a problem.	favor-install:rust
 Data will be lost	favor-install:rust
@@ -507,6 +509,7 @@ FavorOS drives found:	favor-exec:rust
 FavorOS installation	favor-install:ui
 FavorOS installation complete! Volume: {} ({}) • casefold={}	favor-install:rust
 FavorOS is built with Smithay and Slint (slint.dev).	favor-settings:ui
+FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses.	favor-settings:ui
 FavorOS is installed	favor-install:ui
 FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.	favor-store:ui
 FavorOS is up to date	favor-settings:ui
@@ -689,8 +692,11 @@ Layouts and keyboard shortcuts	favor-settings:ui
 Leave the new password empty to remove it.	favor-settings:ui
 Left	favor-settings:ui
 Left {}%	favor-settings:ui
+Licences	favor-settings:ui
 License	favor-store:ui
 Light	favor-install:ui, favor-settings:ui
+Light by day, dark after sunset	favor-settings:rust
+light from	favor-settings:rust
 Light style	favor-shell:ui
 Light waves	favor-settings:ui
 Limit the rate of new connections.	favor-firewall:ui
@@ -823,6 +829,7 @@ No Bluetooth adapter	favor-settings:ui
 No Bluetooth adapter found	favor-comp:rust
 no command	favor-box:rust
 No connection to GitHub. Check Wi-Fi or Ethernet.	favor-sys:rust
+No connection to the time servers	favor-settings:rust
 no container \"{0}\"	favor-box:rust
 no container \"{0}\": favor-box create {0}	favor-box:rust
 No emoji found	favor-clip:ui
@@ -889,6 +896,7 @@ NVMe drive ({0})	favor-install:rust
 occupies	favor-monitor:ui
 off	favor-install:rust
 Off	favor-settings:ui, favor-shell:ui
+Off: the date and time are set below	favor-settings:rust
 Off: the pointer moves exactly with the mouse — better for games and precise work	favor-settings:ui
 Office	favor-store:ui
 OK	favor-files:ui
@@ -1314,6 +1322,7 @@ SYN flood protection	favor-firewall:ui
 Synchronize	favor-settings:ui
 Synchronize now	favor-settings:ui
 Synchronized	favor-settings:ui
+Synchronized at	favor-settings:rust
 system	favor-firewall:ui
 System default	favor-files:ui
 System details	favor-settings:ui
@@ -1389,6 +1398,7 @@ There are unsaved changes.	favor-firewall:ui
 These are installed applications. Please remove them via the Store.	favor-files:ui
 They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	favor-settings:ui
 This cannot be undone.	favor-files:ui
+This date does not exist	favor-settings:rust
 This folder is empty	favor-files:ui
 This is how text looks with your settings.	favor-settings:ui
 This is the installation USB drive — you cannot install onto it.	favor-install:rust
@@ -1495,6 +1505,7 @@ Volume	favor-settings:ui
 VPN	favor-settings:ui, favor-shell:ui
 Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD	favor-exec:rust
 W	favor-monitor:ui
+Waiting for the network	favor-settings:rust
 Wallpaper	favor-settings:ui
 Warmer colours in the evening are easier on the eyes and help you fall asleep	favor-settings:ui
 Web browser	favor-settings:ui

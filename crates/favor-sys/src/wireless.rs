@@ -1,4 +1,4 @@
-//! Real Hardware Wi-Fi (`iw` + `wpa_supplicant` + `udhcpc` / host `nmcli`) and
+//! Real Hardware Wi-Fi (`iw` + `wpa_supplicant` + `dhcpcd` / host `nmcli`) and
 //! Bluetooth (`bluetoothd` + `bluetoothctl` + `rfkill`) backend for FavorOS Shell.
 
 use favor_config::{i18n::pick, tr};
@@ -196,7 +196,7 @@ pub fn scan_wifi_networks() -> WirelessSnapshot {
     snap
 }
 
-/// Connects to a Wi-Fi network persistently via `wpa_supplicant` + `udhcpc` (or `nmcli` on host).
+/// Connects to a Wi-Fi network persistently via `wpa_supplicant` + DHCP (or `nmcli` on host).
 pub fn connect_wifi_network(ssid: &str, password: &str) -> Result<String, String> {
     let ssid = ssid.trim();
     if ssid.is_empty() {
@@ -297,14 +297,9 @@ pub fn connect_wifi_network(ssid: &str, password: &str) -> Result<String, String
 
     // Acquire IP + DNS via DHCP. The client stays in the background (-b) and renews the
     // lease; the old `-q` quit right after the first lease, so the network dropped later.
-    if Path::new("/bin/udhcpc").exists() && Path::new("/etc/udhcpc.script").exists() {
-        let pid = format!("/run/udhcpc.{iface}.pid");
-        if let Ok(p) = fs::read_to_string(&pid) {
-            let _ = Command::new("kill").arg(p.trim()).status();
-        }
-        let _ = Command::new("/bin/udhcpc")
-            .args(["-i", &iface, "-b", "-t", "6", "-p", &pid, "-s", "/etc/udhcpc.script"])
-            .output();
+    if crate::netconfig::dhcp_available() {
+        crate::netconfig::stop_dhcp(&iface);
+        crate::netconfig::start_dhcp(&iface);
         for _ in 0..12 {
             if query_iface_ipv4(&iface).is_some() {
                 break;

@@ -5,7 +5,7 @@ set -euo pipefail
 #   1. build/favor-initramfs.cpio.gz  — Tiny Stage-1 boot initramfs (switch_root -> SquashFS+OverlayFS)
 #   2. build/favor-rootfs.sqsh        — Complete immutable OS userspace (favor-init, favoros, favor-comp,
 #                                       FavorOS apps, favor_nt.ko, binfmt_pe.ko, Wine 10.0, DXVK 2.6,
-#                                       VKD3D, Vulkan ICDs, DejaVu fonts, busybox mdev/udhcpc)
+#                                       VKD3D, Vulkan ICDs, fonts, bash + GNU command line, dhcpcd)
 #   3. build/drive_c.img              — Persistent 512M ext4 Drive C:\ with kernel casefold
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -110,11 +110,12 @@ EOF
 cp "${ROOTFS_DIR}/etc/favor-release" "${ROOTFS_DIR}/etc/os-release"
 
 cat > "${ROOTFS_DIR}/etc/passwd" <<'EOF'
-root:x:0:0:FavorOS Administrator:/root:/usr/bin/fish
+root:x:0:0:FavorOS Administrator:/root:/usr/bin/bash
 messagebus:x:100:100:D-Bus System Bus:/nonexistent:/bin/false
 lp:x:7:7:Printing:/var/spool/lpd:/bin/false
 avahi:x:102:104:Avahi mDNS daemon:/run/avahi-daemon:/bin/false
-user:x:1000:1000:FavorOS User:/var/lib/favoros/drive_c/Users/User:/usr/bin/fish
+dhcpcd:x:103:65534:DHCP client:/var/lib/dhcpcd:/bin/false
+user:x:1000:1000:FavorOS User:/var/lib/favoros/drive_c/Users/User:/usr/bin/bash
 EOF
 cat > "${ROOTFS_DIR}/etc/group" <<'EOF'
 root:x:0:
@@ -143,10 +144,9 @@ group: files
 hosts: files dns
 EOF
 cat > "${ROOTFS_DIR}/etc/shells" <<'EOF'
-/usr/bin/fish
 /bin/sh
-/bin/ash
 /bin/bash
+/usr/bin/bash
 EOF
 cat > "${ROOTFS_DIR}/etc/shadow" <<'EOF'
 root:*:19000:0:99999:7:::
@@ -155,39 +155,41 @@ user:*:19000:0:99999:7:::
 EOF
 chmod 0640 "${ROOTFS_DIR}/etc/shadow"
 
-# DHCP client configuration script for busybox udhcpc
-cat > "${ROOTFS_DIR}/etc/udhcpc.script" <<'EOF'
+# DHCP: dhcpcd sets addresses and routes itself; this hook only writes DNS. Own DNS servers
+# (Settings → Network) win over DHCP; while a VPN is connected its DNS stays in
+# /etc/resolv.conf and the backup it restores is updated instead.
+cat > "${ROOTFS_DIR}/etc/dhcpcd.conf" <<'DHCPCONF'
+# FavorOS: addresses and routes by dhcpcd, DNS by /etc/favor-dhcp.script.
+clientid
+persistent
+option rapid_commit
+option domain_name_servers, domain_name, domain_search, host_name
+option classless_static_routes
+option interface_mtu
+require dhcp_server_identifier
+slaac private
+noipv4ll
+DHCPCONF
+cat > "${ROOTFS_DIR}/etc/favor-dhcp.script" <<'DHCPHOOK'
 #!/bin/sh
-case "$1" in
-    deconfig)
-        /bin/ip addr flush dev "$interface" 2>/dev/null || true
-        ;;
-    bound|renew)
-        /bin/ip addr flush dev "$interface" 2>/dev/null || true
-        /bin/ip addr add "$ip/${subnet:-24}" dev "$interface" 2>/dev/null || \
-            /bin/ifconfig "$interface" "$ip" netmask "${subnet:-255.255.255.0}" up
-        if [ -n "${router:-}" ]; then
-            for r in $router; do
-                /bin/ip route replace default via "$r" dev "$interface" 2>/dev/null || \
-                    /bin/route add default gw "$r" dev "$interface" 2>/dev/null || true
-            done
-        fi
-        # Own DNS servers (Settings → Network) win over DHCP; while a VPN is connected its DNS
-        # stays in /etc/resolv.conf and the backup it restores is updated instead.
-        target=/etc/resolv.conf
-        [ -f /run/favor-vpn/resolv.conf.orig ] && target=/run/favor-vpn/resolv.conf.orig
-        if [ -s /var/lib/favoros/system/dns.override ]; then
-            cp /var/lib/favoros/system/dns.override "$target"
-        elif [ -n "${dns:-}" ]; then
-            : > "$target"
-            for d in $dns; do
-                echo "nameserver $d" >> "$target"
-            done
-        fi
-        ;;
+case "$reason" in
+    BOUND|RENEW|REBIND|REBOOT|INFORM|BOUND6|RENEW6|REBIND6|REBOOT6|INFORM6) ;;
+    *) exit 0 ;;
 esac
-EOF
-chmod 0755 "${ROOTFS_DIR}/etc/udhcpc.script"
+dns="${new_domain_name_servers:-} ${new_dhcp6_name_servers:-}"
+target=/etc/resolv.conf
+[ -f /run/favor-vpn/resolv.conf.orig ] && target=/run/favor-vpn/resolv.conf.orig
+if [ -s /var/lib/favoros/system/dns.override ]; then
+    cp /var/lib/favoros/system/dns.override "$target"
+elif [ -n "${dns// /}" ]; then
+    : > "$target"
+    for d in $dns; do
+        echo "nameserver $d" >> "$target"
+    done
+fi
+exit 0
+DHCPHOOK
+chmod 0755 "${ROOTFS_DIR}/etc/favor-dhcp.script"
 
 # Core FavorOS Rust binaries (including standalone Firewall GUI + graphical/CLI RAID installer!)
 cp "${INIT_BIN}"      "${ROOTFS_DIR}/sbin/favor-init"
@@ -333,23 +335,62 @@ done
 # Тестовые PE-заглушки в образ не кладём: они попадали в C:\Program Files пользователя.
 rm -f "${ROOTFS_DIR}"/usr/share/favoros/demos/*.exe
 
-# Busybox core CLI & service utilities (mdev, udhcpc, ip, ping, insmod, killall, terminal tools, etc.)
-cp "${BUSYBOX_BIN}" "${ROOTFS_DIR}/bin/busybox"
-BB_APPLETS="$("${BUSYBOX_BIN}" --list)"
-chmod 0755 "${ROOTFS_DIR}/bin/busybox"
-for applet in sh ash ls cat cp mv rm mkdir rmdir mount umount losetup dd ps top kill killall pidof \
-              uname df du free lsblk dmesg poweroff reboot clear insmod lsmod rmmod modinfo mdev \
-              switch_root ip ifconfig route ping udhcpc wget env id hostname sleep head tail grep \
-              egrep fgrep sed awk tr cut wc find xargs chmod chown ln touch readlink realpath \
-              dirname basename which setsid getty vi less more sort uniq tee watch uptime date \
-              tar gzip gunzip unzip md5sum sha256sum seq stat sync timeout diff printf pwd whoami \
-              nproc nslookup nc netstat chpasswd echo true false test [ [[ expr yes mktemp nohup \
-              usleep cmp od hexdump xxd base64 install mkfifo mknod paste nl fold split \
-              printenv tac rev strings flock logger su; do
-    # (Not `busybox --list | grep -q`: with pipefail an early grep exit fails the pipeline at
-    # random — applets such as `ip` silently went missing and the network never came up.)
-    grep -qxF -- "${applet}" <<< "${BB_APPLETS}" || continue
-    ln -sf busybox "${ROOTFS_DIR}/bin/${applet}"
+# Full GNU/Linux command line (bash, coreutils, util-linux, procps, iproute2, kmod, dhcpcd …)
+# from the build host, so scripts and Linux programs find the tools they expect. BusyBox stays
+# only in the initramfs. Multi-call binaries (Ubuntu's Rust coreutils, kmod, vim.tiny) are
+# copied once; every command name links to them. /bin/<name> links keep absolute paths working.
+echo "  + Packing the GNU command line (bash, coreutils, util-linux, procps, iproute2, dhcpcd…)"
+GNU_TOOLS=(
+    bash
+    ls cat cp mv rm mkdir rmdir dd df du uname sleep head tail env id tr cut wc chmod chown chgrp ln
+    touch readlink realpath dirname basename sort uniq tee date seq stat sync timeout printf pwd
+    whoami nproc echo true false test "[" expr yes mktemp nohup install mkfifo mknod paste nl fold
+    split printenv tac base64 md5sum sha1sum sha256sum od comm join truncate shuf numfmt stty tty
+    mount umount losetup lsblk blkid findmnt mountpoint dmesg agetty setsid flock logger su more rev
+    chpasswd
+    ps top free uptime watch pidof pgrep pkill kill vmstat killall fuser
+    kmod insmod lsmod rmmod modinfo modprobe depmod
+    ip ss ping dhcpcd
+    grep egrep fgrep sed gawk find xargs diff cmp tar gzip gunzip zcat unzip
+    less nano vim.tiny xxd hexdump clear tput reset which hostname nc wget
+)
+declare -A GNU_COPIED=()
+GNU_ELF=()
+for t in "${GNU_TOOLS[@]}"; do
+    p=$(command -v "$t" 2>/dev/null || true)
+    [[ -z "$p" && -x "/usr/sbin/$t" ]] && p="/usr/sbin/$t"
+    [[ -n "$p" && "$p" == /* ]] || { echo "    ! $t not found on the build host" >&2; continue; }
+    real=$(readlink -f "$p")
+    if [[ -z "${GNU_COPIED[$real]:-}" ]]; then
+        mkdir -p "${ROOTFS_DIR}$(dirname "$real")"
+        cp -L "$real" "${ROOTFS_DIR}${real}"
+        GNU_COPIED[$real]=1
+        GNU_ELF+=("$real")
+    fi
+    mkdir -p "${ROOTFS_DIR}$(dirname "$p")"
+    [[ "$p" != "$real" ]] && ln -sf "$real" "${ROOTFS_DIR}${p}"
+    [[ -e "${ROOTFS_DIR}/bin/$t" || "$(dirname "$p")" == /bin ]] || ln -sf "$p" "${ROOTFS_DIR}/bin/$t"
+done
+# Names the scripts and the system call by other spellings.
+ln -sf /usr/bin/bash "${ROOTFS_DIR}/bin/sh"
+ln -sf /usr/bin/bash "${ROOTFS_DIR}/bin/bash"
+ln -sf gawk "${ROOTFS_DIR}/usr/bin/awk"; ln -sf /usr/bin/gawk "${ROOTFS_DIR}/bin/awk"
+ln -sf vim.tiny "${ROOTFS_DIR}/usr/bin/vi"; ln -sf /usr/bin/vim.tiny "${ROOTFS_DIR}/bin/vi"
+# hwclock lives in util-linux-extra (build/extra-drivers, see fetch-extras.sh).
+if [[ -x "${EXTRA_DRIVERS}/usr/sbin/hwclock" ]]; then
+    install -m 0755 "${EXTRA_DRIVERS}/usr/sbin/hwclock" "${ROOTFS_DIR}/usr/sbin/hwclock"
+    ln -sf /usr/sbin/hwclock "${ROOTFS_DIR}/bin/hwclock"
+    GNU_ELF+=("${EXTRA_DRIVERS}/usr/sbin/hwclock")
+fi
+copy_deps "${ROOTFS_DIR}" "${GNU_ELF[@]}"
+# dhcpcd hooks, its privilege-separation user and state directory.
+for d in /usr/lib/dhcpcd /usr/libexec/dhcpcd-run-hooks /usr/lib/dhcpcd/dhcpcd-run-hooks; do
+    [[ -e "$d" ]] && { mkdir -p "${ROOTFS_DIR}$(dirname "$d")"; cp -a "$d" "${ROOTFS_DIR}${d}"; }
+done
+mkdir -p "${ROOTFS_DIR}/var/lib/dhcpcd"
+# terminfo for less/nano/clear (xterm, linux console, wezterm is packed with WezTerm).
+for ti in /usr/share/terminfo /lib/terminfo; do
+    [[ -d "$ti" ]] && { mkdir -p "${ROOTFS_DIR}$ti"; cp -an "$ti/." "${ROOTFS_DIR}$ti/" 2>/dev/null; }
 done
 
 # Metric-compatible fonts for Windows programs (from build/extra-drivers, see fetch-extras.sh).
@@ -967,21 +1008,17 @@ if [[ -d /usr/share/terminfo ]]; then
         fi
     done
 fi
-if [[ -f "${EXTRA_DRIVERS}/usr/bin/fish" ]]; then
-    mkdir -p "${ROOTFS_DIR}/etc/fish/conf.d" "${ROOTFS_DIR}/usr/share/fish"
-    cp -L "${EXTRA_DRIVERS}/usr/bin/fish" "${ROOTFS_DIR}/usr/bin/fish"
-    chmod 0755 "${ROOTFS_DIR}/usr/bin/fish"
-    SHELL_TERM_BINS+=("${EXTRA_DRIVERS}/usr/bin/fish")
-    if [[ -d "${EXTRA_DRIVERS}/usr/share/fish" ]]; then
-        cp -a "${EXTRA_DRIVERS}/usr/share/fish/." "${ROOTFS_DIR}/usr/share/fish/"
-    fi
-    if [[ -d "${EXTRA_DRIVERS}/etc/fish" ]]; then
-        cp -a "${EXTRA_DRIVERS}/etc/fish/." "${ROOTFS_DIR}/etc/fish/"
-    fi
-    if [[ -f "${ROOT_DIR}/config/fish/favoros.fish" ]]; then
-        cp "${ROOT_DIR}/config/fish/favoros.fish" "${ROOTFS_DIR}/etc/fish/conf.d/favoros.fish"
-    fi    # Debian's profile hook calls /usr/bin/id (absent here) and prints errors on every start.
-    rm -f "${ROOTFS_DIR}/usr/share/fish/vendor_conf.d/00debian-profile.fish"
+# bash: FavorOS prompt, colours, completion and history (config/bash).
+install -D -m 0644 "${ROOT_DIR}/config/bash/favoros.bashrc" "${ROOTFS_DIR}/etc/bash.bashrc"
+install -D -m 0644 "${ROOT_DIR}/config/bash/favoros.bashrc" "${ROOTFS_DIR}/etc/profile.d/favoros.sh"
+install -D -m 0644 "${ROOT_DIR}/config/bash/inputrc" "${ROOTFS_DIR}/etc/inputrc"
+cat > "${ROOTFS_DIR}/etc/profile" <<'PROFILE'
+# Login shells (console, SSH): the same environment and prompt as the Terminal.
+for f in /etc/profile.d/*.sh; do [ -r "$f" ] && . "$f"; done
+PROFILE
+if [[ -d /usr/share/bash-completion ]]; then
+    mkdir -p "${ROOTFS_DIR}/usr/share/bash-completion"
+    cp -a /usr/share/bash-completion/. "${ROOTFS_DIR}/usr/share/bash-completion/"
 fi
 if [[ -f "${EXTRA_DRIVERS}/usr/bin/wezterm-gui" ]]; then
     mkdir -p "${ROOTFS_DIR}/etc/wezterm" \
@@ -1098,7 +1135,8 @@ rm -f "${ROOTFS_SQSH}"
 chmod 0700 "${ROOTFS_DIR}/root"
 mkdir -p "${ROOTFS_DIR}/var/tmp" && chmod 1777 "${ROOTFS_DIR}/var/tmp"
 # Sanity check: the image must not ship without the basics (network, shell, mounts).
-for t in /bin/sh /bin/ip /bin/udhcpc /bin/mount /bin/wget /bin/ps /usr/bin/favor-comp /sbin/favor-init; do
+for t in /bin/sh /usr/bin/bash /bin/ip /usr/sbin/dhcpcd /bin/mount /usr/sbin/modprobe /usr/sbin/hwclock \
+         /bin/ps /bin/grep /bin/sed /usr/bin/favor-comp /sbin/favor-init; do
     [[ -e "${ROOTFS_DIR}${t}" || -L "${ROOTFS_DIR}${t}" ]] || { echo "  ! image is missing ${t}" >&2; exit 1; }
 done
 

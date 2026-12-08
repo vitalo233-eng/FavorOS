@@ -1,0 +1,1587 @@
+# English source	translation
+       Restart the computer: favor-init will apply it atomically with a .prev backup.	       Repornește calculatorul: favor-init o va aplica atomic cu o copie de rezervă .prev.
+  [OK] Case-insensitive NT Registry: {0}	  [OK] Registru NT insensibil la majuscule: {0}
+  [OK] FavorOS {1} update prepared ({}).	  [OK] Actualizarea FavorOS {1} a fost pregătită ({}).
+  [{}] Drive C:\\         : {} (casefold={})	  [{}] Unitatea C:\\       : {} (casefold={})
+  [{}] Flatpak store     : {}	  [{}] Magazin Flatpak   : {}
+  [{}] Kernel /dev/ntsync: {}	  [{}] Kernel /dev/ntsync: {}
+  [{}] KVM virtualization: {}	  [{}] Virtualizare KVM  : {}
+  [{}] Module /dev/favor_nt: {}	  [{}] Modul /dev/favor_nt: {}
+  [{}] Module binfmt_pe  : {}	  [{}] Modul binfmt_pe   : {}
+  [{}] Wayland session   : {}	  [{}] Sesiune Wayland   : {}
+  [{}] Win32 engine      : {}	  [{}] Motor Win32       : {}
+  Architecture   : {}	  Arhitectură    : {}
+  Command        : {}	  Comandă        : {}
+  Current version: {0}	  Versiune curentă: {0}
+  Database rules : {}	  Reguli bază    : {}
+  Downloading    : {0}	  Descărcare     : {0}
+  Drive C:\\   : {}	  Unitate C:\\ : {}
+  Drive Z:\\   : {}	  Unitate Z:\\ : {}
+  Environment    :	  Mediu          :
+  Graphics       : {}	  Grafică        : {}
+  Hint           : run `favor update --apply` or open \"Settings -> OS Update\".	  Indiciu        : rulează `favor update --apply` sau deschide „Setări -> Actualizare OS”.
+  Icon saved: {} ({} bytes)	  Pictogramă salvată: {} ({} octeți)
+  Icons in .rsrc : {}	  Pictograme .rsrc: {}
+  Imports ({})    : {}	  Importuri ({})  : {}
+  Installer      : {}	  Instalator     : {}
+  Latest release : {0} ({1})	  Ultima versiune: {0} ({1})
+  Linux path     : {}	  Cale Linux     : {}
+  Manifest DPI   : {}	  Manifest DPI   : {}
+  Manifest UAC   : {}	  Manifest UAC   : {}
+  OS root     : {}	  Rădăcină OS : {}
+  OTA image      : not attached (expected favoros-rootfs.sqsh in the release).	  Imagine OTA    : neatașată (se așteaptă favoros-rootfs.sqsh în versiune).
+  OTA image      : {0}	  Imagine OTA    : {0}
+  Page           : https://github.com/{0}/releases	  Pagină         : https://github.com/{0}/releases
+  Repository     : https://github.com/{0}	  Depozit        : https://github.com/{0}
+  Runtimes       : {}	  Medii rulare   : {}
+  Sections ({})   : {}	  Secțiuni ({})   : {}
+  Shader cache: {}	  Cache shadere: {}
+  Status         : FavorOS {0} is up to date.	  Stare          : FavorOS {0} este la zi.
+  Status         : the repository has no published releases yet.	  Stare          : depozitul nu are încă versiuni publicate.
+  Status         : update available {0} -> {1}!	  Stare          : actualizare disponibilă {0} -> {1}!
+  Subsystem      : {}	  Subsistem      : {}
+  Target type    : {}	  Tip țintă      : {}
+  Type           : {}	  Tip            : {}
+  Wayland driver : {}	  Driver Wayland : {}
+  Win32 engine   : {}	  Motor Win32    : {}
+  Windows path   : {}	  Cale Windows   : {}
+  Windows version: {}	  Versiune Windows: {}
+ • firewall: {0}	 • firewall: {0}
+ • port {}/TCP opened in the firewall	 • portul {}/TCP a fost deschis în firewall
+ • RDP firewall rule disabled	 • regula RDP din firewall a fost dezactivată
+ • SSH firewall rule disabled	 • regula SSH din firewall a fost dezactivată
+ • VNC firewall rule disabled	 • regula VNC din firewall a fost dezactivată
+% Utilization	% Utilizare
+(built-in FavorOS service)	(serviciu integrat FavorOS)
+(outside C:\\)	(în afara C:\\)
++ Copy	+ Copiază
++ Drive C:	+ Unitate C:
++ EFI	+ EFI
+, view only	, doar vizualizare
+.deb package (Debian / Ubuntu)	Pachet .deb (Debian / Ubuntu)
+.rpm package (Fedora / Red Hat)	Pachet .rpm (Fedora / Red Hat)
+/s	/s
+1 hour	1 oră
+1 min	1 min
+10 min	10 min
+15 min	15 min
+2 hours	2 ore
+2 min	2 min
+20 min	20 min
+24-hour clock	Format 24 de ore
+3 and 4	3 și 4
+30 days	30 de zile
+30 min	30 min
+45 min	45 min
+5 min	5 min
+60 seconds	60 de secunde
+7 days	7 zile
+<not installed>	<neinstalat>
+=== PE analysis: {} ===	=== Analiză PE: {} ===
+[Preview] Checking {} selected disks and clearing old metadata...	[Previzualizare] Se verifică {} discuri selectate și se curăță metadatele vechi...
+[Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Previzualizare] Se implementează FavorOS 0.5 și profilul C:\\Users\\{} (parolă: {}, conectare automată: {})
+[Preview] mdadm {}	[Previzualizare] mdadm {}
+[Preview] Mirroring the UEFI bootloader to {} ESP partition(s)...	[Previzualizare] Se oglindește încărcătorul UEFI pe {} partiție(i) ESP...
+[Preview] mkfs.ext4 -L FavorOS_C -O casefold {}	[Previzualizare] mkfs.ext4 -L FavorOS_C -O casefold {}
+[Preview] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}	[Previzualizare] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}
+\n=== FavorOS auto profile (no manual setup) ===	\n=== Profil automat FavorOS (fără configurare manuală) ===
+\nPress Enter to close the window…	\nApasă Enter pentru a închide fereastra…
+A fast system that runs Windows and Linux programs side by side. A short tour — one minute.	Un sistem rapid care rulează programe Windows și Linux cot la cot. Un scurt tur — un minut.
+A program is still running in this terminal. Closing will terminate it.	Un program rulează încă în acest terminal. Închiderea îl va opri.
+About	Despre
+About you	Despre tine
+Above normal	Peste normal
+Accent colour	Culoare de accent
+Access to display, keyboard and mouse	Acces la afișaj, tastatură și mouse
+Accessibility	Accesibilitate
+active	activ
+active (kernel NT Registry + Named Pipes)	activ (Registru NT în kernel + Named Pipes)
+Active time	Timp activ
+active via binfmt_misc	activ prin binfmt_misc
+Adapter	Adaptor
+Add	Adaugă
+Add a layout	Adaugă un aranjament
+Add a printer	Adaugă o imprimantă
+Add by address	Adaugă după adresă
+Add layout…	Adaugă aranjament…
+Add printer	Adaugă imprimantă
+Add printer…	Adaugă imprimantă…
+Add rule	Adaugă regulă
+Add text	Adaugă text
+Add to desktop	Adaugă pe Desktop
+Add to favorites	Adaugă la favorite
+Add VPN	Adaugă VPN
+Added to the menu: {}	Adăugat în meniu: {}
+Address	Adresă
+Address of this computer: {}	Adresa acestui calculator: {}
+administrator	administrator
+Administrator	Administrator
+After name	După nume
+Airplane mode	Mod avion
+Alert sounds	Sunete de alertă
+Algorithm	Algoritm
+Align to grid	Aliniază la grilă
+All	Toate
+all	toate
+All apps	Toate aplicațiile
+All apps are up to date	Toate aplicațiile sunt la zi
+All data on the selected disks or partitions marked for erasing will be lost.	Toate datele de pe discurile sau partițiile selectate pentru ștergere vor fi pierdute.
+All incoming connections are allowed.	Toate conexiunile de intrare sunt permise.
+All incoming connections are allowed. Turn protection on to block them.	Toate conexiunile de intrare sunt permise. Activează protecția pentru a le bloca.
+Allow	Permite
+Allow password sign-in	Permite conectarea cu parolă
+Allowed	Permis
+Always	Întotdeauna
+An item with this name already exists	Există deja un element cu acest nume
+Animate wallpaper	Animează fundalul
+Animation frame rate	Rată de cadre animație
+Animations	Animații
+Answer ping	Răspunde la ping
+any or 192.168.1.0/24	any sau 192.168.1.0/24
+Any time	Oricând
+App notifications	Notificări aplicații
+App Store	Magazin de aplicații
+Appearance	Aspect
+Applications	Aplicații
+Apply	Aplică
+Apply to all	Aplică la toate
+Applying…	Se aplică…
+Apps	Aplicații
+Apps appear here after they send their first notification.	Aplicațiile apar aici după ce trimit prima notificare.
+Apps from Flathub run in a sandbox and are updated separately from FavorOS.	Aplicațiile din Flathub rulează izolat și se actualizează separat de FavorOS.
+Arch Linux package	Pachet Arch Linux
+Archive	Arhivă
+Archives	Arhive
+Array type	Tip matrice
+Assembling array {} ({}) on {}...	Se asamblează matricea {} ({}) pe {}...
+Audio	Audio
+Audio and video server	Server audio și video
+Audio device manager	Manager dispozitive audio
+Aurora	Aurora
+Auto	Automat
+Auto-hide	Ascundere automată
+Automatic DNS	DNS automat
+Automatic firewall sync is off	Sincronizarea automată cu firewall-ul este dezactivată
+Automatic suspend (on battery)	Repaus automat (pe baterie)
+Automatic suspend (plugged in)	Repaus automat (la priză)
+Available	Disponibil
+available (/dev/dri)	disponibil (/dev/dri)
+available (/dev/kvm)	disponibil (/dev/kvm)
+Available networks	Rețele disponibile
+Average frame time	Timp mediu per cadru
+B	B
+Back	Înapoi
+Background opacity	Opacitate fundal
+Background processes	Procese în fundal
+Backup of the previous version (favor-rootfs.sqsh.prev) not found.	Copia de rezervă a versiunii anterioare (favor-rootfs.sqsh.prev) nu a fost găsită.
+Balance	Balans
+Balanced	Echilibrat
+Banners on screen	Bannere pe ecran
+Banners, «Do not disturb» and notifications from apps	Bannere, „Nu deranjați” și notificări de la aplicații
+Base name	Nume de bază
+Base speed	Viteză de bază
+Basic	De bază
+Batch rename	Redenumire în lot
+Batch rename…	Redenumire în lot…
+Battery	Baterie
+Battery health	Stare baterie
+Battery, power mode and automatic suspend	Baterie, mod de alimentare și repaus automat
+Beam	Bară
+Before name	Înainte de nume
+Below normal	Sub normal
+Bitrate	Rată de biți
+Black and white	Alb-negru
+Blinking cursor	Cursor intermitent
+Block	Blochează
+Block outgoing by default	Blochează conexiunile de ieșire implicit
+Bloom	Înflorire
+Blue	Albastru
+Bluetooth	Bluetooth
+Bluetooth pairing	Asociere Bluetooth
+Blur behind panels	Estompare sub panouri
+Boot (EFI)	Pornire (EFI)
+Bottom	Jos
+Bottom left	Stânga jos
+Bottom right	Dreapta jos
+Bottom-right corner	Colțul din dreapta jos
+Brightness	Luminozitate
+Brightness is controlled by the monitor.	Luminozitatea este controlată de monitor.
+Buffers	Buffere
+By date	După dată
+By tags	După etichete
+By type	După tip
+Bypass for	Fără proxy pentru
+cache	cache
+Cached	În cache
+Calculating…	Se calculează…
+Calculator	Calculator
+Cancel	Anulează
+Cancel jobs	Anulează lucrările
+Cancel the update	Anulează actualizarea
+Cannot add the printer	Nu se poate adăuga imprimanta
+Cannot divide by zero	Nu se poate împărți la zero
+Cannot end a system process or the FavorOS shell itself.	Nu se poate încheia un proces de sistem sau interfața FavorOS.
+Cannot open the picture	Nu se poate deschide imaginea
+Cannot play this file	Nu se poate reda acest fișier
+cannot reach images.linuxcontainers.org: check your internet connection	nu se poate accesa images.linuxcontainers.org: verifică conexiunea la internet
+Cannot start the player	Nu se poate porni player-ul
+Capacity	Capacitate
+Caps Lock key	Tasta Caps Lock
+Case sensitive	Sensibil la majuscule
+Center	Centru
+Change password	Schimbă parola
+Change picture	Schimbă imaginea
+Change wallpaper	Schimbă fundalul
+Change…	Schimbă…
+Characters: {}	Caractere: {}
+Charge	Încărcare
+Charge cycles	Cicluri de încărcare
+Charging	Se încarcă
+Check for updates	Verifică actualizările
+Check now	Verifică acum
+Check that the printer is switched on, or enter its address below.	Verifică dacă imprimanta este pornită sau introdu adresa ei mai jos.
+Check the address: it should look like 192.168.1.50/24.	Verifică adresa: ar trebui să arate ca 192.168.1.50/24.
+Check the clock against internet time servers	Sincronizează ceasul cu serverele de timp de pe internet
+Checking for updates…	Se caută actualizări…
+Checking…	Se verifică…
+Choose a balance between performance and battery life	Alege un echilibru între performanță și durata bateriei
+Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	Alege o partiție pentru unitatea C: și o partiție de pornire (EFI). Spațiul liber poate fi folosit pentru unele noi.
+Choose a picture for the lock screen and the sign-in screen	Alege o imagine pentru ecranul de blocare și ecranul de conectare
+Choose the language of the system. You can change it later in Settings.	Alege limba sistemului. O poți schimba mai târziu în Setări.
+Choose…	Alege…
+City, country or UTC offset	Oraș, țară sau decalaj UTC
+Clear	Șterge
+Clear all	Șterge tot
+Clearing old RAID metadata and preparing disks...	Se curăță metadatele RAID vechi și se pregătesc discurile...
+Click a display to configure its settings.	Fă clic pe un afișaj pentru a-i configura setările.
+Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	Fă clic pe o scurtătură și apasă tastele noi. Esc anulează, Backspace dezactivează scurtătura.
+Click the clock at the top of the screen.	Fă clic pe ceasul din partea de sus a ecranului.
+Click to insert · Esc close	Clic pentru inserare · Esc închidere
+Click to sign in	Fă clic pentru conectare
+Click to unlock	Fă clic pentru deblocare
+Clipboard	Clipboard
+Clipboard and emoji	Clipboard și emoji
+Clipboard history	Istoric clipboard
+Close	Închide
+Close all windows	Închide toate ferestrele
+Close tab	Închide fila
+Close terminal?	Închizi terminalul?
+Close the window	Închide fereastra
+Close window	Închide fereastra
+Colour	Culoare
+Colour warmth	Căldură culoare
+Combines the disks into one fast drive C:.	Combină discurile într-o singură unitate C: rapidă.
+Command line	Linie de comandă
+Compatibility for X11 programs	Compatibilitate pentru programe X11
+Completed	Finalizat
+Compose key	Tasta Compose
+Compositor and desktop shell	Compunere grafică și interfață Desktop
+Compositor frames	Cadre compunere
+Compress	Comprimă
+Compressed memory (zram)	Memorie comprimată (zram)
+Compressing…	Se comprimă…
+Compression ratio	Rată de comprimare
+Computer name	Nume calculator
+Confirm	Confirmă
+Confirm that this code matches the one shown on {}:	Confirmă că acest cod corespunde cu cel afișat pe {}:
+Connect	Conectează
+Connect a printer with USB or add one from your network.	Conectează o imprimantă prin USB sau adaugă una din rețea.
+Connect to this computer over the network	Conectare la acest calculator prin rețea
+Connected	Conectat
+Connected to Wi-Fi “{0}”	Conectat la Wi-Fi „{0}”
+Connected to Wi-Fi “{0}” ({1}: {2})	Conectat la Wi-Fi „{0}” ({1}: {2})
+Connected with USB	Conectat prin USB
+Connected · battery {}%	Conectat · baterie {}%
+Connected · {}	Conectat · {}
+Connecting…	Se conectează…
+Container {0} removed	Containerul {0} a fost eliminat
+Content moves in the direction of your fingers	Conținutul se mișcă în direcția degetelor
+Contents	Conținut
+Control centre	Centru de control
+Controlled via ACPI platform profile	Controlat prin profilul platformei ACPI
+Controlled via CPU energy performance preference (EPP)	Controlat prin preferința de performanță energetică CPU (EPP)
+Controlled via power-profiles-daemon	Controlat prin power-profiles-daemon
+Copies	Copii
+Copy	Copiază
+Copy path	Copiază calea
+Copy text or a picture — it will show up here so you can paste it again later.	Copiază un text sau o imagine — va apărea aici pentru a o putea lipi din nou mai târziu.
+Copying the FavorOS system image (SquashFS) to the target volume...	Se copiază imaginea de sistem FavorOS (SquashFS) pe volumul țintă...
+Copying the system image…	Se copiază imaginea de sistem…
+Copying the system…	Se copiază sistemul…
+Copying…	Se copiază…
+Cores	Nuclee
+Corrupted base64 data in the SSH key	Date base64 corupte în cheia SSH
+Could not apply the rules: {}	Nu s-au putut aplica regulile: {}
+Could not authenticate to “{0}” (check the Wi-Fi password)	Nu s-a putut autentifica la „{0}” (verifică parola Wi-Fi)
+Could not check for updates	Nu s-au putut verifica actualizările
+Could not connect to api.github.com. Check your internet access.	Nu s-a putut conecta la api.github.com. Verifică accesul la internet.
+Could not create folder {}: {1}	Nu s-a putut crea dosarul {}: {1}
+Could not create {}: {1}	Nu s-a putut crea {}: {1}
+could not download the components: check your internet connection	nu s-au putut descărca componentele: verifică conexiunea la internet
+Could not download the files. Check your internet connection and try again.	Nu s-au putut descărca fișierele. Verifică conexiunea la internet și încearcă din nou.
+Could not download the Flathub catalogue. Check the internet connection.	Nu s-a putut descărca catalogul Flathub. Verifică conexiunea la internet.
+Could not end PID {1}: {}	Nu s-a putut încheia PID {1}: {}
+Could not initialize C:\\: {0}	Nu s-a putut inițializa C:\\: {0}
+Could not install “{}”	Nu s-a putut instala „{}”
+Could not open {} for SHA-256: {1}	Nu s-a putut deschide {} pentru SHA-256: {1}
+Could not parse number '{0}'	Nu s-a putut analiza numărul '{0}'
+Could not prepare the update file: {0}	Nu s-a putut pregăti fișierul de actualizare: {0}
+Could not save the password: {}	Nu s-a putut salva parola: {}
+Could not save {}: {1}	Nu s-a putut salva {}: {1}
+could not set up yay	nu s-a putut configura yay
+Could not start curl to check GitHub Releases: {0}	Nu s-a putut porni curl pentru a verifica GitHub Releases: {0}
+Could not start dropbear: {0}	Nu s-a putut porni dropbear: {0}
+Could not start nmcli: {0}	Nu s-a putut porni nmcli: {0}
+Could not start the curl download: {0}	Nu s-a putut porni descărcarea curl: {0}
+Could not start wpa_supplicant: {0}	Nu s-a putut porni wpa_supplicant: {0}
+Could not start xrdp: {0}	Nu s-a putut porni xrdp: {0}
+Could not start {}: {1}	Nu s-a putut porni {}: {1}
+Could not write the rollback flag: {0}	Nu s-a putut scrie indicatorul de revenire: {0}
+Could not write {0}: {1}	Nu s-a putut scrie {0}: {1}
+Could not write {}: {1}	Nu s-a putut scrie {}: {1}
+CPU	CPU
+CPU time	Timp CPU
+Create	Creează
+Create folder	Creează dosar
+Create: {} — {}	Creează: {} — {}
+Created	Creat
+Creating copy…	Se creează copia…
+Creating drive C:…	Se creează unitatea C:…
+Creating GPT partition table on {} ({})...	Se creează tabela de partiții GPT pe {} ({})...
+Creating partition: {} ({})	Se creează partiția: {} ({})
+Current password	Parola curentă
+Cursor shape	Formă cursor
+Cut	Decupează
+d	z
+Dark	Întunecată
+Dark style	Stil întunecat
+Data is stored on every disk. Losing one is not a problem.	Datele sunt stocate pe fiecare disc. Pierderea unuia nu este o problemă.
+Data will be lost	Datele se vor pierde
+Date	Dată
+Date and time	Dată și oră
+Date modified	Data modificării
+Date, time and language	Dată, oră și limbă
+Default	Implicit
+Default apps	Aplicații implicite
+Degraded — a disk failed	Degradat — un disc a cedat
+Delete	Șterge
+Delete everything in the trash forever?	Ștergi tot din Coșul de gunoi definitiv?
+Delete forever	Șterge definitiv
+Delete partition {} ({}, {})	Șterge partiția {} ({}, {})
+Delete permanently	Șterge definitiv
+Delete permanently?	Ștergi definitiv?
+Delete the selected items forever?	Ștergi elementele selectate definitiv?
+Deleted	Șters
+Deleting partitions {} on {1}	Se șterg partițiile {} pe {1}
+Description	Descriere
+Design capacity	Capacitate nominală
+Desktop	Desktop
+Desktop and dock	Desktop și dock
+Desktop portal: file dialogs, screenshots, settings for apps	Portal Desktop: dialoguri de fișiere, capturi de ecran, setări pentru aplicații
+Desktop settings	Setări Desktop
+Desktop, dock, top bar and workspaces	Desktop, dock, bară superioară și spații de lucru
+Details	Detalii
+Developer tools	Unelte pentru dezvoltatori
+Device	Dispozitiv
+Device detection	Detectare dispozitive
+Device {} can now be safely removed.	Dispozitivul {} poate fi scos acum în siguranță.
+Devices did not appear: {}	Dispozitivele nu au apărut: {}
+Dimensions	Dimensiuni
+Disable while typing	Dezactivează în timpul tastării
+Disabled	Dezactivat
+Discard	Renunță
+Disconnect	Deconectează
+Disconnected	Deconectat
+Disconnecting…	Se deconectează…
+Disk	Disc
+Disk read / written	Disc citit / scris
+Disk too small: at least 2 GB is required on each disk.	Disc prea mic: sunt necesari cel puțin 2 GB pe fiecare disc.
+Disk {}	Discul {}
+Disks	Discuri
+Disks and USB drives	Discuri și unități USB
+Disks work together, no protection from a disk failure	Discurile lucrează împreună, fără protecție la defectarea unui disc
+Display	Afișaj
+Display arrangement	Aranjare afișaje
+Display charge percentage next to the battery icon in the top bar	Afișează procentajul bateriei lângă pictograma acesteia în bara superioară
+Display settings are not available	Setările afișajului nu sunt disponibile
+DNS	DNS
+DNS servers must be IP addresses, e.g. 1.1.1.1.	Serverele DNS trebuie să fie adrese IP, de ex. 1.1.1.1.
+Do not disturb	Nu deranjați
+Dock	Dock
+Document	Document
+Documents	Documente
+Done	Gata
+Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	Gata! (Mod previzualizare: discurile reale ale gazdei nu au fost modificate. În Live FavorOS: {})
+Done.	Gata.
+Double click!	Dublu clic!
+Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	Fă dublu clic pe un fișier .exe pentru a-l rula. Jocurile și programele sunt păstrate pe unitatea C:, ca în Windows.
+Download and install	Descarcă și instalează
+Download error {}: {}	Eroare de descărcare {}: {}
+Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	Fișierul descărcat {} nu este o imagine SquashFS validă (coruptă sau răspuns HTML).
+Downloading FavorOS {}…	Se descarcă FavorOS {}…
+Downloading the Flathub catalogue…	Se descarcă catalogul Flathub…
+Downloading {} components…	Se descarcă componentele {}…
+Downloads	Descărcări
+Drag a window to a screen edge to fill half of it, to the top — to maximise.	Trage o fereastră la marginea ecranului pentru a ocupa jumătate din el, sau în partea de sus pentru a o maximiza.
+Drive C:	Unitatea C:
+Drive C: needs at least 4 GB.	Unitatea C: necesită cel puțin 4 GB.
+drive C: {}	unitatea C: {}
+Driver	Driver
+Drives	Unități
+Drop here to bookmark	Plasează aici pentru a marca
+Drop on another app to make a folder	Plasează peste altă aplicație pentru a crea un dosar
+dropbear exited with an error (code {}). Check /run/favor-ssh.log	dropbear s-a încheiat cu o eroare (cod {}). Verifică /run/favor-ssh.log
+Dunes	Dune
+Duplicate	Duplică
+Duration	Durată
+DVD/ISO drive	Unitate DVD/ISO
+e.g. Office	de ex. Birou
+Each desktop keeps its own windows. Super+1…4 switches between them.	Fiecare spațiu de lucru își păstrează propriile ferestre. Super+1…4 comută între ele.
+Earlier this year	Mai devreme anul acesta
+Eco (30 fps)	Eco (30 fps)
+Edit	Editează
+Effects	Efecte
+Emoji	Emoji
+Empty	Gol
+empty command	comandă goală
+Empty document	Document gol
+Empty trash	Golește Coșul de gunoi
+Empty Trash	Golește Coșul de gunoi
+en {}	ro {}
+Enable intermediate 125%, 150% and 175% scale steps	Activează treptele intermediare de scalare 125%, 150% și 175%
+Enabled	Activat
+ENABLED (Linux kernel)	ACTIVAT (kernel Linux)
+End	Încheie
+End process tree	Încheie arborele de procese
+End task	Încheie activitatea
+End “%1” and all its child processes? Unsaved data will be lost.	Închei „%1” și toate procesele sale copil? Datele nesalvate se vor pierde.
+Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	Mărește ecranul în jurul cursorului · Super+Alt+8, zoom cu Super+Alt+= și Super+Alt+−
+Enter a name for the rule.	Introdu un nume pentru regulă.
+Enter Password	Introdu parola
+Enter the network name (SSID)	Introdu numele rețelei (SSID)
+Enter the PIN or passkey for {}:	Introdu codul PIN sau cheia pentru {}:
+Enter this code on {}:	Introdu acest cod pe {}:
+Enter your name.	Introdu numele tău.
+EnvironmentFile {} not found	EnvironmentFile {} nu a fost găsit
+Erase disk	Șterge discul
+Error creating {}: {1}	Eroare la crearea {}: {1}
+Error downloading the OTA image.	Eroare la descărcarea imaginii OTA.
+Error reading volumes: {0}	Eroare la citirea volumelor: {0}
+Error reading {} for SHA-256: {1}	Eroare la citirea {} pentru SHA-256: {1}
+Error saving the key: {0}	Eroare la salvarea cheii: {0}
+Error saving the keys: {0}	Eroare la salvarea cheilor: {0}
+Error saving the pending image: {0}	Eroare la salvarea imaginii în așteptare: {0}
+Error starting curl: {0}	Eroare la pornirea curl: {0}
+Error starting engine {}: {1}	Eroare la pornirea motorului {}: {1}
+Error writing {}: {1}	Eroare la scrierea {}: {1}
+Ethernet	Ethernet
+Every disk holds a full copy; survives a failed disk	Fiecare disc păstrează o copie completă; rezistă la defectarea unui disc
+Existing file	Fișier existent
+exit code {}	cod de ieșire {}
+Expected ',' or ']' at position {}	Se aștepta ',' sau ']' la poziția {}
+Expected ',' or '}}' at position {}	Se aștepta ',' sau '}}' la poziția {}
+Expected ':' after key \"{0}\"	Se aștepta ':' după cheia \"{0}\"
+Expected a JSON literal at position {}	Se aștepta un literal JSON la poziția {}
+Expected a JSON string at position {}	Se aștepta un șir JSON la poziția {}
+Explore	Explorează
+Extra Ctrl	Ctrl suplimentar
+Extract here	Extrage aici
+Extracting…	Se extrage…
+Failed to run rfkill	Nu s-a putut rula rfkill
+Failed to start {0}: {1}	Nu s-a putut porni {0}: {1}
+Fast finger movements move the pointer further	Mișcările rapide ale degetului deplasează cursorul mai departe
+Faster than one disk and survives the failure of any one of them.	Mai rapid decât un singur disc și rezistă la defectarea oricăruia dintre ele.
+favor-box as-user -- program [arguments]	favor-box as-user -- program [argumente]
+favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <package>	favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <pachet>
+favor-box install <file.deb|.rpm|.pkg.tar.zst>	favor-box install <fișier.deb|.rpm|.pkg.tar.zst>
+favor-box launch <box> <package>	favor-box launch <box> <pachet>
+favor-box: unknown command \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>	favor-box: comandă necunoscută \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <fișier> | sync | rm <box>
+favor-svc — FavorOS service manager\n\n  favor-svc daemon\n  favor-svc <systemctl command> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]	favor-svc — manager de servicii FavorOS\n\n  favor-svc daemon\n  favor-svc <comandă systemctl> [serviciu…]\n  service <serviciu> start|stop|restart|status\n  journalctl -u <serviciu> [-f] [-n N]
+Favorites	Favorite
+FavorOS (mirror {})	FavorOS (oglindă {})
+FavorOS apps ({}):	Aplicații FavorOS ({}):
+FavorOS connects to these networks automatically. The last one you chose is preferred.	FavorOS se conectează automat la aceste rețele. Ultima aleasă are prioritate.
+FavorOS diagnostics:	Diagnosticare FavorOS:
+FavorOS drives found:	Unități FavorOS găsite:
+FavorOS installation	Instalare FavorOS
+FavorOS installation complete! Volume: {} ({}) • casefold={}	Instalare FavorOS finalizată! Volum: {} ({}) • casefold={}
+FavorOS is built with Smithay and Slint (slint.dev).	FavorOS este construit cu Smithay și Slint (slint.dev).
+FavorOS is installed	FavorOS este instalat
+FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.	FavorOS rulează de pe unitatea USB: aplicațiile sunt păstrate în memorie, iar cele mari nu vor încăpea. Instalează FavorOS pentru a folosi magazinul pe deplin.
+FavorOS is up to date	FavorOS este la zi
+FavorOS Media	FavorOS Media
+FavorOS sysroot initialized:	FavorOS sysroot inițializat:
+FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.	Actualizarea FavorOS {} ({:.1} MB, {2}) este gata de instalare. Repornește calculatorul pentru a o aplica.
+FavorOS updates as a whole: the system image is replaced on restart, your files stay.	FavorOS se actualizează integral: imaginea sistemului este înlocuită la repornire, fișierele tale rămân intacte.
+FavorOS Windows Runner	Mediu Windows FavorOS
+FavorOS {} is available	FavorOS {} este disponibil
+File	Fișier
+File already exists	Fișierul există deja
+File operations	Operațiuni cu fișiere
+Files	Fișiere
+Files found	Fișiere găsite
+Filesystem	Sistem de fișiere
+Find	Caută
+Find in document	Caută în document
+Find in history…	Caută în istoric…
+Finding out where you are…	Se determină locația…
+Fingers for gestures	Degete pentru gesturi
+Finishing the setup…	Se finalizează configurarea…
+Firewall	Firewall
+Firewall turned off.	Firewall dezactivat.
+Flatpak is not installed in this system.	Flatpak nu este instalat pe acest sistem.
+Folder	Dosar
+Folder not found	Dosarul nu a fost găsit
+Folders	Dosare
+Folders first	Dosarele primele
+Folds	Pliuri
+Font	Font
+Font size	Dimensiune font
+For apps started after the change	Pentru aplicațiile pornite după modificare
+For example, Alex	De exemplu, Alex
+For example, Game server	De exemplu, Server de joc
+For left-handed use, choose the right button	Pentru utilizare cu mâna stângă, alege butonul din dreapta
+Forget	Uită
+Format	Format
+format as boot partition	formatează ca partiție de pornire
+format as drive C:	formatează ca unitate C:
+Formatting boot partition {0}	Se formatează partiția de pornire {0}
+Formatting the UEFI system partition (FAT32) on {0}...	Se formatează partiția de sistem UEFI (FAT32) pe {0}...
+Formatting {0} as ext4 (casefold for C:\\)...	Se formatează {0} ca ext4 (casefold pentru C:\\)...
+Four or more disks; fast and survives a failed disk	Patru sau mai multe discuri; rapid și rezistă la defectarea unui disc
+fps	fps
+Fractional scaling	Scalare fracționară
+Free	Liber
+Free space	Spațiu liber
+Free space: {}	Spațiu liber: {}
+Frequency driver	Driver de frecvență
+From	De la
+From the location of your network	După locația rețelei tale
+from {}	de la {}
+Frosted glass under the top bar, dock and menus	Sticlă mată sub bara superioară, dock și meniuri
+Full charge capacity	Capacitate la încărcare completă
+Fully charged	Încărcat complet
+Games	Jocuri
+Gateway	Gateway
+gateway	gateway
+GB	GB
+General	General
+Genie	Genie
+GHz	GHz
+GitHub API rate limit reached. Try again in a few minutes.	S-a atins limita de solicitări GitHub API. Încearcă din nou peste câteva minute.
+GitHub API returned HTTP {0}. Check your internet connection.	GitHub API a returnat HTTP {0}. Verifică conexiunea la internet.
+GitHub API returned HTTP {0}. Repository: {1}	GitHub API a returnat HTTP {0}. Depozit: {1}
+GitHub connection error: {0}	Eroare de conectare la GitHub: {0}
+Go to desktop 1…4	Mergi la spațiul de lucru 1…4
+Good afternoon, {}	Bună ziua, {}
+Good evening, {}	Bună seara, {}
+Good morning and the date in the top-left corner	„Bună dimineața” și data în colțul din stânga sus
+Good morning, {}	Bună dimineața, {}
+Good night, {}	Noapte bună, {}
+GPU	GPU
+GPU clock	Frecvență GPU
+Graphics	Grafică
+Graphics and photo	Grafică și fotografie
+Gray	Gri
+Green	Verde
+Greeting	Salut
+Group	Grup
+h	h
+Handles	Descriptori
+Hard disk ({0})	Hard disk ({0})
+Hardware address	Adresă hardware
+HDD	HDD
+Headphones, mice, keyboards and other devices	Căști, mouse-uri, tastaturi și alte dispozitive
+Healthy	Sănătos
+hidden (Linux root isolated)	ascuns (rădăcina Linux izolată)
+High	Ridicat
+High contrast	Contrast ridicat
+High performance and power usage	Performanță ridicată și consum crescut de energie
+High priority	Prioritate ridicată
+Hills	Dealuri
+Hold a key here…	Ține apăsată o tastă aici…
+Home	Acasă
+Home network	Rețea de acasă
+Horizon	Orizont
+Hot corner, window switching and workspaces	Colț activ, comutare ferestre și spații de lucru
+Hot corners	Colțuri active
+How long to hold a key before it repeats	Cât timp să ții apăsată o tastă înainte să se repete
+Huge	Foarte mare
+ICMP has no ports; leave the port empty.	ICMP nu are porturi; lasă câmpul portului gol.
+Icon size	Dimensiune pictograme
+Icons grow under the pointer	Pictogramele cresc sub cursor
+Icons on the desktop	Pictograme pe Desktop
+If any disk fails, the data will be lost. Keep backups.	Dacă se defectează vreun disc, datele se vor pierde. Fă copii de rezervă.
+If something broke after the last update.	Dacă s-a stricat ceva după ultima actualizare.
+If the server asks for it	Dacă serverul o cere
+Ignore accidental touches while typing on the keyboard	Ignoră atingerile accidentale în timp ce tastezi
+Image	Imagine
+Image Viewer	Vizualizator de imagini
+Images	Imagini
+Import a WireGuard or OpenVPN file, or enter PPTP server details.	Importă un fișier WireGuard sau OpenVPN, ori introdu detaliile serverului PPTP.
+In use	În uz
+Include extension	Include extensia
+Incoming	Intrare
+Incoming connections are closed by default. Change profiles and rules in the Firewall app.	Conexiunile de intrare sunt blocate implicit. Schimbă profilurile și regulile în aplicația Firewall.
+Incoming connections are closed; ping and discovery in the local network work.	Conexiunile de intrare sunt blocate; ping și descoperirea în rețeaua locală funcționează.
+Incomplete expression	Expresie incompletă
+Incomplete SSH key format (expected: <type> <base64> [comment])	Format incomplet de cheie SSH (așteptat: <tip> <base64> [comentariu])
+Initialization error: {0}	Eroare de inițializare: {0}
+Initializing unified drive C:\\ (casefold, user {})...	Se inițializează unitatea C:\\ unificată (casefold, utilizator {})...
+Input	Intrare
+Input device	Dispozitiv de intrare
+Input level	Nivel intrare
+Input sources	Surse de introducere
+Input volume	Volum intrare
+Install	Instalează
+Install a program	Instalează un program
+Install now	Instalează acum
+Install on a single disk.	Instalează pe un singur disc.
+Installation failed	Instalarea a eșuat
+Installation failed (code {0}).	Instalarea a eșuat (cod {0}).
+Installation failed.	Instalarea a eșuat.
+installed	instalat
+Installed	Instalate
+Installed version: {}	Versiune instalată: {}
+Installing FavorOS…	Se instalează FavorOS…
+Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	Se instalează încărcătorul UEFI (BOOTX64.EFI + kernel) pe {2} (oglindă {}/{})...
+Installing…	Se instalează…
+Interface language	Limba interfeței
+Interface language, clock and time zone	Limba interfeței, ceas și fus orar
+internal error	eroare internă
+Internet	Internet
+Invalid \\uXXXX	\\uXXXX nevalid
+Invalid characters in name	Caractere nevalide în nume
+Invalid disk configuration.	Configurație de discuri nevalidă.
+Invalid GitHub API response: {0}	Răspuns GitHub API nevalid: {0}
+Invalid hex number \\u{0}	Număr hexazecimal nevalid \\u{0}
+Invalid JSON number	Număr JSON nevalid
+invalid package name	nume de pachet nevalid
+Invalid UTF-8 string in JSON	Șir UTF-8 nevalid în JSON
+Invert selection	Inversează selecția
+Invisible on the network: no ping replies, protection against scans and SYN floods.	Invizibil în rețea: fără răspunsuri ping, protecție împotriva scanărilor și atacurilor SYN flood.
+IP address: {}	Adresă IP: {}
+IPv4 address	Adresă IPv4
+IPv6 address	Adresă IPv6
+Items in Trash can be restored or permanently removed.	Elementele din Coșul de gunoi pot fi restaurate sau șterse definitiv.
+Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}	Sarcina pentru {0}.service a eșuat: {1}\nVezi: systemctl status {0} sau journalctl -u {0}
+KB	KB
+Keep	Păstrează
+Keep both	Păstrează ambele
+Keep partitions	Păstrează partițiile
+Keep these display settings?	Păstrezi aceste setări de afișaj?
+Kernel	Kernel
+Keyboard	Tastatură
+Keyboard shortcuts	Scurtături de tastatură
+Landscape	Peisaj
+Landscape (flipped)	Peisaj (răsturnat)
+Language	Limbă
+Large	Mare
+Large text	Text mare
+Last week	Săptămâna trecută
+Late frames	Cadre întârziate
+Later	Mai târziu
+Launch preparation error: {0}	Eroare la pregătirea lansării: {0}
+Layout switching	Comutare aranjament
+Layouts and keyboard shortcuts	Aranjamente și scurtături de tastatură
+Leave the new password empty to remove it.	Lasă parola nouă goală pentru a o elimina.
+Left	Stânga
+Left {}%	Stânga {}%
+License	Licență
+Light	Luminoasă
+Light style	Stil luminos
+Light waves	Valuri de lumină
+Limit the rate of new connections.	Limitează rata conexiunilor noi.
+lines	linii
+Lines: {}	Linii: {}
+Link	Legătură
+Link speed	Viteză conexiune
+Listening ports	Porturi în ascultare
+Live	Live
+Live microphone level	Nivel microfon în timp real
+Live pictures	Imagini animate
+Live wallpapers are drawn by the graphics card and do not load the processor.	Fundalurile animate sunt desenate de placa grafică și nu încarcă procesorul.
+Loading pictures…	Se încarcă imaginile…
+Local disk	Disc local
+Local disk (C:)	Disc local (C:)
+Local network discovery	Descoperire în rețeaua locală
+Location	Locație
+Lock	Blochează
+Lock screen	Ecran de blocare
+Lock the screen	Blochează ecranul
+Lock the screen after	Blochează ecranul după
+Log	Jurnal
+Log blocked packets	Înregistrează pachetele blocate
+Log out	Deconectare
+Logging of blocked packets is off (Overview → Protection).	Înregistrarea pachetelor blocate este dezactivată (Prezentare generală → Protecție).
+Logical processors	Procesoare logice
+Low	Scăzut
+Low priority	Prioritate scăzută
+m	m
+Magnification	Mărire
+Magnifier	Lupă
+Magnifier: zoom in	Lupă: apropiere
+Magnifier: zoom out	Lupă: depărtare
+Mail	E-mail
+Make a copy	Creează o copie
+Make default	Setează ca implicit
+Make FavorOS easier to see, hear and use	Fă FavorOS mai ușor de văzut, auzit și utilizat
+Make primary	Setează ca principal
+Manual address	Adresă manuală
+Manual partitioning	Partiționare manuală
+Maximise	Maximizează
+Maximize window	Maximizează fereastra
+Maximum isolation: stealth mode and every blocked packet is logged.	Izolare maximă: mod invizibil și fiecare pachet blocat este înregistrat.
+Maximum speed	Viteză maximă
+MB	MB
+Mbit/s	Mbit/s
+mDNS, printers and file sharing in the home network.	mDNS, imprimante și partajare de fișiere în rețeaua de acasă.
+Media	Media
+Media Player	Player media
+Medium	Mediu
+Members	Membri
+Memory	Memorie
+Memory clock	Frecvență memorie
+Memory composition	Compoziție memorie
+Memory pressure	Presiune memorie
+Menu key	Tasta Meniu
+Message bus between programs	Magistrală de mesaje între programe
+MHz	MHz
+Middle click emulation	Emulare clic mijloc
+Minimize animation	Animație minimizare
+Mirror	Oglindă
+Missing tag_name field in the GitHub Releases response	Lipsește câmpul tag_name din răspunsul GitHub Releases
+Mode	Mod
+Model	Model
+Modified	Modificat
+Modified:	Modificat:
+More…	Mai mult…
+Mount	Montează
+Mounted at	Montat la
+Mouse	Mouse
+Mouse and touchpad	Mouse și touchpad
+Move	Mută
+Move to Trash	Mută în Coșul de gunoi
+Move to “%1”	Mută în „%1”
+Move window to the next workspace	Mută fereastra în spațiul de lucru următor
+Move window to the previous workspace	Mută fereastra în spațiul de lucru anterior
+Moving…	Se mută…
+ms	ms
+Multitasking	Multitasking
+Music	Muzică
+Music and video	Muzică și video
+Muted	Fără sunet
+My devices	Dispozitivele mele
+Name	Nume
+Name + 001	Nume + 001
+Name + 1	Nume + 1
+Name + Date	Nume + Dată
+Name cannot be empty	Numele nu poate fi gol
+Named Pipe creation error: {0}	Eroare la crearea Named Pipe: {0}
+Named Pipe read error: {0}	Eroare la citirea Named Pipe: {0}
+Named Pipe write error: {0}	Eroare la scrierea Named Pipe: {0}
+native binfmt_pe.ko in the kernel	binfmt_pe.ko nativ în kernel
+Natural scrolling	Derulare naturală
+Nearby devices	Dispozitive din apropiere
+Needs {} disks	Necesită {} discuri
+Network	Rețea
+Network connections	Conexiuni de rețea
+Network error while contacting GitHub: {0}	Eroare de rețea la contactarea GitHub: {0}
+Network name	Nume rețea
+Network printer	Imprimantă de rețea
+Network profile	Profil de rețea
+Network settings applied.	Setările de rețea au fost aplicate.
+Never	Niciodată
+new build	versiune nouă
+New devices appear here automatically.	Dispozitivele noi apar aici automat.
+New document	Document nou
+New document.txt	Document nou.txt
+New folder	Dosar nou
+New folder with selection	Dosar nou cu selecția
+New partition	Partiție nouă
+New password	Parolă nouă
+New rule	Regulă nouă
+New tab	Filă nouă
+New VPN connection	Conexiune VPN nouă
+New window	Fereastră nouă
+Newer	Mai nou
+Next	Înainte
+Next keyboard layout	Aranjamentul următor de tastatură
+Next workspace	Spațiul de lucru următor
+nftables is not available here; rules are saved and applied in FavorOS.	nftables nu este disponibil aici; regulile sunt salvate și aplicate în FavorOS.
+Night light	Lumină de noapte
+no	nu
+no (console / X11)	nu (consolă / X11)
+No adapter	Fără adaptor
+No app to open this file	Nicio aplicație pentru a deschide acest fișier
+No applications available	Nicio aplicație disponibilă
+No apps installed yet	Nicio aplicație instalată încă
+No apps yet	Încă nu există aplicații
+No Bluetooth adapter	Fără adaptor Bluetooth
+No Bluetooth adapter found	Nu s-a găsit niciun adaptor Bluetooth
+no command	nicio comandă
+No connection to GitHub. Check Wi-Fi or Ethernet.	Fără conexiune la GitHub. Verifică Wi-Fi sau Ethernet.
+no container \"{0}\"	nu există containerul \"{0}\"
+no container \"{0}\": favor-box create {0}	nu există containerul \"{0}\": favor-box create {0}
+No emoji found	Nu s-au găsit emoji
+no ExecStart=	lipsește ExecStart=
+No file chosen (.conf)	Niciun fișier ales (.conf)
+No file chosen (.ovpn)	Niciun fișier ales (.ovpn)
+No free space found.	Nu s-a găsit spațiu liber.
+No matches	Nicio potrivire
+No matching files found	Nu s-au găsit fișiere potrivite
+No microphone	Fără microfon
+No new printers found	Nu s-au găsit imprimante noi
+No notifications	Nicio notificare
+No open windows	Nicio fereastră deschisă
+No paired devices	Niciun dispozitiv asociat
+No partition selected for \"{}\".	Nicio partiție selectată pentru „{}”.
+no password	fără parolă
+No pictures here	Nicio imagine aici
+No printers are set up yet.	Nu este configurată nicio imprimantă încă.
+No printers yet	Încă nu există imprimante
+No programs are listening for connections.	Niciun program nu ascultă conexiuni.
+No response from the GitHub API.	Niciun răspuns de la GitHub API.
+No RootFS image (*.sqsh) found in the GitHub release.	Nu s-a găsit nicio imagine RootFS (*.sqsh) în versiunea GitHub.
+No RT_GROUP_ICON icon group found in the file.	Nu s-a găsit niciun grup de pictograme RT_GROUP_ICON în fișier.
+No rules yet.	Încă nu există reguli.
+No sound output found.	Nu s-a găsit nicio ieșire audio.
+No startup apps. Apps added to startup in their settings, and programs in the Windows Startup folder, appear here.	Nicio aplicație la pornire. Aplicațiile adăugate la pornire din setările lor și programele din dosarul Startup al Windows apar aici.
+No suitable apps	Nicio aplicație potrivită
+No VPN connections	Nicio conexiune VPN
+No Wi-Fi adapter	Fără adaptor Wi-Fi
+No Wi-Fi adapter found	Nu s-a găsit niciun adaptor Wi-Fi
+No Wi-Fi adapter found (/sys/class/net/*/wireless)	Nu s-a găsit niciun adaptor Wi-Fi (/sys/class/net/*/wireless)
+No windows on this desktop	Nicio fereastră pe acest spațiu de lucru
+no {} image in the catalog	nicio imagine {} în catalog
+None	Niciunul
+none	niciunul
+Normal	Normal
+Not available	Indisponibil
+Not chosen	Neales
+Not connected	Neconectat
+Not defined	Nedefinit
+Not enough disk space.	Spațiu insuficient pe disc.
+Not found	Nu a fost găsit
+not installed	neinstalat
+not installed (expected in {})	neinstalat (așteptat în {})
+not loaded (run: modprobe ntsync)	neîncărcat (rulează: modprobe ntsync)
+not loaded (using user-space fallback)	neîncărcat (se folosește soluția alternativă în spațiul utilizator)
+Not measured	Nemăsurat
+Not mounted	Nemontat
+not registered	neînregistrat
+Not running	Nu rulează
+not set	nesetat
+Not synchronized	Nesincronizat
+Note: \"{0}\" is run as \"{1}\".	Notă: \"{0}\" rulează ca \"{1}\".
+Nothing	Nimic
+Nothing found	Nu s-a găsit nimic
+Nothing here yet	Nimic aici încă
+Nothing was blocked recently.	Nimic nu a fost blocat recent.
+Notifications	Notificări
+Notifications and calendar	Notificări și calendar
+NT Registry read error: {0}	Eroare la citirea Registrului NT: {0}
+NT Registry write error: {0}	Eroare la scrierea Registrului NT: {0}
+NumLock on at startup	NumLock activat la pornire
+NVMe drive ({0})	Unitate NVMe ({0})
+occupies	ocupă
+off	oprit
+Off	Oprit
+Off: the pointer moves exactly with the mouse — better for games and precise work	Oprit: cursorul se mișcă exact cu mouse-ul — mai bun pentru jocuri și lucru de precizie
+Office	Birou
+OK	OK
+Older	Mai vechi
+on	pornit
+On	Pornit
+On a schedule	După un program
+On battery	Pe baterie
+On-screen keyboard	Tastatură pe ecran
+One disk	Un disc
+Only in the notification list	Doar în lista de notificări
+Only programs allowed by rules can connect out. For experts.	Numai programele permise de reguli se pot conecta în exterior. Pentru experți.
+Only the current workspace	Doar spațiul de lucru curent
+Only urgent notifications show banners; the rest wait in the list	Doar notificările urgente afișează bannere; restul așteaptă în listă
+Open	Deschide
+Open a PDF document to read it	Deschide un document PDF pentru a-l citi
+Open a video or music file to start playing	Deschide un fișier video sau audio pentru a începe redarea
+Open Desktop in Files	Deschide Desktop în Fișiere
+Open document	Deschide document
+Open document…	Deschide document…
+Open file	Deschide fișier
+Open file location	Deschide locația fișierului
+Open files	Fișiere deschise
+Open file…	Deschide fișier…
+Open Firewall	Deschide Firewall
+Open in new tab	Deschide în filă nouă
+Open in new window	Deschide în fereastră nouă
+Open in Terminal	Deschide în Terminal
+Open in {}	Deschide în {}
+Open media	Deschide media
+Open ports	Porturi deschise
+Open Settings	Deschide Setări
+Open Terminal here	Deschide Terminal aici
+Open the App Store	Deschide Magazinul de aplicații
+Open Trash	Deschide Coșul de gunoi
+Open with	Deschide cu
+Open With	Deschide cu
+Open with…	Deschide cu…
+Open · signal {}%	Deschisă · semnal {}%
+OpenVPN configuration	Configurație OpenVPN
+OpenVPN file	Fișier OpenVPN
+Orange	Portocaliu
+Orientation	Orientare
+Other application…	Altă aplicație…
+Other computers can check that this one is online.	Alte calculatoare pot verifica dacă acesta este conectat.
+Other partitions left unchanged: {0}	Celelalte partiții rămân neschimbate: {0}
+Others	Alții
+Otherwise Alt+Tab shows windows from all workspaces	Altfel, Alt+Tab afișează ferestrele din toate spațiile de lucru
+Outgoing	Ieșire
+Output	Ieșire
+Output and input devices, volume and system sounds	Dispozitive de ieșire și intrare, volum și sunete de sistem
+Output device	Dispozitiv de ieșire
+Overall utilization	Utilizare totală
+Overview	Prezentare generală
+Overview and search	Prezentare generală și căutare
+Owner	Proprietar
+Package not found in the repositories.	Pachetul nu a fost găsit în depozite.
+Packets allowed	Pachete permise
+Packets blocked	Pachete blocate
+Pages	Pagini
+Pair	Asociază
+Parent process	Proces părinte
+Particles	Particule
+Partition {} ({}, {}): {}	Partiția {} ({}, {}): {}
+Password	Parolă
+Password changed.	Parola a fost schimbată.
+Password removed. Anyone can unlock this computer.	Parola a fost eliminată. Oricine poate debloca acest calculator.
+Paste	Lipește
+Paste a public SSH key (ssh-ed25519 or ssh-rsa)	Lipește o cheie SSH publică (ssh-ed25519 sau ssh-rsa)
+Path	Cale
+Path copied	Calea a fost copiată
+Pattern	Model
+Paused	În pauză
+PDF document	Document PDF
+PDF documents	Documente PDF
+PDF Viewer	Vizualizator PDF
+PE parse error: {0}	Eroare la analizarea PE: {0}
+per second	pe secundă
+Performance	Performanță
+Permissions	Permisiuni
+Petals	Petale
+Photos	Fotografii
+Pictures	Imagini
+PID	PID
+PIN or passkey	Cod PIN sau cheie
+Pin to dock	Fixează în dock
+Pinned and running apps. Click a running app to show or hide it.	Aplicații fixate și în execuție. Fă clic pe o aplicație activă pentru a o afișa sau ascunde.
+Platform	Platformă
+Play a short chime on the active output	Redă un sunet scurt pe ieșirea activă
+Play sounds for notifications and system events	Redă sunete pentru notificări și evenimente de sistem
+Plugged in	La priză
+Plugged in, not charging	La priză, nu se încarcă
+Pointer	Cursor
+Pointer acceleration	Accelerare cursor
+Pointer size	Dimensiune cursor
+Pointer speed	Viteză cursor
+Pointer speed, scrolling and touchpad gestures	Viteză cursor, derulare și gesturi touchpad
+Port 22. Sign in with the system password or a key.	Portul 22. Conectează-te cu parola sistemului sau cu o cheie.
+Port 3389, for the Windows Remote Desktop client	Portul 3389, pentru clientul Windows Remote Desktop
+Port 5900	Portul 5900
+Port must be a number 1–65535, a range like 6000-6010 or a list.	Portul trebuie să fie un număr 1–65535, un interval precum 6000-6010 sau o listă.
+Port or range	Port sau interval
+Port {0} is reserved for the local RDP bridge — choose another port (for example, 5900).	Portul {0} este rezervat pentru puntea RDP locală — alege alt port (de exemplu, 5900).
+port {}	port {}
+Portals for Flatpak apps	Portaluri pentru aplicații Flatpak
+Portrait	Portret
+Portrait (flipped)	Portret (răsturnat)
+Position	Poziție
+Power	Alimentare
+Power menu	Meniu de alimentare
+Power mode	Mod de alimentare
+Power saver	Economisire energie
+Power saving	Economisire energie
+Preparing AUR package builds (base-devel, git, yay)…	Se pregătește compilarea pachetelor AUR (base-devel, git, yay)…
+Preparing disk {0}...	Se pregătește discul {0}...
+Preparing pacman keys…	Se pregătesc cheile pacman…
+Preparing the disks…	Se pregătesc discurile…
+Preparing…	Se pregătește…
+Presentation	Prezentare
+Press Esc to cancel	Apasă Esc pentru a anula
+Press keys…	Apasă tastele…
+Press left and right buttons together for a middle click	Apasă butoanele stânga și dreapta simultan pentru clic mijloc
+Press modifier keys one at a time: Ctrl, then C instead of Ctrl+C	Apasă tastele modificatoare pe rând: Ctrl, apoi C în loc de Ctrl+C
+Press Super to see all windows, switch desktops and search for apps.	Apasă Super pentru a vedea toate ferestrele, a comuta spațiile de lucru și a căuta aplicații.
+Preview	Previzualizare
+Preview mode: disks will not be changed.	Mod previzualizare: discurile nu vor fi modificate.
+Preview open windows when hovering a dock icon	Previzualizează ferestrele deschise la trecerea peste o pictogramă din dock
+Previous workspace	Spațiul de lucru anterior
+Primary	Principal
+Primary button	Buton principal
+Primary display	Afișaj principal
+Print	Tipărește
+Print on both sides	Tipărește pe ambele fețe
+Print test page	Tipărește pagină de test
+Printer	Imprimantă
+Printer address, e.g. 192.168.1.50	Adresa imprimantei, de ex. 192.168.1.50
+Printers	Imprimante
+Printers connected with USB and printers on your network that support IPP Everywhere or AirPrint are found automatically.	Imprimantele conectate prin USB și imprimantele din rețea care acceptă IPP Everywhere sau AirPrint sunt detectate automat.
+Printing…	Se tipărește…
+Priority	Prioritate
+Prism	Prismă
+Private memory	Memorie privată
+Processes	Procese
+Processor	Procesor
+Profile: {}. Rules: {}.	Profil: {}. Reguli: {}.
+Program	Program
+program not found in the menu	programul nu a fost găsit în meniu
+Programs	Programe
+Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it.	Programe de pe acest calculator care așteaptă conexiuni de rețea. Un port este accesibil din exterior doar dacă o regulă permite acest lucru.
+Properties	Proprietăți
+protected	protejat
+Protection	Protecție
+Protection is off	Protecția este oprită
+Protection is on	Protecția este pornită
+Protects this computer from unwanted network connections	Protejează acest calculator împotriva conexiunilor de rețea nedorite
+Proxy	Proxy
+Public network	Rețea publică
+PulseAudio compatibility	Compatibilitate PulseAudio
+Purple	Mov
+Push the pointer into a screen corner to run an action	Împinge cursorul într-un colț al ecranului pentru a executa o acțiune
+Put your device into pairing mode to make it visible here.	Pune dispozitivul în modul de asociere pentru a fi vizibil aici.
+Quick Look	Previzualizare rapidă
+Quick settings	Setări rapide
+RAID 0 · speed	RAID 0 · viteză
+RAID 1 · mirror	RAID 1 · oglindă
+RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {0}).	RAID 10 necesită un număr par de discuri, cel puțin 4 (4, 6, 8; selectate: {0}).
+RAID 10 · speed and safety	RAID 10 · viteză și siguranță
+RAID 5 needs at least 3 disks (selected: {0}).	RAID 5 necesită cel puțin 3 discuri (selectate: {0}).
+RAID 5 · balance	RAID 5 · echilibru
+RAID array	Matrice RAID
+Range	Interval
+RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	RDP configurat pe portul {} (xrdp + puntea favor-comp vor porni în FavorOS){1}
+RDP server (remote desktop)	Server RDP (desktop la distanță)
+RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	Serverul RDP (xrdp) rulează pe portul {} (punte favor-comp :{}){2}
+RDP server stopped{0}	Serverul RDP a fost oprit{0}
+RDP settings (port {}) saved (starting it live on the host needs root){1}	Setările RDP (port {}) au fost salvate (pornirea pe gazdă necesită root){1}
+Read	Citire
+Read aloud	Citește cu voce tare
+reads up to {0}× faster	citiri de până la {0}× mai rapide
+reads up to {}× faster	citiri de până la {}× mai rapide
+Ready	Pregătit
+Ready to install	Pregătit de instalare
+real write	scriere reală
+Receive	Primire
+Received	Primit
+Recent	Recente
+Recent documents	Documente recente
+Recently blocked connections.	Conexiuni blocate recent.
+Recently played	Redate recent
+Recently used	Folosite recent
+recommended	recomandat
+Recommended applications	Aplicații recomandate
+Recovery	Recuperare
+Red	Roșu
+Redo	Refă
+Redone	Refăcut
+Reduced performance and power usage	Performanță și consum de energie reduse
+Refresh	Reîmprospătează
+Refresh rate	Rată de reîmprospătare
+Reject	Respinge
+Release over the dock to pin, or on the desktop to add a shortcut	Eliberează peste dock pentru a fixa sau pe Desktop pentru a adăuga o scurtătură
+Release {0} has no *.sqsh file for an OTA update.	Versiunea {0} nu are niciun fișier *.sqsh pentru actualizare OTA.
+Remote access	Acces la distanță
+Remote desktop (RDP)	Desktop la distanță (RDP)
+Removable	Amovibil
+Removable disk	Disc amovibil
+Remove	Elimină
+Remove from folder	Elimină din dosar
+Remove installed Linux applications?	Elimini aplicațiile Linux instalate?
+Remove the installation media and restart the computer.	Scoate mediul de instalare și repornește calculatorul.
+Removing…	Se elimină…
+Rename	Redenumește
+Rename bookmark	Redenumește marcajul
+Rename folder	Redenumește dosarul
+Repeat	Repetă
+Repeat delay	Întârziere repetare
+Repeat speed	Viteză repetare
+Repeat the password	Repetă parola
+Replace	Înlocuiește
+Replace all	Înlocuiește tot
+Replace text	Înlocuiește text
+Replace with	Înlocuiește cu
+Replaced: {}	Înlocuite: {}
+Require encryption (MPPE 128-bit)	Solicită criptare (MPPE 128 biți)
+Reset all	Resetează tot
+Resolution	Rezoluție
+Resolution, refresh rate, scale, orientation and brightness	Rezoluție, rată de reîmprospătare, scalare, orientare și luminozitate
+Restart	Repornește
+Restart now	Repornește acum
+Restart to finish the update	Repornește pentru a finaliza actualizarea
+restarted too often (start-limit-hit)	repornit prea des (start-limit-hit)
+Restore	Restaurează
+Restore or minimize window	Restaurează sau minimizează fereastra
+Results for “{}”	Rezultate pentru „{}”
+Return to the previous version	Revino la versiunea anterioară
+Revert	Revino
+Review	Verificare
+RFB/DES password	parolă RFB/DES
+Right	Dreapta
+Right Alt	Alt dreapta
+Right Ctrl	Ctrl dreapta
+Right Win	Win dreapta
+Right {}%	Dreapta {}%
+Roll back	Revino
+Rollback to the previous FavorOS version is scheduled. Restart the system to perform it.	Revenirea la versiunea anterioară FavorOS este programată. Repornește sistemul pentru a o efectua.
+Rules	Reguli
+Rules applied.	Regulile au fost aplicate.
+Rules are active in the kernel. Profile: {}	Regulile sunt active în kernel. Profil: {}
+Rules are checked from top to bottom; anything not allowed is blocked.	Regulile sunt verificate de sus în jos; tot ce nu este permis este blocat.
+Rules are saved but not active yet. Press Apply.	Regulile sunt salvate, dar nu sunt încă active. Apasă Aplică.
+Rules saved. They will be applied when FavorOS starts (no permission to change them now).	Regulile au fost salvate. Vor fi aplicate la pornirea FavorOS (fără permisiuni de modificare acum).
+Run	Rulează
+Run new task	Rulează activitate nouă
+Run with FavorOS (Windows)	Rulează cu FavorOS (Windows)
+Running	În execuție
+s	s
+Safe to remove hardware	Dispozitivul poate fi scos în siguranță
+Safely eject	Scoate în siguranță
+Same as HTTP	La fel ca HTTP
+Save	Salvează
+Save as	Salvează ca
+Save as…	Salvează ca…
+Save name	Salvează numele
+Saved	Salvat
+Saved networks	Rețele salvate
+Scale	Scalare
+Scheduled rollback cancelled.	Revenirea programată a fost anulată.
+Scientific	Științific
+Screen	Ecran
+Screen blank	Stingere ecran
+Screen brightness	Luminozitate ecran
+Screen reader	Cititor de ecran
+Screen recording	Înregistrare ecran
+Screen sharing (VNC)	Partajare ecran (VNC)
+Screenshot	Captură de ecran
+Screenshot of an area	Captură de ecran a unei zone
+Screenshot of the screen	Captură a întregului ecran
+Scrollback history	Istoric derulare
+Scrolling speed	Viteză derulare
+Search	Căutare
+Search again	Caută din nou
+Search by name or PID	Caută după nume sau PID
+Search emoji	Caută emoji
+Search in current folder and subfolders…	Caută în dosarul curent și subdosare…
+Search languages	Caută limbi
+Search languages and layouts	Caută limbi și aranjamente
+Search programs	Caută programe
+Search settings	Caută în setări
+Searching for nearby devices…	Se caută dispozitive din apropiere…
+Secondary click	Clic secundar
+Secure tunnels to your office or a private network: WireGuard, OpenVPN and PPTP.	Tuneluri securizate către birou sau o rețea privată: WireGuard, OpenVPN și PPTP.
+Secured · signal {}%	Securizată · semnal {}%
+Seeing	Vedere
+Select a disk.	Selectează un disc.
+Select a nearby device below to pair it.	Selectează un dispozitiv din apropiere mai jos pentru a-l asocia.
+Select all	Selectează tot
+Select at least 2 disks for RAID 0.	Selectează cel puțin 2 discuri pentru RAID 0.
+Select at least 2 disks for RAID 1.	Selectează cel puțin 2 discuri pentru RAID 1.
+Select folder	Selectează dosarul
+Select one disk.	Selectează un disc.
+Select or create a boot partition (EFI, 512 MB).	Selectează sau creează o partiție de pornire (EFI, 512 MB).
+Select or create a partition for drive C:.	Selectează sau creează o partiție pentru unitatea C:.
+Selected items will be permanently deleted and cannot be restored.	Elementele selectate vor fi șterse definitiv și nu vor putea fi restaurate.
+selected {}	selectate {}
+Selection	Selecție
+Send	Trimitere
+Sent	Trimis
+Sent to the printer	Trimis la imprimantă
+Server	Server
+Servers	Servere
+Servers from your router or provider	Servere de la router sau furnizor
+Services	Servicii
+session user not found, running as root	utilizatorul sesiunii nu a fost găsit, se rulează ca root
+Set	Setează
+set (SHA-256)	setat (SHA-256)
+Set a password	Setează o parolă
+Set manually	Setat manual
+Set the time zone automatically	Setează fusul orar automat
+Set time automatically	Setează ora automat
+Setting up account {} (password={}, auto-login={})...	Se configurează contul {} (parolă={}, conectare automată={})...
+Settings	Setări
+Several desktops	Mai multe spații de lucru
+SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.	Suma de control SHA-256 nu corespunde! Așteptat {}, primit {}. Descărcare respinsă.
+SHA-256 verified ✓	SHA-256 verificat ✓
+Shared	Partajată
+Shared GPU memory	Memorie GPU partajată
+Show at start	Afișează la pornire
+Show battery percentage	Afișează procentajul bateriei
+Show desktop	Afișează Desktop
+Show details	Afișează detalii
+Show hidden files	Afișează fișierele ascunse
+Show in Files	Afișează în Fișiere
+Show in Store	Afișează în Magazin
+Show pointer	Afișează cursorul
+Show seconds	Afișează secundele
+Show the date	Afișează data
+Show the top bar and dock on this screen	Afișează bara superioară și dock-ul pe acest ecran
+Show Trash on Desktop	Afișează Coșul de gunoi pe Desktop
+Show window previews	Afișează previzualizări ale ferestrelor
+Showing first 200 KB	Se afișează primii 200 KB
+Shown on the Log page.	Afișate pe pagina Jurnal.
+Shut down	Oprește
+Sign in automatically	Conectare automată
+Sign-in and lock	Conectare și blocare
+Signal	Semnal
+Silently drop unwanted packets instead of refusing them.	Renunță silențios la pachetele nedorite în loc să le respingi.
+Single click	Un singur clic
+Single disk	Un singur disc
+Size	Dimensiune
+Size, GB	Dimensiune, GB
+Skip	Omite
+Skip the lock screen when the computer starts	Omite ecranul de blocare la pornirea calculatorului
+Sleep	Repaus
+Slow motion of the live wallpaper on the desktop	Mișcare lentă a fundalului animat pe Desktop
+Small	Mic
+Smart	Inteligent
+Smooth (display rate)	Fluid (rata afișajului)
+Smooth cursor animation	Animație fluidă a cursorului
+Smooth transitions in windows and menus	Tranziții fluide în ferestre și meniuri
+Snap to the left / right half	Aliniază în jumătatea stângă / dreaptă
+Snap windows	Aliniere ferestre
+software fallback (FS without -O casefold)	soluție software alternativă (FS fără -O casefold)
+Some target names conflict with existing files.	Unele nume țintă intră în conflict cu fișiere existente.
+Sort alphabetically	Sortează alfabetic
+Sort by	Sortează după
+Sound	Sunet
+Sound test	Test de sunet
+Source	Sursă
+Source address	Adresă sursă
+Source code	Cod sursă
+Source file	Fișier sursă
+Source must be any, an IP address or a network like 192.168.1.0/24.	Sursa trebuie să fie any, o adresă IP sau o rețea precum 192.168.1.0/24.
+Speaks the focused window, notifications and menu items	Citește fereastra activă, notificările și elementele de meniu
+Special characters	Caractere speciale
+Speech synthesis is not installed in this system image	Sinteza vocală nu este instalată în această imagine de sistem
+Speed	Viteză
+Speed and mirror	Viteză și oglindire
+Speed and protection	Viteză și protecție
+Spreadsheet	Foaie de calcul
+SquashFS verified ✓	SquashFS verificat ✓
+SSD	SSD
+SSD drive ({0})	Unitate SSD ({0})
+SSH (terminal)	SSH (terminal)
+SSH configured on port {} (the dropbear daemon will start in FavorOS){1}	SSH configurat pe portul {} (demonul dropbear va porni în FavorOS){1}
+SSH remote access	Acces la distanță SSH
+SSH server (Dropbear) running on port {}{1}	Serverul SSH (Dropbear) rulează pe portul {}{1}
+SSH server (remote terminal)	Server SSH (terminal la distanță)
+SSH server stopped{0}	Serverul SSH a fost oprit{0}
+SSH settings (port {}) saved (starting it live on the host needs root){1}	Setările SSH (port {}) au fost salvate (pornirea pe gazdă necesită root){1}
+Standard performance and power usage	Performanță și consum de energie standard
+Start	Pornește
+Start at	Începe la
+Start it: favor-svc daemon &	Pornește-l: favor-svc daemon &
+start process did not finish in time	procesul de pornire nu s-a încheiat la timp
+start process exited: {}	procesul de pornire s-a încheiat: {}
+Started	Pornit
+Started the separate “FavorOS Firewall” app	A fost pornită aplicația separată „FavorOS Firewall”
+Starting service {0}…	Se pornește serviciul {0}…
+Startup apps	Aplicații la pornire
+Startup impact	Impact la pornire
+State	Stare
+Status	Stare
+Stealth mode	Mod invizibil
+Sticky keys	Taste lipicioase
+Stop recording	Oprește înregistrarea
+Stopped	Oprit
+Stored	Stocat
+Strict	Strict
+Stronger text and borders in the shell and FavorOS apps	Text și contururi mai accentuate în interfață și aplicațiile FavorOS
+Style	Stil
+Suspended	Suspendat
+Swap	Swap
+Swap Alt and Win	Schimbă Alt cu Win
+Swap file	Fișier swap
+Swipe up for overview and apps, left or right to switch workspaces	Glisează în sus pentru prezentare generală și aplicații, stânga sau dreapta pentru spații de lucru
+Switch keyboard layout	Schimbă aranjamentul de tastatură
+Switch layouts with	Schimbă aranjamentele cu
+Switch window	Comută fereastra
+Switch windows	Comută ferestrele
+Switching between apps (Alt+Tab)	Comutare între aplicații (Alt+Tab)
+Symbols	Simboluri
+SYN flood protection	Protecție împotriva SYN flood
+Synchronize	Sincronizează
+Synchronize now	Sincronizează acum
+Synchronized	Sincronizat
+system	sistem
+System default	Implicit de sistem
+System details	Detalii sistem
+System folder	Dosar de sistem
+System library {0} is missing: add it to the C:\\Windows\\System32 base layer or a compat-db.toml rule	Biblioteca de sistem {0} lipsește: adaug-o în stratul de bază C:\\Windows\\System32 sau într-o regulă compat-db.toml
+System processes	Procese de sistem
+System sounds	Sunete de sistem
+System sounds volume	Volum sunete de sistem
+Tags	Etichete
+Tap to click	Atingere pentru clic
+Tap with one finger to left-click, two fingers to right-click	Atinge cu un deget pentru clic stânga, cu două degete pentru clic dreapta
+Task Manager	Manager de activități
+Task manager	Manager de activități
+TB	TB
+Technology	Tehnologie
+Temperature	Temperatură
+Terminal	Terminal
+Test	Testează
+Test PE generated ({2}): {} ({} bytes)	PE de test generat ({2}): {} ({} octeți)
+Text	Text
+Text 20 % larger	Text cu 20 % mai mare
+Text document	Document text
+Text Editor	Editor de text
+Text files	Fișiere text
+Text to add	Text de adăugat
+The app exited with code {}.	Aplicația s-a încheiat cu codul {}.
+The app needs the .NET / Wine Mono runtime in the FavorOS image	Aplicația necesită mediul de rulare .NET / Wine Mono în imaginea FavorOS
+The boot partition is too small (100 MB or more is needed).	Partiția de pornire este prea mică (sunt necesari cel puțin 100 MB).
+The boot partition needs 512 MB of free space.	Partiția de pornire necesită 512 MB de spațiu liber.
+The built-in Win32 engine was not found (expected in {}/bin/wine or in PATH).\nIn Stage 2 the engine (Wine + DXVK + VKD3D) will be packaged into the FavorOS image.	Motorul Win32 integrat nu a fost găsit (așteptat în {}/bin/wine sau în PATH).\nÎn Etapa 2, motorul (Wine + DXVK + VKD3D) va fi inclus în imaginea FavorOS.
+The catalogue is empty	Catalogul este gol
+The Compose key types characters like «, », —, €, ©, é: press it, then two keys (for example Compose < < = «).	Tasta Compose introduce caractere precum «, », —, €, ©, é: apas-o, apoi două taste (de exemplu Compose < < = «).
+The current password is wrong.	Parola curentă este greșită.
+the daemon exited right after starting	demonul s-a oprit imediat după pornire
+The disk uses the old MBR format. To install FavorOS, wipe the disk (a GPT table will be created).	Discul folosește vechiul format MBR. Pentru a instala FavorOS, șterge discul (va fi creată o tabelă GPT).
+The disk will be wiped completely ({} partitions will be deleted)	Discul va fi șters complet ({} partiții vor fi șterse)
+The document has unsaved changes. Discard them?	Documentul are modificări nesalvate. Renunți la ele?
+The downloaded file is not a valid SquashFS image.	Fișierul descărcat nu este o imagine SquashFS validă.
+The favor-fwcore app was not found (/usr/bin/favor-fwcore)	Aplicația favor-fwcore nu a fost găsită (/usr/bin/favor-fwcore)
+The FavorOS service manager is not responding ({}: {1}).	Managerul de servicii FavorOS nu răspunde ({}: {1}).
+The first layout is used by default. Switch between them with the shortcut below or from the top bar.	Primul aranjament este folosit implicit. Comută între ele cu scurtătura de mai jos sau din bara superioară.
+The gateway must be in the same network as the address.	Gateway-ul trebuie să fie în aceeași rețea cu adresa.
+The key must be on a single line	Cheia trebuie să fie pe o singură linie
+The language changes immediately in the shell and the apps.	Limba se schimbă imediat în interfață și aplicații.
+The new partition \"{}\" did not appear in the system.	Noua partiție „{}” nu a apărut în sistem.
+The package conflicts with programs already installed.	Pachetul intră în conflict cu programe deja instalate.
+The password must be at least 4 characters long.	Parola trebuie să aibă cel puțin 4 caractere.
+The password must have at least 4 characters.	Parola trebuie să aibă cel puțin 4 caractere.
+The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password.	Parola protejează ecranul de blocare și conectarea la distanță (SSH). Lasă câmpul gol pentru conectare fără parolă.
+The password protects the lock screen, the console and remote sign-in (SSH).	Parola protejează ecranul de blocare, consola și conectarea la distanță (SSH).
+The passwords do not match.	Parolele nu coincid.
+The picture of this layout is not available.	Imaginea acestui aranjament nu este disponibilă.
+The prepared update was cancelled and removed from disk.	Actualizarea pregătită a fost anulată și eliminată de pe disc.
+The previous settings return in {} s.	Setările anterioare revin în {} s.
+The previous version will start after restart	Versiunea anterioară va porni după repornire
+The printing service is not running in this system image.	Serviciul de tipărire nu rulează în această imagine de sistem.
+The quick brown fox jumps over the lazy dog	Muzicologă în bej vând whisky și tequila, preț fix
+The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	Discurile selectate au dimensiuni diferite ({} și {}): matricea RAID are dimensiunea celui mai mic disc ({}).
+The speed of RAID 0 and the reliability of RAID 1.	Viteza RAID 0 și fiabilitatea RAID 1.
+The Start menu is empty ({}).	Meniul Start este gol ({}).
+The system keeps running	Sistemul continuă să funcționeze
+The tools for this VPN type are not installed in this system image.	Uneltele pentru acest tip de VPN nu sunt instalate în această imagine de sistem.
+The VNC port must be in the range 1024..65535 (usually 5900).	Portul VNC trebuie să fie în intervalul 1024..65535 (de obicei 5900).
+The whole disk is erased and used for FavorOS.	Întregul disc este șters și folosit pentru FavorOS.
+The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	Întregul disc este șters. Ai mai multe discuri? Alege „Matrice RAID” pentru a le combina.
+The whole disk is used for FavorOS	Întregul disc este folosit pentru FavorOS
+The whole system updates at once and can roll back if something goes wrong.	Întregul sistem se actualizează deodată și poate reveni la versiunea anterioară dacă ceva nu merge bine.
+The {} container already exists	Containerul {} există deja
+The {} container is ready. Its programs will appear in the FavorOS menu.	Containerul {} este pregătit. Programele sale vor apărea în meniul FavorOS.
+Theme	Temă
+Theme, accent colour and wallpaper	Temă, culoare de accent și fundal
+There are unsaved changes.	Există modificări nesalvate.
+These are installed applications. Please remove them via the Store.	Acestea sunt aplicații instalate. Te rugăm să le elimini prin Magazin.
+They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	Funcționează în sesiunea FavorOS (favor-comp). Pornește FavorOS normal și deschide din nou această pagină.
+This cannot be undone.	Această acțiune nu poate fi anulată.
+This folder is empty	Acest dosar este gol
+This is how text looks with your settings.	Așa arată textul cu setările tale.
+This is the installation USB drive — you cannot install onto it.	Aceasta este unitatea USB de instalare — nu poți instala pe ea.
+This item will be permanently deleted and cannot be restored.	Acest element va fi șters definitiv și nu va putea fi restaurat.
+This month	Luna aceasta
+This name cannot be used	Acest nume nu poate fi folosit
+this package has no windowed program: start it from the Terminal	acest pachet nu are un program cu fereastră: pornește-l din Terminal
+This release only has an ISO image. For a seamless OTA update, attach favoros-rootfs.sqsh (script os-builder/publish-release.sh).	Această versiune are doar o imagine ISO. Pentru o actualizare OTA fără întreruperi, atașează favoros-rootfs.sqsh (scriptul os-builder/publish-release.sh).
+This week	Săptămâna aceasta
+Thousands of Linux apps from Flathub: browsers, office, games, graphics.	Mii de aplicații Linux din Flathub: navigatoare, birou, jocuri, grafică.
+Threads	Fire de execuție
+Three or more disks; survives one failed disk	Trei sau mai multe discuri; rezistă la defectarea unui disc
+Throughput	Debit
+Tick two or more disks — they become one drive C:. Everything on them will be erased.	Bifează două sau mai multe discuri — acestea devin o singură unitate C:. Tot ce se află pe ele va fi șters.
+Time	Oră
+Time left	Timp rămas
+Time zone	Fus orar
+to	până la
+Today	Astăzi
+Too many attempts. Try again in {} s.	Prea multe încercări. Încearcă din nou în {} s.
+Top bar	Bară superioară
+Top left	Stânga sus
+Top right	Dreapta sus
+Touchpad	Touchpad
+Touchpad gestures	Gesturi touchpad
+Transfer rate	Rată de transfer
+Trash	Coș de gunoi
+Trash is empty	Coșul de gunoi este gol
+Try again	Încearcă din nou
+Try FavorOS without installing	Încearcă FavorOS fără instalare
+Try it	Încearcă
+Try it: click or double-click here, scroll over it	Încearcă: fă clic sau dublu clic aici, derulează deasupra
+Turn off only for servers without encryption.	Dezactivează doar pentru serverele fără criptare.
+Turn off screen	Stinge ecranul
+Turn off to allow keys only	Dezactivează pentru a permite doar chei
+Turn on and off at set times	Activează și dezactivează la ore stabilite
+Turn the screen off after inactivity	Stinge ecranul după inactivitate
+Two-finger click	Clic cu două degete
+Type	Tip
+Type the name of a program, a command or a Windows program (.exe).	Introdu numele unui program, o comandă sau un program Windows (.exe).
+Type to search apps and files	Tastează pentru a căuta aplicații și fișiere
+Type with the mouse or a touch screen; also opens from the keyboard icon in the panel	Tastează cu mouse-ul sau pe un ecran tactil; se deschide și din pictograma tastaturii de pe panou
+Type:	Tip:
+Typing	Tastare
+Underline	Subliniere
+Undo	Anulează
+Undone	Anulat
+Unexpected character '{}' at position {}	Caracter neașteptat '{}' la poziția {}
+Unexpected end of JSON	Sfârșit neașteptat de JSON
+Ungroup folder	Desființează dosarul
+Universal access	Acces universal
+Unknown date	Dată necunoscută
+unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	distribuție necunoscută \"{0}\" (disponibile: ubuntu, debian, fedora, arch)
+Unknown program	Program necunoscut
+unknown source	sursă necunoscută
+unpacking failed	despachetarea a eșuat
+Unpin from dock	Desprinde din dock
+Unsupported SSH key type: {}	Tip de cheie SSH neacceptat: {}
+Untagged	Fără etichete
+Unterminated \\uXXXX escape	Secvență \\uXXXX neînchisă
+Unterminated escape sequence	Secvență escape neînchisă
+Unterminated JSON string	Șir JSON neînchis
+Until full	Până la încărcare completă
+Untitled	Fără titlu
+Up time	Timp de funcționare
+Up to 4 layouts can be active at once.	Pot fi active până la 4 aranjamente simultan.
+up to {0}× faster	de până la {0}× mai rapid
+up to {}× faster	de până la {}× mai rapid
+Update	Actualizează
+Update all	Actualizează tot
+Updates	Actualizări
+Updates work on the installed system	Actualizările funcționează pe sistemul instalat
+Updating the package list…	Se actualizează lista de pachete…
+Usage: service <service> start|stop|restart|reload|status | service --status-all	Utilizare: service <serviciu> start|stop|restart|reload|status | service --status-all
+USB and network printers, print queue	Imprimante USB și de rețea, coadă de tipărire
+USB drive ({0})	Unitate USB ({0})
+Use a fixed IP address instead of getting one automatically (DHCP)	Folosește o adresă IP fixă în loc de una automată (DHCP)
+Use a proxy server	Folosește un server proxy
+use as boot partition (no formatting)	folosește ca partiție de pornire (fără formatare)
+Use as default	Folosește ca implicit
+Use groups	Folosește grupuri
+Useful for Mac keyboards	Util pentru tastaturile Mac
+User	Utilizator
+user \"{0}\" not found	utilizatorul \"{0}\" nu a fost găsit
+user \"{0}\" not found in /etc/passwd	utilizatorul \"{0}\" nu a fost găsit în /etc/passwd
+user \"{0}\" not found in container {1}	utilizatorul \"{0}\" nu a fost găsit în containerul {1}
+User name	Nume de utilizator
+Users	Utilizatori
+Utilities	Utilitare
+Utilization	Utilizare
+Version	Versiune
+Version {}	Versiunea {}
+Version, hardware and what FavorOS is built on	Versiune, hardware și tehnologiile din spatele FavorOS
+Video	Video
+Video memory	Memorie video
+Videos	Videoclipuri
+VirtIO virtual disk ({0})	Disc virtual VirtIO ({0})
+Visibility	Vizibilitate
+visible	vizibil
+VNC server (RFB 3.8) active on port {} ({1}{2}){3}	Serverul VNC (RFB 3.8) este activ pe portul {} ({1}{2}){3}
+VNC server (screen sharing)	Server VNC (partajare ecran)
+VNC server disabled{0}	Serverul VNC este dezactivat{0}
+Volume	Volum
+VPN	VPN
+Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD	Eroare la inițializarea Vulkan (DXVK/VKD3D): verifică driverul GPU (/dev/dri) și Vulkan ICD
+W	W
+Wallpaper	Fundal
+Warmer colours in the evening are easier on the eyes and help you fall asleep	Culorile mai calde seara sunt mai odihnitoare pentru ochi și te ajută să adormi
+Web browser	Navigator web
+Welcome to FavorOS	Bun venit în FavorOS
+Welcome, {}!	Bun venit, {}!
+What do you want to do?	Ce dorești să faci?
+Where to install	Unde se instalează
+Which app opens links, music, videos, photos and documents	Care aplicație deschide linkuri, muzică, videoclipuri, fotografii și documente
+Wi-Fi	Wi-Fi
+Wi-Fi and VPN	Wi-Fi și VPN
+Wi-Fi connection	Conexiune Wi-Fi
+Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right.	Wi-Fi, Bluetooth, sunet, luminozitate și stilul întunecat — în dreapta sus.
+Will be deleted	Va fi șters
+Window	Fereastră
+Window to the left half	Fereastra în jumătatea stângă
+Window to the right half	Fereastra în jumătatea dreaptă
+Windows	Windows
+Windows and workspaces overview	Prezentare generală ferestre și spații de lucru
+Windows programs	Programe Windows
+Windows: {}	Ferestre: {}
+Wired	Cu fir
+Wired connection	Conexiune cu fir
+WireGuard configuration	Configurație WireGuard
+WireGuard file	Fișier WireGuard
+Working folder	Dosar de lucru
+Working set	Set de lucru
+Workspace 1	Spațiul de lucru 1
+Workspace 2	Spațiul de lucru 2
+Workspace 3	Spațiul de lucru 3
+Workspace 4	Spațiul de lucru 4
+wpa_supplicant error: {}	eroare wpa_supplicant: {}
+Wrap	Încadrare
+Write	Scriere
+Wrong password. Try again.	Parolă greșită. Încearcă din nou.
+Yellow	Galben
+Yes	Da
+yes	da
+Yesterday	Ieri
+You can change them in Settings → Keyboard.	Le poți schimba în Setări → Tastatură.
+You can find it in the app menu.	Îl poți găsi în meniul de aplicații.
+Your account, password and sign-in	Contul tău, parola și conectarea
+Your computer is protected	Calculatorul tău este protejat
+Your desktop	Desktopul tău
+Your name	Numele tău
+Zombie	Zombi
+{0} (Flathub, bwrap sandbox={1})	{0} (Flathub, izolare bwrap={1})
+{0} B	{0} B
+{0}: a built-in FavorOS service, always enabled.\n	{0}: serviciu integrat FavorOS, întotdeauna activat.\n
+{0}: a built-in FavorOS service, managed by the system.	{0}: serviciu integrat FavorOS, gestionat de sistem.
+{0}: a built-in FavorOS service, started by the system.	{0}: serviciu integrat FavorOS, pornit de sistem.
+{0}: this unit type is not supported in FavorOS, skipping.	{0}: acest tip de unitate nu este acceptat în FavorOS, se omite.
+{0}: unknown package type (need .deb, .rpm or .pkg.tar.zst)	{0}: tip de pachet necunoscut (este necesar .deb, .rpm sau .pkg.tar.zst)
+{1} Details: {}	{1} Detalii: {}
+{1} error: {}	{1} eroare: {}
+{1} Release page: {}	{1} Pagina versiunii: {}
+{1} {} failed: {2} {3}	{1} {} a eșuat: {2} {3}
+{:.0} GB, {:.0} GB free	{:.0} GB, {:.0} GB liberi
+{:.0} KB	{:.0} KB
+{:.0} MB	{:.0} MB
+{:.1} GB	{:.1} GB
+{:.1} MB	{:.1} MB
+{:.2} TB	{:.2} TB
+{} exited: {1}	{} s-a încheiat: {1}
+{} free	{} liber
+{} h	{} h
+{} h {} min	{} h {} min
+{} in queue	{} în coadă
+{} items	{} elemente
+{} left	{} rămas
+{} min	{} min
+{} pages	{} pagini
+{} remaining	{} rămas
+{} until full	{} până la încărcare completă
+{}% · charging	{}% · se încarcă
+{}: timed out	{}: timp expirat
+“%1” did not close. End it forcibly? Unsaved data will be lost.	„%1” nu s-a închis. Îl închei forțat? Datele nesalvate se vor pierde.
+“{}” is installed	„{}” este instalat
+↑↓ choose · Enter paste · Esc close	↑↓ alegere · Enter lipire · Esc închidere
+↗ Link	↗ Legătură
+Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.	Programele închise se redeschid mai repede, dar memoria utilizată nu scade. Când este dezactivat, cache-ul este golit la câteva secunde după închiderea unui program.
+Keep file cache in memory	Păstrează cache-ul de fișiere în memorie
+Cannot set the clock	Nu s-a putut seta ceasul
+dark from	întunecată de la
+FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses.	FavorOS este software liber sub licența GNU GPL versiunea 3 sau ulterioară. Licențele tuturor componentelor sale se află în /usr/share/licenses.
+Licences	Licențe
+Light by day, dark after sunset	Luminoasă ziua, întunecată după apus
+light from	luminoasă de la
+No connection to the time servers	Nu există conexiune la serverele de timp
+Off: the date and time are set below	Dezactivat: data și ora se setează mai jos
+Synchronized at	Sincronizat la
+This date does not exist	Această dată nu există
+Waiting for the network	Se așteaptă rețeaua

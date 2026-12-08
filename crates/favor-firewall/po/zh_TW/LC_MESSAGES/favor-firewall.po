@@ -4,229 +4,229 @@ msgstr ""
 "Language: zh_TW\n"
 
 msgid "Allow"
-msgstr ""
+msgstr "允許"
 
 msgid "Block"
-msgstr ""
+msgstr "封鎖"
 
 msgid "Reject"
-msgstr ""
+msgstr "拒絕"
 
 msgid "Home network"
-msgstr ""
+msgstr "家用網路"
 
 msgid "Public network"
-msgstr ""
+msgstr "公用網路"
 
 msgid "Strict"
-msgstr ""
+msgstr "嚴格"
 
 msgid "Incoming connections are closed; ping and discovery in the local network work."
-msgstr ""
+msgstr "已關閉連入連線；區域網路中的 ping 與裝置探索仍可運作。"
 
 msgid "Invisible on the network: no ping replies, protection against scans and SYN floods."
-msgstr ""
+msgstr "在網路中隱藏：不回應 ping，並防範連接埠掃描與 SYN 洪水攻擊。"
 
 msgid "Maximum isolation: stealth mode and every blocked packet is logged."
-msgstr ""
+msgstr "最高隔離等級：啟用隱身模式並記錄每一個被封鎖的封包。"
 
 msgid "SSH server (remote terminal)"
-msgstr ""
+msgstr "SSH 伺服器（遠端終端機）"
 
 msgid "RDP server (remote desktop)"
-msgstr ""
+msgstr "RDP 伺服器（遠端桌面）"
 
 msgid "VNC server (screen sharing)"
-msgstr ""
+msgstr "VNC 伺服器（螢幕分享）"
 
 msgid "Firewall"
-msgstr ""
+msgstr "防火牆"
 
 msgid "Overview"
-msgstr ""
+msgstr "概覽"
 
 msgid "Rules"
-msgstr ""
+msgstr "規則"
 
 msgid "Open ports"
-msgstr ""
+msgstr "開啟的連接埠"
 
 msgid "Log"
-msgstr ""
+msgstr "記錄"
 
 msgid "Your computer is protected"
-msgstr ""
+msgstr "您的電腦已受到保護"
 
 msgid "Protection is off"
-msgstr ""
+msgstr "保護已關閉"
 
 msgid "All incoming connections are allowed. Turn protection on to block them."
-msgstr ""
+msgstr "目前允許所有連入連線。請開啟保護功能以進行封鎖。"
 
 msgid "nftables is not available here; rules are saved and applied in FavorOS."
-msgstr ""
+msgstr "此處無法使用 nftables；規則會儲存並於 FavorOS 中套用。"
 
 msgid "Rules are active in the kernel. Profile: {}"
-msgstr ""
+msgstr "規則已在核心中生效。設定檔：{}"
 
 msgid "Rules are saved but not active yet. Press Apply."
-msgstr ""
+msgstr "規則已儲存但尚未生效。請按下「套用」。"
 
 msgid "Packets allowed"
-msgstr ""
+msgstr "已允許的封包"
 
 msgid "Packets blocked"
-msgstr ""
+msgstr "已封鎖的封包"
 
 msgid "Listening ports"
-msgstr ""
+msgstr "接聽中的連接埠"
 
 msgid "Network profile"
-msgstr ""
+msgstr "網路設定檔"
 
 msgid "Protection"
-msgstr ""
+msgstr "保護"
 
 msgid "Answer ping"
-msgstr ""
+msgstr "回應 ping"
 
 msgid "Other computers can check that this one is online."
-msgstr ""
+msgstr "其他電腦可以檢查此電腦是否在線上。"
 
 msgid "Local network discovery"
-msgstr ""
+msgstr "區域網路探索"
 
 msgid "mDNS, printers and file sharing in the home network."
-msgstr ""
+msgstr "家用網路中的 mDNS、印表機與檔案共享。"
 
 msgid "Stealth mode"
-msgstr ""
+msgstr "隱身模式"
 
 msgid "Silently drop unwanted packets instead of refusing them."
-msgstr ""
+msgstr "直接丟棄不必要的封包，而非回傳拒絕訊息。"
 
 msgid "SYN flood protection"
-msgstr ""
+msgstr "SYN 洪水攻擊防護"
 
 msgid "Limit the rate of new connections."
-msgstr ""
+msgstr "限制新連線的速率。"
 
 msgid "Log blocked packets"
-msgstr ""
+msgstr "記錄已封鎖的封包"
 
 msgid "Shown on the Log page."
-msgstr ""
+msgstr "顯示於「記錄」頁面。"
 
 msgid "Block outgoing by default"
-msgstr ""
+msgstr "預設封鎖連出連線"
 
 msgid "Only programs allowed by rules can connect out. For experts."
-msgstr ""
+msgstr "僅規則允許的程式可建立連出連線。適合進階使用者。"
 
 msgid "Rules are checked from top to bottom; anything not allowed is blocked."
-msgstr ""
+msgstr "規則會由上而下依序檢查；任何未允許的連線都將遭到封鎖。"
 
 msgid "Cancel"
-msgstr ""
+msgstr "取消"
 
 msgid "Add rule"
-msgstr ""
+msgstr "新增規則"
 
 msgid "New rule"
-msgstr ""
+msgstr "新增規則"
 
 msgid "Name"
-msgstr ""
+msgstr "名稱"
 
 msgid "For example, Game server"
-msgstr ""
+msgstr "例如：遊戲伺服器"
 
 msgid "Port or range"
-msgstr ""
+msgstr "連接埠或範圍"
 
 msgid "Source address"
-msgstr ""
+msgstr "來源位址"
 
 msgid "any or 192.168.1.0/24"
-msgstr ""
+msgstr "any 或 192.168.1.0/24"
 
 msgid "Incoming"
-msgstr ""
+msgstr "連入"
 
 msgid "Outgoing"
-msgstr ""
+msgstr "連出"
 
 msgid "Port must be a number 1–65535, a range like 6000-6010 or a list."
-msgstr ""
+msgstr "連接埠必須為 1–65535 的數字、範圍（如 6000-6010）或清單。"
 
 msgid "Source must be any, an IP address or a network like 192.168.1.0/24."
-msgstr ""
+msgstr "來源必須是 any、IP 位址或網路區段（例如 192.168.1.0/24）。"
 
 msgid "Enter a name for the rule."
-msgstr ""
+msgstr "請輸入規則名稱。"
 
 msgid "ICMP has no ports; leave the port empty."
-msgstr ""
+msgstr "ICMP 沒有連接埠；請將連接埠留空。"
 
 msgid "Add"
-msgstr ""
+msgstr "新增"
 
 msgid "No rules yet."
-msgstr ""
+msgstr "尚無規則。"
 
 msgid "port {}"
-msgstr ""
+msgstr "連接埠 {}"
 
 msgid "from {}"
-msgstr ""
+msgstr "來自 {}"
 
 msgid "system"
-msgstr ""
+msgstr "系統"
 
 msgid "Delete"
-msgstr ""
+msgstr "刪除"
 
 msgid "Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it."
-msgstr ""
+msgstr "此電腦上等待網路連線的程式。只有當規則允許時，外部才能存取該連接埠。"
 
 msgid "No programs are listening for connections."
-msgstr ""
+msgstr "目前沒有程式正在接聽連線。"
 
 msgid "Unknown program"
-msgstr ""
+msgstr "未知程式"
 
 msgid "Allowed"
-msgstr ""
+msgstr "已允許"
 
 msgid "Recently blocked connections."
-msgstr ""
+msgstr "最近封鎖的連線。"
 
 msgid "Logging of blocked packets is off (Overview → Protection)."
-msgstr ""
+msgstr "已關閉封鎖封包記錄（概覽 → 保護）。"
 
 msgid "Nothing was blocked recently."
-msgstr ""
+msgstr "最近沒有任何連線被封鎖。"
 
 msgid "There are unsaved changes."
-msgstr ""
+msgstr "有尚未儲存的變更。"
 
 msgid "Rules applied."
-msgstr ""
+msgstr "已套用規則。"
 
 msgid "Rules saved. They will be applied when FavorOS starts (no permission to change them now)."
-msgstr ""
+msgstr "規則已儲存，將於 FavorOS 啟動時套用（目前沒有權限直接變更）。"
 
 msgid "Could not apply the rules: {}"
-msgstr ""
+msgstr "無法套用規則：{}"
 
 msgid "Firewall turned off."
-msgstr ""
+msgstr "防火牆已關閉。"
 
 msgid "Revert"
-msgstr ""
+msgstr "還原變更"
 
 msgid "Applying…"
-msgstr ""
+msgstr "正在套用…"
 
 msgid "Apply"
-msgstr ""
+msgstr "套用"

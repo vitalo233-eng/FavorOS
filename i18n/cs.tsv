@@ -1,0 +1,1587 @@
+# English source	translation
+       Restart the computer: favor-init will apply it atomically with a .prev backup.	       Restartujte počítač: favor-init ji použije atomicky se zálohou .prev.
+  [OK] Case-insensitive NT Registry: {0}	  [OK] Registr NT nerozlišující velikost písmen: {0}
+  [OK] FavorOS {1} update prepared ({}).	  [OK] Aktualizace FavorOS {1} připravena ({}).
+  [{}] Drive C:\\         : {} (casefold={})	  [{}] Disk C:\\          : {} (casefold={})
+  [{}] Flatpak store     : {}	  [{}] Obchod Flatpak    : {}
+  [{}] Kernel /dev/ntsync: {}	  [{}] Jádro /dev/ntsync : {}
+  [{}] KVM virtualization: {}	  [{}] Virtualizace KVM  : {}
+  [{}] Module /dev/favor_nt: {}	  [{}] Modul /dev/favor_nt: {}
+  [{}] Module binfmt_pe  : {}	  [{}] Modul binfmt_pe   : {}
+  [{}] Wayland session   : {}	  [{}] Sezení Wayland    : {}
+  [{}] Win32 engine      : {}	  [{}] Engine Win32      : {}
+  Architecture   : {}	  Architektura   : {}
+  Command        : {}	  Příkaz         : {}
+  Current version: {0}	  Aktuální verze : {0}
+  Database rules : {}	  Pravidla databáze: {}
+  Downloading    : {0}	  Stahování      : {0}
+  Drive C:\\   : {}	  Disk C:\\    : {}
+  Drive Z:\\   : {}	  Disk Z:\\    : {}
+  Environment    :	  Prostředí      :
+  Graphics       : {}	  Grafika        : {}
+  Hint           : run `favor update --apply` or open \"Settings -> OS Update\".	  Tip            : spusťte `favor update --apply` nebo otevřete „Nastavení -> Aktualizace OS“.
+  Icon saved: {} ({} bytes)	  Ikona uložena: {} ({} B)
+  Icons in .rsrc : {}	  Ikony v .rsrc  : {}
+  Imports ({})    : {}	  Importy ({})    : {}
+  Installer      : {}	  Instalátor     : {}
+  Latest release : {0} ({1})	  Nejnovější verze: {0} ({1})
+  Linux path     : {}	  Cesta Linux    : {}
+  Manifest DPI   : {}	  Manifest DPI   : {}
+  Manifest UAC   : {}	  Manifest UAC   : {}
+  OS root     : {}	  Kořen OS    : {}
+  OTA image      : not attached (expected favoros-rootfs.sqsh in the release).	  Obraz OTA      : nepřiložen (ve vydání se očekává favoros-rootfs.sqsh).
+  OTA image      : {0}	  Obraz OTA      : {0}
+  Page           : https://github.com/{0}/releases	  Stránka        : https://github.com/{0}/releases
+  Repository     : https://github.com/{0}	  Repozitář      : https://github.com/{0}
+  Runtimes       : {}	  Běhová prostředí: {}
+  Sections ({})   : {}	  Sekce ({})      : {}
+  Shader cache: {}	  Mezipaměť shaderů: {}
+  Status         : FavorOS {0} is up to date.	  Stav           : FavorOS {0} je aktuální.
+  Status         : the repository has no published releases yet.	  Stav           : repozitář zatím nemá žádná publikovaná vydání.
+  Status         : update available {0} -> {1}!	  Stav           : je dostupná aktualizace {0} -> {1}!
+  Subsystem      : {}	  Podsystém      : {}
+  Target type    : {}	  Cílový typ     : {}
+  Type           : {}	  Typ            : {}
+  Wayland driver : {}	  Ovladač Wayland: {}
+  Win32 engine   : {}	  Engine Win32   : {}
+  Windows path   : {}	  Cesta Windows  : {}
+  Windows version: {}	  Verze Windows  : {}
+ • firewall: {0}	 • firewall: {0}
+ • port {}/TCP opened in the firewall	 • port {}/TCP otevřen ve firewallu
+ • RDP firewall rule disabled	 • pravidlo firewallu pro RDP vypnuto
+ • SSH firewall rule disabled	 • pravidlo firewallu pro SSH vypnuto
+ • VNC firewall rule disabled	 • pravidlo firewallu pro VNC vypnuto
+% Utilization	% využití
+(built-in FavorOS service)	(vestavěná služba FavorOS)
+(outside C:\\)	(mimo C:\\)
++ Copy	+ Kopírovat
++ Drive C:	+ Disk C:
++ EFI	+ EFI
+, view only	, pouze zobrazení
+.deb package (Debian / Ubuntu)	Balíček .deb (Debian / Ubuntu)
+.rpm package (Fedora / Red Hat)	Balíček .rpm (Fedora / Red Hat)
+/s	/s
+1 hour	1 hodina
+1 min	1 min
+10 min	10 min
+15 min	15 min
+2 hours	2 hodiny
+2 min	2 min
+20 min	20 min
+24-hour clock	24hodinový formát
+3 and 4	3 a 4
+30 days	30 dní
+30 min	30 min
+45 min	45 min
+5 min	5 min
+60 seconds	60 sekund
+7 days	7 dní
+<not installed>	<nenainstalováno>
+=== PE analysis: {} ===	=== Analýza PE: {} ===
+[Preview] Checking {} selected disks and clearing old metadata...	[Náhled] Kontrola {} vybraných disků a mazání starých metadat...
+[Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Náhled] Nasazování FavorOS 0.5 a profilu C:\\Users\\{} (heslo: {}, automatické přihlášení: {})
+[Preview] mdadm {}	[Náhled] mdadm {}
+[Preview] Mirroring the UEFI bootloader to {} ESP partition(s)...	[Náhled] Zrcadlení zavaděče UEFI na oddíl(y) ESP ({})...
+[Preview] mkfs.ext4 -L FavorOS_C -O casefold {}	[Náhled] mkfs.ext4 -L FavorOS_C -O casefold {}
+[Preview] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}	[Náhled] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}
+\n=== FavorOS auto profile (no manual setup) ===	\n=== Automatický profil FavorOS (bez ručního nastavení) ===
+\nPress Enter to close the window…	\nStisknutím Enter zavřete okno…
+A fast system that runs Windows and Linux programs side by side. A short tour — one minute.	Rychlý systém, ve kterém programy pro Windows a Linux běží vedle sebe. Krátký průvodce — jedna minuta.
+A program is still running in this terminal. Closing will terminate it.	V tomto terminálu stále běží program. Zavřením jej ukončíte.
+About	O systému
+About you	O vás
+Above normal	Nadprůměrná
+Accent colour	Barva zvýraznění
+Access to display, keyboard and mouse	Přístup k obrazovce, klávesnici a myši
+Accessibility	Přístupnost
+active	aktivní
+active (kernel NT Registry + Named Pipes)	aktivní (jaderný Registr NT + Named Pipes)
+Active time	Doba aktivity
+active via binfmt_misc	aktivní přes binfmt_misc
+Adapter	Adaptér
+Add	Přidat
+Add a layout	Přidat rozložení
+Add a printer	Přidat tiskárnu
+Add by address	Přidat podle adresy
+Add layout…	Přidat rozložení…
+Add printer	Přidat tiskárnu
+Add printer…	Přidat tiskárnu…
+Add rule	Přidat pravidlo
+Add text	Přidat text
+Add to desktop	Přidat na plochu
+Add to favorites	Přidat do oblíbených
+Add VPN	Přidat VPN
+Added to the menu: {}	Přidáno do nabídky: {}
+Address	Adresa
+Address of this computer: {}	Adresa tohoto počítače: {}
+administrator	správce
+Administrator	Správce
+After name	Za název
+Airplane mode	Režim letadlo
+Alert sounds	Zvuky upozornění
+Algorithm	Algoritmus
+Align to grid	Zarovnat k mřížce
+All	Vše
+all	vše
+All apps	Všechny aplikace
+All apps are up to date	Všechny aplikace jsou aktuální
+All data on the selected disks or partitions marked for erasing will be lost.	Všechna data na vybraných discích nebo oddílech označených k vymazání budou ztracena.
+All incoming connections are allowed.	Všechna příchozí připojení jsou povolena.
+All incoming connections are allowed. Turn protection on to block them.	Všechna příchozí připojení jsou povolena. Zapněte ochranu, chcete-li je blokovat.
+Allow	Povolit
+Allow password sign-in	Povolit přihlášení heslem
+Allowed	Povoleno
+Always	Vždy
+An item with this name already exists	Položka s tímto názvem již existuje
+Animate wallpaper	Animovat tapetu
+Animation frame rate	Snímková frekvence animací
+Animations	Animace
+Answer ping	Odpovídat na ping
+any or 192.168.1.0/24	any nebo 192.168.1.0/24
+Any time	Kdykoliv
+App notifications	Oznámení aplikací
+App Store	Obchod s aplikacemi
+Appearance	Vzhled
+Applications	Aplikace
+Apply	Použít
+Apply to all	Použít na vše
+Applying…	Používání…
+Apps	Aplikace
+Apps appear here after they send their first notification.	Aplikace se zde objeví po odeslání prvního oznámení.
+Apps from Flathub run in a sandbox and are updated separately from FavorOS.	Aplikace z Flathubu běží v sandboxu a aktualizují se odděleně od FavorOS.
+Arch Linux package	Balíček Arch Linux
+Archive	Archiv
+Archives	Archivy
+Array type	Typ pole
+Assembling array {} ({}) on {}...	Sestavování pole {} ({}) na {}...
+Audio	Zvuk
+Audio and video server	Server zvuku a videa
+Audio device manager	Správce zvukových zařízení
+Aurora	Polární záře
+Auto	Auto
+Auto-hide	Automaticky skrývat
+Automatic DNS	Automatické DNS
+Automatic firewall sync is off	Automatická synchronizace firewallu je vypnutá
+Automatic suspend (on battery)	Automatické uspání (na baterii)
+Automatic suspend (plugged in)	Automatické uspání (ze sítě)
+Available	Dostupná
+available (/dev/dri)	dostupný (/dev/dri)
+available (/dev/kvm)	dostupná (/dev/kvm)
+Available networks	Dostupné sítě
+Average frame time	Průměrný čas snímku
+B	B
+Back	Zpět
+Background opacity	Neprůhlednost pozadí
+Background processes	Procesy na pozadí
+Backup of the previous version (favor-rootfs.sqsh.prev) not found.	Záloha předchozí verze (favor-rootfs.sqsh.prev) nebyla nalezena.
+Balance	Vyvážení
+Balanced	Vyvážený
+Banners on screen	Bannery na obrazovce
+Banners, «Do not disturb» and notifications from apps	Bannery, „Nerušit“ a oznámení aplikací
+Base name	Základní název
+Base speed	Základní frekvence
+Basic	Základní
+Batch rename	Hromadné přejmenování
+Batch rename…	Hromadně přejmenovat…
+Battery	Baterie
+Battery health	Stav baterie
+Battery, power mode and automatic suspend	Baterie, režim napájení a automatické uspání
+Beam	Čárka
+Before name	Před název
+Below normal	Podprůměrná
+Bitrate	Datový tok
+Black and white	Černobíle
+Blinking cursor	Blikající kurzor
+Block	Blokovat
+Block outgoing by default	Ve výchozím stavu blokovat odchozí
+Bloom	Rozkvět
+Blue	Modrá
+Bluetooth	Bluetooth
+Bluetooth pairing	Párování Bluetooth
+Blur behind panels	Rozostření pod panely
+Boot (EFI)	Spouštěcí (EFI)
+Bottom	Dole
+Bottom left	Levý dolní roh
+Bottom right	Pravý dolní roh
+Bottom-right corner	Pravý dolní roh
+Brightness	Jas
+Brightness is controlled by the monitor.	Jas se ovládá přímo na monitoru.
+Buffers	Vyrovnávací paměti
+By date	Podle data
+By tags	Podle štítků
+By type	Podle typu
+Bypass for	Nepoužívat pro
+cache	mezipaměť
+Cached	V mezipaměti
+Calculating…	Výpočet…
+Calculator	Kalkulačka
+Cancel	Zrušit
+Cancel jobs	Zrušit úlohy
+Cancel the update	Zrušit aktualizaci
+Cannot add the printer	Tiskárnu nelze přidat
+Cannot divide by zero	Nelze dělit nulou
+Cannot end a system process or the FavorOS shell itself.	Nelze ukončit systémový proces ani prostředí FavorOS.
+Cannot open the picture	Obrázek nelze otevřít
+Cannot play this file	Tento soubor nelze přehrát
+cannot reach images.linuxcontainers.org: check your internet connection	nelze se spojit s images.linuxcontainers.org: zkontrolujte připojení k internetu
+Cannot start the player	Přehrávač nelze spustit
+Capacity	Kapacita
+Caps Lock key	Klávesa Caps Lock
+Case sensitive	Rozlišovat velikost písmen
+Center	Na střed
+Change password	Změnit heslo
+Change picture	Změnit obrázek
+Change wallpaper	Změnit tapetu
+Change…	Změnit…
+Characters: {}	Znaky: {}
+Charge	Nabití
+Charge cycles	Cykly nabíjení
+Charging	Nabíjení
+Check for updates	Zkontrolovat aktualizace
+Check now	Zkontrolovat nyní
+Check that the printer is switched on, or enter its address below.	Zkontrolujte, zda je tiskárna zapnutá, nebo níže zadejte její adresu.
+Check the address: it should look like 192.168.1.50/24.	Zkontrolujte adresu: měla by mít tvar např. 192.168.1.50/24.
+Check the clock against internet time servers	Synchronizovat hodiny s internetovými časovými servery
+Checking for updates…	Kontrola aktualizací…
+Checking…	Kontrola…
+Choose a balance between performance and battery life	Vyberte rovnováhu mezi výkonem a výdrží baterie
+Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	Vyberte oddíl pro disk C: a spouštěcí oddíl (EFI). Z volného místa lze vytvořit nové.
+Choose a picture for the lock screen and the sign-in screen	Vyberte obrázek pro zamykací a přihlašovací obrazovku
+Choose the language of the system. You can change it later in Settings.	Vyberte jazyk systému. Později jej můžete změnit v Nastavení.
+Choose…	Vybrat…
+City, country or UTC offset	Město, země nebo posun UTC
+Clear	Vymazat
+Clear all	Vymazat vše
+Clearing old RAID metadata and preparing disks...	Mazání starých metadat RAID a příprava disků...
+Click a display to configure its settings.	Kliknutím na displej upravíte jeho nastavení.
+Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	Klikněte na zkratku a stiskněte nové klávesy. Esc zruší, Backspace zkratku vypne.
+Click the clock at the top of the screen.	Klikněte na hodiny v horní části obrazovky.
+Click to insert · Esc close	Kliknutím vložíte · Esc zavřít
+Click to sign in	Klikněte pro přihlášení
+Click to unlock	Klikněte pro odemčení
+Clipboard	Schránka
+Clipboard and emoji	Schránka a emodži
+Clipboard history	Historie schránky
+Close	Zavřít
+Close all windows	Zavřít všechna okna
+Close tab	Zavřít kartu
+Close terminal?	Zavřít terminál?
+Close the window	Zavřít okno
+Close window	Zavřít okno
+Colour	Barva
+Colour warmth	Teplota barev
+Combines the disks into one fast drive C:.	Spojí disky do jednoho rychlého disku C:.
+Command line	Příkazový řádek
+Compatibility for X11 programs	Kompatibilita pro programy X11
+Completed	Dokončeno
+Compose key	Klávesa Compose
+Compositor and desktop shell	Kompozitor a prostředí plochy
+Compositor frames	Snímky kompozitoru
+Compress	Komprimovat
+Compressed memory (zram)	Komprimovaná paměť (zram)
+Compressing…	Komprimování…
+Compression ratio	Kompresní poměr
+Computer name	Název počítače
+Confirm	Potvrdit
+Confirm that this code matches the one shown on {}:	Potvrďte, že tento kód odpovídá kódu zobrazenému na {}:
+Connect	Připojit
+Connect a printer with USB or add one from your network.	Připojte tiskárnu přes USB nebo přidejte síťovou tiskárnu.
+Connect to this computer over the network	Připojení k tomuto počítači po síti
+Connected	Připojeno
+Connected to Wi-Fi “{0}”	Připojeno k Wi-Fi „{0}“
+Connected to Wi-Fi “{0}” ({1}: {2})	Připojeno k Wi-Fi „{0}“ ({1}: {2})
+Connected with USB	Připojeno přes USB
+Connected · battery {}%	Připojeno · baterie {}%
+Connected · {}	Připojeno · {}
+Connecting…	Připojování…
+Container {0} removed	Kontejner {0} byl odstraněn
+Content moves in the direction of your fingers	Obsah se posouvá ve směru pohybu prstů
+Contents	Obsah
+Control centre	Ovládací centrum
+Controlled via ACPI platform profile	Řízeno přes profil platformy ACPI
+Controlled via CPU energy performance preference (EPP)	Řízeno přes profil výkonu a spotřeby CPU (EPP)
+Controlled via power-profiles-daemon	Řízeno přes power-profiles-daemon
+Copies	Kopie
+Copy	Kopírovat
+Copy path	Kopírovat cestu
+Copy text or a picture — it will show up here so you can paste it again later.	Zkopírujte text nebo obrázek — objeví se zde, abyste jej mohli později znovu vložit.
+Copying the FavorOS system image (SquashFS) to the target volume...	Kopírování obrazu systému FavorOS (SquashFS) na cílový svazek...
+Copying the system image…	Kopírování obrazu systému…
+Copying the system…	Kopírování systému…
+Copying…	Kopírování…
+Cores	Jádra
+Corrupted base64 data in the SSH key	Poškozená data base64 v klíči SSH
+Could not apply the rules: {}	Nepodařilo se použít pravidla: {}
+Could not authenticate to “{0}” (check the Wi-Fi password)	Nepodařilo se ověřit k síti „{0}“ (zkontrolujte heslo Wi-Fi)
+Could not check for updates	Nepodařilo se zkontrolovat aktualizace
+Could not connect to api.github.com. Check your internet access.	Nepodařilo se připojit k api.github.com. Zkontrolujte přístup k internetu.
+Could not create folder {}: {1}	Nepodařilo se vytvořit složku {}: {1}
+Could not create {}: {1}	Nepodařilo se vytvořit {}: {1}
+could not download the components: check your internet connection	nepodařilo se stáhnout komponenty: zkontrolujte připojení k internetu
+Could not download the files. Check your internet connection and try again.	Nepodařilo se stáhnout soubory. Zkontrolujte připojení k internetu a zkuste to znovu.
+Could not download the Flathub catalogue. Check the internet connection.	Nepodařilo se stáhnout katalog Flathub. Zkontrolujte připojení k internetu.
+Could not end PID {1}: {}	Nepodařilo se ukončit PID {1}: {}
+Could not initialize C:\\: {0}	Nepodařilo se inicializovat C:\\: {0}
+Could not install “{}”	Nepodařilo se nainstalovat „{}“
+Could not open {} for SHA-256: {1}	Nepodařilo se otevřít {} pro SHA-256: {1}
+Could not parse number '{0}'	Nepodařilo se zpracovat číslo '{0}'
+Could not prepare the update file: {0}	Nepodařilo se připravit soubor aktualizace: {0}
+Could not save the password: {}	Nepodařilo se uložit heslo: {}
+Could not save {}: {1}	Nepodařilo se uložit {}: {1}
+could not set up yay	nepodařilo se nastavit yay
+Could not start curl to check GitHub Releases: {0}	Nepodařilo se spustit curl pro kontrolu GitHub Releases: {0}
+Could not start dropbear: {0}	Nepodařilo se spustit dropbear: {0}
+Could not start nmcli: {0}	Nepodařilo se spustit nmcli: {0}
+Could not start the curl download: {0}	Nepodařilo se spustit stahování pomocí curl: {0}
+Could not start wpa_supplicant: {0}	Nepodařilo se spustit wpa_supplicant: {0}
+Could not start xrdp: {0}	Nepodařilo se spustit xrdp: {0}
+Could not start {}: {1}	Nepodařilo se spustit {}: {1}
+Could not write the rollback flag: {0}	Nepodařilo se zapsat příznak vrácení: {0}
+Could not write {0}: {1}	Nepodařilo se zapsat {0}: {1}
+Could not write {}: {1}	Nepodařilo se zapsat {}: {1}
+CPU	CPU
+CPU time	Čas CPU
+Create	Vytvořit
+Create folder	Vytvořit složku
+Create: {} — {}	Vytvořit: {} — {}
+Created	Vytvořeno
+Creating copy…	Vytváření kopie…
+Creating drive C:…	Vytváření disku C:…
+Creating GPT partition table on {} ({})...	Vytváření tabulky oddílů GPT na {} ({})...
+Creating partition: {} ({})	Vytváření oddílu: {} ({})
+Current password	Současné heslo
+Cursor shape	Tvar kurzoru
+Cut	Vyjmout
+d	d
+Dark	Tmavý
+Dark style	Tmavý styl
+Data is stored on every disk. Losing one is not a problem.	Data jsou uložena na každém disku. Selhání jednoho nevadí.
+Data will be lost	Data budou ztracena
+Date	Datum
+Date and time	Datum a čas
+Date modified	Datum změny
+Date, time and language	Datum, čas a jazyk
+Default	Výchozí
+Default apps	Výchozí aplikace
+Degraded — a disk failed	Degradováno — selhal disk
+Delete	Smazat
+Delete everything in the trash forever?	Trvale smazat vše v Koši?
+Delete forever	Trvale smazat
+Delete partition {} ({}, {})	Smazat oddíl {} ({}, {})
+Delete permanently	Trvale smazat
+Delete permanently?	Trvale smazat?
+Delete the selected items forever?	Trvale smazat vybrané položky?
+Deleted	Smazáno
+Deleting partitions {} on {1}	Mazání oddílů {} na {1}
+Description	Popis
+Design capacity	Návrhová kapacita
+Desktop	Plocha
+Desktop and dock	Plocha a dok
+Desktop portal: file dialogs, screenshots, settings for apps	Portál plochy: dialogy souborů, snímky obrazovky, nastavení aplikací
+Desktop settings	Nastavení plochy
+Desktop, dock, top bar and workspaces	Plocha, dok, horní lišta a pracovní plochy
+Details	Podrobnosti
+Developer tools	Vývojářské nástroje
+Device	Zařízení
+Device detection	Detekce zařízení
+Device {} can now be safely removed.	Zařízení {} lze nyní bezpečně odebrat.
+Devices did not appear: {}	Zařízení se neobjevila: {}
+Dimensions	Rozměry
+Disable while typing	Vypnout při psaní
+Disabled	Vypnuto
+Discard	Zahodit
+Disconnect	Odpojit
+Disconnected	Odpojeno
+Disconnecting…	Odpojování…
+Disk	Disk
+Disk read / written	Čtení / zápis disku
+Disk too small: at least 2 GB is required on each disk.	Disk je příliš malý: na každém disku jsou potřeba alespoň 2 GB.
+Disk {}	Disk {}
+Disks	Disky
+Disks and USB drives	Disky a USB jednotky
+Disks work together, no protection from a disk failure	Disky pracují společně, bez ochrany proti selhání disku
+Display	Displej
+Display arrangement	Uspořádání displejů
+Display charge percentage next to the battery icon in the top bar	Zobrazit procenta nabití vedle ikony baterie v horní liště
+Display settings are not available	Nastavení displeje není dostupné
+DNS	DNS
+DNS servers must be IP addresses, e.g. 1.1.1.1.	Servery DNS musí být IP adresy, např. 1.1.1.1.
+Do not disturb	Nerušit
+Dock	Dok
+Document	Dokument
+Documents	Dokumenty
+Done	Hotovo
+Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	Hotovo! (Režim náhledu: skutečné disky hostitele nebyly změněny. V Live FavorOS: {})
+Done.	Hotovo.
+Double click!	Dvojklik!
+Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	Poklepáním na soubor .exe jej spustíte. Hry a programy jsou uloženy na disku C:, stejně jako ve Windows.
+Download and install	Stáhnout a nainstalovat
+Download error {}: {}	Chyba stahování {}: {}
+Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	Stažený soubor {} není platný obraz SquashFS (poškozený nebo odpověď HTML).
+Downloading FavorOS {}…	Stahování FavorOS {}…
+Downloading the Flathub catalogue…	Stahování katalogu Flathub…
+Downloading {} components…	Stahování komponent {}…
+Downloads	Stažené
+Drag a window to a screen edge to fill half of it, to the top — to maximise.	Přetáhněte okno k okraji obrazovky pro polovinu, k hornímu okraji pro maximalizaci.
+Drive C:	Disk C:
+Drive C: needs at least 4 GB.	Disk C: vyžaduje alespoň 4 GB.
+drive C: {}	disk C: {}
+Driver	Ovladač
+Drives	Disky
+Drop here to bookmark	Přetáhněte sem pro přidání záložky
+Drop on another app to make a folder	Přetáhněte na jinou aplikaci pro vytvoření složky
+dropbear exited with an error (code {}). Check /run/favor-ssh.log	dropbear skončil s chybou (kód {}). Zkontrolujte /run/favor-ssh.log
+Dunes	Duny
+Duplicate	Duplikovat
+Duration	Délka
+DVD/ISO drive	Jednotka DVD/ISO
+e.g. Office	např. Kancelář
+Each desktop keeps its own windows. Super+1…4 switches between them.	Každá plocha má vlastní okna. Super+1…4 mezi nimi přepíná.
+Earlier this year	Dříve v tomto roce
+Eco (30 fps)	Úsporný (30 sn./s)
+Edit	Upravit
+Effects	Efekty
+Emoji	Emodži
+Empty	Prázdné
+empty command	prázdný příkaz
+Empty document	Prázdný dokument
+Empty trash	Vysypat Koš
+Empty Trash	Vysypat Koš
+en {}	cs {}
+Enable intermediate 125%, 150% and 175% scale steps	Povolit mezikroky měřítka 125 %, 150 % a 175 %
+Enabled	Zapnuto
+ENABLED (Linux kernel)	ZAPNUTO (jádro Linux)
+End	Ukončit
+End process tree	Ukončit strom procesů
+End task	Ukončit úlohu
+End “%1” and all its child processes? Unsaved data will be lost.	Ukončit „%1“ a všechny podřízené procesy? Neuložená data budou ztracena.
+Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	Zvětší obrazovku kolem ukazatele · Super+Alt+8, přiblížení Super+Alt+= a Super+Alt+−
+Enter a name for the rule.	Zadejte název pravidla.
+Enter Password	Zadejte heslo
+Enter the network name (SSID)	Zadejte název sítě (SSID)
+Enter the PIN or passkey for {}:	Zadejte PIN nebo klíč pro {}:
+Enter this code on {}:	Zadejte tento kód na {}:
+Enter your name.	Zadejte své jméno.
+EnvironmentFile {} not found	Soubor EnvironmentFile {} nebyl nalezen
+Erase disk	Vymazat disk
+Error creating {}: {1}	Chyba při vytváření {}: {1}
+Error downloading the OTA image.	Chyba při stahování obrazu OTA.
+Error reading volumes: {0}	Chyba při čtení svazků: {0}
+Error reading {} for SHA-256: {1}	Chyba při čtení {} pro SHA-256: {1}
+Error saving the key: {0}	Chyba při ukládání klíče: {0}
+Error saving the keys: {0}	Chyba při ukládání klíčů: {0}
+Error saving the pending image: {0}	Chyba při ukládání čekajícího obrazu: {0}
+Error starting curl: {0}	Chyba při spouštění curl: {0}
+Error starting engine {}: {1}	Chyba při spouštění enginu {}: {1}
+Error writing {}: {1}	Chyba při zápisu {}: {1}
+Ethernet	Ethernet
+Every disk holds a full copy; survives a failed disk	Každý disk obsahuje plnou kopii; přežije selhání disku
+Existing file	Existující soubor
+exit code {}	návratový kód {}
+Expected ',' or ']' at position {}	Očekáváno ',' nebo ']' na pozici {}
+Expected ',' or '}}' at position {}	Očekáváno ',' nebo '}}' na pozici {}
+Expected ':' after key \"{0}\"	Očekáváno ':' po klíči \"{0}\"
+Expected a JSON literal at position {}	Očekáván literál JSON na pozici {}
+Expected a JSON string at position {}	Očekáván řetězec JSON na pozici {}
+Explore	Procházet
+Extra Ctrl	Další Ctrl
+Extract here	Rozbalit sem
+Extracting…	Rozbalování…
+Failed to run rfkill	Nepodařilo se spustit rfkill
+Failed to start {0}: {1}	Nepodařilo se spustit {0}: {1}
+Fast finger movements move the pointer further	Rychlé pohyby prstu posunou ukazatel dále
+Faster than one disk and survives the failure of any one of them.	Rychlejší než jeden disk a přežije selhání jednoho z nich.
+favor-box as-user -- program [arguments]	favor-box as-user -- program [argumenty]
+favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <package>	favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <balíček>
+favor-box install <file.deb|.rpm|.pkg.tar.zst>	favor-box install <soubor.deb|.rpm|.pkg.tar.zst>
+favor-box launch <box> <package>	favor-box launch <kontejner> <balíček>
+favor-box: unknown command \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>	favor-box: neznámý příkaz „{0}“\n  list | create <kontejner> | enter <kontejner> | run <kontejner> -- cmd | install <soubor> | sync | rm <kontejner>
+favor-svc — FavorOS service manager\n\n  favor-svc daemon\n  favor-svc <systemctl command> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]	favor-svc — správce služeb FavorOS\n\n  favor-svc daemon\n  favor-svc <příkaz systemctl> [služba…]\n  service <služba> start|stop|restart|status\n  journalctl -u <služba> [-f] [-n N]
+Favorites	Oblíbené
+FavorOS (mirror {})	FavorOS (zrcadlo {})
+FavorOS apps ({}):	Aplikace FavorOS ({}):
+FavorOS connects to these networks automatically. The last one you chose is preferred.	FavorOS se k těmto sítím připojuje automaticky. Poslední zvolená má přednost.
+FavorOS diagnostics:	Diagnostika FavorOS:
+FavorOS drives found:	Nalezené disky FavorOS:
+FavorOS installation	Instalace FavorOS
+FavorOS installation complete! Volume: {} ({}) • casefold={}	Instalace FavorOS dokončena! Svazek: {} ({}) • casefold={}
+FavorOS is built with Smithay and Slint (slint.dev).	FavorOS je postaven na Smithay a Slint (slint.dev).
+FavorOS is installed	FavorOS je nainstalován
+FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.	FavorOS běží z USB disku: aplikace zůstávají v paměti a velké se nevejdou. Nainstalujte FavorOS pro plné využití obchodu.
+FavorOS is up to date	FavorOS je aktuální
+FavorOS Media	FavorOS Média
+FavorOS sysroot initialized:	Sysroot FavorOS inicializován:
+FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.	Aktualizace FavorOS {} ({:.1} MB, {2}) je připravena k instalaci. Restartujte počítač pro její použití.
+FavorOS updates as a whole: the system image is replaced on restart, your files stay.	FavorOS se aktualizuje jako celek: obraz systému se vymění po restartu, vaše soubory zůstanou.
+FavorOS Windows Runner	Prostředí Windows (FavorOS)
+FavorOS {} is available	Je dostupný FavorOS {}
+File	Soubor
+File already exists	Soubor již existuje
+File operations	Operace se soubory
+Files	Soubory
+Files found	Nalezené soubory
+Filesystem	Souborový systém
+Find	Najít
+Find in document	Najít v dokumentu
+Find in history…	Hledat v historii…
+Finding out where you are…	Zjišťování vaší polohy…
+Fingers for gestures	Prsty pro gesta
+Finishing the setup…	Dokončování nastavení…
+Firewall	Firewall
+Firewall turned off.	Firewall je vypnutý.
+Flatpak is not installed in this system.	Flatpak není v tomto systému nainstalován.
+Folder	Složka
+Folder not found	Složka nenalezena
+Folders	Složky
+Folders first	Složky první
+Folds	Záhyby
+Font	Písmo
+Font size	Velikost písma
+For apps started after the change	Pro aplikace spuštěné po změně
+For example, Alex	Například Alex
+For example, Game server	Například Herní server
+For left-handed use, choose the right button	Pro leváky vyberte pravé tlačítko
+Forget	Zapomenout
+Format	Formát
+format as boot partition	naformátovat jako spouštěcí oddíl
+format as drive C:	naformátovat jako disk C:
+Formatting boot partition {0}	Formátování spouštěcího oddílu {0}
+Formatting the UEFI system partition (FAT32) on {0}...	Formátování systémového oddílu UEFI (FAT32) na {0}...
+Formatting {0} as ext4 (casefold for C:\\)...	Formátování {0} jako ext4 (casefold pro C:\\)...
+Four or more disks; fast and survives a failed disk	Čtyři nebo více disků; rychlost a odolnost proti selhání disku
+fps	sn./s
+Fractional scaling	Zlomkové škálování
+Free	Volná
+Free space	Volné místo
+Free space: {}	Volné místo: {}
+Frequency driver	Ovladač frekvence
+From	Od
+From the location of your network	Podle polohy vaší sítě
+from {}	z {}
+Frosted glass under the top bar, dock and menus	Matné sklo pod horní lištou, dokem a nabídkami
+Full charge capacity	Kapacita plného nabití
+Fully charged	Plně nabito
+Games	Hry
+Gateway	Brána
+gateway	brána
+GB	GB
+General	Obecné
+Genie	Džin
+GHz	GHz
+GitHub API rate limit reached. Try again in a few minutes.	Byl dosažen limit požadavků GitHub API. Zkuste to znovu za několik minut.
+GitHub API returned HTTP {0}. Check your internet connection.	GitHub API vrátilo HTTP {0}. Zkontrolujte připojení k internetu.
+GitHub API returned HTTP {0}. Repository: {1}	GitHub API vrátilo HTTP {0}. Repozitář: {1}
+GitHub connection error: {0}	Chyba připojení ke GitHubu: {0}
+Go to desktop 1…4	Přejít na plochu 1…4
+Good afternoon, {}	Dobré odpoledne, {}
+Good evening, {}	Dobrý večer, {}
+Good morning and the date in the top-left corner	Pozdrav a datum v levém horním rohu
+Good morning, {}	Dobré ráno, {}
+Good night, {}	Dobrou noc, {}
+GPU	GPU
+GPU clock	Takt GPU
+Graphics	Grafika
+Graphics and photo	Grafika a fotografie
+Gray	Šedá
+Green	Zelená
+Greeting	Pozdrav
+Group	Seskupit
+h	h
+Handles	Popisovače
+Hard disk ({0})	Pevný disk ({0})
+Hardware address	Hardwarová adresa
+HDD	HDD
+Headphones, mice, keyboards and other devices	Sluchátka, myši, klávesnice a další zařízení
+Healthy	V pořádku
+hidden (Linux root isolated)	skrytý (kořen Linuxu izolován)
+High	Vysoká
+High contrast	Vysoký kontrast
+High performance and power usage	Vysoký výkon a vyšší spotřeba energie
+High priority	Vysoká priorita
+Hills	Kopce
+Hold a key here…	Podržte zde klávesu…
+Home	Domů
+Home network	Domácí síť
+Horizon	Horizont
+Hot corner, window switching and workspaces	Aktivní roh, přepínání oken a pracovní plochy
+Hot corners	Aktivní rohy
+How long to hold a key before it repeats	Jak dlouho podržet klávesu před opakováním
+Huge	Obrovský
+ICMP has no ports; leave the port empty.	ICMP nemá porty; ponechte pole portu prázdné.
+Icon size	Velikost ikon
+Icons grow under the pointer	Ikony se pod ukazatelem zvětšují
+Icons on the desktop	Ikony na ploše
+If any disk fails, the data will be lost. Keep backups.	Pokud selže jakýkoliv disk, data budou ztracena. Zálohujte.
+If something broke after the last update.	Pokud po poslední aktualizaci něco přestalo fungovat.
+If the server asks for it	Pokud to server vyžaduje
+Ignore accidental touches while typing on the keyboard	Ignorovat náhodné dotyky při psaní na klávesnici
+Image	Obrázek
+Image Viewer	Prohlížeč obrázků
+Images	Obrázky
+Import a WireGuard or OpenVPN file, or enter PPTP server details.	Importujte soubor WireGuard nebo OpenVPN, případně zadejte údaje serveru PPTP.
+In use	Používá se
+Include extension	Včetně přípony
+Incoming	Příchozí
+Incoming connections are closed by default. Change profiles and rules in the Firewall app.	Příchozí připojení jsou ve výchozím stavu blokována. Profily a pravidla změníte v aplikaci Firewall.
+Incoming connections are closed; ping and discovery in the local network work.	Příchozí připojení jsou blokována; ping a zjišťování v místní síti fungují.
+Incomplete expression	Neúplný výraz
+Incomplete SSH key format (expected: <type> <base64> [comment])	Neúplný formát klíče SSH (očekáváno: <typ> <base64> [komentář])
+Initialization error: {0}	Chyba inicializace: {0}
+Initializing unified drive C:\\ (casefold, user {})...	Inicializace jednotného disku C:\\ (casefold, uživatel {})...
+Input	Vstup
+Input device	Vstupní zařízení
+Input level	Úroveň vstupu
+Input sources	Zdroje vstupu
+Input volume	Hlasitost vstupu
+Install	Nainstalovat
+Install a program	Nainstalovat program
+Install now	Nainstalovat nyní
+Install on a single disk.	Nainstalovat na jeden disk.
+Installation failed	Instalace selhala
+Installation failed (code {0}).	Instalace selhala (kód {0}).
+Installation failed.	Instalace selhala.
+installed	nainstalováno
+Installed	Nainstalováno
+Installed version: {}	Nainstalovaná verze: {}
+Installing FavorOS…	Instalace FavorOS…
+Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	Instalace zavaděče UEFI (BOOTX64.EFI + jádro) na {2} (zrcadlo {}/{})...
+Installing…	Instalace…
+Interface language	Jazyk rozhraní
+Interface language, clock and time zone	Jazyk rozhraní, hodiny a časové pásmo
+internal error	interní chyba
+Internet	Internet
+Invalid \\uXXXX	Neplatné \\uXXXX
+Invalid characters in name	Neplatné znaky v názvu
+Invalid disk configuration.	Neplatná konfigurace disků.
+Invalid GitHub API response: {0}	Neplatná odpověď GitHub API: {0}
+Invalid hex number \\u{0}	Neplatné hexadecimální číslo \\u{0}
+Invalid JSON number	Neplatné číslo JSON
+invalid package name	neplatný název balíčku
+Invalid UTF-8 string in JSON	Neplatný řetězec UTF-8 v JSON
+Invert selection	Invertovat výběr
+Invisible on the network: no ping replies, protection against scans and SYN floods.	Neviditelnost v síti: bez odpovědí na ping, ochrana proti skenování a SYN floodu.
+IP address: {}	IP adresa: {}
+IPv4 address	Adresa IPv4
+IPv6 address	Adresa IPv6
+Items in Trash can be restored or permanently removed.	Položky v Koši lze obnovit nebo trvale odstranit.
+Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}	Úloha pro {0}.service selhala: {1}\nViz: systemctl status {0} nebo journalctl -u {0}
+KB	KB
+Keep	Ponechat
+Keep both	Ponechat oba
+Keep partitions	Ponechat oddíly
+Keep these display settings?	Ponechat toto nastavení displeje?
+Kernel	Jádro
+Keyboard	Klávesnice
+Keyboard shortcuts	Klávesové zkratky
+Landscape	Na šířku
+Landscape (flipped)	Na šířku (převráceně)
+Language	Jazyk
+Large	Velký
+Large text	Velký text
+Last week	Minulý týden
+Late frames	Opožděné snímky
+Later	Později
+Launch preparation error: {0}	Chyba přípravy spuštění: {0}
+Layout switching	Přepínání rozložení
+Layouts and keyboard shortcuts	Rozložení a klávesové zkratky
+Leave the new password empty to remove it.	Chcete-li heslo odebrat, ponechte nové heslo prázdné.
+Left	Vlevo
+Left {}%	Levý {}%
+License	Licence
+Light	Světlý
+Light style	Světlý styl
+Light waves	Světelné vlny
+Limit the rate of new connections.	Omezit rychlost nových připojení.
+lines	řádků
+Lines: {}	Řádky: {}
+Link	Odkaz
+Link speed	Rychlost spojení
+Listening ports	Naslouchající porty
+Live	Živé
+Live microphone level	Aktuální úroveň mikrofonu
+Live pictures	Živé obrázky
+Live wallpapers are drawn by the graphics card and do not load the processor.	Živé tapety vykresluje grafická karta a nezatěžují procesor.
+Loading pictures…	Načítání obrázků…
+Local disk	Místní disk
+Local disk (C:)	Místní disk (C:)
+Local network discovery	Zjišťování v místní síti
+Location	Umístění
+Lock	Zamknout
+Lock screen	Zamykací obrazovka
+Lock the screen	Zamknout obrazovku
+Lock the screen after	Zamknout obrazovku po
+Log	Protokol
+Log blocked packets	Zaznamenávat blokované pakety
+Log out	Odhlásit se
+Logging of blocked packets is off (Overview → Protection).	Zaznamenávání blokovaných paketů je vypnuto (Přehled → Ochrana).
+Logical processors	Logické procesory
+Low	Nízká
+Low priority	Nízká priorita
+m	m
+Magnification	Zvětšení
+Magnifier	Lupa
+Magnifier: zoom in	Lupa: přiblížit
+Magnifier: zoom out	Lupa: oddálit
+Mail	Pošta
+Make a copy	Vytvořit kopii
+Make default	Nastavit jako výchozí
+Make FavorOS easier to see, hear and use	Usnadněte vidění, slyšení a používání FavorOS
+Make primary	Nastavit jako hlavní
+Manual address	Ruční adresa
+Manual partitioning	Ruční rozdělení disků
+Maximise	Maximalizovat
+Maximize window	Maximalizovat okno
+Maximum isolation: stealth mode and every blocked packet is logged.	Maximální izolace: skrytý režim a zaznamenávání každého blokovaného paketu.
+Maximum speed	Maximální rychlost
+MB	MB
+Mbit/s	Mbit/s
+mDNS, printers and file sharing in the home network.	mDNS, tiskárny a sdílení souborů v domácí síti.
+Media	Média
+Media Player	Přehrávač médií
+Medium	Střední
+Members	Členové
+Memory	Paměť
+Memory clock	Takt paměti
+Memory composition	Složení paměti
+Memory pressure	Zatížení paměti
+Menu key	Klávesa Menu
+Message bus between programs	Sběrnice zpráv mezi programy
+MHz	MHz
+Middle click emulation	Emulace prostředního tlačítka
+Minimize animation	Animace minimalizace
+Mirror	Zrcadlo
+Missing tag_name field in the GitHub Releases response	V odpovědi GitHub Releases chybí pole tag_name
+Mode	Režim
+Model	Model
+Modified	Změněno
+Modified:	Změněno:
+More…	Další…
+Mount	Připojit
+Mounted at	Připojeno v
+Mouse	Myš
+Mouse and touchpad	Myš a touchpad
+Move	Přesunout
+Move to Trash	Přesunout do Koše
+Move to “%1”	Přesunout do „%1“
+Move window to the next workspace	Přesunout okno na další pracovní plochu
+Move window to the previous workspace	Přesunout okno na předchozí pracovní plochu
+Moving…	Přesouvání…
+ms	ms
+Multitasking	Multitasking
+Music	Hudba
+Music and video	Hudba a video
+Muted	Ztlumeno
+My devices	Moje zařízení
+Name	Název
+Name + 001	Název + 001
+Name + 1	Název + 1
+Name + Date	Název + datum
+Name cannot be empty	Název nemůže být prázdný
+Named Pipe creation error: {0}	Chyba vytvoření Named Pipe: {0}
+Named Pipe read error: {0}	Chyba čtení Named Pipe: {0}
+Named Pipe write error: {0}	Chyba zápisu Named Pipe: {0}
+native binfmt_pe.ko in the kernel	nativní binfmt_pe.ko v jádru
+Natural scrolling	Přirozené posouvání
+Nearby devices	Zařízení v okolí
+Needs {} disks	Vyžaduje {} disky
+Network	Síť
+Network connections	Síťová připojení
+Network error while contacting GitHub: {0}	Chyba sítě při spojení se službou GitHub: {0}
+Network name	Název sítě
+Network printer	Síťová tiskárna
+Network profile	Síťový profil
+Network settings applied.	Nastavení sítě bylo použito.
+Never	Nikdy
+new build	nové sestavení
+New devices appear here automatically.	Nová zařízení se zde objeví automaticky.
+New document	Nový dokument
+New document.txt	Nový dokument.txt
+New folder	Nová složka
+New folder with selection	Nová složka s výběrem
+New partition	Nový oddíl
+New password	Nové heslo
+New rule	Nové pravidlo
+New tab	Nová karta
+New VPN connection	Nové připojení VPN
+New window	Nové okno
+Newer	Novější
+Next	Další
+Next keyboard layout	Další rozložení klávesnice
+Next workspace	Další pracovní plocha
+nftables is not available here; rules are saved and applied in FavorOS.	nftables zde není k dispozici; pravidla se uloží a použijí ve FavorOS.
+Night light	Noční světlo
+no	ne
+no (console / X11)	ne (konzole / X11)
+No adapter	Žádný adaptér
+No app to open this file	Žádná aplikace pro otevření tohoto souboru
+No applications available	Žádné dostupné aplikace
+No apps installed yet	Zatím nejsou nainstalovány žádné aplikace
+No apps yet	Zatím žádné aplikace
+No Bluetooth adapter	Žádný adaptér Bluetooth
+No Bluetooth adapter found	Adaptér Bluetooth nebyl nalezen
+no command	žádný příkaz
+No connection to GitHub. Check Wi-Fi or Ethernet.	Žádné připojení ke GitHubu. Zkontrolujte Wi-Fi nebo Ethernet.
+no container \"{0}\"	kontejner „{0}“ neexistuje
+no container \"{0}\": favor-box create {0}	kontejner „{0}“ neexistuje: favor-box create {0}
+No emoji found	Žádná emodži nenalezena
+no ExecStart=	chybí ExecStart=
+No file chosen (.conf)	Nevybrán žádný soubor (.conf)
+No file chosen (.ovpn)	Nevybrán žádný soubor (.ovpn)
+No free space found.	Nebylo nalezeno žádné volné místo.
+No matches	Žádné shody
+No matching files found	Nebyly nalezeny žádné odpovídající soubory
+No microphone	Žádný mikrofon
+No new printers found	Nebyly nalezeny žádné nové tiskárny
+No notifications	Žádná oznámení
+No open windows	Žádná otevřená okna
+No paired devices	Žádná spárovaná zařízení
+No partition selected for \"{}\".	Pro „{}“ není vybrán žádný oddíl.
+no password	bez hesla
+No pictures here	Zde nejsou žádné obrázky
+No printers are set up yet.	Zatím nejsou nastaveny žádné tiskárny.
+No printers yet	Zatím žádné tiskárny
+No programs are listening for connections.	Žádné programy nenaslouchají připojením.
+No response from the GitHub API.	Žádná odpověď z GitHub API.
+No RootFS image (*.sqsh) found in the GitHub release.	Ve vydání na GitHubu nebyl nalezen obraz RootFS (*.sqsh).
+No RT_GROUP_ICON icon group found in the file.	V souboru nebyla nalezena skupina ikon RT_GROUP_ICON.
+No rules yet.	Zatím žádná pravidla.
+No sound output found.	Nebyl nalezen žádný zvukový výstup.
+No startup apps. Apps added to startup in their settings, and programs in the Windows Startup folder, appear here.	Žádné aplikace po spuštění. Objeví se zde aplikace přidané ve svém nastavení a programy ze složky Po spuštění systému Windows.
+No suitable apps	Žádné vhodné aplikace
+No VPN connections	Žádná připojení VPN
+No Wi-Fi adapter	Žádný adaptér Wi-Fi
+No Wi-Fi adapter found	Adaptér Wi-Fi nebyl nalezen
+No Wi-Fi adapter found (/sys/class/net/*/wireless)	Adaptér Wi-Fi nebyl nalezen (/sys/class/net/*/wireless)
+No windows on this desktop	Na této ploše nejsou žádná okna
+no {} image in the catalog	v katalogu není obraz {}
+None	Žádné
+none	žádné
+Normal	Normální
+Not available	Nedostupné
+Not chosen	Nevybráno
+Not connected	Nepřipojeno
+Not defined	Nedefinováno
+Not enough disk space.	Nedostatek místa na disku.
+Not found	Nenalezeno
+not installed	nenainstalováno
+not installed (expected in {})	nenainstalováno (očekáváno v {})
+not loaded (run: modprobe ntsync)	nenačteno (spusťte: modprobe ntsync)
+not loaded (using user-space fallback)	nenačteno (používá se záložní režim v uživatelském prostoru)
+Not measured	Neměřeno
+Not mounted	Nepřipojeno
+not registered	neregistrováno
+Not running	Neběží
+not set	nenastaveno
+Not synchronized	Nesynchronizováno
+Note: \"{0}\" is run as \"{1}\".	Poznámka: „{0}“ se spouští jako „{1}“.
+Nothing	Nic
+Nothing found	Nic nebylo nalezeno
+Nothing here yet	Zatím zde nic není
+Nothing was blocked recently.	V poslední době nebylo nic blokováno.
+Notifications	Oznámení
+Notifications and calendar	Oznámení a kalendář
+NT Registry read error: {0}	Chyba čtení Registru NT: {0}
+NT Registry write error: {0}	Chyba zápisu Registru NT: {0}
+NumLock on at startup	Zapnout NumLock při spuštění
+NVMe drive ({0})	Jednotka NVMe ({0})
+occupies	zabírá
+off	vyp.
+Off	Vypnuto
+Off: the pointer moves exactly with the mouse — better for games and precise work	Vypnuto: ukazatel se pohybuje přesně podle myši — lepší pro hry a přesnou práci
+Office	Kancelář
+OK	OK
+Older	Starší
+on	zap.
+On	Zapnuto
+On a schedule	Podle rozvrhu
+On battery	Na baterii
+On-screen keyboard	Klávesnice na obrazovce
+One disk	Jeden disk
+Only in the notification list	Pouze v seznamu oznámení
+Only programs allowed by rules can connect out. For experts.	Ven se mohou připojit jen programy povolené pravidly. Pro pokročilé.
+Only the current workspace	Pouze aktuální pracovní plocha
+Only urgent notifications show banners; the rest wait in the list	Bannery jen pro naléhavá oznámení; ostatní čekají v seznamu
+Open	Otevřít
+Open a PDF document to read it	Otevřete dokument PDF pro čtení
+Open a video or music file to start playing	Otevřete video nebo hudbu pro zahájení přehrávání
+Open Desktop in Files	Otevřít Plochu v Souborech
+Open document	Otevřít dokument
+Open document…	Otevřít dokument…
+Open file	Otevřít soubor
+Open file location	Otevřít umístění souboru
+Open files	Otevřené soubory
+Open file…	Otevřít soubor…
+Open Firewall	Otevřít Firewall
+Open in new tab	Otevřít na nové kartě
+Open in new window	Otevřít v novém okně
+Open in Terminal	Otevřít v Terminálu
+Open in {}	Otevřít v {}
+Open media	Otevřít média
+Open ports	Otevřené porty
+Open Settings	Otevřít Nastavení
+Open Terminal here	Otevřít Terminál zde
+Open the App Store	Otevřít Obchod s aplikacemi
+Open Trash	Otevřít Koš
+Open with	Otevírat pomocí
+Open With	Otevřít pomocí
+Open with…	Otevřít pomocí…
+Open · signal {}%	Otevřená · signál {} %
+OpenVPN configuration	Konfigurace OpenVPN
+OpenVPN file	Soubor OpenVPN
+Orange	Oranžová
+Orientation	Orientace
+Other application…	Jiná aplikace…
+Other computers can check that this one is online.	Ostatní počítače mohou zjistit, zda je tento počítač v síti.
+Other partitions left unchanged: {0}	Ostatní oddíly zůstaly beze změny: {0}
+Others	Ostatní
+Otherwise Alt+Tab shows windows from all workspaces	Jinak Alt+Tab zobrazuje okna ze všech pracovních ploch
+Outgoing	Odchozí
+Output	Výstup
+Output and input devices, volume and system sounds	Výstupní a vstupní zařízení, hlasitost a systémové zvuky
+Output device	Výstupní zařízení
+Overall utilization	Celkové využití
+Overview	Přehled
+Overview and search	Přehled a vyhledávání
+Owner	Vlastník
+Package not found in the repositories.	Balíček nebyl v repozitářích nalezen.
+Packets allowed	Povolené pakety
+Packets blocked	Blokované pakety
+Pages	Stránky
+Pair	Spárovat
+Parent process	Nadřazený proces
+Particles	Částice
+Partition {} ({}, {}): {}	Oddíl {} ({}, {}): {}
+Password	Heslo
+Password changed.	Heslo bylo změněno.
+Password removed. Anyone can unlock this computer.	Heslo bylo odebráno. Tento počítač může odemknout kdokoliv.
+Paste	Vložit
+Paste a public SSH key (ssh-ed25519 or ssh-rsa)	Vložte veřejný klíč SSH (ssh-ed25519 nebo ssh-rsa)
+Path	Cesta
+Path copied	Cesta zkopírována
+Pattern	Vzor
+Paused	Pozastaveno
+PDF document	Dokument PDF
+PDF documents	Dokumenty PDF
+PDF Viewer	Prohlížeč PDF
+PE parse error: {0}	Chyba zpracování PE: {0}
+per second	za sekundu
+Performance	Výkon
+Permissions	Oprávnění
+Petals	Okvětní lístky
+Photos	Fotografie
+Pictures	Obrázky
+PID	PID
+PIN or passkey	PIN nebo klíč
+Pin to dock	Připnout do doku
+Pinned and running apps. Click a running app to show or hide it.	Připnuté a spuštěné aplikace. Kliknutím na spuštěnou aplikaci ji zobrazíte nebo skryjete.
+Platform	Platforma
+Play a short chime on the active output	Přehrát krátký tón na aktivním výstupu
+Play sounds for notifications and system events	Přehrávat zvuky pro oznámení a systémové události
+Plugged in	Připojeno k napájení
+Plugged in, not charging	Připojeno, nenabíjí se
+Pointer	Ukazatel
+Pointer acceleration	Zrychlení ukazatele
+Pointer size	Velikost ukazatele
+Pointer speed	Rychlost ukazatele
+Pointer speed, scrolling and touchpad gestures	Rychlost ukazatele, posouvání a gesta touchpadu
+Port 22. Sign in with the system password or a key.	Port 22. Přihlášení systémovým heslem nebo klíčem.
+Port 3389, for the Windows Remote Desktop client	Port 3389, pro klienta Vzdálené plochy Windows
+Port 5900	Port 5900
+Port must be a number 1–65535, a range like 6000-6010 or a list.	Port musí být číslo 1–65535, rozsah např. 6000-6010 nebo seznam.
+Port or range	Port nebo rozsah
+Port {0} is reserved for the local RDP bridge — choose another port (for example, 5900).	Port {0} je vyhrazen pro místní most RDP — zvolte jiný port (např. 5900).
+port {}	port {}
+Portals for Flatpak apps	Portály pro aplikace Flatpak
+Portrait	Na výšku
+Portrait (flipped)	Na výšku (převráceně)
+Position	Poloha
+Power	Napájení
+Power menu	Nabídka napájení
+Power mode	Režim napájení
+Power saver	Úspora energie
+Power saving	Úspora energie
+Preparing AUR package builds (base-devel, git, yay)…	Příprava sestavení balíčků AUR (base-devel, git, yay)…
+Preparing disk {0}...	Příprava disku {0}...
+Preparing pacman keys…	Příprava klíčů pacman…
+Preparing the disks…	Příprava disků…
+Preparing…	Příprava…
+Presentation	Prezentace
+Press Esc to cancel	Stisknutím Esc zrušíte
+Press keys…	Stiskněte klávesy…
+Press left and right buttons together for a middle click	Současným stiskem levého a pravého tlačítka emulujte prostřední
+Press modifier keys one at a time: Ctrl, then C instead of Ctrl+C	Stiskněte modifikační klávesy postupně: Ctrl, pak C místo Ctrl+C
+Press Super to see all windows, switch desktops and search for apps.	Stisknutím Super zobrazíte všechna okna, přepnete plochy a vyhledáte aplikace.
+Preview	Náhled
+Preview mode: disks will not be changed.	Režim náhledu: disky nebudou změněny.
+Preview open windows when hovering a dock icon	Náhled otevřených oken při najetí na ikonu v doku
+Previous workspace	Předchozí pracovní plocha
+Primary	Hlavní
+Primary button	Hlavní tlačítko
+Primary display	Hlavní displej
+Print	Tisknout
+Print on both sides	Oboustranný tisk
+Print test page	Vytisknout zkušební stránku
+Printer	Tiskárna
+Printer address, e.g. 192.168.1.50	Adresa tiskárny, např. 192.168.1.50
+Printers	Tiskárny
+Printers connected with USB and printers on your network that support IPP Everywhere or AirPrint are found automatically.	Tiskárny připojené přes USB a síťové tiskárny podporující IPP Everywhere nebo AirPrint se najdou automaticky.
+Printing…	Tisk…
+Priority	Priorita
+Prism	Hranol
+Private memory	Soukromá paměť
+Processes	Procesy
+Processor	Procesor
+Profile: {}. Rules: {}.	Profil: {}. Pravidla: {}.
+Program	Program
+program not found in the menu	program nebyl v nabídce nalezen
+Programs	Programy
+Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it.	Programy na tomto počítači čekající na síťová připojení. Port je zvenčí dostupný jen tehdy, když to povoluje pravidlo.
+Properties	Vlastnosti
+protected	chráněno
+Protection	Ochrana
+Protection is off	Ochrana je vypnutá
+Protection is on	Ochrana je zapnutá
+Protects this computer from unwanted network connections	Chrání tento počítač před nežádoucími síťovými připojeními
+Proxy	Proxy
+Public network	Veřejná síť
+PulseAudio compatibility	Kompatibilita s PulseAudio
+Purple	Fialová
+Push the pointer into a screen corner to run an action	Najetím ukazatelem do rohu obrazovky spustíte akci
+Put your device into pairing mode to make it visible here.	Přepněte zařízení do režimu párování, aby se zde zobrazilo.
+Quick Look	Rychlý náhled
+Quick settings	Rychlá nastavení
+RAID 0 · speed	RAID 0 · rychlost
+RAID 1 · mirror	RAID 1 · zrcadlo
+RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {0}).	RAID 10 vyžaduje sudý počet disků, alespoň 4 (4, 6, 8; vybráno: {0}).
+RAID 10 · speed and safety	RAID 10 · rychlost a bezpečí
+RAID 5 needs at least 3 disks (selected: {0}).	RAID 5 vyžaduje alespoň 3 disky (vybráno: {0}).
+RAID 5 · balance	RAID 5 · rovnováha
+RAID array	Pole RAID
+Range	Rozsah
+RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	RDP nastaveno na portu {} (xrdp + most favor-comp se spustí ve FavorOS){1}
+RDP server (remote desktop)	Server RDP (vzdálená plocha)
+RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	Server RDP (xrdp) běží na portu {} (most favor-comp :{}){2}
+RDP server stopped{0}	Server RDP zastaven{0}
+RDP settings (port {}) saved (starting it live on the host needs root){1}	Nastavení RDP (port {}) uloženo (živé spuštění na hostiteli vyžaduje root){1}
+Read	Čtení
+Read aloud	Číst nahlas
+reads up to {0}× faster	čtení až {0}× rychlejší
+reads up to {}× faster	čtení až {}× rychlejší
+Ready	Připraveno
+Ready to install	Připraveno k instalaci
+real write	skutečný zápis
+Receive	Příjem
+Received	Přijato
+Recent	Nedávné
+Recent documents	Nedávné dokumenty
+Recently blocked connections.	Nedávno zablokovaná připojení.
+Recently played	Nedávno přehráno
+Recently used	Nedávno použité
+recommended	doporučeno
+Recommended applications	Doporučené aplikace
+Recovery	Obnovení
+Red	Červená
+Redo	Znovu
+Redone	Zopakováno
+Reduced performance and power usage	Nižší výkon a nižší spotřeba energie
+Refresh	Obnovit
+Refresh rate	Obnovovací frekvence
+Reject	Odmítnout
+Release over the dock to pin, or on the desktop to add a shortcut	Pusťte nad dokem pro připnutí, nebo na ploše pro vytvoření zástupce
+Release {0} has no *.sqsh file for an OTA update.	Vydání {0} neobsahuje soubor *.sqsh pro aktualizaci OTA.
+Remote access	Vzdálený přístup
+Remote desktop (RDP)	Vzdálená plocha (RDP)
+Removable	Vyměnitelný
+Removable disk	Vyměnitelný disk
+Remove	Odebrat
+Remove from folder	Odebrat ze složky
+Remove installed Linux applications?	Odebrat nainstalované aplikace pro Linux?
+Remove the installation media and restart the computer.	Vyjměte instalační médium a restartujte počítač.
+Removing…	Odebírání…
+Rename	Přejmenovat
+Rename bookmark	Přejmenovat záložku
+Rename folder	Přejmenovat složku
+Repeat	Zopakujte
+Repeat delay	Prodleva opakování
+Repeat speed	Rychlost opakování
+Repeat the password	Zopakujte heslo
+Replace	Nahradit
+Replace all	Nahradit vše
+Replace text	Nahradit text
+Replace with	Nahradit čím
+Replaced: {}	Nahrazeno: {}
+Require encryption (MPPE 128-bit)	Vyžadovat šifrování (MPPE 128-bit)
+Reset all	Obnovit vše
+Resolution	Rozlišení
+Resolution, refresh rate, scale, orientation and brightness	Rozlišení, obnovovací frekvence, měřítko, orientace a jas
+Restart	Restartovat
+Restart now	Restartovat nyní
+Restart to finish the update	Restartujte pro dokončení aktualizace
+restarted too often (start-limit-hit)	příliš časté restartování (start-limit-hit)
+Restore	Obnovit
+Restore or minimize window	Obnovit nebo minimalizovat okno
+Results for “{}”	Výsledky pro „{}“
+Return to the previous version	Vrátit se k předchozí verzi
+Revert	Vrátit změny
+Review	Shrnutí
+RFB/DES password	heslo RFB/DES
+Right	Vpravo
+Right Alt	Pravý Alt
+Right Ctrl	Pravý Ctrl
+Right Win	Pravý Win
+Right {}%	Pravý {}%
+Roll back	Vrátit zpět
+Rollback to the previous FavorOS version is scheduled. Restart the system to perform it.	Je naplánován návrat k předchozí verzi FavorOS. Pro provedení restartujte systém.
+Rules	Pravidla
+Rules applied.	Pravidla použita.
+Rules are active in the kernel. Profile: {}	Pravidla jsou aktivní v jádru. Profil: {}
+Rules are checked from top to bottom; anything not allowed is blocked.	Pravidla se kontrolují shora dolů; vše, co není povoleno, je blokováno.
+Rules are saved but not active yet. Press Apply.	Pravidla jsou uložena, ale zatím nejsou aktivní. Stiskněte Použít.
+Rules saved. They will be applied when FavorOS starts (no permission to change them now).	Pravidla byla uložena. Použijí se při spuštění FavorOS (nyní chybí oprávnění ke změně).
+Run	Spustit
+Run new task	Spustit novou úlohu
+Run with FavorOS (Windows)	Spustit přes FavorOS (Windows)
+Running	Spuštěno
+s	s
+Safe to remove hardware	Bezpečně odebrat hardware
+Safely eject	Bezpečně vysunout
+Same as HTTP	Stejné jako HTTP
+Save	Uložit
+Save as	Uložit jako
+Save as…	Uložit jako…
+Save name	Uložit název
+Saved	Uloženo
+Saved networks	Uložené sítě
+Scale	Měřítko
+Scheduled rollback cancelled.	Naplánovaný návrat byl zrušen.
+Scientific	Vědecká
+Screen	Obrazovka
+Screen blank	Zhasnutí obrazovky
+Screen brightness	Jas obrazovky
+Screen reader	Čtečka obrazovky
+Screen recording	Záznam obrazovky
+Screen sharing (VNC)	Sdílení obrazovky (VNC)
+Screenshot	Snímek obrazovky
+Screenshot of an area	Snímek oblasti
+Screenshot of the screen	Snímek obrazovky
+Scrollback history	Historie posuvu
+Scrolling speed	Rychlost posouvání
+Search	Hledat
+Search again	Hledat znovu
+Search by name or PID	Hledat podle názvu nebo PID
+Search emoji	Hledat emodži
+Search in current folder and subfolders…	Hledat v aktuální složce a podsložkách…
+Search languages	Hledat jazyky
+Search languages and layouts	Hledat jazyky a rozložení
+Search programs	Hledat programy
+Search settings	Hledat v nastavení
+Searching for nearby devices…	Vyhledávání zařízení v okolí…
+Secondary click	Sekundární kliknutí
+Secure tunnels to your office or a private network: WireGuard, OpenVPN and PPTP.	Zabezpečené tunely do kanceláře nebo soukromé sítě: WireGuard, OpenVPN a PPTP.
+Secured · signal {}%	Zabezpečená · signál {} %
+Seeing	Zrak
+Select a disk.	Vyberte disk.
+Select a nearby device below to pair it.	Vyberte níže zařízení v okolí pro spárování.
+Select all	Vybrat vše
+Select at least 2 disks for RAID 0.	Vyberte alespoň 2 disky pro RAID 0.
+Select at least 2 disks for RAID 1.	Vyberte alespoň 2 disky pro RAID 1.
+Select folder	Vybrat složku
+Select one disk.	Vyberte jeden disk.
+Select or create a boot partition (EFI, 512 MB).	Vyberte nebo vytvořte spouštěcí oddíl (EFI, 512 MB).
+Select or create a partition for drive C:.	Vyberte nebo vytvořte oddíl pro disk C:.
+Selected items will be permanently deleted and cannot be restored.	Vybrané položky budou trvale smazány a nepůjdou obnovit.
+selected {}	vybráno {}
+Selection	Výběr
+Send	Odesílání
+Sent	Odesláno
+Sent to the printer	Odesláno na tiskárnu
+Server	Server
+Servers	Servery
+Servers from your router or provider	Servery z vašeho routeru nebo od poskytovatele
+Services	Služby
+session user not found, running as root	uživatel relace nebyl nalezen, spouští se jako root
+Set	Nastavit
+set (SHA-256)	nastaveno (SHA-256)
+Set a password	Nastavit heslo
+Set manually	Nastaveno ručně
+Set the time zone automatically	Nastavit časové pásmo automaticky
+Set time automatically	Nastavit čas automaticky
+Setting up account {} (password={}, auto-login={})...	Nastavování účtu {} (heslo={}, automatické přihlášení={})...
+Settings	Nastavení
+Several desktops	Více ploch
+SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.	Kontrolní součet SHA-256 nesouhlasí! Očekáváno {}, získáno {}. Stažení odmítnuto.
+SHA-256 verified ✓	SHA-256 ověřeno ✓
+Shared	Sdílená
+Shared GPU memory	Sdílená paměť GPU
+Show at start	Zobrazit při spuštění
+Show battery percentage	Zobrazit procenta baterie
+Show desktop	Zobrazit plochu
+Show details	Zobrazit podrobnosti
+Show hidden files	Zobrazit skryté soubory
+Show in Files	Zobrazit v Souborech
+Show in Store	Zobrazit v Obchodě
+Show pointer	Zobrazit ukazatel
+Show seconds	Zobrazit sekundy
+Show the date	Zobrazit datum
+Show the top bar and dock on this screen	Zobrazit horní lištu a dok na této obrazovce
+Show Trash on Desktop	Zobrazit Koš na ploše
+Show window previews	Zobrazit náhledy oken
+Showing first 200 KB	Zobrazeno prvních 200 KB
+Shown on the Log page.	Zobrazeno na stránce Protokol.
+Shut down	Vypnout
+Sign in automatically	Přihlásit se automaticky
+Sign-in and lock	Přihlášení a zamčení
+Signal	Signál
+Silently drop unwanted packets instead of refusing them.	Tiše zahazovat nežádoucí pakety místo jejich odmítání.
+Single click	Jednoduché kliknutí
+Single disk	Jeden disk
+Size	Velikost
+Size, GB	Velikost, GB
+Skip	Přeskočit
+Skip the lock screen when the computer starts	Přeskočit zamykací obrazovku při spuštění počítače
+Sleep	Uspat
+Slow motion of the live wallpaper on the desktop	Pomalý pohyb živé tapety na ploše
+Small	Malé
+Smart	Chytré
+Smooth (display rate)	Plynule (frekvence displeje)
+Smooth cursor animation	Plynulá animace kurzoru
+Smooth transitions in windows and menus	Plynulé přechody v oknech a nabídkách
+Snap to the left / right half	Přichytit k levé / pravé polovině
+Snap windows	Přichycení oken
+software fallback (FS without -O casefold)	softwarový záložní režim (FS bez -O casefold)
+Some target names conflict with existing files.	Některé cílové názvy kolidují s existujícími soubory.
+Sort alphabetically	Seřadit abecedně
+Sort by	Seřadit podle
+Sound	Zvuk
+Sound test	Test zvuku
+Source	Zdroj
+Source address	Zdrojová adresa
+Source code	Zdrojový kód
+Source file	Zdrojový soubor
+Source must be any, an IP address or a network like 192.168.1.0/24.	Zdroj musí být any, IP adresa nebo síť typu 192.168.1.0/24.
+Speaks the focused window, notifications and menu items	Předčítá aktivní okno, oznámení a položky nabídek
+Special characters	Speciální znaky
+Speech synthesis is not installed in this system image	Syntéza řeči není v tomto obrazu systému nainstalována
+Speed	Rychlost
+Speed and mirror	Rychlost a zrcadlo
+Speed and protection	Rychlost a ochrana
+Spreadsheet	Tabulka
+SquashFS verified ✓	SquashFS ověřeno ✓
+SSD	SSD
+SSD drive ({0})	Jednotka SSD ({0})
+SSH (terminal)	SSH (terminál)
+SSH configured on port {} (the dropbear daemon will start in FavorOS){1}	SSH nastaveno na portu {} (démon dropbear se spustí ve FavorOS){1}
+SSH remote access	Vzdálený přístup SSH
+SSH server (Dropbear) running on port {}{1}	Server SSH (Dropbear) běží na portu {}{1}
+SSH server (remote terminal)	Server SSH (vzdálený terminál)
+SSH server stopped{0}	Server SSH zastaven{0}
+SSH settings (port {}) saved (starting it live on the host needs root){1}	Nastavení SSH (port {}) uloženo (živé spuštění na hostiteli vyžaduje root){1}
+Standard performance and power usage	Standardní výkon a spotřeba energie
+Start	Začít
+Start at	Začít od
+Start it: favor-svc daemon &	Spusťte jej: favor-svc daemon &
+start process did not finish in time	spouštěcí proces nedokončil práci včas
+start process exited: {}	spouštěcí proces skončil: {}
+Started	Spuštěno
+Started the separate “FavorOS Firewall” app	Spuštěna samostatná aplikace „FavorOS Firewall“
+Starting service {0}…	Spouštění služby {0}…
+Startup apps	Aplikace po spuštění
+Startup impact	Dopad na spuštění
+State	Stav
+Status	Stav
+Stealth mode	Skrytý režim
+Sticky keys	Lepivé klávesy
+Stop recording	Zastavit záznam
+Stopped	Zastaveno
+Stored	Uloženo
+Strict	Přísný
+Stronger text and borders in the shell and FavorOS apps	Výraznější text a ohraničení v prostředí a aplikacích FavorOS
+Style	Styl
+Suspended	Pozastaveno
+Swap	Odkládací prostor
+Swap Alt and Win	Prohodit Alt a Win
+Swap file	Odkládací soubor
+Swipe up for overview and apps, left or right to switch workspaces	Přejetím nahoru zobrazíte přehled a aplikace, doleva či doprava přepnete pracovní plochy
+Switch keyboard layout	Přepnout rozložení klávesnice
+Switch layouts with	Přepínat rozložení pomocí
+Switch window	Přepnout okno
+Switch windows	Přepnout okna
+Switching between apps (Alt+Tab)	Přepínání mezi aplikacemi (Alt+Tab)
+Symbols	Symboly
+SYN flood protection	Ochrana proti SYN floodu
+Synchronize	Synchronizovat
+Synchronize now	Synchronizovat nyní
+Synchronized	Synchronizováno
+system	systémové
+System default	Výchozí v systému
+System details	Podrobnosti o systému
+System folder	Systémová složka
+System library {0} is missing: add it to the C:\\Windows\\System32 base layer or a compat-db.toml rule	Chybí systémová knihovna {0}: přidejte ji do základní vrstvy C:\\Windows\\System32 nebo do pravidla compat-db.toml
+System processes	Systémové procesy
+System sounds	Systémové zvuky
+System sounds volume	Hlasitost systémových zvuků
+Tags	Štítky
+Tap to click	Kliknutí klepnutím
+Tap with one finger to left-click, two fingers to right-click	Klepnutí jedním prstem — levé tlačítko, dvěma — pravé
+Task Manager	Správce úloh
+Task manager	Správce úloh
+TB	TB
+Technology	Technologie
+Temperature	Teplota
+Terminal	Terminál
+Test	Vyzkoušet
+Test PE generated ({2}): {} ({} bytes)	Vygenerován testovací PE ({2}): {} ({} B)
+Text	Text
+Text 20 % larger	Text o 20 % větší
+Text document	Textový dokument
+Text Editor	Textový editor
+Text files	Textové soubory
+Text to add	Text k přidání
+The app exited with code {}.	Aplikace skončila s kódem {}.
+The app needs the .NET / Wine Mono runtime in the FavorOS image	Aplikace vyžaduje běhové prostředí .NET / Wine Mono v obrazu FavorOS
+The boot partition is too small (100 MB or more is needed).	Spouštěcí oddíl je příliš malý (je potřeba alespoň 100 MB).
+The boot partition needs 512 MB of free space.	Spouštěcí oddíl vyžaduje 512 MB volného místa.
+The built-in Win32 engine was not found (expected in {}/bin/wine or in PATH).\nIn Stage 2 the engine (Wine + DXVK + VKD3D) will be packaged into the FavorOS image.	Vestavěný engine Win32 nebyl nalezen (očekáván v {}/bin/wine nebo v PATH).\nVe Fázi 2 bude engine (Wine + DXVK + VKD3D) součástí obrazu FavorOS.
+The catalogue is empty	Katalog je prázdný
+The Compose key types characters like «, », —, €, ©, é: press it, then two keys (for example Compose < < = «).	Klávesa Compose píše znaky jako «, », —, €, ©, é: stiskněte ji a pak dvě klávesy (např. Compose < < = «).
+The current password is wrong.	Současné heslo je nesprávné.
+the daemon exited right after starting	démon skončil ihned po spuštění
+The disk uses the old MBR format. To install FavorOS, wipe the disk (a GPT table will be created).	Disk používá starý formát MBR. Pro instalaci FavorOS disk vymažte (vytvoří se tabulka GPT).
+The disk will be wiped completely ({} partitions will be deleted)	Disk bude kompletně vymazán (počet smazaných oddílů: {})
+The document has unsaved changes. Discard them?	Dokument má neuložené změny. Zahodit je?
+The downloaded file is not a valid SquashFS image.	Stažený soubor není platný obraz SquashFS.
+The favor-fwcore app was not found (/usr/bin/favor-fwcore)	Aplikace favor-fwcore nebyla nalezena (/usr/bin/favor-fwcore)
+The FavorOS service manager is not responding ({}: {1}).	Správce služeb FavorOS neodpovídá ({}: {1}).
+The first layout is used by default. Switch between them with the shortcut below or from the top bar.	První rozložení je výchozí. Přepínejte je zkratkou níže nebo v horní liště.
+The gateway must be in the same network as the address.	Brána musí být ve stejné síti jako adresa.
+The key must be on a single line	Klíč musí být na jednom řádku
+The language changes immediately in the shell and the apps.	Jazyk se změní okamžitě v prostředí i aplikacích.
+The new partition \"{}\" did not appear in the system.	Nový oddíl „{}“ se v systému neobjevil.
+The package conflicts with programs already installed.	Balíček je v konfliktu s již nainstalovanými programy.
+The password must be at least 4 characters long.	Heslo musí mít alespoň 4 znaky.
+The password must have at least 4 characters.	Heslo musí mít alespoň 4 znaky.
+The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password.	Heslo chrání zamykací obrazovku a vzdálené přihlášení (SSH). Ponechte prázdné pro přihlášení bez hesla.
+The password protects the lock screen, the console and remote sign-in (SSH).	Heslo chrání zamykací obrazovku, konzoli a vzdálené přihlášení (SSH).
+The passwords do not match.	Hesla se neshodují.
+The picture of this layout is not available.	Náhled tohoto rozložení není k dispozici.
+The prepared update was cancelled and removed from disk.	Připravená aktualizace byla zrušena a odstraněna z disku.
+The previous settings return in {} s.	Předchozí nastavení se vrátí za {} s.
+The previous version will start after restart	Po restartu se spustí předchozí verze
+The printing service is not running in this system image.	Tisková služba v tomto obrazu systému neběží.
+The quick brown fox jumps over the lazy dog	Příliš žluťoučký kůň úpěl ďábelské ódy
+The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	Vybrané disky mají různou velikost ({} a {}): velikost pole RAID se přizpůsobí nejmenšímu disku ({}).
+The speed of RAID 0 and the reliability of RAID 1.	Rychlost RAID 0 a spolehlivost RAID 1.
+The Start menu is empty ({}).	Nabídka Start je prázdná ({}).
+The system keeps running	Systém běží dál
+The tools for this VPN type are not installed in this system image.	Nástroje pro tento typ VPN nejsou v tomto obrazu systému nainstalovány.
+The VNC port must be in the range 1024..65535 (usually 5900).	Port VNC musí být v rozsahu 1024..65535 (obvykle 5900).
+The whole disk is erased and used for FavorOS.	Celý disk bude vymazán a použit pro FavorOS.
+The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	Celý disk bude vymazán. Máte více disků? Zvolte „Pole RAID“ pro jejich spojení.
+The whole disk is used for FavorOS	Celý disk je použit pro FavorOS
+The whole system updates at once and can roll back if something goes wrong.	Celý systém se aktualizuje najednou a při problému se může vrátit k předchozí verzi.
+The {} container already exists	Kontejner {} již existuje
+The {} container is ready. Its programs will appear in the FavorOS menu.	Kontejner {} je připraven. Jeho programy se objeví v nabídce FavorOS.
+Theme	Motiv
+Theme, accent colour and wallpaper	Motiv, barva zvýraznění a tapeta
+There are unsaved changes.	Jsou zde neuložené změny.
+These are installed applications. Please remove them via the Store.	Toto jsou nainstalované aplikace. Odeberte je prosím přes Obchod.
+They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	Fungují v sezení FavorOS (favor-comp). Spusťte FavorOS běžným způsobem a otevřete tuto stránku znovu.
+This cannot be undone.	Tuto akci nelze vrátit zpět.
+This folder is empty	Tato složka je prázdná
+This is how text looks with your settings.	Takto vypadá text s vaším nastavením.
+This is the installation USB drive — you cannot install onto it.	Toto je instalační USB disk — nelze na něj instalovat.
+This item will be permanently deleted and cannot be restored.	Tato položka bude trvale smazána a nepůjde ji obnovit.
+This month	Tento měsíc
+This name cannot be used	Tento název nelze použít
+this package has no windowed program: start it from the Terminal	tento balíček nemá program s oknem: spusťte jej z Terminálu
+This release only has an ISO image. For a seamless OTA update, attach favoros-rootfs.sqsh (script os-builder/publish-release.sh).	Toto vydání obsahuje pouze obraz ISO. Pro plynulou aktualizaci OTA přiložte favoros-rootfs.sqsh (skript os-builder/publish-release.sh).
+This week	Tento týden
+Thousands of Linux apps from Flathub: browsers, office, games, graphics.	Tisíce aplikací pro Linux z Flathubu: prohlížeče, kancelář, hry, grafika.
+Threads	Vlákna
+Three or more disks; survives one failed disk	Tři nebo více disků; přežije selhání jednoho disku
+Throughput	Propustnost
+Tick two or more disks — they become one drive C:. Everything on them will be erased.	Zaškrtněte dva nebo více disků — stanou se jedním diskem C:. Vše na nich bude vymazáno.
+Time	Čas
+Time left	Zbývající čas
+Time zone	Časové pásmo
+to	do
+Today	Dnes
+Too many attempts. Try again in {} s.	Příliš mnoho pokusů. Zkuste to znovu za {} s.
+Top bar	Horní lišta
+Top left	Levý horní roh
+Top right	Pravý horní roh
+Touchpad	Touchpad
+Touchpad gestures	Gesta touchpadu
+Transfer rate	Přenosová rychlost
+Trash	Koš
+Trash is empty	Koš je prázdný
+Try again	Zkusit znovu
+Try FavorOS without installing	Vyzkoušet FavorOS bez instalace
+Try it	Vyzkoušet
+Try it: click or double-click here, scroll over it	Vyzkoušejte: klikněte, poklepejte nebo zde otočte kolečkem
+Turn off only for servers without encryption.	Vypínejte pouze pro servery bez šifrování.
+Turn off screen	Vypnout obrazovku
+Turn off to allow keys only	Vypněte pro povolení pouze klíčů
+Turn on and off at set times	Zapínat a vypínat v určený čas
+Turn the screen off after inactivity	Vypnout obrazovku při nečinnosti
+Two-finger click	Kliknutí dvěma prsty
+Type	Typ
+Type the name of a program, a command or a Windows program (.exe).	Zadejte název programu, příkaz nebo program pro Windows (.exe).
+Type to search apps and files	Pište pro vyhledání aplikací a souborů
+Type with the mouse or a touch screen; also opens from the keyboard icon in the panel	Pište myší nebo na dotykové obrazovce; otevírá se i ikonou klávesnice v liště
+Type:	Typ:
+Typing	Psaní
+Underline	Podtržítko
+Undo	Zpět
+Undone	Vráceno zpět
+Unexpected character '{}' at position {}	Neočekávaný znak '{}' na pozici {}
+Unexpected end of JSON	Neočekávaný konec JSON
+Ungroup folder	Zrušit seskupení složky
+Universal access	Přístupnost
+Unknown date	Neznámé datum
+unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	neznámá distribuce „{0}“ (dostupné: ubuntu, debian, fedora, arch)
+Unknown program	Neznámý program
+unknown source	neznámý zdroj
+unpacking failed	rozbalení selhalo
+Unpin from dock	Odepnout z doku
+Unsupported SSH key type: {}	Nepodporovaný typ klíče SSH: {}
+Untagged	Bez štítků
+Unterminated \\uXXXX escape	Neukončená sekvence \\uXXXX
+Unterminated escape sequence	Neukončená řídicí sekvence
+Unterminated JSON string	Neukončený řetězec JSON
+Until full	Do plného nabití
+Untitled	Bez názvu
+Up time	Doba běhu
+Up to 4 layouts can be active at once.	Současně mohou být aktivní až 4 rozložení.
+up to {0}× faster	až {0}× rychlejší
+up to {}× faster	až {}× rychlejší
+Update	Aktualizovat
+Update all	Aktualizovat vše
+Updates	Aktualizace
+Updates work on the installed system	Aktualizace fungují v nainstalovaném systému
+Updating the package list…	Aktualizace seznamu balíčků…
+Usage: service <service> start|stop|restart|reload|status | service --status-all	Použití: service <služba> start|stop|restart|reload|status | service --status-all
+USB and network printers, print queue	USB a síťové tiskárny, tisková fronta
+USB drive ({0})	USB disk ({0})
+Use a fixed IP address instead of getting one automatically (DHCP)	Použít pevnou IP adresu místo automatické (DHCP)
+Use a proxy server	Použít proxy server
+use as boot partition (no formatting)	použít jako spouštěcí oddíl (bez formátování)
+Use as default	Použít jako výchozí
+Use groups	Používat skupiny
+Useful for Mac keyboards	Užitečné pro klávesnice Mac
+User	Uživatel
+user \"{0}\" not found	uživatel „{0}“ nebyl nalezen
+user \"{0}\" not found in /etc/passwd	uživatel „{0}“ nebyl nalezen v /etc/passwd
+user \"{0}\" not found in container {1}	uživatel „{0}“ nebyl nalezen v kontejneru {1}
+User name	Uživatelské jméno
+Users	Uživatelé
+Utilities	Nástroje
+Utilization	Využití
+Version	Verze
+Version {}	Verze {}
+Version, hardware and what FavorOS is built on	Verze, hardware a na čem je FavorOS postaven
+Video	Video
+Video memory	Videopaměť
+Videos	Videa
+VirtIO virtual disk ({0})	Virtuální disk VirtIO ({0})
+Visibility	Viditelnost
+visible	viditelný
+VNC server (RFB 3.8) active on port {} ({1}{2}){3}	Server VNC (RFB 3.8) aktivní na portu {} ({1}{2}){3}
+VNC server (screen sharing)	Server VNC (sdílení obrazovky)
+VNC server disabled{0}	Server VNC vypnut{0}
+Volume	Hlasitost
+VPN	VPN
+Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD	Chyba inicializace Vulkan (DXVK/VKD3D): zkontrolujte ovladač GPU (/dev/dri) a Vulkan ICD
+W	W
+Wallpaper	Tapeta
+Warmer colours in the evening are easier on the eyes and help you fall asleep	Teplejší barvy večer šetří oči a pomáhají lépe usnout
+Web browser	Webový prohlížeč
+Welcome to FavorOS	Vítejte ve FavorOS
+Welcome, {}!	Vítejte, {}!
+What do you want to do?	Co chcete udělat?
+Where to install	Kam nainstalovat
+Which app opens links, music, videos, photos and documents	Která aplikace otevírá odkazy, hudbu, videa, fotografie a dokumenty
+Wi-Fi	Wi-Fi
+Wi-Fi and VPN	Wi-Fi a VPN
+Wi-Fi connection	Připojení Wi-Fi
+Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right.	Wi-Fi, Bluetooth, zvuk, jas a tmavý styl — vpravo nahoře.
+Will be deleted	Bude smazán
+Window	Okno
+Window to the left half	Okno na levou polovinu
+Window to the right half	Okno na pravou polovinu
+Windows	Windows
+Windows and workspaces overview	Přehled oken a pracovních ploch
+Windows programs	Programy pro Windows
+Windows: {}	Okna: {}
+Wired	Drátové
+Wired connection	Drátové připojení
+WireGuard configuration	Konfigurace WireGuard
+WireGuard file	Soubor WireGuard
+Working folder	Pracovní složka
+Working set	Pracovní sada
+Workspace 1	Pracovní plocha 1
+Workspace 2	Pracovní plocha 2
+Workspace 3	Pracovní plocha 3
+Workspace 4	Pracovní plocha 4
+wpa_supplicant error: {}	chyba wpa_supplicant: {}
+Wrap	Zalamovat
+Write	Zápis
+Wrong password. Try again.	Nesprávné heslo. Zkuste to znovu.
+Yellow	Žlutá
+Yes	Ano
+yes	ano
+Yesterday	Včera
+You can change them in Settings → Keyboard.	Můžete je změnit v Nastavení → Klávesnice.
+You can find it in the app menu.	Najdete ji v nabídce aplikací.
+Your account, password and sign-in	Váš účet, heslo a přihlášení
+Your computer is protected	Váš počítač je chráněn
+Your desktop	Vaše plocha
+Your name	Vaše jméno
+Zombie	Zombie
+{0} (Flathub, bwrap sandbox={1})	{0} (Flathub, sandbox bwrap={1})
+{0} B	{0} B
+{0}: a built-in FavorOS service, always enabled.\n	{0}: vestavěná služba FavorOS, vždy povolena.\n
+{0}: a built-in FavorOS service, managed by the system.	{0}: vestavěná služba FavorOS, spravovaná systémem.
+{0}: a built-in FavorOS service, started by the system.	{0}: vestavěná služba FavorOS, spouštěná systémem.
+{0}: this unit type is not supported in FavorOS, skipping.	{0}: tento typ jednotky není ve FavorOS podporován, přeskakuji.
+{0}: unknown package type (need .deb, .rpm or .pkg.tar.zst)	{0}: neznámý typ balíčku (potřeba .deb, .rpm nebo .pkg.tar.zst)
+{1} Details: {}	{1} Podrobnosti: {}
+{1} error: {}	{1} chyba: {}
+{1} Release page: {}	{1} Stránka vydání: {}
+{1} {} failed: {2} {3}	{1} {} selhalo: {2} {3}
+{:.0} GB, {:.0} GB free	{:.0} GB, {:.0} GB volných
+{:.0} KB	{:.0} KB
+{:.0} MB	{:.0} MB
+{:.1} GB	{:.1} GB
+{:.1} MB	{:.1} MB
+{:.2} TB	{:.2} TB
+{} exited: {1}	{} skončilo: {1}
+{} free	{} volných
+{} h	{} h
+{} h {} min	{} h {} min
+{} in queue	{} ve frontě
+{} items	Položky: {}
+{} left	zbývá {}
+{} min	{} min
+{} pages	Stránky: {}
+{} remaining	zbývá {}
+{} until full	{} do plného nabití
+{}% · charging	{} % · nabíjení
+{}: timed out	{}: vypršel časový limit
+“%1” did not close. End it forcibly? Unsaved data will be lost.	„%1“ se nezavřelo. Ukončit násilně? Neuložená data budou ztracena.
+“{}” is installed	„{}“ je nainstalováno
+↑↓ choose · Enter paste · Esc close	↑↓ vybrat · Enter vložit · Esc zavřít
+↗ Link	↗ Odkaz
+Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.	Zavřené programy se znovu otevírají rychleji, ale využitá paměť neklesá. Při vypnutí se mezipaměť vymaže několik sekund po zavření programu.
+Keep file cache in memory	Ponechat mezipaměť souborů v paměti
+Cannot set the clock	Nepodařilo se nastavit čas
+dark from	tmavý od
+FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses.	FavorOS je svobodný software pod licencí GNU GPL verze 3 nebo novější. Licence všech jeho součástí jsou v /usr/share/licenses.
+Licences	Licence
+Light by day, dark after sunset	Světlý ve dne, tmavý po západu slunce
+light from	světlý od
+No connection to the time servers	Žádné připojení k časovým serverům
+Off: the date and time are set below	Vypnuto: datum a čas se nastavují níže
+Synchronized at	Synchronizováno v
+This date does not exist	Toto datum neexistuje
+Waiting for the network	Čekání na síť

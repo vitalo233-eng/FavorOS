@@ -1,0 +1,1587 @@
+# English source	translation
+       Restart the computer: favor-init will apply it atomically with a .prev backup.	       Компьютерді қайта жүктеңіз — favor-init оны .prev сақтық көшірмесімен атомарлы түрде қолданады.
+  [OK] Case-insensitive NT Registry: {0}	  [OK] Регистрге тәуелсіз NT тізілімі: {0}
+  [OK] FavorOS {1} update prepared ({}).	  [OK] FavorOS {1} жаңартуы дайындалды ({}).
+  [{}] Drive C:\\         : {} (casefold={})	  [{}] C:\\ дискісі       : {} (casefold={})
+  [{}] Flatpak store     : {}	  [{}] Flatpak дүкені    : {}
+  [{}] Kernel /dev/ntsync: {}	  [{}] /dev/ntsync ядросы: {}
+  [{}] KVM virtualization: {}	  [{}] KVM виртуалдауы   : {}
+  [{}] Module /dev/favor_nt: {}	  [{}] /dev/favor_nt модулі: {}
+  [{}] Module binfmt_pe  : {}	  [{}] binfmt_pe модулі  : {}
+  [{}] Wayland session   : {}	  [{}] Wayland сеансы    : {}
+  [{}] Win32 engine      : {}	  [{}] Win32 қозғалтқышы : {}
+  Architecture   : {}	  Архитектура    : {}
+  Command        : {}	  Пәрмен         : {}
+  Current version: {0}	  Ағымдағы нұсқа : {0}
+  Database rules : {}	  Дерекқор ережелері: {}
+  Downloading    : {0}	  Жүктеп алу     : {0}
+  Drive C:\\   : {}	  C:\\ дискісі : {}
+  Drive Z:\\   : {}	  Z:\\ дискісі : {}
+  Environment    :	  Орта           :
+  Graphics       : {}	  Графика        : {}
+  Hint           : run `favor update --apply` or open \"Settings -> OS Update\".	  Кеңес          : `favor update --apply` пәрменін орындаңыз немесе «Баптаулар -> ОЖ жаңартуы» бөлімін ашыңыз.
+  Icon saved: {} ({} bytes)	  Белгіше сақталды: {} ({} байт)
+  Icons in .rsrc : {}	  .rsrc белгішелері: {}
+  Imports ({})    : {}	  Импорттар ({})  : {}
+  Installer      : {}	  Орнатушы       : {}
+  Latest release : {0} ({1})	  Соңғы шығарылым: {0} ({1})
+  Linux path     : {}	  Linux жолы     : {}
+  Manifest DPI   : {}	  DPI манифесі   : {}
+  Manifest UAC   : {}	  UAC манифесі   : {}
+  OS root     : {}	  ОЖ түбірі   : {}
+  OTA image      : not attached (expected favoros-rootfs.sqsh in the release).	  OTA бейнесі    : тіркелмеген (шығарылымда favoros-rootfs.sqsh күтіледі).
+  OTA image      : {0}	  OTA бейнесі    : {0}
+  Page           : https://github.com/{0}/releases	  Бет            : https://github.com/{0}/releases
+  Repository     : https://github.com/{0}	  Репозиторий    : https://github.com/{0}
+  Runtimes       : {}	  Орындау орталары: {}
+  Sections ({})   : {}	  Бөлімдер ({})   : {}
+  Shader cache: {}	  Шейдерлер кэші: {}
+  Status         : FavorOS {0} is up to date.	  Күйі           : FavorOS {0} өзекті нұсқасы орнатылған.
+  Status         : the repository has no published releases yet.	  Күйі           : репозиторийде әлі жарияланған шығарылымдар жоқ.
+  Status         : update available {0} -> {1}!	  Күйі           : жаңарту қолжетімді {0} -> {1}!
+  Subsystem      : {}	  Ішкі жүйе      : {}
+  Target type    : {}	  Мақсат түрі    : {}
+  Type           : {}	  Түрі           : {}
+  Wayland driver : {}	  Wayland драйвері: {}
+  Win32 engine   : {}	  Win32 қозғалтқышы: {}
+  Windows path   : {}	  Windows жолы   : {}
+  Windows version: {}	  Windows нұсқасы: {}
+ • firewall: {0}	 • брандмауэр: {0}
+ • port {}/TCP opened in the firewall	 • {}/TCP порты брандмауэрде ашылды
+ • RDP firewall rule disabled	 • брандмауэрдегі RDP ережесі өшірілді
+ • SSH firewall rule disabled	 • брандмауэрдегі SSH ережесі өшірілді
+ • VNC firewall rule disabled	 • брандмауэрдегі VNC ережесі өшірілді
+% Utilization	Жүктелу %
+(built-in FavorOS service)	(ендірілген FavorOS қызметі)
+(outside C:\\)	(C:\\ сыртында)
++ Copy	+ Көшіру
++ Drive C:	+ C: дискісі
++ EFI	+ EFI
+, view only	, тек көру
+.deb package (Debian / Ubuntu)	.deb бумасы (Debian / Ubuntu)
+.rpm package (Fedora / Red Hat)	.rpm бумасы (Fedora / Red Hat)
+/s	/с
+1 hour	1 сағат
+1 min	1 мин
+10 min	10 мин
+15 min	15 мин
+2 hours	2 сағат
+2 min	2 мин
+20 min	20 мин
+24-hour clock	24 сағаттық пішім
+3 and 4	3 және 4
+30 days	30 күн
+30 min	30 мин
+45 min	45 мин
+5 min	5 мин
+60 seconds	60 секунд
+7 days	7 күн
+<not installed>	<орнатылмаған>
+=== PE analysis: {} ===	=== PE талдауы: {} ===
+[Preview] Checking {} selected disks and clearing old metadata...	[Алдын ала қарау] Таңдалған {} дискіні тексеру және ескі метадеректерді тазалау...
+[Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Алдын ала қарау] FavorOS 0.5 және C:\\Users\\{} профилін орнату (құпиясөз: {}, автокіру: {})
+[Preview] mdadm {}	[Алдын ала қарау] mdadm {}
+[Preview] Mirroring the UEFI bootloader to {} ESP partition(s)...	[Алдын ала қарау] UEFI жүктегішін {} ESP бөліміне айналы көшіру...
+[Preview] mkfs.ext4 -L FavorOS_C -O casefold {}	[Алдын ала қарау] mkfs.ext4 -L FavorOS_C -O casefold {}
+[Preview] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}	[Алдын ала қарау] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}
+\n=== FavorOS auto profile (no manual setup) ===	\n=== FavorOS автопрофилі (қолмен баптаусыз) ===
+\nPress Enter to close the window…	\nТерезені жабу үшін Enter пернесін басыңыз…
+A fast system that runs Windows and Linux programs side by side. A short tour — one minute.	Windows және Linux бағдарламаларын қатар іске қосатын жылдам жүйе. Қысқаша шолу — бір минут.
+A program is still running in this terminal. Closing will terminate it.	Бұл терминалда бағдарлама әлі жұмыс істеп тұр. Жабу оны аяқтайды.
+About	Жүйе туралы
+About you	Сіз туралы
+Above normal	Қалыптыдан жоғары
+Accent colour	Екпін түсі
+Access to display, keyboard and mouse	Экранға, пернетақтаға және тінтуірге қол жеткізу
+Accessibility	Арнайы мүмкіндіктер
+active	белсенді
+active (kernel NT Registry + Named Pipes)	белсенді (ядролық NT тізілімі + Named Pipes)
+Active time	Белсенді уақыт
+active via binfmt_misc	binfmt_misc арқылы белсенді
+Adapter	Адаптер
+Add	Қосу
+Add a layout	Жайма қосу
+Add a printer	Принтер қосу
+Add by address	Мекенжай бойынша қосу
+Add layout…	Жайма қосу…
+Add printer	Принтер қосу
+Add printer…	Принтер қосу…
+Add rule	Ереже қосу
+Add text	Мәтін қосу
+Add to desktop	Жұмыс үстеліне қосу
+Add to favorites	Таңдаулыларға қосу
+Add VPN	VPN қосу
+Added to the menu: {}	Мәзірге қосылды: {}
+Address	Мекенжай
+Address of this computer: {}	Осы компьютердің мекенжайы: {}
+administrator	әкімші
+Administrator	Әкімші
+After name	Атаудан кейін
+Airplane mode	Ұшақ режимі
+Alert sounds	Ескерту дыбыстары
+Algorithm	Алгоритм
+Align to grid	Тор бойынша туралау
+All	Барлығы
+all	барлығы
+All apps	Барлық қолданбалар
+All apps are up to date	Барлық қолданбалар жаңартылған
+All data on the selected disks or partitions marked for erasing will be lost.	Таңдалған дискілердегі немесе өшіруге белгіленген бөлімдердегі барлық деректер жойылады.
+All incoming connections are allowed.	Барлық кіріс қосылымдарға рұқсат етілген.
+All incoming connections are allowed. Turn protection on to block them.	Барлық кіріс қосылымдарға рұқсат етілген. Оларды бұғаттау үшін қорғанысты қосыңыз.
+Allow	Рұқсат ету
+Allow password sign-in	Құпиясөзбен кіруге рұқсат ету
+Allowed	Рұқсат етілген
+Always	Әрқашан
+An item with this name already exists	Осындай атаулы элемент бұрыннан бар
+Animate wallpaper	Тұсқағазды анимациялау
+Animation frame rate	Анимация кадр жиілігі
+Animations	Анимациялар
+Answer ping	Ping сұрауына жауап беру
+any or 192.168.1.0/24	кез келген немесе 192.168.1.0/24
+Any time	Кез келген уақытта
+App notifications	Қолданба хабарландырулары
+App Store	Қолданбалар дүкені
+Appearance	Сыртқы түрі
+Applications	Қолданбалар
+Apply	Қолдану
+Apply to all	Барлығына қолдану
+Applying…	Қолданылуда…
+Apps	Қолданбалар
+Apps appear here after they send their first notification.	Қолданбалар алғашқы хабарландыруын жібергеннен кейін осында пайда болады.
+Apps from Flathub run in a sandbox and are updated separately from FavorOS.	Flathub қолданбалары оқшауланған ортада жұмыс істейді және FavorOS жүйесінен бөлек жаңартылады.
+Arch Linux package	Arch Linux бумасы
+Archive	Мұрағат
+Archives	Мұрағаттар
+Array type	Массив түрі
+Assembling array {} ({}) on {}...	{} массивін ({}) {} дискісінде жинау...
+Audio	Аудио
+Audio and video server	Аудио және бейне сервері
+Audio device manager	Аудио құрылғылар диспетчері
+Aurora	Шұғыла
+Auto	Авто
+Auto-hide	Автожасыру
+Automatic DNS	Автоматты DNS
+Automatic firewall sync is off	Брандмауэрмен автосинхрондау өшірулі
+Automatic suspend (on battery)	Автоматты ұйқы режимі (батареядан)
+Automatic suspend (plugged in)	Автоматты ұйқы режимі (желіден)
+Available	Қолжетімді
+available (/dev/dri)	қолжетімді (/dev/dri)
+available (/dev/kvm)	қолжетімді (/dev/kvm)
+Available networks	Қолжетімді желілер
+Average frame time	Орташа кадр уақыты
+B	Б
+Back	Артқа
+Background opacity	Фон мөлдірсіздігі
+Background processes	Фондық процестер
+Backup of the previous version (favor-rootfs.sqsh.prev) not found.	Алдыңғы нұсқаның сақтық көшірмесі (favor-rootfs.sqsh.prev) табылмады.
+Balance	Теңгерім
+Balanced	Теңгерімді
+Banners on screen	Экрандағы баннерлер
+Banners, «Do not disturb» and notifications from apps	Баннерлер, «Мазаламау» және қолданба хабарландырулары
+Base name	Негізгі атау
+Base speed	Базалық жылдамдық
+Basic	Негізгі
+Batch rename	Топтық қайта атау
+Batch rename…	Топтық қайта атау…
+Battery	Батарея
+Battery health	Батарея күйі
+Battery, power mode and automatic suspend	Батарея, қуат режимі және автоматты ұйқы
+Beam	Тік сызық
+Before name	Атаудан бұрын
+Below normal	Қалыптыдан төмен
+Bitrate	Битрейт
+Black and white	Қара-ақ
+Blinking cursor	Жыпылықтайтын курсор
+Block	Бұғаттау
+Block outgoing by default	Шығыс қосылымдарды әдепкі бойынша бұғаттау
+Bloom	Гүлдену
+Blue	Көк
+Bluetooth	Bluetooth
+Bluetooth pairing	Bluetooth жұптау
+Blur behind panels	Панельдер астындағы бұлдырлау
+Boot (EFI)	Жүктеу (EFI)
+Bottom	Төменде
+Bottom left	Төменгі сол жақ
+Bottom right	Төменгі оң жақ
+Bottom-right corner	Төменгі оң бұрыш
+Brightness	Жарықтық
+Brightness is controlled by the monitor.	Жарықтық монитордың өзінде реттеледі.
+Buffers	Буферлер
+By date	Күні бойынша
+By tags	Тегтер бойынша
+By type	Түрі бойынша
+Bypass for	Проксисіз мекенжайлар
+cache	кэш
+Cached	Кэштелген
+Calculating…	Есептелуде…
+Calculator	Калькулятор
+Cancel	Болдырмау
+Cancel jobs	Тапсырмаларды болдырмау
+Cancel the update	Жаңартуды болдырмау
+Cannot add the printer	Принтерді қосу мүмкін болмады
+Cannot divide by zero	Нөлге бөлуге болмайды
+Cannot end a system process or the FavorOS shell itself.	Жүйелік процесті немесе FavorOS қабықшасының өзін аяқтау мүмкін емес.
+Cannot open the picture	Суретті ашу мүмкін болмады
+Cannot play this file	Бұл файлды ойнату мүмкін болмады
+cannot reach images.linuxcontainers.org: check your internet connection	images.linuxcontainers.org торабына қол жеткізу мүмкін емес: интернет байланысын тексеріңіз
+Cannot start the player	Ойнатқышты іске қосу мүмкін болмады
+Capacity	Сыйымдылық
+Caps Lock key	Caps Lock пернесі
+Case sensitive	Регистрді ескеру
+Center	Ортасынан
+Change password	Құпиясөзді өзгерту
+Change picture	Суретті өзгерту
+Change wallpaper	Тұсқағазды өзгерту
+Change…	Өзгерту…
+Characters: {}	Таңбалар: {}
+Charge	Заряд
+Charge cycles	Зарядтау циклдері
+Charging	Зарядталуда
+Check for updates	Жаңартуларды тексеру
+Check now	Қазір тексеру
+Check that the printer is switched on, or enter its address below.	Принтердің қосулы екенін тексеріңіз немесе төменде оның мекенжайын енгізіңіз.
+Check the address: it should look like 192.168.1.50/24.	Мекенжайды тексеріңіз: ол 192.168.1.50/24 түрінде болуы керек.
+Check the clock against internet time servers	Сағатты интернеттегі уақыт серверлерімен салыстыру
+Checking for updates…	Жаңартулар тексерілуде…
+Checking…	Тексерілуде…
+Choose a balance between performance and battery life	Өнімділік пен батареяның жұмыс уақыты арасындағы теңгерімді таңдаңыз
+Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	C: дискісіне арналған бөлімді және жүктеу (EFI) бөлімін таңдаңыз. Бос орынды жаңаларын жасау үшін пайдалануға болады.
+Choose a picture for the lock screen and the sign-in screen	Құлыптау экраны мен кіру экраны үшін сурет таңдаңыз
+Choose the language of the system. You can change it later in Settings.	Жүйе тілін таңдаңыз. Оны кейін Баптаулар бөлімінде өзгерте аласыз.
+Choose…	Таңдау…
+City, country or UTC offset	Қала, ел немесе UTC ығысуы
+Clear	Тазалау
+Clear all	Барлығын тазалау
+Clearing old RAID metadata and preparing disks...	Ескі RAID метадеректерін тазалау және дискілерді дайындау...
+Click a display to configure its settings.	Оның баптауларын реттеу үшін дисплейді басыңыз.
+Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	Тіркесімді басып, жаңа пернелерді теріңіз. Esc болдырмайды, Backspace тіркесімді өшіреді.
+Click the clock at the top of the screen.	Экранның жоғарғы жағындағы сағатты басыңыз.
+Click to insert · Esc close	Кірістіру үшін басыңыз · Esc жабу
+Click to sign in	Кіру үшін басыңыз
+Click to unlock	Құлыпты ашу үшін басыңыз
+Clipboard	Алмасу буфері
+Clipboard and emoji	Алмасу буфері және эмодзи
+Clipboard history	Алмасу буферінің тарихы
+Close	Жабу
+Close all windows	Барлық терезелерді жабу
+Close tab	Қойындыны жабу
+Close terminal?	Терминалды жабу керек пе?
+Close the window	Терезені жабу
+Close window	Терезені жабу
+Colour	Түс
+Colour warmth	Түс жылылығы
+Combines the disks into one fast drive C:.	Дискілерді бір жылдам C: дискісіне біріктіреді.
+Command line	Пәрмен жолы
+Compatibility for X11 programs	X11 бағдарламаларымен үйлесімділік
+Completed	Аяқталды
+Compose key	Compose пернесі
+Compositor and desktop shell	Композитор және жұмыс үстелі қабықшасы
+Compositor frames	Композитор кадрлары
+Compress	Сығу
+Compressed memory (zram)	Сығылған жад (zram)
+Compressing…	Сығылуда…
+Compression ratio	Сығу дәрежесі
+Computer name	Компьютер атауы
+Confirm	Растау
+Confirm that this code matches the one shown on {}:	Бұл кодтың {} құрылғысында көрсетілген кодпен сәйкес келетінін растаңыз:
+Connect	Қосу
+Connect a printer with USB or add one from your network.	Принтерді USB арқылы қосыңыз немесе желіден қосыңыз.
+Connect to this computer over the network	Осы компьютерге желі арқылы қосылу
+Connected	Қосылған
+Connected to Wi-Fi “{0}”	«{0}» Wi-Fi желісіне қосылды
+Connected to Wi-Fi “{0}” ({1}: {2})	«{0}» Wi-Fi желісіне қосылды ({1}: {2})
+Connected with USB	USB арқылы қосылған
+Connected · battery {}%	Қосылған · батарея {}%
+Connected · {}	Қосылған · {}
+Connecting…	Қосылуда…
+Container {0} removed	{0} контейнері жойылды
+Content moves in the direction of your fingers	Мазмұн саусақтарыңыздың бағытымен жылжиды
+Contents	Мазмұны
+Control centre	Басқару орталығы
+Controlled via ACPI platform profile	ACPI платформа профилі арқылы басқарылады
+Controlled via CPU energy performance preference (EPP)	CPU қуат өнімділігі профилі (EPP) арқылы басқарылады
+Controlled via power-profiles-daemon	power-profiles-daemon арқылы басқарылады
+Copies	Көшірмелер
+Copy	Көшіру
+Copy path	Жолды көшіру
+Copy text or a picture — it will show up here so you can paste it again later.	Мәтінді немесе суретті көшіріңіз — кейін қайта қою үшін ол осында көрінеді.
+Copying the FavorOS system image (SquashFS) to the target volume...	FavorOS жүйелік бейнесін (SquashFS) мақсатты томға көшіру...
+Copying the system image…	Жүйелік бейне көшірілуде…
+Copying the system…	Жүйе көшірілуде…
+Copying…	Көшірілуде…
+Cores	Ядролар
+Corrupted base64 data in the SSH key	SSH кілтіндегі base64 деректері бүлінген
+Could not apply the rules: {}	Ережелерді қолдану мүмкін болмады: {}
+Could not authenticate to “{0}” (check the Wi-Fi password)	«{0}» желісінде аутентификациядан өту мүмкін болмады (Wi-Fi құпиясөзін тексеріңіз)
+Could not check for updates	Жаңартуларды тексеру мүмкін болмады
+Could not connect to api.github.com. Check your internet access.	api.github.com торабына қосылу мүмкін болмады. Интернетке қолжетімділікті тексеріңіз.
+Could not create folder {}: {1}	{} қалтасын жасау мүмкін болмады: {1}
+Could not create {}: {1}	{} жасау мүмкін болмады: {1}
+could not download the components: check your internet connection	компоненттерді жүктеп алу мүмкін болмады: интернет байланысын тексеріңіз
+Could not download the files. Check your internet connection and try again.	Файлдарды жүктеп алу мүмкін болмады. Интернет байланысын тексеріп, әрекетті қайталаңыз.
+Could not download the Flathub catalogue. Check the internet connection.	Flathub каталогын жүктеп алу мүмкін болмады. Интернет байланысын тексеріңіз.
+Could not end PID {1}: {}	PID {1} аяқтау мүмкін болмады: {}
+Could not initialize C:\\: {0}	C:\\ дискісін инициализациялау мүмкін болмады: {0}
+Could not install “{}”	«{}» орнату мүмкін болмады
+Could not open {} for SHA-256: {1}	SHA-256 үшін {} ашу мүмкін болмады: {1}
+Could not parse number '{0}'	'{0}' санын талдау мүмкін болмады
+Could not prepare the update file: {0}	Жаңарту файлын дайындау мүмкін болмады: {0}
+Could not save the password: {}	Құпиясөзді сақтау мүмкін болмады: {}
+Could not save {}: {1}	{} сақтау мүмкін болмады: {1}
+could not set up yay	yay баптау мүмкін болмады
+Could not start curl to check GitHub Releases: {0}	GitHub Releases тексеру үшін curl іске қосу мүмкін болмады: {0}
+Could not start dropbear: {0}	dropbear іске қосу мүмкін болмады: {0}
+Could not start nmcli: {0}	nmcli іске қосу мүмкін болмады: {0}
+Could not start the curl download: {0}	curl жүктеуін іске қосу мүмкін болмады: {0}
+Could not start wpa_supplicant: {0}	wpa_supplicant іске қосу мүмкін болмады: {0}
+Could not start xrdp: {0}	xrdp іске қосу мүмкін болмады: {0}
+Could not start {}: {1}	{} іске қосу мүмкін болмады: {1}
+Could not write the rollback flag: {0}	Кері қайтару жалаушасын жазу мүмкін болмады: {0}
+Could not write {0}: {1}	{0} жазу мүмкін болмады: {1}
+Could not write {}: {1}	{} жазу мүмкін болмады: {1}
+CPU	CPU
+CPU time	CPU уақыты
+Create	Жасау
+Create folder	Қалта жасау
+Create: {} — {}	Жасау: {} — {}
+Created	Жасалды
+Creating copy…	Көшірме жасалуда…
+Creating drive C:…	C: дискісі жасалуда…
+Creating GPT partition table on {} ({})...	{} ({}) дискісінде GPT бөлім кестесін жасау...
+Creating partition: {} ({})	Бөлім жасалуда: {} ({})
+Current password	Ағымдағы құпиясөз
+Cursor shape	Курсор пішіні
+Cut	Қиып алу
+d	к
+Dark	Қараңғы
+Dark style	Қараңғы стиль
+Data is stored on every disk. Losing one is not a problem.	Деректер әр дискіде сақталады. Біреуінің істен шығуы мәселе емес.
+Data will be lost	Деректер жойылады
+Date	Күні
+Date and time	Күн мен уақыт
+Date modified	Өзгертілген күні
+Date, time and language	Күн, уақыт және тіл
+Default	Әдепкі
+Default apps	Әдепкі қолданбалар
+Degraded — a disk failed	Толық емес — диск істен шықты
+Delete	Жою
+Delete everything in the trash forever?	Себеттегінің барлығын біржола жою керек пе?
+Delete forever	Біржола жою
+Delete partition {} ({}, {})	{} бөлімін жою ({}, {})
+Delete permanently	Біржола жою
+Delete permanently?	Біржола жою керек пе?
+Delete the selected items forever?	Таңдалған элементтерді біржола жою керек пе?
+Deleted	Жойылды
+Deleting partitions {} on {1}	{} бөлімдерін {1} дискісінен жою
+Description	Сипаттама
+Design capacity	Жобалық сыйымдылық
+Desktop	Жұмыс үстелі
+Desktop and dock	Жұмыс үстелі және док
+Desktop portal: file dialogs, screenshots, settings for apps	Жұмыс үстелі порталы: файл диалогтары, скриншоттар, қолданба баптаулары
+Desktop settings	Жұмыс үстелі баптаулары
+Desktop, dock, top bar and workspaces	Жұмыс үстелі, док, жоғарғы панель және жұмыс үстелдері
+Details	Мәліметтер
+Developer tools	Әзірлеуші құралдары
+Device	Құрылғы
+Device detection	Құрылғыларды анықтау
+Device {} can now be safely removed.	{} құрылғысын енді қауіпсіз түрде ажыратуға болады.
+Devices did not appear: {}	Құрылғылар пайда болмады: {}
+Dimensions	Өлшемдері
+Disable while typing	Теру кезінде өшіру
+Disabled	Өшірулі
+Discard	Болдырмау
+Disconnect	Ажырату
+Disconnected	Ажыратылған
+Disconnecting…	Ажыратылуда…
+Disk	Диск
+Disk read / written	Диск оқу / жазу
+Disk too small: at least 2 GB is required on each disk.	Диск тым кішкентай: әр дискіде кемінде 2 ГБ қажет.
+Disk {}	Диск {}
+Disks	Дискілер
+Disks and USB drives	Дискілер және USB жинақтағыштар
+Disks work together, no protection from a disk failure	Дискілер бірге жұмыс істейді, диск істен шығуынан қорғаныс жоқ
+Display	Дисплей
+Display arrangement	Дисплейлердің орналасуы
+Display charge percentage next to the battery icon in the top bar	Жоғарғы панельдегі батарея белгішесінің жанында заряд пайызын көрсету
+Display settings are not available	Дисплей баптаулары қолжетімсіз
+DNS	DNS
+DNS servers must be IP addresses, e.g. 1.1.1.1.	DNS серверлері IP мекенжайлары болуы тиіс, мысалы 1.1.1.1.
+Do not disturb	Мазаламау
+Dock	Док
+Document	Құжат
+Documents	Құжаттар
+Done	Дайын
+Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	Дайын! (Алдын ала қарау режимі: хосттың нақты дискілері өзгертілмеді. Live FavorOS ішінде: {})
+Done.	Дайын.
+Double click!	Қос шерту!
+Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	Іске қосу үшін .exe файлын екі рет басыңыз. Ойындар мен бағдарламалар Windows жүйесіндегідей C: дискісінде сақталады.
+Download and install	Жүктеп алу және орнату
+Download error {}: {}	Жүктеп алу қатесі {}: {}
+Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	Жүктеп алынған {} файлы жарамды SquashFS бейнесі емес (бүлінген немесе HTML жауабы).
+Downloading FavorOS {}…	FavorOS {} жүктеп алынуда…
+Downloading the Flathub catalogue…	Flathub каталогы жүктеп алынуда…
+Downloading {} components…	{} компоненттері жүктеп алынуда…
+Downloads	Жүктемелер
+Drag a window to a screen edge to fill half of it, to the top — to maximise.	Терезені экранның шетіне сүйресеңіз жартысын алады, жоғарыға сүйресеңіз толық ашылады.
+Drive C:	C: дискісі
+Drive C: needs at least 4 GB.	C: дискісіне кемінде 4 ГБ қажет.
+drive C: {}	C: дискісі {}
+Driver	Драйвер
+Drives	Дискілер
+Drop here to bookmark	Бетбелгіге қосу үшін осында тастаңыз
+Drop on another app to make a folder	Қалта жасау үшін басқа қолданбаның үстіне тастаңыз
+dropbear exited with an error (code {}). Check /run/favor-ssh.log	dropbear қатемен аяқталды (код {}). /run/favor-ssh.log файлын тексеріңіз
+Dunes	Құм төбелер
+Duplicate	Көшірмесін жасау
+Duration	Ұзақтығы
+DVD/ISO drive	DVD/ISO жетегі
+e.g. Office	мысалы, Кеңсе
+Each desktop keeps its own windows. Super+1…4 switches between them.	Әр жұмыс үстелінде өз терезелері сақталады. Super+1…4 олардың арасында ауысады.
+Earlier this year	Осы жылдың басында
+Eco (30 fps)	Үнемді (30 к/с)
+Edit	Өңдеу
+Effects	Әсерлер
+Emoji	Эмодзи
+Empty	Бос
+empty command	бос пәрмен
+Empty document	Бос құжат
+Empty trash	Себетті тазалау
+Empty Trash	Себетті тазалау
+en {}	kk {}
+Enable intermediate 125%, 150% and 175% scale steps	125%, 150% және 175% аралық масштаб қадамдарын қосу
+Enabled	Қосулы
+ENABLED (Linux kernel)	ҚОСУЛЫ (Linux ядросы)
+End	Аяқтау
+End process tree	Процестер тармағын аяқтау
+End task	Тапсырманы аяқтау
+End “%1” and all its child processes? Unsaved data will be lost.	«%1» процесін және оның барлық еншілес процестерін аяқтау керек пе? Сақталмаған деректер жойылады.
+Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	Меңзер маңындағы экранды үлкейтеді · Super+Alt+8, масштаб — Super+Alt+= және Super+Alt+−
+Enter a name for the rule.	Ереже атауын енгізіңіз.
+Enter Password	Құпиясөзді енгізіңіз
+Enter the network name (SSID)	Желі атауын (SSID) енгізіңіз
+Enter the PIN or passkey for {}:	{} үшін PIN кодын немесе кілтті енгізіңіз:
+Enter this code on {}:	Бұл кодты {} құрылғысында енгізіңіз:
+Enter your name.	Атыңызды енгізіңіз.
+EnvironmentFile {} not found	EnvironmentFile {} табылмады
+Erase disk	Дискіні тазалау
+Error creating {}: {1}	{} жасау қатесі: {1}
+Error downloading the OTA image.	OTA бейнесін жүктеп алу қатесі.
+Error reading volumes: {0}	Томдарды оқу қатесі: {0}
+Error reading {} for SHA-256: {1}	SHA-256 үшін {} оқу қатесі: {1}
+Error saving the key: {0}	Кілтті сақтау қатесі: {0}
+Error saving the keys: {0}	Кілттерді сақтау қатесі: {0}
+Error saving the pending image: {0}	Күтудегі бейнені сақтау қатесі: {0}
+Error starting curl: {0}	curl іске қосу қатесі: {0}
+Error starting engine {}: {1}	{} қозғалтқышын іске қосу қатесі: {1}
+Error writing {}: {1}	{} жазу қатесі: {1}
+Ethernet	Ethernet
+Every disk holds a full copy; survives a failed disk	Әр дискіде толық көшірме сақталады; бір дискінің істен шығуына төзімді
+Existing file	Бар файл
+exit code {}	шығу коды {}
+Expected ',' or ']' at position {}	{} орнында ',' немесе ']' күтілді
+Expected ',' or '}}' at position {}	{} орнында ',' немесе '}}' күтілді
+Expected ':' after key \"{0}\"	«{0}» кілтінен кейін ':' күтілді
+Expected a JSON literal at position {}	{} орнында JSON литералы күтілді
+Expected a JSON string at position {}	{} орнында JSON жолы күтілді
+Explore	Шолу
+Extra Ctrl	Қосымша Ctrl
+Extract here	Осында шығару
+Extracting…	Шығарылуда…
+Failed to run rfkill	rfkill іске қосу сәтсіз аяқталды
+Failed to start {0}: {1}	{0} іске қосу сәтсіз аяқталды: {1}
+Fast finger movements move the pointer further	Саусақты жылдам қозғалту меңзерді алысырақ жылжытады
+Faster than one disk and survives the failure of any one of them.	Бір дискіден жылдамырақ және олардың кез келген біреуінің істен шығуына төзімді.
+favor-box as-user -- program [arguments]	favor-box as-user -- бағдарлама [аргументтер]
+favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <package>	favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <бума>
+favor-box install <file.deb|.rpm|.pkg.tar.zst>	favor-box install <файл.deb|.rpm|.pkg.tar.zst>
+favor-box launch <box> <package>	favor-box launch <box> <бума>
+favor-box: unknown command \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>	favor-box: белгісіз пәрмен «{0}»\n  list | create <box> | enter <box> | run <box> -- cmd | install <файл> | sync | rm <box>
+favor-svc — FavorOS service manager\n\n  favor-svc daemon\n  favor-svc <systemctl command> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]	favor-svc — FavorOS қызметтер диспетчері\n\n  favor-svc daemon\n  favor-svc <systemctl пәрмені> [қызмет…]\n  service <қызмет> start|stop|restart|status\n  journalctl -u <қызмет> [-f] [-n N]
+Favorites	Таңдаулылар
+FavorOS (mirror {})	FavorOS (айна {})
+FavorOS apps ({}):	FavorOS қолданбалары ({}):
+FavorOS connects to these networks automatically. The last one you chose is preferred.	FavorOS осы желілерге автоматты түрде қосылады. Соңғы таңдалған желіге басымдық беріледі.
+FavorOS diagnostics:	FavorOS диагностикасы:
+FavorOS drives found:	Табылған FavorOS дискілері:
+FavorOS installation	FavorOS орнату
+FavorOS installation complete! Volume: {} ({}) • casefold={}	FavorOS орнату аяқталды! Том: {} ({}) • casefold={}
+FavorOS is built with Smithay and Slint (slint.dev).	FavorOS жүйесі Smithay және Slint (slint.dev) негізінде жасалған.
+FavorOS is installed	FavorOS орнатылды
+FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.	FavorOS USB жинақтағыштан іске қосылған: қолданбалар жадта сақталады және үлкендері сыймайды. Дүкенді толық пайдалану үшін FavorOS орнатыңыз.
+FavorOS is up to date	FavorOS жаңартылған
+FavorOS Media	FavorOS Медиа
+FavorOS sysroot initialized:	FavorOS sysroot инициализацияланды:
+FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.	FavorOS {} жаңартуы ({:.1} МБ, {2}) орнатуға дайын. Оны қолдану үшін компьютерді қайта жүктеңіз.
+FavorOS updates as a whole: the system image is replaced on restart, your files stay.	FavorOS тұтастай жаңартылады: қайта жүктеу кезінде жүйелік бейне ауыстырылады, файлдарыңыз сақталады.
+FavorOS Windows Runner	FavorOS Windows ортасы
+FavorOS {} is available	FavorOS {} қолжетімді
+File	Файл
+File already exists	Файл бұрыннан бар
+File operations	Файл операциялары
+Files	Файлдар
+Files found	Табылған файлдар
+Filesystem	Файлдық жүйе
+Find	Табу
+Find in document	Құжаттан табу
+Find in history…	Тарихтан іздеу…
+Finding out where you are…	Орналасқан жеріңіз анықталуда…
+Fingers for gestures	Қимылдарға арналған саусақтар
+Finishing the setup…	Баптау аяқталуда…
+Firewall	Брандмауэр
+Firewall turned off.	Брандмауэр өшірілді.
+Flatpak is not installed in this system.	Бұл жүйеде Flatpak орнатылмаған.
+Folder	Қалта
+Folder not found	Қалта табылмады
+Folders	Қалталар
+Folders first	Алдымен қалталар
+Folds	Қатпарлар
+Font	Қаріп
+Font size	Қаріп өлшемі
+For apps started after the change	Өзгертуден кейін іске қосылған қолданбалар үшін
+For example, Alex	Мысалы, Арман
+For example, Game server	Мысалы, Ойын сервері
+For left-handed use, choose the right button	Солақайлар үшін оң батырманы таңдаңыз
+Forget	Ұмыту
+Format	Пішімдеу
+format as boot partition	жүктеу бөлімі ретінде пішімдеу
+format as drive C:	C: дискісі ретінде пішімдеу
+Formatting boot partition {0}	{0} жүктеу бөлімін пішімдеу
+Formatting the UEFI system partition (FAT32) on {0}...	{0} дискісінде UEFI жүйелік бөлімін (FAT32) пішімдеу...
+Formatting {0} as ext4 (casefold for C:\\)...	{0} бөлімін ext4 түрінде пішімдеу (C:\\ үшін casefold)...
+Four or more disks; fast and survives a failed disk	Төрт немесе одан да көп диск; жылдам және бір дискінің істен шығуына төзімді
+fps	к/с
+Fractional scaling	Бөлшектік масштабтау
+Free	Бос
+Free space	Бос орын
+Free space: {}	Бос орын: {}
+Frequency driver	Жиілік драйвері
+From	Бастап
+From the location of your network	Желіңіздің орналасуы бойынша
+from {}	{} бастап
+Frosted glass under the top bar, dock and menus	Жоғарғы панель, док және мәзірлер астындағы күңгірт әйнек
+Full charge capacity	Толық заряд сыйымдылығы
+Fully charged	Толық зарядталған
+Games	Ойындар
+Gateway	Шлюз
+gateway	шлюз
+GB	ГБ
+General	Жалпы
+Genie	Джинн
+GHz	ГГц
+GitHub API rate limit reached. Try again in a few minutes.	GitHub API сұраулар шегіне жетті. Бірнеше минуттан кейін қайталап көріңіз.
+GitHub API returned HTTP {0}. Check your internet connection.	GitHub API HTTP {0} қайтарды. Интернет байланысын тексеріңіз.
+GitHub API returned HTTP {0}. Repository: {1}	GitHub API HTTP {0} қайтарды. Репозиторий: {1}
+GitHub connection error: {0}	GitHub қосылу қатесі: {0}
+Go to desktop 1…4	1…4 жұмыс үстеліне өту
+Good afternoon, {}	Қайырлы күн, {}
+Good evening, {}	Қайырлы кеш, {}
+Good morning and the date in the top-left corner	Жоғарғы сол жақ бұрышта «Қайырлы таң» және күн
+Good morning, {}	Қайырлы таң, {}
+Good night, {}	Қайырлы түн, {}
+GPU	GPU
+GPU clock	GPU жиілігі
+Graphics	Графика
+Graphics and photo	Графика және фото
+Gray	Сұр
+Green	Жасыл
+Greeting	Сәлемдесу
+Group	Топ
+h	сағ
+Handles	Дескрипторлар
+Hard disk ({0})	Қатты диск ({0})
+Hardware address	Аппараттық мекенжай
+HDD	HDD
+Headphones, mice, keyboards and other devices	Құлаққаптар, тінтуірлер, пернетақталар және басқа құрылғылар
+Healthy	Жарамды
+hidden (Linux root isolated)	жасырын (Linux түбірі оқшауланған)
+High	Жоғары
+High contrast	Жоғары контраст
+High performance and power usage	Жоғары өнімділік және қуат тұтыну
+High priority	Жоғары басымдық
+Hills	Төбелер
+Hold a key here…	Мұнда пернені басып тұрыңыз…
+Home	Басты қалта
+Home network	Үй желісі
+Horizon	Көкжиек
+Hot corner, window switching and workspaces	Ыстық бұрыш, терезелерді ауыстыру және жұмыс үстелдері
+Hot corners	Ыстық бұрыштар
+How long to hold a key before it repeats	Қайталанғанға дейін пернені қанша уақыт басып тұру керек
+Huge	Өте үлкен
+ICMP has no ports; leave the port empty.	ICMP протоколында порттар жоқ; порт өрісін бос қалдырыңыз.
+Icon size	Белгіше өлшемі
+Icons grow under the pointer	Белгішелер меңзер астында үлкейеді
+Icons on the desktop	Жұмыс үстеліндегі белгішелер
+If any disk fails, the data will be lost. Keep backups.	Кез келген диск істен шықса, деректер жойылады. Сақтық көшірме жасаңыз.
+If something broke after the last update.	Соңғы жаңартудан кейін бірдеңе бұзылған жағдайда.
+If the server asks for it	Сервер талап етсе
+Ignore accidental touches while typing on the keyboard	Пернетақтада теру кезіндегі кездейсоқ жанасуларды елемеу
+Image	Сурет
+Image Viewer	Сурет қарау құралы
+Images	Суреттер
+Import a WireGuard or OpenVPN file, or enter PPTP server details.	WireGuard немесе OpenVPN файлын импорттаңыз не PPTP серверінің деректерін енгізіңіз.
+In use	Қолданылуда
+Include extension	Кеңейтімді қосу
+Incoming	Кіріс
+Incoming connections are closed by default. Change profiles and rules in the Firewall app.	Кіріс қосылымдар әдепкі бойынша жабық. Профильдер мен ережелерді «Брандмауэр» қолданбасында өзгертіңіз.
+Incoming connections are closed; ping and discovery in the local network work.	Кіріс қосылымдар жабық; жергілікті желіде ping және анықтау жұмыс істейді.
+Incomplete expression	Аяқталмаған өрнек
+Incomplete SSH key format (expected: <type> <base64> [comment])	SSH кілтінің пішімі толық емес (күтілетіні: <түрі> <base64> [түсініктеме])
+Initialization error: {0}	Инициализациялау қатесі: {0}
+Initializing unified drive C:\\ (casefold, user {})...	Бірыңғай C:\\ дискісін инициализациялау (casefold, пайдаланушы {})...
+Input	Кіріс
+Input device	Кіріс құрылғысы
+Input level	Кіріс деңгейі
+Input sources	Енгізу көздері
+Input volume	Кіріс дыбысы
+Install	Орнату
+Install a program	Бағдарлама орнату
+Install now	Қазір орнату
+Install on a single disk.	Бір дискіге орнату.
+Installation failed	Орнату сәтсіз аяқталды
+Installation failed (code {0}).	Орнату сәтсіз аяқталды (код {0}).
+Installation failed.	Орнату сәтсіз аяқталды.
+installed	орнатылған
+Installed	Орнатылған
+Installed version: {}	Орнатылған нұсқа: {}
+Installing FavorOS…	FavorOS орнатылуда…
+Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	{2} бөліміне UEFI жүктегішін (BOOTX64.EFI + ядро) орнату (айна {}/{})...
+Installing…	Орнатылуда…
+Interface language	Интерфейс тілі
+Interface language, clock and time zone	Интерфейс тілі, сағат және уақыт белдеуі
+internal error	ішкі қате
+Internet	Интернет
+Invalid \\uXXXX	Жарамсыз \\uXXXX
+Invalid characters in name	Атауда жарамсыз таңбалар бар
+Invalid disk configuration.	Жарамсыз диск конфигурациясы.
+Invalid GitHub API response: {0}	Жарамсыз GitHub API жауабы: {0}
+Invalid hex number \\u{0}	Жарамсыз он алтылық сан \\u{0}
+Invalid JSON number	Жарамсыз JSON саны
+invalid package name	жарамсыз бума атауы
+Invalid UTF-8 string in JSON	JSON ішіндегі жарамсыз UTF-8 жолы
+Invert selection	Таңдауды кері айналдыру
+Invisible on the network: no ping replies, protection against scans and SYN floods.	Желіде көрінбейді: ping жауаптары жоқ, сканерлеуден және SYN шабуылынан қорғаныс.
+IP address: {}	IP мекенжайы: {}
+IPv4 address	IPv4 мекенжайы
+IPv6 address	IPv6 мекенжайы
+Items in Trash can be restored or permanently removed.	Себеттегі элементтерді қалпына келтіруге немесе біржола жоюға болады.
+Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}	{0}.service тапсырмасы сәтсіз аяқталды: {1}\nҚараңыз: systemctl status {0} немесе journalctl -u {0}
+KB	КБ
+Keep	Қалдыру
+Keep both	Екеуін де қалдыру
+Keep partitions	Бөлімдерді сақтау
+Keep these display settings?	Бұл дисплей баптауларын қалдыру керек пе?
+Kernel	Ядро
+Keyboard	Пернетақта
+Keyboard shortcuts	Пернелер тіркесімі
+Landscape	Альбомдық
+Landscape (flipped)	Альбомдық (төңкерілген)
+Language	Тіл
+Large	Үлкен
+Large text	Ірі мәтін
+Last week	Өткен аптада
+Late frames	Кешіккен кадрлар
+Later	Кейінірек
+Launch preparation error: {0}	Іске қосуды дайындау қатесі: {0}
+Layout switching	Жаймаларды ауыстыру
+Layouts and keyboard shortcuts	Жаймалар және пернелер тіркесімі
+Leave the new password empty to remove it.	Құпиясөзді алып тастау үшін жаңа құпиясөз өрісін бос қалдырыңыз.
+Left	Сол жақта
+Left {}%	Сол жақ {}%
+License	Лицензия
+Light	Ашық
+Light style	Ашық стиль
+Light waves	Жарық толқындары
+Limit the rate of new connections.	Жаңа қосылымдар жиілігін шектеу.
+lines	жол
+Lines: {}	Жолдар: {}
+Link	Сілтеме
+Link speed	Байланыс жылдамдығы
+Listening ports	Тыңдау порттары
+Live	Жанды
+Live microphone level	Микрофон деңгейін нақты уақытта көрсету
+Live pictures	Жанды суреттер
+Live wallpapers are drawn by the graphics card and do not load the processor.	Жанды тұсқағаздарды бейнекарта салады және процессорға жүктеме түсірмейді.
+Loading pictures…	Суреттер жүктелуде…
+Local disk	Жергілікті диск
+Local disk (C:)	Жергілікті диск (C:)
+Local network discovery	Жергілікті желіде анықтау
+Location	Орналасуы
+Lock	Құлыптау
+Lock screen	Құлыптау экраны
+Lock the screen	Экранды құлыптау
+Lock the screen after	Экранды құлыптау уақыты
+Log	Журнал
+Log blocked packets	Бұғатталған пакеттерді журналға жазу
+Log out	Шығу
+Logging of blocked packets is off (Overview → Protection).	Бұғатталған пакеттерді журналға жазу өшірулі (Шолу → Қорғаныс).
+Logical processors	Логикалық процессорлар
+Low	Төмен
+Low priority	Төмен басымдық
+m	мин
+Magnification	Үлкейту
+Magnifier	Экран лупасы
+Magnifier: zoom in	Лупа: үлкейту
+Magnifier: zoom out	Лупа: кішірейту
+Mail	Пошта
+Make a copy	Көшірме жасау
+Make default	Әдепкі ету
+Make FavorOS easier to see, hear and use	FavorOS жүйесін көруге, естуге және пайдалануға ыңғайлы етіңіз
+Make primary	Негізгі ету
+Manual address	Мекенжайды қолмен енгізу
+Manual partitioning	Қолмен бөлу
+Maximise	Жаю
+Maximize window	Терезені жаю
+Maximum isolation: stealth mode and every blocked packet is logged.	Максималды оқшаулау: жасырын режим және әрбір бұғатталған пакет журналға жазылады.
+Maximum speed	Максималды жылдамдық
+MB	МБ
+Mbit/s	Мбит/с
+mDNS, printers and file sharing in the home network.	Үй желісіндегі mDNS, принтерлер және файлдарға ортақ қол жеткізу.
+Media	Медиа
+Media Player	Медиа ойнатқыш
+Medium	Орташа
+Members	Құрамы
+Memory	Жад
+Memory clock	Жад жиілігі
+Memory composition	Жад құрамы
+Memory pressure	Жад жүктемесі
+Menu key	Мәзір пернесі
+Message bus between programs	Бағдарламалар арасындағы хабарлама шинасы
+MHz	МГц
+Middle click emulation	Ортаңғы батырманы эмуляциялау
+Minimize animation	Кішірейту анимациясы
+Mirror	Айна
+Missing tag_name field in the GitHub Releases response	GitHub Releases жауабында tag_name өрісі жоқ
+Mode	Режим
+Model	Үлгі
+Modified	Өзгертілген
+Modified:	Өзгертілген:
+More…	Көбірек…
+Mount	Қосу
+Mounted at	Қосылған жері
+Mouse	Тінтуір
+Mouse and touchpad	Тінтуір және тачпад
+Move	Жылжыту
+Move to Trash	Себетке жылжыту
+Move to “%1”	«%1» ішіне жылжыту
+Move window to the next workspace	Терезені келесі жұмыс үстеліне жылжыту
+Move window to the previous workspace	Терезені алдыңғы жұмыс үстеліне жылжыту
+Moving…	Жылжытылуда…
+ms	мс
+Multitasking	Көптапсырмалылық
+Music	Музыка
+Music and video	Музыка және бейне
+Muted	Дыбысы өшірілген
+My devices	Менің құрылғыларым
+Name	Атауы
+Name + 001	Атау + 001
+Name + 1	Атау + 1
+Name + Date	Атау + Күн
+Name cannot be empty	Атауы бос болмауы керек
+Named Pipe creation error: {0}	Named Pipe жасау қатесі: {0}
+Named Pipe read error: {0}	Named Pipe оқу қатесі: {0}
+Named Pipe write error: {0}	Named Pipe жазу қатесі: {0}
+native binfmt_pe.ko in the kernel	ядродағы нативті binfmt_pe.ko
+Natural scrolling	Табиғи айналдыру
+Nearby devices	Маңайдағы құрылғылар
+Needs {} disks	{} диск қажет
+Network	Желі
+Network connections	Желілік қосылымдар
+Network error while contacting GitHub: {0}	GitHub торабына хабарласу кезіндегі желі қатесі: {0}
+Network name	Желі атауы
+Network printer	Желілік принтер
+Network profile	Желі профилі
+Network settings applied.	Желі баптаулары қолданылды.
+Never	Ешқашан
+new build	жаңа құрастыру
+New devices appear here automatically.	Жаңа құрылғылар осында автоматты түрде пайда болады.
+New document	Жаңа құжат
+New document.txt	Жаңа құжат.txt
+New folder	Жаңа қалта
+New folder with selection	Таңдалғандардан жаңа қалта
+New partition	Жаңа бөлім
+New password	Жаңа құпиясөз
+New rule	Жаңа ереже
+New tab	Жаңа қойынды
+New VPN connection	Жаңа VPN қосылымы
+New window	Жаңа терезе
+Newer	Жаңарақ
+Next	Келесі
+Next keyboard layout	Келесі пернетақта жаймасы
+Next workspace	Келесі жұмыс үстелі
+nftables is not available here; rules are saved and applied in FavorOS.	nftables мұнда қолжетімсіз; ережелер FavorOS жүйесінде сақталады және қолданылады.
+Night light	Түнгі жарық
+no	жоқ
+no (console / X11)	жоқ (консоль / X11)
+No adapter	Адаптер жоқ
+No app to open this file	Бұл файлды ашатын қолданба жоқ
+No applications available	Қолжетімді қолданбалар жоқ
+No apps installed yet	Әзірге қолданбалар орнатылмаған
+No apps yet	Әзірге қолданбалар жоқ
+No Bluetooth adapter	Bluetooth адаптері жоқ
+No Bluetooth adapter found	Bluetooth адаптері табылмады
+no command	пәрмен жоқ
+No connection to GitHub. Check Wi-Fi or Ethernet.	GitHub торабына байланыс жоқ. Wi-Fi немесе Ethernet байланысын тексеріңіз.
+no container \"{0}\"	«{0}» контейнері жоқ
+no container \"{0}\": favor-box create {0}	«{0}» контейнері жоқ: favor-box create {0}
+No emoji found	Эмодзи табылмады
+no ExecStart=	ExecStart= жоқ
+No file chosen (.conf)	Файл таңдалмаған (.conf)
+No file chosen (.ovpn)	Файл таңдалмаған (.ovpn)
+No free space found.	Бос орын табылмады.
+No matches	Сәйкестік жоқ
+No matching files found	Сәйкес файлдар табылмады
+No microphone	Микрофон жоқ
+No new printers found	Жаңа принтерлер табылмады
+No notifications	Хабарландырулар жоқ
+No open windows	Ашық терезелер жоқ
+No paired devices	Жұпталған құрылғылар жоқ
+No partition selected for \"{}\".	«{}» үшін бөлім таңдалмаған.
+no password	құпиясөзсіз
+No pictures here	Мұнда суреттер жоқ
+No printers are set up yet.	Принтерлер әлі бапталмаған.
+No printers yet	Әзірге принтерлер жоқ
+No programs are listening for connections.	Ешбір бағдарлама қосылымдарды күтіп тұрған жоқ.
+No response from the GitHub API.	GitHub API тарапынан жауап жоқ.
+No RootFS image (*.sqsh) found in the GitHub release.	GitHub шығарылымында RootFS бейнесі (*.sqsh) табылмады.
+No RT_GROUP_ICON icon group found in the file.	Файлда RT_GROUP_ICON белгішелер тобы табылмады.
+No rules yet.	Әзірге ережелер жоқ.
+No sound output found.	Дыбыс шығару құрылғысы табылмады.
+No startup apps. Apps added to startup in their settings, and programs in the Windows Startup folder, appear here.	Автожүктеуде қолданбалар жоқ. Баптауларында автожүктеуге қосылған қолданбалар мен Windows Автожүктеу қалтасындағы бағдарламалар осында көрінеді.
+No suitable apps	Сәйкес қолданбалар жоқ
+No VPN connections	VPN қосылымдары жоқ
+No Wi-Fi adapter	Wi-Fi адаптері жоқ
+No Wi-Fi adapter found	Wi-Fi адаптері табылмады
+No Wi-Fi adapter found (/sys/class/net/*/wireless)	Wi-Fi адаптері табылмады (/sys/class/net/*/wireless)
+No windows on this desktop	Бұл жұмыс үстелінде терезелер жоқ
+no {} image in the catalog	каталогта {} бейнесі жоқ
+None	Жоқ
+none	жоқ
+Normal	Қалыпты
+Not available	Қолжетімсіз
+Not chosen	Таңдалмаған
+Not connected	Қосылмаған
+Not defined	Анықталмаған
+Not enough disk space.	Дискіде орын жеткіліксіз.
+Not found	Табылмады
+not installed	орнатылмаған
+not installed (expected in {})	орнатылмаған ({} ішінде күтіледі)
+not loaded (run: modprobe ntsync)	жүктелмеген (орындаңыз: modprobe ntsync)
+not loaded (using user-space fallback)	жүктелмеген (пайдаланушы кеңістігіндегі резерв қолданылады)
+Not measured	Өлшенбеген
+Not mounted	Қосылмаған
+not registered	тіркелмеген
+Not running	Іске қосылмаған
+not set	орнатылмаған
+Not synchronized	Синхрондалмаған
+Note: \"{0}\" is run as \"{1}\".	Ескерту: «{0}» «{1}» ретінде орындалады.
+Nothing	Ештеңе
+Nothing found	Ештеңе табылмады
+Nothing here yet	Мұнда әзірге ештеңе жоқ
+Nothing was blocked recently.	Жақында ештеңе бұғатталған жоқ.
+Notifications	Хабарландырулар
+Notifications and calendar	Хабарландырулар және күнтізбе
+NT Registry read error: {0}	NT тізілімін оқу қатесі: {0}
+NT Registry write error: {0}	NT тізіліміне жазу қатесі: {0}
+NumLock on at startup	Іске қосылғанда NumLock қосулы
+NVMe drive ({0})	NVMe жинақтағышы ({0})
+occupies	алатыны
+off	өшірулі
+Off	Өшірулі
+Off: the pointer moves exactly with the mouse — better for games and precise work	Өшірулі: меңзер тінтуірмен дәлме-дәл қозғалады — ойындар мен дәл жұмыс үшін жақсы
+Office	Кеңсе
+OK	ОК
+Older	Ескірек
+on	қосулы
+On	Қосулы
+On a schedule	Кесте бойынша
+On battery	Батареядан
+On-screen keyboard	Экран пернетақтасы
+One disk	Бір диск
+Only in the notification list	Тек хабарландырулар тізімінде
+Only programs allowed by rules can connect out. For experts.	Тек ережелер рұқсат еткен бағдарламалар ғана сыртқа қосыла алады. Тәжірибелі пайдаланушылар үшін.
+Only the current workspace	Тек ағымдағы жұмыс үстелі
+Only urgent notifications show banners; the rest wait in the list	Тек шұғыл хабарландырулар ғана баннер көрсетеді; қалғандары тізімде күтеді
+Open	Ашу
+Open a PDF document to read it	Оқу үшін PDF құжатын ашыңыз
+Open a video or music file to start playing	Ойнатуды бастау үшін бейне немесе музыка файлын ашыңыз
+Open Desktop in Files	Жұмыс үстелін Файлдарда ашу
+Open document	Құжатты ашу
+Open document…	Құжатты ашу…
+Open file	Файлды ашу
+Open file location	Файл орналасуын ашу
+Open files	Ашық файлдар
+Open file…	Файлды ашу…
+Open Firewall	Брандмауэрді ашу
+Open in new tab	Жаңа қойындыда ашу
+Open in new window	Жаңа терезеде ашу
+Open in Terminal	Терминалда ашу
+Open in {}	{} ішінде ашу
+Open media	Медиа ашу
+Open ports	Ашық порттар
+Open Settings	Баптауларды ашу
+Open Terminal here	Терминалды осында ашу
+Open the App Store	Қолданбалар дүкенін ашу
+Open Trash	Себетті ашу
+Open with	Мынамен ашу
+Open With	Мынамен ашу
+Open with…	Мынамен ашу…
+Open · signal {}%	Ашық · сигнал {}%
+OpenVPN configuration	OpenVPN конфигурациясы
+OpenVPN file	OpenVPN файлы
+Orange	Қызғылт сары
+Orientation	Бағдар
+Other application…	Басқа қолданба…
+Other computers can check that this one is online.	Басқа компьютерлер бұл компьютердің желіде екенін тексере алады.
+Other partitions left unchanged: {0}	Басқа бөлімдер өзгеріссіз қалды: {0}
+Others	Басқалар
+Otherwise Alt+Tab shows windows from all workspaces	Әйтпесе Alt+Tab барлық жұмыс үстелдеріндегі терезелерді көрсетеді
+Outgoing	Шығыс
+Output	Шығыс
+Output and input devices, volume and system sounds	Шығыс және кіріс құрылғылары, дыбыс деңгейі және жүйелік дыбыстар
+Output device	Шығыс құрылғысы
+Overall utilization	Жалпы жүктелу
+Overview	Шолу
+Overview and search	Шолу және іздеу
+Owner	Иесі
+Package not found in the repositories.	Бума репозиторийлерде табылмады.
+Packets allowed	Рұқсат етілген пакеттер
+Packets blocked	Бұғатталған пакеттер
+Pages	Беттер
+Pair	Жұптау
+Parent process	Ата-аналық процесс
+Particles	Бөлшектер
+Partition {} ({}, {}): {}	{} бөлімі ({}, {}): {}
+Password	Құпиясөз
+Password changed.	Құпиясөз өзгертілді.
+Password removed. Anyone can unlock this computer.	Құпиясөз жойылды. Бұл компьютердің құлпын кез келген адам аша алады.
+Paste	Қою
+Paste a public SSH key (ssh-ed25519 or ssh-rsa)	Ашық SSH кілтін қойыңыз (ssh-ed25519 немесе ssh-rsa)
+Path	Жол
+Path copied	Жол көшірілді
+Pattern	Үлгі
+Paused	Кідіртілді
+PDF document	PDF құжаты
+PDF documents	PDF құжаттары
+PDF Viewer	PDF қарау құралы
+PE parse error: {0}	PE талдау қатесі: {0}
+per second	секундына
+Performance	Өнімділік
+Permissions	Рұқсаттар
+Petals	Күлтелер
+Photos	Фотосуреттер
+Pictures	Суреттер
+PID	PID
+PIN or passkey	PIN немесе кілт
+Pin to dock	Докқа бекіту
+Pinned and running apps. Click a running app to show or hide it.	Бекітілген және іске қосылған қолданбалар. Көрсету не жасыру үшін іске қосылған қолданбаны басыңыз.
+Platform	Платформа
+Play a short chime on the active output	Белсенді шығыс құрылғысында қысқа дыбыс ойнату
+Play sounds for notifications and system events	Хабарландырулар мен жүйелік оқиғалар үшін дыбыстарды ойнату
+Plugged in	Желіден
+Plugged in, not charging	Желіге қосулы, зарядталмайды
+Pointer	Меңзер
+Pointer acceleration	Меңзер үдеуі
+Pointer size	Меңзер өлшемі
+Pointer speed	Меңзер жылдамдығы
+Pointer speed, scrolling and touchpad gestures	Меңзер жылдамдығы, айналдыру және тачпад қимылдары
+Port 22. Sign in with the system password or a key.	22-порт. Жүйелік құпиясөзбен немесе кілтпен кіріңіз.
+Port 3389, for the Windows Remote Desktop client	3389-порт, Windows қашықтағы жұмыс үстелі клиентіне арналған
+Port 5900	5900-порт
+Port must be a number 1–65535, a range like 6000-6010 or a list.	Порт 1–65535 аралығындағы сан, 6000-6010 сияқты диапазон немесе тізім болуы керек.
+Port or range	Порт немесе диапазон
+Port {0} is reserved for the local RDP bridge — choose another port (for example, 5900).	{0} порты жергілікті RDP көпірі үшін сақталған — басқа порт таңдаңыз (мысалы, 5900).
+port {}	{} порты
+Portals for Flatpak apps	Flatpak қолданбаларына арналған порталдар
+Portrait	Тік
+Portrait (flipped)	Тік (төңкерілген)
+Position	Орны
+Power	Қуат
+Power menu	Қуат мәзірі
+Power mode	Қуат режимі
+Power saver	Қуат үнемдеу
+Power saving	Қуат үнемдеу
+Preparing AUR package builds (base-devel, git, yay)…	AUR бумаларын құрастыруға дайындық (base-devel, git, yay)…
+Preparing disk {0}...	{0} дискісін дайындау...
+Preparing pacman keys…	pacman кілттері дайындалуда…
+Preparing the disks…	Дискілер дайындалуда…
+Preparing…	Дайындалуда…
+Presentation	Көрсетілім
+Press Esc to cancel	Болдырмау үшін Esc басыңыз
+Press keys…	Пернелерді басыңыз…
+Press left and right buttons together for a middle click	Ортаңғы шерту үшін сол және оң батырмаларды бірге басыңыз
+Press modifier keys one at a time: Ctrl, then C instead of Ctrl+C	Түрлендіргіш пернелерді кезекпен басыңыз: Ctrl+C орнына алдымен Ctrl, сосын C
+Press Super to see all windows, switch desktops and search for apps.	Барлық терезелерді көру, жұмыс үстелдерін ауыстыру және қолданбаларды іздеу үшін Super басыңыз.
+Preview	Алдын ала қарау
+Preview mode: disks will not be changed.	Алдын ала қарау режимі: дискілер өзгертілмейді.
+Preview open windows when hovering a dock icon	Док белгішесіне апарғанда ашық терезелерді алдын ала көрсету
+Previous workspace	Алдыңғы жұмыс үстелі
+Primary	Негізгі
+Primary button	Негізгі батырма
+Primary display	Негізгі дисплей
+Print	Басып шығару
+Print on both sides	Екі жағынан басып шығару
+Print test page	Сынақ бетін басып шығару
+Printer	Принтер
+Printer address, e.g. 192.168.1.50	Принтер мекенжайы, мысалы 192.168.1.50
+Printers	Принтерлер
+Printers connected with USB and printers on your network that support IPP Everywhere or AirPrint are found automatically.	USB арқылы қосылған және желідегі IPP Everywhere немесе AirPrint қолдайтын принтерлер автоматты түрде табылады.
+Printing…	Басып шығарылуда…
+Priority	Басымдық
+Prism	Призма
+Private memory	Жеке жад
+Processes	Процестер
+Processor	Процессор
+Profile: {}. Rules: {}.	Профиль: {}. Ережелер: {}.
+Program	Бағдарлама
+program not found in the menu	бағдарлама мәзірде табылмады
+Programs	Бағдарламалар
+Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it.	Осы компьютерде желілік қосылымдарды күтіп тұрған бағдарламалар. Портқа сырттан тек ереже рұқсат етсе ғана қол жеткізуге болады.
+Properties	Қасиеттері
+protected	қорғалған
+Protection	Қорғаныс
+Protection is off	Қорғаныс өшірулі
+Protection is on	Қорғаныс қосулы
+Protects this computer from unwanted network connections	Бұл компьютерді қажетсіз желілік қосылымдардан қорғайды
+Proxy	Прокси
+Public network	Қоғамдық желі
+PulseAudio compatibility	PulseAudio үйлесімділігі
+Purple	Күлгін
+Push the pointer into a screen corner to run an action	Әрекетті орындау үшін меңзерді экран бұрышына апарыңыз
+Put your device into pairing mode to make it visible here.	Құрылғыңыз мұнда көрінуі үшін оны жұптау режиміне қосыңыз.
+Quick Look	Жылдам қарау
+Quick settings	Жылдам баптаулар
+RAID 0 · speed	RAID 0 · жылдамдық
+RAID 1 · mirror	RAID 1 · айна
+RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {0}).	RAID 10 үшін кемінде 4 жұп санды диск қажет (4, 6, 8; таңдалғаны: {0}).
+RAID 10 · speed and safety	RAID 10 · жылдамдық және сенімділік
+RAID 5 needs at least 3 disks (selected: {0}).	RAID 5 үшін кемінде 3 диск қажет (таңдалғаны: {0}).
+RAID 5 · balance	RAID 5 · теңгерім
+RAID array	RAID массиві
+Range	Ауқым
+RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	RDP {} портына бапталды (xrdp + favor-comp көпірі FavorOS ішінде іске қосылады){1}
+RDP server (remote desktop)	RDP сервері (қашықтағы жұмыс үстелі)
+RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	RDP сервері (xrdp) {} портында жұмыс істеп тұр (favor-comp көпірі :{}){2}
+RDP server stopped{0}	RDP сервері тоқтатылды{0}
+RDP settings (port {}) saved (starting it live on the host needs root){1}	RDP баптаулары ({} порты) сақталды (хостта тікелей іске қосу үшін root қажет){1}
+Read	Оқу
+Read aloud	Дауыстап оқу
+reads up to {0}× faster	оқу {0}× есеге дейін жылдамырақ
+reads up to {}× faster	оқу {}× есеге дейін жылдамырақ
+Ready	Дайын
+Ready to install	Орнатуға дайын
+real write	нақты жазу
+Receive	Қабылдау
+Received	Қабылданды
+Recent	Жуырдағы
+Recent documents	Жуырдағы құжаттар
+Recently blocked connections.	Жақында бұғатталған қосылымдар.
+Recently played	Жақында ойнатылған
+Recently used	Жақында пайдаланылған
+recommended	ұсынылады
+Recommended applications	Ұсынылған қолданбалар
+Recovery	Қалпына келтіру
+Red	Қызыл
+Redo	Қайтару
+Redone	Қайтарылды
+Reduced performance and power usage	Өнімділік пен қуат тұтыну төмендетілген
+Refresh	Жаңарту
+Refresh rate	Жаңарту жиілігі
+Reject	Қабылдамау
+Release over the dock to pin, or on the desktop to add a shortcut	Бекіту үшін док үстінде, таңбаша қосу үшін жұмыс үстелінде жіберіңіз
+Release {0} has no *.sqsh file for an OTA update.	{0} шығарылымында OTA жаңартуына арналған *.sqsh файлы жоқ.
+Remote access	Қашықтан қол жеткізу
+Remote desktop (RDP)	Қашықтағы жұмыс үстелі (RDP)
+Removable	Алынбалы
+Removable disk	Алынбалы диск
+Remove	Жою
+Remove from folder	Қалтадан алып тастау
+Remove installed Linux applications?	Орнатылған Linux қолданбаларын жою керек пе?
+Remove the installation media and restart the computer.	Орнату тасымалдағышын алып тастап, компьютерді қайта жүктеңіз.
+Removing…	Жойылуда…
+Rename	Қайта атау
+Rename bookmark	Бетбелгіні қайта атау
+Rename folder	Қалтаны қайта атау
+Repeat	Қайталау
+Repeat delay	Қайталау кідірісі
+Repeat speed	Қайталау жылдамдығы
+Repeat the password	Құпиясөзді қайталаңыз
+Replace	Ауыстыру
+Replace all	Барлығын ауыстыру
+Replace text	Мәтінді ауыстыру
+Replace with	Ауыстыру мәтіні
+Replaced: {}	Ауыстырылды: {}
+Require encryption (MPPE 128-bit)	Шифрлауды талап ету (MPPE 128 бит)
+Reset all	Барлығын қалпына келтіру
+Resolution	Ажыратымдылық
+Resolution, refresh rate, scale, orientation and brightness	Ажыратымдылық, жаңарту жиілігі, масштаб, бағдар және жарықтық
+Restart	Қайта іске қосу
+Restart now	Қазір қайта жүктеу
+Restart to finish the update	Жаңартуды аяқтау үшін қайта жүктеңіз
+restarted too often (start-limit-hit)	тым жиі қайта іске қосылды (start-limit-hit)
+Restore	Қалпына келтіру
+Restore or minimize window	Терезені қалпына келтіру немесе кішірейту
+Results for “{}”	«{}» бойынша нәтижелер
+Return to the previous version	Алдыңғы нұсқаға оралу
+Revert	Қайтару
+Review	Шолу
+RFB/DES password	RFB/DES құпиясөзі
+Right	Оң жақта
+Right Alt	Оң жақ Alt
+Right Ctrl	Оң жақ Ctrl
+Right Win	Оң жақ Win
+Right {}%	Оң жақ {}%
+Roll back	Кері қайтару
+Rollback to the previous FavorOS version is scheduled. Restart the system to perform it.	Алдыңғы FavorOS нұсқасына кері қайтару жоспарланды. Орындау үшін жүйені қайта жүктеңіз.
+Rules	Ережелер
+Rules applied.	Ережелер қолданылды.
+Rules are active in the kernel. Profile: {}	Ережелер ядрода белсенді. Профиль: {}
+Rules are checked from top to bottom; anything not allowed is blocked.	Ережелер жоғарыдан төмен қарай тексеріледі; рұқсат етілмегеннің бәрі бұғатталады.
+Rules are saved but not active yet. Press Apply.	Ережелер сақталды, бірақ әлі белсенді емес. «Қолдану» батырмасын басыңыз.
+Rules saved. They will be applied when FavorOS starts (no permission to change them now).	Ережелер сақталды. Олар FavorOS іске қосылғанда қолданылады (қазір өзгертуге рұқсат жоқ).
+Run	Іске қосу
+Run new task	Жаңа тапсырманы іске қосу
+Run with FavorOS (Windows)	FavorOS (Windows) арқылы іске қосу
+Running	Жұмыс істеп тұр
+s	с
+Safe to remove hardware	Жабдықты қауіпсіз ажырату
+Safely eject	Қауіпсіз шығару
+Same as HTTP	HTTP сияқты
+Save	Сақтау
+Save as	Басқаша сақтау
+Save as…	Басқаша сақтау…
+Save name	Атауды сақтау
+Saved	Сақталды
+Saved networks	Сақталған желілер
+Scale	Масштаб
+Scheduled rollback cancelled.	Жоспарланған кері қайтару болдырылмады.
+Scientific	Ғылыми
+Screen	Экран
+Screen blank	Экранды сөндіру
+Screen brightness	Экран жарықтығы
+Screen reader	Экран дикторы
+Screen recording	Экранды жазу
+Screen sharing (VNC)	Экранмен бөлісу (VNC)
+Screenshot	Скриншот
+Screenshot of an area	Аймақ скриншоты
+Screenshot of the screen	Экран скриншоты
+Scrollback history	Айналдыру тарихы
+Scrolling speed	Айналдыру жылдамдығы
+Search	Іздеу
+Search again	Қайта іздеу
+Search by name or PID	Атауы немесе PID бойынша іздеу
+Search emoji	Эмодзи іздеу
+Search in current folder and subfolders…	Ағымдағы қалта мен ішкі қалталардан іздеу…
+Search languages	Тілдерді іздеу
+Search languages and layouts	Тілдер мен жаймаларды іздеу
+Search programs	Бағдарламаларды іздеу
+Search settings	Баптауларды іздеу
+Searching for nearby devices…	Маңайдағы құрылғылар ізделуде…
+Secondary click	Қосымша шерту
+Secure tunnels to your office or a private network: WireGuard, OpenVPN and PPTP.	Кеңсеге немесе жеке желіге арналған қорғалған туннельдер: WireGuard, OpenVPN және PPTP.
+Secured · signal {}%	Қорғалған · сигнал {}%
+Seeing	Көру
+Select a disk.	Дискіні таңдаңыз.
+Select a nearby device below to pair it.	Жұптау үшін төмендегі маңайдағы құрылғыны таңдаңыз.
+Select all	Барлығын таңдау
+Select at least 2 disks for RAID 0.	RAID 0 үшін кемінде 2 диск таңдаңыз.
+Select at least 2 disks for RAID 1.	RAID 1 үшін кемінде 2 диск таңдаңыз.
+Select folder	Қалтаны таңдау
+Select one disk.	Бір диск таңдаңыз.
+Select or create a boot partition (EFI, 512 MB).	Жүктеу бөлімін (EFI, 512 МБ) таңдаңыз немесе жасаңыз.
+Select or create a partition for drive C:.	C: дискісіне арналған бөлімді таңдаңыз немесе жасаңыз.
+Selected items will be permanently deleted and cannot be restored.	Таңдалған элементтер біржола жойылады және қалпына келтірілмейді.
+selected {}	таңдалғаны: {}
+Selection	Таңдау
+Send	Жіберу
+Sent	Жіберілді
+Sent to the printer	Принтерге жіберілді
+Server	Сервер
+Servers	Серверлер
+Servers from your router or provider	Роутерден немесе провайдерден алынған серверлер
+Services	Қызметтер
+session user not found, running as root	сеанс пайдаланушысы табылмады, root ретінде іске қосылады
+Set	Орнату
+set (SHA-256)	орнатылған (SHA-256)
+Set a password	Құпиясөз орнату
+Set manually	Қолмен орнатылған
+Set the time zone automatically	Уақыт белдеуін автоматты орнату
+Set time automatically	Уақытты автоматты орнату
+Setting up account {} (password={}, auto-login={})...	{} тіркелгісін баптау (құпиясөз={}, автокіру={})...
+Settings	Баптаулар
+Several desktops	Бірнеше жұмыс үстелі
+SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.	SHA-256 бақылау сомасы сәйкес келмеді! Күтілгені {}, алынғаны {}. Жүктеу қабылданбады.
+SHA-256 verified ✓	SHA-256 расталды ✓
+Shared	Ортақ
+Shared GPU memory	Ортақ GPU жады
+Show at start	Бастауда көрсету
+Show battery percentage	Батарея пайызын көрсету
+Show desktop	Жұмыс үстелін көрсету
+Show details	Мәліметтерді көрсету
+Show hidden files	Жасырын файлдарды көрсету
+Show in Files	Файлдарда көрсету
+Show in Store	Дүкенде көрсету
+Show pointer	Меңзерді көрсету
+Show seconds	Секундтарды көрсету
+Show the date	Күнді көрсету
+Show the top bar and dock on this screen	Осы экранда жоғарғы панель мен докты көрсету
+Show Trash on Desktop	Жұмыс үстелінде Себетті көрсету
+Show window previews	Терезе алдын ала қарауын көрсету
+Showing first 200 KB	Алғашқы 200 КБ көрсетілуде
+Shown on the Log page.	«Журнал» бетінде көрсетіледі.
+Shut down	Өшіру
+Sign in automatically	Автоматты түрде кіру
+Sign-in and lock	Кіру және құлыптау
+Signal	Сигнал
+Silently drop unwanted packets instead of refusing them.	Қажетсіз пакеттерден бас тартпай, үнсіз тастау.
+Single click	Бір рет шерту
+Single disk	Бір диск
+Size	Өлшемі
+Size, GB	Өлшемі, ГБ
+Skip	Өткізіп жіберу
+Skip the lock screen when the computer starts	Компьютер қосылғанда құлыптау экранын өткізіп жіберу
+Sleep	Ұйқы
+Slow motion of the live wallpaper on the desktop	Жұмыс үстеліндегі жанды тұсқағаздың баяу қозғалысы
+Small	Кіші
+Smart	Ақылды
+Smooth (display rate)	Бірқалыпты (экран жиілігі)
+Smooth cursor animation	Бірқалыпты курсор анимациясы
+Smooth transitions in windows and menus	Терезелер мен мәзірлердегі бірқалыпты өтулер
+Snap to the left / right half	Сол / оң жартысына бекіту
+Snap windows	Терезелерді бекіту
+software fallback (FS without -O casefold)	бағдарламалық резерв (-O casefold жоқ ФЖ)
+Some target names conflict with existing files.	Кейбір мақсатты атаулар бар файлдармен қайшы келеді.
+Sort alphabetically	Әліпби бойынша сұрыптау
+Sort by	Сұрыптау
+Sound	Дыбыс
+Sound test	Дыбысты тексеру
+Source	Көзі
+Source address	Көз мекенжайы
+Source code	Бастапқы код
+Source file	Бастапқы файл
+Source must be any, an IP address or a network like 192.168.1.0/24.	Көзі any, IP мекенжайы немесе 192.168.1.0/24 сияқты желі болуы керек.
+Speaks the focused window, notifications and menu items	Белсенді терезені, хабарландыруларды және мәзір тармақтарын дауыстап оқиды
+Special characters	Арнайы таңбалар
+Speech synthesis is not installed in this system image	Бұл жүйелік бейнеде сөйлеу синтезі орнатылмаған
+Speed	Жылдамдық
+Speed and mirror	Жылдамдық және айна
+Speed and protection	Жылдамдық және қорғаныс
+Spreadsheet	Кесте
+SquashFS verified ✓	SquashFS расталды ✓
+SSD	SSD
+SSD drive ({0})	SSD жинақтағышы ({0})
+SSH (terminal)	SSH (терминал)
+SSH configured on port {} (the dropbear daemon will start in FavorOS){1}	SSH {} портына бапталды (dropbear демоны FavorOS ішінде іске қосылады){1}
+SSH remote access	SSH қашықтан қол жеткізу
+SSH server (Dropbear) running on port {}{1}	SSH сервері (Dropbear) {} портында жұмыс істеп тұр{1}
+SSH server (remote terminal)	SSH сервері (қашықтағы терминал)
+SSH server stopped{0}	SSH сервері тоқтатылды{0}
+SSH settings (port {}) saved (starting it live on the host needs root){1}	SSH баптаулары ({} порты) сақталды (хостта тікелей іске қосу үшін root қажет){1}
+Standard performance and power usage	Стандартты өнімділік және қуат тұтыну
+Start	Бастау
+Start at	Басталуы
+Start it: favor-svc daemon &	Оны іске қосыңыз: favor-svc daemon &
+start process did not finish in time	іске қосу процесі уақытында аяқталмады
+start process exited: {}	іске қосу процесі аяқталды: {}
+Started	Іске қосылды
+Started the separate “FavorOS Firewall” app	Бөлек «FavorOS Брандмауэр» қолданбасы іске қосылды
+Starting service {0}…	{0} қызметі іске қосылуда…
+Startup apps	Автожүктеу қолданбалары
+Startup impact	Іске қосуға әсері
+State	Күйі
+Status	Мәртебесі
+Stealth mode	Жасырын режим
+Sticky keys	Жабысқақ пернелер
+Stop recording	Жазуды тоқтату
+Stopped	Тоқтатылды
+Stored	Сақталған
+Strict	Қатаң
+Stronger text and borders in the shell and FavorOS apps	Қабықша мен FavorOS қолданбаларындағы айқынырақ мәтін мен жиектер
+Style	Стиль
+Suspended	Тоқтатыла тұрды
+Swap	Алмасу бөлімі
+Swap Alt and Win	Alt және Win пернелерін ауыстыру
+Swap file	Алмасу файлы
+Swipe up for overview and apps, left or right to switch workspaces	Шолу мен қолданбалар үшін жоғары, жұмыс үстелдерін ауыстыру үшін солға не оңға сырғытыңыз
+Switch keyboard layout	Пернетақта жаймасын ауыстыру
+Switch layouts with	Жаймаларды ауыстыру
+Switch window	Терезені ауыстыру
+Switch windows	Терезелерді ауыстыру
+Switching between apps (Alt+Tab)	Қолданбалар арасында ауысу (Alt+Tab)
+Symbols	Таңбалар
+SYN flood protection	SYN шабуылынан қорғаныс
+Synchronize	Синхрондау
+Synchronize now	Қазір синхрондау
+Synchronized	Синхрондалған
+system	жүйелік
+System default	Жүйелік әдепкі
+System details	Жүйе мәліметтері
+System folder	Жүйелік қалта
+System library {0} is missing: add it to the C:\\Windows\\System32 base layer or a compat-db.toml rule	{0} жүйелік кітапханасы жоқ: оны C:\\Windows\\System32 базалық қабатына немесе compat-db.toml ережесіне қосыңыз
+System processes	Жүйелік процестер
+System sounds	Жүйелік дыбыстар
+System sounds volume	Жүйелік дыбыстар деңгейі
+Tags	Тегтер
+Tap to click	Шерту үшін түрту
+Tap with one finger to left-click, two fingers to right-click	Сол шерту үшін бір саусақпен, оң шерту үшін екі саусақпен түртіңіз
+Task Manager	Тапсырмалар диспетчері
+Task manager	Тапсырмалар диспетчері
+TB	ТБ
+Technology	Технология
+Temperature	Температура
+Terminal	Терминал
+Test	Сынау
+Test PE generated ({2}): {} ({} bytes)	Сынақ PE жасалды ({2}): {} ({} байт)
+Text	Мәтін
+Text 20 % larger	Мәтін 20 % үлкенірек
+Text document	Мәтіндік құжат
+Text Editor	Мәтін редакторы
+Text files	Мәтіндік файлдар
+Text to add	Қосылатын мәтін
+The app exited with code {}.	Қолданба {} кодымен аяқталды.
+The app needs the .NET / Wine Mono runtime in the FavorOS image	Қолданбаға FavorOS бейнесінде .NET / Wine Mono орындау ортасы қажет
+The boot partition is too small (100 MB or more is needed).	Жүктеу бөлімі тым кішкентай (100 МБ немесе одан көп қажет).
+The boot partition needs 512 MB of free space.	Жүктеу бөліміне 512 МБ бос орын қажет.
+The built-in Win32 engine was not found (expected in {}/bin/wine or in PATH).\nIn Stage 2 the engine (Wine + DXVK + VKD3D) will be packaged into the FavorOS image.	Ендірілген Win32 қозғалтқышы табылмады ({}/bin/wine ішінде немесе PATH жолында күтіледі).\n2-кезеңде қозғалтқыш (Wine + DXVK + VKD3D) FavorOS бейнесіне бумаланады.
+The catalogue is empty	Каталог бос
+The Compose key types characters like «, », —, €, ©, é: press it, then two keys (for example Compose < < = «).	Compose пернесі «, », —, €, ©, é сияқты таңбаларды тереді: оны, содан кейін екі пернені басыңыз (мысалы, Compose < < = «).
+The current password is wrong.	Ағымдағы құпиясөз қате.
+the daemon exited right after starting	демон іске қосылғаннан кейін бірден аяқталды
+The disk uses the old MBR format. To install FavorOS, wipe the disk (a GPT table will be created).	Диск ескі MBR пішімін пайдаланады. FavorOS орнату үшін дискіні тазалаңыз (GPT кестесі жасалады).
+The disk will be wiped completely ({} partitions will be deleted)	Диск толығымен тазаланады ({} бөлім жойылады)
+The document has unsaved changes. Discard them?	Құжатта сақталмаған өзгерістер бар. Олардан бас тарту керек пе?
+The downloaded file is not a valid SquashFS image.	Жүктеп алынған файл жарамды SquashFS бейнесі емес.
+The favor-fwcore app was not found (/usr/bin/favor-fwcore)	favor-fwcore қолданбасы табылмады (/usr/bin/favor-fwcore)
+The FavorOS service manager is not responding ({}: {1}).	FavorOS қызметтер диспетчері жауап бермейді ({}: {1}).
+The first layout is used by default. Switch between them with the shortcut below or from the top bar.	Бірінші жайма әдепкі бойынша қолданылады. Оларды төмендегі тіркесіммен немесе жоғарғы панельден ауыстырыңыз.
+The gateway must be in the same network as the address.	Шлюз мекенжаймен бір желіде болуы керек.
+The key must be on a single line	Кілт бір жолда орналасуы керек
+The language changes immediately in the shell and the apps.	Тіл қабықшада және қолданбаларда бірден өзгереді.
+The new partition \"{}\" did not appear in the system.	«{}» жаңа бөлімі жүйеде пайда болмады.
+The package conflicts with programs already installed.	Бума бұрыннан орнатылған бағдарламалармен қайшы келеді.
+The password must be at least 4 characters long.	Құпиясөз кемінде 4 таңбадан тұруы керек.
+The password must have at least 4 characters.	Құпиясөзде кемінде 4 таңба болуы керек.
+The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password.	Құпиясөз құлыптау экранын және қашықтан кіруді (SSH) қорғайды. Құпиясөзсіз кіру үшін бос қалдырыңыз.
+The password protects the lock screen, the console and remote sign-in (SSH).	Құпиясөз құлыптау экранын, консольді және қашықтан кіруді (SSH) қорғайды.
+The passwords do not match.	Құпиясөздер сәйкес келмейді.
+The picture of this layout is not available.	Бұл жайманың суреті қолжетімсіз.
+The prepared update was cancelled and removed from disk.	Дайындалған жаңарту болдырылмады және дискіден жойылды.
+The previous settings return in {} s.	Алдыңғы баптаулар {} с ішінде қайтарылады.
+The previous version will start after restart	Қайта жүктегеннен кейін алдыңғы нұсқа іске қосылады
+The printing service is not running in this system image.	Бұл жүйелік бейнеде басып шығару қызметі іске қосылмаған.
+The quick brown fox jumps over the lazy dog	Ақ қасқыр, әдемі түлкі, ғажап қоян мен ұшқыр сұңқар өзен жағасында һәр күні жүгіреді.
+The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	Таңдалған дискілердің өлшемдері әртүрлі ({} және {}): RAID массиві ең кіші диск өлшеміне ({}) теңестіріледі.
+The speed of RAID 0 and the reliability of RAID 1.	RAID 0 жылдамдығы және RAID 1 сенімділігі.
+The Start menu is empty ({}).	«Бастау» мәзірі бос ({}).
+The system keeps running	Жүйе жұмысын жалғастырады
+The tools for this VPN type are not installed in this system image.	Бұл VPN түріне арналған құралдар осы жүйелік бейнеде орнатылмаған.
+The VNC port must be in the range 1024..65535 (usually 5900).	VNC порты 1024..65535 ауқымында болуы керек (әдетте 5900).
+The whole disk is erased and used for FavorOS.	Бүкіл диск тазаланып, FavorOS үшін пайдаланылады.
+The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	Бүкіл диск тазаланады. Бірнеше дискіңіз бар ма? Оларды біріктіру үшін «RAID массиві» тармағын таңдаңыз.
+The whole disk is used for FavorOS	Бүкіл диск FavorOS үшін пайдаланылады
+The whole system updates at once and can roll back if something goes wrong.	Бүкіл жүйе бірден жаңартылады және бірдеңе дұрыс болмаса, кері қайтаруға болады.
+The {} container already exists	{} контейнері бұрыннан бар
+The {} container is ready. Its programs will appear in the FavorOS menu.	{} контейнері дайын. Оның бағдарламалары FavorOS мәзірінде пайда болады.
+Theme	Тақырып
+Theme, accent colour and wallpaper	Тақырып, екпін түсі және тұсқағаз
+There are unsaved changes.	Сақталмаған өзгерістер бар.
+These are installed applications. Please remove them via the Store.	Бұлар орнатылған қолданбалар. Оларды Дүкен арқылы жойыңыз.
+They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	Олар FavorOS сеансында (favor-comp) жұмыс істейді. FavorOS жүйесін қалыпты түрде іске қосып, бұл бетті қайта ашыңыз.
+This cannot be undone.	Бұл әрекетті кері қайтару мүмкін емес.
+This folder is empty	Бұл қалта бос
+This is how text looks with your settings.	Баптауларыңызбен мәтін осылай көрінеді.
+This is the installation USB drive — you cannot install onto it.	Бұл орнату USB жинақтағышы — оған орнатуға болмайды.
+This item will be permanently deleted and cannot be restored.	Бұл элемент біржола жойылады және қалпына келтірілмейді.
+This month	Осы айда
+This name cannot be used	Бұл атауды пайдалануға болмайды
+this package has no windowed program: start it from the Terminal	бұл бумада терезелі бағдарлама жоқ: оны Терминалдан іске қосыңыз
+This release only has an ISO image. For a seamless OTA update, attach favoros-rootfs.sqsh (script os-builder/publish-release.sh).	Бұл шығарылымда тек ISO бейнесі бар. Үздіксіз OTA жаңартуы үшін favoros-rootfs.sqsh файлын тіркеңіз (os-builder/publish-release.sh скрипті).
+This week	Осы аптада
+Thousands of Linux apps from Flathub: browsers, office, games, graphics.	Flathub жүйесіндегі мыңдаған Linux қолданбалары: браузерлер, кеңсе, ойындар, графика.
+Threads	Ағындар
+Three or more disks; survives one failed disk	Үш немесе одан да көп диск; бір дискінің істен шығуына төзімді
+Throughput	Өткізу қабілеті
+Tick two or more disks — they become one drive C:. Everything on them will be erased.	Екі немесе одан да көп дискіні белгілеңіз — олар бір C: дискісіне айналады. Олардағы барлық дерек өшіріледі.
+Time	Уақыт
+Time left	Қалған уақыт
+Time zone	Уақыт белдеуі
+to	дейін
+Today	Бүгін
+Too many attempts. Try again in {} s.	Әрекеттер тым көп. {} с кейін қайталаңыз.
+Top bar	Жоғарғы панель
+Top left	Жоғарғы сол жақ
+Top right	Жоғарғы оң жақ
+Touchpad	Тачпад
+Touchpad gestures	Тачпад қимылдары
+Transfer rate	Алмасу жылдамдығы
+Trash	Себет
+Trash is empty	Себет бос
+Try again	Қайталап көру
+Try FavorOS without installing	FavorOS жүйесін орнатпай байқап көру
+Try it	Байқап көру
+Try it: click or double-click here, scroll over it	Байқап көріңіз: осында бір немесе екі рет шертіңіз, үстінде айналдырыңыз
+Turn off only for servers without encryption.	Тек шифрлауы жоқ серверлер үшін ғана өшіріңіз.
+Turn off screen	Экранды өшіру
+Turn off to allow keys only	Тек кілттерге рұқсат беру үшін өшіріңіз
+Turn on and off at set times	Белгіленген уақытта қосу және өшіру
+Turn the screen off after inactivity	Әрекетсіздіктен кейін экранды өшіру
+Two-finger click	Екі саусақпен шерту
+Type	Түрі
+Type the name of a program, a command or a Windows program (.exe).	Бағдарлама атауын, пәрменді немесе Windows бағдарламасын (.exe) теріңіз.
+Type to search apps and files	Қолданбалар мен файлдарды іздеу үшін теріңіз
+Type with the mouse or a touch screen; also opens from the keyboard icon in the panel	Тінтуірмен немесе сенсорлық экранмен теру; панельдегі пернетақта белгішесінен де ашылады
+Type:	Түрі:
+Typing	Теру
+Underline	Астын сызу
+Undo	Болдырмау
+Undone	Болдырылмады
+Unexpected character '{}' at position {}	Күтілмеген '{}' таңбасы ({} орнында)
+Unexpected end of JSON	JSON күтпеген жерден аяқталды
+Ungroup folder	Қалтаны тарату
+Universal access	Әмбебап қолжетімділік
+Unknown date	Белгісіз күн
+unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	белгісіз дистрибутив «{0}» (қолжетімді: ubuntu, debian, fedora, arch)
+Unknown program	Белгісіз бағдарлама
+unknown source	белгісіз көз
+unpacking failed	ашу сәтсіз аяқталды
+Unpin from dock	Доктан босату
+Unsupported SSH key type: {}	Қолдау көрсетілмейтін SSH кілт түрі: {}
+Untagged	Тегсіз
+Unterminated \\uXXXX escape	Аяқталмаған \\uXXXX тізбегі
+Unterminated escape sequence	Аяқталмаған escape тізбегі
+Unterminated JSON string	Аяқталмаған JSON жолы
+Until full	Толық зарядқа дейін
+Untitled	Атаусыз
+Up time	Жұмыс уақыты
+Up to 4 layouts can be active at once.	Бір уақытта 4 жаймаға дейін белсенді бола алады.
+up to {0}× faster	{0}× есеге дейін жылдамырақ
+up to {}× faster	{}× есеге дейін жылдамырақ
+Update	Жаңарту
+Update all	Барлығын жаңарту
+Updates	Жаңартулар
+Updates work on the installed system	Жаңартулар орнатылған жүйеде жұмыс істейді
+Updating the package list…	Бумалар тізімі жаңартылуда…
+Usage: service <service> start|stop|restart|reload|status | service --status-all	Қолданылуы: service <қызмет> start|stop|restart|reload|status | service --status-all
+USB and network printers, print queue	USB және желілік принтерлер, басып шығару кезегі
+USB drive ({0})	USB жинақтағышы ({0})
+Use a fixed IP address instead of getting one automatically (DHCP)	Автоматты (DHCP) орнына тұрақты IP мекенжайын пайдалану
+Use a proxy server	Прокси-серверді пайдалану
+use as boot partition (no formatting)	жүктеу бөлімі ретінде пайдалану (пішімдеусіз)
+Use as default	Әдепкі ретінде пайдалану
+Use groups	Топтарды пайдалану
+Useful for Mac keyboards	Mac пернетақталары үшін ыңғайлы
+User	Пайдаланушы
+user \"{0}\" not found	«{0}» пайдаланушысы табылмады
+user \"{0}\" not found in /etc/passwd	«{0}» пайдаланушысы /etc/passwd ішінде табылмады
+user \"{0}\" not found in container {1}	«{0}» пайдаланушысы {1} контейнерінде табылмады
+User name	Пайдаланушы аты
+Users	Пайдаланушылар
+Utilities	Утилиталар
+Utilization	Жүктелу
+Version	Нұсқа
+Version {}	Нұсқа {}
+Version, hardware and what FavorOS is built on	Нұсқа, жабдық және FavorOS негізі
+Video	Бейне
+Video memory	Бейнежад
+Videos	Бейнелер
+VirtIO virtual disk ({0})	VirtIO виртуалды дискісі ({0})
+Visibility	Көрінуі
+visible	көрінеді
+VNC server (RFB 3.8) active on port {} ({1}{2}){3}	VNC сервері (RFB 3.8) {} портында белсенді ({1}{2}){3}
+VNC server (screen sharing)	VNC сервері (экранмен бөлісу)
+VNC server disabled{0}	VNC сервері өшірілді{0}
+Volume	Дыбыс деңгейі
+VPN	VPN
+Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD	Vulkan (DXVK/VKD3D) инициализациялау қатесі: GPU драйверін (/dev/dri) және Vulkan ICD тексеріңіз
+W	Вт
+Wallpaper	Тұсқағаз
+Warmer colours in the evening are easier on the eyes and help you fall asleep	Кешкі жылы түстер көзді аз шаршатады және ұйықтауға көмектеседі
+Web browser	Веб-браузер
+Welcome to FavorOS	FavorOS жүйесіне қош келдіңіз
+Welcome, {}!	Қош келдіңіз, {}!
+What do you want to do?	Не істегіңіз келеді?
+Where to install	Қайда орнату керек
+Which app opens links, music, videos, photos and documents	Сілтемелерді, музыканы, бейнелерді, фотоларды және құжаттарды қай қолданба ашады
+Wi-Fi	Wi-Fi
+Wi-Fi and VPN	Wi-Fi және VPN
+Wi-Fi connection	Wi-Fi қосылымы
+Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right.	Wi-Fi, Bluetooth, дыбыс, жарықтық және қараңғы стиль — жоғарғы оң жақта.
+Will be deleted	Жойылады
+Window	Терезе
+Window to the left half	Терезені сол жартыға
+Window to the right half	Терезені оң жартыға
+Windows	Windows
+Windows and workspaces overview	Терезелер мен жұмыс үстелдеріне шолу
+Windows programs	Windows бағдарламалары
+Windows: {}	Терезелер: {}
+Wired	Сымды
+Wired connection	Сымды қосылым
+WireGuard configuration	WireGuard конфигурациясы
+WireGuard file	WireGuard файлы
+Working folder	Жұмыс қалтасы
+Working set	Жұмыс жиынтығы
+Workspace 1	Жұмыс үстелі 1
+Workspace 2	Жұмыс үстелі 2
+Workspace 3	Жұмыс үстелі 3
+Workspace 4	Жұмыс үстелі 4
+wpa_supplicant error: {}	wpa_supplicant қатесі: {}
+Wrap	Тасымалдау
+Write	Жазу
+Wrong password. Try again.	Құпиясөз қате. Қайталап көріңіз.
+Yellow	Сары
+Yes	Иә
+yes	иә
+Yesterday	Кеше
+You can change them in Settings → Keyboard.	Оларды Баптаулар → Пернетақта бөлімінде өзгерте аласыз.
+You can find it in the app menu.	Оны қолданбалар мәзірінен таба аласыз.
+Your account, password and sign-in	Тіркелгіңіз, құпиясөз және кіру
+Your computer is protected	Компьютеріңіз қорғалған
+Your desktop	Сіздің жұмыс үстеліңіз
+Your name	Атыңыз
+Zombie	Зомби
+{0} (Flathub, bwrap sandbox={1})	{0} (Flathub, bwrap оқшауланған ортасы={1})
+{0} B	{0} Б
+{0}: a built-in FavorOS service, always enabled.\n	{0}: ендірілген FavorOS қызметі, әрқашан қосулы.\n
+{0}: a built-in FavorOS service, managed by the system.	{0}: ендірілген FavorOS қызметі, оны жүйе басқарады.
+{0}: a built-in FavorOS service, started by the system.	{0}: ендірілген FavorOS қызметі, оны жүйе іске қосады.
+{0}: this unit type is not supported in FavorOS, skipping.	{0}: бұл юнит түріне FavorOS жүйесінде қолдау көрсетілмейді, өткізіп жіберу.
+{0}: unknown package type (need .deb, .rpm or .pkg.tar.zst)	{0}: белгісіз бума түрі (.deb, .rpm немесе .pkg.tar.zst қажет)
+{1} Details: {}	{1} Мәліметтер: {}
+{1} error: {}	{1} қатесі: {}
+{1} Release page: {}	{1} Шығарылым беті: {}
+{1} {} failed: {2} {3}	{1} {} сәтсіз аяқталды: {2} {3}
+{:.0} GB, {:.0} GB free	{:.0} ГБ, {:.0} ГБ бос
+{:.0} KB	{:.0} КБ
+{:.0} MB	{:.0} МБ
+{:.1} GB	{:.1} ГБ
+{:.1} MB	{:.1} МБ
+{:.2} TB	{:.2} ТБ
+{} exited: {1}	{} аяқталды: {1}
+{} free	{} бос
+{} h	{} сағ
+{} h {} min	{} сағ {} мин
+{} in queue	кезекте: {}
+{} items	{} элемент
+{} left	{} қалды
+{} min	{} мин
+{} pages	{} бет
+{} remaining	{} қалды
+{} until full	толық зарядқа дейін {}
+{}% · charging	{}% · зарядталуда
+{}: timed out	{}: күту уақыты аяқталды
+“%1” did not close. End it forcibly? Unsaved data will be lost.	«%1» жабылмады. Мәжбүрлеп аяқтау керек пе? Сақталмаған деректер жойылады.
+“{}” is installed	«{}» орнатылды
+↑↓ choose · Enter paste · Esc close	↑↓ таңдау · Enter қою · Esc жабу
+↗ Link	↗ Сілтеме
+Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.	Жабылған бағдарламалар қайтадан жылдамырақ ашылады, бірақ пайдаланылған жад азаймайды. Өшірулі кезде кэш бағдарлама жабылғаннан кейін бірнеше секундтан соң тазартылады.
+Keep file cache in memory	Файл кэшін жадта сақтау
+Cannot set the clock	Уақытты орнату мүмкін болмады
+dark from	қараңғы басталуы:
+FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses.	FavorOS — GNU GPL 3-нұсқасы немесе одан кейінгі нұсқасы бойынша еркін бағдарламалық жасақтама. Барлық компоненттердің лицензиялары /usr/share/licenses бумасында орналасқан.
+Licences	Лицензиялар
+Light by day, dark after sunset	Күндіз ашық, күн батқан соң қараңғы
+light from	ашық басталуы:
+No connection to the time servers	Уақыт серверлерімен байланыс жоқ
+Off: the date and time are set below	Өшірулі: күн мен уақыт төменде орнатылады
+Synchronized at	Синхрондалған уақыты:
+This date does not exist	Мұндай күн жоқ
+Waiting for the network	Желіні күтуде

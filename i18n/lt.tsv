@@ -1,0 +1,1587 @@
+# English source	translation
+       Restart the computer: favor-init will apply it atomically with a .prev backup.	       Paleiskite kompiuterį iš naujo: favor-init pritaikys jį atomiškai su .prev atsargine kopija.
+  [OK] Case-insensitive NT Registry: {0}	  [OK] Raidžių dydžio neskiriantis NT registras: {0}
+  [OK] FavorOS {1} update prepared ({}).	  [OK] FavorOS {1} atnaujinimas paruoštas ({}).
+  [{}] Drive C:\\         : {} (casefold={})	  [{}] Diskas C:\\        : {} (casefold={})
+  [{}] Flatpak store     : {}	  [{}] Flatpak parduotuvė: {}
+  [{}] Kernel /dev/ntsync: {}	  [{}] Branduolys /dev/ntsync: {}
+  [{}] KVM virtualization: {}	  [{}] KVM virtualizacija: {}
+  [{}] Module /dev/favor_nt: {}	  [{}] Modulis /dev/favor_nt: {}
+  [{}] Module binfmt_pe  : {}	  [{}] Modulis binfmt_pe : {}
+  [{}] Wayland session   : {}	  [{}] Wayland seansas   : {}
+  [{}] Win32 engine      : {}	  [{}] Win32 variklis    : {}
+  Architecture   : {}	  Architektūra   : {}
+  Command        : {}	  Komanda        : {}
+  Current version: {0}	  Dabartinė versija: {0}
+  Database rules : {}	  Duomenų bazės taisyklės: {}
+  Downloading    : {0}	  Atsisiunčiama  : {0}
+  Drive C:\\   : {}	  Diskas C:\\  : {}
+  Drive Z:\\   : {}	  Diskas Z:\\  : {}
+  Environment    :	  Aplinka        :
+  Graphics       : {}	  Grafika        : {}
+  Hint           : run `favor update --apply` or open \"Settings -> OS Update\".	  Patarimas      : įvykdykite `favor update --apply` arba atverkite „Nustatymai -> OS atnaujinimas“.
+  Icon saved: {} ({} bytes)	  Piktograma įrašyta: {} ({} baitų)
+  Icons in .rsrc : {}	  Piktogramų .rsrc: {}
+  Imports ({})    : {}	  Importai ({})   : {}
+  Installer      : {}	  Diegimo programa: {}
+  Latest release : {0} ({1})	  Naujausias leidimas: {0} ({1})
+  Linux path     : {}	  Linux kelias   : {}
+  Manifest DPI   : {}	  Manifesto DPI  : {}
+  Manifest UAC   : {}	  Manifesto UAC  : {}
+  OS root     : {}	  OS šaknis   : {}
+  OTA image      : not attached (expected favoros-rootfs.sqsh in the release).	  OTA atvaizdas  : nepridėtas (leidime tikėtasi favoros-rootfs.sqsh).
+  OTA image      : {0}	  OTA atvaizdas  : {0}
+  Page           : https://github.com/{0}/releases	  Puslapis       : https://github.com/{0}/releases
+  Repository     : https://github.com/{0}	  Saugykla       : https://github.com/{0}
+  Runtimes       : {}	  Vykdymo aplinkos: {}
+  Sections ({})   : {}	  Sekcijos ({})   : {}
+  Shader cache: {}	  Šešėlių podėlis: {}
+  Status         : FavorOS {0} is up to date.	  Būsena         : įdiegta naujausia FavorOS {0}.
+  Status         : the repository has no published releases yet.	  Būsena         : saugykloje dar nėra paskelbtų leidimų.
+  Status         : update available {0} -> {1}!	  Būsena         : pasiekiamas atnaujinimas {0} -> {1}!
+  Subsystem      : {}	  Posistemis     : {}
+  Target type    : {}	  Tikslo tipas   : {}
+  Type           : {}	  Tipas          : {}
+  Wayland driver : {}	  Wayland tvarkyklė: {}
+  Win32 engine   : {}	  Win32 variklis : {}
+  Windows path   : {}	  Windows kelias : {}
+  Windows version: {}	  Windows versija: {}
+ • firewall: {0}	 • užkarda: {0}
+ • port {}/TCP opened in the firewall	 • prievadas {}/TCP atvertas užkardoje
+ • RDP firewall rule disabled	 • RDP užkardos taisyklė išjungta
+ • SSH firewall rule disabled	 • SSH užkardos taisyklė išjungta
+ • VNC firewall rule disabled	 • VNC užkardos taisyklė išjungta
+% Utilization	% apkrova
+(built-in FavorOS service)	(integruota FavorOS tarnyba)
+(outside C:\\)	(už C:\\ ribų)
++ Copy	+ Kopijuoti
++ Drive C:	+ Diskas C:
++ EFI	+ EFI
+, view only	, tik peržiūra
+.deb package (Debian / Ubuntu)	.deb paketas (Debian / Ubuntu)
+.rpm package (Fedora / Red Hat)	.rpm paketas (Fedora / Red Hat)
+/s	/s
+1 hour	1 val.
+1 min	1 min.
+10 min	10 min.
+15 min	15 min.
+2 hours	2 val.
+2 min	2 min.
+20 min	20 min.
+24-hour clock	24 valandų laikrodis
+3 and 4	3 ir 4
+30 days	30 dienų
+30 min	30 min.
+45 min	45 min.
+5 min	5 min.
+60 seconds	60 sekundžių
+7 days	7 dienos
+<not installed>	<neįdiegta>
+=== PE analysis: {} ===	=== PE analizė: {} ===
+[Preview] Checking {} selected disks and clearing old metadata...	[Peržiūra] Tikrinami {} pasirinkti diskai ir valomi seni metaduomenys...
+[Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Peržiūra] Diegiama FavorOS 0.5 ir profilis C:\\Users\\{} (slaptažodis: {}, automatinis prisijungimas: {})
+[Preview] mdadm {}	[Peržiūra] mdadm {}
+[Preview] Mirroring the UEFI bootloader to {} ESP partition(s)...	[Peržiūra] Kopijuojama UEFI įkrovos tvarkyklė į {} ESP skaidinį (-ius)...
+[Preview] mkfs.ext4 -L FavorOS_C -O casefold {}	[Peržiūra] mkfs.ext4 -L FavorOS_C -O casefold {}
+[Preview] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}	[Peržiūra] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}
+\n=== FavorOS auto profile (no manual setup) ===	\n=== Automatinis FavorOS profilis (be rankinio nustatymo) ===
+\nPress Enter to close the window…	\nPaspauskite Enter, kad užvertumėte langą…
+A fast system that runs Windows and Linux programs side by side. A short tour — one minute.	Greita sistema, kurioje kartu veikia Windows ir Linux programos. Trumpa apžvalga – vos minutė.
+A program is still running in this terminal. Closing will terminate it.	Šiame terminale vis dar veikia programa. Uždarius ji bus nutraukta.
+About	Apie sistemą
+About you	Apie jus
+Above normal	Aukštesnis nei įprastas
+Accent colour	Akcento spalva
+Access to display, keyboard and mouse	Prieiga prie ekrano, klaviatūros ir pelės
+Accessibility	Prieinamumas
+active	aktyvi
+active (kernel NT Registry + Named Pipes)	aktyvus (branduolio NT registras + Named Pipes)
+Active time	Aktyvus laikas
+active via binfmt_misc	aktyvus per binfmt_misc
+Adapter	Adapteris
+Add	Pridėti
+Add a layout	Pridėti išdėstymą
+Add a printer	Pridėti spausdintuvą
+Add by address	Pridėti pagal adresą
+Add layout…	Pridėti išdėstymą…
+Add printer	Pridėti spausdintuvą
+Add printer…	Pridėti spausdintuvą…
+Add rule	Pridėti taisyklę
+Add text	Pridėti tekstą
+Add to desktop	Pridėti į darbalaukį
+Add to favorites	Pridėti į parankinius
+Add VPN	Pridėti VPN
+Added to the menu: {}	Pridėta į meniu: {}
+Address	Adresas
+Address of this computer: {}	Šio kompiuterio adresas: {}
+administrator	administratorius
+Administrator	Administratorius
+After name	Po pavadinimo
+Airplane mode	Lėktuvo režimas
+Alert sounds	Įspėjimo garsai
+Algorithm	Algoritmas
+Align to grid	Lygiuoti pagal tinklelį
+All	Visi
+all	visus
+All apps	Visos programos
+All apps are up to date	Visos programos atnaujintos
+All data on the selected disks or partitions marked for erasing will be lost.	Visi duomenys pasirinktuose diskuose ar ištrinti pažymėtuose skaidiniuose bus prarasti.
+All incoming connections are allowed.	Visi įeinantys ryšiai leidžiami.
+All incoming connections are allowed. Turn protection on to block them.	Visi įeinantys ryšiai leidžiami. Įjunkite apsaugą, kad juos blokuotumėte.
+Allow	Leisti
+Allow password sign-in	Leisti prisijungti slaptažodžiu
+Allowed	Leidžiama
+Always	Visada
+An item with this name already exists	Elementas tokiu pavadinimu jau yra
+Animate wallpaper	Animuoti fono paveikslėlį
+Animation frame rate	Animacijos kadrų dažnis
+Animations	Animacijos
+Answer ping	Atsakyti į ping
+any or 192.168.1.0/24	any arba 192.168.1.0/24
+Any time	Bet kada
+App notifications	Programų pranešimai
+App Store	Programų parduotuvė
+Appearance	Išvaizda
+Applications	Programos
+Apply	Taikyti
+Apply to all	Taikyti visiems
+Applying…	Taikoma…
+Apps	Programos
+Apps appear here after they send their first notification.	Programos čia atsiras po pirmojo jų pranešimo.
+Apps from Flathub run in a sandbox and are updated separately from FavorOS.	Flathub programos veikia izoliuotoje aplinkoje ir atnaujinamos atskirai nuo FavorOS.
+Arch Linux package	Arch Linux paketas
+Archive	Archyvas
+Archives	Archyvai
+Array type	Masyvo tipas
+Assembling array {} ({}) on {}...	Surenkamas masyvas {} ({}) įrenginyje {}...
+Audio	Garso įrašai
+Audio and video server	Garso ir vaizdo serveris
+Audio device manager	Garso įrenginių tvarkytuvė
+Aurora	Pašvaistė
+Auto	Automatiškai
+Auto-hide	Automatiškai slėpti
+Automatic DNS	Automatinis DNS
+Automatic firewall sync is off	Automatinis sinchronizavimas su užkarda išjungtas
+Automatic suspend (on battery)	Automatinė pristabdymo būsena (su baterija)
+Automatic suspend (plugged in)	Automatinė pristabdymo būsena (prijungus prie tinklo)
+Available	Pasiekiama
+available (/dev/dri)	pasiekiama (/dev/dri)
+available (/dev/kvm)	pasiekiama (/dev/kvm)
+Available networks	Pasiekiami tinklai
+Average frame time	Vidutinė kadro trukmė
+B	B
+Back	Atgal
+Background opacity	Fono nepermatomumas
+Background processes	Foniniai procesai
+Backup of the previous version (favor-rootfs.sqsh.prev) not found.	Ankstesnės versijos atsarginė kopija (favor-rootfs.sqsh.prev) nerasta.
+Balance	Balansas
+Balanced	Subalansuotas
+Banners on screen	Juostos ekrane
+Banners, «Do not disturb» and notifications from apps	Juostos, „Netrukdyti“ ir programų pranešimai
+Base name	Pagrindinis pavadinimas
+Base speed	Bazinis dažnis
+Basic	Paprastas
+Batch rename	Masinis pervadinimas
+Batch rename…	Masinis pervadinimas…
+Battery	Baterija
+Battery health	Baterijos būklė
+Battery, power mode and automatic suspend	Baterija, maitinimo režimas ir automatinis pristabdymas
+Beam	Brūkšnys
+Before name	Prieš pavadinimą
+Below normal	Žemesnis nei įprastas
+Bitrate	Sparta
+Black and white	Nespalvotas
+Blinking cursor	Mirksintis žymeklis
+Block	Blokuoti
+Block outgoing by default	Blokuoti išeinančius pagal numatymą
+Bloom	Žydėjimas
+Blue	Mėlyna
+Bluetooth	Bluetooth
+Bluetooth pairing	Bluetooth susiejimas
+Blur behind panels	Suliejimas už skydelių
+Boot (EFI)	Įkrovos (EFI)
+Bottom	Apačioje
+Bottom left	Apatinis kairysis
+Bottom right	Apatinis dešinysis
+Bottom-right corner	Apatinis dešinysis kampas
+Brightness	Ryškumas
+Brightness is controlled by the monitor.	Ryškumas reguliuojamas pačiame monitoriuje.
+Buffers	Buferiai
+By date	Pagal datą
+By tags	Pagal žymas
+By type	Pagal tipą
+Bypass for	Be tarpinio serverio
+cache	podėlis
+Cached	Podėlyje
+Calculating…	Skaičiuojama…
+Calculator	Skaičiuotuvas
+Cancel	Atšaukti
+Cancel jobs	Atšaukti užduotis
+Cancel the update	Atšaukti atnaujinimą
+Cannot add the printer	Nepavyko pridėti spausdintuvo
+Cannot divide by zero	Dalyba iš nulio negalima
+Cannot end a system process or the FavorOS shell itself.	Negalima užbaigti sistemos proceso ar paties FavorOS apvalkalo.
+Cannot open the picture	Nepavyko atverti paveikslėlio
+Cannot play this file	Nepavyko atkurti šio failo
+cannot reach images.linuxcontainers.org: check your internet connection	nepasiekiamas images.linuxcontainers.org: patikrinkite interneto ryšį
+Cannot start the player	Nepavyko paleisti grotuvo
+Capacity	Talpa
+Caps Lock key	Caps Lock klavišas
+Case sensitive	Skirti raidžių dydį
+Center	Centre
+Change password	Keisti slaptažodį
+Change picture	Keisti nuotrauką
+Change wallpaper	Keisti fono paveikslėlį
+Change…	Keisti…
+Characters: {}	Simboliai: {}
+Charge	Įkrova
+Charge cycles	Įkrovimo ciklai
+Charging	Įkraunama
+Check for updates	Tikrinti atnaujinimus
+Check now	Tikrinti dabar
+Check that the printer is switched on, or enter its address below.	Patikrinkite, ar spausdintuvas įjungtas, arba žemiau įveskite jo adresą.
+Check the address: it should look like 192.168.1.50/24.	Patikrinkite adresą: jis turi atrodyti kaip 192.168.1.50/24.
+Check the clock against internet time servers	Suderinti laikrodį su interneto laiko serveriais
+Checking for updates…	Tikrinami atnaujinimai…
+Checking…	Tikrinama…
+Choose a balance between performance and battery life	Pasirinkite pusiausvyrą tarp našumo ir baterijos veikimo laiko
+Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	Pasirinkite skaidinį diskui C: ir įkrovos (EFI) skaidinį. Laisvoje vietoje galima sukurti naujus.
+Choose a picture for the lock screen and the sign-in screen	Pasirinkite paveikslėlį užrakto ir prisijungimo ekranams
+Choose the language of the system. You can change it later in Settings.	Pasirinkite sistemos kalbą. Vėliau ją galėsite pakeisti Nustatymuose.
+Choose…	Pasirinkti…
+City, country or UTC offset	Miestas, šalis arba UTC poslinkis
+Clear	Išvalyti
+Clear all	Išvalyti viską
+Clearing old RAID metadata and preparing disks...	Valomi seni RAID metaduomenys ir ruošiami diskai...
+Click a display to configure its settings.	Spustelėkite ekraną, kad pakeistumėte jo nustatymus.
+Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	Spustelėkite nuorodą ir paspauskite naujus klavišus. Esc atšaukia, Backspace išjungia.
+Click the clock at the top of the screen.	Spustelėkite laikrodį ekrano viršuje.
+Click to insert · Esc close	Spustelėkite – įterpti · Esc – užverti
+Click to sign in	Spustelėkite, kad prisijungtumėte
+Click to unlock	Spustelėkite, kad atrakintumėte
+Clipboard	Iškarpinė
+Clipboard and emoji	Iškarpinė ir jaustukai
+Clipboard history	Iškarpinės istorija
+Close	Užverti
+Close all windows	Užverti visus langus
+Close tab	Užverti kortelę
+Close terminal?	Užverti terminalą?
+Close the window	Užverti langą
+Close window	Užverti langą
+Colour	Spalvotas
+Colour warmth	Spalvų šiltumas
+Combines the disks into one fast drive C:.	Sujungia diskus į vieną greitą diską C:.
+Command line	Komandų eilutė
+Compatibility for X11 programs	Suderinamumas su X11 programomis
+Completed	Baigta
+Compose key	Compose klavišas
+Compositor and desktop shell	Kompozitorius ir darbalaukio apvalkalas
+Compositor frames	Kompozitoriaus kadrai
+Compress	Glaudinti
+Compressed memory (zram)	Glaudinta atmintis (zram)
+Compressing…	Glaudinama…
+Compression ratio	Glaudinimo santykis
+Computer name	Kompiuterio pavadinimas
+Confirm	Patvirtinti
+Confirm that this code matches the one shown on {}:	Patvirtinkite, kad šis kodas sutampa su rodomu įrenginyje {}:
+Connect	Prisijungti
+Connect a printer with USB or add one from your network.	Prijunkite spausdintuvą per USB arba pridėkite iš tinklo.
+Connect to this computer over the network	Prisijungti prie šio kompiuterio per tinklą
+Connected	Prisijungta
+Connected to Wi-Fi “{0}”	Prisijungta prie Wi-Fi „{0}“
+Connected to Wi-Fi “{0}” ({1}: {2})	Prisijungta prie Wi-Fi „{0}“ ({1}: {2})
+Connected with USB	Prijungta per USB
+Connected · battery {}%	Prisijungta · baterija {}%
+Connected · {}	Prisijungta · {}
+Connecting…	Jungiamasi…
+Container {0} removed	Konteineris {0} pašalintas
+Content moves in the direction of your fingers	Turinys juda pirštų kryptimi
+Contents	Turinys
+Control centre	Valdymo centras
+Controlled via ACPI platform profile	Valdoma per ACPI platformos profilį
+Controlled via CPU energy performance preference (EPP)	Valdoma per CPU energijos našumo nuostatą (EPP)
+Controlled via power-profiles-daemon	Valdoma per power-profiles-daemon
+Copies	Kopijos
+Copy	Kopijuoti
+Copy path	Kopijuoti kelią
+Copy text or a picture — it will show up here so you can paste it again later.	Nukopijuokite tekstą ar paveikslėlį – jis atsiras čia, kad galėtumėte vėl įdėti vėliau.
+Copying the FavorOS system image (SquashFS) to the target volume...	Kopijuojamas FavorOS sistemos atvaizdas (SquashFS) į paskirties tomą...
+Copying the system image…	Kopijuojamas sistemos atvaizdas…
+Copying the system…	Kopijuojama sistema…
+Copying…	Kopijuojama…
+Cores	Branduoliai
+Corrupted base64 data in the SSH key	Sugadinti base64 duomenys SSH rakte
+Could not apply the rules: {}	Nepavyko pritaikyti taisyklių: {}
+Could not authenticate to “{0}” (check the Wi-Fi password)	Nepavyko patvirtinti tapatybės tinkle „{0}“ (patikrinkite Wi-Fi slaptažodį)
+Could not check for updates	Nepavyko patikrinti atnaujinimų
+Could not connect to api.github.com. Check your internet access.	Nepavyko prisijungti prie api.github.com. Patikrinkite interneto prieigą.
+Could not create folder {}: {1}	Nepavyko sukurti aplanko {}: {1}
+Could not create {}: {1}	Nepavyko sukurti {}: {1}
+could not download the components: check your internet connection	nepavyko atsisiųsti komponentų: patikrinkite interneto ryšį
+Could not download the files. Check your internet connection and try again.	Nepavyko atsisiųsti failų. Patikrinkite interneto ryšį ir bandykite dar kartą.
+Could not download the Flathub catalogue. Check the internet connection.	Nepavyko atsisiųsti Flathub katalogo. Patikrinkite interneto ryšį.
+Could not end PID {1}: {}	Nepavyko užbaigti PID {1}: {}
+Could not initialize C:\\: {0}	Nepavyko inicijuoti C:\\: {0}
+Could not install “{}”	Nepavyko įdiegti „{}“
+Could not open {} for SHA-256: {1}	Nepavyko atverti {} SHA-256 tikrinimui: {1}
+Could not parse number '{0}'	Nepavyko apdoroti skaičiaus '{0}'
+Could not prepare the update file: {0}	Nepavyko paruošti atnaujinimo failo: {0}
+Could not save the password: {}	Nepavyko įrašyti slaptažodžio: {}
+Could not save {}: {1}	Nepavyko įrašyti {}: {1}
+could not set up yay	nepavyko paruošti yay
+Could not start curl to check GitHub Releases: {0}	Nepavyko paleisti curl, kad patikrintumėte GitHub Releases: {0}
+Could not start dropbear: {0}	Nepavyko paleisti dropbear: {0}
+Could not start nmcli: {0}	Nepavyko paleisti nmcli: {0}
+Could not start the curl download: {0}	Nepavyko paleisti curl atsisiuntimo: {0}
+Could not start wpa_supplicant: {0}	Nepavyko paleisti wpa_supplicant: {0}
+Could not start xrdp: {0}	Nepavyko paleisti xrdp: {0}
+Could not start {}: {1}	Nepavyko paleisti {}: {1}
+Could not write the rollback flag: {0}	Nepavyko įrašyti grąžinimo žymės: {0}
+Could not write {0}: {1}	Nepavyko įrašyti {0}: {1}
+Could not write {}: {1}	Nepavyko įrašyti {}: {1}
+CPU	CPU
+CPU time	CPU laikas
+Create	Sukurti
+Create folder	Sukurti aplanką
+Create: {} — {}	Sukurti: {} — {}
+Created	Sukurta
+Creating copy…	Kuriama kopija…
+Creating drive C:…	Kuriamas diskas C:…
+Creating GPT partition table on {} ({})...	Kuriama GPT skaidinių lentelė įrenginyje {} ({})...
+Creating partition: {} ({})	Kuriamas skaidinys: {} ({})
+Current password	Dabartinis slaptažodis
+Cursor shape	Žymeklio forma
+Cut	Iškirpti
+d	d.
+Dark	Tamsi
+Dark style	Tamsus stilius
+Data is stored on every disk. Losing one is not a problem.	Duomenys saugomi kiekviename diske. Vienam sugedus duomenys nedingsta.
+Data will be lost	Duomenys bus prarasti
+Date	Data
+Date and time	Data ir laikas
+Date modified	Keitimo data
+Date, time and language	Data, laikas ir kalba
+Default	Numatytasis
+Default apps	Numatytosios programos
+Degraded — a disk failed	Pažeistas – sugedo diskas
+Delete	Ištrinti
+Delete everything in the trash forever?	Ištrinti viską iš šiukšlinės visam laikui?
+Delete forever	Ištrinti visam laikui
+Delete partition {} ({}, {})	Ištrinti skaidinį {} ({}, {})
+Delete permanently	Ištrinti visam laikui
+Delete permanently?	Ištrinti visam laikui?
+Delete the selected items forever?	Ištrinti pasirinktus elementus visam laikui?
+Deleted	Ištrinta
+Deleting partitions {} on {1}	Trinami skaidiniai {} įrenginyje {1}
+Description	Aprašymas
+Design capacity	Projektinė talpa
+Desktop	Darbalaukis
+Desktop and dock	Darbalaukis ir dokas
+Desktop portal: file dialogs, screenshots, settings for apps	Darbalaukio portalas: failų dialogai, ekrano kopijos, programų nustatymai
+Desktop settings	Darbalaukio nustatymai
+Desktop, dock, top bar and workspaces	Darbalaukis, dokas, viršutinė juosta ir darbo sritys
+Details	Išsamiau
+Developer tools	Kūrimo įrankiai
+Device	Įrenginys
+Device detection	Įrenginių aptikimas
+Device {} can now be safely removed.	Įrenginį {} dabar galima saugiai atjungti.
+Devices did not appear: {}	Įrenginiai neatsirado: {}
+Dimensions	Matmenys
+Disable while typing	Išjungti renkant tekstą
+Disabled	Išjungta
+Discard	Atmesti
+Disconnect	Atsijungti
+Disconnected	Atsijungta
+Disconnecting…	Atsijungiama…
+Disk	Diskas
+Disk read / written	Nuskaityta / įrašyta
+Disk too small: at least 2 GB is required on each disk.	Diskas per mažas: kiekviename diske reikia bent 2 GB.
+Disk {}	Diskas {}
+Disks	Diskai
+Disks and USB drives	Diskai ir USB laikmenos
+Disks work together, no protection from a disk failure	Diskai veikia kartu, be apsaugos nuo disko gedimo
+Display	Ekranas
+Display arrangement	Ekranų išdėstymas
+Display charge percentage next to the battery icon in the top bar	Rodyti įkrovos procentą šalia baterijos piktogramos viršutinėje juostoje
+Display settings are not available	Ekrano nustatymai nepasiekiami
+DNS	DNS
+DNS servers must be IP addresses, e.g. 1.1.1.1.	DNS serveriai turi būti IP adresai, pvz., 1.1.1.1.
+Do not disturb	Netrukdyti
+Dock	Dokas
+Document	Dokumentas
+Documents	Dokumentai
+Done	Atlikta
+Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	Atlikta! (Peržiūros režimas: tikrieji pagrindinio kompiuterio diskai nebuvo pakeisti. Live FavorOS režime: {})
+Done.	Atlikta.
+Double click!	Dvigubas spustelėjimas!
+Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	Dukart spustelėkite .exe failą, kad jį paleistumėte. Žaidimai ir programos laikomi diske C:, kaip ir Windows.
+Download and install	Atsisiųsti ir įdiegti
+Download error {}: {}	Atsisiuntimo klaida {}: {}
+Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	Atsisiųstas failas {} nėra tinkamas SquashFS atvaizdas (sugadintas arba HTML atsakas).
+Downloading FavorOS {}…	Atsisiunčiama FavorOS {}…
+Downloading the Flathub catalogue…	Atsisiunčiamas Flathub katalogas…
+Downloading {} components…	Atsisiunčiami {} komponentai…
+Downloads	Atsisiuntimai
+Drag a window to a screen edge to fill half of it, to the top — to maximise.	Nuvilkite langą prie ekrano krašto, kad užimtų pusę jo, arba į viršų – kad išdidintumėte.
+Drive C:	Diskas C:
+Drive C: needs at least 4 GB.	Diskui C: reikia bent 4 GB.
+drive C: {}	diskas C: {}
+Driver	Tvarkyklė
+Drives	Diskai
+Drop here to bookmark	Numeskite čia, kad pridėtumėte žymę
+Drop on another app to make a folder	Numeskite ant kitos programos, kad sukurtumėte aplanką
+dropbear exited with an error (code {}). Check /run/favor-ssh.log	dropbear baigė darbą su klaida (kodas {}). Patikrinkite /run/favor-ssh.log
+Dunes	Kopos
+Duplicate	Dubliuoti
+Duration	Trukmė
+DVD/ISO drive	DVD/ISO įrenginys
+e.g. Office	pvz., Biuras
+Each desktop keeps its own windows. Super+1…4 switches between them.	Kiekvienas darbalaukis turi savo langus. Super+1…4 perjungia juos.
+Earlier this year	Anksčiau šiais metais
+Eco (30 fps)	Taupus (30 kadr./s)
+Edit	Keisti
+Effects	Efektai
+Emoji	Jaustukai
+Empty	Tuščia
+empty command	tuščia komanda
+Empty document	Tuščias dokumentas
+Empty trash	Ištuštinti šiukšlinę
+Empty Trash	Ištuštinti šiukšlinę
+en {}	lt {}
+Enable intermediate 125%, 150% and 175% scale steps	Įjungti tarpinius 125%, 150% ir 175% mastelio žingsnius
+Enabled	Įjungta
+ENABLED (Linux kernel)	ĮJUNGTA (Linux branduolys)
+End	Užbaigti
+End process tree	Užbaigti procesų medį
+End task	Užbaigti užduotį
+End “%1” and all its child processes? Unsaved data will be lost.	Užbaigti „%1“ ir visus jo antrinius procesus? Neįrašyti duomenys bus prarasti.
+Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	Padidina ekraną aplink žymeklį · Super+Alt+8, priartinti su Super+Alt+= ir Super+Alt+−
+Enter a name for the rule.	Įveskite taisyklės pavadinimą.
+Enter Password	Įveskite slaptažodį
+Enter the network name (SSID)	Įveskite tinklo pavadinimą (SSID)
+Enter the PIN or passkey for {}:	Įveskite PIN kodą arba raktą įrenginiui {}:
+Enter this code on {}:	Įveskite šį kodą įrenginyje {}:
+Enter your name.	Įveskite savo vardą.
+EnvironmentFile {} not found	EnvironmentFile {} nerastas
+Erase disk	Ištrinti diską
+Error creating {}: {1}	Klaida kuriant {}: {1}
+Error downloading the OTA image.	Klaida atsisiunčiant OTA atvaizdą.
+Error reading volumes: {0}	Klaida skaitant tomus: {0}
+Error reading {} for SHA-256: {1}	Klaida skaitant {} SHA-256 tikrinimui: {1}
+Error saving the key: {0}	Klaida įrašant raktą: {0}
+Error saving the keys: {0}	Klaida įrašant raktus: {0}
+Error saving the pending image: {0}	Klaida įrašant laukiantį atvaizdą: {0}
+Error starting curl: {0}	Klaida paleidžiant curl: {0}
+Error starting engine {}: {1}	Klaida paleidžiant variklį {}: {1}
+Error writing {}: {1}	Klaida rašant {}: {1}
+Ethernet	Ethernet
+Every disk holds a full copy; survives a failed disk	Kiekviename diske yra visa kopija; atsparus disko gedimui
+Existing file	Esamas failas
+exit code {}	išėjimo kodas {}
+Expected ',' or ']' at position {}	Tikėtasi ',' arba ']' pozicijoje {}
+Expected ',' or '}}' at position {}	Tikėtasi ',' arba '}}' pozicijoje {}
+Expected ':' after key \"{0}\"	Tikėtasi ':' po rakto \"{0}\"
+Expected a JSON literal at position {}	Tikėtasi JSON literalo pozicijoje {}
+Expected a JSON string at position {}	Tikėtasi JSON eilutės pozicijoje {}
+Explore	Naršyti
+Extra Ctrl	Papildomas Ctrl
+Extract here	Išskleisti čia
+Extracting…	Išskleidžiama…
+Failed to run rfkill	Nepavyko paleisti rfkill
+Failed to start {0}: {1}	Nepavyko paleisti {0}: {1}
+Fast finger movements move the pointer further	Greiti pirštų judesiai pastumia žymeklį toliau
+Faster than one disk and survives the failure of any one of them.	Greitesnis už vieną diską ir atlaiko bet kurio vieno disko gedimą.
+favor-box as-user -- program [arguments]	favor-box as-user -- programa [argumentai]
+favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <package>	favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <paketas>
+favor-box install <file.deb|.rpm|.pkg.tar.zst>	favor-box install <failas.deb|.rpm|.pkg.tar.zst>
+favor-box launch <box> <package>	favor-box launch <box> <paketas>
+favor-box: unknown command \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>	favor-box: nežinoma komanda „{0}“\n  list | create <box> | enter <box> | run <box> -- cmd | install <failas> | sync | rm <box>
+favor-svc — FavorOS service manager\n\n  favor-svc daemon\n  favor-svc <systemctl command> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]	favor-svc — FavorOS tarnybų tvarkytuvė\n\n  favor-svc daemon\n  favor-svc <systemctl komanda> [tarnyba…]\n  service <tarnyba> start|stop|restart|status\n  journalctl -u <tarnyba> [-f] [-n N]
+Favorites	Parankiniai
+FavorOS (mirror {})	FavorOS (veidrodis {})
+FavorOS apps ({}):	FavorOS programos ({}):
+FavorOS connects to these networks automatically. The last one you chose is preferred.	FavorOS jungiasi prie šių tinklų automatiškai. Pirmenybė teikiama paskutiniam jūsų pasirinktam.
+FavorOS diagnostics:	FavorOS diagnostika:
+FavorOS drives found:	Rasti FavorOS diskai:
+FavorOS installation	FavorOS diegimas
+FavorOS installation complete! Volume: {} ({}) • casefold={}	FavorOS diegimas baigtas! Tomas: {} ({}) • casefold={}
+FavorOS is built with Smithay and Slint (slint.dev).	FavorOS sukurta naudojant Smithay ir Slint (slint.dev).
+FavorOS is installed	FavorOS įdiegta
+FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.	FavorOS veikia iš USB laikmenos: programos laikomos atmintyje, todėl didelės netilps. Įdiekite FavorOS, kad galėtumėte visapusiškai naudotis parduotuve.
+FavorOS is up to date	FavorOS atnaujinta
+FavorOS Media	FavorOS Medija
+FavorOS sysroot initialized:	FavorOS sysroot inicijuotas:
+FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.	FavorOS atnaujinimas {} ({:.1} MB, {2}) paruoštas diegti. Paleiskite kompiuterį iš naujo, kad pritaikytumėte.
+FavorOS updates as a whole: the system image is replaced on restart, your files stay.	FavorOS atnaujinama visa iš karto: paleidus iš naujo pakeičiamas sistemos atvaizdas, o jūsų failai išlieka.
+FavorOS Windows Runner	FavorOS Windows aplinka
+FavorOS {} is available	Pasiekiama FavorOS {}
+File	Failas
+File already exists	Failas jau yra
+File operations	Failų operacijos
+Files	Failai
+Files found	Rasti failai
+Filesystem	Failų sistema
+Find	Rasti
+Find in document	Rasti dokumente
+Find in history…	Ieškoti istorijoje…
+Finding out where you are…	Nustatoma jūsų vieta…
+Fingers for gestures	Pirštai gestams
+Finishing the setup…	Baigiamas nustatymas…
+Firewall	Užkarda
+Firewall turned off.	Užkarda išjungta.
+Flatpak is not installed in this system.	Šioje sistemoje Flatpak neįdiegtas.
+Folder	Aplankas
+Folder not found	Aplankas nerastas
+Folders	Aplankai
+Folders first	Pirmiausia aplankai
+Folds	Klostės
+Font	Šriftas
+Font size	Šrifto dydis
+For apps started after the change	Programoms, paleistoms po pakeitimo
+For example, Alex	Pavyzdžiui, Tomas
+For example, Game server	Pavyzdžiui, Žaidimų serveris
+For left-handed use, choose the right button	Kairiarankiams pasirinkite dešinįjį mygtuką
+Forget	Pamiršti
+Format	Formatas
+format as boot partition	formatuoti kaip įkrovos skaidinį
+format as drive C:	formatuoti kaip diską C:
+Formatting boot partition {0}	Formatuojamas įkrovos skaidinys {0}
+Formatting the UEFI system partition (FAT32) on {0}...	Formatuojamas UEFI sistemos skaidinys (FAT32) įrenginyje {0}...
+Formatting {0} as ext4 (casefold for C:\\)...	Formatuojamas {0} kaip ext4 (casefold diskui C:\\)...
+Four or more disks; fast and survives a failed disk	Keturi ar daugiau diskų; greitas ir atsparus disko gedimui
+fps	kadr./s
+Fractional scaling	Trupmeninis mastelio keitimas
+Free	Laisva
+Free space	Laisva vieta
+Free space: {}	Laisva vieta: {}
+Frequency driver	Dažnio tvarkyklė
+From	Nuo
+From the location of your network	Pagal jūsų tinklo vietą
+from {}	iš {}
+Frosted glass under the top bar, dock and menus	Matinis stiklas po viršutine juosta, doku ir meniu
+Full charge capacity	Pilnos įkrovos talpa
+Fully charged	Visiškai įkrauta
+Games	Žaidimai
+Gateway	Tinklų sietuvas
+gateway	tinklų sietuvas
+GB	GB
+General	Bendrieji
+Genie	Džinas
+GHz	GHz
+GitHub API rate limit reached. Try again in a few minutes.	Pasiektas GitHub API užklausų limitas. Bandykite dar kartą po kelių minučių.
+GitHub API returned HTTP {0}. Check your internet connection.	GitHub API grąžino HTTP {0}. Patikrinkite interneto ryšį.
+GitHub API returned HTTP {0}. Repository: {1}	GitHub API grąžino HTTP {0}. Saugykla: {1}
+GitHub connection error: {0}	Prisijungimo prie GitHub klaida: {0}
+Go to desktop 1…4	Pereiti į darbalaukį 1…4
+Good afternoon, {}	Laba diena, {}
+Good evening, {}	Labas vakaras, {}
+Good morning and the date in the top-left corner	„Labas rytas“ ir data viršutiniame kairiajame kampe
+Good morning, {}	Labas rytas, {}
+Good night, {}	Labanakt, {}
+GPU	GPU
+GPU clock	GPU dažnis
+Graphics	Vaizdo plokštė
+Graphics and photo	Grafika ir nuotraukos
+Gray	Pilka
+Green	Žalia
+Greeting	Pasisveikinimas
+Group	Grupė
+h	val.
+Handles	Deskriptoriai
+Hard disk ({0})	Standusis diskas ({0})
+Hardware address	Aparatinis adresas
+HDD	HDD
+Headphones, mice, keyboards and other devices	Ausinės, pelės, klaviatūros ir kiti įrenginiai
+Healthy	Sveikas
+hidden (Linux root isolated)	paslėpta (Linux šaknis izoliuota)
+High	Didelis
+High contrast	Didelis kontrastas
+High performance and power usage	Didelis našumas ir energijos suvartojimas
+High priority	Aukštas prioritetas
+Hills	Kalvos
+Hold a key here…	Palaikykite klavišą čia…
+Home	Namai
+Home network	Namų tinklas
+Horizon	Horizontas
+Hot corner, window switching and workspaces	Karštasis kampas, langų perjungimas ir darbo sritys
+Hot corners	Karštieji kampai
+How long to hold a key before it repeats	Kiek laiko laikyti klavišą, kol simbolis pradės kartotis
+Huge	Labai didelis
+ICMP has no ports; leave the port empty.	ICMP neturi prievadų; palikite prievado lauką tuščią.
+Icon size	Piktogramų dydis
+Icons grow under the pointer	Piktogramos padidėja po žymekliu
+Icons on the desktop	Piktogramos darbalaukyje
+If any disk fails, the data will be lost. Keep backups.	Sugedus bet kuriam diskui, duomenys bus prarasti. Darykite atsargines kopijas.
+If something broke after the last update.	Jei kas nors sugedo po paskutinio atnaujinimo.
+If the server asks for it	Jei serveris reikalauja
+Ignore accidental touches while typing on the keyboard	Nepaisyti atsitiktinių prisilietimų renkant tekstą klaviatūra
+Image	Paveikslėlis
+Image Viewer	Paveikslėlių peržiūra
+Images	Paveikslėliai
+Import a WireGuard or OpenVPN file, or enter PPTP server details.	Importuokite WireGuard arba OpenVPN failą arba įveskite PPTP serverio duomenis.
+In use	Naudojama
+Include extension	Įtraukti plėtinį
+Incoming	Įeinantys
+Incoming connections are closed by default. Change profiles and rules in the Firewall app.	Įeinantys ryšiai pagal numatymą uždaryti. Profilius ir taisykles keiskite programoje „Užkarda“.
+Incoming connections are closed; ping and discovery in the local network work.	Įeinantys ryšiai uždaryti; ping ir aptikimas vietiniame tinkle veikia.
+Incomplete expression	Nebaigta išraiška
+Incomplete SSH key format (expected: <type> <base64> [comment])	Neišsamus SSH rakto formatas (tikėtasi: <tipas> <base64> [komentaras])
+Initialization error: {0}	Inicijavimo klaida: {0}
+Initializing unified drive C:\\ (casefold, user {})...	Inicijuojamas bendras diskas C:\\ (casefold, naudotojas {})...
+Input	Įvestis
+Input device	Įvesties įrenginys
+Input level	Įvesties lygis
+Input sources	Įvesties šaltiniai
+Input volume	Mikrofono garsumas
+Install	Įdiegti
+Install a program	Įdiegti programą
+Install now	Įdiegti dabar
+Install on a single disk.	Diegti viename diske.
+Installation failed	Diegimas nepavyko
+Installation failed (code {0}).	Diegimas nepavyko (kodas {0}).
+Installation failed.	Diegimas nepavyko.
+installed	įdiegta
+Installed	Įdiegtos
+Installed version: {}	Įdiegta versija: {}
+Installing FavorOS…	Diegiama FavorOS…
+Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	Diegiama UEFI įkrovos tvarkyklė (BOOTX64.EFI + branduolys) įrenginyje {2} (veidrodis {}/{})...
+Installing…	Diegiama…
+Interface language	Sąsajos kalba
+Interface language, clock and time zone	Sąsajos kalba, laikrodis ir laiko juosta
+internal error	vidinė klaida
+Internet	Internetas
+Invalid \\uXXXX	Netinkamas \\uXXXX
+Invalid characters in name	Neleistini simboliai pavadinime
+Invalid disk configuration.	Netinkama diskų konfigūracija.
+Invalid GitHub API response: {0}	Netinkamas GitHub API atsakas: {0}
+Invalid hex number \\u{0}	Netinkamas šešioliktainis skaičius \\u{0}
+Invalid JSON number	Netinkamas JSON skaičius
+invalid package name	netinkamas paketo pavadinimas
+Invalid UTF-8 string in JSON	Netinkama UTF-8 eilutė JSON formate
+Invert selection	Apgręžti žymėjimą
+Invisible on the network: no ping replies, protection against scans and SYN floods.	Nematomumas tinkle: neatsakoma į ping, apsauga nuo skenavimo ir SYN atakų.
+IP address: {}	IP adresas: {}
+IPv4 address	IPv4 adresas
+IPv6 address	IPv6 adresas
+Items in Trash can be restored or permanently removed.	Elementus šiukšlinėje galima atkurti arba pašalinti visam laikui.
+Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}	Tarnybos {0}.service užduotis nepavyko: {1}\nŽr.: systemctl status {0} arba journalctl -u {0}
+KB	KB
+Keep	Palikti
+Keep both	Palikti abu
+Keep partitions	Išsaugoti skaidinius
+Keep these display settings?	Palikti šiuos ekrano nustatymus?
+Kernel	Branduolys
+Keyboard	Klaviatūra
+Keyboard shortcuts	Sparčiųjų klavišų deriniai
+Landscape	Gulsčias
+Landscape (flipped)	Gulsčias (apverstas)
+Language	Kalba
+Large	Didelis
+Large text	Didelis tekstas
+Last week	Praėjusią savaitę
+Late frames	Vėluojantys kadrai
+Later	Vėliau
+Launch preparation error: {0}	Paleidimo paruošimo klaida: {0}
+Layout switching	Išdėstymų perjungimas
+Layouts and keyboard shortcuts	Išdėstymai ir klavišų deriniai
+Leave the new password empty to remove it.	Palikite naują slaptažodį tuščią, kad jį pašalintumėte.
+Left	Kairėje
+Left {}%	Kairė {}%
+License	Licencija
+Light	Šviesi
+Light style	Šviesus stilius
+Light waves	Šviesos bangos
+Limit the rate of new connections.	Riboti naujų prisijungimų dažnį.
+lines	eilučių
+Lines: {}	Eilutės: {}
+Link	Nuoroda
+Link speed	Ryšio sparta
+Listening ports	Klausomi prievadai
+Live	Gyvi
+Live microphone level	Mikrofono lygis realiuoju laiku
+Live pictures	Gyvi paveikslėliai
+Live wallpapers are drawn by the graphics card and do not load the processor.	Gyvus fono paveikslėlius piešia vaizdo plokštė ir jie neapkrauna procesoriaus.
+Loading pictures…	Įkeliami paveikslėliai…
+Local disk	Vietinis diskas
+Local disk (C:)	Vietinis diskas (C:)
+Local network discovery	Aptikimas vietiniame tinkle
+Location	Vieta
+Lock	Užrakinti
+Lock screen	Užrakinti ekraną
+Lock the screen	Užrakinti ekraną
+Lock the screen after	Užrakinti ekraną po
+Log	Žurnalas
+Log blocked packets	Registruoti blokuotus paketus
+Log out	Atsijungti
+Logging of blocked packets is off (Overview → Protection).	Blokuotų paketų registravimas išjungtas (Apžvalga → Apsauga).
+Logical processors	Loginiai procesoriai
+Low	Mažas
+Low priority	Žemas prioritetas
+m	min.
+Magnification	Didinimas
+Magnifier	Didintuvas
+Magnifier: zoom in	Didintuvas: priartinti
+Magnifier: zoom out	Didintuvas: atitolinti
+Mail	Paštas
+Make a copy	Sukurti kopiją
+Make default	Nustatyti kaip numatytąjį
+Make FavorOS easier to see, hear and use	Padarykite FavorOS lengviau matomą, girdimą ir valdomą
+Make primary	Nustatyti kaip pagrindinį
+Manual address	Rankinis adresas
+Manual partitioning	Rankinis skaidymas
+Maximise	Išdidinti
+Maximize window	Išdidinti langą
+Maximum isolation: stealth mode and every blocked packet is logged.	Didžiausia izoliacija: nematomumo režimas ir kiekvieno blokuoto paketo registravimas.
+Maximum speed	Didžiausias greitis
+MB	MB
+Mbit/s	Mbit/s
+mDNS, printers and file sharing in the home network.	mDNS, spausdintuvai ir failų bendrinimas namų tinkle.
+Media	Medijos grotuvas
+Media Player	Medijos grotuvas
+Medium	Vidutinis
+Members	Nariai
+Memory	Atmintis
+Memory clock	Atminties dažnis
+Memory composition	Atminties sudėtis
+Memory pressure	Atminties apkrova
+Menu key	Meniu klavišas
+Message bus between programs	Pranešimų magistralė tarp programų
+MHz	MHz
+Middle click emulation	Vidurinio mygtuko emuliacija
+Minimize animation	Sumažinimo animacija
+Mirror	Veidrodis
+Missing tag_name field in the GitHub Releases response	GitHub Releases atsake trūksta lauko tag_name
+Mode	Režimas
+Model	Modelis
+Modified	Keista
+Modified:	Keista:
+More…	Daugiau…
+Mount	Prijungti
+Mounted at	Prijungta
+Mouse	Pelė
+Mouse and touchpad	Pelė ir jutiklinis kilimėlis
+Move	Perkelti
+Move to Trash	Perkelti į šiukšlinę
+Move to “%1”	Perkelti į „%1“
+Move window to the next workspace	Perkelti langą į kitą darbo sritį
+Move window to the previous workspace	Perkelti langą į ankstesnę darbo sritį
+Moving…	Perkeliama…
+ms	ms
+Multitasking	Daugiaprogramis darbas
+Music	Muzika
+Music and video	Muzika ir vaizdo įrašai
+Muted	Nutildyta
+My devices	Mano įrenginiai
+Name	Pavadinimas
+Name + 001	Pavadinimas + 001
+Name + 1	Pavadinimas + 1
+Name + Date	Pavadinimas + data
+Name cannot be empty	Pavadinimas negali būti tuščias
+Named Pipe creation error: {0}	Named Pipe kūrimo klaida: {0}
+Named Pipe read error: {0}	Named Pipe skaitymo klaida: {0}
+Named Pipe write error: {0}	Named Pipe rašymo klaida: {0}
+native binfmt_pe.ko in the kernel	gimtasis binfmt_pe.ko branduolyje
+Natural scrolling	Natūralus slinkimas
+Nearby devices	Įrenginiai netoliese
+Needs {} disks	Reikia diskų: {}
+Network	Tinklas
+Network connections	Tinklo ryšiai
+Network error while contacting GitHub: {0}	Tinklo klaida jungiantis prie GitHub: {0}
+Network name	Tinklo pavadinimas
+Network printer	Tinklo spausdintuvas
+Network profile	Tinklo profilis
+Network settings applied.	Tinklo nustatymai pritaikyti.
+Never	Niekada
+new build	naujas rinkinys
+New devices appear here automatically.	Nauji įrenginiai čia atsiranda automatiškai.
+New document	Naujas dokumentas
+New document.txt	Naujas dokumentas.txt
+New folder	Naujas aplankas
+New folder with selection	Naujas aplankas su pažymėtais
+New partition	Naujas skaidinys
+New password	Naujas slaptažodis
+New rule	Nauja taisyklė
+New tab	Nauja kortelė
+New VPN connection	Naujas VPN ryšys
+New window	Naujas langas
+Newer	Naujesni
+Next	Toliau
+Next keyboard layout	Kitas klaviatūros išdėstymas
+Next workspace	Kita darbo sritis
+nftables is not available here; rules are saved and applied in FavorOS.	nftables čia nepasiekiamas; taisyklės įrašomos ir pritaikomos FavorOS.
+Night light	Naktinė šviesa
+no	ne
+no (console / X11)	ne (konsolė / X11)
+No adapter	Nėra adapterio
+No app to open this file	Nėra programos šiam failui atverti
+No applications available	Nėra pasiekiamų programų
+No apps installed yet	Programų dar neįdiegta
+No apps yet	Programų dar nėra
+No Bluetooth adapter	Nėra Bluetooth adapterio
+No Bluetooth adapter found	Bluetooth adapteris nerastas
+no command	nėra komandos
+No connection to GitHub. Check Wi-Fi or Ethernet.	Nėra ryšio su GitHub. Patikrinkite Wi-Fi arba Ethernet.
+no container \"{0}\"	nėra konteinerio „{0}“
+no container \"{0}\": favor-box create {0}	nėra konteinerio „{0}“: favor-box create {0}
+No emoji found	Jaustukų nerasta
+no ExecStart=	nėra ExecStart=
+No file chosen (.conf)	Failas nepasirinktas (.conf)
+No file chosen (.ovpn)	Failas nepasirinktas (.ovpn)
+No free space found.	Laisvos vietos nerasta.
+No matches	Atitikmenų nerasta
+No matching files found	Atitinkančių failų nerasta
+No microphone	Nėra mikrofono
+No new printers found	Naujų spausdintuvų nerasta
+No notifications	Nėra pranešimų
+No open windows	Nėra atvertų langų
+No paired devices	Nėra susietų įrenginių
+No partition selected for \"{}\".	Nepasirinktas skaidinys „{}“.
+no password	be slaptažodžio
+No pictures here	Čia nėra paveikslėlių
+No printers are set up yet.	Spausdintuvai dar nesukonfigūruoti.
+No printers yet	Spausdintuvų dar nėra
+No programs are listening for connections.	Jokia programa nelaukia prisijungimų.
+No response from the GitHub API.	Negauta atsako iš GitHub API.
+No RootFS image (*.sqsh) found in the GitHub release.	GitHub leidime nerastas RootFS atvaizdas (*.sqsh).
+No RT_GROUP_ICON icon group found in the file.	Faile nerasta RT_GROUP_ICON piktogramų grupė.
+No rules yet.	Taisyklių dar nėra.
+No sound output found.	Garso išvesties įrenginys nerastas.
+No startup apps. Apps added to startup in their settings, and programs in the Windows Startup folder, appear here.	Nėra paleisties programų. Čia rodomos programos, pridėtos prie paleisties jų nustatymuose, ir programos iš Windows paleisties aplanko.
+No suitable apps	Nėra tinkamų programų
+No VPN connections	Nėra VPN ryšių
+No Wi-Fi adapter	Nėra Wi-Fi adapterio
+No Wi-Fi adapter found	Wi-Fi adapteris nerastas
+No Wi-Fi adapter found (/sys/class/net/*/wireless)	Wi-Fi adapteris nerastas (/sys/class/net/*/wireless)
+No windows on this desktop	Šiame darbalaukyje nėra langų
+no {} image in the catalog	kataloge nėra {} atvaizdo
+None	Nėra
+none	nėra
+Normal	Įprastas
+Not available	Nepasiekiama
+Not chosen	Nepasirinkta
+Not connected	Neprisijungta
+Not defined	Neapibrėžta
+Not enough disk space.	Nepakanka vietos diske.
+Not found	Nerasta
+not installed	neįdiegta
+not installed (expected in {})	neįdiegta (tikėtasi {})
+not loaded (run: modprobe ntsync)	neįkelta (įvykdykite: modprobe ntsync)
+not loaded (using user-space fallback)	neįkelta (naudojamas naudotojo srities atsarginis režimas)
+Not measured	Nematuota
+Not mounted	Neprijungta
+not registered	neužregistruota
+Not running	Neveikia
+not set	nenustatyta
+Not synchronized	Nesinchronizuota
+Note: \"{0}\" is run as \"{1}\".	Pastaba: „{0}“ vykdoma kaip „{1}“.
+Nothing	Nieko
+Nothing found	Nieko nerasta
+Nothing here yet	Čia dar tuščia
+Nothing was blocked recently.	Pastaruoju metu niekas nebuvo užblokuota.
+Notifications	Pranešimai
+Notifications and calendar	Pranešimai ir kalendorius
+NT Registry read error: {0}	NT registro skaitymo klaida: {0}
+NT Registry write error: {0}	NT registro rašymo klaida: {0}
+NumLock on at startup	Įjungti NumLock paleidžiant
+NVMe drive ({0})	NVMe įrenginys ({0})
+occupies	užima
+off	išjungta
+Off	Išjungta
+Off: the pointer moves exactly with the mouse — better for games and precise work	Išjungta: žymeklis juda tiksliai paskui pelę – geriau žaidimams ir tiksliam darbui
+Office	Biuras
+OK	Gerai
+Older	Senesni
+on	įjungta
+On	Įjungta
+On a schedule	Pagal tvarkaraštį
+On battery	Su baterija
+On-screen keyboard	Ekraninė klaviatūra
+One disk	Vienas diskas
+Only in the notification list	Tik pranešimų sąraše
+Only programs allowed by rules can connect out. For experts.	Prisijungti į išorę gali tik taisyklėmis leidžiamos programos. Pažengusiems.
+Only the current workspace	Tik dabartinė darbo sritis
+Only urgent notifications show banners; the rest wait in the list	Juostose rodomi tik skubūs pranešimai; kiti laukia sąraše
+Open	Atverti
+Open a PDF document to read it	Atverkite PDF dokumentą, kad jį skaitytumėte
+Open a video or music file to start playing	Atverkite vaizdo arba muzikos failą, kad pradėtumėte atkūrimą
+Open Desktop in Files	Atverti darbalaukį programoje „Failai“
+Open document	Atverti dokumentą
+Open document…	Atverti dokumentą…
+Open file	Atverti failą
+Open file location	Atverti failo vietą
+Open files	Atverti failai
+Open file…	Atverti failą…
+Open Firewall	Atverti užkardą
+Open in new tab	Atverti naujoje kortelėje
+Open in new window	Atverti naujame lange
+Open in Terminal	Atverti terminale
+Open in {}	Atverti su {}
+Open media	Atverti medijos failą
+Open ports	Atviri prievadai
+Open Settings	Atverti nustatymus
+Open Terminal here	Atverti terminalą čia
+Open the App Store	Atverti programų parduotuvę
+Open Trash	Atverti šiukšlinę
+Open with	Atverti naudojant
+Open With	Atverti naudojant
+Open with…	Atverti naudojant…
+Open · signal {}%	Atviras · signalas {}%
+OpenVPN configuration	OpenVPN konfigūracija
+OpenVPN file	OpenVPN failas
+Orange	Oranžinė
+Orientation	Orientacija
+Other application…	Kita programa…
+Other computers can check that this one is online.	Kiti kompiuteriai gali patikrinti, ar šis yra prisijungęs.
+Other partitions left unchanged: {0}	Kiti skaidiniai palikti nepakeisti: {0}
+Others	Kiti
+Otherwise Alt+Tab shows windows from all workspaces	Priešingu atveju Alt+Tab rodo visų darbo sričių langus
+Outgoing	Išeinantys
+Output	Išvestis
+Output and input devices, volume and system sounds	Išvesties ir įvesties įrenginiai, garsumas ir sistemos garsai
+Output device	Išvesties įrenginys
+Overall utilization	Bendra apkrova
+Overview	Apžvalga
+Overview and search	Apžvalga ir paieška
+Owner	Savininkas
+Package not found in the repositories.	Paketas saugyklose nerastas.
+Packets allowed	Leista paketų
+Packets blocked	Užblokuota paketų
+Pages	Puslapiai
+Pair	Susieti
+Parent process	Tėvinis procesas
+Particles	Dalelės
+Partition {} ({}, {}): {}	Skaidinys {} ({}, {}): {}
+Password	Slaptažodis
+Password changed.	Slaptažodis pakeistas.
+Password removed. Anyone can unlock this computer.	Slaptažodis pašalintas. Bet kas gali atrakinti šį kompiuterį.
+Paste	Įdėti
+Paste a public SSH key (ssh-ed25519 or ssh-rsa)	Įdėkite viešąjį SSH raktą (ssh-ed25519 arba ssh-rsa)
+Path	Kelias
+Path copied	Kelias nukopijuotas
+Pattern	Šablonas
+Paused	Pristabdyta
+PDF document	PDF dokumentas
+PDF documents	PDF dokumentai
+PDF Viewer	PDF peržiūra
+PE parse error: {0}	PE analizės klaida: {0}
+per second	per sekundę
+Performance	Našumas
+Permissions	Teisės
+Petals	Žiedlapiai
+Photos	Nuotraukos
+Pictures	Paveikslėliai
+PID	PID
+PIN or passkey	PIN kodas arba raktas
+Pin to dock	Prisegti prie doko
+Pinned and running apps. Click a running app to show or hide it.	Prisegtos ir veikiančios programos. Spustelėkite veikiančią programą, kad ją parodytumėte arba paslėptumėte.
+Platform	Platforma
+Play a short chime on the active output	Atkurti trumpą signalą aktyvioje išvestyje
+Play sounds for notifications and system events	Atkurti garsus pranešimams ir sistemos įvykiams
+Plugged in	Prijungta prie tinklo
+Plugged in, not charging	Prijungta, neįkraunama
+Pointer	Žymeklis
+Pointer acceleration	Žymeklio greitinimas
+Pointer size	Žymeklio dydis
+Pointer speed	Žymeklio greitis
+Pointer speed, scrolling and touchpad gestures	Žymeklio greitis, slinkimas ir jutiklinio kilimėlio gestai
+Port 22. Sign in with the system password or a key.	Prievadas 22. Prisijungimas sistemos slaptažodžiu arba raktu.
+Port 3389, for the Windows Remote Desktop client	Prievadas 3389, skirtas Windows nuotolinio darbalaukio klientui
+Port 5900	Prievadas 5900
+Port must be a number 1–65535, a range like 6000-6010 or a list.	Prievadas turi būti skaičius 1–65535, intervalas, pvz., 6000-6010, arba sąrašas.
+Port or range	Prievadas arba intervalas
+Port {0} is reserved for the local RDP bridge — choose another port (for example, 5900).	Prievadas {0} rezervuotas vietiniam RDP tiltui – pasirinkite kitą prievadą (pavyzdžiui, 5900).
+port {}	prievadas {}
+Portals for Flatpak apps	Portalai Flatpak programoms
+Portrait	Stačias
+Portrait (flipped)	Stačias (apverstas)
+Position	Padėtis
+Power	Maitinimas
+Power menu	Maitinimo meniu
+Power mode	Maitinimo režimas
+Power saver	Energijos taupymas
+Power saving	Energijos taupymas
+Preparing AUR package builds (base-devel, git, yay)…	Ruošiama AUR paketų kūrimo aplinka (base-devel, git, yay)…
+Preparing disk {0}...	Ruošiamas diskas {0}...
+Preparing pacman keys…	Ruošiami pacman raktai…
+Preparing the disks…	Ruošiami diskai…
+Preparing…	Ruošiama…
+Presentation	Pateiktis
+Press Esc to cancel	Paspauskite Esc, kad atšauktumėte
+Press keys…	Paspauskite klavišus…
+Press left and right buttons together for a middle click	Paspauskite kairįjį ir dešinįjį mygtukus kartu viduriniam spustelėjimui
+Press modifier keys one at a time: Ctrl, then C instead of Ctrl+C	Spauskite keitiklio klavišus po vieną: Ctrl, tada C vietoj Ctrl+C
+Press Super to see all windows, switch desktops and search for apps.	Paspauskite Super, kad pamatytumėte visus langus, perjungtumėte darbalaukius ir ieškotumėte programų.
+Preview	Peržiūra
+Preview mode: disks will not be changed.	Peržiūros režimas: diskai nebus keičiami.
+Preview open windows when hovering a dock icon	Rodyti atvertų langų miniatiūras užvedus ant doko piktogramos
+Previous workspace	Ankstesnė darbo sritis
+Primary	Pagrindinis
+Primary button	Pagrindinis mygtukas
+Primary display	Pagrindinis ekranas
+Print	Spausdinti
+Print on both sides	Spausdinti iš abiejų pusių
+Print test page	Spausdinti bandomąjį puslapį
+Printer	Spausdintuvas
+Printer address, e.g. 192.168.1.50	Spausdintuvo adresas, pvz., 192.168.1.50
+Printers	Spausdintuvai
+Printers connected with USB and printers on your network that support IPP Everywhere or AirPrint are found automatically.	Per USB prijungti spausdintuvai ir jūsų tinklo spausdintuvai, palaikantys IPP Everywhere arba AirPrint, aptinkami automatiškai.
+Printing…	Spausdinama…
+Priority	Prioritetas
+Prism	Prizmė
+Private memory	Privati atmintis
+Processes	Procesai
+Processor	Procesorius
+Profile: {}. Rules: {}.	Profilis: {}. Taisyklės: {}.
+Program	Programa
+program not found in the menu	programa meniu nerasta
+Programs	Programos
+Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it.	Programos šiame kompiuteryje, laukiančios tinklo prisijungimų. Prievadas pasiekiamas iš išorės tik jei tai leidžia taisyklė.
+Properties	Savybės
+protected	apsaugota
+Protection	Apsauga
+Protection is off	Apsauga išjungta
+Protection is on	Apsauga įjungta
+Protects this computer from unwanted network connections	Apsaugo šį kompiuterį nuo nepageidaujamų tinklo ryšių
+Proxy	Tarpinis serveris
+Public network	Viešasis tinklas
+PulseAudio compatibility	Suderinamumas su PulseAudio
+Purple	Violetinė
+Push the pointer into a screen corner to run an action	Pastumkite žymeklį į ekrano kampą, kad įvykdytumėte veiksmą
+Put your device into pairing mode to make it visible here.	Įjunkite įrenginio susiejimo režimą, kad jis būtų matomas čia.
+Quick Look	Greitoji peržiūra
+Quick settings	Greitieji nustatymai
+RAID 0 · speed	RAID 0 · greitis
+RAID 1 · mirror	RAID 1 · veidrodis
+RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {0}).	RAID 10 reikia lyginio diskų skaičiaus, mažiausiai 4 (4, 6, 8; pasirinkta: {0}).
+RAID 10 · speed and safety	RAID 10 · greitis ir saugumas
+RAID 5 needs at least 3 disks (selected: {0}).	RAID 5 reikia mažiausiai 3 diskų (pasirinkta: {0}).
+RAID 5 · balance	RAID 5 · balansas
+RAID array	RAID masyvas
+Range	Intervalas
+RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	RDP sukonfigūruotas prievade {} (xrdp + favor-comp tiltas pasileis FavorOS){1}
+RDP server (remote desktop)	RDP serveris (nuotolinis darbalaukis)
+RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	RDP serveris (xrdp) veikia prievade {} (favor-comp tiltas :{}){2}
+RDP server stopped{0}	RDP serveris sustabdytas{0}
+RDP settings (port {}) saved (starting it live on the host needs root){1}	RDP nustatymai (prievadas {}) įrašyti (tiesioginiam paleidimui pagrindiniame kompiuteryje reikia root teisių){1}
+Read	Skaitymas
+Read aloud	Skaityti balsu
+reads up to {0}× faster	skaitymas iki {0}× greitesnis
+reads up to {}× faster	skaitymas iki {}× greitesnis
+Ready	Paruošta
+Ready to install	Paruošta diegti
+real write	tikrasis įrašymas
+Receive	Gavimas
+Received	Gauta
+Recent	Naujausi
+Recent documents	Naujausi dokumentai
+Recently blocked connections.	Neseniai užblokuoti ryšiai.
+Recently played	Neseniai atkurta
+Recently used	Neseniai naudota
+recommended	rekomenduojama
+Recommended applications	Rekomenduojamos programos
+Recovery	Atkūrimas
+Red	Raudona
+Redo	Grąžinti
+Redone	Grąžinta
+Reduced performance and power usage	Sumažintas našumas ir energijos suvartojimas
+Refresh	Atnaujinti
+Refresh rate	Atnaujinimo dažnis
+Reject	Atmesti
+Release over the dock to pin, or on the desktop to add a shortcut	Atleiskite virš doko, kad prisegtumėte, arba darbalaukyje – nuorodai sukurti
+Release {0} has no *.sqsh file for an OTA update.	Leidime {0} nėra *.sqsh failo OTA atnaujinimui.
+Remote access	Nuotolinė prieiga
+Remote desktop (RDP)	Nuotolinis darbalaukis (RDP)
+Removable	Keičiamasis
+Removable disk	Keičiamasis diskas
+Remove	Pašalinti
+Remove from folder	Pašalinti iš aplanko
+Remove installed Linux applications?	Pašalinti įdiegtas Linux programas?
+Remove the installation media and restart the computer.	Išimkite diegimo laikmeną ir paleiskite kompiuterį iš naujo.
+Removing…	Šalinama…
+Rename	Pervadinti
+Rename bookmark	Pervadinti žymę
+Rename folder	Pervadinti aplanką
+Repeat	Pakartokite
+Repeat delay	Kartojimo delsa
+Repeat speed	Kartojimo greitis
+Repeat the password	Pakartokite slaptažodį
+Replace	Pakeisti
+Replace all	Pakeisti viską
+Replace text	Pakeisti tekstą
+Replace with	Pakeisti į
+Replaced: {}	Pakeista: {}
+Require encryption (MPPE 128-bit)	Reikalauti šifravimo (MPPE 128 bitų)
+Reset all	Atstatyti viską
+Resolution	Skiriamoji geba
+Resolution, refresh rate, scale, orientation and brightness	Skiriamoji geba, atnaujinimo dažnis, mastelis, orientacija ir ryškumas
+Restart	Paleisti iš naujo
+Restart now	Paleisti iš naujo dabar
+Restart to finish the update	Paleiskite iš naujo, kad užbaigtumėte atnaujinimą
+restarted too often (start-limit-hit)	per dažnai paleista iš naujo (start-limit-hit)
+Restore	Atkurti
+Restore or minimize window	Atkurti arba sumažinti langą
+Results for “{}”	Rezultatai užklausai „{}“
+Return to the previous version	Grįžti prie ankstesnės versijos
+Revert	Atstatyti
+Review	Peržiūra
+RFB/DES password	RFB/DES slaptažodis
+Right	Dešinėje
+Right Alt	Dešinysis Alt
+Right Ctrl	Dešinysis Ctrl
+Right Win	Dešinysis Win
+Right {}%	Dešinė {}%
+Roll back	Grąžinti
+Rollback to the previous FavorOS version is scheduled. Restart the system to perform it.	Suplanuotas grįžimas prie ankstesnės FavorOS versijos. Paleiskite sistemą iš naujo, kad jį atliktumėte.
+Rules	Taisyklės
+Rules applied.	Taisyklės pritaikytos.
+Rules are active in the kernel. Profile: {}	Taisyklės veikia branduolyje. Profilis: {}
+Rules are checked from top to bottom; anything not allowed is blocked.	Taisyklės tikrinamos iš viršaus į apačią; viskas, kas neleidžiama, blokuojama.
+Rules are saved but not active yet. Press Apply.	Taisyklės įrašytos, bet dar neveikia. Paspauskite „Taikyti“.
+Rules saved. They will be applied when FavorOS starts (no permission to change them now).	Taisyklės įrašytos. Jos bus pritaikytos paleidus FavorOS (dabar trūksta teisių joms keisti).
+Run	Paleisti
+Run new task	Paleisti naują užduotį
+Run with FavorOS (Windows)	Paleisti su FavorOS (Windows)
+Running	Veikia
+s	s
+Safe to remove hardware	Aparatūrą galima saugiai atjungti
+Safely eject	Saugiai išstumti
+Same as HTTP	Toks pat kaip HTTP
+Save	Įrašyti
+Save as	Įrašyti kaip
+Save as…	Įrašyti kaip…
+Save name	Įrašyti pavadinimą
+Saved	Įrašyta
+Saved networks	Įrašyti tinklai
+Scale	Mastelis
+Scheduled rollback cancelled.	Suplanuotas grįžimas atšauktas.
+Scientific	Mokslinis
+Screen	Ekranas
+Screen blank	Ekrano išjungimas
+Screen brightness	Ekrano ryškumas
+Screen reader	Ekrano skaitytuvas
+Screen recording	Ekrano įrašymas
+Screen sharing (VNC)	Ekrano bendrinimas (VNC)
+Screenshot	Ekrano kopija
+Screenshot of an area	Srities ekrano kopija
+Screenshot of the screen	Viso ekrano kopija
+Scrollback history	Slinkties istorija
+Scrolling speed	Slinkimo greitis
+Search	Ieškoti
+Search again	Ieškoti dar kartą
+Search by name or PID	Ieškoti pagal pavadinimą arba PID
+Search emoji	Ieškoti jaustukų
+Search in current folder and subfolders…	Ieškoti dabartiniame aplanke ir poaplankiuose…
+Search languages	Ieškoti kalbų
+Search languages and layouts	Ieškoti kalbų ir išdėstymų
+Search programs	Ieškoti programų
+Search settings	Ieškoti nustatymų
+Searching for nearby devices…	Ieškoma įrenginių netoliese…
+Secondary click	Antrinis spustelėjimas
+Secure tunnels to your office or a private network: WireGuard, OpenVPN and PPTP.	Saugūs tuneliai į jūsų biurą ar privatų tinklą: WireGuard, OpenVPN ir PPTP.
+Secured · signal {}%	Apsaugotas · signalas {}%
+Seeing	Regėjimas
+Select a disk.	Pasirinkite diską.
+Select a nearby device below to pair it.	Žemiau pasirinkite netoliese esantį įrenginį, kad jį susietumėte.
+Select all	Pažymėti viską
+Select at least 2 disks for RAID 0.	RAID 0 pasirinkite mažiausiai 2 diskus.
+Select at least 2 disks for RAID 1.	RAID 1 pasirinkite mažiausiai 2 diskus.
+Select folder	Pasirinkti aplanką
+Select one disk.	Pasirinkite vieną diską.
+Select or create a boot partition (EFI, 512 MB).	Pasirinkite arba sukurkite įkrovos skaidinį (EFI, 512 MB).
+Select or create a partition for drive C:.	Pasirinkite arba sukurkite skaidinį diskui C:.
+Selected items will be permanently deleted and cannot be restored.	Pasirinkti elementai bus ištrinti visam laikui ir jų nebus galima atkurti.
+selected {}	pažymėta: {}
+Selection	Sritis
+Send	Siuntimas
+Sent	Išsiųsta
+Sent to the printer	Išsiųsta į spausdintuvą
+Server	Serveris
+Servers	Serveriai
+Servers from your router or provider	Serveriai iš jūsų maršrutizatoriaus ar tiekėjo
+Services	Tarnybos
+session user not found, running as root	seanso naudotojas nerastas, vykdoma kaip root
+Set	Nustatyti
+set (SHA-256)	nustatytas (SHA-256)
+Set a password	Nustatyti slaptažodį
+Set manually	Nustatyta rankiniu būdu
+Set the time zone automatically	Nustatyti laiko juostą automatiškai
+Set time automatically	Nustatyti laiką automatiškai
+Setting up account {} (password={}, auto-login={})...	Nustatoma paskyra {} (slaptažodis={}, automatinis prisijungimas={})...
+Settings	Nustatymai
+Several desktops	Keli darbalaukiai
+SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.	SHA-256 kontrolinė suma nesutampa! Tikėtasi {}, gauta {}. Atsisiuntimas atmestas.
+SHA-256 verified ✓	SHA-256 patvirtinta ✓
+Shared	Bendroji
+Shared GPU memory	Bendroji GPU atmintis
+Show at start	Rodyti paleidžiant
+Show battery percentage	Rodyti baterijos procentus
+Show desktop	Rodyti darbalaukį
+Show details	Rodyti išsamiau
+Show hidden files	Rodyti paslėptus failus
+Show in Files	Rodyti programoje „Failai“
+Show in Store	Rodyti parduotuvėje
+Show pointer	Rodyti žymeklį
+Show seconds	Rodyti sekundes
+Show the date	Rodyti datą
+Show the top bar and dock on this screen	Rodyti viršutinę juostą ir doką šiame ekrane
+Show Trash on Desktop	Rodyti šiukšlinę darbalaukyje
+Show window previews	Rodyti langų miniatiūras
+Showing first 200 KB	Rodomi pirmieji 200 KB
+Shown on the Log page.	Rodoma puslapyje „Žurnalas“.
+Shut down	Išjungti
+Sign in automatically	Prisijungti automatiškai
+Sign-in and lock	Prisijungimas ir užraktas
+Signal	Signalas
+Silently drop unwanted packets instead of refusing them.	Tyliai pašalinti nepageidaujamus paketus, užuot siuntus atmetimo atsaką.
+Single click	Vienas spustelėjimas
+Single disk	Vienas diskas
+Size	Dydis
+Size, GB	Dydis, GB
+Skip	Praleisti
+Skip the lock screen when the computer starts	Praleisti užrakto ekraną paleidžiant kompiuterį
+Sleep	Miego režimas
+Slow motion of the live wallpaper on the desktop	Lėtas gyvo fono paveikslėlio judėjimas darbalaukyje
+Small	Mažas
+Smart	Išmanusis
+Smooth (display rate)	Sklandus (ekrano dažnis)
+Smooth cursor animation	Sklandi žymeklio animacija
+Smooth transitions in windows and menus	Sklandūs perėjimai languose ir meniu
+Snap to the left / right half	Prilipdyti prie kairės / dešinės pusės
+Snap windows	Prilipdyti langus
+software fallback (FS without -O casefold)	programinis atsarginis režimas (FS be -O casefold)
+Some target names conflict with existing files.	Kai kurie paskirties pavadinimai sutampa su esamais failais.
+Sort alphabetically	Rikiuoti pagal abėcėlę
+Sort by	Rikiuoti pagal
+Sound	Garsas
+Sound test	Garso patikra
+Source	Šaltinis
+Source address	Šaltinio adresas
+Source code	Pirminis tekstas
+Source file	Šaltinio failas
+Source must be any, an IP address or a network like 192.168.1.0/24.	Šaltinis turi būti any, IP adresas arba tinklas, pvz., 192.168.1.0/24.
+Speaks the focused window, notifications and menu items	Skaito garsiai aktyvų langą, pranešimus ir meniu elementus
+Special characters	Specialieji simboliai
+Speech synthesis is not installed in this system image	Kalbos sintezė neįdiegta šiame sistemos atvaizde
+Speed	Greitis
+Speed and mirror	Greitis ir veidrodis
+Speed and protection	Greitis ir apsauga
+Spreadsheet	Skaičiuoklė
+SquashFS verified ✓	SquashFS patvirtinta ✓
+SSD	SSD
+SSD drive ({0})	SSD įrenginys ({0})
+SSH (terminal)	SSH (terminalas)
+SSH configured on port {} (the dropbear daemon will start in FavorOS){1}	SSH sukonfigūruotas prievade {} (dropbear tarnyba pasileis FavorOS){1}
+SSH remote access	SSH nuotolinė prieiga
+SSH server (Dropbear) running on port {}{1}	SSH serveris (Dropbear) veikia prievade {}{1}
+SSH server (remote terminal)	SSH serveris (nuotolinis terminalas)
+SSH server stopped{0}	SSH serveris sustabdytas{0}
+SSH settings (port {}) saved (starting it live on the host needs root){1}	SSH nustatymai (prievadas {}) įrašyti (tiesioginiam paleidimui pagrindiniame kompiuteryje reikia root teisių){1}
+Standard performance and power usage	Standartinis našumas ir energijos suvartojimas
+Start	Pradėti
+Start at	Pradėti nuo
+Start it: favor-svc daemon &	Paleiskite ją: favor-svc daemon &
+start process did not finish in time	paleidimo procesas nebaigė darbo laiku
+start process exited: {}	paleidimo procesas baigėsi: {}
+Started	Paleista
+Started the separate “FavorOS Firewall” app	Paleista atskira programa „FavorOS užkarda“
+Starting service {0}…	Paleidžiama tarnyba {0}…
+Startup apps	Paleisties programos
+Startup impact	Paleidimo poveikis
+State	Būsena
+Status	Būsena
+Stealth mode	Nematomumo režimas
+Sticky keys	Klampūs klavišai
+Stop recording	Sustabdyti įrašymą
+Stopped	Sustabdyta
+Stored	Saugoma
+Strict	Griežtas
+Stronger text and borders in the shell and FavorOS apps	Ryškesnis tekstas ir rėmeliai apvalkale bei FavorOS programose
+Style	Stilius
+Suspended	Pristabdyta
+Swap	Mainų atmintis
+Swap Alt and Win	Sukeisti Alt ir Win
+Swap file	Mainų failas
+Swipe up for overview and apps, left or right to switch workspaces	Braukite aukštyn apžvalgai ir programoms, kairėn arba dešinėn – darbo sritims perjungti
+Switch keyboard layout	Perjungti klaviatūros išdėstymą
+Switch layouts with	Perjungti išdėstymus naudojant
+Switch window	Perjungti langą
+Switch windows	Perjungti langus
+Switching between apps (Alt+Tab)	Perjungimas tarp programų (Alt+Tab)
+Symbols	Simboliai
+SYN flood protection	Apsauga nuo SYN atakų
+Synchronize	Sinchronizuoti
+Synchronize now	Sinchronizuoti dabar
+Synchronized	Sinchronizuota
+system	sistemos
+System default	Sistemos numatytasis
+System details	Sistemos informacija
+System folder	Sistemos aplankas
+System library {0} is missing: add it to the C:\\Windows\\System32 base layer or a compat-db.toml rule	Trūksta sistemos bibliotekos {0}: pridėkite ją į C:\\Windows\\System32 pagrindinį sluoksnį arba compat-db.toml taisyklę
+System processes	Sistemos procesai
+System sounds	Sistemos garsai
+System sounds volume	Sistemos garsų garsumas
+Tags	Žymos
+Tap to click	Bakstelėti norint spustelėti
+Tap with one finger to left-click, two fingers to right-click	Bakstelėjimas vienu pirštu – kairysis spustelėjimas, dviem – dešinysis
+Task Manager	Užduočių tvarkytuvė
+Task manager	Užduočių tvarkytuvė
+TB	TB
+Technology	Technologija
+Temperature	Temperatūra
+Terminal	Terminalas
+Test	Tikrinti
+Test PE generated ({2}): {} ({} bytes)	Sugeneruotas bandomasis PE ({2}): {} ({} baitų)
+Text	Tekstas
+Text 20 % larger	Tekstas 20 % didesnis
+Text document	Tekstinis dokumentas
+Text Editor	Teksto rengyklė
+Text files	Tekstiniai failai
+Text to add	Pridedamas tekstas
+The app exited with code {}.	Programa baigė darbą su kodu {}.
+The app needs the .NET / Wine Mono runtime in the FavorOS image	Programai reikalinga .NET / Wine Mono vykdymo aplinka FavorOS atvaizde
+The boot partition is too small (100 MB or more is needed).	Įkrovos skaidinys per mažas (reikia bent 100 MB).
+The boot partition needs 512 MB of free space.	Įkrovos skaidiniui reikia 512 MB laisvos vietos.
+The built-in Win32 engine was not found (expected in {}/bin/wine or in PATH).\nIn Stage 2 the engine (Wine + DXVK + VKD3D) will be packaged into the FavorOS image.	Integruotas Win32 variklis nerastas (tikėtasi {}/bin/wine arba PATH).\n2 etape variklis (Wine + DXVK + VKD3D) bus įtrauktas į FavorOS atvaizdą.
+The catalogue is empty	Katalogas tuščias
+The Compose key types characters like «, », —, €, ©, é: press it, then two keys (for example Compose < < = «).	Klavišu Compose įvedami tokie simboliai kaip «, », —, €, ©, é: paspauskite jį, tada du klavišus (pavyzdžiui, Compose < < = «).
+The current password is wrong.	Dabartinis slaptažodis neteisingas.
+the daemon exited right after starting	tarnyba baigė darbą iš karto paleidus
+The disk uses the old MBR format. To install FavorOS, wipe the disk (a GPT table will be created).	Diskas naudoja seną MBR formatą. Norėdami įdiegti FavorOS, išvalykite diską (bus sukurta GPT lentelė).
+The disk will be wiped completely ({} partitions will be deleted)	Diskas bus visiškai išvalytas (bus ištrinta skaidinių: {})
+The document has unsaved changes. Discard them?	Dokumente yra neįrašytų pakeitimų. Juos atmesti?
+The downloaded file is not a valid SquashFS image.	Atsisiųstas failas nėra tinkamas SquashFS atvaizdas.
+The favor-fwcore app was not found (/usr/bin/favor-fwcore)	Programa favor-fwcore nerasta (/usr/bin/favor-fwcore)
+The FavorOS service manager is not responding ({}: {1}).	FavorOS tarnybų tvarkytuvė neatsako ({}: {1}).
+The first layout is used by default. Switch between them with the shortcut below or from the top bar.	Pirmasis išdėstymas naudojamas pagal numatymą. Perjunkite juos žemiau esančiu klavišų deriniu arba viršutinėje juostoje.
+The gateway must be in the same network as the address.	Tinklų sietuvas turi būti tame pačiame tinkle kaip ir adresas.
+The key must be on a single line	Raktas turi būti vienoje eilutėje
+The language changes immediately in the shell and the apps.	Kalba iš karto pasikeičia apvalkale ir programose.
+The new partition \"{}\" did not appear in the system.	Naujas skaidinys „{}“ neatsirado sistemoje.
+The package conflicts with programs already installed.	Paketas konfliktuoja su jau įdiegtomis programomis.
+The password must be at least 4 characters long.	Slaptažodis turi būti bent 4 simbolių ilgio.
+The password must have at least 4 characters.	Slaptažodyje turi būti bent 4 simboliai.
+The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password.	Slaptažodis apsaugo užrakto ekraną ir nuotolinį prisijungimą (SSH). Palikite tuščią, jei norite prisijungti be slaptažodžio.
+The password protects the lock screen, the console and remote sign-in (SSH).	Slaptažodis apsaugo užrakto ekraną, konsolę ir nuotolinį prisijungimą (SSH).
+The passwords do not match.	Slaptažodžiai nesutampa.
+The picture of this layout is not available.	Šio išdėstymo paveikslėlis nepasiekiamas.
+The prepared update was cancelled and removed from disk.	Paruoštas atnaujinimas atšauktas ir pašalintas iš disko.
+The previous settings return in {} s.	Ankstesni nustatymai sugrįš po {} s.
+The previous version will start after restart	Paleidus iš naujo pasileis ankstesnė versija
+The printing service is not running in this system image.	Spausdinimo tarnyba šiame sistemos atvaizde neveikia.
+The quick brown fox jumps over the lazy dog	Įlinkdama fechtuotojo špaga sublykčiojusi pragręžė apvalų arbūzą
+The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	Pasirinktų diskų dydžiai skiriasi ({} ir {}): RAID masyvo dydis nustatomas pagal mažiausią diską ({}).
+The speed of RAID 0 and the reliability of RAID 1.	RAID 0 greitis ir RAID 1 patikimumas.
+The Start menu is empty ({}).	Pradžios meniu tuščias ({}).
+The system keeps running	Sistema toliau veikia
+The tools for this VPN type are not installed in this system image.	Šio VPN tipo įrankiai šiame sistemos atvaizde neįdiegti.
+The VNC port must be in the range 1024..65535 (usually 5900).	VNC prievadas turi būti intervale 1024..65535 (paprastai 5900).
+The whole disk is erased and used for FavorOS.	Visas diskas ištrinamas ir naudojamas FavorOS.
+The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	Visas diskas ištrinamas. Turite kelis diskus? Pasirinkite „RAID masyvas“, kad juos sujungtumėte.
+The whole disk is used for FavorOS	Visas diskas naudojamas FavorOS
+The whole system updates at once and can roll back if something goes wrong.	Visa sistema atnaujinama vienu kartu ir gali grįžti atgal, jei kas nors nepavyktų.
+The {} container already exists	Konteineris {} jau yra
+The {} container is ready. Its programs will appear in the FavorOS menu.	Konteineris {} paruoštas. Jo programos atsiras FavorOS meniu.
+Theme	Tema
+Theme, accent colour and wallpaper	Tema, akcento spalva ir fono paveikslėlis
+There are unsaved changes.	Yra neįrašytų pakeitimų.
+These are installed applications. Please remove them via the Store.	Tai įdiegtos programos. Pašalinkite jas per Parduotuvę.
+They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	Jie veikia FavorOS seanse (favor-comp). Paleiskite FavorOS įprastai ir vėl atverkite šį puslapį.
+This cannot be undone.	Šio veiksmo negalima atšaukti.
+This folder is empty	Šis aplankas tuščias
+This is how text looks with your settings.	Taip tekstas atrodo su jūsų nustatymais.
+This is the installation USB drive — you cannot install onto it.	Tai diegimo USB laikmena – į ją diegti negalima.
+This item will be permanently deleted and cannot be restored.	Šis elementas bus ištrintas visam laikui ir jo nebus galima atkurti.
+This month	Šį mėnesį
+This name cannot be used	Šio pavadinimo naudoti negalima
+this package has no windowed program: start it from the Terminal	šis paketas neturi langinės programos: paleiskite ją iš Terminalo
+This release only has an ISO image. For a seamless OTA update, attach favoros-rootfs.sqsh (script os-builder/publish-release.sh).	Šiame leidime yra tik ISO atvaizdas. Sklandžiam OTA atnaujinimui pridėkite favoros-rootfs.sqsh (scenarijus os-builder/publish-release.sh).
+This week	Šią savaitę
+Thousands of Linux apps from Flathub: browsers, office, games, graphics.	Tūkstančiai Linux programų iš Flathub: naršyklės, biuro programos, žaidimai, grafika.
+Threads	Gijos
+Three or more disks; survives one failed disk	Trys ar daugiau diskų; atlaiko vieno disko gedimą
+Throughput	Pralaidumas
+Tick two or more disks — they become one drive C:. Everything on them will be erased.	Pažymėkite du ar daugiau diskų – jie taps vienu disku C:. Viskas juose bus ištrinta.
+Time	Laikas
+Time left	Liko laiko
+Time zone	Laiko juosta
+to	iki
+Today	Šiandien
+Too many attempts. Try again in {} s.	Per daug bandymų. Bandykite dar kartą po {} s.
+Top bar	Viršutinė juosta
+Top left	Viršutinis kairysis
+Top right	Viršutinis dešinysis
+Touchpad	Jutiklinis kilimėlis
+Touchpad gestures	Jutiklinio kilimėlio gestai
+Transfer rate	Perdavimo sparta
+Trash	Šiukšlinė
+Trash is empty	Šiukšlinė tuščia
+Try again	Bandyti dar kartą
+Try FavorOS without installing	Išbandyti FavorOS nediegiant
+Try it	Išbandykite
+Try it: click or double-click here, scroll over it	Išbandykite: spustelėkite arba dukart spustelėkite čia, paslinkite ratuku
+Turn off only for servers without encryption.	Išjunkite tik serveriams be šifravimo.
+Turn off screen	Išjungti ekraną
+Turn off to allow keys only	Išjunkite, kad leistumėte tik raktus
+Turn on and off at set times	Įjungti ir išjungti nustatytu laiku
+Turn the screen off after inactivity	Išjungti ekraną po neveiklumo
+Two-finger click	Spustelėjimas dviem pirštais
+Type	Tipas
+Type the name of a program, a command or a Windows program (.exe).	Įveskite programos pavadinimą, komandą arba Windows programą (.exe).
+Type to search apps and files	Rašykite, kad ieškotumėte programų ir failų
+Type with the mouse or a touch screen; also opens from the keyboard icon in the panel	Rašykite pele arba jutikliniu ekranu; taip pat atveriama klaviatūros piktograma skydelyje
+Type:	Tipas:
+Typing	Teksto įvedimas
+Underline	Pabraukimas
+Undo	Atšaukti
+Undone	Atšaukta
+Unexpected character '{}' at position {}	Netikėtas simbolis '{}' pozicijoje {}
+Unexpected end of JSON	Netikėta JSON pabaiga
+Ungroup folder	Išgrupuoti aplanką
+Universal access	Prieinamumas
+Unknown date	Nežinoma data
+unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	nežinoma distribucija „{0}“ (galimos: ubuntu, debian, fedora, arch)
+Unknown program	Nežinoma programa
+unknown source	nežinomas šaltinis
+unpacking failed	išpakavimas nepavyko
+Unpin from dock	Atsegti nuo doko
+Unsupported SSH key type: {}	Nepalaikomas SSH rakto tipas: {}
+Untagged	Be žymų
+Unterminated \\uXXXX escape	Nebaigta \\uXXXX seka
+Unterminated escape sequence	Nebaigta valdymo seka
+Unterminated JSON string	Neužbaigta JSON eilutė
+Until full	Iki pilnos įkrovos
+Untitled	Be pavadinimo
+Up time	Veikimo laikas
+Up to 4 layouts can be active at once.	Vienu metu gali būti aktyvūs iki 4 išdėstymų.
+up to {0}× faster	iki {0}× greitesnis
+up to {}× faster	iki {}× greitesnis
+Update	Atnaujinti
+Update all	Atnaujinti viską
+Updates	Atnaujinimai
+Updates work on the installed system	Atnaujinimai veikia įdiegtoje sistemoje
+Updating the package list…	Atnaujinamas paketų sąrašas…
+Usage: service <service> start|stop|restart|reload|status | service --status-all	Naudojimas: service <tarnyba> start|stop|restart|reload|status | service --status-all
+USB and network printers, print queue	USB ir tinklo spausdintuvai, spausdinimo eilė
+USB drive ({0})	USB laikmena ({0})
+Use a fixed IP address instead of getting one automatically (DHCP)	Naudoti pastovų IP adresą vietoj automatinio (DHCP)
+Use a proxy server	Naudoti tarpinį serverį
+use as boot partition (no formatting)	naudoti kaip įkrovos skaidinį (be formatavimo)
+Use as default	Naudoti pagal numatymą
+Use groups	Naudoti grupes
+Useful for Mac keyboards	Naudinga Mac klaviatūroms
+User	Naudotojas
+user \"{0}\" not found	naudotojas „{0}“ nerastas
+user \"{0}\" not found in /etc/passwd	naudotojas „{0}“ nerastas /etc/passwd
+user \"{0}\" not found in container {1}	naudotojas „{0}“ nerastas konteineryje {1}
+User name	Naudotojo vardas
+Users	Naudotojai
+Utilities	Įrankiai
+Utilization	Apkrova
+Version	Versija
+Version {}	Versija {}
+Version, hardware and what FavorOS is built on	Versija, aparatinė įranga ir FavorOS pagrindas
+Video	Vaizdo įrašai
+Video memory	Vaizdo atmintis
+Videos	Vaizdo įrašai
+VirtIO virtual disk ({0})	VirtIO virtualusis diskas ({0})
+Visibility	Matomumas
+visible	matoma
+VNC server (RFB 3.8) active on port {} ({1}{2}){3}	VNC serveris (RFB 3.8) aktyvus prievade {} ({1}{2}){3}
+VNC server (screen sharing)	VNC serveris (ekrano bendrinimas)
+VNC server disabled{0}	VNC serveris išjungtas{0}
+Volume	Garsumas
+VPN	VPN
+Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD	Vulkan (DXVK/VKD3D) inicijavimo klaida: patikrinkite GPU tvarkyklę (/dev/dri) ir Vulkan ICD
+W	W
+Wallpaper	Fono paveikslėlis
+Warmer colours in the evening are easier on the eyes and help you fall asleep	Šiltesnės spalvos vakare mažiau vargina akis ir padeda užmigti
+Web browser	Žiniatinklio naršyklė
+Welcome to FavorOS	Sveiki atvykę į FavorOS
+Welcome, {}!	Sveiki, {}!
+What do you want to do?	Ką norite daryti?
+Where to install	Kur įdiegti
+Which app opens links, music, videos, photos and documents	Kuri programa atveria nuorodas, muziką, vaizdo įrašus, nuotraukas ir dokumentus
+Wi-Fi	Wi-Fi
+Wi-Fi and VPN	Wi-Fi ir VPN
+Wi-Fi connection	Wi-Fi ryšys
+Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right.	Wi-Fi, Bluetooth, garsas, ryškumas ir tamsus stilius – viršuje dešinėje.
+Will be deleted	Bus ištrinta
+Window	Langas
+Window to the left half	Langas į kairę pusę
+Window to the right half	Langas į dešinę pusę
+Windows	Windows
+Windows and workspaces overview	Langų ir darbo sričių apžvalga
+Windows programs	Windows programos
+Windows: {}	Langai: {}
+Wired	Laidinis
+Wired connection	Laidinis ryšys
+WireGuard configuration	WireGuard konfigūracija
+WireGuard file	WireGuard failas
+Working folder	Darbinis aplankas
+Working set	Darbinis rinkinys
+Workspace 1	1 darbo sritis
+Workspace 2	2 darbo sritis
+Workspace 3	3 darbo sritis
+Workspace 4	4 darbo sritis
+wpa_supplicant error: {}	wpa_supplicant klaida: {}
+Wrap	Kelti eilutes
+Write	Rašymas
+Wrong password. Try again.	Neteisingas slaptažodis. Bandykite dar kartą.
+Yellow	Geltona
+Yes	Taip
+yes	taip
+Yesterday	Vakar
+You can change them in Settings → Keyboard.	Juos galite pakeisti Nustatymai → Klaviatūra.
+You can find it in the app menu.	Ją rasite programų meniu.
+Your account, password and sign-in	Jūsų paskyra, slaptažodis ir prisijungimas
+Your computer is protected	Jūsų kompiuteris apsaugotas
+Your desktop	Jūsų darbalaukis
+Your name	Jūsų vardas
+Zombie	Zombis
+{0} (Flathub, bwrap sandbox={1})	{0} (Flathub, bwrap izoliacija={1})
+{0} B	{0} B
+{0}: a built-in FavorOS service, always enabled.\n	{0}: integruota FavorOS tarnyba, visada įjungta.\n
+{0}: a built-in FavorOS service, managed by the system.	{0}: integruota FavorOS tarnyba, valdoma sistemos.
+{0}: a built-in FavorOS service, started by the system.	{0}: integruota FavorOS tarnyba, paleidžiama sistemos.
+{0}: this unit type is not supported in FavorOS, skipping.	{0}: šis vieneto tipas FavorOS nepalaikomas, praleidžiama.
+{0}: unknown package type (need .deb, .rpm or .pkg.tar.zst)	{0}: nežinomas paketo tipas (reikia .deb, .rpm arba .pkg.tar.zst)
+{1} Details: {}	{1} Išsamiau: {}
+{1} error: {}	{1} klaida: {}
+{1} Release page: {}	{1} Leidimo puslapis: {}
+{1} {} failed: {2} {3}	{1} {} nepavyko: {2} {3}
+{:.0} GB, {:.0} GB free	{:.0} GB, laisva {:.0} GB
+{:.0} KB	{:.0} KB
+{:.0} MB	{:.0} MB
+{:.1} GB	{:.1} GB
+{:.1} MB	{:.1} MB
+{:.2} TB	{:.2} TB
+{} exited: {1}	{} baigė darbą: {1}
+{} free	Laisva {}
+{} h	{} val.
+{} h {} min	{} val. {} min.
+{} in queue	Eilėje: {}
+{} items	Elementų: {}
+{} left	liko {}
+{} min	{} min.
+{} pages	Puslapių: {}
+{} remaining	liko {}
+{} until full	{} iki pilnos įkrovos
+{}% · charging	{}% · įkraunama
+{}: timed out	{}: baigėsi laukimo laikas
+“%1” did not close. End it forcibly? Unsaved data will be lost.	„%1“ neužsidarė. Užbaigti priverstinai? Neįrašyti duomenys bus prarasti.
+“{}” is installed	„{}“ įdiegta
+↑↓ choose · Enter paste · Esc close	↑↓ rinktis · Enter įdėti · Esc užverti
+↗ Link	↗ Nuoroda
+Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.	Uždarytos programos vėl atveriamos greičiau, tačiau naudojama atmintis nemažėja. Išjungus, podėlis išvalomas praėjus kelioms sekundėms po programos uždarymo.
+Keep file cache in memory	Laikyti failų podėlį atmintyje
+Cannot set the clock	Nepavyko nustatyti laikrodžio
+dark from	tamsi nuo
+FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses.	FavorOS yra laisvoji programinė įranga pagal GNU GPL 3 ar naujesnės versijos licenciją. Visų komponentų licencijos yra aplanke /usr/share/licenses.
+Licences	Licencijos
+Light by day, dark after sunset	Šviesi dieną, tamsi po saulėlydžio
+light from	šviesi nuo
+No connection to the time servers	Nėra ryšio su laiko serveriais
+Off: the date and time are set below	Išjungta: data ir laikas nustatomi žemiau
+Synchronized at	Sinchronizuota
+This date does not exist	Tokios datos nėra
+Waiting for the network	Laukiama tinklo

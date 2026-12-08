@@ -1,0 +1,1587 @@
+# English source	translation
+       Restart the computer: favor-init will apply it atomically with a .prev backup.	       Indítsa újra a számítógépet: a favor-init atomikusan alkalmazza, .prev biztonsági mentéssel.
+  [OK] Case-insensitive NT Registry: {0}	  [OK] Kis- és nagybetűre érzéketlen NT Registry: {0}
+  [OK] FavorOS {1} update prepared ({}).	  [OK] A FavorOS {1} frissítés előkészítve ({}).
+  [{}] Drive C:\\         : {} (casefold={})	  [{}] C:\\ meghajtó      : {} (casefold={})
+  [{}] Flatpak store     : {}	  [{}] Flatpak áruház    : {}
+  [{}] Kernel /dev/ntsync: {}	  [{}] Kernel /dev/ntsync: {}
+  [{}] KVM virtualization: {}	  [{}] KVM virtualizáció : {}
+  [{}] Module /dev/favor_nt: {}	  [{}] /dev/favor_nt modul: {}
+  [{}] Module binfmt_pe  : {}	  [{}] binfmt_pe modul   : {}
+  [{}] Wayland session   : {}	  [{}] Wayland munkamenet: {}
+  [{}] Win32 engine      : {}	  [{}] Win32 motor       : {}
+  Architecture   : {}	  Architektúra   : {}
+  Command        : {}	  Parancs        : {}
+  Current version: {0}	  Jelenlegi verzió: {0}
+  Database rules : {}	  Adatbázis-szabályok: {}
+  Downloading    : {0}	  Letöltés       : {0}
+  Drive C:\\   : {}	  C:\\ meghajtó: {}
+  Drive Z:\\   : {}	  Z:\\ meghajtó: {}
+  Environment    :	  Környezet      :
+  Graphics       : {}	  Grafika        : {}
+  Hint           : run `favor update --apply` or open \"Settings -> OS Update\".	  Tipp           : futtassa a `favor update --apply` parancsot, vagy nyissa meg a „Beállítások -> Rendszerfrissítés” menüt.
+  Icon saved: {} ({} bytes)	  Ikon mentve: {} ({} bájt)
+  Icons in .rsrc : {}	  Ikonok (.rsrc) : {}
+  Imports ({})    : {}	  Importok ({})   : {}
+  Installer      : {}	  Telepítő       : {}
+  Latest release : {0} ({1})	  Legújabb kiadás: {0} ({1})
+  Linux path     : {}	  Linux útvonal  : {}
+  Manifest DPI   : {}	  DPI-jegyzék    : {}
+  Manifest UAC   : {}	  UAC-jegyzék    : {}
+  OS root     : {}	  Rendszergyökér: {}
+  OTA image      : not attached (expected favoros-rootfs.sqsh in the release).	  OTA-lemezkép   : nincs csatolva (a kiadásban favoros-rootfs.sqsh szükséges).
+  OTA image      : {0}	  OTA-lemezkép   : {0}
+  Page           : https://github.com/{0}/releases	  Oldal          : https://github.com/{0}/releases
+  Repository     : https://github.com/{0}	  Tároló         : https://github.com/{0}
+  Runtimes       : {}	  Futtatókörnyezetek: {}
+  Sections ({})   : {}	  Szekciók ({})   : {}
+  Shader cache: {}	  Shader-gyorsítótár: {}
+  Status         : FavorOS {0} is up to date.	  Állapot        : a FavorOS {0} naprakész.
+  Status         : the repository has no published releases yet.	  Állapot        : a tárolóban még nincsenek közzétett kiadások.
+  Status         : update available {0} -> {1}!	  Állapot        : frissítés érhető el: {0} -> {1}!
+  Subsystem      : {}	  Alrendszer     : {}
+  Target type    : {}	  Céltípus       : {}
+  Type           : {}	  Típus          : {}
+  Wayland driver : {}	  Wayland-illesztő: {}
+  Win32 engine   : {}	  Win32 motor    : {}
+  Windows path   : {}	  Windows útvonal: {}
+  Windows version: {}	  Windows verzió : {}
+ • firewall: {0}	 • tűzfal: {0}
+ • port {}/TCP opened in the firewall	 • a(z) {}/TCP port megnyitva a tűzfalban
+ • RDP firewall rule disabled	 • az RDP tűzfalszabály letiltva
+ • SSH firewall rule disabled	 • az SSH tűzfalszabály letiltva
+ • VNC firewall rule disabled	 • a VNC tűzfalszabály letiltva
+% Utilization	% kihasználtság
+(built-in FavorOS service)	(beépített FavorOS-szolgáltatás)
+(outside C:\\)	(a C:\\ meghajtón kívül)
++ Copy	+ Másolat
++ Drive C:	+ C: meghajtó
++ EFI	+ EFI
+, view only	, csak megtekintés
+.deb package (Debian / Ubuntu)	.deb csomag (Debian / Ubuntu)
+.rpm package (Fedora / Red Hat)	.rpm csomag (Fedora / Red Hat)
+/s	/s
+1 hour	1 óra
+1 min	1 perc
+10 min	10 perc
+15 min	15 perc
+2 hours	2 óra
+2 min	2 perc
+20 min	20 perc
+24-hour clock	24 órás óra
+3 and 4	3 és 4
+30 days	30 nap
+30 min	30 perc
+45 min	45 perc
+5 min	5 perc
+60 seconds	60 másodperc
+7 days	7 nap
+<not installed>	<nincs telepítve>
+=== PE analysis: {} ===	=== PE-elemzés: {} ===
+[Preview] Checking {} selected disks and clearing old metadata...	[Előnézet] {} kijelölt lemez ellenőrzése és a régi metaadatok törlése...
+[Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Előnézet] A FavorOS 0.5 és a C:\\Users\\{} profil telepítése (jelszó: {}, automatikus bejelentkezés: {})
+[Preview] mdadm {}	[Előnézet] mdadm {}
+[Preview] Mirroring the UEFI bootloader to {} ESP partition(s)...	[Előnézet] Az UEFI rendszerbetöltő tükrözése {} ESP partícióra...
+[Preview] mkfs.ext4 -L FavorOS_C -O casefold {}	[Előnézet] mkfs.ext4 -L FavorOS_C -O casefold {}
+[Preview] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}	[Előnézet] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}
+\n=== FavorOS auto profile (no manual setup) ===	\n=== FavorOS automatikus profil (kézi beállítás nélkül) ===
+\nPress Enter to close the window…	\nNyomja meg az Enter billentyűt az ablak bezárásához…
+A fast system that runs Windows and Linux programs side by side. A short tour — one minute.	Gyors rendszer, amely egymás mellett futtatja a Windows- és Linux-programokat. Rövid bemutató — egy perc.
+A program is still running in this terminal. Closing will terminate it.	Ebben a terminálban még fut egy program. A bezárás leállítja.
+About	Névjegy
+About you	Önről
+Above normal	Normál feletti
+Accent colour	Kiemelőszín
+Access to display, keyboard and mouse	Hozzáférés a kijelzőhöz, billentyűzethez és egérhez
+Accessibility	Akadálymentesítés
+active	aktív
+active (kernel NT Registry + Named Pipes)	aktív (kernel NT Registry + Named Pipes)
+Active time	Aktív idő
+active via binfmt_misc	aktív (binfmt_misc)
+Adapter	Adapter
+Add	Hozzáadás
+Add a layout	Billentyűzetkiosztás hozzáadása
+Add a printer	Nyomtató hozzáadása
+Add by address	Hozzáadás cím alapján
+Add layout…	Kiosztás hozzáadása…
+Add printer	Nyomtató hozzáadása
+Add printer…	Nyomtató hozzáadása…
+Add rule	Szabály hozzáadása
+Add text	Szöveg hozzáadása
+Add to desktop	Hozzáadás az asztalhoz
+Add to favorites	Hozzáadás a kedvencekhez
+Add VPN	VPN hozzáadása
+Added to the menu: {}	Hozzáadva a menühöz: {}
+Address	Cím
+Address of this computer: {}	A számítógép címe: {}
+administrator	rendszergazda
+Administrator	Rendszergazda
+After name	Név után
+Airplane mode	Repülőgép üzemmód
+Alert sounds	Figyelmeztető hangok
+Algorithm	Algoritmus
+Align to grid	Igazítás rácshoz
+All	Mind
+all	mind
+All apps	Összes alkalmazás
+All apps are up to date	Minden alkalmazás naprakész
+All data on the selected disks or partitions marked for erasing will be lost.	A törlésre kijelölt lemezeken vagy partíciókon lévő minden adat elvész.
+All incoming connections are allowed.	Minden bejövő kapcsolat engedélyezve van.
+All incoming connections are allowed. Turn protection on to block them.	Minden bejövő kapcsolat engedélyezve van. Kapcsolja be a védelmet a tiltásukhoz.
+Allow	Engedélyezés
+Allow password sign-in	Jelszavas bejelentkezés engedélyezése
+Allowed	Engedélyezve
+Always	Mindig
+An item with this name already exists	Már létezik ilyen nevű elem
+Animate wallpaper	Háttérkép animálása
+Animation frame rate	Animáció képfrissítése
+Animations	Animációk
+Answer ping	Válasz pingre
+any or 192.168.1.0/24	any vagy 192.168.1.0/24
+Any time	Bármikor
+App notifications	Alkalmazásértesítések
+App Store	Alkalmazásbolt
+Appearance	Megjelenés
+Applications	Alkalmazások
+Apply	Alkalmazás
+Apply to all	Alkalmazás mindre
+Applying…	Alkalmazás…
+Apps	Alkalmazások
+Apps appear here after they send their first notification.	Az alkalmazások az első értesítésük elküldése után jelennek meg itt.
+Apps from Flathub run in a sandbox and are updated separately from FavorOS.	A Flathub alkalmazásai homokozóban futnak, és a FavorOS-től függetlenül frissülnek.
+Arch Linux package	Arch Linux csomag
+Archive	Archívum
+Archives	Archívumok
+Array type	Tömb típusa
+Assembling array {} ({}) on {}...	A(z) {} ({}) tömb összeállítása itt: {}...
+Audio	Hang
+Audio and video server	Hang- és videószerver
+Audio device manager	Hangeszköz-kezelő
+Aurora	Sarki fény
+Auto	Automatikus
+Auto-hide	Automatikus elrejtés
+Automatic DNS	Automatikus DNS
+Automatic firewall sync is off	Az automatikus tűzfalszinkronizálás ki van kapcsolva
+Automatic suspend (on battery)	Automatikus felfüggesztés (akkumulátorról)
+Automatic suspend (plugged in)	Automatikus felfüggesztés (hálózatról)
+Available	Elérhető
+available (/dev/dri)	elérhető (/dev/dri)
+available (/dev/kvm)	elérhető (/dev/kvm)
+Available networks	Elérhető hálózatok
+Average frame time	Átlagos képkockaidő
+B	B
+Back	Vissza
+Background opacity	Háttér átlátszatlansága
+Background processes	Háttérfolyamatok
+Backup of the previous version (favor-rootfs.sqsh.prev) not found.	Az előző verzió biztonsági mentése (favor-rootfs.sqsh.prev) nem található.
+Balance	Egyensúly
+Balanced	Kiegyensúlyozott
+Banners on screen	Értesítési szalagok
+Banners, «Do not disturb» and notifications from apps	Szalagok, „Ne zavarjanak” és alkalmazásértesítések
+Base name	Alapnév
+Base speed	Alap órajel
+Basic	Egyszerű
+Batch rename	Csoportos átnevezés
+Batch rename…	Csoportos átnevezés…
+Battery	Akkumulátor
+Battery health	Akkumulátor állapota
+Battery, power mode and automatic suspend	Akkumulátor, energiagazdálkodás és felfüggesztés
+Beam	Függőleges vonal
+Before name	Név elé
+Below normal	Normál alatti
+Bitrate	Bitráta
+Black and white	Fekete-fehér
+Blinking cursor	Villogó kurzor
+Block	Tiltás
+Block outgoing by default	Kimenő kapcsolatok tiltása alapértelmezésben
+Bloom	Virágzás
+Blue	Kék
+Bluetooth	Bluetooth
+Bluetooth pairing	Bluetooth-párosítás
+Blur behind panels	Elmosás a panelek mögött
+Boot (EFI)	Indító (EFI)
+Bottom	Alul
+Bottom left	Bal alsó
+Bottom right	Jobb alsó
+Bottom-right corner	Jobb alsó sarok
+Brightness	Fényerő
+Brightness is controlled by the monitor.	A fényerőt a monitor szabályozza.
+Buffers	Pufferek
+By date	Dátum szerint
+By tags	Címkék szerint
+By type	Típus szerint
+Bypass for	Kivétel ezekhez
+cache	gyorsítótár
+Cached	Gyorsítótárban
+Calculating…	Számítás…
+Calculator	Számológép
+Cancel	Mégse
+Cancel jobs	Feladatok megszakítása
+Cancel the update	Frissítés visszavonása
+Cannot add the printer	Nem sikerült hozzáadni a nyomtatót
+Cannot divide by zero	Nullával nem lehet osztani
+Cannot end a system process or the FavorOS shell itself.	Rendszerfolyamat vagy maga a FavorOS felület nem állítható le.
+Cannot open the picture	Nem sikerült megnyitni a képet
+Cannot play this file	A fájl nem játszható le
+cannot reach images.linuxcontainers.org: check your internet connection	az images.linuxcontainers.org nem érhető el: ellenőrizze az internetkapcsolatot
+Cannot start the player	Nem sikerült elindítani a lejátszót
+Capacity	Kapacitás
+Caps Lock key	Caps Lock billentyű
+Case sensitive	Kis- és nagybetű érzékeny
+Center	Középen
+Change password	Jelszó módosítása
+Change picture	Kép módosítása
+Change wallpaper	Háttérkép módosítása
+Change…	Módosítás…
+Characters: {}	Karakterek: {}
+Charge	Töltöttség
+Charge cycles	Töltési ciklusok
+Charging	Töltés
+Check for updates	Frissítések keresése
+Check now	Ellenőrzés most
+Check that the printer is switched on, or enter its address below.	Ellenőrizze, hogy a nyomtató be van-e kapcsolva, vagy adja meg a címét alább.
+Check the address: it should look like 192.168.1.50/24.	Ellenőrizze a címet: formátuma például 192.168.1.50/24.
+Check the clock against internet time servers	Óra ellenőrzése internetes időszerverekkel
+Checking for updates…	Frissítések keresése…
+Checking…	Ellenőrzés…
+Choose a balance between performance and battery life	Válassza ki a teljesítmény és az üzemidő közötti egyensúlyt
+Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	Válasszon partíciót a C: meghajtóhoz és egy indító (EFI) partíciót. A szabad helyen újakat is létrehozhat.
+Choose a picture for the lock screen and the sign-in screen	Válasszon képet a zárolási és a bejelentkezési képernyőhöz
+Choose the language of the system. You can change it later in Settings.	Válassza ki a rendszer nyelvét. Később a Beállításokban módosíthatja.
+Choose…	Kiválasztás…
+City, country or UTC offset	Város, ország vagy UTC-eltolás
+Clear	Törlés
+Clear all	Összes törlése
+Clearing old RAID metadata and preparing disks...	Régi RAID-metaadatok törlése és lemezek előkészítése...
+Click a display to configure its settings.	Kattintson egy kijelzőre a beállításához.
+Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	Kattintson egy gyorsbillentyűre, majd nyomja le az új kombinációt. Esc: mégse, Backspace: kikapcsolás.
+Click the clock at the top of the screen.	Kattintson az órára a képernyő tetején.
+Click to insert · Esc close	Kattintás: beszúrás · Esc: bezárás
+Click to sign in	Kattintson a bejelentkezéshez
+Click to unlock	Kattintson a feloldáshoz
+Clipboard	Vágólap
+Clipboard and emoji	Vágólap és hangulatjelek
+Clipboard history	Vágólap-előzmények
+Close	Bezárás
+Close all windows	Összes ablak bezárása
+Close tab	Lap bezárása
+Close terminal?	Bezárja a terminált?
+Close the window	Ablak bezárása
+Close window	Ablak bezárása
+Colour	Szín
+Colour warmth	Színhőmérséklet
+Combines the disks into one fast drive C:.	A lemezeket egyetlen gyors C: meghajtóvá egyesíti.
+Command line	Parancssor
+Compatibility for X11 programs	Kompatibilitás X11 programokhoz
+Completed	Befejezve
+Compose key	Compose billentyű
+Compositor and desktop shell	Kompozitor és asztali felület
+Compositor frames	Kompozitor képkockák
+Compress	Tömörítés
+Compressed memory (zram)	Tömörített memória (zram)
+Compressing…	Tömörítés…
+Compression ratio	Tömörítési arány
+Computer name	Számítógép neve
+Confirm	Megerősítés
+Confirm that this code matches the one shown on {}:	Erősítse meg, hogy ez a kód megegyezik a(z) {} eszközön láthatóval:
+Connect	Csatlakozás
+Connect a printer with USB or add one from your network.	Csatlakoztasson USB-nyomtatót, vagy adjon hozzá hálózati nyomtatót.
+Connect to this computer over the network	Csatlakozás ehhez a számítógéphez hálózaton keresztül
+Connected	Csatlakozva
+Connected to Wi-Fi “{0}”	Csatlakozva a(z) „{0}” Wi-Fi hálózathoz
+Connected to Wi-Fi “{0}” ({1}: {2})	Csatlakozva a(z) „{0}” Wi-Fi hálózathoz ({1}: {2})
+Connected with USB	USB-vel csatlakoztatva
+Connected · battery {}%	Csatlakozva · akkumulátor {}%
+Connected · {}	Csatlakozva · {}
+Connecting…	Csatlakozás…
+Container {0} removed	A(z) {0} konténer eltávolítva
+Content moves in the direction of your fingers	A tartalom az ujjai irányában mozog
+Contents	Tartalom
+Control centre	Vezérlőközpont
+Controlled via ACPI platform profile	ACPI platformprofillal vezérelve
+Controlled via CPU energy performance preference (EPP)	CPU energiatakarékossági profiljával (EPP) vezérelve
+Controlled via power-profiles-daemon	A power-profiles-daemon vezérli
+Copies	Példányszám
+Copy	Másolás
+Copy path	Útvonal másolása
+Copy text or a picture — it will show up here so you can paste it again later.	Másoljon szöveget vagy képet — itt megjelenik, hogy később újra beilleszthesse.
+Copying the FavorOS system image (SquashFS) to the target volume...	A FavorOS rendszerkép (SquashFS) másolása a célkötetre...
+Copying the system image…	Rendszerkép másolása…
+Copying the system…	Rendszer másolása…
+Copying…	Másolás…
+Cores	Magok
+Corrupted base64 data in the SSH key	Sérült base64 adat az SSH-kulcsban
+Could not apply the rules: {}	Nem sikerült alkalmazni a szabályokat: {}
+Could not authenticate to “{0}” (check the Wi-Fi password)	Sikertelen hitelesítés a(z) „{0}” hálózaton (ellenőrizze a Wi-Fi jelszót)
+Could not check for updates	Nem sikerült ellenőrizni a frissítéseket
+Could not connect to api.github.com. Check your internet access.	Nem sikerült csatlakozni az api.github.com kiszolgálóhoz. Ellenőrizze az internetkapcsolatot.
+Could not create folder {}: {1}	Nem sikerült létrehozni a(z) {} mappát: {1}
+Could not create {}: {1}	Nem sikerült létrehozni a következőt ({}): {1}
+could not download the components: check your internet connection	nem sikerült letölteni az összetevőket: ellenőrizze az internetkapcsolatot
+Could not download the files. Check your internet connection and try again.	Nem sikerült letölteni a fájlokat. Ellenőrizze az internetkapcsolatot, és próbálja újra.
+Could not download the Flathub catalogue. Check the internet connection.	Nem sikerült letölteni a Flathub katalógust. Ellenőrizze az internetkapcsolatot.
+Could not end PID {1}: {}	Nem sikerült leállítani a(z) {1} PID-ű folyamatot: {}
+Could not initialize C:\\: {0}	Nem sikerült inicializálni a C:\\ meghajtót: {0}
+Could not install “{}”	Nem sikerült telepíteni: „{}”
+Could not open {} for SHA-256: {1}	Nem sikerült megnyitni a következőt ({}) SHA-256 ellenőrzéshez: {1}
+Could not parse number '{0}'	Nem sikerült értelmezni a számot: '{0}'
+Could not prepare the update file: {0}	Nem sikerült előkészíteni a frissítési fájlt: {0}
+Could not save the password: {}	Nem sikerült menteni a jelszót: {}
+Could not save {}: {1}	Nem sikerült menteni a következőt ({}): {1}
+could not set up yay	nem sikerült beállítani a yay eszközt
+Could not start curl to check GitHub Releases: {0}	Nem sikerült elindítani a curl programot a GitHub Releases ellenőrzéséhez: {0}
+Could not start dropbear: {0}	Nem sikerült elindítani a dropbear szolgáltatást: {0}
+Could not start nmcli: {0}	Nem sikerült elindítani az nmcli eszközt: {0}
+Could not start the curl download: {0}	Nem sikerült elindítani a curl letöltést: {0}
+Could not start wpa_supplicant: {0}	Nem sikerült elindítani a wpa_supplicant szolgáltatást: {0}
+Could not start xrdp: {0}	Nem sikerült elindítani az xrdp szolgáltatást: {0}
+Could not start {}: {1}	Nem sikerült elindítani a következőt ({}): {1}
+Could not write the rollback flag: {0}	Nem sikerült kiírni a visszaállítási jelzőt: {0}
+Could not write {0}: {1}	Nem sikerült írni a következőt ({0}): {1}
+Could not write {}: {1}	Nem sikerült írni a következőt ({}): {1}
+CPU	CPU
+CPU time	CPU-idő
+Create	Létrehozás
+Create folder	Mappa létrehozása
+Create: {} — {}	Létrehozás: {} — {}
+Created	Létrehozva
+Creating copy…	Másolat létrehozása…
+Creating drive C:…	C: meghajtó létrehozása…
+Creating GPT partition table on {} ({})...	GPT partíciós tábla létrehozása itt: {} ({})...
+Creating partition: {} ({})	Partíció létrehozása: {} ({})
+Current password	Jelenlegi jelszó
+Cursor shape	Kurzor alakja
+Cut	Kivágás
+d	n
+Dark	Sötét
+Dark style	Sötét stílus
+Data is stored on every disk. Losing one is not a problem.	Az adatok minden lemezen tárolva vannak. Egy lemez meghibásodása nem okoz adatvesztést.
+Data will be lost	Az adatok elvesznek
+Date	Dátum
+Date and time	Dátum és idő
+Date modified	Módosítás dátuma
+Date, time and language	Dátum, idő és nyelv
+Default	Alapértelmezett
+Default apps	Alapértelmezett alkalmazások
+Degraded — a disk failed	Csökkentett mód — egy lemez meghibásodott
+Delete	Törlés
+Delete everything in the trash forever?	Véglegesen törli a Kuka teljes tartalmát?
+Delete forever	Végleges törlés
+Delete partition {} ({}, {})	Partíció törlése: {} ({}, {})
+Delete permanently	Végleges törlés
+Delete permanently?	Véglegesen törli?
+Delete the selected items forever?	Véglegesen törli a kijelölt elemeket?
+Deleted	Törölve
+Deleting partitions {} on {1}	Partíciók ({}) törlése a(z) {1} lemezről
+Description	Leírás
+Design capacity	Tervezett kapacitás
+Desktop	Asztal
+Desktop and dock	Asztal és dokk
+Desktop portal: file dialogs, screenshots, settings for apps	Asztali portál: fájlpárbeszédek, képernyőképek, alkalmazásbeállítások
+Desktop settings	Asztal beállításai
+Desktop, dock, top bar and workspaces	Asztal, dokk, felső sáv és munkaterületek
+Details	Részletek
+Developer tools	Fejlesztői eszközök
+Device	Eszköz
+Device detection	Eszközészlelés
+Device {} can now be safely removed.	A(z) {} eszköz most már biztonságosan eltávolítható.
+Devices did not appear: {}	Az eszközök nem jelentek meg: {}
+Dimensions	Méretek
+Disable while typing	Letiltás gépelés közben
+Disabled	Letiltva
+Discard	Elvetés
+Disconnect	Leválasztás
+Disconnected	Leválasztva
+Disconnecting…	Leválasztás…
+Disk	Lemez
+Disk read / written	Olvasott / írt adat
+Disk too small: at least 2 GB is required on each disk.	A lemez túl kicsi: minden lemezen legalább 2 GB szükséges.
+Disk {}	Lemez {}
+Disks	Lemezek
+Disks and USB drives	Lemezek és USB-meghajtók
+Disks work together, no protection from a disk failure	A lemezek együtt működnek, lemezhiba elleni védelem nélkül
+Display	Kijelző
+Display arrangement	Kijelzők elrendezése
+Display charge percentage next to the battery icon in the top bar	Töltöttség százalékának megjelenítése az akkumulátor ikon mellett a felső sávon
+Display settings are not available	A kijelzőbeállítások nem érhetők el
+DNS	DNS
+DNS servers must be IP addresses, e.g. 1.1.1.1.	A DNS-kiszolgálóknak IP-címeknek kell lenniük, pl. 1.1.1.1.
+Do not disturb	Ne zavarjanak
+Dock	Dokk
+Document	Dokumentum
+Documents	Dokumentumok
+Done	Kész
+Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	Kész! (Előnézeti mód: a gazdagép valódi lemezei nem változtak. Live FavorOS esetén: {})
+Done.	Kész.
+Double click!	Dupla kattintás!
+Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	Futtatáshoz kattintson duplán egy .exe fájlra. A játékok és programok a C: meghajtón vannak, akárcsak a Windowsban.
+Download and install	Letöltés és telepítés
+Download error {}: {}	Letöltési hiba ({}): {}
+Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	A letöltött {} fájl nem érvényes SquashFS lemezkép (sérült vagy HTML-válasz).
+Downloading FavorOS {}…	FavorOS {} letöltése…
+Downloading the Flathub catalogue…	Flathub katalógus letöltése…
+Downloading {} components…	{} összetevőinek letöltése…
+Downloads	Letöltések
+Drag a window to a screen edge to fill half of it, to the top — to maximise.	Húzzon egy ablakot a képernyő széléhez a felezéshez, a tetejéhez pedig a teljes mérethez.
+Drive C:	C: meghajtó
+Drive C: needs at least 4 GB.	A C: meghajtóhoz legalább 4 GB szükséges.
+drive C: {}	C: meghajtó {}
+Driver	Illesztőprogram
+Drives	Meghajtók
+Drop here to bookmark	Húzza ide könyvjelzőzéshez
+Drop on another app to make a folder	Mappa létrehozásához ejtse másik alkalmazásra
+dropbear exited with an error (code {}). Check /run/favor-ssh.log	a dropbear hibával lépett ki (kód: {}). Ellenőrizze a /run/favor-ssh.log fájlt
+Dunes	Dűnék
+Duplicate	Kettőzés
+Duration	Időtartam
+DVD/ISO drive	DVD/ISO-meghajtó
+e.g. Office	pl. Iroda
+Each desktop keeps its own windows. Super+1…4 switches between them.	Minden asztal megőrzi a saját ablakait. A Super+1…4 billentyűkkel válthat közöttük.
+Earlier this year	Idén korábban
+Eco (30 fps)	Takarékos (30 fps)
+Edit	Szerkesztés
+Effects	Effektek
+Emoji	Hangulatjelek
+Empty	Üres
+empty command	üres parancs
+Empty document	Üres dokumentum
+Empty trash	Kuka ürítése
+Empty Trash	Kuka ürítése
+en {}	hu {}
+Enable intermediate 125%, 150% and 175% scale steps	Köztes 125%, 150% és 175% nagyítási fokozatok engedélyezése
+Enabled	Engedélyezve
+ENABLED (Linux kernel)	ENGEDÉLYEZVE (Linux kernel)
+End	Leállítás
+End process tree	Folyamatfa leállítása
+End task	Feladat befejezése
+End “%1” and all its child processes? Unsaved data will be lost.	Leállítja a(z) „%1” folyamatot és minden gyermekfolyamatát? A nem mentett adatok elvesznek.
+Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	Nagyítja a képernyőt a mutató körül · Super+Alt+8, nagyítás: Super+Alt+= és Super+Alt+−
+Enter a name for the rule.	Adjon meg nevet a szabálynak.
+Enter Password	Adja meg a jelszót
+Enter the network name (SSID)	Adja meg a hálózat nevét (SSID)
+Enter the PIN or passkey for {}:	Adja meg a PIN-kódot vagy jelkódot ehhez ({}):
+Enter this code on {}:	Adja meg ezt a kódot ezen az eszközön ({}):
+Enter your name.	Adja meg a nevét.
+EnvironmentFile {} not found	Az EnvironmentFile ({}) nem található
+Erase disk	Lemez törlése
+Error creating {}: {1}	Hiba a(z) {} létrehozásakor: {1}
+Error downloading the OTA image.	Hiba az OTA-lemezkép letöltésekor.
+Error reading volumes: {0}	Hiba a kötetek olvasásakor: {0}
+Error reading {} for SHA-256: {1}	Hiba a(z) {} olvasásakor SHA-256 ellenőrzéshez: {1}
+Error saving the key: {0}	Hiba a kulcs mentésekor: {0}
+Error saving the keys: {0}	Hiba a kulcsok mentésekor: {0}
+Error saving the pending image: {0}	Hiba a függőben lévő lemezkép mentésekor: {0}
+Error starting curl: {0}	Hiba a curl indításakor: {0}
+Error starting engine {}: {1}	Hiba a(z) {} motor indításakor: {1}
+Error writing {}: {1}	Hiba a(z) {} írásakor: {1}
+Ethernet	Ethernet
+Every disk holds a full copy; survives a failed disk	Minden lemezen teljes másolat van; egy lemez hibáját túléli
+Existing file	Meglévő fájl
+exit code {}	kilépési kód: {}
+Expected ',' or ']' at position {}	',' vagy ']' várt a(z) {} pozíción
+Expected ',' or '}}' at position {}	',' vagy '}}' várt a(z) {} pozíción
+Expected ':' after key \"{0}\"	':' várt a(z) „{0}” kulcs után
+Expected a JSON literal at position {}	JSON literál várt a(z) {} pozíción
+Expected a JSON string at position {}	JSON karakterlánc várt a(z) {} pozíción
+Explore	Felfedezés
+Extra Ctrl	Extra Ctrl
+Extract here	Kibontás ide
+Extracting…	Kibontás…
+Failed to run rfkill	Nem sikerült futtatni az rfkill parancsot
+Failed to start {0}: {1}	Nem sikerült elindítani: {0}: {1}
+Fast finger movements move the pointer further	A gyors ujjmozdulatok messzebbre viszik a mutatót
+Faster than one disk and survives the failure of any one of them.	Gyorsabb egyetlen lemeznél, és bármelyik lemez meghibásodását túléli.
+favor-box as-user -- program [arguments]	favor-box as-user -- program [argumentumok]
+favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <package>	favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <csomag>
+favor-box install <file.deb|.rpm|.pkg.tar.zst>	favor-box install <fájl.deb|.rpm|.pkg.tar.zst>
+favor-box launch <box> <package>	favor-box launch <konténer> <csomag>
+favor-box: unknown command \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>	favor-box: ismeretlen parancs: „{0}”\n  list | create <konténer> | enter <konténer> | run <konténer> -- cmd | install <fájl> | sync | rm <konténer>
+favor-svc — FavorOS service manager\n\n  favor-svc daemon\n  favor-svc <systemctl command> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]	favor-svc — FavorOS szolgáltatáskezelő\n\n  favor-svc daemon\n  favor-svc <systemctl parancs> [szolgáltatás…]\n  service <szolgáltatás> start|stop|restart|status\n  journalctl -u <szolgáltatás> [-f] [-n N]
+Favorites	Kedvencek
+FavorOS (mirror {})	FavorOS (tükör {})
+FavorOS apps ({}):	FavorOS alkalmazások ({}):
+FavorOS connects to these networks automatically. The last one you chose is preferred.	A FavorOS automatikusan csatlakozik ezekhez a hálózatokhoz. Az utoljára választott élvez elsőbbséget.
+FavorOS diagnostics:	FavorOS diagnosztika:
+FavorOS drives found:	Talált FavorOS meghajtók:
+FavorOS installation	FavorOS telepítése
+FavorOS installation complete! Volume: {} ({}) • casefold={}	A FavorOS telepítése kész! Kötet: {} ({}) • casefold={}
+FavorOS is built with Smithay and Slint (slint.dev).	A FavorOS a Smithay és a Slint (slint.dev) alapjaira épül.
+FavorOS is installed	A FavorOS telepítve van
+FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.	A FavorOS USB-meghajtóról fut: az alkalmazások a memóriában maradnak, és a nagyobbak nem férnek el. Az Alkalmazásbolt teljes használatához telepítse a FavorOS-t.
+FavorOS is up to date	A FavorOS naprakész
+FavorOS Media	FavorOS Média
+FavorOS sysroot initialized:	A FavorOS sysroot inicializálva:
+FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.	A FavorOS {} frissítés ({:.1} MB, {2}) telepítésre kész. Az alkalmazáshoz indítsa újra a számítógépet.
+FavorOS updates as a whole: the system image is replaced on restart, your files stay.	A FavorOS egyben frissül: újraindításkor a rendszerkép lecserélődik, a fájljai megmaradnak.
+FavorOS Windows Runner	FavorOS Windows-futtató
+FavorOS {} is available	Elérhető a FavorOS {}
+File	Fájl
+File already exists	A fájl már létezik
+File operations	Fájlműveletek
+Files	Fájlok
+Files found	Talált fájlok
+Filesystem	Fájlrendszer
+Find	Keresés
+Find in document	Keresés a dokumentumban
+Find in history…	Keresés az előzményekben…
+Finding out where you are…	Tartózkodási hely meghatározása…
+Fingers for gestures	Ujjak száma gesztusokhoz
+Finishing the setup…	Beállítás befejezése…
+Firewall	Tűzfal
+Firewall turned off.	A tűzfal ki van kapcsolva.
+Flatpak is not installed in this system.	A Flatpak nincs telepítve ezen a rendszeren.
+Folder	Mappa
+Folder not found	A mappa nem található
+Folders	Mappák
+Folders first	Mappák előre
+Folds	Redők
+Font	Betűtípus
+Font size	Betűméret
+For apps started after the change	A módosítás után indított alkalmazásoknál
+For example, Alex	Például: Bence
+For example, Game server	Például: Játékszerver
+For left-handed use, choose the right button	Balkezes használathoz válassza a jobb gombot
+Forget	Elfelejtés
+Format	Formátum
+format as boot partition	formázás indítópartícióként
+format as drive C:	formázás C: meghajtóként
+Formatting boot partition {0}	Indítópartíció ({0}) formázása
+Formatting the UEFI system partition (FAT32) on {0}...	Az UEFI rendszerpartíció (FAT32) formázása itt: {0}...
+Formatting {0} as ext4 (casefold for C:\\)...	A(z) {0} formázása ext4 fájlrendszerre (casefold a C:\\ meghajtóhoz)...
+Four or more disks; fast and survives a failed disk	Négy vagy több lemez; gyors, és egy lemez hibáját túléli
+fps	fps
+Fractional scaling	Tört méretezés
+Free	Szabad
+Free space	Szabad hely
+Free space: {}	Szabad hely: {}
+Frequency driver	Frekvencia-illesztő
+From	Ettől
+From the location of your network	A hálózat helye alapján
+from {}	innen: {}
+Frosted glass under the top bar, dock and menus	Homályos üveg hatás a felső sáv, a dokk és a menük alatt
+Full charge capacity	Teljes töltési kapacitás
+Fully charged	Teljesen feltöltve
+Games	Játékok
+Gateway	Átjáró
+gateway	átjáró
+GB	GB
+General	Általános
+Genie	Dzsinn
+GHz	GHz
+GitHub API rate limit reached. Try again in a few minutes.	Elérte a GitHub API lekérdezési korlátját. Próbálja újra néhány perc múlva.
+GitHub API returned HTTP {0}. Check your internet connection.	A GitHub API HTTP {0} hibát adott vissza. Ellenőrizze az internetkapcsolatot.
+GitHub API returned HTTP {0}. Repository: {1}	A GitHub API HTTP {0} hibát adott vissza. Tároló: {1}
+GitHub connection error: {0}	GitHub kapcsolódási hiba: {0}
+Go to desktop 1…4	Ugrás az 1–4. asztalra
+Good afternoon, {}	Jó napot, {}
+Good evening, {}	Jó estét, {}
+Good morning and the date in the top-left corner	Üdvözlés és dátum a bal felső sarokban
+Good morning, {}	Jó reggelt, {}
+Good night, {}	Jó éjszakát, {}
+GPU	GPU
+GPU clock	GPU-órajel
+Graphics	Grafika
+Graphics and photo	Grafika és fotó
+Gray	Szürke
+Green	Zöld
+Greeting	Üdvözlés
+Group	Csoport
+h	ó
+Handles	Leírók
+Hard disk ({0})	Merevlemez ({0})
+Hardware address	Hardvercím
+HDD	HDD
+Headphones, mice, keyboards and other devices	Fejhallgatók, egerek, billentyűzetek és egyéb eszközök
+Healthy	Hibátlan
+hidden (Linux root isolated)	rejtett (Linux gyökér elszigetelve)
+High	Magas
+High contrast	Nagy kontraszt
+High performance and power usage	Nagy teljesítmény és energiafogyasztás
+High priority	Magas prioritás
+Hills	Dombok
+Hold a key here…	Tartson lenyomva itt egy billentyűt…
+Home	Saját mappa
+Home network	Otthoni hálózat
+Horizon	Horizont
+Hot corner, window switching and workspaces	Aktív sarok, ablakváltás és munkaterületek
+Hot corners	Aktív sarkok
+How long to hold a key before it repeats	Mennyi ideig kell nyomva tartani egy billentyűt ismétlés előtt
+Huge	Óriási
+ICMP has no ports; leave the port empty.	Az ICMP nem használ portokat; hagyja üresen a port mezőt.
+Icon size	Ikonméret
+Icons grow under the pointer	Az ikonok megnőnek a mutató alatt
+Icons on the desktop	Ikonok az asztalon
+If any disk fails, the data will be lost. Keep backups.	Ha bármelyik lemez meghibásodik, az adatok elvesznek. Készítsen biztonsági mentést.
+If something broke after the last update.	Ha a legutóbbi frissítés után valami elromlott.
+If the server asks for it	Ha a kiszolgáló kéri
+Ignore accidental touches while typing on the keyboard	Véletlen érintések figyelmen kívül hagyása gépelés közben
+Image	Kép
+Image Viewer	Képmegjelenítő
+Images	Képek
+Import a WireGuard or OpenVPN file, or enter PPTP server details.	Importáljon WireGuard vagy OpenVPN fájlt, vagy adja meg a PPTP-kiszolgáló adatait.
+In use	Használatban
+Include extension	Kiterjesztéssel együtt
+Incoming	Bejövő
+Incoming connections are closed by default. Change profiles and rules in the Firewall app.	A bejövő kapcsolatok alapértelmezés szerint zártak. A profilokat és szabályokat a Tűzfal alkalmazásban módosíthatja.
+Incoming connections are closed; ping and discovery in the local network work.	A bejövő kapcsolatok zártak; a ping és a helyi hálózati felderítés működik.
+Incomplete expression	Hiányos kifejezés
+Incomplete SSH key format (expected: <type> <base64> [comment])	Hiányos SSH-kulcsformátum (elvárt: <típus> <base64> [megjegyzés])
+Initialization error: {0}	Inicializálási hiba: {0}
+Initializing unified drive C:\\ (casefold, user {})...	Egységes C:\\ meghajtó inicializálása (casefold, felhasználó: {})...
+Input	Bemenet
+Input device	Bemeneti eszköz
+Input level	Bemeneti szint
+Input sources	Beviteli források
+Input volume	Bemeneti hangerő
+Install	Telepítés
+Install a program	Program telepítése
+Install now	Telepítés most
+Install on a single disk.	Telepítés egyetlen lemezre.
+Installation failed	A telepítés sikertelen
+Installation failed (code {0}).	A telepítés sikertelen (kód: {0}).
+Installation failed.	A telepítés sikertelen.
+installed	telepítve
+Installed	Telepítve
+Installed version: {}	Telepített verzió: {}
+Installing FavorOS…	FavorOS telepítése…
+Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	Az UEFI rendszerbetöltő (BOOTX64.EFI + kernel) telepítése erre: {2} (tükör {}/{})...
+Installing…	Telepítés…
+Interface language	Felület nyelve
+Interface language, clock and time zone	Felület nyelve, óra és időzóna
+internal error	belső hiba
+Internet	Internet
+Invalid \\uXXXX	Érvénytelen \\uXXXX
+Invalid characters in name	Érvénytelen karakterek a névben
+Invalid disk configuration.	Érvénytelen lemezkonfiguráció.
+Invalid GitHub API response: {0}	Érvénytelen GitHub API válasz: {0}
+Invalid hex number \\u{0}	Érvénytelen hexadecimális szám: \\u{0}
+Invalid JSON number	Érvénytelen JSON szám
+invalid package name	érvénytelen csomagnév
+Invalid UTF-8 string in JSON	Érvénytelen UTF-8 karakterlánc a JSON-ban
+Invert selection	Kijelölés megfordítása
+Invisible on the network: no ping replies, protection against scans and SYN floods.	Láthatatlan a hálózaton: nincs válasz pingre, védelem a portszkennelés és SYN-elárasztás ellen.
+IP address: {}	IP-cím: {}
+IPv4 address	IPv4-cím
+IPv6 address	IPv6-cím
+Items in Trash can be restored or permanently removed.	A Kukában lévő elemek visszaállíthatók vagy véglegesen törölhetők.
+Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}	A(z) {0}.service feladata sikertelen: {1}\nLásd: systemctl status {0} vagy journalctl -u {0}
+KB	KB
+Keep	Megtartás
+Keep both	Mindkettő megtartása
+Keep partitions	Partíciók megtartása
+Keep these display settings?	Megtartja ezeket a kijelzőbeállításokat?
+Kernel	Kernel
+Keyboard	Billentyűzet
+Keyboard shortcuts	Gyorsbillentyűk
+Landscape	Fekvő
+Landscape (flipped)	Fekvő (fordított)
+Language	Nyelv
+Large	Nagy
+Large text	Nagy szöveg
+Last week	Múlt héten
+Late frames	Késő képkockák
+Later	Később
+Launch preparation error: {0}	Indítás előkészítési hiba: {0}
+Layout switching	Kiosztásváltás
+Layouts and keyboard shortcuts	Kiosztások és gyorsbillentyűk
+Leave the new password empty to remove it.	Az eltávolításhoz hagyja üresen az új jelszót.
+Left	Bal
+Left {}%	Bal {}%
+License	Licenc
+Light	Világos
+Light style	Világos stílus
+Light waves	Fényhullámok
+Limit the rate of new connections.	Új kapcsolatok gyakoriságának korlátozása.
+lines	sor
+Lines: {}	Sorok: {}
+Link	Hivatkozás
+Link speed	Kapcsolat sebessége
+Listening ports	Figyelő portok
+Live	Élő
+Live microphone level	Élő mikrofonszint
+Live pictures	Élő képek
+Live wallpapers are drawn by the graphics card and do not load the processor.	Az élő háttérképeket a grafikus kártya rajzolja, és nem terhelik a processzort.
+Loading pictures…	Képek betöltése…
+Local disk	Helyi lemez
+Local disk (C:)	Helyi lemez (C:)
+Local network discovery	Helyi hálózati felderítés
+Location	Hely
+Lock	Zárolás
+Lock screen	Képernyő zárolása
+Lock the screen	Képernyő zárolása
+Lock the screen after	Képernyő zárolása ennyi idő után
+Log	Napló
+Log blocked packets	Tiltott csomagok naplózása
+Log out	Kijelentkezés
+Logging of blocked packets is off (Overview → Protection).	A tiltott csomagok naplózása ki van kapcsolva (Áttekintés → Védelem).
+Logical processors	Logikai processzorok
+Low	Alacsony
+Low priority	Alacsony prioritás
+m	p
+Magnification	Nagyítás
+Magnifier	Nagyító
+Magnifier: zoom in	Nagyító: nagyítás
+Magnifier: zoom out	Nagyító: kicsinyítés
+Mail	Levelezés
+Make a copy	Másolat készítése
+Make default	Beállítás alapértelmezettként
+Make FavorOS easier to see, hear and use	Tegye a FavorOS-t könnyebben láthatóvá, hallhatóvá és használhatóvá
+Make primary	Beállítás elsődlegesként
+Manual address	Kézi cím
+Manual partitioning	Kézi partícionálás
+Maximise	Teljes méret
+Maximize window	Ablak teljes méretre
+Maximum isolation: stealth mode and every blocked packet is logged.	Maximális elszigeteltség: rejtett mód, és minden tiltott csomag naplózásra kerül.
+Maximum speed	Maximális sebesség
+MB	MB
+Mbit/s	Mbit/s
+mDNS, printers and file sharing in the home network.	mDNS, nyomtatók és fájlmegosztás az otthoni hálózaton.
+Media	Média
+Media Player	Médialejátszó
+Medium	Közepes
+Members	Tagok
+Memory	Memória
+Memory clock	Memória-órajel
+Memory composition	Memória összetétele
+Memory pressure	Memóriaterhelés
+Menu key	Menü billentyű
+Message bus between programs	Üzenetbusz programok között
+MHz	MHz
+Middle click emulation	Középső kattintás emulálása
+Minimize animation	Kis méret animációja
+Mirror	Tükör
+Missing tag_name field in the GitHub Releases response	Hiányzik a tag_name mező a GitHub Releases válaszából
+Mode	Mód
+Model	Modell
+Modified	Módosítva
+Modified:	Módosítva:
+More…	Továbbiak…
+Mount	Csatolás
+Mounted at	Csatolva ide
+Mouse	Egér
+Mouse and touchpad	Egér és érintőpad
+Move	Áthelyezés
+Move to Trash	Áthelyezés a Kukába
+Move to “%1”	Áthelyezés ide: „%1”
+Move window to the next workspace	Ablak áthelyezése a következő munkaterületre
+Move window to the previous workspace	Ablak áthelyezése az előző munkaterületre
+Moving…	Áthelyezés…
+ms	ms
+Multitasking	Többfeladatos mód
+Music	Zene
+Music and video	Zene és videó
+Muted	Némítva
+My devices	Saját eszközeim
+Name	Név
+Name + 001	Név + 001
+Name + 1	Név + 1
+Name + Date	Név + Dátum
+Name cannot be empty	A név nem lehet üres
+Named Pipe creation error: {0}	Named Pipe létrehozási hiba: {0}
+Named Pipe read error: {0}	Named Pipe olvasási hiba: {0}
+Named Pipe write error: {0}	Named Pipe írási hiba: {0}
+native binfmt_pe.ko in the kernel	natív binfmt_pe.ko a kernelben
+Natural scrolling	Természetes görgetés
+Nearby devices	Közeli eszközök
+Needs {} disks	{} lemez szükséges
+Network	Hálózat
+Network connections	Hálózati kapcsolatok
+Network error while contacting GitHub: {0}	Hálózati hiba a GitHub elérésekor: {0}
+Network name	Hálózat neve
+Network printer	Hálózati nyomtató
+Network profile	Hálózati profil
+Network settings applied.	A hálózati beállítások alkalmazva.
+Never	Soha
+new build	új build
+New devices appear here automatically.	Az új eszközök automatikusan megjelennek itt.
+New document	Új dokumentum
+New document.txt	Új dokumentum.txt
+New folder	Új mappa
+New folder with selection	Új mappa a kijelölésből
+New partition	Új partíció
+New password	Új jelszó
+New rule	Új szabály
+New tab	Új lap
+New VPN connection	Új VPN-kapcsolat
+New window	Új ablak
+Newer	Újabb
+Next	Tovább
+Next keyboard layout	Következő billentyűzetkiosztás
+Next workspace	Következő munkaterület
+nftables is not available here; rules are saved and applied in FavorOS.	Az nftables itt nem érhető el; a szabályok elmentésre kerülnek, és a FavorOS-ben lépnek életbe.
+Night light	Éjszakai fény
+no	nem
+no (console / X11)	nem (konzol / X11)
+No adapter	Nincs adapter
+No app to open this file	Nincs alkalmazás a fájl megnyitásához
+No applications available	Nincs elérhető alkalmazás
+No apps installed yet	Még nincs telepített alkalmazás
+No apps yet	Még nincsenek alkalmazások
+No Bluetooth adapter	Nincs Bluetooth-adapter
+No Bluetooth adapter found	Nem található Bluetooth-adapter
+no command	nincs parancs
+No connection to GitHub. Check Wi-Fi or Ethernet.	Nincs kapcsolat a GitHubbal. Ellenőrizze a Wi-Fi-t vagy az Ethernetet.
+no container \"{0}\"	nincs „{0}” konténer
+no container \"{0}\": favor-box create {0}	nincs „{0}” konténer: favor-box create {0}
+No emoji found	Nem található hangulatjel
+no ExecStart=	nincs ExecStart=
+No file chosen (.conf)	Nincs kiválasztott fájl (.conf)
+No file chosen (.ovpn)	Nincs kiválasztott fájl (.ovpn)
+No free space found.	Nem található szabad hely.
+No matches	Nincs találat
+No matching files found	Nem található megfelelő fájl
+No microphone	Nincs mikrofon
+No new printers found	Nem található új nyomtató
+No notifications	Nincsenek értesítések
+No open windows	Nincs nyitott ablak
+No paired devices	Nincs párosított eszköz
+No partition selected for \"{}\".	Nincs kiválasztott partíció ehhez: „{}”.
+no password	nincs jelszó
+No pictures here	Itt nincsenek képek
+No printers are set up yet.	Még nincs beállított nyomtató.
+No printers yet	Még nincsenek nyomtatók
+No programs are listening for connections.	Egyetlen program sem várakozik kapcsolatokra.
+No response from the GitHub API.	Nincs válasz a GitHub API-tól.
+No RootFS image (*.sqsh) found in the GitHub release.	Nem található RootFS-lemezkép (*.sqsh) a GitHub-kiadásban.
+No RT_GROUP_ICON icon group found in the file.	Nem található RT_GROUP_ICON ikoncsoport a fájlban.
+No rules yet.	Még nincsenek szabályok.
+No sound output found.	Nem található hangkimenet.
+No startup apps. Apps added to startup in their settings, and programs in the Windows Startup folder, appear here.	Nincsenek automatikusan induló alkalmazások. A beállításaikban automatikus indításra jelölt alkalmazások és a Windows Indítópult mappájának programjai itt jelennek meg.
+No suitable apps	Nincs megfelelő alkalmazás
+No VPN connections	Nincsenek VPN-kapcsolatok
+No Wi-Fi adapter	Nincs Wi-Fi-adapter
+No Wi-Fi adapter found	Nem található Wi-Fi-adapter
+No Wi-Fi adapter found (/sys/class/net/*/wireless)	Nem található Wi-Fi-adapter (/sys/class/net/*/wireless)
+No windows on this desktop	Nincsenek ablakok ezen az asztalon
+no {} image in the catalog	nincs {} lemezkép a katalógusban
+None	Nincs
+none	nincs
+Normal	Normál
+Not available	Nem érhető el
+Not chosen	Nincs kiválasztva
+Not connected	Nincs csatlakoztatva
+Not defined	Nincs definiálva
+Not enough disk space.	Nincs elég lemezterület.
+Not found	Nem található
+not installed	nincs telepítve
+not installed (expected in {})	nincs telepítve (elvárt hely: {})
+not loaded (run: modprobe ntsync)	nincs betöltve (futtassa: modprobe ntsync)
+not loaded (using user-space fallback)	nincs betöltve (felhasználói téri tartalékmód használatban)
+Not measured	Nincs mérve
+Not mounted	Nincs csatolva
+not registered	nincs regisztrálva
+Not running	Nem fut
+not set	nincs beállítva
+Not synchronized	Nincs szinkronizálva
+Note: \"{0}\" is run as \"{1}\".	Megjegyzés: a(z) „{0}” így fut: „{1}”.
+Nothing	Semmi
+Nothing found	Nincs találat
+Nothing here yet	Itt még nincs semmi
+Nothing was blocked recently.	Mostanában semmi sem lett tiltva.
+Notifications	Értesítések
+Notifications and calendar	Értesítések és naptár
+NT Registry read error: {0}	NT Registry olvasási hiba: {0}
+NT Registry write error: {0}	NT Registry írási hiba: {0}
+NumLock on at startup	NumLock bekapcsolva indításkor
+NVMe drive ({0})	NVMe-meghajtó ({0})
+occupies	foglal
+off	ki
+Off	Ki
+Off: the pointer moves exactly with the mouse — better for games and precise work	Ki: a mutató pontosan az egérrel együtt mozog — jobb játékokhoz és pontos munkához
+Office	Iroda
+OK	OK
+Older	Régebbi
+on	be
+On	Be
+On a schedule	Ütemezve
+On battery	Akkumulátorról
+On-screen keyboard	Képernyő-billentyűzet
+One disk	Egy lemez
+Only in the notification list	Csak az értesítési listában
+Only programs allowed by rules can connect out. For experts.	Csak a szabályok által engedélyezett programok csatlakozhatnak kifelé. Haladóknak.
+Only the current workspace	Csak az aktuális munkaterület
+Only urgent notifications show banners; the rest wait in the list	Csak a sürgős értesítések jelennek meg szalagként; a többi a listában vár
+Open	Megnyitás
+Open a PDF document to read it	Nyisson meg egy PDF-dokumentumot az olvasáshoz
+Open a video or music file to start playing	Nyisson meg egy videót vagy zenefájlt a lejátszáshoz
+Open Desktop in Files	Asztal megnyitása a Fájlokban
+Open document	Dokumentum megnyitása
+Open document…	Dokumentum megnyitása…
+Open file	Fájl megnyitása
+Open file location	Fájl helyének megnyitása
+Open files	Nyitott fájlok
+Open file…	Fájl megnyitása…
+Open Firewall	Tűzfal megnyitása
+Open in new tab	Megnyitás új lapon
+Open in new window	Megnyitás új ablakban
+Open in Terminal	Megnyitás Terminálban
+Open in {}	Megnyitás ezzel: {}
+Open media	Média megnyitása
+Open ports	Nyitott portok
+Open Settings	Beállítások megnyitása
+Open Terminal here	Terminál megnyitása itt
+Open the App Store	Alkalmazásbolt megnyitása
+Open Trash	Kuka megnyitása
+Open with	Megnyitás ezzel
+Open With	Megnyitás ezzel
+Open with…	Megnyitás ezzel…
+Open · signal {}%	Nyílt · jelerősség {}%
+OpenVPN configuration	OpenVPN-konfiguráció
+OpenVPN file	OpenVPN-fájl
+Orange	Narancs
+Orientation	Tájolás
+Other application…	Más alkalmazás…
+Other computers can check that this one is online.	Más számítógépek ellenőrizhetik, hogy ez a gép elérhető-e.
+Other partitions left unchanged: {0}	A többi partíció változatlan marad: {0}
+Others	Egyéb
+Otherwise Alt+Tab shows windows from all workspaces	Különben az Alt+Tab minden munkaterület ablakait mutatja
+Outgoing	Kimenő
+Output	Kimenet
+Output and input devices, volume and system sounds	Kimeneti és bemeneti eszközök, hangerő és rendszerhangok
+Output device	Kimeneti eszköz
+Overall utilization	Összesített kihasználtság
+Overview	Áttekintés
+Overview and search	Áttekintés és keresés
+Owner	Tulajdonos
+Package not found in the repositories.	A csomag nem található a tárolókban.
+Packets allowed	Engedélyezett csomagok
+Packets blocked	Tiltott csomagok
+Pages	Oldalak
+Pair	Párosítás
+Parent process	Szülőfolyamat
+Particles	Részecskék
+Partition {} ({}, {}): {}	{} partíció ({}, {}): {}
+Password	Jelszó
+Password changed.	A jelszó megváltozott.
+Password removed. Anyone can unlock this computer.	A jelszó eltávolítva. Bárki feloldhatja ezt a számítógépet.
+Paste	Beillesztés
+Paste a public SSH key (ssh-ed25519 or ssh-rsa)	Illesszen be egy nyilvános SSH-kulcsot (ssh-ed25519 vagy ssh-rsa)
+Path	Útvonal
+Path copied	Útvonal másolva
+Pattern	Minta
+Paused	Szüneteltetve
+PDF document	PDF-dokumentum
+PDF documents	PDF-dokumentumok
+PDF Viewer	PDF-megjelenítő
+PE parse error: {0}	PE-feldolgozási hiba: {0}
+per second	másodpercenként
+Performance	Teljesítmény
+Permissions	Jogosultságok
+Petals	Szirmok
+Photos	Fotók
+Pictures	Képek
+PID	PID
+PIN or passkey	PIN-kód vagy jelkód
+Pin to dock	Rögzítés a dokkra
+Pinned and running apps. Click a running app to show or hide it.	Rögzített és futó alkalmazások. Kattintson egy futóra a megjelenítéshez vagy elrejtéshez.
+Platform	Platform
+Play a short chime on the active output	Rövid hangjelzés lejátszása az aktív kimeneten
+Play sounds for notifications and system events	Hangok lejátszása értesítésekhez és rendszereseményekhez
+Plugged in	Hálózatra csatlakoztatva
+Plugged in, not charging	Csatlakoztatva, nem töltődik
+Pointer	Mutató
+Pointer acceleration	Mutató gyorsítása
+Pointer size	Mutató mérete
+Pointer speed	Mutató sebessége
+Pointer speed, scrolling and touchpad gestures	Mutató sebessége, görgetés és érintőpad-gesztusok
+Port 22. Sign in with the system password or a key.	22-es port. Bejelentkezés a rendszerjelszóval vagy kulccsal.
+Port 3389, for the Windows Remote Desktop client	3389-es port, a Windows Távoli asztal klienshez
+Port 5900	5900-as port
+Port must be a number 1–65535, a range like 6000-6010 or a list.	A portnak 1–65535 közötti számnak, tartománynak (pl. 6000-6010) vagy listának kell lennie.
+Port or range	Port vagy tartomány
+Port {0} is reserved for the local RDP bridge — choose another port (for example, 5900).	A(z) {0} port a helyi RDP-híd számára van fenntartva — válasszon másik portot (például 5900).
+port {}	{} port
+Portals for Flatpak apps	Portálok Flatpak alkalmazásokhoz
+Portrait	Álló
+Portrait (flipped)	Álló (fordított)
+Position	Pozíció
+Power	Tápellátás
+Power menu	Kikapcsolás menü
+Power mode	Energiagazdálkodási mód
+Power saver	Energiatakarékos
+Power saving	Energiatakarékosság
+Preparing AUR package builds (base-devel, git, yay)…	AUR-csomagépítés előkészítése (base-devel, git, yay)…
+Preparing disk {0}...	A(z) {0} lemez előkészítése...
+Preparing pacman keys…	Pacman kulcsok előkészítése…
+Preparing the disks…	Lemezek előkészítése…
+Preparing…	Előkészítés…
+Presentation	Bemutató
+Press Esc to cancel	Mégse: Esc
+Press keys…	Nyomja le a billentyűket…
+Press left and right buttons together for a middle click	A bal és jobb gomb együttes megnyomása középső kattintásként működik
+Press modifier keys one at a time: Ctrl, then C instead of Ctrl+C	Módosítóbillentyűk lenyomása egymás után: Ctrl+C helyett Ctrl, majd C
+Press Super to see all windows, switch desktops and search for apps.	Nyomja meg a Super billentyűt az ablakok megtekintéséhez, asztalváltáshoz és alkalmazások kereséséhez.
+Preview	Előnézet
+Preview mode: disks will not be changed.	Előnézeti mód: a lemezek nem változnak.
+Preview open windows when hovering a dock icon	Nyitott ablakok előnézete a dokk ikonjára mutatva
+Previous workspace	Előző munkaterület
+Primary	Elsődleges
+Primary button	Elsődleges gomb
+Primary display	Elsődleges kijelző
+Print	Nyomtatás
+Print on both sides	Kétoldalas nyomtatás
+Print test page	Tesztoldal nyomtatása
+Printer	Nyomtató
+Printer address, e.g. 192.168.1.50	Nyomtató címe, pl. 192.168.1.50
+Printers	Nyomtatók
+Printers connected with USB and printers on your network that support IPP Everywhere or AirPrint are found automatically.	Az USB-vel csatlakoztatott, valamint az IPP Everywhere vagy AirPrint protokollt támogató hálózati nyomtatók automatikusan megjelennek.
+Printing…	Nyomtatás…
+Priority	Prioritás
+Prism	Prizma
+Private memory	Saját memória
+Processes	Folyamatok
+Processor	Processzor
+Profile: {}. Rules: {}.	Profil: {}. Szabályok: {}.
+Program	Program
+program not found in the menu	a program nem található a menüben
+Programs	Programok
+Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it.	A számítógépen futó, hálózati kapcsolatokra várakozó programok. Egy port csak akkor érhető el kívülről, ha egy szabály engedélyezi.
+Properties	Tulajdonságok
+protected	védett
+Protection	Védelem
+Protection is off	A védelem ki van kapcsolva
+Protection is on	A védelem be van kapcsolva
+Protects this computer from unwanted network connections	Megvédi a számítógépet a nem kívánt hálózati kapcsolatoktól
+Proxy	Proxy
+Public network	Nyilvános hálózat
+PulseAudio compatibility	PulseAudio-kompatibilitás
+Purple	Lila
+Push the pointer into a screen corner to run an action	Tolja a mutatót a képernyő sarkába egy művelet indításához
+Put your device into pairing mode to make it visible here.	Állítsa az eszközt párosítási módba, hogy itt látható legyen.
+Quick Look	Gyorsnézet
+Quick settings	Gyorsbeállítások
+RAID 0 · speed	RAID 0 · sebesség
+RAID 1 · mirror	RAID 1 · tükrözés
+RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {0}).	A RAID 10-hez páros számú, legalább 4 lemez szükséges (4, 6, 8; kiválasztva: {0}).
+RAID 10 · speed and safety	RAID 10 · sebesség és biztonság
+RAID 5 needs at least 3 disks (selected: {0}).	A RAID 5-höz legalább 3 lemez szükséges (kiválasztva: {0}).
+RAID 5 · balance	RAID 5 · egyensúly
+RAID array	RAID-tömb
+Range	Tartomány
+RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	RDP beállítva a(z) {} portra (az xrdp + favor-comp híd a FavorOS-ben indul el){1}
+RDP server (remote desktop)	RDP-kiszolgáló (távoli asztal)
+RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	RDP-kiszolgáló (xrdp) fut a(z) {} porton (favor-comp híd :{}){2}
+RDP server stopped{0}	RDP-kiszolgáló leállítva{0}
+RDP settings (port {}) saved (starting it live on the host needs root){1}	RDP-beállítások ({} port) elmentve (az élő indításhoz root jogosultság szükséges a gazdagépen){1}
+Read	Olvasás
+Read aloud	Felolvasás
+reads up to {0}× faster	olvasás akár {0}× gyorsabb
+reads up to {}× faster	olvasás akár {}× gyorsabb
+Ready	Kész
+Ready to install	Telepítésre kész
+real write	valós írás
+Receive	Fogadás
+Received	Fogadva
+Recent	Legutóbbi
+Recent documents	Legutóbbi dokumentumok
+Recently blocked connections.	Nemrég tiltott kapcsolatok.
+Recently played	Nemrég lejátszott
+Recently used	Nemrég használt
+recommended	ajánlott
+Recommended applications	Ajánlott alkalmazások
+Recovery	Helyreállítás
+Red	Piros
+Redo	Újra
+Redone	Újra elvégezve
+Reduced performance and power usage	Csökkentett teljesítmény és energiafogyasztás
+Refresh	Frissítés
+Refresh rate	Frissítési frekvencia
+Reject	Elutasítás
+Release over the dock to pin, or on the desktop to add a shortcut	Engedje el a dokk fölött a rögzítéshez, vagy az asztalon parancsikonhoz
+Release {0} has no *.sqsh file for an OTA update.	A(z) {0} kiadás nem tartalmaz *.sqsh fájlt OTA-frissítéshez.
+Remote access	Távoli elérés
+Remote desktop (RDP)	Távoli asztal (RDP)
+Removable	Cserélhető
+Removable disk	Cserélhető lemez
+Remove	Eltávolítás
+Remove from folder	Eltávolítás a mappából
+Remove installed Linux applications?	Eltávolítja a telepített Linux-alkalmazásokat?
+Remove the installation media and restart the computer.	Távolítsa el a telepítő adathordozót, és indítsa újra a számítógépet.
+Removing…	Eltávolítás…
+Rename	Átnevezés
+Rename bookmark	Könyvjelző átnevezése
+Rename folder	Mappa átnevezése
+Repeat	Ismétlés
+Repeat delay	Ismétlés késleltetése
+Repeat speed	Ismétlés sebessége
+Repeat the password	Ismételje meg a jelszót
+Replace	Csere
+Replace all	Összes cseréje
+Replace text	Szöveg cseréje
+Replace with	Csere erre
+Replaced: {}	Cserélve: {}
+Require encryption (MPPE 128-bit)	Titkosítás megkövetelése (MPPE 128 bites)
+Reset all	Összes visszaállítása
+Resolution	Felbontás
+Resolution, refresh rate, scale, orientation and brightness	Felbontás, képfrissítés, méretezés, tájolás és fényerő
+Restart	Újraindítás
+Restart now	Újraindítás most
+Restart to finish the update	Indítsa újra a frissítés befejezéséhez
+restarted too often (start-limit-hit)	túl gyakran indult újra (start-limit-hit)
+Restore	Visszaállítás
+Restore or minimize window	Ablak visszaállítása vagy kis méretre
+Results for “{}”	Találatok erre: „{}”
+Return to the previous version	Visszatérés az előző verzióra
+Revert	Visszaállítás
+Review	Áttekintés
+RFB/DES password	RFB/DES jelszó
+Right	Jobb
+Right Alt	Jobb Alt
+Right Ctrl	Jobb Ctrl
+Right Win	Jobb Win
+Right {}%	Jobb {}%
+Roll back	Visszaállítás
+Rollback to the previous FavorOS version is scheduled. Restart the system to perform it.	Az előző FavorOS verzióra történő visszaállítás beütemezve. A végrehajtáshoz indítsa újra a rendszert.
+Rules	Szabályok
+Rules applied.	A szabályok alkalmazva.
+Rules are active in the kernel. Profile: {}	A szabályok aktívak a kernelben. Profil: {}
+Rules are checked from top to bottom; anything not allowed is blocked.	A szabályok fentről lefelé érvényesülnek; ami nincs engedélyezve, az tiltva van.
+Rules are saved but not active yet. Press Apply.	A szabályok el vannak mentve, de még nem aktívak. Kattintson az Alkalmazás gombra.
+Rules saved. They will be applied when FavorOS starts (no permission to change them now).	A szabályok elmentve. A FavorOS indításakor lépnek életbe (jelenleg nincs jogosultság a módosításukhoz).
+Run	Futtatás
+Run new task	Új feladat futtatása
+Run with FavorOS (Windows)	Futtatás FavorOS-szel (Windows)
+Running	Fut
+s	mp
+Safe to remove hardware	A hardver biztonságosan eltávolítható
+Safely eject	Biztonságos kiadás
+Same as HTTP	Azonos a HTTP-vel
+Save	Mentés
+Save as	Mentés másként
+Save as…	Mentés másként…
+Save name	Név mentése
+Saved	Mentve
+Saved networks	Mentett hálózatok
+Scale	Méretezés
+Scheduled rollback cancelled.	Az ütemezett visszaállítás visszavonva.
+Scientific	Tudományos
+Screen	Képernyő
+Screen blank	Képernyő elsötétítése
+Screen brightness	Képernyő fényereje
+Screen reader	Képernyőolvasó
+Screen recording	Képernyőfelvétel
+Screen sharing (VNC)	Képernyőmegosztás (VNC)
+Screenshot	Képernyőkép
+Screenshot of an area	Képernyőkép egy területről
+Screenshot of the screen	Képernyőkép a képernyőről
+Scrollback history	Görgetési előzmények
+Scrolling speed	Görgetési sebesség
+Search	Keresés
+Search again	Keresés újra
+Search by name or PID	Keresés név vagy PID alapján
+Search emoji	Hangulatjel keresése
+Search in current folder and subfolders…	Keresés az aktuális mappában és almappákban…
+Search languages	Nyelvek keresése
+Search languages and layouts	Nyelvek és kiosztások keresése
+Search programs	Programok keresése
+Search settings	Beállítások keresése
+Searching for nearby devices…	Közeli eszközök keresése…
+Secondary click	Másodlagos kattintás
+Secure tunnels to your office or a private network: WireGuard, OpenVPN and PPTP.	Biztonságos alagutak irodai vagy magánhálózathoz: WireGuard, OpenVPN és PPTP.
+Secured · signal {}%	Védett · jelerősség {}%
+Seeing	Látás
+Select a disk.	Válasszon egy lemezt.
+Select a nearby device below to pair it.	Válasszon ki egy közeli eszközt alább a párosításhoz.
+Select all	Összes kijelölése
+Select at least 2 disks for RAID 0.	Válasszon legalább 2 lemezt a RAID 0-hoz.
+Select at least 2 disks for RAID 1.	Válasszon legalább 2 lemezt a RAID 1-hez.
+Select folder	Mappa kiválasztása
+Select one disk.	Válasszon egy lemezt.
+Select or create a boot partition (EFI, 512 MB).	Válasszon vagy hozzon létre indítópartíciót (EFI, 512 MB).
+Select or create a partition for drive C:.	Válasszon vagy hozzon létre partíciót a C: meghajtóhoz.
+Selected items will be permanently deleted and cannot be restored.	A kijelölt elemek véglegesen törlődnek, és nem állíthatók vissza.
+selected {}	kijelölve: {}
+Selection	Kijelölés
+Send	Küldés
+Sent	Elküldve
+Sent to the printer	Elküldve a nyomtatónak
+Server	Kiszolgáló
+Servers	Kiszolgálók
+Servers from your router or provider	Kiszolgálók a routertől vagy a szolgáltatótól
+Services	Szolgáltatások
+session user not found, running as root	a munkamenet felhasználója nem található, futtatás rootként
+Set	Beállítás
+set (SHA-256)	beállítva (SHA-256)
+Set a password	Jelszó beállítása
+Set manually	Kézi beállítás
+Set the time zone automatically	Időzóna automatikus beállítása
+Set time automatically	Idő automatikus beállítása
+Setting up account {} (password={}, auto-login={})...	A(z) {} fiók beállítása (jelszó={}, automatikus bejelentkezés={})...
+Settings	Beállítások
+Several desktops	Több asztal
+SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.	Az SHA-256 ellenőrzőösszeg nem egyezik! Elvárt: {}, kapott: {}. Letöltés elutasítva.
+SHA-256 verified ✓	SHA-256 ellenőrizve ✓
+Shared	Megosztott
+Shared GPU memory	Megosztott GPU-memória
+Show at start	Megjelenítés indításkor
+Show battery percentage	Akkumulátor százalékának megjelenítése
+Show desktop	Asztal megjelenítése
+Show details	Részletek megjelenítése
+Show hidden files	Rejtett fájlok megjelenítése
+Show in Files	Megjelenítés a Fájlokban
+Show in Store	Megjelenítés az Alkalmazásboltban
+Show pointer	Mutató megjelenítése
+Show seconds	Másodpercek megjelenítése
+Show the date	Dátum megjelenítése
+Show the top bar and dock on this screen	Felső sáv és dokk megjelenítése ezen a képernyőn
+Show Trash on Desktop	Kuka megjelenítése az asztalon
+Show window previews	Ablak-előnézetek megjelenítése
+Showing first 200 KB	Az első 200 KB látható
+Shown on the Log page.	A Napló oldalon látható.
+Shut down	Leállítás
+Sign in automatically	Automatikus bejelentkezés
+Sign-in and lock	Bejelentkezés és zárolás
+Signal	Jelerősség
+Silently drop unwanted packets instead of refusing them.	A nem kívánt csomagok csendes eldobása elutasítás helyett.
+Single click	Egyszeres kattintás
+Single disk	Egyetlen lemez
+Size	Méret
+Size, GB	Méret, GB
+Skip	Kihagyás
+Skip the lock screen when the computer starts	Zárolási képernyő kihagyása a számítógép indításakor
+Sleep	Alvó állapot
+Slow motion of the live wallpaper on the desktop	Az élő háttérkép lassú mozgása az asztalon
+Small	Kicsi
+Smart	Intelligens
+Smooth (display rate)	Folyamatos (kijelző frissítése)
+Smooth cursor animation	Folyamatos kurzoranimáció
+Smooth transitions in windows and menus	Folyamatos átmenetek az ablakokban és menükben
+Snap to the left / right half	Illesztés a bal / jobb félre
+Snap windows	Ablakok illesztése
+software fallback (FS without -O casefold)	szoftveres tartalékmód (fájlrendszer -O casefold nélkül)
+Some target names conflict with existing files.	Néhány célnév ütközik meglévő fájlokkal.
+Sort alphabetically	Rendezés betűrendbe
+Sort by	Rendezés
+Sound	Hang
+Sound test	Hangteszt
+Source	Forrás
+Source address	Forráscím
+Source code	Forráskód
+Source file	Forrásfájl
+Source must be any, an IP address or a network like 192.168.1.0/24.	A forrás lehet any, IP-cím vagy hálózat, például 192.168.1.0/24.
+Speaks the focused window, notifications and menu items	Felolvassa az aktív ablakot, az értesítéseket és a menüelemeket
+Special characters	Speciális karakterek
+Speech synthesis is not installed in this system image	A beszédszintézis nincs telepítve ebben a rendszerképben
+Speed	Sebesség
+Speed and mirror	Sebesség és tükrözés
+Speed and protection	Sebesség és védelem
+Spreadsheet	Táblázat
+SquashFS verified ✓	SquashFS ellenőrizve ✓
+SSD	SSD
+SSD drive ({0})	SSD-meghajtó ({0})
+SSH (terminal)	SSH (terminál)
+SSH configured on port {} (the dropbear daemon will start in FavorOS){1}	SSH beállítva a(z) {} portra (a dropbear démon a FavorOS-ben indul el){1}
+SSH remote access	SSH távoli elérés
+SSH server (Dropbear) running on port {}{1}	SSH-kiszolgáló (Dropbear) fut a(z) {} porton{1}
+SSH server (remote terminal)	SSH-kiszolgáló (távoli terminál)
+SSH server stopped{0}	SSH-kiszolgáló leállítva{0}
+SSH settings (port {}) saved (starting it live on the host needs root){1}	SSH-beállítások ({} port) elmentve (az élő indításhoz root jogosultság szükséges a gazdagépen){1}
+Standard performance and power usage	Szokásos teljesítmény és energiafogyasztás
+Start	Indítás
+Start at	Kezdőérték
+Start it: favor-svc daemon &	Indítsa el: favor-svc daemon &
+start process did not finish in time	az indítási folyamat nem fejeződött be időben
+start process exited: {}	az indítási folyamat kilépett: {}
+Started	Elindítva
+Started the separate “FavorOS Firewall” app	Elindult a különálló „FavorOS Tűzfal” alkalmazás
+Starting service {0}…	A(z) {0} szolgáltatás indítása…
+Startup apps	Automatikusan induló alkalmazások
+Startup impact	Indítási hatás
+State	Állapot
+Status	Állapot
+Stealth mode	Rejtett mód
+Sticky keys	Beragadó billentyűk
+Stop recording	Felvétel leállítása
+Stopped	Leállítva
+Stored	Tárolt
+Strict	Szigorú
+Stronger text and borders in the shell and FavorOS apps	Erősebb szöveg és szegélyek a felületen és a FavorOS alkalmazásaiban
+Style	Stílus
+Suspended	Felfüggesztve
+Swap	Cserehely
+Swap Alt and Win	Alt és Win felcserélése
+Swap file	Cserefájl
+Swipe up for overview and apps, left or right to switch workspaces	Felfelé pöccintés: áttekintés és alkalmazások, balra vagy jobbra: munkaterület váltása
+Switch keyboard layout	Billentyűzetkiosztás váltása
+Switch layouts with	Kiosztásváltás ezzel
+Switch window	Ablakváltás
+Switch windows	Ablakváltás
+Switching between apps (Alt+Tab)	Alkalmazások közötti váltás (Alt+Tab)
+Symbols	Szimbólumok
+SYN flood protection	SYN-elárasztás elleni védelem
+Synchronize	Szinkronizálás
+Synchronize now	Szinkronizálás most
+Synchronized	Szinkronizálva
+system	rendszer
+System default	Rendszer alapértelmezett
+System details	Rendszer részletei
+System folder	Rendszermappa
+System library {0} is missing: add it to the C:\\Windows\\System32 base layer or a compat-db.toml rule	Hiányzik a(z) {0} rendszerkönyvtár: adja hozzá a C:\\Windows\\System32 alapréteghez vagy egy compat-db.toml szabályhoz
+System processes	Rendszerfolyamatok
+System sounds	Rendszerhangok
+System sounds volume	Rendszerhangok hangereje
+Tags	Címkék
+Tap to click	Koppintás kattintáshoz
+Tap with one finger to left-click, two fingers to right-click	Egyujjas koppintás: bal kattintás, kétujjas koppintás: jobb kattintás
+Task Manager	Feladatkezelő
+Task manager	Feladatkezelő
+TB	TB
+Technology	Technológia
+Temperature	Hőmérséklet
+Terminal	Terminál
+Test	Teszt
+Test PE generated ({2}): {} ({} bytes)	Teszt PE létrehozva ({2}): {} ({} bájt)
+Text	Szöveg
+Text 20 % larger	20%-kal nagyobb szöveg
+Text document	Szöveges dokumentum
+Text Editor	Szövegszerkesztő
+Text files	Szövegfájlok
+Text to add	Hozzáadandó szöveg
+The app exited with code {}.	Az alkalmazás ezzel a kóddal lépett ki: {}.
+The app needs the .NET / Wine Mono runtime in the FavorOS image	Az alkalmazáshoz a .NET / Wine Mono futtatókörnyezet szükséges a FavorOS lemezképben
+The boot partition is too small (100 MB or more is needed).	Az indítópartíció túl kicsi (legalább 100 MB szükséges).
+The boot partition needs 512 MB of free space.	Az indítópartíciónak 512 MB szabad helyre van szüksége.
+The built-in Win32 engine was not found (expected in {}/bin/wine or in PATH).\nIn Stage 2 the engine (Wine + DXVK + VKD3D) will be packaged into the FavorOS image.	A beépített Win32 motor nem található (elvárt hely: {}/bin/wine vagy PATH).\nA 2. szakaszban a motor (Wine + DXVK + VKD3D) a FavorOS lemezkép részét képezi majd.
+The catalogue is empty	A katalógus üres
+The Compose key types characters like «, », —, €, ©, é: press it, then two keys (for example Compose < < = «).	A Compose billentyűvel olyan karaktereket írhat, mint «, », —, €, ©, é: nyomja le, majd két billentyűt (például Compose < < = «).
+The current password is wrong.	A jelenlegi jelszó hibás.
+the daemon exited right after starting	a démon közvetlenül az indítás után kilépett
+The disk uses the old MBR format. To install FavorOS, wipe the disk (a GPT table will be created).	A lemez a régi MBR formátumot használja. A FavorOS telepítéséhez törölje a lemezt (GPT tábla jön létre).
+The disk will be wiped completely ({} partitions will be deleted)	A lemez teljesen törlődik ({} partíció törlésre kerül)
+The document has unsaved changes. Discard them?	A dokumentumnak nem mentett módosításai vannak. Elveti őket?
+The downloaded file is not a valid SquashFS image.	A letöltött fájl nem érvényes SquashFS lemezkép.
+The favor-fwcore app was not found (/usr/bin/favor-fwcore)	A favor-fwcore alkalmazás nem található (/usr/bin/favor-fwcore)
+The FavorOS service manager is not responding ({}: {1}).	A FavorOS szolgáltatáskezelő nem válaszol ({}: {1}).
+The first layout is used by default. Switch between them with the shortcut below or from the top bar.	Az első kiosztás az alapértelmezett. Az alábbi gyorsbillentyűvel vagy a felső sávról válthat közöttük.
+The gateway must be in the same network as the address.	Az átjárónak a címmel azonos hálózatban kell lennie.
+The key must be on a single line	A kulcsnak egyetlen sorban kell lennie
+The language changes immediately in the shell and the apps.	A nyelv azonnal megváltozik a felületen és az alkalmazásokban.
+The new partition \"{}\" did not appear in the system.	Az új „{}” partíció nem jelent meg a rendszerben.
+The package conflicts with programs already installed.	A csomag ütközik a már telepített programokkal.
+The password must be at least 4 characters long.	A jelszónak legalább 4 karakter hosszúnak kell lennie.
+The password must have at least 4 characters.	A jelszónak legalább 4 karakterből kell állnia.
+The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password.	A jelszó védi a zárolási képernyőt és a távoli bejelentkezést (SSH). Hagyja üresen a jelszó nélküli bejelentkezéshez.
+The password protects the lock screen, the console and remote sign-in (SSH).	A jelszó védi a zárolási képernyőt, a konzolt és a távoli bejelentkezést (SSH).
+The passwords do not match.	A jelszavak nem egyeznek.
+The picture of this layout is not available.	Ennek a kiosztásnak a képe nem érhető el.
+The prepared update was cancelled and removed from disk.	Az előkészített frissítés visszavonásra és törlésre került a lemezről.
+The previous settings return in {} s.	A korábbi beállítások {} mp múlva visszaállnak.
+The previous version will start after restart	Újraindítás után az előző verzió indul el
+The printing service is not running in this system image.	A nyomtatási szolgáltatás nem fut ebben a rendszerképben.
+The quick brown fox jumps over the lazy dog	Árvíztűrő tükörfúrógép
+The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	A kiválasztott lemezek mérete eltérő ({} és {}): a RAID-tömb a legkisebb lemez méretéhez ({}) igazodik.
+The speed of RAID 0 and the reliability of RAID 1.	A RAID 0 sebessége és a RAID 1 megbízhatósága.
+The Start menu is empty ({}).	A Start menü üres ({}).
+The system keeps running	A rendszer tovább fut
+The tools for this VPN type are not installed in this system image.	Ehhez a VPN-típushoz szükséges eszközök nincsenek telepítve ebben a rendszerképben.
+The VNC port must be in the range 1024..65535 (usually 5900).	A VNC-portnak az 1024..65535 tartományban kell lennie (általában 5900).
+The whole disk is erased and used for FavorOS.	A teljes lemez törlésre kerül, és a FavorOS használja fel.
+The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	A teljes lemez törlődik. Több lemeze van? Válassza a „RAID-tömb” lehetőséget az egyesítésükhöz.
+The whole disk is used for FavorOS	A teljes lemez a FavorOS számára lesz felhasználva
+The whole system updates at once and can roll back if something goes wrong.	Az egész rendszer egyszerre frissül, és hiba esetén visszaállítható.
+The {} container already exists	A(z) {} konténer már létezik
+The {} container is ready. Its programs will appear in the FavorOS menu.	A(z) {} konténer elkészült. Programjai megjelennek a FavorOS menüben.
+Theme	Téma
+Theme, accent colour and wallpaper	Téma, kiemelőszín és háttérkép
+There are unsaved changes.	Nem mentett módosítások vannak.
+These are installed applications. Please remove them via the Store.	Ezek telepített alkalmazások. Kérjük, az Alkalmazásbolton keresztül távolítsa el őket.
+They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	Ezek a FavorOS munkamenetben (favor-comp) működnek. Indítsa el a FavorOS-t normál módon, és nyissa meg újra ezt az oldalt.
+This cannot be undone.	Ez a művelet nem vonható vissza.
+This folder is empty	Ez a mappa üres
+This is how text looks with your settings.	Így néz ki a szöveg az Ön beállításaival.
+This is the installation USB drive — you cannot install onto it.	Ez a telepítő USB-meghajtó — erre nem lehet telepíteni.
+This item will be permanently deleted and cannot be restored.	Ez az elem véglegesen törlődik, és nem állítható vissza.
+This month	Ebben a hónapban
+This name cannot be used	Ez a név nem használható
+this package has no windowed program: start it from the Terminal	ehhez a csomaghoz nem tartozik ablakos program: indítsa el a Terminálból
+This release only has an ISO image. For a seamless OTA update, attach favoros-rootfs.sqsh (script os-builder/publish-release.sh).	Ez a kiadás csak ISO-lemezképet tartalmaz. A zökkenőmentes OTA-frissítéshez csatolja a favoros-rootfs.sqsh fájlt (os-builder/publish-release.sh szkript).
+This week	Ezen a héten
+Thousands of Linux apps from Flathub: browsers, office, games, graphics.	Több ezer Linux-alkalmazás a Flathubról: böngészők, irodai programok, játékok, grafika.
+Threads	Szálak
+Three or more disks; survives one failed disk	Három vagy több lemez; egy lemez hibáját túléli
+Throughput	Átviteli sebesség
+Tick two or more disks — they become one drive C:. Everything on them will be erased.	Jelöljön ki két vagy több lemezt — egyetlen C: meghajtóvá válnak. Minden adat törlődik róluk.
+Time	Idő
+Time left	Hátralévő idő
+Time zone	Időzóna
+to	eddig
+Today	Ma
+Too many attempts. Try again in {} s.	Túl sok próbálkozás. Próbálja újra {} mp múlva.
+Top bar	Felső sáv
+Top left	Bal felső
+Top right	Jobb felső
+Touchpad	Érintőpad
+Touchpad gestures	Érintőpad-gesztusok
+Transfer rate	Átviteli sebesség
+Trash	Kuka
+Trash is empty	A Kuka üres
+Try again	Újra
+Try FavorOS without installing	FavorOS kipróbálása telepítés nélkül
+Try it	Próbálja ki
+Try it: click or double-click here, scroll over it	Próbálja ki: kattintson vagy kattintson duplán ide, görgessen fölötte
+Turn off only for servers without encryption.	Csak titkosítás nélküli kiszolgálókhoz kapcsolja ki.
+Turn off screen	Képernyő kikapcsolása
+Turn off to allow keys only	Kapcsolja ki, ha csak kulcsokat engedélyez
+Turn on and off at set times	Be- és kikapcsolás megadott időpontokban
+Turn the screen off after inactivity	Képernyő kikapcsolása tétlenség után
+Two-finger click	Kétujjas kattintás
+Type	Típus
+Type the name of a program, a command or a Windows program (.exe).	Írja be egy program nevét, egy parancsot vagy egy Windows-programot (.exe).
+Type to search apps and files	Gépeljen alkalmazások és fájlok kereséséhez
+Type with the mouse or a touch screen; also opens from the keyboard icon in the panel	Gépelés egérrel vagy érintőképernyővel; a panel billentyűzet ikonjával is megnyitható
+Type:	Típus:
+Typing	Gépelés
+Underline	Aláhúzás
+Undo	Visszavonás
+Undone	Visszavonva
+Unexpected character '{}' at position {}	Váratlan karakter ('{}') a(z) {} pozíción
+Unexpected end of JSON	A JSON váratlanul véget ért
+Ungroup folder	Mappa felbontása
+Universal access	Akadálymentesítés
+Unknown date	Ismeretlen dátum
+unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	ismeretlen disztribúció: „{0}” (elérhető: ubuntu, debian, fedora, arch)
+Unknown program	Ismeretlen program
+unknown source	ismeretlen forrás
+unpacking failed	a kibontás sikertelen
+Unpin from dock	Levétel a dokkról
+Unsupported SSH key type: {}	Nem támogatott SSH-kulcstípus: {}
+Untagged	Címke nélküli
+Unterminated \\uXXXX escape	Lezáratlan \\uXXXX escape-sorozat
+Unterminated escape sequence	Lezáratlan escape-sorozat
+Unterminated JSON string	Lezáratlan JSON karakterlánc
+Until full	Teljes töltöttségig
+Untitled	Névtelen
+Up time	Üzemidő
+Up to 4 layouts can be active at once.	Egyszerre legfeljebb 4 kiosztás lehet aktív.
+up to {0}× faster	akár {0}× gyorsabb
+up to {}× faster	akár {}× gyorsabb
+Update	Frissítés
+Update all	Összes frissítése
+Updates	Frissítések
+Updates work on the installed system	A frissítések a telepített rendszeren működnek
+Updating the package list…	Csomaglista frissítése…
+Usage: service <service> start|stop|restart|reload|status | service --status-all	Használat: service <szolgáltatás> start|stop|restart|reload|status | service --status-all
+USB and network printers, print queue	USB- és hálózati nyomtatók, nyomtatási sor
+USB drive ({0})	USB-meghajtó ({0})
+Use a fixed IP address instead of getting one automatically (DHCP)	Állandó IP-cím használata automatikus lekérés (DHCP) helyett
+Use a proxy server	Proxykiszolgáló használata
+use as boot partition (no formatting)	használat indítópartícióként (formázás nélkül)
+Use as default	Használat alapértelmezettként
+Use groups	Csoportok használata
+Useful for Mac keyboards	Hasznos Mac billentyűzetekhez
+User	Felhasználó
+user \"{0}\" not found	a(z) „{0}” felhasználó nem található
+user \"{0}\" not found in /etc/passwd	a(z) „{0}” felhasználó nem található az /etc/passwd fájlban
+user \"{0}\" not found in container {1}	a(z) „{0}” felhasználó nem található a(z) {1} konténerben
+User name	Felhasználónév
+Users	Felhasználók
+Utilities	Segédprogramok
+Utilization	Kihasználtság
+Version	Verzió
+Version {}	Verzió: {}
+Version, hardware and what FavorOS is built on	Verzió, hardver és a FavorOS alapjai
+Video	Videó
+Video memory	Videómemória
+Videos	Videók
+VirtIO virtual disk ({0})	VirtIO virtuális lemez ({0})
+Visibility	Láthatóság
+visible	látható
+VNC server (RFB 3.8) active on port {} ({1}{2}){3}	VNC-kiszolgáló (RFB 3.8) aktív a(z) {} porton ({1}{2}){3}
+VNC server (screen sharing)	VNC-kiszolgáló (képernyőmegosztás)
+VNC server disabled{0}	VNC-kiszolgáló letiltva{0}
+Volume	Hangerő
+VPN	VPN
+Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD	Vulkan (DXVK/VKD3D) inicializálási hiba: ellenőrizze a GPU-illesztőprogramot (/dev/dri) és a Vulkan ICD-t
+W	W
+Wallpaper	Háttérkép
+Warmer colours in the evening are easier on the eyes and help you fall asleep	A melegebb színek este kímélik a szemet és segítik az elalvást
+Web browser	Webböngésző
+Welcome to FavorOS	Üdvözli a FavorOS
+Welcome, {}!	Üdvözöljük, {}!
+What do you want to do?	Mit szeretne tenni?
+Where to install	Telepítés helye
+Which app opens links, music, videos, photos and documents	Melyik alkalmazás nyitja meg a hivatkozásokat, zenéket, videókat, fotókat és dokumentumokat
+Wi-Fi	Wi-Fi
+Wi-Fi and VPN	Wi-Fi és VPN
+Wi-Fi connection	Wi-Fi kapcsolat
+Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right.	Wi-Fi, Bluetooth, hang, fényerő és sötét stílus — a jobb felső sarokban.
+Will be deleted	Törlésre kerül
+Window	Ablak
+Window to the left half	Ablak a bal félre
+Window to the right half	Ablak a jobb félre
+Windows	Windows
+Windows and workspaces overview	Ablakok és munkaterületek áttekintése
+Windows programs	Windows-programok
+Windows: {}	Ablakok: {}
+Wired	Vezetékes
+Wired connection	Vezetékes kapcsolat
+WireGuard configuration	WireGuard-konfiguráció
+WireGuard file	WireGuard-fájl
+Working folder	Munkamappa
+Working set	Munkakészlet
+Workspace 1	1. munkaterület
+Workspace 2	2. munkaterület
+Workspace 3	3. munkaterület
+Workspace 4	4. munkaterület
+wpa_supplicant error: {}	wpa_supplicant hiba: {}
+Wrap	Sortörés
+Write	Írás
+Wrong password. Try again.	Hibás jelszó. Próbálja újra.
+Yellow	Sárga
+Yes	Igen
+yes	igen
+Yesterday	Tegnap
+You can change them in Settings → Keyboard.	Ezeket a Beállítások → Billentyűzet menüben módosíthatja.
+You can find it in the app menu.	Megtalálja az alkalmazások menüjében.
+Your account, password and sign-in	Fiók, jelszó és bejelentkezés
+Your computer is protected	A számítógép védett
+Your desktop	Az Ön asztala
+Your name	Az Ön neve
+Zombie	Zombi
+{0} (Flathub, bwrap sandbox={1})	{0} (Flathub, bwrap homokozó={1})
+{0} B	{0} B
+{0}: a built-in FavorOS service, always enabled.\n	{0}: beépített FavorOS-szolgáltatás, mindig engedélyezve.\n
+{0}: a built-in FavorOS service, managed by the system.	{0}: beépített FavorOS-szolgáltatás, a rendszer kezeli.
+{0}: a built-in FavorOS service, started by the system.	{0}: beépített FavorOS-szolgáltatás, a rendszer indítja.
+{0}: this unit type is not supported in FavorOS, skipping.	{0}: ez az egységtípus nem támogatott a FavorOS-ben, kihagyás.
+{0}: unknown package type (need .deb, .rpm or .pkg.tar.zst)	{0}: ismeretlen csomagtípus (.deb, .rpm vagy .pkg.tar.zst szükséges)
+{1} Details: {}	{1} Részletek: {}
+{1} error: {}	{1} hiba: {}
+{1} Release page: {}	{1} Kiadási oldal: {}
+{1} {} failed: {2} {3}	{1} {} sikertelen: {2} {3}
+{:.0} GB, {:.0} GB free	{:.0} GB, {:.0} GB szabad
+{:.0} KB	{:.0} KB
+{:.0} MB	{:.0} MB
+{:.1} GB	{:.1} GB
+{:.1} MB	{:.1} MB
+{:.2} TB	{:.2} TB
+{} exited: {1}	{} kilépett: {1}
+{} free	{} szabad
+{} h	{} óra
+{} h {} min	{} óra {} perc
+{} in queue	{} a sorban
+{} items	{} elem
+{} left	{} maradt
+{} min	{} perc
+{} pages	{} oldal
+{} remaining	{} van hátra
+{} until full	{} a teljes töltöttségig
+{}% · charging	{}% · töltés
+{}: timed out	{}: időtúllépés
+“%1” did not close. End it forcibly? Unsaved data will be lost.	A(z) „%1” nem zárult be. Kényszeríti a leállítását? A nem mentett adatok elvesznek.
+“{}” is installed	A(z) „{}” telepítve van
+↑↓ choose · Enter paste · Esc close	↑↓ választás · Enter beillesztés · Esc bezárás
+↗ Link	↗ Hivatkozás
+Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.	A bezárt programok gyorsabban nyílnak meg újra, de a használt memória nem csökken. Kikapcsolva a gyorsítótár néhány másodperccel a program bezárása után kiürül.
+Keep file cache in memory	Fájlgyorsítótár megtartása a memóriában
+Cannot set the clock	Az óra nem állítható be
+dark from	sötét ekkortól:
+FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses.	A FavorOS szabad szoftver a GNU GPL 3-as vagy újabb verziója alatt. Minden összetevő licence a /usr/share/licenses könyvtárban található.
+Licences	Licencek
+Light by day, dark after sunset	Nappal világos, naplemente után sötét
+light from	világos ekkortól:
+No connection to the time servers	Nincs kapcsolat az időszerverekkel
+Off: the date and time are set below	Kikapcsolva: a dátum és az idő alább állítható be
+Synchronized at	Szinkronizálva:
+This date does not exist	Ez a dátum nem létezik
+Waiting for the network	Várakozás a hálózatra

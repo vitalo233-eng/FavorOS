@@ -1,0 +1,1587 @@
+# English source	translation
+       Restart the computer: favor-init will apply it atomically with a .prev backup.	       请重启计算机：favor-init 将以原子方式应用更新，并保留 .prev 备份。
+  [OK] Case-insensitive NT Registry: {0}	  [OK] 不区分大小写的 NT 注册表：{0}
+  [OK] FavorOS {1} update prepared ({}).	  [OK] FavorOS {1} 更新已准备就绪（{}）。
+  [{}] Drive C:\\         : {} (casefold={})	  [{}] 驱动器 C:\\       : {} (casefold={})
+  [{}] Flatpak store     : {}	  [{}] Flatpak 商店     : {}
+  [{}] Kernel /dev/ntsync: {}	  [{}] 内核 /dev/ntsync : {}
+  [{}] KVM virtualization: {}	  [{}] KVM 虚拟化       : {}
+  [{}] Module /dev/favor_nt: {}	  [{}] 模块 /dev/favor_nt: {}
+  [{}] Module binfmt_pe  : {}	  [{}] 模块 binfmt_pe   : {}
+  [{}] Wayland session   : {}	  [{}] Wayland 会话     : {}
+  [{}] Win32 engine      : {}	  [{}] Win32 引擎       : {}
+  Architecture   : {}	  架构           : {}
+  Command        : {}	  命令           : {}
+  Current version: {0}	  当前版本       : {0}
+  Database rules : {}	  数据库规则     : {}
+  Downloading    : {0}	  正在下载       : {0}
+  Drive C:\\   : {}	  驱动器 C:\\  : {}
+  Drive Z:\\   : {}	  驱动器 Z:\\  : {}
+  Environment    :	  环境           :
+  Graphics       : {}	  图形           : {}
+  Hint           : run `favor update --apply` or open \"Settings -> OS Update\".	  提示           : 运行 `favor update --apply` 或打开“设置 -> 系统更新”。
+  Icon saved: {} ({} bytes)	  图标已保存：{}（{} 字节）
+  Icons in .rsrc : {}	  .rsrc 中的图标 : {}
+  Imports ({})    : {}	  导入 ({})       : {}
+  Installer      : {}	  安装程序       : {}
+  Latest release : {0} ({1})	  最新版本       : {0} ({1})
+  Linux path     : {}	  Linux 路径     : {}
+  Manifest DPI   : {}	  清单 DPI       : {}
+  Manifest UAC   : {}	  清单 UAC       : {}
+  OS root     : {}	  系统根目录  : {}
+  OTA image      : not attached (expected favoros-rootfs.sqsh in the release).	  OTA 镜像       : 未附带（发布版本中应包含 favoros-rootfs.sqsh）。
+  OTA image      : {0}	  OTA 镜像       : {0}
+  Page           : https://github.com/{0}/releases	  发布页面       : https://github.com/{0}/releases
+  Repository     : https://github.com/{0}	  代码仓库       : https://github.com/{0}
+  Runtimes       : {}	  运行时         : {}
+  Sections ({})   : {}	  节 ({})         : {}
+  Shader cache: {}	  着色器缓存：{}
+  Status         : FavorOS {0} is up to date.	  状态           : FavorOS {0} 已是最新版本。
+  Status         : the repository has no published releases yet.	  状态           : 仓库中尚未发布任何版本。
+  Status         : update available {0} -> {1}!	  状态           : 有可用更新 {0} -> {1}！
+  Subsystem      : {}	  子系统         : {}
+  Target type    : {}	  目标类型       : {}
+  Type           : {}	  类型           : {}
+  Wayland driver : {}	  Wayland 驱动   : {}
+  Win32 engine   : {}	  Win32 引擎     : {}
+  Windows path   : {}	  Windows 路径   : {}
+  Windows version: {}	  Windows 版本   : {}
+ • firewall: {0}	 • 防火墙：{0}
+ • port {}/TCP opened in the firewall	 • 已在防火墙中开放 {}/TCP 端口
+ • RDP firewall rule disabled	 • 已禁用 RDP 防火墙规则
+ • SSH firewall rule disabled	 • 已禁用 SSH 防火墙规则
+ • VNC firewall rule disabled	 • 已禁用 VNC 防火墙规则
+% Utilization	使用率 (%)
+(built-in FavorOS service)	（内置 FavorOS 服务）
+(outside C:\\)	（位于 C:\\ 之外）
++ Copy	+ 复制
++ Drive C:	+ C: 盘
++ EFI	+ EFI
+, view only	，仅查看
+.deb package (Debian / Ubuntu)	.deb 软件包（Debian / Ubuntu）
+.rpm package (Fedora / Red Hat)	.rpm 软件包（Fedora / Red Hat）
+/s	/秒
+1 hour	1 小时
+1 min	1 分钟
+10 min	10 分钟
+15 min	15 分钟
+2 hours	2 小时
+2 min	2 分钟
+20 min	20 分钟
+24-hour clock	24 小时制
+3 and 4	三指和四指
+30 days	30 天
+30 min	30 分钟
+45 min	45 分钟
+5 min	5 分钟
+60 seconds	60 秒
+7 days	7 天
+<not installed>	<未安装>
+=== PE analysis: {} ===	=== PE 分析：{} ===
+[Preview] Checking {} selected disks and clearing old metadata...	[预览] 正在检查选中的 {} 块磁盘并清除旧元数据...
+[Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[预览] 正在部署 FavorOS 0.5 及配置文件 C:\\Users\\{}（密码：{}，自动登录：{}）
+[Preview] mdadm {}	[预览] mdadm {}
+[Preview] Mirroring the UEFI bootloader to {} ESP partition(s)...	[预览] 正在将 UEFI 引导程序镜像至 {} 个 ESP 分区...
+[Preview] mkfs.ext4 -L FavorOS_C -O casefold {}	[预览] mkfs.ext4 -L FavorOS_C -O casefold {}
+[Preview] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}	[预览] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}
+\n=== FavorOS auto profile (no manual setup) ===	\n=== FavorOS 自动配置（无需手动设置） ===
+\nPress Enter to close the window…	\n按 Enter 键关闭窗口…
+A fast system that runs Windows and Linux programs side by side. A short tour — one minute.	一个快速的系统，可同时运行 Windows 和 Linux 程序。简短导览，仅需一分钟。
+A program is still running in this terminal. Closing will terminate it.	此终端中仍有程序正在运行。关闭将会终止该程序。
+About	关于
+About you	关于您
+Above normal	高于正常
+Accent colour	强调色
+Access to display, keyboard and mouse	访问显示、键盘和鼠标
+Accessibility	辅助功能
+active	已启用
+active (kernel NT Registry + Named Pipes)	已启用（内核 NT 注册表 + 命名管道）
+Active time	活动时间
+active via binfmt_misc	通过 binfmt_misc 启用
+Adapter	适配器
+Add	添加
+Add a layout	添加布局
+Add a printer	添加打印机
+Add by address	按地址添加
+Add layout…	添加布局…
+Add printer	添加打印机
+Add printer…	添加打印机…
+Add rule	添加规则
+Add text	添加文本
+Add to desktop	添加到桌面
+Add to favorites	添加到收藏夹
+Add VPN	添加 VPN
+Added to the menu: {}	已添加到菜单：{}
+Address	地址
+Address of this computer: {}	本机地址：{}
+administrator	管理员
+Administrator	管理员
+After name	名称之后
+Airplane mode	飞行模式
+Alert sounds	提示音
+Algorithm	算法
+Align to grid	对齐到网格
+All	全部
+all	全部
+All apps	所有应用
+All apps are up to date	所有应用均为最新版本
+All data on the selected disks or partitions marked for erasing will be lost.	所选磁盘或标记为抹除的分区上的所有数据都将丢失。
+All incoming connections are allowed.	允许所有传入连接。
+All incoming connections are allowed. Turn protection on to block them.	允许所有传入连接。请开启保护以阻止此类连接。
+Allow	允许
+Allow password sign-in	允许密码登录
+Allowed	已允许
+Always	始终
+An item with this name already exists	已存在同名项目
+Animate wallpaper	动态壁纸效果
+Animation frame rate	动画帧率
+Animations	动画
+Answer ping	响应 ping
+any or 192.168.1.0/24	any 或 192.168.1.0/24
+Any time	任意时间
+App notifications	应用通知
+App Store	应用商店
+Appearance	外观
+Applications	应用程序
+Apply	应用
+Apply to all	全部应用
+Applying…	正在应用…
+Apps	应用
+Apps appear here after they send their first notification.	应用发送首条通知后会显示在此处。
+Apps from Flathub run in a sandbox and are updated separately from FavorOS.	来自 Flathub 的应用在沙盒中运行，并与 FavorOS 分开更新。
+Arch Linux package	Arch Linux 软件包
+Archive	压缩包
+Archives	压缩包
+Array type	阵列类型
+Assembling array {} ({}) on {}...	正在组装阵列 {} ({}) 至 {}...
+Audio	音频
+Audio and video server	音视频服务器
+Audio device manager	音频设备管理器
+Aurora	极光
+Auto	自动
+Auto-hide	自动隐藏
+Automatic DNS	自动 DNS
+Automatic firewall sync is off	防火墙自动同步已关闭
+Automatic suspend (on battery)	自动挂起（使用电池时）
+Automatic suspend (plugged in)	自动挂起（接通电源时）
+Available	可用
+available (/dev/dri)	可用 (/dev/dri)
+available (/dev/kvm)	可用 (/dev/kvm)
+Available networks	可用网络
+Average frame time	平均帧时间
+B	B
+Back	返回
+Background opacity	背景不透明度
+Background processes	后台进程
+Backup of the previous version (favor-rootfs.sqsh.prev) not found.	未找到上一版本的备份（favor-rootfs.sqsh.prev）。
+Balance	均衡
+Balanced	平衡
+Banners on screen	屏幕横幅
+Banners, «Do not disturb» and notifications from apps	横幅、“勿扰模式”和应用通知
+Base name	基本名称
+Base speed	基准速度
+Basic	标准
+Batch rename	批量重命名
+Batch rename…	批量重命名…
+Battery	电池
+Battery health	电池健康
+Battery, power mode and automatic suspend	电池、电源模式和自动挂起
+Beam	竖线
+Before name	名称之前
+Below normal	低于正常
+Bitrate	比特率
+Black and white	黑白
+Blinking cursor	光标闪烁
+Block	阻止
+Block outgoing by default	默认阻止传出连接
+Bloom	绽放
+Blue	蓝色
+Bluetooth	Bluetooth
+Bluetooth pairing	Bluetooth 配对
+Blur behind panels	面板背景模糊
+Boot (EFI)	引导 (EFI)
+Bottom	底部
+Bottom left	左下角
+Bottom right	右下角
+Bottom-right corner	右下角
+Brightness	亮度
+Brightness is controlled by the monitor.	亮度由显示器控制。
+Buffers	缓冲区
+By date	按日期
+By tags	按标签
+By type	按类型
+Bypass for	不使用代理的地址
+cache	缓存
+Cached	已缓存
+Calculating…	正在计算…
+Calculator	计算器
+Cancel	取消
+Cancel jobs	取消任务
+Cancel the update	取消更新
+Cannot add the printer	无法添加打印机
+Cannot divide by zero	不能除以零
+Cannot end a system process or the FavorOS shell itself.	无法结束系统进程或 FavorOS 桌面外壳本身。
+Cannot open the picture	无法打开图片
+Cannot play this file	无法播放此文件
+cannot reach images.linuxcontainers.org: check your internet connection	无法连接到 images.linuxcontainers.org：请检查网络连接
+Cannot start the player	无法启动播放器
+Capacity	容量
+Caps Lock key	Caps Lock 键
+Case sensitive	区分大小写
+Center	居中
+Change password	更改密码
+Change picture	更改头像
+Change wallpaper	更换壁纸
+Change…	更改…
+Characters: {}	字符数：{}
+Charge	电量
+Charge cycles	充电循环次数
+Charging	正在充电
+Check for updates	检查更新
+Check now	立即检查
+Check that the printer is switched on, or enter its address below.	请检查打印机是否已开启，或在下方输入其地址。
+Check the address: it should look like 192.168.1.50/24.	请检查地址：格式应类似 192.168.1.50/24。
+Check the clock against internet time servers	与互联网时间服务器核对时钟
+Checking for updates…	正在检查更新…
+Checking…	正在检查…
+Choose a balance between performance and battery life	在性能和电池续航之间选择平衡
+Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	选择 C: 盘分区和引导 (EFI) 分区。可用空间可用于创建新分区。
+Choose a picture for the lock screen and the sign-in screen	选择锁屏和登录界面使用的图片
+Choose the language of the system. You can change it later in Settings.	选择系统语言。您可以稍后在“设置”中更改。
+Choose…	选择…
+City, country or UTC offset	城市、国家/地区或 UTC 偏移
+Clear	清除
+Clear all	全部清除
+Clearing old RAID metadata and preparing disks...	正在清除旧 RAID 元数据并准备磁盘...
+Click a display to configure its settings.	点击显示器以配置其设置。
+Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	点击快捷键并按下新按键。按 Esc 取消，按 Backspace 关闭该快捷键。
+Click the clock at the top of the screen.	点击屏幕顶部的时钟。
+Click to insert · Esc close	点击插入 · Esc 关闭
+Click to sign in	点击登录
+Click to unlock	点击解锁
+Clipboard	剪贴板
+Clipboard and emoji	剪贴板和表情符号
+Clipboard history	剪贴板历史记录
+Close	关闭
+Close all windows	关闭所有窗口
+Close tab	关闭标签页
+Close terminal?	关闭终端？
+Close the window	关闭窗口
+Close window	关闭窗口
+Colour	颜色
+Colour warmth	色温
+Combines the disks into one fast drive C:.	将多块磁盘合并为一个高速 C: 盘。
+Command line	命令行
+Compatibility for X11 programs	X11 程序兼容性
+Completed	已完成
+Compose key	Compose 键
+Compositor and desktop shell	合成器与桌面外壳
+Compositor frames	合成器帧
+Compress	压缩
+Compressed memory (zram)	压缩内存 (zram)
+Compressing…	正在压缩…
+Compression ratio	压缩率
+Computer name	计算机名称
+Confirm	确认
+Confirm that this code matches the one shown on {}:	确认此配对码与 {} 上显示的一致：
+Connect	连接
+Connect a printer with USB or add one from your network.	通过 USB 连接打印机，或从网络中添加打印机。
+Connect to this computer over the network	通过网络连接到此计算机
+Connected	已连接
+Connected to Wi-Fi “{0}”	已连接到 Wi-Fi“{0}”
+Connected to Wi-Fi “{0}” ({1}: {2})	已连接到 Wi-Fi“{0}”（{1}：{2}）
+Connected with USB	已通过 USB 连接
+Connected · battery {}%	已连接 · 电量 {}%
+Connected · {}	已连接 · {}
+Connecting…	正在连接…
+Container {0} removed	已移除容器 {0}
+Content moves in the direction of your fingers	内容随手指移动方向滚动
+Contents	内容
+Control centre	控制中心
+Controlled via ACPI platform profile	通过 ACPI 平台配置文件控制
+Controlled via CPU energy performance preference (EPP)	通过 CPU 能效偏好 (EPP) 控制
+Controlled via power-profiles-daemon	通过 power-profiles-daemon 控制
+Copies	份数
+Copy	复制
+Copy path	复制路径
+Copy text or a picture — it will show up here so you can paste it again later.	复制文本或图片后将显示在此处，方便日后再次粘贴。
+Copying the FavorOS system image (SquashFS) to the target volume...	正在将 FavorOS 系统镜像 (SquashFS) 复制到目标卷...
+Copying the system image…	正在复制系统镜像…
+Copying the system…	正在复制系统…
+Copying…	正在复制…
+Cores	核心
+Corrupted base64 data in the SSH key	SSH 密钥中的 base64 数据已损坏
+Could not apply the rules: {}	无法应用规则：{}
+Could not authenticate to “{0}” (check the Wi-Fi password)	无法通过“{0}”的身份验证（请检查 Wi-Fi 密码）
+Could not check for updates	无法检查更新
+Could not connect to api.github.com. Check your internet access.	无法连接到 api.github.com。请检查网络连接。
+Could not create folder {}: {1}	无法创建文件夹 {}：{1}
+Could not create {}: {1}	无法创建 {}：{1}
+could not download the components: check your internet connection	无法下载组件：请检查网络连接
+Could not download the files. Check your internet connection and try again.	无法下载文件。请检查网络连接后重试。
+Could not download the Flathub catalogue. Check the internet connection.	无法下载 Flathub 目录。请检查网络连接。
+Could not end PID {1}: {}	无法结束 PID {1}：{}
+Could not initialize C:\\: {0}	无法初始化 C:\\：{0}
+Could not install “{}”	无法安装“{}”
+Could not open {} for SHA-256: {1}	无法打开 {} 以计算 SHA-256：{1}
+Could not parse number '{0}'	无法解析数字 '{0}'
+Could not prepare the update file: {0}	无法准备更新文件：{0}
+Could not save the password: {}	无法保存密码：{}
+Could not save {}: {1}	无法保存 {}：{1}
+could not set up yay	无法设置 yay
+Could not start curl to check GitHub Releases: {0}	无法启动 curl 以检查 GitHub Releases：{0}
+Could not start dropbear: {0}	无法启动 dropbear：{0}
+Could not start nmcli: {0}	无法启动 nmcli：{0}
+Could not start the curl download: {0}	无法启动 curl 下载：{0}
+Could not start wpa_supplicant: {0}	无法启动 wpa_supplicant：{0}
+Could not start xrdp: {0}	无法启动 xrdp：{0}
+Could not start {}: {1}	无法启动 {}：{1}
+Could not write the rollback flag: {0}	无法写入回滚标记：{0}
+Could not write {0}: {1}	无法写入 {0}：{1}
+Could not write {}: {1}	无法写入 {}：{1}
+CPU	CPU
+CPU time	CPU 时间
+Create	创建
+Create folder	新建文件夹
+Create: {} — {}	创建：{} — {}
+Created	已创建
+Creating copy…	正在创建副本…
+Creating drive C:…	正在创建 C: 盘…
+Creating GPT partition table on {} ({})...	正在 {} ({}) 上创建 GPT 分区表...
+Creating partition: {} ({})	正在创建分区：{} ({})
+Current password	当前密码
+Cursor shape	光标形状
+Cut	剪切
+d	天
+Dark	深色
+Dark style	深色外观
+Data is stored on every disk. Losing one is not a problem.	数据保存在每块磁盘上。损坏其中一块不会丢失数据。
+Data will be lost	数据将会丢失
+Date	日期
+Date and time	日期和时间
+Date modified	修改日期
+Date, time and language	日期、时间和语言
+Default	默认
+Default apps	默认应用
+Degraded — a disk failed	已降级 — 有一块磁盘发生故障
+Delete	删除
+Delete everything in the trash forever?	永久删除回收站中的所有项目？
+Delete forever	永久删除
+Delete partition {} ({}, {})	删除分区 {} ({}, {})
+Delete permanently	永久删除
+Delete permanently?	永久删除？
+Delete the selected items forever?	永久删除所选项目？
+Deleted	已删除
+Deleting partitions {} on {1}	正在删除分区 {}（位于 {1}）
+Description	描述
+Design capacity	设计容量
+Desktop	桌面
+Desktop and dock	桌面与程序坞
+Desktop portal: file dialogs, screenshots, settings for apps	桌面门户：文件对话框、截屏、应用设置
+Desktop settings	桌面设置
+Desktop, dock, top bar and workspaces	桌面、程序坞、顶部栏和工作区
+Details	详细信息
+Developer tools	开发工具
+Device	设备
+Device detection	设备检测
+Device {} can now be safely removed.	现在可以安全移除设备 {}。
+Devices did not appear: {}	设备未出现：{}
+Dimensions	尺寸
+Disable while typing	打字时禁用
+Disabled	已禁用
+Discard	放弃
+Disconnect	断开连接
+Disconnected	已断开连接
+Disconnecting…	正在断开连接…
+Disk	磁盘
+Disk read / written	磁盘读取 / 写入
+Disk too small: at least 2 GB is required on each disk.	磁盘太小：每块磁盘至少需要 2 GB。
+Disk {}	磁盘 {}
+Disks	磁盘
+Disks and USB drives	磁盘和 USB 驱动器
+Disks work together, no protection from a disk failure	多块磁盘协同工作，但不提供磁盘故障保护
+Display	显示
+Display arrangement	显示器排列
+Display charge percentage next to the battery icon in the top bar	在顶部栏的电池图标旁显示电量百分比
+Display settings are not available	显示设置不可用
+DNS	DNS
+DNS servers must be IP addresses, e.g. 1.1.1.1.	DNS 服务器必须是 IP 地址，例如 1.1.1.1。
+Do not disturb	勿扰模式
+Dock	程序坞
+Document	文档
+Documents	文档
+Done	完成
+Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	完成！（预览模式：未更改主机的实际磁盘。在 Live FavorOS 中：{}）
+Done.	完成。
+Double click!	双击成功！
+Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	双击 .exe 文件即可运行。游戏和程序与 Windows 一样存放在 C: 盘中。
+Download and install	下载并安装
+Download error {}: {}	下载错误 {}：{}
+Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	下载的文件 {} 不是有效的 SquashFS 镜像（文件已损坏或返回了 HTML 响应）。
+Downloading FavorOS {}…	正在下载 FavorOS {}…
+Downloading the Flathub catalogue…	正在下载 Flathub 目录…
+Downloading {} components…	正在下载 {} 组件…
+Downloads	下载
+Drag a window to a screen edge to fill half of it, to the top — to maximise.	将窗口拖到屏幕边缘可占据半屏，拖到顶部边缘可最大化。
+Drive C:	C: 盘
+Drive C: needs at least 4 GB.	C: 盘至少需要 4 GB 空间。
+drive C: {}	C: 盘 {}
+Driver	驱动程序
+Drives	驱动器
+Drop here to bookmark	拖放到此处以添加书签
+Drop on another app to make a folder	拖放到另一个应用上可创建文件夹
+dropbear exited with an error (code {}). Check /run/favor-ssh.log	dropbear 出错退出（退出码 {}）。请检查 /run/favor-ssh.log
+Dunes	沙丘
+Duplicate	创建副本
+Duration	时长
+DVD/ISO drive	DVD/ISO 驱动器
+e.g. Office	例如：办公
+Each desktop keeps its own windows. Super+1…4 switches between them.	每个桌面都保留各自的窗口。按 Super+1…4 在它们之间切换。
+Earlier this year	今年早些时候
+Eco (30 fps)	节能（30 fps）
+Edit	编辑
+Effects	效果
+Emoji	表情符号
+Empty	空
+empty command	空命令
+Empty document	空文档
+Empty trash	清空回收站
+Empty Trash	清空回收站
+en {}	zh_CN {}
+Enable intermediate 125%, 150% and 175% scale steps	启用 125%、150% 和 175% 中间缩放比例
+Enabled	已启用
+ENABLED (Linux kernel)	已启用（Linux 内核）
+End	结束
+End process tree	结束进程树
+End task	结束任务
+End “%1” and all its child processes? Unsaved data will be lost.	要结束“%1”及其所有子进程吗？未保存的数据将会丢失。
+Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	放大指针周围的屏幕区域 · Super+Alt+8 开关，使用 Super+Alt+= 和 Super+Alt+− 缩放
+Enter a name for the rule.	请输入规则名称。
+Enter Password	输入密码
+Enter the network name (SSID)	输入网络名称 (SSID)
+Enter the PIN or passkey for {}:	输入 {} 的 PIN 码或配对密钥：
+Enter this code on {}:	在 {} 上输入此代码：
+Enter your name.	请输入您的姓名。
+EnvironmentFile {} not found	未找到 EnvironmentFile {}
+Erase disk	抹除磁盘
+Error creating {}: {1}	创建 {} 时出错：{1}
+Error downloading the OTA image.	下载 OTA 镜像时出错。
+Error reading volumes: {0}	读取卷时出错：{0}
+Error reading {} for SHA-256: {1}	读取 {} 以计算 SHA-256 时出错：{1}
+Error saving the key: {0}	保存密钥时出错：{0}
+Error saving the keys: {0}	保存密钥时出错：{0}
+Error saving the pending image: {0}	保存待应用镜像时出错：{0}
+Error starting curl: {0}	启动 curl 时出错：{0}
+Error starting engine {}: {1}	启动引擎 {} 时出错：{1}
+Error writing {}: {1}	写入 {} 时出错：{1}
+Ethernet	以太网
+Every disk holds a full copy; survives a failed disk	每块磁盘都保存完整副本，可容忍单块磁盘故障
+Existing file	现有文件
+exit code {}	退出码 {}
+Expected ',' or ']' at position {}	在位置 {} 处应为 ',' 或 ']'
+Expected ',' or '}}' at position {}	在位置 {} 处应为 ',' 或 '}}'
+Expected ':' after key \"{0}\"	键“{0}”后应为 ':'
+Expected a JSON literal at position {}	在位置 {} 处应为 JSON 字面量
+Expected a JSON string at position {}	在位置 {} 处应为 JSON 字符串
+Explore	探索
+Extra Ctrl	额外 Ctrl 键
+Extract here	解压到此处
+Extracting…	正在解压…
+Failed to run rfkill	运行 rfkill 失败
+Failed to start {0}: {1}	启动 {0} 失败：{1}
+Fast finger movements move the pointer further	手指快速滑动时指针移动得更远
+Faster than one disk and survives the failure of any one of them.	比单块磁盘更快，且可容忍任意一块磁盘发生故障。
+favor-box as-user -- program [arguments]	favor-box as-user -- 程序 [参数]
+favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <package>	favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <软件包>
+favor-box install <file.deb|.rpm|.pkg.tar.zst>	favor-box install <文件.deb|.rpm|.pkg.tar.zst>
+favor-box launch <box> <package>	favor-box launch <容器> <软件包>
+favor-box: unknown command \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>	favor-box：未知命令“{0}”\n  list | create <容器> | enter <容器> | run <容器> -- cmd | install <文件> | sync | rm <容器>
+favor-svc — FavorOS service manager\n\n  favor-svc daemon\n  favor-svc <systemctl command> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]	favor-svc — FavorOS 服务管理器\n\n  favor-svc daemon\n  favor-svc <systemctl 命令> [服务…]\n  service <服务> start|stop|restart|status\n  journalctl -u <服务> [-f] [-n N]
+Favorites	收藏夹
+FavorOS (mirror {})	FavorOS（镜像 {}）
+FavorOS apps ({}):	FavorOS 应用 ({})：
+FavorOS connects to these networks automatically. The last one you chose is preferred.	FavorOS 会自动连接这些网络，并优先选择您上次连接的网络。
+FavorOS diagnostics:	FavorOS 诊断信息：
+FavorOS drives found:	已发现的 FavorOS 驱动器：
+FavorOS installation	FavorOS 安装
+FavorOS installation complete! Volume: {} ({}) • casefold={}	FavorOS 安装完成！卷：{} ({}) • casefold={}
+FavorOS is built with Smithay and Slint (slint.dev).	FavorOS 基于 Smithay 和 Slint (slint.dev) 构建。
+FavorOS is installed	FavorOS 已安装
+FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.	FavorOS 当前正从 USB 驱动器运行：应用保存在内存中，大型应用将无法容纳。请安装 FavorOS 以完整使用应用商店。
+FavorOS is up to date	FavorOS 已是最新版本
+FavorOS Media	FavorOS 媒体
+FavorOS sysroot initialized:	FavorOS 系统根目录已初始化：
+FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.	FavorOS 更新 {}（{:.1} MB，{2}）已准备就绪。请重启计算机以应用更新。
+FavorOS updates as a whole: the system image is replaced on restart, your files stay.	FavorOS 采用整体更新：重启时替换系统镜像，您的文件保持不变。
+FavorOS Windows Runner	FavorOS Windows 运行环境
+FavorOS {} is available	FavorOS {} 可用
+File	文件
+File already exists	文件已存在
+File operations	文件操作
+Files	文件
+Files found	找到的文件
+Filesystem	文件系统
+Find	查找
+Find in document	在文档中查找
+Find in history…	在历史记录中查找…
+Finding out where you are…	正在获取您的位置…
+Fingers for gestures	手势手指数量
+Finishing the setup…	正在完成设置…
+Firewall	防火墙
+Firewall turned off.	防火墙已关闭。
+Flatpak is not installed in this system.	此系统未安装 Flatpak。
+Folder	文件夹
+Folder not found	未找到文件夹
+Folders	文件夹
+Folders first	文件夹优先
+Folds	褶皱
+Font	字体
+Font size	字体大小
+For apps started after the change	仅对更改后启动的应用生效
+For example, Alex	例如：小明
+For example, Game server	例如：游戏服务器
+For left-handed use, choose the right button	习惯左手使用请选择右键
+Forget	忘记
+Format	格式
+format as boot partition	格式化为引导分区
+format as drive C:	格式化为 C: 盘
+Formatting boot partition {0}	正在格式化引导分区 {0}
+Formatting the UEFI system partition (FAT32) on {0}...	正在将 {0} 格式化为 UEFI 系统分区 (FAT32)...
+Formatting {0} as ext4 (casefold for C:\\)...	正在将 {0} 格式化为 ext4（为 C:\\ 启用 casefold）...
+Four or more disks; fast and survives a failed disk	四块及以上磁盘；速度快且可容忍单块磁盘故障
+fps	fps
+Fractional scaling	分数缩放
+Free	可用
+Free space	可用空间
+Free space: {}	可用空间：{}
+Frequency driver	调频驱动
+From	从
+From the location of your network	根据您所在的网络位置
+from {}	来自 {}
+Frosted glass under the top bar, dock and menus	顶部栏、程序坞和菜单下方呈现毛玻璃效果
+Full charge capacity	满充容量
+Fully charged	已充满
+Games	游戏
+Gateway	网关
+gateway	网关
+GB	GB
+General	常规
+Genie	神奇效果
+GHz	GHz
+GitHub API rate limit reached. Try again in a few minutes.	已达到 GitHub API 速率限制。请几分钟后重试。
+GitHub API returned HTTP {0}. Check your internet connection.	GitHub API 返回 HTTP {0}。请检查网络连接。
+GitHub API returned HTTP {0}. Repository: {1}	GitHub API 返回 HTTP {0}。仓库：{1}
+GitHub connection error: {0}	GitHub 连接错误：{0}
+Go to desktop 1…4	切换到桌面 1…4
+Good afternoon, {}	下午好，{}
+Good evening, {}	晚上好，{}
+Good morning and the date in the top-left corner	左上角显示问候语与日期
+Good morning, {}	早上好，{}
+Good night, {}	晚安，{}
+GPU	GPU
+GPU clock	GPU 频率
+Graphics	显卡
+Graphics and photo	图形与照片
+Gray	灰色
+Green	绿色
+Greeting	问候语
+Group	组
+h	小时
+Handles	句柄
+Hard disk ({0})	硬盘 ({0})
+Hardware address	硬件地址
+HDD	HDD
+Headphones, mice, keyboards and other devices	耳机、鼠标、键盘及其他设备
+Healthy	良好
+hidden (Linux root isolated)	已隐藏（Linux 根目录已隔离）
+High	高
+High contrast	高对比度
+High performance and power usage	高性能与高功耗
+High priority	高优先级
+Hills	山丘
+Hold a key here…	在此按住任意键…
+Home	主目录
+Home network	家庭网络
+Horizon	地平线
+Hot corner, window switching and workspaces	触发角、窗口切换和工作区
+Hot corners	触发角
+How long to hold a key before it repeats	按住按键多久后开始重复输入
+Huge	特大
+ICMP has no ports; leave the port empty.	ICMP 没有端口，请将端口留空。
+Icon size	图标大小
+Icons grow under the pointer	指针悬停时放大图标
+Icons on the desktop	桌面图标
+If any disk fails, the data will be lost. Keep backups.	如果任意一块磁盘发生故障，数据都将丢失。请做好备份。
+If something broke after the last update.	如果上次更新后出现问题。
+If the server asks for it	如果服务器要求
+Ignore accidental touches while typing on the keyboard	打字时忽略意外触碰
+Image	图像
+Image Viewer	图像查看器
+Images	图像
+Import a WireGuard or OpenVPN file, or enter PPTP server details.	导入 WireGuard 或 OpenVPN 文件，或输入 PPTP 服务器信息。
+In use	使用中
+Include extension	包含扩展名
+Incoming	传入
+Incoming connections are closed by default. Change profiles and rules in the Firewall app.	默认关闭传入连接。请在“防火墙”应用中更改配置文件和规则。
+Incoming connections are closed; ping and discovery in the local network work.	传入连接已关闭；局域网内的 ping 和设备发现正常可用。
+Incomplete expression	表达式不完整
+Incomplete SSH key format (expected: <type> <base64> [comment])	SSH 密钥格式不完整（应为：<类型> <base64> [注释]）
+Initialization error: {0}	初始化错误：{0}
+Initializing unified drive C:\\ (casefold, user {})...	正在初始化统一 C:\\ 盘（casefold，用户 {}）...
+Input	输入
+Input device	输入设备
+Input level	输入电平
+Input sources	输入源
+Input volume	输入音量
+Install	安装
+Install a program	安装程序
+Install now	立即安装
+Install on a single disk.	安装到单块磁盘。
+Installation failed	安装失败
+Installation failed (code {0}).	安装失败（错误码 {0}）。
+Installation failed.	安装失败。
+installed	已安装
+Installed	已安装
+Installed version: {}	已安装版本：{}
+Installing FavorOS…	正在安装 FavorOS…
+Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	正在 {2} 上安装 UEFI 引导程序（BOOTX64.EFI + 内核）（镜像 {}/{}）...
+Installing…	正在安装…
+Interface language	界面语言
+Interface language, clock and time zone	界面语言、时钟和时区
+internal error	内部错误
+Internet	互联网
+Invalid \\uXXXX	无效的 \\uXXXX
+Invalid characters in name	名称中包含无效字符
+Invalid disk configuration.	无效的磁盘配置。
+Invalid GitHub API response: {0}	无效的 GitHub API 响应：{0}
+Invalid hex number \\u{0}	无效的十六进制数 \\u{0}
+Invalid JSON number	无效的 JSON 数字
+invalid package name	无效的软件包名称
+Invalid UTF-8 string in JSON	JSON 中包含无效的 UTF-8 字符串
+Invert selection	反选
+Invisible on the network: no ping replies, protection against scans and SYN floods.	在网络中隐身：不响应 ping，防御端口扫描和 SYN 洪水攻击。
+IP address: {}	IP 地址：{}
+IPv4 address	IPv4 地址
+IPv6 address	IPv6 地址
+Items in Trash can be restored or permanently removed.	回收站中的项目可以还原或永久删除。
+Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}	{0}.service 任务失败：{1}\n请查看：systemctl status {0} 或 journalctl -u {0}
+KB	KB
+Keep	保留
+Keep both	两者均保留
+Keep partitions	保留分区
+Keep these display settings?	保留这些显示设置吗？
+Kernel	内核
+Keyboard	键盘
+Keyboard shortcuts	快捷键
+Landscape	横向
+Landscape (flipped)	横向（翻转）
+Language	语言
+Large	大
+Large text	大号文字
+Last week	上周
+Late frames	延迟帧
+Later	稍后
+Launch preparation error: {0}	启动准备错误：{0}
+Layout switching	布局切换
+Layouts and keyboard shortcuts	键盘布局和快捷键
+Leave the new password empty to remove it.	将新密码留空即可移除密码。
+Left	左
+Left {}%	左 {}%
+License	许可证
+Light	浅色
+Light style	浅色外观
+Light waves	光波
+Limit the rate of new connections.	限制新建连接的速率。
+lines	行
+Lines: {}	行数：{}
+Link	链接
+Link speed	链路速度
+Listening ports	监听端口
+Live	动态
+Live microphone level	实时麦克风音量
+Live pictures	动态图片
+Live wallpapers are drawn by the graphics card and do not load the processor.	动态壁纸由显卡渲染，不会占用处理器资源。
+Loading pictures…	正在加载图片…
+Local disk	本地磁盘
+Local disk (C:)	本地磁盘 (C:)
+Local network discovery	局域网发现
+Location	位置
+Lock	锁定
+Lock screen	锁屏
+Lock the screen	锁定屏幕
+Lock the screen after	锁定屏幕等待时间
+Log	日志
+Log blocked packets	记录已阻止的数据包
+Log out	注销
+Logging of blocked packets is off (Overview → Protection).	已阻止数据包日志记录已关闭（概览 → 保护）。
+Logical processors	逻辑处理器
+Low	低
+Low priority	低优先级
+m	分
+Magnification	放大
+Magnifier	放大镜
+Magnifier: zoom in	放大镜：放大
+Magnifier: zoom out	放大镜：缩小
+Mail	邮件
+Make a copy	创建副本
+Make default	设为默认
+Make FavorOS easier to see, hear and use	让 FavorOS 更易于观看、聆听和使用
+Make primary	设为主显示器
+Manual address	手动设置地址
+Manual partitioning	手动分区
+Maximise	最大化
+Maximize window	最大化窗口
+Maximum isolation: stealth mode and every blocked packet is logged.	最高隔离级别：启用隐身模式并记录每个被阻止的数据包。
+Maximum speed	最高速度
+MB	MB
+Mbit/s	Mbit/s
+mDNS, printers and file sharing in the home network.	家庭网络中的 mDNS、打印机和文件共享。
+Media	媒体播放器
+Media Player	媒体播放器
+Medium	中
+Members	成员
+Memory	内存
+Memory clock	内存频率
+Memory composition	内存组成
+Memory pressure	内存压力
+Menu key	菜单键
+Message bus between programs	程序间消息总线
+MHz	MHz
+Middle click emulation	模拟中键点击
+Minimize animation	最小化动画
+Mirror	镜像
+Missing tag_name field in the GitHub Releases response	GitHub Releases 响应中缺少 tag_name 字段
+Mode	模式
+Model	型号
+Modified	修改时间
+Modified:	修改时间：
+More…	更多…
+Mount	挂载
+Mounted at	挂载点
+Mouse	鼠标
+Mouse and touchpad	鼠标和触控板
+Move	移动
+Move to Trash	移至回收站
+Move to “%1”	移动到“%1”
+Move window to the next workspace	将窗口移至下一个工作区
+Move window to the previous workspace	将窗口移至上一个工作区
+Moving…	正在移动…
+ms	ms
+Multitasking	多任务
+Music	音乐
+Music and video	音乐和视频
+Muted	已静音
+My devices	我的设备
+Name	名称
+Name + 001	名称 + 001
+Name + 1	名称 + 1
+Name + Date	名称 + 日期
+Name cannot be empty	名称不能为空
+Named Pipe creation error: {0}	命名管道创建错误：{0}
+Named Pipe read error: {0}	命名管道读取错误：{0}
+Named Pipe write error: {0}	命名管道写入错误：{0}
+native binfmt_pe.ko in the kernel	内核原生 binfmt_pe.ko
+Natural scrolling	自然滚动
+Nearby devices	附近的设备
+Needs {} disks	需要 {} 块磁盘
+Network	网络
+Network connections	网络连接
+Network error while contacting GitHub: {0}	连接 GitHub 时发生网络错误：{0}
+Network name	网络名称
+Network printer	网络打印机
+Network profile	网络配置文件
+Network settings applied.	网络设置已应用。
+Never	从不
+new build	新构建
+New devices appear here automatically.	新设备会自动显示在此处。
+New document	新建文档
+New document.txt	新建文档.txt
+New folder	新建文件夹
+New folder with selection	用所选项目新建文件夹
+New partition	新建分区
+New password	新密码
+New rule	新建规则
+New tab	新建标签页
+New VPN connection	新建 VPN 连接
+New window	新建窗口
+Newer	较新
+Next	下一步
+Next keyboard layout	下一个键盘布局
+Next workspace	下一个工作区
+nftables is not available here; rules are saved and applied in FavorOS.	此处不可用 nftables；规则已保存，将在 FavorOS 中应用。
+Night light	夜览
+no	否
+no (console / X11)	否（控制台 / X11）
+No adapter	无适配器
+No app to open this file	没有可打开此文件的应用
+No applications available	没有可用的应用程序
+No apps installed yet	尚未安装任何应用
+No apps yet	暂无应用
+No Bluetooth adapter	无 Bluetooth 适配器
+No Bluetooth adapter found	未找到 Bluetooth 适配器
+no command	无命令
+No connection to GitHub. Check Wi-Fi or Ethernet.	无法连接到 GitHub。请检查 Wi-Fi 或以太网。
+no container \"{0}\"	不存在容器“{0}”
+no container \"{0}\": favor-box create {0}	不存在容器“{0}”：favor-box create {0}
+No emoji found	未找到表情符号
+no ExecStart=	缺少 ExecStart=
+No file chosen (.conf)	未选择文件 (.conf)
+No file chosen (.ovpn)	未选择文件 (.ovpn)
+No free space found.	未找到可用空间。
+No matches	无匹配项
+No matching files found	未找到匹配的文件
+No microphone	无麦克风
+No new printers found	未找到新打印机
+No notifications	暂无通知
+No open windows	没有打开的窗口
+No paired devices	没有已配对的设备
+No partition selected for \"{}\".	未为“{}”选择分区。
+no password	无密码
+No pictures here	此处没有图片
+No printers are set up yet.	尚未设置打印机。
+No printers yet	暂无打印机
+No programs are listening for connections.	没有程序正在监听连接。
+No response from the GitHub API.	GitHub API 无响应。
+No RootFS image (*.sqsh) found in the GitHub release.	GitHub 发布版本中未找到 RootFS 镜像 (*.sqsh)。
+No RT_GROUP_ICON icon group found in the file.	文件中未找到 RT_GROUP_ICON 图标组。
+No rules yet.	暂无规则。
+No sound output found.	未找到声音输出设备。
+No startup apps. Apps added to startup in their settings, and programs in the Windows Startup folder, appear here.	暂无启动项。在各自设置中添加的开机启动应用以及 Windows 启动文件夹中的程序会显示在此处。
+No suitable apps	没有合适的应用
+No VPN connections	无 VPN 连接
+No Wi-Fi adapter	无 Wi-Fi 适配器
+No Wi-Fi adapter found	未找到 Wi-Fi 适配器
+No Wi-Fi adapter found (/sys/class/net/*/wireless)	未找到 Wi-Fi 适配器 (/sys/class/net/*/wireless)
+No windows on this desktop	此桌面上没有窗口
+no {} image in the catalog	目录中没有 {} 镜像
+None	无
+none	无
+Normal	正常
+Not available	不可用
+Not chosen	未选择
+Not connected	未连接
+Not defined	未定义
+Not enough disk space.	磁盘空间不足。
+Not found	未找到
+not installed	未安装
+not installed (expected in {})	未安装（应位于 {}）
+not loaded (run: modprobe ntsync)	未加载（请运行：modprobe ntsync）
+not loaded (using user-space fallback)	未加载（正使用用户态回退方案）
+Not measured	未测量
+Not mounted	未挂载
+not registered	未注册
+Not running	未运行
+not set	未设置
+Not synchronized	未同步
+Note: \"{0}\" is run as \"{1}\".	注意：“{0}”正以“{1}”运行。
+Nothing	无操作
+Nothing found	未找到任何内容
+Nothing here yet	此处暂无内容
+Nothing was blocked recently.	最近没有连接被阻止。
+Notifications	通知
+Notifications and calendar	通知与日历
+NT Registry read error: {0}	NT 注册表读取错误：{0}
+NT Registry write error: {0}	NT 注册表写入错误：{0}
+NumLock on at startup	启动时开启 NumLock
+NVMe drive ({0})	NVMe 驱动器 ({0})
+occupies	内存占用
+off	关
+Off	关闭
+Off: the pointer moves exactly with the mouse — better for games and precise work	关闭：指针严格跟随鼠标移动，更适合游戏和精细操作
+Office	办公
+OK	确定
+Older	较早
+on	开
+On	开启
+On a schedule	按计划
+On battery	使用电池
+On-screen keyboard	屏幕键盘
+One disk	单块磁盘
+Only in the notification list	仅在通知列表中显示
+Only programs allowed by rules can connect out. For experts.	仅允许规则放行的程序向外连接。适合高级用户。
+Only the current workspace	仅当前工作区
+Only urgent notifications show banners; the rest wait in the list	仅紧急通知显示横幅，其余保留在通知列表中
+Open	打开
+Open a PDF document to read it	打开 PDF 文档即可阅读
+Open a video or music file to start playing	打开视频或音乐文件以开始播放
+Open Desktop in Files	在“文件”中打开桌面
+Open document	打开文档
+Open document…	打开文档…
+Open file	打开文件
+Open file location	打开文件位置
+Open files	已打开的文件
+Open file…	打开文件…
+Open Firewall	打开防火墙
+Open in new tab	在新标签页中打开
+Open in new window	在新窗口中打开
+Open in Terminal	在终端中打开
+Open in {}	在 {} 中打开
+Open media	打开媒体文件
+Open ports	开放端口
+Open Settings	打开设置
+Open Terminal here	在此处打开终端
+Open the App Store	打开应用商店
+Open Trash	打开回收站
+Open with	打开方式
+Open With	打开方式
+Open with…	打开方式…
+Open · signal {}%	开放 · 信号 {}%
+OpenVPN configuration	OpenVPN 配置
+OpenVPN file	OpenVPN 文件
+Orange	橙色
+Orientation	方向
+Other application…	其他应用…
+Other computers can check that this one is online.	其他计算机可以检测此计算机是否在线。
+Other partitions left unchanged: {0}	其他分区保持不变：{0}
+Others	其他
+Otherwise Alt+Tab shows windows from all workspaces	否则 Alt+Tab 会显示所有工作区的窗口
+Outgoing	传出
+Output	输出
+Output and input devices, volume and system sounds	输出与输入设备、音量和系统声音
+Output device	输出设备
+Overall utilization	总体使用率
+Overview	概览
+Overview and search	概览与搜索
+Owner	所有者
+Package not found in the repositories.	软件仓库中未找到该软件包。
+Packets allowed	已放行数据包
+Packets blocked	已阻止数据包
+Pages	页数
+Pair	配对
+Parent process	父进程
+Particles	粒子
+Partition {} ({}, {}): {}	分区 {} ({}, {})：{}
+Password	密码
+Password changed.	密码已更改。
+Password removed. Anyone can unlock this computer.	密码已移除。任何人都可以解锁此计算机。
+Paste	粘贴
+Paste a public SSH key (ssh-ed25519 or ssh-rsa)	粘贴 SSH 公钥（ssh-ed25519 或 ssh-rsa）
+Path	路径
+Path copied	路径已复制
+Pattern	模式
+Paused	已暂停
+PDF document	PDF 文档
+PDF documents	PDF 文档
+PDF Viewer	PDF 查看器
+PE parse error: {0}	PE 解析错误：{0}
+per second	每秒
+Performance	性能
+Permissions	权限
+Petals	花瓣
+Photos	照片
+Pictures	图片
+PID	PID
+PIN or passkey	PIN 码或配对密钥
+Pin to dock	固定到程序坞
+Pinned and running apps. Click a running app to show or hide it.	已固定和正在运行的应用。点击正在运行的应用可显示或隐藏它。
+Platform	平台
+Play a short chime on the active output	在当前输出设备上播放简短提示音
+Play sounds for notifications and system events	为通知和系统事件播放声音
+Plugged in	已接通电源
+Plugged in, not charging	已接通电源，未充电
+Pointer	指针
+Pointer acceleration	指针加速
+Pointer size	指针大小
+Pointer speed	指针速度
+Pointer speed, scrolling and touchpad gestures	指针速度、滚动和触控板手势
+Port 22. Sign in with the system password or a key.	端口 22。使用系统密码或密钥登录。
+Port 3389, for the Windows Remote Desktop client	端口 3389，用于 Windows 远程桌面客户端
+Port 5900	端口 5900
+Port must be a number 1–65535, a range like 6000-6010 or a list.	端口必须是 1–65535 的数字、如 6000-6010 的范围或列表。
+Port or range	端口或范围
+Port {0} is reserved for the local RDP bridge — choose another port (for example, 5900).	端口 {0} 已保留给本地 RDP 桥接，请选择其他端口（例如 5900）。
+port {}	端口 {}
+Portals for Flatpak apps	Flatpak 应用门户
+Portrait	纵向
+Portrait (flipped)	纵向（翻转）
+Position	位置
+Power	电源
+Power menu	电源菜单
+Power mode	电源模式
+Power saver	省电模式
+Power saving	节能
+Preparing AUR package builds (base-devel, git, yay)…	正在准备 AUR 软件包构建环境（base-devel、git、yay）…
+Preparing disk {0}...	正在准备磁盘 {0}...
+Preparing pacman keys…	正在准备 pacman 密钥…
+Preparing the disks…	正在准备磁盘…
+Preparing…	正在准备…
+Presentation	演示文稿
+Press Esc to cancel	按 Esc 取消
+Press keys…	请按下按键…
+Press left and right buttons together for a middle click	同时按下左右键以模拟中键点击
+Press modifier keys one at a time: Ctrl, then C instead of Ctrl+C	依次按下修饰键：先按 Ctrl 再按 C，替代 Ctrl+C
+Press Super to see all windows, switch desktops and search for apps.	按 Super 键可查看所有窗口、切换桌面并搜索应用。
+Preview	预览
+Preview mode: disks will not be changed.	预览模式：不会更改磁盘。
+Preview open windows when hovering a dock icon	悬停在程序坞图标上时预览已打开的窗口
+Previous workspace	上一个工作区
+Primary	主显示器
+Primary button	主要按键
+Primary display	主显示器
+Print	打印
+Print on both sides	双面打印
+Print test page	打印测试页
+Printer	打印机
+Printer address, e.g. 192.168.1.50	打印机地址，例如 192.168.1.50
+Printers	打印机
+Printers connected with USB and printers on your network that support IPP Everywhere or AirPrint are found automatically.	通过 USB 连接的打印机以及网络中支持 IPP Everywhere 或 AirPrint 的打印机将自动被发现。
+Printing…	正在打印…
+Priority	优先级
+Prism	棱镜
+Private memory	专用内存
+Processes	进程
+Processor	处理器
+Profile: {}. Rules: {}.	配置文件：{}。规则：{}。
+Program	程序
+program not found in the menu	菜单中未找到该程序
+Programs	程序
+Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it.	此计算机上等待网络连接的程序。仅当有规则允许时，端口才可从外部访问。
+Properties	属性
+protected	受保护
+Protection	保护
+Protection is off	保护已关闭
+Protection is on	保护已开启
+Protects this computer from unwanted network connections	保护此计算机免受不需要的网络连接
+Proxy	代理
+Public network	公共网络
+PulseAudio compatibility	PulseAudio 兼容性
+Purple	紫色
+Push the pointer into a screen corner to run an action	将指针移至屏幕角落以触发操作
+Put your device into pairing mode to make it visible here.	请将您的设备置于配对模式，以便在此处显示。
+Quick Look	快速查看
+Quick settings	快捷设置
+RAID 0 · speed	RAID 0 · 高速
+RAID 1 · mirror	RAID 1 · 镜像
+RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {0}).	RAID 10 需要至少 4 块偶数数量的磁盘（4、6、8；已选：{0}）。
+RAID 10 · speed and safety	RAID 10 · 高速与安全
+RAID 5 needs at least 3 disks (selected: {0}).	RAID 5 至少需要 3 块磁盘（已选：{0}）。
+RAID 5 · balance	RAID 5 · 均衡
+RAID array	RAID 阵列
+Range	范围
+RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	RDP 已配置于端口 {}（xrdp 和 favor-comp 桥接将在 FavorOS 中启动）{1}
+RDP server (remote desktop)	RDP 服务器（远程桌面）
+RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	RDP 服务器 (xrdp) 正在端口 {} 运行（favor-comp 桥接 :{}）{2}
+RDP server stopped{0}	RDP 服务器已停止{0}
+RDP settings (port {}) saved (starting it live on the host needs root){1}	RDP 设置（端口 {}）已保存（在主机上实时启动需要 root 权限）{1}
+Read	读取
+Read aloud	朗读
+reads up to {0}× faster	读取速度最高提升至 {0}×
+reads up to {}× faster	读取速度最高提升至 {}×
+Ready	就绪
+Ready to install	准备安装
+real write	实际写入
+Receive	接收
+Received	已接收
+Recent	最近
+Recent documents	最近文档
+Recently blocked connections.	最近被阻止的连接。
+Recently played	最近播放
+Recently used	最近使用
+recommended	推荐
+Recommended applications	推荐应用
+Recovery	恢复
+Red	红色
+Redo	重做
+Redone	已重做
+Reduced performance and power usage	降低性能与功耗
+Refresh	刷新
+Refresh rate	刷新率
+Reject	拒绝
+Release over the dock to pin, or on the desktop to add a shortcut	拖放到程序坞可固定，拖放到桌面可创建快捷方式
+Release {0} has no *.sqsh file for an OTA update.	发布版本 {0} 中不包含用于 OTA 更新的 *.sqsh 文件。
+Remote access	远程访问
+Remote desktop (RDP)	远程桌面 (RDP)
+Removable	可移动
+Removable disk	可移动磁盘
+Remove	移除
+Remove from folder	从文件夹移除
+Remove installed Linux applications?	移除已安装的 Linux 应用程序？
+Remove the installation media and restart the computer.	请移除安装介质并重启计算机。
+Removing…	正在移除…
+Rename	重命名
+Rename bookmark	重命名书签
+Rename folder	重命名文件夹
+Repeat	重复
+Repeat delay	重复延迟
+Repeat speed	重复速度
+Repeat the password	再次输入密码
+Replace	替换
+Replace all	全部替换
+Replace text	替换文本
+Replace with	替换为
+Replaced: {}	已替换：{}
+Require encryption (MPPE 128-bit)	要求加密（MPPE 128 位）
+Reset all	全部重置
+Resolution	分辨率
+Resolution, refresh rate, scale, orientation and brightness	分辨率、刷新率、缩放比例、方向和亮度
+Restart	重启
+Restart now	立即重启
+Restart to finish the update	重启以完成更新
+restarted too often (start-limit-hit)	重启过于频繁 (start-limit-hit)
+Restore	还原
+Restore or minimize window	还原或最小化窗口
+Results for “{}”	“{}”的搜索结果
+Return to the previous version	返回上一版本
+Revert	还原
+Review	检查
+RFB/DES password	RFB/DES 密码
+Right	右
+Right Alt	右 Alt
+Right Ctrl	右 Ctrl
+Right Win	右 Win
+Right {}%	右 {}%
+Roll back	回滚
+Rollback to the previous FavorOS version is scheduled. Restart the system to perform it.	已计划回滚到上一版 FavorOS。请重启系统以执行回滚。
+Rules	规则
+Rules applied.	规则已应用。
+Rules are active in the kernel. Profile: {}	规则已在内核中生效。配置文件：{}
+Rules are checked from top to bottom; anything not allowed is blocked.	规则按从上到下的顺序匹配；未被允许的连接均会被阻止。
+Rules are saved but not active yet. Press Apply.	规则已保存但尚未生效。请点击“应用”。
+Rules saved. They will be applied when FavorOS starts (no permission to change them now).	规则已保存，将在 FavorOS 启动时应用（当前无权更改）。
+Run	运行
+Run new task	运行新任务
+Run with FavorOS (Windows)	使用 FavorOS (Windows) 运行
+Running	正在运行
+s	秒
+Safe to remove hardware	安全移除硬件
+Safely eject	安全弹出
+Same as HTTP	与 HTTP 相同
+Save	保存
+Save as	另存为
+Save as…	另存为…
+Save name	保存名称
+Saved	已保存
+Saved networks	已保存的网络
+Scale	缩放
+Scheduled rollback cancelled.	已取消计划的回滚。
+Scientific	科学
+Screen	屏幕
+Screen blank	息屏
+Screen brightness	屏幕亮度
+Screen reader	屏幕阅读器
+Screen recording	屏幕录制
+Screen sharing (VNC)	屏幕共享 (VNC)
+Screenshot	截屏
+Screenshot of an area	区域截屏
+Screenshot of the screen	全屏截屏
+Scrollback history	回滚历史记录
+Scrolling speed	滚动速度
+Search	搜索
+Search again	重新搜索
+Search by name or PID	按名称或 PID 搜索
+Search emoji	搜索表情符号
+Search in current folder and subfolders…	在当前文件夹及子文件夹中搜索…
+Search languages	搜索语言
+Search languages and layouts	搜索语言和键盘布局
+Search programs	搜索程序
+Search settings	搜索设置
+Searching for nearby devices…	正在搜索附近的设备…
+Secondary click	次要点击
+Secure tunnels to your office or a private network: WireGuard, OpenVPN and PPTP.	连接到办公室或私有网络的安全隧道：WireGuard、OpenVPN 和 PPTP。
+Secured · signal {}%	加密 · 信号 {}%
+Seeing	视觉
+Select a disk.	请选择一块磁盘。
+Select a nearby device below to pair it.	在下方选择附近的设备进行配对。
+Select all	全选
+Select at least 2 disks for RAID 0.	RAID 0 至少需要选择 2 块磁盘。
+Select at least 2 disks for RAID 1.	RAID 1 至少需要选择 2 块磁盘。
+Select folder	选择文件夹
+Select one disk.	请选择一块磁盘。
+Select or create a boot partition (EFI, 512 MB).	选择或创建一个引导分区（EFI，512 MB）。
+Select or create a partition for drive C:.	选择或创建一个用于 C: 盘的分区。
+Selected items will be permanently deleted and cannot be restored.	所选项目将被永久删除且无法恢复。
+selected {}	已选择 {}
+Selection	选区
+Send	发送
+Sent	已发送
+Sent to the printer	已发送至打印机
+Server	服务器
+Servers	服务器
+Servers from your router or provider	来自路由器或网络提供商的服务器
+Services	服务
+session user not found, running as root	未找到会话用户，正以 root 身份运行
+Set	设置
+set (SHA-256)	已设置 (SHA-256)
+Set a password	设置密码
+Set manually	手动设置
+Set the time zone automatically	自动设置时区
+Set time automatically	自动设置时间
+Setting up account {} (password={}, auto-login={})...	正在设置账户 {}（密码={}，自动登录={}）...
+Settings	设置
+Several desktops	多个桌面
+SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.	SHA-256 校验和不匹配！预期为 {}，实际为 {}。下载已拒绝。
+SHA-256 verified ✓	SHA-256 校验通过 ✓
+Shared	共享
+Shared GPU memory	共享 GPU 内存
+Show at start	启动时显示
+Show battery percentage	显示电池百分比
+Show desktop	显示桌面
+Show details	显示详情
+Show hidden files	显示隐藏文件
+Show in Files	在“文件”中显示
+Show in Store	在应用商店中显示
+Show pointer	显示指针
+Show seconds	显示秒数
+Show the date	显示日期
+Show the top bar and dock on this screen	在此屏幕上显示顶部栏和程序坞
+Show Trash on Desktop	在桌面上显示回收站
+Show window previews	显示窗口预览
+Showing first 200 KB	仅显示前 200 KB
+Shown on the Log page.	显示在“日志”页面上。
+Shut down	关机
+Sign in automatically	自动登录
+Sign-in and lock	登录与锁屏
+Signal	信号
+Silently drop unwanted packets instead of refusing them.	静默丢弃不需要的数据包，而不是拒绝它们。
+Single click	单击
+Single disk	单块磁盘
+Size	大小
+Size, GB	大小 (GB)
+Skip	跳过
+Skip the lock screen when the computer starts	启动计算机时跳过锁屏界面
+Sleep	睡眠
+Slow motion of the live wallpaper on the desktop	桌面动态壁纸缓慢移动
+Small	小
+Smart	智能
+Smooth (display rate)	流畅（显示器刷新率）
+Smooth cursor animation	平滑光标动画
+Smooth transitions in windows and menus	窗口和菜单中的平滑过渡效果
+Snap to the left / right half	贴靠至左半屏 / 右半屏
+Snap windows	窗口贴靠
+software fallback (FS without -O casefold)	软件回退（文件系统未启用 -O casefold）
+Some target names conflict with existing files.	部分目标名称与现有文件冲突。
+Sort alphabetically	按字母顺序排列
+Sort by	排序方式
+Sound	声音
+Sound test	声音测试
+Source	来源
+Source address	源地址
+Source code	源代码
+Source file	源文件
+Source must be any, an IP address or a network like 192.168.1.0/24.	源地址必须为 any、IP 地址或类似 192.168.1.0/24 的网段。
+Speaks the focused window, notifications and menu items	朗读当前聚焦的窗口、通知和菜单项
+Special characters	特殊字符
+Speech synthesis is not installed in this system image	此系统镜像未安装语音合成组件
+Speed	速度
+Speed and mirror	高速与镜像
+Speed and protection	高速与保护
+Spreadsheet	电子表格
+SquashFS verified ✓	SquashFS 校验通过 ✓
+SSD	SSD
+SSD drive ({0})	SSD 驱动器 ({0})
+SSH (terminal)	SSH（终端）
+SSH configured on port {} (the dropbear daemon will start in FavorOS){1}	SSH 已配置于端口 {}（dropbear 守护进程将在 FavorOS 中启动）{1}
+SSH remote access	SSH 远程访问
+SSH server (Dropbear) running on port {}{1}	SSH 服务器 (Dropbear) 正在端口 {} 运行{1}
+SSH server (remote terminal)	SSH 服务器（远程终端）
+SSH server stopped{0}	SSH 服务器已停止{0}
+SSH settings (port {}) saved (starting it live on the host needs root){1}	SSH 设置（端口 {}）已保存（在主机上实时启动需要 root 权限）{1}
+Standard performance and power usage	标准性能与功耗
+Start	开始
+Start at	起始编号
+Start it: favor-svc daemon &	启动命令：favor-svc daemon &
+start process did not finish in time	启动进程超时未完成
+start process exited: {}	启动进程已退出：{}
+Started	已启动
+Started the separate “FavorOS Firewall” app	已启动独立的“FavorOS 防火墙”应用
+Starting service {0}…	正在启动服务 {0}…
+Startup apps	启动项
+Startup impact	启动影响
+State	状态
+Status	状态
+Stealth mode	隐身模式
+Sticky keys	粘滞键
+Stop recording	停止录制
+Stopped	已停止
+Stored	已存储
+Strict	严格
+Stronger text and borders in the shell and FavorOS apps	增强桌面外壳和 FavorOS 应用中的文字与边框对比度
+Style	样式
+Suspended	已挂起
+Swap	交换空间
+Swap Alt and Win	互换 Alt 和 Win 键
+Swap file	交换文件
+Swipe up for overview and apps, left or right to switch workspaces	向上轻扫打开概览和应用，向左或向右轻扫切换工作区
+Switch keyboard layout	切换键盘布局
+Switch layouts with	切换布局快捷键
+Switch window	切换窗口
+Switch windows	切换窗口
+Switching between apps (Alt+Tab)	切换应用 (Alt+Tab)
+Symbols	符号
+SYN flood protection	SYN 洪水攻击防护
+Synchronize	同步
+Synchronize now	立即同步
+Synchronized	已同步
+system	系统
+System default	系统默认
+System details	系统详情
+System folder	系统文件夹
+System library {0} is missing: add it to the C:\\Windows\\System32 base layer or a compat-db.toml rule	缺少系统库 {0}：请将其添加到 C:\\Windows\\System32 基础层或 compat-db.toml 规则中
+System processes	系统进程
+System sounds	系统声音
+System sounds volume	系统声音音量
+Tags	标签
+Tap to click	轻触点击
+Tap with one finger to left-click, two fingers to right-click	单指轻触为左键点击，双指轻触为右键点击
+Task Manager	任务管理器
+Task manager	任务管理器
+TB	TB
+Technology	技术
+Temperature	温度
+Terminal	终端
+Test	测试
+Test PE generated ({2}): {} ({} bytes)	已生成测试 PE ({2})：{}（{} 字节）
+Text	文本
+Text 20 % larger	文字放大 20%
+Text document	文本文档
+Text Editor	文本编辑器
+Text files	文本文件
+Text to add	要添加的文本
+The app exited with code {}.	应用已退出，退出码为 {}。
+The app needs the .NET / Wine Mono runtime in the FavorOS image	该应用需要 FavorOS 镜像中的 .NET / Wine Mono 运行时
+The boot partition is too small (100 MB or more is needed).	引导分区太小（至少需要 100 MB）。
+The boot partition needs 512 MB of free space.	引导分区需要 512 MB 可用空间。
+The built-in Win32 engine was not found (expected in {}/bin/wine or in PATH).\nIn Stage 2 the engine (Wine + DXVK + VKD3D) will be packaged into the FavorOS image.	未找到内置 Win32 引擎（应位于 {}/bin/wine 或 PATH 中）。\n在第二阶段，引擎（Wine + DXVK + VKD3D）将被打包到 FavorOS 镜像中。
+The catalogue is empty	目录为空
+The Compose key types characters like «, », —, €, ©, é: press it, then two keys (for example Compose < < = «).	Compose 键可用于输入 «、»、—、€、©、é 等字符：先按 Compose 键，再按两个键（例如 Compose < < = «）。
+The current password is wrong.	当前密码不正确。
+the daemon exited right after starting	守护进程在启动后立即退出
+The disk uses the old MBR format. To install FavorOS, wipe the disk (a GPT table will be created).	该磁盘使用旧的 MBR 格式。要安装 FavorOS，请抹除磁盘（将创建 GPT 分区表）。
+The disk will be wiped completely ({} partitions will be deleted)	磁盘将被完全抹除（将删除 {} 个分区）
+The document has unsaved changes. Discard them?	文档有未保存的更改。要放弃吗？
+The downloaded file is not a valid SquashFS image.	下载的文件不是有效的 SquashFS 镜像。
+The favor-fwcore app was not found (/usr/bin/favor-fwcore)	未找到 favor-fwcore 应用 (/usr/bin/favor-fwcore)
+The FavorOS service manager is not responding ({}: {1}).	FavorOS 服务管理器无响应（{}：{1}）。
+The first layout is used by default. Switch between them with the shortcut below or from the top bar.	默认使用第一个布局。可通过下方快捷键或顶部栏在布局间切换。
+The gateway must be in the same network as the address.	网关必须与地址位于同一网络中。
+The key must be on a single line	密钥必须位于单行内
+The language changes immediately in the shell and the apps.	语言将在桌面外壳和应用中立即生效。
+The new partition \"{}\" did not appear in the system.	新分区“{}”未在系统中出现。
+The package conflicts with programs already installed.	该软件包与已安装的程序冲突。
+The password must be at least 4 characters long.	密码长度至少为 4 个字符。
+The password must have at least 4 characters.	密码必须至少包含 4 个字符。
+The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password.	密码用于保护锁屏和远程登录 (SSH)。留空则可无密码登录。
+The password protects the lock screen, the console and remote sign-in (SSH).	密码用于保护锁屏、控制台和远程登录 (SSH)。
+The passwords do not match.	两次输入的密码不一致。
+The picture of this layout is not available.	此键盘布局的预览图不可用。
+The prepared update was cancelled and removed from disk.	已准备的更新已取消并从磁盘移除。
+The previous settings return in {} s.	将在 {} 秒后恢复之前的设置。
+The previous version will start after restart	重启后将启动上一版本
+The printing service is not running in this system image.	此系统镜像中未运行打印服务。
+The quick brown fox jumps over the lazy dog	视野无限广，窗外有蓝天
+The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	所选磁盘容量不同（{} 和 {}）：RAID 阵列的容量将以最小磁盘（{}）为准。
+The speed of RAID 0 and the reliability of RAID 1.	兼具 RAID 0 的速度与 RAID 1 的可靠性。
+The Start menu is empty ({}).	开始菜单为空（{}）。
+The system keeps running	系统将继续运行
+The tools for this VPN type are not installed in this system image.	此系统镜像未安装该类型 VPN 所需的工具。
+The VNC port must be in the range 1024..65535 (usually 5900).	VNC 端口必须在 1024..65535 范围内（通常为 5900）。
+The whole disk is erased and used for FavorOS.	整块磁盘将被抹除并用于安装 FavorOS。
+The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	整块磁盘将被抹除。有多块磁盘？选择“RAID 阵列”以合并使用。
+The whole disk is used for FavorOS	整块磁盘将用于 FavorOS
+The whole system updates at once and can roll back if something goes wrong.	整个系统一次性更新，如果出现问题可以回滚。
+The {} container already exists	容器 {} 已存在
+The {} container is ready. Its programs will appear in the FavorOS menu.	容器 {} 已准备就绪。其中的程序将显示在 FavorOS 菜单中。
+Theme	主题
+Theme, accent colour and wallpaper	主题、强调色和壁纸
+There are unsaved changes.	有未保存的更改。
+These are installed applications. Please remove them via the Store.	这些是已安装的应用，请通过应用商店移除。
+They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	这些设置仅在 FavorOS 会话 (favor-comp) 中可用。请正常启动 FavorOS 后重新打开此页面。
+This cannot be undone.	此操作无法撤销。
+This folder is empty	此文件夹为空
+This is how text looks with your settings.	这是应用当前设置后的文本显示效果。
+This is the installation USB drive — you cannot install onto it.	这是安装用 USB 驱动器，无法将系统安装到其上。
+This item will be permanently deleted and cannot be restored.	此项目将被永久删除且无法恢复。
+This month	本月
+This name cannot be used	无法使用此名称
+this package has no windowed program: start it from the Terminal	此软件包不包含图形窗口程序：请从终端启动
+This release only has an ISO image. For a seamless OTA update, attach favoros-rootfs.sqsh (script os-builder/publish-release.sh).	此发布版本仅包含 ISO 镜像。如需无缝 OTA 更新，请附带 favoros-rootfs.sqsh（脚本 os-builder/publish-release.sh）。
+This week	本周
+Thousands of Linux apps from Flathub: browsers, office, games, graphics.	来自 Flathub 的数千款 Linux 应用：浏览器、办公软件、游戏、图形工具等。
+Threads	线程
+Three or more disks; survives one failed disk	三块及以上磁盘；可容忍单块磁盘故障
+Throughput	吞吐量
+Tick two or more disks — they become one drive C:. Everything on them will be erased.	勾选两块或更多磁盘，它们将合并为一个 C: 盘。磁盘上的所有数据都将被抹除。
+Time	时间
+Time left	剩余时间
+Time zone	时区
+to	至
+Today	今天
+Too many attempts. Try again in {} s.	尝试次数过多。请在 {} 秒后重试。
+Top bar	顶部栏
+Top left	左上角
+Top right	右上角
+Touchpad	触控板
+Touchpad gestures	触控板手势
+Transfer rate	传输速率
+Trash	回收站
+Trash is empty	回收站为空
+Try again	重试
+Try FavorOS without installing	无需安装即可试用 FavorOS
+Try it	试一试
+Try it: click or double-click here, scroll over it	试一试：在此处单击、双击或滚动滚轮
+Turn off only for servers without encryption.	仅针对未加密的服务器关闭此项。
+Turn off screen	关闭屏幕
+Turn off to allow keys only	关闭则仅允许密钥登录
+Turn on and off at set times	在设定时间自动开启和关闭
+Turn the screen off after inactivity	无操作一段时间后关闭屏幕
+Two-finger click	双指点击
+Type	类型
+Type the name of a program, a command or a Windows program (.exe).	输入程序名称、命令或 Windows 程序 (.exe)。
+Type to search apps and files	输入以搜索应用和文件
+Type with the mouse or a touch screen; also opens from the keyboard icon in the panel	使用鼠标或触摸屏输入；也可通过面板上的键盘图标打开
+Type:	类型：
+Typing	输入
+Underline	下划线
+Undo	撤销
+Undone	已撤销
+Unexpected character '{}' at position {}	意外字符 '{}'（位于位置 {}）
+Unexpected end of JSON	JSON 意外结束
+Ungroup folder	解散文件夹
+Universal access	通用辅助
+Unknown date	未知日期
+unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	未知发行版“{0}”（可用：ubuntu、debian、fedora、arch）
+Unknown program	未知程序
+unknown source	未知来源
+unpacking failed	解包失败
+Unpin from dock	从程序坞取消固定
+Unsupported SSH key type: {}	不支持的 SSH 密钥类型：{}
+Untagged	未标记
+Unterminated \\uXXXX escape	未终止的 \\uXXXX 转义序列
+Unterminated escape sequence	未终止的转义序列
+Unterminated JSON string	未终止的 JSON 字符串
+Until full	距充满
+Untitled	无标题
+Up time	运行时间
+Up to 4 layouts can be active at once.	最多可同时启用 4 个键盘布局。
+up to {0}× faster	速度最高提升至 {0}×
+up to {}× faster	速度最高提升至 {}×
+Update	更新
+Update all	全部更新
+Updates	更新
+Updates work on the installed system	更新仅适用于已安装的系统
+Updating the package list…	正在更新软件包列表…
+Usage: service <service> start|stop|restart|reload|status | service --status-all	用法：service <服务> start|stop|restart|reload|status | service --status-all
+USB and network printers, print queue	USB 与网络打印机、打印队列
+USB drive ({0})	USB 驱动器 ({0})
+Use a fixed IP address instead of getting one automatically (DHCP)	使用固定 IP 地址，而非自动获取 (DHCP)
+Use a proxy server	使用代理服务器
+use as boot partition (no formatting)	用作引导分区（不格式化）
+Use as default	设为默认
+Use groups	使用分组
+Useful for Mac keyboards	适用于 Mac 键盘
+User	用户
+user \"{0}\" not found	未找到用户“{0}”
+user \"{0}\" not found in /etc/passwd	在 /etc/passwd 中未找到用户“{0}”
+user \"{0}\" not found in container {1}	未找到用户“{0}”（在容器 {1} 中）
+User name	用户名
+Users	用户
+Utilities	实用工具
+Utilization	使用率
+Version	版本
+Version {}	版本 {}
+Version, hardware and what FavorOS is built on	版本、硬件及 FavorOS 构建信息
+Video	视频
+Video memory	显存
+Videos	视频
+VirtIO virtual disk ({0})	VirtIO 虚拟磁盘 ({0})
+Visibility	可见性
+visible	可见
+VNC server (RFB 3.8) active on port {} ({1}{2}){3}	VNC 服务器 (RFB 3.8) 正在端口 {} 运行（{1}{2}）{3}
+VNC server (screen sharing)	VNC 服务器（屏幕共享）
+VNC server disabled{0}	VNC 服务器已禁用{0}
+Volume	音量
+VPN	VPN
+Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD	Vulkan (DXVK/VKD3D) 初始化错误：请检查 GPU 驱动 (/dev/dri) 和 Vulkan ICD
+W	W
+Wallpaper	壁纸
+Warmer colours in the evening are easier on the eyes and help you fall asleep	夜间使用更柔和的暖色调有助于缓解眼部疲劳并改善睡眠
+Web browser	网页浏览器
+Welcome to FavorOS	欢迎使用 FavorOS
+Welcome, {}!	欢迎，{}！
+What do you want to do?	您想执行什么操作？
+Where to install	安装位置
+Which app opens links, music, videos, photos and documents	选择用于打开链接、音乐、视频、照片和文档的应用
+Wi-Fi	Wi-Fi
+Wi-Fi and VPN	Wi-Fi 和 VPN
+Wi-Fi connection	Wi-Fi 连接
+Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right.	Wi-Fi、Bluetooth、声音、亮度和深色外观均位于右上角。
+Will be deleted	将被删除
+Window	窗口
+Window to the left half	窗口移至左半屏
+Window to the right half	窗口移至右半屏
+Windows	Windows
+Windows and workspaces overview	窗口与工作区概览
+Windows programs	Windows 程序
+Windows: {}	窗口数：{}
+Wired	有线网络
+Wired connection	有线连接
+WireGuard configuration	WireGuard 配置
+WireGuard file	WireGuard 文件
+Working folder	工作文件夹
+Working set	工作集
+Workspace 1	工作区 1
+Workspace 2	工作区 2
+Workspace 3	工作区 3
+Workspace 4	工作区 4
+wpa_supplicant error: {}	wpa_supplicant 错误：{}
+Wrap	自动换行
+Write	写入
+Wrong password. Try again.	密码错误，请重试。
+Yellow	黄色
+Yes	是
+yes	是
+Yesterday	昨天
+You can change them in Settings → Keyboard.	您可以在“设置 → 键盘”中更改它们。
+You can find it in the app menu.	您可以在应用菜单中找到它。
+Your account, password and sign-in	您的账户、密码和登录设置
+Your computer is protected	您的计算机已受保护
+Your desktop	您的桌面
+Your name	您的姓名
+Zombie	僵尸进程
+{0} (Flathub, bwrap sandbox={1})	{0}（Flathub，bwrap 沙盒={1}）
+{0} B	{0} B
+{0}: a built-in FavorOS service, always enabled.\n	{0}：内置 FavorOS 服务，始终启用。\n
+{0}: a built-in FavorOS service, managed by the system.	{0}：内置 FavorOS 服务，由系统管理。
+{0}: a built-in FavorOS service, started by the system.	{0}：内置 FavorOS 服务，由系统启动。
+{0}: this unit type is not supported in FavorOS, skipping.	{0}：FavorOS 不支持此单元类型，已跳过。
+{0}: unknown package type (need .deb, .rpm or .pkg.tar.zst)	{0}：未知软件包类型（需要 .deb、.rpm 或 .pkg.tar.zst）
+{1} Details: {}	{1} 详情：{}
+{1} error: {}	{1} 错误：{}
+{1} Release page: {}	{1} 发布页面：{}
+{1} {} failed: {2} {3}	{1} {} 失败：{2} {3}
+{:.0} GB, {:.0} GB free	{:.0} GB，可用 {:.0} GB
+{:.0} KB	{:.0} KB
+{:.0} MB	{:.0} MB
+{:.1} GB	{:.1} GB
+{:.1} MB	{:.1} MB
+{:.2} TB	{:.2} TB
+{} exited: {1}	{} 已退出：{1}
+{} free	可用 {}
+{} h	{} 小时
+{} h {} min	{} 小时 {} 分钟
+{} in queue	队列中有 {} 项
+{} items	{} 个项目
+{} left	剩余 {}
+{} min	{} 分钟
+{} pages	{} 页
+{} remaining	剩余 {}
+{} until full	距充满还需 {}
+{}% · charging	{}% · 正在充电
+{}: timed out	{}：超时
+“%1” did not close. End it forcibly? Unsaved data will be lost.	“%1”未能关闭。要强制结束吗？未保存的数据将会丢失。
+“{}” is installed	“{}”已安装
+↑↓ choose · Enter paste · Esc close	↑↓ 选择 · Enter 粘贴 · Esc 关闭
+↗ Link	↗ 链接
+Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.	已关闭的程序再次打开更快，但已用内存不会减少。关闭此选项后，缓存会在程序关闭几秒后清除。
+Keep file cache in memory	在内存中保留文件缓存
+Cannot set the clock	无法设置时钟
+dark from	深色开始于
+FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses.	FavorOS 是采用 GNU GPL 第 3 版或更高版本许可的自由软件。所有组件的许可证均位于 /usr/share/licenses。
+Licences	许可证
+Light by day, dark after sunset	白天浅色，日落后深色
+light from	浅色开始于
+No connection to the time servers	无法连接到时间服务器
+Off: the date and time are set below	已关闭：在下方设置日期和时间
+Synchronized at	同步于
+This date does not exist	此日期不存在
+Waiting for the network	正在等待网络

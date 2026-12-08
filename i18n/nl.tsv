@@ -1,0 +1,1587 @@
+# English source	translation
+       Restart the computer: favor-init will apply it atomically with a .prev backup.	       Herstart de computer: favor-init past deze atomair toe met een .prev-back-up.
+  [OK] Case-insensitive NT Registry: {0}	  [OK] Hoofdletterongevoelig NT-register: {0}
+  [OK] FavorOS {1} update prepared ({}).	  [OK] Update FavorOS {1} voorbereid ({}).
+  [{}] Drive C:\\         : {} (casefold={})	  [{}] Schijf C:\\        : {} (casefold={})
+  [{}] Flatpak store     : {}	  [{}] Flatpak-store     : {}
+  [{}] Kernel /dev/ntsync: {}	  [{}] Kernel /dev/ntsync: {}
+  [{}] KVM virtualization: {}	  [{}] KVM-virtualisatie : {}
+  [{}] Module /dev/favor_nt: {}	  [{}] Module /dev/favor_nt: {}
+  [{}] Module binfmt_pe  : {}	  [{}] Module binfmt_pe  : {}
+  [{}] Wayland session   : {}	  [{}] Wayland-sessie    : {}
+  [{}] Win32 engine      : {}	  [{}] Win32-engine      : {}
+  Architecture   : {}	  Architectuur   : {}
+  Command        : {}	  Opdracht       : {}
+  Current version: {0}	  Huidige versie : {0}
+  Database rules : {}	  Databaseregels : {}
+  Downloading    : {0}	  Downloaden     : {0}
+  Drive C:\\   : {}	  Schijf C:\\  : {}
+  Drive Z:\\   : {}	  Schijf Z:\\  : {}
+  Environment    :	  Omgeving       :
+  Graphics       : {}	  Grafisch       : {}
+  Hint           : run `favor update --apply` or open \"Settings -> OS Update\".	  Tip            : voer `favor update --apply` uit of open “Instellingen -> OS-update”.
+  Icon saved: {} ({} bytes)	  Pictogram opgeslagen: {} ({} bytes)
+  Icons in .rsrc : {}	  Pictogrammen in .rsrc: {}
+  Imports ({})    : {}	  Imports ({})    : {}
+  Installer      : {}	  Installatieprogramma: {}
+  Latest release : {0} ({1})	  Laatste release: {0} ({1})
+  Linux path     : {}	  Linux-pad      : {}
+  Manifest DPI   : {}	  Manifest-DPI   : {}
+  Manifest UAC   : {}	  Manifest-UAC   : {}
+  OS root     : {}	  OS-root     : {}
+  OTA image      : not attached (expected favoros-rootfs.sqsh in the release).	  OTA-image      : niet bijgevoegd (favoros-rootfs.sqsh verwacht in de release).
+  OTA image      : {0}	  OTA-image      : {0}
+  Page           : https://github.com/{0}/releases	  Pagina         : https://github.com/{0}/releases
+  Repository     : https://github.com/{0}	  Repository     : https://github.com/{0}
+  Runtimes       : {}	  Runtimes       : {}
+  Sections ({})   : {}	  Secties ({})    : {}
+  Shader cache: {}	  Shadercache: {}
+  Status         : FavorOS {0} is up to date.	  Status         : FavorOS {0} is up-to-date.
+  Status         : the repository has no published releases yet.	  Status         : de repository heeft nog geen gepubliceerde releases.
+  Status         : update available {0} -> {1}!	  Status         : update beschikbaar {0} -> {1}!
+  Subsystem      : {}	  Subsysteem     : {}
+  Target type    : {}	  Doeltype       : {}
+  Type           : {}	  Type           : {}
+  Wayland driver : {}	  Wayland-driver : {}
+  Win32 engine   : {}	  Win32-engine   : {}
+  Windows path   : {}	  Windows-pad    : {}
+  Windows version: {}	  Windows-versie : {}
+ • firewall: {0}	 • firewall: {0}
+ • port {}/TCP opened in the firewall	 • poort {}/TCP geopend in de firewall
+ • RDP firewall rule disabled	 • RDP-firewallregel uitgeschakeld
+ • SSH firewall rule disabled	 • SSH-firewallregel uitgeschakeld
+ • VNC firewall rule disabled	 • VNC-firewallregel uitgeschakeld
+% Utilization	% gebruik
+(built-in FavorOS service)	(ingebouwde FavorOS-service)
+(outside C:\\)	(buiten C:\\)
++ Copy	+ Kopiëren
++ Drive C:	+ Schijf C:
++ EFI	+ EFI
+, view only	, alleen bekijken
+.deb package (Debian / Ubuntu)	.deb-pakket (Debian / Ubuntu)
+.rpm package (Fedora / Red Hat)	.rpm-pakket (Fedora / Red Hat)
+/s	/s
+1 hour	1 uur
+1 min	1 min
+10 min	10 min
+15 min	15 min
+2 hours	2 uur
+2 min	2 min
+20 min	20 min
+24-hour clock	24-uursklok
+3 and 4	3 en 4
+30 days	30 dagen
+30 min	30 min
+45 min	45 min
+5 min	5 min
+60 seconds	60 seconden
+7 days	7 dagen
+<not installed>	<niet geïnstalleerd>
+=== PE analysis: {} ===	=== PE-analyse: {} ===
+[Preview] Checking {} selected disks and clearing old metadata...	[Voorbeeld] {} geselecteerde schijven controleren en oude metagegevens wissen...
+[Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Voorbeeld] FavorOS 0.5 en profiel C:\\Users\\{} implementeren (wachtwoord: {}, automatisch aanmelden: {})
+[Preview] mdadm {}	[Voorbeeld] mdadm {}
+[Preview] Mirroring the UEFI bootloader to {} ESP partition(s)...	[Voorbeeld] UEFI-bootloader spiegelen naar {} ESP-partitie(s)...
+[Preview] mkfs.ext4 -L FavorOS_C -O casefold {}	[Voorbeeld] mkfs.ext4 -L FavorOS_C -O casefold {}
+[Preview] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}	[Voorbeeld] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}
+\n=== FavorOS auto profile (no manual setup) ===	\n=== FavorOS-autoprofiel (geen handmatige configuratie) ===
+\nPress Enter to close the window…	\nDruk op Enter om het venster te sluiten…
+A fast system that runs Windows and Linux programs side by side. A short tour — one minute.	Een snel systeem waarop Windows- en Linux-programma’s naast elkaar draaien. Een korte rondleiding — één minuut.
+A program is still running in this terminal. Closing will terminate it.	Er draait nog een programma in deze terminal. Door te sluiten wordt het beëindigd.
+About	Over
+About you	Over jou
+Above normal	Hoger dan normaal
+Accent colour	Accentkleur
+Access to display, keyboard and mouse	Toegang tot beeldscherm, toetsenbord en muis
+Accessibility	Toegankelijkheid
+active	actief
+active (kernel NT Registry + Named Pipes)	actief (kernel NT-register + Named Pipes)
+Active time	Actieve tijd
+active via binfmt_misc	actief via binfmt_misc
+Adapter	Adapter
+Add	Toevoegen
+Add a layout	Indeling toevoegen
+Add a printer	Printer toevoegen
+Add by address	Toevoegen op adres
+Add layout…	Indeling toevoegen…
+Add printer	Printer toevoegen
+Add printer…	Printer toevoegen…
+Add rule	Regel toevoegen
+Add text	Tekst toevoegen
+Add to desktop	Toevoegen aan bureaublad
+Add to favorites	Toevoegen aan favorieten
+Add VPN	VPN toevoegen
+Added to the menu: {}	Toegevoegd aan het menu: {}
+Address	Adres
+Address of this computer: {}	Adres van deze computer: {}
+administrator	beheerder
+Administrator	Beheerder
+After name	Na naam
+Airplane mode	Vliegtuigstand
+Alert sounds	Meldingsgeluiden
+Algorithm	Algoritme
+Align to grid	Uitlijnen op raster
+All	Alle
+all	alle
+All apps	Alle apps
+All apps are up to date	Alle apps zijn up-to-date
+All data on the selected disks or partitions marked for erasing will be lost.	Alle gegevens op de geselecteerde schijven of partities die zijn gemarkeerd om te wissen, gaan verloren.
+All incoming connections are allowed.	Alle inkomende verbindingen zijn toegestaan.
+All incoming connections are allowed. Turn protection on to block them.	Alle inkomende verbindingen zijn toegestaan. Schakel beveiliging in om ze te blokkeren.
+Allow	Toestaan
+Allow password sign-in	Aanmelden met wachtwoord toestaan
+Allowed	Toegestaan
+Always	Altijd
+An item with this name already exists	Er bestaat al een item met deze naam
+Animate wallpaper	Achtergrond animeren
+Animation frame rate	Framesnelheid animaties
+Animations	Animaties
+Answer ping	Ping beantwoorden
+any or 192.168.1.0/24	elke of 192.168.1.0/24
+Any time	Elk moment
+App notifications	App-meldingen
+App Store	App Store
+Appearance	Uiterlijk
+Applications	Toepassingen
+Apply	Toepassen
+Apply to all	Op alle toepassen
+Applying…	Toepassen…
+Apps	Apps
+Apps appear here after they send their first notification.	Apps verschijnen hier zodra ze hun eerste melding sturen.
+Apps from Flathub run in a sandbox and are updated separately from FavorOS.	Apps van Flathub draaien in een sandbox en worden los van FavorOS bijgewerkt.
+Arch Linux package	Arch Linux-pakket
+Archive	Archief
+Archives	Archieven
+Array type	Arraytype
+Assembling array {} ({}) on {}...	Array {} ({}) samenstellen op {}...
+Audio	Audio
+Audio and video server	Audio- en videoserver
+Audio device manager	Beheer van audioapparaten
+Aurora	Aurora
+Auto	Automatisch
+Auto-hide	Automatisch verbergen
+Automatic DNS	Automatische DNS
+Automatic firewall sync is off	Automatische firewallsynchronisatie staat uit
+Automatic suspend (on battery)	Automatische slaapstand (op batterij)
+Automatic suspend (plugged in)	Automatische slaapstand (op netstroom)
+Available	Beschikbaar
+available (/dev/dri)	beschikbaar (/dev/dri)
+available (/dev/kvm)	beschikbaar (/dev/kvm)
+Available networks	Beschikbare netwerken
+Average frame time	Gemiddelde frametijd
+B	B
+Back	Terug
+Background opacity	Dekking achtergrond
+Background processes	Achtergrondprocessen
+Backup of the previous version (favor-rootfs.sqsh.prev) not found.	Back-up van de vorige versie (favor-rootfs.sqsh.prev) niet gevonden.
+Balance	Balans
+Balanced	Gebalanceerd
+Banners on screen	Banners op scherm
+Banners, «Do not disturb» and notifications from apps	Banners, “Niet storen” en meldingen van apps
+Base name	Basisnaam
+Base speed	Basissnelheid
+Basic	Basis
+Batch rename	Meerdere hernoemen
+Batch rename…	Meerdere hernoemen…
+Battery	Batterij
+Battery health	Batterijconditie
+Battery, power mode and automatic suspend	Batterij, energiemodus en automatische slaapstand
+Beam	Streep
+Before name	Voor naam
+Below normal	Lager dan normaal
+Bitrate	Bitsnelheid
+Black and white	Zwart-wit
+Blinking cursor	Knipperende cursor
+Block	Blokkeren
+Block outgoing by default	Uitgaand verkeer standaard blokkeren
+Bloom	Bloei
+Blue	Blauw
+Bluetooth	Bluetooth
+Bluetooth pairing	Bluetooth-koppeling
+Blur behind panels	Vervaging achter panelen
+Boot (EFI)	Opstarten (EFI)
+Bottom	Onder
+Bottom left	Linksonder
+Bottom right	Rechtsonder
+Bottom-right corner	Hoek rechtsonder
+Brightness	Helderheid
+Brightness is controlled by the monitor.	De helderheid wordt via de monitor geregeld.
+Buffers	Buffers
+By date	Op datum
+By tags	Op tags
+By type	Op type
+Bypass for	Omzeilen voor
+cache	cache
+Cached	In cache
+Calculating…	Berekenen…
+Calculator	Rekenmachine
+Cancel	Annuleren
+Cancel jobs	Taken annuleren
+Cancel the update	Update annuleren
+Cannot add the printer	Kan de printer niet toevoegen
+Cannot divide by zero	Kan niet delen door nul
+Cannot end a system process or the FavorOS shell itself.	Kan een systeemproces of de FavorOS-shell zelf niet beëindigen.
+Cannot open the picture	Kan de afbeelding niet openen
+Cannot play this file	Kan dit bestand niet afspelen
+cannot reach images.linuxcontainers.org: check your internet connection	kan images.linuxcontainers.org niet bereiken: controleer je internetverbinding
+Cannot start the player	Kan de speler niet starten
+Capacity	Capaciteit
+Caps Lock key	Caps Lock-toets
+Case sensitive	Hoofdlettergevoelig
+Center	Midden
+Change password	Wachtwoord wijzigen
+Change picture	Afbeelding wijzigen
+Change wallpaper	Achtergrond wijzigen
+Change…	Wijzigen…
+Characters: {}	Tekens: {}
+Charge	Lading
+Charge cycles	Laadcycli
+Charging	Opladen
+Check for updates	Controleren op updates
+Check now	Nu controleren
+Check that the printer is switched on, or enter its address below.	Controleer of de printer aan staat of voer hieronder het adres in.
+Check the address: it should look like 192.168.1.50/24.	Controleer het adres: het moet eruitzien als 192.168.1.50/24.
+Check the clock against internet time servers	Klok synchroniseren met internettijdservers
+Checking for updates…	Controleren op updates…
+Checking…	Controleren…
+Choose a balance between performance and battery life	Kies een balans tussen prestaties en batterijduur
+Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	Kies een partitie voor schijf C: en een opstartpartitie (EFI). Vrije ruimte kan worden gebruikt voor nieuwe partities.
+Choose a picture for the lock screen and the sign-in screen	Kies een afbeelding voor het vergrendelscherm en het aanmeldscherm
+Choose the language of the system. You can change it later in Settings.	Kies de taal van het systeem. Je kunt dit later wijzigen in Instellingen.
+Choose…	Kiezen…
+City, country or UTC offset	Stad, land of UTC-verschil
+Clear	Wissen
+Clear all	Alles wissen
+Clearing old RAID metadata and preparing disks...	Oude RAID-metagegevens wissen en schijven voorbereiden...
+Click a display to configure its settings.	Klik op een beeldscherm om de instellingen aan te passen.
+Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	Klik op een sneltoets en druk op nieuwe toetsen. Esc annuleert, Backspace schakelt de sneltoets uit.
+Click the clock at the top of the screen.	Klik op de klok bovenaan het scherm.
+Click to insert · Esc close	Klik om in te voegen · Esc sluiten
+Click to sign in	Klik om aan te melden
+Click to unlock	Klik om te ontgrendelen
+Clipboard	Klembord
+Clipboard and emoji	Klembord en emoji
+Clipboard history	Klembordgeschiedenis
+Close	Sluiten
+Close all windows	Alle vensters sluiten
+Close tab	Tabblad sluiten
+Close terminal?	Terminal sluiten?
+Close the window	Het venster sluiten
+Close window	Venster sluiten
+Colour	Kleur
+Colour warmth	Kleurwarmte
+Combines the disks into one fast drive C:.	Combineert de schijven tot één snelle schijf C:.
+Command line	Opdrachtregel
+Compatibility for X11 programs	Compatibiliteit voor X11-programma’s
+Completed	Voltooid
+Compose key	Compose-toets
+Compositor and desktop shell	Compositor en bureaubladshell
+Compositor frames	Compositor-frames
+Compress	Comprimeren
+Compressed memory (zram)	Gecomprimeerd geheugen (zram)
+Compressing…	Comprimeren…
+Compression ratio	Compressieverhouding
+Computer name	Computernaam
+Confirm	Bevestigen
+Confirm that this code matches the one shown on {}:	Bevestig dat deze code overeenkomt met de code op {}:
+Connect	Verbinden
+Connect a printer with USB or add one from your network.	Sluit een printer aan via USB of voeg er een toe via je netwerk.
+Connect to this computer over the network	Verbinden met deze computer via het netwerk
+Connected	Verbonden
+Connected to Wi-Fi “{0}”	Verbonden met Wi-Fi “{0}”
+Connected to Wi-Fi “{0}” ({1}: {2})	Verbonden met Wi-Fi “{0}” ({1}: {2})
+Connected with USB	Verbonden via USB
+Connected · battery {}%	Verbonden · batterij {}%
+Connected · {}	Verbonden · {}
+Connecting…	Verbinden…
+Container {0} removed	Container {0} verwijderd
+Content moves in the direction of your fingers	Inhoud beweegt in de richting van je vingers
+Contents	Inhoud
+Control centre	Bedieningspaneel
+Controlled via ACPI platform profile	Beheerd via ACPI-platformprofiel
+Controlled via CPU energy performance preference (EPP)	Beheerd via CPU-energieprestatievoorkeur (EPP)
+Controlled via power-profiles-daemon	Beheerd via power-profiles-daemon
+Copies	Exemplaren
+Copy	Kopiëren
+Copy path	Pad kopiëren
+Copy text or a picture — it will show up here so you can paste it again later.	Kopieer tekst of een afbeelding — deze verschijnt hier zodat je deze later opnieuw kunt plakken.
+Copying the FavorOS system image (SquashFS) to the target volume...	FavorOS-systeemimage (SquashFS) kopiëren naar het doelvolume...
+Copying the system image…	Systeemimage kopiëren…
+Copying the system…	Systeem kopiëren…
+Copying…	Kopiëren…
+Cores	Kernen
+Corrupted base64 data in the SSH key	Beschadigde base64-gegevens in de SSH-sleutel
+Could not apply the rules: {}	Kan de regels niet toepassen: {}
+Could not authenticate to “{0}” (check the Wi-Fi password)	Kan niet verifiëren bij “{0}” (controleer het Wi-Fi-wachtwoord)
+Could not check for updates	Kan niet controleren op updates
+Could not connect to api.github.com. Check your internet access.	Kan geen verbinding maken met api.github.com. Controleer je internettoegang.
+Could not create folder {}: {1}	Kan map {} niet aanmaken: {1}
+Could not create {}: {1}	Kan {} niet aanmaken: {1}
+could not download the components: check your internet connection	kan de onderdelen niet downloaden: controleer je internetverbinding
+Could not download the files. Check your internet connection and try again.	Kan de bestanden niet downloaden. Controleer je internetverbinding en probeer het opnieuw.
+Could not download the Flathub catalogue. Check the internet connection.	Kan de Flathub-catalogus niet downloaden. Controleer de internetverbinding.
+Could not end PID {1}: {}	Kan PID {1} niet beëindigen: {}
+Could not initialize C:\\: {0}	Kan C:\\ niet initialiseren: {0}
+Could not install “{}”	Kan “{}” niet installeren
+Could not open {} for SHA-256: {1}	Kan {} niet openen voor SHA-256: {1}
+Could not parse number '{0}'	Kan getal '{0}' niet verwerken
+Could not prepare the update file: {0}	Kan het updatebestand niet voorbereiden: {0}
+Could not save the password: {}	Kan het wachtwoord niet opslaan: {}
+Could not save {}: {1}	Kan {} niet opslaan: {1}
+could not set up yay	kan yay niet instellen
+Could not start curl to check GitHub Releases: {0}	Kan curl niet starten om GitHub Releases te controleren: {0}
+Could not start dropbear: {0}	Kan dropbear niet starten: {0}
+Could not start nmcli: {0}	Kan nmcli niet starten: {0}
+Could not start the curl download: {0}	Kan de curl-download niet starten: {0}
+Could not start wpa_supplicant: {0}	Kan wpa_supplicant niet starten: {0}
+Could not start xrdp: {0}	Kan xrdp niet starten: {0}
+Could not start {}: {1}	Kan {} niet starten: {1}
+Could not write the rollback flag: {0}	Kan de terugdraaivlag niet schrijven: {0}
+Could not write {0}: {1}	Kan {0} niet schrijven: {1}
+Could not write {}: {1}	Kan {} niet schrijven: {1}
+CPU	CPU
+CPU time	CPU-tijd
+Create	Aanmaken
+Create folder	Map aanmaken
+Create: {} — {}	Aanmaken: {} — {}
+Created	Aangemaakt
+Creating copy…	Kopie maken…
+Creating drive C:…	Schijf C: aanmaken…
+Creating GPT partition table on {} ({})...	GPT-partitietabel aanmaken op {} ({})...
+Creating partition: {} ({})	Partitie aanmaken: {} ({})
+Current password	Huidig wachtwoord
+Cursor shape	Cursorvorm
+Cut	Knippen
+d	d
+Dark	Donker
+Dark style	Donkere stijl
+Data is stored on every disk. Losing one is not a problem.	Gegevens worden op elke schijf opgeslagen. Eén schijf verliezen is geen probleem.
+Data will be lost	Gegevens gaan verloren
+Date	Datum
+Date and time	Datum en tijd
+Date modified	Gewijzigd op
+Date, time and language	Datum, tijd en taal
+Default	Standaard
+Default apps	Standaardapps
+Degraded — a disk failed	Gedegradeerd — een schijf is uitgevallen
+Delete	Verwijderen
+Delete everything in the trash forever?	Alles in de prullenbak definitief verwijderen?
+Delete forever	Definitief verwijderen
+Delete partition {} ({}, {})	Partitie {} ({}, {}) verwijderen
+Delete permanently	Definitief verwijderen
+Delete permanently?	Definitief verwijderen?
+Delete the selected items forever?	De geselecteerde items definitief verwijderen?
+Deleted	Verwijderd
+Deleting partitions {} on {1}	Partities {} op {1} verwijderen
+Description	Beschrijving
+Design capacity	Ontwerpcapaciteit
+Desktop	Bureaublad
+Desktop and dock	Bureaublad en Dock
+Desktop portal: file dialogs, screenshots, settings for apps	Bureaubladportaal: bestandsdialogen, schermafbeeldingen, instellingen voor apps
+Desktop settings	Bureaubladinstellingen
+Desktop, dock, top bar and workspaces	Bureaublad, Dock, bovenbalk en werkbladen
+Details	Details
+Developer tools	Ontwikkeltools
+Device	Apparaat
+Device detection	Apparaatdetectie
+Device {} can now be safely removed.	Apparaat {} kan nu veilig worden verwijderd.
+Devices did not appear: {}	Apparaten zijn niet verschenen: {}
+Dimensions	Afmetingen
+Disable while typing	Uitschakelen tijdens typen
+Disabled	Uitgeschakeld
+Discard	Verwerpen
+Disconnect	Verbinding verbreken
+Disconnected	Niet verbonden
+Disconnecting…	Verbinding verbreken…
+Disk	Schijf
+Disk read / written	Schijf gelezen / geschreven
+Disk too small: at least 2 GB is required on each disk.	Schijf te klein: minimaal 2 GB vereist op elke schijf.
+Disk {}	Schijf {}
+Disks	Schijven
+Disks and USB drives	Schijven en USB-stations
+Disks work together, no protection from a disk failure	Schijven werken samen, zonder bescherming tegen schijfuitval
+Display	Beeldscherm
+Display arrangement	Beeldschermindeling
+Display charge percentage next to the battery icon in the top bar	Laadpercentage tonen naast het batterijpictogram in de bovenbalk
+Display settings are not available	Beeldscherminstellingen zijn niet beschikbaar
+DNS	DNS
+DNS servers must be IP addresses, e.g. 1.1.1.1.	DNS-servers moeten IP-adressen zijn, bijv. 1.1.1.1.
+Do not disturb	Niet storen
+Dock	Dock
+Document	Document
+Documents	Documenten
+Done	Klaar
+Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	Klaar! (Voorbeeldmodus: de echte schijven van de host zijn niet gewijzigd. In Live FavorOS: {})
+Done.	Klaar.
+Double click!	Dubbelklik!
+Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	Dubbelklik op een .exe-bestand om het uit te voeren. Games en programma’s staan op schijf C:, net als in Windows.
+Download and install	Downloaden en installeren
+Download error {}: {}	Downloadfout {}: {}
+Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	Het gedownloade bestand {} is geen geldige SquashFS-image (beschadigd of een HTML-antwoord).
+Downloading FavorOS {}…	FavorOS {} downloaden…
+Downloading the Flathub catalogue…	Flathub-catalogus downloaden…
+Downloading {} components…	{} onderdelen downloaden…
+Downloads	Downloads
+Drag a window to a screen edge to fill half of it, to the top — to maximise.	Sleep een venster naar een schermrand om de helft te vullen, naar boven om te maximaliseren.
+Drive C:	Schijf C:
+Drive C: needs at least 4 GB.	Schijf C: heeft minimaal 4 GB nodig.
+drive C: {}	schijf C: {}
+Driver	Stuurprogramma
+Drives	Schijven
+Drop here to bookmark	Hier neerzetten voor bladwijzer
+Drop on another app to make a folder	Zet op een andere app neer om een map te maken
+dropbear exited with an error (code {}). Check /run/favor-ssh.log	dropbear is afgesloten met een fout (code {}). Controleer /run/favor-ssh.log
+Dunes	Duinen
+Duplicate	Dupliceren
+Duration	Duur
+DVD/ISO drive	DVD/ISO-station
+e.g. Office	bijv. Kantoor
+Each desktop keeps its own windows. Super+1…4 switches between them.	Elk werkblad heeft zijn eigen vensters. Super+1…4 schakelt ertussen.
+Earlier this year	Eerder dit jaar
+Eco (30 fps)	Eco (30 fps)
+Edit	Bewerken
+Effects	Effecten
+Emoji	Emoji
+Empty	Leeg
+empty command	lege opdracht
+Empty document	Leeg document
+Empty trash	Prullenbak legen
+Empty Trash	Prullenbak legen
+en {}	nl {}
+Enable intermediate 125%, 150% and 175% scale steps	Tussenliggende schaalstappen van 125%, 150% en 175% inschakelen
+Enabled	Ingeschakeld
+ENABLED (Linux kernel)	INGESCHAKELD (Linux-kernel)
+End	Beëindigen
+End process tree	Procesboom beëindigen
+End task	Taak beëindigen
+End “%1” and all its child processes? Unsaved data will be lost.	“%1” en alle onderliggende processen beëindigen? Niet-opgeslagen gegevens gaan verloren.
+Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	Vergroot het scherm rond de aanwijzer · Super+Alt+8, zoomen met Super+Alt+= en Super+Alt+−
+Enter a name for the rule.	Voer een naam in voor de regel.
+Enter Password	Voer wachtwoord in
+Enter the network name (SSID)	Voer de netwerknaam (SSID) in
+Enter the PIN or passkey for {}:	Voer de pincode of toegangscode in voor {}:
+Enter this code on {}:	Voer deze code in op {}:
+Enter your name.	Voer je naam in.
+EnvironmentFile {} not found	EnvironmentFile {} niet gevonden
+Erase disk	Schijf wissen
+Error creating {}: {1}	Fout bij aanmaken van {}: {1}
+Error downloading the OTA image.	Fout bij downloaden van de OTA-image.
+Error reading volumes: {0}	Fout bij lezen van volumes: {0}
+Error reading {} for SHA-256: {1}	Fout bij lezen van {} voor SHA-256: {1}
+Error saving the key: {0}	Fout bij opslaan van de sleutel: {0}
+Error saving the keys: {0}	Fout bij opslaan van de sleutels: {0}
+Error saving the pending image: {0}	Fout bij opslaan van de klaargezette image: {0}
+Error starting curl: {0}	Fout bij starten van curl: {0}
+Error starting engine {}: {1}	Fout bij starten van engine {}: {1}
+Error writing {}: {1}	Fout bij schrijven van {}: {1}
+Ethernet	Ethernet
+Every disk holds a full copy; survives a failed disk	Elke schijf bevat een volledige kopie; bestand tegen schijfuitval
+Existing file	Bestaand bestand
+exit code {}	afsluitcode {}
+Expected ',' or ']' at position {}	',' of ']' verwacht op positie {}
+Expected ',' or '}}' at position {}	',' of '}}' verwacht op positie {}
+Expected ':' after key \"{0}\"	':' verwacht na sleutel \"{0}\"
+Expected a JSON literal at position {}	JSON-literal verwacht op positie {}
+Expected a JSON string at position {}	JSON-tekenreeks verwacht op positie {}
+Explore	Ontdekken
+Extra Ctrl	Extra Ctrl
+Extract here	Hier uitpakken
+Extracting…	Uitpakken…
+Failed to run rfkill	Kan rfkill niet uitvoeren
+Failed to start {0}: {1}	Kan {0} niet starten: {1}
+Fast finger movements move the pointer further	Snelle vingerbewegingen verplaatsen de aanwijzer verder
+Faster than one disk and survives the failure of any one of them.	Sneller dan één schijf en bestand tegen uitval van een willekeurige schijf.
+favor-box as-user -- program [arguments]	favor-box as-user -- programma [argumenten]
+favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <package>	favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <pakket>
+favor-box install <file.deb|.rpm|.pkg.tar.zst>	favor-box install <bestand.deb|.rpm|.pkg.tar.zst>
+favor-box launch <box> <package>	favor-box launch <box> <pakket>
+favor-box: unknown command \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>	favor-box: onbekende opdracht “{0}”\n  list | create <box> | enter <box> | run <box> -- cmd | install <bestand> | sync | rm <box>
+favor-svc — FavorOS service manager\n\n  favor-svc daemon\n  favor-svc <systemctl command> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]	favor-svc — FavorOS-servicebeheer\n\n  favor-svc daemon\n  favor-svc <systemctl-opdracht> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]
+Favorites	Favorieten
+FavorOS (mirror {})	FavorOS (spiegel {})
+FavorOS apps ({}):	FavorOS-apps ({}):
+FavorOS connects to these networks automatically. The last one you chose is preferred.	FavorOS maakt automatisch verbinding met deze netwerken. Het laatst gekozen netwerk heeft voorkeur.
+FavorOS diagnostics:	FavorOS-diagnostiek:
+FavorOS drives found:	Gevonden FavorOS-schijven:
+FavorOS installation	FavorOS-installatie
+FavorOS installation complete! Volume: {} ({}) • casefold={}	FavorOS-installatie voltooid! Volume: {} ({}) • casefold={}
+FavorOS is built with Smithay and Slint (slint.dev).	FavorOS is gebouwd met Smithay en Slint (slint.dev).
+FavorOS is installed	FavorOS is geïnstalleerd
+FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.	FavorOS draait vanaf het USB-station: apps blijven in het geheugen en grote apps passen niet. Installeer FavorOS om de Store volledig te gebruiken.
+FavorOS is up to date	FavorOS is up-to-date
+FavorOS Media	FavorOS Media
+FavorOS sysroot initialized:	FavorOS-sysroot geïnitialiseerd:
+FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.	FavorOS-update {} ({:.1} MB, {2}) staat klaar om te installeren. Herstart de computer om deze toe te passen.
+FavorOS updates as a whole: the system image is replaced on restart, your files stay.	FavorOS wordt als geheel bijgewerkt: de systeemimage wordt bij herstarten vervangen, je bestanden blijven behouden.
+FavorOS Windows Runner	FavorOS Windows-omgeving
+FavorOS {} is available	FavorOS {} is beschikbaar
+File	Bestand
+File already exists	Bestand bestaat al
+File operations	Bestandsbewerkingen
+Files	Bestanden
+Files found	Gevonden bestanden
+Filesystem	Bestandssysteem
+Find	Zoeken
+Find in document	Zoeken in document
+Find in history…	Zoeken in geschiedenis…
+Finding out where you are…	Locatie bepalen…
+Fingers for gestures	Vingers voor gebaren
+Finishing the setup…	Configuratie voltooien…
+Firewall	Firewall
+Firewall turned off.	Firewall uitgeschakeld.
+Flatpak is not installed in this system.	Flatpak is niet geïnstalleerd op dit systeem.
+Folder	Map
+Folder not found	Map niet gevonden
+Folders	Mappen
+Folders first	Mappen eerst
+Folds	Plooien
+Font	Lettertype
+Font size	Tekengrootte
+For apps started after the change	Voor apps die na de wijziging worden gestart
+For example, Alex	Bijvoorbeeld Alex
+For example, Game server	Bijvoorbeeld Gameserver
+For left-handed use, choose the right button	Kies de rechterknop voor linkshandig gebruik
+Forget	Vergeten
+Format	Formaat
+format as boot partition	formatteren als opstartpartitie
+format as drive C:	formatteren als schijf C:
+Formatting boot partition {0}	Opstartpartitie {0} formatteren
+Formatting the UEFI system partition (FAT32) on {0}...	UEFI-systeempartitie (FAT32) formatteren op {0}...
+Formatting {0} as ext4 (casefold for C:\\)...	{0} formatteren als ext4 (casefold voor C:\\)...
+Four or more disks; fast and survives a failed disk	Vier of meer schijven; snel en bestand tegen schijfuitval
+fps	fps
+Fractional scaling	Fractionele schaling
+Free	Vrij
+Free space	Vrije ruimte
+Free space: {}	Vrije ruimte: {}
+Frequency driver	Frequentiestuurprogramma
+From	Van
+From the location of your network	Op basis van je netwerklocatie
+from {}	van {}
+Frosted glass under the top bar, dock and menus	Matglas onder de bovenbalk, het Dock en menu’s
+Full charge capacity	Volledige laadcapaciteit
+Fully charged	Volledig opgeladen
+Games	Games
+Gateway	Gateway
+gateway	gateway
+GB	GB
+General	Algemeen
+Genie	Geest
+GHz	GHz
+GitHub API rate limit reached. Try again in a few minutes.	Limiet van GitHub API bereikt. Probeer het over enkele minuten opnieuw.
+GitHub API returned HTTP {0}. Check your internet connection.	GitHub API gaf HTTP {0} terug. Controleer je internetverbinding.
+GitHub API returned HTTP {0}. Repository: {1}	GitHub API gaf HTTP {0} terug. Repository: {1}
+GitHub connection error: {0}	GitHub-verbindingsfout: {0}
+Go to desktop 1…4	Ga naar werkblad 1…4
+Good afternoon, {}	Goedemiddag, {}
+Good evening, {}	Goedenavond, {}
+Good morning and the date in the top-left corner	“Goedemorgen” en de datum in de linkerbovenhoek
+Good morning, {}	Goedemorgen, {}
+Good night, {}	Goedenacht, {}
+GPU	GPU
+GPU clock	GPU-kloksnelheid
+Graphics	Grafische kaart
+Graphics and photo	Grafisch en foto
+Gray	Grijs
+Green	Groen
+Greeting	Begroeting
+Group	Groep
+h	u
+Handles	Handles
+Hard disk ({0})	Harde schijf ({0})
+Hardware address	Hardwareadres
+HDD	HDD
+Headphones, mice, keyboards and other devices	Hoofdtelefoons, muizen, toetsenborden en andere apparaten
+Healthy	Gezond
+hidden (Linux root isolated)	verborgen (Linux-root geïsoleerd)
+High	Hoog
+High contrast	Hoog contrast
+High performance and power usage	Hoge prestaties en hoger energieverbruik
+High priority	Hoge prioriteit
+Hills	Heuvels
+Hold a key here…	Houd hier een toets ingedrukt…
+Home	Persoonlijke map
+Home network	Thuisnetwerk
+Horizon	Horizon
+Hot corner, window switching and workspaces	Actieve hoek, vensters wisselen en werkbladen
+Hot corners	Actieve hoeken
+How long to hold a key before it repeats	Hoe lang een toets ingedrukt moet blijven voor herhaling
+Huge	Enorm
+ICMP has no ports; leave the port empty.	ICMP heeft geen poorten; laat het poortveld leeg.
+Icon size	Pictogramgrootte
+Icons grow under the pointer	Pictogrammen worden groter onder de aanwijzer
+Icons on the desktop	Pictogrammen op het bureaublad
+If any disk fails, the data will be lost. Keep backups.	Als een schijf uitvalt, gaan de gegevens verloren. Maak back-ups.
+If something broke after the last update.	Als er iets kapot is gegaan na de laatste update.
+If the server asks for it	Als de server erom vraagt
+Ignore accidental touches while typing on the keyboard	Onbedoelde aanrakingen negeren tijdens het typen
+Image	Afbeelding
+Image Viewer	Afbeeldingsviewer
+Images	Afbeeldingen
+Import a WireGuard or OpenVPN file, or enter PPTP server details.	Importeer een WireGuard- of OpenVPN-bestand, of voer PPTP-servergegevens in.
+In use	In gebruik
+Include extension	Inclusief extensie
+Incoming	Inkomend
+Incoming connections are closed by default. Change profiles and rules in the Firewall app.	Inkomende verbindingen zijn standaard gesloten. Wijzig profielen en regels in de app Firewall.
+Incoming connections are closed; ping and discovery in the local network work.	Inkomende verbindingen zijn gesloten; ping en detectie in het lokale netwerk werken.
+Incomplete expression	Onvolledige uitdrukking
+Incomplete SSH key format (expected: <type> <base64> [comment])	Onvolledige SSH-sleutelindeling (verwacht: <type> <base64> [opmerking])
+Initialization error: {0}	Initialisatiefout: {0}
+Initializing unified drive C:\\ (casefold, user {})...	Geünificeerde schijf C:\\ initialiseren (casefold, gebruiker {})...
+Input	Invoer
+Input device	Invoerapparaat
+Input level	Invoerniveau
+Input sources	Invoerbronnen
+Input volume	Invoervolume
+Install	Installeren
+Install a program	Programma installeren
+Install now	Nu installeren
+Install on a single disk.	Installeren op één schijf.
+Installation failed	Installatie mislukt
+Installation failed (code {0}).	Installatie mislukt (code {0}).
+Installation failed.	Installatie mislukt.
+installed	geïnstalleerd
+Installed	Geïnstalleerd
+Installed version: {}	Geïnstalleerde versie: {}
+Installing FavorOS…	FavorOS installeren…
+Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	UEFI-bootloader (BOOTX64.EFI + kernel) installeren op {2} (spiegel {}/{})...
+Installing…	Installeren…
+Interface language	Interfacetaal
+Interface language, clock and time zone	Interfacetaal, klok en tijdzone
+internal error	interne fout
+Internet	Internet
+Invalid \\uXXXX	Ongeldige \\uXXXX
+Invalid characters in name	Ongeldige tekens in naam
+Invalid disk configuration.	Ongeldige schijfconfiguratie.
+Invalid GitHub API response: {0}	Ongeldig antwoord van GitHub API: {0}
+Invalid hex number \\u{0}	Ongeldig hexadecimaal getal \\u{0}
+Invalid JSON number	Ongeldig JSON-getal
+invalid package name	ongeldige pakketnaam
+Invalid UTF-8 string in JSON	Ongeldige UTF-8-tekenreeks in JSON
+Invert selection	Selectie omkeren
+Invisible on the network: no ping replies, protection against scans and SYN floods.	Onzichtbaar op het netwerk: geen ping-antwoorden, bescherming tegen scans en SYN-floods.
+IP address: {}	IP-adres: {}
+IPv4 address	IPv4-adres
+IPv6 address	IPv6-adres
+Items in Trash can be restored or permanently removed.	Items in de prullenbak kunnen worden hersteld of definitief verwijderd.
+Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}	Taak voor {0}.service mislukt: {1}\nZie: systemctl status {0} of journalctl -u {0}
+KB	KB
+Keep	Behouden
+Keep both	Beide behouden
+Keep partitions	Partities behouden
+Keep these display settings?	Deze beeldscherminstellingen behouden?
+Kernel	Kernel
+Keyboard	Toetsenbord
+Keyboard shortcuts	Sneltoetsen
+Landscape	Liggend
+Landscape (flipped)	Liggend (omgekeerd)
+Language	Taal
+Large	Groot
+Large text	Grote tekst
+Last week	Vorige week
+Late frames	Vertraagde frames
+Later	Later
+Launch preparation error: {0}	Fout bij voorbereiden van starten: {0}
+Layout switching	Indeling wisselen
+Layouts and keyboard shortcuts	Indelingen en sneltoetsen
+Leave the new password empty to remove it.	Laat het nieuwe wachtwoord leeg om het te verwijderen.
+Left	Links
+Left {}%	Links {}%
+License	Licentie
+Light	Licht
+Light style	Lichte stijl
+Light waves	Lichtgolven
+Limit the rate of new connections.	Beperk de frequentie van nieuwe verbindingen.
+lines	regels
+Lines: {}	Regels: {}
+Link	Koppeling
+Link speed	Verbindingssnelheid
+Listening ports	Luisterende poorten
+Live	Live
+Live microphone level	Live microfoonniveau
+Live pictures	Live-afbeeldingen
+Live wallpapers are drawn by the graphics card and do not load the processor.	Live-achtergronden worden door de grafische kaart getekend en belasten de processor niet.
+Loading pictures…	Afbeeldingen laden…
+Local disk	Lokale schijf
+Local disk (C:)	Lokale schijf (C:)
+Local network discovery	Lokale netwerkdetectie
+Location	Locatie
+Lock	Vergrendelen
+Lock screen	Vergrendelscherm
+Lock the screen	Het scherm vergrendelen
+Lock the screen after	Scherm vergrendelen na
+Log	Logboek
+Log blocked packets	Geblokkeerde pakketten loggen
+Log out	Afmelden
+Logging of blocked packets is off (Overview → Protection).	Loggen van geblokkeerde pakketten staat uit (Overzicht → Beveiliging).
+Logical processors	Logische processors
+Low	Laag
+Low priority	Lage prioriteit
+m	m
+Magnification	Vergroting
+Magnifier	Vergrootglas
+Magnifier: zoom in	Vergrootglas: inzoomen
+Magnifier: zoom out	Vergrootglas: uitzoomen
+Mail	E-mail
+Make a copy	Kopie maken
+Make default	Als standaard instellen
+Make FavorOS easier to see, hear and use	Maak FavorOS makkelijker om te zien, horen en gebruiken
+Make primary	Als primair instellen
+Manual address	Handmatig adres
+Manual partitioning	Handmatig partitioneren
+Maximise	Maximaliseren
+Maximize window	Venster maximaliseren
+Maximum isolation: stealth mode and every blocked packet is logged.	Maximale isolatie: stealth-modus en elk geblokkeerd pakket wordt gelogd.
+Maximum speed	Maximale snelheid
+MB	MB
+Mbit/s	Mbit/s
+mDNS, printers and file sharing in the home network.	mDNS, printers en bestanden delen in het thuisnetwerk.
+Media	Media
+Media Player	Mediaspeler
+Medium	Gemiddeld
+Members	Leden
+Memory	Geheugen
+Memory clock	Geheugenkloksnelheid
+Memory composition	Geheugensamenstelling
+Memory pressure	Geheugendruk
+Menu key	Menutoets
+Message bus between programs	Berichtenbus tussen programma’s
+MHz	MHz
+Middle click emulation	Middelklik-emulatie
+Minimize animation	Minimaliseeranimatie
+Mirror	Spiegel
+Missing tag_name field in the GitHub Releases response	Veld tag_name ontbreekt in het antwoord van GitHub Releases
+Mode	Modus
+Model	Model
+Modified	Gewijzigd
+Modified:	Gewijzigd:
+More…	Meer…
+Mount	Aankoppelen
+Mounted at	Aangekoppeld op
+Mouse	Muis
+Mouse and touchpad	Muis en touchpad
+Move	Verplaatsen
+Move to Trash	Verplaatsen naar prullenbak
+Move to “%1”	Verplaatsen naar “%1”
+Move window to the next workspace	Venster naar het volgende werkblad verplaatsen
+Move window to the previous workspace	Venster naar het vorige werkblad verplaatsen
+Moving…	Verplaatsen…
+ms	ms
+Multitasking	Multitasking
+Music	Muziek
+Music and video	Muziek en video
+Muted	Gedempt
+My devices	Mijn apparaten
+Name	Naam
+Name + 001	Naam + 001
+Name + 1	Naam + 1
+Name + Date	Naam + datum
+Name cannot be empty	Naam mag niet leeg zijn
+Named Pipe creation error: {0}	Fout bij aanmaken van Named Pipe: {0}
+Named Pipe read error: {0}	Leesfout bij Named Pipe: {0}
+Named Pipe write error: {0}	Schrijffout bij Named Pipe: {0}
+native binfmt_pe.ko in the kernel	native binfmt_pe.ko in de kernel
+Natural scrolling	Natuurlijk scrollen
+Nearby devices	Apparaten in de buurt
+Needs {} disks	Vereist {} schijven
+Network	Netwerk
+Network connections	Netwerkverbindingen
+Network error while contacting GitHub: {0}	Netwerkfout bij verbinden met GitHub: {0}
+Network name	Netwerknaam
+Network printer	Netwerkprinter
+Network profile	Netwerkprofiel
+Network settings applied.	Netwerkinstellingen toegepast.
+Never	Nooit
+new build	nieuwe build
+New devices appear here automatically.	Nieuwe apparaten verschijnen hier automatisch.
+New document	Nieuw document
+New document.txt	Nieuw document.txt
+New folder	Nieuwe map
+New folder with selection	Nieuwe map met selectie
+New partition	Nieuwe partitie
+New password	Nieuw wachtwoord
+New rule	Nieuwe regel
+New tab	Nieuw tabblad
+New VPN connection	Nieuwe VPN-verbinding
+New window	Nieuw venster
+Newer	Nieuwer
+Next	Volgende
+Next keyboard layout	Volgende toetsenbordindeling
+Next workspace	Volgend werkblad
+nftables is not available here; rules are saved and applied in FavorOS.	nftables is hier niet beschikbaar; regels worden opgeslagen en toegepast in FavorOS.
+Night light	Nachtlicht
+no	nee
+no (console / X11)	nee (console / X11)
+No adapter	Geen adapter
+No app to open this file	Geen app om dit bestand te openen
+No applications available	Geen toepassingen beschikbaar
+No apps installed yet	Nog geen apps geïnstalleerd
+No apps yet	Nog geen apps
+No Bluetooth adapter	Geen Bluetooth-adapter
+No Bluetooth adapter found	Geen Bluetooth-adapter gevonden
+no command	geen opdracht
+No connection to GitHub. Check Wi-Fi or Ethernet.	Geen verbinding met GitHub. Controleer Wi-Fi of Ethernet.
+no container \"{0}\"	geen container “{0}”
+no container \"{0}\": favor-box create {0}	geen container “{0}”: favor-box create {0}
+No emoji found	Geen emoji gevonden
+no ExecStart=	geen ExecStart=
+No file chosen (.conf)	Geen bestand gekozen (.conf)
+No file chosen (.ovpn)	Geen bestand gekozen (.ovpn)
+No free space found.	Geen vrije ruimte gevonden.
+No matches	Geen overeenkomsten
+No matching files found	Geen overeenkomende bestanden gevonden
+No microphone	Geen microfoon
+No new printers found	Geen nieuwe printers gevonden
+No notifications	Geen meldingen
+No open windows	Geen geopende vensters
+No paired devices	Geen gekoppelde apparaten
+No partition selected for \"{}\".	Geen partitie geselecteerd voor “{}”.
+no password	geen wachtwoord
+No pictures here	Hier zijn geen afbeeldingen
+No printers are set up yet.	Er zijn nog geen printers ingesteld.
+No printers yet	Nog geen printers
+No programs are listening for connections.	Geen programma’s luisteren naar verbindingen.
+No response from the GitHub API.	Geen antwoord van de GitHub API.
+No RootFS image (*.sqsh) found in the GitHub release.	Geen RootFS-image (*.sqsh) gevonden in de GitHub-release.
+No RT_GROUP_ICON icon group found in the file.	Geen pictogramgroep RT_GROUP_ICON gevonden in het bestand.
+No rules yet.	Nog geen regels.
+No sound output found.	Geen geluidsuitvoer gevonden.
+No startup apps. Apps added to startup in their settings, and programs in the Windows Startup folder, appear here.	Geen opstartapps. Apps die in hun instellingen aan opstarten zijn toegevoegd, en programma’s in de map Opstarten van Windows, verschijnen hier.
+No suitable apps	Geen geschikte apps
+No VPN connections	Geen VPN-verbindingen
+No Wi-Fi adapter	Geen Wi-Fi-adapter
+No Wi-Fi adapter found	Geen Wi-Fi-adapter gevonden
+No Wi-Fi adapter found (/sys/class/net/*/wireless)	Geen Wi-Fi-adapter gevonden (/sys/class/net/*/wireless)
+No windows on this desktop	Geen vensters op dit werkblad
+no {} image in the catalog	geen {}-image in de catalogus
+None	Geen
+none	geen
+Normal	Normaal
+Not available	Niet beschikbaar
+Not chosen	Niet gekozen
+Not connected	Niet verbonden
+Not defined	Niet gedefinieerd
+Not enough disk space.	Niet genoeg schijfruimte.
+Not found	Niet gevonden
+not installed	niet geïnstalleerd
+not installed (expected in {})	niet geïnstalleerd (verwacht in {})
+not loaded (run: modprobe ntsync)	niet geladen (voer uit: modprobe ntsync)
+not loaded (using user-space fallback)	niet geladen (user-space fallback in gebruik)
+Not measured	Niet gemeten
+Not mounted	Niet aangekoppeld
+not registered	niet geregistreerd
+Not running	Niet actief
+not set	niet ingesteld
+Not synchronized	Niet gesynchroniseerd
+Note: \"{0}\" is run as \"{1}\".	Opmerking: “{0}” wordt uitgevoerd als “{1}”.
+Nothing	Niets
+Nothing found	Niets gevonden
+Nothing here yet	Hier is nog niets
+Nothing was blocked recently.	Er is recent niets geblokkeerd.
+Notifications	Meldingen
+Notifications and calendar	Meldingen en kalender
+NT Registry read error: {0}	Leesfout in NT-register: {0}
+NT Registry write error: {0}	Schrijffout in NT-register: {0}
+NumLock on at startup	NumLock aan bij opstarten
+NVMe drive ({0})	NVMe-schijf ({0})
+occupies	bezet
+off	uit
+Off	Uit
+Off: the pointer moves exactly with the mouse — better for games and precise work	Uit: de aanwijzer beweegt exact met de muis mee — beter voor games en nauwkeurig werk
+Office	Kantoor
+OK	OK
+Older	Ouder
+on	aan
+On	Aan
+On a schedule	Volgens schema
+On battery	Op batterij
+On-screen keyboard	Schermtoetsenbord
+One disk	Eén schijf
+Only in the notification list	Alleen in de meldingenlijst
+Only programs allowed by rules can connect out. For experts.	Alleen programma’s die door regels zijn toegestaan mogen uitgaand verbinden. Voor gevorderden.
+Only the current workspace	Alleen het huidige werkblad
+Only urgent notifications show banners; the rest wait in the list	Alleen urgente meldingen tonen banners; de rest wacht in de lijst
+Open	Openen
+Open a PDF document to read it	Open een PDF-document om het te lezen
+Open a video or music file to start playing	Open een video- of muziekbestand om af te spelen
+Open Desktop in Files	Bureaublad openen in Bestanden
+Open document	Document openen
+Open document…	Document openen…
+Open file	Bestand openen
+Open file location	Bestandslocatie openen
+Open files	Geopende bestanden
+Open file…	Bestand openen…
+Open Firewall	Firewall openen
+Open in new tab	Openen in nieuw tabblad
+Open in new window	Openen in nieuw venster
+Open in Terminal	Openen in Terminal
+Open in {}	Openen in {}
+Open media	Media openen
+Open ports	Open poorten
+Open Settings	Instellingen openen
+Open Terminal here	Terminal hier openen
+Open the App Store	App Store openen
+Open Trash	Prullenbak openen
+Open with	Openen met
+Open With	Openen met
+Open with…	Openen met…
+Open · signal {}%	Open · signaal {}%
+OpenVPN configuration	OpenVPN-configuratie
+OpenVPN file	OpenVPN-bestand
+Orange	Oranje
+Orientation	Oriëntatie
+Other application…	Andere toepassing…
+Other computers can check that this one is online.	Andere computers kunnen controleren of deze online is.
+Other partitions left unchanged: {0}	Overige partities blijven ongewijzigd: {0}
+Others	Overige
+Otherwise Alt+Tab shows windows from all workspaces	Anders toont Alt+Tab vensters van alle werkbladen
+Outgoing	Uitgaand
+Output	Uitvoer
+Output and input devices, volume and system sounds	Uitvoer- en invoerapparaten, volume en systeemgeluiden
+Output device	Uitvoerapparaat
+Overall utilization	Totale belasting
+Overview	Overzicht
+Overview and search	Overzicht en zoeken
+Owner	Eigenaar
+Package not found in the repositories.	Pakket niet gevonden in de repositories.
+Packets allowed	Toegestane pakketten
+Packets blocked	Geblokkeerde pakketten
+Pages	Pagina’s
+Pair	Koppelen
+Parent process	Bovenliggend proces
+Particles	Deeltjes
+Partition {} ({}, {}): {}	Partitie {} ({}, {}): {}
+Password	Wachtwoord
+Password changed.	Wachtwoord gewijzigd.
+Password removed. Anyone can unlock this computer.	Wachtwoord verwijderd. Iedereen kan deze computer ontgrendelen.
+Paste	Plakken
+Paste a public SSH key (ssh-ed25519 or ssh-rsa)	Plak een openbare SSH-sleutel (ssh-ed25519 of ssh-rsa)
+Path	Pad
+Path copied	Pad gekopieerd
+Pattern	Patroon
+Paused	Gepauzeerd
+PDF document	PDF-document
+PDF documents	PDF-documenten
+PDF Viewer	PDF-viewer
+PE parse error: {0}	PE-verwerkingsfout: {0}
+per second	per seconde
+Performance	Prestaties
+Permissions	Machtigingen
+Petals	Bloemblaadjes
+Photos	Foto’s
+Pictures	Afbeeldingen
+PID	PID
+PIN or passkey	Pincode of toegangscode
+Pin to dock	Vastmaken aan Dock
+Pinned and running apps. Click a running app to show or hide it.	Vastgemaakte en actieve apps. Klik op een actieve app om deze te tonen of te verbergen.
+Platform	Platform
+Play a short chime on the active output	Kort geluidssignaal afspelen op de actieve uitvoer
+Play sounds for notifications and system events	Geluiden afspelen voor meldingen en systeemgebeurtenissen
+Plugged in	Op netstroom
+Plugged in, not charging	Op netstroom, laadt niet op
+Pointer	Aanwijzer
+Pointer acceleration	Aanwijzerversnelling
+Pointer size	Grootte van aanwijzer
+Pointer speed	Aanwijzersnelheid
+Pointer speed, scrolling and touchpad gestures	Aanwijzersnelheid, scrollen en touchpadgebaren
+Port 22. Sign in with the system password or a key.	Poort 22. Meld je aan met het systeemwachtwoord of een sleutel.
+Port 3389, for the Windows Remote Desktop client	Poort 3389, voor de Windows-client voor Extern bureaublad
+Port 5900	Poort 5900
+Port must be a number 1–65535, a range like 6000-6010 or a list.	Poort moet een getal zijn van 1–65535, een bereik zoals 6000-6010 of een lijst.
+Port or range	Poort of bereik
+Port {0} is reserved for the local RDP bridge — choose another port (for example, 5900).	Poort {0} is gereserveerd voor de lokale RDP-bridge — kies een andere poort (bijvoorbeeld 5900).
+port {}	poort {}
+Portals for Flatpak apps	Portalen voor Flatpak-apps
+Portrait	Staand
+Portrait (flipped)	Staand (omgekeerd)
+Position	Positie
+Power	Energie
+Power menu	Energiemenu
+Power mode	Energiemodus
+Power saver	Energiebesparing
+Power saving	Energiebesparing
+Preparing AUR package builds (base-devel, git, yay)…	AUR-pakketbuilds voorbereiden (base-devel, git, yay)…
+Preparing disk {0}...	Schijf {0} voorbereiden...
+Preparing pacman keys…	pacman-sleutels voorbereiden…
+Preparing the disks…	Schijven voorbereiden…
+Preparing…	Voorbereiden…
+Presentation	Presentatie
+Press Esc to cancel	Druk op Esc om te annuleren
+Press keys…	Druk op toetsen…
+Press left and right buttons together for a middle click	Druk linker- en rechterknop tegelijk in voor een middelklik
+Press modifier keys one at a time: Ctrl, then C instead of Ctrl+C	Druk combinatietoetsen één voor één in: Ctrl, dan C in plaats van Ctrl+C
+Press Super to see all windows, switch desktops and search for apps.	Druk op Super om alle vensters te zien, van werkblad te wisselen en naar apps te zoeken.
+Preview	Voorbeeld
+Preview mode: disks will not be changed.	Voorbeeldmodus: schijven worden niet gewijzigd.
+Preview open windows when hovering a dock icon	Voorbeeld van geopende vensters tonen bij aanwijzen van een Dock-pictogram
+Previous workspace	Vorig werkblad
+Primary	Primair
+Primary button	Primaire knop
+Primary display	Primair beeldscherm
+Print	Afdrukken
+Print on both sides	Dubbelzijdig afdrukken
+Print test page	Testpagina afdrukken
+Printer	Printer
+Printer address, e.g. 192.168.1.50	Printeradres, bijv. 192.168.1.50
+Printers	Printers
+Printers connected with USB and printers on your network that support IPP Everywhere or AirPrint are found automatically.	Printers via USB en netwerkprinters met ondersteuning voor IPP Everywhere of AirPrint worden automatisch gevonden.
+Printing…	Afdrukken…
+Priority	Prioriteit
+Prism	Prisma
+Private memory	Privégeheugen
+Processes	Processen
+Processor	Processor
+Profile: {}. Rules: {}.	Profiel: {}. Regels: {}.
+Program	Programma
+program not found in the menu	programma niet gevonden in het menu
+Programs	Programma’s
+Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it.	Programma’s op deze computer die wachten op netwerkverbindingen. Een poort is alleen van buitenaf bereikbaar als een regel dit toestaat.
+Properties	Eigenschappen
+protected	beveiligd
+Protection	Beveiliging
+Protection is off	Beveiliging staat uit
+Protection is on	Beveiliging staat aan
+Protects this computer from unwanted network connections	Beschermt deze computer tegen ongewenste netwerkverbindingen
+Proxy	Proxy
+Public network	Openbaar netwerk
+PulseAudio compatibility	PulseAudio-compatibiliteit
+Purple	Paars
+Push the pointer into a screen corner to run an action	Duw de aanwijzer in een schermhoek om een actie uit te voeren
+Put your device into pairing mode to make it visible here.	Zet je apparaat in de koppelingsmodus om het hier zichtbaar te maken.
+Quick Look	Snelle weergave
+Quick settings	Snelle instellingen
+RAID 0 · speed	RAID 0 · snelheid
+RAID 1 · mirror	RAID 1 · spiegeling
+RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {0}).	RAID 10 vereist een even aantal schijven, minimaal 4 (4, 6, 8; geselecteerd: {0}).
+RAID 10 · speed and safety	RAID 10 · snelheid en veiligheid
+RAID 5 needs at least 3 disks (selected: {0}).	RAID 5 vereist minimaal 3 schijven (geselecteerd: {0}).
+RAID 5 · balance	RAID 5 · balans
+RAID array	RAID-array
+Range	Bereik
+RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	RDP geconfigureerd op poort {} (xrdp + de favor-comp-bridge starten in FavorOS){1}
+RDP server (remote desktop)	RDP-server (extern bureaublad)
+RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	RDP-server (xrdp) actief op poort {} (favor-comp-bridge :{}){2}
+RDP server stopped{0}	RDP-server gestopt{0}
+RDP settings (port {}) saved (starting it live on the host needs root){1}	RDP-instellingen (poort {}) opgeslagen (live starten op de host vereist root){1}
+Read	Lezen
+Read aloud	Voorlezen
+reads up to {0}× faster	leest tot {0}× sneller
+reads up to {}× faster	leest tot {}× sneller
+Ready	Gereed
+Ready to install	Klaar om te installeren
+real write	echte schrijfmodus
+Receive	Ontvangen
+Received	Ontvangen
+Recent	Recent
+Recent documents	Recente documenten
+Recently blocked connections.	Recent geblokkeerde verbindingen.
+Recently played	Recent afgespeeld
+Recently used	Recent gebruikt
+recommended	aanbevolen
+Recommended applications	Aanbevolen toepassingen
+Recovery	Herstel
+Red	Rood
+Redo	Opnieuw
+Redone	Opnieuw uitgevoerd
+Reduced performance and power usage	Lagere prestaties en lager energieverbruik
+Refresh	Vernieuwen
+Refresh rate	Vernieuwingsfrequentie
+Reject	Weigeren
+Release over the dock to pin, or on the desktop to add a shortcut	Laat los boven het Dock om vast te maken, of op het bureaublad voor een snelkoppeling
+Release {0} has no *.sqsh file for an OTA update.	Release {0} heeft geen *.sqsh-bestand voor een OTA-update.
+Remote access	Externe toegang
+Remote desktop (RDP)	Extern bureaublad (RDP)
+Removable	Verwisselbaar
+Removable disk	Verwisselbare schijf
+Remove	Verwijderen
+Remove from folder	Uit map verwijderen
+Remove installed Linux applications?	Geïnstalleerde Linux-toepassingen verwijderen?
+Remove the installation media and restart the computer.	Verwijder het installatiemedium en herstart de computer.
+Removing…	Verwijderen…
+Rename	Hernoemen
+Rename bookmark	Bladwijzer hernoemen
+Rename folder	Map hernoemen
+Repeat	Herhalen
+Repeat delay	Herhalingsvertraging
+Repeat speed	Herhalingssnelheid
+Repeat the password	Herhaal het wachtwoord
+Replace	Vervangen
+Replace all	Alles vervangen
+Replace text	Tekst vervangen
+Replace with	Vervangen door
+Replaced: {}	Vervangen: {}
+Require encryption (MPPE 128-bit)	Versleuteling vereisen (MPPE 128-bit)
+Reset all	Alles resetten
+Resolution	Resolutie
+Resolution, refresh rate, scale, orientation and brightness	Resolutie, vernieuwingsfrequentie, schaal, oriëntatie en helderheid
+Restart	Herstarten
+Restart now	Nu herstarten
+Restart to finish the update	Herstart om de update te voltooien
+restarted too often (start-limit-hit)	te vaak herstart (start-limit-hit)
+Restore	Herstellen
+Restore or minimize window	Venster herstellen of minimaliseren
+Results for “{}”	Resultaten voor “{}”
+Return to the previous version	Terugkeren naar de vorige versie
+Revert	Terugzetten
+Review	Controleren
+RFB/DES password	RFB/DES-wachtwoord
+Right	Rechts
+Right Alt	Rechter-Alt
+Right Ctrl	Rechter-Ctrl
+Right Win	Rechter-Win
+Right {}%	Rechts {}%
+Roll back	Terugdraaien
+Rollback to the previous FavorOS version is scheduled. Restart the system to perform it.	Terugdraaien naar de vorige versie van FavorOS is gepland. Herstart het systeem om dit uit te voeren.
+Rules	Regels
+Rules applied.	Regels toegepast.
+Rules are active in the kernel. Profile: {}	Regels zijn actief in de kernel. Profiel: {}
+Rules are checked from top to bottom; anything not allowed is blocked.	Regels worden van boven naar beneden gecontroleerd; alles wat niet is toegestaan wordt geblokkeerd.
+Rules are saved but not active yet. Press Apply.	Regels zijn opgeslagen maar nog niet actief. Druk op Toepassen.
+Rules saved. They will be applied when FavorOS starts (no permission to change them now).	Regels opgeslagen. Ze worden toegepast wanneer FavorOS start (nu geen rechten om ze te wijzigen).
+Run	Uitvoeren
+Run new task	Nieuwe taak uitvoeren
+Run with FavorOS (Windows)	Uitvoeren met FavorOS (Windows)
+Running	Actief
+s	s
+Safe to remove hardware	Hardware veilig verwijderen
+Safely eject	Veilig uitwerpen
+Same as HTTP	Zelfde als HTTP
+Save	Opslaan
+Save as	Opslaan als
+Save as…	Opslaan als…
+Save name	Naam opslaan
+Saved	Opgeslagen
+Saved networks	Opgeslagen netwerken
+Scale	Schaal
+Scheduled rollback cancelled.	Gepland terugdraaien geannuleerd.
+Scientific	Wetenschappelijk
+Screen	Scherm
+Screen blank	Scherm uitschakelen
+Screen brightness	Schermhelderheid
+Screen reader	Schermlezer
+Screen recording	Schermopname
+Screen sharing (VNC)	Scherm delen (VNC)
+Screenshot	Schermafbeelding
+Screenshot of an area	Schermafbeelding van een gebied
+Screenshot of the screen	Schermafbeelding van het scherm
+Scrollback history	Terugscrollgeschiedenis
+Scrolling speed	Scrollsnelheid
+Search	Zoeken
+Search again	Opnieuw zoeken
+Search by name or PID	Zoeken op naam of PID
+Search emoji	Emoji zoeken
+Search in current folder and subfolders…	Zoeken in huidige map en submappen…
+Search languages	Talen zoeken
+Search languages and layouts	Talen en indelingen zoeken
+Search programs	Programma’s zoeken
+Search settings	Instellingen zoeken
+Searching for nearby devices…	Zoeken naar apparaten in de buurt…
+Secondary click	Secundaire klik
+Secure tunnels to your office or a private network: WireGuard, OpenVPN and PPTP.	Beveiligde tunnels naar je kantoor of een privénetwerk: WireGuard, OpenVPN en PPTP.
+Secured · signal {}%	Beveiligd · signaal {}%
+Seeing	Zicht
+Select a disk.	Selecteer een schijf.
+Select a nearby device below to pair it.	Selecteer hieronder een apparaat in de buurt om te koppelen.
+Select all	Alles selecteren
+Select at least 2 disks for RAID 0.	Selecteer minimaal 2 schijven voor RAID 0.
+Select at least 2 disks for RAID 1.	Selecteer minimaal 2 schijven voor RAID 1.
+Select folder	Map selecteren
+Select one disk.	Selecteer één schijf.
+Select or create a boot partition (EFI, 512 MB).	Selecteer of maak een opstartpartitie (EFI, 512 MB).
+Select or create a partition for drive C:.	Selecteer of maak een partitie voor schijf C:.
+Selected items will be permanently deleted and cannot be restored.	Geselecteerde items worden definitief verwijderd en kunnen niet worden hersteld.
+selected {}	{} geselecteerd
+Selection	Selectie
+Send	Verzenden
+Sent	Verzonden
+Sent to the printer	Verzonden naar de printer
+Server	Server
+Servers	Servers
+Servers from your router or provider	Servers van je router of provider
+Services	Services
+session user not found, running as root	sessiegebruiker niet gevonden, wordt uitgevoerd als root
+Set	Instellen
+set (SHA-256)	ingesteld (SHA-256)
+Set a password	Wachtwoord instellen
+Set manually	Handmatig instellen
+Set the time zone automatically	Tijdzone automatisch instellen
+Set time automatically	Tijd automatisch instellen
+Setting up account {} (password={}, auto-login={})...	Account {} instellen (wachtwoord={}, automatisch aanmelden={})...
+Settings	Instellingen
+Several desktops	Meerdere werkbladen
+SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.	SHA-256-controlesom komt niet overeen! Verwacht {}, gekregen {}. Download geweigerd.
+SHA-256 verified ✓	SHA-256 geverifieerd ✓
+Shared	Gedeeld
+Shared GPU memory	Gedeeld GPU-geheugen
+Show at start	Tonen bij opstarten
+Show battery percentage	Batterijpercentage tonen
+Show desktop	Bureaublad tonen
+Show details	Details tonen
+Show hidden files	Verborgen bestanden tonen
+Show in Files	Tonen in Bestanden
+Show in Store	Tonen in Store
+Show pointer	Aanwijzer tonen
+Show seconds	Seconden tonen
+Show the date	Datum tonen
+Show the top bar and dock on this screen	Bovenbalk en Dock op dit scherm tonen
+Show Trash on Desktop	Prullenbak op bureaublad tonen
+Show window previews	Venstervoorbeelden tonen
+Showing first 200 KB	Eerste 200 KB weergegeven
+Shown on the Log page.	Weergegeven op de pagina Logboek.
+Shut down	Uitschakelen
+Sign in automatically	Automatisch aanmelden
+Sign-in and lock	Aanmelden en vergrendelen
+Signal	Signaal
+Silently drop unwanted packets instead of refusing them.	Ongewenste pakketten stilzwijgend negeren in plaats van weigeren.
+Single click	Enkele klik
+Single disk	Enkele schijf
+Size	Grootte
+Size, GB	Grootte, GB
+Skip	Overslaan
+Skip the lock screen when the computer starts	Vergrendelscherm overslaan bij het starten van de computer
+Sleep	Slaapstand
+Slow motion of the live wallpaper on the desktop	Langzame beweging van de live-achtergrond op het bureaublad
+Small	Klein
+Smart	Slim
+Smooth (display rate)	Vloeiend (schermfrequentie)
+Smooth cursor animation	Vloeiende cursoranimatie
+Smooth transitions in windows and menus	Vloeiende overgangen in vensters en menu’s
+Snap to the left / right half	Vastzetten op linker- / rechterhelft
+Snap windows	Vensters vastzetten
+software fallback (FS without -O casefold)	software-fallback (bestandssysteem zonder -O casefold)
+Some target names conflict with existing files.	Sommige doelnamen conflicteren met bestaande bestanden.
+Sort alphabetically	Alfabetisch sorteren
+Sort by	Sorteren op
+Sound	Geluid
+Sound test	Geluidstest
+Source	Bron
+Source address	Bronadres
+Source code	Broncode
+Source file	Bronbestand
+Source must be any, an IP address or a network like 192.168.1.0/24.	Bron moet “any”, een IP-adres of een netwerk zoals 192.168.1.0/24 zijn.
+Speaks the focused window, notifications and menu items	Spreekt het actieve venster, meldingen en menu-items uit
+Special characters	Speciale tekens
+Speech synthesis is not installed in this system image	Spraaksynthese is niet geïnstalleerd in deze systeemimage
+Speed	Snelheid
+Speed and mirror	Snelheid en spiegeling
+Speed and protection	Snelheid en bescherming
+Spreadsheet	Rekenblad
+SquashFS verified ✓	SquashFS geverifieerd ✓
+SSD	SSD
+SSD drive ({0})	SSD-schijf ({0})
+SSH (terminal)	SSH (terminal)
+SSH configured on port {} (the dropbear daemon will start in FavorOS){1}	SSH geconfigureerd op poort {} (de dropbear-daemon start in FavorOS){1}
+SSH remote access	Externe SSH-toegang
+SSH server (Dropbear) running on port {}{1}	SSH-server (Dropbear) actief op poort {}{1}
+SSH server (remote terminal)	SSH-server (externe terminal)
+SSH server stopped{0}	SSH-server gestopt{0}
+SSH settings (port {}) saved (starting it live on the host needs root){1}	SSH-instellingen (poort {}) opgeslagen (live starten op de host vereist root){1}
+Standard performance and power usage	Standaard prestaties en energieverbruik
+Start	Starten
+Start at	Beginnen bij
+Start it: favor-svc daemon &	Start deze met: favor-svc daemon &
+start process did not finish in time	startproces is niet op tijd voltooid
+start process exited: {}	startproces afgesloten: {}
+Started	Gestart
+Started the separate “FavorOS Firewall” app	De aparte app “FavorOS Firewall” is gestart
+Starting service {0}…	Service {0} starten…
+Startup apps	Opstartapps
+Startup impact	Opstartimpact
+State	Status
+Status	Status
+Stealth mode	Stealth-modus
+Sticky keys	Plaktoetsen
+Stop recording	Opname stoppen
+Stopped	Gestopt
+Stored	Opgeslagen
+Strict	Strikt
+Stronger text and borders in the shell and FavorOS apps	Duidelijkere tekst en randen in de shell en FavorOS-apps
+Style	Stijl
+Suspended	Onderbroken
+Swap	Swap
+Swap Alt and Win	Alt en Win omwisselen
+Swap file	Swapbestand
+Swipe up for overview and apps, left or right to switch workspaces	Veeg omhoog voor overzicht en apps, links of rechts om van werkblad te wisselen
+Switch keyboard layout	Toetsenbordindeling wisselen
+Switch layouts with	Indelingen wisselen met
+Switch window	Venster wisselen
+Switch windows	Vensters wisselen
+Switching between apps (Alt+Tab)	Wisselen tussen apps (Alt+Tab)
+Symbols	Symbolen
+SYN flood protection	Bescherming tegen SYN-flood
+Synchronize	Synchroniseren
+Synchronize now	Nu synchroniseren
+Synchronized	Gesynchroniseerd
+system	systeem
+System default	Systeemstandaard
+System details	Systeemgegevens
+System folder	Systeemmap
+System library {0} is missing: add it to the C:\\Windows\\System32 base layer or a compat-db.toml rule	Systeembibliotheek {0} ontbreekt: voeg deze toe aan de basislaag C:\\Windows\\System32 of een regel in compat-db.toml
+System processes	Systeemprocessen
+System sounds	Systeemgeluiden
+System sounds volume	Volume systeemgeluiden
+Tags	Tags
+Tap to click	Tikken om te klikken
+Tap with one finger to left-click, two fingers to right-click	Tik met één vinger voor linksklik, met twee vingers voor rechtsklik
+Task Manager	Taakbeheer
+Task manager	Taakbeheer
+TB	TB
+Technology	Technologie
+Temperature	Temperatuur
+Terminal	Terminal
+Test	Testen
+Test PE generated ({2}): {} ({} bytes)	Test-PE gegenereerd ({2}): {} ({} bytes)
+Text	Tekst
+Text 20 % larger	Tekst 20 % groter
+Text document	Tekstdocument
+Text Editor	Teksteditor
+Text files	Tekstbestanden
+Text to add	Toe te voegen tekst
+The app exited with code {}.	De app is afgesloten met code {}.
+The app needs the .NET / Wine Mono runtime in the FavorOS image	De app vereist de .NET / Wine Mono-runtime in de FavorOS-image
+The boot partition is too small (100 MB or more is needed).	De opstartpartitie is te klein (minimaal 100 MB vereist).
+The boot partition needs 512 MB of free space.	De opstartpartitie heeft 512 MB vrije ruimte nodig.
+The built-in Win32 engine was not found (expected in {}/bin/wine or in PATH).\nIn Stage 2 the engine (Wine + DXVK + VKD3D) will be packaged into the FavorOS image.	De ingebouwde Win32-engine is niet gevonden (verwacht in {}/bin/wine of in PATH).\nIn fase 2 wordt de engine (Wine + DXVK + VKD3D) opgenomen in de FavorOS-image.
+The catalogue is empty	De catalogus is leeg
+The Compose key types characters like «, », —, €, ©, é: press it, then two keys (for example Compose < < = «).	Met de Compose-toets typ je tekens zoals «, », —, €, ©, é: druk erop en daarna op twee toetsen (bijvoorbeeld Compose < < = «).
+The current password is wrong.	Het huidige wachtwoord is onjuist.
+the daemon exited right after starting	de daemon is direct na het starten afgesloten
+The disk uses the old MBR format. To install FavorOS, wipe the disk (a GPT table will be created).	De schijf gebruikt de oude MBR-indeling. Wis de schijf om FavorOS te installeren (er wordt een GPT-tabel aangemaakt).
+The disk will be wiped completely ({} partitions will be deleted)	De schijf wordt volledig gewist ({} partities worden verwijderd)
+The document has unsaved changes. Discard them?	Het document bevat niet-opgeslagen wijzigingen. Verwerpen?
+The downloaded file is not a valid SquashFS image.	Het gedownloade bestand is geen geldige SquashFS-image.
+The favor-fwcore app was not found (/usr/bin/favor-fwcore)	De app favor-fwcore is niet gevonden (/usr/bin/favor-fwcore)
+The FavorOS service manager is not responding ({}: {1}).	Het FavorOS-servicebeheer reageert niet ({}: {1}).
+The first layout is used by default. Switch between them with the shortcut below or from the top bar.	De eerste indeling wordt standaard gebruikt. Wissel ertussen met de sneltoets hieronder of via de bovenbalk.
+The gateway must be in the same network as the address.	De gateway moet zich in hetzelfde netwerk bevinden als het adres.
+The key must be on a single line	De sleutel moet op één regel staan
+The language changes immediately in the shell and the apps.	De taal wordt direct gewijzigd in de shell en de apps.
+The new partition \"{}\" did not appear in the system.	De nieuwe partitie “{}” is niet in het systeem verschenen.
+The package conflicts with programs already installed.	Het pakket conflicteert met reeds geïnstalleerde programma’s.
+The password must be at least 4 characters long.	Het wachtwoord moet minimaal 4 tekens lang zijn.
+The password must have at least 4 characters.	Het wachtwoord moet minimaal 4 tekens bevatten.
+The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password.	Het wachtwoord beschermt het vergrendelscherm en extern aanmelden (SSH). Laat het leeg om zonder wachtwoord aan te melden.
+The password protects the lock screen, the console and remote sign-in (SSH).	Het wachtwoord beschermt het vergrendelscherm, de console en extern aanmelden (SSH).
+The passwords do not match.	De wachtwoorden komen niet overeen.
+The picture of this layout is not available.	De afbeelding van deze indeling is niet beschikbaar.
+The prepared update was cancelled and removed from disk.	De voorbereide update is geannuleerd en van schijf verwijderd.
+The previous settings return in {} s.	De vorige instellingen keren terug over {} s.
+The previous version will start after restart	De vorige versie wordt na herstarten opgestart
+The printing service is not running in this system image.	De afdrukservice draait niet in deze systeemimage.
+The quick brown fox jumps over the lazy dog	Pa's wijze lynx bezag vroom het fikse aquaduct
+The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	De geselecteerde schijven verschillen in grootte ({} en {}): de RAID-array wordt aangepast aan de kleinste schijf ({}).
+The speed of RAID 0 and the reliability of RAID 1.	De snelheid van RAID 0 en de betrouwbaarheid van RAID 1.
+The Start menu is empty ({}).	Het startmenu is leeg ({}).
+The system keeps running	Het systeem blijft draaien
+The tools for this VPN type are not installed in this system image.	De hulpprogramma’s voor dit VPN-type zijn niet geïnstalleerd in deze systeemimage.
+The VNC port must be in the range 1024..65535 (usually 5900).	De VNC-poort moet binnen het bereik 1024..65535 liggen (meestal 5900).
+The whole disk is erased and used for FavorOS.	De hele schijf wordt gewist en gebruikt voor FavorOS.
+The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	De hele schijf wordt gewist. Heb je meerdere schijven? Kies “RAID-array” om ze te combineren.
+The whole disk is used for FavorOS	De hele schijf wordt gebruikt voor FavorOS
+The whole system updates at once and can roll back if something goes wrong.	Het hele systeem wordt in één keer bijgewerkt en kan worden teruggedraaid als er iets misgaat.
+The {} container already exists	De container {} bestaat al
+The {} container is ready. Its programs will appear in the FavorOS menu.	De container {} is gereed. De programma’s ervan verschijnen in het FavorOS-menu.
+Theme	Thema
+Theme, accent colour and wallpaper	Thema, accentkleur en achtergrond
+There are unsaved changes.	Er zijn niet-opgeslagen wijzigingen.
+These are installed applications. Please remove them via the Store.	Dit zijn geïnstalleerde toepassingen. Verwijder ze via de Store.
+They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	Ze werken in de FavorOS-sessie (favor-comp). Start FavorOS normaal op en open deze pagina opnieuw.
+This cannot be undone.	Dit kan niet ongedaan worden gemaakt.
+This folder is empty	Deze map is leeg
+This is how text looks with your settings.	Zo ziet tekst eruit met je instellingen.
+This is the installation USB drive — you cannot install onto it.	Dit is het installatie-USB-station — je kunt hier niet op installeren.
+This item will be permanently deleted and cannot be restored.	Dit item wordt definitief verwijderd en kan niet worden hersteld.
+This month	Deze maand
+This name cannot be used	Deze naam kan niet worden gebruikt
+this package has no windowed program: start it from the Terminal	dit pakket heeft geen vensterprogramma: start het vanuit de Terminal
+This release only has an ISO image. For a seamless OTA update, attach favoros-rootfs.sqsh (script os-builder/publish-release.sh).	Deze release bevat alleen een ISO-image. Voeg voor een naadloze OTA-update favoros-rootfs.sqsh toe (script os-builder/publish-release.sh).
+This week	Deze week
+Thousands of Linux apps from Flathub: browsers, office, games, graphics.	Duizenden Linux-apps van Flathub: browsers, kantoor, games, grafisch.
+Threads	Threads
+Three or more disks; survives one failed disk	Drie of meer schijven; bestand tegen uitval van één schijf
+Throughput	Doorvoersnelheid
+Tick two or more disks — they become one drive C:. Everything on them will be erased.	Vink twee of meer schijven aan — ze worden één schijf C:. Alles erop wordt gewist.
+Time	Tijd
+Time left	Resterende tijd
+Time zone	Tijdzone
+to	tot
+Today	Vandaag
+Too many attempts. Try again in {} s.	Te veel pogingen. Probeer het opnieuw over {} s.
+Top bar	Bovenbalk
+Top left	Linksboven
+Top right	Rechtsboven
+Touchpad	Touchpad
+Touchpad gestures	Touchpadgebaren
+Transfer rate	Overdrachtssnelheid
+Trash	Prullenbak
+Trash is empty	Prullenbak is leeg
+Try again	Opnieuw proberen
+Try FavorOS without installing	FavorOS proberen zonder te installeren
+Try it	Uitproberen
+Try it: click or double-click here, scroll over it	Probeer het: klik of dubbelklik hier, scroll eroverheen
+Turn off only for servers without encryption.	Alleen uitschakelen voor servers zonder versleuteling.
+Turn off screen	Scherm uitschakelen
+Turn off to allow keys only	Uitschakelen om alleen sleutels toe te staan
+Turn on and off at set times	In- en uitschakelen op vaste tijden
+Turn the screen off after inactivity	Scherm uitschakelen na inactiviteit
+Two-finger click	Klik met twee vingers
+Type	Type
+Type the name of a program, a command or a Windows program (.exe).	Typ de naam van een programma, een opdracht of een Windows-programma (.exe).
+Type to search apps and files	Typ om apps en bestanden te zoeken
+Type with the mouse or a touch screen; also opens from the keyboard icon in the panel	Typen met de muis of een aanraakscherm; opent ook via het toetsenbordpictogram in het paneel
+Type:	Type:
+Typing	Typen
+Underline	Onderstreping
+Undo	Ongedaan maken
+Undone	Ongedaan gemaakt
+Unexpected character '{}' at position {}	Onverwacht teken '{}' op positie {}
+Unexpected end of JSON	Onverwacht einde van JSON
+Ungroup folder	Map opheffen
+Universal access	Universele toegang
+Unknown date	Onbekende datum
+unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	onbekende distributie “{0}” (beschikbaar: ubuntu, debian, fedora, arch)
+Unknown program	Onbekend programma
+unknown source	onbekende bron
+unpacking failed	uitpakken mislukt
+Unpin from dock	Losmaken van Dock
+Unsupported SSH key type: {}	Niet-ondersteund SSH-sleuteltype: {}
+Untagged	Zonder tags
+Unterminated \\uXXXX escape	Onafgesloten \\uXXXX-escape
+Unterminated escape sequence	Onafgesloten escape-reeks
+Unterminated JSON string	Onafgesloten JSON-tekenreeks
+Until full	Tot vol
+Untitled	Naamloos
+Up time	Bedrijfstijd
+Up to 4 layouts can be active at once.	Er kunnen maximaal 4 indelingen tegelijk actief zijn.
+up to {0}× faster	tot {0}× sneller
+up to {}× faster	tot {}× sneller
+Update	Bijwerken
+Update all	Alles bijwerken
+Updates	Updates
+Updates work on the installed system	Updates werken op het geïnstalleerde systeem
+Updating the package list…	Pakketlijst bijwerken…
+Usage: service <service> start|stop|restart|reload|status | service --status-all	Gebruik: service <service> start|stop|restart|reload|status | service --status-all
+USB and network printers, print queue	USB- en netwerkprinters, afdrukwachtrij
+USB drive ({0})	USB-station ({0})
+Use a fixed IP address instead of getting one automatically (DHCP)	Een vast IP-adres gebruiken in plaats van automatisch (DHCP)
+Use a proxy server	Een proxyserver gebruiken
+use as boot partition (no formatting)	gebruiken als opstartpartitie (zonder formatteren)
+Use as default	Als standaard gebruiken
+Use groups	Groepen gebruiken
+Useful for Mac keyboards	Handig voor Mac-toetsenborden
+User	Gebruiker
+user \"{0}\" not found	gebruiker “{0}” niet gevonden
+user \"{0}\" not found in /etc/passwd	gebruiker “{0}” niet gevonden in /etc/passwd
+user \"{0}\" not found in container {1}	gebruiker “{0}” niet gevonden in container {1}
+User name	Gebruikersnaam
+Users	Gebruikers
+Utilities	Hulpprogramma’s
+Utilization	Gebruik
+Version	Versie
+Version {}	Versie {}
+Version, hardware and what FavorOS is built on	Versie, hardware en waarop FavorOS is gebouwd
+Video	Video
+Video memory	Videogeheugen
+Videos	Video’s
+VirtIO virtual disk ({0})	VirtIO virtuele schijf ({0})
+Visibility	Zichtbaarheid
+visible	zichtbaar
+VNC server (RFB 3.8) active on port {} ({1}{2}){3}	VNC-server (RFB 3.8) actief op poort {} ({1}{2}){3}
+VNC server (screen sharing)	VNC-server (scherm delen)
+VNC server disabled{0}	VNC-server uitgeschakeld{0}
+Volume	Volume
+VPN	VPN
+Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD	Initialisatiefout van Vulkan (DXVK/VKD3D): controleer het GPU-stuurprogramma (/dev/dri) en de Vulkan ICD
+W	W
+Wallpaper	Achtergrond
+Warmer colours in the evening are easier on the eyes and help you fall asleep	Warmere kleuren in de avond zijn rustiger voor de ogen en helpen je in slaap te vallen
+Web browser	Webbrowser
+Welcome to FavorOS	Welkom bij FavorOS
+Welcome, {}!	Welkom, {}!
+What do you want to do?	Wat wil je doen?
+Where to install	Waar installeren
+Which app opens links, music, videos, photos and documents	Welke app links, muziek, video’s, foto’s en documenten opent
+Wi-Fi	Wi-Fi
+Wi-Fi and VPN	Wi-Fi en VPN
+Wi-Fi connection	Wi-Fi-verbinding
+Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right.	Wi-Fi, Bluetooth, geluid, helderheid en de donkere stijl — rechtsboven.
+Will be deleted	Wordt verwijderd
+Window	Venster
+Window to the left half	Venster naar de linkerhelft
+Window to the right half	Venster naar de rechterhelft
+Windows	Windows
+Windows and workspaces overview	Overzicht van vensters en werkbladen
+Windows programs	Windows-programma’s
+Windows: {}	Vensters: {}
+Wired	Bekabeld
+Wired connection	Bekabelde verbinding
+WireGuard configuration	WireGuard-configuratie
+WireGuard file	WireGuard-bestand
+Working folder	Werkmap
+Working set	Werkset
+Workspace 1	Werkblad 1
+Workspace 2	Werkblad 2
+Workspace 3	Werkblad 3
+Workspace 4	Werkblad 4
+wpa_supplicant error: {}	wpa_supplicant-fout: {}
+Wrap	Terugloop
+Write	Schrijven
+Wrong password. Try again.	Onjuist wachtwoord. Probeer het opnieuw.
+Yellow	Geel
+Yes	Ja
+yes	ja
+Yesterday	Gisteren
+You can change them in Settings → Keyboard.	Je kunt ze wijzigen in Instellingen → Toetsenbord.
+You can find it in the app menu.	Je vindt het in het app-menu.
+Your account, password and sign-in	Je account, wachtwoord en aanmelden
+Your computer is protected	Je computer is beschermd
+Your desktop	Je bureaublad
+Your name	Je naam
+Zombie	Zombie
+{0} (Flathub, bwrap sandbox={1})	{0} (Flathub, bwrap-sandbox={1})
+{0} B	{0} B
+{0}: a built-in FavorOS service, always enabled.\n	{0}: een ingebouwde FavorOS-service, altijd ingeschakeld.\n
+{0}: a built-in FavorOS service, managed by the system.	{0}: een ingebouwde FavorOS-service, beheerd door het systeem.
+{0}: a built-in FavorOS service, started by the system.	{0}: een ingebouwde FavorOS-service, gestart door het systeem.
+{0}: this unit type is not supported in FavorOS, skipping.	{0}: dit unit-type wordt niet ondersteund in FavorOS, wordt overgeslagen.
+{0}: unknown package type (need .deb, .rpm or .pkg.tar.zst)	{0}: onbekend pakkettype (.deb, .rpm of .pkg.tar.zst vereist)
+{1} Details: {}	{1} Details: {}
+{1} error: {}	{1} fout: {}
+{1} Release page: {}	{1} Releasepagina: {}
+{1} {} failed: {2} {3}	{1} {} mislukt: {2} {3}
+{:.0} GB, {:.0} GB free	{:.0} GB, {:.0} GB vrij
+{:.0} KB	{:.0} KB
+{:.0} MB	{:.0} MB
+{:.1} GB	{:.1} GB
+{:.1} MB	{:.1} MB
+{:.2} TB	{:.2} TB
+{} exited: {1}	{} afgesloten: {1}
+{} free	{} vrij
+{} h	{} u
+{} h {} min	{} u {} min
+{} in queue	{} in wachtrij
+{} items	{} items
+{} left	nog {}
+{} min	{} min
+{} pages	{} pagina’s
+{} remaining	nog {}
+{} until full	{} tot vol
+{}% · charging	{}% · opladen
+{}: timed out	{}: time-out
+“%1” did not close. End it forcibly? Unsaved data will be lost.	“%1” is niet gesloten. Geforceerd beëindigen? Niet-opgeslagen gegevens gaan verloren.
+“{}” is installed	“{}” is geïnstalleerd
+↑↓ choose · Enter paste · Esc close	↑↓ kiezen · Enter plakken · Esc sluiten
+↗ Link	↗ Koppeling
+Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.	Gesloten programma’s openen weer sneller, maar het gebruikte geheugen neemt niet af. Indien uitgeschakeld wordt de cache enkele seconden na het sluiten van een programma gewist.
+Keep file cache in memory	Bestandscache in geheugen bewaren
+Cannot set the clock	Kan de klok niet instellen
+dark from	donker vanaf
+FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses.	FavorOS is vrije software onder de GNU GPL versie 3 of nieuwer. De licenties van alle onderdelen staan in /usr/share/licenses.
+Licences	Licenties
+Light by day, dark after sunset	Overdag licht, na zonsondergang donker
+light from	licht vanaf
+No connection to the time servers	Geen verbinding met de tijdservers
+Off: the date and time are set below	Uit: datum en tijd worden hieronder ingesteld
+Synchronized at	Gesynchroniseerd om
+This date does not exist	Deze datum bestaat niet
+Waiting for the network	Wachten op het netwerk

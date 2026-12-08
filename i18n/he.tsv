@@ -1,0 +1,1587 @@
+# English source	translation
+       Restart the computer: favor-init will apply it atomically with a .prev backup.	       הפעל מחדש את המחשב: favor-init יחיל את העדכון באופן אטומי עם גיבוי .prev.
+  [OK] Case-insensitive NT Registry: {0}	  [OK] רישום NT שאינו תלוי רישיות: {0}
+  [OK] FavorOS {1} update prepared ({}).	  [OK] עדכון FavorOS {1} הוכן ({}).
+  [{}] Drive C:\\         : {} (casefold={})	  [{}] כונן C:\\         : {} (casefold={})
+  [{}] Flatpak store     : {}	  [{}] חנות Flatpak     : {}
+  [{}] Kernel /dev/ntsync: {}	  [{}] ליבה /dev/ntsync : {}
+  [{}] KVM virtualization: {}	  [{}] וירטואליזציית KVM : {}
+  [{}] Module /dev/favor_nt: {}	  [{}] מודול /dev/favor_nt: {}
+  [{}] Module binfmt_pe  : {}	  [{}] מודול binfmt_pe  : {}
+  [{}] Wayland session   : {}	  [{}] הפעלת Wayland    : {}
+  [{}] Win32 engine      : {}	  [{}] מנוע Win32       : {}
+  Architecture   : {}	  ארכיטקטורה    : {}
+  Command        : {}	  פקודה         : {}
+  Current version: {0}	  גרסה נוכחית   : {0}
+  Database rules : {}	  כללי מסד נתונים: {}
+  Downloading    : {0}	  מוריד         : {0}
+  Drive C:\\   : {}	  כונן C:\\   : {}
+  Drive Z:\\   : {}	  כונן Z:\\   : {}
+  Environment    :	  סביבה         :
+  Graphics       : {}	  גרפיקה        : {}
+  Hint           : run `favor update --apply` or open \"Settings -> OS Update\".	  רמז           : הרץ `favor update --apply` או פתח את “הגדרות -> עדכון מערכת”.
+  Icon saved: {} ({} bytes)	  הסמל נשמר: {} ({} בתים)
+  Icons in .rsrc : {}	  סמלים ב-.rsrc : {}
+  Imports ({})    : {}	  ייבואים ({})   : {}
+  Installer      : {}	  תוכנית התקנה  : {}
+  Latest release : {0} ({1})	  גרסה אחרונה   : {0} ({1})
+  Linux path     : {}	  נתיב Linux    : {}
+  Manifest DPI   : {}	  מניפסט DPI    : {}
+  Manifest UAC   : {}	  מניפסט UAC    : {}
+  OS root     : {}	  שורש מערכת  : {}
+  OTA image      : not attached (expected favoros-rootfs.sqsh in the release).	  תמונת OTA     : לא מצורפת (צפוי favoros-rootfs.sqsh בגרסה).
+  OTA image      : {0}	  תמונת OTA     : {0}
+  Page           : https://github.com/{0}/releases	  עמוד          : https://github.com/{0}/releases
+  Repository     : https://github.com/{0}	  מאגר          : https://github.com/{0}
+  Runtimes       : {}	  סביבות ריצה   : {}
+  Sections ({})   : {}	  מקטעים ({})    : {}
+  Shader cache: {}	  מטמון הצללות: {}
+  Status         : FavorOS {0} is up to date.	  מצב           : FavorOS {0} מעודכן.
+  Status         : the repository has no published releases yet.	  מצב           : למאגר אין עדיין גרסאות שפורסמו.
+  Status         : update available {0} -> {1}!	  מצב           : קיים עדכון זמין {0} -> {1}!
+  Subsystem      : {}	  תת-מערכת      : {}
+  Target type    : {}	  סוג יעד       : {}
+  Type           : {}	  סוג           : {}
+  Wayland driver : {}	  מנהל התקן Wayland: {}
+  Win32 engine   : {}	  מנוע Win32    : {}
+  Windows path   : {}	  נתיב Windows  : {}
+  Windows version: {}	  גרסת Windows  : {}
+ • firewall: {0}	 • חומת אש: {0}
+ • port {}/TCP opened in the firewall	 • יציאה {}/TCP נפתחה בחומת האש
+ • RDP firewall rule disabled	 • כלל RDP בחומת האש הושבת
+ • SSH firewall rule disabled	 • כלל SSH בחומת האש הושבת
+ • VNC firewall rule disabled	 • כלל VNC בחומת האש הושבת
+% Utilization	% ניצול
+(built-in FavorOS service)	(שירות FavorOS מובנה)
+(outside C:\\)	(מחוץ ל-C:\\)
++ Copy	+ העתק
++ Drive C:	+ כונן C:
++ EFI	+ EFI
+, view only	, צפייה בלבד
+.deb package (Debian / Ubuntu)	חבילת .deb (Debian / Ubuntu)
+.rpm package (Fedora / Red Hat)	חבילת .rpm (Fedora / Red Hat)
+/s	/שנ׳
+1 hour	שעה אחת
+1 min	דקה אחת
+10 min	10 דקות
+15 min	15 דקות
+2 hours	שעתיים
+2 min	2 דקות
+20 min	20 דקות
+24-hour clock	שעון 24 שעות
+3 and 4	3 ו-4
+30 days	30 ימים
+30 min	30 דקות
+45 min	45 דקות
+5 min	5 דקות
+60 seconds	60 שניות
+7 days	7 ימים
+<not installed>	<לא מותקן>
+=== PE analysis: {} ===	=== ניתוח PE: {} ===
+[Preview] Checking {} selected disks and clearing old metadata...	[תצוגה מקדימה] בודק {} כוננים נבחרים ומנקה מטא-נתונים ישנים...
+[Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[תצוגה מקדימה] פורס את FavorOS 0.5 ופרופיל C:\\Users\\{} (סיסמה: {}, כניסה אוטומטית: {})
+[Preview] mdadm {}	[תצוגה מקדימה] mdadm {}
+[Preview] Mirroring the UEFI bootloader to {} ESP partition(s)...	[תצוגה מקדימה] משכפל את מנהל האתחול UEFI ל-{} מחיצות ESP...
+[Preview] mkfs.ext4 -L FavorOS_C -O casefold {}	[תצוגה מקדימה] mkfs.ext4 -L FavorOS_C -O casefold {}
+[Preview] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}	[תצוגה מקדימה] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}
+\n=== FavorOS auto profile (no manual setup) ===	\n=== פרופיל אוטומטי של FavorOS (ללא הגדרה ידנית) ===
+\nPress Enter to close the window…	\nלחץ על Enter כדי לסגור את החלון…
+A fast system that runs Windows and Linux programs side by side. A short tour — one minute.	מערכת מהירה המריצה תוכניות Windows ו-Linux זו לצד זו. סיור קצר — דקה אחת.
+A program is still running in this terminal. Closing will terminate it.	תוכנית עדיין פועלת במסוף זה. סגירתו תסיים אותה.
+About	אודות
+About you	אודותיך
+Above normal	מעל הרגיל
+Accent colour	צבע הדגשה
+Access to display, keyboard and mouse	גישה למסך, למקלדת ולעכבר
+Accessibility	נגישות
+active	פעיל
+active (kernel NT Registry + Named Pipes)	פעיל (רישום NT בליבה + Named Pipes)
+Active time	זמן פעילות
+active via binfmt_misc	פעיל דרך binfmt_misc
+Adapter	מתאם
+Add	הוסף
+Add a layout	הוספת פריסה
+Add a printer	הוספת מדפסת
+Add by address	הוסף לפי כתובת
+Add layout…	הוסף פריסה…
+Add printer	הוסף מדפסת
+Add printer…	הוסף מדפסת…
+Add rule	הוסף כלל
+Add text	הוסף טקסט
+Add to desktop	הוסף לשולחן העבודה
+Add to favorites	הוסף למועדפים
+Add VPN	הוסף VPN
+Added to the menu: {}	נוסף לתפריט: {}
+Address	כתובת
+Address of this computer: {}	כתובת מחשב זה: {}
+administrator	מנהל מערכת
+Administrator	מנהל מערכת
+After name	אחרי השם
+Airplane mode	מצב טיסה
+Alert sounds	צלילי התראה
+Algorithm	אלגוריתם
+Align to grid	יישר לרשת
+All	הכול
+all	הכול
+All apps	כל היישומים
+All apps are up to date	כל היישומים מעודכנים
+All data on the selected disks or partitions marked for erasing will be lost.	כל הנתונים בכוננים או במחיצות שנבחרו למחיקה יאבדו.
+All incoming connections are allowed.	כל החיבורים הנכנסים מותרים.
+All incoming connections are allowed. Turn protection on to block them.	כל החיבורים הנכנסים מותרים. הפעל הגנה כדי לחסום אותם.
+Allow	אפשר
+Allow password sign-in	אפשר כניסה באמצעות סיסמה
+Allowed	מותר
+Always	תמיד
+An item with this name already exists	פריט בשם זה כבר קיים
+Animate wallpaper	הנפשת טפט
+Animation frame rate	קצב פריימים להנפשה
+Animations	הנפשות
+Answer ping	ענה לבקשות ping
+any or 192.168.1.0/24	any או 192.168.1.0/24
+Any time	בכל עת
+App notifications	התראות יישומים
+App Store	חנות היישומים
+Appearance	מראה
+Applications	יישומים
+Apply	החל
+Apply to all	החל על הכול
+Applying…	מחיל…
+Apps	יישומים
+Apps appear here after they send their first notification.	יישומים יופיעו כאן לאחר שישלחו את ההתראה הראשונה שלהם.
+Apps from Flathub run in a sandbox and are updated separately from FavorOS.	יישומים מ-Flathub פועלים בארגז חול ומתעדכנים בנפרד מ-FavorOS.
+Arch Linux package	חבילת Arch Linux
+Archive	ארכיון
+Archives	ארכיונים
+Array type	סוג מערך
+Assembling array {} ({}) on {}...	מרכיב מערך {} ({}) על {}...
+Audio	שמע
+Audio and video server	שרת שמע ווידאו
+Audio device manager	מנהל התקני שמע
+Aurora	זוהר צפוני
+Auto	אוטומטי
+Auto-hide	הסתרה אוטומטית
+Automatic DNS	DNS אוטומטי
+Automatic firewall sync is off	סנכרון אוטומטי עם חומת האש כבוי
+Automatic suspend (on battery)	מצב שינה אוטומטי (על סוללה)
+Automatic suspend (plugged in)	מצב שינה אוטומטי (מחובר לחשמל)
+Available	זמין
+available (/dev/dri)	זמין (/dev/dri)
+available (/dev/kvm)	זמין (/dev/kvm)
+Available networks	רשתות זמינות
+Average frame time	זמן פריים ממוצע
+B	ב׳
+Back	הקודם
+Background opacity	אטימות רקע
+Background processes	תהליכי רקע
+Backup of the previous version (favor-rootfs.sqsh.prev) not found.	גיבוי הגרסה הקודמת (favor-rootfs.sqsh.prev) לא נמצא.
+Balance	איזון
+Balanced	מאוזן
+Banners on screen	באנרים על המסך
+Banners, «Do not disturb» and notifications from apps	באנרים, “נא לא להפריע” והתראות מיישומים
+Base name	שם בסיס
+Base speed	מהירות בסיסית
+Basic	בסיסי
+Batch rename	שינוי שם אצווה
+Batch rename…	שינוי שם אצווה…
+Battery	סוללה
+Battery health	בריאות הסוללה
+Battery, power mode and automatic suspend	סוללה, מצב צריכת חשמל ומצב שינה אוטומטי
+Beam	פס
+Before name	לפני השם
+Below normal	מתחת לרגיל
+Bitrate	קצב סיביות
+Black and white	שחור-לבן
+Blinking cursor	סמן מהבהב
+Block	חסום
+Block outgoing by default	חסום חיבורים יוצאים כברירת מחדל
+Bloom	פריחה
+Blue	כחול
+Bluetooth	Bluetooth
+Bluetooth pairing	צימוד Bluetooth
+Blur behind panels	טשטוש מאחורי לוחות
+Boot (EFI)	אתחול (EFI)
+Bottom	למטה
+Bottom left	שמאל למטה
+Bottom right	ימין למטה
+Bottom-right corner	פינה ימנית תחתונה
+Brightness	בהירות
+Brightness is controlled by the monitor.	הבהירות נשלטת באמצעות הצג עצמו.
+Buffers	חוצצים
+By date	לפי תאריך
+By tags	לפי תגיות
+By type	לפי סוג
+Bypass for	עקוף עבור
+cache	מטמון
+Cached	במטמון
+Calculating…	מחשב…
+Calculator	מחשבון
+Cancel	ביטול
+Cancel jobs	בטל משימות
+Cancel the update	בטל עדכון
+Cannot add the printer	לא ניתן להוסיף את המדפסת
+Cannot divide by zero	לא ניתן לחלק באפס
+Cannot end a system process or the FavorOS shell itself.	לא ניתן לסיים תהליך מערכת או את מעטפת FavorOS עצמה.
+Cannot open the picture	לא ניתן לפתוח את התמונה
+Cannot play this file	לא ניתן לנגן קובץ זה
+cannot reach images.linuxcontainers.org: check your internet connection	לא ניתן להגיע אל images.linuxcontainers.org: בדוק את חיבור האינטרנט
+Cannot start the player	לא ניתן להפעיל את הנגן
+Capacity	קיבולת
+Caps Lock key	מקש Caps Lock
+Case sensitive	תלוי רישיות
+Center	במרכז
+Change password	שנה סיסמה
+Change picture	שנה תמונה
+Change wallpaper	שנה טפט
+Change…	שנה…
+Characters: {}	תווים: {}
+Charge	טעינה
+Charge cycles	מחזורי טעינה
+Charging	בטעינה
+Check for updates	בדוק עדכונים
+Check now	בדוק כעת
+Check that the printer is switched on, or enter its address below.	ודא שהמדפסת דלוקה, או הזן את כתובתה למטה.
+Check the address: it should look like 192.168.1.50/24.	בדוק את הכתובת: היא אמורה להיראות כמו 192.168.1.50/24.
+Check the clock against internet time servers	בדוק את השעון מול שרתי זמן באינטרנט
+Checking for updates…	בודק עדכונים…
+Checking…	בודק…
+Choose a balance between performance and battery life	בחר איזון בין ביצועים לחיי סוללה
+Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	בחר מחיצה לכונן C: ומחיצת אתחול (EFI). ניתן להשתמש בשטח פנוי ליצירת מחיצות חדשות.
+Choose a picture for the lock screen and the sign-in screen	בחר תמונה למסך הנעילה ולמסך הכניסה
+Choose the language of the system. You can change it later in Settings.	בחר את שפת המערכת. ניתן לשנות אותה מאוחר יותר בהגדרות.
+Choose…	בחר…
+City, country or UTC offset	עיר, מדינה או היסט UTC
+Clear	נקה
+Clear all	נקה הכול
+Clearing old RAID metadata and preparing disks...	מנקה מטא-נתונים ישנים של RAID ומכין כוננים...
+Click a display to configure its settings.	לחץ על צג כדי להגדיר את המאפיינים שלו.
+Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	לחץ על קיצור מקשים והקש מקשים חדשים. Esc מבטל, Backspace מכבה את הקיצור.
+Click the clock at the top of the screen.	לחץ על השעון בחלק העליון של המסך.
+Click to insert · Esc close	לחץ להוספה · Esc לסגירה
+Click to sign in	לחץ כדי להיכנס
+Click to unlock	לחץ כדי לפתוח נעילה
+Clipboard	לוח גזירים
+Clipboard and emoji	לוח גזירים ואמוג׳י
+Clipboard history	היסטוריית לוח הגזירים
+Close	סגור
+Close all windows	סגור את כל החלונות
+Close tab	סגור לשונית
+Close terminal?	לסגור את המסוף?
+Close the window	סגור את החלון
+Close window	סגור חלון
+Colour	צבע
+Colour warmth	חמימות צבע
+Combines the disks into one fast drive C:.	מאחד את הכוננים לכונן C: אחד מהיר.
+Command line	שורת פקודה
+Compatibility for X11 programs	תאימות לתוכניות X11
+Completed	הושלם
+Compose key	מקש Compose
+Compositor and desktop shell	מנהל חלונות ומעטפת שולחן עבודה
+Compositor frames	פריימים של מנהל החלונות
+Compress	דחוס
+Compressed memory (zram)	זיכרון דחוס (zram)
+Compressing…	דוחס…
+Compression ratio	יחס דחיסה
+Computer name	שם המחשב
+Confirm	אישור
+Confirm that this code matches the one shown on {}:	אשר שקוד זה תואם לקוד המוצג ב-{}:
+Connect	התחבר
+Connect a printer with USB or add one from your network.	חבר מדפסת באמצעות USB או הוסף מדפסת מהרשת שלך.
+Connect to this computer over the network	התחברות למחשב זה דרך הרשת
+Connected	מחובר
+Connected to Wi-Fi “{0}”	מחובר ל-Wi-Fi “{0}”
+Connected to Wi-Fi “{0}” ({1}: {2})	מחובר ל-Wi-Fi “{0}” ({1}: {2})
+Connected with USB	מחובר ב-USB
+Connected · battery {}%	מחובר · סוללה {}%
+Connected · {}	מחובר · {}
+Connecting…	מתחבר…
+Container {0} removed	המכולה {0} הוסרה
+Content moves in the direction of your fingers	התוכן נע בכיוון האצבעות שלך
+Contents	תוכן
+Control centre	מרכז בקרה
+Controlled via ACPI platform profile	נשלט באמצעות פרופיל פלטפורמת ACPI
+Controlled via CPU energy performance preference (EPP)	נשלט באמצעות העדפת ביצועי אנרגיה של CPU (EPP)
+Controlled via power-profiles-daemon	נשלט באמצעות power-profiles-daemon
+Copies	עותקים
+Copy	העתק
+Copy path	העתק נתיב
+Copy text or a picture — it will show up here so you can paste it again later.	העתק טקסט או תמונה — הם יופיעו כאן כדי שתוכל להדביק אותם שוב מאוחר יותר.
+Copying the FavorOS system image (SquashFS) to the target volume...	מעתיק את תמונת המערכת של FavorOS (SquashFS) אל אמצעי האחסון היעד...
+Copying the system image…	מעתיק את תמונת המערכת…
+Copying the system…	מעתיק את המערכת…
+Copying…	מעתיק…
+Cores	ליבות
+Corrupted base64 data in the SSH key	נתוני base64 פגומים במפתח ה-SSH
+Could not apply the rules: {}	לא ניתן להחיל את הכללים: {}
+Could not authenticate to “{0}” (check the Wi-Fi password)	האימות מול “{0}” נכשל (בדוק את סיסמת ה-Wi-Fi)
+Could not check for updates	לא ניתן לבדוק עדכונים
+Could not connect to api.github.com. Check your internet access.	לא ניתן להתחבר אל api.github.com. בדוק את הגישה לאינטרנט.
+Could not create folder {}: {1}	לא ניתן ליצור את התיקייה {}: {1}
+Could not create {}: {1}	לא ניתן ליצור את {}: {1}
+could not download the components: check your internet connection	לא ניתן להוריד את הרכיבים: בדוק את חיבור האינטרנט
+Could not download the files. Check your internet connection and try again.	לא ניתן להוריד את הקבצים. בדוק את חיבור האינטרנט ונסה שוב.
+Could not download the Flathub catalogue. Check the internet connection.	לא ניתן להוריד את קטלוג Flathub. בדוק את חיבור האינטרנט.
+Could not end PID {1}: {}	לא ניתן לסיים את PID {1}: {}
+Could not initialize C:\\: {0}	לא ניתן לאתחל את C:\\: {0}
+Could not install “{}”	לא ניתן להתקין את “{}”
+Could not open {} for SHA-256: {1}	לא ניתן לפתוח את {} עבור SHA-256: {1}
+Could not parse number '{0}'	לא ניתן לפענח את המספר '{0}'
+Could not prepare the update file: {0}	לא ניתן להכין את קובץ העדכון: {0}
+Could not save the password: {}	לא ניתן לשמור את הסיסמה: {}
+Could not save {}: {1}	לא ניתן לשמור את {}: {1}
+could not set up yay	לא ניתן להגדיר את yay
+Could not start curl to check GitHub Releases: {0}	לא ניתן להפעיל את curl לבדיקת גרסאות GitHub: {0}
+Could not start dropbear: {0}	לא ניתן להפעיל את dropbear: {0}
+Could not start nmcli: {0}	לא ניתן להפעיל את nmcli: {0}
+Could not start the curl download: {0}	לא ניתן להפעיל את הורדת curl: {0}
+Could not start wpa_supplicant: {0}	לא ניתן להפעיל את wpa_supplicant: {0}
+Could not start xrdp: {0}	לא ניתן להפעיל את xrdp: {0}
+Could not start {}: {1}	לא ניתן להפעיל את {}: {1}
+Could not write the rollback flag: {0}	לא ניתן לכתוב את דגל השחזור: {0}
+Could not write {0}: {1}	לא ניתן לכתוב אל {0}: {1}
+Could not write {}: {1}	לא ניתן לכתוב אל {}: {1}
+CPU	CPU
+CPU time	זמן CPU
+Create	צור
+Create folder	צור תיקייה
+Create: {} — {}	צור: {} — {}
+Created	נוצר
+Creating copy…	יוצר עותק…
+Creating drive C:…	יוצר כונן C:…
+Creating GPT partition table on {} ({})...	יוצר טבלת מחיצות GPT ב-{} ({})...
+Creating partition: {} ({})	יוצר מחיצה: {} ({})
+Current password	סיסמה נוכחית
+Cursor shape	צורת סמן
+Cut	גזור
+d	י׳
+Dark	כהה
+Dark style	סגנון כהה
+Data is stored on every disk. Losing one is not a problem.	הנתונים נשמרים בכל כונן. אובדן כונן אחד אינו מהווה בעיה.
+Data will be lost	הנתונים יאבדו
+Date	תאריך
+Date and time	תאריך ושעה
+Date modified	תאריך שינוי
+Date, time and language	תאריך, שעה ושפה
+Default	ברירת מחדל
+Default apps	יישומי ברירת מחדל
+Degraded — a disk failed	מצב ירוד — כונן נכשל
+Delete	מחק
+Delete everything in the trash forever?	למחוק לצמיתות את כל הפריטים באשפה?
+Delete forever	מחק לצמיתות
+Delete partition {} ({}, {})	מחק מחיצה {} ({}, {})
+Delete permanently	מחק לצמיתות
+Delete permanently?	למחוק לצמיתות?
+Delete the selected items forever?	למחוק לצמיתות את הפריטים שנבחרו?
+Deleted	נמחק
+Deleting partitions {} on {1}	מוחק מחיצות {} ב-{1}
+Description	תיאור
+Design capacity	קיבולת מתוכננת
+Desktop	שולחן עבודה
+Desktop and dock	שולחן עבודה ומעגן
+Desktop portal: file dialogs, screenshots, settings for apps	פורטל שולחן עבודה: תיבות דו-שיח לקבצים, צילומי מסך והגדרות ליישומים
+Desktop settings	הגדרות שולחן עבודה
+Desktop, dock, top bar and workspaces	שולחן עבודה, מעגן, סרגל עליון וסביבות עבודה
+Details	פרטים
+Developer tools	כלי פיתוח
+Device	התקן
+Device detection	זיהוי התקנים
+Device {} can now be safely removed.	ניתן כעת להסיר בבטחה את ההתקן {}.
+Devices did not appear: {}	התקנים לא הופיעו: {}
+Dimensions	ממדים
+Disable while typing	השבת בזמן הקלדה
+Disabled	מושבת
+Discard	בטל שינויים
+Disconnect	נתק
+Disconnected	מנותק
+Disconnecting…	מתנתק…
+Disk	כונן
+Disk read / written	קריאה / כתיבה בכונן
+Disk too small: at least 2 GB is required on each disk.	הכונן קטן מדי: נדרשים לפחות 2 ג״ב בכל כונן.
+Disk {}	כונן {}
+Disks	כוננים
+Disks and USB drives	כוננים והתקני USB
+Disks work together, no protection from a disk failure	הכוננים עובדים יחד, ללא הגנה מפני כשל בכונן
+Display	צג
+Display arrangement	סידור צגים
+Display charge percentage next to the battery icon in the top bar	הצג אחוזי טעינה ליד סמל הסוללה בסרגל העליון
+Display settings are not available	הגדרות הצג אינן זמינות
+DNS	DNS
+DNS servers must be IP addresses, e.g. 1.1.1.1.	שרתי DNS חייבים להיות כתובות IP, לדוגמה 1.1.1.1.
+Do not disturb	נא לא להפריע
+Dock	מעגן
+Document	מסמך
+Documents	מסמכים
+Done	סיום
+Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	סיום! (מצב תצוגה מקדימה: הכוננים האמיתיים של המארח לא שונו. ב-Live FavorOS: {})
+Done.	סיום.
+Double click!	לחיצה כפולה!
+Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	לחץ פעמיים על קובץ .exe כדי להריץ אותו. משחקים ותוכניות נשמרים בכונן C:, כמו ב-Windows.
+Download and install	הורד והתקן
+Download error {}: {}	שגיאת הורדה {}: {}
+Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	הקובץ שהורד {} אינו תמונת SquashFS תקינה (פגום או תגובת HTML).
+Downloading FavorOS {}…	מוריד את FavorOS {}…
+Downloading the Flathub catalogue…	מוריד את קטלוג Flathub…
+Downloading {} components…	מוריד רכיבי {}…
+Downloads	הורדות
+Drag a window to a screen edge to fill half of it, to the top — to maximise.	גרור חלון לקצה המסך כדי למלא חצי ממנו, או לחלק העליון — כדי להגדיל למלוא המסך.
+Drive C:	כונן C:
+Drive C: needs at least 4 GB.	כונן C: דורש לפחות 4 ג״ב.
+drive C: {}	כונן C: {}
+Driver	מנהל התקן
+Drives	כוננים
+Drop here to bookmark	שחרר כאן כדי להוסיף לסימניות
+Drop on another app to make a folder	שחרר על יישום אחר כדי ליצור תיקייה
+dropbear exited with an error (code {}). Check /run/favor-ssh.log	dropbear יצא עם שגיאה (קוד {}). בדוק את /run/favor-ssh.log
+Dunes	דיונות
+Duplicate	שכפל
+Duration	משך
+DVD/ISO drive	כונן DVD/ISO
+e.g. Office	לדוגמה, משרד
+Each desktop keeps its own windows. Super+1…4 switches between them.	לכל שולחן עבודה יש חלונות משלו. Super+1…4 עובר ביניהם.
+Earlier this year	מוקדם יותר השנה
+Eco (30 fps)	חיסכון (30 פריימים לשנייה)
+Edit	עריכה
+Effects	אפקטים
+Emoji	אמוג׳י
+Empty	ריק
+empty command	פקודה ריקה
+Empty document	מסמך ריק
+Empty trash	רוקן אשפה
+Empty Trash	רוקן אשפה
+en {}	he {}
+Enable intermediate 125%, 150% and 175% scale steps	אפשר שלבי קנה מידה ביניים של 125%, 150% ו-175%
+Enabled	מופעל
+ENABLED (Linux kernel)	מופעל (ליבת Linux)
+End	סיים
+End process tree	סיים עץ תהליכים
+End task	סיים משימה
+End “%1” and all its child processes? Unsaved data will be lost.	לסיים את “%1” ואת כל תהליכי המשנה שלו? נתונים שלא נשמרו יאבדו.
+Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	מגדיל את המסך סביב המצביע · Super+Alt+8, תקריב עם Super+Alt+= ו-Super+Alt+−
+Enter a name for the rule.	הזן שם לכלל.
+Enter Password	הזן סיסמה
+Enter the network name (SSID)	הזן את שם הרשת (SSID)
+Enter the PIN or passkey for {}:	הזן את קוד ה-PIN או המפתח עבור {}:
+Enter this code on {}:	הזן קוד זה ב-{}:
+Enter your name.	הזן את שמך.
+EnvironmentFile {} not found	EnvironmentFile {} לא נמצא
+Erase disk	מחק כונן
+Error creating {}: {1}	שגיאה ביצירת {}: {1}
+Error downloading the OTA image.	שגיאה בהורדת תמונת ה-OTA.
+Error reading volumes: {0}	שגיאה בקריאת אמצעי האחסון: {0}
+Error reading {} for SHA-256: {1}	שגיאה בקריאת {} עבור SHA-256: {1}
+Error saving the key: {0}	שגיאה בשמירת המפתח: {0}
+Error saving the keys: {0}	שגיאה בשמירת המפתחות: {0}
+Error saving the pending image: {0}	שגיאה בשמירת התמונה הממתינה: {0}
+Error starting curl: {0}	שגיאה בהפעלת curl: {0}
+Error starting engine {}: {1}	שגיאה בהפעלת המנוע {}: {1}
+Error writing {}: {1}	שגיאה בכתיבת {}: {1}
+Ethernet	Ethernet
+Every disk holds a full copy; survives a failed disk	כל כונן מכיל עותק מלא; שורד כשל של כונן
+Existing file	קובץ קיים
+exit code {}	קוד יציאה {}
+Expected ',' or ']' at position {}	צפוי ',' או ']' במיקום {}
+Expected ',' or '}}' at position {}	צפוי ',' או '}}' במיקום {}
+Expected ':' after key \"{0}\"	צפוי ':' אחרי המפתח “{0}”
+Expected a JSON literal at position {}	צפוי ערך JSON במיקום {}
+Expected a JSON string at position {}	צפויה מחרוזת JSON במיקום {}
+Explore	גלה
+Extra Ctrl	Ctrl נוסף
+Extract here	חלץ לכאן
+Extracting…	מחלץ…
+Failed to run rfkill	הפעלת rfkill נכשלה
+Failed to start {0}: {1}	הפעלת {0} נכשלה: {1}
+Fast finger movements move the pointer further	תנועות אצבע מהירות מזיזות את המצביע רחוק יותר
+Faster than one disk and survives the failure of any one of them.	מהיר יותר מכונן אחד ושורד כשל של כל אחד מהם.
+favor-box as-user -- program [arguments]	favor-box as-user -- תוכנית [ארגומנטים]
+favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <package>	favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <חבילה>
+favor-box install <file.deb|.rpm|.pkg.tar.zst>	favor-box install <קובץ.deb|.rpm|.pkg.tar.zst>
+favor-box launch <box> <package>	favor-box launch <box> <חבילה>
+favor-box: unknown command \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>	favor-box: פקודה לא מוכרת “{0}”\n  list | create <box> | enter <box> | run <box> -- cmd | install <קובץ> | sync | rm <box>
+favor-svc — FavorOS service manager\n\n  favor-svc daemon\n  favor-svc <systemctl command> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]	favor-svc — מנהל השירותים של FavorOS\n\n  favor-svc daemon\n  favor-svc <פקודת systemctl> [שירות…]\n  service <שירות> start|stop|restart|status\n  journalctl -u <שירות> [-f] [-n N]
+Favorites	מועדפים
+FavorOS (mirror {})	FavorOS (מראה {})
+FavorOS apps ({}):	יישומי FavorOS ({}):
+FavorOS connects to these networks automatically. The last one you chose is preferred.	FavorOS מתחבר לרשתות אלו באופן אוטומטי. האחרונה שבחרת מקבלת עדיפות.
+FavorOS diagnostics:	אבחון FavorOS:
+FavorOS drives found:	כונני FavorOS שנמצאו:
+FavorOS installation	התקנת FavorOS
+FavorOS installation complete! Volume: {} ({}) • casefold={}	התקנת FavorOS הושלמה! אמצעי אחסון: {} ({}) • casefold={}
+FavorOS is built with Smithay and Slint (slint.dev).	FavorOS בנוי באמצעות Smithay ו-Slint (slint.dev).
+FavorOS is installed	FavorOS מותקן
+FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.	FavorOS פועל מכונן ה-USB: יישומים נשמרים בזיכרון וגדולים לא ייכנסו. התקן את FavorOS כדי להשתמש בחנות באופן מלא.
+FavorOS is up to date	FavorOS מעודכן
+FavorOS Media	מדיה של FavorOS
+FavorOS sysroot initialized:	sysroot של FavorOS אותחל:
+FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.	עדכון FavorOS {} ({:.1} מ״ב, {2}) מוכן להתקנה. הפעל מחדש את המחשב כדי להחיל אותו.
+FavorOS updates as a whole: the system image is replaced on restart, your files stay.	FavorOS מתעדכן כמקשה אחת: תמונת המערכת מוחלפת בהפעלה מחדש, והקבצים שלך נשמרים.
+FavorOS Windows Runner	מריץ Windows של FavorOS
+FavorOS {} is available	FavorOS {} זמין
+File	קובץ
+File already exists	הקובץ כבר קיים
+File operations	פעולות קובץ
+Files	קבצים
+Files found	קבצים שנמצאו
+Filesystem	מערכת קבצים
+Find	חפש
+Find in document	חפש במסמך
+Find in history…	חפש בהיסטוריה…
+Finding out where you are…	מאתר את מיקומך…
+Fingers for gestures	אצבעות למחוות
+Finishing the setup…	משלים את ההגדרה…
+Firewall	חומת אש
+Firewall turned off.	חומת האש כבויה.
+Flatpak is not installed in this system.	Flatpak אינו מותקן במערכת זו.
+Folder	תיקייה
+Folder not found	התיקייה לא נמצאה
+Folders	תיקיות
+Folders first	תיקיות תחילה
+Folds	קפלים
+Font	גופן
+Font size	גודל גופן
+For apps started after the change	עבור יישומים שיופעלו לאחר השינוי
+For example, Alex	לדוגמה, דניאל
+For example, Game server	לדוגמה, שרת משחקים
+For left-handed use, choose the right button	לשימוש ביד שמאל, בחר בלחצן הימני
+Forget	שכח
+Format	פורמט
+format as boot partition	אתחל כמחיצת אתחול
+format as drive C:	אתחל ככונן C:
+Formatting boot partition {0}	מאתחל את מחיצת האתחול {0}
+Formatting the UEFI system partition (FAT32) on {0}...	מאתחל את מחיצת מערכת ה-UEFI (FAT32) ב-{0}...
+Formatting {0} as ext4 (casefold for C:\\)...	מאתחל את {0} כ-ext4 (casefold עבור C:\\)...
+Four or more disks; fast and survives a failed disk	ארבעה כוננים או יותר; מהיר ושורד כשל של כונן
+fps	פריימים/שנ׳
+Fractional scaling	קנה מידה שברי
+Free	פנוי
+Free space	שטח פנוי
+Free space: {}	שטח פנוי: {}
+Frequency driver	מנהל התקן תדר
+From	מאת
+From the location of your network	לפי מיקום הרשת שלך
+from {}	מ-{}
+Frosted glass under the top bar, dock and menus	זכוכית חלבית מתחת לסרגל העליון, למעגן ולתפריטים
+Full charge capacity	קיבולת טעינה מלאה
+Fully charged	טעונה במלואה
+Games	משחקים
+Gateway	שער
+gateway	שער
+GB	ג״ב
+General	כללי
+Genie	ג׳יני
+GHz	ג״הרץ
+GitHub API rate limit reached. Try again in a few minutes.	מגבלת הבקשות של GitHub API הושגה. נסה שוב בעוד מספר דקות.
+GitHub API returned HTTP {0}. Check your internet connection.	GitHub API החזיר HTTP {0}. בדוק את חיבור האינטרנט שלך.
+GitHub API returned HTTP {0}. Repository: {1}	GitHub API החזיר HTTP {0}. מאגר: {1}
+GitHub connection error: {0}	שגיאת חיבור ל-GitHub: {0}
+Go to desktop 1…4	עבור לשולחן עבודה 1…4
+Good afternoon, {}	צהריים טובים, {}
+Good evening, {}	ערב טוב, {}
+Good morning and the date in the top-left corner	“בוקר טוב” והתאריך בפינה השמאלית העליונה
+Good morning, {}	בוקר טוב, {}
+Good night, {}	לילה טוב, {}
+GPU	GPU
+GPU clock	תדר GPU
+Graphics	גרפיקה
+Graphics and photo	גרפיקה וצילום
+Gray	אפור
+Green	ירוק
+Greeting	ברכה
+Group	קבוצה
+h	שע׳
+Handles	מזהי משאבים
+Hard disk ({0})	כונן קשיח ({0})
+Hardware address	כתובת חומרה
+HDD	HDD
+Headphones, mice, keyboards and other devices	אוזניות, עכברים, מקלדות והתקנים אחרים
+Healthy	תקין
+hidden (Linux root isolated)	מוסתר (שורש Linux מבודד)
+High	גבוה
+High contrast	ניגודיות גבוהה
+High performance and power usage	ביצועים גבוהים וצריכת חשמל מוגברת
+High priority	עדיפות גבוהה
+Hills	גבעות
+Hold a key here…	החזק מקש כאן…
+Home	בית
+Home network	רשת ביתית
+Horizon	אופק
+Hot corner, window switching and workspaces	פינה חמה, החלפת חלונות וסביבות עבודה
+Hot corners	פינות חמות
+How long to hold a key before it repeats	כמה זמן להחזיק מקש לפני שהוא מתחיל לחזור על עצמו
+Huge	ענק
+ICMP has no ports; leave the port empty.	ל-ICMP אין יציאות; השאר את שדה היציאה ריק.
+Icon size	גודל סמלים
+Icons grow under the pointer	סמלים גדלים מתחת למצביע
+Icons on the desktop	סמלים על שולחן העבודה
+If any disk fails, the data will be lost. Keep backups.	אם כונן כלשהו ייכשל, הנתונים יאבדו. שמור גיבויים.
+If something broke after the last update.	אם משהו השתבש לאחר העדכון האחרון.
+If the server asks for it	אם השרת מבקש זאת
+Ignore accidental touches while typing on the keyboard	התעלם מנגיעות מקריות בזמן הקלדה במקלדת
+Image	תמונה
+Image Viewer	מציג התמונות
+Images	תמונות
+Import a WireGuard or OpenVPN file, or enter PPTP server details.	ייבא קובץ WireGuard או OpenVPN, או הזן את פרטי שרת ה-PPTP.
+In use	בשימוש
+Include extension	כלול סיומת
+Incoming	נכנסים
+Incoming connections are closed by default. Change profiles and rules in the Firewall app.	חיבורים נכנסים חסומים כברירת מחדל. שנה פרופילים וכללים ביישום חומת האש.
+Incoming connections are closed; ping and discovery in the local network work.	חיבורים נכנסים חסומים; ping וגילוי ברשת המקומית פועלים.
+Incomplete expression	ביטוי לא שלם
+Incomplete SSH key format (expected: <type> <base64> [comment])	תבנית מפתח SSH חלקית (צפוי: <סוג> <base64> [הערה])
+Initialization error: {0}	שגיאת אתחול: {0}
+Initializing unified drive C:\\ (casefold, user {})...	מאתחל כונן C:\\ מאוחד (casefold, משתמש {})...
+Input	קלט
+Input device	התקן קלט
+Input level	עוצמת קלט
+Input sources	מקורות קלט
+Input volume	עוצמת קלט
+Install	התקן
+Install a program	התקן תוכנית
+Install now	התקן כעת
+Install on a single disk.	התקן על כונן יחיד.
+Installation failed	ההתקנה נכשלה
+Installation failed (code {0}).	ההתקנה נכשלה (קוד {0}).
+Installation failed.	ההתקנה נכשלה.
+installed	מותקן
+Installed	מותקן
+Installed version: {}	גרסה מותקנת: {}
+Installing FavorOS…	מתקין את FavorOS…
+Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	מתקין את מנהל האתחול UEFI (BOOTX64.EFI + ליבה) ב-{2} (מראה {}/{})...
+Installing…	מתקין…
+Interface language	שפת ממשק
+Interface language, clock and time zone	שפת ממשק, שעון ואזור זמן
+internal error	שגיאה פנימית
+Internet	אינטרנט
+Invalid \\uXXXX	\\uXXXX לא חוקי
+Invalid characters in name	תווים לא חוקיים בשם
+Invalid disk configuration.	תצורת כוננים לא חוקית.
+Invalid GitHub API response: {0}	תגובת GitHub API לא חוקית: {0}
+Invalid hex number \\u{0}	מספר הקסדצימלי לא חוקי \\u{0}
+Invalid JSON number	מספר JSON לא חוקי
+invalid package name	שם חבילה לא חוקי
+Invalid UTF-8 string in JSON	מחרוזת UTF-8 לא חוקית ב-JSON
+Invert selection	הפוך בחירה
+Invisible on the network: no ping replies, protection against scans and SYN floods.	בלתי נראה ברשת: ללא מענה ל-ping, הגנה מפני סריקות והצפות SYN.
+IP address: {}	כתובת IP: {}
+IPv4 address	כתובת IPv4
+IPv6 address	כתובת IPv6
+Items in Trash can be restored or permanently removed.	ניתן לשחזר פריטים באשפה או להסיר אותם לצמיתות.
+Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}	המשימה עבור {0}.service נכשלה: {1}\nראה: systemctl status {0} או journalctl -u {0}
+KB	ק״ב
+Keep	שמור
+Keep both	שמור את שניהם
+Keep partitions	שמור מחיצות
+Keep these display settings?	לשמור את הגדרות הצג האלה?
+Kernel	ליבה
+Keyboard	מקלדת
+Keyboard shortcuts	קיצורי מקשים
+Landscape	לרוחב
+Landscape (flipped)	לרוחב (הפוך)
+Language	שפה
+Large	גדול
+Large text	טקסט גדול
+Last week	שבוע שעבר
+Late frames	פריימים מאוחרים
+Later	מאוחר יותר
+Launch preparation error: {0}	שגיאה בהכנת ההפעלה: {0}
+Layout switching	החלפת פריסה
+Layouts and keyboard shortcuts	פריסות וקיצורי מקשים
+Leave the new password empty to remove it.	השאר את הסיסמה החדשה ריקה כדי להסיר אותה.
+Left	שמאל
+Left {}%	שמאל {}%
+License	רישיון
+Light	בהיר
+Light style	סגנון בהיר
+Light waves	גלי אור
+Limit the rate of new connections.	הגבל את קצב החיבורים החדשים.
+lines	שורות
+Lines: {}	שורות: {}
+Link	קישור
+Link speed	מהירות קישור
+Listening ports	יציאות מאזינות
+Live	חי
+Live microphone level	עוצמת מיקרופון בזמן אמת
+Live pictures	תמונות חיות
+Live wallpapers are drawn by the graphics card and do not load the processor.	טפטים חיים מצוירים על ידי כרטיס המסך ואינם מעמיסים על המעבד.
+Loading pictures…	טוען תמונות…
+Local disk	כונן מקומי
+Local disk (C:)	כונן מקומי (C:)
+Local network discovery	גילוי ברשת המקומית
+Location	מיקום
+Lock	נעל
+Lock screen	מסך נעילה
+Lock the screen	נעל את המסך
+Lock the screen after	נעל את המסך לאחר
+Log	יומן
+Log blocked packets	רשום מנות חסומות ביומן
+Log out	התנתק
+Logging of blocked packets is off (Overview → Protection).	רישום מנות חסומות כבוי (סקירה כללית → הגנה).
+Logical processors	מעבדים לוגיים
+Low	נמוך
+Low priority	עדיפות נמוכה
+m	דק׳
+Magnification	הגדלה
+Magnifier	זכוכית מגדלת
+Magnifier: zoom in	זכוכית מגדלת: הגדל תצוגה
+Magnifier: zoom out	זכוכית מגדלת: הקטן תצוגה
+Mail	דואר
+Make a copy	צור עותק
+Make default	הגדר כברירת מחדל
+Make FavorOS easier to see, hear and use	הפוך את FavorOS לקל יותר לצפייה, לשמיעה ולשימוש
+Make primary	הגדר כראשי
+Manual address	כתובת ידנית
+Manual partitioning	חלוקה ידנית למחיצות
+Maximise	הגדל
+Maximize window	הגדל חלון
+Maximum isolation: stealth mode and every blocked packet is logged.	בידוד מרבי: מצב הסתרה ורישום כל מנה חסומה ביומן.
+Maximum speed	מהירות מרבית
+MB	מ״ב
+Mbit/s	מס״ש
+mDNS, printers and file sharing in the home network.	mDNS, מדפסות ושיתוף קבצים ברשת הביתית.
+Media	מדיה
+Media Player	נגן מדיה
+Medium	בינוני
+Members	חברים
+Memory	זיכרון
+Memory clock	תדר זיכרון
+Memory composition	הרכב זיכרון
+Memory pressure	עומס זיכרון
+Menu key	מקש תפריט
+Message bus between programs	אפיק הודעות בין תוכניות
+MHz	מ״הרץ
+Middle click emulation	הדמיית לחיצה אמצעית
+Minimize animation	הנפשת מזעור
+Mirror	שיקוף
+Missing tag_name field in the GitHub Releases response	חסר שדה tag_name בתגובת GitHub Releases
+Mode	מצב
+Model	דגם
+Modified	שונה
+Modified:	שונה:
+More…	עוד…
+Mount	עגון
+Mounted at	מעוגן ב-
+Mouse	עכבר
+Mouse and touchpad	עכבר ומשטח מגע
+Move	העבר
+Move to Trash	העבר לאשפה
+Move to “%1”	העבר אל “%1”
+Move window to the next workspace	העבר חלון לסביבת העבודה הבאה
+Move window to the previous workspace	העבר חלון לסביבת העבודה הקודמת
+Moving…	מעביר…
+ms	מ״ש
+Multitasking	ריבוי משימות
+Music	מוזיקה
+Music and video	מוזיקה ווידאו
+Muted	מושתק
+My devices	ההתקנים שלי
+Name	שם
+Name + 001	שם + 001
+Name + 1	שם + 1
+Name + Date	שם + תאריך
+Name cannot be empty	השם אינו יכול להיות ריק
+Named Pipe creation error: {0}	שגיאה ביצירת Named Pipe: {0}
+Named Pipe read error: {0}	שגיאת קריאה מ-Named Pipe: {0}
+Named Pipe write error: {0}	שגיאת כתיבה ל-Named Pipe: {0}
+native binfmt_pe.ko in the kernel	binfmt_pe.ko מובנה בליבה
+Natural scrolling	גלילה טבעית
+Nearby devices	התקנים בקרבת מקום
+Needs {} disks	נדרשים {} כוננים
+Network	רשת
+Network connections	חיבורי רשת
+Network error while contacting GitHub: {0}	שגיאת רשת בעת פנייה ל-GitHub: {0}
+Network name	שם רשת
+Network printer	מדפסת רשת
+Network profile	פרופיל רשת
+Network settings applied.	הגדרות הרשת הוחלו.
+Never	לעולם לא
+new build	בנייה חדשה
+New devices appear here automatically.	התקנים חדשים מופיעים כאן אוטומטית.
+New document	מסמך חדש
+New document.txt	מסמך חדש.txt
+New folder	תיקייה חדשה
+New folder with selection	תיקייה חדשה מהבחירה
+New partition	מחיצה חדשה
+New password	סיסמה חדשה
+New rule	כלל חדש
+New tab	לשונית חדשה
+New VPN connection	חיבור VPN חדש
+New window	חלון חדש
+Newer	חדש יותר
+Next	הבא
+Next keyboard layout	פריסת מקלדת הבאה
+Next workspace	סביבת עבודה הבאה
+nftables is not available here; rules are saved and applied in FavorOS.	nftables אינו זמין כאן; הכללים נשמרים ומוחלים ב-FavorOS.
+Night light	תאורת לילה
+no	לא
+no (console / X11)	לא (מסוף / X11)
+No adapter	אין מתאם
+No app to open this file	אין יישום לפתיחת קובץ זה
+No applications available	אין יישומים זמינים
+No apps installed yet	עדיין לא הותקנו יישומים
+No apps yet	עדיין אין יישומים
+No Bluetooth adapter	אין מתאם Bluetooth
+No Bluetooth adapter found	לא נמצא מתאם Bluetooth
+no command	אין פקודה
+No connection to GitHub. Check Wi-Fi or Ethernet.	אין חיבור ל-GitHub. בדוק את ה-Wi-Fi או את ה-Ethernet.
+no container \"{0}\"	אין מכולה “{0}”
+no container \"{0}\": favor-box create {0}	אין מכולה “{0}”: favor-box create {0}
+No emoji found	לא נמצאו אמוג׳י
+no ExecStart=	אין ExecStart=
+No file chosen (.conf)	לא נבחר קובץ (.conf)
+No file chosen (.ovpn)	לא נבחר קובץ (.ovpn)
+No free space found.	לא נמצא שטח פנוי.
+No matches	אין התאמות
+No matching files found	לא נמצאו קבצים תואמים
+No microphone	אין מיקרופון
+No new printers found	לא נמצאו מדפסות חדשות
+No notifications	אין התראות
+No open windows	אין חלונות פתוחים
+No paired devices	אין התקנים מצומדים
+No partition selected for \"{}\".	לא נבחרה מחיצה עבור “{}”.
+no password	ללא סיסמה
+No pictures here	אין כאן תמונות
+No printers are set up yet.	טרם הוגדרו מדפסות.
+No printers yet	אין עדיין מדפסות
+No programs are listening for connections.	אף תוכנית אינה מאזינה לחיבורים.
+No response from the GitHub API.	אין תגובה מ-GitHub API.
+No RootFS image (*.sqsh) found in the GitHub release.	לא נמצאה תמונת RootFS (*.sqsh) בגרסת GitHub.
+No RT_GROUP_ICON icon group found in the file.	לא נמצאה קבוצת סמלים RT_GROUP_ICON בקובץ.
+No rules yet.	אין עדיין כללים.
+No sound output found.	לא נמצא התקן פלט שמע.
+No startup apps. Apps added to startup in their settings, and programs in the Windows Startup folder, appear here.	אין יישומי אתחול. יישומים שנוספו לאתחול בהגדרות שלהם ותוכניות בתיקיית האתחול של Windows יופיעו כאן.
+No suitable apps	אין יישומים מתאימים
+No VPN connections	אין חיבורי VPN
+No Wi-Fi adapter	אין מתאם Wi-Fi
+No Wi-Fi adapter found	לא נמצא מתאם Wi-Fi
+No Wi-Fi adapter found (/sys/class/net/*/wireless)	לא נמצא מתאם Wi-Fi (/sys/class/net/*/wireless)
+No windows on this desktop	אין חלונות בשולחן עבודה זה
+no {} image in the catalog	אין תמונת {} בקטלוג
+None	ללא
+none	ללא
+Normal	רגיל
+Not available	לא זמין
+Not chosen	לא נבחר
+Not connected	לא מחובר
+Not defined	לא מוגדר
+Not enough disk space.	אין מספיק שטח פנוי בכונן.
+Not found	לא נמצא
+not installed	לא מותקן
+not installed (expected in {})	לא מותקן (צפוי ב-{})
+not loaded (run: modprobe ntsync)	לא נטען (הרץ: modprobe ntsync)
+not loaded (using user-space fallback)	לא נטען (משתמש בחלופת מרחב המשתמש)
+Not measured	לא נמדד
+Not mounted	לא מעוגן
+not registered	לא רשום
+Not running	לא פועל
+not set	לא מוגדר
+Not synchronized	לא מסונכרן
+Note: \"{0}\" is run as \"{1}\".	הערה: “{0}” מופעל כ-“{1}”.
+Nothing	כלום
+Nothing found	לא נמצא דבר
+Nothing here yet	אין כאן כלום עדיין
+Nothing was blocked recently.	דבר לא נחסם לאחרונה.
+Notifications	התראות
+Notifications and calendar	התראות ולוח שנה
+NT Registry read error: {0}	שגיאת קריאה מרישום NT: {0}
+NT Registry write error: {0}	שגיאת כתיבה לרישום NT: {0}
+NumLock on at startup	NumLock מופעל בהפעלה
+NVMe drive ({0})	כונן NVMe ({0})
+occupies	תופס
+off	כבוי
+Off	כבוי
+Off: the pointer moves exactly with the mouse — better for games and precise work	כבוי: המצביע נע בדיוק עם העכבר — עדיף למשחקים ולעבודה מדויקת
+Office	משרד
+OK	אישור
+Older	ישן יותר
+on	פעיל
+On	פעיל
+On a schedule	לפי לוח זמנים
+On battery	על סוללה
+On-screen keyboard	מקלדת על המסך
+One disk	כונן אחד
+Only in the notification list	רק ברשימת ההתראות
+Only programs allowed by rules can connect out. For experts.	רק תוכניות המותרות בכללים יכולות להתחבר החוצה. למומחים.
+Only the current workspace	רק סביבת העבודה הנוכחית
+Only urgent notifications show banners; the rest wait in the list	רק התראות דחופות מציגות באנרים; השאר ממתינות ברשימה
+Open	פתח
+Open a PDF document to read it	פתח מסמך PDF כדי לקרוא אותו
+Open a video or music file to start playing	פתח קובץ וידאו או מוזיקה כדי להתחיל לנגן
+Open Desktop in Files	פתח את שולחן העבודה בקבצים
+Open document	פתח מסמך
+Open document…	פתח מסמך…
+Open file	פתח קובץ
+Open file location	פתח מיקום קובץ
+Open files	קבצים פתוחים
+Open file…	פתח קובץ…
+Open Firewall	פתח חומת אש
+Open in new tab	פתח בלשונית חדשה
+Open in new window	פתח בחלון חדש
+Open in Terminal	פתח במסוף
+Open in {}	פתח ב-{}
+Open media	פתח מדיה
+Open ports	יציאות פתוחות
+Open Settings	פתח הגדרות
+Open Terminal here	פתח מסוף כאן
+Open the App Store	פתח את חנות היישומים
+Open Trash	פתח אשפה
+Open with	פתח באמצעות
+Open With	פתח באמצעות
+Open with…	פתח באמצעות…
+Open · signal {}%	פתוחה · אות {}%
+OpenVPN configuration	תצורת OpenVPN
+OpenVPN file	קובץ OpenVPN
+Orange	כתום
+Orientation	כיוון
+Other application…	יישום אחר…
+Other computers can check that this one is online.	מחשבים אחרים יכולים לבדוק אם מחשב זה מקוון.
+Other partitions left unchanged: {0}	מחיצות אחרות נותרו ללא שינוי: {0}
+Others	אחרים
+Otherwise Alt+Tab shows windows from all workspaces	אחרת Alt+Tab מציג חלונות מכל סביבות העבודה
+Outgoing	יוצאים
+Output	פלט
+Output and input devices, volume and system sounds	התקני פלט וקלט, עוצמת שמע וצלילי מערכת
+Output device	התקן פלט
+Overall utilization	ניצול כולל
+Overview	סקירה כללית
+Overview and search	סקירה כללית וחיפוש
+Owner	בעלים
+Package not found in the repositories.	החבילה לא נמצאה במאגרים.
+Packets allowed	מנות שהותרו
+Packets blocked	מנות שנחסמו
+Pages	עמודים
+Pair	צמד
+Parent process	תהליך אב
+Particles	חלקיקים
+Partition {} ({}, {}): {}	מחיצה {} ({}, {}): {}
+Password	סיסמה
+Password changed.	הסיסמה שונתה.
+Password removed. Anyone can unlock this computer.	הסיסמה הוסרה. כל אחד יכול לבטל את נעילת המחשב.
+Paste	הדבק
+Paste a public SSH key (ssh-ed25519 or ssh-rsa)	הדבק מפתח SSH ציבורי (ssh-ed25519 או ssh-rsa)
+Path	נתיב
+Path copied	הנתיב הועתק
+Pattern	תבנית
+Paused	מושהה
+PDF document	מסמך PDF
+PDF documents	מסמכי PDF
+PDF Viewer	מציג PDF
+PE parse error: {0}	שגיאת פענוח PE: {0}
+per second	לשנייה
+Performance	ביצועים
+Permissions	הרשאות
+Petals	עלי כותרת
+Photos	תמונות
+Pictures	תמונות
+PID	PID
+PIN or passkey	קוד PIN או מפתח
+Pin to dock	הצמד למעגן
+Pinned and running apps. Click a running app to show or hide it.	יישומים מוצמדים ופועלים. לחץ על יישום פועל כדי להציג או להסתיר אותו.
+Platform	פלטפורמה
+Play a short chime on the active output	השמע צליל קצר בהתקן הפלט הפעיל
+Play sounds for notifications and system events	השמע צלילים עבור התראות ואירועי מערכת
+Plugged in	מחובר לחשמל
+Plugged in, not charging	מחובר לחשמל, לא בטעינה
+Pointer	מצביע
+Pointer acceleration	האצת מצביע
+Pointer size	גודל מצביע
+Pointer speed	מהירות מצביע
+Pointer speed, scrolling and touchpad gestures	מהירות מצביע, גלילה ומחוות משטח מגע
+Port 22. Sign in with the system password or a key.	יציאה 22. התחבר עם סיסמת המערכת או מפתח.
+Port 3389, for the Windows Remote Desktop client	יציאה 3389, עבור לקוח שולחן העבודה המרוחק של Windows
+Port 5900	יציאה 5900
+Port must be a number 1–65535, a range like 6000-6010 or a list.	היציאה חייבת להיות מספר 1–65535, טווח כמו 6000-6010 או רשימה.
+Port or range	יציאה או טווח
+Port {0} is reserved for the local RDP bridge — choose another port (for example, 5900).	יציאה {0} שמורה לגשר ה-RDP המקומי — בחר יציאה אחרת (לדוגמה, 5900).
+port {}	יציאה {}
+Portals for Flatpak apps	פורטלים עבור יישומי Flatpak
+Portrait	לאורך
+Portrait (flipped)	לאורך (הפוך)
+Position	מיקום
+Power	חשמל
+Power menu	תפריט כיבוי
+Power mode	מצב צריכת חשמל
+Power saver	חיסכון בחשמל
+Power saving	חיסכון בחשמל
+Preparing AUR package builds (base-devel, git, yay)…	מכין בניית חבילות AUR (base-devel, git, yay)…
+Preparing disk {0}...	מכין את כונן {0}...
+Preparing pacman keys…	מכין מפתחות pacman…
+Preparing the disks…	מכין את הכוננים…
+Preparing…	מכין…
+Presentation	מצגת
+Press Esc to cancel	לחץ על Esc לביטול
+Press keys…	הקש מקשים…
+Press left and right buttons together for a middle click	לחץ על הלחצנים השמאלי והימני יחד ללחיצה אמצעית
+Press modifier keys one at a time: Ctrl, then C instead of Ctrl+C	לחץ על מקשי שינוי בזה אחר זה: Ctrl ואז C במקום Ctrl+C
+Press Super to see all windows, switch desktops and search for apps.	לחץ על Super כדי לראות את כל החלונות, לעבור בין שולחנות עבודה ולחפש יישומים.
+Preview	תצוגה מקדימה
+Preview mode: disks will not be changed.	מצב תצוגה מקדימה: הכוננים לא ישתנו.
+Preview open windows when hovering a dock icon	הצג תצוגה מקדימה של חלונות פתוחים בעת ריחוף מעל סמל במעגן
+Previous workspace	סביבת עבודה קודמת
+Primary	ראשי
+Primary button	לחצן ראשי
+Primary display	צג ראשי
+Print	הדפס
+Print on both sides	הדפסה דו-צדדית
+Print test page	הדפס עמוד ניסיון
+Printer	מדפסת
+Printer address, e.g. 192.168.1.50	כתובת מדפסת, לדוגמה 192.168.1.50
+Printers	מדפסות
+Printers connected with USB and printers on your network that support IPP Everywhere or AirPrint are found automatically.	מדפסות המחוברות ב-USB ומדפסות ברשת התומכות ב-IPP Everywhere או AirPrint מזוהות אוטומטית.
+Printing…	מדפיס…
+Priority	עדיפות
+Prism	מנסרה
+Private memory	זיכרון פרטי
+Processes	תהליכים
+Processor	מעבד
+Profile: {}. Rules: {}.	פרופיל: {}. כללים: {}.
+Program	תוכנית
+program not found in the menu	התוכנית לא נמצאה בתפריט
+Programs	תוכניות
+Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it.	תוכניות במחשב זה הממתינות לחיבורי רשת. יציאה נגישה מבחוץ רק אם כלל מתיר זאת.
+Properties	מאפיינים
+protected	מוגן
+Protection	הגנה
+Protection is off	ההגנה כבויה
+Protection is on	ההגנה פעילה
+Protects this computer from unwanted network connections	מגן על מחשב זה מפני חיבורי רשת לא רצויים
+Proxy	פרוקסי
+Public network	רשת ציבורית
+PulseAudio compatibility	תאימות ל-PulseAudio
+Purple	סגול
+Push the pointer into a screen corner to run an action	דחוף את המצביע לפינת המסך כדי להפעיל פעולה
+Put your device into pairing mode to make it visible here.	העבר את ההתקן שלך למצב צימוד כדי שיופיע כאן.
+Quick Look	תצוגה מהירה
+Quick settings	הגדרות מהירות
+RAID 0 · speed	RAID 0 · מהירות
+RAID 1 · mirror	RAID 1 · שיקוף
+RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {0}).	RAID 10 דורש מספר זוגי של כוננים, לפחות 4 (4, 6, 8; נבחרו: {0}).
+RAID 10 · speed and safety	RAID 10 · מהירות ובטיחות
+RAID 5 needs at least 3 disks (selected: {0}).	RAID 5 דורש לפחות 3 כוננים (נבחרו: {0}).
+RAID 5 · balance	RAID 5 · איזון
+RAID array	מערך RAID
+Range	טווח
+RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	RDP הוגדר ביציאה {} (xrdp + גשר favor-comp יופעלו ב-FavorOS){1}
+RDP server (remote desktop)	שרת RDP (שולחן עבודה מרוחק)
+RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	שרת RDP (xrdp) פועל ביציאה {} (גשר favor-comp :{}){2}
+RDP server stopped{0}	שרת RDP הופסק{0}
+RDP settings (port {}) saved (starting it live on the host needs root){1}	הגדרות RDP (יציאה {}) נשמרו (הפעלה חיה במארח דורשת הרשאות root){1}
+Read	קריאה
+Read aloud	הקרא בקול
+reads up to {0}× faster	קריאה מהירה עד פי {0}×
+reads up to {}× faster	קריאה מהירה עד פי {}×
+Ready	מוכן
+Ready to install	מוכן להתקנה
+real write	כתיבה אמיתית
+Receive	קבל
+Received	התקבל
+Recent	אחרונים
+Recent documents	מסמכים אחרונים
+Recently blocked connections.	חיבורים שנחסמו לאחרונה.
+Recently played	נוגנו לאחרונה
+Recently used	בשימוש לאחרונה
+recommended	מומלץ
+Recommended applications	יישומים מומלצים
+Recovery	שחזור
+Red	אדום
+Redo	בצע שוב
+Redone	בוצע שוב
+Reduced performance and power usage	ביצועים מופחתים וצריכת חשמל נמוכה
+Refresh	רענן
+Refresh rate	קצב רענון
+Reject	דחה
+Release over the dock to pin, or on the desktop to add a shortcut	שחרר מעל המעגן כדי להצמיד, או על שולחן העבודה כדי להוסיף קיצור דרך
+Release {0} has no *.sqsh file for an OTA update.	לגרסה {0} אין קובץ *.sqsh לעדכון OTA.
+Remote access	גישה מרחוק
+Remote desktop (RDP)	שולחן עבודה מרוחק (RDP)
+Removable	נשלף
+Removable disk	כונן נשלף
+Remove	הסר
+Remove from folder	הסר מתיקייה
+Remove installed Linux applications?	להסיר יישומי Linux מותקנים?
+Remove the installation media and restart the computer.	הסר את אמצעי ההתקנה והפעל מחדש את המחשב.
+Removing…	מסיר…
+Rename	שנה שם
+Rename bookmark	שנה שם סימנייה
+Rename folder	שנה שם תיקייה
+Repeat	חזור
+Repeat delay	השהיית חזרה
+Repeat speed	מהירות חזרה
+Repeat the password	חזור על הסיסמה
+Replace	החלף
+Replace all	החלף הכול
+Replace text	החלף טקסט
+Replace with	החלף ב-
+Replaced: {}	הוחלפו: {}
+Require encryption (MPPE 128-bit)	דרוש הצפנה (MPPE 128-bit)
+Reset all	אפס הכול
+Resolution	רזולוציה
+Resolution, refresh rate, scale, orientation and brightness	רזולוציה, קצב רענון, קנה מידה, כיוון ובהירות
+Restart	הפעל מחדש
+Restart now	הפעל מחדש כעת
+Restart to finish the update	הפעל מחדש כדי להשלים את העדכון
+restarted too often (start-limit-hit)	הופעל מחדש לעיתים קרובות מדי (start-limit-hit)
+Restore	שחזר
+Restore or minimize window	שחזר או מזער חלון
+Results for “{}”	תוצאות עבור “{}”
+Return to the previous version	חזור לגרסה הקודמת
+Revert	בטל שינויים
+Review	סקירה
+RFB/DES password	סיסמת RFB/DES
+Right	ימין
+Right Alt	Alt ימני
+Right Ctrl	Ctrl ימני
+Right Win	Win ימני
+Right {}%	ימין {}%
+Roll back	חזור לאחור
+Rollback to the previous FavorOS version is scheduled. Restart the system to perform it.	חזרה לגרסה הקודמת של FavorOS מתוזמנת. הפעל מחדש את המערכת כדי לבצע אותה.
+Rules	כללים
+Rules applied.	הכללים הוחלו.
+Rules are active in the kernel. Profile: {}	הכללים פעילים בליבה. פרופיל: {}
+Rules are checked from top to bottom; anything not allowed is blocked.	הכללים נבדקים מלמעלה למטה; כל מה שלא מותר נחסם.
+Rules are saved but not active yet. Press Apply.	הכללים נשמרו אך עדיין אינם פעילים. לחץ על החל.
+Rules saved. They will be applied when FavorOS starts (no permission to change them now).	הכללים נשמרו. הם יוחלו בעת הפעלת FavorOS (אין הרשאה לשנותם כעת).
+Run	הפעל
+Run new task	הפעל משימה חדשה
+Run with FavorOS (Windows)	הפעל באמצעות FavorOS (Windows)
+Running	פועל
+s	שנ׳
+Safe to remove hardware	בטוח להסיר חומרה
+Safely eject	הוצא בבטחה
+Same as HTTP	זהה ל-HTTP
+Save	שמור
+Save as	שמור בשם
+Save as…	שמור בשם…
+Save name	שמור שם
+Saved	נשמר
+Saved networks	רשתות שמורות
+Scale	קנה מידה
+Scheduled rollback cancelled.	החזרה המתוזמנת לאחור בוטלה.
+Scientific	מדעי
+Screen	מסך
+Screen blank	כיבוי מסך
+Screen brightness	בהירות מסך
+Screen reader	קורא מסך
+Screen recording	הקלטת מסך
+Screen sharing (VNC)	שיתוף מסך (VNC)
+Screenshot	צילום מסך
+Screenshot of an area	צילום מסך של אזור
+Screenshot of the screen	צילום של כל המסך
+Scrollback history	היסטוריית גלילה
+Scrolling speed	מהירות גלילה
+Search	חיפוש
+Search again	חפש שוב
+Search by name or PID	חפש לפי שם או PID
+Search emoji	חפש אמוג׳י
+Search in current folder and subfolders…	חפש בתיקייה הנוכחית ובתיקיות משנה…
+Search languages	חפש שפות
+Search languages and layouts	חפש שפות ופריסות
+Search programs	חפש תוכניות
+Search settings	חפש בהגדרות
+Searching for nearby devices…	מחפש התקנים בקרבת מקום…
+Secondary click	לחיצה משנית
+Secure tunnels to your office or a private network: WireGuard, OpenVPN and PPTP.	מנהרות מאובטחות למשרד או לרשת פרטית: WireGuard, OpenVPN ו-PPTP.
+Secured · signal {}%	מאובטחת · אות {}%
+Seeing	ראייה
+Select a disk.	בחר כונן.
+Select a nearby device below to pair it.	בחר התקן סמוך למטה כדי לצמד אותו.
+Select all	בחר הכול
+Select at least 2 disks for RAID 0.	בחר לפחות 2 כוננים עבור RAID 0.
+Select at least 2 disks for RAID 1.	בחר לפחות 2 כוננים עבור RAID 1.
+Select folder	בחר תיקייה
+Select one disk.	בחר כונן אחד.
+Select or create a boot partition (EFI, 512 MB).	בחר או צור מחיצת אתחול (EFI, 512 מ״ב).
+Select or create a partition for drive C:.	בחר או צור מחיצה לכונן C:.
+Selected items will be permanently deleted and cannot be restored.	הפריטים שנבחרו יימחקו לצמיתות ולא ניתן יהיה לשחזר אותם.
+selected {}	נבחרו {}
+Selection	בחירה
+Send	שלח
+Sent	נשלח
+Sent to the printer	נשלח למדפסת
+Server	שרת
+Servers	שרתים
+Servers from your router or provider	שרתים מהנתב או מהספק שלך
+Services	שירותים
+session user not found, running as root	משתמש ההפעלה לא נמצא, פועל כ-root
+Set	הגדר
+set (SHA-256)	מוגדר (SHA-256)
+Set a password	הגדר סיסמה
+Set manually	הגדר ידנית
+Set the time zone automatically	הגדר אזור זמן אוטומטית
+Set time automatically	הגדר שעה אוטומטית
+Setting up account {} (password={}, auto-login={})...	מגדיר חשבון {} (סיסמה={}, כניסה אוטומטית={})...
+Settings	הגדרות
+Several desktops	מספר שולחנות עבודה
+SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.	אי-התאמה בסיכום ביקורת SHA-256! צפוי {}, התקבל {}. ההורדה נדחתה.
+SHA-256 verified ✓	SHA-256 אומת ✓
+Shared	משותף
+Shared GPU memory	זיכרון GPU משותף
+Show at start	הצג בהפעלה
+Show battery percentage	הצג אחוזי סוללה
+Show desktop	הצג שולחן עבודה
+Show details	הצג פרטים
+Show hidden files	הצג קבצים מוסתרים
+Show in Files	הצג בקבצים
+Show in Store	הצג בחנות
+Show pointer	הצג מצביע
+Show seconds	הצג שניות
+Show the date	הצג תאריך
+Show the top bar and dock on this screen	הצג את הסרגל העליון ואת המעגן במסך זה
+Show Trash on Desktop	הצג אשפה על שולחן העבודה
+Show window previews	הצג תצוגה מקדימה של חלונות
+Showing first 200 KB	מציג 200 ק״ב ראשונים
+Shown on the Log page.	מוצג בעמוד היומן.
+Shut down	כיבוי
+Sign in automatically	היכנס אוטומטית
+Sign-in and lock	כניסה ונעילה
+Signal	אות
+Silently drop unwanted packets instead of refusing them.	השמט בשקט מנות לא רצויות במקום לדחות אותן.
+Single click	לחיצה אחת
+Single disk	כונן יחיד
+Size	גודל
+Size, GB	גודל, ג״ב
+Skip	דלג
+Skip the lock screen when the computer starts	דלג על מסך הנעילה בעת הפעלת המחשב
+Sleep	שינה
+Slow motion of the live wallpaper on the desktop	תנועה איטית של הטפט החי על שולחן העבודה
+Small	קטן
+Smart	חכם
+Smooth (display rate)	חלק (קצב הצג)
+Smooth cursor animation	הנפשת סמן חלקה
+Smooth transitions in windows and menus	מעברים חלקים בחלונות ובתפריטים
+Snap to the left / right half	הצמד לחצי השמאלי / הימני
+Snap windows	הצמדת חלונות
+software fallback (FS without -O casefold)	חלופת תוכנה (מערכת קבצים ללא -O casefold)
+Some target names conflict with existing files.	חלק משמות היעד מתנגשים עם קבצים קיימים.
+Sort alphabetically	מיין לפי א-ב
+Sort by	מיין לפי
+Sound	צליל
+Sound test	בדיקת צליל
+Source	מקור
+Source address	כתובת מקור
+Source code	קוד מקור
+Source file	קובץ מקור
+Source must be any, an IP address or a network like 192.168.1.0/24.	המקור חייב להיות any, כתובת IP או רשת כמו 192.168.1.0/24.
+Speaks the focused window, notifications and menu items	מקריא את החלון הממוקד, התראות ופריטי תפריט
+Special characters	תווים מיוחדים
+Speech synthesis is not installed in this system image	סינתזת דיבור אינה מותקנת בתמונת מערכת זו
+Speed	מהירות
+Speed and mirror	מהירות ושיקוף
+Speed and protection	מהירות והגנה
+Spreadsheet	גיליון אלקטרוני
+SquashFS verified ✓	SquashFS אומת ✓
+SSD	SSD
+SSD drive ({0})	כונן SSD ({0})
+SSH (terminal)	SSH (מסוף)
+SSH configured on port {} (the dropbear daemon will start in FavorOS){1}	SSH הוגדר ביציאה {} (התהליך dropbear יופעל ב-FavorOS){1}
+SSH remote access	גישה מרחוק ב-SSH
+SSH server (Dropbear) running on port {}{1}	שרת SSH (Dropbear) פועל ביציאה {}{1}
+SSH server (remote terminal)	שרת SSH (מסוף מרוחק)
+SSH server stopped{0}	שרת SSH הופסק{0}
+SSH settings (port {}) saved (starting it live on the host needs root){1}	הגדרות SSH (יציאה {}) נשמרו (הפעלה חיה במארח דורשת הרשאות root){1}
+Standard performance and power usage	ביצועים וצריכת חשמל רגילים
+Start	התחל
+Start at	התחל מ-
+Start it: favor-svc daemon &	הפעל אותו: favor-svc daemon &
+start process did not finish in time	תהליך ההפעלה לא הסתיים בזמן
+start process exited: {}	תהליך ההפעלה יצא: {}
+Started	הופעל
+Started the separate “FavorOS Firewall” app	הופעל היישום הנפרד “חומת האש של FavorOS”
+Starting service {0}…	מפעיל שירות {0}…
+Startup apps	יישומי אתחול
+Startup impact	השפעה על האתחול
+State	מצב
+Status	מצב
+Stealth mode	מצב הסתרה
+Sticky keys	מקשים דביקים
+Stop recording	עצור הקלטה
+Stopped	הופסק
+Stored	שמור
+Strict	מחמיר
+Stronger text and borders in the shell and FavorOS apps	טקסט וגבולות בולטים יותר במעטפת וביישומי FavorOS
+Style	סגנון
+Suspended	מושהה
+Swap	החלפה
+Swap Alt and Win	החלף בין Alt ל-Win
+Swap file	קובץ החלפה
+Swipe up for overview and apps, left or right to switch workspaces	החלק למעלה לסקירה וליישומים, שמאלה או ימינה למעבר בין סביבות עבודה
+Switch keyboard layout	החלף פריסת מקלדת
+Switch layouts with	החלף פריסות באמצעות
+Switch window	החלף חלון
+Switch windows	החלף חלונות
+Switching between apps (Alt+Tab)	מעבר בין יישומים (Alt+Tab)
+Symbols	סמלים
+SYN flood protection	הגנה מפני הצפת SYN
+Synchronize	סנכרן
+Synchronize now	סנכרן כעת
+Synchronized	מסונכרן
+system	מערכת
+System default	ברירת מחדל של המערכת
+System details	פרטי מערכת
+System folder	תיקיית מערכת
+System library {0} is missing: add it to the C:\\Windows\\System32 base layer or a compat-db.toml rule	ספריית המערכת {0} חסרה: הוסף אותה לשכבת הבסיס C:\\Windows\\System32 או לכלל ב-compat-db.toml
+System processes	תהליכי מערכת
+System sounds	צלילי מערכת
+System sounds volume	עוצמת צלילי מערכת
+Tags	תגיות
+Tap to click	הקשה ללחיצה
+Tap with one finger to left-click, two fingers to right-click	הקש באצבע אחת ללחיצה שמאלית, בשתי אצבעות ללחיצה ימנית
+Task Manager	מנהל המשימות
+Task manager	מנהל המשימות
+TB	ט״ב
+Technology	טכנולוגיה
+Temperature	טמפרטורה
+Terminal	מסוף
+Test	בדיקה
+Test PE generated ({2}): {} ({} bytes)	PE בדיקה נוצר ({2}): {} ({} בתים)
+Text	טקסט
+Text 20 % larger	טקסט גדול ב-20%
+Text document	מסמך טקסט
+Text Editor	עורך הטקסט
+Text files	קובצי טקסט
+Text to add	טקסט להוספה
+The app exited with code {}.	היישום יצא עם קוד {}.
+The app needs the .NET / Wine Mono runtime in the FavorOS image	היישום דורש את סביבת הריצה .NET / Wine Mono בתמונת FavorOS
+The boot partition is too small (100 MB or more is needed).	מחיצת האתחול קטנה מדי (נדרשים 100 מ״ב או יותר).
+The boot partition needs 512 MB of free space.	מחיצת האתחול דורשת 512 מ״ב של שטח פנוי.
+The built-in Win32 engine was not found (expected in {}/bin/wine or in PATH).\nIn Stage 2 the engine (Wine + DXVK + VKD3D) will be packaged into the FavorOS image.	מנוע ה-Win32 המובנה לא נמצא (צפוי ב-{}/bin/wine או ב-PATH).\nבשלב 2 המנוע (Wine + DXVK + VKD3D) ייכלל בתמונת FavorOS.
+The catalogue is empty	הקטלוג ריק
+The Compose key types characters like «, », —, €, ©, é: press it, then two keys (for example Compose < < = «).	מקש ה-Compose מקליד תווים כמו «, », —, €, ©, é: לחץ עליו ואז על שני מקשים (לדוגמה Compose < < = «).
+The current password is wrong.	הסיסמה הנוכחית שגויה.
+the daemon exited right after starting	תהליך הרקע יצא מיד לאחר ההפעלה
+The disk uses the old MBR format. To install FavorOS, wipe the disk (a GPT table will be created).	הכונן משתמש בתבנית MBR הישנה. כדי להתקין את FavorOS, מחק את הכונן (תיווצר טבלת GPT).
+The disk will be wiped completely ({} partitions will be deleted)	הכונן יימחק לחלוטין ({} מחיצות יימחקו)
+The document has unsaved changes. Discard them?	למסמך יש שינויים שלא נשמרו. לבטל אותם?
+The downloaded file is not a valid SquashFS image.	הקובץ שהורד אינו תמונת SquashFS תקינה.
+The favor-fwcore app was not found (/usr/bin/favor-fwcore)	היישום favor-fwcore לא נמצא (/usr/bin/favor-fwcore)
+The FavorOS service manager is not responding ({}: {1}).	מנהל השירותים של FavorOS אינו מגיב ({}: {1}).
+The first layout is used by default. Switch between them with the shortcut below or from the top bar.	הפריסה הראשונה משמשת כברירת מחדל. החלף ביניהן באמצעות הקיצור למטה או מהסרגל העליון.
+The gateway must be in the same network as the address.	השער חייב להיות באותה רשת כמו הכתובת.
+The key must be on a single line	המפתח חייב להיות בשורה אחת
+The language changes immediately in the shell and the apps.	השפה משתנה מיד במעטפת וביישומים.
+The new partition \"{}\" did not appear in the system.	המחיצה החדשה “{}” לא הופיעה במערכת.
+The package conflicts with programs already installed.	החבילה מתנגשת עם תוכניות שכבר מותקנות.
+The password must be at least 4 characters long.	הסיסמה חייבת להיות באורך של 4 תווים לפחות.
+The password must have at least 4 characters.	הסיסמה חייבת להכיל לפחות 4 תווים.
+The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password.	הסיסמה מגינה על מסך הנעילה ועל כניסה מרחוק (SSH). השאר ריק כדי להיכנס ללא סיסמה.
+The password protects the lock screen, the console and remote sign-in (SSH).	הסיסמה מגינה על מסך הנעילה, על המסוף ועל כניסה מרחוק (SSH).
+The passwords do not match.	הסיסמאות אינן תואמות.
+The picture of this layout is not available.	תמונת פריסה זו אינה זמינה.
+The prepared update was cancelled and removed from disk.	העדכון שהוכן בוטל והוסר מהכונן.
+The previous settings return in {} s.	ההגדרות הקודמות יחזרו בעוד {} שנ׳.
+The previous version will start after restart	הגרסה הקודמת תופעל לאחר ההפעלה מחדש
+The printing service is not running in this system image.	שירות ההדפסה אינו פועל בתמונת מערכת זו.
+The quick brown fox jumps over the lazy dog	דג סקרן שט בים מאוכזב ולפתע מצא חברה
+The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	הכוננים שנבחרו שונים בגודלם ({} ו-{}): מערך ה-RAID מותאם לכונן הקטן ביותר ({}).
+The speed of RAID 0 and the reliability of RAID 1.	המהירות של RAID 0 והאמינות של RAID 1.
+The Start menu is empty ({}).	תפריט ההתחלה ריק ({}).
+The system keeps running	המערכת ממשיכה לפעול
+The tools for this VPN type are not installed in this system image.	הכלים לסוג VPN זה אינם מותקנים בתמונת מערכת זו.
+The VNC port must be in the range 1024..65535 (usually 5900).	יציאת ה-VNC חייבת להיות בטווח 1024..65535 (בדרך כלל 5900).
+The whole disk is erased and used for FavorOS.	הכונן כולו נמחק ומשמש עבור FavorOS.
+The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	הכונן כולו נמחק. יש לך מספר כוננים? בחר “מערך RAID” כדי לאחד אותם.
+The whole disk is used for FavorOS	הכונן כולו משמש עבור FavorOS
+The whole system updates at once and can roll back if something goes wrong.	המערכת כולה מתעדכנת בבת אחת ויכולה לחזור לאחור אם משהו משתבש.
+The {} container already exists	המכולה {} כבר קיימת
+The {} container is ready. Its programs will appear in the FavorOS menu.	המכולה {} מוכנה. התוכניות שלה יופיעו בתפריט FavorOS.
+Theme	ערכת נושא
+Theme, accent colour and wallpaper	ערכת נושא, צבע הדגשה וטפט
+There are unsaved changes.	ישנם שינויים שלא נשמרו.
+These are installed applications. Please remove them via the Store.	אלו יישומים מותקנים. יש להסיר אותם דרך החנות.
+They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	הם פועלים בהפעלת FavorOS (favor-comp). הפעל את FavorOS כרגיל ופתח עמוד זה שוב.
+This cannot be undone.	לא ניתן לבטל פעולה זו.
+This folder is empty	תיקייה זו ריקה
+This is how text looks with your settings.	כך נראה הטקסט עם ההגדרות שלך.
+This is the installation USB drive — you cannot install onto it.	זהו כונן ה-USB של ההתקנה — לא ניתן להתקין עליו.
+This item will be permanently deleted and cannot be restored.	פריט זה יימחק לצמיתות ולא ניתן יהיה לשחזר אותו.
+This month	החודש
+This name cannot be used	לא ניתן להשתמש בשם זה
+this package has no windowed program: start it from the Terminal	לחבילה זו אין תוכנית עם חלון: הפעל אותה מהמסוף
+This release only has an ISO image. For a seamless OTA update, attach favoros-rootfs.sqsh (script os-builder/publish-release.sh).	לגרסה זו יש רק תמונת ISO. לעדכון OTA חלק, צרף את favoros-rootfs.sqsh (סקריפט os-builder/publish-release.sh).
+This week	השבוע
+Thousands of Linux apps from Flathub: browsers, office, games, graphics.	אלפי יישומי Linux מ-Flathub: דפדפנים, משרד, משחקים וגרפיקה.
+Threads	תהליכונים
+Three or more disks; survives one failed disk	שלושה כוננים או יותר; שורד כשל של כונן אחד
+Throughput	תפוקה
+Tick two or more disks — they become one drive C:. Everything on them will be erased.	סמן שני כוננים או יותר — הם יהפכו לכונן C: אחד. כל מה שעליהם יימחק.
+Time	שעה
+Time left	זמן שנותר
+Time zone	אזור זמן
+to	עד
+Today	היום
+Too many attempts. Try again in {} s.	יותר מדי ניסיונות. נסה שוב בעוד {} שנ׳.
+Top bar	סרגל עליון
+Top left	שמאל למעלה
+Top right	ימין למעלה
+Touchpad	משטח מגע
+Touchpad gestures	מחוות משטח מגע
+Transfer rate	קצב העברה
+Trash	אשפה
+Trash is empty	האשפה ריקה
+Try again	נסה שוב
+Try FavorOS without installing	נסה את FavorOS ללא התקנה
+Try it	נסה זאת
+Try it: click or double-click here, scroll over it	נסה זאת: לחץ או לחץ פעמיים כאן, גלול מעליו
+Turn off only for servers without encryption.	כבה רק עבור שרתים ללא הצפנה.
+Turn off screen	כבה מסך
+Turn off to allow keys only	כבה כדי לאפשר מפתחות בלבד
+Turn on and off at set times	הפעל וכבה בשעות קבועות
+Turn the screen off after inactivity	כבה את המסך לאחר חוסר פעילות
+Two-finger click	לחיצה בשתי אצבעות
+Type	סוג
+Type the name of a program, a command or a Windows program (.exe).	הקלד שם של תוכנית, פקודה או תוכנית Windows (.exe).
+Type to search apps and files	הקלד כדי לחפש יישומים וקבצים
+Type with the mouse or a touch screen; also opens from the keyboard icon in the panel	הקלד עם העכבר או מסך מגע; נפתח גם מסמל המקלדת בלוח
+Type:	סוג:
+Typing	הקלדה
+Underline	קו תחתון
+Undo	בטל
+Undone	בוטל
+Unexpected character '{}' at position {}	תו לא צפוי '{}' במיקום {}
+Unexpected end of JSON	סוף לא צפוי של JSON
+Ungroup folder	פרק קבוצת תיקייה
+Universal access	גישה אוניברסלית
+Unknown date	תאריך לא ידוע
+unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	הפצה לא מוכרת “{0}” (זמין: ubuntu, debian, fedora, arch)
+Unknown program	תוכנית לא מוכרת
+unknown source	מקור לא מוכר
+unpacking failed	הפריסה נכשלה
+Unpin from dock	בטל הצמדה מהמעגן
+Unsupported SSH key type: {}	סוג מפתח SSH לא נתמך: {}
+Untagged	ללא תגיות
+Unterminated \\uXXXX escape	רצף בריחה \\uXXXX לא סגור
+Unterminated escape sequence	רצף בריחה לא סגור
+Unterminated JSON string	מחרוזת JSON לא סגורה
+Until full	עד לטעינה מלאה
+Untitled	ללא כותרת
+Up time	זמן פעולה
+Up to 4 layouts can be active at once.	עד 4 פריסות יכולות להיות פעילות בו-זמנית.
+up to {0}× faster	מהיר עד פי {0}×
+up to {}× faster	מהיר עד פי {}×
+Update	עדכן
+Update all	עדכן הכול
+Updates	עדכונים
+Updates work on the installed system	עדכונים פועלים במערכת המותקנת
+Updating the package list…	מעדכן את רשימת החבילות…
+Usage: service <service> start|stop|restart|reload|status | service --status-all	שימוש: service <שירות> start|stop|restart|reload|status | service --status-all
+USB and network printers, print queue	מדפסות USB ורשת, תור הדפסה
+USB drive ({0})	כונן USB ({0})
+Use a fixed IP address instead of getting one automatically (DHCP)	השתמש בכתובת IP קבועה במקום לקבל אחת אוטומטית (DHCP)
+Use a proxy server	השתמש בשרת פרוקסי
+use as boot partition (no formatting)	השתמש כמחיצת אתחול (ללא פרמוט)
+Use as default	השתמש כברירת מחדל
+Use groups	השתמש בקבוצות
+Useful for Mac keyboards	שימושי למקלדות Mac
+User	משתמש
+user \"{0}\" not found	משתמש “{0}” לא נמצא
+user \"{0}\" not found in /etc/passwd	משתמש “{0}” לא נמצא ב-/etc/passwd
+user \"{0}\" not found in container {1}	משתמש “{0}” לא נמצא במכולה {1}
+User name	שם משתמש
+Users	משתמשים
+Utilities	כלי עזר
+Utilization	ניצול
+Version	גרסה
+Version {}	גרסה {}
+Version, hardware and what FavorOS is built on	גרסה, חומרה והרכיבים שמהם בנוי FavorOS
+Video	וידאו
+Video memory	זיכרון וידאו
+Videos	סרטונים
+VirtIO virtual disk ({0})	כונן וירטואלי VirtIO ({0})
+Visibility	נראות
+visible	גלוי
+VNC server (RFB 3.8) active on port {} ({1}{2}){3}	שרת VNC (RFB 3.8) פעיל ביציאה {} ({1}{2}){3}
+VNC server (screen sharing)	שרת VNC (שיתוף מסך)
+VNC server disabled{0}	שרת VNC מושבת{0}
+Volume	עוצמת שמע
+VPN	VPN
+Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD	שגיאת אתחול Vulkan (DXVK/VKD3D): בדוק את מנהל התקן ה-GPU (/dev/dri) ואת ה-Vulkan ICD
+W	ואט
+Wallpaper	טפט
+Warmer colours in the evening are easier on the eyes and help you fall asleep	צבעים חמים יותר בערב נוחים יותר לעיניים ועוזרים להירדם
+Web browser	דפדפן אינטרנט
+Welcome to FavorOS	ברוכים הבאים ל-FavorOS
+Welcome, {}!	ברוך הבא, {}!
+What do you want to do?	מה ברצונך לעשות?
+Where to install	היכן להתקין
+Which app opens links, music, videos, photos and documents	איזה יישום פותח קישורים, מוזיקה, סרטונים, תמונות ומסמכים
+Wi-Fi	Wi-Fi
+Wi-Fi and VPN	Wi-Fi ו-VPN
+Wi-Fi connection	חיבור Wi-Fi
+Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right.	Wi-Fi, Bluetooth, צליל, בהירות והסגנון הכהה — בפינה הימנית העליונה.
+Will be deleted	יימחק
+Window	חלון
+Window to the left half	חלון לחצי השמאלי
+Window to the right half	חלון לחצי הימני
+Windows	Windows
+Windows and workspaces overview	סקירת חלונות וסביבות עבודה
+Windows programs	תוכניות Windows
+Windows: {}	חלונות: {}
+Wired	קווי
+Wired connection	חיבור קווי
+WireGuard configuration	תצורת WireGuard
+WireGuard file	קובץ WireGuard
+Working folder	תיקיית עבודה
+Working set	ערכת עבודה
+Workspace 1	סביבת עבודה 1
+Workspace 2	סביבת עבודה 2
+Workspace 3	סביבת עבודה 3
+Workspace 4	סביבת עבודה 4
+wpa_supplicant error: {}	שגיאת wpa_supplicant: {}
+Wrap	גלישת שורות
+Write	כתיבה
+Wrong password. Try again.	סיסמה שגויה. נסה שוב.
+Yellow	צהוב
+Yes	כן
+yes	כן
+Yesterday	אתמול
+You can change them in Settings → Keyboard.	ניתן לשנות אותם בהגדרות → מקלדת.
+You can find it in the app menu.	תוכל למצוא אותו בתפריט היישומים.
+Your account, password and sign-in	החשבון, הסיסמה והכניסה שלך
+Your computer is protected	המחשב שלך מוגן
+Your desktop	שולחן העבודה שלך
+Your name	שמך
+Zombie	זומבי
+{0} (Flathub, bwrap sandbox={1})	{0} (Flathub, ארגז חול bwrap={1})
+{0} B	{0} ב׳
+{0}: a built-in FavorOS service, always enabled.\n	{0}: שירות FavorOS מובנה, מופעל תמיד.\n
+{0}: a built-in FavorOS service, managed by the system.	{0}: שירות FavorOS מובנה, מנוהל על ידי המערכת.
+{0}: a built-in FavorOS service, started by the system.	{0}: שירות FavorOS מובנה, מופעל על ידי המערכת.
+{0}: this unit type is not supported in FavorOS, skipping.	{0}: סוג יחידה זה אינו נתמך ב-FavorOS, מדלג.
+{0}: unknown package type (need .deb, .rpm or .pkg.tar.zst)	{0}: סוג חבילה לא מוכר (נדרש .deb, .rpm או .pkg.tar.zst)
+{1} Details: {}	{1} פרטים: {}
+{1} error: {}	{1} שגיאה: {}
+{1} Release page: {}	{1} עמוד הגרסה: {}
+{1} {} failed: {2} {3}	{1} {} נכשל: {2} {3}
+{:.0} GB, {:.0} GB free	{:.0} ג״ב, {:.0} ג״ב פנויים
+{:.0} KB	{:.0} ק״ב
+{:.0} MB	{:.0} מ״ב
+{:.1} GB	{:.1} ג״ב
+{:.1} MB	{:.1} מ״ב
+{:.2} TB	{:.2} ט״ב
+{} exited: {1}	{} יצא: {1}
+{} free	{} פנוי
+{} h	{} שע׳
+{} h {} min	{} שע׳ {} דק׳
+{} in queue	{} בתור
+{} items	{} פריטים
+{} left	נותרו {}
+{} min	{} דק׳
+{} pages	{} עמודים
+{} remaining	נותרו {}
+{} until full	{} עד לטעינה מלאה
+{}% · charging	{}% · בטעינה
+{}: timed out	{}: פג הזמן הקצוב
+“%1” did not close. End it forcibly? Unsaved data will be lost.	“%1” לא נסגר. לסיים אותו בכוח? נתונים שלא נשמרו יאבדו.
+“{}” is installed	“{}” מותקן
+↑↓ choose · Enter paste · Esc close	↑↓ לבחירה · Enter להדבקה · Esc לסגירה
+↗ Link	↗ קישור
+Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.	תוכניות שנסגרו נפתחות שוב מהר יותר, אך הזיכרון שבשימוש אינו פוחת. כשהאפשרות כבויה, המטמון מתנקה כמה שניות לאחר סגירת תוכנית.
+Keep file cache in memory	שמירת מטמון קבצים בזיכרון
+Cannot set the clock	לא ניתן לכוון את השעון
+dark from	כהה משעה
+FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses.	FavorOS היא תוכנה חופשית תחת רישיון GNU GPL גרסה 3 ומעלה. הרישיונות של כל רכיביה נמצאים ב־/usr/share/licenses.
+Licences	רישיונות
+Light by day, dark after sunset	בהיר ביום, כהה לאחר השקיעה
+light from	בהיר משעה
+No connection to the time servers	אין חיבור לשרתי הזמן
+Off: the date and time are set below	כבוי: התאריך והשעה נקבעים למטה
+Synchronized at	סונכרן בשעה
+This date does not exist	תאריך זה אינו קיים
+Waiting for the network	ממתין לרשת

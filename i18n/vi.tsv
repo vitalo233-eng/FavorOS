@@ -1,0 +1,1587 @@
+# English source	translation
+       Restart the computer: favor-init will apply it atomically with a .prev backup.	       Khởi động lại máy tính: favor-init sẽ áp dụng nguyên tử kèm bản sao lưu .prev.
+  [OK] Case-insensitive NT Registry: {0}	  [OK] NT Registry không phân biệt hoa thường: {0}
+  [OK] FavorOS {1} update prepared ({}).	  [OK] Đã chuẩn bị bản cập nhật FavorOS {1} ({}).
+  [{}] Drive C:\\         : {} (casefold={})	  [{}] Ổ đĩa C:\\          : {} (casefold={})
+  [{}] Flatpak store     : {}	  [{}] Kho Flatpak       : {}
+  [{}] Kernel /dev/ntsync: {}	  [{}] Nhân /dev/ntsync  : {}
+  [{}] KVM virtualization: {}	  [{}] Ảo hóa KVM        : {}
+  [{}] Module /dev/favor_nt: {}	  [{}] Mô-đun /dev/favor_nt: {}
+  [{}] Module binfmt_pe  : {}	  [{}] Mô-đun binfmt_pe  : {}
+  [{}] Wayland session   : {}	  [{}] Phiên Wayland     : {}
+  [{}] Win32 engine      : {}	  [{}] Công cụ Win32     : {}
+  Architecture   : {}	  Kiến trúc      : {}
+  Command        : {}	  Lệnh           : {}
+  Current version: {0}	  Phiên bản hiện tại: {0}
+  Database rules : {}	  Quy tắc cơ sở dữ liệu: {}
+  Downloading    : {0}	  Đang tải xuống : {0}
+  Drive C:\\   : {}	  Ổ đĩa C:\\   : {}
+  Drive Z:\\   : {}	  Ổ đĩa Z:\\   : {}
+  Environment    :	  Môi trường     :
+  Graphics       : {}	  Đồ họa         : {}
+  Hint           : run `favor update --apply` or open \"Settings -> OS Update\".	  Gợi ý          : chạy `favor update --apply` hoặc mở “Cài đặt -> Cập nhật hệ điều hành”.
+  Icon saved: {} ({} bytes)	  Đã lưu biểu tượng: {} ({} byte)
+  Icons in .rsrc : {}	  Biểu tượng trong .rsrc: {}
+  Imports ({})    : {}	  Hàm nhập ({})   : {}
+  Installer      : {}	  Trình cài đặt  : {}
+  Latest release : {0} ({1})	  Bản phát hành mới nhất: {0} ({1})
+  Linux path     : {}	  Đường dẫn Linux: {}
+  Manifest DPI   : {}	  Manifest DPI   : {}
+  Manifest UAC   : {}	  Manifest UAC   : {}
+  OS root     : {}	  Thư mục gốc OS: {}
+  OTA image      : not attached (expected favoros-rootfs.sqsh in the release).	  Ảnh OTA        : chưa đính kèm (cần favoros-rootfs.sqsh trong bản phát hành).
+  OTA image      : {0}	  Ảnh OTA        : {0}
+  Page           : https://github.com/{0}/releases	  Trang          : https://github.com/{0}/releases
+  Repository     : https://github.com/{0}	  Kho lưu trữ    : https://github.com/{0}
+  Runtimes       : {}	  Môi trường chạy: {}
+  Sections ({})   : {}	  Phân đoạn ({})  : {}
+  Shader cache: {}	  Bộ nhớ đệm shader: {}
+  Status         : FavorOS {0} is up to date.	  Trạng thái     : FavorOS {0} đã là phiên bản mới nhất.
+  Status         : the repository has no published releases yet.	  Trạng thái     : kho lưu trữ chưa có bản phát hành nào được công bố.
+  Status         : update available {0} -> {1}!	  Trạng thái     : có bản cập nhật {0} -> {1}!
+  Subsystem      : {}	  Hệ thống con   : {}
+  Target type    : {}	  Loại mục tiêu  : {}
+  Type           : {}	  Loại           : {}
+  Wayland driver : {}	  Trình điều khiển Wayland: {}
+  Win32 engine   : {}	  Công cụ Win32  : {}
+  Windows path   : {}	  Đường dẫn Windows: {}
+  Windows version: {}	  Phiên bản Windows: {}
+ • firewall: {0}	 • tường lửa: {0}
+ • port {}/TCP opened in the firewall	 • đã mở cổng {}/TCP trong tường lửa
+ • RDP firewall rule disabled	 • đã tắt quy tắc tường lửa RDP
+ • SSH firewall rule disabled	 • đã tắt quy tắc tường lửa SSH
+ • VNC firewall rule disabled	 • đã tắt quy tắc tường lửa VNC
+% Utilization	% sử dụng
+(built-in FavorOS service)	(dịch vụ tích hợp của FavorOS)
+(outside C:\\)	(ngoài C:\\)
++ Copy	+ Sao chép
++ Drive C:	+ Ổ đĩa C:
++ EFI	+ EFI
+, view only	, chỉ xem
+.deb package (Debian / Ubuntu)	Gói .deb (Debian / Ubuntu)
+.rpm package (Fedora / Red Hat)	Gói .rpm (Fedora / Red Hat)
+/s	/s
+1 hour	1 giờ
+1 min	1 phút
+10 min	10 phút
+15 min	15 phút
+2 hours	2 giờ
+2 min	2 phút
+20 min	20 phút
+24-hour clock	Đồng hồ 24 giờ
+3 and 4	3 và 4
+30 days	30 ngày
+30 min	30 phút
+45 min	45 phút
+5 min	5 phút
+60 seconds	60 giây
+7 days	7 ngày
+<not installed>	<chưa cài đặt>
+=== PE analysis: {} ===	=== Phân tích PE: {} ===
+[Preview] Checking {} selected disks and clearing old metadata...	[Xem trước] Đang kiểm tra {} ổ đĩa đã chọn và xóa siêu dữ liệu cũ...
+[Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Xem trước] Đang triển khai FavorOS 0.5 và hồ sơ C:\\Users\\{} (mật khẩu: {}, tự động đăng nhập: {})
+[Preview] mdadm {}	[Xem trước] mdadm {}
+[Preview] Mirroring the UEFI bootloader to {} ESP partition(s)...	[Xem trước] Đang nhân bản bộ nạp khởi động UEFI sang {} phân vùng ESP...
+[Preview] mkfs.ext4 -L FavorOS_C -O casefold {}	[Xem trước] mkfs.ext4 -L FavorOS_C -O casefold {}
+[Preview] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}	[Xem trước] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}
+\n=== FavorOS auto profile (no manual setup) ===	\n=== Hồ sơ tự động FavorOS (không cần thiết lập thủ công) ===
+\nPress Enter to close the window…	\nNhấn Enter để đóng cửa sổ…
+A fast system that runs Windows and Linux programs side by side. A short tour — one minute.	Hệ điều hành nhanh chạy song song chương trình Windows và Linux. Giới thiệu ngắn — một phút.
+A program is still running in this terminal. Closing will terminate it.	Một chương trình vẫn đang chạy trong Terminal này. Đóng cửa sổ sẽ kết thúc nó.
+About	Giới thiệu
+About you	Thông tin của bạn
+Above normal	Trên bình thường
+Accent colour	Màu nhấn
+Access to display, keyboard and mouse	Quyền truy cập màn hình, bàn phím và chuột
+Accessibility	Trợ năng
+active	đang hoạt động
+active (kernel NT Registry + Named Pipes)	đang hoạt động (NT Registry trong nhân + Named Pipes)
+Active time	Thời gian hoạt động
+active via binfmt_misc	đang hoạt động qua binfmt_misc
+Adapter	Bộ điều hợp
+Add	Thêm
+Add a layout	Thêm bố cục
+Add a printer	Thêm máy in
+Add by address	Thêm theo địa chỉ
+Add layout…	Thêm bố cục…
+Add printer	Thêm máy in
+Add printer…	Thêm máy in…
+Add rule	Thêm quy tắc
+Add text	Thêm văn bản
+Add to desktop	Thêm vào màn hình nền
+Add to favorites	Thêm vào mục yêu thích
+Add VPN	Thêm VPN
+Added to the menu: {}	Đã thêm vào menu: {}
+Address	Địa chỉ
+Address of this computer: {}	Địa chỉ của máy tính này: {}
+administrator	quản trị viên
+Administrator	Quản trị viên
+After name	Sau tên
+Airplane mode	Chế độ máy bay
+Alert sounds	Âm thanh cảnh báo
+Algorithm	Thuật toán
+Align to grid	Căn theo lưới
+All	Tất cả
+all	tất cả
+All apps	Tất cả ứng dụng
+All apps are up to date	Tất cả ứng dụng đều đã cập nhật
+All data on the selected disks or partitions marked for erasing will be lost.	Mọi dữ liệu trên các ổ đĩa hoặc phân vùng đã chọn để xóa sẽ bị mất.
+All incoming connections are allowed.	Mọi kết nối đến đều được cho phép.
+All incoming connections are allowed. Turn protection on to block them.	Mọi kết nối đến đều được cho phép. Bật bảo vệ để chặn chúng.
+Allow	Cho phép
+Allow password sign-in	Cho phép đăng nhập bằng mật khẩu
+Allowed	Đã cho phép
+Always	Luôn luôn
+An item with this name already exists	Đã có mục mang tên này
+Animate wallpaper	Hình nền chuyển động
+Animation frame rate	Tốc độ khung hình hiệu ứng
+Animations	Hiệu ứng động
+Answer ping	Phản hồi ping
+any or 192.168.1.0/24	any hoặc 192.168.1.0/24
+Any time	Mọi thời điểm
+App notifications	Thông báo ứng dụng
+App Store	Cửa hàng ứng dụng
+Appearance	Giao diện
+Applications	Ứng dụng
+Apply	Áp dụng
+Apply to all	Áp dụng cho tất cả
+Applying…	Đang áp dụng…
+Apps	Ứng dụng
+Apps appear here after they send their first notification.	Ứng dụng sẽ xuất hiện tại đây sau khi gửi thông báo đầu tiên.
+Apps from Flathub run in a sandbox and are updated separately from FavorOS.	Ứng dụng từ Flathub chạy trong hộp cát và được cập nhật riêng với FavorOS.
+Arch Linux package	Gói Arch Linux
+Archive	Tệp lưu trữ
+Archives	Tệp lưu trữ
+Array type	Loại mảng
+Assembling array {} ({}) on {}...	Đang lắp ráp mảng {} ({}) trên {}...
+Audio	Âm thanh
+Audio and video server	Máy chủ âm thanh và video
+Audio device manager	Trình quản lý thiết bị âm thanh
+Aurora	Cực quang
+Auto	Tự động
+Auto-hide	Tự động ẩn
+Automatic DNS	DNS tự động
+Automatic firewall sync is off	Tự động đồng bộ tường lửa đang tắt
+Automatic suspend (on battery)	Tự động ngủ (khi dùng pin)
+Automatic suspend (plugged in)	Tự động ngủ (khi cắm nguồn)
+Available	Khả dụng
+available (/dev/dri)	khả dụng (/dev/dri)
+available (/dev/kvm)	khả dụng (/dev/kvm)
+Available networks	Mạng khả dụng
+Average frame time	Thời gian khung hình trung bình
+B	B
+Back	Quay lại
+Background opacity	Độ mờ nền
+Background processes	Tiến trình nền
+Backup of the previous version (favor-rootfs.sqsh.prev) not found.	Không tìm thấy bản sao lưu của phiên bản trước (favor-rootfs.sqsh.prev).
+Balance	Cân bằng
+Balanced	Cân bằng
+Banners on screen	Biểu ngữ trên màn hình
+Banners, «Do not disturb» and notifications from apps	Biểu ngữ, «Không làm phiền» và thông báo từ ứng dụng
+Base name	Tên gốc
+Base speed	Tốc độ cơ bản
+Basic	Cơ bản
+Batch rename	Đổi tên hàng loạt
+Batch rename…	Đổi tên hàng loạt…
+Battery	Pin
+Battery health	Tình trạng pin
+Battery, power mode and automatic suspend	Pin, chế độ nguồn và tự động ngủ
+Beam	Thanh dọc
+Before name	Trước tên
+Below normal	Dưới bình thường
+Bitrate	Tốc độ bit
+Black and white	Đen trắng
+Blinking cursor	Con trỏ nhấp nháy
+Block	Chặn
+Block outgoing by default	Mặc định chặn kết nối đi
+Bloom	Nở hoa
+Blue	Xanh lam
+Bluetooth	Bluetooth
+Bluetooth pairing	Ghép nối Bluetooth
+Blur behind panels	Làm mờ phía sau thanh
+Boot (EFI)	Khởi động (EFI)
+Bottom	Dưới cùng
+Bottom left	Góc dưới bên trái
+Bottom right	Góc dưới bên phải
+Bottom-right corner	Góc dưới bên phải
+Brightness	Độ sáng
+Brightness is controlled by the monitor.	Độ sáng được điều chỉnh trên màn hình.
+Buffers	Bộ đệm
+By date	Theo ngày
+By tags	Theo thẻ
+By type	Theo loại
+Bypass for	Bỏ qua cho
+cache	bộ nhớ đệm
+Cached	Đã lưu đệm
+Calculating…	Đang tính toán…
+Calculator	Máy tính
+Cancel	Hủy
+Cancel jobs	Hủy tác vụ in
+Cancel the update	Hủy bản cập nhật
+Cannot add the printer	Không thể thêm máy in
+Cannot divide by zero	Không thể chia cho 0
+Cannot end a system process or the FavorOS shell itself.	Không thể kết thúc tiến trình hệ thống hoặc chính giao diện FavorOS.
+Cannot open the picture	Không thể mở ảnh
+Cannot play this file	Không thể phát tệp này
+cannot reach images.linuxcontainers.org: check your internet connection	không thể kết nối tới images.linuxcontainers.org: hãy kiểm tra kết nối internet
+Cannot start the player	Không thể khởi chạy trình phát
+Capacity	Dung lượng
+Caps Lock key	Phím Caps Lock
+Case sensitive	Phân biệt chữ hoa/thường
+Center	Giữa
+Change password	Đổi mật khẩu
+Change picture	Đổi ảnh đại diện
+Change wallpaper	Đổi hình nền
+Change…	Thay đổi…
+Characters: {}	Ký tự: {}
+Charge	Mức pin
+Charge cycles	Chu kỳ sạc
+Charging	Đang sạc
+Check for updates	Kiểm tra cập nhật
+Check now	Kiểm tra ngay
+Check that the printer is switched on, or enter its address below.	Đảm bảo máy in đã bật hoặc nhập địa chỉ của máy in bên dưới.
+Check the address: it should look like 192.168.1.50/24.	Kiểm tra lại địa chỉ: định dạng đúng ví dụ như 192.168.1.50/24.
+Check the clock against internet time servers	Đối chiếu đồng hồ với máy chủ thời gian trên internet
+Checking for updates…	Đang kiểm tra cập nhật…
+Checking…	Đang kiểm tra…
+Choose a balance between performance and battery life	Chọn mức cân bằng giữa hiệu năng và thời lượng pin
+Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	Chọn phân vùng cho ổ đĩa C: và phân vùng khởi động (EFI). Có thể dùng dung lượng trống để tạo mới.
+Choose a picture for the lock screen and the sign-in screen	Chọn ảnh cho màn hình khóa và màn hình đăng nhập
+Choose the language of the system. You can change it later in Settings.	Chọn ngôn ngữ cho hệ thống. Bạn có thể thay đổi sau trong Cài đặt.
+Choose…	Chọn…
+City, country or UTC offset	Thành phố, quốc gia hoặc múi giờ UTC
+Clear	Xóa
+Clear all	Xóa tất cả
+Clearing old RAID metadata and preparing disks...	Đang xóa siêu dữ liệu RAID cũ và chuẩn bị ổ đĩa...
+Click a display to configure its settings.	Nhấp vào một màn hình để tùy chỉnh cài đặt.
+Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	Nhấp vào phím tắt rồi nhấn tổ hợp mới. Nhấn Esc để hủy, Backspace để tắt phím tắt.
+Click the clock at the top of the screen.	Nhấp vào đồng hồ ở phía trên màn hình.
+Click to insert · Esc close	Nhấp để chèn · Esc đóng
+Click to sign in	Nhấp để đăng nhập
+Click to unlock	Nhấp để mở khóa
+Clipboard	Bảng nhớ tạm
+Clipboard and emoji	Bảng nhớ tạm và biểu tượng cảm xúc
+Clipboard history	Lịch sử bảng nhớ tạm
+Close	Đóng
+Close all windows	Đóng tất cả cửa sổ
+Close tab	Đóng thẻ
+Close terminal?	Đóng Terminal?
+Close the window	Đóng cửa sổ
+Close window	Đóng cửa sổ
+Colour	Màu
+Colour warmth	Độ ấm màu
+Combines the disks into one fast drive C:.	Gộp các ổ đĩa thành một ổ đĩa C: tốc độ cao.
+Command line	Dòng lệnh
+Compatibility for X11 programs	Tương thích cho chương trình X11
+Completed	Hoàn tất
+Compose key	Phím Compose
+Compositor and desktop shell	Trình tổng hợp và giao diện màn hình nền
+Compositor frames	Khung hình trình tổng hợp
+Compress	Nén
+Compressed memory (zram)	Bộ nhớ nén (zram)
+Compressing…	Đang nén…
+Compression ratio	Tỷ lệ nén
+Computer name	Tên máy tính
+Confirm	Xác nhận
+Confirm that this code matches the one shown on {}:	Xác nhận mã này khớp với mã hiển thị trên {}:
+Connect	Kết nối
+Connect a printer with USB or add one from your network.	Kết nối máy in qua USB hoặc thêm máy in trong mạng của bạn.
+Connect to this computer over the network	Kết nối tới máy tính này qua mạng
+Connected	Đã kết nối
+Connected to Wi-Fi “{0}”	Đã kết nối với Wi-Fi “{0}”
+Connected to Wi-Fi “{0}” ({1}: {2})	Đã kết nối với Wi-Fi “{0}” ({1}: {2})
+Connected with USB	Đã kết nối qua USB
+Connected · battery {}%	Đã kết nối · pin {}%
+Connected · {}	Đã kết nối · {}
+Connecting…	Đang kết nối…
+Container {0} removed	Đã xóa container {0}
+Content moves in the direction of your fingers	Nội dung di chuyển theo hướng ngón tay của bạn
+Contents	Nội dung
+Control centre	Trung tâm điều khiển
+Controlled via ACPI platform profile	Điều khiển qua cấu hình nền tảng ACPI
+Controlled via CPU energy performance preference (EPP)	Điều khiển qua tùy chọn hiệu năng năng lượng CPU (EPP)
+Controlled via power-profiles-daemon	Điều khiển qua power-profiles-daemon
+Copies	Số bản sao
+Copy	Sao chép
+Copy path	Sao chép đường dẫn
+Copy text or a picture — it will show up here so you can paste it again later.	Sao chép văn bản hoặc ảnh — chúng sẽ hiện ở đây để bạn dán lại sau.
+Copying the FavorOS system image (SquashFS) to the target volume...	Đang sao chép ảnh hệ thống FavorOS (SquashFS) sang ổ đĩa đích...
+Copying the system image…	Đang sao chép ảnh hệ thống…
+Copying the system…	Đang sao chép hệ thống…
+Copying…	Đang sao chép…
+Cores	Nhân
+Corrupted base64 data in the SSH key	Dữ liệu base64 trong khóa SSH bị hỏng
+Could not apply the rules: {}	Không thể áp dụng quy tắc: {}
+Could not authenticate to “{0}” (check the Wi-Fi password)	Không thể xác thực với “{0}” (hãy kiểm tra mật khẩu Wi-Fi)
+Could not check for updates	Không thể kiểm tra cập nhật
+Could not connect to api.github.com. Check your internet access.	Không thể kết nối tới api.github.com. Hãy kiểm tra truy cập internet.
+Could not create folder {}: {1}	Không thể tạo thư mục {}: {1}
+Could not create {}: {1}	Không thể tạo {}: {1}
+could not download the components: check your internet connection	không thể tải xuống các thành phần: hãy kiểm tra kết nối internet
+Could not download the files. Check your internet connection and try again.	Không thể tải xuống các tệp. Hãy kiểm tra kết nối internet rồi thử lại.
+Could not download the Flathub catalogue. Check the internet connection.	Không thể tải danh mục Flathub. Hãy kiểm tra kết nối internet.
+Could not end PID {1}: {}	Không thể kết thúc PID {1}: {}
+Could not initialize C:\\: {0}	Không thể khởi tạo C:\\: {0}
+Could not install “{}”	Không thể cài đặt “{}”
+Could not open {} for SHA-256: {1}	Không thể mở {} để kiểm tra SHA-256: {1}
+Could not parse number '{0}'	Không thể phân tích số '{0}'
+Could not prepare the update file: {0}	Không thể chuẩn bị tệp cập nhật: {0}
+Could not save the password: {}	Không thể lưu mật khẩu: {}
+Could not save {}: {1}	Không thể lưu {}: {1}
+could not set up yay	không thể thiết lập yay
+Could not start curl to check GitHub Releases: {0}	Không thể khởi chạy curl để kiểm tra GitHub Releases: {0}
+Could not start dropbear: {0}	Không thể khởi chạy dropbear: {0}
+Could not start nmcli: {0}	Không thể khởi chạy nmcli: {0}
+Could not start the curl download: {0}	Không thể bắt đầu tải xuống bằng curl: {0}
+Could not start wpa_supplicant: {0}	Không thể khởi chạy wpa_supplicant: {0}
+Could not start xrdp: {0}	Không thể khởi chạy xrdp: {0}
+Could not start {}: {1}	Không thể khởi chạy {}: {1}
+Could not write the rollback flag: {0}	Không thể ghi cờ khôi phục phiên bản: {0}
+Could not write {0}: {1}	Không thể ghi {0}: {1}
+Could not write {}: {1}	Không thể ghi {}: {1}
+CPU	CPU
+CPU time	Thời gian CPU
+Create	Tạo
+Create folder	Tạo thư mục
+Create: {} — {}	Tạo: {} — {}
+Created	Ngày tạo
+Creating copy…	Đang tạo bản sao…
+Creating drive C:…	Đang tạo ổ đĩa C:…
+Creating GPT partition table on {} ({})...	Đang tạo bảng phân vùng GPT trên {} ({})...
+Creating partition: {} ({})	Đang tạo phân vùng: {} ({})
+Current password	Mật khẩu hiện tại
+Cursor shape	Hình dạng con trỏ
+Cut	Cắt
+d	ng
+Dark	Tối
+Dark style	Giao diện tối
+Data is stored on every disk. Losing one is not a problem.	Dữ liệu được lưu trên mọi ổ đĩa. Hỏng một ổ không thành vấn đề.
+Data will be lost	Dữ liệu sẽ bị mất
+Date	Ngày
+Date and time	Ngày và giờ
+Date modified	Ngày sửa đổi
+Date, time and language	Ngày, giờ và ngôn ngữ
+Default	Mặc định
+Default apps	Ứng dụng mặc định
+Degraded — a disk failed	Suy giảm — một ổ đĩa bị lỗi
+Delete	Xóa
+Delete everything in the trash forever?	Xóa vĩnh viễn mọi mục trong thùng rác?
+Delete forever	Xóa vĩnh viễn
+Delete partition {} ({}, {})	Xóa phân vùng {} ({}, {})
+Delete permanently	Xóa vĩnh viễn
+Delete permanently?	Xóa vĩnh viễn?
+Delete the selected items forever?	Xóa vĩnh viễn các mục đã chọn?
+Deleted	Đã xóa
+Deleting partitions {} on {1}	Đang xóa phân vùng {} trên {1}
+Description	Mô tả
+Design capacity	Dung lượng thiết kế
+Desktop	Màn hình nền
+Desktop and dock	Màn hình nền và thanh dock
+Desktop portal: file dialogs, screenshots, settings for apps	Cổng màn hình nền: hộp thoại tệp, ảnh chụp màn hình, cài đặt ứng dụng
+Desktop settings	Cài đặt màn hình nền
+Desktop, dock, top bar and workspaces	Màn hình nền, thanh dock, thanh trên cùng và không gian làm việc
+Details	Chi tiết
+Developer tools	Công cụ phát triển
+Device	Thiết bị
+Device detection	Phát hiện thiết bị
+Device {} can now be safely removed.	Bây giờ bạn có thể tháo thiết bị {} an toàn.
+Devices did not appear: {}	Thiết bị không xuất hiện: {}
+Dimensions	Kích thước
+Disable while typing	Tắt khi đang gõ
+Disabled	Đã tắt
+Discard	Hủy bỏ
+Disconnect	Ngắt kết nối
+Disconnected	Đã ngắt kết nối
+Disconnecting…	Đang ngắt kết nối…
+Disk	Ổ đĩa
+Disk read / written	Đọc / ghi ổ đĩa
+Disk too small: at least 2 GB is required on each disk.	Ổ đĩa quá nhỏ: cần ít nhất 2 GB trên mỗi ổ đĩa.
+Disk {}	Ổ đĩa {}
+Disks	Ổ đĩa
+Disks and USB drives	Ổ đĩa và ổ USB
+Disks work together, no protection from a disk failure	Các ổ đĩa hoạt động cùng nhau, không bảo vệ khi hỏng ổ
+Display	Màn hình
+Display arrangement	Sắp xếp màn hình
+Display charge percentage next to the battery icon in the top bar	Hiển thị phần trăm pin cạnh biểu tượng pin trên thanh trên cùng
+Display settings are not available	Không có cài đặt màn hình
+DNS	DNS
+DNS servers must be IP addresses, e.g. 1.1.1.1.	Máy chủ DNS phải là địa chỉ IP, ví dụ 1.1.1.1.
+Do not disturb	Không làm phiền
+Dock	Thanh dock
+Document	Tài liệu
+Documents	Tài liệu
+Done	Xong
+Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	Hoàn tất! (Chế độ xem trước: ổ đĩa thật của máy chủ không bị thay đổi. Trong Live FavorOS: {})
+Done.	Hoàn tất.
+Double click!	Nhấp đúp!
+Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	Nhấp đúp vào tệp .exe để chạy. Trò chơi và chương trình nằm trên ổ đĩa C:, giống như trên Windows.
+Download and install	Tải xuống và cài đặt
+Download error {}: {}	Lỗi tải xuống {}: {}
+Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	Tệp đã tải {} không phải ảnh SquashFS hợp lệ (bị hỏng hoặc là phản hồi HTML).
+Downloading FavorOS {}…	Đang tải xuống FavorOS {}…
+Downloading the Flathub catalogue…	Đang tải danh mục Flathub…
+Downloading {} components…	Đang tải xuống các thành phần {}…
+Downloads	Tải xuống
+Drag a window to a screen edge to fill half of it, to the top — to maximise.	Kéo cửa sổ vào cạnh màn hình để lấp đầy một nửa, kéo lên đỉnh để phóng to tối đa.
+Drive C:	Ổ đĩa C:
+Drive C: needs at least 4 GB.	Ổ đĩa C: cần ít nhất 4 GB.
+drive C: {}	ổ đĩa C: {}
+Driver	Trình điều khiển
+Drives	Ổ đĩa
+Drop here to bookmark	Thả vào đây để đánh dấu
+Drop on another app to make a folder	Thả lên ứng dụng khác để tạo thư mục
+dropbear exited with an error (code {}). Check /run/favor-ssh.log	dropbear đã thoát kèm lỗi (mã {}). Hãy kiểm tra /run/favor-ssh.log
+Dunes	Cồn cát
+Duplicate	Nhân bản
+Duration	Thời lượng
+DVD/ISO drive	Ổ đĩa DVD/ISO
+e.g. Office	ví dụ: Văn phòng
+Each desktop keeps its own windows. Super+1…4 switches between them.	Mỗi bàn làm việc giữ các cửa sổ riêng. Nhấn Super+1…4 để chuyển đổi giữa chúng.
+Earlier this year	Đầu năm nay
+Eco (30 fps)	Tiết kiệm (30 fps)
+Edit	Sửa
+Effects	Hiệu ứng
+Emoji	Biểu tượng cảm xúc
+Empty	Trống
+empty command	lệnh trống
+Empty document	Tài liệu trống
+Empty trash	Dọn sạch thùng rác
+Empty Trash	Dọn sạch thùng rác
+en {}	vi {}
+Enable intermediate 125%, 150% and 175% scale steps	Bật các mức tỷ lệ trung gian 125%, 150% và 175%
+Enabled	Đã bật
+ENABLED (Linux kernel)	ĐÃ BẬT (nhân Linux)
+End	Kết thúc
+End process tree	Kết thúc cây tiến trình
+End task	Kết thúc tác vụ
+End “%1” and all its child processes? Unsaved data will be lost.	Kết thúc “%1” và mọi tiến trình con của nó? Dữ liệu chưa lưu sẽ bị mất.
+Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	Phóng to màn hình quanh con trỏ · Super+Alt+8, thu phóng bằng Super+Alt+= và Super+Alt+−
+Enter a name for the rule.	Nhập tên cho quy tắc.
+Enter Password	Nhập mật khẩu
+Enter the network name (SSID)	Nhập tên mạng (SSID)
+Enter the PIN or passkey for {}:	Nhập mã PIN hoặc khóa truy cập cho {}:
+Enter this code on {}:	Nhập mã này trên {}:
+Enter your name.	Nhập tên của bạn.
+EnvironmentFile {} not found	không tìm thấy EnvironmentFile {}
+Erase disk	Xóa sạch ổ đĩa
+Error creating {}: {1}	Lỗi khi tạo {}: {1}
+Error downloading the OTA image.	Lỗi khi tải xuống ảnh OTA.
+Error reading volumes: {0}	Lỗi khi đọc phân vùng: {0}
+Error reading {} for SHA-256: {1}	Lỗi khi đọc {} để kiểm tra SHA-256: {1}
+Error saving the key: {0}	Lỗi khi lưu khóa: {0}
+Error saving the keys: {0}	Lỗi khi lưu các khóa: {0}
+Error saving the pending image: {0}	Lỗi khi lưu ảnh đang chờ: {0}
+Error starting curl: {0}	Lỗi khi khởi chạy curl: {0}
+Error starting engine {}: {1}	Lỗi khi khởi chạy công cụ {}: {1}
+Error writing {}: {1}	Lỗi khi ghi {}: {1}
+Ethernet	Ethernet
+Every disk holds a full copy; survives a failed disk	Mỗi ổ đĩa lưu một bản sao đầy đủ; an toàn nếu hỏng một ổ
+Existing file	Tệp hiện có
+exit code {}	mã thoát {}
+Expected ',' or ']' at position {}	Cần ',' hoặc ']' tại vị trí {}
+Expected ',' or '}}' at position {}	Cần ',' hoặc '}}' tại vị trí {}
+Expected ':' after key \"{0}\"	Cần ':' sau khóa “{0}”
+Expected a JSON literal at position {}	Cần giá trị JSON tại vị trí {}
+Expected a JSON string at position {}	Cần chuỗi JSON tại vị trí {}
+Explore	Khám phá
+Extra Ctrl	Phím Ctrl phụ
+Extract here	Giải nén tại đây
+Extracting…	Đang giải nén…
+Failed to run rfkill	Không thể chạy rfkill
+Failed to start {0}: {1}	Không thể khởi chạy {0}: {1}
+Fast finger movements move the pointer further	Di chuyển ngón tay nhanh sẽ đưa con trỏ đi xa hơn
+Faster than one disk and survives the failure of any one of them.	Nhanh hơn một ổ đơn lẻ và vẫn an toàn nếu bất kỳ ổ nào bị hỏng.
+favor-box as-user -- program [arguments]	favor-box as-user -- chương_trình [tham_số]
+favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <package>	favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <gói>
+favor-box install <file.deb|.rpm|.pkg.tar.zst>	favor-box install <tệp.deb|.rpm|.pkg.tar.zst>
+favor-box launch <box> <package>	favor-box launch <box> <gói>
+favor-box: unknown command \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>	favor-box: lệnh không xác định “{0}”\n  list | create <box> | enter <box> | run <box> -- cmd | install <tệp> | sync | rm <box>
+favor-svc — FavorOS service manager\n\n  favor-svc daemon\n  favor-svc <systemctl command> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]	favor-svc — trình quản lý dịch vụ FavorOS\n\n  favor-svc daemon\n  favor-svc <lệnh systemctl> [dịch_vụ…]\n  service <dịch_vụ> start|stop|restart|status\n  journalctl -u <dịch_vụ> [-f] [-n N]
+Favorites	Yêu thích
+FavorOS (mirror {})	FavorOS (bản sao {})
+FavorOS apps ({}):	Ứng dụng FavorOS ({}):
+FavorOS connects to these networks automatically. The last one you chose is preferred.	FavorOS tự động kết nối tới các mạng này. Mạng bạn chọn gần nhất sẽ được ưu tiên.
+FavorOS diagnostics:	Chẩn đoán FavorOS:
+FavorOS drives found:	Các ổ đĩa FavorOS được tìm thấy:
+FavorOS installation	Cài đặt FavorOS
+FavorOS installation complete! Volume: {} ({}) • casefold={}	Cài đặt FavorOS hoàn tất! Phân vùng: {} ({}) • casefold={}
+FavorOS is built with Smithay and Slint (slint.dev).	FavorOS được xây dựng bằng Smithay và Slint (slint.dev).
+FavorOS is installed	Đã cài đặt FavorOS
+FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.	FavorOS đang chạy từ ổ USB: ứng dụng được lưu trong bộ nhớ và các ứng dụng lớn sẽ không đủ chỗ. Hãy cài đặt FavorOS để dùng đầy đủ cửa hàng.
+FavorOS is up to date	FavorOS đã cập nhật mới nhất
+FavorOS Media	FavorOS Media
+FavorOS sysroot initialized:	Đã khởi tạo sysroot FavorOS:
+FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.	Bản cập nhật FavorOS {} ({:.1} MB, {2}) đã sẵn sàng cài đặt. Khởi động lại máy tính để áp dụng.
+FavorOS updates as a whole: the system image is replaced on restart, your files stay.	FavorOS cập nhật toàn bộ: ảnh hệ thống được thay thế khi khởi động lại, tệp của bạn vẫn giữ nguyên.
+FavorOS Windows Runner	Trình chạy Windows của FavorOS
+FavorOS {} is available	Đã có FavorOS {}
+File	Tệp
+File already exists	Tệp đã tồn tại
+File operations	Thao tác tệp
+Files	Tệp
+Files found	Tệp tìm thấy
+Filesystem	Hệ thống tệp
+Find	Tìm
+Find in document	Tìm trong tài liệu
+Find in history…	Tìm trong lịch sử…
+Finding out where you are…	Đang xác định vị trí của bạn…
+Fingers for gestures	Số ngón tay cho cử chỉ
+Finishing the setup…	Đang hoàn tất thiết lập…
+Firewall	Tường lửa
+Firewall turned off.	Đã tắt tường lửa.
+Flatpak is not installed in this system.	Flatpak chưa được cài đặt trên hệ thống này.
+Folder	Thư mục
+Folder not found	Không tìm thấy thư mục
+Folders	Thư mục
+Folders first	Thư mục lên trước
+Folds	Nếp gấp
+Font	Phông chữ
+Font size	Cỡ chữ
+For apps started after the change	Áp dụng cho ứng dụng mở sau khi thay đổi
+For example, Alex	Ví dụ: Minh
+For example, Game server	Ví dụ: Máy chủ trò chơi
+For left-handed use, choose the right button	Nếu thuận tay trái, hãy chọn nút phải
+Forget	Quên
+Format	Định dạng
+format as boot partition	định dạng làm phân vùng khởi động
+format as drive C:	định dạng làm ổ đĩa C:
+Formatting boot partition {0}	Đang định dạng phân vùng khởi động {0}
+Formatting the UEFI system partition (FAT32) on {0}...	Đang định dạng phân vùng hệ thống UEFI (FAT32) trên {0}...
+Formatting {0} as ext4 (casefold for C:\\)...	Đang định dạng {0} thành ext4 (casefold cho C:\\)...
+Four or more disks; fast and survives a failed disk	Từ 4 ổ đĩa trở lên; nhanh và an toàn nếu hỏng một ổ
+fps	fps
+Fractional scaling	Tỷ lệ phân số
+Free	Trống
+Free space	Dung lượng trống
+Free space: {}	Dung lượng trống: {}
+Frequency driver	Trình điều khiển xung nhịp
+From	Từ
+From the location of your network	Theo vị trí mạng của bạn
+from {}	từ {}
+Frosted glass under the top bar, dock and menus	Hiệu ứng kính mờ dưới thanh trên cùng, thanh dock và menu
+Full charge capacity	Dung lượng khi sạc đầy
+Fully charged	Đã sạc đầy
+Games	Trò chơi
+Gateway	Cổng mặc định
+gateway	cổng mặc định
+GB	GB
+General	Chung
+Genie	Thần đèn
+GHz	GHz
+GitHub API rate limit reached. Try again in a few minutes.	Đã đạt giới hạn tốc độ GitHub API. Hãy thử lại sau vài phút.
+GitHub API returned HTTP {0}. Check your internet connection.	GitHub API trả về HTTP {0}. Hãy kiểm tra kết nối internet.
+GitHub API returned HTTP {0}. Repository: {1}	GitHub API trả về HTTP {0}. Kho lưu trữ: {1}
+GitHub connection error: {0}	Lỗi kết nối GitHub: {0}
+Go to desktop 1…4	Chuyển sang bàn làm việc 1…4
+Good afternoon, {}	Chào buổi chiều, {}
+Good evening, {}	Chào buổi tối, {}
+Good morning and the date in the top-left corner	Lời chào buổi sáng và ngày ở góc trên bên trái
+Good morning, {}	Chào buổi sáng, {}
+Good night, {}	Chúc ngủ ngon, {}
+GPU	GPU
+GPU clock	Xung nhịp GPU
+Graphics	Đồ họa
+Graphics and photo	Đồ họa và ảnh
+Gray	Xám
+Green	Xanh lục
+Greeting	Lời chào
+Group	Nhóm
+h	g
+Handles	Handle
+Hard disk ({0})	Ổ cứng ({0})
+Hardware address	Địa chỉ phần cứng
+HDD	HDD
+Headphones, mice, keyboards and other devices	Tai nghe, chuột, bàn phím và các thiết bị khác
+Healthy	Tốt
+hidden (Linux root isolated)	đã ẩn (thư mục gốc Linux được cô lập)
+High	Cao
+High contrast	Độ tương phản cao
+High performance and power usage	Hiệu năng cao và tiêu thụ nhiều năng lượng
+High priority	Mức ưu tiên cao
+Hills	Đồi núi
+Hold a key here…	Nhấn giữ một phím tại đây…
+Home	Thư mục chính
+Home network	Mạng gia đình
+Horizon	Chân trời
+Hot corner, window switching and workspaces	Góc nóng, chuyển cửa sổ và không gian làm việc
+Hot corners	Góc nóng
+How long to hold a key before it repeats	Thời gian giữ phím trước khi bắt đầu lặp lại
+Huge	Rất lớn
+ICMP has no ports; leave the port empty.	ICMP không có cổng; hãy để trống mục cổng.
+Icon size	Kích thước biểu tượng
+Icons grow under the pointer	Biểu tượng phóng to khi di con trỏ qua
+Icons on the desktop	Biểu tượng trên màn hình nền
+If any disk fails, the data will be lost. Keep backups.	Nếu bất kỳ ổ đĩa nào bị hỏng, dữ liệu sẽ bị mất. Hãy sao lưu thường xuyên.
+If something broke after the last update.	Nếu có sự cố xảy ra sau bản cập nhật gần nhất.
+If the server asks for it	Nếu máy chủ yêu cầu
+Ignore accidental touches while typing on the keyboard	Bỏ qua chạm nhầm khi đang gõ bàn phím
+Image	Hình ảnh
+Image Viewer	Trình xem ảnh
+Images	Hình ảnh
+Import a WireGuard or OpenVPN file, or enter PPTP server details.	Nhập tệp WireGuard hoặc OpenVPN, hoặc nhập thông tin máy chủ PPTP.
+In use	Đang dùng
+Include extension	Bao gồm phần mở rộng
+Incoming	Kết nối đến
+Incoming connections are closed by default. Change profiles and rules in the Firewall app.	Mặc định đóng các kết nối đến. Thay đổi hồ sơ và quy tắc trong ứng dụng Tường lửa.
+Incoming connections are closed; ping and discovery in the local network work.	Đã đóng các kết nối đến; ping và khám phá trong mạng cục bộ vẫn hoạt động.
+Incomplete expression	Biểu thức chưa hoàn chỉnh
+Incomplete SSH key format (expected: <type> <base64> [comment])	Định dạng khóa SSH chưa đầy đủ (yêu cầu: <loại> <base64> [ghi chú])
+Initialization error: {0}	Lỗi khởi tạo: {0}
+Initializing unified drive C:\\ (casefold, user {})...	Đang khởi tạo ổ đĩa hợp nhất C:\\ (casefold, người dùng {})...
+Input	Đầu vào
+Input device	Thiết bị đầu vào
+Input level	Mức tín hiệu vào
+Input sources	Nguồn nhập
+Input volume	Âm lượng đầu vào
+Install	Cài đặt
+Install a program	Cài đặt chương trình
+Install now	Cài đặt ngay
+Install on a single disk.	Cài đặt trên một ổ đĩa.
+Installation failed	Cài đặt thất bại
+Installation failed (code {0}).	Cài đặt thất bại (mã {0}).
+Installation failed.	Cài đặt thất bại.
+installed	đã cài đặt
+Installed	Đã cài đặt
+Installed version: {}	Phiên bản đã cài: {}
+Installing FavorOS…	Đang cài đặt FavorOS…
+Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	Đang cài đặt bộ nạp khởi động UEFI (BOOTX64.EFI + nhân) trên {2} (bản sao {}/{})...
+Installing…	Đang cài đặt…
+Interface language	Ngôn ngữ giao diện
+Interface language, clock and time zone	Ngôn ngữ giao diện, đồng hồ và múi giờ
+internal error	lỗi nội bộ
+Internet	Internet
+Invalid \\uXXXX	\\uXXXX không hợp lệ
+Invalid characters in name	Tên chứa ký tự không hợp lệ
+Invalid disk configuration.	Cấu hình ổ đĩa không hợp lệ.
+Invalid GitHub API response: {0}	Phản hồi GitHub API không hợp lệ: {0}
+Invalid hex number \\u{0}	Số thập lục phân không hợp lệ \\u{0}
+Invalid JSON number	Số JSON không hợp lệ
+invalid package name	tên gói không hợp lệ
+Invalid UTF-8 string in JSON	Chuỗi UTF-8 không hợp lệ trong JSON
+Invert selection	Đảo ngược vùng chọn
+Invisible on the network: no ping replies, protection against scans and SYN floods.	Ẩn mình trên mạng: không phản hồi ping, chống quét cổng và tấn công SYN flood.
+IP address: {}	Địa chỉ IP: {}
+IPv4 address	Địa chỉ IPv4
+IPv6 address	Địa chỉ IPv6
+Items in Trash can be restored or permanently removed.	Các mục trong Thùng rác có thể được khôi phục hoặc xóa vĩnh viễn.
+Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}	Tác vụ cho {0}.service thất bại: {1}\nXem: systemctl status {0} hoặc journalctl -u {0}
+KB	KB
+Keep	Giữ lại
+Keep both	Giữ cả hai
+Keep partitions	Giữ phân vùng
+Keep these display settings?	Giữ các cài đặt màn hình này?
+Kernel	Nhân hệ điều hành
+Keyboard	Bàn phím
+Keyboard shortcuts	Phím tắt
+Landscape	Ngang
+Landscape (flipped)	Ngang (lật ngược)
+Language	Ngôn ngữ
+Large	Lớn
+Large text	Chữ lớn
+Last week	Tuần trước
+Late frames	Khung hình trễ
+Later	Để sau
+Launch preparation error: {0}	Lỗi chuẩn bị khởi chạy: {0}
+Layout switching	Chuyển bố cục
+Layouts and keyboard shortcuts	Bố cục và phím tắt
+Leave the new password empty to remove it.	Để trống mật khẩu mới để gỡ bỏ mật khẩu.
+Left	Trái
+Left {}%	Trái {}%
+License	Giấy phép
+Light	Sáng
+Light style	Giao diện sáng
+Light waves	Sóng ánh sáng
+Limit the rate of new connections.	Giới hạn tốc độ kết nối mới.
+lines	dòng
+Lines: {}	Số dòng: {}
+Link	Liên kết
+Link speed	Tốc độ liên kết
+Listening ports	Cổng đang lắng nghe
+Live	Động
+Live microphone level	Mức âm thanh micrô trực tiếp
+Live pictures	Hình ảnh động
+Live wallpapers are drawn by the graphics card and do not load the processor.	Hình nền động được vẽ bằng card đồ họa và không gây tải cho bộ xử lý.
+Loading pictures…	Đang tải ảnh…
+Local disk	Ổ đĩa cục bộ
+Local disk (C:)	Ổ đĩa cục bộ (C:)
+Local network discovery	Khám phá mạng cục bộ
+Location	Vị trí
+Lock	Khóa
+Lock screen	Màn hình khóa
+Lock the screen	Khóa màn hình
+Lock the screen after	Khóa màn hình sau
+Log	Nhật ký
+Log blocked packets	Ghi nhật ký gói bị chặn
+Log out	Đăng xuất
+Logging of blocked packets is off (Overview → Protection).	Đang tắt ghi nhật ký gói bị chặn (Tổng quan → Bảo vệ).
+Logical processors	Bộ xử lý logic
+Low	Thấp
+Low priority	Mức ưu tiên thấp
+m	ph
+Magnification	Phóng đại
+Magnifier	Kính lúp
+Magnifier: zoom in	Kính lúp: phóng to
+Magnifier: zoom out	Kính lúp: thu nhỏ
+Mail	Thư
+Make a copy	Tạo bản sao
+Make default	Đặt làm mặc định
+Make FavorOS easier to see, hear and use	Giúp FavorOS dễ nhìn, dễ nghe và dễ sử dụng hơn
+Make primary	Đặt làm chính
+Manual address	Địa chỉ thủ công
+Manual partitioning	Phân vùng thủ công
+Maximise	Phóng to
+Maximize window	Phóng to cửa sổ
+Maximum isolation: stealth mode and every blocked packet is logged.	Cô lập tối đa: chế độ ẩn mình và ghi nhật ký mọi gói bị chặn.
+Maximum speed	Tốc độ tối đa
+MB	MB
+Mbit/s	Mbit/s
+mDNS, printers and file sharing in the home network.	mDNS, máy in và chia sẻ tệp trong mạng gia đình.
+Media	Phương tiện
+Media Player	Trình phát phương tiện
+Medium	Trung bình
+Members	Thành phần
+Memory	Bộ nhớ
+Memory clock	Xung nhịp bộ nhớ
+Memory composition	Thành phần bộ nhớ
+Memory pressure	Áp lực bộ nhớ
+Menu key	Phím Menu
+Message bus between programs	Bus thông điệp giữa các chương trình
+MHz	MHz
+Middle click emulation	Giả lập nhấp chuột giữa
+Minimize animation	Hiệu ứng thu nhỏ
+Mirror	Nhân bản
+Missing tag_name field in the GitHub Releases response	Thiếu trường tag_name trong phản hồi GitHub Releases
+Mode	Chế độ
+Model	Kiểu máy
+Modified	Ngày sửa đổi
+Modified:	Ngày sửa đổi:
+More…	Thêm…
+Mount	Gắn kết
+Mounted at	Gắn tại
+Mouse	Chuột
+Mouse and touchpad	Chuột và bàn di chuột
+Move	Di chuyển
+Move to Trash	Chuyển vào Thùng rác
+Move to “%1”	Di chuyển vào “%1”
+Move window to the next workspace	Chuyển cửa sổ sang không gian làm việc tiếp theo
+Move window to the previous workspace	Chuyển cửa sổ sang không gian làm việc trước
+Moving…	Đang di chuyển…
+ms	ms
+Multitasking	Đa nhiệm
+Music	Nhạc
+Music and video	Nhạc và video
+Muted	Đã tắt tiếng
+My devices	Thiết bị của tôi
+Name	Tên
+Name + 001	Tên + 001
+Name + 1	Tên + 1
+Name + Date	Tên + Ngày
+Name cannot be empty	Tên không được để trống
+Named Pipe creation error: {0}	Lỗi tạo Named Pipe: {0}
+Named Pipe read error: {0}	Lỗi đọc Named Pipe: {0}
+Named Pipe write error: {0}	Lỗi ghi Named Pipe: {0}
+native binfmt_pe.ko in the kernel	binfmt_pe.ko gốc trong nhân
+Natural scrolling	Cuộn tự nhiên
+Nearby devices	Thiết bị ở gần
+Needs {} disks	Cần {} ổ đĩa
+Network	Mạng
+Network connections	Kết nối mạng
+Network error while contacting GitHub: {0}	Lỗi mạng khi kết nối tới GitHub: {0}
+Network name	Tên mạng
+Network printer	Máy in mạng
+Network profile	Hồ sơ mạng
+Network settings applied.	Đã áp dụng cài đặt mạng.
+Never	Không bao giờ
+new build	bản dựng mới
+New devices appear here automatically.	Thiết bị mới sẽ tự động xuất hiện tại đây.
+New document	Tài liệu mới
+New document.txt	Tài liệu mới.txt
+New folder	Thư mục mới
+New folder with selection	Thư mục mới từ mục đã chọn
+New partition	Phân vùng mới
+New password	Mật khẩu mới
+New rule	Quy tắc mới
+New tab	Thẻ mới
+New VPN connection	Kết nối VPN mới
+New window	Cửa sổ mới
+Newer	Mới hơn
+Next	Tiếp theo
+Next keyboard layout	Bố cục bàn phím tiếp theo
+Next workspace	Không gian làm việc tiếp theo
+nftables is not available here; rules are saved and applied in FavorOS.	nftables không khả dụng tại đây; quy tắc sẽ được lưu và áp dụng trong FavorOS.
+Night light	Ánh sáng ban đêm
+no	không
+no (console / X11)	không (bảng điều khiển / X11)
+No adapter	Không có bộ điều hợp
+No app to open this file	Không có ứng dụng để mở tệp này
+No applications available	Không có ứng dụng nào khả dụng
+No apps installed yet	Chưa cài đặt ứng dụng nào
+No apps yet	Chưa có ứng dụng nào
+No Bluetooth adapter	Không có bộ điều hợp Bluetooth
+No Bluetooth adapter found	Không tìm thấy bộ điều hợp Bluetooth
+no command	không có lệnh
+No connection to GitHub. Check Wi-Fi or Ethernet.	Không có kết nối tới GitHub. Hãy kiểm tra Wi-Fi hoặc Ethernet.
+no container \"{0}\"	không có container “{0}”
+no container \"{0}\": favor-box create {0}	không có container “{0}”: favor-box create {0}
+No emoji found	Không tìm thấy biểu tượng cảm xúc
+no ExecStart=	không có ExecStart=
+No file chosen (.conf)	Chưa chọn tệp (.conf)
+No file chosen (.ovpn)	Chưa chọn tệp (.ovpn)
+No free space found.	Không tìm thấy dung lượng trống.
+No matches	Không có kết quả khớp
+No matching files found	Không tìm thấy tệp phù hợp
+No microphone	Không có micrô
+No new printers found	Không tìm thấy máy in mới
+No notifications	Không có thông báo
+No open windows	Không có cửa sổ nào đang mở
+No paired devices	Không có thiết bị nào được ghép nối
+No partition selected for \"{}\".	Chưa chọn phân vùng cho “{}”.
+no password	không mật khẩu
+No pictures here	Không có ảnh nào ở đây
+No printers are set up yet.	Chưa có máy in nào được thiết lập.
+No printers yet	Chưa có máy in nào
+No programs are listening for connections.	Không có chương trình nào đang lắng nghe kết nối.
+No response from the GitHub API.	Không có phản hồi từ GitHub API.
+No RootFS image (*.sqsh) found in the GitHub release.	Không tìm thấy ảnh RootFS (*.sqsh) trong bản phát hành GitHub.
+No RT_GROUP_ICON icon group found in the file.	Không tìm thấy nhóm biểu tượng RT_GROUP_ICON trong tệp.
+No rules yet.	Chưa có quy tắc nào.
+No sound output found.	Không tìm thấy thiết bị đầu ra âm thanh.
+No startup apps. Apps added to startup in their settings, and programs in the Windows Startup folder, appear here.	Không có ứng dụng khởi động cùng hệ thống. Các ứng dụng được bật khởi động cùng hệ thống và chương trình trong thư mục Startup của Windows sẽ hiện tại đây.
+No suitable apps	Không có ứng dụng phù hợp
+No VPN connections	Không có kết nối VPN
+No Wi-Fi adapter	Không có bộ điều hợp Wi-Fi
+No Wi-Fi adapter found	Không tìm thấy bộ điều hợp Wi-Fi
+No Wi-Fi adapter found (/sys/class/net/*/wireless)	Không tìm thấy bộ điều hợp Wi-Fi (/sys/class/net/*/wireless)
+No windows on this desktop	Không có cửa sổ nào trên bàn làm việc này
+no {} image in the catalog	không có ảnh {} trong danh mục
+None	Không có
+none	không có
+Normal	Bình thường
+Not available	Không khả dụng
+Not chosen	Chưa chọn
+Not connected	Chưa kết nối
+Not defined	Không xác định
+Not enough disk space.	Không đủ dung lượng ổ đĩa.
+Not found	Không tìm thấy
+not installed	chưa cài đặt
+not installed (expected in {})	chưa cài đặt (cần có tại {})
+not loaded (run: modprobe ntsync)	chưa nạp (chạy: modprobe ntsync)
+not loaded (using user-space fallback)	chưa nạp (đang dùng dự phòng không gian người dùng)
+Not measured	Chưa đo
+Not mounted	Chưa gắn kết
+not registered	chưa đăng ký
+Not running	Không chạy
+not set	chưa đặt
+Not synchronized	Chưa đồng bộ
+Note: \"{0}\" is run as \"{1}\".	Lưu ý: “{0}” được chạy dưới tên “{1}”.
+Nothing	Không làm gì
+Nothing found	Không tìm thấy gì
+Nothing here yet	Chưa có gì ở đây
+Nothing was blocked recently.	Gần đây không có gì bị chặn.
+Notifications	Thông báo
+Notifications and calendar	Thông báo và lịch
+NT Registry read error: {0}	Lỗi đọc NT Registry: {0}
+NT Registry write error: {0}	Lỗi ghi NT Registry: {0}
+NumLock on at startup	Bật NumLock khi khởi động
+NVMe drive ({0})	Ổ đĩa NVMe ({0})
+occupies	chiếm dụng
+off	tắt
+Off	Tắt
+Off: the pointer moves exactly with the mouse — better for games and precise work	Tắt: con trỏ di chuyển chính xác theo chuột — tốt hơn cho trò chơi và công việc cần độ chính xác
+Office	Văn phòng
+OK	OK
+Older	Cũ hơn
+on	bật
+On	Bật
+On a schedule	Theo lịch trình
+On battery	Đang dùng pin
+On-screen keyboard	Bàn phím ảo
+One disk	Một ổ đĩa
+Only in the notification list	Chỉ trong danh sách thông báo
+Only programs allowed by rules can connect out. For experts.	Chỉ các chương trình được quy tắc cho phép mới có thể kết nối ra ngoài. Dành cho người dùng nâng cao.
+Only the current workspace	Chỉ không gian làm việc hiện tại
+Only urgent notifications show banners; the rest wait in the list	Chỉ thông báo khẩn cấp mới hiện biểu ngữ; phần còn lại chờ trong danh sách
+Open	Mở
+Open a PDF document to read it	Mở tài liệu PDF để đọc
+Open a video or music file to start playing	Mở tệp video hoặc nhạc để bắt đầu phát
+Open Desktop in Files	Mở Màn hình nền trong Tệp
+Open document	Mở tài liệu
+Open document…	Mở tài liệu…
+Open file	Mở tệp
+Open file location	Mở vị trí tệp
+Open files	Tệp đang mở
+Open file…	Mở tệp…
+Open Firewall	Mở Tường lửa
+Open in new tab	Mở trong thẻ mới
+Open in new window	Mở trong cửa sổ mới
+Open in Terminal	Mở trong Terminal
+Open in {}	Mở bằng {}
+Open media	Mở phương tiện
+Open ports	Cổng đang mở
+Open Settings	Mở Cài đặt
+Open Terminal here	Mở Terminal tại đây
+Open the App Store	Mở Cửa hàng ứng dụng
+Open Trash	Mở Thùng rác
+Open with	Mở bằng
+Open With	Mở bằng
+Open with…	Mở bằng…
+Open · signal {}%	Mở · tín hiệu {}%
+OpenVPN configuration	Cấu hình OpenVPN
+OpenVPN file	Tệp OpenVPN
+Orange	Cam
+Orientation	Hướng
+Other application…	Ứng dụng khác…
+Other computers can check that this one is online.	Các máy tính khác có thể kiểm tra xem máy này có đang trực tuyến hay không.
+Other partitions left unchanged: {0}	Các phân vùng khác giữ nguyên: {0}
+Others	Khác
+Otherwise Alt+Tab shows windows from all workspaces	Nếu tắt, Alt+Tab sẽ hiển thị cửa sổ từ mọi không gian làm việc
+Outgoing	Kết nối đi
+Output	Đầu ra
+Output and input devices, volume and system sounds	Thiết bị đầu ra và đầu vào, âm lượng và âm thanh hệ thống
+Output device	Thiết bị đầu ra
+Overall utilization	Mức sử dụng tổng thể
+Overview	Tổng quan
+Overview and search	Tổng quan và tìm kiếm
+Owner	Chủ sở hữu
+Package not found in the repositories.	Không tìm thấy gói trong các kho lưu trữ.
+Packets allowed	Gói được cho phép
+Packets blocked	Gói bị chặn
+Pages	Trang
+Pair	Ghép nối
+Parent process	Tiến trình cha
+Particles	Hạt sáng
+Partition {} ({}, {}): {}	Phân vùng {} ({}, {}): {}
+Password	Mật khẩu
+Password changed.	Đã đổi mật khẩu.
+Password removed. Anyone can unlock this computer.	Đã gỡ mật khẩu. Bất kỳ ai cũng có thể mở khóa máy tính này.
+Paste	Dán
+Paste a public SSH key (ssh-ed25519 or ssh-rsa)	Dán khóa SSH công khai (ssh-ed25519 hoặc ssh-rsa)
+Path	Đường dẫn
+Path copied	Đã sao chép đường dẫn
+Pattern	Mẫu
+Paused	Đã tạm dừng
+PDF document	Tài liệu PDF
+PDF documents	Tài liệu PDF
+PDF Viewer	Trình xem PDF
+PE parse error: {0}	Lỗi phân tích PE: {0}
+per second	mỗi giây
+Performance	Hiệu năng
+Permissions	Quyền
+Petals	Cánh hoa
+Photos	Ảnh
+Pictures	Hình ảnh
+PID	PID
+PIN or passkey	Mã PIN hoặc khóa truy cập
+Pin to dock	Ghim vào thanh dock
+Pinned and running apps. Click a running app to show or hide it.	Ứng dụng đã ghim và đang chạy. Nhấp vào ứng dụng đang chạy để hiện hoặc ẩn.
+Platform	Nền tảng
+Play a short chime on the active output	Phát âm báo ngắn trên đầu ra đang hoạt động
+Play sounds for notifications and system events	Phát âm thanh cho thông báo và sự kiện hệ thống
+Plugged in	Đang cắm nguồn
+Plugged in, not charging	Đang cắm nguồn, không sạc
+Pointer	Con trỏ
+Pointer acceleration	Tăng tốc con trỏ
+Pointer size	Kích thước con trỏ
+Pointer speed	Tốc độ con trỏ
+Pointer speed, scrolling and touchpad gestures	Tốc độ con trỏ, cuộn và cử chỉ bàn di chuột
+Port 22. Sign in with the system password or a key.	Cổng 22. Đăng nhập bằng mật khẩu hệ thống hoặc khóa.
+Port 3389, for the Windows Remote Desktop client	Cổng 3389, dành cho ứng dụng Windows Remote Desktop
+Port 5900	Cổng 5900
+Port must be a number 1–65535, a range like 6000-6010 or a list.	Cổng phải là số từ 1–65535, một dải như 6000-6010 hoặc danh sách.
+Port or range	Cổng hoặc dải cổng
+Port {0} is reserved for the local RDP bridge — choose another port (for example, 5900).	Cổng {0} đã được dành riêng cho cầu nối RDP cục bộ — hãy chọn cổng khác (ví dụ: 5900).
+port {}	cổng {}
+Portals for Flatpak apps	Cổng tương tác cho ứng dụng Flatpak
+Portrait	Dọc
+Portrait (flipped)	Dọc (lật ngược)
+Position	Vị trí
+Power	Nguồn điện
+Power menu	Menu nguồn
+Power mode	Chế độ nguồn
+Power saver	Tiết kiệm pin
+Power saving	Tiết kiệm năng lượng
+Preparing AUR package builds (base-devel, git, yay)…	Đang chuẩn bị dựng gói AUR (base-devel, git, yay)…
+Preparing disk {0}...	Đang chuẩn bị ổ đĩa {0}...
+Preparing pacman keys…	Đang chuẩn bị khóa pacman…
+Preparing the disks…	Đang chuẩn bị các ổ đĩa…
+Preparing…	Đang chuẩn bị…
+Presentation	Bản trình bày
+Press Esc to cancel	Nhấn Esc để hủy
+Press keys…	Nhấn tổ hợp phím…
+Press left and right buttons together for a middle click	Nhấn đồng thời nút trái và phải để nhấp chuột giữa
+Press modifier keys one at a time: Ctrl, then C instead of Ctrl+C	Nhấn từng phím bổ trợ một: nhấn Ctrl rồi C thay vì Ctrl+C
+Press Super to see all windows, switch desktops and search for apps.	Nhấn Super để xem mọi cửa sổ, chuyển bàn làm việc và tìm ứng dụng.
+Preview	Xem trước
+Preview mode: disks will not be changed.	Chế độ xem trước: các ổ đĩa sẽ không bị thay đổi.
+Preview open windows when hovering a dock icon	Xem trước cửa sổ đang mở khi di chuột lên biểu tượng thanh dock
+Previous workspace	Không gian làm việc trước
+Primary	Chính
+Primary button	Nút chính
+Primary display	Màn hình chính
+Print	In
+Print on both sides	In hai mặt
+Print test page	In trang thử
+Printer	Máy in
+Printer address, e.g. 192.168.1.50	Địa chỉ máy in, ví dụ 192.168.1.50
+Printers	Máy in
+Printers connected with USB and printers on your network that support IPP Everywhere or AirPrint are found automatically.	Máy in kết nối qua USB và máy in mạng hỗ trợ IPP Everywhere hoặc AirPrint sẽ được tự động phát hiện.
+Printing…	Đang in…
+Priority	Mức ưu tiên
+Prism	Lăng kính
+Private memory	Bộ nhớ riêng
+Processes	Tiến trình
+Processor	Bộ xử lý
+Profile: {}. Rules: {}.	Hồ sơ: {}. Quy tắc: {}.
+Program	Chương trình
+program not found in the menu	không tìm thấy chương trình trong menu
+Programs	Chương trình
+Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it.	Các chương trình trên máy tính này đang chờ kết nối mạng. Một cổng chỉ có thể truy cập từ bên ngoài nếu có quy tắc cho phép.
+Properties	Thuộc tính
+protected	được bảo vệ
+Protection	Bảo vệ
+Protection is off	Đang tắt bảo vệ
+Protection is on	Đang bật bảo vệ
+Protects this computer from unwanted network connections	Bảo vệ máy tính này khỏi các kết nối mạng không mong muốn
+Proxy	Proxy
+Public network	Mạng công cộng
+PulseAudio compatibility	Tương thích PulseAudio
+Purple	Tím
+Push the pointer into a screen corner to run an action	Đẩy con trỏ vào góc màn hình để thực hiện tác vụ
+Put your device into pairing mode to make it visible here.	Đặt thiết bị của bạn vào chế độ ghép nối để hiển thị tại đây.
+Quick Look	Xem nhanh
+Quick settings	Cài đặt nhanh
+RAID 0 · speed	RAID 0 · tốc độ
+RAID 1 · mirror	RAID 1 · nhân bản
+RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {0}).	RAID 10 cần số ổ đĩa chẵn, tối thiểu 4 (4, 6, 8; đã chọn: {0}).
+RAID 10 · speed and safety	RAID 10 · tốc độ và an toàn
+RAID 5 needs at least 3 disks (selected: {0}).	RAID 5 cần ít nhất 3 ổ đĩa (đã chọn: {0}).
+RAID 5 · balance	RAID 5 · cân bằng
+RAID array	Mảng RAID
+Range	Phạm vi
+RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	Đã cấu hình RDP trên cổng {} (xrdp + cầu nối favor-comp sẽ khởi chạy trong FavorOS){1}
+RDP server (remote desktop)	Máy chủ RDP (màn hình từ xa)
+RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	Máy chủ RDP (xrdp) đang chạy trên cổng {} (cầu nối favor-comp :{}){2}
+RDP server stopped{0}	Máy chủ RDP đã dừng{0}
+RDP settings (port {}) saved (starting it live on the host needs root){1}	Đã lưu cài đặt RDP (cổng {}) (khởi chạy trực tiếp trên máy chủ cần quyền root){1}
+Read	Đọc
+Read aloud	Đọc to
+reads up to {0}× faster	đọc nhanh hơn tới {0}×
+reads up to {}× faster	đọc nhanh hơn tới {}×
+Ready	Sẵn sàng
+Ready to install	Sẵn sàng cài đặt
+real write	ghi thực tế
+Receive	Nhận
+Received	Đã nhận
+Recent	Gần đây
+Recent documents	Tài liệu gần đây
+Recently blocked connections.	Các kết nối bị chặn gần đây.
+Recently played	Phát gần đây
+Recently used	Dùng gần đây
+recommended	khuyên dùng
+Recommended applications	Ứng dụng khuyên dùng
+Recovery	Khôi phục
+Red	Đỏ
+Redo	Làm lại
+Redone	Đã làm lại
+Reduced performance and power usage	Giảm hiệu năng và mức tiêu thụ năng lượng
+Refresh	Làm mới
+Refresh rate	Tần số quét
+Reject	Từ chối
+Release over the dock to pin, or on the desktop to add a shortcut	Thả lên thanh dock để ghim, hoặc lên màn hình nền để tạo lối tắt
+Release {0} has no *.sqsh file for an OTA update.	Bản phát hành {0} không có tệp *.sqsh cho cập nhật OTA.
+Remote access	Truy cập từ xa
+Remote desktop (RDP)	Màn hình từ xa (RDP)
+Removable	Có thể tháo rời
+Removable disk	Ổ đĩa di động
+Remove	Gỡ bỏ
+Remove from folder	Xóa khỏi thư mục
+Remove installed Linux applications?	Gỡ bỏ các ứng dụng Linux đã cài đặt?
+Remove the installation media and restart the computer.	Hãy rút phương tiện cài đặt và khởi động lại máy tính.
+Removing…	Đang gỡ bỏ…
+Rename	Đổi tên
+Rename bookmark	Đổi tên dấu trang
+Rename folder	Đổi tên thư mục
+Repeat	Nhập lại
+Repeat delay	Độ trễ lặp lại
+Repeat speed	Tốc độ lặp lại
+Repeat the password	Nhập lại mật khẩu
+Replace	Thay thế
+Replace all	Thay thế tất cả
+Replace text	Thay thế văn bản
+Replace with	Thay thế bằng
+Replaced: {}	Đã thay thế: {}
+Require encryption (MPPE 128-bit)	Yêu cầu mã hóa (MPPE 128-bit)
+Reset all	Đặt lại tất cả
+Resolution	Độ phân giải
+Resolution, refresh rate, scale, orientation and brightness	Độ phân giải, tần số quét, tỷ lệ, hướng và độ sáng
+Restart	Khởi động lại
+Restart now	Khởi động lại ngay
+Restart to finish the update	Khởi động lại để hoàn tất cập nhật
+restarted too often (start-limit-hit)	khởi động lại quá thường xuyên (start-limit-hit)
+Restore	Khôi phục
+Restore or minimize window	Khôi phục hoặc thu nhỏ cửa sổ
+Results for “{}”	Kết quả cho “{}”
+Return to the previous version	Quay về phiên bản trước
+Revert	Hoàn nguyên
+Review	Xem lại
+RFB/DES password	mật khẩu RFB/DES
+Right	Phải
+Right Alt	Alt phải
+Right Ctrl	Ctrl phải
+Right Win	Win phải
+Right {}%	Phải {}%
+Roll back	Quay lại bản cũ
+Rollback to the previous FavorOS version is scheduled. Restart the system to perform it.	Đã lên lịch quay lại phiên bản FavorOS trước đó. Khởi động lại hệ thống để thực hiện.
+Rules	Quy tắc
+Rules applied.	Đã áp dụng quy tắc.
+Rules are active in the kernel. Profile: {}	Quy tắc đang hoạt động trong nhân. Hồ sơ: {}
+Rules are checked from top to bottom; anything not allowed is blocked.	Quy tắc được kiểm tra từ trên xuống dưới; mọi kết nối không được cho phép sẽ bị chặn.
+Rules are saved but not active yet. Press Apply.	Quy tắc đã được lưu nhưng chưa kích hoạt. Nhấn Áp dụng.
+Rules saved. They will be applied when FavorOS starts (no permission to change them now).	Đã lưu quy tắc. Chúng sẽ được áp dụng khi FavorOS khởi động (hiện không có quyền thay đổi).
+Run	Chạy
+Run new task	Chạy tác vụ mới
+Run with FavorOS (Windows)	Chạy với FavorOS (Windows)
+Running	Đang chạy
+s	giây
+Safe to remove hardware	An toàn để tháo phần cứng
+Safely eject	Tháo an toàn
+Same as HTTP	Giống HTTP
+Save	Lưu
+Save as	Lưu thành
+Save as…	Lưu thành…
+Save name	Lưu tên
+Saved	Đã lưu
+Saved networks	Mạng đã lưu
+Scale	Tỷ lệ
+Scheduled rollback cancelled.	Đã hủy lịch quay lại phiên bản trước.
+Scientific	Khoa học
+Screen	Màn hình
+Screen blank	Tắt màn hình
+Screen brightness	Độ sáng màn hình
+Screen reader	Trình đọc màn hình
+Screen recording	Quay màn hình
+Screen sharing (VNC)	Chia sẻ màn hình (VNC)
+Screenshot	Chụp màn hình
+Screenshot of an area	Chụp một vùng màn hình
+Screenshot of the screen	Chụp toàn màn hình
+Scrollback history	Lịch sử cuộn lại
+Scrolling speed	Tốc độ cuộn
+Search	Tìm kiếm
+Search again	Tìm lại
+Search by name or PID	Tìm theo tên hoặc PID
+Search emoji	Tìm biểu tượng cảm xúc
+Search in current folder and subfolders…	Tìm trong thư mục hiện tại và các thư mục con…
+Search languages	Tìm ngôn ngữ
+Search languages and layouts	Tìm ngôn ngữ và bố cục
+Search programs	Tìm chương trình
+Search settings	Tìm cài đặt
+Searching for nearby devices…	Đang tìm thiết bị ở gần…
+Secondary click	Nhấp phụ
+Secure tunnels to your office or a private network: WireGuard, OpenVPN and PPTP.	Đường hầm bảo mật tới văn phòng hoặc mạng riêng: WireGuard, OpenVPN và PPTP.
+Secured · signal {}%	Bảo mật · tín hiệu {}%
+Seeing	Thị giác
+Select a disk.	Chọn một ổ đĩa.
+Select a nearby device below to pair it.	Chọn một thiết bị ở gần bên dưới để ghép nối.
+Select all	Chọn tất cả
+Select at least 2 disks for RAID 0.	Chọn ít nhất 2 ổ đĩa cho RAID 0.
+Select at least 2 disks for RAID 1.	Chọn ít nhất 2 ổ đĩa cho RAID 1.
+Select folder	Chọn thư mục
+Select one disk.	Chọn một ổ đĩa.
+Select or create a boot partition (EFI, 512 MB).	Chọn hoặc tạo một phân vùng khởi động (EFI, 512 MB).
+Select or create a partition for drive C:.	Chọn hoặc tạo một phân vùng cho ổ đĩa C:.
+Selected items will be permanently deleted and cannot be restored.	Các mục đã chọn sẽ bị xóa vĩnh viễn và không thể khôi phục.
+selected {}	đã chọn {}
+Selection	Vùng chọn
+Send	Gửi
+Sent	Đã gửi
+Sent to the printer	Đã gửi tới máy in
+Server	Máy chủ
+Servers	Máy chủ
+Servers from your router or provider	Máy chủ từ bộ định tuyến hoặc nhà cung cấp mạng
+Services	Dịch vụ
+session user not found, running as root	không tìm thấy người dùng phiên, đang chạy với quyền root
+Set	Đặt
+set (SHA-256)	đã đặt (SHA-256)
+Set a password	Đặt mật khẩu
+Set manually	Đặt thủ công
+Set the time zone automatically	Tự động đặt múi giờ
+Set time automatically	Tự động đặt giờ
+Setting up account {} (password={}, auto-login={})...	Đang thiết lập tài khoản {} (mật khẩu={}, tự động đăng nhập={})...
+Settings	Cài đặt
+Several desktops	Nhiều bàn làm việc
+SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.	Mã kiểm tra SHA-256 không khớp! Mong đợi {}, nhận được {}. Đã từ chối bản tải xuống.
+SHA-256 verified ✓	Đã xác minh SHA-256 ✓
+Shared	Dùng chung
+Shared GPU memory	Bộ nhớ GPU dùng chung
+Show at start	Hiển thị khi khởi động
+Show battery percentage	Hiển thị phần trăm pin
+Show desktop	Hiển thị màn hình nền
+Show details	Hiện chi tiết
+Show hidden files	Hiển thị tệp ẩn
+Show in Files	Hiển thị trong Tệp
+Show in Store	Hiển thị trong Cửa hàng
+Show pointer	Hiển thị con trỏ
+Show seconds	Hiển thị giây
+Show the date	Hiển thị ngày
+Show the top bar and dock on this screen	Hiển thị thanh trên cùng và thanh dock trên màn hình này
+Show Trash on Desktop	Hiển thị Thùng rác trên Màn hình nền
+Show window previews	Hiển thị bản xem trước cửa sổ
+Showing first 200 KB	Đang hiển thị 200 KB đầu tiên
+Shown on the Log page.	Hiển thị trên trang Nhật ký.
+Shut down	Tắt máy
+Sign in automatically	Tự động đăng nhập
+Sign-in and lock	Đăng nhập và khóa
+Signal	Tín hiệu
+Silently drop unwanted packets instead of refusing them.	Âm thầm loại bỏ các gói không mong muốn thay vì từ chối chúng.
+Single click	Nhấp đơn
+Single disk	Một ổ đĩa
+Size	Kích thước
+Size, GB	Kích thước, GB
+Skip	Bỏ qua
+Skip the lock screen when the computer starts	Bỏ qua màn hình khóa khi máy tính khởi động
+Sleep	Ngủ
+Slow motion of the live wallpaper on the desktop	Chuyển động chậm của hình nền động trên màn hình nền
+Small	Nhỏ
+Smart	Thông minh
+Smooth (display rate)	Mượt mà (tần số màn hình)
+Smooth cursor animation	Hiệu ứng con trỏ mượt mà
+Smooth transitions in windows and menus	Chuyển tiếp mượt mà cho cửa sổ và menu
+Snap to the left / right half	Gắn vào nửa trái / phải
+Snap windows	Gắn cửa sổ
+software fallback (FS without -O casefold)	dự phòng phần mềm (hệ thống tệp không có -O casefold)
+Some target names conflict with existing files.	Một số tên đích trùng với tệp đã có.
+Sort alphabetically	Sắp xếp theo bảng chữ cái
+Sort by	Sắp xếp theo
+Sound	Âm thanh
+Sound test	Kiểm tra âm thanh
+Source	Nguồn
+Source address	Địa chỉ nguồn
+Source code	Mã nguồn
+Source file	Tệp nguồn
+Source must be any, an IP address or a network like 192.168.1.0/24.	Nguồn phải là any, địa chỉ IP hoặc dải mạng như 192.168.1.0/24.
+Speaks the focused window, notifications and menu items	Đọc to cửa sổ đang chọn, thông báo và mục menu
+Special characters	Ký tự đặc biệt
+Speech synthesis is not installed in this system image	Trình tổng hợp giọng nói chưa được cài đặt trong ảnh hệ thống này
+Speed	Tốc độ
+Speed and mirror	Tốc độ và nhân bản
+Speed and protection	Tốc độ và bảo vệ
+Spreadsheet	Bảng tính
+SquashFS verified ✓	Đã xác minh SquashFS ✓
+SSD	SSD
+SSD drive ({0})	Ổ đĩa SSD ({0})
+SSH (terminal)	SSH (Terminal)
+SSH configured on port {} (the dropbear daemon will start in FavorOS){1}	Đã cấu hình SSH trên cổng {} (trình nền dropbear sẽ khởi chạy trong FavorOS){1}
+SSH remote access	Truy cập từ xa qua SSH
+SSH server (Dropbear) running on port {}{1}	Máy chủ SSH (Dropbear) đang chạy trên cổng {}{1}
+SSH server (remote terminal)	Máy chủ SSH (Terminal từ xa)
+SSH server stopped{0}	Máy chủ SSH đã dừng{0}
+SSH settings (port {}) saved (starting it live on the host needs root){1}	Đã lưu cài đặt SSH (cổng {}) (khởi chạy trực tiếp trên máy chủ cần quyền root){1}
+Standard performance and power usage	Hiệu năng và mức tiêu thụ năng lượng tiêu chuẩn
+Start	Bắt đầu
+Start at	Bắt đầu từ
+Start it: favor-svc daemon &	Khởi chạy bằng: favor-svc daemon &
+start process did not finish in time	tiến trình khởi chạy không hoàn tất kịp thời gian
+start process exited: {}	tiến trình khởi chạy đã thoát: {}
+Started	Đã khởi chạy
+Started the separate “FavorOS Firewall” app	Đã khởi chạy ứng dụng “Tường lửa FavorOS” riêng biệt
+Starting service {0}…	Đang khởi chạy dịch vụ {0}…
+Startup apps	Ứng dụng khởi động cùng hệ thống
+Startup impact	Ảnh hưởng khi khởi động
+State	Trạng thái
+Status	Trạng thái
+Stealth mode	Chế độ ẩn mình
+Sticky keys	Phím dính
+Stop recording	Dừng quay
+Stopped	Đã dừng
+Stored	Đã lưu trữ
+Strict	Nghiêm ngặt
+Stronger text and borders in the shell and FavorOS apps	Văn bản và viền rõ nét hơn trong giao diện và ứng dụng FavorOS
+Style	Kiểu dáng
+Suspended	Đã tạm ngưng
+Swap	Bộ nhớ hoán đổi
+Swap Alt and Win	Hoán đổi Alt và Win
+Swap file	Tệp hoán đổi
+Swipe up for overview and apps, left or right to switch workspaces	Vuốt lên để xem tổng quan và ứng dụng, vuốt trái hoặc phải để chuyển không gian làm việc
+Switch keyboard layout	Chuyển bố cục bàn phím
+Switch layouts with	Chuyển bố cục bằng
+Switch window	Chuyển cửa sổ
+Switch windows	Chuyển cửa sổ
+Switching between apps (Alt+Tab)	Chuyển đổi giữa các ứng dụng (Alt+Tab)
+Symbols	Ký hiệu
+SYN flood protection	Chống tấn công SYN flood
+Synchronize	Đồng bộ hóa
+Synchronize now	Đồng bộ ngay
+Synchronized	Đã đồng bộ
+system	hệ thống
+System default	Mặc định hệ thống
+System details	Thông tin hệ thống
+System folder	Thư mục hệ thống
+System library {0} is missing: add it to the C:\\Windows\\System32 base layer or a compat-db.toml rule	Thiếu thư viện hệ thống {0}: hãy thêm vào lớp cơ sở C:\\Windows\\System32 hoặc quy tắc compat-db.toml
+System processes	Tiến trình hệ thống
+System sounds	Âm thanh hệ thống
+System sounds volume	Âm lượng âm thanh hệ thống
+Tags	Thẻ
+Tap to click	Chạm để nhấp
+Tap with one finger to left-click, two fingers to right-click	Chạm một ngón để nhấp trái, hai ngón để nhấp phải
+Task Manager	Trình quản lý tác vụ
+Task manager	Trình quản lý tác vụ
+TB	TB
+Technology	Công nghệ
+Temperature	Nhiệt độ
+Terminal	Terminal
+Test	Kiểm tra
+Test PE generated ({2}): {} ({} bytes)	Đã tạo PE thử nghiệm ({2}): {} ({} byte)
+Text	Văn bản
+Text 20 % larger	Chữ lớn hơn 20 %
+Text document	Tài liệu văn bản
+Text Editor	Trình soạn thảo văn bản
+Text files	Tệp văn bản
+Text to add	Văn bản cần thêm
+The app exited with code {}.	Ứng dụng đã thoát với mã {}.
+The app needs the .NET / Wine Mono runtime in the FavorOS image	Ứng dụng cần môi trường chạy .NET / Wine Mono trong ảnh FavorOS
+The boot partition is too small (100 MB or more is needed).	Phân vùng khởi động quá nhỏ (cần tối thiểu 100 MB).
+The boot partition needs 512 MB of free space.	Phân vùng khởi động cần 512 MB dung lượng trống.
+The built-in Win32 engine was not found (expected in {}/bin/wine or in PATH).\nIn Stage 2 the engine (Wine + DXVK + VKD3D) will be packaged into the FavorOS image.	Không tìm thấy công cụ Win32 tích hợp (cần có tại {}/bin/wine hoặc trong PATH).\nỞ Giai đoạn 2, công cụ (Wine + DXVK + VKD3D) sẽ được đóng gói vào ảnh FavorOS.
+The catalogue is empty	Danh mục trống
+The Compose key types characters like «, », —, €, ©, é: press it, then two keys (for example Compose < < = «).	Phím Compose dùng để gõ các ký tự như «, », —, €, ©, é: nhấn phím này, rồi nhấn hai phím (ví dụ: Compose < < = «).
+The current password is wrong.	Mật khẩu hiện tại không đúng.
+the daemon exited right after starting	trình nền đã thoát ngay sau khi khởi chạy
+The disk uses the old MBR format. To install FavorOS, wipe the disk (a GPT table will be created).	Ổ đĩa đang dùng định dạng MBR cũ. Để cài đặt FavorOS, hãy xóa sạch ổ đĩa (bảng phân vùng GPT sẽ được tạo).
+The disk will be wiped completely ({} partitions will be deleted)	Ổ đĩa sẽ bị xóa sạch hoàn toàn ({} phân vùng sẽ bị xóa)
+The document has unsaved changes. Discard them?	Tài liệu có thay đổi chưa được lưu. Hủy bỏ chúng?
+The downloaded file is not a valid SquashFS image.	Tệp đã tải không phải ảnh SquashFS hợp lệ.
+The favor-fwcore app was not found (/usr/bin/favor-fwcore)	Không tìm thấy ứng dụng favor-fwcore (/usr/bin/favor-fwcore)
+The FavorOS service manager is not responding ({}: {1}).	Trình quản lý dịch vụ FavorOS không phản hồi ({}: {1}).
+The first layout is used by default. Switch between them with the shortcut below or from the top bar.	Bố cục đầu tiên được dùng làm mặc định. Chuyển đổi giữa chúng bằng phím tắt bên dưới hoặc từ thanh trên cùng.
+The gateway must be in the same network as the address.	Cổng mặc định phải nằm trong cùng mạng với địa chỉ IP.
+The key must be on a single line	Khóa phải nằm trên một dòng duy nhất
+The language changes immediately in the shell and the apps.	Ngôn ngữ thay đổi ngay lập tức trong giao diện hệ thống và ứng dụng.
+The new partition \"{}\" did not appear in the system.	Phân vùng mới “{}” không xuất hiện trong hệ thống.
+The package conflicts with programs already installed.	Gói này xung đột với các chương trình đã cài đặt.
+The password must be at least 4 characters long.	Mật khẩu phải dài ít nhất 4 ký tự.
+The password must have at least 4 characters.	Mật khẩu phải có ít nhất 4 ký tự.
+The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password.	Mật khẩu bảo vệ màn hình khóa và đăng nhập từ xa (SSH). Để trống để đăng nhập không cần mật khẩu.
+The password protects the lock screen, the console and remote sign-in (SSH).	Mật khẩu bảo vệ màn hình khóa, bảng điều khiển và đăng nhập từ xa (SSH).
+The passwords do not match.	Mật khẩu không khớp.
+The picture of this layout is not available.	Không có hình minh họa cho bố cục này.
+The prepared update was cancelled and removed from disk.	Bản cập nhật đã chuẩn bị đã bị hủy và xóa khỏi ổ đĩa.
+The previous settings return in {} s.	Cài đặt trước đó sẽ quay lại sau {} giây.
+The previous version will start after restart	Phiên bản trước sẽ khởi động sau khi khởi động lại
+The printing service is not running in this system image.	Dịch vụ in không chạy trong ảnh hệ thống này.
+The quick brown fox jumps over the lazy dog	Chú cáo nâu nhanh nhẹn nhảy qua con chó lười biếng
+The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	Các ổ đĩa đã chọn có dung lượng khác nhau ({} và {}): mảng RAID sẽ tính theo dung lượng của ổ nhỏ nhất ({}).
+The speed of RAID 0 and the reliability of RAID 1.	Tốc độ của RAID 0 và độ tin cậy của RAID 1.
+The Start menu is empty ({}).	Menu Bắt đầu đang trống ({}).
+The system keeps running	Hệ thống vẫn tiếp tục chạy
+The tools for this VPN type are not installed in this system image.	Các công cụ cho loại VPN này chưa được cài đặt trong ảnh hệ thống này.
+The VNC port must be in the range 1024..65535 (usually 5900).	Cổng VNC phải nằm trong khoảng 1024..65535 (thường là 5900).
+The whole disk is erased and used for FavorOS.	Toàn bộ ổ đĩa sẽ bị xóa và dùng cho FavorOS.
+The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	Toàn bộ ổ đĩa sẽ bị xóa. Có nhiều ổ đĩa? Chọn «Mảng RAID» để gộp chúng lại.
+The whole disk is used for FavorOS	Toàn bộ ổ đĩa được dùng cho FavorOS
+The whole system updates at once and can roll back if something goes wrong.	Toàn bộ hệ thống cập nhật một lần và có thể quay lại bản cũ nếu xảy ra sự cố.
+The {} container already exists	Container {} đã tồn tại
+The {} container is ready. Its programs will appear in the FavorOS menu.	Container {} đã sẵn sàng. Các chương trình bên trong sẽ xuất hiện trong menu FavorOS.
+Theme	Chủ đề
+Theme, accent colour and wallpaper	Chủ đề, màu nhấn và hình nền
+There are unsaved changes.	Có thay đổi chưa được lưu.
+These are installed applications. Please remove them via the Store.	Đây là các ứng dụng đã cài đặt. Vui lòng gỡ bỏ qua Cửa hàng.
+They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	Tính năng này hoạt động trong phiên FavorOS (favor-comp). Hãy khởi động FavorOS bình thường rồi mở lại trang này.
+This cannot be undone.	Thao tác này không thể hoàn tác.
+This folder is empty	Thư mục này trống
+This is how text looks with your settings.	Đây là cách văn bản hiển thị với cài đặt của bạn.
+This is the installation USB drive — you cannot install onto it.	Đây là ổ USB cài đặt — bạn không thể cài đặt lên ổ này.
+This item will be permanently deleted and cannot be restored.	Mục này sẽ bị xóa vĩnh viễn và không thể khôi phục.
+This month	Tháng này
+This name cannot be used	Không thể dùng tên này
+this package has no windowed program: start it from the Terminal	gói này không có chương trình cửa sổ: hãy khởi chạy từ Terminal
+This release only has an ISO image. For a seamless OTA update, attach favoros-rootfs.sqsh (script os-builder/publish-release.sh).	Bản phát hành này chỉ có ảnh ISO. Để cập nhật OTA liền mạch, hãy đính kèm favoros-rootfs.sqsh (tập lệnh os-builder/publish-release.sh).
+This week	Tuần này
+Thousands of Linux apps from Flathub: browsers, office, games, graphics.	Hàng nghìn ứng dụng Linux từ Flathub: trình duyệt, văn phòng, trò chơi, đồ họa.
+Threads	Luồng
+Three or more disks; survives one failed disk	Từ 3 ổ đĩa trở lên; an toàn nếu hỏng một ổ
+Throughput	Thông lượng
+Tick two or more disks — they become one drive C:. Everything on them will be erased.	Đánh dấu hai ổ đĩa trở lên — chúng sẽ hợp thành một ổ đĩa C:. Mọi dữ liệu trên đó sẽ bị xóa.
+Time	Thời gian
+Time left	Thời gian còn lại
+Time zone	Múi giờ
+to	đến
+Today	Hôm nay
+Too many attempts. Try again in {} s.	Thử quá nhiều lần. Thử lại sau {} giây.
+Top bar	Thanh trên cùng
+Top left	Góc trên bên trái
+Top right	Góc trên bên phải
+Touchpad	Bàn di chuột
+Touchpad gestures	Cử chỉ bàn di chuột
+Transfer rate	Tốc độ truyền
+Trash	Thùng rác
+Trash is empty	Thùng rác trống
+Try again	Thử lại
+Try FavorOS without installing	Dùng thử FavorOS không cần cài đặt
+Try it	Thử ngay
+Try it: click or double-click here, scroll over it	Thử ngay: nhấp, nhấp đúp hoặc cuộn chuột tại đây
+Turn off only for servers without encryption.	Chỉ tắt đối với máy chủ không mã hóa.
+Turn off screen	Tắt màn hình
+Turn off to allow keys only	Tắt để chỉ cho phép đăng nhập bằng khóa
+Turn on and off at set times	Bật và tắt theo thời gian đã đặt
+Turn the screen off after inactivity	Tắt màn hình khi không hoạt động
+Two-finger click	Nhấp hai ngón
+Type	Loại
+Type the name of a program, a command or a Windows program (.exe).	Nhập tên chương trình, lệnh hoặc chương trình Windows (.exe).
+Type to search apps and files	Nhập để tìm ứng dụng và tệp
+Type with the mouse or a touch screen; also opens from the keyboard icon in the panel	Gõ bằng chuột hoặc màn hình cảm ứng; cũng có thể mở từ biểu tượng bàn phím trên thanh
+Type:	Loại:
+Typing	Nhập liệu
+Underline	Gạch dưới
+Undo	Hoàn tác
+Undone	Đã hoàn tác
+Unexpected character '{}' at position {}	Ký tự không mong đợi '{}' tại vị trí {}
+Unexpected end of JSON	Kết thúc JSON bất ngờ
+Ungroup folder	Bỏ nhóm thư mục
+Universal access	Truy cập phổ quát
+Unknown date	Ngày không xác định
+unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	bản phân phối không xác định “{0}” (khả dụng: ubuntu, debian, fedora, arch)
+Unknown program	Chương trình không xác định
+unknown source	nguồn không xác định
+unpacking failed	giải nén thất bại
+Unpin from dock	Bỏ ghim khỏi thanh dock
+Unsupported SSH key type: {}	Loại khóa SSH không được hỗ trợ: {}
+Untagged	Chưa gắn thẻ
+Unterminated \\uXXXX escape	Chuỗi thoát \\uXXXX chưa kết thúc
+Unterminated escape sequence	Chuỗi thoát chưa kết thúc
+Unterminated JSON string	Chuỗi JSON chưa kết thúc
+Until full	Đến khi đầy
+Untitled	Chưa đặt tên
+Up time	Thời gian hoạt động
+Up to 4 layouts can be active at once.	Có thể kích hoạt tối đa 4 bố cục cùng lúc.
+up to {0}× faster	nhanh hơn tới {0}×
+up to {}× faster	nhanh hơn tới {}×
+Update	Cập nhật
+Update all	Cập nhật tất cả
+Updates	Cập nhật
+Updates work on the installed system	Cập nhật chỉ hoạt động trên hệ thống đã cài đặt
+Updating the package list…	Đang cập nhật danh sách gói…
+Usage: service <service> start|stop|restart|reload|status | service --status-all	Cách dùng: service <dịch_vụ> start|stop|restart|reload|status | service --status-all
+USB and network printers, print queue	Máy in USB, máy in mạng và hàng đợi in
+USB drive ({0})	Ổ đĩa USB ({0})
+Use a fixed IP address instead of getting one automatically (DHCP)	Dùng địa chỉ IP cố định thay vì nhận tự động (DHCP)
+Use a proxy server	Sử dụng máy chủ proxy
+use as boot partition (no formatting)	dùng làm phân vùng khởi động (không định dạng)
+Use as default	Đặt làm mặc định
+Use groups	Dùng nhóm
+Useful for Mac keyboards	Hữu ích cho bàn phím Mac
+User	Người dùng
+user \"{0}\" not found	không tìm thấy người dùng “{0}”
+user \"{0}\" not found in /etc/passwd	không tìm thấy người dùng “{0}” trong /etc/passwd
+user \"{0}\" not found in container {1}	không tìm thấy người dùng “{0}” trong container {1}
+User name	Tên người dùng
+Users	Người dùng
+Utilities	Tiện ích
+Utilization	Mức sử dụng
+Version	Phiên bản
+Version {}	Phiên bản {}
+Version, hardware and what FavorOS is built on	Phiên bản, phần cứng và nền tảng xây dựng FavorOS
+Video	Video
+Video memory	Bộ nhớ đồ họa
+Videos	Video
+VirtIO virtual disk ({0})	Ổ đĩa ảo VirtIO ({0})
+Visibility	Khả năng hiển thị
+visible	hiển thị
+VNC server (RFB 3.8) active on port {} ({1}{2}){3}	Máy chủ VNC (RFB 3.8) đang hoạt động trên cổng {} ({1}{2}){3}
+VNC server (screen sharing)	Máy chủ VNC (chia sẻ màn hình)
+VNC server disabled{0}	Máy chủ VNC đã tắt{0}
+Volume	Âm lượng
+VPN	VPN
+Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD	Lỗi khởi tạo Vulkan (DXVK/VKD3D): hãy kiểm tra trình điều khiển GPU (/dev/dri) và Vulkan ICD
+W	W
+Wallpaper	Hình nền
+Warmer colours in the evening are easier on the eyes and help you fall asleep	Màu sắc ấm hơn vào buổi tối giúp dịu mắt và dễ ngủ hơn
+Web browser	Trình duyệt web
+Welcome to FavorOS	Chào mừng đến với FavorOS
+Welcome, {}!	Chào mừng, {}!
+What do you want to do?	Bạn muốn làm gì?
+Where to install	Vị trí cài đặt
+Which app opens links, music, videos, photos and documents	Chọn ứng dụng mở liên kết, nhạc, video, ảnh và tài liệu
+Wi-Fi	Wi-Fi
+Wi-Fi and VPN	Wi-Fi và VPN
+Wi-Fi connection	Kết nối Wi-Fi
+Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right.	Wi-Fi, Bluetooth, âm thanh, độ sáng và giao diện tối — ở góc trên bên phải.
+Will be deleted	Sẽ bị xóa
+Window	Cửa sổ
+Window to the left half	Đưa cửa sổ sang nửa trái
+Window to the right half	Đưa cửa sổ sang nửa phải
+Windows	Windows
+Windows and workspaces overview	Tổng quan cửa sổ và không gian làm việc
+Windows programs	Chương trình Windows
+Windows: {}	Cửa sổ: {}
+Wired	Có dây
+Wired connection	Kết nối có dây
+WireGuard configuration	Cấu hình WireGuard
+WireGuard file	Tệp WireGuard
+Working folder	Thư mục làm việc
+Working set	Tập làm việc
+Workspace 1	Không gian làm việc 1
+Workspace 2	Không gian làm việc 2
+Workspace 3	Không gian làm việc 3
+Workspace 4	Không gian làm việc 4
+wpa_supplicant error: {}	Lỗi wpa_supplicant: {}
+Wrap	Ngắt dòng
+Write	Ghi
+Wrong password. Try again.	Sai mật khẩu. Hãy thử lại.
+Yellow	Vàng
+Yes	Có
+yes	có
+Yesterday	Hôm qua
+You can change them in Settings → Keyboard.	Bạn có thể thay đổi chúng trong Cài đặt → Bàn phím.
+You can find it in the app menu.	Bạn có thể tìm thấy nó trong menu ứng dụng.
+Your account, password and sign-in	Tài khoản, mật khẩu và đăng nhập của bạn
+Your computer is protected	Máy tính của bạn đang được bảo vệ
+Your desktop	Màn hình nền của bạn
+Your name	Tên của bạn
+Zombie	Zombie
+{0} (Flathub, bwrap sandbox={1})	{0} (Flathub, hộp cát bwrap={1})
+{0} B	{0} B
+{0}: a built-in FavorOS service, always enabled.\n	{0}: dịch vụ tích hợp của FavorOS, luôn được bật.\n
+{0}: a built-in FavorOS service, managed by the system.	{0}: dịch vụ tích hợp của FavorOS, do hệ thống quản lý.
+{0}: a built-in FavorOS service, started by the system.	{0}: dịch vụ tích hợp của FavorOS, do hệ thống khởi chạy.
+{0}: this unit type is not supported in FavorOS, skipping.	{0}: loại unit này không được hỗ trợ trong FavorOS, bỏ qua.
+{0}: unknown package type (need .deb, .rpm or .pkg.tar.zst)	{0}: loại gói không xác định (cần .deb, .rpm hoặc .pkg.tar.zst)
+{1} Details: {}	{1} Chi tiết: {}
+{1} error: {}	{1} lỗi: {}
+{1} Release page: {}	{1} Trang phát hành: {}
+{1} {} failed: {2} {3}	{1} {} thất bại: {2} {3}
+{:.0} GB, {:.0} GB free	{:.0} GB, trống {:.0} GB
+{:.0} KB	{:.0} KB
+{:.0} MB	{:.0} MB
+{:.1} GB	{:.1} GB
+{:.1} MB	{:.1} MB
+{:.2} TB	{:.2} TB
+{} exited: {1}	{} đã thoát: {1}
+{} free	còn trống {}
+{} h	{} g
+{} h {} min	{} g {} ph
+{} in queue	{} đang chờ
+{} items	{} mục
+{} left	còn {}
+{} min	{} ph
+{} pages	{} trang
+{} remaining	còn {}
+{} until full	{} đến khi đầy
+{}% · charging	{}% · đang sạc
+{}: timed out	{}: hết thời gian chờ
+“%1” did not close. End it forcibly? Unsaved data will be lost.	“%1” không đóng lại. Buộc kết thúc? Dữ liệu chưa lưu sẽ bị mất.
+“{}” is installed	Đã cài đặt “{}”
+↑↓ choose · Enter paste · Esc close	↑↓ chọn · Enter dán · Esc đóng
+↗ Link	↗ Liên kết
+Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.	Các chương trình đã đóng sẽ mở lại nhanh hơn, nhưng bộ nhớ đang dùng không giảm xuống. Khi tắt, bộ nhớ đệm sẽ được xóa vài giây sau khi đóng chương trình.
+Keep file cache in memory	Giữ bộ nhớ đệm tệp trong bộ nhớ
+Cannot set the clock	Không thể đặt đồng hồ
+dark from	tối từ
+FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses.	FavorOS là phần mềm tự do theo giấy phép GNU GPL phiên bản 3 trở lên. Giấy phép của tất cả các thành phần nằm trong /usr/share/licenses.
+Licences	Giấy phép
+Light by day, dark after sunset	Sáng vào ban ngày, tối sau khi mặt trời lặn
+light from	sáng từ
+No connection to the time servers	Không có kết nối tới máy chủ thời gian
+Off: the date and time are set below	Tắt: ngày và giờ được đặt bên dưới
+Synchronized at	Đồng bộ lúc
+This date does not exist	Ngày này không tồn tại
+Waiting for the network	Đang chờ mạng

@@ -4,229 +4,229 @@ msgstr ""
 "Language: zh_CN\n"
 
 msgid "Allow"
-msgstr ""
+msgstr "允许"
 
 msgid "Block"
-msgstr ""
+msgstr "阻止"
 
 msgid "Reject"
-msgstr ""
+msgstr "拒绝"
 
 msgid "Home network"
-msgstr ""
+msgstr "家庭网络"
 
 msgid "Public network"
-msgstr ""
+msgstr "公共网络"
 
 msgid "Strict"
-msgstr ""
+msgstr "严格"
 
 msgid "Incoming connections are closed; ping and discovery in the local network work."
-msgstr ""
+msgstr "传入连接已关闭；局域网内的 ping 和设备发现正常可用。"
 
 msgid "Invisible on the network: no ping replies, protection against scans and SYN floods."
-msgstr ""
+msgstr "在网络中隐身：不响应 ping，防御端口扫描和 SYN 洪水攻击。"
 
 msgid "Maximum isolation: stealth mode and every blocked packet is logged."
-msgstr ""
+msgstr "最高隔离级别：启用隐身模式并记录每个被阻止的数据包。"
 
 msgid "SSH server (remote terminal)"
-msgstr ""
+msgstr "SSH 服务器（远程终端）"
 
 msgid "RDP server (remote desktop)"
-msgstr ""
+msgstr "RDP 服务器（远程桌面）"
 
 msgid "VNC server (screen sharing)"
-msgstr ""
+msgstr "VNC 服务器（屏幕共享）"
 
 msgid "Firewall"
-msgstr ""
+msgstr "防火墙"
 
 msgid "Overview"
-msgstr ""
+msgstr "概览"
 
 msgid "Rules"
-msgstr ""
+msgstr "规则"
 
 msgid "Open ports"
-msgstr ""
+msgstr "开放端口"
 
 msgid "Log"
-msgstr ""
+msgstr "日志"
 
 msgid "Your computer is protected"
-msgstr ""
+msgstr "您的计算机已受保护"
 
 msgid "Protection is off"
-msgstr ""
+msgstr "保护已关闭"
 
 msgid "All incoming connections are allowed. Turn protection on to block them."
-msgstr ""
+msgstr "允许所有传入连接。请开启保护以阻止此类连接。"
 
 msgid "nftables is not available here; rules are saved and applied in FavorOS."
-msgstr ""
+msgstr "此处不可用 nftables；规则已保存，将在 FavorOS 中应用。"
 
 msgid "Rules are active in the kernel. Profile: {}"
-msgstr ""
+msgstr "规则已在内核中生效。配置文件：{}"
 
 msgid "Rules are saved but not active yet. Press Apply."
-msgstr ""
+msgstr "规则已保存但尚未生效。请点击“应用”。"
 
 msgid "Packets allowed"
-msgstr ""
+msgstr "已放行数据包"
 
 msgid "Packets blocked"
-msgstr ""
+msgstr "已阻止数据包"
 
 msgid "Listening ports"
-msgstr ""
+msgstr "监听端口"
 
 msgid "Network profile"
-msgstr ""
+msgstr "网络配置文件"
 
 msgid "Protection"
-msgstr ""
+msgstr "保护"
 
 msgid "Answer ping"
-msgstr ""
+msgstr "响应 ping"
 
 msgid "Other computers can check that this one is online."
-msgstr ""
+msgstr "其他计算机可以检测此计算机是否在线。"
 
 msgid "Local network discovery"
-msgstr ""
+msgstr "局域网发现"
 
 msgid "mDNS, printers and file sharing in the home network."
-msgstr ""
+msgstr "家庭网络中的 mDNS、打印机和文件共享。"
 
 msgid "Stealth mode"
-msgstr ""
+msgstr "隐身模式"
 
 msgid "Silently drop unwanted packets instead of refusing them."
-msgstr ""
+msgstr "静默丢弃不需要的数据包，而不是拒绝它们。"
 
 msgid "SYN flood protection"
-msgstr ""
+msgstr "SYN 洪水攻击防护"
 
 msgid "Limit the rate of new connections."
-msgstr ""
+msgstr "限制新建连接的速率。"
 
 msgid "Log blocked packets"
-msgstr ""
+msgstr "记录已阻止的数据包"
 
 msgid "Shown on the Log page."
-msgstr ""
+msgstr "显示在“日志”页面上。"
 
 msgid "Block outgoing by default"
-msgstr ""
+msgstr "默认阻止传出连接"
 
 msgid "Only programs allowed by rules can connect out. For experts."
-msgstr ""
+msgstr "仅允许规则放行的程序向外连接。适合高级用户。"
 
 msgid "Rules are checked from top to bottom; anything not allowed is blocked."
-msgstr ""
+msgstr "规则按从上到下的顺序匹配；未被允许的连接均会被阻止。"
 
 msgid "Cancel"
-msgstr ""
+msgstr "取消"
 
 msgid "Add rule"
-msgstr ""
+msgstr "添加规则"
 
 msgid "New rule"
-msgstr ""
+msgstr "新建规则"
 
 msgid "Name"
-msgstr ""
+msgstr "名称"
 
 msgid "For example, Game server"
-msgstr ""
+msgstr "例如：游戏服务器"
 
 msgid "Port or range"
-msgstr ""
+msgstr "端口或范围"
 
 msgid "Source address"
-msgstr ""
+msgstr "源地址"
 
 msgid "any or 192.168.1.0/24"
-msgstr ""
+msgstr "any 或 192.168.1.0/24"
 
 msgid "Incoming"
-msgstr ""
+msgstr "传入"
 
 msgid "Outgoing"
-msgstr ""
+msgstr "传出"
 
 msgid "Port must be a number 1–65535, a range like 6000-6010 or a list."
-msgstr ""
+msgstr "端口必须是 1–65535 的数字、如 6000-6010 的范围或列表。"
 
 msgid "Source must be any, an IP address or a network like 192.168.1.0/24."
-msgstr ""
+msgstr "源地址必须为 any、IP 地址或类似 192.168.1.0/24 的网段。"
 
 msgid "Enter a name for the rule."
-msgstr ""
+msgstr "请输入规则名称。"
 
 msgid "ICMP has no ports; leave the port empty."
-msgstr ""
+msgstr "ICMP 没有端口，请将端口留空。"
 
 msgid "Add"
-msgstr ""
+msgstr "添加"
 
 msgid "No rules yet."
-msgstr ""
+msgstr "暂无规则。"
 
 msgid "port {}"
-msgstr ""
+msgstr "端口 {}"
 
 msgid "from {}"
-msgstr ""
+msgstr "来自 {}"
 
 msgid "system"
-msgstr ""
+msgstr "系统"
 
 msgid "Delete"
-msgstr ""
+msgstr "删除"
 
 msgid "Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it."
-msgstr ""
+msgstr "此计算机上等待网络连接的程序。仅当有规则允许时，端口才可从外部访问。"
 
 msgid "No programs are listening for connections."
-msgstr ""
+msgstr "没有程序正在监听连接。"
 
 msgid "Unknown program"
-msgstr ""
+msgstr "未知程序"
 
 msgid "Allowed"
-msgstr ""
+msgstr "已允许"
 
 msgid "Recently blocked connections."
-msgstr ""
+msgstr "最近被阻止的连接。"
 
 msgid "Logging of blocked packets is off (Overview → Protection)."
-msgstr ""
+msgstr "已阻止数据包日志记录已关闭（概览 → 保护）。"
 
 msgid "Nothing was blocked recently."
-msgstr ""
+msgstr "最近没有连接被阻止。"
 
 msgid "There are unsaved changes."
-msgstr ""
+msgstr "有未保存的更改。"
 
 msgid "Rules applied."
-msgstr ""
+msgstr "规则已应用。"
 
 msgid "Rules saved. They will be applied when FavorOS starts (no permission to change them now)."
-msgstr ""
+msgstr "规则已保存，将在 FavorOS 启动时应用（当前无权更改）。"
 
 msgid "Could not apply the rules: {}"
-msgstr ""
+msgstr "无法应用规则：{}"
 
 msgid "Firewall turned off."
-msgstr ""
+msgstr "防火墙已关闭。"
 
 msgid "Revert"
-msgstr ""
+msgstr "还原"
 
 msgid "Applying…"
-msgstr ""
+msgstr "正在应用…"
 
 msgid "Apply"
-msgstr ""
+msgstr "应用"

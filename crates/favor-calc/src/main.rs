@@ -53,8 +53,13 @@ pub fn apply(expr: &mut String, token: &str, after_result: bool) -> bool {
     false
 }
 
+/// The language writes decimals with a comma (CLDR: de, fr, ru, uk, pt …).
 fn decimal_comma(lang: &str) -> bool {
-    lang == "ru" || lang == "uk"
+    match lang {
+        "ru" | "uk" => true,
+        "en" => false,
+        _ => favor_config::i18n::cldr_of(lang, "@decimal") == Some(","),
+    }
 }
 
 fn render(ui: &CalcWindow, st: &State, comma: bool) {

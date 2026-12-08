@@ -5,7 +5,7 @@
 //!   `OverlayFS` layer) and `switch_root`s cleanly into `/sbin/favor-init` as PID 1.
 //! - **Stage 2 (full OS `/sbin/favor-init`):** starts `mdev` hotplug, loads Ring 0 kernel modules
 //!   (`favor_nt.ko` + `binfmt_pe.ko`), mounts persistent `ext4 casefold` Drive `C:\` (`/dev/vdb`),
-//!   brings up networking (`eth0` + `udhcpc` DHCP), verifies `/dev/ntsync`, GPU, Audio, and bundled
+//!   brings up networking (`eth0` + DHCP via dhcpcd), verifies `/dev/ntsync`, GPU, Audio, and bundled
 //!   Win32 runtime (Wine 10.0 + DXVK 2.6 + VKD3D), and launches the graphical desktop session
 //!   (`favor-comp` with the built-in shell) alongside the console.
 
@@ -968,7 +968,7 @@ fn run_stage2() {
         }
     }
 
-    // 7. Bring up networking (loopback + eth0 DHCP via udhcpc in background),
+    // 7. Bring up networking (loopback + eth0 DHCP via dhcpcd in background),
     //    modern nftables firewall, remote access daemons (SSH/RDP), & Flatpak/Flathub store
     favor_sysroot::accounts::apply(&installed_user, &linux_hash);
     apply_timezone(favor_root);
@@ -1009,15 +1009,15 @@ fn run_stage2() {
     let has_win32 = Path::new("/opt/favoros/runtime/bin/wine").exists();
     let has_flatpak = Path::new("/usr/bin/flatpak").exists();
     let has_nft = Path::new("/usr/sbin/nft").exists() || Path::new("/sbin/nft").exists();
-    let has_fish = Path::new("/usr/bin/fish").exists();
+    let has_bash = Path::new("/usr/bin/bash").exists();
     let has_wezterm = Path::new("/usr/bin/wezterm-gui").exists();
     let has_mc = Path::new("/usr/bin/favor-monitor").exists();
     println!(
-        "[favor-init] Подсистемы: GPU={} | Audio={} | Firewall(nft)={} | Fish={} | WezTerm={} | TaskManager={} | Win32={} | Flatpak={}",
+        "[favor-init] Подсистемы: GPU={} | Audio={} | Firewall(nft)={} | Bash={} | WezTerm={} | TaskManager={} | Win32={} | Flatpak={}",
         if has_gpu { "OK" } else { "--" },
         if has_audio { "OK" } else { "--" },
         if has_nft { "OK" } else { "--" },
-        if has_fish { "OK" } else { "--" },
+        if has_bash { "OK" } else { "--" },
         if has_wezterm { "OK" } else { "--" },
         if has_mc { "OK" } else { "--" },
         if has_win32 { "OK" } else { "--" },
@@ -1051,9 +1051,10 @@ fn run_stage2() {
             std::thread::sleep(std::time::Duration::from_millis(console_backoff_ms));
         }
         let console_started = std::time::Instant::now();
-        // Plain sh on consoles: fish needs a real terminal and exits at once without one,
-        // which turned this loop into a CPU-burning respawn storm.
-        let shell = if Path::new("/bin/sh").exists() {
+        // bash on consoles (busybox sh on images that predate the GNU command line).
+        let shell = if Path::new("/usr/bin/bash").exists() {
+            "/usr/bin/bash"
+        } else if Path::new("/bin/sh").exists() {
             "/bin/sh"
         } else {
             "/bin/busybox"
@@ -1249,9 +1250,10 @@ fn spawn_serial_shell_if_needed(cmdline: &str) {
             "/dev/ttyS0",
             "\n[favor-init] FavorOS serial console ready (/dev/ttyS0).\n",
         );
-        // Plain sh on consoles: fish needs a real terminal and exits at once without one,
-        // which turned this loop into a CPU-burning respawn storm.
-        let shell = if Path::new("/bin/sh").exists() {
+        // bash on consoles (busybox sh on images that predate the GNU command line).
+        let shell = if Path::new("/usr/bin/bash").exists() {
+            "/usr/bin/bash"
+        } else if Path::new("/bin/sh").exists() {
             "/bin/sh"
         } else {
             "/bin/busybox"
@@ -1704,7 +1706,7 @@ fn manual_wired() -> Option<favor_config::Network> {
 }
 
 fn bring_up_network() {
-    // Own DNS servers apply from the first moment (DHCP keeps them via udhcpc.script).
+    // Own DNS servers apply from the first moment (DHCP keeps them via /etc/favor-dhcp.script).
     if let Ok(dns) = fs::read_to_string("/var/lib/favoros/system/dns.override") {
         if !dns.trim().is_empty() {
             let _ = fs::write("/etc/resolv.conf", &dns);
@@ -1763,13 +1765,7 @@ fn bring_up_network() {
                     .stdout(Stdio::null())
                     .stderr(Stdio::null())
                     .status();
-                if Path::new("/bin/udhcpc").exists() && Path::new("/etc/udhcpc.script").exists() {
-                    let _ = Command::new("/bin/udhcpc")
-                        .args(["-i", &iface, "-b", "-s", "/etc/udhcpc.script"])
-                        .stdout(Stdio::null())
-                        .stderr(Stdio::null())
-                        .spawn();
-                }
+                favor_sys::netconfig::start_dhcp(&iface);
                 println!("[favor-init] Wi-Fi автоподключение запущено ({iface})");
             }
         } else if let Some(net) = manual_wired() {
@@ -1781,13 +1777,9 @@ fn bring_up_network() {
                 let _ = Command::new(ip_bin).args(["route", "replace", "default", "via", &gw, "dev", &iface]).status();
             }
             println!("[favor-init] Сеть: {iface} — статический адрес {cidr}");
-        } else if Path::new("/bin/udhcpc").exists() && Path::new("/etc/udhcpc.script").exists() {
-            let _ = Command::new("/bin/udhcpc")
-                .args(["-i", &iface, "-b", "-s", "/etc/udhcpc.script"])
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn();
-            println!("[favor-init] Сеть: интерфейс {iface} поднят (DHCP udhcpc запущен)");
+        } else if favor_sys::netconfig::dhcp_available() {
+            favor_sys::netconfig::start_dhcp(&iface);
+            println!("[favor-init] Сеть: интерфейс {iface} поднят (DHCP)");
         }
     }
 }

@@ -1,0 +1,1587 @@
+# English source	translation
+       Restart the computer: favor-init will apply it atomically with a .prev backup.	       Starta om datorn: favor-init verkställer den atomärt med en .prev-säkerhetskopia.
+  [OK] Case-insensitive NT Registry: {0}	  [OK] Skiftlägesokänsligt NT-register: {0}
+  [OK] FavorOS {1} update prepared ({}).	  [OK] Uppdatering av FavorOS {1} förberedd ({}).
+  [{}] Drive C:\\         : {} (casefold={})	  [{}] Enhet C:\\         : {} (casefold={})
+  [{}] Flatpak store     : {}	  [{}] Flatpak-butik     : {}
+  [{}] Kernel /dev/ntsync: {}	  [{}] Kärna /dev/ntsync : {}
+  [{}] KVM virtualization: {}	  [{}] KVM-virtualisering: {}
+  [{}] Module /dev/favor_nt: {}	  [{}] Modul /dev/favor_nt: {}
+  [{}] Module binfmt_pe  : {}	  [{}] Modul binfmt_pe   : {}
+  [{}] Wayland session   : {}	  [{}] Wayland-session   : {}
+  [{}] Win32 engine      : {}	  [{}] Win32-motor       : {}
+  Architecture   : {}	  Arkitektur     : {}
+  Command        : {}	  Kommando       : {}
+  Current version: {0}	  Nuvarande version: {0}
+  Database rules : {}	  Databasregler  : {}
+  Downloading    : {0}	  Hämtar         : {0}
+  Drive C:\\   : {}	  Enhet C:\\   : {}
+  Drive Z:\\   : {}	  Enhet Z:\\   : {}
+  Environment    :	  Miljö          :
+  Graphics       : {}	  Grafik         : {}
+  Hint           : run `favor update --apply` or open \"Settings -> OS Update\".	  Tips           : kör `favor update --apply` eller öppna ”Inställningar -> OS-uppdatering”.
+  Icon saved: {} ({} bytes)	  Ikon sparad: {} ({} byte)
+  Icons in .rsrc : {}	  Ikoner i .rsrc : {}
+  Imports ({})    : {}	  Importer ({})   : {}
+  Installer      : {}	  Installationsprogram: {}
+  Latest release : {0} ({1})	  Senaste version: {0} ({1})
+  Linux path     : {}	  Linux-sökväg   : {}
+  Manifest DPI   : {}	  Manifest-DPI   : {}
+  Manifest UAC   : {}	  Manifest-UAC   : {}
+  OS root     : {}	  OS-rot      : {}
+  OTA image      : not attached (expected favoros-rootfs.sqsh in the release).	  OTA-avbildning : inte bifogad (förväntade favoros-rootfs.sqsh i utgåvan).
+  OTA image      : {0}	  OTA-avbildning : {0}
+  Page           : https://github.com/{0}/releases	  Sida           : https://github.com/{0}/releases
+  Repository     : https://github.com/{0}	  Förråd         : https://github.com/{0}
+  Runtimes       : {}	  Körtidsmiljöer : {}
+  Sections ({})   : {}	  Sektioner ({})  : {}
+  Shader cache: {}	  Shadercache: {}
+  Status         : FavorOS {0} is up to date.	  Status         : FavorOS {0} är uppdaterat.
+  Status         : the repository has no published releases yet.	  Status         : förrådet har inga publicerade utgåvor ännu.
+  Status         : update available {0} -> {1}!	  Status         : uppdatering tillgänglig {0} -> {1}!
+  Subsystem      : {}	  Delsystem      : {}
+  Target type    : {}	  Måltyp         : {}
+  Type           : {}	  Typ            : {}
+  Wayland driver : {}	  Wayland-drivrutin: {}
+  Win32 engine   : {}	  Win32-motor    : {}
+  Windows path   : {}	  Windows-sökväg : {}
+  Windows version: {}	  Windows-version: {}
+ • firewall: {0}	 • brandvägg: {0}
+ • port {}/TCP opened in the firewall	 • port {}/TCP öppnad i brandväggen
+ • RDP firewall rule disabled	 • RDP-brandväggsregel inaktiverad
+ • SSH firewall rule disabled	 • SSH-brandväggsregel inaktiverad
+ • VNC firewall rule disabled	 • VNC-brandväggsregel inaktiverad
+% Utilization	% användning
+(built-in FavorOS service)	(inbyggd FavorOS-tjänst)
+(outside C:\\)	(utanför C:\\)
++ Copy	+ Kopiera
++ Drive C:	+ Enhet C:
++ EFI	+ EFI
+, view only	, skrivskyddad
+.deb package (Debian / Ubuntu)	.deb-paket (Debian / Ubuntu)
+.rpm package (Fedora / Red Hat)	.rpm-paket (Fedora / Red Hat)
+/s	/s
+1 hour	1 timme
+1 min	1 min
+10 min	10 min
+15 min	15 min
+2 hours	2 timmar
+2 min	2 min
+20 min	20 min
+24-hour clock	24-timmarsklocka
+3 and 4	3 och 4
+30 days	30 dagar
+30 min	30 min
+45 min	45 min
+5 min	5 min
+60 seconds	60 sekunder
+7 days	7 dagar
+<not installed>	<inte installerat>
+=== PE analysis: {} ===	=== PE-analys: {} ===
+[Preview] Checking {} selected disks and clearing old metadata...	[Förhandsvisning] Kontrollerar {} valda diskar och rensar gamla metadata...
+[Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Förhandsvisning] Distribuerar FavorOS 0.5 och profilen C:\\Users\\{} (lösenord: {}, autoinloggning: {})
+[Preview] mdadm {}	[Förhandsvisning] mdadm {}
+[Preview] Mirroring the UEFI bootloader to {} ESP partition(s)...	[Förhandsvisning] Speglar UEFI-starthanteraren till {} ESP-partition(er)...
+[Preview] mkfs.ext4 -L FavorOS_C -O casefold {}	[Förhandsvisning] mkfs.ext4 -L FavorOS_C -O casefold {}
+[Preview] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}	[Förhandsvisning] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}
+\n=== FavorOS auto profile (no manual setup) ===	\n=== Automatisk FavorOS-profil (ingen manuell konfiguration) ===
+\nPress Enter to close the window…	\nTryck på Enter för att stänga fönstret…
+A fast system that runs Windows and Linux programs side by side. A short tour — one minute.	Ett snabbt system som kör Windows- och Linux-program sida vid sida. En kort rundtur — en minut.
+A program is still running in this terminal. Closing will terminate it.	Ett program körs fortfarande i den här terminalen. Om du stänger den avslutas programmet.
+About	Om
+About you	Om dig
+Above normal	Över normal
+Accent colour	Accentfärg
+Access to display, keyboard and mouse	Åtkomst till skärm, tangentbord och mus
+Accessibility	Tillgänglighet
+active	aktiv
+active (kernel NT Registry + Named Pipes)	aktiv (NT-register i kärnan + Named Pipes)
+Active time	Aktiv tid
+active via binfmt_misc	aktiv via binfmt_misc
+Adapter	Nätverkskort
+Add	Lägg till
+Add a layout	Lägg till layout
+Add a printer	Lägg till skrivare
+Add by address	Lägg till via adress
+Add layout…	Lägg till layout…
+Add printer	Lägg till skrivare
+Add printer…	Lägg till skrivare…
+Add rule	Lägg till regel
+Add text	Lägg till text
+Add to desktop	Lägg till på skrivbordet
+Add to favorites	Lägg till i favoriter
+Add VPN	Lägg till VPN
+Added to the menu: {}	Tillagd i menyn: {}
+Address	Adress
+Address of this computer: {}	Den här datorns adress: {}
+administrator	administratör
+Administrator	Administratör
+After name	Efter namn
+Airplane mode	Flygplansläge
+Alert sounds	Varningsljud
+Algorithm	Algoritm
+Align to grid	Ordna mot rutnät
+All	Alla
+all	alla
+All apps	Alla appar
+All apps are up to date	Alla appar är uppdaterade
+All data on the selected disks or partitions marked for erasing will be lost.	All data på valda diskar eller partitioner som markerats för radering kommer att gå förlorad.
+All incoming connections are allowed.	Alla inkommande anslutningar tillåts.
+All incoming connections are allowed. Turn protection on to block them.	Alla inkommande anslutningar tillåts. Aktivera skyddet för att blockera dem.
+Allow	Tillåt
+Allow password sign-in	Tillåt lösenordsinloggning
+Allowed	Tillåten
+Always	Alltid
+An item with this name already exists	Ett objekt med det här namnet finns redan
+Animate wallpaper	Animera bakgrundsbild
+Animation frame rate	Bildfrekvens för animeringar
+Animations	Animeringar
+Answer ping	Svara på ping
+any or 192.168.1.0/24	any eller 192.168.1.0/24
+Any time	När som helst
+App notifications	Appaviseringar
+App Store	Appbutik
+Appearance	Utseende
+Applications	Program
+Apply	Verkställ
+Apply to all	Tillämpa på alla
+Applying…	Verkställer…
+Apps	Appar
+Apps appear here after they send their first notification.	Appar visas här efter att de har skickat sin första avisering.
+Apps from Flathub run in a sandbox and are updated separately from FavorOS.	Appar från Flathub körs i en sandlåda och uppdateras separat från FavorOS.
+Arch Linux package	Arch Linux-paket
+Archive	Arkiv
+Archives	Arkiv
+Array type	RAID-typ
+Assembling array {} ({}) on {}...	Skapar RAID-volym {} ({}) på {}...
+Audio	Ljud
+Audio and video server	Ljud- och videoserver
+Audio device manager	Ljudenhetshanterare
+Aurora	Norrsken
+Auto	Auto
+Auto-hide	Dölj automatiskt
+Automatic DNS	Automatisk DNS
+Automatic firewall sync is off	Automatisk brandväggssynkronisering är av
+Automatic suspend (on battery)	Automatiskt vänteläge (batteridrift)
+Automatic suspend (plugged in)	Automatiskt vänteläge (nätström)
+Available	Tillgängligt
+available (/dev/dri)	tillgänglig (/dev/dri)
+available (/dev/kvm)	tillgänglig (/dev/kvm)
+Available networks	Tillgängliga nätverk
+Average frame time	Genomsnittlig bildrutetid
+B	B
+Back	Tillbaka
+Background opacity	Bakgrundens opacitet
+Background processes	Bakgrundsprocesser
+Backup of the previous version (favor-rootfs.sqsh.prev) not found.	Säkerhetskopian av föregående version (favor-rootfs.sqsh.prev) hittades inte.
+Balance	Balans
+Balanced	Balanserad
+Banners on screen	Banderoller på skärmen
+Banners, «Do not disturb» and notifications from apps	Banderoller, ”Stör ej” och appaviseringar
+Base name	Grundnamn
+Base speed	Bashastighet
+Basic	Standard
+Batch rename	Gruppnamnbyte
+Batch rename…	Gruppnamnbyte…
+Battery	Batteri
+Battery health	Batterihälsa
+Battery, power mode and automatic suspend	Batteri, strömläge och automatiskt vänteläge
+Beam	Streck
+Before name	Före namn
+Below normal	Under normal
+Bitrate	Bithastighet
+Black and white	Svartvitt
+Blinking cursor	Blinkande markör
+Block	Blockera
+Block outgoing by default	Blockera utgående som standard
+Bloom	Blomning
+Blue	Blå
+Bluetooth	Bluetooth
+Bluetooth pairing	Bluetooth-parkoppling
+Blur behind panels	Oskärpa bakom paneler
+Boot (EFI)	Start (EFI)
+Bottom	Nederkant
+Bottom left	Nere till vänster
+Bottom right	Nere till höger
+Bottom-right corner	Nedre högra hörnet
+Brightness	Ljusstyrka
+Brightness is controlled by the monitor.	Ljusstyrkan styrs av bildskärmen.
+Buffers	Buffertar
+By date	Efter datum
+By tags	Efter taggar
+By type	Efter typ
+Bypass for	Kringgå för
+cache	cache
+Cached	Cachat
+Calculating…	Beräknar…
+Calculator	Kalkylator
+Cancel	Avbryt
+Cancel jobs	Avbryt jobb
+Cancel the update	Avbryt uppdateringen
+Cannot add the printer	Det går inte att lägga till skrivaren
+Cannot divide by zero	Kan inte dividera med noll
+Cannot end a system process or the FavorOS shell itself.	Det går inte att avsluta en systemprocess eller själva FavorOS-skalet.
+Cannot open the picture	Det går inte att öppna bilden
+Cannot play this file	Det går inte att spela upp filen
+cannot reach images.linuxcontainers.org: check your internet connection	kan inte nå images.linuxcontainers.org: kontrollera internetanslutningen
+Cannot start the player	Det går inte att starta spelaren
+Capacity	Kapacitet
+Caps Lock key	Caps Lock-tangent
+Case sensitive	Skiftlägeskänslig
+Center	Centrerad
+Change password	Byt lösenord
+Change picture	Byt bild
+Change wallpaper	Byt bakgrundsbild
+Change…	Ändra…
+Characters: {}	Tecken: {}
+Charge	Laddning
+Charge cycles	Laddningscykler
+Charging	Laddar
+Check for updates	Sök efter uppdateringar
+Check now	Sök nu
+Check that the printer is switched on, or enter its address below.	Kontrollera att skrivaren är påslagen, eller ange dess adress nedan.
+Check the address: it should look like 192.168.1.50/24.	Kontrollera adressen: den ska se ut som 192.168.1.50/24.
+Check the clock against internet time servers	Synkronisera klockan mot tidsservrar på internet
+Checking for updates…	Söker efter uppdateringar…
+Checking…	Kontrollerar…
+Choose a balance between performance and battery life	Välj balans mellan prestanda och batteritid
+Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	Välj en partition för enhet C: och en startpartition (EFI). Ledigt utrymme kan användas för nya.
+Choose a picture for the lock screen and the sign-in screen	Välj en bild för låsskärmen och inloggningsskärmen
+Choose the language of the system. You can change it later in Settings.	Välj systemets språk. Du kan ändra det senare i Inställningar.
+Choose…	Välj…
+City, country or UTC offset	Stad, land eller UTC-förskjutning
+Clear	Rensa
+Clear all	Rensa alla
+Clearing old RAID metadata and preparing disks...	Rensar gamla RAID-metadata och förbereder diskar...
+Click a display to configure its settings.	Klicka på en skärm för att ändra dess inställningar.
+Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	Klicka på en genväg och tryck nya tangenter. Esc avbryter, Backspace inaktiverar genvägen.
+Click the clock at the top of the screen.	Klicka på klockan högst upp på skärmen.
+Click to insert · Esc close	Klicka för att infoga · Esc stänger
+Click to sign in	Klicka för att logga in
+Click to unlock	Klicka för att låsa upp
+Clipboard	Urklipp
+Clipboard and emoji	Urklipp och emoji
+Clipboard history	Urklippshistorik
+Close	Stäng
+Close all windows	Stäng alla fönster
+Close tab	Stäng flik
+Close terminal?	Stäng terminalen?
+Close the window	Stäng fönstret
+Close window	Stäng fönster
+Colour	Färg
+Colour warmth	Färgvärme
+Combines the disks into one fast drive C:.	Slår ihop diskarna till en snabb enhet C:.
+Command line	Kommandorad
+Compatibility for X11 programs	Kompatibilitet för X11-program
+Completed	Slutfört
+Compose key	Compose-tangent
+Compositor and desktop shell	Kompositor och skrivbordsskal
+Compositor frames	Kompositorbildrutor
+Compress	Komprimera
+Compressed memory (zram)	Komprimerat minne (zram)
+Compressing…	Komprimerar…
+Compression ratio	Komprimeringsgrad
+Computer name	Datornamn
+Confirm	Bekräfta
+Confirm that this code matches the one shown on {}:	Bekräfta att den här koden stämmer med den som visas på {}:
+Connect	Anslut
+Connect a printer with USB or add one from your network.	Anslut en skrivare via USB eller lägg till en från nätverket.
+Connect to this computer over the network	Anslut till den här datorn över nätverket
+Connected	Ansluten
+Connected to Wi-Fi “{0}”	Ansluten till Wi-Fi ”{0}”
+Connected to Wi-Fi “{0}” ({1}: {2})	Ansluten till Wi-Fi ”{0}” ({1}: {2})
+Connected with USB	Ansluten via USB
+Connected · battery {}%	Ansluten · batteri {}%
+Connected · {}	Ansluten · {}
+Connecting…	Ansluter…
+Container {0} removed	Containern {0} togs bort
+Content moves in the direction of your fingers	Innehållet följer fingrarnas rörelse
+Contents	Innehåll
+Control centre	Kontrollcenter
+Controlled via ACPI platform profile	Styrs via ACPI-plattformsprofil
+Controlled via CPU energy performance preference (EPP)	Styrs via processorns energiprestandaprofil (EPP)
+Controlled via power-profiles-daemon	Styrs via power-profiles-daemon
+Copies	Kopior
+Copy	Kopiera
+Copy path	Kopiera sökväg
+Copy text or a picture — it will show up here so you can paste it again later.	Kopiera text eller en bild — den visas här så att du kan klistra in den igen senare.
+Copying the FavorOS system image (SquashFS) to the target volume...	Kopierar FavorOS-systemavbildningen (SquashFS) till målvolymen...
+Copying the system image…	Kopierar systemavbildningen…
+Copying the system…	Kopierar systemet…
+Copying…	Kopierar…
+Cores	Kärnor
+Corrupted base64 data in the SSH key	Skadad base64-data i SSH-nyckeln
+Could not apply the rules: {}	Kunde inte verkställa reglerna: {}
+Could not authenticate to “{0}” (check the Wi-Fi password)	Kunde inte autentisera mot ”{0}” (kontrollera Wi-Fi-lösenordet)
+Could not check for updates	Kunde inte söka efter uppdateringar
+Could not connect to api.github.com. Check your internet access.	Kunde inte ansluta till api.github.com. Kontrollera internetåtkomsten.
+Could not create folder {}: {1}	Kunde inte skapa mappen {}: {1}
+Could not create {}: {1}	Kunde inte skapa {}: {1}
+could not download the components: check your internet connection	kunde inte hämta komponenterna: kontrollera internetanslutningen
+Could not download the files. Check your internet connection and try again.	Kunde inte hämta filerna. Kontrollera internetanslutningen och försök igen.
+Could not download the Flathub catalogue. Check the internet connection.	Kunde inte hämta Flathub-katalogen. Kontrollera internetanslutningen.
+Could not end PID {1}: {}	Kunde inte avsluta PID {1}: {}
+Could not initialize C:\\: {0}	Kunde inte initiera C:\\: {0}
+Could not install “{}”	Kunde inte installera ”{}”
+Could not open {} for SHA-256: {1}	Kunde inte öppna {} för SHA-256: {1}
+Could not parse number '{0}'	Kunde inte tolka talet '{0}'
+Could not prepare the update file: {0}	Kunde inte förbereda uppdateringsfilen: {0}
+Could not save the password: {}	Kunde inte spara lösenordet: {}
+Could not save {}: {1}	Kunde inte spara {}: {1}
+could not set up yay	kunde inte konfigurera yay
+Could not start curl to check GitHub Releases: {0}	Kunde inte starta curl för att kontrollera GitHub Releases: {0}
+Could not start dropbear: {0}	Kunde inte starta dropbear: {0}
+Could not start nmcli: {0}	Kunde inte starta nmcli: {0}
+Could not start the curl download: {0}	Kunde inte starta curl-hämtningen: {0}
+Could not start wpa_supplicant: {0}	Kunde inte starta wpa_supplicant: {0}
+Could not start xrdp: {0}	Kunde inte starta xrdp: {0}
+Could not start {}: {1}	Kunde inte starta {}: {1}
+Could not write the rollback flag: {0}	Kunde inte skriva återställningsflaggan: {0}
+Could not write {0}: {1}	Kunde inte skriva {0}: {1}
+Could not write {}: {1}	Kunde inte skriva {}: {1}
+CPU	CPU
+CPU time	CPU-tid
+Create	Skapa
+Create folder	Skapa mapp
+Create: {} — {}	Skapa: {} — {}
+Created	Skapad
+Creating copy…	Skapar kopia…
+Creating drive C:…	Skapar enhet C:…
+Creating GPT partition table on {} ({})...	Skapar GPT-partitionstabell på {} ({})...
+Creating partition: {} ({})	Skapar partition: {} ({})
+Current password	Nuvarande lösenord
+Cursor shape	Markörform
+Cut	Klipp ut
+d	d
+Dark	Mörkt
+Dark style	Mörk stil
+Data is stored on every disk. Losing one is not a problem.	Data lagras på varje disk. Att en disk går sönder är inget problem.
+Data will be lost	Data kommer att gå förlorad
+Date	Datum
+Date and time	Datum och tid
+Date modified	Ändringsdatum
+Date, time and language	Datum, tid och språk
+Default	Standard
+Default apps	Standardappar
+Degraded — a disk failed	Degraderad — en disk har slutat fungera
+Delete	Ta bort
+Delete everything in the trash forever?	Ta bort allt i papperskorgen permanent?
+Delete forever	Ta bort permanent
+Delete partition {} ({}, {})	Ta bort partition {} ({}, {})
+Delete permanently	Ta bort permanent
+Delete permanently?	Ta bort permanent?
+Delete the selected items forever?	Ta bort markerade objekt permanent?
+Deleted	Borttagen
+Deleting partitions {} on {1}	Tar bort partitioner {} på {1}
+Description	Beskrivning
+Design capacity	Ursprunglig kapacitet
+Desktop	Skrivbord
+Desktop and dock	Skrivbord och docka
+Desktop portal: file dialogs, screenshots, settings for apps	Skrivbordsportal: fildialoger, skärmbilder, inställningar för appar
+Desktop settings	Skrivbordsinställningar
+Desktop, dock, top bar and workspaces	Skrivbord, docka, övre rad och arbetsytor
+Details	Detaljer
+Developer tools	Utvecklingsverktyg
+Device	Enhet
+Device detection	Enhetsidentifiering
+Device {} can now be safely removed.	Enheten {} kan nu tas bort på ett säkert sätt.
+Devices did not appear: {}	Enheter dök inte upp: {}
+Dimensions	Dimensioner
+Disable while typing	Inaktivera vid skrivning
+Disabled	Inaktiverad
+Discard	Kassera
+Disconnect	Koppla från
+Disconnected	Frånkopplad
+Disconnecting…	Kopplar från…
+Disk	Disk
+Disk read / written	Läst / skrivet på disk
+Disk too small: at least 2 GB is required on each disk.	Disken är för liten: minst 2 GB krävs på varje disk.
+Disk {}	Disk {}
+Disks	Diskar
+Disks and USB drives	Diskar och USB-enheter
+Disks work together, no protection from a disk failure	Diskarna arbetar tillsammans, inget skydd mot diskfel
+Display	Skärm
+Display arrangement	Skärmplacering
+Display charge percentage next to the battery icon in the top bar	Visa laddningsprocent bredvid batteriikonen i den övre raden
+Display settings are not available	Skärminställningar är inte tillgängliga
+DNS	DNS
+DNS servers must be IP addresses, e.g. 1.1.1.1.	DNS-servrar måste vara IP-adresser, t.ex. 1.1.1.1.
+Do not disturb	Stör ej
+Dock	Docka
+Document	Dokument
+Documents	Dokument
+Done	Klar
+Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	Klart! (Förhandsvisningsläge: värddatorns riktiga diskar ändrades inte. I Live FavorOS: {})
+Done.	Klart.
+Double click!	Dubbelklick!
+Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	Dubbelklicka på en .exe-fil för att köra den. Spel och program sparas på enhet C:, precis som i Windows.
+Download and install	Hämta och installera
+Download error {}: {}	Hämtningsfel {}: {}
+Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	Den hämtade filen {} är inte en giltig SquashFS-avbildning (skadad eller ett HTML-svar).
+Downloading FavorOS {}…	Hämtar FavorOS {}…
+Downloading the Flathub catalogue…	Hämtar Flathub-katalogen…
+Downloading {} components…	Hämtar komponenter för {}…
+Downloads	Hämtningar
+Drag a window to a screen edge to fill half of it, to the top — to maximise.	Dra ett fönster till en skärmkant för att fylla halva skärmen, eller uppåt för att maximera.
+Drive C:	Enhet C:
+Drive C: needs at least 4 GB.	Enhet C: kräver minst 4 GB.
+drive C: {}	enhet C: {}
+Driver	Drivrutin
+Drives	Enheter
+Drop here to bookmark	Släpp här för att bokmärka
+Drop on another app to make a folder	Släpp på en annan app för att skapa en mapp
+dropbear exited with an error (code {}). Check /run/favor-ssh.log	dropbear avslutades med ett fel (kod {}). Kontrollera /run/favor-ssh.log
+Dunes	Dyner
+Duplicate	Duplicera
+Duration	Längd
+DVD/ISO drive	DVD/ISO-enhet
+e.g. Office	t.ex. Kontor
+Each desktop keeps its own windows. Super+1…4 switches between them.	Varje skrivbord har sina egna fönster. Super+1…4 växlar mellan dem.
+Earlier this year	Tidigare i år
+Eco (30 fps)	Eko (30 fps)
+Edit	Redigera
+Effects	Effekter
+Emoji	Emoji
+Empty	Tom
+empty command	tomt kommando
+Empty document	Tomt dokument
+Empty trash	Töm papperskorgen
+Empty Trash	Töm papperskorgen
+en {}	sv {}
+Enable intermediate 125%, 150% and 175% scale steps	Aktivera mellanstegen 125 %, 150 % och 175 %
+Enabled	Aktiverad
+ENABLED (Linux kernel)	AKTIVERAD (Linux-kärna)
+End	Avsluta
+End process tree	Avsluta processträd
+End task	Avsluta aktivitet
+End “%1” and all its child processes? Unsaved data will be lost.	Avsluta ”%1” och alla dess underprocesser? Osparad data går förlorad.
+Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	Förstorar skärmen runt pekaren · Super+Alt+8, zooma med Super+Alt+= och Super+Alt+−
+Enter a name for the rule.	Ange ett namn för regeln.
+Enter Password	Ange lösenord
+Enter the network name (SSID)	Ange nätverksnamnet (SSID)
+Enter the PIN or passkey for {}:	Ange PIN-kod eller nyckel för {}:
+Enter this code on {}:	Ange den här koden på {}:
+Enter your name.	Ange ditt namn.
+EnvironmentFile {} not found	EnvironmentFile {} hittades inte
+Erase disk	Radera disk
+Error creating {}: {1}	Fel vid skapande av {}: {1}
+Error downloading the OTA image.	Fel vid hämtning av OTA-avbildningen.
+Error reading volumes: {0}	Fel vid läsning av volymer: {0}
+Error reading {} for SHA-256: {1}	Fel vid läsning av {} för SHA-256: {1}
+Error saving the key: {0}	Fel vid sparande av nyckeln: {0}
+Error saving the keys: {0}	Fel vid sparande av nycklarna: {0}
+Error saving the pending image: {0}	Fel vid sparande av väntande avbildning: {0}
+Error starting curl: {0}	Fel vid start av curl: {0}
+Error starting engine {}: {1}	Fel vid start av motorn {}: {1}
+Error writing {}: {1}	Fel vid skrivning till {}: {1}
+Ethernet	Ethernet
+Every disk holds a full copy; survives a failed disk	Varje disk har en fullständig kopia; klarar ett diskfel
+Existing file	Befintlig fil
+exit code {}	slutkod {}
+Expected ',' or ']' at position {}	Förväntade ',' eller ']' vid position {}
+Expected ',' or '}}' at position {}	Förväntade ',' eller '}}' vid position {}
+Expected ':' after key \"{0}\"	Förväntade ':' efter nyckeln ”{0}”
+Expected a JSON literal at position {}	Förväntade en JSON-literal vid position {}
+Expected a JSON string at position {}	Förväntade en JSON-sträng vid position {}
+Explore	Utforska
+Extra Ctrl	Extra Ctrl
+Extract here	Extrahera här
+Extracting…	Extraherar…
+Failed to run rfkill	Kunde inte köra rfkill
+Failed to start {0}: {1}	Kunde inte starta {0}: {1}
+Fast finger movements move the pointer further	Snabba fingerrörelser flyttar pekaren längre
+Faster than one disk and survives the failure of any one of them.	Snabbare än en enskild disk och klarar att valfri disk går sönder.
+favor-box as-user -- program [arguments]	favor-box as-user -- program [argument]
+favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <package>	favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <paket>
+favor-box install <file.deb|.rpm|.pkg.tar.zst>	favor-box install <fil.deb|.rpm|.pkg.tar.zst>
+favor-box launch <box> <package>	favor-box launch <box> <paket>
+favor-box: unknown command \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>	favor-box: okänt kommando ”{0}”\n  list | create <box> | enter <box> | run <box> -- cmd | install <fil> | sync | rm <box>
+favor-svc — FavorOS service manager\n\n  favor-svc daemon\n  favor-svc <systemctl command> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]	favor-svc — tjänsthanterare för FavorOS\n\n  favor-svc daemon\n  favor-svc <systemctl-kommando> [tjänst…]\n  service <tjänst> start|stop|restart|status\n  journalctl -u <tjänst> [-f] [-n N]
+Favorites	Favoriter
+FavorOS (mirror {})	FavorOS (spegling {})
+FavorOS apps ({}):	FavorOS-appar ({}):
+FavorOS connects to these networks automatically. The last one you chose is preferred.	FavorOS ansluter till dessa nätverk automatiskt. Det du valde senast föredras.
+FavorOS diagnostics:	FavorOS-diagnostik:
+FavorOS drives found:	Hittade FavorOS-enheter:
+FavorOS installation	Installation av FavorOS
+FavorOS installation complete! Volume: {} ({}) • casefold={}	Installationen av FavorOS är klar! Volym: {} ({}) • casefold={}
+FavorOS is built with Smithay and Slint (slint.dev).	FavorOS bygger på Smithay och Slint (slint.dev).
+FavorOS is installed	FavorOS är installerat
+FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.	FavorOS körs från USB-minnet: appar lagras i arbetsminnet och stora appar får inte plats. Installera FavorOS för att använda butiken fullt ut.
+FavorOS is up to date	FavorOS är uppdaterat
+FavorOS Media	FavorOS Media
+FavorOS sysroot initialized:	FavorOS sysroot initierad:
+FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.	FavorOS-uppdateringen {} ({:.1} MB, {2}) är klar att installeras. Starta om datorn för att verkställa den.
+FavorOS updates as a whole: the system image is replaced on restart, your files stay.	FavorOS uppdateras i sin helhet: systemavbildningen byts ut vid omstart, dina filer finns kvar.
+FavorOS Windows Runner	FavorOS Windows-miljö
+FavorOS {} is available	FavorOS {} är tillgängligt
+File	Fil
+File already exists	Filen finns redan
+File operations	Filåtgärder
+Files	Filer
+Files found	Hittade filer
+Filesystem	Filsystem
+Find	Sök
+Find in document	Sök i dokumentet
+Find in history…	Sök i historik…
+Finding out where you are…	Tar reda på var du är…
+Fingers for gestures	Fingrar för gester
+Finishing the setup…	Slutför konfigurationen…
+Firewall	Brandvägg
+Firewall turned off.	Brandväggen är avstängd.
+Flatpak is not installed in this system.	Flatpak är inte installerat i det här systemet.
+Folder	Mapp
+Folder not found	Mappen hittades inte
+Folders	Mappar
+Folders first	Mappar först
+Folds	Veck
+Font	Teckensnitt
+Font size	Teckenstorlek
+For apps started after the change	För appar som startas efter ändringen
+For example, Alex	Till exempel Alex
+For example, Game server	Till exempel Spelserver
+For left-handed use, choose the right button	För vänsterhänt användning, välj höger knapp
+Forget	Glöm
+Format	Format
+format as boot partition	formatera som startpartition
+format as drive C:	formatera som enhet C:
+Formatting boot partition {0}	Formaterar startpartitionen {0}
+Formatting the UEFI system partition (FAT32) on {0}...	Formaterar UEFI-systempartitionen (FAT32) på {0}...
+Formatting {0} as ext4 (casefold for C:\\)...	Formaterar {0} som ext4 (casefold för C:\\)...
+Four or more disks; fast and survives a failed disk	Fyra eller fler diskar; snabbt och klarar ett diskfel
+fps	fps
+Fractional scaling	Bråktalsskalning
+Free	Ledigt
+Free space	Ledigt utrymme
+Free space: {}	Ledigt utrymme: {}
+Frequency driver	Frekvensdrivrutin
+From	Från
+From the location of your network	Från nätverkets plats
+from {}	från {}
+Frosted glass under the top bar, dock and menus	Frostat glas under övre raden, dockan och menyer
+Full charge capacity	Full laddningskapacitet
+Fully charged	Fulladdat
+Games	Spel
+Gateway	Gateway
+gateway	gateway
+GB	GB
+General	Allmänt
+Genie	Ande
+GHz	GHz
+GitHub API rate limit reached. Try again in a few minutes.	Gränsen för GitHub API har nåtts. Försök igen om några minuter.
+GitHub API returned HTTP {0}. Check your internet connection.	GitHub API returnerade HTTP {0}. Kontrollera internetanslutningen.
+GitHub API returned HTTP {0}. Repository: {1}	GitHub API returnerade HTTP {0}. Förråd: {1}
+GitHub connection error: {0}	Anslutningsfel till GitHub: {0}
+Go to desktop 1…4	Gå till skrivbord 1…4
+Good afternoon, {}	God eftermiddag, {}
+Good evening, {}	God kväll, {}
+Good morning and the date in the top-left corner	”God morgon” och datumet i övre vänstra hörnet
+Good morning, {}	God morgon, {}
+Good night, {}	God natt, {}
+GPU	GPU
+GPU clock	GPU-klocka
+Graphics	Grafik
+Graphics and photo	Grafik och foto
+Gray	Grå
+Green	Grön
+Greeting	Hälsning
+Group	Grupp
+h	h
+Handles	Handtag
+Hard disk ({0})	Hårddisk ({0})
+Hardware address	Maskinvaruadress
+HDD	HDD
+Headphones, mice, keyboards and other devices	Hörlurar, möss, tangentbord och andra enheter
+Healthy	Felfri
+hidden (Linux root isolated)	dold (Linux-rot isolerad)
+High	Hög
+High contrast	Hög kontrast
+High performance and power usage	Hög prestanda och hög energiförbrukning
+High priority	Hög prioritet
+Hills	Kullar
+Hold a key here…	Håll ned en tangent här…
+Home	Hem
+Home network	Hemnätverk
+Horizon	Horisont
+Hot corner, window switching and workspaces	Aktivt hörn, fönsterväxling och arbetsytor
+Hot corners	Aktiva hörn
+How long to hold a key before it repeats	Hur länge en tangent hålls ned innan upprepning
+Huge	Enorm
+ICMP has no ports; leave the port empty.	ICMP har inga portar; lämna portfältet tomt.
+Icon size	Ikonstorlek
+Icons grow under the pointer	Ikoner förstoras under pekaren
+Icons on the desktop	Ikoner på skrivbordet
+If any disk fails, the data will be lost. Keep backups.	Om någon disk går sönder går data förlorad. Gör säkerhetskopior.
+If something broke after the last update.	Om något slutade fungera efter den senaste uppdateringen.
+If the server asks for it	Om servern kräver det
+Ignore accidental touches while typing on the keyboard	Ignorera oavsiktliga beröringar medan du skriver
+Image	Bild
+Image Viewer	Bildvisare
+Images	Bilder
+Import a WireGuard or OpenVPN file, or enter PPTP server details.	Importera en WireGuard- eller OpenVPN-fil, eller ange PPTP-serveruppgifter.
+In use	Används
+Include extension	Inkludera filändelse
+Incoming	Inkommande
+Incoming connections are closed by default. Change profiles and rules in the Firewall app.	Inkommande anslutningar är stängda som standard. Ändra profiler och regler i appen Brandvägg.
+Incoming connections are closed; ping and discovery in the local network work.	Inkommande anslutningar är stängda; ping och upptäckt i det lokala nätverket fungerar.
+Incomplete expression	Ofullständigt uttryck
+Incomplete SSH key format (expected: <type> <base64> [comment])	Ofullständigt SSH-nyckelformat (förväntade: <typ> <base64> [kommentar])
+Initialization error: {0}	Initieringsfel: {0}
+Initializing unified drive C:\\ (casefold, user {})...	Initierar gemensam enhet C:\\ (casefold, användare {})...
+Input	Ingång
+Input device	Inmatningsenhet
+Input level	Ingångsnivå
+Input sources	Inmatningskällor
+Input volume	Ingångsvolym
+Install	Installera
+Install a program	Installera ett program
+Install now	Installera nu
+Install on a single disk.	Installera på en enda disk.
+Installation failed	Installationen misslyckades
+Installation failed (code {0}).	Installationen misslyckades (kod {0}).
+Installation failed.	Installationen misslyckades.
+installed	installerad
+Installed	Installerade
+Installed version: {}	Installerad version: {}
+Installing FavorOS…	Installerar FavorOS…
+Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	Installerar UEFI-starthanteraren (BOOTX64.EFI + kärna) på {2} (spegel {}/{})...
+Installing…	Installerar…
+Interface language	Gränssnittsspråk
+Interface language, clock and time zone	Gränssnittsspråk, klocka och tidszon
+internal error	internt fel
+Internet	Internet
+Invalid \\uXXXX	Ogiltig \\uXXXX
+Invalid characters in name	Ogiltiga tecken i namnet
+Invalid disk configuration.	Ogiltig diskkonfiguration.
+Invalid GitHub API response: {0}	Ogiltigt svar från GitHub API: {0}
+Invalid hex number \\u{0}	Ogiltigt hexadecimalt tal \\u{0}
+Invalid JSON number	Ogiltigt JSON-tal
+invalid package name	ogiltigt paketnamn
+Invalid UTF-8 string in JSON	Ogiltig UTF-8-sträng i JSON
+Invert selection	Invertera markering
+Invisible on the network: no ping replies, protection against scans and SYN floods.	Osynlig i nätverket: inga ping-svar, skydd mot skanningar och SYN-flood.
+IP address: {}	IP-adress: {}
+IPv4 address	IPv4-adress
+IPv6 address	IPv6-adress
+Items in Trash can be restored or permanently removed.	Objekt i papperskorgen kan återställas eller tas bort permanent.
+Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}	Jobbet för {0}.service misslyckades: {1}\nSe: systemctl status {0} eller journalctl -u {0}
+KB	KB
+Keep	Behåll
+Keep both	Behåll båda
+Keep partitions	Behåll partitioner
+Keep these display settings?	Behålla de här skärminställningarna?
+Kernel	Kärna
+Keyboard	Tangentbord
+Keyboard shortcuts	Tangentbordsgenvägar
+Landscape	Liggande
+Landscape (flipped)	Liggande (vänd)
+Language	Språk
+Large	Stor
+Large text	Stor text
+Last week	Förra veckan
+Late frames	Sena bildrutor
+Later	Senare
+Launch preparation error: {0}	Fel vid startförberedelse: {0}
+Layout switching	Layoutväxling
+Layouts and keyboard shortcuts	Layouter och tangentbordsgenvägar
+Leave the new password empty to remove it.	Lämna det nya lösenordet tomt för att ta bort lösenordet.
+Left	Vänster
+Left {}%	Vänster {}%
+License	Licens
+Light	Ljust
+Light style	Ljus stil
+Light waves	Ljusvågor
+Limit the rate of new connections.	Begränsa takten för nya anslutningar.
+lines	rader
+Lines: {}	Rader: {}
+Link	Länk
+Link speed	Länkhastighet
+Listening ports	Lyssnande portar
+Live	Levande
+Live microphone level	Mikrofonnivå i realtid
+Live pictures	Levande bilder
+Live wallpapers are drawn by the graphics card and do not load the processor.	Levande bakgrundsbilder ritas av grafikkortet och belastar inte processorn.
+Loading pictures…	Läser in bilder…
+Local disk	Lokal disk
+Local disk (C:)	Lokal disk (C:)
+Local network discovery	Upptäckt i lokalt nätverk
+Location	Plats
+Lock	Lås
+Lock screen	Lås skärmen
+Lock the screen	Lås skärmen
+Lock the screen after	Lås skärmen efter
+Log	Logg
+Log blocked packets	Logga blockerade paket
+Log out	Logga ut
+Logging of blocked packets is off (Overview → Protection).	Loggning av blockerade paket är avstängd (Översikt → Skydd).
+Logical processors	Logiska processorer
+Low	Låg
+Low priority	Låg prioritet
+m	m
+Magnification	Förstoring
+Magnifier	Förstoringsglas
+Magnifier: zoom in	Förstoringsglas: zooma in
+Magnifier: zoom out	Förstoringsglas: zooma ut
+Mail	E-post
+Make a copy	Skapa kopia
+Make default	Gör till standard
+Make FavorOS easier to see, hear and use	Gör FavorOS lättare att se, höra och använda
+Make primary	Gör till primär
+Manual address	Manuell adress
+Manual partitioning	Manuell partitionering
+Maximise	Maximera
+Maximize window	Maximera fönster
+Maximum isolation: stealth mode and every blocked packet is logged.	Maximal isolering: smygläge och varje blockerat paket loggas.
+Maximum speed	Maximal hastighet
+MB	MB
+Mbit/s	Mbit/s
+mDNS, printers and file sharing in the home network.	mDNS, skrivare och fildelning i hemnätverket.
+Media	Media
+Media Player	Mediaspelare
+Medium	Medel
+Members	Medlemmar
+Memory	Minne
+Memory clock	Minnesklocka
+Memory composition	Minnesfördelning
+Memory pressure	Minnestryck
+Menu key	Menytangent
+Message bus between programs	Meddelandebuss mellan program
+MHz	MHz
+Middle click emulation	Emulering av mellanklick
+Minimize animation	Minimeringsanimering
+Mirror	Spegel
+Missing tag_name field in the GitHub Releases response	Fältet tag_name saknas i svaret från GitHub Releases
+Mode	Läge
+Model	Modell
+Modified	Ändrad
+Modified:	Ändrad:
+More…	Mer…
+Mount	Montera
+Mounted at	Monterad på
+Mouse	Mus
+Mouse and touchpad	Mus och pekplatta
+Move	Flytta
+Move to Trash	Flytta till papperskorgen
+Move to “%1”	Flytta till ”%1”
+Move window to the next workspace	Flytta fönster till nästa arbetsyta
+Move window to the previous workspace	Flytta fönster till föregående arbetsyta
+Moving…	Flyttar…
+ms	ms
+Multitasking	Multitasking
+Music	Musik
+Music and video	Musik och video
+Muted	Ljud av
+My devices	Mina enheter
+Name	Namn
+Name + 001	Namn + 001
+Name + 1	Namn + 1
+Name + Date	Namn + datum
+Name cannot be empty	Namnet får inte vara tomt
+Named Pipe creation error: {0}	Fel vid skapande av Named Pipe: {0}
+Named Pipe read error: {0}	Fel vid läsning från Named Pipe: {0}
+Named Pipe write error: {0}	Fel vid skrivning till Named Pipe: {0}
+native binfmt_pe.ko in the kernel	inbyggd binfmt_pe.ko i kärnan
+Natural scrolling	Naturlig rullning
+Nearby devices	Enheter i närheten
+Needs {} disks	Kräver {} diskar
+Network	Nätverk
+Network connections	Nätverksanslutningar
+Network error while contacting GitHub: {0}	Nätverksfel vid kontakt med GitHub: {0}
+Network name	Nätverksnamn
+Network printer	Nätverksskrivare
+Network profile	Nätverksprofil
+Network settings applied.	Nätverksinställningarna har verkställts.
+Never	Aldrig
+new build	ny version
+New devices appear here automatically.	Nya enheter visas här automatiskt.
+New document	Nytt dokument
+New document.txt	Nytt dokument.txt
+New folder	Ny mapp
+New folder with selection	Ny mapp med markering
+New partition	Ny partition
+New password	Nytt lösenord
+New rule	Ny regel
+New tab	Ny flik
+New VPN connection	Ny VPN-anslutning
+New window	Nytt fönster
+Newer	Nyare
+Next	Nästa
+Next keyboard layout	Nästa tangentbordslayout
+Next workspace	Nästa arbetsyta
+nftables is not available here; rules are saved and applied in FavorOS.	nftables är inte tillgängligt här; regler sparas och verkställs i FavorOS.
+Night light	Nattljus
+no	nej
+no (console / X11)	nej (konsol / X11)
+No adapter	Ingen adapter
+No app to open this file	Ingen app kan öppna den här filen
+No applications available	Inga program tillgängliga
+No apps installed yet	Inga appar installerade ännu
+No apps yet	Inga appar ännu
+No Bluetooth adapter	Ingen Bluetooth-adapter
+No Bluetooth adapter found	Ingen Bluetooth-adapter hittades
+no command	inget kommando
+No connection to GitHub. Check Wi-Fi or Ethernet.	Ingen anslutning till GitHub. Kontrollera Wi-Fi eller Ethernet.
+no container \"{0}\"	ingen container ”{0}”
+no container \"{0}\": favor-box create {0}	ingen container ”{0}”: favor-box create {0}
+No emoji found	Inga emoji hittades
+no ExecStart=	ingen ExecStart=
+No file chosen (.conf)	Ingen fil vald (.conf)
+No file chosen (.ovpn)	Ingen fil vald (.ovpn)
+No free space found.	Inget ledigt utrymme hittades.
+No matches	Inga träffar
+No matching files found	Inga matchande filer hittades
+No microphone	Ingen mikrofon
+No new printers found	Inga nya skrivare hittades
+No notifications	Inga aviseringar
+No open windows	Inga öppna fönster
+No paired devices	Inga parkopplade enheter
+No partition selected for \"{}\".	Ingen partition vald för ”{}”.
+no password	inget lösenord
+No pictures here	Inga bilder här
+No printers are set up yet.	Inga skrivare är konfigurerade ännu.
+No printers yet	Inga skrivare ännu
+No programs are listening for connections.	Inga program lyssnar efter anslutningar.
+No response from the GitHub API.	Inget svar från GitHub API.
+No RootFS image (*.sqsh) found in the GitHub release.	Ingen RootFS-avbildning (*.sqsh) hittades i GitHub-utgåvan.
+No RT_GROUP_ICON icon group found in the file.	Ingen ikongrupp RT_GROUP_ICON hittades i filen.
+No rules yet.	Inga regler ännu.
+No sound output found.	Ingen ljudutgång hittades.
+No startup apps. Apps added to startup in their settings, and programs in the Windows Startup folder, appear here.	Inga autostartprogram. Appar som läggs till i autostart i sina inställningar och program i Windows-mappen Autostart visas här.
+No suitable apps	Inga lämpliga appar
+No VPN connections	Inga VPN-anslutningar
+No Wi-Fi adapter	Ingen Wi-Fi-adapter
+No Wi-Fi adapter found	Ingen Wi-Fi-adapter hittades
+No Wi-Fi adapter found (/sys/class/net/*/wireless)	Ingen Wi-Fi-adapter hittades (/sys/class/net/*/wireless)
+No windows on this desktop	Inga fönster på det här skrivbordet
+no {} image in the catalog	ingen avbildning för {} i katalogen
+None	Ingen
+none	ingen
+Normal	Normal
+Not available	Inte tillgänglig
+Not chosen	Inte vald
+Not connected	Inte ansluten
+Not defined	Inte definierad
+Not enough disk space.	Inte tillräckligt med diskutrymme.
+Not found	Hittades inte
+not installed	inte installerad
+not installed (expected in {})	inte installerad (förväntas i {})
+not loaded (run: modprobe ntsync)	inte inläst (kör: modprobe ntsync)
+not loaded (using user-space fallback)	inte inläst (använder reservlösning i användarrymd)
+Not measured	Inte uppmätt
+Not mounted	Inte monterad
+not registered	inte registrerad
+Not running	Körs inte
+not set	inte angivet
+Not synchronized	Inte synkroniserad
+Note: \"{0}\" is run as \"{1}\".	Obs: ”{0}” körs som ”{1}”.
+Nothing	Inget
+Nothing found	Inget hittades
+Nothing here yet	Inget här ännu
+Nothing was blocked recently.	Inget har blockerats nyligen.
+Notifications	Aviseringar
+Notifications and calendar	Aviseringar och kalender
+NT Registry read error: {0}	Läsfel i NT-registret: {0}
+NT Registry write error: {0}	Skrivfel i NT-registret: {0}
+NumLock on at startup	NumLock på vid start
+NVMe drive ({0})	NVMe-enhet ({0})
+occupies	använder
+off	av
+Off	Av
+Off: the pointer moves exactly with the mouse — better for games and precise work	Av: pekaren följer musen exakt — bättre för spel och precisionsarbete
+Office	Kontor
+OK	OK
+Older	Äldre
+on	på
+On	På
+On a schedule	Enligt schema
+On battery	På batteri
+On-screen keyboard	Skärmtangentbord
+One disk	En disk
+Only in the notification list	Endast i aviseringslistan
+Only programs allowed by rules can connect out. For experts.	Endast program som tillåts av regler kan ansluta utåt. För experter.
+Only the current workspace	Endast aktuell arbetsyta
+Only urgent notifications show banners; the rest wait in the list	Endast brådskande aviseringar visas som banderoller; övriga väntar i listan
+Open	Öppna
+Open a PDF document to read it	Öppna ett PDF-dokument för att läsa det
+Open a video or music file to start playing	Öppna en video- eller musikfil för att börja spela upp
+Open Desktop in Files	Öppna Skrivbord i Filer
+Open document	Öppna dokument
+Open document…	Öppna dokument…
+Open file	Öppna fil
+Open file location	Öppna filplats
+Open files	Öppna filer
+Open file…	Öppna fil…
+Open Firewall	Öppna Brandvägg
+Open in new tab	Öppna i ny flik
+Open in new window	Öppna i nytt fönster
+Open in Terminal	Öppna i Terminal
+Open in {}	Öppna i {}
+Open media	Öppna media
+Open ports	Öppna portar
+Open Settings	Öppna Inställningar
+Open Terminal here	Öppna Terminal här
+Open the App Store	Öppna Appbutiken
+Open Trash	Öppna papperskorgen
+Open with	Öppna med
+Open With	Öppna med
+Open with…	Öppna med…
+Open · signal {}%	Öppet · signal {}%
+OpenVPN configuration	OpenVPN-konfiguration
+OpenVPN file	OpenVPN-fil
+Orange	Orange
+Orientation	Orientering
+Other application…	Annat program…
+Other computers can check that this one is online.	Andra datorer kan kontrollera att den här datorn är online.
+Other partitions left unchanged: {0}	Övriga partitioner lämnas oförändrade: {0}
+Others	Övriga
+Otherwise Alt+Tab shows windows from all workspaces	Annars visar Alt+Tab fönster från alla arbetsytor
+Outgoing	Utgående
+Output	Utgång
+Output and input devices, volume and system sounds	Ut- och inmatningsenheter, volym och systemljud
+Output device	Utmatningsenhet
+Overall utilization	Total användning
+Overview	Översikt
+Overview and search	Översikt och sökning
+Owner	Ägare
+Package not found in the repositories.	Paketet hittades inte i förråden.
+Packets allowed	Tillåtna paket
+Packets blocked	Blockerade paket
+Pages	Sidor
+Pair	Parkoppla
+Parent process	Överordnad process
+Particles	Partiklar
+Partition {} ({}, {}): {}	Partition {} ({}, {}): {}
+Password	Lösenord
+Password changed.	Lösenordet har ändrats.
+Password removed. Anyone can unlock this computer.	Lösenordet har tagits bort. Vem som helst kan låsa upp datorn.
+Paste	Klistra in
+Paste a public SSH key (ssh-ed25519 or ssh-rsa)	Klistra in en publik SSH-nyckel (ssh-ed25519 eller ssh-rsa)
+Path	Sökväg
+Path copied	Sökväg kopierad
+Pattern	Mönster
+Paused	Pausad
+PDF document	PDF-dokument
+PDF documents	PDF-dokument
+PDF Viewer	PDF-visare
+PE parse error: {0}	PE-tolkningsfel: {0}
+per second	per sekund
+Performance	Prestanda
+Permissions	Behörigheter
+Petals	Kronblad
+Photos	Foton
+Pictures	Bilder
+PID	PID
+PIN or passkey	PIN-kod eller nyckel
+Pin to dock	Fäst i dockan
+Pinned and running apps. Click a running app to show or hide it.	Fästa och aktiva appar. Klicka på en aktiv app för att visa eller dölja den.
+Platform	Plattform
+Play a short chime on the active output	Spela upp en kort signal på den aktiva utgången
+Play sounds for notifications and system events	Spela upp ljud för aviseringar och systemhändelser
+Plugged in	Nätansluten
+Plugged in, not charging	Nätansluten, laddar inte
+Pointer	Pekare
+Pointer acceleration	Pekaracceleration
+Pointer size	Pekarstorlek
+Pointer speed	Pekarhastighet
+Pointer speed, scrolling and touchpad gestures	Pekarhastighet, rullning och gester på pekplattan
+Port 22. Sign in with the system password or a key.	Port 22. Logga in med systemlösenordet eller en nyckel.
+Port 3389, for the Windows Remote Desktop client	Port 3389, för Windows-klienten Fjärrskrivbord
+Port 5900	Port 5900
+Port must be a number 1–65535, a range like 6000-6010 or a list.	Porten måste vara ett tal 1–65535, ett intervall som 6000-6010 eller en lista.
+Port or range	Port eller intervall
+Port {0} is reserved for the local RDP bridge — choose another port (for example, 5900).	Port {0} är reserverad för den lokala RDP-bryggan — välj en annan port (till exempel 5900).
+port {}	port {}
+Portals for Flatpak apps	Portaler för Flatpak-appar
+Portrait	Stående
+Portrait (flipped)	Stående (vänd)
+Position	Position
+Power	Ström
+Power menu	Strömmeny
+Power mode	Strömläge
+Power saver	Strömsparläge
+Power saving	Energisparläge
+Preparing AUR package builds (base-devel, git, yay)…	Förbereder bygge av AUR-paket (base-devel, git, yay)…
+Preparing disk {0}...	Förbereder disk {0}...
+Preparing pacman keys…	Förbereder pacman-nycklar…
+Preparing the disks…	Förbereder diskarna…
+Preparing…	Förbereder…
+Presentation	Presentation
+Press Esc to cancel	Tryck på Esc för att avbryta
+Press keys…	Tryck på tangenter…
+Press left and right buttons together for a middle click	Tryck vänster och höger knapp samtidigt för mellanklick
+Press modifier keys one at a time: Ctrl, then C instead of Ctrl+C	Tryck på modifieringstangenter en i taget: Ctrl och sedan C i stället för Ctrl+C
+Press Super to see all windows, switch desktops and search for apps.	Tryck på Super för att se alla fönster, byta skrivbord och söka efter appar.
+Preview	Förhandsgranska
+Preview mode: disks will not be changed.	Förhandsvisningsläge: diskarna ändras inte.
+Preview open windows when hovering a dock icon	Förhandsgranska öppna fönster när pekaren hålls över en ikon i dockan
+Previous workspace	Föregående arbetsyta
+Primary	Primär
+Primary button	Primär knapp
+Primary display	Primär skärm
+Print	Skriv ut
+Print on both sides	Dubbelsidig utskrift
+Print test page	Skriv ut testsida
+Printer	Skrivare
+Printer address, e.g. 192.168.1.50	Skrivaradress, t.ex. 192.168.1.50
+Printers	Skrivare
+Printers connected with USB and printers on your network that support IPP Everywhere or AirPrint are found automatically.	Skrivare anslutna via USB och nätverksskrivare med stöd för IPP Everywhere eller AirPrint hittas automatiskt.
+Printing…	Skriver ut…
+Priority	Prioritet
+Prism	Prisma
+Private memory	Privat minne
+Processes	Processer
+Processor	Processor
+Profile: {}. Rules: {}.	Profil: {}. Regler: {}.
+Program	Program
+program not found in the menu	programmet hittades inte i menyn
+Programs	Program
+Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it.	Program på den här datorn som väntar på nätverksanslutningar. En port kan nås utifrån endast om en regel tillåter det.
+Properties	Egenskaper
+protected	skyddad
+Protection	Skydd
+Protection is off	Skyddet är av
+Protection is on	Skyddet är på
+Protects this computer from unwanted network connections	Skyddar datorn mot oönskade nätverksanslutningar
+Proxy	Proxy
+Public network	Offentligt nätverk
+PulseAudio compatibility	PulseAudio-kompatibilitet
+Purple	Lila
+Push the pointer into a screen corner to run an action	För pekaren till ett skärmhörn för att utföra en åtgärd
+Put your device into pairing mode to make it visible here.	Sätt din enhet i parkopplingsläge så att den visas här.
+Quick Look	Snabbvisning
+Quick settings	Snabbinställningar
+RAID 0 · speed	RAID 0 · hastighet
+RAID 1 · mirror	RAID 1 · spegling
+RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {0}).	RAID 10 kräver ett jämnt antal diskar, minst 4 (4, 6, 8; valda: {0}).
+RAID 10 · speed and safety	RAID 10 · hastighet och säkerhet
+RAID 5 needs at least 3 disks (selected: {0}).	RAID 5 kräver minst 3 diskar (valda: {0}).
+RAID 5 · balance	RAID 5 · balans
+RAID array	RAID-volym
+Range	Intervall
+RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	RDP konfigurerad på port {} (xrdp + bryggan favor-comp startar i FavorOS){1}
+RDP server (remote desktop)	RDP-server (fjärrskrivbord)
+RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	RDP-server (xrdp) körs på port {} (bryggan favor-comp :{}){2}
+RDP server stopped{0}	RDP-server stoppad{0}
+RDP settings (port {}) saved (starting it live on the host needs root){1}	RDP-inställningar (port {}) sparade (direktstart på värden kräver root){1}
+Read	Läsning
+Read aloud	Läs upp
+reads up to {0}× faster	läsning upp till {0}× snabbare
+reads up to {}× faster	läsning upp till {}× snabbare
+Ready	Klar
+Ready to install	Redo att installera
+real write	verklig skrivning
+Receive	Mottagning
+Received	Mottaget
+Recent	Senaste
+Recent documents	Senaste dokument
+Recently blocked connections.	Nyligen blockerade anslutningar.
+Recently played	Senast spelade
+Recently used	Senast använda
+recommended	rekommenderad
+Recommended applications	Rekommenderade program
+Recovery	Återställning
+Red	Röd
+Redo	Gör om
+Redone	Gjordes om
+Reduced performance and power usage	Lägre prestanda och lägre energiförbrukning
+Refresh	Uppdatera
+Refresh rate	Uppdateringsfrekvens
+Reject	Neka
+Release over the dock to pin, or on the desktop to add a shortcut	Släpp över dockan för att fästa, eller på skrivbordet för att skapa genväg
+Release {0} has no *.sqsh file for an OTA update.	Utgåvan {0} har ingen *.sqsh-fil för OTA-uppdatering.
+Remote access	Fjärråtkomst
+Remote desktop (RDP)	Fjärrskrivbord (RDP)
+Removable	Flyttbar
+Removable disk	Flyttbar disk
+Remove	Ta bort
+Remove from folder	Ta bort från mapp
+Remove installed Linux applications?	Ta bort installerade Linux-program?
+Remove the installation media and restart the computer.	Ta ut installationsmediet och starta om datorn.
+Removing…	Tar bort…
+Rename	Byt namn
+Rename bookmark	Byt namn på bokmärke
+Rename folder	Byt namn på mapp
+Repeat	Upprepa
+Repeat delay	Fördröjning vid upprepning
+Repeat speed	Upprepningshastighet
+Repeat the password	Upprepa lösenordet
+Replace	Ersätt
+Replace all	Ersätt alla
+Replace text	Ersätt text
+Replace with	Ersätt med
+Replaced: {}	Ersatta: {}
+Require encryption (MPPE 128-bit)	Kräv kryptering (MPPE 128-bitar)
+Reset all	Återställ alla
+Resolution	Upplösning
+Resolution, refresh rate, scale, orientation and brightness	Upplösning, uppdateringsfrekvens, skala, orientering och ljusstyrka
+Restart	Starta om
+Restart now	Starta om nu
+Restart to finish the update	Starta om för att slutföra uppdateringen
+restarted too often (start-limit-hit)	startades om för ofta (start-limit-hit)
+Restore	Återställ
+Restore or minimize window	Återställ eller minimera fönster
+Results for “{}”	Resultat för ”{}”
+Return to the previous version	Återgå till föregående version
+Revert	Återställ
+Review	Granska
+RFB/DES password	RFB/DES-lösenord
+Right	Höger
+Right Alt	Höger Alt
+Right Ctrl	Höger Ctrl
+Right Win	Höger Win
+Right {}%	Höger {}%
+Roll back	Återställ
+Rollback to the previous FavorOS version is scheduled. Restart the system to perform it.	Återställning till föregående FavorOS-version är schemalagd. Starta om systemet för att utföra den.
+Rules	Regler
+Rules applied.	Reglerna har verkställts.
+Rules are active in the kernel. Profile: {}	Reglerna är aktiva i kärnan. Profil: {}
+Rules are checked from top to bottom; anything not allowed is blocked.	Reglerna kontrolleras uppifrån och ned; allt som inte tillåts blockeras.
+Rules are saved but not active yet. Press Apply.	Reglerna är sparade men inte aktiva ännu. Tryck på Verkställ.
+Rules saved. They will be applied when FavorOS starts (no permission to change them now).	Reglerna är sparade. De verkställs när FavorOS startar (behörighet saknas för att ändra dem nu).
+Run	Kör
+Run new task	Kör ny aktivitet
+Run with FavorOS (Windows)	Kör med FavorOS (Windows)
+Running	Körs
+s	s
+Safe to remove hardware	Säker borttagning av maskinvara
+Safely eject	Mata ut säkert
+Same as HTTP	Samma som HTTP
+Save	Spara
+Save as	Spara som
+Save as…	Spara som…
+Save name	Spara namn
+Saved	Sparad
+Saved networks	Sparade nätverk
+Scale	Skala
+Scheduled rollback cancelled.	Schemalagd återställning avbruten.
+Scientific	Vetenskaplig
+Screen	Skärm
+Screen blank	Släck skärmen
+Screen brightness	Skärmens ljusstyrka
+Screen reader	Skärmläsare
+Screen recording	Skärminspelning
+Screen sharing (VNC)	Skärmdelning (VNC)
+Screenshot	Skärmbild
+Screenshot of an area	Skärmbild av ett område
+Screenshot of the screen	Skärmbild av skärmen
+Scrollback history	Rullningshistorik
+Scrolling speed	Rullningshastighet
+Search	Sök
+Search again	Sök igen
+Search by name or PID	Sök efter namn eller PID
+Search emoji	Sök emoji
+Search in current folder and subfolders…	Sök i aktuell mapp och undermappar…
+Search languages	Sök språk
+Search languages and layouts	Sök språk och layouter
+Search programs	Sök program
+Search settings	Sök i inställningar
+Searching for nearby devices…	Söker efter enheter i närheten…
+Secondary click	Sekundärklick
+Secure tunnels to your office or a private network: WireGuard, OpenVPN and PPTP.	Säkra tunnlar till kontoret eller ett privat nätverk: WireGuard, OpenVPN och PPTP.
+Secured · signal {}%	Skyddat · signal {}%
+Seeing	Syn
+Select a disk.	Välj en disk.
+Select a nearby device below to pair it.	Välj en enhet i närheten nedan för att parkoppla den.
+Select all	Markera alla
+Select at least 2 disks for RAID 0.	Välj minst 2 diskar för RAID 0.
+Select at least 2 disks for RAID 1.	Välj minst 2 diskar för RAID 1.
+Select folder	Välj mapp
+Select one disk.	Välj en disk.
+Select or create a boot partition (EFI, 512 MB).	Välj eller skapa en startpartition (EFI, 512 MB).
+Select or create a partition for drive C:.	Välj eller skapa en partition för enhet C:.
+Selected items will be permanently deleted and cannot be restored.	Markerade objekt tas bort permanent och kan inte återställas.
+selected {}	markerade {}
+Selection	Markering
+Send	Skicka
+Sent	Skickat
+Sent to the printer	Skickat till skrivaren
+Server	Server
+Servers	Servrar
+Servers from your router or provider	Servrar från din router eller leverantör
+Services	Tjänster
+session user not found, running as root	sessionsanvändare hittades inte, kör som root
+Set	Ange
+set (SHA-256)	angivet (SHA-256)
+Set a password	Ange ett lösenord
+Set manually	Angiven manuellt
+Set the time zone automatically	Ställ in tidszon automatiskt
+Set time automatically	Ställ in tid automatiskt
+Setting up account {} (password={}, auto-login={})...	Konfigurerar konto {} (lösenord={}, autoinloggning={})...
+Settings	Inställningar
+Several desktops	Flera skrivbord
+SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.	SHA-256-kontrollsumman stämmer inte! Förväntade {}, fick {}. Hämtningen avvisades.
+SHA-256 verified ✓	SHA-256 verifierad ✓
+Shared	Delat
+Shared GPU memory	Delat GPU-minne
+Show at start	Visa vid start
+Show battery percentage	Visa batteriprocent
+Show desktop	Visa skrivbordet
+Show details	Visa detaljer
+Show hidden files	Visa dolda filer
+Show in Files	Visa i Filer
+Show in Store	Visa i Appbutiken
+Show pointer	Visa pekare
+Show seconds	Visa sekunder
+Show the date	Visa datum
+Show the top bar and dock on this screen	Visa övre raden och dockan på den här skärmen
+Show Trash on Desktop	Visa papperskorgen på skrivbordet
+Show window previews	Visa fönsterförhandsvisningar
+Showing first 200 KB	Visar de första 200 KB
+Shown on the Log page.	Visas på sidan Logg.
+Shut down	Stäng av
+Sign in automatically	Logga in automatiskt
+Sign-in and lock	Inloggning och låsning
+Signal	Signal
+Silently drop unwanted packets instead of refusing them.	Släpp oönskade paket tyst i stället för att avvisa dem.
+Single click	Enkelklick
+Single disk	Enskild disk
+Size	Storlek
+Size, GB	Storlek, GB
+Skip	Hoppa över
+Skip the lock screen when the computer starts	Hoppa över låsskärmen när datorn startar
+Sleep	Vänteläge
+Slow motion of the live wallpaper on the desktop	Långsam rörelse för levande bakgrundsbild på skrivbordet
+Small	Liten
+Smart	Smart
+Smooth (display rate)	Mjuk (skärmfrekvens)
+Smooth cursor animation	Mjuk marköranimering
+Smooth transitions in windows and menus	Mjuka övergångar i fönster och menyer
+Snap to the left / right half	Fäst till vänster / höger halva
+Snap windows	Fäst fönster
+software fallback (FS without -O casefold)	programvarureserv (filsystem utan -O casefold)
+Some target names conflict with existing files.	Vissa målnamn krockar med befintliga filer.
+Sort alphabetically	Sortera alfabetiskt
+Sort by	Sortera efter
+Sound	Ljud
+Sound test	Ljudtest
+Source	Källa
+Source address	Källadress
+Source code	Källkod
+Source file	Källfil
+Source must be any, an IP address or a network like 192.168.1.0/24.	Källa måste vara any, en IP-adress eller ett nätverk som 192.168.1.0/24.
+Speaks the focused window, notifications and menu items	Läser upp fokuserat fönster, aviseringar och menyalternativ
+Special characters	Specialtecken
+Speech synthesis is not installed in this system image	Talsyntes är inte installerad i den här systemavbildningen
+Speed	Hastighet
+Speed and mirror	Hastighet och spegling
+Speed and protection	Hastighet och skydd
+Spreadsheet	Kalkylblad
+SquashFS verified ✓	SquashFS verifierad ✓
+SSD	SSD
+SSD drive ({0})	SSD-enhet ({0})
+SSH (terminal)	SSH (terminal)
+SSH configured on port {} (the dropbear daemon will start in FavorOS){1}	SSH konfigurerad på port {} (dropbear-tjänsten startar i FavorOS){1}
+SSH remote access	SSH-fjärråtkomst
+SSH server (Dropbear) running on port {}{1}	SSH-server (Dropbear) körs på port {}{1}
+SSH server (remote terminal)	SSH-server (fjärrterminal)
+SSH server stopped{0}	SSH-server stoppad{0}
+SSH settings (port {}) saved (starting it live on the host needs root){1}	SSH-inställningar (port {}) sparade (direktstart på värden kräver root){1}
+Standard performance and power usage	Normal prestanda och energiförbrukning
+Start	Starta
+Start at	Börja på
+Start it: favor-svc daemon &	Starta den: favor-svc daemon &
+start process did not finish in time	startprocessen slutfördes inte i tid
+start process exited: {}	startprocessen avslutades: {}
+Started	Startad
+Started the separate “FavorOS Firewall” app	Startade den separata appen ”FavorOS Brandvägg”
+Starting service {0}…	Startar tjänsten {0}…
+Startup apps	Autostartprogram
+Startup impact	Startpåverkan
+State	Tillstånd
+Status	Status
+Stealth mode	Smygläge
+Sticky keys	Tröga tangenter
+Stop recording	Stoppa inspelning
+Stopped	Stoppad
+Stored	Lagrat
+Strict	Strikt
+Stronger text and borders in the shell and FavorOS apps	Tydligare text och ramar i skalet och FavorOS-appar
+Style	Stil
+Suspended	Viloläge
+Swap	Växlingsutrymme
+Swap Alt and Win	Byt plats på Alt och Win
+Swap file	Växlingsfil
+Swipe up for overview and apps, left or right to switch workspaces	Svep uppåt för översikt och appar, vänster eller höger för att byta arbetsyta
+Switch keyboard layout	Byt tangentbordslayout
+Switch layouts with	Byt layout med
+Switch window	Växla fönster
+Switch windows	Växla fönster
+Switching between apps (Alt+Tab)	Växla mellan appar (Alt+Tab)
+Symbols	Symboler
+SYN flood protection	Skydd mot SYN-flood
+Synchronize	Synkronisera
+Synchronize now	Synkronisera nu
+Synchronized	Synkroniserad
+system	system
+System default	Systemstandard
+System details	Systeminformation
+System folder	Systemmapp
+System library {0} is missing: add it to the C:\\Windows\\System32 base layer or a compat-db.toml rule	Systembiblioteket {0} saknas: lägg till det i baslagret C:\\Windows\\System32 eller en regel i compat-db.toml
+System processes	Systemprocesser
+System sounds	Systemljud
+System sounds volume	Volym för systemljud
+Tags	Taggar
+Tap to click	Tryck för att klicka
+Tap with one finger to left-click, two fingers to right-click	Tryck med ett finger för vänsterklick, två fingrar för högerklick
+Task Manager	Aktivitetshanteraren
+Task manager	Aktivitetshanteraren
+TB	TB
+Technology	Teknik
+Temperature	Temperatur
+Terminal	Terminal
+Test	Testa
+Test PE generated ({2}): {} ({} bytes)	Test-PE skapad ({2}): {} ({} byte)
+Text	Text
+Text 20 % larger	Text 20 % större
+Text document	Textdokument
+Text Editor	Textredigerare
+Text files	Textfiler
+Text to add	Text att lägga till
+The app exited with code {}.	Appen avslutades med kod {}.
+The app needs the .NET / Wine Mono runtime in the FavorOS image	Appen kräver körtidsmiljön .NET / Wine Mono i FavorOS-avbildningen
+The boot partition is too small (100 MB or more is needed).	Startpartitionen är för liten (minst 100 MB krävs).
+The boot partition needs 512 MB of free space.	Startpartitionen kräver 512 MB ledigt utrymme.
+The built-in Win32 engine was not found (expected in {}/bin/wine or in PATH).\nIn Stage 2 the engine (Wine + DXVK + VKD3D) will be packaged into the FavorOS image.	Den inbyggda Win32-motorn hittades inte (förväntades i {}/bin/wine eller i PATH).\nI steg 2 kommer motorn (Wine + DXVK + VKD3D) att paketeras i FavorOS-avbildningen.
+The catalogue is empty	Katalogen är tom
+The Compose key types characters like «, », —, €, ©, é: press it, then two keys (for example Compose < < = «).	Compose-tangenten skriver tecken som «, », —, €, ©, é: tryck på den och sedan på två tangenter (till exempel Compose < < = «).
+The current password is wrong.	Det nuvarande lösenordet är fel.
+the daemon exited right after starting	bakgrundstjänsten avslutades direkt efter start
+The disk uses the old MBR format. To install FavorOS, wipe the disk (a GPT table will be created).	Disken använder det äldre MBR-formatet. Rensa disken för att installera FavorOS (en GPT-tabell skapas).
+The disk will be wiped completely ({} partitions will be deleted)	Disken kommer att rensas helt ({} partitioner tas bort)
+The document has unsaved changes. Discard them?	Dokumentet har osparade ändringar. Kassera dem?
+The downloaded file is not a valid SquashFS image.	Den hämtade filen är inte en giltig SquashFS-avbildning.
+The favor-fwcore app was not found (/usr/bin/favor-fwcore)	Appen favor-fwcore hittades inte (/usr/bin/favor-fwcore)
+The FavorOS service manager is not responding ({}: {1}).	Tjänsthanteraren för FavorOS svarar inte ({}: {1}).
+The first layout is used by default. Switch between them with the shortcut below or from the top bar.	Den första layouten används som standard. Växla mellan dem med genvägen nedan eller från övre raden.
+The gateway must be in the same network as the address.	Gatewayen måste ligga i samma nätverk som adressen.
+The key must be on a single line	Nyckeln måste stå på en enda rad
+The language changes immediately in the shell and the apps.	Språket ändras direkt i skalet och i apparna.
+The new partition \"{}\" did not appear in the system.	Den nya partitionen ”{}” dök inte upp i systemet.
+The package conflicts with programs already installed.	Paketet står i konflikt med redan installerade program.
+The password must be at least 4 characters long.	Lösenordet måste vara minst 4 tecken långt.
+The password must have at least 4 characters.	Lösenordet måste ha minst 4 tecken.
+The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password.	Lösenordet skyddar låsskärmen och fjärrinloggning (SSH). Lämna tomt för att logga in utan lösenord.
+The password protects the lock screen, the console and remote sign-in (SSH).	Lösenordet skyddar låsskärmen, konsolen och fjärrinloggning (SSH).
+The passwords do not match.	Lösenorden stämmer inte överens.
+The picture of this layout is not available.	Bilden för den här layouten är inte tillgänglig.
+The prepared update was cancelled and removed from disk.	Den förberedda uppdateringen avbröts och togs bort från disken.
+The previous settings return in {} s.	Föregående inställningar återställs om {} s.
+The previous version will start after restart	Föregående version startar efter omstart
+The printing service is not running in this system image.	Utskriftstjänsten körs inte i den här systemavbildningen.
+The quick brown fox jumps over the lazy dog	Flygande bäckasiner söka hwila på mjuka tuvor
+The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	De valda diskarna har olika storlek ({} och {}): RAID-volymen anpassas till den minsta disken ({}).
+The speed of RAID 0 and the reliability of RAID 1.	Hastigheten hos RAID 0 och tillförlitligheten hos RAID 1.
+The Start menu is empty ({}).	Startmenyn är tom ({}).
+The system keeps running	Systemet fortsätter att köras
+The tools for this VPN type are not installed in this system image.	Verktygen för den här VPN-typen är inte installerade i den här systemavbildningen.
+The VNC port must be in the range 1024..65535 (usually 5900).	VNC-porten måste ligga i intervallet 1024..65535 (vanligen 5900).
+The whole disk is erased and used for FavorOS.	Hela disken raderas och används för FavorOS.
+The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	Hela disken raderas. Har du flera diskar? Välj ”RAID-volym” för att kombinera dem.
+The whole disk is used for FavorOS	Hela disken används för FavorOS
+The whole system updates at once and can roll back if something goes wrong.	Hela systemet uppdateras på en gång och kan återställas om något går fel.
+The {} container already exists	Containern {} finns redan
+The {} container is ready. Its programs will appear in the FavorOS menu.	Containern {} är klar. Dess program visas i FavorOS-menyn.
+Theme	Tema
+Theme, accent colour and wallpaper	Tema, accentfärg och bakgrundsbild
+There are unsaved changes.	Det finns osparade ändringar.
+These are installed applications. Please remove them via the Store.	Det här är installerade appar. Ta bort dem via Appbutiken.
+They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	De fungerar i FavorOS-sessionen (favor-comp). Starta FavorOS normalt och öppna den här sidan igen.
+This cannot be undone.	Det här kan inte ångras.
+This folder is empty	Den här mappen är tom
+This is how text looks with your settings.	Så här ser texten ut med dina inställningar.
+This is the installation USB drive — you cannot install onto it.	Det här är installations-USB-minnet — du kan inte installera på det.
+This item will be permanently deleted and cannot be restored.	Det här objektet tas bort permanent och kan inte återställas.
+This month	Den här månaden
+This name cannot be used	Det här namnet kan inte användas
+this package has no windowed program: start it from the Terminal	det här paketet har inget fönsterprogram: starta det från Terminal
+This release only has an ISO image. For a seamless OTA update, attach favoros-rootfs.sqsh (script os-builder/publish-release.sh).	Den här utgåvan innehåller bara en ISO-avbildning. För sömlös OTA-uppdatering, bifoga favoros-rootfs.sqsh (skriptet os-builder/publish-release.sh).
+This week	Den här veckan
+Thousands of Linux apps from Flathub: browsers, office, games, graphics.	Tusentals Linux-appar från Flathub: webbläsare, kontor, spel, grafik.
+Threads	Trådar
+Three or more disks; survives one failed disk	Tre eller fler diskar; klarar ett diskfel
+Throughput	Genomströmning
+Tick two or more disks — they become one drive C:. Everything on them will be erased.	Kryssa i två eller fler diskar — de blir en enda enhet C:. Allt på dem kommer att raderas.
+Time	Tid
+Time left	Tid kvar
+Time zone	Tidszon
+to	till
+Today	Idag
+Too many attempts. Try again in {} s.	För många försök. Försök igen om {} s.
+Top bar	Övre rad
+Top left	Uppe till vänster
+Top right	Uppe till höger
+Touchpad	Pekplatta
+Touchpad gestures	Pekplattegester
+Transfer rate	Överföringshastighet
+Trash	Papperskorg
+Trash is empty	Papperskorgen är tom
+Try again	Försök igen
+Try FavorOS without installing	Prova FavorOS utan att installera
+Try it	Testa
+Try it: click or double-click here, scroll over it	Testa: klicka eller dubbelklicka här, rulla över ytan
+Turn off only for servers without encryption.	Stäng av endast för servrar utan kryptering.
+Turn off screen	Stäng av skärmen
+Turn off to allow keys only	Stäng av för att endast tillåta nycklar
+Turn on and off at set times	Slå på och av vid bestämda tider
+Turn the screen off after inactivity	Stäng av skärmen vid inaktivitet
+Two-finger click	Tvåfingersklick
+Type	Typ
+Type the name of a program, a command or a Windows program (.exe).	Skriv namnet på ett program, ett kommando eller ett Windows-program (.exe).
+Type to search apps and files	Skriv för att söka appar och filer
+Type with the mouse or a touch screen; also opens from the keyboard icon in the panel	Skriv med musen eller pekskärmen; kan också öppnas från tangentbordsikonen i panelen
+Type:	Typ:
+Typing	Skrivning
+Underline	Understrykning
+Undo	Ångra
+Undone	Ångrades
+Unexpected character '{}' at position {}	Oväntat tecken '{}' vid position {}
+Unexpected end of JSON	Oväntat slut på JSON
+Ungroup folder	Lös upp mapp
+Universal access	Hjälpmedel
+Unknown date	Okänt datum
+unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	okänd distribution ”{0}” (tillgängliga: ubuntu, debian, fedora, arch)
+Unknown program	Okänt program
+unknown source	okänd källa
+unpacking failed	uppackning misslyckades
+Unpin from dock	Lossa från dockan
+Unsupported SSH key type: {}	SSH-nyckeltypen stöds inte: {}
+Untagged	Otaggade
+Unterminated \\uXXXX escape	Oavslutad \\uXXXX-sekvens
+Unterminated escape sequence	Oavslutad kontrollsekvens
+Unterminated JSON string	Oavslutad JSON-sträng
+Until full	Tills fulladdat
+Untitled	Namnlös
+Up time	Drifttid
+Up to 4 layouts can be active at once.	Upp till 4 layouter kan vara aktiva samtidigt.
+up to {0}× faster	upp till {0}× snabbare
+up to {}× faster	upp till {}× snabbare
+Update	Uppdatera
+Update all	Uppdatera alla
+Updates	Uppdateringar
+Updates work on the installed system	Uppdateringar fungerar på det installerade systemet
+Updating the package list…	Uppdaterar paketlistan…
+Usage: service <service> start|stop|restart|reload|status | service --status-all	Användning: service <tjänst> start|stop|restart|reload|status | service --status-all
+USB and network printers, print queue	USB- och nätverksskrivare, utskriftskö
+USB drive ({0})	USB-enhet ({0})
+Use a fixed IP address instead of getting one automatically (DHCP)	Använd fast IP-adress i stället för automatisk tilldelning (DHCP)
+Use a proxy server	Använd en proxyserver
+use as boot partition (no formatting)	använd som startpartition (ingen formatering)
+Use as default	Använd som standard
+Use groups	Använd grupper
+Useful for Mac keyboards	Praktiskt för Mac-tangentbord
+User	Användare
+user \"{0}\" not found	användaren ”{0}” hittades inte
+user \"{0}\" not found in /etc/passwd	användaren ”{0}” hittades inte i /etc/passwd
+user \"{0}\" not found in container {1}	användaren ”{0}” hittades inte i containern {1}
+User name	Användarnamn
+Users	Användare
+Utilities	Verktyg
+Utilization	Användning
+Version	Version
+Version {}	Version {}
+Version, hardware and what FavorOS is built on	Version, maskinvara och vad FavorOS bygger på
+Video	Video
+Video memory	Videominne
+Videos	Videor
+VirtIO virtual disk ({0})	Virtuell VirtIO-disk ({0})
+Visibility	Synlighet
+visible	synlig
+VNC server (RFB 3.8) active on port {} ({1}{2}){3}	VNC-server (RFB 3.8) aktiv på port {} ({1}{2}){3}
+VNC server (screen sharing)	VNC-server (skärmdelning)
+VNC server disabled{0}	VNC-server inaktiverad{0}
+Volume	Volym
+VPN	VPN
+Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD	Initieringsfel för Vulkan (DXVK/VKD3D): kontrollera GPU-drivrutinen (/dev/dri) och Vulkan ICD
+W	W
+Wallpaper	Bakgrundsbild
+Warmer colours in the evening are easier on the eyes and help you fall asleep	Varmare färger på kvällen är skonsammare för ögonen och gör det lättare att somna
+Web browser	Webbläsare
+Welcome to FavorOS	Välkommen till FavorOS
+Welcome, {}!	Välkommen, {}!
+What do you want to do?	Vad vill du göra?
+Where to install	Var ska FavorOS installeras
+Which app opens links, music, videos, photos and documents	Vilken app som öppnar länkar, musik, videor, foton och dokument
+Wi-Fi	Wi-Fi
+Wi-Fi and VPN	Wi-Fi och VPN
+Wi-Fi connection	Wi-Fi-anslutning
+Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right.	Wi-Fi, Bluetooth, ljud, ljusstyrka och mörk stil — längst upp till höger.
+Will be deleted	Tas bort
+Window	Fönster
+Window to the left half	Fönster till vänster halva
+Window to the right half	Fönster till höger halva
+Windows	Windows
+Windows and workspaces overview	Översikt över fönster och arbetsytor
+Windows programs	Windows-program
+Windows: {}	Fönster: {}
+Wired	Trådbundet
+Wired connection	Trådbunden anslutning
+WireGuard configuration	WireGuard-konfiguration
+WireGuard file	WireGuard-fil
+Working folder	Arbetsmapp
+Working set	Arbetsuppsättning
+Workspace 1	Arbetsyta 1
+Workspace 2	Arbetsyta 2
+Workspace 3	Arbetsyta 3
+Workspace 4	Arbetsyta 4
+wpa_supplicant error: {}	wpa_supplicant-fel: {}
+Wrap	Radbryt
+Write	Skrivning
+Wrong password. Try again.	Fel lösenord. Försök igen.
+Yellow	Gul
+Yes	Ja
+yes	ja
+Yesterday	Igår
+You can change them in Settings → Keyboard.	Du kan ändra dem i Inställningar → Tangentbord.
+You can find it in the app menu.	Du hittar det i appmenyn.
+Your account, password and sign-in	Ditt konto, lösenord och inloggning
+Your computer is protected	Din dator är skyddad
+Your desktop	Ditt skrivbord
+Your name	Ditt namn
+Zombie	Zombie
+{0} (Flathub, bwrap sandbox={1})	{0} (Flathub, bwrap-sandlåda={1})
+{0} B	{0} B
+{0}: a built-in FavorOS service, always enabled.\n	{0}: inbyggd FavorOS-tjänst, alltid aktiverad.\n
+{0}: a built-in FavorOS service, managed by the system.	{0}: inbyggd FavorOS-tjänst, hanteras av systemet.
+{0}: a built-in FavorOS service, started by the system.	{0}: inbyggd FavorOS-tjänst, startas av systemet.
+{0}: this unit type is not supported in FavorOS, skipping.	{0}: den här enhetstypen stöds inte i FavorOS, hoppar över.
+{0}: unknown package type (need .deb, .rpm or .pkg.tar.zst)	{0}: okänd pakettyp (kräver .deb, .rpm eller .pkg.tar.zst)
+{1} Details: {}	{1} Detaljer: {}
+{1} error: {}	{1} fel: {}
+{1} Release page: {}	{1} Utgåvosida: {}
+{1} {} failed: {2} {3}	{1} {} misslyckades: {2} {3}
+{:.0} GB, {:.0} GB free	{:.0} GB, {:.0} GB ledigt
+{:.0} KB	{:.0} KB
+{:.0} MB	{:.0} MB
+{:.1} GB	{:.1} GB
+{:.1} MB	{:.1} MB
+{:.2} TB	{:.2} TB
+{} exited: {1}	{} avslutades: {1}
+{} free	{} ledigt
+{} h	{} tim
+{} h {} min	{} tim {} min
+{} in queue	{} i kö
+{} items	{} objekt
+{} left	{} kvar
+{} min	{} min
+{} pages	{} sidor
+{} remaining	{} återstår
+{} until full	{} tills fulladdat
+{}% · charging	{}% · laddar
+{}: timed out	{}: tidsgränsen överskreds
+“%1” did not close. End it forcibly? Unsaved data will be lost.	”%1” stängdes inte. Tvinga avslut? Osparad data går förlorad.
+“{}” is installed	”{}” har installerats
+↑↓ choose · Enter paste · Esc close	↑↓ välj · Enter klistra in · Esc stäng
+↗ Link	↗ Länk
+Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.	Stängda program öppnas snabbare igen, men använt minne minskar inte. När det är avstängt rensas cachen några sekunder efter att ett program stängts.
+Keep file cache in memory	Behåll filcache i minnet
+Cannot set the clock	Det gick inte att ställa klockan
+dark from	mörkt från
+FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses.	FavorOS är fri programvara under GNU GPL version 3 eller senare. Licenserna för alla komponenter finns i /usr/share/licenses.
+Licences	Licenser
+Light by day, dark after sunset	Ljust på dagen, mörkt efter solnedgången
+light from	ljust från
+No connection to the time servers	Ingen anslutning till tidsservrarna
+Off: the date and time are set below	Av: datum och tid ställs in nedan
+Synchronized at	Synkroniserad kl.
+This date does not exist	Det här datumet finns inte
+Waiting for the network	Väntar på nätverket

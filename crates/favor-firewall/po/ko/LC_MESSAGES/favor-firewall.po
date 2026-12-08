@@ -4,229 +4,229 @@ msgstr ""
 "Language: ko\n"
 
 msgid "Allow"
-msgstr ""
+msgstr "허용"
 
 msgid "Block"
-msgstr ""
+msgstr "차단"
 
 msgid "Reject"
-msgstr ""
+msgstr "거부"
 
 msgid "Home network"
-msgstr ""
+msgstr "홈 네트워크"
 
 msgid "Public network"
-msgstr ""
+msgstr "공용 네트워크"
 
 msgid "Strict"
-msgstr ""
+msgstr "엄격"
 
 msgid "Incoming connections are closed; ping and discovery in the local network work."
-msgstr ""
+msgstr "들어오는 연결은 차단되며 로컬 네트워크의 ping 및 검색은 작동합니다."
 
 msgid "Invisible on the network: no ping replies, protection against scans and SYN floods."
-msgstr ""
+msgstr "네트워크에서 숨김: ping 응답 없음, 스캔 및 SYN 플러드 방지."
 
 msgid "Maximum isolation: stealth mode and every blocked packet is logged."
-msgstr ""
+msgstr "최대 격리: 스텔스 모드가 켜지고 차단된 모든 패킷이 기록됩니다."
 
 msgid "SSH server (remote terminal)"
-msgstr ""
+msgstr "SSH 서버 (원격 터미널)"
 
 msgid "RDP server (remote desktop)"
-msgstr ""
+msgstr "RDP 서버 (원격 데스크톱)"
 
 msgid "VNC server (screen sharing)"
-msgstr ""
+msgstr "VNC 서버 (화면 공유)"
 
 msgid "Firewall"
-msgstr ""
+msgstr "방화벽"
 
 msgid "Overview"
-msgstr ""
+msgstr "개요"
 
 msgid "Rules"
-msgstr ""
+msgstr "규칙"
 
 msgid "Open ports"
-msgstr ""
+msgstr "열린 포트"
 
 msgid "Log"
-msgstr ""
+msgstr "로그"
 
 msgid "Your computer is protected"
-msgstr ""
+msgstr "컴퓨터가 보호되고 있습니다"
 
 msgid "Protection is off"
-msgstr ""
+msgstr "보호 꺼짐"
 
 msgid "All incoming connections are allowed. Turn protection on to block them."
-msgstr ""
+msgstr "모든 들어오는 연결이 허용됩니다. 차단하려면 보호 기능을 켜세요."
 
 msgid "nftables is not available here; rules are saved and applied in FavorOS."
-msgstr ""
+msgstr "여기서는 nftables를 사용할 수 없습니다. 규칙은 저장되어 FavorOS에서 적용됩니다."
 
 msgid "Rules are active in the kernel. Profile: {}"
-msgstr ""
+msgstr "커널에서 규칙이 활성화되어 있습니다. 프로필: {}"
 
 msgid "Rules are saved but not active yet. Press Apply."
-msgstr ""
+msgstr "규칙이 저장되었지만 아직 활성화되지 않았습니다. 적용을 누르세요."
 
 msgid "Packets allowed"
-msgstr ""
+msgstr "허용된 패킷"
 
 msgid "Packets blocked"
-msgstr ""
+msgstr "차단된 패킷"
 
 msgid "Listening ports"
-msgstr ""
+msgstr "수신 대기 포트"
 
 msgid "Network profile"
-msgstr ""
+msgstr "네트워크 프로필"
 
 msgid "Protection"
-msgstr ""
+msgstr "보호"
 
 msgid "Answer ping"
-msgstr ""
+msgstr "ping 응답"
 
 msgid "Other computers can check that this one is online."
-msgstr ""
+msgstr "다른 컴퓨터가 이 컴퓨터의 온라인 상태를 확인할 수 있습니다."
 
 msgid "Local network discovery"
-msgstr ""
+msgstr "로컬 네트워크 검색"
 
 msgid "mDNS, printers and file sharing in the home network."
-msgstr ""
+msgstr "홈 네트워크의 mDNS, 프린터 및 파일 공유."
 
 msgid "Stealth mode"
-msgstr ""
+msgstr "스텔스 모드"
 
 msgid "Silently drop unwanted packets instead of refusing them."
-msgstr ""
+msgstr "원치 않는 패킷을 거부 응답 없이 조용히 폐기합니다."
 
 msgid "SYN flood protection"
-msgstr ""
+msgstr "SYN 플러드 방지"
 
 msgid "Limit the rate of new connections."
-msgstr ""
+msgstr "새 연결 속도를 제한합니다."
 
 msgid "Log blocked packets"
-msgstr ""
+msgstr "차단된 패킷 기록"
 
 msgid "Shown on the Log page."
-msgstr ""
+msgstr "로그 페이지에 표시됩니다."
 
 msgid "Block outgoing by default"
-msgstr ""
+msgstr "기본적으로 나가는 연결 차단"
 
 msgid "Only programs allowed by rules can connect out. For experts."
-msgstr ""
+msgstr "규칙으로 허용된 프로그램만 외부로 연결할 수 있습니다. 전문가용입니다."
 
 msgid "Rules are checked from top to bottom; anything not allowed is blocked."
-msgstr ""
+msgstr "규칙은 위에서 아래로 확인되며, 허용되지 않은 연결은 모두 차단됩니다."
 
 msgid "Cancel"
-msgstr ""
+msgstr "취소"
 
 msgid "Add rule"
-msgstr ""
+msgstr "규칙 추가"
 
 msgid "New rule"
-msgstr ""
+msgstr "새 규칙"
 
 msgid "Name"
-msgstr ""
+msgstr "이름"
 
 msgid "For example, Game server"
-msgstr ""
+msgstr "예: 게임 서버"
 
 msgid "Port or range"
-msgstr ""
+msgstr "포트 또는 범위"
 
 msgid "Source address"
-msgstr ""
+msgstr "출발지 주소"
 
 msgid "any or 192.168.1.0/24"
-msgstr ""
+msgstr "any 또는 192.168.1.0/24"
 
 msgid "Incoming"
-msgstr ""
+msgstr "들어오는 연결"
 
 msgid "Outgoing"
-msgstr ""
+msgstr "나가는 연결"
 
 msgid "Port must be a number 1–65535, a range like 6000-6010 or a list."
-msgstr ""
+msgstr "포트는 1–65535 사이의 숫자, 6000-6010 같은 범위 또는 목록이어야 합니다."
 
 msgid "Source must be any, an IP address or a network like 192.168.1.0/24."
-msgstr ""
+msgstr "출발지는 any, IP 주소 또는 192.168.1.0/24 같은 네트워크여야 합니다."
 
 msgid "Enter a name for the rule."
-msgstr ""
+msgstr "규칙 이름을 입력하세요."
 
 msgid "ICMP has no ports; leave the port empty."
-msgstr ""
+msgstr "ICMP에는 포트가 없으므로 포트 필드를 비워 두세요."
 
 msgid "Add"
-msgstr ""
+msgstr "추가"
 
 msgid "No rules yet."
-msgstr ""
+msgstr "아직 규칙이 없습니다."
 
 msgid "port {}"
-msgstr ""
+msgstr "포트 {}"
 
 msgid "from {}"
-msgstr ""
+msgstr "{}에서"
 
 msgid "system"
-msgstr ""
+msgstr "시스템"
 
 msgid "Delete"
-msgstr ""
+msgstr "삭제"
 
 msgid "Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it."
-msgstr ""
+msgstr "이 컴퓨터에서 네트워크 연결을 대기 중인 프로그램입니다. 규칙에서 허용한 경우에만 외부에서 포트에 접근할 수 있습니다."
 
 msgid "No programs are listening for connections."
-msgstr ""
+msgstr "연결을 수신 대기 중인 프로그램이 없습니다."
 
 msgid "Unknown program"
-msgstr ""
+msgstr "알 수 없는 프로그램"
 
 msgid "Allowed"
-msgstr ""
+msgstr "허용됨"
 
 msgid "Recently blocked connections."
-msgstr ""
+msgstr "최근 차단된 연결입니다."
 
 msgid "Logging of blocked packets is off (Overview → Protection)."
-msgstr ""
+msgstr "차단된 패킷 기록이 꺼져 있습니다 (개요 → 보호)."
 
 msgid "Nothing was blocked recently."
-msgstr ""
+msgstr "최근 차단된 항목이 없습니다."
 
 msgid "There are unsaved changes."
-msgstr ""
+msgstr "저장하지 않은 변경 내용이 있습니다."
 
 msgid "Rules applied."
-msgstr ""
+msgstr "규칙이 적용되었습니다."
 
 msgid "Rules saved. They will be applied when FavorOS starts (no permission to change them now)."
-msgstr ""
+msgstr "규칙이 저장되었습니다. FavorOS 시작 시 적용됩니다 (현재 변경 권한이 없음)."
 
 msgid "Could not apply the rules: {}"
-msgstr ""
+msgstr "규칙을 적용할 수 없습니다: {}"
 
 msgid "Firewall turned off."
-msgstr ""
+msgstr "방화벽이 꺼졌습니다."
 
 msgid "Revert"
-msgstr ""
+msgstr "되돌리기"
 
 msgid "Applying…"
-msgstr ""
+msgstr "적용 중…"
 
 msgid "Apply"
-msgstr ""
+msgstr "적용"

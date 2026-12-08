@@ -15,40 +15,32 @@ thread_local! {
     static TICK: slint::Timer = slint::Timer::default();
 }
 
-fn t3(lang: &str, en: &str, ru: &str, uk: &str) -> String {
-    match lang {
-        "ru" => ru,
-        "uk" => uk,
-        _ => en,
-    }
-    .to_string()
-}
 
 /// "Synchronized at 14:02 · pool.ntp.org", or why it is not.
 fn status_text(st: Option<&timesync::Status>, lang: &str, h24: bool) -> (String, bool) {
     let Some(st) = st else {
-        return (t3(lang, "Waiting for the network", "Ожидание сети", "Очікування мережі"), false);
+        return (favor_config::i18n::pick_in(lang, "Ожидание сети", "Waiting for the network", "Очікування мережі").to_string(), false);
     };
     if st.ok {
         let at = clock::time_text(&clock::from_unix(st.at as libc::time_t), h24, false);
-        let what = t3(lang, "Synchronized at", "Сверено в", "Звірено о");
+        let what = favor_config::i18n::pick_in(lang, "Сверено в", "Synchronized at", "Звірено о").to_string();
         (format!("{what} {at} · {}", st.server), true)
     } else {
-        (t3(lang, "No connection to the time servers", "Нет связи с серверами времени", "Немає зв'язку з серверами часу"), false)
+        (favor_config::i18n::pick_in(lang, "Нет связи с серверами времени", "No connection to the time servers", "Немає зв'язку з серверами часу").to_string(), false)
     }
 }
 
 /// "Light theme from 7:42" — when the automatic theme changes next.
 fn theme_schedule(ui: &SettingsWindow, lang: &str) -> String {
-    let base = t3(lang, "Light by day, dark after sunset", "Светлая днём, тёмная после заката", "Світла вдень, темна після заходу сонця");
+    let base = favor_config::i18n::pick_in(lang, "Светлая днём, тёмная после заката", "Light by day, dark after sunset", "Світла вдень, темна після заходу сонця").to_string();
     let Some((lat, lon)) = favor_ui::zones::coords(&ui.get_timezone_id()) else { return base };
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
     let Some(next) = favor_config::sun::next_change(lat, lon, now) else { return base };
     let at = clock::time_text(&clock::from_unix(next as libc::time_t), ui.get_clock_24h(), false);
     if favor_config::sun::is_dark(lat, lon, now) {
-        format!("{base} · {} {at}", t3(lang, "light from", "светлая с", "світла з"))
+        format!("{base} · {} {at}", favor_config::i18n::pick_in(lang, "светлая с", "light from", "світла з").to_string())
     } else {
-        format!("{base} · {} {at}", t3(lang, "dark from", "тёмная с", "темна з"))
+        format!("{base} · {} {at}", favor_config::i18n::pick_in(lang, "тёмная с", "dark from", "темна з").to_string())
     }
 }
 
@@ -68,7 +60,7 @@ fn tick(ui: &SettingsWindow, lang: &str) {
     let (text, ok) = if ui.get_auto_time() {
         status_text(st.as_ref(), lang, h24)
     } else {
-        (t3(lang, "Off: the date and time are set below", "Выключено: дата и время задаются ниже", "Вимкнено: дата і час задаються нижче"), false)
+        (favor_config::i18n::pick_in(lang, "Выключено: дата и время задаются ниже", "Off: the date and time are set below", "Вимкнено: дата і час задаються нижче").to_string(), false)
     };
     ui.set_ntp_status(text.into());
     ui.set_ntp_ok(ok);
@@ -151,10 +143,10 @@ pub fn wire(ui: &SettingsWindow, settings: Rc<RefCell<Settings>>) {
                 0,
             );
             let err = match t {
-                None => t3(&lang, "This date does not exist", "Такой даты не существует", "Такої дати не існує"),
+                None => favor_config::i18n::pick_in(&lang, "Такой даты не существует", "This date does not exist", "Такої дати не існує").to_string(),
                 Some(t) => match timesync::set_clock(t as f64) {
                     Ok(()) => String::new(),
-                    Err(e) => format!("{}: {e}", t3(&lang, "Cannot set the clock", "Не удалось установить время", "Не вдалося встановити час")),
+                    Err(e) => format!("{}: {e}", favor_config::i18n::pick_in(&lang, "Не удалось установить время", "Cannot set the clock", "Не вдалося встановити час").to_string()),
                 },
             };
             ui.set_time_error(err.into());

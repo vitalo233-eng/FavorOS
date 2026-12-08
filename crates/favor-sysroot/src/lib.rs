@@ -429,30 +429,17 @@ pub fn try_enable_casefold(path: &Path) -> bool {
     }
 }
 
+pub mod crypt;
+
 /// Login accounts for console/SSH: the system password from Settings or the installer is stored
 /// as a crypt hash (`linux_password_hash` in favor-install.toml) and applied to `root`, `user`
 /// and an administrator account named after the FavorOS user (e.g. `ssh sotiomake@pc`).
 pub mod accounts {
     use std::fs;
 
-    /// SHA-512 crypt hash via busybox `mkpasswd` (`None` if unavailable).
+    /// SHA-512 crypt hash for `/etc/shadow` (`None` for an empty password).
     pub fn crypt_password(password: &str) -> Option<String> {
-        if password.is_empty() {
-            return None;
-        }
-        use std::io::Write;
-        use std::process::{Command, Stdio};
-        let mut child = Command::new("busybox")
-            .args(["mkpasswd", "-m", "sha512"])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .ok()?;
-        child.stdin.take()?.write_all(format!("{password}\n").as_bytes()).ok()?;
-        let out = child.wait_with_output().ok()?;
-        let h = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        h.starts_with('$').then_some(h)
+        crate::crypt::hash_password(password)
     }
 
     /// Linux login name derived from the FavorOS user name (lowercase ASCII), if usable.
@@ -471,6 +458,9 @@ pub mod accounts {
         let gecos: String = user_name.chars().filter(|c| *c != ':' && *c != '\n').collect();
         let mut out = vec![];
         for l in passwd.lines() {
+            // fish is gone since FavorOS moved to bash: accounts from older images follow.
+            let l = l.replace(":/usr/bin/fish", ":/usr/bin/bash");
+            let l = l.as_str();
             let f: Vec<&str> = l.split(':').collect();
             if f.len() < 7 {
                 out.push(l.to_string());
@@ -547,7 +537,7 @@ mod account_tests {
         let pw = "root:x:0:0:FavorOS Administrator:/root:/usr/bin/fish\nalex:x:0:0:Alex:/root:/bin/sh\nuser:x:1000:1000:FavorOS User:/home/Alex:/usr/bin/fish\n";
         let gr = "root:x:0:\nvideo:x:44:\nuser:x:1000:\n";
         let (p, g) = rewrite_accounts(pw, gr, "Alex", "alex");
-        assert_eq!(p, "root:x:0:0:FavorOS Administrator:/root:/usr/bin/fish\nalex:x:1000:1000:Alex:/home/Alex:/usr/bin/fish\n");
+        assert_eq!(p, "root:x:0:0:FavorOS Administrator:/root:/usr/bin/bash\nalex:x:1000:1000:Alex:/home/Alex:/usr/bin/bash\n");
         assert_eq!(g, "root:x:0:\nvideo:x:44:\nalex:x:1000:\n");
         // Idempotent.
         assert_eq!(rewrite_accounts(&p, &g, "Alex", "alex"), (p.clone(), g.clone()));

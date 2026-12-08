@@ -1,0 +1,1587 @@
+# English source	translation
+       Restart the computer: favor-init will apply it atomically with a .prev backup.	       컴퓨터를 재시작하세요. favor-init가 .prev 백업과 함께 원자적으로 적용합니다.
+  [OK] Case-insensitive NT Registry: {0}	  [OK] 대소문자 미구분 NT 레지스트리: {0}
+  [OK] FavorOS {1} update prepared ({}).	  [OK] FavorOS {1} 업데이트가 준비되었습니다 ({}).
+  [{}] Drive C:\\         : {} (casefold={})	  [{}] C:\\ 드라이브       : {} (casefold={})
+  [{}] Flatpak store     : {}	  [{}] Flatpak 스토어     : {}
+  [{}] Kernel /dev/ntsync: {}	  [{}] 커널 /dev/ntsync   : {}
+  [{}] KVM virtualization: {}	  [{}] KVM 가상화         : {}
+  [{}] Module /dev/favor_nt: {}	  [{}] 모듈 /dev/favor_nt : {}
+  [{}] Module binfmt_pe  : {}	  [{}] 모듈 binfmt_pe     : {}
+  [{}] Wayland session   : {}	  [{}] Wayland 세션       : {}
+  [{}] Win32 engine      : {}	  [{}] Win32 엔진         : {}
+  Architecture   : {}	  아키텍처       : {}
+  Command        : {}	  명령           : {}
+  Current version: {0}	  현재 버전      : {0}
+  Database rules : {}	  데이터베이스 규칙: {}
+  Downloading    : {0}	  다운로드 중    : {0}
+  Drive C:\\   : {}	  C:\\ 드라이브 : {}
+  Drive Z:\\   : {}	  Z:\\ 드라이브 : {}
+  Environment    :	  환경           :
+  Graphics       : {}	  그래픽         : {}
+  Hint           : run `favor update --apply` or open \"Settings -> OS Update\".	  힌트           : `favor update --apply`를 실행하거나 \"설정 -> OS 업데이트\"를 여세요.
+  Icon saved: {} ({} bytes)	  아이콘 저장됨: {} ({}바이트)
+  Icons in .rsrc : {}	  .rsrc 내 아이콘: {}
+  Imports ({})    : {}	  가져오기 ({})   : {}
+  Installer      : {}	  설치 프로그램  : {}
+  Latest release : {0} ({1})	  최신 릴리스    : {0} ({1})
+  Linux path     : {}	  Linux 경로     : {}
+  Manifest DPI   : {}	  매니페스트 DPI : {}
+  Manifest UAC   : {}	  매니페스트 UAC : {}
+  OS root     : {}	  OS 루트     : {}
+  OTA image      : not attached (expected favoros-rootfs.sqsh in the release).	  OTA 이미지     : 첨부되지 않음 (릴리스에 favoros-rootfs.sqsh가 필요합니다).
+  OTA image      : {0}	  OTA 이미지     : {0}
+  Page           : https://github.com/{0}/releases	  페이지         : https://github.com/{0}/releases
+  Repository     : https://github.com/{0}	  저장소         : https://github.com/{0}
+  Runtimes       : {}	  런타임         : {}
+  Sections ({})   : {}	  섹션 ({})       : {}
+  Shader cache: {}	  셰이더 캐시: {}
+  Status         : FavorOS {0} is up to date.	  상태           : FavorOS {0}이(가) 최신 상태입니다.
+  Status         : the repository has no published releases yet.	  상태           : 저장소에 아직 게시된 릴리스가 없습니다.
+  Status         : update available {0} -> {1}!	  상태           : 업데이트 가능 {0} -> {1}!
+  Subsystem      : {}	  하위 시스템    : {}
+  Target type    : {}	  대상 유형      : {}
+  Type           : {}	  유형           : {}
+  Wayland driver : {}	  Wayland 드라이버: {}
+  Win32 engine   : {}	  Win32 엔진     : {}
+  Windows path   : {}	  Windows 경로   : {}
+  Windows version: {}	  Windows 버전   : {}
+ • firewall: {0}	 • 방화벽: {0}
+ • port {}/TCP opened in the firewall	 • 방화벽에서 {}/TCP 포트가 열렸습니다
+ • RDP firewall rule disabled	 • RDP 방화벽 규칙 비활성화됨
+ • SSH firewall rule disabled	 • SSH 방화벽 규칙 비활성화됨
+ • VNC firewall rule disabled	 • VNC 방화벽 규칙 비활성화됨
+% Utilization	사용률(%)
+(built-in FavorOS service)	(FavorOS 기본 제공 서비스)
+(outside C:\\)	(C:\\ 외부)
++ Copy	+ 복사
++ Drive C:	+ C: 드라이브
++ EFI	+ EFI
+, view only	, 보기 전용
+.deb package (Debian / Ubuntu)	.deb 패키지 (Debian / Ubuntu)
+.rpm package (Fedora / Red Hat)	.rpm 패키지 (Fedora / Red Hat)
+/s	/s
+1 hour	1시간
+1 min	1분
+10 min	10분
+15 min	15분
+2 hours	2시간
+2 min	2분
+20 min	20분
+24-hour clock	24시간제
+3 and 4	3 및 4
+30 days	30일
+30 min	30분
+45 min	45분
+5 min	5분
+60 seconds	60초
+7 days	7일
+<not installed>	<설치되지 않음>
+=== PE analysis: {} ===	=== PE 분석: {} ===
+[Preview] Checking {} selected disks and clearing old metadata...	[미리 보기] 선택한 디스크 {}개를 확인하고 이전 메타데이터를 지우는 중...
+[Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[미리 보기] FavorOS 0.5 및 프로필 C:\\Users\\{} 배포 중 (암호: {}, 자동 로그인: {})
+[Preview] mdadm {}	[미리 보기] mdadm {}
+[Preview] Mirroring the UEFI bootloader to {} ESP partition(s)...	[미리 보기] UEFI 부트로더를 ESP 파티션 {}개에 미러링하는 중...
+[Preview] mkfs.ext4 -L FavorOS_C -O casefold {}	[미리 보기] mkfs.ext4 -L FavorOS_C -O casefold {}
+[Preview] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}	[미리 보기] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}
+\n=== FavorOS auto profile (no manual setup) ===	\n=== FavorOS 자동 프로필 (수동 설정 없음) ===
+\nPress Enter to close the window…	\n창을 닫으려면 Enter를 누르세요…
+A fast system that runs Windows and Linux programs side by side. A short tour — one minute.	Windows와 Linux 프로그램을 나란히 실행하는 빠른 시스템입니다. 1분간의 짧은 안내를 시작합니다.
+A program is still running in this terminal. Closing will terminate it.	이 터미널에서 프로그램이 아직 실행 중입니다. 창을 닫으면 해당 프로그램이 종료됩니다.
+About	시스템 정보
+About you	사용자 정보
+Above normal	보통 초과
+Accent colour	강조 색
+Access to display, keyboard and mouse	화면, 키보드 및 마우스 접근
+Accessibility	접근성
+active	활성
+active (kernel NT Registry + Named Pipes)	활성 (커널 NT 레지스트리 + Named Pipes)
+Active time	활성 시간
+active via binfmt_misc	binfmt_misc를 통해 활성
+Adapter	어댑터
+Add	추가
+Add a layout	키보드 배열 추가
+Add a printer	프린터 추가
+Add by address	주소로 추가
+Add layout…	배열 추가…
+Add printer	프린터 추가
+Add printer…	프린터 추가…
+Add rule	규칙 추가
+Add text	텍스트 추가
+Add to desktop	바탕 화면에 추가
+Add to favorites	즐겨찾기에 추가
+Add VPN	VPN 추가
+Added to the menu: {}	메뉴에 추가됨: {}
+Address	주소
+Address of this computer: {}	이 컴퓨터의 주소: {}
+administrator	관리자
+Administrator	관리자
+After name	이름 뒤
+Airplane mode	비행기 탑승 모드
+Alert sounds	알림음
+Algorithm	알고리즘
+Align to grid	격자에 맞춤
+All	모두
+all	모두
+All apps	모든 앱
+All apps are up to date	모든 앱이 최신 상태입니다
+All data on the selected disks or partitions marked for erasing will be lost.	선택한 디스크 또는 삭제하도록 표시된 파티션의 모든 데이터가 손실됩니다.
+All incoming connections are allowed.	모든 들어오는 연결이 허용됩니다.
+All incoming connections are allowed. Turn protection on to block them.	모든 들어오는 연결이 허용됩니다. 차단하려면 보호 기능을 켜세요.
+Allow	허용
+Allow password sign-in	암호 로그인 허용
+Allowed	허용됨
+Always	항상
+An item with this name already exists	이 이름의 항목이 이미 있습니다
+Animate wallpaper	배경 화면 애니메이션
+Animation frame rate	애니메이션 프레임률
+Animations	애니메이션
+Answer ping	ping 응답
+any or 192.168.1.0/24	any 또는 192.168.1.0/24
+Any time	모든 기간
+App notifications	앱 알림
+App Store	앱 스토어
+Appearance	모양
+Applications	애플리케이션
+Apply	적용
+Apply to all	모두 적용
+Applying…	적용 중…
+Apps	앱
+Apps appear here after they send their first notification.	앱이 첫 알림을 보낸 후 여기에 표시됩니다.
+Apps from Flathub run in a sandbox and are updated separately from FavorOS.	Flathub의 앱은 샌드박스에서 실행되며 FavorOS와 별도로 업데이트됩니다.
+Arch Linux package	Arch Linux 패키지
+Archive	압축 파일
+Archives	압축 파일
+Array type	배열 유형
+Assembling array {} ({}) on {}...	배열 {} ({}) 구성 중 ({})...
+Audio	오디오
+Audio and video server	오디오 및 비디오 서버
+Audio device manager	오디오 장치 관리자
+Aurora	오로라
+Auto	자동
+Auto-hide	자동 숨기기
+Automatic DNS	자동 DNS
+Automatic firewall sync is off	자동 방화벽 동기화가 꺼져 있습니다
+Automatic suspend (on battery)	자동 절전 (배터리 사용 시)
+Automatic suspend (plugged in)	자동 절전 (전원 연결 시)
+Available	사용 가능
+available (/dev/dri)	사용 가능 (/dev/dri)
+available (/dev/kvm)	사용 가능 (/dev/kvm)
+Available networks	사용 가능한 네트워크
+Average frame time	평균 프레임 시간
+B	B
+Back	뒤로
+Background opacity	배경 불투명도
+Background processes	백그라운드 프로세스
+Backup of the previous version (favor-rootfs.sqsh.prev) not found.	이전 버전의 백업(favor-rootfs.sqsh.prev)을 찾을 수 없습니다.
+Balance	좌우 균형
+Balanced	균형 조정
+Banners on screen	화면 배너
+Banners, «Do not disturb» and notifications from apps	배너, «방해 금지» 및 앱 알림
+Base name	기본 이름
+Base speed	기본 속도
+Basic	기본
+Batch rename	일괄 이름 바꾸기
+Batch rename…	일괄 이름 바꾸기…
+Battery	배터리
+Battery health	배터리 상태
+Battery, power mode and automatic suspend	배터리, 전원 모드 및 자동 절전
+Beam	세로선
+Before name	이름 앞
+Below normal	보통 미만
+Bitrate	비트레이트
+Black and white	흑백
+Blinking cursor	커서 깜빡임
+Block	차단
+Block outgoing by default	기본적으로 나가는 연결 차단
+Bloom	블룸
+Blue	파란색
+Bluetooth	Bluetooth
+Bluetooth pairing	Bluetooth 페어링
+Blur behind panels	패널 뒤 흐림 효과
+Boot (EFI)	부팅 (EFI)
+Bottom	아래쪽
+Bottom left	왼쪽 아래
+Bottom right	오른쪽 아래
+Bottom-right corner	오른쪽 아래 모서리
+Brightness	밝기
+Brightness is controlled by the monitor.	밝기는 모니터에서 직접 조절합니다.
+Buffers	버퍼
+By date	날짜별
+By tags	태그별
+By type	유형별
+Bypass for	프록시 제외
+cache	캐시
+Cached	캐시됨
+Calculating…	계산 중…
+Calculator	계산기
+Cancel	취소
+Cancel jobs	작업 취소
+Cancel the update	업데이트 취소
+Cannot add the printer	프린터를 추가할 수 없습니다
+Cannot divide by zero	0으로 나눌 수 없습니다
+Cannot end a system process or the FavorOS shell itself.	시스템 프로세스 또는 FavorOS 셸 자체는 종료할 수 없습니다.
+Cannot open the picture	이미지를 열 수 없습니다
+Cannot play this file	이 파일을 재생할 수 없습니다
+cannot reach images.linuxcontainers.org: check your internet connection	images.linuxcontainers.org에 연결할 수 없습니다. 인터넷 연결을 확인하세요
+Cannot start the player	플레이어를 시작할 수 없습니다
+Capacity	용량
+Caps Lock key	Caps Lock 키
+Case sensitive	대소문자 구분
+Center	가운데
+Change password	암호 변경
+Change picture	사진 변경
+Change wallpaper	배경 화면 변경
+Change…	변경…
+Characters: {}	문자: {}
+Charge	충전량
+Charge cycles	충전 횟수
+Charging	충전 중
+Check for updates	업데이트 확인
+Check now	지금 확인
+Check that the printer is switched on, or enter its address below.	프린터 전원이 켜져 있는지 확인하거나 아래에 주소를 입력하세요.
+Check the address: it should look like 192.168.1.50/24.	주소를 확인하세요. 192.168.1.50/24 형식이어야 합니다.
+Check the clock against internet time servers	인터넷 시간 서버와 시계 동기화
+Checking for updates…	업데이트 확인 중…
+Checking…	확인 중…
+Choose a balance between performance and battery life	성능과 배터리 사용 시간 사이의 균형을 선택하세요
+Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	C: 드라이브 파티션과 부팅 (EFI) 파티션을 선택하세요. 빈 공간에 새 파티션을 만들 수도 있습니다.
+Choose a picture for the lock screen and the sign-in screen	잠금 화면과 로그인 화면에 표시할 이미지를 선택하세요
+Choose the language of the system. You can change it later in Settings.	시스템 언어를 선택하세요. 나중에 설정에서 변경할 수 있습니다.
+Choose…	선택…
+City, country or UTC offset	도시, 국가 또는 UTC 오프셋
+Clear	지우기
+Clear all	모두 지우기
+Clearing old RAID metadata and preparing disks...	이전 RAID 메타데이터를 지우고 디스크를 준비하는 중...
+Click a display to configure its settings.	설정을 구성할 디스플레이를 클릭하세요.
+Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	단축키를 클릭하고 새 키를 누르세요. Esc는 취소, Backspace는 단축키 해제입니다.
+Click the clock at the top of the screen.	화면 상단의 시계를 클릭하세요.
+Click to insert · Esc close	클릭하여 삽입 · Esc로 닫기
+Click to sign in	클릭하여 로그인
+Click to unlock	클릭하여 잠금 해제
+Clipboard	클립보드
+Clipboard and emoji	클립보드 및 이모지
+Clipboard history	클립보드 기록
+Close	닫기
+Close all windows	모든 창 닫기
+Close tab	탭 닫기
+Close terminal?	터미널을 닫으시겠습니까?
+Close the window	창 닫기
+Close window	창 닫기
+Colour	컬러
+Colour warmth	색온도
+Combines the disks into one fast drive C:.	디스크들을 하나의 빠른 C: 드라이브로 통합합니다.
+Command line	명령줄
+Compatibility for X11 programs	X11 프로그램 호환성
+Completed	완료됨
+Compose key	Compose 키
+Compositor and desktop shell	컴포지터 및 바탕 화면 셸
+Compositor frames	컴포지터 프레임
+Compress	압축
+Compressed memory (zram)	압축 메모리 (zram)
+Compressing…	압축 중…
+Compression ratio	압축률
+Computer name	컴퓨터 이름
+Confirm	확인
+Confirm that this code matches the one shown on {}:	이 코드가 {}에 표시된 코드와 일치하는지 확인하세요:
+Connect	연결
+Connect a printer with USB or add one from your network.	USB로 프린터를 연결하거나 네트워크에서 추가하세요.
+Connect to this computer over the network	네트워크를 통해 이 컴퓨터에 연결
+Connected	연결됨
+Connected to Wi-Fi “{0}”	Wi-Fi “{0}”에 연결됨
+Connected to Wi-Fi “{0}” ({1}: {2})	Wi-Fi “{0}”에 연결됨 ({1}: {2})
+Connected with USB	USB로 연결됨
+Connected · battery {}%	연결됨 · 배터리 {}%
+Connected · {}	연결됨 · {}
+Connecting…	연결 중…
+Container {0} removed	컨테이너 {0} 제거됨
+Content moves in the direction of your fingers	손가락 움직임과 같은 방향으로 콘텐츠 이동
+Contents	내용
+Control centre	제어 센터
+Controlled via ACPI platform profile	ACPI 플랫폼 프로필을 통해 제어됨
+Controlled via CPU energy performance preference (EPP)	CPU 에너지 성능 기본 설정(EPP)을 통해 제어됨
+Controlled via power-profiles-daemon	power-profiles-daemon을 통해 제어됨
+Copies	매수
+Copy	복사
+Copy path	경로 복사
+Copy text or a picture — it will show up here so you can paste it again later.	텍스트나 이미지를 복사하면 여기에 표시되어 나중에 다시 붙여넣을 수 있습니다.
+Copying the FavorOS system image (SquashFS) to the target volume...	FavorOS 시스템 이미지(SquashFS)를 대상 볼륨에 복사하는 중...
+Copying the system image…	시스템 이미지 복사 중…
+Copying the system…	시스템 복사 중…
+Copying…	복사 중…
+Cores	코어
+Corrupted base64 data in the SSH key	SSH 키의 base64 데이터가 손상되었습니다
+Could not apply the rules: {}	규칙을 적용할 수 없습니다: {}
+Could not authenticate to “{0}” (check the Wi-Fi password)	“{0}”에 인증할 수 없습니다 (Wi-Fi 암호를 확인하세요)
+Could not check for updates	업데이트를 확인할 수 없습니다
+Could not connect to api.github.com. Check your internet access.	api.github.com에 연결할 수 없습니다. 인터넷 연결을 확인하세요.
+Could not create folder {}: {1}	폴더 {}을(를) 만들 수 없습니다: {1}
+Could not create {}: {1}	{}을(를) 만들 수 없습니다: {1}
+could not download the components: check your internet connection	구성 요소를 다운로드할 수 없습니다. 인터넷 연결을 확인하세요
+Could not download the files. Check your internet connection and try again.	파일을 다운로드할 수 없습니다. 인터넷 연결을 확인하고 다시 시도하세요.
+Could not download the Flathub catalogue. Check the internet connection.	Flathub 카탈로그를 다운로드할 수 없습니다. 인터넷 연결을 확인하세요.
+Could not end PID {1}: {}	PID {1}을(를) 종료할 수 없습니다: {}
+Could not initialize C:\\: {0}	C:\\를 초기화할 수 없습니다: {0}
+Could not install “{}”	“{}”을(를) 설치할 수 없습니다
+Could not open {} for SHA-256: {1}	SHA-256 계산을 위해 {}을(를) 열 수 없습니다: {1}
+Could not parse number '{0}'	숫자 '{0}'을(를) 구문 분석할 수 없습니다
+Could not prepare the update file: {0}	업데이트 파일을 준비할 수 없습니다: {0}
+Could not save the password: {}	암호를 저장할 수 없습니다: {}
+Could not save {}: {1}	{}을(를) 저장할 수 없습니다: {1}
+could not set up yay	yay를 설정할 수 없습니다
+Could not start curl to check GitHub Releases: {0}	GitHub 릴리스 확인을 위해 curl을 시작할 수 없습니다: {0}
+Could not start dropbear: {0}	dropbear를 시작할 수 없습니다: {0}
+Could not start nmcli: {0}	nmcli를 시작할 수 없습니다: {0}
+Could not start the curl download: {0}	curl 다운로드를 시작할 수 없습니다: {0}
+Could not start wpa_supplicant: {0}	wpa_supplicant를 시작할 수 없습니다: {0}
+Could not start xrdp: {0}	xrdp를 시작할 수 없습니다: {0}
+Could not start {}: {1}	{}을(를) 시작할 수 없습니다: {1}
+Could not write the rollback flag: {0}	롤백 플래그를 기록할 수 없습니다: {0}
+Could not write {0}: {1}	{0}에 쓸 수 없습니다: {1}
+Could not write {}: {1}	{}에 쓸 수 없습니다: {1}
+CPU	CPU
+CPU time	CPU 시간
+Create	만들기
+Create folder	폴더 만들기
+Create: {} — {}	만들기: {} — {}
+Created	생성일
+Creating copy…	복사본 만드는 중…
+Creating drive C:…	C: 드라이브 만드는 중…
+Creating GPT partition table on {} ({})...	{} ({})에 GPT 파티션 테이블 만드는 중...
+Creating partition: {} ({})	파티션 만드는 중: {} ({})
+Current password	현재 암호
+Cursor shape	커서 모양
+Cut	잘라내기
+d	일
+Dark	어둡게
+Dark style	다크 모드
+Data is stored on every disk. Losing one is not a problem.	데이터가 모든 디스크에 저장됩니다. 디스크 하나가 고장 나도 문제가 없습니다.
+Data will be lost	데이터가 손실됩니다
+Date	날짜
+Date and time	날짜 및 시간
+Date modified	수정한 날짜
+Date, time and language	날짜, 시간 및 언어
+Default	기본값
+Default apps	기본 앱
+Degraded — a disk failed	성능 저하 — 디스크 오류
+Delete	삭제
+Delete everything in the trash forever?	휴지통의 모든 항목을 영구적으로 삭제하시겠습니까?
+Delete forever	영구 삭제
+Delete partition {} ({}, {})	파티션 {} ({}, {}) 삭제
+Delete permanently	영구 삭제
+Delete permanently?	영구적으로 삭제하시겠습니까?
+Delete the selected items forever?	선택한 항목을 영구적으로 삭제하시겠습니까?
+Deleted	삭제됨
+Deleting partitions {} on {1}	파티션 {} 삭제 중 ({1})
+Description	설명
+Design capacity	설계 용량
+Desktop	바탕 화면
+Desktop and dock	바탕 화면 및 독
+Desktop portal: file dialogs, screenshots, settings for apps	데스크톱 포털: 앱용 파일 대화 상자, 스크린샷, 설정
+Desktop settings	바탕 화면 설정
+Desktop, dock, top bar and workspaces	바탕 화면, 독, 상단 표시줄 및 작업 공간
+Details	세부 정보
+Developer tools	개발자 도구
+Device	장치
+Device detection	장치 감지
+Device {} can now be safely removed.	이제 장치 {}을(를) 안전하게 제거할 수 있습니다.
+Devices did not appear: {}	장치가 나타나지 않았습니다: {}
+Dimensions	크기
+Disable while typing	입력하는 동안 비활성화
+Disabled	비활성화됨
+Discard	버리기
+Disconnect	연결 끊기
+Disconnected	연결 끊김
+Disconnecting…	연결 끊는 중…
+Disk	디스크
+Disk read / written	디스크 읽기 / 쓰기
+Disk too small: at least 2 GB is required on each disk.	디스크 공간이 부족합니다. 각 디스크에 최소 2 GB가 필요합니다.
+Disk {}	디스크 {}
+Disks	디스크
+Disks and USB drives	디스크 및 USB 드라이브
+Disks work together, no protection from a disk failure	디스크가 함께 작동하지만 디스크 오류로부터 보호되지 않습니다
+Display	디스플레이
+Display arrangement	디스플레이 배열
+Display charge percentage next to the battery icon in the top bar	상단 표시줄의 배터리 아이콘 옆에 충전률(%) 표시
+Display settings are not available	디스플레이 설정을 사용할 수 없습니다
+DNS	DNS
+DNS servers must be IP addresses, e.g. 1.1.1.1.	DNS 서버는 IP 주소여야 합니다(예: 1.1.1.1).
+Do not disturb	방해 금지
+Dock	독
+Document	문서
+Documents	문서
+Done	완료
+Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	완료! (미리 보기 모드: 호스트의 실제 디스크는 변경되지 않았습니다. Live FavorOS에서는: {})
+Done.	완료.
+Double click!	더블 클릭!
+Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	.exe 파일을 더블 클릭하여 실행하세요. 게임과 프로그램은 Windows처럼 C: 드라이브에 저장됩니다.
+Download and install	다운로드 및 설치
+Download error {}: {}	다운로드 오류 {}: {}
+Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	다운로드한 파일 {}은(는) 올바른 SquashFS 이미지가 아닙니다 (손상되었거나 HTML 응답임).
+Downloading FavorOS {}…	FavorOS {} 다운로드 중…
+Downloading the Flathub catalogue…	Flathub 카탈로그 다운로드 중…
+Downloading {} components…	{} 구성 요소 다운로드 중…
+Downloads	다운로드
+Drag a window to a screen edge to fill half of it, to the top — to maximise.	창을 화면 가장자리로 끌면 절반 크기로, 상단으로 끌면 최대화됩니다.
+Drive C:	C: 드라이브
+Drive C: needs at least 4 GB.	C: 드라이브에는 최소 4 GB가 필요합니다.
+drive C: {}	C: 드라이브 {}
+Driver	드라이버
+Drives	드라이브
+Drop here to bookmark	여기에 놓아 즐겨찾기에 추가
+Drop on another app to make a folder	다른 앱 위에 놓아 폴더 만들기
+dropbear exited with an error (code {}). Check /run/favor-ssh.log	dropbear가 오류(코드 {})로 종료되었습니다. /run/favor-ssh.log를 확인하세요
+Dunes	사구
+Duplicate	복제
+Duration	재생 시간
+DVD/ISO drive	DVD/ISO 드라이브
+e.g. Office	예: 사무실
+Each desktop keeps its own windows. Super+1…4 switches between them.	각 바탕 화면에는 고유한 창이 유지됩니다. Super+1…4로 전환할 수 있습니다.
+Earlier this year	올해 초
+Eco (30 fps)	절전 (30 fps)
+Edit	편집
+Effects	효과
+Emoji	이모지
+Empty	비어 있음
+empty command	빈 명령
+Empty document	빈 문서
+Empty trash	휴지통 비우기
+Empty Trash	휴지통 비우기
+en {}	ko {}
+Enable intermediate 125%, 150% and 175% scale steps	125%, 150%, 175% 중간 배율 단계 사용
+Enabled	사용함
+ENABLED (Linux kernel)	활성화됨 (Linux 커널)
+End	종료
+End process tree	프로세스 트리 끝내기
+End task	작업 끝내기
+End “%1” and all its child processes? Unsaved data will be lost.	“%1” 및 모든 하위 프로세스를 종료하시겠습니까? 저장하지 않은 데이터가 손실됩니다.
+Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	포인터 주변 화면 확대 · Super+Alt+8, 확대/축소는 Super+Alt+= 및 Super+Alt+−
+Enter a name for the rule.	규칙 이름을 입력하세요.
+Enter Password	암호 입력
+Enter the network name (SSID)	네트워크 이름(SSID)을 입력하세요
+Enter the PIN or passkey for {}:	{}의 PIN 또는 암호 키를 입력하세요:
+Enter this code on {}:	{}에 이 코드를 입력하세요:
+Enter your name.	이름을 입력하세요.
+EnvironmentFile {} not found	EnvironmentFile {}을(를) 찾을 수 없습니다
+Erase disk	디스크 지우기
+Error creating {}: {1}	{} 생성 오류: {1}
+Error downloading the OTA image.	OTA 이미지 다운로드 오류.
+Error reading volumes: {0}	볼륨 읽기 오류: {0}
+Error reading {} for SHA-256: {1}	SHA-256용 {} 읽기 오류: {1}
+Error saving the key: {0}	키 저장 오류: {0}
+Error saving the keys: {0}	키 저장 오류: {0}
+Error saving the pending image: {0}	대기 중인 이미지 저장 오류: {0}
+Error starting curl: {0}	curl 시작 오류: {0}
+Error starting engine {}: {1}	엔진 {} 시작 오류: {1}
+Error writing {}: {1}	{} 쓰기 오류: {1}
+Ethernet	이더넷
+Every disk holds a full copy; survives a failed disk	모든 디스크에 전체 복사본 보관, 디스크 고장 시 데이터 보존
+Existing file	기존 파일
+exit code {}	종료 코드 {}
+Expected ',' or ']' at position {}	위치 {}에 ',' 또는 ']'이(가) 필요합니다
+Expected ',' or '}}' at position {}	위치 {}에 ',' 또는 '}}'이(가) 필요합니다
+Expected ':' after key \"{0}\"	키 \"{0}\" 뒤에 ':'이(가) 필요합니다
+Expected a JSON literal at position {}	위치 {}에 JSON 리터럴이 필요합니다
+Expected a JSON string at position {}	위치 {}에 JSON 문자열이 필요합니다
+Explore	둘러보기
+Extra Ctrl	추가 Ctrl
+Extract here	여기에 압축 풀기
+Extracting…	압축 푸는 중…
+Failed to run rfkill	rfkill을 실행하지 못했습니다
+Failed to start {0}: {1}	{0}을(를) 시작하지 못했습니다: {1}
+Fast finger movements move the pointer further	손가락을 빠르게 움직이면 포인터가 더 멀리 이동합니다
+Faster than one disk and survives the failure of any one of them.	단일 디스크보다 빠르며 디스크 하나가 고장 나도 데이터가 유지됩니다.
+favor-box as-user -- program [arguments]	favor-box as-user -- 프로그램 [인수]
+favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <package>	favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <패키지>
+favor-box install <file.deb|.rpm|.pkg.tar.zst>	favor-box install <파일.deb|.rpm|.pkg.tar.zst>
+favor-box launch <box> <package>	favor-box launch <box> <패키지>
+favor-box: unknown command \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>	favor-box: 알 수 없는 명령 \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <파일> | sync | rm <box>
+favor-svc — FavorOS service manager\n\n  favor-svc daemon\n  favor-svc <systemctl command> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]	favor-svc — FavorOS 서비스 관리자\n\n  favor-svc daemon\n  favor-svc <systemctl 명령> [서비스…]\n  service <서비스> start|stop|restart|status\n  journalctl -u <서비스> [-f] [-n N]
+Favorites	즐겨찾기
+FavorOS (mirror {})	FavorOS (미러 {})
+FavorOS apps ({}):	FavorOS 앱 ({}):
+FavorOS connects to these networks automatically. The last one you chose is preferred.	FavorOS가 이 네트워크에 자동으로 연결합니다. 마지막으로 선택한 네트워크가 우선됩니다.
+FavorOS diagnostics:	FavorOS 진단:
+FavorOS drives found:	발견된 FavorOS 드라이브:
+FavorOS installation	FavorOS 설치
+FavorOS installation complete! Volume: {} ({}) • casefold={}	FavorOS 설치가 완료되었습니다! 볼륨: {} ({}) • casefold={}
+FavorOS is built with Smithay and Slint (slint.dev).	FavorOS는 Smithay와 Slint(slint.dev)로 만들어졌습니다.
+FavorOS is installed	FavorOS가 설치되었습니다
+FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.	FavorOS가 USB 드라이브에서 실행 중입니다. 앱이 메모리에 보관되어 용량이 큰 앱은 설치할 수 없습니다. 스토어를 온전히 사용하려면 FavorOS를 설치하세요.
+FavorOS is up to date	FavorOS가 최신 상태입니다
+FavorOS Media	FavorOS 미디어
+FavorOS sysroot initialized:	FavorOS sysroot 초기화됨:
+FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.	FavorOS 업데이트 {} ({:.1} MB, {2})을(를) 설치할 준비가 되었습니다. 적용하려면 컴퓨터를 재시작하세요.
+FavorOS updates as a whole: the system image is replaced on restart, your files stay.	FavorOS는 전체 단위로 업데이트됩니다. 재시작 시 시스템 이미지가 교체되며 개인 파일은 유지됩니다.
+FavorOS Windows Runner	FavorOS Windows 실행기
+FavorOS {} is available	FavorOS {} 사용 가능
+File	파일
+File already exists	파일이 이미 있습니다
+File operations	파일 작업
+Files	파일
+Files found	검색된 파일
+Filesystem	파일 시스템
+Find	찾기
+Find in document	문서에서 찾기
+Find in history…	기록에서 찾기…
+Finding out where you are…	현재 위치 확인 중…
+Fingers for gestures	제스처 손가락 수
+Finishing the setup…	설정 마무리 중…
+Firewall	방화벽
+Firewall turned off.	방화벽이 꺼졌습니다.
+Flatpak is not installed in this system.	이 시스템에 Flatpak이 설치되어 있지 않습니다.
+Folder	폴더
+Folder not found	폴더를 찾을 수 없습니다
+Folders	폴더
+Folders first	폴더 우선
+Folds	폴드
+Font	글꼴
+Font size	글꼴 크기
+For apps started after the change	변경 후 시작된 앱에 적용
+For example, Alex	예: 민수
+For example, Game server	예: 게임 서버
+For left-handed use, choose the right button	왼손잡이인 경우 오른쪽 단추를 선택하세요
+Forget	삭제
+Format	형식
+format as boot partition	부팅 파티션으로 포맷
+format as drive C:	C: 드라이브로 포맷
+Formatting boot partition {0}	부팅 파티션 {0} 포맷 중
+Formatting the UEFI system partition (FAT32) on {0}...	{0}의 UEFI 시스템 파티션(FAT32)을 포맷하는 중...
+Formatting {0} as ext4 (casefold for C:\\)...	{0}을(를) ext4(C:\\용 casefold)로 포맷하는 중...
+Four or more disks; fast and survives a failed disk	디스크 4개 이상, 빠른 속도와 디스크 고장 시 데이터 보존
+fps	fps
+Fractional scaling	소수점 배율
+Free	여유
+Free space	여유 공간
+Free space: {}	여유 공간: {}
+Frequency driver	주파수 드라이버
+From	시작
+From the location of your network	네트워크 위치 기준
+from {}	{}에서
+Frosted glass under the top bar, dock and menus	상단 표시줄, 독 및 메뉴 아래 반투명 유리 효과
+Full charge capacity	완전 충전 용량
+Fully charged	완전히 충전됨
+Games	게임
+Gateway	게이트웨이
+gateway	게이트웨이
+GB	GB
+General	일반
+Genie	지니
+GHz	GHz
+GitHub API rate limit reached. Try again in a few minutes.	GitHub API 요청 한도에 도달했습니다. 몇 분 후 다시 시도하세요.
+GitHub API returned HTTP {0}. Check your internet connection.	GitHub API가 HTTP {0}을(를) 반환했습니다. 인터넷 연결을 확인하세요.
+GitHub API returned HTTP {0}. Repository: {1}	GitHub API가 HTTP {0}을(를) 반환했습니다. 저장소: {1}
+GitHub connection error: {0}	GitHub 연결 오류: {0}
+Go to desktop 1…4	바탕 화면 1…4로 이동
+Good afternoon, {}	좋은 오후입니다, {}님
+Good evening, {}	좋은 저녁입니다, {}님
+Good morning and the date in the top-left corner	왼쪽 위 모서리에 인사말과 날짜 표시
+Good morning, {}	좋은 아침입니다, {}님
+Good night, {}	안녕히 주무세요, {}님
+GPU	GPU
+GPU clock	GPU 클럭
+Graphics	그래픽
+Graphics and photo	그래픽 및 사진
+Gray	회색
+Green	초록색
+Greeting	인사말
+Group	그룹
+h	시간
+Handles	핸들
+Hard disk ({0})	하드 디스크 ({0})
+Hardware address	하드웨어 주소
+HDD	HDD
+Headphones, mice, keyboards and other devices	헤드폰, 마우스, 키보드 및 기타 장치
+Healthy	정상
+hidden (Linux root isolated)	숨김 (Linux 루트 격리됨)
+High	높음
+High contrast	고대비
+High performance and power usage	높은 성능 및 전력 사용량
+High priority	높은 우선순위
+Hills	언덕
+Hold a key here…	여기에 키를 길게 누르세요…
+Home	홈
+Home network	홈 네트워크
+Horizon	지평선
+Hot corner, window switching and workspaces	핫 코너, 창 전환 및 작업 공간
+Hot corners	핫 코너
+How long to hold a key before it repeats	키가 반복되기 전까지 누르고 있어야 하는 시간
+Huge	매우 크게
+ICMP has no ports; leave the port empty.	ICMP에는 포트가 없으므로 포트 필드를 비워 두세요.
+Icon size	아이콘 크기
+Icons grow under the pointer	포인터 아래에서 아이콘 확대
+Icons on the desktop	바탕 화면 아이콘
+If any disk fails, the data will be lost. Keep backups.	디스크 중 하나라도 고장 나면 데이터가 손실됩니다. 백업을 유지하세요.
+If something broke after the last update.	마지막 업데이트 이후 문제가 발생한 경우 사용하세요.
+If the server asks for it	서버가 요청하는 경우
+Ignore accidental touches while typing on the keyboard	키보드로 입력하는 동안 실수로 터치하는 입력 무시
+Image	이미지
+Image Viewer	이미지 뷰어
+Images	이미지
+Import a WireGuard or OpenVPN file, or enter PPTP server details.	WireGuard 또는 OpenVPN 파일을 가져오거나 PPTP 서버 정보를 입력하세요.
+In use	사용 중
+Include extension	확장자 포함
+Incoming	들어오는 연결
+Incoming connections are closed by default. Change profiles and rules in the Firewall app.	들어오는 연결은 기본적으로 차단됩니다. 방화벽 앱에서 프로필과 규칙을 변경하세요.
+Incoming connections are closed; ping and discovery in the local network work.	들어오는 연결은 차단되며 로컬 네트워크의 ping 및 검색은 작동합니다.
+Incomplete expression	불완전한 식
+Incomplete SSH key format (expected: <type> <base64> [comment])	불완전한 SSH 키 형식 (필요 형식: <유형> <base64> [주석])
+Initialization error: {0}	초기화 오류: {0}
+Initializing unified drive C:\\ (casefold, user {})...	통합 C:\\ 드라이브 초기화 중 (casefold, 사용자 {})...
+Input	입력
+Input device	입력 장치
+Input level	입력 수준
+Input sources	입력 소스
+Input volume	입력 음량
+Install	설치
+Install a program	프로그램 설치
+Install now	지금 설치
+Install on a single disk.	단일 디스크에 설치합니다.
+Installation failed	설치 실패
+Installation failed (code {0}).	설치에 실패했습니다 (코드 {0}).
+Installation failed.	설치에 실패했습니다.
+installed	설치됨
+Installed	설치됨
+Installed version: {}	설치된 버전: {}
+Installing FavorOS…	FavorOS 설치 중…
+Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	UEFI 부트로더(BOOTX64.EFI + 커널)를 {2}에 설치하는 중 (미러 {}/{})...
+Installing…	설치 중…
+Interface language	인터페이스 언어
+Interface language, clock and time zone	인터페이스 언어, 시계 및 시간대
+internal error	내부 오류
+Internet	인터넷
+Invalid \\uXXXX	잘못된 \\uXXXX
+Invalid characters in name	이름에 사용할 수 없는 문자가 있습니다
+Invalid disk configuration.	잘못된 디스크 구성입니다.
+Invalid GitHub API response: {0}	잘못된 GitHub API 응답: {0}
+Invalid hex number \\u{0}	잘못된 16진수 \\u{0}
+Invalid JSON number	잘못된 JSON 숫자
+invalid package name	잘못된 패키지 이름
+Invalid UTF-8 string in JSON	JSON에 잘못된 UTF-8 문자열이 있습니다
+Invert selection	선택 반전
+Invisible on the network: no ping replies, protection against scans and SYN floods.	네트워크에서 숨김: ping 응답 없음, 스캔 및 SYN 플러드 방지.
+IP address: {}	IP 주소: {}
+IPv4 address	IPv4 주소
+IPv6 address	IPv6 주소
+Items in Trash can be restored or permanently removed.	휴지통의 항목은 복원하거나 영구적으로 삭제할 수 있습니다.
+Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}	{0}.service 작업 실패: {1}\n자세한 내용은 systemctl status {0} 또는 journalctl -u {0}을(를) 확인하세요
+KB	KB
+Keep	유지
+Keep both	둘 다 유지
+Keep partitions	파티션 유지
+Keep these display settings?	이 디스플레이 설정을 유지하시겠습니까?
+Kernel	커널
+Keyboard	키보드
+Keyboard shortcuts	키보드 단축키
+Landscape	가로
+Landscape (flipped)	가로 (뒤집힘)
+Language	언어
+Large	크게
+Large text	큰 텍스트
+Last week	지난주
+Late frames	지연된 프레임
+Later	나중에
+Launch preparation error: {0}	실행 준비 오류: {0}
+Layout switching	키보드 배열 전환
+Layouts and keyboard shortcuts	키보드 배열 및 단축키
+Leave the new password empty to remove it.	암호를 제거하려면 새 암호를 비워 두세요.
+Left	왼쪽
+Left {}%	왼쪽 {}%
+License	라이선스
+Light	밝게
+Light style	라이트 모드
+Light waves	빛의 물결
+Limit the rate of new connections.	새 연결 속도를 제한합니다.
+lines	줄
+Lines: {}	줄: {}
+Link	링크
+Link speed	링크 속도
+Listening ports	수신 대기 포트
+Live	라이브
+Live microphone level	실시간 마이크 수준
+Live pictures	라이브 배경
+Live wallpapers are drawn by the graphics card and do not load the processor.	라이브 배경 화면은 그래픽 카드에서 렌더링되므로 프로세서에 부하를 주지 않습니다.
+Loading pictures…	이미지 불러오는 중…
+Local disk	로컬 디스크
+Local disk (C:)	로컬 디스크 (C:)
+Local network discovery	로컬 네트워크 검색
+Location	위치
+Lock	잠금
+Lock screen	잠금 화면
+Lock the screen	화면 잠그기
+Lock the screen after	다음 시간 후 화면 잠금
+Log	로그
+Log blocked packets	차단된 패킷 기록
+Log out	로그아웃
+Logging of blocked packets is off (Overview → Protection).	차단된 패킷 기록이 꺼져 있습니다 (개요 → 보호).
+Logical processors	논리 프로세서
+Low	낮음
+Low priority	낮은 우선순위
+m	분
+Magnification	확대
+Magnifier	돋보기
+Magnifier: zoom in	돋보기: 확대
+Magnifier: zoom out	돋보기: 축소
+Mail	메일
+Make a copy	사본 만들기
+Make default	기본값으로 설정
+Make FavorOS easier to see, hear and use	FavorOS를 더 쉽게 보고 듣고 사용할 수 있도록 설정
+Make primary	주 디스플레이로 설정
+Manual address	수동 주소
+Manual partitioning	수동 파티션 분할
+Maximise	최대화
+Maximize window	창 최대화
+Maximum isolation: stealth mode and every blocked packet is logged.	최대 격리: 스텔스 모드가 켜지고 차단된 모든 패킷이 기록됩니다.
+Maximum speed	최대 속도
+MB	MB
+Mbit/s	Mbps
+mDNS, printers and file sharing in the home network.	홈 네트워크의 mDNS, 프린터 및 파일 공유.
+Media	미디어
+Media Player	미디어 플레이어
+Medium	보통
+Members	구성원
+Memory	메모리
+Memory clock	메모리 클럭
+Memory composition	메모리 구성
+Memory pressure	메모리 압박
+Menu key	메뉴 키
+Message bus between programs	프로그램 간 메시지 버스
+MHz	MHz
+Middle click emulation	가운데 클릭 에뮬레이션
+Minimize animation	최소화 애니메이션
+Mirror	미러
+Missing tag_name field in the GitHub Releases response	GitHub 릴리스 응답에 tag_name 필드가 없습니다
+Mode	모드
+Model	모델
+Modified	수정일
+Modified:	수정일:
+More…	더 보기…
+Mount	마운트
+Mounted at	마운트 위치
+Mouse	마우스
+Mouse and touchpad	마우스 및 터치패드
+Move	이동
+Move to Trash	휴지통으로 이동
+Move to “%1”	“%1”(으)로 이동
+Move window to the next workspace	창을 다음 작업 공간으로 이동
+Move window to the previous workspace	창을 이전 작업 공간으로 이동
+Moving…	이동 중…
+ms	ms
+Multitasking	멀티태스킹
+Music	음악
+Music and video	음악 및 동영상
+Muted	음소거됨
+My devices	내 장치
+Name	이름
+Name + 001	이름 + 001
+Name + 1	이름 + 1
+Name + Date	이름 + 날짜
+Name cannot be empty	이름은 비워 둘 수 없습니다
+Named Pipe creation error: {0}	Named Pipe 생성 오류: {0}
+Named Pipe read error: {0}	Named Pipe 읽기 오류: {0}
+Named Pipe write error: {0}	Named Pipe 쓰기 오류: {0}
+native binfmt_pe.ko in the kernel	커널 내 기본 binfmt_pe.ko
+Natural scrolling	자연스러운 스크롤
+Nearby devices	주변 장치
+Needs {} disks	디스크 {}개 필요
+Network	네트워크
+Network connections	네트워크 연결
+Network error while contacting GitHub: {0}	GitHub 연결 중 네트워크 오류: {0}
+Network name	네트워크 이름
+Network printer	네트워크 프린터
+Network profile	네트워크 프로필
+Network settings applied.	네트워크 설정이 적용되었습니다.
+Never	안 함
+new build	새 빌드
+New devices appear here automatically.	새 장치가 여기에 자동으로 표시됩니다.
+New document	새 문서
+New document.txt	새 문서.txt
+New folder	새 폴더
+New folder with selection	선택 항목으로 새 폴더 만들기
+New partition	새 파티션
+New password	새 암호
+New rule	새 규칙
+New tab	새 탭
+New VPN connection	새 VPN 연결
+New window	새 창
+Newer	최신순
+Next	다음
+Next keyboard layout	다음 키보드 배열
+Next workspace	다음 작업 공간
+nftables is not available here; rules are saved and applied in FavorOS.	여기서는 nftables를 사용할 수 없습니다. 규칙은 저장되어 FavorOS에서 적용됩니다.
+Night light	야간 모드
+no	아니요
+no (console / X11)	아니요 (콘솔 / X11)
+No adapter	어댑터 없음
+No app to open this file	이 파일을 열 앱이 없습니다
+No applications available	사용 가능한 애플리케이션이 없습니다
+No apps installed yet	아직 설치된 앱이 없습니다
+No apps yet	아직 앱이 없습니다
+No Bluetooth adapter	Bluetooth 어댑터 없음
+No Bluetooth adapter found	Bluetooth 어댑터를 찾을 수 없습니다
+no command	명령 없음
+No connection to GitHub. Check Wi-Fi or Ethernet.	GitHub에 연결할 수 없습니다. Wi-Fi 또는 이더넷을 확인하세요.
+no container \"{0}\"	컨테이너 \"{0}\"이(가) 없습니다
+no container \"{0}\": favor-box create {0}	컨테이너 \"{0}\"이(가) 없습니다: favor-box create {0}
+No emoji found	이모지를 찾을 수 없습니다
+no ExecStart=	ExecStart= 없음
+No file chosen (.conf)	선택된 파일 없음 (.conf)
+No file chosen (.ovpn)	선택된 파일 없음 (.ovpn)
+No free space found.	여유 공간을 찾을 수 없습니다.
+No matches	일치하는 항목 없음
+No matching files found	일치하는 파일을 찾을 수 없습니다
+No microphone	마이크 없음
+No new printers found	새 프린터를 찾을 수 없습니다
+No notifications	알림 없음
+No open windows	열려 있는 창 없음
+No paired devices	페어링된 장치 없음
+No partition selected for \"{}\".	\"{}\"(으)로 선택된 파티션이 없습니다.
+no password	암호 없음
+No pictures here	여기에 이미지가 없습니다
+No printers are set up yet.	아직 설정된 프린터가 없습니다.
+No printers yet	프린터 없음
+No programs are listening for connections.	연결을 수신 대기 중인 프로그램이 없습니다.
+No response from the GitHub API.	GitHub API에서 응답이 없습니다.
+No RootFS image (*.sqsh) found in the GitHub release.	GitHub 릴리스에서 RootFS 이미지(*.sqsh)를 찾을 수 없습니다.
+No RT_GROUP_ICON icon group found in the file.	파일에서 RT_GROUP_ICON 아이콘 그룹을 찾을 수 없습니다.
+No rules yet.	아직 규칙이 없습니다.
+No sound output found.	사운드 출력 장치를 찾을 수 없습니다.
+No startup apps. Apps added to startup in their settings, and programs in the Windows Startup folder, appear here.	시작 앱이 없습니다. 자체 설정에서 시작 프로그램으로 추가된 앱과 Windows 시작프로그램 폴더의 프로그램이 여기에 표시됩니다.
+No suitable apps	적합한 앱 없음
+No VPN connections	VPN 연결 없음
+No Wi-Fi adapter	Wi-Fi 어댑터 없음
+No Wi-Fi adapter found	Wi-Fi 어댑터를 찾을 수 없습니다
+No Wi-Fi adapter found (/sys/class/net/*/wireless)	Wi-Fi 어댑터를 찾을 수 없습니다 (/sys/class/net/*/wireless)
+No windows on this desktop	이 바탕 화면에 창이 없습니다
+no {} image in the catalog	카탈로그에 {} 이미지가 없습니다
+None	없음
+none	없음
+Normal	보통
+Not available	사용할 수 없음
+Not chosen	선택되지 않음
+Not connected	연결되지 않음
+Not defined	정의되지 않음
+Not enough disk space.	디스크 공간이 부족합니다.
+Not found	찾을 수 없음
+not installed	설치되지 않음
+not installed (expected in {})	설치되지 않음 ({}에 필요함)
+not loaded (run: modprobe ntsync)	로드되지 않음 (실행: modprobe ntsync)
+not loaded (using user-space fallback)	로드되지 않음 (사용자 공간 대체 방식 사용)
+Not measured	측정되지 않음
+Not mounted	마운트되지 않음
+not registered	등록되지 않음
+Not running	실행 중 아님
+not set	설정되지 않음
+Not synchronized	동기화되지 않음
+Note: \"{0}\" is run as \"{1}\".	참고: \"{0}\"은(는) \"{1}\"(으)로 실행됩니다.
+Nothing	없음
+Nothing found	검색 결과 없음
+Nothing here yet	아직 항목이 없습니다
+Nothing was blocked recently.	최근 차단된 항목이 없습니다.
+Notifications	알림
+Notifications and calendar	알림 및 달력
+NT Registry read error: {0}	NT 레지스트리 읽기 오류: {0}
+NT Registry write error: {0}	NT 레지스트리 쓰기 오류: {0}
+NumLock on at startup	시작 시 NumLock 켜기
+NVMe drive ({0})	NVMe 드라이브 ({0})
+occupies	점유량
+off	끔
+Off	끔
+Off: the pointer moves exactly with the mouse — better for games and precise work	끔: 포인터가 마우스 움직임에 정확히 맞춰 이동합니다. 게임 및 정밀 작업에 적합합니다
+Office	오피스
+OK	확인
+Older	오래된순
+on	켬
+On	켬
+On a schedule	일정에 따라
+On battery	배터리 사용 중
+On-screen keyboard	화상 키보드
+One disk	디스크 1개
+Only in the notification list	알림 목록에만 표시
+Only programs allowed by rules can connect out. For experts.	규칙으로 허용된 프로그램만 외부로 연결할 수 있습니다. 전문가용입니다.
+Only the current workspace	현재 작업 공간만
+Only urgent notifications show banners; the rest wait in the list	긴급 알림만 배너로 표시하고 나머지는 목록에 보관합니다
+Open	열기
+Open a PDF document to read it	읽을 PDF 문서를 여세요
+Open a video or music file to start playing	재생할 동영상 또는 음악 파일을 여세요
+Open Desktop in Files	파일에서 바탕 화면 열기
+Open document	문서 열기
+Open document…	문서 열기…
+Open file	파일 열기
+Open file location	파일 위치 열기
+Open files	열린 파일
+Open file…	파일 열기…
+Open Firewall	방화벽 열기
+Open in new tab	새 탭에서 열기
+Open in new window	새 창에서 열기
+Open in Terminal	터미널에서 열기
+Open in {}	{}(으)로 열기
+Open media	미디어 열기
+Open ports	열린 포트
+Open Settings	설정 열기
+Open Terminal here	여기서 터미널 열기
+Open the App Store	앱 스토어 열기
+Open Trash	휴지통 열기
+Open with	연결 프로그램
+Open With	연결 프로그램
+Open with…	다른 앱으로 열기…
+Open · signal {}%	개방형 · 신호 {}%
+OpenVPN configuration	OpenVPN 구성
+OpenVPN file	OpenVPN 파일
+Orange	주황색
+Orientation	방향
+Other application…	다른 앱…
+Other computers can check that this one is online.	다른 컴퓨터가 이 컴퓨터의 온라인 상태를 확인할 수 있습니다.
+Other partitions left unchanged: {0}	변경되지 않은 기타 파티션: {0}
+Others	기타
+Otherwise Alt+Tab shows windows from all workspaces	끄면 Alt+Tab에 모든 작업 공간의 창이 표시됩니다
+Outgoing	나가는 연결
+Output	출력
+Output and input devices, volume and system sounds	출력 및 입력 장치, 음량 및 시스템 소리
+Output device	출력 장치
+Overall utilization	전체 사용률
+Overview	개요
+Overview and search	개요 및 검색
+Owner	소유자
+Package not found in the repositories.	저장소에서 패키지를 찾을 수 없습니다.
+Packets allowed	허용된 패킷
+Packets blocked	차단된 패킷
+Pages	페이지
+Pair	페어링
+Parent process	상위 프로세스
+Particles	파티클
+Partition {} ({}, {}): {}	파티션 {} ({}, {}): {}
+Password	암호
+Password changed.	암호가 변경되었습니다.
+Password removed. Anyone can unlock this computer.	암호가 제거되었습니다. 누구나 이 컴퓨터의 잠금을 해제할 수 있습니다.
+Paste	붙여넣기
+Paste a public SSH key (ssh-ed25519 or ssh-rsa)	공개 SSH 키를 붙여넣으세요 (ssh-ed25519 또는 ssh-rsa)
+Path	경로
+Path copied	경로가 복사되었습니다
+Pattern	패턴
+Paused	일시 중지됨
+PDF document	PDF 문서
+PDF documents	PDF 문서
+PDF Viewer	PDF 뷰어
+PE parse error: {0}	PE 구문 분석 오류: {0}
+per second	초당
+Performance	성능
+Permissions	권한
+Petals	꽃잎
+Photos	사진
+Pictures	사진
+PID	PID
+PIN or passkey	PIN 또는 암호 키
+Pin to dock	독에 고정
+Pinned and running apps. Click a running app to show or hide it.	고정된 앱과 실행 중인 앱입니다. 실행 중인 앱을 클릭하면 표시하거나 숨길 수 있습니다.
+Platform	플랫폼
+Play a short chime on the active output	활성 출력 장치에서 짧은 신호음 재생
+Play sounds for notifications and system events	알림 및 시스템 이벤트 소리 재생
+Plugged in	전원 연결됨
+Plugged in, not charging	전원 연결됨, 충전 중 아님
+Pointer	포인터
+Pointer acceleration	포인터 가속
+Pointer size	포인터 크기
+Pointer speed	포인터 속도
+Pointer speed, scrolling and touchpad gestures	포인터 속도, 스크롤 및 터치패드 제스처
+Port 22. Sign in with the system password or a key.	포트 22. 시스템 암호 또는 키로 로그인합니다.
+Port 3389, for the Windows Remote Desktop client	포트 3389, Windows 원격 데스크톱 클라이언트용
+Port 5900	포트 5900
+Port must be a number 1–65535, a range like 6000-6010 or a list.	포트는 1–65535 사이의 숫자, 6000-6010 같은 범위 또는 목록이어야 합니다.
+Port or range	포트 또는 범위
+Port {0} is reserved for the local RDP bridge — choose another port (for example, 5900).	포트 {0}은(는) 로컬 RDP 브리지용으로 예약되어 있습니다. 다른 포트를 선택하세요 (예: 5900).
+port {}	포트 {}
+Portals for Flatpak apps	Flatpak 앱용 포털
+Portrait	세로
+Portrait (flipped)	세로 (뒤집힘)
+Position	위치
+Power	전원
+Power menu	전원 메뉴
+Power mode	전원 모드
+Power saver	절전
+Power saving	절전
+Preparing AUR package builds (base-devel, git, yay)…	AUR 패키지 빌드 준비 중 (base-devel, git, yay)…
+Preparing disk {0}...	디스크 {0} 준비 중...
+Preparing pacman keys…	pacman 키 준비 중…
+Preparing the disks…	디스크 준비 중…
+Preparing…	준비 중…
+Presentation	프레젠테이션
+Press Esc to cancel	취소하려면 Esc를 누르세요
+Press keys…	키를 누르세요…
+Press left and right buttons together for a middle click	왼쪽과 오른쪽 단추를 동시에 눌러 가운데 클릭으로 사용
+Press modifier keys one at a time: Ctrl, then C instead of Ctrl+C	보조 키를 한 번에 하나씩 누르기: Ctrl+C 대신 Ctrl을 누른 뒤 C 입력
+Press Super to see all windows, switch desktops and search for apps.	Super 키를 눌러 모든 창을 보고, 바탕 화면을 전환하고, 앱을 검색하세요.
+Preview	미리 보기
+Preview mode: disks will not be changed.	미리 보기 모드: 디스크는 변경되지 않습니다.
+Preview open windows when hovering a dock icon	독 아이콘에 마우스를 올리면 열린 창 미리 보기
+Previous workspace	이전 작업 공간
+Primary	주 디스플레이
+Primary button	기본 단추
+Primary display	주 디스플레이
+Print	인쇄
+Print on both sides	양면 인쇄
+Print test page	테스트 페이지 인쇄
+Printer	프린터
+Printer address, e.g. 192.168.1.50	프린터 주소 (예: 192.168.1.50)
+Printers	프린터
+Printers connected with USB and printers on your network that support IPP Everywhere or AirPrint are found automatically.	USB로 연결된 프린터와 IPP Everywhere 또는 AirPrint를 지원하는 네트워크 프린터는 자동으로 검색됩니다.
+Printing…	인쇄 중…
+Priority	우선순위
+Prism	프리즘
+Private memory	전용 메모리
+Processes	프로세스
+Processor	프로세서
+Profile: {}. Rules: {}.	프로필: {}. 규칙: {}.
+Program	프로그램
+program not found in the menu	메뉴에서 프로그램을 찾을 수 없습니다
+Programs	프로그램
+Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it.	이 컴퓨터에서 네트워크 연결을 대기 중인 프로그램입니다. 규칙에서 허용한 경우에만 외부에서 포트에 접근할 수 있습니다.
+Properties	속성
+protected	보호됨
+Protection	보호
+Protection is off	보호 꺼짐
+Protection is on	보호 켜짐
+Protects this computer from unwanted network connections	원치 않는 네트워크 연결로부터 이 컴퓨터를 보호합니다
+Proxy	프록시
+Public network	공용 네트워크
+PulseAudio compatibility	PulseAudio 호환성
+Purple	보라색
+Push the pointer into a screen corner to run an action	포인터를 화면 모서리로 밀어 작업 실행
+Put your device into pairing mode to make it visible here.	여기에 표시되도록 장치를 페어링 모드로 전환하세요.
+Quick Look	빠른 보기
+Quick settings	빠른 설정
+RAID 0 · speed	RAID 0 · 속도
+RAID 1 · mirror	RAID 1 · 미러
+RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {0}).	RAID 10에는 4개 이상의 짝수 개 디스크가 필요합니다 (4, 6, 8개; 선택됨: {0}).
+RAID 10 · speed and safety	RAID 10 · 속도 및 안정성
+RAID 5 needs at least 3 disks (selected: {0}).	RAID 5에는 최소 3개의 디스크가 필요합니다 (선택됨: {0}).
+RAID 5 · balance	RAID 5 · 균형
+RAID array	RAID 배열
+Range	범위
+RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	포트 {}에 RDP가 구성되었습니다 (FavorOS에서 xrdp + favor-comp 브리지가 시작됩니다){1}
+RDP server (remote desktop)	RDP 서버 (원격 데스크톱)
+RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	포트 {}에서 RDP 서버(xrdp) 실행 중 (favor-comp 브리지 :{}){2}
+RDP server stopped{0}	RDP 서버 중지됨{0}
+RDP settings (port {}) saved (starting it live on the host needs root){1}	RDP 설정(포트 {})이 저장되었습니다 (호스트에서 바로 시작하려면 root 권한이 필요합니다){1}
+Read	읽기
+Read aloud	소리 내어 읽기
+reads up to {0}× faster	최대 {0}× 빠른 읽기
+reads up to {}× faster	최대 {}× 빠른 읽기
+Ready	준비됨
+Ready to install	설치 준비 완료
+real write	실제 쓰기
+Receive	수신
+Received	수신됨
+Recent	최근 항목
+Recent documents	최근 문서
+Recently blocked connections.	최근 차단된 연결입니다.
+Recently played	최근 재생 항목
+Recently used	최근 사용
+recommended	권장
+Recommended applications	추천 애플리케이션
+Recovery	복구
+Red	빨간색
+Redo	다시 실행
+Redone	다시 실행됨
+Reduced performance and power usage	성능 및 전력 사용량 절감
+Refresh	새로 고침
+Refresh rate	주사율
+Reject	거부
+Release over the dock to pin, or on the desktop to add a shortcut	독 위에 놓아 고정하거나 바탕 화면에 놓아 바로 가기 추가
+Release {0} has no *.sqsh file for an OTA update.	릴리스 {0}에 OTA 업데이트용 *.sqsh 파일이 없습니다.
+Remote access	원격 액세스
+Remote desktop (RDP)	원격 데스크톱 (RDP)
+Removable	이동식
+Removable disk	이동식 디스크
+Remove	제거
+Remove from folder	폴더에서 제거
+Remove installed Linux applications?	설치된 Linux 애플리케이션을 제거하시겠습니까?
+Remove the installation media and restart the computer.	설치 미디어를 제거하고 컴퓨터를 재시작하세요.
+Removing…	제거 중…
+Rename	이름 바꾸기
+Rename bookmark	북마크 이름 바꾸기
+Rename folder	폴더 이름 바꾸기
+Repeat	다시 입력
+Repeat delay	반복 지연 시간
+Repeat speed	반복 속도
+Repeat the password	암호 다시 입력
+Replace	바꾸기
+Replace all	모두 바꾸기
+Replace text	텍스트 바꾸기
+Replace with	바꿀 내용
+Replaced: {}	바꿈: {}
+Require encryption (MPPE 128-bit)	암호화 필요 (MPPE 128비트)
+Reset all	모두 재설정
+Resolution	해상도
+Resolution, refresh rate, scale, orientation and brightness	해상도, 주사율, 배율, 방향 및 밝기
+Restart	다시 시작
+Restart now	지금 다시 시작
+Restart to finish the update	업데이트를 완료하려면 다시 시작하세요
+restarted too often (start-limit-hit)	너무 자주 재시작됨 (start-limit-hit)
+Restore	복원
+Restore or minimize window	창 복원 또는 최소화
+Results for “{}”	“{}” 검색 결과
+Return to the previous version	이전 버전으로 되돌리기
+Revert	되돌리기
+Review	검토
+RFB/DES password	RFB/DES 암호
+Right	오른쪽
+Right Alt	오른쪽 Alt
+Right Ctrl	오른쪽 Ctrl
+Right Win	오른쪽 Win
+Right {}%	오른쪽 {}%
+Roll back	롤백
+Rollback to the previous FavorOS version is scheduled. Restart the system to perform it.	이전 FavorOS 버전으로 롤백이 예약되었습니다. 실행하려면 시스템을 재시작하세요.
+Rules	규칙
+Rules applied.	규칙이 적용되었습니다.
+Rules are active in the kernel. Profile: {}	커널에서 규칙이 활성화되어 있습니다. 프로필: {}
+Rules are checked from top to bottom; anything not allowed is blocked.	규칙은 위에서 아래로 확인되며, 허용되지 않은 연결은 모두 차단됩니다.
+Rules are saved but not active yet. Press Apply.	규칙이 저장되었지만 아직 활성화되지 않았습니다. 적용을 누르세요.
+Rules saved. They will be applied when FavorOS starts (no permission to change them now).	규칙이 저장되었습니다. FavorOS 시작 시 적용됩니다 (현재 변경 권한이 없음).
+Run	실행
+Run new task	새 작업 실행
+Run with FavorOS (Windows)	FavorOS (Windows)로 실행
+Running	실행 중
+s	초
+Safe to remove hardware	하드웨어 안전하게 제거
+Safely eject	안전하게 꺼내기
+Same as HTTP	HTTP와 동일
+Save	저장
+Save as	다른 이름으로 저장
+Save as…	다른 이름으로 저장…
+Save name	이름 저장
+Saved	저장됨
+Saved networks	저장된 네트워크
+Scale	배율
+Scheduled rollback cancelled.	예약된 롤백이 취소되었습니다.
+Scientific	공학용
+Screen	화면
+Screen blank	화면 끄기
+Screen brightness	화면 밝기
+Screen reader	화면 읽기 프로그램
+Screen recording	화면 녹화
+Screen sharing (VNC)	화면 공유 (VNC)
+Screenshot	스크린샷
+Screenshot of an area	영역 스크린샷
+Screenshot of the screen	전체 화면 스크린샷
+Scrollback history	스크롤백 기록
+Scrolling speed	스크롤 속도
+Search	검색
+Search again	다시 검색
+Search by name or PID	이름 또는 PID로 검색
+Search emoji	이모지 검색
+Search in current folder and subfolders…	현재 폴더 및 하위 폴더에서 검색…
+Search languages	언어 검색
+Search languages and layouts	언어 및 키보드 배열 검색
+Search programs	프로그램 검색
+Search settings	설정 검색
+Searching for nearby devices…	주변 장치 검색 중…
+Secondary click	보조 클릭
+Secure tunnels to your office or a private network: WireGuard, OpenVPN and PPTP.	사무실 또는 사설 네트워크로 연결하는 보안 터널: WireGuard, OpenVPN 및 PPTP.
+Secured · signal {}%	보안 · 신호 {}%
+Seeing	시각
+Select a disk.	디스크를 선택하세요.
+Select a nearby device below to pair it.	페어링할 주변 장치를 아래에서 선택하세요.
+Select all	모두 선택
+Select at least 2 disks for RAID 0.	RAID 0을 구성하려면 최소 2개의 디스크를 선택하세요.
+Select at least 2 disks for RAID 1.	RAID 1을 구성하려면 최소 2개의 디스크를 선택하세요.
+Select folder	폴더 선택
+Select one disk.	디스크를 하나 선택하세요.
+Select or create a boot partition (EFI, 512 MB).	부팅 파티션(EFI, 512 MB)을 선택하거나 만드세요.
+Select or create a partition for drive C:.	C: 드라이브용 파티션을 선택하거나 만드세요.
+Selected items will be permanently deleted and cannot be restored.	선택한 항목은 영구적으로 삭제되며 복원할 수 없습니다.
+selected {}	{}개 선택됨
+Selection	선택 영역
+Send	송신
+Sent	송신됨
+Sent to the printer	프린터로 전송됨
+Server	서버
+Servers	서버
+Servers from your router or provider	라우터 또는 인터넷 제공업체의 서버
+Services	서비스
+session user not found, running as root	세션 사용자를 찾을 수 없어 root로 실행합니다
+Set	설정
+set (SHA-256)	설정됨 (SHA-256)
+Set a password	암호 설정
+Set manually	수동 설정
+Set the time zone automatically	시간대 자동 설정
+Set time automatically	시간 자동 설정
+Setting up account {} (password={}, auto-login={})...	계정 {} 설정 중 (암호={}, 자동 로그인={})...
+Settings	설정
+Several desktops	여러 바탕 화면
+SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.	SHA-256 체크섬이 일치하지 않습니다! 예상값 {}, 실제값 {}. 다운로드가 거부되었습니다.
+SHA-256 verified ✓	SHA-256 검증됨 ✓
+Shared	공유
+Shared GPU memory	공유 GPU 메모리
+Show at start	시작 시 표시
+Show battery percentage	배터리 잔량(%) 표시
+Show desktop	바탕 화면 보기
+Show details	세부 정보 표시
+Show hidden files	숨김 파일 표시
+Show in Files	파일에서 보기
+Show in Store	스토어에서 보기
+Show pointer	포인터 표시
+Show seconds	초 표시
+Show the date	날짜 표시
+Show the top bar and dock on this screen	이 화면에 상단 표시줄 및 독 표시
+Show Trash on Desktop	바탕 화면에 휴지통 표시
+Show window previews	창 미리 보기 표시
+Showing first 200 KB	처음 200 KB 표시 중
+Shown on the Log page.	로그 페이지에 표시됩니다.
+Shut down	시스템 종료
+Sign in automatically	자동 로그인
+Sign-in and lock	로그인 및 잠금
+Signal	신호
+Silently drop unwanted packets instead of refusing them.	원치 않는 패킷을 거부 응답 없이 조용히 폐기합니다.
+Single click	한 번 클릭
+Single disk	단일 디스크
+Size	크기
+Size, GB	크기 (GB)
+Skip	건너뛰기
+Skip the lock screen when the computer starts	컴퓨터를 켤 때 잠금 화면 건너뛰기
+Sleep	절전
+Slow motion of the live wallpaper on the desktop	바탕 화면 라이브 배경 화면의 느린 움직임
+Small	작게
+Smart	스마트
+Smooth (display rate)	부드럽게 (디스플레이 주사율)
+Smooth cursor animation	부드러운 커서 애니메이션
+Smooth transitions in windows and menus	창과 메뉴의 부드러운 전환 효과
+Snap to the left / right half	왼쪽 / 오른쪽 절반에 맞추기
+Snap windows	창 맞추기
+software fallback (FS without -O casefold)	소프트웨어 대체 (-O casefold 없는 파일 시스템)
+Some target names conflict with existing files.	일부 대상 이름이 기존 파일과 충돌합니다.
+Sort alphabetically	이름순 정렬
+Sort by	정렬 기준
+Sound	사운드
+Sound test	사운드 테스트
+Source	원본
+Source address	출발지 주소
+Source code	소스 코드
+Source file	원본 파일
+Source must be any, an IP address or a network like 192.168.1.0/24.	출발지는 any, IP 주소 또는 192.168.1.0/24 같은 네트워크여야 합니다.
+Speaks the focused window, notifications and menu items	포커스된 창, 알림 및 메뉴 항목을 음성으로 읽어 줍니다
+Special characters	특수 문자
+Speech synthesis is not installed in this system image	이 시스템 이미지에는 음성 합성이 설치되어 있지 않습니다
+Speed	속도
+Speed and mirror	속도 및 미러
+Speed and protection	속도 및 보호
+Spreadsheet	스프레드시트
+SquashFS verified ✓	SquashFS 검증됨 ✓
+SSD	SSD
+SSD drive ({0})	SSD 드라이브 ({0})
+SSH (terminal)	SSH (터미널)
+SSH configured on port {} (the dropbear daemon will start in FavorOS){1}	포트 {}에 SSH가 구성되었습니다 (FavorOS에서 dropbear 데몬이 시작됩니다){1}
+SSH remote access	SSH 원격 액세스
+SSH server (Dropbear) running on port {}{1}	포트 {}에서 SSH 서버(Dropbear) 실행 중{1}
+SSH server (remote terminal)	SSH 서버 (원격 터미널)
+SSH server stopped{0}	SSH 서버 중지됨{0}
+SSH settings (port {}) saved (starting it live on the host needs root){1}	SSH 설정(포트 {})이 저장되었습니다 (호스트에서 바로 시작하려면 root 권한이 필요합니다){1}
+Standard performance and power usage	표준 성능 및 전력 사용량
+Start	시작
+Start at	시작 번호
+Start it: favor-svc daemon &	실행 명령: favor-svc daemon &
+start process did not finish in time	시작 프로세스가 제시간에 완료되지 않았습니다
+start process exited: {}	시작 프로세스 종료됨: {}
+Started	시작됨
+Started the separate “FavorOS Firewall” app	별도의 “FavorOS 방화벽” 앱을 시작했습니다
+Starting service {0}…	서비스 {0} 시작 중…
+Startup apps	시작 앱
+Startup impact	시작 시 영향
+State	상태
+Status	상태
+Stealth mode	스텔스 모드
+Sticky keys	고정 키
+Stop recording	녹화 중지
+Stopped	중지됨
+Stored	저장됨
+Strict	엄격
+Stronger text and borders in the shell and FavorOS apps	셸과 FavorOS 앱에서 텍스트와 테두리를 더 선명하게 표시
+Style	스타일
+Suspended	일시 중단됨
+Swap	스왑
+Swap Alt and Win	Alt와 Win 키 바꾸기
+Swap file	스왑 파일
+Swipe up for overview and apps, left or right to switch workspaces	위로 쓸어올려 개요 및 앱 보기, 왼쪽/오른쪽으로 쓸어 작업 공간 전환
+Switch keyboard layout	키보드 배열 전환
+Switch layouts with	배열 전환 키
+Switch window	창 전환
+Switch windows	창 전환
+Switching between apps (Alt+Tab)	앱 전환 (Alt+Tab)
+Symbols	기호
+SYN flood protection	SYN 플러드 방지
+Synchronize	동기화
+Synchronize now	지금 동기화
+Synchronized	동기화됨
+system	시스템
+System default	시스템 기본값
+System details	시스템 세부 정보
+System folder	시스템 폴더
+System library {0} is missing: add it to the C:\\Windows\\System32 base layer or a compat-db.toml rule	시스템 라이브러리 {0}이(가) 없습니다. C:\\Windows\\System32 기본 레이어 또는 compat-db.toml 규칙에 추가하세요
+System processes	시스템 프로세스
+System sounds	시스템 소리
+System sounds volume	시스템 소리 음량
+Tags	태그
+Tap to click	탭하여 클릭
+Tap with one finger to left-click, two fingers to right-click	한 손가락으로 탭하면 왼쪽 클릭, 두 손가락으로 탭하면 오른쪽 클릭
+Task Manager	작업 관리자
+Task manager	작업 관리자
+TB	TB
+Technology	기술
+Temperature	온도
+Terminal	터미널
+Test	테스트
+Test PE generated ({2}): {} ({} bytes)	테스트 PE 생성됨 ({2}): {} ({}바이트)
+Text	텍스트
+Text 20 % larger	텍스트 20% 크게
+Text document	텍스트 문서
+Text Editor	텍스트 편집기
+Text files	텍스트 파일
+Text to add	추가할 텍스트
+The app exited with code {}.	앱이 코드 {}(으)로 종료되었습니다.
+The app needs the .NET / Wine Mono runtime in the FavorOS image	이 앱은 FavorOS 이미지에 .NET / Wine Mono 런타임이 필요합니다
+The boot partition is too small (100 MB or more is needed).	부팅 파티션이 너무 작습니다 (100 MB 이상 필요).
+The boot partition needs 512 MB of free space.	부팅 파티션에는 512 MB의 여유 공간이 필요합니다.
+The built-in Win32 engine was not found (expected in {}/bin/wine or in PATH).\nIn Stage 2 the engine (Wine + DXVK + VKD3D) will be packaged into the FavorOS image.	기본 제공 Win32 엔진을 찾을 수 없습니다 ({}/bin/wine 또는 PATH에 필요).\n2단계에서는 엔진(Wine + DXVK + VKD3D)이 FavorOS 이미지에 포함됩니다.
+The catalogue is empty	카탈로그가 비어 있습니다
+The Compose key types characters like «, », —, €, ©, é: press it, then two keys (for example Compose < < = «).	Compose 키로 «, », —, €, ©, é 같은 문자를 입력할 수 있습니다. 키를 누른 뒤 두 키를 순서대로 누르세요 (예: Compose < < = «).
+The current password is wrong.	현재 암호가 올바르지 않습니다.
+the daemon exited right after starting	데몬이 시작 직후 종료되었습니다
+The disk uses the old MBR format. To install FavorOS, wipe the disk (a GPT table will be created).	이 디스크는 구형 MBR 형식을 사용합니다. FavorOS를 설치하려면 디스크를 지워야 합니다 (GPT 테이블이 생성됩니다).
+The disk will be wiped completely ({} partitions will be deleted)	디스크가 완전히 지워집니다 (파티션 {}개 삭제)
+The document has unsaved changes. Discard them?	문서에 저장하지 않은 변경 내용이 있습니다. 버리시겠습니까?
+The downloaded file is not a valid SquashFS image.	다운로드한 파일은 올바른 SquashFS 이미지가 아닙니다.
+The favor-fwcore app was not found (/usr/bin/favor-fwcore)	favor-fwcore 앱을 찾을 수 없습니다 (/usr/bin/favor-fwcore)
+The FavorOS service manager is not responding ({}: {1}).	FavorOS 서비스 관리자가 응답하지 않습니다 ({}: {1}).
+The first layout is used by default. Switch between them with the shortcut below or from the top bar.	첫 번째 배열이 기본으로 사용됩니다. 아래 단축키 또는 상단 표시줄에서 전환할 수 있습니다.
+The gateway must be in the same network as the address.	게이트웨이는 주소와 같은 네트워크에 있어야 합니다.
+The key must be on a single line	키는 한 줄로 입력해야 합니다
+The language changes immediately in the shell and the apps.	언어는 셸과 앱에 즉시 반영됩니다.
+The new partition \"{}\" did not appear in the system.	새 파티션 \"{}\"이(가) 시스템에 나타나지 않았습니다.
+The package conflicts with programs already installed.	패키지가 이미 설치된 프로그램과 충돌합니다.
+The password must be at least 4 characters long.	암호는 4자 이상이어야 합니다.
+The password must have at least 4 characters.	암호는 4자 이상이어야 합니다.
+The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password.	암호는 잠금 화면과 원격 로그인(SSH)을 보호합니다. 암호 없이 로그인하려면 비워 두세요.
+The password protects the lock screen, the console and remote sign-in (SSH).	암호는 잠금 화면, 콘솔 및 원격 로그인(SSH)을 보호합니다.
+The passwords do not match.	암호가 일치하지 않습니다.
+The picture of this layout is not available.	이 배열의 이미지를 사용할 수 없습니다.
+The prepared update was cancelled and removed from disk.	준비된 업데이트가 취소되어 디스크에서 제거되었습니다.
+The previous settings return in {} s.	{}초 후 이전 설정으로 되돌아갑니다.
+The previous version will start after restart	재시작 후 이전 버전으로 시작됩니다
+The printing service is not running in this system image.	이 시스템 이미지에서 인쇄 서비스가 실행되고 있지 않습니다.
+The quick brown fox jumps over the lazy dog	다람쥐 헌 쳇바퀴에 타고파
+The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	선택한 디스크의 크기가 다릅니다({} 및 {}): RAID 배열 크기는 가장 작은 디스크({})에 맞춰집니다.
+The speed of RAID 0 and the reliability of RAID 1.	RAID 0의 속도와 RAID 1의 안정성을 함께 제공합니다.
+The Start menu is empty ({}).	시작 메뉴가 비어 있습니다 ({}).
+The system keeps running	시스템이 계속 작동합니다
+The tools for this VPN type are not installed in this system image.	이 시스템 이미지에는 이 VPN 유형용 도구가 설치되어 있지 않습니다.
+The VNC port must be in the range 1024..65535 (usually 5900).	VNC 포트는 1024..65535 범위여야 합니다 (보통 5900).
+The whole disk is erased and used for FavorOS.	디스크 전체를 지우고 FavorOS에 사용합니다.
+The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	디스크 전체가 지워집니다. 디스크가 여러 개라면 «RAID 배열»을 선택해 하나로 묶을 수 있습니다.
+The whole disk is used for FavorOS	디스크 전체가 FavorOS에 사용됩니다
+The whole system updates at once and can roll back if something goes wrong.	시스템 전체가 한 번에 업데이트되며, 문제가 발생하면 이전 버전으로 롤백할 수 있습니다.
+The {} container already exists	{} 컨테이너가 이미 있습니다
+The {} container is ready. Its programs will appear in the FavorOS menu.	{} 컨테이너가 준비되었습니다. 해당 프로그램은 FavorOS 메뉴에 표시됩니다.
+Theme	테마
+Theme, accent colour and wallpaper	테마, 강조 색 및 배경 화면
+There are unsaved changes.	저장하지 않은 변경 내용이 있습니다.
+These are installed applications. Please remove them via the Store.	설치된 애플리케이션입니다. 앱 스토어에서 제거해 주세요.
+They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	이 설정은 FavorOS 세션(favor-comp)에서 작동합니다. FavorOS를 정상적으로 시작한 후 이 페이지를 다시 여세요.
+This cannot be undone.	이 작업은 되돌릴 수 없습니다.
+This folder is empty	이 폴더는 비어 있습니다
+This is how text looks with your settings.	현재 설정으로 텍스트가 이렇게 표시됩니다.
+This is the installation USB drive — you cannot install onto it.	설치용 USB 드라이브이므로 여기에 설치할 수 없습니다.
+This item will be permanently deleted and cannot be restored.	이 항목은 영구적으로 삭제되며 복원할 수 없습니다.
+This month	이번 달
+This name cannot be used	이 이름은 사용할 수 없습니다
+this package has no windowed program: start it from the Terminal	이 패키지에는 창 프로그램이 없습니다. 터미널에서 실행하세요
+This release only has an ISO image. For a seamless OTA update, attach favoros-rootfs.sqsh (script os-builder/publish-release.sh).	이 릴리스에는 ISO 이미지만 있습니다. 원활한 OTA 업데이트를 위해 favoros-rootfs.sqsh를 첨부하세요 (스크립트: os-builder/publish-release.sh).
+This week	이번 주
+Thousands of Linux apps from Flathub: browsers, office, games, graphics.	Flathub의 수천 가지 Linux 앱: 브라우저, 오피스, 게임, 그래픽.
+Threads	스레드
+Three or more disks; survives one failed disk	디스크 3개 이상, 디스크 1개 고장 시 데이터 보존
+Throughput	처리량
+Tick two or more disks — they become one drive C:. Everything on them will be erased.	디스크를 2개 이상 선택하면 하나의 C: 드라이브로 통합됩니다. 선택한 디스크의 모든 데이터가 지워집니다.
+Time	시간
+Time left	남은 시간
+Time zone	시간대
+to	종료
+Today	오늘
+Too many attempts. Try again in {} s.	시도 횟수가 너무 많습니다. {}초 후에 다시 시도하세요.
+Top bar	상단 표시줄
+Top left	왼쪽 위
+Top right	오른쪽 위
+Touchpad	터치패드
+Touchpad gestures	터치패드 제스처
+Transfer rate	전송 속도
+Trash	휴지통
+Trash is empty	휴지통이 비어 있습니다
+Try again	다시 시도
+Try FavorOS without installing	설치하지 않고 FavorOS 체험하기
+Try it	테스트
+Try it: click or double-click here, scroll over it	테스트: 여기를 클릭하거나 더블 클릭하고 스크롤해 보세요
+Turn off only for servers without encryption.	암호화를 지원하지 않는 서버에서만 끄세요.
+Turn off screen	화면 끄기
+Turn off to allow keys only	키 인증만 허용하려면 끄세요
+Turn on and off at set times	설정한 시간에 자동으로 켜고 끄기
+Turn the screen off after inactivity	사용하지 않을 때 화면 끄기
+Two-finger click	두 손가락 클릭
+Type	유형
+Type the name of a program, a command or a Windows program (.exe).	프로그램 이름, 명령 또는 Windows 프로그램(.exe)을 입력하세요.
+Type to search apps and files	앱 및 파일을 검색하려면 입력하세요
+Type with the mouse or a touch screen; also opens from the keyboard icon in the panel	마우스나 터치스크린으로 입력합니다. 패널의 키보드 아이콘에서도 열 수 있습니다
+Type:	유형:
+Typing	입력
+Underline	밑줄
+Undo	실행 취소
+Undone	실행 취소됨
+Unexpected character '{}' at position {}	예기치 않은 문자 '{}' (위치 {})
+Unexpected end of JSON	예기치 않은 JSON 끝
+Ungroup folder	폴더 그룹 해제
+Universal access	접근성
+Unknown date	알 수 없는 날짜
+unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	알 수 없는 배포판 \"{0}\" (사용 가능: ubuntu, debian, fedora, arch)
+Unknown program	알 수 없는 프로그램
+unknown source	알 수 없는 출처
+unpacking failed	압축 풀기 실패
+Unpin from dock	독에서 고정 해제
+Unsupported SSH key type: {}	지원되지 않는 SSH 키 유형: {}
+Untagged	태그 없음
+Unterminated \\uXXXX escape	종료되지 않은 \\uXXXX 이스케이프
+Unterminated escape sequence	종료되지 않은 이스케이프 시퀀스
+Unterminated JSON string	종료되지 않은 JSON 문자열
+Until full	완충까지
+Untitled	제목 없음
+Up time	작동 시간
+Up to 4 layouts can be active at once.	최대 4개의 키보드 배열을 동시에 활성화할 수 있습니다.
+up to {0}× faster	최대 {0}× 더 빠름
+up to {}× faster	최대 {}× 더 빠름
+Update	업데이트
+Update all	모두 업데이트
+Updates	업데이트
+Updates work on the installed system	업데이트는 설치된 시스템에서 작동합니다
+Updating the package list…	패키지 목록 업데이트 중…
+Usage: service <service> start|stop|restart|reload|status | service --status-all	사용법: service <서비스> start|stop|restart|reload|status | service --status-all
+USB and network printers, print queue	USB 및 네트워크 프린터, 인쇄 대기열
+USB drive ({0})	USB 드라이브 ({0})
+Use a fixed IP address instead of getting one automatically (DHCP)	자동(DHCP)으로 받는 대신 고정 IP 주소 사용
+Use a proxy server	프록시 서버 사용
+use as boot partition (no formatting)	부팅 파티션으로 사용 (포맷 안 함)
+Use as default	기본값으로 사용
+Use groups	그룹 사용
+Useful for Mac keyboards	Mac 키보드에 유용합니다
+User	사용자
+user \"{0}\" not found	사용자 \"{0}\"을(를) 찾을 수 없습니다
+user \"{0}\" not found in /etc/passwd	/etc/passwd에서 사용자 \"{0}\"을(를) 찾을 수 없습니다
+user \"{0}\" not found in container {1}	컨테이너 {1}에서 사용자 \"{0}\"을(를) 찾을 수 없습니다
+User name	사용자 이름
+Users	사용자
+Utilities	유틸리티
+Utilization	사용률
+Version	버전
+Version {}	버전 {}
+Version, hardware and what FavorOS is built on	버전, 하드웨어 및 FavorOS 기반 정보
+Video	동영상
+Video memory	비디오 메모리
+Videos	동영상
+VirtIO virtual disk ({0})	VirtIO 가상 디스크 ({0})
+Visibility	표시 여부
+visible	표시됨
+VNC server (RFB 3.8) active on port {} ({1}{2}){3}	포트 {}에서 VNC 서버(RFB 3.8) 활성 ({1}{2}){3}
+VNC server (screen sharing)	VNC 서버 (화면 공유)
+VNC server disabled{0}	VNC 서버 비활성화됨{0}
+Volume	음량
+VPN	VPN
+Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD	Vulkan(DXVK/VKD3D) 초기화 오류: GPU 드라이버(/dev/dri)와 Vulkan ICD를 확인하세요
+W	W
+Wallpaper	배경 화면
+Warmer colours in the evening are easier on the eyes and help you fall asleep	저녁에 따뜻한 색상을 사용하면 눈의 피로가 줄고 숙면에 도움이 됩니다
+Web browser	웹 브라우저
+Welcome to FavorOS	FavorOS에 오신 것을 환영합니다
+Welcome, {}!	환영합니다, {}님!
+What do you want to do?	무엇을 하시겠습니까?
+Where to install	설치 위치
+Which app opens links, music, videos, photos and documents	링크, 음악, 동영상, 사진 및 문서를 여는 앱 설정
+Wi-Fi	Wi-Fi
+Wi-Fi and VPN	Wi-Fi 및 VPN
+Wi-Fi connection	Wi-Fi 연결
+Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right.	Wi-Fi, Bluetooth, 사운드, 밝기 및 다크 모드는 오른쪽 상단에 있습니다.
+Will be deleted	삭제 예정
+Window	창
+Window to the left half	창을 왼쪽 절반으로
+Window to the right half	창을 오른쪽 절반으로
+Windows	Windows
+Windows and workspaces overview	창 및 작업 공간 개요
+Windows programs	Windows 프로그램
+Windows: {}	창: {}
+Wired	유선
+Wired connection	유선 연결
+WireGuard configuration	WireGuard 구성
+WireGuard file	WireGuard 파일
+Working folder	작업 폴더
+Working set	작업 집합
+Workspace 1	작업 공간 1
+Workspace 2	작업 공간 2
+Workspace 3	작업 공간 3
+Workspace 4	작업 공간 4
+wpa_supplicant error: {}	wpa_supplicant 오류: {}
+Wrap	자동 줄 바꿈
+Write	쓰기
+Wrong password. Try again.	암호가 올바르지 않습니다. 다시 시도하세요.
+Yellow	노란색
+Yes	예
+yes	예
+Yesterday	어제
+You can change them in Settings → Keyboard.	설정 → 키보드에서 변경할 수 있습니다.
+You can find it in the app menu.	앱 메뉴에서 찾을 수 있습니다.
+Your account, password and sign-in	계정, 암호 및 로그인
+Your computer is protected	컴퓨터가 보호되고 있습니다
+Your desktop	내 바탕 화면
+Your name	이름
+Zombie	좀비
+{0} (Flathub, bwrap sandbox={1})	{0} (Flathub, bwrap 샌드박스={1})
+{0} B	{0} B
+{0}: a built-in FavorOS service, always enabled.\n	{0}: FavorOS 기본 제공 서비스이며 항상 활성화되어 있습니다.\n
+{0}: a built-in FavorOS service, managed by the system.	{0}: FavorOS 기본 제공 서비스이며 시스템에서 관리합니다.
+{0}: a built-in FavorOS service, started by the system.	{0}: FavorOS 기본 제공 서비스이며 시스템에서 시작합니다.
+{0}: this unit type is not supported in FavorOS, skipping.	{0}: 이 유닛 유형은 FavorOS에서 지원되지 않으므로 건너뜁니다.
+{0}: unknown package type (need .deb, .rpm or .pkg.tar.zst)	{0}: 알 수 없는 패키지 유형 (.deb, .rpm 또는 .pkg.tar.zst 필요)
+{1} Details: {}	{1} 세부 정보: {}
+{1} error: {}	{1} 오류: {}
+{1} Release page: {}	{1} 릴리스 페이지: {}
+{1} {} failed: {2} {3}	{1} {} 실패: {2} {3}
+{:.0} GB, {:.0} GB free	{:.0} GB, {:.0} GB 사용 가능
+{:.0} KB	{:.0} KB
+{:.0} MB	{:.0} MB
+{:.1} GB	{:.1} GB
+{:.1} MB	{:.1} MB
+{:.2} TB	{:.2} TB
+{} exited: {1}	{} 종료됨: {1}
+{} free	{} 사용 가능
+{} h	{}시간
+{} h {} min	{}시간 {}분
+{} in queue	대기열에 {}개
+{} items	{}개 항목
+{} left	{} 남음
+{} min	{}분
+{} pages	{}페이지
+{} remaining	{} 남음
+{} until full	완충까지 {}
+{}% · charging	{}% · 충전 중
+{}: timed out	{}: 시간 초과
+“%1” did not close. End it forcibly? Unsaved data will be lost.	“%1”이(가) 닫히지 않았습니다. 강제로 종료하시겠습니까? 저장하지 않은 데이터가 손실됩니다.
+“{}” is installed	“{}”이(가) 설치되었습니다
+↑↓ choose · Enter paste · Esc close	↑↓ 선택 · Enter 붙여넣기 · Esc 닫기
+↗ Link	↗ 링크
+Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.	닫은 프로그램을 다시 열 때 더 빨라지지만, 사용 중인 메모리는 줄어들지 않습니다. 끄면 프로그램을 닫고 몇 초 후에 캐시가 지워집니다.
+Keep file cache in memory	파일 캐시를 메모리에 유지
+Cannot set the clock	시계를 설정할 수 없습니다
+dark from	다크 시작
+FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses.	FavorOS는 GNU GPL 버전 3 이상에 따른 자유 소프트웨어입니다. 모든 구성 요소의 라이선스는 /usr/share/licenses에 있습니다.
+Licences	라이선스
+Light by day, dark after sunset	낮에는 밝게, 일몰 후에는 어둡게
+light from	라이트 시작
+No connection to the time servers	시간 서버에 연결할 수 없음
+Off: the date and time are set below	꺼짐: 날짜 및 시간을 아래에서 설정합니다
+Synchronized at	동기화 시각
+This date does not exist	존재하지 않는 날짜입니다
+Waiting for the network	네트워크 대기 중

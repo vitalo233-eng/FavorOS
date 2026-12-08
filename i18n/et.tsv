@@ -1,0 +1,1587 @@
+# English source	translation
+       Restart the computer: favor-init will apply it atomically with a .prev backup.	       Taaskäivitage arvuti: favor-init rakendab selle atomaarselt .prev-varukoopiaga.
+  [OK] Case-insensitive NT Registry: {0}	  [OK] Tõstutundetu NT-register: {0}
+  [OK] FavorOS {1} update prepared ({}).	  [OK] FavorOS {1} uuendus on ette valmistatud ({}).
+  [{}] Drive C:\\         : {} (casefold={})	  [{}] Ketas C:\\         : {} (casefold={})
+  [{}] Flatpak store     : {}	  [{}] Flatpaki pood     : {}
+  [{}] Kernel /dev/ntsync: {}	  [{}] Tuum /dev/ntsync  : {}
+  [{}] KVM virtualization: {}	  [{}] KVM-virtualiseerimine: {}
+  [{}] Module /dev/favor_nt: {}	  [{}] Moodul /dev/favor_nt: {}
+  [{}] Module binfmt_pe  : {}	  [{}] Moodul binfmt_pe  : {}
+  [{}] Wayland session   : {}	  [{}] Waylandi seanss   : {}
+  [{}] Win32 engine      : {}	  [{}] Win32 mootor      : {}
+  Architecture   : {}	  Arhitektuur    : {}
+  Command        : {}	  Käsk           : {}
+  Current version: {0}	  Praegune versioon: {0}
+  Database rules : {}	  Andmebaasi reeglid: {}
+  Downloading    : {0}	  Allalaadimine  : {0}
+  Drive C:\\   : {}	  Ketas C:\\   : {}
+  Drive Z:\\   : {}	  Ketas Z:\\   : {}
+  Environment    :	  Keskkond       :
+  Graphics       : {}	  Graafika       : {}
+  Hint           : run `favor update --apply` or open \"Settings -> OS Update\".	  Vihje          : käivitage `favor update --apply` või avage „Seaded -> OS-i uuendus“.
+  Icon saved: {} ({} bytes)	  Ikoon salvestatud: {} ({} baiti)
+  Icons in .rsrc : {}	  Ikoonid failis .rsrc: {}
+  Imports ({})    : {}	  Impordid ({})   : {}
+  Installer      : {}	  Paigaldaja     : {}
+  Latest release : {0} ({1})	  Uusim väljalase: {0} ({1})
+  Linux path     : {}	  Linuxi tee     : {}
+  Manifest DPI   : {}	  Manifesti DPI  : {}
+  Manifest UAC   : {}	  Manifesti UAC  : {}
+  OS root     : {}	  OS-i juur   : {}
+  OTA image      : not attached (expected favoros-rootfs.sqsh in the release).	  OTA-tõmmis     : puudub (väljalaskes eeldatakse faili favoros-rootfs.sqsh).
+  OTA image      : {0}	  OTA-tõmmis     : {0}
+  Page           : https://github.com/{0}/releases	  Leht           : https://github.com/{0}/releases
+  Repository     : https://github.com/{0}	  Hoidla         : https://github.com/{0}
+  Runtimes       : {}	  Käitusajad     : {}
+  Sections ({})   : {}	  Sektsioonid ({}): {}
+  Shader cache: {}	  Varjutajate vahemälu: {}
+  Status         : FavorOS {0} is up to date.	  Olek           : FavorOS {0} on ajakohane.
+  Status         : the repository has no published releases yet.	  Olek           : hoidlas pole veel avaldatud väljalaskeid.
+  Status         : update available {0} -> {1}!	  Olek           : saadaval on uuendus {0} -> {1}!
+  Subsystem      : {}	  Alamsüsteem    : {}
+  Target type    : {}	  Sihttüüp       : {}
+  Type           : {}	  Tüüp           : {}
+  Wayland driver : {}	  Waylandi draiver: {}
+  Win32 engine   : {}	  Win32 mootor   : {}
+  Windows path   : {}	  Windowsi tee   : {}
+  Windows version: {}	  Windowsi versioon: {}
+ • firewall: {0}	 • tulemüür: {0}
+ • port {}/TCP opened in the firewall	 • port {}/TCP avati tulemüüris
+ • RDP firewall rule disabled	 • RDP tulemüürireegel keelati
+ • SSH firewall rule disabled	 • SSH tulemüürireegel keelati
+ • VNC firewall rule disabled	 • VNC tulemüürireegel keelati
+% Utilization	Kasutus %
+(built-in FavorOS service)	(sisseehitatud FavorOS-i teenus)
+(outside C:\\)	(väljaspool ketast C:\\)
++ Copy	+ Kopeeri
++ Drive C:	+ Ketas C:
++ EFI	+ EFI
+, view only	, ainult vaatamine
+.deb package (Debian / Ubuntu)	.deb-pakett (Debian / Ubuntu)
+.rpm package (Fedora / Red Hat)	.rpm-pakett (Fedora / Red Hat)
+/s	/s
+1 hour	1 tund
+1 min	1 min
+10 min	10 min
+15 min	15 min
+2 hours	2 tundi
+2 min	2 min
+20 min	20 min
+24-hour clock	24-tunnine kell
+3 and 4	3 ja 4
+30 days	30 päeva
+30 min	30 min
+45 min	45 min
+5 min	5 min
+60 seconds	60 sekundit
+7 days	7 päeva
+<not installed>	<pole paigaldatud>
+=== PE analysis: {} ===	=== PE-analüüs: {} ===
+[Preview] Checking {} selected disks and clearing old metadata...	[Eelvaade] {} valitud ketta kontrollimine ja vanade metaandmete puhastamine...
+[Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Eelvaade] FavorOS 0.5 ja profiili C:\\Users\\{} juurutamine (parool: {}, automaatne sisselogimine: {})
+[Preview] mdadm {}	[Eelvaade] mdadm {}
+[Preview] Mirroring the UEFI bootloader to {} ESP partition(s)...	[Eelvaade] UEFI alglaaduri peegeldamine {} ESP-partitsioonile...
+[Preview] mkfs.ext4 -L FavorOS_C -O casefold {}	[Eelvaade] mkfs.ext4 -L FavorOS_C -O casefold {}
+[Preview] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}	[Eelvaade] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}
+\n=== FavorOS auto profile (no manual setup) ===	\n=== FavorOS-i automaatne profiil (käsitsi seadistamiseta) ===
+\nPress Enter to close the window…	\nAkna sulgemiseks vajutage Enter…
+A fast system that runs Windows and Linux programs side by side. A short tour — one minute.	Kiire süsteem, kus Windowsi ja Linuxi programmid töötavad kõrvuti. Lühitutvustus — üks minut.
+A program is still running in this terminal. Closing will terminate it.	Selles terminalis töötab endiselt programm. Sulgemine lõpetab selle.
+About	Teave
+About you	Teist
+Above normal	Üle keskmise
+Accent colour	Aktsentvärv
+Access to display, keyboard and mouse	Juurdepääs ekraanile, klaviatuurile ja hiirele
+Accessibility	Hõlbustus
+active	aktiivne
+active (kernel NT Registry + Named Pipes)	aktiivne (tuuma NT-register + Named Pipes)
+Active time	Aktiivne aeg
+active via binfmt_misc	aktiivne binfmt_misc kaudu
+Adapter	Adapter
+Add	Lisa
+Add a layout	Lisa paigutus
+Add a printer	Lisa printer
+Add by address	Lisa aadressi järgi
+Add layout…	Lisa paigutus…
+Add printer	Lisa printer
+Add printer…	Lisa printer…
+Add rule	Lisa reegel
+Add text	Lisa tekst
+Add to desktop	Lisa töölauale
+Add to favorites	Lisa lemmikutesse
+Add VPN	Lisa VPN
+Added to the menu: {}	Menüüsse lisatud: {}
+Address	Aadress
+Address of this computer: {}	Selle arvuti aadress: {}
+administrator	administraator
+Administrator	Administraator
+After name	Nime järele
+Airplane mode	Lennurežiim
+Alert sounds	Hoiatushelid
+Algorithm	Algoritm
+Align to grid	Joonda ruudustikule
+All	Kõik
+all	kõik
+All apps	Kõik rakendused
+All apps are up to date	Kõik rakendused on ajakohased
+All data on the selected disks or partitions marked for erasing will be lost.	Kõik andmed valitud ketastel või kustutamiseks märgitud partitsioonidel lähevad kaduma.
+All incoming connections are allowed.	Kõik sissetulevad ühendused on lubatud.
+All incoming connections are allowed. Turn protection on to block them.	Kõik sissetulevad ühendused on lubatud. Nende blokeerimiseks lülitage kaitse sisse.
+Allow	Luba
+Allow password sign-in	Luba parooliga sisselogimine
+Allowed	Lubatud
+Always	Alati
+An item with this name already exists	Sellise nimega üksus on juba olemas
+Animate wallpaper	Animeeri taustapilti
+Animation frame rate	Animatsiooni kaadrisagedus
+Animations	Animatsioonid
+Answer ping	Vasta pingile
+any or 192.168.1.0/24	any või 192.168.1.0/24
+Any time	Igal ajal
+App notifications	Rakenduste teavitused
+App Store	Rakenduste pood
+Appearance	Välimus
+Applications	Rakendused
+Apply	Rakenda
+Apply to all	Rakenda kõigile
+Applying…	Rakendamine…
+Apps	Rakendused
+Apps appear here after they send their first notification.	Rakendused ilmuvad siia pärast esimese teavituse saatmist.
+Apps from Flathub run in a sandbox and are updated separately from FavorOS.	Flathubi rakendused töötavad liivakastis ja neid uuendatakse FavorOS-ist eraldi.
+Arch Linux package	Arch Linuxi pakett
+Archive	Arhiiv
+Archives	Arhiivid
+Array type	Massiivi tüüp
+Assembling array {} ({}) on {}...	Massiivi {} ({}) koostamine ketastel {}...
+Audio	Heli
+Audio and video server	Heli- ja videoserver
+Audio device manager	Heliseadmete haldur
+Aurora	Virmalised
+Auto	Automaatne
+Auto-hide	Peida automaatselt
+Automatic DNS	Automaatne DNS
+Automatic firewall sync is off	Tulemüüri automaatne sünkroonimine on välja lülitatud
+Automatic suspend (on battery)	Automaatne unerežiim (akul)
+Automatic suspend (plugged in)	Automaatne unerežiim (vooluvõrgus)
+Available	Saadaval
+available (/dev/dri)	saadaval (/dev/dri)
+available (/dev/kvm)	saadaval (/dev/kvm)
+Available networks	Saadaolevad võrgud
+Average frame time	Keskmine kaadriaeg
+B	B
+Back	Tagasi
+Background opacity	Tausta läbipaistmatus
+Background processes	Taustaprotsessid
+Backup of the previous version (favor-rootfs.sqsh.prev) not found.	Eelmise versiooni varukoopiat (favor-rootfs.sqsh.prev) ei leitud.
+Balance	Tasakaal
+Balanced	Tasakaalustatud
+Banners on screen	Ribateavitused ekraanil
+Banners, «Do not disturb» and notifications from apps	Ribateavitused, „Mitte segada“ ja rakenduste teavitused
+Base name	Põhinimi
+Base speed	Baaskiirus
+Basic	Tavaline
+Batch rename	Hulgi ümbernimetamine
+Batch rename…	Nimeta hulgi ümber…
+Battery	Aku
+Battery health	Aku seisund
+Battery, power mode and automatic suspend	Aku, toiterežiim ja automaatne unerežiim
+Beam	Püstkriips
+Before name	Nime ette
+Below normal	Alla keskmise
+Bitrate	Bitikiirus
+Black and white	Mustvalge
+Blinking cursor	Vilkuv kursor
+Block	Blokeeri
+Block outgoing by default	Blokeeri väljuvad vaikimisi
+Bloom	Õitsemine
+Blue	Sinine
+Bluetooth	Bluetooth
+Bluetooth pairing	Bluetoothi sidumine
+Blur behind panels	Paneelide tagune hägusus
+Boot (EFI)	Käivitus (EFI)
+Bottom	All
+Bottom left	All vasakul
+Bottom right	All paremal
+Bottom-right corner	Alumine parem nurk
+Brightness	Heledus
+Brightness is controlled by the monitor.	Heledust reguleeritakse monitorilt.
+Buffers	Puhvrid
+By date	Kuupäeva järgi
+By tags	Siltide järgi
+By type	Tüübi järgi
+Bypass for	Erandid
+cache	vahemälu
+Cached	Vahemälus
+Calculating…	Arvutamine…
+Calculator	Kalkulaator
+Cancel	Loobu
+Cancel jobs	Tühista tööd
+Cancel the update	Tühista uuendus
+Cannot add the printer	Printerit ei saa lisada
+Cannot divide by zero	Nulliga ei saa jagada
+Cannot end a system process or the FavorOS shell itself.	Süsteemiprotsessi ega FavorOS-i kesta ennast ei saa lõpetada.
+Cannot open the picture	Pilti ei saa avada
+Cannot play this file	Seda faili ei saa esitada
+cannot reach images.linuxcontainers.org: check your internet connection	images.linuxcontainers.org pole kättesaadav: kontrollige internetiühendust
+Cannot start the player	Esitajat ei saa käivitada
+Capacity	Maht
+Caps Lock key	Klahv Caps Lock
+Case sensitive	Tõstutundlik
+Center	Keskel
+Change password	Muuda parooli
+Change picture	Muuda pilti
+Change wallpaper	Muuda taustapilti
+Change…	Muuda…
+Characters: {}	Märke: {}
+Charge	Laetus
+Charge cycles	Laadimistsüklid
+Charging	Laeb
+Check for updates	Otsi uuendusi
+Check now	Kontrolli kohe
+Check that the printer is switched on, or enter its address below.	Veenduge, et printer on sisse lülitatud, või sisestage selle aadress allpool.
+Check the address: it should look like 192.168.1.50/24.	Kontrollige aadressi: see peab olema kujul 192.168.1.50/24.
+Check the clock against internet time servers	Kontrolli kella interneti ajaserveritest
+Checking for updates…	Uuenduste otsimine…
+Checking…	Kontrollimine…
+Choose a balance between performance and battery life	Valige tasakaal jõudluse ja akukestvuse vahel
+Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	Valige partitsioon kettale C: ja käivituspartitsioon (EFI). Vaba ruumi saab kasutada uute loomiseks.
+Choose a picture for the lock screen and the sign-in screen	Valige pilt lukustus- ja sisselogimiskuva jaoks
+Choose the language of the system. You can change it later in Settings.	Valige süsteemi keel. Saate seda hiljem Seadetes muuta.
+Choose…	Vali…
+City, country or UTC offset	Linn, riik või UTC nihe
+Clear	Tühjenda
+Clear all	Tühjenda kõik
+Clearing old RAID metadata and preparing disks...	Vanade RAID-i metaandmete puhastamine ja ketaste ettevalmistamine...
+Click a display to configure its settings.	Seadete muutmiseks klõpsake ekraanil.
+Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	Klõpsake kiirklahvil ja vajutage uusi klahve. Esc tühistab, Backspace lülitab välja.
+Click the clock at the top of the screen.	Klõpsake ekraani ülaosas oleval kellal.
+Click to insert · Esc close	Klõpsa sisestamiseks · Esc sulge
+Click to sign in	Klõpsa sisselogimiseks
+Click to unlock	Klõpsa avamiseks
+Clipboard	Lõikelaud
+Clipboard and emoji	Lõikelaud ja emotikonid
+Clipboard history	Lõikelaua ajalugu
+Close	Sulge
+Close all windows	Sulge kõik aknad
+Close tab	Sulge vahekaart
+Close terminal?	Sulgeda terminal?
+Close the window	Sulge aken
+Close window	Sulge aken
+Colour	Värviline
+Colour warmth	Värvisoojus
+Combines the disks into one fast drive C:.	Ühendab kettad üheks kiireks kettaks C:.
+Command line	Käsurida
+Compatibility for X11 programs	Ühilduvus X11 programmidega
+Completed	Lõpetatud
+Compose key	Compose-klahv
+Compositor and desktop shell	Kompositor ja töölaua kest
+Compositor frames	Kompositori kaadrid
+Compress	Paki kokku
+Compressed memory (zram)	Tihendatud mälu (zram)
+Compressing…	Kokkupakkimine…
+Compression ratio	Tihendussuhe
+Computer name	Arvuti nimi
+Confirm	Kinnita
+Confirm that this code matches the one shown on {}:	Kinnitage, et see kood ühtib seadmes {} kuvatuga:
+Connect	Ühenda
+Connect a printer with USB or add one from your network.	Ühendage printer USB kaudu või lisage võrguprinter.
+Connect to this computer over the network	Ühendu selle arvutiga võrgu kaudu
+Connected	Ühendatud
+Connected to Wi-Fi “{0}”	Ühendatud Wi-Fi võrguga „{0}“
+Connected to Wi-Fi “{0}” ({1}: {2})	Ühendatud Wi-Fi võrguga „{0}“ ({1}: {2})
+Connected with USB	Ühendatud USB kaudu
+Connected · battery {}%	Ühendatud · aku {}%
+Connected · {}	Ühendatud · {}
+Connecting…	Ühendamine…
+Container {0} removed	Konteiner {0} eemaldati
+Content moves in the direction of your fingers	Sisu liigub sõrmede liikumise suunas
+Contents	Sisu
+Control centre	Juhtimiskeskus
+Controlled via ACPI platform profile	Juhitav ACPI platvormiprofiili kaudu
+Controlled via CPU energy performance preference (EPP)	Juhitav CPU energiatõhususe eelistuse (EPP) kaudu
+Controlled via power-profiles-daemon	Juhitav power-profiles-daemon kaudu
+Copies	Eksemplarid
+Copy	Kopeeri
+Copy path	Kopeeri asukoht
+Copy text or a picture — it will show up here so you can paste it again later.	Kopeerige tekst või pilt — see ilmub siia, et saaksite selle hiljem uuesti kleepida.
+Copying the FavorOS system image (SquashFS) to the target volume...	FavorOS-i süsteemitõmmise (SquashFS) kopeerimine sihtköitele...
+Copying the system image…	Süsteemitõmmise kopeerimine…
+Copying the system…	Süsteemi kopeerimine…
+Copying…	Kopeerimine…
+Cores	Tuumad
+Corrupted base64 data in the SSH key	Vigased base64 andmed SSH-võtmes
+Could not apply the rules: {}	Reegleid ei õnnestunud rakendada: {}
+Could not authenticate to “{0}” (check the Wi-Fi password)	Võrku „{0}“ ei õnnestunud autentida (kontrollige Wi-Fi parooli)
+Could not check for updates	Uuendusi ei õnnestunud kontrollida
+Could not connect to api.github.com. Check your internet access.	Ei õnnestunud ühenduda aadressiga api.github.com. Kontrollige internetiühendust.
+Could not create folder {}: {1}	Kausta {} loomine ebaõnnestus: {1}
+Could not create {}: {1}	{} loomine ebaõnnestus: {1}
+could not download the components: check your internet connection	komponente ei õnnestunud alla laadida: kontrollige internetiühendust
+Could not download the files. Check your internet connection and try again.	Faile ei õnnestunud alla laadida. Kontrollige internetiühendust ja proovige uuesti.
+Could not download the Flathub catalogue. Check the internet connection.	Flathubi kataloogi ei õnnestunud alla laadida. Kontrollige internetiühendust.
+Could not end PID {1}: {}	Protsessi PID {1} lõpetamine ebaõnnestus: {}
+Could not initialize C:\\: {0}	Ketta C:\\ lähtestamine ebaõnnestus: {0}
+Could not install “{}”	„{}“ paigaldamine ebaõnnestus
+Could not open {} for SHA-256: {1}	Faili {} avamine SHA-256 kontrolliks ebaõnnestus: {1}
+Could not parse number '{0}'	Arvu '{0}' ei õnnestunud parssida
+Could not prepare the update file: {0}	Uuendusfaili ettevalmistamine ebaõnnestus: {0}
+Could not save the password: {}	Parooli salvestamine ebaõnnestus: {}
+Could not save {}: {1}	{} salvestamine ebaõnnestus: {1}
+could not set up yay	yay seadistamine ebaõnnestus
+Could not start curl to check GitHub Releases: {0}	curli käivitamine GitHub Releasesi kontrolliks ebaõnnestus: {0}
+Could not start dropbear: {0}	dropbeari käivitamine ebaõnnestus: {0}
+Could not start nmcli: {0}	nmcli käivitamine ebaõnnestus: {0}
+Could not start the curl download: {0}	curli allalaadimise käivitamine ebaõnnestus: {0}
+Could not start wpa_supplicant: {0}	wpa_supplicanti käivitamine ebaõnnestus: {0}
+Could not start xrdp: {0}	xrdp käivitamine ebaõnnestus: {0}
+Could not start {}: {1}	{} käivitamine ebaõnnestus: {1}
+Could not write the rollback flag: {0}	Tagasipööramise lipu kirjutamine ebaõnnestus: {0}
+Could not write {0}: {1}	{0} kirjutamine ebaõnnestus: {1}
+Could not write {}: {1}	{} kirjutamine ebaõnnestus: {1}
+CPU	CPU
+CPU time	CPU aeg
+Create	Loo
+Create folder	Loo kaust
+Create: {} — {}	Loo: {} — {}
+Created	Loodud
+Creating copy…	Koopia loomine…
+Creating drive C:…	Ketta C: loomine…
+Creating GPT partition table on {} ({})...	GPT partitsioonitabeli loomine kettal {} ({})...
+Creating partition: {} ({})	Partitsiooni loomine: {} ({})
+Current password	Praegune parool
+Cursor shape	Kursori kuju
+Cut	Lõika
+d	p
+Dark	Tume
+Dark style	Tume teema
+Data is stored on every disk. Losing one is not a problem.	Andmed on salvestatud igale kettale. Ühe ketta rike pole probleem.
+Data will be lost	Andmed lähevad kaduma
+Date	Kuupäev
+Date and time	Kuupäev ja kellaaeg
+Date modified	Muutmiskuupäev
+Date, time and language	Kuupäev, kellaaeg ja keel
+Default	Vaikimisi
+Default apps	Vaikerakendused
+Degraded — a disk failed	Halvenenud — ketas rikkis
+Delete	Kustuta
+Delete everything in the trash forever?	Kustutada kogu prügikasti sisu jäädavalt?
+Delete forever	Kustuta jäädavalt
+Delete partition {} ({}, {})	Kustuta partitsioon {} ({}, {})
+Delete permanently	Kustuta jäädavalt
+Delete permanently?	Kustutada jäädavalt?
+Delete the selected items forever?	Kustutada valitud üksused jäädavalt?
+Deleted	Kustutatud
+Deleting partitions {} on {1}	Partitsioonide {} kustutamine kettalt {1}
+Description	Kirjeldus
+Design capacity	Nimimaht
+Desktop	Töölaud
+Desktop and dock	Töölaud ja dokk
+Desktop portal: file dialogs, screenshots, settings for apps	Töölaua portaal: failidialoogid, ekraanipildid, rakenduste seaded
+Desktop settings	Töölaua seaded
+Desktop, dock, top bar and workspaces	Töölaud, dokk, ülariba ja tööalad
+Details	Üksikasjad
+Developer tools	Arendustööriistad
+Device	Seade
+Device detection	Seadmete tuvastamine
+Device {} can now be safely removed.	Seadme {} võib nüüd ohutult eemaldada.
+Devices did not appear: {}	Seadmed ei ilmunud: {}
+Dimensions	Mõõtmed
+Disable while typing	Keela tippimise ajal
+Disabled	Keelatud
+Discard	Hülga
+Disconnect	Katkesta ühendus
+Disconnected	Ühendus katkestatud
+Disconnecting…	Ühenduse katkestamine…
+Disk	Ketas
+Disk read / written	Loetud / kirjutatud
+Disk too small: at least 2 GB is required on each disk.	Ketas on liiga väike: igal kettal peab olema vähemalt 2 GB.
+Disk {}	Ketas {}
+Disks	Kettad
+Disks and USB drives	Kettad ja USB-seadmed
+Disks work together, no protection from a disk failure	Kettad töötavad koos, kaitse kettarikke eest puudub
+Display	Ekraan
+Display arrangement	Ekraanide paigutus
+Display charge percentage next to the battery icon in the top bar	Kuva aku laetuse protsent ülaribal aku ikooni kõrval
+Display settings are not available	Ekraaniseaded pole saadaval
+DNS	DNS
+DNS servers must be IP addresses, e.g. 1.1.1.1.	DNS-serverid peavad olema IP-aadressid, nt 1.1.1.1.
+Do not disturb	Mitte segada
+Dock	Dokk
+Document	Dokument
+Documents	Dokumendid
+Done	Valmis
+Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	Valmis! (Eelvaaterežiim: hosti tegelikke kettaid ei muudetud. Live FavorOS-is: {})
+Done.	Valmis.
+Double click!	Topeltklõps!
+Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	Käivitamiseks tehke topeltklõps .exe-failil. Mängud ja programmid asuvad kettal C:, nagu Windowsis.
+Download and install	Laadi alla ja paigalda
+Download error {}: {}	Allalaadimisviga {}: {}
+Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	Allalaaditud fail {} ei ole kehtiv SquashFS-tõmmis (vigane või HTML-vastus).
+Downloading FavorOS {}…	FavorOS {} allalaadimine…
+Downloading the Flathub catalogue…	Flathubi kataloogi allalaadimine…
+Downloading {} components…	{} komponentide allalaadimine…
+Downloads	Allalaadimised
+Drag a window to a screen edge to fill half of it, to the top — to maximise.	Lohistage aken ekraani serva poole ekraani täitmiseks, üles — täisekraaniks.
+Drive C:	Ketas C:
+Drive C: needs at least 4 GB.	Ketas C: vajab vähemalt 4 GB.
+drive C: {}	ketas C: {}
+Driver	Draiver
+Drives	Kettad
+Drop here to bookmark	Lohista siia järjehoidjaks
+Drop on another app to make a folder	Kausta loomiseks lohista teise rakenduse peale
+dropbear exited with an error (code {}). Check /run/favor-ssh.log	dropbear lõpetas veaga (kood {}). Kontrollige /run/favor-ssh.log
+Dunes	Luited
+Duplicate	Dubleeri
+Duration	Kestus
+DVD/ISO drive	DVD/ISO-seade
+e.g. Office	nt Kontor
+Each desktop keeps its own windows. Super+1…4 switches between them.	Igal tööalal on omad aknad. Super+1…4 lülitab nende vahel.
+Earlier this year	Varem sel aastal
+Eco (30 fps)	Säästlik (30 k/s)
+Edit	Muuda
+Effects	Efektid
+Emoji	Emotikonid
+Empty	Tühi
+empty command	tühi käsk
+Empty document	Tühi dokument
+Empty trash	Tühjenda prügikast
+Empty Trash	Tühjenda prügikast
+en {}	et {}
+Enable intermediate 125%, 150% and 175% scale steps	Luba vahepealsed 125%, 150% ja 175% mõõtkava sammud
+Enabled	Lubatud
+ENABLED (Linux kernel)	LUBATUD (Linuxi tuum)
+End	Lõpeta
+End process tree	Lõpeta protsessipuu
+End task	Lõpeta ülesanne
+End “%1” and all its child processes? Unsaved data will be lost.	Lõpetada „%1“ ja kõik selle alamprotsessid? Salvestamata andmed lähevad kaduma.
+Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	Suurendab ekraani osuti ümber · Super+Alt+8, suumimine Super+Alt+= ja Super+Alt+−
+Enter a name for the rule.	Sisestage reegli nimi.
+Enter Password	Sisesta parool
+Enter the network name (SSID)	Sisestage võrgu nimi (SSID)
+Enter the PIN or passkey for {}:	Sisestage seadme {} PIN või pääsuvõti:
+Enter this code on {}:	Sisestage see kood seadmes {}:
+Enter your name.	Sisestage oma nimi.
+EnvironmentFile {} not found	EnvironmentFile {} ei leitud
+Erase disk	Tühjenda ketas
+Error creating {}: {1}	Viga {} loomisel: {1}
+Error downloading the OTA image.	Viga OTA-tõmmise allalaadimisel.
+Error reading volumes: {0}	Viga köidete lugemisel: {0}
+Error reading {} for SHA-256: {1}	Viga {} lugemisel SHA-256 jaoks: {1}
+Error saving the key: {0}	Viga võtme salvestamisel: {0}
+Error saving the keys: {0}	Viga võtmete salvestamisel: {0}
+Error saving the pending image: {0}	Viga ootel tõmmise salvestamisel: {0}
+Error starting curl: {0}	Viga curli käivitamisel: {0}
+Error starting engine {}: {1}	Viga mootori {} käivitamisel: {1}
+Error writing {}: {1}	Viga {} kirjutamisel: {1}
+Ethernet	Ethernet
+Every disk holds a full copy; survives a failed disk	Igal kettal on täiskoopia; talub ühe ketta riket
+Existing file	Olemasolev fail
+exit code {}	väljumiskood {}
+Expected ',' or ']' at position {}	Oodati ',' või ']' kohal {}
+Expected ',' or '}}' at position {}	Oodati ',' või '}}' kohal {}
+Expected ':' after key \"{0}\"	Oodati ':' pärast võtit \"{0}\"
+Expected a JSON literal at position {}	Oodati JSON-literaali kohal {}
+Expected a JSON string at position {}	Oodati JSON-stringi kohal {}
+Explore	Avasta
+Extra Ctrl	Lisa-Ctrl
+Extract here	Paki siia lahti
+Extracting…	Lahtipakkimine…
+Failed to run rfkill	rfkill käivitamine ebaõnnestus
+Failed to start {0}: {1}	{0} käivitamine ebaõnnestus: {1}
+Fast finger movements move the pointer further	Kiired sõrmeliigutused liigutavad osutit kaugemale
+Faster than one disk and survives the failure of any one of them.	Kiirem kui üks ketas ja talub neist ükskõik millise riket.
+favor-box as-user -- program [arguments]	favor-box as-user -- programm [argumendid]
+favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <package>	favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <pakett>
+favor-box install <file.deb|.rpm|.pkg.tar.zst>	favor-box install <fail.deb|.rpm|.pkg.tar.zst>
+favor-box launch <box> <package>	favor-box launch <konteiner> <pakett>
+favor-box: unknown command \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>	favor-box: tundmatu käsk „{0}“\n  list | create <box> | enter <box> | run <box> -- cmd | install <fail> | sync | rm <box>
+favor-svc — FavorOS service manager\n\n  favor-svc daemon\n  favor-svc <systemctl command> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]	favor-svc — FavorOS-i teenusehaldur\n\n  favor-svc daemon\n  favor-svc <systemctl käsk> [teenus…]\n  service <teenus> start|stop|restart|status\n  journalctl -u <teenus> [-f] [-n N]
+Favorites	Lemmikud
+FavorOS (mirror {})	FavorOS (peegel {})
+FavorOS apps ({}):	FavorOS-i rakendused ({}):
+FavorOS connects to these networks automatically. The last one you chose is preferred.	FavorOS ühendub nende võrkudega automaatselt. Eelistatakse viimati valitut.
+FavorOS diagnostics:	FavorOS-i diagnostika:
+FavorOS drives found:	Leitud FavorOS-i kettad:
+FavorOS installation	FavorOS-i paigaldamine
+FavorOS installation complete! Volume: {} ({}) • casefold={}	FavorOS-i paigaldamine on lõpetatud! Köide: {} ({}) • casefold={}
+FavorOS is built with Smithay and Slint (slint.dev).	FavorOS on loodud Smithay ja Slinti (slint.dev) abil.
+FavorOS is installed	FavorOS on paigaldatud
+FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.	FavorOS töötab USB-mälupulgalt: rakendusi hoitakse mälus ja suured ei mahu ära. Poe täielikuks kasutamiseks paigaldage FavorOS.
+FavorOS is up to date	FavorOS on ajakohane
+FavorOS Media	FavorOS Meedia
+FavorOS sysroot initialized:	FavorOS sysroot on lähtestatud:
+FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.	FavorOS-i uuendus {} ({:.1} MB, {2}) on paigaldamiseks valmis. Rakendamiseks taaskäivitage arvuti.
+FavorOS updates as a whole: the system image is replaced on restart, your files stay.	FavorOS uueneb tervikuna: süsteemitõmmis asendatakse taaskäivitamisel, teie failid jäävad alles.
+FavorOS Windows Runner	FavorOS Windowsi käivitaja
+FavorOS {} is available	Saadaval on FavorOS {}
+File	Fail
+File already exists	Fail on juba olemas
+File operations	Failitoimingud
+Files	Failid
+Files found	Leitud failid
+Filesystem	Failisüsteem
+Find	Otsi
+Find in document	Otsi dokumendist
+Find in history…	Otsi ajaloost…
+Finding out where you are…	Asukoha tuvastamine…
+Fingers for gestures	Sõrmed žestideks
+Finishing the setup…	Seadistuse lõpetamine…
+Firewall	Tulemüür
+Firewall turned off.	Tulemüür on välja lülitatud.
+Flatpak is not installed in this system.	Flatpak ei ole sellesse süsteemi paigaldatud.
+Folder	Kaust
+Folder not found	Kausta ei leitud
+Folders	Kaustad
+Folders first	Kaustad eespool
+Folds	Voldid
+Font	Font
+Font size	Fondi suurus
+For apps started after the change	Rakendustele, mis käivitatakse pärast muudatust
+For example, Alex	Näiteks Martin
+For example, Game server	Näiteks Mänguserver
+For left-handed use, choose the right button	Vasakukäeliseks kasutuseks valige parem nupp
+Forget	Unusta
+Format	Vorming
+format as boot partition	vorminda käivituspartitsiooniks
+format as drive C:	vorminda kettaks C:
+Formatting boot partition {0}	Käivituspartitsiooni {0} vormindamine
+Formatting the UEFI system partition (FAT32) on {0}...	UEFI süsteemipartitsiooni (FAT32) vormindamine kettal {0}...
+Formatting {0} as ext4 (casefold for C:\\)...	{0} vormindamine ext4-ks (casefold ketta C:\\ jaoks)...
+Four or more disks; fast and survives a failed disk	Neli või enam ketast; kiire ja talub kettariket
+fps	k/s
+Fractional scaling	Murdarvuline skaleerimine
+Free	Vaba
+Free space	Vaba ruum
+Free space: {}	Vaba ruum: {}
+Frequency driver	Sagedusdraiver
+From	Alates
+From the location of your network	Võrgu asukoha põhjal
+from {}	allikast {}
+Frosted glass under the top bar, dock and menus	Mattklaas ülariba, doki ja menüüde all
+Full charge capacity	Täislaetuse maht
+Fully charged	Täis laetud
+Games	Mängud
+Gateway	Lüüs
+gateway	lüüs
+GB	GB
+General	Üldine
+Genie	Džinn
+GHz	GHz
+GitHub API rate limit reached. Try again in a few minutes.	GitHub API päringulimiit on täis. Proovige mõne minuti pärast uuesti.
+GitHub API returned HTTP {0}. Check your internet connection.	GitHub API tagastas HTTP {0}. Kontrollige internetiühendust.
+GitHub API returned HTTP {0}. Repository: {1}	GitHub API tagastas HTTP {0}. Hoidla: {1}
+GitHub connection error: {0}	GitHubi ühenduse viga: {0}
+Go to desktop 1…4	Mine tööalale 1…4
+Good afternoon, {}	Tere päevast, {}
+Good evening, {}	Tere õhtust, {}
+Good morning and the date in the top-left corner	„Tere hommikust“ ja kuupäev vasakus ülanurgas
+Good morning, {}	Tere hommikust, {}
+Good night, {}	Head ööd, {}
+GPU	GPU
+GPU clock	GPU taktsagedus
+Graphics	Graafika
+Graphics and photo	Graafika ja fotod
+Gray	Hall
+Green	Roheline
+Greeting	Tervitus
+Group	Rühm
+h	h
+Handles	Deskriptorid
+Hard disk ({0})	Kõvaketas ({0})
+Hardware address	Riistvaraline aadress
+HDD	HDD
+Headphones, mice, keyboards and other devices	Kõrvaklapid, hiired, klaviatuurid ja muud seadmed
+Healthy	Korras
+hidden (Linux root isolated)	peidetud (Linuxi juur eraldatud)
+High	Kõrge
+High contrast	Kõrge kontrast
+High performance and power usage	Suur jõudlus ja suurem energiakulu
+High priority	Kõrge prioriteet
+Hills	Künkad
+Hold a key here…	Hoidke siin klahvi all…
+Home	Kodu
+Home network	Koduvõrk
+Horizon	Horisont
+Hot corner, window switching and workspaces	Kuumnurk, akende vahetamine ja tööalad
+Hot corners	Kuumnurgad
+How long to hold a key before it repeats	Kui kaua klahvi all hoida enne kordamist
+Huge	Hiiglaslik
+ICMP has no ports; leave the port empty.	ICMP-l puuduvad pordid; jätke pordi väli tühjaks.
+Icon size	Ikooni suurus
+Icons grow under the pointer	Ikoonid suurenevad osuti all
+Icons on the desktop	Ikoonid töölaual
+If any disk fails, the data will be lost. Keep backups.	Kui mõni ketas läheb rikki, lähevad andmed kaduma. Tehke varukoopiaid.
+If something broke after the last update.	Kui midagi läks pärast viimast uuendust katki.
+If the server asks for it	Kui server seda nõuab
+Ignore accidental touches while typing on the keyboard	Eira juhuslikke puudutusi klaviatuuril tippimise ajal
+Image	Pilt
+Image Viewer	Pildivaatur
+Images	Pildid
+Import a WireGuard or OpenVPN file, or enter PPTP server details.	Importige WireGuardi või OpenVPN-i fail või sisestage PPTP-serveri andmed.
+In use	Kasutusel
+Include extension	Kaasa laiend
+Incoming	Sissetulevad
+Incoming connections are closed by default. Change profiles and rules in the Firewall app.	Sissetulevad ühendused on vaikimisi suletud. Profiile ja reegleid saate muuta rakenduses Tulemüür.
+Incoming connections are closed; ping and discovery in the local network work.	Sissetulevad ühendused on suletud; ping ja kohaliku võrgu tuvastamine töötavad.
+Incomplete expression	Lõpetamata avaldis
+Incomplete SSH key format (expected: <type> <base64> [comment])	Puudulik SSH-võtme vorming (eeldatakse: <tüüp> <base64> [kommentaar])
+Initialization error: {0}	Lähtestamisviga: {0}
+Initializing unified drive C:\\ (casefold, user {})...	Ühtse ketta C:\\ lähtestamine (casefold, kasutaja {})...
+Input	Sisend
+Input device	Sisendseade
+Input level	Sisendtase
+Input sources	Sisendallikad
+Input volume	Sisendi helitugevus
+Install	Paigalda
+Install a program	Paigalda programm
+Install now	Paigalda kohe
+Install on a single disk.	Paigaldamine ühele kettale.
+Installation failed	Paigaldamine ebaõnnestus
+Installation failed (code {0}).	Paigaldamine ebaõnnestus (kood {0}).
+Installation failed.	Paigaldamine ebaõnnestus.
+installed	paigaldatud
+Installed	Paigaldatud
+Installed version: {}	Paigaldatud versioon: {}
+Installing FavorOS…	FavorOS-i paigaldamine…
+Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	UEFI alglaaduri (BOOTX64.EFI + tuum) paigaldamine kettale {2} (peegel {}/{})...
+Installing…	Paigaldamine…
+Interface language	Liidese keel
+Interface language, clock and time zone	Liidese keel, kell ja ajavöönd
+internal error	sisemine viga
+Internet	Internet
+Invalid \\uXXXX	Vigane \\uXXXX
+Invalid characters in name	Nimes on lubamatud märgid
+Invalid disk configuration.	Vigane ketaste seadistus.
+Invalid GitHub API response: {0}	Vigane GitHub API vastus: {0}
+Invalid hex number \\u{0}	Vigane kuueteistkümnendarv \\u{0}
+Invalid JSON number	Vigane JSON-arv
+invalid package name	vigane paketi nimi
+Invalid UTF-8 string in JSON	Vigane UTF-8 string JSON-is
+Invert selection	Pööra valik ümber
+Invisible on the network: no ping replies, protection against scans and SYN floods.	Võrgus nähtamatu: pingile ei vastata, kaitse skannimise ja SYN-üleujutuse vastu.
+IP address: {}	IP-aadress: {}
+IPv4 address	IPv4-aadress
+IPv6 address	IPv6-aadress
+Items in Trash can be restored or permanently removed.	Prügikastis olevaid üksusi saab taastada või jäädavalt kustutada.
+Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}	Teenuse {0}.service töö ebaõnnestus: {1}\nVaadake: systemctl status {0} või journalctl -u {0}
+KB	KB
+Keep	Säilita
+Keep both	Säilita mõlemad
+Keep partitions	Säilita partitsioonid
+Keep these display settings?	Säilitada need ekraaniseaded?
+Kernel	Tuum
+Keyboard	Klaviatuur
+Keyboard shortcuts	Kiirklahvid
+Landscape	Horisontaalne
+Landscape (flipped)	Horisontaalne (pööratud)
+Language	Keel
+Large	Suur
+Large text	Suur tekst
+Last week	Eelmisel nädalal
+Late frames	Hilinenud kaadrid
+Later	Hiljem
+Launch preparation error: {0}	Käivitamise ettevalmistusviga: {0}
+Layout switching	Paigutuse vahetamine
+Layouts and keyboard shortcuts	Paigutused ja kiirklahvid
+Leave the new password empty to remove it.	Parooli eemaldamiseks jätke uus parool tühjaks.
+Left	Vasakul
+Left {}%	Vasak {}%
+License	Litsents
+Light	Hele
+Light style	Hele teema
+Light waves	Valguslained
+Limit the rate of new connections.	Piira uute ühenduste sagedust.
+lines	rida
+Lines: {}	Ridu: {}
+Link	Link
+Link speed	Ühenduse kiirus
+Listening ports	Kuulavad pordid
+Live	Elavad
+Live microphone level	Mikrofoni reaalajas tase
+Live pictures	Elavad pildid
+Live wallpapers are drawn by the graphics card and do not load the processor.	Elavaid taustapilte joonistab graafikakaart ega koorma protsessorit.
+Loading pictures…	Piltide laadimine…
+Local disk	Kohalik ketas
+Local disk (C:)	Kohalik ketas (C:)
+Local network discovery	Kohaliku võrgu tuvastamine
+Location	Asukoht
+Lock	Lukusta
+Lock screen	Lukusta ekraan
+Lock the screen	Lukusta ekraan
+Lock the screen after	Lukusta ekraan pärast
+Log	Logi
+Log blocked packets	Logi blokeeritud paketid
+Log out	Logi välja
+Logging of blocked packets is off (Overview → Protection).	Blokeeritud pakettide logimine on välja lülitatud (Ülevaade → Kaitse).
+Logical processors	Loogilised protsessorid
+Low	Madal
+Low priority	Madal prioriteet
+m	min
+Magnification	Suurendus
+Magnifier	Luup
+Magnifier: zoom in	Luup: suurenda
+Magnifier: zoom out	Luup: vähenda
+Mail	E-post
+Make a copy	Tee koopia
+Make default	Määra vaikimisi
+Make FavorOS easier to see, hear and use	Muutke FavorOS hõlpsamini nähtavaks, kuuldavaks ja kasutatavaks
+Make primary	Määra põhiekraaniks
+Manual address	Käsitsi aadress
+Manual partitioning	Käsitsi partitsioneerimine
+Maximise	Maksimeeri
+Maximize window	Maksimeeri aken
+Maximum isolation: stealth mode and every blocked packet is logged.	Maksimaalne eraldatus: peiterežiim ja iga blokeeritud pakett logitakse.
+Maximum speed	Maksimaalne kiirus
+MB	MB
+Mbit/s	Mbit/s
+mDNS, printers and file sharing in the home network.	mDNS, printerid ja failijagamine koduvõrgus.
+Media	Meedia
+Media Player	Meediaesitaja
+Medium	Keskmine
+Members	Liikmed
+Memory	Mälu
+Memory clock	Mälu taktsagedus
+Memory composition	Mälu jaotus
+Memory pressure	Mälusurve
+Menu key	Menüüklahv
+Message bus between programs	Sõnumisiin programmide vahel
+MHz	MHz
+Middle click emulation	Keskmise klõpsu emuleerimine
+Minimize animation	Minimeerimise animatsioon
+Mirror	Peegel
+Missing tag_name field in the GitHub Releases response	GitHub Releasesi vastuses puudub väli tag_name
+Mode	Režiim
+Model	Mudel
+Modified	Muudetud
+Modified:	Muudetud:
+More…	Veel…
+Mount	Haagi
+Mounted at	Haagitud kohta
+Mouse	Hiir
+Mouse and touchpad	Hiir ja puuteplaat
+Move	Teisalda
+Move to Trash	Teisalda prügikasti
+Move to “%1”	Teisalda kausta „%1“
+Move window to the next workspace	Teisalda aken järgmisele tööalale
+Move window to the previous workspace	Teisalda aken eelmisele tööalale
+Moving…	Teisaldamine…
+ms	ms
+Multitasking	Multitegumtöö
+Music	Muusika
+Music and video	Muusika ja video
+Muted	Vaigistatud
+My devices	Minu seadmed
+Name	Nimi
+Name + 001	Nimi + 001
+Name + 1	Nimi + 1
+Name + Date	Nimi + kuupäev
+Name cannot be empty	Nimi ei tohi olla tühi
+Named Pipe creation error: {0}	Named Pipe loomise viga: {0}
+Named Pipe read error: {0}	Named Pipe lugemise viga: {0}
+Named Pipe write error: {0}	Named Pipe kirjutamise viga: {0}
+native binfmt_pe.ko in the kernel	natiivne binfmt_pe.ko tuumas
+Natural scrolling	Loomulik kerimine
+Nearby devices	Lähedalasuvad seadmed
+Needs {} disks	Vaja on {} ketast
+Network	Võrk
+Network connections	Võrguühendused
+Network error while contacting GitHub: {0}	Võrguviga GitHubiga ühendumisel: {0}
+Network name	Võrgu nimi
+Network printer	Võrguprinter
+Network profile	Võrguprofiil
+Network settings applied.	Võrguseaded rakendati.
+Never	Mitte kunagi
+new build	uus järk
+New devices appear here automatically.	Uued seadmed ilmuvad siia automaatselt.
+New document	Uus dokument
+New document.txt	Uus dokument.txt
+New folder	Uus kaust
+New folder with selection	Uus kaust valikuga
+New partition	Uus partitsioon
+New password	Uus parool
+New rule	Uus reegel
+New tab	Uus vahekaart
+New VPN connection	Uus VPN-ühendus
+New window	Uus aken
+Newer	Uuemad
+Next	Edasi
+Next keyboard layout	Järgmine klaviatuuripaigutus
+Next workspace	Järgmine tööala
+nftables is not available here; rules are saved and applied in FavorOS.	nftables pole siin saadaval; reeglid salvestatakse ja rakendatakse FavorOS-is.
+Night light	Öövalgus
+no	ei
+no (console / X11)	ei (konsool / X11)
+No adapter	Adapter puudub
+No app to open this file	Selle faili avamiseks puudub rakendus
+No applications available	Rakendusi pole saadaval
+No apps installed yet	Ühtegi rakendust pole veel paigaldatud
+No apps yet	Rakendusi veel pole
+No Bluetooth adapter	Bluetoothi adapter puudub
+No Bluetooth adapter found	Bluetoothi adapterit ei leitud
+no command	käsk puudub
+No connection to GitHub. Check Wi-Fi or Ethernet.	Puudub ühendus GitHubiga. Kontrollige Wi-Fi või Etherneti ühendust.
+no container \"{0}\"	konteinerit „{0}“ ei ole
+no container \"{0}\": favor-box create {0}	konteinerit „{0}“ ei ole: favor-box create {0}
+No emoji found	Emotikone ei leitud
+no ExecStart=	puudub ExecStart=
+No file chosen (.conf)	Faili pole valitud (.conf)
+No file chosen (.ovpn)	Faili pole valitud (.ovpn)
+No free space found.	Vaba ruumi ei leitud.
+No matches	Vasteid ei leitud
+No matching files found	Vastavaid faile ei leitud
+No microphone	Mikrofon puudub
+No new printers found	Uusi printereid ei leitud
+No notifications	Teavitusi pole
+No open windows	Avatud aknaid pole
+No paired devices	Seotud seadmeid pole
+No partition selected for \"{}\".	Partitsiooni pole valitud: „{}“.
+no password	paroolita
+No pictures here	Siin pole pilte
+No printers are set up yet.	Ühtegi printerit pole veel seadistatud.
+No printers yet	Printereid veel pole
+No programs are listening for connections.	Ükski programm ei oota ühendusi.
+No response from the GitHub API.	GitHub API ei vastanud.
+No RootFS image (*.sqsh) found in the GitHub release.	GitHubi väljalaskest ei leitud RootFS-tõmmist (*.sqsh).
+No RT_GROUP_ICON icon group found in the file.	Failist ei leitud RT_GROUP_ICON ikoonirühma.
+No rules yet.	Reegleid veel pole.
+No sound output found.	Heliväljundit ei leitud.
+No startup apps. Apps added to startup in their settings, and programs in the Windows Startup folder, appear here.	Käivitusel avatavaid rakendusi pole. Siia ilmuvad rakendused, mis on lisatud automaatkäivitusse, ja programmid Windowsi Startup-kaustast.
+No suitable apps	Sobivaid rakendusi pole
+No VPN connections	VPN-ühendusi pole
+No Wi-Fi adapter	Wi-Fi adapter puudub
+No Wi-Fi adapter found	Wi-Fi adapterit ei leitud
+No Wi-Fi adapter found (/sys/class/net/*/wireless)	Wi-Fi adapterit ei leitud (/sys/class/net/*/wireless)
+No windows on this desktop	Sellel tööalal pole aknaid
+no {} image in the catalog	kataloogis puudub tõmmis {}
+None	Puudub
+none	puudub
+Normal	Tavaline
+Not available	Pole saadaval
+Not chosen	Valimata
+Not connected	Pole ühendatud
+Not defined	Määramata
+Not enough disk space.	Pole piisavalt kettaruumi.
+Not found	Ei leitud
+not installed	pole paigaldatud
+not installed (expected in {})	pole paigaldatud (eeldatakse asukohas {})
+not loaded (run: modprobe ntsync)	pole laaditud (käivitage: modprobe ntsync)
+not loaded (using user-space fallback)	pole laaditud (kasutatakse kasutajaruumi varulahendust)
+Not measured	Mõõtmata
+Not mounted	Pole haagitud
+not registered	pole registreeritud
+Not running	Ei tööta
+not set	määramata
+Not synchronized	Sünkroonimata
+Note: \"{0}\" is run as \"{1}\".	Märkus: „{0}“ käivitatakse kui „{1}“.
+Nothing	Mitte midagi
+Nothing found	Midagi ei leitud
+Nothing here yet	Siin pole veel midagi
+Nothing was blocked recently.	Hiljuti pole midagi blokeeritud.
+Notifications	Teavitused
+Notifications and calendar	Teavitused ja kalender
+NT Registry read error: {0}	NT-registri lugemise viga: {0}
+NT Registry write error: {0}	NT-registri kirjutamise viga: {0}
+NumLock on at startup	NumLock käivitamisel sees
+NVMe drive ({0})	NVMe-ketas ({0})
+occupies	hõivab
+off	väljas
+Off	Väljas
+Off: the pointer moves exactly with the mouse — better for games and precise work	Väljas: osuti liigub täpselt hiirega kaasa — parem mängudeks ja täppistööks
+Office	Kontor
+OK	OK
+Older	Vanemad
+on	sees
+On	Sees
+On a schedule	Ajakava järgi
+On battery	Akul
+On-screen keyboard	Ekraaniklaviatuur
+One disk	Üks ketas
+Only in the notification list	Ainult teavituste loendis
+Only programs allowed by rules can connect out. For experts.	Välja saavad ühenduda ainult reeglitega lubatud programmid. Kogenud kasutajatele.
+Only the current workspace	Ainult praegune tööala
+Only urgent notifications show banners; the rest wait in the list	Ribateavitusi kuvatakse ainult kiireloomulistele; ülejäänud ootavad loendis
+Open	Ava
+Open a PDF document to read it	Lugemiseks avage PDF-dokument
+Open a video or music file to start playing	Esitamiseks avage video- või muusikafail
+Open Desktop in Files	Ava töölaud Failides
+Open document	Ava dokument
+Open document…	Ava dokument…
+Open file	Ava fail
+Open file location	Ava faili asukoht
+Open files	Avatud failid
+Open file…	Ava fail…
+Open Firewall	Ava tulemüür
+Open in new tab	Ava uuel vahekaardil
+Open in new window	Ava uues aknas
+Open in Terminal	Ava terminalis
+Open in {}	Ava rakenduses {}
+Open media	Ava meediafail
+Open ports	Avatud pordid
+Open Settings	Ava seaded
+Open Terminal here	Ava terminal siin
+Open the App Store	Ava rakenduste pood
+Open Trash	Ava prügikast
+Open with	Ava rakendusega
+Open With	Ava rakendusega
+Open with…	Ava rakendusega…
+Open · signal {}%	Avatud · signaal {}%
+OpenVPN configuration	OpenVPN-i konfiguratsioon
+OpenVPN file	OpenVPN-i fail
+Orange	Oranž
+Orientation	Suund
+Other application…	Muu rakendus…
+Other computers can check that this one is online.	Teised arvutid saavad kontrollida, kas see arvuti on võrgus.
+Other partitions left unchanged: {0}	Teised partitsioonid jäetakse muutmata: {0}
+Others	Teised
+Otherwise Alt+Tab shows windows from all workspaces	Vastasel juhul näitab Alt+Tab kõigi tööalade aknaid
+Outgoing	Väljuvad
+Output	Väljund
+Output and input devices, volume and system sounds	Väljund- ja sisendseadmed, helitugevus ja süsteemihelid
+Output device	Väljundseade
+Overall utilization	Üldine kasutus
+Overview	Ülevaade
+Overview and search	Ülevaade ja otsing
+Owner	Omanik
+Package not found in the repositories.	Paketti ei leitud hoidlatest.
+Packets allowed	Lubatud paketid
+Packets blocked	Blokeeritud paketid
+Pages	Leheküljed
+Pair	Seo
+Parent process	Vanemprotsess
+Particles	Osakesed
+Partition {} ({}, {}): {}	Partitsioon {} ({}, {}): {}
+Password	Parool
+Password changed.	Parool on muudetud.
+Password removed. Anyone can unlock this computer.	Parool on eemaldatud. Igaüks saab selle arvuti avada.
+Paste	Kleebi
+Paste a public SSH key (ssh-ed25519 or ssh-rsa)	Kleepige avalik SSH-võti (ssh-ed25519 või ssh-rsa)
+Path	Asukoht
+Path copied	Asukoht kopeeritud
+Pattern	Muster
+Paused	Pausil
+PDF document	PDF-dokument
+PDF documents	PDF-dokumendid
+PDF Viewer	PDF-vaatur
+PE parse error: {0}	PE parssimise viga: {0}
+per second	sekundis
+Performance	Jõudlus
+Permissions	Õigused
+Petals	Kroonlehed
+Photos	Fotod
+Pictures	Pildid
+PID	PID
+PIN or passkey	PIN või pääsuvõti
+Pin to dock	Kinnita dokki
+Pinned and running apps. Click a running app to show or hide it.	Kinnitatud ja töötavad rakendused. Klõpsake töötaval rakendusel selle näitamiseks või peitmiseks.
+Platform	Platvorm
+Play a short chime on the active output	Esita aktiivses väljundis lühike heli
+Play sounds for notifications and system events	Esita helisid teavituste ja süsteemisündmuste puhul
+Plugged in	Vooluvõrgus
+Plugged in, not charging	Vooluvõrgus, ei lae
+Pointer	Osuti
+Pointer acceleration	Osuti kiirendus
+Pointer size	Osuti suurus
+Pointer speed	Osuti kiirus
+Pointer speed, scrolling and touchpad gestures	Osuti kiirus, kerimine ja puuteplaadi žestid
+Port 22. Sign in with the system password or a key.	Port 22. Sisselogimine süsteemi parooli või võtmega.
+Port 3389, for the Windows Remote Desktop client	Port 3389, Windowsi kaugtöölaua kliendi jaoks
+Port 5900	Port 5900
+Port must be a number 1–65535, a range like 6000-6010 or a list.	Port peab olema arv 1–65535, vahemik nagu 6000-6010 või loend.
+Port or range	Port või vahemik
+Port {0} is reserved for the local RDP bridge — choose another port (for example, 5900).	Port {0} on reserveeritud kohaliku RDP-silla jaoks — valige teine port (näiteks 5900).
+port {}	port {}
+Portals for Flatpak apps	Portaalid Flatpaki rakendustele
+Portrait	Vertikaalne
+Portrait (flipped)	Vertikaalne (pööratud)
+Position	Asukoht
+Power	Toide
+Power menu	Toitemenüü
+Power mode	Toiterežiim
+Power saver	Energiasääst
+Power saving	Energiasääst
+Preparing AUR package builds (base-devel, git, yay)…	AUR-pakettide ehitamise ettevalmistamine (base-devel, git, yay)…
+Preparing disk {0}...	Ketta {0} ettevalmistamine...
+Preparing pacman keys…	pacmani võtmete ettevalmistamine…
+Preparing the disks…	Ketaste ettevalmistamine…
+Preparing…	Ettevalmistamine…
+Presentation	Esitlus
+Press Esc to cancel	Tühistamiseks vajutage Esc
+Press keys…	Vajutage klahve…
+Press left and right buttons together for a middle click	Keskmiseks klõpsuks vajutage vasakut ja paremat nuppu korraga
+Press modifier keys one at a time: Ctrl, then C instead of Ctrl+C	Vajutage muuteklahve ükshaaval: Ctrl, seejärel C, mitte Ctrl+C
+Press Super to see all windows, switch desktops and search for apps.	Vajutage Super, et näha kõiki aknaid, vahetada tööalasid ja otsida rakendusi.
+Preview	Eelvaade
+Preview mode: disks will not be changed.	Eelvaaterežiim: kettaid ei muudeta.
+Preview open windows when hovering a dock icon	Näita doki ikoonil osutiga hõljudes avatud akende eelvaadet
+Previous workspace	Eelmine tööala
+Primary	Peamine
+Primary button	Peamine nupp
+Primary display	Põhiekraan
+Print	Prindi
+Print on both sides	Kahepoolne printimine
+Print test page	Prindi testleht
+Printer	Printer
+Printer address, e.g. 192.168.1.50	Printeri aadress, nt 192.168.1.50
+Printers	Printerid
+Printers connected with USB and printers on your network that support IPP Everywhere or AirPrint are found automatically.	USB-ga ühendatud printerid ja IPP Everywhere või AirPrinti toega võrguprinterid leitakse automaatselt.
+Printing…	Printimine…
+Priority	Prioriteet
+Prism	Prisma
+Private memory	Privaatmälu
+Processes	Protsessid
+Processor	Protsessor
+Profile: {}. Rules: {}.	Profiil: {}. Reegleid: {}.
+Program	Programm
+program not found in the menu	programmi ei leitud menüüst
+Programs	Programmid
+Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it.	Selles arvutis olevad programmid, mis ootavad võrguühendusi. Port on väljast kättesaadav ainult siis, kui reegel seda lubab.
+Properties	Omadused
+protected	kaitstud
+Protection	Kaitse
+Protection is off	Kaitse on väljas
+Protection is on	Kaitse on sees
+Protects this computer from unwanted network connections	Kaitseb seda arvutit soovimatute võrguühenduste eest
+Proxy	Puhverserver
+Public network	Avalik võrk
+PulseAudio compatibility	PulseAudio ühilduvus
+Purple	Lilla
+Push the pointer into a screen corner to run an action	Toimingu käivitamiseks lükake osuti ekraani nurka
+Put your device into pairing mode to make it visible here.	Lülitage seade sidumisrežiimi, et see siin nähtavaks muutuks.
+Quick Look	Kiirvaade
+Quick settings	Kiirseaded
+RAID 0 · speed	RAID 0 · kiirus
+RAID 1 · mirror	RAID 1 · peegel
+RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {0}).	RAID 10 nõuab paarisarvu kettaid, vähemalt 4 (4, 6, 8; valitud: {0}).
+RAID 10 · speed and safety	RAID 10 · kiirus ja turvalisus
+RAID 5 needs at least 3 disks (selected: {0}).	RAID 5 nõuab vähemalt 3 ketast (valitud: {0}).
+RAID 5 · balance	RAID 5 · tasakaal
+RAID array	RAID-massiiv
+Range	Vahemik
+RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	RDP on seadistatud pordile {} (xrdp + favor-comp sild käivituvad FavorOS-is){1}
+RDP server (remote desktop)	RDP-server (kaugtöölaud)
+RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	RDP-server (xrdp) töötab pordil {} (favor-comp sild :{}){2}
+RDP server stopped{0}	RDP-server peatatud{0}
+RDP settings (port {}) saved (starting it live on the host needs root){1}	RDP seaded (port {}) salvestati (hostis reaalajas käivitamiseks on vaja root-õigusi){1}
+Read	Lugemine
+Read aloud	Loe ette
+reads up to {0}× faster	lugemine kuni {0}× kiirem
+reads up to {}× faster	lugemine kuni {}× kiirem
+Ready	Valmis
+Ready to install	Paigaldamiseks valmis
+real write	tegelik kirjutamine
+Receive	Vastuvõtt
+Received	Vastu võetud
+Recent	Hiljutised
+Recent documents	Hiljutised dokumendid
+Recently blocked connections.	Hiljuti blokeeritud ühendused.
+Recently played	Hiljuti esitatud
+Recently used	Hiljuti kasutatud
+recommended	soovitatav
+Recommended applications	Soovitatavad rakendused
+Recovery	Taastamine
+Red	Punane
+Redo	Tee uuesti
+Redone	Uuesti tehtud
+Reduced performance and power usage	Väiksem jõudlus ja energiakulu
+Refresh	Värskenda
+Refresh rate	Värskendussagedus
+Reject	Keeldu
+Release over the dock to pin, or on the desktop to add a shortcut	Kinnitamiseks vabastage doki kohal või otsetee lisamiseks töölaual
+Release {0} has no *.sqsh file for an OTA update.	Väljalaskel {0} puudub OTA-uuenduse jaoks fail *.sqsh.
+Remote access	Kaugjuurdepääs
+Remote desktop (RDP)	Kaugtöölaud (RDP)
+Removable	Eemaldatav
+Removable disk	Eemaldatav ketas
+Remove	Eemalda
+Remove from folder	Eemalda kaustast
+Remove installed Linux applications?	Eemaldada paigaldatud Linuxi rakendused?
+Remove the installation media and restart the computer.	Eemaldage paigalduskandja ja taaskäivitage arvuti.
+Removing…	Eemaldamine…
+Rename	Nimeta ümber
+Rename bookmark	Nimeta järjehoidja ümber
+Rename folder	Nimeta kaust ümber
+Repeat	Korda
+Repeat delay	Kordamise viivitus
+Repeat speed	Kordamise kiirus
+Repeat the password	Korrake parooli
+Replace	Asenda
+Replace all	Asenda kõik
+Replace text	Asenda tekst
+Replace with	Asenda tekstiga
+Replaced: {}	Asendatud: {}
+Require encryption (MPPE 128-bit)	Nõua krüptimist (MPPE 128-bit)
+Reset all	Lähtesta kõik
+Resolution	Eraldusvõime
+Resolution, refresh rate, scale, orientation and brightness	Eraldusvõime, värskendussagedus, mõõtkava, suund ja heledus
+Restart	Taaskäivita
+Restart now	Taaskäivita kohe
+Restart to finish the update	Uuenduse lõpetamiseks taaskäivitage arvuti
+restarted too often (start-limit-hit)	taaskäivitati liiga sageli (start-limit-hit)
+Restore	Taasta
+Restore or minimize window	Taasta või minimeeri aken
+Results for “{}”	Tulemused päringule „{}“
+Return to the previous version	Naase eelmisele versioonile
+Revert	Ennista
+Review	Ülevaade
+RFB/DES password	RFB/DES parool
+Right	Paremal
+Right Alt	Parem Alt
+Right Ctrl	Parem Ctrl
+Right Win	Parem Win
+Right {}%	Parem {}%
+Roll back	Pööra tagasi
+Rollback to the previous FavorOS version is scheduled. Restart the system to perform it.	Tagasipööramine FavorOS-i eelmisele versioonile on ajastatud. Selle teostamiseks taaskäivitage süsteem.
+Rules	Reeglid
+Rules applied.	Reeglid rakendati.
+Rules are active in the kernel. Profile: {}	Reeglid on tuumas aktiivsed. Profiil: {}
+Rules are checked from top to bottom; anything not allowed is blocked.	Reegleid kontrollitakse ülevalt alla; kõik lubamata ühendused blokeeritakse.
+Rules are saved but not active yet. Press Apply.	Reeglid on salvestatud, kuid pole veel aktiivsed. Vajutage „Rakenda“.
+Rules saved. They will be applied when FavorOS starts (no permission to change them now).	Reeglid salvestati. Need rakendatakse FavorOS-i käivitumisel (praegu puuduvad muutmisõigused).
+Run	Käivita
+Run new task	Käivita uus ülesanne
+Run with FavorOS (Windows)	Käivita FavorOS-iga (Windows)
+Running	Töötab
+s	s
+Safe to remove hardware	Riistvara võib ohutult eemaldada
+Safely eject	Väljasta ohutult
+Same as HTTP	Sama mis HTTP
+Save	Salvesta
+Save as	Salvesta kui
+Save as…	Salvesta kui…
+Save name	Salvesta nimi
+Saved	Salvestatud
+Saved networks	Salvestatud võrgud
+Scale	Mõõtkava
+Scheduled rollback cancelled.	Ajastatud tagasipööramine tühistati.
+Scientific	Teaduslik
+Screen	Ekraan
+Screen blank	Ekraani pimendamine
+Screen brightness	Ekraani heledus
+Screen reader	Ekraanilugeja
+Screen recording	Ekraanisalvestus
+Screen sharing (VNC)	Ekraani jagamine (VNC)
+Screenshot	Ekraanipilt
+Screenshot of an area	Ala ekraanipilt
+Screenshot of the screen	Ekraani pilt
+Scrollback history	Kerimisajalugu
+Scrolling speed	Kerimiskiirus
+Search	Otsi
+Search again	Otsi uuesti
+Search by name or PID	Otsi nime või PID järgi
+Search emoji	Otsi emotikone
+Search in current folder and subfolders…	Otsi praegusest kaustast ja alamkaustadest…
+Search languages	Otsi keeli
+Search languages and layouts	Otsi keeli ja paigutusi
+Search programs	Otsi programme
+Search settings	Otsi seadeid
+Searching for nearby devices…	Lähedalasuvate seadmete otsimine…
+Secondary click	Teisene klõps
+Secure tunnels to your office or a private network: WireGuard, OpenVPN and PPTP.	Turvalised tunnelid kontori- või privaatvõrku: WireGuard, OpenVPN ja PPTP.
+Secured · signal {}%	Turvatud · signaal {}%
+Seeing	Nägemine
+Select a disk.	Valige ketas.
+Select a nearby device below to pair it.	Sidumiseks valige allpool lähedalasuv seade.
+Select all	Vali kõik
+Select at least 2 disks for RAID 0.	Valige RAID 0 jaoks vähemalt 2 ketast.
+Select at least 2 disks for RAID 1.	Valige RAID 1 jaoks vähemalt 2 ketast.
+Select folder	Vali kaust
+Select one disk.	Valige üks ketas.
+Select or create a boot partition (EFI, 512 MB).	Valige või looge käivituspartitsioon (EFI, 512 MB).
+Select or create a partition for drive C:.	Valige või looge partitsioon kettale C:.
+Selected items will be permanently deleted and cannot be restored.	Valitud üksused kustutatakse jäädavalt ja neid ei saa taastada.
+selected {}	valitud {}
+Selection	Valik
+Send	Saatmine
+Sent	Saadetud
+Sent to the printer	Saadeti printerisse
+Server	Server
+Servers	Serverid
+Servers from your router or provider	Serverid ruuterilt või teenusepakkujalt
+Services	Teenused
+session user not found, running as root	seansi kasutajat ei leitud, käivitatakse root-kasutajana
+Set	Määra
+set (SHA-256)	määratud (SHA-256)
+Set a password	Määra parool
+Set manually	Määratud käsitsi
+Set the time zone automatically	Määra ajavöönd automaatselt
+Set time automatically	Määra kellaaeg automaatselt
+Setting up account {} (password={}, auto-login={})...	Konto {} seadistamine (parool={}, automaatne sisselogimine={})...
+Settings	Seaded
+Several desktops	Mitu tööala
+SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.	SHA-256 kontrollsumma ei klapi! Oodati {}, saadi {}. Allalaadimine lükati tagasi.
+SHA-256 verified ✓	SHA-256 kontrollitud ✓
+Shared	Jagatud
+Shared GPU memory	Jagatud GPU mälu
+Show at start	Näita käivitamisel
+Show battery percentage	Näita aku protsenti
+Show desktop	Näita töölauda
+Show details	Näita üksikasju
+Show hidden files	Näita peidetud faile
+Show in Files	Näita Failides
+Show in Store	Näita poes
+Show pointer	Näita osutit
+Show seconds	Näita sekundeid
+Show the date	Näita kuupäeva
+Show the top bar and dock on this screen	Näita sellel ekraanil ülariba ja dokki
+Show Trash on Desktop	Näita prügikasti töölaual
+Show window previews	Näita akende eelvaateid
+Showing first 200 KB	Näidatakse esimesed 200 KB
+Shown on the Log page.	Kuvatakse lehel Logi.
+Shut down	Lülita välja
+Sign in automatically	Logi sisse automaatselt
+Sign-in and lock	Sisselogimine ja lukustus
+Signal	Signaal
+Silently drop unwanted packets instead of refusing them.	Hülga soovimatud paketid vaikselt ilma keeldumata.
+Single click	Ühe klõpsuga
+Single disk	Üks ketas
+Size	Suurus
+Size, GB	Suurus, GB
+Skip	Jäta vahele
+Skip the lock screen when the computer starts	Jäta lukustuskuva arvuti käivitamisel vahele
+Sleep	Unerežiim
+Slow motion of the live wallpaper on the desktop	Elava taustapildi aeglane liikumine töölaual
+Small	Väike
+Smart	Nutikas
+Smooth (display rate)	Sujuv (ekraani sagedus)
+Smooth cursor animation	Sujuv kursori animatsioon
+Smooth transitions in windows and menus	Sujuvad üleminekud akendes ja menüüdes
+Snap to the left / right half	Kinnita vasakusse / paremasse poolde
+Snap windows	Akende joondamine
+software fallback (FS without -O casefold)	tarkvaraline varulahendus (FS ilma -O casefold)
+Some target names conflict with existing files.	Mõned sihtnimed lähevad vastuollu olemasolevate failidega.
+Sort alphabetically	Sordi tähestikuliselt
+Sort by	Sordi
+Sound	Heli
+Sound test	Helitest
+Source	Allikas
+Source address	Allika aadress
+Source code	Lähtekood
+Source file	Lähtefail
+Source must be any, an IP address or a network like 192.168.1.0/24.	Allikas peab olema any, IP-aadress või võrk nagu 192.168.1.0/24.
+Speaks the focused window, notifications and menu items	Loeb ette aktiivse akna, teavitused ja menüüelemendid
+Special characters	Erimärgid
+Speech synthesis is not installed in this system image	Kõnesüntees pole sellesse süsteemitõmmisesse paigaldatud
+Speed	Kiirus
+Speed and mirror	Kiirus ja peegel
+Speed and protection	Kiirus ja kaitse
+Spreadsheet	Arvutustabel
+SquashFS verified ✓	SquashFS kontrollitud ✓
+SSD	SSD
+SSD drive ({0})	SSD-ketas ({0})
+SSH (terminal)	SSH (terminal)
+SSH configured on port {} (the dropbear daemon will start in FavorOS){1}	SSH on seadistatud pordile {} (dropbeari deemon käivitub FavorOS-is){1}
+SSH remote access	SSH kaugjuurdepääs
+SSH server (Dropbear) running on port {}{1}	SSH-server (Dropbear) töötab pordil {}{1}
+SSH server (remote terminal)	SSH-server (kaugterminal)
+SSH server stopped{0}	SSH-server peatatud{0}
+SSH settings (port {}) saved (starting it live on the host needs root){1}	SSH seaded (port {}) salvestati (hostis reaalajas käivitamiseks on vaja root-õigusi){1}
+Standard performance and power usage	Tavaline jõudlus ja energiakulu
+Start	Alusta
+Start at	Alusta numbrist
+Start it: favor-svc daemon &	Käivitage see: favor-svc daemon &
+start process did not finish in time	käivitusprotsess ei lõpetanud õigel ajal
+start process exited: {}	käivitusprotsess lõpetas: {}
+Started	Käivitatud
+Started the separate “FavorOS Firewall” app	Käivitati eraldi rakendus „FavorOS-i tulemüür“
+Starting service {0}…	Teenuse {0} käivitamine…
+Startup apps	Käivitatavad rakendused
+Startup impact	Mõju käivitamisele
+State	Olek
+Status	Olek
+Stealth mode	Peiterežiim
+Sticky keys	Nakkuvad klahvid
+Stop recording	Peata salvestamine
+Stopped	Peatatud
+Stored	Salvestatud
+Strict	Range
+Stronger text and borders in the shell and FavorOS apps	Tugevam tekst ja äärised kestas ning FavorOS-i rakendustes
+Style	Stiil
+Suspended	Ajutiselt peatatud
+Swap	Saalemälu
+Swap Alt and Win	Vaheta Alt ja Win
+Swap file	Saalefail
+Swipe up for overview and apps, left or right to switch workspaces	Nipsake üles ülevaate ja rakenduste jaoks, vasakule või paremale tööalade vahetamiseks
+Switch keyboard layout	Vaheta klaviatuuripaigutust
+Switch layouts with	Vaheta paigutusi klahvidega
+Switch window	Vaheta akent
+Switch windows	Vaheta aknaid
+Switching between apps (Alt+Tab)	Rakenduste vahel lülitumine (Alt+Tab)
+Symbols	Sümbolid
+SYN flood protection	SYN-üleujutuse kaitse
+Synchronize	Sünkrooni
+Synchronize now	Sünkrooni kohe
+Synchronized	Sünkroonitud
+system	süsteem
+System default	Süsteemi vaikeväärtus
+System details	Süsteemi üksikasjad
+System folder	Süsteemikaust
+System library {0} is missing: add it to the C:\\Windows\\System32 base layer or a compat-db.toml rule	Süsteemiteek {0} puudub: lisage see põhikihti C:\\Windows\\System32 või reeglisse compat-db.toml
+System processes	Süsteemiprotsessid
+System sounds	Süsteemihelid
+System sounds volume	Süsteemihelide helitugevus
+Tags	Sildid
+Tap to click	Puuduta klõpsamiseks
+Tap with one finger to left-click, two fingers to right-click	Ühe sõrmega puudutus — vasakklõps, kahe sõrmega — paremklõps
+Task Manager	Tegumihaldur
+Task manager	Tegumihaldur
+TB	TB
+Technology	Tehnoloogia
+Temperature	Temperatuur
+Terminal	Terminal
+Test	Testi
+Test PE generated ({2}): {} ({} bytes)	Test-PE loodud ({2}): {} ({} baiti)
+Text	Tekst
+Text 20 % larger	Tekst 20 % suurem
+Text document	Tekstidokument
+Text Editor	Tekstiredaktor
+Text files	Tekstifailid
+Text to add	Lisatav tekst
+The app exited with code {}.	Rakendus lõpetas koodiga {}.
+The app needs the .NET / Wine Mono runtime in the FavorOS image	Rakendus vajab FavorOS-i tõmmises .NET / Wine Mono käitusaega
+The boot partition is too small (100 MB or more is needed).	Käivituspartitsioon on liiga väike (vaja on vähemalt 100 MB).
+The boot partition needs 512 MB of free space.	Käivituspartitsioon vajab 512 MB vaba ruumi.
+The built-in Win32 engine was not found (expected in {}/bin/wine or in PATH).\nIn Stage 2 the engine (Wine + DXVK + VKD3D) will be packaged into the FavorOS image.	Sisseehitatud Win32 mootorit ei leitud (eeldatakse asukohas {}/bin/wine või PATH-is).\n2. etapis pakitakse mootor (Wine + DXVK + VKD3D) FavorOS-i tõmmisesse.
+The catalogue is empty	Kataloog on tühi
+The Compose key types characters like «, », —, €, ©, é: press it, then two keys (for example Compose < < = «).	Compose-klahviga saab sisestada märke nagu «, », —, €, ©, é: vajutage seda ja seejärel kahte klahvi (näiteks Compose < < = «).
+The current password is wrong.	Praegune parool on vale.
+the daemon exited right after starting	deemon lõpetas kohe pärast käivitumist
+The disk uses the old MBR format. To install FavorOS, wipe the disk (a GPT table will be created).	Ketas kasutab vana MBR-vormingut. FavorOS-i paigaldamiseks tühjendage ketas (luuakse GPT-tabel).
+The disk will be wiped completely ({} partitions will be deleted)	Ketas tühjendatakse täielikult (kustutatakse {} partitsiooni)
+The document has unsaved changes. Discard them?	Dokumendis on salvestamata muudatusi. Kas hüljata need?
+The downloaded file is not a valid SquashFS image.	Allalaaditud fail ei ole kehtiv SquashFS-tõmmis.
+The favor-fwcore app was not found (/usr/bin/favor-fwcore)	Rakendust favor-fwcore ei leitud (/usr/bin/favor-fwcore)
+The FavorOS service manager is not responding ({}: {1}).	FavorOS-i teenusehaldur ei vasta ({}: {1}).
+The first layout is used by default. Switch between them with the shortcut below or from the top bar.	Vaikimisi kasutatakse esimest paigutust. Vahetage neid alloleva kiirklahviga või ülaribalt.
+The gateway must be in the same network as the address.	Lüüs peab asuma aadressiga samas võrgus.
+The key must be on a single line	Võti peab olema ühel real
+The language changes immediately in the shell and the apps.	Keel muutub kohe kestas ja rakendustes.
+The new partition \"{}\" did not appear in the system.	Uus partitsioon „{}“ ei ilmunud süsteemi.
+The package conflicts with programs already installed.	Pakett on vastuolus juba paigaldatud programmidega.
+The password must be at least 4 characters long.	Parool peab olema vähemalt 4 märgi pikkune.
+The password must have at least 4 characters.	Paroolis peab olema vähemalt 4 märki.
+The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password.	Parool kaitseb lukustuskuva ja kaugsisselogimist (SSH). Paroolita sisselogimiseks jätke see tühjaks.
+The password protects the lock screen, the console and remote sign-in (SSH).	Parool kaitseb lukustuskuva, konsooli ja kaugsisselogimist (SSH).
+The passwords do not match.	Paroolid ei kattu.
+The picture of this layout is not available.	Selle paigutuse pilt pole saadaval.
+The prepared update was cancelled and removed from disk.	Ettevalmistatud uuendus tühistati ja eemaldati kettalt.
+The previous settings return in {} s.	Eelmised seaded taastatakse {} s pärast.
+The previous version will start after restart	Pärast taaskäivitamist käivitub eelmine versioon
+The printing service is not running in this system image.	Printimisteenus ei tööta selles süsteemitõmmises.
+The quick brown fox jumps over the lazy dog	See väike mölder jõuab rongile hüpata
+The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	Valitud kettad on erineva suurusega ({} ja {}): RAID-massiivi suurus määratakse väikseima ketta järgi ({}).
+The speed of RAID 0 and the reliability of RAID 1.	RAID 0 kiirus ja RAID 1 töökindlus.
+The Start menu is empty ({}).	Start-menüü on tühi ({}).
+The system keeps running	Süsteem jätkab tööd
+The tools for this VPN type are not installed in this system image.	Selle VPN-tüübi tööriistad pole sellesse süsteemitõmmisesse paigaldatud.
+The VNC port must be in the range 1024..65535 (usually 5900).	VNC port peab olema vahemikus 1024..65535 (tavaliselt 5900).
+The whole disk is erased and used for FavorOS.	Kogu ketas tühjendatakse ja võetakse FavorOS-i kasutusse.
+The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	Kogu ketas tühjendatakse. Kas teil on mitu ketast? Nende ühendamiseks valige „RAID-massiiv“.
+The whole disk is used for FavorOS	Kogu ketas võetakse FavorOS-i kasutusse
+The whole system updates at once and can roll back if something goes wrong.	Kogu süsteem uueneb korraga ja probleemi korral saab tagasi pöörata.
+The {} container already exists	Konteiner {} on juba olemas
+The {} container is ready. Its programs will appear in the FavorOS menu.	Konteiner {} on valmis. Selle programmid ilmuvad FavorOS-i menüüsse.
+Theme	Teema
+Theme, accent colour and wallpaper	Teema, aktsentvärv ja taustapilt
+There are unsaved changes.	On salvestamata muudatusi.
+These are installed applications. Please remove them via the Store.	Need on paigaldatud rakendused. Palun eemaldage need poe kaudu.
+They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	Need töötavad FavorOS-i seansis (favor-comp). Käivitage FavorOS tavapäraselt ja avage see leht uuesti.
+This cannot be undone.	Seda ei saa tagasi võtta.
+This folder is empty	See kaust on tühi
+This is how text looks with your settings.	Selline näeb tekst välja teie seadetega.
+This is the installation USB drive — you cannot install onto it.	See on paigalduse USB-mälupulk — sellele ei saa paigaldada.
+This item will be permanently deleted and cannot be restored.	See üksus kustutatakse jäädavalt ja seda ei saa taastada.
+This month	Sel kuul
+This name cannot be used	Seda nime ei saa kasutada
+this package has no windowed program: start it from the Terminal	sellel paketil pole aknaga programmi: käivitage see terminalist
+This release only has an ISO image. For a seamless OTA update, attach favoros-rootfs.sqsh (script os-builder/publish-release.sh).	Sellel väljalaskel on ainult ISO-tõmmis. Sujuva OTA-uuenduse jaoks lisage favoros-rootfs.sqsh (skript os-builder/publish-release.sh).
+This week	Sel nädalal
+Thousands of Linux apps from Flathub: browsers, office, games, graphics.	Tuhanded Linuxi rakendused Flathubist: brauserid, kontor, mängud, graafika.
+Threads	Lõimed
+Three or more disks; survives one failed disk	Kolm või enam ketast; talub ühe ketta riket
+Throughput	Läbilaskevõime
+Tick two or more disks — they become one drive C:. Everything on them will be erased.	Märkige kaks või enam ketast — neist saab üks ketas C:. Kõik neil olev kustutatakse.
+Time	Kellaaeg
+Time left	Aega jäänud
+Time zone	Ajavöönd
+to	kuni
+Today	Täna
+Too many attempts. Try again in {} s.	Liiga palju katseid. Proovige uuesti {} s pärast.
+Top bar	Ülariba
+Top left	Üleval vasakul
+Top right	Üleval paremal
+Touchpad	Puuteplaat
+Touchpad gestures	Puuteplaadi žestid
+Transfer rate	Edastuskiirus
+Trash	Prügikast
+Trash is empty	Prügikast on tühi
+Try again	Proovi uuesti
+Try FavorOS without installing	Proovi FavorOS-i ilma paigaldamata
+Try it	Proovi
+Try it: click or double-click here, scroll over it	Proovige: klõpsake või topeltklõpsake siin, kerige selle kohal
+Turn off only for servers without encryption.	Lülitage välja ainult krüptimiseta serverite puhul.
+Turn off screen	Lülita ekraan välja
+Turn off to allow keys only	Lülitage välja, et lubada ainult võtmed
+Turn on and off at set times	Lülita sisse ja välja määratud aegadel
+Turn the screen off after inactivity	Lülita ekraan pärast tegevusetust välja
+Two-finger click	Kahe sõrmega klõps
+Type	Tüüp
+Type the name of a program, a command or a Windows program (.exe).	Sisestage programmi nimi, käsk või Windowsi programm (.exe).
+Type to search apps and files	Tippige rakenduste ja failide otsimiseks
+Type with the mouse or a touch screen; also opens from the keyboard icon in the panel	Tippige hiire või puuteekraaniga; avaneb ka paneeli klaviatuuriikoonilt
+Type:	Tüüp:
+Typing	Tippimine
+Underline	Allakriipsutus
+Undo	Võta tagasi
+Undone	Tagasi võetud
+Unexpected character '{}' at position {}	Ootamatu märk '{}' kohal {}
+Unexpected end of JSON	Ootamatu JSON-i lõpp
+Ungroup folder	Lõhu kaust
+Universal access	Hõlbustus
+Unknown date	Tundmatu kuupäev
+unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	tundmatu distributsioon „{0}“ (saadaval: ubuntu, debian, fedora, arch)
+Unknown program	Tundmatu programm
+unknown source	tundmatu allikas
+unpacking failed	lahtipakkimine ebaõnnestus
+Unpin from dock	Eemalda dokilt
+Unsupported SSH key type: {}	Toetamata SSH-võtme tüüp: {}
+Untagged	Sildistamata
+Unterminated \\uXXXX escape	Lõpetamata \\uXXXX paomärk
+Unterminated escape sequence	Lõpetamata paojada
+Unterminated JSON string	Lõpetamata JSON-string
+Until full	Täislaadimiseni
+Untitled	Nimetu
+Up time	Tööaeg
+Up to 4 layouts can be active at once.	Korraga saab aktiivne olla kuni 4 paigutust.
+up to {0}× faster	kuni {0}× kiirem
+up to {}× faster	kuni {}× kiirem
+Update	Uuenda
+Update all	Uuenda kõik
+Updates	Uuendused
+Updates work on the installed system	Uuendused töötavad paigaldatud süsteemis
+Updating the package list…	Paketiloendi uuendamine…
+Usage: service <service> start|stop|restart|reload|status | service --status-all	Kasutus: service <teenus> start|stop|restart|reload|status | service --status-all
+USB and network printers, print queue	USB- ja võrguprinterid, prindijärjekord
+USB drive ({0})	USB-seade ({0})
+Use a fixed IP address instead of getting one automatically (DHCP)	Kasuta püsivat IP-aadressi automaatse (DHCP) asemel
+Use a proxy server	Kasuta puhverserverit
+use as boot partition (no formatting)	kasuta käivituspartitsioonina (vormindamata)
+Use as default	Kasuta vaikimisi
+Use groups	Kasuta rühmi
+Useful for Mac keyboards	Kasulik Maci klaviatuuride jaoks
+User	Kasutaja
+user \"{0}\" not found	kasutajat „{0}“ ei leitud
+user \"{0}\" not found in /etc/passwd	kasutajat „{0}“ ei leitud failist /etc/passwd
+user \"{0}\" not found in container {1}	kasutajat „{0}“ ei leitud konteinerist {1}
+User name	Kasutajanimi
+Users	Kasutajad
+Utilities	Utiliidid
+Utilization	Kasutus
+Version	Versioon
+Version {}	Versioon {}
+Version, hardware and what FavorOS is built on	Versioon, riistvara ja millele FavorOS on ehitatud
+Video	Video
+Video memory	Videomälu
+Videos	Videod
+VirtIO virtual disk ({0})	VirtIO virtuaalketas ({0})
+Visibility	Nähtavus
+visible	nähtav
+VNC server (RFB 3.8) active on port {} ({1}{2}){3}	VNC-server (RFB 3.8) töötab pordil {} ({1}{2}){3}
+VNC server (screen sharing)	VNC-server (ekraani jagamine)
+VNC server disabled{0}	VNC-server keelatud{0}
+Volume	Helitugevus
+VPN	VPN
+Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD	Vulkani (DXVK/VKD3D) lähtestamisviga: kontrollige GPU draiverit (/dev/dri) ja Vulkan ICD-d
+W	W
+Wallpaper	Taustapilt
+Warmer colours in the evening are easier on the eyes and help you fall asleep	Soojemad värvid õhtul on silmadele leebemad ja aitavad uinuda
+Web browser	Veebibrauser
+Welcome to FavorOS	Tere tulemast FavorOS-i
+Welcome, {}!	Tere tulemast, {}!
+What do you want to do?	Mida soovite teha?
+Where to install	Kuhu paigaldada
+Which app opens links, music, videos, photos and documents	Milline rakendus avab lingid, muusika, videod, fotod ja dokumendid
+Wi-Fi	Wi-Fi
+Wi-Fi and VPN	Wi-Fi ja VPN
+Wi-Fi connection	Wi-Fi ühendus
+Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right.	Wi-Fi, Bluetooth, heli, heledus ja tume teema — paremal ülanurgas.
+Will be deleted	Kustutatakse
+Window	Aken
+Window to the left half	Aken vasakusse poolde
+Window to the right half	Aken paremasse poolde
+Windows	Windows
+Windows and workspaces overview	Akende ja tööalade ülevaade
+Windows programs	Windowsi programmid
+Windows: {}	Aknaid: {}
+Wired	Juhtmega
+Wired connection	Juhtmega ühendus
+WireGuard configuration	WireGuardi konfiguratsioon
+WireGuard file	WireGuardi fail
+Working folder	Töökaust
+Working set	Töökomplekt
+Workspace 1	Tööala 1
+Workspace 2	Tööala 2
+Workspace 3	Tööala 3
+Workspace 4	Tööala 4
+wpa_supplicant error: {}	wpa_supplicant viga: {}
+Wrap	Murra read
+Write	Kirjutamine
+Wrong password. Try again.	Vale parool. Proovige uuesti.
+Yellow	Kollane
+Yes	Jah
+yes	jah
+Yesterday	Eile
+You can change them in Settings → Keyboard.	Saate neid muuta jaotises Seaded → Klaviatuur.
+You can find it in the app menu.	Leiate selle rakenduste menüüst.
+Your account, password and sign-in	Teie konto, parool ja sisselogimine
+Your computer is protected	Teie arvuti on kaitstud
+Your desktop	Teie töölaud
+Your name	Teie nimi
+Zombie	Zombi
+{0} (Flathub, bwrap sandbox={1})	{0} (Flathub, bwrap liivakast={1})
+{0} B	{0} B
+{0}: a built-in FavorOS service, always enabled.\n	{0}: sisseehitatud FavorOS-i teenus, alati lubatud.\n
+{0}: a built-in FavorOS service, managed by the system.	{0}: sisseehitatud FavorOS-i teenus, haldab süsteem.
+{0}: a built-in FavorOS service, started by the system.	{0}: sisseehitatud FavorOS-i teenus, käivitab süsteem.
+{0}: this unit type is not supported in FavorOS, skipping.	{0}: see üksusetüüp pole FavorOS-is toetatud, jäetakse vahele.
+{0}: unknown package type (need .deb, .rpm or .pkg.tar.zst)	{0}: tundmatu paketitüüp (vaja .deb, .rpm või .pkg.tar.zst)
+{1} Details: {}	{1} Üksikasjad: {}
+{1} error: {}	{1} viga: {}
+{1} Release page: {}	{1} Väljalaske leht: {}
+{1} {} failed: {2} {3}	{1} {} ebaõnnestus: {2} {3}
+{:.0} GB, {:.0} GB free	{:.0} GB, {:.0} GB vaba
+{:.0} KB	{:.0} KB
+{:.0} MB	{:.0} MB
+{:.1} GB	{:.1} GB
+{:.1} MB	{:.1} MB
+{:.2} TB	{:.2} TB
+{} exited: {1}	{} lõpetas: {1}
+{} free	{} vaba
+{} h	{} h
+{} h {} min	{} h {} min
+{} in queue	{} järjekorras
+{} items	{} üksust
+{} left	{} jäänud
+{} min	{} min
+{} pages	{} lehekülge
+{} remaining	{} jäänud
+{} until full	{} täislaadimiseni
+{}% · charging	{}% · laeb
+{}: timed out	{}: aegus
+“%1” did not close. End it forcibly? Unsaved data will be lost.	„%1“ ei sulgunud. Kas lõpetada sunniviisiliselt? Salvestamata andmed lähevad kaduma.
+“{}” is installed	„{}“ on paigaldatud
+↑↓ choose · Enter paste · Esc close	↑↓ vali · Enter kleebi · Esc sulge
+↗ Link	↗ Link
+Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.	Suletud programmid avanevad uuesti kiiremini, kuid kasutatud mälu ei vähene. Väljalülitatuna tühjendatakse vahemälu mõni sekund pärast programmi sulgemist.
+Keep file cache in memory	Hoia failivahemälu mälus
+Cannot set the clock	Kella ei õnnestunud seada
+dark from	tume alates
+FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses.	FavorOS on vaba tarkvara litsentsi GNU GPL versioon 3 või uuema all. Kõigi komponentide litsentsid asuvad kataloogis /usr/share/licenses.
+Licences	Litsentsid
+Light by day, dark after sunset	Päeval hele, pärast päikeseloojangut tume
+light from	hele alates
+No connection to the time servers	Ajaserveritega puudub ühendus
+Off: the date and time are set below	Väljas: kuupäev ja kellaaeg määratakse allpool
+Synchronized at	Sünkroonitud kell
+This date does not exist	Sellist kuupäeva ei ole olemas
+Waiting for the network	Võrgu ootamine

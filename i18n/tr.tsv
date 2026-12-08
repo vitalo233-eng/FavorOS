@@ -1,0 +1,1587 @@
+# English source	translation
+       Restart the computer: favor-init will apply it atomically with a .prev backup.	       Bilgisayarı yeniden başlatın: favor-init güncellemeyi .prev yedeğiyle atomik olarak uygulayacaktır.
+  [OK] Case-insensitive NT Registry: {0}	  [OK] Büyük/küçük harfe duyarsız NT Kayıt Defteri: {0}
+  [OK] FavorOS {1} update prepared ({}).	  [OK] FavorOS {1} güncellemesi hazırlandı ({}).
+  [{}] Drive C:\\         : {} (casefold={})	  [{}] C:\\ sürücüsü      : {} (casefold={})
+  [{}] Flatpak store     : {}	  [{}] Flatpak mağazası  : {}
+  [{}] Kernel /dev/ntsync: {}	  [{}] Çekirdek /dev/ntsync: {}
+  [{}] KVM virtualization: {}	  [{}] KVM sanallaştırma : {}
+  [{}] Module /dev/favor_nt: {}	  [{}] Modül /dev/favor_nt: {}
+  [{}] Module binfmt_pe  : {}	  [{}] Modül binfmt_pe   : {}
+  [{}] Wayland session   : {}	  [{}] Wayland oturumu   : {}
+  [{}] Win32 engine      : {}	  [{}] Win32 motoru      : {}
+  Architecture   : {}	  Mimari         : {}
+  Command        : {}	  Komut          : {}
+  Current version: {0}	  Mevcut sürüm   : {0}
+  Database rules : {}	  Veritabanı kuralları: {}
+  Downloading    : {0}	  İndiriliyor    : {0}
+  Drive C:\\   : {}	  C:\\ sürücüsü: {}
+  Drive Z:\\   : {}	  Z:\\ sürücüsü: {}
+  Environment    :	  Ortam          :
+  Graphics       : {}	  Grafik         : {}
+  Hint           : run `favor update --apply` or open \"Settings -> OS Update\".	  İpucu          : `favor update --apply` komutunu çalıştırın veya “Ayarlar -> İşletim Sistemi Güncellemesi” bölümünü açın.
+  Icon saved: {} ({} bytes)	  Simge kaydedildi: {} ({} bayt)
+  Icons in .rsrc : {}	  .rsrc simgeleri: {}
+  Imports ({})    : {}	  İçe aktarımlar ({}): {}
+  Installer      : {}	  Yükleyici      : {}
+  Latest release : {0} ({1})	  Son sürüm      : {0} ({1})
+  Linux path     : {}	  Linux yolu     : {}
+  Manifest DPI   : {}	  Manifest DPI   : {}
+  Manifest UAC   : {}	  Manifest UAC   : {}
+  OS root     : {}	  İS kökü     : {}
+  OTA image      : not attached (expected favoros-rootfs.sqsh in the release).	  OTA kalıbı     : eklenmemiş (sürümde favoros-rootfs.sqsh bekleniyor).
+  OTA image      : {0}	  OTA kalıbı     : {0}
+  Page           : https://github.com/{0}/releases	  Sayfa          : https://github.com/{0}/releases
+  Repository     : https://github.com/{0}	  Depo           : https://github.com/{0}
+  Runtimes       : {}	  Çalışma zamanları: {}
+  Sections ({})   : {}	  Bölümler ({})   : {}
+  Shader cache: {}	  Gölgelendirici önbelleği: {}
+  Status         : FavorOS {0} is up to date.	  Durum          : FavorOS {0} güncel.
+  Status         : the repository has no published releases yet.	  Durum          : depoda henüz yayımlanmış sürüm yok.
+  Status         : update available {0} -> {1}!	  Durum          : güncelleme mevcut {0} -> {1}!
+  Subsystem      : {}	  Alt sistem     : {}
+  Target type    : {}	  Hedef türü     : {}
+  Type           : {}	  Tür            : {}
+  Wayland driver : {}	  Wayland sürücüsü: {}
+  Win32 engine   : {}	  Win32 motoru   : {}
+  Windows path   : {}	  Windows yolu   : {}
+  Windows version: {}	  Windows sürümü : {}
+ • firewall: {0}	 • güvenlik duvarı: {0}
+ • port {}/TCP opened in the firewall	 • güvenlik duvarında {}/TCP bağlantı noktası açıldı
+ • RDP firewall rule disabled	 • RDP güvenlik duvarı kuralı devre dışı bırakıldı
+ • SSH firewall rule disabled	 • SSH güvenlik duvarı kuralı devre dışı bırakıldı
+ • VNC firewall rule disabled	 • VNC güvenlik duvarı kuralı devre dışı bırakıldı
+% Utilization	% Kullanım
+(built-in FavorOS service)	(yerleşik FavorOS hizmeti)
+(outside C:\\)	(C:\\ dışında)
++ Copy	+ Kopyala
++ Drive C:	+ C: sürücüsü
++ EFI	+ EFI
+, view only	, yalnızca görüntüleme
+.deb package (Debian / Ubuntu)	.deb paketi (Debian / Ubuntu)
+.rpm package (Fedora / Red Hat)	.rpm paketi (Fedora / Red Hat)
+/s	/sn
+1 hour	1 saat
+1 min	1 dk
+10 min	10 dk
+15 min	15 dk
+2 hours	2 saat
+2 min	2 dk
+20 min	20 dk
+24-hour clock	24 saatlik biçim
+3 and 4	3 ve 4
+30 days	30 gün
+30 min	30 dk
+45 min	45 dk
+5 min	5 dk
+60 seconds	60 saniye
+7 days	7 gün
+<not installed>	<yüklü değil>
+=== PE analysis: {} ===	=== PE analizi: {} ===
+[Preview] Checking {} selected disks and clearing old metadata...	[Önizleme] Seçilen {} disk denetleniyor ve eski üst veriler temizleniyor...
+[Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Önizleme] FavorOS 0.5 ve C:\\Users\\{} profili dağıtılıyor (parola: {}, otomatik oturum açma: {})
+[Preview] mdadm {}	[Önizleme] mdadm {}
+[Preview] Mirroring the UEFI bootloader to {} ESP partition(s)...	[Önizleme] UEFI önyükleyicisi {} ESP bölümüne yansıtılıyor...
+[Preview] mkfs.ext4 -L FavorOS_C -O casefold {}	[Önizleme] mkfs.ext4 -L FavorOS_C -O casefold {}
+[Preview] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}	[Önizleme] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}
+\n=== FavorOS auto profile (no manual setup) ===	\n=== FavorOS otomatik profili (elle kurulum yok) ===
+\nPress Enter to close the window…	\nPencereyi kapatmak için Enter tuşuna basın…
+A fast system that runs Windows and Linux programs side by side. A short tour — one minute.	Windows ve Linux programlarını yan yana çalıştıran hızlı bir sistem. Kısa bir tur — bir dakika.
+A program is still running in this terminal. Closing will terminate it.	Bu terminalde hâlâ bir program çalışıyor. Kapatırsanız sonlandırılacak.
+About	Hakkında
+About you	Sizin hakkınızda
+Above normal	Normalin üstünde
+Accent colour	Vurgu rengi
+Access to display, keyboard and mouse	Ekran, klavye ve fare erişimi
+Accessibility	Erişilebilirlik
+active	etkin
+active (kernel NT Registry + Named Pipes)	etkin (çekirdek NT Kayıt Defteri + Named Pipes)
+Active time	Etkin süre
+active via binfmt_misc	binfmt_misc ile etkin
+Adapter	Bağdaştırıcı
+Add	Ekle
+Add a layout	Düzen ekle
+Add a printer	Yazıcı ekle
+Add by address	Adresle ekle
+Add layout…	Düzen ekle…
+Add printer	Yazıcı ekle
+Add printer…	Yazıcı ekle…
+Add rule	Kural ekle
+Add text	Metin ekle
+Add to desktop	Masaüstüne ekle
+Add to favorites	Sık kullanılanlara ekle
+Add VPN	VPN ekle
+Added to the menu: {}	Menüye eklendi: {}
+Address	Adres
+Address of this computer: {}	Bu bilgisayarın adresi: {}
+administrator	yönetici
+Administrator	Yönetici
+After name	Addan sonra
+Airplane mode	Uçak modu
+Alert sounds	Uyarı sesleri
+Algorithm	Algoritma
+Align to grid	Izgaraya hizala
+All	Tümü
+all	tümü
+All apps	Tüm uygulamalar
+All apps are up to date	Tüm uygulamalar güncel
+All data on the selected disks or partitions marked for erasing will be lost.	Silinmek üzere işaretlenen seçili disklerdeki veya bölümlerdeki tüm veriler kaybolacaktır.
+All incoming connections are allowed.	Tüm gelen bağlantılara izin veriliyor.
+All incoming connections are allowed. Turn protection on to block them.	Tüm gelen bağlantılara izin veriliyor. Bunları engellemek için korumayı açın.
+Allow	İzin ver
+Allow password sign-in	Parolayla oturum açmaya izin ver
+Allowed	İzin verildi
+Always	Her zaman
+An item with this name already exists	Bu adda bir öğe zaten var
+Animate wallpaper	Duvar kâğıdını canlandır
+Animation frame rate	Animasyon kare hızı
+Animations	Animasyonlar
+Answer ping	Ping yanıtla
+any or 192.168.1.0/24	any veya 192.168.1.0/24
+Any time	Herhangi bir zaman
+App notifications	Uygulama bildirimleri
+App Store	Uygulama Mağazası
+Appearance	Görünüm
+Applications	Uygulamalar
+Apply	Uygula
+Apply to all	Tümüne uygula
+Applying…	Uygulanıyor…
+Apps	Uygulamalar
+Apps appear here after they send their first notification.	Uygulamalar ilk bildirimlerini gönderdikten sonra burada görünür.
+Apps from Flathub run in a sandbox and are updated separately from FavorOS.	Flathub uygulamaları korumalı alanda çalışır ve FavorOS’ten ayrı güncellenir.
+Arch Linux package	Arch Linux paketi
+Archive	Arşiv
+Archives	Arşivler
+Array type	Dizi türü
+Assembling array {} ({}) on {}...	{} ({}) dizisi {} üzerinde birleştiriliyor...
+Audio	Ses
+Audio and video server	Ses ve video sunucusu
+Audio device manager	Ses aygıtı yöneticisi
+Aurora	Kutup ışıkları
+Auto	Otomatik
+Auto-hide	Otomatik gizle
+Automatic DNS	Otomatik DNS
+Automatic firewall sync is off	Otomatik güvenlik duvarı eşitlemesi kapalı
+Automatic suspend (on battery)	Otomatik uyku (pilde)
+Automatic suspend (plugged in)	Otomatik uyku (fişte)
+Available	Kullanılabilir
+available (/dev/dri)	kullanılabilir (/dev/dri)
+available (/dev/kvm)	kullanılabilir (/dev/kvm)
+Available networks	Kullanılabilir ağlar
+Average frame time	Ortalama kare süresi
+B	B
+Back	Geri
+Background opacity	Arka plan opaklığı
+Background processes	Arka plan işlemleri
+Backup of the previous version (favor-rootfs.sqsh.prev) not found.	Önceki sürümün yedeği (favor-rootfs.sqsh.prev) bulunamadı.
+Balance	Denge
+Balanced	Dengeli
+Banners on screen	Ekranda bildirim pencereleri
+Banners, «Do not disturb» and notifications from apps	Bildirim pencereleri, “Rahatsız etmeyin” ve uygulama bildirimleri
+Base name	Temel ad
+Base speed	Temel hız
+Basic	Temel
+Batch rename	Toplu yeniden adlandır
+Batch rename…	Toplu yeniden adlandır…
+Battery	Pil
+Battery health	Pil sağlığı
+Battery, power mode and automatic suspend	Pil, güç modu ve otomatik uyku
+Beam	Çizgi
+Before name	Addan önce
+Below normal	Normalin altında
+Bitrate	Bit hızı
+Black and white	Siyah beyaz
+Blinking cursor	Yanıp sönen imleç
+Block	Engelle
+Block outgoing by default	Giden bağlantıları varsayılan olarak engelle
+Bloom	Çiçeklenme
+Blue	Mavi
+Bluetooth	Bluetooth
+Bluetooth pairing	Bluetooth eşleştirme
+Blur behind panels	Panellerin arkasını bulanıklaştır
+Boot (EFI)	Önyükleme (EFI)
+Bottom	Alt
+Bottom left	Sol alt
+Bottom right	Sağ alt
+Bottom-right corner	Sağ alt köşe
+Brightness	Parlaklık
+Brightness is controlled by the monitor.	Parlaklık monitör üzerinden denetlenir.
+Buffers	Arabellekler
+By date	Tarihe göre
+By tags	Etiketlere göre
+By type	Türe göre
+Bypass for	Şunlar için atla
+cache	önbellek
+Cached	Önbellekte
+Calculating…	Hesaplanıyor…
+Calculator	Hesap Makinesi
+Cancel	İptal
+Cancel jobs	İşleri iptal et
+Cancel the update	Güncellemeyi iptal et
+Cannot add the printer	Yazıcı eklenemiyor
+Cannot divide by zero	Sıfıra bölünemez
+Cannot end a system process or the FavorOS shell itself.	Sistem işlemi veya FavorOS kabuğunun kendisi sonlandırılamaz.
+Cannot open the picture	Görsel açılamıyor
+Cannot play this file	Bu dosya oynatılamıyor
+cannot reach images.linuxcontainers.org: check your internet connection	images.linuxcontainers.org adresine ulaşılamıyor: internet bağlantınızı kontrol edin
+Cannot start the player	Oynatıcı başlatılamıyor
+Capacity	Kapasite
+Caps Lock key	Caps Lock tuşu
+Case sensitive	Büyük/küçük harf duyarlı
+Center	Orta
+Change password	Parola değiştir
+Change picture	Resmi değiştir
+Change wallpaper	Duvar kâğıdını değiştir
+Change…	Değiştir…
+Characters: {}	Karakter: {}
+Charge	Şarj
+Charge cycles	Şarj döngüleri
+Charging	Şarj oluyor
+Check for updates	Güncellemeleri denetle
+Check now	Şimdi denetle
+Check that the printer is switched on, or enter its address below.	Yazıcının açık olduğundan emin olun veya aşağıya adresini girin.
+Check the address: it should look like 192.168.1.50/24.	Adresi kontrol edin: 192.168.1.50/24 biçiminde olmalıdır.
+Check the clock against internet time servers	Saati internet zaman sunucularıyla doğrula
+Checking for updates…	Güncellemeler denetleniyor…
+Checking…	Denetleniyor…
+Choose a balance between performance and battery life	Performans ve pil ömrü arasında bir denge seçin
+Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	C: sürücüsü için bir bölüm ve bir önyükleme (EFI) bölümü seçin. Boş alan yenilerini oluşturmak için kullanılabilir.
+Choose a picture for the lock screen and the sign-in screen	Kilit ekranı ve oturum açma ekranı için bir resim seçin
+Choose the language of the system. You can change it later in Settings.	Sistem dilini seçin. Daha sonra Ayarlar’dan değiştirebilirsiniz.
+Choose…	Seç…
+City, country or UTC offset	Şehir, ülke veya UTC farkı
+Clear	Temizle
+Clear all	Tümünü temizle
+Clearing old RAID metadata and preparing disks...	Eski RAID üst verileri temizleniyor ve diskler hazırlanıyor...
+Click a display to configure its settings.	Ayarlarını yapılandırmak için bir ekrana tıklayın.
+Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	Bir kısayola tıklayın ve yeni tuşlara basın. Esc iptal eder, Backspace kısayolu kapatır.
+Click the clock at the top of the screen.	Ekranın üstündeki saate tıklayın.
+Click to insert · Esc close	Eklemek için tıklayın · Esc kapat
+Click to sign in	Oturum açmak için tıklayın
+Click to unlock	Kilidi açmak için tıklayın
+Clipboard	Pano
+Clipboard and emoji	Pano ve emoji
+Clipboard history	Pano geçmişi
+Close	Kapat
+Close all windows	Tüm pencereleri kapat
+Close tab	Sekmeyi kapat
+Close terminal?	Terminal kapatılsın mı?
+Close the window	Pencereyi kapat
+Close window	Pencereyi kapat
+Colour	Renkli
+Colour warmth	Renk sıcaklığı
+Combines the disks into one fast drive C:.	Diskleri tek bir hızlı C: sürücüsünde birleştirir.
+Command line	Komut satırı
+Compatibility for X11 programs	X11 programları için uyumluluk
+Completed	Tamamlandı
+Compose key	Compose tuşu
+Compositor and desktop shell	Bileştirici ve masaüstü kabuğu
+Compositor frames	Bileştirici kareleri
+Compress	Sıkıştır
+Compressed memory (zram)	Sıkıştırılmış bellek (zram)
+Compressing…	Sıkıştırılıyor…
+Compression ratio	Sıkıştırma oranı
+Computer name	Bilgisayar adı
+Confirm	Onayla
+Confirm that this code matches the one shown on {}:	Bu kodun {} üzerinde gösterilenle eşleştiğini onaylayın:
+Connect	Bağlan
+Connect a printer with USB or add one from your network.	USB ile bir yazıcı bağlayın veya ağınızdan ekleyin.
+Connect to this computer over the network	Bu bilgisayara ağ üzerinden bağlan
+Connected	Bağlandı
+Connected to Wi-Fi “{0}”	“{0}” Wi-Fi ağına bağlanıldı
+Connected to Wi-Fi “{0}” ({1}: {2})	“{0}” Wi-Fi ağına bağlanıldı ({1}: {2})
+Connected with USB	USB ile bağlı
+Connected · battery {}%	Bağlı · pil %{}
+Connected · {}	Bağlı · {}
+Connecting…	Bağlanıyor…
+Container {0} removed	{0} kapsayıcısı kaldırıldı
+Content moves in the direction of your fingers	İçerik parmaklarınızın yönünde hareket eder
+Contents	İçerik
+Control centre	Denetim merkezi
+Controlled via ACPI platform profile	ACPI platform profili üzerinden denetleniyor
+Controlled via CPU energy performance preference (EPP)	CPU enerji performansı tercihi (EPP) üzerinden denetleniyor
+Controlled via power-profiles-daemon	power-profiles-daemon üzerinden denetleniyor
+Copies	Kopya sayısı
+Copy	Kopyala
+Copy path	Yolu kopyala
+Copy text or a picture — it will show up here so you can paste it again later.	Bir metin veya resim kopyalayın — daha sonra tekrar yapıştırabilmeniz için burada görünür.
+Copying the FavorOS system image (SquashFS) to the target volume...	FavorOS sistem kalıbı (SquashFS) hedef birime kopyalanıyor...
+Copying the system image…	Sistem kalıbı kopyalanıyor…
+Copying the system…	Sistem kopyalanıyor…
+Copying…	Kopyalanıyor…
+Cores	Çekirdekler
+Corrupted base64 data in the SSH key	SSH anahtarında bozuk base64 verisi
+Could not apply the rules: {}	Kurallar uygulanamadı: {}
+Could not authenticate to “{0}” (check the Wi-Fi password)	“{0}” ağında kimlik doğrulanamadı (Wi-Fi parolasını kontrol edin)
+Could not check for updates	Güncellemeler denetlenemedi
+Could not connect to api.github.com. Check your internet access.	api.github.com adresine bağlanılamadı. İnternet erişiminizi kontrol edin.
+Could not create folder {}: {1}	{} klasörü oluşturulamadı: {1}
+Could not create {}: {1}	{} oluşturulamadı: {1}
+could not download the components: check your internet connection	bileşenler indirilemedi: internet bağlantınızı kontrol edin
+Could not download the files. Check your internet connection and try again.	Dosyalar indirilemedi. İnternet bağlantınızı kontrol edip yeniden deneyin.
+Could not download the Flathub catalogue. Check the internet connection.	Flathub kataloğu indirilemedi. İnternet bağlantısını kontrol edin.
+Could not end PID {1}: {}	PID {1} sonlandırılamadı: {}
+Could not initialize C:\\: {0}	C:\\ başlatılamadı: {0}
+Could not install “{}”	“{}” yüklenemedi
+Could not open {} for SHA-256: {1}	SHA-256 için {} açılamadı: {1}
+Could not parse number '{0}'	'{0}' sayısı ayrıştırılamadı
+Could not prepare the update file: {0}	Güncelleme dosyası hazırlanamadı: {0}
+Could not save the password: {}	Parola kaydedilemedi: {}
+Could not save {}: {1}	{} kaydedilemedi: {1}
+could not set up yay	yay kurulamadı
+Could not start curl to check GitHub Releases: {0}	GitHub Releases denetimi için curl başlatılamadı: {0}
+Could not start dropbear: {0}	dropbear başlatılamadı: {0}
+Could not start nmcli: {0}	nmcli başlatılamadı: {0}
+Could not start the curl download: {0}	curl indirmesi başlatılamadı: {0}
+Could not start wpa_supplicant: {0}	wpa_supplicant başlatılamadı: {0}
+Could not start xrdp: {0}	xrdp başlatılamadı: {0}
+Could not start {}: {1}	{} başlatılamadı: {1}
+Could not write the rollback flag: {0}	Geri alma bayrağı yazılamadı: {0}
+Could not write {0}: {1}	{0} yazılamadı: {1}
+Could not write {}: {1}	{} yazılamadı: {1}
+CPU	CPU
+CPU time	CPU süresi
+Create	Oluştur
+Create folder	Klasör oluştur
+Create: {} — {}	Oluştur: {} — {}
+Created	Oluşturulma
+Creating copy…	Kopya oluşturuluyor…
+Creating drive C:…	C: sürücüsü oluşturuluyor…
+Creating GPT partition table on {} ({})...	{} ({}) üzerinde GPT bölüm tablosu oluşturuluyor...
+Creating partition: {} ({})	Bölüm oluşturuluyor: {} ({})
+Current password	Mevcut parola
+Cursor shape	İmleç şekli
+Cut	Kes
+d	g
+Dark	Koyu
+Dark style	Koyu tema
+Data is stored on every disk. Losing one is not a problem.	Veriler her diskte saklanır. Birinin arızalanması sorun olmaz.
+Data will be lost	Veriler kaybolacak
+Date	Tarih
+Date and time	Tarih ve saat
+Date modified	Değiştirilme tarihi
+Date, time and language	Tarih, saat ve dil
+Default	Varsayılan
+Default apps	Varsayılan uygulamalar
+Degraded — a disk failed	Bozulmuş — bir disk arızalandı
+Delete	Sil
+Delete everything in the trash forever?	Çöp Kutusundaki her şey kalıcı olarak silinsin mi?
+Delete forever	Kalıcı olarak sil
+Delete partition {} ({}, {})	{} bölümünü sil ({}, {})
+Delete permanently	Kalıcı olarak sil
+Delete permanently?	Kalıcı olarak silinsin mi?
+Delete the selected items forever?	Seçili öğeler kalıcı olarak silinsin mi?
+Deleted	Silindi
+Deleting partitions {} on {1}	{} bölümleri siliniyor ({1})
+Description	Açıklama
+Design capacity	Tasarım kapasitesi
+Desktop	Masaüstü
+Desktop and dock	Masaüstü ve rıhtım
+Desktop portal: file dialogs, screenshots, settings for apps	Masaüstü portalı: dosya iletişim kutuları, ekran görüntüleri, uygulama ayarları
+Desktop settings	Masaüstü ayarları
+Desktop, dock, top bar and workspaces	Masaüstü, rıhtım, üst çubuk ve çalışma alanları
+Details	Ayrıntılar
+Developer tools	Geliştirici araçları
+Device	Aygıt
+Device detection	Aygıt algılama
+Device {} can now be safely removed.	{} aygıtı artık güvenle kaldırılabilir.
+Devices did not appear: {}	Aygıtlar görünmedi: {}
+Dimensions	Boyutlar
+Disable while typing	Yazarken devre dışı bırak
+Disabled	Devre dışı
+Discard	At
+Disconnect	Bağlantıyı kes
+Disconnected	Bağlı değil
+Disconnecting…	Bağlantı kesiliyor…
+Disk	Disk
+Disk read / written	Disk okunan / yazılan
+Disk too small: at least 2 GB is required on each disk.	Disk çok küçük: her diskte en az 2 GB gerekir.
+Disk {}	Disk {}
+Disks	Diskler
+Disks and USB drives	Diskler ve USB sürücüler
+Disks work together, no protection from a disk failure	Diskler birlikte çalışır, disk arızasına karşı koruma yoktur
+Display	Ekran
+Display arrangement	Ekran düzeni
+Display charge percentage next to the battery icon in the top bar	Üst çubuktaki pil simgesinin yanında şarj yüzdesini göster
+Display settings are not available	Ekran ayarları kullanılamıyor
+DNS	DNS
+DNS servers must be IP addresses, e.g. 1.1.1.1.	DNS sunucuları IP adresi olmalıdır, örn. 1.1.1.1.
+Do not disturb	Rahatsız etmeyin
+Dock	Rıhtım
+Document	Belge
+Documents	Belgeler
+Done	Bitti
+Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	Bitti! (Önizleme modu: ana makinenin gerçek diskleri değiştirilmedi. Live FavorOS içinde: {})
+Done.	Bitti.
+Double click!	Çift tıklama!
+Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	Çalıştırmak için bir .exe dosyasına çift tıklayın. Oyunlar ve programlar Windows’taki gibi C: sürücüsünde tutulur.
+Download and install	İndir ve yükle
+Download error {}: {}	İndirme hatası {}: {}
+Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	İndirilen {} dosyası geçerli bir SquashFS kalıbı değil (bozuk veya HTML yanıtı).
+Downloading FavorOS {}…	FavorOS {} indiriliyor…
+Downloading the Flathub catalogue…	Flathub kataloğu indiriliyor…
+Downloading {} components…	{} bileşenleri indiriliyor…
+Downloads	İndirilenler
+Drag a window to a screen edge to fill half of it, to the top — to maximise.	Yarısını kaplamak için bir pencereyi ekran kenarına, büyütmek için üst kenara sürükleyin.
+Drive C:	C: sürücüsü
+Drive C: needs at least 4 GB.	C: sürücüsü en az 4 GB gerektirir.
+drive C: {}	C: sürücüsü {}
+Driver	Sürücü
+Drives	Sürücüler
+Drop here to bookmark	Yer imine eklemek için buraya bırakın
+Drop on another app to make a folder	Klasör oluşturmak için başka bir uygulamanın üzerine bırakın
+dropbear exited with an error (code {}). Check /run/favor-ssh.log	dropbear bir hatayla sonlandı (kod {}). /run/favor-ssh.log dosyasını kontrol edin
+Dunes	Kumullar
+Duplicate	Çoğalt
+Duration	Süre
+DVD/ISO drive	DVD/ISO sürücüsü
+e.g. Office	örn. Ofis
+Each desktop keeps its own windows. Super+1…4 switches between them.	Her masaüstü kendi pencerelerini tutar. Super+1…4 aralarında geçiş yapar.
+Earlier this year	Bu yılın başlarında
+Eco (30 fps)	Eko (30 fps)
+Edit	Düzenle
+Effects	Efektler
+Emoji	Emoji
+Empty	Boş
+empty command	boş komut
+Empty document	Boş belge
+Empty trash	Çöp Kutusunu boşalt
+Empty Trash	Çöp Kutusunu boşalt
+en {}	tr {}
+Enable intermediate 125%, 150% and 175% scale steps	Ara %125, %150 ve %175 ölçek adımlarını etkinleştir
+Enabled	Etkin
+ENABLED (Linux kernel)	ETKİN (Linux çekirdeği)
+End	Sonlandır
+End process tree	İşlem ağacını sonlandır
+End task	Görevi sonlandır
+End “%1” and all its child processes? Unsaved data will be lost.	“%1” ve tüm alt işlemleri sonlandırılsın mı? Kaydedilmemiş veriler kaybolacak.
+Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	İşaretçinin etrafındaki ekranı büyütür · Super+Alt+8, yakınlaştırma: Super+Alt+= ve Super+Alt+−
+Enter a name for the rule.	Kural için bir ad girin.
+Enter Password	Parola girin
+Enter the network name (SSID)	Ağ adını (SSID) girin
+Enter the PIN or passkey for {}:	{} için PIN veya geçiş anahtarını girin:
+Enter this code on {}:	Bu kodu {} üzerinde girin:
+Enter your name.	Adınızı girin.
+EnvironmentFile {} not found	EnvironmentFile {} bulunamadı
+Erase disk	Diski sil
+Error creating {}: {1}	{} oluşturma hatası: {1}
+Error downloading the OTA image.	OTA kalıbı indirilirken hata oluştu.
+Error reading volumes: {0}	Birimler okunurken hata oluştu: {0}
+Error reading {} for SHA-256: {1}	SHA-256 için {} okuma hatası: {1}
+Error saving the key: {0}	Anahtar kaydedilirken hata oluştu: {0}
+Error saving the keys: {0}	Anahtarlar kaydedilirken hata oluştu: {0}
+Error saving the pending image: {0}	Bekleyen kalıp kaydedilirken hata oluştu: {0}
+Error starting curl: {0}	curl başlatılırken hata oluştu: {0}
+Error starting engine {}: {1}	{} motoru başlatılırken hata oluştu: {1}
+Error writing {}: {1}	{} yazma hatası: {1}
+Ethernet	Ethernet
+Every disk holds a full copy; survives a failed disk	Her disk tam bir kopya tutar; bir disk arızasını atlatır
+Existing file	Mevcut dosya
+exit code {}	çıkış kodu {}
+Expected ',' or ']' at position {}	{} konumunda ',' veya ']' bekleniyordu
+Expected ',' or '}}' at position {}	{} konumunda ',' veya '}}' bekleniyordu
+Expected ':' after key \"{0}\"	“{0}” anahtarından sonra ':' bekleniyordu
+Expected a JSON literal at position {}	{} konumunda JSON sabiti bekleniyordu
+Expected a JSON string at position {}	{} konumunda JSON dizgesi bekleniyordu
+Explore	Keşfet
+Extra Ctrl	Ek Ctrl
+Extract here	Buraya çıkar
+Extracting…	Çıkarılıyor…
+Failed to run rfkill	rfkill çalıştırılamadı
+Failed to start {0}: {1}	{0} başlatılamadı: {1}
+Fast finger movements move the pointer further	Hızlı parmak hareketleri işaretçiyi daha uzağa taşır
+Faster than one disk and survives the failure of any one of them.	Tek diskten daha hızlıdır ve herhangi bir diskin arızalanmasını atlatır.
+favor-box as-user -- program [arguments]	favor-box as-user -- program [argümanlar]
+favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <package>	favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <paket>
+favor-box install <file.deb|.rpm|.pkg.tar.zst>	favor-box install <dosya.deb|.rpm|.pkg.tar.zst>
+favor-box launch <box> <package>	favor-box launch <kapsayıcı> <paket>
+favor-box: unknown command \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>	favor-box: bilinmeyen komut “{0}”\n  list | create <kapsayıcı> | enter <kapsayıcı> | run <kapsayıcı> -- komut | install <dosya> | sync | rm <kapsayıcı>
+favor-svc — FavorOS service manager\n\n  favor-svc daemon\n  favor-svc <systemctl command> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]	favor-svc — FavorOS hizmet yöneticisi\n\n  favor-svc daemon\n  favor-svc <systemctl komutu> [hizmet…]\n  service <hizmet> start|stop|restart|status\n  journalctl -u <hizmet> [-f] [-n N]
+Favorites	Sık kullanılanlar
+FavorOS (mirror {})	FavorOS (yansı {})
+FavorOS apps ({}):	FavorOS uygulamaları ({}):
+FavorOS connects to these networks automatically. The last one you chose is preferred.	FavorOS bu ağlara otomatik bağlanır. En son seçtiğiniz tercih edilir.
+FavorOS diagnostics:	FavorOS tanılaması:
+FavorOS drives found:	Bulunan FavorOS sürücüleri:
+FavorOS installation	FavorOS kurulumu
+FavorOS installation complete! Volume: {} ({}) • casefold={}	FavorOS kurulumu tamamlandı! Birim: {} ({}) • casefold={}
+FavorOS is built with Smithay and Slint (slint.dev).	FavorOS, Smithay ve Slint (slint.dev) ile oluşturulmuştur.
+FavorOS is installed	FavorOS yüklendi
+FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.	FavorOS USB sürücüden çalışıyor: uygulamalar bellekte tutulur ve büyük olanlar sığmaz. Mağazayı tam kullanmak için FavorOS’i yükleyin.
+FavorOS is up to date	FavorOS güncel
+FavorOS Media	FavorOS Ortam
+FavorOS sysroot initialized:	FavorOS sysroot başlatıldı:
+FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.	FavorOS {} güncellemesi ({:.1} MB, {2}) yüklenmeye hazır. Uygulamak için bilgisayarı yeniden başlatın.
+FavorOS updates as a whole: the system image is replaced on restart, your files stay.	FavorOS bir bütün olarak güncellenir: yeniden başlatmada sistem kalıbı değişir, dosyalarınız kalır.
+FavorOS Windows Runner	FavorOS Windows Çalıştırıcı
+FavorOS {} is available	FavorOS {} mevcut
+File	Dosya
+File already exists	Dosya zaten var
+File operations	Dosya işlemleri
+Files	Dosyalar
+Files found	Bulunan dosyalar
+Filesystem	Dosya sistemi
+Find	Bul
+Find in document	Belgede bul
+Find in history…	Geçmişte bul…
+Finding out where you are…	Konumunuz belirleniyor…
+Fingers for gestures	Hareketler için parmak sayısı
+Finishing the setup…	Kurulum tamamlanıyor…
+Firewall	Güvenlik Duvarı
+Firewall turned off.	Güvenlik duvarı kapatıldı.
+Flatpak is not installed in this system.	Bu sistemde Flatpak yüklü değil.
+Folder	Klasör
+Folder not found	Klasör bulunamadı
+Folders	Klasörler
+Folders first	Önce klasörler
+Folds	Kıvrımlar
+Font	Yazı tipi
+Font size	Yazı tipi boyutu
+For apps started after the change	Değişiklikten sonra başlatılan uygulamalar için
+For example, Alex	Örneğin, Deniz
+For example, Game server	Örneğin, Oyun sunucusu
+For left-handed use, choose the right button	Solak kullanım için sağ düğmeyi seçin
+Forget	Unut
+Format	Biçim
+format as boot partition	önyükleme bölümü olarak biçimlendir
+format as drive C:	C: sürücüsü olarak biçimlendir
+Formatting boot partition {0}	{0} önyükleme bölümü biçimlendiriliyor
+Formatting the UEFI system partition (FAT32) on {0}...	{0} üzerinde UEFI sistem bölümü (FAT32) biçimlendiriliyor...
+Formatting {0} as ext4 (casefold for C:\\)...	{0} ext4 olarak biçimlendiriliyor (C:\\ için casefold)...
+Four or more disks; fast and survives a failed disk	Dört veya daha fazla disk; hızlıdır ve bir disk arızasını atlatır
+fps	fps
+Fractional scaling	Kesirli ölçeklendirme
+Free	Boş
+Free space	Boş alan
+Free space: {}	Boş alan: {}
+Frequency driver	Frekans sürücüsü
+From	Başlangıç
+From the location of your network	Ağınızın konumuna göre
+from {}	kaynak: {}
+Frosted glass under the top bar, dock and menus	Üst çubuk, rıhtım ve menülerin altında buzlu cam efekti
+Full charge capacity	Tam şarj kapasitesi
+Fully charged	Tamamen şarj oldu
+Games	Oyunlar
+Gateway	Ağ geçidi
+gateway	ağ geçidi
+GB	GB
+General	Genel
+Genie	Sihirli lamba
+GHz	GHz
+GitHub API rate limit reached. Try again in a few minutes.	GitHub API istek sınırına ulaşıldı. Birkaç dakika sonra tekrar deneyin.
+GitHub API returned HTTP {0}. Check your internet connection.	GitHub API HTTP {0} döndürdü. İnternet bağlantınızı kontrol edin.
+GitHub API returned HTTP {0}. Repository: {1}	GitHub API HTTP {0} döndürdü. Depo: {1}
+GitHub connection error: {0}	GitHub bağlantı hatası: {0}
+Go to desktop 1…4	Masaüstü 1…4’e git
+Good afternoon, {}	İyi günler, {}
+Good evening, {}	İyi akşamlar, {}
+Good morning and the date in the top-left corner	Sol üst köşede günaydın mesajı ve tarih
+Good morning, {}	Günaydın, {}
+Good night, {}	İyi geceler, {}
+GPU	GPU
+GPU clock	GPU saati
+Graphics	Grafik
+Graphics and photo	Grafik ve fotoğraf
+Gray	Gri
+Green	Yeşil
+Greeting	Karşılama
+Group	Grup
+h	sa
+Handles	Tanıtıcılar
+Hard disk ({0})	Sabit disk ({0})
+Hardware address	Donanım adresi
+HDD	HDD
+Headphones, mice, keyboards and other devices	Kulaklıklar, fareler, klavyeler ve diğer aygıtlar
+Healthy	Sağlıklı
+hidden (Linux root isolated)	gizli (Linux kökü yalıtılmış)
+High	Yüksek
+High contrast	Yüksek karşıtlık
+High performance and power usage	Yüksek performans ve güç tüketimi
+High priority	Yüksek öncelik
+Hills	Tepeler
+Hold a key here…	Burada bir tuşu basılı tutun…
+Home	Ana klasör
+Home network	Ev ağı
+Horizon	Ufuk
+Hot corner, window switching and workspaces	Etkin köşe, pencere değiştirme ve çalışma alanları
+Hot corners	Etkin köşeler
+How long to hold a key before it repeats	Tuşun yinelenmeden önce ne kadar basılı tutulacağı
+Huge	Çok büyük
+ICMP has no ports; leave the port empty.	ICMP’nin bağlantı noktası yoktur; bağlantı noktasını boş bırakın.
+Icon size	Simge boyutu
+Icons grow under the pointer	İşaretçinin altındaki simgeler büyür
+Icons on the desktop	Masaüstü simgeleri
+If any disk fails, the data will be lost. Keep backups.	Herhangi bir disk arızalanırsa veriler kaybolur. Yedek alın.
+If something broke after the last update.	Son güncellemeden sonra bir şey bozulduysa.
+If the server asks for it	Sunucu isterse
+Ignore accidental touches while typing on the keyboard	Klavyede yazarken yanlışlıkla dokunmaları yoksay
+Image	Görsel
+Image Viewer	Görsel Görüntüleyici
+Images	Görseller
+Import a WireGuard or OpenVPN file, or enter PPTP server details.	Bir WireGuard veya OpenVPN dosyası içe aktarın ya da PPTP sunucu bilgilerini girin.
+In use	Kullanımda
+Include extension	Uzantıyı dahil et
+Incoming	Gelen
+Incoming connections are closed by default. Change profiles and rules in the Firewall app.	Gelen bağlantılar varsayılan olarak kapalıdır. Profilleri ve kuralları Güvenlik Duvarı uygulamasından değiştirin.
+Incoming connections are closed; ping and discovery in the local network work.	Gelen bağlantılar kapalı; yerel ağda ping ve keşif çalışır.
+Incomplete expression	Tamamlanmamış ifade
+Incomplete SSH key format (expected: <type> <base64> [comment])	Eksik SSH anahtarı biçimi (beklenen: <tür> <base64> [yorum])
+Initialization error: {0}	Başlatma hatası: {0}
+Initializing unified drive C:\\ (casefold, user {})...	Birleşik C:\\ sürücüsü başlatılıyor (casefold, kullanıcı {})...
+Input	Giriş
+Input device	Giriş aygıtı
+Input level	Giriş düzeyi
+Input sources	Giriş kaynakları
+Input volume	Giriş sesi
+Install	Yükle
+Install a program	Program yükle
+Install now	Şimdi yükle
+Install on a single disk.	Tek bir diske yükle.
+Installation failed	Kurulum başarısız
+Installation failed (code {0}).	Kurulum başarısız (kod {0}).
+Installation failed.	Kurulum başarısız.
+installed	yüklü
+Installed	Yüklü
+Installed version: {}	Yüklü sürüm: {}
+Installing FavorOS…	FavorOS yükleniyor…
+Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	UEFI önyükleyici (BOOTX64.EFI + çekirdek) {2} üzerine yükleniyor (yansı {}/{})...
+Installing…	Yükleniyor…
+Interface language	Arayüz dili
+Interface language, clock and time zone	Arayüz dili, saat ve saat dilimi
+internal error	iç hata
+Internet	İnternet
+Invalid \\uXXXX	Geçersiz \\uXXXX
+Invalid characters in name	Adda geçersiz karakterler var
+Invalid disk configuration.	Geçersiz disk yapılandırması.
+Invalid GitHub API response: {0}	Geçersiz GitHub API yanıtı: {0}
+Invalid hex number \\u{0}	Geçersiz onaltılık sayı \\u{0}
+Invalid JSON number	Geçersiz JSON sayısı
+invalid package name	geçersiz paket adı
+Invalid UTF-8 string in JSON	JSON içinde geçersiz UTF-8 dizgesi
+Invert selection	Seçimi ters çevir
+Invisible on the network: no ping replies, protection against scans and SYN floods.	Ağda görünmez: ping yanıtı yok, taramalara ve SYN saldırılarına karşı koruma.
+IP address: {}	IP adresi: {}
+IPv4 address	IPv4 adresi
+IPv6 address	IPv6 adresi
+Items in Trash can be restored or permanently removed.	Çöp Kutusundaki öğeler geri yüklenebilir veya kalıcı olarak silinebilir.
+Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}	{0}.service işi başarısız oldu: {1}\nBakın: systemctl status {0} veya journalctl -u {0}
+KB	KB
+Keep	Koru
+Keep both	İkisini de koru
+Keep partitions	Bölümleri koru
+Keep these display settings?	Bu ekran ayarları korunsun mu?
+Kernel	Çekirdek
+Keyboard	Klavye
+Keyboard shortcuts	Klavye kısayolları
+Landscape	Yatay
+Landscape (flipped)	Yatay (ters)
+Language	Dil
+Large	Büyük
+Large text	Büyük metin
+Last week	Geçen hafta
+Late frames	Geciken kareler
+Later	Sonra
+Launch preparation error: {0}	Başlatma hazırlık hatası: {0}
+Layout switching	Düzen değiştirme
+Layouts and keyboard shortcuts	Düzenler ve klavye kısayolları
+Leave the new password empty to remove it.	Kaldırmak için yeni parolayı boş bırakın.
+Left	Sol
+Left {}%	Sol %{}
+License	Lisans
+Light	Açık
+Light style	Açık tema
+Light waves	Işık dalgaları
+Limit the rate of new connections.	Yeni bağlantıların hızını sınırla.
+lines	satır
+Lines: {}	Satır: {}
+Link	Bağlantı
+Link speed	Bağlantı hızı
+Listening ports	Dinlenen bağlantı noktaları
+Live	Canlı
+Live microphone level	Canlı mikrofon düzeyi
+Live pictures	Canlı resimler
+Live wallpapers are drawn by the graphics card and do not load the processor.	Canlı duvar kâğıtları ekran kartı tarafından çizilir ve işlemciyi yormaz.
+Loading pictures…	Resimler yükleniyor…
+Local disk	Yerel disk
+Local disk (C:)	Yerel disk (C:)
+Local network discovery	Yerel ağ keşfi
+Location	Konum
+Lock	Kilitle
+Lock screen	Ekranı kilitle
+Lock the screen	Ekranı kilitle
+Lock the screen after	Ekran kilitleme süresi
+Log	Günlük
+Log blocked packets	Engellenen paketleri günlüğe kaydet
+Log out	Oturumu kapat
+Logging of blocked packets is off (Overview → Protection).	Engellenen paketlerin günlüğe kaydedilmesi kapalı (Genel bakış → Koruma).
+Logical processors	Mantıksal işlemciler
+Low	Düşük
+Low priority	Düşük öncelik
+m	dk
+Magnification	Büyütme
+Magnifier	Büyüteç
+Magnifier: zoom in	Büyüteç: yakınlaştır
+Magnifier: zoom out	Büyüteç: uzaklaştır
+Mail	Posta
+Make a copy	Kopya oluştur
+Make default	Varsayılan yap
+Make FavorOS easier to see, hear and use	FavorOS’i görmeyi, duymayı ve kullanmayı kolaylaştırın
+Make primary	Birincil yap
+Manual address	Elle adres
+Manual partitioning	Elle bölümleme
+Maximise	Büyüt
+Maximize window	Pencereyi büyüt
+Maximum isolation: stealth mode and every blocked packet is logged.	En yüksek yalıtım: gizli mod ve engellenen her paket günlüğe kaydedilir.
+Maximum speed	En yüksek hız
+MB	MB
+Mbit/s	Mbit/sn
+mDNS, printers and file sharing in the home network.	Ev ağında mDNS, yazıcılar ve dosya paylaşımı.
+Media	Ortam
+Media Player	Ortam Oynatıcı
+Medium	Orta
+Members	Üyeler
+Memory	Bellek
+Memory clock	Bellek saati
+Memory composition	Bellek bileşimi
+Memory pressure	Bellek baskısı
+Menu key	Menü tuşu
+Message bus between programs	Programlar arası ileti veri yolu
+MHz	MHz
+Middle click emulation	Orta tıklama öykünmesi
+Minimize animation	Küçültme animasyonu
+Mirror	Yansı
+Missing tag_name field in the GitHub Releases response	GitHub Releases yanıtında tag_name alanı eksik
+Mode	Mod
+Model	Model
+Modified	Değiştirildi
+Modified:	Değiştirilme:
+More…	Daha fazla…
+Mount	Bağla
+Mounted at	Bağlanma noktası
+Mouse	Fare
+Mouse and touchpad	Fare ve dokunmatik yüzey
+Move	Taşı
+Move to Trash	Çöp Kutusuna taşı
+Move to “%1”	“%1” konumuna taşı
+Move window to the next workspace	Pencereyi sonraki çalışma alanına taşı
+Move window to the previous workspace	Pencereyi önceki çalışma alanına taşı
+Moving…	Taşınıyor…
+ms	ms
+Multitasking	Çoklu görev
+Music	Müzik
+Music and video	Müzik ve video
+Muted	Sessiz
+My devices	Aygıtlarım
+Name	Ad
+Name + 001	Ad + 001
+Name + 1	Ad + 1
+Name + Date	Ad + Tarih
+Name cannot be empty	Ad boş olamaz
+Named Pipe creation error: {0}	Named Pipe oluşturma hatası: {0}
+Named Pipe read error: {0}	Named Pipe okuma hatası: {0}
+Named Pipe write error: {0}	Named Pipe yazma hatası: {0}
+native binfmt_pe.ko in the kernel	çekirdekte yerel binfmt_pe.ko
+Natural scrolling	Doğal kaydırma
+Nearby devices	Yakındaki aygıtlar
+Needs {} disks	{} disk gerekli
+Network	Ağ
+Network connections	Ağ bağlantıları
+Network error while contacting GitHub: {0}	GitHub ile iletişim kurulurken ağ hatası: {0}
+Network name	Ağ adı
+Network printer	Ağ yazıcısı
+Network profile	Ağ profili
+Network settings applied.	Ağ ayarları uygulandı.
+Never	Hiçbir zaman
+new build	yeni derleme
+New devices appear here automatically.	Yeni aygıtlar burada otomatik olarak görünür.
+New document	Yeni belge
+New document.txt	Yeni belge.txt
+New folder	Yeni klasör
+New folder with selection	Seçimle yeni klasör
+New partition	Yeni bölüm
+New password	Yeni parola
+New rule	Yeni kural
+New tab	Yeni sekme
+New VPN connection	Yeni VPN bağlantısı
+New window	Yeni pencere
+Newer	Daha yeni
+Next	İleri
+Next keyboard layout	Sonraki klavye düzeni
+Next workspace	Sonraki çalışma alanı
+nftables is not available here; rules are saved and applied in FavorOS.	nftables burada kullanılamıyor; kurallar kaydedilir ve FavorOS içinde uygulanır.
+Night light	Gece ışığı
+no	hayır
+no (console / X11)	hayır (konsol / X11)
+No adapter	Bağdaştırıcı yok
+No app to open this file	Bu dosyayı açacak uygulama yok
+No applications available	Kullanılabilir uygulama yok
+No apps installed yet	Henüz yüklü uygulama yok
+No apps yet	Henüz uygulama yok
+No Bluetooth adapter	Bluetooth bağdaştırıcısı yok
+No Bluetooth adapter found	Bluetooth bağdaştırıcısı bulunamadı
+no command	komut yok
+No connection to GitHub. Check Wi-Fi or Ethernet.	GitHub bağlantısı yok. Wi-Fi veya Ethernet’i kontrol edin.
+no container \"{0}\"	“{0}” kapsayıcısı yok
+no container \"{0}\": favor-box create {0}	“{0}” kapsayıcısı yok: favor-box create {0}
+No emoji found	Emoji bulunamadı
+no ExecStart=	ExecStart= yok
+No file chosen (.conf)	Dosya seçilmedi (.conf)
+No file chosen (.ovpn)	Dosya seçilmedi (.ovpn)
+No free space found.	Boş alan bulunamadı.
+No matches	Eşleşme yok
+No matching files found	Eşleşen dosya bulunamadı
+No microphone	Mikrofon yok
+No new printers found	Yeni yazıcı bulunamadı
+No notifications	Bildirim yok
+No open windows	Açık pencere yok
+No paired devices	Eşleştirilmiş aygıt yok
+No partition selected for \"{}\".	“{}” için bölüm seçilmedi.
+no password	parola yok
+No pictures here	Burada resim yok
+No printers are set up yet.	Henüz yazıcı kurulmadı.
+No printers yet	Henüz yazıcı yok
+No programs are listening for connections.	Bağlantı dinleyen program yok.
+No response from the GitHub API.	GitHub API’den yanıt alınamadı.
+No RootFS image (*.sqsh) found in the GitHub release.	GitHub sürümünde RootFS kalıbı (*.sqsh) bulunamadı.
+No RT_GROUP_ICON icon group found in the file.	Dosyada RT_GROUP_ICON simge grubu bulunamadı.
+No rules yet.	Henüz kural yok.
+No sound output found.	Ses çıkışı bulunamadı.
+No startup apps. Apps added to startup in their settings, and programs in the Windows Startup folder, appear here.	Başlangıç uygulaması yok. Ayarlarından başlangıca eklenen uygulamalar ve Windows Başlangıç klasöründeki programlar burada görünür.
+No suitable apps	Uygun uygulama yok
+No VPN connections	VPN bağlantısı yok
+No Wi-Fi adapter	Wi-Fi bağdaştırıcısı yok
+No Wi-Fi adapter found	Wi-Fi bağdaştırıcısı bulunamadı
+No Wi-Fi adapter found (/sys/class/net/*/wireless)	Wi-Fi bağdaştırıcısı bulunamadı (/sys/class/net/*/wireless)
+No windows on this desktop	Bu masaüstünde pencere yok
+no {} image in the catalog	katalogda {} kalıbı yok
+None	Yok
+none	yok
+Normal	Normal
+Not available	Kullanılamıyor
+Not chosen	Seçilmedi
+Not connected	Bağlı değil
+Not defined	Tanımlı değil
+Not enough disk space.	Yeterli disk alanı yok.
+Not found	Bulunamadı
+not installed	yüklü değil
+not installed (expected in {})	yüklü değil ({} konumunda bekleniyor)
+not loaded (run: modprobe ntsync)	yüklü değil (çalıştırın: modprobe ntsync)
+not loaded (using user-space fallback)	yüklü değil (kullanıcı alanı yedeği kullanılıyor)
+Not measured	Ölçülmedi
+Not mounted	Bağlı değil
+not registered	kayıtlı değil
+Not running	Çalışmıyor
+not set	ayarlanmadı
+Not synchronized	Eşitlenmedi
+Note: \"{0}\" is run as \"{1}\".	Not: “{0}”, “{1}” olarak çalıştırılıyor.
+Nothing	Hiçbiri
+Nothing found	Hiçbir şey bulunamadı
+Nothing here yet	Burada henüz bir şey yok
+Nothing was blocked recently.	Yakın zamanda hiçbir şey engellenmedi.
+Notifications	Bildirimler
+Notifications and calendar	Bildirimler ve takvim
+NT Registry read error: {0}	NT Kayıt Defteri okuma hatası: {0}
+NT Registry write error: {0}	NT Kayıt Defteri yazma hatası: {0}
+NumLock on at startup	Başlangıçta NumLock açık
+NVMe drive ({0})	NVMe sürücüsü ({0})
+occupies	kapladığı alan
+off	kapalı
+Off	Kapalı
+Off: the pointer moves exactly with the mouse — better for games and precise work	Kapalı: işaretçi fareyle birebir hareket eder — oyunlar ve hassas çalışma için daha iyidir
+Office	Ofis
+OK	Tamam
+Older	Daha eski
+on	açık
+On	Açık
+On a schedule	Zamanlamaya göre
+On battery	Pilde
+On-screen keyboard	Ekran klavyesi
+One disk	Tek disk
+Only in the notification list	Yalnızca bildirim listesinde
+Only programs allowed by rules can connect out. For experts.	Yalnızca kurallarla izin verilen programlar dışarıya bağlanabilir. Uzmanlar için.
+Only the current workspace	Yalnızca geçerli çalışma alanı
+Only urgent notifications show banners; the rest wait in the list	Yalnızca acil bildirimler ekranda görünür; diğerleri listede bekler
+Open	Aç
+Open a PDF document to read it	Okumak için bir PDF belgesi açın
+Open a video or music file to start playing	Oynatmaya başlamak için bir video veya müzik dosyası açın
+Open Desktop in Files	Masaüstünü Dosyalar’da aç
+Open document	Belge aç
+Open document…	Belge aç…
+Open file	Dosya aç
+Open file location	Dosya konumunu aç
+Open files	Açık dosyalar
+Open file…	Dosya aç…
+Open Firewall	Güvenlik Duvarını aç
+Open in new tab	Yeni sekmede aç
+Open in new window	Yeni pencerede aç
+Open in Terminal	Terminalde aç
+Open in {}	{} ile aç
+Open media	Ortam aç
+Open ports	Açık bağlantı noktaları
+Open Settings	Ayarları aç
+Open Terminal here	Terminali burada aç
+Open the App Store	Uygulama Mağazasını aç
+Open Trash	Çöp Kutusunu aç
+Open with	Birlikte aç
+Open With	Birlikte Aç
+Open with…	Birlikte aç…
+Open · signal {}%	Açık · sinyal %{}
+OpenVPN configuration	OpenVPN yapılandırması
+OpenVPN file	OpenVPN dosyası
+Orange	Turuncu
+Orientation	Yönlendirme
+Other application…	Diğer uygulama…
+Other computers can check that this one is online.	Diğer bilgisayarlar bunun çevrimiçi olup olmadığını denetleyebilir.
+Other partitions left unchanged: {0}	Değiştirilmeyen diğer bölümler: {0}
+Others	Diğerleri
+Otherwise Alt+Tab shows windows from all workspaces	Aksi hâlde Alt+Tab tüm çalışma alanlarındaki pencereleri gösterir
+Outgoing	Giden
+Output	Çıkış
+Output and input devices, volume and system sounds	Çıkış ve giriş aygıtları, ses düzeyi ve sistem sesleri
+Output device	Çıkış aygıtı
+Overall utilization	Genel kullanım
+Overview	Genel bakış
+Overview and search	Genel bakış ve arama
+Owner	Sahip
+Package not found in the repositories.	Paket depolarda bulunamadı.
+Packets allowed	İzin verilen paketler
+Packets blocked	Engellenen paketler
+Pages	Sayfalar
+Pair	Eşleştir
+Parent process	Üst işlem
+Particles	Parçacıklar
+Partition {} ({}, {}): {}	Bölüm {} ({}, {}): {}
+Password	Parola
+Password changed.	Parola değiştirildi.
+Password removed. Anyone can unlock this computer.	Parola kaldırıldı. Herkes bu bilgisayarın kilidini açabilir.
+Paste	Yapıştır
+Paste a public SSH key (ssh-ed25519 or ssh-rsa)	Genel bir SSH anahtarı yapıştırın (ssh-ed25519 veya ssh-rsa)
+Path	Yol
+Path copied	Yol kopyalandı
+Pattern	Desen
+Paused	Duraklatıldı
+PDF document	PDF belgesi
+PDF documents	PDF belgeleri
+PDF Viewer	PDF Görüntüleyici
+PE parse error: {0}	PE ayrıştırma hatası: {0}
+per second	saniye başına
+Performance	Performans
+Permissions	İzinler
+Petals	Yapraklar
+Photos	Fotoğraflar
+Pictures	Resimler
+PID	PID
+PIN or passkey	PIN veya geçiş anahtarı
+Pin to dock	Rıhtıma sabitle
+Pinned and running apps. Click a running app to show or hide it.	Sabitlenmiş ve çalışan uygulamalar. Göstermek veya gizlemek için çalışan bir uygulamaya tıklayın.
+Platform	Platform
+Play a short chime on the active output	Etkin çıkışta kısa bir uyarı sesi çal
+Play sounds for notifications and system events	Bildirimler ve sistem olayları için ses çal
+Plugged in	Fişte
+Plugged in, not charging	Fişte, şarj olmuyor
+Pointer	İşaretçi
+Pointer acceleration	İşaretçi ivmesi
+Pointer size	İşaretçi boyutu
+Pointer speed	İşaretçi hızı
+Pointer speed, scrolling and touchpad gestures	İşaretçi hızı, kaydırma ve dokunmatik yüzey hareketleri
+Port 22. Sign in with the system password or a key.	Bağlantı noktası 22. Sistem parolası veya anahtarla oturum açın.
+Port 3389, for the Windows Remote Desktop client	Bağlantı noktası 3389, Windows Uzak Masaüstü istemcisi için
+Port 5900	Bağlantı noktası 5900
+Port must be a number 1–65535, a range like 6000-6010 or a list.	Bağlantı noktası 1–65535 arası bir sayı, 6000-6010 gibi bir aralık veya liste olmalıdır.
+Port or range	Bağlantı noktası veya aralık
+Port {0} is reserved for the local RDP bridge — choose another port (for example, 5900).	{0} bağlantı noktası yerel RDP köprüsü için ayrılmıştır — başka bir bağlantı noktası seçin (örneğin, 5900).
+port {}	bağlantı noktası {}
+Portals for Flatpak apps	Flatpak uygulamaları için portallar
+Portrait	Dikey
+Portrait (flipped)	Dikey (ters)
+Position	Konum
+Power	Güç
+Power menu	Güç menüsü
+Power mode	Güç modu
+Power saver	Güç tasarrufu
+Power saving	Güç tasarrufu
+Preparing AUR package builds (base-devel, git, yay)…	AUR paket derlemeleri hazırlanıyor (base-devel, git, yay)…
+Preparing disk {0}...	{0} diski hazırlanıyor...
+Preparing pacman keys…	pacman anahtarları hazırlanıyor…
+Preparing the disks…	Diskler hazırlanıyor…
+Preparing…	Hazırlanıyor…
+Presentation	Sunum
+Press Esc to cancel	İptal etmek için Esc tuşuna basın
+Press keys…	Tuşlara basın…
+Press left and right buttons together for a middle click	Orta tıklama için sol ve sağ düğmelere birlikte basın
+Press modifier keys one at a time: Ctrl, then C instead of Ctrl+C	Değiştirici tuşlara tek tek basın: Ctrl+C yerine önce Ctrl, sonra C
+Press Super to see all windows, switch desktops and search for apps.	Tüm pencereleri görmek, masaüstü değiştirmek ve uygulama aramak için Super tuşuna basın.
+Preview	Önizleme
+Preview mode: disks will not be changed.	Önizleme modu: diskler değiştirilmeyecek.
+Preview open windows when hovering a dock icon	Bir rıhtım simgesinin üzerine gelindiğinde açık pencereleri önizle
+Previous workspace	Önceki çalışma alanı
+Primary	Birincil
+Primary button	Birincil düğme
+Primary display	Birincil ekran
+Print	Yazdır
+Print on both sides	Çift taraflı yazdır
+Print test page	Sınama sayfası yazdır
+Printer	Yazıcı
+Printer address, e.g. 192.168.1.50	Yazıcı adresi, örn. 192.168.1.50
+Printers	Yazıcılar
+Printers connected with USB and printers on your network that support IPP Everywhere or AirPrint are found automatically.	USB ile bağlı yazıcılar ve ağınızda IPP Everywhere ya da AirPrint destekleyen yazıcılar otomatik bulunur.
+Printing…	Yazdırılıyor…
+Priority	Öncelik
+Prism	Prizma
+Private memory	Özel bellek
+Processes	İşlemler
+Processor	İşlemci
+Profile: {}. Rules: {}.	Profil: {}. Kurallar: {}.
+Program	Program
+program not found in the menu	program menüde bulunamadı
+Programs	Programlar
+Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it.	Bu bilgisayarda ağ bağlantısı bekleyen programlar. Bir bağlantı noktasına dışarıdan yalnızca bir kural izin verirse erişilebilir.
+Properties	Özellikler
+protected	korumalı
+Protection	Koruma
+Protection is off	Koruma kapalı
+Protection is on	Koruma açık
+Protects this computer from unwanted network connections	Bu bilgisayarı istenmeyen ağ bağlantılarından korur
+Proxy	Vekil sunucu
+Public network	Ortak ağ
+PulseAudio compatibility	PulseAudio uyumluluğu
+Purple	Mor
+Push the pointer into a screen corner to run an action	Bir eylemi çalıştırmak için işaretçiyi ekran köşesine itin
+Put your device into pairing mode to make it visible here.	Burada görünmesi için aygıtınızı eşleştirme moduna alın.
+Quick Look	Hızlı Bakış
+Quick settings	Hızlı ayarlar
+RAID 0 · speed	RAID 0 · hız
+RAID 1 · mirror	RAID 1 · yansı
+RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {0}).	RAID 10 için en az 4 olmak üzere çift sayıda disk gerekir (4, 6, 8; seçili: {0}).
+RAID 10 · speed and safety	RAID 10 · hız ve güvenlik
+RAID 5 needs at least 3 disks (selected: {0}).	RAID 5 için en az 3 disk gerekir (seçili: {0}).
+RAID 5 · balance	RAID 5 · denge
+RAID array	RAID dizisi
+Range	Aralık
+RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	RDP {} bağlantı noktasında yapılandırıldı (xrdp + favor-comp köprüsü FavorOS içinde başlayacak){1}
+RDP server (remote desktop)	RDP sunucusu (uzak masaüstü)
+RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	RDP sunucusu (xrdp) {} bağlantı noktasında çalışıyor (favor-comp köprüsü :{}){2}
+RDP server stopped{0}	RDP sunucusu durduruldu{0}
+RDP settings (port {}) saved (starting it live on the host needs root){1}	RDP ayarları (bağlantı noktası {}) kaydedildi (ana makinede canlı başlatmak root gerektirir){1}
+Read	Okuma
+Read aloud	Sesli oku
+reads up to {0}× faster	{0}× kata kadar daha hızlı okuma
+reads up to {}× faster	{}× kata kadar daha hızlı okuma
+Ready	Hazır
+Ready to install	Kuruluma hazır
+real write	gerçek yazma
+Receive	Alma
+Received	Alınan
+Recent	Son kullanılanlar
+Recent documents	Son belgeler
+Recently blocked connections.	Yakın zamanda engellenen bağlantılar.
+Recently played	Son oynatılanlar
+Recently used	Son kullanılanlar
+recommended	önerilen
+Recommended applications	Önerilen uygulamalar
+Recovery	Kurtarma
+Red	Kırmızı
+Redo	Yinele
+Redone	Yinelendi
+Reduced performance and power usage	Azaltılmış performans ve güç tüketimi
+Refresh	Yenile
+Refresh rate	Yenileme hızı
+Reject	Reddet
+Release over the dock to pin, or on the desktop to add a shortcut	Sabitlemek için rıhtım üzerinde, kısayol eklemek için masaüstünde bırakın
+Release {0} has no *.sqsh file for an OTA update.	{0} sürümünde OTA güncellemesi için *.sqsh dosyası yok.
+Remote access	Uzak erişim
+Remote desktop (RDP)	Uzak masaüstü (RDP)
+Removable	Çıkarılabilir
+Removable disk	Çıkarılabilir disk
+Remove	Kaldır
+Remove from folder	Klasörden kaldır
+Remove installed Linux applications?	Yüklü Linux uygulamaları kaldırılsın mı?
+Remove the installation media and restart the computer.	Kurulum medyasını çıkarın ve bilgisayarı yeniden başlatın.
+Removing…	Kaldırılıyor…
+Rename	Yeniden adlandır
+Rename bookmark	Yer imini yeniden adlandır
+Rename folder	Klasörü yeniden adlandır
+Repeat	Yinele
+Repeat delay	Yineleme gecikmesi
+Repeat speed	Yineleme hızı
+Repeat the password	Parolayı yineleyin
+Replace	Değiştir
+Replace all	Tümünü değiştir
+Replace text	Metni değiştir
+Replace with	Şununla değiştir
+Replaced: {}	Değiştirilen: {}
+Require encryption (MPPE 128-bit)	Şifreleme gerektir (MPPE 128 bit)
+Reset all	Tümünü sıfırla
+Resolution	Çözünürlük
+Resolution, refresh rate, scale, orientation and brightness	Çözünürlük, yenileme hızı, ölçek, yönlendirme ve parlaklık
+Restart	Yeniden başlat
+Restart now	Şimdi yeniden başlat
+Restart to finish the update	Güncellemeyi tamamlamak için yeniden başlatın
+restarted too often (start-limit-hit)	çok sık yeniden başlatıldı (start-limit-hit)
+Restore	Geri yükle
+Restore or minimize window	Pencereyi geri yükle veya küçült
+Results for “{}”	“{}” için sonuçlar
+Return to the previous version	Önceki sürüme dön
+Revert	Geri al
+Review	Gözden geçir
+RFB/DES password	RFB/DES parolası
+Right	Sağ
+Right Alt	Sağ Alt
+Right Ctrl	Sağ Ctrl
+Right Win	Sağ Win
+Right {}%	Sağ %{}
+Roll back	Geri al
+Rollback to the previous FavorOS version is scheduled. Restart the system to perform it.	Önceki FavorOS sürümüne geri alma planlandı. Uygulamak için sistemi yeniden başlatın.
+Rules	Kurallar
+Rules applied.	Kurallar uygulandı.
+Rules are active in the kernel. Profile: {}	Kurallar çekirdekte etkin. Profil: {}
+Rules are checked from top to bottom; anything not allowed is blocked.	Kurallar yukarıdan aşağıya denetlenir; izin verilmeyen her şey engellenir.
+Rules are saved but not active yet. Press Apply.	Kurallar kaydedildi ancak henüz etkin değil. Uygula’ya basın.
+Rules saved. They will be applied when FavorOS starts (no permission to change them now).	Kurallar kaydedildi. FavorOS başladığında uygulanacak (şimdi değiştirmek için izin yok).
+Run	Çalıştır
+Run new task	Yeni görev çalıştır
+Run with FavorOS (Windows)	FavorOS (Windows) ile çalıştır
+Running	Çalışıyor
+s	sn
+Safe to remove hardware	Donanımı güvenle kaldır
+Safely eject	Güvenle çıkar
+Same as HTTP	HTTP ile aynı
+Save	Kaydet
+Save as	Farklı kaydet
+Save as…	Farklı kaydet…
+Save name	Adı kaydet
+Saved	Kaydedildi
+Saved networks	Kaydedilen ağlar
+Scale	Ölçek
+Scheduled rollback cancelled.	Planlanan geri alma iptal edildi.
+Scientific	Bilimsel
+Screen	Ekran
+Screen blank	Ekran karartma
+Screen brightness	Ekran parlaklığı
+Screen reader	Ekran okuyucu
+Screen recording	Ekran kaydı
+Screen sharing (VNC)	Ekran paylaşımı (VNC)
+Screenshot	Ekran görüntüsü
+Screenshot of an area	Bir alanın ekran görüntüsü
+Screenshot of the screen	Tüm ekranın görüntüsü
+Scrollback history	Kaydırma geçmişi
+Scrolling speed	Kaydırma hızı
+Search	Ara
+Search again	Tekrar ara
+Search by name or PID	Ad veya PID ile ara
+Search emoji	Emoji ara
+Search in current folder and subfolders…	Geçerli klasörde ve alt klasörlerde ara…
+Search languages	Dil ara
+Search languages and layouts	Dil ve düzen ara
+Search programs	Program ara
+Search settings	Ayarlarda ara
+Searching for nearby devices…	Yakındaki aygıtlar aranıyor…
+Secondary click	İkincil tıklama
+Secure tunnels to your office or a private network: WireGuard, OpenVPN and PPTP.	Ofisinize veya özel bir ağa güvenli tüneller: WireGuard, OpenVPN ve PPTP.
+Secured · signal {}%	Güvenli · sinyal %{}
+Seeing	Görme
+Select a disk.	Bir disk seçin.
+Select a nearby device below to pair it.	Eşleştirmek için aşağıdan yakındaki bir aygıt seçin.
+Select all	Tümünü seç
+Select at least 2 disks for RAID 0.	RAID 0 için en az 2 disk seçin.
+Select at least 2 disks for RAID 1.	RAID 1 için en az 2 disk seçin.
+Select folder	Klasör seç
+Select one disk.	Bir disk seçin.
+Select or create a boot partition (EFI, 512 MB).	Bir önyükleme bölümü (EFI, 512 MB) seçin veya oluşturun.
+Select or create a partition for drive C:.	C: sürücüsü için bir bölüm seçin veya oluşturun.
+Selected items will be permanently deleted and cannot be restored.	Seçili öğeler kalıcı olarak silinecek ve geri yüklenemeyecektir.
+selected {}	{} seçili
+Selection	Seçim
+Send	Gönderme
+Sent	Gönderilen
+Sent to the printer	Yazıcıya gönderildi
+Server	Sunucu
+Servers	Sunucular
+Servers from your router or provider	Yönlendiricinizden veya sağlayıcınızdan sunucular
+Services	Hizmetler
+session user not found, running as root	oturum kullanıcısı bulunamadı, root olarak çalıştırılıyor
+Set	Ayarla
+set (SHA-256)	ayarlandı (SHA-256)
+Set a password	Parola belirle
+Set manually	Elle ayarla
+Set the time zone automatically	Saat dilimini otomatik ayarla
+Set time automatically	Saati otomatik ayarla
+Setting up account {} (password={}, auto-login={})...	{} hesabı kuruluyor (parola={}, otomatik oturum açma={})...
+Settings	Ayarlar
+Several desktops	Birden fazla masaüstü
+SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.	SHA-256 sağlama toplamı uyuşmuyor! Beklenen {}, alınan {}. İndirme reddedildi.
+SHA-256 verified ✓	SHA-256 doğrulandı ✓
+Shared	Paylaşılan
+Shared GPU memory	Paylaşılan GPU belleği
+Show at start	Başlangıçta göster
+Show battery percentage	Pil yüzdesini göster
+Show desktop	Masaüstünü göster
+Show details	Ayrıntıları göster
+Show hidden files	Gizli dosyaları göster
+Show in Files	Dosyalar’da göster
+Show in Store	Mağazada göster
+Show pointer	İşaretçiyi göster
+Show seconds	Saniyeleri göster
+Show the date	Tarihi göster
+Show the top bar and dock on this screen	Bu ekranda üst çubuğu ve rıhtımı göster
+Show Trash on Desktop	Masaüstünde Çöp Kutusunu göster
+Show window previews	Pencere önizlemelerini göster
+Showing first 200 KB	İlk 200 KB gösteriliyor
+Shown on the Log page.	Günlük sayfasında gösterilir.
+Shut down	Kapat
+Sign in automatically	Otomatik oturum aç
+Sign-in and lock	Oturum açma ve kilit
+Signal	Sinyal
+Silently drop unwanted packets instead of refusing them.	İstenmeyen paketleri reddetmek yerine sessizce düşür.
+Single click	Tek tıklama
+Single disk	Tek disk
+Size	Boyut
+Size, GB	Boyut, GB
+Skip	Atla
+Skip the lock screen when the computer starts	Bilgisayar başladığında kilit ekranını atla
+Sleep	Uyku
+Slow motion of the live wallpaper on the desktop	Masaüstündeki canlı duvar kâğıdının yavaş hareketi
+Small	Küçük
+Smart	Akıllı
+Smooth (display rate)	Akıcı (ekran hızı)
+Smooth cursor animation	Akıcı imleç animasyonu
+Smooth transitions in windows and menus	Pencerelerde ve menülerde akıcı geçişler
+Snap to the left / right half	Sol / sağ yarıya yasla
+Snap windows	Pencereleri yasla
+software fallback (FS without -O casefold)	yazılım yedeği (-O casefold olmadan dosya sistemi)
+Some target names conflict with existing files.	Bazı hedef adlar mevcut dosyalarla çakışıyor.
+Sort alphabetically	Alfabetik sırala
+Sort by	Sıralama ölçütü
+Sound	Ses
+Sound test	Ses sınaması
+Source	Kaynak
+Source address	Kaynak adresi
+Source code	Kaynak kodu
+Source file	Kaynak dosyası
+Source must be any, an IP address or a network like 192.168.1.0/24.	Kaynak any, bir IP adresi veya 192.168.1.0/24 gibi bir ağ olmalıdır.
+Speaks the focused window, notifications and menu items	Odaklanılan pencereyi, bildirimleri ve menü öğelerini seslendirir
+Special characters	Özel karakterler
+Speech synthesis is not installed in this system image	Bu sistem kalıbında konuşma sentezi yüklü değil
+Speed	Hız
+Speed and mirror	Hız ve yansı
+Speed and protection	Hız ve koruma
+Spreadsheet	Hesap tablosu
+SquashFS verified ✓	SquashFS doğrulandı ✓
+SSD	SSD
+SSD drive ({0})	SSD sürücüsü ({0})
+SSH (terminal)	SSH (terminal)
+SSH configured on port {} (the dropbear daemon will start in FavorOS){1}	SSH {} bağlantı noktasında yapılandırıldı (dropbear artalan süreci FavorOS içinde başlayacak){1}
+SSH remote access	SSH uzak erişimi
+SSH server (Dropbear) running on port {}{1}	SSH sunucusu (Dropbear) {} bağlantı noktasında çalışıyor{1}
+SSH server (remote terminal)	SSH sunucusu (uzak terminal)
+SSH server stopped{0}	SSH sunucusu durduruldu{0}
+SSH settings (port {}) saved (starting it live on the host needs root){1}	SSH ayarları (bağlantı noktası {}) kaydedildi (ana makinede canlı başlatmak root gerektirir){1}
+Standard performance and power usage	Standart performans ve güç tüketimi
+Start	Başlat
+Start at	Başlangıç değeri
+Start it: favor-svc daemon &	Başlatın: favor-svc daemon &
+start process did not finish in time	başlatma işlemi zamanında tamamlanmadı
+start process exited: {}	başlatma işlemi sonlandı: {}
+Started	Başlatıldı
+Started the separate “FavorOS Firewall” app	Ayrı “FavorOS Güvenlik Duvarı” uygulaması başlatıldı
+Starting service {0}…	{0} hizmeti başlatılıyor…
+Startup apps	Başlangıç uygulamaları
+Startup impact	Başlangıç etkisi
+State	Durum
+Status	Durum
+Stealth mode	Gizli mod
+Sticky keys	Yapışkan tuşlar
+Stop recording	Kaydı durdur
+Stopped	Durduruldu
+Stored	Saklanan
+Strict	Sıkı
+Stronger text and borders in the shell and FavorOS apps	Kabukta ve FavorOS uygulamalarında daha belirgin metin ve kenarlıklar
+Style	Stil
+Suspended	Askıya alındı
+Swap	Takas alanı
+Swap Alt and Win	Alt ve Win tuşlarını değiştir
+Swap file	Takas dosyası
+Swipe up for overview and apps, left or right to switch workspaces	Genel bakış ve uygulamalar için yukarı, çalışma alanı değiştirmek için sola veya sağa kaydırın
+Switch keyboard layout	Klavye düzenini değiştir
+Switch layouts with	Düzen değiştirme kısayolu
+Switch window	Pencere değiştir
+Switch windows	Pencereler arası geçiş
+Switching between apps (Alt+Tab)	Uygulamalar arası geçiş (Alt+Tab)
+Symbols	Semboller
+SYN flood protection	SYN saldırısı koruması
+Synchronize	Eşitle
+Synchronize now	Şimdi eşitle
+Synchronized	Eşitlendi
+system	sistem
+System default	Sistem varsayılanı
+System details	Sistem ayrıntıları
+System folder	Sistem klasörü
+System library {0} is missing: add it to the C:\\Windows\\System32 base layer or a compat-db.toml rule	{0} sistem kitaplığı eksik: C:\\Windows\\System32 temel katmanına veya bir compat-db.toml kuralına ekleyin
+System processes	Sistem işlemleri
+System sounds	Sistem sesleri
+System sounds volume	Sistem sesleri düzeyi
+Tags	Etiketler
+Tap to click	Tıklamak için dokun
+Tap with one finger to left-click, two fingers to right-click	Sol tıklama için tek parmakla, sağ tıklama için iki parmakla dokunun
+Task Manager	Görev Yöneticisi
+Task manager	Görev Yöneticisi
+TB	TB
+Technology	Teknoloji
+Temperature	Sıcaklık
+Terminal	Terminal
+Test	Sına
+Test PE generated ({2}): {} ({} bytes)	Sınama PE oluşturuldu ({2}): {} ({} bayt)
+Text	Metin
+Text 20 % larger	Metin %20 daha büyük
+Text document	Metin belgesi
+Text Editor	Metin Düzenleyici
+Text files	Metin dosyaları
+Text to add	Eklenecek metin
+The app exited with code {}.	Uygulama {} koduyla sonlandı.
+The app needs the .NET / Wine Mono runtime in the FavorOS image	Uygulama, FavorOS kalıbında .NET / Wine Mono çalışma zamanını gerektiriyor
+The boot partition is too small (100 MB or more is needed).	Önyükleme bölümü çok küçük (100 MB veya daha fazlası gerekir).
+The boot partition needs 512 MB of free space.	Önyükleme bölümü için 512 MB boş alan gerekir.
+The built-in Win32 engine was not found (expected in {}/bin/wine or in PATH).\nIn Stage 2 the engine (Wine + DXVK + VKD3D) will be packaged into the FavorOS image.	Yerleşik Win32 motoru bulunamadı ({}/bin/wine içinde veya PATH’te bekleniyor).\nAşama 2’de motor (Wine + DXVK + VKD3D) FavorOS kalıbına paketlenecektir.
+The catalogue is empty	Katalog boş
+The Compose key types characters like «, », —, €, ©, é: press it, then two keys (for example Compose < < = «).	Compose tuşu «, », —, €, ©, é gibi karakterleri yazar: önce buna, ardından iki tuşa basın (örneğin Compose < < = «).
+The current password is wrong.	Mevcut parola yanlış.
+the daemon exited right after starting	artalan süreci başladıktan hemen sonra sonlandı
+The disk uses the old MBR format. To install FavorOS, wipe the disk (a GPT table will be created).	Disk eski MBR biçimini kullanıyor. FavorOS’i yüklemek için diski silin (bir GPT tablosu oluşturulacaktır).
+The disk will be wiped completely ({} partitions will be deleted)	Disk tamamen silinecek ({} bölüm kaldırılacak)
+The document has unsaved changes. Discard them?	Belgede kaydedilmemiş değişiklikler var. Atılsın mı?
+The downloaded file is not a valid SquashFS image.	İndirilen dosya geçerli bir SquashFS kalıbı değil.
+The favor-fwcore app was not found (/usr/bin/favor-fwcore)	favor-fwcore uygulaması bulunamadı (/usr/bin/favor-fwcore)
+The FavorOS service manager is not responding ({}: {1}).	FavorOS hizmet yöneticisi yanıt vermiyor ({}: {1}).
+The first layout is used by default. Switch between them with the shortcut below or from the top bar.	İlk düzen varsayılan olarak kullanılır. Aşağıdaki kısayolla veya üst çubuktan aralarında geçiş yapın.
+The gateway must be in the same network as the address.	Ağ geçidi, adresle aynı ağda olmalıdır.
+The key must be on a single line	Anahtar tek bir satırda olmalıdır
+The language changes immediately in the shell and the apps.	Dil kabukta ve uygulamalarda anında değişir.
+The new partition \"{}\" did not appear in the system.	Yeni “{}” bölümü sistemde görünmedi.
+The package conflicts with programs already installed.	Paket zaten yüklü programlarla çakışıyor.
+The password must be at least 4 characters long.	Parola en az 4 karakter uzunluğunda olmalıdır.
+The password must have at least 4 characters.	Parola en az 4 karakter içermelidir.
+The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password.	Parola kilit ekranını ve uzak oturum açmayı (SSH) korur. Parolasız oturum açmak için boş bırakın.
+The password protects the lock screen, the console and remote sign-in (SSH).	Parola kilit ekranını, konsolu ve uzak oturum açmayı (SSH) korur.
+The passwords do not match.	Parolalar eşleşmiyor.
+The picture of this layout is not available.	Bu düzenin görseli kullanılamıyor.
+The prepared update was cancelled and removed from disk.	Hazırlanan güncelleme iptal edildi ve diskten kaldırıldı.
+The previous settings return in {} s.	Önceki ayarlara {} sn içinde dönülecek.
+The previous version will start after restart	Yeniden başlatmadan sonra önceki sürüm başlayacak
+The printing service is not running in this system image.	Yazdırma hizmeti bu sistem kalıbında çalışmıyor.
+The quick brown fox jumps over the lazy dog	Pijamalı hasta yağız şoföre çabucak güvendi
+The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	Seçili disklerin boyutları farklı ({} ve {}): RAID dizisi en küçük diske ({}) göre boyutlandırılır.
+The speed of RAID 0 and the reliability of RAID 1.	RAID 0 hızı ve RAID 1 güvenilirliği.
+The Start menu is empty ({}).	Başlat menüsü boş ({}).
+The system keeps running	Sistem çalışmaya devam eder
+The tools for this VPN type are not installed in this system image.	Bu VPN türü için araçlar bu sistem kalıbında yüklü değil.
+The VNC port must be in the range 1024..65535 (usually 5900).	VNC bağlantı noktası 1024..65535 aralığında olmalıdır (genellikle 5900).
+The whole disk is erased and used for FavorOS.	Tüm disk silinir ve FavorOS için kullanılır.
+The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	Tüm disk silinir. Birden fazla diskiniz mi var? Birleştirmek için “RAID dizisi” seçeneğini seçin.
+The whole disk is used for FavorOS	Tüm disk FavorOS için kullanılır
+The whole system updates at once and can roll back if something goes wrong.	Tüm sistem tek seferde güncellenir ve bir sorun çıkarsa geri alınabilir.
+The {} container already exists	{} kapsayıcısı zaten var
+The {} container is ready. Its programs will appear in the FavorOS menu.	{} kapsayıcısı hazır. Programları FavorOS menüsünde görünecek.
+Theme	Tema
+Theme, accent colour and wallpaper	Tema, vurgu rengi ve duvar kâğıdı
+There are unsaved changes.	Kaydedilmemiş değişiklikler var.
+These are installed applications. Please remove them via the Store.	Bunlar yüklü uygulamalardır. Lütfen Mağaza üzerinden kaldırın.
+They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	Bunlar FavorOS oturumunda (favor-comp) çalışır. FavorOS’i normal şekilde başlatıp bu sayfayı yeniden açın.
+This cannot be undone.	Bu işlem geri alınamaz.
+This folder is empty	Bu klasör boş
+This is how text looks with your settings.	Ayarlarınızla metin böyle görünür.
+This is the installation USB drive — you cannot install onto it.	Bu kurulum USB sürücüsüdür — üzerine kurulum yapamazsınız.
+This item will be permanently deleted and cannot be restored.	Bu öğe kalıcı olarak silinecek ve geri yüklenemeyecektir.
+This month	Bu ay
+This name cannot be used	Bu ad kullanılamaz
+this package has no windowed program: start it from the Terminal	bu paketin pencereli programı yok: Terminalden başlatın
+This release only has an ISO image. For a seamless OTA update, attach favoros-rootfs.sqsh (script os-builder/publish-release.sh).	Bu sürümde yalnızca ISO kalıbı var. Sorunsuz bir OTA güncellemesi için favoros-rootfs.sqsh ekleyin (os-builder/publish-release.sh betiği).
+This week	Bu hafta
+Thousands of Linux apps from Flathub: browsers, office, games, graphics.	Flathub’dan binlerce Linux uygulaması: tarayıcılar, ofis, oyunlar, grafik.
+Threads	İş parçacıkları
+Three or more disks; survives one failed disk	Üç veya daha fazla disk; bir disk arızasını atlatır
+Throughput	Veri aktarım hızı
+Tick two or more disks — they become one drive C:. Everything on them will be erased.	İki veya daha fazla diski işaretleyin — tek bir C: sürücüsü olurlar. Üzerlerindeki her şey silinecektir.
+Time	Saat
+Time left	Kalan süre
+Time zone	Saat dilimi
+to	bitiş
+Today	Bugün
+Too many attempts. Try again in {} s.	Çok fazla deneme. {} sn sonra tekrar deneyin.
+Top bar	Üst çubuk
+Top left	Sol üst
+Top right	Sağ üst
+Touchpad	Dokunmatik yüzey
+Touchpad gestures	Dokunmatik yüzey hareketleri
+Transfer rate	Aktarım hızı
+Trash	Çöp Kutusu
+Trash is empty	Çöp Kutusu boş
+Try again	Tekrar dene
+Try FavorOS without installing	FavorOS’i yüklemeden dene
+Try it	Dene
+Try it: click or double-click here, scroll over it	Deneyin: buraya tıklayın veya çift tıklayın, üzerinde kaydırın
+Turn off only for servers without encryption.	Yalnızca şifrelemesiz sunucular için kapatın.
+Turn off screen	Ekranı kapat
+Turn off to allow keys only	Yalnızca anahtarlara izin vermek için kapatın
+Turn on and off at set times	Belirlenen saatlerde aç ve kapat
+Turn the screen off after inactivity	Etkinlik olmadığında ekranı kapat
+Two-finger click	İki parmakla tıklama
+Type	Tür
+Type the name of a program, a command or a Windows program (.exe).	Bir program adı, komut veya Windows programı (.exe) yazın.
+Type to search apps and files	Uygulama ve dosya aramak için yazın
+Type with the mouse or a touch screen; also opens from the keyboard icon in the panel	Fare veya dokunmatik ekranla yazın; paneldeki klavye simgesinden de açılır
+Type:	Tür:
+Typing	Yazma
+Underline	Alt çizgi
+Undo	Geri al
+Undone	Geri alındı
+Unexpected character '{}' at position {}	Beklenmeyen '{}' karakteri ({} konumunda)
+Unexpected end of JSON	Beklenmeyen JSON sonu
+Ungroup folder	Klasör grubunu çöz
+Universal access	Evrensel erişim
+Unknown date	Bilinmeyen tarih
+unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	bilinmeyen dağıtım “{0}” (kullanılabilir: ubuntu, debian, fedora, arch)
+Unknown program	Bilinmeyen program
+unknown source	bilinmeyen kaynak
+unpacking failed	paket açılamadı
+Unpin from dock	Rıhtımdan kaldır
+Unsupported SSH key type: {}	Desteklenmeyen SSH anahtar türü: {}
+Untagged	Etiketsiz
+Unterminated \\uXXXX escape	Sonlandırılmamış \\uXXXX kaçış dizisi
+Unterminated escape sequence	Sonlandırılmamış kaçış dizisi
+Unterminated JSON string	Sonlandırılmamış JSON dizgesi
+Until full	Tam doluma kadar
+Untitled	Adsız
+Up time	Çalışma süresi
+Up to 4 layouts can be active at once.	Aynı anda en fazla 4 düzen etkin olabilir.
+up to {0}× faster	{0}× kata kadar daha hızlı
+up to {}× faster	{}× kata kadar daha hızlı
+Update	Güncelle
+Update all	Tümünü güncelle
+Updates	Güncellemeler
+Updates work on the installed system	Güncellemeler kurulu sistemde çalışır
+Updating the package list…	Paket listesi güncelleniyor…
+Usage: service <service> start|stop|restart|reload|status | service --status-all	Kullanım: service <hizmet> start|stop|restart|reload|status | service --status-all
+USB and network printers, print queue	USB ve ağ yazıcıları, yazdırma kuyruğu
+USB drive ({0})	USB sürücüsü ({0})
+Use a fixed IP address instead of getting one automatically (DHCP)	Otomatik (DHCP) almak yerine sabit bir IP adresi kullan
+Use a proxy server	Vekil sunucu kullan
+use as boot partition (no formatting)	önyükleme bölümü olarak kullan (biçimlendirmeden)
+Use as default	Varsayılan olarak kullan
+Use groups	Grupları kullan
+Useful for Mac keyboards	Mac klavyeleri için kullanışlı
+User	Kullanıcı
+user \"{0}\" not found	“{0}” kullanıcısı bulunamadı
+user \"{0}\" not found in /etc/passwd	“{0}” kullanıcısı /etc/passwd içinde bulunamadı
+user \"{0}\" not found in container {1}	“{0}” kullanıcısı {1} kapsayıcısında bulunamadı
+User name	Kullanıcı adı
+Users	Kullanıcılar
+Utilities	Yardımcı programlar
+Utilization	Kullanım
+Version	Sürüm
+Version {}	Sürüm {}
+Version, hardware and what FavorOS is built on	Sürüm, donanım ve FavorOS’in temel aldığı teknolojiler
+Video	Video
+Video memory	Video belleği
+Videos	Videolar
+VirtIO virtual disk ({0})	VirtIO sanal diski ({0})
+Visibility	Görünürlük
+visible	görünür
+VNC server (RFB 3.8) active on port {} ({1}{2}){3}	VNC sunucusu (RFB 3.8) {} bağlantı noktasında etkin ({1}{2}){3}
+VNC server (screen sharing)	VNC sunucusu (ekran paylaşımı)
+VNC server disabled{0}	VNC sunucusu devre dışı{0}
+Volume	Ses düzeyi
+VPN	VPN
+Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD	Vulkan (DXVK/VKD3D) başlatma hatası: GPU sürücüsünü (/dev/dri) ve Vulkan ICD’yi kontrol edin
+W	W
+Wallpaper	Duvar kâğıdı
+Warmer colours in the evening are easier on the eyes and help you fall asleep	Akşamları daha sıcak renkler gözleri daha az yorar ve uykuya dalmanıza yardımcı olur
+Web browser	Web tarayıcısı
+Welcome to FavorOS	FavorOS’e hoş geldiniz
+Welcome, {}!	Hoş geldiniz, {}!
+What do you want to do?	Ne yapmak istiyorsunuz?
+Where to install	Nereye yüklensin
+Which app opens links, music, videos, photos and documents	Bağlantıları, müziği, videoları, fotoğrafları ve belgeleri hangi uygulamanın açacağı
+Wi-Fi	Wi-Fi
+Wi-Fi and VPN	Wi-Fi ve VPN
+Wi-Fi connection	Wi-Fi bağlantısı
+Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right.	Wi-Fi, Bluetooth, ses, parlaklık ve koyu tema — sağ üstte.
+Will be deleted	Silinecek
+Window	Pencere
+Window to the left half	Pencereyi sol yarıya al
+Window to the right half	Pencereyi sağ yarıya al
+Windows	Windows
+Windows and workspaces overview	Pencereler ve çalışma alanları genel bakışı
+Windows programs	Windows programları
+Windows: {}	Pencere: {}
+Wired	Kablolu
+Wired connection	Kablolu bağlantı
+WireGuard configuration	WireGuard yapılandırması
+WireGuard file	WireGuard dosyası
+Working folder	Çalışma klasörü
+Working set	Çalışma kümesi
+Workspace 1	Çalışma alanı 1
+Workspace 2	Çalışma alanı 2
+Workspace 3	Çalışma alanı 3
+Workspace 4	Çalışma alanı 4
+wpa_supplicant error: {}	wpa_supplicant hatası: {}
+Wrap	Satır kaydır
+Write	Yazma
+Wrong password. Try again.	Yanlış parola. Tekrar deneyin.
+Yellow	Sarı
+Yes	Evet
+yes	evet
+Yesterday	Dün
+You can change them in Settings → Keyboard.	Bunları Ayarlar → Klavye bölümünden değiştirebilirsiniz.
+You can find it in the app menu.	Uygulama menüsünde bulabilirsiniz.
+Your account, password and sign-in	Hesabınız, parolanız ve oturum açma
+Your computer is protected	Bilgisayarınız korunuyor
+Your desktop	Masaüstünüz
+Your name	Adınız
+Zombie	Zombi
+{0} (Flathub, bwrap sandbox={1})	{0} (Flathub, bwrap korumalı alanı={1})
+{0} B	{0} B
+{0}: a built-in FavorOS service, always enabled.\n	{0}: yerleşik bir FavorOS hizmetidir, her zaman etkindir.\n
+{0}: a built-in FavorOS service, managed by the system.	{0}: yerleşik bir FavorOS hizmetidir, sistem tarafından yönetilir.
+{0}: a built-in FavorOS service, started by the system.	{0}: yerleşik bir FavorOS hizmetidir, sistem tarafından başlatılır.
+{0}: this unit type is not supported in FavorOS, skipping.	{0}: bu birim türü FavorOS’te desteklenmiyor, atlanıyor.
+{0}: unknown package type (need .deb, .rpm or .pkg.tar.zst)	{0}: bilinmeyen paket türü (.deb, .rpm veya .pkg.tar.zst gerekli)
+{1} Details: {}	{1} Ayrıntılar: {}
+{1} error: {}	{1} hata: {}
+{1} Release page: {}	{1} Sürüm sayfası: {}
+{1} {} failed: {2} {3}	{1} {} başarısız oldu: {2} {3}
+{:.0} GB, {:.0} GB free	{:.0} GB, {:.0} GB boş
+{:.0} KB	{:.0} KB
+{:.0} MB	{:.0} MB
+{:.1} GB	{:.1} GB
+{:.1} MB	{:.1} MB
+{:.2} TB	{:.2} TB
+{} exited: {1}	{} sonlandı: {1}
+{} free	{} boş
+{} h	{} sa
+{} h {} min	{} sa {} dk
+{} in queue	{} kuyrukta
+{} items	{} öğe
+{} left	{} kaldı
+{} min	{} dk
+{} pages	{} sayfa
+{} remaining	{} kaldı
+{} until full	tam doluma {}
+{}% · charging	%{} · şarj oluyor
+{}: timed out	{}: zaman aşımına uğradı
+“%1” did not close. End it forcibly? Unsaved data will be lost.	“%1” kapanmadı. Zorla sonlandırılsın mı? Kaydedilmemiş veriler kaybolacak.
+“{}” is installed	“{}” yüklendi
+↑↓ choose · Enter paste · Esc close	↑↓ seç · Enter yapıştır · Esc kapat
+↗ Link	↗ Bağlantı
+Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.	Kapatılan programlar yeniden daha hızlı açılır ancak kullanılan bellek azalmaz. Kapalıyken, bir program kapandıktan birkaç saniye sonra önbellek temizlenir.
+Keep file cache in memory	Dosya önbelleğini bellekte tut
+Cannot set the clock	Saat ayarlanamadı
+dark from	koyu başlangıç:
+FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses.	FavorOS, GNU GPL sürüm 3 veya sonrası kapsamında özgür bir yazılımdır. Tüm bileşenlerinin lisansları /usr/share/licenses dizinindedir.
+Licences	Lisanslar
+Light by day, dark after sunset	Gündüz açık, gün batımından sonra koyu
+light from	açık başlangıç:
+No connection to the time servers	Zaman sunucularına bağlantı yok
+Off: the date and time are set below	Kapalı: tarih ve saat aşağıdan ayarlanır
+Synchronized at	Eşitleme saati:
+This date does not exist	Böyle bir tarih yok
+Waiting for the network	Ağ bekleniyor

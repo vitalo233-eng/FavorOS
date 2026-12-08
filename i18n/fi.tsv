@@ -1,0 +1,1587 @@
+# English source	translation
+       Restart the computer: favor-init will apply it atomically with a .prev backup.	       Käynnistä tietokone uudelleen: favor-init ottaa sen käyttöön atomisesti .prev-varmuuskopion kanssa.
+  [OK] Case-insensitive NT Registry: {0}	  [OK] Kirjainkoosta riippumaton NT-rekisteri: {0}
+  [OK] FavorOS {1} update prepared ({}).	  [OK] FavorOS {1} -päivitys valmisteltu ({}).
+  [{}] Drive C:\\         : {} (casefold={})	  [{}] C:\\-asema         : {} (casefold={})
+  [{}] Flatpak store     : {}	  [{}] Flatpak-kauppa    : {}
+  [{}] Kernel /dev/ntsync: {}	  [{}] Ydin /dev/ntsync  : {}
+  [{}] KVM virtualization: {}	  [{}] KVM-virtualisointi: {}
+  [{}] Module /dev/favor_nt: {}	  [{}] Moduuli /dev/favor_nt: {}
+  [{}] Module binfmt_pe  : {}	  [{}] Moduuli binfmt_pe : {}
+  [{}] Wayland session   : {}	  [{}] Wayland-istunto   : {}
+  [{}] Win32 engine      : {}	  [{}] Win32-moottori    : {}
+  Architecture   : {}	  Arkkitehtuuri  : {}
+  Command        : {}	  Komento        : {}
+  Current version: {0}	  Nykyinen versio: {0}
+  Database rules : {}	  Tietokantasäännöt: {}
+  Downloading    : {0}	  Ladataan       : {0}
+  Drive C:\\   : {}	  C:\\-asema  : {}
+  Drive Z:\\   : {}	  Z:\\-asema  : {}
+  Environment    :	  Ympäristö      :
+  Graphics       : {}	  Grafiikka      : {}
+  Hint           : run `favor update --apply` or open \"Settings -> OS Update\".	  Vihje          : suorita `favor update --apply` tai avaa ”Asetukset -> Järjestelmäpäivitys”.
+  Icon saved: {} ({} bytes)	  Kuvake tallennettu: {} ({} tavua)
+  Icons in .rsrc : {}	  Kuvakkeita .rsrc:ssä: {}
+  Imports ({})    : {}	  Tuonnit ({})    : {}
+  Installer      : {}	  Asennusohjelma : {}
+  Latest release : {0} ({1})	  Uusin julkaisu : {0} ({1})
+  Linux path     : {}	  Linux-polku    : {}
+  Manifest DPI   : {}	  Manifesti DPI  : {}
+  Manifest UAC   : {}	  Manifesti UAC  : {}
+  OS root     : {}	  Käyttöjärjestelmän juuri: {}
+  OTA image      : not attached (expected favoros-rootfs.sqsh in the release).	  OTA-levykuva   : ei liitetty (julkaisussa odotettiin tiedostoa favoros-rootfs.sqsh).
+  OTA image      : {0}	  OTA-levykuva   : {0}
+  Page           : https://github.com/{0}/releases	  Sivu           : https://github.com/{0}/releases
+  Repository     : https://github.com/{0}	  Tietovarasto   : https://github.com/{0}
+  Runtimes       : {}	  Ajoympäristöt  : {}
+  Sections ({})   : {}	  Osat ({})       : {}
+  Shader cache: {}	  Varjostinvälimuisti: {}
+  Status         : FavorOS {0} is up to date.	  Tila           : FavorOS {0} on ajan tasalla.
+  Status         : the repository has no published releases yet.	  Tila           : tietovarastossa ei ole vielä julkaistuja versioita.
+  Status         : update available {0} -> {1}!	  Tila           : päivitys saatavilla {0} -> {1}!
+  Subsystem      : {}	  Alijärjestelmä : {}
+  Target type    : {}	  Kohdetyyppi    : {}
+  Type           : {}	  Tyyppi         : {}
+  Wayland driver : {}	  Wayland-ajuri  : {}
+  Win32 engine   : {}	  Win32-moottori : {}
+  Windows path   : {}	  Windows-polku  : {}
+  Windows version: {}	  Windows-versio : {}
+ • firewall: {0}	 • palomuuri: {0}
+ • port {}/TCP opened in the firewall	 • portti {}/TCP avattu palomuurissa
+ • RDP firewall rule disabled	 • RDP-palomuurisääntö poistettu käytöstä
+ • SSH firewall rule disabled	 • SSH-palomuurisääntö poistettu käytöstä
+ • VNC firewall rule disabled	 • VNC-palomuurisääntö poistettu käytöstä
+% Utilization	Käyttöaste %
+(built-in FavorOS service)	(sisäänrakennettu FavorOS-palvelu)
+(outside C:\\)	(C:\\-aseman ulkopuolella)
++ Copy	+ Kopioi
++ Drive C:	+ C:-asema
++ EFI	+ EFI
+, view only	, vain katselu
+.deb package (Debian / Ubuntu)	.deb-paketti (Debian / Ubuntu)
+.rpm package (Fedora / Red Hat)	.rpm-paketti (Fedora / Red Hat)
+/s	/s
+1 hour	1 tunti
+1 min	1 min
+10 min	10 min
+15 min	15 min
+2 hours	2 tuntia
+2 min	2 min
+20 min	20 min
+24-hour clock	24 tunnin kello
+3 and 4	3 ja 4
+30 days	30 päivää
+30 min	30 min
+45 min	45 min
+5 min	5 min
+60 seconds	60 sekuntia
+7 days	7 päivää
+<not installed>	<ei asennettu>
+=== PE analysis: {} ===	=== PE-analyysi: {} ===
+[Preview] Checking {} selected disks and clearing old metadata...	[Esikatselu] Tarkistetaan {} valittua levyä ja tyhjennetään vanhat metatiedot...
+[Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Esikatselu] Otetaan käyttöön FavorOS 0.5 ja profiili C:\\Users\\{} (salasana: {}, automaattinen kirjautuminen: {})
+[Preview] mdadm {}	[Esikatselu] mdadm {}
+[Preview] Mirroring the UEFI bootloader to {} ESP partition(s)...	[Esikatselu] Peilataan UEFI-käynnistyslatain {} ESP-osiolle...
+[Preview] mkfs.ext4 -L FavorOS_C -O casefold {}	[Esikatselu] mkfs.ext4 -L FavorOS_C -O casefold {}
+[Preview] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}	[Esikatselu] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}
+\n=== FavorOS auto profile (no manual setup) ===	\n=== FavorOS-automaattiprofiili (ei manuaalista määritystä) ===
+\nPress Enter to close the window…	\nSulje ikkuna painamalla Enter…
+A fast system that runs Windows and Linux programs side by side. A short tour — one minute.	Nopea järjestelmä, jossa Windows- ja Linux-ohjelmat toimivat rinnakkain. Lyhyt esittely – yksi minuutti.
+A program is still running in this terminal. Closing will terminate it.	Tässä päätteessä on yhä käynnissä ohjelma. Sulkeminen lopettaa sen.
+About	Tietoja
+About you	Sinusta
+Above normal	Normaalia suurempi
+Accent colour	Korostusväri
+Access to display, keyboard and mouse	Näytön, näppäimistön ja hiiren käyttö
+Accessibility	Esteettömyys
+active	aktiivinen
+active (kernel NT Registry + Named Pipes)	aktiivinen (ytimen NT-rekisteri + Named Pipes)
+Active time	Aktiivinen aika
+active via binfmt_misc	aktiivinen binfmt_misc-moduulilla
+Adapter	Sovitin
+Add	Lisää
+Add a layout	Lisää asettelu
+Add a printer	Lisää tulostin
+Add by address	Lisää osoitteella
+Add layout…	Lisää asettelu…
+Add printer	Lisää tulostin
+Add printer…	Lisää tulostin…
+Add rule	Lisää sääntö
+Add text	Lisää tekstiä
+Add to desktop	Lisää työpöydälle
+Add to favorites	Lisää suosikkeihin
+Add VPN	Lisää VPN
+Added to the menu: {}	Lisätty valikkoon: {}
+Address	Osoite
+Address of this computer: {}	Tämän tietokoneen osoite: {}
+administrator	järjestelmänvalvoja
+Administrator	Järjestelmänvalvoja
+After name	Nimen jälkeen
+Airplane mode	Lentotila
+Alert sounds	Hälytysäänet
+Algorithm	Algoritmi
+Align to grid	Tasaa ruudukkoon
+All	Kaikki
+all	kaikki
+All apps	Kaikki sovellukset
+All apps are up to date	Kaikki sovellukset ovat ajan tasalla
+All data on the selected disks or partitions marked for erasing will be lost.	Kaikki tiedot valituilta levyiltä tai tyhjennettäväksi merkityiltä osioilta menetetään.
+All incoming connections are allowed.	Kaikki saapuvat yhteydet on sallittu.
+All incoming connections are allowed. Turn protection on to block them.	Kaikki saapuvat yhteydet on sallittu. Ota suojaus käyttöön estääksesi ne.
+Allow	Salli
+Allow password sign-in	Salli salasanakirjautuminen
+Allowed	Sallittu
+Always	Aina
+An item with this name already exists	Tämänniminen kohde on jo olemassa
+Animate wallpaper	Animoi taustakuva
+Animation frame rate	Animaation kuvataajuus
+Animations	Animaatiot
+Answer ping	Vastaa ping-kutsuihin
+any or 192.168.1.0/24	any tai 192.168.1.0/24
+Any time	Milloin tahansa
+App notifications	Sovellusilmoitukset
+App Store	Sovelluskauppa
+Appearance	Ulkoasu
+Applications	Sovellukset
+Apply	Käytä
+Apply to all	Käytä kaikkiin
+Applying…	Otetaan käyttöön…
+Apps	Sovellukset
+Apps appear here after they send their first notification.	Sovellukset näkyvät tässä lähetettyään ensimmäisen ilmoituksensa.
+Apps from Flathub run in a sandbox and are updated separately from FavorOS.	Flathubin sovellukset toimivat hiekkalaatikossa ja päivittyvät erillään FavorOS:stä.
+Arch Linux package	Arch Linux -paketti
+Archive	Arkisto
+Archives	Arkistot
+Array type	Levypakan tyyppi
+Assembling array {} ({}) on {}...	Kootaan levypakkaa {} ({}) laitteille {}...
+Audio	Ääni
+Audio and video server	Ääni- ja videopalvelin
+Audio device manager	Äänilaitteiden hallinta
+Aurora	Revontulet
+Auto	Automaattinen
+Auto-hide	Piilota automaattisesti
+Automatic DNS	Automaattinen DNS
+Automatic firewall sync is off	Palomuurin automaattinen synkronointi ei ole käytössä
+Automatic suspend (on battery)	Automaattinen valmiustila (akulla)
+Automatic suspend (plugged in)	Automaattinen valmiustila (verkkovirralla)
+Available	Käytettävissä
+available (/dev/dri)	käytettävissä (/dev/dri)
+available (/dev/kvm)	käytettävissä (/dev/kvm)
+Available networks	Käytettävissä olevat verkot
+Average frame time	Keskimääräinen kuvan kesto
+B	B
+Back	Takaisin
+Background opacity	Taustan peittävyys
+Background processes	Taustaprosessit
+Backup of the previous version (favor-rootfs.sqsh.prev) not found.	Edellisen version varmuuskopiota (favor-rootfs.sqsh.prev) ei löytynyt.
+Balance	Tasapaino
+Balanced	Tasapainotettu
+Banners on screen	Bannerit näytöllä
+Banners, «Do not disturb» and notifications from apps	Bannerit, ”Älä häiritse” ja sovellusten ilmoitukset
+Base name	Perusnimi
+Base speed	Perusnopeus
+Basic	Perus
+Batch rename	Eränimeäminen
+Batch rename…	Eränimeäminen…
+Battery	Akku
+Battery health	Akun kunto
+Battery, power mode and automatic suspend	Akku, virrankäyttötila ja automaattinen valmiustila
+Beam	Pystyviiva
+Before name	Ennen nimeä
+Below normal	Normaalia pienempi
+Bitrate	Bittinopeus
+Black and white	Mustavalkoinen
+Blinking cursor	Vilkkuva kohdistin
+Block	Estä
+Block outgoing by default	Estä lähtevät yhteydet oletuksena
+Bloom	Kukinta
+Blue	Sininen
+Bluetooth	Bluetooth
+Bluetooth pairing	Bluetooth-pariliitos
+Blur behind panels	Sumennus paneelien takana
+Boot (EFI)	Käynnistys (EFI)
+Bottom	Alhaalla
+Bottom left	Alavasen
+Bottom right	Alaoikea
+Bottom-right corner	Alaoikea kulma
+Brightness	Kirkkaus
+Brightness is controlled by the monitor.	Kirkkautta säädetään näytöstä.
+Buffers	Puskurit
+By date	Päiväyksen mukaan
+By tags	Tunnisteiden mukaan
+By type	Tyypin mukaan
+Bypass for	Ohita osoitteille
+cache	välimuisti
+Cached	Välimuistissa
+Calculating…	Lasketaan…
+Calculator	Laskin
+Cancel	Peruuta
+Cancel jobs	Peruuta työt
+Cancel the update	Peruuta päivitys
+Cannot add the printer	Tulostinta ei voi lisätä
+Cannot divide by zero	Nollalla ei voi jakaa
+Cannot end a system process or the FavorOS shell itself.	Järjestelmäprosessia tai FavorOS-käyttöliittymää ei voi lopettaa.
+Cannot open the picture	Kuvaa ei voi avata
+Cannot play this file	Tätä tiedostoa ei voi toistaa
+cannot reach images.linuxcontainers.org: check your internet connection	palvelimeen images.linuxcontainers.org ei saada yhteyttä: tarkista internetyhteys
+Cannot start the player	Soitinta ei voi käynnistää
+Capacity	Kapasiteetti
+Caps Lock key	Caps Lock -näppäin
+Case sensitive	Sama kirjainkoko
+Center	Keskellä
+Change password	Vaihda salasana
+Change picture	Vaihda kuva
+Change wallpaper	Vaihda taustakuva
+Change…	Muuta…
+Characters: {}	Merkkejä: {}
+Charge	Varaus
+Charge cycles	Lataussyklit
+Charging	Latautuu
+Check for updates	Tarkista päivitykset
+Check now	Tarkista nyt
+Check that the printer is switched on, or enter its address below.	Tarkista, että tulostin on päällä, tai kirjoita sen osoite alle.
+Check the address: it should look like 192.168.1.50/24.	Tarkista osoite: sen tulee olla muotoa 192.168.1.50/24.
+Check the clock against internet time servers	Tarkista kello internetin aikapalvelimilta
+Checking for updates…	Tarkistetaan päivityksiä…
+Checking…	Tarkistetaan…
+Choose a balance between performance and battery life	Valitse tasapaino suorituskyvyn ja akunkeston välillä
+Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	Valitse osio C:-asemalle ja käynnistysosio (EFI). Vapaaseen tilaan voidaan luoda uusia osioita.
+Choose a picture for the lock screen and the sign-in screen	Valitse kuva lukitus- ja kirjautumisnäyttöön
+Choose the language of the system. You can change it later in Settings.	Valitse järjestelmän kieli. Voit vaihtaa sen myöhemmin Asetuksissa.
+Choose…	Valitse…
+City, country or UTC offset	Kaupunki, maa tai UTC-ero
+Clear	Tyhjennä
+Clear all	Tyhjennä kaikki
+Clearing old RAID metadata and preparing disks...	Tyhjennetään vanhat RAID-metatiedot ja valmistellaan levyjä...
+Click a display to configure its settings.	Määritä näytön asetukset napsauttamalla sitä.
+Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	Napsauta pikanäppäintä ja paina uusia näppäimiä. Esc peruuttaa, Backspace poistaa pikanäppäimen käytöstä.
+Click the clock at the top of the screen.	Napsauta kelloa näytön yläreunassa.
+Click to insert · Esc close	Lisää napsauttamalla · Esc sulkee
+Click to sign in	Kirjaudu napsauttamalla
+Click to unlock	Avaa lukitus napsauttamalla
+Clipboard	Leikepöytä
+Clipboard and emoji	Leikepöytä ja emojit
+Clipboard history	Leikepöydän historia
+Close	Sulje
+Close all windows	Sulje kaikki ikkunat
+Close tab	Sulje välilehti
+Close terminal?	Suljetaanko pääte?
+Close the window	Sulje ikkuna
+Close window	Sulje ikkuna
+Colour	Väri
+Colour warmth	Värilämpötila
+Combines the disks into one fast drive C:.	Yhdistää levyt yhdeksi nopeaksi C:-asemaksi.
+Command line	Komentorivi
+Compatibility for X11 programs	Yhteensopivuus X11-ohjelmille
+Completed	Valmis
+Compose key	Compose-näppäin
+Compositor and desktop shell	Kompositori ja työpöytäympäristö
+Compositor frames	Kompositorin kuvat
+Compress	Pakkaa
+Compressed memory (zram)	Pakattu muisti (zram)
+Compressing…	Pakataan…
+Compression ratio	Pakkaussuhde
+Computer name	Tietokoneen nimi
+Confirm	Vahvista
+Confirm that this code matches the one shown on {}:	Vahvista, että tämä koodi vastaa laitteessa {} näkyvää koodia:
+Connect	Yhdistä
+Connect a printer with USB or add one from your network.	Liitä tulostin USB-kaapelilla tai lisää tulostin verkosta.
+Connect to this computer over the network	Yhdistä tähän tietokoneeseen verkon kautta
+Connected	Yhdistetty
+Connected to Wi-Fi “{0}”	Yhdistetty Wi-Fi-verkkoon ”{0}”
+Connected to Wi-Fi “{0}” ({1}: {2})	Yhdistetty Wi-Fi-verkkoon ”{0}” ({1}: {2})
+Connected with USB	Liitetty USB:llä
+Connected · battery {}%	Yhdistetty · akku {} %
+Connected · {}	Yhdistetty · {}
+Connecting…	Yhdistetään…
+Container {0} removed	Säilö {0} poistettu
+Content moves in the direction of your fingers	Sisältö liikkuu sormiesi suuntaan
+Contents	Sisältö
+Control centre	Ohjauskeskus
+Controlled via ACPI platform profile	Ohjataan ACPI-alustaprofiililla
+Controlled via CPU energy performance preference (EPP)	Ohjataan suorittimen energiatehokkuusasetuksella (EPP)
+Controlled via power-profiles-daemon	Ohjataan power-profiles-daemon-palvelulla
+Copies	Kopiot
+Copy	Kopioi
+Copy path	Kopioi polku
+Copy text or a picture — it will show up here so you can paste it again later.	Kopioi tekstiä tai kuva – se näkyy täällä, jotta voit liittää sen myöhemmin uudelleen.
+Copying the FavorOS system image (SquashFS) to the target volume...	Kopioidaan FavorOS-järjestelmäkuvaa (SquashFS) kohdeasemalle...
+Copying the system image…	Kopioidaan järjestelmäkuvaa…
+Copying the system…	Kopioidaan järjestelmää…
+Copying…	Kopioidaan…
+Cores	Ytimet
+Corrupted base64 data in the SSH key	Vioittunut base64-data SSH-avaimessa
+Could not apply the rules: {}	Sääntöjä ei voitu ottaa käyttöön: {}
+Could not authenticate to “{0}” (check the Wi-Fi password)	Todennus verkkoon ”{0}” epäonnistui (tarkista Wi-Fi-salasana)
+Could not check for updates	Päivityksiä ei voitu tarkistaa
+Could not connect to api.github.com. Check your internet access.	Yhteyttä osoitteeseen api.github.com ei saatu. Tarkista internetyhteys.
+Could not create folder {}: {1}	Kansiota {} ei voitu luoda: {1}
+Could not create {}: {1}	Kohdetta {} ei voitu luoda: {1}
+could not download the components: check your internet connection	komponentteja ei voitu ladata: tarkista internetyhteys
+Could not download the files. Check your internet connection and try again.	Tiedostoja ei voitu ladata. Tarkista internetyhteys ja yritä uudelleen.
+Could not download the Flathub catalogue. Check the internet connection.	Flathub-luetteloa ei voitu ladata. Tarkista internetyhteys.
+Could not end PID {1}: {}	Prosessia PID {1} ei voitu lopettaa: {}
+Could not initialize C:\\: {0}	C:\\-asemaa ei voitu alustaa: {0}
+Could not install “{}”	Kohdetta ”{}” ei voitu asentaa
+Could not open {} for SHA-256: {1}	Tiedostoa {} ei voitu avata SHA-256-tarkistusta varten: {1}
+Could not parse number '{0}'	Lukua '{0}' ei voitu jäsentää
+Could not prepare the update file: {0}	Päivitystiedostoa ei voitu valmistella: {0}
+Could not save the password: {}	Salasanaa ei voitu tallentaa: {}
+Could not save {}: {1}	Kohdetta {} ei voitu tallentaa: {1}
+could not set up yay	yay-työkalua ei voitu määrittää
+Could not start curl to check GitHub Releases: {0}	Ohjelmaa curl ei voitu käynnistää GitHub-julkaisujen tarkistamiseksi: {0}
+Could not start dropbear: {0}	Palvelua dropbear ei voitu käynnistää: {0}
+Could not start nmcli: {0}	Ohjelmaa nmcli ei voitu käynnistää: {0}
+Could not start the curl download: {0}	curl-latausta ei voitu käynnistää: {0}
+Could not start wpa_supplicant: {0}	Palvelua wpa_supplicant ei voitu käynnistää: {0}
+Could not start xrdp: {0}	Palvelua xrdp ei voitu käynnistää: {0}
+Could not start {}: {1}	Kohdetta {} ei voitu käynnistää: {1}
+Could not write the rollback flag: {0}	Palautuslippua ei voitu kirjoittaa: {0}
+Could not write {0}: {1}	Kohdetta {0} ei voitu kirjoittaa: {1}
+Could not write {}: {1}	Kohdetta {} ei voitu kirjoittaa: {1}
+CPU	Suoritin
+CPU time	Suoritinaika
+Create	Luo
+Create folder	Luo kansio
+Create: {} — {}	Luo: {} – {}
+Created	Luotu
+Creating copy…	Luodaan kopiota…
+Creating drive C:…	Luodaan C:-asemaa…
+Creating GPT partition table on {} ({})...	Luodaan GPT-osiotaulukko levylle {} ({})...
+Creating partition: {} ({})	Luodaan osio: {} ({})
+Current password	Nykyinen salasana
+Cursor shape	Kohdistimen muoto
+Cut	Leikkaa
+d	pv
+Dark	Tumma
+Dark style	Tumma teema
+Data is stored on every disk. Losing one is not a problem.	Tiedot tallennetaan jokaiselle levylle. Yhden levyn vikaantuminen ei haittaa.
+Data will be lost	Tiedot menetetään
+Date	Päiväys
+Date and time	Päiväys ja aika
+Date modified	Muokkauspäivä
+Date, time and language	Päiväys, aika ja kieli
+Default	Oletus
+Default apps	Oletussovellukset
+Degraded — a disk failed	Heikentynyt – yksi levy vikaantui
+Delete	Poista
+Delete everything in the trash forever?	Poistetaanko kaikki roskakorissa oleva pysyvästi?
+Delete forever	Poista pysyvästi
+Delete partition {} ({}, {})	Poista osio {} ({}, {})
+Delete permanently	Poista pysyvästi
+Delete permanently?	Poistetaanko pysyvästi?
+Delete the selected items forever?	Poistetaanko valitut kohteet pysyvästi?
+Deleted	Poistettu
+Deleting partitions {} on {1}	Poistetaan osiot {} levyltä {1}
+Description	Kuvaus
+Design capacity	Suunnittelukapasiteetti
+Desktop	Työpöytä
+Desktop and dock	Työpöytä ja telakka
+Desktop portal: file dialogs, screenshots, settings for apps	Työpöytäportaali: tiedostoikkunat, kuvakaappaukset ja sovellusasetukset
+Desktop settings	Työpöydän asetukset
+Desktop, dock, top bar and workspaces	Työpöytä, telakka, yläpalkki ja työtilat
+Details	Tiedot
+Developer tools	Kehitystyökalut
+Device	Laite
+Device detection	Laitteiden tunnistus
+Device {} can now be safely removed.	Laitteen {} voi nyt irrottaa turvallisesti.
+Devices did not appear: {}	Laitteet eivät ilmestyneet: {}
+Dimensions	Mitat
+Disable while typing	Poista käytöstä kirjoitettaessa
+Disabled	Pois käytöstä
+Discard	Hylkää
+Disconnect	Katkaise yhteys
+Disconnected	Yhteys katkaistu
+Disconnecting…	Katkaistaan yhteyttä…
+Disk	Levy
+Disk read / written	Luettu / kirjoitettu
+Disk too small: at least 2 GB is required on each disk.	Levy on liian pieni: jokaisella levyllä vaaditaan vähintään 2 Gt.
+Disk {}	Levy {}
+Disks	Levyt
+Disks and USB drives	Levyt ja USB-asemat
+Disks work together, no protection from a disk failure	Levyt toimivat yhdessä, ei suojaa levyvialta
+Display	Näyttö
+Display arrangement	Näyttöjen järjestys
+Display charge percentage next to the battery icon in the top bar	Näytä akun varausprosentti akkukuvakkeen vieressä yläpalkissa
+Display settings are not available	Näyttöasetukset eivät ole käytettävissä
+DNS	DNS
+DNS servers must be IP addresses, e.g. 1.1.1.1.	DNS-palvelimien on oltava IP-osoitteita, esim. 1.1.1.1.
+Do not disturb	Älä häiritse
+Dock	Telakka
+Document	Asiakirja
+Documents	Asiakirjat
+Done	Valmis
+Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	Valmis! (Esikatselutila: isännän todellisia levyjä ei muutettu. Live FavorOS:ssä: {})
+Done.	Valmis.
+Double click!	Kaksoisnapsautus!
+Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	Suorita .exe-tiedosto kaksoisnapsauttamalla sitä. Pelit ja ohjelmat sijaitsevat C:-asemalla kuten Windowsissa.
+Download and install	Lataa ja asenna
+Download error {}: {}	Latausvirhe {}: {}
+Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	Ladattu tiedosto {} ei ole kelvollinen SquashFS-levykuva (vioittunut tai HTML-vastaus).
+Downloading FavorOS {}…	Ladataan FavorOS {}…
+Downloading the Flathub catalogue…	Ladataan Flathub-luetteloa…
+Downloading {} components…	Ladataan kohteen {} komponentteja…
+Downloads	Lataukset
+Drag a window to a screen edge to fill half of it, to the top — to maximise.	Vedä ikkuna näytön reunaan täyttääksesi puolet näytöstä tai yläreunaan suurentaaksesi sen.
+Drive C:	C:-asema
+Drive C: needs at least 4 GB.	C:-asema vaatii vähintään 4 Gt.
+drive C: {}	C:-asema {}
+Driver	Ajuri
+Drives	Asemat
+Drop here to bookmark	Pudota tähän lisätäksesi kirjanmerkin
+Drop on another app to make a folder	Pudota toisen sovelluksen päälle luodaksesi kansion
+dropbear exited with an error (code {}). Check /run/favor-ssh.log	dropbear päättyi virheeseen (koodi {}). Tarkista /run/favor-ssh.log
+Dunes	Dyynit
+Duplicate	Monista
+Duration	Kesto
+DVD/ISO drive	DVD/ISO-asema
+e.g. Office	esim. Toimisto
+Each desktop keeps its own windows. Super+1…4 switches between them.	Jokaisella työpöydällä on omat ikkunansa. Super+1…4 vaihtaa niiden välillä.
+Earlier this year	Aiemmin tänä vuonna
+Eco (30 fps)	Säästö (30 fps)
+Edit	Muokkaa
+Effects	Tehosteet
+Emoji	Emojit
+Empty	Tyhjä
+empty command	tyhjä komento
+Empty document	Tyhjä asiakirja
+Empty trash	Tyhjennä roskakori
+Empty Trash	Tyhjennä roskakori
+en {}	fi {}
+Enable intermediate 125%, 150% and 175% scale steps	Ota käyttöön 125 %, 150 % ja 175 % skaalausportaat
+Enabled	Käytössä
+ENABLED (Linux kernel)	KÄYTÖSSÄ (Linux-ydin)
+End	Lopeta
+End process tree	Lopeta prosessipuu
+End task	Lopeta tehtävä
+End “%1” and all its child processes? Unsaved data will be lost.	Lopetetaanko ”%1” ja kaikki sen aliprosessit? Tallentamattomat tiedot menetetään.
+Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	Suurentaa näyttöä osoittimen ympäriltä · Super+Alt+8, zoomaus Super+Alt+= ja Super+Alt+−
+Enter a name for the rule.	Anna säännölle nimi.
+Enter Password	Anna salasana
+Enter the network name (SSID)	Anna verkon nimi (SSID)
+Enter the PIN or passkey for {}:	Anna PIN-koodi tai avain laitteelle {}:
+Enter this code on {}:	Anna tämä koodi laitteessa {}:
+Enter your name.	Kirjoita nimesi.
+EnvironmentFile {} not found	Tiedostoa EnvironmentFile {} ei löytynyt
+Erase disk	Tyhjennä levy
+Error creating {}: {1}	Virhe luotaessa kohdetta {}: {1}
+Error downloading the OTA image.	Virhe ladattaessa OTA-levykuvaa.
+Error reading volumes: {0}	Virhe luettaessa taltioita: {0}
+Error reading {} for SHA-256: {1}	Virhe luettaessa tiedostoa {} SHA-256-tarkistukseen: {1}
+Error saving the key: {0}	Virhe tallennettaessa avainta: {0}
+Error saving the keys: {0}	Virhe tallennettaessa avaimia: {0}
+Error saving the pending image: {0}	Virhe tallennettaessa odottavaa levykuvaa: {0}
+Error starting curl: {0}	Virhe käynnistettäessä curl-ohjelmaa: {0}
+Error starting engine {}: {1}	Virhe käynnistettäessä moottoria {}: {1}
+Error writing {}: {1}	Virhe kirjoitettaessa kohdetta {}: {1}
+Ethernet	Ethernet
+Every disk holds a full copy; survives a failed disk	Jokaisella levyllä on täysi kopio; kestää yhden levyn vikaantumisen
+Existing file	Olemassa oleva tiedosto
+exit code {}	paluukoodi {}
+Expected ',' or ']' at position {}	Odotettiin merkkiä ',' tai ']' kohdassa {}
+Expected ',' or '}}' at position {}	Odotettiin merkkiä ',' tai '}}' kohdassa {}
+Expected ':' after key \"{0}\"	Odotettiin merkkiä ':' avaimen \"{0}\" jälkeen
+Expected a JSON literal at position {}	Odotettiin JSON-literaalia kohdassa {}
+Expected a JSON string at position {}	Odotettiin JSON-merkkijonoa kohdassa {}
+Explore	Selaa
+Extra Ctrl	Lisä-Ctrl
+Extract here	Pura tähän
+Extracting…	Puretaan…
+Failed to run rfkill	Ohjelman rfkill suoritus epäonnistui
+Failed to start {0}: {1}	Kohteen {0} käynnistys epäonnistui: {1}
+Fast finger movements move the pointer further	Nopeat sormenliikkeet siirtävät osoitinta pidemmälle
+Faster than one disk and survives the failure of any one of them.	Yhtä levyä nopeampi ja kestää minkä tahansa yhden levyn vikaantumisen.
+favor-box as-user -- program [arguments]	favor-box as-user -- ohjelma [argumentit]
+favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <package>	favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <paketti>
+favor-box install <file.deb|.rpm|.pkg.tar.zst>	favor-box install <tiedosto.deb|.rpm|.pkg.tar.zst>
+favor-box launch <box> <package>	favor-box launch <säilö> <paketti>
+favor-box: unknown command \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>	favor-box: tuntematon komento ”{0}”\n  list | create <säilö> | enter <säilö> | run <säilö> -- cmd | install <tiedosto> | sync | rm <säilö>
+favor-svc — FavorOS service manager\n\n  favor-svc daemon\n  favor-svc <systemctl command> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]	favor-svc – FavorOS-palveluhallinta\n\n  favor-svc daemon\n  favor-svc <systemctl-komento> [palvelu…]\n  service <palvelu> start|stop|restart|status\n  journalctl -u <palvelu> [-f] [-n N]
+Favorites	Suosikit
+FavorOS (mirror {})	FavorOS (peili {})
+FavorOS apps ({}):	FavorOS-sovellukset ({}):
+FavorOS connects to these networks automatically. The last one you chose is preferred.	FavorOS yhdistää näihin verkkoihin automaattisesti. Viimeksi valitsemasi on ensisijainen.
+FavorOS diagnostics:	FavorOS-diagnostiikka:
+FavorOS drives found:	Löydetyt FavorOS-asemat:
+FavorOS installation	FavorOS-asennus
+FavorOS installation complete! Volume: {} ({}) • casefold={}	FavorOS-asennus valmis! Taltio: {} ({}) • casefold={}
+FavorOS is built with Smithay and Slint (slint.dev).	FavorOS on rakennettu Smithayn ja Slintin (slint.dev) avulla.
+FavorOS is installed	FavorOS on asennettu
+FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.	FavorOS toimii USB-asemalta: sovellukset pidetään muistissa eivätkä suuret mahdu. Asenna FavorOS käyttääksesi kauppaa täysin.
+FavorOS is up to date	FavorOS on ajan tasalla
+FavorOS Media	FavorOS Media
+FavorOS sysroot initialized:	FavorOS-sysroot alustettu:
+FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.	FavorOS-päivitys {} ({:.1} Mt, {2}) on valmis asennettavaksi. Ota se käyttöön käynnistämällä tietokone uudelleen.
+FavorOS updates as a whole: the system image is replaced on restart, your files stay.	FavorOS päivittyy kokonaisuutena: järjestelmäkuva vaihdetaan uudelleenkäynnistyksessä, tiedostosi säilyvät.
+FavorOS Windows Runner	FavorOS Windows-ajoympäristö
+FavorOS {} is available	FavorOS {} on saatavilla
+File	Tiedosto
+File already exists	Tiedosto on jo olemassa
+File operations	Tiedostotoiminnot
+Files	Tiedostot
+Files found	Löydetyt tiedostot
+Filesystem	Tiedostojärjestelmä
+Find	Etsi
+Find in document	Etsi asiakirjasta
+Find in history…	Etsi historiasta…
+Finding out where you are…	Selvitetään sijaintia…
+Fingers for gestures	Sormien määrä eleissä
+Finishing the setup…	Viimeistellään asennusta…
+Firewall	Palomuuri
+Firewall turned off.	Palomuuri poistettu käytöstä.
+Flatpak is not installed in this system.	Flatpakia ei ole asennettu tähän järjestelmään.
+Folder	Kansio
+Folder not found	Kansiota ei löytynyt
+Folders	Kansiot
+Folders first	Kansiot ensin
+Folds	Laskokset
+Font	Fontti
+Font size	Fonttikoko
+For apps started after the change	Muutoksen jälkeen käynnistetyille sovelluksille
+For example, Alex	Esimerkiksi Mikko
+For example, Game server	Esimerkiksi Pelipalvelin
+For left-handed use, choose the right button	Vasenkätiseen käyttöön valitse oikea painike
+Forget	Unohda
+Format	Muoto
+format as boot partition	alusta käynnistysosioksi
+format as drive C:	alusta C:-asemaksi
+Formatting boot partition {0}	Alustetaan käynnistysosio {0}
+Formatting the UEFI system partition (FAT32) on {0}...	Alustetaan UEFI-järjestelmäosio (FAT32) laitteella {0}...
+Formatting {0} as ext4 (casefold for C:\\)...	Alustetaan {0} ext4-muotoon (casefold C:\\-asemalle)...
+Four or more disks; fast and survives a failed disk	Neljä tai useampi levy; nopea ja kestää yhden levyn vikaantumisen
+fps	fps
+Fractional scaling	Osittainen skaalaus
+Free	Vapaana
+Free space	Vapaa tila
+Free space: {}	Vapaata tilaa: {}
+Frequency driver	Taajuusajuri
+From	Alkaen
+From the location of your network	Verkkosi sijainnin perusteella
+from {}	osoitteesta {}
+Frosted glass under the top bar, dock and menus	Huurrelasi yläpalkin, telakan ja valikoiden alla
+Full charge capacity	Täyden varauksen kapasiteetti
+Fully charged	Täyteen ladattu
+Games	Pelit
+Gateway	Yhdyskäytävä
+gateway	yhdyskäytävä
+GB	Gt
+General	Yleiset
+Genie	Lampunhenki
+GHz	GHz
+GitHub API rate limit reached. Try again in a few minutes.	GitHub API -pyyntöraja täyttyi. Yritä uudelleen muutaman minuutin kuluttua.
+GitHub API returned HTTP {0}. Check your internet connection.	GitHub API palautti koodin HTTP {0}. Tarkista internetyhteys.
+GitHub API returned HTTP {0}. Repository: {1}	GitHub API palautti koodin HTTP {0}. Tietovarasto: {1}
+GitHub connection error: {0}	GitHub-yhteysvirhe: {0}
+Go to desktop 1…4	Siirry työpöydälle 1…4
+Good afternoon, {}	Hyvää iltapäivää, {}
+Good evening, {}	Hyvää iltaa, {}
+Good morning and the date in the top-left corner	Hyvää huomenta ja päiväys vasemmassa yläkulmassa
+Good morning, {}	Hyvää huomenta, {}
+Good night, {}	Hyvää yötä, {}
+GPU	GPU
+GPU clock	GPU-kellotaajuus
+Graphics	Näytönohjain
+Graphics and photo	Grafiikka ja valokuvat
+Gray	Harmaa
+Green	Vihreä
+Greeting	Tervehdys
+Group	Ryhmä
+h	h
+Handles	Kahvat
+Hard disk ({0})	Kiintolevy ({0})
+Hardware address	Laiteosoite
+HDD	HDD
+Headphones, mice, keyboards and other devices	Kuulokkeet, hiiret, näppäimistöt ja muut laitteet
+Healthy	Kunnossa
+hidden (Linux root isolated)	piilotettu (Linux-juuri eristetty)
+High	Korkea
+High contrast	Suuri kontrasti
+High performance and power usage	Suuri suorituskyky ja virrankulutus
+High priority	Korkea prioriteetti
+Hills	Kukkulat
+Hold a key here…	Pidä näppäintä pohjassa tässä…
+Home	Kotikansio
+Home network	Kotiverkko
+Horizon	Horisontti
+Hot corner, window switching and workspaces	Aktiivinen kulma, ikkunoiden vaihto ja työtilat
+Hot corners	Aktiiviset kulmat
+How long to hold a key before it repeats	Kuinka kauan näppäintä pidetään pohjassa ennen toistoa
+Huge	Valtava
+ICMP has no ports; leave the port empty.	ICMP ei käytä portteja; jätä porttikenttä tyhjäksi.
+Icon size	Kuvakekoko
+Icons grow under the pointer	Kuvakkeet suurenevat osoittimen alla
+Icons on the desktop	Kuvakkeet työpöydällä
+If any disk fails, the data will be lost. Keep backups.	Jos yksikin levy vikaantuu, tiedot menetetään. Pidä varmuuskopiot ajan tasalla.
+If something broke after the last update.	Jos jokin hajosi viimeisimmän päivityksen jälkeen.
+If the server asks for it	Jos palvelin pyytää sitä
+Ignore accidental touches while typing on the keyboard	Ohita tahattomat kosketukset näppäimistöllä kirjoitettaessa
+Image	Kuva
+Image Viewer	Kuvankatselin
+Images	Kuvat
+Import a WireGuard or OpenVPN file, or enter PPTP server details.	Tuo WireGuard- tai OpenVPN-tiedosto tai anna PPTP-palvelimen tiedot.
+In use	Käytössä
+Include extension	Sisällytä tiedostopääte
+Incoming	Saapuvat
+Incoming connections are closed by default. Change profiles and rules in the Firewall app.	Saapuvat yhteydet on estetty oletuksena. Muuta profiileja ja sääntöjä Palomuuri-sovelluksessa.
+Incoming connections are closed; ping and discovery in the local network work.	Saapuvat yhteydet on estetty; ping ja lähiverkon laitteiden löytäminen toimivat.
+Incomplete expression	Keskeneräinen lauseke
+Incomplete SSH key format (expected: <type> <base64> [comment])	Puutteellinen SSH-avaimen muoto (odotettu: <tyyppi> <base64> [kommentti])
+Initialization error: {0}	Alustusvirhe: {0}
+Initializing unified drive C:\\ (casefold, user {})...	Alustetaan yhdistettyä C:\\-asemaa (casefold, käyttäjä {})...
+Input	Tulo
+Input device	Syöttölaite
+Input level	Tulotaso
+Input sources	Syöttölähteet
+Input volume	Tulovoimakkuus
+Install	Asenna
+Install a program	Asenna ohjelma
+Install now	Asenna nyt
+Install on a single disk.	Asenna yhdelle levylle.
+Installation failed	Asennus epäonnistui
+Installation failed (code {0}).	Asennus epäonnistui (koodi {0}).
+Installation failed.	Asennus epäonnistui.
+installed	asennettu
+Installed	Asennetut
+Installed version: {}	Asennettu versio: {}
+Installing FavorOS…	Asennetaan FavorOS:ää…
+Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	Asennetaan UEFI-käynnistyslatainta (BOOTX64.EFI + ydin) laitteelle {2} (peili {}/{})...
+Installing…	Asennetaan…
+Interface language	Käyttöliittymän kieli
+Interface language, clock and time zone	Käyttöliittymän kieli, kello ja aikavyöhyke
+internal error	sisäinen virhe
+Internet	Internet
+Invalid \\uXXXX	Virheellinen \\uXXXX
+Invalid characters in name	Nimessä on virheellisiä merkkejä
+Invalid disk configuration.	Virheellinen levymääritys.
+Invalid GitHub API response: {0}	Virheellinen GitHub API -vastaus: {0}
+Invalid hex number \\u{0}	Virheellinen heksaluku \\u{0}
+Invalid JSON number	Virheellinen JSON-luku
+invalid package name	virheellinen paketin nimi
+Invalid UTF-8 string in JSON	Virheellinen UTF-8-merkkijono JSONissa
+Invert selection	Käännä valinta
+Invisible on the network: no ping replies, protection against scans and SYN floods.	Näkymätön verkossa: ei ping-vastauksia, suoja skannauksilta ja SYN-tulvilta.
+IP address: {}	IP-osoite: {}
+IPv4 address	IPv4-osoite
+IPv6 address	IPv6-osoite
+Items in Trash can be restored or permanently removed.	Roskakorissa olevat kohteet voidaan palauttaa tai poistaa pysyvästi.
+Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}	Palvelun {0}.service tehtävä epäonnistui: {1}\nKatso: systemctl status {0} tai journalctl -u {0}
+KB	kt
+Keep	Säilytä
+Keep both	Säilytä molemmat
+Keep partitions	Säilytä osiot
+Keep these display settings?	Säilytetäänkö nämä näyttöasetukset?
+Kernel	Ydin
+Keyboard	Näppäimistö
+Keyboard shortcuts	Pikanäppäimet
+Landscape	Vaaka
+Landscape (flipped)	Vaaka (käännetty)
+Language	Kieli
+Large	Suuri
+Large text	Suuri teksti
+Last week	Viime viikolla
+Late frames	Myöhästyneet kuvat
+Later	Myöhemmin
+Launch preparation error: {0}	Käynnistyksen valmisteluvirhe: {0}
+Layout switching	Asettelun vaihto
+Layouts and keyboard shortcuts	Näppäimistöasettelut ja pikanäppäimet
+Leave the new password empty to remove it.	Poista salasana jättämällä uusi salasana tyhjäksi.
+Left	Vasemmalla
+Left {}%	Vasen {} %
+License	Lisenssi
+Light	Vaalea
+Light style	Vaalea teema
+Light waves	Valoaallot
+Limit the rate of new connections.	Rajoita uusien yhteyksien määrää.
+lines	riviä
+Lines: {}	Rivejä: {}
+Link	Linkki
+Link speed	Yhteysnopeus
+Listening ports	Kuuntelevat portit
+Live	Elävät
+Live microphone level	Reaaliaikainen mikrofonitaso
+Live pictures	Elävät kuvat
+Live wallpapers are drawn by the graphics card and do not load the processor.	Elävät taustakuvat piirtää näytönohjain, eivätkä ne kuormita suoritinta.
+Loading pictures…	Ladataan kuvia…
+Local disk	Paikallinen levy
+Local disk (C:)	Paikallinen levy (C:)
+Local network discovery	Lähiverkon laitteiden löytäminen
+Location	Sijainti
+Lock	Lukitse
+Lock screen	Lukitse näyttö
+Lock the screen	Lukitse näyttö
+Lock the screen after	Lukitse näyttö ajan kuluttua
+Log	Loki
+Log blocked packets	Kirjaa estetyt paketit lokiin
+Log out	Kirjaudu ulos
+Logging of blocked packets is off (Overview → Protection).	Estettyjen pakettien lokitus on pois päältä (Yleiskuva → Suojaus).
+Logical processors	Loogiset suorittimet
+Low	Matala
+Low priority	Matala prioriteetti
+m	min
+Magnification	Suurennus
+Magnifier	Suurennuslasi
+Magnifier: zoom in	Suurennuslasi: lähennä
+Magnifier: zoom out	Suurennuslasi: loitonna
+Mail	Sähköposti
+Make a copy	Tee kopio
+Make default	Aseta oletukseksi
+Make FavorOS easier to see, hear and use	Tee FavorOS:stä helpompi nähdä, kuulla ja käyttää
+Make primary	Aseta ensisijaiseksi
+Manual address	Manuaalinen osoite
+Manual partitioning	Manuaalinen osiointi
+Maximise	Suurenna
+Maximize window	Suurenna ikkuna
+Maximum isolation: stealth mode and every blocked packet is logged.	Enimmäiseristys: piilotila ja jokainen estetty paketti kirjataan lokiin.
+Maximum speed	Enimmäisnopeus
+MB	Mt
+Mbit/s	Mbit/s
+mDNS, printers and file sharing in the home network.	mDNS, tulostimet ja tiedostojen jako kotiverkossa.
+Media	Media
+Media Player	Mediasoitin
+Medium	Keski
+Members	Jäsenet
+Memory	Muisti
+Memory clock	Muistin kellotaajuus
+Memory composition	Muistin koostumus
+Memory pressure	Muistipaine
+Menu key	Valikkonäppäin
+Message bus between programs	Ohjelmien välinen viestiväylä
+MHz	MHz
+Middle click emulation	Keskipainikkeen emulointi
+Minimize animation	Pienennysanimaatio
+Mirror	Peili
+Missing tag_name field in the GitHub Releases response	GitHub-julkaisujen vastauksesta puuttuu tag_name-kenttä
+Mode	Tila
+Model	Malli
+Modified	Muokattu
+Modified:	Muokattu:
+More…	Lisää…
+Mount	Liitä
+Mounted at	Liitospiste
+Mouse	Hiiri
+Mouse and touchpad	Hiiri ja kosketuslevy
+Move	Siirrä
+Move to Trash	Siirrä roskakoriin
+Move to “%1”	Siirrä kohteeseen ”%1”
+Move window to the next workspace	Siirrä ikkuna seuraavaan työtilaan
+Move window to the previous workspace	Siirrä ikkuna edelliseen työtilaan
+Moving…	Siirretään…
+ms	ms
+Multitasking	Moniajo
+Music	Musiikki
+Music and video	Musiikki ja video
+Muted	Mykistetty
+My devices	Omat laitteet
+Name	Nimi
+Name + 001	Nimi + 001
+Name + 1	Nimi + 1
+Name + Date	Nimi + Päiväys
+Name cannot be empty	Nimi ei voi olla tyhjä
+Named Pipe creation error: {0}	Named Pipe -luontivirhe: {0}
+Named Pipe read error: {0}	Named Pipe -lukuvirhe: {0}
+Named Pipe write error: {0}	Named Pipe -kirjoitusvirhe: {0}
+native binfmt_pe.ko in the kernel	natiivi binfmt_pe.ko ytimessä
+Natural scrolling	Luonnollinen vieritys
+Nearby devices	Lähellä olevat laitteet
+Needs {} disks	Vaatii {} levyä
+Network	Verkko
+Network connections	Verkkoyhteydet
+Network error while contacting GitHub: {0}	Verkkovirhe yhdistettäessä GitHubiin: {0}
+Network name	Verkon nimi
+Network printer	Verkkotulostin
+Network profile	Verkkoprofiili
+Network settings applied.	Verkkoasetukset otettu käyttöön.
+Never	Ei koskaan
+new build	uusi koontiversio
+New devices appear here automatically.	Uudet laitteet näkyvät tässä automaattisesti.
+New document	Uusi asiakirja
+New document.txt	Uusi asiakirja.txt
+New folder	Uusi kansio
+New folder with selection	Uusi kansio valituista
+New partition	Uusi osio
+New password	Uusi salasana
+New rule	Uusi sääntö
+New tab	Uusi välilehti
+New VPN connection	Uusi VPN-yhteys
+New window	Uusi ikkuna
+Newer	Uudemmat
+Next	Seuraava
+Next keyboard layout	Seuraava näppäimistöasettelu
+Next workspace	Seuraava työtila
+nftables is not available here; rules are saved and applied in FavorOS.	nftables ei ole käytettävissä tässä; säännöt tallennetaan ja otetaan käyttöön FavorOS:ssä.
+Night light	Yövalo
+no	ei
+no (console / X11)	ei (konsoli / X11)
+No adapter	Ei sovitinta
+No app to open this file	Ei sovellusta tämän tiedoston avaamiseen
+No applications available	Ei saatavilla olevia sovelluksia
+No apps installed yet	Sovelluksia ei ole vielä asennettu
+No apps yet	Ei vielä sovelluksia
+No Bluetooth adapter	Ei Bluetooth-sovitinta
+No Bluetooth adapter found	Bluetooth-sovitinta ei löytynyt
+no command	ei komentoa
+No connection to GitHub. Check Wi-Fi or Ethernet.	Ei yhteyttä GitHubiin. Tarkista Wi-Fi tai Ethernet.
+no container \"{0}\"	säilöä ”{0}” ei ole
+no container \"{0}\": favor-box create {0}	säilöä ”{0}” ei ole: favor-box create {0}
+No emoji found	Emojeja ei löytynyt
+no ExecStart=	ei ExecStart=-riviä
+No file chosen (.conf)	Tiedostoa ei valittu (.conf)
+No file chosen (.ovpn)	Tiedostoa ei valittu (.ovpn)
+No free space found.	Vapaata tilaa ei löytynyt.
+No matches	Ei osumia
+No matching files found	Vastaavia tiedostoja ei löytynyt
+No microphone	Ei mikrofonia
+No new printers found	Uusia tulostimia ei löytynyt
+No notifications	Ei ilmoituksia
+No open windows	Ei avoimia ikkunoita
+No paired devices	Ei pariliitettyjä laitteita
+No partition selected for \"{}\".	Kohteelle ”{}” ei ole valittu osiota.
+no password	ei salasanaa
+No pictures here	Täällä ei ole kuvia
+No printers are set up yet.	Tulostimia ei ole vielä määritetty.
+No printers yet	Ei vielä tulostimia
+No programs are listening for connections.	Yksikään ohjelma ei kuuntele yhteyksiä.
+No response from the GitHub API.	GitHub API ei vastannut.
+No RootFS image (*.sqsh) found in the GitHub release.	GitHub-julkaisusta ei löytynyt RootFS-levykuvaa (*.sqsh).
+No RT_GROUP_ICON icon group found in the file.	Tiedostosta ei löytynyt RT_GROUP_ICON-kuvakeryhmää.
+No rules yet.	Ei vielä sääntöjä.
+No sound output found.	Äänilähtöä ei löytynyt.
+No startup apps. Apps added to startup in their settings, and programs in the Windows Startup folder, appear here.	Ei käynnistettäviä sovelluksia. Sovellukset, jotka on lisätty käynnistymään asetuksistaan, sekä Windowsin Käynnistys-kansion ohjelmat näkyvät tässä.
+No suitable apps	Ei sopivia sovelluksia
+No VPN connections	Ei VPN-yhteyksiä
+No Wi-Fi adapter	Ei Wi-Fi-sovitinta
+No Wi-Fi adapter found	Wi-Fi-sovitinta ei löytynyt
+No Wi-Fi adapter found (/sys/class/net/*/wireless)	Wi-Fi-sovitinta ei löytynyt (/sys/class/net/*/wireless)
+No windows on this desktop	Tällä työpöydällä ei ole ikkunoita
+no {} image in the catalog	luettelossa ei ole levykuvaa {}
+None	Ei mitään
+none	ei mitään
+Normal	Normaali
+Not available	Ei käytettävissä
+Not chosen	Ei valittu
+Not connected	Ei yhdistetty
+Not defined	Ei määritelty
+Not enough disk space.	Levytila ei riitä.
+Not found	Ei löytynyt
+not installed	ei asennettu
+not installed (expected in {})	ei asennettu (odotettiin sijainnissa {})
+not loaded (run: modprobe ntsync)	ei ladattu (suorita: modprobe ntsync)
+not loaded (using user-space fallback)	ei ladattu (käytetään käyttäjätilan vararatkaisua)
+Not measured	Ei mitattu
+Not mounted	Ei liitetty
+not registered	ei rekisteröity
+Not running	Ei käynnissä
+not set	ei asetettu
+Not synchronized	Ei synkronoitu
+Note: \"{0}\" is run as \"{1}\".	Huomautus: ”{0}” suoritetaan nimellä ”{1}”.
+Nothing	Ei mitään
+Nothing found	Mitään ei löytynyt
+Nothing here yet	Täällä ei ole vielä mitään
+Nothing was blocked recently.	Mitään ei ole estetty viime aikoina.
+Notifications	Ilmoitukset
+Notifications and calendar	Ilmoitukset ja kalenteri
+NT Registry read error: {0}	NT-rekisterin lukuvirhe: {0}
+NT Registry write error: {0}	NT-rekisterin kirjoitusvirhe: {0}
+NumLock on at startup	NumLock päällä käynnistyksessä
+NVMe drive ({0})	NVMe-asema ({0})
+occupies	vie muistia
+off	pois
+Off	Pois
+Off: the pointer moves exactly with the mouse — better for games and precise work	Pois: osoitin liikkuu tarkasti hiiren mukana – parempi peleihin ja tarkkuustyöhön
+Office	Toimisto
+OK	OK
+Older	Vanhemmat
+on	päällä
+On	Päällä
+On a schedule	Ajastettu
+On battery	Akulla
+On-screen keyboard	Näyttönäppäimistö
+One disk	Yksi levy
+Only in the notification list	Vain ilmoitusluettelossa
+Only programs allowed by rules can connect out. For experts.	Vain sääntöjen sallimat ohjelmat voivat yhdistää ulospäin. Kokeneille käyttäjille.
+Only the current workspace	Vain nykyinen työtila
+Only urgent notifications show banners; the rest wait in the list	Vain kiireelliset ilmoitukset näytetään bannereina; muut odottavat luettelossa
+Open	Avaa
+Open a PDF document to read it	Avaa PDF-asiakirja lukeaksesi sen
+Open a video or music file to start playing	Aloita toisto avaamalla video- tai musiikkitiedosto
+Open Desktop in Files	Avaa Työpöytä Tiedostoissa
+Open document	Avaa asiakirja
+Open document…	Avaa asiakirja…
+Open file	Avaa tiedosto
+Open file location	Avaa tiedoston sijainti
+Open files	Avoimet tiedostot
+Open file…	Avaa tiedosto…
+Open Firewall	Avaa Palomuuri
+Open in new tab	Avaa uudessa välilehdessä
+Open in new window	Avaa uudessa ikkunassa
+Open in Terminal	Avaa päätteessä
+Open in {}	Avaa sovelluksessa {}
+Open media	Avaa mediatiedosto
+Open ports	Avoimet portit
+Open Settings	Avaa Asetukset
+Open Terminal here	Avaa pääte tässä
+Open the App Store	Avaa Sovelluskauppa
+Open Trash	Avaa roskakori
+Open with	Avaa sovelluksella
+Open With	Avaa sovelluksella
+Open with…	Avaa sovelluksella…
+Open · signal {}%	Avoin · signaali {} %
+OpenVPN configuration	OpenVPN-määritys
+OpenVPN file	OpenVPN-tiedosto
+Orange	Oranssi
+Orientation	Suunta
+Other application…	Muu sovellus…
+Other computers can check that this one is online.	Muut tietokoneet voivat tarkistaa, että tämä kone on verkossa.
+Other partitions left unchanged: {0}	Muut osiot jätetään ennalleen: {0}
+Others	Muut
+Otherwise Alt+Tab shows windows from all workspaces	Muuten Alt+Tab näyttää ikkunat kaikista työtiloista
+Outgoing	Lähtevät
+Output	Lähtö
+Output and input devices, volume and system sounds	Lähtö- ja syöttölaitteet, äänenvoimakkuus ja järjestelmä-äänet
+Output device	Lähtölaite
+Overall utilization	Kokonaiskäyttöaste
+Overview	Yleiskuva
+Overview and search	Yleiskuva ja haku
+Owner	Omistaja
+Package not found in the repositories.	Pakettia ei löytynyt tietovarastoista.
+Packets allowed	Sallitut paketit
+Packets blocked	Estetyt paketit
+Pages	Sivut
+Pair	Muodosta pariliitos
+Parent process	Pääprosessi
+Particles	Hiukkaset
+Partition {} ({}, {}): {}	Osio {} ({}, {}): {}
+Password	Salasana
+Password changed.	Salasana vaihdettu.
+Password removed. Anyone can unlock this computer.	Salasana poistettu. Kuka tahansa voi avata tämän tietokoneen lukituksen.
+Paste	Liitä
+Paste a public SSH key (ssh-ed25519 or ssh-rsa)	Liitä julkinen SSH-avain (ssh-ed25519 tai ssh-rsa)
+Path	Polku
+Path copied	Polku kopioitu
+Pattern	Malli
+Paused	Keskeytetty
+PDF document	PDF-asiakirja
+PDF documents	PDF-asiakirjat
+PDF Viewer	PDF-katselin
+PE parse error: {0}	PE-jäsennysvirhe: {0}
+per second	sekunnissa
+Performance	Suorituskyky
+Permissions	Käyttöoikeudet
+Petals	Terälehdet
+Photos	Valokuvat
+Pictures	Kuvat
+PID	PID
+PIN or passkey	PIN-koodi tai avain
+Pin to dock	Kiinnitä telakkaan
+Pinned and running apps. Click a running app to show or hide it.	Kiinnitetyt ja käynnissä olevat sovellukset. Näytä tai piilota käynnissä oleva sovellus napsauttamalla sitä.
+Platform	Alusta
+Play a short chime on the active output	Toista lyhyt merkkiääni aktiivisessa lähtölaitteessa
+Play sounds for notifications and system events	Toista äänet ilmoituksille ja järjestelmätapahtumille
+Plugged in	Verkkovirrassa
+Plugged in, not charging	Verkkovirrassa, ei lataudu
+Pointer	Osoitin
+Pointer acceleration	Osoittimen kiihdytys
+Pointer size	Osoittimen koko
+Pointer speed	Osoittimen nopeus
+Pointer speed, scrolling and touchpad gestures	Osoittimen nopeus, vieritys ja kosketuslevyn eleet
+Port 22. Sign in with the system password or a key.	Portti 22. Kirjaudu järjestelmän salasanalla tai avaimella.
+Port 3389, for the Windows Remote Desktop client	Portti 3389, Windowsin Etätyöpöytäyhteys-asiakkaalle
+Port 5900	Portti 5900
+Port must be a number 1–65535, a range like 6000-6010 or a list.	Portin on oltava luku 1–65535, väli kuten 6000-6010 tai luettelo.
+Port or range	Portti tai väli
+Port {0} is reserved for the local RDP bridge — choose another port (for example, 5900).	Portti {0} on varattu paikalliselle RDP-sillalle – valitse toinen portti (esimerkiksi 5900).
+port {}	portti {}
+Portals for Flatpak apps	Portaalit Flatpak-sovelluksille
+Portrait	Pysty
+Portrait (flipped)	Pysty (käännetty)
+Position	Sijainti
+Power	Virta
+Power menu	Virtavalikko
+Power mode	Virrankäyttötila
+Power saver	Virransäästö
+Power saving	Virransäästö
+Preparing AUR package builds (base-devel, git, yay)…	Valmistellaan AUR-pakettien koontia (base-devel, git, yay)…
+Preparing disk {0}...	Valmistellaan levyä {0}...
+Preparing pacman keys…	Valmistellaan pacman-avaimia…
+Preparing the disks…	Valmistellaan levyjä…
+Preparing…	Valmistellaan…
+Presentation	Esitys
+Press Esc to cancel	Peruuta painamalla Esc
+Press keys…	Paina näppäimiä…
+Press left and right buttons together for a middle click	Paina vasenta ja oikeaa painiketta yhtä aikaa keskipainiketta varten
+Press modifier keys one at a time: Ctrl, then C instead of Ctrl+C	Paina muuntonäppäimiä yksi kerrallaan: ensin Ctrl, sitten C yhdistelmän Ctrl+C sijaan
+Press Super to see all windows, switch desktops and search for apps.	Näytä kaikki ikkunat, vaihda työpöytää ja etsi sovelluksia painamalla Super.
+Preview	Esikatselu
+Preview mode: disks will not be changed.	Esikatselutila: levyjä ei muuteta.
+Preview open windows when hovering a dock icon	Esikatsele avoimia ikkunoita, kun osoitin on telakkakuvakkeen päällä
+Previous workspace	Edellinen työtila
+Primary	Ensisijainen
+Primary button	Ensisijainen painike
+Primary display	Ensisijainen näyttö
+Print	Tulosta
+Print on both sides	Tulosta molemmille puolille
+Print test page	Tulosta testisivu
+Printer	Tulostin
+Printer address, e.g. 192.168.1.50	Tulostimen osoite, esim. 192.168.1.50
+Printers	Tulostimet
+Printers connected with USB and printers on your network that support IPP Everywhere or AirPrint are found automatically.	USB-liitännällä kytketyt tulostimet sekä verkon tulostimet, jotka tukevat IPP Everywhere- tai AirPrint-protokollaa, löytyvät automaattisesti.
+Printing…	Tulostetaan…
+Priority	Prioriteetti
+Prism	Prisma
+Private memory	Yksityinen muisti
+Processes	Prosessit
+Processor	Suoritin
+Profile: {}. Rules: {}.	Profiili: {}. Sääntöjä: {}.
+Program	Ohjelma
+program not found in the menu	ohjelmaa ei löytynyt valikosta
+Programs	Ohjelmat
+Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it.	Tämän tietokoneen ohjelmat, jotka odottavat verkkoyhteyksiä. Portti on tavoitettavissa ulkopuolelta vain, jos sääntö sallii sen.
+Properties	Ominaisuudet
+protected	suojattu
+Protection	Suojaus
+Protection is off	Suojaus on pois päältä
+Protection is on	Suojaus on päällä
+Protects this computer from unwanted network connections	Suojaa tätä tietokonetta ei-toivotuilta verkkoyhteyksiltä
+Proxy	Välityspalvelin
+Public network	Julkinen verkko
+PulseAudio compatibility	PulseAudio-yhteensopivuus
+Purple	Violetti
+Push the pointer into a screen corner to run an action	Suorita toiminto viemällä osoitin näytön kulmaan
+Put your device into pairing mode to make it visible here.	Aseta laite pariliitostilaan, jotta se näkyy täällä.
+Quick Look	Pikakatselu
+Quick settings	Pika-asetukset
+RAID 0 · speed	RAID 0 · nopeus
+RAID 1 · mirror	RAID 1 · peilaus
+RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {0}).	RAID 10 vaatii parillisen määrän levyjä, vähintään 4 (4, 6, 8; valittu: {0}).
+RAID 10 · speed and safety	RAID 10 · nopeus ja turva
+RAID 5 needs at least 3 disks (selected: {0}).	RAID 5 vaatii vähintään 3 levyä (valittu: {0}).
+RAID 5 · balance	RAID 5 · tasapaino
+RAID array	RAID-levypakka
+Range	Alue
+RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	RDP määritetty porttiin {} (xrdp + favor-comp-silta käynnistyy FavorOS:ssä){1}
+RDP server (remote desktop)	RDP-palvelin (etätyöpöytä)
+RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	RDP-palvelin (xrdp) käynnissä portissa {} (favor-comp-silta :{}){2}
+RDP server stopped{0}	RDP-palvelin pysäytetty{0}
+RDP settings (port {}) saved (starting it live on the host needs root){1}	RDP-asetukset (portti {}) tallennettu (suora käynnistys isännässä vaatii root-oikeudet){1}
+Read	Luku
+Read aloud	Lue ääneen
+reads up to {0}× faster	luku jopa {0}× nopeampi
+reads up to {}× faster	luku jopa {}× nopeampi
+Ready	Valmis
+Ready to install	Valmis asennettavaksi
+real write	todellinen kirjoitus
+Receive	Vastaanotto
+Received	Vastaanotettu
+Recent	Viimeisimmät
+Recent documents	Viimeisimmät asiakirjat
+Recently blocked connections.	Äskettäin estetyt yhteydet.
+Recently played	Äskettäin toistetut
+Recently used	Äskettäin käytetyt
+recommended	suositeltu
+Recommended applications	Suositellut sovellukset
+Recovery	Palautus
+Red	Punainen
+Redo	Tee uudelleen
+Redone	Tehty uudelleen
+Reduced performance and power usage	Pienempi suorituskyky ja virrankulutus
+Refresh	Päivitä
+Refresh rate	Virkistystaajuus
+Reject	Hylkää
+Release over the dock to pin, or on the desktop to add a shortcut	Vapauta telakan päällä kiinnittääksesi tai työpöydällä lisätäksesi pikakuvakkeen
+Release {0} has no *.sqsh file for an OTA update.	Julkaisussa {0} ei ole *.sqsh-tiedostoa OTA-päivitystä varten.
+Remote access	Etäkäyttö
+Remote desktop (RDP)	Etätyöpöytä (RDP)
+Removable	Irrotettava
+Removable disk	Irrotettava levy
+Remove	Poista
+Remove from folder	Poista kansiosta
+Remove installed Linux applications?	Poistetaanko asennetut Linux-sovellukset?
+Remove the installation media and restart the computer.	Poista asennusmedia ja käynnistä tietokone uudelleen.
+Removing…	Poistetaan…
+Rename	Nimeä uudelleen
+Rename bookmark	Nimeä kirjanmerkki uudelleen
+Rename folder	Nimeä kansio uudelleen
+Repeat	Toista
+Repeat delay	Toistoviive
+Repeat speed	Toistonopeus
+Repeat the password	Toista salasana
+Replace	Korvaa
+Replace all	Korvaa kaikki
+Replace text	Korvaa teksti
+Replace with	Korvaa tekstillä
+Replaced: {}	Korvattu: {}
+Require encryption (MPPE 128-bit)	Vaadi salaus (MPPE 128-bittinen)
+Reset all	Palauta kaikki
+Resolution	Tarkkuus
+Resolution, refresh rate, scale, orientation and brightness	Tarkkuus, virkistystaajuus, skaalaus, suunta ja kirkkaus
+Restart	Käynnistä uudelleen
+Restart now	Käynnistä uudelleen nyt
+Restart to finish the update	Viimeistele päivitys käynnistämällä uudelleen
+restarted too often (start-limit-hit)	käynnistyi uudelleen liian usein (start-limit-hit)
+Restore	Palauta
+Restore or minimize window	Palauta tai pienennä ikkuna
+Results for “{}”	Tulokset haulle ”{}”
+Return to the previous version	Palaa edelliseen versioon
+Revert	Palauta
+Review	Tarkistus
+RFB/DES password	RFB/DES-salasana
+Right	Oikealla
+Right Alt	Oikea Alt
+Right Ctrl	Oikea Ctrl
+Right Win	Oikea Win
+Right {}%	Oikea {} %
+Roll back	Palauta edellinen
+Rollback to the previous FavorOS version is scheduled. Restart the system to perform it.	Palautus edelliseen FavorOS-versioon on ajastettu. Suorita se käynnistämällä järjestelmä uudelleen.
+Rules	Säännöt
+Rules applied.	Säännöt otettu käyttöön.
+Rules are active in the kernel. Profile: {}	Säännöt ovat aktiivisia ytimessä. Profiili: {}
+Rules are checked from top to bottom; anything not allowed is blocked.	Säännöt tarkistetaan ylhäältä alas; kaikki sallimaton estetään.
+Rules are saved but not active yet. Press Apply.	Säännöt on tallennettu, mutta eivät vielä käytössä. Paina Käytä.
+Rules saved. They will be applied when FavorOS starts (no permission to change them now).	Säännöt tallennettu. Ne otetaan käyttöön FavorOS:n käynnistyessä (ei oikeuksia muuttaa niitä nyt).
+Run	Suorita
+Run new task	Suorita uusi tehtävä
+Run with FavorOS (Windows)	Suorita FavorOS:ssä (Windows)
+Running	Käynnissä
+s	s
+Safe to remove hardware	Laitteen voi poistaa turvallisesti
+Safely eject	Irrota turvallisesti
+Same as HTTP	Sama kuin HTTP
+Save	Tallenna
+Save as	Tallenna nimellä
+Save as…	Tallenna nimellä…
+Save name	Tallenna nimi
+Saved	Tallennettu
+Saved networks	Tallennetut verkot
+Scale	Skaalaus
+Scheduled rollback cancelled.	Ajastettu palautus peruutettu.
+Scientific	Tieteellinen
+Screen	Näyttö
+Screen blank	Näytön sammutus
+Screen brightness	Näytön kirkkaus
+Screen reader	Näytönlukija
+Screen recording	Näytön tallennus
+Screen sharing (VNC)	Näytön jakaminen (VNC)
+Screenshot	Kuvakaappaus
+Screenshot of an area	Kuvakaappaus alueesta
+Screenshot of the screen	Kuvakaappaus näytöstä
+Scrollback history	Vierityshistoria
+Scrolling speed	Vieritysnopeus
+Search	Haku
+Search again	Etsi uudelleen
+Search by name or PID	Hae nimellä tai PID:llä
+Search emoji	Etsi emojeja
+Search in current folder and subfolders…	Etsi nykyisestä kansiosta ja alikansioista…
+Search languages	Etsi kieliä
+Search languages and layouts	Etsi kieliä ja asetteluja
+Search programs	Etsi ohjelmia
+Search settings	Etsi asetuksia
+Searching for nearby devices…	Etsitään lähellä olevia laitteita…
+Secondary click	Toissijainen napsautus
+Secure tunnels to your office or a private network: WireGuard, OpenVPN and PPTP.	Suojatut tunnelit toimistoon tai yksityiseen verkkoon: WireGuard, OpenVPN ja PPTP.
+Secured · signal {}%	Suojattu · signaali {} %
+Seeing	Näkö
+Select a disk.	Valitse levy.
+Select a nearby device below to pair it.	Muodosta pariliitos valitsemalla lähellä oleva laite alta.
+Select all	Valitse kaikki
+Select at least 2 disks for RAID 0.	Valitse vähintään 2 levyä RAID 0 -levypakalle.
+Select at least 2 disks for RAID 1.	Valitse vähintään 2 levyä RAID 1 -levypakalle.
+Select folder	Valitse kansio
+Select one disk.	Valitse yksi levy.
+Select or create a boot partition (EFI, 512 MB).	Valitse tai luo käynnistysosio (EFI, 512 Mt).
+Select or create a partition for drive C:.	Valitse tai luo osio C:-asemalle.
+Selected items will be permanently deleted and cannot be restored.	Valitut kohteet poistetaan pysyvästi eikä niitä voi palauttaa.
+selected {}	valittu {}
+Selection	Valinta
+Send	Lähetys
+Sent	Lähetetty
+Sent to the printer	Lähetetty tulostimelle
+Server	Palvelin
+Servers	Palvelimet
+Servers from your router or provider	Palvelimet reitittimeltä tai palveluntarjoajalta
+Services	Palvelut
+session user not found, running as root	istunnon käyttäjää ei löytynyt, suoritetaan root-käyttäjänä
+Set	Aseta
+set (SHA-256)	asetettu (SHA-256)
+Set a password	Aseta salasana
+Set manually	Asetettu manuaalisesti
+Set the time zone automatically	Aseta aikavyöhyke automaattisesti
+Set time automatically	Aseta aika automaattisesti
+Setting up account {} (password={}, auto-login={})...	Määritetään tiliä {} (salasana={}, automaattinen kirjautuminen={})...
+Settings	Asetukset
+Several desktops	Useita työpöytiä
+SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.	SHA-256-tarkistussumma ei täsmää! Odotettiin {}, saatiin {}. Lataus hylätty.
+SHA-256 verified ✓	SHA-256 vahvistettu ✓
+Shared	Jaettu
+Shared GPU memory	Jaettu GPU-muisti
+Show at start	Näytä käynnistettäessä
+Show battery percentage	Näytä akun prosentti
+Show desktop	Näytä työpöytä
+Show details	Näytä tiedot
+Show hidden files	Näytä piilotiedostot
+Show in Files	Näytä Tiedostoissa
+Show in Store	Näytä Sovelluskaupassa
+Show pointer	Näytä osoitin
+Show seconds	Näytä sekunnit
+Show the date	Näytä päivämäärä
+Show the top bar and dock on this screen	Näytä yläpalkki ja telakka tällä näytöllä
+Show Trash on Desktop	Näytä Roskakori työpöydällä
+Show window previews	Näytä ikkunoiden esikatselut
+Showing first 200 KB	Näytetään ensimmäiset 200 kt
+Shown on the Log page.	Näkyy Loki-sivulla.
+Shut down	Sammuta
+Sign in automatically	Kirjaudu automaattisesti
+Sign-in and lock	Kirjautuminen ja lukitus
+Signal	Signaali
+Silently drop unwanted packets instead of refusing them.	Pudota ei-toivotut paketit äänettömästi hylkäämisen sijaan.
+Single click	Yksi napsautus
+Single disk	Yksi levy
+Size	Koko
+Size, GB	Koko, Gt
+Skip	Ohita
+Skip the lock screen when the computer starts	Ohita lukitusnäyttö tietokoneen käynnistyessä
+Sleep	Valmiustila
+Slow motion of the live wallpaper on the desktop	Elävän taustakuvan hidas liike työpöydällä
+Small	Pieni
+Smart	Älykäs
+Smooth (display rate)	Sulava (näytön taajuus)
+Smooth cursor animation	Sulava kohdistinanimaatio
+Smooth transitions in windows and menus	Sulavat siirtymät ikkunoissa ja valikoissa
+Snap to the left / right half	Kiinnitä vasempaan / oikeaan puoliskoon
+Snap windows	Kiinnitä ikkunat
+software fallback (FS without -O casefold)	ohjelmistovararatkaisu (tiedostojärjestelmä ilman -O casefold)
+Some target names conflict with existing files.	Jotkin kohdenimet ovat ristiriidassa olemassa olevien tiedostojen kanssa.
+Sort alphabetically	Järjestä aakkosittain
+Sort by	Järjestä
+Sound	Ääni
+Sound test	Äänitesti
+Source	Lähde
+Source address	Lähdeosoite
+Source code	Lähdekoodi
+Source file	Lähdetiedosto
+Source must be any, an IP address or a network like 192.168.1.0/24.	Lähteen on oltava any, IP-osoite tai verkko kuten 192.168.1.0/24.
+Speaks the focused window, notifications and menu items	Lukee ääneen aktiivisen ikkunan, ilmoitukset ja valikkokohteet
+Special characters	Erikoismerkit
+Speech synthesis is not installed in this system image	Puhesynteesiä ei ole asennettu tähän järjestelmäkuvaan
+Speed	Nopeus
+Speed and mirror	Nopeus ja peilaus
+Speed and protection	Nopeus ja suoja
+Spreadsheet	Taulukko
+SquashFS verified ✓	SquashFS vahvistettu ✓
+SSD	SSD
+SSD drive ({0})	SSD-asema ({0})
+SSH (terminal)	SSH (pääte)
+SSH configured on port {} (the dropbear daemon will start in FavorOS){1}	SSH määritetty porttiin {} (dropbear-palvelu käynnistyy FavorOS:ssä){1}
+SSH remote access	SSH-etäkäyttö
+SSH server (Dropbear) running on port {}{1}	SSH-palvelin (Dropbear) käynnissä portissa {}{1}
+SSH server (remote terminal)	SSH-palvelin (etäpääte)
+SSH server stopped{0}	SSH-palvelin pysäytetty{0}
+SSH settings (port {}) saved (starting it live on the host needs root){1}	SSH-asetukset (portti {}) tallennettu (suora käynnistys isännässä vaatii root-oikeudet){1}
+Standard performance and power usage	Tasapainoinen suorituskyky ja virrankulutus
+Start	Aloita
+Start at	Aloita luvusta
+Start it: favor-svc daemon &	Käynnistä se: favor-svc daemon &
+start process did not finish in time	käynnistysprosessi ei valmistunut ajoissa
+start process exited: {}	käynnistysprosessi päättyi: {}
+Started	Käynnistetty
+Started the separate “FavorOS Firewall” app	Erillinen ”FavorOS Palomuuri” -sovellus käynnistetty
+Starting service {0}…	Käynnistetään palvelua {0}…
+Startup apps	Käynnistyvät sovellukset
+Startup impact	Vaikutus käynnistykseen
+State	Tila
+Status	Tila
+Stealth mode	Piilotila
+Sticky keys	Alas jäävät näppäimet
+Stop recording	Lopeta tallennus
+Stopped	Pysäytetty
+Stored	Tallennettu
+Strict	Tiukka
+Stronger text and borders in the shell and FavorOS apps	Selkeämpi teksti ja reunukset käyttöliittymässä ja FavorOS-sovelluksissa
+Style	Tyyli
+Suspended	Keskeytetty
+Swap	Sivutus
+Swap Alt and Win	Vaihda Alt ja Win keskenään
+Swap file	Sivutustiedosto
+Swipe up for overview and apps, left or right to switch workspaces	Pyyhkäise ylös yleiskuvaan ja sovelluksiin, vasemmalle tai oikealle vaihtaaksesi työtilaa
+Switch keyboard layout	Vaihda näppäimistöasettelua
+Switch layouts with	Vaihda asettelua yhdistelmällä
+Switch window	Vaihda ikkunaa
+Switch windows	Vaihda ikkunoita
+Switching between apps (Alt+Tab)	Sovellusten vaihtaminen (Alt+Tab)
+Symbols	Symbolit
+SYN flood protection	SYN-tulvasuojaus
+Synchronize	Synkronoi
+Synchronize now	Synkronoi nyt
+Synchronized	Synkronoitu
+system	järjestelmä
+System default	Järjestelmän oletus
+System details	Järjestelmän tiedot
+System folder	Järjestelmäkansio
+System library {0} is missing: add it to the C:\\Windows\\System32 base layer or a compat-db.toml rule	Järjestelmäkirjasto {0} puuttuu: lisää se C:\\Windows\\System32-peruskerrokseen tai compat-db.toml-sääntöön
+System processes	Järjestelmäprosessit
+System sounds	Järjestelmä-äänet
+System sounds volume	Järjestelmä-äänien voimakkuus
+Tags	Tunnisteet
+Tap to click	Napsauta napauttamalla
+Tap with one finger to left-click, two fingers to right-click	Napauta yhdellä sormella vasempaan napsautukseen, kahdella oikeaan napsautukseen
+Task Manager	Tehtävienhallinta
+Task manager	Tehtävienhallinta
+TB	Tt
+Technology	Tekniikka
+Temperature	Lämpötila
+Terminal	Pääte
+Test	Testaa
+Test PE generated ({2}): {} ({} bytes)	Testi-PE luotu ({2}): {} ({} tavua)
+Text	Teksti
+Text 20 % larger	Teksti 20 % suurempana
+Text document	Tekstiasiakirja
+Text Editor	Tekstieditori
+Text files	Tekstitiedostot
+Text to add	Lisättävä teksti
+The app exited with code {}.	Sovellus päättyi koodilla {}.
+The app needs the .NET / Wine Mono runtime in the FavorOS image	Sovellus vaatii .NET / Wine Mono -ajoympäristön FavorOS-levykuvassa
+The boot partition is too small (100 MB or more is needed).	Käynnistysosio on liian pieni (vähintään 100 Mt vaaditaan).
+The boot partition needs 512 MB of free space.	Käynnistysosio vaatii 512 Mt vapaata tilaa.
+The built-in Win32 engine was not found (expected in {}/bin/wine or in PATH).\nIn Stage 2 the engine (Wine + DXVK + VKD3D) will be packaged into the FavorOS image.	Sisäänrakennettua Win32-moottoria ei löytynyt (odotettiin polussa {}/bin/wine tai PATH-muuttujassa).\nVaiheessa 2 moottori (Wine + DXVK + VKD3D) paketoidaan FavorOS-levykuvaan.
+The catalogue is empty	Luettelo on tyhjä
+The Compose key types characters like «, », —, €, ©, é: press it, then two keys (for example Compose < < = «).	Compose-näppäimellä voi kirjoittaa merkkejä kuten «, », —, €, ©, é: paina sitä ja sitten kahta näppäintä (esimerkiksi Compose < < = «).
+The current password is wrong.	Nykyinen salasana on väärä.
+the daemon exited right after starting	taustapalvelu päättyi heti käynnistymisen jälkeen
+The disk uses the old MBR format. To install FavorOS, wipe the disk (a GPT table will be created).	Levy käyttää vanhaa MBR-muotoa. Asentaaksesi FavorOS:n tyhjennä levy (luodaan GPT-osiotaulukko).
+The disk will be wiped completely ({} partitions will be deleted)	Levy tyhjennetään kokonaan ({} osiota poistetaan)
+The document has unsaved changes. Discard them?	Asiakirjassa on tallentamattomia muutoksia. Hylätäänkö ne?
+The downloaded file is not a valid SquashFS image.	Ladattu tiedosto ei ole kelvollinen SquashFS-levykuva.
+The favor-fwcore app was not found (/usr/bin/favor-fwcore)	Sovellusta favor-fwcore ei löytynyt (/usr/bin/favor-fwcore)
+The FavorOS service manager is not responding ({}: {1}).	FavorOS-palveluhallinta ei vastaa ({}: {1}).
+The first layout is used by default. Switch between them with the shortcut below or from the top bar.	Ensimmäinen asettelu on oletuksena käytössä. Vaihda niiden välillä alla olevalla pikanäppäimellä tai yläpalkista.
+The gateway must be in the same network as the address.	Yhdyskäytävän on oltava samassa verkossa kuin osoitteen.
+The key must be on a single line	Avaimen on oltava yhdellä rivillä
+The language changes immediately in the shell and the apps.	Kieli vaihtuu välittömästi käyttöliittymässä ja sovelluksissa.
+The new partition \"{}\" did not appear in the system.	Uusi osio ”{}” ei ilmestynyt järjestelmään.
+The package conflicts with programs already installed.	Paketti on ristiriidassa jo asennettujen ohjelmien kanssa.
+The password must be at least 4 characters long.	Salasanan on oltava vähintään 4 merkkiä pitkä.
+The password must have at least 4 characters.	Salasanassa on oltava vähintään 4 merkkiä.
+The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password.	Salasana suojaa lukitusnäyttöä ja etäkirjautumista (SSH). Jätä tyhjäksi kirjautuaksesi ilman salasanaa.
+The password protects the lock screen, the console and remote sign-in (SSH).	Salasana suojaa lukitusnäyttöä, konsolia ja etäkirjautumista (SSH).
+The passwords do not match.	Salasanat eivät täsmää.
+The picture of this layout is not available.	Tämän asettelun kuva ei ole saatavilla.
+The prepared update was cancelled and removed from disk.	Valmisteltu päivitys peruutettiin ja poistettiin levyltä.
+The previous settings return in {} s.	Edelliset asetukset palautetaan {} s kuluttua.
+The previous version will start after restart	Edellinen versio käynnistyy uudelleenkäynnistyksen jälkeen
+The printing service is not running in this system image.	Tulostuspalvelu ei ole käynnissä tässä järjestelmäkuvassa.
+The quick brown fox jumps over the lazy dog	Albert osti fagotin ja töräytti puhkuvan melodian
+The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	Valitut levyt ovat erikokoisia ({} ja {}): RAID-levypakka mitoitetaan pienimmän levyn ({}) mukaan.
+The speed of RAID 0 and the reliability of RAID 1.	RAID 0:n nopeus ja RAID 1:n luotettavuus.
+The Start menu is empty ({}).	Käynnistysvalikko on tyhjä ({}).
+The system keeps running	Järjestelmä jatkaa toimintaansa
+The tools for this VPN type are not installed in this system image.	Tämän VPN-tyypin työkaluja ei ole asennettu tähän järjestelmäkuvaan.
+The VNC port must be in the range 1024..65535 (usually 5900).	VNC-portin on oltava välillä 1024..65535 (yleensä 5900).
+The whole disk is erased and used for FavorOS.	Koko levy tyhjennetään ja otetaan FavorOS:n käyttöön.
+The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	Koko levy tyhjennetään. Onko sinulla useita levyjä? Yhdistä ne valitsemalla ”RAID-levypakka”.
+The whole disk is used for FavorOS	Koko levy käytetään FavorOS:lle
+The whole system updates at once and can roll back if something goes wrong.	Koko järjestelmä päivittyy kerralla ja sen voi palauttaa, jos jokin menee pieleen.
+The {} container already exists	Säilö {} on jo olemassa
+The {} container is ready. Its programs will appear in the FavorOS menu.	Säilö {} on valmis. Sen ohjelmat näkyvät FavorOS-valikossa.
+Theme	Teema
+Theme, accent colour and wallpaper	Teema, korostusväri ja taustakuva
+There are unsaved changes.	Tallentamattomia muutoksia on jäljellä.
+These are installed applications. Please remove them via the Store.	Nämä ovat asennettuja sovelluksia. Poista ne Sovelluskaupan kautta.
+They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	Ne toimivat FavorOS-istunnossa (favor-comp). Käynnistä FavorOS normaalisti ja avaa tämä sivu uudelleen.
+This cannot be undone.	Tätä ei voi kumota.
+This folder is empty	Tämä kansio on tyhjä
+This is how text looks with your settings.	Tältä teksti näyttää asetuksillasi.
+This is the installation USB drive — you cannot install onto it.	Tämä on asennuksen USB-asema – sille ei voi asentaa.
+This item will be permanently deleted and cannot be restored.	Tämä kohde poistetaan pysyvästi eikä sitä voi palauttaa.
+This month	Tässä kuussa
+This name cannot be used	Tätä nimeä ei voi käyttää
+this package has no windowed program: start it from the Terminal	tällä paketilla ei ole ikkunoitua ohjelmaa: käynnistä se Päätteestä
+This release only has an ISO image. For a seamless OTA update, attach favoros-rootfs.sqsh (script os-builder/publish-release.sh).	Tässä julkaisussa on vain ISO-levykuva. Saumatonta OTA-päivitystä varten liitä favoros-rootfs.sqsh (skripti os-builder/publish-release.sh).
+This week	Tällä viikolla
+Thousands of Linux apps from Flathub: browsers, office, games, graphics.	Tuhansia Linux-sovelluksia Flathubista: selaimet, toimisto, pelit, grafiikka.
+Threads	Säikeet
+Three or more disks; survives one failed disk	Kolme tai useampi levy; kestää yhden levyn vikaantumisen
+Throughput	Siirtoteho
+Tick two or more disks — they become one drive C:. Everything on them will be erased.	Valitse kaksi tai useampi levy – niistä tulee yksi C:-asema. Kaikki niillä oleva tyhjennetään.
+Time	Aika
+Time left	Aikaa jäljellä
+Time zone	Aikavyöhyke
+to	päättyen
+Today	Tänään
+Too many attempts. Try again in {} s.	Liian monta yritystä. Yritä uudelleen {} s kuluttua.
+Top bar	Yläpalkki
+Top left	Ylävasen
+Top right	Yläoikea
+Touchpad	Kosketuslevy
+Touchpad gestures	Kosketuslevyn eleet
+Transfer rate	Siirtonopeus
+Trash	Roskakori
+Trash is empty	Roskakori on tyhjä
+Try again	Yritä uudelleen
+Try FavorOS without installing	Kokeile FavorOS:ää asentamatta
+Try it	Kokeile
+Try it: click or double-click here, scroll over it	Kokeile: napsauta tai kaksoisnapsauta tästä, vieritä päällä
+Turn off only for servers without encryption.	Poista käytöstä vain palvelimilla, joissa ei ole salausta.
+Turn off screen	Sammuta näyttö
+Turn off to allow keys only	Poista käytöstä salliaksesi vain avaimet
+Turn on and off at set times	Ota käyttöön ja pois käytöstä asetettuina aikoina
+Turn the screen off after inactivity	Sammuta näyttö käyttämättömyyden jälkeen
+Two-finger click	Kahden sormen napsautus
+Type	Tyyppi
+Type the name of a program, a command or a Windows program (.exe).	Kirjoita ohjelman nimi, komento tai Windows-ohjelma (.exe).
+Type to search apps and files	Etsi sovelluksia ja tiedostoja kirjoittamalla
+Type with the mouse or a touch screen; also opens from the keyboard icon in the panel	Kirjoita hiirellä tai kosketusnäytöllä; avautuu myös paneelin näppäimistökuvakkeesta
+Type:	Tyyppi:
+Typing	Kirjoittaminen
+Underline	Alaviiva
+Undo	Kumoa
+Undone	Kumottu
+Unexpected character '{}' at position {}	Odottamaton merkki '{}' kohdassa {}
+Unexpected end of JSON	Odottamaton JSONin loppu
+Ungroup folder	Pura kansio
+Universal access	Esteettömyys
+Unknown date	Tuntematon päiväys
+unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	tuntematon jakelu ”{0}” (saatavilla: ubuntu, debian, fedora, arch)
+Unknown program	Tuntematon ohjelma
+unknown source	tuntematon lähde
+unpacking failed	purkaminen epäonnistui
+Unpin from dock	Irrota telakasta
+Unsupported SSH key type: {}	Ei-tuettu SSH-avaintyyppi: {}
+Untagged	Ilman tunnisteita
+Unterminated \\uXXXX escape	Päättämätön \\uXXXX-koodinvaihto
+Unterminated escape sequence	Päättämätön koodinvaihtosarja
+Unterminated JSON string	Päättämätön JSON-merkkijono
+Until full	Täyteen lataukseen
+Untitled	Nimetön
+Up time	Käyntiaika
+Up to 4 layouts can be active at once.	Enintään 4 asettelua voi olla aktiivisena kerrallaan.
+up to {0}× faster	jopa {0}× nopeampi
+up to {}× faster	jopa {}× nopeampi
+Update	Päivitä
+Update all	Päivitä kaikki
+Updates	Päivitykset
+Updates work on the installed system	Päivitykset toimivat asennetussa järjestelmässä
+Updating the package list…	Päivitetään pakettiluetteloa…
+Usage: service <service> start|stop|restart|reload|status | service --status-all	Käyttö: service <palvelu> start|stop|restart|reload|status | service --status-all
+USB and network printers, print queue	USB- ja verkkotulostimet, tulostusjono
+USB drive ({0})	USB-asema ({0})
+Use a fixed IP address instead of getting one automatically (DHCP)	Käytä kiinteää IP-osoitetta automaattisen (DHCP) sijaan
+Use a proxy server	Käytä välityspalvelinta
+use as boot partition (no formatting)	käytä käynnistysosiona (ei alustusta)
+Use as default	Käytä oletuksena
+Use groups	Käytä ryhmiä
+Useful for Mac keyboards	Hyödyllinen Mac-näppäimistöille
+User	Käyttäjä
+user \"{0}\" not found	käyttäjää ”{0}” ei löytynyt
+user \"{0}\" not found in /etc/passwd	käyttäjää ”{0}” ei löytynyt tiedostosta /etc/passwd
+user \"{0}\" not found in container {1}	käyttäjää ”{0}” ei löytynyt säilöstä {1}
+User name	Käyttäjänimi
+Users	Käyttäjät
+Utilities	Apuohjelmat
+Utilization	Käyttöaste
+Version	Versio
+Version {}	Versio {}
+Version, hardware and what FavorOS is built on	Versio, laitteisto ja mihin FavorOS perustuu
+Video	Video
+Video memory	Näyttömuisti
+Videos	Videot
+VirtIO virtual disk ({0})	VirtIO-virtuaalilevy ({0})
+Visibility	Näkyvyys
+visible	näkyvä
+VNC server (RFB 3.8) active on port {} ({1}{2}){3}	VNC-palvelin (RFB 3.8) aktiivinen portissa {} ({1}{2}){3}
+VNC server (screen sharing)	VNC-palvelin (näytön jakaminen)
+VNC server disabled{0}	VNC-palvelin poistettu käytöstä{0}
+Volume	Äänenvoimakkuus
+VPN	VPN
+Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD	Vulkanin (DXVK/VKD3D) alustusvirhe: tarkista GPU-ajuri (/dev/dri) ja Vulkan ICD
+W	W
+Wallpaper	Taustakuva
+Warmer colours in the evening are easier on the eyes and help you fall asleep	Lämpimämmät värit illalla rasittavat silmiä vähemmän ja auttavat nukahtamaan
+Web browser	Verkkoselain
+Welcome to FavorOS	Tervetuloa FavorOS:ään
+Welcome, {}!	Tervetuloa, {}!
+What do you want to do?	Mitä haluat tehdä?
+Where to install	Minne asennetaan
+Which app opens links, music, videos, photos and documents	Mikä sovellus avaa linkit, musiikin, videot, valokuvat ja asiakirjat
+Wi-Fi	Wi-Fi
+Wi-Fi and VPN	Wi-Fi ja VPN
+Wi-Fi connection	Wi-Fi-yhteys
+Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right.	Wi-Fi, Bluetooth, ääni, kirkkaus ja tumma teema – oikeassa yläkulmassa.
+Will be deleted	Poistetaan
+Window	Ikkuna
+Window to the left half	Ikkuna vasempaan puoliskoon
+Window to the right half	Ikkuna oikeaan puoliskoon
+Windows	Windows
+Windows and workspaces overview	Ikkunoiden ja työtilojen yleiskuva
+Windows programs	Windows-ohjelmat
+Windows: {}	Ikkunoita: {}
+Wired	Kiinteä verkko
+Wired connection	Kiinteä yhteys
+WireGuard configuration	WireGuard-määritys
+WireGuard file	WireGuard-tiedosto
+Working folder	Työkansio
+Working set	Työjoukko
+Workspace 1	Työtila 1
+Workspace 2	Työtila 2
+Workspace 3	Työtila 3
+Workspace 4	Työtila 4
+wpa_supplicant error: {}	wpa_supplicant-virhe: {}
+Wrap	Rivitys
+Write	Kirjoitus
+Wrong password. Try again.	Väärä salasana. Yritä uudelleen.
+Yellow	Keltainen
+Yes	Kyllä
+yes	kyllä
+Yesterday	Eilen
+You can change them in Settings → Keyboard.	Voit muuttaa niitä kohdassa Asetukset → Näppäimistö.
+You can find it in the app menu.	Löydät sen sovellusvalikosta.
+Your account, password and sign-in	Tilisi, salasana ja kirjautuminen
+Your computer is protected	Tietokoneesi on suojattu
+Your desktop	Työpöytäsi
+Your name	Nimesi
+Zombie	Zombi
+{0} (Flathub, bwrap sandbox={1})	{0} (Flathub, bwrap-hiekkalaatikko={1})
+{0} B	{0} B
+{0}: a built-in FavorOS service, always enabled.\n	{0}: sisäänrakennettu FavorOS-palvelu, aina käytössä.\n
+{0}: a built-in FavorOS service, managed by the system.	{0}: sisäänrakennettu FavorOS-palvelu, järjestelmän hallitsema.
+{0}: a built-in FavorOS service, started by the system.	{0}: sisäänrakennettu FavorOS-palvelu, järjestelmän käynnistämä.
+{0}: this unit type is not supported in FavorOS, skipping.	{0}: tätä yksikkötyyppiä ei tueta FavorOS:ssä, ohitetaan.
+{0}: unknown package type (need .deb, .rpm or .pkg.tar.zst)	{0}: tuntematon pakettityyppi (vaatii .deb, .rpm tai .pkg.tar.zst)
+{1} Details: {}	{1} Tiedot: {}
+{1} error: {}	{1} virhe: {}
+{1} Release page: {}	{1} Julkaisusivu: {}
+{1} {} failed: {2} {3}	{1} {} epäonnistui: {2} {3}
+{:.0} GB, {:.0} GB free	{:.0} Gt, {:.0} Gt vapaana
+{:.0} KB	{:.0} kt
+{:.0} MB	{:.0} Mt
+{:.1} GB	{:.1} Gt
+{:.1} MB	{:.1} Mt
+{:.2} TB	{:.2} Tt
+{} exited: {1}	{} päättyi: {1}
+{} free	{} vapaana
+{} h	{} h
+{} h {} min	{} h {} min
+{} in queue	{} jonossa
+{} items	{} kohdetta
+{} left	{} jäljellä
+{} min	{} min
+{} pages	{} sivua
+{} remaining	{} jäljellä
+{} until full	{} täyteen lataukseen
+{}% · charging	{} % · latautuu
+{}: timed out	{}: aikakatkaisu
+“%1” did not close. End it forcibly? Unsaved data will be lost.	”%1” ei sulkeutunut. Lopetetaanko se pakotetusti? Tallentamattomat tiedot menetetään.
+“{}” is installed	”{}” on asennettu
+↑↓ choose · Enter paste · Esc close	↑↓ valitse · Enter liitä · Esc sulje
+↗ Link	↗ Linkki
+Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.	Suljetut ohjelmat avautuvat uudelleen nopeammin, mutta käytetty muisti ei vähene. Kun pois päältä, välimuisti tyhjennetään muutama sekunti ohjelman sulkemisen jälkeen.
+Keep file cache in memory	Säilytä tiedostovälimuisti muistissa
+Cannot set the clock	Kelloa ei voitu asettaa
+dark from	tumma alkaen
+FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses.	FavorOS on vapaa ohjelmisto GNU GPL -lisenssin version 3 tai uudemman alaisuudessa. Kaikkien komponenttien lisenssit ovat kansiossa /usr/share/licenses.
+Licences	Lisenssit
+Light by day, dark after sunset	Päivällä vaalea, auringonlaskun jälkeen tumma
+light from	vaalea alkaen
+No connection to the time servers	Ei yhteyttä aikapalvelimiin
+Off: the date and time are set below	Pois päältä: päiväys ja aika asetetaan alla
+Synchronized at	Synkronoitu klo
+This date does not exist	Tätä päivämäärää ei ole olemassa
+Waiting for the network	Odotetaan verkkoa

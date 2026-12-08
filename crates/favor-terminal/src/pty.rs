@@ -203,7 +203,7 @@ fn create_wake_pipe() -> std::io::Result<(WakePipeReader, Arc<WakePipeWriter>)> 
 
 /// Resolves the default user shell per spec:
 /// 1. User's shell from `/etc/passwd` (`getpwuid_r`), if executable;
-/// 2. `/usr/bin/fish`, if executable;
+/// 2. `/usr/bin/bash`, if executable;
 /// 3. `/bin/sh`.
 pub fn default_shell() -> String {
     if let Some(pw_shell) = passwd_shell() {
@@ -216,8 +216,8 @@ pub fn default_shell() -> String {
             return env_shell;
         }
     }
-    if is_executable("/usr/bin/fish") {
-        return "/usr/bin/fish".into();
+    if is_executable("/usr/bin/bash") {
+        return "/usr/bin/bash".into();
     }
     "/bin/sh".into()
 }

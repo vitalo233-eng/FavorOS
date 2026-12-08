@@ -1,0 +1,1587 @@
+# English source	translation
+       Restart the computer: favor-init will apply it atomically with a .prev backup.	       請重新啟動電腦：favor-init 將以不可分割的方式套用更新，並保留 .prev 備份。
+  [OK] Case-insensitive NT Registry: {0}	  [OK] 不區分大小寫的 NT 登錄檔：{0}
+  [OK] FavorOS {1} update prepared ({}).	  [OK] 已備妥 FavorOS {1} 更新（{}）。
+  [{}] Drive C:\\         : {} (casefold={})	  [{}] 磁碟機 C:\\       ：{} (casefold={})
+  [{}] Flatpak store     : {}	  [{}] Flatpak 商店     ：{}
+  [{}] Kernel /dev/ntsync: {}	  [{}] 核心 /dev/ntsync ：{}
+  [{}] KVM virtualization: {}	  [{}] KVM 虛擬化       ：{}
+  [{}] Module /dev/favor_nt: {}	  [{}] 模組 /dev/favor_nt：{}
+  [{}] Module binfmt_pe  : {}	  [{}] 模組 binfmt_pe   ：{}
+  [{}] Wayland session   : {}	  [{}] Wayland 工作階段 ：{}
+  [{}] Win32 engine      : {}	  [{}] Win32 引擎       ：{}
+  Architecture   : {}	  架構           ：{}
+  Command        : {}	  指令           ：{}
+  Current version: {0}	  目前版本       ：{0}
+  Database rules : {}	  資料庫規則     ：{}
+  Downloading    : {0}	  正在下載       ：{0}
+  Drive C:\\   : {}	  磁碟機 C:\\  ：{}
+  Drive Z:\\   : {}	  磁碟機 Z:\\  ：{}
+  Environment    :	  環境           ：
+  Graphics       : {}	  圖形           ：{}
+  Hint           : run `favor update --apply` or open \"Settings -> OS Update\".	  提示           ：執行 `favor update --apply` 或開啟「設定 -> 系統更新」。
+  Icon saved: {} ({} bytes)	  已儲存圖示：{}（{} 位元組）
+  Icons in .rsrc : {}	  .rsrc 中的圖示 ：{}
+  Imports ({})    : {}	  匯入（{}）     ：{}
+  Installer      : {}	  安裝程式       ：{}
+  Latest release : {0} ({1})	  最新版本       ：{0} ({1})
+  Linux path     : {}	  Linux 路徑     ：{}
+  Manifest DPI   : {}	  資訊清單 DPI   ：{}
+  Manifest UAC   : {}	  資訊清單 UAC   ：{}
+  OS root     : {}	  系統根目錄  ：{}
+  OTA image      : not attached (expected favoros-rootfs.sqsh in the release).	  OTA 映像檔     ：未附加（發行版本中應包含 favoros-rootfs.sqsh）。
+  OTA image      : {0}	  OTA 映像檔     ：{0}
+  Page           : https://github.com/{0}/releases	  頁面           ：https://github.com/{0}/releases
+  Repository     : https://github.com/{0}	  存放庫         ：https://github.com/{0}
+  Runtimes       : {}	  執行時期       ：{}
+  Sections ({})   : {}	  區段（{}）     ：{}
+  Shader cache: {}	  著色器快取：{}
+  Status         : FavorOS {0} is up to date.	  狀態           ：FavorOS {0} 已是最新版本。
+  Status         : the repository has no published releases yet.	  狀態           ：存放庫尚未發佈任何版本。
+  Status         : update available {0} -> {1}!	  狀態           ：有可用的更新 {0} -> {1}！
+  Subsystem      : {}	  子系統         ：{}
+  Target type    : {}	  目標類型       ：{}
+  Type           : {}	  類型           ：{}
+  Wayland driver : {}	  Wayland 驅動程式：{}
+  Win32 engine   : {}	  Win32 引擎     ：{}
+  Windows path   : {}	  Windows 路徑   ：{}
+  Windows version: {}	  Windows 版本   ：{}
+ • firewall: {0}	 • 防火牆：{0}
+ • port {}/TCP opened in the firewall	 • 已在防火牆開啟連接埠 {}/TCP
+ • RDP firewall rule disabled	 • 已停用 RDP 防火牆規則
+ • SSH firewall rule disabled	 • 已停用 SSH 防火牆規則
+ • VNC firewall rule disabled	 • 已停用 VNC 防火牆規則
+% Utilization	使用率 %
+(built-in FavorOS service)	（內建 FavorOS 服務）
+(outside C:\\)	（位於 C:\\ 之外）
++ Copy	+ 複製
++ Drive C:	+ 磁碟機 C:
++ EFI	+ EFI
+, view only	，僅供檢視
+.deb package (Debian / Ubuntu)	.deb 套件（Debian / Ubuntu）
+.rpm package (Fedora / Red Hat)	.rpm 套件（Fedora / Red Hat）
+/s	/秒
+1 hour	1 小時
+1 min	1 分鐘
+10 min	10 分鐘
+15 min	15 分鐘
+2 hours	2 小時
+2 min	2 分鐘
+20 min	20 分鐘
+24-hour clock	24 小時制
+3 and 4	三指與四指
+30 days	30 天
+30 min	30 分鐘
+45 min	45 分鐘
+5 min	5 分鐘
+60 seconds	60 秒
+7 days	7 天
+<not installed>	<未安裝>
+=== PE analysis: {} ===	=== PE 分析：{} ===
+[Preview] Checking {} selected disks and clearing old metadata...	[預覽] 正在檢查 {} 個已選磁碟並清除舊的中繼資料...
+[Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[預覽] 正在部署 FavorOS 0.5 與設定檔 C:\\Users\\{}（密碼：{}，自動登入：{}）
+[Preview] mdadm {}	[預覽] mdadm {}
+[Preview] Mirroring the UEFI bootloader to {} ESP partition(s)...	[預覽] 正在將 UEFI 開機載入程式鏡像至 {} 個 ESP 分割區...
+[Preview] mkfs.ext4 -L FavorOS_C -O casefold {}	[預覽] mkfs.ext4 -L FavorOS_C -O casefold {}
+[Preview] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}	[預覽] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}
+\n=== FavorOS auto profile (no manual setup) ===	\n=== FavorOS 自動設定檔（無需手動設定）===
+\nPress Enter to close the window…	\n按 Enter 關閉視窗…
+A fast system that runs Windows and Linux programs side by side. A short tour — one minute.	這是一套能同時流暢執行 Windows 與 Linux 程式的系統。只需一分鐘，帶您快速導覽。
+A program is still running in this terminal. Closing will terminate it.	此終端機中仍有程式正在執行。關閉視窗將會終止該程式。
+About	關於
+About you	關於您
+Above normal	高於標準
+Accent colour	強調色
+Access to display, keyboard and mouse	存取顯示器、鍵盤與滑鼠
+Accessibility	協助工具
+active	運作中
+active (kernel NT Registry + Named Pipes)	運作中（核心 NT 登錄檔 + Named Pipes）
+Active time	作用時間
+active via binfmt_misc	透過 binfmt_misc 啟用
+Adapter	介面卡
+Add	新增
+Add a layout	新增配置
+Add a printer	新增印表機
+Add by address	依位址新增
+Add layout…	新增配置…
+Add printer	新增印表機
+Add printer…	新增印表機…
+Add rule	新增規則
+Add text	新增文字
+Add to desktop	加到桌面
+Add to favorites	加入最愛
+Add VPN	新增 VPN
+Added to the menu: {}	已加入選單：{}
+Address	位址
+Address of this computer: {}	這台電腦的位址：{}
+administrator	系統管理員
+Administrator	系統管理員
+After name	名稱之後
+Airplane mode	飛航模式
+Alert sounds	警示音效
+Algorithm	演算法
+Align to grid	貼齊格線
+All	全部
+all	全部
+All apps	所有應用程式
+All apps are up to date	所有應用程式皆為最新版本
+All data on the selected disks or partitions marked for erasing will be lost.	所選磁碟或標記為清除的分割區上所有資料都將遺失。
+All incoming connections are allowed.	目前允許所有連入連線。
+All incoming connections are allowed. Turn protection on to block them.	目前允許所有連入連線。請開啟保護功能以進行封鎖。
+Allow	允許
+Allow password sign-in	允許使用密碼登入
+Allowed	已允許
+Always	一律
+An item with this name already exists	已存在相同名稱的項目
+Animate wallpaper	桌布動畫
+Animation frame rate	動畫影格率
+Animations	動畫效果
+Answer ping	回應 ping
+any or 192.168.1.0/24	any 或 192.168.1.0/24
+Any time	不限時間
+App notifications	應用程式通知
+App Store	應用程式商店
+Appearance	外觀
+Applications	應用程式
+Apply	套用
+Apply to all	套用至全部
+Applying…	正在套用…
+Apps	應用程式
+Apps appear here after they send their first notification.	應用程式傳送第一則通知後即會顯示於此。
+Apps from Flathub run in a sandbox and are updated separately from FavorOS.	來自 Flathub 的應用程式在沙箱中執行，並與 FavorOS 分開更新。
+Arch Linux package	Arch Linux 套件
+Archive	封存檔
+Archives	封存檔
+Array type	陣列類型
+Assembling array {} ({}) on {}...	正在組建陣列 {} ({}) 於 {}...
+Audio	音訊
+Audio and video server	影音伺服器
+Audio device manager	音訊裝置管理員
+Aurora	極光
+Auto	自動
+Auto-hide	自動隱藏
+Automatic DNS	自動 DNS
+Automatic firewall sync is off	自動防火牆同步已關閉
+Automatic suspend (on battery)	自動暫停（使用電池）
+Automatic suspend (plugged in)	自動暫停（接上電源）
+Available	可用
+available (/dev/dri)	可用 (/dev/dri)
+available (/dev/kvm)	可用 (/dev/kvm)
+Available networks	可用的網路
+Average frame time	平均影格時間
+B	B
+Back	返回
+Background opacity	背景不透明度
+Background processes	背景處理程序
+Backup of the previous version (favor-rootfs.sqsh.prev) not found.	找不到上一版本的備份（favor-rootfs.sqsh.prev）。
+Balance	平衡
+Balanced	平衡
+Banners on screen	螢幕橫幅通知
+Banners, «Do not disturb» and notifications from apps	橫幅通知、「勿擾模式」與應用程式通知
+Base name	基本名稱
+Base speed	基本速度
+Basic	標準
+Batch rename	批次重新命名
+Batch rename…	批次重新命名…
+Battery	電池
+Battery health	電池健康度
+Battery, power mode and automatic suspend	電池、電源模式與自動暫停
+Beam	直線
+Before name	名稱之前
+Below normal	低於標準
+Bitrate	位元速率
+Black and white	黑白
+Blinking cursor	閃爍游標
+Block	封鎖
+Block outgoing by default	預設封鎖連出連線
+Bloom	綻放
+Blue	藍色
+Bluetooth	Bluetooth
+Bluetooth pairing	Bluetooth 配對
+Blur behind panels	面板背景模糊
+Boot (EFI)	開機 (EFI)
+Bottom	底部
+Bottom left	左下角
+Bottom right	右下角
+Bottom-right corner	右下角
+Brightness	亮度
+Brightness is controlled by the monitor.	亮度由顯示器控制。
+Buffers	緩衝區
+By date	依日期
+By tags	依標籤
+By type	依類型
+Bypass for	略過代理伺服器
+cache	快取
+Cached	已快取
+Calculating…	正在計算…
+Calculator	計算機
+Cancel	取消
+Cancel jobs	取消工作
+Cancel the update	取消更新
+Cannot add the printer	無法新增印表機
+Cannot divide by zero	無法除以零
+Cannot end a system process or the FavorOS shell itself.	無法結束系統處理程序或 FavorOS 介面本身。
+Cannot open the picture	無法開啟圖片
+Cannot play this file	無法播放此檔案
+cannot reach images.linuxcontainers.org: check your internet connection	無法連線至 images.linuxcontainers.org：請檢查網路連線
+Cannot start the player	無法啟動播放器
+Capacity	容量
+Caps Lock key	Caps Lock 鍵
+Case sensitive	區分大小寫
+Center	置中
+Change password	變更密碼
+Change picture	變更圖片
+Change wallpaper	變更桌布
+Change…	變更…
+Characters: {}	字元數：{}
+Charge	電量
+Charge cycles	充電循環次數
+Charging	正在充電
+Check for updates	檢查更新
+Check now	立即檢查
+Check that the printer is switched on, or enter its address below.	請確認印表機已開啟，或在下方輸入其位址。
+Check the address: it should look like 192.168.1.50/24.	請檢查位址格式：應類似 192.168.1.50/24。
+Check the clock against internet time servers	與網路時間伺服器核對時鐘
+Checking for updates…	正在檢查更新…
+Checking…	正在檢查…
+Choose a balance between performance and battery life	在效能與電池續航力之間選擇平衡
+Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	選擇磁碟機 C: 的分割區與開機 (EFI) 分割區。可用空間可用於建立新分割區。
+Choose a picture for the lock screen and the sign-in screen	選擇鎖定畫面與登入畫面的圖片
+Choose the language of the system. You can change it later in Settings.	選擇系統語言。您稍後可在「設定」中變更。
+Choose…	選擇…
+City, country or UTC offset	城市、國家或 UTC 時差
+Clear	清除
+Clear all	全部清除
+Clearing old RAID metadata and preparing disks...	正在清除舊的 RAID 中繼資料並準備磁碟...
+Click a display to configure its settings.	點選顯示器以調整其設定。
+Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	點選快速鍵並按下新按鍵。按 Esc 取消，按 Backspace 關閉該快速鍵。
+Click the clock at the top of the screen.	點選螢幕頂端的時鐘。
+Click to insert · Esc close	點選插入 · Esc 關閉
+Click to sign in	點選以登入
+Click to unlock	點選以解鎖
+Clipboard	剪貼簿
+Clipboard and emoji	剪貼簿與表情符號
+Clipboard history	剪貼簿歷程記錄
+Close	關閉
+Close all windows	關閉所有視窗
+Close tab	關閉分頁
+Close terminal?	要關閉終端機嗎？
+Close the window	關閉視窗
+Close window	關閉視窗
+Colour	彩色
+Colour warmth	色溫
+Combines the disks into one fast drive C:.	將多個磁碟合併為單一高速磁碟機 C:。
+Command line	命令列
+Compatibility for X11 programs	X11 程式相容性
+Completed	已完成
+Compose key	Compose 鍵
+Compositor and desktop shell	視窗合成器與桌面環境
+Compositor frames	合成器影格
+Compress	壓縮
+Compressed memory (zram)	壓縮記憶體 (zram)
+Compressing…	正在壓縮…
+Compression ratio	壓縮率
+Computer name	電腦名稱
+Confirm	確認
+Confirm that this code matches the one shown on {}:	請確認此驗證碼與 {} 上顯示的一致：
+Connect	連線
+Connect a printer with USB or add one from your network.	透過 USB 連接印表機，或從網路新增印表機。
+Connect to this computer over the network	透過網路連線至此電腦
+Connected	已連線
+Connected to Wi-Fi “{0}”	已連線至 Wi-Fi「{0}」
+Connected to Wi-Fi “{0}” ({1}: {2})	已連線至 Wi-Fi「{0}」（{1}：{2}）
+Connected with USB	已透過 USB 連接
+Connected · battery {}%	已連線 · 電量 {}%
+Connected · {}	已連線 · {}
+Connecting…	正在連線…
+Container {0} removed	已移除容器 {0}
+Content moves in the direction of your fingers	內容隨手指移動方向捲動
+Contents	內容
+Control centre	控制中心
+Controlled via ACPI platform profile	透過 ACPI 平台設定檔控制
+Controlled via CPU energy performance preference (EPP)	透過 CPU 能源效能偏好設定 (EPP) 控制
+Controlled via power-profiles-daemon	透過 power-profiles-daemon 控制
+Copies	份數
+Copy	複製
+Copy path	複製路徑
+Copy text or a picture — it will show up here so you can paste it again later.	複製文字或圖片後，它們會顯示在這裡，方便您之後再次貼上。
+Copying the FavorOS system image (SquashFS) to the target volume...	正在將 FavorOS 系統映像檔 (SquashFS) 複製到目標磁碟區...
+Copying the system image…	正在複製系統映像檔…
+Copying the system…	正在複製系統…
+Copying…	正在複製…
+Cores	核心數
+Corrupted base64 data in the SSH key	SSH 金鑰中的 base64 資料已損毀
+Could not apply the rules: {}	無法套用規則：{}
+Could not authenticate to “{0}” (check the Wi-Fi password)	無法驗證「{0}」（請檢查 Wi-Fi 密碼）
+Could not check for updates	無法檢查更新
+Could not connect to api.github.com. Check your internet access.	無法連線至 api.github.com。請檢查網際網路連線。
+Could not create folder {}: {1}	無法建立資料夾 {}：{1}
+Could not create {}: {1}	無法建立 {}：{1}
+could not download the components: check your internet connection	無法下載元件：請檢查網際網路連線
+Could not download the files. Check your internet connection and try again.	無法下載檔案。請檢查網際網路連線後再試一次。
+Could not download the Flathub catalogue. Check the internet connection.	無法下載 Flathub 目錄。請檢查網際網路連線。
+Could not end PID {1}: {}	無法結束 PID {1}：{}
+Could not initialize C:\\: {0}	無法初始化 C:\\：{0}
+Could not install “{}”	無法安裝「{}」
+Could not open {} for SHA-256: {1}	無法開啟 {} 以計算 SHA-256：{1}
+Could not parse number '{0}'	無法剖析數字 '{0}'
+Could not prepare the update file: {0}	無法準備更新檔案：{0}
+Could not save the password: {}	無法儲存密碼：{}
+Could not save {}: {1}	無法儲存 {}：{1}
+could not set up yay	無法設定 yay
+Could not start curl to check GitHub Releases: {0}	無法啟動 curl 以檢查 GitHub Releases：{0}
+Could not start dropbear: {0}	無法啟動 dropbear：{0}
+Could not start nmcli: {0}	無法啟動 nmcli：{0}
+Could not start the curl download: {0}	無法啟動 curl 下載：{0}
+Could not start wpa_supplicant: {0}	無法啟動 wpa_supplicant：{0}
+Could not start xrdp: {0}	無法啟動 xrdp：{0}
+Could not start {}: {1}	無法啟動 {}：{1}
+Could not write the rollback flag: {0}	無法寫入復原旗標：{0}
+Could not write {0}: {1}	無法寫入 {0}：{1}
+Could not write {}: {1}	無法寫入 {}：{1}
+CPU	CPU
+CPU time	CPU 時間
+Create	建立
+Create folder	建立資料夾
+Create: {} — {}	建立：{} — {}
+Created	建立時間
+Creating copy…	正在建立複本…
+Creating drive C:…	正在建立磁碟機 C:…
+Creating GPT partition table on {} ({})...	正在於 {} ({}) 上建立 GPT 分割區表...
+Creating partition: {} ({})	正在建立分割區：{} ({})
+Current password	目前密碼
+Cursor shape	游標形狀
+Cut	剪下
+d	天
+Dark	深色
+Dark style	深色樣式
+Data is stored on every disk. Losing one is not a problem.	資料會儲存在每個磁碟上，即使損壞其中一顆也沒有問題。
+Data will be lost	資料將會遺失
+Date	日期
+Date and time	日期與時間
+Date modified	修改日期
+Date, time and language	日期、時間與語言
+Default	預設
+Default apps	預設應用程式
+Degraded — a disk failed	已降級 — 有一顆磁碟故障
+Delete	刪除
+Delete everything in the trash forever?	要永久刪除資源回收筒中的所有項目嗎？
+Delete forever	永久刪除
+Delete partition {} ({}, {})	刪除分割區 {} ({}, {})
+Delete permanently	永久刪除
+Delete permanently?	要永久刪除嗎？
+Delete the selected items forever?	要永久刪除所選項目嗎？
+Deleted	已刪除
+Deleting partitions {} on {1}	正在刪除分割區 {}（位於 {1}）
+Description	描述
+Design capacity	設計容量
+Desktop	桌面
+Desktop and dock	桌面與 Dock
+Desktop portal: file dialogs, screenshots, settings for apps	桌面入口：檔案對話方塊、螢幕擷取畫面與應用程式設定
+Desktop settings	桌面設定
+Desktop, dock, top bar and workspaces	桌面、Dock、頂端列與工作區
+Details	詳細資料
+Developer tools	開發人員工具
+Device	裝置
+Device detection	裝置偵測
+Device {} can now be safely removed.	現在可以安全地移除裝置 {}。
+Devices did not appear: {}	裝置未出現：{}
+Dimensions	尺寸
+Disable while typing	打字時停用
+Disabled	已停用
+Discard	捨棄
+Disconnect	中斷連線
+Disconnected	已中斷連線
+Disconnecting…	正在中斷連線…
+Disk	磁碟
+Disk read / written	磁碟讀取 / 寫入
+Disk too small: at least 2 GB is required on each disk.	磁碟空間過小：每顆磁碟至少需要 2 GB。
+Disk {}	磁碟 {}
+Disks	磁碟
+Disks and USB drives	磁碟與 USB 隨身碟
+Disks work together, no protection from a disk failure	多個磁碟共同運作，但不提供磁碟故障保護
+Display	顯示器
+Display arrangement	顯示器排列
+Display charge percentage next to the battery icon in the top bar	在頂端列的電池圖示旁顯示電量百分比
+Display settings are not available	無法使用顯示器設定
+DNS	DNS
+DNS servers must be IP addresses, e.g. 1.1.1.1.	DNS 伺服器必須是 IP 位址，例如 1.1.1.1。
+Do not disturb	勿擾模式
+Dock	Dock
+Document	文件
+Documents	文件
+Done	完成
+Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	完成！（預覽模式：主機的實際磁碟未被變更。在 Live FavorOS 中：{}）
+Done.	完成。
+Double click!	按兩下！
+Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	按兩下 .exe 檔案即可執行。遊戲與程式皆存放在磁碟機 C:，與 Windows 相同。
+Download and install	下載並安裝
+Download error {}: {}	下載錯誤 {}：{}
+Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	下載的檔案 {} 不是有效的 SquashFS 映像檔（已損毀或為 HTML 回應）。
+Downloading FavorOS {}…	正在下載 FavorOS {}…
+Downloading the Flathub catalogue…	正在下載 Flathub 目錄…
+Downloading {} components…	正在下載 {} 元件…
+Downloads	下載
+Drag a window to a screen edge to fill half of it, to the top — to maximise.	將視窗拖曳至螢幕邊緣可貼齊一半畫面，拖曳至頂端即可最大化。
+Drive C:	磁碟機 C:
+Drive C: needs at least 4 GB.	磁碟機 C: 至少需要 4 GB。
+drive C: {}	磁碟機 C: {}
+Driver	驅動程式
+Drives	磁碟機
+Drop here to bookmark	拖放至此加入書籤
+Drop on another app to make a folder	拖放到另一個應用程式上即可建立資料夾
+dropbear exited with an error (code {}). Check /run/favor-ssh.log	dropbear 發生錯誤並結束（代碼 {}）。請檢查 /run/favor-ssh.log
+Dunes	沙丘
+Duplicate	製作複本
+Duration	長度
+DVD/ISO drive	DVD/ISO 光碟機
+e.g. Office	例如：辦公室
+Each desktop keeps its own windows. Super+1…4 switches between them.	每個桌面各自保留其視窗，按 Super+1…4 即可切換。
+Earlier this year	今年較早
+Eco (30 fps)	節能 (30 fps)
+Edit	編輯
+Effects	視覺效果
+Emoji	表情符號
+Empty	空
+empty command	空白指令
+Empty document	空白文件
+Empty trash	清理資源回收筒
+Empty Trash	清理資源回收筒
+en {}	zh_TW {}
+Enable intermediate 125%, 150% and 175% scale steps	啟用 125%、150% 與 175% 等中間縮放比例
+Enabled	已啟用
+ENABLED (Linux kernel)	已啟用（Linux 核心）
+End	結束
+End process tree	結束處理程序樹狀結構
+End task	結束工作
+End “%1” and all its child processes? Unsaved data will be lost.	要結束「%1」及其所有子處理程序嗎？未儲存的資料將會遺失。
+Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	放大指標周圍的螢幕畫面 · Super+Alt+8 開關，使用 Super+Alt+= 與 Super+Alt+− 縮放
+Enter a name for the rule.	請輸入規則名稱。
+Enter Password	輸入密碼
+Enter the network name (SSID)	輸入網路名稱 (SSID)
+Enter the PIN or passkey for {}:	請輸入 {} 的 PIN 碼或配對金鑰：
+Enter this code on {}:	請在 {} 上輸入此代碼：
+Enter your name.	請輸入您的名稱。
+EnvironmentFile {} not found	找不到 EnvironmentFile {}
+Erase disk	清除磁碟
+Error creating {}: {1}	建立 {} 時發生錯誤：{1}
+Error downloading the OTA image.	下載 OTA 映像檔時發生錯誤。
+Error reading volumes: {0}	讀取磁碟區時發生錯誤：{0}
+Error reading {} for SHA-256: {1}	讀取 {} 以計算 SHA-256 時發生錯誤：{1}
+Error saving the key: {0}	儲存金鑰時發生錯誤：{0}
+Error saving the keys: {0}	儲存金鑰時發生錯誤：{0}
+Error saving the pending image: {0}	儲存待套用映像檔時發生錯誤：{0}
+Error starting curl: {0}	啟動 curl 時發生錯誤：{0}
+Error starting engine {}: {1}	啟動引擎 {} 時發生錯誤：{1}
+Error writing {}: {1}	寫入 {} 時發生錯誤：{1}
+Ethernet	乙太網路
+Every disk holds a full copy; survives a failed disk	每顆磁碟皆保留完整複本；可承受單顆磁碟故障
+Existing file	現有檔案
+exit code {}	結束代碼 {}
+Expected ',' or ']' at position {}	位置 {} 預期應為 ',' 或 ']'
+Expected ',' or '}}' at position {}	位置 {} 預期應為 ',' 或 '}}'
+Expected ':' after key \"{0}\"	鍵 \"{0}\" 之後預期應為 ':'
+Expected a JSON literal at position {}	位置 {} 預期應為 JSON 常值
+Expected a JSON string at position {}	位置 {} 預期應為 JSON 字串
+Explore	探索
+Extra Ctrl	額外 Ctrl 鍵
+Extract here	在此解壓縮
+Extracting…	正在解壓縮…
+Failed to run rfkill	執行 rfkill 失敗
+Failed to start {0}: {1}	啟動 {0} 失敗：{1}
+Fast finger movements move the pointer further	快速移動手指時讓指標移動更遠
+Faster than one disk and survives the failure of any one of them.	比單顆磁碟更快，且可承受任一顆磁碟故障。
+favor-box as-user -- program [arguments]	favor-box as-user -- 程式 [引數]
+favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <package>	favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <套件>
+favor-box install <file.deb|.rpm|.pkg.tar.zst>	favor-box install <檔案.deb|.rpm|.pkg.tar.zst>
+favor-box launch <box> <package>	favor-box launch <容器> <套件>
+favor-box: unknown command \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>	favor-box：未知指令「{0}」\n  list | create <box> | enter <box> | run <box> -- cmd | install <檔案> | sync | rm <box>
+favor-svc — FavorOS service manager\n\n  favor-svc daemon\n  favor-svc <systemctl command> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]	favor-svc — FavorOS 服務管理員\n\n  favor-svc daemon\n  favor-svc <systemctl 指令> [服務…]\n  service <服務> start|stop|restart|status\n  journalctl -u <服務> [-f] [-n N]
+Favorites	最愛
+FavorOS (mirror {})	FavorOS（鏡像 {}）
+FavorOS apps ({}):	FavorOS 應用程式（{}）：
+FavorOS connects to these networks automatically. The last one you chose is preferred.	FavorOS 會自動連線至這些網路，並優先選擇您上次使用的網路。
+FavorOS diagnostics:	FavorOS 診斷資訊：
+FavorOS drives found:	找到的 FavorOS 磁碟機：
+FavorOS installation	FavorOS 安裝程式
+FavorOS installation complete! Volume: {} ({}) • casefold={}	FavorOS 安裝完成！磁碟區：{} ({}) • casefold={}
+FavorOS is built with Smithay and Slint (slint.dev).	FavorOS 採用 Smithay 與 Slint (slint.dev) 建置。
+FavorOS is installed	FavorOS 已安裝完成
+FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.	FavorOS 目前正從 USB 隨身碟執行：應用程式會儲存在記憶體中，大型應用程式將無法安裝。請安裝 FavorOS 以完整使用應用程式商店。
+FavorOS is up to date	FavorOS 已是最新版本
+FavorOS Media	FavorOS 媒體
+FavorOS sysroot initialized:	已初始化 FavorOS sysroot：
+FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.	FavorOS 更新 {}（{:.1} MB，{2}）已備妥可安裝。請重新啟動電腦以套用更新。
+FavorOS updates as a whole: the system image is replaced on restart, your files stay.	FavorOS 以整體方式更新：系統映像檔會在重新啟動時替換，您的檔案都會保留。
+FavorOS Windows Runner	FavorOS Windows 執行器
+FavorOS {} is available	FavorOS {} 可供更新
+File	檔案
+File already exists	檔案已存在
+File operations	檔案操作
+Files	檔案
+Files found	找到的檔案
+Filesystem	檔案系統
+Find	尋找
+Find in document	在文件中尋找
+Find in history…	在歷程記錄中尋找…
+Finding out where you are…	正在偵測您的位置…
+Fingers for gestures	手勢指頭數
+Finishing the setup…	正在完成設定…
+Firewall	防火牆
+Firewall turned off.	防火牆已關閉。
+Flatpak is not installed in this system.	此系統尚未安裝 Flatpak。
+Folder	資料夾
+Folder not found	找不到資料夾
+Folders	資料夾
+Folders first	資料夾優先
+Folds	摺紋
+Font	字型
+Font size	字型大小
+For apps started after the change	適用於變更後啟動的應用程式
+For example, Alex	例如：小明
+For example, Game server	例如：遊戲伺服器
+For left-handed use, choose the right button	若習慣使用左手，請選擇右鍵
+Forget	忘記
+Format	格式
+format as boot partition	格式化為開機分割區
+format as drive C:	格式化為磁碟機 C:
+Formatting boot partition {0}	正在格式化開機分割區 {0}
+Formatting the UEFI system partition (FAT32) on {0}...	正在格式化 {0} 上的 UEFI 系統分割區 (FAT32)...
+Formatting {0} as ext4 (casefold for C:\\)...	正在將 {0} 格式化為 ext4（供 C:\\ 使用的 casefold）...
+Four or more disks; fast and survives a failed disk	四顆以上磁碟；速度快且可承受單顆磁碟故障
+fps	fps
+Fractional scaling	分數縮放
+Free	可用
+Free space	可用空間
+Free space: {}	可用空間：{}
+Frequency driver	頻率驅動程式
+From	從
+From the location of your network	依據您的網路位置
+from {}	來自 {}
+Frosted glass under the top bar, dock and menus	頂端列、Dock 與選單下方顯示毛玻璃效果
+Full charge capacity	完全充電容量
+Fully charged	已充飽電
+Games	遊戲
+Gateway	閘道
+gateway	閘道
+GB	GB
+General	一般
+Genie	神奇效果
+GHz	GHz
+GitHub API rate limit reached. Try again in a few minutes.	已達 GitHub API 速率限制。請幾分鐘後再試。
+GitHub API returned HTTP {0}. Check your internet connection.	GitHub API 傳回 HTTP {0}。請檢查網際網路連線。
+GitHub API returned HTTP {0}. Repository: {1}	GitHub API 傳回 HTTP {0}。存放庫：{1}
+GitHub connection error: {0}	GitHub 連線錯誤：{0}
+Go to desktop 1…4	切換至桌面 1…4
+Good afternoon, {}	午安，{}
+Good evening, {}	晚安，{}
+Good morning and the date in the top-left corner	在左上角顯示早安問候與日期
+Good morning, {}	早安，{}
+Good night, {}	晚安，{}
+GPU	GPU
+GPU clock	GPU 時脈
+Graphics	顯示卡
+Graphics and photo	繪圖與攝影
+Gray	灰色
+Green	綠色
+Greeting	問候語
+Group	群組
+h	小時
+Handles	控制代碼
+Hard disk ({0})	硬碟 ({0})
+Hardware address	硬體位址
+HDD	HDD
+Headphones, mice, keyboards and other devices	耳機、滑鼠、鍵盤與其他裝置
+Healthy	良好
+hidden (Linux root isolated)	隱藏（已隔離 Linux 根目錄）
+High	高
+High contrast	高對比
+High performance and power usage	高效能與較高耗電量
+High priority	高優先順序
+Hills	山丘
+Hold a key here…	在此按住按鍵…
+Home	家目錄
+Home network	家用網路
+Horizon	地平線
+Hot corner, window switching and workspaces	熱點角落、視窗切換與工作區
+Hot corners	熱點角落
+How long to hold a key before it repeats	按住按鍵多久後開始重複輸入
+Huge	特大
+ICMP has no ports; leave the port empty.	ICMP 沒有連接埠；請將連接埠留空。
+Icon size	圖示大小
+Icons grow under the pointer	指標移過時放大圖示
+Icons on the desktop	桌面圖示
+If any disk fails, the data will be lost. Keep backups.	如果任一顆磁碟故障，資料將會遺失。請務必備份。
+If something broke after the last update.	如果上次更新後出現異常。
+If the server asks for it	若伺服器要求時
+Ignore accidental touches while typing on the keyboard	打字時忽略不小心的觸碰
+Image	圖片
+Image Viewer	圖片檢視器
+Images	圖片
+Import a WireGuard or OpenVPN file, or enter PPTP server details.	匯入 WireGuard 或 OpenVPN 檔案，或輸入 PPTP 伺服器詳細資訊。
+In use	使用中
+Include extension	包含副檔名
+Incoming	連入
+Incoming connections are closed by default. Change profiles and rules in the Firewall app.	預設關閉所有連入連線。您可以在「防火牆」應用程式中變更設定檔與規則。
+Incoming connections are closed; ping and discovery in the local network work.	已關閉連入連線；區域網路中的 ping 與裝置探索仍可運作。
+Incomplete expression	運算式不完整
+Incomplete SSH key format (expected: <type> <base64> [comment])	SSH 金鑰格式不完整（應為：<type> <base64> [comment]）
+Initialization error: {0}	初始化錯誤：{0}
+Initializing unified drive C:\\ (casefold, user {})...	正在初始化統一磁碟機 C:\\（casefold，使用者 {}）...
+Input	輸入
+Input device	輸入裝置
+Input level	輸入位準
+Input sources	輸入來源
+Input volume	輸入音量
+Install	安裝
+Install a program	安裝程式
+Install now	立即安裝
+Install on a single disk.	安裝至單一磁碟。
+Installation failed	安裝失敗
+Installation failed (code {0}).	安裝失敗（代碼 {0}）。
+Installation failed.	安裝失敗。
+installed	已安裝
+Installed	已安裝
+Installed version: {}	已安裝版本：{}
+Installing FavorOS…	正在安裝 FavorOS…
+Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	正在於 {2} 安裝 UEFI 開機載入程式（BOOTX64.EFI + 核心）（鏡像 {}/{}）...
+Installing…	正在安裝…
+Interface language	介面語言
+Interface language, clock and time zone	介面語言、時鐘與時區
+internal error	內部錯誤
+Internet	網際網路
+Invalid \\uXXXX	無效的 \\uXXXX
+Invalid characters in name	名稱包含無效字元
+Invalid disk configuration.	無效的磁碟設定。
+Invalid GitHub API response: {0}	無效的 GitHub API 回應：{0}
+Invalid hex number \\u{0}	無效的十六進位數字 \\u{0}
+Invalid JSON number	無效的 JSON 數字
+invalid package name	無效的套件名稱
+Invalid UTF-8 string in JSON	JSON 中包含無效的 UTF-8 字串
+Invert selection	反向選取
+Invisible on the network: no ping replies, protection against scans and SYN floods.	在網路中隱藏：不回應 ping，並防範連接埠掃描與 SYN 洪水攻擊。
+IP address: {}	IP 位址：{}
+IPv4 address	IPv4 位址
+IPv6 address	IPv6 位址
+Items in Trash can be restored or permanently removed.	資源回收筒中的項目可以還原或永久刪除。
+Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}	{0}.service 工作失敗：{1}\n請參閱：systemctl status {0} 或 journalctl -u {0}
+KB	KB
+Keep	保留
+Keep both	兩者都保留
+Keep partitions	保留分割區
+Keep these display settings?	要保留這些顯示器設定嗎？
+Kernel	核心
+Keyboard	鍵盤
+Keyboard shortcuts	鍵盤快速鍵
+Landscape	橫向
+Landscape (flipped)	橫向（翻轉）
+Language	語言
+Large	大
+Large text	大型文字
+Last week	上週
+Late frames	延遲影格
+Later	稍後
+Launch preparation error: {0}	啟動準備錯誤：{0}
+Layout switching	配置切換
+Layouts and keyboard shortcuts	鍵盤配置與快速鍵
+Leave the new password empty to remove it.	將新密碼留空即可移除密碼。
+Left	左側
+Left {}%	左聲道 {}%
+License	授權條款
+Light	淺色
+Light style	淺色樣式
+Light waves	光波
+Limit the rate of new connections.	限制新連線的速率。
+lines	行
+Lines: {}	行數：{}
+Link	連結
+Link speed	連線速度
+Listening ports	接聽中的連接埠
+Live	動態
+Live microphone level	即時麥克風音量
+Live pictures	動態桌布
+Live wallpapers are drawn by the graphics card and do not load the processor.	動態桌布由顯示卡繪製，不會增加處理器負擔。
+Loading pictures…	正在載入圖片…
+Local disk	本機磁碟
+Local disk (C:)	本機磁碟 (C:)
+Local network discovery	區域網路探索
+Location	位置
+Lock	鎖定
+Lock screen	鎖定畫面
+Lock the screen	鎖定螢幕
+Lock the screen after	於此時間後鎖定螢幕
+Log	記錄
+Log blocked packets	記錄已封鎖的封包
+Log out	登出
+Logging of blocked packets is off (Overview → Protection).	已關閉封鎖封包記錄（概覽 → 保護）。
+Logical processors	邏輯處理器
+Low	低
+Low priority	低優先順序
+m	分
+Magnification	放大倍率
+Magnifier	放大鏡
+Magnifier: zoom in	放大鏡：放大
+Magnifier: zoom out	放大鏡：縮小
+Mail	郵件
+Make a copy	建立複本
+Make default	設為預設
+Make FavorOS easier to see, hear and use	讓 FavorOS 更容易觀看、聆聽與操作
+Make primary	設為主要顯示器
+Manual address	手動設定位址
+Manual partitioning	手動分割
+Maximise	最大化
+Maximize window	最大化視窗
+Maximum isolation: stealth mode and every blocked packet is logged.	最高隔離等級：啟用隱身模式並記錄每一個被封鎖的封包。
+Maximum speed	最高速度
+MB	MB
+Mbit/s	Mbit/s
+mDNS, printers and file sharing in the home network.	家用網路中的 mDNS、印表機與檔案共享。
+Media	媒體
+Media Player	媒體播放器
+Medium	中
+Members	成員
+Memory	記憶體
+Memory clock	記憶體時脈
+Memory composition	記憶體組成
+Memory pressure	記憶體壓力
+Menu key	選單鍵
+Message bus between programs	程式間訊息匯流排
+MHz	MHz
+Middle click emulation	模擬中鍵點擊
+Minimize animation	最小化動畫
+Mirror	鏡像
+Missing tag_name field in the GitHub Releases response	GitHub Releases 回應中缺少 tag_name 欄位
+Mode	模式
+Model	型號
+Modified	修改日期
+Modified:	修改日期：
+More…	更多…
+Mount	掛載
+Mounted at	掛載於
+Mouse	滑鼠
+Mouse and touchpad	滑鼠與觸控板
+Move	移動
+Move to Trash	移至資源回收筒
+Move to “%1”	移至「%1」
+Move window to the next workspace	將視窗移至下一個工作區
+Move window to the previous workspace	將視窗移至上一個工作區
+Moving…	正在移動…
+ms	ms
+Multitasking	多工處理
+Music	音樂
+Music and video	音樂與視訊
+Muted	已靜音
+My devices	我的裝置
+Name	名稱
+Name + 001	名稱 + 001
+Name + 1	名稱 + 1
+Name + Date	名稱 + 日期
+Name cannot be empty	名稱不能為空
+Named Pipe creation error: {0}	Named Pipe 建立錯誤：{0}
+Named Pipe read error: {0}	Named Pipe 讀取錯誤：{0}
+Named Pipe write error: {0}	Named Pipe 寫入錯誤：{0}
+native binfmt_pe.ko in the kernel	核心原生 binfmt_pe.ko
+Natural scrolling	自然捲動
+Nearby devices	附近的裝置
+Needs {} disks	需要 {} 顆磁碟
+Network	網路
+Network connections	網路連線
+Network error while contacting GitHub: {0}	連線至 GitHub 時發生網路錯誤：{0}
+Network name	網路名稱
+Network printer	網路印表機
+Network profile	網路設定檔
+Network settings applied.	已套用網路設定。
+Never	永不
+new build	新組建
+New devices appear here automatically.	新裝置會自動顯示於此。
+New document	新增文件
+New document.txt	新增文件.txt
+New folder	新增資料夾
+New folder with selection	以所選項目建立資料夾
+New partition	新增分割區
+New password	新密碼
+New rule	新增規則
+New tab	新分頁
+New VPN connection	新增 VPN 連線
+New window	新視窗
+Newer	較新
+Next	下一步
+Next keyboard layout	下一個鍵盤配置
+Next workspace	下一個工作區
+nftables is not available here; rules are saved and applied in FavorOS.	此處無法使用 nftables；規則會儲存並於 FavorOS 中套用。
+Night light	夜間光線
+no	否
+no (console / X11)	否（主控台 / X11）
+No adapter	無介面卡
+No app to open this file	沒有可開啟此檔案的應用程式
+No applications available	沒有可用的應用程式
+No apps installed yet	尚未安裝任何應用程式
+No apps yet	尚無應用程式
+No Bluetooth adapter	無 Bluetooth 介面卡
+No Bluetooth adapter found	找不到 Bluetooth 介面卡
+no command	無指令
+No connection to GitHub. Check Wi-Fi or Ethernet.	無法連線至 GitHub。請檢查 Wi-Fi 或乙太網路。
+no container \"{0}\"	找不到容器「{0}」
+no container \"{0}\": favor-box create {0}	找不到容器「{0}」：favor-box create {0}
+No emoji found	找不到表情符號
+no ExecStart=	缺少 ExecStart=
+No file chosen (.conf)	尚未選擇檔案 (.conf)
+No file chosen (.ovpn)	尚未選擇檔案 (.ovpn)
+No free space found.	找不到可用空間。
+No matches	沒有相符項目
+No matching files found	找不到相符的檔案
+No microphone	無麥克風
+No new printers found	找不到新印表機
+No notifications	沒有通知
+No open windows	沒有開啟的視窗
+No paired devices	沒有已配對的裝置
+No partition selected for \"{}\".	尚未為「{}」選擇分割區。
+no password	無密碼
+No pictures here	這裡沒有圖片
+No printers are set up yet.	尚未設定任何印表機。
+No printers yet	尚無印表機
+No programs are listening for connections.	目前沒有程式正在接聽連線。
+No response from the GitHub API.	GitHub API 沒有回應。
+No RootFS image (*.sqsh) found in the GitHub release.	在 GitHub 發行版本中找不到 RootFS 映像檔 (*.sqsh)。
+No RT_GROUP_ICON icon group found in the file.	在檔案中找不到 RT_GROUP_ICON 圖示群組。
+No rules yet.	尚無規則。
+No sound output found.	找不到音效輸出裝置。
+No startup apps. Apps added to startup in their settings, and programs in the Windows Startup folder, appear here.	沒有開機啟動應用程式。在應用程式設定中加入開機啟動的項目，以及 Windows「啟動」資料夾中的程式，都會顯示於此。
+No suitable apps	沒有適合的應用程式
+No VPN connections	沒有 VPN 連線
+No Wi-Fi adapter	無 Wi-Fi 介面卡
+No Wi-Fi adapter found	找不到 Wi-Fi 介面卡
+No Wi-Fi adapter found (/sys/class/net/*/wireless)	找不到 Wi-Fi 介面卡 (/sys/class/net/*/wireless)
+No windows on this desktop	此桌面上沒有視窗
+no {} image in the catalog	目錄中沒有 {} 映像檔
+None	無
+none	無
+Normal	標準
+Not available	無法使用
+Not chosen	未選擇
+Not connected	未連線
+Not defined	未定義
+Not enough disk space.	磁碟空間不足。
+Not found	找不到
+not installed	未安裝
+not installed (expected in {})	未安裝（應位於 {}）
+not loaded (run: modprobe ntsync)	未載入（請執行：modprobe ntsync）
+not loaded (using user-space fallback)	未載入（使用使用者空間備援模式）
+Not measured	未測量
+Not mounted	未掛載
+not registered	未註冊
+Not running	未執行
+not set	未設定
+Not synchronized	未同步
+Note: \"{0}\" is run as \"{1}\".	注意：「{0}」將以「{1}」執行。
+Nothing	無動作
+Nothing found	找不到任何項目
+Nothing here yet	這裡目前是空的
+Nothing was blocked recently.	最近沒有任何連線被封鎖。
+Notifications	通知
+Notifications and calendar	通知與行事曆
+NT Registry read error: {0}	NT 登錄檔讀取錯誤：{0}
+NT Registry write error: {0}	NT 登錄檔寫入錯誤：{0}
+NumLock on at startup	開機時啟用 NumLock
+NVMe drive ({0})	NVMe 磁碟 ({0})
+occupies	佔用
+off	關閉
+Off	關閉
+Off: the pointer moves exactly with the mouse — better for games and precise work	關閉：指標完全跟隨滑鼠移動 — 較適合遊戲與精細作業
+Office	辦公
+OK	確定
+Older	較舊
+on	開啟
+On	開啟
+On a schedule	依排程
+On battery	使用電池
+On-screen keyboard	螢幕小鍵盤
+One disk	單一磁碟
+Only in the notification list	僅顯示於通知清單
+Only programs allowed by rules can connect out. For experts.	僅規則允許的程式可建立連出連線。適合進階使用者。
+Only the current workspace	僅目前工作區
+Only urgent notifications show banners; the rest wait in the list	僅緊急通知會顯示橫幅；其餘保留於通知清單
+Open	開啟
+Open a PDF document to read it	開啟 PDF 文件以開始閱讀
+Open a video or music file to start playing	開啟視訊或音樂檔案以開始播放
+Open Desktop in Files	在「檔案」中開啟桌面
+Open document	開啟文件
+Open document…	開啟文件…
+Open file	開啟檔案
+Open file location	開啟檔案位置
+Open files	開啟中的檔案
+Open file…	開啟檔案…
+Open Firewall	開啟防火牆
+Open in new tab	在新分頁中開啟
+Open in new window	在新視窗中開啟
+Open in Terminal	在終端機中開啟
+Open in {}	在 {} 中開啟
+Open media	開啟媒體
+Open ports	開啟的連接埠
+Open Settings	開啟設定
+Open Terminal here	在此開啟終端機
+Open the App Store	開啟應用程式商店
+Open Trash	開啟資源回收筒
+Open with	開啟方式
+Open With	開啟方式
+Open with…	開啟方式…
+Open · signal {}%	開放式 · 訊號 {}%
+OpenVPN configuration	OpenVPN 設定
+OpenVPN file	OpenVPN 檔案
+Orange	橘色
+Orientation	方向
+Other application…	其他應用程式…
+Other computers can check that this one is online.	其他電腦可以檢查此電腦是否在線上。
+Other partitions left unchanged: {0}	其餘分割區保持不變：{0}
+Others	其他
+Otherwise Alt+Tab shows windows from all workspaces	否則 Alt+Tab 會顯示所有工作區的視窗
+Outgoing	連出
+Output	輸出
+Output and input devices, volume and system sounds	輸出與輸入裝置、音量與系統音效
+Output device	輸出裝置
+Overall utilization	整體使用率
+Overview	概覽
+Overview and search	概覽與搜尋
+Owner	擁有者
+Package not found in the repositories.	在存放庫中找不到此套件。
+Packets allowed	已允許的封包
+Packets blocked	已封鎖的封包
+Pages	頁數
+Pair	配對
+Parent process	父處理程序
+Particles	粒子
+Partition {} ({}, {}): {}	分割區 {} ({}, {})：{}
+Password	密碼
+Password changed.	密碼已變更。
+Password removed. Anyone can unlock this computer.	密碼已移除。任何人皆可解鎖這台電腦。
+Paste	貼上
+Paste a public SSH key (ssh-ed25519 or ssh-rsa)	貼上公開 SSH 金鑰（ssh-ed25519 或 ssh-rsa）
+Path	路徑
+Path copied	已複製路徑
+Pattern	格式
+Paused	已暫停
+PDF document	PDF 文件
+PDF documents	PDF 文件
+PDF Viewer	PDF 檢視器
+PE parse error: {0}	PE 剖析錯誤：{0}
+per second	每秒
+Performance	效能
+Permissions	權限
+Petals	花瓣
+Photos	相片
+Pictures	圖片
+PID	PID
+PIN or passkey	PIN 碼或配對金鑰
+Pin to dock	釘選到 Dock
+Pinned and running apps. Click a running app to show or hide it.	已釘選與執行中的應用程式。點選執行中的應用程式即可顯示或隱藏。
+Platform	平台
+Play a short chime on the active output	在目前的輸出裝置播放簡短提示音
+Play sounds for notifications and system events	播放通知與系統事件音效
+Plugged in	已接上電源
+Plugged in, not charging	已接上電源，未充電
+Pointer	指標
+Pointer acceleration	指標加速
+Pointer size	指標大小
+Pointer speed	指標速度
+Pointer speed, scrolling and touchpad gestures	指標速度、捲動與觸控板手勢
+Port 22. Sign in with the system password or a key.	連接埠 22。使用系統密碼或金鑰登入。
+Port 3389, for the Windows Remote Desktop client	連接埠 3389，適用於 Windows 遠端桌面用戶端
+Port 5900	連接埠 5900
+Port must be a number 1–65535, a range like 6000-6010 or a list.	連接埠必須為 1–65535 的數字、範圍（如 6000-6010）或清單。
+Port or range	連接埠或範圍
+Port {0} is reserved for the local RDP bridge — choose another port (for example, 5900).	連接埠 {0} 已保留給本機 RDP 橋接器 — 請選擇其他連接埠（例如 5900）。
+port {}	連接埠 {}
+Portals for Flatpak apps	Flatpak 應用程式入口
+Portrait	直向
+Portrait (flipped)	直向（翻轉）
+Position	位置
+Power	電源
+Power menu	電源選單
+Power mode	電源模式
+Power saver	省電模式
+Power saving	省電
+Preparing AUR package builds (base-devel, git, yay)…	正在準備 AUR 套件建置環境 (base-devel, git, yay)…
+Preparing disk {0}...	正在準備磁碟 {0}...
+Preparing pacman keys…	正在準備 pacman 金鑰…
+Preparing the disks…	正在準備磁碟…
+Preparing…	正在準備…
+Presentation	簡報
+Press Esc to cancel	按 Esc 取消
+Press keys…	請按下按鍵…
+Press left and right buttons together for a middle click	同時按下左鍵與右鍵以模擬中鍵點擊
+Press modifier keys one at a time: Ctrl, then C instead of Ctrl+C	依序單獨按下修飾鍵：先按 Ctrl 再按 C，取代同時按 Ctrl+C
+Press Super to see all windows, switch desktops and search for apps.	按下 Super 鍵即可檢視所有視窗、切換桌面並搜尋應用程式。
+Preview	預覽
+Preview mode: disks will not be changed.	預覽模式：不會變更任何磁碟。
+Preview open windows when hovering a dock icon	指標停留在 Dock 圖示上時預覽開啟中的視窗
+Previous workspace	上一個工作區
+Primary	主要
+Primary button	主要按鍵
+Primary display	主要顯示器
+Print	列印
+Print on both sides	雙面列印
+Print test page	列印測試頁
+Printer	印表機
+Printer address, e.g. 192.168.1.50	印表機位址，例如 192.168.1.50
+Printers	印表機
+Printers connected with USB and printers on your network that support IPP Everywhere or AirPrint are found automatically.	系統會自動探索透過 USB 連接的印表機，以及網路上支援 IPP Everywhere 或 AirPrint 的印表機。
+Printing…	正在列印…
+Priority	優先順序
+Prism	稜鏡
+Private memory	私用記憶體
+Processes	處理程序
+Processor	處理器
+Profile: {}. Rules: {}.	設定檔：{}。規則：{}。
+Program	程式
+program not found in the menu	選單中找不到該程式
+Programs	程式
+Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it.	此電腦上等待網路連線的程式。只有當規則允許時，外部才能存取該連接埠。
+Properties	內容
+protected	受保護
+Protection	保護
+Protection is off	保護已關閉
+Protection is on	保護已開啟
+Protects this computer from unwanted network connections	保護這台電腦免受不必要的網路連線侵擾
+Proxy	代理伺服器
+Public network	公用網路
+PulseAudio compatibility	PulseAudio 相容性
+Purple	紫色
+Push the pointer into a screen corner to run an action	將指標移至螢幕角落以執行動作
+Put your device into pairing mode to make it visible here.	請將您的裝置切換至配對模式，使其顯示於此處。
+Quick Look	快速查看
+Quick settings	快速設定
+RAID 0 · speed	RAID 0 · 速度
+RAID 1 · mirror	RAID 1 · 鏡像
+RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {0}).	RAID 10 需要偶數顆磁碟，且至少 4 顆（4、6、8；已選取：{0}）。
+RAID 10 · speed and safety	RAID 10 · 速度與安全
+RAID 5 needs at least 3 disks (selected: {0}).	RAID 5 至少需要 3 顆磁碟（已選取：{0}）。
+RAID 5 · balance	RAID 5 · 平衡
+RAID array	RAID 陣列
+Range	範圍
+RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	已將 RDP 設定於連接埠 {}（xrdp 與 favor-comp 橋接器將於 FavorOS 中啟動）{1}
+RDP server (remote desktop)	RDP 伺服器（遠端桌面）
+RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	RDP 伺服器 (xrdp) 正於連接埠 {} 執行（favor-comp 橋接器 :{}）{2}
+RDP server stopped{0}	RDP 伺服器已停止{0}
+RDP settings (port {}) saved (starting it live on the host needs root){1}	已儲存 RDP 設定（連接埠 {}）（在主機上即時啟動需要 root 權限）{1}
+Read	讀取
+Read aloud	朗讀
+reads up to {0}× faster	讀取速度最高快 {0} 倍
+reads up to {}× faster	讀取速度最高快 {} 倍
+Ready	就緒
+Ready to install	準備安裝
+real write	實際寫入
+Receive	接收
+Received	已接收
+Recent	最近項目
+Recent documents	最近開啟的文件
+Recently blocked connections.	最近封鎖的連線。
+Recently played	最近播放
+Recently used	最近使用
+recommended	建議
+Recommended applications	建議的應用程式
+Recovery	復原
+Red	紅色
+Redo	重做
+Redone	已重做
+Reduced performance and power usage	降低效能與耗電量以延長續航
+Refresh	重新整理
+Refresh rate	更新率
+Reject	拒絕
+Release over the dock to pin, or on the desktop to add a shortcut	放開於 Dock 上以釘選，或放開於桌面上以建立捷徑
+Release {0} has no *.sqsh file for an OTA update.	發行版本 {0} 沒有可供 OTA 更新的 *.sqsh 檔案。
+Remote access	遠端存取
+Remote desktop (RDP)	遠端桌面 (RDP)
+Removable	卸除式
+Removable disk	卸除式磁碟
+Remove	移除
+Remove from folder	從資料夾移除
+Remove installed Linux applications?	要移除已安裝的 Linux 應用程式嗎？
+Remove the installation media and restart the computer.	請移除安裝媒體並重新啟動電腦。
+Removing…	正在移除…
+Rename	重新命名
+Rename bookmark	重新命名書籤
+Rename folder	重新命名資料夾
+Repeat	再輸入一次
+Repeat delay	重複延遲
+Repeat speed	重複速度
+Repeat the password	再次輸入密碼
+Replace	取代
+Replace all	全部取代
+Replace text	取代文字
+Replace with	取代為
+Replaced: {}	已取代：{}
+Require encryption (MPPE 128-bit)	需要加密（MPPE 128 位元）
+Reset all	全部重設
+Resolution	解析度
+Resolution, refresh rate, scale, orientation and brightness	解析度、更新率、縮放比例、方向與亮度
+Restart	重新啟動
+Restart now	立即重新啟動
+Restart to finish the update	重新啟動以完成更新
+restarted too often (start-limit-hit)	重新啟動過於頻繁 (start-limit-hit)
+Restore	還原
+Restore or minimize window	還原或最小化視窗
+Results for “{}”	「{}」的搜尋結果
+Return to the previous version	返回上一版本
+Revert	還原變更
+Review	檢閱
+RFB/DES password	RFB/DES 密碼
+Right	右側
+Right Alt	右 Alt
+Right Ctrl	右 Ctrl
+Right Win	右 Win
+Right {}%	右聲道 {}%
+Roll back	復原版本
+Rollback to the previous FavorOS version is scheduled. Restart the system to perform it.	已排程復原至先前的 FavorOS 版本。請重新啟動系統以執行復原。
+Rules	規則
+Rules applied.	已套用規則。
+Rules are active in the kernel. Profile: {}	規則已在核心中生效。設定檔：{}
+Rules are checked from top to bottom; anything not allowed is blocked.	規則會由上而下依序檢查；任何未允許的連線都將遭到封鎖。
+Rules are saved but not active yet. Press Apply.	規則已儲存但尚未生效。請按下「套用」。
+Rules saved. They will be applied when FavorOS starts (no permission to change them now).	規則已儲存，將於 FavorOS 啟動時套用（目前沒有權限直接變更）。
+Run	執行
+Run new task	執行新工作
+Run with FavorOS (Windows)	使用 FavorOS 執行 (Windows)
+Running	執行中
+s	秒
+Safe to remove hardware	安全移除硬體
+Safely eject	安全退出
+Same as HTTP	與 HTTP 相同
+Save	儲存
+Save as	另存新檔
+Save as…	另存新檔…
+Save name	儲存名稱
+Saved	已儲存
+Saved networks	已儲存的網路
+Scale	縮放比例
+Scheduled rollback cancelled.	已取消排程的版本復原。
+Scientific	科學型
+Screen	螢幕
+Screen blank	關閉螢幕顯示
+Screen brightness	螢幕亮度
+Screen reader	螢幕閱讀器
+Screen recording	螢幕錄影
+Screen sharing (VNC)	螢幕分享 (VNC)
+Screenshot	螢幕擷取畫面
+Screenshot of an area	擷取選取區域
+Screenshot of the screen	擷取整個螢幕
+Scrollback history	回捲歷程記錄
+Scrolling speed	捲動速度
+Search	搜尋
+Search again	再次搜尋
+Search by name or PID	依名稱或 PID 搜尋
+Search emoji	搜尋表情符號
+Search in current folder and subfolders…	在目前資料夾與子資料夾中搜尋…
+Search languages	搜尋語言
+Search languages and layouts	搜尋語言與鍵盤配置
+Search programs	搜尋程式
+Search settings	搜尋設定
+Searching for nearby devices…	正在搜尋附近的裝置…
+Secondary click	次要按鍵點擊
+Secure tunnels to your office or a private network: WireGuard, OpenVPN and PPTP.	連線至辦公室或私人網路的安全通道：WireGuard、OpenVPN 與 PPTP。
+Secured · signal {}%	已加密 · 訊號 {}%
+Seeing	視覺
+Select a disk.	請選擇一顆磁碟。
+Select a nearby device below to pair it.	從下方選擇附近的裝置以進行配對。
+Select all	全選
+Select at least 2 disks for RAID 0.	RAID 0 至少需選擇 2 顆磁碟。
+Select at least 2 disks for RAID 1.	RAID 1 至少需選擇 2 顆磁碟。
+Select folder	選擇資料夾
+Select one disk.	請選擇一顆磁碟。
+Select or create a boot partition (EFI, 512 MB).	選擇或建立開機分割區（EFI，512 MB）。
+Select or create a partition for drive C:.	選擇或建立磁碟機 C: 的分割區。
+Selected items will be permanently deleted and cannot be restored.	所選項目將會被永久刪除且無法還原。
+selected {}	已選取 {}
+Selection	選取區域
+Send	傳送
+Sent	已傳送
+Sent to the printer	已傳送至印表機
+Server	伺服器
+Servers	伺服器
+Servers from your router or provider	由路由器或網路服務業者提供的伺服器
+Services	服務
+session user not found, running as root	找不到工作階段使用者，改以 root 身分執行
+Set	設定
+set (SHA-256)	已設定 (SHA-256)
+Set a password	設定密碼
+Set manually	手動設定
+Set the time zone automatically	自動設定時區
+Set time automatically	自動設定時間
+Setting up account {} (password={}, auto-login={})...	正在設定帳戶 {}（密碼={}，自動登入={}）...
+Settings	設定
+Several desktops	多個桌面
+SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.	SHA-256 總和檢查碼不相符！預期為 {}，實際為 {}。已拒絕此下載。
+SHA-256 verified ✓	SHA-256 驗證通過 ✓
+Shared	共用
+Shared GPU memory	共用 GPU 記憶體
+Show at start	啟動時顯示
+Show battery percentage	顯示電池百分比
+Show desktop	顯示桌面
+Show details	顯示詳細資料
+Show hidden files	顯示隱藏檔案
+Show in Files	在「檔案」中顯示
+Show in Store	在商店中顯示
+Show pointer	顯示指標
+Show seconds	顯示秒數
+Show the date	顯示日期
+Show the top bar and dock on this screen	在此螢幕顯示頂端列與 Dock
+Show Trash on Desktop	在桌面上顯示資源回收筒
+Show window previews	顯示視窗預覽
+Showing first 200 KB	顯示前 200 KB
+Shown on the Log page.	顯示於「記錄」頁面。
+Shut down	關機
+Sign in automatically	自動登入
+Sign-in and lock	登入與鎖定
+Signal	訊號
+Silently drop unwanted packets instead of refusing them.	直接丟棄不必要的封包，而非回傳拒絕訊息。
+Single click	按一下
+Single disk	單一磁碟
+Size	大小
+Size, GB	大小 (GB)
+Skip	略過
+Skip the lock screen when the computer starts	電腦啟動時略過鎖定畫面
+Sleep	睡眠
+Slow motion of the live wallpaper on the desktop	桌面上的動態桌布緩慢移動
+Small	小
+Smart	智慧
+Smooth (display rate)	流暢（螢幕更新率）
+Smooth cursor animation	流暢游標動畫
+Smooth transitions in windows and menus	視窗與選單的流暢轉場效果
+Snap to the left / right half	貼齊左半邊 / 右半邊
+Snap windows	貼齊視窗
+software fallback (FS without -O casefold)	軟體備援模式（檔案系統未啟用 -O casefold）
+Some target names conflict with existing files.	部分目標名稱與現有檔案衝突。
+Sort alphabetically	依字母排序
+Sort by	排序方式
+Sound	音效
+Sound test	音效測試
+Source	來源
+Source address	來源位址
+Source code	原始碼
+Source file	來源檔案
+Source must be any, an IP address or a network like 192.168.1.0/24.	來源必須是 any、IP 位址或網路區段（例如 192.168.1.0/24）。
+Speaks the focused window, notifications and menu items	朗讀目前焦點視窗、通知與選單項目
+Special characters	特殊字元
+Speech synthesis is not installed in this system image	此系統映像檔未安裝語音合成功能
+Speed	速度
+Speed and mirror	速度與鏡像
+Speed and protection	速度與保護
+Spreadsheet	試算表
+SquashFS verified ✓	SquashFS 驗證通過 ✓
+SSD	SSD
+SSD drive ({0})	SSD 磁碟 ({0})
+SSH (terminal)	SSH（終端機）
+SSH configured on port {} (the dropbear daemon will start in FavorOS){1}	已將 SSH 設定於連接埠 {}（dropbear 背景服務將於 FavorOS 中啟動）{1}
+SSH remote access	SSH 遠端存取
+SSH server (Dropbear) running on port {}{1}	SSH 伺服器 (Dropbear) 正於連接埠 {} 執行{1}
+SSH server (remote terminal)	SSH 伺服器（遠端終端機）
+SSH server stopped{0}	SSH 伺服器已停止{0}
+SSH settings (port {}) saved (starting it live on the host needs root){1}	已儲存 SSH 設定（連接埠 {}）（在主機上即時啟動需要 root 權限）{1}
+Standard performance and power usage	平衡的效能與耗電量
+Start	開始
+Start at	起始編號
+Start it: favor-svc daemon &	請啟動服務：favor-svc daemon &
+start process did not finish in time	啟動程序未能及時完成
+start process exited: {}	啟動程序已結束：{}
+Started	已啟動
+Started the separate “FavorOS Firewall” app	已啟動獨立的「FavorOS 防火牆」應用程式
+Starting service {0}…	正在啟動服務 {0}…
+Startup apps	開機啟動應用程式
+Startup impact	啟動影響
+State	狀態
+Status	狀態
+Stealth mode	隱身模式
+Sticky keys	相黏鍵
+Stop recording	停止錄影
+Stopped	已停止
+Stored	已儲存
+Strict	嚴格
+Stronger text and borders in the shell and FavorOS apps	加強系統介面與 FavorOS 應用程式中的文字與邊框對比
+Style	樣式
+Suspended	已暫停
+Swap	交換空間
+Swap Alt and Win	對調 Alt 與 Win 鍵
+Swap file	交換檔案
+Swipe up for overview and apps, left or right to switch workspaces	向上滑動開啟概覽與應用程式，向左或向右滑動切換工作區
+Switch keyboard layout	切換鍵盤配置
+Switch layouts with	切換配置快速鍵
+Switch window	切換視窗
+Switch windows	切換視窗
+Switching between apps (Alt+Tab)	切換應用程式 (Alt+Tab)
+Symbols	符號
+SYN flood protection	SYN 洪水攻擊防護
+Synchronize	同步
+Synchronize now	立即同步
+Synchronized	已同步
+system	系統
+System default	系統預設
+System details	系統詳細資訊
+System folder	系統資料夾
+System library {0} is missing: add it to the C:\\Windows\\System32 base layer or a compat-db.toml rule	缺少系統程式庫 {0}：請將其加入 C:\\Windows\\System32 基礎層或 compat-db.toml 規則
+System processes	系統處理程序
+System sounds	系統音效
+System sounds volume	系統音效音量
+Tags	標籤
+Tap to click	輕觸點按
+Tap with one finger to left-click, two fingers to right-click	單指輕觸為左鍵，雙指輕觸為右鍵
+Task Manager	工作管理員
+Task manager	工作管理員
+TB	TB
+Technology	技術
+Temperature	溫度
+Terminal	終端機
+Test	測試
+Test PE generated ({2}): {} ({} bytes)	已產生測試 PE ({2})：{}（{} 位元組）
+Text	文字
+Text 20 % larger	文字放大 20%
+Text document	純文字文件
+Text Editor	文字編輯器
+Text files	純文字檔案
+Text to add	要加入的文字
+The app exited with code {}.	應用程式已結束，結束代碼為 {}。
+The app needs the .NET / Wine Mono runtime in the FavorOS image	此應用程式需要 FavorOS 映像檔中的 .NET / Wine Mono 執行時期
+The boot partition is too small (100 MB or more is needed).	開機分割區過小（至少需要 100 MB）。
+The boot partition needs 512 MB of free space.	開機分割區需要 512 MB 可用空間。
+The built-in Win32 engine was not found (expected in {}/bin/wine or in PATH).\nIn Stage 2 the engine (Wine + DXVK + VKD3D) will be packaged into the FavorOS image.	找不到內建 Win32 引擎（應位於 {}/bin/wine 或 PATH 中）。\n在階段 2 中，該引擎（Wine + DXVK + VKD3D）將會封裝至 FavorOS 映像檔。
+The catalogue is empty	目錄為空
+The Compose key types characters like «, », —, €, ©, é: press it, then two keys (for example Compose < < = «).	Compose 鍵可輸入 «、»、—、€、©、é 等特殊字元：先按 Compose 鍵，再依序按下兩個按鍵（例如 Compose < < = «）。
+The current password is wrong.	目前的密碼不正確。
+the daemon exited right after starting	背景服務在啟動後立即結束
+The disk uses the old MBR format. To install FavorOS, wipe the disk (a GPT table will be created).	此磁碟使用舊式 MBR 格式。若要安裝 FavorOS，請清除磁碟（將建立 GPT 分割區表）。
+The disk will be wiped completely ({} partitions will be deleted)	整個磁碟將被完全清除（將刪除 {} 個分割區）
+The document has unsaved changes. Discard them?	文件有尚未儲存的變更。要捨棄嗎？
+The downloaded file is not a valid SquashFS image.	下載的檔案不是有效的 SquashFS 映像檔。
+The favor-fwcore app was not found (/usr/bin/favor-fwcore)	找不到 favor-fwcore 應用程式 (/usr/bin/favor-fwcore)
+The FavorOS service manager is not responding ({}: {1}).	FavorOS 服務管理員沒有回應（{}：{1}）。
+The first layout is used by default. Switch between them with the shortcut below or from the top bar.	第一個配置為預設值。可使用下方快速鍵或從頂端列切換。
+The gateway must be in the same network as the address.	閘道必須與位址位於同一網路中。
+The key must be on a single line	金鑰必須位於單一行內
+The language changes immediately in the shell and the apps.	語言變更會立即套用至系統介面與應用程式。
+The new partition \"{}\" did not appear in the system.	新分割區「{}」未出現在系統中。
+The package conflicts with programs already installed.	此套件與已安裝的程式衝突。
+The password must be at least 4 characters long.	密碼長度必須至少為 4 個字元。
+The password must have at least 4 characters.	密碼必須至少包含 4 個字元。
+The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password.	密碼可保護鎖定畫面與遠端登入 (SSH)。留空則可免密碼登入。
+The password protects the lock screen, the console and remote sign-in (SSH).	密碼可保護鎖定畫面、主控台與遠端登入 (SSH)。
+The passwords do not match.	兩次輸入的密碼不相符。
+The picture of this layout is not available.	無法顯示此鍵盤配置的圖片。
+The prepared update was cancelled and removed from disk.	已取消備妥的更新並將其從磁碟中移除。
+The previous settings return in {} s.	將在 {} 秒後恢復原本的設定。
+The previous version will start after restart	重新啟動後將進入上一版本
+The printing service is not running in this system image.	此系統映像檔中未執行列印服務。
+The quick brown fox jumps over the lazy dog	微風迎客，軟語伴茶
+The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	所選磁碟容量不同（{} 與 {}）：RAID 陣列容量將以最小的磁碟（{}）為準。
+The speed of RAID 0 and the reliability of RAID 1.	兼具 RAID 0 的速度與 RAID 1 的可靠性。
+The Start menu is empty ({}).	「開始」選單是空的（{}）。
+The system keeps running	系統會繼續執行
+The tools for this VPN type are not installed in this system image.	此系統映像檔未安裝此類 VPN 所需的工具。
+The VNC port must be in the range 1024..65535 (usually 5900).	VNC 連接埠必須介於 1024..65535 之間（通常為 5900）。
+The whole disk is erased and used for FavorOS.	整個磁碟將被清除並用於安裝 FavorOS。
+The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	整個磁碟將被清除。有多顆磁碟嗎？請選擇「RAID 陣列」來合併使用。
+The whole disk is used for FavorOS	整個磁碟皆用於 FavorOS
+The whole system updates at once and can roll back if something goes wrong.	整個系統會一次更新，若發生問題可復原回上一版本。
+The {} container already exists	容器 {} 已存在
+The {} container is ready. Its programs will appear in the FavorOS menu.	容器 {} 已就緒，其中的程式將會顯示在 FavorOS 選單中。
+Theme	主題
+Theme, accent colour and wallpaper	主題、強調色與桌布
+There are unsaved changes.	有尚未儲存的變更。
+These are installed applications. Please remove them via the Store.	這些是已安裝的應用程式，請透過「應用程式商店」移除。
+They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	這些設定僅在 FavorOS 工作階段 (favor-comp) 中有效。請正常啟動 FavorOS 後再重新開啟此頁面。
+This cannot be undone.	此操作無法復原。
+This folder is empty	此資料夾是空的
+This is how text looks with your settings.	這是套用您設定後的文字外觀。
+This is the installation USB drive — you cannot install onto it.	這是安裝用的 USB 隨身碟，無法將系統安裝至此裝置。
+This item will be permanently deleted and cannot be restored.	此項目將會被永久刪除且無法還原。
+This month	本月
+This name cannot be used	無法使用此名稱
+this package has no windowed program: start it from the Terminal	此套件沒有視窗程式：請從終端機啟動
+This release only has an ISO image. For a seamless OTA update, attach favoros-rootfs.sqsh (script os-builder/publish-release.sh).	此發行版本僅包含 ISO 映像檔。若要支援無縫 OTA 更新，請附加 favoros-rootfs.sqsh（指令碼 os-builder/publish-release.sh）。
+This week	本週
+Thousands of Linux apps from Flathub: browsers, office, games, graphics.	來自 Flathub 的數千款 Linux 應用程式：瀏覽器、辦公軟體、遊戲、繪圖工具。
+Threads	執行緒
+Three or more disks; survives one failed disk	三顆以上磁碟；可承受單顆磁碟故障
+Throughput	輸送量
+Tick two or more disks — they become one drive C:. Everything on them will be erased.	勾選兩顆以上磁碟，它們將合併為單一磁碟機 C:。磁碟上的所有資料都將被清除。
+Time	時間
+Time left	剩餘時間
+Time zone	時區
+to	至
+Today	今天
+Too many attempts. Try again in {} s.	嘗試次數過多，請在 {} 秒後再試。
+Top bar	頂端列
+Top left	左上角
+Top right	右上角
+Touchpad	觸控板
+Touchpad gestures	觸控板手勢
+Transfer rate	傳輸速率
+Trash	資源回收筒
+Trash is empty	資源回收筒是空的
+Try again	再試一次
+Try FavorOS without installing	免安裝試用 FavorOS
+Try it	試試看
+Try it: click or double-click here, scroll over it	試試看：在此按一下、按兩下或捲動
+Turn off only for servers without encryption.	僅適用於不支援加密的伺服器時關閉。
+Turn off screen	關閉螢幕
+Turn off to allow keys only	關閉以僅允許使用金鑰登入
+Turn on and off at set times	於指定時間自動開啟與關閉
+Turn the screen off after inactivity	閒置一段時間後關閉螢幕
+Two-finger click	雙指點按
+Type	類型
+Type the name of a program, a command or a Windows program (.exe).	輸入程式名稱、指令或 Windows 程式 (.exe)。
+Type to search apps and files	輸入以搜尋應用程式與檔案
+Type with the mouse or a touch screen; also opens from the keyboard icon in the panel	使用滑鼠或觸控螢幕輸入；亦可從面板的鍵盤圖示開啟
+Type:	類型：
+Typing	輸入
+Underline	底線
+Undo	復原
+Undone	已復原
+Unexpected character '{}' at position {}	未預期的字元 '{}'（位於位置 {}）
+Unexpected end of JSON	JSON 意外結束
+Ungroup folder	取消資料夾群組
+Universal access	協助工具
+Unknown date	未知日期
+unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	未知的發行版「{0}」（可用：ubuntu、debian、fedora、arch）
+Unknown program	未知程式
+unknown source	未知來源
+unpacking failed	解壓縮失敗
+Unpin from dock	從 Dock 取消釘選
+Unsupported SSH key type: {}	不支援的 SSH 金鑰類型：{}
+Untagged	未加上標籤
+Unterminated \\uXXXX escape	未終止的 \\uXXXX 逸出序列
+Unterminated escape sequence	未終止的逸出序列
+Unterminated JSON string	未終止的 JSON 字串
+Until full	直到充飽電
+Untitled	未命名
+Up time	開機時間
+Up to 4 layouts can be active at once.	最多可同時啟用 4 種鍵盤配置。
+up to {0}× faster	最高快 {0} 倍
+up to {}× faster	最高快 {} 倍
+Update	更新
+Update all	全部更新
+Updates	更新
+Updates work on the installed system	更新功能僅適用於已安裝的系統
+Updating the package list…	正在更新套件清單…
+Usage: service <service> start|stop|restart|reload|status | service --status-all	用法：service <服務> start|stop|restart|reload|status | service --status-all
+USB and network printers, print queue	USB 與網路印表機、列印佇列
+USB drive ({0})	USB 隨身碟 ({0})
+Use a fixed IP address instead of getting one automatically (DHCP)	使用固定 IP 位址，而非自動取得 (DHCP)
+Use a proxy server	使用代理伺服器
+use as boot partition (no formatting)	用作開機分割區（不格式化）
+Use as default	設為預設
+Use groups	使用群組
+Useful for Mac keyboards	適合搭配 Mac 鍵盤使用
+User	使用者
+user \"{0}\" not found	找不到使用者「{0}」
+user \"{0}\" not found in /etc/passwd	在 /etc/passwd 中找不到使用者「{0}」
+user \"{0}\" not found in container {1}	找不到使用者「{0}」（於容器 {1} 中）
+User name	使用者名稱
+Users	使用者
+Utilities	公用程式
+Utilization	使用率
+Version	版本
+Version {}	版本 {}
+Version, hardware and what FavorOS is built on	版本、硬體資訊與 FavorOS 建置技術
+Video	視訊
+Video memory	視訊記憶體
+Videos	影片
+VirtIO virtual disk ({0})	VirtIO 虛擬磁碟 ({0})
+Visibility	可見度
+visible	可見
+VNC server (RFB 3.8) active on port {} ({1}{2}){3}	VNC 伺服器 (RFB 3.8) 正於連接埠 {} 運作（{1}{2}）{3}
+VNC server (screen sharing)	VNC 伺服器（螢幕分享）
+VNC server disabled{0}	VNC 伺服器已停用{0}
+Volume	音量
+VPN	VPN
+Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD	Vulkan (DXVK/VKD3D) 初始化錯誤：請檢查 GPU 驅動程式 (/dev/dri) 與 Vulkan ICD
+W	W
+Wallpaper	桌布
+Warmer colours in the evening are easier on the eyes and help you fall asleep	在夜間使用較暖的色調可減輕眼睛疲勞並幫助入睡
+Web browser	網頁瀏覽器
+Welcome to FavorOS	歡迎使用 FavorOS
+Welcome, {}!	歡迎，{}！
+What do you want to do?	您想要做什麼？
+Where to install	安裝位置
+Which app opens links, music, videos, photos and documents	選擇用來開啟連結、音樂、影片、相片與文件的應用程式
+Wi-Fi	Wi-Fi
+Wi-Fi and VPN	Wi-Fi 與 VPN
+Wi-Fi connection	Wi-Fi 連線
+Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right.	Wi-Fi、Bluetooth、音效、亮度與深色樣式皆位於右上角。
+Will be deleted	將會刪除
+Window	視窗
+Window to the left half	視窗移至左半邊
+Window to the right half	視窗移至右半邊
+Windows	Windows
+Windows and workspaces overview	視窗與工作區概覽
+Windows programs	Windows 程式
+Windows: {}	視窗：{}
+Wired	有線網路
+Wired connection	有線連線
+WireGuard configuration	WireGuard 設定
+WireGuard file	WireGuard 檔案
+Working folder	工作資料夾
+Working set	工作集
+Workspace 1	工作區 1
+Workspace 2	工作區 2
+Workspace 3	工作區 3
+Workspace 4	工作區 4
+wpa_supplicant error: {}	wpa_supplicant 錯誤：{}
+Wrap	自動換行
+Write	寫入
+Wrong password. Try again.	密碼錯誤，請再試一次。
+Yellow	黃色
+Yes	是
+yes	是
+Yesterday	昨天
+You can change them in Settings → Keyboard.	您可以在「設定」→「鍵盤」中變更。
+You can find it in the app menu.	您可以在應用程式選單中找到它。
+Your account, password and sign-in	您的帳戶、密碼與登入設定
+Your computer is protected	您的電腦已受到保護
+Your desktop	您的桌面
+Your name	您的名稱
+Zombie	殭屍
+{0} (Flathub, bwrap sandbox={1})	{0}（Flathub，bwrap 沙箱={1}）
+{0} B	{0} B
+{0}: a built-in FavorOS service, always enabled.\n	{0}：內建 FavorOS 服務，一律啟用。\n
+{0}: a built-in FavorOS service, managed by the system.	{0}：內建 FavorOS 服務，由系統管理。
+{0}: a built-in FavorOS service, started by the system.	{0}：內建 FavorOS 服務，由系統啟動。
+{0}: this unit type is not supported in FavorOS, skipping.	{0}：FavorOS 不支援此單元類型，已略過。
+{0}: unknown package type (need .deb, .rpm or .pkg.tar.zst)	{0}：未知的套件類型（需要 .deb、.rpm 或 .pkg.tar.zst）
+{1} Details: {}	{1} 詳細資料：{}
+{1} error: {}	{1} 錯誤：{}
+{1} Release page: {}	{1} 發行版本頁面：{}
+{1} {} failed: {2} {3}	{1} {} 失敗：{2} {3}
+{:.0} GB, {:.0} GB free	{:.0} GB，可用 {:.0} GB
+{:.0} KB	{:.0} KB
+{:.0} MB	{:.0} MB
+{:.1} GB	{:.1} GB
+{:.1} MB	{:.1} MB
+{:.2} TB	{:.2} TB
+{} exited: {1}	{} 已結束：{1}
+{} free	可用 {}
+{} h	{} 小時
+{} h {} min	{} 小時 {} 分鐘
+{} in queue	佇列中：{}
+{} items	{} 個項目
+{} left	剩餘 {}
+{} min	{} 分鐘
+{} pages	{} 頁
+{} remaining	剩餘 {}
+{} until full	再 {} 充飽電
+{}% · charging	{}% · 正在充電
+{}: timed out	{}：逾時
+“%1” did not close. End it forcibly? Unsaved data will be lost.	「%1」未關閉。要強制結束嗎？未儲存的資料將會遺失。
+“{}” is installed	已安裝「{}」
+↑↓ choose · Enter paste · Esc close	↑↓ 選擇 · Enter 貼上 · Esc 關閉
+↗ Link	↗ 連結
+Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.	已關閉的程式再次開啟會更快，但已用記憶體不會減少。關閉此選項時，快取會在程式關閉數秒後清除。
+Keep file cache in memory	在記憶體中保留檔案快取
+Cannot set the clock	無法設定時鐘
+dark from	深色開始於
+FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses.	FavorOS 是採用 GNU GPL 第 3 版或更新版本授權的自由軟體。所有元件的授權條款皆位於 /usr/share/licenses。
+Licences	授權條款
+Light by day, dark after sunset	白天淺色，日落後深色
+light from	淺色開始於
+No connection to the time servers	無法連線至時間伺服器
+Off: the date and time are set below	已關閉：在下方設定日期與時間
+Synchronized at	同步於
+This date does not exist	此日期不存在
+Waiting for the network	正在等待網路

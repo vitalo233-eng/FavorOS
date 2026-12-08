@@ -4,229 +4,229 @@ msgstr ""
 "Language: de\n"
 
 msgid "Allow"
-msgstr ""
+msgstr "Zulassen"
 
 msgid "Block"
-msgstr ""
+msgstr "Blockieren"
 
 msgid "Reject"
-msgstr ""
+msgstr "Ablehnen"
 
 msgid "Home network"
-msgstr ""
+msgstr "Heimnetzwerk"
 
 msgid "Public network"
-msgstr ""
+msgstr "Öffentliches Netzwerk"
 
 msgid "Strict"
-msgstr ""
+msgstr "Streng"
 
 msgid "Incoming connections are closed; ping and discovery in the local network work."
-msgstr ""
+msgstr "Eingehende Verbindungen sind gesperrt; Ping und Erkennung im lokalen Netzwerk funktionieren."
 
 msgid "Invisible on the network: no ping replies, protection against scans and SYN floods."
-msgstr ""
+msgstr "Unsichtbar im Netzwerk: keine Ping-Antworten, Schutz vor Scans und SYN-Floods."
 
 msgid "Maximum isolation: stealth mode and every blocked packet is logged."
-msgstr ""
+msgstr "Maximale Isolation: Stealth-Modus und jedes blockierte Paket wird protokolliert."
 
 msgid "SSH server (remote terminal)"
-msgstr ""
+msgstr "SSH-Server (Fernterminal)"
 
 msgid "RDP server (remote desktop)"
-msgstr ""
+msgstr "RDP-Server (Remotedesktop)"
 
 msgid "VNC server (screen sharing)"
-msgstr ""
+msgstr "VNC-Server (Bildschirmfreigabe)"
 
 msgid "Firewall"
-msgstr ""
+msgstr "Firewall"
 
 msgid "Overview"
-msgstr ""
+msgstr "Übersicht"
 
 msgid "Rules"
-msgstr ""
+msgstr "Regeln"
 
 msgid "Open ports"
-msgstr ""
+msgstr "Offene Ports"
 
 msgid "Log"
-msgstr ""
+msgstr "Protokoll"
 
 msgid "Your computer is protected"
-msgstr ""
+msgstr "Ihr Computer ist geschützt"
 
 msgid "Protection is off"
-msgstr ""
+msgstr "Schutz ist aus"
 
 msgid "All incoming connections are allowed. Turn protection on to block them."
-msgstr ""
+msgstr "Alle eingehenden Verbindungen sind erlaubt. Aktivieren Sie den Schutz, um sie zu blockieren."
 
 msgid "nftables is not available here; rules are saved and applied in FavorOS."
-msgstr ""
+msgstr "nftables ist hier nicht verfügbar; Regeln werden gespeichert und in FavorOS angewendet."
 
 msgid "Rules are active in the kernel. Profile: {}"
-msgstr ""
+msgstr "Regeln sind im Kernel aktiv. Profil: {}"
 
 msgid "Rules are saved but not active yet. Press Apply."
-msgstr ""
+msgstr "Regeln sind gespeichert, aber noch nicht aktiv. Klicken Sie auf „Anwenden“."
 
 msgid "Packets allowed"
-msgstr ""
+msgstr "Erlaubte Pakete"
 
 msgid "Packets blocked"
-msgstr ""
+msgstr "Blockierte Pakete"
 
 msgid "Listening ports"
-msgstr ""
+msgstr "Offene Ports"
 
 msgid "Network profile"
-msgstr ""
+msgstr "Netzwerkprofil"
 
 msgid "Protection"
-msgstr ""
+msgstr "Schutz"
 
 msgid "Answer ping"
-msgstr ""
+msgstr "Auf Ping antworten"
 
 msgid "Other computers can check that this one is online."
-msgstr ""
+msgstr "Andere Computer können prüfen, ob dieser online ist."
 
 msgid "Local network discovery"
-msgstr ""
+msgstr "Erkennung im lokalen Netzwerk"
 
 msgid "mDNS, printers and file sharing in the home network."
-msgstr ""
+msgstr "mDNS, Drucker und Dateifreigabe im Heimnetzwerk."
 
 msgid "Stealth mode"
-msgstr ""
+msgstr "Stealth-Modus"
 
 msgid "Silently drop unwanted packets instead of refusing them."
-msgstr ""
+msgstr "Unerwünschte Pakete still verwerfen, statt sie abzulehnen."
 
 msgid "SYN flood protection"
-msgstr ""
+msgstr "SYN-Flood-Schutz"
 
 msgid "Limit the rate of new connections."
-msgstr ""
+msgstr "Rate neuer Verbindungen begrenzen."
 
 msgid "Log blocked packets"
-msgstr ""
+msgstr "Blockierte Pakete protokollieren"
 
 msgid "Shown on the Log page."
-msgstr ""
+msgstr "Auf der Seite „Protokoll“ angezeigt."
 
 msgid "Block outgoing by default"
-msgstr ""
+msgstr "Ausgehende standardmäßig blockieren"
 
 msgid "Only programs allowed by rules can connect out. For experts."
-msgstr ""
+msgstr "Nur durch Regeln erlaubte Programme können ausgehende Verbindungen herstellen. Für Experten."
 
 msgid "Rules are checked from top to bottom; anything not allowed is blocked."
-msgstr ""
+msgstr "Regeln werden von oben nach unten geprüft; alles nicht Erlaubte wird blockiert."
 
 msgid "Cancel"
-msgstr ""
+msgstr "Abbrechen"
 
 msgid "Add rule"
-msgstr ""
+msgstr "Regel hinzufügen"
 
 msgid "New rule"
-msgstr ""
+msgstr "Neue Regel"
 
 msgid "Name"
-msgstr ""
+msgstr "Name"
 
 msgid "For example, Game server"
-msgstr ""
+msgstr "Zum Beispiel Spieleserver"
 
 msgid "Port or range"
-msgstr ""
+msgstr "Port oder Bereich"
 
 msgid "Source address"
-msgstr ""
+msgstr "Quelladresse"
 
 msgid "any or 192.168.1.0/24"
-msgstr ""
+msgstr "beliebig oder 192.168.1.0/24"
 
 msgid "Incoming"
-msgstr ""
+msgstr "Eingehend"
 
 msgid "Outgoing"
-msgstr ""
+msgstr "Ausgehend"
 
 msgid "Port must be a number 1–65535, a range like 6000-6010 or a list."
-msgstr ""
+msgstr "Port muss eine Zahl von 1–65535, ein Bereich wie 6000-6010 oder eine Liste sein."
 
 msgid "Source must be any, an IP address or a network like 192.168.1.0/24."
-msgstr ""
+msgstr "Quelle muss „any“, eine IP-Adresse oder ein Netzwerk wie 192.168.1.0/24 sein."
 
 msgid "Enter a name for the rule."
-msgstr ""
+msgstr "Geben Sie einen Namen für die Regel ein."
 
 msgid "ICMP has no ports; leave the port empty."
-msgstr ""
+msgstr "ICMP hat keine Ports; lassen Sie das Portfeld leer."
 
 msgid "Add"
-msgstr ""
+msgstr "Hinzufügen"
 
 msgid "No rules yet."
-msgstr ""
+msgstr "Noch keine Regeln."
 
 msgid "port {}"
-msgstr ""
+msgstr "Port {}"
 
 msgid "from {}"
-msgstr ""
+msgstr "von {}"
 
 msgid "system"
-msgstr ""
+msgstr "System"
 
 msgid "Delete"
-msgstr ""
+msgstr "Löschen"
 
 msgid "Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it."
-msgstr ""
+msgstr "Programme auf diesem Computer, die auf Netzwerkverbindungen warten. Ein Port ist nur von außen erreichbar, wenn eine Regel dies erlaubt."
 
 msgid "No programs are listening for connections."
-msgstr ""
+msgstr "Keine Programme warten auf Verbindungen."
 
 msgid "Unknown program"
-msgstr ""
+msgstr "Unbekanntes Programm"
 
 msgid "Allowed"
-msgstr ""
+msgstr "Erlaubt"
 
 msgid "Recently blocked connections."
-msgstr ""
+msgstr "Kürzlich blockierte Verbindungen."
 
 msgid "Logging of blocked packets is off (Overview → Protection)."
-msgstr ""
+msgstr "Protokollierung blockierter Pakete ist aus (Übersicht → Schutz)."
 
 msgid "Nothing was blocked recently."
-msgstr ""
+msgstr "Kürzlich wurde nichts blockiert."
 
 msgid "There are unsaved changes."
-msgstr ""
+msgstr "Es gibt ungespeicherte Änderungen."
 
 msgid "Rules applied."
-msgstr ""
+msgstr "Regeln angewendet."
 
 msgid "Rules saved. They will be applied when FavorOS starts (no permission to change them now)."
-msgstr ""
+msgstr "Regeln gespeichert. Sie werden beim Start von FavorOS angewendet (derzeit keine Berechtigung zur Änderung)."
 
 msgid "Could not apply the rules: {}"
-msgstr ""
+msgstr "Regeln konnten nicht angewendet werden: {}"
 
 msgid "Firewall turned off."
-msgstr ""
+msgstr "Firewall ausgeschaltet."
 
 msgid "Revert"
-msgstr ""
+msgstr "Zurücksetzen"
 
 msgid "Applying…"
-msgstr ""
+msgstr "Wird angewendet…"
 
 msgid "Apply"
-msgstr ""
+msgstr "Anwenden"

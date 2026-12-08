@@ -1,0 +1,1587 @@
+# English source	translation
+       Restart the computer: favor-init will apply it atomically with a .prev backup.	       Mulai ulang komputer: favor-init akan menerapkannya secara atomik dengan cadangan .prev.
+  [OK] Case-insensitive NT Registry: {0}	  [OK] Registri NT tidak peka huruf besar/kecil: {0}
+  [OK] FavorOS {1} update prepared ({}).	  [OK] Pembaruan FavorOS {1} siap ({}).
+  [{}] Drive C:\\         : {} (casefold={})	  [{}] Drive C:\\         : {} (casefold={})
+  [{}] Flatpak store     : {}	  [{}] Toko Flatpak      : {}
+  [{}] Kernel /dev/ntsync: {}	  [{}] Kernel /dev/ntsync: {}
+  [{}] KVM virtualization: {}	  [{}] Virtualisasi KVM  : {}
+  [{}] Module /dev/favor_nt: {}	  [{}] Modul /dev/favor_nt: {}
+  [{}] Module binfmt_pe  : {}	  [{}] Modul binfmt_pe   : {}
+  [{}] Wayland session   : {}	  [{}] Sesi Wayland      : {}
+  [{}] Win32 engine      : {}	  [{}] Mesin Win32       : {}
+  Architecture   : {}	  Arsitektur     : {}
+  Command        : {}	  Perintah       : {}
+  Current version: {0}	  Versi saat ini : {0}
+  Database rules : {}	  Aturan basis data: {}
+  Downloading    : {0}	  Mengunduh      : {0}
+  Drive C:\\   : {}	  Drive C:\\   : {}
+  Drive Z:\\   : {}	  Drive Z:\\   : {}
+  Environment    :	  Lingkungan     :
+  Graphics       : {}	  Grafis         : {}
+  Hint           : run `favor update --apply` or open \"Settings -> OS Update\".	  Petunjuk       : jalankan `favor update --apply` atau buka “Pengaturan -> Pembaruan OS”.
+  Icon saved: {} ({} bytes)	  Ikon disimpan: {} ({} bita)
+  Icons in .rsrc : {}	  Ikon di .rsrc  : {}
+  Imports ({})    : {}	  Impor ({})      : {}
+  Installer      : {}	  Penginstal     : {}
+  Latest release : {0} ({1})	  Rilis terbaru  : {0} ({1})
+  Linux path     : {}	  Jalur Linux    : {}
+  Manifest DPI   : {}	  Manifes DPI    : {}
+  Manifest UAC   : {}	  Manifes UAC    : {}
+  OS root     : {}	  Akar OS     : {}
+  OTA image      : not attached (expected favoros-rootfs.sqsh in the release).	  Citra OTA      : tidak dilampirkan (diperlukan favoros-rootfs.sqsh dalam rilis).
+  OTA image      : {0}	  Citra OTA      : {0}
+  Page           : https://github.com/{0}/releases	  Halaman        : https://github.com/{0}/releases
+  Repository     : https://github.com/{0}	  Repositori     : https://github.com/{0}
+  Runtimes       : {}	  Runtime        : {}
+  Sections ({})   : {}	  Bagian ({})     : {}
+  Shader cache: {}	  Tembolok shader: {}
+  Status         : FavorOS {0} is up to date.	  Status         : FavorOS {0} sudah yang terbaru.
+  Status         : the repository has no published releases yet.	  Status         : repositori belum memiliki rilis yang dipublikasikan.
+  Status         : update available {0} -> {1}!	  Status         : pembaruan tersedia {0} -> {1}!
+  Subsystem      : {}	  Subsistem      : {}
+  Target type    : {}	  Jenis target   : {}
+  Type           : {}	  Jenis          : {}
+  Wayland driver : {}	  Driver Wayland : {}
+  Win32 engine   : {}	  Mesin Win32    : {}
+  Windows path   : {}	  Jalur Windows  : {}
+  Windows version: {}	  Versi Windows  : {}
+ • firewall: {0}	 • firewall: {0}
+ • port {}/TCP opened in the firewall	 • port {}/TCP dibuka di firewall
+ • RDP firewall rule disabled	 • aturan firewall RDP dinonaktifkan
+ • SSH firewall rule disabled	 • aturan firewall SSH dinonaktifkan
+ • VNC firewall rule disabled	 • aturan firewall VNC dinonaktifkan
+% Utilization	% Penggunaan
+(built-in FavorOS service)	(layanan bawaan FavorOS)
+(outside C:\\)	(di luar C:\\)
++ Copy	+ Salin
++ Drive C:	+ Drive C:
++ EFI	+ EFI
+, view only	, hanya lihat
+.deb package (Debian / Ubuntu)	Paket .deb (Debian / Ubuntu)
+.rpm package (Fedora / Red Hat)	Paket .rpm (Fedora / Red Hat)
+/s	/dtk
+1 hour	1 jam
+1 min	1 mnt
+10 min	10 mnt
+15 min	15 mnt
+2 hours	2 jam
+2 min	2 mnt
+20 min	20 mnt
+24-hour clock	Jam 24 jam
+3 and 4	3 dan 4
+30 days	30 hari
+30 min	30 mnt
+45 min	45 mnt
+5 min	5 mnt
+60 seconds	60 detik
+7 days	7 hari
+<not installed>	<belum terinstal>
+=== PE analysis: {} ===	=== Analisis PE: {} ===
+[Preview] Checking {} selected disks and clearing old metadata...	[Pratinjau] Memeriksa {} disk terpilih dan membersihkan metadata lama...
+[Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Pratinjau] Menerapkan FavorOS 0.5 dan profil C:\\Users\\{} (kata sandi: {}, masuk otomatis: {})
+[Preview] mdadm {}	[Pratinjau] mdadm {}
+[Preview] Mirroring the UEFI bootloader to {} ESP partition(s)...	[Pratinjau] Mencerminkan bootloader UEFI ke {} partisi ESP...
+[Preview] mkfs.ext4 -L FavorOS_C -O casefold {}	[Pratinjau] mkfs.ext4 -L FavorOS_C -O casefold {}
+[Preview] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}	[Pratinjau] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}
+\n=== FavorOS auto profile (no manual setup) ===	\n=== Profil otomatis FavorOS (tanpa pengaturan manual) ===
+\nPress Enter to close the window…	\nTekan Enter untuk menutup jendela…
+A fast system that runs Windows and Linux programs side by side. A short tour — one minute.	Sistem cepat yang menjalankan program Windows dan Linux berdampingan. Tur singkat — satu menit.
+A program is still running in this terminal. Closing will terminate it.	Sebuah program masih berjalan di terminal ini. Menutupnya akan menghentikan program tersebut.
+About	Tentang
+About you	Tentang Anda
+Above normal	Di atas normal
+Accent colour	Warna aksen
+Access to display, keyboard and mouse	Akses ke layar, keyboard, dan mouse
+Accessibility	Aksesibilitas
+active	aktif
+active (kernel NT Registry + Named Pipes)	aktif (Registri NT kernel + Named Pipes)
+Active time	Waktu aktif
+active via binfmt_misc	aktif melalui binfmt_misc
+Adapter	Adaptor
+Add	Tambah
+Add a layout	Tambah tata letak
+Add a printer	Tambah printer
+Add by address	Tambah dengan alamat
+Add layout…	Tambah tata letak…
+Add printer	Tambah printer
+Add printer…	Tambah printer…
+Add rule	Tambah aturan
+Add text	Tambah teks
+Add to desktop	Tambah ke desktop
+Add to favorites	Tambah ke favorit
+Add VPN	Tambah VPN
+Added to the menu: {}	Ditambahkan ke menu: {}
+Address	Alamat
+Address of this computer: {}	Alamat komputer ini: {}
+administrator	administrator
+Administrator	Administrator
+After name	Setelah nama
+Airplane mode	Mode pesawat
+Alert sounds	Suara peringatan
+Algorithm	Algoritme
+Align to grid	Ratakan ke kisi
+All	Semua
+all	semua
+All apps	Semua aplikasi
+All apps are up to date	Semua aplikasi sudah terbaru
+All data on the selected disks or partitions marked for erasing will be lost.	Semua data pada disk atau partisi terpilih yang ditandai untuk dihapus akan hilang.
+All incoming connections are allowed.	Semua koneksi masuk diizinkan.
+All incoming connections are allowed. Turn protection on to block them.	Semua koneksi masuk diizinkan. Aktifkan perlindungan untuk memblokirnya.
+Allow	Izinkan
+Allow password sign-in	Izinkan masuk dengan kata sandi
+Allowed	Diizinkan
+Always	Selalu
+An item with this name already exists	Item dengan nama ini sudah ada
+Animate wallpaper	Animasikan wallpaper
+Animation frame rate	Laju bingkai animasi
+Animations	Animasi
+Answer ping	Jawab ping
+any or 192.168.1.0/24	any atau 192.168.1.0/24
+Any time	Kapan saja
+App notifications	Notifikasi aplikasi
+App Store	Toko Aplikasi
+Appearance	Tampilan
+Applications	Aplikasi
+Apply	Terapkan
+Apply to all	Terapkan ke semua
+Applying…	Menerapkan…
+Apps	Aplikasi
+Apps appear here after they send their first notification.	Aplikasi muncul di sini setelah mengirim notifikasi pertamanya.
+Apps from Flathub run in a sandbox and are updated separately from FavorOS.	Aplikasi dari Flathub berjalan di kotak pasir dan diperbarui terpisah dari FavorOS.
+Arch Linux package	Paket Arch Linux
+Archive	Arsip
+Archives	Arsip
+Array type	Jenis array
+Assembling array {} ({}) on {}...	Merakit array {} ({}) pada {}...
+Audio	Audio
+Audio and video server	Server audio dan video
+Audio device manager	Pengelola perangkat audio
+Aurora	Aurora
+Auto	Otomatis
+Auto-hide	Sembunyikan otomatis
+Automatic DNS	DNS otomatis
+Automatic firewall sync is off	Sinkronisasi firewall otomatis nonaktif
+Automatic suspend (on battery)	Tidur otomatis (dengan baterai)
+Automatic suspend (plugged in)	Tidur otomatis (terhubung daya)
+Available	Tersedia
+available (/dev/dri)	tersedia (/dev/dri)
+available (/dev/kvm)	tersedia (/dev/kvm)
+Available networks	Jaringan tersedia
+Average frame time	Waktu bingkai rata-rata
+B	B
+Back	Kembali
+Background opacity	Opasitas latar belakang
+Background processes	Proses latar belakang
+Backup of the previous version (favor-rootfs.sqsh.prev) not found.	Cadangan versi sebelumnya (favor-rootfs.sqsh.prev) tidak ditemukan.
+Balance	Keseimbangan
+Balanced	Seimbang
+Banners on screen	Spanduk di layar
+Banners, «Do not disturb» and notifications from apps	Spanduk, “Jangan ganggu”, dan notifikasi dari aplikasi
+Base name	Nama dasar
+Base speed	Kecepatan dasar
+Basic	Dasar
+Batch rename	Ubah nama massal
+Batch rename…	Ubah nama massal…
+Battery	Baterai
+Battery health	Kesehatan baterai
+Battery, power mode and automatic suspend	Baterai, mode daya, dan tidur otomatis
+Beam	Garis
+Before name	Sebelum nama
+Below normal	Di bawah normal
+Bitrate	Laju bit
+Black and white	Hitam putih
+Blinking cursor	Kursor berkedip
+Block	Blokir
+Block outgoing by default	Blokir koneksi keluar secara bawaan
+Bloom	Mekar
+Blue	Biru
+Bluetooth	Bluetooth
+Bluetooth pairing	Penyandingan Bluetooth
+Blur behind panels	Buram di belakang panel
+Boot (EFI)	Boot (EFI)
+Bottom	Bawah
+Bottom left	Kiri bawah
+Bottom right	Kanan bawah
+Bottom-right corner	Sudut kanan bawah
+Brightness	Kecerahan
+Brightness is controlled by the monitor.	Kecerahan diatur oleh monitor.
+Buffers	Penyangga
+By date	Menurut tanggal
+By tags	Menurut tag
+By type	Menurut jenis
+Bypass for	Abaikan proksi untuk
+cache	tembolok
+Cached	Dalam tembolok
+Calculating…	Menghitung…
+Calculator	Kalkulator
+Cancel	Batal
+Cancel jobs	Batalkan tugas
+Cancel the update	Batalkan pembaruan
+Cannot add the printer	Tidak dapat menambahkan printer
+Cannot divide by zero	Tidak dapat membagi dengan nol
+Cannot end a system process or the FavorOS shell itself.	Tidak dapat menghentikan proses sistem atau shell FavorOS itu sendiri.
+Cannot open the picture	Tidak dapat membuka gambar
+Cannot play this file	Tidak dapat memutar berkas ini
+cannot reach images.linuxcontainers.org: check your internet connection	tidak dapat menjangkau images.linuxcontainers.org: periksa koneksi internet Anda
+Cannot start the player	Tidak dapat memulai pemutar
+Capacity	Kapasitas
+Caps Lock key	Tombol Caps Lock
+Case sensitive	Peka huruf besar/kecil
+Center	Tengah
+Change password	Ubah kata sandi
+Change picture	Ubah gambar
+Change wallpaper	Ubah wallpaper
+Change…	Ubah…
+Characters: {}	Karakter: {}
+Charge	Daya isi
+Charge cycles	Siklus pengisian
+Charging	Mengisi daya
+Check for updates	Periksa pembaruan
+Check now	Periksa sekarang
+Check that the printer is switched on, or enter its address below.	Pastikan printer sudah dinyalakan, atau masukkan alamatnya di bawah ini.
+Check the address: it should look like 192.168.1.50/24.	Periksa alamat: formatnya harus seperti 192.168.1.50/24.
+Check the clock against internet time servers	Periksa jam terhadap server waktu internet
+Checking for updates…	Memeriksa pembaruan…
+Checking…	Memeriksa…
+Choose a balance between performance and battery life	Pilih keseimbangan antara kinerja dan masa pakai baterai
+Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	Pilih partisi untuk drive C: dan partisi boot (EFI). Ruang kosong dapat digunakan untuk membuat yang baru.
+Choose a picture for the lock screen and the sign-in screen	Pilih gambar untuk layar kunci dan layar masuk
+Choose the language of the system. You can change it later in Settings.	Pilih bahasa sistem. Anda dapat mengubahnya nanti di Pengaturan.
+Choose…	Pilih…
+City, country or UTC offset	Kota, negara, atau zona UTC
+Clear	Bersihkan
+Clear all	Bersihkan semua
+Clearing old RAID metadata and preparing disks...	Membersihkan metadata RAID lama dan menyiapkan disk...
+Click a display to configure its settings.	Klik layar untuk mengonfigurasi pengaturannya.
+Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	Klik pintasan lalu tekan tombol baru. Esc untuk membatalkan, Backspace untuk menonaktifkan pintasan.
+Click the clock at the top of the screen.	Klik jam di bagian atas layar.
+Click to insert · Esc close	Klik untuk menyisipkan · Esc tutup
+Click to sign in	Klik untuk masuk
+Click to unlock	Klik untuk membuka kunci
+Clipboard	Papan klip
+Clipboard and emoji	Papan klip dan emoji
+Clipboard history	Riwayat papan klip
+Close	Tutup
+Close all windows	Tutup semua jendela
+Close tab	Tutup tab
+Close terminal?	Tutup terminal?
+Close the window	Tutup jendela
+Close window	Tutup jendela
+Colour	Warna
+Colour warmth	Kehangatan warna
+Combines the disks into one fast drive C:.	Menggabungkan disk menjadi satu drive C: yang cepat.
+Command line	Baris perintah
+Compatibility for X11 programs	Kompatibilitas untuk program X11
+Completed	Selesai
+Compose key	Tombol Compose
+Compositor and desktop shell	Kompositor dan shell desktop
+Compositor frames	Bingkai kompositor
+Compress	Kompres
+Compressed memory (zram)	Memori terkompresi (zram)
+Compressing…	Mengompres…
+Compression ratio	Rasio kompresi
+Computer name	Nama komputer
+Confirm	Konfirmasi
+Confirm that this code matches the one shown on {}:	Pastikan kode ini cocok dengan yang ditampilkan di {}:
+Connect	Hubungkan
+Connect a printer with USB or add one from your network.	Hubungkan printer dengan USB atau tambahkan dari jaringan Anda.
+Connect to this computer over the network	Hubungkan ke komputer ini melalui jaringan
+Connected	Terhubung
+Connected to Wi-Fi “{0}”	Terhubung ke Wi-Fi “{0}”
+Connected to Wi-Fi “{0}” ({1}: {2})	Terhubung ke Wi-Fi “{0}” ({1}: {2})
+Connected with USB	Terhubung melalui USB
+Connected · battery {}%	Terhubung · baterai {}%
+Connected · {}	Terhubung · {}
+Connecting…	Menghubungkan…
+Container {0} removed	Kontainer {0} dihapus
+Content moves in the direction of your fingers	Konten bergerak mengikuti arah jari Anda
+Contents	Isi
+Control centre	Pusat kontrol
+Controlled via ACPI platform profile	Dikendalikan melalui profil platform ACPI
+Controlled via CPU energy performance preference (EPP)	Dikendalikan melalui preferensi kinerja energi CPU (EPP)
+Controlled via power-profiles-daemon	Dikendalikan melalui power-profiles-daemon
+Copies	Salinan
+Copy	Salin
+Copy path	Salin jalur
+Copy text or a picture — it will show up here so you can paste it again later.	Salin teks atau gambar — isinya akan muncul di sini agar dapat Anda tempel kembali nanti.
+Copying the FavorOS system image (SquashFS) to the target volume...	Menyalin citra sistem FavorOS (SquashFS) ke volume target...
+Copying the system image…	Menyalin citra sistem…
+Copying the system…	Menyalin sistem…
+Copying…	Menyalin…
+Cores	Inti
+Corrupted base64 data in the SSH key	Data base64 rusak pada kunci SSH
+Could not apply the rules: {}	Tidak dapat menerapkan aturan: {}
+Could not authenticate to “{0}” (check the Wi-Fi password)	Tidak dapat mengautentikasi ke “{0}” (periksa kata sandi Wi-Fi)
+Could not check for updates	Tidak dapat memeriksa pembaruan
+Could not connect to api.github.com. Check your internet access.	Tidak dapat terhubung ke api.github.com. Periksa akses internet Anda.
+Could not create folder {}: {1}	Tidak dapat membuat folder {}: {1}
+Could not create {}: {1}	Tidak dapat membuat {}: {1}
+could not download the components: check your internet connection	tidak dapat mengunduh komponen: periksa koneksi internet Anda
+Could not download the files. Check your internet connection and try again.	Tidak dapat mengunduh berkas. Periksa koneksi internet Anda dan coba lagi.
+Could not download the Flathub catalogue. Check the internet connection.	Tidak dapat mengunduh katalog Flathub. Periksa koneksi internet.
+Could not end PID {1}: {}	Tidak dapat menghentikan PID {1}: {}
+Could not initialize C:\\: {0}	Tidak dapat menginisialisasi C:\\: {0}
+Could not install “{}”	Tidak dapat menginstal “{}”
+Could not open {} for SHA-256: {1}	Tidak dapat membuka {} untuk SHA-256: {1}
+Could not parse number '{0}'	Tidak dapat mengurai angka '{0}'
+Could not prepare the update file: {0}	Tidak dapat menyiapkan berkas pembaruan: {0}
+Could not save the password: {}	Tidak dapat menyimpan kata sandi: {}
+Could not save {}: {1}	Tidak dapat menyimpan {}: {1}
+could not set up yay	tidak dapat menyiapkan yay
+Could not start curl to check GitHub Releases: {0}	Tidak dapat menjalankan curl untuk memeriksa GitHub Releases: {0}
+Could not start dropbear: {0}	Tidak dapat menjalankan dropbear: {0}
+Could not start nmcli: {0}	Tidak dapat menjalankan nmcli: {0}
+Could not start the curl download: {0}	Tidak dapat memulai unduhan curl: {0}
+Could not start wpa_supplicant: {0}	Tidak dapat menjalankan wpa_supplicant: {0}
+Could not start xrdp: {0}	Tidak dapat menjalankan xrdp: {0}
+Could not start {}: {1}	Tidak dapat menjalankan {}: {1}
+Could not write the rollback flag: {0}	Tidak dapat menulis penanda pengembalian: {0}
+Could not write {0}: {1}	Tidak dapat menulis {0}: {1}
+Could not write {}: {1}	Tidak dapat menulis {}: {1}
+CPU	CPU
+CPU time	Waktu CPU
+Create	Buat
+Create folder	Buat folder
+Create: {} — {}	Buat: {} — {}
+Created	Dibuat
+Creating copy…	Membuat salinan…
+Creating drive C:…	Membuat drive C:…
+Creating GPT partition table on {} ({})...	Membuat tabel partisi GPT pada {} ({})...
+Creating partition: {} ({})	Membuat partisi: {} ({})
+Current password	Kata sandi saat ini
+Cursor shape	Bentuk kursor
+Cut	Potong
+d	h
+Dark	Gelap
+Dark style	Gaya gelap
+Data is stored on every disk. Losing one is not a problem.	Data disimpan di setiap disk. Kehilangan satu disk tidak menjadi masalah.
+Data will be lost	Data akan hilang
+Date	Tanggal
+Date and time	Tanggal dan waktu
+Date modified	Tanggal diubah
+Date, time and language	Tanggal, waktu, dan bahasa
+Default	Bawaan
+Default apps	Aplikasi bawaan
+Degraded — a disk failed	Menurun — satu disk rusak
+Delete	Hapus
+Delete everything in the trash forever?	Hapus semua isi Tempat Sampah secara permanen?
+Delete forever	Hapus permanen
+Delete partition {} ({}, {})	Hapus partisi {} ({}, {})
+Delete permanently	Hapus permanen
+Delete permanently?	Hapus permanen?
+Delete the selected items forever?	Hapus item terpilih secara permanen?
+Deleted	Dihapus
+Deleting partitions {} on {1}	Menghapus partisi {} pada {1}
+Description	Deskripsi
+Design capacity	Kapasitas desain
+Desktop	Desktop
+Desktop and dock	Desktop dan dock
+Desktop portal: file dialogs, screenshots, settings for apps	Portal desktop: dialog berkas, tangkapan layar, pengaturan untuk aplikasi
+Desktop settings	Pengaturan desktop
+Desktop, dock, top bar and workspaces	Desktop, dock, bilah atas, dan ruang kerja
+Details	Detail
+Developer tools	Alat pengembang
+Device	Perangkat
+Device detection	Deteksi perangkat
+Device {} can now be safely removed.	Perangkat {} sekarang dapat dilepas dengan aman.
+Devices did not appear: {}	Perangkat tidak muncul: {}
+Dimensions	Dimensi
+Disable while typing	Nonaktifkan saat mengetik
+Disabled	Dinonaktifkan
+Discard	Buang
+Disconnect	Putuskan
+Disconnected	Terputus
+Disconnecting…	Memutuskan…
+Disk	Disk
+Disk read / written	Disk dibaca / ditulis
+Disk too small: at least 2 GB is required on each disk.	Disk terlalu kecil: diperlukan minimal 2 GB di setiap disk.
+Disk {}	Disk {}
+Disks	Disk
+Disks and USB drives	Disk dan drive USB
+Disks work together, no protection from a disk failure	Disk bekerja bersama, tanpa perlindungan jika ada disk rusak
+Display	Layar
+Display arrangement	Susunan layar
+Display charge percentage next to the battery icon in the top bar	Tampilkan persentase daya di samping ikon baterai pada bilah atas
+Display settings are not available	Pengaturan layar tidak tersedia
+DNS	DNS
+DNS servers must be IP addresses, e.g. 1.1.1.1.	Server DNS harus berupa alamat IP, mis. 1.1.1.1.
+Do not disturb	Jangan ganggu
+Dock	Dock
+Document	Dokumen
+Documents	Dokumen
+Done	Selesai
+Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	Selesai! (Mode pratinjau: disk asli host tidak diubah. Di Live FavorOS: {})
+Done.	Selesai.
+Double click!	Klik ganda!
+Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	Klik ganda berkas .exe untuk menjalankannya. Gim dan program disimpan di drive C:, seperti di Windows.
+Download and install	Unduh dan instal
+Download error {}: {}	Kesalahan unduhan {}: {}
+Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	Berkas yang diunduh {} bukan citra SquashFS yang valid (rusak atau respons HTML).
+Downloading FavorOS {}…	Mengunduh FavorOS {}…
+Downloading the Flathub catalogue…	Mengunduh katalog Flathub…
+Downloading {} components…	Mengunduh komponen {}…
+Downloads	Unduhan
+Drag a window to a screen edge to fill half of it, to the top — to maximise.	Seret jendela ke tepi layar untuk memenuhi separuhnya, ke bagian atas untuk memaksimalkan.
+Drive C:	Drive C:
+Drive C: needs at least 4 GB.	Drive C: memerlukan minimal 4 GB.
+drive C: {}	drive C: {}
+Driver	Driver
+Drives	Drive
+Drop here to bookmark	Lepas di sini untuk menandai
+Drop on another app to make a folder	Lepas di atas aplikasi lain untuk membuat folder
+dropbear exited with an error (code {}). Check /run/favor-ssh.log	dropbear keluar dengan kesalahan (kode {}). Periksa /run/favor-ssh.log
+Dunes	Bukit Pasir
+Duplicate	Duplikat
+Duration	Durasi
+DVD/ISO drive	Drive DVD/ISO
+e.g. Office	mis. Kantor
+Each desktop keeps its own windows. Super+1…4 switches between them.	Setiap desktop menyimpan jendelanya sendiri. Super+1…4 untuk berpindah di antaranya.
+Earlier this year	Awal tahun ini
+Eco (30 fps)	Hemat (30 fps)
+Edit	Sunting
+Effects	Efek
+Emoji	Emoji
+Empty	Kosong
+empty command	perintah kosong
+Empty document	Dokumen kosong
+Empty trash	Kosongkan Tempat Sampah
+Empty Trash	Kosongkan Tempat Sampah
+en {}	id {}
+Enable intermediate 125%, 150% and 175% scale steps	Aktifkan langkah skala menengah 125%, 150%, dan 175%
+Enabled	Diaktifkan
+ENABLED (Linux kernel)	DIAKTIFKAN (kernel Linux)
+End	Akhiri
+End process tree	Akhiri pohon proses
+End task	Akhiri tugas
+End “%1” and all its child processes? Unsaved data will be lost.	Akhiri “%1” beserta semua proses turunannya? Data yang belum disimpan akan hilang.
+Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	Memperbesar layar di sekitar penunjuk · Super+Alt+8, perbesar/perkecil dengan Super+Alt+= dan Super+Alt+−
+Enter a name for the rule.	Masukkan nama untuk aturan ini.
+Enter Password	Masukkan Kata Sandi
+Enter the network name (SSID)	Masukkan nama jaringan (SSID)
+Enter the PIN or passkey for {}:	Masukkan PIN atau kunci sandi untuk {}:
+Enter this code on {}:	Masukkan kode ini di {}:
+Enter your name.	Masukkan nama Anda.
+EnvironmentFile {} not found	EnvironmentFile {} tidak ditemukan
+Erase disk	Hapus disk
+Error creating {}: {1}	Kesalahan saat membuat {}: {1}
+Error downloading the OTA image.	Kesalahan saat mengunduh citra OTA.
+Error reading volumes: {0}	Kesalahan saat membaca volume: {0}
+Error reading {} for SHA-256: {1}	Kesalahan saat membaca {} untuk SHA-256: {1}
+Error saving the key: {0}	Kesalahan saat menyimpan kunci: {0}
+Error saving the keys: {0}	Kesalahan saat menyimpan kunci: {0}
+Error saving the pending image: {0}	Kesalahan saat menyimpan citra tertunda: {0}
+Error starting curl: {0}	Kesalahan saat menjalankan curl: {0}
+Error starting engine {}: {1}	Kesalahan saat menjalankan mesin {}: {1}
+Error writing {}: {1}	Kesalahan saat menulis {}: {1}
+Ethernet	Ethernet
+Every disk holds a full copy; survives a failed disk	Setiap disk menyimpan salinan penuh; tetap aman jika satu disk rusak
+Existing file	Berkas yang ada
+exit code {}	kode keluar {}
+Expected ',' or ']' at position {}	Diharapkan ',' atau ']' pada posisi {}
+Expected ',' or '}}' at position {}	Diharapkan ',' atau '}}' pada posisi {}
+Expected ':' after key \"{0}\"	Diharapkan ':' setelah kunci “{0}”
+Expected a JSON literal at position {}	Diharapkan literal JSON pada posisi {}
+Expected a JSON string at position {}	Diharapkan string JSON pada posisi {}
+Explore	Jelajahi
+Extra Ctrl	Ctrl tambahan
+Extract here	Ekstrak di sini
+Extracting…	Mengekstrak…
+Failed to run rfkill	Gagal menjalankan rfkill
+Failed to start {0}: {1}	Gagal menjalankan {0}: {1}
+Fast finger movements move the pointer further	Gerakan jari yang cepat memindahkan penunjuk lebih jauh
+Faster than one disk and survives the failure of any one of them.	Lebih cepat daripada satu disk dan tetap aman jika salah satu disk rusak.
+favor-box as-user -- program [arguments]	favor-box as-user -- program [argumen]
+favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <package>	favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <paket>
+favor-box install <file.deb|.rpm|.pkg.tar.zst>	favor-box install <berkas.deb|.rpm|.pkg.tar.zst>
+favor-box launch <box> <package>	favor-box launch <box> <paket>
+favor-box: unknown command \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>	favor-box: perintah tidak dikenal “{0}”\n  list | create <box> | enter <box> | run <box> -- cmd | install <berkas> | sync | rm <box>
+favor-svc — FavorOS service manager\n\n  favor-svc daemon\n  favor-svc <systemctl command> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]	favor-svc — pengelola layanan FavorOS\n\n  favor-svc daemon\n  favor-svc <perintah systemctl> [layanan…]\n  service <layanan> start|stop|restart|status\n  journalctl -u <layanan> [-f] [-n N]
+Favorites	Favorit
+FavorOS (mirror {})	FavorOS (cermin {})
+FavorOS apps ({}):	Aplikasi FavorOS ({}):
+FavorOS connects to these networks automatically. The last one you chose is preferred.	FavorOS terhubung ke jaringan ini secara otomatis. Jaringan yang terakhir Anda pilih akan diprioritaskan.
+FavorOS diagnostics:	Diagnostik FavorOS:
+FavorOS drives found:	Drive FavorOS ditemukan:
+FavorOS installation	Instalasi FavorOS
+FavorOS installation complete! Volume: {} ({}) • casefold={}	Instalasi FavorOS selesai! Volume: {} ({}) • casefold={}
+FavorOS is built with Smithay and Slint (slint.dev).	FavorOS dibangun dengan Smithay dan Slint (slint.dev).
+FavorOS is installed	FavorOS terinstal
+FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.	FavorOS sedang berjalan dari drive USB: aplikasi disimpan di memori sehingga aplikasi besar tidak akan muat. Instal FavorOS untuk menggunakan toko secara penuh.
+FavorOS is up to date	FavorOS sudah terbaru
+FavorOS Media	FavorOS Media
+FavorOS sysroot initialized:	Sysroot FavorOS diinisialisasi:
+FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.	Pembaruan FavorOS {} ({:.1} MB, {2}) siap diinstal. Mulai ulang komputer untuk menerapkannya.
+FavorOS updates as a whole: the system image is replaced on restart, your files stay.	FavorOS diperbarui secara menyeluruh: citra sistem diganti saat mulai ulang, berkas Anda tetap aman.
+FavorOS Windows Runner	Peluncur Windows FavorOS
+FavorOS {} is available	FavorOS {} tersedia
+File	Berkas
+File already exists	Berkas sudah ada
+File operations	Operasi berkas
+Files	Berkas
+Files found	Berkas ditemukan
+Filesystem	Sistem berkas
+Find	Cari
+Find in document	Cari dalam dokumen
+Find in history…	Cari di riwayat…
+Finding out where you are…	Mencari lokasi Anda…
+Fingers for gestures	Jari untuk gestur
+Finishing the setup…	Menyelesaikan penyiapan…
+Firewall	Firewall
+Firewall turned off.	Firewall dimatikan.
+Flatpak is not installed in this system.	Flatpak tidak terinstal di sistem ini.
+Folder	Folder
+Folder not found	Folder tidak ditemukan
+Folders	Folder
+Folders first	Folder lebih dulu
+Folds	Lipatan
+Font	Font
+Font size	Ukuran font
+For apps started after the change	Untuk aplikasi yang dibuka setelah perubahan
+For example, Alex	Misalnya, Andi
+For example, Game server	Misalnya, Server gim
+For left-handed use, choose the right button	Untuk penggunaan tangan kiri, pilih tombol kanan
+Forget	Lupakan
+Format	Format
+format as boot partition	format sebagai partisi boot
+format as drive C:	format sebagai drive C:
+Formatting boot partition {0}	Memformat partisi boot {0}
+Formatting the UEFI system partition (FAT32) on {0}...	Memformat partisi sistem UEFI (FAT32) pada {0}...
+Formatting {0} as ext4 (casefold for C:\\)...	Memformat {0} sebagai ext4 (casefold untuk C:\\)...
+Four or more disks; fast and survives a failed disk	Empat disk atau lebih; cepat dan tahan terhadap kerusakan satu disk
+fps	fps
+Fractional scaling	Skala pecahan
+Free	Kosong
+Free space	Ruang kosong
+Free space: {}	Ruang kosong: {}
+Frequency driver	Driver frekuensi
+From	Dari
+From the location of your network	Dari lokasi jaringan Anda
+from {}	dari {}
+Frosted glass under the top bar, dock and menus	Kaca buram di bawah bilah atas, dock, dan menu
+Full charge capacity	Kapasitas pengisian penuh
+Fully charged	Terisi penuh
+Games	Gim
+Gateway	Gateway
+gateway	gateway
+GB	GB
+General	Umum
+Genie	Genie
+GHz	GHz
+GitHub API rate limit reached. Try again in a few minutes.	Batas permintaan GitHub API tercapai. Coba lagi beberapa menit lagi.
+GitHub API returned HTTP {0}. Check your internet connection.	GitHub API mengembalikan HTTP {0}. Periksa koneksi internet Anda.
+GitHub API returned HTTP {0}. Repository: {1}	GitHub API mengembalikan HTTP {0}. Repositori: {1}
+GitHub connection error: {0}	Kesalahan koneksi GitHub: {0}
+Go to desktop 1…4	Buka desktop 1…4
+Good afternoon, {}	Selamat siang, {}
+Good evening, {}	Selamat sore, {}
+Good morning and the date in the top-left corner	“Selamat pagi” dan tanggal di sudut kiri atas
+Good morning, {}	Selamat pagi, {}
+Good night, {}	Selamat malam, {}
+GPU	GPU
+GPU clock	Frekuensi GPU
+Graphics	Grafis
+Graphics and photo	Grafis dan foto
+Gray	Abu-abu
+Green	Hijau
+Greeting	Sapaan
+Group	Kelompok
+h	j
+Handles	Handle
+Hard disk ({0})	Hard disk ({0})
+Hardware address	Alamat perangkat keras
+HDD	HDD
+Headphones, mice, keyboards and other devices	Headphone, mouse, keyboard, dan perangkat lainnya
+Healthy	Sehat
+hidden (Linux root isolated)	tersembunyi (akar Linux terisolasi)
+High	Tinggi
+High contrast	Kontras tinggi
+High performance and power usage	Kinerja dan penggunaan daya tinggi
+High priority	Prioritas tinggi
+Hills	Perbukitan
+Hold a key here…	Tahan tombol di sini…
+Home	Beranda
+Home network	Jaringan rumah
+Horizon	Cakrawala
+Hot corner, window switching and workspaces	Sudut aktif, perpindahan jendela, dan ruang kerja
+Hot corners	Sudut aktif
+How long to hold a key before it repeats	Lama waktu menahan tombol sebelum berulang
+Huge	Sangat besar
+ICMP has no ports; leave the port empty.	ICMP tidak memiliki port; biarkan kolom port kosong.
+Icon size	Ukuran ikon
+Icons grow under the pointer	Ikon membesar di bawah penunjuk
+Icons on the desktop	Ikon di desktop
+If any disk fails, the data will be lost. Keep backups.	Jika salah satu disk rusak, data akan hilang. Buat cadangan secara rutin.
+If something broke after the last update.	Jika ada masalah setelah pembaruan terakhir.
+If the server asks for it	Jika diminta oleh server
+Ignore accidental touches while typing on the keyboard	Abaikan sentuhan tidak sengaja saat mengetik di keyboard
+Image	Gambar
+Image Viewer	Penampil Gambar
+Images	Gambar
+Import a WireGuard or OpenVPN file, or enter PPTP server details.	Impor berkas WireGuard atau OpenVPN, atau masukkan detail server PPTP.
+In use	Digunakan
+Include extension	Sertakan ekstensi
+Incoming	Masuk
+Incoming connections are closed by default. Change profiles and rules in the Firewall app.	Koneksi masuk ditutup secara bawaan. Ubah profil dan aturan di aplikasi Firewall.
+Incoming connections are closed; ping and discovery in the local network work.	Koneksi masuk ditutup; ping dan penemuan di jaringan lokal tetap berfungsi.
+Incomplete expression	Ekspresi tidak lengkap
+Incomplete SSH key format (expected: <type> <base64> [comment])	Format kunci SSH tidak lengkap (diharapkan: <jenis> <base64> [komentar])
+Initialization error: {0}	Kesalahan inisialisasi: {0}
+Initializing unified drive C:\\ (casefold, user {})...	Menginisialisasi drive C:\\ terpadu (casefold, pengguna {})...
+Input	Input
+Input device	Perangkat input
+Input level	Tingkat input
+Input sources	Sumber input
+Input volume	Volume input
+Install	Instal
+Install a program	Instal program
+Install now	Instal sekarang
+Install on a single disk.	Instal pada satu disk.
+Installation failed	Instalasi gagal
+Installation failed (code {0}).	Instalasi gagal (kode {0}).
+Installation failed.	Instalasi gagal.
+installed	terinstal
+Installed	Terinstal
+Installed version: {}	Versi terinstal: {}
+Installing FavorOS…	Menginstal FavorOS…
+Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	Menginstal bootloader UEFI (BOOTX64.EFI + kernel) pada {2} (cermin {}/{})...
+Installing…	Menginstal…
+Interface language	Bahasa antarmuka
+Interface language, clock and time zone	Bahasa antarmuka, jam, dan zona waktu
+internal error	kesalahan internal
+Internet	Internet
+Invalid \\uXXXX	\\uXXXX tidak valid
+Invalid characters in name	Karakter tidak valid dalam nama
+Invalid disk configuration.	Konfigurasi disk tidak valid.
+Invalid GitHub API response: {0}	Respons GitHub API tidak valid: {0}
+Invalid hex number \\u{0}	Angka heksadesimal \\u{0} tidak valid
+Invalid JSON number	Angka JSON tidak valid
+invalid package name	nama paket tidak valid
+Invalid UTF-8 string in JSON	String UTF-8 tidak valid dalam JSON
+Invert selection	Balikkan pilihan
+Invisible on the network: no ping replies, protection against scans and SYN floods.	Tak terlihat di jaringan: tanpa balasan ping, perlindungan dari pemindaian dan SYN flood.
+IP address: {}	Alamat IP: {}
+IPv4 address	Alamat IPv4
+IPv6 address	Alamat IPv6
+Items in Trash can be restored or permanently removed.	Item di Tempat Sampah dapat dipulihkan atau dihapus secara permanen.
+Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}	Tugas untuk {0}.service gagal: {1}\nLihat: systemctl status {0} atau journalctl -u {0}
+KB	KB
+Keep	Pertahankan
+Keep both	Simpan keduanya
+Keep partitions	Pertahankan partisi
+Keep these display settings?	Pertahankan pengaturan layar ini?
+Kernel	Kernel
+Keyboard	Keyboard
+Keyboard shortcuts	Pintasan keyboard
+Landscape	Lanskap
+Landscape (flipped)	Lanskap (terbalik)
+Language	Bahasa
+Large	Besar
+Large text	Teks besar
+Last week	Minggu lalu
+Late frames	Bingkai terlambat
+Later	Nanti
+Launch preparation error: {0}	Kesalahan persiapan peluncuran: {0}
+Layout switching	Perpindahan tata letak
+Layouts and keyboard shortcuts	Tata letak dan pintasan keyboard
+Leave the new password empty to remove it.	Biarkan kata sandi baru kosong untuk menghapusnya.
+Left	Kiri
+Left {}%	Kiri {}%
+License	Lisensi
+Light	Terang
+Light style	Gaya terang
+Light waves	Gelombang cahaya
+Limit the rate of new connections.	Batasi laju koneksi baru.
+lines	baris
+Lines: {}	Baris: {}
+Link	Tautan
+Link speed	Kecepatan tautan
+Listening ports	Port mendengarkan
+Live	Hidup
+Live microphone level	Tingkat mikrofon langsung
+Live pictures	Gambar hidup
+Live wallpapers are drawn by the graphics card and do not load the processor.	Wallpaper hidup digambar oleh kartu grafis dan tidak membebani prosesor.
+Loading pictures…	Memuat gambar…
+Local disk	Disk lokal
+Local disk (C:)	Disk lokal (C:)
+Local network discovery	Penemuan jaringan lokal
+Location	Lokasi
+Lock	Kunci
+Lock screen	Kunci layar
+Lock the screen	Kunci layar
+Lock the screen after	Kunci layar setelah
+Log	Log
+Log blocked packets	Catat paket yang diblokir
+Log out	Keluar
+Logging of blocked packets is off (Overview → Protection).	Pencatatan paket yang diblokir nonaktif (Ikhtisar → Perlindungan).
+Logical processors	Prosesor logis
+Low	Rendah
+Low priority	Prioritas rendah
+m	m
+Magnification	Pembesaran
+Magnifier	Kaca pembesar
+Magnifier: zoom in	Kaca pembesar: perbesar
+Magnifier: zoom out	Kaca pembesar: perkecil
+Mail	Surat
+Make a copy	Buat salinan
+Make default	Jadikan bawaan
+Make FavorOS easier to see, hear and use	Buat FavorOS lebih mudah dilihat, didengar, dan digunakan
+Make primary	Jadikan utama
+Manual address	Alamat manual
+Manual partitioning	Pemartisian manual
+Maximise	Maksimalkan
+Maximize window	Maksimalkan jendela
+Maximum isolation: stealth mode and every blocked packet is logged.	Isolasi maksimum: mode siluman dan setiap paket yang diblokir dicatat.
+Maximum speed	Kecepatan maksimum
+MB	MB
+Mbit/s	Mbit/s
+mDNS, printers and file sharing in the home network.	mDNS, printer, dan berbagi berkas di jaringan rumah.
+Media	Media
+Media Player	Pemutar Media
+Medium	Sedang
+Members	Anggota
+Memory	Memori
+Memory clock	Frekuensi memori
+Memory composition	Komposisi memori
+Memory pressure	Tekanan memori
+Menu key	Tombol Menu
+Message bus between programs	Bus pesan antarprogram
+MHz	MHz
+Middle click emulation	Emulasi klik tengah
+Minimize animation	Animasi minimalkan
+Mirror	Cermin
+Missing tag_name field in the GitHub Releases response	Bidang tag_name tidak ditemukan dalam respons GitHub Releases
+Mode	Mode
+Model	Model
+Modified	Diubah
+Modified:	Diubah:
+More…	Lainnya…
+Mount	Kaitkan
+Mounted at	Dikaitkan di
+Mouse	Mouse
+Mouse and touchpad	Mouse dan touchpad
+Move	Pindah
+Move to Trash	Pindahkan ke Tempat Sampah
+Move to “%1”	Pindahkan ke “%1”
+Move window to the next workspace	Pindahkan jendela ke ruang kerja berikutnya
+Move window to the previous workspace	Pindahkan jendela ke ruang kerja sebelumnya
+Moving…	Memindahkan…
+ms	ms
+Multitasking	Multitugas
+Music	Musik
+Music and video	Musik dan video
+Muted	Dibisukan
+My devices	Perangkat saya
+Name	Nama
+Name + 001	Nama + 001
+Name + 1	Nama + 1
+Name + Date	Nama + Tanggal
+Name cannot be empty	Nama tidak boleh kosong
+Named Pipe creation error: {0}	Kesalahan pembuatan Named Pipe: {0}
+Named Pipe read error: {0}	Kesalahan pembacaan Named Pipe: {0}
+Named Pipe write error: {0}	Kesalahan penulisan Named Pipe: {0}
+native binfmt_pe.ko in the kernel	binfmt_pe.ko asli di kernel
+Natural scrolling	Gulir alami
+Nearby devices	Perangkat sekitar
+Needs {} disks	Memerlukan {} disk
+Network	Jaringan
+Network connections	Koneksi jaringan
+Network error while contacting GitHub: {0}	Kesalahan jaringan saat menghubungi GitHub: {0}
+Network name	Nama jaringan
+Network printer	Printer jaringan
+Network profile	Profil jaringan
+Network settings applied.	Pengaturan jaringan diterapkan.
+Never	Tidak pernah
+new build	build baru
+New devices appear here automatically.	Perangkat baru muncul di sini secara otomatis.
+New document	Dokumen baru
+New document.txt	Dokumen baru.txt
+New folder	Folder baru
+New folder with selection	Folder baru dari pilihan
+New partition	Partisi baru
+New password	Kata sandi baru
+New rule	Aturan baru
+New tab	Tab baru
+New VPN connection	Koneksi VPN baru
+New window	Jendela baru
+Newer	Lebih baru
+Next	Berikutnya
+Next keyboard layout	Tata letak keyboard berikutnya
+Next workspace	Ruang kerja berikutnya
+nftables is not available here; rules are saved and applied in FavorOS.	nftables tidak tersedia di sini; aturan disimpan dan diterapkan di FavorOS.
+Night light	Cahaya malam
+no	tidak
+no (console / X11)	tidak (konsol / X11)
+No adapter	Tidak ada adaptor
+No app to open this file	Tidak ada aplikasi untuk membuka berkas ini
+No applications available	Tidak ada aplikasi tersedia
+No apps installed yet	Belum ada aplikasi terinstal
+No apps yet	Belum ada aplikasi
+No Bluetooth adapter	Tidak ada adaptor Bluetooth
+No Bluetooth adapter found	Adaptor Bluetooth tidak ditemukan
+no command	tidak ada perintah
+No connection to GitHub. Check Wi-Fi or Ethernet.	Tidak ada koneksi ke GitHub. Periksa Wi-Fi atau Ethernet.
+no container \"{0}\"	kontainer “{0}” tidak ditemukan
+no container \"{0}\": favor-box create {0}	kontainer “{0}” tidak ditemukan: favor-box create {0}
+No emoji found	Emoji tidak ditemukan
+no ExecStart=	tidak ada ExecStart=
+No file chosen (.conf)	Belum ada berkas dipilih (.conf)
+No file chosen (.ovpn)	Belum ada berkas dipilih (.ovpn)
+No free space found.	Ruang kosong tidak ditemukan.
+No matches	Tidak ada hasil cocok
+No matching files found	Tidak ada berkas yang cocok
+No microphone	Tidak ada mikrofon
+No new printers found	Tidak ada printer baru ditemukan
+No notifications	Tidak ada notifikasi
+No open windows	Tidak ada jendela terbuka
+No paired devices	Tidak ada perangkat tersanding
+No partition selected for \"{}\".	Tidak ada partisi yang dipilih untuk “{}”.
+no password	tanpa kata sandi
+No pictures here	Tidak ada gambar di sini
+No printers are set up yet.	Belum ada printer yang disiapkan.
+No printers yet	Belum ada printer
+No programs are listening for connections.	Tidak ada program yang mendengarkan koneksi.
+No response from the GitHub API.	Tidak ada respons dari GitHub API.
+No RootFS image (*.sqsh) found in the GitHub release.	Citra RootFS (*.sqsh) tidak ditemukan dalam rilis GitHub.
+No RT_GROUP_ICON icon group found in the file.	Grup ikon RT_GROUP_ICON tidak ditemukan di dalam berkas.
+No rules yet.	Belum ada aturan.
+No sound output found.	Perangkat output suara tidak ditemukan.
+No startup apps. Apps added to startup in their settings, and programs in the Windows Startup folder, appear here.	Tidak ada aplikasi awal. Aplikasi yang ditambahkan ke awal di pengaturannya, serta program di folder Startup Windows, akan muncul di sini.
+No suitable apps	Tidak ada aplikasi yang sesuai
+No VPN connections	Tidak ada koneksi VPN
+No Wi-Fi adapter	Tidak ada adaptor Wi-Fi
+No Wi-Fi adapter found	Adaptor Wi-Fi tidak ditemukan
+No Wi-Fi adapter found (/sys/class/net/*/wireless)	Adaptor Wi-Fi tidak ditemukan (/sys/class/net/*/wireless)
+No windows on this desktop	Tidak ada jendela di desktop ini
+no {} image in the catalog	citra {} tidak ditemukan di katalog
+None	Tidak ada
+none	tidak ada
+Normal	Normal
+Not available	Tidak tersedia
+Not chosen	Belum dipilih
+Not connected	Tidak terhubung
+Not defined	Tidak terdefinisi
+Not enough disk space.	Ruang disk tidak mencukupi.
+Not found	Tidak ditemukan
+not installed	belum terinstal
+not installed (expected in {})	belum terinstal (diharapkan di {})
+not loaded (run: modprobe ntsync)	tidak dimuat (jalankan: modprobe ntsync)
+not loaded (using user-space fallback)	tidak dimuat (menggunakan cadangan user-space)
+Not measured	Tidak diukur
+Not mounted	Tidak dikaitkan
+not registered	tidak terdaftar
+Not running	Tidak berjalan
+not set	belum diatur
+Not synchronized	Tidak disinkronkan
+Note: \"{0}\" is run as \"{1}\".	Catatan: “{0}” dijalankan sebagai “{1}”.
+Nothing	Tidak ada
+Nothing found	Tidak ada yang ditemukan
+Nothing here yet	Belum ada apa pun di sini
+Nothing was blocked recently.	Tidak ada yang diblokir akhir-akhir ini.
+Notifications	Notifikasi
+Notifications and calendar	Notifikasi dan kalender
+NT Registry read error: {0}	Kesalahan pembacaan Registri NT: {0}
+NT Registry write error: {0}	Kesalahan penulisan Registri NT: {0}
+NumLock on at startup	NumLock aktif saat mulai
+NVMe drive ({0})	Drive NVMe ({0})
+occupies	menempati
+off	nonaktif
+Off	Nonaktif
+Off: the pointer moves exactly with the mouse — better for games and precise work	Nonaktif: penunjuk bergerak persis mengikuti mouse — lebih baik untuk gim dan pekerjaan presisi
+Office	Perkantoran
+OK	OK
+Older	Lebih lama
+on	aktif
+On	Aktif
+On a schedule	Sesuai jadwal
+On battery	Dengan baterai
+On-screen keyboard	Keyboard di layar
+One disk	Satu disk
+Only in the notification list	Hanya di daftar notifikasi
+Only programs allowed by rules can connect out. For experts.	Hanya program yang diizinkan oleh aturan yang dapat terhubung keluar. Untuk pengguna mahir.
+Only the current workspace	Hanya ruang kerja saat ini
+Only urgent notifications show banners; the rest wait in the list	Hanya notifikasi mendesak yang menampilkan spanduk; sisanya menunggu di daftar
+Open	Buka
+Open a PDF document to read it	Buka dokumen PDF untuk membacanya
+Open a video or music file to start playing	Buka berkas video atau musik untuk mulai memutar
+Open Desktop in Files	Buka Desktop di Berkas
+Open document	Buka dokumen
+Open document…	Buka dokumen…
+Open file	Buka berkas
+Open file location	Buka lokasi berkas
+Open files	Berkas terbuka
+Open file…	Buka berkas…
+Open Firewall	Buka Firewall
+Open in new tab	Buka di tab baru
+Open in new window	Buka di jendela baru
+Open in Terminal	Buka di Terminal
+Open in {}	Buka di {}
+Open media	Buka media
+Open ports	Port terbuka
+Open Settings	Buka Pengaturan
+Open Terminal here	Buka Terminal di sini
+Open the App Store	Buka Toko Aplikasi
+Open Trash	Buka Tempat Sampah
+Open with	Buka dengan
+Open With	Buka dengan
+Open with…	Buka dengan…
+Open · signal {}%	Terbuka · sinyal {}%
+OpenVPN configuration	Konfigurasi OpenVPN
+OpenVPN file	Berkas OpenVPN
+Orange	Oranye
+Orientation	Orientasi
+Other application…	Aplikasi lain…
+Other computers can check that this one is online.	Komputer lain dapat memeriksa apakah komputer ini sedang online.
+Other partitions left unchanged: {0}	Partisi lain tidak diubah: {0}
+Others	Lainnya
+Otherwise Alt+Tab shows windows from all workspaces	Jika tidak, Alt+Tab menampilkan jendela dari semua ruang kerja
+Outgoing	Keluar
+Output	Output
+Output and input devices, volume and system sounds	Perangkat output dan input, volume, dan suara sistem
+Output device	Perangkat output
+Overall utilization	Penggunaan keseluruhan
+Overview	Ikhtisar
+Overview and search	Ikhtisar dan pencarian
+Owner	Pemilik
+Package not found in the repositories.	Paket tidak ditemukan di repositori.
+Packets allowed	Paket diizinkan
+Packets blocked	Paket diblokir
+Pages	Halaman
+Pair	Sandingkan
+Parent process	Proses induk
+Particles	Partikel
+Partition {} ({}, {}): {}	Partisi {} ({}, {}): {}
+Password	Kata sandi
+Password changed.	Kata sandi diubah.
+Password removed. Anyone can unlock this computer.	Kata sandi dihapus. Siapa saja dapat membuka kunci komputer ini.
+Paste	Tempel
+Paste a public SSH key (ssh-ed25519 or ssh-rsa)	Tempel kunci SSH publik (ssh-ed25519 atau ssh-rsa)
+Path	Jalur
+Path copied	Jalur disalin
+Pattern	Pola
+Paused	Dijeda
+PDF document	Dokumen PDF
+PDF documents	Dokumen PDF
+PDF Viewer	Penampil PDF
+PE parse error: {0}	Kesalahan penguraian PE: {0}
+per second	per detik
+Performance	Kinerja
+Permissions	Izin
+Petals	Kelopak
+Photos	Foto
+Pictures	Gambar
+PID	PID
+PIN or passkey	PIN atau kunci sandi
+Pin to dock	Sematkan ke dock
+Pinned and running apps. Click a running app to show or hide it.	Aplikasi yang disematkan dan sedang berjalan. Klik aplikasi yang berjalan untuk menampilkan atau menyembunyikannya.
+Platform	Platform
+Play a short chime on the active output	Putar nada singkat pada perangkat output aktif
+Play sounds for notifications and system events	Putar suara untuk notifikasi dan peristiwa sistem
+Plugged in	Terhubung daya
+Plugged in, not charging	Terhubung daya, tidak mengisi
+Pointer	Penunjuk
+Pointer acceleration	Akselerasi penunjuk
+Pointer size	Ukuran penunjuk
+Pointer speed	Kecepatan penunjuk
+Pointer speed, scrolling and touchpad gestures	Kecepatan penunjuk, pengguliran, dan gestur touchpad
+Port 22. Sign in with the system password or a key.	Port 22. Masuk dengan kata sandi sistem atau kunci.
+Port 3389, for the Windows Remote Desktop client	Port 3389, untuk klien Windows Remote Desktop
+Port 5900	Port 5900
+Port must be a number 1–65535, a range like 6000-6010 or a list.	Port harus berupa angka 1–65535, rentang seperti 6000-6010, atau daftar.
+Port or range	Port atau rentang
+Port {0} is reserved for the local RDP bridge — choose another port (for example, 5900).	Port {0} dicadangkan untuk jembatan RDP lokal — pilih port lain (misalnya, 5900).
+port {}	port {}
+Portals for Flatpak apps	Portal untuk aplikasi Flatpak
+Portrait	Potret
+Portrait (flipped)	Potret (terbalik)
+Position	Posisi
+Power	Daya
+Power menu	Menu daya
+Power mode	Mode daya
+Power saver	Hemat daya
+Power saving	Penghematan daya
+Preparing AUR package builds (base-devel, git, yay)…	Menyiapkan pembangunan paket AUR (base-devel, git, yay)…
+Preparing disk {0}...	Menyiapkan disk {0}...
+Preparing pacman keys…	Menyiapkan kunci pacman…
+Preparing the disks…	Menyiapkan disk…
+Preparing…	Menyiapkan…
+Presentation	Presentasi
+Press Esc to cancel	Tekan Esc untuk membatalkan
+Press keys…	Tekan tombol…
+Press left and right buttons together for a middle click	Tekan tombol kiri dan kanan bersamaan untuk klik tengah
+Press modifier keys one at a time: Ctrl, then C instead of Ctrl+C	Tekan tombol pengubah satu per satu: Ctrl, lalu C alih-alih Ctrl+C
+Press Super to see all windows, switch desktops and search for apps.	Tekan Super untuk melihat semua jendela, berpindah desktop, dan mencari aplikasi.
+Preview	Pratinjau
+Preview mode: disks will not be changed.	Mode pratinjau: disk tidak akan diubah.
+Preview open windows when hovering a dock icon	Tampilkan pratinjau jendela terbuka saat mengarahkan kursor ke ikon dock
+Previous workspace	Ruang kerja sebelumnya
+Primary	Utama
+Primary button	Tombol utama
+Primary display	Layar utama
+Print	Cetak
+Print on both sides	Cetak bolak-balik
+Print test page	Cetak halaman uji
+Printer	Printer
+Printer address, e.g. 192.168.1.50	Alamat printer, mis. 192.168.1.50
+Printers	Printer
+Printers connected with USB and printers on your network that support IPP Everywhere or AirPrint are found automatically.	Printer yang terhubung dengan USB dan printer di jaringan Anda yang mendukung IPP Everywhere atau AirPrint akan ditemukan secara otomatis.
+Printing…	Mencetak…
+Priority	Prioritas
+Prism	Prisma
+Private memory	Memori privat
+Processes	Proses
+Processor	Prosesor
+Profile: {}. Rules: {}.	Profil: {}. Aturan: {}.
+Program	Program
+program not found in the menu	program tidak ditemukan di menu
+Programs	Program
+Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it.	Program di komputer ini yang menunggu koneksi jaringan. Port hanya dapat dijangkau dari luar jika diizinkan oleh aturan.
+Properties	Properti
+protected	dilindungi
+Protection	Perlindungan
+Protection is off	Perlindungan nonaktif
+Protection is on	Perlindungan aktif
+Protects this computer from unwanted network connections	Melindungi komputer ini dari koneksi jaringan yang tidak diinginkan
+Proxy	Proksi
+Public network	Jaringan publik
+PulseAudio compatibility	Kompatibilitas PulseAudio
+Purple	Ungu
+Push the pointer into a screen corner to run an action	Dorong penunjuk ke sudut layar untuk menjalankan tindakan
+Put your device into pairing mode to make it visible here.	Aktifkan mode penyandingan pada perangkat Anda agar terlihat di sini.
+Quick Look	Tinjauan Cepat
+Quick settings	Pengaturan cepat
+RAID 0 · speed	RAID 0 · kecepatan
+RAID 1 · mirror	RAID 1 · cermin
+RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {0}).	RAID 10 memerlukan jumlah disk genap, minimal 4 (4, 6, 8; dipilih: {0}).
+RAID 10 · speed and safety	RAID 10 · kecepatan dan keamanan
+RAID 5 needs at least 3 disks (selected: {0}).	RAID 5 memerlukan minimal 3 disk (dipilih: {0}).
+RAID 5 · balance	RAID 5 · keseimbangan
+RAID array	Array RAID
+Range	Rentang
+RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	RDP dikonfigurasi pada port {} (xrdp + jembatan favor-comp akan berjalan di FavorOS){1}
+RDP server (remote desktop)	Server RDP (desktop jarak jauh)
+RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	Server RDP (xrdp) berjalan pada port {} (jembatan favor-comp :{}){2}
+RDP server stopped{0}	Server RDP dihentikan{0}
+RDP settings (port {}) saved (starting it live on the host needs root){1}	Pengaturan RDP (port {}) disimpan (menjalankannya langsung di host memerlukan akses root){1}
+Read	Baca
+Read aloud	Bacakan
+reads up to {0}× faster	baca hingga {0}× lebih cepat
+reads up to {}× faster	baca hingga {}× lebih cepat
+Ready	Siap
+Ready to install	Siap diinstal
+real write	penulisan nyata
+Receive	Terima
+Received	Diterima
+Recent	Terbaru
+Recent documents	Dokumen terbaru
+Recently blocked connections.	Koneksi yang baru-baru ini diblokir.
+Recently played	Baru diputar
+Recently used	Baru digunakan
+recommended	disarankan
+Recommended applications	Aplikasi yang disarankan
+Recovery	Pemulihan
+Red	Merah
+Redo	Ulangi
+Redone	Diulangi
+Reduced performance and power usage	Kinerja dan penggunaan daya lebih rendah
+Refresh	Segarkan
+Refresh rate	Laju penyegaran
+Reject	Tolak
+Release over the dock to pin, or on the desktop to add a shortcut	Lepas di atas dock untuk menyematkan, atau di desktop untuk menambahkan pintasan
+Release {0} has no *.sqsh file for an OTA update.	Rilis {0} tidak memiliki berkas *.sqsh untuk pembaruan OTA.
+Remote access	Akses jarak jauh
+Remote desktop (RDP)	Desktop jarak jauh (RDP)
+Removable	Dapat dilepas
+Removable disk	Disk dapat dilepas
+Remove	Hapus
+Remove from folder	Hapus dari folder
+Remove installed Linux applications?	Hapus aplikasi Linux yang terinstal?
+Remove the installation media and restart the computer.	Lepaskan media instalasi dan mulai ulang komputer.
+Removing…	Menghapus…
+Rename	Ubah nama
+Rename bookmark	Ubah nama markah
+Rename folder	Ubah nama folder
+Repeat	Ulangi
+Repeat delay	Jeda pengulangan
+Repeat speed	Kecepatan pengulangan
+Repeat the password	Ulangi kata sandi
+Replace	Ganti
+Replace all	Ganti semua
+Replace text	Ganti teks
+Replace with	Ganti dengan
+Replaced: {}	Diganti: {}
+Require encryption (MPPE 128-bit)	Wajibkan enkripsi (MPPE 128-bit)
+Reset all	Atur ulang semua
+Resolution	Resolusi
+Resolution, refresh rate, scale, orientation and brightness	Resolusi, laju penyegaran, skala, orientasi, dan kecerahan
+Restart	Mulai ulang
+Restart now	Mulai ulang sekarang
+Restart to finish the update	Mulai ulang untuk menyelesaikan pembaruan
+restarted too often (start-limit-hit)	terlalu sering dimulai ulang (start-limit-hit)
+Restore	Pulihkan
+Restore or minimize window	Pulihkan atau minimalkan jendela
+Results for “{}”	Hasil untuk “{}”
+Return to the previous version	Kembali ke versi sebelumnya
+Revert	Kembalikan
+Review	Tinjauan
+RFB/DES password	kata sandi RFB/DES
+Right	Kanan
+Right Alt	Alt Kanan
+Right Ctrl	Ctrl Kanan
+Right Win	Win Kanan
+Right {}%	Kanan {}%
+Roll back	Kembalikan
+Rollback to the previous FavorOS version is scheduled. Restart the system to perform it.	Pengembalian ke versi FavorOS sebelumnya telah dijadwalkan. Mulai ulang sistem untuk menjalankannya.
+Rules	Aturan
+Rules applied.	Aturan diterapkan.
+Rules are active in the kernel. Profile: {}	Aturan aktif di kernel. Profil: {}
+Rules are checked from top to bottom; anything not allowed is blocked.	Aturan diperiksa dari atas ke bawah; apa pun yang tidak diizinkan akan diblokir.
+Rules are saved but not active yet. Press Apply.	Aturan disimpan tetapi belum aktif. Tekan Terapkan.
+Rules saved. They will be applied when FavorOS starts (no permission to change them now).	Aturan disimpan. Aturan akan diterapkan saat FavorOS dimulai (tidak ada izin untuk mengubahnya sekarang).
+Run	Jalankan
+Run new task	Jalankan tugas baru
+Run with FavorOS (Windows)	Jalankan dengan FavorOS (Windows)
+Running	Berjalan
+s	dtk
+Safe to remove hardware	Aman untuk melepas perangkat keras
+Safely eject	Keluarkan dengan aman
+Same as HTTP	Sama dengan HTTP
+Save	Simpan
+Save as	Simpan sebagai
+Save as…	Simpan sebagai…
+Save name	Simpan nama
+Saved	Tersimpan
+Saved networks	Jaringan tersimpan
+Scale	Skala
+Scheduled rollback cancelled.	Pengembalian terjadwal dibatalkan.
+Scientific	Ilmiah
+Screen	Layar
+Screen blank	Layar kosong
+Screen brightness	Kecerahan layar
+Screen reader	Pembaca layar
+Screen recording	Perekaman layar
+Screen sharing (VNC)	Berbagi layar (VNC)
+Screenshot	Tangkapan layar
+Screenshot of an area	Tangkapan layar area
+Screenshot of the screen	Tangkapan layar penuh
+Scrollback history	Riwayat gulir balik
+Scrolling speed	Kecepatan gulir
+Search	Cari
+Search again	Cari lagi
+Search by name or PID	Cari berdasarkan nama atau PID
+Search emoji	Cari emoji
+Search in current folder and subfolders…	Cari di folder saat ini dan subfolder…
+Search languages	Cari bahasa
+Search languages and layouts	Cari bahasa dan tata letak
+Search programs	Cari program
+Search settings	Cari pengaturan
+Searching for nearby devices…	Mencari perangkat di sekitar…
+Secondary click	Klik sekunder
+Secure tunnels to your office or a private network: WireGuard, OpenVPN and PPTP.	Terowongan aman ke kantor atau jaringan pribadi Anda: WireGuard, OpenVPN, dan PPTP.
+Secured · signal {}%	Aman · sinyal {}%
+Seeing	Penglihatan
+Select a disk.	Pilih disk.
+Select a nearby device below to pair it.	Pilih perangkat di sekitar di bawah ini untuk menyandingkannya.
+Select all	Pilih semua
+Select at least 2 disks for RAID 0.	Pilih minimal 2 disk untuk RAID 0.
+Select at least 2 disks for RAID 1.	Pilih minimal 2 disk untuk RAID 1.
+Select folder	Pilih folder
+Select one disk.	Pilih satu disk.
+Select or create a boot partition (EFI, 512 MB).	Pilih atau buat partisi boot (EFI, 512 MB).
+Select or create a partition for drive C:.	Pilih atau buat partisi untuk drive C:.
+Selected items will be permanently deleted and cannot be restored.	Item terpilih akan dihapus secara permanen dan tidak dapat dipulihkan.
+selected {}	dipilih {}
+Selection	Area pilihan
+Send	Kirim
+Sent	Terkirim
+Sent to the printer	Dikirim ke printer
+Server	Server
+Servers	Server
+Servers from your router or provider	Server dari router atau penyedia Anda
+Services	Layanan
+session user not found, running as root	pengguna sesi tidak ditemukan, berjalan sebagai root
+Set	Atur
+set (SHA-256)	diatur (SHA-256)
+Set a password	Atur kata sandi
+Set manually	Atur secara manual
+Set the time zone automatically	Atur zona waktu secara otomatis
+Set time automatically	Atur waktu secara otomatis
+Setting up account {} (password={}, auto-login={})...	Menyiapkan akun {} (kata sandi={}, masuk otomatis={})...
+Settings	Pengaturan
+Several desktops	Beberapa desktop
+SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.	Checksum SHA-256 tidak cocok! Diharapkan {}, diperoleh {}. Unduhan ditolak.
+SHA-256 verified ✓	SHA-256 terverifikasi ✓
+Shared	Bersama
+Shared GPU memory	Memori GPU bersama
+Show at start	Tampilkan saat mulai
+Show battery percentage	Tampilkan persentase baterai
+Show desktop	Tampilkan desktop
+Show details	Tampilkan detail
+Show hidden files	Tampilkan berkas tersembunyi
+Show in Files	Tampilkan di Berkas
+Show in Store	Tampilkan di Toko
+Show pointer	Tampilkan penunjuk
+Show seconds	Tampilkan detik
+Show the date	Tampilkan tanggal
+Show the top bar and dock on this screen	Tampilkan bilah atas dan dock di layar ini
+Show Trash on Desktop	Tampilkan Tempat Sampah di Desktop
+Show window previews	Tampilkan pratinjau jendela
+Showing first 200 KB	Menampilkan 200 KB pertama
+Shown on the Log page.	Ditampilkan di halaman Log.
+Shut down	Matikan
+Sign in automatically	Masuk secara otomatis
+Sign-in and lock	Masuk dan kunci
+Signal	Sinyal
+Silently drop unwanted packets instead of refusing them.	Buang paket yang tidak diinginkan secara diam-diam alih-alih menolaknya.
+Single click	Klik tunggal
+Single disk	Disk tunggal
+Size	Ukuran
+Size, GB	Ukuran, GB
+Skip	Lewati
+Skip the lock screen when the computer starts	Lewati layar kunci saat komputer dinyalakan
+Sleep	Tidur
+Slow motion of the live wallpaper on the desktop	Gerakan lambat wallpaper hidup di desktop
+Small	Kecil
+Smart	Cerdas
+Smooth (display rate)	Halus (laju layar)
+Smooth cursor animation	Animasi kursor halus
+Smooth transitions in windows and menus	Transisi halus pada jendela dan menu
+Snap to the left / right half	Tempel ke separuh kiri / kanan
+Snap windows	Tempelkan jendela
+software fallback (FS without -O casefold)	cadangan perangkat lunak (sistem berkas tanpa -O casefold)
+Some target names conflict with existing files.	Beberapa nama target bertentangan dengan berkas yang sudah ada.
+Sort alphabetically	Urutkan menurut abjad
+Sort by	Urutkan menurut
+Sound	Suara
+Sound test	Uji suara
+Source	Sumber
+Source address	Alamat sumber
+Source code	Kode sumber
+Source file	Berkas sumber
+Source must be any, an IP address or a network like 192.168.1.0/24.	Sumber harus berupa any, alamat IP, atau jaringan seperti 192.168.1.0/24.
+Speaks the focused window, notifications and menu items	Membacakan jendela aktif, notifikasi, dan item menu
+Special characters	Karakter khusus
+Speech synthesis is not installed in this system image	Sintesis suara tidak terinstal dalam citra sistem ini
+Speed	Kecepatan
+Speed and mirror	Kecepatan dan cermin
+Speed and protection	Kecepatan dan perlindungan
+Spreadsheet	Lembar sebar
+SquashFS verified ✓	SquashFS terverifikasi ✓
+SSD	SSD
+SSD drive ({0})	Drive SSD ({0})
+SSH (terminal)	SSH (terminal)
+SSH configured on port {} (the dropbear daemon will start in FavorOS){1}	SSH dikonfigurasi pada port {} (daemon dropbear akan berjalan di FavorOS){1}
+SSH remote access	Akses jarak jauh SSH
+SSH server (Dropbear) running on port {}{1}	Server SSH (Dropbear) berjalan pada port {}{1}
+SSH server (remote terminal)	Server SSH (terminal jarak jauh)
+SSH server stopped{0}	Server SSH dihentikan{0}
+SSH settings (port {}) saved (starting it live on the host needs root){1}	Pengaturan SSH (port {}) disimpan (menjalankannya langsung di host memerlukan akses root){1}
+Standard performance and power usage	Kinerja dan penggunaan daya standar
+Start	Mulai
+Start at	Mulai dari
+Start it: favor-svc daemon &	Jalankan: favor-svc daemon &
+start process did not finish in time	proses mulai tidak selesai tepat waktu
+start process exited: {}	proses mulai keluar: {}
+Started	Dimulai
+Started the separate “FavorOS Firewall” app	Aplikasi terpisah “Firewall FavorOS” dijalankan
+Starting service {0}…	Memulai layanan {0}…
+Startup apps	Aplikasi awal
+Startup impact	Dampak saat mulai
+State	Keadaan
+Status	Status
+Stealth mode	Mode siluman
+Sticky keys	Tombol lekat
+Stop recording	Hentikan perekaman
+Stopped	Dihentikan
+Stored	Tersimpan
+Strict	Ketat
+Stronger text and borders in the shell and FavorOS apps	Teks dan batas lebih tegas di shell dan aplikasi FavorOS
+Style	Gaya
+Suspended	Ditangguhkan
+Swap	Swap
+Swap Alt and Win	Tukar Alt dan Win
+Swap file	Berkas swap
+Swipe up for overview and apps, left or right to switch workspaces	Geser ke atas untuk ikhtisar dan aplikasi, kiri atau kanan untuk berpindah ruang kerja
+Switch keyboard layout	Ganti tata letak keyboard
+Switch layouts with	Ganti tata letak dengan
+Switch window	Pindah jendela
+Switch windows	Pindah jendela
+Switching between apps (Alt+Tab)	Berpindah antaraplikasi (Alt+Tab)
+Symbols	Simbol
+SYN flood protection	Perlindungan SYN flood
+Synchronize	Sinkronkan
+Synchronize now	Sinkronkan sekarang
+Synchronized	Tersinkronkan
+system	sistem
+System default	Bawaan sistem
+System details	Detail sistem
+System folder	Folder sistem
+System library {0} is missing: add it to the C:\\Windows\\System32 base layer or a compat-db.toml rule	Pustaka sistem {0} tidak ditemukan: tambahkan ke lapisan dasar C:\\Windows\\System32 atau aturan compat-db.toml
+System processes	Proses sistem
+System sounds	Suara sistem
+System sounds volume	Volume suara sistem
+Tags	Tag
+Tap to click	Ketuk untuk klik
+Tap with one finger to left-click, two fingers to right-click	Ketuk satu jari untuk klik kiri, dua jari untuk klik kanan
+Task Manager	Pengelola Tugas
+Task manager	Pengelola Tugas
+TB	TB
+Technology	Teknologi
+Temperature	Suhu
+Terminal	Terminal
+Test	Uji
+Test PE generated ({2}): {} ({} bytes)	PE uji dibuat ({2}): {} ({} bita)
+Text	Teks
+Text 20 % larger	Teks 20 % lebih besar
+Text document	Dokumen teks
+Text Editor	Penyunting Teks
+Text files	Berkas teks
+Text to add	Teks yang ditambahkan
+The app exited with code {}.	Aplikasi keluar dengan kode {}.
+The app needs the .NET / Wine Mono runtime in the FavorOS image	Aplikasi memerlukan runtime .NET / Wine Mono dalam citra FavorOS
+The boot partition is too small (100 MB or more is needed).	Partisi boot terlalu kecil (diperlukan 100 MB atau lebih).
+The boot partition needs 512 MB of free space.	Partisi boot memerlukan 512 MB ruang kosong.
+The built-in Win32 engine was not found (expected in {}/bin/wine or in PATH).\nIn Stage 2 the engine (Wine + DXVK + VKD3D) will be packaged into the FavorOS image.	Mesin Win32 bawaan tidak ditemukan (diharapkan di {}/bin/wine atau di PATH).\nPada Tahap 2, mesin (Wine + DXVK + VKD3D) akan dikemas ke dalam citra FavorOS.
+The catalogue is empty	Katalog kosong
+The Compose key types characters like «, », —, €, ©, é: press it, then two keys (for example Compose < < = «).	Tombol Compose mengetik karakter seperti «, », —, €, ©, é: tekan tombol tersebut lalu dua tombol lain (misalnya Compose < < = «).
+The current password is wrong.	Kata sandi saat ini salah.
+the daemon exited right after starting	daemon keluar tepat setelah dijalankan
+The disk uses the old MBR format. To install FavorOS, wipe the disk (a GPT table will be created).	Disk menggunakan format MBR lama. Untuk menginstal FavorOS, hapus seluruh isi disk (tabel GPT akan dibuat).
+The disk will be wiped completely ({} partitions will be deleted)	Disk akan dihapus seluruhnya ({} partisi akan dihapus)
+The document has unsaved changes. Discard them?	Dokumen memiliki perubahan yang belum disimpan. Buang perubahan?
+The downloaded file is not a valid SquashFS image.	Berkas yang diunduh bukan citra SquashFS yang valid.
+The favor-fwcore app was not found (/usr/bin/favor-fwcore)	Aplikasi favor-fwcore tidak ditemukan (/usr/bin/favor-fwcore)
+The FavorOS service manager is not responding ({}: {1}).	Pengelola layanan FavorOS tidak merespons ({}: {1}).
+The first layout is used by default. Switch between them with the shortcut below or from the top bar.	Tata letak pertama digunakan secara bawaan. Beralihlah dengan pintasan di bawah atau dari bilah atas.
+The gateway must be in the same network as the address.	Gateway harus berada di jaringan yang sama dengan alamat.
+The key must be on a single line	Kunci harus berada dalam satu baris
+The language changes immediately in the shell and the apps.	Bahasa langsung berubah di shell dan aplikasi.
+The new partition \"{}\" did not appear in the system.	Partisi baru “{}” tidak muncul di sistem.
+The package conflicts with programs already installed.	Paket bertentangan dengan program yang sudah terinstal.
+The password must be at least 4 characters long.	Kata sandi harus terdiri atas minimal 4 karakter.
+The password must have at least 4 characters.	Kata sandi harus memiliki minimal 4 karakter.
+The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password.	Kata sandi melindungi layar kunci dan masuk jarak jauh (SSH). Biarkan kosong untuk masuk tanpa kata sandi.
+The password protects the lock screen, the console and remote sign-in (SSH).	Kata sandi melindungi layar kunci, konsol, dan masuk jarak jauh (SSH).
+The passwords do not match.	Kata sandi tidak cocok.
+The picture of this layout is not available.	Gambar tata letak ini tidak tersedia.
+The prepared update was cancelled and removed from disk.	Pembaruan yang disiapkan dibatalkan dan dihapus dari disk.
+The previous settings return in {} s.	Pengaturan sebelumnya kembali dalam {} dtk.
+The previous version will start after restart	Versi sebelumnya akan dijalankan setelah mulai ulang
+The printing service is not running in this system image.	Layanan pencetakan tidak berjalan dalam citra sistem ini.
+The quick brown fox jumps over the lazy dog	Seekor rubah cokelat yang gesit melompati anjing pemalas
+The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	Ukuran disk yang dipilih berbeda ({} dan {}): array RAID disesuaikan dengan disk terkecil ({}).
+The speed of RAID 0 and the reliability of RAID 1.	Kecepatan RAID 0 dan keandalan RAID 1.
+The Start menu is empty ({}).	Menu Mulai kosong ({}).
+The system keeps running	Sistem tetap berjalan
+The tools for this VPN type are not installed in this system image.	Alat untuk jenis VPN ini tidak terinstal dalam citra sistem ini.
+The VNC port must be in the range 1024..65535 (usually 5900).	Port VNC harus berada dalam rentang 1024..65535 (biasanya 5900).
+The whole disk is erased and used for FavorOS.	Seluruh disk dihapus dan digunakan untuk FavorOS.
+The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	Seluruh disk dihapus. Punya beberapa disk? Pilih “Array RAID” untuk menggabungkannya.
+The whole disk is used for FavorOS	Seluruh disk digunakan untuk FavorOS
+The whole system updates at once and can roll back if something goes wrong.	Seluruh sistem diperbarui sekaligus dan dapat dikembalikan jika terjadi masalah.
+The {} container already exists	Kontainer {} sudah ada
+The {} container is ready. Its programs will appear in the FavorOS menu.	Kontainer {} siap. Programnya akan muncul di menu FavorOS.
+Theme	Tema
+Theme, accent colour and wallpaper	Tema, warna aksen, dan wallpaper
+There are unsaved changes.	Ada perubahan yang belum disimpan.
+These are installed applications. Please remove them via the Store.	Ini adalah aplikasi terinstal. Hapus melalui Toko.
+They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	Pengaturan ini berfungsi di sesi FavorOS (favor-comp). Jalankan FavorOS seperti biasa lalu buka halaman ini lagi.
+This cannot be undone.	Tindakan ini tidak dapat dibatalkan.
+This folder is empty	Folder ini kosong
+This is how text looks with your settings.	Beginilah tampilan teks dengan pengaturan Anda.
+This is the installation USB drive — you cannot install onto it.	Ini adalah drive USB instalasi — Anda tidak dapat menginstal ke dalamnya.
+This item will be permanently deleted and cannot be restored.	Item ini akan dihapus secara permanen dan tidak dapat dipulihkan.
+This month	Bulan ini
+This name cannot be used	Nama ini tidak dapat digunakan
+this package has no windowed program: start it from the Terminal	paket ini tidak memiliki program berjendela: jalankan dari Terminal
+This release only has an ISO image. For a seamless OTA update, attach favoros-rootfs.sqsh (script os-builder/publish-release.sh).	Rilis ini hanya memiliki citra ISO. Untuk pembaruan OTA yang mulus, lampirkan favoros-rootfs.sqsh (skrip os-builder/publish-release.sh).
+This week	Minggu ini
+Thousands of Linux apps from Flathub: browsers, office, games, graphics.	Ribuan aplikasi Linux dari Flathub: peramban, perkantoran, gim, grafis.
+Threads	Utas
+Three or more disks; survives one failed disk	Tiga disk atau lebih; tahan terhadap kerusakan satu disk
+Throughput	Throughput
+Tick two or more disks — they become one drive C:. Everything on them will be erased.	Centang dua disk atau lebih — semuanya akan menjadi satu drive C:. Semua data di dalamnya akan dihapus.
+Time	Waktu
+Time left	Waktu tersisa
+Time zone	Zona waktu
+to	hingga
+Today	Hari ini
+Too many attempts. Try again in {} s.	Terlalu banyak percobaan. Coba lagi dalam {} dtk.
+Top bar	Bilah atas
+Top left	Kiri atas
+Top right	Kanan atas
+Touchpad	Touchpad
+Touchpad gestures	Gestur touchpad
+Transfer rate	Laju transfer
+Trash	Tempat Sampah
+Trash is empty	Tempat Sampah kosong
+Try again	Coba lagi
+Try FavorOS without installing	Coba FavorOS tanpa menginstal
+Try it	Coba
+Try it: click or double-click here, scroll over it	Coba: klik atau klik ganda di sini, gulir di atasnya
+Turn off only for servers without encryption.	Matikan hanya untuk server tanpa enkripsi.
+Turn off screen	Matikan layar
+Turn off to allow keys only	Matikan agar hanya mengizinkan kunci
+Turn on and off at set times	Aktifkan dan nonaktifkan pada waktu yang ditentukan
+Turn the screen off after inactivity	Matikan layar setelah tidak aktif
+Two-finger click	Klik dua jari
+Type	Jenis
+Type the name of a program, a command or a Windows program (.exe).	Ketik nama program, perintah, atau program Windows (.exe).
+Type to search apps and files	Ketik untuk mencari aplikasi dan berkas
+Type with the mouse or a touch screen; also opens from the keyboard icon in the panel	Mengetik dengan mouse atau layar sentuh; juga dapat dibuka dari ikon keyboard di panel
+Type:	Jenis:
+Typing	Mengetik
+Underline	Garis bawah
+Undo	Urungkan
+Undone	Diurungkan
+Unexpected character '{}' at position {}	Karakter tidak terduga '{}' pada posisi {}
+Unexpected end of JSON	Akhir JSON tidak terduga
+Ungroup folder	Pisahkan folder
+Universal access	Aksesibilitas
+Unknown date	Tanggal tidak diketahui
+unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	distribusi tidak dikenal “{0}” (tersedia: ubuntu, debian, fedora, arch)
+Unknown program	Program tidak dikenal
+unknown source	sumber tidak dikenal
+unpacking failed	pembongkaran gagal
+Unpin from dock	Lepas dari dock
+Unsupported SSH key type: {}	Jenis kunci SSH tidak didukung: {}
+Untagged	Tanpa tag
+Unterminated \\uXXXX escape	Escape \\uXXXX tidak ditutup
+Unterminated escape sequence	Urutan escape tidak ditutup
+Unterminated JSON string	String JSON tidak ditutup
+Until full	Hingga penuh
+Untitled	Tanpa judul
+Up time	Waktu nyala
+Up to 4 layouts can be active at once.	Hingga 4 tata letak dapat aktif sekaligus.
+up to {0}× faster	hingga {0}× lebih cepat
+up to {}× faster	hingga {}× lebih cepat
+Update	Perbarui
+Update all	Perbarui semua
+Updates	Pembaruan
+Updates work on the installed system	Pembaruan berfungsi pada sistem yang terinstal
+Updating the package list…	Memperbarui daftar paket…
+Usage: service <service> start|stop|restart|reload|status | service --status-all	Penggunaan: service <layanan> start|stop|restart|reload|status | service --status-all
+USB and network printers, print queue	Printer USB dan jaringan, antrean cetak
+USB drive ({0})	Drive USB ({0})
+Use a fixed IP address instead of getting one automatically (DHCP)	Gunakan alamat IP tetap alih-alih mendapatkannya secara otomatis (DHCP)
+Use a proxy server	Gunakan server proksi
+use as boot partition (no formatting)	gunakan sebagai partisi boot (tanpa memformat)
+Use as default	Gunakan sebagai bawaan
+Use groups	Gunakan kelompok
+Useful for Mac keyboards	Berguna untuk keyboard Mac
+User	Pengguna
+user \"{0}\" not found	pengguna “{0}” tidak ditemukan
+user \"{0}\" not found in /etc/passwd	pengguna “{0}” tidak ditemukan di /etc/passwd
+user \"{0}\" not found in container {1}	pengguna “{0}” tidak ditemukan di kontainer {1}
+User name	Nama pengguna
+Users	Pengguna
+Utilities	Utilitas
+Utilization	Penggunaan
+Version	Versi
+Version {}	Versi {}
+Version, hardware and what FavorOS is built on	Versi, perangkat keras, dan dasar pembangunan FavorOS
+Video	Video
+Video memory	Memori video
+Videos	Video
+VirtIO virtual disk ({0})	Disk virtual VirtIO ({0})
+Visibility	Visibilitas
+visible	terlihat
+VNC server (RFB 3.8) active on port {} ({1}{2}){3}	Server VNC (RFB 3.8) aktif pada port {} ({1}{2}){3}
+VNC server (screen sharing)	Server VNC (berbagi layar)
+VNC server disabled{0}	Server VNC dinonaktifkan{0}
+Volume	Volume
+VPN	VPN
+Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD	Kesalahan inisialisasi Vulkan (DXVK/VKD3D): periksa driver GPU (/dev/dri) dan Vulkan ICD
+W	W
+Wallpaper	Wallpaper
+Warmer colours in the evening are easier on the eyes and help you fall asleep	Warna lebih hangat pada malam hari lebih nyaman bagi mata dan membantu Anda tertidur
+Web browser	Peramban web
+Welcome to FavorOS	Selamat datang di FavorOS
+Welcome, {}!	Selamat datang, {}!
+What do you want to do?	Apa yang ingin Anda lakukan?
+Where to install	Lokasi instalasi
+Which app opens links, music, videos, photos and documents	Aplikasi yang membuka tautan, musik, video, foto, dan dokumen
+Wi-Fi	Wi-Fi
+Wi-Fi and VPN	Wi-Fi dan VPN
+Wi-Fi connection	Koneksi Wi-Fi
+Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right.	Wi-Fi, Bluetooth, suara, kecerahan, dan gaya gelap — di kanan atas.
+Will be deleted	Akan dihapus
+Window	Jendela
+Window to the left half	Jendela ke separuh kiri
+Window to the right half	Jendela ke separuh kanan
+Windows	Windows
+Windows and workspaces overview	Ikhtisar jendela dan ruang kerja
+Windows programs	Program Windows
+Windows: {}	Jendela: {}
+Wired	Kabel
+Wired connection	Koneksi kabel
+WireGuard configuration	Konfigurasi WireGuard
+WireGuard file	Berkas WireGuard
+Working folder	Folder kerja
+Working set	Set kerja
+Workspace 1	Ruang kerja 1
+Workspace 2	Ruang kerja 2
+Workspace 3	Ruang kerja 3
+Workspace 4	Ruang kerja 4
+wpa_supplicant error: {}	kesalahan wpa_supplicant: {}
+Wrap	Bungkus teks
+Write	Tulis
+Wrong password. Try again.	Kata sandi salah. Coba lagi.
+Yellow	Kuning
+Yes	Ya
+yes	ya
+Yesterday	Kemarin
+You can change them in Settings → Keyboard.	Anda dapat mengubahnya di Pengaturan → Keyboard.
+You can find it in the app menu.	Anda dapat menemukannya di menu aplikasi.
+Your account, password and sign-in	Akun, kata sandi, dan cara masuk
+Your computer is protected	Komputer Anda terlindungi
+Your desktop	Desktop Anda
+Your name	Nama Anda
+Zombie	Zombi
+{0} (Flathub, bwrap sandbox={1})	{0} (Flathub, kotak pasir bwrap={1})
+{0} B	{0} B
+{0}: a built-in FavorOS service, always enabled.\n	{0}: layanan bawaan FavorOS, selalu diaktifkan.\n
+{0}: a built-in FavorOS service, managed by the system.	{0}: layanan bawaan FavorOS, dikelola oleh sistem.
+{0}: a built-in FavorOS service, started by the system.	{0}: layanan bawaan FavorOS, dijalankan oleh sistem.
+{0}: this unit type is not supported in FavorOS, skipping.	{0}: jenis unit ini tidak didukung di FavorOS, dilewati.
+{0}: unknown package type (need .deb, .rpm or .pkg.tar.zst)	{0}: jenis paket tidak dikenal (memerlukan .deb, .rpm, atau .pkg.tar.zst)
+{1} Details: {}	{1} Detail: {}
+{1} error: {}	{1} kesalahan: {}
+{1} Release page: {}	{1} Halaman rilis: {}
+{1} {} failed: {2} {3}	{1} {} gagal: {2} {3}
+{:.0} GB, {:.0} GB free	{:.0} GB, {:.0} GB kosong
+{:.0} KB	{:.0} KB
+{:.0} MB	{:.0} MB
+{:.1} GB	{:.1} GB
+{:.1} MB	{:.1} MB
+{:.2} TB	{:.2} TB
+{} exited: {1}	{} keluar: {1}
+{} free	{} kosong
+{} h	{} j
+{} h {} min	{} j {} mnt
+{} in queue	{} dalam antrean
+{} items	{} item
+{} left	{} tersisa
+{} min	{} mnt
+{} pages	{} halaman
+{} remaining	{} tersisa
+{} until full	{} hingga penuh
+{}% · charging	{}% · mengisi daya
+{}: timed out	{}: waktu habis
+“%1” did not close. End it forcibly? Unsaved data will be lost.	“%1” tidak tertutup. Akhiri secara paksa? Data yang belum disimpan akan hilang.
+“{}” is installed	“{}” terinstal
+↑↓ choose · Enter paste · Esc close	↑↓ pilih · Enter tempel · Esc tutup
+↗ Link	↗ Tautan
+Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.	Program yang ditutup terbuka kembali lebih cepat, tetapi memori yang digunakan tidak turun. Saat nonaktif, tembolok dibersihkan beberapa detik setelah program ditutup.
+Keep file cache in memory	Simpan tembolok berkas di memori
+Cannot set the clock	Tidak dapat mengatur jam
+dark from	gelap mulai
+FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses.	FavorOS adalah perangkat lunak bebas di bawah lisensi GNU GPL versi 3 atau lebih baru. Lisensi semua komponennya berada di /usr/share/licenses.
+Licences	Lisensi
+Light by day, dark after sunset	Terang di siang hari, gelap setelah matahari terbenam
+light from	terang mulai
+No connection to the time servers	Tidak ada koneksi ke server waktu
+Off: the date and time are set below	Nonaktif: tanggal dan waktu diatur di bawah
+Synchronized at	Disinkronkan pada
+This date does not exist	Tanggal ini tidak ada
+Waiting for the network	Menunggu jaringan

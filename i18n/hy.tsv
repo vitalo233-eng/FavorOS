@@ -1,0 +1,1587 @@
+# English source	translation
+       Restart the computer: favor-init will apply it atomically with a .prev backup.	       Վերագործարկեք համակարգիչը՝ favor-init-ը կկիրառի այն ատոմային կերպով՝ .prev պահուստային պատճենով։
+  [OK] Case-insensitive NT Registry: {0}	  [OK] Ռեգիստրից անկախ NT գրանցամատյան: {0}
+  [OK] FavorOS {1} update prepared ({}).	  [OK] FavorOS {1} թարմացումը պատրաստ է ({})։
+  [{}] Drive C:\\         : {} (casefold={})	  [{}] C:\\ սկավառակ     : {} (casefold={})
+  [{}] Flatpak store     : {}	  [{}] Flatpak խանութ   : {}
+  [{}] Kernel /dev/ntsync: {}	  [{}] Միջուկ /dev/ntsync: {}
+  [{}] KVM virtualization: {}	  [{}] KVM վիրտուալացում: {}
+  [{}] Module /dev/favor_nt: {}	  [{}] Մոդուլ /dev/favor_nt: {}
+  [{}] Module binfmt_pe  : {}	  [{}] Մոդուլ binfmt_pe : {}
+  [{}] Wayland session   : {}	  [{}] Wayland սեսիա    : {}
+  [{}] Win32 engine      : {}	  [{}] Win32 շարժիչ     : {}
+  Architecture   : {}	  Ճարտարապետություն: {}
+  Command        : {}	  Հրաման           : {}
+  Current version: {0}	  Ընթացիկ տարբերակ : {0}
+  Database rules : {}	  Բազայի կանոններ  : {}
+  Downloading    : {0}	  Ներբեռնում       : {0}
+  Drive C:\\   : {}	  C:\\ սկավառակ : {}
+  Drive Z:\\   : {}	  Z:\\ սկավառակ : {}
+  Environment    :	  Միջավայր         :
+  Graphics       : {}	  Գրաֆիկա          : {}
+  Hint           : run `favor update --apply` or open \"Settings -> OS Update\".	  Հուշում          : կատարեք `favor update --apply` կամ բացեք «Կարգավորումներ -> ՕՀ թարմացում»։
+  Icon saved: {} ({} bytes)	  Պատկերակը պահպանված է՝ {} ({} բայթ)
+  Icons in .rsrc : {}	  Պատկերակներ .rsrc-ում: {}
+  Imports ({})    : {}	  Ներմուծումներ ({}): {}
+  Installer      : {}	  Տեղադրիչ         : {}
+  Latest release : {0} ({1})	  Վերջին թողարկում : {0} ({1})
+  Linux path     : {}	  Linux ուղի       : {}
+  Manifest DPI   : {}	  Մանիֆեստ DPI     : {}
+  Manifest UAC   : {}	  Մանիֆեստ UAC     : {}
+  OS root     : {}	  ՕՀ արմատ     : {}
+  OTA image      : not attached (expected favoros-rootfs.sqsh in the release).	  OTA պատկեր       : կցված չէ (թողարկման մեջ սպասվում է favoros-rootfs.sqsh)։
+  OTA image      : {0}	  OTA պատկեր       : {0}
+  Page           : https://github.com/{0}/releases	  Էջ               : https://github.com/{0}/releases
+  Repository     : https://github.com/{0}	  Պահոց            : https://github.com/{0}
+  Runtimes       : {}	  Գործարկման միջավայրեր: {}
+  Sections ({})   : {}	  Բաժիններ ({})    : {}
+  Shader cache: {}	  Շեյդերների քեշ: {}
+  Status         : FavorOS {0} is up to date.	  Կարգավիճակ       : տեղադրված է FavorOS {0}-ի արդիական տարբերակը։
+  Status         : the repository has no published releases yet.	  Կարգավիճակ       : պահոցում դեռ հրապարակված թողարկումներ չկան։
+  Status         : update available {0} -> {1}!	  Կարգավիճակ       : հասանելի է թարմացում {0} -> {1}։
+  Subsystem      : {}	  Ենթահամակարգ     : {}
+  Target type    : {}	  Թիրախի տեսակ     : {}
+  Type           : {}	  Տեսակ            : {}
+  Wayland driver : {}	  Wayland դրայվեր  : {}
+  Win32 engine   : {}	  Win32 շարժիչ     : {}
+  Windows path   : {}	  Windows ուղի     : {}
+  Windows version: {}	  Windows տարբերակ : {}
+ • firewall: {0}	 • հրապատ՝ {0}
+ • port {}/TCP opened in the firewall	 • {}/TCP պորտը բացված է հրապատում
+ • RDP firewall rule disabled	 • RDP հրապատի կանոնն անջատված է
+ • SSH firewall rule disabled	 • SSH հրապատի կանոնն անջատված է
+ • VNC firewall rule disabled	 • VNC հրապատի կանոնն անջատված է
+% Utilization	% ծանրաբեռնվածություն
+(built-in FavorOS service)	(FavorOS ներկառուցված ծառայություն)
+(outside C:\\)	(C:\\-ից դուրս)
++ Copy	+ Պատճենել
++ Drive C:	+ C: սկավառակ
++ EFI	+ EFI
+, view only	, միայն դիտում
+.deb package (Debian / Ubuntu)	.deb փաթեթ (Debian / Ubuntu)
+.rpm package (Fedora / Red Hat)	.rpm փաթեթ (Fedora / Red Hat)
+/s	/վ
+1 hour	1 ժամ
+1 min	1 ր
+10 min	10 ր
+15 min	15 ր
+2 hours	2 ժամ
+2 min	2 ր
+20 min	20 ր
+24-hour clock	24-ժամյա ձևաչափ
+3 and 4	3 և 4
+30 days	30 օր
+30 min	30 ր
+45 min	45 ր
+5 min	5 ր
+60 seconds	60 վայրկյան
+7 days	7 օր
+<not installed>	<տեղադրված չէ>
+=== PE analysis: {} ===	=== PE վերլուծություն՝ {} ===
+[Preview] Checking {} selected disks and clearing old metadata...	[Նախադիտում] Ընտրված {} սկավառակների ստուգում և հին մետատվյալների մաքրում...
+[Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Նախադիտում] FavorOS 0.5-ի և C:\\Users\\{} պրոֆիլի տեղակայում (գաղտնաբառ՝ {}, ավտոմատ մուտք՝ {})
+[Preview] mdadm {}	[Նախադիտում] mdadm {}
+[Preview] Mirroring the UEFI bootloader to {} ESP partition(s)...	[Նախադիտում] UEFI բեռնիչի հայելավորում {} ESP բաժին(ներ)ի վրա...
+[Preview] mkfs.ext4 -L FavorOS_C -O casefold {}	[Նախադիտում] mkfs.ext4 -L FavorOS_C -O casefold {}
+[Preview] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}	[Նախադիտում] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}
+\n=== FavorOS auto profile (no manual setup) ===	\n=== FavorOS ավտոմատ պրոֆիլ (առանց ձեռքով կարգավորման) ===
+\nPress Enter to close the window…	\nՊատուհանը փակելու համար սեղմեք Enter…
+A fast system that runs Windows and Linux programs side by side. A short tour — one minute.	Արագ համակարգ, որտեղ Windows-ի և Linux-ի ծրագրերն աշխատում են կողք կողքի։ Կարճ ծանոթություն՝ մեկ րոպե։
+A program is still running in this terminal. Closing will terminate it.	Այս տերմինալում դեռ ծրագիր է աշխատում։ Փակելը կավարտի այն։
+About	Համակարգի մասին
+About you	Ձեր մասին
+Above normal	Նորմալից բարձր
+Accent colour	Շեշտադրման գույն
+Access to display, keyboard and mouse	Մուտք դեպի էկրան, ստեղնաշար և մկնիկ
+Accessibility	Մատչելիություն
+active	ակտիվ
+active (kernel NT Registry + Named Pipes)	ակտիվ (միջուկի NT գրանցամատյան + Named Pipes)
+Active time	Ակտիվ ժամանակ
+active via binfmt_misc	ակտիվ է binfmt_misc-ի միջոցով
+Adapter	Ադապտեր
+Add	Ավելացնել
+Add a layout	Ավելացնել դասավորություն
+Add a printer	Ավելացնել տպիչ
+Add by address	Ավելացնել ըստ հասցեի
+Add layout…	Ավելացնել դասավորություն…
+Add printer	Ավելացնել տպիչ
+Add printer…	Ավելացնել տպիչ…
+Add rule	Ավելացնել կանոն
+Add text	Ավելացնել տեքստ
+Add to desktop	Ավելացնել աշխատասեղանին
+Add to favorites	Ավելացնել ընտրվածներում
+Add VPN	Ավելացնել VPN
+Added to the menu: {}	Ավելացվեց ընտրացանկում՝ {}
+Address	Հասցե
+Address of this computer: {}	Այս համակարգչի հասցեն՝ {}
+administrator	ադմինիստրատոր
+Administrator	Ադմինիստրատոր
+After name	Անունից հետո
+Airplane mode	Թռիչքի ռեժիմ
+Alert sounds	Ծանուցման ձայներ
+Algorithm	Ալգորիթմ
+Align to grid	Հավասարեցնել ցանցով
+All	Բոլորը
+all	բոլորը
+All apps	Բոլոր հավելվածները
+All apps are up to date	Բոլոր հավելվածներն արդիական են
+All data on the selected disks or partitions marked for erasing will be lost.	Ջնջման համար նշված սկավառակների կամ բաժինների բոլոր տվյալները կկորչեն։
+All incoming connections are allowed.	Բոլոր մուտքային միացումները թույլատրված են։
+All incoming connections are allowed. Turn protection on to block them.	Բոլոր մուտքային միացումները թույլատրված են։ Միացրեք պաշտպանությունը՝ դրանք արգելափակելու համար։
+Allow	Թույլատրել
+Allow password sign-in	Թույլատրել մուտքը գաղտնաբառով
+Allowed	Թույլատրված է
+Always	Միշտ
+An item with this name already exists	Այս անունով տարր արդեն գոյություն ունի
+Animate wallpaper	Անիմացնել պաստառը
+Animation frame rate	Անիմացիայի կադրերի հաճախականություն
+Animations	Անիմացիաներ
+Answer ping	Պատասխանել ping-ին
+any or 192.168.1.0/24	any կամ 192.168.1.0/24
+Any time	Ցանկացած ժամանակ
+App notifications	Հավելվածների ծանուցումներ
+App Store	Հավելվածների խանութ
+Appearance	Արտաքին տեսք
+Applications	Հավելվածներ
+Apply	Կիրառել
+Apply to all	Կիրառել բոլորի համար
+Applying…	Կիրառում…
+Apps	Հավելվածներ
+Apps appear here after they send their first notification.	Հավելվածներն այստեղ կհայտնվեն իրենց առաջին ծանուցումից հետո։
+Apps from Flathub run in a sandbox and are updated separately from FavorOS.	Flathub-ի հավելվածներն աշխատում են մեկուսացված միջավայրում և թարմացվում են FavorOS-ից առանձին։
+Arch Linux package	Arch Linux փաթեթ
+Archive	Արխիվ
+Archives	Արխիվներ
+Array type	Զանգվածի տեսակ
+Assembling array {} ({}) on {}...	{} ({}) զանգվածի հավաքում {} վրա...
+Audio	Ձայն
+Audio and video server	Ձայնի և տեսանյութի սերվեր
+Audio device manager	Ձայնային սարքերի կառավարիչ
+Aurora	Ավրորա
+Auto	Ավտոմատ
+Auto-hide	Ավտոթաքցում
+Automatic DNS	Ավտոմատ DNS
+Automatic firewall sync is off	Հրապատի ավտոմատ համաժամեցումն անջատված է
+Automatic suspend (on battery)	Ավտոմատ քուն (մարտկոցով)
+Automatic suspend (plugged in)	Ավտոմատ քուն (ցանցից)
+Available	Հասանելի է
+available (/dev/dri)	հասանելի է (/dev/dri)
+available (/dev/kvm)	հասանելի է (/dev/kvm)
+Available networks	Հասանելի ցանցեր
+Average frame time	Կադրի միջին ժամանակ
+B	Բ
+Back	Հետ
+Background opacity	Ֆոնի անթափանցիկություն
+Background processes	Ֆոնային գործընթացներ
+Backup of the previous version (favor-rootfs.sqsh.prev) not found.	Նախորդ տարբերակի պահուստային պատճենը (favor-rootfs.sqsh.prev) չի գտնվել։
+Balance	Հավասարակշռություն
+Balanced	Հավասարակշռված
+Banners on screen	Բաներներ էկրանին
+Banners, «Do not disturb» and notifications from apps	Բաներներ, «Չանհանգստացնել» և հավելվածների ծանուցումներ
+Base name	Հիմնական անուն
+Base speed	Հիմնական հաճախականություն
+Basic	Հիմնական
+Batch rename	Խմբային վերանվանում
+Batch rename…	Խմբային վերանվանում…
+Battery	Մարտկոց
+Battery health	Մարտկոցի վիճակ
+Battery, power mode and automatic suspend	Մարտկոց, սնուցման ռեժիմ և ավտոմատ քուն
+Beam	Գիծ
+Before name	Անունից առաջ
+Below normal	Նորմալից ցածր
+Bitrate	Բիթռեյթ
+Black and white	Սև ու սպիտակ
+Blinking cursor	Թարթող կուրսոր
+Block	Արգելափակել
+Block outgoing by default	Լռելյայն արգելափակել ելքայինները
+Bloom	Ծաղկում
+Blue	Կապույտ
+Bluetooth	Bluetooth
+Bluetooth pairing	Bluetooth զուգավորում
+Blur behind panels	Մշուշում վահանակների տակ
+Boot (EFI)	Բեռնման (EFI)
+Bottom	Ներքևում
+Bottom left	Ներքևի ձախ անկյուն
+Bottom right	Ներքևի աջ անկյուն
+Bottom-right corner	Ներքևի աջ անկյուն
+Brightness	Պայծառություն
+Brightness is controlled by the monitor.	Պայծառությունը կարգավորվում է հենց մոնիտորից։
+Buffers	Բուֆերներ
+By date	Ըստ ամսաթվի
+By tags	Ըստ պիտակների
+By type	Ըստ տեսակի
+Bypass for	Առանց պրոքսի՝
+cache	Քեշ
+Cached	Քեշավորված
+Calculating…	Հաշվարկում…
+Calculator	Հաշվիչ
+Cancel	Չեղարկել
+Cancel jobs	Չեղարկել առաջադրանքները
+Cancel the update	Չեղարկել թարմացումը
+Cannot add the printer	Չհաջողվեց ավելացնել տպիչը
+Cannot divide by zero	Զրոյի վրա բաժանել չի կարելի
+Cannot end a system process or the FavorOS shell itself.	Հնարավոր չէ ավարտել համակարգային գործընթացը կամ FavorOS-ի թաղանթը։
+Cannot open the picture	Չհաջողվեց բացել պատկերը
+Cannot play this file	Չհաջողվեց նվագարկել այս ֆայլը
+cannot reach images.linuxcontainers.org: check your internet connection	հնարավոր չէ միանալ images.linuxcontainers.org-ին՝ ստուգեք ինտերնետ կապը
+Cannot start the player	Չհաջողվեց գործարկել նվագարկիչը
+Capacity	Տարողություն
+Caps Lock key	Caps Lock ստեղն
+Case sensitive	Հաշվի առնել ռեգիստրը
+Center	Կենտրոնում
+Change password	Փոխել գաղտնաբառը
+Change picture	Փոխել նկարը
+Change wallpaper	Փոխել պաստառը
+Change…	Փոխել…
+Characters: {}	Նիշեր: {}
+Charge	Լիցք
+Charge cycles	Լիցքավորման ցիկլեր
+Charging	Լիցքավորվում է
+Check for updates	Ստուգել թարմացումները
+Check now	Ստուգել հիմա
+Check that the printer is switched on, or enter its address below.	Ստուգեք, որ տպիչը միացված է, կամ մուտքագրեք դրա հասցեն ներքևում։
+Check the address: it should look like 192.168.1.50/24.	Ստուգեք հասցեն՝ այն պետք է ունենա 192.168.1.50/24 տեսքը։
+Check the clock against internet time servers	Ստուգել ժամացույցը ինտերնետային ժամանակի սերվերների հետ
+Checking for updates…	Թարմացումների ստուգում…
+Checking…	Ստուգում…
+Choose a balance between performance and battery life	Ընտրեք հավասարակշռություն արտադրողականության և մարտկոցի աշխատաժամանակի միջև
+Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	Ընտրեք բաժին C: սկավառակի և բեռնման (EFI) բաժնի համար։ Ազատ տարածքում կարող եք ստեղծել նորերը։
+Choose a picture for the lock screen and the sign-in screen	Ընտրեք նկար կողպման և մուտքի էկրանների համար
+Choose the language of the system. You can change it later in Settings.	Ընտրեք համակարգի լեզուն։ Կարող եք փոխել այն ավելի ուշ՝ Կարգավորումներում։
+Choose…	Ընտրել…
+City, country or UTC offset	Քաղաք, երկիր կամ UTC շեղում
+Clear	Մաքրել
+Clear all	Մաքրել բոլորը
+Clearing old RAID metadata and preparing disks...	Հին RAID մետատվյալների մաքրում և սկավառակների նախապատրաստում...
+Click a display to configure its settings.	Սեղմեք էկրանի վրա՝ դրա կարգավորումները փոխելու համար։
+Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	Սեղմեք դյուրանցման վրա և սեղմեք նոր ստեղները։ Esc-ը չեղարկում է, Backspace-ը՝ անջատում։
+Click the clock at the top of the screen.	Սեղմեք էկրանի վերևի ժամացույցի վրա։
+Click to insert · Esc close	Սեղմեք՝ տեղադրելու համար · Esc փակել
+Click to sign in	Սեղմեք՝ մուտք գործելու համար
+Click to unlock	Սեղմեք՝ ապակողպելու համար
+Clipboard	Սեղմատախտակ
+Clipboard and emoji	Սեղմատախտակ և էմոջիներ
+Clipboard history	Սեղմատախտակի պատմություն
+Close	Փակել
+Close all windows	Փակել բոլոր պատուհանները
+Close tab	Փակել ներդիրը
+Close terminal?	Փակե՞լ տերմինալը
+Close the window	Փակել պատուհանը
+Close window	Փակել պատուհանը
+Colour	Գույն
+Colour warmth	Գույնի ջերմություն
+Combines the disks into one fast drive C:.	Միավորում է սկավառակները մեկ արագ C: սկավառակի մեջ։
+Command line	Հրամանային տող
+Compatibility for X11 programs	Համատեղելիություն X11 ծրագրերի հետ
+Completed	Ավարտված է
+Compose key	Compose ստեղն
+Compositor and desktop shell	Կոմպոզիտոր և աշխատասեղանի թաղանթ
+Compositor frames	Կոմպոզիտորի կադրեր
+Compress	Սեղմել
+Compressed memory (zram)	Սեղմված հիշողություն (zram)
+Compressing…	Սեղմում…
+Compression ratio	Սեղմման գործակից
+Computer name	Համակարգչի անուն
+Confirm	Հաստատել
+Confirm that this code matches the one shown on {}:	Հաստատեք, որ այս կոդը համընկնում է {}-ի վրա ցուցադրվածի հետ՝
+Connect	Միանալ
+Connect a printer with USB or add one from your network.	Միացրեք տպիչը USB-ով կամ ավելացրեք ցանցից։
+Connect to this computer over the network	Միացում այս համակարգչին ցանցով
+Connected	Միացված է
+Connected to Wi-Fi “{0}”	Միացված է «{0}» Wi-Fi ցանցին
+Connected to Wi-Fi “{0}” ({1}: {2})	Միացված է «{0}» Wi-Fi ցանցին ({1}: {2})
+Connected with USB	Միացված է USB-ով
+Connected · battery {}%	Միացված է · մարտկոց {}%
+Connected · {}	Միացված է · {}
+Connecting…	Միացում…
+Container {0} removed	{0} կոնտեյները հեռացված է
+Content moves in the direction of your fingers	Բովանդակությունը շարժվում է մատների ուղղությամբ
+Contents	Բովանդակություն
+Control centre	Կառավարման կենտրոն
+Controlled via ACPI platform profile	Կառավարվում է ACPI հարթակի պրոֆիլով
+Controlled via CPU energy performance preference (EPP)	Կառավարվում է CPU էներգաարդյունավետության նախապատվությամբ (EPP)
+Controlled via power-profiles-daemon	Կառավարվում է power-profiles-daemon-ով
+Copies	Պատճեններ
+Copy	Պատճենել
+Copy path	Պատճենել ուղին
+Copy text or a picture — it will show up here so you can paste it again later.	Պատճենեք տեքստ կամ նկար՝ այն կհայտնվի այստեղ, որպեսզի կարողանաք կրկին կպցնել ավելի ուշ։
+Copying the FavorOS system image (SquashFS) to the target volume...	FavorOS համակարգի պատկերի (SquashFS) պատճենում թիրախային հատորի վրա...
+Copying the system image…	Համակարգի պատկերի պատճենում…
+Copying the system…	Համակարգի պատճենում…
+Copying…	Պատճենում…
+Cores	Միջուկներ
+Corrupted base64 data in the SSH key	Վնասված base64 տվյալներ SSH բանալիում
+Could not apply the rules: {}	Չհաջողվեց կիրառել կանոնները՝ {}
+Could not authenticate to “{0}” (check the Wi-Fi password)	Չհաջողվեց վավերացվել «{0}» ցանցում (ստուգեք Wi-Fi գաղտնաբառը)
+Could not check for updates	Չհաջողվեց ստուգել թարմացումները
+Could not connect to api.github.com. Check your internet access.	Չհաջողվեց միանալ api.github.com-ին։ Ստուգեք ինտերնետ հասանելիությունը։
+Could not create folder {}: {1}	Չհաջողվեց ստեղծել {} պանակը՝ {1}
+Could not create {}: {1}	Չհաջողվեց ստեղծել {}-ը՝ {1}
+could not download the components: check your internet connection	չհաջողվեց ներբեռնել բաղադրիչները՝ ստուգեք ինտերնետ կապը
+Could not download the files. Check your internet connection and try again.	Չհաջողվեց ներբեռնել ֆայլերը։ Ստուգեք ինտերնետ կապը և փորձեք կրկին։
+Could not download the Flathub catalogue. Check the internet connection.	Չհաջողվեց ներբեռնել Flathub կատալոգը։ Ստուգեք ինտերնետ կապը։
+Could not end PID {1}: {}	Չհաջողվեց ավարտել PID {1}-ը՝ {}
+Could not initialize C:\\: {0}	Չհաջողվեց սկզբնարժեքավորել C:\\-ը՝ {0}
+Could not install “{}”	Չհաջողվեց տեղադրել «{}»-ը
+Could not open {} for SHA-256: {1}	Չհաջողվեց բացել {}-ը SHA-256-ի համար՝ {1}
+Could not parse number '{0}'	Չհաջողվեց վերլուծել '{0}' թիվը
+Could not prepare the update file: {0}	Չհաջողվեց պատրաստել թարմացման ֆայլը՝ {0}
+Could not save the password: {}	Չհաջողվեց պահպանել գաղտնաբառը՝ {}
+Could not save {}: {1}	Չհաջողվեց պահպանել {}-ը՝ {1}
+could not set up yay	չհաջողվեց կարգավորել yay-ը
+Could not start curl to check GitHub Releases: {0}	Չհաջողվեց գործարկել curl-ը GitHub Releases-ը ստուգելու համար՝ {0}
+Could not start dropbear: {0}	Չհաջողվեց գործարկել dropbear-ը՝ {0}
+Could not start nmcli: {0}	Չհաջողվեց գործարկել nmcli-ն՝ {0}
+Could not start the curl download: {0}	Չհաջողվեց գործարկել curl ներբեռնումը՝ {0}
+Could not start wpa_supplicant: {0}	Չհաջողվեց գործարկել wpa_supplicant-ը՝ {0}
+Could not start xrdp: {0}	Չհաջողվեց գործարկել xrdp-ն՝ {0}
+Could not start {}: {1}	Չհաջողվեց գործարկել {}-ը՝ {1}
+Could not write the rollback flag: {0}	Չհաջողվեց գրանցել վերադարձի դրոշը՝ {0}
+Could not write {0}: {1}	Չհաջողվեց գրանցել {0}-ը՝ {1}
+Could not write {}: {1}	Չհաջողվեց գրանցել {}-ը՝ {1}
+CPU	CPU
+CPU time	CPU ժամանակ
+Create	Ստեղծել
+Create folder	Ստեղծել պանակ
+Create: {} — {}	Ստեղծել՝ {} — {}
+Created	Ստեղծված է
+Creating copy…	Պատճենի ստեղծում…
+Creating drive C:…	C: սկավառակի ստեղծում…
+Creating GPT partition table on {} ({})...	GPT բաժինների աղյուսակի ստեղծում {} ({}) վրա...
+Creating partition: {} ({})	Բաժնի ստեղծում՝ {} ({})
+Current password	Ընթացիկ գաղտնաբառ
+Cursor shape	Կուրսորի ձև
+Cut	Կտրել
+d	օր
+Dark	Մուգ
+Dark style	Մուգ ոճ
+Data is stored on every disk. Losing one is not a problem.	Տվյալները պահվում են յուրաքանչյուր սկավառակում։ Մեկի խափանումը խնդիր չէ։
+Data will be lost	Տվյալները կկորչեն
+Date	Ամսաթիվ
+Date and time	Ամսաթիվ և ժամ
+Date modified	Փոփոխման ամսաթիվ
+Date, time and language	Ամսաթիվ, ժամ և լեզու
+Default	Լռելյայն
+Default apps	Լռելյայն հավելվածներ
+Degraded — a disk failed	Վատթարացած է՝ սկավառակը խափանվել է
+Delete	Ջնջել
+Delete everything in the trash forever?	Ընդմիշտ ջնջե՞լ աղբարկղի ողջ պարունակությունը
+Delete forever	Ջնջել ընդմիշտ
+Delete partition {} ({}, {})	Ջնջել {} բաժինը ({}, {})
+Delete permanently	Ջնջել ընդմիշտ
+Delete permanently?	Ջնջե՞լ ընդմիշտ
+Delete the selected items forever?	Ընդմիշտ ջնջե՞լ ընտրված տարրերը
+Deleted	Ջնջված է
+Deleting partitions {} on {1}	{} բաժինների ջնջում {1}-ի վրա
+Description	Նկարագրություն
+Design capacity	Նախագծային տարողություն
+Desktop	Աշխատասեղան
+Desktop and dock	Աշխատասեղան և դոկ
+Desktop portal: file dialogs, screenshots, settings for apps	Աշխատասեղանի պորտալ՝ ֆայլերի պատուհաններ, էկրանապատկերներ, հավելվածների կարգավորումներ
+Desktop settings	Աշխատասեղանի կարգավորումներ
+Desktop, dock, top bar and workspaces	Աշխատասեղան, դոկ, վերին վահանակ և աշխատատարածքներ
+Details	Մանրամասներ
+Developer tools	Մշակման գործիքներ
+Device	Սարք
+Device detection	Սարքերի հայտնաբերում
+Device {} can now be safely removed.	{} սարքն այժմ կարելի է անվտանգ անջատել։
+Devices did not appear: {}	Սարքերը չեն հայտնվել՝ {}
+Dimensions	Չափեր
+Disable while typing	Անջատել տեքստ մուտքագրելիս
+Disabled	Անջատված է
+Discard	Չեղարկել փոփոխությունները
+Disconnect	Անջատել
+Disconnected	Անջատված է
+Disconnecting…	Անջատում…
+Disk	Սկավառակ
+Disk read / written	Կարդացված / գրված
+Disk too small: at least 2 GB is required on each disk.	Սկավառակը չափազանց փոքր է՝ յուրաքանչյուր սկավառակում անհրաժեշտ է առնվազն 2 ԳԲ։
+Disk {}	Սկավառակ {}
+Disks	Սկավառակներ
+Disks and USB drives	Սկավառակներ և USB կրիչներ
+Disks work together, no protection from a disk failure	Սկավառակներն աշխատում են միասին՝ առանց սկավառակի խափանումից պաշտպանության
+Display	Էկրան
+Display arrangement	Էկրանների դասավորություն
+Display charge percentage next to the battery icon in the top bar	Ցուցադրել լիցքի տոկոսը վերին վահանակի մարտկոցի պատկերակի կողքին
+Display settings are not available	Էկրանի կարգավորումները հասանելի չեն
+DNS	DNS
+DNS servers must be IP addresses, e.g. 1.1.1.1.	DNS սերվերները պետք է լինեն IP հասցեներ, օրինակ՝ 1.1.1.1։
+Do not disturb	Չանհանգստացնել
+Dock	Դոկ
+Document	Փաստաթուղթ
+Documents	Փաստաթղթեր
+Done	Պատրաստ է
+Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	Պատրաստ է։ (Նախադիտման ռեժիմ՝ հոսթի իրական սկավառակները չեն փոխվել։ Live FavorOS-ում՝ {})
+Done.	Պատրաստ է։
+Double click!	Կրկնակի սեղմում։
+Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	Կրկնակի սեղմեք .exe ֆայլի վրա՝ այն գործարկելու համար։ Խաղերն ու ծրագրերը պահվում են C: սկավառակում՝ ինչպես Windows-ում։
+Download and install	Ներբեռնել և տեղադրել
+Download error {}: {}	Ներբեռնման սխալ {}՝ {}
+Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	Ներբեռնված {} ֆայլը վավեր SquashFS պատկեր չէ (վնասված է կամ HTML պատասխան է)։
+Downloading FavorOS {}…	FavorOS {}-ի ներբեռնում…
+Downloading the Flathub catalogue…	Flathub կատալոգի ներբեռնում…
+Downloading {} components…	{} բաղադրիչների ներբեռնում…
+Downloads	Ներբեռնումներ
+Drag a window to a screen edge to fill half of it, to the top — to maximise.	Քաշեք պատուհանը էկրանի եզր՝ կեսը զբաղեցնելու համար, դեպի վերև՝ մեծացնելու համար։
+Drive C:	C: սկավառակ
+Drive C: needs at least 4 GB.	C: սկավառակին անհրաժեշտ է առնվազն 4 ԳԲ։
+drive C: {}	C: սկավառակ {}
+Driver	Դրայվեր
+Drives	Սկավառակներ
+Drop here to bookmark	Թողեք այստեղ՝ էջանշելու համար
+Drop on another app to make a folder	Թողեք մեկ այլ հավելվածի վրա՝ պանակ ստեղծելու համար
+dropbear exited with an error (code {}). Check /run/favor-ssh.log	dropbear-ն ավարտվեց սխալով (կոդ {})։ Ստուգեք /run/favor-ssh.log-ը
+Dunes	Ավազաբլուրներ
+Duplicate	Կրկնօրինակել
+Duration	Տևողություն
+DVD/ISO drive	DVD/ISO սկավառակակիր
+e.g. Office	օրինակ՝ Գրասենյակ
+Each desktop keeps its own windows. Super+1…4 switches between them.	Յուրաքանչյուր աշխատասեղան ունի իր պատուհանները։ Super+1…4-ը փոխարկում է դրանց միջև։
+Earlier this year	Այս տարվա սկզբին
+Eco (30 fps)	Խնայող (30 կ/վ)
+Edit	Խմբագրել
+Effects	Էֆեկտներ
+Emoji	Էմոջիներ
+Empty	Դատարկ է
+empty command	դատարկ հրաման
+Empty document	Դատարկ փաստաթուղթ
+Empty trash	Դատարկել աղբարկղը
+Empty Trash	Դատարկել աղբարկղը
+en {}	hy {}
+Enable intermediate 125%, 150% and 175% scale steps	Միացնել միջանկյալ 125%, 150% և 175% մասշտաբի քայլերը
+Enabled	Միացված է
+ENABLED (Linux kernel)	ՄԻԱՑՎԱԾ Է (Linux միջուկ)
+End	Ավարտել
+End process tree	Ավարտել գործընթացների ծառը
+End task	Ավարտել առաջադրանքը
+End “%1” and all its child processes? Unsaved data will be lost.	Ավարտե՞լ «%1»-ը և դրա բոլոր դուստր գործընթացները։ Չպահպանված տվյալները կկորչեն։
+Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	Մեծացնում է էկրանը ցուցիչի շուրջը · Super+Alt+8, մասշտաբը՝ Super+Alt+= և Super+Alt+−
+Enter a name for the rule.	Մուտքագրեք կանոնի անունը։
+Enter Password	Մուտքագրեք գաղտնաբառը
+Enter the network name (SSID)	Մուտքագրեք ցանցի անունը (SSID)
+Enter the PIN or passkey for {}:	Մուտքագրեք PIN-ը կամ անցաբանալին {}-ի համար՝
+Enter this code on {}:	Մուտքագրեք այս կոդը {}-ի վրա՝
+Enter your name.	Մուտքագրեք ձեր անունը։
+EnvironmentFile {} not found	EnvironmentFile {}-ը չի գտնվել
+Erase disk	Մաքրել սկավառակը
+Error creating {}: {1}	{}-ի ստեղծման սխալ՝ {1}
+Error downloading the OTA image.	OTA պատկերի ներբեռնման սխալ։
+Error reading volumes: {0}	Հատորների ընթերցման սխալ՝ {0}
+Error reading {} for SHA-256: {1}	{}-ը SHA-256-ի համար կարդալու սխալ՝ {1}
+Error saving the key: {0}	Բանալու պահպանման սխալ՝ {0}
+Error saving the keys: {0}	Բանալիների պահպանման սխալ՝ {0}
+Error saving the pending image: {0}	Սպասող պատկերի պահպանման սխալ՝ {0}
+Error starting curl: {0}	curl-ի գործարկման սխալ՝ {0}
+Error starting engine {}: {1}	{} շարժիչի գործարկման սխալ՝ {1}
+Error writing {}: {1}	{}-ի գրանցման սխալ՝ {1}
+Ethernet	Ethernet
+Every disk holds a full copy; survives a failed disk	Յուրաքանչյուր սկավառակ պահում է ամբողջական պատճեն․ դիմանում է սկավառակի խափանմանը
+Existing file	Գոյություն ունեցող ֆայլ
+exit code {}	ելքի կոդ {}
+Expected ',' or ']' at position {}	Սպասվում էր ',' կամ ']' {} դիրքում
+Expected ',' or '}}' at position {}	Սպասվում էր ',' կամ '}}' {} դիրքում
+Expected ':' after key \"{0}\"	Սպասվում էր ':' \"{0}\" բանալուց հետո
+Expected a JSON literal at position {}	Սպասվում էր JSON լիտերալ {} դիրքում
+Expected a JSON string at position {}	Սպասվում էր JSON տող {} դիրքում
+Explore	Դիտարկել
+Extra Ctrl	Լրացուցիչ Ctrl
+Extract here	Ապափաթեթավորել այստեղ
+Extracting…	Ապափաթեթավորում…
+Failed to run rfkill	Չհաջողվեց գործարկել rfkill-ը
+Failed to start {0}: {1}	Չհաջողվեց գործարկել {0}-ը՝ {1}
+Fast finger movements move the pointer further	Մատի արագ շարժումներն ավելի հեռու են տեղաշարժում ցուցիչը
+Faster than one disk and survives the failure of any one of them.	Ավելի արագ է, քան մեկ սկավառակը, և դիմանում է դրանցից ցանկացած մեկի խափանմանը։
+favor-box as-user -- program [arguments]	favor-box as-user -- ծրագիր [արգումենտներ]
+favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <package>	favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <փաթեթ>
+favor-box install <file.deb|.rpm|.pkg.tar.zst>	favor-box install <ֆայլ.deb|.rpm|.pkg.tar.zst>
+favor-box launch <box> <package>	favor-box launch <box> <փաթեթ>
+favor-box: unknown command \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>	favor-box՝ անհայտ հրաման «{0}»\n  list | create <box> | enter <box> | run <box> -- cmd | install <ֆայլ> | sync | rm <box>
+favor-svc — FavorOS service manager\n\n  favor-svc daemon\n  favor-svc <systemctl command> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]	favor-svc — FavorOS ծառայությունների կառավարիչ\n\n  favor-svc daemon\n  favor-svc <systemctl հրաման> [ծառայություն…]\n  service <ծառայություն> start|stop|restart|status\n  journalctl -u <ծառայություն> [-f] [-n N]
+Favorites	Ընտրվածներ
+FavorOS (mirror {})	FavorOS (հայելի {})
+FavorOS apps ({}):	FavorOS հավելվածներ ({})՝
+FavorOS connects to these networks automatically. The last one you chose is preferred.	FavorOS-ն այս ցանցերին միանում է ավտոմատ։ Նախապատվությունը տրվում է վերջին ընտրվածին։
+FavorOS diagnostics:	FavorOS ախտորոշում՝
+FavorOS drives found:	Հայտնաբերված FavorOS սկավառակներ՝
+FavorOS installation	FavorOS-ի տեղադրում
+FavorOS installation complete! Volume: {} ({}) • casefold={}	FavorOS-ի տեղադրումն ավարտված է։ Հատոր՝ {} ({}) • casefold={}
+FavorOS is built with Smithay and Slint (slint.dev).	FavorOS-ը կառուցված է Smithay-ով և Slint-ով (slint.dev)։
+FavorOS is installed	FavorOS-ը տեղադրված է
+FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.	FavorOS-ն աշխատում է USB կրիչից․ հավելվածները պահվում են հիշողությունում, և մեծերը չեն տեղավորվի։ Տեղադրեք FavorOS-ը՝ խանութից լիարժեք օգտվելու համար։
+FavorOS is up to date	FavorOS-ն արդիական է
+FavorOS Media	FavorOS Մեդիա
+FavorOS sysroot initialized:	FavorOS sysroot-ը սկզբնարժեքավորված է՝
+FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.	FavorOS {} թարմացումը ({:.1} ՄԲ, {2}) պատրաստ է տեղադրման։ Վերագործարկեք համակարգիչը՝ այն կիրառելու համար։
+FavorOS updates as a whole: the system image is replaced on restart, your files stay.	FavorOS-ը թարմացվում է ամբողջությամբ․ համակարգի պատկերը փոխարինվում է վերագործարկելիս, ձեր ֆայլերը մնում են։
+FavorOS Windows Runner	FavorOS Windows գործարկիչ
+FavorOS {} is available	Հասանելի է FavorOS {}
+File	Ֆայլ
+File already exists	Ֆայլն արդեն գոյություն ունի
+File operations	Ֆայլային գործողություններ
+Files	Ֆայլեր
+Files found	Գտնված ֆայլեր
+Filesystem	Ֆայլային համակարգ
+Find	Գտնել
+Find in document	Գտնել փաստաթղթում
+Find in history…	Որոնել պատմությունում…
+Finding out where you are…	Տեղադրության որոշում…
+Fingers for gestures	Մատների քանակը ժեստերի համար
+Finishing the setup…	Կարգավորման ավարտ…
+Firewall	Հրապատ
+Firewall turned off.	Հրապատն անջատված է։
+Flatpak is not installed in this system.	Այս համակարգում Flatpak-ը տեղադրված չէ։
+Folder	Պանակ
+Folder not found	Պանակը չի գտնվել
+Folders	Պանակներ
+Folders first	Նախ պանակները
+Folds	Ծալքեր
+Font	Տառատեսակ
+Font size	Տառաչափ
+For apps started after the change	Փոփոխությունից հետո գործարկված հավելվածների համար
+For example, Alex	Օրինակ՝ Արամ
+For example, Game server	Օրինակ՝ Խաղային սերվեր
+For left-handed use, choose the right button	Ձախլիկների համար ընտրեք աջ կոճակը
+Forget	Մոռանալ
+Format	Ձևաչափ
+format as boot partition	ձևաչափել որպես բեռնման բաժին
+format as drive C:	ձևաչափել որպես C: սկավառակ
+Formatting boot partition {0}	{0} բեռնման բաժնի ձևաչափում
+Formatting the UEFI system partition (FAT32) on {0}...	UEFI համակարգային բաժնի (FAT32) ձևաչափում {0}-ի վրա...
+Formatting {0} as ext4 (casefold for C:\\)...	{0}-ի ձևաչափում որպես ext4 (casefold C:\\-ի համար)...
+Four or more disks; fast and survives a failed disk	Չորս կամ ավելի սկավառակ․ արագ է և դիմանում է սկավառակի խափանմանը
+fps	կ/վ
+Fractional scaling	Կոտորակային մասշտաբավորում
+Free	Ազատ է
+Free space	Ազատ տարածք
+Free space: {}	Ազատ տարածք՝ {}
+Frequency driver	Հաճախականության դրայվեր
+From	Սկսած
+From the location of your network	Ըստ ձեր ցանցի տեղադրության
+from {}	{}-ից
+Frosted glass under the top bar, dock and menus	Փայլատ ապակի վերին վահանակի, դոկի և ընտրացանկերի տակ
+Full charge capacity	Լրիվ լիցքի տարողություն
+Fully charged	Լիովին լիցքավորված է
+Games	Խաղեր
+Gateway	Դարպաս
+gateway	դարպաս
+GB	ԳԲ
+General	Ընդհանուր
+Genie	Ջին
+GHz	ԳՀց
+GitHub API rate limit reached. Try again in a few minutes.	GitHub API-ի հարցումների սահմանաչափը սպառվել է։ Փորձեք մի քանի րոպեից։
+GitHub API returned HTTP {0}. Check your internet connection.	GitHub API-ն վերադարձրեց HTTP {0}։ Ստուգեք ինտերնետ կապը։
+GitHub API returned HTTP {0}. Repository: {1}	GitHub API-ն վերադարձրեց HTTP {0}։ Պահոց՝ {1}
+GitHub connection error: {0}	GitHub-ի հետ կապի սխալ՝ {0}
+Go to desktop 1…4	Անցնել 1…4 աշխատասեղան
+Good afternoon, {}	Բարի օր, {}
+Good evening, {}	Բարի երեկո, {}
+Good morning and the date in the top-left corner	«Բարի լույս» և ամսաթիվը վերևի ձախ անկյունում
+Good morning, {}	Բարի լույս, {}
+Good night, {}	Բարի գիշեր, {}
+GPU	GPU
+GPU clock	GPU հաճախականություն
+Graphics	Տեսաքարտ
+Graphics and photo	Գրաֆիկա և լուսանկար
+Gray	Մոխրագույն
+Green	Կանաչ
+Greeting	Ողջույն
+Group	Խումբ
+h	ժ
+Handles	Բռնակներ
+Hard disk ({0})	Կոշտ սկավառակ ({0})
+Hardware address	Սարքային հասցե
+HDD	HDD
+Headphones, mice, keyboards and other devices	Ականջակալներ, մկնիկներ, ստեղնաշարեր և այլ սարքեր
+Healthy	Սարքին է
+hidden (Linux root isolated)	թաքցված է (Linux արմատը մեկուսացված է)
+High	Բարձր
+High contrast	Բարձր կոնտրաստ
+High performance and power usage	Բարձր արտադրողականություն և էներգասպառում
+High priority	Բարձր առաջնահերթություն
+Hills	Բլուրներ
+Hold a key here…	Սեղմած պահեք ստեղնը այստեղ…
+Home	Գլխավոր
+Home network	Տնային ցանց
+Horizon	Հորիզոն
+Hot corner, window switching and workspaces	Ակտիվ անկյուն, պատուհանների փոխարկում և աշխատատարածքներ
+Hot corners	Ակտիվ անկյուններ
+How long to hold a key before it repeats	Որքան պահել ստեղնը մինչև կրկնվելը
+Huge	Հսկայական
+ICMP has no ports; leave the port empty.	ICMP-ն պորտեր չունի․ պորտի դաշտը թողեք դատարկ։
+Icon size	Պատկերակների չափ
+Icons grow under the pointer	Պատկերակները մեծանում են ցուցիչի տակ
+Icons on the desktop	Պատկերակներ աշխատասեղանին
+If any disk fails, the data will be lost. Keep backups.	Եթե որևէ սկավառակ խափանվի, տվյալները կկորչեն։ Պահեք պահուստային պատճեններ։
+If something broke after the last update.	Եթե վերջին թարմացումից հետո ինչ-որ բան խափանվել է։
+If the server asks for it	Եթե սերվերը պահանջում է
+Ignore accidental touches while typing on the keyboard	Անտեսել պատահական հպումները ստեղնաշարով տպելիս
+Image	Պատկեր
+Image Viewer	Պատկերների դիտարկիչ
+Images	Պատկերներ
+Import a WireGuard or OpenVPN file, or enter PPTP server details.	Ներմուծեք WireGuard կամ OpenVPN ֆայլ, կամ մուտքագրեք PPTP սերվերի տվյալները։
+In use	Օգտագործվում է
+Include extension	Ներառյալ ընդլայնումը
+Incoming	Մուտքային
+Incoming connections are closed by default. Change profiles and rules in the Firewall app.	Մուտքային միացումները լռելյայն փակ են։ Փոխեք պրոֆիլներն ու կանոնները «Հրապատ» հավելվածում։
+Incoming connections are closed; ping and discovery in the local network work.	Մուտքային միացումները փակ են․ ping-ը և տեղային ցանցում հայտնաբերումն աշխատում են։
+Incomplete expression	Անավարտ արտահայտություն
+Incomplete SSH key format (expected: <type> <base64> [comment])	Անավարտ SSH բանալու ձևաչափ (սպասվում է՝ <տեսակ> <base64> [մեկնաբանություն])
+Initialization error: {0}	Սկզբնարժեքավորման սխալ՝ {0}
+Initializing unified drive C:\\ (casefold, user {})...	Միասնական C:\\ սկավառակի սկզբնարժեքավորում (casefold, օգտատեր {})...
+Input	Մուտք
+Input device	Մուտքի սարք
+Input level	Մուտքի մակարդակ
+Input sources	Մուտքագրման լեզուներ
+Input volume	Միկրոֆոնի ձայնի ուժգնություն
+Install	Տեղադրել
+Install a program	Տեղադրել ծրագիր
+Install now	Տեղադրել հիմա
+Install on a single disk.	Տեղադրել մեկ սկավառակի վրա։
+Installation failed	Տեղադրումը ձախողվեց
+Installation failed (code {0}).	Տեղադրումը ձախողվեց (կոդ {0})։
+Installation failed.	Տեղադրումը ձախողվեց։
+installed	տեղադրված է
+Installed	Տեղադրված
+Installed version: {}	Տեղադրված տարբերակ՝ {}
+Installing FavorOS…	FavorOS-ի տեղադրում…
+Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	UEFI բեռնիչի տեղադրում (BOOTX64.EFI + միջուկ) {2}-ի վրա (հայելի {}/{})...
+Installing…	Տեղադրում…
+Interface language	Միջերեսի լեզու
+Interface language, clock and time zone	Միջերեսի լեզու, ժամացույց և ժամային գոտի
+internal error	ներքին սխալ
+Internet	Ինտերնետ
+Invalid \\uXXXX	Անվավեր \\uXXXX
+Invalid characters in name	Անթույլատրելի նիշեր անվան մեջ
+Invalid disk configuration.	Սկավառակների անվավեր կարգավորում։
+Invalid GitHub API response: {0}	GitHub API-ի անվավեր պատասխան՝ {0}
+Invalid hex number \\u{0}	Անվավեր տասնվեցական թիվ \\u{0}
+Invalid JSON number	Անվավեր JSON թիվ
+invalid package name	անվավեր փաթեթի անուն
+Invalid UTF-8 string in JSON	Անվավեր UTF-8 տող JSON-ում
+Invert selection	Շրջել ընտրությունը
+Invisible on the network: no ping replies, protection against scans and SYN floods.	Անտեսանելի է ցանցում․ առանց ping պատասխանների, պաշտպանություն սկանավորումից և SYN հեղեղումից։
+IP address: {}	IP հասցե՝ {}
+IPv4 address	IPv4 հասցե
+IPv6 address	IPv6 հասցե
+Items in Trash can be restored or permanently removed.	Աղբարկղի տարրերը կարելի է վերականգնել կամ ընդմիշտ հեռացնել։
+Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}	{0}.service առաջադրանքը ձախողվեց՝ {1}\nՏես՝ systemctl status {0} կամ journalctl -u {0}
+KB	ԿԲ
+Keep	Թողնել
+Keep both	Թողնել երկուսը
+Keep partitions	Պահպանել բաժինները
+Keep these display settings?	Պահպանե՞լ էկրանի այս կարգավորումները
+Kernel	Միջուկ
+Keyboard	Ստեղնաշար
+Keyboard shortcuts	Ստեղնաշարի դյուրանցումներ
+Landscape	Հորիզոնական
+Landscape (flipped)	Հորիզոնական (շրջված)
+Language	Լեզու
+Large	Մեծ
+Large text	Խոշոր տեքստ
+Last week	Անցյալ շաբաթ
+Late frames	Ուշացած կադրեր
+Later	Ավելի ուշ
+Launch preparation error: {0}	Գործարկման նախապատրաստման սխալ՝ {0}
+Layout switching	Դասավորությունների փոխարկում
+Layouts and keyboard shortcuts	Դասավորություններ և ստեղնաշարի դյուրանցումներ
+Leave the new password empty to remove it.	Թողեք նոր գաղտնաբառը դատարկ՝ այն հեռացնելու համար։
+Left	Ձախից
+Left {}%	Ձախ {}%
+License	Արտոնագիր
+Light	Բաց
+Light style	Բաց ոճ
+Light waves	Լուսային ալիքներ
+Limit the rate of new connections.	Սահմանափակել նոր միացումների հաճախականությունը։
+lines	տող
+Lines: {}	Տողեր: {}
+Link	Հղում
+Link speed	Կապի արագություն
+Listening ports	Լսող պորտեր
+Live	Կենդանի
+Live microphone level	Միկրոֆոնի մակարդակն իրական ժամանակում
+Live pictures	Կենդանի պատկերներ
+Live wallpapers are drawn by the graphics card and do not load the processor.	Կենդանի պաստառները նկարում է տեսաքարտը և չեն ծանրաբեռնում պրոցեսորը։
+Loading pictures…	Պատկերների բեռնում…
+Local disk	Տեղային սկավառակ
+Local disk (C:)	Տեղային սկավառակ (C:)
+Local network discovery	Տեղային ցանցում հայտնաբերում
+Location	Տեղադրություն
+Lock	Կողպել
+Lock screen	Կողպման էկրան
+Lock the screen	Կողպել էկրանը
+Lock the screen after	Կողպել էկրանը հետևյալ ժամանակից հետո
+Log	Մատյան
+Log blocked packets	Գրանցել արգելափակված փաթեթները
+Log out	Դուրս գալ
+Logging of blocked packets is off (Overview → Protection).	Արգելափակված փաթեթների գրանցումն անջատված է (Ընդհանուր տեսք → Պաշտպանություն)։
+Logical processors	Տրամաբանական պրոցեսորներ
+Low	Ցածր
+Low priority	Ցածր առաջնահերթություն
+m	ր
+Magnification	Խոշորացում
+Magnifier	Էկրանի խոշորացույց
+Magnifier: zoom in	Խոշորացույց՝ մեծացնել
+Magnifier: zoom out	Խոշորացույց՝ փոքրացնել
+Mail	Փոստ
+Make a copy	Ստեղծել պատճեն
+Make default	Դարձնել լռելյայն
+Make FavorOS easier to see, hear and use	Դարձրեք FavorOS-ն ավելի հարմար տեսնելու, լսելու և օգտագործելու համար
+Make primary	Դարձնել հիմնական
+Manual address	Ձեռքով հասցե
+Manual partitioning	Ձեռքով բաժանում
+Maximise	Մեծացնել
+Maximize window	Մեծացնել պատուհանը
+Maximum isolation: stealth mode and every blocked packet is logged.	Առավելագույն մեկուսացում․ անտեսանելիության ռեժիմ, և յուրաքանչյուր արգելափակված փաթեթ գրանցվում է։
+Maximum speed	Առավելագույն արագություն
+MB	ՄԲ
+Mbit/s	Մբիթ/վ
+mDNS, printers and file sharing in the home network.	mDNS, տպիչներ և ֆայլերի փոխանակում տնային ցանցում։
+Media	Մեդիա
+Media Player	Մեդիա նվագարկիչ
+Medium	Միջին
+Members	Կազմ
+Memory	Հիշողություն
+Memory clock	Հիշողության հաճախականություն
+Memory composition	Հիշողության կազմ
+Memory pressure	Հիշողության ծանրաբեռնվածություն
+Menu key	Ընտրացանկի ստեղն
+Message bus between programs	Հաղորդագրությունների կապուղի ծրագրերի միջև
+MHz	ՄՀց
+Middle click emulation	Միջին կոճակի էմուլյացիա
+Minimize animation	Փոքրացման անիմացիա
+Mirror	Հայելի
+Missing tag_name field in the GitHub Releases response	GitHub Releases պատասխանում բացակայում է tag_name դաշտը
+Mode	Ռեժիմ
+Model	Մոդել
+Modified	Փոփոխված է
+Modified:	Փոփոխված է՝
+More…	Ավելին…
+Mount	Միացնել
+Mounted at	Միացված է՝
+Mouse	Մկնիկ
+Mouse and touchpad	Մկնիկ և թաչփադ
+Move	Տեղափոխել
+Move to Trash	Տեղափոխել աղբարկղ
+Move to “%1”	Տեղափոխել «%1»
+Move window to the next workspace	Տեղափոխել պատուհանը հաջորդ աշխատատարածք
+Move window to the previous workspace	Տեղափոխել պատուհանը նախորդ աշխատատարածք
+Moving…	Տեղափոխում…
+ms	մվ
+Multitasking	Բազմախնդրություն
+Music	Երաժշտություն
+Music and video	Երաժշտություն և տեսանյութ
+Muted	Անձայն
+My devices	Իմ սարքերը
+Name	Անուն
+Name + 001	Անուն + 001
+Name + 1	Անուն + 1
+Name + Date	Անուն + Ամսաթիվ
+Name cannot be empty	Անունը չի կարող դատարկ լինել
+Named Pipe creation error: {0}	Named Pipe-ի ստեղծման սխալ՝ {0}
+Named Pipe read error: {0}	Named Pipe-ից ընթերցման սխալ՝ {0}
+Named Pipe write error: {0}	Named Pipe-ում գրանցման սխալ՝ {0}
+native binfmt_pe.ko in the kernel	բնիկ binfmt_pe.ko միջուկում
+Natural scrolling	Բնական ոլորում
+Nearby devices	Մոտակա սարքեր
+Needs {} disks	Անհրաժեշտ է {} սկավառակ
+Network	Ցանց
+Network connections	Ցանցային միացումներ
+Network error while contacting GitHub: {0}	Ցանցային սխալ GitHub-ին դիմելիս՝ {0}
+Network name	Ցանցի անուն
+Network printer	Ցանցային տպիչ
+Network profile	Ցանցի պրոֆիլ
+Network settings applied.	Ցանցի կարգավորումները կիրառված են։
+Never	Երբեք
+new build	նոր հավաքում
+New devices appear here automatically.	Նոր սարքերն այստեղ կհայտնվեն ավտոմատ։
+New document	Նոր փաստաթուղթ
+New document.txt	Նոր փաստաթուղթ.txt
+New folder	Նոր պանակ
+New folder with selection	Նոր պանակ ընտրվածներով
+New partition	Նոր բաժին
+New password	Նոր գաղտնաբառ
+New rule	Նոր կանոն
+New tab	Նոր ներդիր
+New VPN connection	Նոր VPN միացում
+New window	Նոր պատուհան
+Newer	Ավելի նոր
+Next	Հաջորդը
+Next keyboard layout	Հաջորդ ստեղնաշարի դասավորությունը
+Next workspace	Հաջորդ աշխատատարածք
+nftables is not available here; rules are saved and applied in FavorOS.	nftables-ն այստեղ հասանելի չէ․ կանոնները պահպանվում և կիրառվում են FavorOS-ում։
+Night light	Գիշերային լույս
+no	ոչ
+no (console / X11)	ոչ (կոնսոլ / X11)
+No adapter	Ադապտեր չկա
+No app to open this file	Այս ֆայլը բացող հավելված չկա
+No applications available	Հասանելի հավելվածներ չկան
+No apps installed yet	Դեռ հավելվածներ տեղադրված չեն
+No apps yet	Դեռ հավելվածներ չկան
+No Bluetooth adapter	Bluetooth ադապտեր չկա
+No Bluetooth adapter found	Bluetooth ադապտեր չի գտնվել
+no command	հրաման չկա
+No connection to GitHub. Check Wi-Fi or Ethernet.	GitHub-ի հետ կապ չկա։ Ստուգեք Wi-Fi-ը կամ Ethernet-ը։
+no container \"{0}\"	«{0}» կոնտեյները չկա
+no container \"{0}\": favor-box create {0}	«{0}» կոնտեյները չկա՝ favor-box create {0}
+No emoji found	Էմոջի չի գտնվել
+no ExecStart=	ExecStart= չկա
+No file chosen (.conf)	Ֆայլ ընտրված չէ (.conf)
+No file chosen (.ovpn)	Ֆայլ ընտրված չէ (.ovpn)
+No free space found.	Ազատ տարածք չի գտնվել։
+No matches	Համընկնումներ չկան
+No matching files found	Համապատասխան ֆայլեր չեն գտնվել
+No microphone	Միկրոֆոն չկա
+No new printers found	Նոր տպիչներ չեն գտնվել
+No notifications	Ծանուցումներ չկան
+No open windows	Բաց պատուհաններ չկան
+No paired devices	Զուգավորված սարքեր չկան
+No partition selected for \"{}\".	«{}»-ի համար բաժին ընտրված չէ։
+no password	առանց գաղտնաբառի
+No pictures here	Այստեղ պատկերներ չկան
+No printers are set up yet.	Դեռ տպիչներ կարգավորված չեն։
+No printers yet	Դեռ տպիչներ չկան
+No programs are listening for connections.	Ոչ մի ծրագիր չի սպասում միացումների։
+No response from the GitHub API.	GitHub API-ից պատասխան չկա։
+No RootFS image (*.sqsh) found in the GitHub release.	GitHub թողարկման մեջ RootFS պատկեր (*.sqsh) չի գտնվել։
+No RT_GROUP_ICON icon group found in the file.	Ֆայլում RT_GROUP_ICON պատկերակների խումբ չի գտնվել։
+No rules yet.	Դեռ կանոններ չկան։
+No sound output found.	Ձայնի ելքային սարք չի գտնվել։
+No startup apps. Apps added to startup in their settings, and programs in the Windows Startup folder, appear here.	Ինքնագործարկվող հավելվածներ չկան։ Այստեղ կհայտնվեն իրենց կարգավորումներում ինքնագործարկման ավելացված հավելվածները և Windows-ի Startup պանակի ծրագրերը։
+No suitable apps	Հարմար հավելվածներ չկան
+No VPN connections	VPN միացումներ չկան
+No Wi-Fi adapter	Wi-Fi ադապտեր չկա
+No Wi-Fi adapter found	Wi-Fi ադապտեր չի գտնվել
+No Wi-Fi adapter found (/sys/class/net/*/wireless)	Wi-Fi ադապտեր չի գտնվել (/sys/class/net/*/wireless)
+No windows on this desktop	Այս աշխատասեղանին պատուհաններ չկան
+no {} image in the catalog	կատալոգում {} պատկեր չկա
+None	Չկա
+none	չկա
+Normal	Նորմալ
+Not available	Հասանելի չէ
+Not chosen	Ընտրված չէ
+Not connected	Միացված չէ
+Not defined	Սահմանված չէ
+Not enough disk space.	Սկավառակում բավարար տեղ չկա։
+Not found	Չի գտնվել
+not installed	տեղադրված չէ
+not installed (expected in {})	տեղադրված չէ (սպասվում է {}-ում)
+not loaded (run: modprobe ntsync)	բեռնված չէ (կատարեք՝ modprobe ntsync)
+not loaded (using user-space fallback)	բեռնված չէ (օգտագործվում է user-space պահեստային ռեժիմ)
+Not measured	Չափված չէ
+Not mounted	Միացված չէ
+not registered	գրանցված չէ
+Not running	Գործարկված չէ
+not set	սահմանված չէ
+Not synchronized	Համաժամեցված չէ
+Note: \"{0}\" is run as \"{1}\".	Նշում՝ «{0}»-ը կատարվում է որպես «{1}»։
+Nothing	Ոչինչ
+Nothing found	Ոչինչ չի գտնվել
+Nothing here yet	Այստեղ դեռ դատարկ է
+Nothing was blocked recently.	Վերջերս ոչինչ չի արգելափակվել։
+Notifications	Ծանուցումներ
+Notifications and calendar	Ծանուցումներ և օրացույց
+NT Registry read error: {0}	NT գրանցամատյանի ընթերցման սխալ՝ {0}
+NT Registry write error: {0}	NT գրանցամատյանի գրանցման սխալ՝ {0}
+NumLock on at startup	NumLock-ը միացված է մեկնարկելիս
+NVMe drive ({0})	NVMe կրիչ ({0})
+occupies	զբաղեցնում է
+off	անջ.
+Off	Անջատված
+Off: the pointer moves exactly with the mouse — better for games and precise work	Անջատված՝ ցուցիչը շարժվում է մկնիկին ճշգրիտ համապատասխան․ ավելի լավ է խաղերի և ճշգրիտ աշխատանքի համար
+Office	Գրասենյակ
+OK	Լավ
+Older	Ավելի հին
+on	միաց.
+On	Միացված
+On a schedule	Ըստ ժամանակացույցի
+On battery	Մարտկոցով
+On-screen keyboard	Էկրանի ստեղնաշար
+One disk	Մեկ սկավառակ
+Only in the notification list	Միայն ծանուցումների ցանկում
+Only programs allowed by rules can connect out. For experts.	Դուրս կարող են միանալ միայն կանոններով թույլատրված ծրագրերը։ Փորձառուների համար։
+Only the current workspace	Միայն ընթացիկ աշխատատարածքը
+Only urgent notifications show banners; the rest wait in the list	Բաներներ ցուցադրվում են միայն հրատապ ծանուցումների համար․ մյուսները սպասում են ցանկում
+Open	Բացել
+Open a PDF document to read it	Բացեք PDF փաստաթուղթ՝ այն կարդալու համար
+Open a video or music file to start playing	Բացեք տեսանյութի կամ երաժշտության ֆայլ՝ նվագարկելու համար
+Open Desktop in Files	Բացել աշխատասեղանը Ֆայլերում
+Open document	Բացել փաստաթուղթ
+Open document…	Բացել փաստաթուղթ…
+Open file	Բացել ֆայլ
+Open file location	Բացել ֆայլի տեղադրությունը
+Open files	Բաց ֆայլեր
+Open file…	Բացել ֆայլ…
+Open Firewall	Բացել հրապատը
+Open in new tab	Բացել նոր ներդիրում
+Open in new window	Բացել նոր պատուհանում
+Open in Terminal	Բացել տերմինալում
+Open in {}	Բացել {}-ում
+Open media	Բացել մեդիա
+Open ports	Բաց պորտեր
+Open Settings	Բացել կարգավորումները
+Open Terminal here	Բացել տերմինալն այստեղ
+Open the App Store	Բացել հավելվածների խանութը
+Open Trash	Բացել աղբարկղը
+Open with	Բացել սրանով
+Open With	Բացել սրանով
+Open with…	Բացել սրանով…
+Open · signal {}%	Բաց · ազդանշան {}%
+OpenVPN configuration	OpenVPN կարգավորում
+OpenVPN file	OpenVPN ֆայլ
+Orange	Նարնջագույն
+Orientation	Կողմնորոշում
+Other application…	Այլ հավելված…
+Other computers can check that this one is online.	Այլ համակարգիչներ կարող են ստուգել, որ սա ցանցում է։
+Other partitions left unchanged: {0}	Այլ բաժինները մնում են անփոփոխ՝ {0}
+Others	Այլ
+Otherwise Alt+Tab shows windows from all workspaces	Հակառակ դեպքում Alt+Tab-ը ցուցադրում է բոլոր աշխատատարածքների պատուհանները
+Outgoing	Ելքային
+Output	Ելք
+Output and input devices, volume and system sounds	Ելքի և մուտքի սարքեր, ձայնի ուժգնություն և համակարգային ձայներ
+Output device	Ելքի սարք
+Overall utilization	Ընդհանուր ծանրաբեռնվածություն
+Overview	Ընդհանուր տեսք
+Overview and search	Ընդհանուր տեսք և որոնում
+Owner	Սեփականատեր
+Package not found in the repositories.	Փաթեթը պահոցներում չի գտնվել։
+Packets allowed	Թույլատրված փաթեթներ
+Packets blocked	Արգելափակված փաթեթներ
+Pages	Էջեր
+Pair	Զուգավորել
+Parent process	Ծնող գործընթաց
+Particles	Մասնիկներ
+Partition {} ({}, {}): {}	Բաժին {} ({}, {})՝ {}
+Password	Գաղտնաբառ
+Password changed.	Գաղտնաբառը փոխված է։
+Password removed. Anyone can unlock this computer.	Գաղտնաբառը հեռացված է։ Յուրաքանչյուրը կարող է ապակողպել այս համակարգիչը։
+Paste	Կպցնել
+Paste a public SSH key (ssh-ed25519 or ssh-rsa)	Կպցրեք հրապարակային SSH բանալին (ssh-ed25519 կամ ssh-rsa)
+Path	Ուղի
+Path copied	Ուղին պատճենված է
+Pattern	Կաղապար
+Paused	Դադար
+PDF document	PDF փաստաթուղթ
+PDF documents	PDF փաստաթղթեր
+PDF Viewer	PDF դիտարկիչ
+PE parse error: {0}	PE վերլուծության սխալ՝ {0}
+per second	վայրկյանում
+Performance	Արտադրողականություն
+Permissions	Իրավունքներ
+Petals	Թերթիկներ
+Photos	Լուսանկարներ
+Pictures	Պատկերներ
+PID	PID
+PIN or passkey	PIN կամ անցաբանալի
+Pin to dock	Ամրացնել դոկում
+Pinned and running apps. Click a running app to show or hide it.	Ամրացված և գործարկված հավելվածներ։ Սեղմեք գործարկվածի վրա՝ ցուցադրելու կամ թաքցնելու համար։
+Platform	Հարթակ
+Play a short chime on the active output	Նվագարկել կարճ ազդանշան ակտիվ ելքային սարքում
+Play sounds for notifications and system events	Նվագարկել ձայներ ծանուցումների և համակարգային իրադարձությունների համար
+Plugged in	Ցանցից
+Plugged in, not charging	Միացված է ցանցին, չի լիցքավորվում
+Pointer	Ցուցիչ
+Pointer acceleration	Ցուցիչի արագացում
+Pointer size	Ցուցիչի չափ
+Pointer speed	Ցուցիչի արագություն
+Pointer speed, scrolling and touchpad gestures	Ցուցիչի արագություն, ոլորում և թաչփադի ժեստեր
+Port 22. Sign in with the system password or a key.	Պորտ 22։ Մուտք՝ համակարգի գաղտնաբառով կամ բանալիով։
+Port 3389, for the Windows Remote Desktop client	Պորտ 3389՝ Windows հեռակա աշխատասեղանի կլիենտի համար
+Port 5900	Պորտ 5900
+Port must be a number 1–65535, a range like 6000-6010 or a list.	Պորտը պետք է լինի 1–65535 թիվ, 6000-6010 տիպի միջակայք կամ ցանկ։
+Port or range	Պորտ կամ միջակայք
+Port {0} is reserved for the local RDP bridge — choose another port (for example, 5900).	{0} պորտը վերապահված է տեղային RDP կամրջի համար․ ընտրեք այլ պորտ (օրինակ՝ 5900)։
+port {}	պորտ {}
+Portals for Flatpak apps	Պորտալներ Flatpak հավելվածների համար
+Portrait	Ուղղահայաց
+Portrait (flipped)	Ուղղահայաց (շրջված)
+Position	Դիրք
+Power	Հզորություն
+Power menu	Սնուցման ընտրացանկ
+Power mode	Սնուցման ռեժիմ
+Power saver	Էներգախնայողություն
+Power saving	Էներգախնայողություն
+Preparing AUR package builds (base-devel, git, yay)…	AUR փաթեթների հավաքման նախապատրաստում (base-devel, git, yay)…
+Preparing disk {0}...	{0} սկավառակի նախապատրաստում...
+Preparing pacman keys…	pacman բանալիների նախապատրաստում…
+Preparing the disks…	Սկավառակների նախապատրաստում…
+Preparing…	Նախապատրաստում…
+Presentation	Ներկայացում
+Press Esc to cancel	Սեղմեք Esc՝ չեղարկելու համար
+Press keys…	Սեղմեք ստեղները…
+Press left and right buttons together for a middle click	Միջին սեղմման համար միաժամանակ սեղմեք ձախ և աջ կոճակները
+Press modifier keys one at a time: Ctrl, then C instead of Ctrl+C	Սեղմեք ձևափոխիչ ստեղները հերթականությամբ․ Ctrl, ապա C՝ Ctrl+C-ի փոխարեն
+Press Super to see all windows, switch desktops and search for apps.	Սեղմեք Super՝ բոլոր պատուհանները տեսնելու, աշխատասեղանը փոխելու և հավելվածներ որոնելու համար։
+Preview	Նախադիտում
+Preview mode: disks will not be changed.	Նախադիտման ռեժիմ՝ սկավառակները չեն փոխվի։
+Preview open windows when hovering a dock icon	Ցուցադրել բաց պատուհանների նախադիտումը դոկի պատկերակի վրա պահելիս
+Previous workspace	Նախորդ աշխատատարածք
+Primary	Հիմնական
+Primary button	Հիմնական կոճակ
+Primary display	Հիմնական էկրան
+Print	Տպել
+Print on both sides	Երկկողմանի տպագրություն
+Print test page	Տպել փորձնական էջ
+Printer	Տպիչ
+Printer address, e.g. 192.168.1.50	Տպիչի հասցե, օրինակ՝ 192.168.1.50
+Printers	Տպիչներ
+Printers connected with USB and printers on your network that support IPP Everywhere or AirPrint are found automatically.	USB-ով միացված տպիչները և ձեր ցանցի IPP Everywhere կամ AirPrint աջակցող տպիչները հայտնաբերվում են ավտոմատ։
+Printing…	Տպագրում…
+Priority	Առաջնահերթություն
+Prism	Պրիզմա
+Private memory	Անձնական հիշողություն
+Processes	Գործընթացներ
+Processor	Պրոցեսոր
+Profile: {}. Rules: {}.	Պրոֆիլ՝ {}։ Կանոններ՝ {}։
+Program	Ծրագիր
+program not found in the menu	ծրագիրը չի գտնվել ընտրացանկում
+Programs	Ծրագրեր
+Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it.	Այս համակարգչի ծրագրերը, որոնք սպասում են ցանցային միացումների։ Պորտը դրսից հասանելի է միայն կանոնով թույլատրված լինելու դեպքում։
+Properties	Հատկություններ
+protected	պաշտպանված է
+Protection	Պաշտպանություն
+Protection is off	Պաշտպանությունն անջատված է
+Protection is on	Պաշտպանությունը միացված է
+Protects this computer from unwanted network connections	Պաշտպանում է այս համակարգիչը անցանկալի ցանցային միացումներից
+Proxy	Պրոքսի
+Public network	Հանրային ցանց
+PulseAudio compatibility	Համատեղելիություն PulseAudio-ի հետ
+Purple	Մանուշակագույն
+Push the pointer into a screen corner to run an action	Տարեք ցուցիչը էկրանի անկյուն՝ գործողություն կատարելու համար
+Put your device into pairing mode to make it visible here.	Միացրեք ձեր սարքի զուգավորման ռեժիմը՝ այն այստեղ տեսնելու համար։
+Quick Look	Արագ դիտում
+Quick settings	Արագ կարգավորումներ
+RAID 0 · speed	RAID 0 · արագություն
+RAID 1 · mirror	RAID 1 · հայելի
+RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {0}).	RAID 10-ի համար անհրաժեշտ է զույգ թվով սկավառակ՝ առնվազն 4 (4, 6, 8․ ընտրված է՝ {0})։
+RAID 10 · speed and safety	RAID 10 · արագություն և հուսալիություն
+RAID 5 needs at least 3 disks (selected: {0}).	RAID 5-ի համար անհրաժեշտ է առնվազն 3 սկավառակ (ընտրված է՝ {0})։
+RAID 5 · balance	RAID 5 · հավասարակշռություն
+RAID array	RAID զանգված
+Range	Տիրույթ
+RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	RDP-ն կարգավորված է {} պորտում (xrdp + favor-comp կամուրջը կգործարկվեն FavorOS-ում){1}
+RDP server (remote desktop)	RDP սերվեր (հեռակա աշխատասեղան)
+RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	RDP սերվերը (xrdp) աշխատում է {} պորտում (favor-comp կամուրջ :{}){2}
+RDP server stopped{0}	RDP սերվերը դադարեցված է{0}
+RDP settings (port {}) saved (starting it live on the host needs root){1}	RDP կարգավորումները (պորտ {}) պահպանված են (հոսթում ուղիղ գործարկման համար անհրաժեշտ է root){1}
+Read	Ընթերցում
+Read aloud	Կարդալ բարձրաձայն
+reads up to {0}× faster	ընթերցումը մինչև {0}× արագ
+reads up to {}× faster	ընթերցումը մինչև {}× արագ
+Ready	Պատրաստ է
+Ready to install	Պատրաստ է տեղադրման
+real write	իրական գրանցում
+Receive	Ստացում
+Received	Ստացված
+Recent	Վերջինները
+Recent documents	Վերջին փաստաթղթերը
+Recently blocked connections.	Վերջերս արգելափակված միացումներ։
+Recently played	Վերջերս նվագարկված
+Recently used	Վերջերս օգտագործված
+recommended	առաջարկվող
+Recommended applications	Առաջարկվող հավելվածներ
+Recovery	Վերականգնում
+Red	Կարմիր
+Redo	Կրկնել
+Redone	Կրկնված է
+Reduced performance and power usage	Նվազեցված արտադրողականություն և էներգասպառում
+Refresh	Թարմացնել
+Refresh rate	Թարմացման հաճախականություն
+Reject	Մերժել
+Release over the dock to pin, or on the desktop to add a shortcut	Բաց թողեք դոկի վրա՝ ամրացնելու, կամ աշխատասեղանին՝ դյուրանցում ավելացնելու համար
+Release {0} has no *.sqsh file for an OTA update.	{0} թողարկման մեջ չկա *.sqsh ֆայլ OTA թարմացման համար։
+Remote access	Հեռակա մուտք
+Remote desktop (RDP)	Հեռակա աշխատասեղան (RDP)
+Removable	Շարժական
+Removable disk	Շարժական սկավառակ
+Remove	Հեռացնել
+Remove from folder	Հեռացնել պանակից
+Remove installed Linux applications?	Հեռացնե՞լ տեղադրված Linux հավելվածները
+Remove the installation media and restart the computer.	Հեռացրեք տեղադրման կրիչը և վերագործարկեք համակարգիչը։
+Removing…	Հեռացում…
+Rename	Վերանվանել
+Rename bookmark	Վերանվանել էջանիշը
+Rename folder	Վերանվանել պանակը
+Repeat	Կրկնել
+Repeat delay	Կրկնման ուշացում
+Repeat speed	Կրկնման արագություն
+Repeat the password	Կրկնեք գաղտնաբառը
+Replace	Փոխարինել
+Replace all	Փոխարինել բոլորը
+Replace text	Փոխարինել տեքստը
+Replace with	Փոխարինել սրանով
+Replaced: {}	Փոխարինվել է՝ {}
+Require encryption (MPPE 128-bit)	Պահանջել գաղտնագրում (MPPE 128-բիթ)
+Reset all	Վերակայել բոլորը
+Resolution	Լուծաչափ
+Resolution, refresh rate, scale, orientation and brightness	Լուծաչափ, թարմացման հաճախականություն, մասշտաբ, կողմնորոշում և պայծառություն
+Restart	Վերագործարկել
+Restart now	Վերագործարկել հիմա
+Restart to finish the update	Վերագործարկեք՝ թարմացումն ավարտելու համար
+restarted too often (start-limit-hit)	չափազանց հաճախ է վերագործարկվել (start-limit-hit)
+Restore	Վերականգնել
+Restore or minimize window	Վերականգնել կամ փոքրացնել պատուհանը
+Results for “{}”	Արդյունքներ «{}»-ի համար
+Return to the previous version	Վերադառնալ նախորդ տարբերակին
+Revert	Ետ բերել
+Review	Ստուգում
+RFB/DES password	RFB/DES գաղտնաբառ
+Right	Աջից
+Right Alt	Աջ Alt
+Right Ctrl	Աջ Ctrl
+Right Win	Աջ Win
+Right {}%	Աջ {}%
+Roll back	Վերադառնալ
+Rollback to the previous FavorOS version is scheduled. Restart the system to perform it.	Նախորդ FavorOS տարբերակին վերադարձը պլանավորված է։ Վերագործարկեք համակարգը՝ այն կատարելու համար։
+Rules	Կանոններ
+Rules applied.	Կանոնները կիրառված են։
+Rules are active in the kernel. Profile: {}	Կանոնները գործում են միջուկում։ Պրոֆիլ՝ {}
+Rules are checked from top to bottom; anything not allowed is blocked.	Կանոնները ստուգվում են վերևից ներքև․ այն ամենը, ինչ թույլատրված չէ, արգելափակվում է։
+Rules are saved but not active yet. Press Apply.	Կանոնները պահպանված են, բայց դեռ ակտիվ չեն։ Սեղմեք «Կիրառել»։
+Rules saved. They will be applied when FavorOS starts (no permission to change them now).	Կանոնները պահպանված են։ Դրանք կկիրառվեն FavorOS-ի մեկնարկին (այժմ փոխելու իրավունք չկա)։
+Run	Գործարկել
+Run new task	Գործարկել նոր առաջադրանք
+Run with FavorOS (Windows)	Գործարկել FavorOS-ով (Windows)
+Running	Աշխատում է
+s	վ
+Safe to remove hardware	Սարքավորումն անվտանգ է հանել
+Safely eject	Անվտանգ հանել
+Same as HTTP	Ինչպես HTTP-ի համար
+Save	Պահպանել
+Save as	Պահպանել որպես
+Save as…	Պահպանել որպես…
+Save name	Պահպանել անունը
+Saved	Պահպանված է
+Saved networks	Պահպանված ցանցեր
+Scale	Մասշտաբ
+Scheduled rollback cancelled.	Պլանավորված վերադարձը չեղարկված է։
+Scientific	Գիտական
+Screen	Էկրան
+Screen blank	Էկրանի մարում
+Screen brightness	Էկրանի պայծառություն
+Screen reader	Էկրանի ընթերցիչ
+Screen recording	Էկրանի տեսագրում
+Screen sharing (VNC)	Էկրանի համօգտագործում (VNC)
+Screenshot	Էկրանապատկեր
+Screenshot of an area	Տիրույթի էկրանապատկեր
+Screenshot of the screen	Էկրանի էկրանապատկեր
+Scrollback history	Ոլորման պատմություն
+Scrolling speed	Ոլորման արագություն
+Search	Որոնում
+Search again	Որոնել կրկին
+Search by name or PID	Որոնել անունով կամ PID-ով
+Search emoji	Որոնել էմոջի
+Search in current folder and subfolders…	Որոնել ընթացիկ պանակում և ենթապանակներում…
+Search languages	Որոնել լեզուներ
+Search languages and layouts	Որոնել լեզուներ և դասավորություններ
+Search programs	Որոնել ծրագրեր
+Search settings	Որոնել կարգավորումներ
+Searching for nearby devices…	Մոտակա սարքերի որոնում…
+Secondary click	Երկրորդական սեղմում
+Secure tunnels to your office or a private network: WireGuard, OpenVPN and PPTP.	Անվտանգ թունելներ դեպի ձեր գրասենյակ կամ մասնավոր ցանց՝ WireGuard, OpenVPN և PPTP։
+Secured · signal {}%	Պաշտպանված · ազդանշան {}%
+Seeing	Տեսողություն
+Select a disk.	Ընտրեք սկավառակ։
+Select a nearby device below to pair it.	Ընտրեք մոտակա սարքը ներքևում՝ այն զուգավորելու համար։
+Select all	Ընտրել բոլորը
+Select at least 2 disks for RAID 0.	RAID 0-ի համար ընտրեք առնվազն 2 սկավառակ։
+Select at least 2 disks for RAID 1.	RAID 1-ի համար ընտրեք առնվազն 2 սկավառակ։
+Select folder	Ընտրել պանակ
+Select one disk.	Ընտրեք մեկ սկավառակ։
+Select or create a boot partition (EFI, 512 MB).	Ընտրեք կամ ստեղծեք բեռնման բաժին (EFI, 512 ՄԲ)։
+Select or create a partition for drive C:.	Ընտրեք կամ ստեղծեք բաժին C: սկավառակի համար։
+Selected items will be permanently deleted and cannot be restored.	Ընտրված տարրերը կջնջվեն ընդմիշտ և հնարավոր չի լինի վերականգնել։
+selected {}	ընտրված է {}
+Selection	Տիրույթ
+Send	Ուղարկում
+Sent	Ուղարկված
+Sent to the printer	Ուղարկված է տպիչին
+Server	Սերվեր
+Servers	Սերվերներ
+Servers from your router or provider	Սերվերներ ձեր երթուղիչից կամ մատակարարից
+Services	Ծառայություններ
+session user not found, running as root	սեսիայի օգտատերը չի գտնվել, գործարկվում է որպես root
+Set	Սահմանել
+set (SHA-256)	սահմանված է (SHA-256)
+Set a password	Սահմանել գաղտնաբառ
+Set manually	Սահմանված է ձեռքով
+Set the time zone automatically	Սահմանել ժամային գոտին ավտոմատ
+Set time automatically	Սահմանել ժամանակն ավտոմատ
+Setting up account {} (password={}, auto-login={})...	{} հաշվի կարգավորում (գաղտնաբառ={}, ավտոմատ մուտք={})...
+Settings	Կարգավորումներ
+Several desktops	Մի քանի աշխատասեղան
+SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.	SHA-256 ստուգիչ գումարը չի համընկնում։ Սպասվում էր {}, ստացվել է {}։ Ներբեռնումը մերժված է։
+SHA-256 verified ✓	SHA-256-ը ստուգված է ✓
+Shared	Ընդհանուր
+Shared GPU memory	GPU ընդհանուր հիշողություն
+Show at start	Ցուցադրել մեկնարկին
+Show battery percentage	Ցուցադրել մարտկոցի տոկոսը
+Show desktop	Ցուցադրել աշխատասեղանը
+Show details	Ցուցադրել մանրամասները
+Show hidden files	Ցուցադրել թաքնված ֆայլերը
+Show in Files	Ցուցադրել Ֆայլերում
+Show in Store	Ցուցադրել Խանութում
+Show pointer	Ցուցադրել ցուցիչը
+Show seconds	Ցուցադրել վայրկյանները
+Show the date	Ցուցադրել ամսաթիվը
+Show the top bar and dock on this screen	Ցուցադրել վերին վահանակը և դոկը այս էկրանին
+Show Trash on Desktop	Ցուցադրել աղբարկղը աշխատասեղանին
+Show window previews	Ցուցադրել պատուհանների նախադիտումը
+Showing first 200 KB	Ցուցադրվում է առաջին 200 ԿԲ-ն
+Shown on the Log page.	Ցուցադրվում է «Մատյան» էջում։
+Shut down	Անջատել
+Sign in automatically	Մուտք գործել ավտոմատ
+Sign-in and lock	Մուտք և կողպում
+Signal	Ազդանշան
+Silently drop unwanted packets instead of refusing them.	Անաղմուկ դեն նետել անցանկալի փաթեթները՝ մերժելու փոխարեն։
+Single click	Մեկ սեղմում
+Single disk	Մեկ սկավառակ
+Size	Չափ
+Size, GB	Չափ, ԳԲ
+Skip	Բաց թողնել
+Skip the lock screen when the computer starts	Բաց թողնել կողպման էկրանը համակարգչի միացման ժամանակ
+Sleep	Քուն
+Slow motion of the live wallpaper on the desktop	Կենդանի պաստառի սահուն շարժում աշխատասեղանին
+Small	Փոքր
+Smart	Խելացի
+Smooth (display rate)	Սահուն (էկրանի հաճախականություն)
+Smooth cursor animation	Կուրսորի սահուն անիմացիա
+Smooth transitions in windows and menus	Սահուն անցումներ պատուհաններում և ընտրացանկերում
+Snap to the left / right half	Կցել ձախ / աջ կեսին
+Snap windows	Պատուհանների կցում
+software fallback (FS without -O casefold)	ծրագրային պահեստային ռեժիմ (ՖՀ առանց -O casefold)
+Some target names conflict with existing files.	Որոշ նպատակային անուններ համընկնում են գոյություն ունեցող ֆայլերի հետ։
+Sort alphabetically	Դասավորել այբբենական կարգով
+Sort by	Դասավորել ըստ
+Sound	Ձայն
+Sound test	Ձայնի ստուգում
+Source	Աղբյուր
+Source address	Աղբյուրի հասցե
+Source code	Ելակետային կոդ
+Source file	Աղբյուրի ֆայլ
+Source must be any, an IP address or a network like 192.168.1.0/24.	Աղբյուրը պետք է լինի any, IP հասցե կամ 192.168.1.0/24 տիպի ցանց։
+Speaks the focused window, notifications and menu items	Բարձրաձայն կարդում է ակտիվ պատուհանը, ծանուցումները և ընտրացանկի կետերը
+Special characters	Հատուկ նիշեր
+Speech synthesis is not installed in this system image	Խոսքի սինթեզը տեղադրված չէ այս համակարգային պատկերում
+Speed	Արագություն
+Speed and mirror	Արագություն և հայելի
+Speed and protection	Արագություն և պաշտպանություն
+Spreadsheet	Աղյուսակ
+SquashFS verified ✓	SquashFS-ը ստուգված է ✓
+SSD	SSD
+SSD drive ({0})	SSD կրիչ ({0})
+SSH (terminal)	SSH (տերմինալ)
+SSH configured on port {} (the dropbear daemon will start in FavorOS){1}	SSH-ը կարգավորված է {} պորտում (dropbear դեմոնը կգործարկվի FavorOS-ում){1}
+SSH remote access	SSH հեռակա մուտք
+SSH server (Dropbear) running on port {}{1}	SSH սերվերը (Dropbear) աշխատում է {} պորտում{1}
+SSH server (remote terminal)	SSH սերվեր (հեռակա տերմինալ)
+SSH server stopped{0}	SSH սերվերը դադարեցված է{0}
+SSH settings (port {}) saved (starting it live on the host needs root){1}	SSH կարգավորումները (պորտ {}) պահպանված են (հոսթում ուղիղ գործարկման համար անհրաժեշտ է root){1}
+Standard performance and power usage	Ստանդարտ արտադրողականություն և էներգասպառում
+Start	Սկսել
+Start at	Սկսել՝
+Start it: favor-svc daemon &	Գործարկեք այն՝ favor-svc daemon &
+start process did not finish in time	գործարկման գործընթացը ժամանակին չավարտվեց
+start process exited: {}	գործարկման գործընթացն ավարտվեց՝ {}
+Started	Գործարկված է
+Started the separate “FavorOS Firewall” app	Գործարկվել է առանձին «FavorOS Հրապատ» հավելվածը
+Starting service {0}…	{0} ծառայության գործարկում…
+Startup apps	Ինքնագործարկվող հավելվածներ
+Startup impact	Ազդեցությունը մեկնարկի վրա
+State	Վիճակ
+Status	Կարգավիճակ
+Stealth mode	Անտեսանելիության ռեժիմ
+Sticky keys	Կպչուն ստեղներ
+Stop recording	Դադարեցնել տեսագրումը
+Stopped	Դադարեցված է
+Stored	Պահպանված է
+Strict	Խիստ
+Stronger text and borders in the shell and FavorOS apps	Ավելի հստակ տեքստ և եզրագծեր թաղանթում և FavorOS հավելվածներում
+Style	Ոճ
+Suspended	Կասեցված է
+Swap	Փոխանակման հիշողություն
+Swap Alt and Win	Փոխանակել Alt-ը և Win-ը
+Swap file	Փոխանակման ֆայլ
+Swipe up for overview and apps, left or right to switch workspaces	Սահեցրեք վերև՝ ընդհանուր տեսքի և հավելվածների համար, ձախ կամ աջ՝ աշխատատարածքները փոխելու համար
+Switch keyboard layout	Փոխել ստեղնաշարի դասավորությունը
+Switch layouts with	Դասավորությունը փոխել՝
+Switch window	Փոխարկել պատուհանը
+Switch windows	Փոխարկել պատուհանները
+Switching between apps (Alt+Tab)	Հավելվածների միջև փոխարկում (Alt+Tab)
+Symbols	Նշաններ
+SYN flood protection	Պաշտպանություն SYN հեղեղումից
+Synchronize	Համաժամեցնել
+Synchronize now	Համաժամեցնել հիմա
+Synchronized	Համաժամեցված է
+system	համակարգային
+System default	Համակարգի լռելյայն
+System details	Համակարգի տվյալներ
+System folder	Համակարգային պանակ
+System library {0} is missing: add it to the C:\\Windows\\System32 base layer or a compat-db.toml rule	{0} համակարգային գրադարանը բացակայում է․ ավելացրեք այն C:\\Windows\\System32 բազային շերտում կամ compat-db.toml կանոնում
+System processes	Համակարգային գործընթացներ
+System sounds	Համակարգային ձայներ
+System sounds volume	Համակարգային ձայների ուժգնություն
+Tags	Պիտակներ
+Tap to click	Հպում՝ սեղմման համար
+Tap with one finger to left-click, two fingers to right-click	Մեկ մատով հպումը՝ ձախ սեղմում, երկու մատով՝ աջ սեղմում
+Task Manager	Առաջադրանքների կառավարիչ
+Task manager	Առաջադրանքների կառավարիչ
+TB	ՏԲ
+Technology	Տեխնոլոգիա
+Temperature	Ջերմաստիճան
+Terminal	Տերմինալ
+Test	Ստուգել
+Test PE generated ({2}): {} ({} bytes)	Փորձնական PE-ն ստեղծված է ({2})՝ {} ({} բայթ)
+Text	Տեքստ
+Text 20 % larger	Տեքստը 20%-ով խոշոր
+Text document	Տեքստային փաստաթուղթ
+Text Editor	Տեքստային խմբագրիչ
+Text files	Տեքստային ֆայլեր
+Text to add	Ավելացվող տեքստ
+The app exited with code {}.	Հավելվածն ավարտվեց {} կոդով։
+The app needs the .NET / Wine Mono runtime in the FavorOS image	Հավելվածին անհրաժեշտ է .NET / Wine Mono գործարկման միջավայրը FavorOS պատկերում
+The boot partition is too small (100 MB or more is needed).	Բեռնման բաժինը չափազանց փոքր է (անհրաժեշտ է 100 ՄԲ կամ ավելի)։
+The boot partition needs 512 MB of free space.	Բեռնման բաժնին անհրաժեշտ է 512 ՄԲ ազատ տարածք։
+The built-in Win32 engine was not found (expected in {}/bin/wine or in PATH).\nIn Stage 2 the engine (Wine + DXVK + VKD3D) will be packaged into the FavorOS image.	Ներկառուցված Win32 շարժիչը չի գտնվել (սպասվում է {}/bin/wine-ում կամ PATH-ում)։\nՓուլ 2-ում շարժիչը (Wine + DXVK + VKD3D) կներառվի FavorOS պատկերում։
+The catalogue is empty	Կատալոգը դատարկ է
+The Compose key types characters like «, », —, €, ©, é: press it, then two keys (for example Compose < < = «).	Compose ստեղնը մուտքագրում է «, », —, €, ©, é նման նիշեր․ սեղմեք այն, ապա երկու ստեղն (օրինակ՝ Compose < < = «)։
+The current password is wrong.	Ընթացիկ գաղտնաբառը սխալ է։
+the daemon exited right after starting	դեմոնն ավարտվեց գործարկվելուց անմիջապես հետո
+The disk uses the old MBR format. To install FavorOS, wipe the disk (a GPT table will be created).	Սկավառակն օգտագործում է հին MBR ձևաչափը։ FavorOS-ը տեղադրելու համար մաքրեք սկավառակը (կստեղծվի GPT աղյուսակ)։
+The disk will be wiped completely ({} partitions will be deleted)	Սկավառակն ամբողջությամբ կմաքրվի (կջնջվի {} բաժին)
+The document has unsaved changes. Discard them?	Փաստաթղթում կան չպահպանված փոփոխություններ։ Չեղարկե՞լ դրանք
+The downloaded file is not a valid SquashFS image.	Ներբեռնված ֆայլը վավեր SquashFS պատկեր չէ։
+The favor-fwcore app was not found (/usr/bin/favor-fwcore)	favor-fwcore հավելվածը չի գտնվել (/usr/bin/favor-fwcore)
+The FavorOS service manager is not responding ({}: {1}).	FavorOS ծառայությունների կառավարիչը չի պատասխանում ({}՝ {1})։
+The first layout is used by default. Switch between them with the shortcut below or from the top bar.	Առաջին դասավորությունն օգտագործվում է լռելյայն։ Փոխարկեք դրանց միջև ստորև նշված դյուրանցումով կամ վերին վահանակից։
+The gateway must be in the same network as the address.	Դարպասը պետք է գտնվի հասցեի հետ նույն ցանցում։
+The key must be on a single line	Բանալին պետք է լինի մեկ տողում
+The language changes immediately in the shell and the apps.	Լեզուն անմիջապես փոխվում է թաղանթում և հավելվածներում։
+The new partition \"{}\" did not appear in the system.	Նոր «{}» բաժինը չի հայտնվել համակարգում։
+The package conflicts with programs already installed.	Փաթեթը հակասում է արդեն տեղադրված ծրագրերի հետ։
+The password must be at least 4 characters long.	Գաղտնաբառը պետք է պարունակի առնվազն 4 նիշ։
+The password must have at least 4 characters.	Գաղտնաբառը պետք է ունենա առնվազն 4 նիշ։
+The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password.	Գաղտնաբառը պաշտպանում է կողպման էկրանը և հեռակա մուտքը (SSH)։ Թողեք դատարկ՝ առանց գաղտնաբառի մուտք գործելու համար։
+The password protects the lock screen, the console and remote sign-in (SSH).	Գաղտնաբառը պաշտպանում է կողպման էկրանը, կոնսոլը և հեռակա մուտքը (SSH)։
+The passwords do not match.	Գաղտնաբառերը չեն համընկնում։
+The picture of this layout is not available.	Այս դասավորության պատկերը հասանելի չէ։
+The prepared update was cancelled and removed from disk.	Պատրաստված թարմացումը չեղարկված է և հեռացված սկավառակից։
+The previous settings return in {} s.	Նախորդ կարգավորումները կվերադառնան {} վ-ից։
+The previous version will start after restart	Վերագործարկումից հետո կգործարկվի նախորդ տարբերակը
+The printing service is not running in this system image.	Տպագրության ծառայությունը չի աշխատում այս համակարգային պատկերում։
+The quick brown fox jumps over the lazy dog	Թռչկոտող շեկ աղվեսը ցատկում է ծույլ շան վրայով՝ փնտրելով ջուր և ֆինիկ։
+The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	Ընտրված սկավառակները տարբեր չափի են ({} և {})․ RAID զանգվածի չափը կորոշվի ամենափոքր սկավառակով ({})։
+The speed of RAID 0 and the reliability of RAID 1.	RAID 0-ի արագությունը և RAID 1-ի հուսալիությունը։
+The Start menu is empty ({}).	«Մեկնարկ» ընտրացանկը դատարկ է ({})։
+The system keeps running	Համակարգը շարունակում է աշխատել
+The tools for this VPN type are not installed in this system image.	Այս VPN տեսակի գործիքները տեղադրված չեն այս համակարգային պատկերում։
+The VNC port must be in the range 1024..65535 (usually 5900).	VNC պորտը պետք է լինի 1024..65535 միջակայքում (սովորաբար 5900)։
+The whole disk is erased and used for FavorOS.	Ամբողջ սկավառակը մաքրվում է և օգտագործվում FavorOS-ի համար։
+The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	Ամբողջ սկավառակը մաքրվում է։ Ունե՞ք մի քանի սկավառակ։ Ընտրեք «RAID զանգված»՝ դրանք միավորելու համար։
+The whole disk is used for FavorOS	Ամբողջ սկավառակն օգտագործվում է FavorOS-ի համար
+The whole system updates at once and can roll back if something goes wrong.	Ամբողջ համակարգը թարմացվում է միանգամից և կարող է վերադառնալ նախորդ վիճակին, եթե ինչ-որ բան սխալ ընթանա։
+The {} container already exists	{} կոնտեյներն արդեն գոյություն ունի
+The {} container is ready. Its programs will appear in the FavorOS menu.	{} կոնտեյները պատրաստ է։ Դրա ծրագրերը կհայտնվեն FavorOS ընտրացանկում։
+Theme	Թեմա
+Theme, accent colour and wallpaper	Թեմա, շեշտադրման գույն և պաստառ
+There are unsaved changes.	Կան չպահպանված փոփոխություններ։
+These are installed applications. Please remove them via the Store.	Սրանք տեղադրված հավելվածներ են։ Խնդրում ենք հեռացնել դրանք Խանութի միջոցով։
+They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	Դրանք աշխատում են FavorOS սեսիայում (favor-comp)։ Գործարկեք FavorOS-ը սովորական եղանակով և կրկին բացեք այս էջը։
+This cannot be undone.	Այս գործողությունը հնարավոր չէ հետ շրջել։
+This folder is empty	Այս պանակը դատարկ է
+This is how text looks with your settings.	Ահա թե ինչպես է երևում տեքստը ձեր կարգավորումներով։
+This is the installation USB drive — you cannot install onto it.	Սա տեղադրման USB կրիչն է․ դրա վրա տեղադրել հնարավոր չէ։
+This item will be permanently deleted and cannot be restored.	Այս տարրը կջնջվի ընդմիշտ և հնարավոր չի լինի վերականգնել։
+This month	Այս ամիս
+This name cannot be used	Այս անունը հնարավոր չէ օգտագործել
+this package has no windowed program: start it from the Terminal	այս փաթեթը պատուհանային ծրագիր չունի՝ գործարկեք այն Տերմինալից
+This release only has an ISO image. For a seamless OTA update, attach favoros-rootfs.sqsh (script os-builder/publish-release.sh).	Այս թողարկումն ունի միայն ISO պատկեր։ Անխափան OTA թարմացման համար կցեք favoros-rootfs.sqsh-ը (os-builder/publish-release.sh սկրիպտով)։
+This week	Այս շաբաթ
+Thousands of Linux apps from Flathub: browsers, office, games, graphics.	Հազարավոր Linux հավելվածներ Flathub-ից՝ դիտարկիչներ, գրասենյակ, խաղեր, գրաֆիկա։
+Threads	Հոսքեր
+Three or more disks; survives one failed disk	Երեք կամ ավելի սկավառակ․ դիմանում է մեկ սկավառակի խափանմանը
+Throughput	Թողունակություն
+Tick two or more disks — they become one drive C:. Everything on them will be erased.	Նշեք երկու կամ ավելի սկավառակ՝ դրանք կդառնան մեկ C: սկավառակ։ Դրանց վրա ամեն ինչ կջնջվի։
+Time	Ժամանակ
+Time left	Մնացել է
+Time zone	Ժամային գոտի
+to	մինչև
+Today	Այսօր
+Too many attempts. Try again in {} s.	Չափազանց շատ փորձեր։ Փորձեք կրկին {} վ-ից։
+Top bar	Վերին վահանակ
+Top left	Վերևի ձախ անկյուն
+Top right	Վերևի աջ անկյուն
+Touchpad	Թաչփադ
+Touchpad gestures	Թաչփադի ժեստեր
+Transfer rate	Փոխանցման արագություն
+Trash	Աղբարկղ
+Trash is empty	Աղբարկղը դատարկ է
+Try again	Փորձել կրկին
+Try FavorOS without installing	Փորձել FavorOS-ն առանց տեղադրելու
+Try it	Փորձել
+Try it: click or double-click here, scroll over it	Փորձեք՝ սեղմեք կամ կրկնակի սեղմեք այստեղ, ոլորեք վրան
+Turn off only for servers without encryption.	Անջատեք միայն գաղտնագրում չունեցող սերվերների համար։
+Turn off screen	Անջատել էկրանը
+Turn off to allow keys only	Անջատեք՝ միայն բանալիներով մուտք թույլատրելու համար
+Turn on and off at set times	Միացնել և անջատել սահմանված ժամերին
+Turn the screen off after inactivity	Անջատել էկրանը անգործությունից հետո
+Two-finger click	Երկու մատով սեղմում
+Type	Տեսակ
+Type the name of a program, a command or a Windows program (.exe).	Մուտքագրեք ծրագրի անուն, հրաման կամ Windows ծրագիր (.exe)։
+Type to search apps and files	Մուտքագրեք՝ հավելվածներ և ֆայլեր որոնելու համար
+Type with the mouse or a touch screen; also opens from the keyboard icon in the panel	Մուտքագրեք մկնիկով կամ սենսորային էկրանով․ բացվում է նաև վահանակի ստեղնաշարի պատկերակից
+Type:	Տեսակ՝
+Typing	Մուտքագրում
+Underline	Ընդգծում
+Undo	Հետարկել
+Undone	Հետարկված է
+Unexpected character '{}' at position {}	Անսպասելի '{}' նիշ {} դիրքում
+Unexpected end of JSON	JSON-ի անսպասելի ավարտ
+Ungroup folder	Ապախմբավորել պանակը
+Universal access	Ընդհանուր մատչելիություն
+Unknown date	Անհայտ ամսաթիվ
+unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	անհայտ դիստրիբուտիվ «{0}» (հասանելի են՝ ubuntu, debian, fedora, arch)
+Unknown program	Անհայտ ծրագիր
+unknown source	անհայտ աղբյուր
+unpacking failed	ապափաթեթավորումը ձախողվեց
+Unpin from dock	Ապամրացնել դոկից
+Unsupported SSH key type: {}	Չաջակցվող SSH բանալու տեսակ՝ {}
+Untagged	Առանց պիտակների
+Unterminated \\uXXXX escape	Անավարտ \\uXXXX հաջորդականություն
+Unterminated escape sequence	Անավարտ escape հաջորդականություն
+Unterminated JSON string	Անավարտ JSON տող
+Until full	Մինչև լրիվ լիցքավորում
+Untitled	Անվերնագիր
+Up time	Աշխատանքի ժամանակ
+Up to 4 layouts can be active at once.	Միաժամանակ կարող է ակտիվ լինել մինչև 4 դասավորություն։
+up to {0}× faster	մինչև {0}× ավելի արագ
+up to {}× faster	մինչև {}× ավելի արագ
+Update	Թարմացնել
+Update all	Թարմացնել բոլորը
+Updates	Թարմացումներ
+Updates work on the installed system	Թարմացումներն աշխատում են տեղադրված համակարգում
+Updating the package list…	Փաթեթների ցանկի թարմացում…
+Usage: service <service> start|stop|restart|reload|status | service --status-all	Օգտագործում՝ service <ծառայություն> start|stop|restart|reload|status | service --status-all
+USB and network printers, print queue	USB և ցանցային տպիչներ, տպագրման հերթ
+USB drive ({0})	USB կրիչ ({0})
+Use a fixed IP address instead of getting one automatically (DHCP)	Օգտագործել հաստատուն IP հասցե՝ ավտոմատ ստանալու (DHCP) փոխարեն
+Use a proxy server	Օգտագործել պրոքսի սերվեր
+use as boot partition (no formatting)	օգտագործել որպես բեռնման բաժին (առանց ձևաչափման)
+Use as default	Օգտագործել որպես լռելյայն
+Use groups	Օգտագործել խմբեր
+Useful for Mac keyboards	Հարմար է Mac ստեղնաշարերի համար
+User	Օգտատեր
+user \"{0}\" not found	«{0}» օգտատերը չի գտնվել
+user \"{0}\" not found in /etc/passwd	«{0}» օգտատերը չի գտնվել /etc/passwd-ում
+user \"{0}\" not found in container {1}	«{0}» օգտատերը չի գտնվել {1} կոնտեյներում
+User name	Օգտատիրոջ անուն
+Users	Օգտատերեր
+Utilities	Օժանդակ ծրագրեր
+Utilization	Ծանրաբեռնվածություն
+Version	Տարբերակ
+Version {}	Տարբերակ {}
+Version, hardware and what FavorOS is built on	Տարբերակ, սարքավորում և թե ինչի վրա է կառուցված FavorOS-ը
+Video	Տեսանյութ
+Video memory	Տեսահիշողություն
+Videos	Տեսանյութեր
+VirtIO virtual disk ({0})	VirtIO վիրտուալ սկավառակ ({0})
+Visibility	Տեսանելիություն
+visible	տեսանելի է
+VNC server (RFB 3.8) active on port {} ({1}{2}){3}	VNC սերվերը (RFB 3.8) ակտիվ է {} պորտում ({1}{2}){3}
+VNC server (screen sharing)	VNC սերվեր (էկրանի համօգտագործում)
+VNC server disabled{0}	VNC սերվերն անջատված է{0}
+Volume	Ձայնի ուժգնություն
+VPN	VPN
+Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD	Vulkan-ի (DXVK/VKD3D) սկզբնարժեքավորման սխալ․ ստուգեք GPU դրայվերը (/dev/dri) և Vulkan ICD-ն
+W	Վտ
+Wallpaper	Պաստառ
+Warmer colours in the evening are easier on the eyes and help you fall asleep	Երեկոյան ավելի տաք գույներն ավելի հանգիստ են աչքերի համար և օգնում են քնել
+Web browser	Վեբ դիտարկիչ
+Welcome to FavorOS	Բարի գալուստ FavorOS
+Welcome, {}!	Բարի գալուստ, {}։
+What do you want to do?	Ի՞նչ եք ցանկանում անել
+Where to install	Որտեղ տեղադրել
+Which app opens links, music, videos, photos and documents	Որ հավելվածն է բացում հղումները, երաժշտությունը, տեսանյութերը, լուսանկարներն ու փաստաթղթերը
+Wi-Fi	Wi-Fi
+Wi-Fi and VPN	Wi-Fi և VPN
+Wi-Fi connection	Wi-Fi միացում
+Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right.	Wi-Fi, Bluetooth, ձայն, պայծառություն և մուգ ոճ՝ վերևի աջ անկյունում։
+Will be deleted	Կջնջվի
+Window	Պատուհան
+Window to the left half	Պատուհանը ձախ կեսում
+Window to the right half	Պատուհանը աջ կեսում
+Windows	Windows
+Windows and workspaces overview	Պատուհանների և աշխատատարածքների ընդհանուր տեսք
+Windows programs	Windows ծրագրեր
+Windows: {}	Պատուհաններ՝ {}
+Wired	Լարային
+Wired connection	Լարային միացում
+WireGuard configuration	WireGuard կարգավորում
+WireGuard file	WireGuard ֆայլ
+Working folder	Աշխատանքային պանակ
+Working set	Աշխատանքային բազմություն
+Workspace 1	Աշխատատարածք 1
+Workspace 2	Աշխատատարածք 2
+Workspace 3	Աշխատատարածք 3
+Workspace 4	Աշխատատարածք 4
+wpa_supplicant error: {}	wpa_supplicant սխալ՝ {}
+Wrap	Տողադարձ
+Write	Գրանցում
+Wrong password. Try again.	Սխալ գաղտնաբառ։ Փորձեք կրկին։
+Yellow	Դեղին
+Yes	Այո
+yes	այո
+Yesterday	Երեկ
+You can change them in Settings → Keyboard.	Կարող եք փոխել դրանք Կարգավորումներ → Ստեղնաշար բաժնում։
+You can find it in the app menu.	Կարող եք գտնել այն հավելվածների ընտրացանկում։
+Your account, password and sign-in	Ձեր հաշիվը, գաղտնաբառը և մուտքը
+Your computer is protected	Ձեր համակարգիչը պաշտպանված է
+Your desktop	Ձեր աշխատասեղանը
+Your name	Ձեր անունը
+Zombie	Զոմբի
+{0} (Flathub, bwrap sandbox={1})	{0} (Flathub, bwrap մեկուսացված միջավայր={1})
+{0} B	{0} Բ
+{0}: a built-in FavorOS service, always enabled.\n	{0}՝ FavorOS-ի ներկառուցված ծառայություն, միշտ միացված է։\n
+{0}: a built-in FavorOS service, managed by the system.	{0}՝ FavorOS-ի ներկառուցված ծառայություն, կառավարվում է համակարգի կողմից։
+{0}: a built-in FavorOS service, started by the system.	{0}՝ FavorOS-ի ներկառուցված ծառայություն, գործարկվում է համակարգի կողմից։
+{0}: this unit type is not supported in FavorOS, skipping.	{0}՝ այս տիպի միավորը չի աջակցվում FavorOS-ում, բաց է թողնվում։
+{0}: unknown package type (need .deb, .rpm or .pkg.tar.zst)	{0}՝ անհայտ փաթեթի տեսակ (անհրաժեշտ է .deb, .rpm կամ .pkg.tar.zst)
+{1} Details: {}	{1} Մանրամասներ՝ {}
+{1} error: {}	{1} սխալ՝ {}
+{1} Release page: {}	{1} Թողարկման էջ՝ {}
+{1} {} failed: {2} {3}	{1} {}-ը ձախողվեց՝ {2} {3}
+{:.0} GB, {:.0} GB free	{:.0} ԳԲ, {:.0} ԳԲ ազատ
+{:.0} KB	{:.0} ԿԲ
+{:.0} MB	{:.0} ՄԲ
+{:.1} GB	{:.1} ԳԲ
+{:.1} MB	{:.1} ՄԲ
+{:.2} TB	{:.2} ՏԲ
+{} exited: {1}	{}-ն ավարտվեց՝ {1}
+{} free	{} ազատ
+{} h	{} ժ
+{} h {} min	{} ժ {} ր
+{} in queue	{} հերթում
+{} items	{} տարր
+{} left	մնացել է {}
+{} min	{} ր
+{} pages	{} էջ
+{} remaining	մնացել է {}
+{} until full	{} մինչև լրիվ լիցքավորում
+{}% · charging	{}% · լիցքավորվում է
+{}: timed out	{}՝ սպասման ժամանակը լրացել է
+“%1” did not close. End it forcibly? Unsaved data will be lost.	«%1»-ը չփակվեց։ Ավարտե՞լ հարկադրաբար։ Չպահպանված տվյալները կկորչեն։
+“{}” is installed	«{}»-ը տեղադրված է
+↑↓ choose · Enter paste · Esc close	↑↓ ընտրել · Enter կպցնել · Esc փակել
+↗ Link	↗ Հղում
+Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.	Փակված ծրագրերն ավելի արագ են վերաբացվում, սակայն զբաղված հիշողությունը չի նվազում։ Անջատված վիճակում քեշը մաքրվում է ծրագիրը փակելուց մի քանի վայրկյան անց։
+Keep file cache in memory	Պահել ֆայլերի քեշը հիշողության մեջ
+Cannot set the clock	Հնարավոր չեղավ կարգավորել ժամացույցը
+dark from	մուգ՝ սկսած
+FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses.	FavorOS-ը ազատ ծրագրակազմ է՝ GNU GPL 3-րդ կամ ավելի նոր տարբերակի արտոնագրով։ Բոլոր բաղադրիչների արտոնագրերը գտնվում են /usr/share/licenses պանակում։
+Licences	Արտոնագրեր
+Light by day, dark after sunset	Ցերեկը՝ բաց, մայրամուտից հետո՝ մուգ
+light from	բաց՝ սկսած
+No connection to the time servers	Ժամանակի սերվերների հետ կապ չկա
+Off: the date and time are set below	Անջատված է. ամսաթիվը և ժամը սահմանվում են ստորև
+Synchronized at	Համաժամացման ժամը՝
+This date does not exist	Այս ամսաթիվը գոյություն չունի
+Waiting for the network	Ցանցի սպասում

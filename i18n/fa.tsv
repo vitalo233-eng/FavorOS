@@ -1,0 +1,1587 @@
+# English source	translation
+       Restart the computer: favor-init will apply it atomically with a .prev backup.	       رایانه را مجدداً راه‌اندازی کنید: favor-init آن را به‌صورت اتمی با نسخه پشتیبان .prev اعمال خواهد کرد.
+  [OK] Case-insensitive NT Registry: {0}	  [OK] رجیستری NT بدون حساسیت به حروف بزرگ و کوچک: {0}
+  [OK] FavorOS {1} update prepared ({}).	  [OK] به‌روزرسانی FavorOS {1} آماده شد ({}).
+  [{}] Drive C:\\         : {} (casefold={})	  [{}] درایو C:\\        : {} (casefold={})
+  [{}] Flatpak store     : {}	  [{}] فروشگاه Flatpak   : {}
+  [{}] Kernel /dev/ntsync: {}	  [{}] کرنل /dev/ntsync  : {}
+  [{}] KVM virtualization: {}	  [{}] مجازی‌سازی KVM    : {}
+  [{}] Module /dev/favor_nt: {}	  [{}] ماژول /dev/favor_nt: {}
+  [{}] Module binfmt_pe  : {}	  [{}] ماژول binfmt_pe   : {}
+  [{}] Wayland session   : {}	  [{}] نشست Wayland      : {}
+  [{}] Win32 engine      : {}	  [{}] موتور Win32       : {}
+  Architecture   : {}	  معماری         : {}
+  Command        : {}	  دستور          : {}
+  Current version: {0}	  نسخه فعلی      : {0}
+  Database rules : {}	  قوانین پایگاه‌داده: {}
+  Downloading    : {0}	  در حال دانلود  : {0}
+  Drive C:\\   : {}	  درایو C:\\  : {}
+  Drive Z:\\   : {}	  درایو Z:\\  : {}
+  Environment    :	  محیط           :
+  Graphics       : {}	  گرافیک         : {}
+  Hint           : run `favor update --apply` or open \"Settings -> OS Update\".	  راهنما         : دستور `favor update --apply` را اجرا کنید یا «تنظیمات -> به‌روزرسانی سیستم‌عامل» را باز کنید.
+  Icon saved: {} ({} bytes)	  آیکون ذخیره شد: {} ({} بایت)
+  Icons in .rsrc : {}	  آیکون‌ها در .rsrc: {}
+  Imports ({})    : {}	  توابع واردشده ({}): {}
+  Installer      : {}	  نصب‌کننده      : {}
+  Latest release : {0} ({1})	  آخرین انتشار   : {0} ({1})
+  Linux path     : {}	  مسیر Linux     : {}
+  Manifest DPI   : {}	  مانیفست DPI    : {}
+  Manifest UAC   : {}	  مانیفست UAC    : {}
+  OS root     : {}	  ریشه سیستم‌عامل: {}
+  OTA image      : not attached (expected favoros-rootfs.sqsh in the release).	  ایمیج OTA      : پیوست نشده است (فایل favoros-rootfs.sqsh در انتشار انتظار می‌رفت).
+  OTA image      : {0}	  ایمیج OTA      : {0}
+  Page           : https://github.com/{0}/releases	  صفحه           : https://github.com/{0}/releases
+  Repository     : https://github.com/{0}	  مخزن           : https://github.com/{0}
+  Runtimes       : {}	  زمان‌های اجرا  : {}
+  Sections ({})   : {}	  بخش‌ها ({})     : {}
+  Shader cache: {}	  حافظه نهان شیدر: {}
+  Status         : FavorOS {0} is up to date.	  وضعیت          : FavorOS {0} به‌روز است.
+  Status         : the repository has no published releases yet.	  وضعیت          : مخزن هنوز هیچ انتشار عمومی ندارد.
+  Status         : update available {0} -> {1}!	  وضعیت          : به‌روزرسانی {0} -> {1} در دسترس است!
+  Subsystem      : {}	  زیرسیستم       : {}
+  Target type    : {}	  نوع هدف        : {}
+  Type           : {}	  نوع            : {}
+  Wayland driver : {}	  درایور Wayland : {}
+  Win32 engine   : {}	  موتور Win32    : {}
+  Windows path   : {}	  مسیر Windows   : {}
+  Windows version: {}	  نسخه Windows   : {}
+ • firewall: {0}	 • فایروال: {0}
+ • port {}/TCP opened in the firewall	 • پورت {}/TCP در فایروال باز شد
+ • RDP firewall rule disabled	 • قانون فایروال RDP غیرفعال شد
+ • SSH firewall rule disabled	 • قانون فایروال SSH غیرفعال شد
+ • VNC firewall rule disabled	 • قانون فایروال VNC غیرفعال شد
+% Utilization	٪ استفاده
+(built-in FavorOS service)	(سرویس داخلی FavorOS)
+(outside C:\\)	(خارج از C:\\)
++ Copy	+ کپی
++ Drive C:	+ درایو C:
++ EFI	+ EFI
+, view only	، فقط مشاهده
+.deb package (Debian / Ubuntu)	بسته .deb (Debian / Ubuntu)
+.rpm package (Fedora / Red Hat)	بسته .rpm (Fedora / Red Hat)
+/s	/ثانیه
+1 hour	۱ ساعت
+1 min	۱ دقیقه
+10 min	۱۰ دقیقه
+15 min	۱۵ دقیقه
+2 hours	۲ ساعت
+2 min	۲ دقیقه
+20 min	۲۰ دقیقه
+24-hour clock	ساعت ۲۴ ساعته
+3 and 4	۳ و ۴
+30 days	۳۰ روز
+30 min	۳۰ دقیقه
+45 min	۴۵ دقیقه
+5 min	۵ دقیقه
+60 seconds	۶۰ ثانیه
+7 days	۷ روز
+<not installed>	<نصب نشده>
+=== PE analysis: {} ===	=== تحلیل PE: {} ===
+[Preview] Checking {} selected disks and clearing old metadata...	[پیش‌نمایش] بررسی {} دیسک انتخاب‌شده و پاک‌سازی فراداده‌های قدیمی...
+[Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[پیش‌نمایش] استقرار FavorOS 0.5 و پروفایل C:\\Users\\{} (گذرواژه: {}، ورود خودکار: {})
+[Preview] mdadm {}	[پیش‌نمایش] mdadm {}
+[Preview] Mirroring the UEFI bootloader to {} ESP partition(s)...	[پیش‌نمایش] آینه‌سازی بوت‌لودر UEFI روی {} پارتیشن ESP...
+[Preview] mkfs.ext4 -L FavorOS_C -O casefold {}	[پیش‌نمایش] mkfs.ext4 -L FavorOS_C -O casefold {}
+[Preview] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}	[پیش‌نمایش] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}
+\n=== FavorOS auto profile (no manual setup) ===	\n=== پروفایل خودکار FavorOS (بدون تنظیم دستی) ===
+\nPress Enter to close the window…	\nبرای بستن پنجره Enter را فشار دهید…
+A fast system that runs Windows and Linux programs side by side. A short tour — one minute.	سیستمی سریع که برنامه‌های Windows و Linux را کنار هم اجرا می‌کند. یک آشنایی کوتاه — یک دقیقه.
+A program is still running in this terminal. Closing will terminate it.	برنامه‌ای هنوز در این ترمینال در حال اجراست. بستن پنجره به آن پایان می‌دهد.
+About	درباره سیستم
+About you	درباره شما
+Above normal	بالاتر از معمول
+Accent colour	رنگ تأکید
+Access to display, keyboard and mouse	دسترسی به نمایشگر، صفحه‌کلید و ماوس
+Accessibility	دسترسی‌پذیری
+active	فعال
+active (kernel NT Registry + Named Pipes)	فعال (رجیستری NT کرنل + Named Pipes)
+Active time	زمان فعال
+active via binfmt_misc	فعال از طریق binfmt_misc
+Adapter	آداپتور
+Add	افزودن
+Add a layout	افزودن چیدمان
+Add a printer	افزودن چاپگر
+Add by address	افزودن با نشانی
+Add layout…	افزودن چیدمان…
+Add printer	افزودن چاپگر
+Add printer…	افزودن چاپگر…
+Add rule	افزودن قانون
+Add text	افزودن متن
+Add to desktop	افزودن به دسکتاپ
+Add to favorites	افزودن به برگزیده‌ها
+Add VPN	افزودن VPN
+Added to the menu: {}	به منو اضافه شد: {}
+Address	نشانی
+Address of this computer: {}	نشانی این رایانه: {}
+administrator	مدیر سیستم
+Administrator	مدیر سیستم
+After name	پس از نام
+Airplane mode	حالت هواپیما
+Alert sounds	صداهای هشدار
+Algorithm	الگوریتم
+Align to grid	تراز با شبکه
+All	همه
+all	همه
+All apps	همه برنامه‌ها
+All apps are up to date	همه برنامه‌ها به‌روز هستند
+All data on the selected disks or partitions marked for erasing will be lost.	تمام داده‌های موجود در دیسک‌ها یا پارتیشن‌های انتخاب‌شده برای پاک‌سازی از بین خواهند رفت.
+All incoming connections are allowed.	همه اتصال‌های ورودی مجاز هستند.
+All incoming connections are allowed. Turn protection on to block them.	همه اتصال‌های ورودی مجاز هستند. برای مسدود کردن آن‌ها محافظت را روشن کنید.
+Allow	اجازه دادن
+Allow password sign-in	اجازه ورود با گذرواژه
+Allowed	مجاز
+Always	همیشه
+An item with this name already exists	موردی با این نام از قبل وجود دارد
+Animate wallpaper	پویانمایی تصویر زمینه
+Animation frame rate	نرخ فریم پویانمایی
+Animations	پویانمایی‌ها
+Answer ping	پاسخ به ping
+any or 192.168.1.0/24	any یا 192.168.1.0/24
+Any time	هر زمان
+App notifications	اعلان‌های برنامه‌ها
+App Store	فروشگاه برنامه‌ها
+Appearance	ظاهر
+Applications	برنامه‌ها
+Apply	اعمال
+Apply to all	اعمال به همه
+Applying…	در حال اعمال…
+Apps	برنامه‌ها
+Apps appear here after they send their first notification.	برنامه‌ها پس از ارسال اولین اعلان خود در اینجا ظاهر می‌شوند.
+Apps from Flathub run in a sandbox and are updated separately from FavorOS.	برنامه‌های Flathub در یک سندباکس اجرا می‌شوند و جداگانه از FavorOS به‌روزرسانی می‌شوند.
+Arch Linux package	بسته Arch Linux
+Archive	آرشیو
+Archives	آرشیوها
+Array type	نوع آرایه
+Assembling array {} ({}) on {}...	در حال مونتاژ آرایه {} ({}) روی {}...
+Audio	صدا
+Audio and video server	سرور صدا و تصویر
+Audio device manager	مدیر دستگاه‌های صوتی
+Aurora	شفق
+Auto	خودکار
+Auto-hide	پنهان‌سازی خودکار
+Automatic DNS	DNS خودکار
+Automatic firewall sync is off	همگام‌سازی خودکار فایروال خاموش است
+Automatic suspend (on battery)	حالت خواب خودکار (با باتری)
+Automatic suspend (plugged in)	حالت خواب خودکار (متصل به برق)
+Available	در دسترس
+available (/dev/dri)	در دسترس (/dev/dri)
+available (/dev/kvm)	در دسترس (/dev/kvm)
+Available networks	شبکه‌های در دسترس
+Average frame time	میانگین زمان فریم
+B	بایت
+Back	بازگشت
+Background opacity	شفافیت پس‌زمینه
+Background processes	فرآیندهای پس‌زمینه
+Backup of the previous version (favor-rootfs.sqsh.prev) not found.	نسخه پشتیبان نگارش قبلی (favor-rootfs.sqsh.prev) یافت نشد.
+Balance	تعادل
+Balanced	متعادل
+Banners on screen	بنرها روی صفحه
+Banners, «Do not disturb» and notifications from apps	بنرها، «مزاحم نشوید» و اعلان‌های برنامه‌ها
+Base name	نام پایه
+Base speed	سرعت پایه
+Basic	ساده
+Batch rename	تغییر نام گروهی
+Batch rename…	تغییر نام گروهی…
+Battery	باتری
+Battery health	سلامت باتری
+Battery, power mode and automatic suspend	باتری، حالت نیرو و خواب خودکار
+Beam	خط عمودی
+Before name	پیش از نام
+Below normal	پایین‌تر از معمول
+Bitrate	نرخ بیت
+Black and white	سیاه و سفید
+Blinking cursor	مکان‌نمای چشمک‌زن
+Block	مسدود کردن
+Block outgoing by default	مسدود کردن خروجی‌ها به‌طور پیش‌فرض
+Bloom	شکوفه
+Blue	آبی
+Bluetooth	Bluetooth
+Bluetooth pairing	جفت‌سازی Bluetooth
+Blur behind panels	تاری پشت پنل‌ها
+Boot (EFI)	راه‌اندازی (EFI)
+Bottom	پایین
+Bottom left	پایین چپ
+Bottom right	پایین راست
+Bottom-right corner	گوشه پایین راست
+Brightness	روشنایی
+Brightness is controlled by the monitor.	روشنایی توسط نمایشگر کنترل می‌شود.
+Buffers	بافرها
+By date	بر اساس تاریخ
+By tags	بر اساس برچسب‌ها
+By type	بر اساس نوع
+Bypass for	دور زدن برای
+cache	حافظه نهان
+Cached	در حافظه نهان
+Calculating…	در حال محاسبه…
+Calculator	ماشین‌حساب
+Cancel	لغو
+Cancel jobs	لغو کارها
+Cancel the update	لغو به‌روزرسانی
+Cannot add the printer	افزودن چاپگر ممکن نیست
+Cannot divide by zero	تقسیم بر صفر ممکن نیست
+Cannot end a system process or the FavorOS shell itself.	نمی‌توان یک فرآیند سیستمی یا خود پوسته FavorOS را پایان داد.
+Cannot open the picture	باز کردن تصویر ممکن نیست
+Cannot play this file	پخش این فایل ممکن نیست
+cannot reach images.linuxcontainers.org: check your internet connection	دسترسی به images.linuxcontainers.org ممکن نیست: اتصال اینترنت خود را بررسی کنید
+Cannot start the player	شروع پخش‌کننده ممکن نیست
+Capacity	ظرفیت
+Caps Lock key	کلید Caps Lock
+Case sensitive	حساس به حروف بزرگ و کوچک
+Center	مرکز
+Change password	تغییر گذرواژه
+Change picture	تغییر تصویر
+Change wallpaper	تغییر تصویر زمینه
+Change…	تغییر…
+Characters: {}	نویسه‌ها: {}
+Charge	شارژ
+Charge cycles	چرخه‌های شارژ
+Charging	در حال شارژ
+Check for updates	بررسی به‌روزرسانی‌ها
+Check now	اکنون بررسی شود
+Check that the printer is switched on, or enter its address below.	بررسی کنید که چاپگر روشن باشد، یا نشانی آن را در زیر وارد کنید.
+Check the address: it should look like 192.168.1.50/24.	نشانی را بررسی کنید: باید مانند 192.168.1.50/24 باشد.
+Check the clock against internet time servers	تطبیق ساعت با سرورهای زمان اینترنتی
+Checking for updates…	در حال بررسی به‌روزرسانی‌ها…
+Checking…	در حال بررسی…
+Choose a balance between performance and battery life	تعادلی میان عملکرد و عمر باتری انتخاب کنید
+Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	یک پارتیشن برای درایو C: و یک پارتیشن راه‌اندازی (EFI) انتخاب کنید. می‌توان از فضای آزاد برای ایجاد موارد جدید استفاده کرد.
+Choose a picture for the lock screen and the sign-in screen	تصویری برای صفحه قفل و صفحه ورود انتخاب کنید
+Choose the language of the system. You can change it later in Settings.	زبان سیستم را انتخاب کنید. بعداً می‌توانید آن را در تنظیمات تغییر دهید.
+Choose…	انتخاب…
+City, country or UTC offset	شهر، کشور یا اختلاف زمانی UTC
+Clear	پاک کردن
+Clear all	پاک کردن همه
+Clearing old RAID metadata and preparing disks...	در حال پاک‌سازی فراداده‌های قدیمی RAID و آماده‌سازی دیسک‌ها...
+Click a display to configure its settings.	برای پیکربندی تنظیمات یک نمایشگر، روی آن کلیک کنید.
+Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	روی یک میانبر کلیک کنید و کلیدهای جدید را فشار دهید. Esc لغو می‌کند و Backspace میانبر را خاموش می‌کند.
+Click the clock at the top of the screen.	روی ساعت در بالای صفحه کلیک کنید.
+Click to insert · Esc close	برای درج کلیک کنید · Esc بستن
+Click to sign in	برای ورود کلیک کنید
+Click to unlock	برای باز کردن قفل کلیک کنید
+Clipboard	حافظه کلیپ‌بورد
+Clipboard and emoji	کلیپ‌بورد و ایموجی
+Clipboard history	تاریخچه کلیپ‌بورد
+Close	بستن
+Close all windows	بستن همه پنجره‌ها
+Close tab	بستن زبانه
+Close terminal?	ترمینال بسته شود؟
+Close the window	بستن پنجره
+Close window	بستن پنجره
+Colour	رنگ
+Colour warmth	گرمی رنگ
+Combines the disks into one fast drive C:.	دیسک‌ها را در یک درایو C: سریع ترکیب می‌کند.
+Command line	خط فرمان
+Compatibility for X11 programs	سازگاری برای برنامه‌های X11
+Completed	تکمیل شد
+Compose key	کلید Compose
+Compositor and desktop shell	ترکیب‌کننده و پوسته دسکتاپ
+Compositor frames	فریم‌های ترکیب‌کننده
+Compress	فشرده‌سازی
+Compressed memory (zram)	حافظه فشرده (zram)
+Compressing…	در حال فشرده‌سازی…
+Compression ratio	نسبت فشرده‌سازی
+Computer name	نام رایانه
+Confirm	تأیید
+Confirm that this code matches the one shown on {}:	تأیید کنید که این کد با کد نمایش‌داده‌شده در {} مطابقت دارد:
+Connect	اتصال
+Connect a printer with USB or add one from your network.	یک چاپگر با USB متصل کنید یا یکی از شبکه خود بیفزایید.
+Connect to this computer over the network	اتصال به این رایانه از طریق شبکه
+Connected	متصل
+Connected to Wi-Fi “{0}”	متصل به Wi-Fi «{0}»
+Connected to Wi-Fi “{0}” ({1}: {2})	متصل به Wi-Fi «{0}» ({1}: {2})
+Connected with USB	متصل با USB
+Connected · battery {}%	متصل · باتری {}٪
+Connected · {}	متصل · {}
+Connecting…	در حال اتصال…
+Container {0} removed	کانتینر {0} حذف شد
+Content moves in the direction of your fingers	محتوا در جهت حرکت انگشتان شما جابه‌جا می‌شود
+Contents	محتویات
+Control centre	مرکز کنترل
+Controlled via ACPI platform profile	کنترل‌شده از طریق پروفایل پلتفرم ACPI
+Controlled via CPU energy performance preference (EPP)	کنترل‌شده از طریق ترجیح عملکرد انرژی CPU (EPP)
+Controlled via power-profiles-daemon	کنترل‌شده از طریق power-profiles-daemon
+Copies	نسخه‌ها
+Copy	کپی
+Copy path	کپی مسیر
+Copy text or a picture — it will show up here so you can paste it again later.	متن یا تصویری را کپی کنید تا در اینجا ظاهر شود و بعداً بتوانید دوباره آن را جای‌گذاری کنید.
+Copying the FavorOS system image (SquashFS) to the target volume...	در حال کپی ایمیج سیستم FavorOS (SquashFS) به حجم مقصد...
+Copying the system image…	در حال کپی ایمیج سیستم…
+Copying the system…	در حال کپی سیستم…
+Copying…	در حال کپی…
+Cores	هسته‌ها
+Corrupted base64 data in the SSH key	داده‌های base64 خراب در کلید SSH
+Could not apply the rules: {}	اعمال قوانین ممکن نشد: {}
+Could not authenticate to “{0}” (check the Wi-Fi password)	احراز هویت در «{0}» ممکن نشد (گذرواژه Wi-Fi را بررسی کنید)
+Could not check for updates	بررسی به‌روزرسانی‌ها ممکن نشد
+Could not connect to api.github.com. Check your internet access.	اتصال به api.github.com ممکن نشد. دسترسی اینترنت خود را بررسی کنید.
+Could not create folder {}: {1}	ایجاد پوشه {} ممکن نشد: {1}
+Could not create {}: {1}	ایجاد {} ممکن نشد: {1}
+could not download the components: check your internet connection	دانلود اجزا ممکن نشد: اتصال اینترنت خود را بررسی کنید
+Could not download the files. Check your internet connection and try again.	دانلود فایل‌ها ممکن نشد. اتصال اینترنت خود را بررسی کنید و دوباره تلاش کنید.
+Could not download the Flathub catalogue. Check the internet connection.	دانلود فهرست Flathub ممکن نشد. اتصال اینترنت را بررسی کنید.
+Could not end PID {1}: {}	پایان دادن به PID {1} ممکن نشد: {}
+Could not initialize C:\\: {0}	مقداردهی اولیه C:\\ ممکن نشد: {0}
+Could not install “{}”	نصب «{}» ممکن نشد
+Could not open {} for SHA-256: {1}	باز کردن {} برای SHA-256 ممکن نشد: {1}
+Could not parse number '{0}'	تجزیه عدد '{0}' ممکن نشد
+Could not prepare the update file: {0}	آماده‌سازی فایل به‌روزرسانی ممکن نشد: {0}
+Could not save the password: {}	ذخیره گذرواژه ممکن نشد: {}
+Could not save {}: {1}	ذخیره {} ممکن نشد: {1}
+could not set up yay	راه‌اندازی yay ممکن نشد
+Could not start curl to check GitHub Releases: {0}	اجرای curl برای بررسی انتشارهای GitHub ممکن نشد: {0}
+Could not start dropbear: {0}	اجرای dropbear ممکن نشد: {0}
+Could not start nmcli: {0}	اجرای nmcli ممکن نشد: {0}
+Could not start the curl download: {0}	شروع دانلود با curl ممکن نشد: {0}
+Could not start wpa_supplicant: {0}	اجرای wpa_supplicant ممکن نشد: {0}
+Could not start xrdp: {0}	اجرای xrdp ممکن نشد: {0}
+Could not start {}: {1}	اجرای {} ممکن نشد: {1}
+Could not write the rollback flag: {0}	نوشتن پرچم بازگشت ممکن نشد: {0}
+Could not write {0}: {1}	نوشتن {0} ممکن نشد: {1}
+Could not write {}: {1}	نوشتن {} ممکن نشد: {1}
+CPU	CPU
+CPU time	زمان CPU
+Create	ایجاد
+Create folder	ایجاد پوشه
+Create: {} — {}	ایجاد: {} — {}
+Created	ایجادشده
+Creating copy…	در حال ایجاد نسخه کپی…
+Creating drive C:…	در حال ایجاد درایو C:…
+Creating GPT partition table on {} ({})...	در حال ایجاد جدول پارتیشن GPT روی {} ({})...
+Creating partition: {} ({})	در حال ایجاد پارتیشن: {} ({})
+Current password	گذرواژه فعلی
+Cursor shape	شکل مکان‌نما
+Cut	برش
+d	روز
+Dark	تیره
+Dark style	سبک تیره
+Data is stored on every disk. Losing one is not a problem.	داده‌ها روی هر دیسک ذخیره می‌شوند. از کار افتادن یکی از آن‌ها مشکلی ایجاد نمی‌کند.
+Data will be lost	داده‌ها از بین خواهند رفت
+Date	تاریخ
+Date and time	تاریخ و زمان
+Date modified	تاریخ تغییر
+Date, time and language	تاریخ، زمان و زبان
+Default	پیش‌فرض
+Default apps	برنامه‌های پیش‌فرض
+Degraded — a disk failed	تنزل‌یافته — یک دیسک از کار افتاده است
+Delete	حذف
+Delete everything in the trash forever?	همه موارد سطل زباله برای همیشه حذف شوند؟
+Delete forever	حذف برای همیشه
+Delete partition {} ({}, {})	حذف پارتیشن {} ({}، {})
+Delete permanently	حذف دائمی
+Delete permanently?	برای همیشه حذف شود؟
+Delete the selected items forever?	موارد انتخاب‌شده برای همیشه حذف شوند؟
+Deleted	حذف شد
+Deleting partitions {} on {1}	در حال حذف پارتیشن‌های {} روی {1}
+Description	توضیحات
+Design capacity	ظرفیت اسمی
+Desktop	دسکتاپ
+Desktop and dock	دسکتاپ و داک
+Desktop portal: file dialogs, screenshots, settings for apps	پورتال دسکتاپ: پنجره‌های فایل، نماگرفت‌ها، تنظیمات برای برنامه‌ها
+Desktop settings	تنظیمات دسکتاپ
+Desktop, dock, top bar and workspaces	دسکتاپ، داک، نوار بالایی و فضاهای کاری
+Details	جزئیات
+Developer tools	ابزارهای توسعه‌دهنده
+Device	دستگاه
+Device detection	تشخیص دستگاه
+Device {} can now be safely removed.	اکنون می‌توان دستگاه {} را با ایمنی جدا کرد.
+Devices did not appear: {}	دستگاه‌ها ظاهر نشدند: {}
+Dimensions	ابعاد
+Disable while typing	غیرفعال هنگام تایپ
+Disabled	غیرفعال
+Discard	صرف‌نظر
+Disconnect	قطع اتصال
+Disconnected	قطع‌شده
+Disconnecting…	در حال قطع اتصال…
+Disk	دیسک
+Disk read / written	خواندن / نوشتن دیسک
+Disk too small: at least 2 GB is required on each disk.	دیسک بیش از حد کوچک است: حداقل ۲ گیگابایت روی هر دیسک لازم است.
+Disk {}	دیسک {}
+Disks	دیسک‌ها
+Disks and USB drives	دیسک‌ها و درایوهای USB
+Disks work together, no protection from a disk failure	دیسک‌ها با هم کار می‌کنند، بدون محافظت در برابر خرابی دیسک
+Display	نمایشگر
+Display arrangement	چیدمان نمایشگرها
+Display charge percentage next to the battery icon in the top bar	نمایش درصد شارژ در کنار آیکون باتری در نوار بالایی
+Display settings are not available	تنظیمات نمایشگر در دسترس نیست
+DNS	DNS
+DNS servers must be IP addresses, e.g. 1.1.1.1.	سرورهای DNS باید نشانی IP باشند، مثلاً 1.1.1.1.
+Do not disturb	مزاحم نشوید
+Dock	داک
+Document	سند
+Documents	اسناد
+Done	انجام شد
+Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	انجام شد! (حالت پیش‌نمایش: دیسک‌های واقعی میزبان تغییر نکردند. در Live FavorOS: {})
+Done.	انجام شد.
+Double click!	دوبار کلیک!
+Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	برای اجرای فایل .exe روی آن دوبار کلیک کنید. بازی‌ها و برنامه‌ها مانند Windows در درایو C: نگهداری می‌شوند.
+Download and install	دانلود و نصب
+Download error {}: {}	خطای دانلود {}: {}
+Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	فایل دانلودشده {} یک ایمیج معتبر SquashFS نیست (خراب است یا پاسخ HTML است).
+Downloading FavorOS {}…	در حال دانلود FavorOS {}…
+Downloading the Flathub catalogue…	در حال دانلود فهرست Flathub…
+Downloading {} components…	در حال دانلود اجزای {}…
+Downloads	دانلودها
+Drag a window to a screen edge to fill half of it, to the top — to maximise.	پنجره‌ای را به لبه صفحه بکشید تا نیمی از آن را پر کند، و به بالا بکشید تا بیشینه شود.
+Drive C:	درایو C:
+Drive C: needs at least 4 GB.	درایو C: حداقل به ۴ گیگابایت فضا نیاز دارد.
+drive C: {}	درایو C: {}
+Driver	درایور
+Drives	درایوها
+Drop here to bookmark	برای نشانک‌گذاری اینجا رها کنید
+Drop on another app to make a folder	برای ساخت پوشه روی برنامه دیگری رها کنید
+dropbear exited with an error (code {}). Check /run/favor-ssh.log	dropbear با خطا خارج شد (کد {}). فایل /run/favor-ssh.log را بررسی کنید
+Dunes	تپه‌های شنی
+Duplicate	تکثیر
+Duration	مدت‌زمان
+DVD/ISO drive	درایو DVD/ISO
+e.g. Office	مثلاً دفتر کار
+Each desktop keeps its own windows. Super+1…4 switches between them.	هر دسکتاپ پنجره‌های خود را نگه می‌دارد. Super+1…4 بین آن‌ها جابه‌جا می‌شود.
+Earlier this year	اوایل امسال
+Eco (30 fps)	اقتصادی (۳۰ فریم بر ثانیه)
+Edit	ویرایش
+Effects	جلوه‌ها
+Emoji	ایموجی
+Empty	خالی
+empty command	دستور خالی
+Empty document	سند خالی
+Empty trash	تخلیه سطل زباله
+Empty Trash	تخلیه سطل زباله
+en {}	fa {}
+Enable intermediate 125%, 150% and 175% scale steps	فعال‌سازی گام‌های مقیاس میانی ۱۲۵٪، ۱۵۰٪ و ۱۷۵٪
+Enabled	فعال
+ENABLED (Linux kernel)	فعال (کرنل Linux)
+End	پایان دادن
+End process tree	پایان دادن به درخت فرآیند
+End task	پایان دادن به وظیفه
+End “%1” and all its child processes? Unsaved data will be lost.	«%1» و همه فرآیندهای فرزند آن پایان داده شوند؟ داده‌های ذخیره‌نشده از بین خواهند رفت.
+Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	صفحه را اطراف اشاره‌گر بزرگ می‌کند · Super+Alt+8، بزرگ‌نمایی با Super+Alt+= و Super+Alt+−
+Enter a name for the rule.	نامی برای قانون وارد کنید.
+Enter Password	گذرواژه را وارد کنید
+Enter the network name (SSID)	نام شبکه (SSID) را وارد کنید
+Enter the PIN or passkey for {}:	کد PIN یا کلید عبور برای {} را وارد کنید:
+Enter this code on {}:	این کد را در {} وارد کنید:
+Enter your name.	نام خود را وارد کنید.
+EnvironmentFile {} not found	EnvironmentFile {} یافت نشد
+Erase disk	پاک کردن دیسک
+Error creating {}: {1}	خطا در ایجاد {}: {1}
+Error downloading the OTA image.	خطا در دانلود ایمیج OTA.
+Error reading volumes: {0}	خطا در خواندن حجم‌ها: {0}
+Error reading {} for SHA-256: {1}	خطا در خواندن {} برای SHA-256: {1}
+Error saving the key: {0}	خطا در ذخیره کلید: {0}
+Error saving the keys: {0}	خطا در ذخیره کلیدها: {0}
+Error saving the pending image: {0}	خطا در ذخیره ایمیج در انتظار: {0}
+Error starting curl: {0}	خطا در اجرای curl: {0}
+Error starting engine {}: {1}	خطا در اجرای موتور {}: {1}
+Error writing {}: {1}	خطا در نوشتن {}: {1}
+Ethernet	اترنت
+Every disk holds a full copy; survives a failed disk	هر دیسک یک نسخه کامل نگه می‌دارد؛ در برابر خرابی یک دیسک مقاوم است
+Existing file	فایل موجود
+exit code {}	کد خروج {}
+Expected ',' or ']' at position {}	انتظار ',' یا ']' در موقعیت {} می‌رفت
+Expected ',' or '}}' at position {}	انتظار ',' یا '}}' در موقعیت {} می‌رفت
+Expected ':' after key \"{0}\"	انتظار ':' پس از کلید \"{0}\" می‌رفت
+Expected a JSON literal at position {}	انتظار یک مقدار ثابت JSON در موقعیت {} می‌رفت
+Expected a JSON string at position {}	انتظار یک رشته JSON در موقعیت {} می‌رفت
+Explore	کاوش
+Extra Ctrl	Ctrl اضافی
+Extract here	استخراج در اینجا
+Extracting…	در حال استخراج…
+Failed to run rfkill	اجرای rfkill ناموفق بود
+Failed to start {0}: {1}	اجرای {0} ناموفق بود: {1}
+Fast finger movements move the pointer further	حرکات سریع انگشت، اشاره‌گر را بیشتر جابه‌جا می‌کند
+Faster than one disk and survives the failure of any one of them.	سریع‌تر از یک دیسک است و در برابر خرابی هر یک از آن‌ها مقاوم است.
+favor-box as-user -- program [arguments]	favor-box as-user -- برنامه [آرگومان‌ها]
+favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <package>	favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <بسته>
+favor-box install <file.deb|.rpm|.pkg.tar.zst>	favor-box install <فایل.deb|.rpm|.pkg.tar.zst>
+favor-box launch <box> <package>	favor-box launch <box> <بسته>
+favor-box: unknown command \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>	favor-box: دستور ناشناخته \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <فایل> | sync | rm <box>
+favor-svc — FavorOS service manager\n\n  favor-svc daemon\n  favor-svc <systemctl command> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]	favor-svc — مدیر سرویس FavorOS\n\n  favor-svc daemon\n  favor-svc <دستور systemctl> [سرویس…]\n  service <سرویس> start|stop|restart|status\n  journalctl -u <سرویس> [-f] [-n N]
+Favorites	برگزیده‌ها
+FavorOS (mirror {})	FavorOS (آینه {})
+FavorOS apps ({}):	برنامه‌های FavorOS ({}):
+FavorOS connects to these networks automatically. The last one you chose is preferred.	FavorOS به‌طور خودکار به این شبکه‌ها متصل می‌شود. آخرین شبکه‌ای که انتخاب کرده‌اید در اولویت است.
+FavorOS diagnostics:	عیب‌یابی FavorOS:
+FavorOS drives found:	درایوهای یافت‌شده FavorOS:
+FavorOS installation	نصب FavorOS
+FavorOS installation complete! Volume: {} ({}) • casefold={}	نصب FavorOS کامل شد! حجم: {} ({}) • casefold={}
+FavorOS is built with Smithay and Slint (slint.dev).	FavorOS با Smithay و Slint (slint.dev) ساخته شده است.
+FavorOS is installed	FavorOS نصب شده است
+FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.	FavorOS از روی درایو USB اجرا شده است: برنامه‌ها در حافظه نگهداری می‌شوند و برنامه‌های بزرگ جا نمی‌شوند. برای استفاده کامل از فروشگاه، FavorOS را نصب کنید.
+FavorOS is up to date	FavorOS به‌روز است
+FavorOS Media	رسانه FavorOS
+FavorOS sysroot initialized:	sysroot سیستم FavorOS مقداردهی اولیه شد:
+FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.	به‌روزرسانی FavorOS {} ({:.1} مگابایت، {2}) آماده نصب است. برای اعمال آن رایانه را مجدداً راه‌اندازی کنید.
+FavorOS updates as a whole: the system image is replaced on restart, your files stay.	FavorOS به‌صورت یکپارچه به‌روزرسانی می‌شود: ایمیج سیستم هنگام راه‌اندازی مجدد جایگزین می‌شود و فایل‌های شما باقی می‌مانند.
+FavorOS Windows Runner	اجراکننده Windows در FavorOS
+FavorOS {} is available	FavorOS {} در دسترس است
+File	فایل
+File already exists	فایل از قبل وجود دارد
+File operations	عملیات فایل
+Files	فایل‌ها
+Files found	فایل‌های یافت‌شده
+Filesystem	سیستم فایل
+Find	یافتن
+Find in document	یافتن در سند
+Find in history…	جستجو در تاریخچه…
+Finding out where you are…	در حال تشخیص موقعیت شما…
+Fingers for gestures	انگشتان برای ژست‌ها
+Finishing the setup…	در حال تکمیل راه‌اندازی…
+Firewall	فایروال
+Firewall turned off.	فایروال خاموش شد.
+Flatpak is not installed in this system.	Flatpak روی این سیستم نصب نشده است.
+Folder	پوشه
+Folder not found	پوشه یافت نشد
+Folders	پوشه‌ها
+Folders first	ابتدا پوشه‌ها
+Folds	چین‌ها
+Font	قلم
+Font size	اندازه قلم
+For apps started after the change	برای برنامه‌هایی که پس از تغییر اجرا می‌شوند
+For example, Alex	مثلاً، آرش
+For example, Game server	مثلاً، سرور بازی
+For left-handed use, choose the right button	برای استفاده چپ‌دست، دکمه راست را انتخاب کنید
+Forget	فراموش کردن
+Format	قالب‌بندی
+format as boot partition	قالب‌بندی به‌عنوان پارتیشن راه‌اندازی
+format as drive C:	قالب‌بندی به‌عنوان درایو C:
+Formatting boot partition {0}	در حال قالب‌بندی پارتیشن راه‌اندازی {0}
+Formatting the UEFI system partition (FAT32) on {0}...	در حال قالب‌بندی پارتیشن سیستم UEFI (FAT32) روی {0}...
+Formatting {0} as ext4 (casefold for C:\\)...	در حال قالب‌بندی {0} به ext4 (casefold برای C:\\)...
+Four or more disks; fast and survives a failed disk	چهار دیسک یا بیشتر؛ سریع و مقاوم در برابر خرابی یک دیسک
+fps	فریم بر ثانیه
+Fractional scaling	مقیاس‌بندی کسری
+Free	آزاد
+Free space	فضای آزاد
+Free space: {}	فضای آزاد: {}
+Frequency driver	درایور فرکانس
+From	از
+From the location of your network	از موقعیت شبکه شما
+from {}	از {}
+Frosted glass under the top bar, dock and menus	شیشه مات زیر نوار بالایی، داک و منوها
+Full charge capacity	ظرفیت شارژ کامل
+Fully charged	کاملاً شارژ شده
+Games	بازی‌ها
+Gateway	دروازه شبکه
+gateway	دروازه شبکه
+GB	گیگابایت
+General	عمومی
+Genie	چراغ جادو
+GHz	گیگاهرتز
+GitHub API rate limit reached. Try again in a few minutes.	محدودیت نرخ درخواست GitHub API پر شد. چند دقیقه دیگر دوباره تلاش کنید.
+GitHub API returned HTTP {0}. Check your internet connection.	GitHub API کد HTTP {0} را برگرداند. اتصال اینترنت خود را بررسی کنید.
+GitHub API returned HTTP {0}. Repository: {1}	GitHub API کد HTTP {0} را برگرداند. مخزن: {1}
+GitHub connection error: {0}	خطای اتصال به GitHub: {0}
+Go to desktop 1…4	رفتن به دسکتاپ ۱…۴
+Good afternoon, {}	عصر به‌خیر، {}
+Good evening, {}	شب به‌خیر، {}
+Good morning and the date in the top-left corner	«صبح به‌خیر» و تاریخ در گوشه بالا سمت چپ
+Good morning, {}	صبح به‌خیر، {}
+Good night, {}	شب به‌خیر، {}
+GPU	GPU
+GPU clock	فرکانس GPU
+Graphics	گرافیک
+Graphics and photo	گرافیک و عکس
+Gray	خاکستری
+Green	سبز
+Greeting	خوشامدگویی
+Group	گروه
+h	ساعت
+Handles	هندل‌ها
+Hard disk ({0})	دیسک سخت ({0})
+Hardware address	نشانی سخت‌افزاری
+HDD	HDD
+Headphones, mice, keyboards and other devices	هدفون‌ها، ماوس‌ها، صفحه‌کلیدها و سایر دستگاه‌ها
+Healthy	سالم
+hidden (Linux root isolated)	پنهان (ریشه Linux ایزوله شده)
+High	بالا
+High contrast	کنتراست بالا
+High performance and power usage	عملکرد بالا و مصرف برق بیشتر
+High priority	اولویت بالا
+Hills	تپه‌ها
+Hold a key here…	کلیدی را اینجا نگه دارید…
+Home	خانه
+Home network	شبکه خانگی
+Horizon	افق
+Hot corner, window switching and workspaces	گوشه فعال، جابه‌جایی پنجره‌ها و فضاهای کاری
+Hot corners	گوشه‌های فعال
+How long to hold a key before it repeats	مدت زمان نگه داشتن کلید پیش از تکرار
+Huge	خیلی بزرگ
+ICMP has no ports; leave the port empty.	ICMP پورت ندارد؛ فیلد پورت را خالی بگذارید.
+Icon size	اندازه آیکون‌ها
+Icons grow under the pointer	آیکون‌ها زیر اشاره‌گر بزرگ می‌شوند
+Icons on the desktop	آیکون‌ها روی دسکتاپ
+If any disk fails, the data will be lost. Keep backups.	در صورت خرابی هر دیسک، داده‌ها از بین می‌روند. نسخه پشتیبان تهیه کنید.
+If something broke after the last update.	اگر پس از آخرین به‌روزرسانی مشکلی پیش آمده است.
+If the server asks for it	اگر سرور درخواست کند
+Ignore accidental touches while typing on the keyboard	نادیده گرفتن لمس‌های تصادفی هنگام تایپ با صفحه‌کلید
+Image	تصویر
+Image Viewer	نمایشگر تصویر
+Images	تصاویر
+Import a WireGuard or OpenVPN file, or enter PPTP server details.	یک فایل WireGuard یا OpenVPN وارد کنید، یا جزئیات سرور PPTP را وارد نمایید.
+In use	در حال استفاده
+Include extension	شامل پسوند
+Incoming	ورودی
+Incoming connections are closed by default. Change profiles and rules in the Firewall app.	اتصال‌های ورودی به‌طور پیش‌فرض بسته هستند. پروفایل‌ها و قوانین را در برنامه فایروال تغییر دهید.
+Incoming connections are closed; ping and discovery in the local network work.	اتصال‌های ورودی بسته هستند؛ ping و کشف در شبکه محلی کار می‌کنند.
+Incomplete expression	عبارت ناقص
+Incomplete SSH key format (expected: <type> <base64> [comment])	قالب ناقص کلید SSH (مورد انتظار: <type> <base64> [comment])
+Initialization error: {0}	خطای مقداردهی اولیه: {0}
+Initializing unified drive C:\\ (casefold, user {})...	در حال مقداردهی اولیه درایو یکپارچه C:\\ (casefold، کاربر {})...
+Input	ورودی
+Input device	دستگاه ورودی
+Input level	سطح ورودی
+Input sources	چیدمان‌های ورودی
+Input volume	بلندی صدای ورودی
+Install	نصب
+Install a program	نصب یک برنامه
+Install now	اکنون نصب شود
+Install on a single disk.	نصب روی یک دیسک.
+Installation failed	نصب ناموفق بود
+Installation failed (code {0}).	نصب ناموفق بود (کد {0}).
+Installation failed.	نصب ناموفق بود.
+installed	نصب‌شده
+Installed	نصب‌شده
+Installed version: {}	نسخه نصب‌شده: {}
+Installing FavorOS…	در حال نصب FavorOS…
+Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	در حال نصب بوت‌لودر UEFI (BOOTX64.EFI + کرنل) روی {2} (آینه {}/{})...
+Installing…	در حال نصب…
+Interface language	زبان رابط کاربری
+Interface language, clock and time zone	زبان رابط کاربری، ساعت و منطقه زمانی
+internal error	خطای داخلی
+Internet	اینترنت
+Invalid \\uXXXX	\\uXXXX نامعتبر
+Invalid characters in name	نویسه‌های نامعتبر در نام
+Invalid disk configuration.	پیکربندی نامعتبر دیسک.
+Invalid GitHub API response: {0}	پاسخ نامعتبر GitHub API: {0}
+Invalid hex number \\u{0}	عدد شانزده‌شانزدهی نامعتبر \\u{0}
+Invalid JSON number	عدد JSON نامعتبر
+invalid package name	نام بسته نامعتبر
+Invalid UTF-8 string in JSON	رشته UTF-8 نامعتبر در JSON
+Invert selection	وارونه‌سازی انتخاب
+Invisible on the network: no ping replies, protection against scans and SYN floods.	نامرئی در شبکه: بدون پاسخ به ping، محافظت در برابر اسکن و حملات SYN.
+IP address: {}	نشانی IP: {}
+IPv4 address	نشانی IPv4
+IPv6 address	نشانی IPv6
+Items in Trash can be restored or permanently removed.	موارد موجود در سطل زباله را می‌توان بازیابی کرد یا برای همیشه حذف نمود.
+Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}	کار برای {0}.service ناموفق بود: {1}\nمشاهده: systemctl status {0} یا journalctl -u {0}
+KB	کیلوبایت
+Keep	نگه داشتن
+Keep both	نگه داشتن هر دو
+Keep partitions	نگه داشتن پارتیشن‌ها
+Keep these display settings?	این تنظیمات نمایشگر حفظ شوند؟
+Kernel	کرنل
+Keyboard	صفحه‌کلید
+Keyboard shortcuts	میانبرهای صفحه‌کلید
+Landscape	افقی
+Landscape (flipped)	افقی (وارونه)
+Language	زبان
+Large	بزرگ
+Large text	متن بزرگ
+Last week	هفته گذشته
+Late frames	فریم‌های با تأخیر
+Later	بعداً
+Launch preparation error: {0}	خطای آماده‌سازی اجرا: {0}
+Layout switching	جابه‌جایی چیدمان
+Layouts and keyboard shortcuts	چیدمان‌ها و میانبرهای صفحه‌کلید
+Leave the new password empty to remove it.	برای حذف گذرواژه، فیلد گذرواژه جدید را خالی بگذارید.
+Left	چپ
+Left {}%	چپ {}٪
+License	مجوز
+Light	روشن
+Light style	سبک روشن
+Light waves	امواج نور
+Limit the rate of new connections.	محدود کردن نرخ اتصال‌های جدید.
+lines	خط
+Lines: {}	خطوط: {}
+Link	پیوند
+Link speed	سرعت پیوند
+Listening ports	پورت‌های در حال شنود
+Live	زنده
+Live microphone level	سطح زنده میکروفون
+Live pictures	تصاویر زنده
+Live wallpapers are drawn by the graphics card and do not load the processor.	تصاویر زمینه زنده توسط کارت گرافیک رسم می‌شوند و باری روی پردازنده نمی‌گذارند.
+Loading pictures…	در حال بارگذاری تصاویر…
+Local disk	دیسک محلی
+Local disk (C:)	دیسک محلی (C:)
+Local network discovery	کشف شبکه محلی
+Location	موقعیت
+Lock	قفل کردن
+Lock screen	صفحه قفل
+Lock the screen	قفل کردن صفحه
+Lock the screen after	قفل کردن صفحه پس از
+Log	گزارش
+Log blocked packets	ثبت بسته‌های مسدودشده
+Log out	خروج از حساب
+Logging of blocked packets is off (Overview → Protection).	ثبت بسته‌های مسدودشده خاموش است (نمای کلی → محافظت).
+Logical processors	پردازنده‌های منطقی
+Low	پایین
+Low priority	اولویت پایین
+m	دقیقه
+Magnification	بزرگ‌نمایی
+Magnifier	ذره‌بین
+Magnifier: zoom in	ذره‌بین: بزرگ‌نمایی
+Magnifier: zoom out	ذره‌بین: کوچک‌نمایی
+Mail	ایمیل
+Make a copy	ایجاد نسخه کپی
+Make default	تنظیم به‌عنوان پیش‌فرض
+Make FavorOS easier to see, hear and use	استفاده، دیدن و شنیدن FavorOS را آسان‌تر کنید
+Make primary	تنظیم به‌عنوان اصلی
+Manual address	نشانی دستی
+Manual partitioning	پارتیشن‌بندی دستی
+Maximise	بیشینه‌سازی
+Maximize window	بیشینه‌سازی پنجره
+Maximum isolation: stealth mode and every blocked packet is logged.	حداکثر جداسازی: حالت مخفی و ثبت تمام بسته‌های مسدودشده.
+Maximum speed	حداکثر سرعت
+MB	مگابایت
+Mbit/s	مگابیت بر ثانیه
+mDNS, printers and file sharing in the home network.	mDNS، چاپگرها و اشتراک‌گذاری فایل در شبکه خانگی.
+Media	رسانه
+Media Player	پخش‌کننده رسانه
+Medium	متوسط
+Members	اعضا
+Memory	حافظه
+Memory clock	فرکانس حافظه
+Memory composition	ترکیب حافظه
+Memory pressure	فشار حافظه
+Menu key	کلید منو
+Message bus between programs	گذرگاه پیام میان برنامه‌ها
+MHz	مگاهرتز
+Middle click emulation	شبیه‌سازی کلیک وسط
+Minimize animation	پویانمایی کمینه‌سازی
+Mirror	آینه
+Missing tag_name field in the GitHub Releases response	فیلد tag_name در پاسخ انتشارهای GitHub وجود ندارد
+Mode	حالت
+Model	مدل
+Modified	تغییریافته
+Modified:	تغییریافته:
+More…	بیشتر…
+Mount	اتصال
+Mounted at	متصل‌شده در
+Mouse	ماوس
+Mouse and touchpad	ماوس و تاچ‌پد
+Move	جابه‌جایی
+Move to Trash	انتقال به سطل زباله
+Move to “%1”	انتقال به «%1»
+Move window to the next workspace	انتقال پنجره به فضای کاری بعدی
+Move window to the previous workspace	انتقال پنجره به فضای کاری قبلی
+Moving…	در حال جابه‌جایی…
+ms	میلی‌ثانیه
+Multitasking	چندوظیفگی
+Music	موسیقی
+Music and video	موسیقی و ویدیو
+Muted	بی‌صدا
+My devices	دستگاه‌های من
+Name	نام
+Name + 001	نام + 001
+Name + 1	نام + 1
+Name + Date	نام + تاریخ
+Name cannot be empty	نام نمی‌تواند خالی باشد
+Named Pipe creation error: {0}	خطای ایجاد Named Pipe: {0}
+Named Pipe read error: {0}	خطای خواندن Named Pipe: {0}
+Named Pipe write error: {0}	خطای نوشتن Named Pipe: {0}
+native binfmt_pe.ko in the kernel	ماژول بومی binfmt_pe.ko در کرنل
+Natural scrolling	پیمایش طبیعی
+Nearby devices	دستگاه‌های نزدیک
+Needs {} disks	به {} دیسک نیاز دارد
+Network	شبکه
+Network connections	اتصال‌های شبکه
+Network error while contacting GitHub: {0}	خطای شبکه هنگام ارتباط با GitHub: {0}
+Network name	نام شبکه
+Network printer	چاپگر شبکه
+Network profile	پروفایل شبکه
+Network settings applied.	تنظیمات شبکه اعمال شد.
+Never	هرگز
+new build	ساخت جدید
+New devices appear here automatically.	دستگاه‌های جدید به‌طور خودکار در اینجا ظاهر می‌شوند.
+New document	سند جدید
+New document.txt	سند جدید.txt
+New folder	پوشه جدید
+New folder with selection	پوشه جدید با موارد انتخاب‌شده
+New partition	پارتیشن جدید
+New password	گذرواژه جدید
+New rule	قانون جدید
+New tab	زبانه جدید
+New VPN connection	اتصال VPN جدید
+New window	پنجره جدید
+Newer	جدیدتر
+Next	بعدی
+Next keyboard layout	چیدمان صفحه‌کلید بعدی
+Next workspace	فضای کاری بعدی
+nftables is not available here; rules are saved and applied in FavorOS.	nftables در اینجا در دسترس نیست؛ قوانین ذخیره شده و در FavorOS اعمال می‌شوند.
+Night light	نور شب
+no	خیر
+no (console / X11)	خیر (کنسول / X11)
+No adapter	بدون آداپتور
+No app to open this file	برنامه‌ای برای باز کردن این فایل وجود ندارد
+No applications available	هیچ برنامه‌ای در دسترس نیست
+No apps installed yet	هنوز هیچ برنامه‌ای نصب نشده است
+No apps yet	هنوز برنامه‌ای نیست
+No Bluetooth adapter	آداپتور Bluetooth وجود ندارد
+No Bluetooth adapter found	آداپتور Bluetooth یافت نشد
+no command	بدون دستور
+No connection to GitHub. Check Wi-Fi or Ethernet.	اتصالی به GitHub وجود ندارد. Wi-Fi یا اترنت را بررسی کنید.
+no container \"{0}\"	کانتینر «{0}» وجود ندارد
+no container \"{0}\": favor-box create {0}	کانتینر «{0}» وجود ندارد: favor-box create {0}
+No emoji found	ایموجی یافت نشد
+no ExecStart=	بدون ExecStart=
+No file chosen (.conf)	فایلی انتخاب نشده است (.conf)
+No file chosen (.ovpn)	فایلی انتخاب نشده است (.ovpn)
+No free space found.	فضای آزادی یافت نشد.
+No matches	موردی یافت نشد
+No matching files found	فایل مطابقی یافت نشد
+No microphone	میکروفونی یافت نشد
+No new printers found	چاپگر جدیدی یافت نشد
+No notifications	اعلانی وجود ندارد
+No open windows	پنجره بازی وجود ندارد
+No paired devices	دستگاه جفت‌شده‌ای وجود ندارد
+No partition selected for \"{}\".	هیچ پارتیشنی برای «{}» انتخاب نشده است.
+no password	بدون گذرواژه
+No pictures here	تصویری اینجا نیست
+No printers are set up yet.	هنوز هیچ چاپگری راه‌اندازی نشده است.
+No printers yet	هنوز چاپگری نیست
+No programs are listening for connections.	هیچ برنامه‌ای در انتظار اتصال نیست.
+No response from the GitHub API.	پاسخی از GitHub API دریافت نشد.
+No RootFS image (*.sqsh) found in the GitHub release.	هیچ ایمیج RootFS (*.sqsh) در انتشار GitHub یافت نشد.
+No RT_GROUP_ICON icon group found in the file.	گروه آیکون RT_GROUP_ICON در فایل یافت نشد.
+No rules yet.	هنوز قانونی وجود ندارد.
+No sound output found.	هیچ خروجی صدایی یافت نشد.
+No startup apps. Apps added to startup in their settings, and programs in the Windows Startup folder, appear here.	برنامه راه‌اندازی وجود ندارد. برنامه‌هایی که در تنظیمات خود به راه‌اندازی اضافه شده‌اند و برنامه‌های موجود در پوشه Startup در Windows اینجا ظاهر می‌شوند.
+No suitable apps	برنامه مناسبی وجود ندارد
+No VPN connections	اتصال VPN وجود ندارد
+No Wi-Fi adapter	آداپتور Wi-Fi وجود ندارد
+No Wi-Fi adapter found	آداپتور Wi-Fi یافت نشد
+No Wi-Fi adapter found (/sys/class/net/*/wireless)	آداپتور Wi-Fi یافت نشد (/sys/class/net/*/wireless)
+No windows on this desktop	پنجره‌ای روی این دسکتاپ نیست
+no {} image in the catalog	ایمیج {} در فهرست وجود ندارد
+None	هیچ‌کدام
+none	هیچ‌کدام
+Normal	معمولی
+Not available	در دسترس نیست
+Not chosen	انتخاب نشده
+Not connected	متصل نیست
+Not defined	تعریف نشده
+Not enough disk space.	فضای کافی در دیسک وجود ندارد.
+Not found	یافت نشد
+not installed	نصب نشده
+not installed (expected in {})	نصب نشده (در {} انتظار می‌رفت)
+not loaded (run: modprobe ntsync)	بارگذاری نشده (اجرا کنید: modprobe ntsync)
+not loaded (using user-space fallback)	بارگذاری نشده (استفاده از حالت جایگزین فضای کاربری)
+Not measured	اندازه‌گیری نشده
+Not mounted	متصل نشده
+not registered	ثبت نشده
+Not running	در حال اجرا نیست
+not set	تنظیم نشده
+Not synchronized	همگام‌سازی نشده
+Note: \"{0}\" is run as \"{1}\".	توجه: «{0}» به‌عنوان «{1}» اجرا می‌شود.
+Nothing	هیچ‌چیز
+Nothing found	چیزی یافت نشد
+Nothing here yet	هنوز چیزی اینجا نیست
+Nothing was blocked recently.	اخیراً چیزی مسدود نشده است.
+Notifications	اعلان‌ها
+Notifications and calendar	اعلان‌ها و تقویم
+NT Registry read error: {0}	خطای خواندن رجیستری NT: {0}
+NT Registry write error: {0}	خطای نوشتن رجیستری NT: {0}
+NumLock on at startup	روشن بودن NumLock هنگام راه‌اندازی
+NVMe drive ({0})	درایو NVMe ({0})
+occupies	اشغال می‌کند
+off	خاموش
+Off	خاموش
+Off: the pointer moves exactly with the mouse — better for games and precise work	خاموش: اشاره‌گر دقیقاً همگام با ماوس حرکت می‌کند — بهتر برای بازی‌ها و کار دقیق
+Office	اداری
+OK	تأیید
+Older	قدیمی‌تر
+on	روشن
+On	روشن
+On a schedule	بر اساس زمان‌بندی
+On battery	با باتری
+On-screen keyboard	صفحه‌کلید روی صفحه
+One disk	یک دیسک
+Only in the notification list	فقط در فهرست اعلان‌ها
+Only programs allowed by rules can connect out. For experts.	فقط برنامه‌های مجاز در قوانین می‌توانند به بیرون متصل شوند. برای کاربران حرفه‌ای.
+Only the current workspace	فقط فضای کاری فعلی
+Only urgent notifications show banners; the rest wait in the list	فقط اعلان‌های فوری بنر نمایش می‌دهند؛ بقیه در فهرست می‌مانند
+Open	باز کردن
+Open a PDF document to read it	یک سند PDF را برای خواندن باز کنید
+Open a video or music file to start playing	یک فایل ویدیو یا موسیقی را برای پخش باز کنید
+Open Desktop in Files	باز کردن دسکتاپ در فایل‌ها
+Open document	باز کردن سند
+Open document…	باز کردن سند…
+Open file	باز کردن فایل
+Open file location	باز کردن محل فایل
+Open files	فایل‌های باز
+Open file…	باز کردن فایل…
+Open Firewall	باز کردن فایروال
+Open in new tab	باز کردن در زبانه جدید
+Open in new window	باز کردن در پنجره جدید
+Open in Terminal	باز کردن در ترمینال
+Open in {}	باز کردن در {}
+Open media	باز کردن رسانه
+Open ports	پورت‌های باز
+Open Settings	باز کردن تنظیمات
+Open Terminal here	باز کردن ترمینال در اینجا
+Open the App Store	باز کردن فروشگاه برنامه‌ها
+Open Trash	باز کردن سطل زباله
+Open with	باز کردن با
+Open With	باز کردن با
+Open with…	باز کردن با…
+Open · signal {}%	باز · سیگنال {}٪
+OpenVPN configuration	پیکربندی OpenVPN
+OpenVPN file	فایل OpenVPN
+Orange	نارنجی
+Orientation	جهت
+Other application…	برنامه دیگر…
+Other computers can check that this one is online.	سایر رایانه‌ها می‌توانند آنلاین بودن این رایانه را بررسی کنند.
+Other partitions left unchanged: {0}	سایر پارتیشن‌ها بدون تغییر ماندند: {0}
+Others	دیگران
+Otherwise Alt+Tab shows windows from all workspaces	در غیر این صورت Alt+Tab پنجره‌های همه فضاهای کاری را نشان می‌دهد
+Outgoing	خروجی
+Output	خروجی
+Output and input devices, volume and system sounds	دستگاه‌های خروجی و ورودی، بلندی صدا و صداهای سیستم
+Output device	دستگاه خروجی
+Overall utilization	استفاده کلی
+Overview	نمای کلی
+Overview and search	نمای کلی و جستجو
+Owner	مالک
+Package not found in the repositories.	بسته در مخازن یافت نشد.
+Packets allowed	بسته‌های مجاز
+Packets blocked	بسته‌های مسدودشده
+Pages	صفحه‌ها
+Pair	جفت‌سازی
+Parent process	فرآیند والد
+Particles	ذرات
+Partition {} ({}, {}): {}	پارتیشن {} ({}، {}): {}
+Password	گذرواژه
+Password changed.	گذرواژه تغییر یافت.
+Password removed. Anyone can unlock this computer.	گذرواژه حذف شد. هر کسی می‌تواند قفل این رایانه را باز کند.
+Paste	جای‌گذاری
+Paste a public SSH key (ssh-ed25519 or ssh-rsa)	یک کلید عمومی SSH (ssh-ed25519 یا ssh-rsa) را جای‌گذاری کنید
+Path	مسیر
+Path copied	مسیر کپی شد
+Pattern	الگو
+Paused	متوقف‌شده
+PDF document	سند PDF
+PDF documents	اسناد PDF
+PDF Viewer	نمایشگر PDF
+PE parse error: {0}	خطای تجزیه PE: {0}
+per second	در ثانیه
+Performance	عملکرد
+Permissions	مجوزها
+Petals	گلبرگ‌ها
+Photos	عکس‌ها
+Pictures	تصاویر
+PID	PID
+PIN or passkey	کد PIN یا کلید عبور
+Pin to dock	سنجاق به داک
+Pinned and running apps. Click a running app to show or hide it.	برنامه‌های سنجاق‌شده و در حال اجرا. برای نمایش یا پنهان کردن یک برنامه در حال اجرا روی آن کلیک کنید.
+Platform	پلتفرم
+Play a short chime on the active output	پخش یک زنگ کوتاه در خروجی فعال
+Play sounds for notifications and system events	پخش صدا برای اعلان‌ها و رویدادهای سیستم
+Plugged in	متصل به برق
+Plugged in, not charging	متصل به برق، در حال شارژ نیست
+Pointer	اشاره‌گر
+Pointer acceleration	شتاب اشاره‌گر
+Pointer size	اندازه اشاره‌گر
+Pointer speed	سرعت اشاره‌گر
+Pointer speed, scrolling and touchpad gestures	سرعت اشاره‌گر، پیمایش و ژست‌های تاچ‌پد
+Port 22. Sign in with the system password or a key.	پورت ۲۲. با گذرواژه سیستم یا یک کلید وارد شوید.
+Port 3389, for the Windows Remote Desktop client	پورت ۳۳۸۹، برای کلاینت Remote Desktop در Windows
+Port 5900	پورت ۵۹۰۰
+Port must be a number 1–65535, a range like 6000-6010 or a list.	پورت باید عددی بین ۱ تا ۶۵۵۳۵، بازه‌ای مانند 6000-6010 یا یک فهرست باشد.
+Port or range	پورت یا بازه
+Port {0} is reserved for the local RDP bridge — choose another port (for example, 5900).	پورت {0} برای پل محلی RDP رزرو شده است — پورت دیگری انتخاب کنید (مثلاً 5900).
+port {}	پورت {}
+Portals for Flatpak apps	پورتال‌ها برای برنامه‌های Flatpak
+Portrait	عمودی
+Portrait (flipped)	عمودی (وارونه)
+Position	موقعیت
+Power	نیرو
+Power menu	منوی نیرو
+Power mode	حالت نیرو
+Power saver	ذخیره نیرو
+Power saving	ذخیره نیرو
+Preparing AUR package builds (base-devel, git, yay)…	در حال آماده‌سازی ساخت بسته‌های AUR (base-devel، git، yay)…
+Preparing disk {0}...	در حال آماده‌سازی دیسک {0}...
+Preparing pacman keys…	در حال آماده‌سازی کلیدهای pacman…
+Preparing the disks…	در حال آماده‌سازی دیسک‌ها…
+Preparing…	در حال آماده‌سازی…
+Presentation	ارائه
+Press Esc to cancel	برای لغو Esc را فشار دهید
+Press keys…	کلیدها را فشار دهید…
+Press left and right buttons together for a middle click	فشردن هم‌زمان دکمه‌های چپ و راست برای کلیک وسط
+Press modifier keys one at a time: Ctrl, then C instead of Ctrl+C	کلیدهای ترکیبی را یکی‌یکی فشار دهید: Ctrl و سپس C به‌جای Ctrl+C
+Press Super to see all windows, switch desktops and search for apps.	برای دیدن همه پنجره‌ها، جابه‌جایی دسکتاپ‌ها و جستجوی برنامه‌ها، کلید Super را فشار دهید.
+Preview	پیش‌نمایش
+Preview mode: disks will not be changed.	حالت پیش‌نمایش: دیسک‌ها تغییر نخواهند کرد.
+Preview open windows when hovering a dock icon	پیش‌نمایش پنجره‌های باز هنگام بردن نشانگر روی آیکون داک
+Previous workspace	فضای کاری قبلی
+Primary	اصلی
+Primary button	دکمه اصلی
+Primary display	نمایشگر اصلی
+Print	چاپ
+Print on both sides	چاپ دورو
+Print test page	چاپ صفحه آزمایشی
+Printer	چاپگر
+Printer address, e.g. 192.168.1.50	نشانی چاپگر، مثلاً 192.168.1.50
+Printers	چاپگرها
+Printers connected with USB and printers on your network that support IPP Everywhere or AirPrint are found automatically.	چاپگرهای متصل با USB و چاپگرهای شبکه شما که از IPP Everywhere یا AirPrint پشتیبانی می‌کنند به‌طور خودکار یافت می‌شوند.
+Printing…	در حال چاپ…
+Priority	اولویت
+Prism	منشور
+Private memory	حافظه خصوصی
+Processes	فرآیندها
+Processor	پردازنده
+Profile: {}. Rules: {}.	پروفایل: {}. قوانین: {}.
+Program	برنامه
+program not found in the menu	برنامه در منو یافت نشد
+Programs	برنامه‌ها
+Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it.	برنامه‌های این رایانه که منتظر اتصال‌های شبکه هستند. یک پورت فقط در صورتی از بیرون قابل دسترس است که قانونی اجازه آن را بدهد.
+Properties	ویژگی‌ها
+protected	محافظت‌شده
+Protection	محافظت
+Protection is off	محافظت خاموش است
+Protection is on	محافظت روشن است
+Protects this computer from unwanted network connections	از این رایانه در برابر اتصال‌های ناخواسته شبکه محافظت می‌کند
+Proxy	پراکسی
+Public network	شبکه عمومی
+PulseAudio compatibility	سازگاری با PulseAudio
+Purple	بنفش
+Push the pointer into a screen corner to run an action	اشاره‌گر را به گوشه صفحه ببرید تا یک عمل اجرا شود
+Put your device into pairing mode to make it visible here.	دستگاه خود را در حالت جفت‌سازی قرار دهید تا در اینجا نمایش داده شود.
+Quick Look	نگاه سریع
+Quick settings	تنظیمات سریع
+RAID 0 · speed	RAID 0 · سرعت
+RAID 1 · mirror	RAID 1 · آینه
+RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {0}).	RAID 10 به تعداد زوج دیسک، حداقل ۴ عدد نیاز دارد (۴، ۶، ۸؛ انتخاب‌شده: {0}).
+RAID 10 · speed and safety	RAID 10 · سرعت و ایمنی
+RAID 5 needs at least 3 disks (selected: {0}).	RAID 5 حداقل به ۳ دیسک نیاز دارد (انتخاب‌شده: {0}).
+RAID 5 · balance	RAID 5 · تعادل
+RAID array	آرایه RAID
+Range	بازه
+RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	RDP روی پورت {} پیکربندی شد (xrdp + پل favor-comp در FavorOS شروع خواهد شد){1}
+RDP server (remote desktop)	سرور RDP (دسکتاپ از راه دور)
+RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	سرور RDP (xrdp) روی پورت {} در حال اجراست (پل favor-comp :{}){2}
+RDP server stopped{0}	سرور RDP متوقف شد{0}
+RDP settings (port {}) saved (starting it live on the host needs root){1}	تنظیمات RDP (پورت {}) ذخیره شد (اجرای زنده آن روی میزبان به دسترسی root نیاز دارد){1}
+Read	خواندن
+Read aloud	روخوانی
+reads up to {0}× faster	خواندن تا {0} برابر سریع‌تر
+reads up to {}× faster	خواندن تا {} برابر سریع‌تر
+Ready	آماده
+Ready to install	آماده نصب
+real write	نوشتن واقعی
+Receive	دریافت
+Received	دریافت‌شده
+Recent	اخیر
+Recent documents	اسناد اخیر
+Recently blocked connections.	اتصال‌های مسدودشده اخیر.
+Recently played	اخیراً پخش‌شده
+Recently used	اخیراً استفاده‌شده
+recommended	پیشنهادی
+Recommended applications	برنامه‌های پیشنهادی
+Recovery	بازیابی
+Red	قرمز
+Redo	انجام مجدد
+Redone	مجدداً انجام شد
+Reduced performance and power usage	عملکرد و مصرف برق کاهش‌یافته
+Refresh	نوسازی
+Refresh rate	نرخ نوسازی
+Reject	رد کردن
+Release over the dock to pin, or on the desktop to add a shortcut	برای سنجاق کردن روی داک، یا برای افزودن میانبر روی دسکتاپ رها کنید
+Release {0} has no *.sqsh file for an OTA update.	انتشار {0} هیچ فایل *.sqsh برای به‌روزرسانی OTA ندارد.
+Remote access	دسترسی از راه دور
+Remote desktop (RDP)	دسکتاپ از راه دور (RDP)
+Removable	قابل جدا شدن
+Removable disk	دیسک قابل جدا شدن
+Remove	حذف
+Remove from folder	حذف از پوشه
+Remove installed Linux applications?	برنامه‌های نصب‌شده Linux حذف شوند؟
+Remove the installation media and restart the computer.	رسانه نصب را جدا کنید و رایانه را مجدداً راه‌اندازی کنید.
+Removing…	در حال حذف…
+Rename	تغییر نام
+Rename bookmark	تغییر نام نشانک
+Rename folder	تغییر نام پوشه
+Repeat	تکرار
+Repeat delay	تأخیر تکرار
+Repeat speed	سرعت تکرار
+Repeat the password	گذرواژه را تکرار کنید
+Replace	جایگزینی
+Replace all	جایگزینی همه
+Replace text	جایگزینی متن
+Replace with	جایگزینی با
+Replaced: {}	جایگزین شد: {}
+Require encryption (MPPE 128-bit)	الزام رمزنگاری (MPPE ۱۲۸ بیتی)
+Reset all	بازنشانی همه
+Resolution	وضوح تصویر
+Resolution, refresh rate, scale, orientation and brightness	وضوح تصویر، نرخ نوسازی، مقیاس، جهت و روشنایی
+Restart	راه‌اندازی مجدد
+Restart now	اکنون راه‌اندازی مجدد شود
+Restart to finish the update	برای تکمیل به‌روزرسانی راه‌اندازی مجدد کنید
+restarted too often (start-limit-hit)	بیش از حد مجدداً راه‌اندازی شد (start-limit-hit)
+Restore	بازیابی
+Restore or minimize window	بازیابی یا کمینه‌سازی پنجره
+Results for “{}”	نتایج برای «{}»
+Return to the previous version	بازگشت به نگارش قبلی
+Revert	بازگردانی
+Review	بازبینی
+RFB/DES password	گذرواژه RFB/DES
+Right	راست
+Right Alt	Alt راست
+Right Ctrl	Ctrl راست
+Right Win	Win راست
+Right {}%	راست {}٪
+Roll back	بازگشت به قبل
+Rollback to the previous FavorOS version is scheduled. Restart the system to perform it.	بازگشت به نگارش قبلی FavorOS زمان‌بندی شد. برای انجام آن سیستم را مجدداً راه‌اندازی کنید.
+Rules	قوانین
+Rules applied.	قوانین اعمال شدند.
+Rules are active in the kernel. Profile: {}	قوانین در کرنل فعال هستند. پروفایل: {}
+Rules are checked from top to bottom; anything not allowed is blocked.	قوانین از بالا به پایین بررسی می‌شوند؛ هر چیزی که مجاز نباشد مسدود می‌شود.
+Rules are saved but not active yet. Press Apply.	قوانین ذخیره شده‌اند اما هنوز فعال نیستند. «اعمال» را بزنید.
+Rules saved. They will be applied when FavorOS starts (no permission to change them now).	قوانین ذخیره شدند. هنگام شروع FavorOS اعمال خواهند شد (اکنون مجوز تغییر آن‌ها وجود ندارد).
+Run	اجرا
+Run new task	اجرای وظیفه جدید
+Run with FavorOS (Windows)	اجرا با FavorOS (Windows)
+Running	در حال اجرا
+s	ثانیه
+Safe to remove hardware	جداسازی ایمن سخت‌افزار
+Safely eject	جداسازی ایمن
+Same as HTTP	مشابه HTTP
+Save	ذخیره
+Save as	ذخیره با نام
+Save as…	ذخیره با نام…
+Save name	ذخیره نام
+Saved	ذخیره شد
+Saved networks	شبکه‌های ذخیره‌شده
+Scale	مقیاس
+Scheduled rollback cancelled.	بازگشت زمان‌بندی‌شده لغو شد.
+Scientific	علمی
+Screen	صفحه
+Screen blank	خاموش شدن صفحه
+Screen brightness	روشنایی صفحه
+Screen reader	صفحه‌خوان
+Screen recording	ضبط صفحه
+Screen sharing (VNC)	اشتراک‌گذاری صفحه (VNC)
+Screenshot	نماگرفت
+Screenshot of an area	نماگرفت از یک ناحیه
+Screenshot of the screen	نماگرفت از کل صفحه
+Scrollback history	تاریخچه پیمایش
+Scrolling speed	سرعت پیمایش
+Search	جستجو
+Search again	جستجوی مجدد
+Search by name or PID	جستجو بر اساس نام یا PID
+Search emoji	جستجوی ایموجی
+Search in current folder and subfolders…	جستجو در پوشه فعلی و زیرپوشه‌ها…
+Search languages	جستجوی زبان‌ها
+Search languages and layouts	جستجوی زبان‌ها و چیدمان‌ها
+Search programs	جستجوی برنامه‌ها
+Search settings	جستجوی تنظیمات
+Searching for nearby devices…	در حال جستجوی دستگاه‌های نزدیک…
+Secondary click	کلیک فرعی
+Secure tunnels to your office or a private network: WireGuard, OpenVPN and PPTP.	تونل‌های امن به دفتر کار یا شبکه خصوصی شما: WireGuard، OpenVPN و PPTP.
+Secured · signal {}%	امن · سیگنال {}٪
+Seeing	بینایی
+Select a disk.	یک دیسک انتخاب کنید.
+Select a nearby device below to pair it.	برای جفت‌سازی، یک دستگاه نزدیک را از زیر انتخاب کنید.
+Select all	انتخاب همه
+Select at least 2 disks for RAID 0.	حداقل ۲ دیسک برای RAID 0 انتخاب کنید.
+Select at least 2 disks for RAID 1.	حداقل ۲ دیسک برای RAID 1 انتخاب کنید.
+Select folder	انتخاب پوشه
+Select one disk.	یک دیسک انتخاب کنید.
+Select or create a boot partition (EFI, 512 MB).	یک پارتیشن راه‌اندازی (EFI، ۵۱۲ مگابایت) انتخاب یا ایجاد کنید.
+Select or create a partition for drive C:.	یک پارتیشن برای درایو C: انتخاب یا ایجاد کنید.
+Selected items will be permanently deleted and cannot be restored.	موارد انتخاب‌شده برای همیشه حذف می‌شوند و قابل بازیابی نیستند.
+selected {}	انتخاب‌شده {}
+Selection	ناحیه انتخاب
+Send	ارسال
+Sent	ارسال‌شده
+Sent to the printer	به چاپگر ارسال شد
+Server	سرور
+Servers	سرورها
+Servers from your router or provider	سرورهای روتر یا ارائه‌دهنده شما
+Services	سرویس‌ها
+session user not found, running as root	کاربر نشست یافت نشد، در حال اجرا به‌عنوان root
+Set	تنظیم
+set (SHA-256)	تنظیم‌شده (SHA-256)
+Set a password	تنظیم گذرواژه
+Set manually	تنظیم دستی
+Set the time zone automatically	تنظیم خودکار منطقه زمانی
+Set time automatically	تنظیم خودکار زمان
+Setting up account {} (password={}, auto-login={})...	در حال راه‌اندازی حساب کاربری {} (گذرواژه={}، ورود خودکار={})...
+Settings	تنظیمات
+Several desktops	چند دسکتاپ
+SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.	عدم تطابق جمع کنترلی SHA-256! مورد انتظار {}، دریافت‌شده {}. دانلود رد شد.
+SHA-256 verified ✓	SHA-256 تأیید شد ✓
+Shared	مشترک
+Shared GPU memory	حافظه GPU مشترک
+Show at start	نمایش در هنگام شروع
+Show battery percentage	نمایش درصد باتری
+Show desktop	نمایش دسکتاپ
+Show details	نمایش جزئیات
+Show hidden files	نمایش فایل‌های مخفی
+Show in Files	نمایش در فایل‌ها
+Show in Store	نمایش در فروشگاه
+Show pointer	نمایش اشاره‌گر
+Show seconds	نمایش ثانیه‌ها
+Show the date	نمایش تاریخ
+Show the top bar and dock on this screen	نمایش نوار بالایی و داک در این صفحه
+Show Trash on Desktop	نمایش سطل زباله روی دسکتاپ
+Show window previews	نمایش پیش‌نمایش پنجره‌ها
+Showing first 200 KB	نمایش ۲۰۰ کیلوبایت اول
+Shown on the Log page.	در صفحه گزارش نمایش داده می‌شود.
+Shut down	خاموش کردن
+Sign in automatically	ورود خودکار
+Sign-in and lock	ورود و قفل
+Signal	سیگنال
+Silently drop unwanted packets instead of refusing them.	بسته‌های ناخواسته به‌جای رد شدن، بی‌صدا کنار گذاشته می‌شوند.
+Single click	تک‌کلیک
+Single disk	تک‌دیسک
+Size	اندازه
+Size, GB	اندازه، گیگابایت
+Skip	رد کردن
+Skip the lock screen when the computer starts	رد کردن صفحه قفل هنگام روشن شدن رایانه
+Sleep	خواب
+Slow motion of the live wallpaper on the desktop	حرکت آرام تصویر زمینه زنده روی دسکتاپ
+Small	کوچک
+Smart	هوشمند
+Smooth (display rate)	روان (نرخ نمایشگر)
+Smooth cursor animation	پویانمایی روان مکان‌نما
+Smooth transitions in windows and menus	گذارهای روان در پنجره‌ها و منوها
+Snap to the left / right half	چسباندن به نیمه چپ / راست
+Snap windows	چسباندن پنجره‌ها
+software fallback (FS without -O casefold)	حالت جایگزین نرم‌افزاری (سیستم فایل بدون -O casefold)
+Some target names conflict with existing files.	برخی نام‌های مقصد با فایل‌های موجود تداخل دارند.
+Sort alphabetically	مرتب‌سازی الفبایی
+Sort by	مرتب‌سازی بر اساس
+Sound	صدا
+Sound test	آزمایش صدا
+Source	مبدأ
+Source address	نشانی مبدأ
+Source code	کد منبع
+Source file	فایل مبدأ
+Source must be any, an IP address or a network like 192.168.1.0/24.	مبدأ باید any، یک نشانی IP یا یک شبکه مانند 192.168.1.0/24 باشد.
+Speaks the focused window, notifications and menu items	پنجره فعال، اعلان‌ها و گزینه‌های منو را با صدای بلند می‌خواند
+Special characters	نویسه‌های ویژه
+Speech synthesis is not installed in this system image	تبدیل متن به گفتار در این ایمیج سیستم نصب نشده است
+Speed	سرعت
+Speed and mirror	سرعت و آینه
+Speed and protection	سرعت و محافظت
+Spreadsheet	صفحه‌گسترده
+SquashFS verified ✓	SquashFS تأیید شد ✓
+SSD	SSD
+SSD drive ({0})	درایو SSD ({0})
+SSH (terminal)	SSH (ترمینال)
+SSH configured on port {} (the dropbear daemon will start in FavorOS){1}	SSH روی پورت {} پیکربندی شد (سرویس dropbear در FavorOS شروع خواهد شد){1}
+SSH remote access	دسترسی از راه دور SSH
+SSH server (Dropbear) running on port {}{1}	سرور SSH (Dropbear) روی پورت {} در حال اجراست{1}
+SSH server (remote terminal)	سرور SSH (ترمینال از راه دور)
+SSH server stopped{0}	سرور SSH متوقف شد{0}
+SSH settings (port {}) saved (starting it live on the host needs root){1}	تنظیمات SSH (پورت {}) ذخیره شد (اجرای زنده آن روی میزبان به دسترسی root نیاز دارد){1}
+Standard performance and power usage	عملکرد و مصرف برق استاندارد
+Start	شروع
+Start at	شروع از
+Start it: favor-svc daemon &	آن را اجرا کنید: favor-svc daemon &
+start process did not finish in time	فرآیند شروع به‌موقع پایان نیافت
+start process exited: {}	فرآیند شروع خارج شد: {}
+Started	شروع شد
+Started the separate “FavorOS Firewall” app	برنامه جداگانه «فایروال FavorOS» اجرا شد
+Starting service {0}…	در حال شروع سرویس {0}…
+Startup apps	برنامه‌های راه‌اندازی
+Startup impact	تأثیر بر راه‌اندازی
+State	حالت
+Status	وضعیت
+Stealth mode	حالت مخفی
+Sticky keys	کلیدهای چسبان
+Stop recording	توقف ضبط
+Stopped	متوقف‌شده
+Stored	ذخیره‌شده
+Strict	سخت‌گیرانه
+Stronger text and borders in the shell and FavorOS apps	متن و حاشیه‌های پررنگ‌تر در پوسته و برنامه‌های FavorOS
+Style	سبک
+Suspended	معلق
+Swap	فضای مبادله
+Swap Alt and Win	جابه‌جایی Alt و Win
+Swap file	فایل مبادله
+Swipe up for overview and apps, left or right to switch workspaces	برای نمای کلی و برنامه‌ها به بالا بکشید، برای تغییر فضاهای کاری به چپ یا راست بکشید
+Switch keyboard layout	تغییر چیدمان صفحه‌کلید
+Switch layouts with	تغییر چیدمان با
+Switch window	جابه‌جایی پنجره
+Switch windows	جابه‌جایی پنجره‌ها
+Switching between apps (Alt+Tab)	جابه‌جایی بین برنامه‌ها (Alt+Tab)
+Symbols	نمادها
+SYN flood protection	محافظت در برابر حملات SYN
+Synchronize	همگام‌سازی
+Synchronize now	اکنون همگام‌سازی شود
+Synchronized	همگام‌سازی شده
+system	سیستم
+System default	پیش‌فرض سیستم
+System details	جزئیات سیستم
+System folder	پوشه سیستم
+System library {0} is missing: add it to the C:\\Windows\\System32 base layer or a compat-db.toml rule	کتابخانه سیستمی {0} یافت نشد: آن را به لایه پایه C:\\Windows\\System32 یا به قانونی در compat-db.toml اضافه کنید
+System processes	فرآیندهای سیستم
+System sounds	صداهای سیستم
+System sounds volume	بلندی صداهای سیستم
+Tags	برچسب‌ها
+Tap to click	ضربه برای کلیک
+Tap with one finger to left-click, two fingers to right-click	ضربه با یک انگشت برای کلیک چپ، دو انگشت برای کلیک راست
+Task Manager	مدیر وظایف
+Task manager	مدیر وظایف
+TB	ترابایت
+Technology	فناوری
+Temperature	دما
+Terminal	ترمینال
+Test	آزمایش
+Test PE generated ({2}): {} ({} bytes)	PE آزمایشی تولید شد ({2}): {} ({} بایت)
+Text	متن
+Text 20 % larger	متن ۲۰٪ بزرگ‌تر
+Text document	سند متنی
+Text Editor	ویرایشگر متن
+Text files	فایل‌های متنی
+Text to add	متن برای افزودن
+The app exited with code {}.	برنامه با کد {} خارج شد.
+The app needs the .NET / Wine Mono runtime in the FavorOS image	برنامه به زمان اجرای .NET / Wine Mono در ایمیج FavorOS نیاز دارد
+The boot partition is too small (100 MB or more is needed).	پارتیشن راه‌اندازی بیش از حد کوچک است (۱۰۰ مگابایت یا بیشتر لازم است).
+The boot partition needs 512 MB of free space.	پارتیشن راه‌اندازی به ۵۱۲ مگابایت فضای آزاد نیاز دارد.
+The built-in Win32 engine was not found (expected in {}/bin/wine or in PATH).\nIn Stage 2 the engine (Wine + DXVK + VKD3D) will be packaged into the FavorOS image.	موتور داخلی Win32 یافت نشد (در {}/bin/wine یا در PATH انتظار می‌رفت).\nدر مرحله ۲ این موتور (Wine + DXVK + VKD3D) در ایمیج FavorOS بسته‌بندی خواهد شد.
+The catalogue is empty	فهرست خالی است
+The Compose key types characters like «, », —, €, ©, é: press it, then two keys (for example Compose < < = «).	کلید Compose نویسه‌هایی مانند «، »، —، €، ©، é را تایپ می‌کند: ابتدا آن و سپس دو کلید را فشار دهید (مثلاً Compose < < = «).
+The current password is wrong.	گذرواژه فعلی اشتباه است.
+the daemon exited right after starting	سرویس بلافاصله پس از شروع خارج شد
+The disk uses the old MBR format. To install FavorOS, wipe the disk (a GPT table will be created).	دیسک از قالب قدیمی MBR استفاده می‌کند. برای نصب FavorOS، دیسک را پاک کنید (یک جدول GPT ایجاد خواهد شد).
+The disk will be wiped completely ({} partitions will be deleted)	دیسک به‌طور کامل پاک خواهد شد ({} پارتیشن حذف خواهد شد)
+The document has unsaved changes. Discard them?	سند دارای تغییرات ذخیره‌نشده است. صرف‌نظر شود؟
+The downloaded file is not a valid SquashFS image.	فایل دانلودشده یک ایمیج معتبر SquashFS نیست.
+The favor-fwcore app was not found (/usr/bin/favor-fwcore)	برنامه favor-fwcore یافت نشد (/usr/bin/favor-fwcore)
+The FavorOS service manager is not responding ({}: {1}).	مدیر سرویس FavorOS پاسخ نمی‌دهد ({}: {1}).
+The first layout is used by default. Switch between them with the shortcut below or from the top bar.	چیدمان اول به‌طور پیش‌فرض استفاده می‌شود. با میانبر زیر یا از نوار بالایی بین آن‌ها جابه‌جا شوید.
+The gateway must be in the same network as the address.	دروازه شبکه باید در همان شبکه نشانی باشد.
+The key must be on a single line	کلید باید در یک خط باشد
+The language changes immediately in the shell and the apps.	زبان بلافاصله در پوسته و برنامه‌ها تغییر می‌کند.
+The new partition \"{}\" did not appear in the system.	پارتیشن جدید «{}» در سیستم ظاهر نشد.
+The package conflicts with programs already installed.	بسته با برنامه‌های نصب‌شده فعلی تداخل دارد.
+The password must be at least 4 characters long.	گذرواژه باید حداقل ۴ نویسه باشد.
+The password must have at least 4 characters.	گذرواژه باید حداقل ۴ نویسه داشته باشد.
+The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password.	گذرواژه از صفحه قفل و ورود از راه دور (SSH) محافظت می‌کند. برای ورود بدون گذرواژه آن را خالی بگذارید.
+The password protects the lock screen, the console and remote sign-in (SSH).	گذرواژه از صفحه قفل، کنسول و ورود از راه دور (SSH) محافظت می‌کند.
+The passwords do not match.	گذرواژه‌ها مطابقت ندارند.
+The picture of this layout is not available.	تصویر این چیدمان در دسترس نیست.
+The prepared update was cancelled and removed from disk.	به‌روزرسانی آماده‌شده لغو و از دیسک حذف شد.
+The previous settings return in {} s.	تنظیمات قبلی تا {} ثانیه دیگر بازمی‌گردند.
+The previous version will start after restart	نگارش قبلی پس از راه‌اندازی مجدد اجرا خواهد شد
+The printing service is not running in this system image.	سرویس چاپ در این ایمیج سیستم در حال اجرا نیست.
+The quick brown fox jumps over the lazy dog	بر اثر چنین آزمایشی، فقط ضوابطِ دقیقِ لغوی و فکریِ جالبِ خود را حفظ می‌کنیم
+The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	اندازه دیسک‌های انتخاب‌شده متفاوت است ({} و {}): اندازه آرایه RAID بر اساس کوچک‌ترین دیسک ({}) تنظیم می‌شود.
+The speed of RAID 0 and the reliability of RAID 1.	سرعت RAID 0 و قابلیت اطمینان RAID 1.
+The Start menu is empty ({}).	منوی شروع خالی است ({}).
+The system keeps running	سیستم به کار خود ادامه می‌دهد
+The tools for this VPN type are not installed in this system image.	ابزارهای این نوع VPN در این ایمیج سیستم نصب نشده‌اند.
+The VNC port must be in the range 1024..65535 (usually 5900).	پورت VNC باید در بازه 1024..65535 باشد (معمولاً 5900).
+The whole disk is erased and used for FavorOS.	کل دیسک پاک شده و برای FavorOS استفاده می‌شود.
+The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	کل دیسک پاک می‌شود. چند دیسک دارید؟ برای ترکیب آن‌ها «آرایه RAID» را انتخاب کنید.
+The whole disk is used for FavorOS	کل دیسک برای FavorOS استفاده می‌شود
+The whole system updates at once and can roll back if something goes wrong.	کل سیستم به‌صورت یکجا به‌روزرسانی می‌شود و در صورت بروز مشکل می‌تواند به قبل برگردد.
+The {} container already exists	کانتینر {} از قبل وجود دارد
+The {} container is ready. Its programs will appear in the FavorOS menu.	کانتینر {} آماده است. برنامه‌های آن در منوی FavorOS ظاهر خواهند شد.
+Theme	پوسته
+Theme, accent colour and wallpaper	پوسته، رنگ تأکید و تصویر زمینه
+There are unsaved changes.	تغییرات ذخیره‌نشده وجود دارد.
+These are installed applications. Please remove them via the Store.	این‌ها برنامه‌های نصب‌شده هستند. لطفاً آن‌ها را از طریق فروشگاه حذف کنید.
+They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	این تنظیمات در نشست FavorOS (favor-comp) کار می‌کنند. FavorOS را به‌طور معمول اجرا کرده و این صفحه را دوباره باز کنید.
+This cannot be undone.	این کار قابل بازگشت نیست.
+This folder is empty	این پوشه خالی است
+This is how text looks with your settings.	متن با تنظیمات شما این‌گونه به نظر می‌رسد.
+This is the installation USB drive — you cannot install onto it.	این درایو USB نصب است — نمی‌توانید روی آن نصب کنید.
+This item will be permanently deleted and cannot be restored.	این مورد برای همیشه حذف می‌شود و قابل بازیابی نیست.
+This month	این ماه
+This name cannot be used	نمی‌توان از این نام استفاده کرد
+this package has no windowed program: start it from the Terminal	این بسته برنامه پنجره‌دار ندارد: آن را از ترمینال اجرا کنید
+This release only has an ISO image. For a seamless OTA update, attach favoros-rootfs.sqsh (script os-builder/publish-release.sh).	این انتشار فقط ایمیج ISO دارد. برای به‌روزرسانی یکپارچه OTA، فایل favoros-rootfs.sqsh را پیوست کنید (اسکریپت os-builder/publish-release.sh).
+This week	این هفته
+Thousands of Linux apps from Flathub: browsers, office, games, graphics.	هزاران برنامه Linux از Flathub: مرورگرها، اداری، بازی‌ها، گرافیک.
+Threads	رشته‌ها
+Three or more disks; survives one failed disk	سه دیسک یا بیشتر؛ در برابر خرابی یک دیسک مقاوم است
+Throughput	توان عملیاتی
+Tick two or more disks — they become one drive C:. Everything on them will be erased.	دو دیسک یا بیشتر را علامت بزنید — آن‌ها به یک درایو C: تبدیل می‌شوند. همه چیز روی آن‌ها پاک خواهد شد.
+Time	زمان
+Time left	زمان باقی‌مانده
+Time zone	منطقه زمانی
+to	تا
+Today	امروز
+Too many attempts. Try again in {} s.	تلاش‌های بیش از حد. تا {} ثانیه دیگر دوباره تلاش کنید.
+Top bar	نوار بالایی
+Top left	بالا چپ
+Top right	بالا راست
+Touchpad	تاچ‌پد
+Touchpad gestures	ژست‌های تاچ‌پد
+Transfer rate	نرخ انتقال
+Trash	سطل زباله
+Trash is empty	سطل زباله خالی است
+Try again	تلاش مجدد
+Try FavorOS without installing	امتحان FavorOS بدون نصب
+Try it	امتحان کنید
+Try it: click or double-click here, scroll over it	امتحان کنید: اینجا کلیک یا دوبار کلیک کنید، روی آن پیمایش کنید
+Turn off only for servers without encryption.	فقط برای سرورهای بدون رمزنگاری خاموش کنید.
+Turn off screen	خاموش کردن صفحه
+Turn off to allow keys only	برای مجاز کردن فقط کلیدها خاموش کنید
+Turn on and off at set times	روشن و خاموش شدن در زمان‌های تعیین‌شده
+Turn the screen off after inactivity	خاموش کردن صفحه پس از عدم فعالیت
+Two-finger click	کلیک دو انگشتی
+Type	نوع
+Type the name of a program, a command or a Windows program (.exe).	نام یک برنامه، یک دستور یا یک برنامه Windows (.exe) را تایپ کنید.
+Type to search apps and files	برای جستجوی برنامه‌ها و فایل‌ها تایپ کنید
+Type with the mouse or a touch screen; also opens from the keyboard icon in the panel	با ماوس یا صفحه لمسی تایپ کنید؛ از آیکون صفحه‌کلید در پنل نیز باز می‌شود
+Type:	نوع:
+Typing	تایپ
+Underline	زیرخط
+Undo	واگرد
+Undone	واگردانی شد
+Unexpected character '{}' at position {}	نویسه غیرمنتظره '{}' در موقعیت {}
+Unexpected end of JSON	پایان غیرمنتظره JSON
+Ungroup folder	لغو گروه‌بندی پوشه
+Universal access	دسترسی همگانی
+Unknown date	تاریخ ناشناخته
+unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	توزیع ناشناخته «{0}» (موجود: ubuntu، debian، fedora، arch)
+Unknown program	برنامه ناشناخته
+unknown source	منبع ناشناخته
+unpacking failed	بازگشایی ناموفق بود
+Unpin from dock	برداشتن سنجاق از داک
+Unsupported SSH key type: {}	نوع کلید SSH پشتیبانی‌نشده: {}
+Untagged	بدون برچسب
+Unterminated \\uXXXX escape	توالی گریز \\uXXXX ناتمام
+Unterminated escape sequence	توالی گریز ناتمام
+Unterminated JSON string	رشته JSON ناتمام
+Until full	تا شارژ کامل
+Untitled	بدون عنوان
+Up time	زمان روشن بودن
+Up to 4 layouts can be active at once.	حداکثر ۴ چیدمان می‌تواند به‌طور هم‌زمان فعال باشد.
+up to {0}× faster	تا {0} برابر سریع‌تر
+up to {}× faster	تا {} برابر سریع‌تر
+Update	به‌روزرسانی
+Update all	به‌روزرسانی همه
+Updates	به‌روزرسانی‌ها
+Updates work on the installed system	به‌روزرسانی‌ها روی سیستم نصب‌شده کار می‌کنند
+Updating the package list…	در حال به‌روزرسانی فهرست بسته‌ها…
+Usage: service <service> start|stop|restart|reload|status | service --status-all	استفاده: service <service> start|stop|restart|reload|status | service --status-all
+USB and network printers, print queue	چاپگرهای USB و شبکه، صف چاپ
+USB drive ({0})	درایو USB ({0})
+Use a fixed IP address instead of getting one automatically (DHCP)	استفاده از نشانی IP ثابت به‌جای دریافت خودکار آن (DHCP)
+Use a proxy server	استفاده از سرور پراکسی
+use as boot partition (no formatting)	استفاده به‌عنوان پارتیشن راه‌اندازی (بدون قالب‌بندی)
+Use as default	استفاده به‌عنوان پیش‌فرض
+Use groups	استفاده از گروه‌ها
+Useful for Mac keyboards	مفید برای صفحه‌کلیدهای Mac
+User	کاربر
+user \"{0}\" not found	کاربر «{0}» یافت نشد
+user \"{0}\" not found in /etc/passwd	کاربر «{0}» در /etc/passwd یافت نشد
+user \"{0}\" not found in container {1}	کاربر «{0}» در کانتینر {1} یافت نشد
+User name	نام کاربری
+Users	کاربران
+Utilities	ابزارهای کاربردی
+Utilization	میزان استفاده
+Version	نسخه
+Version {}	نسخه {}
+Version, hardware and what FavorOS is built on	نسخه، سخت‌افزار و مبنای ساخت FavorOS
+Video	ویدیو
+Video memory	حافظه ویدیویی
+Videos	ویدیوها
+VirtIO virtual disk ({0})	دیسک مجازی VirtIO ({0})
+Visibility	قابلیت مشاهده
+visible	قابل مشاهده
+VNC server (RFB 3.8) active on port {} ({1}{2}){3}	سرور VNC (RFB 3.8) روی پورت {} فعال است ({1}{2}){3}
+VNC server (screen sharing)	سرور VNC (اشتراک‌گذاری صفحه)
+VNC server disabled{0}	سرور VNC غیرفعال شد{0}
+Volume	بلندی صدا
+VPN	VPN
+Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD	خطای مقداردهی اولیه Vulkan (DXVK/VKD3D): درایور GPU (/dev/dri) و Vulkan ICD را بررسی کنید
+W	وات
+Wallpaper	تصویر زمینه
+Warmer colours in the evening are easier on the eyes and help you fall asleep	رنگ‌های گرم‌تر در شب برای چشم راحت‌ترند و به خوابیدن شما کمک می‌کنند
+Web browser	مرورگر وب
+Welcome to FavorOS	به FavorOS خوش آمدید
+Welcome, {}!	خوش آمدید، {}!
+What do you want to do?	چه کاری می‌خواهید انجام دهید؟
+Where to install	محل نصب
+Which app opens links, music, videos, photos and documents	کدام برنامه پیوندها، موسیقی، ویدیوها، عکس‌ها و اسناد را باز می‌کند
+Wi-Fi	Wi-Fi
+Wi-Fi and VPN	Wi-Fi و VPN
+Wi-Fi connection	اتصال Wi-Fi
+Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right.	Wi-Fi، Bluetooth، صدا، روشنایی و سبک تیره — در بالا سمت راست.
+Will be deleted	حذف خواهد شد
+Window	پنجره
+Window to the left half	پنجره به نیمه چپ
+Window to the right half	پنجره به نیمه راست
+Windows	Windows
+Windows and workspaces overview	نمای کلی پنجره‌ها و فضاهای کاری
+Windows programs	برنامه‌های Windows
+Windows: {}	پنجره‌ها: {}
+Wired	سیمی
+Wired connection	اتصال سیمی
+WireGuard configuration	پیکربندی WireGuard
+WireGuard file	فایل WireGuard
+Working folder	پوشه کاری
+Working set	مجموعه کاری
+Workspace 1	فضای کاری ۱
+Workspace 2	فضای کاری ۲
+Workspace 3	فضای کاری ۳
+Workspace 4	فضای کاری ۴
+wpa_supplicant error: {}	خطای wpa_supplicant: {}
+Wrap	شکستن خطوط
+Write	نوشتن
+Wrong password. Try again.	گذرواژه اشتباه است. دوباره تلاش کنید.
+Yellow	زرد
+Yes	بله
+yes	بله
+Yesterday	دیروز
+You can change them in Settings → Keyboard.	می‌توانید آن‌ها را در تنظیمات → صفحه‌کلید تغییر دهید.
+You can find it in the app menu.	می‌توانید آن را در منوی برنامه‌ها پیدا کنید.
+Your account, password and sign-in	حساب کاربری، گذرواژه و ورود شما
+Your computer is protected	رایانه شما محافظت می‌شود
+Your desktop	دسکتاپ شما
+Your name	نام شما
+Zombie	زامبی
+{0} (Flathub, bwrap sandbox={1})	{0} (Flathub، سندباکس bwrap={1})
+{0} B	{0} بایت
+{0}: a built-in FavorOS service, always enabled.\n	{0}: یک سرویس داخلی FavorOS، همیشه فعال.\n
+{0}: a built-in FavorOS service, managed by the system.	{0}: یک سرویس داخلی FavorOS، مدیریت‌شده توسط سیستم.
+{0}: a built-in FavorOS service, started by the system.	{0}: یک سرویس داخلی FavorOS، شروع‌شده توسط سیستم.
+{0}: this unit type is not supported in FavorOS, skipping.	{0}: این نوع واحد در FavorOS پشتیبانی نمی‌شود، رد می‌شود.
+{0}: unknown package type (need .deb, .rpm or .pkg.tar.zst)	{0}: نوع بسته ناشناخته (نیاز به .deb، .rpm یا .pkg.tar.zst دارد)
+{1} Details: {}	{1} جزئیات: {}
+{1} error: {}	{1} خطا: {}
+{1} Release page: {}	{1} صفحه انتشار: {}
+{1} {} failed: {2} {3}	{1} {} ناموفق بود: {2} {3}
+{:.0} GB, {:.0} GB free	{:.0} گیگابایت، {:.0} گیگابایت آزاد
+{:.0} KB	{:.0} کیلوبایت
+{:.0} MB	{:.0} مگابایت
+{:.1} GB	{:.1} گیگابایت
+{:.1} MB	{:.1} مگابایت
+{:.2} TB	{:.2} ترابایت
+{} exited: {1}	{} خارج شد: {1}
+{} free	{} آزاد
+{} h	{} ساعت
+{} h {} min	{} ساعت {} دقیقه
+{} in queue	{} در صف
+{} items	{} مورد
+{} left	{} باقی مانده
+{} min	{} دقیقه
+{} pages	{} صفحه
+{} remaining	{} باقی‌مانده
+{} until full	{} تا شارژ کامل
+{}% · charging	{}٪ · در حال شارژ
+{}: timed out	{}: زمان انتظار به پایان رسید
+“%1” did not close. End it forcibly? Unsaved data will be lost.	«%1» بسته نشد. به‌اجبار پایان داده شود؟ داده‌های ذخیره‌نشده از بین خواهند رفت.
+“{}” is installed	«{}» نصب شد
+↑↓ choose · Enter paste · Esc close	↑↓ انتخاب · Enter جای‌گذاری · Esc بستن
+↗ Link	↗ پیوند
+Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.	برنامه‌های بسته‌شده دوباره سریع‌تر باز می‌شوند، اما حافظه مصرف‌شده کاهش نمی‌یابد. هنگام خاموش بودن، حافظه نهان چند ثانیه پس از بسته شدن برنامه پاک می‌شود.
+Keep file cache in memory	نگهداری حافظه نهان فایل‌ها در حافظه
+Cannot set the clock	تنظیم ساعت ممکن نشد
+dark from	تیره از
+FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses.	FavorOS یک نرم‌افزار آزاد تحت مجوز GNU GPL نسخه 3 یا جدیدتر است. مجوز همه اجزای آن در /usr/share/licenses قرار دارد.
+Licences	مجوزها
+Light by day, dark after sunset	روشن در روز، تیره پس از غروب
+light from	روشن از
+No connection to the time servers	اتصالی به سرورهای زمان برقرار نیست
+Off: the date and time are set below	خاموش: تاریخ و زمان در پایین تنظیم می‌شوند
+Synchronized at	همگام‌سازی‌شده در
+This date does not exist	چنین تاریخی وجود ندارد
+Waiting for the network	در انتظار شبکه

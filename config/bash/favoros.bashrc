@@ -1,0 +1,116 @@
+# FavorOS bash: environment, a quiet coloured prompt with Windows-style paths, completion and
+# history. Installed as /etc/bash.bashrc (interactive shells) and /etc/profile.d/favoros.sh.
+
+# --- Environment (also for SSH sessions and scripts that source it) -------------------------
+if [ -f /etc/favor-release ]; then
+    export FAVOR_ROOT=/var/lib/favoros
+    export FLATPAK_USER_DIR=/var/lib/favoros/flatpak
+    export SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+    export GIO_EXTRA_MODULES=/usr/lib/x86_64-linux-gnu/gio/modules
+    export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-favor-0}"
+    case ":$PATH:" in *:/opt/favoros/runtime/bin:*) ;; *) PATH="/opt/favoros/runtime/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH" ;; esac
+    export PATH
+fi
+
+# Interactive shells only from here on.
+case $- in *i*) ;; *) return 0 2>/dev/null || exit 0 ;; esac
+
+# --- Theme: the colours follow Settings → Appearance (dark / light) --------------------------
+__favor_dark=1
+if grep -qE '^\s*dark\s*=\s*false' "${FAVOR_ROOT:-/var/lib/favoros}/system/favor.toml" 2>/dev/null; then
+    __favor_dark=0
+fi
+if [ "$__favor_dark" = 1 ]; then
+    __c_path='\[\e[38;2;148;163;184m\]' __c_ok='\[\e[1;38;2;56;189;248m\]' __c_dim=$'\e[38;2;100;116;139m'
+    __c_accent=$'\e[38;2;56;189;248m'
+else
+    __c_path='\[\e[38;2;71;85;105m\]' __c_ok='\[\e[1;38;2;2;132;199m\]' __c_dim=$'\e[38;2;100;116;139m'
+    __c_accent=$'\e[38;2;2;132;199m'
+fi
+__c_err='\[\e[1;38;2;251;113;133m\]' __c_off='\[\e[0m\]'
+
+# --- Prompt: "C:\Users\Alex › " ---------------------------------------------------------------
+__favor_path() {
+    local p="$PWD" root=/var/lib/favoros/drive_c
+    if [[ "$p" == "$root"* ]]; then
+        local rest="${p#"$root"}"
+        rest="${rest//\//\\}"
+        printf 'C:%s' "${rest:-\\}"
+    elif [[ "$p" == "$HOME" ]]; then
+        printf '~'
+    else
+        printf '%s' "$p"
+    fi
+}
+
+# Long commands report how long they took (like fish's right prompt).
+__favor_t0="" __favor_armed=""
+# Starts the timer at the first command after a prompt (not while the prompt itself runs).
+__favor_preexec() {
+    [[ -n "$__favor_armed" ]] || return 0
+    __favor_armed=""
+    __favor_t0="${EPOCHREALTIME:-}"
+}
+trap '__favor_preexec' DEBUG
+__favor_prompt() {
+    local st=$? took=""
+    if [[ -n "$__favor_t0" && -n "${EPOCHREALTIME:-}" ]]; then
+        local ms=$(( (${EPOCHREALTIME/[.,]/} - ${__favor_t0/[.,]/}) / 1000 ))
+        local unit=s
+        case "${LANG:-}" in ru*|uk*) unit=с ;; esac
+        (( ms >= 1000 )) && took=$(printf '%d.%d %s' $((ms / 1000)) $(((ms % 1000) / 100)) "$unit")
+    fi
+    __favor_t0=""
+    [[ -n "$took" ]] && printf '%s%s\e[0m\n' "$__c_dim" "$took"
+    local arrow="$__c_ok"
+    (( st != 0 )) && arrow="$__c_err"
+    PS1="${__c_path}\$(__favor_path) ${arrow}›${__c_off} "
+    # Window title: "Terminal — C:\Users\Alex".
+    printf '\e]0;%s\a' "$(__favor_path)"
+    __favor_armed=1
+}
+PROMPT_COMMAND=__favor_prompt
+
+# --- Completion and history --------------------------------------------------------------------
+[ -r /usr/share/bash-completion/bash_completion ] && . /usr/share/bash-completion/bash_completion
+HISTSIZE=10000
+HISTFILESIZE=20000
+HISTCONTROL=ignoreboth:erasedups
+shopt -s histappend checkwinsize cdspell autocd globstar 2>/dev/null
+
+# --- Colours for ls, grep, less ------------------------------------------------------------
+alias ls='ls --color=auto'
+alias grep='grep --color=auto'
+export LESS='-R --mouse'
+
+# --- FavorOS commands ---------------------------------------------------------------------
+alias ll='ls -la --color=auto'
+alias la='ls -A --color=auto'
+alias cls='clear'
+alias ..='cd ..'
+sysinfo() {
+    echo "FavorOS $(. /etc/favor-release 2>/dev/null; echo "${VERSION_ID:-}") · Linux $(uname -r)"
+    awk '/MemTotal/ {t=$2} /MemAvailable/ {a=$2} END { if (t>0) printf "RAM: %.1f / %.1f GB\n", (t-a)/1048576, t/1048576 }' /proc/meminfo
+    ip -4 -o addr show 2>/dev/null | awk '$2 != "lo" { sub(/\/.*/, "", $4); print "IP: " $4 " (" $2 ")" }'
+}
+monitor() { (favor-monitor >/dev/null 2>&1 &) ; }
+firewall() { (favor-firewall >/dev/null 2>&1 &) ; }
+alias taskmgr=monitor
+alias fw=firewall
+# `help` lists the FavorOS commands; `help -b …` is bash's own help.
+help() {
+    if [[ "$1" == "-b" ]]; then shift; builtin help "$@"; return; fi
+    case "${LANG:-}" in
+        ru*) printf '%s\n' "  sysinfo      — сведения о системе" "  monitor      — диспетчер задач" \
+                 "  firewall     — брандмауэр" "  favor update — обновление системы" "  help -b …    — справка по командам bash" ;;
+        uk*) printf '%s\n' "  sysinfo      — відомості про систему" "  monitor      — диспетчер завдань" \
+                 "  firewall     — брандмауер" "  favor update — оновлення системи" "  help -b …    — довідка з команд bash" ;;
+        *)   printf '%s\n' "  sysinfo      — system summary" "  monitor      — task manager" \
+                 "  firewall     — firewall" "  favor update — update the system" "  help -b …    — help on bash commands" ;;
+    esac
+}
+
+# --- Greeting --------------------------------------------------------------------------------
+if [[ -z "${FAVOR_NO_GREETING:-}" && "$SHLVL" == 1 ]]; then
+    printf '%s  FavorOS%s  ·  %s  ·  help\e[0m\n\n' "$__c_accent" "$__c_dim" "$(hostname 2>/dev/null || echo FavorOS-PC)"
+fi

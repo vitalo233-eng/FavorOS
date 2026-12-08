@@ -1,0 +1,1587 @@
+# English source	translation
+       Restart the computer: favor-init will apply it atomically with a .prev backup.	       Restartējiet datoru: favor-init piemēros atjauninājumu atomāri ar .prev dublējumu.
+  [OK] Case-insensitive NT Registry: {0}	  [OK] Reģistrnejutīgs NT reģistrs: {0}
+  [OK] FavorOS {1} update prepared ({}).	  [OK] FavorOS {1} atjauninājums sagatavots ({}).
+  [{}] Drive C:\\         : {} (casefold={})	  [{}] Disks C:\\          : {} (casefold={})
+  [{}] Flatpak store     : {}	  [{}] Flatpak veikals   : {}
+  [{}] Kernel /dev/ntsync: {}	  [{}] Kodols /dev/ntsync: {}
+  [{}] KVM virtualization: {}	  [{}] KVM virtualizācija: {}
+  [{}] Module /dev/favor_nt: {}	  [{}] Modulis /dev/favor_nt: {}
+  [{}] Module binfmt_pe  : {}	  [{}] Modulis binfmt_pe : {}
+  [{}] Wayland session   : {}	  [{}] Wayland sesija    : {}
+  [{}] Win32 engine      : {}	  [{}] Win32 dzinējs     : {}
+  Architecture   : {}	  Arhitektūra    : {}
+  Command        : {}	  Komanda        : {}
+  Current version: {0}	  Pašreizējā versija: {0}
+  Database rules : {}	  Datubāzes kārtulas: {}
+  Downloading    : {0}	  Lejupielādē    : {0}
+  Drive C:\\   : {}	  Disks C:\\   : {}
+  Drive Z:\\   : {}	  Disks Z:\\   : {}
+  Environment    :	  Vide           :
+  Graphics       : {}	  Grafika        : {}
+  Hint           : run `favor update --apply` or open \"Settings -> OS Update\".	  Padoms         : izpildiet `favor update --apply` vai atveriet “Iestatījumi -> OS atjauninājumi”.
+  Icon saved: {} ({} bytes)	  Ikona saglabāta: {} ({} baiti)
+  Icons in .rsrc : {}	  Ikonas .rsrc   : {}
+  Imports ({})    : {}	  Importi ({})    : {}
+  Installer      : {}	  Instalētājs    : {}
+  Latest release : {0} ({1})	  Jaunākais laidiens: {0} ({1})
+  Linux path     : {}	  Linux ceļš     : {}
+  Manifest DPI   : {}	  Manifests DPI  : {}
+  Manifest UAC   : {}	  Manifests UAC  : {}
+  OS root     : {}	  OS sakne    : {}
+  OTA image      : not attached (expected favoros-rootfs.sqsh in the release).	  OTA attēls     : nav pievienots (laidienā gaidīts favoros-rootfs.sqsh).
+  OTA image      : {0}	  OTA attēls     : {0}
+  Page           : https://github.com/{0}/releases	  Lapa           : https://github.com/{0}/releases
+  Repository     : https://github.com/{0}	  Krātuve        : https://github.com/{0}
+  Runtimes       : {}	  Izpildlaiki    : {}
+  Sections ({})   : {}	  Sekcijas ({})   : {}
+  Shader cache: {}	  Ēnotāju kešatmiņa: {}
+  Status         : FavorOS {0} is up to date.	  Statuss        : FavorOS {0} ir atjaunināta.
+  Status         : the repository has no published releases yet.	  Statuss        : krātuvē vēl nav publicētu laidienu.
+  Status         : update available {0} -> {1}!	  Statuss        : pieejams atjauninājums {0} -> {1}!
+  Subsystem      : {}	  Apakšsistēma   : {}
+  Target type    : {}	  Mērķa tips     : {}
+  Type           : {}	  Tips           : {}
+  Wayland driver : {}	  Wayland draiveris: {}
+  Win32 engine   : {}	  Win32 dzinējs  : {}
+  Windows path   : {}	  Windows ceļš   : {}
+  Windows version: {}	  Windows versija: {}
+ • firewall: {0}	 • ugunsmūris: {0}
+ • port {}/TCP opened in the firewall	 • ports {}/TCP atvērts ugunsmūrī
+ • RDP firewall rule disabled	 • RDP ugunsmūra kārtula atspējota
+ • SSH firewall rule disabled	 • SSH ugunsmūra kārtula atspējota
+ • VNC firewall rule disabled	 • VNC ugunsmūra kārtula atspējota
+% Utilization	% noslodze
+(built-in FavorOS service)	(iebūvēts FavorOS pakalpojums)
+(outside C:\\)	(ārpus C:\\)
++ Copy	+ Kopēt
++ Drive C:	+ Disks C:
++ EFI	+ EFI
+, view only	, tikai skatīšanai
+.deb package (Debian / Ubuntu)	.deb pakotne (Debian / Ubuntu)
+.rpm package (Fedora / Red Hat)	.rpm pakotne (Fedora / Red Hat)
+/s	/s
+1 hour	1 stunda
+1 min	1 min
+10 min	10 min
+15 min	15 min
+2 hours	2 stundas
+2 min	2 min
+20 min	20 min
+24-hour clock	24 stundu pulkstenis
+3 and 4	3 un 4
+30 days	30 dienas
+30 min	30 min
+45 min	45 min
+5 min	5 min
+60 seconds	60 sekundes
+7 days	7 dienas
+<not installed>	<nav instalēts>
+=== PE analysis: {} ===	=== PE analīze: {} ===
+[Preview] Checking {} selected disks and clearing old metadata...	[Priekšskatījums] Pārbauda {} atlasītos diskus un notīra vecos metadatus...
+[Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Priekšskatījums] Izvieto FavorOS 0.5 un profilu C:\\Users\\{} (parole: {}, automātiskā pierakstīšanās: {})
+[Preview] mdadm {}	[Priekšskatījums] mdadm {}
+[Preview] Mirroring the UEFI bootloader to {} ESP partition(s)...	[Priekšskatījums] Spoguļo UEFI sāknēšanas ielādētāju uz {} ESP sadaļu(-ām)...
+[Preview] mkfs.ext4 -L FavorOS_C -O casefold {}	[Priekšskatījums] mkfs.ext4 -L FavorOS_C -O casefold {}
+[Preview] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}	[Priekšskatījums] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}
+\n=== FavorOS auto profile (no manual setup) ===	\n=== FavorOS automātiskais profils (bez manuālas iestatīšanas) ===
+\nPress Enter to close the window…	\nNospiediet Enter, lai aizvērtu logu…
+A fast system that runs Windows and Linux programs side by side. A short tour — one minute.	Ātra sistēma, kurā Windows un Linux programmas darbojas līdzās. Īsa iepazīšanās — viena minūte.
+A program is still running in this terminal. Closing will terminate it.	Šajā terminālī joprojām darbojas programma. Aizvēršana to pārtrauks.
+About	Par sistēmu
+About you	Par jums
+Above normal	Virs vidējā
+Accent colour	Akcenta krāsa
+Access to display, keyboard and mouse	Piekļuve displejam, tastatūrai un pelei
+Accessibility	Pieejamība
+active	aktīvs
+active (kernel NT Registry + Named Pipes)	aktīvs (kodola NT reģistrs + Named Pipes)
+Active time	Aktīvais laiks
+active via binfmt_misc	aktīvs caur binfmt_misc
+Adapter	Adapteris
+Add	Pievienot
+Add a layout	Pievienot izkārtojumu
+Add a printer	Pievienot printeri
+Add by address	Pievienot pēc adreses
+Add layout…	Pievienot izkārtojumu…
+Add printer	Pievienot printeri
+Add printer…	Pievienot printeri…
+Add rule	Pievienot kārtulu
+Add text	Pievienot tekstu
+Add to desktop	Pievienot darbvirsmai
+Add to favorites	Pievienot izlasei
+Add VPN	Pievienot VPN
+Added to the menu: {}	Pievienots izvēlnei: {}
+Address	Adrese
+Address of this computer: {}	Šī datora adrese: {}
+administrator	administrators
+Administrator	Administrators
+After name	Pēc nosaukuma
+Airplane mode	Lidojuma režīms
+Alert sounds	Brīdinājuma skaņas
+Algorithm	Algoritms
+Align to grid	Līdzināt režģim
+All	Visi
+all	visi
+All apps	Visas lietotnes
+All apps are up to date	Visas lietotnes ir atjauninātas
+All data on the selected disks or partitions marked for erasing will be lost.	Visi dati atlasītajos diskos vai dzēšanai atzīmētajās sadaļās tiks zaudēti.
+All incoming connections are allowed.	Visi ienākošie savienojumi ir atļauti.
+All incoming connections are allowed. Turn protection on to block them.	Visi ienākošie savienojumi ir atļauti. Ieslēdziet aizsardzību, lai tos bloķētu.
+Allow	Atļaut
+Allow password sign-in	Atļaut pierakstīšanos ar paroli
+Allowed	Atļauts
+Always	Vienmēr
+An item with this name already exists	Vienums ar šādu nosaukumu jau pastāv
+Animate wallpaper	Animēt fona attēlu
+Animation frame rate	Animācijas kadru ātrums
+Animations	Animācijas
+Answer ping	Atbildēt uz ping
+any or 192.168.1.0/24	any vai 192.168.1.0/24
+Any time	Jebkad
+App notifications	Lietotņu paziņojumi
+App Store	Lietotņu veikals
+Appearance	Izskats
+Applications	Lietotnes
+Apply	Lietot
+Apply to all	Lietot visiem
+Applying…	Lieto…
+Apps	Lietotnes
+Apps appear here after they send their first notification.	Lietotnes parādās šeit pēc pirmā paziņojuma nosūtīšanas.
+Apps from Flathub run in a sandbox and are updated separately from FavorOS.	Flathub lietotnes darbojas izolētā vidē un tiek atjauninātas atsevišķi no FavorOS.
+Arch Linux package	Arch Linux pakotne
+Archive	Arhīvs
+Archives	Arhīvi
+Array type	Masīva tips
+Assembling array {} ({}) on {}...	Saliek masīvu {} ({}) diskos {}...
+Audio	Audio
+Audio and video server	Audio un video serveris
+Audio device manager	Audio ierīču pārvaldnieks
+Aurora	Blāzma
+Auto	Automātiski
+Auto-hide	Automātiski paslēpt
+Automatic DNS	Automātisks DNS
+Automatic firewall sync is off	Automātiskā ugunsmūra sinhronizācija ir izslēgta
+Automatic suspend (on battery)	Automātisks miega režīms (no akumulatora)
+Automatic suspend (plugged in)	Automātisks miega režīms (no tīkla)
+Available	Pieejams
+available (/dev/dri)	pieejams (/dev/dri)
+available (/dev/kvm)	pieejams (/dev/kvm)
+Available networks	Pieejamie tīkli
+Average frame time	Vidējais kadra laiks
+B	B
+Back	Atpakaļ
+Background opacity	Fona necaurspīdīgums
+Background processes	Fona procesi
+Backup of the previous version (favor-rootfs.sqsh.prev) not found.	Iepriekšējās versijas dublējums (favor-rootfs.sqsh.prev) nav atrasts.
+Balance	Balanss
+Balanced	Līdzsvarots
+Banners on screen	Paziņojumu joslas ekrānā
+Banners, «Do not disturb» and notifications from apps	Paziņojumu joslas, «Netraucēt» un lietotņu paziņojumi
+Base name	Pamatnosaukums
+Base speed	Bāzes ātrums
+Basic	Pamata
+Batch rename	Masveida pārdēvēšana
+Batch rename…	Masveida pārdēvēšana…
+Battery	Akumulators
+Battery health	Akumulatora stāvoklis
+Battery, power mode and automatic suspend	Akumulators, barošanas režīms un automātisks miega režīms
+Beam	Svītra
+Before name	Pirms nosaukuma
+Below normal	Zem vidējā
+Bitrate	Bitrāte
+Black and white	Melnbalts
+Blinking cursor	Mirgojošs kursors
+Block	Bloķēt
+Block outgoing by default	Pēc noklusējuma bloķēt izejošos
+Bloom	Ziedēšana
+Blue	Zila
+Bluetooth	Bluetooth
+Bluetooth pairing	Bluetooth savienošana pārī
+Blur behind panels	Izpludināšana aiz paneļiem
+Boot (EFI)	Sāknēšana (EFI)
+Bottom	Apakšā
+Bottom left	Apakšā pa kreisi
+Bottom right	Apakšā pa labi
+Bottom-right corner	Apakšējais labais stūris
+Brightness	Spilgtums
+Brightness is controlled by the monitor.	Spilgtumu regulē pats monitors.
+Buffers	Buferi
+By date	Pēc datuma
+By tags	Pēc birkām
+By type	Pēc tipa
+Bypass for	Izņēmumi
+cache	kešatmiņa
+Cached	Kešatmiņā
+Calculating…	Aprēķina…
+Calculator	Kalkulators
+Cancel	Atcelt
+Cancel jobs	Atcelt darbus
+Cancel the update	Atcelt atjauninājumu
+Cannot add the printer	Nevar pievienot printeri
+Cannot divide by zero	Nevar dalīt ar nulli
+Cannot end a system process or the FavorOS shell itself.	Nevar pārtraukt sistēmas procesu vai pašu FavorOS čaulu.
+Cannot open the picture	Nevar atvērt attēlu
+Cannot play this file	Nevar atskaņot šo failu
+cannot reach images.linuxcontainers.org: check your internet connection	nevar sasniegt images.linuxcontainers.org: pārbaudiet interneta savienojumu
+Cannot start the player	Nevar palaist atskaņotāju
+Capacity	Ietilpība
+Caps Lock key	Taustiņš Caps Lock
+Case sensitive	Reģistrjutīgs
+Center	Centrā
+Change password	Mainīt paroli
+Change picture	Mainīt attēlu
+Change wallpaper	Mainīt fona attēlu
+Change…	Mainīt…
+Characters: {}	Rakstzīmes: {}
+Charge	Uzlāde
+Charge cycles	Uzlādes cikli
+Charging	Uzlādējas
+Check for updates	Meklēt atjauninājumus
+Check now	Pārbaudīt tūlīt
+Check that the printer is switched on, or enter its address below.	Pārbaudiet, vai printeris ir ieslēgts, vai ievadiet tā adresi zemāk.
+Check the address: it should look like 192.168.1.50/24.	Pārbaudiet adresi: tai jāizskatās kā 192.168.1.50/24.
+Check the clock against internet time servers	Pārbaudīt pulksteni pēc interneta laika serveriem
+Checking for updates…	Meklē atjauninājumus…
+Checking…	Pārbauda…
+Choose a balance between performance and battery life	Izvēlieties līdzsvaru starp veiktspēju un akumulatora darbības laiku
+Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	Izvēlieties sadaļu diskam C: un sāknēšanas (EFI) sadaļu. Brīvo vietu var izmantot jaunām sadaļām.
+Choose a picture for the lock screen and the sign-in screen	Izvēlieties attēlu bloķēšanas un pierakstīšanās ekrānam
+Choose the language of the system. You can change it later in Settings.	Izvēlieties sistēmas valodu. To vēlāk varēsiet mainīt Iestatījumos.
+Choose…	Izvēlēties…
+City, country or UTC offset	Pilsēta, valsts vai UTC nobīde
+Clear	Notīrīt
+Clear all	Notīrīt visu
+Clearing old RAID metadata and preparing disks...	Notīra vecos RAID metadatus un sagatavo diskus...
+Click a display to configure its settings.	Noklikšķiniet uz displeja, lai mainītu tā iestatījumus.
+Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	Noklikšķiniet uz īsinājumtaustiņa un nospiediet jaunos taustiņus. Esc atceļ, Backspace izslēdz.
+Click the clock at the top of the screen.	Noklikšķiniet uz pulksteņa ekrāna augšdaļā.
+Click to insert · Esc close	Noklikšķiniet, lai ievietotu · Esc aizvērt
+Click to sign in	Noklikšķiniet, lai pierakstītos
+Click to unlock	Noklikšķiniet, lai atbloķētu
+Clipboard	Starpliktuve
+Clipboard and emoji	Starpliktuve un emocijzīmes
+Clipboard history	Starpliktuves vēsture
+Close	Aizvērt
+Close all windows	Aizvērt visus logus
+Close tab	Aizvērt cilni
+Close terminal?	Aizvērt termināli?
+Close the window	Aizvērt logu
+Close window	Aizvērt logu
+Colour	Krāsa
+Colour warmth	Krāsu siltums
+Combines the disks into one fast drive C:.	Apvieno diskus vienā ātrā diskā C:.
+Command line	Komandrinda
+Compatibility for X11 programs	Saderība ar X11 programmām
+Completed	Pabeigts
+Compose key	Taustiņš Compose
+Compositor and desktop shell	Kompozitors un darbvirsmas čaula
+Compositor frames	Kompozitora kadri
+Compress	Saspiest
+Compressed memory (zram)	Saspiestā atmiņa (zram)
+Compressing…	Saspiež…
+Compression ratio	Saspiešanas koeficients
+Computer name	Datora nosaukums
+Confirm	Apstiprināt
+Confirm that this code matches the one shown on {}:	Apstipriniet, ka šis kods sakrīt ar ierīcē {} redzamo:
+Connect	Savienot
+Connect a printer with USB or add one from your network.	Pievienojiet printeri ar USB vai pievienojiet to no tīkla.
+Connect to this computer over the network	Savienojums ar šo datoru tīklā
+Connected	Savienots
+Connected to Wi-Fi “{0}”	Savienots ar Wi-Fi “{0}”
+Connected to Wi-Fi “{0}” ({1}: {2})	Savienots ar Wi-Fi “{0}” ({1}: {2})
+Connected with USB	Pievienots ar USB
+Connected · battery {}%	Savienots · akumulators {}%
+Connected · {}	Savienots · {}
+Connecting…	Savienojas…
+Container {0} removed	Konteiners {0} noņemts
+Content moves in the direction of your fingers	Saturs pārvietojas pirkstu virzienā
+Contents	Saturs
+Control centre	Vadības centrs
+Controlled via ACPI platform profile	Vadīts ar ACPI platformas profilu
+Controlled via CPU energy performance preference (EPP)	Vadīts ar CPU energoefektivitātes iestatījumu (EPP)
+Controlled via power-profiles-daemon	Vadīts ar power-profiles-daemon
+Copies	Kopijas
+Copy	Kopēt
+Copy path	Kopēt ceļu
+Copy text or a picture — it will show up here so you can paste it again later.	Kopējiet tekstu vai attēlu — tas parādīsies šeit, lai vēlāk varētu to atkal ielīmēt.
+Copying the FavorOS system image (SquashFS) to the target volume...	Kopē FavorOS sistēmas attēlu (SquashFS) uz mērķa sējumu...
+Copying the system image…	Kopē sistēmas attēlu…
+Copying the system…	Kopē sistēmu…
+Copying…	Kopē…
+Cores	Kodoli
+Corrupted base64 data in the SSH key	Bojāti base64 dati SSH atslēgā
+Could not apply the rules: {}	Neizdevās lietot kārtulas: {}
+Could not authenticate to “{0}” (check the Wi-Fi password)	Neizdevās autentificēties tīklā “{0}” (pārbaudiet Wi-Fi paroli)
+Could not check for updates	Neizdevās pārbaudīt atjauninājumus
+Could not connect to api.github.com. Check your internet access.	Neizdevās izveidot savienojumu ar api.github.com. Pārbaudiet piekļuvi internetam.
+Could not create folder {}: {1}	Neizdevās izveidot mapi {}: {1}
+Could not create {}: {1}	Neizdevās izveidot {}: {1}
+could not download the components: check your internet connection	neizdevās lejupielādēt komponentus: pārbaudiet interneta savienojumu
+Could not download the files. Check your internet connection and try again.	Neizdevās lejupielādēt failus. Pārbaudiet interneta savienojumu un mēģiniet vēlreiz.
+Could not download the Flathub catalogue. Check the internet connection.	Neizdevās lejupielādēt Flathub katalogu. Pārbaudiet interneta savienojumu.
+Could not end PID {1}: {}	Neizdevās pārtraukt PID {1}: {}
+Could not initialize C:\\: {0}	Neizdevās inicializēt C:\\: {0}
+Could not install “{}”	Neizdevās instalēt “{}”
+Could not open {} for SHA-256: {1}	Neizdevās atvērt {} SHA-256 pārbaudei: {1}
+Could not parse number '{0}'	Neizdevās parsēt skaitli '{0}'
+Could not prepare the update file: {0}	Neizdevās sagatavot atjauninājuma failu: {0}
+Could not save the password: {}	Neizdevās saglabāt paroli: {}
+Could not save {}: {1}	Neizdevās saglabāt {}: {1}
+could not set up yay	neizdevās iestatīt yay
+Could not start curl to check GitHub Releases: {0}	Neizdevās palaist curl, lai pārbaudītu GitHub Releases: {0}
+Could not start dropbear: {0}	Neizdevās palaist dropbear: {0}
+Could not start nmcli: {0}	Neizdevās palaist nmcli: {0}
+Could not start the curl download: {0}	Neizdevās sākt curl lejupielādi: {0}
+Could not start wpa_supplicant: {0}	Neizdevās palaist wpa_supplicant: {0}
+Could not start xrdp: {0}	Neizdevās palaist xrdp: {0}
+Could not start {}: {1}	Neizdevās palaist {}: {1}
+Could not write the rollback flag: {0}	Neizdevās ierakstīt atgriešanas karogu: {0}
+Could not write {0}: {1}	Neizdevās ierakstīt {0}: {1}
+Could not write {}: {1}	Neizdevās ierakstīt {}: {1}
+CPU	CPU
+CPU time	CPU laiks
+Create	Izveidot
+Create folder	Izveidot mapi
+Create: {} — {}	Izveidot: {} — {}
+Created	Izveidots
+Creating copy…	Veido kopiju…
+Creating drive C:…	Veido disku C:…
+Creating GPT partition table on {} ({})...	Veido GPT sadaļu tabulu diskā {} ({})...
+Creating partition: {} ({})	Veido sadaļu: {} ({})
+Current password	Pašreizējā parole
+Cursor shape	Kursora forma
+Cut	Izgriezt
+d	d
+Dark	Tumšs
+Dark style	Tumšais stils
+Data is stored on every disk. Losing one is not a problem.	Dati tiek glabāti katrā diskā. Viena diska bojājums nav problēma.
+Data will be lost	Dati tiks zaudēti
+Date	Datums
+Date and time	Datums un laiks
+Date modified	Izmaiņu datums
+Date, time and language	Datums, laiks un valoda
+Default	Noklusējums
+Default apps	Noklusējuma lietotnes
+Degraded — a disk failed	Degradēts — viens disks sabojājās
+Delete	Dzēst
+Delete everything in the trash forever?	Neatgriezeniski dzēst visu miskastē esošo?
+Delete forever	Dzēst neatgriezeniski
+Delete partition {} ({}, {})	Dzēst sadaļu {} ({}, {})
+Delete permanently	Dzēst neatgriezeniski
+Delete permanently?	Dzēst neatgriezeniski?
+Delete the selected items forever?	Neatgriezeniski dzēst atlasītos vienumus?
+Deleted	Dzēsts
+Deleting partitions {} on {1}	Dzēš sadaļas {} diskā {1}
+Description	Apraksts
+Design capacity	Nominālā ietilpība
+Desktop	Darbvirsma
+Desktop and dock	Darbvirsma un doks
+Desktop portal: file dialogs, screenshots, settings for apps	Darbvirsmas portāls: failu dialogi, ekrānuzņēmumi, lietotņu iestatījumi
+Desktop settings	Darbvirsmas iestatījumi
+Desktop, dock, top bar and workspaces	Darbvirsma, doks, augšējā josla un darbvietas
+Details	Detalizēta informācija
+Developer tools	Izstrādātāja rīki
+Device	Ierīce
+Device detection	Ierīču noteikšana
+Device {} can now be safely removed.	Ierīci {} tagad var droši noņemt.
+Devices did not appear: {}	Ierīces neparādījās: {}
+Dimensions	Izmēri
+Disable while typing	Atspējot rakstīšanas laikā
+Disabled	Atspējots
+Discard	Atmest
+Disconnect	Atvienot
+Disconnected	Atvienots
+Disconnecting…	Atvieno…
+Disk	Disks
+Disk read / written	Disks lasīts / rakstīts
+Disk too small: at least 2 GB is required on each disk.	Disks ir pārāk mazs: katram diskam nepieciešami vismaz 2 GB.
+Disk {}	Disks {}
+Disks	Diski
+Disks and USB drives	Diski un USB diski
+Disks work together, no protection from a disk failure	Diski darbojas kopā, bez aizsardzības pret diska bojājumu
+Display	Displejs
+Display arrangement	Displeju izvietojums
+Display charge percentage next to the battery icon in the top bar	Rādīt uzlādes procentu blakus akumulatora ikonai augšējā joslā
+Display settings are not available	Displeja iestatījumi nav pieejami
+DNS	DNS
+DNS servers must be IP addresses, e.g. 1.1.1.1.	DNS serveriem jābūt IP adresēm, piem., 1.1.1.1.
+Do not disturb	Netraucēt
+Dock	Doks
+Document	Dokuments
+Documents	Dokumenti
+Done	Gatavs
+Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	Gatavs! (Priekšskatījuma režīms: resursdatora īstie diski netika mainīti. Live FavorOS režīmā: {})
+Done.	Gatavs.
+Double click!	Dubultklikšķis!
+Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	Veiciet dubultklikšķi uz .exe faila, lai to palaistu. Spēles un programmas glabājas diskā C:, tāpat kā Windows.
+Download and install	Lejupielādēt un instalēt
+Download error {}: {}	Lejupielādes kļūda {}: {}
+Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	Lejupielādētais fails {} nav derīgs SquashFS attēls (bojāts vai HTML atbilde).
+Downloading FavorOS {}…	Lejupielādē FavorOS {}…
+Downloading the Flathub catalogue…	Lejupielādē Flathub katalogu…
+Downloading {} components…	Lejupielādē {} komponentus…
+Downloads	Lejupielādes
+Drag a window to a screen edge to fill half of it, to the top — to maximise.	Velciet logu pie ekrāna malas, lai aizņemtu tā pusi, vai uz augšu — lai maksimizētu.
+Drive C:	Disks C:
+Drive C: needs at least 4 GB.	Diskam C: nepieciešami vismaz 4 GB.
+drive C: {}	disks C: {}
+Driver	Draiveris
+Drives	Diski
+Drop here to bookmark	Nometiet šeit, lai pievienotu grāmatzīmei
+Drop on another app to make a folder	Nometiet uz citas lietotnes, lai izveidotu mapi
+dropbear exited with an error (code {}). Check /run/favor-ssh.log	dropbear beidza darbu ar kļūdu (kods {}). Pārbaudiet /run/favor-ssh.log
+Dunes	Kāpas
+Duplicate	Dublēt
+Duration	Ilgums
+DVD/ISO drive	DVD/ISO diskdzinis
+e.g. Office	piem., Birojs
+Each desktop keeps its own windows. Super+1…4 switches between them.	Katrai darbvirsmai ir savi logi. Super+1…4 pārslēdzas starp tām.
+Earlier this year	Agrāk šogad
+Eco (30 fps)	Eko (30 fps)
+Edit	Rediģēt
+Effects	Efekti
+Emoji	Emocijzīmes
+Empty	Tukšs
+empty command	tukša komanda
+Empty document	Tukšs dokuments
+Empty trash	Iztukšot miskasti
+Empty Trash	Iztukšot miskasti
+en {}	lv {}
+Enable intermediate 125%, 150% and 175% scale steps	Iespējot starpposma 125%, 150% un 175% mēroga soļus
+Enabled	Iespējots
+ENABLED (Linux kernel)	IESPĒJOTS (Linux kodols)
+End	Pārtraukt
+End process tree	Pārtraukt procesu koku
+End task	Pārtraukt uzdevumu
+End “%1” and all its child processes? Unsaved data will be lost.	Pārtraukt “%1” un visus tā pakārtotos procesus? Nesaglabātie dati tiks zaudēti.
+Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	Palielina ekrānu ap rādītāju · Super+Alt+8, tālummaiņa ar Super+Alt+= un Super+Alt+−
+Enter a name for the rule.	Ievadiet kārtulas nosaukumu.
+Enter Password	Ievadiet paroli
+Enter the network name (SSID)	Ievadiet tīkla nosaukumu (SSID)
+Enter the PIN or passkey for {}:	Ievadiet PIN vai piekļuves atslēgu ierīcei {}:
+Enter this code on {}:	Ievadiet šo kodu ierīcē {}:
+Enter your name.	Ievadiet savu vārdu.
+EnvironmentFile {} not found	EnvironmentFile {} nav atrasts
+Erase disk	Dzēst disku
+Error creating {}: {1}	Kļūda, veidojot {}: {1}
+Error downloading the OTA image.	Kļūda, lejupielādējot OTA attēlu.
+Error reading volumes: {0}	Kļūda, lasot sējumus: {0}
+Error reading {} for SHA-256: {1}	Kļūda, lasot {} SHA-256 pārbaudei: {1}
+Error saving the key: {0}	Kļūda, saglabājot atslēgu: {0}
+Error saving the keys: {0}	Kļūda, saglabājot atslēgas: {0}
+Error saving the pending image: {0}	Kļūda, saglabājot gaidošo attēlu: {0}
+Error starting curl: {0}	Kļūda, palaižot curl: {0}
+Error starting engine {}: {1}	Kļūda, palaižot dzinēju {}: {1}
+Error writing {}: {1}	Kļūda, rakstot {}: {1}
+Ethernet	Ethernet
+Every disk holds a full copy; survives a failed disk	Katrs disks glabā pilnu kopiju; iztur diska bojājumu
+Existing file	Esošais fails
+exit code {}	izejas kods {}
+Expected ',' or ']' at position {}	Pozīcijā {} gaidīts ',' vai ']'
+Expected ',' or '}}' at position {}	Pozīcijā {} gaidīts ',' vai '}}'
+Expected ':' after key \"{0}\"	Pēc atslēgas \"{0}\" gaidīts ':'
+Expected a JSON literal at position {}	Pozīcijā {} gaidīts JSON literālis
+Expected a JSON string at position {}	Pozīcijā {} gaidīta JSON virkne
+Explore	Pārlūkot
+Extra Ctrl	Papildu Ctrl
+Extract here	Izvilkt šeit
+Extracting…	Izvelk…
+Failed to run rfkill	Neizdevās palaist rfkill
+Failed to start {0}: {1}	Neizdevās palaist {0}: {1}
+Fast finger movements move the pointer further	Ātras pirkstu kustības pārvieto rādītāju tālāk
+Faster than one disk and survives the failure of any one of them.	Ātrāks par vienu disku un iztur jebkura viena diska bojājumu.
+favor-box as-user -- program [arguments]	favor-box as-user -- programma [argumenti]
+favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <package>	favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <pakotne>
+favor-box install <file.deb|.rpm|.pkg.tar.zst>	favor-box install <fails.deb|.rpm|.pkg.tar.zst>
+favor-box launch <box> <package>	favor-box launch <box> <pakotne>
+favor-box: unknown command \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>	favor-box: nezināma komanda “{0}”\n  list | create <box> | enter <box> | run <box> -- cmd | install <fails> | sync | rm <box>
+favor-svc — FavorOS service manager\n\n  favor-svc daemon\n  favor-svc <systemctl command> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]	favor-svc — FavorOS pakalpojumu pārvaldnieks\n\n  favor-svc daemon\n  favor-svc <systemctl komanda> [pakalpojums…]\n  service <pakalpojums> start|stop|restart|status\n  journalctl -u <pakalpojums> [-f] [-n N]
+Favorites	Izlase
+FavorOS (mirror {})	FavorOS (spogulis {})
+FavorOS apps ({}):	FavorOS lietotnes ({}):
+FavorOS connects to these networks automatically. The last one you chose is preferred.	FavorOS automātiski izveido savienojumu ar šiem tīkliem. Priekšroka tiek dota pēdējam izvēlētajam.
+FavorOS diagnostics:	FavorOS diagnostika:
+FavorOS drives found:	Atrastie FavorOS diski:
+FavorOS installation	FavorOS instalēšana
+FavorOS installation complete! Volume: {} ({}) • casefold={}	FavorOS instalēšana pabeigta! Sējums: {} ({}) • casefold={}
+FavorOS is built with Smithay and Slint (slint.dev).	FavorOS ir veidota ar Smithay un Slint (slint.dev).
+FavorOS is installed	FavorOS ir instalēta
+FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.	FavorOS darbojas no USB diska: lietotnes glabājas atmiņā, un lielās neietilps. Instalējiet FavorOS, lai pilnvērtīgi izmantotu veikalu.
+FavorOS is up to date	FavorOS ir atjaunināta
+FavorOS Media	FavorOS Multivide
+FavorOS sysroot initialized:	FavorOS sysroot inicializēts:
+FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.	FavorOS atjauninājums {} ({:.1} MB, {2}) ir gatavs instalēšanai. Restartējiet datoru, lai to lietotu.
+FavorOS updates as a whole: the system image is replaced on restart, your files stay.	FavorOS atjauninās kopumā: sistēmas attēls tiek nomainīts restartējot, jūsu faili paliek.
+FavorOS Windows Runner	FavorOS Windows vide
+FavorOS {} is available	Ir pieejama FavorOS {}
+File	Fails
+File already exists	Fails jau pastāv
+File operations	Failu darbības
+Files	Faili
+Files found	Atrastie faili
+Filesystem	Failu sistēma
+Find	Meklēt
+Find in document	Meklēt dokumentā
+Find in history…	Meklēt vēsturē…
+Finding out where you are…	Nosaka jūsu atrašanās vietu…
+Fingers for gestures	Pirksti žestiem
+Finishing the setup…	Pabeidz iestatīšanu…
+Firewall	Ugunsmūris
+Firewall turned off.	Ugunsmūris ir izslēgts.
+Flatpak is not installed in this system.	Šajā sistēmā Flatpak nav instalēts.
+Folder	Mape
+Folder not found	Mape nav atrasta
+Folders	Mapes
+Folders first	Vispirms mapes
+Folds	Ieloces
+Font	Fonts
+Font size	Fonta izmērs
+For apps started after the change	Lietotnēm, kas palaistas pēc izmaiņām
+For example, Alex	Piemēram, Aleksis
+For example, Game server	Piemēram, Spēļu serveris
+For left-handed use, choose the right button	Kreiļiem izvēlieties labo pogu
+Forget	Aizmirst
+Format	Formāts
+format as boot partition	formatēt kā sāknēšanas sadaļu
+format as drive C:	formatēt kā disku C:
+Formatting boot partition {0}	Formatē sāknēšanas sadaļu {0}
+Formatting the UEFI system partition (FAT32) on {0}...	Formatē UEFI sistēmas sadaļu (FAT32) ierīcē {0}...
+Formatting {0} as ext4 (casefold for C:\\)...	Formatē {0} kā ext4 (casefold diskam C:\\)...
+Four or more disks; fast and survives a failed disk	Četri vai vairāk diski; ātrs un iztur diska bojājumu
+fps	fps
+Fractional scaling	Daļskaitļu mērogošana
+Free	Brīvs
+Free space	Brīvā vieta
+Free space: {}	Brīvā vieta: {}
+Frequency driver	Frekvences draiveris
+From	No
+From the location of your network	No jūsu tīkla atrašanās vietas
+from {}	no {}
+Frosted glass under the top bar, dock and menus	Matēts stikls zem augšējās joslas, doka un izvēlnēm
+Full charge capacity	Pilnas uzlādes ietilpība
+Fully charged	Pilnībā uzlādēts
+Games	Spēles
+Gateway	Vārteja
+gateway	vārteja
+GB	GB
+General	Vispārīgi
+Genie	Džins
+GHz	GHz
+GitHub API rate limit reached. Try again in a few minutes.	Sasniegts GitHub API pieprasījumu limits. Mēģiniet vēlreiz pēc dažām minūtēm.
+GitHub API returned HTTP {0}. Check your internet connection.	GitHub API atgrieza HTTP {0}. Pārbaudiet interneta savienojumu.
+GitHub API returned HTTP {0}. Repository: {1}	GitHub API atgrieza HTTP {0}. Krātuve: {1}
+GitHub connection error: {0}	GitHub savienojuma kļūda: {0}
+Go to desktop 1…4	Pāriet uz darbvirsmu 1…4
+Good afternoon, {}	Labdien, {}
+Good evening, {}	Labvakar, {}
+Good morning and the date in the top-left corner	“Labrīt” un datums augšējā kreisajā stūrī
+Good morning, {}	Labrīt, {}
+Good night, {}	Ar labu nakti, {}
+GPU	GPU
+GPU clock	GPU takts frekvence
+Graphics	Grafika
+Graphics and photo	Grafika un foto
+Gray	Pelēka
+Green	Zaļa
+Greeting	Sveiciens
+Group	Grupa
+h	h
+Handles	Turi
+Hard disk ({0})	Cietais disks ({0})
+Hardware address	Aparatūras adrese
+HDD	HDD
+Headphones, mice, keyboards and other devices	Austiņas, peles, tastatūras un citas ierīces
+Healthy	Labs
+hidden (Linux root isolated)	paslēpts (Linux sakne izolēta)
+High	Augsts
+High contrast	Augsts kontrasts
+High performance and power usage	Augsta veiktspēja un enerģijas patēriņš
+High priority	Augsta prioritāte
+Hills	Pakalni
+Hold a key here…	Turiet taustiņu šeit…
+Home	Mājas mape
+Home network	Mājas tīkls
+Horizon	Horizonts
+Hot corner, window switching and workspaces	Karstais stūris, logu pārslēgšana un darbvietas
+Hot corners	Karstie stūri
+How long to hold a key before it repeats	Cik ilgi turēt taustiņu, līdz tas sāk atkārtoties
+Huge	Milzīgs
+ICMP has no ports; leave the port empty.	ICMP nav portu; atstājiet porta lauku tukšu.
+Icon size	Ikonu izmērs
+Icons grow under the pointer	Ikonas palielinās zem rādītāja
+Icons on the desktop	Ikonas uz darbvirsmas
+If any disk fails, the data will be lost. Keep backups.	Ja kāds disks sabojājas, dati tiks zaudēti. Veidojiet dublējumus.
+If something broke after the last update.	Ja pēc pēdējā atjauninājuma kaut kas sabojājās.
+If the server asks for it	Ja serveris to pieprasa
+Ignore accidental touches while typing on the keyboard	Ignorēt nejaušus pieskārienus rakstīšanas laikā
+Image	Attēls
+Image Viewer	Attēlu skatītājs
+Images	Attēli
+Import a WireGuard or OpenVPN file, or enter PPTP server details.	Importējiet WireGuard vai OpenVPN failu vai ievadiet PPTP servera datus.
+In use	Lietošanā
+Include extension	Iekļaut paplašinājumu
+Incoming	Ienākošie
+Incoming connections are closed by default. Change profiles and rules in the Firewall app.	Ienākošie savienojumi pēc noklusējuma ir slēgti. Mainiet profilus un kārtulas lietotnē Ugunsmūris.
+Incoming connections are closed; ping and discovery in the local network work.	Ienākošie savienojumi ir slēgti; ping un ierīču atrašana lokālajā tīklā darbojas.
+Incomplete expression	Nepilnīga izteiksme
+Incomplete SSH key format (expected: <type> <base64> [comment])	Nepilnīgs SSH atslēgas formāts (gaidīts: <tips> <base64> [komentārs])
+Initialization error: {0}	Inicializācijas kļūda: {0}
+Initializing unified drive C:\\ (casefold, user {})...	Inicializē vienoto disku C:\\ (casefold, lietotājs {})...
+Input	Ievade
+Input device	Ievades ierīce
+Input level	Ievades līmenis
+Input sources	Ievades avoti
+Input volume	Ievades skaļums
+Install	Instalēt
+Install a program	Instalēt programmu
+Install now	Instalēt tūlīt
+Install on a single disk.	Instalēt vienā diskā.
+Installation failed	Instalēšana neizdevās
+Installation failed (code {0}).	Instalēšana neizdevās (kods {0}).
+Installation failed.	Instalēšana neizdevās.
+installed	instalēts
+Installed	Instalētās
+Installed version: {}	Instalētā versija: {}
+Installing FavorOS…	Instalē FavorOS…
+Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	Instalē UEFI sāknēšanas ielādētāju (BOOTX64.EFI + kodols) ierīcē {2} (spogulis {}/{})...
+Installing…	Instalē…
+Interface language	Saskarnes valoda
+Interface language, clock and time zone	Saskarnes valoda, pulkstenis un laika josla
+internal error	iekšēja kļūda
+Internet	Internets
+Invalid \\uXXXX	Nederīgs \\uXXXX
+Invalid characters in name	Nederīgas rakstzīmes nosaukumā
+Invalid disk configuration.	Nederīga disku konfigurācija.
+Invalid GitHub API response: {0}	Nederīga GitHub API atbilde: {0}
+Invalid hex number \\u{0}	Nederīgs heksadecimāls skaitlis \\u{0}
+Invalid JSON number	Nederīgs JSON skaitlis
+invalid package name	nederīgs pakotnes nosaukums
+Invalid UTF-8 string in JSON	Nederīga UTF-8 virkne JSON datos
+Invert selection	Invertēt atlasi
+Invisible on the network: no ping replies, protection against scans and SYN floods.	Neredzams tīklā: bez ping atbildēm, aizsardzība pret skenēšanu un SYN plūdiem.
+IP address: {}	IP adrese: {}
+IPv4 address	IPv4 adrese
+IPv6 address	IPv6 adrese
+Items in Trash can be restored or permanently removed.	Vienumus miskastē var atjaunot vai neatgriezeniski dzēst.
+Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}	Uzdevums pakalpojumam {0}.service neizdevās: {1}\nSkatīt: systemctl status {0} vai journalctl -u {0}
+KB	KB
+Keep	Paturēt
+Keep both	Paturēt abus
+Keep partitions	Saglabāt sadaļas
+Keep these display settings?	Paturēt šos displeja iestatījumus?
+Kernel	Kodols
+Keyboard	Tastatūra
+Keyboard shortcuts	Īsinājumtaustiņi
+Landscape	Ainava
+Landscape (flipped)	Ainava (apgriezta)
+Language	Valoda
+Large	Liels
+Large text	Liels teksts
+Last week	Pagājušajā nedēļā
+Late frames	Novēloti kadri
+Later	Vēlāk
+Launch preparation error: {0}	Palaišanas sagatavošanas kļūda: {0}
+Layout switching	Izkārtojumu pārslēgšana
+Layouts and keyboard shortcuts	Izkārtojumi un īsinājumtaustiņi
+Leave the new password empty to remove it.	Atstājiet jauno paroli tukšu, lai to noņemtu.
+Left	Pa kreisi
+Left {}%	Pa kreisi {}%
+License	Licence
+Light	Gaišs
+Light style	Gaišais stils
+Light waves	Gaismas viļņi
+Limit the rate of new connections.	Ierobežot jaunu savienojumu biežumu.
+lines	rindas
+Lines: {}	Rindas: {}
+Link	Saite
+Link speed	Savienojuma ātrums
+Listening ports	Klausīšanās porti
+Live	Dzīvie
+Live microphone level	Mikrofona līmenis reāllaikā
+Live pictures	Dzīvie attēli
+Live wallpapers are drawn by the graphics card and do not load the processor.	Dzīvos fona attēlus zīmē videokarte, un tie nenoslogo procesoru.
+Loading pictures…	Ielādē attēlus…
+Local disk	Lokālais disks
+Local disk (C:)	Lokālais disks (C:)
+Local network discovery	Lokālā tīkla noteikšana
+Location	Atrašanās vieta
+Lock	Bloķēt
+Lock screen	Bloķēt ekrānu
+Lock the screen	Bloķēt ekrānu
+Lock the screen after	Bloķēt ekrānu pēc
+Log	Žurnāls
+Log blocked packets	Reģistrēt bloķētās paketes
+Log out	Izrakstīties
+Logging of blocked packets is off (Overview → Protection).	Bloķēto pakešu reģistrēšana ir izslēgta (Pārskats → Aizsardzība).
+Logical processors	Loģiskie procesori
+Low	Zems
+Low priority	Zema prioritāte
+m	m
+Magnification	Palielinājums
+Magnifier	Lupa
+Magnifier: zoom in	Lupa: tuvināt
+Magnifier: zoom out	Lupa: tālināt
+Mail	Pasts
+Make a copy	Izveidot kopiju
+Make default	Iestatīt kā noklusējumu
+Make FavorOS easier to see, hear and use	Padariet FavorOS vieglāk saskatāmu, sadzirdamu un lietojamu
+Make primary	Iestatīt kā galveno
+Manual address	Manuāla adrese
+Manual partitioning	Manuāla sadalīšana
+Maximise	Maksimizēt
+Maximize window	Maksimizēt logu
+Maximum isolation: stealth mode and every blocked packet is logged.	Maksimāla izolācija: slēptais režīms un katras bloķētās paketes reģistrēšana.
+Maximum speed	Maksimālais ātrums
+MB	MB
+Mbit/s	Mbit/s
+mDNS, printers and file sharing in the home network.	mDNS, printeri un failu koplietošana mājas tīklā.
+Media	Multivide
+Media Player	Multivides atskaņotājs
+Medium	Vidējs
+Members	Sastāvs
+Memory	Atmiņa
+Memory clock	Atmiņas takts frekvence
+Memory composition	Atmiņas sastāvs
+Memory pressure	Atmiņas noslodze
+Menu key	Izvēlnes taustiņš
+Message bus between programs	Ziņojumu kopne starp programmām
+MHz	MHz
+Middle click emulation	Vidējā klikšķa emulācija
+Minimize animation	Minimizēšanas animācija
+Mirror	Spogulis
+Missing tag_name field in the GitHub Releases response	GitHub Releases atbildē trūkst lauka tag_name
+Mode	Režīms
+Model	Modelis
+Modified	Mainīts
+Modified:	Mainīts:
+More…	Vairāk…
+Mount	Piemontēt
+Mounted at	Piemontēts
+Mouse	Pele
+Mouse and touchpad	Pele un skārienpaliktnis
+Move	Pārvietot
+Move to Trash	Pārvietot uz miskasti
+Move to “%1”	Pārvietot uz “%1”
+Move window to the next workspace	Pārvietot logu uz nākamo darbvietu
+Move window to the previous workspace	Pārvietot logu uz iepriekšējo darbvietu
+Moving…	Pārvieto…
+ms	ms
+Multitasking	Vairākuzdevumu režīms
+Music	Mūzika
+Music and video	Mūzika un video
+Muted	Apklusināts
+My devices	Manas ierīces
+Name	Nosaukums
+Name + 001	Nosaukums + 001
+Name + 1	Nosaukums + 1
+Name + Date	Nosaukums + datums
+Name cannot be empty	Nosaukums nevar būt tukšs
+Named Pipe creation error: {0}	Named Pipe izveides kļūda: {0}
+Named Pipe read error: {0}	Named Pipe lasīšanas kļūda: {0}
+Named Pipe write error: {0}	Named Pipe rakstīšanas kļūda: {0}
+native binfmt_pe.ko in the kernel	iebūvētais binfmt_pe.ko kodolā
+Natural scrolling	Dabiskā ritināšana
+Nearby devices	Tuvumā esošās ierīces
+Needs {} disks	Nepieciešami {} diski
+Network	Tīkls
+Network connections	Tīkla savienojumi
+Network error while contacting GitHub: {0}	Tīkla kļūda, sazinoties ar GitHub: {0}
+Network name	Tīkla nosaukums
+Network printer	Tīkla printeris
+Network profile	Tīkla profils
+Network settings applied.	Tīkla iestatījumi lietoti.
+Never	Nekad
+new build	jauns būvējums
+New devices appear here automatically.	Jaunas ierīces šeit parādās automātiski.
+New document	Jauns dokuments
+New document.txt	Jauns dokuments.txt
+New folder	Jauna mape
+New folder with selection	Jauna mape ar atlasi
+New partition	Jauna sadaļa
+New password	Jaunā parole
+New rule	Jauna kārtula
+New tab	Jauna cilne
+New VPN connection	Jauns VPN savienojums
+New window	Jauns logs
+Newer	Jaunāki
+Next	Tālāk
+Next keyboard layout	Nākamais tastatūras izkārtojums
+Next workspace	Nākamā darbvieta
+nftables is not available here; rules are saved and applied in FavorOS.	nftables šeit nav pieejams; kārtulas tiek saglabātas un lietotas FavorOS.
+Night light	Nakts gaisma
+no	nē
+no (console / X11)	nē (konsole / X11)
+No adapter	Nav adaptera
+No app to open this file	Nav lietotnes šī faila atvēršanai
+No applications available	Nav pieejamu lietotņu
+No apps installed yet	Vēl nav instalētu lietotņu
+No apps yet	Vēl nav lietotņu
+No Bluetooth adapter	Nav Bluetooth adaptera
+No Bluetooth adapter found	Bluetooth adapteris nav atrasts
+no command	nav komandas
+No connection to GitHub. Check Wi-Fi or Ethernet.	Nav savienojuma ar GitHub. Pārbaudiet Wi-Fi vai Ethernet.
+no container \"{0}\"	nav konteinera “{0}”
+no container \"{0}\": favor-box create {0}	nav konteinera “{0}”: favor-box create {0}
+No emoji found	Emocijzīmes nav atrastas
+no ExecStart=	nav ExecStart=
+No file chosen (.conf)	Fails nav izvēlēts (.conf)
+No file chosen (.ovpn)	Fails nav izvēlēts (.ovpn)
+No free space found.	Brīva vieta nav atrasta.
+No matches	Nav atbilstību
+No matching files found	Atbilstoši faili nav atrasti
+No microphone	Nav mikrofona
+No new printers found	Jauni printeri nav atrasti
+No notifications	Nav paziņojumu
+No open windows	Nav atvērtu logu
+No paired devices	Nav pārī savienotu ierīču
+No partition selected for \"{}\".	Sadaļa “{}” nav atlasīta.
+no password	nav paroles
+No pictures here	Šeit nav attēlu
+No printers are set up yet.	Vēl nav iestatīts neviens printeris.
+No printers yet	Vēl nav printeru
+No programs are listening for connections.	Neviena programma neklausās savienojumus.
+No response from the GitHub API.	Nav atbildes no GitHub API.
+No RootFS image (*.sqsh) found in the GitHub release.	GitHub laidienā nav atrasts RootFS attēls (*.sqsh).
+No RT_GROUP_ICON icon group found in the file.	Failā nav atrasta RT_GROUP_ICON ikonu grupa.
+No rules yet.	Vēl nav kārtulu.
+No sound output found.	Skaņas izvade nav atrasta.
+No startup apps. Apps added to startup in their settings, and programs in the Windows Startup folder, appear here.	Nav startēšanas lietotņu. Šeit parādās lietotnes, kas pievienotas startēšanai to iestatījumos, un programmas no Windows mapes Startup.
+No suitable apps	Nav piemērotu lietotņu
+No VPN connections	Nav VPN savienojumu
+No Wi-Fi adapter	Nav Wi-Fi adaptera
+No Wi-Fi adapter found	Wi-Fi adapteris nav atrasts
+No Wi-Fi adapter found (/sys/class/net/*/wireless)	Wi-Fi adapteris nav atrasts (/sys/class/net/*/wireless)
+No windows on this desktop	Šajā darbvirsmā nav logu
+no {} image in the catalog	katalogā nav {} attēla
+None	Nav
+none	nav
+Normal	Normāls
+Not available	Nav pieejams
+Not chosen	Nav izvēlēts
+Not connected	Nav savienots
+Not defined	Nav definēts
+Not enough disk space.	Nepietiek vietas diskā.
+Not found	Nav atrasts
+not installed	nav instalēts
+not installed (expected in {})	nav instalēts (gaidīts šeit: {})
+not loaded (run: modprobe ntsync)	nav ielādēts (izpildiet: modprobe ntsync)
+not loaded (using user-space fallback)	nav ielādēts (tiek izmantots lietotājvides rezerves variants)
+Not measured	Nav mērīts
+Not mounted	Nav piemontēts
+not registered	nav reģistrēts
+Not running	Nedarbojas
+not set	nav iestatīts
+Not synchronized	Nav sinhronizēts
+Note: \"{0}\" is run as \"{1}\".	Piezīme: “{0}” tiek palaists kā “{1}”.
+Nothing	Nekas
+Nothing found	Nekas nav atrasts
+Nothing here yet	Šeit vēl nekā nav
+Nothing was blocked recently.	Pēdējā laikā nekas netika bloķēts.
+Notifications	Paziņojumi
+Notifications and calendar	Paziņojumi un kalendārs
+NT Registry read error: {0}	NT reģistra lasīšanas kļūda: {0}
+NT Registry write error: {0}	NT reģistra rakstīšanas kļūda: {0}
+NumLock on at startup	Ieslēgt NumLock startējot
+NVMe drive ({0})	NVMe disks ({0})
+occupies	aizņem
+off	izsl.
+Off	Izslēgts
+Off: the pointer moves exactly with the mouse — better for games and precise work	Izslēgts: rādītājs kustas precīzi līdzi pelei — labāk spēlēm un precīzam darbam
+Office	Birojs
+OK	Labi
+Older	Vecāki
+on	iesl.
+On	Ieslēgts
+On a schedule	Pēc grafika
+On battery	No akumulatora
+On-screen keyboard	Ekrāna tastatūra
+One disk	Viens disks
+Only in the notification list	Tikai paziņojumu sarakstā
+Only programs allowed by rules can connect out. For experts.	Savienoties uz āru var tikai kārtulās atļautās programmas. Pieredzējušiem lietotājiem.
+Only the current workspace	Tikai pašreizējā darbvieta
+Only urgent notifications show banners; the rest wait in the list	Paziņojumu joslas rāda tikai steidzamiem paziņojumiem; pārējie gaida sarakstā
+Open	Atvērt
+Open a PDF document to read it	Atveriet PDF dokumentu, lai to lasītu
+Open a video or music file to start playing	Atveriet video vai mūzikas failu, lai sāktu atskaņošanu
+Open Desktop in Files	Atvērt darbvirsmu Failos
+Open document	Atvērt dokumentu
+Open document…	Atvērt dokumentu…
+Open file	Atvērt failu
+Open file location	Atvērt faila atrašanās vietu
+Open files	Atvērtie faili
+Open file…	Atvērt failu…
+Open Firewall	Atvērt ugunsmūri
+Open in new tab	Atvērt jaunā cilnē
+Open in new window	Atvērt jaunā logā
+Open in Terminal	Atvērt terminālī
+Open in {}	Atvērt lietotnē {}
+Open media	Atvērt multividi
+Open ports	Atvērtie porti
+Open Settings	Atvērt Iestatījumus
+Open Terminal here	Atvērt termināli šeit
+Open the App Store	Atvērt Lietotņu veikalu
+Open Trash	Atvērt miskasti
+Open with	Atvērt ar
+Open With	Atvērt ar
+Open with…	Atvērt ar…
+Open · signal {}%	Atvērts · signāls {}%
+OpenVPN configuration	OpenVPN konfigurācija
+OpenVPN file	OpenVPN fails
+Orange	Oranža
+Orientation	Orientācija
+Other application…	Cita lietotne…
+Other computers can check that this one is online.	Citi datori var pārbaudīt, vai šis ir tiešsaistē.
+Other partitions left unchanged: {0}	Citas sadaļas atstātas nemainītas: {0}
+Others	Citi
+Otherwise Alt+Tab shows windows from all workspaces	Citādi Alt+Tab rāda logus no visām darbvietām
+Outgoing	Izejošie
+Output	Izvade
+Output and input devices, volume and system sounds	Izvades un ievades ierīces, skaļums un sistēmas skaņas
+Output device	Izvades ierīce
+Overall utilization	Kopējā noslodze
+Overview	Pārskats
+Overview and search	Pārskats un meklēšana
+Owner	Īpašnieks
+Package not found in the repositories.	Pakotne krātuvēs nav atrasta.
+Packets allowed	Atļautās paketes
+Packets blocked	Bloķētās paketes
+Pages	Lapas
+Pair	Savienot pārī
+Parent process	Vecākprocess
+Particles	Daļiņas
+Partition {} ({}, {}): {}	Sadaļa {} ({}, {}): {}
+Password	Parole
+Password changed.	Parole mainīta.
+Password removed. Anyone can unlock this computer.	Parole noņemta. Šo datoru var atbloķēt jebkurš.
+Paste	Ielīmēt
+Paste a public SSH key (ssh-ed25519 or ssh-rsa)	Ielīmējiet publisko SSH atslēgu (ssh-ed25519 vai ssh-rsa)
+Path	Ceļš
+Path copied	Ceļš nokopēts
+Pattern	Šablons
+Paused	Pauzēts
+PDF document	PDF dokuments
+PDF documents	PDF dokumenti
+PDF Viewer	PDF skatītājs
+PE parse error: {0}	PE parsēšanas kļūda: {0}
+per second	sekundē
+Performance	Veiktspēja
+Permissions	Atļaujas
+Petals	Ziedlapiņas
+Photos	Fotoattēli
+Pictures	Attēli
+PID	PID
+PIN or passkey	PIN vai piekļuves atslēga
+Pin to dock	Piespraust dokam
+Pinned and running apps. Click a running app to show or hide it.	Piespraustās un darbojošās lietotnes. Noklikšķiniet uz darbojošās lietotnes, lai to parādītu vai paslēptu.
+Platform	Platforma
+Play a short chime on the active output	Atskaņot īsu signālu aktīvajā izvades ierīcē
+Play sounds for notifications and system events	Atskaņot skaņas paziņojumiem un sistēmas notikumiem
+Plugged in	Pievienots tīklam
+Plugged in, not charging	Pievienots tīklam, nelādējas
+Pointer	Rādītājs
+Pointer acceleration	Rādītāja paātrinājums
+Pointer size	Rādītāja izmērs
+Pointer speed	Rādītāja ātrums
+Pointer speed, scrolling and touchpad gestures	Rādītāja ātrums, ritināšana un skārienpaliktņa žesti
+Port 22. Sign in with the system password or a key.	Ports 22. Pierakstieties ar sistēmas paroli vai atslēgu.
+Port 3389, for the Windows Remote Desktop client	Ports 3389 Windows attālās darbvirsmas klientam
+Port 5900	Ports 5900
+Port must be a number 1–65535, a range like 6000-6010 or a list.	Portam jābūt skaitlim 1–65535, diapazonam kā 6000-6010 vai sarakstam.
+Port or range	Ports vai diapazons
+Port {0} is reserved for the local RDP bridge — choose another port (for example, 5900).	Ports {0} ir rezervēts lokālajam RDP tiltam — izvēlieties citu portu (piemēram, 5900).
+port {}	ports {}
+Portals for Flatpak apps	Portāli Flatpak lietotnēm
+Portrait	Portrets
+Portrait (flipped)	Portrets (apgriezts)
+Position	Pozīcija
+Power	Barošana
+Power menu	Barošanas izvēlne
+Power mode	Barošanas režīms
+Power saver	Enerģijas taupīšana
+Power saving	Enerģijas taupīšana
+Preparing AUR package builds (base-devel, git, yay)…	Sagatavo AUR pakotņu būvēšanu (base-devel, git, yay)…
+Preparing disk {0}...	Sagatavo disku {0}...
+Preparing pacman keys…	Sagatavo pacman atslēgas…
+Preparing the disks…	Sagatavo diskus…
+Preparing…	Sagatavo…
+Presentation	Prezentācija
+Press Esc to cancel	Nospiediet Esc, lai atceltu
+Press keys…	Nospiediet taustiņus…
+Press left and right buttons together for a middle click	Nospiediet kreiso un labo pogu kopā, lai veiktu vidējo klikšķi
+Press modifier keys one at a time: Ctrl, then C instead of Ctrl+C	Nospiediet pārveidotājtaustiņus pa vienam: Ctrl, tad C, nevis Ctrl+C
+Press Super to see all windows, switch desktops and search for apps.	Nospiediet Super, lai redzētu visus logus, pārslēgtu darbvirsmas un meklētu lietotnes.
+Preview	Priekšskatījums
+Preview mode: disks will not be changed.	Priekšskatījuma režīms: diski netiks mainīti.
+Preview open windows when hovering a dock icon	Rādīt atvērto logu priekšskatījumu, novietojot kursoru uz doka ikonas
+Previous workspace	Iepriekšējā darbvieta
+Primary	Galvenais
+Primary button	Galvenā poga
+Primary display	Galvenais displejs
+Print	Drukāt
+Print on both sides	Drukāt abās pusēs
+Print test page	Drukāt testa lapu
+Printer	Printeris
+Printer address, e.g. 192.168.1.50	Printera adrese, piem., 192.168.1.50
+Printers	Printeri
+Printers connected with USB and printers on your network that support IPP Everywhere or AirPrint are found automatically.	Ar USB pievienotie printeri un tīkla printeri, kas atbalsta IPP Everywhere vai AirPrint, tiek atrasti automātiski.
+Printing…	Drukā…
+Priority	Prioritāte
+Prism	Prizma
+Private memory	Privātā atmiņa
+Processes	Procesi
+Processor	Procesors
+Profile: {}. Rules: {}.	Profils: {}. Kārtulas: {}.
+Program	Programma
+program not found in the menu	programma izvēlnē nav atrasta
+Programs	Programmas
+Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it.	Programmas šajā datorā, kas gaida tīkla savienojumus. Ports ir sasniedzams no ārpuses tikai tad, ja to atļauj kārtula.
+Properties	Rekvizīti
+protected	aizsargāts
+Protection	Aizsardzība
+Protection is off	Aizsardzība ir izslēgta
+Protection is on	Aizsardzība ir ieslēgta
+Protects this computer from unwanted network connections	Aizsargā šo datoru no nevēlamiem tīkla savienojumiem
+Proxy	Starpniekserveris
+Public network	Publisks tīkls
+PulseAudio compatibility	PulseAudio saderība
+Purple	Violeta
+Push the pointer into a screen corner to run an action	Pabīdiet rādītāju ekrāna stūrī, lai izpildītu darbību
+Put your device into pairing mode to make it visible here.	Ieslēdziet ierīcē savienošanas pārī režīmu, lai tā būtu redzama šeit.
+Quick Look	Ātrskats
+Quick settings	Ātrie iestatījumi
+RAID 0 · speed	RAID 0 · ātrums
+RAID 1 · mirror	RAID 1 · spogulis
+RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {0}).	RAID 10 nepieciešams pāra skaits disku, vismaz 4 (4, 6, 8; atlasīti: {0}).
+RAID 10 · speed and safety	RAID 10 · ātrums un drošība
+RAID 5 needs at least 3 disks (selected: {0}).	RAID 5 nepieciešami vismaz 3 diski (atlasīti: {0}).
+RAID 5 · balance	RAID 5 · līdzsvars
+RAID array	RAID masīvs
+Range	Diapazons
+RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	RDP konfigurēts portā {} (xrdp + favor-comp tilts tiks palaists FavorOS){1}
+RDP server (remote desktop)	RDP serveris (attālā darbvirsma)
+RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	RDP serveris (xrdp) darbojas portā {} (favor-comp tilts :{}){2}
+RDP server stopped{0}	RDP serveris apturēts{0}
+RDP settings (port {}) saved (starting it live on the host needs root){1}	RDP iestatījumi (ports {}) saglabāti (palaišanai tieši resursdatorā vajadzīgas root tiesības){1}
+Read	Lasīšana
+Read aloud	Lasīt skaļi
+reads up to {0}× faster	lasīšana līdz {0}× ātrāka
+reads up to {}× faster	lasīšana līdz {}× ātrāka
+Ready	Gatavs
+Ready to install	Gatavs instalēšanai
+real write	reālā rakstīšana
+Receive	Saņemšana
+Received	Saņemts
+Recent	Nesenie
+Recent documents	Nesenie dokumenti
+Recently blocked connections.	Nesen bloķētie savienojumi.
+Recently played	Nesen atskaņotie
+Recently used	Nesen lietotie
+recommended	ieteicams
+Recommended applications	Ieteicamās lietotnes
+Recovery	Atkopšana
+Red	Sarkana
+Redo	Atkārtot
+Redone	Atjaunots
+Reduced performance and power usage	Samazināta veiktspēja un enerģijas patēriņš
+Refresh	Atsvaidzināt
+Refresh rate	Atsvaidzes intensitāte
+Reject	Noraidīt
+Release over the dock to pin, or on the desktop to add a shortcut	Atlaidiet virs doka, lai piespraustu, vai uz darbvirsmas, lai pievienotu saīsni
+Release {0} has no *.sqsh file for an OTA update.	Laidienā {0} nav *.sqsh faila OTA atjauninājumam.
+Remote access	Attālā piekļuve
+Remote desktop (RDP)	Attālā darbvirsma (RDP)
+Removable	Noņemams
+Removable disk	Noņemamais disks
+Remove	Noņemt
+Remove from folder	Noņemt no mapes
+Remove installed Linux applications?	Noņemt instalētās Linux lietotnes?
+Remove the installation media and restart the computer.	Izņemiet instalēšanas datu nesēju un restartējiet datoru.
+Removing…	Noņem…
+Rename	Pārdēvēt
+Rename bookmark	Pārdēvēt grāmatzīmi
+Rename folder	Pārdēvēt mapi
+Repeat	Atkārtot
+Repeat delay	Atkārtošanas aizkave
+Repeat speed	Atkārtošanas ātrums
+Repeat the password	Atkārtojiet paroli
+Replace	Aizstāt
+Replace all	Aizstāt visu
+Replace text	Aizstāt tekstu
+Replace with	Aizstāt ar
+Replaced: {}	Aizstāts: {}
+Require encryption (MPPE 128-bit)	Pieprasīt šifrēšanu (MPPE 128 bitu)
+Reset all	Atiestatīt visu
+Resolution	Izšķirtspēja
+Resolution, refresh rate, scale, orientation and brightness	Izšķirtspēja, atsvaidzes intensitāte, mērogs, orientācija un spilgtums
+Restart	Restartēt
+Restart now	Restartēt tūlīt
+Restart to finish the update	Restartējiet, lai pabeigtu atjauninājumu
+restarted too often (start-limit-hit)	restartēts pārāk bieži (start-limit-hit)
+Restore	Atjaunot
+Restore or minimize window	Atjaunot vai minimizēt logu
+Results for “{}”	Rezultāti vaicājumam “{}”
+Return to the previous version	Atgriezties pie iepriekšējās versijas
+Revert	Atgriezt
+Review	Pārskats
+RFB/DES password	RFB/DES parole
+Right	Pa labi
+Right Alt	Labais Alt
+Right Ctrl	Labais Ctrl
+Right Win	Labais Win
+Right {}%	Pa labi {}%
+Roll back	Atgriezties
+Rollback to the previous FavorOS version is scheduled. Restart the system to perform it.	Ir ieplānota atgriešanās pie iepriekšējās FavorOS versijas. Restartējiet sistēmu, lai to izpildītu.
+Rules	Kārtulas
+Rules applied.	Kārtulas lietotas.
+Rules are active in the kernel. Profile: {}	Kārtulas ir aktīvas kodolā. Profils: {}
+Rules are checked from top to bottom; anything not allowed is blocked.	Kārtulas tiek pārbaudītas no augšas uz leju; viss, kas nav atļauts, tiek bloķēts.
+Rules are saved but not active yet. Press Apply.	Kārtulas ir saglabātas, bet vēl nav aktīvas. Nospiediet Lietot.
+Rules saved. They will be applied when FavorOS starts (no permission to change them now).	Kārtulas saglabātas. Tās tiks lietotas, kad startēs FavorOS (pašlaik nav atļaujas tās mainīt).
+Run	Palaist
+Run new task	Palaist jaunu uzdevumu
+Run with FavorOS (Windows)	Palaist ar FavorOS (Windows)
+Running	Darbojas
+s	s
+Safe to remove hardware	Aparatūru var droši noņemt
+Safely eject	Droši izņemt
+Same as HTTP	Tāpat kā HTTP
+Save	Saglabāt
+Save as	Saglabāt kā
+Save as…	Saglabāt kā…
+Save name	Saglabāt nosaukumu
+Saved	Saglabāts
+Saved networks	Saglabātie tīkli
+Scale	Mērogs
+Scheduled rollback cancelled.	Ieplānotā atgriešanās atcelta.
+Scientific	Zinātniskais
+Screen	Ekrāns
+Screen blank	Ekrāna nodzišana
+Screen brightness	Ekrāna spilgtums
+Screen reader	Ekrāna lasītājs
+Screen recording	Ekrāna ierakstīšana
+Screen sharing (VNC)	Ekrāna koplietošana (VNC)
+Screenshot	Ekrānuzņēmums
+Screenshot of an area	Apgabala ekrānuzņēmums
+Screenshot of the screen	Visa ekrāna uzņēmums
+Scrollback history	Ritināšanas vēsture
+Scrolling speed	Ritināšanas ātrums
+Search	Meklēt
+Search again	Meklēt vēlreiz
+Search by name or PID	Meklēt pēc nosaukuma vai PID
+Search emoji	Meklēt emocijzīmes
+Search in current folder and subfolders…	Meklēt pašreizējā mapē un apakšmapēs…
+Search languages	Meklēt valodas
+Search languages and layouts	Meklēt valodas un izkārtojumus
+Search programs	Meklēt programmas
+Search settings	Meklēt iestatījumos
+Searching for nearby devices…	Meklē tuvumā esošās ierīces…
+Secondary click	Sekundārais klikšķis
+Secure tunnels to your office or a private network: WireGuard, OpenVPN and PPTP.	Droši tuneļi uz biroju vai privātu tīklu: WireGuard, OpenVPN un PPTP.
+Secured · signal {}%	Aizsargāts · signāls {}%
+Seeing	Redze
+Select a disk.	Atlasiet disku.
+Select a nearby device below to pair it.	Atlasiet tuvumā esošu ierīci zemāk, lai savienotu to pārī.
+Select all	Atlasīt visu
+Select at least 2 disks for RAID 0.	RAID 0 atlasiet vismaz 2 diskus.
+Select at least 2 disks for RAID 1.	RAID 1 atlasiet vismaz 2 diskus.
+Select folder	Atlasīt mapi
+Select one disk.	Atlasiet vienu disku.
+Select or create a boot partition (EFI, 512 MB).	Atlasiet vai izveidojiet sāknēšanas sadaļu (EFI, 512 MB).
+Select or create a partition for drive C:.	Atlasiet vai izveidojiet sadaļu diskam C:.
+Selected items will be permanently deleted and cannot be restored.	Atlasītie vienumi tiks neatgriezeniski dzēsti, un tos nevarēs atjaunot.
+selected {}	atlasīti {}
+Selection	Atlase
+Send	Sūtīšana
+Sent	Nosūtīts
+Sent to the printer	Nosūtīts uz printeri
+Server	Serveris
+Servers	Serveri
+Servers from your router or provider	Serveri no maršrutētāja vai pakalpojumu sniedzēja
+Services	Pakalpojumi
+session user not found, running as root	sesijas lietotājs nav atrasts, darbojas kā root
+Set	Iestatīt
+set (SHA-256)	iestatīta (SHA-256)
+Set a password	Iestatīt paroli
+Set manually	Iestatīt manuāli
+Set the time zone automatically	Iestatīt laika joslu automātiski
+Set time automatically	Iestatīt laiku automātiski
+Setting up account {} (password={}, auto-login={})...	Iestata kontu {} (parole={}, automātiskā pierakstīšanās={})...
+Settings	Iestatījumi
+Several desktops	Vairākas darbvirsmas
+SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.	SHA-256 kontrolsummas neatbilstība! Gaidīts {}, saņemts {}. Lejupielāde noraidīta.
+SHA-256 verified ✓	SHA-256 verificēts ✓
+Shared	Koplietota
+Shared GPU memory	Koplietotā GPU atmiņa
+Show at start	Rādīt startējot
+Show battery percentage	Rādīt akumulatora procentu
+Show desktop	Rādīt darbvirsmu
+Show details	Rādīt detaļas
+Show hidden files	Rādīt slēptos failus
+Show in Files	Rādīt Failos
+Show in Store	Rādīt veikalā
+Show pointer	Rādīt rādītāju
+Show seconds	Rādīt sekundes
+Show the date	Rādīt datumu
+Show the top bar and dock on this screen	Rādīt augšējo joslu un doku šajā ekrānā
+Show Trash on Desktop	Rādīt miskasti uz darbvirsmas
+Show window previews	Rādīt logu priekšskatījumus
+Showing first 200 KB	Rāda pirmos 200 KB
+Shown on the Log page.	Redzams lapā Žurnāls.
+Shut down	Izslēgt
+Sign in automatically	Pierakstīties automātiski
+Sign-in and lock	Pierakstīšanās un bloķēšana
+Signal	Signāls
+Silently drop unwanted packets instead of refusing them.	Klusām atmest nevēlamās paketes, nevis tās noraidīt.
+Single click	Viens klikšķis
+Single disk	Viens disks
+Size	Izmērs
+Size, GB	Izmērs, GB
+Skip	Izlaist
+Skip the lock screen when the computer starts	Izlaist bloķēšanas ekrānu, datoram startējoties
+Sleep	Miega režīms
+Slow motion of the live wallpaper on the desktop	Lēna dzīvā fona attēla kustība uz darbvirsmas
+Small	Mazs
+Smart	Vieds
+Smooth (display rate)	Plūstoši (displeja frekvence)
+Smooth cursor animation	Plūstoša kursora animācija
+Smooth transitions in windows and menus	Plūstošas pārejas logos un izvēlnēs
+Snap to the left / right half	Piespraust kreisajai / labajai pusei
+Snap windows	Logu piespraušana
+software fallback (FS without -O casefold)	programmatūras rezerves režīms (FS bez -O casefold)
+Some target names conflict with existing files.	Daži mērķa nosaukumi konfliktē ar esošajiem failiem.
+Sort alphabetically	Kārtot alfabētiski
+Sort by	Kārtot pēc
+Sound	Skaņa
+Sound test	Skaņas pārbaude
+Source	Avots
+Source address	Avota adrese
+Source code	Pirmkods
+Source file	Avota fails
+Source must be any, an IP address or a network like 192.168.1.0/24.	Avotam jābūt any, IP adresei vai tīklam kā 192.168.1.0/24.
+Speaks the focused window, notifications and menu items	Nolasa aktīvo logu, paziņojumus un izvēlnes vienumus
+Special characters	Speciālās rakstzīmes
+Speech synthesis is not installed in this system image	Runas sintēze šajā sistēmas attēlā nav instalēta
+Speed	Ātrums
+Speed and mirror	Ātrums un spogulis
+Speed and protection	Ātrums un aizsardzība
+Spreadsheet	Izklājlapa
+SquashFS verified ✓	SquashFS verificēts ✓
+SSD	SSD
+SSD drive ({0})	SSD disks ({0})
+SSH (terminal)	SSH (terminālis)
+SSH configured on port {} (the dropbear daemon will start in FavorOS){1}	SSH konfigurēts portā {} (dropbear dēmons tiks palaists FavorOS){1}
+SSH remote access	SSH attālā piekļuve
+SSH server (Dropbear) running on port {}{1}	SSH serveris (Dropbear) darbojas portā {}{1}
+SSH server (remote terminal)	SSH serveris (attālais terminālis)
+SSH server stopped{0}	SSH serveris apturēts{0}
+SSH settings (port {}) saved (starting it live on the host needs root){1}	SSH iestatījumi (ports {}) saglabāti (palaišanai tieši resursdatorā vajadzīgas root tiesības){1}
+Standard performance and power usage	Standarta veiktspēja un enerģijas patēriņš
+Start	Sākt
+Start at	Sākt no
+Start it: favor-svc daemon &	Palaidiet to: favor-svc daemon &
+start process did not finish in time	startēšanas process nepabeidza darbu laikā
+start process exited: {}	startēšanas process beidza darbu: {}
+Started	Palaists
+Started the separate “FavorOS Firewall” app	Palaista atsevišķā lietotne “FavorOS ugunsmūris”
+Starting service {0}…	Palaiž pakalpojumu {0}…
+Startup apps	Startēšanas lietotnes
+Startup impact	Ietekme uz startēšanu
+State	Stāvoklis
+Status	Statuss
+Stealth mode	Slēptais režīms
+Sticky keys	Lipīgie taustiņi
+Stop recording	Apturēt ierakstīšanu
+Stopped	Apturēts
+Stored	Saglabāts
+Strict	Stingrs
+Stronger text and borders in the shell and FavorOS apps	Izteiktāks teksts un apmales čaulā un FavorOS lietotnēs
+Style	Stils
+Suspended	Pieturēts
+Swap	Maiņvieta
+Swap Alt and Win	Apmainīt Alt un Win
+Swap file	Maiņvietas fails
+Swipe up for overview and apps, left or right to switch workspaces	Velciet uz augšu pārskatam un lietotnēm, pa kreisi vai pa labi — darbvietu pārslēgšanai
+Switch keyboard layout	Pārslēgt tastatūras izkārtojumu
+Switch layouts with	Pārslēgt izkārtojumus ar
+Switch window	Pārslēgt logu
+Switch windows	Pārslēgt logus
+Switching between apps (Alt+Tab)	Pārslēgšanās starp lietotnēm (Alt+Tab)
+Symbols	Simboli
+SYN flood protection	Aizsardzība pret SYN plūdiem
+Synchronize	Sinhronizēt
+Synchronize now	Sinhronizēt tūlīt
+Synchronized	Sinhronizēts
+system	sistēmas
+System default	Sistēmas noklusējums
+System details	Sistēmas informācija
+System folder	Sistēmas mape
+System library {0} is missing: add it to the C:\\Windows\\System32 base layer or a compat-db.toml rule	Trūkst sistēmas bibliotēkas {0}: pievienojiet to C:\\Windows\\System32 bāzes slānim vai compat-db.toml kārtulai
+System processes	Sistēmas procesi
+System sounds	Sistēmas skaņas
+System sounds volume	Sistēmas skaņu skaļums
+Tags	Birkas
+Tap to click	Pieskāriens klikšķim
+Tap with one finger to left-click, two fingers to right-click	Pieskarieties ar vienu pirkstu kreisajam klikšķim, ar diviem — labajam
+Task Manager	Uzdevumu pārvaldnieks
+Task manager	Uzdevumu pārvaldnieks
+TB	TB
+Technology	Tehnoloģija
+Temperature	Temperatūra
+Terminal	Terminālis
+Test	Pārbaudīt
+Test PE generated ({2}): {} ({} bytes)	Ģenerēts testa PE ({2}): {} ({} baiti)
+Text	Teksts
+Text 20 % larger	Teksts par 20 % lielāks
+Text document	Teksta dokuments
+Text Editor	Teksta redaktors
+Text files	Teksta faili
+Text to add	Pievienojamais teksts
+The app exited with code {}.	Lietotne beidza darbu ar kodu {}.
+The app needs the .NET / Wine Mono runtime in the FavorOS image	Lietotnei nepieciešams .NET / Wine Mono izpildlaiks FavorOS attēlā
+The boot partition is too small (100 MB or more is needed).	Sāknēšanas sadaļa ir pārāk maza (nepieciešami vismaz 100 MB).
+The boot partition needs 512 MB of free space.	Sāknēšanas sadaļai nepieciešami 512 MB brīvas vietas.
+The built-in Win32 engine was not found (expected in {}/bin/wine or in PATH).\nIn Stage 2 the engine (Wine + DXVK + VKD3D) will be packaged into the FavorOS image.	Iebūvētais Win32 dzinējs nav atrasts (gaidīts {}/bin/wine vai PATH).\n2. posmā dzinējs (Wine + DXVK + VKD3D) tiks iekļauts FavorOS attēlā.
+The catalogue is empty	Katalogs ir tukšs
+The Compose key types characters like «, », —, €, ©, é: press it, then two keys (for example Compose < < = «).	Taustiņš Compose ievada tādas rakstzīmes kā «, », —, €, ©, é: nospiediet to un tad divus taustiņus (piemēram, Compose < < = «).
+The current password is wrong.	Pašreizējā parole ir nepareiza.
+the daemon exited right after starting	dēmons beidza darbu uzreiz pēc palaišanas
+The disk uses the old MBR format. To install FavorOS, wipe the disk (a GPT table will be created).	Diskā izmantots vecais MBR formāts. Lai instalētu FavorOS, izdzēsiet disku (tiks izveidota GPT tabula).
+The disk will be wiped completely ({} partitions will be deleted)	Disks tiks pilnībā izdzēsts (tiks dzēstas {} sadaļas)
+The document has unsaved changes. Discard them?	Dokumentā ir nesaglabātas izmaiņas. Vai atmest tās?
+The downloaded file is not a valid SquashFS image.	Lejupielādētais fails nav derīgs SquashFS attēls.
+The favor-fwcore app was not found (/usr/bin/favor-fwcore)	Lietotne favor-fwcore nav atrasta (/usr/bin/favor-fwcore)
+The FavorOS service manager is not responding ({}: {1}).	FavorOS pakalpojumu pārvaldnieks nereaģē ({}: {1}).
+The first layout is used by default. Switch between them with the shortcut below or from the top bar.	Pirmais izkārtojums tiek izmantots pēc noklusējuma. Pārslēdziet tos ar īsinājumtaustiņu zemāk vai augšējā joslā.
+The gateway must be in the same network as the address.	Vārtejai jābūt tajā pašā tīklā, kur adresei.
+The key must be on a single line	Atslēgai jābūt vienā rindā
+The language changes immediately in the shell and the apps.	Valoda čaulā un lietotnēs mainās nekavējoties.
+The new partition \"{}\" did not appear in the system.	Jaunā sadaļa “{}” sistēmā neparādījās.
+The package conflicts with programs already installed.	Pakotne konfliktē ar jau instalētajām programmām.
+The password must be at least 4 characters long.	Parolei jābūt vismaz 4 rakstzīmes garai.
+The password must have at least 4 characters.	Parolē jābūt vismaz 4 rakstzīmēm.
+The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password.	Parole aizsargā bloķēšanas ekrānu un attālo pierakstīšanos (SSH). Atstājiet tukšu, lai pierakstītos bez paroles.
+The password protects the lock screen, the console and remote sign-in (SSH).	Parole aizsargā bloķēšanas ekrānu, konsoli un attālo pierakstīšanos (SSH).
+The passwords do not match.	Paroles nesakrīt.
+The picture of this layout is not available.	Šī izkārtojuma attēls nav pieejams.
+The prepared update was cancelled and removed from disk.	Sagatavotais atjauninājums tika atcelts un noņemts no diska.
+The previous settings return in {} s.	Iepriekšējie iestatījumi atgriezīsies pēc {} s.
+The previous version will start after restart	Pēc restartēšanas startēs iepriekšējā versija
+The printing service is not running in this system image.	Drukāšanas pakalpojums šajā sistēmas attēlā nedarbojas.
+The quick brown fox jumps over the lazy dog	Glāžšķūņa rūķīši dzērumā čiepj Baha koncertflīģeļu vākus
+The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	Atlasītajiem diskiem ir atšķirīgs izmērs ({} un {}): RAID masīva izmērs tiks pielāgots mazākajam diskam ({}).
+The speed of RAID 0 and the reliability of RAID 1.	RAID 0 ātrums un RAID 1 uzticamība.
+The Start menu is empty ({}).	Sākuma izvēlne ir tukša ({}).
+The system keeps running	Sistēma turpina darboties
+The tools for this VPN type are not installed in this system image.	Šī VPN tipa rīki šajā sistēmas attēlā nav instalēti.
+The VNC port must be in the range 1024..65535 (usually 5900).	VNC portam jābūt diapazonā 1024..65535 (parasti 5900).
+The whole disk is erased and used for FavorOS.	Viss disks tiek izdzēsts un izmantots FavorOS.
+The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	Viss disks tiek izdzēsts. Vai jums ir vairāki diski? Izvēlieties «RAID masīvs», lai tos apvienotu.
+The whole disk is used for FavorOS	Viss disks tiek izmantots FavorOS
+The whole system updates at once and can roll back if something goes wrong.	Visa sistēma atjauninās vienlaikus un var atgriezties, ja kaut kas noiet greizi.
+The {} container already exists	Konteiners {} jau pastāv
+The {} container is ready. Its programs will appear in the FavorOS menu.	Konteiners {} ir gatavs. Tā programmas parādīsies FavorOS izvēlnē.
+Theme	Motīvs
+Theme, accent colour and wallpaper	Motīvs, akcenta krāsa un fona attēls
+There are unsaved changes.	Ir nesaglabātas izmaiņas.
+These are installed applications. Please remove them via the Store.	Šīs ir instalētās lietotnes. Lūdzu, noņemiet tās caur Veikalu.
+They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	Tie darbojas FavorOS sesijā (favor-comp). Palaidiet FavorOS parastajā režīmā un atveriet šo lapu vēlreiz.
+This cannot be undone.	Šo darbību nevar atsaukt.
+This folder is empty	Šī mape ir tukša
+This is how text looks with your settings.	Šādi izskatās teksts ar jūsu iestatījumiem.
+This is the installation USB drive — you cannot install onto it.	Šis ir instalēšanas USB disks — tajā nevar instalēt.
+This item will be permanently deleted and cannot be restored.	Šis vienums tiks neatgriezeniski dzēsts, un to nevarēs atjaunot.
+This month	Šomēnes
+This name cannot be used	Šo nosaukumu nevar izmantot
+this package has no windowed program: start it from the Terminal	šajā pakotnē nav loga programmas: palaidiet to no Termināļa
+This release only has an ISO image. For a seamless OTA update, attach favoros-rootfs.sqsh (script os-builder/publish-release.sh).	Šajā laidienā ir tikai ISO attēls. Nevainojamam OTA atjauninājumam pievienojiet favoros-rootfs.sqsh (skripts os-builder/publish-release.sh).
+This week	Šonedēļ
+Thousands of Linux apps from Flathub: browsers, office, games, graphics.	Tūkstošiem Linux lietotņu no Flathub: pārlūki, birojs, spēles, grafika.
+Threads	Pavedieni
+Three or more disks; survives one failed disk	Trīs vai vairāk diski; iztur viena diska bojājumu
+Throughput	Caurlaidspēja
+Tick two or more disks — they become one drive C:. Everything on them will be erased.	Atzīmējiet divus vai vairāk diskus — tie kļūs par vienu disku C:. Viss tajos esošais tiks izdzēsts.
+Time	Laiks
+Time left	Atlikušais laiks
+Time zone	Laika josla
+to	līdz
+Today	Šodien
+Too many attempts. Try again in {} s.	Pārāk daudz mēģinājumu. Mēģiniet vēlreiz pēc {} s.
+Top bar	Augšējā josla
+Top left	Augšā pa kreisi
+Top right	Augšā pa labi
+Touchpad	Skārienpaliktnis
+Touchpad gestures	Skārienpaliktņa žesti
+Transfer rate	Pārsūtīšanas ātrums
+Trash	Miskaste
+Trash is empty	Miskaste ir tukša
+Try again	Mēģināt vēlreiz
+Try FavorOS without installing	Izmēģināt FavorOS bez instalēšanas
+Try it	Izmēģināt
+Try it: click or double-click here, scroll over it	Izmēģiniet: noklikšķiniet vai veiciet dubultklikšķi šeit, ritiniet virs tā
+Turn off only for servers without encryption.	Izslēdziet tikai serveriem bez šifrēšanas.
+Turn off screen	Izslēgt ekrānu
+Turn off to allow keys only	Izslēdziet, lai atļautu tikai atslēgas
+Turn on and off at set times	Ieslēgt un izslēgt noteiktos laikos
+Turn the screen off after inactivity	Izslēgt ekrānu pēc bezdarbības
+Two-finger click	Klikšķis ar diviem pirkstiem
+Type	Tips
+Type the name of a program, a command or a Windows program (.exe).	Ierakstiet programmas nosaukumu, komandu vai Windows programmu (.exe).
+Type to search apps and files	Rakstiet, lai meklētu lietotnes un failus
+Type with the mouse or a touch screen; also opens from the keyboard icon in the panel	Rakstiet ar peli vai skārienekrānu; atverama arī no tastatūras ikonas panelī
+Type:	Tips:
+Typing	Rakstīšana
+Underline	Pasvītrojums
+Undo	Atsaukt
+Undone	Atsaukts
+Unexpected character '{}' at position {}	Negaidīta rakstzīme '{}' pozīcijā {}
+Unexpected end of JSON	Negaidītas JSON beigas
+Ungroup folder	Atgrupēt mapi
+Universal access	Pieejamība
+Unknown date	Nezināms datums
+unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	nezināma distribūcija “{0}” (pieejamas: ubuntu, debian, fedora, arch)
+Unknown program	Nezināma programma
+unknown source	nezināms avots
+unpacking failed	atpakošana neizdevās
+Unpin from dock	Atspraust no doka
+Unsupported SSH key type: {}	Neatbalstīts SSH atslēgas tips: {}
+Untagged	Bez birkām
+Unterminated \\uXXXX escape	Nepabeigta \\uXXXX atsoļa sekvence
+Unterminated escape sequence	Nepabeigta atsoļa sekvence
+Unterminated JSON string	Nepabeigta JSON virkne
+Until full	Līdz pilnai uzlādei
+Untitled	Bez nosaukuma
+Up time	Darbības laiks
+Up to 4 layouts can be active at once.	Vienlaikus var būt aktīvi līdz 4 izkārtojumiem.
+up to {0}× faster	līdz {0}× ātrāk
+up to {}× faster	līdz {}× ātrāk
+Update	Atjaunināt
+Update all	Atjaunināt visu
+Updates	Atjauninājumi
+Updates work on the installed system	Atjauninājumi darbojas instalētajā sistēmā
+Updating the package list…	Atjaunina pakotņu sarakstu…
+Usage: service <service> start|stop|restart|reload|status | service --status-all	Lietošana: service <pakalpojums> start|stop|restart|reload|status | service --status-all
+USB and network printers, print queue	USB un tīkla printeri, drukas rinda
+USB drive ({0})	USB disks ({0})
+Use a fixed IP address instead of getting one automatically (DHCP)	Izmantot fiksētu IP adresi, nevis saņemt to automātiski (DHCP)
+Use a proxy server	Izmantot starpniekserveri
+use as boot partition (no formatting)	izmantot kā sāknēšanas sadaļu (bez formatēšanas)
+Use as default	Izmantot kā noklusējumu
+Use groups	Izmantot grupas
+Useful for Mac keyboards	Noderīgi Mac tastatūrām
+User	Lietotājs
+user \"{0}\" not found	lietotājs “{0}” nav atrasts
+user \"{0}\" not found in /etc/passwd	lietotājs “{0}” nav atrasts /etc/passwd
+user \"{0}\" not found in container {1}	lietotājs “{0}” nav atrasts konteinerā {1}
+User name	Lietotājvārds
+Users	Lietotāji
+Utilities	Utilītas
+Utilization	Noslodze
+Version	Versija
+Version {}	Versija {}
+Version, hardware and what FavorOS is built on	Versija, aparatūra un uz kā veidota FavorOS
+Video	Video
+Video memory	Videoatmiņa
+Videos	Video
+VirtIO virtual disk ({0})	VirtIO virtuālais disks ({0})
+Visibility	Redzamība
+visible	redzams
+VNC server (RFB 3.8) active on port {} ({1}{2}){3}	VNC serveris (RFB 3.8) aktīvs portā {} ({1}{2}){3}
+VNC server (screen sharing)	VNC serveris (ekrāna koplietošana)
+VNC server disabled{0}	VNC serveris atspējots{0}
+Volume	Skaļums
+VPN	VPN
+Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD	Vulkan (DXVK/VKD3D) inicializācijas kļūda: pārbaudiet GPU draiveri (/dev/dri) un Vulkan ICD
+W	W
+Wallpaper	Fona attēls
+Warmer colours in the evening are easier on the eyes and help you fall asleep	Siltākas krāsas vakarā mazāk nogurdina acis un palīdz aizmigt
+Web browser	Tīmekļa pārlūks
+Welcome to FavorOS	Laipni lūdzam FavorOS
+Welcome, {}!	Laipni lūdzam, {}!
+What do you want to do?	Ko vēlaties darīt?
+Where to install	Kur instalēt
+Which app opens links, music, videos, photos and documents	Kura lietotne atver saites, mūziku, video, fotoattēlus un dokumentus
+Wi-Fi	Wi-Fi
+Wi-Fi and VPN	Wi-Fi un VPN
+Wi-Fi connection	Wi-Fi savienojums
+Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right.	Wi-Fi, Bluetooth, skaņa, spilgtums un tumšais stils — augšā pa labi.
+Will be deleted	Tiks dzēsts
+Window	Logs
+Window to the left half	Logs kreisajā pusē
+Window to the right half	Logs labajā pusē
+Windows	Windows
+Windows and workspaces overview	Logu un darbvietu pārskats
+Windows programs	Windows programmas
+Windows: {}	Logi: {}
+Wired	Vadu tīkls
+Wired connection	Vadu savienojums
+WireGuard configuration	WireGuard konfigurācija
+WireGuard file	WireGuard fails
+Working folder	Darba mape
+Working set	Darba kopa
+Workspace 1	Darbvieta 1
+Workspace 2	Darbvieta 2
+Workspace 3	Darbvieta 3
+Workspace 4	Darbvieta 4
+wpa_supplicant error: {}	wpa_supplicant kļūda: {}
+Wrap	Aplauzt
+Write	Rakstīšana
+Wrong password. Try again.	Nepareiza parole. Mēģiniet vēlreiz.
+Yellow	Dzeltena
+Yes	Jā
+yes	jā
+Yesterday	Vakar
+You can change them in Settings → Keyboard.	Tos varat mainīt sadaļā Iestatījumi → Tastatūra.
+You can find it in the app menu.	To varat atrast lietotņu izvēlnē.
+Your account, password and sign-in	Jūsu konts, parole un pierakstīšanās
+Your computer is protected	Jūsu dators ir aizsargāts
+Your desktop	Jūsu darbvirsma
+Your name	Jūsu vārds
+Zombie	Zombijs
+{0} (Flathub, bwrap sandbox={1})	{0} (Flathub, bwrap izolācija={1})
+{0} B	{0} B
+{0}: a built-in FavorOS service, always enabled.\n	{0}: iebūvēts FavorOS pakalpojums, vienmēr iespējots.\n
+{0}: a built-in FavorOS service, managed by the system.	{0}: iebūvēts FavorOS pakalpojums, ko pārvalda sistēma.
+{0}: a built-in FavorOS service, started by the system.	{0}: iebūvēts FavorOS pakalpojums, ko palaiž sistēma.
+{0}: this unit type is not supported in FavorOS, skipping.	{0}: šis vienības tips FavorOS netiek atbalstīts, izlaiž.
+{0}: unknown package type (need .deb, .rpm or .pkg.tar.zst)	{0}: nezināms pakotnes tips (nepieciešams .deb, .rpm vai .pkg.tar.zst)
+{1} Details: {}	{1} Detaļas: {}
+{1} error: {}	{1} kļūda: {}
+{1} Release page: {}	{1} Laidiena lapa: {}
+{1} {} failed: {2} {3}	{1} {} neizdevās: {2} {3}
+{:.0} GB, {:.0} GB free	{:.0} GB, {:.0} GB brīvi
+{:.0} KB	{:.0} KB
+{:.0} MB	{:.0} MB
+{:.1} GB	{:.1} GB
+{:.1} MB	{:.1} MB
+{:.2} TB	{:.2} TB
+{} exited: {1}	{} beidza darbu: {1}
+{} free	{} brīvi
+{} h	{} h
+{} h {} min	{} h {} min
+{} in queue	{} rindā
+{} items	{} vienumi
+{} left	atlicis {}
+{} min	{} min
+{} pages	{} lapas
+{} remaining	atlicis {}
+{} until full	{} līdz pilnai uzlādei
+{}% · charging	{}% · uzlādējas
+{}: timed out	{}: iestājās taimauts
+“%1” did not close. End it forcibly? Unsaved data will be lost.	“%1” neaizvērās. Vai pārtraukt piespiedu kārtā? Nesaglabātie dati tiks zaudēti.
+“{}” is installed	“{}” ir instalēta
+↑↓ choose · Enter paste · Esc close	↑↓ izvēlēties · Enter ielīmēt · Esc aizvērt
+↗ Link	↗ Saite
+Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.	Aizvērtās programmas atkal atveras ātrāk, bet izmantotā atmiņa nesamazinās. Kad izslēgts, kešatmiņa tiek notīrīta dažas sekundes pēc programmas aizvēršanas.
+Keep file cache in memory	Glabāt failu kešatmiņu atmiņā
+Cannot set the clock	Neizdevās iestatīt pulksteni
+dark from	tumšs no
+FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses.	FavorOS ir brīvā programmatūra ar GNU GPL 3. vai jaunākas versijas licenci. Visu komponentu licences atrodas mapē /usr/share/licenses.
+Licences	Licences
+Light by day, dark after sunset	Gaišs dienā, tumšs pēc saulrieta
+light from	gaišs no
+No connection to the time servers	Nav savienojuma ar laika serveriem
+Off: the date and time are set below	Izslēgts: datums un laiks tiek iestatīti zemāk
+Synchronized at	Sinhronizēts plkst.
+This date does not exist	Šāds datums neeksistē
+Waiting for the network	Gaida tīklu

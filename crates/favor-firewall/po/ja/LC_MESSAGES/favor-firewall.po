@@ -4,229 +4,229 @@ msgstr ""
 "Language: ja\n"
 
 msgid "Allow"
-msgstr ""
+msgstr "許可"
 
 msgid "Block"
-msgstr ""
+msgstr "ブロック"
 
 msgid "Reject"
-msgstr ""
+msgstr "拒否"
 
 msgid "Home network"
-msgstr ""
+msgstr "ホームネットワーク"
 
 msgid "Public network"
-msgstr ""
+msgstr "パブリックネットワーク"
 
 msgid "Strict"
-msgstr ""
+msgstr "厳格"
 
 msgid "Incoming connections are closed; ping and discovery in the local network work."
-msgstr ""
+msgstr "着信接続は遮断されますが、ローカルネットワーク内での ping とデバイス検出は機能します。"
 
 msgid "Invisible on the network: no ping replies, protection against scans and SYN floods."
-msgstr ""
+msgstr "ネットワーク上で非表示：ping に応答せず、スキャンや SYN フラッドから保護します。"
 
 msgid "Maximum isolation: stealth mode and every blocked packet is logged."
-msgstr ""
+msgstr "最大限の隔離：ステルスモードを有効にし、ブロックしたすべてのパケットを記録します。"
 
 msgid "SSH server (remote terminal)"
-msgstr ""
+msgstr "SSH サーバー (リモートターミナル)"
 
 msgid "RDP server (remote desktop)"
-msgstr ""
+msgstr "RDP サーバー (リモートデスクトップ)"
 
 msgid "VNC server (screen sharing)"
-msgstr ""
+msgstr "VNC サーバー (画面共有)"
 
 msgid "Firewall"
-msgstr ""
+msgstr "ファイアウォール"
 
 msgid "Overview"
-msgstr ""
+msgstr "概要"
 
 msgid "Rules"
-msgstr ""
+msgstr "ルール"
 
 msgid "Open ports"
-msgstr ""
+msgstr "開放ポート"
 
 msgid "Log"
-msgstr ""
+msgstr "ログ"
 
 msgid "Your computer is protected"
-msgstr ""
+msgstr "コンピューターは保護されています"
 
 msgid "Protection is off"
-msgstr ""
+msgstr "保護はオフです"
 
 msgid "All incoming connections are allowed. Turn protection on to block them."
-msgstr ""
+msgstr "すべての着信接続が許可されています。ブロックするには保護をオンにしてください。"
 
 msgid "nftables is not available here; rules are saved and applied in FavorOS."
-msgstr ""
+msgstr "ここでは nftables を利用できません。ルールは保存され、FavorOS 起動時に適用されます。"
 
 msgid "Rules are active in the kernel. Profile: {}"
-msgstr ""
+msgstr "ルールはカーネルで有効です。プロファイル：{}"
 
 msgid "Rules are saved but not active yet. Press Apply."
-msgstr ""
+msgstr "ルールは保存されましたが、まだ有効になっていません。「適用」を押してください。"
 
 msgid "Packets allowed"
-msgstr ""
+msgstr "許可されたパケット"
 
 msgid "Packets blocked"
-msgstr ""
+msgstr "ブロックされたパケット"
 
 msgid "Listening ports"
-msgstr ""
+msgstr "待ち受けポート"
 
 msgid "Network profile"
-msgstr ""
+msgstr "ネットワークプロファイル"
 
 msgid "Protection"
-msgstr ""
+msgstr "保護"
 
 msgid "Answer ping"
-msgstr ""
+msgstr "ping に応答する"
 
 msgid "Other computers can check that this one is online."
-msgstr ""
+msgstr "他のコンピューターからこのコンピューターのオンライン状態を確認できます。"
 
 msgid "Local network discovery"
-msgstr ""
+msgstr "ローカルネットワーク検出"
 
 msgid "mDNS, printers and file sharing in the home network."
-msgstr ""
+msgstr "ホームネットワーク内での mDNS、プリンター、ファイル共有を許可します。"
 
 msgid "Stealth mode"
-msgstr ""
+msgstr "ステルスモード"
 
 msgid "Silently drop unwanted packets instead of refusing them."
-msgstr ""
+msgstr "不要なパケットを拒否応答せず静かに破棄します。"
 
 msgid "SYN flood protection"
-msgstr ""
+msgstr "SYN フラッド対策"
 
 msgid "Limit the rate of new connections."
-msgstr ""
+msgstr "新規接続のレートを制限します。"
 
 msgid "Log blocked packets"
-msgstr ""
+msgstr "ブロックしたパケットを記録"
 
 msgid "Shown on the Log page."
-msgstr ""
+msgstr "「ログ」ページに表示されます。"
 
 msgid "Block outgoing by default"
-msgstr ""
+msgstr "デフォルトで発信をブロック"
 
 msgid "Only programs allowed by rules can connect out. For experts."
-msgstr ""
+msgstr "ルールで許可されたプログラムのみ外部に接続できます。上級者向け。"
 
 msgid "Rules are checked from top to bottom; anything not allowed is blocked."
-msgstr ""
+msgstr "ルールは上から順に評価され、許可されていない接続はすべてブロックされます。"
 
 msgid "Cancel"
-msgstr ""
+msgstr "キャンセル"
 
 msgid "Add rule"
-msgstr ""
+msgstr "ルールを追加"
 
 msgid "New rule"
-msgstr ""
+msgstr "新しいルール"
 
 msgid "Name"
-msgstr ""
+msgstr "名前"
 
 msgid "For example, Game server"
-msgstr ""
+msgstr "例：ゲームサーバー"
 
 msgid "Port or range"
-msgstr ""
+msgstr "ポートまたは範囲"
 
 msgid "Source address"
-msgstr ""
+msgstr "送信元アドレス"
 
 msgid "any or 192.168.1.0/24"
-msgstr ""
+msgstr "any または 192.168.1.0/24"
 
 msgid "Incoming"
-msgstr ""
+msgstr "着信"
 
 msgid "Outgoing"
-msgstr ""
+msgstr "発信"
 
 msgid "Port must be a number 1–65535, a range like 6000-6010 or a list."
-msgstr ""
+msgstr "ポートには 1–65535 の数値、6000-6010 のような範囲、またはカンマ区切りのリストを指定してください。"
 
 msgid "Source must be any, an IP address or a network like 192.168.1.0/24."
-msgstr ""
+msgstr "送信元には any、IP アドレス、または 192.168.1.0/24 のようなネットワークを指定してください。"
 
 msgid "Enter a name for the rule."
-msgstr ""
+msgstr "ルール名を入力してください。"
 
 msgid "ICMP has no ports; leave the port empty."
-msgstr ""
+msgstr "ICMP にはポートがありません。ポート欄は空のままにしてください。"
 
 msgid "Add"
-msgstr ""
+msgstr "追加"
 
 msgid "No rules yet."
-msgstr ""
+msgstr "ルールはまだありません。"
 
 msgid "port {}"
-msgstr ""
+msgstr "ポート {}"
 
 msgid "from {}"
-msgstr ""
+msgstr "{} から"
 
 msgid "system"
-msgstr ""
+msgstr "システム"
 
 msgid "Delete"
-msgstr ""
+msgstr "削除"
 
 msgid "Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it."
-msgstr ""
+msgstr "このコンピューター上でネットワーク接続を待ち受けているプログラムです。外部からポートに接続できるのは、ルールで許可された場合のみです。"
 
 msgid "No programs are listening for connections."
-msgstr ""
+msgstr "接続を待ち受けているプログラムはありません。"
 
 msgid "Unknown program"
-msgstr ""
+msgstr "不明なプログラム"
 
 msgid "Allowed"
-msgstr ""
+msgstr "許可"
 
 msgid "Recently blocked connections."
-msgstr ""
+msgstr "最近ブロックされた接続です。"
 
 msgid "Logging of blocked packets is off (Overview → Protection)."
-msgstr ""
+msgstr "ブロックしたパケットの記録はオフです (概要 → 保護)。"
 
 msgid "Nothing was blocked recently."
-msgstr ""
+msgstr "最近ブロックされた接続はありません。"
 
 msgid "There are unsaved changes."
-msgstr ""
+msgstr "未保存の変更があります。"
 
 msgid "Rules applied."
-msgstr ""
+msgstr "ルールを適用しました。"
 
 msgid "Rules saved. They will be applied when FavorOS starts (no permission to change them now)."
-msgstr ""
+msgstr "ルールを保存しました。FavorOS 起動時に適用されます (現在は変更権限がありません)。"
 
 msgid "Could not apply the rules: {}"
-msgstr ""
+msgstr "ルールを適用できませんでした：{}"
 
 msgid "Firewall turned off."
-msgstr ""
+msgstr "ファイアウォールをオフにしました。"
 
 msgid "Revert"
-msgstr ""
+msgstr "元に戻す"
 
 msgid "Applying…"
-msgstr ""
+msgstr "適用中…"
 
 msgid "Apply"
-msgstr ""
+msgstr "適用"

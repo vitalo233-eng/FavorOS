@@ -345,6 +345,10 @@ def cmd_cldr():
         for d in range(7):
             rows[f"@day_abbr_fmt.{d}"] = day_abbr_fmt[d]
         # Week data depends on the country: ja_JP starts on Sunday, ja alone would not.
+        try:
+            rows["@decimal"] = loc.number_symbols["latn"]["decimal"]
+        except (KeyError, TypeError):
+            rows["@decimal"] = loc.number_symbols.get("decimal", ".")
         rows["@first_day"] = str(Locale.parse(l[1]).first_week_day)
         for zone, cc in zones:
             city = get_timezone_location(zone, locale=loc, return_city=True)

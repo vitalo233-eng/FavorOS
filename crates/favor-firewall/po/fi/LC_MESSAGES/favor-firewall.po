@@ -4,229 +4,229 @@ msgstr ""
 "Language: fi\n"
 
 msgid "Allow"
-msgstr ""
+msgstr "Salli"
 
 msgid "Block"
-msgstr ""
+msgstr "Estä"
 
 msgid "Reject"
-msgstr ""
+msgstr "Hylkää"
 
 msgid "Home network"
-msgstr ""
+msgstr "Kotiverkko"
 
 msgid "Public network"
-msgstr ""
+msgstr "Julkinen verkko"
 
 msgid "Strict"
-msgstr ""
+msgstr "Tiukka"
 
 msgid "Incoming connections are closed; ping and discovery in the local network work."
-msgstr ""
+msgstr "Saapuvat yhteydet on estetty; ping ja lähiverkon laitteiden löytäminen toimivat."
 
 msgid "Invisible on the network: no ping replies, protection against scans and SYN floods."
-msgstr ""
+msgstr "Näkymätön verkossa: ei ping-vastauksia, suoja skannauksilta ja SYN-tulvilta."
 
 msgid "Maximum isolation: stealth mode and every blocked packet is logged."
-msgstr ""
+msgstr "Enimmäiseristys: piilotila ja jokainen estetty paketti kirjataan lokiin."
 
 msgid "SSH server (remote terminal)"
-msgstr ""
+msgstr "SSH-palvelin (etäpääte)"
 
 msgid "RDP server (remote desktop)"
-msgstr ""
+msgstr "RDP-palvelin (etätyöpöytä)"
 
 msgid "VNC server (screen sharing)"
-msgstr ""
+msgstr "VNC-palvelin (näytön jakaminen)"
 
 msgid "Firewall"
-msgstr ""
+msgstr "Palomuuri"
 
 msgid "Overview"
-msgstr ""
+msgstr "Yleiskuva"
 
 msgid "Rules"
-msgstr ""
+msgstr "Säännöt"
 
 msgid "Open ports"
-msgstr ""
+msgstr "Avoimet portit"
 
 msgid "Log"
-msgstr ""
+msgstr "Loki"
 
 msgid "Your computer is protected"
-msgstr ""
+msgstr "Tietokoneesi on suojattu"
 
 msgid "Protection is off"
-msgstr ""
+msgstr "Suojaus on pois päältä"
 
 msgid "All incoming connections are allowed. Turn protection on to block them."
-msgstr ""
+msgstr "Kaikki saapuvat yhteydet on sallittu. Ota suojaus käyttöön estääksesi ne."
 
 msgid "nftables is not available here; rules are saved and applied in FavorOS."
-msgstr ""
+msgstr "nftables ei ole käytettävissä tässä; säännöt tallennetaan ja otetaan käyttöön FavorOS:ssä."
 
 msgid "Rules are active in the kernel. Profile: {}"
-msgstr ""
+msgstr "Säännöt ovat aktiivisia ytimessä. Profiili: {}"
 
 msgid "Rules are saved but not active yet. Press Apply."
-msgstr ""
+msgstr "Säännöt on tallennettu, mutta eivät vielä käytössä. Paina Käytä."
 
 msgid "Packets allowed"
-msgstr ""
+msgstr "Sallitut paketit"
 
 msgid "Packets blocked"
-msgstr ""
+msgstr "Estetyt paketit"
 
 msgid "Listening ports"
-msgstr ""
+msgstr "Kuuntelevat portit"
 
 msgid "Network profile"
-msgstr ""
+msgstr "Verkkoprofiili"
 
 msgid "Protection"
-msgstr ""
+msgstr "Suojaus"
 
 msgid "Answer ping"
-msgstr ""
+msgstr "Vastaa ping-kutsuihin"
 
 msgid "Other computers can check that this one is online."
-msgstr ""
+msgstr "Muut tietokoneet voivat tarkistaa, että tämä kone on verkossa."
 
 msgid "Local network discovery"
-msgstr ""
+msgstr "Lähiverkon laitteiden löytäminen"
 
 msgid "mDNS, printers and file sharing in the home network."
-msgstr ""
+msgstr "mDNS, tulostimet ja tiedostojen jako kotiverkossa."
 
 msgid "Stealth mode"
-msgstr ""
+msgstr "Piilotila"
 
 msgid "Silently drop unwanted packets instead of refusing them."
-msgstr ""
+msgstr "Pudota ei-toivotut paketit äänettömästi hylkäämisen sijaan."
 
 msgid "SYN flood protection"
-msgstr ""
+msgstr "SYN-tulvasuojaus"
 
 msgid "Limit the rate of new connections."
-msgstr ""
+msgstr "Rajoita uusien yhteyksien määrää."
 
 msgid "Log blocked packets"
-msgstr ""
+msgstr "Kirjaa estetyt paketit lokiin"
 
 msgid "Shown on the Log page."
-msgstr ""
+msgstr "Näkyy Loki-sivulla."
 
 msgid "Block outgoing by default"
-msgstr ""
+msgstr "Estä lähtevät yhteydet oletuksena"
 
 msgid "Only programs allowed by rules can connect out. For experts."
-msgstr ""
+msgstr "Vain sääntöjen sallimat ohjelmat voivat yhdistää ulospäin. Kokeneille käyttäjille."
 
 msgid "Rules are checked from top to bottom; anything not allowed is blocked."
-msgstr ""
+msgstr "Säännöt tarkistetaan ylhäältä alas; kaikki sallimaton estetään."
 
 msgid "Cancel"
-msgstr ""
+msgstr "Peruuta"
 
 msgid "Add rule"
-msgstr ""
+msgstr "Lisää sääntö"
 
 msgid "New rule"
-msgstr ""
+msgstr "Uusi sääntö"
 
 msgid "Name"
-msgstr ""
+msgstr "Nimi"
 
 msgid "For example, Game server"
-msgstr ""
+msgstr "Esimerkiksi Pelipalvelin"
 
 msgid "Port or range"
-msgstr ""
+msgstr "Portti tai väli"
 
 msgid "Source address"
-msgstr ""
+msgstr "Lähdeosoite"
 
 msgid "any or 192.168.1.0/24"
-msgstr ""
+msgstr "any tai 192.168.1.0/24"
 
 msgid "Incoming"
-msgstr ""
+msgstr "Saapuvat"
 
 msgid "Outgoing"
-msgstr ""
+msgstr "Lähtevät"
 
 msgid "Port must be a number 1–65535, a range like 6000-6010 or a list."
-msgstr ""
+msgstr "Portin on oltava luku 1–65535, väli kuten 6000-6010 tai luettelo."
 
 msgid "Source must be any, an IP address or a network like 192.168.1.0/24."
-msgstr ""
+msgstr "Lähteen on oltava any, IP-osoite tai verkko kuten 192.168.1.0/24."
 
 msgid "Enter a name for the rule."
-msgstr ""
+msgstr "Anna säännölle nimi."
 
 msgid "ICMP has no ports; leave the port empty."
-msgstr ""
+msgstr "ICMP ei käytä portteja; jätä porttikenttä tyhjäksi."
 
 msgid "Add"
-msgstr ""
+msgstr "Lisää"
 
 msgid "No rules yet."
-msgstr ""
+msgstr "Ei vielä sääntöjä."
 
 msgid "port {}"
-msgstr ""
+msgstr "portti {}"
 
 msgid "from {}"
-msgstr ""
+msgstr "osoitteesta {}"
 
 msgid "system"
-msgstr ""
+msgstr "järjestelmä"
 
 msgid "Delete"
-msgstr ""
+msgstr "Poista"
 
 msgid "Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it."
-msgstr ""
+msgstr "Tämän tietokoneen ohjelmat, jotka odottavat verkkoyhteyksiä. Portti on tavoitettavissa ulkopuolelta vain, jos sääntö sallii sen."
 
 msgid "No programs are listening for connections."
-msgstr ""
+msgstr "Yksikään ohjelma ei kuuntele yhteyksiä."
 
 msgid "Unknown program"
-msgstr ""
+msgstr "Tuntematon ohjelma"
 
 msgid "Allowed"
-msgstr ""
+msgstr "Sallittu"
 
 msgid "Recently blocked connections."
-msgstr ""
+msgstr "Äskettäin estetyt yhteydet."
 
 msgid "Logging of blocked packets is off (Overview → Protection)."
-msgstr ""
+msgstr "Estettyjen pakettien lokitus on pois päältä (Yleiskuva → Suojaus)."
 
 msgid "Nothing was blocked recently."
-msgstr ""
+msgstr "Mitään ei ole estetty viime aikoina."
 
 msgid "There are unsaved changes."
-msgstr ""
+msgstr "Tallentamattomia muutoksia on jäljellä."
 
 msgid "Rules applied."
-msgstr ""
+msgstr "Säännöt otettu käyttöön."
 
 msgid "Rules saved. They will be applied when FavorOS starts (no permission to change them now)."
-msgstr ""
+msgstr "Säännöt tallennettu. Ne otetaan käyttöön FavorOS:n käynnistyessä (ei oikeuksia muuttaa niitä nyt)."
 
 msgid "Could not apply the rules: {}"
-msgstr ""
+msgstr "Sääntöjä ei voitu ottaa käyttöön: {}"
 
 msgid "Firewall turned off."
-msgstr ""
+msgstr "Palomuuri poistettu käytöstä."
 
 msgid "Revert"
-msgstr ""
+msgstr "Palauta"
 
 msgid "Applying…"
-msgstr ""
+msgstr "Otetaan käyttöön…"
 
 msgid "Apply"
-msgstr ""
+msgstr "Käytä"

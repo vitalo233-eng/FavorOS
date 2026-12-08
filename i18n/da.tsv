@@ -1,0 +1,1587 @@
+# English source	translation
+       Restart the computer: favor-init will apply it atomically with a .prev backup.	       Genstart computeren: favor-init anvender den atomisk med en .prev-sikkerhedskopi.
+  [OK] Case-insensitive NT Registry: {0}	  [OK] Versaluafhængigt NT-register: {0}
+  [OK] FavorOS {1} update prepared ({}).	  [OK] FavorOS {1}-opdatering klargjort ({}).
+  [{}] Drive C:\\         : {} (casefold={})	  [{}] Drev C:\\          : {} (casefold={})
+  [{}] Flatpak store     : {}	  [{}] Flatpak-butik     : {}
+  [{}] Kernel /dev/ntsync: {}	  [{}] Kerne /dev/ntsync : {}
+  [{}] KVM virtualization: {}	  [{}] KVM-virtualisering: {}
+  [{}] Module /dev/favor_nt: {}	  [{}] Modul /dev/favor_nt: {}
+  [{}] Module binfmt_pe  : {}	  [{}] Modul binfmt_pe   : {}
+  [{}] Wayland session   : {}	  [{}] Wayland-session   : {}
+  [{}] Win32 engine      : {}	  [{}] Win32-motor       : {}
+  Architecture   : {}	  Arkitektur     : {}
+  Command        : {}	  Kommando       : {}
+  Current version: {0}	  Nuværende version: {0}
+  Database rules : {}	  Databaseregler : {}
+  Downloading    : {0}	  Henter         : {0}
+  Drive C:\\   : {}	  Drev C:\\    : {}
+  Drive Z:\\   : {}	  Drev Z:\\    : {}
+  Environment    :	  Miljø          :
+  Graphics       : {}	  Grafik         : {}
+  Hint           : run `favor update --apply` or open \"Settings -> OS Update\".	  Tip            : kør `favor update --apply` eller åbn ”Indstillinger -> OS-opdatering”.
+  Icon saved: {} ({} bytes)	  Ikon gemt: {} ({} bytes)
+  Icons in .rsrc : {}	  Ikoner i .rsrc : {}
+  Imports ({})    : {}	  Importer ({})   : {}
+  Installer      : {}	  Installationsprogram: {}
+  Latest release : {0} ({1})	  Seneste udgivelse: {0} ({1})
+  Linux path     : {}	  Linux-sti      : {}
+  Manifest DPI   : {}	  Manifest-DPI   : {}
+  Manifest UAC   : {}	  Manifest-UAC   : {}
+  OS root     : {}	  OS-rod      : {}
+  OTA image      : not attached (expected favoros-rootfs.sqsh in the release).	  OTA-billede    : ikke vedhæftet (forventede favoros-rootfs.sqsh i udgivelsen).
+  OTA image      : {0}	  OTA-billede    : {0}
+  Page           : https://github.com/{0}/releases	  Side           : https://github.com/{0}/releases
+  Repository     : https://github.com/{0}	  Arkiv          : https://github.com/{0}
+  Runtimes       : {}	  Kørselsmiljøer : {}
+  Sections ({})   : {}	  Sektioner ({})  : {}
+  Shader cache: {}	  Shader-cache: {}
+  Status         : FavorOS {0} is up to date.	  Status         : FavorOS {0} er opdateret.
+  Status         : the repository has no published releases yet.	  Status         : arkivet har ingen udgivne versioner endnu.
+  Status         : update available {0} -> {1}!	  Status         : opdatering tilgængelig {0} -> {1}!
+  Subsystem      : {}	  Undersystem    : {}
+  Target type    : {}	  Måltype        : {}
+  Type           : {}	  Type           : {}
+  Wayland driver : {}	  Wayland-driver : {}
+  Win32 engine   : {}	  Win32-motor    : {}
+  Windows path   : {}	  Windows-sti    : {}
+  Windows version: {}	  Windows-version: {}
+ • firewall: {0}	 • firewall: {0}
+ • port {}/TCP opened in the firewall	 • port {}/TCP åbnet i firewallen
+ • RDP firewall rule disabled	 • RDP-firewallregel deaktiveret
+ • SSH firewall rule disabled	 • SSH-firewallregel deaktiveret
+ • VNC firewall rule disabled	 • VNC-firewallregel deaktiveret
+% Utilization	% udnyttelse
+(built-in FavorOS service)	(indbygget FavorOS-tjeneste)
+(outside C:\\)	(uden for C:\\)
++ Copy	+ Kopiér
++ Drive C:	+ Drev C:
++ EFI	+ EFI
+, view only	, skrivebeskyttet
+.deb package (Debian / Ubuntu)	.deb-pakke (Debian / Ubuntu)
+.rpm package (Fedora / Red Hat)	.rpm-pakke (Fedora / Red Hat)
+/s	/s
+1 hour	1 time
+1 min	1 min
+10 min	10 min
+15 min	15 min
+2 hours	2 timer
+2 min	2 min
+20 min	20 min
+24-hour clock	24-timers ur
+3 and 4	3 og 4
+30 days	30 dage
+30 min	30 min
+45 min	45 min
+5 min	5 min
+60 seconds	60 sekunder
+7 days	7 dage
+<not installed>	<ikke installeret>
+=== PE analysis: {} ===	=== PE-analyse: {} ===
+[Preview] Checking {} selected disks and clearing old metadata...	[Forhåndsvisning] Kontrollerer {} valgte diske og rydder gamle metadata...
+[Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Forhåndsvisning] Udruller FavorOS 0.5 og profilen C:\\Users\\{} (adgangskode: {}, autologin: {})
+[Preview] mdadm {}	[Forhåndsvisning] mdadm {}
+[Preview] Mirroring the UEFI bootloader to {} ESP partition(s)...	[Forhåndsvisning] Spejler UEFI-opstartsindlæseren til {} ESP-partition(er)...
+[Preview] mkfs.ext4 -L FavorOS_C -O casefold {}	[Forhåndsvisning] mkfs.ext4 -L FavorOS_C -O casefold {}
+[Preview] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}	[Forhåndsvisning] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}
+\n=== FavorOS auto profile (no manual setup) ===	\n=== Automatisk FavorOS-profil (ingen manuel opsætning) ===
+\nPress Enter to close the window…	\nTryk på Enter for at lukke vinduet…
+A fast system that runs Windows and Linux programs side by side. A short tour — one minute.	Et hurtigt system, der kører Windows- og Linux-programmer side om side. En kort rundvisning — ét minut.
+A program is still running in this terminal. Closing will terminate it.	Et program kører stadig i denne terminal. Hvis du lukker den, afsluttes programmet.
+About	Om
+About you	Om dig
+Above normal	Over normal
+Accent colour	Accentfarve
+Access to display, keyboard and mouse	Adgang til skærm, tastatur og mus
+Accessibility	Tilgængelighed
+active	aktiv
+active (kernel NT Registry + Named Pipes)	aktiv (NT-register i kernen + Named Pipes)
+Active time	Aktiv tid
+active via binfmt_misc	aktiv via binfmt_misc
+Adapter	Netværkskort
+Add	Tilføj
+Add a layout	Tilføj et layout
+Add a printer	Tilføj en printer
+Add by address	Tilføj via adresse
+Add layout…	Tilføj layout…
+Add printer	Tilføj printer
+Add printer…	Tilføj printer…
+Add rule	Tilføj regel
+Add text	Tilføj tekst
+Add to desktop	Tilføj til skrivebordet
+Add to favorites	Tilføj til favoritter
+Add VPN	Tilføj VPN
+Added to the menu: {}	Tilføjet til menuen: {}
+Address	Adresse
+Address of this computer: {}	Denne computers adresse: {}
+administrator	administrator
+Administrator	Administrator
+After name	Efter navn
+Airplane mode	Flytilstand
+Alert sounds	Advarselslyde
+Algorithm	Algoritme
+Align to grid	Juster til gitter
+All	Alle
+all	alle
+All apps	Alle apps
+All apps are up to date	Alle apps er opdaterede
+All data on the selected disks or partitions marked for erasing will be lost.	Alle data på valgte diske eller partitioner, der er markeret til sletning, vil gå tabt.
+All incoming connections are allowed.	Alle indgående forbindelser er tilladt.
+All incoming connections are allowed. Turn protection on to block them.	Alle indgående forbindelser er tilladt. Slå beskyttelsen til for at blokere dem.
+Allow	Tillad
+Allow password sign-in	Tillad login med adgangskode
+Allowed	Tilladt
+Always	Altid
+An item with this name already exists	Et element med dette navn findes allerede
+Animate wallpaper	Animér baggrundsbillede
+Animation frame rate	Billedhastighed for animationer
+Animations	Animationer
+Answer ping	Besvar ping
+any or 192.168.1.0/24	any eller 192.168.1.0/24
+Any time	Når som helst
+App notifications	App-notifikationer
+App Store	Appbutik
+Appearance	Udseende
+Applications	Programmer
+Apply	Anvend
+Apply to all	Anvend på alle
+Applying…	Anvender…
+Apps	Apps
+Apps appear here after they send their first notification.	Apps vises her, når de har sendt deres første notifikation.
+Apps from Flathub run in a sandbox and are updated separately from FavorOS.	Apps fra Flathub kører i en sandkasse og opdateres separat fra FavorOS.
+Arch Linux package	Arch Linux-pakke
+Archive	Arkiv
+Archives	Arkiver
+Array type	RAID-type
+Assembling array {} ({}) on {}...	Samler RAID-sæt {} ({}) på {}...
+Audio	Lyd
+Audio and video server	Lyd- og videoserver
+Audio device manager	Lydenhedshåndtering
+Aurora	Nordlys
+Auto	Auto
+Auto-hide	Skjul automatisk
+Automatic DNS	Automatisk DNS
+Automatic firewall sync is off	Automatisk firewall-synkronisering er slået fra
+Automatic suspend (on battery)	Automatisk hviletilstand (på batteri)
+Automatic suspend (plugged in)	Automatisk hviletilstand (tilsluttet strøm)
+Available	Tilgængelig
+available (/dev/dri)	tilgængelig (/dev/dri)
+available (/dev/kvm)	tilgængelig (/dev/kvm)
+Available networks	Tilgængelige netværk
+Average frame time	Gennemsnitlig billedtid
+B	B
+Back	Tilbage
+Background opacity	Baggrundens uigennemsigtighed
+Background processes	Baggrundsprocesser
+Backup of the previous version (favor-rootfs.sqsh.prev) not found.	Sikkerhedskopi af den forrige version (favor-rootfs.sqsh.prev) blev ikke fundet.
+Balance	Balance
+Balanced	Balanceret
+Banners on screen	Bannere på skærmen
+Banners, «Do not disturb» and notifications from apps	Bannere, ”Forstyr ikke” og notifikationer fra apps
+Base name	Grundnavn
+Base speed	Basishastighed
+Basic	Standard
+Batch rename	Masseomdøbning
+Batch rename…	Masseomdøbning…
+Battery	Batteri
+Battery health	Batteritilstand
+Battery, power mode and automatic suspend	Batteri, strømtilstand og automatisk hviletilstand
+Beam	Streg
+Before name	Før navn
+Below normal	Under normal
+Bitrate	Bitrate
+Black and white	Sort-hvid
+Blinking cursor	Blinkende markør
+Block	Blokér
+Block outgoing by default	Blokér udgående som standard
+Bloom	Blomstring
+Blue	Blå
+Bluetooth	Bluetooth
+Bluetooth pairing	Bluetooth-parring
+Blur behind panels	Sløring bag paneler
+Boot (EFI)	Opstart (EFI)
+Bottom	Nederst
+Bottom left	Nederst til venstre
+Bottom right	Nederst til højre
+Bottom-right corner	Nederste højre hjørne
+Brightness	Lysstyrke
+Brightness is controlled by the monitor.	Lysstyrken styres af skærmen.
+Buffers	Buffere
+By date	Efter dato
+By tags	Efter mærker
+By type	Efter type
+Bypass for	Undtag for
+cache	cache
+Cached	Cachet
+Calculating…	Beregner…
+Calculator	Lommeregner
+Cancel	Annuller
+Cancel jobs	Annuller job
+Cancel the update	Annuller opdateringen
+Cannot add the printer	Kan ikke tilføje printeren
+Cannot divide by zero	Kan ikke dividere med nul
+Cannot end a system process or the FavorOS shell itself.	Kan ikke afslutte en systemproces eller selve FavorOS-skallen.
+Cannot open the picture	Kan ikke åbne billedet
+Cannot play this file	Kan ikke afspille denne fil
+cannot reach images.linuxcontainers.org: check your internet connection	kan ikke få kontakt til images.linuxcontainers.org: tjek din internetforbindelse
+Cannot start the player	Kan ikke starte afspilleren
+Capacity	Kapacitet
+Caps Lock key	Caps Lock-tast
+Case sensitive	Forskel på store og små bogstaver
+Center	Centreret
+Change password	Skift adgangskode
+Change picture	Skift billede
+Change wallpaper	Skift baggrundsbillede
+Change…	Skift…
+Characters: {}	Tegn: {}
+Charge	Opladning
+Charge cycles	Opladningscyklusser
+Charging	Oplader
+Check for updates	Søg efter opdateringer
+Check now	Søg nu
+Check that the printer is switched on, or enter its address below.	Tjek, at printeren er tændt, eller indtast dens adresse nedenfor.
+Check the address: it should look like 192.168.1.50/24.	Tjek adressen: den skal se ud som 192.168.1.50/24.
+Check the clock against internet time servers	Synkroniser uret mod tidsservere på internettet
+Checking for updates…	Søger efter opdateringer…
+Checking…	Kontrollerer…
+Choose a balance between performance and battery life	Vælg balancen mellem ydeevne og batteritid
+Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	Vælg en partition til drev C: og en opstartspartition (EFI). Ledig plads kan bruges til nye.
+Choose a picture for the lock screen and the sign-in screen	Vælg et billede til låseskærmen og loginskærmen
+Choose the language of the system. You can change it later in Settings.	Vælg systemets sprog. Du kan ændre det senere i Indstillinger.
+Choose…	Vælg…
+City, country or UTC offset	By, land eller UTC-forskydning
+Clear	Ryd
+Clear all	Ryd alle
+Clearing old RAID metadata and preparing disks...	Rydder gamle RAID-metadata og klargør diske...
+Click a display to configure its settings.	Klik på en skærm for at ændre dens indstillinger.
+Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	Klik på en genvej og tryk på nye taster. Esc annullerer, Backspace slår genvejen fra.
+Click the clock at the top of the screen.	Klik på uret øverst på skærmen.
+Click to insert · Esc close	Klik for at indsætte · Esc luk
+Click to sign in	Klik for at logge ind
+Click to unlock	Klik for at låse op
+Clipboard	Udklipsholder
+Clipboard and emoji	Udklipsholder og emoji
+Clipboard history	Udklipshistorik
+Close	Luk
+Close all windows	Luk alle vinduer
+Close tab	Luk fane
+Close terminal?	Luk terminalen?
+Close the window	Luk vinduet
+Close window	Luk vindue
+Colour	Farve
+Colour warmth	Farvevarme
+Combines the disks into one fast drive C:.	Samler diskene til ét hurtigt drev C:.
+Command line	Kommandolinje
+Compatibility for X11 programs	Kompatibilitet til X11-programmer
+Completed	Fuldført
+Compose key	Compose-tast
+Compositor and desktop shell	Kompositor og skrivebordsskal
+Compositor frames	Kompositorbilleder
+Compress	Komprimér
+Compressed memory (zram)	Komprimeret hukommelse (zram)
+Compressing…	Komprimerer…
+Compression ratio	Komprimeringsgrad
+Computer name	Computernavn
+Confirm	Bekræft
+Confirm that this code matches the one shown on {}:	Bekræft, at denne kode stemmer overens med den, der vises på {}:
+Connect	Opret forbindelse
+Connect a printer with USB or add one from your network.	Tilslut en printer via USB, eller tilføj en fra dit netværk.
+Connect to this computer over the network	Opret forbindelse til denne computer over netværket
+Connected	Forbundet
+Connected to Wi-Fi “{0}”	Forbundet til Wi-Fi ”{0}”
+Connected to Wi-Fi “{0}” ({1}: {2})	Forbundet til Wi-Fi ”{0}” ({1}: {2})
+Connected with USB	Tilsluttet med USB
+Connected · battery {}%	Forbundet · batteri {}%
+Connected · {}	Forbundet · {}
+Connecting…	Opretter forbindelse…
+Container {0} removed	Containeren {0} blev fjernet
+Content moves in the direction of your fingers	Indholdet bevæger sig i samme retning som dine fingre
+Contents	Indhold
+Control centre	Kontrolcenter
+Controlled via ACPI platform profile	Styres via ACPI-platformsprofil
+Controlled via CPU energy performance preference (EPP)	Styres via CPU’ens energiydelsesprofil (EPP)
+Controlled via power-profiles-daemon	Styres via power-profiles-daemon
+Copies	Kopier
+Copy	Kopiér
+Copy path	Kopiér sti
+Copy text or a picture — it will show up here so you can paste it again later.	Kopiér tekst eller et billede — det vises her, så du kan indsætte det igen senere.
+Copying the FavorOS system image (SquashFS) to the target volume...	Kopierer FavorOS-systembilledet (SquashFS) til målvolumen...
+Copying the system image…	Kopierer systembilledet…
+Copying the system…	Kopierer systemet…
+Copying…	Kopierer…
+Cores	Kerner
+Corrupted base64 data in the SSH key	Beskadigede base64-data i SSH-nøglen
+Could not apply the rules: {}	Kunne ikke anvende reglerne: {}
+Could not authenticate to “{0}” (check the Wi-Fi password)	Kunne ikke godkende mod ”{0}” (tjek Wi-Fi-adgangskoden)
+Could not check for updates	Kunne ikke søge efter opdateringer
+Could not connect to api.github.com. Check your internet access.	Kunne ikke oprette forbindelse til api.github.com. Tjek din internetadgang.
+Could not create folder {}: {1}	Kunne ikke oprette mappen {}: {1}
+Could not create {}: {1}	Kunne ikke oprette {}: {1}
+could not download the components: check your internet connection	kunne ikke hente komponenterne: tjek din internetforbindelse
+Could not download the files. Check your internet connection and try again.	Kunne ikke hente filerne. Tjek din internetforbindelse, og prøv igen.
+Could not download the Flathub catalogue. Check the internet connection.	Kunne ikke hente Flathub-kataloget. Tjek internetforbindelsen.
+Could not end PID {1}: {}	Kunne ikke afslutte PID {1}: {}
+Could not initialize C:\\: {0}	Kunne ikke initialisere C:\\: {0}
+Could not install “{}”	Kunne ikke installere ”{}”
+Could not open {} for SHA-256: {1}	Kunne ikke åbne {} til SHA-256: {1}
+Could not parse number '{0}'	Kunne ikke fortolke tallet '{0}'
+Could not prepare the update file: {0}	Kunne ikke klargøre opdateringsfilen: {0}
+Could not save the password: {}	Kunne ikke gemme adgangskoden: {}
+Could not save {}: {1}	Kunne ikke gemme {}: {1}
+could not set up yay	kunne ikke opsætte yay
+Could not start curl to check GitHub Releases: {0}	Kunne ikke starte curl til kontrol af GitHub Releases: {0}
+Could not start dropbear: {0}	Kunne ikke starte dropbear: {0}
+Could not start nmcli: {0}	Kunne ikke starte nmcli: {0}
+Could not start the curl download: {0}	Kunne ikke starte curl-hentningen: {0}
+Could not start wpa_supplicant: {0}	Kunne ikke starte wpa_supplicant: {0}
+Could not start xrdp: {0}	Kunne ikke starte xrdp: {0}
+Could not start {}: {1}	Kunne ikke starte {}: {1}
+Could not write the rollback flag: {0}	Kunne ikke skrive tilbagerulningsflaget: {0}
+Could not write {0}: {1}	Kunne ikke skrive {0}: {1}
+Could not write {}: {1}	Kunne ikke skrive {}: {1}
+CPU	CPU
+CPU time	CPU-tid
+Create	Opret
+Create folder	Opret mappe
+Create: {} — {}	Opret: {} — {}
+Created	Oprettet
+Creating copy…	Opretter kopi…
+Creating drive C:…	Opretter drev C:…
+Creating GPT partition table on {} ({})...	Opretter GPT-partitionstabel på {} ({})...
+Creating partition: {} ({})	Opretter partition: {} ({})
+Current password	Nuværende adgangskode
+Cursor shape	Markørform
+Cut	Klip
+d	d
+Dark	Mørk
+Dark style	Mørk stil
+Data is stored on every disk. Losing one is not a problem.	Data gemmes på hver disk. At miste én er ikke et problem.
+Data will be lost	Data vil gå tabt
+Date	Dato
+Date and time	Dato og tid
+Date modified	Ændringsdato
+Date, time and language	Dato, tid og sprog
+Default	Standard
+Default apps	Standardapps
+Degraded — a disk failed	Degraderet — en disk svigtede
+Delete	Slet
+Delete everything in the trash forever?	Slet alt i papirkurven permanent?
+Delete forever	Slet permanent
+Delete partition {} ({}, {})	Slet partition {} ({}, {})
+Delete permanently	Slet permanent
+Delete permanently?	Slet permanent?
+Delete the selected items forever?	Slet de valgte elementer permanent?
+Deleted	Slettet
+Deleting partitions {} on {1}	Sletter partitioner {} på {1}
+Description	Beskrivelse
+Design capacity	Oprindelig kapacitet
+Desktop	Skrivebord
+Desktop and dock	Skrivebord og dock
+Desktop portal: file dialogs, screenshots, settings for apps	Skrivebordsportal: fildialoger, skærmbilleder, indstillinger til apps
+Desktop settings	Skrivebordsindstillinger
+Desktop, dock, top bar and workspaces	Skrivebord, dock, topbjælke og arbejdsområder
+Details	Detaljer
+Developer tools	Udviklerværktøjer
+Device	Enhed
+Device detection	Enhedsgenkendelse
+Device {} can now be safely removed.	Enheden {} kan nu fjernes sikkert.
+Devices did not appear: {}	Enheder dukkede ikke op: {}
+Dimensions	Dimensioner
+Disable while typing	Deaktiver under skrivning
+Disabled	Deaktiveret
+Discard	Kassér
+Disconnect	Afbryd
+Disconnected	Afbrudt
+Disconnecting…	Afbryder…
+Disk	Disk
+Disk read / written	Disk læst / skrevet
+Disk too small: at least 2 GB is required on each disk.	Disken er for lille: der kræves mindst 2 GB på hver disk.
+Disk {}	Disk {}
+Disks	Diske
+Disks and USB drives	Diske og USB-drev
+Disks work together, no protection from a disk failure	Diskene arbejder sammen, ingen beskyttelse mod diskfejl
+Display	Skærm
+Display arrangement	Skærmopsætning
+Display charge percentage next to the battery icon in the top bar	Vis batteriprocent ved siden af batteriikonet i topbjælken
+Display settings are not available	Skærmindstillinger er ikke tilgængelige
+DNS	DNS
+DNS servers must be IP addresses, e.g. 1.1.1.1.	DNS-servere skal være IP-adresser, f.eks. 1.1.1.1.
+Do not disturb	Forstyr ikke
+Dock	Dock
+Document	Dokument
+Documents	Dokumenter
+Done	Færdig
+Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	Færdig! (Forhåndsvisningstilstand: værtens rigtige diske blev ikke ændret. I Live FavorOS: {})
+Done.	Færdig.
+Double click!	Dobbeltklik!
+Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	Dobbeltklik på en .exe-fil for at køre den. Spil og programmer ligger på drev C:, ligesom i Windows.
+Download and install	Hent og installer
+Download error {}: {}	Hentningsfejl {}: {}
+Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	Den hentede fil {} er ikke et gyldigt SquashFS-billede (beskadiget eller et HTML-svar).
+Downloading FavorOS {}…	Henter FavorOS {}…
+Downloading the Flathub catalogue…	Henter Flathub-kataloget…
+Downloading {} components…	Henter komponenter til {}…
+Downloads	Overførsler
+Drag a window to a screen edge to fill half of it, to the top — to maximise.	Træk et vindue til en skærmkant for at fylde halvdelen, eller til toppen for at maksimere.
+Drive C:	Drev C:
+Drive C: needs at least 4 GB.	Drev C: kræver mindst 4 GB.
+drive C: {}	drev C: {}
+Driver	Driver
+Drives	Drev
+Drop here to bookmark	Slip her for at bogmærke
+Drop on another app to make a folder	Slip på en anden app for at oprette en mappe
+dropbear exited with an error (code {}). Check /run/favor-ssh.log	dropbear afsluttede med en fejl (kode {}). Tjek /run/favor-ssh.log
+Dunes	Klitter
+Duplicate	Duplikér
+Duration	Varighed
+DVD/ISO drive	DVD/ISO-drev
+e.g. Office	f.eks. Kontor
+Each desktop keeps its own windows. Super+1…4 switches between them.	Hvert skrivebord har sine egne vinduer. Super+1…4 skifter mellem dem.
+Earlier this year	Tidligere i år
+Eco (30 fps)	Øko (30 fps)
+Edit	Rediger
+Effects	Effekter
+Emoji	Emoji
+Empty	Tom
+empty command	tom kommando
+Empty document	Tomt dokument
+Empty trash	Tøm papirkurven
+Empty Trash	Tøm papirkurven
+en {}	da {}
+Enable intermediate 125%, 150% and 175% scale steps	Aktivér mellemtrin på 125 %, 150 % og 175 %
+Enabled	Aktiveret
+ENABLED (Linux kernel)	AKTIVERET (Linux-kerne)
+End	Afslut
+End process tree	Afslut procestræ
+End task	Afslut job
+End “%1” and all its child processes? Unsaved data will be lost.	Afslut ”%1” og alle dens underprocesser? Ikke-gemte data vil gå tabt.
+Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	Forstørrer skærmen omkring markøren · Super+Alt+8, zoom med Super+Alt+= og Super+Alt+−
+Enter a name for the rule.	Indtast et navn til reglen.
+Enter Password	Indtast adgangskode
+Enter the network name (SSID)	Indtast netværksnavnet (SSID)
+Enter the PIN or passkey for {}:	Indtast PIN-kode eller adgangsnøgle til {}:
+Enter this code on {}:	Indtast denne kode på {}:
+Enter your name.	Indtast dit navn.
+EnvironmentFile {} not found	EnvironmentFile {} blev ikke fundet
+Erase disk	Slet disk
+Error creating {}: {1}	Fejl ved oprettelse af {}: {1}
+Error downloading the OTA image.	Fejl ved hentning af OTA-billedet.
+Error reading volumes: {0}	Fejl ved læsning af diskenheder: {0}
+Error reading {} for SHA-256: {1}	Fejl ved læsning af {} til SHA-256: {1}
+Error saving the key: {0}	Fejl ved lagring af nøglen: {0}
+Error saving the keys: {0}	Fejl ved lagring af nøglerne: {0}
+Error saving the pending image: {0}	Fejl ved lagring af afventende billede: {0}
+Error starting curl: {0}	Fejl ved start af curl: {0}
+Error starting engine {}: {1}	Fejl ved start af motoren {}: {1}
+Error writing {}: {1}	Fejl ved skrivning til {}: {1}
+Ethernet	Ethernet
+Every disk holds a full copy; survives a failed disk	Hver disk indeholder en fuld kopi; tåler én defekt disk
+Existing file	Eksisterende fil
+exit code {}	afslutningskode {}
+Expected ',' or ']' at position {}	Forventede ',' eller ']' ved position {}
+Expected ',' or '}}' at position {}	Forventede ',' eller '}}' ved position {}
+Expected ':' after key \"{0}\"	Forventede ':' efter nøglen ”{0}”
+Expected a JSON literal at position {}	Forventede en JSON-værdi ved position {}
+Expected a JSON string at position {}	Forventede en JSON-streng ved position {}
+Explore	Udforsk
+Extra Ctrl	Ekstra Ctrl
+Extract here	Udpak her
+Extracting…	Udpakker…
+Failed to run rfkill	Kunne ikke køre rfkill
+Failed to start {0}: {1}	Kunne ikke starte {0}: {1}
+Fast finger movements move the pointer further	Hurtige fingerbevægelser flytter markøren længere
+Faster than one disk and survives the failure of any one of them.	Hurtigere end én disk og tåler, at en vilkårlig disk svigter.
+favor-box as-user -- program [arguments]	favor-box as-user -- program [argumenter]
+favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <package>	favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <pakke>
+favor-box install <file.deb|.rpm|.pkg.tar.zst>	favor-box install <fil.deb|.rpm|.pkg.tar.zst>
+favor-box launch <box> <package>	favor-box launch <box> <pakke>
+favor-box: unknown command \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>	favor-box: ukendt kommando ”{0}”\n  list | create <box> | enter <box> | run <box> -- cmd | install <fil> | sync | rm <box>
+favor-svc — FavorOS service manager\n\n  favor-svc daemon\n  favor-svc <systemctl command> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]	favor-svc — FavorOS-tjenestestyring\n\n  favor-svc daemon\n  favor-svc <systemctl-kommando> [tjeneste…]\n  service <tjeneste> start|stop|restart|status\n  journalctl -u <tjeneste> [-f] [-n N]
+Favorites	Favoritter
+FavorOS (mirror {})	FavorOS (spejl {})
+FavorOS apps ({}):	FavorOS-apps ({}):
+FavorOS connects to these networks automatically. The last one you chose is preferred.	FavorOS opretter automatisk forbindelse til disse netværk. Det sidst valgte foretrækkes.
+FavorOS diagnostics:	FavorOS-diagnostik:
+FavorOS drives found:	Fundne FavorOS-drev:
+FavorOS installation	Installation af FavorOS
+FavorOS installation complete! Volume: {} ({}) • casefold={}	Installationen af FavorOS er fuldført! Volumen: {} ({}) • casefold={}
+FavorOS is built with Smithay and Slint (slint.dev).	FavorOS er bygget med Smithay og Slint (slint.dev).
+FavorOS is installed	FavorOS er installeret
+FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.	FavorOS kører fra USB-drevet: apps opbevares i hukommelsen, og store apps kan ikke være der. Installer FavorOS for at bruge butikken fuldt ud.
+FavorOS is up to date	FavorOS er opdateret
+FavorOS Media	FavorOS Medier
+FavorOS sysroot initialized:	FavorOS sysroot initialiseret:
+FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.	FavorOS-opdateringen {} ({:.1} MB, {2}) er klar til installation. Genstart computeren for at anvende den.
+FavorOS updates as a whole: the system image is replaced on restart, your files stay.	FavorOS opdateres samlet: systembilledet udskiftes ved genstart, mens dine filer bevares.
+FavorOS Windows Runner	FavorOS Windows-miljø
+FavorOS {} is available	FavorOS {} er tilgængelig
+File	Fil
+File already exists	Filen findes allerede
+File operations	Filhandlinger
+Files	Filer
+Files found	Filer fundet
+Filesystem	Filsystem
+Find	Find
+Find in document	Find i dokument
+Find in history…	Find i historik…
+Finding out where you are…	Finder din placering…
+Fingers for gestures	Fingre til bevægelser
+Finishing the setup…	Afslutter opsætningen…
+Firewall	Firewall
+Firewall turned off.	Firewallen er slået fra.
+Flatpak is not installed in this system.	Flatpak er ikke installeret på dette system.
+Folder	Mappe
+Folder not found	Mappen blev ikke fundet
+Folders	Mapper
+Folders first	Mapper først
+Folds	Folder
+Font	Skrifttype
+Font size	Skriftstørrelse
+For apps started after the change	Til apps, der startes efter ændringen
+For example, Alex	For eksempel Alex
+For example, Game server	For eksempel Spilserver
+For left-handed use, choose the right button	Til venstrehåndet brug skal du vælge højre knap
+Forget	Glem
+Format	Format
+format as boot partition	formatér som opstartspartition
+format as drive C:	formatér som drev C:
+Formatting boot partition {0}	Formaterer opstartspartitionen {0}
+Formatting the UEFI system partition (FAT32) on {0}...	Formaterer UEFI-systempartitionen (FAT32) på {0}...
+Formatting {0} as ext4 (casefold for C:\\)...	Formaterer {0} som ext4 (casefold til C:\\)...
+Four or more disks; fast and survives a failed disk	Fire eller flere diske; hurtigt og tåler én defekt disk
+fps	fps
+Fractional scaling	Brøkskalering
+Free	Ledig
+Free space	Ledig plads
+Free space: {}	Ledig plads: {}
+Frequency driver	Frekvensdriver
+From	Fra
+From the location of your network	Fra dit netværks placering
+from {}	fra {}
+Frosted glass under the top bar, dock and menus	Matglas under topbjælken, docken og menuer
+Full charge capacity	Fuld ladekapacitet
+Fully charged	Fuldt opladet
+Games	Spil
+Gateway	Gateway
+gateway	gateway
+GB	GB
+General	Generelt
+Genie	Ånd
+GHz	GHz
+GitHub API rate limit reached. Try again in a few minutes.	Grænsen for GitHub API er nået. Prøv igen om et par minutter.
+GitHub API returned HTTP {0}. Check your internet connection.	GitHub API returnerede HTTP {0}. Tjek din internetforbindelse.
+GitHub API returned HTTP {0}. Repository: {1}	GitHub API returnerede HTTP {0}. Arkiv: {1}
+GitHub connection error: {0}	Forbindelsesfejl til GitHub: {0}
+Go to desktop 1…4	Gå til skrivebord 1…4
+Good afternoon, {}	God eftermiddag, {}
+Good evening, {}	Godaften, {}
+Good morning and the date in the top-left corner	”Godmorgen” og datoen i øverste venstre hjørne
+Good morning, {}	Godmorgen, {}
+Good night, {}	Godnat, {}
+GPU	GPU
+GPU clock	GPU-klokfrekvens
+Graphics	Grafik
+Graphics and photo	Grafik og foto
+Gray	Grå
+Green	Grøn
+Greeting	Hilsen
+Group	Gruppe
+h	t
+Handles	Håndtag
+Hard disk ({0})	Harddisk ({0})
+Hardware address	Hardwareadresse
+HDD	HDD
+Headphones, mice, keyboards and other devices	Hovedtelefoner, mus, tastaturer og andre enheder
+Healthy	Sund
+hidden (Linux root isolated)	skjult (Linux-rod isoleret)
+High	Høj
+High contrast	Høj kontrast
+High performance and power usage	Høj ydeevne og højt strømforbrug
+High priority	Høj prioritet
+Hills	Bakker
+Hold a key here…	Hold en tast nede her…
+Home	Hjem
+Home network	Hjemmenetværk
+Horizon	Horisont
+Hot corner, window switching and workspaces	Aktivt hjørne, vinduesskift og arbejdsområder
+Hot corners	Aktive hjørner
+How long to hold a key before it repeats	Hvor længe en tast holdes nede, før den gentages
+Huge	Kæmpe
+ICMP has no ports; leave the port empty.	ICMP har ingen porte; lad portfeltet stå tomt.
+Icon size	Ikonstørrelse
+Icons grow under the pointer	Ikoner forstørres under markøren
+Icons on the desktop	Ikoner på skrivebordet
+If any disk fails, the data will be lost. Keep backups.	Hvis en disk svigter, går dataene tabt. Tag sikkerhedskopier.
+If something broke after the last update.	Hvis noget holdt op med at virke efter den seneste opdatering.
+If the server asks for it	Hvis serveren beder om det
+Ignore accidental touches while typing on the keyboard	Ignorér utilsigtede berøringer under skrivning
+Image	Billede
+Image Viewer	Billedfremviser
+Images	Billeder
+Import a WireGuard or OpenVPN file, or enter PPTP server details.	Importér en WireGuard- eller OpenVPN-fil, eller indtast PPTP-serveroplysninger.
+In use	I brug
+Include extension	Medtag filendelse
+Incoming	Indgående
+Incoming connections are closed by default. Change profiles and rules in the Firewall app.	Indgående forbindelser er lukket som standard. Skift profiler og regler i appen Firewall.
+Incoming connections are closed; ping and discovery in the local network work.	Indgående forbindelser er lukket; ping og registrering i det lokale netværk virker.
+Incomplete expression	Ufuldstændigt udtryk
+Incomplete SSH key format (expected: <type> <base64> [comment])	Ufuldstændigt SSH-nøgleformat (forventede: <type> <base64> [kommentar])
+Initialization error: {0}	Initialiseringsfejl: {0}
+Initializing unified drive C:\\ (casefold, user {})...	Initialiserer fælles drev C:\\ (casefold, bruger {})...
+Input	Input
+Input device	Inputenhed
+Input level	Inputniveau
+Input sources	Inputkilder
+Input volume	Inputlydstyrke
+Install	Installer
+Install a program	Installer et program
+Install now	Installer nu
+Install on a single disk.	Installer på en enkelt disk.
+Installation failed	Installationen mislykkedes
+Installation failed (code {0}).	Installationen mislykkedes (kode {0}).
+Installation failed.	Installationen mislykkedes.
+installed	installeret
+Installed	Installeret
+Installed version: {}	Installeret version: {}
+Installing FavorOS…	Installerer FavorOS…
+Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	Installerer UEFI-opstartsindlæseren (BOOTX64.EFI + kerne) på {2} (spejl {}/{})...
+Installing…	Installerer…
+Interface language	Brugerfladesprog
+Interface language, clock and time zone	Brugerfladesprog, ur og tidszone
+internal error	intern fejl
+Internet	Internet
+Invalid \\uXXXX	Ugyldig \\uXXXX
+Invalid characters in name	Ugyldige tegn i navnet
+Invalid disk configuration.	Ugyldig diskkonfiguration.
+Invalid GitHub API response: {0}	Ugyldigt svar fra GitHub API: {0}
+Invalid hex number \\u{0}	Ugyldigt hexadecimalt tal \\u{0}
+Invalid JSON number	Ugyldigt JSON-tal
+invalid package name	ugyldigt pakkenavn
+Invalid UTF-8 string in JSON	Ugyldig UTF-8-streng i JSON
+Invert selection	Omvend markering
+Invisible on the network: no ping replies, protection against scans and SYN floods.	Usynlig på netværket: ingen ping-svar, beskyttelse mod scanninger og SYN-flood.
+IP address: {}	IP-adresse: {}
+IPv4 address	IPv4-adresse
+IPv6 address	IPv6-adresse
+Items in Trash can be restored or permanently removed.	Elementer i papirkurven kan gendannes eller slettes permanent.
+Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}	Job for {0}.service mislykkedes: {1}\nSe: systemctl status {0} eller journalctl -u {0}
+KB	KB
+Keep	Behold
+Keep both	Behold begge
+Keep partitions	Behold partitioner
+Keep these display settings?	Behold disse skærmindstillinger?
+Kernel	Kerne
+Keyboard	Tastatur
+Keyboard shortcuts	Tastaturgenveje
+Landscape	Liggende
+Landscape (flipped)	Liggende (vendt)
+Language	Sprog
+Large	Stor
+Large text	Stor tekst
+Last week	Sidste uge
+Late frames	Forsinkede billeder
+Later	Senere
+Launch preparation error: {0}	Fejl ved klargøring til start: {0}
+Layout switching	Skift af layout
+Layouts and keyboard shortcuts	Layout og tastaturgenveje
+Leave the new password empty to remove it.	Lad den nye adgangskode være tom for at fjerne den.
+Left	Venstre
+Left {}%	Venstre {}%
+License	Licens
+Light	Lys
+Light style	Lys stil
+Light waves	Lysbølger
+Limit the rate of new connections.	Begræns hastigheden for nye forbindelser.
+lines	linjer
+Lines: {}	Linjer: {}
+Link	Link
+Link speed	Forbindelseshastighed
+Listening ports	Lyttende porte
+Live	Levende
+Live microphone level	Mikrofonniveau i realtid
+Live pictures	Levende billeder
+Live wallpapers are drawn by the graphics card and do not load the processor.	Levende baggrundsbilleder tegnes af grafikkortet og belaster ikke processoren.
+Loading pictures…	Indlæser billeder…
+Local disk	Lokal disk
+Local disk (C:)	Lokal disk (C:)
+Local network discovery	Registrering i lokalnetværk
+Location	Placering
+Lock	Lås
+Lock screen	Lås skærmen
+Lock the screen	Lås skærmen
+Lock the screen after	Lås skærmen efter
+Log	Log
+Log blocked packets	Logfør blokerede pakker
+Log out	Log ud
+Logging of blocked packets is off (Overview → Protection).	Logføring af blokerede pakker er slået fra (Oversigt → Beskyttelse).
+Logical processors	Logiske processorer
+Low	Lav
+Low priority	Lav prioritet
+m	m
+Magnification	Forstørrelse
+Magnifier	Forstørrelsesglas
+Magnifier: zoom in	Forstørrelsesglas: zoom ind
+Magnifier: zoom out	Forstørrelsesglas: zoom ud
+Mail	Mail
+Make a copy	Lav en kopi
+Make default	Gør til standard
+Make FavorOS easier to see, hear and use	Gør FavorOS nemmere at se, høre og bruge
+Make primary	Gør til primær
+Manual address	Manuel adresse
+Manual partitioning	Manuel partitionering
+Maximise	Maksimer
+Maximize window	Maksimer vindue
+Maximum isolation: stealth mode and every blocked packet is logged.	Maksimal isolation: usynlig tilstand, og hver blokeret pakke logføres.
+Maximum speed	Maksimal hastighed
+MB	MB
+Mbit/s	Mbit/s
+mDNS, printers and file sharing in the home network.	mDNS, printere og fildeling i hjemmenetværket.
+Media	Medier
+Media Player	Medieafspiller
+Medium	Mellem
+Members	Medlemmer
+Memory	Hukommelse
+Memory clock	Hukommelsesfrekvens
+Memory composition	Hukommelsesfordeling
+Memory pressure	Hukommelsestryk
+Menu key	Menutast
+Message bus between programs	Beskedbus mellem programmer
+MHz	MHz
+Middle click emulation	Emulering af midterklik
+Minimize animation	Minimeringsanimation
+Mirror	Spejl
+Missing tag_name field in the GitHub Releases response	Feltet tag_name mangler i svaret fra GitHub Releases
+Mode	Tilstand
+Model	Model
+Modified	Ændret
+Modified:	Ændret:
+More…	Mere…
+Mount	Montér
+Mounted at	Monteret på
+Mouse	Mus
+Mouse and touchpad	Mus og pegefelt
+Move	Flyt
+Move to Trash	Flyt til papirkurven
+Move to “%1”	Flyt til ”%1”
+Move window to the next workspace	Flyt vindue til næste arbejdsområde
+Move window to the previous workspace	Flyt vindue til forrige arbejdsområde
+Moving…	Flytter…
+ms	ms
+Multitasking	Multitasking
+Music	Musik
+Music and video	Musik og video
+Muted	Lydløs
+My devices	Mine enheder
+Name	Navn
+Name + 001	Navn + 001
+Name + 1	Navn + 1
+Name + Date	Navn + dato
+Name cannot be empty	Navnet må ikke være tomt
+Named Pipe creation error: {0}	Fejl ved oprettelse af Named Pipe: {0}
+Named Pipe read error: {0}	Fejl ved læsning fra Named Pipe: {0}
+Named Pipe write error: {0}	Fejl ved skrivning til Named Pipe: {0}
+native binfmt_pe.ko in the kernel	indbygget binfmt_pe.ko i kernen
+Natural scrolling	Naturlig rulning
+Nearby devices	Enheder i nærheden
+Needs {} disks	Kræver {} diske
+Network	Netværk
+Network connections	Netværksforbindelser
+Network error while contacting GitHub: {0}	Netværksfejl ved kontakt til GitHub: {0}
+Network name	Netværksnavn
+Network printer	Netværksprinter
+Network profile	Netværksprofil
+Network settings applied.	Netværksindstillingerne er anvendt.
+Never	Aldrig
+new build	ny version
+New devices appear here automatically.	Nye enheder vises her automatisk.
+New document	Nyt dokument
+New document.txt	Nyt dokument.txt
+New folder	Ny mappe
+New folder with selection	Ny mappe med markering
+New partition	Ny partition
+New password	Ny adgangskode
+New rule	Ny regel
+New tab	Ny fane
+New VPN connection	Ny VPN-forbindelse
+New window	Nyt vindue
+Newer	Nyere
+Next	Næste
+Next keyboard layout	Næste tastaturlayout
+Next workspace	Næste arbejdsområde
+nftables is not available here; rules are saved and applied in FavorOS.	nftables er ikke tilgængelig her; regler gemmes og anvendes i FavorOS.
+Night light	Nattelys
+no	nej
+no (console / X11)	nej (konsol / X11)
+No adapter	Ingen adapter
+No app to open this file	Ingen app kan åbne denne fil
+No applications available	Ingen programmer tilgængelige
+No apps installed yet	Ingen apps installeret endnu
+No apps yet	Ingen apps endnu
+No Bluetooth adapter	Ingen Bluetooth-adapter
+No Bluetooth adapter found	Ingen Bluetooth-adapter fundet
+no command	ingen kommando
+No connection to GitHub. Check Wi-Fi or Ethernet.	Ingen forbindelse til GitHub. Tjek Wi-Fi eller Ethernet.
+no container \"{0}\"	ingen container ”{0}”
+no container \"{0}\": favor-box create {0}	ingen container ”{0}”: favor-box create {0}
+No emoji found	Ingen emoji fundet
+no ExecStart=	ingen ExecStart=
+No file chosen (.conf)	Ingen fil valgt (.conf)
+No file chosen (.ovpn)	Ingen fil valgt (.ovpn)
+No free space found.	Ingen ledig plads fundet.
+No matches	Ingen resultater
+No matching files found	Ingen matchende filer fundet
+No microphone	Ingen mikrofon
+No new printers found	Ingen nye printere fundet
+No notifications	Ingen notifikationer
+No open windows	Ingen åbne vinduer
+No paired devices	Ingen parrede enheder
+No partition selected for \"{}\".	Ingen partition valgt til ”{}”.
+no password	ingen adgangskode
+No pictures here	Ingen billeder her
+No printers are set up yet.	Der er ikke opsat nogen printere endnu.
+No printers yet	Ingen printere endnu
+No programs are listening for connections.	Ingen programmer lytter efter forbindelser.
+No response from the GitHub API.	Intet svar fra GitHub API.
+No RootFS image (*.sqsh) found in the GitHub release.	Intet RootFS-billede (*.sqsh) fundet i GitHub-udgivelsen.
+No RT_GROUP_ICON icon group found in the file.	Ingen RT_GROUP_ICON-ikongruppe fundet i filen.
+No rules yet.	Ingen regler endnu.
+No sound output found.	Ingen lydudgang fundet.
+No startup apps. Apps added to startup in their settings, and programs in the Windows Startup folder, appear here.	Ingen opstartsprogrammer. Apps, der føjes til opstart i deres indstillinger, og programmer i Windows-mappen Opstart vises her.
+No suitable apps	Ingen egnede apps
+No VPN connections	Ingen VPN-forbindelser
+No Wi-Fi adapter	Ingen Wi-Fi-adapter
+No Wi-Fi adapter found	Ingen Wi-Fi-adapter fundet
+No Wi-Fi adapter found (/sys/class/net/*/wireless)	Ingen Wi-Fi-adapter fundet (/sys/class/net/*/wireless)
+No windows on this desktop	Ingen vinduer på dette skrivebord
+no {} image in the catalog	intet {}-billede i kataloget
+None	Ingen
+none	ingen
+Normal	Normal
+Not available	Ikke tilgængelig
+Not chosen	Ikke valgt
+Not connected	Ikke forbundet
+Not defined	Ikke defineret
+Not enough disk space.	Ikke nok diskplads.
+Not found	Ikke fundet
+not installed	ikke installeret
+not installed (expected in {})	ikke installeret (forventet i {})
+not loaded (run: modprobe ntsync)	ikke indlæst (kør: modprobe ntsync)
+not loaded (using user-space fallback)	ikke indlæst (bruger reserveløsning i brugerrum)
+Not measured	Ikke målt
+Not mounted	Ikke monteret
+not registered	ikke registreret
+Not running	Kører ikke
+not set	ikke angivet
+Not synchronized	Ikke synkroniseret
+Note: \"{0}\" is run as \"{1}\".	Bemærk: ”{0}” køres som ”{1}”.
+Nothing	Intet
+Nothing found	Intet fundet
+Nothing here yet	Intet her endnu
+Nothing was blocked recently.	Intet blev blokeret for nylig.
+Notifications	Notifikationer
+Notifications and calendar	Notifikationer og kalender
+NT Registry read error: {0}	Læsefejl i NT-register: {0}
+NT Registry write error: {0}	Skrivefejl i NT-register: {0}
+NumLock on at startup	NumLock til ved opstart
+NVMe drive ({0})	NVMe-drev ({0})
+occupies	optager
+off	fra
+Off	Fra
+Off: the pointer moves exactly with the mouse — better for games and precise work	Fra: markøren bevæger sig nøjagtigt som musen — bedre til spil og præcisionsarbejde
+Office	Kontor
+OK	OK
+Older	Ældre
+on	til
+On	Til
+On a schedule	Efter tidsplan
+On battery	På batteri
+On-screen keyboard	Skærmtastatur
+One disk	Én disk
+Only in the notification list	Kun på notifikationslisten
+Only programs allowed by rules can connect out. For experts.	Kun programmer tilladt af regler kan oprette forbindelse udad. Til eksperter.
+Only the current workspace	Kun det aktuelle arbejdsområde
+Only urgent notifications show banners; the rest wait in the list	Kun vigtige notifikationer viser bannere; resten venter på listen
+Open	Åbn
+Open a PDF document to read it	Åbn et PDF-dokument for at læse det
+Open a video or music file to start playing	Åbn en video- eller musikfil for at starte afspilning
+Open Desktop in Files	Åbn Skrivebord i Filer
+Open document	Åbn dokument
+Open document…	Åbn dokument…
+Open file	Åbn fil
+Open file location	Åbn filplacering
+Open files	Åbne filer
+Open file…	Åbn fil…
+Open Firewall	Åbn Firewall
+Open in new tab	Åbn i ny fane
+Open in new window	Åbn i nyt vindue
+Open in Terminal	Åbn i Terminal
+Open in {}	Åbn i {}
+Open media	Åbn medier
+Open ports	Åbne porte
+Open Settings	Åbn Indstillinger
+Open Terminal here	Åbn Terminal her
+Open the App Store	Åbn Appbutikken
+Open Trash	Åbn papirkurven
+Open with	Åbn med
+Open With	Åbn med
+Open with…	Åbn med…
+Open · signal {}%	Åbent · signal {}%
+OpenVPN configuration	OpenVPN-konfiguration
+OpenVPN file	OpenVPN-fil
+Orange	Orange
+Orientation	Retning
+Other application…	Andet program…
+Other computers can check that this one is online.	Andre computere kan tjekke, om denne computer er online.
+Other partitions left unchanged: {0}	Øvrige partitioner forbliver uændrede: {0}
+Others	Andre
+Otherwise Alt+Tab shows windows from all workspaces	Ellers viser Alt+Tab vinduer fra alle arbejdsområder
+Outgoing	Udgående
+Output	Output
+Output and input devices, volume and system sounds	Output- og inputenheder, lydstyrke og systemlyde
+Output device	Outputenhed
+Overall utilization	Samlet udnyttelse
+Overview	Oversigt
+Overview and search	Oversigt og søgning
+Owner	Ejer
+Package not found in the repositories.	Pakken blev ikke fundet i arkiverne.
+Packets allowed	Tilladte pakker
+Packets blocked	Blokerede pakker
+Pages	Sider
+Pair	Par
+Parent process	Overordnet proces
+Particles	Partikler
+Partition {} ({}, {}): {}	Partition {} ({}, {}): {}
+Password	Adgangskode
+Password changed.	Adgangskoden er ændret.
+Password removed. Anyone can unlock this computer.	Adgangskoden er fjernet. Alle kan låse denne computer op.
+Paste	Indsæt
+Paste a public SSH key (ssh-ed25519 or ssh-rsa)	Indsæt en offentlig SSH-nøgle (ssh-ed25519 eller ssh-rsa)
+Path	Sti
+Path copied	Sti kopieret
+Pattern	Mønster
+Paused	Sat på pause
+PDF document	PDF-dokument
+PDF documents	PDF-dokumenter
+PDF Viewer	PDF-fremviser
+PE parse error: {0}	PE-fortolkningsfejl: {0}
+per second	pr. sekund
+Performance	Ydeevne
+Permissions	Tilladelser
+Petals	Kronblade
+Photos	Fotos
+Pictures	Billeder
+PID	PID
+PIN or passkey	PIN-kode eller adgangsnøgle
+Pin to dock	Fastgør til docken
+Pinned and running apps. Click a running app to show or hide it.	Fastgjorte og kørende apps. Klik på en kørende app for at vise eller skjule den.
+Platform	Platform
+Play a short chime on the active output	Afspil en kort lyd på det aktive output
+Play sounds for notifications and system events	Afspil lyde for notifikationer og systemhændelser
+Plugged in	Tilsluttet strøm
+Plugged in, not charging	Tilsluttet strøm, oplader ikke
+Pointer	Markør
+Pointer acceleration	Markøracceleration
+Pointer size	Markørstørrelse
+Pointer speed	Markørhastighed
+Pointer speed, scrolling and touchpad gestures	Markørhastighed, rulning og pegefeltbevægelser
+Port 22. Sign in with the system password or a key.	Port 22. Log ind med systemadgangskoden eller en nøgle.
+Port 3389, for the Windows Remote Desktop client	Port 3389, til Windows-klienten Fjernskrivebord
+Port 5900	Port 5900
+Port must be a number 1–65535, a range like 6000-6010 or a list.	Porten skal være et tal 1–65535, et interval som 6000-6010 eller en liste.
+Port or range	Port eller interval
+Port {0} is reserved for the local RDP bridge — choose another port (for example, 5900).	Port {0} er reserveret til den lokale RDP-bro — vælg en anden port (f.eks. 5900).
+port {}	port {}
+Portals for Flatpak apps	Portaler til Flatpak-apps
+Portrait	Stående
+Portrait (flipped)	Stående (vendt)
+Position	Placering
+Power	Strøm
+Power menu	Strømmenu
+Power mode	Strømtilstand
+Power saver	Strømsparetilstand
+Power saving	Strømbesparelse
+Preparing AUR package builds (base-devel, git, yay)…	Klargør bygning af AUR-pakker (base-devel, git, yay)…
+Preparing disk {0}...	Klargør disk {0}...
+Preparing pacman keys…	Klargør pacman-nøgler…
+Preparing the disks…	Klargør diskene…
+Preparing…	Klargør…
+Presentation	Præsentation
+Press Esc to cancel	Tryk på Esc for at annullere
+Press keys…	Tryk på taster…
+Press left and right buttons together for a middle click	Tryk venstre og højre knap ned samtidigt for midterklik
+Press modifier keys one at a time: Ctrl, then C instead of Ctrl+C	Tryk ændringstaster ned én ad gangen: Ctrl, derefter C i stedet for Ctrl+C
+Press Super to see all windows, switch desktops and search for apps.	Tryk på Super for at se alle vinduer, skifte skrivebord og søge efter apps.
+Preview	Forhåndsvisning
+Preview mode: disks will not be changed.	Forhåndsvisningstilstand: diskene ændres ikke.
+Preview open windows when hovering a dock icon	Vis forhåndsvisning af åbne vinduer ved at holde markøren over et ikon i docken
+Previous workspace	Forrige arbejdsområde
+Primary	Primær
+Primary button	Primær knap
+Primary display	Primær skærm
+Print	Udskriv
+Print on both sides	Dobbeltsidet udskrivning
+Print test page	Udskriv testside
+Printer	Printer
+Printer address, e.g. 192.168.1.50	Printeradresse, f.eks. 192.168.1.50
+Printers	Printere
+Printers connected with USB and printers on your network that support IPP Everywhere or AirPrint are found automatically.	Printere tilsluttet med USB og netværksprintere, der understøtter IPP Everywhere eller AirPrint, findes automatisk.
+Printing…	Udskriver…
+Priority	Prioritet
+Prism	Prisme
+Private memory	Privat hukommelse
+Processes	Processer
+Processor	Processor
+Profile: {}. Rules: {}.	Profil: {}. Regler: {}.
+Program	Program
+program not found in the menu	programmet blev ikke fundet i menuen
+Programs	Programmer
+Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it.	Programmer på denne computer, som venter på netværksforbindelser. En port kan kun nås udefra, hvis en regel tillader det.
+Properties	Egenskaber
+protected	beskyttet
+Protection	Beskyttelse
+Protection is off	Beskyttelsen er slået fra
+Protection is on	Beskyttelsen er slået til
+Protects this computer from unwanted network connections	Beskytter denne computer mod uønskede netværksforbindelser
+Proxy	Proxy
+Public network	Offentligt netværk
+PulseAudio compatibility	PulseAudio-kompatibilitet
+Purple	Lilla
+Push the pointer into a screen corner to run an action	Skub markøren ind i et skærmhjørne for at udføre en handling
+Put your device into pairing mode to make it visible here.	Sæt din enhed i parringstilstand for at gøre den synlig her.
+Quick Look	Hurtigvisning
+Quick settings	Hurtige indstillinger
+RAID 0 · speed	RAID 0 · hastighed
+RAID 1 · mirror	RAID 1 · spejl
+RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {0}).	RAID 10 kræver et lige antal diske, mindst 4 (4, 6, 8; valgt: {0}).
+RAID 10 · speed and safety	RAID 10 · hastighed og sikkerhed
+RAID 5 needs at least 3 disks (selected: {0}).	RAID 5 kræver mindst 3 diske (valgt: {0}).
+RAID 5 · balance	RAID 5 · balance
+RAID array	RAID-sæt
+Range	Interval
+RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	RDP konfigureret på port {} (xrdp + broen favor-comp starter i FavorOS){1}
+RDP server (remote desktop)	RDP-server (fjernskrivebord)
+RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	RDP-server (xrdp) kører på port {} (broen favor-comp :{}){2}
+RDP server stopped{0}	RDP-server stoppet{0}
+RDP settings (port {}) saved (starting it live on the host needs root){1}	RDP-indstillinger (port {}) gemt (direkte start på værten kræver root){1}
+Read	Læsning
+Read aloud	Læs højt
+reads up to {0}× faster	læser op til {0}× hurtigere
+reads up to {}× faster	læser op til {}× hurtigere
+Ready	Klar
+Ready to install	Klar til installation
+real write	ægte skrivning
+Receive	Modtagelse
+Received	Modtaget
+Recent	Seneste
+Recent documents	Seneste dokumenter
+Recently blocked connections.	Nyligt blokerede forbindelser.
+Recently played	Senest afspillet
+Recently used	Senest brugt
+recommended	anbefalet
+Recommended applications	Anbefalede programmer
+Recovery	Gendannelse
+Red	Rød
+Redo	Gentag
+Redone	Gentaget
+Reduced performance and power usage	Lavere ydeevne og lavere strømforbrug
+Refresh	Opdater
+Refresh rate	Opdateringshastighed
+Reject	Afvis
+Release over the dock to pin, or on the desktop to add a shortcut	Slip over docken for at fastgøre, eller på skrivebordet for at oprette en genvej
+Release {0} has no *.sqsh file for an OTA update.	Udgivelsen {0} har ingen *.sqsh-fil til en OTA-opdatering.
+Remote access	Fjernadgang
+Remote desktop (RDP)	Fjernskrivebord (RDP)
+Removable	Flytbar
+Removable disk	Flytbar disk
+Remove	Fjern
+Remove from folder	Fjern fra mappe
+Remove installed Linux applications?	Fjern installerede Linux-programmer?
+Remove the installation media and restart the computer.	Fjern installationsmediet, og genstart computeren.
+Removing…	Fjerner…
+Rename	Omdøb
+Rename bookmark	Omdøb bogmærke
+Rename folder	Omdøb mappe
+Repeat	Gentag
+Repeat delay	Gentagelsesforsinkelse
+Repeat speed	Gentagelseshastighed
+Repeat the password	Gentag adgangskoden
+Replace	Erstat
+Replace all	Erstat alle
+Replace text	Erstat tekst
+Replace with	Erstat med
+Replaced: {}	Erstattet: {}
+Require encryption (MPPE 128-bit)	Kræv kryptering (MPPE 128-bit)
+Reset all	Nulstil alle
+Resolution	Opløsning
+Resolution, refresh rate, scale, orientation and brightness	Opløsning, opdateringshastighed, skala, retning og lysstyrke
+Restart	Genstart
+Restart now	Genstart nu
+Restart to finish the update	Genstart for at fuldføre opdateringen
+restarted too often (start-limit-hit)	genstartet for ofte (start-limit-hit)
+Restore	Gendan
+Restore or minimize window	Gendan eller minimer vindue
+Results for “{}”	Resultater for ”{}”
+Return to the previous version	Vend tilbage til forrige version
+Revert	Fortryd ændringer
+Review	Gennemse
+RFB/DES password	RFB/DES-adgangskode
+Right	Højre
+Right Alt	Højre Alt
+Right Ctrl	Højre Ctrl
+Right Win	Højre Win
+Right {}%	Højre {}%
+Roll back	Rul tilbage
+Rollback to the previous FavorOS version is scheduled. Restart the system to perform it.	Tilbagerulning til den forrige FavorOS-version er planlagt. Genstart systemet for at udføre den.
+Rules	Regler
+Rules applied.	Reglerne er anvendt.
+Rules are active in the kernel. Profile: {}	Reglerne er aktive i kernen. Profil: {}
+Rules are checked from top to bottom; anything not allowed is blocked.	Reglerne kontrolleres oppefra og ned; alt, der ikke er tilladt, blokeres.
+Rules are saved but not active yet. Press Apply.	Reglerne er gemt, men ikke aktive endnu. Tryk på Anvend.
+Rules saved. They will be applied when FavorOS starts (no permission to change them now).	Reglerne er gemt. De anvendes, når FavorOS starter (mangler tilladelse til at ændre dem nu).
+Run	Kør
+Run new task	Kør nyt job
+Run with FavorOS (Windows)	Kør med FavorOS (Windows)
+Running	Kører
+s	s
+Safe to remove hardware	Sikker fjernelse af hardware
+Safely eject	Skub ud sikkert
+Same as HTTP	Samme som HTTP
+Save	Gem
+Save as	Gem som
+Save as…	Gem som…
+Save name	Gem navn
+Saved	Gemt
+Saved networks	Gemte netværk
+Scale	Skala
+Scheduled rollback cancelled.	Planlagt tilbagerulning annulleret.
+Scientific	Videnskabelig
+Screen	Skærm
+Screen blank	Sluk skærm
+Screen brightness	Skærmens lysstyrke
+Screen reader	Skærmlæser
+Screen recording	Skærmoptagelse
+Screen sharing (VNC)	Skærmdeling (VNC)
+Screenshot	Skærmbillede
+Screenshot of an area	Skærmbillede af et område
+Screenshot of the screen	Skærmbillede af skærmen
+Scrollback history	Rullehistorik
+Scrolling speed	Rullehastighed
+Search	Søg
+Search again	Søg igen
+Search by name or PID	Søg efter navn eller PID
+Search emoji	Søg efter emoji
+Search in current folder and subfolders…	Søg i aktuel mappe og undermapper…
+Search languages	Søg efter sprog
+Search languages and layouts	Søg efter sprog og layout
+Search programs	Søg efter programmer
+Search settings	Søg i indstillinger
+Searching for nearby devices…	Søger efter enheder i nærheden…
+Secondary click	Sekundært klik
+Secure tunnels to your office or a private network: WireGuard, OpenVPN and PPTP.	Sikre tunneler til dit kontor eller et privat netværk: WireGuard, OpenVPN og PPTP.
+Secured · signal {}%	Sikret · signal {}%
+Seeing	Syn
+Select a disk.	Vælg en disk.
+Select a nearby device below to pair it.	Vælg en enhed i nærheden nedenfor for at parre den.
+Select all	Markér alt
+Select at least 2 disks for RAID 0.	Vælg mindst 2 diske til RAID 0.
+Select at least 2 disks for RAID 1.	Vælg mindst 2 diske til RAID 1.
+Select folder	Vælg mappe
+Select one disk.	Vælg én disk.
+Select or create a boot partition (EFI, 512 MB).	Vælg eller opret en opstartspartition (EFI, 512 MB).
+Select or create a partition for drive C:.	Vælg eller opret en partition til drev C:.
+Selected items will be permanently deleted and cannot be restored.	Valgte elementer slettes permanent og kan ikke gendannes.
+selected {}	valgt {}
+Selection	Markering
+Send	Send
+Sent	Sendt
+Sent to the printer	Sendt til printeren
+Server	Server
+Servers	Servere
+Servers from your router or provider	Servere fra din router eller udbyder
+Services	Tjenester
+session user not found, running as root	sessionsbruger blev ikke fundet, kører som root
+Set	Indstil
+set (SHA-256)	angivet (SHA-256)
+Set a password	Angiv en adgangskode
+Set manually	Indstillet manuelt
+Set the time zone automatically	Indstil tidszone automatisk
+Set time automatically	Indstil tid automatisk
+Setting up account {} (password={}, auto-login={})...	Opsætter konto {} (adgangskode={}, autologin={})...
+Settings	Indstillinger
+Several desktops	Flere skriveborde
+SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.	SHA-256-kontrolsummen stemmer ikke! Forventede {}, fik {}. Hentning afvist.
+SHA-256 verified ✓	SHA-256 bekræftet ✓
+Shared	Delt
+Shared GPU memory	Delt GPU-hukommelse
+Show at start	Vis ved opstart
+Show battery percentage	Vis batteriprocent
+Show desktop	Vis skrivebord
+Show details	Vis detaljer
+Show hidden files	Vis skjulte filer
+Show in Files	Vis i Filer
+Show in Store	Vis i Appbutikken
+Show pointer	Vis markør
+Show seconds	Vis sekunder
+Show the date	Vis dato
+Show the top bar and dock on this screen	Vis topbjælken og docken på denne skærm
+Show Trash on Desktop	Vis papirkurv på skrivebordet
+Show window previews	Vis forhåndsvisning af vinduer
+Showing first 200 KB	Viser de første 200 KB
+Shown on the Log page.	Vises på siden Log.
+Shut down	Luk ned
+Sign in automatically	Log ind automatisk
+Sign-in and lock	Login og lås
+Signal	Signal
+Silently drop unwanted packets instead of refusing them.	Kassér uønskede pakker i stilhed i stedet for at afvise dem.
+Single click	Enkeltklik
+Single disk	Enkelt disk
+Size	Størrelse
+Size, GB	Størrelse, GB
+Skip	Spring over
+Skip the lock screen when the computer starts	Spring låseskærmen over, når computeren starter
+Sleep	Hvile
+Slow motion of the live wallpaper on the desktop	Langsom bevægelse af det levende baggrundsbillede på skrivebordet
+Small	Lille
+Smart	Smart
+Smooth (display rate)	Jævn (skærmfrekvens)
+Smooth cursor animation	Jævn markøranimation
+Smooth transitions in windows and menus	Jævne overgange i vinduer og menuer
+Snap to the left / right half	Fastgør til venstre / højre halvdel
+Snap windows	Fastgør vinduer
+software fallback (FS without -O casefold)	softwarereserve (filsystem uden -O casefold)
+Some target names conflict with existing files.	Nogle målnavne er i konflikt med eksisterende filer.
+Sort alphabetically	Sortér alfabetisk
+Sort by	Sortér efter
+Sound	Lyd
+Sound test	Lydtest
+Source	Kilde
+Source address	Kildeadresse
+Source code	Kildekode
+Source file	Kildefil
+Source must be any, an IP address or a network like 192.168.1.0/24.	Kilde skal være any, en IP-adresse eller et netværk som 192.168.1.0/24.
+Speaks the focused window, notifications and menu items	Læser det fokuserede vindue, notifikationer og menupunkter højt
+Special characters	Specialtegn
+Speech synthesis is not installed in this system image	Talesyntese er ikke installeret i dette systembillede
+Speed	Hastighed
+Speed and mirror	Hastighed og spejling
+Speed and protection	Hastighed og beskyttelse
+Spreadsheet	Regneark
+SquashFS verified ✓	SquashFS bekræftet ✓
+SSD	SSD
+SSD drive ({0})	SSD-drev ({0})
+SSH (terminal)	SSH (terminal)
+SSH configured on port {} (the dropbear daemon will start in FavorOS){1}	SSH konfigureret på port {} (dropbear-tjenesten starter i FavorOS){1}
+SSH remote access	SSH-fjernadgang
+SSH server (Dropbear) running on port {}{1}	SSH-server (Dropbear) kører på port {}{1}
+SSH server (remote terminal)	SSH-server (fjernterminal)
+SSH server stopped{0}	SSH-server stoppet{0}
+SSH settings (port {}) saved (starting it live on the host needs root){1}	SSH-indstillinger (port {}) gemt (direkte start på værten kræver root){1}
+Standard performance and power usage	Standardydeevne og strømforbrug
+Start	Start
+Start at	Start ved
+Start it: favor-svc daemon &	Start den: favor-svc daemon &
+start process did not finish in time	startprocessen blev ikke færdig i tide
+start process exited: {}	startprocessen afsluttede: {}
+Started	Startet
+Started the separate “FavorOS Firewall” app	Startede den separate app ”FavorOS Firewall”
+Starting service {0}…	Starter tjenesten {0}…
+Startup apps	Opstartsprogrammer
+Startup impact	Opstartspåvirkning
+State	Tilstand
+Status	Status
+Stealth mode	Usynlig tilstand
+Sticky keys	Klæbrige taster
+Stop recording	Stop optagelse
+Stopped	Stoppet
+Stored	Lagret
+Strict	Streng
+Stronger text and borders in the shell and FavorOS apps	Tydeligere tekst og rammer i skallen og FavorOS-apps
+Style	Stil
+Suspended	Hviletilstand
+Swap	Swap
+Swap Alt and Win	Byt om på Alt og Win
+Swap file	Swap-fil
+Swipe up for overview and apps, left or right to switch workspaces	Stryg op for oversigt og apps, venstre eller højre for at skifte arbejdsområde
+Switch keyboard layout	Skift tastaturlayout
+Switch layouts with	Skift layout med
+Switch window	Skift vindue
+Switch windows	Skift vinduer
+Switching between apps (Alt+Tab)	Skift mellem apps (Alt+Tab)
+Symbols	Symboler
+SYN flood protection	Beskyttelse mod SYN-flood
+Synchronize	Synkroniser
+Synchronize now	Synkroniser nu
+Synchronized	Synkroniseret
+system	system
+System default	Systemstandard
+System details	Systemdetaljer
+System folder	Systemmappe
+System library {0} is missing: add it to the C:\\Windows\\System32 base layer or a compat-db.toml rule	Systembiblioteket {0} mangler: føj det til basislaget C:\\Windows\\System32 eller en regel i compat-db.toml
+System processes	Systemprocesser
+System sounds	Systemlyde
+System sounds volume	Lydstyrke for systemlyde
+Tags	Mærker
+Tap to click	Tryk for at klikke
+Tap with one finger to left-click, two fingers to right-click	Tryk med én finger for venstreklik, to fingre for højreklik
+Task Manager	Jobliste
+Task manager	Jobliste
+TB	TB
+Technology	Teknologi
+Temperature	Temperatur
+Terminal	Terminal
+Test	Test
+Test PE generated ({2}): {} ({} bytes)	Test-PE oprettet ({2}): {} ({} bytes)
+Text	Tekst
+Text 20 % larger	Tekst 20 % større
+Text document	Tekstdokument
+Text Editor	Tekstredigering
+Text files	Tekstfiler
+Text to add	Tekst, der skal tilføjes
+The app exited with code {}.	Appen afsluttede med kode {}.
+The app needs the .NET / Wine Mono runtime in the FavorOS image	Appen kræver kørselsmiljøet .NET / Wine Mono i FavorOS-billedet
+The boot partition is too small (100 MB or more is needed).	Opstartspartitionen er for lille (der kræves mindst 100 MB).
+The boot partition needs 512 MB of free space.	Opstartspartitionen kræver 512 MB ledig plads.
+The built-in Win32 engine was not found (expected in {}/bin/wine or in PATH).\nIn Stage 2 the engine (Wine + DXVK + VKD3D) will be packaged into the FavorOS image.	Den indbyggede Win32-motor blev ikke fundet (forventet i {}/bin/wine eller i PATH).\nI trin 2 bliver motoren (Wine + DXVK + VKD3D) pakket ind i FavorOS-billedet.
+The catalogue is empty	Kataloget er tomt
+The Compose key types characters like «, », —, €, ©, é: press it, then two keys (for example Compose < < = «).	Compose-tasten skriver tegn som «, », —, €, ©, é: tryk på den, derefter to taster (f.eks. Compose < < = «).
+The current password is wrong.	Den nuværende adgangskode er forkert.
+the daemon exited right after starting	baggrundstjenesten afsluttede lige efter start
+The disk uses the old MBR format. To install FavorOS, wipe the disk (a GPT table will be created).	Disken bruger det gamle MBR-format. For at installere FavorOS skal du slette disken (der oprettes en GPT-tabel).
+The disk will be wiped completely ({} partitions will be deleted)	Disken bliver slettet helt ({} partitioner bliver slettet)
+The document has unsaved changes. Discard them?	Dokumentet har ikke-gemte ændringer. Kassér dem?
+The downloaded file is not a valid SquashFS image.	Den hentede fil er ikke et gyldigt SquashFS-billede.
+The favor-fwcore app was not found (/usr/bin/favor-fwcore)	Appen favor-fwcore blev ikke fundet (/usr/bin/favor-fwcore)
+The FavorOS service manager is not responding ({}: {1}).	FavorOS-tjenestestyringen svarer ikke ({}: {1}).
+The first layout is used by default. Switch between them with the shortcut below or from the top bar.	Det første layout bruges som standard. Skift mellem dem med genvejen nedenfor eller fra topbjælken.
+The gateway must be in the same network as the address.	Gatewayen skal være i samme netværk som adressen.
+The key must be on a single line	Nøglen skal stå på én linje
+The language changes immediately in the shell and the apps.	Sproget ændres øjeblikkeligt i skallen og i apps.
+The new partition \"{}\" did not appear in the system.	Den nye partition ”{}” dukkede ikke op i systemet.
+The package conflicts with programs already installed.	Pakken er i konflikt med programmer, der allerede er installeret.
+The password must be at least 4 characters long.	Adgangskoden skal være mindst 4 tegn lang.
+The password must have at least 4 characters.	Adgangskoden skal have mindst 4 tegn.
+The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password.	Adgangskoden beskytter låseskærmen og fjernlogin (SSH). Lad feltet stå tomt for at logge ind uden adgangskode.
+The password protects the lock screen, the console and remote sign-in (SSH).	Adgangskoden beskytter låseskærmen, konsollen og fjernlogin (SSH).
+The passwords do not match.	Adgangskoderne stemmer ikke overens.
+The picture of this layout is not available.	Billedet af dette layout er ikke tilgængeligt.
+The prepared update was cancelled and removed from disk.	Den klargjorte opdatering blev annulleret og fjernet fra disken.
+The previous settings return in {} s.	De forrige indstillinger gendannes om {} s.
+The previous version will start after restart	Den forrige version starter efter genstart
+The printing service is not running in this system image.	Udskrivningstjenesten kører ikke i dette systembillede.
+The quick brown fox jumps over the lazy dog	Quizdeltagerne spiste jordbær med fløde, mens cirkusklovnen Walther spillede på xylofon
+The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	De valgte diske har forskellig størrelse ({} og {}): RAID-sættet tilpasses den mindste disk ({}).
+The speed of RAID 0 and the reliability of RAID 1.	Hastigheden fra RAID 0 og pålideligheden fra RAID 1.
+The Start menu is empty ({}).	Startmenuen er tom ({}).
+The system keeps running	Systemet fortsætter med at køre
+The tools for this VPN type are not installed in this system image.	Værktøjerne til denne VPN-type er ikke installeret i dette systembillede.
+The VNC port must be in the range 1024..65535 (usually 5900).	VNC-porten skal være i intervallet 1024..65535 (normalt 5900).
+The whole disk is erased and used for FavorOS.	Hele disken slettes og bruges til FavorOS.
+The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	Hele disken slettes. Har du flere diske? Vælg ”RAID-sæt” for at kombinere dem.
+The whole disk is used for FavorOS	Hele disken bruges til FavorOS
+The whole system updates at once and can roll back if something goes wrong.	Hele systemet opdateres samlet og kan rulles tilbage, hvis noget går galt.
+The {} container already exists	Containeren {} findes allerede
+The {} container is ready. Its programs will appear in the FavorOS menu.	Containeren {} er klar. Dens programmer vises i FavorOS-menuen.
+Theme	Tema
+Theme, accent colour and wallpaper	Tema, accentfarve og baggrundsbillede
+There are unsaved changes.	Der er ikke-gemte ændringer.
+These are installed applications. Please remove them via the Store.	Dette er installerede apps. Fjern dem via Appbutikken.
+They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	De virker i FavorOS-sessionen (favor-comp). Start FavorOS normalt, og åbn denne side igen.
+This cannot be undone.	Dette kan ikke fortrydes.
+This folder is empty	Denne mappe er tom
+This is how text looks with your settings.	Sådan ser tekst ud med dine indstillinger.
+This is the installation USB drive — you cannot install onto it.	Dette er installations-USB-drevet — du kan ikke installere på det.
+This item will be permanently deleted and cannot be restored.	Dette element slettes permanent og kan ikke gendannes.
+This month	Denne måned
+This name cannot be used	Dette navn kan ikke bruges
+this package has no windowed program: start it from the Terminal	denne pakke har intet vinduesprogram: start den fra Terminal
+This release only has an ISO image. For a seamless OTA update, attach favoros-rootfs.sqsh (script os-builder/publish-release.sh).	Denne udgivelse indeholder kun et ISO-billede. For en problemfri OTA-opdatering skal favoros-rootfs.sqsh vedhæftes (scriptet os-builder/publish-release.sh).
+This week	Denne uge
+Thousands of Linux apps from Flathub: browsers, office, games, graphics.	Tusindvis af Linux-apps fra Flathub: browsere, kontor, spil, grafik.
+Threads	Tråde
+Three or more disks; survives one failed disk	Tre eller flere diske; tåler én defekt disk
+Throughput	Gennemstrømning
+Tick two or more disks — they become one drive C:. Everything on them will be erased.	Markér to eller flere diske — de bliver til ét drev C:. Alt på dem bliver slettet.
+Time	Tid
+Time left	Tid tilbage
+Time zone	Tidszone
+to	til
+Today	I dag
+Too many attempts. Try again in {} s.	For mange forsøg. Prøv igen om {} s.
+Top bar	Topbjælke
+Top left	Øverst til venstre
+Top right	Øverst til højre
+Touchpad	Pegefelt
+Touchpad gestures	Pegefeltbevægelser
+Transfer rate	Overførselshastighed
+Trash	Papirkurv
+Trash is empty	Papirkurven er tom
+Try again	Prøv igen
+Try FavorOS without installing	Prøv FavorOS uden at installere
+Try it	Prøv det
+Try it: click or double-click here, scroll over it	Prøv det: klik eller dobbeltklik her, rul over feltet
+Turn off only for servers without encryption.	Slå kun fra for servere uden kryptering.
+Turn off screen	Sluk skærmen
+Turn off to allow keys only	Slå fra for kun at tillade nøgler
+Turn on and off at set times	Slå til og fra på bestemte tidspunkter
+Turn the screen off after inactivity	Sluk skærmen ved inaktivitet
+Two-finger click	Tofingerklik
+Type	Type
+Type the name of a program, a command or a Windows program (.exe).	Skriv navnet på et program, en kommando eller et Windows-program (.exe).
+Type to search apps and files	Skriv for at søge efter apps og filer
+Type with the mouse or a touch screen; also opens from the keyboard icon in the panel	Skriv med musen eller en touchskærm; kan også åbnes fra tastaturikonet i panelet
+Type:	Type:
+Typing	Skrivning
+Underline	Understregning
+Undo	Fortryd
+Undone	Fortrudt
+Unexpected character '{}' at position {}	Uventet tegn '{}' ved position {}
+Unexpected end of JSON	Uventet slutning på JSON
+Ungroup folder	Opløs mappe
+Universal access	Hjælpemidler
+Unknown date	Ukendt dato
+unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	ukendt distribution ”{0}” (tilgængelige: ubuntu, debian, fedora, arch)
+Unknown program	Ukendt program
+unknown source	ukendt kilde
+unpacking failed	udpakning mislykkedes
+Unpin from dock	Frigør fra docken
+Unsupported SSH key type: {}	Ikke-understøttet SSH-nøgletype: {}
+Untagged	Uden mærke
+Unterminated \\uXXXX escape	Uafsluttet \\uXXXX-sekvens
+Unterminated escape sequence	Uafsluttet kontrolsekvens
+Unterminated JSON string	Uafsluttet JSON-streng
+Until full	Til fuldt opladet
+Untitled	Unavngivet
+Up time	Oppetid
+Up to 4 layouts can be active at once.	Op til 4 layout kan være aktive samtidig.
+up to {0}× faster	op til {0}× hurtigere
+up to {}× faster	op til {}× hurtigere
+Update	Opdater
+Update all	Opdater alle
+Updates	Opdateringer
+Updates work on the installed system	Opdateringer virker på det installerede system
+Updating the package list…	Opdaterer pakkelisten…
+Usage: service <service> start|stop|restart|reload|status | service --status-all	Brug: service <tjeneste> start|stop|restart|reload|status | service --status-all
+USB and network printers, print queue	USB- og netværksprintere, udskriftskø
+USB drive ({0})	USB-drev ({0})
+Use a fixed IP address instead of getting one automatically (DHCP)	Brug en fast IP-adresse i stedet for at få en automatisk (DHCP)
+Use a proxy server	Brug en proxyserver
+use as boot partition (no formatting)	brug som opstartspartition (ingen formatering)
+Use as default	Brug som standard
+Use groups	Brug grupper
+Useful for Mac keyboards	Nyttigt til Mac-tastaturer
+User	Bruger
+user \"{0}\" not found	brugeren ”{0}” blev ikke fundet
+user \"{0}\" not found in /etc/passwd	brugeren ”{0}” blev ikke fundet i /etc/passwd
+user \"{0}\" not found in container {1}	brugeren ”{0}” blev ikke fundet i containeren {1}
+User name	Brugernavn
+Users	Brugere
+Utilities	Hjælpeprogrammer
+Utilization	Udnyttelse
+Version	Version
+Version {}	Version {}
+Version, hardware and what FavorOS is built on	Version, hardware og hvad FavorOS bygger på
+Video	Video
+Video memory	Videohukommelse
+Videos	Videoer
+VirtIO virtual disk ({0})	Virtuel VirtIO-disk ({0})
+Visibility	Synlighed
+visible	synlig
+VNC server (RFB 3.8) active on port {} ({1}{2}){3}	VNC-server (RFB 3.8) aktiv på port {} ({1}{2}){3}
+VNC server (screen sharing)	VNC-server (skærmdeling)
+VNC server disabled{0}	VNC-server deaktiveret{0}
+Volume	Lydstyrke
+VPN	VPN
+Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD	Initialiseringsfejl for Vulkan (DXVK/VKD3D): tjek GPU-driveren (/dev/dri) og Vulkan ICD
+W	W
+Wallpaper	Baggrundsbillede
+Warmer colours in the evening are easier on the eyes and help you fall asleep	Varmere farver om aftenen er mere behagelige for øjnene og hjælper dig med at falde i søvn
+Web browser	Browser
+Welcome to FavorOS	Velkommen til FavorOS
+Welcome, {}!	Velkommen, {}!
+What do you want to do?	Hvad vil du gøre?
+Where to install	Hvor skal FavorOS installeres
+Which app opens links, music, videos, photos and documents	Hvilken app der åbner links, musik, videoer, fotos og dokumenter
+Wi-Fi	Wi-Fi
+Wi-Fi and VPN	Wi-Fi og VPN
+Wi-Fi connection	Wi-Fi-forbindelse
+Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right.	Wi-Fi, Bluetooth, lyd, lysstyrke og mørk stil — øverst til højre.
+Will be deleted	Slettes
+Window	Vindue
+Window to the left half	Vindue til venstre halvdel
+Window to the right half	Vindue til højre halvdel
+Windows	Windows
+Windows and workspaces overview	Oversigt over vinduer og arbejdsområder
+Windows programs	Windows-programmer
+Windows: {}	Vinduer: {}
+Wired	Kablet
+Wired connection	Kablet forbindelse
+WireGuard configuration	WireGuard-konfiguration
+WireGuard file	WireGuard-fil
+Working folder	Arbejdsmappe
+Working set	Arbejdssæt
+Workspace 1	Arbejdsområde 1
+Workspace 2	Arbejdsområde 2
+Workspace 3	Arbejdsområde 3
+Workspace 4	Arbejdsområde 4
+wpa_supplicant error: {}	wpa_supplicant-fejl: {}
+Wrap	Ombryd
+Write	Skrivning
+Wrong password. Try again.	Forkert adgangskode. Prøv igen.
+Yellow	Gul
+Yes	Ja
+yes	ja
+Yesterday	I går
+You can change them in Settings → Keyboard.	Du kan ændre dem i Indstillinger → Tastatur.
+You can find it in the app menu.	Du kan finde det i appmenuen.
+Your account, password and sign-in	Din konto, adgangskode og login
+Your computer is protected	Din computer er beskyttet
+Your desktop	Dit skrivebord
+Your name	Dit navn
+Zombie	Zombie
+{0} (Flathub, bwrap sandbox={1})	{0} (Flathub, bwrap-sandkasse={1})
+{0} B	{0} B
+{0}: a built-in FavorOS service, always enabled.\n	{0}: indbygget FavorOS-tjeneste, altid aktiveret.\n
+{0}: a built-in FavorOS service, managed by the system.	{0}: indbygget FavorOS-tjeneste, styres af systemet.
+{0}: a built-in FavorOS service, started by the system.	{0}: indbygget FavorOS-tjeneste, startes af systemet.
+{0}: this unit type is not supported in FavorOS, skipping.	{0}: denne enhedstype understøttes ikke i FavorOS, springer over.
+{0}: unknown package type (need .deb, .rpm or .pkg.tar.zst)	{0}: ukendt pakketype (kræver .deb, .rpm eller .pkg.tar.zst)
+{1} Details: {}	{1} Detaljer: {}
+{1} error: {}	{1} fejl: {}
+{1} Release page: {}	{1} Udgivelsesside: {}
+{1} {} failed: {2} {3}	{1} {} mislykkedes: {2} {3}
+{:.0} GB, {:.0} GB free	{:.0} GB, {:.0} GB ledig
+{:.0} KB	{:.0} KB
+{:.0} MB	{:.0} MB
+{:.1} GB	{:.1} GB
+{:.1} MB	{:.1} MB
+{:.2} TB	{:.2} TB
+{} exited: {1}	{} afsluttede: {1}
+{} free	{} ledig
+{} h	{} t
+{} h {} min	{} t {} min
+{} in queue	{} i kø
+{} items	{} elementer
+{} left	{} tilbage
+{} min	{} min
+{} pages	{} sider
+{} remaining	{} tilbage
+{} until full	{} til fuldt opladet
+{}% · charging	{}% · oplader
+{}: timed out	{}: timeout
+“%1” did not close. End it forcibly? Unsaved data will be lost.	”%1” lukkede ikke. Afslut med tvang? Ikke-gemte data vil gå tabt.
+“{}” is installed	”{}” er installeret
+↑↓ choose · Enter paste · Esc close	↑↓ vælg · Enter indsæt · Esc luk
+↗ Link	↗ Link
+Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.	Lukkede programmer åbner hurtigere igen, men brugt hukommelse falder ikke. Når den er slået fra, ryddes cachen få sekunder efter, at et program lukkes.
+Keep file cache in memory	Behold filcache i hukommelsen
+Cannot set the clock	Kan ikke indstille uret
+dark from	mørk fra
+FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses.	FavorOS er fri software under GNU GPL version 3 eller nyere. Licenserne for alle komponenter findes i /usr/share/licenses.
+Licences	Licenser
+Light by day, dark after sunset	Lys om dagen, mørk efter solnedgang
+light from	lys fra
+No connection to the time servers	Ingen forbindelse til tidsserverne
+Off: the date and time are set below	Fra: dato og tid indstilles nedenfor
+Synchronized at	Synkroniseret kl.
+This date does not exist	Denne dato findes ikke
+Waiting for the network	Venter på netværket

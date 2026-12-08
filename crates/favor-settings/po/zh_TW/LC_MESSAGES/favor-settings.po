@@ -511,7 +511,7 @@ msgid "Input volume"
 msgstr "輸入音量"
 
 msgid "Input level"
-msgstr "輸入音量"
+msgstr "輸入位準"
 
 msgid "Live microphone level"
 msgstr "即時麥克風音量"
@@ -922,7 +922,7 @@ msgid "Loading pictures…"
 msgstr "正在載入圖片…"
 
 msgid "Animate wallpaper"
-msgstr "動態桌布動畫"
+msgstr "桌布動畫"
 
 msgid "Slow motion of the live wallpaper on the desktop"
 msgstr "桌面上的動態桌布緩慢移動"
@@ -1006,7 +1006,7 @@ msgid "Icon size"
 msgstr "圖示大小"
 
 msgid "Icons grow under the pointer"
-msgstr "指標懸停時放大圖示"
+msgstr "指標移過時放大圖示"
 
 msgid "Show window previews"
 msgstr "顯示視窗預覽"
@@ -1528,16 +1528,25 @@ msgid "Kernel"
 msgstr "核心"
 
 msgid "Keep file cache in memory"
-msgstr ""
+msgstr "在記憶體中保留檔案快取"
 
 msgid "Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes."
-msgstr ""
+msgstr "已關閉的程式再次開啟會更快，但已用記憶體不會減少。關閉此選項時，快取會在程式關閉數秒後清除。"
 
 msgid "Platform"
 msgstr "平台"
 
 msgid "FavorOS is built with Smithay and Slint (slint.dev)."
 msgstr "FavorOS 採用 Smithay 與 Slint (slint.dev) 建置。"
+
+msgid "Licences"
+msgstr "授權條款"
+
+msgid "FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses."
+msgstr "FavorOS 是採用 GNU GPL 第 3 版或更新版本授權的自由軟體。所有元件的授權條款皆位於 /usr/share/licenses。"
+
+msgid "Open"
+msgstr "開啟"
 
 msgid "gateway"
 msgstr "閘道"
@@ -1604,6 +1613,3 @@ msgstr "WireGuard 設定"
 
 msgid "OpenVPN configuration"
 msgstr "OpenVPN 設定"
-
-msgid "Open"
-msgstr "開啟"

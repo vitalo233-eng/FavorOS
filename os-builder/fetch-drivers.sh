@@ -21,8 +21,6 @@ PKGS=(
     libtomcrypt1
     libtommath1
     xrdp
-    fish
-    fish-common
     fonts-jetbrains-mono
     nvidia-kernel-source-620-open
     nvidia-firmware-620-620.73.04

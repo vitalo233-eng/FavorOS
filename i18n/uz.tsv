@@ -1,0 +1,1587 @@
+# English source	translation
+       Restart the computer: favor-init will apply it atomically with a .prev backup.	       Kompyuterni qayta ishga tushiring: favor-init uni .prev zaxira nusxasi bilan atomar tarzda qo‘llaydi.
+  [OK] Case-insensitive NT Registry: {0}	  [OK] Registrga sezgir bo‘lmagan NT reyestri: {0}
+  [OK] FavorOS {1} update prepared ({}).	  [OK] FavorOS {1} yangilanishi tayyorlandi ({}).
+  [{}] Drive C:\\         : {} (casefold={})	  [{}] C:\\ diski         : {} (casefold={})
+  [{}] Flatpak store     : {}	  [{}] Flatpak do‘koni   : {}
+  [{}] Kernel /dev/ntsync: {}	  [{}] Yadro /dev/ntsync : {}
+  [{}] KVM virtualization: {}	  [{}] KVM virtualizatsiyasi: {}
+  [{}] Module /dev/favor_nt: {}	  [{}] /dev/favor_nt moduli: {}
+  [{}] Module binfmt_pe  : {}	  [{}] binfmt_pe moduli  : {}
+  [{}] Wayland session   : {}	  [{}] Wayland seansi    : {}
+  [{}] Win32 engine      : {}	  [{}] Win32 dvigateli   : {}
+  Architecture   : {}	  Arxitektura    : {}
+  Command        : {}	  Buyruq         : {}
+  Current version: {0}	  Joriy versiya  : {0}
+  Database rules : {}	  Baza qoidalari : {}
+  Downloading    : {0}	  Yuklab olinmoqda: {0}
+  Drive C:\\   : {}	  C:\\ diski   : {}
+  Drive Z:\\   : {}	  Z:\\ diski   : {}
+  Environment    :	  Muhit          :
+  Graphics       : {}	  Grafika        : {}
+  Hint           : run `favor update --apply` or open \"Settings -> OS Update\".	  Maslahat       : `favor update --apply` buyrug‘ini bajaring yoki «Sozlamalar -> OT yangilanishi»ni oching.
+  Icon saved: {} ({} bytes)	  Nishoncha saqlandi: {} ({} bayt)
+  Icons in .rsrc : {}	  .rsrc nishonchalari: {}
+  Imports ({})    : {}	  Importlar ({})  : {}
+  Installer      : {}	  O‘rnatuvchi    : {}
+  Latest release : {0} ({1})	  So‘nggi reliz  : {0} ({1})
+  Linux path     : {}	  Linux yo‘li    : {}
+  Manifest DPI   : {}	  Manifest DPI   : {}
+  Manifest UAC   : {}	  Manifest UAC   : {}
+  OS root     : {}	  OT ildizi   : {}
+  OTA image      : not attached (expected favoros-rootfs.sqsh in the release).	  OTA tasviri    : biriktirilmagan (relizda favoros-rootfs.sqsh kutilmoqda).
+  OTA image      : {0}	  OTA tasviri    : {0}
+  Page           : https://github.com/{0}/releases	  Sahifa         : https://github.com/{0}/releases
+  Repository     : https://github.com/{0}	  Repozitoriy    : https://github.com/{0}
+  Runtimes       : {}	  Ishlash muhitlari: {}
+  Sections ({})   : {}	  Bo‘limlar ({})  : {}
+  Shader cache: {}	  Sheyder keshi: {}
+  Status         : FavorOS {0} is up to date.	  Holat          : FavorOS {0} eng so‘nggi versiyada.
+  Status         : the repository has no published releases yet.	  Holat          : repozitoriyda hali chop etilgan relizlar yo‘q.
+  Status         : update available {0} -> {1}!	  Holat          : yangilanish mavjud {0} -> {1}!
+  Subsystem      : {}	  Quyi tizim     : {}
+  Target type    : {}	  Maqsad turi    : {}
+  Type           : {}	  Turi           : {}
+  Wayland driver : {}	  Wayland drayveri: {}
+  Win32 engine   : {}	  Win32 dvigateli: {}
+  Windows path   : {}	  Windows yo‘li  : {}
+  Windows version: {}	  Windows versiyasi: {}
+ • firewall: {0}	 • xavfsizlik devori: {0}
+ • port {}/TCP opened in the firewall	 • {}/TCP porti xavfsizlik devorida ochildi
+ • RDP firewall rule disabled	 • RDP xavfsizlik devori qoidasi o‘chirildi
+ • SSH firewall rule disabled	 • SSH xavfsizlik devori qoidasi o‘chirildi
+ • VNC firewall rule disabled	 • VNC xavfsizlik devori qoidasi o‘chirildi
+% Utilization	% bandlik
+(built-in FavorOS service)	(o‘rnatilgan FavorOS xizmati)
+(outside C:\\)	(C:\\ tashqarisida)
++ Copy	+ Nusxalash
++ Drive C:	+ C: diski
++ EFI	+ EFI
+, view only	, faqat ko‘rish
+.deb package (Debian / Ubuntu)	.deb paketi (Debian / Ubuntu)
+.rpm package (Fedora / Red Hat)	.rpm paketi (Fedora / Red Hat)
+/s	/s
+1 hour	1 soat
+1 min	1 daq
+10 min	10 daq
+15 min	15 daq
+2 hours	2 soat
+2 min	2 daq
+20 min	20 daq
+24-hour clock	24 soatlik format
+3 and 4	3 va 4
+30 days	30 kun
+30 min	30 daq
+45 min	45 daq
+5 min	5 daq
+60 seconds	60 soniya
+7 days	7 kun
+<not installed>	<o‘rnatilmagan>
+=== PE analysis: {} ===	=== PE tahlili: {} ===
+[Preview] Checking {} selected disks and clearing old metadata...	[Oldindan ko‘rish] Tanlangan {} ta disk tekshirilmoqda va eski metama’lumotlar tozalanmoqda...
+[Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Oldindan ko‘rish] FavorOS 0.5 va C:\\Users\\{} profili joylashtirilmoqda (parol: {}, avtokirish: {})
+[Preview] mdadm {}	[Oldindan ko‘rish] mdadm {}
+[Preview] Mirroring the UEFI bootloader to {} ESP partition(s)...	[Oldindan ko‘rish] UEFI yuklovchisi {} ta ESP bo‘limiga aks ettirilmoqda...
+[Preview] mkfs.ext4 -L FavorOS_C -O casefold {}	[Oldindan ko‘rish] mkfs.ext4 -L FavorOS_C -O casefold {}
+[Preview] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}	[Oldindan ko‘rish] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}
+\n=== FavorOS auto profile (no manual setup) ===	\n=== FavorOS avtomatik profili (qo‘lda sozlashsiz) ===
+\nPress Enter to close the window…	\nOynani yopish uchun Enter tugmasini bosing…
+A fast system that runs Windows and Linux programs side by side. A short tour — one minute.	Windows va Linux dasturlarini yonma-yon ishga tushiradigan tezkor tizim. Qisqa tanishuv — bir daqiqa.
+A program is still running in this terminal. Closing will terminate it.	Ushbu terminalda dastur hali ham ishlamoqda. Yopish uni to‘xtatadi.
+About	Tizim haqida
+About you	O‘zingiz haqingizda
+Above normal	O‘rtachadan yuqori
+Accent colour	Urg‘u rangi
+Access to display, keyboard and mouse	Ekran, klaviatura va sichqonchaga kirish
+Accessibility	Maxsus imkoniyatlar
+active	faol
+active (kernel NT Registry + Named Pipes)	faol (yadro NT reyestri + Named Pipes)
+Active time	Faol vaqt
+active via binfmt_misc	binfmt_misc orqali faol
+Adapter	Adapter
+Add	Qo‘shish
+Add a layout	Klaviatura tartibini qo‘shish
+Add a printer	Printer qo‘shish
+Add by address	Manzil bo‘yicha qo‘shish
+Add layout…	Tartib qo‘shish…
+Add printer	Printer qo‘shish
+Add printer…	Printer qo‘shish…
+Add rule	Qoida qo‘shish
+Add text	Matn qo‘shish
+Add to desktop	Ish stoliga qo‘shish
+Add to favorites	Saralanganlarga qo‘shish
+Add VPN	VPN qo‘shish
+Added to the menu: {}	Menyuga qo‘shildi: {}
+Address	Manzil
+Address of this computer: {}	Ushbu kompyuter manzili: {}
+administrator	administrator
+Administrator	Administrator
+After name	Nomdan keyin
+Airplane mode	Parvoz rejimi
+Alert sounds	Ogohlantirish tovushlari
+Algorithm	Algoritm
+Align to grid	To‘rga tekislash
+All	Barchasi
+all	barchasi
+All apps	Barcha ilovalar
+All apps are up to date	Barcha ilovalar yangilangan
+All data on the selected disks or partitions marked for erasing will be lost.	Tanlangan disklar yoki tozalash uchun belgilangan bo‘limlardagi barcha ma’lumotlar yo‘qoladi.
+All incoming connections are allowed.	Barcha kiruvchi ulanishlarga ruxsat berilgan.
+All incoming connections are allowed. Turn protection on to block them.	Barcha kiruvchi ulanishlarga ruxsat berilgan. Ularni bloklash uchun himoyani yoqing.
+Allow	Ruxsat berish
+Allow password sign-in	Parol bilan kirishga ruxsat berish
+Allowed	Ruxsat berilgan
+Always	Doimo
+An item with this name already exists	Bunday nomli obyekt allaqachon mavjud
+Animate wallpaper	Fon rasmini jonlantirish
+Animation frame rate	Animatsiya kadr tezligi
+Animations	Animatsiyalar
+Answer ping	Ping so‘rovlariga javob berish
+any or 192.168.1.0/24	any yoki 192.168.1.0/24
+Any time	Istalgan vaqtda
+App notifications	Ilova bildirishnomalari
+App Store	Ilovalar do‘koni
+Appearance	Ko‘rinish
+Applications	Ilovalar
+Apply	Qo‘llash
+Apply to all	Barchasiga qo‘llash
+Applying…	Qo‘llanmoqda…
+Apps	Ilovalar
+Apps appear here after they send their first notification.	Ilovalar birinchi bildirishnomasini yuborgach shu yerda paydo bo‘ladi.
+Apps from Flathub run in a sandbox and are updated separately from FavorOS.	Flathub ilovalari izolyatsiyalangan muhitda ishlaydi va FavorOS’dan alohida yangilanadi.
+Arch Linux package	Arch Linux paketi
+Archive	Arxiv
+Archives	Arxivlar
+Array type	Massiv turi
+Assembling array {} ({}) on {}...	{} ({}) massivi {} da yig‘ilmoqda...
+Audio	Audio
+Audio and video server	Audio va video serveri
+Audio device manager	Audio qurilmalar menejeri
+Aurora	Qutb yog‘dusi
+Auto	Avto
+Auto-hide	Avtomatik yashirish
+Automatic DNS	Avtomatik DNS
+Automatic firewall sync is off	Xavfsizlik devori bilan avtomatik sinxronlash o‘chirilgan
+Automatic suspend (on battery)	Avtomatik uyqu (batareyada)
+Automatic suspend (plugged in)	Avtomatik uyqu (tarmoqda)
+Available	Mavjud
+available (/dev/dri)	mavjud (/dev/dri)
+available (/dev/kvm)	mavjud (/dev/kvm)
+Available networks	Mavjud tarmoqlar
+Average frame time	O‘rtacha kadr vaqti
+B	B
+Back	Orqaga
+Background opacity	Fon shaffofsizligi
+Background processes	Fon jarayonlari
+Backup of the previous version (favor-rootfs.sqsh.prev) not found.	Oldingi versiyaning zaxira nusxasi (favor-rootfs.sqsh.prev) topilmadi.
+Balance	Balans
+Balanced	Muvozanatli
+Banners on screen	Ekrandagi bannerlar
+Banners, «Do not disturb» and notifications from apps	Bannerlar, «Bezovta qilinmasin» va ilova bildirishnomalari
+Base name	Asosiy nom
+Base speed	Asosiy tezlik
+Basic	Oddiy
+Batch rename	Guruhlab nomini o‘zgartirish
+Batch rename…	Guruhlab nomini o‘zgartirish…
+Battery	Batareya
+Battery health	Batareya holati
+Battery, power mode and automatic suspend	Batareya, quvvat rejimi va avtomatik uyqu
+Beam	Chiziqcha
+Before name	Nomdan oldin
+Below normal	O‘rtachadan past
+Bitrate	Bitreyt
+Black and white	Oq-qora
+Blinking cursor	Miltillovchi kursor
+Block	Bloklash
+Block outgoing by default	Chiquvchi ulanishlarni standart bo‘yicha bloklash
+Bloom	Gullash
+Blue	Ko‘k
+Bluetooth	Bluetooth
+Bluetooth pairing	Bluetooth bog‘lash
+Blur behind panels	Panellar ortini xiralashtirish
+Boot (EFI)	Yuklash (EFI)
+Bottom	Pastda
+Bottom left	Pastki chap burchak
+Bottom right	Pastki o‘ng burchak
+Bottom-right corner	Pastki o‘ng burchak
+Brightness	Yorqinlik
+Brightness is controlled by the monitor.	Yorqinlik monitor orqali boshqariladi.
+Buffers	Buferlar
+By date	Sana bo‘yicha
+By tags	Teglar bo‘yicha
+By type	Turi bo‘yicha
+Bypass for	Proksisiz manzillar
+cache	Kesh
+Cached	Keshlangan
+Calculating…	Hisoblanmoqda…
+Calculator	Kalkulyator
+Cancel	Bekor qilish
+Cancel jobs	Vazifalarni bekor qilish
+Cancel the update	Yangilanishni bekor qilish
+Cannot add the printer	Printerni qo‘shib bo‘lmadi
+Cannot divide by zero	Nolga bo‘lib bo‘lmaydi
+Cannot end a system process or the FavorOS shell itself.	Tizim jarayonini yoki FavorOS qobig‘ining o‘zini tugatib bo‘lmaydi.
+Cannot open the picture	Rasmni ochib bo‘lmadi
+Cannot play this file	Bu faylni ijro etib bo‘lmadi
+cannot reach images.linuxcontainers.org: check your internet connection	images.linuxcontainers.org manziliga ulanib bo‘lmadi: internet aloqangizni tekshiring
+Cannot start the player	Pleyerni ishga tushirib bo‘lmadi
+Capacity	Sig‘im
+Caps Lock key	Caps Lock tugmasi
+Case sensitive	Registrni hisobga olish
+Center	Markazda
+Change password	Parolni o‘zgartirish
+Change picture	Rasmni o‘zgartirish
+Change wallpaper	Fon rasmini o‘zgartirish
+Change…	O‘zgartirish…
+Characters: {}	Belgilar: {}
+Charge	Quvvat
+Charge cycles	Quvvatlash sikllari
+Charging	Quvvatlanmoqda
+Check for updates	Yangilanishlarni tekshirish
+Check now	Hozir tekshirish
+Check that the printer is switched on, or enter its address below.	Printer yoqilganligini tekshiring yoki quyida uning manzilini kiriting.
+Check the address: it should look like 192.168.1.50/24.	Manzilni tekshiring: u 192.168.1.50/24 ko‘rinishida bo‘lishi kerak.
+Check the clock against internet time servers	Soatni internet vaqt serverlari bilan tekshirish
+Checking for updates…	Yangilanishlar tekshirilmoqda…
+Checking…	Tekshirilmoqda…
+Choose a balance between performance and battery life	Unumdorlik va batareya ishlash muddati o‘rtasidagi muvozanatni tanlang
+Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	C: diski va yuklash (EFI) bo‘limini tanlang. Bo‘sh joydan yangilarini yaratish mumkin.
+Choose a picture for the lock screen and the sign-in screen	Qulf ekrani va kirish ekrani uchun rasm tanlang
+Choose the language of the system. You can change it later in Settings.	Tizim tilini tanlang. Uni keyinroq Sozlamalarda o‘zgartirishingiz mumkin.
+Choose…	Tanlash…
+City, country or UTC offset	Shahar, mamlakat yoki UTC siljishi
+Clear	Tozalash
+Clear all	Barchasini tozalash
+Clearing old RAID metadata and preparing disks...	Eski RAID metama’lumotlari tozalanmoqda va disklar tayyorlanmoqda...
+Click a display to configure its settings.	Sozlamalarini o‘zgartirish uchun ekranni bosing.
+Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	Tugmalar birikmasini bosing va yangi tugmalarni tering. Esc — bekor qilish, Backspace — o‘chirish.
+Click the clock at the top of the screen.	Ekran tepasidagi soatni bosing.
+Click to insert · Esc close	Joylashtirish uchun bosing · Esc yopish
+Click to sign in	Kirish uchun bosing
+Click to unlock	Qulfni ochish uchun bosing
+Clipboard	Almashuv buferi
+Clipboard and emoji	Almashuv buferi va emojilar
+Clipboard history	Almashuv buferi tarixi
+Close	Yopish
+Close all windows	Barcha oynalarni yopish
+Close tab	Varaqni yopish
+Close terminal?	Terminal yopilsinmi?
+Close the window	Oynani yopish
+Close window	Oynani yopish
+Colour	Rang
+Colour warmth	Rang harorati
+Combines the disks into one fast drive C:.	Disklarni bitta tezkor C: diskiga birlashtiradi.
+Command line	Buyruq satri
+Compatibility for X11 programs	X11 dasturlari bilan moslik
+Completed	Bajarildi
+Compose key	Compose tugmasi
+Compositor and desktop shell	Kompozitor va ish stoli qobig‘i
+Compositor frames	Kompozitor kadrlari
+Compress	Siqish
+Compressed memory (zram)	Siqilgan xotira (zram)
+Compressing…	Siqilmoqda…
+Compression ratio	Siqish darajasi
+Computer name	Kompyuter nomi
+Confirm	Tasdiqlash
+Confirm that this code matches the one shown on {}:	Ushbu kod {} qurilmasida ko‘rsatilgan kodga mos kelishini tasdiqlang:
+Connect	Ulash
+Connect a printer with USB or add one from your network.	Printerni USB orqali ulang yoki tarmoqdagi printerni qo‘shing.
+Connect to this computer over the network	Ushbu kompyuterga tarmoq orqali ulanish
+Connected	Ulandi
+Connected to Wi-Fi “{0}”	“{0}” Wi-Fi tarmog‘iga ulandi
+Connected to Wi-Fi “{0}” ({1}: {2})	“{0}” Wi-Fi tarmog‘iga ulandi ({1}: {2})
+Connected with USB	USB orqali ulangan
+Connected · battery {}%	Ulangan · batareya {}%
+Connected · {}	Ulangan · {}
+Connecting…	Ulanmoqda…
+Container {0} removed	{0} konteyneri olib tashlandi
+Content moves in the direction of your fingers	Tarkib barmoqlaringiz harakati yo‘nalishida siljiydi
+Contents	Tarkib
+Control centre	Boshqaruv markazi
+Controlled via ACPI platform profile	ACPI platforma profili orqali boshqariladi
+Controlled via CPU energy performance preference (EPP)	CPU energiya unumdorligi parametri (EPP) orqali boshqariladi
+Controlled via power-profiles-daemon	power-profiles-daemon orqali boshqariladi
+Copies	Nusxalar
+Copy	Nusxalash
+Copy path	Yo‘lni nusxalash
+Copy text or a picture — it will show up here so you can paste it again later.	Matn yoki rasmni nusxalang — keyinroq yana joylashtirish uchun u shu yerda ko‘rinadi.
+Copying the FavorOS system image (SquashFS) to the target volume...	FavorOS tizim tasviri (SquashFS) maqsadli tomga nusxalanmoqda...
+Copying the system image…	Tizim tasviri nusxalanmoqda…
+Copying the system…	Tizim nusxalanmoqda…
+Copying…	Nusxalanmoqda…
+Cores	Yadrolar
+Corrupted base64 data in the SSH key	SSH kalitidagi base64 ma’lumotlari buzilgan
+Could not apply the rules: {}	Qoidalarni qo‘llab bo‘lmadi: {}
+Could not authenticate to “{0}” (check the Wi-Fi password)	“{0}” tarmog‘ida autentifikatsiya qilib bo‘lmadi (Wi-Fi parolini tekshiring)
+Could not check for updates	Yangilanishlarni tekshirib bo‘lmadi
+Could not connect to api.github.com. Check your internet access.	api.github.com manziliga ulanib bo‘lmadi. Internet aloqangizni tekshiring.
+Could not create folder {}: {1}	{} jildini yaratib bo‘lmadi: {1}
+Could not create {}: {1}	{} yaratib bo‘lmadi: {1}
+could not download the components: check your internet connection	komponentlarni yuklab olib bo‘lmadi: internet aloqangizni tekshiring
+Could not download the files. Check your internet connection and try again.	Fayllarni yuklab olib bo‘lmadi. Internet aloqangizni tekshiring va qayta urinib ko‘ring.
+Could not download the Flathub catalogue. Check the internet connection.	Flathub katalogini yuklab olib bo‘lmadi. Internet aloqasini tekshiring.
+Could not end PID {1}: {}	PID {1} tugatib bo‘lmadi: {}
+Could not initialize C:\\: {0}	C:\\ ishga tushirib bo‘lmadi: {0}
+Could not install “{}”	“{}” o‘rnatib bo‘lmadi
+Could not open {} for SHA-256: {1}	SHA-256 uchun {} ochib bo‘lmadi: {1}
+Could not parse number '{0}'	'{0}' sonini tahlil qilib bo‘lmadi
+Could not prepare the update file: {0}	Yangilanish faylini tayyorlab bo‘lmadi: {0}
+Could not save the password: {}	Parolni saqlab bo‘lmadi: {}
+Could not save {}: {1}	{} saqlab bo‘lmadi: {1}
+could not set up yay	yay sozlab bo‘lmadi
+Could not start curl to check GitHub Releases: {0}	GitHub Releases tekshiruvi uchun curl ishga tushirib bo‘lmadi: {0}
+Could not start dropbear: {0}	dropbear ishga tushirib bo‘lmadi: {0}
+Could not start nmcli: {0}	nmcli ishga tushirib bo‘lmadi: {0}
+Could not start the curl download: {0}	curl yuklab olishini ishga tushirib bo‘lmadi: {0}
+Could not start wpa_supplicant: {0}	wpa_supplicant ishga tushirib bo‘lmadi: {0}
+Could not start xrdp: {0}	xrdp ishga tushirib bo‘lmadi: {0}
+Could not start {}: {1}	{} ishga tushirib bo‘lmadi: {1}
+Could not write the rollback flag: {0}	Qaytarish bayrog‘ini yozib bo‘lmadi: {0}
+Could not write {0}: {1}	{0} yozib bo‘lmadi: {1}
+Could not write {}: {1}	{} yozib bo‘lmadi: {1}
+CPU	CPU
+CPU time	CPU vaqti
+Create	Yaratish
+Create folder	Jild yaratish
+Create: {} — {}	Yaratish: {} — {}
+Created	Yaratilgan
+Creating copy…	Nusxa yaratilmoqda…
+Creating drive C:…	C: diski yaratilmoqda…
+Creating GPT partition table on {} ({})...	{} ({}) diskida GPT bo‘limlar jadvali yaratilmoqda...
+Creating partition: {} ({})	Bo‘lim yaratilmoqda: {} ({})
+Current password	Joriy parol
+Cursor shape	Kursor shakli
+Cut	Kesish
+d	k
+Dark	Qorong‘i
+Dark style	Qorong‘i uslub
+Data is stored on every disk. Losing one is not a problem.	Ma’lumotlar har bir diskda saqlanadi. Birining ishdan chiqishi muammo emas.
+Data will be lost	Ma’lumotlar yo‘qoladi
+Date	Sana
+Date and time	Sana va vaqt
+Date modified	O‘zgartirilgan sana
+Date, time and language	Sana, vaqt va til
+Default	Standart
+Default apps	Standart ilovalar
+Degraded — a disk failed	Buzilgan — disk ishdan chiqdi
+Delete	O‘chirish
+Delete everything in the trash forever?	Savatdagi hamma narsa butunlay o‘chirilsinmi?
+Delete forever	Butunlay o‘chirish
+Delete partition {} ({}, {})	{} bo‘limini o‘chirish ({}, {})
+Delete permanently	Butunlay o‘chirish
+Delete permanently?	Butunlay o‘chirilsinmi?
+Delete the selected items forever?	Tanlangan obyektlar butunlay o‘chirilsinmi?
+Deleted	O‘chirilgan
+Deleting partitions {} on {1}	{} bo‘limlari {1} diskida o‘chirilmoqda
+Description	Tavsif
+Design capacity	Loyihaviy sig‘im
+Desktop	Ish stoli
+Desktop and dock	Ish stoli va dok
+Desktop portal: file dialogs, screenshots, settings for apps	Ish stoli portali: fayl oynalari, skrinshotlar, ilovalar sozlamalari
+Desktop settings	Ish stoli sozlamalari
+Desktop, dock, top bar and workspaces	Ish stoli, dok, yuqori panel va ish maydonlari
+Details	Tafsilotlar
+Developer tools	Dasturchi vositalari
+Device	Qurilma
+Device detection	Qurilmalarni aniqlash
+Device {} can now be safely removed.	{} qurilmasini endi xavfsiz ajratib olish mumkin.
+Devices did not appear: {}	Qurilmalar paydo bo‘lmadi: {}
+Dimensions	O‘lchamlar
+Disable while typing	Yozayotganda o‘chirib turish
+Disabled	O‘chirilgan
+Discard	Bekor qilish
+Disconnect	Uzish
+Disconnected	Uzilgan
+Disconnecting…	Uzilmoqda…
+Disk	Disk
+Disk read / written	Diskdan o‘qilgan / yozilgan
+Disk too small: at least 2 GB is required on each disk.	Disk juda kichik: har bir diskda kamida 2 GB bo‘lishi kerak.
+Disk {}	Disk {}
+Disks	Disklar
+Disks and USB drives	Disklar va USB drayvlar
+Disks work together, no protection from a disk failure	Disklar birgalikda ishlaydi, disk ishdan chiqishidan himoya yo‘q
+Display	Ekran
+Display arrangement	Ekranlar joylashuvi
+Display charge percentage next to the battery icon in the top bar	Yuqori paneldagi batareya nishonchasi yonida quvvat foizini ko‘rsatish
+Display settings are not available	Ekran sozlamalari mavjud emas
+DNS	DNS
+DNS servers must be IP addresses, e.g. 1.1.1.1.	DNS serverlari IP manzillar bo‘lishi kerak, masalan, 1.1.1.1.
+Do not disturb	Bezovta qilinmasin
+Dock	Dok
+Document	Hujjat
+Documents	Hujjatlar
+Done	Tayyor
+Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	Tayyor! (Oldindan ko‘rish rejimi: xostning haqiqiy disklari o‘zgartirilmadi. Live FavorOS’da: {})
+Done.	Tayyor.
+Double click!	Ikki marta bosish!
+Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	Ishga tushirish uchun .exe faylini ikki marta bosing. O‘yinlar va dasturlar Windows’dagidek C: diskida saqlanadi.
+Download and install	Yuklab olish va o‘rnatish
+Download error {}: {}	Yuklab olish xatosi {}: {}
+Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	Yuklab olingan {} fayli to‘g‘ri SquashFS tasviri emas (buzilgan yoki HTML javob).
+Downloading FavorOS {}…	FavorOS {} yuklab olinmoqda…
+Downloading the Flathub catalogue…	Flathub katalogi yuklab olinmoqda…
+Downloading {} components…	{} komponentlari yuklab olinmoqda…
+Downloads	Yuklab olinganlar
+Drag a window to a screen edge to fill half of it, to the top — to maximise.	Yarmini egallash uchun oynani ekran chetiga, to‘liq yoyish uchun esa tepasiga sudrang.
+Drive C:	C: diski
+Drive C: needs at least 4 GB.	C: diski uchun kamida 4 GB kerak.
+drive C: {}	C: diski {}
+Driver	Drayver
+Drives	Disklar
+Drop here to bookmark	Xatcho‘p qilish uchun shu yerga tashlang
+Drop on another app to make a folder	Jild yaratish uchun boshqa ilova ustiga tashlang
+dropbear exited with an error (code {}). Check /run/favor-ssh.log	dropbear xato bilan yakunlandi (kod {}). /run/favor-ssh.log faylini tekshiring
+Dunes	Barxanlar
+Duplicate	Nusxa yaratish
+Duration	Davomiylik
+DVD/ISO drive	DVD/ISO drayvi
+e.g. Office	masalan, Ofis
+Each desktop keeps its own windows. Super+1…4 switches between them.	Har bir ish stoli o‘z oynalarini saqlaydi. Super+1…4 ular orasida o‘tadi.
+Earlier this year	Shu yil boshida
+Eco (30 fps)	Tejamkor (30 kadr/s)
+Edit	Tahrirlash
+Effects	Effektlar
+Emoji	Emoji
+Empty	Bo‘sh
+empty command	bo‘sh buyruq
+Empty document	Bo‘sh hujjat
+Empty trash	Savatni tozalash
+Empty Trash	Savatni tozalash
+en {}	uz {}
+Enable intermediate 125%, 150% and 175% scale steps	Oraliq 125%, 150% va 175% masshtab qadamlarini yoqish
+Enabled	Yoqilgan
+ENABLED (Linux kernel)	YOQILGAN (Linux yadrosi)
+End	Tugatish
+End process tree	Jarayonlar daraxtini tugatish
+End task	Vazifani tugatish
+End “%1” and all its child processes? Unsaved data will be lost.	“%1” va uning barcha quyi jarayonlari tugatilsinmi? Saqlanmagan ma’lumotlar yo‘qoladi.
+Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	Ko‘rsatkich atrofida ekranni kattalashtiradi · Super+Alt+8, masshtab — Super+Alt+= va Super+Alt+−
+Enter a name for the rule.	Qoida nomini kiriting.
+Enter Password	Parolni kiriting
+Enter the network name (SSID)	Tarmoq nomini (SSID) kiriting
+Enter the PIN or passkey for {}:	{} uchun PIN yoki kirish kalitini kiriting:
+Enter this code on {}:	Ushbu kodni {} qurilmasida kiriting:
+Enter your name.	Ismingizni kiriting.
+EnvironmentFile {} not found	EnvironmentFile {} topilmadi
+Erase disk	Diskni tozalash
+Error creating {}: {1}	{} yaratishda xatolik: {1}
+Error downloading the OTA image.	OTA tasvirini yuklab olishda xatolik.
+Error reading volumes: {0}	Tomlarni o‘qishda xatolik: {0}
+Error reading {} for SHA-256: {1}	SHA-256 uchun {} o‘qishda xatolik: {1}
+Error saving the key: {0}	Kalitni saqlashda xatolik: {0}
+Error saving the keys: {0}	Kalitlarni saqlashda xatolik: {0}
+Error saving the pending image: {0}	Kutilayotgan tasvirni saqlashda xatolik: {0}
+Error starting curl: {0}	curl ishga tushirishda xatolik: {0}
+Error starting engine {}: {1}	{} dvigatelini ishga tushirishda xatolik: {1}
+Error writing {}: {1}	{} yozishda xatolik: {1}
+Ethernet	Ethernet
+Every disk holds a full copy; survives a failed disk	Har bir diskda to‘liq nusxa saqlanadi; bitta disk ishdan chiqishiga bardosh beradi
+Existing file	Mavjud fayl
+exit code {}	chiqish kodi {}
+Expected ',' or ']' at position {}	{} pozitsiyasida ',' yoki ']' kutilgan edi
+Expected ',' or '}}' at position {}	{} pozitsiyasida ',' yoki '}}' kutilgan edi
+Expected ':' after key \"{0}\"	“{0}” kalitidan keyin ':' kutilgan edi
+Expected a JSON literal at position {}	{} pozitsiyasida JSON literali kutilgan edi
+Expected a JSON string at position {}	{} pozitsiyasida JSON satri kutilgan edi
+Explore	Ko‘rib chiqish
+Extra Ctrl	Qo‘shimcha Ctrl
+Extract here	Shu yerga chiqarish
+Extracting…	Chiqarilmoqda…
+Failed to run rfkill	rfkill ishga tushirib bo‘lmadi
+Failed to start {0}: {1}	{0} ishga tushirib bo‘lmadi: {1}
+Fast finger movements move the pointer further	Barmoqning tez harakatlari ko‘rsatkichni uzoqroq siljitadi
+Faster than one disk and survives the failure of any one of them.	Bitta diskdan tezroq va istalgan birining ishdan chiqishiga bardosh beradi.
+favor-box as-user -- program [arguments]	favor-box as-user -- dastur [argumentlar]
+favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <package>	favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <paket>
+favor-box install <file.deb|.rpm|.pkg.tar.zst>	favor-box install <fayl.deb|.rpm|.pkg.tar.zst>
+favor-box launch <box> <package>	favor-box launch <konteyner> <paket>
+favor-box: unknown command \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>	favor-box: noma’lum buyruq «{0}»\n  list | create <konteyner> | enter <konteyner> | run <konteyner> -- buyruq | install <fayl> | sync | rm <konteyner>
+favor-svc — FavorOS service manager\n\n  favor-svc daemon\n  favor-svc <systemctl command> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]	favor-svc — FavorOS xizmatlar menejeri\n\n  favor-svc daemon\n  favor-svc <systemctl buyrug‘i> [xizmat…]\n  service <xizmat> start|stop|restart|status\n  journalctl -u <xizmat> [-f] [-n N]
+Favorites	Saralanganlar
+FavorOS (mirror {})	FavorOS (ko‘zgu {})
+FavorOS apps ({}):	FavorOS ilovalari ({}):
+FavorOS connects to these networks automatically. The last one you chose is preferred.	FavorOS bu tarmoqlarga avtomatik ulanadi. Oxirgi tanlaganingiz afzal ko‘riladi.
+FavorOS diagnostics:	FavorOS diagnostikasi:
+FavorOS drives found:	Topilgan FavorOS disklari:
+FavorOS installation	FavorOS o‘rnatish
+FavorOS installation complete! Volume: {} ({}) • casefold={}	FavorOS o‘rnatish tugallandi! Tom: {} ({}) • casefold={}
+FavorOS is built with Smithay and Slint (slint.dev).	FavorOS Smithay va Slint (slint.dev) asosida yaratilgan.
+FavorOS is installed	FavorOS o‘rnatildi
+FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.	FavorOS USB diskdan ishlamoqda: ilovalar xotirada saqlanadi va kattalari sig‘maydi. Do‘kondan to‘liq foydalanish uchun FavorOS’ni o‘rnating.
+FavorOS is up to date	FavorOS eng so‘nggi versiyada
+FavorOS Media	FavorOS Media
+FavorOS sysroot initialized:	FavorOS sysroot ishga tushirildi:
+FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.	FavorOS {} yangilanishi ({:.1} MB, {2}) o‘rnatishga tayyor. Uni qo‘llash uchun kompyuterni qayta ishga tushiring.
+FavorOS updates as a whole: the system image is replaced on restart, your files stay.	FavorOS butunlay yangilanadi: qayta ishga tushirilganda tizim tasviri almashtiriladi, fayllaringiz saqlanib qoladi.
+FavorOS Windows Runner	FavorOS Windows ishga tushiruvchisi
+FavorOS {} is available	FavorOS {} mavjud
+File	Fayl
+File already exists	Fayl allaqachon mavjud
+File operations	Fayl amallari
+Files	Fayllar
+Files found	Topilgan fayllar
+Filesystem	Fayl tizimi
+Find	Topish
+Find in document	Hujjatdan topish
+Find in history…	Tarixdan topish…
+Finding out where you are…	Joylashuvingiz aniqlanmoqda…
+Fingers for gestures	Imo-ishoralar uchun barmoqlar
+Finishing the setup…	Sozlash yakunlanmoqda…
+Firewall	Xavfsizlik devori
+Firewall turned off.	Xavfsizlik devori o‘chirildi.
+Flatpak is not installed in this system.	Ushbu tizimda Flatpak o‘rnatilmagan.
+Folder	Jild
+Folder not found	Jild topilmadi
+Folders	Jildlar
+Folders first	Avval jildlar
+Folds	Buklamalar
+Font	Shrift
+Font size	Shrift o‘lchami
+For apps started after the change	O‘zgarishdan keyin ishga tushirilgan ilovalar uchun
+For example, Alex	Masalan, Aziz
+For example, Game server	Masalan, O‘yin serveri
+For left-handed use, choose the right button	Chapaqaylar uchun o‘ng tugmani tanlang
+Forget	Unutish
+Format	Format
+format as boot partition	yuklash bo‘limi sifatida formatlash
+format as drive C:	C: diski sifatida formatlash
+Formatting boot partition {0}	{0} yuklash bo‘limi formatlanmoqda
+Formatting the UEFI system partition (FAT32) on {0}...	{0} da UEFI tizim bo‘limi (FAT32) formatlanmoqda...
+Formatting {0} as ext4 (casefold for C:\\)...	{0} ext4 sifatida formatlanmoqda (C:\\ uchun casefold)...
+Four or more disks; fast and survives a failed disk	To‘rt yoki undan ortiq disk; tezkor va bitta disk ishdan chiqishiga bardosh beradi
+fps	kadr/s
+Fractional scaling	Kasrli masshtablash
+Free	Bo‘sh
+Free space	Bo‘sh joy
+Free space: {}	Bo‘sh joy: {}
+Frequency driver	Chastota drayveri
+From	Dan
+From the location of your network	Tarmog‘ingiz joylashuviga ko‘ra
+from {}	{} dan
+Frosted glass under the top bar, dock and menus	Yuqori panel, dok va menyular ostida xira shisha effekti
+Full charge capacity	To‘liq quvvat sig‘imi
+Fully charged	To‘liq quvvatlangan
+Games	O‘yinlar
+Gateway	Shlyuz
+gateway	shlyuz
+GB	GB
+General	Umumiy
+Genie	Jin
+GHz	GHz
+GitHub API rate limit reached. Try again in a few minutes.	GitHub API so‘rovlar chekloviga yetildi. Bir necha daqiqadan so‘ng qayta urinib ko‘ring.
+GitHub API returned HTTP {0}. Check your internet connection.	GitHub API HTTP {0} qaytardi. Internet aloqangizni tekshiring.
+GitHub API returned HTTP {0}. Repository: {1}	GitHub API HTTP {0} qaytardi. Repozitoriy: {1}
+GitHub connection error: {0}	GitHub ulanish xatosi: {0}
+Go to desktop 1…4	1…4 ish stoliga o‘tish
+Good afternoon, {}	Xayrli kun, {}
+Good evening, {}	Xayrli kech, {}
+Good morning and the date in the top-left corner	Yuqori chap burchakda «Xayrli tong» va sana
+Good morning, {}	Xayrli tong, {}
+Good night, {}	Xayrli tun, {}
+GPU	GPU
+GPU clock	GPU chastotasi
+Graphics	Grafika
+Graphics and photo	Grafika va foto
+Gray	Kulrang
+Green	Yashil
+Greeting	Salomlashish
+Group	Guruh
+h	soat
+Handles	Deskriptorlar
+Hard disk ({0})	Qattiq disk ({0})
+Hardware address	Apparat manzili
+HDD	HDD
+Headphones, mice, keyboards and other devices	Quloqchinlar, sichqonchalar, klaviaturalar va boshqa qurilmalar
+Healthy	Soz
+hidden (Linux root isolated)	yashirin (Linux ildizi izolyatsiyalangan)
+High	Yuqori
+High contrast	Yuqori kontrast
+High performance and power usage	Yuqori unumdorlik va quvvat sarfi
+High priority	Yuqori ustuvorlik
+Hills	Tepaliklar
+Hold a key here…	Bu yerda tugmani bosib turing…
+Home	Uy jildi
+Home network	Uy tarmog‘i
+Horizon	Ufq
+Hot corner, window switching and workspaces	Faol burchak, oynalarni almashtirish va ish maydonlari
+Hot corners	Faol burchaklar
+How long to hold a key before it repeats	Tugma takrorlanishidan oldin qancha vaqt bosib turish kerak
+Huge	Juda katta
+ICMP has no ports; leave the port empty.	ICMP portlarga ega emas; port maydonini bo‘sh qoldiring.
+Icon size	Nishonchalar o‘lchami
+Icons grow under the pointer	Nishonchalar ko‘rsatkich ostida kattalashadi
+Icons on the desktop	Ish stolidagi nishonchalar
+If any disk fails, the data will be lost. Keep backups.	Agar biror disk ishdan chiqsa, ma’lumotlar yo‘qoladi. Zaxira nusxalarini saqlang.
+If something broke after the last update.	Agar so‘nggi yangilanishdan keyin biror narsa buzilgan bo‘lsa.
+If the server asks for it	Agar server talab qilsa
+Ignore accidental touches while typing on the keyboard	Klaviaturada yozayotganda tasodifiy teginishlarni e’tiborsiz qoldirish
+Image	Rasm
+Image Viewer	Rasm ko‘ruvchi
+Images	Rasmlar
+Import a WireGuard or OpenVPN file, or enter PPTP server details.	WireGuard yoki OpenVPN faylini import qiling, yoxud PPTP server ma’lumotlarini kiriting.
+In use	Foydalanilmoqda
+Include extension	Kengaytmani qo‘shish
+Incoming	Kiruvchi
+Incoming connections are closed by default. Change profiles and rules in the Firewall app.	Kiruvchi ulanishlar standart bo‘yicha yopiq. Profil va qoidalarni Xavfsizlik devori ilovasida o‘zgartiring.
+Incoming connections are closed; ping and discovery in the local network work.	Kiruvchi ulanishlar yopiq; mahalliy tarmoqda ping va aniqlash ishlaydi.
+Incomplete expression	Tugallanmagan ifoda
+Incomplete SSH key format (expected: <type> <base64> [comment])	SSH kalit formati to‘liq emas (kutilmoqda: <tur> <base64> [izoh])
+Initialization error: {0}	Ishga tushirish xatosi: {0}
+Initializing unified drive C:\\ (casefold, user {})...	Yagona C:\\ diski ishga tushirilmoqda (casefold, foydalanuvchi {})...
+Input	Kirish
+Input device	Kiritish qurilmasi
+Input level	Kirish darajasi
+Input sources	Kiritish manbalari
+Input volume	Mikrofon balandligi
+Install	O‘rnatish
+Install a program	Dastur o‘rnatish
+Install now	Hozir o‘rnatish
+Install on a single disk.	Bitta diskka o‘rnatish.
+Installation failed	O‘rnatish amalga oshmadi
+Installation failed (code {0}).	O‘rnatish amalga oshmadi (kod {0}).
+Installation failed.	O‘rnatish amalga oshmadi.
+installed	o‘rnatilgan
+Installed	O‘rnatilgan
+Installed version: {}	O‘rnatilgan versiya: {}
+Installing FavorOS…	FavorOS o‘rnatilmoqda…
+Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	{2} ga UEFI yuklovchisi (BOOTX64.EFI + yadro) o‘rnatilmoqda (ko‘zgu {}/{})...
+Installing…	O‘rnatilmoqda…
+Interface language	Interfeys tili
+Interface language, clock and time zone	Interfeys tili, soat va vaqt mintaqasi
+internal error	ichki xatolik
+Internet	Internet
+Invalid \\uXXXX	Noto‘g‘ri \\uXXXX
+Invalid characters in name	Nomda ruxsat etilmagan belgilar bor
+Invalid disk configuration.	Disk konfiguratsiyasi noto‘g‘ri.
+Invalid GitHub API response: {0}	GitHub API javobi noto‘g‘ri: {0}
+Invalid hex number \\u{0}	Noto‘g‘ri o‘n oltilik son \\u{0}
+Invalid JSON number	Noto‘g‘ri JSON soni
+invalid package name	paket nomi noto‘g‘ri
+Invalid UTF-8 string in JSON	JSON ichida noto‘g‘ri UTF-8 satri
+Invert selection	Tanlovni teskari qilish
+Invisible on the network: no ping replies, protection against scans and SYN floods.	Tarmoqda ko‘rinmas: ping javoblari yo‘q, skanerlash va SYN-fluddan himoya.
+IP address: {}	IP manzil: {}
+IPv4 address	IPv4 manzil
+IPv6 address	IPv6 manzil
+Items in Trash can be restored or permanently removed.	Savatdagi obyektlarni tiklash yoki butunlay o‘chirish mumkin.
+Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}	{0}.service vazifasi bajarilmadi: {1}\nQarang: systemctl status {0} yoki journalctl -u {0}
+KB	KB
+Keep	Qoldirish
+Keep both	Ikkalasini ham qoldirish
+Keep partitions	Bo‘limlarni saqlab qolish
+Keep these display settings?	Ushbu ekran sozlamalari saqlansinmi?
+Kernel	Yadro
+Keyboard	Klaviatura
+Keyboard shortcuts	Tugmalar birikmalari
+Landscape	Albom
+Landscape (flipped)	Albom (ag‘darilgan)
+Language	Til
+Large	Katta
+Large text	Yirik matn
+Last week	O‘tgan hafta
+Late frames	Kechikkan kadrlar
+Later	Keyinroq
+Launch preparation error: {0}	Ishga tushirishga tayyorlash xatosi: {0}
+Layout switching	Tartiblarni almashtirish
+Layouts and keyboard shortcuts	Klaviatura tartiblari va tugmalar birikmalari
+Leave the new password empty to remove it.	Parolni olib tashlash uchun yangi parolni bo‘sh qoldiring.
+Left	Chapda
+Left {}%	Chap {}%
+License	Litsenziya
+Light	Yorug‘
+Light style	Yorug‘ uslub
+Light waves	Yorug‘lik to‘lqinlari
+Limit the rate of new connections.	Yangi ulanishlar chastotasini cheklash.
+lines	satr
+Lines: {}	Satrlar: {}
+Link	Havola
+Link speed	Ulanish tezligi
+Listening ports	Tinglovchi portlar
+Live	Jonli
+Live microphone level	Jonli mikrofon darajasi
+Live pictures	Jonli rasmlar
+Live wallpapers are drawn by the graphics card and do not load the processor.	Jonli fon rasmlari videokarta tomonidan chiziladi va protsessorga yuk tushirmaydi.
+Loading pictures…	Rasmlar yuklanmoqda…
+Local disk	Mahalliy disk
+Local disk (C:)	Mahalliy disk (C:)
+Local network discovery	Mahalliy tarmoqda aniqlash
+Location	Joylashuv
+Lock	Qulflash
+Lock screen	Ekranni qulflash
+Lock the screen	Ekranni qulflash
+Lock the screen after	Ekranni qulflash vaqti
+Log	Jurnal
+Log blocked packets	Bloklangan paketlarni jurnalga yozish
+Log out	Chiqish
+Logging of blocked packets is off (Overview → Protection).	Bloklangan paketlarni yozish o‘chirilgan (Umumiy ko‘rinish → Himoya).
+Logical processors	Mantiqiy protsessorlar
+Low	Past
+Low priority	Past ustuvorlik
+m	daq
+Magnification	Kattalashtirish
+Magnifier	Ekran lupasi
+Magnifier: zoom in	Lupa: kattalashtirish
+Magnifier: zoom out	Lupa: kichraytirish
+Mail	Pochta
+Make a copy	Nusxa olish
+Make default	Standart qilish
+Make FavorOS easier to see, hear and use	FavorOS’ni ko‘rish, eshitish va boshqarish uchun qulayroq qiling
+Make primary	Asosiy qilish
+Manual address	Manzilni qo‘lda kiritish
+Manual partitioning	Qo‘lda bo‘limlash
+Maximise	Yoyish
+Maximize window	Oynani yoyish
+Maximum isolation: stealth mode and every blocked packet is logged.	Maksimal izolyatsiya: ko‘rinmas rejim va har bir bloklangan paket jurnalga yoziladi.
+Maximum speed	Maksimal tezlik
+MB	MB
+Mbit/s	Mbit/s
+mDNS, printers and file sharing in the home network.	Uy tarmog‘ida mDNS, printerlar va fayl almashish.
+Media	Media
+Media Player	Media pleyer
+Medium	O‘rtacha
+Members	Tarkib
+Memory	Xotira
+Memory clock	Xotira chastotasi
+Memory composition	Xotira tarkibi
+Memory pressure	Xotira yuklamasi
+Menu key	Menyu tugmasi
+Message bus between programs	Dasturlar orasidagi xabarlar shinasi
+MHz	MHz
+Middle click emulation	O‘rta tugma emulyatsiyasi
+Minimize animation	Yig‘ish animatsiyasi
+Mirror	Ko‘zgu
+Missing tag_name field in the GitHub Releases response	GitHub Releases javobida tag_name maydoni yo‘q
+Mode	Rejim
+Model	Model
+Modified	O‘zgartirilgan
+Modified:	O‘zgartirilgan:
+More…	Yana…
+Mount	Ulash
+Mounted at	Ulangan joy
+Mouse	Sichqoncha
+Mouse and touchpad	Sichqoncha va tachpad
+Move	Ko‘chirish
+Move to Trash	Savatga tashlash
+Move to “%1”	“%1” ichiga ko‘chirish
+Move window to the next workspace	Oynani keyingi ish maydoniga ko‘chirish
+Move window to the previous workspace	Oynani oldingi ish maydoniga ko‘chirish
+Moving…	Ko‘chirilmoqda…
+ms	ms
+Multitasking	Ko‘p vazifalilik
+Music	Musiqa
+Music and video	Musiqa va video
+Muted	Ovozsiz
+My devices	Mening qurilmalarim
+Name	Nom
+Name + 001	Nom + 001
+Name + 1	Nom + 1
+Name + Date	Nom + Sana
+Name cannot be empty	Nom bo‘sh bo‘lishi mumkin emas
+Named Pipe creation error: {0}	Named Pipe yaratish xatosi: {0}
+Named Pipe read error: {0}	Named Pipe o‘qish xatosi: {0}
+Named Pipe write error: {0}	Named Pipe yozish xatosi: {0}
+native binfmt_pe.ko in the kernel	yadrodagi asl binfmt_pe.ko
+Natural scrolling	Tabiiy aylantirish
+Nearby devices	Yaqin atrofdagi qurilmalar
+Needs {} disks	{} ta disk kerak
+Network	Tarmoq
+Network connections	Tarmoq ulanishlari
+Network error while contacting GitHub: {0}	GitHub bilan bog‘lanishda tarmoq xatosi: {0}
+Network name	Tarmoq nomi
+Network printer	Tarmoq printeri
+Network profile	Tarmoq profili
+Network settings applied.	Tarmoq sozlamalari qo‘llandi.
+Never	Hech qachon
+new build	yangi yig‘ma
+New devices appear here automatically.	Yangi qurilmalar bu yerda avtomatik paydo bo‘ladi.
+New document	Yangi hujjat
+New document.txt	Yangi hujjat.txt
+New folder	Yangi jild
+New folder with selection	Tanlanganlardan yangi jild
+New partition	Yangi bo‘lim
+New password	Yangi parol
+New rule	Yangi qoida
+New tab	Yangi varaq
+New VPN connection	Yangi VPN ulanishi
+New window	Yangi oyna
+Newer	Yangiroq
+Next	Keyingi
+Next keyboard layout	Keyingi klaviatura tartibi
+Next workspace	Keyingi ish maydoni
+nftables is not available here; rules are saved and applied in FavorOS.	nftables bu yerda mavjud emas; qoidalar saqlanadi va FavorOS’da qo‘llanadi.
+Night light	Tungi yorug‘lik
+no	yo‘q
+no (console / X11)	yo‘q (konsol / X11)
+No adapter	Adapter yo‘q
+No app to open this file	Bu faylni ochadigan ilova yo‘q
+No applications available	Mavjud ilovalar yo‘q
+No apps installed yet	Hali hech qanday ilova o‘rnatilmagan
+No apps yet	Hali ilovalar yo‘q
+No Bluetooth adapter	Bluetooth adapteri yo‘q
+No Bluetooth adapter found	Bluetooth adapteri topilmadi
+no command	buyruq yo‘q
+No connection to GitHub. Check Wi-Fi or Ethernet.	GitHub’ga ulanish yo‘q. Wi-Fi yoki Ethernet’ni tekshiring.
+no container \"{0}\"	«{0}» konteyneri yo‘q
+no container \"{0}\": favor-box create {0}	«{0}» konteyneri yo‘q: favor-box create {0}
+No emoji found	Emoji topilmadi
+no ExecStart=	ExecStart= yo‘q
+No file chosen (.conf)	Fayl tanlanmagan (.conf)
+No file chosen (.ovpn)	Fayl tanlanmagan (.ovpn)
+No free space found.	Bo‘sh joy topilmadi.
+No matches	Mosliklar topilmadi
+No matching files found	Mos keluvchi fayllar topilmadi
+No microphone	Mikrofon yo‘q
+No new printers found	Yangi printerlar topilmadi
+No notifications	Bildirishnomalar yo‘q
+No open windows	Ochiq oynalar yo‘q
+No paired devices	Bog‘langan qurilmalar yo‘q
+No partition selected for \"{}\".	«{}» uchun bo‘lim tanlanmagan.
+no password	parolsiz
+No pictures here	Bu yerda rasmlar yo‘q
+No printers are set up yet.	Hali printerlar sozlanmagan.
+No printers yet	Hali printerlar yo‘q
+No programs are listening for connections.	Hech qanday dastur ulanishlarni kutmayapti.
+No response from the GitHub API.	GitHub API’dan javob kelmadi.
+No RootFS image (*.sqsh) found in the GitHub release.	GitHub relizida RootFS tasviri (*.sqsh) topilmadi.
+No RT_GROUP_ICON icon group found in the file.	Faylda RT_GROUP_ICON nishonchalar guruhi topilmadi.
+No rules yet.	Hali qoidalar yo‘q.
+No sound output found.	Tovush chiqarish qurilmasi topilmadi.
+No startup apps. Apps added to startup in their settings, and programs in the Windows Startup folder, appear here.	Avtoyuklanish ilovalari yo‘q. Sozlamalarida avtoyuklanishga qo‘shilgan ilovalar va Windows Startup jildidagi dasturlar shu yerda ko‘rinadi.
+No suitable apps	Mos ilovalar yo‘q
+No VPN connections	VPN ulanishlari yo‘q
+No Wi-Fi adapter	Wi-Fi adapteri yo‘q
+No Wi-Fi adapter found	Wi-Fi adapteri topilmadi
+No Wi-Fi adapter found (/sys/class/net/*/wireless)	Wi-Fi adapteri topilmadi (/sys/class/net/*/wireless)
+No windows on this desktop	Bu ish stolida oynalar yo‘q
+no {} image in the catalog	katalogda {} tasviri yo‘q
+None	Yo‘q
+none	yo‘q
+Normal	Oddiy
+Not available	Mavjud emas
+Not chosen	Tanlanmagan
+Not connected	Ulanmagan
+Not defined	Aniqlanmagan
+Not enough disk space.	Diskda bo‘sh joy yetarli emas.
+Not found	Topilmadi
+not installed	o‘rnatilmagan
+not installed (expected in {})	o‘rnatilmagan ({} da kutilmoqda)
+not loaded (run: modprobe ntsync)	yuklanmagan (bajaring: modprobe ntsync)
+not loaded (using user-space fallback)	yuklanmagan (foydalanuvchi makoni zaxirasi ishlatilmoqda)
+Not measured	O‘lchanmagan
+Not mounted	Ulanmagan
+not registered	ro‘yxatdan o‘tmagan
+Not running	Ishlamayapti
+not set	belgilanmagan
+Not synchronized	Sinxronlanmagan
+Note: \"{0}\" is run as \"{1}\".	Eslatma: «{0}» «{1}» sifatida ishga tushiriladi.
+Nothing	Hech narsa
+Nothing found	Hech narsa topilmadi
+Nothing here yet	Bu yerda hali hech narsa yo‘q
+Nothing was blocked recently.	Yaqinda hech narsa bloklanmadi.
+Notifications	Bildirishnomalar
+Notifications and calendar	Bildirishnomalar va taqvim
+NT Registry read error: {0}	NT reyestrini o‘qish xatosi: {0}
+NT Registry write error: {0}	NT reyestriga yozish xatosi: {0}
+NumLock on at startup	Ishga tushganda NumLock yoqilgan
+NVMe drive ({0})	NVMe drayvi ({0})
+occupies	egallaydi
+off	o‘chiq
+Off	O‘chiq
+Off: the pointer moves exactly with the mouse — better for games and precise work	O‘chiq: ko‘rsatkich sichqoncha bilan bir xil harakatlanadi — o‘yinlar va aniq ishlar uchun qulay
+Office	Ofis
+OK	OK
+Older	Eski
+on	yoniq
+On	Yoniq
+On a schedule	Jadval bo‘yicha
+On battery	Batareyada
+On-screen keyboard	Ekran klaviaturasi
+One disk	Bitta disk
+Only in the notification list	Faqat bildirishnomalar ro‘yxatida
+Only programs allowed by rules can connect out. For experts.	Faqat qoidalar ruxsat bergan dasturlar tashqariga ulana oladi. Mutaxassislar uchun.
+Only the current workspace	Faqat joriy ish maydoni
+Only urgent notifications show banners; the rest wait in the list	Faqat shoshilinch bildirishnomalar banner ko‘rsatadi; qolganlari ro‘yxatda kutadi
+Open	Ochish
+Open a PDF document to read it	O‘qish uchun PDF hujjatini oching
+Open a video or music file to start playing	Ijroni boshlash uchun video yoki musiqa faylini oching
+Open Desktop in Files	Ish stolini Fayllarda ochish
+Open document	Hujjatni ochish
+Open document…	Hujjatni ochish…
+Open file	Faylni ochish
+Open file location	Fayl joylashuvini ochish
+Open files	Ochiq fayllar
+Open file…	Faylni ochish…
+Open Firewall	Xavfsizlik devorini ochish
+Open in new tab	Yangi varaqda ochish
+Open in new window	Yangi oynada ochish
+Open in Terminal	Terminalda ochish
+Open in {}	{} ichida ochish
+Open media	Mediafaylni ochish
+Open ports	Ochiq portlar
+Open Settings	Sozlamalarni ochish
+Open Terminal here	Terminalni shu yerda ochish
+Open the App Store	Ilovalar do‘konini ochish
+Open Trash	Savatni ochish
+Open with	Ochish usuli
+Open With	Boshqa ilova bilan ochish
+Open with…	Boshqa ilova bilan ochish…
+Open · signal {}%	Ochiq · signal {}%
+OpenVPN configuration	OpenVPN konfiguratsiyasi
+OpenVPN file	OpenVPN fayli
+Orange	To‘q sariq
+Orientation	Yo‘nalish
+Other application…	Boshqa ilova…
+Other computers can check that this one is online.	Boshqa kompyuterlar bu kompyuter tarmoqdaligini tekshira oladi.
+Other partitions left unchanged: {0}	Boshqa bo‘limlar o‘zgarishsiz qoldirildi: {0}
+Others	Boshqalar
+Otherwise Alt+Tab shows windows from all workspaces	Aks holda Alt+Tab barcha ish maydonlaridagi oynalarni ko‘rsatadi
+Outgoing	Chiquvchi
+Output	Chiqish
+Output and input devices, volume and system sounds	Chiqarish va kiritish qurilmalari, ovoz balandligi va tizim tovushlari
+Output device	Chiqarish qurilmasi
+Overall utilization	Umumiy bandlik
+Overview	Umumiy ko‘rinish
+Overview and search	Umumiy ko‘rinish va qidiruv
+Owner	Egasi
+Package not found in the repositories.	Paket repozitoriylarda topilmadi.
+Packets allowed	Ruxsat berilgan paketlar
+Packets blocked	Bloklangan paketlar
+Pages	Sahifalar
+Pair	Bog‘lash
+Parent process	Ota jarayon
+Particles	Zarrachalar
+Partition {} ({}, {}): {}	Bo‘lim {} ({}, {}): {}
+Password	Parol
+Password changed.	Parol o‘zgartirildi.
+Password removed. Anyone can unlock this computer.	Parol olib tashlandi. Istalgan kishi bu kompyuter qulfini ocha oladi.
+Paste	Joylashtirish
+Paste a public SSH key (ssh-ed25519 or ssh-rsa)	Ommaviy SSH kalitini joylashtiring (ssh-ed25519 yoki ssh-rsa)
+Path	Yo‘l
+Path copied	Yo‘l nusxalandi
+Pattern	Andoza
+Paused	To‘xtatilgan
+PDF document	PDF hujjati
+PDF documents	PDF hujjatlari
+PDF Viewer	PDF ko‘ruvchi
+PE parse error: {0}	PE tahlil xatosi: {0}
+per second	soniyada
+Performance	Unumdorlik
+Permissions	Ruxsatlar
+Petals	Gulbarglar
+Photos	Fotolar
+Pictures	Rasmlar
+PID	PID
+PIN or passkey	PIN yoki kirish kaliti
+Pin to dock	Dokka mahkamlash
+Pinned and running apps. Click a running app to show or hide it.	Mahkamlangan va ishlayotgan ilovalar. Ko‘rsatish yoki yashirish uchun ishlayotgan ilovani bosing.
+Platform	Platforma
+Play a short chime on the active output	Faol chiqarish qurilmasida qisqa signal chalish
+Play sounds for notifications and system events	Bildirishnomalar va tizim hodisalari uchun tovushlarni chalish
+Plugged in	Tarmoqqa ulangan
+Plugged in, not charging	Tarmoqqa ulangan, quvvatlanmayapti
+Pointer	Ko‘rsatkich
+Pointer acceleration	Ko‘rsatkich tezlanishi
+Pointer size	Ko‘rsatkich o‘lchami
+Pointer speed	Ko‘rsatkich tezligi
+Pointer speed, scrolling and touchpad gestures	Ko‘rsatkich tezligi, aylantirish va tachpad imo-ishoralari
+Port 22. Sign in with the system password or a key.	22-port. Tizim paroli yoki kalit bilan kiring.
+Port 3389, for the Windows Remote Desktop client	3389-port, Windows Masofaviy ish stoli mijozi uchun
+Port 5900	5900-port
+Port must be a number 1–65535, a range like 6000-6010 or a list.	Port 1–65535 oralig‘idagi son, 6000-6010 kabi diapazon yoki ro‘yxat bo‘lishi kerak.
+Port or range	Port yoki diapazon
+Port {0} is reserved for the local RDP bridge — choose another port (for example, 5900).	{0}-port mahalliy RDP ko‘prigi uchun band qilingan — boshqa port tanlang (masalan, 5900).
+port {}	port {}
+Portals for Flatpak apps	Flatpak ilovalari uchun portallar
+Portrait	Kitob
+Portrait (flipped)	Kitob (ag‘darilgan)
+Position	Joylashuv
+Power	Quvvat
+Power menu	Quvvat menyusi
+Power mode	Quvvat rejimi
+Power saver	Quvvat tejash
+Power saving	Quvvat tejash
+Preparing AUR package builds (base-devel, git, yay)…	AUR paketlarini yig‘ish tayyorlanmoqda (base-devel, git, yay)…
+Preparing disk {0}...	{0} diski tayyorlanmoqda...
+Preparing pacman keys…	pacman kalitlari tayyorlanmoqda…
+Preparing the disks…	Disklar tayyorlanmoqda…
+Preparing…	Tayyorlanmoqda…
+Presentation	Taqdimot
+Press Esc to cancel	Bekor qilish uchun Esc tugmasini bosing
+Press keys…	Tugmalarni bosing…
+Press left and right buttons together for a middle click	O‘rta tugma bosilishi uchun chap va o‘ng tugmalarni birga bosing
+Press modifier keys one at a time: Ctrl, then C instead of Ctrl+C	Modifikator tugmalarini navbat bilan bosing: Ctrl+C o‘rniga Ctrl, so‘ng C
+Press Super to see all windows, switch desktops and search for apps.	Barcha oynalarni ko‘rish, ish stollarini almashtirish va ilovalarni qidirish uchun Super tugmasini bosing.
+Preview	Oldindan ko‘rish
+Preview mode: disks will not be changed.	Oldindan ko‘rish rejimi: disklar o‘zgartirilmaydi.
+Preview open windows when hovering a dock icon	Dok nishonchasi ustiga borganda ochiq oynalarni oldindan ko‘rsatish
+Previous workspace	Oldingi ish maydoni
+Primary	Asosiy
+Primary button	Asosiy tugma
+Primary display	Asosiy ekran
+Print	Chop etish
+Print on both sides	Ikki tomonlama chop etish
+Print test page	Sinov sahifasini chop etish
+Printer	Printer
+Printer address, e.g. 192.168.1.50	Printer manzili, masalan, 192.168.1.50
+Printers	Printerlar
+Printers connected with USB and printers on your network that support IPP Everywhere or AirPrint are found automatically.	USB orqali ulangan printerlar hamda tarmog‘ingizdagi IPP Everywhere yoki AirPrint’ni qo‘llab-quvvatlovchi printerlar avtomatik topiladi.
+Printing…	Chop etilmoqda…
+Priority	Ustuvorlik
+Prism	Prizma
+Private memory	Shaxsiy xotira
+Processes	Jarayonlar
+Processor	Protsessor
+Profile: {}. Rules: {}.	Profil: {}. Qoidalar: {}.
+Program	Dastur
+program not found in the menu	dastur menyuda topilmadi
+Programs	Dasturlar
+Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it.	Ushbu kompyuterdagi tarmoq ulanishlarini kutayotgan dasturlar. Portga tashqaridan faqat qoida ruxsat bersagina ulanish mumkin.
+Properties	Xususiyatlar
+protected	himoyalangan
+Protection	Himoya
+Protection is off	Himoya o‘chirilgan
+Protection is on	Himoya yoqilgan
+Protects this computer from unwanted network connections	Ushbu kompyuterni istalmagan tarmoq ulanishlaridan himoya qiladi
+Proxy	Proksi
+Public network	Ommaviy tarmoq
+PulseAudio compatibility	PulseAudio mosligi
+Purple	Binafsha
+Push the pointer into a screen corner to run an action	Amalni bajarish uchun ko‘rsatkichni ekran burchagiga olib boring
+Put your device into pairing mode to make it visible here.	Qurilmangiz shu yerda ko‘rinishi uchun uni bog‘lash rejimiga o‘tkazing.
+Quick Look	Tez ko‘rish
+Quick settings	Tezkor sozlamalar
+RAID 0 · speed	RAID 0 · tezlik
+RAID 1 · mirror	RAID 1 · ko‘zgu
+RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {0}).	RAID 10 uchun kamida 4 ta juft sondagi disk kerak (4, 6, 8; tanlangan: {0}).
+RAID 10 · speed and safety	RAID 10 · tezlik va ishonchlilik
+RAID 5 needs at least 3 disks (selected: {0}).	RAID 5 uchun kamida 3 ta disk kerak (tanlangan: {0}).
+RAID 5 · balance	RAID 5 · muvozanat
+RAID array	RAID massivi
+Range	Diapazon
+RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	RDP {} portida sozlandi (xrdp + favor-comp ko‘prigi FavorOS’da ishga tushadi){1}
+RDP server (remote desktop)	RDP serveri (masofaviy ish stoli)
+RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	RDP serveri (xrdp) {} portida ishlamoqda (favor-comp ko‘prigi :{}){2}
+RDP server stopped{0}	RDP serveri to‘xtatildi{0}
+RDP settings (port {}) saved (starting it live on the host needs root){1}	RDP sozlamalari ({}-port) saqlandi (xostda jonli ishga tushirish uchun root kerak){1}
+Read	O‘qish
+Read aloud	Ovoz chiqarib o‘qish
+reads up to {0}× faster	o‘qish {0}× gacha tezroq
+reads up to {}× faster	o‘qish {}× gacha tezroq
+Ready	Tayyor
+Ready to install	O‘rnatishga tayyor
+real write	haqiqiy yozish
+Receive	Qabul qilish
+Received	Qabul qilingan
+Recent	So‘nggi
+Recent documents	So‘nggi hujjatlar
+Recently blocked connections.	Yaqinda bloklangan ulanishlar.
+Recently played	Yaqinda ijro etilganlar
+Recently used	Yaqinda ishlatilganlar
+recommended	tavsiya etiladi
+Recommended applications	Tavsiya etilgan ilovalar
+Recovery	Tiklash
+Red	Qizil
+Redo	Qaytarish
+Redone	Qaytarildi
+Reduced performance and power usage	Kamaytirilgan unumdorlik va quvvat sarfi
+Refresh	Yangilash
+Refresh rate	Yangilanish chastotasi
+Reject	Rad etish
+Release over the dock to pin, or on the desktop to add a shortcut	Mahkamlash uchun dok ustiga, yorliq qo‘shish uchun ish stoliga qo‘yib yuboring
+Release {0} has no *.sqsh file for an OTA update.	{0} relizida OTA yangilanishi uchun *.sqsh fayli yo‘q.
+Remote access	Masofaviy kirish
+Remote desktop (RDP)	Masofaviy ish stoli (RDP)
+Removable	Olinadigan
+Removable disk	Olinadigan disk
+Remove	Olib tashlash
+Remove from folder	Jilddan olib tashlash
+Remove installed Linux applications?	O‘rnatilgan Linux ilovalari olib tashlansinmi?
+Remove the installation media and restart the computer.	O‘rnatish tashuvchisini chiqarib oling va kompyuterni qayta ishga tushiring.
+Removing…	Olib tashlanmoqda…
+Rename	Nomini o‘zgartirish
+Rename bookmark	Xatcho‘p nomini o‘zgartirish
+Rename folder	Jild nomini o‘zgartirish
+Repeat	Takrorlash
+Repeat delay	Takrorlash kechikishi
+Repeat speed	Takrorlash tezligi
+Repeat the password	Parolni takrorlang
+Replace	Almashtirish
+Replace all	Barchasini almashtirish
+Replace text	Matnni almashtirish
+Replace with	Bilan almashtirish
+Replaced: {}	Almashtirildi: {}
+Require encryption (MPPE 128-bit)	Shifrlashni talab qilish (MPPE 128-bit)
+Reset all	Barchasini tiklash
+Resolution	Aniqlik
+Resolution, refresh rate, scale, orientation and brightness	Aniqlik, yangilanish chastotasi, masshtab, yo‘nalish va yorqinlik
+Restart	Qayta ishga tushirish
+Restart now	Hozir qayta ishga tushirish
+Restart to finish the update	Yangilanishni yakunlash uchun qayta ishga tushiring
+restarted too often (start-limit-hit)	juda tez-tez qayta ishga tushirildi (start-limit-hit)
+Restore	Tiklash
+Restore or minimize window	Oynani tiklash yoki yig‘ish
+Results for “{}”	“{}” bo‘yicha natijalar
+Return to the previous version	Oldingi versiyaga qaytish
+Revert	Asliga qaytarish
+Review	Ko‘rib chiqish
+RFB/DES password	RFB/DES paroli
+Right	O‘ngda
+Right Alt	O‘ng Alt
+Right Ctrl	O‘ng Ctrl
+Right Win	O‘ng Win
+Right {}%	O‘ng {}%
+Roll back	Orqaga qaytarish
+Rollback to the previous FavorOS version is scheduled. Restart the system to perform it.	FavorOS’ning oldingi versiyasiga qaytarish rejalashtirildi. Bajarish uchun tizimni qayta ishga tushiring.
+Rules	Qoidalar
+Rules applied.	Qoidalar qo‘llandi.
+Rules are active in the kernel. Profile: {}	Qoidalar yadroda faol. Profil: {}
+Rules are checked from top to bottom; anything not allowed is blocked.	Qoidalar yuqoridan pastga tekshiriladi; ruxsat berilmagan barcha narsa bloklanadi.
+Rules are saved but not active yet. Press Apply.	Qoidalar saqlandi, lekin hali faol emas. Qo‘llash tugmasini bosing.
+Rules saved. They will be applied when FavorOS starts (no permission to change them now).	Qoidalar saqlandi. Ular FavorOS ishga tushganda qo‘llanadi (hozir o‘zgartirish uchun ruxsat yo‘q).
+Run	Ishga tushirish
+Run new task	Yangi vazifani ishga tushirish
+Run with FavorOS (Windows)	FavorOS (Windows) bilan ishga tushirish
+Running	Ishlamoqda
+s	s
+Safe to remove hardware	Qurilmani xavfsiz ajratish
+Safely eject	Xavfsiz chiqarish
+Same as HTTP	HTTP kabi
+Save	Saqlash
+Save as	Boshqacha saqlash
+Save as…	Boshqacha saqlash…
+Save name	Nomni saqlash
+Saved	Saqlandi
+Saved networks	Saqlangan tarmoqlar
+Scale	Masshtab
+Scheduled rollback cancelled.	Rejalashtirilgan qaytarish bekor qilindi.
+Scientific	Muhandislik
+Screen	Ekran
+Screen blank	Ekranni o‘chirish
+Screen brightness	Ekran yorqinligi
+Screen reader	Ekran diktori
+Screen recording	Ekranni yozib olish
+Screen sharing (VNC)	Ekranni ulashish (VNC)
+Screenshot	Skrinshot
+Screenshot of an area	Sohadan skrinshot
+Screenshot of the screen	Ekran skrinshoti
+Scrollback history	Aylantirish tarixi
+Scrolling speed	Aylantirish tezligi
+Search	Qidiruv
+Search again	Qayta qidirish
+Search by name or PID	Nom yoki PID bo‘yicha qidirish
+Search emoji	Emoji qidirish
+Search in current folder and subfolders…	Joriy jild va ichki jildlarda qidirish…
+Search languages	Tillarni qidirish
+Search languages and layouts	Tillar va tartiblarni qidirish
+Search programs	Dasturlarni qidirish
+Search settings	Sozlamalarni qidirish
+Searching for nearby devices…	Yaqin atrofdagi qurilmalar qidirilmoqda…
+Secondary click	O‘ng tugma bosishi
+Secure tunnels to your office or a private network: WireGuard, OpenVPN and PPTP.	Ofisingiz yoki shaxsiy tarmoqqa xavfsiz tunnellash: WireGuard, OpenVPN va PPTP.
+Secured · signal {}%	Himoyalangan · signal {}%
+Seeing	Ko‘rish
+Select a disk.	Diskni tanlang.
+Select a nearby device below to pair it.	Bog‘lash uchun quyidan yaqin atrofdagi qurilmani tanlang.
+Select all	Barchasini tanlash
+Select at least 2 disks for RAID 0.	RAID 0 uchun kamida 2 ta disk tanlang.
+Select at least 2 disks for RAID 1.	RAID 1 uchun kamida 2 ta disk tanlang.
+Select folder	Jildni tanlash
+Select one disk.	Bitta diskni tanlang.
+Select or create a boot partition (EFI, 512 MB).	Yuklash bo‘limini (EFI, 512 MB) tanlang yoki yarating.
+Select or create a partition for drive C:.	C: diski uchun bo‘lim tanlang yoki yarating.
+Selected items will be permanently deleted and cannot be restored.	Tanlangan obyektlar butunlay o‘chiriladi va ularni tiklab bo‘lmaydi.
+selected {}	tanlangan: {}
+Selection	Tanlov
+Send	Yuborish
+Sent	Yuborildi
+Sent to the printer	Printerga yuborildi
+Server	Server
+Servers	Serverlar
+Servers from your router or provider	Router yoki provayderingiz serverlari
+Services	Xizmatlar
+session user not found, running as root	seans foydalanuvchisi topilmadi, root sifatida ishga tushirilmoqda
+Set	O‘rnatish
+set (SHA-256)	o‘rnatilgan (SHA-256)
+Set a password	Parol o‘rnatish
+Set manually	Qo‘lda o‘rnatilgan
+Set the time zone automatically	Vaqt mintaqasini avtomatik belgilash
+Set time automatically	Vaqtni avtomatik belgilash
+Setting up account {} (password={}, auto-login={})...	{} hisobi sozlanmoqda (parol={}, avtokirish={})...
+Settings	Sozlamalar
+Several desktops	Bir nechta ish stoli
+SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.	SHA-256 nazorat summasi mos kelmadi! Kutilgan {}, olingan {}. Yuklab olish rad etildi.
+SHA-256 verified ✓	SHA-256 tasdiqlandi ✓
+Shared	Umumiy
+Shared GPU memory	Umumiy GPU xotirasi
+Show at start	Ishga tushganda ko‘rsatish
+Show battery percentage	Batareya foizini ko‘rsatish
+Show desktop	Ish stolini ko‘rsatish
+Show details	Tafsilotlarni ko‘rsatish
+Show hidden files	Yashirin fayllarni ko‘rsatish
+Show in Files	Fayllarda ko‘rsatish
+Show in Store	Do‘konda ko‘rsatish
+Show pointer	Ko‘rsatkichni ko‘rsatish
+Show seconds	Soniyalarni ko‘rsatish
+Show the date	Sanani ko‘rsatish
+Show the top bar and dock on this screen	Ushbu ekranda yuqori panel va dokni ko‘rsatish
+Show Trash on Desktop	Ish stolida Savatni ko‘rsatish
+Show window previews	Oynalar ko‘rinishini ko‘rsatish
+Showing first 200 KB	Dastlabki 200 KB ko‘rsatilmoqda
+Shown on the Log page.	Jurnal sahifasida ko‘rsatiladi.
+Shut down	O‘chirish
+Sign in automatically	Avtomatik kirish
+Sign-in and lock	Kirish va qulflash
+Signal	Signal
+Silently drop unwanted packets instead of refusing them.	Istalmagan paketlarni rad etish o‘rniga jim tashlab yuborish.
+Single click	Bir marta bosish
+Single disk	Bitta disk
+Size	O‘lcham
+Size, GB	O‘lcham, GB
+Skip	O‘tkazib yuborish
+Skip the lock screen when the computer starts	Kompyuter yoqilganda qulf ekranini o‘tkazib yuborish
+Sleep	Uyqu
+Slow motion of the live wallpaper on the desktop	Ish stolidagi jonli fon rasmining sekin harakati
+Small	Kichik
+Smart	Aqlli
+Smooth (display rate)	Silliq (ekran chastotasi)
+Smooth cursor animation	Kursorning silliq animatsiyasi
+Smooth transitions in windows and menus	Oynalar va menyularda silliq o‘tishlar
+Snap to the left / right half	Chap / o‘ng yarimga joylashtirish
+Snap windows	Oynalarni biriktirish
+software fallback (FS without -O casefold)	dasturiy zaxira (-O casefold’siz FS)
+Some target names conflict with existing files.	Ba’zi maqsad nomlari mavjud fayllar bilan to‘qnashmoqda.
+Sort alphabetically	Alifbo bo‘yicha saralash
+Sort by	Saralash
+Sound	Tovush
+Sound test	Tovush sinovi
+Source	Manba
+Source address	Manba manzili
+Source code	Manba kodi
+Source file	Manba fayli
+Source must be any, an IP address or a network like 192.168.1.0/24.	Manba any, IP manzil yoki 192.168.1.0/24 kabi tarmoq bo‘lishi kerak.
+Speaks the focused window, notifications and menu items	Faol oyna, bildirishnomalar va menyu bandlarini o‘qib beradi
+Special characters	Maxsus belgilar
+Speech synthesis is not installed in this system image	Ushbu tizim tasvirida nutq sintezi o‘rnatilmagan
+Speed	Tezlik
+Speed and mirror	Tezlik va ko‘zgu
+Speed and protection	Tezlik va himoya
+Spreadsheet	Elektron jadval
+SquashFS verified ✓	SquashFS tasdiqlandi ✓
+SSD	SSD
+SSD drive ({0})	SSD drayvi ({0})
+SSH (terminal)	SSH (terminal)
+SSH configured on port {} (the dropbear daemon will start in FavorOS){1}	SSH {} portida sozlandi (dropbear demoni FavorOS’da ishga tushadi){1}
+SSH remote access	SSH masofaviy kirish
+SSH server (Dropbear) running on port {}{1}	SSH serveri (Dropbear) {} portida ishlamoqda{1}
+SSH server (remote terminal)	SSH serveri (masofaviy terminal)
+SSH server stopped{0}	SSH serveri to‘xtatildi{0}
+SSH settings (port {}) saved (starting it live on the host needs root){1}	SSH sozlamalari ({}-port) saqlandi (xostda jonli ishga tushirish uchun root kerak){1}
+Standard performance and power usage	Standart unumdorlik va quvvat sarfi
+Start	Boshlash
+Start at	Boshlanish soni
+Start it: favor-svc daemon &	Uni ishga tushiring: favor-svc daemon &
+start process did not finish in time	ishga tushirish jarayoni vaqtida tugamadi
+start process exited: {}	ishga tushirish jarayoni yakunlandi: {}
+Started	Ishga tushirildi
+Started the separate “FavorOS Firewall” app	Alohida “FavorOS Xavfsizlik devori” ilovasi ishga tushirildi
+Starting service {0}…	{0} xizmati ishga tushirilmoqda…
+Startup apps	Avtoyuklanish ilovalari
+Startup impact	Ishga tushishga ta’siri
+State	Holat
+Status	Holat
+Stealth mode	Ko‘rinmas rejim
+Sticky keys	Yopishqoq tugmalar
+Stop recording	Yozishni to‘xtatish
+Stopped	To‘xtatilgan
+Stored	Saqlanadi
+Strict	Qat’iy
+Stronger text and borders in the shell and FavorOS apps	Qobiq va FavorOS ilovalarida yanada aniqroq matn va chegaralar
+Style	Uslub
+Suspended	To‘xtatib qo‘yilgan
+Swap	Swap
+Swap Alt and Win	Alt va Win tugmalarini almashtirish
+Swap file	Swap fayli
+Swipe up for overview and apps, left or right to switch workspaces	Umumiy ko‘rinish va ilovalar uchun tepaga, ish maydonlarini almashtirish uchun chapga yoki o‘ngga suring
+Switch keyboard layout	Klaviatura tartibini almashtirish
+Switch layouts with	Tartibni almashtirish usuli
+Switch window	Oynani almashtirish
+Switch windows	Oynalarni almashtirish
+Switching between apps (Alt+Tab)	Ilovalar orasida o‘tish (Alt+Tab)
+Symbols	Belgilar
+SYN flood protection	SYN-fluddan himoya
+Synchronize	Sinxronlash
+Synchronize now	Hozir sinxronlash
+Synchronized	Sinxronlangan
+system	tizim
+System default	Tizim standarti
+System details	Tizim tafsilotlari
+System folder	Tizim jildi
+System library {0} is missing: add it to the C:\\Windows\\System32 base layer or a compat-db.toml rule	{0} tizim kutubxonasi topilmadi: uni C:\\Windows\\System32 bazaviy qatlamiga yoki compat-db.toml qoidasiga qo‘shing
+System processes	Tizim jarayonlari
+System sounds	Tizim tovushlari
+System sounds volume	Tizim tovushlari balandligi
+Tags	Teglar
+Tap to click	Bosish uchun teginish
+Tap with one finger to left-click, two fingers to right-click	Chap tugma uchun bir barmoq, o‘ng tugma uchun ikki barmoq bilan teging
+Task Manager	Vazifalar menejeri
+Task manager	Vazifalar menejeri
+TB	TB
+Technology	Texnologiya
+Temperature	Harorat
+Terminal	Terminal
+Test	Sinash
+Test PE generated ({2}): {} ({} bytes)	Sinov PE yaratildi ({2}): {} ({} bayt)
+Text	Matn
+Text 20 % larger	Matn 20 % kattaroq
+Text document	Matnli hujjat
+Text Editor	Matn muharriri
+Text files	Matnli fayllar
+Text to add	Qo‘shiladigan matn
+The app exited with code {}.	Ilova {} kodi bilan yakunlandi.
+The app needs the .NET / Wine Mono runtime in the FavorOS image	Ilova FavorOS tasvirida .NET / Wine Mono ishlash muhitini talab qiladi
+The boot partition is too small (100 MB or more is needed).	Yuklash bo‘limi juda kichik (100 MB yoki undan ko‘p kerak).
+The boot partition needs 512 MB of free space.	Yuklash bo‘limi uchun 512 MB bo‘sh joy kerak.
+The built-in Win32 engine was not found (expected in {}/bin/wine or in PATH).\nIn Stage 2 the engine (Wine + DXVK + VKD3D) will be packaged into the FavorOS image.	O‘rnatilgan Win32 dvigateli topilmadi ({}/bin/wine ichida yoki PATH’da kutilmoqda).\n2-bosqichda dvigatel (Wine + DXVK + VKD3D) FavorOS tasviriga kiritiladi.
+The catalogue is empty	Katalog bo‘sh
+The Compose key types characters like «, », —, €, ©, é: press it, then two keys (for example Compose < < = «).	Compose tugmasi «, », —, €, ©, é kabi belgilarni kiritadi: uni bosing, so‘ng ikkita tugmani (masalan, Compose < < = «).
+The current password is wrong.	Joriy parol noto‘g‘ri.
+the daemon exited right after starting	demon ishga tushishi bilanoq yakunlandi
+The disk uses the old MBR format. To install FavorOS, wipe the disk (a GPT table will be created).	Disk eski MBR formatidan foydalanadi. FavorOS’ni o‘rnatish uchun diskni tozalang (GPT jadvali yaratiladi).
+The disk will be wiped completely ({} partitions will be deleted)	Disk butunlay tozalanadi ({} ta bo‘lim o‘chiriladi)
+The document has unsaved changes. Discard them?	Hujjatda saqlanmagan o‘zgarishlar bor. Ular bekor qilinsinmi?
+The downloaded file is not a valid SquashFS image.	Yuklab olingan fayl to‘g‘ri SquashFS tasviri emas.
+The favor-fwcore app was not found (/usr/bin/favor-fwcore)	favor-fwcore ilovasi topilmadi (/usr/bin/favor-fwcore)
+The FavorOS service manager is not responding ({}: {1}).	FavorOS xizmatlar menejeri javob bermayapti ({}: {1}).
+The first layout is used by default. Switch between them with the shortcut below or from the top bar.	Birinchi tartib standart sifatida ishlatiladi. Ular orasida quyidagi tugmalar birikmasi yoki yuqori panel orqali o‘ting.
+The gateway must be in the same network as the address.	Shlyuz manzil bilan bir xil tarmoqda bo‘lishi kerak.
+The key must be on a single line	Kalit bitta satrda bo‘lishi kerak
+The language changes immediately in the shell and the apps.	Til qobiq va ilovalarda darhol o‘zgaradi.
+The new partition \"{}\" did not appear in the system.	Yangi «{}» bo‘limi tizimda paydo bo‘lmadi.
+The package conflicts with programs already installed.	Paket allaqachon o‘rnatilgan dasturlar bilan ziddiyatda.
+The password must be at least 4 characters long.	Parol kamida 4 ta belgidan iborat bo‘lishi kerak.
+The password must have at least 4 characters.	Parolda kamida 4 ta belgi bo‘lishi kerak.
+The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password.	Parol qulf ekranini va masofaviy kirishni (SSH) himoya qiladi. Parolsiz kirish uchun bo‘sh qoldiring.
+The password protects the lock screen, the console and remote sign-in (SSH).	Parol qulf ekranini, konsolni va masofaviy kirishni (SSH) himoya qiladi.
+The passwords do not match.	Parollar mos kelmadi.
+The picture of this layout is not available.	Ushbu tartib rasmi mavjud emas.
+The prepared update was cancelled and removed from disk.	Tayyorlangan yangilanish bekor qilindi va diskdan olib tashlandi.
+The previous settings return in {} s.	Oldingi sozlamalar {} s dan keyin qaytadi.
+The previous version will start after restart	Qayta ishga tushirilgandan so‘ng oldingi versiya ishga tushadi
+The printing service is not running in this system image.	Ushbu tizim tasvirida chop etish xizmati ishlamayapti.
+The quick brown fox jumps over the lazy dog	Chaqqon qo‘ng‘ir tulki dangasa itning ustidan sakrab o‘tdi
+The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	Tanlangan disklar o‘lchami turlicha ({} va {}): RAID massivi eng kichik disk o‘lchamiga moslanadi ({}).
+The speed of RAID 0 and the reliability of RAID 1.	RAID 0 tezligi va RAID 1 ishonchliligi.
+The Start menu is empty ({}).	Boshlash menyusi bo‘sh ({}).
+The system keeps running	Tizim ishlashda davom etadi
+The tools for this VPN type are not installed in this system image.	Ushbu VPN turi uchun vositalar bu tizim tasvirida o‘rnatilmagan.
+The VNC port must be in the range 1024..65535 (usually 5900).	VNC porti 1024..65535 oralig‘ida bo‘lishi kerak (odatda 5900).
+The whole disk is erased and used for FavorOS.	Butun disk tozalanadi va FavorOS uchun ishlatiladi.
+The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	Butun disk tozalanadi. Bir nechta diskingiz bormi? Ularni birlashtirish uchun «RAID massivi»ni tanlang.
+The whole disk is used for FavorOS	Butun disk FavorOS uchun ishlatiladi
+The whole system updates at once and can roll back if something goes wrong.	Butun tizim birdaniga yangilanadi va biror narsa noto‘g‘ri ketsa, orqaga qaytishi mumkin.
+The {} container already exists	{} konteyneri allaqachon mavjud
+The {} container is ready. Its programs will appear in the FavorOS menu.	{} konteyneri tayyor. Uning dasturlari FavorOS menyusida paydo bo‘ladi.
+Theme	Mavzu
+Theme, accent colour and wallpaper	Mavzu, urg‘u rangi va fon rasmi
+There are unsaved changes.	Saqlanmagan o‘zgarishlar bor.
+These are installed applications. Please remove them via the Store.	Bular o‘rnatilgan ilovalardir. Ularni Do‘kon orqali olib tashlang.
+They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	Ular FavorOS seansida (favor-comp) ishlaydi. FavorOS’ni odatdagidek ishga tushiring va ushbu sahifani qayta oching.
+This cannot be undone.	Bu amalni ortga qaytarib bo‘lmaydi.
+This folder is empty	Bu jild bo‘sh
+This is how text looks with your settings.	Sozlamalaringiz bilan matn shunday ko‘rinadi.
+This is the installation USB drive — you cannot install onto it.	Bu o‘rnatish USB drayvidir — unga o‘rnatib bo‘lmaydi.
+This item will be permanently deleted and cannot be restored.	Ushbu obyekt butunlay o‘chiriladi va uni tiklab bo‘lmaydi.
+This month	Shu oyda
+This name cannot be used	Bu nomdan foydalanib bo‘lmaydi
+this package has no windowed program: start it from the Terminal	bu paketda oynali dastur yo‘q: uni Terminaldan ishga tushiring
+This release only has an ISO image. For a seamless OTA update, attach favoros-rootfs.sqsh (script os-builder/publish-release.sh).	Ushbu relizda faqat ISO tasviri mavjud. Uzluksiz OTA yangilanishi uchun favoros-rootfs.sqsh faylini biriktiring (os-builder/publish-release.sh skripti).
+This week	Shu haftada
+Thousands of Linux apps from Flathub: browsers, office, games, graphics.	Flathub’dan minglab Linux ilovalari: brauzerlar, ofis, o‘yinlar, grafika.
+Threads	Oqimlar
+Three or more disks; survives one failed disk	Uch yoki undan ortiq disk; bitta disk ishdan chiqishiga bardosh beradi
+Throughput	O‘tkazuvchanlik
+Tick two or more disks — they become one drive C:. Everything on them will be erased.	Ikki yoki undan ortiq diskni belgilang — ular bitta C: diskiga aylanadi. Ulardagi hamma narsa o‘chiriladi.
+Time	Vaqt
+Time left	Qolgan vaqt
+Time zone	Vaqt mintaqasi
+to	gacha
+Today	Bugun
+Too many attempts. Try again in {} s.	Urinishlar juda ko‘p. {} s dan keyin qayta urinib ko‘ring.
+Top bar	Yuqori panel
+Top left	Yuqori chap burchak
+Top right	Yuqori o‘ng burchak
+Touchpad	Tachpad
+Touchpad gestures	Tachpad imo-ishoralari
+Transfer rate	Uzatish tezligi
+Trash	Savat
+Trash is empty	Savat bo‘sh
+Try again	Qayta urinish
+Try FavorOS without installing	FavorOS’ni o‘rnatmasdan sinab ko‘rish
+Try it	Sinab ko‘rish
+Try it: click or double-click here, scroll over it	Sinab ko‘ring: bu yerda bir yoki ikki marta bosing, ustida aylantiring
+Turn off only for servers without encryption.	Faqat shifrlashsiz serverlar uchun o‘chiring.
+Turn off screen	Ekranni o‘chirish
+Turn off to allow keys only	Faqat kalitlarga ruxsat berish uchun o‘chiring
+Turn on and off at set times	Belgilangan vaqtlarda yoqish va o‘chirish
+Turn the screen off after inactivity	Faolsizlikdan so‘ng ekranni o‘chirish
+Two-finger click	Ikki barmoq bilan bosish
+Type	Turi
+Type the name of a program, a command or a Windows program (.exe).	Dastur nomi, buyruq yoki Windows dasturini (.exe) kiriting.
+Type to search apps and files	Ilovalar va fayllarni qidirish uchun yozing
+Type with the mouse or a touch screen; also opens from the keyboard icon in the panel	Sichqoncha yoki sensorli ekranda yozing; paneldagi klaviatura nishonchasidan ham ochiladi
+Type:	Turi:
+Typing	Matn kiritish
+Underline	Tagiga chizish
+Undo	Bekor qilish
+Undone	Bekor qilindi
+Unexpected character '{}' at position {}	Kutilmagan '{}' belgisi, pozitsiya: {}
+Unexpected end of JSON	JSON kutilmaganda tugadi
+Ungroup folder	Jildni tarqatish
+Universal access	Umumiy kirish
+Unknown date	Noma’lum sana
+unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	noma’lum distributiv «{0}» (mavjud: ubuntu, debian, fedora, arch)
+Unknown program	Noma’lum dastur
+unknown source	noma’lum manba
+unpacking failed	ochib bo‘lmadi
+Unpin from dock	Dokdan yechish
+Unsupported SSH key type: {}	Qo‘llab-quvvatlanmaydigan SSH kalit turi: {}
+Untagged	Tegsiz
+Unterminated \\uXXXX escape	Tugallanmagan \\uXXXX ketma-ketligi
+Unterminated escape sequence	Tugallanmagan escape ketma-ketligi
+Unterminated JSON string	Yopilmagan JSON satri
+Until full	To‘liq quvvatlanguncha
+Untitled	Nomsiz
+Up time	Ishlash vaqti
+Up to 4 layouts can be active at once.	Bir vaqtning o‘zida 4 tagacha tartib faol bo‘lishi mumkin.
+up to {0}× faster	{0}× gacha tezroq
+up to {}× faster	{}× gacha tezroq
+Update	Yangilash
+Update all	Barchasini yangilash
+Updates	Yangilanishlar
+Updates work on the installed system	Yangilanishlar o‘rnatilgan tizimda ishlaydi
+Updating the package list…	Paketlar ro‘yxati yangilanmoqda…
+Usage: service <service> start|stop|restart|reload|status | service --status-all	Foydalanish: service <xizmat> start|stop|restart|reload|status | service --status-all
+USB and network printers, print queue	USB va tarmoq printerlari, chop etish navbati
+USB drive ({0})	USB drayv ({0})
+Use a fixed IP address instead of getting one automatically (DHCP)	Avtomatik olish (DHCP) o‘rniga doimiy IP manzildan foydalanish
+Use a proxy server	Proksi-serverdan foydalanish
+use as boot partition (no formatting)	yuklash bo‘limi sifatida ishlatish (formatlamasdan)
+Use as default	Standart sifatida ishlatish
+Use groups	Guruhlardan foydalanish
+Useful for Mac keyboards	Mac klaviaturalari uchun qulay
+User	Foydalanuvchi
+user \"{0}\" not found	«{0}» foydalanuvchisi topilmadi
+user \"{0}\" not found in /etc/passwd	«{0}» foydalanuvchisi /etc/passwd da topilmadi
+user \"{0}\" not found in container {1}	«{0}» foydalanuvchisi {1} konteynerida topilmadi
+User name	Foydalanuvchi nomi
+Users	Foydalanuvchilar
+Utilities	Yordamchi dasturlar
+Utilization	Bandlik
+Version	Versiya
+Version {}	Versiya {}
+Version, hardware and what FavorOS is built on	Versiya, apparat ta’minoti va FavorOS nimaga asoslangani
+Video	Video
+Video memory	Videoxotira
+Videos	Videolar
+VirtIO virtual disk ({0})	VirtIO virtual diski ({0})
+Visibility	Ko‘rinuvchanlik
+visible	ko‘rinadi
+VNC server (RFB 3.8) active on port {} ({1}{2}){3}	VNC serveri (RFB 3.8) {} portida faol ({1}{2}){3}
+VNC server (screen sharing)	VNC serveri (ekranni ulashish)
+VNC server disabled{0}	VNC serveri o‘chirilgan{0}
+Volume	Ovoz balandligi
+VPN	VPN
+Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD	Vulkan (DXVK/VKD3D) ishga tushirish xatosi: GPU drayverini (/dev/dri) va Vulkan ICD’ni tekshiring
+W	Vt
+Wallpaper	Fon rasmi
+Warmer colours in the evening are easier on the eyes and help you fall asleep	Kechqurun iliqroq ranglar ko‘zga qulay va uxlashga yordam beradi
+Web browser	Veb-brauzer
+Welcome to FavorOS	FavorOS’ga xush kelibsiz
+Welcome, {}!	Xush kelibsiz, {}!
+What do you want to do?	Nima qilmoqchisiz?
+Where to install	Qayerga o‘rnatish
+Which app opens links, music, videos, photos and documents	Havolalar, musiqa, video, foto va hujjatlarni qaysi ilova ochishi
+Wi-Fi	Wi-Fi
+Wi-Fi and VPN	Wi-Fi va VPN
+Wi-Fi connection	Wi-Fi ulanishi
+Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right.	Wi-Fi, Bluetooth, tovush, yorqinlik va qorong‘i uslub — yuqori o‘ngda.
+Will be deleted	O‘chiriladi
+Window	Oyna
+Window to the left half	Oynani chap yarimga
+Window to the right half	Oynani o‘ng yarimga
+Windows	Windows
+Windows and workspaces overview	Oynalar va ish maydonlari umumiy ko‘rinishi
+Windows programs	Windows dasturlari
+Windows: {}	Oynalar: {}
+Wired	Simli tarmoq
+Wired connection	Simli ulanish
+WireGuard configuration	WireGuard konfiguratsiyasi
+WireGuard file	WireGuard fayli
+Working folder	Ishchi jild
+Working set	Ishchi to‘plam
+Workspace 1	1-ish maydoni
+Workspace 2	2-ish maydoni
+Workspace 3	3-ish maydoni
+Workspace 4	4-ish maydoni
+wpa_supplicant error: {}	wpa_supplicant xatosi: {}
+Wrap	Qatorga sig‘dirish
+Write	Yozish
+Wrong password. Try again.	Parol noto‘g‘ri. Qayta urinib ko‘ring.
+Yellow	Sariq
+Yes	Ha
+yes	ha
+Yesterday	Kecha
+You can change them in Settings → Keyboard.	Ularni Sozlamalar → Klaviatura bo‘limida o‘zgartirishingiz mumkin.
+You can find it in the app menu.	Uni ilovalar menyusidan topishingiz mumkin.
+Your account, password and sign-in	Hisobingiz, parol va kirish
+Your computer is protected	Kompyuteringiz himoyalangan
+Your desktop	Ish stolingiz
+Your name	Ismingiz
+Zombie	Zombi
+{0} (Flathub, bwrap sandbox={1})	{0} (Flathub, bwrap izolyatsiya muhiti={1})
+{0} B	{0} B
+{0}: a built-in FavorOS service, always enabled.\n	{0}: o‘rnatilgan FavorOS xizmati, doimo yoqilgan.\n
+{0}: a built-in FavorOS service, managed by the system.	{0}: o‘rnatilgan FavorOS xizmati, tizim tomonidan boshqariladi.
+{0}: a built-in FavorOS service, started by the system.	{0}: o‘rnatilgan FavorOS xizmati, tizim tomonidan ishga tushiriladi.
+{0}: this unit type is not supported in FavorOS, skipping.	{0}: ushbu birlik turi FavorOS’da qo‘llab-quvvatlanmaydi, o‘tkazib yuborilmoqda.
+{0}: unknown package type (need .deb, .rpm or .pkg.tar.zst)	{0}: noma’lum paket turi (.deb, .rpm yoki .pkg.tar.zst kerak)
+{1} Details: {}	{1} Tafsilotlar: {}
+{1} error: {}	{1} xato: {}
+{1} Release page: {}	{1} Reliz sahifasi: {}
+{1} {} failed: {2} {3}	{1} {} bajarilmadi: {2} {3}
+{:.0} GB, {:.0} GB free	{:.0} GB, {:.0} GB bo‘sh
+{:.0} KB	{:.0} KB
+{:.0} MB	{:.0} MB
+{:.1} GB	{:.1} GB
+{:.1} MB	{:.1} MB
+{:.2} TB	{:.2} TB
+{} exited: {1}	{} yakunlandi: {1}
+{} free	{} bo‘sh
+{} h	{} soat
+{} h {} min	{} soat {} daq
+{} in queue	{} navbatda
+{} items	{} ta obyekt
+{} left	{} qoldi
+{} min	{} daq
+{} pages	{} sahifa
+{} remaining	{} qoldi
+{} until full	to‘liq quvvatlanguncha {}
+{}% · charging	{}% · quvvatlanmoqda
+{}: timed out	{}: kutish vaqti tugadi
+“%1” did not close. End it forcibly? Unsaved data will be lost.	“%1” yopilmadi. Majburan tugatilsinmi? Saqlanmagan ma’lumotlar yo‘qoladi.
+“{}” is installed	“{}” o‘rnatildi
+↑↓ choose · Enter paste · Esc close	↑↓ tanlash · Enter joylashtirish · Esc yopish
+↗ Link	↗ Havola
+Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.	Yopilgan dasturlar qayta tezroq ochiladi, ammo band xotira kamaymaydi. O‘chirilganda, dastur yopilganidan bir necha soniya o‘tib kesh tozalanadi.
+Keep file cache in memory	Fayl keshini xotirada saqlash
+Cannot set the clock	Soatni o‘rnatib bo‘lmadi
+dark from	qorong‘i boshlanishi:
+FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses.	FavorOS — GNU GPL 3-versiyasi yoki undan keyingi versiyasi ostidagi erkin dasturiy ta’minot. Barcha komponentlarning litsenziyalari /usr/share/licenses jildida joylashgan.
+Licences	Litsenziyalar
+Light by day, dark after sunset	Kunduzi yorug‘, quyosh botgandan keyin qorong‘i
+light from	yorug‘ boshlanishi:
+No connection to the time servers	Vaqt serverlari bilan aloqa yo‘q
+Off: the date and time are set below	O‘chirilgan: sana va vaqt quyida o‘rnatiladi
+Synchronized at	Sinxronlangan vaqt:
+This date does not exist	Bunday sana mavjud emas
+Waiting for the network	Tarmoq kutilmoqda
