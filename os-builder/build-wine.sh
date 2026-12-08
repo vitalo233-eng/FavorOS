@@ -47,8 +47,38 @@ for p in "${ROOT_DIR}"/os-builder/wine/patches/*.patch; do
     echo "  + $(basename "$p")"
     patch -d "${WORK}" -p1 --forward --quiet < "$p"
 done
-# New / changed server requests and makefiles are generated from the sources.
-(cd "${WORK}" && tools/make_requests && tools/make_specfiles && tools/make_makefiles && autoreconf -f >/dev/null 2>&1)
+# Server requests are generated from protocol.def (a patch may add some); makefiles are read at
+# build time by makedep, so new or changed Makefile.in files need nothing more.
+(cd "${WORK}" && tools/make_requests)
+
+# Development files missing on the build PC are unpacked here without installing (no sudo):
+# headers + pkg-config files of a package whose runtime library is already there.
+DEVROOT="${BUILD_DIR}/wine-devroot"
+for pkg in libxkbregistry-dev; do
+    lib="${pkg%-dev}"
+    pkg-config --exists "${lib#lib}" 2>/dev/null && continue
+    if [[ ! -d "${DEVROOT}/.${pkg}" ]]; then
+        mkdir -p "${DEVROOT}/debs"
+        (cd "${DEVROOT}/debs" && apt-get download "${pkg}" >/dev/null)
+        dpkg-deb -x "${DEVROOT}"/debs/"${pkg}"_*.deb "${DEVROOT}"
+        mkdir -p "${DEVROOT}/.${pkg}"
+    fi
+done
+if [[ -d "${DEVROOT}/usr" ]]; then
+    for pc in "${DEVROOT}"/usr/lib/x86_64-linux-gnu/pkgconfig/*.pc; do
+        sed -i "s|^prefix=/usr|prefix=${DEVROOT}/usr|" "$pc"
+    done
+    # The unversioned .so symlink points at the system's runtime library.
+    for l in "${DEVROOT}"/usr/lib/x86_64-linux-gnu/*.so; do
+        [[ -L "$l" ]] && ln -sfn "/usr/lib/x86_64-linux-gnu/$(basename "$(readlink "$l")")" "$l"
+    done
+    export PKG_CONFIG_PATH="${DEVROOT}/usr/lib/x86_64-linux-gnu/pkgconfig${PKG_CONFIG_PATH:+:${PKG_CONFIG_PATH}}"
+    export LDFLAGS="-L${DEVROOT}/usr/lib/x86_64-linux-gnu ${LDFLAGS:-}"
+    # Its .pc requires libxml-2.0's dev files only for static linking: hand configure the flags.
+    [[ -f "${DEVROOT}/usr/include/xkbcommon/xkbregistry.h" ]] && export \
+        XKBREGISTRY_CFLAGS="-I${DEVROOT}/usr/include" \
+        XKBREGISTRY_LIBS="-L${DEVROOT}/usr/lib/x86_64-linux-gnu -lxkbregistry"
+fi
 
 echo "[3/5] Configure"
 mkdir -p "${WORK}/build"

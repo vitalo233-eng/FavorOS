@@ -2906,6 +2906,29 @@ mod user_session {
         }
     }
 
+    /// C:\ to the session's person, leaving C:\Users\<someone else> alone (Public is shared).
+    fn chown_drive_c(drive_c: &Path, own_home: &Path, uid: u32, gid: u32) {
+        chown(drive_c, uid, gid);
+        for e in fs::read_dir(drive_c).into_iter().flatten().flatten() {
+            let p = e.path();
+            if !e.file_name().eq_ignore_ascii_case("Users") {
+                chown_tree(&p, uid, gid, 63);
+                continue;
+            }
+            chown(&p, uid, gid);
+            for u in fs::read_dir(&p).into_iter().flatten().flatten() {
+                let up = u.path();
+                let mine = fs::canonicalize(&up).map(|c| c == own_home).unwrap_or(false);
+                let public = u.file_name().eq_ignore_ascii_case("Public");
+                // Plain files and links in C:\Users (desktop.ini …) belong to everyone.
+                let is_dir = fs::symlink_metadata(&up).map(|m| m.is_dir()).unwrap_or(false);
+                if mine || public || !is_dir {
+                    chown_tree(&up, uid, gid, 62);
+                }
+            }
+        }
+    }
+
     /// passwd entry → home = the session home; /run/user/<uid>; home owned by the user.
     pub fn prepare(env: &[(String, String)]) -> Option<User> {
         let home = env.iter().find(|(k, _)| k == "HOME").map(|(_, v)| v.clone())?;
@@ -2951,11 +2974,13 @@ mod user_session {
             let _ = fs::create_dir_all(&cache);
             chown_tree(&cache, uid, gid, 8);
             let drive_c = sys.drive_c();
-            // Whole C:\ in the background (files copied in by system apps become the user's).
+            let own_home = fs::canonicalize(h).unwrap_or_else(|_| h.to_path_buf());
+            // Whole C:\ in the background (files copied in by system apps become the user's) —
+            // except the other people's folders in C:\Users, which stay theirs.
             std::thread::spawn(move || {
                 // SAFETY: plain nice() on this thread.
                 unsafe { libc::nice(15) };
-                chown_tree(&drive_c, uid, gid, 64);
+                chown_drive_c(&drive_c, &own_home, uid, gid);
             });
         }
         Some(User { uid, gid })

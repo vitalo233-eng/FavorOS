@@ -47,10 +47,21 @@ missing=$(LD_LIBRARY_PATH="$L" ldd "$L/libmpv.so.2" 2>/dev/null | grep "not foun
 if [[ -n "$missing" ]]; then
   echo "libmpv still misses:"; echo "$missing"; exit 1
 fi
-# wine-mono / wine-gecko versions that match the packaged Wine (11.0, dlls/appwiz.cpl/addons.c).
+# wine-mono / wine-gecko versions that match the packaged Wine (dlls/appwiz.cpl/addons.c).
 WINE_SHARE="${ROOT_DIR}/build/win32-runtime/usr/share/wine"
 MONO_VER=10.4.1
 GECKO_VER=2.47.4
+# FavorOS's own Wine (build-wine.sh) is newer: take the versions its sources ask for.
+FAVOR_WINE_SRC="${ROOT_DIR}/build/wine-work/dlls/appwiz.cpl/addons.c"
+if [[ -x "${ROOT_DIR}/build/wine-favor/opt/wine-stable/bin/wine" && -f "$FAVOR_WINE_SRC" ]]; then
+  MONO_VER=$(sed -n 's/^#define MONO_VERSION "\(.*\)"/\1/p' "$FAVOR_WINE_SRC")
+  GECKO_VER=$(sed -n 's/^#define GECKO_VERSION "\(.*\)"/\1/p' "$FAVOR_WINE_SRC")
+fi
+# Only the matching versions go into the image.
+for d in "$WINE_SHARE"/mono/wine-mono-* "$WINE_SHARE"/gecko/wine-gecko-*; do
+  [[ -e "$d" ]] || continue
+  case "$(basename "$d")" in wine-mono-"$MONO_VER"*|wine-gecko-"$GECKO_VER"*) ;; *) rm -rf "$d" ;; esac
+done
 fetch_tar() { # url dest-dir
   local name; name="$(basename "$1")"
   [[ -d "$2/${name%.tar.xz}" ]] && return 0
@@ -61,4 +72,17 @@ fetch_tar() { # url dest-dir
 fetch_tar "https://dl.winehq.org/wine/wine-mono/${MONO_VER}/wine-mono-${MONO_VER}-x86.tar.xz" "$WINE_SHARE/mono"
 fetch_tar "https://dl.winehq.org/wine/wine-gecko/${GECKO_VER}/wine-gecko-${GECKO_VER}-x86_64.tar.xz" "$WINE_SHARE/gecko"
 fetch_tar "https://dl.winehq.org/wine/wine-gecko/${GECKO_VER}/wine-gecko-${GECKO_VER}-x86.tar.xz" "$WINE_SHARE/gecko"
+# The installers too: Wine's add-on step (wineboot, mscoree) installs these silently; without
+# them it opens a «download Wine Mono / Gecko» window — invisible during the background prefix
+# set-up, where it then waits forever.
+fetch_file() { # url dest-dir
+  local name; name="$(basename "$1")"
+  [[ -s "$2/$name" ]] && return 0
+  mkdir -p "$2"
+  curl -fL --proto =https --tlsv1.2 --retry 3 -o "$2/$name.part" "$1" && mv "$2/$name.part" "$2/$name" \
+    || echo "  ! cannot fetch $1"
+}
+fetch_file "https://dl.winehq.org/wine/wine-mono/${MONO_VER}/wine-mono-${MONO_VER}-x86.msi" "$WINE_SHARE/mono"
+fetch_file "https://dl.winehq.org/wine/wine-gecko/${GECKO_VER}/wine-gecko-${GECKO_VER}-x86_64.msi" "$WINE_SHARE/gecko"
+fetch_file "https://dl.winehq.org/wine/wine-gecko/${GECKO_VER}/wine-gecko-${GECKO_VER}-x86.msi" "$WINE_SHARE/gecko"
 echo "extras ready in $DEST"

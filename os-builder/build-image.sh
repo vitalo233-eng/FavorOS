@@ -494,9 +494,9 @@ cat > "${ROOTFS_DIR}/etc/fonts/fonts.conf" <<'EOF'
 </fontconfig>
 EOF
 
-# Pack staged Win32 Runtime (Wine 11.0 + DXVK + VKD3D) if fetched
+# Pack staged Win32 Runtime (Wine — FavorOS build or WineHQ — + DXVK + VKD3D) if fetched
 if [[ -d "${WIN32_STAGE}/opt/favoros/runtime" ]]; then
-    echo "  + Packing bundled Win32 Runtime (Wine 11.0 + DXVK + VKD3D)..."
+    echo "  + Packing bundled Win32 Runtime ($(cat "${WIN32_STAGE}/opt/wine-stable/FAVOROS-BUILD" 2>/dev/null || echo "WineHQ Wine") + DXVK + VKD3D)..."
     cp -a "${WIN32_STAGE}/opt/favoros/runtime/." "${ROOTFS_DIR}/opt/favoros/runtime/"
     if [[ -d "${WIN32_STAGE}/opt/wine-stable" ]]; then
         mkdir -p "${ROOTFS_DIR}/opt/wine-stable"
