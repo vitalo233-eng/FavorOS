@@ -16,6 +16,8 @@ use smithay::{
 
 use crate::anim::{smoothstep, Easing};
 
+/// Longest wait for the old-theme snapshots before the theme is applied without the reveal.
+pub const CAPTURE_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(1000);
 /// Total duration of the circular reveal (~900 ms, cubic ease-in-out).
 pub const THEME_REVEAL_DURATION: Duration = Duration::from_millis(900);
 /// Soft feather width along the expanding circle boundary (logical pixels).
@@ -58,6 +60,9 @@ pub enum ThemeTransition {
         save_settings: bool,
         pending_outputs: Vec<String>,
         captured: HashMap<String, OutputThemeSnapshot>,
+        /// When the capture was requested: an output that never renders (off, stalled GPU)
+        /// must not hold the theme change back (see [`CAPTURE_TIMEOUT`]).
+        requested_at: std::time::Instant,
     },
     /// Old-theme snapshots captured and new theme applied: composite the expanding cutout over
     /// the new frame until `start + duration`.
@@ -119,6 +124,7 @@ impl ThemeTransition {
             save_settings: preserve_save,
             pending_outputs: output_names,
             captured: HashMap::new(),
+            requested_at: std::time::Instant::now(),
         };
     }
 
@@ -278,6 +284,10 @@ impl ThemeTransition {
             };
         }
         match self {
+            // Waited too long for old-theme snapshots: apply the theme without the reveal.
+            Self::CaptureRequested { requested_at, .. } if requested_at.elapsed() >= CAPTURE_TIMEOUT => {
+                (true, self.cancel())
+            }
             Self::Idle | Self::CaptureRequested { .. } => (false, None),
             Self::Running {
                 start, duration, ..

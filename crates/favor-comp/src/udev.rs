@@ -2588,8 +2588,12 @@ impl FavorState<UdevData> {
                                 SurfaceOutput::Gbm(drm_output) => Some(drm_output.format()),
                                 SurfaceOutput::Dumb(_) => None,
                             };
+                            let render_node = surface.render_node.unwrap_or(*primary_gpu);
+                            // Hybrid graphics (output on another GPU than the one rendering):
+                            // no offscreen snapshot through the cross-GPU path, which can stall
+                            // the whole session; the theme is then applied without the reveal.
+                            let drm_format = drm_format.filter(|_| *primary_gpu == render_node);
                             if let Some(format) = drm_format {
-                                let render_node = surface.render_node.unwrap_or(*primary_gpu);
                                 let renderer_res = if *primary_gpu == render_node {
                                     gpus.single_renderer(&render_node)
                                 } else {
