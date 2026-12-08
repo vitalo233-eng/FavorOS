@@ -61,7 +61,7 @@ impl Default for CompatDefaults {
         Self {
             windows_version: default_win_ver(),
             use_ntsync: true,
-            use_wayland: true,
+            use_wayland: false,
             enable_dxvk: true,
             enable_vkd3d: true,
             large_address_aware: true,
@@ -313,19 +313,32 @@ mod tests {
 
         assert_eq!(profile.graphics_backend, GraphicsBackend::Vkd3d);
         assert!(profile.use_ntsync);
-        assert!(profile.use_wayland);
+        // X11 driver for Wine (tray, one driver per Wine session).
+        assert!(!profile.use_wayland);
         assert!(profile.required_runtimes.contains("vcredist-2022"));
         assert!(profile.dll_overrides.contains_key("d3d12"));
         assert!(profile.formatted_dll_overrides().unwrap().contains("d3d12=native,builtin"));
     }
 
     #[test]
-    fn tray_programs_use_the_x11_driver() {
-        let db = CompatDb::load_default().expect("default db parses");
+    fn wine_uses_the_x11_driver_unless_a_rule_asks_for_wayland() {
+        let mut db = CompatDb::load_default().expect("default db parses");
         let bytes = PeBuilder::new_x64_gui().add_import("user32.dll", &["CreateWindowExW"]).build();
         let pe = PeInfo::parse(&bytes).unwrap();
+        assert!(!db.build_profile("Editor.exe", &pe).use_wayland);
+        db.app.push(AppRule {
+            name: "wl".into(),
+            match_exe: vec!["editor.exe".into()],
+            match_imports: vec![],
+            windows_version: None,
+            graphics_backend: None,
+            dll_overrides: Default::default(),
+            required_runtimes: vec![],
+            env: Default::default(),
+            extra_args: vec![],
+            use_wayland: Some(true),
+        });
         assert!(db.build_profile("Editor.exe", &pe).use_wayland);
-        assert!(!db.build_profile("Telegram.exe", &pe).use_wayland);
     }
 
     #[test]

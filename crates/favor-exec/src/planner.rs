@@ -322,8 +322,8 @@ mod tests {
             Some(r"C:\Program Files\TestGame\Game.exe")
         );
         assert!(plan.ntsync_active);
-        // Native Wayland by default.
-        assert!(plan.wayland_active);
+        // Wine: X11 driver through XWayland by default.
+        assert!(!plan.wayland_active);
         let prof = plan.profile.unwrap();
         assert_eq!(prof.graphics_backend, GraphicsBackend::Dxvk);
         assert_eq!(

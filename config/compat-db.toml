@@ -5,10 +5,11 @@
 [defaults]
 windows_version = "win11"
 use_ntsync = true
-# Native Wayland wherever possible (FavorOS rule). Wine's Wayland driver has no system tray:
-# a program that needs its tray icon gets `use_wayland = false` in its own [[app]] rule
-# (X11 driver through XWayland, whose tray icons reach the panel via favor-tray's XEmbed bridge).
-use_wayland = true
+# Wine is the exception to "native Wayland first": its X11 driver (through XWayland) is the
+# mature path (Proton uses it), has the system tray (favor-tray's XEmbed bridge) and FavorOS
+# window frames. Wine picks one driver for its whole session, so a per-program choice cannot
+# work reliably. A program may still ask for Wayland with `use_wayland = true` in its [[app]] rule.
+use_wayland = false
 enable_dxvk = true
 enable_vkd3d = true
 large_address_aware = true
@@ -74,12 +75,3 @@ match_imports = ["msvcr120.dll", "msvcp120.dll"]
 required_runtimes = ["vcredist-2013"]
 dll_overrides = { msvcr120 = "native,builtin", msvcp120 = "native,builtin" }
 
-[[app]]
-# Programs that live in the system tray: Wine's Wayland driver has no tray, the X11 driver's
-# tray icons reach the FavorOS panel (favor-tray XEmbed bridge).
-name = "Tray programs (X11 driver for the tray icon)"
-match_exe = ["telegram.exe", "discord.exe", "steam.exe", "viber.exe", "skype.exe", "whatsapp.exe",
-             "anydesk.exe", "teamviewer.exe", "qbittorrent.exe", "utorrent.exe", "bittorrent.exe",
-             "keepass.exe", "keepassxc.exe", "dropbox.exe", "onedrive.exe", "zoom.exe", "slack.exe",
-             "radmin.exe", "winbox.exe", "battle.net.exe", "epicgameslauncher.exe", "upc.exe"]
-use_wayland = false
