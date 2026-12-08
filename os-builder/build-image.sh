@@ -692,6 +692,8 @@ fi
 # Brand assets (boot splash, login, About).
 mkdir -p "${ROOTFS_DIR}/usr/share/favoros/brand"
 cp "${ROOT_DIR}"/assets/brand/*.svg "${ROOTFS_DIR}/usr/share/favoros/brand/"
+mkdir -p "${ROOTFS_DIR}/usr/share/favoros/avatars"
+cp "${ROOT_DIR}"/assets/avatars/*.png "${ROOTFS_DIR}/usr/share/favoros/avatars/"
 # Compatibility with WiLi OS names (old binfmt module parameter, old shortcuts).
 ln -sf favor-win "${ROOTFS_DIR}/usr/bin/winos-exec"
 ln -sf favor-win "${ROOTFS_DIR}/usr/bin/winos"

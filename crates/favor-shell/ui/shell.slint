@@ -752,6 +752,7 @@ export component ShellPreview inherits Window {
     in property <string> overview-query;
     in property <bool> lock-open;
     in property <image> lock-wallpaper;
+    in property <image> lock-avatar;
     in property <float> lock-stage;
     in property <bool> lock-wrong;
     in property <bool> osd-open;
@@ -1050,6 +1051,7 @@ export component ShellPreview inherits Window {
         clock: ShellState.clock;
         long-date: Greeting.long-date;
         user-name: Greeting.user-name;
+        avatar: root.lock-avatar;
         battery: ShellState.battery;
         unlock-stage: root.lock-stage;
         wrong: root.lock-wrong;

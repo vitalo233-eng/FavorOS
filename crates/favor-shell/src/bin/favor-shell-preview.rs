@@ -1363,6 +1363,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let lock_wp = wp_dark.replace("-dark.png", "-dark-lock.png");
     ui.set_lock_wallpaper(Image::load_from_path(Path::new(&lock_wp)).unwrap_or_default());
+    ui.set_lock_avatar(
+        Image::load_from_path(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/avatars/01.png"))
+            .unwrap_or_default(),
+    );
 
     let (w, h) = (1440u32, 900u32);
     window.set_size(slint::PhysicalSize::new(w, h));

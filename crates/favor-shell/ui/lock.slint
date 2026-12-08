@@ -29,9 +29,19 @@ export component LockScreen inherits Rectangle {
         pw.text = "";
     }
     background: root.wallpaper.width > 0 ? black : transparent;
+    // Field look shared by the password capsule and the "unlock" button.
+    property <bool> blocked: root.checking || root.lockout-seconds > 0;
+    property <bool> bad: root.wrong || root.lockout-seconds > 0;
+    property <length> clock-size: clamp(root.height * 0.165, 84px, 168px);
 
     if root.wallpaper.width > 0: Image { width: parent.width; height: parent.height; source: root.wallpaper; image-fit: cover; }
-    Rectangle { background: #02040A.transparentize(0.75 - 0.35 * root.unlock-stage); }
+    // Legibility veil: light at rest, deeper while signing in (macOS-style frosted dim).
+    Rectangle {
+        background: @linear-gradient(180deg,
+            #02040A.transparentize(0.62 - 0.22 * root.unlock-stage) 0%,
+            #02040A.transparentize(0.90 - 0.40 * root.unlock-stage) 45%,
+            #02040A.transparentize(0.55 - 0.25 * root.unlock-stage) 100%);
+    }
     TouchArea {
         clicked => {
             root.unlock-stage = 1;
@@ -42,146 +52,218 @@ export component LockScreen inherits Rectangle {
         }
     }
 
+    // Date above a large, heavy clock.
     VerticalLayout {
-        y: parent.height * 0.14 - root.unlock-stage * 40px;
+        y: root.height * 0.075 - root.unlock-stage * 12px;
+        width: root.width;
         height: self.preferred-height;
-        alignment: start;
-        spacing: 2px;
-        animate y { duration: Theme.slow; easing: ease-out; }
-        Text { text: root.clock; color: #FFFFFF; font-size: 112px; font-weight: 200; horizontal-alignment: center; }
-        Text { text: root.long-date; color: #FFFFFFD0; font-size: 22px; font-weight: 500; horizontal-alignment: center; }
+        spacing: 0px;
+        opacity: 1.0 - 0.18 * root.unlock-stage;
+        animate y, opacity { duration: Theme.slow; easing: ease-out; }
+        Text {
+            text: root.long-date;
+            color: #FFFFFFE6;
+            font-size: clamp(root.clock-size * 0.17, 16px, 26px);
+            font-weight: 600;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: root.clock;
+            color: #FFFFFFEE;
+            font-size: root.clock-size;
+            font-weight: 700;
+            letter-spacing: -0.02 * root.clock-size;
+            horizontal-alignment: center;
+        }
     }
 
-    VerticalLayout {
+    // Account: avatar, name and the password capsule, low and centred.
+    acct := VerticalLayout {
         x: (parent.width - self.width) / 2;
-        y: parent.height * 0.56 - root.unlock-stage * 28px;
-        width: 320px;
+        y: parent.height - self.preferred-height - max(96px, parent.height * 0.12) - root.unlock-stage * 14px;
+        width: 300px;
         height: self.preferred-height;
-        spacing: 14px;
-        opacity: 0.35 + 0.65 * root.unlock-stage;
-        animate y, opacity { duration: Theme.slow; easing: ease-out; }
+        spacing: 12px;
+        animate y { duration: Theme.slow; easing: ease-out; }
         Rectangle {
-            height: 96px;
+            height: 92px;
+            // Soft halo behind the picture.
             Rectangle {
-                width: 96px;
-                height: 96px;
-                border-radius: 48px;
+                width: 92px;
+                height: 92px;
+                border-radius: 46px;
+                background: transparent;
+                drop-shadow-blur: 26px;
+                drop-shadow-color: #00000066;
+                drop-shadow-offset-y: 6px;
+            }
+            Rectangle {
+                width: 92px;
+                height: 92px;
+                border-radius: 46px;
                 clip: true;
-                background: @linear-gradient(135deg, Theme.accent 0%, Theme.accent.darker(0.35) 100%);
-                border-width: 2px;
-                border-color: Theme.accent.brighter(0.35).transparentize(0.35);
+                background: @linear-gradient(135deg, Theme.accent 0%, #6366F1 100%);
                 if root.avatar.width > 0: Image { width: parent.width; height: parent.height; source: root.avatar; image-fit: cover; }
-                if root.avatar.width == 0: Image { source: Icons.user; width: 44px; height: 44px; colorize: #FFFFFF; }
+                if root.avatar.width == 0: Image { source: Icons.user; width: 42px; height: 42px; colorize: #FFFFFF; }
+                // Glass rim with a top highlight.
+                Rectangle {
+                    border-radius: 46px;
+                    border-width: 1.5px;
+                    border-color: #FFFFFF59;
+                    background: @linear-gradient(180deg, #FFFFFF24 0%, #FFFFFF00 45%);
+                }
             }
         }
-        Text { text: root.user-name; color: #FFFFFF; font-size: 20px; font-weight: 650; horizontal-alignment: center; }
+        Text { text: root.user-name; color: #FFFFFF; font-size: 17px; font-weight: 650; horizontal-alignment: center; }
+
+        // Password capsule (or a single "unlock" capsule without a password).
         Rectangle {
-            visible: root.needs-password;
-            height: root.needs-password ? 44px : 0px;
+            height: 38px;
             Rectangle {
-                x: root.shake-x;
-                width: parent.width;
-                height: parent.height;
-                border-radius: 22px;
-                opacity: root.lockout-seconds > 0 ? 0.5 : 1.0;
-                background: #FFFFFF26;
-                border-width: (root.wrong || root.lockout-seconds > 0 || pw.has-focus) ? 2px : 1px;
-                border-color: (root.wrong || root.lockout-seconds > 0) ? Theme.danger : pw.has-focus ? Theme.accent : #FFFFFF40;
-                animate border-color { duration: Theme.fast; }
+                x: (parent.width - self.width) / 2 + root.shake-x;
+                width: root.needs-password ? (pw.has-focus || pw.text != "" || root.unlock-stage > 0.5 ? 236px : 196px) : 196px;
+                height: 38px;
+                border-radius: 19px;
+                opacity: root.lockout-seconds > 0 ? 0.55 : (0.78 + 0.22 * root.unlock-stage);
+                background: root.bad ? #EF444438 : (cap.has-hover || pw.has-focus ? #FFFFFF3D : #FFFFFF2B);
+                border-width: 1px;
+                border-color: root.bad ? #FCA5A5A0 : (pw.has-focus ? #FFFFFF73 : #FFFFFF38);
+                animate width, background, border-color, opacity { duration: Theme.normal; easing: ease-out; }
+                // Inner top highlight: liquid-glass sheen.
+                Rectangle {
+                    x: 1px;
+                    y: 1px;
+                    width: parent.width - 2px;
+                    height: parent.height * 0.5;
+                    border-radius: 18px;
+                    background: @linear-gradient(180deg, #FFFFFF1F 0%, #FFFFFF00 100%);
+                }
+                cap := TouchArea {
+                    mouse-cursor: root.needs-password ? text : pointer;
+                    clicked => {
+                        root.unlock-stage = 1;
+                        root.wake();
+                        if root.needs-password && root.lockout-seconds <= 0 { pw.focus(); }
+                    }
+                }
+                if !root.needs-password: Text {
+                    text: @tr("Click to unlock");
+                    color: #FFFFFFE0;
+                    font-size: 13px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
                 HorizontalLayout {
-                    padding-left: 18px;
-                    padding-right: 6px;
+                    visible: root.needs-password;
+                    padding-left: 16px;
+                    padding-right: 5px;
                     spacing: 6px;
                     Rectangle {
                         if pw.text == "": Text {
                             x: 0;
-                            text: @tr("Password");
-                            color: #FFFFFF90;
+                            text: root.checking ? @tr("Checking…") : @tr("Enter Password");
+                            color: #FFFFFFA6;
+                            font-size: 14px;
                             vertical-alignment: center;
                         }
                         pw := TextInput {
-                            enabled: !root.checking && root.lockout-seconds <= 0;
+                            enabled: !root.blocked;
                             input-type: InputType.password;
                             color: #FFFFFF;
                             vertical-alignment: center;
                             font-size: 15px;
                             accepted => {
-                                if !root.checking && root.lockout-seconds <= 0 {
+                                if !root.blocked {
                                     root.submit(self.text);
                                 }
                             }
                         }
                     }
+                    // Arrow button, appears once something is typed.
                     Rectangle {
-                        y: 6px;
-                        width: 32px;
-                        height: 32px;
-                        border-radius: 16px;
-                        background: (pw.text == "" || root.checking || root.lockout-seconds > 0) ? transparent : sta.has-hover ? Theme.accent-hover : Theme.accent;
-                        animate background { duration: Theme.fast; }
-                        Image { source: Icons.chevron-right; width: 18px; height: 18px; colorize: (pw.text == "" || root.checking || root.lockout-seconds > 0) ? #FFFFFF80 : Theme.text-on-accent; visible: !root.checking && root.lockout-seconds <= 0; }
+                        y: 5px;
+                        width: 28px;
+                        height: 28px;
+                        border-radius: 14px;
+                        opacity: pw.text != "" || root.checking ? 1 : 0;
+                        background: root.blocked ? #FFFFFF26 : sta.has-hover ? #FFFFFFE6 : #FFFFFFC7;
+                        animate opacity, background { duration: Theme.fast; }
+                        Image { source: Icons.chevron-right; width: 16px; height: 16px; colorize: root.blocked ? #FFFFFF99 : #0B1222; }
                         sta := TouchArea {
-                            enabled: !root.checking && root.lockout-seconds <= 0;
+                            enabled: !root.blocked && pw.text != "";
+                            mouse-cursor: pointer;
                             clicked => { root.submit(pw.text); }
                         }
                     }
                 }
             }
         }
-        if !root.needs-password: Text {
-            text: @tr("Click or press any key to unlock");
-            color: #FFFFFFB0;
-            horizontal-alignment: center;
-            wrap: word-wrap;
-        }
         Text {
+            height: 18px;
             text: root.lockout-seconds > 0 ? @tr("Too many attempts. Try again in {} s.", root.lockout-seconds)
                 : root.wrong ? @tr("Wrong password. Try again.")
-                : root.checking ? @tr("Checking…") : "";
-            color: (root.wrong || root.lockout-seconds > 0) ? #FCA5A5 : #FFFFFFB0;
-            font-size: 13px;
+                : (root.needs-password && root.unlock-stage < 0.5) ? @tr("Click to sign in") : "";
+            color: root.bad ? #FCA5A5 : #FFFFFFA0;
+            font-size: 12px;
+            font-weight: 500;
             horizontal-alignment: center;
             wrap: word-wrap;
         }
     }
 
-    // Bottom-right status.
+    // Bottom-right: status in a glass capsule plus a round power button.
     HorizontalLayout {
-        x: parent.width - self.preferred-width - 28px;
-        y: parent.height - 48px;
-        spacing: 14px;
-        if ShellState.layout != "": Text { text: ShellState.layout; color: #FFFFFFC0; font-size: 12px; font-weight: 700; vertical-alignment: center; }
-        if ShellState.airplane: Image { source: Icons.airplane; width: 18px; height: 18px; y: (parent.height - self.height) / 2; colorize: #FFFFFF; }
-        if !ShellState.airplane && ShellState.has-wifi && ShellState.wifi-on && ShellState.wifi-ssid != "": Image {
-            source: ShellState.wifi-signal <= 1 ? Icons.wifi-1 : ShellState.wifi-signal == 2 ? Icons.wifi-2 : Icons.wifi;
-            width: 18px;
-            height: 18px;
-            y: (parent.height - self.height) / 2;
-            colorize: #FFFFFF;
-        }
-        if !ShellState.airplane && !(ShellState.has-wifi && ShellState.wifi-on && ShellState.wifi-ssid != "") && ShellState.ethernet-connected: Image {
-            source: Icons.globe;
-            width: 18px;
-            height: 18px;
-            y: (parent.height - self.height) / 2;
-            colorize: #FFFFFF;
-        }
-        if !ShellState.airplane && !(ShellState.has-wifi && ShellState.wifi-on && ShellState.wifi-ssid != "") && !ShellState.ethernet-connected: Image {
-            source: Icons.wifi-off;
-            width: 18px;
-            height: 18px;
-            y: (parent.height - self.height) / 2;
-            colorize: #FFFFFF70;
-        }
-        if root.battery >= 0: Text { text: root.battery + "%"; color: #FFFFFF; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+        x: parent.width - self.preferred-width - 24px;
+        y: parent.height - 56px;
+        height: 36px;
+        spacing: 10px;
         Rectangle {
-            width: 28px;
-            height: 28px;
-            border-radius: 14px;
-            background: pta.has-hover ? Theme.accent.transparentize(0.25) : transparent;
+            width: st.preferred-width;
+            border-radius: 18px;
+            background: #FFFFFF1F;
+            border-width: 1px;
+            border-color: #FFFFFF2E;
+            st := HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                spacing: 12px;
+                if ShellState.layout != "": Text { text: ShellState.layout; color: #FFFFFFD9; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+                if ShellState.airplane: Image { source: Icons.airplane; width: 16px; height: 16px; y: (parent.height - self.height) / 2; colorize: #FFFFFF; }
+                if !ShellState.airplane && ShellState.has-wifi && ShellState.wifi-on && ShellState.wifi-ssid != "": Image {
+                    source: ShellState.wifi-signal <= 1 ? Icons.wifi-1 : ShellState.wifi-signal == 2 ? Icons.wifi-2 : Icons.wifi;
+                    width: 16px;
+                    height: 16px;
+                    y: (parent.height - self.height) / 2;
+                    colorize: #FFFFFF;
+                }
+                if !ShellState.airplane && !(ShellState.has-wifi && ShellState.wifi-on && ShellState.wifi-ssid != "") && ShellState.ethernet-connected: Image {
+                    source: Icons.globe;
+                    width: 16px;
+                    height: 16px;
+                    y: (parent.height - self.height) / 2;
+                    colorize: #FFFFFF;
+                }
+                if !ShellState.airplane && !(ShellState.has-wifi && ShellState.wifi-on && ShellState.wifi-ssid != "") && !ShellState.ethernet-connected: Image {
+                    source: Icons.wifi-off;
+                    width: 16px;
+                    height: 16px;
+                    y: (parent.height - self.height) / 2;
+                    colorize: #FFFFFF80;
+                }
+                if root.battery >= 0: Text { text: root.battery + "%"; color: #FFFFFF; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+            }
+        }
+        Rectangle {
+            width: 36px;
+            border-radius: 18px;
+            background: pta.has-hover ? #FFFFFF40 : #FFFFFF1F;
+            border-width: 1px;
+            border-color: #FFFFFF2E;
             animate background { duration: Theme.fast; }
-            Image { source: Icons.power; width: 18px; height: 18px; colorize: #FFFFFF; }
-            pta := TouchArea { clicked => { root.power-menu(); } }
+            Image { source: Icons.power; width: 16px; height: 16px; colorize: #FFFFFF; }
+            pta := TouchArea { mouse-cursor: pointer; clicked => { root.power-menu(); } }
         }
     }
 }

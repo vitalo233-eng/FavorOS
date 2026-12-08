@@ -2546,9 +2546,15 @@ component UsersPage inherits VerticalLayout {
     in-out property <string> new-password2;
     in property <int> password-status;
     in property <string> status-detail;
+    in property <image> avatar;
+    in property <[image]> avatars;
+    in property <int> avatar-index: -1;
     callback save-names();
     callback change-password();
     callback changed();
+    callback pick-avatar(int);
+    callback remove-avatar();
+    property <bool> picker-open: false;
 
     spacing: Theme.gap-l;
     alignment: start;
@@ -2562,17 +2568,82 @@ component UsersPage inherits VerticalLayout {
             HorizontalLayout {
                 spacing: 16px;
                 Rectangle {
-                    width: 58px;
-                    height: 58px;
-                    border-radius: 29px;
-                    background: @linear-gradient(135deg, Theme.accent 0%, #6366F1 100%);
-                    Image { source: Icons.user; width: 28px; height: 28px; colorize: #FFFFFF; }
+                    width: 72px;
+                    height: 72px;
+                    Rectangle {
+                        width: 72px;
+                        height: 72px;
+                        border-radius: 36px;
+                        clip: true;
+                        background: @linear-gradient(135deg, Theme.accent 0%, #6366F1 100%);
+                        border-width: 2px;
+                        border-color: ava.has-hover ? Theme.accent : #FFFFFF30;
+                        animate border-color { duration: Theme.fast; }
+                        if root.avatar.width > 0: Image { width: parent.width; height: parent.height; source: root.avatar; image-fit: cover; }
+                        if root.avatar.width == 0: Image { source: Icons.user; width: 32px; height: 32px; colorize: #FFFFFF; }
+                        // "Edit" veil on hover.
+                        Rectangle {
+                            y: parent.height - 24px;
+                            height: 24px;
+                            background: #00000080;
+                            opacity: ava.has-hover ? 1 : 0;
+                            animate opacity { duration: Theme.fast; }
+                            Text { text: @tr("Edit"); color: #FFFFFF; font-size: 10px; font-weight: 700; }
+                        }
+                    }
+                    ava := TouchArea { mouse-cursor: pointer; clicked => { root.picker-open = !root.picker-open; } }
                 }
                 VerticalLayout {
                     alignment: center;
                     horizontal-stretch: 1;
                     Text { text: root.user-name; color: Theme.text; font-size: Theme.font-xl; font-weight: 700; }
                     Caption { text: @tr("Administrator"); }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button { text: root.picker-open ? @tr("Done") : @tr("Change picture"); clicked => { root.picker-open = !root.picker-open; } }
+                }
+            }
+            // Account picture gallery: built-in pictures and photos from the Pictures folder.
+            if root.picker-open: VerticalLayout {
+                spacing: 10px;
+                Caption { text: @tr("Choose a picture for the lock screen and the sign-in screen"); }
+                Flickable {
+                    height: min(2, ceil((root.avatars.length + 1) / 9)) * 70px - 6px;
+                    content-height: ceil((root.avatars.length + 1) / 9) * 70px;
+                    for img[i] in root.avatars: Rectangle {
+                        x: mod(i, 9) * 70px;
+                        y: floor(i / 9) * 70px;
+                        width: 64px;
+                        height: 64px;
+                        border-radius: 32px;
+                        border-width: i == root.avatar-index ? 3px : 0px;
+                        border-color: Theme.accent;
+                        Rectangle {
+                            x: 4px;
+                            y: 4px;
+                            width: 56px;
+                            height: 56px;
+                            border-radius: 28px;
+                            clip: true;
+                            Image { width: parent.width; height: parent.height; source: img; image-fit: cover; }
+                            Rectangle { background: ta.has-hover ? #FFFFFF26 : transparent; animate background { duration: Theme.fast; } }
+                        }
+                        ta := TouchArea { mouse-cursor: pointer; clicked => { root.pick-avatar(i); } }
+                    }
+                    // "No picture" (initial icon).
+                    Rectangle {
+                        x: mod(root.avatars.length, 9) * 70px;
+                        y: floor(root.avatars.length / 9) * 70px;
+                        width: 64px;
+                        height: 64px;
+                        border-radius: 32px;
+                        border-width: root.avatar-index < 0 ? 3px : 1px;
+                        border-color: root.avatar-index < 0 ? Theme.accent : Theme.border;
+                        background: nta.has-hover ? Theme.surface-hover : Theme.surface-2;
+                        Image { source: Icons.user; width: 26px; height: 26px; colorize: Theme.text-dim; }
+                        nta := TouchArea { mouse-cursor: pointer; clicked => { root.remove-avatar(); } }
+                    }
                 }
             }
             HorizontalLayout {
@@ -2836,7 +2907,7 @@ component AboutPage inherits VerticalLayout {
                 height: 60px;
                 border-radius: 16px;
                 background: @linear-gradient(135deg, Theme.accent 0%, #6366F1 100%);
-                Text { text: "W"; font-size: 30px; font-weight: 800; color: #FFFFFF; }
+                Image { source: @image-url("../../../assets/brand/favoros-mark-mono.svg"); width: parent.width * 0.68; height: parent.height * 0.68; image-fit: contain; }
             }
             VerticalLayout {
                 alignment: center;
@@ -3137,6 +3208,11 @@ export component SettingsWindow inherits Window {
     in-out property <string> new-password2;
     in property <int> password-status;
     in property <string> password-detail;
+    in property <image> avatar;
+    in property <[image]> avatars;
+    in property <int> avatar-index: -1;
+    callback pick-avatar(int);
+    callback remove-avatar();
     callback save-names();
     callback change-password();
     // Updates
@@ -3459,6 +3535,11 @@ export component SettingsWindow inherits Window {
                         new-password2 <=> root.new-password2;
                         password-status: root.password-status;
                         status-detail: root.password-detail;
+                        avatar: root.avatar;
+                        avatars: root.avatars;
+                        avatar-index: root.avatar-index;
+                        pick-avatar(i) => { root.pick-avatar(i); }
+                        remove-avatar => { root.remove-avatar(); }
                         save-names => { root.save-names(); }
                         change-password => { root.change-password(); }
                         changed => { root.changed(); }
