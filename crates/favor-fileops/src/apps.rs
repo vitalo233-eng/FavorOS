@@ -648,6 +648,22 @@ fn split_exec_tokens(exec: &str) -> Vec<String> {
     out
 }
 
+/// Third-party programs (Flatpak apps) run as the desktop user, not as root: wraps the command
+/// line with `favor-box as-user --` when called by a root process. FavorOS's own programs and
+/// commands that switch users themselves (favor-box, favor-win) are left alone.
+pub fn as_user_argv(argv: &[String]) -> Vec<String> {
+    let Some(prog) = argv.first() else { return vec![] };
+    let base = Path::new(prog).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    // SAFETY: getuid is always safe.
+    let root = unsafe { libc::getuid() } == 0;
+    if root && base == "flatpak" && Path::new("/usr/bin/favor-box").exists() {
+        let mut v = vec!["favor-box".to_string(), "as-user".to_string(), "--".to_string()];
+        v.extend(argv.iter().cloned());
+        return v;
+    }
+    argv.to_vec()
+}
+
 /// Launches `app` with `target` (inside `favor-terminal -e` if `app.terminal` is true).
 pub fn launch_with_app(app: &AppEntry, target: &Path) -> io::Result<()> {
     let Some((prog, args)) = expand_exec(&app.exec, target) else {
@@ -656,7 +672,10 @@ pub fn launch_with_app(app: &AppEntry, target: &Path) -> io::Result<()> {
     if app.terminal {
         Command::new("favor-terminal").arg("-e").arg(&prog).args(&args).spawn()?;
     } else {
-        Command::new(&prog).args(&args).spawn()?;
+        let mut full = vec![prog.clone()];
+        full.extend(args.iter().cloned());
+        let full = as_user_argv(&full);
+        Command::new(&full[0]).args(&full[1..]).spawn()?;
     }
     Ok(())
 }
@@ -731,6 +750,20 @@ pub fn run_linux_program(path: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn flatpak_runs_as_user_only_when_root() {
+        let argv: Vec<String> = ["flatpak", "run", "org.gimp.GIMP"].iter().map(|s| s.to_string()).collect();
+        let out = as_user_argv(&argv);
+        // SAFETY: getuid is always safe.
+        if unsafe { libc::getuid() } != 0 || !Path::new("/usr/bin/favor-box").exists() {
+            assert_eq!(out, argv);
+        } else {
+            assert_eq!(&out[..3], &["favor-box", "as-user", "--"]);
+        }
+        let own: Vec<String> = vec!["favor-settings".into()];
+        assert_eq!(as_user_argv(&own), own);
+    }
 
     #[test]
     fn linux_packages() {

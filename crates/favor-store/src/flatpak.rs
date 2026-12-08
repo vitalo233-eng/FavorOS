@@ -263,8 +263,34 @@ pub fn cleanup() {
 }
 
 pub fn launch(id: &str) -> Result<(), String> {
-    command()
-        .args(["run", id])
+    // Apps run as the desktop user, not as root (the Store itself is a system program).
+    // SAFETY: getuid is always safe.
+    let mut c = if unsafe { libc::getuid() } == 0 && std::path::Path::new("/usr/bin/favor-box").exists() {
+        let inner = command();
+        let mut c = Command::new("/usr/bin/favor-box");
+        c.arg("as-user").arg("--").arg(inner.get_program());
+        c.args(inner.get_args());
+        for (k, v) in inner.get_envs() {
+            // LC_ALL/LANG=C is for parsing flatpak's own output, not for the app.
+            if k == "LC_ALL" || k == "LANG" {
+                continue;
+            }
+            match v {
+                Some(v) => c.env(k, v),
+                None => c.env_remove(k),
+            };
+        }
+        c
+    } else {
+        let mut c = command();
+        c.env_remove("LC_ALL");
+        match std::env::var("LANG") {
+            Ok(l) => c.env("LANG", l),
+            Err(_) => c.env_remove("LANG"),
+        };
+        c
+    };
+    c.args(["run", id])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

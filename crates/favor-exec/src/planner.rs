@@ -148,10 +148,8 @@ pub fn build_execution_plan(
     };
 
     let mut env = BTreeMap::new();
-    env.insert(
-        "WINEPREFIX".into(),
-        sysroot.root_dir().to_string_lossy().into_owned(),
-    );
+    let prefix = sysroot.ensure_wine_prefix().unwrap_or_else(|_| sysroot.wine_prefix());
+    env.insert("WINEPREFIX".into(), prefix.to_string_lossy().into_owned());
     env.insert("WINEARCH".into(), "win64".into());
     env.insert("WINEDEBUG".into(), "-all,err+module,err+vulkan".into());
     env.insert(

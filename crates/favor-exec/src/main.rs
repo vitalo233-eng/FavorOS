@@ -1,6 +1,6 @@
 use clap::{Parser, Subcommand};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use favor_compat::CompatDb;
 use favor_exec::planner::{
@@ -510,7 +510,17 @@ fn run_target(
         return ExitCode::FAILURE;
     };
 
-    let mut cmd = Command::new(&runtime_bin);
+    // Windows programs run as the desktop user (their prefix belongs to that user), also when
+    // started by a root process such as the Files app or the app menu.
+    // SAFETY: getuid is always safe.
+    let as_user = unsafe { libc::getuid() } == 0 && Path::new("/usr/bin/favor-box").exists() && session_user_exists();
+    let mut cmd = if as_user {
+        let mut c = Command::new("/usr/bin/favor-box");
+        c.arg("as-user").arg("--").arg(&runtime_bin);
+        c
+    } else {
+        Command::new(&runtime_bin)
+    };
     cmd.args(&plan.argv);
     for (k, v) in &plan.env {
         cmd.env(k, v);
@@ -554,6 +564,15 @@ fn run_target(
             ExitCode::FAILURE
         }
     }
+}
+
+/// The desktop account programs run as (`user`, see favor-box as-user).
+fn session_user_exists() -> bool {
+    let name = std::env::var("FAVOR_SESSION_USER").unwrap_or_else(|_| "user".into());
+    std::fs::read_to_string("/etc/passwd")
+        .unwrap_or_default()
+        .lines()
+        .any(|l| l.split(':').next() == Some(name.as_str()) && l.split(':').nth(2) != Some("0"))
 }
 
 fn mark(ok: bool) -> &'static str {

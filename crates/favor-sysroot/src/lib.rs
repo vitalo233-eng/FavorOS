@@ -92,6 +92,35 @@ impl WinSysroot {
         self.root_dir.join("dosdevices")
     }
 
+    /// Wine prefix (WINEPREFIX): registry and settings of the desktop user. Wine only runs
+    /// in a prefix its user owns, so it is a folder of its own (owned by the user), with
+    /// `drive_c` and `dosdevices` pointing back at the shared C:\ and drive letters.
+    pub fn wine_prefix(&self) -> PathBuf {
+        self.root_dir.join("wineprefix")
+    }
+
+    /// Creates the prefix layout and moves the registry of an older install (prefix = root
+    /// folder) into it. Returns the prefix path.
+    pub fn ensure_wine_prefix(&self) -> std::io::Result<PathBuf> {
+        let pfx = self.wine_prefix();
+        fs::create_dir_all(&pfx)?;
+        for (name, target) in [("drive_c", "../drive_c"), ("dosdevices", "../dosdevices")] {
+            let link = pfx.join(name);
+            if fs::symlink_metadata(&link).is_err() {
+                #[cfg(unix)]
+                std::os::unix::fs::symlink(target, &link)?;
+            }
+        }
+        for f in ["system.reg", "user.reg", "userdef.reg", ".update-timestamp"] {
+            let old = self.root_dir.join(f);
+            let new = pfx.join(f);
+            if old.is_file() && !new.exists() {
+                fs::rename(&old, &new)?;
+            }
+        }
+        Ok(pfx)
+    }
+
     pub fn shader_cache_dir(&self) -> PathBuf {
         self.root_dir.join("cache/shaders")
     }
@@ -477,6 +506,21 @@ pub mod accounts {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wine_prefix_links_shared_c_and_migrates_registry() {
+        let tmp = tempfile::tempdir().unwrap();
+        let sys = WinSysroot::new(tmp.path().join("favoros"), "User");
+        fs::create_dir_all(sys.drive_c()).unwrap();
+        fs::write(sys.root_dir().join("system.reg"), "WINE REGISTRY").unwrap();
+        let pfx = sys.ensure_wine_prefix().unwrap();
+        assert_eq!(fs::read_to_string(pfx.join("system.reg")).unwrap(), "WINE REGISTRY");
+        assert!(!sys.root_dir().join("system.reg").exists());
+        assert!(pfx.join("drive_c").exists());
+        assert_eq!(fs::read_link(pfx.join("dosdevices")).unwrap(), PathBuf::from("../dosdevices"));
+        // Idempotent.
+        sys.ensure_wine_prefix().unwrap();
+    }
 
     #[test]
     fn initializes_unified_drive_c_and_resolves_case_insensitively() {

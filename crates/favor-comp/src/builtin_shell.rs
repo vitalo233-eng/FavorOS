@@ -6627,6 +6627,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             return;
         }
         info!(program = %program, args = ?&argv[1..], "Launching application from built-in shell");
+        // Flatpak apps run as the desktop user (see favor-box as-user).
+        let argv = &favor_fileops::apps::as_user_argv(argv);
+        let program = &argv[0];
         if let Some(launcher) = self.builtin_shell.command_launcher.as_mut() {
             launcher(argv);
             return;

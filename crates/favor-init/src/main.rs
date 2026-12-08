@@ -2600,6 +2600,23 @@ mod user_session {
             chown_tree(&p, uid, gid, 1);
         }
         chown(&mark, uid, gid);
+        // Windows programs run as the user too: their prefix, C:\ and the shader cache.
+        if let Some(root) = env.iter().find(|(k, _)| k == "FAVOR_ROOT").map(|(_, v)| std::path::PathBuf::from(v)) {
+            let sys = favor_sysroot::WinSysroot::new(&root, "User");
+            if let Ok(pfx) = sys.ensure_wine_prefix() {
+                chown_tree(&pfx, uid, gid, 64);
+            }
+            let cache = sys.shader_cache_dir();
+            let _ = fs::create_dir_all(&cache);
+            chown_tree(&cache, uid, gid, 8);
+            let drive_c = sys.drive_c();
+            // Whole C:\ in the background (files copied in by system apps become the user's).
+            std::thread::spawn(move || {
+                // SAFETY: plain nice() on this thread.
+                unsafe { libc::nice(15) };
+                chown_tree(&drive_c, uid, gid, 64);
+            });
+        }
         Some(User { uid, gid })
     }
 
