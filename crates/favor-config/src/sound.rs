@@ -1,0 +1,102 @@
+//! System event sounds (freedesktop sound theme `favoros`, `/usr/share/sounds/favoros`):
+//! `sound::play("message-new-instant")`. Respects Settings → Sound → System sounds (on/off and
+//! volume), plays through PipeWire (`pw-play`) and never blocks the caller.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+/// Event names of the theme (freedesktop sound naming spec, plus lock/unlock).
+pub mod event {
+    pub const LOGIN: &str = "desktop-login";
+    pub const LOCK: &str = "desktop-screen-lock";
+    pub const UNLOCK: &str = "desktop-screen-unlock";
+    pub const NOTIFICATION: &str = "message-new-instant";
+    pub const INFORMATION: &str = "dialog-information";
+    pub const WARNING: &str = "dialog-warning";
+    pub const ERROR: &str = "dialog-error";
+    pub const BELL: &str = "bell";
+    pub const VOLUME: &str = "audio-volume-change";
+    pub const SCREENSHOT: &str = "screen-capture";
+    pub const DEVICE_ADDED: &str = "device-added";
+    pub const DEVICE_REMOVED: &str = "device-removed";
+    pub const POWER_PLUG: &str = "power-plug";
+    pub const POWER_UNPLUG: &str = "power-unplug";
+    pub const BATTERY_LOW: &str = "battery-low";
+    pub const COMPLETE: &str = "complete";
+    pub const TRASH_EMPTY: &str = "trash-empty";
+}
+
+const THEME_DIR: &str = "/usr/share/sounds/favoros/stereo";
+const PLAYER: &str = "/usr/bin/pw-play";
+/// The system PipeWire instance (favor-init starts it for the whole session).
+const PIPEWIRE_SOCKET: &str = "/run/user/0/pipewire-0";
+
+/// File of `event` in the theme, if installed.
+pub fn path_of(event: &str) -> Option<PathBuf> {
+    let p = Path::new(THEME_DIR).join(format!("{event}.wav"));
+    p.is_file().then_some(p)
+}
+
+/// Plays `event` unless system sounds are off. The same event is not repeated within 80 ms
+/// (a held volume key, a burst of notifications).
+pub fn play(event: &str) {
+    let event = event.to_string();
+    // Reading the settings and starting the player stay off the caller's thread (the compositor).
+    std::thread::spawn(move || {
+        let audio = crate::Settings::load(&crate::favor_root()).audio;
+        if audio.system_sounds_enabled && audio.system_sounds_volume > 0 {
+            play_at(&event, audio.system_sounds_volume);
+        }
+    });
+}
+
+/// Plays `event` at `volume_pct` (0..=100) regardless of the settings (Settings' preview).
+pub fn play_at(event: &str, volume_pct: u32) {
+    static LAST: Mutex<Option<(String, Instant)>> = Mutex::new(None);
+    if let Ok(mut last) = LAST.lock() {
+        if last.as_ref().is_some_and(|(e, t)| e == event && t.elapsed() < Duration::from_millis(80)) {
+            return;
+        }
+        *last = Some((event.to_string(), Instant::now()));
+    }
+    let Some(file) = path_of(event) else { return };
+    if !Path::new(PLAYER).exists() {
+        return;
+    }
+    let mut cmd = Command::new(PLAYER);
+    cmd.arg(format!("--volume={:.2}", volume_pct.min(100) as f32 / 100.0))
+        .arg("--media-category=Playback")
+        .arg("--media-role=Notification")
+        .arg(file)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    if std::env::var_os("PIPEWIRE_REMOTE").is_none() && Path::new(PIPEWIRE_SOCKET).exists() {
+        cmd.env("PIPEWIRE_REMOTE", PIPEWIRE_SOCKET);
+    }
+    if let Ok(mut child) = cmd.spawn() {
+        // Reap it without blocking the caller.
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn theme_ships_every_event() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/sounds/favoros/stereo");
+        for e in [
+            super::event::LOGIN, super::event::LOCK, super::event::UNLOCK, super::event::NOTIFICATION,
+            super::event::INFORMATION, super::event::WARNING, super::event::ERROR, super::event::BELL,
+            super::event::VOLUME, super::event::SCREENSHOT, super::event::DEVICE_ADDED,
+            super::event::DEVICE_REMOVED, super::event::POWER_PLUG, super::event::POWER_UNPLUG,
+            super::event::BATTERY_LOW, super::event::COMPLETE, super::event::TRASH_EMPTY,
+        ] {
+            assert!(dir.join(format!("{e}.wav")).is_file(), "missing sound {e}");
+        }
+    }
+}

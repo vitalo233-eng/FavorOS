@@ -4076,6 +4076,15 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     fn handle_sys_worker_event(&mut self, evt: SysEvent) {
         match evt {
             SysEvent::Status(status) => {
+                use favor_config::sound::{event, play};
+                let old = &self.builtin_shell.system_status;
+                if let (Some(was), Some(now_pct)) = (old.battery, status.battery) {
+                    if status.charging != old.charging {
+                        play(if status.charging { event::POWER_PLUG } else { event::POWER_UNPLUG });
+                    } else if !status.charging && was > 10 && now_pct <= 10 {
+                        play(event::BATTERY_LOW);
+                    }
+                }
                 self.apply_shell_system_status(status);
             }
             SysEvent::OsdVolume { volume, muted } => {
@@ -4132,6 +4141,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                     .any(|a| a.eq_ignore_ascii_case(&note.app));
                 // Muted apps (Settings → Notifications) still land in the list, without a banner.
                 let dnd = self.builtin_shell.system_status.dnd || (muted && note.urgency < 2);
+                if !dnd && !self.is_session_locked() {
+                    favor_config::sound::play(favor_config::sound::event::NOTIFICATION);
+                }
                 self.builtin_shell.banner_queue.push_remote(note, now, dnd);
                 self.sync_calendar_notices();
                 self.sync_banners_and_timer();
@@ -4168,6 +4180,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
     /// Shows a short local error banner at top-right (e.g. failed hardware toggle).
     pub fn push_local_error_banner(&mut self, app: String, title: String, body: String) {
+        favor_config::sound::play(favor_config::sound::event::ERROR);
         let now: Duration = self.clock.now().into();
         self.builtin_shell
             .banner_queue
@@ -5079,6 +5092,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             cc.apply_system_status(&st);
         }
         self.show_osd(OsdKind::Volume, next, muted);
+        if !muted && delta_pct != 0 {
+            favor_config::sound::play(favor_config::sound::event::VOLUME);
+        }
         if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
             worker.send(SysCommand::StepVolume {
                 delta_pct,

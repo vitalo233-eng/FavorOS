@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""FavorOS system sounds, synthesized: soft glass/marimba tones, short and quiet.
+
+Writes a freedesktop sound theme to assets/sounds/favoros/ (index.theme + stereo/*.wav).
+Everything is generated from this file (no samples), so the sounds are ours (GPL-3.0).
+
+    python3 tools/gen-sounds.py [out-dir]
+"""
+import os
+import sys
+import wave
+
+import numpy as np
+
+RATE = 48000
+OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "..", "assets", "sounds", "favoros")
+
+
+def t_axis(dur):
+    return np.arange(int(dur * RATE)) / RATE
+
+
+def note(freq, dur, decay=3.0, bright=0.35, attack=0.004):
+    """A glassy mallet tone: sine + softly decaying inharmonic partials, smooth attack."""
+    t = t_axis(dur)
+    env = (1 - np.exp(-t / attack)) * np.exp(-t * decay)
+    s = np.sin(2 * np.pi * freq * t)
+    # Glass/marimba partials (decay faster than the fundamental).
+    for ratio, amp, dk in ((2.0, 0.30, 2.2), (3.01, 0.12 * bright / 0.35, 3.5), (4.17, 0.06 * bright / 0.35, 5.0)):
+        s += amp * np.sin(2 * np.pi * freq * ratio * t + ratio) * np.exp(-t * decay * dk)
+    return s * env
+
+
+def place(buf, sig, at):
+    i = int(at * RATE)
+    end = min(len(buf), i + len(sig))
+    buf[i:end] += sig[: end - i]
+
+
+def reverb(x, wet=0.18, room=0.32):
+    """Small, soft room: a few damped feedback combs + allpass (Schroeder)."""
+    out = np.zeros_like(x)
+    for d_ms, g in ((29.7, 0.70), (37.1, 0.68), (41.1, 0.66), (43.7, 0.64)):
+        d = int(d_ms * RATE / 1000 * (0.6 + room))
+        y = np.zeros(len(x) + d)
+        lp = 0.0
+        for i in range(len(x)):
+            fb = y[i]  # y[i] holds y[n - d]
+            lp = 0.55 * lp + 0.45 * fb
+            y[i + d] = x[i] + g * lp
+        out += y[d:d + len(x)]
+    out /= 4.0
+    for d_ms, g in ((5.0, 0.7), (1.7, 0.7)):
+        d = int(d_ms * RATE / 1000)
+        y = np.zeros_like(out)
+        for i in range(len(out)):
+            xd = out[i - d] if i >= d else 0.0
+            yd = y[i - d] if i >= d else 0.0
+            y[i] = -g * out[i] + xd + g * yd
+        out = y
+    return x * (1 - wet) + out * wet
+
+
+def finish(name, mono, level=0.32, width=0.0018, tail=0.25):
+    mono = np.concatenate([mono, np.zeros(int(tail * RATE))])
+    mono = reverb(mono)
+    # Gentle fade at the very end, normalize to a quiet peak.
+    fade = int(0.03 * RATE)
+    mono[-fade:] *= np.linspace(1, 0, fade)
+    mono = mono / max(1e-9, np.abs(mono).max()) * level
+    # Stereo: a hair of delay on the right channel for width.
+    d = int(width * RATE)
+    left = mono
+    right = np.concatenate([np.zeros(d), mono[:-d]]) * 0.96 + mono * 0.04
+    pcm = (np.stack([left, right], axis=1) * 32767).astype("<i2")
+    path = os.path.join(OUT, "stereo", name + ".wav")
+    with wave.open(path, "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes(pcm.tobytes())
+    print(path, f"{len(mono) / RATE:.2f}s")
+
+
+def seq(notes, total, **kw):
+    """notes: (start_s, freq, gain[, dur])"""
+    buf = np.zeros(int(total * RATE))
+    for n in notes:
+        at, f, g = n[:3]
+        dur = n[3] if len(n) > 3 else total - at
+        place(buf, g * note(f, dur, **kw), at)
+    return buf
+
+
+def noise_swoosh(dur, f0, f1, level=1.0):
+    t = t_axis(dur)
+    rng = np.random.default_rng(7)
+    n = rng.standard_normal(len(t))
+    # Sweeping one-pole band-ish filter.
+    out = np.zeros_like(n)
+    lo = hi = 0.0
+    for i in range(len(n)):
+        f = f0 + (f1 - f0) * (i / len(n))
+        a = np.exp(-2 * np.pi * f / RATE)
+        lo = a * lo + (1 - a) * n[i]
+        hi = 0.92 * hi + 0.08 * lo
+        out[i] = lo - hi
+    env = np.sin(np.pi * np.clip(t / dur, 0, 1)) ** 2
+    return out * env * level
+
+
+C5, D5, E5, F5, G5, A5, B5 = 523.25, 587.33, 659.25, 698.46, 783.99, 880.0, 987.77
+C6, E6, G6 = 1046.5, 1318.5, 1567.98
+A4, E4, G4 = 440.0, 329.63, 392.0
+
+
+def main():
+    os.makedirs(os.path.join(OUT, "stereo"), exist_ok=True)
+    with open(os.path.join(OUT, "index.theme"), "w") as f:
+        f.write("[Sound Theme]\nName=FavorOS\nComment=FavorOS system sounds\nInherits=freedesktop\nDirectories=stereo\n\n[stereo]\nOutputProfile=stereo\n")
+
+    # Session start: a soft rising arpeggio that settles on an open chord.
+    finish("desktop-login", seq([(0.00, C5, 0.8), (0.11, G5, 0.7), (0.22, E6, 0.55), (0.34, C6, 0.6)], 1.5, decay=2.2), level=0.30, tail=0.4)
+    # Lock: two notes falling; unlock: the same rising (short, airy).
+    finish("desktop-screen-lock", seq([(0.0, G5, 0.9), (0.09, C5, 0.8)], 0.55, decay=5.0), level=0.26)
+    finish("desktop-screen-unlock", seq([(0.0, C5, 0.8), (0.08, G5, 0.9)], 0.55, decay=5.0), level=0.26)
+    # Notification: a light double glass tap.
+    finish("message-new-instant", seq([(0.0, E6, 0.8), (0.085, B5 * 2, 0.55)], 0.6, decay=5.5, bright=0.5), level=0.24)
+    finish("dialog-information", seq([(0.0, A5, 0.8), (0.09, E6, 0.6)], 0.6, decay=5.0), level=0.24)
+    # Warning / error: lower and rounder, never harsh.
+    finish("dialog-warning", seq([(0.0, A4, 0.9), (0.12, C5, 0.75)], 0.7, decay=4.0, bright=0.2), level=0.28)
+    finish("dialog-error", seq([(0.0, E5, 0.85), (0.11, C5, 0.9)], 0.7, decay=4.0, bright=0.2), level=0.28)
+    finish("bell", seq([(0.0, G5, 1.0)], 0.6, decay=5.0), level=0.24)
+    # Volume step: a tiny soft tick.
+    finish("audio-volume-change", seq([(0.0, A5 * 2, 1.0)], 0.09, decay=40.0, bright=0.1), level=0.20, tail=0.05)
+    # Screenshot: a soft shutter (short filtered noise) with a little glint.
+    shutter = noise_swoosh(0.07, 5000, 1500, 0.9)
+    buf = np.zeros(int(0.35 * RATE))
+    place(buf, shutter, 0.0)
+    place(buf, 0.35 * note(E6 * 1.5, 0.3, decay=12.0), 0.05)
+    finish("screen-capture", buf, level=0.24, tail=0.1)
+    # Devices and power: quick two-note blips up (in) / down (out).
+    finish("device-added", seq([(0.0, E5, 0.8), (0.06, B5, 0.8)], 0.4, decay=7.0), level=0.24)
+    finish("device-removed", seq([(0.0, B5, 0.8), (0.06, E5, 0.8)], 0.4, decay=7.0), level=0.24)
+    finish("power-plug", seq([(0.0, C5, 0.8), (0.06, E5, 0.7), (0.12, G5, 0.7)], 0.5, decay=6.0), level=0.24)
+    finish("power-unplug", seq([(0.0, G5, 0.7), (0.06, E5, 0.7), (0.12, C5, 0.8)], 0.5, decay=6.0), level=0.24)
+    finish("battery-low", seq([(0.0, E5, 0.8), (0.16, E5, 0.6)], 0.7, decay=4.5, bright=0.2), level=0.26)
+    # Done (downloads, installs): three light ascending notes.
+    finish("complete", seq([(0.0, C6, 0.7), (0.07, E6, 0.65), (0.14, G6, 0.6)], 0.6, decay=6.0, bright=0.45), level=0.22)
+    # Empty trash: a soft paper swoosh.
+    finish("trash-empty", noise_swoosh(0.45, 600, 3200, 1.0), level=0.20, tail=0.1)
+
+
+if __name__ == "__main__":
+    main()

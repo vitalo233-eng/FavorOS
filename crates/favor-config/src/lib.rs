@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 pub mod i18n;
+pub mod sound;
 pub mod sun;
 
 /// Root of the persistent FavorOS data (`C:` drive and system settings).

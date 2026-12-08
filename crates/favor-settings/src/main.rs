@@ -410,7 +410,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ui.on_changed(move || {
         let Some(ui) = weak.upgrade() else { return };
         let mut s = s2.borrow_mut();
+        let audio_before = s.audio.clone();
         store_from(&ui, &mut s);
+        // Preview: system sounds switched on or their volume moved.
+        if s.audio != audio_before && s.audio.system_sounds_enabled {
+            favor_config::sound::play_at(favor_config::sound::event::BELL, s.audio.system_sounds_volume);
+        }
         ui.set_accent_color(favor_ui::accent_color(s.appearance.accent));
         favor_ui::apply_accessibility!(ui.global::<Theme>(), &*s);
         link_timezone(&s.locale.timezone);

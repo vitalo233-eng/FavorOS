@@ -1102,13 +1102,70 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         self.mark_dirty();
     }
 
+    /// Which full-screen view the wallpaper morph is for right now, if any: the lock screen wins,
+    /// then the app menu (overview's app grid), then the overview / window preview.
+    fn wallpaper_view_now(&self) -> Option<crate::background::WallpaperView> {
+        use crate::background::WallpaperView;
+        if self.is_session_locked() {
+            Some(WallpaperView::Lock)
+        } else if self.builtin_shell.is_overview_open() {
+            Some(match self.builtin_shell.overview_stage() {
+                crate::gestures::OverviewStage::AppGrid => WallpaperView::Menu,
+                _ => WallpaperView::Overview,
+            })
+        } else if self.show_window_preview {
+            Some(WallpaperView::Overview)
+        } else {
+            None
+        }
+    }
+
+    /// Session sounds: the first time the desktop appears (after the sign-in screen or with
+    /// automatic sign-in) is the login sound; later locks and unlocks have their own.
+    fn session_sounds(&self) {
+        use favor_config::sound::{event, play};
+        use std::sync::atomic::{AtomicU8, Ordering};
+        // 0 = nothing seen yet, 1 = locked, 2 = desktop shown at least once (unlocked), 3 = locked again.
+        static STATE: AtomicU8 = AtomicU8::new(0);
+        if !self.builtin_shell.is_enabled() || self.builtin_shell.is_installer_mode() {
+            return;
+        }
+        let locked = self.is_session_locked();
+        let prev = STATE.load(Ordering::Relaxed);
+        let next = match (prev, locked) {
+            (0, true) => 1,
+            (0 | 1, false) => {
+                play(event::LOGIN);
+                2
+            }
+            (2, true) => {
+                play(event::LOCK);
+                3
+            }
+            (3, false) => {
+                play(event::UNLOCK);
+                2
+            }
+            (p, _) => p,
+        };
+        if next != prev {
+            STATE.store(next, Ordering::Relaxed);
+        }
+    }
+
+    /// Sets the wallpaper's view and lock/overview target; true when anything changed.
+    fn apply_wallpaper_view(&mut self, now: Duration) -> bool {
+        self.session_sounds();
+        let view = self.wallpaper_view_now();
+        // With no view the last one stays, so the fade back to the desktop keeps its look.
+        let changed = view.is_some_and(|v| self.background.set_view(v));
+        self.background.set_lock_active(view.is_some(), now) || changed
+    }
+
     /// Sync the wallpaper lock/overview target (`1.0` when locked or in overview, `0.0` otherwise).
     pub fn sync_wallpaper_lock_target(&mut self) {
-        let lock_active = self.is_session_locked()
-            || self.show_window_preview
-            || self.builtin_shell.is_overview_open();
         let now: Duration = self.clock.now().into();
-        if self.background.set_lock_active(lock_active, now) {
+        if self.apply_wallpaper_view(now) {
             self.mark_dirty();
         }
     }
@@ -1118,10 +1175,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         match output {
             Some(ref out) => self.advance_animations_for_output(now, out),
             None => {
-                let lock_active = self.is_session_locked()
-                    || self.show_window_preview
-                    || self.builtin_shell.is_overview_open();
-                self.background.set_lock_active(lock_active, now);
+                self.apply_wallpaper_view(now);
                 let wm = self.wm.advance_animations(now);
                 let shell = self.shell_tick_animations_at(now);
                 let bg = self
@@ -1139,10 +1193,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     }
 
     pub fn advance_animations_for_output(&mut self, now: Duration, output: &Output) -> bool {
-        let lock_active = self.is_session_locked()
-            || self.show_window_preview
-            || self.builtin_shell.is_overview_open();
-        self.background.set_lock_active(lock_active, now);
+        self.apply_wallpaper_view(now);
         let wm = self.wm.advance_animations(now);
         let shell = self.shell_tick_animations_at(now);
         let refresh_mhz = output
@@ -2333,6 +2384,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         for cap in user_done {
             match cap.result {
                 Ok(()) => {
+                    favor_config::sound::play(favor_config::sound::event::SCREENSHOT);
                     self.trigger_screenshot_flash(&cap.output_name, cap.flash_rect);
                     if self.wm.settings.screenshot.copy_to_clipboard {
                         self.copy_png_file_to_clipboard(&cap.path);
