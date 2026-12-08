@@ -46,7 +46,7 @@ cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" \
     -p winos-exec -p winos-init -p winos-firewall -p wili-comp
 COMP_BIN="${ROOT_DIR}/target/release/wili-comp"
 # New WiLi apps (Slint): Settings, Firewall, App Store, installer.
-WILI_APPS=(wili-settings wili-osk wili-clip wili-media wili-monitor wili-firewall wili-store wili-files wili-viewer wili-text wili-calc wili-help wili-portal wili-notifyd wili-install wili-terminal)
+WILI_APPS=(wili-settings wili-osk wili-clip wili-media wili-pdf wili-monitor wili-firewall wili-store wili-files wili-viewer wili-text wili-calc wili-help wili-portal wili-notifyd wili-install wili-terminal)
 cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" $(printf -- '-p %s ' "${WILI_APPS[@]}") \
     || echo "  ! some WiLi apps did not build"
 WILI_APP_BINS=()
@@ -619,6 +619,16 @@ if [[ -f "$MPV_LIB" ]]; then
 else
     echo "  ! libmpv not found (run os-builder/fetch-extras.sh): WiLi Media will not play"
 fi
+# PDF viewer backend: poppler-utils (pdfinfo, pdftocairo, pdftotext).
+for pdf_tool in pdfinfo pdftocairo pdftotext; do
+    if [[ -f "/usr/bin/${pdf_tool}" ]]; then
+        cp -L "/usr/bin/${pdf_tool}" "${ROOTFS_DIR}/usr/bin/${pdf_tool}"
+        chmod 0755 "${ROOTFS_DIR}/usr/bin/${pdf_tool}"
+        NET_BT_BINS+=("/usr/bin/${pdf_tool}")
+    else
+        echo "  ! /usr/bin/${pdf_tool} missing (poppler-utils): PDF viewer will not open files"
+    fi
+done
 # Screen reader voice: espeak-ng (from build/extra-drivers), Russian/Ukrainian/English only.
 ESPEAK_LIB="${EXTRA_DRIVERS}/usr/lib/x86_64-linux-gnu"
 if [[ -f "${EXTRA_DRIVERS}/usr/bin/espeak-ng" && -d "${ESPEAK_LIB}/espeak-ng-data" ]]; then
