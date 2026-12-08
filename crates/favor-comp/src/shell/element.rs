@@ -76,6 +76,7 @@ impl WindowElement {
             WindowSurface::Wayland(_) => {
                 surface_under.map(|(surface, loc)| (PointerFocusTarget::WlSurface(surface), loc))
             }
+            WindowSurface::X11(s) => surface_under.map(|(_, loc)| (PointerFocusTarget::X11Surface(s.clone()), loc)),
         }?;
         Some((under, loc + offset))
     }
@@ -152,6 +153,12 @@ impl WindowElement {
     }
 
     pub fn app_id_and_title(&self) -> (String, String) {
+        if let Some(xs) = self.0.x11_surface() {
+            // X11: WM_CLASS class (lower-cased, like Wayland app ids) and _NET_WM_NAME.
+            let class = xs.class();
+            let app_id = if class.is_empty() { xs.instance() } else { class };
+            return (app_id.to_lowercase(), xs.title());
+        }
         self.wl_surface()
             .map(|surface| {
                 with_states(&surface, |states| {

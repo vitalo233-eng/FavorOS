@@ -697,6 +697,30 @@ ln -sf favor-win "${ROOTFS_DIR}/usr/bin/winos-exec"
 ln -sf favor-win "${ROOTFS_DIR}/usr/bin/winos"
 # A WiLi OS stage 1 (initramfs still on the ESP) switch_roots into /sbin/winos-init.
 ln -sf favor-init "${ROOTFS_DIR}/sbin/winos-init"
+# X11 programs and AppImages: XWayland (started by favor-comp), xkbcomp, FUSE 2/3 for AppImages
+# and the X11/GTK client libraries such programs expect from the system.
+echo "  + Packing XWayland, FUSE and X11/GTK client libraries..."
+for b in /usr/bin/Xwayland /usr/bin/xkbcomp /usr/bin/fusermount3; do
+    [[ -f "$b" ]] || { echo "    ! $b missing"; continue; }
+    cp -L "$b" "${ROOTFS_DIR}${b}"; chmod 0755 "${ROOTFS_DIR}${b}"; NET_BT_BINS+=("$b")
+done
+ln -sf fusermount3 "${ROOTFS_DIR}/usr/bin/fusermount"
+mkdir -p "${ROOTFS_DIR}/usr/share/X11"
+[[ -d /usr/share/X11/xkb && ! -d "${ROOTFS_DIR}/usr/share/X11/xkb" ]] && cp -aL /usr/share/X11/xkb "${ROOTFS_DIR}/usr/share/X11/"
+for lib in libfuse.so.2 libfuse3.so.4 libxcb-icccm.so.4 libxcb-keysyms.so.1 libxcb-render-util.so.0 libxcb-cursor.so.0 \
+           libxcb-image.so.0 libxcb-util.so.1 libxcb-xinerama.so.0 libxcb-xinput.so.0 libXcursor.so.1 libXi.so.6 \
+           libXdamage.so.1 libXcomposite.so.1 libXinerama.so.1 libXtst.so.6 libXss.so.1 libXrandr.so.2 \
+           libgtk-3.so.0 libgdk-3.so.0 libnss3.so libnssutil3.so libsmime3.so libnspr4.so libsecret-1.so.0 \
+           libnotify.so.4 libatk-bridge-2.0.so.0 libcups.so.2 libgbm.so.1 libdrm.so.2 libasound.so.2; do
+    f="/usr/lib/x86_64-linux-gnu/${lib}"
+    [[ -e "$f" ]] || continue
+    cp -aL "$f" "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/${lib}"
+    NET_BT_BINS+=("$f")
+done
+# GTK3 runtime data (immodules, schemas) for GTK/Electron programs.
+for d in /usr/lib/x86_64-linux-gnu/gtk-3.0 /usr/share/glib-2.0/schemas; do
+    [[ -d "$d" ]] && mkdir -p "${ROOTFS_DIR}${d}" && cp -aL "$d/." "${ROOTFS_DIR}${d}/" 2>/dev/null
+done
 # Screen reader voice: espeak-ng (from build/extra-drivers), Russian/Ukrainian/English only.
 ESPEAK_LIB="${EXTRA_DRIVERS}/usr/lib/x86_64-linux-gnu"
 if [[ -f "${EXTRA_DRIVERS}/usr/bin/espeak-ng" && -d "${ESPEAK_LIB}/espeak-ng-data" ]]; then

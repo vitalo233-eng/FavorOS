@@ -36,6 +36,7 @@ mod element;
 mod grabs;
 pub(crate) mod ssd;
 mod xdg;
+pub mod x11;
 
 pub use self::element::*;
 pub use self::grabs::*;
@@ -88,6 +89,9 @@ impl<BackendData: Backend> CompositorHandler for FavorState<BackendData> {
     }
 
     fn client_compositor_state<'a>(&self, client: &'a Client) -> &'a CompositorClientState {
+        if let Some(state) = client.get_data::<smithay::xwayland::XWaylandClientData>() {
+            return &state.compositor_state;
+        }
         &client
             .get_data::<ClientState>()
             .expect("Wayland client missing ClientState")

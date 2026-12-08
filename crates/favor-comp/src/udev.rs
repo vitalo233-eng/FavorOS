@@ -938,6 +938,9 @@ pub fn run_udev(socket_name: &str, exec_cmd: Option<String>, installer_mode: boo
         })
         .expect("Failed to register udev event source");
 
+    // X11 programs: XWayland starts with the session, DISPLAY is exported for every client.
+    state.start_xwayland();
+
     if installer_mode {
         let installer_cmd = exec_cmd.unwrap_or_else(|| {
             if Path::new("/usr/bin/favor-install").exists() {
@@ -2515,6 +2518,7 @@ impl FavorState<UdevData> {
                 buffer
             });
 
+        self.sync_x11_windows();
         let pointer_location = self.pointer.current_location();
         self.wm.magnifier.center = pointer_location;
         let output_name = output.name();

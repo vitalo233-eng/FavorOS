@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 
-pub use smithay::{
+pub use smithay::xwayland::X11Surface;
+use smithay::{
     backend::input::KeyState,
     desktop::{LayerSurface, PopupKind},
     input::{
@@ -58,6 +59,7 @@ impl IsAlive for KeyboardFocusTarget {
 #[derive(Debug, Clone, PartialEq)]
 pub enum PointerFocusTarget {
     WlSurface(WlSurface),
+    X11Surface(X11Surface),
     Ssd(Ssd),
     ShellLayer(ShellLayerId),
 }
@@ -67,6 +69,7 @@ impl IsAlive for PointerFocusTarget {
     fn alive(&self) -> bool {
         match self {
             PointerFocusTarget::WlSurface(w) => w.alive(),
+            PointerFocusTarget::X11Surface(w) => w.alive(),
             PointerFocusTarget::Ssd(x) => x.alive(),
             PointerFocusTarget::ShellLayer(_) => true,
         }
@@ -82,6 +85,7 @@ impl<BackendData: Backend + 'static> PointerTarget<FavorState<BackendData>> for 
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => PointerTarget::enter(w, seat, data, event),
+            PointerFocusTarget::X11Surface(w) => PointerTarget::enter(w, seat, data, event),
             PointerFocusTarget::Ssd(w) => PointerTarget::enter(w, seat, data, event),
             PointerFocusTarget::ShellLayer(layer) => {
                 data.cursor_status = CursorImageStatus::default_named();
@@ -97,6 +101,7 @@ impl<BackendData: Backend + 'static> PointerTarget<FavorState<BackendData>> for 
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => PointerTarget::motion(w, seat, data, event),
+            PointerFocusTarget::X11Surface(w) => PointerTarget::motion(w, seat, data, event),
             PointerFocusTarget::Ssd(w) => PointerTarget::motion(w, seat, data, event),
             PointerFocusTarget::ShellLayer(layer) => {
                 data.shell_pointer_motion(*layer, event.location);
@@ -111,6 +116,7 @@ impl<BackendData: Backend + 'static> PointerTarget<FavorState<BackendData>> for 
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => PointerTarget::relative_motion(w, seat, data, event),
+            PointerFocusTarget::X11Surface(w) => PointerTarget::relative_motion(w, seat, data, event),
             PointerFocusTarget::Ssd(w) => PointerTarget::relative_motion(w, seat, data, event),
             PointerFocusTarget::ShellLayer(_) => {}
         }
@@ -123,6 +129,7 @@ impl<BackendData: Backend + 'static> PointerTarget<FavorState<BackendData>> for 
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => PointerTarget::button(w, seat, data, event),
+            PointerFocusTarget::X11Surface(w) => PointerTarget::button(w, seat, data, event),
             PointerFocusTarget::Ssd(w) => PointerTarget::button(w, seat, data, event),
             PointerFocusTarget::ShellLayer(layer) => {
                 data.shell_pointer_button(
@@ -141,6 +148,7 @@ impl<BackendData: Backend + 'static> PointerTarget<FavorState<BackendData>> for 
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => PointerTarget::axis(w, seat, data, frame),
+            PointerFocusTarget::X11Surface(w) => PointerTarget::axis(w, seat, data, frame),
             PointerFocusTarget::Ssd(w) => PointerTarget::axis(w, seat, data, frame),
             PointerFocusTarget::ShellLayer(layer) => {
                 let dx = -frame.axis.0 as f32;
@@ -154,6 +162,7 @@ impl<BackendData: Backend + 'static> PointerTarget<FavorState<BackendData>> for 
     fn frame(&self, seat: &Seat<FavorState<BackendData>>, data: &mut FavorState<BackendData>) {
         match self {
             PointerFocusTarget::WlSurface(w) => PointerTarget::frame(w, seat, data),
+            PointerFocusTarget::X11Surface(w) => PointerTarget::frame(w, seat, data),
             PointerFocusTarget::Ssd(w) => PointerTarget::frame(w, seat, data),
             PointerFocusTarget::ShellLayer(_) => {}
         }
@@ -167,6 +176,7 @@ impl<BackendData: Backend + 'static> PointerTarget<FavorState<BackendData>> for 
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => PointerTarget::leave(w, seat, data, serial, time),
+            PointerFocusTarget::X11Surface(w) => PointerTarget::leave(w, seat, data, serial, time),
             PointerFocusTarget::Ssd(w) => PointerTarget::leave(w, seat, data, serial, time),
             PointerFocusTarget::ShellLayer(layer) => {
                 data.shell_pointer_leave(*layer);
@@ -181,6 +191,7 @@ impl<BackendData: Backend + 'static> PointerTarget<FavorState<BackendData>> for 
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => PointerTarget::gesture_swipe_begin(w, seat, data, event),
+            PointerFocusTarget::X11Surface(w) => PointerTarget::gesture_swipe_begin(w, seat, data, event),
             PointerFocusTarget::Ssd(w) => PointerTarget::gesture_swipe_begin(w, seat, data, event),
             PointerFocusTarget::ShellLayer(_) => {}
         }
@@ -193,6 +204,7 @@ impl<BackendData: Backend + 'static> PointerTarget<FavorState<BackendData>> for 
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => PointerTarget::gesture_swipe_update(w, seat, data, event),
+            PointerFocusTarget::X11Surface(w) => PointerTarget::gesture_swipe_update(w, seat, data, event),
             PointerFocusTarget::Ssd(w) => PointerTarget::gesture_swipe_update(w, seat, data, event),
             PointerFocusTarget::ShellLayer(_) => {}
         }
@@ -205,6 +217,7 @@ impl<BackendData: Backend + 'static> PointerTarget<FavorState<BackendData>> for 
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => PointerTarget::gesture_swipe_end(w, seat, data, event),
+            PointerFocusTarget::X11Surface(w) => PointerTarget::gesture_swipe_end(w, seat, data, event),
             PointerFocusTarget::Ssd(w) => PointerTarget::gesture_swipe_end(w, seat, data, event),
             PointerFocusTarget::ShellLayer(_) => {}
         }
@@ -217,6 +230,7 @@ impl<BackendData: Backend + 'static> PointerTarget<FavorState<BackendData>> for 
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => PointerTarget::gesture_pinch_begin(w, seat, data, event),
+            PointerFocusTarget::X11Surface(w) => PointerTarget::gesture_pinch_begin(w, seat, data, event),
             PointerFocusTarget::Ssd(w) => PointerTarget::gesture_pinch_begin(w, seat, data, event),
             PointerFocusTarget::ShellLayer(_) => {}
         }
@@ -229,6 +243,7 @@ impl<BackendData: Backend + 'static> PointerTarget<FavorState<BackendData>> for 
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => PointerTarget::gesture_pinch_update(w, seat, data, event),
+            PointerFocusTarget::X11Surface(w) => PointerTarget::gesture_pinch_update(w, seat, data, event),
             PointerFocusTarget::Ssd(w) => PointerTarget::gesture_pinch_update(w, seat, data, event),
             PointerFocusTarget::ShellLayer(_) => {}
         }
@@ -241,6 +256,7 @@ impl<BackendData: Backend + 'static> PointerTarget<FavorState<BackendData>> for 
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => PointerTarget::gesture_pinch_end(w, seat, data, event),
+            PointerFocusTarget::X11Surface(w) => PointerTarget::gesture_pinch_end(w, seat, data, event),
             PointerFocusTarget::Ssd(w) => PointerTarget::gesture_pinch_end(w, seat, data, event),
             PointerFocusTarget::ShellLayer(_) => {}
         }
@@ -253,6 +269,7 @@ impl<BackendData: Backend + 'static> PointerTarget<FavorState<BackendData>> for 
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => PointerTarget::gesture_hold_begin(w, seat, data, event),
+            PointerFocusTarget::X11Surface(w) => PointerTarget::gesture_hold_begin(w, seat, data, event),
             PointerFocusTarget::Ssd(w) => PointerTarget::gesture_hold_begin(w, seat, data, event),
             PointerFocusTarget::ShellLayer(_) => {}
         }
@@ -265,6 +282,7 @@ impl<BackendData: Backend + 'static> PointerTarget<FavorState<BackendData>> for 
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => PointerTarget::gesture_hold_end(w, seat, data, event),
+            PointerFocusTarget::X11Surface(w) => PointerTarget::gesture_hold_end(w, seat, data, event),
             PointerFocusTarget::Ssd(w) => PointerTarget::gesture_hold_end(w, seat, data, event),
             PointerFocusTarget::ShellLayer(_) => {}
         }
@@ -282,6 +300,7 @@ impl<BackendData: Backend + 'static> KeyboardTarget<FavorState<BackendData>> for
         match self {
             KeyboardFocusTarget::Window(w) => match w.underlying_surface() {
                 WindowSurface::Wayland(w) => KeyboardTarget::enter(w.wl_surface(), seat, data, keys, serial),
+                WindowSurface::X11(s) => KeyboardTarget::enter(s, seat, data, keys, serial),
             },
             KeyboardFocusTarget::LayerSurface(l) => {
                 KeyboardTarget::enter(l.wl_surface(), seat, data, keys, serial)
@@ -302,6 +321,7 @@ impl<BackendData: Backend + 'static> KeyboardTarget<FavorState<BackendData>> for
         match self {
             KeyboardFocusTarget::Window(w) => match w.underlying_surface() {
                 WindowSurface::Wayland(w) => KeyboardTarget::leave(w.wl_surface(), seat, data, serial),
+                WindowSurface::X11(s) => KeyboardTarget::leave(s, seat, data, serial),
             },
             KeyboardFocusTarget::LayerSurface(l) => KeyboardTarget::leave(l.wl_surface(), seat, data, serial),
             KeyboardFocusTarget::Popup(p) => KeyboardTarget::leave(p.wl_surface(), seat, data, serial),
@@ -323,6 +343,7 @@ impl<BackendData: Backend + 'static> KeyboardTarget<FavorState<BackendData>> for
                 WindowSurface::Wayland(w) => {
                     KeyboardTarget::key(w.wl_surface(), seat, data, key, state, serial, time)
                 }
+                WindowSurface::X11(s) => KeyboardTarget::key(s, seat, data, key, state, serial, time),
             },
             KeyboardFocusTarget::LayerSurface(l) => {
                 KeyboardTarget::key(l.wl_surface(), seat, data, key, state, serial, time)
@@ -362,6 +383,7 @@ impl<BackendData: Backend + 'static> KeyboardTarget<FavorState<BackendData>> for
                 WindowSurface::Wayland(w) => {
                     KeyboardTarget::modifiers(w.wl_surface(), seat, data, modifiers, serial)
                 }
+                WindowSurface::X11(s) => KeyboardTarget::modifiers(s, seat, data, modifiers, serial),
             },
             KeyboardFocusTarget::LayerSurface(l) => {
                 KeyboardTarget::modifiers(l.wl_surface(), seat, data, modifiers, serial)
@@ -389,6 +411,7 @@ impl<BackendData: Backend + 'static> TouchTarget<FavorState<BackendData>> for Po
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => TouchTarget::down(w, seat, data, event, seq),
+            PointerFocusTarget::X11Surface(w) => TouchTarget::down(w, seat, data, event, seq),
             PointerFocusTarget::Ssd(w) => TouchTarget::down(w, seat, data, event, seq),
             PointerFocusTarget::ShellLayer(layer) => {
                 data.shell_pointer_motion(*layer, event.location);
@@ -406,6 +429,7 @@ impl<BackendData: Backend + 'static> TouchTarget<FavorState<BackendData>> for Po
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => TouchTarget::up(w, seat, data, event, seq),
+            PointerFocusTarget::X11Surface(w) => TouchTarget::up(w, seat, data, event, seq),
             PointerFocusTarget::Ssd(w) => TouchTarget::up(w, seat, data, event, seq),
             PointerFocusTarget::ShellLayer(layer) => {
                 data.shell_pointer_button(*layer, 0x110, false);
@@ -423,6 +447,7 @@ impl<BackendData: Backend + 'static> TouchTarget<FavorState<BackendData>> for Po
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => TouchTarget::motion(w, seat, data, event, seq),
+            PointerFocusTarget::X11Surface(w) => TouchTarget::motion(w, seat, data, event, seq),
             PointerFocusTarget::Ssd(w) => TouchTarget::motion(w, seat, data, event, seq),
             PointerFocusTarget::ShellLayer(layer) => {
                 data.shell_pointer_motion(*layer, event.location);
@@ -433,6 +458,7 @@ impl<BackendData: Backend + 'static> TouchTarget<FavorState<BackendData>> for Po
     fn frame(&self, seat: &Seat<FavorState<BackendData>>, data: &mut FavorState<BackendData>, seq: Serial) {
         match self {
             PointerFocusTarget::WlSurface(w) => TouchTarget::frame(w, seat, data, seq),
+            PointerFocusTarget::X11Surface(w) => TouchTarget::frame(w, seat, data, seq),
             PointerFocusTarget::Ssd(w) => TouchTarget::frame(w, seat, data, seq),
             PointerFocusTarget::ShellLayer(_) => {}
         }
@@ -441,6 +467,7 @@ impl<BackendData: Backend + 'static> TouchTarget<FavorState<BackendData>> for Po
     fn cancel(&self, seat: &Seat<FavorState<BackendData>>, data: &mut FavorState<BackendData>, seq: Serial) {
         match self {
             PointerFocusTarget::WlSurface(w) => TouchTarget::cancel(w, seat, data, seq),
+            PointerFocusTarget::X11Surface(w) => TouchTarget::cancel(w, seat, data, seq),
             PointerFocusTarget::Ssd(w) => TouchTarget::cancel(w, seat, data, seq),
             PointerFocusTarget::ShellLayer(layer) => {
                 data.shell_pointer_leave(*layer);
@@ -457,6 +484,7 @@ impl<BackendData: Backend + 'static> TouchTarget<FavorState<BackendData>> for Po
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => TouchTarget::shape(w, seat, data, event, seq),
+            PointerFocusTarget::X11Surface(w) => TouchTarget::shape(w, seat, data, event, seq),
             PointerFocusTarget::Ssd(w) => TouchTarget::shape(w, seat, data, event, seq),
             PointerFocusTarget::ShellLayer(_) => {}
         }
@@ -471,6 +499,7 @@ impl<BackendData: Backend + 'static> TouchTarget<FavorState<BackendData>> for Po
     ) {
         match self {
             PointerFocusTarget::WlSurface(w) => TouchTarget::orientation(w, seat, data, event, seq),
+            PointerFocusTarget::X11Surface(w) => TouchTarget::orientation(w, seat, data, event, seq),
             PointerFocusTarget::Ssd(w) => TouchTarget::orientation(w, seat, data, event, seq),
             PointerFocusTarget::ShellLayer(_) => {}
         }
@@ -482,6 +511,7 @@ impl WaylandFocus for PointerFocusTarget {
     fn wl_surface(&self) -> Option<Cow<'_, WlSurface>> {
         match self {
             PointerFocusTarget::WlSurface(w) => w.wl_surface(),
+            PointerFocusTarget::X11Surface(w) => w.wl_surface().map(Cow::Owned),
             PointerFocusTarget::Ssd(_) | PointerFocusTarget::ShellLayer(_) => None,
         }
     }
@@ -489,6 +519,7 @@ impl WaylandFocus for PointerFocusTarget {
     fn same_client_as(&self, object_id: &ObjectId) -> bool {
         match self {
             PointerFocusTarget::WlSurface(w) => w.same_client_as(object_id),
+            PointerFocusTarget::X11Surface(w) => w.same_client_as(object_id),
             PointerFocusTarget::Ssd(w) => w
                 .wl_surface()
                 .map(|surface| surface.same_client_as(object_id))
@@ -559,6 +590,7 @@ impl From<KeyboardFocusTarget> for PointerFocusTarget {
         match value {
             KeyboardFocusTarget::Window(w) => match w.underlying_surface() {
                 WindowSurface::Wayland(w) => PointerFocusTarget::from(w.wl_surface()),
+                WindowSurface::X11(s) => PointerFocusTarget::X11Surface(s.clone()),
             },
             KeyboardFocusTarget::LayerSurface(surface) => PointerFocusTarget::from(surface.wl_surface()),
             KeyboardFocusTarget::Popup(popup) => PointerFocusTarget::from(popup.wl_surface()),

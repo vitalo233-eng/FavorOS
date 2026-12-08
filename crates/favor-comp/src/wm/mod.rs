@@ -374,6 +374,8 @@ pub struct WmState {
     pub snap_layouts: SnapLayoutsState,
     /// Full-screen magnifier (Super+Alt+8, Super+Alt+= / -).
     pub magnifier: Magnifier,
+    /// X11 menus, tooltips and drop-downs (override-redirect), drawn above windows.
+    pub x11_overrides: Vec<smithay::xwayland::X11Surface>,
     pub region_select: Option<RegionSelectState>,
     pub cursor_override: Option<CursorIcon>,
     /// Logical height reserved at the top edge by the built-in shell panel (0 when headless).
@@ -425,6 +427,7 @@ impl WmState {
             snap_preview: SnapPreviewState::new(),
             snap_layouts: SnapLayoutsState::new(),
             magnifier,
+            x11_overrides: Vec::new(),
             region_select: None,
             cursor_override: None,
             top_panel_height: 0,
@@ -1157,7 +1160,8 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 }
             };
 
-            let installer_fullscreen = self.is_installer_mode() && parent_rect.is_none();
+            let installer_fullscreen =
+                self.is_installer_mode() && parent_rect.is_none() && window.0.toplevel().is_some();
             if installer_fullscreen {
                 window.set_ssd(false);
                 #[allow(irrefutable_let_patterns)]
@@ -1374,6 +1378,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                     };
                     let target_rect = snap_rect(zone, target_work_area);
                     let client_size = client_size_for_frame(&window, target_rect.size);
+                    crate::shell::x11::request_size(&window, client_size);
                     #[allow(irrefutable_let_patterns)]
                     if let Some(toplevel) = window.0.toplevel() {
                         toplevel.with_pending_state(|state| {
@@ -1517,6 +1522,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                         WindowSnapState::Floating => unreachable!(),
                     };
                     let client_size = client_size_for_frame(&item.window, target.size);
+                    crate::shell::x11::request_size(&item.window, client_size);
                     #[allow(irrefutable_let_patterns)]
                     if let Some(toplevel) = item.window.0.toplevel() {
                         let bounds = client_size_for_frame(&item.window, work_area.size);
@@ -1555,6 +1561,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                     let new_loc =
                         clamp_window_to_work_area(item.rect.loc, clamped_size, work_area);
                     let size_shrunk = clamped_size != item.rect.size;
+                    crate::shell::x11::request_size(&item.window, client_size_for_frame(&item.window, clamped_size));
                     #[allow(irrefutable_let_patterns)]
                     if let Some(toplevel) = item.window.0.toplevel() {
                         let bounds = client_size_for_frame(&item.window, work_area.size);
@@ -1997,6 +2004,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let animate = self.wm.animations_enabled();
         let now: Duration = self.clock.now().into();
 
+        crate::shell::x11::request_size(&window, client_size);
         #[allow(irrefutable_let_patterns)]
         if let Some(toplevel) = window.0.toplevel() {
             toplevel.with_pending_state(|state| {
@@ -2073,6 +2081,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let animate = self.wm.animations_enabled();
         let now: Duration = self.clock.now().into();
 
+        crate::shell::x11::request_size(&window, client_size);
         #[allow(irrefutable_let_patterns)]
         if let Some(toplevel) = window.0.toplevel() {
             toplevel.with_pending_state(|state| {
@@ -2148,6 +2157,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let animate = self.wm.animations_enabled();
         let now: Duration = self.clock.now().into();
 
+        crate::shell::x11::request_size(&window, client_size);
         #[allow(irrefutable_let_patterns)]
         if let Some(toplevel) = window.0.toplevel() {
             toplevel.with_pending_state(|state| {
@@ -2224,6 +2234,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let animate = self.wm.animations_enabled();
         let now: Duration = self.clock.now().into();
 
+        crate::shell::x11::request_size(&window, client_size);
         #[allow(irrefutable_let_patterns)]
         if let Some(toplevel) = window.0.toplevel() {
             toplevel.with_pending_state(|state| {

@@ -1314,6 +1314,13 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             return Some(focus);
         }
 
+        // X11 menus and drop-downs sit above windows.
+        for xs in self.wm.x11_overrides.iter().rev() {
+            let geo = xs.geometry();
+            if geo.to_f64().contains(pos) {
+                return Some((PointerFocusTarget::X11Surface(xs.clone()), geo.loc.to_f64()));
+            }
+        }
         if let Some((_, _, target, origin)) = self.wm_surface_under(pos, output_geo) {
             return Some((target, origin));
         }

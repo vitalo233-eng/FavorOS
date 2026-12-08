@@ -199,6 +199,10 @@ impl FavorHeaderBar {
                                     data.move_request_xdg(&toplevel, &seat, serial);
                                 });
                             }
+                            WindowSurface::X11(x) => {
+                                let x = x.clone();
+                                state.handle.insert_idle(move |data| data.move_request_x11(&x));
+                            }
                         }
                     }
                 }
@@ -250,6 +254,10 @@ impl FavorHeaderBar {
                     state.handle.insert_idle(move |data| {
                         data.move_request_xdg(&toplevel, &seat, serial);
                     });
+                }
+                WindowSurface::X11(x) => {
+                    let x = x.clone();
+                    state.handle.insert_idle(move |data| data.move_request_x11(&x));
                 }
             }
         }

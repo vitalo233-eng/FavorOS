@@ -487,6 +487,7 @@ impl<BackendData: Backend> PointerGrab<FavorState<BackendData>>
                 });
                 xdg.send_pending_configure();
             }
+            WindowSurface::X11(_) => data.configure_x11_resize(&self.window, client_size),
         }
         data.mark_dirty();
     }
@@ -551,6 +552,23 @@ impl<BackendData: Backend> PointerGrab<FavorState<BackendData>>
                                 }
                             });
                         }
+                    }
+                    WindowSurface::X11(_) => {
+                        if self.edges.intersects(ResizeEdge::TOP_LEFT) {
+                            if let Some(mut location) = data.space.element_location(&self.window) {
+                                if self.edges.intersects(ResizeEdge::LEFT) {
+                                    location.x = self.initial_window_location.x + (self.initial_window_size.w - self.last_window_size.w);
+                                }
+                                if self.edges.intersects(ResizeEdge::TOP) {
+                                    location.y = self.initial_window_location.y + (self.initial_window_size.h - self.last_window_size.h);
+                                }
+                                data.space.map_element(self.window.clone(), location, false);
+                                if let Some(entry) = data.wm.window_by_id_mut(self.window.id()) {
+                                    entry.location = location;
+                                }
+                            }
+                        }
+                        data.configure_x11_resize(&self.window, client_size);
                     }
                 }
             }
@@ -749,6 +767,23 @@ impl<BackendData: Backend> TouchGrab<FavorState<BackendData>> for TouchResizeSur
                 }
                 data.mark_dirty();
             }
+            WindowSurface::X11(_) => {
+                if self.edges.intersects(ResizeEdge::TOP_LEFT) {
+                    if let Some(mut location) = data.space.element_location(&self.window) {
+                        if self.edges.intersects(ResizeEdge::LEFT) {
+                            location.x = self.initial_window_location.x + (self.initial_window_size.w - self.last_window_size.w);
+                        }
+                        if self.edges.intersects(ResizeEdge::TOP) {
+                            location.y = self.initial_window_location.y + (self.initial_window_size.h - self.last_window_size.h);
+                        }
+                        data.space.map_element(self.window.clone(), location, false);
+                        if let Some(entry) = data.wm.window_by_id_mut(self.window.id()) {
+                            entry.location = location;
+                        }
+                    }
+                }
+                data.configure_x11_resize(&self.window, client_size);
+            }
         }
     }
 
@@ -785,6 +820,7 @@ impl<BackendData: Backend> TouchGrab<FavorState<BackendData>> for TouchResizeSur
                 });
                 xdg.send_pending_configure();
             }
+            WindowSurface::X11(_) => data.configure_x11_resize(&self.window, client_size),
         }
         data.mark_dirty();
     }

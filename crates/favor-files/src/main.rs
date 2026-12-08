@@ -2070,6 +2070,14 @@ fn open_path(ui: &FilesWindow, state: &Shared, path: PathBuf, kind: Kind) {
         let _ = xbel::record_recent(&st.xbel_path, &path, &apps::mime_for_path(&path, kind));
     }
 
+    // Linux programs: AppImages and native binaries (e.g. WinBox) run directly.
+    if apps::is_linux_program(&path) {
+        if let Err(e) = apps::run_linux_program(&path) {
+            ui.set_error(format!("{}: {e}", path.file_name().unwrap_or_default().to_string_lossy()).into());
+        }
+        return;
+    }
+
     // .exe / .msi / .bat / .cmd / .lnk -> favoros
     if apps::is_favor_executable(&path) {
         if std::process::Command::new("favor-win").arg(&path).spawn().is_err() {

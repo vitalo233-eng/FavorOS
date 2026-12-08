@@ -679,6 +679,36 @@ pub fn default_app_for_file(
     rec.into_iter().next()
 }
 
+
+/// AppImage or a native Linux program (ELF) the user downloaded.
+pub fn is_linux_program(path: &Path) -> bool {
+    let is_appimage = path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("appimage"));
+    if is_appimage {
+        return true;
+    }
+    let mut magic = [0u8; 4];
+    fs::File::open(path).and_then(|mut f| std::io::Read::read_exact(&mut f, &mut magic)).is_ok() && &magic == b"\x7fELF"
+}
+
+/// Marks `path` executable and starts it in its own folder (AppImages fall back to
+/// self-extraction when FUSE is unavailable).
+pub fn run_linux_program(path: &Path) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let meta = fs::metadata(path)?;
+    let mode = meta.permissions().mode();
+    if mode & 0o111 == 0 {
+        fs::set_permissions(path, fs::Permissions::from_mode(mode | 0o755))?;
+    }
+    let mut cmd = Command::new(path);
+    if let Some(dir) = path.parent() {
+        cmd.current_dir(dir);
+    }
+    if !Path::new("/dev/fuse").exists() {
+        cmd.env("APPIMAGE_EXTRACT_AND_RUN", "1");
+    }
+    cmd.spawn().map(|_| ())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

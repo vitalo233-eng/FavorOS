@@ -195,6 +195,10 @@ pub struct FavorState<BackendData: Backend + 'static> {
     pub activation_state: ActivationState,
     pub xdg_decoration_state: XdgDecorationState,
     pub xdg_shell_state: XdgShellState,
+    pub xwayland_shell_state: smithay::wayland::xwayland_shell::XWaylandShellState,
+    /// X11 window manager for XWayland (None until XWayland is ready).
+    pub xwm: Option<smithay::xwayland::X11Wm>,
+    pub xdisplay: Option<u32>,
     pub xdg_dialog_state: XdgDialogState,
     _xdg_toplevel_icon_state: XdgToplevelIconManager,
     _content_type_state: ContentTypeState,
@@ -302,6 +306,12 @@ impl<BackendData: Backend> SelectionHandler for FavorState<BackendData> {
         source: Option<SelectionSource>,
         seat: Seat<Self>,
     ) {
+        if let Some(xwm) = self.xwm.as_mut() {
+            let mimes = source.as_ref().map(|s| s.mime_types());
+            if let Err(err) = xwm.new_selection(ty, mimes) {
+                warn!(?err, "Failed to offer the selection to X11 clients");
+            }
+        }
         if ty == SelectionTarget::Clipboard {
             let mimes = source.as_ref().map(|s| s.mime_types()).unwrap_or_default();
             // Copy every client selection into the history (Super+V).
@@ -326,6 +336,15 @@ impl<BackendData: Backend> SelectionHandler for FavorState<BackendData> {
         _seat: Seat<Self>,
         user_data: &Self::SelectionUserData,
     ) {
+        // Selections owned by an X11 client are served by the X11 window manager.
+        if user_data.png.is_none() && user_data.text.is_none() {
+            if let Some(xwm) = self.xwm.as_mut() {
+                if let Err(err) = xwm.send_selection(ty, mime_type, fd, self.handle.clone()) {
+                    warn!(?err, "Failed to read the X11 selection");
+                }
+                return;
+            }
+        }
         if ty != SelectionTarget::Clipboard {
             return;
         }
@@ -548,6 +567,7 @@ impl<BackendData: Backend> XdgDecorationHandler for FavorState<BackendData> {
 delegate_xdg_decoration!(@<BackendData: Backend + 'static> FavorState<BackendData>);
 
 delegate_xdg_shell!(@<BackendData: Backend + 'static> FavorState<BackendData>);
+smithay::delegate_xwayland_shell!(@<BackendData: Backend + 'static> FavorState<BackendData>);
 delegate_layer_shell!(@<BackendData: Backend + 'static> FavorState<BackendData>);
 delegate_presentation!(@<BackendData: Backend + 'static> FavorState<BackendData>);
 
@@ -715,6 +735,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let activation_state = ActivationState::new::<BackendData>(&dh);
         let xdg_decoration_state = XdgDecorationState::new::<Self>(&dh);
         let xdg_shell_state = XdgShellState::new::<Self>(&dh);
+        let xwayland_shell_state = smithay::wayland::xwayland_shell::XWaylandShellState::new::<Self>(&dh);
         let xdg_dialog_state = XdgDialogState::new::<BackendData>(&dh);
         let xdg_toplevel_icon_state = init_xdg_toplevel_icon::<BackendData>(&dh);
         let content_type_state = init_content_type::<BackendData>(&dh);
@@ -835,6 +856,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             activation_state,
             xdg_decoration_state,
             xdg_shell_state,
+            xwayland_shell_state,
+            xwm: None,
+            xdisplay: None,
             xdg_dialog_state,
             _xdg_toplevel_icon_state: xdg_toplevel_icon_state,
             _content_type_state: content_type_state,

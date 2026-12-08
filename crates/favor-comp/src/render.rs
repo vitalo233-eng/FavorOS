@@ -2850,6 +2850,14 @@ where
         // Snap-zone preview is rendered UNDER the dragged window (so the dragged window never turns
         // blue) and ABOVE all other windows.
         let mut snap_preview_pending = wm.snap_preview.is_visible();
+        // X11 menus / tooltips / drop-downs: on top of every window, where they asked to be.
+        for xs in wm.x11_overrides.iter().rev() {
+            let Some(wl) = xs.wl_surface() else { continue };
+            let loc = (xs.geometry().loc - output_geo.loc).to_physical_precise_round(scale);
+            let elems: Vec<WaylandSurfaceRenderElement<R>> =
+                render_elements_from_surface_tree(renderer, &wl, loc, scale, 1.0, Kind::Unspecified);
+            elements.extend(elems.into_iter().map(OutputRenderElements::Surface));
+        }
         // Snap layouts panel above all windows (incl. the dragged one).
         push_snap_layouts_element(&mut elements, wm, output_geo, shaders.as_ref(), shader_cache);
 
