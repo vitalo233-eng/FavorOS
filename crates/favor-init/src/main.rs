@@ -1482,7 +1482,11 @@ fn apply_timezone(favor_root: &Path) {
             .map(|v| v.trim().trim_matches('"').to_string())
             .filter(|v| !v.is_empty() && !v.contains(".."))
     };
-    let zone = find(&read("favor.toml")).or_else(|| find(&read("favor-install.toml"))).unwrap_or_else(|| "UTC".into());
+    // Without a saved zone use the settings default, so the clock in the shell and the system
+    // time zone agree (network detection may replace it once online).
+    let zone = find(&read("favor.toml"))
+        .or_else(|| find(&read("favor-install.toml")))
+        .unwrap_or_else(|| favor_config::Locale::default().timezone);
     let file = Path::new("/usr/share/zoneinfo").join(&zone);
     if file.is_file() {
         let _ = fs::remove_file("/etc/localtime");
@@ -1507,10 +1511,14 @@ fn spawn_time_sync(favor_root: &Path) {
                 if let Some(zone) = favor_sys::timesync::detect_timezone() {
                     zone_done = true;
                     let mut s = favor_config::Settings::load(&root);
-                    if s.locale.auto_timezone && s.locale.timezone != zone && favor_sys::timesync::link_timezone(&zone) {
+                    // /etc/localtime may still be the boot default (UTC) even when the settings
+                    // already name this zone: always link, save only when the zone is new.
+                    if s.locale.auto_timezone && favor_sys::timesync::link_timezone(&zone) {
                         println!("[favor-init] Часовой пояс по сети: {zone}");
-                        s.locale.timezone = zone;
-                        let _ = s.save(&root);
+                        if s.locale.timezone != zone {
+                            s.locale.timezone = zone;
+                            let _ = s.save(&root);
+                        }
                     }
                 }
             }
