@@ -494,8 +494,9 @@ pub fn match_mode(
     }
 }
 
-/// Automatic scale factor from physical dimensions and pixel resolution:
-/// `>= 2.0` for DPI > 190, `1.5` for DPI > 140, otherwise `1.0`.
+/// Automatic scale factor from physical dimensions and pixel resolution. Full HD laptops
+/// (13–17″, ≈130–170 DPI) stay at 100 % like in Ubuntu/GNOME; only real HiDPI panels get more:
+/// 125 % above 170 DPI, 150 % above 200, 200 % above 235, 250 % above 300.
 pub fn auto_scale_for_dpi(width_px: u32, height_px: u32, phys_w_mm: u32, phys_h_mm: u32) -> f64 {
     if width_px == 0 || height_px == 0 || phys_w_mm == 0 || phys_h_mm == 0 {
         return 1.0;
@@ -506,14 +507,14 @@ pub fn auto_scale_for_dpi(width_px: u32, height_px: u32, phys_w_mm: u32, phys_h_
         return 1.0;
     }
     let dpi = diag_px / diag_in;
-    if dpi > 340.0 {
-        3.0
-    } else if dpi > 265.0 {
+    if dpi > 300.0 {
         2.5
-    } else if dpi > 190.0 {
+    } else if dpi > 235.0 {
         2.0
-    } else if dpi > 140.0 {
+    } else if dpi > 200.0 {
         1.5
+    } else if dpi > 170.0 {
+        1.25
     } else {
         1.0
     }
@@ -919,8 +920,13 @@ mod tests {
         assert_eq!(auto_scale_for_dpi(1920, 1080, 0, 0), 1.0);
         // 24" 1920x1080 (~92 DPI) -> 1.0
         assert_eq!(auto_scale_for_dpi(1920, 1080, 531, 299), 1.0);
-        // 16" 2560x1600 (~189 DPI, > 140) -> 1.5
-        assert_eq!(auto_scale_for_dpi(2560, 1600, 344, 215), 1.5);
+        // 15.6" 1920x1080 (~141 DPI) and 14" 1920x1080 (~157 DPI) laptops -> 1.0
+        assert_eq!(auto_scale_for_dpi(1920, 1080, 344, 194), 1.0);
+        assert_eq!(auto_scale_for_dpi(1920, 1080, 309, 174), 1.0);
+        // 16" 2560x1600 (~189 DPI) -> 1.25
+        assert_eq!(auto_scale_for_dpi(2560, 1600, 344, 215), 1.25);
+        // 13.3" 2560x1600 (~227 DPI) -> 1.5
+        assert_eq!(auto_scale_for_dpi(2560, 1600, 286, 179), 1.5);
         // 14" 2880x1800 (~243 DPI, > 190) -> 2.0
         assert!(auto_scale_for_dpi(2880, 1800, 302, 189) >= 2.0);
         assert_eq!(auto_scale_for_dpi(2880, 1800, 302, 189), 2.0);

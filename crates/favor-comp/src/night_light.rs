@@ -1,6 +1,8 @@
 //! Night light: warmer screen colours through the CRTC gamma ramps (DRM backend only).
-//! The colour temperature fades smoothly (~1.2 s) when night light turns on or off, either
+//! The colour temperature fades smoothly (~0.8 s) when night light turns on or off, either
 //! manually (quick settings, Settings → Display) or by schedule (checked every clock minute).
+//! The fade follows the wall clock, not a step count: on real GPUs every gamma update waits for
+//! a vblank (or longer), and 36 fixed steps used to stretch to many seconds.
 
 use std::time::Duration;
 
@@ -13,21 +15,24 @@ use tracing::warn;
 use crate::state::{Backend, FavorState};
 
 const NEUTRAL_K: f32 = 6500.0;
-const FADE_STEPS: u32 = 36;
-const FADE_STEP: Duration = Duration::from_millis(33);
+const FADE: Duration = Duration::from_millis(800);
+const FADE_STEP: Duration = Duration::from_millis(40);
+/// The final colour is sent once more after the fade: a gamma update can be refused while a page
+/// flip is pending.
+const SETTLE: Duration = Duration::from_millis(500);
 
 #[derive(Debug)]
 pub struct NightLightState {
     pub current_k: f32,
     pub target_k: f32,
     from_k: f32,
-    step: u32,
+    started: Option<std::time::Instant>,
     timer: Option<RegistrationToken>,
 }
 
 impl Default for NightLightState {
     fn default() -> Self {
-        Self { current_k: NEUTRAL_K, target_k: NEUTRAL_K, from_k: NEUTRAL_K, step: 0, timer: None }
+        Self { current_k: NEUTRAL_K, target_k: NEUTRAL_K, from_k: NEUTRAL_K, started: None, timer: None }
     }
 }
 
@@ -65,9 +70,16 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         if (nl.target_k - target).abs() < 1.0 && nl.timer.is_none() {
             return;
         }
+        // A pending settle pass would delay the new fade by SETTLE: restart the timer instead.
+        if nl.started.is_none() {
+            if let Some(tok) = nl.timer.take() {
+                self.handle.remove(tok);
+            }
+        }
+        let nl = &mut self.night_light;
         nl.from_k = nl.current_k;
         nl.target_k = target;
-        nl.step = 0;
+        nl.started = Some(std::time::Instant::now());
         if !self.wm.animations_enabled() {
             self.night_light.current_k = target;
             self.apply_night_light_k(target);
@@ -77,16 +89,22 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             let timer = Timer::from_duration(FADE_STEP);
             match self.handle.insert_source(timer, |_, _, state| {
                 let nl = &mut state.night_light;
-                nl.step += 1;
-                let t = (nl.step as f32 / FADE_STEPS as f32).min(1.0);
+                let Some(started) = nl.started else {
+                    // Settle pass after the fade: send the final colour once more.
+                    let k = nl.target_k;
+                    nl.timer = None;
+                    state.apply_night_light_k(k);
+                    return TimeoutAction::Drop;
+                };
+                let t = (started.elapsed().as_secs_f32() / FADE.as_secs_f32()).min(1.0);
                 let e = t * t * (3.0 - 2.0 * t);
                 nl.current_k = nl.from_k + (nl.target_k - nl.from_k) * e;
                 let k = nl.current_k;
                 let done = t >= 1.0;
                 state.apply_night_light_k(k);
                 if done {
-                    state.night_light.timer = None;
-                    TimeoutAction::Drop
+                    state.night_light.started = None;
+                    TimeoutAction::ToDuration(SETTLE)
                 } else {
                     TimeoutAction::ToDuration(FADE_STEP)
                 }
