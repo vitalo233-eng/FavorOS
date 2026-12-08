@@ -246,6 +246,51 @@ msgstr "Отключайте только для серверов без шиф�
 msgid "Add"
 msgstr "Добавить"
 
+msgid "Wired connection"
+msgstr "Проводное подключение"
+
+msgid "Manual address"
+msgstr "Задать адрес вручную"
+
+msgid "Use a fixed IP address instead of getting one automatically (DHCP)"
+msgstr "Постоянный IP-адрес вместо автоматического (DHCP)"
+
+msgid "Address"
+msgstr "Адрес"
+
+msgid "Gateway"
+msgstr "Шлюз"
+
+msgid "DNS"
+msgstr "DNS"
+
+msgid "Automatic DNS"
+msgstr "DNS автоматически"
+
+msgid "Servers from your router or provider"
+msgstr "Серверы от роутера или провайдера"
+
+msgid "Servers"
+msgstr "Серверы"
+
+msgid "Proxy"
+msgstr "Прокси"
+
+msgid "Use a proxy server"
+msgstr "Использовать прокси-сервер"
+
+msgid "For apps started after the change"
+msgstr "Для программ, запущенных после изменения"
+
+msgid "Same as HTTP"
+msgstr "Как для HTTP"
+
+msgid "Bypass for"
+msgstr "Без прокси для"
+
+msgid "Apply"
+msgstr "Применить"
+
 msgid "Saved networks"
 msgstr "Сохранённые сети"
 
@@ -1251,9 +1296,6 @@ msgstr "Не удалось сохранить пароль: {}"
 msgid "Leave the new password empty to remove it."
 msgstr "Оставьте новый пароль пустым, чтобы убрать пароль."
 
-msgid "Apply"
-msgstr "Применить"
-
 msgid "Sign-in and lock"
 msgstr "Вход и блокировка"
 
@@ -1418,6 +1460,21 @@ msgstr "Платформа"
 
 msgid "WiLi OS is built with Smithay and Slint (slint.dev)."
 msgstr "WiLi OS сделана на Smithay и Slint (slint.dev)."
+
+msgid "gateway"
+msgstr "шлюз"
+
+msgid "Check the address: it should look like 192.168.1.50/24."
+msgstr "Проверьте адрес: он должен выглядеть как 192.168.1.50/24."
+
+msgid "The gateway must be in the same network as the address."
+msgstr "Шлюз должен быть в той же сети, что и адрес."
+
+msgid "DNS servers must be IP addresses, e.g. 1.1.1.1."
+msgstr "DNS-серверы указываются IP-адресами, например 1.1.1.1."
+
+msgid "Network settings applied."
+msgstr "Сетевые настройки применены."
 
 msgid "Network printer"
 msgstr "Сетевой принтер"

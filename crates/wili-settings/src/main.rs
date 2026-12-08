@@ -10,6 +10,7 @@ mod display;
 mod extras;
 mod keyboard;
 mod net;
+mod netconf;
 mod pictures;
 mod power;
 mod printers;
@@ -389,6 +390,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     extras::wire(&ui, settings.clone(), root.clone());
     net::wire(&ui);
     vpn::wire(&ui);
+    netconf::wire(&ui);
     printers::wire(&ui);
     system::wire(&ui);
     audio::wire(&ui);

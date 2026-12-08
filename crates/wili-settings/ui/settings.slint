@@ -508,6 +508,22 @@ component NetworkPage inherits VerticalLayout {
     callback vpn-remove(string);
     callback vpn-browse();
     callback vpn-save();
+    in property <string> wired-iface;
+    in property <string> wired-current;
+    in-out property <bool> net-manual;
+    in-out property <string> net-address;
+    in-out property <string> net-gateway;
+    in-out property <bool> net-dns-auto: true;
+    in-out property <string> net-dns;
+    in-out property <bool> proxy-manual;
+    in-out property <string> proxy-http;
+    in-out property <string> proxy-https;
+    in-out property <string> proxy-socks;
+    in-out property <string> proxy-ignore;
+    in property <string> net-message;
+    in property <bool> net-dirty;
+    callback net-changed();
+    callback net-apply();
 
     spacing: Theme.gap-l;
     alignment: start;
@@ -667,6 +683,75 @@ component NetworkPage inherits VerticalLayout {
     }
 
     if root.vpn-message != "": BannerBox { text: root.vpn-message; }
+
+    if root.wired-iface != "": PreferencesGroup {
+        title: @tr("Wired connection");
+        description: root.wired-current;
+        SwitchRow {
+            icon: Icons.network-drive;
+            title: @tr("Manual address");
+            subtitle: @tr("Use a fixed IP address instead of getting one automatically (DHCP)");
+            checked <=> root.net-manual;
+            divider: root.net-manual;
+            toggled(v) => { root.net-changed(); }
+        }
+        if root.net-manual: VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+            VpnField { label: @tr("Address"); placeholder: "192.168.1.50/24"; text <=> root.net-address; }
+            VpnField { label: @tr("Gateway"); placeholder: "192.168.1.1"; text <=> root.net-gateway; }
+        }
+    }
+
+    PreferencesGroup {
+        title: @tr("DNS");
+        SwitchRow {
+            icon: Icons.globe;
+            title: @tr("Automatic DNS");
+            subtitle: @tr("Servers from your router or provider");
+            checked <=> root.net-dns-auto;
+            divider: !root.net-dns-auto;
+            toggled(v) => { root.net-changed(); }
+        }
+        if !root.net-dns-auto: VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+            VpnField { label: @tr("Servers"); placeholder: "1.1.1.1, 8.8.8.8"; text <=> root.net-dns; }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+                Button { text: "Cloudflare"; kind: ButtonKind.flat; clicked => { root.net-dns = "1.1.1.1, 1.0.0.1"; root.net-changed(); } }
+                Button { text: "Google"; kind: ButtonKind.flat; clicked => { root.net-dns = "8.8.8.8, 8.8.4.4"; root.net-changed(); } }
+                Button { text: "Quad9"; kind: ButtonKind.flat; clicked => { root.net-dns = "9.9.9.9, 149.112.112.112"; root.net-changed(); } }
+            }
+        }
+    }
+
+    PreferencesGroup {
+        title: @tr("Proxy");
+        SwitchRow {
+            icon: Icons.shield;
+            title: @tr("Use a proxy server");
+            subtitle: @tr("For apps started after the change");
+            checked <=> root.proxy-manual;
+            divider: root.proxy-manual;
+            toggled(v) => { root.net-changed(); }
+        }
+        if root.proxy-manual: VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+            VpnField { label: "HTTP"; placeholder: "proxy.local:3128"; text <=> root.proxy-http; }
+            VpnField { label: "HTTPS"; placeholder: @tr("Same as HTTP"); text <=> root.proxy-https; }
+            VpnField { label: "SOCKS"; placeholder: "proxy.local:1080"; text <=> root.proxy-socks; }
+            VpnField { label: @tr("Bypass for"); placeholder: "localhost, 127.0.0.1, .lan"; text <=> root.proxy-ignore; }
+        }
+    }
+
+    if root.net-message != "": BannerBox { text: root.net-message; }
+    HorizontalLayout {
+        alignment: end;
+        Button { text: @tr("Apply"); kind: ButtonKind.primary; clicked => { root.net-apply(); } }
+    }
 
     if root.saved.length > 0: PreferencesGroup {
         title: @tr("Saved networks");
@@ -2939,6 +3024,25 @@ export component SettingsWindow inherits Window {
     in-out property <bool> hot-corner: true;
     in-out property <[int]> hot-corners: [1, 0, 0, 0];
     in-out property <bool> switcher-current;
+    in property <string> wired-iface;
+    in property <string> wired-current;
+    in-out property <bool> net-manual;
+    in-out property <string> net-address;
+    in-out property <string> net-gateway;
+    in-out property <bool> net-dns-auto: true;
+    in-out property <string> net-dns;
+    in-out property <bool> proxy-manual;
+    in-out property <string> proxy-http;
+    in-out property <string> proxy-https;
+    in-out property <string> proxy-socks;
+    in-out property <string> proxy-ignore;
+    in-out property <string> net-message;
+    callback net-apply();
+    out property <string> t-gateway: @tr("gateway");
+    out property <string> t-bad-address: @tr("Check the address: it should look like 192.168.1.50/24.");
+    out property <string> t-bad-gateway: @tr("The gateway must be in the same network as the address.");
+    out property <string> t-bad-dns: @tr("DNS servers must be IP addresses, e.g. 1.1.1.1.");
+    out property <string> t-net-applied: @tr("Network settings applied.");
     in property <bool> pr-available;
     in property <[PrinterItem]> pr-printers;
     in property <[DeviceItem]> pr-devices;
@@ -3252,6 +3356,20 @@ export component SettingsWindow inherits Window {
                         vpn-remove(id) => { root.vpn-remove(id); }
                         vpn-browse => { root.vpn-browse(); }
                         vpn-save => { root.vpn-save(); }
+                        wired-iface: root.wired-iface;
+                        wired-current: root.wired-current;
+                        net-manual <=> root.net-manual;
+                        net-address <=> root.net-address;
+                        net-gateway <=> root.net-gateway;
+                        net-dns-auto <=> root.net-dns-auto;
+                        net-dns <=> root.net-dns;
+                        proxy-manual <=> root.proxy-manual;
+                        proxy-http <=> root.proxy-http;
+                        proxy-https <=> root.proxy-https;
+                        proxy-socks <=> root.proxy-socks;
+                        proxy-ignore <=> root.proxy-ignore;
+                        net-message: root.net-message;
+                        net-apply => { root.net-apply(); }
                     }
                     if root.section == 5: BluetoothPage {
                         available: root.bt-available;
