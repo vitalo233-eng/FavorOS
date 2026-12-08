@@ -9,10 +9,10 @@ import { Greeting, DesktopGreeting, DesktopIcons, DesktopItem } from "desktop.sl
 import { ControlCenter, CalendarPopover } from "control.slint";
 import { PowerMenu } from "power.slint";
 import { Overview, OverviewWindow, WorkspaceThumb, LauncherApp, FileResult, WindowSwitcher, SwitcherItem } from "overview.slint";
-import { LockScreen, Osd, Banner } from "lock.slint";
+import { LockScreen, Osd, Banner, LayoutSwitcher, LayoutTile } from "lock.slint";
 import { ScreenshotOverlay, ScreenshotWindowItem } from "screenshot.slint";
 import { WindowTitleBar } from "titlebar.slint";
-export { Theme, Icons, AppIcons, ShellState, Greeting, DockApp, DockPreviewItem, Notice, DayCell, OverviewWindow, WorkspaceThumb, LauncherApp, FileResult, DesktopItem, SwitcherItem, MenuItem, TrayIcon, ScreenshotWindowItem, WindowTitleBar }
+export { Theme, Icons, AppIcons, ShellState, Greeting, DockApp, DockPreviewItem, Notice, DayCell, OverviewWindow, WorkspaceThumb, LauncherApp, FileResult, DesktopItem, SwitcherItem, MenuItem, TrayIcon, ScreenshotWindowItem, WindowTitleBar, LayoutTile }
 
 export struct BannerItem {
     notice: Notice,
@@ -560,17 +560,28 @@ export component OsdWindow inherits Window {
     in property <image> osd-icon;
     in property <float> value;
     in property <bool> muted;
+    // Keyboard layouts instead of the level bar (layout switching, in the middle of the screen).
+    in property <bool> layout-mode;
+    in property <[LayoutTile]> layouts;
+    in property <int> layout-index;
     out property <length> osd-width: osd.width;
     out property <length> osd-height: osd.height;
 
     background: transparent;
 
     osd := Osd {
+        visible: !root.layout-mode;
         x: 32px;
         y: 24px;
         icon: root.osd-icon;
         value: root.value;
         muted: root.muted;
+    }
+    if root.layout-mode: LayoutSwitcher {
+        x: 32px;
+        y: 24px;
+        tiles: root.layouts;
+        current: root.layout-index;
     }
 }
 

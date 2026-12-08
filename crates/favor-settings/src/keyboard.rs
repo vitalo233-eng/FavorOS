@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use favor_input::{shortcuts, Combo, InputConfig, Shortcuts};
 
-const SWITCH: [&str; 4] = ["alt_shift", "ctrl_shift", "win_space", "caps"];
+const SWITCH: [&str; 11] = ["alt_shift", "ctrl_shift", "win_space", "caps", "alt_space", "ctrl_alt", "shifts", "rctrl", "ralt", "lwin", "custom"];
 const CAPS: [&str; 3] = ["caps", "ctrl", "none"];
 const COMPOSE: [&str; 6] = ["none", "ralt", "rwin", "menu", "rctrl", "caps"];
 
@@ -144,6 +144,14 @@ fn refresh(ui: &SettingsWindow, cfg: &InputConfig, sc: &Shortcuts) {
         .iter()
         .map(|(a, c)| ShortcutItem { key: a.as_str().into(), combo: c.map(|c| c.to_string().replace('+', " + ")).unwrap_or_default().into() })
         .collect();
+    ui.set_kb_layout_combo(
+        sc.binds
+            .iter()
+            .find(|(a, _)| a.as_str() == "layout_next")
+            .and_then(|(_, c)| c.map(|c| c.to_string().replace('+', " + ")))
+            .unwrap_or_default()
+            .into(),
+    );
     ui.set_kb_shortcuts(ModelRc::new(VecModel::from(items)));
 }
 
@@ -158,6 +166,28 @@ type Edit = dyn Fn(&SettingsWindow, &mut InputConfig, &mut Shortcuts);
 
 pub fn wire(ui: &SettingsWindow, root: &Path) {
     let root: PathBuf = root.to_path_buf();
+    // Keyboard backlight (only laptops that have one): read now and kept in step with the
+    // keyboard's own keys while the page is open.
+    if let Some((cur, max)) = favor_sys::hardware::read_kbd_backlight() {
+        ui.set_kb_light_max(max as f32);
+        ui.set_kb_light(cur as f32);
+        let weak = ui.as_weak();
+        ui.on_kb_light_changed(move || {
+            if let Some(ui) = weak.upgrade() {
+                favor_sys::hardware::write_kbd_backlight(ui.get_kb_light().round().max(0.0) as u32);
+            }
+        });
+        let weak = ui.as_weak();
+        let timer = slint::Timer::default();
+        timer.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(1000), move || {
+            if let (Some(ui), Some((cur, _))) = (weak.upgrade(), favor_sys::hardware::read_kbd_backlight()) {
+                if (ui.get_kb_light().round() as u32) != cur {
+                    ui.set_kb_light(cur as f32);
+                }
+            }
+        });
+        std::mem::forget(timer);
+    }
     let state = Rc::new(std::cell::RefCell::new((InputConfig::load(&root), Shortcuts::load(&root))));
     {
         let st = state.borrow();
@@ -282,7 +312,7 @@ pub fn wire(ui: &SettingsWindow, root: &Path) {
         });
     }
     ui.on_kb_modes_changed(make(Box::new(|ui, cfg, _| {
-        cfg.switch = SWITCH[ui.get_kb_switch().clamp(0, 3) as usize].to_string();
+        cfg.switch = SWITCH[ui.get_kb_switch().clamp(0, SWITCH.len() as i32 - 1) as usize].to_string();
         cfg.caps = CAPS[ui.get_kb_caps().clamp(0, 2) as usize].to_string();
         cfg.compose = COMPOSE[ui.get_kb_compose().clamp(0, 5) as usize].to_string();
         cfg.swap_alt_win = ui.get_kb_swap_alt_win();

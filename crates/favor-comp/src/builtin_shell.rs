@@ -5125,6 +5125,60 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         self.mark_dirty();
     }
 
+    /// Keyboard backlight keys: one level up / down, or on/off (off ↔ the last level, or max).
+    pub fn handle_kbd_backlight(&mut self, dir: i32) {
+        static LAST_ON: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let Some((cur, max)) = favor_sys::hardware::read_kbd_backlight() else { return };
+        let next = match dir {
+            0 if cur > 0 => {
+                LAST_ON.store(cur, std::sync::atomic::Ordering::Relaxed);
+                0
+            }
+            0 => match LAST_ON.load(std::sync::atomic::Ordering::Relaxed) {
+                0 => max,
+                l => l.min(max),
+            },
+            d if d > 0 => (cur + 1).min(max),
+            _ => cur.saturating_sub(1),
+        };
+        if next != cur {
+            favor_sys::hardware::write_kbd_backlight(next);
+        }
+        self.show_osd(OsdKind::KbdBacklight, next as f32 * 100.0 / max as f32, false);
+    }
+
+    /// Shows the keyboard layouts in the middle of the screen with the active one lit (on every
+    /// layout switch, for the OSD time).
+    pub fn show_layout_osd(&mut self) {
+        if !self.builtin_shell.is_enabled() || self.is_session_locked() {
+            return;
+        }
+        let codes = self.wm.input_config.layouts.clone();
+        if codes.len() < 2 {
+            return;
+        }
+        let tiles: Vec<(String, String)> = codes.iter().map(|c| (c.to_uppercase(), layout_display_name(c))).collect();
+        let current = (self.active_layout_index as usize).min(codes.len() - 1);
+        if let Some(old) = self.builtin_shell.osd_hide_timer.take() {
+            self.handle.remove(old);
+        }
+        if let Some(osd) = self.builtin_shell.osd.as_mut() {
+            osd.show_layouts(&tiles, current);
+        }
+        let timer = Timer::from_duration(OSD_DISPLAY_DURATION);
+        if let Ok(token) = self.handle.insert_source(timer, |_, _, state| {
+            state.builtin_shell.osd_hide_timer = None;
+            if let Some(osd) = state.builtin_shell.osd.as_mut() {
+                osd.hide();
+            }
+            state.mark_dirty();
+            TimeoutAction::Drop
+        }) {
+            self.builtin_shell.osd_hide_timer = Some(token);
+        }
+        self.mark_dirty();
+    }
+
     /// Handles hardware Volume Up / Volume Down keys with OSD feedback.
     pub fn handle_volume_step(&mut self, delta_pct: i32) {
         let next = (self.builtin_shell.system_status.volume + delta_pct as f32).clamp(0.0, 100.0);
@@ -9453,4 +9507,17 @@ mod tests {
 
         let _ = fs::remove_dir_all(&dir);
     }
+}
+
+/// Name of an XKB layout in its own language («Русский» for `ru`), from the interface language
+/// list; the code itself when no language uses it.
+pub fn layout_display_name(code: &str) -> String {
+    if code == "us" {
+        return "English".to_string();
+    }
+    favor_config::i18n::languages()
+        .iter()
+        .find(|l| l.xkb.split(',').last() == Some(code))
+        .map(|l| l.native.to_string())
+        .unwrap_or_else(|| code.to_uppercase())
 }

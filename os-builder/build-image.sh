@@ -834,6 +834,13 @@ grep -q gtk-sound-theme-name "${ROOTFS_DIR}/etc/gtk-3.0/settings.ini" 2>/dev/nul
     [[ -s "${ROOTFS_DIR}/etc/gtk-3.0/settings.ini" ]] || echo "[Settings]" > "${ROOTFS_DIR}/etc/gtk-3.0/settings.ini"
     echo "gtk-sound-theme-name=favoros" >> "${ROOTFS_DIR}/etc/gtk-3.0/settings.ini"
 }
+# GTK apps that draw their own titlebar get minimize and maximize too (GTK's default is close only).
+mkdir -p "${ROOTFS_DIR}/etc/gtk-4.0"
+for v in 3.0 4.0; do
+    ini="${ROOTFS_DIR}/etc/gtk-${v}/settings.ini"
+    [[ -s "$ini" ]] || echo "[Settings]" > "$ini"
+    grep -q gtk-decoration-layout "$ini" || echo "gtk-decoration-layout=:minimize,maximize,close" >> "$ini"
+done
 # Compatibility with WiLi OS names (old binfmt module parameter, old shortcuts).
 ln -sf favor-win "${ROOTFS_DIR}/usr/bin/winos-exec"
 ln -sf favor-win "${ROOTFS_DIR}/usr/bin/winos"

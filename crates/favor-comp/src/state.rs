@@ -1446,6 +1446,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             let (idx, short) = self.current_layout_info();
             ipc::broadcast_event(self, &format!("layout {idx} {short}"));
             self.sync_shell_wm_state();
+            self.show_layout_osd();
             true
         } else {
             false
@@ -1469,6 +1470,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             let (idx, short) = self.current_layout_info();
             ipc::broadcast_event(self, &format!("layout {idx} {short}"));
             self.sync_shell_wm_state();
+            self.show_layout_osd();
         }
         self.current_layout_info()
     }
@@ -1494,6 +1496,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             let (idx, short) = self.current_layout_info();
             ipc::broadcast_event(self, &format!("layout {idx} {short}"));
             self.sync_shell_wm_state();
+            self.show_layout_osd();
         }
         Ok(self.current_layout_info())
     }

@@ -1035,6 +1035,7 @@ impl CalendarLayer {
 pub enum OsdKind {
     Volume,
     Brightness,
+    KbdBacklight,
 }
 
 /// Embedded Slint `OsdWindow` layer shown above the dock for 1.5 s on volume/brightness keys.
@@ -1049,6 +1050,7 @@ pub struct OsdLayer {
     window_rect: RectF,
     sw_buf: Vec<PremultipliedRgbaColor>,
     sw_rgba: Vec<u8>,
+    layout_count: usize,
 }
 
 impl OsdLayer {
@@ -1110,6 +1112,7 @@ impl OsdLayer {
             window_rect: RectF::new(0.0, 0.0, OSD_WIDTH + 2.0 * POPOVER_PAD_X, OSD_HEIGHT + POPOVER_PAD_TOP + POPOVER_PAD_BOTTOM),
             sw_buf: Vec::new(),
             sw_rgba: Vec::new(),
+            layout_count: 1,
         };
         layer.apply_settings(settings);
         layer.recompute_layout(true);
@@ -1188,7 +1191,12 @@ impl OsdLayer {
                 }
             }
             OsdKind::Brightness => icons.get_brightness(),
+            OsdKind::KbdBacklight => icons.get_keyboard(),
         };
+        if self.component.get_layout_mode() {
+            self.component.set_layout_mode(false);
+            self.recompute_layout(false);
+        }
         self.component.set_osd_icon(icon);
         self.component.set_value(val);
         self.component.set_muted(muted && kind == OsdKind::Volume);
@@ -1200,7 +1208,36 @@ impl OsdLayer {
         self.visible = false;
     }
 
+    /// Shows the keyboard layouts (`(short, name)`) in the middle of the screen with `current`
+    /// highlighted.
+    pub fn show_layouts(&mut self, layouts: &[(String, String)], current: usize) {
+        let tiles: Vec<crate::ui::LayoutTile> = layouts
+            .iter()
+            .map(|(short, name)| crate::ui::LayoutTile { short: short.as_str().into(), name: name.as_str().into() })
+            .collect();
+        self.layout_count = tiles.len().max(1);
+        self.component.set_layouts(slint::ModelRc::new(slint::VecModel::from(tiles)));
+        self.component.set_layout_index(current as i32);
+        self.component.set_layout_mode(true);
+        self.recompute_layout(false);
+        self.visible = true;
+        self.adapter.request_redraw_now();
+    }
+
     fn recompute_layout(&mut self, initial: bool) {
+        if self.component.get_layout_mode() {
+            // Centered tile row: 128 px tiles, 10 px gaps, 14 px padding.
+            let n = self.layout_count as f32;
+            let w = n * 128.0 + (n - 1.0) * 10.0 + 28.0;
+            let h = 132.0;
+            let win_w = (w + 2.0 * POPOVER_PAD_X).ceil();
+            let win_h = (h + POPOVER_PAD_TOP + POPOVER_PAD_BOTTOM).ceil();
+            let ox = ((self.output_w - w) * 0.5).max(8.0);
+            let oy = ((self.output_h - h) * 0.5).max(48.0);
+            self.window_rect = RectF::new(ox - POPOVER_PAD_X, oy - POPOVER_PAD_TOP, win_w, win_h);
+            self.adapter.set_logical_size_and_scale(win_w as u32, win_h as u32, self.scale);
+            return;
+        }
         let ox = ((self.output_w - OSD_WIDTH) * 0.5).max(8.0);
         let oy = (self.output_h - self.dock_clearance - OSD_HEIGHT - 24.0).max(48.0);
         let win_w = (OSD_WIDTH + 2.0 * POPOVER_PAD_X).ceil();

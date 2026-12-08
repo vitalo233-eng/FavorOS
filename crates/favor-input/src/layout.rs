@@ -10,7 +10,8 @@ pub struct InputConfig {
     pub layouts: Vec<String>,
     /// Optional XKB variants, parallel to `layouts` (empty string = default).
     pub variants: Vec<String>,
-    /// How to switch layouts: `alt_shift`, `ctrl_shift`, `win_space`, `caps`.
+    /// How to switch layouts: `alt_shift`, `ctrl_shift`, `win_space`, `caps`, `alt_space`,
+    /// `ctrl_alt`, `shifts`, `rctrl`, `ralt`, `lwin`, or `custom` (the `layout_next` shortcut).
     pub switch: String,
     /// Caps Lock behaviour: `caps` (normal), `ctrl` (extra Ctrl), `none`.
     pub caps: String,
@@ -103,7 +104,14 @@ impl InputConfig {
             "ctrl_shift" => opts.push("grp:ctrl_shift_toggle"),
             "win_space" => opts.push("grp:win_space_toggle"),
             "caps" => opts.push("grp:caps_toggle"),
-            "none" => {}
+            "alt_space" => opts.push("grp:alt_space_toggle"),
+            "ctrl_alt" => opts.push("grp:ctrl_alt_toggle"),
+            "shifts" => opts.push("grp:shifts_toggle"),
+            "rctrl" => opts.push("grp:rctrl_toggle"),
+            "ralt" => opts.push("grp:toggle"),
+            "lwin" => opts.push("grp:lwin_toggle"),
+            // Own combination: the compositor's `layout_next` shortcut switches.
+            "none" | "custom" => {}
             _ => opts.push("grp:alt_shift_toggle"),
         }
         match self.caps.as_str() {
@@ -122,7 +130,12 @@ impl InputConfig {
         if self.swap_alt_win {
             opts.push("altwin:swap_alt_win");
         }
-        opts.push("grp_led:caps");
+        // The Caps Lock light shows Caps Lock. (It used to show the layout: lit on the second
+        // layout, so it looked like Caps Lock was on while letters stayed lower-case.) Only when
+        // Caps Lock itself switches layouts does its light show the layout.
+        if self.switch == "caps" {
+            opts.push("grp_led:caps");
+        }
         opts.join(",")
     }
 }

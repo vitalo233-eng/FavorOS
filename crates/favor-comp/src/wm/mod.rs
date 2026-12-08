@@ -1848,6 +1848,12 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         #[allow(irrefutable_let_patterns)]
         if let Some(toplevel) = window.0.toplevel() {
             toplevel.send_close();
+        } else if let Some(xs) = window.0.x11_surface() {
+            // X11 windows (Wine programs, XWayland apps): WM_DELETE_WINDOW, or a kill for
+            // clients that do not support it.
+            if let Err(err) = xs.close() {
+                tracing::warn!(id, %err, "Failed to close X11 window");
+            }
         }
         self.mark_dirty();
         Ok(())

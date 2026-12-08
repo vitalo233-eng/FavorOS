@@ -2136,7 +2136,6 @@ component PointerPage inherits VerticalLayout {
     in-out property <float> touchpad-scroll: 1.0;
     in-out property <int> cursor-size: 0;
     callback changed();
-    property <int> test-clicks;
     // Mouse and touchpad each on its own tab.
     in-out property <int> device-tab: 0;
 
@@ -2148,10 +2147,13 @@ component PointerPage inherits VerticalLayout {
         subtitle: @tr("Pointer speed, scrolling and touchpad gestures");
     }
 
-    Segmented {
-        width: 280px;
-        items: [@tr("Mouse"), @tr("Touchpad")];
-        current <=> root.device-tab;
+    HorizontalLayout {
+        alignment: start;
+        Segmented {
+            width: 280px;
+            items: [@tr("Mouse"), @tr("Touchpad")];
+            current <=> root.device-tab;
+        }
     }
 
     if root.device-tab == 1: PreferencesGroup {
@@ -2274,36 +2276,13 @@ component PointerPage inherits VerticalLayout {
 
     PreferencesGroup {
         title: @tr("Pointer");
-        Row {
+        ComboRow {
             title: @tr("Pointer size");
-            Segmented {
-                width: 260px;
-                items: [@tr("Default"), @tr("Medium"), @tr("Large"), @tr("Huge")];
-                current <=> root.cursor-size;
-                selected => { root.changed(); }
-            }
-        }
-        // Try the settings: double-click / click counter (GNOME «Test settings»).
-        Rectangle {
-            height: 92px;
-            border-radius: Theme.radius-m;
-            background: tarea.pressed ? Theme.accent-soft : tarea.has-hover ? Theme.surface-hover : transparent;
-            animate background { duration: Theme.fast; }
-            VerticalLayout {
-                alignment: center;
-                spacing: 4px;
-                Text {
-                    horizontal-alignment: center;
-                    text: root.test-clicks == 0 ? @tr("Try it: click or double-click here, scroll over it")
-                        : root.test-clicks == 2 ? @tr("Double click!") : @tr("Single click");
-                    color: root.test-clicks == 2 ? Theme.accent : Theme.text-dim;
-                    font-weight: root.test-clicks == 2 ? 700 : 400;
-                }
-            }
-            tarea := TouchArea {
-                clicked => { root.test-clicks = 1; }
-                double-clicked => { root.test-clicks = 2; }
-            }
+            items: [@tr("Default"), @tr("Medium"), @tr("Large"), @tr("Huge")];
+            current <=> root.cursor-size;
+            popup-width: 200px;
+            divider: false;
+            selected => { root.changed(); }
         }
     }
 }
@@ -2323,6 +2302,12 @@ component KeyboardPage inherits VerticalLayout {
     callback typing-changed();
     in property <[ShortcutItem]> shortcuts;
     in-out property <string> recording;
+    // Combination of the «Next layout» shortcut (used when switching is «Your own combination»).
+    in property <string> layout-combo;
+    // Keyboard backlight: maximum level (0 = no backlight) and the current level.
+    in property <float> light-max;
+    in-out property <float> light;
+    callback light-changed();
     callback remove-layout(int);
     callback move-layout(int, int);
     callback preview-layout(int);
@@ -2389,10 +2374,35 @@ component KeyboardPage inherits VerticalLayout {
         title: @tr("Layout switching");
         ComboRow {
             title: @tr("Switch layouts with");
-            items: ["Alt+Shift", "Ctrl+Shift", "Super+Space", "Caps Lock"];
+            items: ["Alt+Shift", "Ctrl+Shift", "Super+Space", "Caps Lock", "Alt+Space", "Ctrl+Alt",
+                "Shift + Shift", @tr("Right Ctrl"), @tr("Right Alt"), @tr("Left Win"), @tr("Your own combination")];
             current <=> root.switch-mode;
-            popup-width: 200px;
+            popup-width: 240px;
             selected => { root.modes-changed(); }
+        }
+        if root.switch-mode == 10: Row {
+            title: @tr("Your combination");
+            subtitle: @tr("Click and press the keys that should switch the layout");
+            Rectangle {
+                width: own-chip.preferred-width + 24px;
+                height: 30px;
+                border-radius: 8px;
+                background: root.recording == "layout_next" ? Theme.accent-soft : Theme.surface-2;
+                border-width: 1px;
+                border-color: root.recording == "layout_next" ? Theme.accent : Theme.border;
+                own-chip := Text {
+                    text: root.recording == "layout_next" ? @tr("Press keys…") : root.layout-combo == "" ? @tr("Off") : root.layout-combo;
+                    color: Theme.text;
+                    font-size: Theme.font-s + 1px;
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.recording = root.recording == "layout_next" ? "" : "layout_next";
+                        capture.focus();
+                    }
+                }
+            }
         }
         ComboRow {
             title: @tr("Caps Lock key");
@@ -2420,6 +2430,21 @@ component KeyboardPage inherits VerticalLayout {
             checked <=> root.swap-alt-win;
             divider: false;
             toggled => { root.modes-changed(); }
+        }
+    }
+
+    // Laptops with a lit keyboard (the level also follows the keyboard's own backlight keys).
+    if root.light-max > 0: PreferencesGroup {
+        title: @tr("Keyboard backlight");
+        SliderRow {
+            title: @tr("Brightness");
+            minimum: 0;
+            maximum: root.light-max;
+            value <=> root.light;
+            value-label: root.light <= 0.5 ? @tr("Off") : round(root.light * 100 / root.light-max) + "%";
+            slider-width: 210px;
+            divider: false;
+            changed => { root.light-changed(); }
         }
     }
 
@@ -3486,8 +3511,12 @@ export component SettingsWindow inherits Window {
     in-out property <float> kb-repeat-delay: 250;
     in-out property <float> kb-repeat-rate: 25;
     in-out property <bool> kb-numlock;
+    in property <float> kb-light-max;
+    in-out property <float> kb-light;
+    callback kb-light-changed();
     in property <[ShortcutItem]> kb-shortcuts;
     in-out property <string> kb-recording;
+    in property <string> kb-layout-combo;
     callback kb-remove-layout(int);
     callback kb-modes-changed();
     callback kb-record(string, string, bool, bool, bool, bool);
@@ -3721,9 +3750,13 @@ export component SettingsWindow inherits Window {
                         repeat-delay <=> root.kb-repeat-delay;
                         repeat-rate <=> root.kb-repeat-rate;
                         numlock <=> root.kb-numlock;
+                        light-max: root.kb-light-max;
+                        light <=> root.kb-light;
+                        light-changed => { root.kb-light-changed(); }
                         typing-changed => { root.changed(); }
                         shortcuts: root.kb-shortcuts;
                         recording <=> root.kb-recording;
+                        layout-combo: root.kb-layout-combo;
                         move-layout(i, d) => { root.kb-move(i, d); }
                         preview-layout(i) => { root.kb-preview(i); }
                         open-add => { root.kb-query = ""; root.kb-selected = -1; root.kb-dialog = 1; root.kb-search(""); }

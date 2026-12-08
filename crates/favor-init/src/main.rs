@@ -1022,6 +1022,14 @@ fn run_stage2() {
     bring_up_network();
     spawn_time_sync(favor_root);
     spawn_kernel_log();
+    // Settings (the desktop user) sets the keyboard backlight level directly.
+    if let Ok(rd) = fs::read_dir("/sys/class/leds") {
+        for e in rd.flatten() {
+            if e.file_name().to_string_lossy().contains("kbd_backlight") {
+                let _ = fs::set_permissions(e.path().join("brightness"), fs::Permissions::from_mode(0o666));
+            }
+        }
+    }
     spawn_cache_reaper(favor_root);
     init_printing(favor_root);
     init_firewall(favor_root);

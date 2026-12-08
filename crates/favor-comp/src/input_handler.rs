@@ -72,6 +72,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 | KeyAction::VolumeMute
                 | KeyAction::BrightnessUp
                 | KeyAction::BrightnessDown
+                | KeyAction::KbdBacklight(_)
                 | KeyAction::PowerMenu => {}
                 _ => return,
             }
@@ -296,6 +297,10 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
             KeyAction::BrightnessDown => {
                 self.handle_brightness_step(-5);
+            }
+
+            KeyAction::KbdBacklight(dir) => {
+                self.handle_kbd_backlight(dir);
             }
 
             KeyAction::Lock => {
@@ -2348,6 +2353,8 @@ enum KeyAction {
     VolumeMute,
     BrightnessUp,
     BrightnessDown,
+    /// Keyboard backlight keys: step up (`1`), down (`-1`), on/off (`0`).
+    KbdBacklight(i32),
     Lock,
     PowerMenu,
     None,
@@ -2364,6 +2371,9 @@ fn lookup_fixed_hardware_key(evdev_code: u16) -> Option<KeyAction> {
         "vol_up" => Some(KeyAction::VolumeUp),
         "bright_down" => Some(KeyAction::BrightnessDown),
         "bright_up" => Some(KeyAction::BrightnessUp),
+        "kbd_light_up" => Some(KeyAction::KbdBacklight(1)),
+        "kbd_light_down" => Some(KeyAction::KbdBacklight(-1)),
+        "kbd_light_toggle" => Some(KeyAction::KbdBacklight(0)),
         "power" => Some(KeyAction::PowerMenu),
         _ => None,
     }
@@ -2376,6 +2386,9 @@ fn lookup_multimedia_keysym(keysym: Keysym) -> Option<KeyAction> {
         xkb::KEY_XF86AudioRaiseVolume => Some(KeyAction::VolumeUp),
         xkb::KEY_XF86MonBrightnessDown => Some(KeyAction::BrightnessDown),
         xkb::KEY_XF86MonBrightnessUp => Some(KeyAction::BrightnessUp),
+        xkb::KEY_XF86KbdBrightnessUp => Some(KeyAction::KbdBacklight(1)),
+        xkb::KEY_XF86KbdBrightnessDown => Some(KeyAction::KbdBacklight(-1)),
+        xkb::KEY_XF86KbdLightOnOff => Some(KeyAction::KbdBacklight(0)),
         xkb::KEY_XF86PowerOff => Some(KeyAction::PowerMenu),
         _ => None,
     }

@@ -399,6 +399,50 @@ export component Osd inherits Glass {
     }
 }
 
+// Keyboard layout switcher shown in the middle of the screen (GNOME-style): every layout as a
+// tile, the active one lit in the accent colour.
+export struct LayoutTile {
+    short: string,
+    name: string,
+}
+
+export component LayoutSwitcher inherits Glass {
+    in property <[LayoutTile]> tiles;
+    in property <int> current;
+    width: row.preferred-width;
+    height: 132px;
+    border-radius: 26px;
+    strength: 1.3;
+    row := HorizontalLayout {
+        padding: 14px;
+        spacing: 10px;
+        for t[i] in root.tiles: Rectangle {
+            width: 128px;
+            border-radius: 18px;
+            background: i == root.current ? Theme.accent : Theme.surface-2.transparentize(0.3);
+            animate background { duration: Theme.fast; }
+            VerticalLayout {
+                alignment: center;
+                spacing: 6px;
+                Text {
+                    text: t.short;
+                    horizontal-alignment: center;
+                    font-size: 30px;
+                    font-weight: 800;
+                    color: i == root.current ? Theme.text-on-accent : Theme.text;
+                }
+                Text {
+                    text: t.name;
+                    horizontal-alignment: center;
+                    font-size: 12px;
+                    overflow: elide;
+                    color: i == root.current ? Theme.text-on-accent : Theme.text-dim;
+                }
+            }
+        }
+    }
+}
+
 // Notification banner (top right).
 export component Banner inherits Glass {
     in property <Notice> notice;

@@ -302,3 +302,30 @@ mod tests {
         assert!(terminate_process(std::process::id()).is_err());
     }
 }
+
+/// Keyboard backlight LED (`/sys/class/leds/*kbd_backlight*`), if the laptop has one.
+pub fn kbd_backlight_dir() -> Option<PathBuf> {
+    let mut v: Vec<PathBuf> = fs::read_dir("/sys/class/leds")
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().contains("kbd_backlight")))
+        .collect();
+    v.sort();
+    v.into_iter().next()
+}
+
+/// Keyboard backlight `(level, max_level)`.
+pub fn read_kbd_backlight() -> Option<(u32, u32)> {
+    let dir = kbd_backlight_dir()?;
+    let cur = fs::read_to_string(dir.join("brightness")).ok()?.trim().parse().ok()?;
+    let max: u32 = fs::read_to_string(dir.join("max_brightness")).ok()?.trim().parse().ok()?;
+    (max > 0).then_some((cur, max))
+}
+
+/// Sets the keyboard backlight level (clamped to `0..=max`).
+pub fn write_kbd_backlight(level: u32) -> bool {
+    let Some(dir) = kbd_backlight_dir() else { return false };
+    let Some((_, max)) = read_kbd_backlight() else { return false };
+    fs::write(dir.join("brightness"), level.min(max).to_string()).is_ok()
+}

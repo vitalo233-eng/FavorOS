@@ -10,12 +10,14 @@ export global Theme {
     in-out property <bool> high-contrast: false;
     in-out property <float> text-scale: 1.0;
 
-    // Surfaces (window background → cards → raised elements)
-    out property <color> window-bg: high-contrast ? (dark ? #000000 : #FFFFFF) : dark ? #0A1020 : #F4F7FD;
-    out property <color> surface: dark ? #111A30E6 : #FFFFFFE6;
-    out property <color> surface-2: dark ? #18233DF0 : #EEF3FBF0;
-    out property <color> surface-hover: dark ? #1F2C4A : #E6EEFA;
-    out property <color> surface-press: dark ? #26365A : #DCE6F6;
+    // Surfaces (window background → cards → raised elements), toned by the accent colour: a
+    // violet accent gives violet-navy windows, an emerald one green-navy (Settings → Appearance).
+    // `mix(accent, f)` keeps `f` of the base; the default ocean accent stays close to the classic navy.
+    out property <color> window-bg: high-contrast ? (dark ? #000000 : #FFFFFF) : dark ? #090D19.mix(accent, 0.93) : #F4F6FB.mix(accent, 0.95);
+    out property <color> surface: dark ? #10162AE6.mix(accent.transparentize(0.1), 0.92) : #FFFFFFE6.mix(accent.transparentize(0.1), 0.97);
+    out property <color> surface-2: dark ? #161E36F0.mix(accent.transparentize(0.06), 0.91) : #EEF2F9F0.mix(accent.transparentize(0.06), 0.95);
+    out property <color> surface-hover: dark ? #1C2742.mix(accent, 0.89) : #E6EBF6.mix(accent, 0.93);
+    out property <color> surface-press: dark ? #233150.mix(accent, 0.87) : #DAE2F2.mix(accent, 0.91);
     out property <color> border: high-contrast ? (dark ? #FFFFFF8C : #0F172A99) : dark ? #FFFFFF14 : #0F172A14;
     out property <color> border-strong: high-contrast ? (dark ? #FFFFFFD9 : #0F172AD9) : dark ? #FFFFFF26 : #0F172A26;
     out property <color> scrim: dark ? #02040ACC : #0F172A66;
