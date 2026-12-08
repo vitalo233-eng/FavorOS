@@ -11,6 +11,8 @@ export struct DockApp {
     running: bool,
     focused: bool,
     bounce: length,
+    /// Open windows of the app (one dot each under the icon when more than one, up to four).
+    windows: int,
 }
 
 export struct Notice {

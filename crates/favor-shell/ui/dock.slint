@@ -16,6 +16,13 @@ export component Dock inherits Rectangle {
     in-out property <string> hovered-app-id;
     callback launch(string);
     callback context(string, length, length);
+    // Rearranging: an icon dragged along the dock (dock-local position), then dropped.
+    callback drag-move(string, length, length);
+    callback drag-end(string, length, length);
+    in-out property <string> drag-id;
+    private property <bool> suppress-click;
+    private property <length> press-x;
+    private property <length> press-y;
 
     private property <length> gap: 10px;
     private property <length> pad: 10px;
@@ -70,6 +77,8 @@ export component Dock inherits Rectangle {
                 y: -app.bounce;
                 width: parent.width;
                 height: parent.height;
+                opacity: root.drag-id == app.id ? 0.35 : 1;
+                animate opacity { duration: Theme.fast; }
                 // Hover glow: a soft accent halo behind the icon.
                 Rectangle {
                     x: -5px;
@@ -116,8 +125,8 @@ export component Dock inherits Rectangle {
                     Image { source: Icons.plus; width: s * 0.36; height: s * 0.36; colorize: Theme.accent; }
                 }
             }
-            // Running indicator (wider for the focused app).
-            if app.running: Rectangle {
+            // Running indicator (wider for the focused app); several windows show one dot each.
+            if app.running && app.windows <= 1: Rectangle {
                 y: root.icon-size + 4px;
                 x: (parent.width - self.width) / 2;
                 width: app.focused ? 14px : 5px;
@@ -125,6 +134,21 @@ export component Dock inherits Rectangle {
                 border-radius: 2px;
                 background: app.focused ? Theme.accent : Theme.accent.transparentize(0.45);
                 animate width, background { duration: Theme.normal; }
+            }
+            if app.running && app.windows > 1: Rectangle {
+                property <int> n: min(app.windows, 4);
+                y: root.icon-size + 4px;
+                width: self.n * 5px + (self.n - 1) * 3px;
+                x: (parent.width - self.width) / 2;
+                height: 4px;
+                for d in self.n: Rectangle {
+                    x: d * 8px;
+                    width: 5px;
+                    height: 4px;
+                    border-radius: 2px;
+                    background: app.focused ? Theme.accent : Theme.accent.transparentize(0.45);
+                    animate background { duration: Theme.normal; }
+                }
             }
             item-ta := TouchArea {
                 enabled: !root.vertical;
@@ -139,8 +163,30 @@ export component Dock inherits Rectangle {
                         root.hovered-app-id = "";
                     }
                 }
-                clicked => { root.launch(app.id); }
+                clicked => {
+                    if root.drag-id == "" && !root.suppress-click { root.launch(app.id); }
+                }
+                moved => {
+                    if self.pressed {
+                        if root.drag-id == "" && (abs(self.mouse-x - root.press-x) > 10px || abs(self.mouse-y - root.press-y) > 10px) {
+                            root.drag-id = app.id;
+                        }
+                        if root.drag-id == app.id {
+                            root.drag-move(app.id, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                        }
+                    }
+                }
                 pointer-event(e) => {
+                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                        root.suppress-click = false;
+                        root.press-x = self.mouse-x;
+                        root.press-y = self.mouse-y;
+                    }
+                    if e.kind == PointerEventKind.up && e.button == PointerEventButton.left && root.drag-id == app.id {
+                        root.suppress-click = true;
+                        root.drag-end(app.id, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                        root.drag-id = "";
+                    }
                     if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
                         root.context(app.id, self.absolute-position.x + self.width / 2, self.absolute-position.y);
                     }
@@ -222,7 +268,7 @@ export component Dock inherits Rectangle {
                     Image { source: Icons.plus; width: s * 0.36; height: s * 0.36; colorize: Theme.accent; }
                 }
             }
-            if app.running: Rectangle {
+            if app.running && app.windows <= 1: Rectangle {
                 x: root.position == 1 ? -8px : (root.icon-size + 4px);
                 y: (parent.height - self.height) / 2;
                 width: 4px;
@@ -230,6 +276,21 @@ export component Dock inherits Rectangle {
                 border-radius: 2px;
                 background: app.focused ? Theme.accent : Theme.accent.transparentize(0.45);
                 animate height, background { duration: Theme.normal; }
+            }
+            if app.running && app.windows > 1: Rectangle {
+                property <int> n: min(app.windows, 4);
+                x: root.position == 1 ? -8px : (root.icon-size + 4px);
+                height: self.n * 5px + (self.n - 1) * 3px;
+                y: (parent.height - self.height) / 2;
+                width: 4px;
+                for d in self.n: Rectangle {
+                    y: d * 8px;
+                    width: 4px;
+                    height: 5px;
+                    border-radius: 2px;
+                    background: app.focused ? Theme.accent : Theme.accent.transparentize(0.45);
+                    animate background { duration: Theme.normal; }
+                }
             }
             vitem-ta := TouchArea {
                 enabled: root.vertical;
@@ -244,8 +305,30 @@ export component Dock inherits Rectangle {
                         root.hovered-app-id = "";
                     }
                 }
-                clicked => { root.launch(app.id); }
+                clicked => {
+                    if root.drag-id == "" && !root.suppress-click { root.launch(app.id); }
+                }
+                moved => {
+                    if self.pressed {
+                        if root.drag-id == "" && (abs(self.mouse-x - root.press-x) > 10px || abs(self.mouse-y - root.press-y) > 10px) {
+                            root.drag-id = app.id;
+                        }
+                        if root.drag-id == app.id {
+                            root.drag-move(app.id, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                        }
+                    }
+                }
                 pointer-event(e) => {
+                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                        root.suppress-click = false;
+                        root.press-x = self.mouse-x;
+                        root.press-y = self.mouse-y;
+                    }
+                    if e.kind == PointerEventKind.up && e.button == PointerEventButton.left && root.drag-id == app.id {
+                        root.suppress-click = true;
+                        root.drag-end(app.id, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                        root.drag-id = "";
+                    }
                     if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
                         root.context(
                             app.id,

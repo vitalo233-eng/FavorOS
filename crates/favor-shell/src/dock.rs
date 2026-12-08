@@ -89,6 +89,18 @@ pub enum DockAction {
         local_x: f32,
         local_y: f32,
     },
+    /// An icon is being dragged along the dock (dock-local position).
+    DragMove {
+        id: String,
+        local_x: f32,
+        local_y: f32,
+    },
+    /// The dragged icon was released (dock-local position).
+    DragEnd {
+        id: String,
+        local_x: f32,
+        local_y: f32,
+    },
 }
 
 /// Context menu items for a dock icon.
@@ -160,13 +172,21 @@ fn item_matches_window_app_id(item: &DockItemState, catalog: &[App], app_id: &st
 /// so after «Try FavorOS» the installer stays one click away.
 pub fn effective_pinned(settings: &favor_config::Settings) -> Vec<String> {
     let mut v = settings.dock.pinned.clone();
-    let live = std::fs::read_to_string("/proc/cmdline")
-        .map(|c| c.split_whitespace().any(|w| w == "favoros.live=1" || w == "favoros.installer=1"))
-        .unwrap_or(false);
+    let live = is_live_session();
     if live && !v.iter().any(|p| p == "favor-install") {
         v.push("favor-install".into());
     }
+    if !live {
+        v.retain(|p| p != "favor-install");
+    }
     v
+}
+
+/// True on the system booted from the USB stick / ISO (live session or installer).
+pub fn is_live_session() -> bool {
+    std::fs::read_to_string("/proc/cmdline")
+        .map(|c| c.split_whitespace().any(|w| w == "favoros.live=1" || w == "favoros.installer=1"))
+        .unwrap_or(false)
 }
 
 fn drop_placeholder() -> DockItemState {
@@ -461,12 +481,13 @@ pub fn dock_glass_thickness(icon_size: u32) -> f32 {
 }
 
 /// Exclusive zone thickness reserved on the dock's screen edge (0 in `AutoHide` mode).
+/// Screen edge reserved for the dock: only when it is always shown. With smart hiding windows
+/// use the whole screen (a maximized window reaches the bottom) and the dock gets out of the way
+/// when a window covers it, as in Ubuntu.
 pub fn dock_exclusive_thickness(icon_size: u32, visibility: DockVisibility) -> i32 {
     match visibility {
-        DockVisibility::AutoHide => 0,
-        DockVisibility::Always | DockVisibility::Intelligent => {
-            (dock_glass_thickness(icon_size) + DOCK_EDGE_MARGIN).ceil() as i32
-        }
+        DockVisibility::AutoHide | DockVisibility::Intelligent => 0,
+        DockVisibility::Always => (dock_glass_thickness(icon_size) + DOCK_EDGE_MARGIN).ceil() as i32,
     }
 }
 
@@ -829,6 +850,18 @@ impl DockLayer {
                     local_x: x,
                     local_y: y,
                 });
+            });
+        }
+        {
+            let q = actions.clone();
+            component.on_drag_move(move |id, x, y| {
+                q.borrow_mut().push(DockAction::DragMove { id: id.into(), local_x: x, local_y: y });
+            });
+        }
+        {
+            let q = actions.clone();
+            component.on_drag_end(move |id, x, y| {
+                q.borrow_mut().push(DockAction::DragEnd { id: id.into(), local_x: x, local_y: y });
             });
         }
 
@@ -1275,6 +1308,33 @@ impl DockLayer {
         self.adapter.request_redraw_now();
     }
 
+    /// Slot (counted without the placeholder) of the icon `id`.
+    pub fn slot_of(&self, id: &str) -> Option<usize> {
+        self.items.iter().filter(|it| it.id != DROP_PLACEHOLDER_ID).position(|it| it.id == id)
+    }
+
+    /// The string `id` is pinned under in `Settings.dock.pinned` (its `.desktop` key).
+    pub fn pin_key_of(&self, id: &str) -> Option<String> {
+        self.items
+            .iter()
+            .find(|it| it.id == id && it.pinned && !it.pin_key.is_empty())
+            .map(|it| it.pin_key.clone())
+    }
+
+    /// Like [`Self::pinned_index_for_slot`] while the icon `dragged` is moved (left out of the
+    /// count; `slot` is counted without it too).
+    pub fn pinned_index_for_slot_excluding(&self, slot: usize, stored_pins: &[String], dragged: &str) -> usize {
+        let before = self
+            .items
+            .iter()
+            .filter(|it| it.id != DROP_PLACEHOLDER_ID && it.id != dragged)
+            .take(slot)
+            .filter(|it| it.pinned)
+            .filter(|it| stored_pins.iter().any(|p| p.eq_ignore_ascii_case(&it.pin_key) || p.eq_ignore_ascii_case(&it.id)))
+            .count();
+        before.min(stored_pins.len())
+    }
+
     /// Index in `Settings.dock.pinned` that corresponds to dock slot `slot` (pinned items come
     /// first in the dock; the live-only installer entry is not stored).
     pub fn pinned_index_for_slot(&self, slot: usize, stored_pins: &[String]) -> usize {
@@ -1356,6 +1416,7 @@ impl DockLayer {
                 running: item.running,
                 focused: item.focused,
                 bounce,
+                windows: item.window_ids.len() as i32,
             });
         }
         self.component
@@ -1854,7 +1915,7 @@ mod tests {
             false,
             true,
         ));
-        assert!(dock_exclusive_thickness(44, DockVisibility::Intelligent) > 0);
+        assert_eq!(dock_exclusive_thickness(44, DockVisibility::Intelligent), 0);
 
         // AutoHide: no exclusive zone, hides unless pointer at edge or inside dock.
         assert_eq!(dock_exclusive_thickness(44, DockVisibility::AutoHide), 0);
