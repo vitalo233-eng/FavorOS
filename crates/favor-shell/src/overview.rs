@@ -48,8 +48,11 @@ const CELL_W: f32 = 132.0;
 const CELL_H: f32 = 140.0;
 const ITEM_W: f32 = 116.0;
 const ITEM_H: f32 = 126.0;
-/// Pointer this close to another tile's icon centre makes a folder instead of reordering.
-const MERGE_RADIUS: f32 = 26.0;
+/// Dropping inside a tile (minus this margin on its sides and bottom) makes a folder with it;
+/// the strips between tiles reorder.
+const MERGE_INSET: f32 = 20.0;
+/// The grid opens a gap for a reorder only after the pointer rests between tiles this long.
+const REFLOW_DWELL: std::time::Duration = std::time::Duration::from_millis(200);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Rect {
@@ -503,6 +506,8 @@ pub struct OverviewLayer {
     grid_items: Vec<GridItem>,
     app_drag: AppDrag,
     open_folder: Option<String>,
+    /// Slot the pointer rests over between tiles, and since when (see `REFLOW_DWELL`).
+    pending_slot: Option<(usize, std::time::Instant)>,
     grid_scroll: f32,
     last_pointer: Cell<LogicalPosition>,
     pointer_inside: Cell<bool>,
@@ -685,6 +690,7 @@ impl OverviewLayer {
             grid_items: Vec::new(),
             app_drag: AppDrag::None,
             open_folder: None,
+            pending_slot: None,
             grid_scroll: 0.0,
             last_pointer: Cell::new(LogicalPosition::new(0.0, 0.0)),
             pointer_inside: Cell::new(false),
@@ -1380,26 +1386,54 @@ impl OverviewLayer {
                 None => AppDrop::None,
             }
         } else if self.grid_rect().contains(x, y) && !searching {
-            let slots = self.display_slots();
+            // Hit-testing uses the resting layout (tile i in slot i, the lifted tile's hole kept),
+            // not the reflowed one: a tile that slid aside to make room would otherwise run away
+            // from the pointer and never take a drop.
             let over = (0..self.grid_items.len()).find(|i| {
                 let from_grid = matches!(src, AppSrc::Grid) && *i == index;
                 if from_grid {
                     return false;
                 }
-                let r = self.slot_rect(slots[*i]);
-                let (cx, cy) = (r.x + r.w / 2.0, r.y + 46.0);
-                ((x - cx).powi(2) + (y - cy).powi(2)).sqrt() <= MERGE_RADIUS
+                let r = self.slot_rect(*i);
+                x >= r.x + MERGE_INSET && x <= r.x + r.w - MERGE_INSET && y >= r.y && y <= r.y + r.h - MERGE_INSET
             });
             let is_app = Self::dragged_app_id(&key).is_some();
             match over {
-                Some(i) if is_app => AppDrop::Merge(i),
+                // Over a tile: a folder with it (or into that folder); the grid stays put.
+                Some(i) if is_app => {
+                    self.pending_slot = None;
+                    AppDrop::Merge(i)
+                }
                 _ => {
                     let g = self.grid_rect();
                     let cols = self.app_grid_columns();
                     let col = (((x - g.x) / CELL_W).floor().max(0.0) as usize).min(cols - 1);
                     let row = ((y - g.y + self.grid_scroll) / CELL_H).floor().max(0.0) as usize;
                     let others = self.grid_items.len() - usize::from(matches!(src, AppSrc::Grid));
-                    AppDrop::Slot((row * cols + col).min(others))
+                    let s = (row * cols + col).min(others);
+                    let current = match &self.app_drag {
+                        AppDrag::Dragging { drop, .. } => *drop,
+                        _ => AppDrop::None,
+                    };
+                    // Between tiles: the grid opens a gap once the pointer rests there briefly.
+                    match self.pending_slot {
+                        _ if current == AppDrop::Slot(s) => AppDrop::Slot(s),
+                        Some((ps, t)) if ps == s && t.elapsed() >= REFLOW_DWELL => {
+                            self.pending_slot = None;
+                            AppDrop::Slot(s)
+                        }
+                        Some((ps, _)) if ps == s => match current {
+                            AppDrop::Slot(_) => current,
+                            _ => AppDrop::None,
+                        },
+                        _ => {
+                            self.pending_slot = Some((s, std::time::Instant::now()));
+                            match current {
+                                AppDrop::Slot(_) => current,
+                                _ => AppDrop::None,
+                            }
+                        }
+                    }
                 }
             }
         } else if self.grid_rect().contains(x, y) {
@@ -1424,7 +1458,13 @@ impl OverviewLayer {
     }
 
     fn finish_app_drag(&mut self) {
-        let AppDrag::Dragging { key, src, index, x, y, drop } = self.app_drag.clone() else { return };
+        let AppDrag::Dragging { key, src, index, x, y, mut drop } = self.app_drag.clone() else { return };
+        // Released while a gap was about to open: that slot is where the user meant.
+        if let Some((s, _)) = self.pending_slot.take() {
+            if matches!(drop, AppDrop::None | AppDrop::Slot(_)) && self.grid_rect().contains(x, y) {
+                drop = AppDrop::Slot(s);
+            }
+        }
         self.app_drag = AppDrag::None;
         self.component.set_drag_active(false);
         self.actions.push(OverviewAction::AppDragHover(None));
@@ -1496,8 +1536,8 @@ impl OverviewLayer {
                 item(c.get_tr_pin(), icons.get_pin(), false, false)
             },
             item(c.get_tr_add_desktop(), icons.get_desktop(), false, false),
-            item(c.get_tr_new_folder(), icons.get_folder_plus(), false, true),
         ];
+        // Folders are made by dropping one app onto another; existing ones are offered here.
         let current = app_grid::folder_of(&self.apps_cfg, key).map(str::to_string);
         for f in self.apps_cfg.folders.iter().filter(|f| Some(&f.name) != current.as_ref()).take(6) {
             v.push(item(c.get_tr_move_to().replace("%1", &f.name).into(), icons.get_folder(), false, false));
@@ -1540,19 +1580,12 @@ impl OverviewLayer {
             }
             1 => return Some(AppMenuEffect::TogglePin(app.id)),
             2 => return Some(AppMenuEffect::AddToDesktop(app.id)),
-            3 => {
-                let name = self.component.get_tr_folder().to_string();
-                let n = app_grid::new_folder_with(&mut self.apps_cfg, &self.catalog, &app.id, &name);
-                self.save_layout();
-                let _ = n;
-                return None;
-            }
             _ => {}
         }
         let current = app_grid::folder_of(&self.apps_cfg, key).map(str::to_string);
         let targets: Vec<String> =
             self.apps_cfg.folders.iter().filter(|f| Some(&f.name) != current.as_ref()).take(6).map(|f| f.name.clone()).collect();
-        let mut i = 4;
+        let mut i = 3;
         if idx < i + targets.len() {
             app_grid::add_to_folder(&mut self.apps_cfg, &self.catalog, &app.id, &targets[idx - i]);
             self.save_layout();

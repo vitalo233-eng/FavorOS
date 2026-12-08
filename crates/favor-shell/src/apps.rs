@@ -164,7 +164,13 @@ pub fn scan(dirs: &[PathBuf], lang: &str) -> Vec<App> {
             seen.insert(id, entry);
         }
     }
-    let mut v: Vec<App> = seen.into_values().flatten().collect();
+    let live = crate::dock::is_live_session();
+    let mut v: Vec<App> = seen
+        .into_values()
+        .flatten()
+        // «Install FavorOS» belongs to the system booted from the stick, not the installed one.
+        .filter(|a| live || a.id != "favor-install")
+        .collect();
     v.sort_by_key(|a| a.name.to_lowercase());
     v
 }
