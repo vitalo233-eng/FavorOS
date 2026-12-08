@@ -2829,6 +2829,22 @@ component UsersPage inherits VerticalLayout {
             if root.picker-open: VerticalLayout {
                 spacing: 10px;
                 Caption { text: @tr("Choose a picture for the lock screen and the sign-in screen"); }
+                // Live pictures: they come alive under the pointer (and on the lock screen).
+                Caption { text: @tr("Live pictures"); }
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    for k in 10: Rectangle {
+                        width: 64px;
+                        height: 64px;
+                        border-radius: 32px;
+                        border-width: k == root.live-avatar ? 3px : 0px;
+                        border-color: Theme.accent;
+                        LiveAvatar { x: 4px; y: 4px; width: 56px; height: 56px; kind: k; animate: lta.has-hover || k == root.live-avatar; }
+                        lta := TouchArea { mouse-cursor: pointer; clicked => { root.live-avatar = k; root.changed(); } }
+                    }
+                }
+                Caption { text: @tr("Pictures"); }
                 Flickable {
                     height: min(2, ceil((root.avatars.length + 1) / 9)) * 70px - 6px;
                     content-height: ceil((root.avatars.length + 1) / 9) * 70px;
@@ -2864,21 +2880,6 @@ component UsersPage inherits VerticalLayout {
                         background: nta.has-hover ? Theme.surface-hover : Theme.surface-2;
                         Image { source: Icons.user; width: 26px; height: 26px; colorize: Theme.text-dim; }
                         nta := TouchArea { mouse-cursor: pointer; clicked => { root.live-avatar = -1; root.remove-avatar(); } }
-                    }
-                }
-                // Live pictures: they come alive under the pointer (and on the lock screen).
-                Caption { text: @tr("Live pictures"); }
-                HorizontalLayout {
-                    spacing: 6px;
-                    alignment: start;
-                    for k in 10: Rectangle {
-                        width: 64px;
-                        height: 64px;
-                        border-radius: 32px;
-                        border-width: k == root.live-avatar ? 3px : 0px;
-                        border-color: Theme.accent;
-                        LiveAvatar { x: 4px; y: 4px; width: 56px; height: 56px; kind: k; animate: lta.has-hover || k == root.live-avatar; }
-                        lta := TouchArea { mouse-cursor: pointer; clicked => { root.live-avatar = k; root.changed(); } }
                     }
                 }
             }
