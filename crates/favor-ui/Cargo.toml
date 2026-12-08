@@ -9,6 +9,7 @@ description = "FavorOS Slint component library, theme and translations"
 slint = { workspace = true, features = ["renderer-software"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 favor-config.workspace = true
+libc.workspace = true
 
 [build-dependencies]
 slint-build.workspace = true

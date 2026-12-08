@@ -103,7 +103,7 @@ NAME="FavorOS"
 VERSION="${FAVOR_VER}"
 VERSION_ID="${FAVOR_VER}"
 ID=favoros
-PRETTY_NAME="FavorOS ${FAVOR_VER} (Linux 7.3 + Native NT/PE + Wayland DWM + NVIDIA 620/Mesa 3D + Wine 10/DXVK/VKD3D)"
+PRETTY_NAME="FavorOS ${FAVOR_VER}"
 HOME_URL="https://github.com/vitalo233-eng/WiLi-OS"
 UPDATE_REPO="vitalo233-eng/WiLi-OS"
 EOF
@@ -356,6 +356,22 @@ done
 if [[ -d /usr/share/fonts/truetype/dejavu ]]; then
     cp -a /usr/share/fonts/truetype/dejavu/*.ttf "${ROOTFS_DIR}/usr/share/fonts/truetype/dejavu/"
 fi
+# Interface font: Inter (upright weights) + Inter Display for large numerals (lock screen and
+# Settings clocks); Noto Sans covers scripts Inter lacks.
+INTER_SRC="${EXTRA_DRIVERS}/usr/share/fonts/opentype/inter"
+if [[ -d "$INTER_SRC" ]]; then
+    mkdir -p "${ROOTFS_DIR}/usr/share/fonts/opentype/inter"
+    for f in Inter-{Light,Regular,Medium,SemiBold,Bold,ExtraBold,Italic,MediumItalic,SemiBoldItalic,BoldItalic} \
+             InterDisplay-{Light,Regular,Medium,SemiBold,Bold}; do
+        [[ -f "$INTER_SRC/$f.otf" ]] && cp -a "$INTER_SRC/$f.otf" "${ROOTFS_DIR}/usr/share/fonts/opentype/inter/"
+    done
+else
+    echo "WARNING: Inter font missing (run os-builder/fetch-extras.sh); the UI falls back to Noto/DejaVu" >&2
+fi
+mkdir -p "${ROOTFS_DIR}/usr/share/fonts/truetype/noto"
+for f in /usr/share/fonts/truetype/noto/NotoSans-{Regular,Medium,SemiBold,Bold,Italic,BoldItalic}.ttf; do
+    [[ -f "$f" ]] && cp -a "$f" "${ROOTFS_DIR}/usr/share/fonts/truetype/noto/"
+done
 # Colour emoji for apps and terminals (the emoji panel ships its own sprites).
 if [[ -f /usr/share/fonts/truetype/noto/NotoColorEmoji.ttf ]]; then
     mkdir -p "${ROOTFS_DIR}/usr/share/fonts/truetype/noto"
@@ -392,7 +408,7 @@ cat > "${ROOTFS_DIR}/etc/fonts/fonts.conf" <<'EOF'
   </match>
   <alias>
     <family>sans-serif</family>
-    <prefer><family>Noto Sans</family><family>DejaVu Sans</family></prefer>
+    <prefer><family>Inter</family><family>Noto Sans</family><family>DejaVu Sans</family></prefer>
   </alias>
   <alias>
     <family>serif</family>

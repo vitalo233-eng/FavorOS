@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+pub mod i18n;
+
 /// Root of the persistent FavorOS data (`C:` drive and system settings).
 pub fn favor_root() -> PathBuf {
     std::env::var_os("FAVOR_ROOT")
@@ -325,11 +327,13 @@ pub struct Locale {
     pub language: String,
     /// IANA time zone, e.g. `Europe/Kyiv`.
     pub timezone: String,
+    /// Keep the clock right with network time (SNTP).
+    pub auto_time: bool,
 }
 
 impl Default for Locale {
     fn default() -> Self {
-        Self { language: "ru".into(), timezone: "Europe/Kyiv".into() }
+        Self { language: "ru".into(), timezone: "Europe/Kyiv".into(), auto_time: true }
     }
 }
 

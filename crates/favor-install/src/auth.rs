@@ -19,10 +19,18 @@ pub fn validate_installer_password(
         return Ok(None);
     }
     if password.chars().count() < 4 {
-        return Err("Пароль должен содержать минимум 4 символа.".to_string());
+        return Err(favor_config::tr!(
+            "Пароль должен содержать минимум 4 символа.",
+            "The password must be at least 4 characters long.",
+            "Пароль має містити щонайменше 4 символи."
+        ));
     }
     if password != confirm {
-        return Err("Пароли не совпадают.".to_string());
+        return Err(favor_config::tr!(
+            "Пароли не совпадают.",
+            "The passwords do not match.",
+            "Паролі не збігаються."
+        ));
     }
     Ok(Some(password.to_string()))
 }

@@ -606,6 +606,8 @@ export component LockScreenWindow inherits Window {
     in-out property <color> accent <=> Theme.accent;
     in-out property <bool> animations <=> Theme.animations;
     in property <string> clock: "04:20";
+    in property <[string]> clock-glyphs;
+    in property <string> clock-suffix;
     in property <string> long-date;
     in property <string> user-name;
     in property <image> avatar;
@@ -629,6 +631,8 @@ export component LockScreenWindow inherits Window {
         width: parent.width;
         height: parent.height;
         clock: root.clock;
+        clock-glyphs: root.clock-glyphs;
+        clock-suffix: root.clock-suffix;
         long-date: root.long-date;
         user-name: root.user-name;
         avatar: root.avatar;

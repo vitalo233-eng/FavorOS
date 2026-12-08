@@ -47,7 +47,7 @@ pub fn is_live_favor_environment() -> bool {
     Path::new("/etc/favor-release").exists()
 }
 
-/// Formats a byte count into friendly Russian storage units (`ГБ` / `ТБ` / `МБ`).
+/// Formats a byte count into friendly storage units in the current language (`ГБ` / `ТБ` / `МБ`).
 pub fn format_capacity(bytes: u64) -> String {
     const KB: f64 = 1024.0;
     const MB: f64 = KB * 1024.0;
@@ -55,13 +55,13 @@ pub fn format_capacity(bytes: u64) -> String {
     const TB: f64 = GB * 1024.0;
     let b = bytes as f64;
     if b >= TB {
-        format!("{:.2} ТБ", b / TB)
+        favor_config::tr!("{:.2} ТБ", "{:.2} TB", "{:.2} ТБ", b / TB)
     } else if b >= GB {
-        format!("{:.1} ГБ", b / GB)
+        favor_config::tr!("{:.1} ГБ", "{:.1} GB", "{:.1} ГБ", b / GB)
     } else if b >= MB {
-        format!("{:.0} МБ", b / MB)
+        favor_config::tr!("{:.0} МБ", "{:.0} MB", "{:.0} МБ", b / MB)
     } else {
-        format!("{bytes} Б")
+        favor_config::tr!("{bytes} Б", "{bytes} B", "{bytes} Б")
     }
 }
 
@@ -139,11 +139,31 @@ pub fn probe_physical_disks() -> Vec<PhysicalDisk> {
             .to_string();
         let model = if raw_model.is_empty() {
             match bus {
-                DiskBus::Nvme => format!("NVMe накопитель ({name})"),
-                DiskBus::Virtio => format!("Виртуальный диск VirtIO ({name})"),
-                DiskBus::SataSsd => format!("SSD накопитель ({name})"),
-                DiskBus::Hdd => format!("Жёсткий диск ({name})"),
-                DiskBus::Usb => format!("USB накопитель ({name})"),
+                DiskBus::Nvme => favor_config::tr!(
+                    "NVMe накопитель ({name})",
+                    "NVMe drive ({name})",
+                    "NVMe накопичувач ({name})"
+                ),
+                DiskBus::Virtio => favor_config::tr!(
+                    "Виртуальный диск VirtIO ({name})",
+                    "VirtIO virtual disk ({name})",
+                    "Віртуальний диск VirtIO ({name})"
+                ),
+                DiskBus::SataSsd => favor_config::tr!(
+                    "SSD накопитель ({name})",
+                    "SSD drive ({name})",
+                    "SSD накопичувач ({name})"
+                ),
+                DiskBus::Hdd => favor_config::tr!(
+                    "Жёсткий диск ({name})",
+                    "Hard disk ({name})",
+                    "Жорсткий диск ({name})"
+                ),
+                DiskBus::Usb => favor_config::tr!(
+                    "USB накопитель ({name})",
+                    "USB drive ({name})",
+                    "USB накопичувач ({name})"
+                ),
             }
         } else {
             raw_model

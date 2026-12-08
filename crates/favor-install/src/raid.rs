@@ -6,6 +6,7 @@
 //! usable capacity, performance gain, fault tolerance, and mixed-size warnings.
 
 use crate::storage::{format_capacity, partition_path, PhysicalDisk};
+use favor_config::{i18n::pick, tr};
 
 pub const ESP_BYTES: u64 = 512 * 1024 * 1024; // 512 MiB FAT32 UEFI System Partition
 pub const SYSTEM_IMAGE_RESERVE_BYTES: u64 = 1024 * 1024 * 1024; // ~1 GiB OS SquashFS + kernel + A/B slot
@@ -23,7 +24,7 @@ pub enum RaidLevel {
 impl RaidLevel {
     pub fn title_ru(self) -> &'static str {
         match self {
-            RaidLevel::Single => "Обычный диск",
+            RaidLevel::Single => pick("Обычный диск", "Single disk", "Звичайний диск"),
             RaidLevel::Raid0 => "RAID 0",
             RaidLevel::Raid1 => "RAID 1",
             RaidLevel::Raid5 => "RAID 5",
@@ -33,11 +34,11 @@ impl RaidLevel {
 
     pub fn subtitle_ru(self) -> &'static str {
         match self {
-            RaidLevel::Single => "Один диск",
-            RaidLevel::Raid0 => "Максимум скорости",
-            RaidLevel::Raid1 => "Зеркало",
-            RaidLevel::Raid5 => "Скорость и защита",
-            RaidLevel::Raid10 => "Скорость и зеркало",
+            RaidLevel::Single => pick("Один диск", "One disk", "Один диск"),
+            RaidLevel::Raid0 => pick("Максимум скорости", "Maximum speed", "Максимум швидкості"),
+            RaidLevel::Raid1 => pick("Зеркало", "Mirror", "Дзеркало"),
+            RaidLevel::Raid5 => pick("Скорость и защита", "Speed and protection", "Швидкість і захист"),
+            RaidLevel::Raid10 => pick("Скорость и зеркало", "Speed and mirror", "Швидкість і дзеркало"),
         }
     }
 
@@ -45,19 +46,35 @@ impl RaidLevel {
     pub fn description_ru(self) -> &'static str {
         match self {
             RaidLevel::Single => {
-                "Установка на один диск."
+                pick("Установка на один диск.", "Install on a single disk.", "Встановлення на один диск.")
             }
             RaidLevel::Raid0 => {
-                "Объединяет диски в один быстрый диск C:."
+                pick(
+                    "Объединяет диски в один быстрый диск C:.",
+                    "Combines the disks into one fast drive C:.",
+                    "Об'єднує диски в один швидкий диск C:.",
+                )
             }
             RaidLevel::Raid1 => {
-                "Данные хранятся на каждом диске. Поломка одного не страшна."
+                pick(
+                    "Данные хранятся на каждом диске. Поломка одного не страшна.",
+                    "Data is stored on every disk. Losing one is not a problem.",
+                    "Дані зберігаються на кожному диску. Поломка одного не страшна.",
+                )
             }
             RaidLevel::Raid5 => {
-                "Быстрее одного диска и переживает поломку одного из них."
+                pick(
+                    "Быстрее одного диска и переживает поломку одного из них.",
+                    "Faster than one disk and survives the failure of any one of them.",
+                    "Швидше за один диск і переживає поломку одного з них.",
+                )
             }
             RaidLevel::Raid10 => {
-                "Скорость RAID 0 и надёжность RAID 1."
+                pick(
+                    "Скорость RAID 0 и надёжность RAID 1.",
+                    "The speed of RAID 0 and the reliability of RAID 1.",
+                    "Швидкість RAID 0 і надійність RAID 1.",
+                )
             }
         }
     }
@@ -118,7 +135,7 @@ pub fn assess_storage(disks: &[PhysicalDisk], level: RaidLevel) -> RaidAssessmen
     if n == 0 {
         return RaidAssessment {
             valid: false,
-            validation_error: Some("Выберите диск.".into()),
+            validation_error: Some(tr!("Выберите диск.", "Select a disk.", "Виберіть диск.")),
             raw_total_bytes: 0,
             usable_array_bytes: 0,
             esp_bytes: ESP_BYTES,
@@ -135,8 +152,11 @@ pub fn assess_storage(disks: &[PhysicalDisk], level: RaidLevel) -> RaidAssessmen
         return RaidAssessment {
             valid: false,
             validation_error: Some(
-                "Это установочная флешка — на неё ставить нельзя."
-                    .into(),
+                tr!(
+                    "Это установочная флешка — на неё ставить нельзя.",
+                    "This is the installation USB drive — you cannot install onto it.",
+                    "Це інсталяційна флешка — на неї встановлювати не можна.",
+                ),
             ),
             raw_total_bytes: raw_total,
             usable_array_bytes: 0,
@@ -153,17 +173,31 @@ pub fn assess_storage(disks: &[PhysicalDisk], level: RaidLevel) -> RaidAssessmen
     // Validate disk count for each RAID level
     let count_err = match level {
         RaidLevel::Single if n != 1 => {
-            Some("Выберите один диск.".into())
+            Some(tr!("Выберите один диск.", "Select one disk.", "Виберіть один диск."))
         }
         RaidLevel::Raid0 if n < 2 => {
-            Some("Для RAID 0 выберите минимум 2 диска.".into())
+            Some(tr!(
+                "Для RAID 0 выберите минимум 2 диска.",
+                "Select at least 2 disks for RAID 0.",
+                "Для RAID 0 виберіть щонайменше 2 диски.",
+            ))
         }
-        RaidLevel::Raid1 if n < 2 => Some("Для RAID 1 выберите минимум 2 диска.".into()),
+        RaidLevel::Raid1 if n < 2 => Some(tr!(
+            "Для RAID 1 выберите минимум 2 диска.",
+            "Select at least 2 disks for RAID 1.",
+            "Для RAID 1 виберіть щонайменше 2 диски.",
+        )),
         RaidLevel::Raid5 if n < 3 => {
-            Some(format!("Для RAID 5 нужно минимум 3 диска (выбрано: {n})."))
+            Some(tr!(
+                "Для RAID 5 нужно минимум 3 диска (выбрано: {n}).",
+                "RAID 5 needs at least 3 disks (selected: {n}).",
+                "Для RAID 5 потрібно щонайменше 3 диски (вибрано: {n}).",
+            ))
         }
-        RaidLevel::Raid10 if n < 4 || !n.is_multiple_of(2) => Some(format!(
-            "Для RAID 10 нужно чётное число дисков от 4 (4, 6, 8; выбрано: {n})."
+        RaidLevel::Raid10 if n < 4 || !n.is_multiple_of(2) => Some(tr!(
+            "Для RAID 10 нужно чётное число дисков от 4 (4, 6, 8; выбрано: {n}).",
+            "RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {n}).",
+            "Для RAID 10 потрібна парна кількість дисків від 4 (4, 6, 8; вибрано: {n}).",
         )),
         _ => None,
     };
@@ -193,7 +227,11 @@ pub fn assess_storage(disks: &[PhysicalDisk], level: RaidLevel) -> RaidAssessmen
         return RaidAssessment {
             valid: false,
             validation_error: Some(
-                "Слишком маленький диск: требуется минимум 2 ГБ на каждый диск.".into(),
+                tr!(
+                    "Слишком маленький диск: требуется минимум 2 ГБ на каждый диск.",
+                    "Disk too small: at least 2 GB is required on each disk.",
+                    "Замалий диск: потрібно щонайменше 2 ГБ на кожному диску.",
+                ),
             ),
             raw_total_bytes: raw_total,
             usable_array_bytes: 0,
@@ -219,26 +257,35 @@ pub fn assess_storage(disks: &[PhysicalDisk], level: RaidLevel) -> RaidAssessmen
     let drive_c_bytes = usable_array_bytes.saturating_sub(SYSTEM_IMAGE_RESERVE_BYTES);
 
     let speed_label = match level {
-        RaidLevel::Single => "Обычная".into(),
-        RaidLevel::Raid0 => format!("до {n}× быстрее"),
-        RaidLevel::Raid1 => format!("чтение до {n}× быстрее"),
-        RaidLevel::Raid5 => format!("чтение до {}× быстрее", n.saturating_sub(1)),
-        RaidLevel::Raid10 => format!("до {}× быстрее", n / 2),
+        RaidLevel::Single => tr!("Обычная", "Normal", "Звичайна"),
+        RaidLevel::Raid0 => tr!("до {n}× быстрее", "up to {n}× faster", "до {n}× швидше"),
+        RaidLevel::Raid1 => tr!("чтение до {n}× быстрее", "reads up to {n}× faster", "читання до {n}× швидше"),
+        RaidLevel::Raid5 => tr!(
+            "чтение до {}× быстрее",
+            "reads up to {}× faster",
+            "читання до {}× швидше",
+            n.saturating_sub(1)
+        ),
+        RaidLevel::Raid10 => tr!("до {}× быстрее", "up to {}× faster", "до {}× швидше", n / 2),
     };
 
     let fault_tolerance_label = match level {
-        RaidLevel::Single => "Данные потеряются".into(),
-        RaidLevel::Raid0 => "Данные потеряются".into(),
-        RaidLevel::Raid1 => "Система продолжит работать".to_string(),
-        RaidLevel::Raid5 => "Система продолжит работать".into(),
-        RaidLevel::Raid10 => "Система продолжит работать".into(),
+        RaidLevel::Single | RaidLevel::Raid0 => {
+            tr!("Данные потеряются", "Data will be lost", "Дані буде втрачено")
+        }
+        RaidLevel::Raid1 | RaidLevel::Raid5 | RaidLevel::Raid10 => tr!(
+            "Система продолжит работать",
+            "The system keeps running",
+            "Система продовжить працювати"
+        ),
     };
 
     let caution_note = match level {
-        RaidLevel::Raid0 => Some(
-            "Если любой из дисков сломается, данные потеряются. Делайте резервные копии."
-                .into(),
-        ),
+        RaidLevel::Raid0 => Some(tr!(
+            "Если любой из дисков сломается, данные потеряются. Делайте резервные копии.",
+            "If any disk fails, the data will be lost. Keep backups.",
+            "Якщо будь-який із дисків зламається, дані буде втрачено. Робіть резервні копії.",
+        )),
         RaidLevel::Single => None,
         _ => None,
     };
@@ -246,8 +293,10 @@ pub fn assess_storage(disks: &[PhysicalDisk], level: RaidLevel) -> RaidAssessmen
     // Warn nicely if disks in a RAID array differ in capacity by > 5%
     let size_mismatch_warning = if level != RaidLevel::Single && max_disk > min_disk + (min_disk / 20)
     {
-        Some(format!(
+        Some(tr!(
             "Выбраны диски разного объёма ({} и {}): массив RAID выравнивается по меньшему диску ({}).",
+            "The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).",
+            "Вибрано диски різного обсягу ({} і {}): масив RAID вирівнюється за меншим диском ({}).",
             format_capacity(min_disk),
             format_capacity(max_disk),
             format_capacity(min_disk)

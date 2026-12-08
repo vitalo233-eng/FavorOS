@@ -6,6 +6,7 @@
 //! - Bluetooth: BlueZ (`bluetoothctl`)
 //! - Process control: safe `SIGTERM` termination
 
+use favor_config::{i18n::pick, tr};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -254,14 +255,20 @@ pub fn read_bluetooth_powered() -> bool {
 /// Safely sends `SIGTERM` to a user process from Task Manager (blocks PID <= 1 and FavorOS Shell itself).
 pub fn terminate_process(pid: u32) -> Result<(), String> {
     if pid <= 1 || pid == std::process::id() {
-        return Err("Нельзя завершить системный процесс или саму оболочку FavorOS.".to_string());
+        return Err(pick(
+            "Нельзя завершить системный процесс или саму оболочку FavorOS.",
+            "Cannot end a system process or the FavorOS shell itself.",
+            "Не можна завершити системний процес або саму оболонку FavorOS.",
+        ).to_string());
     }
     let rc = unsafe { libc::kill(pid as libc::pid_t, libc::SIGTERM) };
     if rc == 0 {
         Ok(())
     } else {
-        Err(format!(
+        Err(tr!(
             "Не удалось завершить PID {pid}: {}",
+            "Could not end PID {pid}: {}",
+            "Не вдалося завершити PID {pid}: {}",
             std::io::Error::last_os_error()
         ))
     }

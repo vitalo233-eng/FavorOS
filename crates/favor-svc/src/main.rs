@@ -15,6 +15,7 @@ use std::path::Path;
 use std::time::Duration;
 
 fn main() {
+    favor_config::i18n::init_from_settings();
     // `journalctl | head`: die quietly on a closed pipe like the C tools.
     // SAFETY: resetting a signal disposition.
     unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };
@@ -34,7 +35,14 @@ fn main() {
             Some("journal") => journalctl(&rest[1..]),
             Some("service") => service(&rest[1..]),
             Some("-h" | "--help") | None => {
-                println!("favor-svc — менеджер служб FavorOS\n\n  favor-svc daemon\n  favor-svc <команда systemctl> [служба…]\n  service <служба> start|stop|restart|status\n  journalctl -u <служба> [-f] [-n N]");
+                println!(
+                    "{}",
+                    favor_config::i18n::pick(
+                        "favor-svc — менеджер служб FavorOS\n\n  favor-svc daemon\n  favor-svc <команда systemctl> [служба…]\n  service <служба> start|stop|restart|status\n  journalctl -u <служба> [-f] [-n N]",
+                        "favor-svc — FavorOS service manager\n\n  favor-svc daemon\n  favor-svc <systemctl command> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]",
+                        "favor-svc — менеджер служб FavorOS\n\n  favor-svc daemon\n  favor-svc <команда systemctl> [служба…]\n  service <служба> start|stop|restart|status\n  journalctl -u <служба> [-f] [-n N]",
+                    )
+                );
                 0
             }
             _ => systemctl(&rest),
@@ -50,8 +58,8 @@ fn send(flags: &[&str], verb: &str, names: &[String]) -> i32 {
             code
         }
         Err(e) => {
-            eprintln!("Менеджер служб FavorOS не отвечает ({}: {e}).", daemon::SOCK);
-            eprintln!("Запустите его: favor-svc daemon &");
+            eprintln!("{}", favor_config::tr!("Менеджер служб FavorOS не отвечает ({}: {e}).", "The FavorOS service manager is not responding ({}: {e}).", "Менеджер служб FavorOS не відповідає ({}: {e}).", daemon::SOCK));
+            eprintln!("{}", favor_config::i18n::pick("Запустите его: favor-svc daemon &", "Start it: favor-svc daemon &", "Запустіть його: favor-svc daemon &"));
             1
         }
     }
@@ -141,7 +149,7 @@ fn systemctl(args: &[String]) -> i32 {
         }
         "mask" | "unmask" => {
             let v = if verb == "mask" { "disable" } else { "enable" };
-            eprintln!("Примечание: «{verb}» выполняется как «{v}».");
+            eprintln!("{}", favor_config::tr!("Примечание: «{verb}» выполняется как «{v}».", "Note: \"{verb}\" is run as \"{v}\".", "Примітка: «{verb}» виконується як «{v}»."));
             return send(&flags, v, &names);
         }
         _ => {}
@@ -151,7 +159,7 @@ fn systemctl(args: &[String]) -> i32 {
     for o in &other {
         match unit::other_type(o) {
             Some("target") => {}
-            _ => eprintln!("{o}: этот тип юнитов в FavorOS не поддерживается, пропускаю."),
+            _ => eprintln!("{}", favor_config::tr!("{o}: этот тип юнитов в FavorOS не поддерживается, пропускаю.", "{o}: this unit type is not supported in FavorOS, skipping.", "{o}: цей тип юнітів у FavorOS не підтримується, пропускаю.")),
         }
     }
     if svc.is_empty() && !other.is_empty() {
@@ -182,7 +190,7 @@ fn service(args: &[String]) -> i32 {
             0
         }
         Some("-h" | "--help") | None => {
-            println!("Использование: service <служба> start|stop|restart|reload|status | service --status-all");
+            println!("{}", favor_config::i18n::pick("Использование: service <служба> start|stop|restart|reload|status | service --status-all", "Usage: service <service> start|stop|restart|reload|status | service --status-all", "Використання: service <служба> start|stop|restart|reload|status | service --status-all"));
             if args.is_empty() { 1 } else { 0 }
         }
         Some(name) => {

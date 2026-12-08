@@ -167,6 +167,24 @@ pub const BUILTIN: &[(&str, &str, &str)] = &[
     ("favor-comp", "Графическая оболочка FavorOS", "favor-comp"),
 ];
 
+/// The description of a built-in service (`ru` from `BUILTIN`) in the current language.
+fn builtin_description<'a>(name: &str, ru: &'a str) -> &'a str {
+    use favor_config::i18n::pick;
+    let (en, uk) = match name {
+        "sshd" => ("Remote login (SSH, dropbear)", "Віддалений вхід (SSH, dropbear)"),
+        "cups" => ("Printing (CUPS)", "Друк (CUPS)"),
+        "avahi-daemon" => ("Network device discovery (Avahi)", "Виявлення пристроїв у мережі (Avahi)"),
+        "dbus" => ("D-Bus system bus", "Системна шина D-Bus"),
+        "udev" => ("Device manager (udev)", "Менеджер пристроїв (udev)"),
+        "pipewire" => ("Sound (PipeWire)", "Звук (PipeWire)"),
+        "wireplumber" => ("Sound devices (WirePlumber)", "Звукові пристрої (WirePlumber)"),
+        "pipewire-pulse" => ("Sound for PulseAudio programs", "Звук для PulseAudio-програм"),
+        "favor-comp" => ("FavorOS graphical shell", "Графічна оболонка FavorOS"),
+        _ => (ru, ru),
+    };
+    pick(ru, en, uk)
+}
+
 /// Common other names for the built-in services.
 pub fn alias(name: &str) -> &str {
     match name {
@@ -205,8 +223,8 @@ pub fn other_type(name: &str) -> Option<&'static str> {
 
 fn builtin(name: &str) -> Option<Unit> {
     let (n, d, p) = BUILTIN.iter().find(|(n, _, _)| *n == name)?;
-    let mut u = Unit::empty(n, PathBuf::from("(встроенная служба FavorOS)"));
-    u.description = d.to_string();
+    let mut u = Unit::empty(n, PathBuf::from(favor_config::i18n::pick("(встроенная служба FavorOS)", "(built-in FavorOS service)", "(вбудована служба FavorOS)")));
+    u.description = builtin_description(n, d).to_string();
     u.builtin_proc = Some(p.to_string());
     Some(u)
 }

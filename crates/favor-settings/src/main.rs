@@ -5,6 +5,7 @@
 mod about;
 mod account;
 mod audio;
+mod clock;
 mod defaultapps;
 mod display;
 mod extras;
@@ -39,20 +40,6 @@ const WALLPAPERS: [(LiveWallpaper, &str); 10] = [
     (LiveWallpaper::Bloom, "bloom"),
     (LiveWallpaper::Dunes, "dunes"),
     (LiveWallpaper::Horizon, "horizon"),
-];
-
-/// IANA zone and its label (city, offset) — the common zones for FavorOS users first.
-const TIMEZONES: &[(&str, &str)] = &[
-    ("Europe/Kyiv", "Kyiv (UTC+2)"),
-    ("Europe/Warsaw", "Warsaw (UTC+1)"),
-    ("Europe/Berlin", "Berlin (UTC+1)"),
-    ("Europe/London", "London (UTC+0)"),
-    ("Europe/Moscow", "Moscow (UTC+3)"),
-    ("Europe/Minsk", "Minsk (UTC+3)"),
-    ("Asia/Almaty", "Almaty (UTC+5)"),
-    ("Asia/Tbilisi", "Tbilisi (UTC+4)"),
-    ("America/New_York", "New York (UTC−5)"),
-    ("UTC", "UTC"),
 ];
 
 fn thumb(bytes: &[u8]) -> Image {
@@ -142,6 +129,8 @@ fn load_into(ui: &SettingsWindow, s: &Settings) {
     ui.set_magnification(s.dock.magnification);
     ui.set_dock_window_previews(s.dock.window_previews);
     ui.set_show_seconds(s.panel.show_seconds);
+    ui.set_show_date(s.panel.show_date);
+    ui.set_auto_time(s.locale.auto_time);
     ui.set_clock_24h(s.panel.clock_24h);
     ui.set_battery_percent(s.panel.show_battery_percent);
     ui.set_language(
@@ -150,12 +139,7 @@ fn load_into(ui: &SettingsWindow, s: &Settings) {
             .position(|(c, _)| *c == s.locale.language)
             .unwrap_or(0) as i32,
     );
-    ui.set_timezone(
-        TIMEZONES
-            .iter()
-            .position(|(z, _)| *z == s.locale.timezone)
-            .unwrap_or(0) as i32,
-    );
+    ui.set_timezone_id(favor_ui::zones::canonical(&s.locale.timezone).into());
     ui.set_touchpad_speed(s.pointer.touchpad_speed.clamp(-1.0, 1.0) as f32);
     ui.set_touchpad_natural_scroll(s.pointer.touchpad_natural_scroll);
     ui.set_tap_to_click(s.pointer.tap_to_click);
@@ -225,14 +209,17 @@ fn store_from(ui: &SettingsWindow, s: &mut Settings) {
     s.dock.magnification = ui.get_magnification();
     s.dock.window_previews = ui.get_dock_window_previews();
     s.panel.show_seconds = ui.get_show_seconds();
+    s.panel.show_date = ui.get_show_date();
+    s.locale.auto_time = ui.get_auto_time();
     s.panel.clock_24h = ui.get_clock_24h();
     s.panel.show_battery_percent = ui.get_battery_percent();
     s.locale.language = favor_ui::LANGUAGES[ui.get_language().clamp(0, 2) as usize]
         .0
         .to_string();
-    s.locale.timezone = TIMEZONES[ui.get_timezone().clamp(0, TIMEZONES.len() as i32 - 1) as usize]
-        .0
-        .to_string();
+    let zone = ui.get_timezone_id();
+    if !zone.is_empty() {
+        s.locale.timezone = zone.to_string();
+    }
     s.pointer.touchpad_speed = f64::from(ui.get_touchpad_speed()).clamp(-1.0, 1.0);
     s.pointer.touchpad_natural_scroll = ui.get_touchpad_natural_scroll();
     s.pointer.tap_to_click = ui.get_tap_to_click();
@@ -303,49 +290,29 @@ fn link_timezone(zone: &str) {
     let _ = std::fs::write("/etc/timezone", format!("{zone}\n"));
 }
 
-/// City names of `TIMEZONES` in ru/uk (same order).
-const ZONES_RU: [&str; 10] = [
-    "Киев",
-    "Варшава",
-    "Берлин",
-    "Лондон",
-    "Москва",
-    "Минск",
-    "Алматы",
-    "Тбилиси",
-    "Нью-Йорк",
-    "UTC",
-];
-const ZONES_UK: [&str; 10] = [
-    "Київ",
-    "Варшава",
-    "Берлін",
-    "Лондон",
-    "Москва",
-    "Мінськ",
-    "Алмати",
-    "Тбілісі",
-    "Нью-Йорк",
-    "UTC",
-];
+/// The zone list of the language page in `lang`.
+fn set_zone_names(ui: &SettingsWindow, zones: &favor_ui::zones::Picker, lang: &str) {
+    zones.set_lang(lang);
+    ui.set_timezone_label(zones.label_of(&ui.get_timezone_id()).into());
+    ui.set_timezone_items(zones.query(""));
+}
 
-fn set_zone_names(ui: &SettingsWindow, lang: &str) {
-    let zones: Vec<SharedString> = TIMEZONES
-        .iter()
-        .enumerate()
-        .map(|(i, (_, l))| {
-            let local = match lang {
-                "ru" => ZONES_RU.get(i),
-                "uk" => ZONES_UK.get(i),
-                _ => None,
-            };
-            match (local, l.split_once(" (")) {
-                (Some(city), Some((_, off))) => format!("{city} ({off}").into(),
-                _ => (*l).into(),
-            }
-        })
-        .collect();
-    ui.set_timezones(ModelRc::new(VecModel::from(zones)));
+fn wire_zones(ui: &SettingsWindow, zones: &Rc<favor_ui::zones::Picker>) {
+    let weak = ui.as_weak();
+    let z = zones.clone();
+    ui.on_timezone_query(move |q| {
+        if let Some(ui) = weak.upgrade() {
+            ui.set_timezone_items(z.query(&q));
+        }
+    });
+    let weak = ui.as_weak();
+    let z = zones.clone();
+    ui.on_timezone_picked(move |row| {
+        let (Some(ui), Some(zone)) = (weak.upgrade(), z.picked(row)) else { return };
+        ui.set_timezone_id(zone.id.into());
+        ui.set_timezone_label(z.label_of(zone.id).into());
+        ui.invoke_changed();
+    });
 }
 
 fn build_ui(settings: &Settings) -> Result<SettingsWindow, slint::PlatformError> {
@@ -354,7 +321,6 @@ fn build_ui(settings: &Settings) -> Result<SettingsWindow, slint::PlatformError>
     ui.set_wallpapers(wallpaper_model());
     let langs: Vec<SharedString> = favor_ui::LANGUAGES.iter().map(|(_, n)| (*n).into()).collect();
     ui.set_languages(ModelRc::new(VecModel::from(langs)));
-    set_zone_names(&ui, &settings.locale.language);
     ui.set_about(about::collect());
     ui.on_matches(|title, query| title.to_lowercase().contains(query.to_lowercase().trim()));
     load_into(&ui, settings);
@@ -372,6 +338,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let root = favor_config::favor_root();
     let settings = Rc::new(std::cell::RefCell::new(Settings::load(&root)));
     let ui = build_ui(&settings.borrow())?;
+    let zones = favor_ui::zones::Picker::new(&settings.borrow().locale.language);
+    set_zone_names(&ui, &zones, &settings.borrow().locale.language);
+    wire_zones(&ui, &zones);
 
     let weak = ui.as_weak();
     let s2 = settings.clone();
@@ -392,6 +361,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     vpn::wire(&ui);
     netconf::wire(&ui);
     printers::wire(&ui);
+    clock::wire(&ui, settings.clone());
     system::wire(&ui);
     audio::wire(&ui);
     power::wire(&ui);
@@ -408,11 +378,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         let weak = ui.as_weak();
         let root = root.clone();
+        let zones = zones.clone();
         ui.on_language_changed(move |i| {
             let code = favor_ui::LANGUAGES[i.clamp(0, 2) as usize].0;
             favor_ui::apply_language(code);
             if let Some(ui) = weak.upgrade() {
-                set_zone_names(&ui, code);
+                set_zone_names(&ui, &zones, code);
+                clock::relabel(&ui, code);
                 keyboard::relabel(&ui, &root);
                 display::relabel(&ui, code);
             }
@@ -435,7 +407,7 @@ pub fn page_index(name: &str) -> Option<i32> {
     Some(match name {
         "appearance" | "wallpaper" => 0,
         "desktop" | "dock" => 1,
-        "language" | "region" => 2,
+        "language" | "region" | "time" | "date" | "clock" | "timezone" => 2,
         "keyboard" => 3,
         "network" | "wifi" => 4,
         "bluetooth" => 5,
@@ -542,7 +514,8 @@ pub mod shots {
         // Render all 15 pages in Russian (dark + light).
         favor_ui::apply_language("ru");
         ui.set_language(0);
-        set_zone_names(&ui, "ru");
+        set_zone_names(&ui, &favor_ui::zones::Picker::new("ru"), "ru");
+        clock::relabel(&ui, "ru");
         keyboard::relabel(&ui, std::path::Path::new("/nonexistent"));
         display::relabel(&ui, "ru");
 

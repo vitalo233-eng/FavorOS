@@ -9,6 +9,7 @@ pub mod power;
 pub mod printers;
 pub mod remote;
 pub mod sysinfo;
+pub mod timesync;
 pub mod updater;
 pub mod vpn;
 pub mod wireless;

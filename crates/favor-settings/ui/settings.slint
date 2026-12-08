@@ -8,6 +8,7 @@ import {
     SwitchRow,
     SliderRow,
     ComboRow,
+    SearchComboRow,
     Caption,
     Toggle,
     Segmented,
@@ -2027,8 +2028,7 @@ component DesktopPage inherits VerticalLayout {
     in-out property <bool> magnification;
     in-out property <bool> dock-window-previews;
     in-out property <bool> show-seconds;
-    in-out property <bool> clock-24h;
-    in-out property <bool> battery-percent;
+    in-out property <bool> show-date;
     callback changed();
 
     spacing: Theme.gap-l;
@@ -2102,18 +2102,13 @@ component DesktopPage inherits VerticalLayout {
     PreferencesGroup {
         title: @tr("Top bar");
         SwitchRow {
+            title: @tr("Show the date");
+            checked <=> root.show-date;
+            toggled => { root.changed(); }
+        }
+        SwitchRow {
             title: @tr("Show seconds");
             checked <=> root.show-seconds;
-            toggled => { root.changed(); }
-        }
-        SwitchRow {
-            title: @tr("24-hour clock");
-            checked <=> root.clock-24h;
-            toggled => { root.changed(); }
-        }
-        SwitchRow {
-            title: @tr("Battery percentage");
-            checked <=> root.battery-percent;
             divider: false;
             toggled => { root.changed(); }
         }
@@ -2497,20 +2492,232 @@ component KeyboardPage inherits VerticalLayout {
 // ---------------------------------------------------------------------------
 // 10. Language and region
 // ---------------------------------------------------------------------------
+/// A number you change with the arrows, the mouse wheel or by clicking its halves.
+component Stepper inherits Rectangle {
+    in-out property <int> value;
+    in property <int> minimum: 0;
+    in property <int> maximum: 59;
+    in property <string> label: root.pad && root.value < 10 ? "0" + root.value : "" + root.value;
+    in property <bool> pad: true;
+    in property <length> field-width: 34px;
+    callback edited();
+
+    function step(d: int) {
+        root.value = root.value + d > root.maximum ? root.minimum
+            : root.value + d < root.minimum ? root.maximum : root.value + d;
+        root.edited();
+    }
+
+    width: root.field-width + 34px;
+    height: 36px;
+    border-radius: Theme.radius-s;
+    background: fs.has-focus ? Theme.accent-soft : Theme.surface-2;
+    border-width: 1px;
+    border-color: fs.has-focus ? Theme.accent : wheel.has-hover ? Theme.border-strong : Theme.border;
+    animate background, border-color { duration: Theme.fast; }
+
+    fs := FocusScope {
+        key-pressed(ev) => {
+            if ev.text == Key.UpArrow { root.step(1); return accept; }
+            if ev.text == Key.DownArrow { root.step(-1); return accept; }
+            reject
+        }
+    }
+    wheel := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { fs.focus(); }
+        scroll-event(e) => {
+            if e.delta-y > 0 { root.step(1); } else if e.delta-y < 0 { root.step(-1); }
+            accept
+        }
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 4px;
+        spacing: 2px;
+        Text {
+            width: root.field-width;
+            text: root.label;
+            font-size: Theme.font-m;
+            font-weight: 600;
+            color: Theme.text;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        VerticalLayout {
+            width: 20px;
+            padding-top: 3px;
+            padding-bottom: 3px;
+            for d in [1, -1]: Rectangle {
+                border-radius: 4px;
+                background: arrow.pressed ? Theme.surface-press : arrow.has-hover ? Theme.surface-hover : transparent;
+                Image {
+                    source: d > 0 ? Icons.chevron-up : Icons.chevron-down;
+                    width: 11px;
+                    height: 11px;
+                    colorize: arrow.has-hover ? Theme.text : Theme.text-dim;
+                }
+                arrow := TouchArea { mouse-cursor: pointer; clicked => { fs.focus(); root.step(d); } }
+            }
+        }
+    }
+}
+
 component LanguagePage inherits VerticalLayout {
     in property <[string]> languages;
     in-out property <int> language;
-    in property <[string]> timezones;
-    in-out property <int> timezone;
+    in property <string> timezone-label;
+    in property <[string]> timezone-items;
+    in-out property <bool> clock-24h;
+    in-out property <bool> auto-time;
+    in property <string> now-time;
+    in property <string> now-date;
+    in property <string> ntp-status;
+    in property <bool> ntp-ok;
+    in property <bool> ntp-busy;
+    in property <string> time-error;
+    in property <[string]> month-names;
+    in-out property <int> man-day;
+    in-out property <int> man-month;
+    in-out property <int> man-year;
+    in-out property <int> man-hour;
+    in-out property <int> man-minute;
+    callback timezone-query(string);
+    callback timezone-picked(int);
+    callback sync-now();
+    callback manual-mode();
+    callback set-time();
     callback changed();
+
+    property <bool> leap: Math.mod(root.man-year, 4) == 0 && (Math.mod(root.man-year, 100) != 0 || Math.mod(root.man-year, 400) == 0);
+    property <int> days: root.man-month == 2 ? (root.leap ? 29 : 28)
+        : (root.man-month == 4 || root.man-month == 6 || root.man-month == 9 || root.man-month == 11) ? 30 : 31;
+    property <bool> edited: false;
 
     spacing: Theme.gap-l;
     alignment: start;
 
-    PageHeader { title: @tr("Language and region"); subtitle: @tr("Interface language and time zone"); }
+    PageHeader { title: @tr("Date, time and language"); subtitle: @tr("Interface language, clock and time zone"); }
+
+    // The clock itself, large: what the user is setting up.
+    Rectangle {
+        height: 112px;
+        border-radius: Theme.radius-l;
+        background: @linear-gradient(120deg, Theme.accent.with-alpha(0.22) 0%, Theme.accent.with-alpha(0.06) 100%);
+        border-width: 1px;
+        border-color: Theme.accent.with-alpha(0.28);
+        HorizontalLayout {
+            padding-left: 24px;
+            padding-right: 24px;
+            spacing: 18px;
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                Text { text: root.now-time; font-family: "Inter Display"; font-size: 46px; font-weight: 300; color: Theme.text; }
+                Text { text: root.now-date; font-size: Theme.font-m; color: Theme.text-dim; }
+            }
+            Rectangle { }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 0;
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    Rectangle {
+                        width: 8px;
+                        height: 8px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 4px;
+                        background: !root.auto-time ? Theme.text-faint : root.ntp-ok ? #34C759 : Theme.warn;
+                    }
+                    Text {
+                        text: !root.auto-time ? @tr("Set manually") : root.ntp-ok ? @tr("Synchronized") : @tr("Not synchronized");
+                        font-size: Theme.font-s;
+                        color: Theme.text-dim;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
 
     PreferencesGroup {
-        title: @tr("Region and language");
+        title: @tr("Date and time");
+        SwitchRow {
+            icon: Icons.time;
+            title: @tr("Set time automatically");
+            subtitle: root.ntp-status;
+            checked <=> root.auto-time;
+            toggled => {
+                if !root.auto-time { root.manual-mode(); }
+                root.changed();
+                if root.auto-time { root.sync-now(); }
+            }
+        }
+        if root.auto-time: Row {
+            title: @tr("Synchronize now");
+            subtitle: @tr("Check the clock against internet time servers");
+            if root.ntp-busy: Spinner { width: 20px; height: 20px; }
+            Button {
+                text: @tr("Synchronize");
+                enabled: !root.ntp-busy;
+                clicked => { root.sync-now(); }
+            }
+        }
+        if !root.auto-time: Row {
+            title: @tr("Date");
+            Stepper { value <=> root.man-day; minimum: 1; maximum: root.days; edited => { root.edited = true; } }
+            Stepper {
+                value <=> root.man-month;
+                minimum: 1;
+                maximum: 12;
+                field-width: 92px;
+                label: root.month-names.length >= root.man-month ? root.month-names[root.man-month - 1] : "" + root.man-month;
+                edited => { root.man-day = min(root.man-day, root.days); root.edited = true; }
+            }
+            Stepper {
+                value <=> root.man-year;
+                minimum: 2024;
+                maximum: 2099;
+                pad: false;
+                field-width: 46px;
+                edited => { root.man-day = min(root.man-day, root.days); root.edited = true; }
+            }
+        }
+        if !root.auto-time: Row {
+            title: @tr("Time");
+            subtitle: root.time-error;
+            Stepper { value <=> root.man-hour; maximum: 23; edited => { root.edited = true; } }
+            Text { text: ":"; font-size: 18px; font-weight: 600; color: Theme.text-dim; vertical-alignment: center; }
+            Stepper { value <=> root.man-minute; maximum: 59; edited => { root.edited = true; } }
+            Button {
+                text: @tr("Set");
+                kind: root.edited ? ButtonKind.primary : ButtonKind.secondary;
+                clicked => { root.set-time(); root.edited = false; }
+            }
+        }
+        SearchComboRow {
+            icon: Icons.globe;
+            title: @tr("Time zone");
+            current-label: root.timezone-label;
+            items: root.timezone-items;
+            search-placeholder: @tr("City, country or UTC offset");
+            empty-text: @tr("Nothing found");
+            query(q) => { root.timezone-query(q); }
+            picked(i) => { root.timezone-picked(i); }
+        }
+        SwitchRow {
+            title: @tr("24-hour clock");
+            subtitle: root.clock-24h ? "14:30" : "2:30 PM";
+            checked <=> root.clock-24h;
+            divider: false;
+            toggled => { root.changed(); }
+        }
+    }
+
+    PreferencesGroup {
+        title: @tr("Language");
         description: @tr("The language changes immediately in the shell and the apps.");
         ComboRow {
             icon: Icons.language;
@@ -2518,14 +2725,6 @@ component LanguagePage inherits VerticalLayout {
             items: root.languages;
             current <=> root.language;
             popup-width: 240px;
-            selected => { root.changed(); }
-        }
-        ComboRow {
-            icon: Icons.time;
-            title: @tr("Time zone");
-            items: root.timezones;
-            current <=> root.timezone;
-            popup-width: 280px;
             divider: false;
             selected => { root.changed(); }
         }
@@ -2896,7 +3095,7 @@ component AboutPage inherits VerticalLayout {
     spacing: Theme.gap-l;
     alignment: start;
 
-    PageHeader { title: @tr("About"); }
+    PageHeader { title: @tr("About"); subtitle: @tr("Version, hardware and what FavorOS is built on"); }
 
     PreferencesGroup {
         HorizontalLayout {
@@ -2912,8 +3111,16 @@ component AboutPage inherits VerticalLayout {
             VerticalLayout {
                 alignment: center;
                 spacing: 2px;
-                Text { text: root.info.os; font-size: Theme.font-xl; font-weight: 700; color: Theme.text; }
-                Text { text: root.info.host; color: Theme.text-dim; }
+                Text { text: "FavorOS"; font-size: Theme.font-xl; font-weight: 700; color: Theme.text; }
+                Text { text: @tr("Version {}", root.info.os); color: Theme.text-dim; }
+            }
+            Rectangle { }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 0;
+                spacing: 2px;
+                Text { text: @tr("Computer name"); color: Theme.text-faint; font-size: Theme.font-s; horizontal-alignment: right; }
+                Text { text: root.info.host; color: Theme.text; font-weight: 600; horizontal-alignment: right; }
             }
         }
     }
@@ -2974,13 +3181,33 @@ export component SettingsWindow inherits Window {
     in-out property <bool> magnification;
     in-out property <bool> dock-window-previews: true;
     in-out property <bool> show-seconds;
+    in-out property <bool> show-date;
     in-out property <bool> clock-24h;
+    in-out property <bool> auto-time: true;
+    in property <string> now-time;
+    in property <string> now-date;
+    in property <string> ntp-status;
+    in property <bool> ntp-ok;
+    in property <bool> ntp-busy;
+    in property <string> time-error;
+    in property <[string]> month-names;
+    in-out property <int> man-day: 1;
+    in-out property <int> man-month: 1;
+    in-out property <int> man-year: 2026;
+    in-out property <int> man-hour;
+    in-out property <int> man-minute;
+    callback sync-now();
+    callback manual-mode();
+    callback set-time();
     in-out property <bool> battery-percent;
     // Language
     in property <[string]> languages;
     in-out property <int> language;
-    in property <[string]> timezones;
-    in-out property <int> timezone;
+    in-out property <string> timezone-label;
+    in-out property <string> timezone-id;
+    in-out property <[string]> timezone-items;
+    callback timezone-query(string);
+    callback timezone-picked(int);
     // Network
     in property <string> wifi-iface;
     in property <string> wifi-ssid;
@@ -3271,7 +3498,7 @@ export component SettingsWindow inherits Window {
         { icon: Icons.touchpad, title: @tr("Mouse and touchpad"), page: 13, sep: true },
         { icon: Icons.keyboard, title: @tr("Keyboard"), page: 3, sep: false },
         { icon: Icons.printer, title: @tr("Printers"), page: 19, sep: false },
-        { icon: Icons.globe, title: @tr("Language and region"), page: 2, sep: true },
+        { icon: Icons.globe, title: @tr("Date, time and language"), page: 2, sep: true },
         { icon: Icons.user, title: @tr("Users"), page: 10, sep: false },
         { icon: Icons.remote, title: @tr("Remote access"), page: 7, sep: false },
         { icon: Icons.shield, title: @tr("Firewall"), page: 12, sep: false },
@@ -3371,15 +3598,33 @@ export component SettingsWindow inherits Window {
                         magnification <=> root.magnification;
                         dock-window-previews <=> root.dock-window-previews;
                         show-seconds <=> root.show-seconds;
-                        clock-24h <=> root.clock-24h;
-                        battery-percent <=> root.battery-percent;
+                        show-date <=> root.show-date;
                         changed => { root.changed(); }
                     }
                     if root.section == 2: LanguagePage {
                         languages: root.languages;
                         language <=> root.language;
-                        timezones: root.timezones;
-                        timezone <=> root.timezone;
+                        timezone-label: root.timezone-label;
+                        timezone-items: root.timezone-items;
+                        timezone-query(q) => { root.timezone-query(q); }
+                        timezone-picked(i) => { root.timezone-picked(i); }
+                        clock-24h <=> root.clock-24h;
+                        auto-time <=> root.auto-time;
+                        now-time: root.now-time;
+                        now-date: root.now-date;
+                        ntp-status: root.ntp-status;
+                        ntp-ok: root.ntp-ok;
+                        ntp-busy: root.ntp-busy;
+                        time-error: root.time-error;
+                        month-names: root.month-names;
+                        man-day <=> root.man-day;
+                        man-month <=> root.man-month;
+                        man-year <=> root.man-year;
+                        man-hour <=> root.man-hour;
+                        man-minute <=> root.man-minute;
+                        sync-now => { root.sync-now(); }
+                        manual-mode => { root.manual-mode(); }
+                        set-time => { root.set-time(); }
                         changed => { root.language-changed(root.language); root.changed(); }
                     }
                     if root.section == 3: KeyboardPage {

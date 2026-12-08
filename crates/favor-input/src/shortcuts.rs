@@ -7,6 +7,7 @@
 use std::path::{Path, PathBuf};
 
 /// Every action with its default combo and Russian label, in the order shown in Settings.
+/// Use [`action_label`] for the label in the current language.
 pub const ACTIONS: &[(&str, &str, &str)] = &[
     ("overview", "Super", "Обзор окон и рабочих столов"),
     ("launcher", "Super+A", "Все программы"),
@@ -41,6 +42,54 @@ pub const ACTIONS: &[(&str, &str, &str)] = &[
     ("clipboard", "Super+V", "История буфера обмена"),
     ("emoji", "Super+Period", "Эмодзи и символы"),
 ];
+
+/// English and Ukrainian labels for [`ACTIONS`] (same order): `(action, en, uk)`.
+const ACTION_LABELS: &[(&str, &str, &str)] = &[
+    ("overview", "Overview of windows and desktops", "Огляд вікон і робочих столів"),
+    ("launcher", "All apps", "Усі програми"),
+    ("explorer", "File Explorer", "Провідник"),
+    ("settings", "Settings", "Параметри"),
+    ("terminal", "Terminal", "Термінал"),
+    ("taskmgr", "Task Manager", "Диспетчер завдань"),
+    ("run", "Run", "Виконати"),
+    ("lock", "Lock screen", "Заблокувати екран"),
+    ("desktop", "Show desktop", "Показати робочий стіл"),
+    ("switch_window", "Switch window", "Перемкнути вікно"),
+    ("close", "Close window", "Закрити вікно"),
+    ("maximize", "Maximize window", "Розгорнути вікно"),
+    ("restore", "Restore / minimize window", "Відновити / згорнути вікно"),
+    ("snap_left", "Snap window to left half", "Вікно в ліву половину"),
+    ("snap_right", "Snap window to right half", "Вікно в праву половину"),
+    ("ws_prev", "Previous desktop", "Попередній робочий стіл"),
+    ("ws_next", "Next desktop", "Наступний робочий стіл"),
+    ("ws_1", "Desktop 1", "Робочий стіл 1"),
+    ("ws_2", "Desktop 2", "Робочий стіл 2"),
+    ("ws_3", "Desktop 3", "Робочий стіл 3"),
+    ("ws_4", "Desktop 4", "Робочий стіл 4"),
+    ("move_ws_prev", "Move window to previous desktop", "Перенести вікно на попередній стіл"),
+    ("move_ws_next", "Move window to next desktop", "Перенести вікно на наступний стіл"),
+    ("layout_next", "Next keyboard layout", "Наступна розкладка"),
+    ("screenshot", "Screenshot", "Знімок екрана"),
+    ("notifications", "Notification center", "Центр сповіщень"),
+    ("power", "Power menu", "Меню живлення"),
+    ("magnifier", "Magnifier", "Екранна лупа"),
+    ("zoom_in", "Magnifier: zoom in", "Лупа: збільшити"),
+    ("zoom_out", "Magnifier: zoom out", "Лупа: зменшити"),
+    ("clipboard", "Clipboard history", "Історія буфера обміну"),
+    ("emoji", "Emoji and symbols", "Емодзі та символи"),
+];
+
+/// Label of an action in the current interface language (`None` for an unknown action).
+/// Resolved on every call, so a language switch applies immediately.
+pub fn action_label(action: &str) -> Option<&'static str> {
+    let ru = ACTIONS.iter().find(|(a, _, _)| *a == action)?.2;
+    let (en, uk) = ACTION_LABELS
+        .iter()
+        .find(|(a, _, _)| *a == action)
+        .map(|(_, en, uk)| (*en, *uk))
+        .unwrap_or((ru, ru));
+    Some(favor_config::i18n::pick(ru, en, uk))
+}
 
 /// Hardware keys with fixed meaning (not user-editable).
 pub const FIXED_KEYS: &[(u16, &str)] = &[
@@ -260,6 +309,15 @@ mod tests {
         assert_eq!(s.lookup(c), Some("explorer"));
         assert_eq!(s.get("terminal"), None);
         assert_eq!(Shortcuts::parse(&s.serialize()), s);
+    }
+
+    #[test]
+    fn every_action_has_translations() {
+        for (a, _, _) in ACTIONS {
+            assert!(ACTION_LABELS.iter().any(|(x, _, _)| x == a), "no en/uk label for {a}");
+        }
+        assert_eq!(ACTION_LABELS.len(), ACTIONS.len());
+        assert_eq!(action_label("nope"), None);
     }
 }
 

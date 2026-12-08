@@ -4,7 +4,7 @@
 
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
-import { Button, ButtonKind, Toggle, Slider, Spinner } from "controls.slint";
+import { Button, ButtonKind, Toggle, Slider, Spinner, SearchField } from "controls.slint";
 
 export component PreferencesGroup inherits VerticalLayout {
     in property <string> title;
@@ -626,6 +626,193 @@ export component ComboRow inherits Rectangle {
                                     height: 16px;
                                     colorize: Theme.accent;
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Searchable choice (time zones, long lists): a row like ComboRow; the popup has a search field
+// on top. Filtering is done by the app: it receives `query(text)` and replaces `items` with the
+// matches; `picked(i)` is an index into the current `items`.
+export component SearchComboRow inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <image> icon;
+    in property <string> current-label;
+    in property <[string]> items;
+    in property <string> search-placeholder;
+    in property <string> empty-text: "—";
+    in property <bool> divider: true;
+    in property <length> popup-width: 440px;
+    callback query(string);
+    callback picked(int);
+
+    property <int> highlighted: 0;
+    property <length> item-h: 38px;
+    property <length> scroll-y: 0px;
+
+    function open-popup() {
+        root.highlighted = 0;
+        root.scroll-y = 0px;
+        root.query("");
+        popup.show();
+    }
+    function commit(i: int) {
+        if i >= 0 && i < root.items.length {
+            root.picked(i);
+            popup.close();
+        }
+    }
+    function scroll-to(i: int) {
+        let top = i * root.item-h;
+        let view-h = 300px;
+        if -root.scroll-y > top { root.scroll-y = -top; }
+        else if -root.scroll-y + view-h < top + root.item-h { root.scroll-y = -(top + root.item-h - view-h); }
+    }
+
+    min-height: subtitle != "" ? 60px : 52px;
+    background: ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : transparent;
+    animate background { duration: Theme.fast; }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.open-popup(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 14px;
+        if icon.width > 0: VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Rectangle {
+                width: 34px;
+                height: 34px;
+                border-radius: 10px;
+                background: Theme.accent-soft;
+                Image { source: root.icon; width: 18px; height: 18px; colorize: Theme.accent; }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text { text: root.title; font-size: Theme.font-m; font-weight: 500; color: Theme.text; overflow: elide; }
+            if root.subtitle != "": Text { text: root.subtitle; font-size: Theme.font-s; color: Theme.text-dim; wrap: word-wrap; }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Rectangle {
+                height: 32px;
+                border-radius: Theme.radius-s;
+                background: ta.has-hover ? Theme.surface-2 : transparent;
+                border-width: 1px;
+                border-color: ta.has-hover ? Theme.border : transparent;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 8px;
+                    spacing: 6px;
+                    Text { text: root.current-label; font-size: Theme.font-m; color: Theme.text-dim; vertical-alignment: center; overflow: elide; max-width: 340px; }
+                    VerticalLayout {
+                        alignment: center;
+                        Image { source: Icons.chevron-down; width: 15px; height: 15px; colorize: Theme.text-dim; }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.divider: Rectangle {
+        x: 16px;
+        y: parent.height - 1px;
+        width: max(0px, parent.width - 32px);
+        height: 1px;
+        background: Theme.border;
+    }
+
+    popup := PopupWindow {
+        property <length> pw: clamp(root.popup-width, 260px, max(260px, root.width - 24px));
+        x: max(12px, root.width - self.pw - 12px);
+        y: root.height + 4px;
+        width: self.pw;
+        height: 364px;
+        close-policy: close-on-click-outside;
+
+        Rectangle {
+            border-radius: Theme.radius-m;
+            background: Theme.dark ? #141F38 : #FFFFFF;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
+            drop-shadow-color: Theme.dark ? #00000075 : #0F172A28;
+            clip: true;
+
+            VerticalLayout {
+                padding: 8px;
+                spacing: 6px;
+                FocusScope {
+                    height: search.preferred-height;
+                    key-pressed(ev) => {
+                        if ev.text == Key.Escape { popup.close(); return accept; }
+                        if ev.text == Key.DownArrow {
+                            root.highlighted = min(root.items.length - 1, root.highlighted + 1);
+                            root.scroll-to(root.highlighted);
+                            return accept;
+                        }
+                        if ev.text == Key.UpArrow {
+                            root.highlighted = max(0, root.highlighted - 1);
+                            root.scroll-to(root.highlighted);
+                            return accept;
+                        }
+                        reject
+                    }
+                    search := SearchField {
+                        placeholder: root.search-placeholder;
+                        init => { self.focus-input(); }
+                        edited(t) => {
+                            root.highlighted = 0;
+                            root.scroll-y = 0px;
+                            root.query(t);
+                        }
+                        accepted => { root.commit(root.highlighted); }
+                    }
+                }
+                Rectangle {
+                    if root.items.length == 0: Text {
+                        text: root.empty-text;
+                        color: Theme.text-dim;
+                        font-size: Theme.font-m;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    Flickable {
+                        content-height: root.items.length * root.item-h;
+                        content-y <=> root.scroll-y;
+                        for item[i] in root.items: Rectangle {
+                            x: 0px;
+                            y: i * root.item-h;
+                            width: parent.width;
+                            height: root.item-h;
+                            border-radius: Theme.radius-s;
+                            background: ita.pressed ? Theme.surface-press : (ita.has-hover || i == root.highlighted) ? Theme.surface-hover : transparent;
+                            ita := TouchArea { mouse-cursor: pointer; clicked => { root.commit(i); } }
+                            Text {
+                                x: 10px;
+                                width: parent.width - 20px;
+                                text: item;
+                                font-size: Theme.font-m;
+                                color: Theme.text;
+                                vertical-alignment: center;
+                                overflow: elide;
                             }
                         }
                     }

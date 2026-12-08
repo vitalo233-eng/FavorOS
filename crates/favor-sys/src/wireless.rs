@@ -1,6 +1,7 @@
 //! Real Hardware Wi-Fi (`iw` + `wpa_supplicant` + `udhcpc` / host `nmcli`) and
 //! Bluetooth (`bluetoothd` + `bluetoothctl` + `rfkill`) backend for FavorOS Shell.
 
+use favor_config::{i18n::pick, tr};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
@@ -199,7 +200,11 @@ pub fn scan_wifi_networks() -> WirelessSnapshot {
 pub fn connect_wifi_network(ssid: &str, password: &str) -> Result<String, String> {
     let ssid = ssid.trim();
     if ssid.is_empty() {
-        return Err("Укажите имя сети (SSID)".to_string());
+        return Err(pick(
+            "Укажите имя сети (SSID)",
+            "Enter the network name (SSID)",
+            "Вкажіть назву мережі (SSID)",
+        ).to_string());
     }
 
     if !is_standalone_favoros() && Path::new("/usr/bin/nmcli").exists() {
@@ -210,15 +215,27 @@ pub fn connect_wifi_network(ssid: &str, password: &str) -> Result<String, String
         }
         let out = cmd
             .output()
-            .map_err(|e| format!("Не удалось запустить nmcli: {e}"))?;
+            .map_err(|e| tr!(
+                "Не удалось запустить nmcli: {e}",
+                "Could not start nmcli: {e}",
+                "Не вдалося запустити nmcli: {e}",
+            ))?;
         if out.status.success() {
-            return Ok(format!("Подключено к Wi-Fi «{ssid}»"));
+            return Ok(tr!(
+                "Подключено к Wi-Fi «{ssid}»",
+                "Connected to Wi-Fi “{ssid}”",
+                "Підключено до Wi-Fi «{ssid}»",
+            ));
         }
         return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
     }
 
     let iface = detect_wifi_interface()
-        .ok_or_else(|| "Wi-Fi адаптер не обнаружен (/sys/class/net/*/wireless)".to_string())?;
+        .ok_or_else(|| pick(
+            "Wi-Fi адаптер не обнаружен (/sys/class/net/*/wireless)",
+            "No Wi-Fi adapter found (/sys/class/net/*/wireless)",
+            "Wi-Fi адаптер не виявлено (/sys/class/net/*/wireless)",
+        ).to_string())?;
 
     let _ = Command::new("rfkill").args(["unblock", "wifi"]).status();
     let _ = Command::new("ip").args(["link", "set", &iface, "up"]).status();
@@ -230,7 +247,11 @@ pub fn connect_wifi_network(ssid: &str, password: &str) -> Result<String, String
     let old = fs::read_to_string(conf_path).unwrap_or_default();
     let conf = upsert_network(&old, ssid, password);
     fs::write(conf_path, conf)
-        .map_err(|e| format!("Не удалось записать {conf_path}: {e}"))?;
+        .map_err(|e| tr!(
+            "Не удалось записать {conf_path}: {e}",
+            "Could not write {conf_path}: {e}",
+            "Не вдалося записати {conf_path}: {e}",
+        ))?;
 
     let _ = Command::new("killall").arg("wpa_supplicant").status();
     let _ = Command::new("pkill").arg("wpa_supplicant").status();
@@ -245,10 +266,14 @@ pub fn connect_wifi_network(ssid: &str, password: &str) -> Result<String, String
     let wpa_out = Command::new(wpa_bin)
         .args(["-B", "-i", &iface, "-c", conf_path])
         .output()
-        .map_err(|e| format!("Не удалось запустить wpa_supplicant: {e}"))?;
+        .map_err(|e| tr!(
+            "Не удалось запустить wpa_supplicant: {e}",
+            "Could not start wpa_supplicant: {e}",
+            "Не вдалося запустити wpa_supplicant: {e}",
+        ))?;
     if !wpa_out.status.success() {
-        return Err(format!(
-            "wpa_supplicant ошибка: {}",
+        return Err(tr!(
+            "wpa_supplicant ошибка: {}", "wpa_supplicant error: {}", "Помилка wpa_supplicant: {}",
             String::from_utf8_lossy(&wpa_out.stderr).trim()
         ));
     }
@@ -263,8 +288,10 @@ pub fn connect_wifi_network(ssid: &str, password: &str) -> Result<String, String
         }
     }
     if !linked {
-        return Err(format!(
-            "Не удалось авторизоваться в «{ssid}» (проверьте пароль Wi-Fi)"
+        return Err(tr!(
+            "Не удалось авторизоваться в «{ssid}» (проверьте пароль Wi-Fi)",
+            "Could not authenticate to “{ssid}” (check the Wi-Fi password)",
+            "Не вдалося авторизуватися в «{ssid}» (перевірте пароль Wi-Fi)"
         ));
     }
 
@@ -287,7 +314,11 @@ pub fn connect_wifi_network(ssid: &str, password: &str) -> Result<String, String
     }
 
     let ip = query_iface_ipv4(&iface).unwrap_or_else(|| "DHCP...".to_string());
-    Ok(format!("Подключено к Wi-Fi «{ssid}» ({iface}: {ip})"))
+    Ok(tr!(
+        "Подключено к Wi-Fi «{ssid}» ({iface}: {ip})",
+        "Connected to Wi-Fi “{ssid}” ({iface}: {ip})",
+        "Підключено до Wi-Fi «{ssid}» ({iface}: {ip})",
+    ))
 }
 
 /// Saved networks in a wpa_supplicant config, in file order.

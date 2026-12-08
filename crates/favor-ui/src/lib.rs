@@ -17,6 +17,7 @@ pub const LANGUAGES: &[(&str, &str)] = &[("ru", "Русский"), ("en", "Engli
 /// Switches bundled Slint translations at runtime. English is the source language.
 pub fn apply_language(code: &str) {
     let code = if LANGUAGES.iter().any(|(c, _)| *c == code) { code } else { "en" };
+    favor_config::i18n::set_lang(code);
     // "en" has no catalogue: selecting it restores the source strings.
     let _ = slint::select_bundled_translation(code);
 }
@@ -62,6 +63,9 @@ pub fn accent_color(accent: favor_config::Accent) -> slint::Color {
 }
 
 /// Directory listing for the shared `FilePicker` dialog.
+pub mod clock;
+pub mod zones;
+
 pub mod picker {
     use std::path::{Path, PathBuf};
 

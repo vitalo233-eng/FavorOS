@@ -18,6 +18,8 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 
+use favor_config::{i18n::pick, tr};
+
 const LXC: &str = "https://images.linuxcontainers.org";
 
 struct Distro {
@@ -196,7 +198,7 @@ fn image_path(d: &Distro) -> Result<String, String> {
     let out = fetch(&format!("{LXC}/meta/1.0/index-system"), None).map_err(|e| format!("curl: {e}"))?;
     let text = String::from_utf8_lossy(&out.stdout).to_string();
     if text.is_empty() {
-        return Err("нет доступа к images.linuxcontainers.org — проверьте интернет".into());
+        return Err(pick("нет доступа к images.linuxcontainers.org — проверьте интернет", "cannot reach images.linuxcontainers.org: check your internet connection", "немає доступу до images.linuxcontainers.org — перевірте інтернет").into());
     }
     let rows: Vec<Vec<&str>> = text
         .lines()
@@ -208,13 +210,13 @@ fn image_path(d: &Distro) -> Result<String, String> {
     } else {
         d.releases.iter().find_map(|r| rows.iter().find(|f| f[1] == *r))
     };
-    pick.map(|f| f[5].to_string()).ok_or_else(|| format!("в каталоге нет образа {}", d.title))
+    pick.map(|f| f[5].to_string()).ok_or_else(|| tr!("в каталоге нет образа {}", "no {} image in the catalog", "у каталозі немає образу {}", d.title))
 }
 
 fn create(b: &str) {
-    let d = distro(b).unwrap_or_else(|| die(&format!("неизвестный дистрибутив «{b}» (есть: ubuntu, debian, fedora, arch)")));
+    let d = distro(b).unwrap_or_else(|| die(&tr!("неизвестный дистрибутив «{b}» (есть: ubuntu, debian, fedora, arch)", "unknown distribution \"{b}\" (available: ubuntu, debian, fedora, arch)", "невідомий дистрибутив «{b}» (є: ubuntu, debian, fedora, arch)")));
     if exists(b) {
-        say(&format!("Контейнер {} уже есть", d.title));
+        say(&tr!("Контейнер {} уже есть", "The {} container already exists", "Контейнер {} уже є", d.title));
         return;
     }
     let dir = boxes_dir().join(b);
@@ -227,20 +229,20 @@ fn create(b: &str) {
     let _ = fs::write(dir.join(".partial"), "");
     clear_casefold(&dir);
     clear_casefold(&dir.join("rootfs"));
-    say(&format!("Загрузка компонентов {}…", d.title));
+    say(&tr!("Загрузка компонентов {}…", "Downloading {} components…", "Завантаження компонентів {}…", d.title));
     let path = image_path(d).unwrap_or_else(|e| die(&e));
     let tarball = dir.join("rootfs.tar.xz");
     let url = format!("{LXC}{path}rootfs.tar.xz");
     let ok = if gui() { download_with_progress(&url, &tarball, 2.0, 30.0) } else { fetch(&url, Some(&tarball)).is_ok_and(|o| o.status.success()) };
     if !ok {
         let _ = fs::remove_dir_all(&dir);
-        die("не удалось загрузить компоненты — проверьте подключение к интернету");
+        die(pick("не удалось загрузить компоненты — проверьте подключение к интернету", "could not download the components: check your internet connection", "не вдалося завантажити компоненти — перевірте підключення до інтернету"));
     }
-    say("Подготовка…");
+    say(pick("Подготовка…", "Preparing…", "Підготовка…"));
     progress(31.0);
     if !sh(Command::new("tar").args(["-xJf", &tarball.to_string_lossy(), "-C", &dir.join("rootfs").to_string_lossy()])).success() {
         let _ = fs::remove_dir_all(&dir);
-        die("распаковка не удалась");
+        die(pick("распаковка не удалась", "unpacking failed", "розпакування не вдалося"));
     }
     let _ = fs::remove_file(&tarball);
     progress(36.0);
@@ -250,7 +252,7 @@ fn create(b: &str) {
     let _ = fs::remove_file(dir.join(".partial"));
     progress(40.0);
     if !gui() {
-        say(&format!("Контейнер {} готов. Программы из него появятся в меню FavorOS.", d.title));
+        say(&tr!("Контейнер {} готов. Программы из него появятся в меню FavorOS.", "The {} container is ready. Its programs will appear in the FavorOS menu.", "Контейнер {} готовий. Програми з нього зʼявляться в меню FavorOS.", d.title));
     }
 }
 
@@ -270,7 +272,7 @@ fn setup(d: &Distro) {
             // No init system in a box: package scripts must not try to start services.
             let _ = fs::write(root.join("usr/sbin/policy-rc.d"), "#!/bin/sh\nexit 101\n");
             set_exec(&root.join("usr/sbin/policy-rc.d"));
-            say("Обновляю список пакетов…");
+            say(pick("Обновляю список пакетов…", "Updating the package list…", "Оновлюю список пакетів…"));
             let _ = run_in(d.id, &["apt-get", "update"], false);
         }
         "fedora" => {
@@ -291,7 +293,7 @@ fn setup(d: &Distro) {
                 }
             }
             let _ = fs::write(root.join("etc/pacman.d/mirrorlist"), ARCH_MIRRORS);
-            say("Подготавливаю ключи pacman…");
+            say(pick("Подготавливаю ключи pacman…", "Preparing pacman keys…", "Готую ключі pacman…"));
             let _ = run_in(d.id, &["sh", "-c", "pacman-key --init && pacman-key --populate archlinux && pacman -Sy --noconfirm"], false);
         }
         _ => {}
@@ -427,7 +429,7 @@ fn as_user(argv: &[&str]) -> ! {
                 }
                 drop_to(&mut c, &u);
             }
-            None => eprintln!("favor-box: пользователь сеанса не найден, запуск от root"),
+            None => eprintln!("favor-box: {}", pick("пользователь сеанса не найден, запуск от root", "session user not found, running as root", "користувача сеансу не знайдено, запуск від root")),
         }
     }
     let e = c.exec();
@@ -484,7 +486,7 @@ fn enter_cmd_as(b: &str, argv: &[&str], user: Option<&str>, cwd: Option<&str>) -
 /// `session`: run as the desktop user (GUI programs), with the user's environment.
 fn enter_cmd_full(b: &str, argv: &[&str], user: Option<&str>, cwd: Option<&str>, session: Option<&SessionUser>) -> Command {
     use std::ffi::CString;
-    let mut ids = user.map(|spec| box_user(b, spec).map(|(u, g, h)| (u, g, h, vec![g])).unwrap_or_else(|| die(&format!("пользователь «{spec}» не найден в контейнере {b}"))));
+    let mut ids = user.map(|spec| box_user(b, spec).map(|(u, g, h)| (u, g, h, vec![g])).unwrap_or_else(|| die(&tr!("пользователь «{spec}» не найден в контейнере {b}", "user \"{spec}\" not found in container {b}", "користувача «{spec}» не знайдено в контейнері {b}"))));
     if let Some(su) = session {
         ensure_box_user(b, su);
         ensure_wayland_link(su);
@@ -578,7 +580,7 @@ fn enter_cmd_full(b: &str, argv: &[&str], user: Option<&str>, cwd: Option<&str>,
 fn run_in(b: &str, argv: &[&str], replace: bool) -> i32 {
     // The root file system is enough (setup runs commands before the box is marked ready).
     if !root_of(b).join("etc/os-release").exists() {
-        die(&format!("контейнера «{b}» нет: favor-box create {b}"));
+        die(&tr!("контейнера «{b}» нет: favor-box create {b}", "no container \"{b}\": favor-box create {b}", "контейнера «{b}» немає: favor-box create {b}"));
     }
     let mut c = enter_cmd(b, argv);
     if replace {
@@ -600,17 +602,21 @@ fn explain_failure() -> String {
     let log = fs::read_to_string(log_file()).unwrap_or_default().to_lowercase();
     let has = |p: &[&str]| p.iter().any(|x| log.contains(x));
     let why = if has(&["no space left", "not enough free disk space", "you don't have enough free space"]) {
-        "Недостаточно места на диске."
+        pick("Недостаточно места на диске.", "Not enough disk space.", "Недостатньо місця на диску.")
     } else if has(&["failed retrieving", "could not resolve", "temporary failure resolving", "failed to fetch", "connection timed out", "cannot download", "curl error", "failed to download"]) {
-        "Не удалось скачать файлы — проверьте подключение к интернету и попробуйте ещё раз."
+        pick(
+            "Не удалось скачать файлы — проверьте подключение к интернету и попробуйте ещё раз.",
+            "Could not download the files. Check your internet connection and try again.",
+            "Не вдалося завантажити файли — перевірте підключення до інтернету та спробуйте ще раз.",
+        )
     } else if has(&["target not found", "unable to locate package", "no match for argument", "could not find"]) {
-        "Пакет не найден в репозиториях."
+        pick("Пакет не найден в репозиториях.", "Package not found in the repositories.", "Пакет не знайдено в репозиторіях.")
     } else if has(&["conflict", "breaks", "unmet dependencies", "could not satisfy dependencies"]) {
-        "Пакет конфликтует с уже установленными программами."
+        pick("Пакет конфликтует с уже установленными программами.", "The package conflicts with programs already installed.", "Пакет конфліктує з уже встановленими програмами.")
     } else {
-        "Установка не удалась."
+        pick("Установка не удалась.", "Installation failed.", "Встановлення не вдалося.")
     };
-    format!("{why} Подробности: {}", log_file().display())
+    tr!("{why} Подробности: {}", "{why} Details: {}", "{why} Подробиці: {}", log_file().display())
 }
 
 /// Full output of package tools while the installer window shows progress.
@@ -725,7 +731,7 @@ fn start_package_services(b: &str) {
             .status()
             .is_ok_and(|s| s.success());
         if !active {
-            say(&format!("Запуск службы {n}…"));
+            say(&tr!("Запуск службы {n}…", "Starting service {n}…", "Запуск служби {n}…"));
             let _ = Command::new("systemctl").args(["start", &n]).stdout(Stdio::null()).stderr(Stdio::null()).status();
         }
     }
@@ -742,7 +748,7 @@ fn sync_box(b: &str, quiet: bool) {
     for a in &added {
         event("APP", &[&a.name, &a.icon, &a.desktop.to_string_lossy()]);
         if !quiet && !gui() {
-            say(&format!("В меню добавлено: {}", a.name));
+            say(&tr!("В меню добавлено: {}", "Added to the menu: {}", "Додано до меню: {}", a.name));
         }
     }
 }
@@ -812,7 +818,7 @@ fn ensure_yay() {
     if root_of("arch").join("usr/bin/yay").exists() {
         return;
     }
-    say("Готовлю сборку пакетов AUR (base-devel, git, yay)…");
+    say(pick("Готовлю сборку пакетов AUR (base-devel, git, yay)…", "Preparing AUR package builds (base-devel, git, yay)…", "Готую збирання пакетів AUR (base-devel, git, yay)…"));
     let script = "set -e\n\
         pacman -S --needed --noconfirm base-devel git sudo\n\
         id builder >/dev/null 2>&1 || useradd -m builder\n\
@@ -822,7 +828,7 @@ fn ensure_yay() {
         cd /tmp/yay-bin-build && sudo -H -u builder makepkg -si --noconfirm\n\
         rm -rf /tmp/yay-bin-build\n";
     if run_in("arch", &["sh", "-c", script], false) != 0 {
-        die("не удалось подготовить yay");
+        die(pick("не удалось подготовить yay", "could not set up yay", "не вдалося підготувати yay"));
     }
 }
 
@@ -853,7 +859,7 @@ fn install(file: &Path, wait: bool) -> i32 {
     } else if lower.contains(".pkg.tar") {
         ("arch", "pkg", vec!["pacman".into(), "-U".into(), "--noconfirm".into()])
     } else {
-        die(&format!("{name}: неизвестный тип пакета (нужен .deb, .rpm или .pkg.tar.zst)"));
+        die(&tr!("{name}: неизвестный тип пакета (нужен .deb, .rpm или .pkg.tar.zst)", "{name}: unknown package type (need .deb, .rpm or .pkg.tar.zst)", "{name}: невідомий тип пакета (потрібен .deb, .rpm або .pkg.tar.zst)"));
     };
     let src = fs::canonicalize(file).unwrap_or_else(|e| die(&format!("{}: {e}", file.display())));
     progress(1.0);
@@ -870,7 +876,7 @@ fn install(file: &Path, wait: bool) -> i32 {
     if let Some((pkg, ver, summary)) = package_info(b, &in_box, kind) {
         event("INFO", &[&pkg, &ver, &summary]);
     }
-    say("Установка…");
+    say(pick("Установка…", "Installing…", "Встановлення…"));
     progress(42.0);
     let mut argv = argv;
     argv.push(in_box);
@@ -882,16 +888,16 @@ fn install(file: &Path, wait: bool) -> i32 {
         progress(100.0);
         event("DONE", &["0"]);
         if !gui() {
-            say("Готово.");
+            say(pick("Готово.", "Done.", "Готово."));
         }
     } else {
         event("ERROR", &[&explain_failure()]);
         if !gui() {
-            eprintln!("Установка не удалась (код {code}).");
+            eprintln!("{}", tr!("Установка не удалась (код {code}).", "Installation failed (code {code}).", "Встановлення не вдалося (код {code})."));
         }
     }
     if wait && !gui() && std::io::stdin().is_terminal() {
-        eprint!("\nНажмите Enter, чтобы закрыть окно…");
+        eprint!("{}", pick("\nНажмите Enter, чтобы закрыть окно…", "\nPress Enter to close the window…", "\nНатисніть Enter, щоб закрити вікно…"));
         let _ = std::io::stderr().flush();
         let mut s = String::new();
         let _ = std::io::stdin().read_line(&mut s);
@@ -902,12 +908,12 @@ fn install(file: &Path, wait: bool) -> i32 {
 /// Store installs: `favor-box get [--gui] [--remove] arch|aur <package>`.
 fn get(source: &str, pkg: &str, remove: bool) -> i32 {
     if !pkg.chars().all(|c| c.is_ascii_alphanumeric() || "-_.+@".contains(c)) || pkg.starts_with('-') {
-        die("недопустимое имя пакета");
+        die(pick("недопустимое имя пакета", "invalid package name", "неприпустима назва пакета"));
     }
     let b = match source {
         "arch" | "aur" => "arch",
         "ubuntu" | "debian" | "fedora" => source,
-        _ => die("неизвестный источник"),
+        _ => die(pick("неизвестный источник", "unknown source", "невідоме джерело")),
     };
     progress(1.0);
     ensure(b, true);
@@ -916,7 +922,7 @@ fn get(source: &str, pkg: &str, remove: bool) -> i32 {
     let argv: Vec<String> = match (b, source, remove) {
         ("arch", _, true) => vec!["pacman".into(), "-Rns".into(), "--noconfirm".into(), pkg.into()],
         ("arch", "aur", false) => {
-            say("Подготовка…");
+            say(pick("Подготовка…", "Preparing…", "Підготовка…"));
             ensure_yay();
             ["sudo", "-H", "-u", "builder", "yay", "-S", "--noconfirm", "--needed", "--answerdiff", "None", "--answerclean", "None", "--removemake", pkg]
                 .iter()
@@ -934,7 +940,7 @@ fn get(source: &str, pkg: &str, remove: bool) -> i32 {
             pkg.into(),
         ],
     };
-    say(if remove { "Удаление…" } else { "Установка…" });
+    say(if remove { pick("Удаление…", "Removing…", "Видалення…") } else { pick("Установка…", "Installing…", "Встановлення…") });
     progress(42.0);
     let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
     let code = run_tracked(b, &refs, 42.0, 97.0);
@@ -982,8 +988,8 @@ fn launch(b: &str, pkg: &str) -> i32 {
             fs::read_to_string(export::apps_dir().join(format!("{}{b}-{name}", export::PREFIX))).ok()
         })
         .next()
-        .unwrap_or_else(|| die("у этого пакета нет программы с окном — запустите её из Терминала"));
-    let Some(cmd) = text.lines().find_map(|l| l.strip_prefix("Exec=")) else { die("программа не найдена в меню") };
+        .unwrap_or_else(|| die(pick("у этого пакета нет программы с окном — запустите её из Терминала", "this package has no windowed program: start it from the Terminal", "цей пакет не має програми з вікном — запустіть її з Термінала")));
+    let Some(cmd) = text.lines().find_map(|l| l.strip_prefix("Exec=")) else { die(pick("программа не найдена в меню", "program not found in the menu", "програму не знайдено в меню")) };
     let clean: String = {
         let mut out = String::new();
         let mut it = cmd.chars();
@@ -1005,7 +1011,7 @@ fn launch(b: &str, pkg: &str) -> i32 {
 fn list() -> i32 {
     println!("{:<8} {:<12} {:<10} {}", "BOX", "DISTRO", "SIZE", "STATUS");
     for d in DISTROS {
-        let st = if exists(d.id) { "установлен" } else { "—" };
+        let st = if exists(d.id) { pick("установлен", "installed", "встановлено") } else { "—" };
         let size = if exists(d.id) {
             Command::new("du")
                 .args(["-sh", &root_of(d.id).to_string_lossy()])
@@ -1023,6 +1029,7 @@ fn list() -> i32 {
 }
 
 fn main() {
+    favor_config::i18n::init_from_settings();
     let args: Vec<String> = std::env::args().collect();
     let argv0 = Path::new(&args[0]).file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
     let rest: Vec<String> = args[1..].to_vec();
@@ -1071,10 +1078,10 @@ fn main() {
             }
             let cmd: Vec<&str> = rest[i.min(rest.len())..].iter().map(String::as_str).collect();
             if cmd.is_empty() {
-                die("нет команды");
+                die(pick("нет команды", "no command", "немає команди"));
             }
             if !root_of(b).join("etc/os-release").exists() {
-                die(&format!("контейнера «{b}» нет"));
+                die(&tr!("контейнера «{b}» нет", "no container \"{b}\"", "контейнера «{b}» немає"));
             }
             // SAFETY: getuid is always safe.
             let su = if session && unsafe { libc::getuid() } == 0 { session_user() } else { None };
@@ -1088,7 +1095,7 @@ fn main() {
             }
             let files: Vec<&String> = rest[1..].iter().filter(|a| !a.starts_with("--")).collect();
             if files.is_empty() {
-                die("favor-box install <файл.deb|.rpm|.pkg.tar.zst>");
+                die(pick("favor-box install <файл.deb|.rpm|.pkg.tar.zst>", "favor-box install <file.deb|.rpm|.pkg.tar.zst>", "favor-box install <файл.deb|.rpm|.pkg.tar.zst>"));
             }
             files.iter().map(|f| install(Path::new(f), wait)).max().unwrap_or(0)
         }
@@ -1100,20 +1107,20 @@ fn main() {
             let pos: Vec<&String> = rest[1..].iter().filter(|a| !a.starts_with("--")).collect();
             match (pos.first(), pos.get(1)) {
                 (Some(src), Some(pkg)) => get(src, pkg, remove),
-                _ => die("favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <пакет>"),
+                _ => die(pick("favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <пакет>", "favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <package>", "favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <пакет>")),
             }
         }
         Some("as-user") => {
             let cmd: Vec<&str> = rest[1..].iter().map(String::as_str).skip_while(|a| *a == "--").collect();
             if cmd.is_empty() {
-                die("favor-box as-user -- программа [аргументы]");
+                die(pick("favor-box as-user -- программа [аргументы]", "favor-box as-user -- program [arguments]", "favor-box as-user -- програма [аргументи]"));
             }
             as_user(&cmd)
         }
         Some("installed") => installed(rest.get(1).map(String::as_str).unwrap_or("arch")),
         Some("launch") => match (rest.get(1), rest.get(2)) {
             (Some(b), Some(p)) => launch(b, p),
-            _ => die("favor-box launch <box> <пакет>"),
+            _ => die(pick("favor-box launch <box> <пакет>", "favor-box launch <box> <package>", "favor-box launch <box> <пакет>")),
         },
         Some("sync") => {
             for d in DISTROS {
@@ -1126,14 +1133,14 @@ fn main() {
                 if distro(b).is_some() {
                     export::remove_all(b, &export::apps_dir());
                     let _ = fs::remove_dir_all(boxes_dir().join(b));
-                    say(&format!("Контейнер {b} удалён"));
+                    say(&tr!("Контейнер {b} удалён", "Container {b} removed", "Контейнер {b} видалено"));
                 }
             }
             0
         }
         Some(pm_cmd @ ("apt" | "apt-get" | "dnf" | "pacman" | "yay")) => pm(pm_cmd, &rest[1..]),
         Some(o) => {
-            eprintln!("favor-box: неизвестная команда «{o}»\n  list | create <box> | enter <box> | run <box> -- cmd | install <файл> | sync | rm <box>");
+            eprintln!("{}", tr!("favor-box: неизвестная команда «{o}»\n  list | create <box> | enter <box> | run <box> -- cmd | install <файл> | sync | rm <box>", "favor-box: unknown command \"{o}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>", "favor-box: невідома команда «{o}»\n  list | create <box> | enter <box> | run <box> -- cmd | install <файл> | sync | rm <box>"));
             1
         }
     };

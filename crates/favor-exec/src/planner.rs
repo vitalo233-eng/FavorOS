@@ -238,17 +238,29 @@ pub fn diagnose_failure(stderr: &str) -> Vec<String> {
         if let Some(idx) = line.find("import_dll Library ") {
             let rest = &line[idx + "import_dll Library ".len()..];
             if let Some(dll) = rest.split_whitespace().next() {
-                hints.push(format!(
-                    "Отсутствует системная библиотека {dll} — требуется добавить её в базовый слой C:\\Windows\\System32 или правило compat-db.toml"
+                hints.push(favor_config::tr!(
+                    "Отсутствует системная библиотека {dll} — требуется добавить её в базовый слой C:\\Windows\\System32 или правило compat-db.toml",
+                    "System library {dll} is missing: add it to the C:\\Windows\\System32 base layer or a compat-db.toml rule",
+                    "Відсутня системна бібліотека {dll} — потрібно додати її до базового шару C:\\Windows\\System32 або правило compat-db.toml"
                 ));
             }
         } else if line.contains("vulkan") && (line.contains("Failed") || line.contains("err:")) {
             hints.push(
-                "Ошибка инициализации Vulkan (DXVK/VKD3D) — проверьте драйвер GPU (/dev/dri) и наличие Vulkan ICD".to_string(),
+                favor_config::i18n::pick(
+                    "Ошибка инициализации Vulkan (DXVK/VKD3D) — проверьте драйвер GPU (/dev/dri) и наличие Vulkan ICD",
+                    "Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD",
+                    "Помилка ініціалізації Vulkan (DXVK/VKD3D) — перевірте драйвер GPU (/dev/dri) і наявність Vulkan ICD",
+                )
+                .to_string(),
             );
         } else if line.contains("mscoree") || line.contains("CLR") {
             hints.push(
-                "Приложению требуется .NET / Wine Mono runtime в образе FavorOS".to_string(),
+                favor_config::i18n::pick(
+                    "Приложению требуется .NET / Wine Mono runtime в образе FavorOS",
+                    "The app needs the .NET / Wine Mono runtime in the FavorOS image",
+                    "Програмі потрібен .NET / Wine Mono runtime в образі FavorOS",
+                )
+                .to_string(),
             );
         }
     }

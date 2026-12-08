@@ -972,7 +972,9 @@ fn run_stage2() {
     //    modern nftables firewall, remote access daemons (SSH/RDP), & Flatpak/Flathub store
     favor_sysroot::accounts::apply(&installed_user, &linux_hash);
     apply_timezone(favor_root);
+    favor_config::i18n::set_lang(&favor_config::Settings::load(favor_root).locale.language);
     bring_up_network();
+    spawn_time_sync(favor_root);
     init_printing(favor_root);
     init_firewall(favor_root);
     init_remote_services(favor_root);
@@ -1491,6 +1493,31 @@ fn apply_timezone(favor_root: &Path) {
     } else {
         eprintln!("[favor-init] Нет данных часового пояса {zone}");
     }
+}
+
+/// Network time: right after the network comes up (retrying while it is not there yet), then
+/// hourly. Settings → Language, date and time turns it off (`locale.auto_time`).
+fn spawn_time_sync(favor_root: &Path) {
+    let root = favor_root.to_path_buf();
+    std::thread::spawn(move || {
+        let mut retry = 10u64;
+        loop {
+            let wait = if favor_config::Settings::load(&root).locale.auto_time {
+                let st = favor_sys::timesync::sync();
+                if st.ok {
+                    println!("[favor-init] Время сверено с {} (поправка {} мс)", st.server, st.offset_ms);
+                    retry = 10;
+                    3600
+                } else {
+                    retry = (retry * 2).min(600);
+                    retry
+                }
+            } else {
+                300
+            };
+            std::thread::sleep(std::time::Duration::from_secs(wait));
+        }
+    });
 }
 
 /// Printing: avahi-daemon (network printer discovery) and cupsd. Printer configuration lives

@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
+use favor_config::i18n::pick;
 use favor_sysroot::WinSysroot;
 
 #[derive(Debug, Error)]
@@ -78,6 +79,10 @@ pub fn parse_proc_mounts(contents: &str) -> Vec<MountEntry> {
     out
 }
 
+fn local_disk() -> &'static str {
+    pick("Локальный диск", "Local disk", "Локальний диск")
+}
+
 pub fn assign_drive_letters<F>(
     sysroot: &WinSysroot,
     mounts: &[MountEntry],
@@ -88,7 +93,7 @@ where
 {
     let mut drives = vec![WindowsDrive {
         letter: 'C',
-        label: "Локальный диск".to_string(),
+        label: local_disk().to_string(),
         kind: DriveKind::SystemFixed,
         fs_type: "ext4-casefold".to_string(),
         device: "favor-system".to_string(),
@@ -114,20 +119,20 @@ where
         };
 
         let label = match kind {
-            DriveKind::Optical => "DVD/ISO дисковод".to_string(),
+            DriveKind::Optical => pick("DVD/ISO дисковод", "DVD/ISO drive", "DVD/ISO дисковод").to_string(),
             DriveKind::Removable => m
                 .mount_point
                 .file_name()
                 .and_then(|n| n.to_str())
                 .map(|s| s.to_string())
-                .unwrap_or_else(|| "Съёмный диск".to_string()),
+                .unwrap_or_else(|| pick("Съёмный диск", "Removable disk", "Знімний диск").to_string()),
             _ => m
                 .mount_point
                 .file_name()
                 .and_then(|n| n.to_str())
                 .filter(|s| !s.is_empty())
                 .map(|s| s.to_string())
-                .unwrap_or_else(|| "Локальный диск".to_string()),
+                .unwrap_or_else(|| local_disk().to_string()),
         };
 
         drives.push(WindowsDrive {

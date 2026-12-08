@@ -10,6 +10,7 @@
 //! 3. **VNC (native RFB 3.8 in `favor-comp` (crate favor-remote))** — pure-Rust live framebuffer streaming on TCP 5900
 //!    with RFC 6143 DES authentication and optional view-only mode.
 
+use favor_config::{i18n::pick, tr};
 use std::fs::{self, OpenOptions};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -121,7 +122,12 @@ impl RemoteAccessConfig {
         let path = Self::config_path(favor_root);
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)
-                .map_err(|e| format!("Не удалось создать {}: {e}", parent.display()))?;
+                .map_err(|e| tr!(
+                    "Не удалось создать {}: {e}",
+                    "Could not create {}: {e}",
+                    "Не вдалося створити {}: {e}",
+                    parent.display(),
+                ))?;
         }
         let clean_rdp_pw = sanitize_toml_value(&self.rdp_password);
         let clean_vnc_pw = sanitize_toml_value(&self.vnc_password);
@@ -152,7 +158,12 @@ impl RemoteAccessConfig {
             self.vnc_view_only,
             self.auto_open_firewall,
         );
-        fs::write(&path, body).map_err(|e| format!("Не удалось сохранить {}: {e}", path.display()))
+        fs::write(&path, body).map_err(|e| tr!(
+            "Не удалось сохранить {}: {e}",
+            "Could not save {}: {e}",
+            "Не вдалося зберегти {}: {e}",
+            path.display(),
+        ))
     }
 }
 
@@ -286,34 +297,51 @@ pub fn apply_ssh_service(favor_root: &Path, cfg: &RemoteAccessConfig) -> Result<
         ) {
             Ok(_) => {
                 fw_note = if cfg.ssh_enabled {
-                    format!(" • порт {}/TCP открыт в брандмауэре", cfg.ssh_port)
+                    tr!(
+                        " • порт {}/TCP открыт в брандмауэре",
+                        " • port {}/TCP opened in the firewall",
+                        " • порт {}/TCP відкрито в брандмауері",
+                        cfg.ssh_port,
+                    )
                 } else {
-                    " • правило SSH в брандмауэре отключено".to_string()
+                    pick(
+                        " • правило SSH в брандмауэре отключено",
+                        " • SSH firewall rule disabled",
+                        " • правило SSH у брандмауері вимкнено",
+                    ).to_string()
                 };
             }
             Err(e) => {
-                fw_note = format!(" • брандмауэр: {e}");
+                fw_note = tr!(" • брандмауэр: {e}", " • firewall: {e}", " • брандмауер: {e}");
             }
         }
     }
 
     stop_pid_file(SSH_PID_FILE, "dropbear");
     if !cfg.ssh_enabled {
-        return Ok(format!("SSH-сервер остановлен{fw_note}"));
+        return Ok(tr!(
+            "SSH-сервер остановлен{fw_note}",
+            "SSH server stopped{fw_note}",
+            "SSH-сервер зупинено{fw_note}",
+        ));
     }
 
     // Sync persistent authorized_keys into /root/.ssh/authorized_keys before starting dropbear
     let _ = sync_authorized_keys_to_root(favor_root);
 
     let Some(dropbear) = find_binary(&["/usr/sbin/dropbear", "/usr/bin/dropbear"]) else {
-        return Ok(format!(
+        return Ok(tr!(
             "SSH настроен на порт {} (демон dropbear запустится в среде FavorOS){fw_note}",
+            "SSH configured on port {} (the dropbear daemon will start in FavorOS){fw_note}",
+            "SSH налаштовано на порт {} (демон dropbear запуститься в середовищі FavorOS){fw_note}",
             cfg.ssh_port
         ));
     };
     if !is_root() {
-        return Ok(format!(
+        return Ok(tr!(
             "Настройки SSH (порт {}) сохранены (для живого запуска на хосте нужны права root){fw_note}",
+            "SSH settings (port {}) saved (starting it live on the host needs root){fw_note}",
+            "Налаштування SSH (порт {}) збережено (для живого запуску на хості потрібні права root){fw_note}",
             cfg.ssh_port
         ));
     }
@@ -345,15 +373,23 @@ pub fn apply_ssh_service(favor_root: &Path, cfg: &RemoteAccessConfig) -> Result<
     }
     let status = cmd
         .status()
-        .map_err(|e| format!("Не удалось запустить dropbear: {e}"))?;
+        .map_err(|e| tr!(
+            "Не удалось запустить dropbear: {e}",
+            "Could not start dropbear: {e}",
+            "Не вдалося запустити dropbear: {e}",
+        ))?;
     if !status.success() {
-        return Err(format!(
+        return Err(tr!(
             "dropbear завершился с ошибкой (код {:?}). Проверьте /run/favor-ssh.log",
+            "dropbear exited with an error (code {:?}). Check /run/favor-ssh.log",
+            "dropbear завершився з помилкою (код {:?}). Перевірте /run/favor-ssh.log",
             status.code()
         ));
     }
-    Ok(format!(
+    Ok(tr!(
         "SSH-сервер (Dropbear) запущен на порту {}{fw_note}",
+        "SSH server (Dropbear) running on port {}{fw_note}",
+        "SSH-сервер (Dropbear) запущено на порту {}{fw_note}",
         cfg.ssh_port
     ))
 }
@@ -435,20 +471,33 @@ pub fn apply_rdp_service(favor_root: &Path, cfg: &RemoteAccessConfig) -> Result<
         ) {
             Ok(_) => {
                 fw_note = if cfg.rdp_enabled {
-                    format!(" • порт {}/TCP открыт в брандмауэре", cfg.rdp_port)
+                    tr!(
+                        " • порт {}/TCP открыт в брандмауэре",
+                        " • port {}/TCP opened in the firewall",
+                        " • порт {}/TCP відкрито в брандмауері",
+                        cfg.rdp_port,
+                    )
                 } else {
-                    " • правило RDP в брандмауэре отключено".to_string()
+                    pick(
+                        " • правило RDP в брандмауэре отключено",
+                        " • RDP firewall rule disabled",
+                        " • правило RDP у брандмауері вимкнено",
+                    ).to_string()
                 };
             }
             Err(e) => {
-                fw_note = format!(" • брандмауэр: {e}");
+                fw_note = tr!(" • брандмауэр: {e}", " • firewall: {e}", " • брандмауер: {e}");
             }
         }
     }
 
     stop_pid_file(RDP_PID_FILE, "xrdp");
     if !cfg.rdp_enabled {
-        return Ok(format!("RDP-сервер остановлен{fw_note}"));
+        return Ok(tr!(
+            "RDP-сервер остановлен{fw_note}",
+            "RDP server stopped{fw_note}",
+            "RDP-сервер зупинено{fw_note}",
+        ));
     }
 
     let ini_content = generate_xrdp_ini(cfg);
@@ -460,14 +509,18 @@ pub fn apply_rdp_service(favor_root: &Path, cfg: &RemoteAccessConfig) -> Result<
     let _ = fs::write(&ini_path, &ini_content);
 
     let Some(xrdp) = find_binary(&["/usr/sbin/xrdp", "/usr/bin/xrdp"]) else {
-        return Ok(format!(
+        return Ok(tr!(
             "RDP настроен на порт {} (xrdp + мост favor-comp запустятся в среде FavorOS){fw_note}",
+            "RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){fw_note}",
+            "RDP налаштовано на порт {} (xrdp + міст favor-comp запустяться в середовищі FavorOS){fw_note}",
             cfg.rdp_port
         ));
     };
     if !is_root() {
-        return Ok(format!(
+        return Ok(tr!(
             "Настройки RDP (порт {}) сохранены (для живого запуска на хосте нужны права root){fw_note}",
+            "RDP settings (port {}) saved (starting it live on the host needs root){fw_note}",
+            "Налаштування RDP (порт {}) збережено (для живого запуску на хості потрібні права root){fw_note}",
             cfg.rdp_port
         ));
     }
@@ -487,11 +540,17 @@ pub fn apply_rdp_service(favor_root: &Path, cfg: &RemoteAccessConfig) -> Result<
     }
     let child = cmd
         .spawn()
-        .map_err(|e| format!("Не удалось запустить xrdp: {e}"))?;
+        .map_err(|e| tr!(
+            "Не удалось запустить xrdp: {e}",
+            "Could not start xrdp: {e}",
+            "Не вдалося запустити xrdp: {e}",
+        ))?;
     let _ = fs::write(RDP_PID_FILE, format!("{}\n", child.id()));
 
-    Ok(format!(
+    Ok(tr!(
         "RDP-сервер (xrdp) запущен на порту {} (мост favor-comp :{}){fw_note}",
+        "RDP server (xrdp) running on port {} (favor-comp bridge :{}){fw_note}",
+        "RDP-сервер (xrdp) запущено на порту {} (міст favor-comp :{}){fw_note}",
         cfg.rdp_port, RDP_BRIDGE_PORT
     ))
 }
@@ -499,11 +558,17 @@ pub fn apply_rdp_service(favor_root: &Path, cfg: &RemoteAccessConfig) -> Result<
 /// Applies native VNC (RFB 3.8 inside `favor-comp`) configuration and syncs `nftables`.
 pub fn apply_vnc_service(favor_root: &Path, cfg: &RemoteAccessConfig) -> Result<String, String> {
     if cfg.vnc_port < 1024 {
-        return Err("Порт VNC должен быть в диапазоне 1024..65535 (обычно 5900).".to_string());
+        return Err(pick(
+            "Порт VNC должен быть в диапазоне 1024..65535 (обычно 5900).",
+            "The VNC port must be in the range 1024..65535 (usually 5900).",
+            "Порт VNC має бути в діапазоні 1024..65535 (зазвичай 5900).",
+        ).to_string());
     }
     if cfg.rdp_enabled && cfg.vnc_port == RDP_BRIDGE_PORT {
-        return Err(format!(
-            "Порт {RDP_BRIDGE_PORT} зарезервирован для локального RDP-моста — выберите другой порт (например, 5900)."
+        return Err(tr!(
+            "Порт {RDP_BRIDGE_PORT} зарезервирован для локального RDP-моста — выберите другой порт (например, 5900).",
+            "Port {RDP_BRIDGE_PORT} is reserved for the local RDP bridge — choose another port (for example, 5900).",
+            "Порт {RDP_BRIDGE_PORT} зарезервовано для локального RDP-мосту — виберіть інший порт (наприклад, 5900)."
         ));
     }
     cfg.save(favor_root)?;
@@ -518,34 +583,49 @@ pub fn apply_vnc_service(favor_root: &Path, cfg: &RemoteAccessConfig) -> Result<
         ) {
             Ok(_) => {
                 fw_note = if cfg.vnc_enabled {
-                    format!(" • порт {}/TCP открыт в брандмауэре", cfg.vnc_port)
+                    tr!(
+                        " • порт {}/TCP открыт в брандмауэре",
+                        " • port {}/TCP opened in the firewall",
+                        " • порт {}/TCP відкрито в брандмауері",
+                        cfg.vnc_port,
+                    )
                 } else {
-                    " • правило VNC в брандмауэре отключено".to_string()
+                    pick(
+                        " • правило VNC в брандмауэре отключено",
+                        " • VNC firewall rule disabled",
+                        " • правило VNC у брандмауері вимкнено",
+                    ).to_string()
                 };
             }
             Err(e) => {
-                fw_note = format!(" • брандмауэр: {e}");
+                fw_note = tr!(" • брандмауэр: {e}", " • firewall: {e}", " • брандмауер: {e}");
             }
         }
     }
 
     if cfg.vnc_enabled {
         let auth_desc = if cfg.vnc_password.is_empty() {
-            "без пароля"
+            pick("без пароля", "no password", "без пароля")
         } else {
-            "пароль RFB/DES"
+            pick("пароль RFB/DES", "RFB/DES password", "пароль RFB/DES")
         };
         let mode = if cfg.vnc_view_only {
-            ", только просмотр"
+            pick(", только просмотр", ", view only", ", лише перегляд")
         } else {
             ""
         };
-        Ok(format!(
+        Ok(tr!(
             "VNC-сервер (RFB 3.8) активен на порту {} ({auth_desc}{mode}){fw_note}",
+            "VNC server (RFB 3.8) active on port {} ({auth_desc}{mode}){fw_note}",
+            "VNC-сервер (RFB 3.8) активний на порту {} ({auth_desc}{mode}){fw_note}",
             cfg.vnc_port
         ))
     } else {
-        Ok(format!("VNC-сервер отключён{fw_note}"))
+        Ok(tr!(
+            "VNC-сервер отключён{fw_note}",
+            "VNC server disabled{fw_note}",
+            "VNC-сервер вимкнено{fw_note}",
+        ))
     }
 }
 
@@ -556,7 +636,11 @@ pub fn sync_all_remote_firewall(
 ) -> Result<String, String> {
     cfg.save(favor_root)?;
     if !cfg.auto_open_firewall {
-        return Ok("Автосинхронизация с брандмауэром отключена".to_string());
+        return Ok(pick(
+            "Автосинхронизация с брандмауэром отключена",
+            "Automatic firewall sync is off",
+            "Автосинхронізацію з брандмауером вимкнено",
+        ).to_string());
     }
     let mut fw = FirewallConfig::load(favor_root);
     fw.sync_managed_service(
@@ -621,9 +705,19 @@ fn sync_authorized_keys_to_root(favor_root: &Path) -> Result<(), String> {
     };
     let stored = authorized_keys_storage(favor_root);
     if let Some(p) = stored.parent() {
-        fs::create_dir_all(p).map_err(|e| format!("Ошибка создания {}: {e}", p.display()))?;
+        fs::create_dir_all(p).map_err(|e| tr!(
+            "Ошибка создания {}: {e}",
+            "Error creating {}: {e}",
+            "Помилка створення {}: {e}",
+            p.display(),
+        ))?;
     }
-    fs::write(&stored, &body).map_err(|e| format!("Ошибка записи {}: {e}", stored.display()))?;
+    fs::write(&stored, &body).map_err(|e| tr!(
+        "Ошибка записи {}: {e}",
+        "Error writing {}: {e}",
+        "Помилка запису {}: {e}",
+        stored.display(),
+    ))?;
 
     if is_root() {
         let root_ssh = Path::new("/root/.ssh");
@@ -640,14 +734,26 @@ fn sync_authorized_keys_to_root(favor_root: &Path) -> Result<(), String> {
 pub fn validate_ssh_public_key(line: &str) -> Result<String, String> {
     let clean = line.trim();
     if clean.is_empty() {
-        return Err("Вставьте публичный SSH-ключ (ssh-ed25519 или ssh-rsa)".to_string());
+        return Err(pick(
+            "Вставьте публичный SSH-ключ (ssh-ed25519 или ssh-rsa)",
+            "Paste a public SSH key (ssh-ed25519 or ssh-rsa)",
+            "Вставте публічний SSH-ключ (ssh-ed25519 або ssh-rsa)",
+        ).to_string());
     }
     if clean.contains('\n') || clean.contains('\r') {
-        return Err("Ключ должен быть в одной строке".to_string());
+        return Err(pick(
+            "Ключ должен быть в одной строке",
+            "The key must be on a single line",
+            "Ключ має бути в одному рядку",
+        ).to_string());
     }
     let parts: Vec<&str> = clean.split_whitespace().collect();
     if parts.len() < 2 {
-        return Err("Неполный формат SSH-ключа (ожидается: <тип> <base64> [комментарий])".to_string());
+        return Err(pick(
+            "Неполный формат SSH-ключа (ожидается: <тип> <base64> [комментарий])",
+            "Incomplete SSH key format (expected: <type> <base64> [comment])",
+            "Неповний формат SSH-ключа (очікується: <тип> <base64> [коментар])",
+        ).to_string());
     }
     let valid_prefix = matches!(
         parts[0],
@@ -659,10 +765,19 @@ pub fn validate_ssh_public_key(line: &str) -> Result<String, String> {
             | "sk-ssh-ed25519@openssh.com"
     );
     if !valid_prefix {
-        return Err(format!("Неподдерживаемый тип SSH-ключа: {}", parts[0]));
+        return Err(tr!(
+            "Неподдерживаемый тип SSH-ключа: {}",
+            "Unsupported SSH key type: {}",
+            "Непідтримуваний тип SSH-ключа: {}",
+            parts[0],
+        ));
     }
     if parts[1].len() < 32 {
-        return Err("Повреждённые данные base64 в SSH-ключе".to_string());
+        return Err(pick(
+            "Повреждённые данные base64 в SSH-ключе",
+            "Corrupted base64 data in the SSH key",
+            "Пошкоджені дані base64 у SSH-ключі",
+        ).to_string());
     }
     Ok(clean.to_string())
 }
@@ -675,10 +790,19 @@ pub fn add_ssh_authorized_key(favor_root: &Path, key_line: &str) -> Result<usize
     }
     let stored = authorized_keys_storage(favor_root);
     if let Some(p) = stored.parent() {
-        fs::create_dir_all(p).map_err(|e| format!("Ошибка создания {}: {e}", p.display()))?;
+        fs::create_dir_all(p).map_err(|e| tr!(
+            "Ошибка создания {}: {e}",
+            "Error creating {}: {e}",
+            "Помилка створення {}: {e}",
+            p.display(),
+        ))?;
     }
     let body = format!("{}\n", keys.join("\n"));
-    fs::write(&stored, &body).map_err(|e| format!("Ошибка сохранения ключа: {e}"))?;
+    fs::write(&stored, &body).map_err(|e| tr!(
+        "Ошибка сохранения ключа: {e}",
+        "Error saving the key: {e}",
+        "Помилка збереження ключа: {e}",
+    ))?;
     let _ = sync_authorized_keys_to_root(favor_root);
     Ok(keys.len())
 }
@@ -690,14 +814,23 @@ pub fn remove_ssh_authorized_key(favor_root: &Path, index: usize) -> Result<usiz
     }
     let stored = authorized_keys_storage(favor_root);
     if let Some(p) = stored.parent() {
-        fs::create_dir_all(p).map_err(|e| format!("Ошибка создания {}: {e}", p.display()))?;
+        fs::create_dir_all(p).map_err(|e| tr!(
+            "Ошибка создания {}: {e}",
+            "Error creating {}: {e}",
+            "Помилка створення {}: {e}",
+            p.display(),
+        ))?;
     }
     let body = if keys.is_empty() {
         String::new()
     } else {
         format!("{}\n", keys.join("\n"))
     };
-    fs::write(&stored, &body).map_err(|e| format!("Ошибка сохранения ключей: {e}"))?;
+    fs::write(&stored, &body).map_err(|e| tr!(
+        "Ошибка сохранения ключей: {e}",
+        "Error saving the keys: {e}",
+        "Помилка збереження ключів: {e}",
+    ))?;
     if is_root() {
         let _ = fs::write("/root/.ssh/authorized_keys", &body);
     }
@@ -812,7 +945,11 @@ pub fn launch_firewall_app() -> Result<String, String> {
     candidates.push(PathBuf::from("target/debug/favor-fwcore"));
 
     let Some(bin) = candidates.into_iter().find(|p| p.is_file()) else {
-        return Err("Приложение favor-fwcore не найдено (/usr/bin/favor-fwcore)".to_string());
+        return Err(pick(
+            "Приложение favor-fwcore не найдено (/usr/bin/favor-fwcore)",
+            "The favor-fwcore app was not found (/usr/bin/favor-fwcore)",
+            "Програму favor-fwcore не знайдено (/usr/bin/favor-fwcore)",
+        ).to_string());
     };
 
     let mut cmd = Command::new(&bin);
@@ -832,8 +969,17 @@ pub fn launch_firewall_app() -> Result<String, String> {
     cmd.stdout(Stdio::null()).stderr(Stdio::null());
 
     cmd.spawn()
-        .map_err(|e| format!("Не удалось запустить {}: {e}", bin.display()))?;
-    Ok("Запущено отдельное приложение «Брандмауэр FavorOS»".to_string())
+        .map_err(|e| tr!(
+            "Не удалось запустить {}: {e}",
+            "Could not start {}: {e}",
+            "Не вдалося запустити {}: {e}",
+            bin.display(),
+        ))?;
+    Ok(pick(
+        "Запущено отдельное приложение «Брандмауэр FavorOS»",
+        "Started the separate “FavorOS Firewall” app",
+        "Запущено окрему програму «Брандмауер FavorOS»",
+    ).to_string())
 }
 
 #[cfg(test)]

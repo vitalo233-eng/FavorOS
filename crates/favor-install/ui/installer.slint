@@ -1,5 +1,5 @@
 // FavorOS installer. Source strings are English; ru/uk come from po/ catalogues.
-import { Theme, Icons, Card, SectionTitle, Caption, ListRow, Toggle, Segmented, SearchField, Button, ButtonKind, Spinner } from "@favor";
+import { Theme, Icons, Card, SectionTitle, Caption, ListRow, Toggle, Segmented, SearchField, SearchComboRow, SwitchRow, Button, ButtonKind, Spinner } from "@favor";
 export { Theme }
 
 export struct DiskItem {
@@ -189,8 +189,11 @@ export component Installer inherits Window {
     in property <[image]> avatars;
     // -1: no picture (the default silhouette).
     in-out property <int> avatar-index: -1;
-    in property <[string]> timezones;
-    in-out property <int> timezone;
+    in-out property <string> timezone-id: "Europe/Kyiv";
+    in property <string> timezone-label;
+    in property <[string]> timezone-items;
+    callback timezone-query(string);
+    callback timezone-picked(int);
     // 0 ok, 1 empty name, 2 password too short, 3 passwords differ
     in property <int> user-error;
     callback user-edited();
@@ -272,6 +275,7 @@ export component Installer inherits Window {
                         selected: root.language == i;
                         clicked => { root.language = i; root.language-changed(i); }
                     }
+                    Text { text: @tr("Appearance"); color: Theme.text-dim; font-size: Theme.font-s; }
                     HorizontalLayout {
                         alignment: start;
                         Segmented {
@@ -406,42 +410,41 @@ export component Installer inherits Window {
                     alignment: start;
                     Text { text: @tr("About you"); color: Theme.text; font-size: 26px; font-weight: 750; }
                     // Account picture: shown on the lock screen and in Settings.
-                    if root.avatars.length > 0: Flickable {
-                        height: 64px;
-                        content-width: av-row.preferred-width;
-                        av-row := HorizontalLayout {
-                            spacing: 8px;
-                            alignment: start;
+                    // All pictures visible at once: wrapped rows instead of a hidden scroll.
+                    if root.avatars.length > 0: Rectangle {
+                        property <int> cols: max(1, floor((self.width + 10px) / 62px));
+                        height: ceil((root.avatars.length + 1) / self.cols) * 62px - 6px;
+                        Rectangle {
+                            x: 0;
+                            y: 0;
+                            width: 56px;
+                            height: 56px;
+                            border-radius: 28px;
+                            border-width: root.avatar-index < 0 ? 3px : 1px;
+                            border-color: root.avatar-index < 0 ? Theme.accent : Theme.border;
+                            background: nta.has-hover ? Theme.surface-hover : Theme.surface-2;
+                            Image { source: Icons.user; width: 24px; height: 24px; colorize: Theme.text-dim; }
+                            nta := TouchArea { mouse-cursor: pointer; clicked => { root.avatar-index = -1; } }
+                        }
+                        for img[i] in root.avatars: Rectangle {
+                            x: Math.mod(i + 1, parent.cols) * 62px;
+                            y: floor((i + 1) / parent.cols) * 62px;
+                            width: 56px;
+                            height: 56px;
+                            border-radius: 28px;
+                            border-width: i == root.avatar-index ? 3px : 0px;
+                            border-color: Theme.accent;
                             Rectangle {
-                                width: 56px;
-                                height: 56px;
-                                y: 4px;
-                                border-radius: 28px;
-                                border-width: root.avatar-index < 0 ? 3px : 1px;
-                                border-color: root.avatar-index < 0 ? Theme.accent : Theme.border;
-                                background: nta.has-hover ? Theme.surface-hover : Theme.surface-2;
-                                Image { source: Icons.user; width: 24px; height: 24px; colorize: Theme.text-dim; }
-                                nta := TouchArea { mouse-cursor: pointer; clicked => { root.avatar-index = -1; } }
+                                x: 3px;
+                                y: 3px;
+                                width: 50px;
+                                height: 50px;
+                                border-radius: 25px;
+                                clip: true;
+                                Image { width: parent.width; height: parent.height; source: img; image-fit: cover; }
+                                Rectangle { background: ata.has-hover ? #FFFFFF26 : transparent; animate background { duration: Theme.fast; } }
                             }
-                            for img[i] in root.avatars: Rectangle {
-                                width: 56px;
-                                height: 56px;
-                                y: 4px;
-                                border-radius: 28px;
-                                border-width: i == root.avatar-index ? 3px : 0px;
-                                border-color: Theme.accent;
-                                Rectangle {
-                                    x: 3px;
-                                    y: 3px;
-                                    width: 50px;
-                                    height: 50px;
-                                    border-radius: 25px;
-                                    clip: true;
-                                    Image { width: parent.width; height: parent.height; source: img; image-fit: cover; }
-                                    Rectangle { background: ata.has-hover ? #FFFFFF26 : transparent; animate background { duration: Theme.fast; } }
-                                }
-                                ata := TouchArea { mouse-cursor: pointer; clicked => { root.avatar-index = i; } }
-                            }
+                            ata := TouchArea { mouse-cursor: pointer; clicked => { root.avatar-index = i; } }
                         }
                     }
                     HorizontalLayout {
@@ -455,22 +458,27 @@ export component Installer inherits Window {
                         Field { label: @tr("Repeat the password"); password: true; text <=> root.password2; edited => { root.user-edited(); } }
                     }
                     Caption { text: @tr("The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password."); }
-                    ListRow {
-                        title: @tr("Sign in automatically");
-                        subtitle: @tr("Skip the lock screen when the computer starts");
-                        Toggle { checked <=> root.auto-login; toggled => { root.user-edited(); } }
-                    }
-                    Text { text: @tr("Time zone"); color: Theme.text-dim; font-size: Theme.font-s; }
-                    Flickable {
-                        height: 44px;
-                        content-width: tz-row.preferred-width;
-                        tz-row := HorizontalLayout {
-                            spacing: 6px;
-                            for z[i] in root.timezones: Button {
-                                text: z;
-                                kind: root.timezone == i ? ButtonKind.primary : ButtonKind.secondary;
-                                clicked => { root.timezone = i; root.user-edited(); }
-                            }
+                    Card {
+                        pad: 0px;
+                        VerticalLayout {
+                        SwitchRow {
+                            icon: Icons.lock;
+                            title: @tr("Sign in automatically");
+                            subtitle: @tr("Skip the lock screen when the computer starts");
+                            checked <=> root.auto-login;
+                            toggled => { root.user-edited(); }
+                        }
+                        SearchComboRow {
+                            icon: Icons.globe;
+                            title: @tr("Time zone");
+                            current-label: root.timezone-label;
+                            items: root.timezone-items;
+                            search-placeholder: @tr("City, country or UTC offset");
+                            empty-text: @tr("Nothing found");
+                            divider: false;
+                            query(q) => { root.timezone-query(q); }
+                            picked(i) => { root.timezone-picked(i); root.user-edited(); }
+                        }
                         }
                     }
                     Text {

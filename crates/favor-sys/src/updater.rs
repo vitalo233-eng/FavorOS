@@ -10,6 +10,7 @@
 //! - Atomically stages `system/favor-rootfs.sqsh.pending` + `system/update-pending.toml`
 //!   for Stage-1 (`favor-init`) to swap on the next reboot with automatic `.prev` rollback.
 
+use favor_config::{i18n::pick, tr};
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -223,7 +224,7 @@ pub fn inspect_update_disk_state(sysroot_dir: &Path) -> UpdateDiskState {
         fs::read_to_string(&pending_meta)
             .ok()
             .and_then(|s| parse_toml_string(&s, "version"))
-            .or_else(|| Some("новая сборка".to_string()))
+            .or_else(|| Some(pick("новая сборка", "new build", "нова збірка").to_string()))
     } else {
         None
     };
@@ -300,8 +301,10 @@ pub fn check_github_updates(repo: &str, current_version: &str) -> UpdateCheckRes
     let out = match output {
         Ok(o) => o,
         Err(e) => {
-            return UpdateCheckResult::Error(format!(
-                "Не удалось запустить curl для проверки GitHub Releases: {e}"
+            return UpdateCheckResult::Error(tr!(
+                "Не удалось запустить curl для проверки GitHub Releases: {e}",
+                "Could not start curl to check GitHub Releases: {e}",
+                "Не вдалося запустити curl для перевірки GitHub Releases: {e}"
             ));
         }
     };
@@ -313,18 +316,34 @@ pub fn check_github_updates(repo: &str, current_version: &str) -> UpdateCheckRes
         Some((b, code)) => (b, code.trim().parse::<u16>().unwrap_or(0)),
         None => {
             return UpdateCheckResult::Error(if stderr.is_empty() {
-                "Нет подключения к GitHub. Проверьте Wi-Fi или Ethernet.".to_string()
+                pick(
+                    "Нет подключения к GitHub. Проверьте Wi-Fi или Ethernet.",
+                    "No connection to GitHub. Check Wi-Fi or Ethernet.",
+                    "Немає підключення до GitHub. Перевірте Wi-Fi або Ethernet.",
+                ).to_string()
             } else {
-                format!("Ошибка сети при обращении к GitHub: {stderr}")
+                tr!(
+                    "Ошибка сети при обращении к GitHub: {stderr}",
+                    "Network error while contacting GitHub: {stderr}",
+                    "Помилка мережі під час звернення до GitHub: {stderr}",
+                )
             });
         }
     };
 
     if !out.status.success() && http_code == 0 {
         return UpdateCheckResult::Error(if stderr.is_empty() {
-            "Не удалось подключиться к api.github.com. Проверьте доступ в интернет.".to_string()
+            pick(
+                "Не удалось подключиться к api.github.com. Проверьте доступ в интернет.",
+                "Could not connect to api.github.com. Check your internet access.",
+                "Не вдалося підключитися до api.github.com. Перевірте доступ до інтернету.",
+            ).to_string()
         } else {
-            format!("Ошибка соединения с GitHub: {stderr}")
+            tr!(
+                "Ошибка соединения с GitHub: {stderr}",
+                "GitHub connection error: {stderr}",
+                "Помилка зʼєднання з GitHub: {stderr}",
+            )
         });
     }
 
@@ -343,17 +362,26 @@ pub fn check_github_updates(repo: &str, current_version: &str) -> UpdateCheckRes
                     }
                 }
             }
-            Err(e) => UpdateCheckResult::Error(format!("Некорректный ответ GitHub API: {e}")),
+            Err(e) => UpdateCheckResult::Error(tr!(
+                "Некорректный ответ GitHub API: {e}",
+                "Invalid GitHub API response: {e}",
+                "Некоректна відповідь GitHub API: {e}",
+            )),
         },
         404 => UpdateCheckResult::NoReleasesYet {
             current: current_version.to_string(),
         },
         403 | 429 => UpdateCheckResult::Error(
-            "Достигнут лимит запросов GitHub API. Повторите проверку через несколько минут."
-                .to_string(),
+            pick(
+                "Достигнут лимит запросов GitHub API. Повторите проверку через несколько минут.",
+                "GitHub API rate limit reached. Try again in a few minutes.",
+                "Досягнуто ліміту запитів GitHub API. Повторіть перевірку за кілька хвилин.",
+            ).to_string(),
         ),
-        code => UpdateCheckResult::Error(format!(
-            "GitHub API вернул HTTP {code}. Репозиторий: {repo}"
+        code => UpdateCheckResult::Error(tr!(
+            "GitHub API вернул HTTP {code}. Репозиторий: {repo}",
+            "GitHub API returned HTTP {code}. Repository: {repo}",
+            "GitHub API повернув HTTP {code}. Репозиторій: {repo}"
         )),
     }
 }
@@ -367,16 +395,34 @@ pub fn download_and_stage_update(
 ) -> Result<String, String> {
     let Some(asset) = release.rootfs_asset() else {
         let hint = if release.iso_asset().is_some() {
-            "В этом релизе опубликован только ISO-образ. Для бесшовного OTA-обновления прикрепите файл favoros-rootfs.sqsh (скрипт os-builder/publish-release.sh)."
+            pick(
+                "В этом релизе опубликован только ISO-образ. Для бесшовного OTA-обновления прикрепите файл favoros-rootfs.sqsh (скрипт os-builder/publish-release.sh).",
+                "This release only has an ISO image. For a seamless OTA update, attach favoros-rootfs.sqsh (script os-builder/publish-release.sh).",
+                "У цьому релізі опубліковано лише ISO-образ. Для безшовного OTA-оновлення додайте файл favoros-rootfs.sqsh (скрипт os-builder/publish-release.sh).",
+            )
         } else {
-            "В релизе GitHub не найден образ RootFS (*.sqsh)."
+            pick(
+                "В релизе GitHub не найден образ RootFS (*.sqsh).",
+                "No RootFS image (*.sqsh) found in the GitHub release.",
+                "У релізі GitHub не знайдено образ RootFS (*.sqsh).",
+            )
         };
-        return Err(format!("{hint} Страница релиза: {}", release.html_url));
+        return Err(tr!(
+            "{hint} Страница релиза: {}",
+            "{hint} Release page: {}",
+            "{hint} Сторінка релізу: {}",
+            release.html_url,
+        ));
     };
 
     let sys_dir = sysroot_dir.join("system");
     fs::create_dir_all(&sys_dir)
-        .map_err(|e| format!("Не удалось создать каталог {}: {e}", sys_dir.display()))?;
+        .map_err(|e| tr!(
+            "Не удалось создать каталог {}: {e}",
+            "Could not create folder {}: {e}",
+            "Не вдалося створити каталог {}: {e}",
+            sys_dir.display(),
+        ))?;
 
     let tmp_path = sys_dir.join("favor-rootfs.sqsh.downloading");
     let pending_path = sys_dir.join("favor-rootfs.sqsh.pending");
@@ -400,16 +446,20 @@ pub fn download_and_stage_update(
             &asset.download_url,
         ])
         .output()
-        .map_err(|e| format!("Не удалось запустить загрузку curl: {e}"))?;
+        .map_err(|e| tr!(
+            "Не удалось запустить загрузку curl: {e}",
+            "Could not start the curl download: {e}",
+            "Не вдалося запустити завантаження curl: {e}",
+        ))?;
 
     if !dl.status.success() {
         let _ = fs::remove_file(&tmp_path);
         let err = String::from_utf8_lossy(&dl.stderr).trim().to_string();
-        return Err(format!(
-            "Ошибка скачивания {}: {}",
+        return Err(tr!(
+            "Ошибка скачивания {}: {}", "Download error {}: {}", "Помилка завантаження {}: {}",
             asset.name,
             if err.is_empty() {
-                format!("код выхода {:?}", dl.status.code())
+                tr!("код выхода {:?}", "exit code {:?}", "код виходу {:?}", dl.status.code())
             } else {
                 err
             }
@@ -419,8 +469,10 @@ pub fn download_and_stage_update(
     // 1. Validate SquashFS magic header (`hsqs` / `sqsh`)
     if !is_squashfs_file(&tmp_path) {
         let _ = fs::remove_file(&tmp_path);
-        return Err(format!(
+        return Err(tr!(
             "Скачанный файл {} не является корректным образом SquashFS (повреждён или HTML-ответ).",
+            "Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).",
+            "Завантажений файл {} не є коректним образом SquashFS (пошкоджений або HTML-відповідь).",
             asset.name
         ));
     }
@@ -452,8 +504,10 @@ pub fn download_and_stage_update(
                 }) {
                     if !expected.eq_ignore_ascii_case(&actual_sha) {
                         let _ = fs::remove_file(&tmp_path);
-                        return Err(format!(
+                        return Err(tr!(
                             "Контрольная сумма SHA-256 не совпала! Ожидалось {}, получено {}. Загрузка отклонена.",
+                            "SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.",
+                            "Контрольна сума SHA-256 не збіглася! Очікувалося {}, отримано {}. Завантаження відхилено.",
                             &expected[..expected.len().min(16)],
                             &actual_sha[..actual_sha.len().min(16)]
                         ));
@@ -467,7 +521,11 @@ pub fn download_and_stage_update(
     // 3. Atomically stage the pending RootFS and metadata
     let _ = fs::remove_file(&pending_path);
     fs::rename(&tmp_path, &pending_path)
-        .map_err(|e| format!("Не удалось подготовить файл обновления: {e}"))?;
+        .map_err(|e| tr!(
+            "Не удалось подготовить файл обновления: {e}",
+            "Could not prepare the update file: {e}",
+            "Не вдалося підготувати файл оновлення: {e}",
+        ))?;
     let _ = fs::remove_file(&rollback_flag);
 
     let meta_body = format!(
@@ -485,13 +543,15 @@ pub fn download_and_stage_update(
         .map(|m| m.len() as f64 / (1024.0 * 1024.0))
         .unwrap_or(0.0);
     let sha_note = if sha_verified {
-        "SHA-256 проверен ✓"
+        pick("SHA-256 проверен ✓", "SHA-256 verified ✓", "SHA-256 перевірено ✓")
     } else {
-        "SquashFS проверен ✓"
+        pick("SquashFS проверен ✓", "SquashFS verified ✓", "SquashFS перевірено ✓")
     };
 
-    Ok(format!(
+    Ok(tr!(
         "Обновление FavorOS {} ({:.1} МБ, {sha_note}) готово к установке. Перезагрузите компьютер для применения.",
+        "FavorOS update {} ({:.1} MB, {sha_note}) is ready to install. Restart the computer to apply it.",
+        "Оновлення FavorOS {} ({:.1} МБ, {sha_note}) готове до встановлення. Перезавантажте компʼютер, щоб застосувати його.",
         release.clean_version(),
         size_mb
     ))
@@ -503,7 +563,11 @@ pub fn cancel_pending_update(sysroot_dir: &Path) -> Result<String, String> {
     let _ = fs::remove_file(sys_dir.join("favor-rootfs.sqsh.pending"));
     let _ = fs::remove_file(sys_dir.join("favor-rootfs.sqsh.downloading"));
     let _ = fs::remove_file(sys_dir.join("update-pending.toml"));
-    Ok("Подготовленное обновление отменено и удалено с диска.".to_string())
+    Ok(pick(
+        "Подготовленное обновление отменено и удалено с диска.",
+        "The prepared update was cancelled and removed from disk.",
+        "Підготовлене оновлення скасовано й видалено з диска.",
+    ).to_string())
 }
 
 /// Schedules a safe rollback to `favor-rootfs.sqsh.prev` on the next boot.
@@ -511,18 +575,34 @@ pub fn stage_rollback_previous(sysroot_dir: &Path) -> Result<String, String> {
     let sys_dir = sysroot_dir.join("system");
     let prev = sys_dir.join("favor-rootfs.sqsh.prev");
     if !prev.is_file() {
-        return Err("Резервная копия предыдущей версии (favor-rootfs.sqsh.prev) не найдена.".to_string());
+        return Err(pick(
+            "Резервная копия предыдущей версии (favor-rootfs.sqsh.prev) не найдена.",
+            "Backup of the previous version (favor-rootfs.sqsh.prev) not found.",
+            "Резервну копію попередньої версії (favor-rootfs.sqsh.prev) не знайдено.",
+        ).to_string());
     }
     let _ = fs::remove_file(sys_dir.join("favor-rootfs.sqsh.pending"));
     let _ = fs::remove_file(sys_dir.join("update-pending.toml"));
     fs::write(sys_dir.join("update-rollback.flag"), "rollback=1\n")
-        .map_err(|e| format!("Не удалось записать флаг отката: {e}"))?;
-    Ok("Запланирован откат на предыдущую версию FavorOS. Перезагрузите систему для выполнения.".to_string())
+        .map_err(|e| tr!(
+            "Не удалось записать флаг отката: {e}",
+            "Could not write the rollback flag: {e}",
+            "Не вдалося записати прапорець відкату: {e}",
+        ))?;
+    Ok(pick(
+        "Запланирован откат на предыдущую версию FavorOS. Перезагрузите систему для выполнения.",
+        "Rollback to the previous FavorOS version is scheduled. Restart the system to perform it.",
+        "Заплановано відкат до попередньої версії FavorOS. Перезавантажте систему, щоб виконати його.",
+    ).to_string())
 }
 
 pub fn cancel_rollback_previous(sysroot_dir: &Path) -> Result<String, String> {
     let _ = fs::remove_file(sysroot_dir.join("system/update-rollback.flag"));
-    Ok("Запланированный откат отменён.".to_string())
+    Ok(pick(
+        "Запланированный откат отменён.",
+        "Scheduled rollback cancelled.",
+        "Запланований відкат скасовано.",
+    ).to_string())
 }
 
 fn is_squashfs_file(path: &Path) -> bool {
@@ -717,13 +797,23 @@ pub fn sha256_bytes(data: &[u8]) -> String {
 
 pub fn sha256_file(path: &Path) -> Result<String, String> {
     let mut file =
-        File::open(path).map_err(|e| format!("Не удалось открыть {} для SHA-256: {e}", path.display()))?;
+        File::open(path).map_err(|e| tr!(
+            "Не удалось открыть {} для SHA-256: {e}",
+            "Could not open {} for SHA-256: {e}",
+            "Не вдалося відкрити {} для SHA-256: {e}",
+            path.display(),
+        ))?;
     let mut hasher = Sha256::new();
     let mut buf = [0u8; 65_536];
     loop {
         let n = file
             .read(&mut buf)
-            .map_err(|e| format!("Ошибка чтения {} для SHA-256: {e}", path.display()))?;
+            .map_err(|e| tr!(
+                "Ошибка чтения {} для SHA-256: {e}",
+                "Error reading {} for SHA-256: {e}",
+                "Помилка читання {} для SHA-256: {e}",
+                path.display(),
+            ))?;
         if n == 0 {
             break;
         }
@@ -808,7 +898,11 @@ impl<'a> JsonParser<'a> {
 
     fn parse_value(&mut self) -> Result<JsonVal, String> {
         self.skip_ws();
-        let b = self.peek().ok_or_else(|| "Неожиданный конец JSON".to_string())?;
+        let b = self.peek().ok_or_else(|| pick(
+            "Неожиданный конец JSON",
+            "Unexpected end of JSON",
+            "Неочікуваний кінець JSON",
+        ).to_string())?;
         match b {
             b'{' => self.parse_object(),
             b'[' => self.parse_array(),
@@ -817,7 +911,13 @@ impl<'a> JsonParser<'a> {
             b'f' => self.expect_lit(b"false", JsonVal::Bool(false)),
             b'n' => self.expect_lit(b"null", JsonVal::Null),
             b'-' | b'0'..=b'9' => self.parse_number(),
-            other => Err(format!("Неожиданный символ '{}' на позиции {}", other as char, self.pos)),
+            other => Err(tr!(
+                "Неожиданный символ '{}' на позиции {}",
+                "Unexpected character '{}' at position {}",
+                "Неочікуваний символ '{}' на позиції {}",
+                other as char,
+                self.pos,
+            )),
         }
     }
 
@@ -826,7 +926,12 @@ impl<'a> JsonParser<'a> {
             self.pos += lit.len();
             Ok(val)
         } else {
-            Err(format!("Ожидался литерал JSON на позиции {}", self.pos))
+            Err(tr!(
+                "Ожидался литерал JSON на позиции {}",
+                "Expected a JSON literal at position {}",
+                "Очікувався літерал JSON на позиції {}",
+                self.pos,
+            ))
         }
     }
 
@@ -843,7 +948,11 @@ impl<'a> JsonParser<'a> {
             let key = self.parse_string()?;
             self.skip_ws();
             if self.peek() != Some(b':') {
-                return Err(format!("Ожидалось ':' после ключа \"{key}\""));
+                return Err(tr!(
+                    "Ожидалось ':' после ключа \"{key}\"",
+                    "Expected ':' after key \"{key}\"",
+                    "Очікувалося ':' після ключа \"{key}\"",
+                ));
             }
             self.pos += 1;
             let val = self.parse_value()?;
@@ -855,7 +964,12 @@ impl<'a> JsonParser<'a> {
                     self.pos += 1;
                     break;
                 }
-                _ => return Err(format!("Ожидалось ',' или '}}' на позиции {}", self.pos)),
+                _ => return Err(tr!(
+                    "Ожидалось ',' или '}}' на позиции {}",
+                    "Expected ',' or '}}' at position {}",
+                    "Очікувалося ',' або '}}' на позиції {}",
+                    self.pos,
+                )),
             }
         }
         Ok(JsonVal::Obj(entries))
@@ -879,7 +993,12 @@ impl<'a> JsonParser<'a> {
                     self.pos += 1;
                     break;
                 }
-                _ => return Err(format!("Ожидалось ',' или ']' на позиции {}", self.pos)),
+                _ => return Err(tr!(
+                    "Ожидалось ',' или ']' на позиции {}",
+                    "Expected ',' or ']' at position {}",
+                    "Очікувалося ',' або ']' на позиції {}",
+                    self.pos,
+                )),
             }
         }
         Ok(JsonVal::Arr(items))
@@ -887,7 +1006,12 @@ impl<'a> JsonParser<'a> {
 
     fn parse_string(&mut self) -> Result<String, String> {
         if self.peek() != Some(b'"') {
-            return Err(format!("Ожидалась строка JSON на позиции {}", self.pos));
+            return Err(tr!(
+                "Ожидалась строка JSON на позиции {}",
+                "Expected a JSON string at position {}",
+                "Очікувався рядок JSON на позиції {}",
+                self.pos,
+            ));
         }
         self.pos += 1;
         let mut out = String::new();
@@ -899,7 +1023,11 @@ impl<'a> JsonParser<'a> {
             }
             if b == b'\\' {
                 self.pos += 1;
-                let esc = self.peek().ok_or_else(|| "Незавершённая escape-последовательность".to_string())?;
+                let esc = self.peek().ok_or_else(|| pick(
+                    "Незавершённая escape-последовательность",
+                    "Unterminated escape sequence",
+                    "Незавершена escape-послідовність",
+                ).to_string())?;
                 self.pos += 1;
                 match esc {
                     b'"' => out.push('"'),
@@ -940,21 +1068,41 @@ impl<'a> JsonParser<'a> {
                     self.pos += 1;
                 }
                 let chunk = std::str::from_utf8(&self.bytes[start..self.pos])
-                    .map_err(|_| "Некорректная UTF-8 строка в JSON".to_string())?;
+                    .map_err(|_| pick(
+                        "Некорректная UTF-8 строка в JSON",
+                        "Invalid UTF-8 string in JSON",
+                        "Некоректний рядок UTF-8 у JSON",
+                    ).to_string())?;
                 out.push_str(chunk);
             }
         }
-        Err("Незакрытая строка JSON".to_string())
+        Err(pick(
+            "Незакрытая строка JSON",
+            "Unterminated JSON string",
+            "Незакритий рядок JSON",
+        ).to_string())
     }
 
     fn parse_hex4(&mut self) -> Result<u16, String> {
         let slice = self
             .bytes
             .get(self.pos..self.pos + 4)
-            .ok_or_else(|| "Незавершённый \\uXXXX escape".to_string())?;
+            .ok_or_else(|| pick(
+                "Незавершённый \\uXXXX escape",
+                "Unterminated \\uXXXX escape",
+                "Незавершений \\uXXXX escape",
+            ).to_string())?;
         self.pos += 4;
-        let s = std::str::from_utf8(slice).map_err(|_| "Некорректный \\uXXXX".to_string())?;
-        u16::from_str_radix(s, 16).map_err(|_| format!("Некорректное hex-число \\u{s}"))
+        let s = std::str::from_utf8(slice).map_err(|_| pick(
+            "Некорректный \\uXXXX",
+            "Invalid \\uXXXX",
+            "Некоректний \\uXXXX",
+        ).to_string())?;
+        u16::from_str_radix(s, 16).map_err(|_| tr!(
+            "Некорректное hex-число \\u{s}",
+            "Invalid hex number \\u{s}",
+            "Некоректне hex-число \\u{s}",
+        ))
     }
 
     fn parse_number(&mut self) -> Result<JsonVal, String> {
@@ -971,10 +1119,18 @@ impl<'a> JsonParser<'a> {
             self.pos += 1;
         }
         let s = std::str::from_utf8(&self.bytes[start..self.pos])
-            .map_err(|_| "Некорректное число JSON".to_string())?;
+            .map_err(|_| pick(
+                "Некорректное число JSON",
+                "Invalid JSON number",
+                "Некоректне число JSON",
+            ).to_string())?;
         let n = s
             .parse::<f64>()
-            .map_err(|_| format!("Не удалось разобрать число '{s}'"))?;
+            .map_err(|_| tr!(
+                "Не удалось разобрать число '{s}'",
+                "Could not parse number '{s}'",
+                "Не вдалося розібрати число '{s}'",
+            ))?;
         Ok(JsonVal::Num(n))
     }
 }
@@ -986,7 +1142,11 @@ pub fn parse_github_release_json(json: &str) -> Result<GithubRelease, String> {
     let tag_name = root
         .get("tag_name")
         .and_then(|v| v.as_str())
-        .ok_or_else(|| "Отсутствует поле tag_name в ответе GitHub Releases".to_string())?
+        .ok_or_else(|| pick(
+            "Отсутствует поле tag_name в ответе GitHub Releases",
+            "Missing tag_name field in the GitHub Releases response",
+            "Відсутнє поле tag_name у відповіді GitHub Releases",
+        ).to_string())?
         .to_string();
     let name = root
         .get("name")

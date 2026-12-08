@@ -5,6 +5,7 @@
 #   - espeak-ng for the screen reader
 #   - libmpv2 and its codec/filter libraries for FavorOS Media
 #   - printer-driver-cups-pdf for the «Print to PDF» printer
+#   - Inter, the interface font of FavorOS (Inter Display for large numbers such as clocks)
 #   - metric-compatible fonts for Windows programs (Liberation = Arial/Times/Courier,
 #     Carlito = Calibri, Caladea = Cambria, fonts-wine = Tahoma/Marlett …)
 #   - wine-mono and wine-gecko (.NET Framework and the HTML engine for Windows programs) from
@@ -26,6 +27,7 @@ PKGS=(
   libopenal1 libraw1394-11 libavc1394-0 libiec61883-0 libdc1394-25 libfftw3-double3
   printer-driver-cups-pdf
   fonts-liberation fonts-liberation2 fonts-crosextra-carlito fonts-crosextra-caladea fonts-wine
+  fonts-inter
 )
 for p in "${PKGS[@]}"; do
   ls "${p}"_*.deb >/dev/null 2>&1 || apt-get download "$p" >/dev/null 2>&1 || echo "  ! cannot download $p"

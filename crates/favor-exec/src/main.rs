@@ -1,4 +1,5 @@
 use clap::{Parser, Subcommand};
+use favor_config::{i18n::pick, tr};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
@@ -94,6 +95,7 @@ fn is_direct_target(arg: &str) -> bool {
 }
 
 fn main() -> ExitCode {
+    favor_config::i18n::init_from_settings();
     // Direct kernel binfmt mode: if invoked via symlink named `favor-exec`,
     // treat argv[1..] directly as a target executable + arguments.
     let raw_args: Vec<String> = std::env::args().collect();
@@ -123,30 +125,30 @@ fn main() -> ExitCode {
     match cli.command {
         Commands::Init => match sysroot.initialize() {
             Ok(status) => {
-                println!("FavorOS sysroot инициализирован:");
-                println!("  Корень ОС   : {}", status.root_dir.display());
-                println!("  Диск C:\\    : {}", status.drive_c.display());
-                println!("  Кэш шейдеров: {}", status.shader_cache.display());
+                println!("{}", pick("FavorOS sysroot инициализирован:", "FavorOS sysroot initialized:", "FavorOS sysroot ініціалізовано:"));
+                println!("{}", tr!("  Корень ОС   : {}", "  OS root     : {}", "  Корінь ОС   : {}", status.root_dir.display()));
+                println!("{}", tr!("  Диск C:\\    : {}", "  Drive C:\\   : {}", "  Диск C:\\    : {}", status.drive_c.display()));
+                println!("{}", tr!("  Кэш шейдеров: {}", "  Shader cache: {}", "  Кеш шейдерів: {}", status.shader_cache.display()));
                 println!(
                     "  Casefold    : {}",
                     if status.casefold_enabled {
-                        "ВКЛЮЧЁН (ядро Linux)"
+                        pick("ВКЛЮЧЁН (ядро Linux)", "ENABLED (Linux kernel)", "УВІМКНЕНО (ядро Linux)")
                     } else {
-                        "программный fallback (ФС без -O casefold)"
+                        pick("программный fallback (ФС без -O casefold)", "software fallback (FS without -O casefold)", "програмний fallback (ФС без -O casefold)")
                     }
                 );
                 println!(
-                    "  Диск Z:\\    : {}",
-                    if status.drive_z_hidden {
-                        "скрыт (корень Linux изолирован)"
+                    "{}",
+                    tr!("  Диск Z:\\    : {}", "  Drive Z:\\   : {}", "  Диск Z:\\    : {}", if status.drive_z_hidden {
+                        pick("скрыт (корень Linux изолирован)", "hidden (Linux root isolated)", "приховано (корінь Linux ізольовано)")
                     } else {
-                        "видим"
-                    }
+                        pick("видим", "visible", "видимий")
+                    })
                 );
                 ExitCode::SUCCESS
             }
             Err(e) => {
-                eprintln!("Ошибка инициализации: {e}");
+                eprintln!("{}", tr!("Ошибка инициализации: {e}", "Initialization error: {e}", "Помилка ініціалізації: {e}"));
                 ExitCode::FAILURE
             }
         },
@@ -158,7 +160,7 @@ fn main() -> ExitCode {
             };
             match res {
                 Ok(drives) => {
-                    println!("Обнаруженные диски FavorOS:");
+                    println!("{}", pick("Обнаруженные диски FavorOS:", "FavorOS drives found:", "Виявлені диски FavorOS:"));
                     for d in drives {
                         println!(
                             "  {}:\\  [{:?}] \"{}\"  ({} -> {})",
@@ -172,7 +174,7 @@ fn main() -> ExitCode {
                     ExitCode::SUCCESS
                 }
                 Err(e) => {
-                    eprintln!("Ошибка чтения томов: {e}");
+                    eprintln!("{}", tr!("Ошибка чтения томов: {e}", "Error reading volumes: {e}", "Помилка читання томів: {e}"));
                     ExitCode::FAILURE
                 }
             }
@@ -180,9 +182,9 @@ fn main() -> ExitCode {
         Commands::Apps => {
             let apps = sysroot.scan_start_menu();
             if apps.is_empty() {
-                println!("Меню «Пуск» пока пусто ({}).", sysroot.drive_c().display());
+                println!("{}", tr!("Меню «Пуск» пока пусто ({}).", "The Start menu is empty ({}).", "Меню «Пуск» поки порожнє ({}).", sysroot.drive_c().display()));
             } else {
-                println!("Приложения FavorOS ({}):", apps.len());
+                println!("{}", tr!("Приложения FavorOS ({}):", "FavorOS apps ({}):", "Програми FavorOS ({}):", apps.len()));
                 for app in apps {
                     let kind = if app.is_shortcut { "LNK" } else { "EXE" };
                     let target = app.target_hint.as_deref().unwrap_or("-");
@@ -201,56 +203,56 @@ fn main() -> ExitCode {
                     .unwrap_or("unknown.exe");
                 let profile = db.build_profile(exe_name, &pe);
 
-                println!("=== PE-анализ: {} ===", file.display());
-                println!("  Архитектура    : {}", pe.arch.as_str());
-                println!("  Подсистема     : {:?}", pe.subsystem);
-                println!("  Тип            : {}", if pe.is_dll { "DLL" } else { "EXE" });
-                println!("  .NET (CLR)     : {}", if pe.is_dotnet { "да" } else { "нет" });
-                println!("  Установщик     : {:?}", pe.installer_kind);
-                println!("  Секции ({})     : {}", pe.sections.len(), pe.sections.iter().map(|s| s.name_str()).collect::<Vec<_>>().join(", "));
-                println!("  Импорты ({})    : {}", pe.imports.len(), pe.imported_dlls_lower().join(", "));
+                println!("{}", tr!("=== PE-анализ: {} ===", "=== PE analysis: {} ===", "=== PE-аналіз: {} ===", file.display()));
+                println!("{}", tr!("  Архитектура    : {}", "  Architecture   : {}", "  Архітектура    : {}", pe.arch.as_str()));
+                println!("{}", tr!("  Подсистема     : {:?}", "  Subsystem      : {:?}", "  Підсистема     : {:?}", pe.subsystem));
+                println!("{}", tr!("  Тип            : {}", "  Type           : {}", "  Тип            : {}", if pe.is_dll { "DLL" } else { "EXE" }));
+                println!("  .NET (CLR)     : {}", if pe.is_dotnet { pick("да", "yes", "так") } else { pick("нет", "no", "ні") });
+                println!("{}", tr!("  Установщик     : {:?}", "  Installer      : {:?}", "  Інсталятор     : {:?}", pe.installer_kind));
+                println!("{}", tr!("  Секции ({})     : {}", "  Sections ({})   : {}", "  Секції ({})     : {}", pe.sections.len(), pe.sections.iter().map(|s| s.name_str()).collect::<Vec<_>>().join(", ")));
+                println!("{}", tr!("  Импорты ({})    : {}", "  Imports ({})    : {}", "  Імпорти ({})    : {}", pe.imports.len(), pe.imported_dlls_lower().join(", ")));
                 if let Some(ref m) = pe.manifest {
-                    println!("  Манифест DPI   : {:?}", m.dpi_awareness);
-                    println!("  Манифест UAC   : {:?}", m.execution_level);
+                    println!("{}", tr!("  Манифест DPI   : {:?}", "  Manifest DPI   : {:?}", "  Маніфест DPI   : {:?}", m.dpi_awareness));
+                    println!("{}", tr!("  Манифест UAC   : {:?}", "  Manifest UAC   : {:?}", "  Маніфест UAC   : {:?}", m.execution_level));
                 }
-                println!("  Иконок в .rsrc : {}", pe.icons.len());
+                println!("{}", tr!("  Иконок в .rsrc : {}", "  Icons in .rsrc : {}", "  Іконок у .rsrc : {}", pe.icons.len()));
 
                 if let Some(ico_out) = extract_icon {
                     match pe.extract_ico_bytes() {
                         Some(ico) => {
                             if let Err(e) = fs::write(&ico_out, &ico) {
-                                eprintln!("Не удалось записать {}: {e}", ico_out.display());
+                                eprintln!("{}", tr!("Не удалось записать {}: {e}", "Could not write {}: {e}", "Не вдалося записати {}: {e}", ico_out.display()));
                                 return ExitCode::FAILURE;
                             }
-                            println!("  Иконка сохранена: {} ({} байт)", ico_out.display(), ico.len());
+                            println!("{}", tr!("  Иконка сохранена: {} ({} байт)", "  Icon saved: {} ({} bytes)", "  Іконку збережено: {} ({} байт)", ico_out.display(), ico.len()));
                         }
                         None => {
-                            eprintln!("В файле не найдена группа иконок RT_GROUP_ICON.");
+                            eprintln!("{}", pick("В файле не найдена группа иконок RT_GROUP_ICON.", "No RT_GROUP_ICON icon group found in the file.", "У файлі не знайдено групу іконок RT_GROUP_ICON."));
                         }
                     }
                 }
 
-                println!("\n=== Автопрофиль FavorOS (без ручной настройки) ===");
-                println!("  Версия Windows : {}", profile.windows_version);
-                println!("  Графика        : {:?}", profile.graphics_backend);
+                println!("{}", pick("\n=== Автопрофиль FavorOS (без ручной настройки) ===", "\n=== FavorOS auto profile (no manual setup) ===", "\n=== Автопрофіль FavorOS (без ручного налаштування) ==="));
+                println!("{}", tr!("  Версия Windows : {}", "  Windows version: {}", "  Версія Windows : {}", profile.windows_version));
+                println!("{}", tr!("  Графика        : {:?}", "  Graphics       : {:?}", "  Графіка        : {:?}", profile.graphics_backend));
                 println!("  ntsync         : {}", profile.use_ntsync);
-                println!("  Wayland-драйвер: {}", profile.use_wayland);
+                println!("{}", tr!("  Wayland-драйвер: {}", "  Wayland driver : {}", "  Wayland-драйвер: {}", profile.use_wayland));
                 if !profile.required_runtimes.is_empty() {
                     println!(
-                        "  Рантаймы       : {}",
-                        profile.required_runtimes.iter().cloned().collect::<Vec<_>>().join(", ")
+                        "{}",
+                        tr!("  Рантаймы       : {}", "  Runtimes       : {}", "  Рантайми       : {}", profile.required_runtimes.iter().cloned().collect::<Vec<_>>().join(", "))
                     );
                 }
                 if let Some(ovr) = profile.formatted_dll_overrides() {
                     println!("  DLL overrides  : {ovr}");
                 }
                 if !profile.matched_rules.is_empty() {
-                    println!("  Правила базы   : {}", profile.matched_rules.join("; "));
+                    println!("{}", tr!("  Правила базы   : {}", "  Database rules : {}", "  Правила бази   : {}", profile.matched_rules.join("; ")));
                 }
                 ExitCode::SUCCESS
             }
             Err(e) => {
-                eprintln!("Ошибка разбора PE: {e}");
+                eprintln!("{}", tr!("Ошибка разбора PE: {e}", "PE parse error: {e}", "Помилка розбору PE: {e}"));
                 ExitCode::FAILURE
             }
         },
@@ -265,61 +267,69 @@ fn main() -> ExitCode {
             let rt = find_runtime_binary(&sysroot);
 
             println!("=== FavorOS System Doctor ===");
+            let no = || pick("нет", "no", "ні");
             println!(
-                "  [{}] Ядро /dev/ntsync  : {}",
+                "{}",
+                tr!("  [{}] Ядро /dev/ntsync  : {}", "  [{}] Kernel /dev/ntsync: {}", "  [{}] Ядро /dev/ntsync  : {}",
                 mark(caps.has_ntsync_device),
                 if caps.has_ntsync_device {
-                    "активен"
+                    pick("активен", "active", "активний")
                 } else {
-                    "не загружен (выполните: modprobe ntsync)"
-                }
+                    pick("не загружен (выполните: modprobe ntsync)", "not loaded (run: modprobe ntsync)", "не завантажено (виконайте: modprobe ntsync)")
+                })
             );
             println!(
-                "  [{}] Модуль /dev/favor_nt: {}",
+                "{}",
+                tr!("  [{}] Модуль /dev/favor_nt: {}", "  [{}] Module /dev/favor_nt: {}", "  [{}] Модуль /dev/favor_nt: {}",
                 mark(caps.has_favor_nt),
                 if caps.has_favor_nt {
-                    "активен (ядерный Реестр NT + Named Pipes)"
+                    pick("активен (ядерный Реестр NT + Named Pipes)", "active (kernel NT Registry + Named Pipes)", "активний (ядерний Реєстр NT + Named Pipes)")
                 } else {
-                    "не загружен (используется user-space fallback)"
-                }
+                    pick("не загружен (используется user-space fallback)", "not loaded (using user-space fallback)", "не завантажено (використовується user-space fallback)")
+                })
             );
             println!(
-                "  [{}] Модуль binfmt_pe  : {}",
+                "{}",
+                tr!("  [{}] Модуль binfmt_pe  : {}", "  [{}] Module binfmt_pe  : {}", "  [{}] Модуль binfmt_pe  : {}",
                 mark(caps.has_binfmt_pe_kmod || caps.has_binfmt_misc),
                 if caps.has_binfmt_pe_kmod {
-                    "нативный binfmt_pe.ko в ядре"
+                    pick("нативный binfmt_pe.ko в ядре", "native binfmt_pe.ko in the kernel", "нативний binfmt_pe.ko в ядрі")
                 } else if caps.has_binfmt_misc {
-                    "активен через binfmt_misc"
+                    pick("активен через binfmt_misc", "active via binfmt_misc", "активний через binfmt_misc")
                 } else {
-                    "не зарегистрирован"
-                }
+                    pick("не зарегистрирован", "not registered", "не зареєстровано")
+                })
             );
             println!(
-                "  [{}] Виртуализация KVM : {}",
+                "{}",
+                tr!("  [{}] Виртуализация KVM : {}", "  [{}] KVM virtualization: {}", "  [{}] Віртуалізація KVM : {}",
                 mark(caps.has_kvm),
-                if caps.has_kvm { "доступен (/dev/kvm)" } else { "нет" }
+                if caps.has_kvm { pick("доступен (/dev/kvm)", "available (/dev/kvm)", "доступний (/dev/kvm)") } else { no() })
             );
             println!(
                 "  [{}] GPU / DRI         : {}",
                 mark(caps.has_dri_gpu),
-                if caps.has_dri_gpu { "доступен (/dev/dri)" } else { "нет" }
+                if caps.has_dri_gpu { pick("доступен (/dev/dri)", "available (/dev/dri)", "доступний (/dev/dri)") } else { no() }
             );
             println!(
-                "  [{}] Wayland сессия    : {}",
+                "{}",
+                tr!("  [{}] Wayland сессия    : {}", "  [{}] Wayland session   : {}", "  [{}] Wayland сеанс     : {}",
                 mark(caps.has_wayland_session),
-                if caps.has_wayland_session { "активна" } else { "нет (консоль / X11)" }
+                if caps.has_wayland_session { pick("активна", "active", "активний") } else { pick("нет (консоль / X11)", "no (console / X11)", "ні (консоль / X11)") })
             );
             println!(
-                "  [{}] Диск C:\\          : {} (casefold={})",
+                "{}",
+                tr!("  [{}] Диск C:\\          : {} (casefold={})", "  [{}] Drive C:\\         : {} (casefold={})", "  [{}] Диск C:\\          : {} (casefold={})",
                 mark(status.drive_c.exists()),
                 status.drive_c.display(),
-                status.casefold_enabled
+                status.casefold_enabled)
             );
             println!(
-                "  [{}] Движок Win32      : {}",
+                "{}",
+                tr!("  [{}] Движок Win32      : {}", "  [{}] Win32 engine      : {}", "  [{}] Рушій Win32       : {}",
                 mark(rt.is_some()),
                 rt.map(|p| p.display().to_string())
-                    .unwrap_or_else(|| format!("не установлен (ожидается в {})", sysroot.runtime_dir().display()))
+                    .unwrap_or_else(|| tr!("не установлен (ожидается в {})", "not installed (expected in {})", "не встановлено (очікується в {})", sysroot.runtime_dir().display())))
             );
             let flatpak_ver = Command::new("flatpak")
                 .arg("--version")
@@ -329,12 +339,13 @@ fn main() -> ExitCode {
                 .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
             let has_bwrap = std::path::Path::new("/usr/bin/bwrap").exists();
             println!(
-                "  [{}] Магазин Flatpak   : {}",
+                "{}",
+                tr!("  [{}] Магазин Flatpak   : {}", "  [{}] Flatpak store     : {}", "  [{}] Магазин Flatpak   : {}",
                 mark(flatpak_ver.is_some()),
                 match flatpak_ver {
-                    Some(v) => format!("{v} (Flathub, песочница bwrap={has_bwrap})"),
-                    None => "не установлен".to_string(),
-                }
+                    Some(v) => tr!("{v} (Flathub, песочница bwrap={has_bwrap})", "{v} (Flathub, bwrap sandbox={has_bwrap})", "{v} (Flathub, пісочниця bwrap={has_bwrap})"),
+                    None => pick("не установлен", "not installed", "не встановлено").to_string(),
+                })
             );
             ExitCode::SUCCESS
         }
@@ -353,13 +364,13 @@ fn main() -> ExitCode {
                 "Status",
                 RegValue::Sz("KernelRing0Ready".into()),
             ) {
-                eprintln!("Ошибка записи в Реестр NT: {e}");
+                eprintln!("{}", tr!("Ошибка записи в Реестр NT: {e}", "NT Registry write error: {e}", "Помилка запису в Реєстр NT: {e}"));
                 return ExitCode::FAILURE;
             }
             match client.reg_get(RegHive::Hklm, r"software\favoros\bootcheck", "status") {
-                Ok(val) => println!("  [OK] Case-insensitive Реестр NT : {val:?}"),
+                Ok(val) => println!("{}", tr!("  [OK] Case-insensitive Реестр NT : {val:?}", "  [OK] Case-insensitive NT Registry: {val:?}", "  [OK] Case-insensitive Реєстр NT : {val:?}")),
                 Err(e) => {
-                    eprintln!("Ошибка чтения Реестра NT: {e}");
+                    eprintln!("{}", tr!("Ошибка чтения Реестра NT: {e}", "NT Registry read error: {e}", "Помилка читання Реєстру NT: {e}"));
                     return ExitCode::FAILURE;
                 }
             }
@@ -367,7 +378,7 @@ fn main() -> ExitCode {
                 Ok(h) => {
                     let msg = b"FavorOS-Ring0-NamedPipe-OK";
                     if let Err(e) = client.pipe_send(h, msg, true) {
-                        eprintln!("Ошибка записи Named Pipe: {e}");
+                        eprintln!("{}", tr!("Ошибка записи Named Pipe: {e}", "Named Pipe write error: {e}", "Помилка запису Named Pipe: {e}"));
                         return ExitCode::FAILURE;
                     }
                     match client.pipe_recv(h, 128, true) {
@@ -376,14 +387,14 @@ fn main() -> ExitCode {
                             String::from_utf8_lossy(&data)
                         ),
                         Err(e) => {
-                            eprintln!("Ошибка чтения Named Pipe: {e}");
+                            eprintln!("{}", tr!("Ошибка чтения Named Pipe: {e}", "Named Pipe read error: {e}", "Помилка читання Named Pipe: {e}"));
                             return ExitCode::FAILURE;
                         }
                     }
                     let _ = client.close_handle(h);
                 }
                 Err(e) => {
-                    eprintln!("Ошибка создания Named Pipe: {e}");
+                    eprintln!("{}", tr!("Ошибка создания Named Pipe: {e}", "Named Pipe creation error: {e}", "Помилка створення Named Pipe: {e}"));
                     return ExitCode::FAILURE;
                 }
             }
@@ -437,13 +448,14 @@ fn main() -> ExitCode {
                     .build(),
             };
             if let Err(e) = fs::write(&output, &bytes) {
-                eprintln!("Не удалось записать {}: {e}", output.display());
+                eprintln!("{}", tr!("Не удалось записать {}: {e}", "Could not write {}: {e}", "Не вдалося записати {}: {e}", output.display()));
                 return ExitCode::FAILURE;
             }
             println!(
-                "Сгенерирован тестовый PE ({kind}): {} ({} байт)",
+                "{}",
+                tr!("Сгенерирован тестовый PE ({kind}): {} ({} байт)", "Test PE generated ({kind}): {} ({} bytes)", "Згенеровано тестовий PE ({kind}): {} ({} байт)",
                 output.display(),
-                bytes.len()
+                bytes.len())
             );
             ExitCode::SUCCESS
         }
@@ -458,7 +470,7 @@ fn run_target(
 ) -> ExitCode {
     if !sysroot.drive_c().exists() {
         if let Err(e) = sysroot.initialize() {
-            eprintln!("Не удалось инициализировать C:\\: {e}");
+            eprintln!("{}", tr!("Не удалось инициализировать C:\\: {e}", "Could not initialize C:\\: {e}", "Не вдалося ініціалізувати C:\\: {e}"));
             return ExitCode::FAILURE;
         }
     }
@@ -467,34 +479,36 @@ fn run_target(
     let plan = match build_execution_plan(sysroot, target, args, &caps) {
         Ok(p) => p,
         Err(e) => {
-            eprintln!("Ошибка подготовки запуска: {e}");
+            eprintln!("{}", tr!("Ошибка подготовки запуска: {e}", "Launch preparation error: {e}", "Помилка підготовки запуску: {e}"));
             return ExitCode::FAILURE;
         }
     };
 
     if dry_run {
         println!("=== FavorOS Execution Plan (dry-run) ===");
-        println!("  Тип цели       : {:?}", plan.target_kind);
-        println!("  Linux-путь     : {}", plan.resolved_linux_path.display());
+        println!("{}", tr!("  Тип цели       : {:?}", "  Target type    : {:?}", "  Тип цілі       : {:?}", plan.target_kind));
+        println!("{}", tr!("  Linux-путь     : {}", "  Linux path     : {}", "  Linux-шлях     : {}", plan.resolved_linux_path.display()));
         println!(
-            "  Windows-путь   : {}",
-            plan.windows_path.as_deref().unwrap_or("(вне C:\\)")
+            "{}",
+            tr!("  Windows-путь   : {}", "  Windows path   : {}", "  Windows-шлях   : {}",
+            plan.windows_path.as_deref().unwrap_or(pick("(вне C:\\)", "(outside C:\\)", "(поза C:\\)")))
         );
         println!(
-            "  Движок Win32   : {}",
+            "{}",
+            tr!("  Движок Win32   : {}", "  Win32 engine   : {}", "  Рушій Win32    : {}",
             plan.runtime_binary
                 .as_ref()
                 .map(|p| p.display().to_string())
-                .unwrap_or_else(|| "<не установлен>".into())
+                .unwrap_or_else(|| pick("<не установлен>", "<not installed>", "<не встановлено>").into()))
         );
         println!("  ntsync         : {}", plan.ntsync_active);
         println!("  Wayland        : {}", plan.wayland_active);
         if let Some(ref prof) = plan.profile {
-            println!("  Графика        : {:?}", prof.graphics_backend);
-            println!("  Версия Windows : {}", prof.windows_version);
+            println!("{}", tr!("  Графика        : {:?}", "  Graphics       : {:?}", "  Графіка        : {:?}", prof.graphics_backend));
+            println!("{}", tr!("  Версия Windows : {}", "  Windows version: {}", "  Версія Windows : {}", prof.windows_version));
         }
-        println!("  Команда        : {:?}", plan.argv);
-        println!("  Окружение      :");
+        println!("{}", tr!("  Команда        : {:?}", "  Command        : {:?}", "  Команда        : {:?}", plan.argv));
+        println!("{}", pick("  Окружение      :", "  Environment    :", "  Оточення       :"));
         for (k, v) in &plan.env {
             println!("    {k}={v}");
         }
@@ -503,9 +517,16 @@ fn run_target(
 
     let Some(runtime_bin) = plan.runtime_binary else {
         eprintln!(
-            "Не найден встроенный движок Win32 (ожидается в {}/bin/wine или в PATH).\n\
-             На Этапе 2 движок (Wine + DXVK + VKD3D) будет упакован внутрь образа FavorOS.",
-            sysroot.runtime_dir().display()
+            "{}",
+            tr!(
+                "Не найден встроенный движок Win32 (ожидается в {}/bin/wine или в PATH).\n\
+                 На Этапе 2 движок (Wine + DXVK + VKD3D) будет упакован внутрь образа FavorOS.",
+                "The built-in Win32 engine was not found (expected in {}/bin/wine or in PATH).\n\
+                 In Stage 2 the engine (Wine + DXVK + VKD3D) will be packaged into the FavorOS image.",
+                "Не знайдено вбудований рушій Win32 (очікується в {}/bin/wine або в PATH).\n\
+                 На Етапі 2 рушій (Wine + DXVK + VKD3D) буде запаковано в образ FavorOS.",
+                sysroot.runtime_dir().display()
+            )
         );
         return ExitCode::FAILURE;
     };
@@ -545,11 +566,11 @@ fn run_target(
                 let stderr_text = String::from_utf8_lossy(&output.stderr);
                 let hints = diagnose_failure(&stderr_text);
                 eprintln!(
-                    "Приложение завершилось с кодом {:?}.",
-                    output.status.code()
+                    "{}",
+                    tr!("Приложение завершилось с кодом {:?}.", "The app exited with code {:?}.", "Програма завершилася з кодом {:?}.", output.status.code())
                 );
                 if !hints.is_empty() {
-                    eprintln!("Диагностика FavorOS:");
+                    eprintln!("{}", pick("Диагностика FavorOS:", "FavorOS diagnostics:", "Діагностика FavorOS:"));
                     for h in hints {
                         eprintln!("  - {h}");
                     }
@@ -560,7 +581,7 @@ fn run_target(
             }
         }
         Err(e) => {
-            eprintln!("Ошибка запуска движка {}: {e}", runtime_bin.display());
+            eprintln!("{}", tr!("Ошибка запуска движка {}: {e}", "Error starting engine {}: {e}", "Помилка запуску рушія {}: {e}", runtime_bin.display()));
             ExitCode::FAILURE
         }
     }
@@ -665,8 +686,8 @@ fn run_github_update(sysroot: &WinSysroot, apply: bool) -> ExitCode {
     const MARKER: &str = "\n__FAVOR_HTTP__:";
 
     println!("=== FavorOS OTA Updater (GitHub Releases) ===");
-    println!("  Текущая версия : {current}");
-    println!("  Репозиторий    : https://github.com/{repo}");
+    println!("{}", tr!("  Текущая версия : {current}", "  Current version: {current}", "  Поточна версія : {current}"));
+    println!("{}", tr!("  Репозиторий    : https://github.com/{repo}", "  Repository     : https://github.com/{repo}", "  Репозиторій    : https://github.com/{repo}"));
 
     let curl_bin = if std::path::Path::new("/usr/bin/curl").is_file() {
         "/usr/bin/curl"
@@ -699,7 +720,7 @@ fn run_github_update(sysroot: &WinSysroot, apply: bool) -> ExitCode {
     {
         Ok(o) => o,
         Err(e) => {
-            eprintln!("Ошибка запуска curl: {e}");
+            eprintln!("{}", tr!("Ошибка запуска curl: {e}", "Error starting curl: {e}", "Помилка запуску curl: {e}"));
             return ExitCode::FAILURE;
         }
     };
@@ -708,18 +729,18 @@ fn run_github_update(sysroot: &WinSysroot, apply: bool) -> ExitCode {
     let (body, code) = match stdout.rsplit_once(MARKER) {
         Some((b, c)) => (b, c.trim().parse::<u16>().unwrap_or(0)),
         None => {
-            eprintln!("Не удалось получить ответ от GitHub API.");
+            eprintln!("{}", pick("Не удалось получить ответ от GitHub API.", "No response from the GitHub API.", "Не вдалося отримати відповідь від GitHub API."));
             return ExitCode::FAILURE;
         }
     };
 
     if code == 404 {
-        println!("  Статус         : в репозитории пока нет опубликованных релизов.");
-        println!("  Страница       : https://github.com/{repo}/releases");
+        println!("{}", pick("  Статус         : в репозитории пока нет опубликованных релизов.", "  Status         : the repository has no published releases yet.", "  Статус         : у репозиторії поки немає опублікованих релізів."));
+        println!("{}", tr!("  Страница       : https://github.com/{repo}/releases", "  Page           : https://github.com/{repo}/releases", "  Сторінка       : https://github.com/{repo}/releases"));
         return ExitCode::SUCCESS;
     }
     if code != 200 {
-        eprintln!("GitHub API вернул HTTP {code}. Проверьте подключение к интернету.");
+        eprintln!("{}", tr!("GitHub API вернул HTTP {code}. Проверьте подключение к интернету.", "GitHub API returned HTTP {code}. Check your internet connection.", "GitHub API повернув HTTP {code}. Перевірте підключення до інтернету."));
         return ExitCode::FAILURE;
     }
 
@@ -729,45 +750,45 @@ fn run_github_update(sysroot: &WinSysroot, apply: bool) -> ExitCode {
     let clean_tag = tag.trim().trim_start_matches(['v', 'V']);
     let clean_cur = current.trim().trim_start_matches(['v', 'V']);
 
-    println!("  Последний релиз: {tag} ({html_url})");
+    println!("{}", tr!("  Последний релиз: {tag} ({html_url})", "  Latest release : {tag} ({html_url})", "  Останній реліз : {tag} ({html_url})"));
     if clean_tag == clean_cur {
-        println!("  Статус         : установлена актуальная версия FavorOS {current}.");
+        println!("{}", tr!("  Статус         : установлена актуальная версия FavorOS {current}.", "  Status         : FavorOS {current} is up to date.", "  Статус         : встановлено актуальну версію FavorOS {current}."));
         if !apply {
             return ExitCode::SUCCESS;
         }
     } else {
-        println!("  Статус         : доступно обновление {current} -> {clean_tag}!");
+        println!("{}", tr!("  Статус         : доступно обновление {current} -> {clean_tag}!", "  Status         : update available {current} -> {clean_tag}!", "  Статус         : доступне оновлення {current} -> {clean_tag}!"));
     }
 
     let sqsh_url = find_sqsh_download_url(body);
     if !apply {
         match sqsh_url {
             Some(url) => {
-                println!("  OTA-образ      : {url}");
-                println!("  Подсказка      : выполните `favor update --apply` или откройте «Настройки -> Обновление ОС».");
+                println!("{}", tr!("  OTA-образ      : {url}", "  OTA image      : {url}", "  OTA-образ      : {url}"));
+                println!("{}", pick("  Подсказка      : выполните `favor update --apply` или откройте «Настройки -> Обновление ОС».", "  Hint           : run `favor update --apply` or open \"Settings -> OS Update\".", "  Підказка       : виконайте `favor update --apply` або відкрийте «Налаштування -> Оновлення ОС»."));
             }
             None => {
-                println!("  OTA-образ      : не прикреплён (ожидается favoros-rootfs.sqsh в релизе).");
+                println!("{}", pick("  OTA-образ      : не прикреплён (ожидается favoros-rootfs.sqsh в релизе).", "  OTA image      : not attached (expected favoros-rootfs.sqsh in the release).", "  OTA-образ      : не прикріплено (очікується favoros-rootfs.sqsh у релізі)."));
             }
         }
         return ExitCode::SUCCESS;
     }
 
     let Some(url) = sqsh_url else {
-        eprintln!("В релизе {tag} не найден файл *.sqsh для OTA-обновления.");
+        eprintln!("{}", tr!("В релизе {tag} не найден файл *.sqsh для OTA-обновления.", "Release {tag} has no *.sqsh file for an OTA update.", "У релізі {tag} не знайдено файл *.sqsh для OTA-оновлення."));
         return ExitCode::FAILURE;
     };
 
     let sys_dir = sysroot.root_dir().join("system");
     if let Err(e) = fs::create_dir_all(&sys_dir) {
-        eprintln!("Не удалось создать {}: {e}", sys_dir.display());
+        eprintln!("{}", tr!("Не удалось создать {}: {e}", "Could not create {}: {e}", "Не вдалося створити {}: {e}", sys_dir.display()));
         return ExitCode::FAILURE;
     }
     let tmp_path = sys_dir.join("favor-rootfs.sqsh.downloading");
     let pending_path = sys_dir.join("favor-rootfs.sqsh.pending");
     let pending_meta = sys_dir.join("update-pending.toml");
 
-    println!("  Скачивание     : {url}");
+    println!("{}", tr!("  Скачивание     : {url}", "  Downloading    : {url}", "  Завантаження   : {url}"));
     let mut dl_cmd = Command::new(curl_bin);
     if std::env::var_os("SSL_CERT_FILE").is_none()
         && std::path::Path::new("/etc/ssl/certs/ca-certificates.crt").is_file()
@@ -787,7 +808,7 @@ fn run_github_update(sysroot: &WinSysroot, apply: bool) -> ExitCode {
         .status();
     if !matches!(st, Ok(s) if s.success()) {
         let _ = fs::remove_file(&tmp_path);
-        eprintln!("Ошибка скачивания OTA-образа.");
+        eprintln!("{}", pick("Ошибка скачивания OTA-образа.", "Error downloading the OTA image.", "Помилка завантаження OTA-образу."));
         return ExitCode::FAILURE;
     }
 
@@ -801,21 +822,21 @@ fn run_github_update(sysroot: &WinSysroot, apply: bool) -> ExitCode {
         .unwrap_or(false);
     if !valid_sqsh {
         let _ = fs::remove_file(&tmp_path);
-        eprintln!("Скачанный файл не является корректным образом SquashFS.");
+        eprintln!("{}", pick("Скачанный файл не является корректным образом SquashFS.", "The downloaded file is not a valid SquashFS image.", "Завантажений файл не є коректним образом SquashFS."));
         return ExitCode::FAILURE;
     }
 
     let _ = fs::remove_file(&pending_path);
     if let Err(e) = fs::rename(&tmp_path, &pending_path) {
-        eprintln!("Ошибка сохранения pending-образа: {e}");
+        eprintln!("{}", tr!("Ошибка сохранения pending-образа: {e}", "Error saving the pending image: {e}", "Помилка збереження pending-образу: {e}"));
         return ExitCode::FAILURE;
     }
     let _ = fs::write(
         &pending_meta,
         format!("version = \"{clean_tag}\"\ntag = \"{tag}\"\nurl = \"{html_url}\"\n"),
     );
-    println!("  [OK] Обновление FavorOS {clean_tag} подготовлено ({}).", pending_path.display());
-    println!("       Перезагрузите компьютер — favor-init применит его атомарно с резервной копией .prev.");
+    println!("{}", tr!("  [OK] Обновление FavorOS {clean_tag} подготовлено ({}).", "  [OK] FavorOS {clean_tag} update prepared ({}).", "  [OK] Оновлення FavorOS {clean_tag} підготовлено ({}).", pending_path.display()));
+    println!("{}", pick("       Перезагрузите компьютер — favor-init применит его атомарно с резервной копией .prev.", "       Restart the computer: favor-init will apply it atomically with a .prev backup.", "       Перезавантажте компʼютер — favor-init застосує його атомарно з резервною копією .prev."));
     ExitCode::SUCCESS
 }
 

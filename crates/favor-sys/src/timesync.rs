@@ -1,0 +1,264 @@
+//! Network time: a small SNTP client (RFC 4330) that sets the system clock and the hardware
+//! clock, plus manual clock setting. favor-init syncs at boot and every hour; Settings shows the
+//! last result from `/run/favoros/timesync` and can sync on demand.
+
+use std::io;
+use std::net::{ToSocketAddrs, UdpSocket};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+/// Public servers tried in order.
+pub const SERVERS: &[&str] = &["pool.ntp.org", "time.cloudflare.com", "time.google.com", "europe.pool.ntp.org"];
+
+/// Seconds between 1900-01-01 (NTP era 0) and 1970-01-01.
+const NTP_UNIX_DELTA: f64 = 2_208_988_800.0;
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Status {
+    pub ok: bool,
+    /// Unix time of the attempt.
+    pub at: u64,
+    pub server: String,
+    /// How far the clock was off, in milliseconds (positive: it was behind).
+    pub offset_ms: i64,
+    pub error: String,
+}
+
+pub fn status_file() -> PathBuf {
+    PathBuf::from("/run/favoros/timesync")
+}
+
+impl Status {
+    fn to_text(&self) -> String {
+        format!(
+            "ok={}\nat={}\nserver={}\noffset_ms={}\nerror={}\n",
+            self.ok,
+            self.at,
+            self.server,
+            self.offset_ms,
+            self.error.replace('\n', " ")
+        )
+    }
+
+    fn from_text(t: &str) -> Self {
+        let mut s = Status::default();
+        for line in t.lines() {
+            let Some((k, v)) = line.split_once('=') else { continue };
+            match k {
+                "ok" => s.ok = v == "true",
+                "at" => s.at = v.parse().unwrap_or(0),
+                "server" => s.server = v.into(),
+                "offset_ms" => s.offset_ms = v.parse().unwrap_or(0),
+                "error" => s.error = v.into(),
+                _ => {}
+            }
+        }
+        s
+    }
+
+    pub fn save(&self, path: &Path) {
+        if let Some(d) = path.parent() {
+            let _ = std::fs::create_dir_all(d);
+        }
+        let _ = std::fs::write(path, self.to_text());
+    }
+
+    pub fn load(path: &Path) -> Option<Self> {
+        std::fs::read_to_string(path).ok().map(|t| Self::from_text(&t))
+    }
+}
+
+fn now_f64() -> f64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
+}
+
+fn put_ts(buf: &mut [u8], unix: f64) {
+    let ntp = unix + NTP_UNIX_DELTA;
+    let secs = ntp.trunc() as u64 as u32;
+    let frac = (ntp.fract() * 4_294_967_296.0) as u64 as u32;
+    buf[..4].copy_from_slice(&secs.to_be_bytes());
+    buf[4..8].copy_from_slice(&frac.to_be_bytes());
+}
+
+fn get_ts(buf: &[u8]) -> f64 {
+    let secs = u32::from_be_bytes([buf[0], buf[1], buf[2], buf[3]]) as f64;
+    let frac = u32::from_be_bytes([buf[4], buf[5], buf[6], buf[7]]) as f64 / 4_294_967_296.0;
+    // Era 1 starts in 2036: small values mean the next era.
+    let secs = if secs < 2_147_483_648.0 { secs + 4_294_967_296.0 } else { secs };
+    secs + frac - NTP_UNIX_DELTA
+}
+
+fn request(t1: f64) -> [u8; 48] {
+    let mut req = [0u8; 48];
+    req[0] = 0x23; // LI 0, version 4, mode 3 (client)
+    put_ts(&mut req[40..48], t1);
+    req
+}
+
+/// Clock offset in seconds from a server reply (`t1` sent, `t4` received, both local time).
+fn offset_from(req: &[u8; 48], resp: &[u8], t1: f64, t4: f64) -> Result<f64, String> {
+    if resp.len() < 48 {
+        return Err("short reply".into());
+    }
+    if resp[0] & 0x07 != 4 && resp[0] & 0x07 != 5 {
+        return Err("not a server reply".into());
+    }
+    if resp[0] >> 6 == 3 || resp[1] == 0 || resp[1] > 15 {
+        return Err("server is not synchronised".into());
+    }
+    if resp[24..32] != req[40..48] {
+        return Err("reply does not match the request".into());
+    }
+    let t2 = get_ts(&resp[32..40]);
+    let t3 = get_ts(&resp[40..48]);
+    Ok(((t2 - t1) + (t3 - t4)) / 2.0)
+}
+
+/// Asks one server how far the local clock is off (seconds, positive: local clock is behind).
+pub fn query(server: &str, timeout: Duration) -> Result<f64, String> {
+    let addr = (server, 123)
+        .to_socket_addrs()
+        .map_err(|e| format!("{server}: {e}"))?
+        .find(|a| a.is_ipv4())
+        .ok_or_else(|| format!("{server}: no address"))?;
+    let sock = UdpSocket::bind("0.0.0.0:0").map_err(|e| e.to_string())?;
+    sock.set_read_timeout(Some(timeout)).map_err(|e| e.to_string())?;
+    let t1 = now_f64();
+    let req = request(t1);
+    sock.send_to(&req, addr).map_err(|e| format!("{server}: {e}"))?;
+    let mut buf = [0u8; 68];
+    let (n, _) = sock.recv_from(&mut buf).map_err(|e| format!("{server}: {e}"))?;
+    let t4 = now_f64();
+    offset_from(&req, &buf[..n], t1, t4).map_err(|e| format!("{server}: {e}"))
+}
+
+/// Sets the system clock to `unix` seconds and stores it in the hardware clock (UTC).
+pub fn set_clock(unix: f64) -> io::Result<()> {
+    let ts = libc::timespec { tv_sec: unix.trunc() as libc::time_t, tv_nsec: (unix.fract() * 1e9) as libc::c_long };
+    // SAFETY: plain syscall with a valid timespec.
+    if unsafe { libc::clock_settime(libc::CLOCK_REALTIME, &ts) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    write_rtc();
+    Ok(())
+}
+
+/// System time → hardware clock, so the next boot starts with the right time.
+pub fn write_rtc() {
+    if Path::new("/dev/rtc0").exists() || Path::new("/dev/rtc").exists() {
+        let _ = std::process::Command::new("hwclock")
+            .args(["-w", "-u"])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+    }
+}
+
+/// Queries the servers in turn and corrects the clock with the first answer. The result is
+/// written to `status_file()` either way.
+pub fn sync() -> Status {
+    let mut errors = vec![];
+    for server in SERVERS {
+        match query(server, Duration::from_secs(3)) {
+            Ok(off) => {
+                let mut st = Status { ok: true, server: (*server).into(), offset_ms: (off * 1000.0).round() as i64, ..Default::default() };
+                if off.abs() > 0.05 {
+                    if let Err(e) = set_clock(now_f64() + off) {
+                        st.ok = false;
+                        st.error = e.to_string();
+                    }
+                }
+                st.at = now_f64() as u64;
+                st.save(&status_file());
+                return st;
+            }
+            Err(e) => errors.push(e),
+        }
+    }
+    let st = Status { ok: false, at: now_f64() as u64, error: errors.join("; "), ..Default::default() };
+    st.save(&status_file());
+    st
+}
+
+extern "C" {
+    fn tzset();
+}
+
+/// Local calendar time → Unix seconds (honours /etc/localtime).
+pub fn local_to_unix(year: i32, month: u32, day: u32, hour: u32, minute: u32, second: u32) -> Option<i64> {
+    if !(1970..=2200).contains(&year) || !(1..=12).contains(&month) || !(1..=31).contains(&day) || hour > 23 || minute > 59 || second > 60 {
+        return None;
+    }
+    // SAFETY: tm is zero-initialised and filled before mktime reads it.
+    unsafe {
+        tzset();
+        let mut tm: libc::tm = std::mem::zeroed();
+        tm.tm_year = year - 1900;
+        tm.tm_mon = month as i32 - 1;
+        tm.tm_mday = day as i32;
+        tm.tm_hour = hour as i32;
+        tm.tm_min = minute as i32;
+        tm.tm_sec = second as i32;
+        tm.tm_isdst = -1;
+        let t = libc::mktime(&mut tm);
+        // mktime normalises 31.02 to 03.03: refuse dates that do not exist.
+        (t != -1 && tm.tm_mday == day as i32 && tm.tm_mon == month as i32 - 1).then_some(t as i64)
+    }
+}
+
+/// Current local time: (year, month, day, hour, minute, second).
+pub fn local_now() -> (i32, u32, u32, u32, u32, u32) {
+    // SAFETY: localtime_r writes into our tm.
+    unsafe {
+        tzset();
+        let t = libc::time(std::ptr::null_mut());
+        let mut tm: libc::tm = std::mem::zeroed();
+        libc::localtime_r(&t, &mut tm);
+        (tm.tm_year + 1900, tm.tm_mon as u32 + 1, tm.tm_mday as u32, tm.tm_hour as u32, tm.tm_min as u32, tm.tm_sec as u32)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn timestamps_round_trip() {
+        let mut b = [0u8; 8];
+        put_ts(&mut b, 1_800_000_000.25);
+        assert!((get_ts(&b) - 1_800_000_000.25).abs() < 1e-6);
+        // After the 2036 NTP era rollover.
+        put_ts(&mut b, 2_100_000_000.5);
+        assert!((get_ts(&b) - 2_100_000_000.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn offset_from_reply() {
+        let t1 = 1_800_000_000.0;
+        let req = request(t1);
+        let mut resp = [0u8; 48];
+        resp[0] = 0x24; // v4 server
+        resp[1] = 2;
+        resp[24..32].copy_from_slice(&req[40..48]);
+        // Server is 10 s ahead; 0.2 s round trip.
+        put_ts(&mut resp[32..40], t1 + 10.1);
+        put_ts(&mut resp[40..48], t1 + 10.1);
+        let off = offset_from(&req, &resp, t1, t1 + 0.2).unwrap();
+        assert!((off - 10.0).abs() < 1e-3, "{off}");
+        let mut bad = resp;
+        bad[1] = 0;
+        assert!(offset_from(&req, &bad, t1, t1 + 0.2).is_err());
+        let mut forged = resp;
+        forged[24] ^= 1;
+        assert!(offset_from(&req, &forged, t1, t1 + 0.2).is_err());
+    }
+
+    #[test]
+    fn status_and_local_time() {
+        let s = Status { ok: true, at: 5, server: "pool.ntp.org".into(), offset_ms: -42, error: String::new() };
+        assert_eq!(Status::from_text(&s.to_text()), s);
+        assert!(local_to_unix(2026, 2, 31, 10, 0, 0).is_none());
+        let t = local_to_unix(2026, 12, 8, 12, 30, 0).unwrap();
+        assert!(t > 1_790_000_000);
+    }
+}

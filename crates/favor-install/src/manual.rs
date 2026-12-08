@@ -8,6 +8,7 @@
 //! Остальные разделы (например, Windows) не трогаются.
 
 use crate::storage::{format_capacity, partition_path, PhysicalDisk};
+use favor_config::{i18n::pick, tr};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
@@ -77,8 +78,8 @@ pub enum Role {
 impl Role {
     pub fn title(self) -> &'static str {
         match self {
-            Role::Esp => "Загрузочный (EFI)",
-            Role::System => "Диск C:",
+            Role::Esp => pick("Загрузочный (EFI)", "Boot (EFI)", "Завантажувальний (EFI)"),
+            Role::System => pick("Диск C:", "Drive C:", "Диск C:"),
         }
     }
 }
@@ -258,17 +259,27 @@ impl ManualLayout {
             .gaps()
             .get(gap_index)
             .cloned()
-            .ok_or_else(|| "Свободное место не найдено.".to_string())?;
+            .ok_or_else(|| {
+                tr!("Свободное место не найдено.", "No free space found.", "Вільне місце не знайдено.")
+            })?;
         let want = match role {
             Role::Esp => ESP_NEW_BYTES,
             Role::System => size.unwrap_or(gap.size_bytes),
         };
         let want = (want / MIB * MIB).min(gap.size_bytes);
         if role == Role::Esp && want < ESP_NEW_BYTES {
-            return Err("Для загрузочного раздела нужно 512 МБ свободного места.".into());
+            return Err(tr!(
+                "Для загрузочного раздела нужно 512 МБ свободного места.",
+                "The boot partition needs 512 MB of free space.",
+                "Для завантажувального розділу потрібно 512 МБ вільного місця."
+            ));
         }
         if role == Role::System && want < MIN_SYSTEM_BYTES {
-            return Err("Диску C: нужно минимум 4 ГБ.".into());
+            return Err(tr!(
+                "Диску C: нужно минимум 4 ГБ.",
+                "Drive C: needs at least 4 GB.",
+                "Диску C: потрібно щонайменше 4 ГБ."
+            ));
         }
         self.clear_role(role);
         self.new_parts.push(NewPart { start_bytes: gap.start_bytes, size_bytes: want, role });
@@ -296,25 +307,46 @@ impl ManualLayout {
 
     pub fn validate(&self) -> Result<(), String> {
         if self.disk.is_live_media {
-            return Err("Это установочная флешка — на неё ставить нельзя.".into());
+            return Err(tr!(
+                "Это установочная флешка — на неё ставить нельзя.",
+                "This is the installation USB drive — you cannot install onto it.",
+                "Це інсталяційна флешка — на неї встановлювати не можна."
+            ));
         }
         if self.probed.table == TableKind::Dos && !self.wipe_all {
-            return Err(
-                "Диск размечен в старом формате MBR. Чтобы установить FavorOS, очистите диск (будет создана таблица GPT)."
-                    .into(),
-            );
+            return Err(tr!(
+                "Диск размечен в старом формате MBR. Чтобы установить FavorOS, очистите диск (будет создана таблица GPT).",
+                "The disk uses the old MBR format. To install FavorOS, wipe the disk (a GPT table will be created).",
+                "Диск розмічено в старому форматі MBR. Щоб встановити FavorOS, очистьте диск (буде створено таблицю GPT)."
+            ));
         }
         let Some(sys) = self.role_size(Role::System) else {
-            return Err("Выберите или создайте раздел для диска C:.".into());
+            return Err(tr!(
+                "Выберите или создайте раздел для диска C:.",
+                "Select or create a partition for drive C:.",
+                "Виберіть або створіть розділ для диска C:."
+            ));
         };
         if sys < MIN_SYSTEM_BYTES {
-            return Err("Диску C: нужно минимум 4 ГБ.".into());
+            return Err(tr!(
+                "Диску C: нужно минимум 4 ГБ.",
+                "Drive C: needs at least 4 GB.",
+                "Диску C: потрібно щонайменше 4 ГБ."
+            ));
         }
         let Some(esp) = self.role_size(Role::Esp) else {
-            return Err("Выберите или создайте загрузочный раздел (EFI, 512 МБ).".into());
+            return Err(tr!(
+                "Выберите или создайте загрузочный раздел (EFI, 512 МБ).",
+                "Select or create a boot partition (EFI, 512 MB).",
+                "Виберіть або створіть завантажувальний розділ (EFI, 512 МБ)."
+            ));
         };
         if esp < MIN_ESP_BYTES {
-            return Err("Загрузочный раздел слишком маленький (нужно от 100 МБ).".into());
+            return Err(tr!(
+                "Загрузочный раздел слишком маленький (нужно от 100 МБ).",
+                "The boot partition is too small (100 MB or more is needed).",
+                "Завантажувальний розділ замалий (потрібно від 100 МБ)."
+            ));
         }
         Ok(())
     }
@@ -323,15 +355,19 @@ impl ManualLayout {
     pub fn summary(&self) -> Vec<String> {
         let mut out = Vec::new();
         if self.wipe_all {
-            out.push(format!(
+            out.push(tr!(
                 "Диск будет полностью очищен ({} разделов удалится)",
+                "The disk will be wiped completely ({} partitions will be deleted)",
+                "Диск буде повністю очищено ({} розділів буде видалено)",
                 self.probed.parts.len()
             ));
         }
         for p in &self.probed.parts {
             if !self.wipe_all && self.delete.contains(&p.number) {
-                out.push(format!(
+                out.push(tr!(
                     "Удалить раздел {} ({}, {})",
+                    "Delete partition {} ({}, {})",
+                    "Видалити розділ {} ({}, {})",
                     short_dev(&p.dev),
                     p.fs_label(),
                     format_capacity(p.size_bytes)
@@ -339,18 +375,38 @@ impl ManualLayout {
             }
         }
         for n in &self.new_parts {
-            out.push(format!("Создать: {} — {}", n.role.title(), format_capacity(n.size_bytes)));
+            out.push(tr!(
+                "Создать: {} — {}",
+                "Create: {} — {}",
+                "Створити: {} — {}",
+                n.role.title(),
+                format_capacity(n.size_bytes)
+            ));
         }
         if !self.wipe_all {
             for (num, role) in &self.roles {
                 if let Some(p) = self.probed.parts.iter().find(|p| p.number == *num) {
                     let action = match role {
-                        Role::System => "отформатировать как диск C:",
-                        Role::Esp if self.esp_format => "отформатировать как загрузочный",
-                        Role::Esp => "использовать как загрузочный (без форматирования)",
+                        Role::System => pick(
+                            "отформатировать как диск C:",
+                            "format as drive C:",
+                            "відформатувати як диск C:",
+                        ),
+                        Role::Esp if self.esp_format => pick(
+                            "отформатировать как загрузочный",
+                            "format as boot partition",
+                            "відформатувати як завантажувальний",
+                        ),
+                        Role::Esp => pick(
+                            "использовать как загрузочный (без форматирования)",
+                            "use as boot partition (no formatting)",
+                            "використати як завантажувальний (без форматування)",
+                        ),
                     };
-                    out.push(format!(
+                    out.push(tr!(
                         "Раздел {} ({}, {}): {}",
+                        "Partition {} ({}, {}): {}",
+                        "Розділ {} ({}, {}): {}",
                         short_dev(&p.dev),
                         p.fs_label(),
                         format_capacity(p.size_bytes),
@@ -365,7 +421,11 @@ impl ManualLayout {
             .filter(|p| !self.roles.contains_key(&p.number))
             .count();
         if untouched > 0 {
-            out.push(format!("Остальные разделы не изменятся: {untouched}"));
+            out.push(tr!(
+                "Остальные разделы не изменятся: {untouched}",
+                "Other partitions left unchanged: {untouched}",
+                "Інші розділи не зміняться: {untouched}"
+            ));
         }
         out
     }
@@ -518,7 +578,7 @@ pub fn apply(
     m.validate()?;
     let disk = m.disk.dev_path.as_str();
 
-    log(0.12, format!("Подготовка диска {disk}..."));
+    log(0.12, tr!("Подготовка диска {disk}...", "Preparing disk {disk}...", "Підготовка диска {disk}..."));
     if m.wipe_all || m.probed.table == TableKind::None {
         for p in &m.probed.parts {
             zero_head(&p.dev);
@@ -534,7 +594,15 @@ pub fn apply(
         }
         let mut args: Vec<&str> = vec!["--force", "--delete", disk];
         args.extend(nums.iter().map(|s| s.as_str()));
-        log(0.16, format!("Удаление разделов {} на {disk}", nums.join(", ")));
+        log(
+            0.16,
+            tr!(
+                "Удаление разделов {} на {disk}",
+                "Deleting partitions {} on {disk}",
+                "Видалення розділів {} на {disk}",
+                nums.join(", ")
+            ),
+        );
         run("sfdisk", &args)?;
     }
 
@@ -543,7 +611,16 @@ pub fn apply(
             Role::Esp => (GUID_ESP, "FavorOS EFI"),
             Role::System => (GUID_LINUX, SYSTEM_PART_NAME),
         };
-        log(0.22, format!("Создание раздела: {} ({})", n.role.title(), format_capacity(n.size_bytes)));
+        log(
+            0.22,
+            tr!(
+                "Создание раздела: {} ({})",
+                "Creating partition: {} ({})",
+                "Створення розділу: {} ({})",
+                n.role.title(),
+                format_capacity(n.size_bytes)
+            ),
+        );
         let script = format!(
             "start={}MiB, size={}MiB, type={guid}, name=\"{name}\"\n",
             n.start_bytes / MIB,
@@ -575,13 +652,27 @@ pub fn apply(
                 .iter()
                 .find(|p| p.start_bytes == n.start_bytes)
                 .map(|p| (p.number, true))
-                .ok_or_else(|| format!("Новый раздел «{}» не появился в системе.", role.title()));
+                .ok_or_else(|| {
+                    tr!(
+                        "Новый раздел «{}» не появился в системе.",
+                        "The new partition \"{}\" did not appear in the system.",
+                        "Новий розділ «{}» не з'явився в системі.",
+                        role.title()
+                    )
+                });
         }
         m.roles
             .iter()
             .find(|(_, r)| **r == role)
             .map(|(num, _)| (*num, false))
-            .ok_or_else(|| format!("Не выбран раздел «{}».", role.title()))
+            .ok_or_else(|| {
+                tr!(
+                    "Не выбран раздел «{}».",
+                    "No partition selected for \"{}\".",
+                    "Не вибрано розділ «{}».",
+                    role.title()
+                )
+            })
     };
     let (sys_num, _) = resolve(Role::System)?;
     let (esp_num, esp_new) = resolve(Role::Esp)?;
@@ -609,7 +700,14 @@ pub fn apply(
 
     zero_head(&sys_dev);
     if format_esp {
-        log(0.34, format!("Форматирование загрузочного раздела {esp_dev}"));
+        log(
+            0.34,
+            tr!(
+                "Форматирование загрузочного раздела {esp_dev}",
+                "Formatting boot partition {esp_dev}",
+                "Форматування завантажувального розділу {esp_dev}"
+            ),
+        );
         zero_head(&esp_dev);
         run("mkfs.vfat", &["-F", "32", "-n", "FAVOROS_EFI", &esp_dev])?;
     }

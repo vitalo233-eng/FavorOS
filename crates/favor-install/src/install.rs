@@ -10,6 +10,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::thread;
 use std::time::Duration;
+use favor_config::{i18n::pick, tr};
 use favor_sysroot::WinSysroot;
 
 #[derive(Debug, Clone)]
@@ -34,7 +35,13 @@ pub fn execute_real_install(
             .assessment
             .validation_error
             .clone()
-            .unwrap_or_else(|| "Неверная конфигурация дисков.".into()));
+            .unwrap_or_else(|| {
+                tr!(
+                    "Неверная конфигурация дисков.",
+                    "Invalid disk configuration.",
+                    "Неправильна конфігурація дисків."
+                )
+            }));
     }
 
     let mut logs = Vec::new();
@@ -63,7 +70,11 @@ pub fn execute_real_install(
         // Step 1: Clear any stale RAID metadata on target disks
         log(
             0.08,
-            "Очистка старых метаданных RAID и подготовка дисков...".into(),
+            tr!(
+                "Очистка старых метаданных RAID и подготовка дисков...",
+                "Clearing old RAID metadata and preparing disks...",
+                "Очищення старих метаданих RAID і підготовка дисків..."
+            ),
             &mut on_step,
         );
         let disk_paths: Vec<String> = plan.disks.iter().map(|d| d.dev_path.clone()).collect();
@@ -86,7 +97,13 @@ pub fn execute_real_install(
             let pct = 0.14 + (idx as f32 / plan.disks.len().max(1) as f32) * 0.14;
             log(
                 pct,
-                format!("Создание GPT-разметки на {} ({})...", disk.dev_path, disk.model),
+                tr!(
+                    "Создание GPT-разметки на {} ({})...",
+                    "Creating GPT partition table on {} ({})...",
+                    "Створення GPT-розмітки на {} ({})...",
+                    disk.dev_path,
+                    disk.model
+                ),
                 &mut on_step,
             );
             run_cmd_stdin("sfdisk", &["--force", "--wipe", "always", &disk.dev_path], &gpt_script)?;
@@ -107,7 +124,11 @@ pub fn execute_real_install(
         for esp in plan.esp_partitions() {
             log(
                 0.34,
-                format!("Форматирование системного раздела UEFI (FAT32) на {esp}..."),
+                tr!(
+                    "Форматирование системного раздела UEFI (FAT32) на {esp}...",
+                    "Formatting the UEFI system partition (FAT32) on {esp}...",
+                    "Форматування системного розділу UEFI (FAT32) на {esp}..."
+                ),
                 &mut on_step,
             );
             run_cmd("mkfs.vfat", &["-F", "32", "-n", "FAVOROS_EFI", &esp])?;
@@ -117,8 +138,10 @@ pub fn execute_real_install(
         if let Some(md_args) = plan.mdadm_create_args() {
             log(
                 0.46,
-                format!(
+                tr!(
                     "Сборка массива {} ({}) на {}...",
+                    "Assembling array {} ({}) on {}...",
+                    "Збирання масиву {} ({}) на {}...",
                     plan.raid_level.title_ru(),
                     plan.data_partitions().join(" + "),
                     target_vol
@@ -161,7 +184,11 @@ pub fn execute_real_install(
     // Step 5: Format target volume with ext4 + native Linux kernel casefold
     log(
         0.58,
-        format!("Форматирование {target_vol} в ext4 (casefold для C:\\)..."),
+        tr!(
+            "Форматирование {target_vol} в ext4 (casefold для C:\\)...",
+            "Formatting {target_vol} as ext4 (casefold for C:\\)...",
+            "Форматування {target_vol} в ext4 (casefold для C:\\)..."
+        ),
         &mut on_step,
     );
     run_cmd("mkfs.ext4", &["-q", "-F", "-L", "FavorOS_C", "-O", "casefold", &target_vol])?;
@@ -177,7 +204,11 @@ pub fn execute_real_install(
 
         log(
             0.70,
-            "Копирование системного образа FavorOS (SquashFS) на целевой том...".into(),
+            tr!(
+                "Копирование системного образа FavorOS (SquashFS) на целевой том...",
+                "Copying the FavorOS system image (SquashFS) to the target volume...",
+                "Копіювання системного образу FavorOS (SquashFS) на цільовий том..."
+            ),
             &mut on_step,
         );
         let sqsh_dst = sys_dir.join("favor-rootfs.sqsh");
@@ -216,11 +247,13 @@ pub fn execute_real_install(
 
         log(
             0.78,
-            format!(
+            tr!(
                 "Настройка учётной записи {} (пароль={}, автовход={})...",
+                "Setting up account {} (password={}, auto-login={})...",
+                "Налаштування облікового запису {} (пароль={}, автовхід={})...",
                 plan.user_name,
-                if plan.has_password() { "SHA-256" } else { "нет" },
-                if plan.auto_login { "вкл" } else { "выкл" }
+                if plan.has_password() { "SHA-256" } else { pick("нет", "none", "немає") },
+                if plan.auto_login { pick("вкл", "on", "увімк") } else { pick("выкл", "off", "вимк") }
             ),
             &mut on_step,
         );
@@ -234,8 +267,10 @@ pub fn execute_real_install(
         // Initialize unified casefold Drive C:\ cleanly
         log(
             0.82,
-            format!(
+            tr!(
                 "Инициализация единого диска C:\\ (casefold, пользователь {})...",
+                "Initializing unified drive C:\\ (casefold, user {})...",
+                "Ініціалізація єдиного диска C:\\ (casefold, користувач {})...",
                 plan.user_name
             ),
             &mut on_step,
@@ -306,8 +341,10 @@ pub fn execute_real_install(
         let esp = &target.dev;
         log(
             0.90 + (idx as f32 / esps.len().max(1) as f32) * 0.08,
-            format!(
+            tr!(
                 "Установка UEFI-загрузчика (BOOTX64.EFI + ядро) на {esp} (зеркало {}/{})...",
+                "Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {esp} (mirror {}/{})...",
+                "Встановлення UEFI-завантажувача (BOOTX64.EFI + ядро) на {esp} (дзеркало {}/{})...",
                 idx + 1,
                 esps.len()
             ),
@@ -356,7 +393,12 @@ pub fn execute_real_install(
                     let label = if idx == 0 {
                         "FavorOS".to_string()
                     } else {
-                        format!("FavorOS (зеркало {})", idx + 1)
+                        tr!(
+                            "FavorOS (зеркало {})",
+                            "FavorOS (mirror {})",
+                            "FavorOS (дзеркало {})",
+                            idx + 1
+                        )
                     };
                     let part = target.part_number.to_string();
                     let _ = Command::new("/sbin/efibootmgr")
@@ -383,8 +425,10 @@ pub fn execute_real_install(
 
     log(
         1.0,
-        format!(
+        tr!(
             "Установка FavorOS завершена! Том: {} ({}) • casefold={}",
+            "FavorOS installation complete! Volume: {} ({}) • casefold={}",
+            "Встановлення FavorOS завершено! Том: {} ({}) • casefold={}",
             target_vol,
             plan.raid_level.title_ru(),
             casefold_enabled
@@ -409,16 +453,20 @@ pub fn build_preview_steps(plan: &InstallPlan) -> Vec<(f32, String)> {
     let mut steps = Vec::new();
     steps.push((
         0.10,
-        format!(
+        tr!(
             "[Предпросмотр] Проверка {} выбранных дисков и очистка старых метаданных...",
+            "[Preview] Checking {} selected disks and clearing old metadata...",
+            "[Попередній перегляд] Перевірка {} вибраних дисків і очищення старих метаданих...",
             plan.disks.len()
         ),
     ));
     for d in &plan.disks {
         steps.push((
             0.25,
-            format!(
+            tr!(
                 "[Предпросмотр] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}",
+                "[Preview] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}",
+                "[Попередній перегляд] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}",
                 d.dev_path,
                 if plan.raid_level == RaidLevel::Single {
                     "FavorOS Drive C"
@@ -431,37 +479,58 @@ pub fn build_preview_steps(plan: &InstallPlan) -> Vec<(f32, String)> {
     if let Some(args) = plan.mdadm_create_args() {
         steps.push((
             0.48,
-            format!("[Предпросмотр] mdadm {}", args.join(" ")),
+            tr!(
+                "[Предпросмотр] mdadm {}",
+                "[Preview] mdadm {}",
+                "[Попередній перегляд] mdadm {}",
+                args.join(" ")
+            ),
         ));
     }
     steps.push((
         0.65,
-        format!(
+        tr!(
             "[Предпросмотр] mkfs.ext4 -L FavorOS_C -O casefold {}",
+            "[Preview] mkfs.ext4 -L FavorOS_C -O casefold {}",
+            "[Попередній перегляд] mkfs.ext4 -L FavorOS_C -O casefold {}",
             plan.target_volume_device()
         ),
     ));
     steps.push((
         0.82,
-        format!(
+        tr!(
             "[Предпросмотр] Развёртывание FavorOS 0.5 и профиля C:\\Users\\{} (пароль: {}, автовход: {})",
+            "[Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})",
+            "[Попередній перегляд] Розгортання FavorOS 0.5 і профілю C:\\Users\\{} (пароль: {}, автовхід: {})",
             plan.user_name,
-            if plan.has_password() { "задан (SHA-256)" } else { "не задан" },
-            if plan.auto_login { "вкл" } else { "выкл" }
+            if plan.has_password() {
+                pick("задан (SHA-256)", "set (SHA-256)", "задано (SHA-256)")
+            } else {
+                pick("не задан", "not set", "не задано")
+            },
+            if plan.auto_login { pick("вкл", "on", "увімк") } else { pick("выкл", "off", "вимк") }
         ),
     ));
     steps.push((
         0.95,
-        format!(
+        tr!(
             "[Предпросмотр] Зеркалирование UEFI-загрузчика на {} ESP-раздел(ов)...",
+            "[Preview] Mirroring the UEFI bootloader to {} ESP partition(s)...",
+            "[Попередній перегляд] Дзеркалювання UEFI-завантажувача на {} ESP-розділ(ів)...",
             plan.disks.len()
         ),
     ));
     steps.push((
         1.0,
-        format!(
+        tr!(
             "Готово! (Режим предпросмотра: реальные диски хоста не изменены. В Live FavorOS: {})",
-            if is_live_favor_environment() { "реальная запись" } else { "защищено" }
+            "Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})",
+            "Готово! (Режим попереднього перегляду: реальні диски хоста не змінено. У Live FavorOS: {})",
+            if is_live_favor_environment() {
+                pick("реальная запись", "real write", "реальний запис")
+            } else {
+                pick("защищено", "protected", "захищено")
+            }
         ),
     ));
     steps
@@ -471,13 +540,24 @@ fn run_cmd(prog: &str, args: &[&str]) -> Result<String, String> {
     let out = Command::new(prog)
         .args(args)
         .output()
-        .map_err(|e| format!("Не удалось запустить {prog}: {e}"))?;
+        .map_err(|e| {
+            tr!(
+                "Не удалось запустить {prog}: {e}",
+                "Failed to start {prog}: {e}",
+                "Не вдалося запустити {prog}: {e}"
+            )
+        })?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     } else {
         let err = String::from_utf8_lossy(&out.stderr);
         let stdout = String::from_utf8_lossy(&out.stdout);
-        Err(format!("{prog} {:?} завершился с ошибкой: {err} {stdout}", args))
+        Err(tr!(
+            "{prog} {:?} завершился с ошибкой: {err} {stdout}",
+            "{prog} {:?} failed: {err} {stdout}",
+            "{prog} {:?} завершився з помилкою: {err} {stdout}",
+            args
+        ))
     }
 }
 
@@ -488,7 +568,13 @@ fn run_cmd_stdin(prog: &str, args: &[&str], stdin_data: &str) -> Result<(), Stri
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("Не удалось запустить {prog}: {e}"))?;
+        .map_err(|e| {
+            tr!(
+                "Не удалось запустить {prog}: {e}",
+                "Failed to start {prog}: {e}",
+                "Не вдалося запустити {prog}: {e}"
+            )
+        })?;
     if let Some(mut stdin) = child.stdin.take() {
         stdin
             .write_all(stdin_data.as_bytes())
@@ -500,8 +586,10 @@ fn run_cmd_stdin(prog: &str, args: &[&str], stdin_data: &str) -> Result<(), Stri
     if out.status.success() {
         Ok(())
     } else {
-        Err(format!(
+        Err(tr!(
             "{prog} ошибка: {}",
+            "{prog} error: {}",
+            "{prog} помилка: {}",
             String::from_utf8_lossy(&out.stderr)
         ))
     }
@@ -520,7 +608,12 @@ fn wait_for_paths(paths: &[String], retries: usize) -> Result<(), String> {
         .filter(|p| !Path::new(p).exists())
         .map(|s| s.as_str())
         .collect();
-    Err(format!("Устройства не появились: {}", missing.join(", ")))
+    Err(tr!(
+        "Устройства не появились: {}",
+        "Devices did not appear: {}",
+        "Пристрої не з'явилися: {}",
+        missing.join(", ")
+    ))
 }
 
 /// Освобождает диски перед разметкой: отмонтирует всё, что на них смонтировано,

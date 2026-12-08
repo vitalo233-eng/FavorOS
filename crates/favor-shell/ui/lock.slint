@@ -2,9 +2,54 @@
 import { Theme, Icons } from "@favor";
 import { AppTile, Glass, Notice, ShellState } from "common.slint";
 
+/// One glyph of the lock-screen clock. A new value rolls in from below while the old one drifts
+/// up and fades (three slots take turns: centre, waiting below, leaving above).
+component RollGlyph inherits Rectangle {
+    in property <string> ch;
+    in property <length> size;
+    property <int> n: 0;
+    property <string> s0: root.ch;
+    property <string> s1;
+    property <string> s2;
+    property <bool> colon: root.ch == ":";
+    // Digits get equal cells so the clock does not wobble as they change.
+    width: root.colon ? root.size * 0.30 : root.size * 0.60;
+    height: root.size * 1.16;
+    clip: true;
+
+    changed ch => {
+        // The slot now waiting below takes the new glyph, then everything moves one step.
+        if Math.mod(0 + 2 * root.n, 3) == 1 { root.s0 = root.ch; }
+        else if Math.mod(1 + 2 * root.n, 3) == 1 { root.s1 = root.ch; }
+        else { root.s2 = root.ch; }
+        root.n += 1;
+    }
+
+    for k in 3: Text {
+        // 0 centre, 1 below, 2 above
+        property <int> role: Math.mod(k + 2 * root.n, 3);
+        x: 0;
+        width: root.width;
+        y: role == 0 ? 0px : role == 1 ? root.size * 0.55 : -root.size * 0.55;
+        opacity: role == 0 ? 1 : 0;
+        animate y { duration: role == 1 ? 0ms : Theme.slow * 1.6; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        animate opacity { duration: role == 1 ? 0ms : Theme.slow * 1.2; easing: ease-out; }
+        text: k == 0 ? root.s0 : k == 1 ? root.s1 : root.s2;
+        color: #FFFFFFE8;
+        font-family: "Inter Display";
+        font-size: root.size;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
 export component LockScreen inherits Rectangle {
     in property <image> wallpaper;
     in property <string> clock: "04:20";
+    // The clock as single glyphs ("1","4",":","0","5") for the rolling digits; AM/PM apart.
+    in property <[string]> clock-glyphs: ["0", "4", ":", "2", "0"];
+    in property <string> clock-suffix;
     in property <string> long-date;
     in property <string> user-name;
     in property <image> avatar;
@@ -52,9 +97,9 @@ export component LockScreen inherits Rectangle {
         }
     }
 
-    // Date above a large, heavy clock.
+    // macOS-style: the date small above a large, soft clock whose digits roll on change.
     VerticalLayout {
-        y: root.height * 0.075 - root.unlock-stage * 12px;
+        y: root.height * 0.07 - root.unlock-stage * 12px;
         width: root.width;
         height: self.preferred-height;
         spacing: 0px;
@@ -62,18 +107,22 @@ export component LockScreen inherits Rectangle {
         animate y, opacity { duration: Theme.slow; easing: ease-out; }
         Text {
             text: root.long-date;
-            color: #FFFFFFE6;
-            font-size: clamp(root.clock-size * 0.17, 16px, 26px);
+            color: #FFFFFFD9;
+            font-size: clamp(root.clock-size * 0.15, 15px, 24px);
             font-weight: 600;
             horizontal-alignment: center;
         }
-        Text {
-            text: root.clock;
-            color: #FFFFFFEE;
-            font-size: root.clock-size;
-            font-weight: 700;
-            letter-spacing: -0.02 * root.clock-size;
-            horizontal-alignment: center;
+        HorizontalLayout {
+            alignment: center;
+            spacing: 0px;
+            for g in root.clock-glyphs: RollGlyph { ch: g; size: root.clock-size; }
+            if root.clock-suffix != "": Text {
+                text: root.clock-suffix;
+                color: #FFFFFFCC;
+                font-size: root.clock-size * 0.26;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
         }
     }
 

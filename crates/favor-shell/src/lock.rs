@@ -30,6 +30,38 @@ use crate::ui::{LockScreenWindow, ShellState, Theme};
 pub const MAX_FAILED_ATTEMPTS: u32 = 5;
 /// Lockout pause duration after `MAX_FAILED_ATTEMPTS` consecutive failures.
 pub const LOCKOUT_DURATION: Duration = Duration::from_secs(30);
+/// "14:05" → ["1","4",":","0","5"], ""; "2:05 PM" → ["2",":","0","5"], "PM".
+pub fn clock_glyphs(time: &str) -> (Vec<String>, String) {
+    let (digits, suffix) = time.split_once(' ').unwrap_or((time, ""));
+    (digits.chars().map(String::from).collect(), suffix.to_string())
+}
+
+/// The clock glyph model, kept between updates so changed digits animate in place.
+pub struct GlyphModel(Rc<slint::VecModel<SharedString>>);
+
+impl GlyphModel {
+    fn new() -> Self {
+        Self(Rc::new(slint::VecModel::default()))
+    }
+
+    fn model(&self) -> slint::ModelRc<SharedString> {
+        slint::ModelRc::from(self.0.clone())
+    }
+
+    fn set_glyphs(&self, glyphs: &[String]) {
+        use slint::Model;
+        if self.0.row_count() != glyphs.len() {
+            self.0.set_vec(glyphs.iter().map(|g| SharedString::from(g.as_str())).collect::<Vec<_>>());
+            return;
+        }
+        for (i, g) in glyphs.iter().enumerate() {
+            if self.0.row_data(i).as_deref() != Some(g.as_str()) {
+                self.0.set_row_data(i, g.as_str().into());
+            }
+        }
+    }
+}
+
 /// Duration of the horizontal shake animation after an incorrect password.
 const SHAKE_DURATION: Duration = Duration::from_millis(380);
 const SHAKE_AMPLITUDE_PX: f32 = 14.0;
@@ -198,6 +230,7 @@ impl LockThrottle {
 /// Embedded Slint `LockScreenWindow` layer supporting GPU (FemtoVG) and software rendering.
 pub struct LockScreenLayer {
     component: LockScreenWindow,
+    glyphs: GlyphModel,
     adapter: Rc<LayerWindowAdapter>,
     actions: Rc<RefCell<Vec<LockAction>>>,
     pending_submit: Rc<RefCell<Option<String>>>,
@@ -304,7 +337,10 @@ impl LockScreenLayer {
             .map_err(|e| format!("LockScreenWindow::show failed: {e}"))?;
         adapter.sync_initial_geometry(output_w, output_h, scale);
 
+        let glyphs = GlyphModel::new();
+        component.set_clock_glyphs(glyphs.model());
         let mut layer = Self {
+            glyphs,
             component,
             adapter,
             actions,
@@ -475,6 +511,9 @@ impl LockScreenLayer {
         let date_str = clock::long_date(&dt, &settings.locale.language);
         let mut changed = false;
         if self.component.get_clock().as_str() != time_str {
+            let (glyphs, suffix) = clock_glyphs(&time_str);
+            self.glyphs.set_glyphs(&glyphs);
+            self.component.set_clock_suffix(SharedString::from(suffix));
             self.component.set_clock(SharedString::from(time_str));
             changed = true;
         }
@@ -904,6 +943,19 @@ fn sanitize_scale(scale: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clock_glyphs_split_digits_and_suffix() {
+        assert_eq!(clock_glyphs("14:05"), (vec!["1".into(), "4".into(), ":".into(), "0".into(), "5".into()], String::new()));
+        assert_eq!(clock_glyphs("2:05 PM").1, "PM");
+        assert_eq!(clock_glyphs("2:05 PM").0.len(), 4);
+        let m = GlyphModel::new();
+        m.set_glyphs(&clock_glyphs("14:05").0);
+        m.set_glyphs(&clock_glyphs("14:06").0);
+        use slint::Model;
+        assert_eq!(m.0.row_data(4).unwrap(), "6");
+        assert_eq!(m.0.row_count(), 5);
+    }
 
     #[test]
     fn throttle_pauses_30_seconds_after_five_failures() {

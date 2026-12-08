@@ -11,32 +11,6 @@ use favor_install::{auth, install};
 
 slint::include_modules!();
 
-/// (zone, English, Russian, Ukrainian)
-const TIMEZONES: &[(&str, &str, &str, &str)] = &[
-    ("Europe/Kyiv", "Kyiv", "Киев", "Київ"),
-    ("Europe/Warsaw", "Warsaw", "Варшава", "Варшава"),
-    ("Europe/Berlin", "Berlin", "Берлин", "Берлін"),
-    ("Europe/London", "London", "Лондон", "Лондон"),
-    ("Europe/Moscow", "Moscow", "Москва", "Москва"),
-    ("Europe/Minsk", "Minsk", "Минск", "Мінськ"),
-    ("Asia/Almaty", "Almaty", "Алматы", "Алмати"),
-    ("Asia/Tbilisi", "Tbilisi", "Тбилиси", "Тбілісі"),
-    ("America/New_York", "New York", "Нью-Йорк", "Нью-Йорк"),
-    ("UTC", "UTC", "UTC", "UTC"),
-];
-
-fn zone_names(lang: &str) -> ModelRc<SharedString> {
-    let v: Vec<SharedString> = TIMEZONES
-        .iter()
-        .map(|(_, en, ru, uk)| match lang {
-            "ru" => *ru,
-            "uk" => *uk,
-            _ => *en,
-        })
-        .map(SharedString::from)
-        .collect();
-    ModelRc::new(VecModel::from(v))
-}
 const LEVELS: [(RaidLevel, &str); 5] = [
     (RaidLevel::Single, "single"),
     (RaidLevel::Raid0, "raid0"),
@@ -209,10 +183,10 @@ fn build_plan(ui: &Installer, st: &State) -> InstallPlan {
         _ => (String::new(), String::new()),
     };
     let lang = favor_ui::LANGUAGES[ui.get_language().clamp(0, 2) as usize].0;
-    let tz = TIMEZONES[ui.get_timezone().clamp(0, TIMEZONES.len() as i32 - 1) as usize].0;
+    let tz = ui.get_timezone_id().to_string();
     let mut favor = favor_config::Settings::default();
     favor.locale.language = lang.into();
-    favor.locale.timezone = tz.into();
+    favor.locale.timezone = tz.clone();
     favor.appearance.dark = ui.get_dark();
     favor.session.user_name = ui.get_user_name().trim().to_string();
     favor.session.auto_login = ui.get_auto_login();
@@ -270,15 +244,7 @@ fn summary(plan: &InstallPlan, raid_key: &str, lang: &str) -> Vec<SummaryLine> {
         v.push(line(4, format_capacity(plan.assessment.drive_c_bytes), raid_key));
     }
     v.push(line(2, format!("{} · {}", plan.user_name, plan.hostname), ""));
-    let zone = TIMEZONES
-        .iter()
-        .find(|z| z.0 == plan.timezone)
-        .map(|(_, en, ru, uk)| match lang {
-            "ru" => ru.to_string(),
-            "uk" => uk.to_string(),
-            _ => en.to_string(),
-        })
-        .unwrap_or_else(|| plan.timezone.clone());
+    let zone = favor_ui::zones::Picker::new(lang).label_of(&plan.timezone);
     v.push(line(3, zone, ""));
     v
 }
@@ -300,7 +266,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     favor_ui::init_app("favor-install", "ru");
     let langs: Vec<SharedString> = favor_ui::LANGUAGES.iter().map(|(_, n)| (*n).into()).collect();
     ui.set_languages(ModelRc::new(VecModel::from(langs)));
-    ui.set_timezones(zone_names("ru"));
+    let zones = favor_ui::zones::Picker::new("ru");
+    ui.set_timezone_label(zones.label_of(&ui.get_timezone_id()).into());
+    ui.set_timezone_items(zones.query(""));
+    {
+        let (weak, z) = (ui.as_weak(), zones.clone());
+        ui.on_timezone_query(move |q| {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_timezone_items(z.query(&q));
+            }
+        });
+        let (weak, z) = (ui.as_weak(), zones.clone());
+        ui.on_timezone_picked(move |row| {
+            let (Some(ui), Some(zone)) = (weak.upgrade(), z.picked(row)) else { return };
+            ui.set_timezone_id(zone.id.into());
+            ui.set_timezone_label(z.label_of(zone.id).into());
+        });
+    }
     ui.set_hostname("FavorOS-PC".into());
     ui.set_demo(demo);
     refresh_disks(&ui, &state.borrow());
@@ -311,12 +293,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ui.set_live(!demo || args.iter().any(|a| a == "--live"));
     ui.on_try_live(|| std::process::exit(3));
     {
-        let weak = ui.as_weak();
+        let (weak, z, st) = (ui.as_weak(), zones.clone(), state.clone());
         ui.on_language_changed(move |i| {
             let lang = favor_ui::LANGUAGES[i.clamp(0, 2) as usize].0;
             favor_ui::apply_language(lang);
+            z.set_lang(lang);
             if let Some(ui) = weak.upgrade() {
-                ui.set_timezones(zone_names(lang));
+                ui.set_timezone_label(z.label_of(&ui.get_timezone_id()).into());
+                ui.set_timezone_items(z.query(""));
+                // Capacity line, disk errors and partition rows are built in Rust: redo them.
+                refresh_disks(&ui, &st.borrow());
             }
         });
     }
@@ -573,7 +559,14 @@ mod shots {
         snap(ui, &dir.join("install-1-manual.png"))?;
         ui.set_step(4);
         ui.set_progress(0.42);
-        ui.set_progress_text("Копирование системного образа…".into());
+        ui.set_progress_text(
+            favor_config::tr!(
+                "Копирование системного образа…",
+                "Copying the system image…",
+                "Копіювання системного образу…"
+            )
+            .into(),
+        );
         snap(ui, &dir.join("install-4.png"))?;
         Ok(())
     }

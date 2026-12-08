@@ -14,6 +14,21 @@ fn gib(kib: u64) -> String {
     format!("{:.1} GiB", kib as f64 / 1024.0 / 1024.0)
 }
 
+/// Graphics vendor from the PCI id (there is no pci.ids database in the image).
+fn vendor_name(id: &str, driver: &str) -> String {
+    match id.trim().trim_start_matches("0x") {
+        "8086" => "Intel".into(),
+        "10de" => "NVIDIA".into(),
+        "1002" => "AMD".into(),
+        "1af4" => "VirtIO GPU".into(),
+        "1234" => "QEMU".into(),
+        "15ad" => "VMware SVGA".into(),
+        "80ee" => "VirtualBox".into(),
+        "1b36" => "QXL".into(),
+        _ => driver.to_string(),
+    }
+}
+
 fn graphics() -> String {
     let mut names = Vec::new();
     if let Ok(rd) = std::fs::read_dir("/sys/class/drm") {
@@ -24,14 +39,15 @@ fn graphics() -> String {
             }
             if let Ok(t) = std::fs::read_link(e.path().join("device/driver")) {
                 if let Some(d) = t.file_name() {
-                    names.push(d.to_string_lossy().to_string());
+                    let vendor = std::fs::read_to_string(e.path().join("device/vendor")).unwrap_or_default();
+                    names.push(vendor_name(&vendor, &d.to_string_lossy()));
                 }
             }
         }
     }
     names.sort();
     names.dedup();
-    if names.is_empty() { "—".into() } else { names.join(", ") }
+    if names.is_empty() { "—".into() } else { names.join(" · ") }
 }
 
 fn disk(path: &std::path::Path) -> String {
@@ -43,7 +59,13 @@ fn disk(path: &std::path::Path) -> String {
     }
     let total = st.f_blocks as f64 * st.f_frsize as f64;
     let free = st.f_bavail as f64 * st.f_frsize as f64;
-    format!("{:.0} GB, {:.0} GB free", total / 1e9, free / 1e9)
+    favor_config::tr!(
+        "{:.0} ГБ, свободно {:.0} ГБ",
+        "{:.0} GB, {:.0} GB free",
+        "{:.0} ГБ, вільно {:.0} ГБ",
+        total / 1e9,
+        free / 1e9
+    )
 }
 
 #[repr(C)]
@@ -68,10 +90,7 @@ extern "C" {
 }
 
 pub fn collect() -> AboutInfo {
-    let os = std::fs::read_to_string("/etc/favor-release")
-        .ok()
-        .and_then(|r| r.lines().find(|l| l.starts_with("PRETTY_NAME=")).map(|l| l[12..].trim_matches('"').to_string()))
-        .unwrap_or_else(|| "FavorOS".into());
+    let os = favor_sys::updater::read_installed_version();
     let kernel = std::fs::read_to_string("/proc/sys/kernel/osrelease").map(|s| s.trim().to_string()).unwrap_or_default();
     let cpu = first_line_with("/proc/cpuinfo", "model name").unwrap_or_else(|| "—".into());
     let mem = first_line_with("/proc/meminfo", "MemTotal")

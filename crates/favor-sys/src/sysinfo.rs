@@ -1,5 +1,6 @@
 //! Live Linux kernel telemetry for the FavorOS Task Manager and Explorer drive cards.
 
+use favor_config::tr;
 use std::ffi::CString;
 use std::fs;
 use std::path::Path;
@@ -207,13 +208,13 @@ pub fn format_bytes(bytes: u64) -> String {
     const GB: f64 = MB * 1024.0;
     let b = bytes as f64;
     if b >= GB {
-        format!("{:.1} ГБ", b / GB)
+        tr!("{:.1} ГБ", "{:.1} GB", "{:.1} ГБ", b / GB)
     } else if b >= MB {
-        format!("{:.1} МБ", b / MB)
+        tr!("{:.1} МБ", "{:.1} MB", "{:.1} МБ", b / MB)
     } else if b >= KB {
-        format!("{:.0} КБ", b / KB)
+        tr!("{:.0} КБ", "{:.0} KB", "{:.0} КБ", b / KB)
     } else {
-        format!("{bytes} Б")
+        tr!("{bytes} Б", "{bytes} B", "{bytes} Б")
     }
 }
 

@@ -6,6 +6,7 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use favor_config::i18n::pick;
 use slint::ComponentHandle;
 
 slint::include_modules!();
@@ -45,11 +46,11 @@ fn pretty(name: &str) -> String {
 fn origin(path: &Path) -> String {
     let n = path.to_string_lossy().to_lowercase();
     if n.ends_with(".deb") {
-        "Пакет .deb (Debian / Ubuntu)".into()
+        pick("Пакет .deb (Debian / Ubuntu)", ".deb package (Debian / Ubuntu)", "Пакет .deb (Debian / Ubuntu)").into()
     } else if n.ends_with(".rpm") {
-        "Пакет .rpm (Fedora / Red Hat)".into()
+        pick("Пакет .rpm (Fedora / Red Hat)", ".rpm package (Fedora / Red Hat)", "Пакет .rpm (Fedora / Red Hat)").into()
     } else {
-        "Пакет Arch Linux".into()
+        pick("Пакет Arch Linux", "Arch Linux package", "Пакет Arch Linux").into()
     }
 }
 
@@ -119,7 +120,9 @@ fn apply_event(ui: &PkgWindow, line: &str) {
         }
         "ERROR" => {
             let msg = f.get(1).copied().unwrap_or("");
-            if let Some((text, log)) = msg.split_once(" Подробности: ") {
+            // favor-box writes "<why> Details: <log>" in its own language (see explain_failure).
+            let split = [" Подробности: ", " Details: ", " Подробиці: "].iter().find_map(|s| msg.split_once(s));
+            if let Some((text, log)) = split {
                 ui.set_error(text.into());
                 ui.set_log_path(log.trim().into());
             } else {
@@ -155,7 +158,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ui.on_install(move || {
             let Some(ui) = weak.upgrade() else { return };
             ui.set_phase(Phase::Working);
-            ui.set_stage("Подготовка…".into());
+            ui.set_stage(pick("Подготовка…", "Preparing…", "Підготовка…").into());
             let weak = ui.as_weak();
             let file = file.clone();
             std::thread::spawn(move || {
@@ -186,7 +189,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         if code == 0 {
                             apply_event(&ui, "@@DONE\t0");
                         } else {
-                            apply_event(&ui, "@@ERROR\tУстановка не удалась.");
+                            let msg = format!("@@ERROR\t{}", pick("Установка не удалась.", "Installation failed.", "Встановлення не вдалося."));
+                            apply_event(&ui, &msg);
                         }
                     }
                 });
