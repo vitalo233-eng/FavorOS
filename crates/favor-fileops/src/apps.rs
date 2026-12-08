@@ -710,7 +710,15 @@ pub fn run_linux_program(path: &Path) -> io::Result<()> {
     if mode & 0o111 == 0 {
         fs::set_permissions(path, fs::Permissions::from_mode(mode | 0o755))?;
     }
-    let mut cmd = Command::new(path);
+    // Downloaded programs run as the desktop user, not as root (favor-box as-user drops
+    // privileges and sets up the user's session environment).
+    let mut cmd = if Path::new("/usr/bin/favor-box").exists() {
+        let mut c = Command::new("favor-box");
+        c.arg("as-user").arg("--").arg(path);
+        c
+    } else {
+        Command::new(path)
+    };
     if let Some(dir) = path.parent() {
         cmd.current_dir(dir);
     }

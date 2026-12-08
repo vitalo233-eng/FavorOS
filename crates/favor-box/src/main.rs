@@ -314,6 +314,121 @@ fn enter_cmd(b: &str, argv: &[&str]) -> Command {
     enter_cmd_as(b, argv, None, None)
 }
 
+/// The desktop user programs run as (not root): `user` (uid 1000) unless FAVOR_SESSION_USER.
+#[derive(Clone, Debug)]
+struct SessionUser {
+    name: String,
+    uid: u32,
+    gid: u32,
+    home: String,
+    /// Supplementary groups for devices: video (GPU), audio, input, render.
+    groups: Vec<u32>,
+}
+
+fn session_user() -> Option<SessionUser> {
+    let name = std::env::var("FAVOR_SESSION_USER").unwrap_or_else(|_| "user".into());
+    let pw = fs::read_to_string("/etc/passwd").ok()?;
+    let f: Vec<String> = pw.lines().find(|l| l.split(':').next() == Some(name.as_str()))?.split(':').map(String::from).collect();
+    let (uid, gid): (u32, u32) = (f.get(2)?.parse().ok()?, f.get(3)?.parse().ok()?);
+    if uid == 0 {
+        return None;
+    }
+    let gr = fs::read_to_string("/etc/group").unwrap_or_default();
+    let mut groups = vec![gid];
+    for l in gr.lines() {
+        let g: Vec<&str> = l.split(':').collect();
+        let member = g.get(3).is_some_and(|m| m.split(',').any(|x| x == name));
+        if member || matches!(g.first(), Some(&"video" | &"audio" | &"input" | &"render")) {
+            if let Some(id) = g.get(2).and_then(|x| x.parse().ok()) {
+                if !groups.contains(&id) {
+                    groups.push(id);
+                }
+            }
+        }
+    }
+    Some(SessionUser { name, uid, gid, home: f.get(5).cloned().unwrap_or_else(|| "/".into()), groups })
+}
+
+/// Environment of a program in the user's session: its own runtime dir and D-Bus, and the
+/// compositor / sound sockets of the system session (absolute paths, opened up by favor-init).
+fn user_env(u: &SessionUser) -> Vec<(String, String)> {
+    let rt = format!("/run/user/{}", u.uid);
+    let mut v = vec![
+        ("HOME".to_string(), u.home.clone()),
+        ("USER".to_string(), u.name.clone()),
+        ("LOGNAME".to_string(), u.name.clone()),
+        ("XDG_RUNTIME_DIR".to_string(), rt.clone()),
+        ("DBUS_SESSION_BUS_ADDRESS".to_string(), format!("unix:path={rt}/bus")),
+        ("PULSE_SERVER".to_string(), "unix:/run/user/0/pulse/native".to_string()),
+        ("PIPEWIRE_REMOTE".to_string(), "/run/user/0/pipewire-0".to_string()),
+    ];
+    let wl = std::env::var("WAYLAND_DISPLAY").unwrap_or_else(|_| "favor-0".into());
+    if !wl.starts_with('/') {
+        let base = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/run/user/0".into());
+        v.push(("WAYLAND_DISPLAY".to_string(), format!("{base}/{wl}")));
+    }
+    v
+}
+
+/// Drops root to the session user in a `pre_exec` (setgroups, setgid, setuid).
+fn drop_to(c: &mut Command, u: &SessionUser) {
+    let (uid, gid, groups) = (u.uid, u.gid, u.groups.clone());
+    // SAFETY: only setgroups/setgid/setuid between fork and exec.
+    unsafe {
+        c.pre_exec(move || {
+            if libc::setgroups(groups.len(), groups.as_ptr()) != 0 || libc::setgid(gid) != 0 || libc::setuid(uid) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+}
+
+/// `favor-box as-user -- program args…`: runs a host program as the desktop user.
+fn as_user(argv: &[&str]) -> ! {
+    let mut c = Command::new(argv[0]);
+    c.args(&argv[1..]);
+    // SAFETY: getuid is always safe.
+    if unsafe { libc::getuid() } == 0 {
+        match session_user() {
+            Some(u) => {
+                c.envs(user_env(&u));
+                if std::env::current_dir().is_err() || std::env::current_dir().is_ok_and(|d| d.starts_with("/root")) {
+                    c.current_dir(&u.home);
+                }
+                drop_to(&mut c, &u);
+            }
+            None => eprintln!("favor-box: пользователь сеанса не найден, запуск от root"),
+        }
+    }
+    let e = c.exec();
+    die(&format!("{}: {e}", argv[0]))
+}
+
+/// The session user inside a box: same uid/gid and home as on the host.
+fn ensure_box_user(b: &str, u: &SessionUser) {
+    let root = root_of(b);
+    let pw_path = root.join("etc/passwd");
+    let pw = fs::read_to_string(&pw_path).unwrap_or_default();
+    let line_for_uid = pw.lines().find(|l| l.split(':').nth(2) == Some(&u.uid.to_string()));
+    let want = format!("{}:x:{}:{}:FavorOS User:{}:/bin/bash", u.name, u.uid, u.gid, u.home);
+    match line_for_uid {
+        Some(l) if l == want => {}
+        Some(l) => {
+            // The image's own uid-1000 account (e.g. "ubuntu") becomes ours.
+            let _ = fs::write(&pw_path, pw.replace(l, &want));
+        }
+        None => {
+            let _ = fs::write(&pw_path, format!("{}\n{want}\n", pw.trim_end()));
+        }
+    }
+    let gr_path = root.join("etc/group");
+    let gr = fs::read_to_string(&gr_path).unwrap_or_default();
+    if !gr.lines().any(|l| l.split(':').nth(2) == Some(&u.gid.to_string())) {
+        let _ = fs::write(&gr_path, format!("{}\n{}:x:{}:\n", gr.trim_end(), u.name, u.gid));
+    }
+}
+
 /// uid, gid, home of `user[:group]` from the box's own account files.
 fn box_user(b: &str, spec: &str) -> Option<(u32, u32, String)> {
     let root = root_of(b);
@@ -334,10 +449,19 @@ fn box_user(b: &str, spec: &str) -> Option<(u32, u32, String)> {
 
 /// `enter_cmd` as another user of the box and/or in a given directory of the box (services).
 fn enter_cmd_as(b: &str, argv: &[&str], user: Option<&str>, cwd: Option<&str>) -> Command {
+    enter_cmd_full(b, argv, user, cwd, None)
+}
+
+/// `session`: run as the desktop user (GUI programs), with the user's environment.
+fn enter_cmd_full(b: &str, argv: &[&str], user: Option<&str>, cwd: Option<&str>, session: Option<&SessionUser>) -> Command {
     use std::ffi::CString;
-    let ids = user.map(|spec| box_user(b, spec).unwrap_or_else(|| die(&format!("пользователь «{spec}» не найден в контейнере {b}"))));
+    let mut ids = user.map(|spec| box_user(b, spec).map(|(u, g, h)| (u, g, h, vec![g])).unwrap_or_else(|| die(&format!("пользователь «{spec}» не найден в контейнере {b}"))));
+    if let Some(su) = session {
+        ensure_box_user(b, su);
+        ids = Some((su.uid, su.gid, su.home.clone(), su.groups.clone()));
+    }
     let root = root_of(b);
-    let home = host_home();
+    let home = session.map(|s| s.home.clone()).unwrap_or_else(host_home);
     let mut binds: Vec<(String, bool)> = vec![];
     for p in ["/dev", "/proc", "/sys", "/tmp", "/run/user", "/run/dbus", "/media", "/mnt"] {
         if Path::new(p).is_dir() {
@@ -377,10 +501,13 @@ fn enter_cmd_as(b: &str, argv: &[&str], user: Option<&str>, cwd: Option<&str>) -
     c.env("container", "favor-box").env("FAVOR_BOX", b);
     c.env("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin");
     match &ids {
-        Some((_, _, h)) => c.env("HOME", h),
+        Some((_, _, h, _)) => c.env("HOME", h),
         None => c.env("HOME", &home),
     };
-    let ids = ids.map(|(u, g, _)| (u, g));
+    if let Some(su) = session {
+        c.envs(user_env(su));
+    }
+    let ids = ids.map(|(u, g, _, gs)| (u, g, gs));
     if std::env::var_os("LANG").is_none() {
         c.env("LANG", "C.UTF-8");
     }
@@ -404,8 +531,8 @@ fn enter_cmd_as(b: &str, argv: &[&str], user: Option<&str>, cwd: Option<&str>) -
             if libc::chroot(root_c.as_ptr()) != 0 {
                 return Err(std::io::Error::last_os_error());
             }
-            if let Some((uid, gid)) = ids {
-                if libc::setgroups(0, std::ptr::null()) != 0 || libc::setgid(gid) != 0 || libc::setuid(uid) != 0 {
+            if let Some((uid, gid, groups)) = &ids {
+                if libc::setgroups(groups.len(), groups.as_ptr()) != 0 || libc::setgid(*gid) != 0 || libc::setuid(*uid) != 0 {
                     return Err(std::io::Error::last_os_error());
                 }
             }
@@ -890,8 +1017,13 @@ fn main() {
             // favor-box run <box> [--user U[:G]] [--cwd DIR] -- cmd…
             let b = rest.get(1).map(String::as_str).unwrap_or_else(|| die("favor-box run <box> -- cmd"));
             let (mut user, mut cwd, mut i) = (None, None, 2);
+            let mut session = false;
             while i < rest.len() {
                 match rest[i].as_str() {
+                    "--as-user" => {
+                        session = true;
+                        i += 1;
+                    }
                     "--user" => {
                         user = rest.get(i + 1).map(String::as_str);
                         i += 2;
@@ -914,7 +1046,9 @@ fn main() {
             if !root_of(b).join("etc/os-release").exists() {
                 die(&format!("контейнера «{b}» нет"));
             }
-            let e = enter_cmd_as(b, &cmd, user, cwd).exec();
+            // SAFETY: getuid is always safe.
+            let su = if session && unsafe { libc::getuid() } == 0 { session_user() } else { None };
+            let e = enter_cmd_full(b, &cmd, user, cwd, su.as_ref()).exec();
             die(&format!("{}: {e}", cmd[0]))
         }
         Some("install") => {
@@ -938,6 +1072,13 @@ fn main() {
                 (Some(src), Some(pkg)) => get(src, pkg, remove),
                 _ => die("favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <пакет>"),
             }
+        }
+        Some("as-user") => {
+            let cmd: Vec<&str> = rest[1..].iter().map(String::as_str).skip_while(|a| *a == "--").collect();
+            if cmd.is_empty() {
+                die("favor-box as-user -- программа [аргументы]");
+            }
+            as_user(&cmd)
         }
         Some("installed") => installed(rest.get(1).map(String::as_str).unwrap_or("arch")),
         Some("launch") => match (rest.get(1), rest.get(2)) {

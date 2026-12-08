@@ -1052,6 +1052,9 @@ rm -f "${ROOTFS_SQSH}"
 # System files belong to root (the build runs unprivileged); /root stays private.
 chmod 0700 "${ROOTFS_DIR}/root"
 mkdir -p "${ROOTFS_DIR}/var/tmp" && chmod 1777 "${ROOTFS_DIR}/var/tmp"
+# FUSE mounts by the desktop user (AppImages run as uid 1000): fusermount must be setuid,
+# as on every distribution.
+[[ -f "${ROOTFS_DIR}/usr/bin/fusermount3" ]] && chmod 4755 "${ROOTFS_DIR}/usr/bin/fusermount3"
 mksquashfs "${ROOTFS_DIR}" "${ROOTFS_SQSH}" -comp zstd -Xcompression-level 6 -noappend -quiet -all-root
 
 echo "[5/5] Creating clean casefold-enabled 4G sparse ext4 Drive C:\\ image (${DRIVE_C_IMG})..."

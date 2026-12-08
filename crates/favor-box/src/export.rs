@@ -92,7 +92,7 @@ pub fn rewrite_as(text: &str, box_name: &str, root: &Path, stem: &str) -> String
             continue;
         }
         if let Some(cmd) = t.strip_prefix("Exec=") {
-            out.push_str(&format!("Exec=favor-box run {box_name} -- {cmd}\n"));
+            out.push_str(&format!("Exec=favor-box run {box_name} --as-user -- {cmd}\n"));
             continue;
         }
         if t.starts_with("TryExec=") || t.starts_with("DBusActivatable=") {
@@ -195,8 +195,8 @@ mod tests {
         assert_eq!(added[0].name, "GIMP");
         assert!(added[0].icon.ends_with("hicolor/48x48/apps/gimp.png"));
         let out = fs::read_to_string(dest.path().join("favorbox-ubuntu-gimp.desktop")).unwrap();
-        assert!(out.contains("Exec=favor-box run ubuntu -- gimp-2.10 %U"));
-        assert!(out.contains("Exec=favor-box run ubuntu -- gimp --new"));
+        assert!(out.contains("Exec=favor-box run ubuntu --as-user -- gimp-2.10 %U"));
+        assert!(out.contains("Exec=favor-box run ubuntu --as-user -- gimp --new"));
         assert!(out.contains("Comment=Edit images\n"));
         assert!(out.contains("hicolor/48x48/apps/gimp.png"));
         assert!(!out.contains("TryExec"));

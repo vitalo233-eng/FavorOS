@@ -2092,10 +2092,12 @@ fn launch_favor_session(favor_root: &Path, live: bool) {
     let _ = fs::write("/dev/tty0", "\x1b[?25l\x1b[2J\x1b[H");
     let _ = fs::create_dir_all("/var/log");
     let _ = fs::create_dir_all("/run/user/0");
-    let _ = fs::set_permissions("/run/user/0", fs::Permissions::from_mode(0o700));
+    // 0711: the desktop user may reach the compositor / sound sockets inside, not list them.
+    let _ = fs::set_permissions("/run/user/0", fs::Permissions::from_mode(0o711));
     let root = favor_root.to_path_buf();
     std::thread::spawn(move || {
         let env = favor_session_env(&root);
+        let user = user_session::prepare(&env);
         if Path::new("/usr/sbin/seatd").exists() || Path::new("/usr/bin/seatd").exists() {
             let seatd = if Path::new("/usr/sbin/seatd").exists() { "/usr/sbin/seatd" } else { "/usr/bin/seatd" };
             spawn_session_reaped(&env, seatd, &["-g", "root"]);
@@ -2104,6 +2106,14 @@ fn launch_favor_session(favor_root: &Path, live: bool) {
         if Path::new("/usr/bin/dbus-daemon").exists() {
             let _ = fs::remove_file("/run/user/0/bus");
             spawn_session_reaped(&env, "/usr/bin/dbus-daemon", &["--session", "--nofork", "--address=unix:path=/run/user/0/bus"]);
+            // The desktop user's own session bus (programs started as the user).
+            if let Some(u) = &user {
+                user_session::spawn_user_bus(u);
+            }
+            // Menu entries of distro boxes: refresh (e.g. to the run-as-user form).
+            if Path::new("/usr/bin/favor-box").exists() {
+                spawn_session_reaped(&env, "/usr/bin/favor-box", &["sync"]);
+            }
         }
         // Portal backend early: it also writes the GTK theme (title-bar buttons, colours) to
         // ~/.config before the first GTK/Flatpak app starts.
@@ -2117,6 +2127,8 @@ fn launch_favor_session(favor_root: &Path, live: bool) {
             std::thread::sleep(std::time::Duration::from_millis(300));
             spawn_audio_daemon(&env, "/usr/bin/wireplumber");
             spawn_audio_daemon(&env, "/usr/bin/pipewire-pulse");
+            // Sound for the user's programs: open the PipeWire / Pulse sockets once they exist.
+            std::thread::spawn(|| user_session::open_sockets(&["/run/user/0/pipewire-0", "/run/user/0/pulse/native"], &["/run/user/0/pulse"]));
         }
         let mut crashes = 0u32;
         loop {
@@ -2149,6 +2161,9 @@ fn launch_favor_session(favor_root: &Path, live: bool) {
             let mut alive = true;
             for _ in 0..100 {
                 if Path::new("/run/user/0/favor-0").exists() {
+                    // The user's programs connect to the compositor too (and to XWayland).
+                    user_session::open_sockets(&["/run/user/0/favor-0"], &[]);
+                    std::thread::spawn(|| user_session::open_sockets(&["/tmp/.X11-unix/X0"], &[]));
                     break;
                 }
                 if !child_alive(pid) {
@@ -2519,5 +2534,116 @@ mod legacy_tests {
         assert_eq!(legacy_name("wilight.png"), None);
         assert_eq!(legacy_name("shortcuts.conf"), None);
         assert_eq!(legacy_cmdline("quiet winos.installed=/dev/md0 winos.live=1 root=x"), "quiet favoros.installed=/dev/md0 favoros.live=1 root=x");
+    }
+}
+
+/// The desktop user (`user`, uid 1000): third-party programs run as this account, not root.
+mod user_session {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::process::CommandExt;
+    use std::path::Path;
+    use std::process::{Command, Stdio};
+
+    pub struct User {
+        pub uid: u32,
+        pub gid: u32,
+    }
+
+    fn chown(p: &Path, uid: u32, gid: u32) {
+        let _ = std::os::unix::fs::lchown(p, Some(uid), Some(gid));
+    }
+
+    fn chown_tree(p: &Path, uid: u32, gid: u32, depth: u32) {
+        chown(p, uid, gid);
+        if depth == 0 {
+            return;
+        }
+        let Ok(meta) = fs::symlink_metadata(p) else { return };
+        if meta.is_dir() {
+            for e in fs::read_dir(p).into_iter().flatten().flatten() {
+                chown_tree(&e.path(), uid, gid, depth - 1);
+            }
+        }
+    }
+
+    /// passwd entry → home = the session home; /run/user/<uid>; home owned by the user.
+    pub fn prepare(env: &[(String, String)]) -> Option<User> {
+        let home = env.iter().find(|(k, _)| k == "HOME").map(|(_, v)| v.clone())?;
+        if home == "/root" {
+            return None;
+        }
+        let pw = fs::read_to_string("/etc/passwd").ok()?;
+        let line = pw.lines().find(|l| l.split(':').next() == Some("user"))?.to_string();
+        let f: Vec<&str> = line.split(':').collect();
+        let (uid, gid): (u32, u32) = (f.get(2)?.parse().ok()?, f.get(3)?.parse().ok()?);
+        if f.get(5) != Some(&home.as_str()) {
+            let mut nf: Vec<String> = f.iter().map(|x| x.to_string()).collect();
+            nf[5] = home.clone();
+            let _ = fs::write("/etc/passwd", pw.replace(&line, &nf.join(":")));
+        }
+        let rt = format!("/run/user/{uid}");
+        let _ = fs::create_dir_all(&rt);
+        chown(Path::new(&rt), uid, gid);
+        let _ = fs::set_permissions(&rt, fs::Permissions::from_mode(0o700));
+        let h = Path::new(&home);
+        // Whole home once; afterwards the folders programs create their files in.
+        let mark = h.join(".favoros-owner");
+        if fs::read_to_string(&mark).ok().as_deref() != Some(&uid.to_string()) {
+            chown_tree(h, uid, gid, 64);
+            let _ = fs::write(&mark, uid.to_string());
+        }
+        chown_tree(h, uid, gid, 1);
+        for d in [".config", ".local", ".local/share", ".local/state", ".cache"] {
+            let p = h.join(d);
+            let _ = fs::create_dir_all(&p);
+            chown_tree(&p, uid, gid, 1);
+        }
+        chown(&mark, uid, gid);
+        Some(User { uid, gid })
+    }
+
+    pub fn spawn_user_bus(u: &User) {
+        let path = format!("/run/user/{}/bus", u.uid);
+        let _ = fs::remove_file(&path);
+        let (uid, gid) = (u.uid, u.gid);
+        let mut c = Command::new("/usr/bin/dbus-daemon");
+        c.args(["--session", "--nofork", &format!("--address=unix:path={path}")])
+            .env("XDG_RUNTIME_DIR", format!("/run/user/{uid}"))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        // SAFETY: only setsid/setgroups/setgid/setuid between fork and exec.
+        unsafe {
+            c.pre_exec(move || {
+                libc::setsid();
+                let g = [gid];
+                if libc::setgroups(1, g.as_ptr()) != 0 || libc::setgid(gid) != 0 || libc::setuid(uid) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+        if let Ok(mut child) = c.spawn() {
+            std::thread::spawn(move || {
+                let _ = child.wait();
+            });
+        }
+    }
+
+    /// Waits (≤ 15 s) for sockets and makes them usable by the desktop user.
+    pub fn open_sockets(sockets: &[&str], dirs: &[&str]) {
+        for _ in 0..75 {
+            if sockets.iter().all(|s| Path::new(s).exists()) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+        for d in dirs {
+            let _ = fs::set_permissions(d, fs::Permissions::from_mode(0o711));
+        }
+        for s in sockets {
+            let _ = fs::set_permissions(s, fs::Permissions::from_mode(0o666));
+        }
     }
 }
