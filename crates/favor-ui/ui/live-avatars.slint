@@ -1223,8 +1223,21 @@ export component LiveAvatar inherits Rectangle {
         root.k == 6 ? 12s :
         root.k == 7 ? 14s :
         root.k == 8 ? 18s : 16s;
-    // Frozen at a balanced keyframe (0.22) without evaluating animation-tick() when paused.
-    private property <float> t: root.live ? Math.mod(animation-tick(), root.period) / root.period : 0.22;
+    // Paused: frozen on a frame (first the balanced keyframe 0.22) without evaluating animation-tick().
+    // Starting continues from that frame and stopping freezes on the current one, so hovering never
+    // makes the picture jump.
+    private property <float> frozen: 0.22;
+    private property <duration> started;
+    private property <float> t: root.live
+        ? Math.mod(root.frozen + Math.mod(animation-tick() - root.started, root.period) / root.period, 1.0)
+        : root.frozen;
+    changed live => {
+        if root.live {
+            root.started = animation-tick();
+        } else {
+            root.frozen = Math.mod(root.frozen + Math.mod(animation-tick() - root.started, root.period) / root.period, 1.0);
+        }
+    }
 
     if root.k == 0: AvatarAurora    { t: root.t; s: root.width; }
     if root.k == 1: AvatarWaves     { t: root.t; s: root.width; }
