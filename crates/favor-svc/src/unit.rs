@@ -53,10 +53,95 @@ pub struct Unit {
     pub wanted_by: Vec<String>,
     /// Started by favor-init itself; only the status is shown (process name to look for).
     pub builtin_proc: Option<String>,
+    /// The unit comes from a package in a distro box (favor-box): it runs inside that box.
+    pub box_name: Option<String>,
 }
 
-/// Where unit files are looked up, highest priority first.
+pub fn boxes_root() -> PathBuf {
+    favor_config::favor_root().join("boxes")
+}
+
+/// Ready distro boxes: (name, root file system).
+pub fn boxes() -> Vec<(String, PathBuf)> {
+    let mut v: Vec<(String, PathBuf)> = fs::read_dir(boxes_root())
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| !e.path().join(".partial").exists() && e.path().join("rootfs/etc/os-release").exists())
+        .map(|e| (e.file_name().to_string_lossy().to_string(), e.path().join("rootfs")))
+        .collect();
+    v.sort();
+    v
+}
+
+/// Units a box shipped with (its own base system): never started on the host's behalf.
+fn baseline(box_dir: &Path) -> Vec<String> {
+    let f = box_dir.join(".baseline-units");
+    if !f.exists() {
+        // A box made before baselines existed: what it has now counts as its base system.
+        let _ = fs::write(&f, wanted_in(&box_dir.join("rootfs")).join("\n"));
+    }
+    fs::read_to_string(f).unwrap_or_default().lines().map(String::from).collect()
+}
+
+/// Base-system services that must never run from a box: they would fight the host
+/// (network, logins, logging, device management).
+fn never_from_box(name: &str) -> bool {
+    const PREFIX: [&str; 14] = [
+        "systemd-", "getty", "serial-getty", "console-", "dbus", "NetworkManager", "ModemManager",
+        "wpa_supplicant", "networkd", "network-manager", "udisks", "polkit", "accounts-daemon", "e2scrub",
+    ];
+    const MORE: [&str; 8] = ["ufw", "apparmor", "snapd", "multipathd", "lxd", "cloud-", "firewalld", "iptables"];
+    PREFIX.iter().chain(MORE.iter()).any(|p| name.starts_with(p))
+        || matches!(name, "rsyslog" | "syslog" | "apport" | "unattended-upgrades" | "fstrim" | "plymouth" | "nftables" | "auditd")
+}
+
+/// Services enabled inside boxes by installed packages (`*.wants` links the distro's
+/// scripts create), minus the box's base system.
+pub fn box_wanted_units() -> Vec<String> {
+    let mut out = vec![];
+    for (_, root) in boxes() {
+        let base = baseline(root.parent().unwrap_or(&root));
+        out.extend(wanted_in(&root).into_iter().filter(|n| !base.contains(n) && !never_from_box(n)));
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// `*.wants/*.service` names in a root file system.
+pub fn wanted_in(root: &Path) -> Vec<String> {
+    let mut v = vec![];
+    for e in fs::read_dir(root.join("etc/systemd/system")).into_iter().flatten().flatten() {
+        if !e.file_name().to_string_lossy().ends_with(".wants") {
+            continue;
+        }
+        for u in fs::read_dir(e.path()).into_iter().flatten().flatten() {
+            let n = u.file_name().to_string_lossy().to_string();
+            if let Some(s) = n.strip_suffix(".service") {
+                if !s.ends_with('@') && !s.contains('@') {
+                    v.push(s.to_string());
+                }
+            }
+        }
+    }
+    v.sort();
+    v.dedup();
+    v
+}
+
+/// Where unit files are looked up, highest priority first (host, then the boxes).
 pub fn search_dirs() -> Vec<PathBuf> {
+    let mut v = host_dirs();
+    for (_, root) in boxes() {
+        for d in ["etc/systemd/system", "usr/lib/systemd/system", "lib/systemd/system"] {
+            v.push(root.join(d));
+        }
+    }
+    v
+}
+
+fn host_dirs() -> Vec<PathBuf> {
     vec![
         favor_config::favor_root().join("system").join("services"),
         PathBuf::from("/etc/systemd/system"),
@@ -150,6 +235,7 @@ impl Unit {
             dirs: vec![],
             wanted_by: vec![],
             builtin_proc: None,
+            box_name: None,
         }
     }
 
@@ -200,14 +286,21 @@ pub fn load_from(name: &str, dirs: &[PathBuf]) -> Option<Unit> {
         text.push_str(&fs::read_to_string(p).unwrap_or_default());
     }
     let mut u = parse(name, &instance, &text);
+    // A unit from <boxes>/<box>/rootfs/… belongs to that box.
+    if let Ok(rest) = path.strip_prefix(boxes_root()) {
+        if let Some(b) = rest.components().next() {
+            u.box_name = Some(b.as_os_str().to_string_lossy().to_string());
+        }
+    }
     u.path = path;
     Some(u)
 }
 
-/// All unit names available (files + built-ins), sorted.
+/// All unit names available (host files, package services of the boxes, built-ins), sorted.
 pub fn list_all() -> Vec<String> {
     let mut v: Vec<String> = BUILTIN.iter().map(|(n, _, _)| n.to_string()).collect();
-    for d in search_dirs() {
+    v.extend(box_wanted_units());
+    for d in host_dirs() {
         if let Ok(rd) = fs::read_dir(d) {
             for e in rd.flatten() {
                 let n = e.file_name().to_string_lossy().to_string();
@@ -559,5 +652,23 @@ mod tests {
         let u = parse("x", "", "[Service]\nRemainAfterExit=yes\n");
         assert_eq!(u.kind, Kind::Oneshot);
         assert!(u.remain_after_exit);
+    }
+}
+
+#[cfg(test)]
+mod box_tests {
+    use super::*;
+
+    #[test]
+    fn base_services_never_run_from_boxes() {
+        assert!(never_from_box("systemd-networkd"));
+        assert!(never_from_box("getty"));
+        assert!(!never_from_box("nginx"));
+        let d = tempfile::tempdir().unwrap();
+        let w = d.path().join("etc/systemd/system/multi-user.target.wants");
+        fs::create_dir_all(&w).unwrap();
+        fs::write(w.join("nginx.service"), "").unwrap();
+        fs::write(w.join("getty@tty1.service"), "").unwrap();
+        assert_eq!(wanted_in(d.path()), vec!["nginx"]);
     }
 }

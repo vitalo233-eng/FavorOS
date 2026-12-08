@@ -151,6 +151,11 @@ pub fn enable_state(u: &Unit) -> &'static str {
     if enabled_set().iter().any(|n| *n == u.name) {
         return "enabled";
     }
+    if let Some(root) = box_root(u) {
+        if unit::wanted_in(&root).iter().any(|n| *n == u.name) {
+            return "enabled";
+        }
+    }
     let file = format!("{}.service", u.name);
     for d in ["/etc/systemd/system"] {
         if let Ok(rd) = fs::read_dir(d) {
@@ -180,19 +185,37 @@ fn set_enabled(name: &str, on: bool) -> std::io::Result<()> {
     fs::write(p, v.join("\n") + "\n")
 }
 
+/// Root file system of the box a unit belongs to.
+fn box_root(u: &Unit) -> Option<PathBuf> {
+    u.box_name.as_ref().map(|b| unit::boxes_root().join(b).join("rootfs"))
+}
+
+/// A path as seen by the service (inside its box, if any) translated for the host.
+fn in_box(u: &Unit, p: &Path) -> PathBuf {
+    match box_root(u) {
+        Some(root) => root.join(p.strip_prefix("/").unwrap_or(p)),
+        None => p.to_path_buf(),
+    }
+}
+
 /// uid, gid of a user (and of an optional group) from /etc/passwd and /etc/group.
 fn lookup_ids(user: &str, group: Option<&str>) -> Option<(u32, u32)> {
+    lookup_ids_in(Path::new("/"), user, group)
+}
+
+/// Same, in the account files of another root (a box).
+fn lookup_ids_in(root: &Path, user: &str, group: Option<&str>) -> Option<(u32, u32)> {
     let (uid, mut gid) = if let Ok(n) = user.parse::<u32>() {
         (n, n)
     } else {
-        let pw = fs::read_to_string("/etc/passwd").ok()?;
+        let pw = fs::read_to_string(root.join("etc/passwd")).ok()?;
         let l = pw.lines().find(|l| l.split(':').next() == Some(user))?;
         let f: Vec<&str> = l.split(':').collect();
         (f.get(2)?.parse().ok()?, f.get(3)?.parse().ok()?)
     };
     if let Some(g) = group {
         gid = g.parse().ok().or_else(|| {
-            let gr = fs::read_to_string("/etc/group").ok()?;
+            let gr = fs::read_to_string(root.join("etc/group")).ok()?;
             let l = gr.lines().find(|l| l.split(':').next() == Some(g))?;
             l.split(':').nth(2)?.parse().ok()
         })?;
@@ -286,7 +309,15 @@ fn prepare(u: &Unit) -> Result<Prepared, String> {
         ("LANG".into(), std::env::var("LANG").unwrap_or_else(|_| "C.UTF-8".into())),
         ("INVOCATION_ID".into(), format!("{:x}", SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0))),
     ];
+    // Box services switch user inside the box (favor-box run --user); ids only for chown.
+    let box_ids = match (&u.user, box_root(u)) {
+        (Some(user), Some(root)) if user != "root" && user != "0" => Some(
+            lookup_ids_in(&root, user, u.group.as_deref()).ok_or_else(|| format!("пользователь «{user}» не найден"))?,
+        ),
+        _ => None,
+    };
     let ids = match &u.user {
+        _ if u.box_name.is_some() => None,
         Some(user) if user != "root" && user != "0" => Some(
             lookup_ids(user, u.group.as_deref()).ok_or_else(|| format!("пользователь «{user}» не найден в /etc/passwd"))?,
         ),
@@ -296,7 +327,7 @@ fn prepare(u: &Unit) -> Result<Prepared, String> {
     env.push(("HOME".into(), home));
     env.push(("USER".into(), u.user.clone().unwrap_or_else(|| "root".into())));
     for (p, optional) in &u.env_files {
-        match unit::read_env_file(p) {
+        match unit::read_env_file(&in_box(u, p)) {
             Some(kv) => env.extend(kv),
             None if *optional => {}
             None => return Err(format!("не найден EnvironmentFile {}", p.display())),
@@ -304,8 +335,9 @@ fn prepare(u: &Unit) -> Result<Prepared, String> {
     }
     env.extend(u.env.iter().cloned());
     for d in &u.dirs {
+        let d = &in_box(u, d);
         let _ = fs::create_dir_all(d);
-        if let Some((uid, gid)) = ids {
+        if let Some((uid, gid)) = ids.or(box_ids) {
             if let Ok(c) = CString::new(d.as_os_str().to_string_lossy().as_bytes()) {
                 // SAFETY: valid C string.
                 unsafe { libc::chown(c.as_ptr(), uid, gid) };
@@ -319,12 +351,34 @@ fn prepare(u: &Unit) -> Result<Prepared, String> {
 fn spawn(sh: &Shared, u: &Unit, cmd: &Cmd, p: &Prepared, extra_env: &[(String, String)]) -> Result<i32, String> {
     let mut env = p.env.clone();
     env.extend(extra_env.iter().cloned());
-    let argv = unit::expand(&cmd.argv, &env);
+    let mut argv = unit::expand(&cmd.argv, &env);
+    // Package services of a distro box run inside it (same pid: favor-box execs in place).
+    if let Some(b) = &u.box_name {
+        let mut wrapped = vec!["favor-box".to_string(), "run".to_string(), b.clone()];
+        if let Some(user) = u.user.as_ref().filter(|x| *x != "root" && *x != "0") {
+            wrapped.push("--user".into());
+            wrapped.push(match &u.group {
+                Some(g) => format!("{user}:{g}"),
+                None => user.clone(),
+            });
+        }
+        if let Some(w) = &u.workdir {
+            wrapped.push("--cwd".into());
+            wrapped.push(w.to_string_lossy().into_owned());
+        }
+        wrapped.push("--".into());
+        wrapped.extend(argv);
+        argv = wrapped;
+    }
     let Some(prog) = argv.first() else { return Err("пустая команда".into()) };
+    let label_prog = cmd.argv.first().cloned().unwrap_or_else(|| prog.clone());
     let mut c = Command::new(prog);
     c.args(&argv[1..]).env_clear().envs(env.iter().map(|(a, b)| (a, b))).stdin(Stdio::null());
+    if u.box_name.is_some() {
+        c.env("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin");
+    }
     c.stdout(Stdio::piped()).stderr(Stdio::piped());
-    if let Some(w) = &u.workdir {
+    if let (Some(w), None) = (&u.workdir, &u.box_name) {
         c.current_dir(w);
     }
     let cg = sh.lock().map(|m| m.cgroups).unwrap_or(false);
@@ -351,7 +405,7 @@ fn spawn(sh: &Shared, u: &Unit, cmd: &Cmd, p: &Prepared, extra_env: &[(String, S
     }
     let mut child = c.spawn().map_err(|e| format!("{prog}: {e}"))?;
     let pid = child.id() as i32;
-    let label = format!("{}[{pid}]:", prog.rsplit('/').next().unwrap_or(prog));
+    let label = format!("{}[{pid}]:", label_prog.rsplit('/').next().unwrap_or(&label_prog));
     for out in [child.stdout.take().map(|o| Box::new(o) as Box<dyn Read + Send>), child.stderr.take().map(|o| Box::new(o) as Box<dyn Read + Send>)]
         .into_iter()
         .flatten()
@@ -540,7 +594,7 @@ fn start(sh: &Shared, name: &str) -> Result<String, String> {
                 main = u
                     .pid_file
                     .as_ref()
-                    .and_then(|f| fs::read_to_string(f).ok())
+                    .and_then(|f| fs::read_to_string(in_box(&u, f)).ok())
                     .and_then(|s| s.trim().parse::<i32>().ok())
                     .filter(|p| alive(*p))
                     .or_else(|| cgroup_pids(name).into_iter().find(|p| alive(*p)));
@@ -985,12 +1039,22 @@ fn handle(sh: &Shared, req: &str) -> (String, i32) {
         "list-units" => out = list_units(sh, flags.contains("all"), tty),
         "list-unit-files" => out = list_unit_files(sh),
         "daemon-reload" | "daemon-reexec" => {
+            let mut gone = vec![];
             if let Ok(mut m) = sh.lock() {
                 for (n, s) in m.svcs.iter_mut() {
                     if let Some(u) = unit::load(n) {
                         s.unit = u;
+                    } else if !s.unit.is_builtin() && !s.unit.path.exists() && matches!(s.state, State::Active | State::Activating) {
+                        // The package that brought this service was removed.
+                        gone.push(n.clone());
                     }
                 }
+            }
+            for n in gone {
+                let _ = stop(sh, &n);
+                out += &format!("Stopped {n}.service (unit file removed).\n");
+            }
+            if let Ok(mut m) = sh.lock() {
                 m.svcs.retain(|_, s| s.state != State::Inactive || s.unit.is_builtin() || s.unit.path.exists());
             }
         }
@@ -1067,7 +1131,11 @@ pub fn run() -> ! {
     let sup = sh.clone();
     std::thread::spawn(move || supervise(sup));
     // Enabled services, in parallel.
-    for n in enabled_set() {
+    let mut boot: Vec<String> = enabled_set();
+    boot.extend(unit::box_wanted_units());
+    boot.sort();
+    boot.dedup();
+    for n in boot {
         let sh2 = sh.clone();
         std::thread::spawn(move || {
             if let Err(e) = start(&sh2, &n) {

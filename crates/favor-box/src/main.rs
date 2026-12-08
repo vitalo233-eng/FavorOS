@@ -245,6 +245,8 @@ fn create(b: &str) {
     let _ = fs::remove_file(&tarball);
     progress(36.0);
     setup(d);
+    // The box's own base services: never started for the host (see favor-svc).
+    let _ = fs::write(dir.join(".baseline-units"), wanted_units(&root_of(b)).join("\n"));
     let _ = fs::remove_file(dir.join(".partial"));
     progress(40.0);
     if !gui() {
@@ -308,7 +310,31 @@ fn host_home() -> String {
 /// /proc, /sys, /tmp, runtime sockets and home bound into the box, then chroot. (No
 /// no_new_privs, unlike bubblewrap, so sudo / su work for AUR builds.)
 fn enter_cmd(b: &str, argv: &[&str]) -> Command {
+    enter_cmd_as(b, argv, None, None)
+}
+
+/// uid, gid, home of `user[:group]` from the box's own account files.
+fn box_user(b: &str, spec: &str) -> Option<(u32, u32, String)> {
+    let root = root_of(b);
+    let (user, group) = match spec.split_once(':') {
+        Some((u, g)) => (u, Some(g)),
+        None => (spec, None),
+    };
+    let pw = fs::read_to_string(root.join("etc/passwd")).ok()?;
+    let f: Vec<String> = pw.lines().find(|l| l.split(':').next() == Some(user))?.split(':').map(String::from).collect();
+    let uid: u32 = f.get(2)?.parse().ok()?;
+    let mut gid: u32 = f.get(3)?.parse().ok()?;
+    if let Some(g) = group {
+        let gr = fs::read_to_string(root.join("etc/group")).ok()?;
+        gid = gr.lines().find(|l| l.split(':').next() == Some(g))?.split(':').nth(2)?.parse().ok()?;
+    }
+    Some((uid, gid, f.get(5).cloned().unwrap_or_else(|| "/".into())))
+}
+
+/// `enter_cmd` as another user of the box and/or in a given directory of the box (services).
+fn enter_cmd_as(b: &str, argv: &[&str], user: Option<&str>, cwd: Option<&str>) -> Command {
     use std::ffi::CString;
+    let ids = user.map(|spec| box_user(b, spec).unwrap_or_else(|| die(&format!("пользователь «{spec}» не найден в контейнере {b}"))));
     let root = root_of(b);
     let home = host_home();
     let mut binds: Vec<(String, bool)> = vec![];
@@ -337,17 +363,23 @@ fn enter_cmd(b: &str, argv: &[&str]) -> Command {
         }
     }
     let root_c = CString::new(root.to_string_lossy().as_bytes()).unwrap_or_default();
-    let cwd = std::env::current_dir()
-        .ok()
-        .filter(|d| d.starts_with(&home) || d.starts_with("/tmp"))
-        .unwrap_or_else(|| PathBuf::from("/"));
+    let cwd = cwd.map(PathBuf::from).unwrap_or_else(|| {
+        std::env::current_dir()
+            .ok()
+            .filter(|d| d.starts_with(&home) || d.starts_with("/tmp"))
+            .unwrap_or_else(|| PathBuf::from("/"))
+    });
     let cwd_c = CString::new(cwd.to_string_lossy().as_bytes()).unwrap_or_default();
     let slash = CString::new("/").unwrap_or_default();
     let mut c = Command::new(argv[0]);
     c.args(&argv[1..]);
     c.env("container", "favor-box").env("FAVOR_BOX", b);
     c.env("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin");
-    c.env("HOME", &home);
+    match &ids {
+        Some((_, _, h)) => c.env("HOME", h),
+        None => c.env("HOME", &home),
+    };
+    let ids = ids.map(|(u, g, _)| (u, g));
     if std::env::var_os("LANG").is_none() {
         c.env("LANG", "C.UTF-8");
     }
@@ -370,6 +402,11 @@ fn enter_cmd(b: &str, argv: &[&str]) -> Command {
             }
             if libc::chroot(root_c.as_ptr()) != 0 {
                 return Err(std::io::Error::last_os_error());
+            }
+            if let Some((uid, gid)) = ids {
+                if libc::setgroups(0, std::ptr::null()) != 0 || libc::setgid(gid) != 0 || libc::setuid(uid) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
             }
             if libc::chdir(cwd_c.as_ptr()) != 0 {
                 libc::chdir(slash.as_ptr());
@@ -469,11 +506,61 @@ fn ensure(b: &str, _assume_yes: bool) {
     }
 }
 
+/// `*.wants/*.service` in a box (what its packages enabled).
+fn wanted_units(root: &Path) -> Vec<String> {
+    let mut v = vec![];
+    for e in fs::read_dir(root.join("etc/systemd/system")).into_iter().flatten().flatten() {
+        if e.file_name().to_string_lossy().ends_with(".wants") {
+            for u in fs::read_dir(e.path()).into_iter().flatten().flatten() {
+                if let Some(n) = u.file_name().to_string_lossy().strip_suffix(".service") {
+                    if !n.contains('@') {
+                        v.push(n.to_string());
+                    }
+                }
+            }
+        }
+    }
+    v.sort();
+    v.dedup();
+    v
+}
+
+/// Services a package just enabled start right away, as on the distro itself
+/// (favor-svc runs them inside the box; base-system units of the box are skipped there).
+fn start_package_services(b: &str) {
+    if !Path::new("/run/favor-svc.sock").exists() {
+        return;
+    }
+    let base_file = boxes_dir().join(b).join(".baseline-units");
+    if !base_file.exists() {
+        // Box from before baselines: its current services are its base system.
+        let _ = fs::write(&base_file, wanted_units(&root_of(b)).join("\n"));
+    }
+    let base: Vec<String> = fs::read_to_string(&base_file)
+        .unwrap_or_default()
+        .lines()
+        .map(String::from)
+        .collect();
+    let _ = Command::new("systemctl").arg("daemon-reload").stdout(Stdio::null()).stderr(Stdio::null()).status();
+    for n in wanted_units(&root_of(b)).into_iter().filter(|n| !base.contains(n)) {
+        let active = Command::new("systemctl")
+            .args(["is-active", "-q", &n])
+            .stdout(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success());
+        if !active {
+            say(&format!("Запуск службы {n}…"));
+            let _ = Command::new("systemctl").args(["start", &n]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+        }
+    }
+}
+
 fn sync_box(b: &str, quiet: bool) {
     let Some(d) = distro(b) else { return };
     if !exists(b) {
         return;
     }
+    start_package_services(b);
     let _ = d;
     let added = export::sync(b, &root_of(b), &export::apps_dir());
     for a in &added {
@@ -666,12 +753,35 @@ fn main() {
             run_in(b, &[shell, "-l"], true)
         }
         Some("run") => {
+            // favor-box run <box> [--user U[:G]] [--cwd DIR] -- cmd…
             let b = rest.get(1).map(String::as_str).unwrap_or_else(|| die("favor-box run <box> -- cmd"));
-            let cmd: Vec<&str> = rest[2..].iter().map(String::as_str).skip_while(|a| *a == "--").collect();
+            let (mut user, mut cwd, mut i) = (None, None, 2);
+            while i < rest.len() {
+                match rest[i].as_str() {
+                    "--user" => {
+                        user = rest.get(i + 1).map(String::as_str);
+                        i += 2;
+                    }
+                    "--cwd" => {
+                        cwd = rest.get(i + 1).map(String::as_str);
+                        i += 2;
+                    }
+                    "--" => {
+                        i += 1;
+                        break;
+                    }
+                    _ => break,
+                }
+            }
+            let cmd: Vec<&str> = rest[i.min(rest.len())..].iter().map(String::as_str).collect();
             if cmd.is_empty() {
                 die("нет команды");
             }
-            run_in(b, &cmd, true)
+            if !root_of(b).join("etc/os-release").exists() {
+                die(&format!("контейнера «{b}» нет"));
+            }
+            let e = enter_cmd_as(b, &cmd, user, cwd).exec();
+            die(&format!("{}: {e}", cmd[0]))
         }
         Some("install") => {
             let wait = rest.iter().any(|a| a == "--wait");
