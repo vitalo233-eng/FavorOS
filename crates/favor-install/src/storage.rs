@@ -61,7 +61,7 @@ pub fn format_capacity(bytes: u64) -> String {
     } else if b >= MB {
         favor_config::tr!("{:.0} МБ", "{:.0} MB", "{:.0} МБ", b / MB)
     } else {
-        favor_config::tr!("{bytes} Б", "{bytes} B", "{bytes} Б")
+        favor_config::tr!("{0} Б", "{0} B", "{0} Б", bytes)
     }
 }
 
@@ -140,30 +140,30 @@ pub fn probe_physical_disks() -> Vec<PhysicalDisk> {
         let model = if raw_model.is_empty() {
             match bus {
                 DiskBus::Nvme => favor_config::tr!(
-                    "NVMe накопитель ({name})",
-                    "NVMe drive ({name})",
-                    "NVMe накопичувач ({name})"
-                ),
+                    "NVMe накопитель ({0})",
+                    "NVMe drive ({0})",
+                    "NVMe накопичувач ({0})"
+                , name),
                 DiskBus::Virtio => favor_config::tr!(
-                    "Виртуальный диск VirtIO ({name})",
-                    "VirtIO virtual disk ({name})",
-                    "Віртуальний диск VirtIO ({name})"
-                ),
+                    "Виртуальный диск VirtIO ({0})",
+                    "VirtIO virtual disk ({0})",
+                    "Віртуальний диск VirtIO ({0})"
+                , name),
                 DiskBus::SataSsd => favor_config::tr!(
-                    "SSD накопитель ({name})",
-                    "SSD drive ({name})",
-                    "SSD накопичувач ({name})"
-                ),
+                    "SSD накопитель ({0})",
+                    "SSD drive ({0})",
+                    "SSD накопичувач ({0})"
+                , name),
                 DiskBus::Hdd => favor_config::tr!(
-                    "Жёсткий диск ({name})",
-                    "Hard disk ({name})",
-                    "Жорсткий диск ({name})"
-                ),
+                    "Жёсткий диск ({0})",
+                    "Hard disk ({0})",
+                    "Жорсткий диск ({0})"
+                , name),
                 DiskBus::Usb => favor_config::tr!(
-                    "USB накопитель ({name})",
-                    "USB drive ({name})",
-                    "USB накопичувач ({name})"
-                ),
+                    "USB накопитель ({0})",
+                    "USB drive ({0})",
+                    "USB накопичувач ({0})"
+                , name),
             }
         } else {
             raw_model

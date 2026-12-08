@@ -125,10 +125,10 @@ pub fn execute_real_install(
             log(
                 0.34,
                 tr!(
-                    "Форматирование системного раздела UEFI (FAT32) на {esp}...",
-                    "Formatting the UEFI system partition (FAT32) on {esp}...",
-                    "Форматування системного розділу UEFI (FAT32) на {esp}..."
-                ),
+                    "Форматирование системного раздела UEFI (FAT32) на {0}...",
+                    "Formatting the UEFI system partition (FAT32) on {0}...",
+                    "Форматування системного розділу UEFI (FAT32) на {0}..."
+                , esp),
                 &mut on_step,
             );
             run_cmd("mkfs.vfat", &["-F", "32", "-n", "FAVOROS_EFI", &esp])?;
@@ -185,10 +185,10 @@ pub fn execute_real_install(
     log(
         0.58,
         tr!(
-            "Форматирование {target_vol} в ext4 (casefold для C:\\)...",
-            "Formatting {target_vol} as ext4 (casefold for C:\\)...",
-            "Форматування {target_vol} в ext4 (casefold для C:\\)..."
-        ),
+            "Форматирование {0} в ext4 (casefold для C:\\)...",
+            "Formatting {0} as ext4 (casefold for C:\\)...",
+            "Форматування {0} в ext4 (casefold для C:\\)..."
+        , target_vol),
         &mut on_step,
     );
     run_cmd("mkfs.ext4", &["-q", "-F", "-L", "FavorOS_C", "-O", "casefold", &target_vol])?;
@@ -240,6 +240,10 @@ pub fn execute_real_install(
         if !plan.favor_toml.is_empty() {
             fs::write(sys_dir.join("favor.toml"), &plan.favor_toml)
                 .map_err(|e| format!("write favor.toml: {e}"))?;
+        }
+        if !plan.input_conf.is_empty() {
+            fs::write(sys_dir.join("input.conf"), &plan.input_conf)
+                .map_err(|e| format!("write input.conf: {e}"))?;
         }
         let settings_toml = plan.render_initial_settings_toml();
         fs::write(sys_dir.join("favor-settings.toml"), settings_toml)
@@ -342,11 +346,11 @@ pub fn execute_real_install(
         log(
             0.90 + (idx as f32 / esps.len().max(1) as f32) * 0.08,
             tr!(
-                "Установка UEFI-загрузчика (BOOTX64.EFI + ядро) на {esp} (зеркало {}/{})...",
-                "Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {esp} (mirror {}/{})...",
-                "Встановлення UEFI-завантажувача (BOOTX64.EFI + ядро) на {esp} (дзеркало {}/{})...",
+                "Установка UEFI-загрузчика (BOOTX64.EFI + ядро) на {2} (зеркало {}/{})...",
+                "Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...",
+                "Встановлення UEFI-завантажувача (BOOTX64.EFI + ядро) на {2} (дзеркало {}/{})...",
                 idx + 1,
-                esps.len()
+                esps.len(), esp
             ),
             &mut on_step,
         );
@@ -542,22 +546,17 @@ fn run_cmd(prog: &str, args: &[&str]) -> Result<String, String> {
         .output()
         .map_err(|e| {
             tr!(
-                "Не удалось запустить {prog}: {e}",
-                "Failed to start {prog}: {e}",
-                "Не вдалося запустити {prog}: {e}"
-            )
+                "Не удалось запустить {0}: {1}",
+                "Failed to start {0}: {1}",
+                "Не вдалося запустити {0}: {1}"
+            , prog, e)
         })?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     } else {
         let err = String::from_utf8_lossy(&out.stderr);
         let stdout = String::from_utf8_lossy(&out.stdout);
-        Err(tr!(
-            "{prog} {:?} завершился с ошибкой: {err} {stdout}",
-            "{prog} {:?} failed: {err} {stdout}",
-            "{prog} {:?} завершився з помилкою: {err} {stdout}",
-            args
-        ))
+        Err(tr!("{1} {} завершился с ошибкой: {2} {3}", "{1} {} failed: {2} {3}", "{1} {} завершився з помилкою: {2} {3}", format!("{:?}", args), prog, err, stdout))
     }
 }
 
@@ -570,10 +569,10 @@ fn run_cmd_stdin(prog: &str, args: &[&str], stdin_data: &str) -> Result<(), Stri
         .spawn()
         .map_err(|e| {
             tr!(
-                "Не удалось запустить {prog}: {e}",
-                "Failed to start {prog}: {e}",
-                "Не вдалося запустити {prog}: {e}"
-            )
+                "Не удалось запустить {0}: {1}",
+                "Failed to start {0}: {1}",
+                "Не вдалося запустити {0}: {1}"
+            , prog, e)
         })?;
     if let Some(mut stdin) = child.stdin.take() {
         stdin
@@ -587,10 +586,10 @@ fn run_cmd_stdin(prog: &str, args: &[&str], stdin_data: &str) -> Result<(), Stri
         Ok(())
     } else {
         Err(tr!(
-            "{prog} ошибка: {}",
-            "{prog} error: {}",
-            "{prog} помилка: {}",
-            String::from_utf8_lossy(&out.stderr)
+            "{1} ошибка: {}",
+            "{1} error: {}",
+            "{1} помилка: {}",
+            String::from_utf8_lossy(&out.stderr), prog
         ))
     }
 }

@@ -299,7 +299,7 @@ mod theme_tests {
         }
         assert!(!msgids.is_empty());
 
-        let tsv = std::fs::read_to_string(root.join("po/translations.tsv")).expect("read tsv");
+        let tsv = std::fs::read_to_string(root.join("../../i18n/ru.tsv")).expect("read tsv");
         let tsv_keys: std::collections::HashSet<&str> = tsv
             .lines()
             .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
@@ -314,7 +314,7 @@ mod theme_tests {
             for id in &msgids {
                 assert!(
                     tsv_keys.contains(id.as_str()),
-                    "missing `{id}` in po/translations.tsv"
+                    "missing `{id}` in i18n/ru.tsv"
                 );
                 let needle = format!("msgid \"{id}\"");
                 assert!(

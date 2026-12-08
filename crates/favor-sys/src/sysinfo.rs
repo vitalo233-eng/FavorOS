@@ -214,7 +214,7 @@ pub fn format_bytes(bytes: u64) -> String {
     } else if b >= KB {
         tr!("{:.0} КБ", "{:.0} KB", "{:.0} КБ", b / KB)
     } else {
-        tr!("{bytes} Б", "{bytes} B", "{bytes} Б")
+        tr!("{0} Б", "{0} B", "{0} Б", bytes)
     }
 }
 

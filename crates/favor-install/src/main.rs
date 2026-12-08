@@ -182,7 +182,7 @@ fn build_plan(ui: &Installer, st: &State) -> InstallPlan {
         Ok(Some(pw)) => (auth::hash_password(&pw), pw),
         _ => (String::new(), String::new()),
     };
-    let lang = favor_ui::LANGUAGES[ui.get_language().clamp(0, 2) as usize].0;
+    let lang = favor_ui::language_code(ui.get_language());
     let tz = ui.get_timezone_id().to_string();
     let mut favor = favor_config::Settings::default();
     favor.locale.language = lang.into();
@@ -208,6 +208,13 @@ fn build_plan(ui: &Installer, st: &State) -> InstallPlan {
         password_hash,
         password_plain,
         favor_toml: favor.to_toml(),
+        input_conf: {
+            // The language's own layouts (Ubuntu does the same): "us,de" → us + de.
+            let mut kb = favor_input::InputConfig::default();
+            kb.layouts = favor_config::i18n::language(lang).xkb.split(',').map(str::to_string).collect();
+            kb.variants = vec![String::new(); kb.layouts.len()];
+            kb.serialize()
+        },
         manual,
         avatar: usize::try_from(ui.get_avatar_index()).ok().and_then(|i| avatar_files().into_iter().nth(i)),
     }
@@ -232,6 +239,18 @@ fn avatar_files() -> Vec<std::path::PathBuf> {
         }
     }
     vec![]
+}
+
+/// Languages whose native or English name contains `query` (case-insensitive).
+fn language_items(query: &str) -> ModelRc<LangItem> {
+    let q = query.trim().to_lowercase();
+    let v: Vec<LangItem> = favor_ui::languages()
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| q.is_empty() || l.native.to_lowercase().contains(&q) || l.english.to_lowercase().contains(&q) || l.code.to_lowercase().starts_with(&q))
+        .map(|(i, l)| LangItem { native: l.native.into(), english: l.english.into(), index: i as i32 })
+        .collect();
+    ModelRc::new(VecModel::from(v))
 }
 
 fn summary(plan: &InstallPlan, raid_key: &str, lang: &str) -> Vec<SummaryLine> {
@@ -267,8 +286,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let ui = Installer::new()?;
     favor_ui::init_app("favor-install", "ru");
-    let langs: Vec<SharedString> = favor_ui::LANGUAGES.iter().map(|(_, n)| (*n).into()).collect();
-    ui.set_languages(ModelRc::new(VecModel::from(langs)));
+    ui.set_languages(favor_ui::language_names());
+    ui.set_language(favor_ui::language_index("ru"));
+    ui.set_language_items(language_items(""));
+    ui.on_language_query({
+        let weak = ui.as_weak();
+        move |q| {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_language_items(language_items(&q));
+            }
+        }
+    });
     let zones = favor_ui::zones::Picker::new("ru");
     ui.set_timezone_label(zones.label_of(&ui.get_timezone_id()).into());
     ui.set_timezone_items(zones.query(""));
@@ -313,7 +341,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         let (weak, z, st) = (ui.as_weak(), zones.clone(), state.clone());
         ui.on_language_changed(move |i| {
-            let lang = favor_ui::LANGUAGES[i.clamp(0, 2) as usize].0;
+            let lang = favor_ui::language_code(i);
             favor_ui::apply_language(lang);
             z.set_lang(lang);
             if let Some(ui) = weak.upgrade() {
@@ -453,7 +481,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let st = st.borrow();
                 let plan = build_plan(&ui, &st);
                 let key = if st.manual.is_some() { "single" } else { LEVELS[st.raid.min(4)].1 };
-                ui.set_summary(ModelRc::new(VecModel::from(summary(&plan, key, favor_ui::LANGUAGES[ui.get_language().clamp(0, 2) as usize].0))));
+                ui.set_summary(ModelRc::new(VecModel::from(summary(&plan, key, favor_ui::language_code(ui.get_language())))));
             }
         });
     }
@@ -562,7 +590,7 @@ mod shots {
             if step == 3 {
                 let plan = build_plan(ui, &st.borrow());
                 let key = LEVELS[st.borrow().raid.min(4)].1;
-                ui.set_summary(ModelRc::new(VecModel::from(summary(&plan, key, favor_ui::LANGUAGES[ui.get_language().clamp(0, 2) as usize].0))));
+                ui.set_summary(ModelRc::new(VecModel::from(summary(&plan, key, favor_ui::language_code(ui.get_language())))));
             }
             snap(ui, &dir.join(format!("install-{step}.png")))?;
         }

@@ -891,7 +891,7 @@ impl CalendarLayer {
     }
 
     fn rebuild_calendar_model(&self) {
-        let sunday_first = self.lang != "ru" && self.lang != "uk";
+        let sunday_first = clock::sunday_first(&self.lang);
         let title = clock::month_title(self.view_year, self.view_month, &self.lang);
         let headers: Vec<SharedString> = clock::weekday_headers(&self.lang)
             .into_iter()

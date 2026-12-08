@@ -97,11 +97,7 @@ pub fn aspect_ratio(w: u32, h: u32) -> String {
 }
 
 pub fn recommended_word(lang: &str) -> &'static str {
-    match lang {
-        "ru" => "рекомендуемое",
-        "uk" => "рекомендовано",
-        _ => "recommended",
-    }
+    favor_config::i18n::pick_in(lang, "рекомендуемое", "recommended", "рекомендовано")
 }
 
 pub fn format_resolution(m: &Mode, lang: &str) -> String {
@@ -250,15 +246,11 @@ thread_local! {
 }
 
 fn ui_lang(ui: &SettingsWindow) -> &'static str {
-    favor_ui::LANGUAGES[ui.get_language().clamp(0, 2) as usize].0
+    favor_ui::language_code(ui.get_language())
 }
 
 fn push_outputs(ui: &SettingsWindow, outputs: &[Output], lang: &str) {
-    let untitled = match lang {
-        "ru" => "Экран",
-        "uk" => "Екран",
-        _ => "Display",
-    };
+    let untitled = favor_config::i18n::pick_in(lang, "Экран", "Display", "Екран");
     let rects = layout_rects(outputs);
     let items: Vec<OutputItem> = outputs
         .iter()

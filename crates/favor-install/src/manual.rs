@@ -422,10 +422,10 @@ impl ManualLayout {
             .count();
         if untouched > 0 {
             out.push(tr!(
-                "Остальные разделы не изменятся: {untouched}",
-                "Other partitions left unchanged: {untouched}",
-                "Інші розділи не зміняться: {untouched}"
-            ));
+                "Остальные разделы не изменятся: {0}",
+                "Other partitions left unchanged: {0}",
+                "Інші розділи не зміняться: {0}"
+            , untouched));
         }
         out
     }
@@ -578,7 +578,7 @@ pub fn apply(
     m.validate()?;
     let disk = m.disk.dev_path.as_str();
 
-    log(0.12, tr!("Подготовка диска {disk}...", "Preparing disk {disk}...", "Підготовка диска {disk}..."));
+    log(0.12, tr!("Подготовка диска {0}...", "Preparing disk {0}...", "Підготовка диска {0}...", disk));
     if m.wipe_all || m.probed.table == TableKind::None {
         for p in &m.probed.parts {
             zero_head(&p.dev);
@@ -597,10 +597,10 @@ pub fn apply(
         log(
             0.16,
             tr!(
-                "Удаление разделов {} на {disk}",
-                "Deleting partitions {} on {disk}",
-                "Видалення розділів {} на {disk}",
-                nums.join(", ")
+                "Удаление разделов {} на {1}",
+                "Deleting partitions {} on {1}",
+                "Видалення розділів {} на {1}",
+                nums.join(", "), disk
             ),
         );
         run("sfdisk", &args)?;
@@ -703,10 +703,10 @@ pub fn apply(
         log(
             0.34,
             tr!(
-                "Форматирование загрузочного раздела {esp_dev}",
-                "Formatting boot partition {esp_dev}",
-                "Форматування завантажувального розділу {esp_dev}"
-            ),
+                "Форматирование загрузочного раздела {0}",
+                "Formatting boot partition {0}",
+                "Форматування завантажувального розділу {0}"
+            , esp_dev),
         );
         zero_head(&esp_dev);
         run("mkfs.vfat", &["-F", "32", "-n", "FAVOROS_EFI", &esp_dev])?;

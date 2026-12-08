@@ -216,15 +216,15 @@ pub fn connect_wifi_network(ssid: &str, password: &str) -> Result<String, String
         let out = cmd
             .output()
             .map_err(|e| tr!(
-                "Не удалось запустить nmcli: {e}",
-                "Could not start nmcli: {e}",
-                "Не вдалося запустити nmcli: {e}",
+                "Не удалось запустить nmcli: {0}",
+                "Could not start nmcli: {0}",
+                "Не вдалося запустити nmcli: {0}", e
             ))?;
         if out.status.success() {
             return Ok(tr!(
-                "Подключено к Wi-Fi «{ssid}»",
-                "Connected to Wi-Fi “{ssid}”",
-                "Підключено до Wi-Fi «{ssid}»",
+                "Подключено к Wi-Fi «{0}»",
+                "Connected to Wi-Fi “{0}”",
+                "Підключено до Wi-Fi «{0}»", ssid
             ));
         }
         return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
@@ -248,9 +248,9 @@ pub fn connect_wifi_network(ssid: &str, password: &str) -> Result<String, String
     let conf = upsert_network(&old, ssid, password);
     fs::write(conf_path, conf)
         .map_err(|e| tr!(
-            "Не удалось записать {conf_path}: {e}",
-            "Could not write {conf_path}: {e}",
-            "Не вдалося записати {conf_path}: {e}",
+            "Не удалось записать {0}: {1}",
+            "Could not write {0}: {1}",
+            "Не вдалося записати {0}: {1}", conf_path, e
         ))?;
 
     let _ = Command::new("killall").arg("wpa_supplicant").status();
@@ -267,9 +267,9 @@ pub fn connect_wifi_network(ssid: &str, password: &str) -> Result<String, String
         .args(["-B", "-i", &iface, "-c", conf_path])
         .output()
         .map_err(|e| tr!(
-            "Не удалось запустить wpa_supplicant: {e}",
-            "Could not start wpa_supplicant: {e}",
-            "Не вдалося запустити wpa_supplicant: {e}",
+            "Не удалось запустить wpa_supplicant: {0}",
+            "Could not start wpa_supplicant: {0}",
+            "Не вдалося запустити wpa_supplicant: {0}", e
         ))?;
     if !wpa_out.status.success() {
         return Err(tr!(
@@ -289,10 +289,10 @@ pub fn connect_wifi_network(ssid: &str, password: &str) -> Result<String, String
     }
     if !linked {
         return Err(tr!(
-            "Не удалось авторизоваться в «{ssid}» (проверьте пароль Wi-Fi)",
-            "Could not authenticate to “{ssid}” (check the Wi-Fi password)",
-            "Не вдалося авторизуватися в «{ssid}» (перевірте пароль Wi-Fi)"
-        ));
+            "Не удалось авторизоваться в «{0}» (проверьте пароль Wi-Fi)",
+            "Could not authenticate to “{0}” (check the Wi-Fi password)",
+            "Не вдалося авторизуватися в «{0}» (перевірте пароль Wi-Fi)"
+        , ssid));
     }
 
     // Acquire IP + DNS via DHCP. The client stays in the background (-b) and renews the
@@ -315,9 +315,9 @@ pub fn connect_wifi_network(ssid: &str, password: &str) -> Result<String, String
 
     let ip = query_iface_ipv4(&iface).unwrap_or_else(|| "DHCP...".to_string());
     Ok(tr!(
-        "Подключено к Wi-Fi «{ssid}» ({iface}: {ip})",
-        "Connected to Wi-Fi “{ssid}” ({iface}: {ip})",
-        "Підключено до Wi-Fi «{ssid}» ({iface}: {ip})",
+        "Подключено к Wi-Fi «{0}» ({1}: {2})",
+        "Connected to Wi-Fi “{0}” ({1}: {2})",
+        "Підключено до Wi-Fi «{0}» ({1}: {2})", ssid, iface, ip
     ))
 }
 

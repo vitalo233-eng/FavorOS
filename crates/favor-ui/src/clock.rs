@@ -64,6 +64,43 @@ const MS_RU: [&str; 12] = ["янв", "фев", "мар", "апр", "мая", "и
 const MS_UK: [&str; 12] = ["січ", "лют", "бер", "кві", "тра", "чер", "лип", "сер", "вер", "жов", "лис", "гру"];
 const MS_EN: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
+/// True when the language's names and patterns come from CLDR data instead of the tables here.
+fn from_cldr(lang: &str) -> bool {
+    !matches!(lang, "ru" | "uk" | "en")
+}
+
+fn cldr(lang: &str, key: &str) -> Option<&'static str> {
+    favor_config::i18n::cldr_of(lang, key)
+}
+
+/// Fills a CLDR date pattern ({weekday} {month} {day} …) for `t`.
+fn fill(lang: &str, pattern: &str, t: &DateTime) -> String {
+    let get = |k: String| cldr(lang, &k).unwrap_or("").to_string();
+    pattern
+        .replace("{weekday_abbr}", &get(format!("@day_abbr_fmt.{}", t.weekday)))
+        .replace("{weekday}", &get(format!("@day.{}", t.weekday)))
+        .replace("{month_abbr}", &get(format!("@month_abbr.{}", t.month)))
+        .replace("{month_sa}", &get(format!("@month.{}", t.month)))
+        .replace("{month_num}", &t.month.to_string())
+        .replace("{month}", &get(format!("@month_fmt.{}", t.month)))
+        .replace("{day}", &t.day.to_string())
+        .replace("{year}", &t.year.to_string())
+}
+
+/// A date in a CLDR language, or `None` when its data is missing.
+fn cldr_date(lang: &str, key: &str, t: &DateTime) -> Option<String> {
+    cldr(lang, key).map(|p| fill(lang, p, t))
+}
+
+/// First day of the week for the calendar: true when it is Sunday.
+pub fn sunday_first(lang: &str) -> bool {
+    match lang {
+        "ru" | "uk" => false,
+        "en" => true,
+        _ => cldr(lang, "@first_day") == Some("6"),
+    }
+}
+
 fn pick<'a>(lang: &str, ru: &'a [&'a str], uk: &'a [&'a str], en: &'a [&'a str]) -> &'a [&'a str] {
     match lang {
         "ru" => ru,
@@ -89,6 +126,11 @@ pub fn time_text(t: &DateTime, h24: bool, seconds: bool) -> String {
 
 /// Panel date: "пн, 7 дек" / "Mon, Dec 7".
 pub fn short_date(t: &DateTime, lang: &str) -> String {
+    if from_cldr(lang) {
+        if let Some(d) = cldr_date(lang, "@pattern.short_date", t) {
+            return d;
+        }
+    }
     let wd = pick(lang, &WDS_RU, &WDS_UK, &WDS_EN)[t.weekday as usize];
     let m = pick(lang, &MS_RU, &MS_UK, &MS_EN)[t.month as usize - 1];
     if lang == "ru" || lang == "uk" {
@@ -100,6 +142,11 @@ pub fn short_date(t: &DateTime, lang: &str) -> String {
 
 /// Greeting / lock screen date: "понедельник, 7 декабря" / "Monday, December 7".
 pub fn long_date(t: &DateTime, lang: &str) -> String {
+    if from_cldr(lang) {
+        if let Some(d) = cldr_date(lang, "@pattern.long_date", t) {
+            return d;
+        }
+    }
     let wd = pick(lang, &WD_RU, &WD_UK, &WD_EN)[t.weekday as usize];
     match lang {
         "ru" => format!("{wd}, {} {}", t.day, MG_RU[t.month as usize - 1]),
@@ -110,11 +157,22 @@ pub fn long_date(t: &DateTime, lang: &str) -> String {
 
 /// Month names in the nominative case: "Январь", "January".
 pub fn month_names(lang: &str) -> Vec<String> {
+    if from_cldr(lang) {
+        let v: Vec<String> = (1..=12).filter_map(|m| cldr(lang, &format!("@month.{m}")).map(str::to_string)).collect();
+        if v.len() == 12 {
+            return v;
+        }
+    }
     pick(lang, &MN_RU, &MN_UK, &MN_EN).iter().map(|s| s.to_string()).collect()
 }
 
 /// "вторник, 8 декабря 2026" / "Tuesday, December 8, 2026".
 pub fn full_date(t: &DateTime, lang: &str) -> String {
+    if from_cldr(lang) {
+        if let Some(d) = cldr_date(lang, "@pattern.full_date", t) {
+            return d;
+        }
+    }
     match lang {
         "ru" | "uk" => format!("{} {}", long_date(t, lang), t.year),
         _ => format!("{}, {}", long_date(t, lang), t.year),
@@ -123,11 +181,28 @@ pub fn full_date(t: &DateTime, lang: &str) -> String {
 
 /// "Декабрь 2026" for the calendar header.
 pub fn month_title(year: i32, month: u32, lang: &str) -> String {
+    if from_cldr(lang) {
+        let t = DateTime { year, month, day: 1, weekday: weekday_of(year, month, 1), hour: 0, minute: 0, second: 0 };
+        if let Some(d) = cldr_date(lang, "@pattern.month_year", &t) {
+            return d;
+        }
+    }
     format!("{} {year}", pick(lang, &MN_RU, &MN_UK, &MN_EN)[month as usize - 1])
 }
 
 /// Weekday headers in display order (Monday first for ru/uk, Sunday first for en).
 pub fn weekday_headers(lang: &str) -> Vec<String> {
+    if from_cldr(lang) {
+        let names: Vec<String> = (0..7).filter_map(|d| cldr(lang, &format!("@day_short.{d}")).map(str::to_string)).collect();
+        if names.len() == 7 {
+            if sunday_first(lang) {
+                let mut v = vec![names[6].clone()];
+                v.extend_from_slice(&names[..6]);
+                return v;
+            }
+            return names;
+        }
+    }
     let names: Vec<String> = pick(lang, &WDS_RU, &WDS_UK, &WDS_EN)
         .iter()
         .map(|s| {
@@ -233,6 +308,17 @@ mod tests {
         assert_eq!(month_title(2026, 12, "ru"), "Декабрь 2026");
         assert_eq!(weekday_headers("ru")[0], "Пн");
         assert_eq!(weekday_headers("en")[0], "Sun");
+    }
+
+    #[test]
+    fn cldr_languages() {
+        let t = dt(2026, 12, 8, 14, 5);
+        assert_eq!(long_date(&t, "de"), "Dienstag, 8. Dezember");
+        assert_eq!(short_date(&t, "ja"), "12月8日(火)");
+        assert_eq!(month_title(2026, 3, "fr"), "mars 2026");
+        assert_eq!(weekday_headers("de")[0], "Mo.");
+        assert!(sunday_first("ja") && !sunday_first("de"));
+        assert_eq!(month_names("pl")[0], "styczeń");
     }
 
     #[test]

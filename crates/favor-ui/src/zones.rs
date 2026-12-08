@@ -48,7 +48,8 @@ impl Zone {
         match lang {
             "ru" => self.ru,
             "uk" => self.uk,
-            _ => self.en,
+            "en" => self.en,
+            _ => favor_config::i18n::cldr_of(lang, &format!("@zone.{}", self.id)).unwrap_or(self.en),
         }
     }
 
@@ -60,14 +61,16 @@ impl Zone {
         format!("(UTC{}) {}", offset_text(self.offset_min), self.name(lang))
     }
 
-    fn haystack(&self) -> String {
+    fn haystack(&self, lang: &str) -> String {
         let h = self.offset_min / 60;
+        let local = if matches!(lang, "ru" | "uk" | "en") { "" } else { self.name(lang) };
         format!(
-            "{} {} {} {} utc{} {}{} gmt{}",
+            "{} {} {} {} {} utc{} {}{} gmt{}",
             self.id,
             self.en,
             self.ru,
             self.uk,
+            local,
             offset_text(self.offset_min),
             if self.offset_min < 0 { "-" } else { "+" },
             h.abs(),
@@ -111,12 +114,17 @@ pub fn coords(id: &str) -> Option<(f64, f64)> {
 
 /// Indices of zones whose names (any language), id or offset contain every word of `query`.
 pub fn filter(zones: &[Zone], query: &str) -> Vec<usize> {
+    filter_in(zones, query, "en")
+}
+
+/// `filter`, also matching names in `lang`.
+pub fn filter_in(zones: &[Zone], query: &str, lang: &str) -> Vec<usize> {
     let words: Vec<String> = query.to_lowercase().split_whitespace().map(String::from).collect();
     zones
         .iter()
         .enumerate()
         .filter(|(_, z)| {
-            let h = z.haystack();
+            let h = z.haystack(lang);
             words.iter().all(|w| h.contains(w.as_str()))
         })
         .map(|(i, _)| i)
@@ -144,8 +152,8 @@ impl Picker {
 
     /// Items matching `query`, labelled in the current language.
     pub fn query(&self, query: &str) -> slint::ModelRc<slint::SharedString> {
-        let idx = filter(&self.zones, query);
         let lang = self.lang.borrow();
+        let idx = filter_in(&self.zones, query, &lang);
         let v: Vec<slint::SharedString> = idx.iter().map(|i| self.zones[*i].label(&lang).into()).collect();
         *self.shown.borrow_mut() = idx;
         slint::ModelRc::new(slint::VecModel::from(v))
@@ -187,6 +195,8 @@ mod tests {
         assert_eq!(filter(&z, "").len(), z.len());
         assert_eq!(z[index_of(&z, "UTC").unwrap()].label("ru"), "Всемирное координированное время (UTC)");
         assert_eq!(coords("Europe/Kiev"), Some((50.4333, 30.5167)));
+        assert_eq!(kyiv.label("de"), "(UTC+02:00) Kiew, Ukraine");
+        assert!(filter_in(&z, "kiew", "de").iter().any(|i| z[*i].id == "Europe/Kyiv"));
         let p = Picker::new("uk");
         let _ = p.query("варшав");
         assert_eq!(p.picked(0).unwrap().id, "Europe/Warsaw");

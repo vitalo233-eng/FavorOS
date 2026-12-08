@@ -31,7 +31,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (w, h) = (760u32, 560u32);
     window.set_size(slint::PhysicalSize::new(w, h));
     ui.show()?;
-    for (lang, _) in favor_ui::LANGUAGES {
+    for lang in ["ru", "en", "uk"] {
         favor_ui::apply_language(lang);
         for dark in [true, false] {
             ui.set_dark(dark);

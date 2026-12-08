@@ -302,10 +302,10 @@ pub fn check_github_updates(repo: &str, current_version: &str) -> UpdateCheckRes
         Ok(o) => o,
         Err(e) => {
             return UpdateCheckResult::Error(tr!(
-                "Не удалось запустить curl для проверки GitHub Releases: {e}",
-                "Could not start curl to check GitHub Releases: {e}",
-                "Не вдалося запустити curl для перевірки GitHub Releases: {e}"
-            ));
+                "Не удалось запустить curl для проверки GitHub Releases: {0}",
+                "Could not start curl to check GitHub Releases: {0}",
+                "Не вдалося запустити curl для перевірки GitHub Releases: {0}"
+            , e));
         }
     };
 
@@ -323,9 +323,9 @@ pub fn check_github_updates(repo: &str, current_version: &str) -> UpdateCheckRes
                 ).to_string()
             } else {
                 tr!(
-                    "Ошибка сети при обращении к GitHub: {stderr}",
-                    "Network error while contacting GitHub: {stderr}",
-                    "Помилка мережі під час звернення до GitHub: {stderr}",
+                    "Ошибка сети при обращении к GitHub: {0}",
+                    "Network error while contacting GitHub: {0}",
+                    "Помилка мережі під час звернення до GitHub: {0}", stderr
                 )
             });
         }
@@ -340,9 +340,9 @@ pub fn check_github_updates(repo: &str, current_version: &str) -> UpdateCheckRes
             ).to_string()
         } else {
             tr!(
-                "Ошибка соединения с GitHub: {stderr}",
-                "GitHub connection error: {stderr}",
-                "Помилка зʼєднання з GitHub: {stderr}",
+                "Ошибка соединения с GitHub: {0}",
+                "GitHub connection error: {0}",
+                "Помилка зʼєднання з GitHub: {0}", stderr
             )
         });
     }
@@ -363,9 +363,9 @@ pub fn check_github_updates(repo: &str, current_version: &str) -> UpdateCheckRes
                 }
             }
             Err(e) => UpdateCheckResult::Error(tr!(
-                "Некорректный ответ GitHub API: {e}",
-                "Invalid GitHub API response: {e}",
-                "Некоректна відповідь GitHub API: {e}",
+                "Некорректный ответ GitHub API: {0}",
+                "Invalid GitHub API response: {0}",
+                "Некоректна відповідь GitHub API: {0}", e
             )),
         },
         404 => UpdateCheckResult::NoReleasesYet {
@@ -379,10 +379,10 @@ pub fn check_github_updates(repo: &str, current_version: &str) -> UpdateCheckRes
             ).to_string(),
         ),
         code => UpdateCheckResult::Error(tr!(
-            "GitHub API вернул HTTP {code}. Репозиторий: {repo}",
-            "GitHub API returned HTTP {code}. Repository: {repo}",
-            "GitHub API повернув HTTP {code}. Репозиторій: {repo}"
-        )),
+            "GitHub API вернул HTTP {0}. Репозиторий: {1}",
+            "GitHub API returned HTTP {0}. Repository: {1}",
+            "GitHub API повернув HTTP {0}. Репозиторій: {1}"
+        , code, repo)),
     }
 }
 
@@ -408,20 +408,20 @@ pub fn download_and_stage_update(
             )
         };
         return Err(tr!(
-            "{hint} Страница релиза: {}",
-            "{hint} Release page: {}",
-            "{hint} Сторінка релізу: {}",
-            release.html_url,
+            "{1} Страница релиза: {}",
+            "{1} Release page: {}",
+            "{1} Сторінка релізу: {}",
+            release.html_url, hint
         ));
     };
 
     let sys_dir = sysroot_dir.join("system");
     fs::create_dir_all(&sys_dir)
         .map_err(|e| tr!(
-            "Не удалось создать каталог {}: {e}",
-            "Could not create folder {}: {e}",
-            "Не вдалося створити каталог {}: {e}",
-            sys_dir.display(),
+            "Не удалось создать каталог {}: {1}",
+            "Could not create folder {}: {1}",
+            "Не вдалося створити каталог {}: {1}",
+            sys_dir.display(), e
         ))?;
 
     let tmp_path = sys_dir.join("favor-rootfs.sqsh.downloading");
@@ -447,9 +447,9 @@ pub fn download_and_stage_update(
         ])
         .output()
         .map_err(|e| tr!(
-            "Не удалось запустить загрузку curl: {e}",
-            "Could not start the curl download: {e}",
-            "Не вдалося запустити завантаження curl: {e}",
+            "Не удалось запустить загрузку curl: {0}",
+            "Could not start the curl download: {0}",
+            "Не вдалося запустити завантаження curl: {0}", e
         ))?;
 
     if !dl.status.success() {
@@ -459,7 +459,7 @@ pub fn download_and_stage_update(
             "Ошибка скачивания {}: {}", "Download error {}: {}", "Помилка завантаження {}: {}",
             asset.name,
             if err.is_empty() {
-                tr!("код выхода {:?}", "exit code {:?}", "код виходу {:?}", dl.status.code())
+                tr!("код выхода {}", "exit code {}", "код виходу {}", format!("{:?}", dl.status.code()))
             } else {
                 err
             }
@@ -522,9 +522,9 @@ pub fn download_and_stage_update(
     let _ = fs::remove_file(&pending_path);
     fs::rename(&tmp_path, &pending_path)
         .map_err(|e| tr!(
-            "Не удалось подготовить файл обновления: {e}",
-            "Could not prepare the update file: {e}",
-            "Не вдалося підготувати файл оновлення: {e}",
+            "Не удалось подготовить файл обновления: {0}",
+            "Could not prepare the update file: {0}",
+            "Не вдалося підготувати файл оновлення: {0}", e
         ))?;
     let _ = fs::remove_file(&rollback_flag);
 
@@ -549,11 +549,11 @@ pub fn download_and_stage_update(
     };
 
     Ok(tr!(
-        "Обновление FavorOS {} ({:.1} МБ, {sha_note}) готово к установке. Перезагрузите компьютер для применения.",
-        "FavorOS update {} ({:.1} MB, {sha_note}) is ready to install. Restart the computer to apply it.",
-        "Оновлення FavorOS {} ({:.1} МБ, {sha_note}) готове до встановлення. Перезавантажте компʼютер, щоб застосувати його.",
+        "Обновление FavorOS {} ({:.1} МБ, {2}) готово к установке. Перезагрузите компьютер для применения.",
+        "FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.",
+        "Оновлення FavorOS {} ({:.1} МБ, {2}) готове до встановлення. Перезавантажте компʼютер, щоб застосувати його.",
         release.clean_version(),
-        size_mb
+        size_mb, sha_note
     ))
 }
 
@@ -585,9 +585,9 @@ pub fn stage_rollback_previous(sysroot_dir: &Path) -> Result<String, String> {
     let _ = fs::remove_file(sys_dir.join("update-pending.toml"));
     fs::write(sys_dir.join("update-rollback.flag"), "rollback=1\n")
         .map_err(|e| tr!(
-            "Не удалось записать флаг отката: {e}",
-            "Could not write the rollback flag: {e}",
-            "Не вдалося записати прапорець відкату: {e}",
+            "Не удалось записать флаг отката: {0}",
+            "Could not write the rollback flag: {0}",
+            "Не вдалося записати прапорець відкату: {0}", e
         ))?;
     Ok(pick(
         "Запланирован откат на предыдущую версию FavorOS. Перезагрузите систему для выполнения.",
@@ -798,10 +798,10 @@ pub fn sha256_bytes(data: &[u8]) -> String {
 pub fn sha256_file(path: &Path) -> Result<String, String> {
     let mut file =
         File::open(path).map_err(|e| tr!(
-            "Не удалось открыть {} для SHA-256: {e}",
-            "Could not open {} for SHA-256: {e}",
-            "Не вдалося відкрити {} для SHA-256: {e}",
-            path.display(),
+            "Не удалось открыть {} для SHA-256: {1}",
+            "Could not open {} for SHA-256: {1}",
+            "Не вдалося відкрити {} для SHA-256: {1}",
+            path.display(), e
         ))?;
     let mut hasher = Sha256::new();
     let mut buf = [0u8; 65_536];
@@ -809,10 +809,10 @@ pub fn sha256_file(path: &Path) -> Result<String, String> {
         let n = file
             .read(&mut buf)
             .map_err(|e| tr!(
-                "Ошибка чтения {} для SHA-256: {e}",
-                "Error reading {} for SHA-256: {e}",
-                "Помилка читання {} для SHA-256: {e}",
-                path.display(),
+                "Ошибка чтения {} для SHA-256: {1}",
+                "Error reading {} for SHA-256: {1}",
+                "Помилка читання {} для SHA-256: {1}",
+                path.display(), e
             ))?;
         if n == 0 {
             break;
@@ -949,9 +949,9 @@ impl<'a> JsonParser<'a> {
             self.skip_ws();
             if self.peek() != Some(b':') {
                 return Err(tr!(
-                    "Ожидалось ':' после ключа \"{key}\"",
-                    "Expected ':' after key \"{key}\"",
-                    "Очікувалося ':' після ключа \"{key}\"",
+                    "Ожидалось ':' после ключа \"{0}\"",
+                    "Expected ':' after key \"{0}\"",
+                    "Очікувалося ':' після ключа \"{0}\"", key
                 ));
             }
             self.pos += 1;
@@ -1099,9 +1099,9 @@ impl<'a> JsonParser<'a> {
             "Некоректний \\uXXXX",
         ).to_string())?;
         u16::from_str_radix(s, 16).map_err(|_| tr!(
-            "Некорректное hex-число \\u{s}",
-            "Invalid hex number \\u{s}",
-            "Некоректне hex-число \\u{s}",
+            "Некорректное hex-число \\u{0}",
+            "Invalid hex number \\u{0}",
+            "Некоректне hex-число \\u{0}", s
         ))
     }
 
@@ -1127,9 +1127,9 @@ impl<'a> JsonParser<'a> {
         let n = s
             .parse::<f64>()
             .map_err(|_| tr!(
-                "Не удалось разобрать число '{s}'",
-                "Could not parse number '{s}'",
-                "Не вдалося розібрати число '{s}'",
+                "Не удалось разобрать число '{0}'",
+                "Could not parse number '{0}'",
+                "Не вдалося розібрати число '{0}'", s
             ))?;
         Ok(JsonVal::Num(n))
     }

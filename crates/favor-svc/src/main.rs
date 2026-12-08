@@ -58,7 +58,7 @@ fn send(flags: &[&str], verb: &str, names: &[String]) -> i32 {
             code
         }
         Err(e) => {
-            eprintln!("{}", favor_config::tr!("Менеджер служб FavorOS не отвечает ({}: {e}).", "The FavorOS service manager is not responding ({}: {e}).", "Менеджер служб FavorOS не відповідає ({}: {e}).", daemon::SOCK));
+            eprintln!("{}", favor_config::tr!("Менеджер служб FavorOS не отвечает ({}: {1}).", "The FavorOS service manager is not responding ({}: {1}).", "Менеджер служб FavorOS не відповідає ({}: {1}).", daemon::SOCK, e));
             eprintln!("{}", favor_config::i18n::pick("Запустите его: favor-svc daemon &", "Start it: favor-svc daemon &", "Запустіть його: favor-svc daemon &"));
             1
         }
@@ -149,7 +149,7 @@ fn systemctl(args: &[String]) -> i32 {
         }
         "mask" | "unmask" => {
             let v = if verb == "mask" { "disable" } else { "enable" };
-            eprintln!("{}", favor_config::tr!("Примечание: «{verb}» выполняется как «{v}».", "Note: \"{verb}\" is run as \"{v}\".", "Примітка: «{verb}» виконується як «{v}»."));
+            eprintln!("{}", favor_config::tr!("Примечание: «{0}» выполняется как «{1}».", "Note: \"{0}\" is run as \"{1}\".", "Примітка: «{0}» виконується як «{1}».", verb, v));
             return send(&flags, v, &names);
         }
         _ => {}
@@ -159,7 +159,7 @@ fn systemctl(args: &[String]) -> i32 {
     for o in &other {
         match unit::other_type(o) {
             Some("target") => {}
-            _ => eprintln!("{}", favor_config::tr!("{o}: этот тип юнитов в FavorOS не поддерживается, пропускаю.", "{o}: this unit type is not supported in FavorOS, skipping.", "{o}: цей тип юнітів у FavorOS не підтримується, пропускаю.")),
+            _ => eprintln!("{}", favor_config::tr!("{0}: этот тип юнитов в FavorOS не поддерживается, пропускаю.", "{0}: this unit type is not supported in FavorOS, skipping.", "{0}: цей тип юнітів у FavorOS не підтримується, пропускаю.", o)),
         }
     }
     if svc.is_empty() && !other.is_empty() {

@@ -135,12 +135,7 @@ fn load_into(ui: &SettingsWindow, s: &Settings) {
     ui.set_auto_timezone(s.locale.auto_timezone);
     ui.set_clock_24h(s.panel.clock_24h);
     ui.set_battery_percent(s.panel.show_battery_percent);
-    ui.set_language(
-        favor_ui::LANGUAGES
-            .iter()
-            .position(|(c, _)| *c == s.locale.language)
-            .unwrap_or(0) as i32,
-    );
+    ui.set_language(favor_ui::language_index(&s.locale.language));
     ui.set_timezone_id(favor_ui::zones::canonical(&s.locale.timezone).into());
     ui.set_touchpad_speed(s.pointer.touchpad_speed.clamp(-1.0, 1.0) as f32);
     ui.set_touchpad_natural_scroll(s.pointer.touchpad_natural_scroll);
@@ -217,8 +212,7 @@ fn store_from(ui: &SettingsWindow, s: &mut Settings) {
     s.locale.auto_timezone = ui.get_auto_timezone();
     s.panel.clock_24h = ui.get_clock_24h();
     s.panel.show_battery_percent = ui.get_battery_percent();
-    s.locale.language = favor_ui::LANGUAGES[ui.get_language().clamp(0, 2) as usize]
-        .0
+    s.locale.language = favor_ui::language_code(ui.get_language())
         .to_string();
     let zone = ui.get_timezone_id();
     if !zone.is_empty() {
@@ -285,6 +279,50 @@ fn link_timezone(zone: &str) {
     favor_sys::timesync::link_timezone(zone);
 }
 
+/// "Deutsch — German" rows of the language picker matching `query`; also returns their indices.
+fn language_rows(query: &str) -> (Vec<SharedString>, Vec<i32>) {
+    let q = query.trim().to_lowercase();
+    favor_ui::languages()
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| q.is_empty() || l.native.to_lowercase().contains(&q) || l.english.to_lowercase().contains(&q))
+        .map(|(i, l)| {
+            let row = if l.native == l.english { l.native.to_string() } else { format!("{} — {}", l.native, l.english) };
+            (SharedString::from(row), i as i32)
+        })
+        .unzip()
+}
+
+fn wire_languages(ui: &SettingsWindow) {
+    let shown = Rc::new(std::cell::RefCell::new(Vec::<i32>::new()));
+    let set = {
+        let shown = shown.clone();
+        move |ui: &SettingsWindow, q: &str| {
+            let (rows, idx) = language_rows(q);
+            *shown.borrow_mut() = idx;
+            ui.set_language_items(ModelRc::new(VecModel::from(rows)));
+            ui.set_language_label(favor_ui::languages().get(ui.get_language() as usize).map(|l| l.native).unwrap_or("English").into());
+        }
+    };
+    set(ui, "");
+    let weak = ui.as_weak();
+    let s2 = set.clone();
+    ui.on_language_query(move |q| {
+        if let Some(ui) = weak.upgrade() {
+            s2(&ui, &q);
+        }
+    });
+    let weak = ui.as_weak();
+    ui.on_language_picked(move |row| {
+        let Some(ui) = weak.upgrade() else { return };
+        let Some(i) = shown.borrow().get(row as usize).copied() else { return };
+        ui.set_language(i);
+        set(&ui, "");
+        ui.invoke_language_changed(i);
+        ui.invoke_changed();
+    });
+}
+
 /// The zone list of the language page in `lang`.
 fn set_zone_names(ui: &SettingsWindow, zones: &favor_ui::zones::Picker, lang: &str) {
     zones.set_lang(lang);
@@ -340,8 +378,7 @@ fn build_ui(settings: &Settings) -> Result<SettingsWindow, slint::PlatformError>
     let ui = SettingsWindow::new()?;
     favor_ui::init_app("favor-settings", &settings.locale.language);
     ui.set_wallpapers(wallpaper_model());
-    let langs: Vec<SharedString> = favor_ui::LANGUAGES.iter().map(|(_, n)| (*n).into()).collect();
-    ui.set_languages(ModelRc::new(VecModel::from(langs)));
+    ui.set_languages(favor_ui::language_names());
     ui.set_about(about::collect());
     ui.on_matches(|title, query| title.to_lowercase().contains(query.to_lowercase().trim()));
     load_into(&ui, settings);
@@ -363,6 +400,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let zones = favor_ui::zones::Picker::new(&settings.borrow().locale.language);
     set_zone_names(&ui, &zones, &settings.borrow().locale.language);
     wire_zones(&ui, &zones);
+    wire_languages(&ui);
 
     let weak = ui.as_weak();
     let s2 = settings.clone();
@@ -402,7 +440,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let root = root.clone();
         let zones = zones.clone();
         ui.on_language_changed(move |i| {
-            let code = favor_ui::LANGUAGES[i.clamp(0, 2) as usize].0;
+            let code = favor_ui::language_code(i);
             favor_ui::apply_language(code);
             if let Some(ui) = weak.upgrade() {
                 set_zone_names(&ui, &zones, code);
@@ -597,7 +635,7 @@ mod tests {
     fn translations_match_slint_ui() {
         let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
         let slint_src = std::fs::read_to_string(base.join("ui/settings.slint")).unwrap();
-        let tsv = std::fs::read_to_string(base.join("po/translations.tsv")).unwrap();
+        let tsv = std::fs::read_to_string(base.join("../../i18n/ru.tsv")).unwrap();
 
         let mut ids: Vec<String> = Vec::new();
         let bytes = slint_src.as_bytes();
@@ -630,12 +668,12 @@ mod tests {
                 continue;
             }
             let parts: Vec<&str> = line.split('\t').collect();
-            assert_eq!(parts.len(), 3, "bad translations.tsv line: {line:?}");
+            assert!(parts.len() >= 2, "bad i18n/ru.tsv line: {line:?}");
             tsv_keys.insert(parts[0].to_string());
         }
 
         let missing_tsv: Vec<&String> = ids.iter().filter(|id| !tsv_keys.contains(*id)).collect();
-        assert!(missing_tsv.is_empty(), "missing in translations.tsv: {missing_tsv:?}");
+        assert!(missing_tsv.is_empty(), "missing in i18n/ru.tsv: {missing_tsv:?}");
 
         for lang in ["ru", "uk"] {
             let po = std::fs::read_to_string(

@@ -11,12 +11,31 @@ pub fn slint_library_path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ui").join("lib.slint")
 }
 
-/// Languages the system UI ships: (code, native name).
-pub const LANGUAGES: &[(&str, &str)] = &[("ru", "Русский"), ("en", "English"), ("uk", "Українська")];
+/// Interface languages (`i18n/languages.tsv`), in the order offered to the user.
+pub fn languages() -> &'static [favor_config::i18n::Language] {
+    favor_config::i18n::languages()
+}
 
-/// Switches bundled Slint translations at runtime. English is the source language.
+/// Code of the language at position `i` of `languages()` (English when out of range).
+pub fn language_code(i: i32) -> &'static str {
+    usize::try_from(i).ok().and_then(|i| languages().get(i)).map(|l| l.code).unwrap_or("en")
+}
+
+/// Position of a language code in `languages()`.
+pub fn language_index(code: &str) -> i32 {
+    favor_config::i18n::language_index(code) as i32
+}
+
+/// Native names ("Deutsch", "日本語") for a language picker.
+pub fn language_names() -> slint::ModelRc<slint::SharedString> {
+    let v: Vec<slint::SharedString> = languages().iter().map(|l| l.native.into()).collect();
+    slint::ModelRc::new(slint::VecModel::from(v))
+}
+
+/// Switches bundled Slint translations and Rust messages at runtime. English is the source
+/// language; any code of `languages()` works (`de_AT` finds `de`).
 pub fn apply_language(code: &str) {
-    let code = if LANGUAGES.iter().any(|(c, _)| *c == code) { code } else { "en" };
+    let code = favor_config::i18n::language(code).code;
     favor_config::i18n::set_lang(code);
     // "en" has no catalogue: selecting it restores the source strings.
     let _ = slint::select_bundled_translation(code);

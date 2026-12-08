@@ -266,10 +266,10 @@ pub fn terminate_process(pid: u32) -> Result<(), String> {
         Ok(())
     } else {
         Err(tr!(
-            "Не удалось завершить PID {pid}: {}",
-            "Could not end PID {pid}: {}",
-            "Не вдалося завершити PID {pid}: {}",
-            std::io::Error::last_os_error()
+            "Не удалось завершить PID {1}: {}",
+            "Could not end PID {1}: {}",
+            "Не вдалося завершити PID {1}: {}",
+            std::io::Error::last_os_error(), pid
         ))
     }
 }

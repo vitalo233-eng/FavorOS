@@ -1,0 +1,1574 @@
+# English source	translation
+       Restart the computer: favor-init will apply it atomically with a .prev backup.	       Перезавантажте компʼютер — favor-init застосує його атомарно з резервною копією .prev.
+  [OK] Case-insensitive NT Registry: {0}	  [OK] Case-insensitive Реєстр NT : {0}
+  [OK] FavorOS {1} update prepared ({}).	  [OK] Оновлення FavorOS {1} підготовлено ({}).
+  [{}] Drive C:\\         : {} (casefold={})	  [{}] Диск C:\\          : {} (casefold={})
+  [{}] Flatpak store     : {}	  [{}] Магазин Flatpak   : {}
+  [{}] Kernel /dev/ntsync: {}	  [{}] Ядро /dev/ntsync  : {}
+  [{}] KVM virtualization: {}	  [{}] Віртуалізація KVM : {}
+  [{}] Module /dev/favor_nt: {}	  [{}] Модуль /dev/favor_nt: {}
+  [{}] Module binfmt_pe  : {}	  [{}] Модуль binfmt_pe  : {}
+  [{}] Wayland session   : {}	  [{}] Wayland сеанс     : {}
+  [{}] Win32 engine      : {}	  [{}] Рушій Win32       : {}
+  Architecture   : {}	  Архітектура    : {}
+  Command        : {}	  Команда        : {}
+  Current version: {0}	  Поточна версія : {0}
+  Database rules : {}	  Правила бази   : {}
+  Downloading    : {0}	  Завантаження   : {0}
+  Drive C:\\   : {}	  Диск C:\\    : {}
+  Drive Z:\\   : {}	  Диск Z:\\    : {}
+  Environment    :	  Оточення       :
+  Graphics       : {}	  Графіка        : {}
+  Hint           : run `favor update --apply` or open \"Settings -> OS Update\".	  Підказка       : виконайте `favor update --apply` або відкрийте «Налаштування -> Оновлення ОС».
+  Icon saved: {} ({} bytes)	  Іконку збережено: {} ({} байт)
+  Icons in .rsrc : {}	  Іконок у .rsrc : {}
+  Imports ({})    : {}	  Імпорти ({})    : {}
+  Installer      : {}	  Інсталятор     : {}
+  Latest release : {0} ({1})	  Останній реліз : {0} ({1})
+  Linux path     : {}	  Linux-шлях     : {}
+  Manifest DPI   : {}	  Маніфест DPI   : {}
+  Manifest UAC   : {}	  Маніфест UAC   : {}
+  OS root     : {}	  Корінь ОС   : {}
+  OTA image      : not attached (expected favoros-rootfs.sqsh in the release).	  OTA-образ      : не прикріплено (очікується favoros-rootfs.sqsh у релізі).
+  OTA image      : {0}	  OTA-образ      : {0}
+  Page           : https://github.com/{0}/releases	  Сторінка       : https://github.com/{0}/releases
+  Repository     : https://github.com/{0}	  Репозиторій    : https://github.com/{0}
+  Runtimes       : {}	  Рантайми       : {}
+  Sections ({})   : {}	  Секції ({})     : {}
+  Shader cache: {}	  Кеш шейдерів: {}
+  Status         : FavorOS {0} is up to date.	  Статус         : встановлено актуальну версію FavorOS {0}.
+  Status         : the repository has no published releases yet.	  Статус         : у репозиторії поки немає опублікованих релізів.
+  Status         : update available {0} -> {1}!	  Статус         : доступне оновлення {0} -> {1}!
+  Subsystem      : {}	  Підсистема     : {}
+  Target type    : {}	  Тип цілі       : {}
+  Type           : {}	  Тип            : {}
+  Wayland driver : {}	  Wayland-драйвер: {}
+  Win32 engine   : {}	  Рушій Win32    : {}
+  Windows path   : {}	  Windows-шлях   : {}
+  Windows version: {}	  Версія Windows : {}
+ • firewall: {0}	 • брандмауер: {0}
+ • port {}/TCP opened in the firewall	 • порт {}/TCP відкрито в брандмауері
+ • RDP firewall rule disabled	 • правило RDP у брандмауері вимкнено
+ • SSH firewall rule disabled	 • правило SSH у брандмауері вимкнено
+ • VNC firewall rule disabled	 • правило VNC у брандмауері вимкнено
+% Utilization	% завантаження
+(built-in FavorOS service)	(вбудована служба FavorOS)
+(outside C:\\)	(поза C:\\)
++ Copy	+ Копіювати
++ Drive C:	+ Диск C:
++ EFI	+ EFI
+, view only	, лише перегляд
+.deb package (Debian / Ubuntu)	Пакет .deb (Debian / Ubuntu)
+.rpm package (Fedora / Red Hat)	Пакет .rpm (Fedora / Red Hat)
+/s	/с
+1 hour	1 год
+1 min	1 хв
+10 min	10 хв
+15 min	15 хв
+2 hours	2 год
+2 min	2 хв
+20 min	20 хв
+24-hour clock	24-годинний формат
+3 and 4	3 і 4
+30 days	30 днів
+30 min	30 хв
+45 min	45 хв
+5 min	5 хв
+60 seconds	60 секунд
+7 days	7 днів
+<not installed>	<не встановлено>
+=== PE analysis: {} ===	=== PE-аналіз: {} ===
+[Preview] Checking {} selected disks and clearing old metadata...	[Попередній перегляд] Перевірка {} вибраних дисків і очищення старих метаданих...
+[Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Попередній перегляд] Розгортання FavorOS 0.5 і профілю C:\\Users\\{} (пароль: {}, автовхід: {})
+[Preview] mdadm {}	[Попередній перегляд] mdadm {}
+[Preview] Mirroring the UEFI bootloader to {} ESP partition(s)...	[Попередній перегляд] Дзеркалювання UEFI-завантажувача на {} ESP-розділ(ів)...
+[Preview] mkfs.ext4 -L FavorOS_C -O casefold {}	[Попередній перегляд] mkfs.ext4 -L FavorOS_C -O casefold {}
+[Preview] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}	[Попередній перегляд] sfdisk GPT -> {}: p1=512M UEFI ESP, p2={}
+\n=== FavorOS auto profile (no manual setup) ===	\n=== Автопрофіль FavorOS (без ручного налаштування) ===
+\nPress Enter to close the window…	\nНатисніть Enter, щоб закрити вікно…
+A fast system that runs Windows and Linux programs side by side. A short tour — one minute.	Швидка система, де програми для Windows і Linux працюють поруч. Короткий тур — одна хвилина.
+A program is still running in this terminal. Closing will terminate it.	У терміналі ще працює програма. Закриття завершить її.
+About	Про систему
+About you	Про вас
+Above normal	Вище середнього
+Accent colour	Акцентний колір
+Access to display, keyboard and mouse	Доступ до екрана, клавіатури і миші
+Accessibility	Спеціальні можливості
+active	активний
+active (kernel NT Registry + Named Pipes)	активний (ядерний Реєстр NT + Named Pipes)
+Active time	Активний час
+active via binfmt_misc	активний через binfmt_misc
+Adapter	Адаптер
+Add	Додати
+Add a layout	Додавання розкладки
+Add a printer	Додавання принтера
+Add by address	Додати за адресою
+Add layout…	Додати розкладку…
+Add printer	Додати принтер
+Add printer…	Додати принтер…
+Add rule	Додати правило
+Add text	Додати текст
+Add to desktop	Додати на робочий стіл
+Add to favorites	Додати до вибраного
+Add VPN	Додати VPN
+Added to the menu: {}	Додано до меню: {}
+Address	Адреса
+Address of this computer: {}	Адреса цього комп'ютера: {}
+administrator	адміністратор
+Administrator	Адміністратор
+After name	У кінець
+Airplane mode	Режим польоту
+Alert sounds	Звуки сповіщень
+Algorithm	Алгоритм
+Align to grid	Вирівняти за сіткою
+All	Усі
+all	усе
+All apps	Усі програми
+All apps are up to date	Усі застосунки оновлені
+All data on the selected disks or partitions marked for erasing will be lost.	Усі дані на вибраних дисках і розділах, позначених до видалення, буде втрачено.
+All incoming connections are allowed.	Усі вхідні підключення дозволені.
+All incoming connections are allowed. Turn protection on to block them.	Усі вхідні підключення дозволені. Увімкніть захист, щоб блокувати їх.
+Allow	Дозволити
+Allow password sign-in	Дозволити вхід за паролем
+Allowed	Дозволено
+Always	Завжди
+An item with this name already exists	Елемент із такою назвою вже існує
+Animate wallpaper	Анімувати шпалери
+Animation frame rate	Частота анімації
+Animations	Анімації
+Answer ping	Відповідати на ping
+any or 192.168.1.0/24	будь-яка або 192.168.1.0/24
+Any time	Будь-коли
+App notifications	Сповіщення застосунків
+App Store	Магазин програм
+Appearance	Оформлення
+Applications	Застосунки
+Apply	Застосувати
+Apply to all	Застосувати до всіх
+Applying…	Застосування…
+Apps	Застосунки
+Apps appear here after they send their first notification.	Застосунки з’являться тут після першого сповіщення.
+Apps from Flathub run in a sandbox and are updated separately from FavorOS.	Застосунки з Flathub працюють у пісочниці й оновлюються окремо від FavorOS.
+Arch Linux package	Пакет Arch Linux
+Archive	Архів
+Archives	Архіви
+Array type	Тип масиву
+Assembling array {} ({}) on {}...	Збирання масиву {} ({}) на {}...
+Audio	Аудіо
+Audio and video server	Сервер звуку і відео
+Audio device manager	Диспетчер звукових пристроїв
+Aurora	Аврора
+Auto	Авто
+Auto-hide	Автоприховування
+Automatic DNS	DNS автоматично
+Automatic firewall sync is off	Автосинхронізацію з брандмауером вимкнено
+Automatic suspend (on battery)	Автоматичний сон (від батареї)
+Automatic suspend (plugged in)	Автоматичний сон (від мережі)
+Available	Доступно
+available (/dev/dri)	доступний (/dev/dri)
+available (/dev/kvm)	доступний (/dev/kvm)
+Available networks	Доступні мережі
+Average frame time	Середній час кадру
+B	Б
+Back	Назад
+Background opacity	Непрозорість фону
+Background processes	Фонові процеси
+Backup of the previous version (favor-rootfs.sqsh.prev) not found.	Резервну копію попередньої версії (favor-rootfs.sqsh.prev) не знайдено.
+Balance	Баланс
+Balanced	Збалансований
+Banners on screen	Банери на екрані
+Banners, «Do not disturb» and notifications from apps	Банери, «Не турбувати» й сповіщення застосунків
+Base name	Ім'я
+Base speed	Базова швидкість
+Basic	Звичайний
+Batch rename	Пакетне перейменування
+Batch rename…	Пакетне перейменування…
+Battery	Батарея
+Battery health	Стан батареї
+Battery, power mode and automatic suspend	Батарея, режим живлення й автоматичний сон
+Beam	Риска
+Before name	На початок
+Below normal	Нижче середнього
+Bitrate	Бітрейт
+Black and white	Чорно-біла
+Blinking cursor	Мерехтіння курсора
+Block	Блокувати
+Block outgoing by default	Блокувати вихідні за замовчуванням
+Bloom	Цвітіння
+Blue	Синій
+Bluetooth	Bluetooth
+Bluetooth pairing	Спарювання Bluetooth
+Blur behind panels	Розмиття під панелями
+Boot (EFI)	Завантажувальний (EFI)
+Bottom	Знизу
+Bottom left	Лівий нижній кут
+Bottom right	Правий нижній кут
+Bottom-right corner	Правий нижній кут
+Brightness	Яскравість
+Brightness is controlled by the monitor.	Яскравість регулюється на самому моніторі.
+Buffers	Буфери
+By date	За датою
+By tags	За тегами
+By type	За типом
+Bypass for	Без проксі для
+cache	Кеш
+Cached	Кеш
+Calculating…	Підрахунок…
+Calculator	Калькулятор
+Cancel	Скасувати
+Cancel jobs	Скасувати завдання
+Cancel the update	Скасувати оновлення
+Cannot add the printer	Не вдалося додати принтер
+Cannot divide by zero	Ділити на нуль не можна
+Cannot end a system process or the FavorOS shell itself.	Не можна завершити системний процес або саму оболонку FavorOS.
+Cannot open the picture	Не вдалося відкрити зображення
+Cannot play this file	Не вдалося відтворити файл
+cannot reach images.linuxcontainers.org: check your internet connection	немає доступу до images.linuxcontainers.org — перевірте інтернет
+Cannot start the player	Не вдалося запустити програвач
+Capacity	Місткість
+Caps Lock key	Клавіша Caps Lock
+Case sensitive	Враховувати регістр
+Center	По центру
+Change password	Змінити пароль
+Change picture	Змінити фото
+Change wallpaper	Змінити шпалери
+Change…	Змінити…
+Characters: {}	Символів: {}
+Charge	Заряд
+Charge cycles	Цикли заряджання
+Charging	Заряджається
+Check for updates	Перевірити оновлення
+Check now	Перевірити
+Check that the printer is switched on, or enter its address below.	Перевірте, що принтер увімкнено, або вкажіть його адресу нижче.
+Check the address: it should look like 192.168.1.50/24.	Перевірте адресу: вона має виглядати як 192.168.1.50/24.
+Check the clock against internet time servers	Звірити годинник із серверами точного часу
+Checking for updates…	Перевірка оновлень…
+Checking…	Перевірка…
+Choose a balance between performance and battery life	Виберіть баланс між продуктивністю і часом роботи
+Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	Виберіть розділ для диска C: і завантажувальний (EFI). У вільному місці можна створити нові.
+Choose a picture for the lock screen and the sign-in screen	Виберіть зображення для екрана блокування та входу
+Choose the language of the system. You can change it later in Settings.	Виберіть мову системи. Її можна змінити пізніше в Параметрах.
+Choose…	Вибрати…
+City, country or UTC offset	Місто, країна або зсув UTC
+Clear	Очистити
+Clear all	Очистити все
+Clearing old RAID metadata and preparing disks...	Очищення старих метаданих RAID і підготовка дисків...
+Click a display to configure its settings.	Натисніть на екран, щоб змінити його параметри.
+Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	Натисніть на сполучення та введіть нові клавіші. Esc — скасувати, Backspace — вимкнути.
+Click the clock at the top of the screen.	Натисніть на годинник угорі екрана.
+Click to insert · Esc close	Клацніть, щоб вставити · Esc закрити
+Click to sign in	Натисніть, щоб увійти
+Click to unlock	Натисніть, щоб увійти
+Clipboard	Буфер обміну
+Clipboard and emoji	Буфер обміну та емодзі
+Clipboard history	Журнал буфера обміну
+Close	Закрити
+Close all windows	Закрити всі вікна
+Close tab	Закрити вкладку
+Close terminal?	Закрити термінал?
+Close the window	Закрити вікно
+Close window	Закрити вікно
+Colour	Колір
+Colour warmth	Теплота кольору
+Combines the disks into one fast drive C:.	Об'єднує диски в один швидкий диск C:.
+Command line	Командний рядок
+Compatibility for X11 programs	Сумісність із програмами X11
+Completed	Завершено
+Compose key	Клавіша Compose
+Compositor and desktop shell	Композитор і оболонка робочого столу
+Compositor frames	Кадри композитора
+Compress	Стиснути
+Compressed memory (zram)	Стиснена пам'ять (zram)
+Compressing…	Стиснення…
+Compression ratio	Ступінь стиснення
+Computer name	Ім'я комп'ютера
+Confirm	Підтвердити
+Confirm that this code matches the one shown on {}:	Підтвердіть, що цей код збігається з показаним на {}:
+Connect	Під'єднати
+Connect a printer with USB or add one from your network.	Підключіть принтер через USB або додайте мережевий.
+Connect to this computer over the network	Підключення до цього комп'ютера через мережу
+Connected	Під'єднано
+Connected to Wi-Fi “{0}”	Підключено до Wi-Fi «{0}»
+Connected to Wi-Fi “{0}” ({1}: {2})	Підключено до Wi-Fi «{0}» ({1}: {2})
+Connected with USB	Підключено через USB
+Connected · battery {}%	Під'єднано · заряд {}%
+Connected · {}	Підключено · {}
+Connecting…	Підключення…
+Container {0} removed	Контейнер {0} видалено
+Content moves in the direction of your fingers	Вміст рухається слідом за пальцями
+Contents	Вміст
+Control centre	Центр керування
+Controlled via ACPI platform profile	Керування через профіль платформи ACPI
+Controlled via CPU energy performance preference (EPP)	Керування через енергопрофіль процесора (EPP)
+Controlled via power-profiles-daemon	Керування через power-profiles-daemon
+Copies	Копії
+Copy	Копіювати
+Copy path	Копіювати шлях
+Copy text or a picture — it will show up here so you can paste it again later.	Скопіюйте текст або зображення — вони з'являться тут, і їх можна буде вставити знову.
+Copying the FavorOS system image (SquashFS) to the target volume...	Копіювання системного образу FavorOS (SquashFS) на цільовий том...
+Copying the system image…	Копіювання системного образу…
+Copying the system…	Копіювання системи…
+Copying…	Копіювання…
+Cores	Ядра
+Corrupted base64 data in the SSH key	Пошкоджені дані base64 у SSH-ключі
+Could not apply the rules: {}	Не вдалося застосувати правила: {}
+Could not authenticate to “{0}” (check the Wi-Fi password)	Не вдалося авторизуватися в «{0}» (перевірте пароль Wi-Fi)
+Could not check for updates	Не вдалося перевірити оновлення
+Could not connect to api.github.com. Check your internet access.	Не вдалося підключитися до api.github.com. Перевірте доступ до інтернету.
+Could not create folder {}: {1}	Не вдалося створити каталог {}: {1}
+Could not create {}: {1}	Не вдалося створити {}: {1}
+could not download the components: check your internet connection	не вдалося завантажити компоненти — перевірте підключення до інтернету
+Could not download the files. Check your internet connection and try again.	Не вдалося завантажити файли — перевірте підключення до інтернету та спробуйте ще раз.
+Could not download the Flathub catalogue. Check the internet connection.	Не вдалося завантажити каталог Flathub. Перевірте підключення до інтернету.
+Could not end PID {1}: {}	Не вдалося завершити PID {1}: {}
+Could not initialize C:\\: {0}	Не вдалося ініціалізувати C:\\: {0}
+Could not install “{}”	Не вдалося встановити «{}»
+Could not open {} for SHA-256: {1}	Не вдалося відкрити {} для SHA-256: {1}
+Could not parse number '{0}'	Не вдалося розібрати число '{0}'
+Could not prepare the update file: {0}	Не вдалося підготувати файл оновлення: {0}
+Could not save the password: {}	Не вдалося зберегти пароль: {}
+Could not save {}: {1}	Не вдалося зберегти {}: {1}
+could not set up yay	не вдалося підготувати yay
+Could not start curl to check GitHub Releases: {0}	Не вдалося запустити curl для перевірки GitHub Releases: {0}
+Could not start dropbear: {0}	Не вдалося запустити dropbear: {0}
+Could not start nmcli: {0}	Не вдалося запустити nmcli: {0}
+Could not start the curl download: {0}	Не вдалося запустити завантаження curl: {0}
+Could not start wpa_supplicant: {0}	Не вдалося запустити wpa_supplicant: {0}
+Could not start xrdp: {0}	Не вдалося запустити xrdp: {0}
+Could not start {}: {1}	Не вдалося запустити {}: {1}
+Could not write the rollback flag: {0}	Не вдалося записати прапорець відкату: {0}
+Could not write {0}: {1}	Не вдалося записати {0}: {1}
+Could not write {}: {1}	Не вдалося записати {}: {1}
+CPU	ЦП
+CPU time	Час ЦП
+Create	Створити
+Create folder	Створити папку
+Create: {} — {}	Створити: {} — {}
+Created	Створено
+Creating copy…	Створення копії…
+Creating drive C:…	Створення диска C:…
+Creating GPT partition table on {} ({})...	Створення GPT-розмітки на {} ({})...
+Creating partition: {} ({})	Створення розділу: {} ({})
+Current password	Поточний пароль
+Cursor shape	Форма курсора
+Cut	Вирізати
+d	д
+Dark	Темна
+Dark style	Темна тема
+Data is stored on every disk. Losing one is not a problem.	Дані зберігаються на кожному диску. Поломка одного не страшна.
+Data will be lost	Дані буде втрачено
+Date	Дата
+Date and time	Дата і час
+Date modified	За датою зміни
+Date, time and language	Дата, час і мова
+Default	За замовчуванням
+Default apps	Застосунки за замовчуванням
+Degraded — a disk failed	Деградовано — диск відмовив
+Delete	Видалити
+Delete everything in the trash forever?	Видалити все з кошика назавжди?
+Delete forever	Видалити назавжди
+Delete partition {} ({}, {})	Видалити розділ {} ({}, {})
+Delete permanently	Видалити назавжди
+Delete permanently?	Видалити назавжди?
+Delete the selected items forever?	Видалити вибране назавжди?
+Deleted	Видалено
+Deleting partitions {} on {1}	Видалення розділів {} на {1}
+Description	Опис
+Design capacity	Паспортна місткість
+Desktop	Робочий стіл
+Desktop and dock	Робочий стіл і док
+Desktop portal: file dialogs, screenshots, settings for apps	Портал робочого столу: діалоги файлів, знімки екрана, налаштування для застосунків
+Desktop settings	Параметри робочого столу
+Desktop, dock, top bar and workspaces	Робочий стіл, док, верхня панель і робочі столи
+Details	Подробиці
+Developer tools	Розробка
+Device	Пристрій
+Device detection	Виявлення пристроїв
+Device {} can now be safely removed.	Пристрій {} можна безпечно вилучити.
+Devices did not appear: {}	Пристрої не з'явилися: {}
+Dimensions	Розміри
+Disable while typing	Вимикати під час набору тексту
+Disabled	Вимкнено
+Discard	Відкинути
+Disconnect	Від'єднати
+Disconnected	Від'єднано
+Disconnecting…	Відключення…
+Disk	Диск
+Disk read / written	Прочитано / записано
+Disk too small: at least 2 GB is required on each disk.	Замалий диск: потрібно щонайменше 2 ГБ на кожному диску.
+Disk {}	Диск {}
+Disks	Диски
+Disks and USB drives	Диски та USB-накопичувачі
+Disks work together, no protection from a disk failure	Диски працюють разом, без захисту від поломки диска
+Display	Екран
+Display arrangement	Розташування екранів
+Display charge percentage next to the battery icon in the top bar	Показувати відсоток заряду поруч зі значком батареї на панелі
+Display settings are not available	Налаштування екрана недоступні
+DNS	DNS
+DNS servers must be IP addresses, e.g. 1.1.1.1.	DNS-сервери вказуються IP-адресами, наприклад 1.1.1.1.
+Do not disturb	Не турбувати
+Dock	Док
+Document	Документ
+Documents	Документи
+Done	Готово
+Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	Готово! (Режим попереднього перегляду: реальні диски хоста не змінено. У Live FavorOS: {})
+Done.	Готово.
+Double click!	Подвійне клацання!
+Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	Двічі клацніть по файлу .exe, щоб запустити. Ігри та програми лежать на диску C:, як у Windows.
+Download and install	Завантажити й встановити
+Download error {}: {}	Помилка завантаження {}: {}
+Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	Завантажений файл {} не є коректним образом SquashFS (пошкоджений або HTML-відповідь).
+Downloading FavorOS {}…	Завантаження FavorOS {}…
+Downloading the Flathub catalogue…	Завантаження каталогу Flathub…
+Downloading {} components…	Завантаження компонентів {}…
+Downloads	Завантаження
+Drag a window to a screen edge to fill half of it, to the top — to maximise.	Перетягніть вікно до краю екрана — воно займе половину, до верхнього краю — розгорнеться.
+Drive C:	Диск C:
+Drive C: needs at least 4 GB.	Диску C: потрібно щонайменше 4 ГБ.
+drive C: {}	диск C: {}
+Driver	Драйвер
+Drives	Диски
+Drop here to bookmark	Відпустіть, щоб закріпити
+Drop on another app to make a folder	Відпустіть на іншому застосунку — вийде тека
+dropbear exited with an error (code {}). Check /run/favor-ssh.log	dropbear завершився з помилкою (код {}). Перевірте /run/favor-ssh.log
+Dunes	Дюни
+Duplicate	Дублювати
+Duration	Тривалість
+DVD/ISO drive	DVD/ISO дисковод
+e.g. Office	наприклад, Офіс
+Each desktop keeps its own windows. Super+1…4 switches between them.	Кожен стіл має свої вікна. Super+1…4 — перехід між ними.
+Earlier this year	Раніше цього року
+Eco (30 fps)	Економно (30 к/с)
+Edit	Змінити
+Effects	Ефекти
+Emoji	Емодзі
+Empty	Порожньо
+empty command	порожня команда
+Empty document	Порожній документ
+Empty trash	Очистити кошик
+Empty Trash	Очистити кошик
+en {}	uk {}
+Enable intermediate 125%, 150% and 175% scale steps	Дозволити проміжні кроки 125%, 150% і 175%
+Enabled	Увімкнено
+ENABLED (Linux kernel)	УВІМКНЕНО (ядро Linux)
+End	Завершити
+End process tree	Завершити дерево процесів
+End task	Зняти завдання
+End “%1” and all its child processes? Unsaved data will be lost.	Завершити «%1» і всі його дочірні процеси? Незбережені дані буде втрачено.
+Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	Збільшує екран навколо вказівника · Super+Alt+8, масштаб — Super+Alt+= і Super+Alt+−
+Enter a name for the rule.	Введіть назву правила.
+Enter Password	Введіть пароль
+Enter the network name (SSID)	Вкажіть назву мережі (SSID)
+Enter the PIN or passkey for {}:	Введіть PIN-код або ключ для {}:
+Enter this code on {}:	Введіть цей код на {}:
+Enter your name.	Введіть ім'я.
+EnvironmentFile {} not found	не знайдено EnvironmentFile {}
+Erase disk	Очистити диск
+Error creating {}: {1}	Помилка створення {}: {1}
+Error downloading the OTA image.	Помилка завантаження OTA-образу.
+Error reading volumes: {0}	Помилка читання томів: {0}
+Error reading {} for SHA-256: {1}	Помилка читання {} для SHA-256: {1}
+Error saving the key: {0}	Помилка збереження ключа: {0}
+Error saving the keys: {0}	Помилка збереження ключів: {0}
+Error saving the pending image: {0}	Помилка збереження pending-образу: {0}
+Error starting curl: {0}	Помилка запуску curl: {0}
+Error starting engine {}: {1}	Помилка запуску рушія {}: {1}
+Error writing {}: {1}	Помилка запису {}: {1}
+Ethernet	Ethernet
+Every disk holds a full copy; survives a failed disk	На кожному диску повна копія; переживе відмову диска
+Existing file	Існуючий файл
+exit code {}	код виходу {}
+Expected ',' or ']' at position {}	Очікувалося ',' або ']' на позиції {}
+Expected ',' or '}}' at position {}	Очікувалося ',' або '}}' на позиції {}
+Expected ':' after key \"{0}\"	Очікувалося ':' після ключа \"{0}\"
+Expected a JSON literal at position {}	Очікувався літерал JSON на позиції {}
+Expected a JSON string at position {}	Очікувався рядок JSON на позиції {}
+Explore	Огляд
+Extra Ctrl	Як Ctrl
+Extract here	Видобути сюди
+Extracting…	Видобування…
+Failed to run rfkill	Не вдалося запустити rfkill
+Failed to start {0}: {1}	Не вдалося запустити {0}: {1}
+Fast finger movements move the pointer further	Швидкі рухи пальцем зсувають вказівник далі
+Faster than one disk and survives the failure of any one of them.	Швидше за один диск і переживає поломку одного з них.
+favor-box as-user -- program [arguments]	favor-box as-user -- програма [аргументи]
+favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <package>	favor-box get [--gui] [--remove] arch|aur|ubuntu|fedora <пакет>
+favor-box install <file.deb|.rpm|.pkg.tar.zst>	favor-box install <файл.deb|.rpm|.pkg.tar.zst>
+favor-box launch <box> <package>	favor-box launch <box> <пакет>
+favor-box: unknown command \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>	favor-box: невідома команда «{0}»\n  list | create <box> | enter <box> | run <box> -- cmd | install <файл> | sync | rm <box>
+favor-svc — FavorOS service manager\n\n  favor-svc daemon\n  favor-svc <systemctl command> [service…]\n  service <service> start|stop|restart|status\n  journalctl -u <service> [-f] [-n N]	favor-svc — менеджер служб FavorOS\n\n  favor-svc daemon\n  favor-svc <команда systemctl> [служба…]\n  service <служба> start|stop|restart|status\n  journalctl -u <служба> [-f] [-n N]
+Favorites	Вибране
+FavorOS (mirror {})	FavorOS (дзеркало {})
+FavorOS apps ({}):	Програми FavorOS ({}):
+FavorOS connects to these networks automatically. The last one you chose is preferred.	FavorOS підключається до цих мереж автоматично. Перевага — останній вибраній.
+FavorOS diagnostics:	Діагностика FavorOS:
+FavorOS drives found:	Виявлені диски FavorOS:
+FavorOS installation	Встановлення FavorOS
+FavorOS installation complete! Volume: {} ({}) • casefold={}	Встановлення FavorOS завершено! Том: {} ({}) • casefold={}
+FavorOS is built with Smithay and Slint (slint.dev).	FavorOS створена на Smithay і Slint (slint.dev).
+FavorOS is installed	FavorOS встановлено
+FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.	FavorOS запущена з флешки: застосунки зберігаються в пам'яті, і великі не вмістяться. Встановіть FavorOS, щоб користуватися магазином повністю.
+FavorOS is up to date	FavorOS оновлена
+FavorOS Media	FavorOS Медіа
+FavorOS sysroot initialized:	FavorOS sysroot ініціалізовано:
+FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.	Оновлення FavorOS {} ({:.1} МБ, {2}) готове до встановлення. Перезавантажте компʼютер, щоб застосувати його.
+FavorOS updates as a whole: the system image is replaced on restart, your files stay.	FavorOS оновлюється цілком: образ системи замінюється під час перезавантаження, ваші файли залишаються.
+FavorOS Windows Runner	Середовище Windows (FavorOS)
+FavorOS {} is available	Доступна FavorOS {}
+File	Файл
+File already exists	Файл уже існує
+File operations	Операції з файлами
+Files	Провідник
+Files found	Файли
+Filesystem	Файлова система
+Find	Знайти
+Find in document	Знайти в документі
+Find in history…	Пошук в історії…
+Finding out where you are…	Визначаємо місцезнаходження…
+Fingers for gestures	Пальці для жестів
+Finishing the setup…	Завершення налаштування…
+Firewall	Брандмауер
+Firewall turned off.	Брандмауер вимкнено.
+Flatpak is not installed in this system.	У системі не встановлено Flatpak.
+Folder	Тека
+Folder not found	Теку не знайдено
+Folders	Теки
+Folders first	Теки спочатку
+Folds	Складки
+Font	Шрифт
+Font size	Розмір шрифту
+For apps started after the change	Для програм, запущених після зміни
+For example, Alex	Наприклад, Сашко
+For example, Game server	Наприклад, Ігровий сервер
+For left-handed use, choose the right button	Для лівш оберіть праву кнопку
+Forget	Забути
+Format	Формат
+format as boot partition	відформатувати як завантажувальний
+format as drive C:	відформатувати як диск C:
+Formatting boot partition {0}	Форматування завантажувального розділу {0}
+Formatting the UEFI system partition (FAT32) on {0}...	Форматування системного розділу UEFI (FAT32) на {0}...
+Formatting {0} as ext4 (casefold for C:\\)...	Форматування {0} в ext4 (casefold для C:\\)...
+Four or more disks; fast and survives a failed disk	Чотири диски й більше; швидко і переживе відмову диска
+fps	к/с
+Fractional scaling	Дробове масштабування
+Free	Вільно
+Free space	Вільне місце
+Free space: {}	Вільно: {}
+Frequency driver	Драйвер частоти
+From	З
+From the location of your network	За розташуванням вашої мережі
+from {}	від {}
+Frosted glass under the top bar, dock and menus	Матове скло під верхньою панеллю, доком і меню
+Full charge capacity	Місткість при повному заряді
+Fully charged	Повністю заряджена
+Games	Ігри
+Gateway	Шлюз
+gateway	шлюз
+GB	ГБ
+General	Загальні
+Genie	Джин
+GHz	ГГц
+GitHub API rate limit reached. Try again in a few minutes.	Досягнуто ліміту запитів GitHub API. Повторіть перевірку за кілька хвилин.
+GitHub API returned HTTP {0}. Check your internet connection.	GitHub API повернув HTTP {0}. Перевірте підключення до інтернету.
+GitHub API returned HTTP {0}. Repository: {1}	GitHub API повернув HTTP {0}. Репозиторій: {1}
+GitHub connection error: {0}	Помилка зʼєднання з GitHub: {0}
+Go to desktop 1…4	Робочий стіл 1…4
+Good afternoon, {}	Добрий день, {}
+Good evening, {}	Добрий вечір, {}
+Good morning and the date in the top-left corner	«Добрий ранок» і дата в лівому верхньому куті
+Good morning, {}	Доброго ранку, {}
+Good night, {}	Доброї ночі, {}
+GPU	ГП
+GPU clock	Частота ГП
+Graphics	Відеокарта
+Graphics and photo	Графіка і фото
+Gray	Сірий
+Green	Зелений
+Greeting	Привітання
+Group	Група
+h	год
+Handles	Дескриптори
+Hard disk ({0})	Жорсткий диск ({0})
+Hardware address	Фізична адреса
+HDD	HDD
+Headphones, mice, keyboards and other devices	Навушники, миші, клавіатури та інші пристрої
+Healthy	Справний
+hidden (Linux root isolated)	приховано (корінь Linux ізольовано)
+High	Високий
+High contrast	Висока контрастність
+High performance and power usage	Максимальна продуктивність і підвищене споживання енергії
+High priority	Високий пріоритет
+Hills	Пагорби
+Hold a key here…	Затисніть тут клавішу…
+Home	Особиста тека
+Home network	Домашня мережа
+Horizon	Горизонт
+Hot corner, window switching and workspaces	Гарячий кут, перемикання вікон і робочі столи
+Hot corners	Гарячі кути
+How long to hold a key before it repeats	Скільки тримати клавішу, перш ніж символ почне повторюватися
+Huge	Величезний
+ICMP has no ports; leave the port empty.	ICMP не має портів; залиште поле порту порожнім.
+Icon size	Розмір значків
+Icons grow under the pointer	Значки збільшуються під вказівником
+Icons on the desktop	Значки на робочому столі
+If any disk fails, the data will be lost. Keep backups.	Якщо будь-який із дисків зламається, дані буде втрачено. Робіть резервні копії.
+If something broke after the last update.	Якщо після останнього оновлення щось зламалося.
+If the server asks for it	Якщо сервер вимагає
+Ignore accidental touches while typing on the keyboard	Ігнорувати випадкові торкання під час друку
+Image	Зображення
+Image Viewer	Переглядач зображень
+Images	Зображення
+Import a WireGuard or OpenVPN file, or enter PPTP server details.	Імпортуйте файл WireGuard або OpenVPN чи вкажіть дані PPTP-сервера.
+In use	Використовується
+Include extension	Включаючи розширення
+Incoming	Вхідні
+Incoming connections are closed by default. Change profiles and rules in the Firewall app.	Вхідні підключення за замовчуванням закриті. Профілі й правила — у застосунку «Брандмауер».
+Incoming connections are closed; ping and discovery in the local network work.	Вхідні підключення закриті; ping і виявлення в локальній мережі працюють.
+Incomplete expression	Неповний вираз
+Incomplete SSH key format (expected: <type> <base64> [comment])	Неповний формат SSH-ключа (очікується: <тип> <base64> [коментар])
+Initialization error: {0}	Помилка ініціалізації: {0}
+Initializing unified drive C:\\ (casefold, user {})...	Ініціалізація єдиного диска C:\\ (casefold, користувач {})...
+Input	Вхід
+Input device	Пристрій введення
+Input level	Рівень сигналу
+Input sources	Розкладки клавіатури
+Input volume	Гучність мікрофона
+Install	Встановлення
+Install a program	Встановлення програми
+Install now	Встановити
+Install on a single disk.	Встановлення на один диск.
+Installation failed	Встановлення не вдалося
+Installation failed (code {0}).	Встановлення не вдалося (код {0}).
+Installation failed.	Встановлення не вдалося.
+installed	встановлено
+Installed	Встановлені
+Installed version: {}	Встановлена версія: {}
+Installing FavorOS…	Встановлення FavorOS…
+Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	Встановлення UEFI-завантажувача (BOOTX64.EFI + ядро) на {2} (дзеркало {}/{})...
+Installing…	Встановлення…
+Interface language	Мова інтерфейсу
+Interface language, clock and time zone	Мова інтерфейсу, годинник і часовий пояс
+internal error	внутрішня помилка
+Internet	Інтернет
+Invalid \\uXXXX	Некоректний \\uXXXX
+Invalid characters in name	Неприпустимі символи в назві
+Invalid disk configuration.	Неправильна конфігурація дисків.
+Invalid GitHub API response: {0}	Некоректна відповідь GitHub API: {0}
+Invalid hex number \\u{0}	Некоректне hex-число \\u{0}
+Invalid JSON number	Некоректне число JSON
+invalid package name	неприпустима назва пакета
+Invalid UTF-8 string in JSON	Некоректний рядок UTF-8 у JSON
+Invert selection	Інвертувати виділення
+Invisible on the network: no ping replies, protection against scans and SYN floods.	Невидимість у мережі: немає відповідей на ping, захист від сканування та SYN-флуду.
+IP address: {}	IP-адреса: {}
+IPv4 address	IPv4-адреса
+IPv6 address	IPv6-адреса
+Items in Trash can be restored or permanently removed.	Об'єкти у кошику можна відновити або видалити назавжди.
+Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}	Job for {0}.service failed: {1}\nПодробиці: systemctl status {0} або journalctl -u {0}
+KB	КБ
+Keep	Залишити
+Keep both	Залишити обидва
+Keep partitions	Зберегти розділи
+Keep these display settings?	Залишити ці налаштування екрана?
+Kernel	Ядро
+Keyboard	Клавіатура
+Keyboard shortcuts	Гарячі клавіші
+Landscape	Альбомна
+Landscape (flipped)	Альбомна (перевернута)
+Language	Мова
+Large	Великий
+Large text	Великий текст
+Last week	Минулого тижня
+Late frames	Запізнілі кадри
+Later	Пізніше
+Launch preparation error: {0}	Помилка підготовки запуску: {0}
+Layout switching	Перемикання розкладок
+Layouts and keyboard shortcuts	Розкладки та сполучення клавіш
+Leave the new password empty to remove it.	Залиште новий пароль порожнім, щоб прибрати пароль.
+Left	Ліворуч
+Left {}%	Лівий {}%
+License	Ліцензія
+Light	Світла
+Light style	Світла тема
+Light waves	Світлові хвилі
+Limit the rate of new connections.	Обмежувати частоту нових підключень.
+lines	рядків
+Lines: {}	Рядків: {}
+Link	Посилання
+Link speed	Швидкість з'єднання
+Listening ports	Портів, що слухають
+Live	Живі
+Live microphone level	Індикатор рівня мікрофона в реальному часі
+Live pictures	Живі картинки
+Live wallpapers are drawn by the graphics card and do not load the processor.	Живі шпалери малює відеокарта, процесор вони не навантажують.
+Loading pictures…	Завантаження картинок…
+Local disk	Локальний диск
+Local disk (C:)	Локальний диск (C:)
+Local network discovery	Виявлення в локальній мережі
+Location	Розташування
+Lock	Заблокувати
+Lock screen	Заблокувати екран
+Lock the screen	Заблокувати екран
+Lock the screen after	Блокувати екран через
+Log	Журнал
+Log blocked packets	Записувати заблоковані пакети
+Log out	Вийти
+Logging of blocked packets is off (Overview → Protection).	Запис заблокованих пакетів вимкнено (Огляд → Захист).
+Logical processors	Логічні процесори
+Low	Низький
+Low priority	Низький пріоритет
+m	хв
+Magnification	Збільшення
+Magnifier	Екранна лупа
+Magnifier: zoom in	Лупа: збільшити
+Magnifier: zoom out	Лупа: зменшити
+Mail	Пошта
+Make a copy	Створити копію
+Make default	Зробити основним
+Make FavorOS easier to see, hear and use	Зробіть FavorOS зручнішою для зору, слуху й керування
+Make primary	Зробити основним
+Manual address	Задати адресу вручну
+Manual partitioning	Ручна розмітка
+Maximise	Розгорнути
+Maximize window	Розгорнути вікно
+Maximum isolation: stealth mode and every blocked packet is logged.	Максимальна ізоляція: режим невидимості та запис кожного заблокованого пакета.
+Maximum speed	Максимум швидкості
+MB	МБ
+Mbit/s	Мбіт/с
+mDNS, printers and file sharing in the home network.	mDNS, принтери та спільний доступ до файлів у домашній мережі.
+Media	Медіаплеєр
+Media Player	Медіаплеєр
+Medium	Середній
+Members	Склад
+Memory	Пам'ять
+Memory clock	Частота пам'яті
+Memory composition	Склад пам'яті
+Memory pressure	Тиск пам'яті
+Menu key	Клавіша меню
+Message bus between programs	Шина повідомлень між програмами
+MHz	МГц
+Middle click emulation	Емуляція середньої кнопки
+Minimize animation	Анімація згортання
+Mirror	Дзеркало
+Missing tag_name field in the GitHub Releases response	Відсутнє поле tag_name у відповіді GitHub Releases
+Mode	Режим
+Model	Модель
+Modified	Змінено
+Modified:	Змінено:
+More…	Ще…
+Mount	Підключити
+Mounted at	Підключено в
+Mouse	Миша
+Mouse and touchpad	Миша і тачпад
+Move	Перемістити
+Move to Trash	Видалити в кошик
+Move to “%1”	Перемістити в «%1»
+Move window to the next workspace	Перенести вікно на наступний стіл
+Move window to the previous workspace	Перенести вікно на попередній стіл
+Moving…	Переміщення…
+ms	мс
+Multitasking	Багатозадачність
+Music	Музика
+Music and video	Музика і відео
+Muted	Без звуку
+My devices	Мої пристрої
+Name	Ім'я
+Name + 001	Ім'я + 001
+Name + 1	Ім'я + 1
+Name + Date	Ім'я + дата
+Name cannot be empty	Назва не може бути порожньою
+Named Pipe creation error: {0}	Помилка створення Named Pipe: {0}
+Named Pipe read error: {0}	Помилка читання Named Pipe: {0}
+Named Pipe write error: {0}	Помилка запису Named Pipe: {0}
+native binfmt_pe.ko in the kernel	нативний binfmt_pe.ko в ядрі
+Natural scrolling	Природне прокручування
+Nearby devices	Пристрої поблизу
+Needs {} disks	Потрібно дисків: {}
+Network	Мережа
+Network connections	Мережеві з'єднання
+Network error while contacting GitHub: {0}	Помилка мережі під час звернення до GitHub: {0}
+Network name	Ім'я мережі
+Network printer	Мережевий принтер
+Network profile	Профіль мережі
+Network settings applied.	Мережеві налаштування застосовано.
+Never	Ніколи
+new build	нова збірка
+New devices appear here automatically.	Нові пристрої з'являються тут автоматично.
+New document	Новий документ
+New document.txt	Новий документ.txt
+New folder	Нова тека
+New folder with selection	Нова тека з вибраними
+New partition	Новий розділ
+New password	Новий пароль
+New rule	Нове правило
+New tab	Нова вкладка
+New VPN connection	Нове VPN-підключення
+New window	Нове вікно
+Newer	Новіший
+Next	Далі
+Next keyboard layout	Наступна розкладка
+Next workspace	Наступний робочий стіл
+nftables is not available here; rules are saved and applied in FavorOS.	nftables тут недоступний; правила зберігаються і застосовуються у FavorOS.
+Night light	Нічне світло
+no	ні
+no (console / X11)	ні (консоль / X11)
+No adapter	Немає адаптера
+No app to open this file	Немає програми, щоб відкрити цей файл
+No applications available	Немає доступних застосунків
+No apps installed yet	Поки нічого не встановлено
+No apps yet	Поки немає застосунків
+No Bluetooth adapter	Немає адаптера Bluetooth
+No Bluetooth adapter found	Bluetooth адаптер не знайдено
+no command	немає команди
+No connection to GitHub. Check Wi-Fi or Ethernet.	Немає підключення до GitHub. Перевірте Wi-Fi або Ethernet.
+no container \"{0}\"	контейнера «{0}» немає
+no container \"{0}\": favor-box create {0}	контейнера «{0}» немає: favor-box create {0}
+No emoji found	Нічого не знайдено
+no ExecStart=	немає ExecStart=
+No file chosen (.conf)	Файл не вибрано (.conf)
+No file chosen (.ovpn)	Файл не вибрано (.ovpn)
+No free space found.	Вільне місце не знайдено.
+No matches	Не знайдено
+No matching files found	Нічого не знайдено
+No microphone	Мікрофон не знайдено
+No new printers found	Нових принтерів не знайдено
+No notifications	Немає сповіщень
+No open windows	Немає відкритих вікон
+No paired devices	Немає спарених пристроїв
+No partition selected for \"{}\".	Не вибрано розділ «{}».
+no password	без пароля
+No pictures here	Тут немає зображень
+No printers are set up yet.	Принтери ще не налаштовані.
+No printers yet	Принтерів поки немає
+No programs are listening for connections.	Жодна програма не чекає підключень.
+No response from the GitHub API.	Не вдалося отримати відповідь від GitHub API.
+No RootFS image (*.sqsh) found in the GitHub release.	У релізі GitHub не знайдено образ RootFS (*.sqsh).
+No RT_GROUP_ICON icon group found in the file.	У файлі не знайдено групу іконок RT_GROUP_ICON.
+No rules yet.	Правил поки немає.
+No sound output found.	Пристрій виведення звуку не знайдено.
+No startup apps. Apps added to startup in their settings, and programs in the Windows Startup folder, appear here.	Немає застосунків в автозавантаженні. Тут з'являться застосунки, додані до автозавантаження в їхніх налаштуваннях, і програми з теки «Автозавантаження» Windows.
+No suitable apps	Немає відповідних застосунків
+No VPN connections	Немає VPN-підключень
+No Wi-Fi adapter	Немає адаптера Wi-Fi
+No Wi-Fi adapter found	Wi-Fi адаптер не знайдено
+No Wi-Fi adapter found (/sys/class/net/*/wireless)	Wi-Fi адаптер не виявлено (/sys/class/net/*/wireless)
+No windows on this desktop	На цьому робочому столі немає вікон
+no {} image in the catalog	у каталозі немає образу {}
+None	Немає
+none	немає
+Normal	Звичайна
+Not available	Недоступно
+Not chosen	Не вибрано
+Not connected	Не під'єднано
+Not defined	Не визначено
+Not enough disk space.	Недостатньо місця на диску.
+Not found	Не знайдено
+not installed	не встановлено
+not installed (expected in {})	не встановлено (очікується в {})
+not loaded (run: modprobe ntsync)	не завантажено (виконайте: modprobe ntsync)
+not loaded (using user-space fallback)	не завантажено (використовується user-space fallback)
+Not measured	Не виміряно
+Not mounted	Не підключено
+not registered	не зареєстровано
+Not running	Не запущено
+not set	не задано
+Not synchronized	Не синхронізовано
+Note: \"{0}\" is run as \"{1}\".	Примітка: «{0}» виконується як «{1}».
+Nothing	Нічого
+Nothing found	Нічого не знайдено
+Nothing here yet	Тут поки порожньо
+Nothing was blocked recently.	Останнім часом нічого не блокувалося.
+Notifications	Сповіщення
+Notifications and calendar	Сповіщення і календар
+NT Registry read error: {0}	Помилка читання Реєстру NT: {0}
+NT Registry write error: {0}	Помилка запису в Реєстр NT: {0}
+NumLock on at startup	NumLock увімкнено під час запуску
+NVMe drive ({0})	NVMe накопичувач ({0})
+occupies	Займає в ОЗП
+off	вимк
+Off	Вимкнено
+Off: the pointer moves exactly with the mouse — better for games and precise work	Вимкнено: вказівник рухається точно за мишею — краще для ігор і точної роботи
+Office	Офіс
+OK	ОК
+Older	Раніше
+on	увімк
+On	Увімкнено
+On a schedule	За розкладом
+On battery	Від батареї
+On-screen keyboard	Екранна клавіатура
+One disk	Один диск
+Only in the notification list	Лише в списку сповіщень
+Only programs allowed by rules can connect out. For experts.	Виходити в мережу зможуть лише дозволені правилами програми. Для досвідчених.
+Only the current workspace	Лише поточний робочий стіл
+Only urgent notifications show banners; the rest wait in the list	Банери лише для термінових сповіщень, решта чекає в списку
+Open	Відкрити
+Open a PDF document to read it	Відкрийте документ PDF, щоб прочитати його
+Open a video or music file to start playing	Відкрийте відео або музику, щоб почати
+Open Desktop in Files	Відкрити робочий стіл у Файлах
+Open document	Відкрити документ
+Open document…	Відкрити документ…
+Open file	Відкрити файл
+Open file location	Відкрити розташування файлу
+Open files	Відкриті файли
+Open file…	Відкрити файл…
+Open Firewall	Відкрити брандмауер
+Open in new tab	Відкрити у новій вкладці
+Open in new window	Відкрити у новому вікні
+Open in Terminal	Відкрити в терміналі
+Open in {}	Відкрити у {}
+Open media	Відкрити медіафайл
+Open ports	Відкриті порти
+Open Settings	Відкрити параметри
+Open Terminal here	Відкрити термінал тут
+Open the App Store	Відкрити магазин
+Open Trash	Відкрити кошик
+Open with	Відкривати за допомогою
+Open With	Відкрити за допомогою
+Open with…	Відкрити за допомогою…
+Open · signal {}%	Відкрита · сигнал {}%
+OpenVPN configuration	Конфігурація OpenVPN
+OpenVPN file	Файл OpenVPN
+Orange	Помаранчевий
+Orientation	Орієнтація
+Other application…	Інша програма…
+Other computers can check that this one is online.	Інші комп'ютери зможуть перевірити, що цей у мережі.
+Other partitions left unchanged: {0}	Інші розділи не зміняться: {0}
+Others	Інші
+Otherwise Alt+Tab shows windows from all workspaces	Інакше Alt+Tab показує вікна всіх робочих столів
+Outgoing	Вихідні
+Output	Вихід
+Output and input devices, volume and system sounds	Пристрої виведення і введення, гучність і системні звуки
+Output device	Пристрій виведення
+Overall utilization	Загальне завантаження
+Overview	Огляд
+Overview and search	Огляд і пошук
+Owner	Власник
+Package not found in the repositories.	Пакет не знайдено в репозиторіях.
+Packets allowed	Пропущено пакетів
+Packets blocked	Заблоковано пакетів
+Pages	Сторінки
+Pair	Спарити
+Parent process	Батьківський процес
+Particles	Частинки
+Partition {} ({}, {}): {}	Розділ {} ({}, {}): {}
+Password	Пароль
+Password changed.	Пароль змінено.
+Password removed. Anyone can unlock this computer.	Пароль видалено. Розблокувати комп'ютер може будь-хто.
+Paste	Вставити
+Paste a public SSH key (ssh-ed25519 or ssh-rsa)	Вставте публічний SSH-ключ (ssh-ed25519 або ssh-rsa)
+Path	Розташування
+Path copied	Шлях скопійовано
+Pattern	Шаблон
+Paused	Пауза
+PDF document	Документ PDF
+PDF documents	PDF-документи
+PDF Viewer	Перегляд PDF
+PE parse error: {0}	Помилка розбору PE: {0}
+per second	за секунду
+Performance	Продуктивність
+Permissions	Права
+Petals	Пелюстки
+Photos	Фото
+Pictures	Зображення
+PID	ІД процесу
+PIN or passkey	PIN-код або ключ
+Pin to dock	Закріпити
+Pinned and running apps. Click a running app to show or hide it.	Закріплені й запущені програми. Клацання по запущеній — показати або сховати її.
+Platform	Платформа
+Play a short chime on the active output	Відтворити короткий сигнал на активному пристрої
+Play sounds for notifications and system events	Відтворювати звуки для сповіщень і системних подій
+Plugged in	Від мережі
+Plugged in, not charging	Підключена, не заряджається
+Pointer	Вказівник
+Pointer acceleration	Прискорення вказівника
+Pointer size	Розмір вказівника
+Pointer speed	Швидкість вказівника
+Pointer speed, scrolling and touchpad gestures	Швидкість вказівника, прокручування і жести тачпада
+Port 22. Sign in with the system password or a key.	Порт 22. Вхід за паролем системи або ключем.
+Port 3389, for the Windows Remote Desktop client	Порт 3389, для клієнта «Підключення до віддаленого робочого стола» Windows
+Port 5900	Порт 5900
+Port must be a number 1–65535, a range like 6000-6010 or a list.	Порт — число 1–65535, діапазон на кшталт 6000-6010 або список.
+Port or range	Порт або діапазон
+Port {0} is reserved for the local RDP bridge — choose another port (for example, 5900).	Порт {0} зарезервовано для локального RDP-мосту — виберіть інший порт (наприклад, 5900).
+port {}	порт {}
+Portals for Flatpak apps	Портали для застосунків Flatpak
+Portrait	Книжкова
+Portrait (flipped)	Книжкова (перевернута)
+Position	Розташування
+Power	Потужність
+Power menu	Меню живлення
+Power mode	Режим живлення
+Power saver	Енергозбереження
+Power saving	Енергозбереження
+Preparing AUR package builds (base-devel, git, yay)…	Готую збирання пакетів AUR (base-devel, git, yay)…
+Preparing disk {0}...	Підготовка диска {0}...
+Preparing pacman keys…	Готую ключі pacman…
+Preparing the disks…	Підготовка дисків…
+Preparing…	Підготовка…
+Presentation	Презентація
+Press Esc to cancel	Натисніть Esc, щоб скасувати
+Press keys…	Натисніть клавіші…
+Press left and right buttons together for a middle click	Одночасне натискання лівої та правої кнопок — середня кнопка
+Press modifier keys one at a time: Ctrl, then C instead of Ctrl+C	Натискайте клавіші-модифікатори по черзі: Ctrl, потім C замість Ctrl+C
+Press Super to see all windows, switch desktops and search for apps.	Натисніть Super, щоб побачити всі вікна, перемкнути робочий стіл і знайти програму.
+Preview	Попередній перегляд
+Preview mode: disks will not be changed.	Режим перегляду: диски не зміняться.
+Preview open windows when hovering a dock icon	Показувати мініатюри вікон під час наведення на значок у доці
+Previous workspace	Попередній робочий стіл
+Primary	Основний
+Primary button	Основна кнопка
+Primary display	Основний екран
+Print	Друк
+Print on both sides	Двосторонній друк
+Print test page	Пробна сторінка
+Printer	Принтер
+Printer address, e.g. 192.168.1.50	Адреса принтера, наприклад 192.168.1.50
+Printers	Принтери
+Printers connected with USB and printers on your network that support IPP Everywhere or AirPrint are found automatically.	Принтери, підключені через USB, і мережеві принтери з IPP Everywhere або AirPrint знаходяться автоматично.
+Printing…	Друкує…
+Priority	Пріоритет
+Prism	Призма
+Private memory	Власна пам'ять
+Processes	Процеси
+Processor	Процесор
+Profile: {}. Rules: {}.	Профіль: {}. Правил: {}.
+Program	Програма
+program not found in the menu	програму не знайдено в меню
+Programs	Програми
+Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it.	Програми на цьому комп'ютері, які чекають мережевих підключень. Порт доступний ззовні, лише якщо його дозволяє правило.
+Properties	Властивості
+protected	захищено
+Protection	Захист
+Protection is off	Захист вимкнено
+Protection is on	Захист увімкнено
+Protects this computer from unwanted network connections	Захищає комп'ютер від небажаних мережевих підключень
+Proxy	Проксі
+Public network	Публічна мережа
+PulseAudio compatibility	Сумісність із PulseAudio
+Purple	Фіолетовий
+Push the pointer into a screen corner to run an action	Наведіть вказівник у кут екрана, щоб виконати дію
+Put your device into pairing mode to make it visible here.	Переведіть пристрій у режим спарювання, щоб він з'явився тут.
+Quick Look	Швидкий перегляд
+Quick settings	Швидкі налаштування
+RAID 0 · speed	RAID 0 · швидкість
+RAID 1 · mirror	RAID 1 · дзеркало
+RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {0}).	Для RAID 10 потрібна парна кількість дисків від 4 (4, 6, 8; вибрано: {0}).
+RAID 10 · speed and safety	RAID 10 · швидкість і надійність
+RAID 5 needs at least 3 disks (selected: {0}).	Для RAID 5 потрібно щонайменше 3 диски (вибрано: {0}).
+RAID 5 · balance	RAID 5 · баланс
+RAID array	RAID-масив
+Range	Вибрати
+RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	RDP налаштовано на порт {} (xrdp + міст favor-comp запустяться в середовищі FavorOS){1}
+RDP server (remote desktop)	RDP-сервер (віддалений робочий стіл)
+RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	RDP-сервер (xrdp) запущено на порту {} (міст favor-comp :{}){2}
+RDP server stopped{0}	RDP-сервер зупинено{0}
+RDP settings (port {}) saved (starting it live on the host needs root){1}	Налаштування RDP (порт {}) збережено (для живого запуску на хості потрібні права root){1}
+Read	Читання
+Read aloud	Озвучувати
+reads up to {0}× faster	читання до {0}× швидше
+reads up to {}× faster	читання до {}× швидше
+Ready	Готовий
+Ready to install	Усе готово до встановлення
+real write	реальний запис
+Receive	Отримання
+Received	Отримано
+Recent	Нещодавні
+Recent documents	Нещодавні документи
+Recently blocked connections.	Нещодавно заблоковані підключення.
+Recently played	Нещодавно відтворені
+Recently used	Нещодавні
+recommended	рекомендовано
+Recommended applications	Рекомендовані програми
+Recovery	Відновлення
+Red	Червоний
+Redo	Повторити
+Redone	Повторено
+Reduced performance and power usage	Знижене енергоспоживання для тривалої роботи від батареї
+Refresh	Оновити
+Refresh rate	Частота оновлення
+Reject	Відхилити
+Release over the dock to pin, or on the desktop to add a shortcut	Відпустіть над доком — закріпити, на робочому столі — ярлик
+Release {0} has no *.sqsh file for an OTA update.	У релізі {0} не знайдено файл *.sqsh для OTA-оновлення.
+Remote access	Віддалений доступ
+Remote desktop (RDP)	Віддалений робочий стіл (RDP)
+Removable	Знімний
+Removable disk	Знімний диск
+Remove	Видалити
+Remove from folder	Прибрати з теки
+Remove installed Linux applications?	Видалити встановлені Linux-програми?
+Remove the installation media and restart the computer.	Вийміть інсталяційний носій і перезавантажте комп'ютер.
+Removing…	Видалення…
+Rename	Перейменувати
+Rename bookmark	Перейменувати закладку
+Rename folder	Перейменувати теку
+Repeat	Повторіть
+Repeat delay	Затримка повтору
+Repeat speed	Швидкість повтору
+Repeat the password	Повторіть пароль
+Replace	Замінити
+Replace all	Замінити все
+Replace text	Замінити текст
+Replace with	Замінити на
+Replaced: {}	Замінено: {}
+Require encryption (MPPE 128-bit)	Вимагати шифрування (MPPE 128 біт)
+Reset all	Скинути все
+Resolution	Роздільна здатність
+Resolution, refresh rate, scale, orientation and brightness	Роздільна здатність, частота оновлення, масштаб, орієнтація та яскравість
+Restart	Перезапустити
+Restart now	Перезавантажити
+Restart to finish the update	Перезавантажте комп'ютер, щоб завершити оновлення
+restarted too often (start-limit-hit)	занадто часті перезапуски (start-limit-hit)
+Restore	Відновити
+Restore or minimize window	Відновити або згорнути вікно
+Results for “{}”	Результати за запитом «{}»
+Return to the previous version	Повернутися до попередньої версії
+Revert	Скасувати зміни
+Review	Перевірка
+RFB/DES password	пароль RFB/DES
+Right	Праворуч
+Right Alt	Правий Alt
+Right Ctrl	Правий Ctrl
+Right Win	Правий Win
+Right {}%	Правий {}%
+Roll back	Відкотити
+Rollback to the previous FavorOS version is scheduled. Restart the system to perform it.	Заплановано відкат до попередньої версії FavorOS. Перезавантажте систему, щоб виконати його.
+Rules	Правила
+Rules applied.	Правила застосовано.
+Rules are active in the kernel. Profile: {}	Правила діють у ядрі. Профіль: {}
+Rules are checked from top to bottom; anything not allowed is blocked.	Правила перевіряються згори донизу; все, що не дозволено, блокується.
+Rules are saved but not active yet. Press Apply.	Правила збережено, але вони ще не діють. Натисніть «Застосувати».
+Rules saved. They will be applied when FavorOS starts (no permission to change them now).	Правила збережено, їх буде застосовано під час запуску FavorOS (зараз немає прав на зміну).
+Run	Запустити
+Run new task	Запустити завдання
+Run with FavorOS (Windows)	Запустити через FavorOS (Windows)
+Running	Працює
+s	с
+Safe to remove hardware	Безпечне вилучення
+Safely eject	Безпечно вилучити
+Same as HTTP	Як для HTTP
+Save	Зберегти
+Save as	Зберегти як
+Save as…	Зберегти як…
+Save name	Зберегти ім'я
+Saved	Збережено
+Saved networks	Збережені мережі
+Scale	Масштаб
+Scheduled rollback cancelled.	Запланований відкат скасовано.
+Scientific	Інженерний
+Screen	Екран
+Screen blank	Гасіння екрана
+Screen brightness	Яскравість екрана
+Screen reader	Екранний диктор
+Screen recording	Запис екрана
+Screen sharing (VNC)	Спільний екран (VNC)
+Screenshot	Знімок екрана
+Screenshot of an area	Знімок області
+Screenshot of the screen	Знімок екрана
+Scrollback history	Історія прокрутки
+Scrolling speed	Швидкість прокручування
+Search	Пошук
+Search again	Шукати знову
+Search by name or PID	Пошук за назвою або ІД
+Search emoji	Пошук емодзі
+Search in current folder and subfolders…	Пошук у поточній теці та підтеках…
+Search languages	Пошук мови
+Search languages and layouts	Пошук мови або розкладки
+Search programs	Пошук програм
+Search settings	Пошук параметрів
+Searching for nearby devices…	Пошук пристроїв поблизу…
+Secondary click	Права кнопка
+Secure tunnels to your office or a private network: WireGuard, OpenVPN and PPTP.	Захищені тунелі до офісу або приватної мережі: WireGuard, OpenVPN і PPTP.
+Secured · signal {}%	Захищена · сигнал {}%
+Seeing	Зір
+Select a disk.	Виберіть диск.
+Select a nearby device below to pair it.	Виберіть пристрій поблизу нижче, щоб виконати спарювання.
+Select all	Вибрати все
+Select at least 2 disks for RAID 0.	Для RAID 0 виберіть щонайменше 2 диски.
+Select at least 2 disks for RAID 1.	Для RAID 1 виберіть щонайменше 2 диски.
+Select folder	Вибрати теку
+Select one disk.	Виберіть один диск.
+Select or create a boot partition (EFI, 512 MB).	Виберіть або створіть завантажувальний розділ (EFI, 512 МБ).
+Select or create a partition for drive C:.	Виберіть або створіть розділ для диска C:.
+Selected items will be permanently deleted and cannot be restored.	Вибрані елементи буде видалено безповоротно.
+selected {}	вибрано {}
+Selection	Область
+Send	Надсилання
+Sent	Надіслано
+Sent to the printer	Надіслано на принтер
+Server	Сервер
+Servers	Сервери
+Servers from your router or provider	Сервери від роутера або провайдера
+Services	Служби
+session user not found, running as root	користувача сеансу не знайдено, запуск від root
+Set	Встановити
+set (SHA-256)	задано (SHA-256)
+Set a password	Встановити пароль
+Set manually	Встановлено вручну
+Set the time zone automatically	Визначати часовий пояс автоматично
+Set time automatically	Встановлювати час автоматично
+Setting up account {} (password={}, auto-login={})...	Налаштування облікового запису {} (пароль={}, автовхід={})...
+Settings	Параметри
+Several desktops	Кілька робочих столів
+SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.	Контрольна сума SHA-256 не збіглася! Очікувалося {}, отримано {}. Завантаження відхилено.
+SHA-256 verified ✓	SHA-256 перевірено ✓
+Shared	Спільна
+Shared GPU memory	Спільна пам'ять ГП
+Show at start	Показувати під час запуску
+Show battery percentage	Показувати відсоток заряду
+Show desktop	Показати робочий стіл
+Show details	Докладніше
+Show hidden files	Показати приховані файли
+Show in Files	Показати у Файлах
+Show in Store	Відкрити в Магазині
+Show pointer	Показувати курсор
+Show seconds	Показувати секунди
+Show the date	Показувати дату
+Show the top bar and dock on this screen	Показувати верхню панель і док на цьому екрані
+Show Trash on Desktop	Показувати кошик на робочому столі
+Show window previews	Показувати прев'ю вікон
+Showing first 200 KB	Показано перші 200 КБ
+Shown on the Log page.	Видно на сторінці «Журнал».
+Shut down	Вимкнути
+Sign in automatically	Входити автоматично
+Sign-in and lock	Вхід і блокування
+Signal	Сигнал
+Silently drop unwanted packets instead of refusing them.	Мовчки відкидати небажані пакети замість відмови.
+Single click	Одинарне клацання
+Single disk	Звичайний диск
+Size	Розмір
+Size, GB	Розмір, ГБ
+Skip	Пропустити
+Skip the lock screen when the computer starts	Не показувати екран блокування під час увімкнення
+Sleep	Сон
+Slow motion of the live wallpaper on the desktop	Плавний рух живих шпалер на робочому столі
+Small	Дрібні
+Smart	Розумна
+Smooth (display rate)	Плавно (частота екрана)
+Smooth cursor animation	Плавна анімація курсора
+Smooth transitions in windows and menus	Плавні переходи у вікнах і меню
+Snap to the left / right half	У ліву / праву половину
+Snap windows	Прив'язка вікон
+software fallback (FS without -O casefold)	програмний fallback (ФС без -O casefold)
+Some target names conflict with existing files.	Деякі імена збігаються з існуючими файлами.
+Sort alphabetically	Упорядкувати за абеткою
+Sort by	Сортування
+Sound	Звук
+Sound test	Перевірка звуку
+Source	Джерело
+Source address	Адреса джерела
+Source code	Вихідний код
+Source file	Вихідний файл
+Source must be any, an IP address or a network like 192.168.1.0/24.	Джерело — any, IP-адреса або мережа на кшталт 192.168.1.0/24.
+Speaks the focused window, notifications and menu items	Читає вголос активне вікно, сповіщення й пункти меню
+Special characters	Спеціальні символи
+Speech synthesis is not installed in this system image	Синтез мовлення не встановлено в образі системи
+Speed	Швидкість
+Speed and mirror	Швидкість і дзеркало
+Speed and protection	Швидкість і захист
+Spreadsheet	Таблиця
+SquashFS verified ✓	SquashFS перевірено ✓
+SSD	SSD
+SSD drive ({0})	SSD накопичувач ({0})
+SSH (terminal)	SSH (термінал)
+SSH configured on port {} (the dropbear daemon will start in FavorOS){1}	SSH налаштовано на порт {} (демон dropbear запуститься в середовищі FavorOS){1}
+SSH remote access	Віддалений доступ через SSH
+SSH server (Dropbear) running on port {}{1}	SSH-сервер (Dropbear) запущено на порту {}{1}
+SSH server (remote terminal)	SSH-сервер (віддалений термінал)
+SSH server stopped{0}	SSH-сервер зупинено{0}
+SSH settings (port {}) saved (starting it live on the host needs root){1}	Налаштування SSH (порт {}) збережено (для живого запуску на хості потрібні права root){1}
+Standard performance and power usage	Оптимальне поєднання продуктивності та автономності
+Start	Почати
+Start at	Почати з
+Start it: favor-svc daemon &	Запустіть його: favor-svc daemon &
+start process did not finish in time	процес запуску не завершився вчасно
+start process exited: {}	процес запуску завершився: {}
+Started	Запущено
+Started the separate “FavorOS Firewall” app	Запущено окрему програму «Брандмауер FavorOS»
+Starting service {0}…	Запуск служби {0}…
+Startup apps	Автозавантаження
+Startup impact	Вплив на запуск
+State	Стан
+Status	Стан
+Stealth mode	Режим невидимості
+Sticky keys	Залипання клавіш
+Stop recording	Зупинити запис
+Stopped	Зупинено
+Stored	Зберігається
+Strict	Суворий
+Stronger text and borders in the shell and FavorOS apps	Чіткіший текст і рамки в оболонці та програмах FavorOS
+Style	Стиль
+Suspended	Призупинено
+Swap	Підкачка
+Swap Alt and Win	Поміняти місцями Alt і Win
+Swap file	Файл підкачки
+Swipe up for overview and apps, left or right to switch workspaces	Вгору — огляд і програми, ліворуч і праворуч — робочі столи
+Switch keyboard layout	Змінити розкладку
+Switch layouts with	Перемикання розкладки
+Switch window	Перемкнути вікно
+Switch windows	Перемкнути вікно
+Switching between apps (Alt+Tab)	Перемикання застосунків (Alt+Tab)
+Symbols	Символи
+SYN flood protection	Захист від SYN-флуду
+Synchronize	Синхронізувати
+Synchronize now	Синхронізувати зараз
+Synchronized	Синхронізовано
+system	системне
+System default	За замовчуванням
+System details	Відомості про систему
+System folder	Системна тека
+System library {0} is missing: add it to the C:\\Windows\\System32 base layer or a compat-db.toml rule	Відсутня системна бібліотека {0} — потрібно додати її до базового шару C:\\Windows\\System32 або правило compat-db.toml
+System processes	Системні процеси
+System sounds	Системні звуки
+System sounds volume	Гучність системних звуків
+Tags	Теги
+Tap to click	Торкання для кліку
+Tap with one finger to left-click, two fingers to right-click	Одним пальцем — ліва кнопка, двома — права
+Task Manager	Диспетчер завдань
+Task manager	Диспетчер завдань
+TB	ТБ
+Technology	Технологія
+Temperature	Температура
+Terminal	Термінал
+Test	Перевірити
+Test PE generated ({2}): {} ({} bytes)	Згенеровано тестовий PE ({2}): {} ({} байт)
+Text	Текст
+Text 20 % larger	Текст на 20 % більший
+Text document	Текстовий документ
+Text Editor	Текстовий редактор
+Text files	Текстові файли
+Text to add	Текст
+The app exited with code {}.	Програма завершилася з кодом {}.
+The app needs the .NET / Wine Mono runtime in the FavorOS image	Програмі потрібен .NET / Wine Mono runtime в образі FavorOS
+The boot partition is too small (100 MB or more is needed).	Завантажувальний розділ замалий (потрібно від 100 МБ).
+The boot partition needs 512 MB of free space.	Для завантажувального розділу потрібно 512 МБ вільного місця.
+The built-in Win32 engine was not found (expected in {}/bin/wine or in PATH).\nIn Stage 2 the engine (Wine + DXVK + VKD3D) will be packaged into the FavorOS image.	Не знайдено вбудований рушій Win32 (очікується в {}/bin/wine або в PATH).\nНа Етапі 2 рушій (Wine + DXVK + VKD3D) буде запаковано в образ FavorOS.
+The catalogue is empty	Каталог порожній
+The Compose key types characters like «, », —, €, ©, é: press it, then two keys (for example Compose < < = «).	Клавіша Compose вводить символи на кшталт «, », —, €, ©, é: натисніть її, потім дві клавіші (наприклад, Compose < < = «).
+The current password is wrong.	Поточний пароль невірний.
+the daemon exited right after starting	демон завершився одразу після запуску
+The disk uses the old MBR format. To install FavorOS, wipe the disk (a GPT table will be created).	Диск розмічено в старому форматі MBR. Щоб встановити FavorOS, очистьте диск (буде створено таблицю GPT).
+The disk will be wiped completely ({} partitions will be deleted)	Диск буде повністю очищено ({} розділів буде видалено)
+The document has unsaved changes. Discard them?	У документі є незбережені зміни. Відкинути їх?
+The downloaded file is not a valid SquashFS image.	Завантажений файл не є коректним образом SquashFS.
+The favor-fwcore app was not found (/usr/bin/favor-fwcore)	Програму favor-fwcore не знайдено (/usr/bin/favor-fwcore)
+The FavorOS service manager is not responding ({}: {1}).	Менеджер служб FavorOS не відповідає ({}: {1}).
+The first layout is used by default. Switch between them with the shortcut below or from the top bar.	Перша розкладка використовується за замовчуванням. Перемикайте їх сполученням нижче або з верхньої панелі.
+The gateway must be in the same network as the address.	Шлюз має бути в тій самій мережі, що й адреса.
+The key must be on a single line	Ключ має бути в одному рядку
+The language changes immediately in the shell and the apps.	Мова змінюється одразу в оболонці та застосунках.
+The new partition \"{}\" did not appear in the system.	Новий розділ «{}» не з'явився в системі.
+The package conflicts with programs already installed.	Пакет конфліктує з уже встановленими програмами.
+The password must be at least 4 characters long.	Пароль має містити щонайменше 4 символи.
+The password must have at least 4 characters.	Пароль має містити щонайменше 4 символи.
+The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password.	Пароль захищає екран блокування і віддалений вхід (SSH). Залиште порожнім, щоб входити без пароля.
+The password protects the lock screen, the console and remote sign-in (SSH).	Пароль захищає екран блокування, консоль і віддалений вхід (SSH).
+The passwords do not match.	Паролі не збігаються.
+The picture of this layout is not available.	Зображення цієї розкладки недоступне.
+The prepared update was cancelled and removed from disk.	Підготовлене оновлення скасовано й видалено з диска.
+The previous settings return in {} s.	Попередні налаштування повернуться через {} с.
+The previous version will start after restart	Після перезавантаження запуститься попередня версія
+The printing service is not running in this system image.	Служба друку не запущена в цьому образі системи.
+The quick brown fox jumps over the lazy dog	Чуєш їх, доцю, га? Кумедна ж ти, прощайся без ґольфів!
+The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	Вибрано диски різного обсягу ({} і {}): масив RAID вирівнюється за меншим диском ({}).
+The speed of RAID 0 and the reliability of RAID 1.	Швидкість RAID 0 і надійність RAID 1.
+The Start menu is empty ({}).	Меню «Пуск» поки порожнє ({}).
+The system keeps running	Система продовжить працювати
+The tools for this VPN type are not installed in this system image.	Програми для цього типу VPN не встановлено в образі системи.
+The VNC port must be in the range 1024..65535 (usually 5900).	Порт VNC має бути в діапазоні 1024..65535 (зазвичай 5900).
+The whole disk is erased and used for FavorOS.	Диск буде повністю стерто й віддано під FavorOS.
+The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	Диск буде повністю стерто. Кілька дисків? Оберіть «RAID-масив», щоб об'єднати їх.
+The whole disk is used for FavorOS	Увесь диск відводиться під FavorOS
+The whole system updates at once and can roll back if something goes wrong.	Система оновлюється цілком і може відкотитися, якщо щось пішло не так.
+The {} container already exists	Контейнер {} уже є
+The {} container is ready. Its programs will appear in the FavorOS menu.	Контейнер {} готовий. Програми з нього зʼявляться в меню FavorOS.
+Theme	Тема
+Theme, accent colour and wallpaper	Тема, акцентний колір і шпалери
+There are unsaved changes.	Є незбережені зміни.
+These are installed applications. Please remove them via the Store.	Це встановлені програми, видаляйте через Магазин.
+They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	Вони працюють у сеансі FavorOS (favor-comp). Запустіть FavorOS звичайним чином і відкрийте цю сторінку знову.
+This cannot be undone.	Цю дію не можна скасувати.
+This folder is empty	Тека порожня
+This is how text looks with your settings.	Так виглядає текст із вашими налаштуваннями.
+This is the installation USB drive — you cannot install onto it.	Це інсталяційна флешка — на неї встановлювати не можна.
+This item will be permanently deleted and cannot be restored.	Цей елемент буде видалено безповоротно.
+This month	Цього місяця
+This name cannot be used	Таку назву використати не можна
+this package has no windowed program: start it from the Terminal	цей пакет не має програми з вікном — запустіть її з Термінала
+This release only has an ISO image. For a seamless OTA update, attach favoros-rootfs.sqsh (script os-builder/publish-release.sh).	У цьому релізі опубліковано лише ISO-образ. Для безшовного OTA-оновлення додайте файл favoros-rootfs.sqsh (скрипт os-builder/publish-release.sh).
+This week	Цього тижня
+Thousands of Linux apps from Flathub: browsers, office, games, graphics.	Тисячі програм для Linux із Flathub: браузери, офіс, ігри, графіка.
+Threads	Потоки
+Three or more disks; survives one failed disk	Три диски й більше; переживе відмову одного
+Throughput	Пропускна здатність
+Tick two or more disks — they become one drive C:. Everything on them will be erased.	Позначте два або більше дисків — вони стануть одним диском C:. Усе на них буде стерто.
+Time	Час
+Time left	Залишилось
+Time zone	Часовий пояс
+to	до
+Today	Сьогодні
+Too many attempts. Try again in {} s.	Забагато спроб. Спробуйте через {} с.
+Top bar	Верхня панель
+Top left	Лівий верхній кут
+Top right	Правий верхній кут
+Touchpad	Тачпад
+Touchpad gestures	Жести тачпада
+Transfer rate	Швидкість обміну
+Trash	Кошик
+Trash is empty	Кошик порожній
+Try again	Повторити
+Try FavorOS without installing	Спробувати FavorOS без встановлення
+Try it	Перевірка
+Try it: click or double-click here, scroll over it	Перевірте: клацніть або двічі клацніть тут, покрутіть коліщатко
+Turn off only for servers without encryption.	Вимикайте лише для серверів без шифрування.
+Turn off screen	Вимкнути екран
+Turn off to allow keys only	Вимкніть, щоб пускати лише за ключами
+Turn on and off at set times	Вмикати й вимикати в заданий час
+Turn the screen off after inactivity	Вимикати екран за бездіяльності
+Two-finger click	Натискання двома пальцями
+Type	Тип
+Type the name of a program, a command or a Windows program (.exe).	Введіть назву програми, команду або програму Windows (.exe).
+Type to search apps and files	Почніть вводити для пошуку програм і файлів
+Type with the mouse or a touch screen; also opens from the keyboard icon in the panel	Друк мишею або на сенсорному екрані; відкривається й значком клавіатури на панелі
+Type:	Тип:
+Typing	Введення тексту
+Underline	Підкреслення
+Undo	Скасувати
+Undone	Скасовано
+Unexpected character '{}' at position {}	Неочікуваний символ '{}' на позиції {}
+Unexpected end of JSON	Неочікуваний кінець JSON
+Ungroup folder	Розформувати теку
+Universal access	Доступність
+Unknown date	Невідома дата
+unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	невідомий дистрибутив «{0}» (є: ubuntu, debian, fedora, arch)
+Unknown program	Невідома програма
+unknown source	невідоме джерело
+unpacking failed	розпакування не вдалося
+Unpin from dock	Відкріпити
+Unsupported SSH key type: {}	Непідтримуваний тип SSH-ключа: {}
+Untagged	Без тегів
+Unterminated \\uXXXX escape	Незавершений \\uXXXX escape
+Unterminated escape sequence	Незавершена escape-послідовність
+Unterminated JSON string	Незакритий рядок JSON
+Until full	До повного заряду
+Untitled	Без назви
+Up time	Час роботи
+Up to 4 layouts can be active at once.	Одночасно можна використовувати до 4 розкладок.
+up to {0}× faster	до {0}× швидше
+up to {}× faster	до {}× швидше
+Update	Оновити
+Update all	Оновити всі
+Updates	Оновлення
+Updates work on the installed system	Оновлення працюють на встановленій системі
+Updating the package list…	Оновлюю список пакетів…
+Usage: service <service> start|stop|restart|reload|status | service --status-all	Використання: service <служба> start|stop|restart|reload|status | service --status-all
+USB and network printers, print queue	Принтери USB і мережеві, черга друку
+USB drive ({0})	USB накопичувач ({0})
+Use a fixed IP address instead of getting one automatically (DHCP)	Постійна IP-адреса замість автоматичної (DHCP)
+Use a proxy server	Використовувати проксі-сервер
+use as boot partition (no formatting)	використати як завантажувальний (без форматування)
+Use as default	Використовувати за замовчуванням
+Use groups	Використовувати групи
+Useful for Mac keyboards	Зручно для клавіатур Mac
+User	Користувач
+user \"{0}\" not found	користувача «{0}» не знайдено
+user \"{0}\" not found in /etc/passwd	користувача «{0}» не знайдено в /etc/passwd
+user \"{0}\" not found in container {1}	користувача «{0}» не знайдено в контейнері {1}
+User name	Ім'я користувача
+Users	Користувачі
+Utilities	Утиліти
+Utilization	Завантаження
+Version	Версія
+Version {}	Версія {}
+Version, hardware and what FavorOS is built on	Версія, обладнання і на чому побудована FavorOS
+Video	Відео
+Video memory	Відеопам'ять
+Videos	Відео
+VirtIO virtual disk ({0})	Віртуальний диск VirtIO ({0})
+Visibility	Видимість
+visible	видимий
+VNC server (RFB 3.8) active on port {} ({1}{2}){3}	VNC-сервер (RFB 3.8) активний на порту {} ({1}{2}){3}
+VNC server (screen sharing)	VNC-сервер (спільний екран)
+VNC server disabled{0}	VNC-сервер вимкнено{0}
+Volume	Гучність
+VPN	VPN
+Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD	Помилка ініціалізації Vulkan (DXVK/VKD3D) — перевірте драйвер GPU (/dev/dri) і наявність Vulkan ICD
+W	Вт
+Wallpaper	Шпалери
+Warmer colours in the evening are easier on the eyes and help you fall asleep	Теплі кольори ввечері менше втомлюють очі та допомагають заснути
+Web browser	Браузер
+Welcome to FavorOS	Ласкаво просимо до FavorOS
+Welcome, {}!	Ласкаво просимо, {}!
+What do you want to do?	Що ви хочете зробити?
+Where to install	Куди встановити
+Which app opens links, music, videos, photos and documents	Який застосунок відкриває посилання, музику, відео, фото й документи
+Wi-Fi	Wi‑Fi
+Wi-Fi and VPN	Wi-Fi і VPN
+Wi-Fi connection	Підключення Wi‑Fi
+Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right.	Wi-Fi, Bluetooth, звук, яскравість і темна тема — праворуч угорі.
+Will be deleted	Буде видалено
+Window	Вікно
+Window to the left half	Вікно в ліву половину
+Window to the right half	Вікно в праву половину
+Windows	Windows
+Windows and workspaces overview	Огляд вікон і робочих столів
+Windows programs	Програми для Windows
+Windows: {}	Вікон: {}
+Wired	Дротова мережа
+Wired connection	Дротове підключення
+WireGuard configuration	Конфігурація WireGuard
+WireGuard file	Файл WireGuard
+Working folder	Робоча тека
+Working set	Робочий набір
+Workspace 1	Робочий стіл 1
+Workspace 2	Робочий стіл 2
+Workspace 3	Робочий стіл 3
+Workspace 4	Робочий стіл 4
+wpa_supplicant error: {}	Помилка wpa_supplicant: {}
+Wrap	Перенесення
+Write	Запис
+Wrong password. Try again.	Невірний пароль. Спробуйте ще раз.
+Yellow	Жовтий
+Yes	Так
+yes	так
+Yesterday	Вчора
+You can change them in Settings → Keyboard.	Їх можна змінити в Параметрах → Клавіатура.
+You can find it in the app menu.	Вона вже в меню застосунків.
+Your account, password and sign-in	Ваш обліковий запис, пароль і вхід
+Your computer is protected	Комп'ютер захищено
+Your desktop	Ваш робочий стіл
+Your name	Ваше ім'я
+Zombie	Зомбі
+{0} (Flathub, bwrap sandbox={1})	{0} (Flathub, пісочниця bwrap={1})
+{0} B	{0} Б
+{0}: a built-in FavorOS service, always enabled.\n	{0}: вбудована служба FavorOS, завжди увімкнена.\n
+{0}: a built-in FavorOS service, managed by the system.	{0}: вбудована служба FavorOS, нею керує система.
+{0}: a built-in FavorOS service, started by the system.	{0}: вбудована служба FavorOS, її запускає система.
+{0}: this unit type is not supported in FavorOS, skipping.	{0}: цей тип юнітів у FavorOS не підтримується, пропускаю.
+{0}: unknown package type (need .deb, .rpm or .pkg.tar.zst)	{0}: невідомий тип пакета (потрібен .deb, .rpm або .pkg.tar.zst)
+{1} Details: {}	{1} Подробиці: {}
+{1} error: {}	{1} помилка: {}
+{1} Release page: {}	{1} Сторінка релізу: {}
+{1} {} failed: {2} {3}	{1} {} завершився з помилкою: {2} {3}
+{:.0} GB, {:.0} GB free	{:.0} ГБ, вільно {:.0} ГБ
+{:.0} KB	{:.0} КБ
+{:.0} MB	{:.0} МБ
+{:.1} GB	{:.1} ГБ
+{:.1} MB	{:.1} МБ
+{:.2} TB	{:.2} ТБ
+{} exited: {1}	{} завершилася: {1}
+{} free	Вільно {}
+{} h	{} год
+{} h {} min	{} год {} хв
+{} in queue	У черзі: {}
+{} items	Об'єктів: {}
+{} left	залишилось {}
+{} min	{} хв
+{} pages	Сторінок: {}
+{} remaining	залишилось {}
+{} until full	{} до повного заряду
+{}% · charging	{}% · заряджається
+{}: timed out	{}: перевищено час очікування
+“%1” did not close. End it forcibly? Unsaved data will be lost.	«%1» не закрилося. Завершити примусово? Незбережені дані буде втрачено.
+“{}” is installed	«{}» встановлено
+↑↓ choose · Enter paste · Esc close	↑↓ вибір · Enter вставити · Esc закрити
+↗ Link	↗ Посилання

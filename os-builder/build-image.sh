@@ -277,21 +277,29 @@ echo "  + Audio: PipeWire/WirePlumber (${#AUDIO_LIBS[@]} binaries and plugins)"
 # FavorOS GTK theme helper (GTK/Flatpak apps) — generated from favor.toml at app start.
 mkdir -p "${ROOTFS_DIR}/usr/lib/favor"
 install -m 0644 "${ROOT_DIR}/config/gtk/favor-gtk-theme.sh" "${ROOTFS_DIR}/usr/lib/favor/gtk-theme.sh"
-# Locales + GTK/GNOME translations (GTK apps and dialogs speak ru/uk/en).
-mkdir -p "${ROOTFS_DIR}/usr/lib/locale"
-for loc in en_US ru_RU uk_UA; do
+# Locales + GTK/GNOME translations for every interface language (i18n/languages.tsv), and the
+# FavorOS catalogues for messages built in Rust (/usr/share/favoros/i18n).
+mkdir -p "${ROOTFS_DIR}/usr/lib/locale" "${ROOTFS_DIR}/usr/share/favoros/i18n/cldr"
+cp "${ROOT_DIR}"/i18n/*.tsv "${ROOTFS_DIR}/usr/share/favoros/i18n/"
+cp "${ROOT_DIR}"/i18n/cldr/*.tsv "${ROOTFS_DIR}/usr/share/favoros/i18n/cldr/"
+while IFS=$'\t' read -r code loc _rest; do
+    [[ -z "$code" || "$code" == \#* ]] && continue
     localedef -i "$loc" -f UTF-8 --no-archive "${ROOTFS_DIR}/usr/lib/locale/${loc}.UTF-8" 2>/dev/null \
         || echo "  ! locale ${loc} not generated"
-done
-for lang in ru uk; do
-    mkdir -p "${ROOTFS_DIR}/usr/share/locale/${lang}/LC_MESSAGES"
-    for dom in gtk40 gtk40-properties libadwaita glib20; do
-        for base in /usr/share/locale-langpack /usr/share/locale; do
-            f="${base}/${lang}/LC_MESSAGES/${dom}.mo"
-            if [[ -f "$f" ]]; then cp -L "$f" "${ROOTFS_DIR}/usr/share/locale/${lang}/LC_MESSAGES/"; break; fi
+    [[ "$code" == "en" ]] && continue
+    for lang in "$code" "${code%%_*}"; do
+        for dom in gtk40 gtk40-properties libadwaita glib20; do
+            for base in /usr/share/locale-langpack /usr/share/locale; do
+                f="${base}/${lang}/LC_MESSAGES/${dom}.mo"
+                if [[ -f "$f" ]]; then
+                    mkdir -p "${ROOTFS_DIR}/usr/share/locale/${lang}/LC_MESSAGES"
+                    cp -L "$f" "${ROOTFS_DIR}/usr/share/locale/${lang}/LC_MESSAGES/"
+                    break
+                fi
+            done
         done
     done
-done
+done < "${ROOT_DIR}/i18n/languages.tsv"
 # libinput device quirks and a cursor theme for favor-comp.
 if [[ -d /usr/share/libinput ]]; then
     mkdir -p "${ROOTFS_DIR}/usr/share/libinput"
@@ -372,6 +380,21 @@ mkdir -p "${ROOTFS_DIR}/usr/share/fonts/truetype/noto"
 for f in /usr/share/fonts/truetype/noto/NotoSans-{Regular,Medium,SemiBold,Bold,Italic,BoldItalic}.ttf; do
     [[ -f "$f" ]] && cp -a "$f" "${ROOTFS_DIR}/usr/share/fonts/truetype/noto/"
 done
+# Every script of the interface languages: Arabic, Hebrew, Devanagari, Thai, Georgian, Armenian
+# (+ neighbours) and Chinese/Japanese/Korean.
+for s in Arabic Hebrew Devanagari Bengali Thai Lao Khmer Myanmar Georgian Armenian Ethiopic Sinhala \
+         Tamil Telugu Kannada Malayalam Gujarati Gurmukhi; do
+    for w in Regular Bold; do
+        f="/usr/share/fonts/truetype/noto/NotoSans${s}-${w}.ttf"
+        [[ -f "$f" ]] && cp -a "$f" "${ROOTFS_DIR}/usr/share/fonts/truetype/noto/"
+    done
+done
+if [[ -f /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc ]]; then
+    mkdir -p "${ROOTFS_DIR}/usr/share/fonts/opentype/noto"
+    cp -a /usr/share/fonts/opentype/noto/NotoSansCJK-{Regular,Bold}.ttc "${ROOTFS_DIR}/usr/share/fonts/opentype/noto/"
+else
+    echo "WARNING: Noto Sans CJK missing (apt install fonts-noto-cjk): Chinese/Japanese/Korean will not render" >&2
+fi
 # Colour emoji for apps and terminals (the emoji panel ships its own sprites).
 if [[ -f /usr/share/fonts/truetype/noto/NotoColorEmoji.ttf ]]; then
     mkdir -p "${ROOTFS_DIR}/usr/share/fonts/truetype/noto"

@@ -8,10 +8,17 @@ static CURRENT: Mutex<Option<Child>> = Mutex::new(None);
 
 /// espeak-ng voice for a FavorOS UI language.
 pub fn voice_for(lang: &str) -> &'static str {
-    match lang {
+    let code = favor_config::i18n::language(lang).code;
+    match code {
+        "ru" => "ru",
         "uk" => "uk",
+        "pt_BR" => "pt-br",
+        "pt" => "pt",
+        "zh_CN" | "zh_TW" => "cmn",
+        "nb" => "nb",
         "en" => "en-us",
-        _ => "ru",
+        // espeak-ng names the other languages by their ISO 639-1 codes.
+        _ => code,
     }
 }
 
@@ -70,6 +77,7 @@ mod tests {
         assert_eq!(clean(&"a".repeat(500)).len(), 300);
         assert_eq!(voice_for("uk"), "uk");
         assert_eq!(voice_for("ru"), "ru");
-        assert_eq!(voice_for("de"), "ru");
+        assert_eq!(voice_for("de"), "de");
+        assert_eq!(voice_for("pt_BR"), "pt-br");
     }
 }

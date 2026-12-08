@@ -2033,11 +2033,10 @@ fn favor_session_env(favor_root: &Path) -> Vec<(String, String)> {
             .find_map(|l| l.trim().strip_prefix(k).and_then(|r| r.trim_start().strip_prefix('=')))
             .map(|v| v.trim().trim_matches('"').to_string())
     };
-    let lang = match key("language").as_deref() {
-        Some("en") => "en_US.UTF-8",
-        Some("uk") => "uk_UA.UTF-8",
-        _ => "ru_RU.UTF-8",
-    };
+    let lang = format!(
+        "{}.UTF-8",
+        favor_config::i18n::language(key("language").as_deref().unwrap_or("ru")).locale
+    );
     let runtime = "/run/user/0";
     let mut env: Vec<(String, String)> = vec![
         ("XDG_RUNTIME_DIR".into(), runtime.into()),
@@ -2047,7 +2046,13 @@ fn favor_session_env(favor_root: &Path) -> Vec<(String, String)> {
         ("WAYLAND_DISPLAY".into(), "favor-0".into()),
         ("LIBSEAT_BACKEND".into(), "seatd".into()),
         ("DBUS_SESSION_BUS_ADDRESS".into(), format!("unix:path={runtime}/bus")),
-        ("LANG".into(), lang.into()),
+        ("LANG".into(), lang.clone()),
+        // gettext programs (GTK, Linux apps) also read LANGUAGE: e.g. "pt_BR:pt".
+        ("LANGUAGE".into(), {
+            let base = lang.split(['.', '_']).next().unwrap_or("en").to_string();
+            let full = lang.split('.').next().unwrap_or("en").to_string();
+            if full == base { base } else { format!("{full}:{base}") }
+        }),
         ("XCURSOR_THEME".into(), "Adwaita".into()),
         ("XCURSOR_SIZE".into(), "24".into()),
         ("WEZTERM_CONFIG_FILE".into(), "/etc/wezterm/wezterm.lua".into()),
@@ -2737,7 +2742,7 @@ mod user_session {
         let login = favor_config::session_account().map(|a| a.0).unwrap_or_else(|| "user".into());
         let keep: Vec<(String, String)> = env
             .iter()
-            .filter(|(k, _)| matches!(k.as_str(), "LANG" | "XDG_DATA_DIRS" | "PATH" | "FAVOR_ROOT"))
+            .filter(|(k, _)| matches!(k.as_str(), "LANG" | "LANGUAGE" | "XDG_DATA_DIRS" | "PATH" | "FAVOR_ROOT"))
             .cloned()
             .collect();
         std::thread::sleep(std::time::Duration::from_millis(400)); // user bus up first

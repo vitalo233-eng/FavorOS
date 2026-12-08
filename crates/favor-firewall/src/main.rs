@@ -439,7 +439,7 @@ mod shots {
         let (w, h) = (1000u32, 760u32);
         window.set_size(slint::PhysicalSize::new(w, h));
         ui.show()?;
-        for (lang, _) in favor_ui::LANGUAGES {
+        for lang in ["ru", "en", "uk"] {
             favor_ui::apply_language(lang);
             for page in 0..5 {
                 for dark in [true, false] {

@@ -2567,6 +2567,10 @@ component Stepper inherits Rectangle {
 component LanguagePage inherits VerticalLayout {
     in property <[string]> languages;
     in-out property <int> language;
+    in property <string> language-label;
+    in property <[string]> language-items;
+    callback language-query(string);
+    callback language-picked(int);
     in property <string> timezone-label;
     in property <[string]> timezone-items;
     in-out property <bool> clock-24h;
@@ -2732,14 +2736,17 @@ component LanguagePage inherits VerticalLayout {
     PreferencesGroup {
         title: @tr("Language");
         description: @tr("The language changes immediately in the shell and the apps.");
-        ComboRow {
+        SearchComboRow {
             icon: Icons.language;
             title: @tr("Interface language");
-            items: root.languages;
-            current <=> root.language;
-            popup-width: 240px;
+            current-label: root.language-label;
+            items: root.language-items;
+            search-placeholder: @tr("Search languages");
+            empty-text: @tr("Nothing found");
+            popup-width: 360px;
             divider: false;
-            selected => { root.changed(); }
+            query(q) => { root.language-query(q); }
+            picked(i) => { root.language-picked(i); }
         }
     }
 }
@@ -3515,6 +3522,10 @@ export component SettingsWindow inherits Window {
 
     callback changed();
     callback language-changed(int);
+    in property <string> language-label;
+    in property <[string]> language-items;
+    callback language-query(string);
+    callback language-picked(int);
     pure callback matches(string, string) -> bool;
 
     // GNOME Settings sidebar order with logical group dividers.
@@ -3640,6 +3651,10 @@ export component SettingsWindow inherits Window {
                     if root.section == 2: LanguagePage {
                         languages: root.languages;
                         language <=> root.language;
+                        language-label: root.language-label;
+                        language-items: root.language-items;
+                        language-query(q) => { root.language-query(q); }
+                        language-picked(i) => { root.language-picked(i); }
                         timezone-label: root.timezone-label;
                         timezone-items: root.timezone-items;
                         timezone-query(q) => { root.timezone-query(q); }

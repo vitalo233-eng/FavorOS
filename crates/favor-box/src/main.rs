@@ -214,7 +214,7 @@ fn image_path(d: &Distro) -> Result<String, String> {
 }
 
 fn create(b: &str) {
-    let d = distro(b).unwrap_or_else(|| die(&tr!("неизвестный дистрибутив «{b}» (есть: ubuntu, debian, fedora, arch)", "unknown distribution \"{b}\" (available: ubuntu, debian, fedora, arch)", "невідомий дистрибутив «{b}» (є: ubuntu, debian, fedora, arch)")));
+    let d = distro(b).unwrap_or_else(|| die(&tr!("неизвестный дистрибутив «{0}» (есть: ubuntu, debian, fedora, arch)", "unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)", "невідомий дистрибутив «{0}» (є: ubuntu, debian, fedora, arch)", b)));
     if exists(b) {
         say(&tr!("Контейнер {} уже есть", "The {} container already exists", "Контейнер {} уже є", d.title));
         return;
@@ -486,7 +486,7 @@ fn enter_cmd_as(b: &str, argv: &[&str], user: Option<&str>, cwd: Option<&str>) -
 /// `session`: run as the desktop user (GUI programs), with the user's environment.
 fn enter_cmd_full(b: &str, argv: &[&str], user: Option<&str>, cwd: Option<&str>, session: Option<&SessionUser>) -> Command {
     use std::ffi::CString;
-    let mut ids = user.map(|spec| box_user(b, spec).map(|(u, g, h)| (u, g, h, vec![g])).unwrap_or_else(|| die(&tr!("пользователь «{spec}» не найден в контейнере {b}", "user \"{spec}\" not found in container {b}", "користувача «{spec}» не знайдено в контейнері {b}"))));
+    let mut ids = user.map(|spec| box_user(b, spec).map(|(u, g, h)| (u, g, h, vec![g])).unwrap_or_else(|| die(&tr!("пользователь «{0}» не найден в контейнере {1}", "user \"{0}\" not found in container {1}", "користувача «{0}» не знайдено в контейнері {1}", spec, b))));
     if let Some(su) = session {
         ensure_box_user(b, su);
         ensure_wayland_link(su);
@@ -580,7 +580,7 @@ fn enter_cmd_full(b: &str, argv: &[&str], user: Option<&str>, cwd: Option<&str>,
 fn run_in(b: &str, argv: &[&str], replace: bool) -> i32 {
     // The root file system is enough (setup runs commands before the box is marked ready).
     if !root_of(b).join("etc/os-release").exists() {
-        die(&tr!("контейнера «{b}» нет: favor-box create {b}", "no container \"{b}\": favor-box create {b}", "контейнера «{b}» немає: favor-box create {b}"));
+        die(&tr!("контейнера «{0}» нет: favor-box create {0}", "no container \"{0}\": favor-box create {0}", "контейнера «{0}» немає: favor-box create {0}", b));
     }
     let mut c = enter_cmd(b, argv);
     if replace {
@@ -616,7 +616,7 @@ fn explain_failure() -> String {
     } else {
         pick("Установка не удалась.", "Installation failed.", "Встановлення не вдалося.")
     };
-    tr!("{why} Подробности: {}", "{why} Details: {}", "{why} Подробиці: {}", log_file().display())
+    tr!("{1} Подробности: {}", "{1} Details: {}", "{1} Подробиці: {}", log_file().display(), why)
 }
 
 /// Full output of package tools while the installer window shows progress.
@@ -731,7 +731,7 @@ fn start_package_services(b: &str) {
             .status()
             .is_ok_and(|s| s.success());
         if !active {
-            say(&tr!("Запуск службы {n}…", "Starting service {n}…", "Запуск служби {n}…"));
+            say(&tr!("Запуск службы {0}…", "Starting service {0}…", "Запуск служби {0}…", n));
             let _ = Command::new("systemctl").args(["start", &n]).stdout(Stdio::null()).stderr(Stdio::null()).status();
         }
     }
@@ -859,7 +859,7 @@ fn install(file: &Path, wait: bool) -> i32 {
     } else if lower.contains(".pkg.tar") {
         ("arch", "pkg", vec!["pacman".into(), "-U".into(), "--noconfirm".into()])
     } else {
-        die(&tr!("{name}: неизвестный тип пакета (нужен .deb, .rpm или .pkg.tar.zst)", "{name}: unknown package type (need .deb, .rpm or .pkg.tar.zst)", "{name}: невідомий тип пакета (потрібен .deb, .rpm або .pkg.tar.zst)"));
+        die(&tr!("{0}: неизвестный тип пакета (нужен .deb, .rpm или .pkg.tar.zst)", "{0}: unknown package type (need .deb, .rpm or .pkg.tar.zst)", "{0}: невідомий тип пакета (потрібен .deb, .rpm або .pkg.tar.zst)", name));
     };
     let src = fs::canonicalize(file).unwrap_or_else(|e| die(&format!("{}: {e}", file.display())));
     progress(1.0);
@@ -893,7 +893,7 @@ fn install(file: &Path, wait: bool) -> i32 {
     } else {
         event("ERROR", &[&explain_failure()]);
         if !gui() {
-            eprintln!("{}", tr!("Установка не удалась (код {code}).", "Installation failed (code {code}).", "Встановлення не вдалося (код {code})."));
+            eprintln!("{}", tr!("Установка не удалась (код {0}).", "Installation failed (code {0}).", "Встановлення не вдалося (код {0}).", code));
         }
     }
     if wait && !gui() && std::io::stdin().is_terminal() {
@@ -1081,7 +1081,7 @@ fn main() {
                 die(pick("нет команды", "no command", "немає команди"));
             }
             if !root_of(b).join("etc/os-release").exists() {
-                die(&tr!("контейнера «{b}» нет", "no container \"{b}\"", "контейнера «{b}» немає"));
+                die(&tr!("контейнера «{0}» нет", "no container \"{0}\"", "контейнера «{0}» немає", b));
             }
             // SAFETY: getuid is always safe.
             let su = if session && unsafe { libc::getuid() } == 0 { session_user() } else { None };
@@ -1133,14 +1133,14 @@ fn main() {
                 if distro(b).is_some() {
                     export::remove_all(b, &export::apps_dir());
                     let _ = fs::remove_dir_all(boxes_dir().join(b));
-                    say(&tr!("Контейнер {b} удалён", "Container {b} removed", "Контейнер {b} видалено"));
+                    say(&tr!("Контейнер {0} удалён", "Container {0} removed", "Контейнер {0} видалено", b));
                 }
             }
             0
         }
         Some(pm_cmd @ ("apt" | "apt-get" | "dnf" | "pacman" | "yay")) => pm(pm_cmd, &rest[1..]),
         Some(o) => {
-            eprintln!("{}", tr!("favor-box: неизвестная команда «{o}»\n  list | create <box> | enter <box> | run <box> -- cmd | install <файл> | sync | rm <box>", "favor-box: unknown command \"{o}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>", "favor-box: невідома команда «{o}»\n  list | create <box> | enter <box> | run <box> -- cmd | install <файл> | sync | rm <box>"));
+            eprintln!("{}", tr!("favor-box: неизвестная команда «{0}»\n  list | create <box> | enter <box> | run <box> -- cmd | install <файл> | sync | rm <box>", "favor-box: unknown command \"{0}\"\n  list | create <box> | enter <box> | run <box> -- cmd | install <file> | sync | rm <box>", "favor-box: невідома команда «{0}»\n  list | create <box> | enter <box> | run <box> -- cmd | install <файл> | sync | rm <box>", o));
             1
         }
     };

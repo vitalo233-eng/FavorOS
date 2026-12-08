@@ -20,7 +20,7 @@ thread_local! {
 }
 
 fn lang(ui: &SettingsWindow) -> &'static str {
-    favor_ui::LANGUAGES[ui.get_language().clamp(0, 2) as usize].0
+    favor_ui::language_code(ui.get_language())
 }
 
 fn name_of(ui: &SettingsWindow, code: &str, variant: &str) -> String {

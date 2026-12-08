@@ -189,15 +189,15 @@ pub fn assess_storage(disks: &[PhysicalDisk], level: RaidLevel) -> RaidAssessmen
         )),
         RaidLevel::Raid5 if n < 3 => {
             Some(tr!(
-                "Для RAID 5 нужно минимум 3 диска (выбрано: {n}).",
-                "RAID 5 needs at least 3 disks (selected: {n}).",
-                "Для RAID 5 потрібно щонайменше 3 диски (вибрано: {n}).",
+                "Для RAID 5 нужно минимум 3 диска (выбрано: {0}).",
+                "RAID 5 needs at least 3 disks (selected: {0}).",
+                "Для RAID 5 потрібно щонайменше 3 диски (вибрано: {0}).", n
             ))
         }
         RaidLevel::Raid10 if n < 4 || !n.is_multiple_of(2) => Some(tr!(
-            "Для RAID 10 нужно чётное число дисков от 4 (4, 6, 8; выбрано: {n}).",
-            "RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {n}).",
-            "Для RAID 10 потрібна парна кількість дисків від 4 (4, 6, 8; вибрано: {n}).",
+            "Для RAID 10 нужно чётное число дисков от 4 (4, 6, 8; выбрано: {0}).",
+            "RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {0}).",
+            "Для RAID 10 потрібна парна кількість дисків від 4 (4, 6, 8; вибрано: {0}).", n
         )),
         _ => None,
     };
@@ -258,8 +258,8 @@ pub fn assess_storage(disks: &[PhysicalDisk], level: RaidLevel) -> RaidAssessmen
 
     let speed_label = match level {
         RaidLevel::Single => tr!("Обычная", "Normal", "Звичайна"),
-        RaidLevel::Raid0 => tr!("до {n}× быстрее", "up to {n}× faster", "до {n}× швидше"),
-        RaidLevel::Raid1 => tr!("чтение до {n}× быстрее", "reads up to {n}× faster", "читання до {n}× швидше"),
+        RaidLevel::Raid0 => tr!("до {0}× быстрее", "up to {0}× faster", "до {0}× швидше", n),
+        RaidLevel::Raid1 => tr!("чтение до {0}× быстрее", "reads up to {0}× faster", "читання до {0}× швидше", n),
         RaidLevel::Raid5 => tr!(
             "чтение до {}× быстрее",
             "reads up to {}× faster",
@@ -339,6 +339,8 @@ pub struct InstallPlan {
     pub password_plain: String,
     /// FavorOS Shell 2 settings (`system/favor.toml`) chosen in the installer; empty = defaults.
     pub favor_toml: String,
+    /// Keyboard layouts for the chosen language (`system/input.conf`); empty = defaults.
+    pub input_conf: String,
     /// Ручная разметка (если выбрана) — тогда `disks` содержит один диск.
     pub manual: Option<crate::manual::ManualLayout>,
     /// Account picture chosen in the installer (copied to `system/avatar.png`).
@@ -556,6 +558,7 @@ mod tests {
             password_hash: "favor-sha256:0123456789abcdef:deadbeef".into(),
             password_plain: String::new(),
             favor_toml: String::new(),
+            input_conf: String::new(),
             manual: None,
             avatar: None,
         };

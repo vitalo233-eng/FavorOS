@@ -313,14 +313,14 @@ fn prepare(u: &Unit) -> Result<Prepared, String> {
     // Box services switch user inside the box (favor-box run --user); ids only for chown.
     let box_ids = match (&u.user, box_root(u)) {
         (Some(user), Some(root)) if user != "root" && user != "0" => Some(
-            lookup_ids_in(&root, user, u.group.as_deref()).ok_or_else(|| tr!("пользователь «{user}» не найден", "user \"{user}\" not found", "користувача «{user}» не знайдено"))?,
+            lookup_ids_in(&root, user, u.group.as_deref()).ok_or_else(|| tr!("пользователь «{0}» не найден", "user \"{0}\" not found", "користувача «{0}» не знайдено", user))?,
         ),
         _ => None,
     };
     let ids = match &u.user {
         _ if u.box_name.is_some() => None,
         Some(user) if user != "root" && user != "0" => Some(
-            lookup_ids(user, u.group.as_deref()).ok_or_else(|| tr!("пользователь «{user}» не найден в /etc/passwd", "user \"{user}\" not found in /etc/passwd", "користувача «{user}» не знайдено в /etc/passwd"))?,
+            lookup_ids(user, u.group.as_deref()).ok_or_else(|| tr!("пользователь «{0}» не найден в /etc/passwd", "user \"{0}\" not found in /etc/passwd", "користувача «{0}» не знайдено в /etc/passwd", user))?,
         ),
         _ => u.group.as_deref().and_then(|g| lookup_ids("0", Some(g))),
     };
@@ -442,7 +442,7 @@ fn run_sync(sh: &Shared, u: &Unit, cmds: &[Cmd], p: &Prepared, extra: &[(String,
             Some(st) => {
                 let (ok, how, _) = describe_status(st);
                 if !ok && !c.ignore_failure {
-                    return Err(tr!("{} завершилась: {how}", "{} exited: {how}", "{} завершилася: {how}", c.argv[0]));
+                    return Err(tr!("{} завершилась: {1}", "{} exited: {1}", "{} завершилася: {1}", c.argv[0], how));
                 }
             }
             None => {
@@ -503,16 +503,16 @@ fn fail(sh: &Shared, name: &str, why: &str, result: &str) -> String {
     });
     let _ = kill_all(sh, name, None, libc::SIGKILL);
     tr!(
-        "Job for {name}.service failed: {why}\nПодробности: systemctl status {name} или journalctl -u {name}",
-        "Job for {name}.service failed: {why}\nSee: systemctl status {name} or journalctl -u {name}",
-        "Job for {name}.service failed: {why}\nПодробиці: systemctl status {name} або journalctl -u {name}"
-    )
+        "Job for {0}.service failed: {1}\nПодробности: systemctl status {0} или journalctl -u {0}",
+        "Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}",
+        "Job for {0}.service failed: {1}\nПодробиці: systemctl status {0} або journalctl -u {0}"
+    , name, why)
 }
 
 fn start(sh: &Shared, name: &str) -> Result<String, String> {
     let u = get_unit(sh, name)?;
     if u.is_builtin() {
-        return Err(tr!("{name}: встроенная служба FavorOS, её запускает система.", "{name}: a built-in FavorOS service, started by the system.", "{name}: вбудована служба FavorOS, її запускає система."));
+        return Err(tr!("{0}: встроенная служба FavorOS, её запускает система.", "{0}: a built-in FavorOS service, started by the system.", "{0}: вбудована служба FavorOS, її запускає система.", name));
     }
     let limited = with_svc(sh, name, |s| {
         if matches!(s.state, State::Active | State::Deactivating) || (s.state == State::Activating && s.sub != "auto-restart") {
@@ -630,7 +630,7 @@ fn start(sh: &Shared, name: &str) -> Result<String, String> {
 fn stop(sh: &Shared, name: &str) -> Result<String, String> {
     let u = get_unit(sh, name)?;
     if u.is_builtin() {
-        return Err(tr!("{name}: встроенная служба FavorOS, ею управляет система.", "{name}: a built-in FavorOS service, managed by the system.", "{name}: вбудована служба FavorOS, нею керує система."));
+        return Err(tr!("{0}: встроенная служба FavorOS, ею управляет система.", "{0}: a built-in FavorOS service, managed by the system.", "{0}: вбудована служба FavorOS, нею керує система.", name));
     }
     let main = with_svc(sh, name, |s| {
         s.next_restart = None;
@@ -966,7 +966,7 @@ fn handle(sh: &Shared, req: &str) -> (String, i32) {
             let now = flags.contains("now");
             for n in &names {
                 match get_unit(sh, n) {
-                    Ok(u) if u.is_builtin() => out += &tr!("{n}: встроенная служба FavorOS, включена всегда.\n", "{n}: a built-in FavorOS service, always enabled.\n", "{n}: вбудована служба FavorOS, завжди увімкнена.\n"),
+                    Ok(u) if u.is_builtin() => out += &tr!("{0}: встроенная служба FavorOS, включена всегда.\n", "{0}: a built-in FavorOS service, always enabled.\n", "{0}: вбудована служба FavorOS, завжди увімкнена.\n", n),
                     Ok(u) => {
                         if on && u.wanted_by.is_empty() {
                             out += &format!("The unit file {n}.service has no [Install] section; it is started on boot anyway.\n");

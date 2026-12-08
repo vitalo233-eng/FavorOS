@@ -757,11 +757,7 @@ fn step_backlight_dir(dev_path: &Path, delta_pct: i32) -> Result<f32, String> {
 
 fn toggle_wifi_backend(enable: bool, lang: &str) -> Result<(), String> {
     let Some(iface) = favor_sys::wireless::detect_wifi_interface() else {
-        return Err(match lang {
-            "uk" => "Wi-Fi адаптер не знайдено".to_string(),
-            "en" => "No Wi-Fi adapter found".to_string(),
-            _ => "Wi-Fi адаптер не обнаружен".to_string(),
-        });
+        return Err(favor_config::i18n::pick_in(lang, "Wi-Fi адаптер не обнаружен", "No Wi-Fi adapter found", "Wi-Fi адаптер не знайдено").to_string());
     };
 
     if !Path::new("/etc/favor-release").exists() && Path::new("/usr/bin/nmcli").exists() {
@@ -801,11 +797,7 @@ fn toggle_bluetooth_backend(enable: bool, lang: &str) -> Result<(), String> {
         .ok()
         .is_some_and(|mut rd| rd.next().is_some());
     if !has_bt {
-        return Err(match lang {
-            "uk" => "Bluetooth адаптер не знайдено".to_string(),
-            "en" => "No Bluetooth adapter found".to_string(),
-            _ => "Bluetooth адаптер не обнаружен".to_string(),
-        });
+        return Err(favor_config::i18n::pick_in(lang, "Bluetooth адаптер не обнаружен", "No Bluetooth adapter found", "Bluetooth адаптер не знайдено").to_string());
     }
     favor_sys::wireless::set_bluetooth_power(enable).map(|_| ())
 }
@@ -815,11 +807,7 @@ fn toggle_airplane_backend(enable: bool, lang: &str) -> Result<(), String> {
     let out = Command::new("rfkill")
         .args([arg, "all"])
         .output()
-        .map_err(|e| match lang {
-            "uk" => format!("Не вдалося запустити rfkill: {e}"),
-            "en" => format!("Failed to run rfkill: {e}"),
-            _ => format!("Не удалось запустить rfkill: {e}"),
-        })?;
+        .map_err(|e| format!("{}: {e}", favor_config::i18n::pick_in(lang, "Не удалось запустить rfkill", "Failed to run rfkill", "Не вдалося запустити rfkill")))?;
     if out.status.success() {
         Ok(())
     } else {

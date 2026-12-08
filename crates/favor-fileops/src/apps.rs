@@ -282,31 +282,13 @@ pub fn parse_desktop_entry(desktop_id: &str, content: &str, lang: &str) -> Optio
 
 /// Built-in FavorOS apps so Open With always has clean handlers even on minimal images.
 fn builtin_favor_apps(lang: &str) -> Vec<AppEntry> {
-    let (viewer_name, text_name, favor_name, store_name) = match lang {
-        "ru" => (
-            "Просмотрщик изображений",
-            "Текстовый редактор",
-            "Среда Windows (FavorOS)",
-            "Магазин приложений",
-        ),
-        "uk" => (
-            "Переглядач зображень",
-            "Текстовий редактор",
-            "Середовище Windows (FavorOS)",
-            "Магазин програм",
-        ),
-        _ => (
-            "Image Viewer",
-            "Text Editor",
-            "FavorOS Windows Runner",
-            "App Store",
-        ),
-    };
-    let (media_name, pdf_name) = match lang {
-        "ru" => ("Медиаплеер", "Просмотр PDF"),
-        "uk" => ("Медіаплеєр", "Перегляд PDF"),
-        _ => ("Media Player", "PDF Viewer"),
-    };
+    use favor_config::i18n::pick_in;
+    let viewer_name = pick_in(lang, "Просмотрщик изображений", "Image Viewer", "Переглядач зображень");
+    let text_name = pick_in(lang, "Текстовый редактор", "Text Editor", "Текстовий редактор");
+    let favor_name = pick_in(lang, "Среда Windows (FavorOS)", "FavorOS Windows Runner", "Середовище Windows (FavorOS)");
+    let store_name = pick_in(lang, "Магазин приложений", "App Store", "Магазин програм");
+    let media_name = pick_in(lang, "Медиаплеер", "Media Player", "Медіаплеєр");
+    let pdf_name = pick_in(lang, "Просмотр PDF", "PDF Viewer", "Перегляд PDF");
     vec![
         AppEntry {
             desktop_id: "favor-media.desktop".into(),

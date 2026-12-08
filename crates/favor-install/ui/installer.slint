@@ -2,6 +2,12 @@
 import { Theme, Icons, Card, SectionTitle, Caption, ListRow, Toggle, Segmented, SearchField, SearchComboRow, SwitchRow, LiveAvatar, Button, ButtonKind, Spinner } from "@favor";
 export { Theme }
 
+export struct LangItem {
+    native: string,
+    english: string,
+    index: int,
+}
+
 export struct DiskItem {
     title: string,
     detail: string,
@@ -162,6 +168,9 @@ export component Installer inherits Window {
     // Language
     in property <[string]> languages;
     in-out property <int> language;
+    // The languages shown under the search box (all of them when it is empty).
+    in property <[LangItem]> language-items;
+    callback language-query(string);
     callback language-changed(int);
     // Disks
     in property <[DiskItem]> disks;
@@ -273,13 +282,32 @@ export component Installer inherits Window {
                 // Language
                 if root.step == 0: VerticalLayout {
                     spacing: 16px;
-                    alignment: start;
                     Text { text: @tr("Welcome to FavorOS"); color: Theme.text; font-size: 30px; font-weight: 750; }
                     Caption { text: @tr("Choose the language of the system. You can change it later in Settings."); }
-                    for l[i] in root.languages: Choice {
-                        title: l;
-                        selected: root.language == i;
-                        clicked => { root.language = i; root.language-changed(i); }
+                    SearchField {
+                        placeholder: @tr("Search languages");
+                        edited(t) => { root.language-query(t); }
+                    }
+                    // Every language as a tile: native name, the English one below.
+                    Flickable {
+                        vertical-stretch: 1;
+                        min-height: 200px;
+                        property <length> tile-w: (self.width - 10px) / 2;
+                        content-height: ceil(root.language-items.length / 2) * 70px;
+                        for it[k] in root.language-items: Choice {
+                            x: Math.mod(k, 2) * (parent.tile-w + 10px);
+                            y: floor(k / 2) * 70px;
+                            width: parent.tile-w;
+                            height: 62px;
+                            title: it.native;
+                            detail: it.english == it.native ? "" : it.english;
+                            selected: root.language == it.index;
+                            clicked => { root.language = it.index; root.language-changed(it.index); }
+                        }
+                        if root.language-items.length == 0: Text {
+                            text: @tr("Nothing found");
+                            color: Theme.text-dim;
+                        }
                     }
                     Text { text: @tr("Appearance"); color: Theme.text-dim; font-size: Theme.font-s; }
                     HorizontalLayout {

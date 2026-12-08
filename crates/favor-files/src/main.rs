@@ -5246,21 +5246,21 @@ mod tests {
             }
         }
 
-        let tsv = std::fs::read_to_string(base.join("po/translations.tsv")).unwrap();
+        let tsv = std::fs::read_to_string(base.join("../../i18n/ru.tsv")).unwrap();
         let mut tsv_keys = HashSet::new();
         for line in tsv.lines() {
             if line.is_empty() || line.starts_with('#') {
                 continue;
             }
             let parts: Vec<&str> = line.split('\t').collect();
-            assert_eq!(parts.len(), 3, "bad translations.tsv line: {line:?}");
+            assert!(parts.len() >= 2, "bad i18n/ru.tsv line: {line:?}");
             tsv_keys.insert(parts[0].to_string());
         }
 
         let missing_tsv: Vec<&String> = ids.iter().filter(|id| !tsv_keys.contains(*id)).collect();
         assert!(
             missing_tsv.is_empty(),
-            "missing in translations.tsv: {missing_tsv:?}"
+            "missing in i18n/ru.tsv: {missing_tsv:?}"
         );
 
         for lang in ["ru", "uk"] {

@@ -239,10 +239,10 @@ pub fn diagnose_failure(stderr: &str) -> Vec<String> {
             let rest = &line[idx + "import_dll Library ".len()..];
             if let Some(dll) = rest.split_whitespace().next() {
                 hints.push(favor_config::tr!(
-                    "Отсутствует системная библиотека {dll} — требуется добавить её в базовый слой C:\\Windows\\System32 или правило compat-db.toml",
-                    "System library {dll} is missing: add it to the C:\\Windows\\System32 base layer or a compat-db.toml rule",
-                    "Відсутня системна бібліотека {dll} — потрібно додати її до базового шару C:\\Windows\\System32 або правило compat-db.toml"
-                ));
+                    "Отсутствует системная библиотека {0} — требуется добавить её в базовый слой C:\\Windows\\System32 или правило compat-db.toml",
+                    "System library {0} is missing: add it to the C:\\Windows\\System32 base layer or a compat-db.toml rule",
+                    "Відсутня системна бібліотека {0} — потрібно додати її до базового шару C:\\Windows\\System32 або правило compat-db.toml"
+                , dll));
             }
         } else if line.contains("vulkan") && (line.contains("Failed") || line.contains("err:")) {
             hints.push(

@@ -148,7 +148,7 @@ fn main() -> ExitCode {
                 ExitCode::SUCCESS
             }
             Err(e) => {
-                eprintln!("{}", tr!("Ошибка инициализации: {e}", "Initialization error: {e}", "Помилка ініціалізації: {e}"));
+                eprintln!("{}", tr!("Ошибка инициализации: {0}", "Initialization error: {0}", "Помилка ініціалізації: {0}", e));
                 ExitCode::FAILURE
             }
         },
@@ -174,7 +174,7 @@ fn main() -> ExitCode {
                     ExitCode::SUCCESS
                 }
                 Err(e) => {
-                    eprintln!("{}", tr!("Ошибка чтения томов: {e}", "Error reading volumes: {e}", "Помилка читання томів: {e}"));
+                    eprintln!("{}", tr!("Ошибка чтения томов: {0}", "Error reading volumes: {0}", "Помилка читання томів: {0}", e));
                     ExitCode::FAILURE
                 }
             }
@@ -205,15 +205,15 @@ fn main() -> ExitCode {
 
                 println!("{}", tr!("=== PE-анализ: {} ===", "=== PE analysis: {} ===", "=== PE-аналіз: {} ===", file.display()));
                 println!("{}", tr!("  Архитектура    : {}", "  Architecture   : {}", "  Архітектура    : {}", pe.arch.as_str()));
-                println!("{}", tr!("  Подсистема     : {:?}", "  Subsystem      : {:?}", "  Підсистема     : {:?}", pe.subsystem));
+                println!("{}", tr!("  Подсистема     : {}", "  Subsystem      : {}", "  Підсистема     : {}", format!("{:?}", pe.subsystem)));
                 println!("{}", tr!("  Тип            : {}", "  Type           : {}", "  Тип            : {}", if pe.is_dll { "DLL" } else { "EXE" }));
                 println!("  .NET (CLR)     : {}", if pe.is_dotnet { pick("да", "yes", "так") } else { pick("нет", "no", "ні") });
-                println!("{}", tr!("  Установщик     : {:?}", "  Installer      : {:?}", "  Інсталятор     : {:?}", pe.installer_kind));
+                println!("{}", tr!("  Установщик     : {}", "  Installer      : {}", "  Інсталятор     : {}", format!("{:?}", pe.installer_kind)));
                 println!("{}", tr!("  Секции ({})     : {}", "  Sections ({})   : {}", "  Секції ({})     : {}", pe.sections.len(), pe.sections.iter().map(|s| s.name_str()).collect::<Vec<_>>().join(", ")));
                 println!("{}", tr!("  Импорты ({})    : {}", "  Imports ({})    : {}", "  Імпорти ({})    : {}", pe.imports.len(), pe.imported_dlls_lower().join(", ")));
                 if let Some(ref m) = pe.manifest {
-                    println!("{}", tr!("  Манифест DPI   : {:?}", "  Manifest DPI   : {:?}", "  Маніфест DPI   : {:?}", m.dpi_awareness));
-                    println!("{}", tr!("  Манифест UAC   : {:?}", "  Manifest UAC   : {:?}", "  Маніфест UAC   : {:?}", m.execution_level));
+                    println!("{}", tr!("  Манифест DPI   : {}", "  Manifest DPI   : {}", "  Маніфест DPI   : {}", format!("{:?}", m.dpi_awareness)));
+                    println!("{}", tr!("  Манифест UAC   : {}", "  Manifest UAC   : {}", "  Маніфест UAC   : {}", format!("{:?}", m.execution_level)));
                 }
                 println!("{}", tr!("  Иконок в .rsrc : {}", "  Icons in .rsrc : {}", "  Іконок у .rsrc : {}", pe.icons.len()));
 
@@ -221,7 +221,7 @@ fn main() -> ExitCode {
                     match pe.extract_ico_bytes() {
                         Some(ico) => {
                             if let Err(e) = fs::write(&ico_out, &ico) {
-                                eprintln!("{}", tr!("Не удалось записать {}: {e}", "Could not write {}: {e}", "Не вдалося записати {}: {e}", ico_out.display()));
+                                eprintln!("{}", tr!("Не удалось записать {}: {1}", "Could not write {}: {1}", "Не вдалося записати {}: {1}", ico_out.display(), e));
                                 return ExitCode::FAILURE;
                             }
                             println!("{}", tr!("  Иконка сохранена: {} ({} байт)", "  Icon saved: {} ({} bytes)", "  Іконку збережено: {} ({} байт)", ico_out.display(), ico.len()));
@@ -234,7 +234,7 @@ fn main() -> ExitCode {
 
                 println!("{}", pick("\n=== Автопрофиль FavorOS (без ручной настройки) ===", "\n=== FavorOS auto profile (no manual setup) ===", "\n=== Автопрофіль FavorOS (без ручного налаштування) ==="));
                 println!("{}", tr!("  Версия Windows : {}", "  Windows version: {}", "  Версія Windows : {}", profile.windows_version));
-                println!("{}", tr!("  Графика        : {:?}", "  Graphics       : {:?}", "  Графіка        : {:?}", profile.graphics_backend));
+                println!("{}", tr!("  Графика        : {}", "  Graphics       : {}", "  Графіка        : {}", format!("{:?}", profile.graphics_backend)));
                 println!("  ntsync         : {}", profile.use_ntsync);
                 println!("{}", tr!("  Wayland-драйвер: {}", "  Wayland driver : {}", "  Wayland-драйвер: {}", profile.use_wayland));
                 if !profile.required_runtimes.is_empty() {
@@ -252,7 +252,7 @@ fn main() -> ExitCode {
                 ExitCode::SUCCESS
             }
             Err(e) => {
-                eprintln!("{}", tr!("Ошибка разбора PE: {e}", "PE parse error: {e}", "Помилка розбору PE: {e}"));
+                eprintln!("{}", tr!("Ошибка разбора PE: {0}", "PE parse error: {0}", "Помилка розбору PE: {0}", e));
                 ExitCode::FAILURE
             }
         },
@@ -343,7 +343,7 @@ fn main() -> ExitCode {
                 tr!("  [{}] Магазин Flatpak   : {}", "  [{}] Flatpak store     : {}", "  [{}] Магазин Flatpak   : {}",
                 mark(flatpak_ver.is_some()),
                 match flatpak_ver {
-                    Some(v) => tr!("{v} (Flathub, песочница bwrap={has_bwrap})", "{v} (Flathub, bwrap sandbox={has_bwrap})", "{v} (Flathub, пісочниця bwrap={has_bwrap})"),
+                    Some(v) => tr!("{0} (Flathub, песочница bwrap={1})", "{0} (Flathub, bwrap sandbox={1})", "{0} (Flathub, пісочниця bwrap={1})", v, has_bwrap),
                     None => pick("не установлен", "not installed", "не встановлено").to_string(),
                 })
             );
@@ -364,13 +364,13 @@ fn main() -> ExitCode {
                 "Status",
                 RegValue::Sz("KernelRing0Ready".into()),
             ) {
-                eprintln!("{}", tr!("Ошибка записи в Реестр NT: {e}", "NT Registry write error: {e}", "Помилка запису в Реєстр NT: {e}"));
+                eprintln!("{}", tr!("Ошибка записи в Реестр NT: {0}", "NT Registry write error: {0}", "Помилка запису в Реєстр NT: {0}", e));
                 return ExitCode::FAILURE;
             }
             match client.reg_get(RegHive::Hklm, r"software\favoros\bootcheck", "status") {
-                Ok(val) => println!("{}", tr!("  [OK] Case-insensitive Реестр NT : {val:?}", "  [OK] Case-insensitive NT Registry: {val:?}", "  [OK] Case-insensitive Реєстр NT : {val:?}")),
+                Ok(val) => println!("{}", tr!("  [OK] Case-insensitive Реестр NT : {0}", "  [OK] Case-insensitive NT Registry: {0}", "  [OK] Case-insensitive Реєстр NT : {0}", format!("{:?}", val))),
                 Err(e) => {
-                    eprintln!("{}", tr!("Ошибка чтения Реестра NT: {e}", "NT Registry read error: {e}", "Помилка читання Реєстру NT: {e}"));
+                    eprintln!("{}", tr!("Ошибка чтения Реестра NT: {0}", "NT Registry read error: {0}", "Помилка читання Реєстру NT: {0}", e));
                     return ExitCode::FAILURE;
                 }
             }
@@ -378,7 +378,7 @@ fn main() -> ExitCode {
                 Ok(h) => {
                     let msg = b"FavorOS-Ring0-NamedPipe-OK";
                     if let Err(e) = client.pipe_send(h, msg, true) {
-                        eprintln!("{}", tr!("Ошибка записи Named Pipe: {e}", "Named Pipe write error: {e}", "Помилка запису Named Pipe: {e}"));
+                        eprintln!("{}", tr!("Ошибка записи Named Pipe: {0}", "Named Pipe write error: {0}", "Помилка запису Named Pipe: {0}", e));
                         return ExitCode::FAILURE;
                     }
                     match client.pipe_recv(h, 128, true) {
@@ -387,14 +387,14 @@ fn main() -> ExitCode {
                             String::from_utf8_lossy(&data)
                         ),
                         Err(e) => {
-                            eprintln!("{}", tr!("Ошибка чтения Named Pipe: {e}", "Named Pipe read error: {e}", "Помилка читання Named Pipe: {e}"));
+                            eprintln!("{}", tr!("Ошибка чтения Named Pipe: {0}", "Named Pipe read error: {0}", "Помилка читання Named Pipe: {0}", e));
                             return ExitCode::FAILURE;
                         }
                     }
                     let _ = client.close_handle(h);
                 }
                 Err(e) => {
-                    eprintln!("{}", tr!("Ошибка создания Named Pipe: {e}", "Named Pipe creation error: {e}", "Помилка створення Named Pipe: {e}"));
+                    eprintln!("{}", tr!("Ошибка создания Named Pipe: {0}", "Named Pipe creation error: {0}", "Помилка створення Named Pipe: {0}", e));
                     return ExitCode::FAILURE;
                 }
             }
@@ -448,14 +448,14 @@ fn main() -> ExitCode {
                     .build(),
             };
             if let Err(e) = fs::write(&output, &bytes) {
-                eprintln!("{}", tr!("Не удалось записать {}: {e}", "Could not write {}: {e}", "Не вдалося записати {}: {e}", output.display()));
+                eprintln!("{}", tr!("Не удалось записать {}: {1}", "Could not write {}: {1}", "Не вдалося записати {}: {1}", output.display(), e));
                 return ExitCode::FAILURE;
             }
             println!(
                 "{}",
-                tr!("Сгенерирован тестовый PE ({kind}): {} ({} байт)", "Test PE generated ({kind}): {} ({} bytes)", "Згенеровано тестовий PE ({kind}): {} ({} байт)",
+                tr!("Сгенерирован тестовый PE ({2}): {} ({} байт)", "Test PE generated ({2}): {} ({} bytes)", "Згенеровано тестовий PE ({2}): {} ({} байт)",
                 output.display(),
-                bytes.len())
+                bytes.len(), kind)
             );
             ExitCode::SUCCESS
         }
@@ -470,7 +470,7 @@ fn run_target(
 ) -> ExitCode {
     if !sysroot.drive_c().exists() {
         if let Err(e) = sysroot.initialize() {
-            eprintln!("{}", tr!("Не удалось инициализировать C:\\: {e}", "Could not initialize C:\\: {e}", "Не вдалося ініціалізувати C:\\: {e}"));
+            eprintln!("{}", tr!("Не удалось инициализировать C:\\: {0}", "Could not initialize C:\\: {0}", "Не вдалося ініціалізувати C:\\: {0}", e));
             return ExitCode::FAILURE;
         }
     }
@@ -479,14 +479,14 @@ fn run_target(
     let plan = match build_execution_plan(sysroot, target, args, &caps) {
         Ok(p) => p,
         Err(e) => {
-            eprintln!("{}", tr!("Ошибка подготовки запуска: {e}", "Launch preparation error: {e}", "Помилка підготовки запуску: {e}"));
+            eprintln!("{}", tr!("Ошибка подготовки запуска: {0}", "Launch preparation error: {0}", "Помилка підготовки запуску: {0}", e));
             return ExitCode::FAILURE;
         }
     };
 
     if dry_run {
         println!("=== FavorOS Execution Plan (dry-run) ===");
-        println!("{}", tr!("  Тип цели       : {:?}", "  Target type    : {:?}", "  Тип цілі       : {:?}", plan.target_kind));
+        println!("{}", tr!("  Тип цели       : {}", "  Target type    : {}", "  Тип цілі       : {}", format!("{:?}", plan.target_kind)));
         println!("{}", tr!("  Linux-путь     : {}", "  Linux path     : {}", "  Linux-шлях     : {}", plan.resolved_linux_path.display()));
         println!(
             "{}",
@@ -504,10 +504,10 @@ fn run_target(
         println!("  ntsync         : {}", plan.ntsync_active);
         println!("  Wayland        : {}", plan.wayland_active);
         if let Some(ref prof) = plan.profile {
-            println!("{}", tr!("  Графика        : {:?}", "  Graphics       : {:?}", "  Графіка        : {:?}", prof.graphics_backend));
+            println!("{}", tr!("  Графика        : {}", "  Graphics       : {}", "  Графіка        : {}", format!("{:?}", prof.graphics_backend)));
             println!("{}", tr!("  Версия Windows : {}", "  Windows version: {}", "  Версія Windows : {}", prof.windows_version));
         }
-        println!("{}", tr!("  Команда        : {:?}", "  Command        : {:?}", "  Команда        : {:?}", plan.argv));
+        println!("{}", tr!("  Команда        : {}", "  Command        : {}", "  Команда        : {}", format!("{:?}", plan.argv)));
         println!("{}", pick("  Окружение      :", "  Environment    :", "  Оточення       :"));
         for (k, v) in &plan.env {
             println!("    {k}={v}");
@@ -567,7 +567,7 @@ fn run_target(
                 let hints = diagnose_failure(&stderr_text);
                 eprintln!(
                     "{}",
-                    tr!("Приложение завершилось с кодом {:?}.", "The app exited with code {:?}.", "Програма завершилася з кодом {:?}.", output.status.code())
+                    tr!("Приложение завершилось с кодом {}.", "The app exited with code {}.", "Програма завершилася з кодом {}.", format!("{:?}", output.status.code()))
                 );
                 if !hints.is_empty() {
                     eprintln!("{}", pick("Диагностика FavorOS:", "FavorOS diagnostics:", "Діагностика FavorOS:"));
@@ -581,7 +581,7 @@ fn run_target(
             }
         }
         Err(e) => {
-            eprintln!("{}", tr!("Ошибка запуска движка {}: {e}", "Error starting engine {}: {e}", "Помилка запуску рушія {}: {e}", runtime_bin.display()));
+            eprintln!("{}", tr!("Ошибка запуска движка {}: {1}", "Error starting engine {}: {1}", "Помилка запуску рушія {}: {1}", runtime_bin.display(), e));
             ExitCode::FAILURE
         }
     }
@@ -686,8 +686,8 @@ fn run_github_update(sysroot: &WinSysroot, apply: bool) -> ExitCode {
     const MARKER: &str = "\n__FAVOR_HTTP__:";
 
     println!("=== FavorOS OTA Updater (GitHub Releases) ===");
-    println!("{}", tr!("  Текущая версия : {current}", "  Current version: {current}", "  Поточна версія : {current}"));
-    println!("{}", tr!("  Репозиторий    : https://github.com/{repo}", "  Repository     : https://github.com/{repo}", "  Репозиторій    : https://github.com/{repo}"));
+    println!("{}", tr!("  Текущая версия : {0}", "  Current version: {0}", "  Поточна версія : {0}", current));
+    println!("{}", tr!("  Репозиторий    : https://github.com/{0}", "  Repository     : https://github.com/{0}", "  Репозиторій    : https://github.com/{0}", repo));
 
     let curl_bin = if std::path::Path::new("/usr/bin/curl").is_file() {
         "/usr/bin/curl"
@@ -720,7 +720,7 @@ fn run_github_update(sysroot: &WinSysroot, apply: bool) -> ExitCode {
     {
         Ok(o) => o,
         Err(e) => {
-            eprintln!("{}", tr!("Ошибка запуска curl: {e}", "Error starting curl: {e}", "Помилка запуску curl: {e}"));
+            eprintln!("{}", tr!("Ошибка запуска curl: {0}", "Error starting curl: {0}", "Помилка запуску curl: {0}", e));
             return ExitCode::FAILURE;
         }
     };
@@ -736,11 +736,11 @@ fn run_github_update(sysroot: &WinSysroot, apply: bool) -> ExitCode {
 
     if code == 404 {
         println!("{}", pick("  Статус         : в репозитории пока нет опубликованных релизов.", "  Status         : the repository has no published releases yet.", "  Статус         : у репозиторії поки немає опублікованих релізів."));
-        println!("{}", tr!("  Страница       : https://github.com/{repo}/releases", "  Page           : https://github.com/{repo}/releases", "  Сторінка       : https://github.com/{repo}/releases"));
+        println!("{}", tr!("  Страница       : https://github.com/{0}/releases", "  Page           : https://github.com/{0}/releases", "  Сторінка       : https://github.com/{0}/releases", repo));
         return ExitCode::SUCCESS;
     }
     if code != 200 {
-        eprintln!("{}", tr!("GitHub API вернул HTTP {code}. Проверьте подключение к интернету.", "GitHub API returned HTTP {code}. Check your internet connection.", "GitHub API повернув HTTP {code}. Перевірте підключення до інтернету."));
+        eprintln!("{}", tr!("GitHub API вернул HTTP {0}. Проверьте подключение к интернету.", "GitHub API returned HTTP {0}. Check your internet connection.", "GitHub API повернув HTTP {0}. Перевірте підключення до інтернету.", code));
         return ExitCode::FAILURE;
     }
 
@@ -750,21 +750,21 @@ fn run_github_update(sysroot: &WinSysroot, apply: bool) -> ExitCode {
     let clean_tag = tag.trim().trim_start_matches(['v', 'V']);
     let clean_cur = current.trim().trim_start_matches(['v', 'V']);
 
-    println!("{}", tr!("  Последний релиз: {tag} ({html_url})", "  Latest release : {tag} ({html_url})", "  Останній реліз : {tag} ({html_url})"));
+    println!("{}", tr!("  Последний релиз: {0} ({1})", "  Latest release : {0} ({1})", "  Останній реліз : {0} ({1})", tag, html_url));
     if clean_tag == clean_cur {
-        println!("{}", tr!("  Статус         : установлена актуальная версия FavorOS {current}.", "  Status         : FavorOS {current} is up to date.", "  Статус         : встановлено актуальну версію FavorOS {current}."));
+        println!("{}", tr!("  Статус         : установлена актуальная версия FavorOS {0}.", "  Status         : FavorOS {0} is up to date.", "  Статус         : встановлено актуальну версію FavorOS {0}.", current));
         if !apply {
             return ExitCode::SUCCESS;
         }
     } else {
-        println!("{}", tr!("  Статус         : доступно обновление {current} -> {clean_tag}!", "  Status         : update available {current} -> {clean_tag}!", "  Статус         : доступне оновлення {current} -> {clean_tag}!"));
+        println!("{}", tr!("  Статус         : доступно обновление {0} -> {1}!", "  Status         : update available {0} -> {1}!", "  Статус         : доступне оновлення {0} -> {1}!", current, clean_tag));
     }
 
     let sqsh_url = find_sqsh_download_url(body);
     if !apply {
         match sqsh_url {
             Some(url) => {
-                println!("{}", tr!("  OTA-образ      : {url}", "  OTA image      : {url}", "  OTA-образ      : {url}"));
+                println!("{}", tr!("  OTA-образ      : {0}", "  OTA image      : {0}", "  OTA-образ      : {0}", url));
                 println!("{}", pick("  Подсказка      : выполните `favor update --apply` или откройте «Настройки -> Обновление ОС».", "  Hint           : run `favor update --apply` or open \"Settings -> OS Update\".", "  Підказка       : виконайте `favor update --apply` або відкрийте «Налаштування -> Оновлення ОС»."));
             }
             None => {
@@ -775,20 +775,20 @@ fn run_github_update(sysroot: &WinSysroot, apply: bool) -> ExitCode {
     }
 
     let Some(url) = sqsh_url else {
-        eprintln!("{}", tr!("В релизе {tag} не найден файл *.sqsh для OTA-обновления.", "Release {tag} has no *.sqsh file for an OTA update.", "У релізі {tag} не знайдено файл *.sqsh для OTA-оновлення."));
+        eprintln!("{}", tr!("В релизе {0} не найден файл *.sqsh для OTA-обновления.", "Release {0} has no *.sqsh file for an OTA update.", "У релізі {0} не знайдено файл *.sqsh для OTA-оновлення.", tag));
         return ExitCode::FAILURE;
     };
 
     let sys_dir = sysroot.root_dir().join("system");
     if let Err(e) = fs::create_dir_all(&sys_dir) {
-        eprintln!("{}", tr!("Не удалось создать {}: {e}", "Could not create {}: {e}", "Не вдалося створити {}: {e}", sys_dir.display()));
+        eprintln!("{}", tr!("Не удалось создать {}: {1}", "Could not create {}: {1}", "Не вдалося створити {}: {1}", sys_dir.display(), e));
         return ExitCode::FAILURE;
     }
     let tmp_path = sys_dir.join("favor-rootfs.sqsh.downloading");
     let pending_path = sys_dir.join("favor-rootfs.sqsh.pending");
     let pending_meta = sys_dir.join("update-pending.toml");
 
-    println!("{}", tr!("  Скачивание     : {url}", "  Downloading    : {url}", "  Завантаження   : {url}"));
+    println!("{}", tr!("  Скачивание     : {0}", "  Downloading    : {0}", "  Завантаження   : {0}", url));
     let mut dl_cmd = Command::new(curl_bin);
     if std::env::var_os("SSL_CERT_FILE").is_none()
         && std::path::Path::new("/etc/ssl/certs/ca-certificates.crt").is_file()
@@ -828,14 +828,14 @@ fn run_github_update(sysroot: &WinSysroot, apply: bool) -> ExitCode {
 
     let _ = fs::remove_file(&pending_path);
     if let Err(e) = fs::rename(&tmp_path, &pending_path) {
-        eprintln!("{}", tr!("Ошибка сохранения pending-образа: {e}", "Error saving the pending image: {e}", "Помилка збереження pending-образу: {e}"));
+        eprintln!("{}", tr!("Ошибка сохранения pending-образа: {0}", "Error saving the pending image: {0}", "Помилка збереження pending-образу: {0}", e));
         return ExitCode::FAILURE;
     }
     let _ = fs::write(
         &pending_meta,
         format!("version = \"{clean_tag}\"\ntag = \"{tag}\"\nurl = \"{html_url}\"\n"),
     );
-    println!("{}", tr!("  [OK] Обновление FavorOS {clean_tag} подготовлено ({}).", "  [OK] FavorOS {clean_tag} update prepared ({}).", "  [OK] Оновлення FavorOS {clean_tag} підготовлено ({}).", pending_path.display()));
+    println!("{}", tr!("  [OK] Обновление FavorOS {1} подготовлено ({}).", "  [OK] FavorOS {1} update prepared ({}).", "  [OK] Оновлення FavorOS {1} підготовлено ({}).", pending_path.display(), clean_tag));
     println!("{}", pick("       Перезагрузите компьютер — favor-init применит его атомарно с резервной копией .prev.", "       Restart the computer: favor-init will apply it atomically with a .prev backup.", "       Перезавантажте компʼютер — favor-init застосує його атомарно з резервною копією .prev."));
     ExitCode::SUCCESS
 }
