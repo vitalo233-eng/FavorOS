@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="stream-upper" x1="62" y1="50" x2="450" y2="169" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7DD3FC"/>
+      <stop offset="42%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+    <linearGradient id="stream-lower" x1="370" y1="182" x2="62" y2="462" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="45%" stop-color="#6366F1"/>
+      <stop offset="100%" stop-color="#A855F7"/>
+    </linearGradient>
+    <linearGradient id="favor-star" x1="272" y1="310" x2="424" y2="462" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#BAE6FD"/>
+      <stop offset="40%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#A855F7"/>
+    </linearGradient>
+    <linearGradient id="sheen-upper" x1="154" y1="50" x2="210" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="sheen-lower" x1="154" y1="182" x2="220" y2="296" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="sheen-star" cx="348" cy="386" r="42" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.52"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <path d="M 62 416 V 306 A 124 124 0 0 1 186 182 H 324 A 46 46 0 0 1 324 274 H 186 A 32 32 0 0 0 154 306 V 416 A 46 46 0 0 1 62 416 Z" fill="url(#stream-lower)"/>
+  <path d="M 62 142 A 92 92 0 0 1 154 50 H 404 A 46 46 0 0 1 404 142 H 186 A 164 164 0 0 0 101.41 165.5 A 26 26 0 0 1 62 143.22 Z" fill="url(#stream-upper)"/>
+  <path d="M 348 310 Q 358 376 424 386 Q 358 396 348 462 Q 338 396 272 386 Q 338 376 348 310 Z" fill="url(#favor-star)"/>
+  <path d="M 62 416 V 306 A 124 124 0 0 1 186 182 H 324 A 46 46 0 0 1 324 274 H 186 A 32 32 0 0 0 154 306 V 416 A 46 46 0 0 1 62 416 Z" fill="url(#sheen-lower)"/>
+  <path d="M 62 142 A 92 92 0 0 1 154 50 H 404 A 46 46 0 0 1 404 142 H 186 A 164 164 0 0 0 101.41 165.5 A 26 26 0 0 1 62 143.22 Z" fill="url(#sheen-upper)"/>
+  <path d="M 348 344 Q 354 380 390 386 Q 354 392 348 428 Q 342 392 306 386 Q 342 380 348 344 Z" fill="url(#sheen-star)"/>
+</svg>

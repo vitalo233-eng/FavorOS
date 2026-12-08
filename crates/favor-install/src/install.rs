@@ -296,19 +296,7 @@ pub fn execute_real_install(
         RaidLevel::Raid10 => "RAID 10",
     };
 
-    let grub_cfg = format!(
-        "set default=0\n\
-         set timeout=2\n\
-         \n\
-         menuentry \"FavorOS 0.5 ({raid_ascii} - Linux 7.3.8)\" {{\n\
-             linux /EFI/FavorOS/vmlinuz-favoros console=ttyS0 console=tty0 vt.global_cursor_default=0 quiet loglevel=3 rdinit=/init favoros.installed=auto\n\
-             initrd /EFI/FavorOS/favor-initramfs.cpio.gz\n\
-         }}\n\
-         menuentry \"FavorOS 0.5 (Recovery Console)\" {{\n\
-             linux /EFI/FavorOS/vmlinuz-favoros console=ttyS0 console=tty0 loglevel=4 rdinit=/init favoros.installed=auto favoros.nogui\n\
-             initrd /EFI/FavorOS/favor-initramfs.cpio.gz\n\
-         }}\n"
-    );
+    let grub_cfg = installed_grub_cfg(raid_ascii);
 
     for (idx, target) in esps.iter().enumerate() {
         let esp = &target.dev;
@@ -614,3 +602,42 @@ pub(crate) fn zero_head(dev: &str) {
         .stderr(Stdio::null())
         .status();
 }
+
+/// Kernel arguments for a silent boot: messages go to the serial port only, the screen keeps
+/// the firmware logo until favor-splash draws (fbcon never owns the first console).
+pub const QUIET_ARGS: &str = "console=ttyS0 quiet loglevel=0 rd.udev.log_level=0 vt.global_cursor_default=0 fbcon=vc:2-6 udev.log_priority=3";
+
+/// GRUB config written to every ESP: no visible menu and no delay; holding Shift shows the
+/// menu with the recovery console.
+pub fn installed_grub_cfg(raid_ascii: &str) -> String {
+    format!(
+        "insmod all_video\n\
+         insmod keystatus\n\
+         set gfxpayload=keep\n\
+         set default=0\n\
+         set timeout_style=hidden\n\
+         set timeout=0\n\
+         if keystatus --shift; then\n  set timeout_style=menu\n  set timeout=-1\nfi\n\
+         \n\
+         menuentry \"FavorOS\" {{\n\
+             linux /EFI/FavorOS/vmlinuz-favoros {QUIET_ARGS} rdinit=/init favoros.installed=auto\n\
+             initrd /EFI/FavorOS/favor-initramfs.cpio.gz\n\
+         }}\n\
+         menuentry \"FavorOS — восстановление ({raid_ascii})\" {{\n\
+             linux /EFI/FavorOS/vmlinuz-favoros console=ttyS0 console=tty0 loglevel=4 rdinit=/init favoros.installed=auto favoros.nogui\n\
+             initrd /EFI/FavorOS/favor-initramfs.cpio.gz\n\
+         }}\n"
+    )
+}
+
+#[cfg(test)]
+mod grub_tests {
+    #[test]
+    fn silent_boot_config() {
+        let c = super::installed_grub_cfg("RAID 1");
+        assert!(c.contains("set timeout=0") && c.contains("timeout_style=hidden") && c.contains("keystatus --shift"));
+        let first = c.split("menuentry").nth(1).unwrap();
+        assert!(first.contains("quiet") && !first.contains("console=tty0") && first.contains("fbcon=vc:2-6"));
+    }
+}
+

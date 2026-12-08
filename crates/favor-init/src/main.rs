@@ -684,9 +684,16 @@ pub fn legacy_name(name: &str) -> Option<String> {
 
 /// Renames WiLi OS files in `dir` to their FavorOS names (once; existing new files win).
 fn migrate_legacy_names(dir: &Path) {
+    migrate_legacy_names_except(dir, "\0");
+}
+
+fn migrate_legacy_names_except(dir: &Path, keep: &str) {
     let Ok(rd) = fs::read_dir(dir) else { return };
     for e in rd.flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
+        if name.contains(keep) {
+            continue;
+        }
         if let Some(new) = legacy_name(&name) {
             let dst = dir.join(&new);
             if !dst.exists() && fs::rename(e.path(), &dst).is_ok() {
@@ -711,7 +718,9 @@ fn adopt_legacy_mount() {
 
 /// User files created under WiLi OS names (state, desktop layout).
 fn migrate_user_files(favor_root: &Path) {
-    migrate_legacy_names(&favor_root.join("system"));
+    // The root image keeps its name here: a WiLi OS stage 1 still on the ESP looks for
+    // winos-rootfs.sqsh; only the FavorOS stage 1 renames it (try_switch_root_installed).
+    migrate_legacy_names_except(&favor_root.join("system"), "rootfs.sqsh");
     // C:\WiLi → C:\FavorOS (logs, system data shown in Files).
     let (old_c, new_c) = (favor_root.join("drive_c").join("WiLi"), favor_root.join("drive_c").join("FavorOS"));
     if old_c.is_dir() && !new_c.exists() {
@@ -724,6 +733,24 @@ fn migrate_user_files(favor_root: &Path) {
         migrate_legacy_names(&home.join(".config"));
         migrate_legacy_names(&home.join("Desktop"));
     }
+}
+
+/// Animated logo on the framebuffer (no console text during boot and shutdown).
+pub fn start_splash(mode: &str) -> Option<u32> {
+    if Path::new("/proc/cmdline").exists() && fs::read_to_string("/proc/cmdline").is_ok_and(|c| c.contains("favoros.nogui") || c.contains("winos.nogui")) {
+        return None;
+    }
+    if !Path::new("/usr/bin/favor-splash").exists() {
+        return None;
+    }
+    Command::new("/usr/bin/favor-splash")
+        .arg(mode)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()
+        .map(|c| c.id())
 }
 
 fn run_stage2() {
@@ -739,6 +766,7 @@ fn run_stage2() {
     mount_fs("devpts", "/dev/pts", "devpts", 0, None);
     mount_fs("tmpfs", "/dev/shm", "tmpfs", 0, None);
     mount_fs("tmpfs", "/run", "tmpfs", 0, None);
+    start_splash("--boot");
     mount_fs("tmpfs", "/tmp", "tmpfs", 0, None);
     mount_fs(
         "binfmt_misc",
@@ -2291,11 +2319,23 @@ mod power {
             _ => "Перезагрузка",
         };
         println!("[favor-init] {what}: завершение процессов...");
+        // The compositor releases the display first, then the shutdown animation takes over the
+        // framebuffer until the power goes off.
+        let comps = pids_named("favor-comp");
+        for p in &comps {
+            unsafe { libc::kill(*p as i32, libc::SIGTERM) };
+        }
+        let t = Instant::now();
+        while t.elapsed() < Duration::from_millis(1500) && !pids_named("favor-comp").is_empty() {
+            unsafe { while libc::waitpid(-1, std::ptr::null_mut(), libc::WNOHANG) > 0 {} }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let splash = super::start_splash("--shutdown");
         unsafe {
             libc::kill(-1, libc::SIGTERM);
         }
         let deadline = Instant::now() + Duration::from_secs(4);
-        while Instant::now() < deadline && other_processes_alive() {
+        while Instant::now() < deadline && other_processes_alive_except(splash) {
             unsafe { while libc::waitpid(-1, std::ptr::null_mut(), libc::WNOHANG) > 0 {} }
             std::thread::sleep(Duration::from_millis(100));
         }
@@ -2319,7 +2359,21 @@ mod power {
         }
     }
 
-    fn other_processes_alive() -> bool {
+    fn pids_named(name: &str) -> Vec<u32> {
+        std::fs::read_dir("/proc")
+            .map(|rd| {
+                rd.flatten()
+                    .filter_map(|e| {
+                        let pid = e.file_name().to_str()?.parse::<u32>().ok()?;
+                        let comm = std::fs::read_to_string(e.path().join("comm")).ok()?;
+                        (comm.trim() == name).then_some(pid)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    fn other_processes_alive_except(skip: Option<u32>) -> bool {
         let me = std::process::id();
         std::fs::read_dir("/proc")
             .map(|rd| {
@@ -2328,7 +2382,7 @@ mod power {
                     let Some(pid) = name.to_str().and_then(|n| n.parse::<u32>().ok()) else {
                         return false;
                     };
-                    if pid == me {
+                    if pid == me || Some(pid) == skip {
                         return false;
                     }
                     // Kernel threads have an empty cmdline.

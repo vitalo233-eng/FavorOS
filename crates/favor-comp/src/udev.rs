@@ -963,6 +963,7 @@ pub fn run_udev(socket_name: &str, exec_cmd: Option<String>, installer_mode: boo
     }
 
     info!("Udev backend initialized, starting event loop");
+    stop_boot_splash();
 
     // Render initial background frame on all connected outputs.
     state.dispatch_repaints();
@@ -3347,5 +3348,18 @@ mod pacing_tests {
                 "{mode:?}: expected {expected_frames} frames in 10s at 60Hz, got {presented}"
             );
         }
+    }
+}
+
+/// Ends the boot logo (favor-splash) as the compositor takes over the display.
+fn stop_boot_splash() {
+    let Some(pid) = std::fs::read_to_string("/run/favor-splash.pid").ok().and_then(|s| s.trim().parse::<i32>().ok()) else {
+        return;
+    };
+    // SAFETY: kill(2) on the pid the splash wrote itself.
+    unsafe { libc::kill(pid, libc::SIGTERM) };
+    let t = std::time::Instant::now();
+    while t.elapsed() < std::time::Duration::from_millis(400) && std::path::Path::new(&format!("/proc/{pid}")).exists() {
+        std::thread::sleep(std::time::Duration::from_millis(20));
     }
 }

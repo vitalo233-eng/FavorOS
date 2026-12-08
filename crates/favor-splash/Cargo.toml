@@ -1,0 +1,15 @@
+[package]
+name = "favor-splash"
+version.workspace = true
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "FavorOS boot and shutdown splash (animated logo on the framebuffer, no console)"
+
+[[bin]]
+name = "favor-splash"
+path = "src/main.rs"
+
+[dependencies]
+libc.workspace = true
+resvg = { version = "0.45.1", default-features = false }
+png = "0.17"

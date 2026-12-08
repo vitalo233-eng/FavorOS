@@ -89,25 +89,35 @@ cp "${INITRAMFS}" "${ISO_ROOT}/boot/favor-initramfs.cpio.gz"
 cp "${ROOTFS}"    "${ISO_ROOT}/live/favor-rootfs.sqsh"
 
 cat > "${ISO_ROOT}/boot/grub/grub.cfg" <<'EOF'
+# No visible menu: the live session starts with the installer (which also offers «Try FavorOS»).
+# Hold Shift for the menu with the recovery console.
+insmod all_video
+insmod keystatus
+set gfxpayload=keep
 set default=0
-set timeout=3
+set timeout_style=hidden
+set timeout=0
+if keystatus --shift; then
+    set timeout_style=menu
+    set timeout=-1
+fi
 
 set favor_iso_arg=""
 if [ -n "$iso_path" ]; then
     set favor_iso_arg="favoros.iso=$iso_path"
 fi
 
-menuentry "Install FavorOS 0.5 (Graphical Installer + NVMe RAID)" {
-    linux /boot/vmlinuz-favoros console=ttyS0 console=tty0 vt.global_cursor_default=0 quiet loglevel=3 rdinit=/init favoros.live=1 favoros.installer=1 $favor_iso_arg
+menuentry "FavorOS" {
+    linux /boot/vmlinuz-favoros console=ttyS0 quiet loglevel=0 rd.udev.log_level=0 vt.global_cursor_default=0 fbcon=vc:2-6 udev.log_priority=3 rdinit=/init favoros.live=1 favoros.installer=1 $favor_iso_arg
     initrd /boot/favor-initramfs.cpio.gz
 }
 
-menuentry "Try FavorOS 0.5 Live Desktop (Linux 7.3.8 + Wine 10/DXVK)" {
-    linux /boot/vmlinuz-favoros console=ttyS0 console=tty0 vt.global_cursor_default=0 quiet loglevel=3 rdinit=/init favoros.live=1 $favor_iso_arg
+menuentry "FavorOS — Live (без установщика)" {
+    linux /boot/vmlinuz-favoros console=ttyS0 quiet loglevel=0 vt.global_cursor_default=0 fbcon=vc:2-6 rdinit=/init favoros.live=1 $favor_iso_arg
     initrd /boot/favor-initramfs.cpio.gz
 }
 
-menuentry "FavorOS 0.5 Recovery Console" {
+menuentry "FavorOS — восстановление" {
     linux /boot/vmlinuz-favoros console=ttyS0 console=tty0 loglevel=4 rdinit=/init favoros.live=1 favoros.nogui $favor_iso_arg
     initrd /boot/favor-initramfs.cpio.gz
 }
