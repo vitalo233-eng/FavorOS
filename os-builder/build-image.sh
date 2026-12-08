@@ -347,11 +347,13 @@ GNU_TOOLS=(
     whoami nproc echo true false test "[" expr yes mktemp nohup install mkfifo mknod paste nl fold
     split printenv tac base64 md5sum sha1sum sha256sum od comm join truncate shuf numfmt stty tty
     mount umount losetup lsblk blkid findmnt mountpoint dmesg agetty setsid flock logger su more rev
-    chpasswd
+    chpasswd swapon swapoff mkswap
     ps top free uptime watch pidof pgrep pkill kill vmstat killall fuser
     kmod insmod lsmod rmmod modinfo modprobe depmod
     ip ss ping dhcpcd
     grep egrep fgrep sed gawk find xargs diff cmp tar gzip gunzip zcat unzip
+    # tar calls these by name: favor-box unpacks distro root filesystems (.tar.xz), packages use zstd/bzip2.
+    xz unxz xzcat zstd unzstd zstdcat bzip2 bunzip2 bzcat
     less nano vim.tiny xxd hexdump clear tput reset which hostname nc wget ldd
 )
 declare -A GNU_COPIED=()
@@ -817,6 +819,14 @@ mkdir -p "${ROOTFS_DIR}/usr/share/favoros/brand"
 cp "${ROOT_DIR}"/assets/brand/*.svg "${ROOTFS_DIR}/usr/share/favoros/brand/"
 mkdir -p "${ROOTFS_DIR}/usr/share/favoros/avatars"
 cp "${ROOT_DIR}"/assets/avatars/*.png "${ROOTFS_DIR}/usr/share/favoros/avatars/"
+# System sounds (freedesktop sound theme, synthesized by tools/gen-sounds.py); GTK/canberra apps
+# find it by name, favor_config::sound plays it.
+mkdir -p "${ROOTFS_DIR}/usr/share/sounds" "${ROOTFS_DIR}/etc/gtk-3.0"
+cp -r "${ROOT_DIR}/assets/sounds/favoros" "${ROOTFS_DIR}/usr/share/sounds/"
+grep -q gtk-sound-theme-name "${ROOTFS_DIR}/etc/gtk-3.0/settings.ini" 2>/dev/null || {
+    [[ -s "${ROOTFS_DIR}/etc/gtk-3.0/settings.ini" ]] || echo "[Settings]" > "${ROOTFS_DIR}/etc/gtk-3.0/settings.ini"
+    echo "gtk-sound-theme-name=favoros" >> "${ROOTFS_DIR}/etc/gtk-3.0/settings.ini"
+}
 # Compatibility with WiLi OS names (old binfmt module parameter, old shortcuts).
 ln -sf favor-win "${ROOTFS_DIR}/usr/bin/winos-exec"
 ln -sf favor-win "${ROOTFS_DIR}/usr/bin/winos"
@@ -1185,7 +1195,8 @@ chmod 0700 "${ROOTFS_DIR}/root"
 mkdir -p "${ROOTFS_DIR}/var/tmp" && chmod 1777 "${ROOTFS_DIR}/var/tmp"
 # Sanity check: the image must not ship without the basics (network, shell, mounts).
 for t in /bin/sh /usr/bin/bash /bin/ip /usr/sbin/dhcpcd /bin/mount /usr/sbin/modprobe /usr/sbin/hwclock \
-         /bin/ps /bin/grep /bin/sed /usr/bin/favor-comp /sbin/favor-init; do
+         /bin/ps /bin/grep /bin/sed /bin/tar /bin/xz /bin/zstd /bin/bzip2 /bin/gzip \
+         /usr/bin/favor-comp /sbin/favor-init; do
     [[ -e "${ROOTFS_DIR}${t}" || -L "${ROOTFS_DIR}${t}" ]] || { echo "  ! image is missing ${t}" >&2; exit 1; }
 done
 
