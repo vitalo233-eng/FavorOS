@@ -1,0 +1,27 @@
+#!/bin/sh
+# FavorOS Win32 engine launcher (/opt/favoros/runtime/bin/wine): Ubuntu's Wine build plus
+# one-time prefix tuning (Windows font replacements) the first time a prefix is used.
+export WINELOADER="/usr/lib/x86_64-linux-gnu/wine/wine"
+export WINESERVER="/usr/lib/x86_64-linux-gnu/wine/wineserver"
+export LD_LIBRARY_PATH="/usr/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu/wine:/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
+prefix="${WINEPREFIX:-$HOME/.wine}"
+# Ubuntu's Wine links user32/… against the MinGW zlib1.dll, which wineboot does not always
+# place into the prefix: without it no program starts ("zlib1.dll not found").
+put_zlib() {
+    for pair in x86_64-windows:system32 i386-windows:syswow64; do
+        src="/usr/lib/x86_64-linux-gnu/wine/${pair%%:*}/zlib1.dll"
+        dst="$prefix/drive_c/windows/${pair##*:}"
+        [ -f "$src" ] && [ -d "$dst" ] && [ ! -f "$dst/zlib1.dll" ] && cp "$src" "$dst/zlib1.dll"
+    done
+}
+put_zlib
+tune="/usr/share/favoros/wine/prefix-tuning.reg"
+mark="$prefix/.favoros-tuning-1"
+if [ -f "$tune" ] && [ ! -e "$mark" ] && [ "${1:-}" != "regedit" ] && [ "${1:-}" != "wineboot" ]; then
+    # Creates the prefix if needed (wine-mono / wine-gecko come from /usr/share/wine).
+    "$WINELOADER" wineboot -u >/dev/null 2>&1
+    put_zlib
+    "$WINELOADER" wineboot -u >/dev/null 2>&1   # second pass completes what needed user32
+    "$WINELOADER" regedit /S "$tune" >/dev/null 2>&1 && : > "$mark"
+fi
+exec "$WINELOADER" "$@"

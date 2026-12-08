@@ -342,6 +342,14 @@ for applet in sh ash ls cat cp mv rm mkdir rmdir mount umount losetup dd ps top 
     ln -sf busybox "${ROOTFS_DIR}/bin/${applet}"
 done
 
+# Metric-compatible fonts for Windows programs (from build/extra-drivers, see fetch-extras.sh).
+for d in liberation liberation2 crosextra; do
+    src="${BUILD_DIR}/extra-drivers/usr/share/fonts/truetype/${d}"
+    [[ -d "$src" ]] && mkdir -p "${ROOTFS_DIR}/usr/share/fonts/truetype/${d}" && cp -a "$src/." "${ROOTFS_DIR}/usr/share/fonts/truetype/${d}/"
+done
+[[ -d "${BUILD_DIR}/extra-drivers/usr/share/fonts/truetype/wine" ]] && mkdir -p "${ROOTFS_DIR}/usr/share/fonts/truetype/wine" \
+    && cp -a "${BUILD_DIR}/extra-drivers/usr/share/fonts/truetype/wine/." "${ROOTFS_DIR}/usr/share/fonts/truetype/wine/"
+
 # Fonts, Fontconfig & XKB Compose locales (required by FavorOS apps, WezTerm & xkbcommon)
 if [[ -d /usr/share/fonts/truetype/dejavu ]]; then
     cp -a /usr/share/fonts/truetype/dejavu/*.ttf "${ROOTFS_DIR}/usr/share/fonts/truetype/dejavu/"
@@ -394,12 +402,18 @@ if [[ -d "${WIN32_STAGE}/opt/favoros/runtime" ]]; then
         mkdir -p "${ROOTFS_DIR}/usr/share/wine"
         cp -a "${WIN32_STAGE}/usr/share/wine/." "${ROOTFS_DIR}/usr/share/wine/"
     fi
-    if [[ -d "${WIN32_STAGE}/usr/x86_64-w64-mingw32" ]]; then
-        cp -a "${WIN32_STAGE}/usr/x86_64-w64-mingw32" "${ROOTFS_DIR}/usr/"
-    fi
-    if [[ -d "${WIN32_STAGE}/usr/i686-w64-mingw32" ]]; then
-        cp -a "${WIN32_STAGE}/usr/i686-w64-mingw32" "${ROOTFS_DIR}/usr/"
-    fi
+    # Third-party PE libraries Wine was linked against (zlib1.dll, libgnutls …): Ubuntu's Wine
+    # looks in the *ucrt* trees too; without them user32.dll fails to load (zlib1.dll).
+    for d in "${WIN32_STAGE}"/usr/*-w64-mingw32*; do
+        [[ -d "$d" ]] && cp -a "$d" "${ROOTFS_DIR}/usr/"
+    done
+    # Our launcher (one-time prefix tuning: Windows font replacements, ClearType).
+    install -m 0755 "${ROOT_DIR}/os-builder/config/wine/wine" "${ROOTFS_DIR}/opt/favoros/runtime/bin/wine"
+    ln -sf wine "${ROOTFS_DIR}/opt/favoros/runtime/bin/wine64"
+    mkdir -p "${ROOTFS_DIR}/usr/share/favoros/wine"
+    cp "${ROOT_DIR}/os-builder/config/wine/prefix-tuning.reg" "${ROOTFS_DIR}/usr/share/favoros/wine/"
+    [[ -d "${WIN32_STAGE}/usr/share/wine/mono" ]] && echo "    wine-mono: $(ls "${WIN32_STAGE}/usr/share/wine/mono")"
+    [[ -d "${WIN32_STAGE}/usr/share/wine/gecko" ]] && echo "    wine-gecko: $(ls "${WIN32_STAGE}/usr/share/wine/gecko" | tr '\n' ' ')"
     # Remove static developer import archives (*.a) not needed at runtime (keep both 64-bit & 32-bit WoW64 DLLs!)
     find "${ROOTFS_DIR}/usr/lib" -type f -name '*.a' -delete 2>/dev/null || true
 fi

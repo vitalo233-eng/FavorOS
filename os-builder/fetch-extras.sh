@@ -5,6 +5,10 @@
 #   - espeak-ng for the screen reader
 #   - libmpv2 and its codec/filter libraries for FavorOS Media
 #   - printer-driver-cups-pdf for the «Print to PDF» printer
+#   - metric-compatible fonts for Windows programs (Liberation = Arial/Times/Courier,
+#     Carlito = Calibri, Caladea = Cambria, fonts-wine = Tahoma/Marlett …)
+#   - wine-mono and wine-gecko (.NET Framework and the HTML engine for Windows programs) from
+#     dl.winehq.org into build/win32-runtime/usr/share/wine, where Wine finds them itself
 # Re-run after a distribution upgrade; build-image.sh picks the files up from there.
 set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -21,6 +25,7 @@ PKGS=(
   liblilv-0-0 libserd-0-0 libsord-0-0 libsratom-0-0 libzix-0-0 libmysofa1 libflite1 libvidstab1.2
   libopenal1 libraw1394-11 libavc1394-0 libiec61883-0 libdc1394-25 libfftw3-double3
   printer-driver-cups-pdf
+  fonts-liberation fonts-liberation2 fonts-crosextra-carlito fonts-crosextra-caladea fonts-wine
 )
 for p in "${PKGS[@]}"; do
   ls "${p}"_*.deb >/dev/null 2>&1 || apt-get download "$p" >/dev/null 2>&1 || echo "  ! cannot download $p"
@@ -33,4 +38,18 @@ missing=$(LD_LIBRARY_PATH="$L" ldd "$L/libmpv.so.2" 2>/dev/null | grep "not foun
 if [[ -n "$missing" ]]; then
   echo "libmpv still misses:"; echo "$missing"; exit 1
 fi
+# wine-mono / wine-gecko versions that match the packaged Wine (10.0).
+WINE_SHARE="${ROOT_DIR}/build/win32-runtime/usr/share/wine"
+MONO_VER=9.4.0
+GECKO_VER=2.47.4
+fetch_tar() { # url dest-dir
+  local name; name="$(basename "$1")"
+  [[ -d "$2/${name%.tar.xz}" ]] && return 0
+  mkdir -p "$2"
+  curl -fL --proto =https --tlsv1.2 --retry 3 -o "$WORK/$name" "$1" && tar -xJf "$WORK/$name" -C "$2" \
+    || echo "  ! cannot fetch $1"
+}
+fetch_tar "https://dl.winehq.org/wine/wine-mono/${MONO_VER}/wine-mono-${MONO_VER}-x86.tar.xz" "$WINE_SHARE/mono"
+fetch_tar "https://dl.winehq.org/wine/wine-gecko/${GECKO_VER}/wine-gecko-${GECKO_VER}-x86_64.tar.xz" "$WINE_SHARE/gecko"
+fetch_tar "https://dl.winehq.org/wine/wine-gecko/${GECKO_VER}/wine-gecko-${GECKO_VER}-x86.tar.xz" "$WINE_SHARE/gecko"
 echo "extras ready in $DEST"

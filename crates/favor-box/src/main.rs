@@ -187,7 +187,9 @@ fn setup(d: &Distro) {
         "arch" => {
             let conf = root.join("etc/pacman.conf");
             if let Ok(t) = fs::read_to_string(&conf) {
-                if !t.contains("DisableSandbox") {
+                // The stock file has a commented "#DisableSandbox": look for an active line.
+                if !t.lines().any(|l| l.trim() == "DisableSandbox") {
+                    // pacman's download sandbox needs Landlock and a user switch; not in a box.
                     let _ = fs::write(&conf, t.replacen("[options]", "[options]\nDisableSandbox\nParallelDownloads = 8", 1));
                 }
             }
@@ -261,6 +263,11 @@ fn enter_cmd(b: &str, argv: &[&str]) -> Command {
                 return Err(std::io::Error::last_os_error());
             }
             libc::mount(std::ptr::null(), slash.as_ptr(), std::ptr::null(), libc::MS_REC | libc::MS_PRIVATE, std::ptr::null());
+            // The box root becomes a mount point of its own: tools that look at mountinfo
+            // (pacman's disk-space check, df) see "/" inside the box.
+            if libc::mount(root_c.as_ptr(), root_c.as_ptr(), std::ptr::null(), libc::MS_BIND | libc::MS_REC, std::ptr::null()) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
             for (src, dst) in &mounts {
                 if libc::mount(src.as_ptr(), dst.as_ptr(), std::ptr::null(), libc::MS_BIND | libc::MS_REC, std::ptr::null()) != 0 {
                     return Err(std::io::Error::last_os_error());
@@ -341,6 +348,7 @@ fn pm(cmd: &str, args: &[String]) -> i32 {
         return code;
     }
     ensure(b, yes);
+    refresh_setup(b);
     let mut argv: Vec<String> = vec![];
     if cmd == "yay" || cmd == "paru" {
         ensure_yay();
@@ -356,6 +364,18 @@ fn pm(cmd: &str, args: &[String]) -> i32 {
 }
 
 /// AUR: a `builder` user with password-less sudo and yay (from yay-bin) in the Arch box.
+/// Box tweaks added after a box was created (older favor-box): applied again, idempotent.
+fn refresh_setup(b: &str) {
+    if b == "arch" {
+        let conf = root_of(b).join("etc/pacman.conf");
+        if let Ok(t) = fs::read_to_string(&conf) {
+            if !t.lines().any(|l| l.trim() == "DisableSandbox") {
+                let _ = fs::write(&conf, t.replacen("[options]", "[options]\nDisableSandbox", 1));
+            }
+        }
+    }
+}
+
 fn ensure_yay() {
     if root_of("arch").join("usr/bin/yay").exists() {
         return;

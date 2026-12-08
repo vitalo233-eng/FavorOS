@@ -765,6 +765,19 @@ fn run_stage2() {
     mount_fs("devtmpfs", "/dev", "devtmpfs", 0, None);
     mount_fs("devpts", "/dev/pts", "devpts", 0, None);
     mount_fs("tmpfs", "/dev/shm", "tmpfs", 0, None);
+    // devtmpfs has no /dev/fd and the std streams: bash process substitution `<(…)`
+    // (makepkg, many install scripts) and `cat /dev/stdin` need them.
+    for (link, target) in [
+        ("/dev/fd", "/proc/self/fd"),
+        ("/dev/stdin", "/proc/self/fd/0"),
+        ("/dev/stdout", "/proc/self/fd/1"),
+        ("/dev/stderr", "/proc/self/fd/2"),
+        ("/dev/core", "/proc/kcore"),
+    ] {
+        if fs::symlink_metadata(link).is_err() {
+            let _ = std::os::unix::fs::symlink(target, link);
+        }
+    }
     mount_fs("tmpfs", "/run", "tmpfs", 0, None);
     start_splash("--boot");
     mount_fs("tmpfs", "/tmp", "tmpfs", 0, None);
