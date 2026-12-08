@@ -82,6 +82,17 @@ enum Commands {
     },
 }
 
+/// A path to a Windows program rather than a subcommand.
+fn is_direct_target(arg: &str) -> bool {
+    const SUBCOMMANDS: [&str; 10] = ["init", "drives", "apps", "inspect", "run", "doctor", "update", "nt-check", "gen-test-exe", "help"];
+    if arg.starts_with('-') || SUBCOMMANDS.contains(&arg) {
+        return false;
+    }
+    let lower = arg.to_ascii_lowercase();
+    let windows_ext = [".exe", ".msi", ".bat", ".cmd", ".lnk", ".com"].iter().any(|e| lower.ends_with(e));
+    windows_ext || std::path::Path::new(arg).is_file()
+}
+
 fn main() -> ExitCode {
     // Direct kernel binfmt mode: if invoked via symlink named `favor-exec`,
     // treat argv[1..] directly as a target executable + arguments.
@@ -95,6 +106,13 @@ fn main() -> ExitCode {
         if bin_name == "favor-exec" && raw_args.len() >= 2 {
             let sysroot = WinSysroot::new(WinSysroot::default_root(), "User");
             return run_target(&sysroot, &raw_args[1], &raw_args[2..], false);
+        }
+    }
+    // `favor-win <file>` (Files, desktop entries with `Exec=favor-win %f`): run it directly.
+    if let Some(first) = raw_args.get(1) {
+        if is_direct_target(first) {
+            let sysroot = WinSysroot::new(WinSysroot::default_root(), "User");
+            return run_target(&sysroot, first, &raw_args[2..], false);
         }
     }
 
@@ -818,5 +836,19 @@ impl Drop for CursorLaunchGuard {
         if let Some(ref p) = self.token_path {
             let _ = fs::remove_file(p);
         }
+    }
+}
+
+#[cfg(test)]
+mod direct_target_tests {
+    use super::*;
+
+    #[test]
+    fn files_and_subcommands() {
+        assert!(is_direct_target("/home/u/Downloads/Setup.EXE"));
+        assert!(is_direct_target("C:\\Games\\game.lnk"));
+        assert!(!is_direct_target("run"));
+        assert!(!is_direct_target("--help"));
+        assert!(!is_direct_target("doctor"));
     }
 }
