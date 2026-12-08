@@ -9,6 +9,7 @@ name = "winos-init"
 path = "src/main.rs"
 
 [dependencies]
+wili-config.workspace = true
 libc.workspace = true
 winos-sysroot.workspace = true
 winos-volumed.workspace = true

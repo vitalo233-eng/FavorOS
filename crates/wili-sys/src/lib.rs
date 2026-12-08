@@ -4,6 +4,7 @@
 
 pub mod audio;
 pub mod hardware;
+pub mod netconfig;
 pub mod power;
 pub mod printers;
 pub mod remote;

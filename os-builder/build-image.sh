@@ -25,7 +25,8 @@ copy_deps() {
     shift
     for bin in "$@"; do
         [[ -f "$bin" ]] || continue
-        ldd "$bin" 2>/dev/null | awk '{
+        # Scripts (CUPS filters, …) are not ELF: ldd fails on them, which must not stop the build.
+        { ldd "$bin" 2>/dev/null || true; } | awk '{
             for (i=1; i<=NF; i++) {
                 if ($i ~ /^\//) print $i;
             }
@@ -172,10 +173,16 @@ case "$1" in
                     /bin/route add default gw "$r" dev "$interface" 2>/dev/null || true
             done
         fi
-        if [ -n "${dns:-}" ]; then
-            : > /etc/resolv.conf
+        # Own DNS servers (Settings → Network) win over DHCP; while a VPN is connected its DNS
+        # stays in /etc/resolv.conf and the backup it restores is updated instead.
+        target=/etc/resolv.conf
+        [ -f /run/wili-vpn/resolv.conf.orig ] && target=/run/wili-vpn/resolv.conf.orig
+        if [ -s /var/lib/winos/system/dns.override ]; then
+            cp /var/lib/winos/system/dns.override "$target"
+        elif [ -n "${dns:-}" ]; then
+            : > "$target"
             for d in $dns; do
-                echo "nameserver $d" >> /etc/resolv.conf
+                echo "nameserver $d" >> "$target"
             done
         fi
         ;;

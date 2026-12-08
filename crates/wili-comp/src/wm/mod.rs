@@ -264,6 +264,7 @@ pub struct ConfigChanges {
     pub keyboard: bool,
     pub input_config: bool,
     pub accessibility: bool,
+    pub network: bool,
 }
 
 /// Interactive pointer-drag region selection for `Shift+Print` screenshots.
@@ -518,6 +519,9 @@ impl WmState {
             }
             if new_settings.keyboard != self.settings.keyboard {
                 changes.keyboard = true;
+            }
+            if new_settings.network != self.settings.network {
+                changes.network = true;
             }
             if new_settings.accessibility != self.settings.accessibility {
                 changes.accessibility = true;

@@ -639,6 +639,63 @@ impl Screenshot {
     }
 }
 
+/// Settings → Network: manual wired address, DNS servers and proxy.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Network {
+    /// Wired connection: static address instead of DHCP.
+    pub wired_manual: bool,
+    /// `192.168.1.50/24`
+    pub wired_address: String,
+    pub wired_gateway: String,
+    /// Own DNS servers for every connection (empty = from DHCP / the VPN).
+    pub dns_servers: Vec<String>,
+    /// Manual proxy for apps (http_proxy, https_proxy, … in their environment).
+    pub proxy_manual: bool,
+    /// `host:port`
+    pub proxy_http: String,
+    pub proxy_https: String,
+    pub proxy_socks: String,
+    /// Comma-separated hosts that bypass the proxy.
+    pub proxy_ignore: String,
+}
+
+impl Network {
+    /// Environment variables apps get for the proxy (empty when off).
+    pub fn proxy_env(&self) -> Vec<(&'static str, String)> {
+        if !self.proxy_manual {
+            return Vec::new();
+        }
+        let url = |scheme: &str, v: &str| {
+            let v = v.trim();
+            if v.is_empty() {
+                None
+            } else if v.contains("://") {
+                Some(v.to_string())
+            } else {
+                Some(format!("{scheme}://{v}"))
+            }
+        };
+        let mut env = Vec::new();
+        if let Some(h) = url("http", &self.proxy_http) {
+            env.push(("http_proxy", h.clone()));
+            env.push(("HTTP_PROXY", h));
+        }
+        if let Some(h) = url("http", &self.proxy_https).or_else(|| url("http", &self.proxy_http)) {
+            env.push(("https_proxy", h.clone()));
+            env.push(("HTTPS_PROXY", h));
+        }
+        if let Some(h) = url("socks5h", &self.proxy_socks) {
+            env.push(("all_proxy", h.clone()));
+            env.push(("ALL_PROXY", h));
+        }
+        let ignore = if self.proxy_ignore.trim().is_empty() { "localhost,127.0.0.1,::1".to_string() } else { self.proxy_ignore.replace(' ', "") };
+        env.push(("no_proxy", ignore.clone()));
+        env.push(("NO_PROXY", ignore));
+        env
+    }
+}
+
 /// Settings → Accessibility (seeing, hearing, typing).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -721,6 +778,7 @@ pub struct Settings {
     pub apps: Apps,
     pub notifications: Notifications,
     pub accessibility: Accessibility,
+    pub network: Network,
 }
 
 impl Settings {
@@ -962,5 +1020,27 @@ mod tests {
         s.screenshot.record_shortcut = "Ctrl+Alt+R".into();
         assert_eq!(s.screenshot.clamped_record_fps(), 60);
         assert_eq!(Settings::from_toml(&s.to_toml()), s);
+    }
+}
+
+#[cfg(test)]
+mod network_tests {
+    use super::*;
+
+    #[test]
+    fn proxy_environment() {
+        let mut n = Network::default();
+        assert!(n.proxy_env().is_empty());
+        n.proxy_manual = true;
+        n.proxy_http = "10.0.0.1:3128".into();
+        n.proxy_socks = "socks.lan:1080".into();
+        let env = n.proxy_env();
+        let get = |k: &str| env.iter().find(|(key, _)| *key == k).map(|(_, v)| v.clone());
+        assert_eq!(get("http_proxy").as_deref(), Some("http://10.0.0.1:3128"));
+        assert_eq!(get("https_proxy").as_deref(), Some("http://10.0.0.1:3128"), "HTTPS falls back to the HTTP proxy");
+        assert_eq!(get("all_proxy").as_deref(), Some("socks5h://socks.lan:1080"));
+        assert_eq!(get("no_proxy").as_deref(), Some("localhost,127.0.0.1,::1"));
+        let s = Settings { network: n.clone(), ..Default::default() };
+        assert_eq!(Settings::from_toml(&s.to_toml()).network, n);
     }
 }

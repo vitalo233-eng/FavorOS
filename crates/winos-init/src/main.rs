@@ -1423,7 +1423,19 @@ fn setup_pdf_printer(winos_root: &Path, cups_root: &Path) {
     });
 }
 
+/// Network settings with a manual wired address (`None` = DHCP).
+fn manual_wired() -> Option<wili_config::Network> {
+    let n = wili_config::Settings::load(Path::new("/var/lib/winos")).network;
+    (n.wired_manual && !n.wired_address.trim().is_empty()).then_some(n)
+}
+
 fn bring_up_network() {
+    // Own DNS servers apply from the first moment (DHCP keeps them via udhcpc.script).
+    if let Ok(dns) = fs::read_to_string("/var/lib/winos/system/dns.override") {
+        if !dns.trim().is_empty() {
+            let _ = fs::write("/etc/resolv.conf", &dns);
+        }
+    }
     // Unblock Wi-Fi and Bluetooth softkill switches on laptops right away
     if Path::new("/usr/sbin/rfkill").is_file() {
         let _ = Command::new("/usr/sbin/rfkill")
@@ -1486,6 +1498,15 @@ fn bring_up_network() {
                 }
                 println!("[winos-init] Wi-Fi автоподключение запущено ({iface})");
             }
+        } else if let Some(net) = manual_wired() {
+            // Settings → Network → wired: static address instead of DHCP.
+            let (addr, gw) = (net.wired_address.trim().to_string(), net.wired_gateway.trim().to_string());
+            let cidr = if addr.contains('/') { addr } else { format!("{addr}/24") };
+            let _ = Command::new(ip_bin).args(["addr", "add", &cidr, "dev", &iface]).status();
+            if !gw.is_empty() {
+                let _ = Command::new(ip_bin).args(["route", "replace", "default", "via", &gw, "dev", &iface]).status();
+            }
+            println!("[winos-init] Сеть: {iface} — статический адрес {cidr}");
         } else if Path::new("/bin/udhcpc").exists() && Path::new("/etc/udhcpc.script").exists() {
             let _ = Command::new("/bin/udhcpc")
                 .args(["-i", &iface, "-b", "-s", "/etc/udhcpc.script"])

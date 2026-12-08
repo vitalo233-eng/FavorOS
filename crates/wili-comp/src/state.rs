@@ -960,6 +960,7 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
         self.autostart_ran = true;
         self.osk_synced = true;
         self.sync_screen_keyboard();
+        apply_proxy_env(&self.wm.settings.network);
         let entries = crate::autostart::collect_all(
             self.wm.config_root(),
             &self.wm.settings.session.user_name,
@@ -1171,6 +1172,9 @@ impl<BackendData: Backend + 'static> WiliState<BackendData> {
             } else {
                 crate::speech::stop();
             }
+        }
+        if changes.network {
+            apply_proxy_env(&self.wm.settings.network);
         }
         if changes.accessibility || !self.osk_synced {
             self.osk_synced = true;
@@ -2891,5 +2895,15 @@ mod tests {
         fs::write(sys.join("winos-remote.toml"), b"vnc_enabled = true\n")
             .expect("write winos-remote.toml");
         assert!(watcher.drain_relevant().expect("drain winos-remote.toml"));
+    }
+}
+
+/// Proxy settings for programs started from now on (they inherit the compositor environment).
+pub fn apply_proxy_env(net: &wili_config::Network) {
+    for k in ["http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY", "no_proxy", "NO_PROXY"] {
+        std::env::remove_var(k);
+    }
+    for (k, v) in net.proxy_env() {
+        std::env::set_var(k, v);
     }
 }
