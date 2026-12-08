@@ -739,6 +739,7 @@ if [[ -f "${EXTRA_DRIVERS}/usr/sbin/dropbear" ]]; then
     # Optional maintainer keys for remote diagnostics (kept outside the repository).
     # SSH stays off until it is enabled in Settings -> Remote access.
     EXTRA_SSH_KEYS="${FAVOR_EXTRA_AUTHORIZED_KEYS:-$HOME/.ssh/favor_access.pub}"
+    [[ -f "${EXTRA_SSH_KEYS}" ]] || EXTRA_SSH_KEYS="$HOME/.ssh/wili_access.pub"  # key created before the rename
     if [[ -f "${EXTRA_SSH_KEYS}" ]]; then
         cat "${EXTRA_SSH_KEYS}" >> "${ROOTFS_DIR}/root/.ssh/authorized_keys"
         chmod 0600 "${ROOTFS_DIR}/root/.ssh/authorized_keys"
