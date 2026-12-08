@@ -327,6 +327,7 @@ rm -f "${ROOTFS_DIR}"/usr/share/favoros/demos/*.exe
 
 # Busybox core CLI & service utilities (mdev, udhcpc, ip, ping, insmod, killall, terminal tools, etc.)
 cp "${BUSYBOX_BIN}" "${ROOTFS_DIR}/bin/busybox"
+BB_APPLETS="$("${BUSYBOX_BIN}" --list)"
 chmod 0755 "${ROOTFS_DIR}/bin/busybox"
 for applet in sh ash ls cat cp mv rm mkdir rmdir mount umount losetup dd ps top kill killall pidof \
               uname df du free lsblk dmesg poweroff reboot clear insmod lsmod rmmod modinfo mdev \
@@ -337,7 +338,9 @@ for applet in sh ash ls cat cp mv rm mkdir rmdir mount umount losetup dd ps top 
               nproc nslookup nc netstat chpasswd echo true false test [ [[ expr yes mktemp nohup \
               usleep cmp od hexdump xxd base64 install mkfifo mknod paste nl fold split \
               printenv tac rev strings flock logger su; do
-    "${BUSYBOX_BIN}" --list | grep -qxF -- "${applet}" || continue
+    # (Not `busybox --list | grep -q`: with pipefail an early grep exit fails the pipeline at
+    # random — applets such as `ip` silently went missing and the network never came up.)
+    grep -qxF -- "${applet}" <<< "${BB_APPLETS}" || continue
     ln -sf busybox "${ROOTFS_DIR}/bin/${applet}"
 done
 
@@ -1052,6 +1055,11 @@ rm -f "${ROOTFS_SQSH}"
 # System files belong to root (the build runs unprivileged); /root stays private.
 chmod 0700 "${ROOTFS_DIR}/root"
 mkdir -p "${ROOTFS_DIR}/var/tmp" && chmod 1777 "${ROOTFS_DIR}/var/tmp"
+# Sanity check: the image must not ship without the basics (network, shell, mounts).
+for t in /bin/sh /bin/ip /bin/udhcpc /bin/mount /bin/wget /bin/ps /usr/bin/favor-comp /sbin/favor-init; do
+    [[ -e "${ROOTFS_DIR}${t}" || -L "${ROOTFS_DIR}${t}" ]] || { echo "  ! image is missing ${t}" >&2; exit 1; }
+done
+
 # FUSE mounts by the desktop user (AppImages run as uid 1000): fusermount must be setuid,
 # as on every distribution.
 [[ -f "${ROOTFS_DIR}/usr/bin/fusermount3" ]] && chmod 4755 "${ROOTFS_DIR}/usr/bin/fusermount3"
