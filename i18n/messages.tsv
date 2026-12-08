@@ -110,12 +110,14 @@ Add rule	favor-firewall:ui
 Add text	favor-files:ui
 Add to desktop	favor-shell:ui
 Add to favorites	favor-files:ui
+Add user	favor-settings:ui
 Add VPN	favor-settings:ui
 Added to the menu: {}	favor-box:rust
 Address	favor-settings:ui
 Address of this computer: {}	favor-settings:ui
 administrator	favor-monitor:ui
 Administrator	favor-settings:ui
+Administrator: may change system settings and install software for everyone	favor-settings:ui
 After name	favor-files:ui
 Airplane mode	favor-shell:ui
 Alert	favor-settings:ui
@@ -132,6 +134,7 @@ All incoming connections are allowed. Turn protection on to block them.	favor-fi
 Allow	favor-firewall:ui
 Allow password sign-in	favor-settings:ui
 Allowed	favor-firewall:ui
+Also delete their files	favor-settings:ui
 Always	favor-settings:ui
 An item with this name already exists	favor-shell:ui
 Animate wallpaper	favor-settings:ui
@@ -353,7 +356,7 @@ Could not write {0}: {1}	favor-sys:rust
 Could not write {}: {1}	favor-exec:rust
 CPU	favor-monitor:ui
 CPU time	favor-monitor:ui
-Create	favor-shell:ui
+Create	favor-settings:ui, favor-shell:ui
 Create folder	favor-shell:ui
 Create: {} — {}	favor-install:rust
 Created	favor-files:ui
@@ -454,6 +457,7 @@ Duration	favor-files:ui
 DVD/ISO drive	favor-volumed:rust
 e.g. Office	favor-settings:ui
 Each desktop keeps its own windows. Super+1…4 switches between them.	favor-help:ui
+Each person gets their own home folder and signs in from the lock screen.	favor-settings:ui
 Earlier this year	favor-files:ui
 Eco (30 fps)	favor-settings:ui
 Edit	favor-settings:ui
@@ -474,6 +478,7 @@ End task	favor-monitor:ui
 End “%1” and all its child processes? Unsaved data will be lost.	favor-monitor:ui
 Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	favor-settings:ui
 Enter a name for the rule.	favor-firewall:ui
+Enter a name.	favor-settings:rust
 Enter Password	favor-shell:ui
 Enter the network name (SSID)	favor-sys:rust
 Enter the PIN or passkey for {}:	favor-settings:ui
@@ -560,6 +565,7 @@ Font	favor-terminal:ui
 Font size	favor-terminal:ui
 For apps started after the change	favor-settings:ui
 For example, Alex	favor-install:ui
+For example, Anna	favor-settings:ui
 For example, Game server	favor-firewall:ui
 For left-handed use, choose the right button	favor-settings:ui
 Forget	favor-settings:ui
@@ -941,6 +947,7 @@ On a schedule	favor-settings:ui
 On battery	favor-monitor:ui, favor-settings:ui
 On-screen keyboard	favor-osk:ui, favor-settings:ui
 One disk	favor-install:rust, favor-install:ui
+Only an administrator can add or remove people.	favor-settings:ui
 Only in the notification list	favor-settings:ui
 Only programs allowed by rules can connect out. For experts.	favor-firewall:ui
 Only the current workspace	favor-settings:ui
@@ -977,6 +984,7 @@ Orientation	favor-print:ui, favor-settings:ui
 Other application…	favor-files:ui
 Other computers can check that this one is online.	favor-firewall:ui
 Other partitions left unchanged: {0}	favor-install:rust
+Other users	favor-settings:ui
 Others	favor-files:ui
 Otherwise Alt+Tab shows windows from all workspaces	favor-settings:ui
 Outgoing	favor-firewall:ui
@@ -1151,6 +1159,7 @@ Rename bookmark	favor-files:ui
 Rename folder	favor-shell:ui
 Repeat	favor-settings:ui
 Repeat delay	favor-settings:ui
+Repeat password	favor-settings:ui
 Repeat speed	favor-settings:ui
 Repeat the password	favor-install:ui
 Replace	favor-files:ui, favor-text:ui
@@ -1327,6 +1336,7 @@ SSH server (remote terminal)	favor-firewall:ui
 SSH server stopped{0}	favor-sys:rust
 SSH settings (port {}) saved (starting it live on the host needs root){1}	favor-sys:rust
 Standard performance and power usage	favor-settings:ui
+Standard user	favor-settings:ui
 Start	favor-help:ui, favor-monitor:ui
 Start at	favor-files:ui
 Start it: favor-svc daemon &	favor-svc:rust
@@ -1410,11 +1420,12 @@ The key must be on a single line	favor-sys:rust
 The language changes immediately in the shell and the apps.	favor-settings:ui
 The new partition \"{}\" did not appear in the system.	favor-install:rust
 The package conflicts with programs already installed.	favor-box:rust
+The password is too short (at least 4 characters).	favor-settings:rust
 The password must be at least 4 characters long.	favor-install:rust
 The password must have at least 4 characters.	favor-install:ui, favor-settings:ui
 The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password.	favor-install:ui
 The password protects the lock screen, the console and remote sign-in (SSH).	favor-settings:ui
-The passwords do not match.	favor-install:rust, favor-install:ui, favor-settings:ui
+The passwords do not match.	favor-install:rust, favor-install:ui, favor-settings:rust, favor-settings:ui
 The picture of this layout is not available.	favor-settings:ui
 The prepared update was cancelled and removed from disk.	favor-sys:rust
 The previous settings return in {} s.	favor-settings:ui
@@ -1437,6 +1448,7 @@ The {} container is ready. Its programs will appear in the FavorOS menu.	favor-b
 Theme	favor-settings:ui
 Theme changed	favor-settings:ui
 Theme, accent colour and wallpaper	favor-settings:ui
+There already is a person with this name.	favor-settings:rust
 There are unsaved changes.	favor-firewall:ui
 These are installed applications. Please remove them via the Store.	favor-files:ui
 They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	favor-settings:ui

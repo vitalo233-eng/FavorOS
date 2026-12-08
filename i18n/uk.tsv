@@ -118,6 +118,7 @@ administrator	адміністратор
 Administrator	Адміністратор
 After name	У кінець
 Airplane mode	Режим польоту
+Alert	Сигнал
 Alert sounds	Звуки сповіщень
 Algorithm	Алгоритм
 Align to grid	Вирівняти за сіткою
@@ -238,6 +239,8 @@ Change…	Змінити…
 Characters: {}	Символів: {}
 Charge	Заряд
 Charge cycles	Цикли заряджання
+Charger connected	Зарядку під'єднано
+Charger disconnected	Зарядку від'єднано
 Charging	Заряджається
 Check for updates	Перевірити оновлення
 Check now	Перевірити
@@ -250,6 +253,7 @@ Choose a balance between performance and battery life	Виберіть бала�
 Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	Виберіть розділ для диска C: і завантажувальний (EFI). У вільному місці можна створити нові.
 Choose a picture for the lock screen and the sign-in screen	Виберіть зображення для екрана блокування та входу
 Choose the language of the system. You can change it later in Settings.	Виберіть мову системи. Її можна змінити пізніше в Параметрах.
+Choose which events make a sound; the speaker button plays it.	Виберіть, які події озвучувати; кнопка з динаміком програє звук.
 Choose…	Вибрати…
 City, country or UTC offset	Місто, країна або зсув UTC
 Clear	Очистити
@@ -272,6 +276,7 @@ Close terminal?	Закрити термінал?
 Close the window	Закрити вікно
 Close window	Закрити вікно
 Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.	Закриті програми відкриваються швидше, але зайнята пам’ять не зменшується. Якщо вимкнено, кеш очищується за кілька секунд після закриття програми.
+Closing the lid	Закриття кришки
 Colour	Колір
 Colour warmth	Теплота кольору
 Combines the disks into one fast drive C:.	Об'єднує диски в один швидкий диск C:.
@@ -356,6 +361,7 @@ Creating copy…	Створення копії…
 Creating drive C:…	Створення диска C:…
 Creating GPT partition table on {} ({})...	Створення GPT-розмітки на {} ({})...
 Creating partition: {} ({})	Створення розділу: {} ({})
+Critically low battery	Критично низький заряд
 Current password	Поточний пароль
 Cursor shape	Форма курсора
 Cut	Вирізати
@@ -391,7 +397,9 @@ Desktop, dock, top bar and workspaces	Робочий стіл, док, верх�
 Details	Подробиці
 Developer tools	Розробка
 Device	Пристрій
+Device connected	Пристрій під'єднано
 Device detection	Виявлення пристроїв
+Device disconnected	Пристрій від'єднано
 Device {} can now be safely removed.	Пристрій {} можна безпечно вилучити.
 Devices did not appear: {}	Пристрої не з'явилися: {}
 Dimensions	Розміри
@@ -415,6 +423,7 @@ Display settings are not available	Налаштування екрана нед�
 DNS	DNS
 DNS servers must be IP addresses, e.g. 1.1.1.1.	DNS-сервери вказуються IP-адресами, наприклад 1.1.1.1.
 Do not disturb	Не турбувати
+Do nothing	Нічого не робити
 Dock	Док
 Document	Документ
 Documents	Документи
@@ -465,6 +474,7 @@ End task	Зняти завдання
 End “%1” and all its child processes? Unsaved data will be lost.	Завершити «%1» і всі його дочірні процеси? Незбережені дані буде втрачено.
 Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	Збільшує екран навколо вказівника · Super+Alt+8, масштаб — Super+Alt+= і Super+Alt+−
 Enter a name for the rule.	Введіть назву правила.
+Enter a name.	Введіть ім'я.
 Enter Password	Введіть пароль
 Enter the network name (SSID)	Вкажіть назву мережі (SSID)
 Enter the PIN or passkey for {}:	Введіть PIN-код або ключ для {}:
@@ -472,6 +482,7 @@ Enter this code on {}:	Введіть цей код на {}:
 Enter your name.	Введіть ім'я.
 EnvironmentFile {} not found	не знайдено EnvironmentFile {}
 Erase disk	Очистити диск
+Error	Помилка
 Error creating {}: {1}	Помилка створення {}: {1}
 Error downloading the OTA image.	Помилка завантаження OTA-образу.
 Error reading volumes: {0}	Помилка читання томів: {0}
@@ -483,6 +494,7 @@ Error starting curl: {0}	Помилка запуску curl: {0}
 Error starting engine {}: {1}	Помилка запуску рушія {}: {1}
 Error writing {}: {1}	Помилка запису {}: {1}
 Ethernet	Ethernet
+Event sounds	Звуки подій
 Every disk holds a full copy; survives a failed disk	На кожному диску повна копія; переживе відмову диска
 Existing file	Існуючий файл
 exit code {}	код виходу {}
@@ -603,6 +615,8 @@ Hardware address	Фізична адреса
 HDD	HDD
 Headphones, mice, keyboards and other devices	Навушники, миші, клавіатури та інші пристрої
 Healthy	Справний
+Hibernate	Гібернація
+Hibernation saves everything open to the disk and turns the laptop off; it uses no battery and comes back as it was.	Гібернація зберігає все відкрите на диск і вимикає ноутбук: батарея не витрачається, а після ввімкнення все повертається як було.
 hidden (Linux root isolated)	приховано (корінь Linux ізольовано)
 High	Високий
 High contrast	Висока контрастність
@@ -636,6 +650,7 @@ Incoming connections are closed by default. Change profiles and rules in the Fir
 Incoming connections are closed; ping and discovery in the local network work.	Вхідні підключення закриті; ping і виявлення в локальній мережі працюють.
 Incomplete expression	Неповний вираз
 Incomplete SSH key format (expected: <type> <base64> [comment])	Неповний формат SSH-ключа (очікується: <тип> <base64> [коментар])
+Information	Інформація
 Initialization error: {0}	Помилка ініціалізації: {0}
 Initializing unified drive C:\\ (casefold, user {})...	Ініціалізація єдиного диска C:\\ (casefold, користувач {})...
 Input	Вхід
@@ -736,6 +751,7 @@ Log out	Вийти
 Logging of blocked packets is off (Overview → Protection).	Запис заблокованих пакетів вимкнено (Огляд → Захист).
 Logical processors	Логічні процесори
 Low	Низький
+Low battery	Низький заряд
 Low priority	Низький пріоритет
 m	хв
 Magnification	Збільшення
@@ -765,6 +781,7 @@ Memory clock	Частота пам'яті
 Memory composition	Склад пам'яті
 Memory pressure	Тиск пам'яті
 Menu key	Клавіша меню
+Message	Повідомлення
 Message bus between programs	Шина повідомлень між програмами
 MHz	МГц
 Middle click emulation	Емуляція середньої кнопки
@@ -786,6 +803,7 @@ Move to Trash	Видалити в кошик
 Move to “%1”	Перемістити в «%1»
 Move window to the next workspace	Перенести вікно на наступний стіл
 Move window to the previous workspace	Перенести вікно на попередній стіл
+Moved to trash	Переміщено до кошика
 Moving…	Переміщення…
 ms	мс
 Multitasking	Багатозадачність
@@ -806,8 +824,10 @@ Natural scrolling	Природне прокручування
 Nearby devices	Пристрої поблизу
 Needs {} disks	Потрібно дисків: {}
 Network	Мережа
+Network connected	Мережу під'єднано
 Network connections	Мережеві з'єднання
 Network error while contacting GitHub: {0}	Помилка мережі під час звернення до GitHub: {0}
+Network lost	Мережу втрачено
 Network name	Ім'я мережі
 Network printer	Мережевий принтер
 Network profile	Профіль мережі
@@ -901,6 +921,7 @@ Nothing	Нічого
 Nothing found	Нічого не знайдено
 Nothing here yet	Тут поки порожньо
 Nothing was blocked recently.	Останнім часом нічого не блокувалося.
+Notification	Сповіщення
 Notifications	Сповіщення
 Notifications and calendar	Сповіщення і календар
 NT Registry read error: {0}	Помилка читання Реєстру NT: {0}
@@ -1072,6 +1093,7 @@ PulseAudio compatibility	Сумісність із PulseAudio
 Purple	Фіолетовий
 Push the pointer into a screen corner to run an action	Наведіть вказівник у кут екрана, щоб виконати дію
 Put your device into pairing mode to make it visible here.	Переведіть пристрій у режим спарювання, щоб він з'явився тут.
+Question	Запитання
 Queued	У черзі
 Quick Look	Швидкий перегляд
 Quick settings	Швидкі налаштування
@@ -1104,6 +1126,8 @@ Recently played	Нещодавно відтворені
 Recently used	Нещодавні
 recommended	рекомендовано
 Recommended applications	Рекомендовані програми
+Recording started	Запис розпочато
+Recording stopped	Запис зупинено
 Recovery	Відновлення
 Red	Червоний
 Redo	Повторити
@@ -1255,7 +1279,9 @@ Show window previews	Показувати прев'ю вікон
 Showing first 200 KB	Показано перші 200 КБ
 Shown on the Log page.	Видно на сторінці «Журнал».
 Shut down	Вимкнути
+Sign in	Вхід у систему
 Sign in automatically	Входити автоматично
+Sign out	Вихід із системи
 Sign-in and lock	Вхід і блокування
 Signal	Сигнал
 Silently drop unwanted packets instead of refusing them.	Мовчки відкидати небажані пакети замість відмови.
@@ -1349,6 +1375,7 @@ System sounds volume	Гучність системних звуків
 Tags	Теги
 Tap to click	Торкання для кліку
 Tap with one finger to left-click, two fingers to right-click	Одним пальцем — ліва кнопка, двома — права
+Task completed	Завдання виконано
 Task Manager	Диспетчер завдань
 Task manager	Диспетчер завдань
 TB	ТБ
@@ -1384,6 +1411,7 @@ The key must be on a single line	Ключ має бути в одному ряд
 The language changes immediately in the shell and the apps.	Мова змінюється одразу в оболонці та застосунках.
 The new partition \"{}\" did not appear in the system.	Новий розділ «{}» не з'явився в системі.
 The package conflicts with programs already installed.	Пакет конфліктує з уже встановленими програмами.
+The password is too short (at least 4 characters).	Пароль закороткий (мінімум 4 символи).
 The password must be at least 4 characters long.	Пароль має містити щонайменше 4 символи.
 The password must have at least 4 characters.	Пароль має містити щонайменше 4 символи.
 The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password.	Пароль захищає екран блокування і віддалений вхід (SSH). Залиште порожнім, щоб входити без пароля.
@@ -1409,7 +1437,9 @@ The whole system updates at once and can roll back if something goes wrong.	Си
 The {} container already exists	Контейнер {} уже є
 The {} container is ready. Its programs will appear in the FavorOS menu.	Контейнер {} готовий. Програми з нього зʼявляться в меню FavorOS.
 Theme	Тема
+Theme changed	Тему змінено
 Theme, accent colour and wallpaper	Тема, акцентний колір і шпалери
+There already is a person with this name.	Користувач із таким ім'ям уже є.
 There are unsaved changes.	Є незбережені зміни.
 These are installed applications. Please remove them via the Store.	Це встановлені програми, видаляйте через Магазин.
 They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	Вони працюють у сеансі FavorOS (favor-comp). Запустіть FavorOS звичайним чином і відкрийте цю сторінку знову.
@@ -1442,6 +1472,7 @@ Touchpad	Тачпад
 Touchpad gestures	Жести тачпада
 Transfer rate	Швидкість обміну
 Trash	Кошик
+Trash emptied	Кошик очищено
 Trash is empty	Кошик порожній
 Try again	Повторити
 Try FavorOS without installing	Спробувати FavorOS без встановлення
@@ -1469,6 +1500,7 @@ Unknown date	Невідома дата
 unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	невідомий дистрибутив «{0}» (є: ubuntu, debian, fedora, arch)
 Unknown program	Невідома програма
 unknown source	невідоме джерело
+Unlock	Розблокування
 unpacking failed	розпакування не вдалося
 Unpin from dock	Відкріпити
 Unsupported SSH key type: {}	Непідтримуваний тип SSH-ключа: {}
@@ -1517,12 +1549,14 @@ VNC server (RFB 3.8) active on port {} ({1}{2}){3}	VNC-сервер (RFB 3.8) а
 VNC server (screen sharing)	VNC-сервер (спільний екран)
 VNC server disabled{0}	VNC-сервер вимкнено{0}
 Volume	Гучність
+Volume change	Зміна гучності
 VPN	VPN
 Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD	Помилка ініціалізації Vulkan (DXVK/VKD3D) — перевірте драйвер GPU (/dev/dri) і наявність Vulkan ICD
 W	Вт
 Waiting for the network	Очікування мережі
 Wallpaper	Шпалери
 Warmer colours in the evening are easier on the eyes and help you fall asleep	Теплі кольори ввечері менше втомлюють очі та допомагають заснути
+Warning	Попередження
 Web browser	Браузер
 Welcome to FavorOS	Ласкаво просимо до FavorOS
 Welcome, {}!	Ласкаво просимо, {}!
@@ -1603,34 +1637,12 @@ Zombie	Зомбі
 “{}” is installed	«{}» встановлено
 ↑↓ choose · Enter paste · Esc close	↑↓ вибір · Enter вставити · Esc закрити
 ↗ Link	↗ Посилання
-Alert	Сигнал
-Charger connected	Зарядку під'єднано
-Charger disconnected	Зарядку від'єднано
-Choose which events make a sound; the speaker button plays it.	Виберіть, які події озвучувати; кнопка з динаміком програє звук.
-Closing the lid	Закриття кришки
-Critically low battery	Критично низький заряд
-Device connected	Пристрій під'єднано
-Device disconnected	Пристрій від'єднано
-Do nothing	Нічого не робити
-Error	Помилка
-Event sounds	Звуки подій
-Hibernate	Гібернація
-Hibernation saves everything open to the disk and turns the laptop off; it uses no battery and comes back as it was.	Гібернація зберігає все відкрите на диск і вимикає ноутбук: батарея не витрачається, а після ввімкнення все повертається як було.
-Information	Інформація
-Low battery	Низький заряд
-Message	Повідомлення
-Moved to trash	Переміщено до кошика
-Network connected	Мережу під'єднано
-Network lost	Мережу втрачено
-Notification	Сповіщення
-Question	Запитання
-Recording started	Запис розпочато
-Recording stopped	Запис зупинено
-Sign in	Вхід у систему
-Sign out	Вихід із системи
-Task completed	Завдання виконано
-Theme changed	Тему змінено
-Trash emptied	Кошик очищено
-Unlock	Розблокування
-Volume change	Зміна гучності
-Warning	Попередження
+Add user	Додати користувача
+Administrator: may change system settings and install software for everyone	Адміністратор: може змінювати системні налаштування й установлювати програми для всіх
+Also delete their files	Видалити і його файли
+Each person gets their own home folder and signs in from the lock screen.	Кожен має власну домашню теку і входить з екрана блокування.
+For example, Anna	Наприклад, Анна
+Only an administrator can add or remove people.	Додавати й видаляти людей може лише адміністратор.
+Other users	Інші користувачі
+Repeat password	Повторіть пароль
+Standard user	Звичайний користувач

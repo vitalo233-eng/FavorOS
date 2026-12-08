@@ -16,6 +16,10 @@ use std::{
 
 use tracing::{info, warn};
 
+/// Written when a person signs in on the lock screen as someone else: the next session starts
+/// unlocked (they have just typed their password).
+const SIGNED_IN_MARKER: &str = "/run/favor-signed-in";
+
 use smithay::{
     backend::{
         input::TabletToolDescriptor,
@@ -1079,10 +1083,69 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         self.session_lock.is_locked() || self.builtin_shell.is_locked()
     }
 
+    /// Signs another person in: their name and picture become the session's, the current
+    /// person's are kept for later, and the compositor exits so favor-init restarts the session
+    /// as them (it reads `system/session-user`).
+    pub fn switch_session_user(&mut self, login: Option<String>) {
+        use favor_config::users;
+        let root = self.wm.config_root().to_path_buf();
+        let current = users::session_login(&root);
+        if current == login {
+            self.unlock_builtin_session();
+            return;
+        }
+        let mut s = self.wm.settings.clone();
+        match &current {
+            None => users::stash_primary(&root, &s.session.user_name, s.session.live_avatar),
+            Some(cur) => {
+                let mut list = users::load(&root);
+                if let Some(a) = list.iter_mut().find(|a| &a.login == cur) {
+                    a.live_avatar = s.session.live_avatar;
+                }
+                let _ = users::save(&root, &list);
+            }
+        }
+        match &login {
+            Some(l) => match users::load(&root).into_iter().find(|a| &a.login == l) {
+                Some(a) => {
+                    s.session.user_name = a.name;
+                    s.session.live_avatar = a.live_avatar;
+                }
+                None => {
+                    warn!(login = %l, "user switch: no such account");
+                    self.unlock_builtin_session();
+                    return;
+                }
+            },
+            None => {
+                if let Some((n, l)) = users::primary_stash(&root) {
+                    s.session.user_name = n;
+                    s.session.live_avatar = l;
+                }
+            }
+        }
+        if let Err(err) = s.save(&root) {
+            warn!(%err, "user switch: settings not saved");
+        }
+        if let Err(err) = users::set_session_login(&root, login.as_deref()) {
+            warn!(%err, "user switch: session-user not written");
+            self.unlock_builtin_session();
+            return;
+        }
+        let _ = std::fs::write(SIGNED_IN_MARKER, b"1");
+        info!(?login, "user switch: restarting the session");
+        favor_config::sound::play(favor_config::sound::event::LOGIN);
+        self.running.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+
     /// Applies the startup login policy (`Settings.session.auto_login`):
     /// enters the desktop immediately when auto-login is enabled or no password is set,
     /// otherwise locks the session on startup as the login screen.
     pub fn apply_startup_lock_policy(&mut self) -> bool {
+        // The person just signed in on the previous session's lock screen (user switch).
+        if std::fs::remove_file(SIGNED_IN_MARKER).is_ok() {
+            return false;
+        }
         if self.builtin_shell.is_enabled()
             && favor_shell::lock::should_lock_on_startup(&self.wm.settings, self.wm.config_root())
         {

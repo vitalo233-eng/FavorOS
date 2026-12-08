@@ -93,6 +93,14 @@ component RollGlyph inherits Rectangle {
     }
 }
 
+// One person on the sign-in screen's user list (bottom left).
+export struct LockUser {
+    name: string,
+    initial: string,
+    live: int,
+    selected: bool,
+}
+
 export component LockScreen inherits Rectangle {
     in property <image> wallpaper;
     in property <string> clock: "04:20";
@@ -116,6 +124,8 @@ export component LockScreen inherits Rectangle {
     callback submit(string);
     callback wake();
     callback power-menu();
+    in property <[LockUser]> users;
+    callback pick-user(int);
     public function focus-password() {
         if root.needs-password && root.lockout-seconds <= 0 {
             pw.focus();
@@ -311,6 +321,48 @@ export component LockScreen inherits Rectangle {
             font-weight: 500;
             horizontal-alignment: center;
             wrap: word-wrap;
+        }
+    }
+
+    // Bottom-left: everyone who can sign in on this computer (when there is more than one).
+    if root.users.length > 1: VerticalLayout {
+        x: 24px;
+        y: parent.height - self.preferred-height - 24px;
+        width: 230px;
+        spacing: 8px;
+        for u[i] in root.users: Rectangle {
+            height: 48px;
+            border-radius: 24px;
+            background: u.selected ? #FFFFFF38 : (uta.has-hover ? #FFFFFF2B : #FFFFFF14);
+            border-width: 1px;
+            border-color: u.selected ? #FFFFFF66 : #FFFFFF24;
+            drop-shadow-blur: u.selected ? 18px : 0px;
+            drop-shadow-color: #0000004D;
+            animate background, border-color { duration: Theme.fast; }
+            HorizontalLayout {
+                padding: 6px;
+                padding-right: 16px;
+                spacing: 10px;
+                Rectangle {
+                    width: 36px;
+                    height: 36px;
+                    border-radius: 18px;
+                    clip: true;
+                    background: @linear-gradient(135deg, Theme.accent 0%, #6366F1 100%);
+                    if u.live < 0: Text { text: u.initial; color: #FFFFFF; font-size: 15px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                    if u.live >= 0: LiveAvatar { kind: u.live; width: parent.width; height: parent.height; }
+                    Rectangle { border-radius: 18px; border-width: 1px; border-color: #FFFFFF4D; }
+                }
+                Text {
+                    text: u.name;
+                    color: #FFFFFF;
+                    font-size: 13px;
+                    font-weight: u.selected ? 700 : 550;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+            uta := TouchArea { mouse-cursor: pointer; clicked => { root.pick-user(i); } }
         }
     }
 

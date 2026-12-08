@@ -641,13 +641,22 @@ fn prepare(sysroot: &WinSysroot) -> ExitCode {
     if !sysroot.drive_c().exists() && sysroot.initialize().is_err() {
         return ExitCode::FAILURE;
     }
-    let Some(runtime) = find_runtime_binary(sysroot) else { return ExitCode::FAILURE };
+    let Some(runtime) = find_runtime_binary(sysroot) else {
+        eprintln!("favor-win prepare: no Win32 engine");
+        return ExitCode::FAILURE;
+    };
     let prefix = sysroot.ensure_wine_prefix().unwrap_or_else(|_| sysroot.wine_prefix());
     // SAFETY: getuid is always safe.
     let as_user = unsafe { libc::getuid() } == 0 && Path::new("/usr/bin/favor-box").exists() && session_user_exists();
+    // Low priority when `nice` is there (the desktop stays responsive while Wine sets up).
+    let nice: &[&str] = if Path::new("/usr/bin/nice").exists() { &["/usr/bin/nice", "-n", "19"] } else { &[] };
     let mut c = if as_user {
         let mut c = Command::new("/usr/bin/favor-box");
-        c.args(["as-user", "--", "nice", "-n", "19"]).arg(&runtime);
+        c.args(["as-user", "--"]).args(nice).arg(&runtime);
+        c
+    } else if let Some((n, rest)) = nice.split_first() {
+        let mut c = Command::new(n);
+        c.args(rest).arg(&runtime);
         c
     } else {
         Command::new(&runtime)
@@ -662,9 +671,18 @@ fn prepare(sysroot: &WinSysroot) -> ExitCode {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success());
-    if ok { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+        .status();
+    match ok {
+        Ok(s) if s.success() => ExitCode::SUCCESS,
+        Ok(s) => {
+            eprintln!("favor-win prepare: Wine exited with {s}");
+            ExitCode::FAILURE
+        }
+        Err(e) => {
+            eprintln!("favor-win prepare: {e}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 /// The desktop account programs run as (`user`, see favor-box as-user).

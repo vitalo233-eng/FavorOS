@@ -4045,6 +4045,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 self.lock_builtin_session();
             }
             PowerAction::Logout => {
+                // Signing out returns to the installer's account's sign-in screen next time.
                 self.close_power_menu();
                 info!("PowerMenu: Log out — exiting compositor to restart session");
                 favor_config::sound::play(favor_config::sound::event::LOGOUT);
@@ -7839,6 +7840,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                     LockAction::OpenPowerMenu => {
                         self.open_power_menu();
                         crate::ipc::broadcast_event(self, "power-menu");
+                    }
+                    LockAction::SwitchUser(login) => {
+                        self.switch_session_user(login);
                     }
                 }
             }

@@ -108,7 +108,26 @@ fn status_code(p: &PasswordChange) -> i32 {
     }
 }
 
+/// The stored lock-screen hash of the session's person.
+fn session_hash(root: &Path) -> String {
+    match favor_config::users::session_extra(root) {
+        Some(a) => a.password_hash,
+        None => read_key(&fs::read_to_string(install_toml(root)).unwrap_or_default(), "password_hash").unwrap_or_default(),
+    }
+}
+
 fn apply_password(root: &Path, new: &str) -> Result<bool, String> {
+    // A person added in Settings → Users: their own entry, written into /etc right away.
+    if let Some(me) = favor_config::users::session_extra(root) {
+        let mut list = favor_config::users::load(root);
+        if let Some(a) = list.iter_mut().find(|a| a.login == me.login) {
+            a.password_hash = if new.is_empty() { String::new() } else { auth::hash_password(new) };
+            a.linux_hash = if new.is_empty() { String::new() } else { auth::linux_crypt(new).unwrap_or_default() };
+        }
+        favor_config::users::save(root, &list).map_err(|e| e.to_string())?;
+        favor_sysroot::accounts::apply_extra(root);
+        return Ok(!new.is_empty());
+    }
     let path = install_toml(root);
     let content = fs::read_to_string(&path).unwrap_or_default();
     let (hash, crypt) = if new.is_empty() {
@@ -208,14 +227,19 @@ fn minutes_index(m: u32) -> i32 {
 
 pub fn load(ui: &SettingsWindow, root: &Path, s: &favor_config::Settings) {
     let content = fs::read_to_string(install_toml(root)).unwrap_or_default();
-    let user = read_key(&content, "user").filter(|u| !u.is_empty()).unwrap_or_else(|| s.session.user_name.clone());
+    let extra = favor_config::users::session_extra(root).is_some();
+    let user = if extra {
+        s.session.user_name.clone()
+    } else {
+        read_key(&content, "user").filter(|u| !u.is_empty()).unwrap_or_else(|| s.session.user_name.clone())
+    };
     ui.set_user_name(user.clone().into());
     let host = read_key(&content, "hostname")
         .filter(|h| !h.is_empty())
         .or_else(|| fs::read_to_string("/proc/sys/kernel/hostname").ok().map(|h| h.trim().to_string()))
         .unwrap_or_default();
     ui.set_hostname(host.into());
-    ui.set_has_password(read_key(&content, "password_hash").is_some_and(|h| !h.is_empty()));
+    ui.set_has_password(!session_hash(root).is_empty());
     ui.set_auto_login(s.session.auto_login);
     ui.set_lock_after(minutes_index(s.session.lock_after_min));
     load_avatars(ui, root, &user);
@@ -266,7 +290,8 @@ pub fn wire(ui: &SettingsWindow, root: &Path) {
             .collect();
         ui.set_hostname(host.as_str().into());
         let mut content = content;
-        if !name.is_empty() {
+        // The installer's account name lives in favor-install.toml; others only rename the session.
+        if !name.is_empty() && favor_config::users::session_extra(&r).is_none() {
             content = set_key(&content, "user", &name);
         }
         if !host.is_empty() {
@@ -287,7 +312,7 @@ pub fn wire(ui: &SettingsWindow, root: &Path) {
     let r = root.to_path_buf();
     ui.on_change_password(move || {
         let Some(ui) = weak.upgrade() else { return };
-        let stored = read_key(&fs::read_to_string(install_toml(&r)).unwrap_or_default(), "password_hash").unwrap_or_default();
+        let stored = session_hash(&r);
         let (old, new, rep) = (ui.get_old_password(), ui.get_new_password(), ui.get_new_password2());
         match check_change(&stored, &old, &new, &rep) {
             Ok(kind) => match apply_password(&r, &new) {

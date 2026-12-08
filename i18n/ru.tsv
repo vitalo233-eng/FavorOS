@@ -118,6 +118,7 @@ administrator	администратор
 Administrator	Администратор
 After name	В конец
 Airplane mode	Режим полёта
+Alert	Сигнал
 Alert sounds	Звуки уведомлений
 Algorithm	Алгоритм
 Align to grid	Выровнять по сетке
@@ -238,6 +239,8 @@ Change…	Изменить…
 Characters: {}	Символов: {}
 Charge	Заряд
 Charge cycles	Циклы зарядки
+Charger connected	Зарядка подключена
+Charger disconnected	Зарядка отключена
 Charging	Заряжается
 Check for updates	Проверить обновления
 Check now	Проверить
@@ -250,6 +253,7 @@ Choose a balance between performance and battery life	Выберите бала�
 Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	Выберите раздел для диска C: и загрузочный (EFI). В свободном месте можно создать новые.
 Choose a picture for the lock screen and the sign-in screen	Выберите картинку для экрана блокировки и входа
 Choose the language of the system. You can change it later in Settings.	Выберите язык системы. Его можно изменить позже в Параметрах.
+Choose which events make a sound; the speaker button plays it.	Выберите, какие события озвучивать; кнопка с динамиком проигрывает звук.
 Choose…	Выбрать…
 City, country or UTC offset	Город, страна или смещение UTC
 Clear	Очистить
@@ -272,6 +276,7 @@ Close terminal?	Закрыть терминал?
 Close the window	Закрыть окно
 Close window	Закрыть окно
 Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.	Закрытые программы открываются быстрее, но занятая память не уменьшается. Если выключено, кэш очищается через несколько секунд после закрытия программы.
+Closing the lid	Закрытие крышки
 Colour	Цвет
 Colour warmth	Теплота цвета
 Combines the disks into one fast drive C:.	Объединяет диски в один быстрый диск C:.
@@ -356,6 +361,7 @@ Creating copy…	Создание копии…
 Creating drive C:…	Создание диска C:…
 Creating GPT partition table on {} ({})...	Создание GPT-разметки на {} ({})...
 Creating partition: {} ({})	Создание раздела: {} ({})
+Critically low battery	Критически низкий заряд
 Current password	Текущий пароль
 Cursor shape	Форма курсора
 Cut	Вырезать
@@ -391,7 +397,9 @@ Desktop, dock, top bar and workspaces	Рабочий стол, док, верх�
 Details	Подробности
 Developer tools	Разработка
 Device	Устройство
+Device connected	Устройство подключено
 Device detection	Обнаружение устройств
+Device disconnected	Устройство отключено
 Device {} can now be safely removed.	Устройство {} можно безопасно извлечь.
 Devices did not appear: {}	Устройства не появились: {}
 Dimensions	Размеры
@@ -415,6 +423,7 @@ Display settings are not available	Настройки экрана недост�
 DNS	DNS
 DNS servers must be IP addresses, e.g. 1.1.1.1.	DNS-серверы указываются IP-адресами, например 1.1.1.1.
 Do not disturb	Не беспокоить
+Do nothing	Ничего не делать
 Dock	Док
 Document	Документ
 Documents	Документы
@@ -465,6 +474,7 @@ End task	Снять задачу
 End “%1” and all its child processes? Unsaved data will be lost.	Завершить «%1» и все его дочерние процессы? Несохранённые данные будут потеряны.
 Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	Увеличивает экран вокруг указателя · Super+Alt+8, масштаб — Super+Alt+= и Super+Alt+−
 Enter a name for the rule.	Введите название правила.
+Enter a name.	Введите имя.
 Enter Password	Введите пароль
 Enter the network name (SSID)	Укажите имя сети (SSID)
 Enter the PIN or passkey for {}:	Введите PIN-код или ключ для {}:
@@ -472,6 +482,7 @@ Enter this code on {}:	Введите этот код на {}:
 Enter your name.	Введите имя.
 EnvironmentFile {} not found	не найден EnvironmentFile {}
 Erase disk	Очистить диск
+Error	Ошибка
 Error creating {}: {1}	Ошибка создания {}: {1}
 Error downloading the OTA image.	Ошибка скачивания OTA-образа.
 Error reading volumes: {0}	Ошибка чтения томов: {0}
@@ -483,6 +494,7 @@ Error starting curl: {0}	Ошибка запуска curl: {0}
 Error starting engine {}: {1}	Ошибка запуска движка {}: {1}
 Error writing {}: {1}	Ошибка записи {}: {1}
 Ethernet	Ethernet
+Event sounds	Звуки событий
 Every disk holds a full copy; survives a failed disk	На каждом диске полная копия; переживёт отказ диска
 Existing file	Существующий файл
 exit code {}	код выхода {}
@@ -603,6 +615,8 @@ Hardware address	Физический адрес
 HDD	HDD
 Headphones, mice, keyboards and other devices	Наушники, мыши, клавиатуры и другие устройства
 Healthy	Исправен
+Hibernate	Гибернация
+Hibernation saves everything open to the disk and turns the laptop off; it uses no battery and comes back as it was.	Гибернация сохраняет всё открытое на диск и выключает ноутбук: батарея не расходуется, а при включении всё возвращается как было.
 hidden (Linux root isolated)	скрыт (корень Linux изолирован)
 High	Высокое
 High contrast	Высокий контраст
@@ -636,6 +650,7 @@ Incoming connections are closed by default. Change profiles and rules in the Fir
 Incoming connections are closed; ping and discovery in the local network work.	Входящие подключения закрыты; ping и обнаружение в локальной сети работают.
 Incomplete expression	Неполное выражение
 Incomplete SSH key format (expected: <type> <base64> [comment])	Неполный формат SSH-ключа (ожидается: <тип> <base64> [комментарий])
+Information	Информация
 Initialization error: {0}	Ошибка инициализации: {0}
 Initializing unified drive C:\\ (casefold, user {})...	Инициализация единого диска C:\\ (casefold, пользователь {})...
 Input	Вход
@@ -736,6 +751,7 @@ Log out	Выйти
 Logging of blocked packets is off (Overview → Protection).	Запись заблокированных пакетов выключена (Обзор → Защита).
 Logical processors	Логические процессоры
 Low	Низкое
+Low battery	Низкий заряд
 Low priority	Низкий приоритет
 m	м
 Magnification	Увеличение
@@ -765,6 +781,7 @@ Memory clock	Частота памяти
 Memory composition	Состав памяти
 Memory pressure	Давление памяти
 Menu key	Клавиша меню
+Message	Сообщение
 Message bus between programs	Шина сообщений между программами
 MHz	МГц
 Middle click emulation	Эмуляция средней кнопки
@@ -786,6 +803,7 @@ Move to Trash	Удалить в корзину
 Move to “%1”	Переместить в «%1»
 Move window to the next workspace	Перенести окно на следующий стол
 Move window to the previous workspace	Перенести окно на предыдущий стол
+Moved to trash	Перемещено в корзину
 Moving…	Перемещение…
 ms	мс
 Multitasking	Многозадачность
@@ -806,8 +824,10 @@ Natural scrolling	Естественная прокрутка
 Nearby devices	Устройства поблизости
 Needs {} disks	Нужно дисков: {}
 Network	Сеть
+Network connected	Сеть подключена
 Network connections	Сетевые подключения
 Network error while contacting GitHub: {0}	Ошибка сети при обращении к GitHub: {0}
+Network lost	Сеть потеряна
 Network name	Имя сети
 Network printer	Сетевой принтер
 Network profile	Профиль сети
@@ -901,6 +921,7 @@ Nothing	Ничего
 Nothing found	Ничего не найдено
 Nothing here yet	Здесь пока пусто
 Nothing was blocked recently.	В последнее время ничего не блокировалось.
+Notification	Уведомление
 Notifications	Уведомления
 Notifications and calendar	Уведомления и календарь
 NT Registry read error: {0}	Ошибка чтения Реестра NT: {0}
@@ -1072,6 +1093,7 @@ PulseAudio compatibility	Совместимость с PulseAudio
 Purple	Фиолетовый
 Push the pointer into a screen corner to run an action	Подведите указатель в угол экрана, чтобы выполнить действие
 Put your device into pairing mode to make it visible here.	Переведите устройство в режим сопряжения, чтобы оно появилось здесь.
+Question	Вопрос
 Queued	В очереди
 Quick Look	Быстрый просмотр
 Quick settings	Быстрые настройки
@@ -1104,6 +1126,8 @@ Recently played	Недавно воспроизведённые
 Recently used	Недавние
 recommended	рекомендуемое
 Recommended applications	Рекомендуемые программы
+Recording started	Запись начата
+Recording stopped	Запись остановлена
 Recovery	Восстановление
 Red	Красный
 Redo	Повторить
@@ -1255,7 +1279,9 @@ Show window previews	Показывать превью окон
 Showing first 200 KB	Показаны первые 200 КБ
 Shown on the Log page.	Видны на странице «Журнал».
 Shut down	Выключить
+Sign in	Вход в систему
 Sign in automatically	Входить автоматически
+Sign out	Выход из системы
 Sign-in and lock	Вход и блокировка
 Signal	Сигнал
 Silently drop unwanted packets instead of refusing them.	Молча отбрасывать нежелательные пакеты вместо отказа.
@@ -1349,6 +1375,7 @@ System sounds volume	Громкость системных звуков
 Tags	Теги
 Tap to click	Касание для клика
 Tap with one finger to left-click, two fingers to right-click	Одним пальцем — левая кнопка, двумя — правая
+Task completed	Задача завершена
 Task Manager	Диспетчер задач
 Task manager	Диспетчер задач
 TB	ТБ
@@ -1384,6 +1411,7 @@ The key must be on a single line	Ключ должен быть в одной с
 The language changes immediately in the shell and the apps.	Язык меняется сразу в оболочке и приложениях.
 The new partition \"{}\" did not appear in the system.	Новый раздел «{}» не появился в системе.
 The package conflicts with programs already installed.	Пакет конфликтует с уже установленными программами.
+The password is too short (at least 4 characters).	Пароль слишком короткий (минимум 4 символа).
 The password must be at least 4 characters long.	Пароль должен содержать минимум 4 символа.
 The password must have at least 4 characters.	Пароль должен содержать не меньше 4 символов.
 The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password.	Пароль защищает экран блокировки и удалённый вход (SSH). Оставьте пустым, чтобы входить без пароля.
@@ -1409,7 +1437,9 @@ The whole system updates at once and can roll back if something goes wrong.	Си
 The {} container already exists	Контейнер {} уже есть
 The {} container is ready. Its programs will appear in the FavorOS menu.	Контейнер {} готов. Программы из него появятся в меню FavorOS.
 Theme	Тема
+Theme changed	Тема изменена
 Theme, accent colour and wallpaper	Тема, акцентный цвет и обои
+There already is a person with this name.	Пользователь с таким именем уже есть.
 There are unsaved changes.	Есть несохранённые изменения.
 These are installed applications. Please remove them via the Store.	Это установленные программы, удаляйте через Магазин.
 They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	Они работают в сеансе FavorOS (favor-comp). Запустите FavorOS обычным образом и откройте эту страницу снова.
@@ -1442,6 +1472,7 @@ Touchpad	Тачпад
 Touchpad gestures	Жесты тачпада
 Transfer rate	Скорость обмена
 Trash	Корзина
+Trash emptied	Корзина очищена
 Trash is empty	Корзина пуста
 Try again	Повторить
 Try FavorOS without installing	Попробовать FavorOS без установки
@@ -1469,6 +1500,7 @@ Unknown date	Неизвестная дата
 unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	неизвестный дистрибутив «{0}» (есть: ubuntu, debian, fedora, arch)
 Unknown program	Неизвестная программа
 unknown source	неизвестный источник
+Unlock	Разблокировка
 unpacking failed	распаковка не удалась
 Unpin from dock	Открепить
 Unsupported SSH key type: {}	Неподдерживаемый тип SSH-ключа: {}
@@ -1517,12 +1549,14 @@ VNC server (RFB 3.8) active on port {} ({1}{2}){3}	VNC-сервер (RFB 3.8) а
 VNC server (screen sharing)	VNC-сервер (общий экран)
 VNC server disabled{0}	VNC-сервер отключён{0}
 Volume	Громкость
+Volume change	Изменение громкости
 VPN	VPN
 Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and the Vulkan ICD	Ошибка инициализации Vulkan (DXVK/VKD3D) — проверьте драйвер GPU (/dev/dri) и наличие Vulkan ICD
 W	Вт
 Waiting for the network	Ожидание сети
 Wallpaper	Обои
 Warmer colours in the evening are easier on the eyes and help you fall asleep	Тёплые цвета вечером меньше утомляют глаза и помогают уснуть
+Warning	Предупреждение
 Web browser	Браузер
 Welcome to FavorOS	Добро пожаловать в FavorOS
 Welcome, {}!	Добро пожаловать, {}!
@@ -1603,34 +1637,12 @@ Zombie	Зомби
 “{}” is installed	«{}» установлена
 ↑↓ choose · Enter paste · Esc close	↑↓ выбор · Enter вставить · Esc закрыть
 ↗ Link	↗ Ссылка
-Alert	Сигнал
-Charger connected	Зарядка подключена
-Charger disconnected	Зарядка отключена
-Choose which events make a sound; the speaker button plays it.	Выберите, какие события озвучивать; кнопка с динамиком проигрывает звук.
-Closing the lid	Закрытие крышки
-Critically low battery	Критически низкий заряд
-Device connected	Устройство подключено
-Device disconnected	Устройство отключено
-Do nothing	Ничего не делать
-Error	Ошибка
-Event sounds	Звуки событий
-Hibernate	Гибернация
-Hibernation saves everything open to the disk and turns the laptop off; it uses no battery and comes back as it was.	Гибернация сохраняет всё открытое на диск и выключает ноутбук: батарея не расходуется, а при включении всё возвращается как было.
-Information	Информация
-Low battery	Низкий заряд
-Message	Сообщение
-Moved to trash	Перемещено в корзину
-Network connected	Сеть подключена
-Network lost	Сеть потеряна
-Notification	Уведомление
-Question	Вопрос
-Recording started	Запись начата
-Recording stopped	Запись остановлена
-Sign in	Вход в систему
-Sign out	Выход из системы
-Task completed	Задача завершена
-Theme changed	Тема изменена
-Trash emptied	Корзина очищена
-Unlock	Разблокировка
-Volume change	Изменение громкости
-Warning	Предупреждение
+Add user	Добавить пользователя
+Administrator: may change system settings and install software for everyone	Администратор: может менять системные настройки и устанавливать программы для всех
+Also delete their files	Удалить и его файлы
+Each person gets their own home folder and signs in from the lock screen.	У каждого своя домашняя папка, вход — с экрана блокировки.
+For example, Anna	Например, Анна
+Only an administrator can add or remove people.	Добавлять и удалять людей может только администратор.
+Other users	Другие пользователи
+Repeat password	Повторите пароль
+Standard user	Обычный пользователь

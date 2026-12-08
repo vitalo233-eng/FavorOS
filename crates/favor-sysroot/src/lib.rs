@@ -526,6 +526,149 @@ pub mod accounts {
         }
         let _ = fs::write("/etc/shadow", format!("{}\n", out.join("\n")));
     }
+
+    /// Groups every person on the desktop is in (sound, graphics, input devices).
+    const DESKTOP_GROUPS: [&str; 4] = ["audio", "video", "input", "render"];
+    /// Administrators also are in these.
+    const ADMIN_GROUPS: [&str; 2] = ["wheel", "sudo"];
+
+    /// Puts the added accounts (`users`) into passwd / group / shadow text: their lines are
+    /// written fresh, accounts of removed people (uid 1001…59999 not in `users`) go away, and
+    /// group memberships follow (`home(user)` = their home directory).
+    pub fn rewrite_extra(
+        passwd: &str,
+        group: &str,
+        shadow: &str,
+        users: &[favor_config::users::Account],
+        home: &dyn Fn(&favor_config::users::Account) -> String,
+    ) -> (String, String, String) {
+        let extra_uid = |uid: u32| (1001..60000).contains(&uid);
+        let logins: Vec<&str> = users.iter().map(|u| u.login.as_str()).collect();
+        // Logins of accounts being dropped (stale) or rewritten.
+        let mut drop_names: Vec<String> = Vec::new();
+        let mut p: Vec<String> = Vec::new();
+        for l in passwd.lines() {
+            let f: Vec<&str> = l.split(':').collect();
+            let uid: Option<u32> = f.get(2).and_then(|u| u.parse().ok());
+            if uid.is_some_and(extra_uid) || logins.contains(&f[0]) {
+                drop_names.push(f[0].to_string());
+                continue;
+            }
+            p.push(l.to_string());
+        }
+        for u in users {
+            let gecos: String = u.name.chars().filter(|c| *c != ':' && *c != '\n').collect();
+            p.push(format!("{}:x:{}:{}:{}:{}:/usr/bin/bash", u.login, u.uid, u.uid, gecos, home(u)));
+        }
+        let mut g: Vec<String> = Vec::new();
+        for l in group.lines() {
+            let mut f: Vec<String> = l.split(':').map(str::to_string).collect();
+            if f.len() < 3 {
+                g.push(l.to_string());
+                continue;
+            }
+            let gid: Option<u32> = f[2].parse().ok();
+            if gid.is_some_and(extra_uid) || logins.contains(&f[0].as_str()) {
+                continue; // personal groups are written fresh below
+            }
+            while f.len() < 4 {
+                f.push(String::new());
+            }
+            let mut members: Vec<String> = f[3].split(',').filter(|m| !m.is_empty()).map(str::to_string).collect();
+            members.retain(|m| !drop_names.contains(m) || logins.contains(&m.as_str()));
+            for u in users {
+                let wanted = DESKTOP_GROUPS.contains(&f[0].as_str()) || (u.admin && ADMIN_GROUPS.contains(&f[0].as_str()));
+                members.retain(|m| m != &u.login);
+                if wanted {
+                    members.push(u.login.clone());
+                }
+            }
+            f[3] = members.join(",");
+            g.push(f.join(":"));
+        }
+        for u in users {
+            g.push(format!("{}:x:{}:", u.login, u.uid));
+        }
+        let mut sh: Vec<String> = shadow
+            .lines()
+            .filter(|l| {
+                let n = l.split(':').next().unwrap_or("");
+                !drop_names.iter().any(|d| d == n) && !logins.contains(&n)
+            })
+            .map(str::to_string)
+            .collect();
+        for u in users {
+            let h = if u.linux_hash.is_empty() { "*" } else { u.linux_hash.as_str() };
+            sh.push(format!("{}:{h}:19000:0:99999:7:::", u.login));
+        }
+        (p.join("\n") + "\n", g.join("\n") + "\n", sh.join("\n") + "\n")
+    }
+
+    /// Home of an added person: `C:\Users\<Name>` (seen as `/home/<Name>`), created and owned.
+    pub fn extra_home(favor_root: &std::path::Path, u: &favor_config::users::Account) -> String {
+        let dir: String = u.name.chars().filter(|c| !matches!(c, '/' | '\\' | ':' | '\0')).collect();
+        let dir = if dir.trim().is_empty() { u.login.clone() } else { dir.trim().to_string() };
+        let real = favor_root.join("drive_c/Users").join(&dir);
+        if !real.exists() {
+            let _ = fs::create_dir_all(&real);
+            for sub in ["Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos"] {
+                let _ = fs::create_dir_all(real.join(sub));
+            }
+            let _ = std::os::unix::fs::chown(&real, Some(u.uid), Some(u.uid));
+            if let Ok(rd) = fs::read_dir(&real) {
+                for e in rd.flatten() {
+                    let _ = std::os::unix::fs::chown(e.path(), Some(u.uid), Some(u.uid));
+                }
+            }
+        }
+        let home = std::path::Path::new("/home").join(&dir);
+        if home.exists() { home.to_string_lossy().into_owned() } else { real.to_string_lossy().into_owned() }
+    }
+
+    /// Writes the added accounts into /etc (at boot and when Settings adds or removes one).
+    pub fn apply_extra(favor_root: &std::path::Path) {
+        let users = favor_config::users::load(favor_root);
+        let passwd = fs::read_to_string("/etc/passwd").unwrap_or_default();
+        let group = fs::read_to_string("/etc/group").unwrap_or_default();
+        let shadow = fs::read_to_string("/etc/shadow").unwrap_or_default();
+        let home = |u: &favor_config::users::Account| extra_home(favor_root, u);
+        let (p, g, s) = rewrite_extra(&passwd, &group, &shadow, &users, &home);
+        if p != passwd {
+            let _ = fs::write("/etc/passwd", p);
+        }
+        if g != group {
+            let _ = fs::write("/etc/group", g);
+        }
+        if s != shadow {
+            let _ = fs::write("/etc/shadow", s);
+        }
+        // A removed person's session does not come back.
+        if let Some(l) = favor_config::users::session_login(favor_root) {
+            if !users.iter().any(|u| u.login == l) {
+                let _ = favor_config::users::set_session_login(favor_root, None);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod extra_account_tests {
+    use super::accounts::rewrite_extra;
+    use favor_config::users::Account;
+
+    #[test]
+    fn accounts_are_added_and_removed() {
+        let passwd = "root:x:0:0:root:/root:/usr/bin/bash\nalex:x:1000:1000:Alex:/home/Alex:/usr/bin/bash\nold:x:1005:1005:Old:/home/Old:/usr/bin/bash\n";
+        let group = "root:x:0:\naudio:x:29:alex,old\nvideo:x:44:alex\nwheel:x:10:alex\nalex:x:1000:\nold:x:1005:\n";
+        let shadow = "root:$6$r:19000:0:99999:7:::\nalex:$6$a:19000:0:99999:7:::\nold:$6$o:19000:0:99999:7:::\n";
+        let anna = Account { login: "anna".into(), name: "Анна".into(), uid: 1001, admin: false, linux_hash: "$6$n".into(), ..Default::default() };
+        let (p, g, s) = rewrite_extra(passwd, group, shadow, &[anna], &|_| "/home/Анна".into());
+        assert!(p.contains("anna:x:1001:1001:Анна:/home/Анна:/usr/bin/bash"));
+        assert!(p.contains("alex:x:1000") && !p.contains("old:"));
+        assert!(g.contains("audio:x:29:alex,anna") && g.contains("video:x:44:alex,anna"));
+        assert!(g.contains("wheel:x:10:alex") && g.contains("anna:x:1001:") && !g.contains("old"));
+        assert!(s.contains("anna:$6$n:") && s.contains("alex:$6$a") && !s.contains("old:"));
+    }
 }
 
 #[cfg(test)]

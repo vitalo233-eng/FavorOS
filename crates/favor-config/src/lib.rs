@@ -12,6 +12,7 @@ use std::time::SystemTime;
 pub mod i18n;
 pub mod sound;
 pub mod sun;
+pub mod users;
 
 /// Root of the persistent FavorOS data (`C:` drive and system settings).
 pub fn favor_root() -> PathBuf {
@@ -24,21 +25,31 @@ pub fn favor_root() -> PathBuf {
 /// third-party programs (Linux packages, Flatpak, Windows programs). FavorOS itself is root.
 pub const SESSION_UID: u32 = 1000;
 
-/// The desktop account from /etc/passwd: (login, uid, gid, home).
+/// The desktop account from /etc/passwd: (login, uid, gid, home). It is the person the
+/// session belongs to (`system/session-user`, see [`users`]), else the installer's (uid 1000).
 pub fn session_account() -> Option<(String, u32, u32, String)> {
-    session_account_in(Path::new("/etc/passwd"))
+    let login = users::session_login(&favor_root());
+    session_account_for(Path::new("/etc/passwd"), login.as_deref())
 }
 
 pub fn session_account_in(passwd: &Path) -> Option<(String, u32, u32, String)> {
+    session_account_for(passwd, None)
+}
+
+/// `login` (an account with uid ≥ 1000), or the uid-1000 account.
+pub fn session_account_for(passwd: &Path, login: Option<&str>) -> Option<(String, u32, u32, String)> {
     let text = std::fs::read_to_string(passwd).ok()?;
-    text.lines().find_map(|l| {
+    let parse = |l: &str| -> Option<(String, u32, u32, String)> {
         let f: Vec<&str> = l.split(':').collect();
         let uid: u32 = f.get(2)?.parse().ok()?;
-        if uid != SESSION_UID {
-            return None;
-        }
         Some((f[0].to_string(), uid, f.get(3)?.parse().ok()?, f.get(5)?.to_string()))
-    })
+    };
+    if let Some(login) = login {
+        if let Some(a) = text.lines().filter_map(parse).find(|a| a.0 == login && a.1 >= SESSION_UID) {
+            return Some(a);
+        }
+    }
+    text.lines().filter_map(parse).find(|a| a.1 == SESSION_UID)
 }
 
 /// Path of the settings file under `root`.

@@ -1019,6 +1019,8 @@ fn run_stage2() {
     // 7. Bring up networking (loopback + eth0 DHCP via dhcpcd in background),
     //    modern nftables firewall, remote access daemons (SSH/RDP), & Flatpak/Flathub store
     favor_sysroot::accounts::apply(&installed_user, &linux_hash);
+    // Everyone added in Settings → Users.
+    favor_sysroot::accounts::apply_extra(favor_root);
     apply_timezone(favor_root);
     favor_config::i18n::set_lang(&favor_config::Settings::load(favor_root).locale.language);
     bring_up_network();
@@ -2281,7 +2283,11 @@ fn favor_session_env(favor_root: &Path) -> Vec<(String, String)> {
         ("XCURSOR_THEME".into(), "Adwaita".into()),
         ("XCURSOR_SIZE".into(), "24".into()),
         ("WEZTERM_CONFIG_FILE".into(), "/etc/wezterm/wezterm.lua".into()),
-        ("HOME".into(), session_home(favor_root, key("user_name").as_deref())),
+        ("HOME".into(), {
+            // The session's person: someone added in Settings → Users, or the installer's account.
+            let name = favor_config::users::session_extra(favor_root).map(|a| a.name).or_else(|| key("user_name"));
+            session_home(favor_root, name.as_deref())
+        }),
         ("FAVOR_ROOT".into(), favor_root.to_string_lossy().into_owned()),
         ("FLATPAK_USER_DIR".into(), "/var/lib/favoros/flatpak".into()),
         ("SSL_CERT_FILE".into(), "/etc/ssl/certs/ca-certificates.crt".into()),
@@ -2402,8 +2408,9 @@ fn launch_favor_session(favor_root: &Path, live: bool) {
     let _ = fs::set_permissions("/run/user/0", fs::Permissions::from_mode(0o711));
     let root = favor_root.to_path_buf();
     std::thread::spawn(move || {
-        let env = favor_session_env(&root);
-        let user = user_session::prepare(&env);
+        let mut env = favor_session_env(&root);
+        let mut user = user_session::prepare(&env);
+        let mut session_login = favor_config::users::session_login(&root);
         if Path::new("/usr/sbin/seatd").exists() || Path::new("/usr/bin/seatd").exists() {
             let seatd = if Path::new("/usr/sbin/seatd").exists() { "/usr/sbin/seatd" } else { "/usr/bin/seatd" };
             spawn_session_reaped(&env, seatd, &["-g", "root"]);
@@ -2474,8 +2481,10 @@ fn launch_favor_session(favor_root: &Path, live: bool) {
                     // The user's programs connect to the compositor too (and to XWayland).
                     user_session::open_sockets(&["/run/user/0/favor-0"], &[]);
                     // The user's programs find it as wayland-0 in their own runtime dir.
-                    let _ = fs::remove_file("/run/user/1000/wayland-0");
-                    let _ = std::os::unix::fs::symlink("/run/user/0/favor-0", "/run/user/1000/wayland-0");
+                    let uid = user.as_ref().map(|u| u.uid).unwrap_or(1000);
+                    let link = format!("/run/user/{uid}/wayland-0");
+                    let _ = fs::remove_file(&link);
+                    let _ = std::os::unix::fs::symlink("/run/user/0/favor-0", &link);
                     std::thread::spawn(|| user_session::open_sockets(&["/tmp/.X11-unix/X0"], &[]));
                     break;
                 }
@@ -2503,6 +2512,23 @@ fn launch_favor_session(favor_root: &Path, live: bool) {
                 crashes = 0;
             }
             session_log(&format!("favor-comp завершился (падений подряд: {crashes})"));
+            // Another person signed in on the lock screen: their home, runtime dir, session bus
+            // and tray, then a fresh session.
+            let now_login = favor_config::users::session_login(&root);
+            if now_login != session_login {
+                session_login = now_login;
+                session_log(&format!("Смена пользователя: {}", session_login.as_deref().unwrap_or("основной")));
+                env = favor_session_env(&root);
+                user = user_session::prepare(&env);
+                if let Some(u) = &user {
+                    user_session::spawn_user_bus(u);
+                    if Path::new("/usr/bin/favor-tray").exists() {
+                        user_session::spawn_supervised(u, "/usr/bin/favor-tray", &env);
+                    }
+                }
+                crashes = 0;
+                continue;
+            }
             if crashes >= 3 {
                 session_log("favor-comp падает — остаётся текстовая консоль (журнал: /var/log/favor-comp.log)");
                 let _ = fs::write("/proc/sys/kernel/printk", "4 4 1 7\n");
@@ -2887,7 +2913,9 @@ mod user_session {
             return None;
         }
         let pw = fs::read_to_string("/etc/passwd").ok()?;
-        let line = pw.lines().find(|l| l.split(':').nth(2) == Some("1000"))?.to_string();
+        // The session's account (the installer's uid 1000 or a person added in Settings).
+        let (login, ..) = favor_config::session_account()?;
+        let line = pw.lines().find(|l| l.split(':').next() == Some(login.as_str()))?.to_string();
         let f: Vec<&str> = line.split(':').collect();
         let (uid, gid): (u32, u32) = (f.get(2)?.parse().ok()?, f.get(3)?.parse().ok()?);
         if f.get(5) != Some(&home.as_str()) {
@@ -2974,6 +3002,10 @@ mod user_session {
             .collect();
         std::thread::sleep(std::time::Duration::from_millis(400)); // user bus up first
         std::thread::spawn(move || loop {
+            // Another person's session now: this helper belongs to the previous one.
+            if favor_config::session_account().map(|a| a.1) != Some(uid) {
+                break;
+            }
             let started = std::time::Instant::now();
             let mut c = Command::new(program);
             c.env_clear()

@@ -9,7 +9,7 @@ import { Greeting, DesktopGreeting, DesktopIcons, DesktopItem } from "desktop.sl
 import { ControlCenter, CalendarPopover } from "control.slint";
 import { PowerMenu } from "power.slint";
 import { Overview, OverviewWindow, WorkspaceThumb, LauncherApp, FileResult, WindowSwitcher, SwitcherItem } from "overview.slint";
-import { LockScreen, Osd, Banner, LayoutSwitcher, LayoutTile } from "lock.slint";
+import { LockScreen, LockUser, Osd, Banner, LayoutSwitcher, LayoutTile } from "lock.slint";
 import { ScreenshotOverlay, ScreenshotWindowItem } from "screenshot.slint";
 import { WindowTitleBar } from "titlebar.slint";
 export { Theme, Icons, AppIcons, ShellState, Greeting, DockApp, DockPreviewItem, Notice, DayCell, OverviewWindow, WorkspaceThumb, LauncherApp, FileResult, DesktopItem, SwitcherItem, MenuItem, TrayIcon, ScreenshotWindowItem, WindowTitleBar, LayoutTile }
@@ -633,11 +633,13 @@ export component LockScreenWindow inherits Window {
     in property <int> lockout-seconds: 0;
     in property <length> shake-x: 0px;
     in property <int> battery: -1;
+    in property <[LockUser]> users;
     in-out property <string> password <=> ls.password;
     in-out property <float> unlock-stage <=> ls.unlock-stage;
     callback submit(string);
     callback wake();
     callback power-menu();
+    callback pick-user(int);
     public function focus-password() { ls.focus-password(); }
     public function clear-password() { ls.clear-password(); }
 
@@ -659,9 +661,11 @@ export component LockScreenWindow inherits Window {
         lockout-seconds: root.lockout-seconds;
         shake-x: root.shake-x;
         battery: root.battery;
+        users: root.users;
         submit(pw) => { root.submit(pw); }
         wake => { root.wake(); }
         power-menu => { root.power-menu(); }
+        pick-user(i) => { root.pick-user(i); }
     }
 }
 

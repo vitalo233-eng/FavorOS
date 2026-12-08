@@ -28,6 +28,15 @@ export struct DefaultAppRow {
     current: int,
 }
 
+// Settings → Users → people on this computer.
+export struct OtherUser {
+    login: string,
+    name: string,
+    initial: string,
+    admin: bool,
+    removable: bool,
+}
+
 // Settings → Apps → Installed apps.
 export struct InstalledApp {
     index: int,
@@ -2952,6 +2961,22 @@ component UsersPage inherits VerticalLayout {
     callback pick-avatar(int);
     callback remove-avatar();
     property <bool> picker-open: false;
+    // Other people on this computer (added here, signed in from the lock screen).
+    in property <[OtherUser]> others;
+    in property <bool> can-manage;
+    in property <string> users-message;
+    in-out property <string> add-name;
+    in-out property <string> add-password;
+    in-out property <string> add-password2;
+    in-out property <bool> add-admin;
+    callback add-user();
+    callback remove-user(string, bool);
+    // Bumped by Settings after a person was added: the form closes.
+    in property <int> users-version;
+    changed users-version => { self.add-open = false; }
+    property <bool> add-open: false;
+    property <string> confirm-login;
+    property <bool> delete-files: false;
 
     spacing: Theme.gap-l;
     alignment: start;
@@ -3127,6 +3152,99 @@ component UsersPage inherits VerticalLayout {
                     color: root.password-status == 1 || root.password-status == 5 ? Theme.ok : root.password-status >= 2 ? Theme.danger : Theme.text-dim;
                 }
                 Button { text: @tr("Apply"); kind: ButtonKind.primary; clicked => { root.change-password(); } }
+            }
+        }
+    }
+
+    PreferencesGroup {
+        title: @tr("Other users");
+        description: root.can-manage
+            ? @tr("Each person gets their own home folder and signs in from the lock screen.")
+            : @tr("Only an administrator can add or remove people.");
+        for u[i] in root.others: Rectangle {
+            height: root.confirm-login == u.login ? 104px : 60px;
+            VerticalLayout {
+                padding-left: 16px;
+                padding-right: 12px;
+                padding-top: 8px;
+                padding-bottom: 8px;
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 12px;
+                    Rectangle {
+                        width: 40px;
+                        height: 40px;
+                        border-radius: 20px;
+                        background: @linear-gradient(135deg, Theme.accent 0%, Theme.accent.mix(#8B5CF6, 0.5) 100%);
+                        Text { text: u.initial; color: Theme.text-on-accent; font-size: 16px; font-weight: 700; }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Text { text: u.name; color: Theme.text; font-size: Theme.font-m; font-weight: 500; overflow: elide; }
+                        Text { text: u.admin ? @tr("Administrator") : @tr("Standard user"); color: Theme.text-dim; font-size: Theme.font-s; }
+                    }
+                    if u.removable && root.can-manage && root.confirm-login != u.login: VerticalLayout {
+                        alignment: center;
+                        Button { text: @tr("Remove"); kind: ButtonKind.flat; clicked => { root.confirm-login = u.login; root.delete-files = false; } }
+                    }
+                }
+                if root.confirm-login == u.login: HorizontalLayout {
+                    spacing: 10px;
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Toggle { checked <=> root.delete-files; }
+                            Text { text: @tr("Also delete their files"); color: Theme.text-dim; font-size: Theme.font-s; vertical-alignment: center; }
+                        }
+                    }
+                    Button { text: @tr("Remove"); kind: ButtonKind.danger; clicked => { root.remove-user(u.login, root.delete-files); root.confirm-login = ""; } }
+                    Button { text: @tr("Cancel"); kind: ButtonKind.flat; clicked => { root.confirm-login = ""; } }
+                }
+            }
+            Rectangle { y: parent.height - 1px; x: 16px; width: parent.width - 32px; height: 1px; background: Theme.border; }
+        }
+        if root.can-manage && !root.add-open: Rectangle {
+            height: 56px;
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 12px;
+                alignment: start;
+                VerticalLayout {
+                    alignment: center;
+                    Button { text: @tr("Add user"); icon: Icons.plus; kind: ButtonKind.primary; clicked => { root.add-open = true; } }
+                }
+            }
+        }
+        if root.can-manage && root.add-open: VerticalLayout {
+            padding: 16px;
+            spacing: 10px;
+            Caption { text: @tr("Name"); }
+            SearchField { placeholder: @tr("For example, Anna"); text <=> root.add-name; }
+            HorizontalLayout {
+                spacing: 12px;
+                VerticalLayout { spacing: 4px; horizontal-stretch: 1; Caption { text: @tr("Password"); } SearchField { password: true; text <=> root.add-password; } }
+                VerticalLayout { spacing: 4px; horizontal-stretch: 1; Caption { text: @tr("Repeat password"); } SearchField { password: true; text <=> root.add-password2; } }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                Toggle { checked <=> root.add-admin; }
+                Text { text: @tr("Administrator: may change system settings and install software for everyone"); color: Theme.text-dim; font-size: Theme.font-s; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
+            }
+            if root.users-message != "": Text { text: root.users-message; color: Theme.danger; font-size: Theme.font-s; wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: end;
+                Button { text: @tr("Cancel"); kind: ButtonKind.flat; clicked => { root.add-open = false; root.add-name = ""; root.add-password = ""; root.add-password2 = ""; } }
+                Button {
+                    text: @tr("Create");
+                    kind: ButtonKind.primary;
+                    clicked => {
+                        root.add-user();
+                    }
+                }
             }
         }
     }
@@ -3566,6 +3684,16 @@ export component SettingsWindow inherits Window {
     in property <[NotifyAppRow]> notify-apps;
     in property <[DefaultAppRow]> default-apps;
     in property <[InstalledApp]> installed-apps;
+    in property <[OtherUser]> other-users;
+    in-out property <int> users-version;
+    in property <bool> can-manage-users: true;
+    in-out property <string> users-message;
+    in-out property <string> add-user-name;
+    in-out property <string> add-user-password;
+    in-out property <string> add-user-password2;
+    in-out property <bool> add-user-admin;
+    callback add-user();
+    callback remove-user(string, bool);
     in-out property <string> apps-query;
     in-out property <int> app-busy: -1;
     in-out property <string> app-error;
@@ -4073,6 +4201,16 @@ export component SettingsWindow inherits Window {
                         save-names => { root.save-names(); }
                         change-password => { root.change-password(); }
                         changed => { root.changed(); }
+                        others: root.other-users;
+                        users-version: root.users-version;
+                        can-manage: root.can-manage-users;
+                        users-message: root.users-message;
+                        add-name <=> root.add-user-name;
+                        add-password <=> root.add-user-password;
+                        add-password2 <=> root.add-user-password2;
+                        add-admin <=> root.add-user-admin;
+                        add-user => { root.add-user(); }
+                        remove-user(l, f) => { root.remove-user(l, f); }
                     }
                     if root.section == 11: UpdatesPage {
                         version: root.os-version;

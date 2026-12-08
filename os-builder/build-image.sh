@@ -347,7 +347,7 @@ GNU_TOOLS=(
     whoami nproc echo true false test "[" expr yes mktemp nohup install mkfifo mknod paste nl fold
     split printenv tac base64 md5sum sha1sum sha256sum od comm join truncate shuf numfmt stty tty
     mount umount losetup lsblk blkid findmnt mountpoint dmesg agetty setsid flock logger su more rev
-    chpasswd swapon swapoff mkswap
+    chpasswd swapon swapoff mkswap nice renice ionice
     ps top free uptime watch pidof pgrep pkill kill vmstat killall fuser
     kmod insmod lsmod rmmod modinfo modprobe depmod
     ip ss ping dhcpcd

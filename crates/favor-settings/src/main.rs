@@ -10,6 +10,7 @@ mod defaultapps;
 mod display;
 mod extras;
 mod installed;
+mod users;
 mod keyboard;
 mod net;
 mod netconf;
@@ -462,6 +463,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
     installed::wire(&ui);
+    users::wire(&ui, &root);
     net::wire(&ui);
     vpn::wire(&ui);
     netconf::wire(&ui);

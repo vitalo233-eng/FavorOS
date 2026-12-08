@@ -24,7 +24,7 @@ use crate::platform::{
     LayerWindowAdapter,
 };
 use crate::topbar::SoftwareFrame;
-use crate::ui::{LockScreenWindow, ShellState, Theme};
+use crate::ui::{LockScreenWindow, LockUser, ShellState, Theme};
 
 /// Maximum consecutive failed password attempts before a 30-second lockout pause.
 pub const MAX_FAILED_ATTEMPTS: u32 = 5;
@@ -73,6 +73,53 @@ pub enum LockAction {
     Unlocked,
     /// User clicked the bottom-right power icon on the lock screen.
     OpenPowerMenu,
+    /// Another person signed in: the session restarts as them (`None` = the installer's account).
+    SwitchUser(Option<String>),
+}
+
+/// Someone who can sign in from the lock screen.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LockAccount {
+    /// `None` = the installer's account (`favor-install.toml`).
+    pub login: Option<String>,
+    pub name: String,
+    pub live: i32,
+    pub hash: Option<String>,
+}
+
+/// Everyone who can sign in: the installer's account first, then the people added in Settings.
+/// The current session's person shows the names from `settings` (they are theirs right now).
+pub fn lock_accounts(settings: &Settings, favor_root: &Path) -> (Vec<LockAccount>, usize) {
+    let current = favor_config::users::session_login(favor_root);
+    let extras = favor_config::users::load(favor_root);
+    let session_name = if !settings.session.user_name.trim().is_empty() {
+        settings.session.user_name.trim().to_string()
+    } else {
+        load_install_user_name(favor_root).unwrap_or_else(|| "User".to_string())
+    };
+    let mut out = Vec::new();
+    let primary = if current.is_some() {
+        let (n, l) = favor_config::users::primary_stash(favor_root)
+            .unwrap_or_else(|| (load_install_user_name(favor_root).unwrap_or_else(|| "User".into()), 0));
+        LockAccount { login: None, name: n, live: l, hash: load_password_hash(favor_root) }
+    } else {
+        LockAccount { login: None, name: session_name.clone(), live: settings.session.live_avatar, hash: load_password_hash(favor_root) }
+    };
+    out.push(primary);
+    let mut cur = 0;
+    for a in extras {
+        let is_cur = current.as_deref() == Some(a.login.as_str());
+        if is_cur {
+            cur = out.len();
+        }
+        out.push(LockAccount {
+            name: if is_cur { session_name.clone() } else { a.name.clone() },
+            live: if is_cur { settings.session.live_avatar } else { a.live_avatar },
+            hash: (!a.password_hash.trim().is_empty()).then(|| a.password_hash.trim().to_string()),
+            login: Some(a.login),
+        });
+    }
+    (out, cur)
 }
 
 /// Path to `<favor_root>/system/favor-install.toml`.
@@ -235,6 +282,11 @@ pub struct LockScreenLayer {
     actions: Rc<RefCell<Vec<LockAction>>>,
     pending_submit: Rc<RefCell<Option<String>>>,
     pending_wake: Rc<Cell<bool>>,
+    pending_pick: Rc<Cell<i32>>,
+    accounts: Vec<LockAccount>,
+    current: usize,
+    selected: usize,
+    session_avatar: Option<Image>,
     open: bool,
     needs_password: bool,
     stored_hash: Option<String>,
@@ -309,6 +361,11 @@ impl LockScreenLayer {
         let actions = Rc::new(RefCell::new(Vec::new()));
         let pending_submit = Rc::new(RefCell::new(None));
         let pending_wake = Rc::new(Cell::new(false));
+        let pending_pick = Rc::new(Cell::new(-1));
+        {
+            let slot = pending_pick.clone();
+            component.on_pick_user(move |i| slot.set(i));
+        }
 
         {
             let slot = pending_submit.clone();
@@ -346,6 +403,11 @@ impl LockScreenLayer {
             actions,
             pending_submit,
             pending_wake,
+            pending_pick,
+            accounts: Vec::new(),
+            current: 0,
+            selected: 0,
+            session_avatar: None,
             open: false,
             needs_password: false,
             stored_hash: None,
@@ -450,23 +512,55 @@ impl LockScreenLayer {
             crate::ShellTheme::from_settings(settings),
         );
 
-        let user = if !settings.session.user_name.trim().is_empty() {
-            settings.session.user_name.trim().to_string()
-        } else {
-            load_install_user_name(favor_root).unwrap_or_else(|| "User".to_string())
-        };
-        if self.component.get_user_name().as_str() != user {
-            self.component.set_user_name(SharedString::from(user.as_str()));
+        let (accounts, current) = lock_accounts(settings, favor_root);
+        let user = accounts[current].name.clone();
+        self.session_avatar = load_user_avatar(favor_root, &user);
+        if accounts != self.accounts || current != self.current {
+            self.accounts = accounts;
+            self.current = current;
+            self.selected = current;
         }
-        if let Some(img) = load_user_avatar(favor_root, &user) {
-            self.component.set_avatar(img);
-        }
-        self.component.set_live_avatar(settings.session.live_avatar.clamp(-1, 9));
-
-        self.reload_password_hash(favor_root);
+        self.show_selected();
         self.update_clock(settings);
         if self.open {
             self.adapter.request_redraw_now();
+        }
+    }
+
+    /// Shows the picked person's name, picture and password field.
+    fn show_selected(&mut self) {
+        let Some(a) = self.accounts.get(self.selected).cloned() else { return };
+        if self.component.get_user_name().as_str() != a.name {
+            self.component.set_user_name(SharedString::from(a.name.as_str()));
+        }
+        let still = if self.selected == self.current { self.session_avatar.clone() } else { None };
+        self.component.set_avatar(still.unwrap_or_default());
+        self.component.set_live_avatar(a.live.clamp(-1, 9));
+        let rows: Vec<LockUser> = self
+            .accounts
+            .iter()
+            .enumerate()
+            .map(|(i, a)| LockUser {
+                name: a.name.as_str().into(),
+                initial: a.name.trim().chars().next().map(|c| c.to_uppercase().collect::<String>()).unwrap_or_else(|| "?".into()).into(),
+                live: a.live.clamp(-1, 9),
+                selected: i == self.selected,
+            })
+            .collect();
+        self.component.set_users(slint::ModelRc::new(slint::VecModel::from(rows)));
+        self.stored_hash = a.hash;
+        self.needs_password = self.stored_hash.is_some();
+        if self.component.get_needs_password() != self.needs_password {
+            self.component.set_needs_password(self.needs_password);
+        }
+    }
+
+    /// The person whose session the lock screen unlocks into (a different one restarts the session).
+    fn unlocked_action(&self) -> LockAction {
+        if self.selected == self.current {
+            LockAction::Unlocked
+        } else {
+            LockAction::SwitchUser(self.accounts.get(self.selected).and_then(|a| a.login.clone()))
         }
     }
 
@@ -545,6 +639,10 @@ impl LockScreenLayer {
         self.pending_wake.set(false);
 
         self.apply_settings(settings, favor_root);
+        if self.selected != self.current {
+            self.selected = self.current;
+            self.show_selected();
+        }
         self.component.invoke_clear_password();
         self.component.set_checking(false);
         self.component.set_wrong(false);
@@ -588,7 +686,8 @@ impl LockScreenLayer {
         }
         let Some(hash) = self.stored_hash.clone() else {
             self.throttle.record_success();
-            self.actions.borrow_mut().push(LockAction::Unlocked);
+            let a = self.unlocked_action();
+            self.actions.borrow_mut().push(a);
             return;
         };
 
@@ -633,7 +732,8 @@ impl LockScreenLayer {
             self.component.invoke_clear_password();
             self.shake_start = None;
             self.component.set_shake_x(0.0);
-            self.actions.borrow_mut().push(LockAction::Unlocked);
+            let a = self.unlocked_action();
+            self.actions.borrow_mut().push(a);
         } else {
             let locked_out = self.throttle.record_failure(now);
             let rem = self.throttle.remaining_secs(now) as i32;
@@ -774,7 +874,8 @@ impl LockScreenLayer {
 
         // Passwordless mode: any non-modifier keypress unlocks immediately.
         if !self.needs_password {
-            self.actions.borrow_mut().push(LockAction::Unlocked);
+            let a = self.unlocked_action();
+            self.actions.borrow_mut().push(a);
             return;
         }
 
@@ -831,9 +932,23 @@ impl LockScreenLayer {
     }
 
     fn drain_internal_callbacks(&mut self, now: Duration) {
+        let pick = self.pending_pick.replace(-1);
+        if pick >= 0 && (pick as usize) < self.accounts.len() && !self.checking {
+            self.selected = pick as usize;
+            self.show_selected();
+            self.component.invoke_clear_password();
+            self.component.set_wrong(false);
+            self.component.set_unlock_stage(1.0);
+            if self.needs_password {
+                self.component.invoke_focus_password();
+            }
+            self.adapter.request_redraw_now();
+            return;
+        }
         if self.pending_wake.replace(false) {
             if !self.needs_password {
-                self.actions.borrow_mut().push(LockAction::Unlocked);
+                let a = self.unlocked_action();
+                self.actions.borrow_mut().push(a);
                 return;
             }
             self.component.set_unlock_stage(1.0);
