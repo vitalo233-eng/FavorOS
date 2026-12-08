@@ -501,6 +501,8 @@ pub struct BuiltinShell {
     dock_preview_backing: Option<LayerBacking>,
     dock_preview_hover: DockPreviewHoverState,
     dock_preview_hover_timer: Option<RegistrationToken>,
+    /// App whose dock previews stay hidden until the pointer leaves its icon (it was just clicked).
+    dock_preview_quiet: Option<String>,
     dock_preview_thumb_timer: Option<RegistrationToken>,
     dock_preview_thumbs_dirty: bool,
     dock_preview_anim: Option<Tween>,
@@ -667,6 +669,7 @@ impl BuiltinShell {
             dock_preview_backing: None,
             dock_preview_hover: DockPreviewHoverState::new(),
             dock_preview_hover_timer: None,
+            dock_preview_quiet: None,
             dock_preview_thumb_timer: None,
             dock_preview_thumbs_dirty: false,
             dock_preview_anim: None,
@@ -7353,7 +7356,16 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             && !self.builtin_shell.is_context_menu_open()
             && !self.builtin_shell.is_power_menu_open()
             && !self.is_session_locked();
-        let hovered = self.hovered_running_dock_app_id();
+        let mut hovered = self.hovered_running_dock_app_id();
+        // After a click that opened or focused the app, its previews wait until the pointer has
+        // left the icon (they would cover the window that just appeared).
+        if let Some(q) = self.builtin_shell.dock_preview_quiet.clone() {
+            if hovered.as_deref() == Some(q.as_str()) {
+                hovered = None;
+            } else {
+                self.builtin_shell.dock_preview_quiet = None;
+            }
+        }
         let now: Duration = self.clock.now().into();
         let action = self
             .builtin_shell
@@ -7514,6 +7526,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                                 }
                                 DockClickDecision::Launch { id, exec } => {
                                     self.close_dock_preview(false);
+                                    self.builtin_shell.dock_preview_quiet = Some(id.clone());
                                     if !exec.is_empty() {
                                         if self.builtin_shell.is_overview_open() {
                                             self.close_overview(false);
@@ -7537,6 +7550,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                                 }
                                 DockClickDecision::FocusWindow(wid) => {
                                     self.close_dock_preview(false);
+                                    self.builtin_shell.dock_preview_quiet = Some(app_id.clone());
                                     if self.builtin_shell.is_overview_open() {
                                         self.close_overview(false);
                                     }
@@ -7544,6 +7558,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                                 }
                                 DockClickDecision::MinimizeWindow(wid) => {
                                     self.close_dock_preview(false);
+                                    self.builtin_shell.dock_preview_quiet = Some(app_id.clone());
                                     if self.builtin_shell.is_overview_open() {
                                         self.close_overview(false);
                                         let _ = self.wm_focus_window(wid);
