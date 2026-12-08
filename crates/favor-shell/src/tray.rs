@@ -70,9 +70,7 @@ pub struct Tray {
 
 /// `/run/user/<uid of the desktop user>/favor-tray`.
 fn tray_dir() -> Option<PathBuf> {
-    let name = std::env::var("FAVOR_SESSION_USER").unwrap_or_else(|_| "user".into());
-    let pw = std::fs::read_to_string("/etc/passwd").ok()?;
-    let uid = pw.lines().find(|l| l.split(':').next() == Some(name.as_str()))?.split(':').nth(2)?.to_string();
+    let (_, uid, ..) = favor_config::session_account()?;
     Some(PathBuf::from(format!("/run/user/{uid}/favor-tray")))
 }
 

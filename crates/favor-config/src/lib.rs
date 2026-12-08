@@ -16,6 +16,27 @@ pub fn favor_root() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("/var/lib/favoros"))
 }
 
+/// uid of the desktop account: the person's own Linux login (e.g. `alex`), which runs
+/// third-party programs (Linux packages, Flatpak, Windows programs). FavorOS itself is root.
+pub const SESSION_UID: u32 = 1000;
+
+/// The desktop account from /etc/passwd: (login, uid, gid, home).
+pub fn session_account() -> Option<(String, u32, u32, String)> {
+    session_account_in(Path::new("/etc/passwd"))
+}
+
+pub fn session_account_in(passwd: &Path) -> Option<(String, u32, u32, String)> {
+    let text = std::fs::read_to_string(passwd).ok()?;
+    text.lines().find_map(|l| {
+        let f: Vec<&str> = l.split(':').collect();
+        let uid: u32 = f.get(2)?.parse().ok()?;
+        if uid != SESSION_UID {
+            return None;
+        }
+        Some((f[0].to_string(), uid, f.get(3)?.parse().ok()?, f.get(5)?.to_string()))
+    })
+}
+
 /// Path of the settings file under `root`.
 pub fn settings_path(root: &Path) -> PathBuf {
     root.join("system").join("favor.toml")

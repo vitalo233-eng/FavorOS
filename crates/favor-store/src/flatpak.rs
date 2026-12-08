@@ -20,8 +20,18 @@ pub fn installation_dir() -> PathBuf {
     home.join(".local/share/flatpak")
 }
 
+/// `flatpak` as the desktop user: the installation (on C:\) belongs to that account and
+/// flatpak refuses to touch a user installation as root.
 pub fn command() -> Command {
-    let mut cmd = Command::new("flatpak");
+    // SAFETY: getuid is always safe.
+    let as_user = unsafe { libc::getuid() } == 0 && Path::new("/usr/bin/favor-box").exists();
+    let mut cmd = if as_user {
+        let mut c = Command::new("/usr/bin/favor-box");
+        c.args(["as-user", "--", "flatpak"]);
+        c
+    } else {
+        Command::new("flatpak")
+    };
     cmd.env("FLATPAK_USER_DIR", installation_dir());
     if Path::new("/etc/ssl/certs/ca-certificates.crt").exists() {
         cmd.env("SSL_CERT_FILE", "/etc/ssl/certs/ca-certificates.crt");
@@ -263,32 +273,13 @@ pub fn cleanup() {
 }
 
 pub fn launch(id: &str) -> Result<(), String> {
-    // Apps run as the desktop user, not as root (the Store itself is a system program).
-    // SAFETY: getuid is always safe.
-    let mut c = if unsafe { libc::getuid() } == 0 && std::path::Path::new("/usr/bin/favor-box").exists() {
-        let inner = command();
-        let mut c = Command::new("/usr/bin/favor-box");
-        c.arg("as-user").arg("--").arg(inner.get_program());
-        c.args(inner.get_args());
-        for (k, v) in inner.get_envs() {
-            // LC_ALL/LANG=C is for parsing flatpak's own output, not for the app.
-            if k == "LC_ALL" || k == "LANG" {
-                continue;
-            }
-            match v {
-                Some(v) => c.env(k, v),
-                None => c.env_remove(k),
-            };
-        }
-        c
-    } else {
-        let mut c = command();
-        c.env_remove("LC_ALL");
-        match std::env::var("LANG") {
-            Ok(l) => c.env("LANG", l),
-            Err(_) => c.env_remove("LANG"),
-        };
-        c
+    // command() already runs as the desktop user; LC_ALL/LANG=C there is for parsing
+    // flatpak's output, the app gets the session language.
+    let mut c = command();
+    c.env_remove("LC_ALL");
+    match std::env::var("LANG") {
+        Ok(l) => c.env("LANG", l),
+        Err(_) => c.env_remove("LANG"),
     };
     c.args(["run", id])
         .stdin(Stdio::null())

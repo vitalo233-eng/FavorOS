@@ -326,13 +326,7 @@ struct SessionUser {
 }
 
 fn session_user() -> Option<SessionUser> {
-    let name = std::env::var("FAVOR_SESSION_USER").unwrap_or_else(|_| "user".into());
-    let pw = fs::read_to_string("/etc/passwd").ok()?;
-    let f: Vec<String> = pw.lines().find(|l| l.split(':').next() == Some(name.as_str()))?.split(':').map(String::from).collect();
-    let (uid, gid): (u32, u32) = (f.get(2)?.parse().ok()?, f.get(3)?.parse().ok()?);
-    if uid == 0 {
-        return None;
-    }
+    let (name, uid, gid, home) = favor_config::session_account()?;
     let gr = fs::read_to_string("/etc/group").unwrap_or_default();
     let mut groups = vec![gid];
     for l in gr.lines() {
@@ -346,7 +340,7 @@ fn session_user() -> Option<SessionUser> {
             }
         }
     }
-    Some(SessionUser { name, uid, gid, home: f.get(5).cloned().unwrap_or_else(|| "/".into()), groups })
+    Some(SessionUser { name, uid, gid, home, groups })
 }
 
 /// Environment of a program in the user's session: its own runtime dir and D-Bus, and the

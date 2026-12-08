@@ -568,11 +568,10 @@ fn run_target(
 
 /// The desktop account programs run as (`user`, see favor-box as-user).
 fn session_user_exists() -> bool {
-    let name = std::env::var("FAVOR_SESSION_USER").unwrap_or_else(|_| "user".into());
     std::fs::read_to_string("/etc/passwd")
         .unwrap_or_default()
         .lines()
-        .any(|l| l.split(':').next() == Some(name.as_str()) && l.split(':').nth(2) != Some("0"))
+        .any(|l| l.split(':').nth(2) == Some("1000"))
 }
 
 fn mark(ok: bool) -> &'static str {

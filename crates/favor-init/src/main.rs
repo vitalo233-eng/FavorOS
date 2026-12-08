@@ -1422,10 +1422,33 @@ fn init_flatpak_store() {
         let _ = std::os::unix::fs::symlink(persistent_flatpak, sys_link);
     }
 
+    // The installation belongs to the desktop user (flatpak refuses a user installation as
+    // root): own it, and register Flathub as that user.
+    let account = favor_config::session_account();
+    if let Some((_, uid, gid, _)) = &account {
+        let _ = std::os::unix::fs::chown(persistent_flatpak, Some(*uid), Some(*gid));
+    }
     if Path::new("/usr/bin/flatpak").is_file()
         && Path::new("/etc/favoros/flathub.flatpakrepo").is_file()
     {
-        let ok = Command::new("/usr/bin/flatpak")
+        let mut cmd = Command::new("/usr/bin/flatpak");
+        if let Some((_, uid, gid, home)) = account.clone() {
+            cmd.env("HOME", home).env("XDG_RUNTIME_DIR", format!("/run/user/{uid}"));
+            // SAFETY: only setgroups/setgid/setuid between fork and exec.
+            unsafe {
+                use std::os::unix::process::CommandExt;
+                cmd.pre_exec(move || {
+                    let g = [gid];
+                    if libc::setgroups(1, g.as_ptr()) != 0 || libc::setgid(gid) != 0 || libc::setuid(uid) != 0 {
+                        return Err(std::io::Error::last_os_error());
+                    }
+                    Ok(())
+                });
+            }
+        } else {
+            cmd.env("HOME", "/root");
+        }
+        let ok = cmd
             .args([
                 "--user",
                 "remote-add",
@@ -1433,7 +1456,6 @@ fn init_flatpak_store() {
                 "flathub",
                 "/etc/favoros/flathub.flatpakrepo",
             ])
-            .env("HOME", "/root")
             .env("FLATPAK_USER_DIR", "/var/lib/favoros/flatpak")
             .env("SSL_CERT_FILE", "/etc/ssl/certs/ca-certificates.crt")
             .env("GIO_EXTRA_MODULES", "/usr/lib/x86_64-linux-gnu/gio/modules")
@@ -2586,7 +2608,7 @@ mod user_session {
             return None;
         }
         let pw = fs::read_to_string("/etc/passwd").ok()?;
-        let line = pw.lines().find(|l| l.split(':').next() == Some("user"))?.to_string();
+        let line = pw.lines().find(|l| l.split(':').nth(2) == Some("1000"))?.to_string();
         let f: Vec<&str> = line.split(':').collect();
         let (uid, gid): (u32, u32) = (f.get(2)?.parse().ok()?, f.get(3)?.parse().ok()?);
         if f.get(5) != Some(&home.as_str()) {
@@ -2665,6 +2687,7 @@ mod user_session {
     pub fn spawn_supervised(u: &User, program: &'static str, env: &[(String, String)]) {
         let (uid, gid) = (u.uid, u.gid);
         let home = env.iter().find(|(k, _)| k == "HOME").map(|(_, v)| v.clone()).unwrap_or_default();
+        let login = favor_config::session_account().map(|a| a.0).unwrap_or_else(|| "user".into());
         let keep: Vec<(String, String)> = env
             .iter()
             .filter(|(k, _)| matches!(k.as_str(), "LANG" | "XDG_DATA_DIRS" | "PATH" | "FAVOR_ROOT"))
@@ -2677,7 +2700,7 @@ mod user_session {
             c.env_clear()
                 .envs(keep.iter().map(|(a, b)| (a, b)))
                 .env("HOME", &home)
-                .env("USER", "user")
+                .env("USER", &login)
                 .env("XDG_RUNTIME_DIR", format!("/run/user/{uid}"))
                 .env("DBUS_SESSION_BUS_ADDRESS", format!("unix:path=/run/user/{uid}/bus"))
                 .stdin(Stdio::null())

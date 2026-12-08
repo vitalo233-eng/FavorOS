@@ -389,7 +389,7 @@ impl<BackendData: Backend + 'static> XwmHandler for FavorState<BackendData> {
 fn allow_session_user(display: u32) {
     use x11rb::connection::Connection;
     use x11rb::protocol::xproto::{ConnectionExt, Family, HostMode};
-    let user = std::env::var("FAVOR_SESSION_USER").unwrap_or_else(|_| "user".into());
+    let Some((user, ..)) = favor_config::session_account() else { return };
     std::thread::spawn(move || {
         let Ok((conn, _)) = x11rb::rust_connection::RustConnection::connect(Some(&format!(":{display}"))) else {
             warn!("XWayland: cannot connect to grant access to {user}");

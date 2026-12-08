@@ -465,23 +465,58 @@ pub mod accounts {
         (ok && !matches!(n.as_str(), "root" | "user" | "messagebus")).then_some(n)
     }
 
-    /// Adds the administrator alias to /etc/passwd and sets the password hash in /etc/shadow.
-    pub fn apply(user_name: &str, hash: &str) {
-        let alias = login_name(user_name);
-        if let Some(ref a) = alias {
-            let passwd = fs::read_to_string("/etc/passwd").unwrap_or_default();
-            if !passwd.lines().any(|l| l.split(':').next() == Some(a.as_str())) {
-                let mut s = passwd.trim_end().to_string();
-                s.push_str(&format!("\n{a}:x:0:0:{user_name}:/root:/bin/sh\n"));
-                let _ = fs::write("/etc/passwd", s);
+    /// The desktop account (uid 1000) takes the person's login name (`alex`); an old root
+    /// alias with that name (earlier FavorOS versions) goes away. Returns new passwd and group.
+    pub fn rewrite_accounts(passwd: &str, group: &str, user_name: &str, login: &str) -> (String, String) {
+        let gecos: String = user_name.chars().filter(|c| *c != ':' && *c != '\n').collect();
+        let mut out = vec![];
+        for l in passwd.lines() {
+            let f: Vec<&str> = l.split(':').collect();
+            if f.len() < 7 {
+                out.push(l.to_string());
+                continue;
             }
+            if f[0] == login && f[2] == "0" {
+                continue; // old root alias
+            }
+            if f[2] == "1000" {
+                out.push(format!("{login}:{}:1000:{}:{gecos}:{}:{}", f[1], f[3], f[5], f[6]));
+                continue;
+            }
+            out.push(l.to_string());
+        }
+        let groups: Vec<String> = group
+            .lines()
+            .map(|l| {
+                let f: Vec<&str> = l.split(':').collect();
+                if f.len() >= 3 && f[2] == "1000" {
+                    format!("{login}:{}", f[1..].join(":"))
+                } else {
+                    l.to_string()
+                }
+            })
+            .collect();
+        (out.join("\n") + "\n", groups.join("\n") + "\n")
+    }
+
+    /// Names the desktop account after the person and sets the password hash in /etc/shadow
+    /// (root and the desktop account share it: SSH, console, lock screen).
+    pub fn apply(user_name: &str, hash: &str) {
+        let login = login_name(user_name).unwrap_or_else(|| "user".into());
+        let passwd = fs::read_to_string("/etc/passwd").unwrap_or_default();
+        let group = fs::read_to_string("/etc/group").unwrap_or_default();
+        let (p, g) = rewrite_accounts(&passwd, &group, user_name, &login);
+        if p != passwd {
+            let _ = fs::write("/etc/passwd", p);
+        }
+        if g != group {
+            let _ = fs::write("/etc/group", g);
         }
         if hash.is_empty() {
             return;
         }
         let shadow = fs::read_to_string("/etc/shadow").unwrap_or_default();
-        let mut names: Vec<String> = vec!["root".into(), "user".into()];
-        names.extend(alias);
+        let names: Vec<String> = vec!["root".into(), login];
         let mut out: Vec<String> = Vec::new();
         let mut seen: Vec<String> = Vec::new();
         for line in shadow.lines() {
@@ -500,6 +535,22 @@ pub mod accounts {
             }
         }
         let _ = fs::write("/etc/shadow", format!("{}\n", out.join("\n")));
+    }
+}
+
+#[cfg(test)]
+mod account_tests {
+    use super::accounts::rewrite_accounts;
+
+    #[test]
+    fn desktop_account_takes_the_login_name() {
+        let pw = "root:x:0:0:FavorOS Administrator:/root:/usr/bin/fish\nalex:x:0:0:Alex:/root:/bin/sh\nuser:x:1000:1000:FavorOS User:/home/Alex:/usr/bin/fish\n";
+        let gr = "root:x:0:\nvideo:x:44:\nuser:x:1000:\n";
+        let (p, g) = rewrite_accounts(pw, gr, "Alex", "alex");
+        assert_eq!(p, "root:x:0:0:FavorOS Administrator:/root:/usr/bin/fish\nalex:x:1000:1000:Alex:/home/Alex:/usr/bin/fish\n");
+        assert_eq!(g, "root:x:0:\nvideo:x:44:\nalex:x:1000:\n");
+        // Idempotent.
+        assert_eq!(rewrite_accounts(&p, &g, "Alex", "alex"), (p.clone(), g.clone()));
     }
 }
 
