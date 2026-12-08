@@ -975,6 +975,7 @@ fn run_stage2() {
     favor_config::i18n::set_lang(&favor_config::Settings::load(favor_root).locale.language);
     bring_up_network();
     spawn_time_sync(favor_root);
+    spawn_cache_reaper(favor_root);
     init_printing(favor_root);
     init_firewall(favor_root);
     init_remote_services(favor_root);
@@ -1497,6 +1498,54 @@ fn apply_timezone(favor_root: &Path) {
     } else {
         eprintln!("[favor-init] Нет данных часового пояса {zone}");
     }
+}
+
+/// Settings → About → «Keep file cache in memory» off (the default): when a program that used
+/// more than 50 MB exits, the page cache is dropped a few seconds later, so the used memory
+/// returns to where it was. The kernel is also told to give caches back more willingly.
+fn spawn_cache_reaper(favor_root: &Path) {
+    let root = favor_root.to_path_buf();
+    std::thread::spawn(move || {
+        const BIG_KB: u64 = 50 * 1024;
+        let mut big: std::collections::HashMap<u32, u64> = std::collections::HashMap::new();
+        let mut pressure_set: Option<bool> = None;
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(3));
+            let keep = favor_config::Settings::load(&root).memory.keep_file_cache;
+            if pressure_set != Some(keep) {
+                let _ = fs::write("/proc/sys/vm/vfs_cache_pressure", if keep { "100" } else { "200" });
+                pressure_set = Some(keep);
+            }
+            // Processes above 50 MB now.
+            let mut now: std::collections::HashMap<u32, u64> = std::collections::HashMap::new();
+            if let Ok(rd) = fs::read_dir("/proc") {
+                for e in rd.flatten() {
+                    let Some(pid) = e.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else { continue };
+                    let rss = fs::read_to_string(e.path().join("status"))
+                        .ok()
+                        .and_then(|st| {
+                            st.lines()
+                                .find_map(|l| l.strip_prefix("VmRSS:"))
+                                .and_then(|v| v.split_whitespace().next()?.parse::<u64>().ok())
+                        })
+                        .unwrap_or(0);
+                    if rss >= BIG_KB {
+                        now.insert(pid, rss);
+                    }
+                }
+            }
+            let exited = big.keys().any(|pid| !now.contains_key(pid) && !Path::new(&format!("/proc/{pid}")).exists());
+            big = now;
+            if exited && !keep {
+                // Let the program's helpers finish too, then drop clean page cache, dentries and
+                // inodes (dirty data is written first; nothing is lost).
+                std::thread::sleep(std::time::Duration::from_secs(3));
+                // SAFETY: plain syscall.
+                unsafe { libc::sync() };
+                let _ = fs::write("/proc/sys/vm/drop_caches", "3");
+            }
+        }
+    });
 }
 
 /// Network time: right after the network comes up (retrying while it is not there yet), then

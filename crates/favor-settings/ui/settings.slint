@@ -3128,6 +3128,8 @@ component UpdatesPage inherits VerticalLayout {
 // ---------------------------------------------------------------------------
 component AboutPage inherits VerticalLayout {
     in property <AboutInfo> info;
+    in-out property <bool> keep-file-cache;
+    callback changed();
 
     spacing: Theme.gap-l;
     alignment: start;
@@ -3169,6 +3171,17 @@ component AboutPage inherits VerticalLayout {
         Row { title: @tr("Graphics"); value: root.info.graphics; }
         Row { title: @tr("Disk"); value: root.info.disk; }
         Row { title: @tr("Kernel"); value: root.info.kernel; divider: false; }
+    }
+
+    PreferencesGroup {
+        title: @tr("Memory");
+        SwitchRow {
+            title: @tr("Keep file cache in memory");
+            subtitle: @tr("Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.");
+            checked <=> root.keep-file-cache;
+            divider: false;
+            toggled => { root.changed(); }
+        }
     }
 
     PreferencesGroup {
@@ -3221,6 +3234,7 @@ export component SettingsWindow inherits Window {
     in-out property <bool> clock-24h;
     in-out property <bool> auto-theme;
     in property <string> theme-schedule;
+    in-out property <bool> keep-file-cache;
     in-out property <bool> auto-time: true;
     in-out property <bool> auto-timezone: true;
     in property <bool> tz-detecting;
@@ -3796,7 +3810,11 @@ export component SettingsWindow inherits Window {
                         busy: root.remote-busy;
                         apply => { root.remote-apply(); }
                     }
-                    if root.section == 8: AboutPage { info: root.about; }
+                    if root.section == 8: AboutPage {
+                        info: root.about;
+                        keep-file-cache <=> root.keep-file-cache;
+                        changed => { root.changed(); }
+                    }
                     if root.section == 9: DisplayPage {
                         outputs: root.outputs;
                         selected <=> root.display-selected;

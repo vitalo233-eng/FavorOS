@@ -268,6 +268,7 @@ Close tab	favor-terminal:ui
 Close terminal?	favor-terminal:ui
 Close the window	favor-help:ui
 Close window	favor-settings:ui
+Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.	favor-settings:ui
 Colour	favor-print:ui
 Colour warmth	favor-settings:ui
 Combines the disks into one fast drive C:.	favor-install:rust
@@ -668,6 +669,7 @@ Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}	
 KB	favor-files:ui, favor-monitor:ui
 Keep	favor-settings:ui
 Keep both	favor-files:ui
+Keep file cache in memory	favor-settings:ui
 Keep partitions	favor-install:ui
 Keep these display settings?	favor-settings:ui
 Kernel	favor-settings:ui

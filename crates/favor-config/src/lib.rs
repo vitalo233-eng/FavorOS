@@ -792,6 +792,16 @@ pub struct Apps {
     pub seen: Vec<String>,
 }
 
+/// Memory behaviour.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Memory {
+    /// Keep the files programs read cached in RAM after they close (the usual Linux behaviour).
+    /// Off (default): the cache is dropped a few seconds after a large program exits, so used
+    /// memory goes back down.
+    pub keep_file_cache: bool,
+}
+
 /// All system settings.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
@@ -812,6 +822,7 @@ pub struct Settings {
     pub notifications: Notifications,
     pub accessibility: Accessibility,
     pub network: Network,
+    pub memory: Memory,
 }
 
 impl Settings {
