@@ -29,6 +29,7 @@ pub mod state;
 pub mod supervisor;
 pub mod sys_monitor;
 pub mod udev;
+pub mod watchdog;
 pub mod winit;
 pub mod wm;
 

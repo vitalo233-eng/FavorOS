@@ -379,9 +379,21 @@ cat > "${ROOTFS_DIR}/etc/fonts/fonts.conf" <<'EOF'
 <fontconfig>
   <dir>/usr/share/fonts</dir>
   <cachedir>/tmp/fontconfig</cachedir>
+  <!-- A request without a generic family (Slint widgets, many apps) falls back to sans-serif,
+       never to whatever matches the weight best (e.g. Liberation Serif Bold). -->
+  <match target="pattern">
+    <test qual="all" name="family" compare="not_eq"><string>sans-serif</string></test>
+    <test qual="all" name="family" compare="not_eq"><string>serif</string></test>
+    <test qual="all" name="family" compare="not_eq"><string>monospace</string></test>
+    <edit name="family" mode="append_last"><string>sans-serif</string></edit>
+  </match>
   <alias>
     <family>sans-serif</family>
-    <prefer><family>DejaVu Sans</family></prefer>
+    <prefer><family>Noto Sans</family><family>DejaVu Sans</family></prefer>
+  </alias>
+  <alias>
+    <family>serif</family>
+    <prefer><family>Noto Serif</family><family>Liberation Serif</family><family>DejaVu Serif</family></prefer>
   </alias>
   <alias>
     <family>monospace</family>

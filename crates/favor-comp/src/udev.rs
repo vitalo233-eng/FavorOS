@@ -967,6 +967,16 @@ pub fn run_udev(socket_name: &str, exec_cmd: Option<String>, installer_mode: boo
 
     info!("Udev backend initialized, starting event loop");
     stop_boot_splash();
+    let heartbeat = crate::watchdog::start();
+    {
+        let hb = heartbeat.clone();
+        if let Err(err) = event_loop.handle().insert_source(Timer::from_duration(crate::watchdog::BEAT), move |_, _, _| {
+            hb.beat();
+            TimeoutAction::ToDuration(crate::watchdog::BEAT)
+        }) {
+            warn!("Watchdog timer: {err}");
+        }
+    }
 
     // Render initial background frame on all connected outputs.
     state.dispatch_repaints();
@@ -981,6 +991,7 @@ pub fn run_udev(socket_name: &str, exec_cmd: Option<String>, installer_mode: boo
             break;
         }
 
+        heartbeat.beat();
         let had_dead_windows = state.wm_cleanup_dead_windows();
         let had_dead_lock = state.session_lock.prune_dead_surfaces();
         let had_dead_cursor = matches!(&state.cursor_status, CursorImageStatus::Surface(s) if !s.alive());
