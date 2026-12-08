@@ -46,7 +46,7 @@ cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" \
     -p winos-exec -p winos-init -p winos-firewall -p wili-comp
 COMP_BIN="${ROOT_DIR}/target/release/wili-comp"
 # New WiLi apps (Slint): Settings, Firewall, App Store, installer.
-WILI_APPS=(wili-settings wili-osk wili-clip wili-monitor wili-firewall wili-store wili-files wili-viewer wili-text wili-calc wili-help wili-portal wili-notifyd wili-install wili-terminal)
+WILI_APPS=(wili-settings wili-osk wili-clip wili-media wili-monitor wili-firewall wili-store wili-files wili-viewer wili-text wili-calc wili-help wili-portal wili-notifyd wili-install wili-terminal)
 cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" $(printf -- '-p %s ' "${WILI_APPS[@]}") \
     || echo "  ! some WiLi apps did not build"
 WILI_APP_BINS=()
@@ -606,6 +606,19 @@ if [[ -f /usr/lib/x86_64-linux-gnu/ossl-modules/legacy.so ]]; then
 fi
 : > "${ROOTFS_DIR}/etc/ppp/options"
 install -m 0600 /dev/null "${ROOTFS_DIR}/etc/ppp/chap-secrets"
+# WiLi Media: libmpv (ffmpeg, libass, …) from build/extra-drivers (os-builder/fetch-extras.sh),
+# with its whole dependency closure; libraries already in the image are kept.
+MPV_LIB="${EXTRA_DRIVERS}/usr/lib/x86_64-linux-gnu/libmpv.so.2"
+if [[ -f "$MPV_LIB" ]]; then
+    echo "  + Packing libmpv for WiLi Media..."
+    EL="${EXTRA_DRIVERS}/usr/lib/x86_64-linux-gnu"
+    for lib in "$MPV_LIB" $(LD_LIBRARY_PATH="$EL" ldd "$MPV_LIB" | grep -oE '=> /[^ ]+' | cut -c4-); do
+        dest="${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/$(basename "$lib")"
+        [[ -e "$dest" || -e "${ROOTFS_DIR}/lib/x86_64-linux-gnu/$(basename "$lib")" ]] || cp -L "$lib" "$dest"
+    done
+else
+    echo "  ! libmpv not found (run os-builder/fetch-extras.sh): WiLi Media will not play"
+fi
 # Screen reader voice: espeak-ng (from build/extra-drivers), Russian/Ukrainian/English only.
 ESPEAK_LIB="${EXTRA_DRIVERS}/usr/lib/x86_64-linux-gnu"
 if [[ -f "${EXTRA_DRIVERS}/usr/bin/espeak-ng" && -d "${ESPEAK_LIB}/espeak-ng-data" ]]; then

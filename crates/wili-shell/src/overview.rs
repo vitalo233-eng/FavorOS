@@ -381,6 +381,8 @@ pub fn app_tile_style(
                 return (icons.get_grid(), rgb(0xFB923C), rgb(0xEA580C));
             }
             "wili-help" | "help" => return (icons.get_question(), rgb(0xA78BFA), rgb(0x7C3AED)),
+            "wili-media" | "media-player" => return (icons.get_music(), rgb(0xA855F7), rgb(0x6D28D9)),
+            "wili-pdf" | "pdf-viewer" => return (icons.get_file_pdf(), rgb(0xFB7185), rgb(0xBE123C)),
             "wili-install" | "installer" => {
                 return (icons.get_download(), rgb(0x6366F1), rgb(0x4F46E5));
             }

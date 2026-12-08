@@ -1510,7 +1510,7 @@ fn is_builtin_app(key: &str) -> bool {
     matches!(
         key.to_ascii_lowercase().as_str(),
         "wili-launcher" | "wili-files" | "wili-settings" | "wili-terminal" | "wili-store"
-            | "wili-monitor" | "wili-firewall" | "wili-install" | "wili-text" | "wili-calc" | "wili-viewer" | "wili-help"
+            | "wili-monitor" | "wili-firewall" | "wili-install" | "wili-text" | "wili-calc" | "wili-viewer" | "wili-help" | "wili-media" | "wili-pdf"
     )
 }
 
@@ -1531,6 +1531,8 @@ fn builtin_app_icon(app_icons: &AppIcons<'_>, id: &str, icon_name: &str) -> Imag
             "wili-calc" | "calculator" => return app_icons.get_calculator(),
             "wili-viewer" | "image-viewer" => return app_icons.get_image_viewer(),
             "wili-help" | "help" => return app_icons.get_help(),
+            "wili-media" | "media-player" => return app_icons.get_media_player(),
+            "wili-pdf" | "pdf-viewer" => return app_icons.get_pdf_viewer(),
             _ => {}
         }
     }

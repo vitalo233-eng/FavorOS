@@ -302,7 +302,30 @@ fn builtin_wili_apps(lang: &str) -> Vec<AppEntry> {
             "App Store",
         ),
     };
+    let (media_name, pdf_name) = match lang {
+        "ru" => ("Медиаплеер", "Просмотр PDF"),
+        "uk" => ("Медіаплеєр", "Перегляд PDF"),
+        _ => ("Media Player", "PDF Viewer"),
+    };
     vec![
+        AppEntry {
+            desktop_id: "wili-media.desktop".into(),
+            name: media_name.into(),
+            exec: "wili-media %f".into(),
+            mime_types: vec!["video/*".into(), "audio/*".into()],
+            terminal: false,
+            is_default: false,
+            recommended: false,
+        },
+        AppEntry {
+            desktop_id: "wili-pdf.desktop".into(),
+            name: pdf_name.into(),
+            exec: "wili-pdf %f".into(),
+            mime_types: vec!["application/pdf".into()],
+            terminal: false,
+            is_default: false,
+            recommended: false,
+        },
         AppEntry {
             desktop_id: "wili-viewer.desktop".into(),
             name: viewer_name.into(),

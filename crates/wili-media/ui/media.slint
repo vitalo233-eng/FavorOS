@@ -1,0 +1,379 @@
+// WiLi Media: video and music player (libmpv). Full-bleed picture, a floating glass control bar
+// that hides itself while watching, and an animated backdrop for music.
+import { Theme, Icons, Slider, FilePicker, PickerPlace, PickerEntry } from "@wili";
+export { Theme, Icons }
+
+component RoundButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> glyph;
+    in property <length> size: 40px;
+    in property <bool> primary;
+    callback clicked();
+    width: size;
+    height: size;
+    border-radius: size / 2;
+    background: primary
+        ? (ta.pressed ? Theme.accent.darker(0.2) : ta.has-hover ? Theme.accent.brighter(0.1) : Theme.accent)
+        : (ta.pressed ? #FFFFFF33 : ta.has-hover ? #FFFFFF22 : transparent);
+    animate background { duration: Theme.fast; }
+    drop-shadow-blur: primary ? 14px : 0px;
+    drop-shadow-color: Theme.accent.with-alpha(0.5);
+    // Pause: two rounded bars (no font glyph needed).
+    if root.glyph == "pause": HorizontalLayout {
+        alignment: center;
+        spacing: root.size * 0.12;
+        for b in [0, 1]: VerticalLayout {
+            alignment: center;
+            Rectangle { width: root.size * 0.11; height: root.size * 0.36; border-radius: 2px; background: #FFFFFF; }
+        }
+    }
+    if root.glyph == "" : Image {
+        source: root.icon;
+        width: root.size * 0.45;
+        height: self.width;
+        colorize: #FFFFFF;
+    }
+    if root.glyph != "" && root.glyph != "pause": Text {
+        text: root.glyph;
+        color: #FFFFFF;
+        font-size: root.size * 0.42;
+        font-weight: 700;
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export component MediaWindow inherits Window {
+    in property <image> frame;
+    in property <bool> has-video;
+    in property <bool> loaded;
+    in property <bool> paused: true;
+    in property <float> position;       // seconds
+    in property <float> duration;       // seconds
+    in property <string> position-text: "0:00";
+    in property <string> duration-text: "0:00";
+    in property <string> track-title;
+    in property <string> artist;
+    in property <string> error;
+    in-out property <float> volume: 100;
+    in-out property <bool> muted;
+    in property <bool> fullscreen;
+    in property <bool> has-next;
+    in property <bool> has-prev;
+    in-out property <bool> controls-visible: true;
+    in-out property <float> seek-preview: -1;
+    in property <[string]> recent;
+    // File chooser
+    in-out property <bool> picking;
+    in property <[PickerPlace]> pk-places;
+    in property <[PickerEntry]> pk-entries;
+    in property <string> pk-current;
+    in property <bool> pk-can-up;
+    in-out property <int> pk-selected: -1;
+    in-out property <string> pk-name;
+    callback pk-go(string);
+    callback pk-up();
+    callback pk-open(int);
+    callback pk-accept();
+
+    callback toggle-pause();
+    callback seek-to(float);
+    callback seek-by(float);
+    callback set-volume(float);
+    callback toggle-mute();
+    callback toggle-fullscreen();
+    callback next();
+    callback prev();
+    callback open-file();
+    callback open-recent(int);
+    callback activity();
+    callback activity-frame();
+    out property <string> t-cannot-start: @tr("Cannot start the player");
+    out property <string> t-cannot-play: @tr("Cannot play this file");
+    callback size-changed(length, length);
+
+    title: root.track-title != "" ? root.track-title + " — " + @tr("Media") : @tr("Media");
+    background: #05070D;
+    min-width: 480px;
+    min-height: 300px;
+    preferred-width: 1100px;
+    preferred-height: 680px;
+    forward-focus: keys;
+
+    changed width => { root.size-changed(self.width, self.height); }
+    changed height => { root.size-changed(self.width, self.height); }
+
+    keys := FocusScope {
+        key-pressed(e) => {
+            root.activity();
+            if e.text == " " || e.text == "k" { root.toggle-pause(); return accept; }
+            if e.text == Key.LeftArrow { root.seek-by(e.modifiers.shift ? -30 : -5); return accept; }
+            if e.text == Key.RightArrow { root.seek-by(e.modifiers.shift ? 30 : 5); return accept; }
+            if e.text == Key.UpArrow { root.set-volume(Math.min(150, root.volume + 5)); return accept; }
+            if e.text == Key.DownArrow { root.set-volume(Math.max(0, root.volume - 5)); return accept; }
+            if e.text == "f" || e.text == Key.F11 { root.toggle-fullscreen(); return accept; }
+            if e.text == Key.Escape && root.fullscreen { root.toggle-fullscreen(); return accept; }
+            if e.text == "m" { root.toggle-mute(); return accept; }
+            if e.text == "o" && e.modifiers.control { root.open-file(); return accept; }
+            if e.text == Key.PageDown || e.text == "n" { root.next(); return accept; }
+            if e.text == Key.PageUp || e.text == "p" { root.prev(); return accept; }
+            reject
+        }
+
+        // Music backdrop: slowly drifting accent glows.
+        if !root.has-video: Rectangle {
+            background: @linear-gradient(160deg, #0B1530 0%, #05070D 100%);
+            property <float> t: Theme.animations ? animation-tick() / 9000ms : 0;
+            Rectangle {
+                width: parent.width * 0.9;
+                height: self.width;
+                x: parent.width * (0.05 + 0.2 * Math.sin(t * 360deg)) - self.width * 0.2;
+                y: parent.height * (0.1 + 0.15 * Math.cos(t * 250deg)) - self.height * 0.3;
+                border-radius: self.width / 2;
+                background: @radial-gradient(circle, Theme.accent.transparentize(0.65) 0%, Theme.accent.transparentize(1) 65%);
+            }
+            Rectangle {
+                width: parent.width * 0.7;
+                height: self.width;
+                x: parent.width * (0.55 + 0.15 * Math.cos(t * 300deg));
+                y: parent.height * (0.35 + 0.2 * Math.sin(t * 200deg));
+                border-radius: self.width / 2;
+                background: @radial-gradient(circle, #A855F755 0%, #A855F700 65%);
+            }
+        }
+
+        // Video picture (or the album art mpv decodes as a picture).
+        if root.loaded: Image {
+            source: root.frame;
+            width: root.has-video ? parent.width : min(parent.width * 0.5, parent.height * 0.55);
+            height: root.has-video ? parent.height : self.width;
+            x: (parent.width - self.width) / 2;
+            y: root.has-video ? 0 : parent.height * 0.12;
+            image-fit: contain;
+            image-rendering: smooth;
+        }
+
+        // Music: title block under the artwork.
+        if root.loaded && !root.has-video: VerticalLayout {
+            y: parent.height * 0.12 + min(parent.width * 0.5, parent.height * 0.55) + 18px;
+            height: 70px;
+            alignment: start;
+            spacing: 4px;
+            Text { text: root.track-title; color: #FFFFFF; font-size: 24px; font-weight: 700; horizontal-alignment: center; overflow: elide; }
+            Text { text: root.artist; color: #FFFFFFAA; font-size: 15px; horizontal-alignment: center; overflow: elide; }
+        }
+
+        // Pointer activity: show controls, click toggles pause, double click fullscreen.
+        TouchArea {
+            mouse-cursor: root.controls-visible || !root.loaded ? default : none;
+            moved => { root.activity(); }
+            clicked => { root.activity(); if root.loaded { root.toggle-pause(); } }
+            double-clicked => { root.toggle-fullscreen(); }
+        }
+
+        // Welcome / empty state.
+        if !root.loaded: VerticalLayout {
+            alignment: center;
+            spacing: 14px;
+            Rectangle {
+                height: 108px;
+                Rectangle {
+                    width: 108px;
+                    height: 108px;
+                    border-radius: 34px;
+                    background: @linear-gradient(135deg, Theme.accent 0%, #A855F7 100%);
+                    drop-shadow-blur: 30px;
+                    drop-shadow-color: Theme.accent.with-alpha(0.5);
+                    Image { source: Icons.music; width: 50px; height: 50px; colorize: #FFFFFF; }
+                }
+            }
+            Text { text: @tr("WiLi Media"); color: #FFFFFF; font-size: 28px; font-weight: 700; horizontal-alignment: center; }
+            Text { text: root.error != "" ? root.error : @tr("Open a video or music file to start playing"); color: root.error != "" ? #FB7185 : #FFFFFFAA; font-size: 15px; horizontal-alignment: center; }
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: open-t.preferred-width + 48px;
+                    height: 44px;
+                    border-radius: 22px;
+                    background: open-ta.has-hover ? Theme.accent.brighter(0.1) : Theme.accent;
+                    open-t := Text { text: @tr("Open file…"); color: #04111F; font-weight: 700; font-size: 15px; }
+                    open-ta := TouchArea { mouse-cursor: pointer; clicked => { root.open-file(); } }
+                }
+            }
+            if root.recent.length > 0: VerticalLayout {
+                spacing: 4px;
+                padding-top: 12px;
+                Text { text: @tr("Recently played"); color: #FFFFFF77; font-size: 13px; horizontal-alignment: center; }
+                for r[i] in root.recent: HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: min(520px, rt.preferred-width + 24px);
+                        height: 30px;
+                        border-radius: 8px;
+                        background: rta.has-hover ? #FFFFFF18 : transparent;
+                        rt := Text { text: r; color: #FFFFFFCC; font-size: 14px; overflow: elide; }
+                        rta := TouchArea { mouse-cursor: pointer; clicked => { root.open-recent(i); } }
+                    }
+                }
+            }
+        }
+
+        // Floating control bar.
+        if root.loaded: Rectangle {
+            property <bool> shown: root.controls-visible || root.paused || !root.has-video;
+            x: (parent.width - self.width) / 2;
+            width: min(parent.width - 32px, 860px);
+            height: 112px;
+            y: parent.height - self.height - (shown ? 18px : -20px);
+            opacity: shown ? 1 : 0;
+            animate y, opacity { duration: Theme.slow; easing: ease-out; }
+            border-radius: 22px;
+            background: #0B1222D9;
+            border-width: 1px;
+            border-color: #FFFFFF1A;
+            drop-shadow-blur: 30px;
+            drop-shadow-color: #000000AA;
+            TouchArea { moved => { root.activity(); } }
+
+            VerticalLayout {
+                padding-left: 22px;
+                padding-right: 22px;
+                padding-top: 12px;
+                padding-bottom: 12px;
+                spacing: 6px;
+                // Seek bar
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text { text: root.position-text; color: #FFFFFFCC; font-size: 13px; vertical-alignment: center; min-width: 48px; }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 22px;
+                        property <float> frac: root.duration > 0 ? Math.clamp(root.position / root.duration, 0, 1) : 0;
+                        Rectangle {
+                            y: (parent.height - self.height) / 2;
+                            height: seek-ta.has-hover ? 7px : 4px;
+                            animate height { duration: Theme.fast; }
+                            border-radius: self.height / 2;
+                            background: #FFFFFF26;
+                        }
+                        Rectangle {
+                            y: (parent.height - self.height) / 2;
+                            width: parent.width * parent.frac;
+                            height: seek-ta.has-hover ? 7px : 4px;
+                            animate height { duration: Theme.fast; }
+                            border-radius: self.height / 2;
+                            background: @linear-gradient(90deg, Theme.accent 0%, #A855F7 100%);
+                        }
+                        Rectangle {
+                            width: seek-ta.has-hover || seek-ta.pressed ? 16px : 0px;
+                            height: self.width;
+                            animate width { duration: Theme.fast; easing: ease-out-back; }
+                            x: parent.width * parent.frac - self.width / 2;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: self.width / 2;
+                            background: #FFFFFF;
+                            drop-shadow-blur: 8px;
+                            drop-shadow-color: Theme.accent;
+                        }
+                        // Time tooltip while hovering.
+                        if seek-ta.has-hover && root.duration > 0: Rectangle {
+                            property <float> at: Math.clamp(seek-ta.mouse-x / parent.width, 0, 1);
+                            x: Math.clamp(seek-ta.mouse-x - self.width / 2, 0, parent.width - self.width);
+                            y: -30px;
+                            width: tip.preferred-width + 14px;
+                            height: 24px;
+                            border-radius: 6px;
+                            background: #000000CC;
+                            tip := Text {
+                                text: Math.floor(at * root.duration / 60) + ":" + (Math.mod(Math.floor(at * root.duration), 60) < 10 ? "0" : "") + Math.mod(Math.floor(at * root.duration), 60);
+                                color: #FFFFFF;
+                                font-size: 12px;
+                            }
+                        }
+                        seek-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            moved => {
+                                root.activity();
+                                if self.pressed && root.duration > 0 { root.seek-to(Math.clamp(self.mouse-x / parent.width, 0, 1) * root.duration); }
+                            }
+                            pointer-event(e) => {
+                                if e.kind == PointerEventKind.down && root.duration > 0 {
+                                    root.seek-to(Math.clamp(self.mouse-x / parent.width, 0, 1) * root.duration);
+                                }
+                            }
+                        }
+                    }
+                    Text { text: root.duration-text; color: #FFFFFFCC; font-size: 13px; vertical-alignment: center; min-width: 48px; horizontal-alignment: right; }
+                }
+                // Buttons
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: space-between;
+                    HorizontalLayout {
+                        spacing: 4px;
+                        alignment: start;
+                        width: 220px;
+                        VerticalLayout {
+                            alignment: center;
+                            RoundButton { icon: Icons.folder-open; size: 38px; clicked => { root.open-file(); } }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Text { text: root.track-title; color: #FFFFFFDD; font-size: 13px; overflow: elide; width: 170px; }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: center;
+                        VerticalLayout { alignment: center; RoundButton { icon: Icons.back; size: 40px; opacity: root.has-prev ? 1 : 0.35; clicked => { root.prev(); } } }
+                        VerticalLayout { alignment: center; RoundButton { glyph: "↺"; size: 40px; clicked => { root.seek-by(-10); } } }
+                        VerticalLayout { alignment: center; RoundButton { glyph: root.paused ? "▶" : "pause"; primary: true; size: 54px; clicked => { root.toggle-pause(); } } }
+                        VerticalLayout { alignment: center; RoundButton { glyph: "↻"; size: 40px; clicked => { root.seek-by(10); } } }
+                        VerticalLayout { alignment: center; RoundButton { icon: Icons.forward; size: 40px; opacity: root.has-next ? 1 : 0.35; clicked => { root.next(); } } }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: end;
+                        width: 220px;
+                        VerticalLayout {
+                            alignment: center;
+                            RoundButton { icon: root.muted || root.volume < 1 ? Icons.volume-mute : root.volume < 50 ? Icons.volume-low : Icons.volume; size: 38px; clicked => { root.toggle-mute(); } }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Slider {
+                                width: 110px;
+                                maximum: 150;
+                                value: root.volume;
+                                changed(v) => { root.set-volume(v); }
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            RoundButton { icon: root.fullscreen ? Icons.restore : Icons.maximize; size: 38px; clicked => { root.toggle-fullscreen(); } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.picking: FilePicker {
+        title: @tr("Open media");
+        ok-text: @tr("Open");
+        cancel-text: @tr("Cancel");
+        name-label: @tr("Name");
+        save-mode: false;
+        file-name <=> root.pk-name;
+        places: root.pk-places;
+        entries: root.pk-entries;
+        current: root.pk-current;
+        location: root.pk-current;
+        can-up: root.pk-can-up;
+        selected <=> root.pk-selected;
+        go(p) => { root.pk-go(p); }
+        up => { root.pk-up(); }
+        open-entry(i) => { root.pk-open(i); }
+        accept => { root.pk-accept(); }
+        cancel => { root.picking = false; }
+    }
+}
