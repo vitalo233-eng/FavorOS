@@ -187,7 +187,9 @@ fn build_plan(ui: &Installer, st: &State) -> InstallPlan {
     let mut favor = favor_config::Settings::default();
     favor.locale.language = lang.into();
     favor.locale.timezone = tz.clone();
+    favor.locale.auto_timezone = !ui.get_timezone_manual();
     favor.appearance.dark = ui.get_dark();
+    favor.appearance.auto_theme = ui.get_auto_theme();
     favor.session.user_name = ui.get_user_name().trim().to_string();
     favor.session.auto_login = ui.get_auto_login();
     InstallPlan {
@@ -276,6 +278,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ui.set_timezone_items(z.query(&q));
             }
         });
+        // Start with the zone of the network the computer is on, when it is online.
+        if !demo {
+            let weak = ui.as_weak();
+            std::thread::spawn(move || {
+                let Some(zone) = favor_sys::timesync::detect_timezone() else { return };
+                let label = favor_ui::zones::Picker::new(favor_config::i18n::lang()).label_of(&zone);
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(ui) = weak.upgrade() else { return };
+                    if !ui.get_timezone_manual() {
+                        ui.set_timezone_label(label.into());
+                        ui.set_timezone_id(zone.into());
+                    }
+                });
+            });
+        }
         let (weak, z) = (ui.as_weak(), zones.clone());
         ui.on_timezone_picked(move |row| {
             let (Some(ui), Some(zone)) = (weak.upgrade(), z.picked(row)) else { return };

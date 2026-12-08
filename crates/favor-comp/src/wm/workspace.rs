@@ -85,6 +85,27 @@ impl WorkspaceManager {
         }
     }
 
+    /// Removes workspace `ws` (never the active or the only one); later workspaces shift down
+    /// by one. Returns true when removed.
+    pub fn remove(&mut self, ws: u32) -> bool {
+        if self.count <= 1 || ws < 1 || ws > self.count || ws == self.active || self.is_transitioning() {
+            return false;
+        }
+        self.cascade_counters.remove((ws - 1) as usize);
+        self.count -= 1;
+        if self.active > ws {
+            self.active -= 1;
+            self.position.set_immediate((self.active - 1) as f64);
+        }
+        if self.last_from == ws {
+            self.last_from = self.active;
+        } else if self.last_from > ws {
+            self.last_from -= 1;
+        }
+        self.last_from = self.last_from.clamp(1, self.count);
+        true
+    }
+
     pub fn next_cascade_index(&mut self, workspace: u32) -> u32 {
         let idx = workspace.saturating_sub(1).min(self.count - 1) as usize;
         let current = self.cascade_counters[idx];
@@ -222,6 +243,20 @@ impl WorkspaceManager {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn removing_workspaces_keeps_the_active_one() {
+        let mut ws = WorkspaceManager::new(4);
+        ws.switch_to(3, false);
+        assert!(!ws.remove(3), "active stays");
+        assert!(ws.remove(1));
+        assert_eq!((ws.count(), ws.active()), (3, 2));
+        assert!((ws.position() - 1.0).abs() < 1e-9);
+        assert!(ws.remove(3));
+        assert!(ws.remove(1));
+        assert_eq!((ws.count(), ws.active()), (1, 1));
+        assert!(!ws.remove(1), "the last workspace stays");
+    }
 
     #[test]
     fn workspace_slide_direction_and_settling() {

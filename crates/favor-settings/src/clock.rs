@@ -38,7 +38,24 @@ fn status_text(st: Option<&timesync::Status>, lang: &str, h24: bool) -> (String,
     }
 }
 
+/// "Light theme from 7:42" — when the automatic theme changes next.
+fn theme_schedule(ui: &SettingsWindow, lang: &str) -> String {
+    let base = t3(lang, "Light by day, dark after sunset", "Светлая днём, тёмная после заката", "Світла вдень, темна після заходу сонця");
+    let Some((lat, lon)) = favor_ui::zones::coords(&ui.get_timezone_id()) else { return base };
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+    let Some(next) = favor_config::sun::next_change(lat, lon, now) else { return base };
+    let at = clock::time_text(&clock::from_unix(next as libc::time_t), ui.get_clock_24h(), false);
+    if favor_config::sun::is_dark(lat, lon, now) {
+        format!("{base} · {} {at}", t3(lang, "light from", "светлая с", "світла з"))
+    } else {
+        format!("{base} · {} {at}", t3(lang, "dark from", "тёмная с", "темна з"))
+    }
+}
+
 fn tick(ui: &SettingsWindow, lang: &str) {
+    if ui.get_section() == 0 || ui.get_theme_schedule().is_empty() {
+        ui.set_theme_schedule(theme_schedule(ui, lang).into());
+    }
     let now = clock::now(&ui.get_timezone_id());
     let h24 = ui.get_clock_24h();
     ui.set_now_time(clock::time_text(&now, h24, true).into());
@@ -83,8 +100,8 @@ pub fn wire(ui: &SettingsWindow, settings: Rc<RefCell<Settings>>) {
         TICK.with(|t| {
             t.start(slint::TimerMode::Repeated, std::time::Duration::from_secs(1), move || {
                 if let Some(ui) = weak.upgrade() {
-                    // The page is only visible in section 2; keep the cost there.
-                    if ui.get_section() == 2 {
+                    // Only the clock and appearance pages show live time data.
+                    if ui.get_section() == 2 || ui.get_section() == 0 {
                         tick(&ui, &s.borrow().locale.language);
                     }
                 }

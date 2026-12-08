@@ -184,6 +184,50 @@ extern "C" {
     fn tzset();
 }
 
+/// Services answering the caller's time zone by IP address as plain text ("Europe/Kyiv").
+pub const GEO_SERVICES: &[&str] = &["https://ipapi.co/timezone", "https://ipinfo.io/timezone"];
+
+/// A zone id that exists in the system zone database.
+pub fn valid_zone(zone: &str) -> bool {
+    !zone.is_empty()
+        && !zone.contains("..")
+        && zone.chars().all(|c| c.is_ascii_alphanumeric() || "/_-+".contains(c))
+        && Path::new("/usr/share/zoneinfo").join(zone).is_file()
+}
+
+/// The time zone of the network the computer is on (by its public IP), if it can be found.
+pub fn detect_timezone() -> Option<String> {
+    for url in GEO_SERVICES {
+        let out = std::process::Command::new("curl")
+            .args(["-fsS", "--max-time", "6", "-A", "FavorOS", url])
+            .stderr(std::process::Stdio::null())
+            .output()
+            .ok()?;
+        if !out.status.success() {
+            continue;
+        }
+        let zone = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if valid_zone(&zone) {
+            return Some(zone);
+        }
+    }
+    None
+}
+
+/// Makes `zone` the system time zone (/etc/localtime, /etc/timezone). False for unknown zones.
+pub fn link_timezone(zone: &str) -> bool {
+    if !valid_zone(zone) {
+        return false;
+    }
+    let file = Path::new("/usr/share/zoneinfo").join(zone);
+    if std::fs::read_link("/etc/localtime").ok().as_deref() != Some(file.as_path()) {
+        let _ = std::fs::remove_file("/etc/localtime");
+        let _ = std::os::unix::fs::symlink(&file, "/etc/localtime");
+        let _ = std::fs::write("/etc/timezone", format!("{zone}\n"));
+    }
+    true
+}
+
 /// Local calendar time → Unix seconds (honours /etc/localtime).
 pub fn local_to_unix(year: i32, month: u32, day: u32, hour: u32, minute: u32, second: u32) -> Option<i64> {
     if !(1970..=2200).contains(&year) || !(1..=12).contains(&month) || !(1..=31).contains(&day) || hour > 23 || minute > 59 || second > 60 {

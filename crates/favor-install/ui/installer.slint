@@ -190,6 +190,10 @@ export component Installer inherits Window {
     // -1: no picture (the default silhouette).
     in-out property <int> avatar-index: -1;
     in-out property <string> timezone-id: "Europe/Kyiv";
+    // The user chose the zone by hand: the installed system keeps it instead of following the network.
+    in-out property <bool> timezone-manual;
+    // Light by day, dark after sunset in the installed system.
+    in-out property <bool> auto-theme;
     in property <string> timezone-label;
     in property <[string]> timezone-items;
     callback timezone-query(string);
@@ -279,10 +283,13 @@ export component Installer inherits Window {
                     HorizontalLayout {
                         alignment: start;
                         Segmented {
-                            width: 260px;
-                            items: [@tr("Dark"), @tr("Light")];
-                            current: Theme.dark ? 0 : 1;
-                            selected(i) => { Theme.dark = i == 0; }
+                            width: 330px;
+                            items: [@tr("Dark"), @tr("Light"), @tr("Auto")];
+                            current: root.auto-theme ? 2 : Theme.dark ? 0 : 1;
+                            selected(i) => {
+                                root.auto-theme = i == 2;
+                                if i < 2 { Theme.dark = i == 0; }
+                            }
                         }
                     }
                 }
@@ -477,7 +484,7 @@ export component Installer inherits Window {
                             empty-text: @tr("Nothing found");
                             divider: false;
                             query(q) => { root.timezone-query(q); }
-                            picked(i) => { root.timezone-picked(i); root.user-edited(); }
+                            picked(i) => { root.timezone-manual = true; root.timezone-picked(i); root.user-edited(); }
                         }
                         }
                     }

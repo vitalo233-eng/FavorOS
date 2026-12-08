@@ -251,11 +251,6 @@ impl TopBarLayer {
         if st.get_show_battery_percent() != settings.panel.show_battery_percent {
             st.set_show_battery_percent(settings.panel.show_battery_percent);
         }
-        let ws_count = settings.desktop.workspaces.max(1) as i32;
-        if st.get_workspaces() != ws_count {
-            st.set_workspaces(ws_count);
-        }
-
         self.update_clock(settings);
         self.adapter.request_redraw_now();
     }

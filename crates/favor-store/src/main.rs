@@ -442,6 +442,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     favor_ui::init_app("favor-store", &settings.locale.language);
     ui.set_dark(settings.appearance.dark);
     favor_ui::apply_accessibility!(ui.global::<Theme>(), &settings);
+    favor_ui::follow_settings!(ui, Theme);
     ui.set_accent_color(favor_ui::accent_color(settings.appearance.accent));
     ui.global::<Theme>().set_animations(settings.appearance.animations);
     STATE.with(|s| s.borrow_mut().installation = flatpak::installation_dir());

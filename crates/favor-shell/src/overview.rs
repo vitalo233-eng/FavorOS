@@ -664,7 +664,7 @@ impl OverviewLayer {
             catalog,
             cards: Vec::new(),
             arranged: Vec::new(),
-            ws_count: settings.desktop.workspaces.clamp(1, MAX_WORKSPACES) as usize,
+            ws_count: 1,
             current_workspace: 1,
             ws_thumbs: HashMap::new(),
             mode: 0,

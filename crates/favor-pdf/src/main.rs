@@ -393,6 +393,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     theme.set_accent(favor_ui::accent_color(settings.appearance.accent));
     theme.set_animations(settings.appearance.animations);
     favor_ui::apply_accessibility!(ui.global::<Theme>(), &settings);
+    favor_ui::follow_settings!(ui, Theme);
 
     let st = Rc::new(RefCell::new(State { zoom: 1.0, fit: true, recent: load_recent(), ..Default::default() }));
     let (tx, rx) = mpsc::channel::<Job>();

@@ -414,6 +414,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     theme.set_accent(favor_ui::accent_color(settings.appearance.accent));
     theme.set_animations(settings.appearance.animations);
     favor_ui::apply_accessibility!(ui.global::<Theme>(), &settings);
+    favor_ui::follow_settings!(ui, Theme);
     set_layout(&ui, "us");
     let comp = Rc::new(RefCell::new(Comp { stream: None }));
     let exit = Rc::new(RefCell::new(false));

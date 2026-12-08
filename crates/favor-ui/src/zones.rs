@@ -11,6 +11,9 @@ pub struct Zone {
     pub en: &'static str,
     pub ru: &'static str,
     pub uk: &'static str,
+    /// Main city of the zone (degrees, north / east positive).
+    pub lat: f64,
+    pub lon: f64,
 }
 
 pub fn all() -> Vec<Zone> {
@@ -18,7 +21,15 @@ pub fn all() -> Vec<Zone> {
         .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
         .filter_map(|l| {
             let f: Vec<&'static str> = l.split('\t').collect();
-            Some(Zone { id: f.first()?, offset_min: f.get(1)?.parse().ok()?, en: f.get(2)?, ru: f.get(3)?, uk: f.get(4)? })
+            Some(Zone {
+                id: f.first()?,
+                offset_min: f.get(1)?.parse().ok()?,
+                en: f.get(2)?,
+                ru: f.get(3)?,
+                uk: f.get(4)?,
+                lat: f.get(5).and_then(|v| v.parse().ok()).unwrap_or(0.0),
+                lon: f.get(6).and_then(|v| v.parse().ok()).unwrap_or(0.0),
+            })
         })
         .collect()
 }
@@ -87,6 +98,15 @@ pub fn canonical(id: &str) -> &str {
 pub fn index_of(zones: &[Zone], id: &str) -> Option<usize> {
     let id = canonical(id);
     zones.iter().position(|z| z.id == id)
+}
+
+/// Coordinates of the main city of a zone (legacy names understood).
+pub fn coords(id: &str) -> Option<(f64, f64)> {
+    let id = canonical(id);
+    DATA.lines().find_map(|l| {
+        let f: Vec<&str> = l.split('\t').collect();
+        (f.first() == Some(&id)).then(|| Some((f.get(5)?.parse().ok()?, f.get(6)?.parse().ok()?)))?
+    })
 }
 
 /// Indices of zones whose names (any language), id or offset contain every word of `query`.
@@ -166,6 +186,7 @@ mod tests {
         assert!(filter(&z, "+05:30").iter().any(|i| z[*i].id == "Asia/Kolkata"));
         assert_eq!(filter(&z, "").len(), z.len());
         assert_eq!(z[index_of(&z, "UTC").unwrap()].label("ru"), "Всемирное координированное время (UTC)");
+        assert_eq!(coords("Europe/Kiev"), Some((50.4333, 30.5167)));
         let p = Picker::new("uk");
         let _ = p.query("варшав");
         assert_eq!(p.picked(0).unwrap().id, "Europe/Warsaw");

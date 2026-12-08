@@ -1501,7 +1501,19 @@ fn spawn_time_sync(favor_root: &Path) {
     let root = favor_root.to_path_buf();
     std::thread::spawn(move || {
         let mut retry = 10u64;
+        let mut zone_done = false;
         loop {
+            if !zone_done && favor_config::Settings::load(&root).locale.auto_timezone {
+                if let Some(zone) = favor_sys::timesync::detect_timezone() {
+                    zone_done = true;
+                    let mut s = favor_config::Settings::load(&root);
+                    if s.locale.auto_timezone && s.locale.timezone != zone && favor_sys::timesync::link_timezone(&zone) {
+                        println!("[favor-init] Часовой пояс по сети: {zone}");
+                        s.locale.timezone = zone;
+                        let _ = s.save(&root);
+                    }
+                }
+            }
             let wait = if favor_config::Settings::load(&root).locale.auto_time {
                 let st = favor_sys::timesync::sync();
                 if st.ok {

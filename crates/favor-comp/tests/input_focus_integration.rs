@@ -981,7 +981,10 @@ fn topbar_reserves_exclusive_zone_consumes_input_and_switches_workspaces() {
         "client must not receive pointer clicks made on top panel"
     );
 
-    // Clicking the second workspace dot on the top panel must switch to workspace 2.
+    // Clicking the second workspace dot on the top panel must switch to workspace 2
+    // (workspaces are dynamic: give the panel a few dots first).
+    state.wm.workspaces.set_count(4);
+    state.sync_shell_wm_state();
     assert_eq!(state.wm.workspaces.active(), 1);
     inject_pointer_motion(&mut state, 50.0, 17.0, 530);
     inject_pointer_button(&mut state, BTN_LEFT, true, 540);
@@ -1429,7 +1432,7 @@ fn overview_super_tap_hot_corner_drag_to_workspace_add_ws_and_idle() {
     );
     assert_eq!(state.wm.window_by_id(win2_id).unwrap().workspace, 1);
 
-    // 5. Clicking '+' adds workspaces up to 9 and updates Settings.desktop.workspaces.
+    // 5. Clicking '+' adds a workspace (dynamic: nothing is written to the settings).
     let initial_ws = state.wm.workspaces.count();
     let add_r = add_btn.expect("'+' button must exist below 9 workspaces");
     inject_pointer_motion(
@@ -1441,7 +1444,6 @@ fn overview_super_tap_hot_corner_drag_to_workspace_add_ws_and_idle() {
     inject_pointer_button(&mut state, BTN_LEFT, true, 270);
     inject_pointer_button(&mut state, BTN_LEFT, false, 280);
     assert_eq!(state.wm.workspaces.count(), initial_ws + 1);
-    assert_eq!(state.wm.settings.desktop.workspaces, initial_ws + 1);
     while state.wm.workspaces.count() < 9 {
         assert!(state.add_workspace_from_overview().is_some());
     }

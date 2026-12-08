@@ -352,6 +352,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     favor_ui::init_app("favor-text", &settings.locale.language);
     ui.set_dark(settings.appearance.dark);
     favor_ui::apply_accessibility!(ui.global::<Theme>(), &settings);
+    favor_ui::follow_settings!(ui, Theme);
     ui.set_accent_color(favor_ui::accent_color(settings.appearance.accent));
     let st = Rc::new(RefCell::new(State::default()));
     wire(&ui, st.clone());

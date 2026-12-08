@@ -86,6 +86,7 @@ fn wallpaper_model() -> ModelRc<WallpaperItem> {
 
 fn load_into(ui: &SettingsWindow, s: &Settings) {
     ui.set_dark(s.appearance.dark);
+    ui.set_auto_theme(s.appearance.auto_theme);
     favor_ui::apply_accessibility!(ui.global::<Theme>(), &s);
     ui.set_accent(
         Accent::ALL
@@ -114,7 +115,6 @@ fn load_into(ui: &SettingsWindow, s: &Settings) {
     ui.set_blur(s.appearance.blur);
     ui.set_greeting(s.desktop.greeting);
     ui.set_desktop_icons(s.desktop.icons);
-    ui.set_workspaces(s.desktop.workspaces as i32);
     ui.set_dock_position(match s.dock.position {
         DockPosition::Bottom => 0,
         DockPosition::Left => 1,
@@ -131,6 +131,7 @@ fn load_into(ui: &SettingsWindow, s: &Settings) {
     ui.set_show_seconds(s.panel.show_seconds);
     ui.set_show_date(s.panel.show_date);
     ui.set_auto_time(s.locale.auto_time);
+    ui.set_auto_timezone(s.locale.auto_timezone);
     ui.set_clock_24h(s.panel.clock_24h);
     ui.set_battery_percent(s.panel.show_battery_percent);
     ui.set_language(
@@ -180,6 +181,7 @@ fn load_into(ui: &SettingsWindow, s: &Settings) {
 
 fn store_from(ui: &SettingsWindow, s: &mut Settings) {
     s.appearance.dark = ui.get_dark();
+    s.appearance.auto_theme = ui.get_auto_theme();
     s.appearance.accent = Accent::ALL[ui.get_accent().clamp(0, 5) as usize];
     s.appearance.wallpaper = WALLPAPERS[ui.get_wallpaper().clamp(0, 9) as usize].0;
     s.appearance.animate_wallpaper = ui.get_animate_wallpaper();
@@ -197,7 +199,6 @@ fn store_from(ui: &SettingsWindow, s: &mut Settings) {
     s.appearance.blur = ui.get_blur();
     s.desktop.greeting = ui.get_greeting();
     s.desktop.icons = ui.get_desktop_icons();
-    s.desktop.workspaces = ui.get_workspaces().clamp(1, 9) as u32;
     s.dock.position = [DockPosition::Bottom, DockPosition::Left, DockPosition::Right]
         [ui.get_dock_position().clamp(0, 2) as usize];
     s.dock.visibility = [
@@ -211,6 +212,7 @@ fn store_from(ui: &SettingsWindow, s: &mut Settings) {
     s.panel.show_seconds = ui.get_show_seconds();
     s.panel.show_date = ui.get_show_date();
     s.locale.auto_time = ui.get_auto_time();
+    s.locale.auto_timezone = ui.get_auto_timezone();
     s.panel.clock_24h = ui.get_clock_24h();
     s.panel.show_battery_percent = ui.get_battery_percent();
     s.locale.language = favor_ui::LANGUAGES[ui.get_language().clamp(0, 2) as usize]
@@ -278,16 +280,7 @@ fn load_firewall(ui: &SettingsWindow, root: &std::path::Path) {
 
 /// Applies the zone system-wide at once (favor-init does the same at boot).
 fn link_timezone(zone: &str) {
-    let file = std::path::Path::new("/usr/share/zoneinfo").join(zone);
-    if zone.contains("..") || !file.is_file() {
-        return;
-    }
-    if std::fs::read_link("/etc/localtime").ok().as_deref() == Some(file.as_path()) {
-        return;
-    }
-    let _ = std::fs::remove_file("/etc/localtime");
-    let _ = std::os::unix::fs::symlink(&file, "/etc/localtime");
-    let _ = std::fs::write("/etc/timezone", format!("{zone}\n"));
+    favor_sys::timesync::link_timezone(zone);
 }
 
 /// The zone list of the language page in `lang`.
@@ -312,6 +305,32 @@ fn wire_zones(ui: &SettingsWindow, zones: &Rc<favor_ui::zones::Picker>) {
         ui.set_timezone_id(zone.id.into());
         ui.set_timezone_label(z.label_of(zone.id).into());
         ui.invoke_changed();
+    });
+    let weak = ui.as_weak();
+    ui.on_detect_timezone(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        if ui.get_tz_detecting() {
+            return;
+        }
+        ui.set_tz_detecting(true);
+        let weak = ui.as_weak();
+        std::thread::spawn(move || {
+            let found = favor_sys::timesync::detect_timezone().map(|zone| {
+                let label = favor_ui::zones::Picker::new(favor_config::i18n::lang()).label_of(&zone);
+                (zone, label)
+            });
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(ui) = weak.upgrade() else { return };
+                ui.set_tz_detecting(false);
+                if let Some((zone, label)) = found {
+                    if ui.get_auto_timezone() && zone != ui.get_timezone_id().as_str() {
+                        ui.set_timezone_label(label.into());
+                        ui.set_timezone_id(zone.into());
+                        ui.invoke_changed();
+                    }
+                }
+            });
+        });
     });
 }
 
@@ -338,6 +357,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let root = favor_config::favor_root();
     let settings = Rc::new(std::cell::RefCell::new(Settings::load(&root)));
     let ui = build_ui(&settings.borrow())?;
+    favor_ui::follow_settings!(ui, Theme);
     let zones = favor_ui::zones::Picker::new(&settings.borrow().locale.language);
     set_zone_names(&ui, &zones, &settings.borrow().locale.language);
     wire_zones(&ui, &zones);

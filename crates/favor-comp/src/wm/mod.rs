@@ -408,7 +408,8 @@ impl WmState {
         let mut magnifier = Magnifier::new();
         magnifier.level = settings.accessibility.magnifier_zoom.clamp(Magnifier::MIN, Magnifier::MAX);
         magnifier.set_on(settings.accessibility.magnifier, false);
-        let workspaces = WorkspaceManager::new(settings.desktop.workspaces);
+        // Workspaces are dynamic: one at start, more from the overview, empty ones go away.
+        let workspaces = WorkspaceManager::new(1);
 
         Self {
             config_root,
@@ -489,16 +490,6 @@ impl WmState {
 
         if self.config_watcher.changed() {
             let new_settings = Settings::load(&self.config_root);
-            if new_settings.desktop.workspaces != self.workspaces.count() {
-                let new_count = new_settings.desktop.workspaces.max(1);
-                self.workspaces.set_count(new_count);
-                for win in &mut self.windows {
-                    if win.workspace > new_count {
-                        win.workspace = new_count;
-                        win.window.set_workspace(new_count);
-                    }
-                }
-            }
             if !new_settings.appearance.animations {
                 self.finish_all_animations_immediately();
             }
@@ -644,6 +635,30 @@ impl WmState {
 
     /// Advance all active window/workspace/overlay animations using presentation timestamp `now`.
     /// Returns `true` if any animation progressed.
+    /// Drops empty workspaces other than the active one (windows on later workspaces move down).
+    /// Waits while a slide or a close animation is running. Returns true when something changed.
+    pub fn compact_workspaces(&mut self) -> bool {
+        if self.workspaces.is_transitioning() || !self.closing.is_empty() {
+            return false;
+        }
+        let mut changed = false;
+        let mut ws = self.workspaces.count();
+        while ws >= 1 {
+            let empty = !self.windows.iter().any(|w| w.workspace == ws);
+            if empty && self.workspaces.remove(ws) {
+                for w in &mut self.windows {
+                    if w.workspace > ws {
+                        w.workspace -= 1;
+                        w.window.set_workspace(w.workspace);
+                    }
+                }
+                changed = true;
+            }
+            ws -= 1;
+        }
+        changed
+    }
+
     pub fn advance_animations(&mut self, now: Duration) -> bool {
         if !self.has_active_animations() {
             self.last_anim_time = None;
@@ -1832,6 +1847,10 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     }
 
     fn wm_switch_workspace_internal(&mut self, target: u32, animate: bool) -> Result<(), String> {
+        // Dynamic workspaces: Super+N past the last one opens a new, empty workspace.
+        if target > self.wm.workspaces.count() && target <= 9 {
+            self.wm.workspaces.set_count(target);
+        }
         let count = self.wm.workspaces.count();
         if target < 1 || target > count {
             return Err(format!("workspace out of range (1..={count})"));
@@ -1914,6 +1933,10 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         target_ws: u32,
         follow: bool,
     ) -> Result<(), String> {
+        // Dynamic workspaces: moving a window past the last one creates it (up to 9).
+        if target_ws > self.wm.workspaces.count() && target_ws <= 9 {
+            self.wm.workspaces.set_count(target_ws);
+        }
         let count = self.wm.workspaces.count();
         if target_ws < 1 || target_ws > count {
             return Err(format!("workspace out of range (1..={count})"));

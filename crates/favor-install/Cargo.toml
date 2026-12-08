@@ -17,6 +17,7 @@ slint = { workspace = true, features = ["renderer-software"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 libc.workspace = true
 favor-sysroot.workspace = true
+favor-sys.workspace = true
 favor-ui.workspace = true
 favor-config.workspace = true
 

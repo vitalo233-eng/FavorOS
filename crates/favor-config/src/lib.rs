@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 pub mod i18n;
+pub mod sun;
 
 /// Root of the persistent FavorOS data (`C:` drive and system settings).
 pub fn favor_root() -> PathBuf {
@@ -122,6 +123,8 @@ pub enum MinimizeStyle {
 #[serde(default)]
 pub struct Appearance {
     pub dark: bool,
+    /// Light by day, dark after sunset (`dark` then follows the sun at the time zone's city).
+    pub auto_theme: bool,
     pub accent: Accent,
     pub wallpaper: LiveWallpaper,
     /// Custom image; empty = use `wallpaper`.
@@ -145,6 +148,7 @@ impl Default for Appearance {
     fn default() -> Self {
         Self {
             dark: true,
+            auto_theme: false,
             accent: Accent::Ocean,
             wallpaper: LiveWallpaper::Aurora,
             wallpaper_image: String::new(),
@@ -329,11 +333,13 @@ pub struct Locale {
     pub timezone: String,
     /// Keep the clock right with network time (SNTP).
     pub auto_time: bool,
+    /// Follow the time zone of the network the computer is on (by IP address).
+    pub auto_timezone: bool,
 }
 
 impl Default for Locale {
     fn default() -> Self {
-        Self { language: "ru".into(), timezone: "Europe/Kyiv".into(), auto_time: true }
+        Self { language: "ru".into(), timezone: "Europe/Kyiv".into(), auto_time: true, auto_timezone: true }
     }
 }
 

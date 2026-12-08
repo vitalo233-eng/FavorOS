@@ -5891,7 +5891,56 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         }
     }
 
-    /// Adds a virtual workspace (up to 9) and persists `Settings.desktop.workspaces`.
+    /// Automatic theme: dark while the sun is down at the time zone's city (7:00–19:00 light
+    /// when the zone is unknown). Saving the settings lets every app and the shell follow.
+    pub fn apply_auto_theme(&mut self) {
+        let ap = &self.wm.settings.appearance;
+        if !ap.auto_theme {
+            return;
+        }
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs_f64())
+            .unwrap_or(0.0);
+        let dark = match favor_ui::zones::coords(&self.wm.settings.locale.timezone) {
+            Some((lat, lon)) => favor_config::sun::is_dark(lat, lon, now),
+            None => {
+                let h = favor_ui::clock::now("").hour;
+                !(7..19).contains(&h)
+            }
+        };
+        if dark != ap.dark {
+            self.set_theme_dark(dark);
+        }
+    }
+
+    /// Switches the system theme: saves it (apps follow the settings file) and re-themes the
+    /// shell and the wallpaper at once.
+    pub fn set_theme_dark(&mut self, dark: bool) {
+        self.wm.settings.appearance.dark = dark;
+        if let Err(err) = self.wm.save_settings() {
+            warn!(%err, "Failed to persist Settings.appearance.dark");
+        }
+        let appearance = self.wm.settings.appearance.clone();
+        let now: Duration = self.clock.now().into();
+        self.background.apply_appearance(&appearance, now);
+        self.on_shell_settings_changed();
+    }
+
+    /// Empty workspaces disappear once the overview is closed (dynamic workspaces).
+    pub fn compact_workspaces_if_idle(&mut self) {
+        if self.builtin_shell.is_overview_open() || self.is_session_locked() {
+            return;
+        }
+        if self.wm.compact_workspaces() {
+            self.builtin_shell.overview_thumbs_dirty = true;
+            self.sync_shell_wm_state();
+            self.sync_overview_state();
+            self.mark_dirty();
+        }
+    }
+
+    /// Adds a virtual workspace (up to 9); it lives while it has windows or is shown.
     pub fn add_workspace_from_overview(&mut self) -> Option<u32> {
         let cur = self.wm.workspaces.count();
         if cur >= MAX_WORKSPACES {
@@ -5899,10 +5948,6 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         }
         let next = cur + 1;
         self.wm.workspaces.set_count(next);
-        self.wm.settings.desktop.workspaces = next;
-        if let Err(err) = self.wm.save_settings() {
-            warn!(%err, "Failed to persist Settings.desktop.workspaces");
-        }
         self.builtin_shell.overview_thumbs_dirty = true;
         self.sync_shell_wm_state();
         self.sync_overview_state();
@@ -7591,14 +7636,10 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 }
             }
             ControlAction::ToggleTheme => {
-                self.wm.settings.appearance.dark = !self.wm.settings.appearance.dark;
-                if let Err(err) = self.wm.save_settings() {
-                    warn!(%err, "Failed to persist Settings.appearance.dark");
-                }
-                let appearance = self.wm.settings.appearance.clone();
-                let now: Duration = self.clock.now().into();
-                self.background.apply_appearance(&appearance, now);
-                self.on_shell_settings_changed();
+                // A manual choice ends the automatic schedule (as on macOS).
+                self.wm.settings.appearance.auto_theme = false;
+                let dark = !self.wm.settings.appearance.dark;
+                self.set_theme_dark(dark);
             }
             ControlAction::ToggleAirplane => {
                 if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {

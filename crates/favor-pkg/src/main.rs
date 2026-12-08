@@ -148,6 +148,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     theme.set_accent(favor_ui::accent_color(settings.appearance.accent));
     theme.set_animations(settings.appearance.animations);
     favor_ui::apply_accessibility!(ui.global::<Theme>(), &settings);
+    favor_ui::follow_settings!(ui, Theme);
 
     let file: PathBuf = std::env::args().nth(1).map(PathBuf::from).ok_or("usage: favor-pkg FILE")?;
     ui.set_app_name(pretty(&name_from_file(&file)).into());

@@ -145,6 +145,40 @@ pub mod picker {
     }
 }
 
+pub use favor_config;
+
+/// Keeps an app in step with the system settings while it runs: theme, accent colour,
+/// animations, accessibility and language change at once when Settings, the control centre or
+/// the automatic theme write them. `favor_ui::follow_settings!(ui, Theme);`
+#[macro_export]
+macro_rules! follow_settings {
+    ($ui:expr, $theme:ty) => {{
+        let weak = $ui.as_weak();
+        let root = $crate::favor_config::favor_root();
+        let mut watch = $crate::favor_config::Watcher::new(&root);
+        let mut lang = $crate::favor_config::i18n::lang().to_string();
+        let timer = slint::Timer::default();
+        timer.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(400), move || {
+            if !watch.changed() {
+                return;
+            }
+            let Some(ui) = weak.upgrade() else { return };
+            let s = $crate::favor_config::Settings::load(&root);
+            let t = ui.global::<$theme>();
+            t.set_dark(s.appearance.dark);
+            t.set_accent($crate::accent_color(s.appearance.accent));
+            t.set_animations(s.appearance.animations);
+            $crate::apply_accessibility!(t, &s);
+            if s.locale.language != lang {
+                lang = s.locale.language.clone();
+                $crate::apply_language(&lang);
+            }
+        });
+        // The watcher lives as long as the app.
+        std::mem::forget(timer);
+    }};
+}
+
 /// Applies Settings → Accessibility (high contrast, large text) to an app's `Theme` global:
 /// `favor_ui::apply_accessibility!(ui.global::<Theme>(), &settings);`
 #[macro_export]

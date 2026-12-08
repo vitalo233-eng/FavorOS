@@ -648,6 +648,7 @@ export component SearchComboRow inherits Rectangle {
     in property <string> empty-text: "—";
     in property <bool> divider: true;
     in property <length> popup-width: 440px;
+    in property <bool> enabled: true;
     callback query(string);
     callback picked(int);
 
@@ -675,11 +676,14 @@ export component SearchComboRow inherits Rectangle {
     }
 
     min-height: subtitle != "" ? 60px : 52px;
-    background: ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : transparent;
+    opacity: root.enabled ? 1.0 : 0.48;
+    animate opacity { duration: Theme.fast; }
+    background: !root.enabled ? transparent : ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : transparent;
     animate background { duration: Theme.fast; }
 
     ta := TouchArea {
-        mouse-cursor: pointer;
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
         clicked => { root.open-popup(); }
     }
 

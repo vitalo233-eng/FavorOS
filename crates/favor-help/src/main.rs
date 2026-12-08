@@ -26,6 +26,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     favor_ui::init_app("favor-help", &settings.locale.language);
     ui.set_dark(settings.appearance.dark);
     favor_ui::apply_accessibility!(ui.global::<Theme>(), &settings);
+    favor_ui::follow_settings!(ui, Theme);
     ui.set_accent_color(favor_ui::accent_color(settings.appearance.accent));
     ui.set_user_name(settings.session.user_name.as_str().into());
     ui.set_show_on_start(!marker(&root).exists());

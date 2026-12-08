@@ -223,6 +223,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     favor_ui::init_app("favor-viewer", &settings.locale.language);
     ui.set_dark(settings.appearance.dark);
     favor_ui::apply_accessibility!(ui.global::<Theme>(), &settings);
+    favor_ui::follow_settings!(ui, Theme);
     let _st = setup(&ui, args.get(1).map(PathBuf::from));
     ui.run()?;
     Ok(())
