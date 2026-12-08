@@ -61,7 +61,7 @@ impl Default for CompatDefaults {
         Self {
             windows_version: default_win_ver(),
             use_ntsync: true,
-            use_wayland: false,
+            use_wayland: true,
             enable_dxvk: true,
             enable_vkd3d: true,
             large_address_aware: true,
@@ -87,6 +87,10 @@ pub struct AppRule {
     pub env: BTreeMap<String, String>,
     #[serde(default)]
     pub extra_args: Vec<String>,
+    /// Overrides the Wine graphics driver for this program (false = X11 through XWayland,
+    /// e.g. for programs that need their tray icon).
+    #[serde(default)]
+    pub use_wayland: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -162,6 +166,9 @@ impl CompatDb {
                 profile.matched_rules.push(rule.name.clone());
                 if let Some(ref ver) = rule.windows_version {
                     profile.windows_version = ver.clone();
+                }
+                if let Some(w) = rule.use_wayland {
+                    profile.use_wayland = w && pe.subsystem.is_gui();
                 }
                 if let Some(gb) = rule.graphics_backend {
                     // Never downgrade VKD3D (DX12) to DXVK if a binary imports both DXGI/D3D11 and D3D12
@@ -306,11 +313,19 @@ mod tests {
 
         assert_eq!(profile.graphics_backend, GraphicsBackend::Vkd3d);
         assert!(profile.use_ntsync);
-        // X11 driver by default (tray, mature path); Wayland only by explicit rule.
-        assert!(!profile.use_wayland);
+        assert!(profile.use_wayland);
         assert!(profile.required_runtimes.contains("vcredist-2022"));
         assert!(profile.dll_overrides.contains_key("d3d12"));
         assert!(profile.formatted_dll_overrides().unwrap().contains("d3d12=native,builtin"));
+    }
+
+    #[test]
+    fn tray_programs_use_the_x11_driver() {
+        let db = CompatDb::load_default().expect("default db parses");
+        let bytes = PeBuilder::new_x64_gui().add_import("user32.dll", &["CreateWindowExW"]).build();
+        let pe = PeInfo::parse(&bytes).unwrap();
+        assert!(db.build_profile("Editor.exe", &pe).use_wayland);
+        assert!(!db.build_profile("Telegram.exe", &pe).use_wayland);
     }
 
     #[test]

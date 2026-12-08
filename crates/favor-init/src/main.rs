@@ -1990,6 +1990,11 @@ fn favor_session_env(favor_root: &Path) -> Vec<(String, String)> {
         ("PATH".into(), "/opt/favoros/runtime/bin:/usr/sbin:/usr/bin:/sbin:/bin".into()),
         ("FONTCONFIG_FILE".into(), "/etc/fonts/fonts.conf".into()),
         ("XDG_DATA_DIRS".into(), "/var/lib/favoros/flatpak/exports/share:/usr/local/share:/usr/share".into()),
+        // Native Wayland first (X11 only as the fallback): Qt, Electron, Firefox.
+        ("QT_QPA_PLATFORM".into(), "wayland;xcb".into()),
+        ("ELECTRON_OZONE_PLATFORM_HINT".into(), "auto".into()),
+        ("MOZ_ENABLE_WAYLAND".into(), "1".into()),
+        ("_JAVA_AWT_WM_NONREPARENTING".into(), "1".into()),
     ];
     if let Ok(tz) = std::env::var("TZ") {
         env.push(("TZ".into(), tz));

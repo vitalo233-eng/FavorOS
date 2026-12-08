@@ -368,7 +368,23 @@ fn user_env(u: &SessionUser) -> Vec<(String, String)> {
     // `wayland-0` in the user's own runtime dir (a link to the compositor socket, see
     // ensure_wayland_link): what toolkits and Flatpak's sandbox expect.
     v.push(("WAYLAND_DISPLAY".to_string(), "wayland-0".to_string()));
+    v.extend(wayland_first_env());
     v
+}
+
+/// Native Wayland first for toolkits that do not pick it on their own, with X11 as the fallback
+/// (Qt builds without the Wayland plugin, old Electron). GTK and Qt 6 choose Wayland already.
+pub fn wayland_first_env() -> Vec<(String, String)> {
+    [
+        ("QT_QPA_PLATFORM", "wayland;xcb"),
+        ("ELECTRON_OZONE_PLATFORM_HINT", "auto"),
+        ("MOZ_ENABLE_WAYLAND", "1"),
+        // Java (AWT) has no Wayland backend: behave well on XWayland with our window manager.
+        ("_JAVA_AWT_WM_NONREPARENTING", "1"),
+    ]
+    .iter()
+    .map(|(k, v)| (k.to_string(), v.to_string()))
+    .collect()
 }
 
 /// `/run/user/<uid>/wayland-0` → the compositor socket (as root, before dropping privileges).
