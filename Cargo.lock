@@ -2002,6 +2002,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "favor-svc"
+version = "0.1.0"
+dependencies = [
+ "favor-config",
+ "libc",
+ "tempfile",
+]
+
+[[package]]
 name = "favor-sys"
 version = "0.1.0"
 dependencies = [

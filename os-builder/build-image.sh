@@ -47,7 +47,7 @@ cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" \
     -p favor-exec -p favor-init -p favor-fwcore -p favor-comp
 COMP_BIN="${ROOT_DIR}/target/release/favor-comp"
 # New FavorOS apps (Slint): Settings, Firewall, App Store, installer.
-FAVOR_APPS=(favor-splash favor-settings favor-osk favor-clip favor-media favor-pdf favor-print favor-monitor favor-firewall favor-store favor-files favor-viewer favor-text favor-calc favor-help favor-portal favor-notifyd favor-install favor-terminal)
+FAVOR_APPS=(favor-svc favor-splash favor-settings favor-osk favor-clip favor-media favor-pdf favor-print favor-monitor favor-firewall favor-store favor-files favor-viewer favor-text favor-calc favor-help favor-portal favor-notifyd favor-install favor-terminal)
 cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" $(printf -- '-p %s ' "${FAVOR_APPS[@]}") \
     || echo "  ! some FavorOS apps did not build"
 FAVOR_APP_BINS=()
@@ -335,7 +335,10 @@ for applet in sh ash ls cat cp mv rm mkdir rmdir mount umount losetup dd ps top 
               egrep fgrep sed awk tr cut wc find xargs chmod chown ln touch readlink realpath \
               dirname basename which setsid getty vi less more sort uniq tee watch uptime date \
               tar gzip gunzip unzip md5sum sha256sum seq stat sync timeout diff printf pwd whoami \
-              nproc nslookup nc netstat chpasswd; do
+              nproc nslookup nc netstat chpasswd echo true false test [ [[ expr yes mktemp nohup \
+              usleep cmp od hexdump xxd base64 install mkfifo mknod paste nl fold split \
+              printenv tac rev strings flock logger su; do
+    "${BUSYBOX_BIN}" --list | grep -qxF -- "${applet}" || continue
     ln -sf busybox "${ROOTFS_DIR}/bin/${applet}"
 done
 
@@ -697,6 +700,13 @@ cp "${ROOT_DIR}"/assets/avatars/*.png "${ROOTFS_DIR}/usr/share/favoros/avatars/"
 # Compatibility with WiLi OS names (old binfmt module parameter, old shortcuts).
 ln -sf favor-win "${ROOTFS_DIR}/usr/bin/winos-exec"
 ln -sf favor-win "${ROOTFS_DIR}/usr/bin/winos"
+# Service manager: systemd-compatible commands (units from /usr/lib/systemd/system etc.).
+for cmd in systemctl journalctl service; do
+    ln -sf favor-svc "${ROOTFS_DIR}/usr/bin/${cmd}"
+done
+mkdir -p "${ROOTFS_DIR}/usr/sbin" "${ROOTFS_DIR}/usr/lib/systemd/system" "${ROOTFS_DIR}/etc/systemd/system"
+ln -sf ../bin/favor-svc "${ROOTFS_DIR}/usr/sbin/service"
+ln -sf ../bin/favor-svc "${ROOTFS_DIR}/usr/sbin/shutdown"
 # A WiLi OS stage 1 (initramfs still on the ESP) switch_roots into /sbin/winos-init.
 ln -sf favor-init "${ROOTFS_DIR}/sbin/winos-init"
 # X11 programs and AppImages: XWayland (started by favor-comp), xkbcomp, FUSE 2/3 for AppImages

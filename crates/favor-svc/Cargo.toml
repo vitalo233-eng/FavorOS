@@ -1,0 +1,13 @@
+[package]
+name = "favor-svc"
+version.workspace = true
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "FavorOS service manager: runs systemd .service units; systemctl / service / journalctl commands"
+
+[dependencies]
+libc.workspace = true
+favor-config.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

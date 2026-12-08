@@ -960,6 +960,24 @@ fn run_stage2() {
     init_firewall(favor_root);
     init_remote_services(favor_root);
     init_flatpak_store();
+    // Service manager (systemctl / service): user and package services, enabled ones start now.
+    if Path::new("/usr/bin/favor-svc").is_file() {
+        let _ = fs::create_dir_all("/var/log/services");
+        match OpenOptions::new().create(true).append(true).open("/var/log/services/favor-svc.out") {
+            Ok(f) => {
+                let f2 = f.try_clone().ok();
+                let mut c = Command::new("/usr/bin/favor-svc");
+                c.arg("daemon").stdin(Stdio::null()).stdout(Stdio::from(f));
+                if let Some(f2) = f2 {
+                    c.stderr(Stdio::from(f2));
+                }
+                if c.spawn().is_err() {
+                    eprintln!("[favor-init] favor-svc не запустился");
+                }
+            }
+            Err(e) => eprintln!("[favor-init] favor-svc: {e}"),
+        }
+    }
 
     // 8. Hardware & Runtime inventory report
     let has_gpu = (0..4).any(|i| Path::new(&format!("/dev/dri/card{i}")).exists())
