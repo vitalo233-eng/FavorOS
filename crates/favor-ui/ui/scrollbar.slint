@@ -1,0 +1,56 @@
+// Thin overlay scroll bar for a Flickable: always there (dimmed) when the content scrolls,
+// brighter and wider while scrolling or hovered; the thumb can be dragged and the track clicked.
+import { Theme } from "theme.slint";
+
+export component ScrollBar inherits Rectangle {
+    // The Flickable's state (bind `viewport-y <=> list.viewport-y`).
+    in-out property <length> viewport-y;
+    in property <length> content-height;
+    in property <length> visible-height;
+    width: 12px;
+    property <bool> scrollable: root.content-height > root.visible-height + 1px;
+    property <length> range: max(1px, root.content-height - root.visible-height);
+    property <length> thumb-h: max(36px, root.height * root.visible-height / max(1px, root.content-height));
+    property <length> thumb-y: (root.height - self.thumb-h) * clamp(-root.viewport-y / self.range, 0, 1);
+    // Shown for a moment after every scroll, and while hovered or dragged.
+    property <bool> active: ta.has-hover || ta.pressed;
+    changed viewport-y => { root.recent = true; fade.restart(); }
+    property <bool> recent;
+    fade := Timer { interval: 1200ms; running: false; triggered => { root.recent = false; self.running = false; } }
+    visible: self.scrollable;
+    opacity: root.active || root.recent ? 1 : 0.5;
+    animate opacity { duration: Theme.animations ? 220ms : 0ms; easing: ease-out; }
+    thumb := Rectangle {
+        x: parent.width - self.width - 2px;
+        y: root.thumb-y;
+        width: root.active ? 8px : 5px;
+        height: root.thumb-h;
+        border-radius: self.width / 2;
+        background: Theme.text.transparentize(root.active ? 0.45 : 0.62);
+        animate width, background { duration: Theme.animations ? 140ms : 0ms; easing: ease-out; }
+    }
+    property <length> grab-offset;
+    ta := TouchArea {
+        mouse-cursor: default;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                if self.mouse-y >= root.thumb-y && self.mouse-y <= root.thumb-y + root.thumb-h {
+                    root.grab-offset = self.mouse-y - root.thumb-y;
+                } else {
+                    // Track click: centre the thumb there.
+                    root.grab-offset = root.thumb-h / 2;
+                    root.move-to(self.mouse-y);
+                }
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.move-to(self.mouse-y);
+            }
+        }
+    }
+    function move-to(y: length) {
+        let t = clamp((y - root.grab-offset) / max(1px, root.height - root.thumb-h), 0, 1);
+        root.viewport-y = -t * root.range;
+    }
+}

@@ -1,5 +1,5 @@
 // FavorOS Store: Flathub apps through Flatpak. Source strings are English; ru/uk in po/.
-import { Theme, Icons, SearchField, Button, ButtonKind, Caption, Spinner, GlassBackdrop} from "@favor";
+import { Theme, Icons, SearchField, Button, ButtonKind, Caption, Spinner, GlassBackdrop, ScrollBar } from "@favor";
 export { Theme }
 
 export struct AppCard {
@@ -134,6 +134,8 @@ export component StoreWindow inherits Window {
     in property <bool> detail-queued;
     in property <string> error;
     in-out property <bool> detail-open;
+    // Scroll position of the app list (restored when coming back from an app page).
+    in-out property <length> list-scroll;
     in property <AppDetail> detail;
 
     callback search(string);
@@ -180,28 +182,28 @@ export component StoreWindow inherits Window {
                 SearchField {
                     placeholder: @tr("Search programs");
                     text <=> root.query;
-                    edited(t) => { root.detail-open = false; root.search(t); }
+                    edited(t) => { root.detail-open = false; root.list-scroll = 0; root.search(t); }
                 }
                 Rectangle { height: 8px; }
                 for s[i] in root.sections: NavItem {
                     icon: s.icon;
                     title: s.title;
                     selected: root.section == i && root.query == "" && !root.detail-open;
-                    clicked => { root.query = ""; root.detail-open = false; root.section = i; root.select-section(i); }
+                    clicked => { root.query = ""; root.detail-open = false; root.list-scroll = 0; root.section = i; root.select-section(i); }
                 }
                 Rectangle { height: 10px; }
                 NavItem {
                     icon: Icons.download;
                     title: @tr("Installed");
                     selected: root.section == 8 && root.query == "" && !root.detail-open;
-                    clicked => { root.query = ""; root.detail-open = false; root.section = 8; root.select-section(8); }
+                    clicked => { root.query = ""; root.detail-open = false; root.list-scroll = 0; root.section = 8; root.select-section(8); }
                 }
                 NavItem {
                     icon: Icons.update;
                     title: @tr("Updates");
                     badge: root.updates-count;
                     selected: root.section == 9 && root.query == "" && !root.detail-open;
-                    clicked => { root.query = ""; root.detail-open = false; root.section = 9; root.select-section(9); }
+                    clicked => { root.query = ""; root.detail-open = false; root.list-scroll = 0; root.section = 9; root.select-section(9); }
                 }
             }
             if root.free-space != "": Text {
@@ -394,9 +396,12 @@ export component StoreWindow inherits Window {
                         }
                     }
                 }
-                Flickable {
+                list := Flickable {
                     vertical-stretch: 1;
                     content-height: grid.height;
+                    // Kept outside this view (it is rebuilt after an app page): back from an
+                    // app, the list is where it was.
+                    viewport-y <=> root.list-scroll;
                     grid := Rectangle {
                         property <int> cols: self.width > 1100px ? 3 : self.width > 560px ? 2 : 1;
                         property <length> cw: (self.width - (cols - 1) * 12px) / cols;
@@ -412,6 +417,16 @@ export component StoreWindow inherits Window {
                             install => { root.install(a.id); }
                             launch => { root.launch(a.id); }
                         }
+                    }
+                    // Overlay bar: placed inside the scrolled content, so it follows the scroll
+                    // back to stay put on the right edge.
+                    ScrollBar {
+                        x: list.width - self.width;
+                        y: -root.list-scroll;
+                        height: list.height;
+                        viewport-y <=> root.list-scroll;
+                        content-height: grid.height;
+                        visible-height: list.height;
                     }
                 }
             }
