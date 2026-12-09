@@ -738,7 +738,14 @@ fn start_package_services(b: &str) {
         .map(String::from)
         .collect();
     let _ = Command::new("systemctl").arg("daemon-reload").stdout(Stdio::null()).stderr(Stdio::null()).status();
-    for n in wanted_units(&root_of(b)).into_iter().filter(|n| !base.contains(n)) {
+    let current: Vec<String> = wanted_units(&root_of(b)).into_iter().filter(|n| !base.contains(n)).collect();
+    // Services of packages removed since last time stop (no init in the box ran their prerm).
+    let seen_file = boxes_dir().join(b).join(".package-units");
+    for n in fs::read_to_string(&seen_file).unwrap_or_default().lines().filter(|n| !n.is_empty() && !current.iter().any(|c| c == n)) {
+        let _ = Command::new("systemctl").args(["stop", n]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    }
+    let _ = fs::write(&seen_file, current.join("\n"));
+    for n in current {
         let active = Command::new("systemctl")
             .args(["is-active", "-q", &n])
             .stdout(Stdio::null())

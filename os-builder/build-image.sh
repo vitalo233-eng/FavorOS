@@ -921,7 +921,7 @@ if [[ -x "$SUDO_SRC" && -f /usr/lib/x86_64-linux-gnu/security/pam_unix.so ]]; th
     NET_BT_BINS+=("$(readlink -f "$SUDO_SRC")")
     SEC="${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/security"
     mkdir -p "$SEC" "${ROOTFS_DIR}/etc/pam.d" "${ROOTFS_DIR}/etc/sudoers.d"
-    for m in pam_unix pam_deny pam_permit pam_env; do
+    for m in pam_unix pam_deny pam_permit pam_env pam_rootok; do
         cp -L "/usr/lib/x86_64-linux-gnu/security/$m.so" "$SEC/"
         NET_BT_BINS+=("/usr/lib/x86_64-linux-gnu/security/$m.so")
     done
@@ -932,6 +932,16 @@ if [[ -x "$SUDO_SRC" && -f /usr/lib/x86_64-linux-gnu/security/pam_unix.so ]]; th
     done
     printf 'auth     required pam_deny.so\naccount  required pam_deny.so\npassword required pam_deny.so\nsession  required pam_deny.so\n' \
         > "${ROOTFS_DIR}/etc/pam.d/other"
+    # su (instructions use it too): root switches without a password, others type the target's.
+    SU_SRC="$(dirname "$SUDO_SRC")/su"
+    if [[ -x "$SU_SRC" ]]; then
+        install -m 4755 -o root -g root "$(readlink -f "$SU_SRC")" "${ROOTFS_DIR}/usr/bin/su" 2>/dev/null \
+            || { cp -L "$SU_SRC" "${ROOTFS_DIR}/usr/bin/su"; chmod 4755 "${ROOTFS_DIR}/usr/bin/su"; }
+        NET_BT_BINS+=("$(readlink -f "$SU_SRC")")
+    fi
+    printf 'auth     sufficient pam_rootok.so\nauth     required pam_unix.so\naccount  required pam_unix.so\nsession  required pam_permit.so\n' \
+        > "${ROOTFS_DIR}/etc/pam.d/su"
+    cp "${ROOTFS_DIR}/etc/pam.d/su" "${ROOTFS_DIR}/etc/pam.d/su-l"
     cat > "${ROOTFS_DIR}/etc/sudoers" <<'SUDOERS'
 # FavorOS: administrators (Settings → Users) run commands as root with their own password.
 Defaults env_reset
