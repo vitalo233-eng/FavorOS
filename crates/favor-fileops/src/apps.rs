@@ -630,20 +630,55 @@ fn split_exec_tokens(exec: &str) -> Vec<String> {
     out
 }
 
-/// Third-party programs (Flatpak apps) run as the desktop user, not as root: wraps the command
-/// line with `favor-box as-user --` when called by a root process. FavorOS's own programs and
-/// commands that switch users themselves (favor-box, favor-win) are left alone.
+/// FavorOS programs that must stay root: they change the system (Settings, installer, store,
+/// firewall, printers), mount disks (Files), talk to the compositor's root socket, or switch
+/// users themselves (favor-box, favor-win).
+const ROOT_PROGRAMS: &[&str] = &[
+    "favor-settings", "favor-install", "favor-store", "favor-files", "favor-monitor", "favor-firewall",
+    "favor-pkg", "favor-svc", "favor-box", "favor-win", "favor-exec", "favor-init", "favor-comp", "favor-ctl",
+    "favor-print", "favor-record", "favor-osk", "favor-clip", "favor-remote", "favor-splash", "favor-picker",
+];
+
+/// The program a command line really starts (`sh -c "prog args"` → `prog`).
+fn effective_program(argv: &[String]) -> String {
+    let base = |p: &str| Path::new(p).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let first = argv.first().map(|p| base(p)).unwrap_or_default();
+    if matches!(first.as_str(), "sh" | "bash" | "dash") {
+        if let Some(i) = argv.iter().position(|a| a == "-c") {
+            if let Some(cmd) = argv.get(i + 1) {
+                let word = cmd.split_whitespace().find(|w| !w.contains('=') && *w != "exec" && *w != "env").unwrap_or("");
+                return base(word);
+            }
+        }
+    }
+    first
+}
+
+/// Programs run as the desktop user, not as root: wraps the command line with
+/// `favor-box as-user --` when called by a root process (the compositor, Files, Settings).
+/// Electron/Chromium apps refuse root outright ("Running as root without --no-sandbox"), and
+/// files a program saves must belong to the user. Only [`ROOT_PROGRAMS`] keep root.
 pub fn as_user_argv(argv: &[String]) -> Vec<String> {
-    let Some(prog) = argv.first() else { return vec![] };
-    let base = Path::new(prog).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let Some(_) = argv.first() else { return vec![] };
     // SAFETY: getuid is always safe.
     let root = unsafe { libc::getuid() } == 0;
-    if root && base == "flatpak" && Path::new("/usr/bin/favor-box").exists() {
+    let prog = effective_program(argv);
+    if root && !ROOT_PROGRAMS.contains(&prog.as_str()) && Path::new("/usr/bin/favor-box").exists() {
         let mut v = vec!["favor-box".to_string(), "as-user".to_string(), "--".to_string()];
         v.extend(argv.iter().cloned());
         return v;
     }
     argv.to_vec()
+}
+
+/// `Command` for `argv` that runs as the desktop user when the caller is root (see
+/// [`as_user_argv`]).
+pub fn user_command(argv: &[&str]) -> Command {
+    let owned: Vec<String> = argv.iter().map(|s| s.to_string()).collect();
+    let full = as_user_argv(&owned);
+    let mut c = Command::new(&full[0]);
+    c.args(&full[1..]);
+    c
 }
 
 /// Launches `app` with `target` (inside `favor-terminal -e` if `app.terminal` is true).
@@ -652,7 +687,7 @@ pub fn launch_with_app(app: &AppEntry, target: &Path) -> io::Result<()> {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "empty Exec"));
     };
     if app.terminal {
-        Command::new("favor-terminal").arg("-e").arg(&prog).args(&args).spawn()?;
+        user_command(&["favor-terminal", "-e"]).arg(&prog).args(&args).spawn()?;
     } else {
         let mut full = vec![prog.clone()];
         full.extend(args.iter().cloned());
@@ -732,6 +767,14 @@ pub fn run_linux_program(path: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn effective_program_sees_through_sh_c() {
+        let a: Vec<String> = ["sh", "-c", "env FOO=1 favor-box run ubuntu gimp"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(effective_program(&a), "favor-box");
+        let b: Vec<String> = vec!["/usr/bin/favor-terminal".into()];
+        assert_eq!(effective_program(&b), "favor-terminal");
+    }
 
     #[test]
     fn flatpak_runs_as_user_only_when_root() {

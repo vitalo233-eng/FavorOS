@@ -2217,12 +2217,12 @@ fn open_path(ui: &FilesWindow, state: &Shared, path: PathBuf, kind: Kind) {
         .unwrap_or("")
         .to_ascii_lowercase();
     let result = if kind == Kind::Image {
-        std::process::Command::new("favor-viewer")
+        favor_fileops::apps::user_command(&["favor-viewer"])
             .arg(&path)
             .spawn()
             .map(|_| ())
     } else if matches!(kind, Kind::Text | Kind::Code) {
-        std::process::Command::new("favor-text")
+        favor_fileops::apps::user_command(&["favor-text"])
             .arg(&path)
             .spawn()
             .map(|_| ())
@@ -2232,7 +2232,7 @@ fn open_path(ui: &FilesWindow, state: &Shared, path: PathBuf, kind: Kind) {
             .spawn()
             .map(|_| ())
     } else {
-        std::process::Command::new("xdg-open")
+        favor_fileops::apps::user_command(&["xdg-open"])
             .arg(&path)
             .spawn()
             .map(|_| ())
@@ -4518,7 +4518,7 @@ fn wire(ui: &FilesWindow, state: Shared) {
                     }
                 })
         };
-        let _ = std::process::Command::new("favor-terminal").arg("--cwd").arg(&dir).spawn();
+        let _ = favor_fileops::apps::user_command(&["favor-terminal", "--cwd"]).arg(&dir).spawn();
     });
 
     // Quick Look (Spacebar)
