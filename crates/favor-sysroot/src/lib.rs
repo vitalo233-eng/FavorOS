@@ -475,12 +475,20 @@ pub mod accounts {
             }
             out.push(l.to_string());
         }
+        // The installer's account is an administrator and a desktop user: its login is a member
+        // of the desktop and admin groups (sudo asks for its own password).
         let groups: Vec<String> = group
             .lines()
             .map(|l| {
                 let f: Vec<&str> = l.split(':').collect();
                 if f.len() >= 3 && f[2] == "1000" {
                     format!("{login}:{}", f[1..].join(":"))
+                } else if f.len() >= 4 && (DESKTOP_GROUPS.contains(&f[0]) || ADMIN_GROUPS.contains(&f[0])) {
+                    let mut members: Vec<&str> = f[3].split(',').filter(|m| !m.is_empty()).collect();
+                    if !members.contains(&login) {
+                        members.push(login);
+                    }
+                    format!("{}:{}:{}:{}", f[0], f[1], f[2], members.join(","))
                 } else {
                     l.to_string()
                 }
@@ -678,10 +686,11 @@ mod account_tests {
     #[test]
     fn desktop_account_takes_the_login_name() {
         let pw = "root:x:0:0:FavorOS Administrator:/root:/usr/bin/fish\nalex:x:0:0:Alex:/root:/bin/sh\nuser:x:1000:1000:FavorOS User:/home/Alex:/usr/bin/fish\n";
-        let gr = "root:x:0:\nvideo:x:44:\nuser:x:1000:\n";
+        let gr = "root:x:0:\nsudo:x:27:\nvideo:x:44:\nuser:x:1000:\n";
         let (p, g) = rewrite_accounts(pw, gr, "Alex", "alex");
         assert_eq!(p, "root:x:0:0:FavorOS Administrator:/root:/usr/bin/bash\nalex:x:1000:1000:Alex:/home/Alex:/usr/bin/bash\n");
-        assert_eq!(g, "root:x:0:\nvideo:x:44:\nalex:x:1000:\n");
+        // The installer's account: desktop groups and administrator (sudo).
+        assert_eq!(g, "root:x:0:\nsudo:x:27:alex\nvideo:x:44:alex\nalex:x:1000:\n");
         // Idempotent.
         assert_eq!(rewrite_accounts(&p, &g, "Alex", "alex"), (p.clone(), g.clone()));
     }

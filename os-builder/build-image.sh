@@ -119,6 +119,9 @@ user:x:1000:1000:FavorOS User:/var/lib/favoros/drive_c/Users/User:/usr/bin/bash
 EOF
 cat > "${ROOTFS_DIR}/etc/group" <<'EOF'
 root:x:0:
+wheel:x:10:
+sudo:x:27:
+render:x:992:
 video:x:44:
 audio:x:29:
 messagebus:x:100:
@@ -906,6 +909,40 @@ if [[ -f "${EXTRA_DRIVERS}/usr/lib/7zip/7z" ]]; then
     NET_BT_BINS+=("${EXTRA_DRIVERS}/usr/lib/7zip/7z" "${EXTRA_DRIVERS}/usr/lib/7zip/7z.so")
     printf '#!/bin/sh\nexec /usr/lib/7zip/7z "$@"\n' > "${ROOTFS_DIR}/usr/bin/7z"
     chmod 0755 "${ROOTFS_DIR}/usr/bin/7z"
+fi
+# sudo for administrators (group `sudo`), with their own password: sudo-rs + a minimal PAM
+# stack (pam_unix against /etc/shadow).
+SUDO_SRC=/usr/lib/cargo/bin/sudo
+[[ -x "$SUDO_SRC" ]] || SUDO_SRC=/usr/bin/sudo
+if [[ -x "$SUDO_SRC" && -f /usr/lib/x86_64-linux-gnu/security/pam_unix.so ]]; then
+    echo "  + Packing sudo (administrators, own password) + PAM..."
+    install -m 4755 -o root -g root "$(readlink -f "$SUDO_SRC")" "${ROOTFS_DIR}/usr/bin/sudo" 2>/dev/null \
+        || { cp -L "$SUDO_SRC" "${ROOTFS_DIR}/usr/bin/sudo"; chmod 4755 "${ROOTFS_DIR}/usr/bin/sudo"; }
+    NET_BT_BINS+=("$(readlink -f "$SUDO_SRC")")
+    SEC="${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/security"
+    mkdir -p "$SEC" "${ROOTFS_DIR}/etc/pam.d" "${ROOTFS_DIR}/etc/sudoers.d"
+    for m in pam_unix pam_deny pam_permit pam_env; do
+        cp -L "/usr/lib/x86_64-linux-gnu/security/$m.so" "$SEC/"
+        NET_BT_BINS+=("/usr/lib/x86_64-linux-gnu/security/$m.so")
+    done
+    [[ -x /usr/sbin/unix_chkpwd ]] && cp -L /usr/sbin/unix_chkpwd "${ROOTFS_DIR}/usr/sbin/" && NET_BT_BINS+=(/usr/sbin/unix_chkpwd)
+    for svc in sudo sudo-i; do
+        printf 'auth     required pam_unix.so\naccount  required pam_unix.so\nsession  required pam_permit.so\n' \
+            > "${ROOTFS_DIR}/etc/pam.d/$svc"
+    done
+    printf 'auth     required pam_deny.so\naccount  required pam_deny.so\npassword required pam_deny.so\nsession  required pam_deny.so\n' \
+        > "${ROOTFS_DIR}/etc/pam.d/other"
+    cat > "${ROOTFS_DIR}/etc/sudoers" <<'SUDOERS'
+# FavorOS: administrators (Settings → Users) run commands as root with their own password.
+Defaults env_reset
+Defaults pwfeedback
+Defaults secure_path="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+Defaults timestamp_timeout=5
+root  ALL=(ALL:ALL) ALL
+%sudo ALL=(ALL:ALL) ALL
+@includedir /etc/sudoers.d
+SUDOERS
+    chmod 0440 "${ROOTFS_DIR}/etc/sudoers"
 fi
 # Screen reader voice: espeak-ng (from build/extra-drivers), Russian/Ukrainian/English only.
 ESPEAK_LIB="${EXTRA_DRIVERS}/usr/lib/x86_64-linux-gnu"
