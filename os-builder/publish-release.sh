@@ -17,6 +17,7 @@ if [ -z "${TAG}" ]; then
 fi
 [[ "${TAG}" == v* ]] || TAG="v${TAG}"
 VER="${TAG#v}"
+NAME="$(sed -n 's/^FAVOR_RELEASE_NAME=//p' "$(cd "$(dirname "$0")/.." && pwd)/release.env" 2>/dev/null)"
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD_DIR="${ROOT_DIR}/build"
@@ -32,9 +33,6 @@ fi
 
 SQSH_SRC="${BUILD_DIR}/favor-rootfs.sqsh"
 ISO_SRC="${BUILD_DIR}/favoros-${VER}-x86_64.iso"
-if [ ! -f "${ISO_SRC}" ] && [ -f "${BUILD_DIR}/favoros-0.5-x86_64.iso" ]; then
-    ISO_SRC="${BUILD_DIR}/favoros-0.5-x86_64.iso"
-fi
 
 if [ ! -f "${SQSH_SRC}" ]; then
     echo "Ошибка: не найден ${SQSH_SRC}. Запустите ./os-builder/build-image.sh."
@@ -58,11 +56,17 @@ ASSETS+=("${STAGE_DIR}/SHA256SUMS.txt")
 echo "[FavorOS Release] Контрольные суммы SHA-256:"
 cat "${STAGE_DIR}/SHA256SUMS.txt"
 
-NOTES="FavorOS ${VER} — автономный релиз с поддержкой атомарных OTA-обновлений.
+NOTES_FILE="${ROOT_DIR}/docs/releases/${TAG}.md"
+if [ -f "${NOTES_FILE}" ]; then
+    NOTES="$(cat "${NOTES_FILE}")"
+else
+    NOTES="FavorOS ${VER} ${NAME}
 
-- **OTA RootFS**: \`favoros-rootfs.sqsh\` (автоматически скачивается и проверяется по SHA-256 в «Настройки системы → Обновление ОС» или \`favor update --apply\`)
+- **OTA RootFS**: \`favoros-rootfs.sqsh\` (скачивается и проверяется по SHA-256 в «Настройки → Обновления» или \`favor update --apply\`)
 - **Загрузочный UEFI/Ventoy ISO**: \`favoros-${VER}-x86_64.iso\`
 - **Контрольные суммы**: \`SHA256SUMS.txt\`"
+fi
+TITLE="FavorOS ${VER} ${NAME}"
 
 if command -v gh >/dev/null 2>&1; then
     echo "[FavorOS Release] Публикация через gh CLI..."
@@ -71,7 +75,7 @@ if command -v gh >/dev/null 2>&1; then
     else
         gh release create "${TAG}" "${ASSETS[@]}" \
             --repo "${REPO}" \
-            --title "FavorOS ${VER}" \
+            --title "${TITLE}" \
             --notes "${NOTES}"
     fi
     echo "[FavorOS Release] Готово: https://github.com/${REPO}/releases/tag/${TAG}"
@@ -94,7 +98,7 @@ REL_JSON="$(curl -fsSL \
     "${API}/tags/${TAG}" 2>/dev/null || true)"
 
 if [ -z "${REL_JSON}" ]; then
-    PAYLOAD="$(python3 -c 'import json,sys; print(json.dumps({"tag_name":sys.argv[1],"name":f"FavorOS {sys.argv[2]}","body":sys.argv[3],"draft":False,"prerelease":False}))' "${TAG}" "${VER}" "${NOTES}")"
+    PAYLOAD="$(python3 -c 'import json,sys; print(json.dumps({"tag_name":sys.argv[1],"name":sys.argv[2],"body":sys.argv[3],"draft":False,"prerelease":False}))' "${TAG}" "${TITLE}" "${NOTES}")"
     REL_JSON="$(curl -fsSL -X POST \
         -H "Authorization: Bearer ${GITHUB_TOKEN}" \
         -H "Accept: application/vnd.github+json" \

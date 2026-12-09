@@ -64,59 +64,25 @@ jobs:
       - name: Run workspace tests
         run: cargo test --workspace
 
-      - name: Build FavorOS core binaries (release)
-        run: |
-          cargo build --release \
-            -p favor-init \
-            -p favor-exec \
-            -p favor-dwm \
-            -p favor-fwcore \
-            -p favor-shell \
-            -p favor-installer
-
-      - name: Package release archive & SHA256SUMS
-        run: |
-          VER="${{ steps.tag.outputs.ver }}"
-          mkdir -p "dist/favoros-${VER}-x86_64"
-          cp target/release/favor-init \
-             target/release/favoros \
-             target/release/favor-dwm \
-             target/release/favor-fwcore \
-             target/release/favor-shell \
-             target/release/favor-installer \
-             "dist/favoros-${VER}-x86_64/"
-          cp config/compat-db.toml "dist/favoros-${VER}-x86_64/"
-          tar -C dist -cJf "dist/favoros-userspace-${VER}-x86_64.tar.xz" \
-            "favoros-${VER}-x86_64"
-          (cd dist && sha256sum "favoros-userspace-${VER}-x86_64.tar.xz" > SHA256SUMS-userspace.txt)
-
+      # The system images (OTA RootFS SquashFS, ISO, SHA256SUMS.txt) are built and uploaded from
+      # the build machine with os-builder/publish-release.sh — they need the kernel, drivers and
+      # Wine that do not exist on a CI runner. Here: tests, then the release page itself.
       - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${{ steps.tag.outputs.tag }}"
           VER="${{ steps.tag.outputs.ver }}"
-          printf '%s\n' \
-            "## FavorOS ${VER}" \
-            "" \
-            "Автономная Windows-совместимая ОС на базе ядра Linux и системной оркестрации на Rust." \
-            "" \
-            "### Обновление установленной FavorOS" \
-            "- В интерфейсе ОС: **Настройки системы → Обновление ОС → Проверить обновления**" \
-            "- В терминале: \`favor update\` / \`favor update --apply\`" \
-            "" \
-            "> Для полной OTA-раздачи SquashFS-образа (\`favoros-rootfs.sqsh\`), загрузочного ISO (\`favoros-${VER}-x86_64.iso\`) и \`SHA256SUMS.txt\` выполните локально:" \
-            "> \`./os-builder/publish-release.sh ${TAG}\`" \
-            > dist/RELEASE_NOTES.md
+          NAME="$(sed -n 's/^FAVOR_RELEASE_NAME=//p' release.env 2>/dev/null)"
+          NOTES="docs/releases/${TAG}.md"
+          if [ ! -f "${NOTES}" ]; then
+            NOTES=dist-notes.md
+            printf '%s\n' "## FavorOS ${VER} ${NAME}" "" \
+              "Обновление установленной FavorOS: **Настройки → Обновления → Проверить обновления**." \
+              > "${NOTES}"
+          fi
           if gh release view "${TAG}" >/dev/null 2>&1; then
-            gh release upload "${TAG}" \
-              "dist/favoros-userspace-${VER}-x86_64.tar.xz" \
-              dist/SHA256SUMS-userspace.txt \
-              --clobber
+            gh release edit "${TAG}" --title "FavorOS ${VER} ${NAME}" --notes-file "${NOTES}"
           else
-            gh release create "${TAG}" \
-              "dist/favoros-userspace-${VER}-x86_64.tar.xz" \
-              dist/SHA256SUMS-userspace.txt \
-              --title "FavorOS ${VER}" \
-              --notes-file dist/RELEASE_NOTES.md
+            gh release create "${TAG}" --title "FavorOS ${VER} ${NAME}" --notes-file "${NOTES}"
           fi
