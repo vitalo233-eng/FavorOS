@@ -176,19 +176,28 @@ pub fn wire(ui: &SettingsWindow, root: &Path) {
         let weak = ui.as_weak();
         ui.on_kb_light_changed(move || {
             if let Some(ui) = weak.upgrade() {
-                favor_sys::hardware::write_kbd_backlight(ui.get_kb_light().round().max(0.0) as u32);
+                // In the background: the LED can take long to answer (embedded controller).
+                favor_sys::hardware::set_kbd_backlight_async(ui.get_kb_light().round().max(0.0) as u32);
             }
         });
+        // Polled off the UI thread (a read can hang on the embedded controller).
         let weak = ui.as_weak();
-        let timer = slint::Timer::default();
-        timer.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(1000), move || {
-            if let (Some(ui), Some((cur, _))) = (weak.upgrade(), favor_sys::hardware::read_kbd_backlight()) {
-                if (ui.get_kb_light().round() as u32) != cur {
-                    ui.set_kb_light(cur as f32);
+        std::thread::spawn(move || loop {
+            std::thread::sleep(std::time::Duration::from_millis(1000));
+            let Some((cur, _)) = favor_sys::hardware::read_kbd_backlight() else { continue };
+            let w = weak.clone();
+            if slint::invoke_from_event_loop(move || {
+                if let Some(ui) = w.upgrade() {
+                    if (ui.get_kb_light().round() as u32) != cur {
+                        ui.set_kb_light(cur as f32);
+                    }
                 }
+            })
+            .is_err()
+            {
+                return;
             }
         });
-        std::mem::forget(timer);
     }
     let state = Rc::new(std::cell::RefCell::new((InputConfig::load(&root), Shortcuts::load(&root))));
     {
