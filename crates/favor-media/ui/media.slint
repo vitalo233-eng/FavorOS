@@ -164,8 +164,12 @@ export component MediaWindow inherits Window {
 
         // Pointer activity: show controls, click toggles pause, double click fullscreen.
         TouchArea {
-            mouse-cursor: root.controls-visible || !root.loaded ? default : none;
+            // Hidden only over a playing video while its controls are away; any movement brings
+            // it back (`moved` fires only with a button held, so follow the hover position).
+            mouse-cursor: root.controls-visible || !root.loaded || !root.has-video || root.paused ? default : none;
             moved => { root.activity(); }
+            changed mouse-x => { root.activity(); }
+            changed mouse-y => { root.activity(); }
             clicked => { root.activity(); if root.loaded { root.toggle-pause(); } }
             double-clicked => { root.toggle-fullscreen(); }
         }
@@ -232,7 +236,11 @@ export component MediaWindow inherits Window {
             border-color: #FFFFFF1A;
             drop-shadow-blur: 30px;
             drop-shadow-color: #000000AA;
-            TouchArea { moved => { root.activity(); } }
+            TouchArea {
+                moved => { root.activity(); }
+                changed mouse-x => { root.activity(); }
+                changed mouse-y => { root.activity(); }
+            }
 
             VerticalLayout {
                 padding-left: 22px;
