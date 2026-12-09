@@ -249,6 +249,8 @@ fn create(b: &str) {
     setup(d);
     // Its own base commands stay inside; what gets installed later is exported (sync_bins).
     export::write_baseline_bins(&root_of(b), &dir);
+    // Its own packages: when only these are left, the box removes itself (drop_box_if_unused).
+    write_baseline_pkgs(b);
     // The box's own base services: never started for the host (see favor-svc).
     let _ = fs::write(dir.join(".baseline-units"), wanted_units(&root_of(b)).join("\n"));
     let _ = fs::remove_file(dir.join(".partial"));
@@ -856,6 +858,9 @@ fn pm(cmd: &str, args: &[String]) -> i32 {
     let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
     let code = run_in(b, &refs, false);
     sync_box(b, false);
+    if is_removal(cmd, args) {
+        drop_box_if_unused(b);
+    }
     code
 }
 
@@ -899,7 +904,8 @@ fn ensure_yay() {
         rm -rf /tmp/yay-bin-build\n";
     if run_in("arch", &["sh", "-c", script], false) != 0 {
         die(pick("не удалось подготовить yay", "could not set up yay", "не вдалося підготувати yay"));
-    }
+    }    // yay and its build tools belong to the box, not to the user.
+    write_baseline_pkgs("arch");
 }
 
 /// Installs a package file into the matching box (dependencies from the distro's repositories).
@@ -1038,6 +1044,9 @@ fn get(source: &str, pkg: &str, remove: bool) -> i32 {
     let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
     let code = run_tracked(b, &refs, 42.0, 97.0);
     sync_box(b, false);
+    if remove {
+        drop_box_if_unused(b);
+    }
     if code == 0 {
         progress(100.0);
         event("DONE", &["0"]);
@@ -1067,6 +1076,68 @@ fn installed(b: &str) -> i32 {
 /// Removes the program behind a box menu entry (`stem` = the original `.desktop` name inside the
 /// box): finds the package that owns it, removes it with the box's package manager, refreshes the
 /// menu (Settings → Apps → Remove).
+/// Packages the user asked for in box `b` (not pulled in as dependencies); `None` = unknown.
+fn user_packages(b: &str) -> Option<std::collections::BTreeSet<String>> {
+    let script = match b {
+        "arch" => "pacman -Qqe",
+        "fedora" => "dnf repoquery --userinstalled --queryformat '%{name}\\n' 2>/dev/null || dnf history userinstalled",
+        _ => "apt-mark showmanual",
+    };
+    let out = enter_cmd(b, &["sh", "-c", script]).stderr(Stdio::null()).output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    Some(String::from_utf8_lossy(&out.stdout).lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect())
+}
+
+/// Records the box's own packages (its base system and FavorOS's setup) right after setup.
+fn write_baseline_pkgs(b: &str) {
+    if let Some(set) = user_packages(b) {
+        let path = boxes_dir().join(b).join(".baseline-pkgs");
+        let mut all: std::collections::BTreeSet<String> =
+            fs::read_to_string(&path).unwrap_or_default().lines().map(str::to_string).filter(|l| !l.is_empty()).collect();
+        all.extend(set);
+        let _ = fs::write(path, all.into_iter().collect::<Vec<_>>().join("\n"));
+    }
+}
+
+/// A box nothing was installed into any more goes away by itself (its disk space back). Only
+/// when its base package list is known and no program from it is running; repositories added
+/// on FavorOS stay (system/apt) and come back with a new box.
+fn drop_box_if_unused(b: &str) {
+    if !exists(b) {
+        return;
+    }
+    let Ok(base) = fs::read_to_string(boxes_dir().join(b).join(".baseline-pkgs")) else { return };
+    let base: std::collections::BTreeSet<&str> = base.lines().collect();
+    let Some(now) = user_packages(b) else { return };
+    if now.iter().any(|p| !base.contains(p.as_str())) {
+        return;
+    }
+    // Anything still running inside it (its root is the box)?
+    let root = fs::canonicalize(root_of(b)).unwrap_or_else(|_| root_of(b));
+    let busy = fs::read_dir("/proc").into_iter().flatten().flatten().any(|e| {
+        e.file_name().to_string_lossy().chars().all(|c| c.is_ascii_digit())
+            && fs::read_link(e.path().join("root")).is_ok_and(|r| r == root)
+    });
+    if busy {
+        return;
+    }
+    export::remove_all(b, &export::apps_dir());
+    export::sync_bins(b, Path::new("/nonexistent"), Path::new("/nonexistent"), &export::bin_dir());
+    let _ = fs::remove_dir_all(boxes_dir().join(b));
+    say(&tr!("Контейнер {0} больше не нужен — удалён", "Container {0} is no longer needed — removed", "Контейнер {0} більше не потрібен — видалено", b));
+    event("BOXREMOVED", &[b]);
+}
+
+/// `apt remove …`, `dnf remove …`, `pacman -R…`: an uninstall.
+fn is_removal(cmd: &str, args: &[String]) -> bool {
+    args.iter().any(|a| {
+        matches!(a.as_str(), "remove" | "purge" | "autoremove" | "erase" | "autopurge")
+            || ((cmd == "pacman" || cmd == "yay" || cmd == "paru") && a.starts_with("-R"))
+    })
+}
+
 fn remove_app(b: &str, stem: &str) -> i32 {
     if !exists(b) {
         return 1;
@@ -1092,6 +1163,7 @@ fn remove_app(b: &str, stem: &str) -> i32 {
     };
     let code = run_in(b, &remove, false);
     sync_box(b, true);
+    drop_box_if_unused(b);
     code
 }
 
