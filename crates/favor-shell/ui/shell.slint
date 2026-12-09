@@ -681,10 +681,12 @@ export component PowerMenuWindow inherits Window {
     in property <string> user-name;
     in property <bool> show-lock: true;
     in property <bool> show-logout: true;
+    in property <bool> show-hibernate;
     in property <float> progress: 1.0;
     callback lock();
     callback logout();
     callback sleep();
+    callback hibernate();
     callback restart();
     callback shutdown();
     callback cancel();
@@ -697,6 +699,8 @@ export component PowerMenuWindow inherits Window {
         user-name: root.user-name;
         show-lock: root.show-lock;
         show-logout: root.show-logout;
+        show-hibernate: root.show-hibernate;
+        hibernate => { root.hibernate(); }
         progress: root.progress;
         lock => { root.lock(); }
         logout => { root.logout(); }

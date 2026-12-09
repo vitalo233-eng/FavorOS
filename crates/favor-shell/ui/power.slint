@@ -38,6 +38,9 @@ export component PowerMenu inherits Rectangle {
     callback restart();
     callback shutdown();
     callback cancel();
+    // Hibernation is set up (swap file for the memory image): offer it.
+    in property <bool> show-hibernate;
+    callback hibernate();
     background: #02040ACC.transparentize(1 - clamp(root.progress, 0, 1));
     TouchArea { width: parent.width; height: parent.height; clicked => { root.cancel(); } }
     VerticalLayout {
@@ -52,6 +55,7 @@ export component PowerMenu inherits Rectangle {
             if root.show-lock: PowerAction { icon: Icons.lock; title: @tr("Lock"); clicked => { root.lock(); } }
             if root.show-logout: PowerAction { icon: Icons.logout; title: @tr("Log out"); clicked => { root.logout(); } }
             PowerAction { icon: Icons.sleep; title: @tr("Sleep"); clicked => { root.sleep(); } }
+            if root.show-hibernate: PowerAction { icon: Icons.moon; title: @tr("Hibernate"); clicked => { root.hibernate(); } }
             PowerAction { icon: Icons.restart; title: @tr("Restart"); clicked => { root.restart(); } }
             PowerAction { icon: Icons.power; title: @tr("Shut down"); danger: true; clicked => { root.shutdown(); } }
         }

@@ -29,6 +29,7 @@ pub enum PowerAction {
     Lock,
     Logout,
     Sleep,
+    Hibernate,
     Restart,
     Shutdown,
     Cancel,
@@ -155,6 +156,7 @@ impl PowerMenuLayer {
         bind_cb!(on_lock, PowerAction::Lock);
         bind_cb!(on_logout, PowerAction::Logout);
         bind_cb!(on_sleep, PowerAction::Sleep);
+        bind_cb!(on_hibernate, PowerAction::Hibernate);
         bind_cb!(on_restart, PowerAction::Restart);
         bind_cb!(on_shutdown, PowerAction::Shutdown);
         bind_cb!(on_cancel, PowerAction::Cancel);
@@ -239,6 +241,7 @@ impl PowerMenuLayer {
             .set_user_name(SharedString::from(user_name));
         self.component.set_show_lock(!from_lock_screen);
         self.component.set_show_logout(!from_lock_screen);
+        self.component.set_show_hibernate(hibernation_available());
         self.adapter.request_redraw_now();
     }
 
@@ -314,6 +317,7 @@ impl PowerMenuLayer {
             PowerAction::Lock => self.component.invoke_lock(),
             PowerAction::Logout => self.component.invoke_logout(),
             PowerAction::Sleep => self.component.invoke_sleep(),
+            PowerAction::Hibernate => self.component.invoke_hibernate(),
             PowerAction::Restart => self.component.invoke_restart(),
             PowerAction::Shutdown => self.component.invoke_shutdown(),
             PowerAction::Cancel => self.component.invoke_cancel(),

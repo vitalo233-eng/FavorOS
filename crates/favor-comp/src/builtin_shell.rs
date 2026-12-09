@@ -4025,7 +4025,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             self.builtin_shell.power_action_hook = Some(hook);
             match action {
                 PowerAction::Cancel => self.close_power_menu(),
-                PowerAction::Lock | PowerAction::Sleep => {
+                PowerAction::Lock | PowerAction::Sleep | PowerAction::Hibernate => {
                     self.close_power_menu();
                     self.lock_builtin_session();
                 }
@@ -4064,6 +4064,18 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                             warn!(%err, "Failed to suspend system via /sys/power/state");
                         }
                     });
+            }
+            PowerAction::Hibernate => {
+                self.close_power_menu();
+                self.lock_builtin_session();
+                info!("PowerMenu: Hibernate — locking, then the memory image to disk");
+                let _ = std::thread::Builder::new().name("favor-hibernate".to_string()).spawn(|| {
+                    // Let the locked frame reach the screen first (it is what comes back).
+                    std::thread::sleep(Duration::from_millis(250));
+                    if let Err(err) = favor_shell::power::hibernate_or_suspend() {
+                        warn!(%err, "Hibernation failed");
+                    }
+                });
             }
             PowerAction::Restart | PowerAction::Shutdown => {
                 self.close_power_menu();
