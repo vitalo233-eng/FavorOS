@@ -767,6 +767,11 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let pointer_loc = self.pointer.current_location();
         if wl_pointer::ButtonState::Pressed == state {
             self.super_tap_pending = None;
+            // A context menu opened under a still pointer has not had its pointer focus or
+            // position yet: settle both first, so the first click picks the item.
+            if self.builtin_shell.is_context_menu_open() {
+                self.refresh_pointer_focus();
+            }
         }
 
         if self.session_lock.is_locked() {

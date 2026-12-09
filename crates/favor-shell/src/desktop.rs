@@ -355,6 +355,35 @@ pub fn scan_desktop_dir(dir: &Path) -> Vec<DesktopEntry> {
     scan_desktop_dir_with_options(dir, false, DesktopSort::Name, false)
 }
 
+/// The desktop runs inside the compositor (as root): what it creates in the user's Desktop —
+/// new folders and files, pasted copies, archives, extracted folders, its layout file — would
+/// stay root's, and the user could not change or delete it. Hands such top-level entries (and
+/// what is inside them) over to the folder's owner.
+pub fn hand_over_to_folder_owner(dir: &Path) {
+    use std::os::unix::fs::MetadataExt;
+    let Ok(meta) = fs::metadata(dir) else { return };
+    let (uid, gid) = (meta.uid(), meta.gid());
+    if uid == 0 {
+        return;
+    }
+    fn chown_tree(p: &Path, uid: u32, gid: u32, depth: u32) {
+        let _ = std::os::unix::fs::lchown(p, Some(uid), Some(gid));
+        if depth == 0 {
+            return;
+        }
+        if fs::symlink_metadata(p).is_ok_and(|m| m.is_dir()) {
+            for e in fs::read_dir(p).into_iter().flatten().flatten() {
+                chown_tree(&e.path(), uid, gid, depth - 1);
+            }
+        }
+    }
+    for e in fs::read_dir(dir).into_iter().flatten().flatten() {
+        if e.metadata().is_ok_and(|m| m.uid() == 0) {
+            chown_tree(&e.path(), uid, gid, 32);
+        }
+    }
+}
+
 /// Lists entries in `dir` with configurable hidden visibility and sort order.
 pub fn scan_desktop_dir_with_options(
     dir: &Path,
@@ -2072,6 +2101,7 @@ impl DesktopLayer {
 
     /// Re-scans the Desktop folder, reloads `.favor-layout.toml` & Finder tags, and queues thumbnails.
     pub fn refresh_icons(&mut self) {
+        hand_over_to_folder_owner(&self.desktop_path);
         if !self.component.get_show_icons() {
             self.entries.clear();
             self.placed.clear();

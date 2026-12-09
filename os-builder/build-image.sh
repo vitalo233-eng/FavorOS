@@ -893,6 +893,18 @@ if [[ -f "${EXTRA_DRIVERS}/usr/bin/rclone" ]]; then
     echo "  + Packing rclone (network places)..."
     install -m 0755 "${EXTRA_DRIVERS}/usr/bin/rclone" "${ROOTFS_DIR}/usr/bin/rclone"
 fi
+# Archives in Files and on the desktop: zip (compress with deflate, large files) and 7-Zip
+# (.7z and other formats; unzip and tar are there already).
+if [[ -f "${EXTRA_DRIVERS}/usr/bin/zip" ]]; then
+    install -m 0755 "${EXTRA_DRIVERS}/usr/bin/zip" "${ROOTFS_DIR}/usr/bin/zip"
+fi
+if [[ -f "${EXTRA_DRIVERS}/usr/lib/7zip/7z" ]]; then
+    echo "  + Packing zip and 7-Zip..."
+    mkdir -p "${ROOTFS_DIR}/usr/lib/7zip"
+    cp -a "${EXTRA_DRIVERS}/usr/lib/7zip/7z" "${EXTRA_DRIVERS}/usr/lib/7zip/7z.so" "${ROOTFS_DIR}/usr/lib/7zip/"
+    printf '#!/bin/sh\nexec /usr/lib/7zip/7z "$@"\n' > "${ROOTFS_DIR}/usr/bin/7z"
+    chmod 0755 "${ROOTFS_DIR}/usr/bin/7z"
+fi
 # Screen reader voice: espeak-ng (from build/extra-drivers), Russian/Ukrainian/English only.
 ESPEAK_LIB="${EXTRA_DRIVERS}/usr/lib/x86_64-linux-gnu"
 if [[ -f "${EXTRA_DRIVERS}/usr/bin/espeak-ng" && -d "${ESPEAK_LIB}/espeak-ng-data" ]]; then
