@@ -392,6 +392,61 @@ void main() {
 }
 "#;
 
+/// Hot-corner pressure glow & trigger flash: quarter-circle radial accent gradient with an
+/// expanding luminous light-wave ring on activation.
+const HOT_CORNER_FX_SHADER: &str = r#"
+precision mediump float;
+varying vec2 v_coords;
+uniform vec2 size;
+uniform float alpha;
+uniform vec2 u_origin;
+uniform vec3 u_color;
+uniform float u_glow_radius;
+uniform float u_glow_alpha;
+uniform float u_ring_radius;
+uniform float u_ring_width;
+uniform float u_ring_alpha;
+#if defined(DEBUG_FLAGS)
+uniform float tint;
+#endif
+
+void main() {
+    vec2 p = v_coords * size;
+    float dist = length(p - u_origin);
+
+    float r = dist / max(u_glow_radius, 1.0);
+    float s = clamp(1.0 - r, 0.0, 1.0);
+    float outer = s * s * sqrt(s);
+    float core = exp(-r * r * 5.5) * 0.45 * (1.0 - smoothstep(0.80, 1.0, r));
+    float glow_a = clamp((outer + core) * u_glow_alpha, 0.0, 0.65);
+    vec3 glow_rgb = mix(u_color, vec3(1.0), core * 0.25);
+
+    float ring_a = 0.0;
+    vec3 ring_rgb = u_color;
+    if (u_ring_alpha > 0.001) {
+        float inv_w = 1.0 / max(u_ring_width, 1.0);
+        float rd = (dist - u_ring_radius) * inv_w;
+        float crest = exp(-(rd * rd) * 2.6);
+        float wake_d = (dist - (u_ring_radius - u_ring_width * 0.55)) * inv_w;
+        float wake = exp(-(wake_d * wake_d) * 0.7) * 0.35;
+        float quad_fade = 1.0 - smoothstep(0.84, 1.0, dist / max(min(size.x, size.y), 1.0));
+        ring_a = clamp((crest + wake) * u_ring_alpha * quad_fade, 0.0, 0.70);
+        ring_rgb = mix(u_color, vec3(1.0), crest * 0.35);
+    }
+
+    vec3 rgb = ring_rgb * ring_a + glow_rgb * glow_a * (1.0 - ring_a);
+    float a = clamp(ring_a + glow_a * (1.0 - ring_a), 0.0, 1.0);
+    vec4 out_col = vec4(rgb * alpha, a * alpha);
+
+#if defined(DEBUG_FLAGS)
+    if (tint == 1.0) {
+        out_col = vec4(0.0, 0.2, 0.0, 0.2) + out_col * 0.8;
+    }
+#endif
+    gl_FragColor = out_col;
+}
+"#;
+
 /// Circular-reveal overlay shader: shows the captured old-theme snapshot outside an expanding
 /// soft-feathered circle while leaving the interior transparent, with a luminous accent rim.
 const THEME_REVEAL_TEX_SHADER: &str = r#"#version 100
@@ -467,6 +522,8 @@ pub struct GlesShaders {
     pub shadow: GlesPixelProgram,
     pub snap_preview: GlesPixelProgram,
     pub rounded_fill: GlesPixelProgram,
+    pub hot_corner_fx: GlesPixelProgram,
+    pub launch_fx: GlesPixelProgram,
     pub rounded_tex: GlesTexProgram,
     pub genie: GlesTexProgram,
     pub wallpaper_image: GlesTexProgram,
@@ -502,6 +559,29 @@ impl GlesShaders {
                 UniformName::new("u_fill", UniformType::_4f),
                 UniformName::new("u_border", UniformType::_4f),
                 UniformName::new("u_radius", UniformType::_1f),
+            ],
+        )?;
+        let hot_corner_fx = renderer.compile_custom_pixel_shader(
+            HOT_CORNER_FX_SHADER,
+            &[
+                UniformName::new("u_origin", UniformType::_2f),
+                UniformName::new("u_color", UniformType::_3f),
+                UniformName::new("u_glow_radius", UniformType::_1f),
+                UniformName::new("u_glow_alpha", UniformType::_1f),
+                UniformName::new("u_ring_radius", UniformType::_1f),
+                UniformName::new("u_ring_width", UniformType::_1f),
+                UniformName::new("u_ring_alpha", UniformType::_1f),
+            ],
+        )?;
+        let launch_fx = renderer.compile_custom_pixel_shader(
+            crate::launch_fx::LAUNCH_FX_SHADER,
+            &[
+                UniformName::new("u_tip", UniformType::_2f),
+                UniformName::new("u_center", UniformType::_2f),
+                UniformName::new("u_color", UniformType::_3f),
+                UniformName::new("u_radii", UniformType::_4f),
+                UniformName::new("u_arc", UniformType::_4f),
+                UniformName::new("u_style", UniformType::_2f),
             ],
         )?;
         let rounded_tex = renderer.compile_custom_texture_shader(
@@ -554,6 +634,8 @@ impl GlesShaders {
             shadow,
             snap_preview,
             rounded_fill,
+            hot_corner_fx,
+            launch_fx,
             rounded_tex,
             genie,
             wallpaper_image,
@@ -592,6 +674,7 @@ pub struct ShaderCache {
     commits: HashMap<Id, (u64, CommitCounter)>,
     window_snapshots: HashMap<u64, WindowSnapshot>,
     closing_snapshots: HashMap<u64, WindowSnapshot>,
+    launch_fx_sw_cache: Option<(u64, MemoryRenderBuffer)>,
 }
 
 impl ShaderCache {
@@ -1556,17 +1639,143 @@ type RoundedHeaderElement<R> = RoundedSurfaceElement<MemoryRenderBufferRenderEle
 
 smithay::backend::renderer::element::render_elements! {
     pub CustomRenderElements<R> where
-        R: ImportAll + ImportMem;
+        R: FavorRenderer;
     Pointer=PointerRenderElement<R>,
     Surface=WaylandSurfaceRenderElement<R>,
+    Shader=FavorPixelShaderElement,
+    Memory=MemoryRenderBufferRenderElement<R>,
 }
 
-impl<R: Renderer> std::fmt::Debug for CustomRenderElements<R> {
+impl<R: FavorRenderer> std::fmt::Debug for CustomRenderElements<R> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Pointer(arg0) => f.debug_tuple("Pointer").field(arg0).finish(),
             Self::Surface(arg0) => f.debug_tuple("Surface").field(arg0).finish(),
+            Self::Shader(arg0) => f.debug_tuple("Shader").field(arg0).finish(),
+            Self::Memory(arg0) => f.debug_tuple("Memory").field(arg0).finish(),
             Self::_GenericCatcher(arg0) => f.debug_tuple("_GenericCatcher").field(arg0).finish(),
+        }
+    }
+}
+
+/// Pushes the cursor-adjacent launch feedback droplet/ring into `out` when active.
+/// Uses `LAUNCH_FX_SHADER` on GLES and falls back to a cached CPU raster buffer on Pixman.
+pub fn push_launch_fx_element<R>(
+    out: &mut Vec<CustomRenderElements<R>>,
+    wm: &WmState,
+    cursor_pos: Point<f64, Logical>,
+    scale: Scale<f64>,
+    renderer: &mut R,
+    shader_cache: &mut ShaderCache,
+) where
+    R: FavorRenderer,
+    R::TextureId: Clone + Send + Texture + 'static,
+{
+    let Some(sample) = wm.launch_fx.sample(cursor_pos, wm.animations_enabled()) else {
+        return;
+    };
+    let dark = wm.settings.appearance.dark;
+    let dark_f = if dark { 1.0_f32 } else { 0.0_f32 };
+    let acc = wm.settings.appearance.accent.rgb();
+    let accent = [
+        ((acc >> 16) & 0xFF) as f32 / 255.0,
+        ((acc >> 8) & 0xFF) as f32 / 255.0,
+        (acc & 0xFF) as f32 / 255.0,
+    ];
+    let aa = (0.65 / scale.x.max(1.0) as f32).max(0.35);
+
+    if let Some(shaders) = renderer.gles_shaders(shader_cache) {
+        let state_hash = hash_f32s(&[
+            sample.area.loc.x as f32,
+            sample.area.loc.y as f32,
+            sample.tip_in_quad[0],
+            sample.tip_in_quad[1],
+            sample.center_in_quad[0],
+            sample.center_in_quad[1],
+            accent[0],
+            accent[1],
+            accent[2],
+            sample.radii[0],
+            sample.radii[1],
+            sample.radii[2],
+            sample.radii[3],
+            sample.arc[0],
+            sample.arc[1],
+            sample.arc[2],
+            sample.arc[3],
+            sample.alpha,
+            dark_f,
+            aa,
+        ]);
+        let id = wm.launch_fx.element_id().clone();
+        let commit = shader_cache.commit_for(&id, state_hash);
+        out.push(CustomRenderElements::Shader(FavorPixelShaderElement::new(
+            shaders.launch_fx,
+            id,
+            commit,
+            sample.area,
+            false,
+            sample.alpha,
+            vec![
+                Uniform::new("u_tip", sample.tip_in_quad),
+                Uniform::new("u_center", sample.center_in_quad),
+                Uniform::new("u_color", accent),
+                Uniform::new("u_radii", sample.radii),
+                Uniform::new("u_arc", sample.arc),
+                Uniform::new("u_style", [dark_f, aa]),
+            ],
+        )));
+    } else {
+        let sw_hash = hash_f32s(&[
+            sample.tip_in_quad[0],
+            sample.tip_in_quad[1],
+            sample.center_in_quad[0],
+            sample.center_in_quad[1],
+            accent[0],
+            accent[1],
+            accent[2],
+            sample.radii[0],
+            sample.radii[1],
+            sample.radii[2],
+            sample.radii[3],
+            sample.arc[0],
+            sample.arc[1],
+            sample.arc[2],
+            sample.arc[3],
+            sample.alpha,
+            dark_f,
+            scale.x as f32,
+        ]);
+        let buffer = match shader_cache.launch_fx_sw_cache.as_ref() {
+            Some((cached_hash, buf)) if *cached_hash == sw_hash => buf.clone(),
+            _ => {
+                let (w, h, rgba) =
+                    crate::launch_fx::rasterize_sample_rgba(&sample, accent, dark, scale.x);
+                let buf = MemoryRenderBuffer::from_slice(
+                    &rgba,
+                    Fourcc::Abgr8888,
+                    (w, h),
+                    1,
+                    Transform::Normal,
+                    None,
+                );
+                shader_cache.launch_fx_sw_cache = Some((sw_hash, buf.clone()));
+                buf
+            }
+        };
+        let phys_w = ((sample.area.size.w as f64) * scale.x.clamp(1.0, 4.0)).round().max(1.0);
+        let phys_h = ((sample.area.size.h as f64) * scale.x.clamp(1.0, 4.0)).round().max(1.0);
+        let src = Rectangle::from_size(Size::from((phys_w, phys_h)));
+        if let Ok(elem) = MemoryRenderBufferRenderElement::from_buffer(
+            renderer,
+            sample.area.loc.to_f64().to_physical(scale),
+            &buffer,
+            Some(1.0),
+            Some(src),
+            Some(sample.area.size),
+            Kind::Unspecified,
+        ) {
+            out.push(CustomRenderElements::Memory(elem));
         }
     }
 }
@@ -2570,6 +2779,70 @@ fn push_snap_preview_element<R>(
     }
 }
 
+fn push_hot_corner_fx_element<R>(
+    elements: &mut Vec<OutputRenderElements<R, WindowRenderElement<R>>>,
+    output: &Output,
+    output_geo: Rectangle<i32, Logical>,
+    wm: &WmState,
+    builtin_shell: &BuiltinShell,
+    primary_output_name: Option<&str>,
+    shaders: Option<&GlesShaders>,
+    shader_cache: &mut ShaderCache,
+) where
+    R: FavorRenderer,
+    R::TextureId: Clone + Send + Texture + 'static,
+{
+    let Some(shaders) = shaders else {
+        return;
+    };
+    let Some((id, sample)) = builtin_shell.hot_corner_fx_sample(
+        output,
+        primary_output_name,
+        output_geo.size,
+        wm.animations_enabled(),
+    ) else {
+        return;
+    };
+    let acc = wm.settings.appearance.accent.rgb();
+    let cr = ((acc >> 16) & 0xFF) as f32 / 255.0;
+    let cg = ((acc >> 8) & 0xFF) as f32 / 255.0;
+    let cb = (acc & 0xFF) as f32 / 255.0;
+    let state_hash = hash_f32s(&[
+        sample.area.loc.x as f32,
+        sample.area.loc.y as f32,
+        sample.area.size.w as f32,
+        sample.area.size.h as f32,
+        sample.origin_in_quad[0],
+        sample.origin_in_quad[1],
+        cr,
+        cg,
+        cb,
+        sample.glow_radius,
+        sample.glow_alpha,
+        sample.ring_radius,
+        sample.ring_width,
+        sample.ring_alpha,
+    ]);
+    let commit = shader_cache.commit_for(id, state_hash);
+    elements.push(OutputRenderElements::Shader(FavorPixelShaderElement::new(
+        shaders.hot_corner_fx.clone(),
+        id.clone(),
+        commit,
+        sample.area,
+        false,
+        1.0,
+        vec![
+            Uniform::new("u_origin", sample.origin_in_quad),
+            Uniform::new("u_color", [cr, cg, cb]),
+            Uniform::new("u_glow_radius", sample.glow_radius),
+            Uniform::new("u_glow_alpha", sample.glow_alpha),
+            Uniform::new("u_ring_radius", sample.ring_radius),
+            Uniform::new("u_ring_width", sample.ring_width),
+            Uniform::new("u_ring_alpha", sample.ring_alpha),
+        ],
+    )));
+}
+
 fn hash_f32s(values: &[f32]) -> u64 {
     let mut h: u64 = 0xcbf29ce484222325;
     for &v in values {
@@ -2848,6 +3121,23 @@ where
             .map(OutputRenderElements::from)
             .collect::<Vec<_>>();
         if include_screenshot_ui {
+            if builtin_shell.is_hot_corner_fx_visible(
+                output,
+                primary_output_name,
+                wm.animations_enabled(),
+            ) {
+                let shaders = renderer.gles_shaders(shader_cache);
+                push_hot_corner_fx_element(
+                    &mut elements,
+                    output,
+                    output_geo,
+                    wm,
+                    builtin_shell,
+                    primary_output_name,
+                    shaders.as_ref(),
+                    shader_cache,
+                );
+            }
             if let Some(flash_elem) = builtin_shell.render_screenshot_flash_element(output, scale) {
                 elements.push(flash_elem);
             }
@@ -2872,6 +3162,20 @@ where
         .into_iter()
         .map(OutputRenderElements::from)
         .collect::<Vec<_>>();
+
+    // Hot-corner pressure glow & trigger flash: above all windows and panels, below the cursor.
+    if include_screenshot_ui {
+        push_hot_corner_fx_element(
+            &mut elements,
+            output,
+            output_geo,
+            wm,
+            builtin_shell,
+            primary_output_name,
+            shaders.as_ref(),
+            shader_cache,
+        );
+    }
 
     // Built-in modal PowerMenu above every other layer.
     if let Some(pm_elem) =

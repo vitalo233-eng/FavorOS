@@ -137,6 +137,8 @@ pub fn render_all(dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let root = std::env::temp_dir().join("favor-files-shots-demo");
     build_demo_tree(&root);
     let cfg = root.join("config");
+    let net_data = root.join("net-data");
+    let net_run = root.join("net-run");
     let xbel_file = root.join("recently-used.xbel");
     let tcache = root.join("thumbs");
     let mimeapps = root.join("mimeapps.list");
@@ -150,6 +152,8 @@ pub fn render_all(dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
             user: "Alex".into(),
             lang: "ru".into(),
             config_dir: cfg,
+            net_data_dir: net_data.clone(),
+            net_runtime_dir: net_run,
             xbel_path: xbel_file.clone(),
             thumb_cache_dir: tcache,
             mimeapps_path: mimeapps,
@@ -198,6 +202,42 @@ pub fn render_all(dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
             removable: true,
             is_system: false,
         });
+
+        // Demo network mounts & recent servers (screenshot mode only).
+        st.extra_demo_net_mounted.push(sys_net::Mounted {
+            address: "sftp://alex@dev.favoros.local/srv/builds".into(),
+            mount_point: root.join("net-run/favor-net/sftp-alex@dev.favoros.local"),
+            title: "alex@dev.favoros.local".into(),
+        });
+        st.extra_demo_net_mounted.push(sys_net::Mounted {
+            address: "smb://nas.local/Media".into(),
+            mount_point: root.join("net-run/favor-net/smb-nas.local-Media"),
+            title: "Media on nas.local".into(),
+        });
+        st.net_recent = vec![
+            "sftp://alex@dev.favoros.local/srv/builds".into(),
+            "smb://nas.local/Media".into(),
+            "davs://alex@cloud.example.com/remote.php/dav/files/alex".into(),
+            "ftp://ftp.mirror.example.org/pub/releases".into(),
+        ];
+        st.net_passwords.apply(
+            "sftp://alex@dev.favoros.local/srv/builds",
+            "alex",
+            "",
+            false,
+            Some("demo"),
+            None,
+            netplaces::RememberMode::Session,
+        );
+        st.net_passwords.apply(
+            "davs://alex@cloud.example.com/remote.php/dav/files/alex",
+            "alex",
+            "",
+            false,
+            Some("demo"),
+            None,
+            netplaces::RememberMode::Session,
+        );
     }
 
     open_new_tab(&ui, &state, projects.clone());
@@ -363,6 +403,39 @@ pub fn render_all(dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     capture_both("15-drag-drop")?;
     ui.set_drag(DragUi::default());
     ui.set_drag_bookmark_active(false);
+
+    // 9. Network Places: "Other Locations" page (Connected + Recent Servers + Connect bar)
+    ui.invoke_go_place(netplaces::LOC_OTHER_LOCATIONS.into());
+    ui.set_net_connect_address("smb://nas.local/Backups".into());
+    ui.set_net_connect_hint(SharedString::new());
+    ui.set_net_help_open(false);
+    capture_both("16-other-locations")?;
+
+    // 10. "Other Locations" with "?" Supported Formats popover open
+    ui.set_net_help_open(true);
+    capture_both("17-other-locations-help")?;
+    ui.set_net_help_open(false);
+
+    // 11. Network Server Login Dialog (glass card, SMB with domain, anonymous toggle, 3 remember modes)
+    ui.set_net_auth(NetAuthUi {
+        open: true,
+        address: "smb://nas.local/Backups".into(),
+        title: "Backups on nas.local".into(),
+        scheme: "smb".into(),
+        badge: "SMB".into(),
+        show_domain: true,
+        can_anonymous: true,
+        anonymous: false,
+        username: "alex".into(),
+        password: "••••••••••••".into(),
+        domain: "HOMEGROUP".into(),
+        remember_mode: 1,
+        has_saved_pass: false,
+        busy: false,
+        error: SharedString::new(),
+    });
+    capture_both("18-net-connect-dialog")?;
+    ui.set_net_auth(NetAuthUi::default());
 
     let _ = std::fs::remove_dir_all(&root);
     Ok(())

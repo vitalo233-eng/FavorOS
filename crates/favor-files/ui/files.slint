@@ -2,7 +2,7 @@
 // Source strings are English; ru/uk translations live in po/.
 import { Theme, Icons, SearchField, Button, ButtonKind, Caption, Slider, Spinner, GlassBackdrop} from "@favor";
 import {
-    Item, TabInfo, Breadcrumb, Place, DriveInfo, TagInfo,
+    Item, TabInfo, Breadcrumb, Place, DriveInfo, NetPlaceInfo, RecentServerInfo, NetAuthUi, TagInfo,
     HistoryEntry, PathSuggestion, ColumnData, PreviewInfo,
     JobUi, ConflictUi, BatchPreviewRow, AppItem, TemplateItem,
     QuickLookUi, PropertiesUi, DragUi, Kinds, Swipe
@@ -10,14 +10,15 @@ import {
 import { Sidebar } from "sidebar.slint";
 import { TabStrip, Toolbar } from "toolbar.slint";
 import { IconsView, ListViewPane, ColumnsView, GalleryView } from "views.slint";
+import { OtherLocationsView } from "netplaces.slint";
 import {
     QuickLookOverlay, PropertiesPanel, BatchRenameDialog,
-    ConflictDialog, OpenWithDialog, OperationsPopover
+    ConflictDialog, OpenWithDialog, OperationsPopover, NetConnectDialog
 } from "dialogs.slint";
 
 export {
     Theme, Icons, Kinds, Swipe,
-    Item, TabInfo, Breadcrumb, Place, DriveInfo, TagInfo,
+    Item, TabInfo, Breadcrumb, Place, DriveInfo, NetPlaceInfo, RecentServerInfo, NetAuthUi, TagInfo,
     HistoryEntry, PathSuggestion, ColumnData, PreviewInfo,
     JobUi, ConflictUi, BatchPreviewRow, AppItem, TemplateItem,
     QuickLookUi, PropertiesUi, DragUi
@@ -115,6 +116,7 @@ export component FilesWindow inherits Window {
     in property <bool> can-back;
     in property <bool> can-forward;
     in property <bool> in-trash;
+    in property <bool> in-other-locations;
     in property <bool> loading;
     in-out property <string> error;
     in-out property <string> toast;
@@ -131,6 +133,12 @@ export component FilesWindow inherits Window {
     in property <[Place]> favorites;
     in property <[Place]> bookmarks;
     in property <[DriveInfo]> drives;
+    in property <[NetPlaceInfo]> net-places;
+    in property <[RecentServerInfo]> recent-servers;
+    in-out property <string> net-connect-address;
+    in-out property <string> net-connect-hint;
+    in-out property <bool> net-help-open;
+    in-out property <NetAuthUi> net-auth;
     in property <[TagInfo]> tags;
     in property <int> trash-count;
     in property <bool> drag-bookmark-active;
@@ -356,6 +364,18 @@ export component FilesWindow inherits Window {
     out property <string> t-undo-done: @tr("Undone");
     out property <string> t-redo-done: @tr("Redone");
     out property <string> t-archive-stem: @tr("Archive");
+    out property <string> t-other-locations: @tr("Other Locations");
+    out property <string> t-net-disconnected: @tr("Disconnected from server");
+    out property <string> t-net-err-empty: @tr("Enter a server address, e.g. sftp://user@host or smb://server/share");
+    out property <string> t-net-err-scheme: @tr("Unsupported protocol. Use sftp://, ftp://, ftps://, smb://, dav://, or davs://");
+    out property <string> t-net-err-host: @tr("Enter a valid server hostname or IP address");
+    out property <string> t-net-err-port: @tr("Invalid port number (must be between 1 and 65535)");
+    out property <string> t-net-err-format: @tr("Invalid server address. Click ? to see supported formats");
+    out property <string> t-net-err-auth: @tr("Authentication failed. Check your username and password.");
+    out property <string> t-net-err-unreachable: @tr("Server is unreachable. Check the address and network connection.");
+    out property <string> t-net-err-share: @tr("Shared folder not found on the server.");
+    out property <string> t-net-err-tool: @tr("Required network tool is missing: {}", "{}");
+    out property <string> t-net-err-timeout: @tr("Connection timed out.");
 
     pure public function kind-name(k: string) -> string { Kinds.name(k) }
 
@@ -371,6 +391,7 @@ export component FilesWindow inherits Window {
         root.ops-open = false;
         root.menu-open = false;
         root.templates-sub-open = false;
+        root.net-help-open = false;
     }
 
     public function open-context-menu(x: length, y: length, on-item: bool) {
@@ -438,6 +459,13 @@ export component FilesWindow inherits Window {
     callback mount-drive(string);
     callback eject-drive(string);
     callback drive-properties(string);
+    callback disconnect-net-place(string);
+    callback net-address-edited(string);
+    callback net-connect-address-submit(string);
+    callback net-connect-recent(string);
+    callback net-remove-recent(string);
+    callback net-auth-submit();
+    callback net-auth-cancel();
     callback toggle-tag-on-selected(string);
 
     callback toggle-search();
@@ -522,7 +550,7 @@ export component FilesWindow inherits Window {
         key-pressed(e) => {
             if root.naming || root.confirming || root.editing-path
                 || root.batch-open || root.open-with-open || root.conflict.open
-                || root.props-panel.open || root.quicklook.open
+                || root.props-panel.open || root.quicklook.open || root.net-auth.open
             {
                 if e.text == Key.Escape {
                     root.naming = false;
@@ -531,6 +559,7 @@ export component FilesWindow inherits Window {
                     root.open-with-open = false;
                     if root.props-panel.open { root.close-properties(); }
                     if root.quicklook.open { root.close-quicklook(); }
+                    if root.net-auth.open { root.net-auth-cancel(); }
                     return accept;
                 }
                 return reject;
@@ -611,7 +640,7 @@ export component FilesWindow inherits Window {
             }
 
             // Finder type-ahead prefix jump (when search bar is closed)
-            if !e.modifiers.control && !e.modifiers.alt && !e.modifiers.meta
+            if !root.in-other-locations && !e.modifiers.control && !e.modifiers.alt && !e.modifiers.meta
                 && e.text != "" && e.text != " " && e.text != Key.Tab
             {
                 root.type-ahead-char(e.text);
@@ -626,6 +655,7 @@ export component FilesWindow inherits Window {
                 favorites: root.favorites;
                 bookmarks: root.bookmarks;
                 drives: root.drives;
+                net-places: root.net-places;
                 tags: root.tags;
                 current-place: root.current-place;
                 trash-count: root.trash-count;
@@ -660,6 +690,7 @@ export component FilesWindow inherits Window {
                     root.trash-menu-open = true;
                 }
                 eject-drive(id) => { root.eject-drive(id); }
+                disconnect-net-place(mp) => { root.disconnect-net-place(mp); }
                 drop-bookmark => { root.bookmark-selected(); root.drag-cancel(); }
                 drag-hover-target-changed(p, lbl) => { root.drag-hover-target(p, lbl); }
                 drag-drop-on-place(p) => { root.drag-drop-target(p, false, false, false); }
@@ -842,8 +873,23 @@ export component FilesWindow inherits Window {
                     vertical-stretch: 1;
                     clip: true;
 
+                    // Virtual "Other Locations" network places page
+                    if root.in-other-locations: OtherLocationsView {
+                        net-places: root.net-places;
+                        recent-servers: root.recent-servers;
+                        connect-address <=> root.net-connect-address;
+                        connect-hint: root.net-connect-hint;
+                        help-open <=> root.net-help-open;
+                        open-mount(mp) => { root.go-place(mp); keys.focus(); }
+                        disconnect-mount(mp) => { root.disconnect-net-place(mp); }
+                        connect-recent(addr) => { root.net-connect-recent(addr); }
+                        remove-recent(addr) => { root.net-remove-recent(addr); }
+                        connect-submitted(addr) => { root.net-connect-address-submit(addr); }
+                        address-edited(t) => { root.net-address-edited(t); }
+                    }
+
                     // Empty state
-                    if root.is-empty && !root.loading && root.view-mode != 2: VerticalLayout {
+                    if !root.in-other-locations && root.is-empty && !root.loading && root.view-mode != 2: VerticalLayout {
                         alignment: center;
                         spacing: 10px;
                         Image {
@@ -864,7 +910,7 @@ export component FilesWindow inherits Window {
 
                     // 0. Icons View
                     icons-v := IconsView {
-                        visible: root.view-mode == 0 && !root.is-empty;
+                        visible: !root.in-other-locations && root.view-mode == 0 && !root.is-empty;
                         items: root.visible-items;
                         content-height: root.virtual-content-height;
                         icon-size: root.icon-size-px * 1px;
@@ -897,7 +943,7 @@ export component FilesWindow inherits Window {
 
                     // 1. List View
                     list-v := ListViewPane {
-                        visible: root.view-mode == 1 && !root.is-empty;
+                        visible: !root.in-other-locations && root.view-mode == 1 && !root.is-empty;
                         items: root.visible-items;
                         content-height: root.virtual-content-height;
                         sort-column: root.sort-column;
@@ -939,7 +985,7 @@ export component FilesWindow inherits Window {
                     }
 
                     // 2. Columns View
-                    if root.view-mode == 2: ColumnsView {
+                    if !root.in-other-locations && root.view-mode == 2: ColumnsView {
                         columns: root.miller-columns;
                         preview: root.preview;
                         target-scroll-x: root.miller-scroll-x;
@@ -951,7 +997,7 @@ export component FilesWindow inherits Window {
                     }
 
                     // 3. Gallery View
-                    if root.view-mode == 3 && !root.is-empty: GalleryView {
+                    if !root.in-other-locations && root.view-mode == 3 && !root.is-empty: GalleryView {
                         filmstrip: root.gallery-items;
                         preview: root.preview;
                         selected-film-index: root.gallery-selected;
@@ -1016,7 +1062,7 @@ export component FilesWindow inherits Window {
                         }
 
                         // Finder-style icon size slider in Icons view
-                        if root.view-mode == 0: HorizontalLayout {
+                        if !root.in-other-locations && root.view-mode == 0: HorizontalLayout {
                             spacing: 6px;
                             alignment: center;
                             VerticalLayout {
@@ -1557,6 +1603,13 @@ export component FilesWindow inherits Window {
         if root.conflict.open: ConflictDialog {
             conflict <=> root.conflict;
             resolve(choice, all) => { root.resolve-conflict(choice, all); }
+        }
+
+        // ---------- Network Server Login Dialog ----------
+        if root.net-auth.open: NetConnectDialog {
+            auth <=> root.net-auth;
+            submit => { root.net-auth-submit(); }
+            cancel => { root.net-auth-cancel(); keys.focus(); }
         }
 
         // ---------- Name / Rename Dialog (with stem-only selection on F2!) ----------

@@ -8,7 +8,7 @@
 
 import { Theme, Icons, Button, ButtonKind, Caption, Toggle, Spinner, SearchField } from "@favor";
 import {
-    JobUi, ConflictUi, BatchPreviewRow, AppItem, QuickLookUi, PropertiesUi, TagInfo, Kinds
+    JobUi, ConflictUi, BatchPreviewRow, AppItem, QuickLookUi, PropertiesUi, TagInfo, Kinds, NetAuthUi
 } from "types.slint";
 
 component DialogCard inherits Rectangle {
@@ -1302,6 +1302,470 @@ export component OperationsPopover inherits Rectangle {
                             color: Theme.text-dim;
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+// ---------- 7. Network Server Login Dialog (SFTP / FTP / SMB / WebDAV) ----------
+
+component RememberOption inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: 32px;
+    border-radius: 7px;
+    opacity: enabled ? 1.0 : 0.48;
+    background: selected ? Theme.accent-soft
+        : ta.has-hover && enabled ? Theme.surface-hover : transparent;
+    animate background { duration: Theme.fast; }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 9px;
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Rectangle {
+                width: 15px;
+                height: 15px;
+                border-radius: 8px;
+                border-width: root.selected ? 4.5px : 1.5px;
+                border-color: root.selected ? Theme.accent : Theme.text-faint;
+                background: transparent;
+                animate border-width, border-color { duration: Theme.fast; }
+            }
+        }
+
+        Text {
+            text: root.label;
+            font-size: 12px;
+            font-weight: root.selected ? 600 : 400;
+            color: root.selected ? Theme.text : Theme.text-dim;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component NetConnectDialog inherits Rectangle {
+    in-out property <NetAuthUi> auth;
+    callback submit();
+    callback cancel();
+
+    private property <bool> revealed: false;
+    private property <bool> show-password: false;
+
+    init => {
+        root.revealed = true;
+    }
+
+    background: root.revealed ? Theme.scrim : #00000000;
+    animate background { duration: Theme.normal; easing: ease-out; }
+
+    TouchArea {
+        clicked => {
+            if !root.auth.busy {
+                root.cancel();
+            }
+        }
+    }
+
+    DialogCard {
+        width: 456px;
+        height: dl-col.preferred-height;
+        opacity: root.revealed ? 1.0 : 0.0;
+        y: root.revealed ? (parent.height - self.height) / 2 : (parent.height - self.height) / 2 + 12px;
+        animate opacity, y { duration: Theme.normal; easing: ease-out; }
+
+        TouchArea { }
+
+        dl-col := VerticalLayout {
+            padding: 20px;
+            spacing: 14px;
+
+            // Header: icon badge + title + address + protocol pill + close button
+            HorizontalLayout {
+                spacing: 12px;
+
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 0;
+                    Rectangle {
+                        width: 40px;
+                        height: 40px;
+                        border-radius: 11px;
+                        background: Theme.accent-soft;
+                        border-width: 1px;
+                        border-color: Theme.accent.transparentize(0.65);
+                        Image {
+                            source: Icons.network-drive;
+                            width: 20px;
+                            height: 20px;
+                            colorize: Theme.accent;
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        Text {
+                            text: @tr("Connect to Server");
+                            font-size: Theme.font-l;
+                            font-weight: 700;
+                            color: Theme.text;
+                            vertical-alignment: center;
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                height: 19px;
+                                min-width: badge-t.preferred-width + 10px;
+                                border-radius: 5px;
+                                background: Theme.accent-soft;
+                                badge-t := Text {
+                                    text: root.auth.badge;
+                                    font-size: 10px;
+                                    font-weight: 700;
+                                    color: Theme.accent;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                    Text {
+                        text: root.auth.address;
+                        font-size: 12px;
+                        color: Theme.text-faint;
+                        overflow: elide;
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: start;
+                    horizontal-stretch: 0;
+                    Rectangle {
+                        width: 28px;
+                        height: 28px;
+                        border-radius: 7px;
+                        background: x-ta.has-hover ? Theme.surface-hover : transparent;
+                        Image { source: Icons.close; width: 13px; height: 13px; colorize: Theme.text-dim; }
+                        x-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.cancel(); }
+                        }
+                    }
+                }
+            }
+
+            Rectangle { height: 1px; background: Theme.border; }
+
+            // Anonymous toggle (FTP / FTPS / SMB only)
+            if root.auth.can-anonymous: Rectangle {
+                height: 40px;
+                border-radius: Theme.radius-s;
+                background: Theme.surface;
+                border-width: 1px;
+                border-color: Theme.border;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 10px;
+                    Text {
+                        text: @tr("Connect anonymously");
+                        font-size: 13px;
+                        font-weight: 500;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 0;
+                        Toggle {
+                            checked <=> root.auth.anonymous;
+                            enabled: !root.auth.busy;
+                        }
+                    }
+                }
+            }
+
+            // Credentials form (hidden when anonymous is enabled)
+            if !root.auth.anonymous: VerticalLayout {
+                spacing: 10px;
+
+                // Username
+                VerticalLayout {
+                    spacing: 4px;
+                    Text { text: @tr("Username"); font-size: 12px; font-weight: 600; color: Theme.text-dim; }
+                    Rectangle {
+                        height: 36px;
+                        border-radius: Theme.radius-s;
+                        background: Theme.surface-2;
+                        border-width: user-in.has-focus ? 2px : 1px;
+                        border-color: user-in.has-focus ? Theme.accent : Theme.border-strong;
+                        animate border-color { duration: Theme.fast; }
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            spacing: 8px;
+                            VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 0;
+                                Image { source: Icons.user; width: 14px; height: 14px; colorize: Theme.text-faint; }
+                            }
+                            user-in := TextInput {
+                                text <=> root.auth.username;
+                                enabled: !root.auth.busy;
+                                font-size: 13px;
+                                color: Theme.text;
+                                vertical-alignment: center;
+                                single-line: true;
+                                horizontal-stretch: 1;
+                                accepted => { root.submit(); }
+                                key-pressed(e) => {
+                                    if e.text == Key.Escape { root.cancel(); return accept; }
+                                    reject
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Domain (SMB only)
+                if root.auth.show-domain: VerticalLayout {
+                    spacing: 4px;
+                    Text { text: @tr("Domain"); font-size: 12px; font-weight: 600; color: Theme.text-dim; }
+                    Rectangle {
+                        height: 36px;
+                        border-radius: Theme.radius-s;
+                        background: Theme.surface-2;
+                        border-width: dom-in.has-focus ? 2px : 1px;
+                        border-color: dom-in.has-focus ? Theme.accent : Theme.border-strong;
+                        animate border-color { duration: Theme.fast; }
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            spacing: 8px;
+                            VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 0;
+                                Image { source: Icons.globe; width: 14px; height: 14px; colorize: Theme.text-faint; }
+                            }
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                dom-in := TextInput {
+                                    text <=> root.auth.domain;
+                                    enabled: !root.auth.busy;
+                                    font-size: 13px;
+                                    color: Theme.text;
+                                    vertical-alignment: center;
+                                    single-line: true;
+                                    accepted => { root.submit(); }
+                                    key-pressed(e) => {
+                                        if e.text == Key.Escape { root.cancel(); return accept; }
+                                        reject
+                                    }
+                                }
+                                if dom-in.text == "": Text {
+                                    x: 0;
+                                    text: "WORKGROUP";
+                                    font-size: 13px;
+                                    color: Theme.text-faint;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Password
+                VerticalLayout {
+                    spacing: 4px;
+                    Text { text: @tr("Password"); font-size: 12px; font-weight: 600; color: Theme.text-dim; }
+                    Rectangle {
+                        height: 36px;
+                        border-radius: Theme.radius-s;
+                        background: Theme.surface-2;
+                        border-width: pass-in.has-focus ? 2px : 1px;
+                        border-color: pass-in.has-focus ? Theme.accent : Theme.border-strong;
+                        animate border-color { duration: Theme.fast; }
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 6px;
+                            spacing: 8px;
+                            VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 0;
+                                Image { source: Icons.password; width: 14px; height: 14px; colorize: Theme.text-faint; }
+                            }
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                pass-in := TextInput {
+                                    text <=> root.auth.password;
+                                    enabled: !root.auth.busy;
+                                    input-type: root.show-password ? InputType.text : InputType.password;
+                                    font-size: 13px;
+                                    color: Theme.text;
+                                    vertical-alignment: center;
+                                    single-line: true;
+                                    edited => {
+                                        if self.text != "" {
+                                            root.auth.has-saved-pass = false;
+                                        }
+                                    }
+                                    accepted => { root.submit(); }
+                                    key-pressed(e) => {
+                                        if e.text == Key.Escape { root.cancel(); return accept; }
+                                        reject
+                                    }
+                                }
+                                if pass-in.text == "" && root.auth.has-saved-pass: Text {
+                                    x: 0;
+                                    text: @tr("Saved password");
+                                    font-size: 13px;
+                                    color: Theme.text-faint;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 0;
+                                Rectangle {
+                                    width: 26px;
+                                    height: 26px;
+                                    border-radius: 6px;
+                                    background: eye-ta.has-hover ? Theme.surface-hover : transparent;
+                                    Image {
+                                        source: root.show-password ? Icons.eye-off : Icons.eye;
+                                        width: 14px;
+                                        height: 14px;
+                                        colorize: Theme.text-dim;
+                                    }
+                                    eye-ta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.show-password = !root.show-password; }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Password persistence selector (3 Nautilus options)
+                VerticalLayout {
+                    spacing: 4px;
+                    Text { text: @tr("Password storage"); font-size: 12px; font-weight: 600; color: Theme.text-dim; }
+                    Rectangle {
+                        border-radius: Theme.radius-s;
+                        background: Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        VerticalLayout {
+                            padding: 4px;
+                            spacing: 2px;
+                            RememberOption {
+                                label: @tr("Forget password immediately");
+                                selected: root.auth.remember-mode == 0;
+                                enabled: !root.auth.busy;
+                                clicked => { root.auth.remember-mode = 0; }
+                            }
+                            RememberOption {
+                                label: @tr("Remember until you logout");
+                                selected: root.auth.remember-mode == 1;
+                                enabled: !root.auth.busy;
+                                clicked => { root.auth.remember-mode = 1; }
+                            }
+                            RememberOption {
+                                label: @tr("Remember forever");
+                                selected: root.auth.remember-mode == 2;
+                                enabled: !root.auth.busy;
+                                clicked => { root.auth.remember-mode = 2; }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Inline error inside dialog (keeps dialog open so user can retry)
+            if root.auth.error != "": Rectangle {
+                border-radius: Theme.radius-s;
+                background: Theme.danger.transparentize(Theme.dark ? 0.84 : 0.88);
+                border-width: 1px;
+                border-color: Theme.danger.transparentize(0.48);
+                HorizontalLayout {
+                    padding: 10px;
+                    spacing: 9px;
+                    VerticalLayout {
+                        alignment: start;
+                        padding-top: 1px;
+                        horizontal-stretch: 0;
+                        Image {
+                            source: Icons.error;
+                            width: 15px;
+                            height: 15px;
+                            colorize: Theme.danger;
+                        }
+                    }
+                    Text {
+                        text: root.auth.error;
+                        font-size: 12px;
+                        color: Theme.text;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
+                    }
+                }
+            }
+
+            // Footer: busy spinner on left + Cancel / Connect buttons on right
+            HorizontalLayout {
+                spacing: 8px;
+
+                if root.auth.busy: HorizontalLayout {
+                    spacing: 8px;
+                    horizontal-stretch: 1;
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 0;
+                        Spinner { width: 16px; height: 16px; }
+                    }
+                    Text {
+                        text: @tr("Connecting…");
+                        font-size: 12px;
+                        font-weight: 600;
+                        color: Theme.accent;
+                        vertical-alignment: center;
+                    }
+                }
+                if !root.auth.busy: Rectangle { horizontal-stretch: 1; }
+
+                Button {
+                    text: @tr("Cancel");
+                    clicked => { root.cancel(); }
+                }
+                Button {
+                    text: @tr("Connect");
+                    kind: ButtonKind.primary;
+                    enabled: !root.auth.busy;
+                    clicked => { root.submit(); }
                 }
             }
         }

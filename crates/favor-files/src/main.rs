@@ -8,6 +8,7 @@ mod batch_rename;
 mod clipboard;
 mod disks;
 mod fsops;
+mod netplaces;
 mod ops;
 mod quicklook;
 mod search;
@@ -22,7 +23,12 @@ use apps::AppEntry;
 use batch_rename::{AddPosition, BatchMode, BatchPreview, BatchRenameSpec, FormatStyle};
 use clipboard::DragAction;
 use disks::{DiskItem, DiskWatcher};
+use favor_sys::netplaces::{
+    self as sys_net, Credentials as NetCredentials, MountError, Mounted as NetMounted, NetAddress,
+    ParseError as NetParseError,
+};
 use fsops::{Entry, GroupBy, Kind, Sort, LOC_RECENT, LOC_TAG_PREFIX, LOC_TRASH};
+use netplaces::{PasswordStore, RememberMode, StoredPassword, LOC_OTHER_LOCATIONS};
 use ops::{ConflictChoice, ConflictInfo, JobControl, JobStatus, TransferMode};
 use quicklook::QuickLookContent;
 use search::{DateFilter, SearchHit, SearchQuery, TypeFilter};
@@ -142,6 +148,10 @@ impl TabState {
         self.current.as_os_str() == LOC_RECENT
     }
 
+    fn in_other_locations(&self) -> bool {
+        self.current.as_os_str() == LOC_OTHER_LOCATIONS
+    }
+
     fn active_tag(&self) -> Option<&str> {
         self.current
             .to_str()
@@ -149,7 +159,10 @@ impl TabState {
     }
 
     fn is_virtual(&self) -> bool {
-        self.in_trash() || self.in_recent() || self.active_tag().is_some()
+        self.in_trash()
+            || self.in_recent()
+            || self.in_other_locations()
+            || self.active_tag().is_some()
     }
 }
 
@@ -193,6 +206,15 @@ pub(crate) struct AppState {
     _disk_watcher: Option<DiskWatcher>,
     disks_cache: Vec<DiskItem>,
     extra_demo_disks: Vec<DiskItem>,
+    // Network places (rclone mount)
+    net_runtime_dir: PathBuf,
+    net_data_dir: PathBuf,
+    net_mounted: Vec<NetMounted>,
+    extra_demo_net_mounted: Vec<NetMounted>,
+    net_recent: Vec<String>,
+    net_passwords: PasswordStore,
+    net_pending_addr: Option<NetAddress>,
+    net_connect_gen: Arc<AtomicU64>,
     // Background jobs & conflicts
     jobs: Vec<Arc<JobControl>>,
     next_job_id: u64,
@@ -263,6 +285,19 @@ impl AppState {
         let mut all = self.disks_cache.clone();
         all.extend(self.extra_demo_disks.iter().cloned());
         all
+    }
+
+    fn all_net_mounted(&self) -> Vec<NetMounted> {
+        let mut all = self.net_mounted.clone();
+        all.extend(self.extra_demo_net_mounted.iter().cloned());
+        all
+    }
+
+    fn find_net_mount_for(&self, path: &Path) -> Option<NetMounted> {
+        self.all_net_mounted()
+            .into_iter()
+            .filter(|m| path.starts_with(&m.mount_point))
+            .max_by_key(|m| m.mount_point.as_os_str().len())
     }
 }
 
@@ -366,8 +401,16 @@ fn location_title(ui: &FilesWindow, st: &AppState, path: &Path) -> String {
     if raw == LOC_TRASH {
         return ui.get_t_trash().to_string();
     }
+    if raw == LOC_OTHER_LOCATIONS {
+        return ui.get_t_other_locations().to_string();
+    }
     if let Some(tag_id) = raw.strip_prefix(LOC_TAG_PREFIX) {
         return tag_label(ui, tag_id);
+    }
+    if let Some(m) = st.find_net_mount_for(path) {
+        if m.mount_point == path {
+            return m.title;
+        }
     }
     if path == st.sys.drive_c() {
         return ui.get_t_system_drive().to_string();
@@ -389,6 +432,64 @@ fn location_title(ui: &FilesWindow, st: &AppState, path: &Path) -> String {
 
 fn refresh_disks_cache(st: &mut AppState) {
     st.disks_cache = disks::list_disks(&st.sys);
+}
+
+fn refresh_net_mounted(st: &mut AppState) {
+    if !st.sync_io {
+        st.net_mounted = netplaces::list_mounted_now(&st.net_runtime_dir);
+    }
+}
+
+fn format_net_parse_error(ui: &FilesWindow, err: &NetParseError) -> String {
+    match err {
+        NetParseError::Empty => ui.get_t_net_err_empty().to_string(),
+        NetParseError::UnsupportedScheme(_) => ui.get_t_net_err_scheme().to_string(),
+        NetParseError::MissingHost => ui.get_t_net_err_host().to_string(),
+        NetParseError::InvalidPort(_) => ui.get_t_net_err_port().to_string(),
+        NetParseError::InvalidFormat(_) => ui.get_t_net_err_format().to_string(),
+    }
+}
+
+fn format_net_mount_error(ui: &FilesWindow, err: &MountError) -> String {
+    match err {
+        MountError::AuthFailed(detail) => {
+            let base = ui.get_t_net_err_auth().to_string();
+            if detail.is_empty() {
+                base
+            } else {
+                format!("{base}\n{detail}")
+            }
+        }
+        MountError::HostUnreachable(detail) => {
+            let base = ui.get_t_net_err_unreachable().to_string();
+            if detail.is_empty() {
+                base
+            } else {
+                format!("{base}\n{detail}")
+            }
+        }
+        MountError::ShareNotFound(detail) => {
+            let base = ui.get_t_net_err_share().to_string();
+            if detail.is_empty() {
+                base
+            } else {
+                format!("{base}\n{detail}")
+            }
+        }
+        MountError::ToolMissing(tool) => ui
+            .get_t_net_err_tool()
+            .to_string()
+            .replace("{}", tool),
+        MountError::Timeout(detail) => {
+            let base = ui.get_t_net_err_timeout().to_string();
+            if detail.is_empty() {
+                base
+            } else {
+                format!("{base}\n{detail}")
+            }
+        }
+        MountError::Io(msg) | MountError::Failed(msg) => msg.clone(),
+    }
 }
 
 fn push_sidebar(ui: &FilesWindow, st: &AppState) {
@@ -509,6 +610,36 @@ fn push_sidebar(ui: &FilesWindow, st: &AppState) {
         .collect();
     ui.set_drives(ModelRc::new(VecModel::from(drives)));
 
+    let all_net = st.all_net_mounted();
+    let net_places: Vec<NetPlaceInfo> = all_net
+        .iter()
+        .map(|m| NetPlaceInfo {
+            address: m.address.as_str().into(),
+            mount_point: m.mount_point.to_string_lossy().as_ref().into(),
+            title: m.title.as_str().into(),
+            scheme: netplaces::scheme_key(&m.address).into(),
+            badge: netplaces::scheme_badge(&m.address).into(),
+        })
+        .collect();
+    ui.set_net_places(ModelRc::new(VecModel::from(net_places)));
+
+    let recent_servers: Vec<RecentServerInfo> = st
+        .net_recent
+        .iter()
+        .map(|addr| {
+            let connected = all_net.iter().any(|m| m.address == *addr);
+            RecentServerInfo {
+                address: addr.as_str().into(),
+                title: netplaces::display_title_for_address(addr).into(),
+                scheme: netplaces::scheme_key(addr).into(),
+                badge: netplaces::scheme_badge(addr).into(),
+                has_saved_creds: st.net_passwords.has_saved(addr),
+                connected,
+            }
+        })
+        .collect();
+    ui.set_recent_servers(ModelRc::new(VecModel::from(recent_servers)));
+
     let active_tag = st.tab().active_tag().map(str::to_string);
     let tags: Vec<TagInfo> = FINDER_TAGS
         .iter()
@@ -563,12 +694,38 @@ fn push_breadcrumbs(ui: &FilesWindow, st: &AppState) {
             path: LOC_TRASH.into(),
             display: LOC_TRASH.into(),
         }]
+    } else if raw == LOC_OTHER_LOCATIONS {
+        vec![Breadcrumb {
+            label: ui.get_t_other_locations(),
+            path: LOC_OTHER_LOCATIONS.into(),
+            display: LOC_OTHER_LOCATIONS.into(),
+        }]
     } else if let Some(tag_id) = raw.strip_prefix(LOC_TAG_PREFIX) {
         vec![Breadcrumb {
             label: tag_label(ui, tag_id).into(),
             path: raw.as_ref().into(),
             display: raw.as_ref().into(),
         }]
+    } else if let Some(m) = st.find_net_mount_for(cur) {
+        let mut out = vec![Breadcrumb {
+            label: m.title.as_str().into(),
+            path: m.mount_point.to_string_lossy().as_ref().into(),
+            display: m.address.as_str().into(),
+        }];
+        if let Ok(rel) = cur.strip_prefix(&m.mount_point) {
+            let mut acc = m.mount_point.clone();
+            for comp in rel.components() {
+                let name = comp.as_os_str().to_string_lossy().into_owned();
+                acc = acc.join(comp.as_os_str());
+                let disp = format!("{}/{}", m.address.trim_end_matches('/'), rel.to_string_lossy());
+                out.push(Breadcrumb {
+                    label: name.into(),
+                    path: acc.to_string_lossy().as_ref().into(),
+                    display: disp.into(),
+                });
+            }
+        }
+        out
     } else {
         let sys_label = ui.get_t_system_drive().to_string();
         fsops::build_breadcrumbs(&st.sys, &st.home, cur, &sys_label, &|name| {
@@ -1415,8 +1572,19 @@ fn push_status_bar(ui: &FilesWindow, st: &AppState) {
     ui.set_selected_is_archive(
         single_entry.is_some_and(|e| archive::detect_archive_format(&e.path).is_some()),
     );
-    ui.set_has_clipboard(!st.clipboard.is_empty() && !tab.in_trash());
+    ui.set_has_clipboard(!st.clipboard.is_empty() && !tab.in_trash() && !tab.in_other_locations());
     ui.set_in_trash(tab.in_trash());
+    ui.set_in_other_locations(tab.in_other_locations());
+    if tab.in_other_locations() {
+        let connected = st.all_net_mounted().len();
+        let total_net = connected.max(st.net_recent.len());
+        let left = ui
+            .get_t_items_n()
+            .to_string()
+            .replace("{}", &total_net.to_string());
+        ui.set_status_left(left.into());
+        ui.set_status_right("".into());
+    }
     ui.set_can_back(tab.pos > 0);
     ui.set_can_forward(tab.pos + 1 < tab.history.len());
     ui.set_type_ahead_text(tab.type_ahead.as_str().into());
@@ -1507,6 +1675,7 @@ fn refresh_active_tab(ui: &FilesWindow, state: &Shared, preserve_selection: bool
         tag_paths,
         is_trash,
         is_recent,
+        is_other_locations,
     ) = {
         let st = state.borrow();
         if let Some(ref pool) = st.thumb_pool {
@@ -1527,10 +1696,32 @@ fn refresh_active_tab(ui: &FilesWindow, state: &Shared, preserve_selection: bool
             tag_paths,
             tab.in_trash(),
             tab.in_recent(),
+            tab.in_other_locations(),
         )
     };
 
     ui.set_error("".into());
+
+    if is_other_locations {
+        let mut st = state.borrow_mut();
+        refresh_net_mounted(&mut st);
+        let t = st.tab_mut();
+        t.entries.clear();
+        t.trashed.clear();
+        t.expanded.clear();
+        t.display_rows.clear();
+        t.selected.clear();
+        t.selection_anchor = None;
+        t.selection_focus = None;
+        ui.set_loading(false);
+        push_sidebar(ui, &st);
+        push_tabs(ui, &st);
+        push_breadcrumbs(ui, &st);
+        sync_tab_ui_props(ui, &st);
+        push_viewport(ui, &mut st);
+        update_watcher(&st);
+        return;
+    }
 
     if is_trash {
         let mut st = state.borrow_mut();
@@ -2830,6 +3021,238 @@ fn open_with_dialog(ui: &FilesWindow, state: &Shared, default_only: bool) {
     ui.set_open_with_open(true);
 }
 
+// ---------- Network Places Helpers (rclone mount) ----------
+
+fn open_net_auth_dialog(ui: &FilesWindow, state: &Shared, addr: NetAddress, auto_connect: bool) {
+    let canonical = addr.canonical();
+    let (saved_user, saved_domain, saved_anon, saved_mode, has_saved_pass, already_mounted) = {
+        let mut st = state.borrow_mut();
+        refresh_net_mounted(&mut st);
+        let mounted = st
+            .all_net_mounted()
+            .into_iter()
+            .find(|m| m.address == canonical)
+            .map(|m| m.mount_point);
+        let saved = st.net_passwords.get(&canonical).cloned();
+        st.net_pending_addr = Some(addr.clone());
+        match saved {
+            Some(c) => (
+                if !c.user.is_empty() {
+                    c.user
+                } else {
+                    addr.user.clone()
+                },
+                c.domain,
+                c.anonymous && addr.scheme.supports_anonymous(),
+                c.mode.to_index(),
+                !c.password.is_empty(),
+                mounted,
+            ),
+            None => (
+                addr.user.clone(),
+                String::new(),
+                false,
+                RememberMode::Session.to_index(),
+                false,
+                mounted,
+            ),
+        }
+    };
+
+    if let Some(mp) = already_mounted {
+        navigate(ui, state, mp, true);
+        return;
+    }
+
+    let auth_ui = NetAuthUi {
+        open: true,
+        address: canonical.as_str().into(),
+        title: addr.title().into(),
+        scheme: addr.scheme.as_str().into(),
+        badge: addr.scheme.badge().into(),
+        show_domain: addr.scheme.supports_domain(),
+        can_anonymous: addr.scheme.supports_anonymous(),
+        anonymous: saved_anon,
+        username: saved_user.into(),
+        password: SharedString::new(),
+        domain: saved_domain.into(),
+        remember_mode: saved_mode,
+        has_saved_pass,
+        busy: false,
+        error: SharedString::new(),
+    };
+    ui.set_net_auth(auth_ui);
+
+    if auto_connect && (saved_anon || has_saved_pass) {
+        spawn_net_mount(ui, state);
+    }
+}
+
+enum MountPass {
+    None,
+    Plain(String),
+    Obscured(String),
+}
+
+fn spawn_net_mount(ui: &FilesWindow, state: &Shared) {
+    let auth = ui.get_net_auth();
+    if auth.busy {
+        return;
+    }
+
+    let (addr, runtime_dir, gen, connect_gen, saved_pass) = {
+        let st = state.borrow();
+        let Some(addr) = st.net_pending_addr.clone() else {
+            return;
+        };
+        let gen = st.net_connect_gen.fetch_add(1, Ordering::Relaxed) + 1;
+        let canonical = addr.canonical();
+        let saved_pass = st
+            .net_passwords
+            .get(&canonical)
+            .map(|c| c.password.clone())
+            .unwrap_or(StoredPassword::Empty);
+        (
+            addr,
+            st.net_runtime_dir.clone(),
+            gen,
+            st.net_connect_gen.clone(),
+            saved_pass,
+        )
+    };
+
+    let anonymous = auth.can_anonymous && auth.anonymous;
+    let user = if anonymous {
+        String::new()
+    } else {
+        auth.username.to_string().trim().to_string()
+    };
+    let domain = if anonymous || !auth.show_domain {
+        String::new()
+    } else {
+        auth.domain.to_string().trim().to_string()
+    };
+    let remember_mode = RememberMode::from_index(auth.remember_mode);
+
+    let typed_pass = auth.password.to_string();
+    let pass_source = if anonymous {
+        MountPass::None
+    } else if !typed_pass.is_empty() {
+        MountPass::Plain(typed_pass.clone())
+    } else if auth.has_saved_pass {
+        match saved_pass {
+            StoredPassword::Plain(p) if !p.is_empty() => MountPass::Plain(p),
+            StoredPassword::Obscured(o) if !o.is_empty() => MountPass::Obscured(o),
+            _ => MountPass::None,
+        }
+    } else {
+        MountPass::None
+    };
+
+    let mut busy_auth = auth;
+    busy_auth.busy = true;
+    busy_auth.error = SharedString::new();
+    ui.set_net_auth(busy_auth);
+
+    let weak = ui.as_weak();
+    let orig_canonical = addr.canonical();
+    std::thread::spawn(move || {
+        let creds = NetCredentials {
+            user: user.clone(),
+            password: String::new(),
+            domain: domain.clone(),
+        };
+
+        let result: Result<(NetMounted, Option<String>, Option<String>), MountError> =
+            match pass_source {
+                MountPass::Plain(plain) => match sys_net::obscure_password(&plain) {
+                    Ok(obs) => {
+                        sys_net::mount_with_obscured(&addr, &creds, Some(&obs), &runtime_dir)
+                            .map(|m| (m, Some(plain), Some(obs)))
+                    }
+                    Err(e) => Err(e),
+                },
+                MountPass::Obscured(obs) => {
+                    sys_net::mount_with_obscured(&addr, &creds, Some(&obs), &runtime_dir)
+                        .map(|m| (m, None, Some(obs)))
+                }
+                MountPass::None => {
+                    sys_net::mount(&addr, &creds, &runtime_dir).map(|m| (m, None, None))
+                }
+            };
+
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            if connect_gen.load(Ordering::Relaxed) != gen {
+                // Dialog was cancelled while mount ran; refresh sidebar if mount succeeded.
+                if result.is_ok() {
+                    with_ui_state(|state| {
+                        let mut st = state.borrow_mut();
+                        refresh_net_mounted(&mut st);
+                        push_sidebar(&ui, &st);
+                    });
+                }
+                return;
+            }
+            with_ui_state(|state| match result {
+                Ok((mounted, plain_opt, obs_opt)) => {
+                    let mp = mounted.mount_point.clone();
+                    {
+                        let mut st = state.borrow_mut();
+                        let data_dir = st.net_data_dir.clone();
+                        netplaces::record_recent_server(&data_dir, &mut st.net_recent, &mounted.address);
+                        if !anonymous {
+                            st.net_passwords.apply(
+                                &mounted.address,
+                                &user,
+                                &domain,
+                                false,
+                                plain_opt.as_deref(),
+                                obs_opt.as_deref(),
+                                remember_mode,
+                            );
+                            if orig_canonical != mounted.address {
+                                st.net_passwords.apply(
+                                    &orig_canonical,
+                                    &user,
+                                    &domain,
+                                    false,
+                                    plain_opt.as_deref(),
+                                    obs_opt.as_deref(),
+                                    remember_mode,
+                                );
+                            }
+                        } else if remember_mode != RememberMode::Forget {
+                            st.net_passwords.apply(
+                                &mounted.address,
+                                "",
+                                "",
+                                true,
+                                None,
+                                None,
+                                remember_mode,
+                            );
+                        }
+                        st.net_pending_addr = None;
+                        refresh_net_mounted(&mut st);
+                        push_sidebar(&ui, &st);
+                    }
+                    ui.set_net_auth(NetAuthUi::default());
+                    ui.set_net_connect_address(SharedString::new());
+                    ui.set_net_connect_hint(SharedString::new());
+                    navigate(&ui, state, mp, true);
+                }
+                Err(err) => {
+                    let mut a = ui.get_net_auth();
+                    a.busy = false;
+                    a.error = format_net_mount_error(&ui, &err).into();
+                    ui.set_net_auth(a);
+                }
+            });
+        });
+    });
+}
+
 // ---------- Wiring all UI Callbacks ----------
 
 fn wire(ui: &FilesWindow, state: Shared) {
@@ -3132,6 +3555,11 @@ fn wire(ui: &FilesWindow, state: Shared) {
     });
 
     on!(on_go_location, |ui, state, text| {
+        let trimmed = text.trim();
+        if trimmed == LOC_OTHER_LOCATIONS {
+            navigate(&ui, &state, PathBuf::from(LOC_OTHER_LOCATIONS), true);
+            return;
+        }
         let parsed = {
             let st = state.borrow();
             fsops::parse_location(&st.sys, &st.home, &text)
@@ -3141,13 +3569,19 @@ fn wire(ui: &FilesWindow, state: Shared) {
                 if p.is_dir()
                     || p.as_os_str() == LOC_RECENT
                     || p.as_os_str() == LOC_TRASH
+                    || p.as_os_str() == LOC_OTHER_LOCATIONS
                     || p.to_string_lossy().starts_with(LOC_TAG_PREFIX) =>
             {
                 navigate(&ui, &state, p, true);
             }
             _ => {
-                ui.set_editing_path(false);
-                ui.set_error(format!("{}: {text}", ui.get_t_not_found()).into());
+                if let Ok(net_addr) = sys_net::parse_address(trimmed) {
+                    ui.set_editing_path(false);
+                    open_net_auth_dialog(&ui, &state, net_addr, false);
+                } else {
+                    ui.set_editing_path(false);
+                    ui.set_error(format!("{}: {text}", ui.get_t_not_found()).into());
+                }
             }
         }
     });
@@ -3455,6 +3889,90 @@ fn wire(ui: &FilesWindow, state: Shared) {
                 .unwrap_or_else(|| state.borrow().sys.drive_c());
             open_properties_for(&ui, &state, p, Some(d));
         }
+    });
+
+    // Network Places (Other Locations, Connect dialog, background mount/unmount)
+    on!(on_net_address_edited, |ui, state, _text| {
+        let _ = state;
+        if !ui.get_net_connect_hint().is_empty() {
+            ui.set_net_connect_hint(SharedString::new());
+        }
+    });
+
+    on!(on_net_connect_address_submit, |ui, state, text| {
+        match sys_net::parse_address(text.as_str()) {
+            Ok(addr) => {
+                ui.set_net_connect_hint(SharedString::new());
+                ui.set_net_help_open(false);
+                open_net_auth_dialog(&ui, &state, addr, false);
+            }
+            Err(err) => {
+                ui.set_net_connect_hint(format_net_parse_error(&ui, &err).into());
+            }
+        }
+    });
+
+    on!(on_net_connect_recent, |ui, state, addr_str| {
+        match sys_net::parse_address(addr_str.as_str()) {
+            Ok(addr) => {
+                ui.set_net_connect_hint(SharedString::new());
+                ui.set_net_help_open(false);
+                open_net_auth_dialog(&ui, &state, addr, true);
+            }
+            Err(err) => {
+                ui.set_net_connect_hint(format_net_parse_error(&ui, &err).into());
+            }
+        }
+    });
+
+    on!(on_net_remove_recent, |ui, state, addr_str| {
+        let mut st = state.borrow_mut();
+        let data_dir = st.net_data_dir.clone();
+        netplaces::remove_recent_server(&data_dir, &mut st.net_recent, addr_str.as_str());
+        st.net_passwords.remove(addr_str.as_str());
+        push_sidebar(&ui, &st);
+    });
+
+    on!(on_net_auth_submit, |ui, state| {
+        spawn_net_mount(&ui, &state);
+    });
+
+    on!(on_net_auth_cancel, |ui, state| {
+        {
+            let mut st = state.borrow_mut();
+            st.net_connect_gen.fetch_add(1, Ordering::Relaxed);
+            st.net_pending_addr = None;
+        }
+        ui.set_net_auth(NetAuthUi::default());
+    });
+
+    on!(on_disconnect_net_place, |ui, state, mount_point| {
+        let _ = state;
+        let mp = PathBuf::from(mount_point.as_str());
+        let weak = ui.as_weak();
+        let toast_msg = ui.get_t_net_disconnected().to_string();
+        std::thread::spawn(move || {
+            let res = sys_net::unmount(&mp);
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(ui) = weak.upgrade() else { return };
+                with_ui_state(|state| match res {
+                    Ok(()) => {
+                        let need_nav = {
+                            let mut st = state.borrow_mut();
+                            refresh_net_mounted(&mut st);
+                            st.tab().current.starts_with(&mp)
+                        };
+                        ui.set_toast(toast_msg.into());
+                        if need_nav {
+                            navigate(&ui, state, PathBuf::from(LOC_OTHER_LOCATIONS), true);
+                        } else {
+                            push_sidebar(&ui, &state.borrow());
+                        }
+                    }
+                    Err(err) => ui.set_error(format_net_mount_error(&ui, &err).into()),
+                });
+            });
+        });
     });
 
     on!(on_toggle_tag_on_selected, |ui, state, tag_id| {
@@ -4998,6 +5516,8 @@ pub(crate) struct LaunchConfig {
     pub user: String,
     pub lang: String,
     pub config_dir: PathBuf,
+    pub net_data_dir: PathBuf,
+    pub net_runtime_dir: PathBuf,
     pub xbel_path: PathBuf,
     pub thumb_cache_dir: PathBuf,
     pub mimeapps_path: PathBuf,
@@ -5012,6 +5532,8 @@ pub(crate) fn setup(ui: &FilesWindow, cfg: LaunchConfig) -> Shared {
         user,
         lang,
         config_dir,
+        net_data_dir,
+        net_runtime_dir,
         xbel_path,
         thumb_cache_dir,
         mimeapps_path,
@@ -5028,7 +5550,11 @@ pub(crate) fn setup(ui: &FilesWindow, cfg: LaunchConfig) -> Shared {
     let start_dir = start
         .filter(|p| {
             let s = p.to_string_lossy();
-            s == LOC_TRASH || s == LOC_RECENT || s.starts_with(LOC_TAG_PREFIX) || p.is_dir()
+            s == LOC_TRASH
+                || s == LOC_RECENT
+                || s == LOC_OTHER_LOCATIONS
+                || s.starts_with(LOC_TAG_PREFIX)
+                || p.is_dir()
         })
         .unwrap_or_else(|| home.clone());
     let start_view = store.view_for(&start_dir);
@@ -5087,12 +5613,14 @@ pub(crate) fn setup(ui: &FilesWindow, cfg: LaunchConfig) -> Shared {
             let _ = slint::invoke_from_event_loop(move || {
                 let Some(ui) = weak.upgrade() else { return };
                 with_ui_state(|state| {
-                    // Only a real change of the drive list redraws the sidebar.
+                    // Only a real change of the drive/network list redraws the sidebar.
                     let changed = {
                         let mut st = state.borrow_mut();
                         let before = st.disks_cache.clone();
+                        let before_net = st.net_mounted.clone();
                         refresh_disks_cache(&mut st);
-                        st.disks_cache != before
+                        refresh_net_mounted(&mut st);
+                        st.disks_cache != before || st.net_mounted != before_net
                     };
                     if changed {
                         push_sidebar(&ui, &state.borrow());
@@ -5119,6 +5647,14 @@ pub(crate) fn setup(ui: &FilesWindow, cfg: LaunchConfig) -> Shared {
         disks::list_disks(&sys)
     };
 
+    let initial_net_mounted = if sync_io {
+        Vec::new()
+    } else {
+        netplaces::list_mounted_now(&net_runtime_dir)
+    };
+    let net_recent = netplaces::load_recent_servers(&net_data_dir);
+    let net_passwords = PasswordStore::load(net_data_dir.clone());
+
     let state = Rc::new(RefCell::new(AppState {
         sys,
         home,
@@ -5142,6 +5678,14 @@ pub(crate) fn setup(ui: &FilesWindow, cfg: LaunchConfig) -> Shared {
         _disk_watcher: disk_watcher,
         disks_cache: initial_disks,
         extra_demo_disks: Vec::new(),
+        net_runtime_dir,
+        net_data_dir,
+        net_mounted: initial_net_mounted,
+        extra_demo_net_mounted: Vec::new(),
+        net_recent,
+        net_passwords,
+        net_pending_addr: None,
+        net_connect_gen: Arc::new(AtomicU64::new(1)),
         jobs: Vec::new(),
         next_job_id: 0,
         pending_conflict: None,
@@ -5270,6 +5814,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             user: settings.session.user_name,
             lang: settings.locale.language,
             config_dir: Store::default_config_dir(),
+            net_data_dir: netplaces::default_data_dir(),
+            net_runtime_dir: netplaces::default_runtime_dir(),
             xbel_path: xbel::default_xbel_path(),
             thumb_cache_dir: thumbs::default_cache_dir(),
             mimeapps_path: apps::default_mimeapps_path(),

@@ -564,7 +564,7 @@ pub mod shots {
         }
     }
 
-    const PAGES: [(i32, &str); 17] = [
+    const PAGES: [(i32, &str); 18] = [
         (4, "01-network"),
         (5, "02-bluetooth"),
         (9, "03-display"),
@@ -582,6 +582,7 @@ pub mod shots {
         (8, "15-about"),
         (16, "16-apps"),
         (20, "17-usb"),
+        (17, "18-multitasking"),
     ];
 
     fn render_frame(

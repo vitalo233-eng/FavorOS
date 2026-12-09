@@ -86,6 +86,7 @@ fn push_default_apps(ui: &SettingsWindow, lang: &str) -> Vec<Vec<String>> {
 
 pub fn load(ui: &SettingsWindow, s: &Settings) {
     ui.set_hot_corner(s.desktop.hot_corner);
+    ui.set_hot_corner_pressure(s.desktop.hot_corner_pressure.min(100) as f32);
     let c = s.desktop.hot_corners;
     let v: Vec<i32> = [c.top_left, c.top_right, c.bottom_left, c.bottom_right].iter().map(|a| a.index() as i32).collect();
     ui.set_hot_corners(ModelRc::new(VecModel::from(v)));
@@ -103,6 +104,7 @@ pub fn load(ui: &SettingsWindow, s: &Settings) {
 
 pub fn store(ui: &SettingsWindow, s: &mut Settings) {
     s.desktop.hot_corner = ui.get_hot_corner();
+    s.desktop.hot_corner_pressure = ui.get_hot_corner_pressure().round().clamp(0.0, 100.0) as u32;
     use slint::Model;
     let m = ui.get_hot_corners();
     let at = |i: usize| favor_config::HotAction::from_index(m.row_data(i).unwrap_or(0).max(0) as usize);

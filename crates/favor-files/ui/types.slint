@@ -101,6 +101,41 @@ export struct DriveInfo {
     is-system: bool,
 }
 
+export struct NetPlaceInfo {
+    address: string,
+    mount-point: string,
+    title: string,
+    scheme: string,
+    badge: string,
+}
+
+export struct RecentServerInfo {
+    address: string,
+    title: string,
+    scheme: string,
+    badge: string,
+    has-saved-creds: bool,
+    connected: bool,
+}
+
+export struct NetAuthUi {
+    open: bool,
+    address: string,
+    title: string,
+    scheme: string,
+    badge: string,
+    show-domain: bool,
+    can-anonymous: bool,
+    anonymous: bool,
+    username: string,
+    password: string,
+    domain: string,
+    remember-mode: int, // 0=forget, 1=session, 2=forever
+    has-saved-pass: bool,
+    busy: bool,
+    error: string,
+}
+
 export struct TagInfo {
     id: string,
     label: string,

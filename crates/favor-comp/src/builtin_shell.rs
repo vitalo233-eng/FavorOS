@@ -114,9 +114,6 @@ const POPOVER_START_SCALE: f64 = 0.96;
 const OSD_DISPLAY_DURATION: Duration = Duration::from_millis(1500);
 const SYS_POLL_IDLE_INTERVAL: Duration = Duration::from_secs(6);
 const SYS_POLL_OPEN_INTERVAL: Duration = Duration::from_millis(2500);
-const HOT_CORNER_PX: f32 = 1.0;
-const HOT_CORNER_DELAY: Duration = Duration::from_millis(150);
-const HOT_CORNER_REARM_PX: f32 = 16.0;
 const CLIPBOARD_MAX_BYTES: usize = 1024 * 1024;
 const MIME_GNOME_COPIED_FILES: &str = "x-special/gnome-copied-files";
 const MIME_URI_LIST: &str = "text/uri-list";
@@ -584,8 +581,9 @@ pub struct BuiltinShell {
     local_media_notices: HashMap<u32, LocalMediaNotice>,
     recording_active_ui: bool,
     recording_elapsed_ui: u64,
-    hot_corner_timer: Option<RegistrationToken>,
-    hot_corner_armed: bool,
+    hot_corner: crate::hot_corner_fx::HotCornerController,
+    hot_corner_dwell_timer: Option<RegistrationToken>,
+    hot_corner_decay_timer: Option<RegistrationToken>,
     dock_hide_spring: Spring1D,
     dock_last_anim_time: Option<Duration>,
     dock_hidden_target: bool,
@@ -747,8 +745,9 @@ impl BuiltinShell {
             local_media_notices: HashMap::new(),
             recording_active_ui: false,
             recording_elapsed_ui: 0,
-            hot_corner_timer: None,
-            hot_corner_armed: true,
+            hot_corner: crate::hot_corner_fx::HotCornerController::new(),
+            hot_corner_dwell_timer: None,
+            hot_corner_decay_timer: None,
             dock_hide_spring: Spring1D::settled(0.0, SpringParams::ui()),
             dock_last_anim_time: None,
             dock_hidden_target: false,
@@ -1169,6 +1168,7 @@ impl BuiltinShell {
             || self.screenshot_anim.is_some_and(|t| !t.is_finished())
             || self.screenshot_flash_anim.is_some_and(|t| !t.is_finished())
             || self.accent_tween.is_some_and(|t| !t.is_finished())
+            || self.hot_corner.is_animating(self.theme_animations)
             || (self.locked
                 && self
                     .lock_screen
@@ -1426,6 +1426,33 @@ impl BuiltinShell {
     /// Current interpolated shell accent RGB `[r, g, b]`.
     pub fn current_accent_rgb(&self) -> [u8; 3] {
         self.accent_current
+    }
+
+    /// True if the hot-corner glow or activation flash is currently visible on `output`.
+    pub fn is_hot_corner_fx_visible(
+        &self,
+        output: &Output,
+        primary_name: Option<&str>,
+        animations_enabled: bool,
+    ) -> bool {
+        !self.installer_mode
+            && self.is_panel_output(output, primary_name)
+            && self.hot_corner.is_visible(animations_enabled)
+    }
+
+    /// Samples shader parameters for the hot-corner glow/flash on the primary output.
+    pub fn hot_corner_fx_sample(
+        &self,
+        output: &Output,
+        primary_name: Option<&str>,
+        output_size: Size<i32, Logical>,
+        animations_enabled: bool,
+    ) -> Option<(&Id, crate::hot_corner_fx::HotCornerFxSample)> {
+        if self.installer_mode || !self.is_panel_output(output, primary_name) {
+            return None;
+        }
+        let sample = self.hot_corner.sample(output_size, animations_enabled)?;
+        Some((self.hot_corner.element_id(), sample))
     }
 
     /// Returns `true` if `output` hosts the built-in shell layers.
@@ -3845,9 +3872,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         if self.builtin_shell.is_switcher_open() {
             self.cancel_window_switcher();
         }
-        if let Some(tok) = self.builtin_shell.hot_corner_timer.take() {
-            self.handle.remove(tok);
-        }
+        self.cancel_hot_corner_charge(true);
 
         // Revoke all input grabs and focus from desktop clients.
         self.dnd_icon = None;
@@ -4311,9 +4336,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         if self.builtin_shell.is_overview_open() {
             self.close_overview(false);
         }
-        if let Some(tok) = self.builtin_shell.hot_corner_timer.take() {
-            self.handle.remove(tok);
-        }
+        self.cancel_hot_corner_charge(true);
 
         let target_output = self.primary_output();
         let target_name = target_output.as_ref().map(Output::name);
@@ -5745,9 +5768,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         if self.builtin_shell.is_switcher_open() {
             self.cancel_window_switcher();
         }
-        if let Some(tok) = self.builtin_shell.hot_corner_timer.take() {
-            self.handle.remove(tok);
-        }
+        self.cancel_hot_corner_charge(false);
 
         self.builtin_shell.overview_prev_focus_window = self.wm.active_window_id;
         self.builtin_shell.overview_open = true;
@@ -5895,9 +5916,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         if self.builtin_shell.is_switcher_open() {
             self.cancel_window_switcher();
         }
-        if let Some(tok) = self.builtin_shell.hot_corner_timer.take() {
-            self.handle.remove(tok);
-        }
+        self.cancel_hot_corner_charge(false);
 
         let stage = self.builtin_shell.overview_stage();
         let cur_p = self.builtin_shell.overview_spring.value().clamp(0.0, 1.0);
@@ -6899,6 +6918,11 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             progressed = true;
         }
 
+        let animations_enabled = self.wm.animations_enabled();
+        if self.builtin_shell.hot_corner.tick(now, animations_enabled) {
+            progressed = true;
+        }
+
         if self.builtin_shell.locked {
             if let Some(ls) = self.builtin_shell.lock_screen.as_mut() {
                 if ls.tick(now) {
@@ -6920,18 +6944,31 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
     /// Spawns a desktop application command with `WAYLAND_DISPLAY` and `XDG_SESSION_TYPE=wayland`.
     pub fn spawn_shell_command(&mut self, argv: &[String]) {
+        self.spawn_shell_command_with_id(None, argv);
+    }
+
+    /// Spawns a desktop application command and starts cursor launch feedback with an optional
+    /// explicit desktop `app_id` (falling back to the executable name from `argv`).
+    pub fn spawn_shell_command_with_id(&mut self, app_id: Option<&str>, argv: &[String]) {
         let Some(program) = argv.first() else {
             return;
         };
         if program.is_empty() {
             return;
         }
+        let exec_name = crate::launch_fx::exec_name_from_argv(argv);
+        let launch_id = app_id
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&exec_name)
+            .to_string();
         info!(program = %program, args = ?&argv[1..], "Launching application from built-in shell");
         // Flatpak apps run as the desktop user (see favor-box as-user).
         let argv = &favor_fileops::apps::as_user_argv(argv);
         let program = &argv[0];
         if let Some(launcher) = self.builtin_shell.command_launcher.as_mut() {
             launcher(argv);
+            self.start_launch_feedback(launch_id, exec_name);
             return;
         }
         match Command::new(program)
@@ -6942,7 +6979,10 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             .stdin(Stdio::null())
             .spawn()
         {
-            Ok(child) => self.track_child(child),
+            Ok(child) => {
+                self.track_child(child);
+                self.start_launch_feedback(launch_id, exec_name);
+            }
             Err(err) => warn!(program = %program, %err, "Failed to launch application"),
         }
     }
@@ -7560,7 +7600,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                                                 .to_string();
                                             self.wm.record_dock_launch(id.clone(), exec_name, origin, now);
                                         }
-                                        self.spawn_shell_command(&exec);
+                                        self.spawn_shell_command_with_id(Some(&id), &exec);
                                         if let Some(dock) = self.builtin_shell.dock_mut() {
                                             dock.start_launch_bounce(&id, now);
                                         }
@@ -7755,7 +7795,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                             } else {
                                 exec
                             };
-                            self.spawn_shell_command(&argv);
+                            self.spawn_shell_command_with_id(Some(&id), &argv);
                             let now: Duration = self.clock.now().into();
                             if let Some(dock) = self.builtin_shell.dock_mut() {
                                 dock.start_launch_bounce(&id, now);
@@ -8388,7 +8428,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 } else {
                     exec
                 };
-                self.spawn_shell_command(&argv);
+                self.spawn_shell_command_with_id(Some(&id), &argv);
                 let now: Duration = self.clock.now().into();
                 if let Some(dock) = self.builtin_shell.dock_mut() {
                     dock.start_launch_bounce(&id, now);
@@ -8469,7 +8509,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                         self.wm
                             .record_dock_launch(app_id.to_string(), exec_name, origin, now);
                     }
-                    self.spawn_shell_command(&exec);
+                    self.spawn_shell_command_with_id(Some(app_id), &exec);
                     if let Some(dock) = self.builtin_shell.dock_mut() {
                         dock.start_launch_bounce(app_id, now);
                     }
@@ -8638,9 +8678,58 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         self.sync_shell_slint_timer();
     }
 
-    /// Updates dock edge-reveal state, top-left hot corner (1 px, 150 ms), and active drags on
-    /// every pointer move.
+    fn cancel_hot_corner_timers(&mut self) {
+        if let Some(tok) = self.builtin_shell.hot_corner_dwell_timer.take() {
+            self.handle.remove(tok);
+        }
+        if let Some(tok) = self.builtin_shell.hot_corner_decay_timer.take() {
+            self.handle.remove(tok);
+        }
+    }
+
+    fn cancel_hot_corner_charge(&mut self, clear_burst: bool) {
+        self.cancel_hot_corner_timers();
+        let now: Duration = self.clock.now().into();
+        let anim = self.wm.animations_enabled();
+        self.builtin_shell.hot_corner.cancel(now, anim, clear_burst);
+    }
+
+    fn sync_hot_corner_decay_timer(&mut self) {
+        if let Some(tok) = self.builtin_shell.hot_corner_decay_timer.take() {
+            self.handle.remove(tok);
+        }
+        let now: Duration = self.clock.now().into();
+        let Some(delay) = self.builtin_shell.hot_corner.next_decay_delay(now) else {
+            return;
+        };
+        let timer = Timer::from_duration(delay.max(Duration::from_millis(1)));
+        if let Ok(token) = self.handle.insert_source(timer, |_, _, state| {
+            state.builtin_shell.hot_corner_decay_timer = None;
+            let t: Duration = state.clock.now().into();
+            let anim = state.wm.animations_enabled();
+            if state.builtin_shell.hot_corner.tick(t, anim) {
+                state.mark_dirty();
+            }
+            state.sync_hot_corner_decay_timer();
+            TimeoutAction::Drop
+        }) {
+            self.builtin_shell.hot_corner_decay_timer = Some(token);
+        }
+    }
+
+    /// Updates dock edge-reveal state, hot corners (absolute-pointer fallback), and active drags.
     pub fn shell_on_global_pointer_motion(&mut self, global_pos: Point<f64, Logical>) {
+        self.shell_on_global_pointer_motion_with_delta(global_pos, None);
+    }
+
+    /// Updates dock edge-reveal state, pressure-activated hot corners, and active drags on
+    /// every pointer move. Pass `delta_unaccel = Some(...)` for relative devices (mice/touchpads)
+    /// and `None` for absolute devices (tablets, VM absolute mouse).
+    pub fn shell_on_global_pointer_motion_with_delta(
+        &mut self,
+        global_pos: Point<f64, Logical>,
+        delta_unaccel: Option<Point<f64, Logical>>,
+    ) {
         if !self.builtin_shell.is_enabled() || self.builtin_shell.is_installer_mode() {
             return;
         }
@@ -8648,9 +8737,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             || self.builtin_shell.is_power_menu_open()
             || self.builtin_shell.is_screenshot_ui_open()
         {
-            if let Some(tok) = self.builtin_shell.hot_corner_timer.take() {
-                self.handle.remove(tok);
-            }
+            self.cancel_hot_corner_charge(true);
             if self.builtin_shell.is_screenshot_ui_open() {
                 let out_geo = self.builtin_shell.last_output_geo;
                 let local_x = (global_pos.x - out_geo.loc.x as f64) as f32;
@@ -8672,59 +8759,71 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let local_x = (global_pos.x - out_geo.loc.x as f64) as f32;
         let local_y = (global_pos.y - out_geo.loc.y as f64) as f32;
 
-        // Hot corners (1 px, 150 ms delay), actions from Settings → Multitasking.
+        // Pressure-activated hot corners (actions & strength from Settings → Multitasking).
         let (ow, oh) = (out_geo.size.w.max(1) as f32, out_geo.size.h.max(1) as f32);
-        let hc = self.wm.settings.desktop.hot_corners;
-        let corner_action = if !self.wm.settings.desktop.hot_corner {
-            favor_config::HotAction::None
-        } else {
-            let left = local_x < HOT_CORNER_PX;
-            let right = local_x >= ow - HOT_CORNER_PX;
-            let top = local_y < HOT_CORNER_PX;
-            let bottom = local_y >= oh - HOT_CORNER_PX;
-            match (left, right, top, bottom) {
-                (true, _, true, _) => hc.top_left,
-                (_, true, true, _) => hc.top_right,
-                (true, _, _, true) => hc.bottom_left,
-                (_, true, _, true) => hc.bottom_right,
-                _ => favor_config::HotAction::None,
+        let now: Duration = self.clock.now().into();
+        let anim = self.wm.animations_enabled();
+        let suppressed = self.builtin_shell.is_overview_open()
+            || self.builtin_shell.is_switcher_open()
+            || self.is_session_locked()
+            || self.builtin_shell.is_power_menu_open()
+            || self.pointer.is_grabbed();
+        let hc_res = self.builtin_shell.hot_corner.on_motion(
+            local_x,
+            local_y,
+            ow,
+            oh,
+            delta_unaccel.map(|d| (d.x, d.y)),
+            self.wm.settings.desktop.hot_corner,
+            self.wm.settings.desktop.hot_corners,
+            self.wm.settings.desktop.hot_corner_pressure,
+            suppressed,
+            anim,
+            now,
+        );
+        match hc_res {
+            crate::hot_corner_fx::HotCornerMotionResult::None => {}
+            crate::hot_corner_fx::HotCornerMotionResult::CancelDwell => {
+                if let Some(tok) = self.builtin_shell.hot_corner_dwell_timer.take() {
+                    self.handle.remove(tok);
+                }
             }
-        };
-        if corner_action != favor_config::HotAction::None {
-            if self.builtin_shell.hot_corner_armed
-                && self.builtin_shell.hot_corner_timer.is_none()
-                && !self.builtin_shell.is_overview_open()
-                && !self.builtin_shell.is_switcher_open()
-                && !self.is_session_locked()
-                && !self.builtin_shell.is_power_menu_open()
-                && !self.pointer.is_grabbed()
-            {
-                let timer = Timer::from_duration(HOT_CORNER_DELAY);
-                if let Ok(token) = self.handle.insert_source(timer, move |_, _, state| {
-                    state.builtin_shell.hot_corner_timer = None;
-                    state.builtin_shell.hot_corner_armed = false;
-                    if !state.is_session_locked()
-                        && !state.builtin_shell.is_power_menu_open()
-                        && !state.builtin_shell.is_overview_open()
-                        && !state.builtin_shell.is_switcher_open()
-                        && !state.pointer.is_grabbed()
+            crate::hot_corner_fx::HotCornerMotionResult::Triggered { action, .. } => {
+                self.cancel_hot_corner_timers();
+                self.run_hot_corner_action(action);
+            }
+            crate::hot_corner_fx::HotCornerMotionResult::ArmDwell { delay, .. } => {
+                if let Some(tok) = self.builtin_shell.hot_corner_dwell_timer.take() {
+                    self.handle.remove(tok);
+                }
+                let timer = Timer::from_duration(delay);
+                if let Ok(token) = self.handle.insert_source(timer, |_, _, state| {
+                    state.builtin_shell.hot_corner_dwell_timer = None;
+                    let t: Duration = state.clock.now().into();
+                    let anim = state.wm.animations_enabled();
+                    let suppressed = state.is_session_locked()
+                        || state.builtin_shell.is_power_menu_open()
+                        || state.builtin_shell.is_overview_open()
+                        || state.builtin_shell.is_switcher_open()
+                        || state.pointer.is_grabbed();
+                    if let Some((_, action)) = state
+                        .builtin_shell
+                        .hot_corner
+                        .on_dwell_timeout(suppressed, anim, t)
                     {
-                        state.run_hot_corner_action(corner_action);
+                        state.run_hot_corner_action(action);
+                    } else if state.builtin_shell.hot_corner.is_animating(anim) {
+                        state.mark_dirty();
                     }
                     TimeoutAction::Drop
                 }) {
-                    self.builtin_shell.hot_corner_timer = Some(token);
+                    self.builtin_shell.hot_corner_dwell_timer = Some(token);
                 }
             }
-        } else {
-            if let Some(tok) = self.builtin_shell.hot_corner_timer.take() {
-                self.handle.remove(tok);
-            }
-            let dx = local_x.min(ow - local_x);
-            let dy = local_y.min(oh - local_y);
-            if dx > HOT_CORNER_REARM_PX || dy > HOT_CORNER_REARM_PX {
-                self.builtin_shell.hot_corner_armed = true;
-            }
+        }
+        self.sync_hot_corner_decay_timer();
+        if self.builtin_shell.hot_corner.is_animating(anim) {
+            self.mark_dirty();
         }
 
         // Close any open dock preview as soon as a window/desktop/DnD drag begins.

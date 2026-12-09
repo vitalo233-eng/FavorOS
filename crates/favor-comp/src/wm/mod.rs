@@ -369,6 +369,8 @@ pub struct WmState {
     pub windows: Vec<WmWindow>,
     pub closing: Vec<ClosingWindow>,
     pub pending_dock_launches: Vec<PendingDockLaunch>,
+    pub launch_fx: crate::launch_fx::LaunchFeedback,
+    launch_fx_timer: Option<smithay::reexports::calloop::RegistrationToken>,
     next_closing_id: u64,
     pub active_window_id: Option<u64>,
     pub snap_preview: SnapPreviewState,
@@ -424,6 +426,8 @@ impl WmState {
             windows: Vec::new(),
             closing: Vec::new(),
             pending_dock_launches: Vec::new(),
+            launch_fx: crate::launch_fx::LaunchFeedback::new(),
+            launch_fx_timer: None,
             next_closing_id: 1,
             active_window_id: None,
             snap_preview: SnapPreviewState::new(),
@@ -559,6 +563,7 @@ impl WmState {
             || self.snap_layouts.is_animating()
             || !self.magnifier.zoom.is_settled()
             || self.windows.iter().any(|w| w.anim.is_some())
+            || self.launch_fx.is_animating(self.animations_enabled())
     }
 
     /// True if any window or closing window still needs an offscreen texture snapshot captured.
@@ -629,6 +634,7 @@ impl WmState {
         self.closing.clear();
         self.snap_preview.alpha.snap_to_target();
         self.snap_layouts.alpha.snap_to_target();
+        self.launch_fx.set_animations_disabled();
         for win in &mut self.windows {
             win.anim = None;
             win.needs_snapshot = false;
@@ -664,12 +670,15 @@ impl WmState {
     }
 
     pub fn advance_animations(&mut self, now: Duration) -> bool {
+        let anim_enabled = self.animations_enabled();
+        let launch_progressed = self.launch_fx.tick(now, anim_enabled);
+
         if !self.has_active_animations() {
             self.last_anim_time = None;
-            return false;
+            return launch_progressed;
         }
 
-        if !self.animations_enabled() {
+        if !anim_enabled {
             self.finish_all_animations_immediately();
             return true;
         }
@@ -722,7 +731,7 @@ impl WmState {
             self.last_anim_time = None;
         }
 
-        progressed
+        progressed || launch_progressed
     }
 
     pub fn window_by_id(&self, id: u64) -> Option<&WmWindow> {
@@ -947,6 +956,61 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         self.handle.insert_idle(|state| {
             state.refresh_pointer_focus();
         });
+    }
+
+    /// Arms a one-shot timer for the earliest pending launch-feedback timeout so static
+    /// indicators (with animations disabled) still clear cleanly at 20 s with zero polling.
+    pub fn sync_launch_fx_timer(&mut self) {
+        if let Some(old) = self.wm.launch_fx_timer.take() {
+            self.handle.remove(old);
+        }
+        let now: Duration = self.clock.now().into();
+        let Some(delay) = self.wm.launch_fx.next_timeout_delay(now) else {
+            return;
+        };
+        let timer = smithay::reexports::calloop::timer::Timer::from_duration(
+            delay.max(Duration::from_millis(1)),
+        );
+        if let Ok(token) = self.handle.insert_source(timer, |_, _, state| {
+            state.wm.launch_fx_timer = None;
+            let t: Duration = state.clock.now().into();
+            let anim = state.wm.animations_enabled();
+            if state.wm.launch_fx.tick(t, anim) {
+                state.mark_dirty();
+            }
+            state.sync_launch_fx_timer();
+            smithay::reexports::calloop::timer::TimeoutAction::Drop
+        }) {
+            self.wm.launch_fx_timer = Some(token);
+        }
+    }
+
+    /// Starts (or extends) the cursor launch-feedback indicator for a newly launched application.
+    pub fn start_launch_feedback(&mut self, app_id: String, exec_name: String) {
+        let now: Duration = self.clock.now().into();
+        let anim = self.wm.animations_enabled();
+        self.wm.launch_fx.start_launch(app_id, exec_name, now, anim);
+        self.sync_launch_fx_timer();
+        self.mark_dirty();
+    }
+
+    /// Marks an explicitly tracked launch (`favor-ctl launch-feedback-done <id>`) as finished.
+    pub fn finish_launch_feedback(&mut self, id: &str) {
+        let now: Duration = self.clock.now().into();
+        let anim = self.wm.animations_enabled();
+        if self.wm.launch_fx.finish_launch_id(id, now, anim) {
+            self.mark_dirty();
+        }
+        self.sync_launch_fx_timer();
+    }
+
+    /// Notifies the cursor launch-feedback state machine that a new top-level window mapped.
+    pub fn notify_launch_window_mapped(&mut self, win_app_id: &str, now: Duration) {
+        let anim = self.wm.animations_enabled();
+        if self.wm.launch_fx.on_window_mapped(win_app_id, now, anim) {
+            self.mark_dirty();
+        }
+        self.sync_launch_fx_timer();
     }
 
     /// Compute the visual transform for `entry`, matching `render::output_elements`.
@@ -1249,6 +1313,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             } else {
                 None
             };
+            if parent_rect.is_none() {
+                self.notify_launch_window_mapped(&win_app_id, now);
+            }
 
             if let Some(entry) = self.wm.window_by_id_mut(id) {
                 entry.location = loc;

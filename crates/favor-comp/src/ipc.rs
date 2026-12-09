@@ -64,6 +64,10 @@ pub enum IpcCommand {
     Key(u32, Vec<u32>),
     /// `clipboard paste|delete|pin <id>`, `clipboard clear`, `clipboard type <text>`.
     Clipboard(ClipCommand),
+    /// `launch-feedback <id>` — start cursor launch indicator for external launchers.
+    LaunchFeedback(String),
+    /// `launch-feedback-done <id>` — finish cursor launch indicator for `<id>`.
+    LaunchFeedbackDone(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -189,6 +193,20 @@ pub fn parse_command(line: &str) -> Result<IpcCommand, String> {
                 Err("usage: exec <command>".to_string())
             } else {
                 Ok(IpcCommand::Exec(rest.to_string()))
+            }
+        }
+        "launch-feedback" => {
+            if rest.is_empty() {
+                Err("usage: launch-feedback <id>".to_string())
+            } else {
+                Ok(IpcCommand::LaunchFeedback(rest.to_string()))
+            }
+        }
+        "launch-feedback-done" => {
+            if rest.is_empty() {
+                Err("usage: launch-feedback-done <id>".to_string())
+            } else {
+                Ok(IpcCommand::LaunchFeedbackDone(rest.to_string()))
             }
         }
         "clipboard" => {
@@ -867,6 +885,14 @@ fn dispatch_line<BackendData: Backend + 'static>(
         }
         IpcCommand::Windows => Some(format_windows(state)),
         IpcCommand::Exec(cmd_line) => Some(handle_exec(state, &cmd_line)),
+        IpcCommand::LaunchFeedback(id) => {
+            state.start_launch_feedback(id.clone(), id);
+            Some("ok".to_string())
+        }
+        IpcCommand::LaunchFeedbackDone(id) => {
+            state.finish_launch_feedback(&id);
+            Some("ok".to_string())
+        }
         IpcCommand::Overview(mode) => {
             if mode < 0 {
                 if state.builtin_shell.is_overview_open() {
@@ -1025,6 +1051,8 @@ fn handle_exec<BackendData: Backend>(state: &mut FavorState<BackendData>, cmd_li
             let pid = child.id();
             info!(cmd = %cmd_line, pid, wayland_display = %state.socket_name, "Spawned client via IPC exec");
             state.track_child(child);
+            let exec_name = crate::launch_fx::exec_name_from_command(&program, &args);
+            state.start_launch_feedback(exec_name.clone(), exec_name);
             format!("ok pid={pid}")
         }
         Err(err) => format!("err failed to execute {program}: {err}"),
@@ -1090,6 +1118,14 @@ mod tests {
         assert_eq!(
             parse_command("exec foot --title \"FavorOS Term\""),
             Ok(IpcCommand::Exec("foot --title \"FavorOS Term\"".to_string()))
+        );
+        assert_eq!(
+            parse_command("launch-feedback notepad.exe"),
+            Ok(IpcCommand::LaunchFeedback("notepad.exe".to_string()))
+        );
+        assert_eq!(
+            parse_command("  launch-feedback-done   org.mozilla.firefox \n"),
+            Ok(IpcCommand::LaunchFeedbackDone("org.mozilla.firefox".to_string()))
         );
         assert_eq!(parse_command("workspace 2"), Ok(IpcCommand::Workspace(2)));
         assert_eq!(parse_command("focus 7"), Ok(IpcCommand::Focus(7)));
@@ -1164,6 +1200,10 @@ mod tests {
         assert!(parse_command("windows extra").is_err());
         assert!(parse_command("exec").is_err());
         assert!(parse_command("exec   ").is_err());
+        assert!(parse_command("launch-feedback").is_err());
+        assert!(parse_command("launch-feedback   ").is_err());
+        assert!(parse_command("launch-feedback-done").is_err());
+        assert!(parse_command("launch-feedback-done   ").is_err());
         assert!(parse_command("workspace").is_err());
         assert!(parse_command("workspace abc").is_err());
         assert!(parse_command("focus").is_err());

@@ -42,6 +42,11 @@ impl PointerElement {
     }
 }
 
+/// Returns `true` when cursor-adjacent launch feedback should be rendered alongside the pointer.
+pub fn launch_fx_allowed(status: &CursorImageStatus, locked: bool) -> bool {
+    !locked && !matches!(status, CursorImageStatus::Hidden)
+}
+
 render_elements! {
     pub PointerRenderElement<R> where R: ImportAll + ImportMem;
     Surface=WaylandSurfaceRenderElement<R>,

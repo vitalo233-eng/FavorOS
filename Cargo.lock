@@ -1778,6 +1778,7 @@ version = "0.1.0"
 dependencies = [
  "favor-config",
  "favor-fileops",
+ "favor-sys",
  "favor-sysroot",
  "favor-ui",
  "image",
@@ -1882,6 +1883,7 @@ dependencies = [
 name = "favor-notifyd"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "zbus",
 ]
 

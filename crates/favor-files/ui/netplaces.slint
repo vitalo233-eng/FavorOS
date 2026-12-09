@@ -1,0 +1,676 @@
+// Nautilus-inspired "Other Locations" page for FavorOS Files:
+// - Connected network places with instant open & disconnect
+// - Recent servers list (click to connect, remove button on hover)
+// - Bottom "Connect to Server" bar with inline address validation & "?" format help popover.
+
+import { Theme, Icons, Button, ButtonKind, Caption } from "@favor";
+import { NetPlaceInfo, RecentServerInfo } from "types.slint";
+
+component ProtocolBadge inherits Rectangle {
+    in property <string> label;
+    in property <string> scheme;
+
+    private property <color> tint:
+        scheme == "sftp" ? #38BDF8
+        : scheme == "smb" ? #A78BFA
+        : (scheme == "dav" || scheme == "davs") ? #34D399
+        : #F59E0B;
+
+    height: 20px;
+    min-width: lbl.preferred-width + 12px;
+    border-radius: 6px;
+    background: tint.transparentize(Theme.dark ? 0.80 : 0.84);
+    border-width: 1px;
+    border-color: tint.transparentize(Theme.dark ? 0.58 : 0.64);
+
+    lbl := Text {
+        text: root.label;
+        font-size: 10px;
+        font-weight: 700;
+        color: Theme.dark ? root.tint : root.tint.darker(0.32);
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component FormatExampleRow inherits Rectangle {
+    in property <string> badge;
+    in property <string> scheme;
+    in property <string> example;
+    in property <string> alt;
+    callback pick(string);
+
+    height: 36px;
+    border-radius: Theme.radius-s;
+    background: ta.has-hover ? Theme.surface-hover : transparent;
+    animate background { duration: Theme.fast; }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.pick(root.example); }
+    }
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 10px;
+
+        VerticalLayout {
+            alignment: center;
+            width: 58px;
+            horizontal-stretch: 0;
+            ProtocolBadge { label: root.badge; scheme: root.scheme; }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 1px;
+            Text {
+                text: root.example;
+                font-size: 12px;
+                font-weight: 600;
+                color: Theme.text;
+                overflow: elide;
+            }
+            if root.alt != "": Text {
+                text: root.alt;
+                font-size: 11px;
+                color: Theme.text-faint;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+export component OtherLocationsView inherits Rectangle {
+    in property <[NetPlaceInfo]> net-places;
+    in property <[RecentServerInfo]> recent-servers;
+    in-out property <string> connect-address;
+    in property <string> connect-hint;
+    in-out property <bool> help-open;
+
+    callback open-mount(string);
+    callback disconnect-mount(string);
+    callback connect-recent(string);
+    callback remove-recent(string);
+    callback connect-submitted(string);
+    callback address-edited(string);
+
+    background: transparent;
+
+    VerticalLayout {
+        // Scrollable main stage: Header + Connected Servers + Recent Servers
+        Flickable {
+            vertical-stretch: 1;
+            content-height: stage-col.preferred-height + 36px;
+
+            stage-col := VerticalLayout {
+                x: max(24px, (parent.width - min(parent.width - 48px, 760px)) / 2);
+                width: min(parent.width - 48px, 760px);
+                padding-top: 26px;
+                padding-bottom: 24px;
+                spacing: 20px;
+                alignment: start;
+
+                // Page header
+                HorizontalLayout {
+                    spacing: 14px;
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 0;
+                        Rectangle {
+                            width: 44px;
+                            height: 44px;
+                            border-radius: 13px;
+                            background: Theme.accent-soft;
+                            border-width: 1px;
+                            border-color: Theme.accent.transparentize(0.65);
+                            Image {
+                                source: Icons.globe;
+                                width: 22px;
+                                height: 22px;
+                                colorize: Theme.accent;
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        spacing: 3px;
+                        Text {
+                            text: @tr("Other Locations");
+                            font-size: 20px;
+                            font-weight: 700;
+                            color: Theme.text;
+                        }
+                        Text {
+                            text: @tr("Connect to remote servers using SFTP, FTP, SMB, or WebDAV");
+                            font-size: 12px;
+                            color: Theme.text-dim;
+                            overflow: elide;
+                        }
+                    }
+                }
+
+                // Connected Servers section (visible when at least one share is mounted)
+                if root.net-places.length > 0: VerticalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: @tr("Connected Servers");
+                        font-size: 11px;
+                        font-weight: 700;
+                        color: Theme.text-faint;
+                    }
+
+                    Rectangle {
+                        border-radius: Theme.radius-m;
+                        background: Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        clip: true;
+
+                        VerticalLayout {
+                            for n[idx] in root.net-places: VerticalLayout {
+                                if idx > 0: Rectangle { height: 1px; background: Theme.border; }
+                                Rectangle {
+                                    height: 54px;
+                                    background: cta.has-hover ? Theme.surface-hover : transparent;
+                                    animate background { duration: Theme.fast; }
+
+                                    cta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.open-mount(n.mount-point); }
+                                    }
+
+                                    HorizontalLayout {
+                                        padding-left: 14px;
+                                        padding-right: 12px;
+                                        spacing: 12px;
+
+                                        VerticalLayout {
+                                            alignment: center;
+                                            horizontal-stretch: 0;
+                                            Rectangle {
+                                                width: 34px;
+                                                height: 34px;
+                                                border-radius: 9px;
+                                                background: Theme.ok.transparentize(Theme.dark ? 0.82 : 0.85);
+                                                Image {
+                                                    source: Icons.network-drive;
+                                                    width: 17px;
+                                                    height: 17px;
+                                                    colorize: Theme.ok;
+                                                }
+                                            }
+                                        }
+
+                                        VerticalLayout {
+                                            alignment: center;
+                                            horizontal-stretch: 1;
+                                            spacing: 2px;
+                                            HorizontalLayout {
+                                                spacing: 7px;
+                                                alignment: start;
+                                                Text {
+                                                    text: n.title;
+                                                    font-size: 13px;
+                                                    font-weight: 600;
+                                                    color: Theme.text;
+                                                    vertical-alignment: center;
+                                                    overflow: elide;
+                                                }
+                                                VerticalLayout {
+                                                    alignment: center;
+                                                    Rectangle {
+                                                        width: 7px;
+                                                        height: 7px;
+                                                        border-radius: 4px;
+                                                        background: Theme.ok;
+                                                    }
+                                                }
+                                            }
+                                            Text {
+                                                text: n.address;
+                                                font-size: 11px;
+                                                color: Theme.text-faint;
+                                                overflow: elide;
+                                            }
+                                        }
+
+                                        VerticalLayout {
+                                            alignment: center;
+                                            horizontal-stretch: 0;
+                                            ProtocolBadge { label: n.badge; scheme: n.scheme; }
+                                        }
+
+                                        VerticalLayout {
+                                            alignment: center;
+                                            horizontal-stretch: 0;
+                                            Rectangle {
+                                                width: 30px;
+                                                height: 30px;
+                                                border-radius: 8px;
+                                                background: dta.has-hover ? Theme.surface-press : transparent;
+                                                animate background { duration: Theme.fast; }
+                                                Image {
+                                                    source: Icons.eject;
+                                                    width: 14px;
+                                                    height: 14px;
+                                                    colorize: dta.has-hover ? Theme.text : Theme.text-dim;
+                                                }
+                                                dta := TouchArea {
+                                                    mouse-cursor: pointer;
+                                                    clicked => { root.disconnect-mount(n.mount-point); }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Recent Servers section
+                VerticalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: @tr("Recent Servers");
+                        font-size: 11px;
+                        font-weight: 700;
+                        color: Theme.text-faint;
+                    }
+
+                    if root.recent-servers.length == 0: Rectangle {
+                        height: 116px;
+                        border-radius: Theme.radius-m;
+                        background: Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 6px;
+                            HorizontalLayout {
+                                alignment: center;
+                                Image {
+                                    source: Icons.network-drive;
+                                    width: 28px;
+                                    height: 28px;
+                                    colorize: Theme.text-faint;
+                                }
+                            }
+                            Text {
+                                text: @tr("No recent servers");
+                                font-size: 13px;
+                                font-weight: 600;
+                                color: Theme.text-dim;
+                                horizontal-alignment: center;
+                            }
+                            Text {
+                                text: @tr("Enter a server address below to connect via SFTP, FTP, SMB, or WebDAV.");
+                                font-size: 12px;
+                                color: Theme.text-faint;
+                                horizontal-alignment: center;
+                            }
+                        }
+                    }
+
+                    if root.recent-servers.length > 0: Rectangle {
+                        border-radius: Theme.radius-m;
+                        background: Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        clip: true;
+
+                        VerticalLayout {
+                            for s[idx] in root.recent-servers: VerticalLayout {
+                                if idx > 0: Rectangle { height: 1px; background: Theme.border; }
+                                Rectangle {
+                                    height: 54px;
+                                    background: rta.has-hover ? Theme.surface-hover : transparent;
+                                    animate background { duration: Theme.fast; }
+
+                                    rta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.connect-recent(s.address); }
+                                    }
+
+                                    HorizontalLayout {
+                                        padding-left: 14px;
+                                        padding-right: 12px;
+                                        spacing: 12px;
+
+                                        VerticalLayout {
+                                            alignment: center;
+                                            horizontal-stretch: 0;
+                                            Rectangle {
+                                                width: 34px;
+                                                height: 34px;
+                                                border-radius: 9px;
+                                                background: Theme.accent-soft;
+                                                Image {
+                                                    source: s.scheme == "sftp" ? Icons.ssh
+                                                        : (s.scheme == "dav" || s.scheme == "davs") ? Icons.globe
+                                                        : Icons.network-drive;
+                                                    width: 16px;
+                                                    height: 16px;
+                                                    colorize: Theme.accent;
+                                                }
+                                            }
+                                        }
+
+                                        VerticalLayout {
+                                            alignment: center;
+                                            horizontal-stretch: 1;
+                                            spacing: 2px;
+                                            Text {
+                                                text: s.title;
+                                                font-size: 13px;
+                                                font-weight: 600;
+                                                color: Theme.text;
+                                                overflow: elide;
+                                            }
+                                            Text {
+                                                text: s.address;
+                                                font-size: 11px;
+                                                color: Theme.text-faint;
+                                                overflow: elide;
+                                            }
+                                        }
+
+                                        if s.has-saved-creds: VerticalLayout {
+                                            alignment: center;
+                                            horizontal-stretch: 0;
+                                            Image {
+                                                source: Icons.lock;
+                                                width: 13px;
+                                                height: 13px;
+                                                colorize: Theme.text-faint;
+                                            }
+                                        }
+
+                                        VerticalLayout {
+                                            alignment: center;
+                                            horizontal-stretch: 0;
+                                            ProtocolBadge { label: s.badge; scheme: s.scheme; }
+                                        }
+
+                                        VerticalLayout {
+                                            alignment: center;
+                                            horizontal-stretch: 0;
+                                            Rectangle {
+                                                width: rta.has-hover || rm-ta.has-hover ? 26px : 0px;
+                                                height: 26px;
+                                                clip: true;
+                                                border-radius: 7px;
+                                                opacity: rta.has-hover || rm-ta.has-hover ? 1.0 : 0.0;
+                                                background: rm-ta.has-hover ? Theme.surface-press : transparent;
+                                                animate width, opacity, background { duration: Theme.fast; }
+                                                Image {
+                                                    source: Icons.close;
+                                                    width: 11px;
+                                                    height: 11px;
+                                                    colorize: rm-ta.has-hover ? Theme.danger : Theme.text-dim;
+                                                }
+                                                rm-ta := TouchArea {
+                                                    mouse-cursor: pointer;
+                                                    clicked => { root.remove-recent(s.address); }
+                                                }
+                                            }
+                                        }
+
+                                        VerticalLayout {
+                                            alignment: center;
+                                            horizontal-stretch: 0;
+                                            Image {
+                                                source: Icons.chevron-right;
+                                                width: 14px;
+                                                height: 14px;
+                                                colorize: Theme.text-faint;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Bottom pinned "Connect to Server" glass bar
+        Rectangle {
+            background: Theme.surface;
+            height: connect-col.preferred-height;
+
+            Rectangle { y: 0; height: 1px; background: Theme.border; }
+
+            connect-col := VerticalLayout {
+                x: max(24px, (parent.width - min(parent.width - 48px, 760px)) / 2);
+                width: min(parent.width - 48px, 760px);
+                padding-top: 14px;
+                padding-bottom: 16px;
+                spacing: 8px;
+
+                Text {
+                    text: @tr("Connect to Server");
+                    font-size: 13px;
+                    font-weight: 700;
+                    color: Theme.text;
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    // Server address input box
+                    Rectangle {
+                        height: 38px;
+                        horizontal-stretch: 1;
+                        border-radius: Theme.radius-m;
+                        background: Theme.surface-2;
+                        border-width: addr-in.has-focus || root.connect-hint != "" ? 2px : 1px;
+                        border-color: root.connect-hint != "" ? Theme.danger
+                            : addr-in.has-focus ? Theme.accent : Theme.border-strong;
+                        animate border-color { duration: Theme.fast; }
+
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 8px;
+                            spacing: 8px;
+
+                            VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 0;
+                                Image {
+                                    source: Icons.globe;
+                                    width: 15px;
+                                    height: 15px;
+                                    colorize: root.connect-hint != "" ? Theme.danger
+                                        : addr-in.has-focus ? Theme.accent : Theme.text-faint;
+                                }
+                            }
+
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                addr-in := TextInput {
+                                    text <=> root.connect-address;
+                                    font-size: 13px;
+                                    color: Theme.text;
+                                    vertical-alignment: center;
+                                    single-line: true;
+                                    edited => { root.address-edited(self.text); }
+                                    accepted => { root.connect-submitted(self.text); }
+                                }
+                                if addr-in.text == "": Text {
+                                    x: 0;
+                                    text: @tr("Enter server address…");
+                                    font-size: 13px;
+                                    color: Theme.text-faint;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            if root.connect-address != "": VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 0;
+                                Rectangle {
+                                    width: 22px;
+                                    height: 22px;
+                                    border-radius: 6px;
+                                    background: clr-ta.has-hover ? Theme.surface-hover : transparent;
+                                    Image { source: Icons.close; width: 11px; height: 11px; colorize: Theme.text-dim; }
+                                    clr-ta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            root.connect-address = "";
+                                            root.address-edited("");
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Help "?" button toggling supported formats popover
+                    help-btn := Rectangle {
+                        width: 38px;
+                        height: 38px;
+                        border-radius: Theme.radius-m;
+                        background: root.help-open ? Theme.accent-soft
+                            : h-ta.pressed ? Theme.surface-press
+                            : h-ta.has-hover ? Theme.surface-hover : Theme.surface-2;
+                        border-width: 1px;
+                        border-color: root.help-open ? Theme.accent : Theme.border-strong;
+                        animate background, border-color { duration: Theme.fast; }
+
+                        Image {
+                            source: Icons.question;
+                            width: 16px;
+                            height: 16px;
+                            colorize: root.help-open ? Theme.accent : Theme.text-dim;
+                        }
+
+                        h-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.help-open = !root.help-open; }
+                        }
+                    }
+
+                    // Primary Connect button
+                    Button {
+                        text: @tr("Connect");
+                        kind: ButtonKind.primary;
+                        clicked => { root.connect-submitted(root.connect-address); }
+                    }
+                }
+
+                // Inline address validation hint (empty / invalid address)
+                if root.connect-hint != "": HorizontalLayout {
+                    spacing: 6px;
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 0;
+                        Image {
+                            source: Icons.warning;
+                            width: 13px;
+                            height: 13px;
+                            colorize: Theme.danger;
+                        }
+                    }
+                    Text {
+                        text: root.connect-hint;
+                        font-size: 12px;
+                        color: Theme.danger;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
+                    }
+                }
+            }
+        }
+    }
+
+    // Floating "?" format help popover
+    if root.help-open: Rectangle {
+        TouchArea { clicked => { root.help-open = false; } }
+
+        Rectangle {
+            width: 376px;
+            height: help-col.preferred-height;
+            x: clamp(
+                help-btn.absolute-position.x - root.absolute-position.x + help-btn.width - self.width,
+                16px,
+                root.width - self.width - 16px
+            );
+            y: root.height - connect-col.preferred-height - self.height - 10px;
+            border-radius: Theme.radius-m;
+            background: Theme.dark ? #111A30F8 : #FFFFFFFC;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
+            drop-shadow-color: Theme.dark ? #00000078 : #0F172A28;
+
+            TouchArea { }
+
+            help-col := VerticalLayout {
+                padding: 14px;
+                spacing: 8px;
+
+                HorizontalLayout {
+                    Text {
+                        text: @tr("Supported server formats");
+                        font-size: 13px;
+                        font-weight: 700;
+                        color: Theme.text;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+                    Rectangle {
+                        width: 24px;
+                        height: 24px;
+                        border-radius: 6px;
+                        background: hc-ta.has-hover ? Theme.surface-hover : transparent;
+                        Image { source: Icons.close; width: 12px; height: 12px; colorize: Theme.text-dim; }
+                        hc-ta := TouchArea { mouse-cursor: pointer; clicked => { root.help-open = false; } }
+                    }
+                }
+
+                Caption { text: @tr("Click an example to fill the address field."); }
+
+                Rectangle { height: 1px; background: Theme.border; }
+
+                FormatExampleRow {
+                    badge: "SFTP";
+                    scheme: "sftp";
+                    example: "sftp://user@server.example.com/path";
+                    alt: "user@server.example.com:/path";
+                    pick(ex) => { root.connect-address = ex; root.address-edited(ex); root.help-open = false; }
+                }
+                FormatExampleRow {
+                    badge: "SMB";
+                    scheme: "smb";
+                    example: "smb://server.local/share";
+                    alt: "\\\\server.local\\share";
+                    pick(ex) => { root.connect-address = ex; root.address-edited(ex); root.help-open = false; }
+                }
+                FormatExampleRow {
+                    badge: "FTP";
+                    scheme: "ftp";
+                    example: "ftp://ftp.example.com/pub";
+                    alt: "ftps://ftp.example.com:990/files";
+                    pick(ex) => { root.connect-address = ex; root.address-edited(ex); root.help-open = false; }
+                }
+                FormatExampleRow {
+                    badge: "WebDAV";
+                    scheme: "davs";
+                    example: "davs://cloud.example.com/dav";
+                    alt: "dav://server.local:8080/webdav";
+                    pick(ex) => { root.connect-address = ex; root.address-edited(ex); root.help-open = false; }
+                }
+            }
+        }
+    }
+}

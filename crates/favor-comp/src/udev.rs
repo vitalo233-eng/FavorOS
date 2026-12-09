@@ -3229,6 +3229,20 @@ where
             ),
         );
 
+        if crate::drawing::launch_fx_allowed(
+            cursor_status,
+            session_lock.is_locked() || builtin_shell.is_locked(),
+        ) {
+            crate::render::push_launch_fx_element(
+                &mut custom_elements,
+                wm,
+                cursor_pos,
+                scale,
+                renderer,
+                shader_cache,
+            );
+        }
+
         if !session_lock.is_locked() && !builtin_shell.is_locked() {
             if let Some(icon) = dnd_icon.as_ref() {
                 let dnd_icon_pos = (cursor_pos + icon.offset.to_f64())
@@ -3328,6 +3342,19 @@ where
                 scale,
                 1.0,
             ));
+            if crate::drawing::launch_fx_allowed(
+                cursor_status,
+                session_lock.is_locked() || builtin_shell.is_locked(),
+            ) {
+                crate::render::push_launch_fx_element(
+                    &mut cap_custom,
+                    wm,
+                    cursor_pos,
+                    scale,
+                    renderer,
+                    shader_cache,
+                );
+            }
             if !session_lock.is_locked() && !builtin_shell.is_locked() {
                 if let Some(icon) = dnd_icon.as_ref() {
                     let dnd_icon_pos = (cursor_pos + icon.offset.to_f64())

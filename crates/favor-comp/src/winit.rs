@@ -516,6 +516,20 @@ fn render_winit(state: &mut FavorState<WinitData>, output: &Output) {
                 ),
             );
 
+            if crate::drawing::launch_fx_allowed(
+                &effective_cursor,
+                session_lock.is_locked() || builtin_shell.is_locked(),
+            ) {
+                crate::render::push_launch_fx_element(
+                    &mut elements,
+                    wm,
+                    cursor_pos,
+                    scale,
+                    renderer,
+                    shader_cache,
+                );
+            }
+
             if !session_lock.is_locked() {
                 if let Some(icon) = dnd_icon {
                     let dnd_icon_pos = (cursor_pos + icon.offset.to_f64())
@@ -669,6 +683,19 @@ fn render_winit(state: &mut FavorState<WinitData>, output: &Output) {
                     scale,
                     1.0,
                 ));
+                if crate::drawing::launch_fx_allowed(
+                    &effective_cursor,
+                    state.session_lock.is_locked() || state.builtin_shell.is_locked(),
+                ) {
+                    crate::render::push_launch_fx_element(
+                        &mut custom_elements,
+                        &state.wm,
+                        cursor_pos,
+                        scale,
+                        renderer,
+                        &mut state.shader_cache,
+                    );
+                }
                 if !state.session_lock.is_locked() {
                     if let Some(icon) = state.dnd_icon.as_ref() {
                         let dnd_icon_pos = (cursor_pos + icon.offset.to_f64())

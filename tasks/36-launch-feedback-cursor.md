@@ -48,4 +48,26 @@
   несколько запусков подряд, разбор IPC-команды, кривые анимации на краях 0 и 1)
 
 ## Отчёт исполнителя
-(допиши сюда)
+
+### Что сделано
+- Реализован модуль индикатора запуска у курсора `crates/favor-comp/src/launch_fx.rs` (подключён в `crates/favor-comp/src/lib.rs`):
+  - Состояние `LaunchFeedback` с фазами `Idle`, `Static` (при выключенных анимациях), `Entering` (~350 мс: вытекание капли из кончика курсора по диагонали `+18, +18` с метабол-перетяжкой `smin` и раскрытием в 270°-дугу диаметром 16 логических px), `Spinning` (вращение ~1 оборот за 0,9 с, мягкий перелив яркости и тонкая тень), `Retracting` (~250 мс: сжатие обратно в каплю и втягивание в кончик курсора, бесшовно прерываемое новым запуском) и `Dissolving` (~300 мс: плавное растворение на месте по истечении таймаута 20 с).
+  - GLES-шейдер `LAUNCH_FX_SHADER` (зарегистрирован в `GlesShaders` в `crates/favor-comp/src/render.rs`) и идентичный программный растеризатор `rasterize_sample_rgba` с кэшированием для Pixman-бэкенда; учитываются тёмная/светлая тема и акцентный цвет из настроек, при покое — ноль лишних перерисовок и таймеров.
+  - Сопоставление окон (`matches_launch` с нормализацией `.desktop`/`.exe` и fallback на любое новое верхнеуровневое окно после запуска), поддержка нескольких параллельных запусков (единый индикатор до завершения всех) и явное завершение по `id`.
+- Подключены все пути запуска и завершения:
+  - `crates/favor-comp/src/builtin_shell.rs`: `spawn_shell_command` / `spawn_shell_command_with_id` (док, контекстное меню дока, обзор / меню приложений, иконки рабочего стола, запуск настроек/просмотрщика/проводника).
+  - `crates/favor-comp/src/wm/mod.rs`: хранение `launch_fx` и одноразового таймера таймаута `sync_launch_fx_timer`, методы `start_launch_feedback` / `finish_launch_feedback` / `notify_launch_window_mapped`, завершение при появлении первого верхнеуровневого окна в `wm_on_toplevel_commit`, включение в `has_active_animations` / `advance_animations` / `finish_all_animations_immediately`.
+  - `crates/favor-comp/src/ipc.rs`: запуск индикатора при IPC `exec`, новые команды `launch-feedback <id>` и `launch-feedback-done <id>` с разбором и юнит-тестами.
+  - `crates/favor-comp/src/bin/favor-ctl.rs`: подкоманды `launch-feedback <id>`, `launch-feedback-done <id>` и `launch-feedback --done <id>` (включая корректную обработку `launch-feedback --done` без аргумента), справка и юнит-тест.
+  - `crates/favor-comp/src/drawing.rs`, `crates/favor-comp/src/render.rs`, `crates/favor-comp/src/udev.rs`, `crates/favor-comp/src/winit.rs`: отрисовка `push_launch_fx_element` рядом с `PointerElement` в том же кадре (курсор не меняется; скрывается при скрытом курсоре или экране блокировки).
+- Покрытие тестами: `launch_fx::tests` (старт/финиш по подходящему окну, по любому новому верхнеуровневому окну, по `done`, таймаут 20 с с растворением, несколько запусков подряд, статичное кольцо без перерисовок при выключенных анимациях, граничные значения кривых на 0 и 1, разбор имён исполняемых файлов, программная растеризация), `ipc::tests` и тесты `favor-ctl`.
+
+### Что не сделано
+- Всё по заданию выполнено (`favor-files` и `favor-exec` не изменялись по условию задания).
+
+### Команды проверки
+- `cargo build --offline -p favor-comp` — пройдено без предупреждений.
+- `cargo test --offline -p favor-comp` — все тесты прошли (122 unit-теста библиотеки `favor-comp`, 5 unit-тестов `favor-ctl`, все интеграционные тесты).
+
+### Вопросы
+- Вопросов нет.

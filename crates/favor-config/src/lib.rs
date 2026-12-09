@@ -300,6 +300,8 @@ pub struct Desktop {
     /// Hot corners master switch (each corner's action is in `hot_corners`).
     pub hot_corner: bool,
     pub hot_corners: HotCorners,
+    /// How hard the pointer must be pushed into a hot corner (0..=100, default 40).
+    pub hot_corner_pressure: u32,
     /// Alt+Tab lists only windows of the current workspace.
     pub switcher_current_workspace: bool,
 }
@@ -312,8 +314,48 @@ impl Default for Desktop {
             workspaces: 4,
             hot_corner: true,
             hot_corners: HotCorners::default(),
+            hot_corner_pressure: 40,
             switcher_current_workspace: false,
         }
+    }
+}
+
+/// Activation thresholds derived from [`Desktop::hot_corner_pressure`] (`0..=100`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HotCornerThresholds {
+    /// Outward unaccelerated pointer push (logical px) required within 1 s.
+    pub pressure_px: f32,
+    /// Fallback dwell delay for absolute pointer devices (tablets, VM absolute mouse).
+    pub dwell_delay: std::time::Duration,
+}
+
+/// Maps a hot-corner push strength (`0..=100`, clamped) to relative-pressure and
+/// absolute-device dwell thresholds.
+///
+/// - `0` triggers immediately on touching the corner (`0 px`, `0 ms`).
+/// - `40` (default) requires `120 px` of outward push or `200 ms` dwell.
+/// - `100` requires a firm `400 px` push or `600 ms` dwell.
+pub fn hot_corner_thresholds(strength: u32) -> HotCornerThresholds {
+    let clamped = strength.min(100);
+    if clamped == 0 {
+        return HotCornerThresholds {
+            pressure_px: 0.0,
+            dwell_delay: std::time::Duration::ZERO,
+        };
+    }
+    let s = clamped as f32 / 100.0;
+    let pressure_px = (700.0 * s + 500.0 * s * s) / 3.0;
+    let dwell_ms = ((1300.0 * s + 500.0 * s * s) / 3.0).round() as u64;
+    HotCornerThresholds {
+        pressure_px,
+        dwell_delay: std::time::Duration::from_millis(dwell_ms),
+    }
+}
+
+impl Desktop {
+    /// Thresholds for the configured [`Self::hot_corner_pressure`].
+    pub fn hot_corner_thresholds(&self) -> HotCornerThresholds {
+        hot_corner_thresholds(self.hot_corner_pressure)
     }
 }
 
@@ -1220,6 +1262,46 @@ mod tests {
         s.screenshot.record_shortcut = "Ctrl+Alt+R".into();
         assert_eq!(s.screenshot.clamped_record_fps(), 60);
         assert_eq!(Settings::from_toml(&s.to_toml()), s);
+    }
+
+    #[test]
+    fn hot_corner_pressure_defaults_roundtrip_and_thresholds() {
+        // Default and legacy TOML compatibility.
+        let def = Settings::default();
+        assert_eq!(def.desktop.hot_corner_pressure, 40);
+        let legacy = Settings::from_toml("[desktop]\nhot_corner = true\n");
+        assert_eq!(legacy.desktop.hot_corner_pressure, 40);
+
+        let mut custom = Settings::default();
+        custom.desktop.hot_corner_pressure = 75;
+        let raw = custom.to_toml();
+        assert!(raw.contains("hot_corner_pressure = 75"));
+        assert_eq!(Settings::from_toml(&raw).desktop.hot_corner_pressure, 75);
+
+        // Anchor points and monotonicity.
+        let t0 = hot_corner_thresholds(0);
+        assert_eq!(t0.pressure_px, 0.0);
+        assert_eq!(t0.dwell_delay, std::time::Duration::ZERO);
+
+        let t40 = hot_corner_thresholds(40);
+        assert!((t40.pressure_px - 120.0).abs() < 0.5, "got {}", t40.pressure_px);
+        assert_eq!(t40.dwell_delay, std::time::Duration::from_millis(200));
+
+        let t100 = hot_corner_thresholds(100);
+        assert!((t100.pressure_px - 400.0).abs() < 0.5, "got {}", t100.pressure_px);
+        assert_eq!(t100.dwell_delay, std::time::Duration::from_millis(600));
+
+        // Out-of-range values clamp cleanly to 100.
+        assert_eq!(hot_corner_thresholds(150), t100);
+
+        // Strictly increasing across 0..=100.
+        let mut prev = t0;
+        for s in 1..=100 {
+            let cur = hot_corner_thresholds(s);
+            assert!(cur.pressure_px > prev.pressure_px, "non-monotonic pressure at {s}");
+            assert!(cur.dwell_delay >= prev.dwell_delay, "non-monotonic dwell at {s}");
+            prev = cur;
+        }
     }
 }
 

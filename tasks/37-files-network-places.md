@@ -72,4 +72,43 @@ pub fn list_mounted(proc_mounts: &str, runtime_dir: &Path) -> Vec<Mounted>   // 
   «Other Locations» и диалога входа с демонстрационными данными только для режима снимков).
 
 ## Отчёт исполнителя
-(допиши сюда)
+
+### Что сделано
+1. **`crates/favor-sys/src/netplaces.rs`** (и `pub mod netplaces;` в `crates/favor-sys/src/lib.rs`):
+   - Реализованы `Scheme` (`Sftp`, `Ftp`, `Ftps`, `Smb`, `Dav`, `Davs`), `NetAddress`, `ParseError`, `Credentials`, `Mounted`, `MountError`.
+   - `parse_address`: разбор URL (`sftp://`, `ftp://`, `ftps://`, `smb://`, `dav://`, `davs://`), сокращений `user@host:/path` (SFTP) и `\\host\share[\subpath]` (SMB), IPv6 в квадратных скобках (`[::1]:2200`), портов, пустых путей и `%XX`-кодирования (`%20` и др.).
+   - `rclone_remote_name`, `build_rclone_env`, `rclone_mount_spec`: формирование конфигурации `rclone` исключительно через переменные окружения `RCLONE_CONFIG_<NAME>_*` с `RCLONE_CONFIG=/dev/null` (без `rclone.conf` на диске), включая `_DOMAIN` для SMB, `_URL`/`_VENDOR=other` для WebDAV, `_TLS=true` (порт 990) / `_EXPLICIT_TLS=true` для FTPS и обфускацию пароля через `rclone obscure -` по stdin.
+   - `mount` / `mount_with_obscured`: запуск `rclone mount <name>:<path> <mount_point> --daemon --vfs-cache-mode writes --dir-cache-time 30s --volname <title>`, ожидание появления точки в `/proc/mounts` до 15 с, очистка каталога при ошибке и классификация вывода `rclone` в отдельные варианты `MountError::{AuthFailed, HostUnreachable, ShareNotFound}` (+ `ToolMissing`, `Timeout`, `Io`, `Failed`) с последними строками вывода.
+   - `unmount`: `fusermount3 -u <mount_point>` (с резервным `fusermount -u`), удаление метаданных и пустого каталога точки монтирования.
+   - `list_mounted`: разбор `/proc/mounts` по `fuse.rclone` внутри `<runtime_dir>/favor-net` (с декодированием `\040` и чтением метаданных без паролей).
+   - Юнит-тесты покрывают все виды адресов (включая IPv6, порты, пустые пути, `%20`, ошибки разбора), генерацию имён и env-переменных `rclone`, разбор `/proc/mounts` с `fuse.rclone` и распознавание всех трёх типов ошибок.
+
+2. **Хранение в `crates/favor-files/src/netplaces.rs`** (и `favor-sys.workspace = true` в `crates/favor-files/Cargo.toml`):
+   - Недавние серверы (до 10 канонических адресов без паролей) в `~/.local/share/favor-files/recent-servers`.
+   - Хранение паролей в трёх режимах как в Nautilus:
+     - `Forget` — не запоминать (удаляет ранее сохранённый пароль);
+     - `Session` — в памяти процесса Проводника до выхода;
+     - `Forever` — файл `~/.local/share/favor-files/net-passwords` с правами `0600` (и каталогом `0700`), пароль хранится в виде `rclone obscure`. **Важно:** `rclone obscure` — это обратимая обфускация, а не криптографическое шифрование; защита от других локальных пользователей обеспечивается правами `0600`.
+   - Юнит-тесты проверяют дедупликацию/лимит 10 недавних серверов и режимы `PasswordStore` (включая проверку прав `0600`).
+
+3. **Интерфейс `crates/favor-files/ui/` (`types.slint`, `sidebar.slint`, `netplaces.slint`, `dialogs.slint`, `files.slint`) и интеграция в `crates/favor-files/src/main.rs`**:
+   - В боковой панели под «Drives» добавлен раздел `@tr("Network")`: подключённые сетевые места с иконкой `Icons.network-drive`, названием, протоколом, поддержкой Drag & Drop и кнопкой отключения (`Icons.eject`), а также пункт `@tr("Other Locations")`.
+   - Добавлено виртуальное место `LOC_OTHER_LOCATIONS` (`network://other`) и страница `OtherLocationsView`: список подключённых серверов, список недавних серверов (клик подключает; иконка замка при сохранённых учётных данных; кнопка удаления при наведении), нижняя стеклянная полоса «Connect to Server» с полем `@tr("Enter server address…")`, кнопкой `@tr("Connect")`, инлайн-подсказкой под полем при пустом/неверном адресе и кнопкой «?» с всплывающим списком форматов (`sftp://`, `smb://`, `ftp://`, `ftps://`, `dav://`, `davs://`, `user@host:/path`, `\\host\share`), клик по примеру подставляет его в поле.
+   - Добавлен стеклянный диалог входа `NetConnectDialog` (`dialogs.slint`): адрес и бейдж протокола в заголовке, переключатель «Connect anonymously» (для FTP/FTPS/SMB), поля Username, Domain (только SMB), Password (с показом/скрытием и индикатором сохранённого пароля), 3 варианта запоминания пароля, индикатор ожидания `Spinner` + «Connecting…», вывод ошибки внутри диалога без его закрытия.
+   - Монтирование и отключение выполняются в фоновых потоках (`std::thread::spawn`); после успешного монтирования сразу открывается точка монтирования (хлебные крошки начинаются с названия сетевого места). Также сетевые адреса принимаются в адресной строке (`Ctrl+L`).
+   - Все новые строки интерфейса вынесены через `@tr(...)` на английском (файлы переводов `i18n/` и `po/` не трогались согласно заданию).
+
+4. **Снимки (`crates/favor-files/src/shots.rs`)**:
+   - Добавлены снимки в тёмной и светлой темах (с демо-данными только для `--screenshots`): `16-other-locations-{dark,light}.png`, `17-other-locations-help-{dark,light}.png`, `18-net-connect-dialog-{dark,light}.png`.
+   - Снимки просмотрены визуально: выровнены иконки и поля формы, привязан поповер `?` к кнопке, схлопнута кнопка удаления недавнего сервера вне наведения.
+
+### Что не сделано / ограничения
+- Живое монтирование реального удалённого сервера (SFTP/SMB/FTP/WebDAV) не запускалось в офлайн-песочнице; логика формирования окружения `rclone`, разбора `/proc/mounts` и распознавания ошибок проверена юнит-тестами.
+- Переводы новых строк `@tr(...)` в `i18n/` и `po/` не добавлялись (по условию задания — на стороне Claude).
+
+### Проверки
+- `cargo test --offline -p favor-sys` — **35 passed, 0 failed**, без предупреждений.
+- `cargo clippy --offline -p favor-sys` — без предупреждений в `favor-sys`.
+- `cargo build --offline -p favor-files` — собралось чисто, без предупреждений.
+- `cargo test --offline -p favor-files netplaces` — **2 passed, 0 failed**.
+- `cargo run --offline -p favor-files -- --screenshots /tmp/claude-1000/agy/shots37` — успешно, снимки проверены в тёмной и светлой темах.

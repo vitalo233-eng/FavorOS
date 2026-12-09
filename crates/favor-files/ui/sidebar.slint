@@ -1,7 +1,7 @@
 // Finder-style collapsible, resizable sidebar: Favorites (+ bookmarks), Drives (with usage bar & Eject),
 // 7 colored Finder Tags, and Trash (with item badge).
 import { Theme, Icons } from "@favor";
-import { Place, DriveInfo, TagInfo } from "types.slint";
+import { Place, DriveInfo, NetPlaceInfo, TagInfo } from "types.slint";
 
 component SectionHeader inherits Text {
     color: Theme.text-faint;
@@ -243,10 +243,110 @@ component DriveRow inherits Rectangle {
     }
 }
 
+component NetPlaceRow inherits Rectangle {
+    in property <NetPlaceInfo> place;
+    in property <bool> selected;
+    in property <bool> drop-highlight;
+    in property <bool> drag-active;
+    callback clicked();
+    callback middle-clicked();
+    callback disconnect();
+    callback drag-hover(bool);
+    callback drag-drop();
+
+    height: 36px;
+    border-radius: Theme.radius-s;
+    background: drop-highlight ? Theme.accent-soft
+        : selected ? Theme.accent-soft : ta.has-hover ? Theme.surface-hover : transparent;
+    border-width: drop-highlight ? 1.5px : 0px;
+    border-color: Theme.accent;
+    animate background { duration: Theme.fast; }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        changed has-hover => {
+            if root.drag-active {
+                root.drag-hover(self.has-hover);
+            }
+        }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+                if root.drag-active {
+                    root.drag-drop();
+                } else {
+                    root.clicked();
+                }
+            }
+            if e.kind == PointerEventKind.up && e.button == PointerEventButton.middle {
+                root.middle-clicked();
+            }
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 8px;
+        spacing: 9px;
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Image {
+                source: Icons.network-drive;
+                width: 16px;
+                height: 16px;
+                colorize: root.selected ? Theme.accent : Theme.text-dim;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 1px;
+            Text {
+                text: root.place.title;
+                color: Theme.text;
+                font-size: 13px;
+                font-weight: root.selected ? 600 : 400;
+                overflow: elide;
+            }
+            Text {
+                text: root.place.badge;
+                color: Theme.text-faint;
+                font-size: 10px;
+                overflow: elide;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Rectangle {
+                width: 24px;
+                height: 24px;
+                border-radius: 6px;
+                background: disc-ta.has-hover ? Theme.surface-press : transparent;
+                animate background { duration: Theme.fast; }
+                Image {
+                    source: Icons.eject;
+                    width: 13px;
+                    height: 13px;
+                    colorize: disc-ta.has-hover ? Theme.text : Theme.text-dim;
+                }
+                disc-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.disconnect(); }
+                }
+            }
+        }
+    }
+}
+
 export component Sidebar inherits Rectangle {
     in property <[Place]> favorites;
     in property <[Place]> bookmarks;
     in property <[DriveInfo]> drives;
+    in property <[NetPlaceInfo]> net-places;
     in property <[TagInfo]> tags;
     in property <string> current-place;
     in property <int> trash-count;
@@ -263,6 +363,7 @@ export component Sidebar inherits Rectangle {
     callback drive-menu(string, length, length);
     callback trash-menu(length, length);
     callback eject-drive(string);
+    callback disconnect-net-place(string);
     callback drop-bookmark();
     callback drag-hover-target-changed(string, string); // target_path, target_label
     callback drag-drop-on-place(string);
@@ -397,6 +498,39 @@ export component Sidebar inherits Rectangle {
                             }
                         }
                         drag-drop => { side-spring.stop(); root.drag-drop-on-place(d.path); }
+                    }
+
+                    // Network section
+                    Rectangle { height: 4px; }
+                    SectionHeader { text: @tr("Network"); }
+                    for n in root.net-places: NetPlaceRow {
+                        place: n;
+                        selected: n.mount-point == root.current-place;
+                        drag-active: root.drag-active;
+                        drop-highlight: root.drag-active && root.drag-hover-target == n.mount-point;
+                        clicked => { root.go-place(n.mount-point); }
+                        middle-clicked => { root.open-in-new-tab(n.mount-point); }
+                        disconnect => { root.disconnect-net-place(n.mount-point); }
+                        drag-hover(h) => {
+                            if h {
+                                root.drag-hover-target-changed(n.mount-point, n.title);
+                                root.spring-path = n.mount-point;
+                                side-spring.restart();
+                            } else if root.spring-path == n.mount-point {
+                                side-spring.stop();
+                                root.spring-path = "";
+                                root.drag-hover-target-changed("", "");
+                            }
+                        }
+                        drag-drop => { side-spring.stop(); root.drag-drop-on-place(n.mount-point); }
+                    }
+                    SideRow {
+                        label: @tr("Other Locations");
+                        icon: Icons.globe;
+                        selected: root.current-place == "network://other";
+                        drag-active: false;
+                        clicked => { root.go-place("network://other"); }
+                        middle-clicked => { root.open-in-new-tab("network://other"); }
                     }
 
                     // Finder Tags section (7 colors)

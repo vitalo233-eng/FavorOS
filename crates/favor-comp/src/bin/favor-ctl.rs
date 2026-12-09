@@ -55,6 +55,13 @@ fn build_command_line(args: &[String]) -> Option<String> {
             parts.push(quote_exec_arg(arg));
         }
         Some(parts.join(" "))
+    } else if args[0] == "launch-feedback" && args.get(1).map(String::as_str) == Some("--done") {
+        let rest = args[2..].join(" ");
+        if rest.trim().is_empty() {
+            Some("launch-feedback-done".to_string())
+        } else {
+            Some(format!("launch-feedback-done {rest}"))
+        }
     } else {
         Some(args.join(" "))
     }
@@ -87,6 +94,8 @@ fn print_usage() {
     println!("    subscribe                                  Stream compositor events (layout, workspace, focus, lock, power-menu)");
     println!("    windows                                    List windows with id, app_id, title, workspace, geometry");
     println!("    exec <command...>                          Launch a program in the compositor environment");
+    println!("    launch-feedback <id>                       Show cursor launch indicator for <id>");
+    println!("    launch-feedback-done <id>                  Finish cursor launch indicator for <id>");
     println!("    workspace <n>                              Switch to workspace <n>");
     println!("    focus <id>                                 Focus and raise window <id>");
     println!("    close <id>                                 Close window <id>");
@@ -602,6 +611,30 @@ mod tests {
         assert_eq!(
             build_command_line(&args),
             Some("screenshot /tmp/a.png".to_string())
+        );
+    }
+
+    #[test]
+    fn command_line_builds_launch_feedback_subcommands() {
+        assert_eq!(
+            build_command_line(&["launch-feedback".to_string(), "notepad.exe".to_string()]),
+            Some("launch-feedback notepad.exe".to_string())
+        );
+        assert_eq!(
+            build_command_line(&["launch-feedback-done".to_string(), "notepad.exe".to_string()]),
+            Some("launch-feedback-done notepad.exe".to_string())
+        );
+        assert_eq!(
+            build_command_line(&[
+                "launch-feedback".to_string(),
+                "--done".to_string(),
+                "notepad.exe".to_string(),
+            ]),
+            Some("launch-feedback-done notepad.exe".to_string())
+        );
+        assert_eq!(
+            build_command_line(&["launch-feedback".to_string(), "--done".to_string()]),
+            Some("launch-feedback-done".to_string())
         );
     }
 

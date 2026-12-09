@@ -1516,6 +1516,7 @@ component NotificationsPage inherits VerticalLayout {
 // ---------------------------------------------------------------------------
 component MultitaskingPage inherits VerticalLayout {
     in-out property <bool> hot-corner;
+    in-out property <float> hot-corner-pressure: 40;
     in-out property <[int]> corners: [1, 0, 0, 0];
     property <[string]> actions: [@tr("Nothing"), @tr("Overview"), @tr("Applications"), @tr("Show desktop"), @tr("Notifications"), @tr("Quick settings"), @tr("Lock screen"), @tr("Turn off screen")];
     property <[string]> corner-names: [@tr("Top left"), @tr("Top right"), @tr("Bottom left"), @tr("Bottom right")];
@@ -1534,6 +1535,23 @@ component MultitaskingPage inherits VerticalLayout {
             toggled(v) => { root.changed(); }
         }
         if root.hot-corner: VerticalLayout {
+            SliderRow {
+                title: @tr("Push strength");
+                subtitle: @tr("How hard to push the pointer into a corner before it reacts");
+                minimum: 0;
+                maximum: 100;
+                value <=> root.hot-corner-pressure;
+                value-label: @tr("Firm push");
+                slider-width: 156px;
+                divider: true;
+                changed => { root.changed(); }
+                Text {
+                    text: @tr("Light touch");
+                    font-size: Theme.font-s + 1px;
+                    color: Theme.text-dim;
+                    vertical-alignment: center;
+                }
+            }
             for c[i] in [0, 1, 2, 3]: ComboRow {
                 title: root.corner-names[i];
                 items: root.actions;
@@ -4026,6 +4044,7 @@ export component SettingsWindow inherits Window {
     callback app-open(int);
     callback app-remove(int);
     in-out property <bool> hot-corner: true;
+    in-out property <float> hot-corner-pressure: 40;
     in-out property <[int]> hot-corners: [1, 0, 0, 0];
     in-out property <bool> switcher-current;
     in property <string> wired-iface;
@@ -4600,6 +4619,7 @@ export component SettingsWindow inherits Window {
                     }
                     if root.section == 17: MultitaskingPage {
                         hot-corner <=> root.hot-corner;
+                        hot-corner-pressure <=> root.hot-corner-pressure;
                         corners <=> root.hot-corners;
                         switcher-current <=> root.switcher-current;
                         changed => { root.changed(); }

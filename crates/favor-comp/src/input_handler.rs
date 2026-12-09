@@ -1975,7 +1975,7 @@ impl FavorState<UdevData> {
 
         pointer_location += evt.delta();
         pointer_location = self.clamp_coords(pointer_location);
-        self.shell_on_global_pointer_motion(pointer_location);
+        self.shell_on_global_pointer_motion_with_delta(pointer_location, Some(evt.delta_unaccel()));
 
         let new_under = self.surface_under(pointer_location);
 
@@ -2075,6 +2075,7 @@ impl FavorState<UdevData> {
         let tablet_seat = self.seat.tablet_seat();
 
         if let Some(pointer_location) = self.touch_location_transformed(&evt) {
+            self.shell_on_global_pointer_motion(pointer_location);
             let pointer = self.pointer.clone();
             let under = self.surface_under(pointer_location);
             let tablet = tablet_seat.get_tablet(&TabletDescriptor::from(&evt.device()));
