@@ -247,21 +247,86 @@ fn client(stream: UnixStream, store: Shared, signal: Arc<dyn Fn(u32, u8, String)
     }
 }
 
+fn bus_name() -> String {
+    // FAVOR_NOTIFY_NAME lets tests run beside another notification server.
+    std::env::var("FAVOR_NOTIFY_NAME").unwrap_or_else(|_| "org.freedesktop.Notifications".into())
+}
+
+/// Serves the notification interface on one bus (same store everywhere).
+fn serve(builder: zbus::blocking::connection::Builder<'_>, store: &Shared) -> zbus::Result<zbus::blocking::Connection> {
+    builder
+        .serve_at("/org/freedesktop/Notifications", Server { store: store.clone() })?
+        .name(bus_name())?
+        .build()
+}
+
+type Emitters = Arc<Mutex<Vec<(zbus::blocking::Connection, SignalEmitter<'static>)>>>;
+
+fn add_emitter(emitters: &Emitters, conn: zbus::blocking::Connection) {
+    let em = conn
+        .object_server()
+        .interface::<_, Server>("/org/freedesktop/Notifications")
+        .ok()
+        .map(|iface| iface.signal_emitter().to_owned());
+    if let (Some(em), Ok(mut v)) = (em, emitters.lock()) {
+        v.push((conn, em));
+    }
+}
+
+/// Programs run as the desktop user and send their notifications to the user's own session bus
+/// (`/run/user/<uid>/bus`, started by favor-init and open to root). The server answers there
+/// too — with the same store, so the shell shows them all. New user buses (another person
+/// signing in) are picked up within a few seconds.
+fn serve_user_buses(store: Shared, emitters: Emitters) {
+    // SAFETY: getuid is always safe.
+    let me = unsafe { libc::getuid() };
+    let mut served: HashMap<String, std::time::SystemTime> = HashMap::new();
+    loop {
+        for entry in std::fs::read_dir("/run/user").into_iter().flatten().flatten() {
+            let uid = entry.file_name().to_string_lossy().into_owned();
+            if uid.parse::<u32>().ok().is_none_or(|u| u == me) {
+                continue;
+            }
+            let bus = entry.path().join("bus");
+            // A restarted bus (new socket) needs a new connection.
+            let Ok(created) = std::fs::metadata(&bus).and_then(|m| m.modified()) else { continue };
+            if served.get(&uid) == Some(&created) {
+                continue;
+            }
+            let addr = format!("unix:path={}", bus.display());
+            match zbus::blocking::connection::Builder::address(addr.as_str()).and_then(|b| serve(b, &store)) {
+                Ok(conn) => {
+                    eprintln!("favor-notifyd: serving the session bus of uid {uid}");
+                    add_emitter(&emitters, conn);
+                    served.insert(uid, created);
+                }
+                Err(e) => eprintln!("favor-notifyd: user bus {uid}: {e}"),
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_secs(3));
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let store: Shared = Arc::default();
-    let conn = zbus::blocking::connection::Builder::session()?
-        .serve_at("/org/freedesktop/Notifications", Server { store: store.clone() })?
-        // FAVOR_NOTIFY_NAME lets tests run beside another notification server.
-        .name(std::env::var("FAVOR_NOTIFY_NAME").unwrap_or_else(|_| "org.freedesktop.Notifications".into()))?
-        .build()?;
-    let iface = conn.object_server().interface::<_, Server>("/org/freedesktop/Notifications")?;
-    let emitter = iface.signal_emitter().to_owned();
+    let emitters: Emitters = Arc::default();
+    let conn = serve(zbus::blocking::connection::Builder::session()?, &store)?;
+    add_emitter(&emitters, conn);
+    {
+        let (store, emitters) = (store.clone(), emitters.clone());
+        std::thread::spawn(move || serve_user_buses(store, emitters));
+    }
+    let signal_emitters = emitters.clone();
     let signal: Arc<dyn Fn(u32, u8, String) + Send + Sync> = Arc::new(move |id, kind, key| {
-        let _ = if kind == 1 {
-            zbus::block_on(Server::action_invoked(&emitter, id, &key))
-        } else {
-            zbus::block_on(Server::notification_closed(&emitter, id, 2))
-        };
+        let list: Vec<SignalEmitter<'static>> =
+            signal_emitters.lock().map(|v| v.iter().map(|(_, e)| e.clone()).collect()).unwrap_or_default();
+        for emitter in list {
+            let _ = if kind == 1 {
+                zbus::block_on(Server::action_invoked(&emitter, id, &key))
+            } else {
+                zbus::block_on(Server::notification_closed(&emitter, id, 2))
+            };
+        }
     });
     let path = socket_path();
     let _ = std::fs::remove_file(&path);
@@ -272,7 +337,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let (store, signal) = (store.clone(), signal.clone());
         std::thread::spawn(move || client(s, store, signal));
     }
-    drop(conn);
+    drop(emitters);
     Ok(())
 }
 

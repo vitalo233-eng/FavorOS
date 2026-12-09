@@ -2990,8 +2990,22 @@ mod user_session {
         let path = format!("/run/user/{}/bus", u.uid);
         let _ = fs::remove_file(&path);
         let (uid, gid) = (u.uid, u.gid);
+        // The usual session bus, plus root may connect: the system's notification server
+        // (favor-notifyd) answers programs here, on the bus they actually use.
+        let conf = "/run/favor-user-bus.conf";
+        let _ = fs::write(
+            conf,
+            "<!DOCTYPE busconfig PUBLIC \"-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN\"\n              \"http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd\">\n\
+             <busconfig>\n  <include>/usr/share/dbus-1/session.conf</include>\n  \
+             <policy context=\"default\">\n    <allow user=\"root\"/>\n  </policy>\n</busconfig>\n",
+        );
         let mut c = Command::new("/usr/bin/dbus-daemon");
-        c.args(["--session", "--nofork", &format!("--address=unix:path={path}")])
+        let args: Vec<String> = if Path::new(conf).exists() && Path::new("/usr/share/dbus-1/session.conf").exists() {
+            vec![format!("--config-file={conf}"), "--nofork".into(), format!("--address=unix:path={path}")]
+        } else {
+            vec!["--session".into(), "--nofork".into(), format!("--address=unix:path={path}")]
+        };
+        c.args(&args)
             .env("XDG_RUNTIME_DIR", format!("/run/user/{uid}"))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
