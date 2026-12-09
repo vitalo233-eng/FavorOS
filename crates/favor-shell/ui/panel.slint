@@ -4,6 +4,8 @@ import { ShellState, PanelButton, TrayIcon } from "common.slint";
 
 component WorkspaceDots inherits HorizontalLayout {
     callback switch(int);
+    // The current workspace's dash belongs to the overview button: clicking it opens the overview.
+    callback current-clicked();
     spacing: 5px;
     alignment: start;
     for i in ShellState.workspaces: Rectangle {
@@ -13,7 +15,15 @@ component WorkspaceDots inherits HorizontalLayout {
         border-radius: 3.5px;
         background: i == ShellState.workspace ? Theme.accent : Theme.text.transparentize(0.55);
         animate width, background { duration: Theme.normal; easing: ease-out; }
-        TouchArea { clicked => { root.switch(i); } }
+        TouchArea {
+            clicked => {
+                if i == ShellState.workspace {
+                    root.current-clicked();
+                } else {
+                    root.switch(i);
+                }
+            }
+        }
     }
 }
 
@@ -60,6 +70,7 @@ export component Panel inherits Rectangle {
                 padding-left: 12px;
                 padding-right: 12px;
                 switch(i) => { root.workspace(i); }
+                current-clicked => { root.overview(); }
             }
         }
         Text {
