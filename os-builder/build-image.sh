@@ -887,6 +887,12 @@ done
 for d in /usr/lib/x86_64-linux-gnu/gtk-3.0 /usr/share/glib-2.0/schemas; do
     [[ -d "$d" ]] && mkdir -p "${ROOTFS_DIR}${d}" && cp -aL "$d/." "${ROOTFS_DIR}${d}/" 2>/dev/null
 done
+# Network places in Files (SFTP, FTP, SMB, WebDAV, later clouds): rclone mounts them through
+# FUSE (fusermount3 is setuid below), so every program — Windows ones too — sees plain folders.
+if [[ -f "${EXTRA_DRIVERS}/usr/bin/rclone" ]]; then
+    echo "  + Packing rclone (network places)..."
+    install -m 0755 "${EXTRA_DRIVERS}/usr/bin/rclone" "${ROOTFS_DIR}/usr/bin/rclone"
+fi
 # Screen reader voice: espeak-ng (from build/extra-drivers), Russian/Ukrainian/English only.
 ESPEAK_LIB="${EXTRA_DRIVERS}/usr/lib/x86_64-linux-gnu"
 if [[ -f "${EXTRA_DRIVERS}/usr/bin/espeak-ng" && -d "${ESPEAK_LIB}/espeak-ng-data" ]]; then
