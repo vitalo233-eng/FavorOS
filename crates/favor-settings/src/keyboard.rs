@@ -139,9 +139,11 @@ fn refresh(ui: &SettingsWindow, cfg: &InputConfig, sc: &Shortcuts) {
     ui.set_kb_caps(CAPS.iter().position(|m| *m == cfg.caps).unwrap_or(0) as i32);
     ui.set_kb_compose(COMPOSE.iter().position(|m| *m == cfg.compose).unwrap_or(0) as i32);
     ui.set_kb_swap_alt_win(cfg.swap_alt_win);
+    // The layout shortcut is set under "Layout switching" (as "your own combination"), not here.
     let items: Vec<ShortcutItem> = sc
         .binds
         .iter()
+        .filter(|(a, _)| a.as_str() != "layout_next")
         .map(|(a, c)| ShortcutItem { key: a.as_str().into(), combo: c.map(|c| c.to_string().replace('+', " + ")).unwrap_or_default().into() })
         .collect();
     ui.set_kb_layout_combo(

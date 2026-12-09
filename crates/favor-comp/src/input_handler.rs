@@ -257,7 +257,13 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             }
 
             KeyAction::LayoutNext => {
-                self.switch_layout_next();
+                // The layout is switched in one place: Settings → Keyboard → "Switch layouts with".
+                // This shortcut is that setting's "your own combination"; with any other choice
+                // XKB switches and the shortcut stays quiet (no second way doing the same).
+                let cfg = favor_input::layout::InputConfig::load(self.wm.config_root());
+                if cfg.switch == "custom" {
+                    self.switch_layout_next();
+                }
             }
 
             KeyAction::ScreenshotUi => {
