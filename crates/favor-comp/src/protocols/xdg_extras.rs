@@ -135,6 +135,9 @@ impl<BackendData: Backend + 'static> XdgForeignHandler for FavorState<BackendDat
 
 // ---------------------------------------------------------------------------
 // xdg-activation-v1 (valid token focuses; missing/invalid token marks demands_attention)
+
+/// Any activation token this young is honoured, with or without an input serial.
+const FRESH_TOKEN_GRACE: std::time::Duration = std::time::Duration::from_secs(10);
 // ---------------------------------------------------------------------------
 
 const ACTIVATION_TOKEN_TTL: Duration = Duration::from_secs(10);
@@ -218,9 +221,14 @@ impl<BackendData: Backend + 'static> Dispatch<XdgActivationV1, ()> for FavorStat
             xdg_activation_v1::Request::Activate { token, surface } => {
                 state.activation_state.prune_expired();
                 let entry = state.activation_state.tokens.remove(&token);
-                let authorized = entry
-                    .as_ref()
-                    .is_some_and(|t| t.authorized && t.created_at.elapsed() < ACTIVATION_TOKEN_TTL);
+                // A token handed on by a launcher (portal OpenURI, `flatpak run`, a browser's remote
+                // open) often carries no input serial: a fresh one still means «the person just
+                // asked for this» (a link clicked in Thunderbird/Claude must bring the browser up,
+                // even minimized). Requests without any token only ask for attention.
+                let authorized = entry.as_ref().is_some_and(|t| {
+                    (t.authorized && t.created_at.elapsed() < ACTIVATION_TOKEN_TTL)
+                        || t.created_at.elapsed() < FRESH_TOKEN_GRACE
+                });
 
                 let Some(win_id) = state.wm.window_for_surface(&surface).map(|w| w.id) else {
                     return;
