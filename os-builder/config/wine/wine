@@ -19,9 +19,11 @@ put_zlib
 # is being updated» window and no add-on offers in front of the program. favor-init also does
 # this in the background right after sign-in, so a program normally starts at once.
 inf="/opt/wine-stable/share/wine/wine.inf"
-stamp=$(cut -d' ' -f1 "$prefix/.update-timestamp" 2>/dev/null)
+# Wine writes the stamp with a Windows line end ("1796774255\r\n"): without stripping the \r it
+# never matched and the prefix was "updated" (with its window) before every program.
+stamp=$(tr -d '\r' < "$prefix/.update-timestamp" 2>/dev/null | cut -d' ' -f1)
 if [ "${1:-}" != "wineboot" ] && { [ ! -f "$prefix/system.reg" ] || { [ -f "$inf" ] && [ "$stamp" != "$(stat -c %Y "$inf")" ]; }; }; then
-    env -u DISPLAY -u WAYLAND_DISPLAY WINEDLLOVERRIDES="winemenubuilder.exe=d" \
+    env DISPLAY= WAYLAND_DISPLAY=favor-no-display WINEDLLOVERRIDES="winemenubuilder.exe=d" \
         "$WINELOADER" wineboot -u >/dev/null 2>&1
     "$WINESERVER" -w 2>/dev/null
     put_zlib
@@ -30,12 +32,12 @@ tune="/usr/share/favoros/wine/prefix-tuning.reg"
 mark="$prefix/.favoros-tuning-2"  # bumped when prefix-tuning.reg changes
 if [ -f "$tune" ] && [ ! -e "$mark" ] && [ "${1:-}" != "regedit" ] && [ "${1:-}" != "wineboot" ]; then
     # Creates the prefix if needed (wine-mono / wine-gecko come from /usr/share/wine).
-    env -u DISPLAY -u WAYLAND_DISPLAY "$WINELOADER" wineboot -u >/dev/null 2>&1
+    env DISPLAY= WAYLAND_DISPLAY=favor-no-display "$WINELOADER" wineboot -u >/dev/null 2>&1
     put_zlib
-    env -u DISPLAY -u WAYLAND_DISPLAY "$WINELOADER" wineboot -u >/dev/null 2>&1   # second pass completes what needed user32
+    env DISPLAY= WAYLAND_DISPLAY=favor-no-display "$WINELOADER" wineboot -u >/dev/null 2>&1   # second pass completes what needed user32
     # Without a screen too (a prefix update it might start must not show windows); the mark is
     # written either way, otherwise every start would run wineboot again.
-    env -u DISPLAY -u WAYLAND_DISPLAY "$WINELOADER" regedit /S "$tune" >/dev/null 2>&1
+    env DISPLAY= WAYLAND_DISPLAY=favor-no-display "$WINELOADER" regedit /S "$tune" >/dev/null 2>&1
     : > "$mark"
 fi
 exec "$WINELOADER" "$@"
