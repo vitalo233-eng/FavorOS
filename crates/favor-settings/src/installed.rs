@@ -33,6 +33,7 @@ pub struct Entry {
 
 const FLATPAK_DIR: &str = "/var/lib/favoros/flatpak";
 const WINE: &str = "/opt/favoros/runtime/bin/wine";
+const WINE_PREFIX: &str = "/var/lib/favoros/wineprefix";
 
 fn home() -> PathBuf {
     std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/root"))
@@ -215,23 +216,52 @@ fn open(e: &Entry) {
     let _ = spawn_quiet(Command::new("sh").arg("-c").arg(cmd.join(" ")));
 }
 
-/// Removes the app through its owner; blocks (runs on a worker thread).
-fn remove(e: &Entry) -> bool {
+/// `program` as the desktop user. Settings runs as root, but the Flatpak installation and the
+/// Wine prefix belong to the user: flatpak refuses a user installation as root and Wine a
+/// prefix it does not own (that is why removing silently did nothing).
+fn as_user(program: &str) -> Command {
+    // SAFETY: getuid is always safe.
+    if unsafe { libc::getuid() } == 0 && Path::new("/usr/bin/favor-box").exists() {
+        let mut c = Command::new("/usr/bin/favor-box");
+        c.args(["as-user", "--", program]);
+        c
+    } else {
+        Command::new(program)
+    }
+}
+
+/// What went wrong, from a finished command (last meaningful line of its output).
+fn failure(out: std::io::Result<std::process::Output>) -> Result<(), String> {
+    match out {
+        Ok(o) if o.status.success() => Ok(()),
+        Ok(o) => {
+            let text = format!("{}\n{}", String::from_utf8_lossy(&o.stderr), String::from_utf8_lossy(&o.stdout));
+            Err(text.lines().map(str::trim).filter(|l| !l.is_empty()).last().unwrap_or("").chars().take(160).collect())
+        }
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+/// Removes the app through its owner; blocks (runs on a worker thread). `Err` = why not.
+fn remove(e: &Entry) -> Result<(), String> {
     match e.source {
-        Source::System => false,
-        Source::Flatpak => Command::new("flatpak")
-            .env("FLATPAK_USER_DIR", FLATPAK_DIR)
-            .args(["--user", "uninstall", "-y", "--noninteractive", &e.origin])
-            .stdin(Stdio::null())
-            .output()
-            .is_ok_and(|o| o.status.success()),
+        Source::System => Err(String::new()),
+        Source::Flatpak => {
+            if e.origin.is_empty() {
+                return Err("no Flatpak id".into());
+            }
+            failure(
+                as_user("flatpak")
+                    .env("FLATPAK_USER_DIR", FLATPAK_DIR)
+                    .env("LC_ALL", "C")
+                    .args(["--user", "uninstall", "-y", "--noninteractive", &e.origin])
+                    .stdin(Stdio::null())
+                    .output(),
+            )
+        }
         Source::Linux => {
             let stem = e.id.strip_prefix(&format!("favorbox-{}-", e.origin)).unwrap_or(&e.id).to_string();
-            Command::new("favor-box")
-                .args(["remove-app", &e.origin, &stem])
-                .stdin(Stdio::null())
-                .output()
-                .is_ok_and(|o| o.status.success())
+            failure(Command::new("favor-box").args(["remove-app", &e.origin, &stem]).stdin(Stdio::null()).output())
         }
         Source::Windows => remove_windows(e),
     }
@@ -239,8 +269,13 @@ fn remove(e: &Entry) -> bool {
 
 /// Windows program: its own uninstaller (found by name in Wine's list of installed programs);
 /// without one, its menu entry goes.
-fn remove_windows(e: &Entry) -> bool {
-    let list = Command::new(WINE).args(["uninstaller", "--list"]).stdin(Stdio::null()).output();
+fn remove_windows(e: &Entry) -> Result<(), String> {
+    let wine = || {
+        let mut c = as_user(WINE);
+        c.env("WINEPREFIX", WINE_PREFIX).env("WINEDEBUG", "-all");
+        c
+    };
+    let list = wine().args(["uninstaller", "--list"]).stdin(Stdio::null()).output();
     let name = e.name.to_lowercase();
     // Lines: "{GUID}|||Display Name"
     let guid = list.ok().and_then(|o| {
@@ -251,8 +286,9 @@ fn remove_windows(e: &Entry) -> bool {
         })
     });
     match guid {
-        Some(g) => Command::new(WINE).args(["uninstaller", "--remove", &g]).status().is_ok_and(|s| s.success()),
-        None => fs::remove_file(&e.path).is_ok(),
+        // The program's own uninstaller (it may show its windows; this waits for it).
+        Some(g) => failure(wine().args(["uninstaller", "--remove", &g]).stdin(Stdio::null()).output()),
+        None => fs::remove_file(&e.path).map_err(|err| err.to_string()),
     }
 }
 
@@ -279,12 +315,13 @@ pub fn wire(ui: &SettingsWindow) {
             ui.set_app_busy(i);
             let weak = ui.as_weak();
             std::thread::spawn(move || {
-                let ok = remove(&e);
+                let res = remove(&e);
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(ui) = weak.upgrade() {
                         ui.set_app_busy(-1);
-                        if !ok {
-                            ui.set_app_error(SharedString::from(e.name.as_str()));
+                        if let Err(why) = res {
+                            let text = if why.is_empty() { e.name.clone() } else { format!("{} — {why}", e.name) };
+                            ui.set_app_error(SharedString::from(text.as_str()));
                         }
                         reload(&ui);
                     }
