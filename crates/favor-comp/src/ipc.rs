@@ -77,6 +77,8 @@ pub enum ClipCommand {
     Pin(u64),
     Clear,
     Type(String),
+    /// `clipboard files copy|cut <uri>...`: files from Files.
+    Files(bool, Vec<String>),
 }
 
 /// evdev codes of the modifiers accepted by `key`.
@@ -221,6 +223,19 @@ pub fn parse_command(line: &str) -> Result<IpcCommand, String> {
                 "pin" => ClipCommand::Pin(id()?),
                 "clear" => ClipCommand::Clear,
                 "type" if !arg.is_empty() => ClipCommand::Type(arg.to_string()),
+                "files" => {
+                    let mut it = arg.split_whitespace();
+                    let cut = match it.next() {
+                        Some("copy") => false,
+                        Some("cut") => true,
+                        _ => return Err("usage: clipboard files copy|cut <file-uri>...".to_string()),
+                    };
+                    let uris: Vec<String> = it.filter(|u| u.starts_with("file://")).map(str::to_string).collect();
+                    if uris.is_empty() {
+                        return Err("usage: clipboard files copy|cut <file-uri>...".to_string());
+                    }
+                    ClipCommand::Files(cut, uris)
+                }
                 _ => return Err("usage: clipboard paste|delete|pin <id> | clear | type <text>".to_string()),
             }))
         }
@@ -846,6 +861,10 @@ fn dispatch_line<BackendData: Backend + 'static>(
             },
             ClipCommand::Type(text) => {
                 state.paste_text(text);
+                "ok".to_string()
+            }
+            ClipCommand::Files(cut, uris) => {
+                state.copy_files_to_clipboard(cut, uris);
                 "ok".to_string()
             }
             ClipCommand::Delete(id) => {

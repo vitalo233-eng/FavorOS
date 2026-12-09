@@ -61,6 +61,28 @@ pub fn parse_uri_list(data: &str) -> Vec<PathBuf> {
         .collect()
 }
 
+/// Asks favor-comp (`clipboard files copy|cut <uri>...` on its socket) to put the files on the
+/// clipboard. False when there is no FavorOS compositor (other desktops, tests).
+fn compositor_copy_files(cut: bool, uris: &[String]) -> bool {
+    use std::io::{BufRead, BufReader};
+    let dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/run/user/0"));
+    let mut tried = vec![dir.join("favor-comp.sock")];
+    tried.push(PathBuf::from("/run/user/0/favor-comp.sock"));
+    for sock in tried {
+        let Ok(mut s) = std::os::unix::net::UnixStream::connect(&sock) else { continue };
+        let _ = s.set_read_timeout(Some(std::time::Duration::from_secs(2)));
+        let cmd = format!("clipboard files {} {}\n", if cut { "cut" } else { "copy" }, uris.join(" "));
+        if s.write_all(cmd.as_bytes()).is_err() {
+            continue;
+        }
+        let mut line = String::new();
+        if BufReader::new(s).read_line(&mut line).is_ok() && line.trim() == "ok" {
+            return true;
+        }
+    }
+    false
+}
+
 /// Publishes copied/cut files to the system Wayland/X11 clipboard in `x-special/gnome-copied-files`
 /// and `text/uri-list` (non-blocking helper spawn; fails silently in headless environments).
 pub fn write_system_file_clipboard(paths: &[PathBuf], cut: bool) {
@@ -72,17 +94,24 @@ pub fn write_system_file_clipboard(paths: &[PathBuf], cut: bool) {
 
     let gnome_c = gnome.clone();
     let uri_c = uri_list.clone();
+    let uris: Vec<String> = paths.iter().map(|p| path_to_file_uri(p)).collect();
     std::thread::spawn(move || {
+        // FavorOS: the compositor owns the selection and offers every type at once
+        // (text/uri-list for Qt/GTK/browsers/Telegram, gnome-copied-files for file managers).
+        if compositor_copy_files(cut, &uris) {
+            return;
+        }
         let mut wrote = false;
+        // `wl-copy` offers one type: text/uri-list is the one most programs can paste.
         if let Ok(mut child) = Command::new("wl-copy")
-            .args(["--type", "x-special/gnome-copied-files"])
+            .args(["--type", "text/uri-list"])
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
         {
             if let Some(mut stdin) = child.stdin.take() {
-                let _ = stdin.write_all(gnome_c.as_bytes());
+                let _ = stdin.write_all(uri_c.as_bytes());
             }
             let _ = child.wait();
             wrote = true;

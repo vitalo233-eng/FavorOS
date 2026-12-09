@@ -304,6 +304,78 @@ pub struct CompositorClipboard {
     pub png: Option<Arc<Vec<u8>>>,
     /// Text re-offered from the clipboard history / emoji panel.
     pub text: Option<Arc<String>>,
+    /// Files copied or cut in Files: offered as `text/uri-list` (Qt, GTK, browsers, Telegram),
+    /// `x-special/gnome-copied-files` (file managers) and plain text (paths).
+    pub files: Option<Arc<FileClipboard>>,
+}
+
+/// Files on the clipboard: `cut` and `file://` URIs (percent-encoded).
+#[derive(Debug)]
+pub struct FileClipboard {
+    pub cut: bool,
+    pub uris: Vec<String>,
+}
+
+/// `file:///a%20b` → `/a b` (anything else unchanged).
+fn uri_to_path(uri: &str) -> String {
+    let Some(rest) = uri.strip_prefix("file://") else { return uri.to_string() };
+    let b = rest.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let Ok(v) = u8::from_str_radix(std::str::from_utf8(&b[i + 1..i + 3]).unwrap_or("zz"), 16) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+#[cfg(test)]
+mod file_clipboard_tests {
+    use super::*;
+
+    #[test]
+    fn copied_files_in_every_format() {
+        let f = FileClipboard { cut: false, uris: vec!["file:///home/a/My%20Doc.pdf".into(), "file:///tmp/x".into()] };
+        assert_eq!(file_clipboard_bytes(&f, "text/uri-list").unwrap(), "file:///home/a/My%20Doc.pdf\r\nfile:///tmp/x\r\n");
+        assert_eq!(file_clipboard_bytes(&f, "x-special/gnome-copied-files").unwrap(), "copy\nfile:///home/a/My%20Doc.pdf\nfile:///tmp/x");
+        assert_eq!(file_clipboard_bytes(&f, "text/plain").unwrap(), "/home/a/My Doc.pdf\n/tmp/x");
+        assert!(file_clipboard_bytes(&f, "image/png").is_none());
+    }
+}
+
+/// MIME types offered for copied files.
+pub const FILE_MIMES: [&str; 6] = [
+    "text/uri-list",
+    "x-special/gnome-copied-files",
+    "text/plain;charset=utf-8",
+    "text/plain",
+    "UTF8_STRING",
+    "STRING",
+];
+
+/// The bytes of copied files in `mime` (None: not offered).
+pub fn file_clipboard_bytes(f: &FileClipboard, mime: &str) -> Option<String> {
+    match mime {
+        "text/uri-list" => Some(f.uris.iter().map(|u| format!("{u}\r\n")).collect()),
+        "x-special/gnome-copied-files" => {
+            Some(format!("{}\n{}", if f.cut { "cut" } else { "copy" }, f.uris.join("\n")))
+        }
+        m if TEXT_MIMES.contains(&m) => Some(
+            f.uris
+                .iter()
+                .map(|u| uri_to_path(u))
+                .collect::<Vec<_>>()
+                .join("\n"),
+        ),
+        _ => None,
+    }
 }
 
 /// Text MIME types the compositor offers for history entries.
@@ -358,6 +430,15 @@ impl<BackendData: Backend> SelectionHandler for FavorState<BackendData> {
             }
         }
         if ty != SelectionTarget::Clipboard {
+            return;
+        }
+        if let Some(files) = user_data.files.clone() {
+            if let Some(bytes) = file_clipboard_bytes(&files, &mime_type) {
+                let _ = std::thread::Builder::new().name("favor-clip-send".into()).spawn(move || {
+                    let mut file = fs::File::from(fd);
+                    let _ = file.write_all(bytes.as_bytes());
+                });
+            }
             return;
         }
         if let (Some(text), true) = (user_data.text.clone(), TEXT_MIMES.contains(&mime_type.as_str())) {
@@ -2070,6 +2151,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let payload = CompositorClipboard {
             png: Some(Arc::new(bytes)),
             text: None,
+            files: None,
         };
         set_data_device_selection(
             &self.display_handle,
@@ -2084,9 +2166,23 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
     /// Offers `text` as the clipboard selection, owned by the compositor.
     pub fn copy_text_to_clipboard(&mut self, text: String) {
-        let payload = CompositorClipboard { png: None, text: Some(Arc::new(text)) };
+        let payload = CompositorClipboard { png: None, text: Some(Arc::new(text)), files: None };
         set_data_device_selection(&self.display_handle, &self.seat, TEXT_MIMES.iter().map(|s| s.to_string()).collect(), payload);
         self.builtin_shell.set_clipboard_mimes(TEXT_MIMES.iter().map(|s| s.to_string()).collect());
+        let _ = self.display_handle.flush_clients();
+    }
+
+    /// Files copied or cut in Files, owned by the compositor so every MIME type a program may
+    /// ask for is there (`wl-copy` can offer only one).
+    pub fn copy_files_to_clipboard(&mut self, cut: bool, uris: Vec<String>) {
+        let payload = CompositorClipboard {
+            png: None,
+            text: None,
+            files: Some(Arc::new(FileClipboard { cut, uris })),
+        };
+        let mimes: Vec<String> = FILE_MIMES.iter().map(|s| s.to_string()).collect();
+        set_data_device_selection(&self.display_handle, &self.seat, mimes.clone(), payload);
+        self.builtin_shell.set_clipboard_mimes(mimes);
         let _ = self.display_handle.flush_clients();
     }
 
