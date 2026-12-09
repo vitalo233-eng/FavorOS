@@ -923,6 +923,18 @@ fn units_to_enable(now: &[String], known: &[String], wanted: &[String]) -> Vec<S
     now.iter().filter(|n| !known.contains(n) && !wanted.contains(n)).cloned().collect()
 }
 
+/// The candidate units whose unit file is one of the given package files.
+fn units_of_packages(candidates: &[String], files: &[String]) -> Vec<String> {
+    candidates
+        .iter()
+        .filter(|n| {
+            let tail = format!("/systemd/system/{n}.service");
+            files.iter().any(|f| f.ends_with(&tail))
+        })
+        .cloned()
+        .collect()
+}
+
 /// A program the person installed from the menu that brings its own service gets it running,
 /// as its setup guide would tell them to (`systemctl enable --now`). Only when the same install
 /// added an app to the menu; libraries and servers pulled in otherwise stay as packaged.
@@ -936,7 +948,19 @@ fn enable_new_app_services(b: &str, app_added: bool) {
     if first || !app_added || !Path::new("/run/favor-svc.sock").exists() {
         return;
     }
-    for n in units_to_enable(&now, &known, &wanted_units(&root)) {
+    let candidates = units_to_enable(&now, &known, &wanted_units(&root));
+    if candidates.is_empty() {
+        return;
+    }
+    // Only the services of packages the person asked for (lactd of `lact`), not those of
+    // dependencies pulled in with it (lm_sensors, sensord).
+    let base: std::collections::BTreeSet<String> =
+        fs::read_to_string(boxes_dir().join(b).join(".baseline-pkgs")).unwrap_or_default().lines().map(String::from).collect();
+    let mut files: Vec<String> = vec![];
+    for p in user_packages(b).unwrap_or_default().iter().filter(|p| !base.contains(*p)) {
+        files.extend(package_files(b, p));
+    }
+    for n in units_of_packages(&candidates, &files) {
         say(&tr!("Запуск службы {0}…", "Starting service {0}…", "Запуск служби {0}…", n));
         let _ = Command::new("systemctl").args(["enable", "--now", &n]).stdout(Stdio::null()).stderr(Stdio::null()).status();
     }
@@ -2049,6 +2073,9 @@ mod app_service_tests {
         assert_eq!(units_to_enable(&now, &[], &[]), vec!["lactd".to_string()]);
         assert!(units_to_enable(&now, &["lactd".into()], &[]).is_empty());
         assert!(units_to_enable(&now, &[], &["lactd".into()]).is_empty());
+        let files = vec!["/usr/bin/lact".to_string(), "/usr/lib/systemd/system/lactd.service".to_string()];
+        let cands = vec!["lactd".to_string(), "sensord".to_string()];
+        assert_eq!(units_of_packages(&cands, &files), vec!["lactd".to_string()]);
         let _ = fs::remove_dir_all(&d);
     }
 }
