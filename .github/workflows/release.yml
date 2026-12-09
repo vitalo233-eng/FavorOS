@@ -78,7 +78,7 @@ jobs:
           if [ ! -f "${NOTES}" ]; then
             NOTES=dist-notes.md
             printf '%s\n' "## FavorOS ${VER} ${NAME}" "" \
-              "Обновление установленной FavorOS: **Настройки → Обновления → Проверить обновления**." \
+              "Update an installed system: Settings → Updates, or \`favor update --apply\`." \
               > "${NOTES}"
           fi
           if gh release view "${TAG}" >/dev/null 2>&1; then

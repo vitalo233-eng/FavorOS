@@ -62,9 +62,9 @@ if [ -f "${NOTES_FILE}" ]; then
 else
     NOTES="FavorOS ${VER} ${NAME}
 
-- **OTA RootFS**: \`favoros-rootfs.sqsh\` (скачивается и проверяется по SHA-256 в «Настройки → Обновления» или \`favor update --apply\`)
-- **Загрузочный UEFI/Ventoy ISO**: \`favoros-${VER}-x86_64.iso\`
-- **Контрольные суммы**: \`SHA256SUMS.txt\`"
+- \`favoros-${VER}-x86_64.iso\` — installation image (UEFI, Ventoy)
+- \`favoros-rootfs.sqsh\` — OTA root filesystem
+- \`SHA256SUMS.txt\` — checksums"
 fi
 TITLE="FavorOS ${VER} ${NAME}"
 

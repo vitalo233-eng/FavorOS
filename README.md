@@ -1,101 +1,92 @@
 <div align="center">
 
-<img src="assets/brand/favoros-mark.svg" width="96" alt="FavorOS">
+<img src="assets/brand/favoros-mark.svg" width="88" alt="FavorOS">
 
 # FavorOS
 
-**Красивая и быстрая система, где программы Windows и Linux работают бок о бок.**
+An operating system on the Linux kernel that runs Windows and Linux applications side by side.
 
-*A fast, beautiful OS where Windows and Linux apps live side by side.*
-
-[![Релиз](https://img.shields.io/github/v/release/vitalo233-eng/FavorOS?label=%D1%80%D0%B5%D0%BB%D0%B8%D0%B7&color=38bdf8)](https://github.com/vitalo233-eng/FavorOS/releases/latest)
+[![Release](https://img.shields.io/github/v/release/vitalo233-eng/FavorOS?color=38bdf8)](https://github.com/vitalo233-eng/FavorOS/releases/latest)
 [![CI](https://github.com/vitalo233-eng/FavorOS/actions/workflows/ci.yml/badge.svg)](https://github.com/vitalo233-eng/FavorOS/actions/workflows/ci.yml)
-![Rust](https://img.shields.io/badge/Rust-Slint%20%C2%B7%20Smithay-6366f1)
-[![Лицензия](https://img.shields.io/badge/%D0%BB%D0%B8%D1%86%D0%B5%D0%BD%D0%B7%D0%B8%D1%8F-GPL--3.0-0ea5e9)](LICENSE)
+[![License](https://img.shields.io/badge/license-GPL--3.0-0ea5e9)](LICENSE)
 
-**Текущий релиз — 0.6 «Uno»** · [Что нового](docs/releases/v0.6.2.md) · [Скачать](https://github.com/vitalo233-eng/FavorOS/releases/latest)
+Current release: **0.6 "Uno"** · [Release notes](docs/releases/v0.6.2.md) · [Download](https://github.com/vitalo233-eng/FavorOS/releases/latest)
 
-<img src="docs/readme/desktop.png" width="860" alt="Рабочий стол FavorOS">
+<img src="docs/readme/desktop.png" width="860" alt="FavorOS desktop">
 
 </div>
 
-## Что это
+## Overview
 
-FavorOS — самостоятельная операционная система на ядре Linux, у которой всё своё: композитор,
-оболочка, приложения и установщик написаны на Rust. Она запускает `.exe` двойным щелчком (Wine
-спрятан внутрь системы), ставит программы из `apt`, `dnf`, `pacman` и AUR так, будто они
-родные, и при этом выглядит и ощущается как одно целое — с плавной анимацией, стеклянными
-окнами и вниманием к мелочам.
+FavorOS is a standalone OS with its own compositor, shell, applications and installer, written
+in Rust (Smithay, Slint).
 
-## Возможности
-
-| | |
-|---|---|
-| 🪟 **Программы Windows** | `.exe` запускается как обычная программа: единый диск `C:\`, буквы дисков, автоподбор DXVK / VKD3D-Proton / `ntsync` по анализу PE-файла, иконки и ярлыки в меню. |
-| 🐧 **Программы Linux как родные** | `apt install`, `dnf install`, `pacman -S`, AUR и `.deb/.rpm` ставятся в невидимые контейнеры, появляются в меню, их службы запускаются сами, а лишний контейнер удаляется сам. |
-| ✨ **Красота** | Собственный композитор на Smithay: матовое стекло окон (Mica и Acrylic), живые обои, анимации окон, дока, папок и смены темы, горячие углы, ночной свет. |
-| 🧰 **Свои приложения** | Проводник, Настройки, Терминал, Магазин, Монитор системы, Просмотр, Текст, Калькулятор, PDF, Медиа, Запись экрана, Брандмауэр — в едином стиле, на 47 языках. |
-| 🔄 **Обновления по воздуху** | Атомарная замена системы из GitHub Releases с проверкой SHA-256 и откатом при неудачной загрузке: «Настройки → Обновления». |
-| 💽 **Установка за минуты** | Графический установщик: один диск или RAID 0/1/5/10, UEFI, загрузка с Ventoy. |
+- **Windows applications.** `.exe` files run directly; Wine is part of the system. Single `C:\`
+  drive, drive letters, automatic DXVK / VKD3D-Proton / `ntsync` selection from PE analysis.
+- **Linux applications.** `apt`, `dnf`, `pacman`, AUR, `.deb` and `.rpm` install into hidden
+  distribution containers. Applications appear in the menu, their services start automatically,
+  unused containers are removed.
+- **Desktop.** Frosted-glass windows (Mica, Acrylic), animated wallpapers, window and dock
+  animations, hot corners, night light.
+- **Applications.** Files, Settings, Terminal, Store, System Monitor, Viewer, Text, Calculator,
+  PDF, Media, Screen Recorder, Firewall. 47 languages.
+- **Updates.** Atomic over-the-air root filesystem updates from GitHub Releases, SHA-256
+  verification, automatic rollback.
+- **Installer.** Single disk or RAID 0/1/5/10, UEFI, Ventoy-compatible ISO.
 
 <div align="center">
-<img src="docs/readme/about-uno.png" width="420" alt="О системе — релиз Uno">
-<img src="docs/readme/quick-settings-light.png" width="420" alt="Быстрые настройки">
+<img src="docs/readme/about-uno.png" width="420" alt="About">
+<img src="docs/readme/quick-settings-light.png" width="420" alt="Quick settings">
 <br>
-<img src="docs/files/01-icons-dark.png" width="420" alt="Проводник">
-<img src="docs/settings/06-appearance-dark.png" width="420" alt="Настройки — внешний вид">
+<img src="docs/files/01-icons-dark.png" width="420" alt="Files">
+<img src="docs/settings/06-appearance-dark.png" width="420" alt="Settings">
 </div>
 
-## Установка
+## Installation
 
-1. Скачайте `favoros-<версия>-x86_64.iso` из [последнего релиза](https://github.com/vitalo233-eng/FavorOS/releases/latest).
-2. Скопируйте его на флешку с [Ventoy](https://www.ventoy.net) или запишите напрямую:
+1. Download `favoros-<version>-x86_64.iso` from the [latest release](https://github.com/vitalo233-eng/FavorOS/releases/latest).
+2. Copy it to a [Ventoy](https://www.ventoy.net) drive or write it directly:
    ```bash
    sudo dd if=favoros-0.6.2-x86_64.iso of=/dev/sdX bs=4M status=progress oflag=sync
    ```
-3. Загрузитесь с флешки (UEFI) и следуйте установщику.
+3. Boot from the drive (UEFI) and run the installer.
 
-Установленная система обновляется сама: **Настройки → Обновления → Проверить обновления**
-(или `favor update --apply` в Терминале).
+Installed systems update from **Settings → Updates** or `favor update --apply`.
 
-## Версии и релизы
+## Versioning
 
-Версия — `РЕЛИЗ.ИСПРАВЛЕНИЯ.СБОРКА`, у каждого релиза своё имя: **0.6 «Uno»**, дальше — «Dos»,
-«Tres»… Новый релиз встречает праздничной заставкой при первом запуске.
+`RELEASE.FIXES.BUILD`. Each release has a name: 0.6 "Uno", then "Dos", "Tres", etc. The build
+number increments with every image build (`release.env`, `tools/version.sh`).
 
-<div align="center"><img src="docs/readme/intro-uno.png" width="520" alt="Заставка релиза Uno"></div>
+## Building
 
-## Сборка из исходников
-
-Нужны Rust (stable), `pkg-config` и dev-пакеты Wayland/libinput/libseat/GBM/DRM/pixman
-(список — в [`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
+Requirements: Rust (stable), `pkg-config`, Wayland, libinput, libseat, GBM, DRM and pixman
+development packages (see [`ci.yml`](.github/workflows/ci.yml)).
 
 ```bash
-cargo test --workspace                 # тесты всех компонентов
-./os-builder/fetch-and-build-kernel.sh # ядро Linux 7.3 + модули binfmt_pe, favor_nt
-./os-builder/fetch-drivers.sh          # драйверы GPU, Wi-Fi, звука, прошивки
-./os-builder/fetch-win32-runtime.sh    # Wine + DXVK + VKD3D
-./os-builder/build-all.sh              # образ системы + ISO (версия из release.env)
+cargo test --workspace
+./os-builder/fetch-and-build-kernel.sh   # Linux 7.3, binfmt_pe, favor_nt
+./os-builder/fetch-drivers.sh            # GPU, Wi-Fi, audio drivers, firmware
+./os-builder/fetch-win32-runtime.sh      # Wine, DXVK, VKD3D
+./os-builder/build-all.sh                # root filesystem and ISO
 ```
 
-Готовый образ — `build/favoros-<версия>-x86_64.iso`; после каждой сборки номер сборки
-увеличивается сам (`tools/version.sh` — сменить релиз или выпустить исправления).
-Проверка в виртуальной машине — [`tools/qa`](tools/qa/README.md).
+Output: `build/favoros-<version>-x86_64.iso`. VM testing: [`tools/qa`](tools/qa/README.md).
 
-## Из чего состоит
+## Layout
 
-| Каталог | Что внутри |
+| Path | Contents |
 |---|---|
-| `crates/favor-comp` | Wayland-композитор (Smithay): окна, стекло, анимации, встроенная оболочка |
-| `crates/favor-shell`, `favor-ui` | Верхняя панель, док, быстрые настройки, общие компоненты интерфейса (Slint) |
-| `crates/favor-settings`, `favor-files`, `favor-terminal`, `favor-store`, … | Приложения системы |
-| `crates/favor-box` | Контейнеры дистрибутивов: `apt`/`dnf`/`pacman`/AUR как родные программы |
-| `crates/favor-exec`, `favor-pe`, `favor-compat`, `favor-sysroot`, `favor-volumed` | Запуск программ Windows, диск `C:\`, буквы дисков |
-| `crates/favor-init`, `favor-svc`, `favor-install` | PID 1, службы (совместимо с systemd-юнитами), установщик |
-| `kernel/` | Модули ядра `binfmt_pe` и `favor_nt` |
-| `os-builder/` | Сборка ядра, драйверов, образа системы и ISO |
-| `i18n/` | Переводы на 47 языков |
+| `crates/favor-comp` | Wayland compositor and built-in shell |
+| `crates/favor-shell`, `favor-ui` | Panel, dock, quick settings, shared UI components |
+| `crates/favor-settings`, `favor-files`, `favor-terminal`, … | System applications |
+| `crates/favor-box` | Distribution containers |
+| `crates/favor-exec`, `favor-pe`, `favor-compat`, `favor-sysroot`, `favor-volumed` | Windows application support |
+| `crates/favor-init`, `favor-svc`, `favor-install` | PID 1, service manager, installer |
+| `kernel/` | `binfmt_pe` and `favor_nt` kernel modules |
+| `os-builder/` | Kernel, drivers, image and ISO build scripts |
+| `i18n/` | Translations |
 
-## Лицензия
+## License
 
-FavorOS распространяется по [GPL-3.0](LICENSE); модули ядра — по [GPL-2.0](LICENSE-KERNEL).
+GPL-3.0 ([LICENSE](LICENSE)); kernel modules GPL-2.0 ([LICENSE-KERNEL](LICENSE-KERNEL)).
