@@ -2450,6 +2450,13 @@ fn open_path(ui: &FilesWindow, state: &Shared, path: PathBuf, kind: Kind) {
             .arg(&path)
             .spawn()
             .map(|_| ())
+    } else if matches!(kind, Kind::Audio | Kind::Video) {
+        // Media Player directly, as images go to Viewer: `xdg-open` without an explicit default
+        // for `audio/wav` & co. silently opened nothing.
+        favor_fileops::apps::user_command(&["favor-media"])
+            .arg(&path)
+            .spawn()
+            .map(|_| ())
     } else if matches!(kind, Kind::Text | Kind::Code) {
         favor_fileops::apps::user_command(&["favor-text"])
             .arg(&path)

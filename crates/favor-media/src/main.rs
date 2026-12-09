@@ -92,7 +92,16 @@ fn title_of(p: &Path) -> String {
 fn load(ui: &MediaWindow, st: &mut State, file: PathBuf, rebuild_playlist: bool) {
     if rebuild_playlist {
         st.playlist = folder_playlist(&file);
-        st.index = st.playlist.iter().position(|p| *p == file).unwrap_or(0);
+        // Compare canonical paths: the folder listing and the argument may spell it differently.
+        let canon = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+        let want = canon(&file);
+        st.index = match st.playlist.iter().position(|p| canon(p) == want) {
+            Some(i) => i,
+            None => {
+                st.playlist.insert(0, file.clone());
+                0
+            }
+        };
     }
     let Some(m) = st.mpv.as_ref() else { return };
     ui.set_error(SharedString::new());
