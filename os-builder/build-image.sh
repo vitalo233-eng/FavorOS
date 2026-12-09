@@ -1304,6 +1304,19 @@ done
 # FUSE mounts by the desktop user (AppImages run as uid 1000): fusermount must be setuid,
 # as on every distribution.
 [[ -f "${ROOTFS_DIR}/usr/bin/fusermount3" ]] && chmod 4755 "${ROOTFS_DIR}/usr/bin/fusermount3"
+# Components the system cannot work without: a build tree missing one of them (e.g. a new build
+# machine without build/win32-runtime) must fail here, not ship an image without them.
+missing_parts=()
+for need in \
+    "opt/wine-stable/bin/wine:Wine (os-builder/fetch-win32-runtime.sh)" \
+    "usr/lib/7zip/7z:7-Zip (os-builder/fetch-extras.sh)" \
+    "usr/lib/x86_64-linux-gnu/gstreamer-1.0:GStreamer (os-builder/fetch-extras.sh)"; do
+    [[ -e "${ROOTFS_DIR}/${need%%:*}" ]] || missing_parts+=("${need#*:}")
+done
+if (( ${#missing_parts[@]} )); then
+    echo "ERROR: the image would lack: ${missing_parts[*]}" >&2
+    exit 1
+fi
 mksquashfs "${ROOTFS_DIR}" "${ROOTFS_SQSH}" -comp zstd -Xcompression-level 6 -noappend -quiet -all-root
 
 echo "[5/5] Creating clean casefold-enabled 4G sparse ext4 Drive C:\\ image (${DRIVE_C_IMG})..."
