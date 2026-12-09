@@ -435,7 +435,15 @@ fn as_user(argv: &[&str]) -> ! {
     // SAFETY: getuid is always safe.
     if unsafe { libc::getuid() } == 0 {
         match session_user() {
-            Some(u) => {
+            Some(mut u) => {
+                // Include container group gids of existing boxes so unprivileged bwrap children
+                // spawned later from this session (e.g. CLI tools in Terminal) keep access to
+                // container service sockets like /run/lactd.sock.
+                for d in DISTROS {
+                    if exists(d.id) {
+                        u.groups = box_user_groups(&root_of(d.id), &u);
+                    }
+                }
                 ensure_wayland_link(&u);
                 c.envs(user_env(&u));
                 if std::env::current_dir().is_err() || std::env::current_dir().is_ok_and(|d| d.starts_with("/root")) {
@@ -450,12 +458,24 @@ fn as_user(argv: &[&str]) -> ! {
     die(&format!("{}: {e}", argv[0]))
 }
 
-/// The session user inside a box: same uid/gid and home as on the host.
+/// Container groups the session user is added to (when present in the box's `/etc/group`).
+const BOX_USER_GROUPS: &[&str] = &["wheel", "sudo", "adm", "video", "render", "input", "audio"];
+
+/// The session user inside a box: same uid/gid and home as on the host, plus membership in the
+/// box's administrative and device groups (`BOX_USER_GROUPS`) without touching anything else.
 fn ensure_box_user(b: &str, u: &SessionUser) {
-    let root = root_of(b);
+    ensure_box_user_in(&root_of(b), u);
+}
+
+fn ensure_box_user_in(root: &Path, u: &SessionUser) {
+    // SAFETY: getuid is always safe.
+    if unsafe { libc::getuid() } == 0 {
+        align_box_gids(root, Path::new("/etc/group"));
+    }
     let pw_path = root.join("etc/passwd");
     let pw = fs::read_to_string(&pw_path).unwrap_or_default();
-    let line_for_uid = pw.lines().find(|l| l.split(':').nth(2) == Some(&u.uid.to_string()));
+    let uid_s = u.uid.to_string();
+    let line_for_uid = pw.lines().find(|l| l.split(':').nth(2) == Some(uid_s.as_str()));
     let want = format!("{}:x:{}:{}:FavorOS User:{}:/bin/bash", u.name, u.uid, u.gid, u.home);
     match line_for_uid {
         Some(l) if l == want => {}
@@ -464,14 +484,159 @@ fn ensure_box_user(b: &str, u: &SessionUser) {
             let _ = fs::write(&pw_path, pw.replace(l, &want));
         }
         None => {
-            let _ = fs::write(&pw_path, format!("{}\n{want}\n", pw.trim_end()));
+            let next = if pw.trim_end().is_empty() {
+                format!("{want}\n")
+            } else {
+                format!("{}\n{want}\n", pw.trim_end())
+            };
+            let _ = fs::write(&pw_path, next);
         }
     }
+
     let gr_path = root.join("etc/group");
     let gr = fs::read_to_string(&gr_path).unwrap_or_default();
-    if !gr.lines().any(|l| l.split(':').nth(2) == Some(&u.gid.to_string())) {
-        let _ = fs::write(&gr_path, format!("{}\n{}:x:{}:\n", gr.trim_end(), u.name, u.gid));
+    let gid_s = u.gid.to_string();
+    let mut has_primary = false;
+    let mut lines: Vec<String> = Vec::new();
+    for line in gr.lines() {
+        let parts: Vec<&str> = line.split(':').collect();
+        if parts.get(2) == Some(&gid_s.as_str()) {
+            has_primary = true;
+        }
+        if parts.len() == 4 && BOX_USER_GROUPS.contains(&parts[0]) {
+            let members = parts[3];
+            if !members.split(',').any(|m| m == u.name) {
+                let updated = if members.is_empty() {
+                    format!("{}:{}:{}:{}", parts[0], parts[1], parts[2], u.name)
+                } else {
+                    format!("{}:{}:{}:{members},{}", parts[0], parts[1], parts[2], u.name)
+                };
+                lines.push(updated);
+                continue;
+            }
+        }
+        lines.push(line.to_string());
     }
+    if !has_primary {
+        lines.push(format!("{}:x:{}:", u.name, u.gid));
+    }
+    let next_gr = if lines.is_empty() {
+        String::new()
+    } else {
+        format!("{}\n", lines.join("\n"))
+    };
+    if next_gr != gr {
+        let _ = fs::write(&gr_path, next_gr);
+    }
+}
+
+/// `name -> gid` of a group file.
+fn group_gids(text: &str) -> Vec<(String, u32)> {
+    text.lines()
+        .filter_map(|l| {
+            let f: Vec<&str> = l.split(':').collect();
+            Some((f.first()?.to_string(), f.get(2)?.parse().ok()?))
+        })
+        .collect()
+}
+
+/// Gives the box's administrative and device groups (`BOX_USER_GROUPS`) the host's numbers.
+/// Programs from the menu run in the box as the person through unprivileged bubblewrap, which
+/// keeps the host's group list: a daemon in the box that hands its socket to `wheel`
+/// (`lactd`) must hand it to the same gid the person has on the host. A host gid already taken
+/// by another group of the box is left alone. Files of the box with the old gid follow.
+fn align_box_gids(root: &Path, host_group: &Path) {
+    let gr_path = root.join("etc/group");
+    let Ok(gr) = fs::read_to_string(&gr_path) else { return };
+    let host = group_gids(&fs::read_to_string(host_group).unwrap_or_default());
+    let boxed = group_gids(&gr);
+    let mut moves: Vec<(u32, u32)> = vec![];
+    for name in BOX_USER_GROUPS {
+        let (Some(&(_, h)), Some(&(_, b))) = (host.iter().find(|(n, _)| n == name), boxed.iter().find(|(n, _)| n == name)) else {
+            continue;
+        };
+        if h == b || boxed.iter().any(|(n, g)| *g == h && n != name) || moves.iter().any(|(_, to)| *to == h) {
+            continue;
+        }
+        moves.push((b, h));
+    }
+    if moves.is_empty() {
+        return;
+    }
+    let renumber = |line: &str, field: usize| -> String {
+        let mut f: Vec<String> = line.split(':').map(String::from).collect();
+        if let Some(g) = f.get(field).and_then(|g| g.parse::<u32>().ok()) {
+            if let Some(&(_, to)) = moves.iter().find(|(from, _)| *from == g) {
+                f[field] = to.to_string();
+            }
+        }
+        f.join(":")
+    };
+    let new_gr: Vec<String> = gr.lines().map(|l| renumber(l, 2)).collect();
+    let _ = fs::write(&gr_path, new_gr.join("\n") + "\n");
+    let pw_path = root.join("etc/passwd");
+    if let Ok(pw) = fs::read_to_string(&pw_path) {
+        let new_pw: Vec<String> = pw.lines().map(|l| renumber(l, 3)).collect();
+        let _ = fs::write(&pw_path, new_pw.join("\n") + "\n");
+    }
+    chgrp_tree(root, root, &moves);
+}
+
+/// Files of the box owned by a moved group get its new number (mount points of the host —
+/// home, media, proc… — are not the box's and are skipped).
+fn chgrp_tree(root: &Path, dir: &Path, moves: &[(u32, u32)]) {
+    use std::os::unix::fs::MetadataExt;
+    const SKIP: [&str; 9] = ["proc", "sys", "dev", "home", "media", "mnt", "tmp", "run/user", "var/lib/favoros"];
+    for e in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let p = e.path();
+        let rel = p.strip_prefix(root).unwrap_or(&p).to_string_lossy().into_owned();
+        if SKIP.contains(&rel.as_str()) {
+            continue;
+        }
+        let Ok(m) = fs::symlink_metadata(&p) else { continue };
+        if let Some(&(_, to)) = moves.iter().find(|(from, _)| *from == m.gid()) {
+            let _ = std::os::unix::fs::lchown(&p, None, Some(to));
+            if m.mode() & 0o7000 != 0 && !m.file_type().is_symlink() {
+                // chown clears setgid/setuid bits: put them back.
+                use std::os::unix::fs::PermissionsExt;
+                let _ = fs::set_permissions(&p, fs::Permissions::from_mode(m.mode() & 0o7777));
+            }
+        }
+        if m.is_dir() {
+            chgrp_tree(root, &p, moves);
+        }
+    }
+}
+
+/// Supplementary groups for `u` inside a box at `root`: the host's device/user groups combined
+/// with the container's own gids from `root/etc/group` for groups the user belongs to (and
+/// `BOX_USER_GROUPS`).
+fn box_user_groups(root: &Path, u: &SessionUser) -> Vec<u32> {
+    let mut groups = Vec::new();
+    let mut push = |id: u32| {
+        if !groups.contains(&id) {
+            groups.push(id);
+        }
+    };
+    push(u.gid);
+    for &id in &u.groups {
+        push(id);
+    }
+    if let Ok(gr) = fs::read_to_string(root.join("etc/group")) {
+        for line in gr.lines() {
+            let parts: Vec<&str> = line.split(':').collect();
+            if parts.len() < 4 {
+                continue;
+            }
+            let member = parts[3].split(',').any(|m| m == u.name);
+            if member || BOX_USER_GROUPS.contains(&parts[0]) {
+                if let Ok(id) = parts[2].parse::<u32>() {
+                    push(id);
+                }
+            }
+        }
+    }
+    groups
 }
 
 /// uid, gid, home of `user[:group]` from the box's own account files.
@@ -504,7 +669,8 @@ fn enter_cmd_full(b: &str, argv: &[&str], user: Option<&str>, cwd: Option<&str>,
     if let Some(su) = session {
         ensure_box_user(b, su);
         ensure_wayland_link(su);
-        ids = Some((su.uid, su.gid, su.home.clone(), su.groups.clone()));
+        let groups = box_user_groups(&root_of(b), su);
+        ids = Some((su.uid, su.gid, su.home.clone(), groups));
     }
     let root = root_of(b);
     let home = session.map(|s| s.home.clone()).unwrap_or_else(host_home);
@@ -721,6 +887,52 @@ fn wanted_units(root: &Path) -> Vec<String> {
     v
 }
 
+/// Installable service units shipped in a box (`[Install]` section, not templates).
+fn installable_units(root: &Path) -> Vec<String> {
+    let mut v = vec![];
+    for dir in ["usr/lib/systemd/system", "lib/systemd/system", "etc/systemd/system"] {
+        for e in fs::read_dir(root.join(dir)).into_iter().flatten().flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let Some(n) = name.strip_suffix(".service") else { continue };
+            if n.contains('@') || !e.path().is_file() {
+                continue;
+            }
+            let text = fs::read_to_string(e.path()).unwrap_or_default();
+            if text.lines().any(|l| l.trim_start().starts_with("WantedBy=")) {
+                v.push(n.to_string());
+            }
+        }
+    }
+    v.sort();
+    v.dedup();
+    v
+}
+
+/// Units that appeared since the last snapshot (`known`) and are not enabled yet: a program
+/// installed together with its daemon (LACT and `lactd`, Arch ships it disabled).
+fn units_to_enable(now: &[String], known: &[String], wanted: &[String]) -> Vec<String> {
+    now.iter().filter(|n| !known.contains(n) && !wanted.contains(n)).cloned().collect()
+}
+
+/// A program the person installed from the menu that brings its own service gets it running,
+/// as its setup guide would tell them to (`systemctl enable --now`). Only when the same install
+/// added an app to the menu; libraries and servers pulled in otherwise stay as packaged.
+fn enable_new_app_services(b: &str, app_added: bool) {
+    let root = root_of(b);
+    let snap = boxes_dir().join(b).join(".unit-files");
+    let now = installable_units(&root);
+    let first = !snap.exists();
+    let known: Vec<String> = fs::read_to_string(&snap).unwrap_or_default().lines().map(String::from).collect();
+    let _ = fs::write(&snap, now.join("\n"));
+    if first || !app_added || !Path::new("/run/favor-svc.sock").exists() {
+        return;
+    }
+    for n in units_to_enable(&now, &known, &wanted_units(&root)) {
+        say(&tr!("Запуск службы {0}…", "Starting service {0}…", "Запуск служби {0}…", n));
+        let _ = Command::new("systemctl").args(["enable", "--now", &n]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    }
+}
+
 /// Services a package just enabled start right away, as on the distro itself
 /// (favor-svc runs them inside the box; base-system units of the box are skipped there).
 fn start_package_services(b: &str) {
@@ -773,11 +985,13 @@ fn sync_box(b: &str, quiet: bool) {
         if let Some(su) = session_user() {
             ensure_box_user(b, &su);
         }
-        // Mount points for exported commands run as the user (favor-box exec).
-        for p in ["home", "media", "mnt", "var/lib/favoros/drive_c"] {
+        // Mount points for exported commands run as the user (favor-box exec / bwrap).
+        for p in ["home", "media", "mnt", "run/user", "run/dbus", "var/lib/favoros/drive_c"] {
             let _ = fs::create_dir_all(root_of(b).join(p));
         }
     }
+    enable_new_app_services(b, !added.is_empty());
+    maybe_notify_lact_gpu(b);
     for a in &added {
         event("APP", &[&a.name, &a.icon, &a.desktop.to_string_lossy()]);
         if !quiet && !gui() {
@@ -1099,6 +1313,13 @@ fn user_packages(b: &str) -> Option<std::collections::BTreeSet<String>> {
 
 /// Records the box's own packages (its base system and FavorOS's setup) right after setup.
 fn write_baseline_pkgs(b: &str) {
+    // The box's own services too: what a later install brings is the program's (LACT's lactd).
+    let snap = boxes_dir().join(b).join(".unit-files");
+    let mut units: Vec<String> = fs::read_to_string(&snap).unwrap_or_default().lines().filter(|l| !l.is_empty()).map(String::from).collect();
+    units.extend(installable_units(&root_of(b)));
+    units.sort();
+    units.dedup();
+    let _ = fs::write(&snap, units.join("\n"));
     if let Some(set) = user_packages(b) {
         let path = boxes_dir().join(b).join(".baseline-pkgs");
         let mut all: std::collections::BTreeSet<String> =
@@ -1231,6 +1452,250 @@ fn list() -> i32 {
     0
 }
 
+/// Unprivileged bubblewrap command for entering `root`. Keeps the container's own `/run` so
+/// sockets created by container services (e.g. `/run/lactd.sock`) match `enter_cmd_full`,
+/// binding only host `/run/user` and `/run/dbus`.
+fn bwrap_cmd(root: &Path, cmd: &[&str], cwd: Option<&str>) -> Command {
+    let mut c = Command::new("/usr/bin/bwrap");
+    c.arg("--bind").arg(root).arg("/");
+    c.args(["--dev-bind", "/dev", "/dev", "--proc", "/proc", "--ro-bind", "/sys", "/sys"]);
+    c.args(["--bind", "/tmp", "/tmp"]);
+    for p in ["/run/user", "/run/dbus"] {
+        if Path::new(p).is_dir() && root.join(&p[1..]).is_dir() {
+            c.args(["--bind", p, p]);
+        }
+    }
+    // Mount points must exist inside the box (sync_box creates them as root).
+    for p in ["/home", "/media", "/mnt", "/var/lib/favoros/drive_c"] {
+        if Path::new(p).exists() && root.join(&p[1..]).is_dir() {
+            c.args(["--bind", p, p]);
+        }
+    }
+    for f in ["/etc/resolv.conf", "/etc/hosts"] {
+        if Path::new(f).exists() {
+            c.args(["--ro-bind", f, f]);
+        }
+    }
+    let dir = cwd
+        .filter(|d| Path::new(d).is_dir())
+        .map(String::from)
+        .or_else(|| std::env::var("HOME").ok())
+        .unwrap_or_else(|| "/".into());
+    c.args(["--chdir", &dir, "--die-with-parent", "--"]).args(cmd);
+    c
+}
+
+const AMDGPU_OVERCLOCK_ARG: &str = "amdgpu.ppfeaturemask=0xffffffff";
+
+fn has_amd_gpu_in(drm_dir: &Path) -> bool {
+    let Ok(rd) = fs::read_dir(drm_dir) else {
+        return false;
+    };
+    for entry in rd.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !name.starts_with("card") || name.contains('-') {
+            continue;
+        }
+        if let Ok(vendor) = fs::read_to_string(entry.path().join("device/vendor")) {
+            let v = vendor.trim().to_ascii_lowercase();
+            if v == "0x1002" || v == "1002" {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn lact_installed_in(root: &Path) -> bool {
+    [
+        "usr/bin/lact",
+        "usr/bin/lactd",
+        "usr/lib/systemd/system/lactd.service",
+        "lib/systemd/system/lactd.service",
+    ]
+    .iter()
+    .any(|p| root.join(p).exists())
+}
+
+fn should_notify_lact_gpu(root: &Path, drm_dir: &Path, cmdline: &str, marker: &Path) -> bool {
+    if marker.exists() {
+        return false;
+    }
+    if !lact_installed_in(root) || !has_amd_gpu_in(drm_dir) {
+        return false;
+    }
+    !cmdline.split_whitespace().any(|t| t == AMDGPU_OVERCLOCK_ARG)
+}
+
+fn lact_hint_marker() -> PathBuf {
+    favor_config::favor_root().join("system/.lact-amdgpu-hint-shown")
+}
+
+/// Shows one unobtrusive notification linking to Settings when `lact` is installed on an AMD GPU
+/// without `amdgpu.ppfeaturemask=0xffffffff`.
+fn maybe_notify_lact_gpu(b: &str) {
+    let cmdline = fs::read_to_string("/proc/cmdline").unwrap_or_default();
+    let marker = lact_hint_marker();
+    if !should_notify_lact_gpu(&root_of(b), Path::new("/sys/class/drm"), &cmdline, &marker) {
+        return;
+    }
+    if let Some(parent) = marker.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let _ = fs::write(&marker, "1\n");
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    let mut c = Command::new(exe);
+    c.arg("_lact-gpu-hint")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    // SAFETY: setsid is async-signal-safe between fork and exec.
+    unsafe {
+        c.pre_exec(|| {
+            libc::setsid();
+            Ok(())
+        });
+    }
+    let _ = c.spawn();
+}
+
+fn parse_gdbus_notify_id(output: &str) -> Option<u32> {
+    // gdbus prints `(uint32 42,)`.
+    let rest = output.split("uint32").nth(1)?.trim_start();
+    let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+    digits.parse().ok()
+}
+
+fn session_bus_address() -> Option<String> {
+    if let Ok(addr) = std::env::var("DBUS_SESSION_BUS_ADDRESS") {
+        if !addr.is_empty() {
+            return Some(addr);
+        }
+    }
+    if Path::new("/run/user/0/bus").exists() {
+        return Some("unix:path=/run/user/0/bus".into());
+    }
+    if let Some(su) = session_user() {
+        let p = format!("/run/user/{}/bus", su.uid);
+        if Path::new(&p).exists() {
+            return Some(format!("unix:path={p}"));
+        }
+    }
+    None
+}
+
+/// Background helper spawned by `maybe_notify_lact_gpu`: posts a low-urgency notification via
+/// `gdbus` and opens Settings → About/System if the user clicks its action button.
+fn run_lact_gpu_hint() -> i32 {
+    use std::io::BufRead;
+    let Some(bus) = session_bus_address() else {
+        return 0;
+    };
+    let summary = pick(
+        "Разгон видеокарты AMD",
+        "AMD GPU tuning",
+        "Розгін відеокарти AMD",
+    );
+    let body = pick(
+        "Чтобы LACT мог управлять частотами и напряжением, включите «Расширенная настройка видеокарты (разгон)» в Настройках → О системе.",
+        "For LACT to control clocks and voltage, enable \"Advanced GPU tuning (overclocking)\" in Settings → About.",
+        "Щоб LACT міг керувати частотами й напругою, увімкніть «Розширене налаштування відеокарти (розгін)» в Налаштуваннях → Про систему.",
+    );
+    let action_label = pick(
+        "Открыть Настройки",
+        "Open Settings",
+        "Відкрити Налаштування",
+    );
+    let actions = format!("['open', '{}']", action_label.replace('\'', "\\'"));
+    let out = Command::new("gdbus")
+        .env("DBUS_SESSION_BUS_ADDRESS", &bus)
+        .args([
+            "call",
+            "--session",
+            "--dest",
+            "org.freedesktop.Notifications",
+            "--object-path",
+            "/org/freedesktop/Notifications",
+            "--method",
+            "org.freedesktop.Notifications.Notify",
+            "FavorOS",
+            "0",
+            "favor-settings",
+            summary,
+            body,
+            &actions,
+            "{'urgency': <byte 0>}",
+            "12000",
+        ])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output();
+    let Ok(out) = out else {
+        return 0;
+    };
+    if !out.status.success() {
+        return 0;
+    }
+    let Some(id) = parse_gdbus_notify_id(&String::from_utf8_lossy(&out.stdout)) else {
+        return 0;
+    };
+    let Ok(mut mon) = Command::new("gdbus")
+        .env("DBUS_SESSION_BUS_ADDRESS", &bus)
+        .args([
+            "monitor",
+            "--session",
+            "--dest",
+            "org.freedesktop.Notifications",
+            "--object-path",
+            "/org/freedesktop/Notifications",
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return 0;
+    };
+    let mon_pid = mon.id() as libc::pid_t;
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(180));
+        // SAFETY: sending SIGTERM to our own child process if it is still waiting.
+        unsafe {
+            libc::kill(mon_pid, libc::SIGTERM);
+        }
+    });
+    let action_needle = format!("ActionInvoked (uint32 {id},");
+    let closed_needle = format!("NotificationClosed (uint32 {id},");
+    if let Some(stdout) = mon.stdout.take() {
+        for line in std::io::BufReader::new(stdout).lines().map_while(Result::ok) {
+            if line.contains(&action_needle) {
+                let mut settings = Command::new("favor-settings");
+                settings
+                    .args(["--page", "system"])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null());
+                if std::env::var_os("XDG_RUNTIME_DIR").is_none() {
+                    settings.env("XDG_RUNTIME_DIR", "/run/user/0");
+                }
+                if std::env::var_os("WAYLAND_DISPLAY").is_none() {
+                    settings.env("WAYLAND_DISPLAY", "favor-0");
+                }
+                let _ = settings.spawn();
+                break;
+            }
+            if line.contains(&closed_needle) {
+                break;
+            }
+        }
+    }
+    let _ = mon.kill();
+    let _ = mon.wait();
+    0
+}
+
 fn main() {
     favor_config::i18n::init_from_settings();
     let args: Vec<String> = std::env::args().collect();
@@ -1273,24 +1738,7 @@ fn main() {
                 let e = enter_cmd_full(b, &cmd, None, cwd.as_deref(), None).exec();
                 die(&format!("{}: {e}", cmd[0]))
             }
-            let mut c = Command::new("/usr/bin/bwrap");
-            c.arg("--bind").arg(&root).arg("/");
-            c.args(["--dev-bind", "/dev", "/dev", "--proc", "/proc", "--ro-bind", "/sys", "/sys"]);
-            c.args(["--bind", "/tmp", "/tmp", "--bind", "/run", "/run"]);
-            // Mount points must exist inside the box (sync_box creates them as root).
-            for p in ["/home", "/media", "/mnt", "/var/lib/favoros/drive_c"] {
-                if Path::new(p).exists() && root.join(&p[1..]).is_dir() {
-                    c.args(["--bind", p, p]);
-                }
-            }
-            for f in ["/etc/resolv.conf", "/etc/hosts"] {
-                if Path::new(f).exists() {
-                    c.args(["--ro-bind", f, f]);
-                }
-            }
-            let dir = cwd.filter(|d| Path::new(d).is_dir()).or_else(|| std::env::var("HOME").ok()).unwrap_or_else(|| "/".into());
-            c.args(["--chdir", &dir, "--die-with-parent", "--"]).args(&cmd);
-            let e = c.exec();
+            let e = bwrap_cmd(&root, &cmd, cwd.as_deref()).exec();
             die(&format!("{}: {e}", cmd[0]))
         }
         Some("run") => {
@@ -1327,10 +1775,16 @@ fn main() {
                 die(&tr!("контейнера «{0}» нет", "no container \"{0}\"", "контейнера «{0}» немає", b));
             }
             // SAFETY: getuid is always safe.
+            if unsafe { libc::getuid() } != 0 && user.is_none() {
+                let e = bwrap_cmd(&root_of(b), &cmd, cwd).exec();
+                die(&format!("{}: {e}", cmd[0]))
+            }
+            // SAFETY: getuid is always safe.
             let su = if session && unsafe { libc::getuid() } == 0 { session_user() } else { None };
             let e = enter_cmd_full(b, &cmd, user, cwd, su.as_ref()).exec();
             die(&format!("{}: {e}", cmd[0]))
         }
+        Some("_lact-gpu-hint") => run_lact_gpu_hint(),
         Some("install") => {
             let wait = rest.iter().any(|a| a == "--wait");
             if rest.iter().any(|a| a == "--gui") {
@@ -1406,5 +1860,177 @@ mod tests {
         assert_eq!(parse_progress("  ( 3/12) installing gimp").map(|p| p.0), Some(25.0));
         assert_eq!(parse_progress("[2/4] Installing x").map(|p| p.0), Some(50.0));
         assert_eq!(parse_progress("Reading package lists..."), None);
+    }
+
+    #[test]
+    fn ensure_box_user_adds_container_groups_and_merges_gids() {
+        let root = tempfile::tempdir().unwrap();
+        let etc = root.path().join("etc");
+        fs::create_dir_all(&etc).unwrap();
+        fs::write(etc.join("passwd"), "root:x:0:0:root:/root:/bin/bash\nubuntu:x:1000:1000:Ubuntu:/home/ubuntu:/bin/bash\n").unwrap();
+        fs::write(
+            etc.join("group"),
+            "root:x:0:\n\
+             adm:x:4:syslog\n\
+             wheel:x:998:\n\
+             sudo:x:27:other\n\
+             video:x:44:\n\
+             render:x:989:\n\
+             input:x:994:\n\
+             audio:x:29:\n\
+             shadow:x:42:\n\
+             custom:x:777:alex\n",
+        )
+        .unwrap();
+
+        let su = SessionUser {
+            name: "alex".into(),
+            uid: 1000,
+            gid: 1000,
+            home: "/var/lib/favoros/drive_c/Users/Alex".into(),
+            // Host gids (different from container gids for render/wheel/etc.).
+            groups: vec![1000, 44, 29, 104, 992],
+        };
+
+        ensure_box_user_in(root.path(), &su);
+        let gr_once = fs::read_to_string(etc.join("group")).unwrap();
+        assert!(gr_once.contains("adm:x:4:syslog,alex\n"));
+        assert!(gr_once.contains("wheel:x:998:alex\n"));
+        assert!(gr_once.contains("sudo:x:27:other,alex\n"));
+        assert!(gr_once.contains("video:x:44:alex\n"));
+        assert!(gr_once.contains("render:x:989:alex\n"));
+        assert!(gr_once.contains("input:x:994:alex\n"));
+        assert!(gr_once.contains("audio:x:29:alex\n"));
+        assert!(gr_once.contains("alex:x:1000:\n"));
+        // Untouched unrelated groups stay intact.
+        assert!(gr_once.contains("root:x:0:\n"));
+        assert!(gr_once.contains("shadow:x:42:\n"));
+        assert!(gr_once.contains("custom:x:777:alex\n"));
+
+        // Running again is idempotent (no duplicate usernames).
+        ensure_box_user_in(root.path(), &su);
+        assert_eq!(fs::read_to_string(etc.join("group")).unwrap(), gr_once);
+
+        // Merged supplementary groups contain both host gids and container gids, no duplicates,
+        // and exclude groups the user is not in (root=0, shadow=42).
+        let merged = box_user_groups(root.path(), &su);
+        for expected in [1000, 44, 29, 104, 992, 4, 998, 27, 989, 994, 777] {
+            assert!(merged.contains(&expected), "missing gid {expected} in {merged:?}");
+        }
+        assert!(!merged.contains(&0));
+        assert!(!merged.contains(&42));
+        let unique: std::collections::HashSet<u32> = merged.iter().copied().collect();
+        assert_eq!(unique.len(), merged.len());
+    }
+
+    #[test]
+    fn bwrap_keeps_container_run_for_service_sockets() {
+        let root = tempfile::tempdir().unwrap();
+        fs::create_dir_all(root.path().join("run/user")).unwrap();
+        fs::create_dir_all(root.path().join("run/dbus")).unwrap();
+        let cmd = bwrap_cmd(root.path(), &["lact"], Some("/tmp"));
+        let args: Vec<String> = cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
+        // Must never bind host /run over container /run (would hide /run/lactd.sock).
+        for pair in args.windows(3) {
+            assert!(
+                !(pair[0] == "--bind" && pair[1] == "/run" && pair[2] == "/run"),
+                "bwrap must not overwrite container /run: {args:?}"
+            );
+        }
+        assert!(args.windows(3).any(|w| w == ["--bind", "/tmp", "/tmp"]));
+        if Path::new("/run/user").is_dir() {
+            assert!(args.windows(3).any(|w| w == ["--bind", "/run/user", "/run/user"]));
+        }
+    }
+
+    #[test]
+    fn lact_gpu_hint_conditions_and_gdbus_id() {
+        let root = tempfile::tempdir().unwrap();
+        let drm = tempfile::tempdir().unwrap();
+        let marker = root.path().join(".hint");
+
+        // No lact, no AMD GPU -> false.
+        assert!(!should_notify_lact_gpu(root.path(), drm.path(), "quiet", &marker));
+
+        // Add AMD GPU + lact binary.
+        fs::create_dir_all(drm.path().join("card0/device")).unwrap();
+        fs::write(drm.path().join("card0/device/vendor"), "0x1002\n").unwrap();
+        fs::create_dir_all(root.path().join("usr/bin")).unwrap();
+        fs::write(root.path().join("usr/bin/lact"), b"").unwrap();
+        assert!(should_notify_lact_gpu(root.path(), drm.path(), "quiet", &marker));
+
+        // Already enabled in kernel cmdline -> false.
+        assert!(!should_notify_lact_gpu(
+            root.path(),
+            drm.path(),
+            "quiet amdgpu.ppfeaturemask=0xffffffff rdinit=/init",
+            &marker
+        ));
+
+        // Marker present -> false (notify only once).
+        fs::write(&marker, "1\n").unwrap();
+        assert!(!should_notify_lact_gpu(root.path(), drm.path(), "quiet", &marker));
+
+        assert_eq!(parse_gdbus_notify_id("(uint32 42,)\n"), Some(42));
+        assert_eq!(parse_gdbus_notify_id("unexpected"), None);
+    }
+}
+
+#[cfg(test)]
+mod app_service_tests {
+    use super::*;
+
+    #[test]
+    fn only_new_disabled_units_are_enabled() {
+        let d = std::env::temp_dir().join(format!("fbx-units-{}", std::process::id()));
+        let sys = d.join("usr/lib/systemd/system");
+        fs::create_dir_all(&sys).unwrap();
+        fs::write(sys.join("lactd.service"), "[Service]\nExecStart=/usr/bin/lact daemon\n[Install]\nWantedBy=multi-user.target\n").unwrap();
+        fs::write(sys.join("static.service"), "[Service]\nExecStart=/bin/true\n").unwrap();
+        fs::write(sys.join("getty@.service"), "[Install]\nWantedBy=getty.target\n").unwrap();
+        let now = installable_units(&d);
+        assert_eq!(now, vec!["lactd".to_string()]);
+        assert_eq!(units_to_enable(&now, &[], &[]), vec!["lactd".to_string()]);
+        assert!(units_to_enable(&now, &["lactd".into()], &[]).is_empty());
+        assert!(units_to_enable(&now, &[], &["lactd".into()]).is_empty());
+        let _ = fs::remove_dir_all(&d);
+    }
+}
+
+#[cfg(test)]
+mod align_gid_tests {
+    use super::*;
+    use std::os::unix::fs::MetadataExt;
+
+    #[test]
+    fn box_admin_groups_take_host_numbers() {
+        let d = std::env::temp_dir().join(format!("fbx-gid-{}", std::process::id()));
+        let root = d.join("root");
+        fs::create_dir_all(root.join("etc")).unwrap();
+        fs::write(root.join("etc/group"), "root:x:0:\nwheel:x:998:alex\nuucp:x:10:\nvideo:x:983:alex\nfoo:x:44:\n").unwrap();
+        fs::write(root.join("etc/passwd"), "root:x:0:0::/root:/bin/sh\n").unwrap();
+        fs::write(d.join("host-group"), "root:x:0:\nwheel:x:20:alex\nvideo:x:44:alex\n").unwrap();
+        align_box_gids(&root, &d.join("host-group"));
+        let gr = fs::read_to_string(root.join("etc/group")).unwrap();
+        assert!(gr.contains("wheel:x:20:alex"));
+        // Host gid 44 is the box's "foo": video keeps its own number.
+        assert!(gr.contains("video:x:983:alex") && gr.contains("foo:x:44:"));
+        assert!(gr.contains("uucp:x:10:"));
+        // Nothing to do the second time.
+        align_box_gids(&root, &d.join("host-group"));
+        assert_eq!(fs::read_to_string(root.join("etc/group")).unwrap(), gr);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn chgrp_follows_moved_groups() {
+        // Only the current user's own gid can be set without root: move it to itself's peer.
+        let d = std::env::temp_dir().join(format!("fbx-chgrp-{}", std::process::id()));
+        fs::create_dir_all(d.join("etc/lact")).unwrap();
+        fs::write(d.join("etc/lact/config.yaml"), "x").unwrap();
+        let g = fs::metadata(d.join("etc/lact/config.yaml")).unwrap().gid();
+        chgrp_tree(&d, &d, &[(g, g)]);
+        assert_eq!(fs::metadata(d.join("etc/lact/config.yaml")).unwrap().gid(), g);
+        let _ = fs::remove_dir_all(&d);
     }
 }

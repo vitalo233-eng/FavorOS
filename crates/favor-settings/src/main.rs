@@ -481,6 +481,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     account::wire(&ui, &root);
     display::wire(&ui);
     updates::wire(&ui, &root);
+    about::wire(&ui);
     load_firewall(&ui, &root);
     pictures::load(&ui, settings.borrow().appearance.wallpaper_image.clone());
     ui.on_open_licenses(|| {
@@ -534,7 +535,7 @@ pub fn page_index(name: &str) -> Option<i32> {
         "bluetooth" => 5,
         "sound" | "audio" => 6,
         "remote" => 7,
-        "about" => 8,
+        "about" | "system" | "gpu" => 8,
         "display" | "screen" => 9,
         "users" => 10,
         "updates" => 11,
@@ -685,6 +686,7 @@ pub mod shots {
         pictures::load_now(&ui, 12);
         ui.set_picture(-1);
         updates::demo_data(&ui);
+        about::demo_data(&ui);
         usb::demo_data(&ui);
         account::load(&ui, std::path::Path::new("/nonexistent"), &settings);
         ui.set_user_name("Alex".into());
@@ -787,6 +789,8 @@ mod tests {
             ("firewall", 12),
             ("updates", 11),
             ("about", 8),
+            ("system", 8),
+            ("gpu", 8),
         ] {
             assert_eq!(page_index(name), Some(expected));
         }

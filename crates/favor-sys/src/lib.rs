@@ -3,6 +3,7 @@
 //! and GitHub-release updates. All functions are blocking: call them off the UI thread.
 
 pub mod audio;
+pub mod gpu;
 pub mod hardware;
 pub mod netconfig;
 pub mod netplaces;

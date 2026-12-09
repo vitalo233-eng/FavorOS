@@ -199,6 +199,32 @@ fn in_box(u: &Unit, p: &Path) -> PathBuf {
     }
 }
 
+/// A box's `/run` lives on disk, not in memory as on a real system: sockets and pid files of
+/// its services survive a reboot, and daemons refuse to start over them ("socket already
+/// exists", LACT). Once per boot, empty it before the first service of the box starts.
+/// `user` and `dbus` stay: they are mount points for programs run from the box.
+fn fresh_box_run(run: &Path, boot_id: &str) {
+    let mark = run.join(".favor-boot");
+    let boot_id = boot_id.trim();
+    if boot_id.is_empty() || fs::read_to_string(&mark).is_ok_and(|m| m.trim() == boot_id) {
+        return;
+    }
+    for e in fs::read_dir(run).into_iter().flatten().flatten() {
+        let n = e.file_name();
+        if n == "user" || n == "dbus" {
+            continue;
+        }
+        let p = e.path();
+        if fs::symlink_metadata(&p).is_ok_and(|m| m.is_dir()) {
+            let _ = fs::remove_dir_all(&p);
+        } else {
+            let _ = fs::remove_file(&p);
+        }
+    }
+    let _ = fs::create_dir_all(run);
+    let _ = fs::write(&mark, boot_id);
+}
+
 /// uid, gid of a user (and of an optional group) from /etc/passwd and /etc/group.
 fn lookup_ids(user: &str, group: Option<&str>) -> Option<(u32, u32)> {
     lookup_ids_in(Path::new("/"), user, group)
@@ -537,6 +563,9 @@ fn start(sh: &Shared, name: &str) -> Result<String, String> {
         None => {}
     }
     log(name, &format!("favor-svc: Starting {}...", u.description));
+    if let Some(root) = box_root(&u) {
+        fresh_box_run(&root.join("run"), &fs::read_to_string("/proc/sys/kernel/random/boot_id").unwrap_or_default());
+    }
     // Unit file may have changed since the last start.
     let u = unit::load(name).unwrap_or(u);
     with_svc(sh, name, |s| s.unit = u.clone());
@@ -1186,5 +1215,28 @@ mod tests {
         assert_eq!(describe_status(1 << 8).1, "code=exited, status=1/FAILURE");
         assert_eq!(describe_status(9).2, "signal");
         assert_eq!(human(5 * 1048576), "5.0M");
+    }
+}
+
+#[cfg(test)]
+mod fresh_run_tests {
+    use super::*;
+
+    #[test]
+    fn box_run_is_emptied_once_per_boot() {
+        let d = std::env::temp_dir().join(format!("fsvc-run-{}", std::process::id()));
+        fs::create_dir_all(d.join("user/1000")).unwrap();
+        fs::create_dir_all(d.join("lock")).unwrap();
+        fs::write(d.join("lactd.sock"), "").unwrap();
+        fresh_box_run(&d, "boot-a\n");
+        assert!(!d.join("lactd.sock").exists() && !d.join("lock").exists());
+        assert!(d.join("user/1000").is_dir());
+        // Same boot: a socket of a running service is left alone.
+        fs::write(d.join("lactd.sock"), "").unwrap();
+        fresh_box_run(&d, "boot-a");
+        assert!(d.join("lactd.sock").exists());
+        fresh_box_run(&d, "boot-b");
+        assert!(!d.join("lactd.sock").exists());
+        let _ = fs::remove_dir_all(&d);
     }
 }

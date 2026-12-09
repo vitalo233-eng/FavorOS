@@ -108,3 +108,78 @@ pub fn collect() -> AboutInfo {
         host: host.into(),
     }
 }
+
+/// Wires the AMD GPU kernel-parameter toggle on the About («System») page.
+pub fn wire(ui: &crate::SettingsWindow) {
+    use favor_install::install::{
+        grub_cfg_has_param, kernel_cmdline_has_param, update_boot_cfg_param, update_grub_cfg_param,
+        AMDGPU_OVERCLOCK_ARG,
+    };
+    use slint::{ComponentHandle, SharedString};
+
+    let present = favor_sys::gpu::has_amd_gpu();
+    ui.set_amd_gpu_present(present);
+    if !present {
+        return;
+    }
+
+    let active_in_kernel =
+        kernel_cmdline_has_param(&favor_sys::gpu::proc_cmdline(), AMDGPU_OVERCLOCK_ARG);
+    ui.set_amd_gpu_overclock(active_in_kernel);
+
+    // Probe the installed grub.cfg off the UI thread so a pending toggle survives closing and
+    // reopening Settings before the reboot.
+    let weak_init = ui.as_weak();
+    std::thread::spawn(move || {
+        let configured = favor_sys::gpu::read_installed_grub_cfg()
+            .map(|cfg| grub_cfg_has_param(&cfg, AMDGPU_OVERCLOCK_ARG));
+        if let Some(cfg_on) = configured {
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(ui) = weak_init.upgrade() {
+                    if !ui.get_amd_gpu_busy() {
+                        ui.set_amd_gpu_overclock(cfg_on);
+                        ui.set_amd_gpu_needs_reboot(cfg_on != active_in_kernel);
+                    }
+                }
+            });
+        }
+    });
+
+    let weak = ui.as_weak();
+    ui.on_amd_gpu_overclock_toggled(move |enable| {
+        let Some(ui) = weak.upgrade() else { return };
+        if ui.get_amd_gpu_busy() {
+            return;
+        }
+        ui.set_amd_gpu_busy(true);
+        ui.set_amd_gpu_error(SharedString::new());
+        let weak2 = ui.as_weak();
+        std::thread::spawn(move || {
+            let res = favor_sys::gpu::update_installed_grub_cfgs(
+                |cfg| update_grub_cfg_param(cfg, AMDGPU_OVERCLOCK_ARG, enable),
+                |cfg| update_boot_cfg_param(cfg, AMDGPU_OVERCLOCK_ARG, enable),
+            );
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(ui) = weak2.upgrade() else { return };
+                ui.set_amd_gpu_busy(false);
+                match res {
+                    Ok(_) => {
+                        ui.set_amd_gpu_overclock(enable);
+                        ui.set_amd_gpu_needs_reboot(enable != active_in_kernel);
+                        ui.set_amd_gpu_error(SharedString::new());
+                    }
+                    Err(e) => {
+                        ui.set_amd_gpu_overclock(!enable);
+                        ui.set_amd_gpu_error(e.into());
+                    }
+                }
+            });
+        });
+    });
+}
+
+pub fn demo_data(ui: &crate::SettingsWindow) {
+    ui.set_amd_gpu_present(true);
+    ui.set_amd_gpu_overclock(true);
+    ui.set_amd_gpu_needs_reboot(true);
+}

@@ -705,9 +705,126 @@ pub(crate) fn zero_head(dev: &str) {
 // wired UART, its buffer never drains and the first console write blocks boot forever.
 pub const QUIET_ARGS: &str = "console=ttyS0 console=tty0 quiet loglevel=0 rd.udev.log_level=0 vt.global_cursor_default=0 fbcon=vc:2-6 udev.log_priority=3";
 
+/// Kernel argument unlocking AMD GPU powerplay overclocking / undervolting features (e.g. LACT).
+pub const AMDGPU_OVERCLOCK_ARG: &str = "amdgpu.ppfeaturemask=0xffffffff";
+
+/// Default kernel command line for an installed FavorOS system, with optional extra arguments.
+pub fn installed_kernel_cmdline(extra: &[&str]) -> String {
+    let mut cmdline = format!("{QUIET_ARGS} rdinit=/init favoros.installed=auto");
+    for &arg in extra {
+        cmdline = set_kernel_cmdline_param(&cmdline, arg, true);
+    }
+    cmdline
+}
+
+/// Checks whether a kernel command line contains the exact whitespace-delimited token `param`.
+pub fn kernel_cmdline_has_param(cmdline: &str, param: &str) -> bool {
+    !param.is_empty() && cmdline.split_whitespace().any(|tok| tok == param)
+}
+
+/// Adds or removes a kernel command-line parameter (`key=value` or bare flag), deduplicating any
+/// previous assignment to the same key.
+pub fn set_kernel_cmdline_param(cmdline: &str, param: &str, enabled: bool) -> String {
+    let param = param.trim();
+    if param.is_empty() {
+        return cmdline.split_whitespace().collect::<Vec<_>>().join(" ");
+    }
+    let key_prefix = param.split_once('=').map(|(k, _)| format!("{k}="));
+    let mut tokens: Vec<&str> = cmdline
+        .split_whitespace()
+        .filter(|tok| {
+            if *tok == param {
+                return false;
+            }
+            if let Some(prefix) = &key_prefix {
+                if tok.starts_with(prefix.as_str()) {
+                    return false;
+                }
+            }
+            true
+        })
+        .collect();
+    if enabled {
+        tokens.push(param);
+    }
+    tokens.join(" ")
+}
+
+fn is_normal_grub_linux_line(trimmed: &str) -> bool {
+    trimmed.starts_with("linux ") && !trimmed.split_whitespace().any(|tok| tok == "favoros.nogui")
+}
+
+/// Returns whether the normal (non-recovery) `linux` entry in `grub.cfg` contains `param`.
+pub fn grub_cfg_has_param(grub_cfg: &str, param: &str) -> bool {
+    for line in grub_cfg.lines() {
+        let trimmed = line.trim_start();
+        if !is_normal_grub_linux_line(trimmed) {
+            continue;
+        }
+        let rest = trimmed.strip_prefix("linux").unwrap_or("").trim_start();
+        let args = rest
+            .split_once(char::is_whitespace)
+            .map(|(_, a)| a)
+            .unwrap_or("");
+        if kernel_cmdline_has_param(args, param) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Adds or removes `param` on the normal (non-recovery) `linux` line(s) in `grub.cfg`.
+pub fn update_grub_cfg_param(grub_cfg: &str, param: &str, enabled: bool) -> String {
+    let trailing_newline = grub_cfg.ends_with('\n');
+    let mut out: Vec<String> = Vec::new();
+    for line in grub_cfg.lines() {
+        let trimmed = line.trim_start();
+        if is_normal_grub_linux_line(trimmed) {
+            let indent = &line[..line.len() - trimmed.len()];
+            let rest = trimmed.strip_prefix("linux").unwrap_or("").trim_start();
+            let (kernel, args) = rest
+                .split_once(char::is_whitespace)
+                .unwrap_or((rest, ""));
+            let new_args = set_kernel_cmdline_param(args, param, enabled);
+            if new_args.is_empty() {
+                out.push(format!("{indent}linux {kernel}"));
+            } else {
+                out.push(format!("{indent}linux {kernel} {new_args}"));
+            }
+        } else {
+            out.push(line.to_string());
+        }
+    }
+    let mut joined = out.join("\n");
+    if trailing_newline {
+        joined.push('\n');
+    }
+    joined
+}
+
+/// Updates `CMDLINE=...` in `favor-boot.cfg` if present.
+pub fn update_boot_cfg_param(boot_cfg: &str, param: &str, enabled: bool) -> String {
+    let trailing_newline = boot_cfg.ends_with('\n');
+    let mut out: Vec<String> = Vec::new();
+    for line in boot_cfg.lines() {
+        if let Some(args) = line.strip_prefix("CMDLINE=") {
+            let new_args = set_kernel_cmdline_param(args, param, enabled);
+            out.push(format!("CMDLINE={new_args}"));
+        } else {
+            out.push(line.to_string());
+        }
+    }
+    let mut joined = out.join("\n");
+    if trailing_newline {
+        joined.push('\n');
+    }
+    joined
+}
+
 /// GRUB config written to every ESP: no visible menu and no delay; holding Shift shows the
 /// menu with the recovery console.
 pub fn installed_grub_cfg(raid_ascii: &str) -> String {
+    let cmdline = installed_kernel_cmdline(&[]);
     format!(
         "insmod all_video\n\
          insmod keystatus\n\
@@ -718,7 +835,7 @@ pub fn installed_grub_cfg(raid_ascii: &str) -> String {
          if keystatus --shift; then\n  set timeout_style=menu\n  set timeout=-1\nfi\n\
          \n\
          menuentry \"FavorOS\" {{\n\
-             linux /EFI/FavorOS/vmlinuz-favoros {QUIET_ARGS} rdinit=/init favoros.installed=auto\n\
+             linux /EFI/FavorOS/vmlinuz-favoros {cmdline}\n\
              initrd /EFI/FavorOS/favor-initramfs.cpio.gz\n\
          }}\n\
          menuentry \"FavorOS — восстановление ({raid_ascii})\" {{\n\
@@ -730,14 +847,51 @@ pub fn installed_grub_cfg(raid_ascii: &str) -> String {
 
 #[cfg(test)]
 mod grub_tests {
+    use super::*;
+
     #[test]
     fn silent_boot_config() {
-        let c = super::installed_grub_cfg("RAID 1");
+        let c = installed_grub_cfg("RAID 1");
         assert!(c.contains("set timeout=0") && c.contains("timeout_style=hidden") && c.contains("keystatus --shift"));
         let first = c.split("menuentry").nth(1).unwrap();
         assert!(first.contains("quiet") && first.contains("fbcon=vc:2-6"));
         // /dev/console is the screen, never a possibly unwired serial port.
         assert!(first.rfind("console=tty0") > first.rfind("console=ttyS0"));
+    }
+
+    #[test]
+    fn kernel_param_toggle_in_grub_cfg() {
+        let base = installed_grub_cfg("Single Disk");
+        assert!(!grub_cfg_has_param(&base, AMDGPU_OVERCLOCK_ARG));
+
+        let enabled = update_grub_cfg_param(&base, AMDGPU_OVERCLOCK_ARG, true);
+        assert!(grub_cfg_has_param(&enabled, AMDGPU_OVERCLOCK_ARG));
+        // Only the normal boot entry is modified; recovery stays clean.
+        let recovery = enabled.split("menuentry").nth(2).unwrap();
+        assert!(!recovery.contains(AMDGPU_OVERCLOCK_ARG));
+
+        // Enabling again does not duplicate the parameter.
+        let enabled_twice = update_grub_cfg_param(&enabled, AMDGPU_OVERCLOCK_ARG, true);
+        assert_eq!(enabled_twice, enabled);
+
+        // Replacing a different ppfeaturemask value replaces it cleanly.
+        let other = update_grub_cfg_param(&base, "amdgpu.ppfeaturemask=0xfffd7fff", true);
+        let replaced = update_grub_cfg_param(&other, AMDGPU_OVERCLOCK_ARG, true);
+        assert_eq!(replaced, enabled);
+
+        // Disabling restores the original grub.cfg exactly.
+        let disabled = update_grub_cfg_param(&enabled, AMDGPU_OVERCLOCK_ARG, false);
+        assert_eq!(disabled, base);
+        assert!(!grub_cfg_has_param(&disabled, AMDGPU_OVERCLOCK_ARG));
+    }
+
+    #[test]
+    fn boot_cfg_cmdline_update() {
+        let base = "TITLE=FavorOS\nCMDLINE=quiet rdinit=/init\nRAID_UUID=none\n";
+        let on = update_boot_cfg_param(base, AMDGPU_OVERCLOCK_ARG, true);
+        assert!(on.contains("CMDLINE=quiet rdinit=/init amdgpu.ppfeaturemask=0xffffffff\n"));
+        let off = update_boot_cfg_param(&on, AMDGPU_OVERCLOCK_ARG, false);
+        assert_eq!(off, base);
     }
 }
 

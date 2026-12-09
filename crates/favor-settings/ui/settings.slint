@@ -3781,6 +3781,13 @@ component UpdatesPage inherits VerticalLayout {
 component AboutPage inherits VerticalLayout {
     in property <AboutInfo> info;
     in-out property <bool> keep-file-cache;
+    in property <bool> amd-gpu-present;
+    in-out property <bool> amd-gpu-overclock;
+    in property <bool> amd-gpu-busy;
+    in property <bool> amd-gpu-needs-reboot;
+    in property <string> amd-gpu-error;
+    callback amd-gpu-overclock-toggled(bool);
+    callback restart();
     callback open-licenses();
     callback changed();
 
@@ -3834,6 +3841,103 @@ component AboutPage inherits VerticalLayout {
             checked <=> root.keep-file-cache;
             divider: false;
             toggled => { root.changed(); }
+        }
+    }
+
+    if root.amd-gpu-present: PreferencesGroup {
+        title: @tr("Graphics");
+        busy: root.amd-gpu-busy;
+        SwitchRow {
+            icon: Icons.display;
+            title: @tr("Advanced GPU tuning (overclocking)");
+            subtitle: @tr("Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line.");
+            enabled: !root.amd-gpu-busy;
+            checked <=> root.amd-gpu-overclock;
+            divider: root.amd-gpu-needs-reboot || root.amd-gpu-error != "";
+            toggled(v) => { root.amd-gpu-overclock-toggled(v); }
+        }
+        Rectangle {
+            clip: true;
+            height: root.amd-gpu-needs-reboot ? gpu-reboot.preferred-height : 0px;
+            opacity: root.amd-gpu-needs-reboot ? 1.0 : 0.0;
+            animate height { duration: Theme.normal; easing: ease-out; }
+            animate opacity { duration: Theme.normal; easing: ease-out; }
+
+            gpu-reboot := Rectangle {
+                width: parent.width;
+                height: self.preferred-height;
+                background: Theme.accent-soft;
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    padding-top: 12px;
+                    padding-bottom: 12px;
+                    spacing: 12px;
+                    Rectangle {
+                        width: 34px;
+                        height: 34px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 10px;
+                        background: Theme.accent.transparentize(0.78);
+                        Image {
+                            source: Icons.restart;
+                            width: 18px;
+                            height: 18px;
+                            colorize: Theme.accent;
+                        }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 2px;
+                        Text {
+                            text: @tr("Restart required");
+                            font-size: Theme.font-m;
+                            font-weight: 600;
+                            color: Theme.text;
+                        }
+                        Text {
+                            text: @tr("The new kernel setting takes effect after you restart the computer.");
+                            font-size: Theme.font-s;
+                            color: Theme.text-dim;
+                            wrap: word-wrap;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Button {
+                            text: @tr("Restart now");
+                            kind: ButtonKind.primary;
+                            clicked => { root.restart(); }
+                        }
+                    }
+                }
+            }
+        }
+        if root.amd-gpu-error != "": Rectangle {
+            background: Theme.danger.transparentize(0.86);
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-top: 10px;
+                padding-bottom: 10px;
+                spacing: 10px;
+                Image {
+                    source: Icons.warning;
+                    width: 17px;
+                    height: 17px;
+                    y: (parent.height - self.height) / 2;
+                    colorize: Theme.danger;
+                }
+                Text {
+                    text: root.amd-gpu-error;
+                    font-size: Theme.font-s + 1px;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+            }
         }
     }
 
@@ -4173,6 +4277,12 @@ export component SettingsWindow inherits Window {
     callback kb-reset();
     // About
     in property <AboutInfo> about;
+    in property <bool> amd-gpu-present;
+    in-out property <bool> amd-gpu-overclock;
+    in property <bool> amd-gpu-busy;
+    in property <bool> amd-gpu-needs-reboot;
+    in property <string> amd-gpu-error;
+    callback amd-gpu-overclock-toggled(bool);
     // Users
     in-out property <string> user-name;
     in-out property <string> hostname;
@@ -4517,6 +4627,13 @@ export component SettingsWindow inherits Window {
                     if root.section == 8: AboutPage {
                         info: root.about;
                         keep-file-cache <=> root.keep-file-cache;
+                        amd-gpu-present: root.amd-gpu-present;
+                        amd-gpu-overclock <=> root.amd-gpu-overclock;
+                        amd-gpu-busy: root.amd-gpu-busy;
+                        amd-gpu-needs-reboot: root.amd-gpu-needs-reboot;
+                        amd-gpu-error: root.amd-gpu-error;
+                        amd-gpu-overclock-toggled(v) => { root.amd-gpu-overclock-toggled(v); }
+                        restart => { root.update-restart(); }
                         changed => { root.changed(); }
                         open-licenses => { root.open-licenses(); }
                     }
