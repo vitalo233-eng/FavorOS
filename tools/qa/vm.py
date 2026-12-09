@@ -90,6 +90,8 @@ def start():
     args += shlex.split(os.environ.get("EXTRA", ""))
     p = subprocess.Popen(args, stdout=open(f"{D}/qemu.log", "w"), stderr=subprocess.STDOUT,
                          start_new_session=True)
+    with open(f"{S}/pid", "w") as f:
+        f.write(str(p.pid))
     print("pid", p.pid)
 
 
@@ -109,5 +111,15 @@ elif a == "stop":
         mon("quit")
     except OSError:
         pass
+    # Wait until QEMU is really gone: a new start right away fails on the disk image lock.
+    import time
+    try:
+        pid = int(open(f"{S}/pid").read())
+        for _ in range(120):
+            if not os.path.exists(f"/proc/{pid}"):
+                break
+            time.sleep(0.25)
+    except (OSError, ValueError):
+        time.sleep(3)
 else:
     print(__doc__)
