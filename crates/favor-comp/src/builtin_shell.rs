@@ -3978,6 +3978,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         self.schedule_pointer_focus_refresh();
         info!("Built-in LockScreen unlocked");
         crate::ipc::broadcast_event(self, "unlock");
+        if self.welcome_pending {
+            self.launch_welcome();
+        }
         self.mark_dirty();
     }
 

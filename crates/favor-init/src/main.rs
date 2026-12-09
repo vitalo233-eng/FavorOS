@@ -2528,9 +2528,8 @@ fn launch_favor_session(favor_root: &Path, live: bool) {
                 }
                 std::thread::sleep(std::time::Duration::from_millis(100));
             }
-            if alive && !live_installer {
-                spawn_session_reaped(&env, "/usr/bin/favor-help", &["--first-run"]);
-            }
+            // The welcome window is started by the compositor after the first unlock.
+            let _ = live_installer;
             let mut crashed = !alive;
             while alive {
                 if let Some(c) = child_poll(pid) {

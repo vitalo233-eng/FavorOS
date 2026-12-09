@@ -220,6 +220,9 @@ pub struct FavorState<BackendData: Backend + 'static> {
     _commit_timing_manager_state: CommitTimingManagerState,
     pub idle: IdleState<BackendData>,
     pub session_lock: SessionLock,
+    /// The welcome window (release intro, tour) waits for the first unlock: started at session
+    /// start it would play its intro behind the login screen.
+    pub welcome_pending: bool,
     pub foreign_toplevels: ForeignToplevelState,
     pub screencopy: ScreencopyState,
 
@@ -724,7 +727,11 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         state.init_remote_desktop();
         state.start_shell_services();
         if !installer_mode {
-            state.apply_startup_lock_policy();
+            if state.apply_startup_lock_policy() {
+                state.welcome_pending = true;
+            } else {
+                state.handle.insert_idle(|state| state.launch_welcome());
+            }
         }
         state
     }
@@ -937,6 +944,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             _commit_timing_manager_state: commit_timing_manager_state,
             idle,
             session_lock,
+            welcome_pending: false,
             foreign_toplevels,
             screencopy,
             dnd_icon: None,
@@ -1023,19 +1031,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         self.sync_dock_visibility();
         self.run_autostart_once();
 
-        if Path::new("/usr/bin/favor-help").is_file() {
-            match std::process::Command::new("/usr/bin/favor-help")
-                .arg("--first-run")
-                .env("WAYLAND_DISPLAY", &self.socket_name)
-                .env("XDG_SESSION_TYPE", "wayland")
-                .env("XDG_CURRENT_DESKTOP", "favor")
-                .stdin(std::process::Stdio::null())
-                .spawn()
-            {
-                Ok(child) => self.track_child(child),
-                Err(err) => warn!(%err, "Failed to launch favor-help --first-run"),
-            }
-        }
+        self.launch_welcome();
 
         ipc::broadcast_event(self, "session-normal");
         self.schedule_pointer_focus_refresh();
@@ -1136,6 +1132,26 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         info!(?login, "user switch: restarting the session");
         favor_config::sound::play(favor_config::sound::event::LOGIN);
         self.running.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Welcome window: festive release intro after an install or a new release, then the tour
+    /// (`favor-help --first-run` decides what, if anything, to show).
+    pub fn launch_welcome(&mut self) {
+        self.welcome_pending = false;
+        if !Path::new("/usr/bin/favor-help").is_file() {
+            return;
+        }
+        match std::process::Command::new("/usr/bin/favor-help")
+            .arg("--first-run")
+            .env("WAYLAND_DISPLAY", &self.socket_name)
+            .env("XDG_SESSION_TYPE", "wayland")
+            .env("XDG_CURRENT_DESKTOP", "favor")
+            .stdin(std::process::Stdio::null())
+            .spawn()
+        {
+            Ok(child) => self.track_child(child),
+            Err(err) => warn!(%err, "Failed to launch favor-help --first-run"),
+        }
     }
 
     /// Applies the startup login policy (`Settings.session.auto_login`):
