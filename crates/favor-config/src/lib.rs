@@ -282,6 +282,28 @@ pub struct Dock {
     pub window_previews: bool,
     /// Pinned apps by desktop-entry id (e.g. `favor-files`).
     pub pinned: Vec<String>,
+    /// Apps already offered in the dock once (added to existing setups by an update): not
+    /// pinned again after the person unpins them.
+    pub seeded: Vec<String>,
+}
+
+/// Apps added to the dock of existing setups once, after the menu button (FavorOS 0.6: Firefox).
+pub const DOCK_SEEDS: [&str; 1] = ["firefox"];
+
+impl Dock {
+    /// Pins each seed app once (right after the launcher) and remembers it.
+    pub fn apply_seeds(&mut self) {
+        for seed in DOCK_SEEDS {
+            if self.seeded.iter().any(|s| s == seed) {
+                continue;
+            }
+            self.seeded.push(seed.to_string());
+            if !self.pinned.iter().any(|p| p == seed) {
+                let at = self.pinned.iter().position(|p| p == "favor-launcher").map(|i| i + 1).unwrap_or(0);
+                self.pinned.insert(at, seed.to_string());
+            }
+        }
+    }
 }
 
 impl Default for Dock {
@@ -294,6 +316,7 @@ impl Default for Dock {
             window_previews: true,
             pinned: [
                 "favor-launcher",
+                "firefox",
                 "favor-files",
                 "favor-store",
                 "favor-terminal",
@@ -304,6 +327,7 @@ impl Default for Dock {
             .iter()
             .map(|s| s.to_string())
             .collect(),
+            seeded: DOCK_SEEDS.iter().map(|s| s.to_string()).collect(),
         }
     }
 }
@@ -1059,7 +1083,9 @@ pub struct Settings {
 impl Settings {
     /// Parses TOML; unreadable or invalid files give defaults (never fails at boot).
     pub fn from_toml(raw: &str) -> Self {
-        toml::from_str(raw).unwrap_or_default()
+        let mut s: Self = toml::from_str(raw).unwrap_or_default();
+        s.dock.apply_seeds();
+        s
     }
 
     pub fn to_toml(&self) -> String {
@@ -1443,5 +1469,22 @@ mod network_tests {
         d.set_driver(0x046d, 0xc52b, "MOUSE-A", DriverStyle::Linux);
         assert!(d.usb.is_empty());
         assert_eq!(d.driver_for(0x046d, 0xc52b, "MOUSE-A"), DriverStyle::Linux);
+    }
+}
+
+#[cfg(test)]
+mod dock_seed_tests {
+    use super::*;
+
+    #[test]
+    fn firefox_pinned_once_after_the_launcher() {
+        let mut d = Dock { pinned: vec!["favor-launcher".into(), "favor-files".into()], seeded: vec![], ..Dock::default() };
+        d.apply_seeds();
+        assert_eq!(d.pinned, vec!["favor-launcher", "firefox", "favor-files"]);
+        // Unpinned later: stays unpinned.
+        d.pinned.retain(|p| p != "firefox");
+        d.apply_seeds();
+        assert!(!d.pinned.iter().any(|p| p == "firefox"));
+        assert_eq!(Dock::default().pinned[1], "firefox");
     }
 }
