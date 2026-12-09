@@ -322,7 +322,9 @@ if [[ -d /usr/share/icons/Adwaita/cursors ]]; then
     mkdir -p "${ROOTFS_DIR}/usr/share/icons/default"
     printf '[Icon Theme]\nInherits=Adwaita\n' > "${ROOTFS_DIR}/usr/share/icons/default/index.theme"
 fi
-ln -sf favoros "${ROOTFS_DIR}/usr/bin/favor"
+# `favor` (update, doctor, drives, …) and the old name `favoros`: the favor-win binary.
+ln -sf favor-win "${ROOTFS_DIR}/usr/bin/favor"
+ln -sf favor-win "${ROOTFS_DIR}/usr/bin/favoros"
 
 # Storage, GPT, UEFI & RAID system tools for real disk installation
 for tool in "${MDADM_BIN}" "${SFDISK_BIN}" "${MKFS_VFAT_BIN}" "${MKFS_EXT4_BIN}" "${BLKID_BIN}" "${EFIBOOTMGR_BIN}"; do
