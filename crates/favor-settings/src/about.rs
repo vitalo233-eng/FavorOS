@@ -106,7 +106,12 @@ pub fn collect() -> AboutInfo {
         cpu: cpu.into(),
         memory: mem.into(),
         graphics: graphics().into(),
-        disk: disk(&favor_config::favor_root()).into(),
+        // The system disk: FavorOS data lives on it; "/" when that folder is absent (dev runs).
+        disk: {
+            let root = favor_config::favor_root();
+            disk(if root.exists() { &root } else { std::path::Path::new("/") })
+        }
+        .into(),
         host: host.into(),
     }
 }
