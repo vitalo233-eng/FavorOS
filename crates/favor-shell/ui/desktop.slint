@@ -378,7 +378,7 @@ export component DesktopIcons inherits Rectangle {
 
         ta := TouchArea {
             pointer-event(e) => {
-                if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                if e.kind == PointerEventKind.up && e.button == PointerEventButton.right {
                     root.context(i, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                 }
                 if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {

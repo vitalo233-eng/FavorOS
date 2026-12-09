@@ -111,7 +111,7 @@ component SideRow inherits Rectangle {
             if e.kind == PointerEventKind.up && e.button == PointerEventButton.middle {
                 root.middle-clicked();
             }
-            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+            if e.kind == PointerEventKind.up && e.button == PointerEventButton.right {
                 root.right-clicked(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
             }
         }
@@ -156,7 +156,7 @@ component DriveRow inherits Rectangle {
             if e.kind == PointerEventKind.up && e.button == PointerEventButton.middle {
                 root.middle-clicked();
             }
-            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+            if e.kind == PointerEventKind.up && e.button == PointerEventButton.right {
                 root.right-clicked(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
             }
         }

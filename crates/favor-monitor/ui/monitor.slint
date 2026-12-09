@@ -669,7 +669,7 @@ export component MonitorWindow inherits Window {
                                     rta := TouchArea {
                                         z: -1;
                                         pointer-event(e) => {
-                                            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right && r.kind != 0) {
+                                            if (e.kind == PointerEventKind.up && e.button == PointerEventButton.right && r.kind != 0) {
                                                 root.select-row(r.key, r.pid);
                                                 root.open-menu(r.key, r.pid, self.absolute-position.x + self.mouse-x - root.absolute-position.x, self.absolute-position.y + self.mouse-y - root.absolute-position.y);
                                             }

@@ -247,7 +247,7 @@ export component IconsView inherits Rectangle {
                     self.moved-band = false;
                     root.band-active = false;
                 }
-                if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                if e.kind == PointerEventKind.up && e.button == PointerEventButton.right {
                     root.empty-context(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                 }
             }
@@ -408,7 +408,7 @@ export component IconsView inherits Rectangle {
                         if e.kind == PointerEventKind.up && e.button == PointerEventButton.middle {
                             root.middle-click(it.index);
                         }
-                        if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                        if e.kind == PointerEventKind.up && e.button == PointerEventButton.right {
                             root.context(it.index, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                         }
                     }
@@ -496,7 +496,7 @@ component ColHeaderCell inherits Rectangle {
             if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
                 root.clicked();
             }
-            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+            if e.kind == PointerEventKind.up && e.button == PointerEventButton.right {
                 root.right-clicked(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
             }
         }
@@ -737,7 +737,7 @@ export component ListViewPane inherits Rectangle {
                         self.moved-band = false;
                         root.band-active = false;
                     }
-                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                    if e.kind == PointerEventKind.up && e.button == PointerEventButton.right {
                         root.empty-context(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                     }
                 }
@@ -834,7 +834,7 @@ export component ListViewPane inherits Rectangle {
                             if e.kind == PointerEventKind.up && e.button == PointerEventButton.middle {
                                 root.middle-click(it.index);
                             }
-                            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                            if e.kind == PointerEventKind.up && e.button == PointerEventButton.right {
                                 root.context(it.index, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                             }
                         }

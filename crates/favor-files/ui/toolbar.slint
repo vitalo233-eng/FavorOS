@@ -55,7 +55,7 @@ component NavToolBtn inherits Rectangle {
                     root.clicked();
                 }
             }
-            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+            if e.kind == PointerEventKind.up && e.button == PointerEventButton.right {
                 long-timer.stop();
                 root.context(root.absolute-position.x, root.absolute-position.y + root.height + 4px);
             }
@@ -435,7 +435,7 @@ export component Toolbar inherits Rectangle {
                                                     if e.kind == PointerEventKind.up && e.button == PointerEventButton.middle {
                                                         root.breadcrumb-middle(c.path);
                                                     }
-                                                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                                                    if e.kind == PointerEventKind.up && e.button == PointerEventButton.right {
                                                         root.breadcrumb-menu(c.path, c.display, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                                                     }
                                                 }
