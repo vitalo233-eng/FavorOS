@@ -104,6 +104,9 @@ struct TabState {
     viewport_h: f32,
     viewport_w: f32,
     content_height: f32,
+    /// A file to select (and scroll to) once the folder listing arrives — `--select`
+    /// ("Show in folder") opens before the background listing finishes.
+    pending_select: Option<PathBuf>,
 }
 
 impl TabState {
@@ -120,6 +123,7 @@ impl TabState {
             selected: HashSet::new(),
             selection_anchor: None,
             selection_focus: None,
+            pending_select: None,
             grid_cols: 1,
             type_ahead: String::new(),
             type_ahead_at: None,
@@ -1976,13 +1980,47 @@ fn apply_loaded_dir(
             }
             st.tab_mut().selected = new_sel;
         }
+        let reveal = apply_pending_select(&mut st);
+        // The listing is complete: a target that is not in it is not coming.
+        st.tab_mut().pending_select = None;
         push_sidebar(ui, &st);
         push_tabs(ui, &st);
         push_breadcrumbs(ui, &st);
         sync_tab_ui_props(ui, &st);
         push_viewport(ui, &mut st);
         update_watcher(&st);
+        let scroll = reveal.and_then(|i| st.tab().display_rows.get(i).map(|r| (r.vy, r.vh)));
+        drop(st);
+        if let Some((vy, vh)) = scroll {
+            ui.invoke_scroll_view_to_y(vy, vh);
+        }
     }
+}
+
+/// Select the file `--select` asked for, once it is in the listing. Returns its row so the
+/// caller can scroll it into view.
+fn apply_pending_select(st: &mut AppState) -> Option<usize> {
+    let tab = st.tab_mut();
+    let target = tab.pending_select.as_ref()?;
+    // The folder may be shown under another spelling of the same place (C:\Users\… is
+    // /home/…, symlinks): match the exact path, else the name when the folder is the same one.
+    let same_dir = target.parent().is_some_and(|p| {
+        p == tab.current
+            || matches!((std::fs::canonicalize(p), std::fs::canonicalize(&tab.current)), (Ok(a), Ok(b)) if a == b)
+    });
+    let name = target.file_name();
+    let idx = tab.display_rows.iter().position(|r| {
+        r.entry.as_ref().is_some_and(|e| {
+            &e.path == target || (same_dir && name.is_some_and(|n| e.path.file_name() == Some(n)))
+        })
+    })?;
+    tab.pending_select = None;
+    tab.selected.clear();
+    tab.selected.insert(idx);
+    tab.selection_anchor = Some(idx);
+    tab.selection_focus = Some(idx);
+    tab.gallery_row = Some(idx);
+    Some(idx)
 }
 
 fn navigate(ui: &FilesWindow, state: &Shared, to: PathBuf, record: bool) {
@@ -5827,19 +5865,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if let Some(target) = select_target.clone().or_else(|| properties_target.clone()) {
         let mut st = state.borrow_mut();
-        if let Some(row_idx) = st
-            .tab()
-            .display_rows
-            .iter()
-            .position(|r| r.entry.as_ref().is_some_and(|e| e.path == target))
-        {
-            let tab = st.tab_mut();
-            tab.selected.clear();
-            tab.selected.insert(row_idx);
-            tab.selection_anchor = Some(row_idx);
-            tab.selection_focus = Some(row_idx);
-        }
+        // The listing may still be loading in the background: remember the target, and select
+        // it right away if the rows are already there.
+        st.tab_mut().pending_select = Some(target);
+        let reveal = apply_pending_select(&mut st);
         push_viewport(&ui, &mut st);
+        let scroll = reveal.and_then(|i| st.tab().display_rows.get(i).map(|r| (r.vy, r.vh)));
+        drop(st);
+        if let Some((vy, vh)) = scroll {
+            ui.invoke_scroll_view_to_y(vy, vh);
+        }
     }
 
     if let Some(target) = properties_target {

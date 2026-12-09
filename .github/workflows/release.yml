@@ -48,7 +48,15 @@ jobs:
             libx11-dev \
             libxcursor-dev \
             libxrandr-dev \
-            libxi-dev
+            libxi-dev \
+            libudev-dev \
+            libinput-dev \
+            libgbm-dev \
+            libdrm-dev \
+            libseat-dev \
+            libsystemd-dev \
+            libpixman-1-dev \
+            fonts-dejavu-core
 
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
