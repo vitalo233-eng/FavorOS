@@ -96,7 +96,7 @@ version (favoros/LICENSE). FavorOS kernel modules: GNU GPL version 2 (favoros/LI
 
 This directory holds the licence of every component of this image: ${found} system packages
 (<package>/copyright) and ${crates} Rust libraries (rust/). INDEX.tsv lists them all.
-Source code: https://github.com/vitalo233-eng/WiLi-OS; sources of the system packages are
+Source code: https://github.com/vitalo233-eng/FavorOS; sources of the system packages are
 available from the Ubuntu archive (https://packages.ubuntu.com) under the same names.
 EOF
 echo "  + Licences: FavorOS, ${found} packages, ${crates} Rust crates -> /usr/share/licenses"

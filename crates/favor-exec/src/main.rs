@@ -67,7 +67,7 @@ enum Commands {
     Doctor,
     /// Готовит слой Windows заранее и без окон (после входа в систему)
     Prepare,
-    /// Проверяет и подготавливает OTA-обновление FavorOS через GitHub Releases (vitalo233-eng/WiLi-OS)
+    /// Проверяет и подготавливает OTA-обновление FavorOS через GitHub Releases (vitalo233-eng/FavorOS)
     Update {
         /// Скачать и подготовить образ RootFS (.sqsh) к атомарной установке при перезагрузке
         #[arg(long)]
@@ -780,7 +780,7 @@ fn run_github_update(sysroot: &WinSysroot, apply: bool) -> ExitCode {
         .or_else(|| read_os_release_field("VERSION"))
         .unwrap_or_else(|| "0.6.0".to_string());
     let repo = read_os_release_field("UPDATE_REPO")
-        .unwrap_or_else(|| "vitalo233-eng/WiLi-OS".to_string());
+        .unwrap_or_else(|| "vitalo233-eng/FavorOS".to_string());
     let api_url = format!("https://api.github.com/repos/{repo}/releases/latest");
     const MARKER: &str = "\n__FAVOR_HTTP__:";
 

@@ -1,7 +1,7 @@
-//! GitHub Releases OTA System Updater for FavorOS (`vitalo233-eng/WiLi-OS`).
+//! GitHub Releases OTA System Updater for FavorOS (`vitalo233-eng/FavorOS`).
 //!
 //! Zero external HTTP/JSON crate dependencies:
-//! - Queries `https://api.github.com/repos/vitalo233-eng/WiLi-OS/releases/latest` via `curl`
+//! - Queries `https://api.github.com/repos/vitalo233-eng/FavorOS/releases/latest` via `curl`
 //!   (bundled in standalone FavorOS along with `/etc/ssl/certs/ca-certificates.crt`);
 //! - Parses the GitHub Releases JSON payload with a self-contained RFC 8259 JSON parser;
 //! - Compares semantic versions (`0.5.0` vs `v0.6.0`), downloads the new immutable SquashFS
@@ -16,9 +16,9 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-pub const GITHUB_REPO: &str = "vitalo233-eng/WiLi-OS";
-pub const GITHUB_REPO_URL: &str = "https://github.com/vitalo233-eng/WiLi-OS";
-pub const GITHUB_RELEASES_URL: &str = "https://github.com/vitalo233-eng/WiLi-OS/releases";
+pub const GITHUB_REPO: &str = "vitalo233-eng/FavorOS";
+pub const GITHUB_REPO_URL: &str = "https://github.com/vitalo233-eng/FavorOS";
+pub const GITHUB_RELEASES_URL: &str = "https://github.com/vitalo233-eng/FavorOS/releases";
 pub const CURRENT_VERSION: &str = "0.6.0";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -103,7 +103,7 @@ pub fn read_release_name() -> Option<String> {
     parse_release_key(&content, "FAVOR_RELEASE_NAME").filter(|n| !n.trim().is_empty())
 }
 
-/// Reads `UPDATE_REPO` from `/etc/favor-release`, defaulting to `vitalo233-eng/WiLi-OS`.
+/// Reads `UPDATE_REPO` from `/etc/favor-release`, defaulting to `vitalo233-eng/FavorOS`.
 pub fn read_update_repo() -> String {
     if let Ok(content) = fs::read_to_string("/etc/favor-release") {
         if let Some(repo) = parse_release_key(&content, "UPDATE_REPO") {
@@ -1249,24 +1249,24 @@ mod tests {
             "tag_name": "v0.6.0",
             "name": "FavorOS 0.6.0 — Обновление",
             "body": "Новое в релизе:\r\n- Улучшен OTA-апдейтер\n- Обновлено ядро",
-            "html_url": "https://github.com/vitalo233-eng/WiLi-OS/releases/tag/v0.6.0",
+            "html_url": "https://github.com/vitalo233-eng/FavorOS/releases/tag/v0.6.0",
             "published_at": "2026-12-08T12:00:00Z",
             "prerelease": false,
             "assets": [
                 {
                     "name": "favoros-rootfs.sqsh",
                     "size": 524288000,
-                    "browser_download_url": "https://github.com/vitalo233-eng/WiLi-OS/releases/download/v0.6.0/favoros-rootfs.sqsh"
+                    "browser_download_url": "https://github.com/vitalo233-eng/FavorOS/releases/download/v0.6.0/favoros-rootfs.sqsh"
                 },
                 {
                     "name": "SHA256SUMS.txt",
                     "size": 192,
-                    "browser_download_url": "https://github.com/vitalo233-eng/WiLi-OS/releases/download/v0.6.0/SHA256SUMS.txt"
+                    "browser_download_url": "https://github.com/vitalo233-eng/FavorOS/releases/download/v0.6.0/SHA256SUMS.txt"
                 },
                 {
                     "name": "favoros-0.6.0-x86_64.iso",
                     "size": 612000000,
-                    "browser_download_url": "https://github.com/vitalo233-eng/WiLi-OS/releases/download/v0.6.0/favoros-0.6.0-x86_64.iso"
+                    "browser_download_url": "https://github.com/vitalo233-eng/FavorOS/releases/download/v0.6.0/favoros-0.6.0-x86_64.iso"
                 }
             ]
         }"#;

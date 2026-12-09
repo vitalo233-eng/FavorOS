@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds FavorOS OTA RootFS SquashFS + UEFI ISO + SHA256SUMS.txt and uploads them
-# to GitHub Releases (https://github.com/vitalo233-eng/WiLi-OS/releases) so installed
+# to GitHub Releases (https://github.com/vitalo233-eng/FavorOS/releases) so installed
 # FavorOS machines receive atomic OTA updates automatically.
 #
 # Usage:
@@ -9,7 +9,7 @@
 #   ./os-builder/publish-release.sh v0.6.0
 set -euo pipefail
 
-REPO="${FAVOR_GITHUB_REPO:-vitalo233-eng/WiLi-OS}"
+REPO="${FAVOR_GITHUB_REPO:-vitalo233-eng/FavorOS}"
 TAG="${1:-}"
 if [ -z "${TAG}" ]; then
     echo "Использование: $0 <tag>   (например: $0 v0.6.0)"

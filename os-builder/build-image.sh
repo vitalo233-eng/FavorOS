@@ -109,8 +109,8 @@ VERSION_CODENAME="${FAVOR_NAME,,}"
 FAVOR_RELEASE_NAME="${FAVOR_NAME}"
 ID=favoros
 PRETTY_NAME="FavorOS ${FAVOR_VER} ${FAVOR_NAME}"
-HOME_URL="https://github.com/vitalo233-eng/WiLi-OS"
-UPDATE_REPO="vitalo233-eng/WiLi-OS"
+HOME_URL="https://github.com/vitalo233-eng/FavorOS"
+UPDATE_REPO="vitalo233-eng/FavorOS"
 EOF
 cp "${ROOTFS_DIR}/etc/favor-release" "${ROOTFS_DIR}/etc/os-release"
 
