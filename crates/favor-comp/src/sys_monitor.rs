@@ -148,6 +148,13 @@ impl SysWorkerHandle {
         }) {
             warn!(%err, "Failed to spawn favor-sys-worker thread");
         }
+        let usb_flag = running.clone();
+        if let Err(err) = thread::Builder::new()
+            .name("favor-usb-watch".to_string())
+            .spawn(move || watch_usb_devices(&usb_flag))
+        {
+            warn!(%err, "Failed to spawn the USB watcher");
+        }
 
         (
             Self {
@@ -185,6 +192,53 @@ fn probe_power_mode() -> Option<u8> {
 
 /// Fast, non-blocking pure-sysfs hardware probe (no subprocesses) used for initial shell state
 /// so the very first frame never displays placeholder values.
+/// Plug-in / plug-out sound. Shared by every path that notices a device (the USB list, input
+/// devices), so one device makes one sound; a device with a built-in hub (several entries at
+/// once) too.
+pub fn device_sound(added: bool) {
+    use std::sync::Mutex;
+    static LAST: Mutex<[Option<Instant>; 2]> = Mutex::new([None, None]);
+    let slot = usize::from(added);
+    if let Ok(mut last) = LAST.lock() {
+        if last[slot].is_some_and(|t| t.elapsed() < Duration::from_millis(1500)) {
+            return;
+        }
+        last[slot] = Some(Instant::now());
+    }
+    use favor_config::sound::{event, play};
+    play(if added { event::DEVICE_ADDED } else { event::DEVICE_REMOVED });
+}
+
+/// USB devices (`/sys/bus/usb/devices`, devices only — no interfaces, no root hubs).
+fn usb_device_names() -> std::collections::BTreeSet<String> {
+    fs::read_dir("/sys/bus/usb/devices")
+        .map(|d| {
+            d.flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|n| !n.contains(':') && !n.starts_with("usb"))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Watches the USB device list (a cheap directory read every 0.7 s) and plays the plug-in /
+/// plug-out sound for any device: flash drives, phones, printers — not only keyboards and mice.
+/// What is there at start-up stays silent.
+fn watch_usb_devices(running: &AtomicBool) {
+    let mut known = usb_device_names();
+    while running.load(Ordering::SeqCst) {
+        thread::sleep(Duration::from_millis(700));
+        let now = usb_device_names();
+        if now.iter().any(|n| !known.contains(n)) {
+            device_sound(true);
+        }
+        if known.iter().any(|n| !now.contains(n)) {
+            device_sound(false);
+        }
+        known = now;
+    }
+}
+
 pub fn probe_sysfs_fast() -> SystemStatus {
     let mut status = SystemStatus::default();
     refresh_power_and_backlight(&mut status, &mut None);

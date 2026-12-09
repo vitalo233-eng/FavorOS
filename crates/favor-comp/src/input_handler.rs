@@ -1744,10 +1744,9 @@ impl FavorState<UdevData> {
             static FIRST: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
             let first = *FIRST.get_or_init(std::time::Instant::now);
             if first.elapsed() > std::time::Duration::from_secs(15) {
-                use favor_config::sound::{event as ev, play};
                 match &event {
-                    InputEvent::DeviceAdded { .. } => play(ev::DEVICE_ADDED),
-                    InputEvent::DeviceRemoved { .. } => play(ev::DEVICE_REMOVED),
+                    InputEvent::DeviceAdded { .. } => crate::sys_monitor::device_sound(true),
+                    InputEvent::DeviceRemoved { .. } => crate::sys_monitor::device_sound(false),
                     _ => {}
                 }
             }
