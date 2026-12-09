@@ -2957,7 +2957,11 @@ where
         //    during 3/4-finger workspace swipes in Overview.
         let progress = f64::from(builtin_shell.overview_progress()).clamp(0.0, 1.0);
         let apps_progress = f64::from(builtin_shell.overview_apps_progress()).clamp(0.0, 1.0);
-        let windows_alpha = (1.0 - apps_progress).clamp(0.0, 1.0) as f32;
+        // Windows fade into the Applications grid. Opened straight from the desktop the grid is
+        // already the target (apps_progress = 1) while the overview itself animates in, so the
+        // fade follows the overview's progress too: windows shrink towards their overview places
+        // and dissolve, and come back the same way when the menu closes — never cut in one frame.
+        let windows_alpha = (1.0 - apps_progress * progress).clamp(0.0, 1.0) as f32;
         if windows_alpha > 0.004 {
             let active_ws = wm.workspaces.active();
             let drag_vis = builtin_shell.overview_drag_visual();
