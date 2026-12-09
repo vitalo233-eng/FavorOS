@@ -55,6 +55,8 @@ export global ShellState {
     in-out property <bool> has-backlight: true;
     in-out property <int> battery: 76;
     in-out property <bool> charging;
+    // Estimated minutes until empty (or until full while charging); -1 = unknown.
+    in-out property <int> battery-minutes: -1;
     in-out property <bool> dnd;
     in-out property <bool> airplane;
     // -1 = no power profile control, 0 power saver, 1 balanced, 2 performance.

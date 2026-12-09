@@ -60,6 +60,8 @@ pub struct SystemStatus {
     /// `None` when the machine has no battery (e.g. desktop / VM) -> hides battery indicator.
     pub battery: Option<u8>,
     pub charging: bool,
+    /// Estimated minutes until empty (discharging) or full (charging), rounded to 5; `None` unknown.
+    pub battery_minutes: Option<u32>,
     pub dnd: bool,
     pub airplane: bool,
     /// 0 power saver, 1 balanced, 2 performance; `None` without a power profile backend.
@@ -88,6 +90,7 @@ impl Default for SystemStatus {
             brightness: 80.0,
             battery: None,
             charging: false,
+            battery_minutes: None,
             dnd: false,
             airplane: false,
             power_mode: None,
@@ -189,6 +192,11 @@ pub fn apply_system_status_to_shell_state(st: &ShellState<'_>, status: &SystemSt
     }
     if st.get_charging() != status.charging {
         st.set_charging(status.charging);
+        changed = true;
+    }
+    let mins = status.battery_minutes.map(|m| m.min(99 * 60) as i32).unwrap_or(-1);
+    if st.get_battery_minutes() != mins {
+        st.set_battery_minutes(mins);
         changed = true;
     }
     if st.get_dnd() != status.dnd {

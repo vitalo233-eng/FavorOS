@@ -428,9 +428,11 @@ fn refresh_power_and_backlight(status: &mut SystemStatus, backlight_path: &mut O
     if let Some(bat) = read_battery_real() {
         status.battery = Some(bat.percent);
         status.charging = bat.charging;
+        status.battery_minutes = smoothed_battery_minutes(bat.charging);
     } else {
         status.battery = None;
         status.charging = false;
+        status.battery_minutes = None;
     }
 
     if let Some((pct, path)) = favor_sys::hardware::read_backlight() {
@@ -441,6 +443,26 @@ fn refresh_power_and_backlight(status: &mut SystemStatus, backlight_path: &mut O
         status.has_backlight = false;
         *backlight_path = None;
     }
+}
+
+/// Minutes left (or until full), smoothed: the power draw jumps with every load spike, so the
+/// estimate is an exponential average (reset when charging starts or stops), rounded to 5 min.
+fn smoothed_battery_minutes(charging: bool) -> Option<u32> {
+    use std::sync::Mutex;
+    static AVG: Mutex<Option<(bool, f64)>> = Mutex::new(None);
+    let raw = favor_sys::power::read_battery_details().and_then(|d| d.time_remaining_min);
+    let mut avg = AVG.lock().ok()?;
+    let Some(raw) = raw else {
+        *avg = None;
+        return None;
+    };
+    let value = match *avg {
+        Some((c, v)) if c == charging => v * 0.8 + f64::from(raw) * 0.2,
+        _ => f64::from(raw),
+    };
+    *avg = Some((charging, value));
+    let rounded = ((value / 5.0).round() * 5.0) as u32;
+    (rounded > 0).then_some(rounded)
 }
 
 fn read_battery_real() -> Option<favor_sys::hardware::BatteryStatus> {
