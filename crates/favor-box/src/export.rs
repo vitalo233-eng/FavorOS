@@ -1,8 +1,9 @@
 //! Publishes a box's desktop entries in the FavorOS menu (`~/.local/share/applications`),
 //! rewritten to start inside the box, with icons resolved to files in the box.
 
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 pub const PREFIX: &str = "favorbox-";
 
@@ -214,50 +215,168 @@ pub fn bin_dir() -> PathBuf {
     favor_config::favor_root().join("boxes/bin")
 }
 
-const BIN_DIRS: [&str; 5] = ["usr/bin", "usr/sbin", "usr/games", "usr/local/bin", "usr/local/sbin"];
+const BIN_DIRS: [&str; 7] = [
+    "usr/bin",
+    "usr/sbin",
+    "usr/games",
+    "usr/local/bin",
+    "usr/local/sbin",
+    "bin",
+    "sbin",
+];
 
-/// Executable names in the box's program folders.
-pub fn box_commands(root: &Path) -> std::collections::BTreeSet<String> {
+const USER_BINS_CACHE: &str = ".user-bins";
+
+fn valid_command_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('.')
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || "-_.+".contains(c))
+}
+
+/// Returns the command name if `path` is a direct entry in one of `BIN_DIRS`.
+pub fn bin_command_name(path: &str) -> Option<&str> {
+    let rel = path.trim_start_matches('/');
+    for dir in BIN_DIRS {
+        if let Some(name) = rel.strip_prefix(dir).and_then(|rest| rest.strip_prefix('/')) {
+            if !name.contains('/') && valid_command_name(name) {
+                return Some(name);
+            }
+        }
+    }
+    None
+}
+
+/// Checks whether `rel_path` inside box `root` resolves (following symlinks inside `root`)
+/// to an executable regular file.
+fn is_box_executable(root: &Path, rel_path: &str) -> bool {
+    use std::ffi::OsString;
     use std::os::unix::fs::PermissionsExt;
-    let mut out = std::collections::BTreeSet::new();
-    for d in BIN_DIRS {
-        for e in fs::read_dir(root.join(d)).into_iter().flatten().flatten() {
-            let name = e.file_name().to_string_lossy().to_string();
-            let exec = fs::metadata(e.path()).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0);
-            if exec && !name.starts_with('.') && name.chars().all(|c| c.is_ascii_alphanumeric() || "-_.+".contains(c)) {
-                out.insert(name);
+
+    let push_rel = |queue: &mut VecDeque<OsString>, p: &Path| {
+        let mut segs = Vec::new();
+        for c in p.components() {
+            match c {
+                Component::RootDir | Component::Prefix(_) | Component::CurDir => {}
+                Component::ParentDir => segs.push(OsString::from("..")),
+                Component::Normal(s) => segs.push(s.to_os_string()),
+            }
+        }
+        for s in segs.into_iter().rev() {
+            queue.push_front(s);
+        }
+    };
+
+    let mut resolved: Vec<OsString> = Vec::new();
+    let mut queue: VecDeque<OsString> = VecDeque::new();
+    push_rel(&mut queue, Path::new(rel_path));
+
+    let mut hops = 0;
+    while let Some(seg) = queue.pop_front() {
+        if seg == ".." {
+            resolved.pop();
+            continue;
+        }
+        resolved.push(seg);
+        let mut cur = root.to_path_buf();
+        for s in &resolved {
+            cur.push(s);
+        }
+        let Ok(meta) = fs::symlink_metadata(&cur) else {
+            return false;
+        };
+        if meta.file_type().is_symlink() {
+            hops += 1;
+            if hops > 32 {
+                return false;
+            }
+            let Ok(target) = fs::read_link(&cur) else {
+                return false;
+            };
+            if target.is_absolute() {
+                resolved.clear();
+            } else {
+                resolved.pop();
+            }
+            push_rel(&mut queue, &target);
+        }
+    }
+    if resolved.is_empty() {
+        return false;
+    }
+    let mut final_path = root.to_path_buf();
+    for s in &resolved {
+        final_path.push(s);
+    }
+    fs::symlink_metadata(&final_path)
+        .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+}
+
+/// Pure selection of host commands to export: takes explicitly installed packages, the box's
+/// base packages (`.baseline-pkgs`), each package's file paths, and a predicate reporting
+/// whether a command already exists on the host.
+pub fn commands_to_export<F>(
+    user_pkgs: &BTreeSet<String>,
+    baseline_pkgs: &BTreeSet<String>,
+    pkg_files: &BTreeMap<String, Vec<String>>,
+    host_has: F,
+) -> BTreeSet<String>
+where
+    F: Fn(&str) -> bool,
+{
+    let mut out = BTreeSet::new();
+    for pkg in user_pkgs.difference(baseline_pkgs) {
+        if let Some(files) = pkg_files.get(pkg) {
+            for path in files {
+                if let Some(name) = bin_command_name(path) {
+                    if !host_has(name) {
+                        out.insert(name.to_string());
+                    }
+                }
             }
         }
     }
     out
 }
 
-/// Exports the commands installed into box `box_name` after it was set up (those in its
-/// `.baseline-bins` are the distro's own base system and stay inside) and that FavorOS does not
-/// have itself. Commands of another box keep their export. Removed commands lose theirs.
-pub fn sync_bins(box_name: &str, root: &Path, box_dir: &Path, dest: &Path) {
-    let baseline_file = box_dir.join(".baseline-bins");
-    let now = box_commands(root);
-    let baseline: std::collections::BTreeSet<String> = match fs::read_to_string(&baseline_file) {
-        Ok(t) => t.lines().map(str::to_string).collect(),
-        // Older boxes: what is there now counts as the base.
-        Err(_) => {
-            let _ = fs::write(&baseline_file, now.iter().cloned().collect::<Vec<_>>().join("\n"));
-            now.clone()
-        }
-    };
-    let host_has = |name: &str| {
-        ["/usr/bin", "/usr/sbin", "/bin", "/sbin", "/usr/local/bin", "/opt/favoros/runtime/bin"]
-            .iter()
-            .any(|d| Path::new(d).join(name).exists())
-    };
-    let _ = fs::create_dir_all(dest);
-    let marker = format!("# favor-box: {box_name}\n");
-    let mut wanted = std::collections::BTreeSet::new();
-    for name in now.difference(&baseline) {
-        if host_has(name) {
+fn read_user_bins_cache(path: &Path) -> Option<BTreeMap<String, Vec<String>>> {
+    let text = fs::read_to_string(path).ok()?;
+    let mut map = BTreeMap::new();
+    for line in text.lines() {
+        if line.is_empty() {
             continue;
         }
+        let (pkg, files) = line.split_once('\t')?;
+        if pkg.is_empty() {
+            return None;
+        }
+        let list: Vec<String> = files.split_whitespace().map(str::to_string).collect();
+        map.insert(pkg.to_string(), list);
+    }
+    Some(map)
+}
+
+fn write_user_bins_cache(path: &Path, map: &BTreeMap<String, Vec<String>>) {
+    let mut out = String::new();
+    for (pkg, files) in map {
+        out.push_str(pkg);
+        out.push('\t');
+        out.push_str(&files.join(" "));
+        out.push('\n');
+    }
+    let _ = fs::write(path, out);
+}
+
+fn host_has_command(name: &str) -> bool {
+    ["/usr/bin", "/usr/sbin", "/bin", "/sbin", "/usr/local/bin", "/opt/favoros/runtime/bin"]
+        .iter()
+        .any(|d| Path::new(d).join(name).exists())
+}
+
+fn apply_bin_exports(box_name: &str, commands: &BTreeSet<String>, dest: &Path) {
+    let _ = fs::create_dir_all(dest);
+    let marker = format!("# favor-box: {box_name}\n");
+    let mut wanted = BTreeSet::new();
+    for name in commands {
         let path = dest.join(name);
         let ours = fs::read_to_string(&path).map(|t| t.contains(&marker)).unwrap_or(true);
         if !ours {
@@ -281,8 +400,312 @@ pub fn sync_bins(box_name: &str, root: &Path, box_dir: &Path, dest: &Path) {
     }
 }
 
+/// Executable names in the box's program folders.
+pub fn box_commands(root: &Path) -> BTreeSet<String> {
+    use std::os::unix::fs::PermissionsExt;
+    let mut out = BTreeSet::new();
+    for d in BIN_DIRS {
+        for e in fs::read_dir(root.join(d)).into_iter().flatten().flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            let exec = fs::metadata(e.path()).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0);
+            if exec && valid_command_name(&name) {
+                out.insert(name);
+            }
+        }
+    }
+    out
+}
+
+/// Exports commands of packages explicitly installed by the user (not in `.baseline-pkgs`)
+/// that FavorOS does not have itself. Package -> executable paths are cached in `.user-bins`
+/// and recomputed only when the set of user-installed packages changes.
+/// Falls back to `sync_bins` on older boxes without `.baseline-pkgs`.
+pub fn sync_user_bins<F>(
+    box_name: &str,
+    root: &Path,
+    box_dir: &Path,
+    dest: &Path,
+    user_pkgs: &BTreeSet<String>,
+    pkg_files: F,
+) where
+    F: FnMut(&str) -> Vec<String>,
+{
+    sync_user_bins_with_host(box_name, root, box_dir, dest, user_pkgs, pkg_files, host_has_command);
+}
+
+fn sync_user_bins_with_host<F, H>(
+    box_name: &str,
+    root: &Path,
+    box_dir: &Path,
+    dest: &Path,
+    user_pkgs: &BTreeSet<String>,
+    mut pkg_files: F,
+    host_has: H,
+) where
+    F: FnMut(&str) -> Vec<String>,
+    H: Fn(&str) -> bool,
+{
+    let baseline_file = box_dir.join(".baseline-pkgs");
+    let Ok(base_text) = fs::read_to_string(&baseline_file) else {
+        // Older boxes without `.baseline-pkgs`: keep legacy bin-diff behavior.
+        sync_bins(box_name, root, box_dir, dest);
+        return;
+    };
+    let baseline_pkgs: BTreeSet<String> = base_text
+        .lines()
+        .map(|l| l.trim().to_string())
+        .filter(|l| !l.is_empty())
+        .collect();
+    let extra_pkgs: BTreeSet<String> = user_pkgs.difference(&baseline_pkgs).cloned().collect();
+
+    let cache_file = box_dir.join(USER_BINS_CACHE);
+    let cache = match read_user_bins_cache(&cache_file) {
+        Some(map) if map.keys().eq(extra_pkgs.iter()) => map,
+        prev => {
+            let mut prev = prev.unwrap_or_default();
+            let mut next = BTreeMap::new();
+            for pkg in &extra_pkgs {
+                let files = match prev.remove(pkg) {
+                    Some(existing) => existing,
+                    None => {
+                        let mut bins: Vec<String> = pkg_files(pkg)
+                            .into_iter()
+                            .filter(|p| {
+                                bin_command_name(p).is_some()
+                                    && is_box_executable(root, p.trim_start_matches('/'))
+                            })
+                            .collect();
+                        bins.sort();
+                        bins.dedup();
+                        bins
+                    }
+                };
+                next.insert(pkg.clone(), files);
+            }
+            write_user_bins_cache(&cache_file, &next);
+            next
+        }
+    };
+
+    let wanted = commands_to_export(user_pkgs, &baseline_pkgs, &cache, host_has);
+    apply_bin_exports(box_name, &wanted, dest);
+}
+
+/// Exports the commands installed into box `box_name` after it was set up (those in its
+/// `.baseline-bins` are the distro's own base system and stay inside) and that FavorOS does not
+/// have itself. Commands of another box keep their export. Removed commands lose theirs.
+pub fn sync_bins(box_name: &str, root: &Path, box_dir: &Path, dest: &Path) {
+    let baseline_file = box_dir.join(".baseline-bins");
+    let now = box_commands(root);
+    let baseline: BTreeSet<String> = match fs::read_to_string(&baseline_file) {
+        Ok(t) => t.lines().map(str::to_string).collect(),
+        // Older boxes: what is there now counts as the base.
+        Err(_) => {
+            let _ = fs::write(&baseline_file, now.iter().cloned().collect::<Vec<_>>().join("\n"));
+            now.clone()
+        }
+    };
+    let wanted: BTreeSet<String> = now
+        .difference(&baseline)
+        .filter(|name| !host_has_command(name))
+        .cloned()
+        .collect();
+    apply_bin_exports(box_name, &wanted, dest);
+}
+
 /// Records the box's base commands right after it is set up (nothing of them is exported).
 pub fn write_baseline_bins(root: &Path, box_dir: &Path) {
     let now = box_commands(root);
     let _ = fs::write(box_dir.join(".baseline-bins"), now.into_iter().collect::<Vec<_>>().join("\n"));
+}
+
+#[cfg(test)]
+mod bin_tests {
+    use super::*;
+    use std::os::unix::fs::{symlink, PermissionsExt};
+
+    fn set(items: &[&str]) -> BTreeSet<String> {
+        items.iter().map(|s| s.to_string()).collect()
+    }
+
+    fn make_exec(path: &Path) {
+        if let Some(p) = path.parent() {
+            fs::create_dir_all(p).unwrap();
+        }
+        fs::write(path, b"#!/bin/sh\n").unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    #[test]
+    fn commands_to_export_filters_baseline_deps_host_and_paths() {
+        let user_pkgs = set(&["base", "bash", "lact", "mc", "nano"]);
+        let baseline_pkgs = set(&["base", "bash"]);
+        let mut pkg_files = BTreeMap::new();
+        pkg_files.insert("bash".into(), vec!["/usr/bin/bash".into()]);
+        pkg_files.insert(
+            "gtk4".into(), // dependency, not in user_pkgs
+            vec!["/usr/bin/gtk4-demo".into(), "/usr/bin/gtk4-widget-factory".into()],
+        );
+        pkg_files.insert(
+            "avahi".into(), // dependency, not in user_pkgs
+            vec!["/usr/bin/avahi-browse".into()],
+        );
+        pkg_files.insert(
+            "lact".into(),
+            vec![
+                "/usr/".into(),
+                "/usr/bin/".into(),
+                "/usr/bin/lact".into(),
+                "/usr/bin/amdgpu_stress".into(),
+                "/usr/lib/systemd/system/lactd.service".into(),
+                "/usr/share/applications/io.github.ilya_zlobintsev.LACT.desktop".into(),
+            ],
+        );
+        pkg_files.insert(
+            "mc".into(),
+            vec![
+                "/usr/bin/mc".into(),
+                "/usr/bin/mcedit".into(),
+                "/usr/bin/mcview".into(),
+                "/usr/bin/mcdiff".into(),
+                "/usr/bin/.hidden".into(),
+                "/usr/bin/sub/helper".into(),
+                "/usr/binary/fake".into(),
+                "/usr/lib/mc/ext.sh".into(),
+            ],
+        );
+        pkg_files.insert(
+            "nano".into(),
+            vec!["/bin/nano".into(), "/usr/games/sl".into(), "/usr/local/sbin/myctl".into()],
+        );
+
+        let got = commands_to_export(&user_pkgs, &baseline_pkgs, &pkg_files, |cmd| cmd == "mcview" || cmd == "nano");
+        assert_eq!(got, set(&["amdgpu_stress", "lact", "mc", "mcdiff", "mcedit", "myctl", "sl"]));
+    }
+
+    #[test]
+    fn sync_user_bins_caches_symlinks_prunes_and_preserves_other_boxes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("rootfs");
+        let box_dir = tmp.path().join("box");
+        let dest = tmp.path().join("dest");
+        fs::create_dir_all(&box_dir).unwrap();
+        fs::create_dir_all(&dest).unwrap();
+        fs::write(box_dir.join(".baseline-pkgs"), "base\n").unwrap();
+
+        // Executables, non-executable, relative & absolute symlinks, broken link, loop.
+        make_exec(&root.join("usr/bin/lact"));
+        fs::write(root.join("usr/bin/lact-readme"), b"doc").unwrap();
+        fs::set_permissions(root.join("usr/bin/lact-readme"), fs::Permissions::from_mode(0o644)).unwrap();
+        make_exec(&root.join("usr/bin/mc"));
+        symlink("mc", root.join("usr/bin/mcedit")).unwrap();
+        make_exec(&root.join("opt/tool/run"));
+        symlink("/opt/tool/run", root.join("usr/bin/tool")).unwrap();
+        symlink("/nonexistent/bin", root.join("usr/bin/broken")).unwrap();
+        symlink("loop_b", root.join("usr/bin/loop_a")).unwrap();
+        symlink("loop_a", root.join("usr/bin/loop_b")).unwrap();
+        make_exec(&root.join("usr/bin/avahi-browse"));
+
+        // Pre-existing stale wrapper from arch (old dependency export) and wrapper from ubuntu.
+        fs::write(dest.join("avahi-browse"), "#!/bin/sh\n# favor-box: arch\nexec /usr/bin/favor-box exec arch avahi-browse \"$@\"\n").unwrap();
+        fs::write(dest.join("mc"), "#!/bin/sh\n# favor-box: ubuntu\nexec /usr/bin/favor-box exec ubuntu mc \"$@\"\n").unwrap();
+
+        let files_of = |pkg: &str| -> Vec<String> {
+            match pkg {
+                "lact" => vec![
+                    "/usr/bin/lact".into(),
+                    "/usr/bin/lact-readme".into(),
+                    "/usr/share/doc/lact/README".into(),
+                ],
+                "noto-fonts" => vec!["/usr/share/fonts/noto.ttf".into()],
+                "mc" => vec!["/usr/bin/mc".into(), "/usr/bin/mcedit".into()],
+                "toolpkg" => vec![
+                    "/usr/bin/tool".into(),
+                    "/usr/bin/broken".into(),
+                    "/usr/bin/loop_a".into(),
+                ],
+                _ => vec![],
+            }
+        };
+
+        // 1. First sync: queries lact and noto-fonts, prunes stale avahi-browse.
+        let mut queried = Vec::new();
+        let pkgs1 = set(&["base", "lact", "noto-fonts"]);
+        sync_user_bins_with_host("arch", &root, &box_dir, &dest, &pkgs1, |p| {
+            queried.push(p.to_string());
+            files_of(p)
+        }, |_| false);
+        assert_eq!(queried, vec!["lact", "noto-fonts"]);
+        assert!(dest.join("lact").exists());
+        assert!(!dest.join("lact-readme").exists());
+        assert!(!dest.join("avahi-browse").exists());
+        assert!(box_dir.join(USER_BINS_CACHE).exists());
+
+        // 2. Second sync with identical packages: cache hit, zero queries.
+        queried.clear();
+        sync_user_bins_with_host("arch", &root, &box_dir, &dest, &pkgs1, |p| {
+            queried.push(p.to_string());
+            files_of(p)
+        }, |_| false);
+        assert!(queried.is_empty());
+        assert!(dest.join("lact").exists());
+
+        // 3. Add mc and toolpkg: queries only new packages, keeps ubuntu's mc untouched.
+        queried.clear();
+        let pkgs2 = set(&["base", "lact", "noto-fonts", "mc", "toolpkg"]);
+        sync_user_bins_with_host("arch", &root, &box_dir, &dest, &pkgs2, |p| {
+            queried.push(p.to_string());
+            files_of(p)
+        }, |_| false);
+        assert_eq!(queried, vec!["mc", "toolpkg"]);
+        assert!(dest.join("mcedit").exists());
+        assert!(dest.join("tool").exists());
+        assert!(!dest.join("broken").exists());
+        assert!(!dest.join("loop_a").exists());
+        assert!(fs::read_to_string(dest.join("mc")).unwrap().contains("# favor-box: ubuntu\n"));
+
+        // 4. Remove lact and mc: zero queries, removes arch's wrappers, keeps ubuntu's mc and arch's tool.
+        queried.clear();
+        let pkgs3 = set(&["base", "noto-fonts", "toolpkg"]);
+        sync_user_bins_with_host("arch", &root, &box_dir, &dest, &pkgs3, |p| {
+            queried.push(p.to_string());
+            files_of(p)
+        }, |_| false);
+        assert!(queried.is_empty());
+        assert!(!dest.join("lact").exists());
+        assert!(!dest.join("mcedit").exists());
+        assert!(dest.join("tool").exists());
+        assert!(fs::read_to_string(dest.join("mc")).unwrap().contains("# favor-box: ubuntu\n"));
+    }
+
+    #[test]
+    fn sync_user_bins_recovers_from_corrupt_cache_and_falls_back_without_baseline() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("rootfs");
+        let box_dir = tmp.path().join("box");
+        let dest = tmp.path().join("dest");
+        fs::create_dir_all(&box_dir).unwrap();
+        make_exec(&root.join("usr/bin/custom_cli_xyz"));
+
+        // Without `.baseline-pkgs`: falls back to legacy `.baseline-bins` without creating `.baseline-pkgs`.
+        fs::write(box_dir.join(".baseline-bins"), "").unwrap();
+        let mut calls = 0;
+        sync_user_bins_with_host("arch", &root, &box_dir, &dest, &set(&["custom"]), |_| {
+            calls += 1;
+            vec!["/usr/bin/custom_cli_xyz".into()]
+        }, |_| false);
+        assert_eq!(calls, 0);
+        assert!(!box_dir.join(".baseline-pkgs").exists());
+        assert!(dest.join("custom_cli_xyz").exists());
+
+        // With `.baseline-pkgs` and corrupt `.user-bins`: rebuilds cache cleanly.
+        fs::write(box_dir.join(".baseline-pkgs"), "base\n").unwrap();
+        fs::write(box_dir.join(USER_BINS_CACHE), "corrupt-line-without-tab\n").unwrap();
+        sync_user_bins_with_host("arch", &root, &box_dir, &dest, &set(&["base", "custom"]), |_| {
+            calls += 1;
+            vec!["/usr/bin/custom_cli_xyz".into()]
+        }, |_| false);
+        assert_eq!(calls, 1);
+        assert!(dest.join("custom_cli_xyz").exists());
+    }
 }

@@ -978,8 +978,17 @@ fn sync_box(b: &str, quiet: bool) {
     start_package_services(b);
     let _ = d;
     let added = export::sync(b, &root_of(b), &export::apps_dir());
-    // Console programs as host commands (`apt install mc`, then just `mc`), run as the user.
-    export::sync_bins(b, &root_of(b), &boxes_dir().join(b), &export::bin_dir());
+    // Console programs of user-installed packages as host commands (`apt install mc`, then `mc`).
+    if let Some(pkgs) = user_packages(b) {
+        export::sync_user_bins(
+            b,
+            &root_of(b),
+            &boxes_dir().join(b),
+            &export::bin_dir(),
+            &pkgs,
+            |pkg| package_files(b, pkg),
+        );
+    }
     // SAFETY: getuid is always safe.
     if unsafe { libc::getuid() } == 0 {
         if let Some(su) = session_user() {
@@ -1051,6 +1060,9 @@ fn pm(cmd: &str, args: &[String]) -> i32 {
         _ => "arch",
     };
     let b = if b == "ubuntu" && !exists("ubuntu") && exists("debian") { "debian" } else { b };
+    if exists(b) {
+        clear_stale_locks(b);
+    }
     let yes = args.iter().any(|a| a == "-y" || a == "--yes" || a == "--assumeyes" || a == "--noconfirm");
     // `dpkg -i x.deb` / `rpm -i x.rpm`: install with dependency resolution.
     if (cmd == "dpkg" && args.iter().any(|a| a == "-i" || a == "--install"))
@@ -1161,6 +1173,7 @@ fn install(file: &Path, wait: bool) -> i32 {
     let src = fs::canonicalize(file).unwrap_or_else(|e| die(&format!("{}: {e}", file.display())));
     progress(1.0);
     ensure(b, true);
+    clear_stale_locks(b);
     if kind == "deb" {
         sync_host_apt(b);
     }
@@ -1226,6 +1239,24 @@ fn install(file: &Path, wait: bool) -> i32 {
 }
 
 /// Store installs: `favor-box get [--gui] [--remove] arch|aur <package>`.
+/// Something running inside the box (a process whose root is the box)?
+fn box_busy(b: &str) -> bool {
+    let root = fs::canonicalize(root_of(b)).unwrap_or_else(|_| root_of(b));
+    fs::read_dir("/proc").into_iter().flatten().flatten().any(|e| {
+        e.file_name().to_string_lossy().chars().all(|c| c.is_ascii_digit())
+            && fs::read_link(e.path().join("root")).is_ok_and(|r| r == root)
+    })
+}
+
+/// pacman's lock is a plain file: a power cut during an install leaves it behind and every later
+/// install fails with "unable to lock database". With nothing running in the box it is stale.
+fn clear_stale_locks(b: &str) {
+    let lock = root_of(b).join("var/lib/pacman/db.lck");
+    if lock.exists() && !box_busy(b) {
+        let _ = fs::remove_file(&lock);
+    }
+}
+
 fn get(source: &str, pkg: &str, remove: bool) -> i32 {
     if !pkg.chars().all(|c| c.is_ascii_alphanumeric() || "-_.+@".contains(c)) || pkg.starts_with('-') {
         die(pick("недопустимое имя пакета", "invalid package name", "неприпустима назва пакета"));
@@ -1237,6 +1268,7 @@ fn get(source: &str, pkg: &str, remove: bool) -> i32 {
     };
     progress(1.0);
     ensure(b, true);
+    clear_stale_locks(b);
     refresh_setup(b);
     let _lock = lock_box(b);
     let argv: Vec<String> = match (b, source, remove) {
@@ -1311,6 +1343,26 @@ fn user_packages(b: &str) -> Option<std::collections::BTreeSet<String>> {
     Some(String::from_utf8_lossy(&out.stdout).lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect())
 }
 
+/// File paths owned by installed package `pkg` in box `b`.
+fn package_files(b: &str, pkg: &str) -> Vec<String> {
+    let list: &[&str] = match b {
+        "arch" => &["pacman", "-Qlq", pkg],
+        "fedora" => &["rpm", "-ql", pkg],
+        _ => &["dpkg", "-L", pkg],
+    };
+    let Ok(out) = enter_cmd(b, list).stderr(Stdio::null()).output() else {
+        return Vec::new();
+    };
+    if !out.status.success() {
+        return Vec::new();
+    }
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|l| l.trim().to_string())
+        .filter(|l| !l.is_empty())
+        .collect()
+}
+
 /// Records the box's own packages (its base system and FavorOS's setup) right after setup.
 fn write_baseline_pkgs(b: &str) {
     // The box's own services too: what a later install brings is the program's (LACT's lactd).
@@ -1343,12 +1395,7 @@ fn drop_box_if_unused(b: &str) {
         return;
     }
     // Anything still running inside it (its root is the box)?
-    let root = fs::canonicalize(root_of(b)).unwrap_or_else(|_| root_of(b));
-    let busy = fs::read_dir("/proc").into_iter().flatten().flatten().any(|e| {
-        e.file_name().to_string_lossy().chars().all(|c| c.is_ascii_digit())
-            && fs::read_link(e.path().join("root")).is_ok_and(|r| r == root)
-    });
-    if busy {
+    if box_busy(b) {
         return;
     }
     export::remove_all(b, &export::apps_dir());
