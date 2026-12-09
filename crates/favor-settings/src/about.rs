@@ -90,7 +90,10 @@ extern "C" {
 }
 
 pub fn collect() -> AboutInfo {
-    let os = favor_sys::updater::read_installed_version();
+    let os = match favor_sys::updater::read_release_name() {
+        Some(name) => format!("{} {name}", favor_sys::updater::read_installed_version()),
+        None => favor_sys::updater::read_installed_version(),
+    };
     let kernel = std::fs::read_to_string("/proc/sys/kernel/osrelease").map(|s| s.trim().to_string()).unwrap_or_default();
     let cpu = first_line_with("/proc/cpuinfo", "model name").unwrap_or_else(|| "—".into());
     let mem = first_line_with("/proc/meminfo", "MemTotal")

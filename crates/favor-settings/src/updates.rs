@@ -44,7 +44,11 @@ fn short_notes(body: &str) -> String {
 }
 
 pub fn wire(ui: &SettingsWindow, root: &std::path::Path) {
-    ui.set_os_version(updater::read_installed_version().into());
+    let shown = match updater::read_release_name() {
+        Some(name) => format!("{} {name}", updater::read_installed_version()),
+        None => updater::read_installed_version(),
+    };
+    ui.set_os_version(shown.into());
     refresh_disk(ui, root);
     {
         let weak = ui.as_weak();

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Builds complete standalone FavorOS v0.5 images:
+# Builds complete standalone FavorOS images (version: release.env):
 #   1. build/favor-initramfs.cpio.gz  — Tiny Stage-1 boot initramfs (switch_root -> SquashFS+OverlayFS)
 #   2. build/favor-rootfs.sqsh        — Complete immutable OS userspace (favor-init, favoros, favor-comp,
 #                                       FavorOS apps, favor_nt.ko, binfmt_pe.ko, Wine 10.0, DXVK 2.6,
@@ -97,13 +97,18 @@ mkdir -p "${ROOTFS_DIR}"/{bin,sbin,root,boot/live,usr/bin,usr/sbin,usr/lib/x86_6
 touch "${ROOTFS_DIR}/etc/favor-stage2"
 echo "57696e4f533035303030303030303031" > "${ROOTFS_DIR}/etc/machine-id"
 ln -sf /etc/machine-id "${ROOTFS_DIR}/var/lib/dbus/machine-id"
-FAVOR_VER="${FAVOR_VERSION:-0.5.0}"
+# Version and release name: release.env (RELEASE.FIXES.BUILD), overridable from the environment.
+[[ -f "${ROOT_DIR}/release.env" ]] && . <(grep -E '^FAVOR_(VERSION|RELEASE_NAME)=' "${ROOT_DIR}/release.env" | sed 's/^/: ${/; s/=/:=/; s/$/}/')
+FAVOR_VER="${FAVOR_VERSION:-0.6.0}"
+FAVOR_NAME="${FAVOR_RELEASE_NAME:-Uno}"
 cat > "${ROOTFS_DIR}/etc/favor-release" <<EOF
 NAME="FavorOS"
-VERSION="${FAVOR_VER}"
+VERSION="${FAVOR_VER} (${FAVOR_NAME})"
 VERSION_ID="${FAVOR_VER}"
+VERSION_CODENAME="${FAVOR_NAME,,}"
+FAVOR_RELEASE_NAME="${FAVOR_NAME}"
 ID=favoros
-PRETTY_NAME="FavorOS ${FAVOR_VER}"
+PRETTY_NAME="FavorOS ${FAVOR_VER} ${FAVOR_NAME}"
 HOME_URL="https://github.com/vitalo233-eng/WiLi-OS"
 UPDATE_REPO="vitalo233-eng/WiLi-OS"
 EOF

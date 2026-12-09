@@ -56,7 +56,10 @@ def disk(name, size="64G"):
 
 def start():
     os.makedirs(S, exist_ok=True)
-    iso = os.environ.get("ISO", f"{W}/build/favoros-0.5-x86_64.iso")
+    # Newest FavorOS image (favoros-<version>-x86_64.iso) unless ISO is given.
+    import glob
+    isos = sorted(glob.glob(f"{W}/build/favoros-*-x86_64.iso"), key=os.path.getmtime)
+    iso = os.environ.get("ISO", isos[-1] if isos else f"{W}/build/favoros-x86_64.iso")
     vars_fd = f"{D}/vars.fd"
     if "--keepvars" not in sys.argv or not os.path.exists(vars_fd):
         import shutil

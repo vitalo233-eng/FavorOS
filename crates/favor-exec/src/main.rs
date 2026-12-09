@@ -778,7 +778,7 @@ fn find_sqsh_download_url(json: &str) -> Option<String> {
 fn run_github_update(sysroot: &WinSysroot, apply: bool) -> ExitCode {
     let current = read_os_release_field("VERSION_ID")
         .or_else(|| read_os_release_field("VERSION"))
-        .unwrap_or_else(|| "0.5.0".to_string());
+        .unwrap_or_else(|| "0.6.0".to_string());
     let repo = read_os_release_field("UPDATE_REPO")
         .unwrap_or_else(|| "vitalo233-eng/WiLi-OS".to_string());
     let api_url = format!("https://api.github.com/repos/{repo}/releases/latest");

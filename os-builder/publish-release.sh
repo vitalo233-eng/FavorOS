@@ -12,7 +12,7 @@ set -euo pipefail
 REPO="${FAVOR_GITHUB_REPO:-vitalo233-eng/WiLi-OS}"
 TAG="${1:-}"
 if [ -z "${TAG}" ]; then
-    echo "Использование: $0 <tag>   (например: $0 v0.5.0)"
+    echo "Использование: $0 <tag>   (например: $0 v0.6.0)"
     exit 1
 fi
 [[ "${TAG}" == v* ]] || TAG="v${TAG}"

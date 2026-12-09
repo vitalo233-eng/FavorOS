@@ -19,7 +19,7 @@ use std::process::Command;
 pub const GITHUB_REPO: &str = "vitalo233-eng/WiLi-OS";
 pub const GITHUB_REPO_URL: &str = "https://github.com/vitalo233-eng/WiLi-OS";
 pub const GITHUB_RELEASES_URL: &str = "https://github.com/vitalo233-eng/WiLi-OS/releases";
-pub const CURRENT_VERSION: &str = "0.5.0";
+pub const CURRENT_VERSION: &str = "0.6.0";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct SemVer {
@@ -89,6 +89,12 @@ pub fn read_installed_version() -> String {
         }
     }
     CURRENT_VERSION.to_string()
+}
+
+/// Name of the installed release (`FAVOR_RELEASE_NAME` in `/etc/favor-release`, e.g. "Uno").
+pub fn read_release_name() -> Option<String> {
+    let content = fs::read_to_string("/etc/favor-release").ok()?;
+    parse_release_key(&content, "FAVOR_RELEASE_NAME").filter(|n| !n.trim().is_empty())
 }
 
 /// Reads `UPDATE_REPO` from `/etc/favor-release`, defaulting to `vitalo233-eng/WiLi-OS`.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Builds a real UEFI-bootable hybrid USB/ISO image (`build/favoros-0.5-x86_64.iso`)
+# Builds a real UEFI-bootable hybrid USB/ISO image (`build/favoros-<version>-x86_64.iso`)
 # ready to write directly onto a USB flash drive (`dd`, Rufus, BalenaEtcher, Ventoy)
 # or boot in QEMU/KVM with OVMF UEFI firmware (no -kernel / -initrd flags needed!).
 
@@ -11,7 +11,8 @@ ISO_ROOT="${BUILD_DIR}/iso-root"
 EFI_WORK="${BUILD_DIR}/efi-work"
 EFI_BIN="${BUILD_DIR}/BOOTX64.EFI"
 EFI_IMG="${BUILD_DIR}/efi.img"
-ISO_VER="${FAVOR_VERSION:-0.5}"
+[[ -f "${ROOT_DIR}/release.env" ]] && . <(grep -E '^FAVOR_VERSION=' "${ROOT_DIR}/release.env" | sed 's/^/: ${/; s/=/:=/; s/$/}/')
+ISO_VER="${FAVOR_VERSION:-0.6.0}"
 OUT_ISO="${BUILD_DIR}/favoros-${ISO_VER}-x86_64.iso"
 
 KERNEL="${BUILD_DIR}/vmlinuz-favoros"

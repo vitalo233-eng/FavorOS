@@ -46,12 +46,12 @@ cargo test --workspace
 # 5. Сборка образов ОС (initramfs + SquashFS rootfs + 4G casefold drive_c.img)
 ./os-builder/build-image.sh
 
-# 6. Сборка гибридного загрузочного UEFI USB/ISO образа (build/favoros-0.5-x86_64.iso)
+# 6. Сборка гибридного загрузочного UEFI USB/ISO образа (build/favoros-<версия>-x86_64.iso)
 ./os-builder/build-iso.sh
 
 # 7. Запись на реальную USB-флешку — ПРОСТО СКИНУТЬ ISO на Ventoy (exFAT/NTFS/FAT32/ext4)
 #    либо записать напрямую через dd / Rufus / BalenaEtcher:
-# sudo dd if=build/favoros-0.5-x86_64.iso of=/dev/sdX bs=4M status=progress oflag=sync
+# sudo dd if=build/favoros-<версия>-x86_64.iso of=/dev/sdX bs=4M status=progress oflag=sync
 
 # 8. Тест реальной UEFI-загрузки (OVMF, без -kernel/-initrd) с Live USB + 2× NVMe
 ./os-builder/run-qemu-uefi.sh
