@@ -113,6 +113,15 @@ pub fn rewrite_as(text: &str, box_name: &str, root: &Path, stem: &str) -> String
 }
 
 pub fn apps_dir() -> PathBuf {
+    // As root (installs from Files, the Store, the package window) the entries belong to the
+    // person's menu, not to whatever HOME the installer process had (it was /root at times: the
+    // program installed but never showed up, and the next install «found» old ones as new).
+    // SAFETY: getuid is always safe.
+    if unsafe { libc::getuid() } == 0 {
+        if let Some((_, _, _, home)) = favor_config::session_account() {
+            return PathBuf::from(home).join(".local/share/applications");
+        }
+    }
     let home = std::env::var("HOME").unwrap_or_else(|_| "/root".into());
     PathBuf::from(home).join(".local/share/applications")
 }
