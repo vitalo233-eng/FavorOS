@@ -1756,6 +1756,8 @@ dependencies = [
  "favor-volumed",
  "libc",
  "serde",
+ "serde_json",
+ "slint",
  "tempfile",
  "thiserror 2.0.21",
 ]
@@ -1982,6 +1984,7 @@ dependencies = [
  "favor-input",
  "favor-install",
  "favor-sys",
+ "favor-sysroot",
  "favor-ui",
  "image",
  "libc",
@@ -2059,6 +2062,7 @@ dependencies = [
 name = "favor-sysroot"
 version = "0.1.0"
 dependencies = [
+ "favor-config",
  "libc",
  "serde",
  "sha2",

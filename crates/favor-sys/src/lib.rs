@@ -11,5 +11,6 @@ pub mod remote;
 pub mod sysinfo;
 pub mod timesync;
 pub mod updater;
+pub mod usb;
 pub mod vpn;
 pub mod wireless;

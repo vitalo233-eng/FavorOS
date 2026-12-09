@@ -90,6 +90,23 @@ export struct DeviceItem {
     network: bool,
 }
 
+export struct UsbDeviceItem {
+    sys-name: string,
+    vendor-id: int,
+    product-id: int,
+    vid-pid: string,
+    name: string,
+    manufacturer: string,
+    serial: string,
+    speed: string,
+    // 0 usb, 1 audio, 2 comm, 3 mouse, 4 keyboard, 5 gamepad, 6 printer, 7 storage, 8 video, 9 wireless
+    icon-kind: int,
+    linux-driver: string,
+    // 0 Linux, 1 Windows
+    driver: int,
+    has-windows-driver: bool,
+}
+
 export struct VpnItem {
     id: string,
     name: string,
@@ -323,6 +340,19 @@ global Names {
         if kind == "input-keyboard" { return Icons.keyboard; }
         if kind == "input-gaming" { return Icons.gamepad; }
         return Icons.bluetooth;
+    }
+
+    public pure function usb-icon(kind: int) -> image {
+        if kind == 1 { return Icons.volume; }
+        if kind == 2 { return Icons.globe; }
+        if kind == 3 { return Icons.mouse; }
+        if kind == 4 { return Icons.keyboard; }
+        if kind == 5 { return Icons.gamepad; }
+        if kind == 6 { return Icons.printer; }
+        if kind == 7 { return Icons.drive; }
+        if kind == 8 { return Icons.camera; }
+        if kind == 9 { return Icons.wifi; }
+        return Icons.usb;
     }
 
     public pure function format-duration(mins: int) -> string {
@@ -1839,6 +1869,298 @@ component PrintersPage inherits VerticalLayout {
                 Button { text: @tr("Close"); kind: ButtonKind.flat; clicked => { root.adding = false; } }
             }
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// USB devices
+// ---------------------------------------------------------------------------
+component UsbDeviceCard inherits Rectangle {
+    in property <UsbDeviceItem> d;
+    callback set-driver(int);
+
+    private property <bool> is-windows: d.driver == 1;
+    private property <bool> appeared: !Theme.animations;
+    init => { root.appeared = true; }
+
+    height: col.preferred-height;
+    border-radius: Theme.radius-l;
+    background: card-ta.has-hover ? Theme.surface-hover : Theme.surface;
+    border-width: 1px;
+    border-color: root.is-windows
+        ? Theme.accent.transparentize(0.42)
+        : card-ta.has-hover ? Theme.border-strong : Theme.border;
+    drop-shadow-blur: card-ta.has-hover ? 18px : 8px;
+    drop-shadow-offset-y: 2px;
+    drop-shadow-color: Theme.dark ? #00000038 : #0F172A12;
+    opacity: root.appeared ? 1.0 : 0.0;
+    animate background { duration: Theme.fast; easing: ease-out; }
+    animate border-color { duration: Theme.normal; easing: ease-out; }
+    animate drop-shadow-blur { duration: Theme.normal; easing: ease-out; }
+    animate opacity { duration: Theme.normal; easing: ease-out; }
+
+    // Soft accent wash across the card when driven by the isolated Windows driver.
+    Rectangle {
+        border-radius: Theme.radius-l;
+        clip: true;
+        Rectangle {
+            opacity: root.is-windows ? 1.0 : 0.0;
+            animate opacity { duration: Theme.slow; easing: ease-out; }
+            background: @linear-gradient(110deg, Theme.accent-soft 0%, transparent 65%);
+        }
+    }
+
+    card-ta := TouchArea { }
+
+    col := VerticalLayout {
+        padding: 16px;
+        spacing: 0px;
+
+        HorizontalLayout {
+            spacing: 14px;
+
+            // Device class badge with live driver indicator dot.
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 52px;
+                    height: 52px;
+                    border-radius: 16px;
+                    background: root.is-windows
+                        ? @linear-gradient(135deg, Theme.accent 0%, Theme.accent.darker(0.18) 100%)
+                        : @linear-gradient(135deg, Theme.accent.transparentize(Theme.dark ? 0.65 : 0.78) 0%, Theme.accent.transparentize(Theme.dark ? 0.86 : 0.92) 100%);
+                    drop-shadow-blur: root.is-windows ? 14px : 0px;
+                    drop-shadow-color: Theme.accent.with-alpha(0.45);
+                    animate background { duration: Theme.normal; easing: ease-out; }
+                    animate drop-shadow-blur { duration: Theme.slow; easing: ease-out; }
+                    Image {
+                        source: Names.usb-icon(root.d.icon-kind);
+                        width: 25px;
+                        height: 25px;
+                        colorize: root.is-windows
+                            ? Theme.text-on-accent
+                            : Theme.dark ? Theme.accent : Theme.accent.darker(0.32);
+                        animate colorize { duration: Theme.normal; }
+                    }
+                    Rectangle {
+                        x: parent.width - 13px;
+                        y: parent.height - 13px;
+                        width: 13px;
+                        height: 13px;
+                        border-radius: 6.5px;
+                        background: (root.is-windows || root.d.linux-driver != "") ? Theme.ok : Theme.text-faint;
+                        border-width: 2px;
+                        border-color: Theme.surface;
+                        animate background { duration: Theme.normal; }
+                    }
+                }
+            }
+
+            // Device name, manufacturer, VID:PID, speed and current Linux driver.
+            VerticalLayout {
+                alignment: center;
+                spacing: 4px;
+                horizontal-stretch: 1;
+
+                Text {
+                    text: root.d.name != "" ? root.d.name : @tr("USB device");
+                    font-size: Theme.font-m + 1px;
+                    font-weight: 650;
+                    color: Theme.text;
+                    overflow: elide;
+                }
+                if root.d.manufacturer != "": Text {
+                    text: root.d.manufacturer;
+                    font-size: Theme.font-s;
+                    color: Theme.text-dim;
+                    overflow: elide;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Rectangle {
+                        width: vid-t.preferred-width + 12px;
+                        height: 20px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 6px;
+                        background: Theme.surface-2;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        vid-t := Text {
+                            text: root.d.vid-pid;
+                            font-family: "monospace";
+                            font-size: Theme.font-s - 1px;
+                            font-weight: 600;
+                            color: Theme.text-dim;
+                        }
+                    }
+                    if root.d.speed != "": Text {
+                        text: root.d.speed;
+                        font-size: Theme.font-s;
+                        color: Theme.text-dim;
+                        vertical-alignment: center;
+                    }
+                }
+                Text {
+                    text: root.d.linux-driver != ""
+                        ? @tr("Linux driver: {}", root.d.linux-driver)
+                        : @tr("No Linux driver");
+                    font-size: Theme.font-s;
+                    color: root.d.linux-driver != "" ? Theme.text-dim : Theme.text-faint;
+                    overflow: elide;
+                }
+            }
+
+            // Segmented Linux | Windows driver switcher.
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 0;
+                Rectangle {
+                    width: 184px;
+                    height: 34px;
+                    border-radius: Theme.radius-m;
+                    clip: true;
+                    seg := Segmented {
+                        width: parent.width;
+                        items: ["Linux", "Windows"];
+                        current: root.d.driver;
+                        selected(i) => {
+                            if i == 1 && !root.d.has-windows-driver {
+                                self.current = root.d.driver;
+                            } else {
+                                root.set-driver(i);
+                            }
+                        }
+                    }
+                    // When no Windows INF is installed, dim and block only the Windows half.
+                    if !root.d.has-windows-driver: Rectangle {
+                        x: parent.width / 2;
+                        y: 1px;
+                        width: parent.width / 2 - 1px;
+                        height: parent.height - 2px;
+                        background: Theme.surface-2.with-alpha(0.55);
+                        TouchArea {
+                            mouse-cursor: default;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Hint when no Windows INF driver is installed for this device.
+        if !root.d.has-windows-driver: VerticalLayout {
+            padding-top: 10px;
+            spacing: 8px;
+            Rectangle {
+                height: 1px;
+                background: Theme.border;
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Image {
+                    source: Icons.info;
+                    width: 15px;
+                    height: 15px;
+                    y: (parent.height - self.height) / 2;
+                    colorize: Theme.text-faint;
+                }
+                Text {
+                    text: @tr("To use the Windows driver, install the manufacturer's Windows software for this device");
+                    font-size: Theme.font-s;
+                    color: Theme.text-faint;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+            }
+        }
+
+        // Smoothly expanding isolation note when Windows driver is selected.
+        Rectangle {
+            clip: true;
+            height: root.is-windows ? win-note.preferred-height + 12px : 0px;
+            opacity: root.is-windows ? 1.0 : 0.0;
+            animate height { duration: Theme.normal; easing: ease-out; }
+            animate opacity { duration: Theme.normal; easing: ease-out; }
+
+            win-note := Rectangle {
+                y: 12px;
+                width: parent.width;
+                // Its own height (a child Rectangle would otherwise take the parent's, and the
+                // 12 px offset would push its bottom edge under the clip).
+                height: self.preferred-height;
+                border-radius: Theme.radius-m;
+                background: Theme.accent-soft;
+                border-width: 1px;
+                border-color: Theme.accent.transparentize(0.48);
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    padding-top: 10px;
+                    padding-bottom: 10px;
+                    spacing: 10px;
+                    Image {
+                        source: Icons.shield;
+                        width: 17px;
+                        height: 17px;
+                        y: (parent.height - self.height) / 2;
+                        colorize: Theme.accent;
+                    }
+                    Text {
+                        text: @tr("The device works through its Windows driver, isolated from the system. If the driver fails, FavorOS switches the device back to its Linux driver.");
+                        font-size: Theme.font-s;
+                        color: Theme.text;
+                        wrap: word-wrap;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                }
+            }
+        }
+    }
+}
+
+component UsbDevicesPage inherits VerticalLayout {
+    in property <[UsbDeviceItem]> devices;
+    callback set-driver(int, int);
+
+    spacing: 16px;
+    alignment: start;
+
+    PageHeader { title: @tr("USB devices"); subtitle: @tr("Connected devices and the driver each one uses"); }
+
+    if root.devices.length == 0: Rectangle {
+        height: 210px;
+        border-radius: Theme.radius-l;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.border;
+        VerticalLayout {
+            alignment: center;
+            spacing: 12px;
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 72px;
+                    height: 72px;
+                    border-radius: 24px;
+                    background: @linear-gradient(135deg, Theme.accent.transparentize(Theme.dark ? 0.65 : 0.78) 0%, Theme.accent.transparentize(Theme.dark ? 0.88 : 0.92) 100%);
+                    Image { source: Icons.usb; width: 34px; height: 34px; colorize: Theme.dark ? Theme.accent : Theme.accent.darker(0.32); }
+                }
+            }
+            Text {
+                text: @tr("No USB devices connected");
+                font-size: Theme.font-l;
+                font-weight: 650;
+                color: Theme.text;
+                horizontal-alignment: center;
+            }
+        }
+    }
+
+    for dev[i] in root.devices: UsbDeviceCard {
+        d: dev;
+        set-driver(drv) => { root.set-driver(i, drv); }
     }
 }
 
@@ -3741,6 +4063,9 @@ export component SettingsWindow inherits Window {
     out property <string> t-network-printer: @tr("Network printer");
     out property <string> t-usb-printer: @tr("Connected with USB");
     out property <string> t-cannot-add-printer: @tr("Cannot add the printer");
+    // USB devices
+    in property <[UsbDeviceItem]> usb-devices;
+    callback usb-set-driver(int, int);
     in-out property <bool> a11y-magnifier;
     in-out property <float> a11y-zoom: 2;
     in-out property <bool> a11y-contrast;
@@ -3890,6 +4215,7 @@ export component SettingsWindow inherits Window {
         { icon: Icons.touchpad, title: @tr("Mouse and touchpad"), page: 13, sep: true },
         { icon: Icons.keyboard, title: @tr("Keyboard"), page: 3, sep: false },
         { icon: Icons.printer, title: @tr("Printers"), page: 19, sep: false },
+        { icon: Icons.usb, title: @tr("USB devices"), page: 20, sep: false },
         { icon: Icons.globe, title: @tr("Date, time and language"), page: 2, sep: true },
         { icon: Icons.user, title: @tr("Users"), page: 10, sep: false },
         { icon: Icons.remote, title: @tr("Remote access"), page: 7, sep: false },
@@ -4291,6 +4617,10 @@ export component SettingsWindow inherits Window {
                         test(n) => { root.pr-test(n); }
                         cancel-jobs(n) => { root.pr-cancel(n); }
                         remove(n) => { root.pr-remove(n); }
+                    }
+                    if root.section == 20: UsbDevicesPage {
+                        devices: root.usb-devices;
+                        set-driver(i, d) => { root.usb-set-driver(i, d); }
                     }
                     if root.section == 18: AccessibilityPage {
                         magnifier <=> root.a11y-magnifier;

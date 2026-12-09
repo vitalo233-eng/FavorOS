@@ -19,6 +19,7 @@ mod power;
 mod printers;
 mod system;
 mod updates;
+mod usb;
 mod vpn;
 mod xkbcat;
 
@@ -468,6 +469,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     vpn::wire(&ui);
     netconf::wire(&ui);
     printers::wire(&ui);
+    usb::wire(&ui);
     clock::wire(&ui, settings.clone());
     system::wire(&ui);
     audio::wire(&ui);
@@ -535,6 +537,7 @@ pub fn page_index(name: &str) -> Option<i32> {
         "multitasking" => 17,
         "accessibility" | "a11y" => 18,
         "printers" | "printer" => 19,
+        "usb" | "usb-devices" => 20,
         _ => return None,
     })
 }
@@ -554,7 +557,7 @@ pub mod shots {
         }
     }
 
-    const PAGES: [(i32, &str); 16] = [
+    const PAGES: [(i32, &str); 17] = [
         (4, "01-network"),
         (5, "02-bluetooth"),
         (9, "03-display"),
@@ -571,6 +574,7 @@ pub mod shots {
         (11, "14-updates"),
         (8, "15-about"),
         (16, "16-apps"),
+        (20, "17-usb"),
     ];
 
     fn render_frame(
@@ -614,6 +618,7 @@ pub mod shots {
         pictures::load_now(&ui, 12);
         ui.set_picture(-1);
         updates::demo_data(&ui);
+        usb::demo_data(&ui);
         account::load(&ui, std::path::Path::new("/nonexistent"), &settings);
         ui.set_user_name("Alex".into());
         ui.set_hostname("FavorOS-PC".into());

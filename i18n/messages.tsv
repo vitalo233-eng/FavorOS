@@ -90,6 +90,8 @@ A fast system that runs Windows and Linux programs side by side. A short tour �
 A program is still running in this terminal. Closing will terminate it.	favor-terminal:ui
 About	favor-settings:ui
 About you	favor-install:ui
+about {} h {} min left	favor-shell:ui
+about {} min left	favor-shell:ui
 Above normal	favor-monitor:ui
 Accent colour	favor-settings:ui
 Access to display, keyboard and mouse	favor-monitor:ui
@@ -300,6 +302,7 @@ Connect	favor-settings:ui
 Connect a printer with USB or add one from your network.	favor-settings:ui
 Connect to this computer over the network	favor-settings:ui
 Connected	favor-settings:ui, favor-shell:ui
+Connected devices and the driver each one uses	favor-settings:ui
 Connected to Wi-Fi “{0}”	favor-sys:rust
 Connected to Wi-Fi “{0}” ({1}: {2})	favor-sys:rust
 Connected with USB	favor-settings:ui
@@ -736,6 +739,7 @@ lines	favor-terminal:ui
 Lines: {}	favor-text:ui
 Link	favor-files:ui
 Link speed	favor-monitor:ui
+Linux driver: {}	favor-settings:ui
 Listening ports	favor-firewall:ui
 Live	favor-settings:ui
 Live microphone level	favor-settings:ui
@@ -875,6 +879,7 @@ no ExecStart=	favor-svc:rust
 No file chosen (.conf)	favor-settings:ui
 No file chosen (.ovpn)	favor-settings:ui
 No free space found.	favor-install:rust
+No Linux driver	favor-settings:ui
 No matches	favor-pdf:ui, favor-terminal:ui
 No matching files found	favor-files:ui
 No microphone	favor-settings:ui
@@ -895,6 +900,7 @@ No rules yet.	favor-firewall:ui
 No sound output found.	favor-settings:ui
 No startup apps. Apps added to startup in their settings, and programs in the Windows Startup folder, appear here.	favor-monitor:ui
 No suitable apps	favor-settings:ui
+No USB devices connected	favor-settings:ui
 No VPN connections	favor-settings:ui
 No Wi-Fi adapter	favor-settings:ui
 No Wi-Fi adapter found	favor-comp:rust
@@ -1408,6 +1414,7 @@ The catalogue is empty	favor-store:ui
 The Compose key types characters like «, », —, €, ©, é: press it, then two keys (for example Compose < < = «).	favor-settings:ui
 The current password is wrong.	favor-settings:ui
 the daemon exited right after starting	favor-svc:rust
+The device works through its Windows driver, isolated from the system. If the driver fails, FavorOS switches the device back to its Linux driver.	favor-settings:ui
 The disk uses the old MBR format. To install FavorOS, wipe the disk (a GPT table will be created).	favor-install:rust
 The disk will be wiped completely ({} partitions will be deleted)	favor-install:rust
 The document has unsaved changes. Discard them?	favor-text:ui
@@ -1472,6 +1479,7 @@ Time	favor-settings:ui
 Time left	favor-monitor:ui
 Time zone	favor-install:ui, favor-settings:ui
 to	favor-settings:ui
+To use the Windows driver, install the manufacturer's Windows software for this device	favor-settings:ui
 Today	favor-files:ui
 Too many attempts. Try again in {} s.	favor-shell:ui
 Top bar	favor-settings:ui
@@ -1530,6 +1538,8 @@ Updates work on the installed system	favor-settings:ui
 Updating the package list…	favor-box:rust
 Usage: service <service> start|stop|restart|reload|status | service --status-all	favor-svc:rust
 USB and network printers, print queue	favor-settings:ui
+USB device	favor-settings:ui
+USB devices	favor-settings:ui
 USB drive ({0})	favor-install:rust
 Use a fixed IP address instead of getting one automatically (DHCP)	favor-settings:ui
 Use a proxy server	favor-settings:ui
@@ -1631,10 +1641,12 @@ Zombie	favor-monitor:ui
 {} free	favor-files:ui
 {} h	favor-settings:ui
 {} h {} min	favor-settings:ui
+{} h {} min until full	favor-shell:ui
 {} in queue	favor-settings:ui
 {} items	favor-files:ui
 {} left	favor-files:ui
 {} min	favor-settings:ui
+{} min until full	favor-shell:ui
 {} pages	favor-print:ui
 {} remaining	favor-settings:ui
 {} until full	favor-settings:ui

@@ -91,4 +91,33 @@ impl Devices {
 - `cargo clippy --offline -p favor-settings` без новых предупреждений
 
 ## Отчёт исполнителя
-(допиши сюда)
+
+### Что сделано
+1. **`crates/favor-sys/src/usb.rs` и `crates/favor-sys/src/lib.rs`**:
+   - Добавлены `UsbDevice`, `UsbClass`, `list_devices(sys_root: &Path)` и `windows_driver_infs(inf_dir: &Path, vendor_id: u16, product_id: u16)`.
+   - `list_devices` читает sysfs-каталоги устройств (пропуская интерфейсы с `:`, корневые хабы `usb*` и хабы `bDeviceClass == 09`), определяет класс по `bDeviceClass` или по первому интерфейсу `<sys_name>:*/bInterfaceClass`, читает Linux-драйвер первого интерфейса через `readlink <iface>/driver`, парсит скорость (`1.5 → 1`, `12`, `480`, `5000` и т. д.) и сортирует по производителю и продукту.
+   - `windows_driver_infs` ищет `*.inf` (без учёта регистра расширения и содержимого, с поддержкой UTF-8/ASCII и UTF-16LE/BE) на совпадение `USB\VID_xxxx&PID_yyyy`.
+   - Написаны юнит-тесты на `tempfile` (HID-мышь с `usbhid`, флешка, низкоскоростное HID-устройство без драйвера, пропуск корневого и внешнего хабов, устройство с классом `00` и интерфейсом `03`, поиск INF по `USB\Vid_1532&Pid_0084` включая UTF-16LE).
+2. **`crates/favor-config/src/lib.rs`**:
+   - Добавлены `DriverStyle` (`linux` / `windows`), `UsbRule`, `Devices` с методами `driver_for` (приоритет непустого `serial` над правилом без `serial`) и `set_driver` (выбор `Linux` удаляет правило), поле `pub devices: Devices` в `Settings`.
+   - Добавлены тесты на круг сохранения/загрузки, обратную совместимость TOML, приоритет `serial` и удаление правила.
+3. **`crates/favor-settings/ui/settings.slint`**:
+   - Добавлены структура `UsbDeviceItem`, подбор иконок по классу (`Names.usb-icon`), пункт боковой панели `USB devices` (раздел 20) сразу после «Printers», страница `UsbDevicesPage` и стеклянные карточки `UsbDeviceCard`.
+   - Карточки оформлены в стиле `Theme`: анимация появления, состояние наведения, мягкие тени, значок класса с индикатором драйвера, моноширинный бейдж `VID:PID`, скорость, текущий Linux-драйвер, сегментированный переключатель `Linux | Windows` (на базе `Segmented`, с визуальным отключением и блокировкой половины «Windows» и подсказкой при отсутствии INF), плавно раскрывающееся пояснение при выборе «Windows» и пустое состояние. Все анимации подчиняются `Theme.animations`.
+   - Все строки интерфейса оформлены через `@tr("...")` на английском.
+4. **`crates/favor-settings/src/usb.rs` и `crates/favor-settings/src/main.rs`**:
+   - Подключены `mod usb;`, `usb::wire(&ui)`, маршрут `--page usb` и страница `(20, "17-usb")` в `PAGES` (с `usb::demo_data(&ui)` только для режима `--screenshots`).
+   - Опрос sysfs и `favor_root().join("drive_c/windows/inf")` выполняется в фоновом потоке каждые 2 с, пока открыт раздел 20, с обновлением `Rc<VecModel>` строго на месте (без пересоздания модели) и сохранением выбора в `Settings.devices`.
+
+### Что не сделано
+- Всё из задания выполнено. Переводы в `i18n/` и `po/` по условию задания не трогались.
+
+### Проверка
+- `cargo test --offline -p favor-sys` — 30 passed, 0 failed.
+- `cargo test --offline -p favor-config` — 17 passed + 1 doc-test, 0 failed.
+- `cargo build --offline -p favor-settings` — собрано без предупреждений.
+- `cargo clippy --offline -p favor-settings` — без новых предупреждений (0 предупреждений в затронутых файлах `favor-sys/src/usb.rs`, `favor-config/src/lib.rs`, `favor-settings/src/usb.rs`, `favor-settings/src/main.rs`).
+- `cargo run --offline -p favor-settings -- --screenshots /tmp/claude-1000/agy/shots33` — снимки `17-usb-dark.png` и `17-usb-light.png` проверены визуально (после первого просмотра усилен контраст иконок бейджей в светлой теме и индикатор статуса, переснято и проверено повторно).
+
+### Вопросы
+- Вопросов нет (`tempfile` уже присутствовал в `dev-dependencies` крейтов `favor-sys` и `favor-config`).

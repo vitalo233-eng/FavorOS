@@ -892,6 +892,71 @@ pub struct Memory {
     pub keep_file_cache: bool,
 }
 
+/// Which driver stack drives a USB device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum DriverStyle {
+    #[default]
+    Linux,
+    Windows,
+}
+
+/// Per-device USB driver selection rule.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct UsbRule {
+    pub vendor_id: u16,
+    pub product_id: u16,
+    pub serial: String,
+    pub driver: DriverStyle,
+}
+
+/// Device driver preferences.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Devices {
+    pub usb: Vec<UsbRule>,
+}
+
+impl Devices {
+    /// Returns the configured driver for a USB device.
+    /// A rule with a matching non-empty `serial` takes precedence over a wildcard (`serial == ""`).
+    pub fn driver_for(&self, vendor_id: u16, product_id: u16, serial: &str) -> DriverStyle {
+        if !serial.is_empty() {
+            if let Some(rule) = self
+                .usb
+                .iter()
+                .find(|r| r.vendor_id == vendor_id && r.product_id == product_id && r.serial == serial)
+            {
+                return rule.driver;
+            }
+        }
+        if let Some(rule) = self
+            .usb
+            .iter()
+            .find(|r| r.vendor_id == vendor_id && r.product_id == product_id && r.serial.is_empty())
+        {
+            return rule.driver;
+        }
+        DriverStyle::Linux
+    }
+
+    /// Sets the driver for a USB device. Setting [`DriverStyle::Linux`] removes the rule because
+    /// Linux is the default and is not stored in `favor.toml`.
+    pub fn set_driver(&mut self, vendor_id: u16, product_id: u16, serial: &str, driver: DriverStyle) {
+        self.usb
+            .retain(|r| !(r.vendor_id == vendor_id && r.product_id == product_id && r.serial == serial));
+        if driver != DriverStyle::Linux {
+            self.usb.push(UsbRule {
+                vendor_id,
+                product_id,
+                serial: serial.to_string(),
+                driver,
+            });
+        }
+    }
+}
+
 /// All system settings.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
@@ -913,6 +978,7 @@ pub struct Settings {
     pub accessibility: Accessibility,
     pub network: Network,
     pub memory: Memory,
+    pub devices: Devices,
 }
 
 impl Settings {
@@ -1176,5 +1242,55 @@ mod network_tests {
         assert_eq!(get("no_proxy").as_deref(), Some("localhost,127.0.0.1,::1"));
         let s = Settings { network: n.clone(), ..Default::default() };
         assert_eq!(Settings::from_toml(&s.to_toml()).network, n);
+    }
+
+    #[test]
+    fn devices_usb_roundtrip_priority_and_removal() {
+        let dir = tempfile::tempdir().unwrap();
+
+        // Legacy TOML without [devices] loads cleanly with default Linux behaviour.
+        let legacy = Settings::from_toml("[appearance]\ndark = true\n");
+        assert!(legacy.devices.usb.is_empty());
+        assert_eq!(legacy.devices.driver_for(0x1532, 0x0084, "SN1"), DriverStyle::Linux);
+
+        // Save / load roundtrip.
+        let mut s = Settings::default();
+        s.devices.set_driver(0x1532, 0x0084, "SN1", DriverStyle::Windows);
+        assert_eq!(s.devices.usb.len(), 1);
+        assert_eq!(s.devices.driver_for(0x1532, 0x0084, "SN1"), DriverStyle::Windows);
+        assert_eq!(s.devices.driver_for(0x1532, 0x0084, "SN2"), DriverStyle::Linux);
+
+        s.save(dir.path()).unwrap();
+        let loaded = Settings::load(dir.path());
+        assert_eq!(loaded.devices, s.devices);
+        assert_eq!(loaded.devices.driver_for(0x1532, 0x0084, "SN1"), DriverStyle::Windows);
+
+        // Serial rule takes precedence over wildcard (empty serial) rule.
+        let mut d = Devices {
+            usb: vec![
+                UsbRule {
+                    vendor_id: 0x046d,
+                    product_id: 0xc52b,
+                    serial: String::new(),
+                    driver: DriverStyle::Windows,
+                },
+                UsbRule {
+                    vendor_id: 0x046d,
+                    product_id: 0xc52b,
+                    serial: "MOUSE-A".into(),
+                    driver: DriverStyle::Linux,
+                },
+            ],
+        };
+        assert_eq!(d.driver_for(0x046d, 0xc52b, "MOUSE-A"), DriverStyle::Linux);
+        assert_eq!(d.driver_for(0x046d, 0xc52b, "MOUSE-B"), DriverStyle::Windows);
+        assert_eq!(d.driver_for(0x046d, 0xc52b, ""), DriverStyle::Windows);
+
+        // Setting Linux removes the matching rule so defaults are not stored.
+        d.set_driver(0x046d, 0xc52b, "", DriverStyle::Linux);
+        assert_eq!(d.usb.len(), 1);
+        d.set_driver(0x046d, 0xc52b, "MOUSE-A", DriverStyle::Linux);
+        assert!(d.usb.is_empty());
+        assert_eq!(d.driver_for(0x046d, 0xc52b, "MOUSE-A"), DriverStyle::Linux);
     }
 }
