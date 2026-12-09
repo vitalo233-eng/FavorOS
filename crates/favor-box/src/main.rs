@@ -617,6 +617,35 @@ fn chgrp_tree(root: &Path, dir: &Path, moves: &[(u32, u32)]) {
     }
 }
 
+/// `xdg-open` inside a box: links go to FavorOS (portal OpenURI → the default browser — a box
+/// has none, so «Sign in with Google» in Claude/ChatGPT opened nothing); files stay with the
+/// box's own xdg-open. In /usr/local/bin, ahead of the distribution's on PATH.
+const XDG_OPEN_SHIM: &str = r#"#!/bin/sh
+# FavorOS: links open in the FavorOS default browser through the desktop portal.
+case "$1" in
+  *://*|mailto:*|tel:*|magnet:*)
+    if command -v gdbus >/dev/null 2>&1 && gdbus call --session --dest org.freedesktop.portal.Desktop \
+        --object-path /org/freedesktop/portal/desktop --method org.freedesktop.portal.OpenURI.OpenURI \
+        "" "$1" "{}" >/dev/null 2>&1; then exit 0; fi
+    if command -v busctl >/dev/null 2>&1 && busctl --user call org.freedesktop.portal.Desktop \
+        /org/freedesktop/portal/desktop org.freedesktop.portal.OpenURI OpenURI 'ssa{sv}' "" "$1" 0 >/dev/null 2>&1; then exit 0; fi
+    ;;
+esac
+exec /usr/bin/xdg-open "$@"
+"#;
+
+fn install_xdg_open_shim(root: &Path) {
+    let dst = root.join("usr/local/bin/xdg-open");
+    if fs::read_to_string(&dst).ok().as_deref() == Some(XDG_OPEN_SHIM) {
+        return;
+    }
+    let _ = fs::create_dir_all(root.join("usr/local/bin"));
+    if fs::write(&dst, XDG_OPEN_SHIM).is_ok() {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&dst, fs::Permissions::from_mode(0o755));
+    }
+}
+
 /// Supplementary groups for `u` inside a box at `root`: the host's device/user groups combined
 /// with the container's own gids from `root/etc/group` for groups the user belongs to (and
 /// `BOX_USER_GROUPS`).
@@ -1027,6 +1056,7 @@ fn sync_box(b: &str, quiet: bool) {
         if let Some(su) = session_user() {
             ensure_box_user(b, &su);
         }
+        install_xdg_open_shim(&root_of(b));
         // Mount points for exported commands run as the user (favor-box exec / bwrap).
         for p in ["home", "media", "mnt", "run/user", "run/dbus", "var/lib/favoros/drive_c"] {
             let _ = fs::create_dir_all(root_of(b).join(p));
@@ -1861,6 +1891,23 @@ fn main() {
             }
             // SAFETY: getuid is always safe.
             let su = if session && unsafe { libc::getuid() } == 0 { session_user() } else { None };
+            // Programs started for the person from the menu (root → user): bubblewrap as the
+            // user, not a chroot — inside a chroot the kernel refuses user namespaces, which
+            // Chromium/Electron need for their sandbox (ChatGPT, Claude, Steam, VS Code:
+            // «No usable sandbox!» and an immediate exit).
+            if let (Some(su), None) = (su.as_ref(), user) {
+                let root = root_of(b);
+                ensure_box_user(b, su);
+                ensure_wayland_link(su);
+                let dir = cwd.map(String::from).unwrap_or_else(|| su.home.clone());
+                let mut c = bwrap_cmd(&root, &cmd, Some(dir.as_str()));
+                c.envs(user_env(su));
+                let mut u = su.clone();
+                u.groups = box_user_groups(&root, su);
+                drop_to(&mut c, &u);
+                let e = c.exec();
+                die(&format!("{}: {e}", cmd[0]))
+            }
             let e = enter_cmd_full(b, &cmd, user, cwd, su.as_ref()).exec();
             die(&format!("{}: {e}", cmd[0]))
         }

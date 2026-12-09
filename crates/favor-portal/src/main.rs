@@ -211,6 +211,45 @@ impl Settings {
     }
 }
 
+/// `AppChooser` backend: without it the portal frontend does not offer `OpenURI` at all, so
+/// links and files from Flatpak apps and distro containers (Sign in with Google, «Open
+/// folder») went nowhere. No dialog: the last choice, or the default handler (first choice).
+struct AppChooser;
+
+/// The application to open with: the remembered one if still offered, else the first.
+fn pick_choice(choices: &[String], last: Option<&str>) -> Option<String> {
+    if let Some(l) = last.filter(|l| choices.iter().any(|c| c == l)) {
+        return Some(l.to_string());
+    }
+    choices.first().cloned()
+}
+
+#[zbus::interface(name = "org.freedesktop.impl.portal.AppChooser")]
+impl AppChooser {
+    async fn choose_application(
+        &self,
+        _handle: OwnedObjectPath,
+        _app_id: String,
+        _parent_window: String,
+        choices: Vec<String>,
+        options: HashMap<String, OwnedValue>,
+    ) -> (u32, HashMap<String, OwnedValue>) {
+        let last = options.get("last_choice").and_then(|v| <&str>::try_from(v).ok()).map(str::to_string);
+        let mut results = HashMap::new();
+        match pick_choice(&choices, last.as_deref()) {
+            Some(c) => {
+                if let Ok(v) = OwnedValue::try_from(Value::from(c)) {
+                    results.insert("choice".to_string(), v);
+                }
+                (0, results)
+            }
+            None => (1, results),
+        }
+    }
+
+    fn update_choices(&self, _handle: OwnedObjectPath, _choices: Vec<String>) {}
+}
+
 /// `org.freedesktop.FileManager1` in the person's own session: «Show in folder» from Flatpak
 /// apps and browsers goes through the portal, which asks this bus (favor-notifyd serves only
 /// the system session). Opens Files at the item, selected.
@@ -281,15 +320,95 @@ impl FileManager {
     }
 }
 
+/// Desktop entries (file name, contents) of every application directory of this session.
+fn desktop_entries() -> Vec<(String, String)> {
+    let mut dirs: Vec<std::path::PathBuf> = vec![];
+    if let Some(h) = std::env::var_os("HOME") {
+        dirs.push(std::path::PathBuf::from(h).join(".local/share/applications"));
+    }
+    let data = std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
+    dirs.extend(data.split(':').filter(|d| !d.is_empty()).map(|d| std::path::Path::new(d).join("applications")));
+    let mut out = vec![];
+    for d in dirs {
+        for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+            let n = e.file_name().to_string_lossy().to_string();
+            if n.ends_with(".desktop") {
+                if let Ok(t) = std::fs::read_to_string(e.path()) {
+                    out.push((n, t));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The browser to make default when none is set: a known browser handling https first.
+fn pick_browser(entries: &[(String, String)]) -> Option<String> {
+    const ORDER: [&str; 8] = ["firefox", "librewolf", "chromium", "chrome", "brave", "vivaldi", "edge", "opera"];
+    let handles = |t: &str| t.lines().any(|l| l.starts_with("MimeType=") && l.contains("x-scheme-handler/https"))
+        && !t.lines().any(|l| l.trim() == "NoDisplay=true");
+    let candidates: Vec<&String> = entries.iter().filter(|(_, t)| handles(t)).map(|(n, _)| n).collect();
+    for want in ORDER {
+        if let Some(n) = candidates.iter().find(|n| n.to_lowercase().contains(want)) {
+            return Some((*n).clone());
+        }
+    }
+    candidates.first().map(|n| (*n).clone())
+}
+
+/// Adds `defaults` to the `[Default Applications]` group of a mimeapps.list text (keys that
+/// already have a default are left alone).
+fn add_defaults(text: &str, defaults: &[(&str, &str)]) -> String {
+    let has = |k: &str| text.lines().any(|l| l.split_once('=').is_some_and(|(key, _)| key.trim() == k));
+    let missing: Vec<String> = defaults.iter().filter(|(k, _)| !has(k)).map(|(k, v)| format!("{k}={v}")).collect();
+    if missing.is_empty() {
+        return text.to_string();
+    }
+    if let Some(i) = text.find("[Default Applications]") {
+        let end = text[i..].find('\n').map(|e| i + e + 1).unwrap_or(text.len());
+        let mut out = text[..end].to_string();
+        if !out.ends_with('\n') {
+            out.push('\n');
+        }
+        out.push_str(&missing.join("\n"));
+        out.push('\n');
+        out.push_str(&text[end..]);
+        out
+    } else {
+        format!("{}[Default Applications]\n{}\n{}", text, missing.join("\n"), if text.is_empty() { "" } else { "" })
+    }
+}
+
+/// Links (portal OpenURI, `xdg-open` in containers) need a default browser; a fresh account
+/// has none. Sets the installed browser once, without overriding a choice.
+fn ensure_default_browser() {
+    let Some(home) = std::env::var_os("HOME") else { return };
+    let path = std::path::PathBuf::from(home).join(".config/mimeapps.list");
+    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    let Some(browser) = pick_browser(&desktop_entries()) else { return };
+    let next = add_defaults(
+        &text,
+        &[("x-scheme-handler/http", &browser), ("x-scheme-handler/https", &browser), ("text/html", &browser)],
+    );
+    if next != text {
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(&path, next);
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let conn = zbus::blocking::connection::Builder::session()?
         .serve_at(PATH, FileChooser)?
         .serve_at(PATH, Settings)?
+        .serve_at(PATH, AppChooser)?
         .serve_at("/org/freedesktop/FileManager1", FileManager)?
         .name(NAME)?
         .build()?;
     // Not fatal: on the system session favor-notifyd already owns it.
     let _ = conn.request_name("org.freedesktop.FileManager1");
+    ensure_default_browser();
     // Theme changes: compare every 2 s (cheap stat) and announce them to apps.
     let root = favor_config::favor_root();
     let mut watcher = favor_config::Watcher::new(&root);
@@ -347,6 +466,28 @@ mod tests {
 
 #[cfg(test)]
 mod file_manager_tests {
+    #[test]
+    fn picks_last_or_default_app() {
+        let c = vec!["org.mozilla.firefox".to_string(), "chromium".to_string()];
+        assert_eq!(super::pick_choice(&c, Some("chromium")).as_deref(), Some("chromium"));
+        assert_eq!(super::pick_choice(&c, Some("gone")).as_deref(), Some("org.mozilla.firefox"));
+        assert_eq!(super::pick_choice(&[], None), None);
+    }
+
+    #[test]
+    fn default_browser_added_without_overriding() {
+        let entries = vec![
+            ("org.remmina.Remmina.desktop".to_string(), "[Desktop Entry]\nMimeType=x-scheme-handler/rdp;\n".to_string()),
+            ("org.mozilla.firefox.desktop".to_string(), "[Desktop Entry]\nMimeType=text/html;x-scheme-handler/https;\n".to_string()),
+        ];
+        assert_eq!(super::pick_browser(&entries).as_deref(), Some("org.mozilla.firefox.desktop"));
+        let t = "[Default Applications]\nx-scheme-handler/claude=c.desktop\n";
+        let n = super::add_defaults(t, &[("x-scheme-handler/https", "f.desktop"), ("x-scheme-handler/claude", "x.desktop")]);
+        assert!(n.contains("x-scheme-handler/https=f.desktop"));
+        assert!(n.contains("x-scheme-handler/claude=c.desktop") && !n.contains("x.desktop"));
+        assert!(super::add_defaults("", &[("a", "b")]).contains("[Default Applications]\na=b"));
+    }
+
     #[test]
     fn decodes_file_uris() {
         assert_eq!(super::uri_path("file:///home/a/My%20File.pdf").unwrap().to_str(), Some("/home/a/My File.pdf"));

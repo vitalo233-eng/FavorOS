@@ -35,6 +35,7 @@ PKGS=(
   util-linux-extra
   rclone
   zip 7zip
+  desktop-file-utils
   xdg-desktop-portal-wlr libinih1
   libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 libgstreamer-plugins-bad1.0-0
   gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav

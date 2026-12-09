@@ -131,12 +131,29 @@ pub fn sync(box_name: &str, root: &Path, dest: &Path) -> Vec<Added> {
     let mine = format!("{PREFIX}{box_name}-");
     let mut keep = vec![];
     let mut added = vec![];
+    let mut aliases = vec![];
     for src in box_entries(root) {
         let Ok(text) = fs::read_to_string(&src) else { continue };
+        let original = src.file_name().unwrap_or_default().to_string_lossy().to_string();
+        // Under its own name too (hidden): URL handlers the program registers
+        // (`x-scheme-handler/claude=com.anthropic.Claude.desktop`, the return from «Sign in with
+        // Google») must find it; the menu shows only the prefixed entry.
+        if handles_schemes(&text) {
+            let stem = src.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+            let alias = alias_entry(&rewrite_as(&text, box_name, root, &stem), box_name);
+            let at = dest.join(&original);
+            let ours = fs::read_to_string(&at).map(|t| t.contains(&alias_marker(box_name))).unwrap_or(true);
+            if ours {
+                if fs::read_to_string(&at).ok().as_deref() != Some(alias.as_str()) {
+                    let _ = fs::write(&at, &alias);
+                }
+                aliases.push(original.clone());
+            }
+        }
         if hidden(&text) {
             continue;
         }
-        let file = format!("{mine}{}", src.file_name().unwrap_or_default().to_string_lossy());
+        let file = format!("{mine}{original}");
         let dst = dest.join(&file);
         let stem = src.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
         let new = rewrite_as(&text, box_name, root, &stem);
@@ -158,16 +175,57 @@ pub fn sync(box_name: &str, root: &Path, dest: &Path) -> Vec<Added> {
         let n = e.file_name().to_string_lossy().to_string();
         if n.starts_with(&mine) && !keep.contains(&n) {
             let _ = fs::remove_file(e.path());
+        } else if !aliases.contains(&n)
+            && n.ends_with(".desktop")
+            && fs::read_to_string(e.path()).is_ok_and(|t| t.contains(&alias_marker(box_name)))
+        {
+            let _ = fs::remove_file(e.path());
         }
     }
     added
 }
 
-/// Removes every exported entry of a box.
+fn alias_marker(box_name: &str) -> String {
+    format!("X-FavorBox-Alias={box_name}\n")
+}
+
+/// The entry declares URL schemes (`x-scheme-handler/…`).
+fn handles_schemes(text: &str) -> bool {
+    main_group(text).lines().any(|l| l.trim().starts_with("MimeType=") && l.contains("x-scheme-handler/"))
+}
+
+/// A hidden copy of an exported entry under the program's own file name.
+fn alias_entry(entry: &str, box_name: &str) -> String {
+    let mut out = String::new();
+    let mut in_main = false;
+    for line in entry.lines() {
+        let t = line.trim();
+        if t.starts_with('[') {
+            in_main = t == "[Desktop Entry]";
+            out.push_str(line);
+            out.push('\n');
+            if in_main {
+                out.push_str("NoDisplay=true\n");
+                out.push_str(&alias_marker(box_name));
+            }
+            continue;
+        }
+        if in_main && (t.starts_with("NoDisplay=") || t.starts_with("X-FavorBox-Alias=")) {
+            continue;
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
+}
+
+/// Removes every exported entry of a box (and its hidden aliases).
 pub fn remove_all(box_name: &str, dest: &Path) {
     let mine = format!("{PREFIX}{box_name}-");
     for e in fs::read_dir(dest).into_iter().flatten().flatten() {
-        if e.file_name().to_string_lossy().starts_with(&mine) {
+        if e.file_name().to_string_lossy().starts_with(&mine)
+            || fs::read_to_string(e.path()).is_ok_and(|t| t.contains(&alias_marker(box_name)))
+        {
             let _ = fs::remove_file(e.path());
         }
     }
@@ -176,6 +234,16 @@ pub fn remove_all(box_name: &str, dest: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn url_handlers_get_hidden_alias() {
+        let e = "[Desktop Entry]\nName=Claude\nExec=claude %u\nMimeType=x-scheme-handler/claude;\n";
+        assert!(handles_schemes(e));
+        let a = alias_entry(e, "ubuntu");
+        assert!(a.contains("NoDisplay=true\nX-FavorBox-Alias=ubuntu\n"));
+        assert!(a.contains("MimeType=x-scheme-handler/claude;"));
+        assert!(!handles_schemes("[Desktop Entry]\nMimeType=text/plain;\n"));
+    }
 
     #[test]
     fn exports_and_prunes() {
