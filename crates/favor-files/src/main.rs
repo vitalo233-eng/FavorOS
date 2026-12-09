@@ -1660,6 +1660,65 @@ fn refresh_active_tab(ui: &FilesWindow, state: &Shared, preserve_selection: bool
     });
 }
 
+/// What the user sees of an entry: a change elsewhere (owner, permissions — e.g. the system
+/// handing files over to the user after sign-in) is not a reason to redraw anything.
+fn visible_signature(entries: &[Entry]) -> Vec<(&str, bool, u64, Option<std::time::SystemTime>, bool)> {
+    entries.iter().map(|e| (e.name.as_str(), e.is_dir, e.size, e.modified, e.hidden)).collect()
+}
+
+/// The folder changed on disk (watcher): re-read it quietly in the background and touch the UI
+/// only when what is shown actually changed — no loading spinner, no rebuilt sidebar or tabs,
+/// no thumbnail reload. Virtual places (trash, recent, tags) take the normal refresh.
+fn refresh_if_changed(ui: &FilesWindow, state: &Shared) {
+    let (tab_idx, current, drive_c, show_hidden, sort, descending, folders_first, before) = {
+        let st = state.borrow();
+        if st.sync_io || st.tab().is_virtual() || st.tab().active_tag().is_some() {
+            drop(st);
+            refresh_active_tab(ui, state, true);
+            return;
+        }
+        let tab = st.tab();
+        let before: Vec<(String, bool, u64, Option<std::time::SystemTime>, bool)> = visible_signature(&tab.entries)
+            .into_iter()
+            .map(|(n, d, s, m, h)| (n.to_string(), d, s, m, h))
+            .collect();
+        (
+            st.active_tab,
+            tab.current.clone(),
+            st.sys.drive_c(),
+            st.show_hidden,
+            tab.view.sort,
+            tab.view.descending,
+            tab.view.folders_first,
+            before,
+        )
+    };
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let res = fsops::list_with_sysroot(&current, Some(&drive_c), show_hidden, sort, descending, folders_first);
+        let unchanged = res.as_ref().is_ok_and(|entries| {
+            let now = visible_signature(entries);
+            now.len() == before.len()
+                && now.iter().zip(&before).all(|(a, b)| a.0 == b.0 && a.1 == b.1 && a.2 == b.2 && a.3 == b.3 && a.4 == b.4)
+        });
+        if unchanged {
+            return;
+        }
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            with_ui_state(|state| {
+                let same_place = {
+                    let st = state.borrow();
+                    st.active_tab == tab_idx && st.tab().current == current
+                };
+                if same_place {
+                    apply_loaded_dir(&ui, state, tab_idx, &current, res, true);
+                }
+            });
+        });
+    });
+}
+
 fn apply_loaded_dir(
     ui: &FilesWindow,
     state: &Shared,
@@ -5013,7 +5072,7 @@ pub(crate) fn setup(ui: &FilesWindow, cfg: LaunchConfig) -> Shared {
             let _ = slint::invoke_from_event_loop(move || {
                 let Some(ui) = weak.upgrade() else { return };
                 with_ui_state(|state| {
-                    refresh_active_tab(&ui, state, true);
+                    refresh_if_changed(&ui, state);
                 });
             });
         }))
@@ -5028,8 +5087,16 @@ pub(crate) fn setup(ui: &FilesWindow, cfg: LaunchConfig) -> Shared {
             let _ = slint::invoke_from_event_loop(move || {
                 let Some(ui) = weak.upgrade() else { return };
                 with_ui_state(|state| {
-                    refresh_disks_cache(&mut state.borrow_mut());
-                    push_sidebar(&ui, &state.borrow());
+                    // Only a real change of the drive list redraws the sidebar.
+                    let changed = {
+                        let mut st = state.borrow_mut();
+                        let before = st.disks_cache.clone();
+                        refresh_disks_cache(&mut st);
+                        st.disks_cache != before
+                    };
+                    if changed {
+                        push_sidebar(&ui, &state.borrow());
+                    }
                 });
             });
         }))
