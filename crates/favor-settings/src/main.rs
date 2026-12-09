@@ -118,6 +118,7 @@ fn load_into(ui: &SettingsWindow, s: &Settings) {
         MinimizeStyle::Scale => 1,
     });
     ui.set_blur(s.appearance.blur);
+    ui.set_window_transparency(i32::from(s.appearance.window_transparency.min(favor_config::WINDOW_TRANSPARENCY_MAX)));
     ui.set_greeting(s.desktop.greeting);
     ui.set_desktop_icons(s.desktop.icons);
     ui.set_dock_position(match s.dock.position {
@@ -203,6 +204,7 @@ fn store_from(ui: &SettingsWindow, s: &mut Settings) {
         MinimizeStyle::Genie
     };
     s.appearance.blur = ui.get_blur();
+    s.appearance.window_transparency = ui.get_window_transparency().clamp(0, i32::from(favor_config::WINDOW_TRANSPARENCY_MAX)) as u8;
     s.desktop.greeting = ui.get_greeting();
     s.desktop.icons = ui.get_desktop_icons();
     s.dock.position = [DockPosition::Bottom, DockPosition::Left, DockPosition::Right]
@@ -605,6 +607,63 @@ pub mod shots {
         Ok(())
     }
 
+    /// Renders a frame keeping its alpha (frosted-glass windows) and saves it as RGBA; with a
+    /// `backdrop` also saves `<name>-over.png`: the frame over that picture blurred the way the
+    /// compositor does it (1/5 scale, gaussian σ≈32 px, saturation ×1.2), to judge readability.
+    fn render_glass_frame(
+        window: &MinimalSoftwareWindow,
+        w: u32,
+        h: u32,
+        path: &std::path::Path,
+        backdrop: Option<&image::RgbaImage>,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        slint::platform::update_timers_and_animations();
+        let mut buf = vec![PremultipliedRgbaColor::default(); (w * h) as usize];
+        window.request_redraw();
+        window.draw_if_needed(|r| {
+            r.render(&mut buf, w as usize);
+        });
+        let mut img = image::RgbaImage::new(w, h);
+        for (px, c) in img.pixels_mut().zip(buf.iter()) {
+            let a = u32::from(c.alpha);
+            let un = |v: u8| if a == 0 { 0 } else { (u32::from(v) * 255 / a).min(255) as u8 };
+            *px = image::Rgba([un(c.red), un(c.green), un(c.blue), c.alpha]);
+        }
+        img.save(path)?;
+        if let Some(bg) = backdrop {
+            let mut over = bg.clone();
+            for (o, c) in over.pixels_mut().zip(buf.iter()) {
+                let k = 255 - u32::from(c.alpha);
+                let mix = |b: u8, f: u8| ((u32::from(b) * k) / 255 + u32::from(f)).min(255) as u8;
+                *o = image::Rgba([mix(o[0], c.red), mix(o[1], c.green), mix(o[2], c.blue), 255]);
+            }
+            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("glass");
+            over.save(path.with_file_name(format!("{stem}-over.png")))?;
+        }
+        Ok(())
+    }
+
+    /// The picture from `FAVOR_SHOTS_BACKDROP`, cropped to `w`×`h` and blurred like the glass.
+    fn glass_backdrop(w: u32, h: u32) -> Option<image::RgbaImage> {
+        let path = std::env::var("FAVOR_SHOTS_BACKDROP").ok()?;
+        let src = image::open(path).ok()?.to_rgba8();
+        let (sw, sh) = (w / 5, h / 5);
+        let small = image::imageops::resize(
+            &image::DynamicImage::ImageRgba8(src).resize_to_fill(sw, sh, image::imageops::FilterType::Triangle).to_rgba8(),
+            sw,
+            sh,
+            image::imageops::FilterType::Triangle,
+        );
+        let mut small = image::imageops::blur(&small, 6.4);
+        for p in small.pixels_mut() {
+            let l = 0.2126 * f32::from(p[0]) + 0.7152 * f32::from(p[1]) + 0.0722 * f32::from(p[2]);
+            for i in 0..3 {
+                p[i] = (l + (f32::from(p[i]) - l) * 1.2).clamp(0.0, 255.0) as u8;
+            }
+        }
+        Some(image::imageops::resize(&small, w, h, image::imageops::FilterType::Triangle))
+    }
+
     pub fn render_all(dir: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
         std::fs::create_dir_all(dir)?;
         let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
@@ -659,6 +718,38 @@ pub mod shots {
                 render_frame(&window, w, h, &dir.join(format!("{slug}-{suffix}.png")))?;
             }
         }
+
+        // Frosted-glass windows (Window transparency 1 and 2): RGBA frames, and with
+        // FAVOR_SHOTS_BACKDROP=<picture> the same frames over that picture blurred.
+        let backdrop = glass_backdrop(w, h);
+        for (section, slug) in [(0, "06-appearance"), (4, "01-network")] {
+            for level in [1, 2] {
+                for dark in [true, false] {
+                    ui.set_section(section);
+                    ui.set_dark(dark);
+                    ui.global::<Theme>().set_window_transparency(level);
+                    let suffix = if dark { "dark" } else { "light" };
+                    let path = dir.join(format!("{slug}-glass{level}-{suffix}.png"));
+                    render_glass_frame(&window, w, h, &path, backdrop.as_ref())?;
+                }
+            }
+        }
+        // The whole Appearance page (down to Effects → Window transparency), opaque and glass.
+        let tall = 1560u32;
+        let tall_backdrop = glass_backdrop(w, tall);
+        window.set_size(slint::PhysicalSize::new(w, tall));
+        ui.set_section(0);
+        for level in [0, 1] {
+            for dark in [true, false] {
+                ui.set_dark(dark);
+                ui.global::<Theme>().set_window_transparency(level);
+                let suffix = if dark { "dark" } else { "light" };
+                let path = dir.join(format!("06-appearance-full-glass{level}-{suffix}.png"));
+                render_glass_frame(&window, w, tall, &path, tall_backdrop.as_ref())?;
+            }
+        }
+        window.set_size(slint::PhysicalSize::new(w, h));
+        ui.global::<Theme>().set_window_transparency(0);
 
         // Extra screenshot of the Bluetooth pairing confirmation dialog.
         ui.set_section(5);

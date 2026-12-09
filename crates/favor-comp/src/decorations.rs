@@ -91,6 +91,8 @@ struct HeaderCacheKey {
     hovered: Option<HeaderButton>,
     pressed: Option<HeaderButton>,
     theme: DecorationTheme,
+    /// Background opacity in 1/255 (255 = opaque; less for frosted-glass windows).
+    bg_alpha: u8,
 }
 
 /// Interactive FavorOS server-side headerbar rendered via Slint (`WindowTitleBar`) into a cached buffer.
@@ -310,8 +312,10 @@ impl FavorHeaderBar {
         maximized: bool,
         rounded: bool,
         theme: DecorationTheme,
+        bg_alpha: f32,
     ) {
         self.width = width;
+        let bg_alpha = (bg_alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
         if width == 0 {
             self.buffer = None;
             self.cache_key = None;
@@ -330,6 +334,7 @@ impl FavorHeaderBar {
             hovered: self.hovered,
             pressed: self.pressed,
             theme,
+            bg_alpha,
         };
 
         if self.cache_key.as_ref() == Some(&key) && self.buffer.is_some() {
@@ -350,7 +355,7 @@ impl FavorHeaderBar {
             accent_rgb: theme.accent_rgb,
         };
 
-        let (phys_w, phys_h, pixels) = match render_titlebar_rgba(&params) {
+        let (phys_w, phys_h, mut pixels) = match render_titlebar_rgba(&params) {
             Ok(rendered) => rendered,
             Err(err) => {
                 warn!("Failed to render Slint SSD titlebar: {err}");
@@ -358,11 +363,19 @@ impl FavorHeaderBar {
             }
         };
 
+        let glass = bg_alpha < 255;
+        if glass {
+            let ref_x = ((13.0 * clamped_scale).round() as u32).min(phys_w.saturating_sub(1));
+            make_background_translucent(&mut pixels, phys_w, phys_h, ref_x, f32::from(bg_alpha) / 255.0);
+        }
+
         let buf_size = Size::from((phys_w as i32, phys_h as i32));
         // Only the part outside the rounded top corners is opaque. Marking the whole buffer
         // opaque made the renderer skip blending there: the transparent corner pixels showed
         // as white wedges above every window.
-        let opaque = if rounded && !maximized {
+        let opaque = if glass {
+            Vec::new()
+        } else if rounded && !maximized {
             let r = ((WINDOW_CORNER_RADIUS as f64) * clamped_scale).ceil() as i32;
             let (w, h) = (phys_w as i32, phys_h as i32);
             if w > 2 * r && h > r {
@@ -396,7 +409,7 @@ impl FavorHeaderBar {
         self.cache_key = Some(key);
     }
 
-    /// The headerbar's colour where it meets the client (straight RGBA, 0..1).
+    /// The headerbar's colour where it meets the client (RGBA, 0..1).
     pub fn base_color(&self) -> [f32; 4] {
         self.base_color
     }
@@ -445,5 +458,73 @@ impl FavorHeaderBar {
                 None
             }
         }
+    }
+}
+
+/// Makes the titlebar's background translucent (`bg_alpha`) while the title, buttons and accent
+/// line stay opaque: each row's background is the pixel at `ref_x` (left of the title, inside the
+/// rounded corner's straight part); a pixel's distance from it decides how much of it is
+/// foreground. Works on premultiplied RGBA.
+pub fn make_background_translucent(px: &mut [u8], w: u32, h: u32, ref_x: u32, bg_alpha: f32) {
+    const FG_THRESHOLD: f32 = 0.12;
+    let (w, h) = (w as usize, h as usize);
+    if w == 0 || px.len() < w * h * 4 {
+        return;
+    }
+    let fade = 1.0 - bg_alpha.clamp(0.0, 1.0);
+    for y in 0..h {
+        let row = &mut px[y * w * 4..(y + 1) * w * 4];
+        let r = ref_x as usize * 4;
+        let ra = f32::from(row[r + 3]) / 255.0;
+        if ra <= 0.0 {
+            continue;
+        }
+        // Background colour of this row, un-premultiplied.
+        let bg = [
+            f32::from(row[r]) / 255.0 / ra,
+            f32::from(row[r + 1]) / 255.0 / ra,
+            f32::from(row[r + 2]) / 255.0 / ra,
+        ];
+        for p in row.chunks_exact_mut(4) {
+            let a = f32::from(p[3]) / 255.0;
+            if a <= 0.0 {
+                continue;
+            }
+            let c = [f32::from(p[0]) / 255.0, f32::from(p[1]) / 255.0, f32::from(p[2]) / 255.0];
+            let diff = (0..3).map(|i| (c[i] - bg[i] * a).abs()).fold(0.0_f32, f32::max);
+            let fg = (diff / FG_THRESHOLD).clamp(0.0, 1.0);
+            // Remove the background share that should let the glass through.
+            let cut = (1.0 - fg) * fade;
+            for i in 0..3 {
+                p[i] = ((c[i] - cut * bg[i] * a).max(0.0) * 255.0).round() as u8;
+            }
+            p[3] = ((a * (1.0 - cut)) * 255.0).round() as u8;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::make_background_translucent;
+
+    #[test]
+    fn glass_titlebar_keeps_text_opaque_and_background_translucent() {
+        // One row: background, white title pixel, background, transparent corner.
+        let bg = [30u8, 41, 67, 255];
+        let mut px: Vec<u8> = [bg, [255, 255, 255, 255], bg, [0, 0, 0, 0]].concat();
+        make_background_translucent(&mut px, 4, 1, 0, 0.8);
+        // Background: premultiplied at 80 %.
+        assert_eq!(&px[0..4], &[24, 33, 54, 204]);
+        assert_eq!(&px[8..12], &[24, 33, 54, 204]);
+        // Title stays fully opaque and unchanged.
+        assert_eq!(&px[4..8], &[255, 255, 255, 255]);
+        // Transparent pixels stay transparent.
+        assert_eq!(&px[12..16], &[0, 0, 0, 0]);
+
+        // Opaque request: nothing changes.
+        let mut same: Vec<u8> = [bg, [255, 255, 255, 255]].concat();
+        let orig = same.clone();
+        make_background_translucent(&mut same, 2, 1, 0, 1.0);
+        assert_eq!(same, orig);
     }
 }

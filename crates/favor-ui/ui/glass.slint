@@ -1,14 +1,19 @@
 // Window background of FavorOS apps: frosted glass over soft bokeh light in the accent colour.
 // Static (drawn once per resize), so it costs nothing while the window is idle; cards, menus
 // and popups above it are translucent (Theme.surface*), which gives the glass look.
+// With window transparency on, the window's own background (`Theme.window-bg` on the Window)
+// is the translucent tint over the compositor's blurred wallpaper, so the backdrop adds no fill
+// of its own and its light is toned down to keep text crisp.
 import { Theme } from "theme.slint";
 
 export component GlassBackdrop inherits Rectangle {
-    background: Theme.window-bg;
+    // Strength of the sheen and bokeh: softer over real glass.
+    property <float> fx: Theme.glass ? 0.55 : 1.0;
+    background: Theme.glass ? transparent : Theme.window-bg;
     clip: true;
     // Diagonal sheen from the top-left corner.
     Rectangle {
-        background: @linear-gradient(155deg, Theme.accent.transparentize(Theme.dark ? 0.90 : 0.94) 0%, #00000000 42%, #00000000 100%);
+        background: @linear-gradient(155deg, Theme.accent.with-alpha((1 - (Theme.dark ? 0.90 : 0.94)) * root.fx) 0%, #00000000 42%, #00000000 100%);
     }
     // Bokeh: large soft discs of light, the accent and a cooler companion.
     Rectangle {
@@ -17,7 +22,7 @@ export component GlassBackdrop inherits Rectangle {
         width: root.width * 0.62;
         height: self.width;
         border-radius: self.width / 2;
-        background: @radial-gradient(circle, Theme.accent.transparentize(Theme.dark ? 0.84 : 0.90) 0%, Theme.accent.transparentize(1.0) 70%);
+        background: @radial-gradient(circle, Theme.accent.with-alpha((1 - (Theme.dark ? 0.84 : 0.90)) * root.fx) 0%, Theme.accent.transparentize(1.0) 70%);
     }
     Rectangle {
         x: root.width * 0.62;
@@ -25,7 +30,7 @@ export component GlassBackdrop inherits Rectangle {
         width: root.width * 0.55;
         height: self.width;
         border-radius: self.width / 2;
-        background: @radial-gradient(circle, #8B5CF6.mix(Theme.accent, 0.5).transparentize(Theme.dark ? 0.86 : 0.92) 0%, #8B5CF600 70%);
+        background: @radial-gradient(circle, #8B5CF6.mix(Theme.accent, 0.5).with-alpha((1 - (Theme.dark ? 0.86 : 0.92)) * root.fx) 0%, #8B5CF600 70%);
     }
     Rectangle {
         x: root.width * 0.55;
@@ -33,7 +38,7 @@ export component GlassBackdrop inherits Rectangle {
         width: root.width * 0.22;
         height: self.width;
         border-radius: self.width / 2;
-        background: @radial-gradient(circle, #FFFFFF.transparentize(Theme.dark ? 0.93 : 0.80) 0%, #FFFFFF00 70%);
+        background: @radial-gradient(circle, #FFFFFF.with-alpha((1 - (Theme.dark ? 0.93 : 0.80)) * root.fx) 0%, #FFFFFF00 70%);
     }
     Rectangle {
         x: root.width * 0.18;
@@ -41,6 +46,6 @@ export component GlassBackdrop inherits Rectangle {
         width: root.width * 0.16;
         height: self.width;
         border-radius: self.width / 2;
-        background: @radial-gradient(circle, Theme.accent.transparentize(Theme.dark ? 0.90 : 0.94) 0%, Theme.accent.transparentize(1.0) 70%);
+        background: @radial-gradient(circle, Theme.accent.with-alpha((1 - (Theme.dark ? 0.90 : 0.94)) * root.fx) 0%, Theme.accent.transparentize(1.0) 70%);
     }
 }

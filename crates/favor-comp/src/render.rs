@@ -51,6 +51,7 @@ use crate::{
         WallpaperImageElement, WallpaperManager, GAUSSIAN_BLUR_TEX_SHADER,
         WALLPAPER_IMAGE_TEX_SHADER,
     },
+    blur::{mica_src_rect, window_wants_glass, GlassUnderlay, MicaUnderlayElement, MICA_TEX_SHADER},
     builtin_shell::{BuiltinShell, ShellGlesTextureElement},
     decorations::{DecorationTheme, HEADER_BAR_HEIGHT, WINDOW_CORNER_RADIUS},
     drawing::{PointerRenderElement, CLEAR_COLOR, CLEAR_COLOR_FULLSCREEN},
@@ -529,6 +530,8 @@ pub struct GlesShaders {
     pub wallpaper_image: GlesTexProgram,
     pub gaussian_blur: GlesTexProgram,
     pub theme_reveal: GlesTexProgram,
+    /// Blurred wallpaper under frosted-glass app windows.
+    pub mica: GlesTexProgram,
 }
 
 impl GlesShaders {
@@ -630,6 +633,18 @@ impl GlesShaders {
                 UniformName::new("u_ring_alpha", UniformType::_1f),
             ],
         )?;
+        let mica = renderer.compile_custom_texture_shader(
+            MICA_TEX_SHADER,
+            &[
+                UniformName::new("u_frag_mat", UniformType::_4f),
+                UniformName::new("u_frag_off", UniformType::_2f),
+                UniformName::new("u_clip_min", UniformType::_2f),
+                UniformName::new("u_clip_max", UniformType::_2f),
+                UniformName::new("u_radii", UniformType::_4f),
+                UniformName::new("u_saturation", UniformType::_1f),
+                UniformName::new("u_noise", UniformType::_1f),
+            ],
+        )?;
         Ok(Self {
             shadow,
             snap_preview,
@@ -641,6 +656,7 @@ impl GlesShaders {
             wallpaper_image,
             gaussian_blur,
             theme_reveal,
+            mica,
         })
     }
 }
@@ -675,6 +691,8 @@ pub struct ShaderCache {
     window_snapshots: HashMap<u64, WindowSnapshot>,
     closing_snapshots: HashMap<u64, WindowSnapshot>,
     launch_fx_sw_cache: Option<(u64, MemoryRenderBuffer)>,
+    /// Damage ids of the glass underlays, per window.
+    glass_ids: HashMap<u64, Id>,
 }
 
 impl ShaderCache {
@@ -722,6 +740,11 @@ impl ShaderCache {
         };
         self.live_wallpapers.insert(key, compiled.clone());
         compiled
+    }
+
+    /// Stable damage id of the glass underlay of window `window_id`.
+    fn glass_id(&mut self, window_id: u64) -> Id {
+        self.glass_ids.entry(window_id).or_insert_with(Id::new).clone()
     }
 
     /// Return a monotonic `CommitCounter` for `id` that increments only when `state_hash` changes.
@@ -1791,6 +1814,7 @@ smithay::backend::renderer::element::render_elements! {
     Memory=MemoryRenderBufferRenderElement<R>,
     Genie=GenieTextureElement,
     Snapshot=SnapshotTextureElement,
+    Mica=MicaUnderlayElement,
     ThemeReveal=ThemeRevealElement,
     ShellTexture=ShellGlesTextureElement,
     CachedWallpaper=CachedWallpaperElement,
@@ -1813,6 +1837,7 @@ impl<R: FavorRenderer, E: RenderElement<R> + std::fmt::Debug> std::fmt::Debug
             Self::Memory(arg0) => f.debug_tuple("Memory").field(arg0).finish(),
             Self::Genie(arg0) => f.debug_tuple("Genie").field(arg0).finish(),
             Self::Snapshot(arg0) => f.debug_tuple("Snapshot").field(arg0).finish(),
+            Self::Mica(arg0) => f.debug_tuple("Mica").field(arg0).finish(),
             Self::ThemeReveal(arg0) => f.debug_tuple("ThemeReveal").field(arg0).finish(),
             Self::ShellTexture(arg0) => f.debug_tuple("ShellTexture").field(arg0).finish(),
             Self::CachedWallpaper(arg0) => f.debug_tuple("CachedWallpaper").field(arg0).finish(),
@@ -1973,6 +1998,7 @@ pub fn prepare_window_snapshots<R>(
             closing.start_roundness < 0.5,
             false,
             theme,
+            None,
         ) {
             shader_cache.closing_snapshots.insert(closing.id, snap);
         }
@@ -1990,8 +2016,12 @@ pub fn prepare_window_snapshots<R>(
         .closing_snapshots
         .retain(|&cid, snap| ctx_matches(snap) && wm.closing.iter().any(|c| c.id == cid));
 
+    let live_ids: std::collections::HashSet<u64> = wm.windows.iter().map(|w| w.window.id()).collect();
+    shader_cache.glass_ids.retain(|wid, _| live_ids.contains(wid));
+
     // 3. Capture pending snapshots for active windows (Minimize/Unminimize/Geometry/Pre-close).
     let active_id = wm.active_window_id;
+    let glass_level = if gles_ctx.is_some() { wm.settings.appearance.effective_window_transparency() } else { 0 };
     for win in &mut wm.windows {
         if !win.needs_snapshot {
             continue;
@@ -2008,6 +2038,7 @@ pub fn prepare_window_snapshots<R>(
             maximized,
             win.snapshot_bake_rounded,
             theme,
+            Some((win.location, glass_level)),
         ) {
             shader_cache.window_snapshots.insert(win.id, snap);
         }
@@ -2024,6 +2055,7 @@ fn capture_single_window_snapshot<R>(
     maximized: bool,
     bake_rounded: bool,
     theme: DecorationTheme,
+    glass_at: Option<(Point<i32, Logical>, u8)>,
 ) -> Option<WindowSnapshot>
 where
     R: FavorRenderer,
@@ -2040,6 +2072,21 @@ where
 
     let shaders = renderer.gles_shaders(shader_cache);
     let local_geo = Rectangle::from_size(frame_size);
+    // Glass windows keep their frosted backdrop in the snapshot (it travels with the window
+    // through minimize / close / maximize animations): the blur of the output under it.
+    let glass = glass_at.filter(|(_, level)| *level > 0).and_then(|(origin, level)| {
+        let sh = shaders.as_ref()?;
+        let center = origin + Point::from((frame_size.w / 2, frame_size.h / 2));
+        let (geo, frame) = crate::blur::output_frame_at(center)?;
+        Some(GlassUnderlay {
+            frame,
+            program: sh.mica.clone(),
+            uv_offset: (origin - geo.loc).to_f64(),
+            output_size: geo.size.to_f64(),
+            level,
+            used: std::cell::Cell::new(false),
+        })
+    });
     let transform = WindowVisualTransform {
         rect: local_geo.to_f64(),
         alpha: 1.0,
@@ -2064,6 +2111,7 @@ where
         window.shadow_id(),
         theme,
         WindowAnimRender::default(),
+        glass.as_ref(),
     );
     if elems.is_empty() {
         return None;
@@ -2272,6 +2320,7 @@ fn push_window_elements<R>(
     shadow_id: Id,
     theme: DecorationTheme,
     anim_render: WindowAnimRender<'_>,
+    glass: Option<&GlassUnderlay>,
 ) where
     R: FavorRenderer,
     R::TextureId: Clone + Send + Texture + 'static,
@@ -2407,6 +2456,12 @@ fn push_window_elements<R>(
 
     let is_ssd = window.is_ssd();
     let header_h = if is_ssd { HEADER_BAR_HEIGHT } else { 0 };
+    // Frosted glass for FavorOS app windows (blurred wallpaper under a translucent window).
+    let glass = glass.filter(|g| {
+        let (app_id, _) = window.app_id_and_title();
+        window_wants_glass(&app_id, is_ssd, g.level, shaders.is_some())
+    });
+    let header_bg_alpha = glass.map_or(1.0, |g| crate::blur::header_bg_opacity(g.level, theme.dark));
     let base_w = window_geo.size.w.max(1) as f64;
     let base_client_h = window_geo.size.h.max(1) as f64;
     let base_h = (window_geo.size.h + header_h).max(1) as f64;
@@ -2498,6 +2553,7 @@ fn push_window_elements<R>(
                 maximized,
                 bake_header_rounded,
                 theme,
+                header_bg_alpha,
             );
             let header_loc_phys = Point::from((vis_x, vis_y)).to_physical(scale);
             let header_dst_log = Size::from((
@@ -2597,7 +2653,7 @@ fn push_window_elements<R>(
             // 3b. Under the client's top edge, a strip in the headerbar's colour: programs that
             //     round their own top corners (Firefox and other GTK apps drawing a CSD-style
             //     frame under our headerbar) would otherwise show the wallpaper there.
-            if is_ssd && vis_header_h >= 1.0 && vis_client_h >= 1.0 {
+            if is_ssd && glass.is_none() && vis_header_h >= 1.0 && vis_client_h >= 1.0 {
                 let mut deco = window.decoration_state();
                 let [r, g, b, a] = deco.header_bar.base_color();
                 let a = a * transform.alpha;
@@ -2620,6 +2676,40 @@ fn push_window_elements<R>(
                     )));
                 }
             }
+        }
+    }
+
+    // 3c. Frosted glass: the blurred wallpaper under the window, rounded like it, between the
+    //     window and its shadow. Cached texture + stable commit: no work while nothing changes.
+    if let Some(g) = glass.filter(|_| !skip_live_content) {
+        if renderer
+            .as_gles_renderer_mut()
+            .is_some_and(|r| r.context_id() == g.frame.context_id)
+        {
+            let area = Rectangle::new(Point::from((vis_x, vis_y)), Size::from((vis_w, vis_h)));
+            let uv_rect = Rectangle::new(area.loc + g.uv_offset, area.size);
+            let src = mica_src_rect(uv_rect, g.output_size, g.frame.texture.size());
+            let id = shader_cache.glass_id(window.id());
+            let hash = hash_f32s(&[
+                src.loc.x as f32,
+                src.loc.y as f32,
+                src.size.w as f32,
+                src.size.h as f32,
+                r_log,
+                transform.alpha,
+            ]) ^ g.frame.generation.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            let commit = shader_cache.commit_for(&id, hash);
+            out.push(OutputRenderElements::Mica(MicaUnderlayElement::new(
+                g.frame.texture.clone(),
+                g.program.clone(),
+                id,
+                commit,
+                area,
+                src,
+                r_log,
+                transform.alpha,
+            )));
+            g.used.set(true);
         }
     }
 
@@ -3158,6 +3248,22 @@ where
     let shaders = renderer.gles_shaders(shader_cache);
     let theme = DecorationTheme::from_appearance(&wm.settings.appearance);
 
+    // Frosted-glass windows sample this output's blurred wallpaper (built in `prepare_render`).
+    let glass_level = background.glass_level();
+    let gles_ctx = renderer.as_gles_renderer_mut().map(|g| g.context_id());
+    let glass: Option<GlassUnderlay> = match (shaders.as_ref(), gles_ctx) {
+        (Some(sh), Some(ctx)) if glass_level > 0 => background.mica_frame(&output.name(), &ctx).map(|frame| GlassUnderlay {
+            frame,
+            program: sh.mica.clone(),
+            uv_offset: Point::from((0.0, 0.0)),
+            output_size: output_geo.size.to_f64(),
+            level: glass_level,
+            used: std::cell::Cell::new(false),
+        }),
+        _ => None,
+    };
+    crate::blur::remember_output_frame(output_geo, glass.as_ref().map(|g| g.frame.clone()));
+
     let mut elements = custom_elements
         .into_iter()
         .map(OutputRenderElements::from)
@@ -3333,6 +3439,7 @@ where
                             win.window.shadow_id(),
                             theme,
                             WindowAnimRender::default(),
+                            glass.as_ref(),
                         );
                     }
                 }
@@ -3431,6 +3538,7 @@ where
                         win.window.shadow_id(),
                         theme,
                         WindowAnimRender::default(),
+                        glass.as_ref(),
                     );
                 }
             }
@@ -3511,6 +3619,7 @@ where
                         win.window.shadow_id(),
                         theme,
                         WindowAnimRender::default(),
+                        glass.as_ref(),
                     );
                 }
             }
@@ -3554,6 +3663,7 @@ where
                         snapshot_only: true,
                         ..Default::default()
                     },
+                    glass.as_ref(),
                 );
             }
 
@@ -3610,6 +3720,7 @@ where
                     win.window.shadow_id(),
                     theme,
                     anim_render,
+                    glass.as_ref(),
                 );
 
                 if snap_preview_pending
@@ -3654,6 +3765,10 @@ where
         builtin_shell.render_desktop_element(output, primary_output_name, renderer)
     {
         elements.push(desktop_elem);
+    }
+
+    if glass.as_ref().is_some_and(|g| g.used.get()) {
+        background.note_glass_demand(&output.name());
     }
 
     // Live shader or static image wallpaper (GPU on GLES, cached CPU buffer on Pixman).
@@ -3789,6 +3904,7 @@ where
             win.window.shadow_id(),
             theme,
             WindowAnimRender::default(),
+            None,
         );
     }
 
@@ -3853,6 +3969,7 @@ where
         window.shadow_id(),
         theme,
         WindowAnimRender::default(),
+        None,
     );
 
     match renderer.capture_elements_rgba(thumb_phys, thumb_scale, &elems, Color32F::TRANSPARENT) {
@@ -3915,6 +4032,7 @@ where
         window.shadow_id(),
         theme,
         WindowAnimRender::default(),
+        None,
     );
 
     renderer.capture_elements_rgba(canvas_phys, scale, &elems, Color32F::TRANSPARENT)

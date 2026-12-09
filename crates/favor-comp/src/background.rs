@@ -2,7 +2,7 @@ use std::{
     collections::HashMap,
     path::{Path, PathBuf},
     sync::Arc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use smithay::{
@@ -33,6 +33,7 @@ use favor_wallpaper::{
 
 use crate::{
     anim::{Easing, Tween},
+    blur::{mica_action, mica_texture_size, MicaAction, MicaFrame, MicaTargets, MICA_DEMAND_HOLD},
     render::{OutputRenderElements, ShaderCache, FavorPixelShaderElement, FavorRenderer},
     shell::WindowRenderElement,
 };
@@ -827,6 +828,23 @@ pub struct WallpaperManager {
     pixman_cache: HashMap<String, PixmanCachedBg>,
     has_rendered_once: bool,
     pixman_mode: bool,
+
+    /// Effective frosted-glass level of app windows (0 = off).
+    glass_level: u8,
+    /// Blurred wallpaper per output for glass windows (GLES only).
+    mica: HashMap<String, MicaCache>,
+    /// When a glass window was last drawn on each output.
+    mica_demand: HashMap<String, Instant>,
+}
+
+/// One output's blurred wallpaper for glass windows and the state it was built from.
+#[derive(Debug)]
+struct MicaCache {
+    targets: MicaTargets,
+    key: u64,
+    built: bool,
+    built_at: Instant,
+    generation: u64,
 }
 
 impl Default for WallpaperManager {
@@ -881,6 +899,9 @@ impl WallpaperManager {
             pixman_cache: HashMap::new(),
             has_rendered_once: false,
             pixman_mode: false,
+            glass_level: appearance.effective_window_transparency(),
+            mica: HashMap::new(),
+            mica_demand: HashMap::new(),
         };
         let trimmed = appearance.wallpaper_image.trim();
         if !trimmed.is_empty() {
@@ -910,6 +931,17 @@ impl WallpaperManager {
         let new_fps = appearance.wallpaper_fps;
         let new_anims = appearance.animations;
 
+        let glass = appearance.effective_window_transparency();
+        let glass_changed = glass != self.glass_level;
+        if glass_changed {
+            self.glass_level = glass;
+            if glass == 0 {
+                // Free the blur textures while glass is off.
+                self.mica.clear();
+                self.mica_demand.clear();
+            }
+        }
+
         let changed = new_live != self.desired_live
             || new_dark != self.desired_dark
             || new_accent != self.desired_accent
@@ -919,7 +951,7 @@ impl WallpaperManager {
             || new_fps != self.wallpaper_fps
             || new_anims != self.animations_enabled;
         if !changed {
-            return false;
+            return glass_changed;
         }
 
         self.animations_enabled = new_anims;
@@ -1325,6 +1357,117 @@ impl WallpaperManager {
         hash_u64s(&vals[..n])
     }
 
+    /// Effective frosted-glass level of app windows (0 = off).
+    pub fn glass_level(&self) -> u8 {
+        self.glass_level
+    }
+
+    /// The blurred wallpaper of `output_name` for glass windows, when built on GPU context `ctx`.
+    pub fn mica_frame(&self, output_name: &str, ctx: &ContextId<GlesTexture>) -> Option<MicaFrame> {
+        let m = self.mica.get(output_name)?;
+        (self.glass_level > 0 && m.built && m.targets.context_id == *ctx).then(|| MicaFrame {
+            context_id: m.targets.context_id.clone(),
+            texture: m.targets.out.clone(),
+            generation: m.generation,
+        })
+    }
+
+    /// A glass window was drawn on `output_name`: keep its blur following an animated wallpaper.
+    pub fn note_glass_demand(&mut self, output_name: &str) {
+        self.mica_demand.insert(output_name.to_string(), Instant::now());
+    }
+
+    /// Hash of everything that changes the wallpaper under glass windows (not the lock/overview
+    /// look: the glass always shows the plain desktop wallpaper).
+    fn mica_key(&self, size: Size<i32, Physical>) -> u64 {
+        fn tag(layer: &WallpaperLayer) -> [u64; 4] {
+            match layer {
+                WallpaperLayer::Live { kind, dark } => [1, live_wallpaper_cache_key(*kind) as u64, u64::from(*dark), 0],
+                WallpaperLayer::Image { generation, fit, dark, gles, cpu, .. } => [
+                    2,
+                    *generation,
+                    (*fit as u64) | (u64::from(*dark) << 8),
+                    u64::from(gles.is_some()) | (u64::from(cpu.is_some()) << 1),
+                ],
+            }
+        }
+        let crossfade = self.crossfade.map(|t| t.value().clamp(0.0, 1.0) as f32).unwrap_or(1.0);
+        let has_prev = self.previous.is_some() && crossfade < 0.999;
+        let live_time = if self.animate_wallpaper { self.live_time } else { WALLPAPER_STATIC_TIME_SECS };
+        let mut v: Vec<u64> = vec![size.w as u64, size.h as u64, crossfade.to_bits() as u64];
+        if self.has_live_layer() {
+            v.push(live_time.to_bits() as u64);
+            v.extend(self.accent_current.map(|c| c.to_bits() as u64));
+        }
+        v.extend(tag(&self.current));
+        if has_prev {
+            if let Some(prev) = self.previous.as_ref() {
+                v.extend(tag(prev));
+            }
+        }
+        hash_u64s(&v)
+    }
+
+    /// Builds or refreshes the blurred wallpaper for glass windows on `output_name` (see
+    /// [`crate::blur::mica_action`]); nothing happens while glass is off or the state is unchanged.
+    fn prepare_mica(
+        &mut self,
+        gles: &mut GlesRenderer,
+        shader_cache: &mut ShaderCache,
+        blur_prog: Option<&GlesTexProgram>,
+        output_name: &str,
+        output_phys_size: Size<i32, Physical>,
+    ) {
+        if self.glass_level == 0 || output_phys_size.w <= 0 || output_phys_size.h <= 0 {
+            return;
+        }
+        let Some(blur_prog) = blur_prog else { return };
+        let size = mica_texture_size(output_phys_size);
+        let ctx = gles.context_id();
+        let key = self.mica_key(size);
+        let usable = self
+            .mica
+            .get(output_name)
+            .filter(|m| m.targets.context_id == ctx && m.targets.size == size);
+        let cached_key = usable.and_then(|m| m.built.then_some(m.key));
+        let since_build = usable.map(|m| m.built_at.elapsed()).unwrap_or(Duration::MAX);
+        let animating = self.is_live_animating() || self.has_transition_animations();
+        let demanded = self
+            .mica_demand
+            .get(output_name)
+            .is_some_and(|t| t.elapsed() <= MICA_DEMAND_HOLD);
+        if mica_action(cached_key, since_build, key, animating, demanded) == MicaAction::Keep {
+            return;
+        }
+
+        let mut entry = match self.mica.remove(output_name) {
+            Some(m) if m.targets.context_id == ctx && m.targets.size == size => m,
+            _ => match MicaTargets::new(gles, size) {
+                Ok(targets) => MicaCache { targets, key: 0, built: false, built_at: Instant::now(), generation: 0 },
+                Err(err) => {
+                    warn!("Failed to allocate glass blur textures: {err}");
+                    return;
+                }
+            },
+        };
+        let res = self
+            .render_to_texture(gles, shader_cache, &mut entry.targets.src, size, Some(0.0))
+            .and_then(|()| entry.targets.blur(gles, blur_prog));
+        match res {
+            Ok(()) => {
+                entry.key = key;
+                entry.built = true;
+                entry.built_at = Instant::now();
+                entry.generation = entry.generation.wrapping_add(1);
+            }
+            Err(err) => {
+                warn!("Failed to blur the wallpaper for glass windows: {err}");
+                entry.built = false;
+            }
+        }
+        self.mica.insert(output_name.to_string(), entry);
+    }
+
     fn has_live_layer(&self) -> bool {
         matches!(self.current, WallpaperLayer::Live { .. })
             || matches!(self.previous, Some(WallpaperLayer::Live { .. }))
@@ -1364,6 +1507,8 @@ impl WallpaperManager {
         if let Some(prev) = self.previous.as_mut() {
             ensure_layer_gles(prev, gles, blur_prog.as_ref(), need_blur, max_output_size);
         }
+
+        self.prepare_mica(gles, shader_cache, blur_prog.as_ref(), output_name, output_phys_size);
 
         // Release cached live frame textures once switched to a pure static image wallpaper.
         if !self.has_live_layer() {

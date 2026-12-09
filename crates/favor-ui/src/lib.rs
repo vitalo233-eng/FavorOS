@@ -69,6 +69,18 @@ pub fn init_app(app_id: &str, language: &str) {
     apply_language(language);
 }
 
+/// Effective window transparency level for `Theme.window-transparency` (0 none, 1 subtle,
+/// 2 strong). Off when the compositor draws no blur (blur switched off, effects off for lack of
+/// graphics acceleration) and with the software renderer, whose window buffer has no alpha.
+pub fn window_transparency(settings: &favor_config::Settings) -> i32 {
+    let software = std::env::var("SLINT_BACKEND").is_ok_and(|b| b.contains("software"));
+    if software {
+        0
+    } else {
+        i32::from(settings.appearance.effective_window_transparency())
+    }
+}
+
 /// Accent colour for the Slint `Theme.accent` property.
 pub fn accent_color(accent: favor_config::Accent) -> slint::Color {
     let rgb = accent.rgb();
@@ -169,6 +181,9 @@ macro_rules! follow_settings {
         let weak = $ui.as_weak();
         let root = $crate::favor_config::favor_root();
         let mut watch = $crate::favor_config::Watcher::new(&root);
+        // Window transparency is applied right away (the other values are set by each app).
+        $ui.global::<$theme>()
+            .set_window_transparency($crate::window_transparency(&$crate::favor_config::Settings::load(&root)));
         let mut lang = $crate::favor_config::i18n::lang().to_string();
         let timer = slint::Timer::default();
         timer.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(400), move || {
@@ -181,6 +196,7 @@ macro_rules! follow_settings {
             t.set_dark(s.appearance.dark);
             t.set_accent($crate::accent_color(s.appearance.accent));
             t.set_animations(s.appearance.animations);
+            t.set_window_transparency($crate::window_transparency(&s));
             $crate::apply_accessibility!(t, &s);
             if s.locale.language != lang {
                 lang = s.locale.language.clone();
@@ -190,6 +206,31 @@ macro_rules! follow_settings {
         // The watcher lives as long as the app.
         std::mem::forget(timer);
     }};
+}
+
+#[cfg(test)]
+mod tests {
+    /// `Theme.window-opacity` in `ui/theme.slint` must use the same numbers as the compositor's
+    /// `favor_config::window_bg_opacity` (header tint and readability checks rely on them).
+    #[test]
+    fn theme_window_opacity_matches_config() {
+        let theme = include_str!("../ui/theme.slint");
+        let start = theme.find("out property <float> window-opacity").expect("window-opacity in theme.slint");
+        let end = start + theme[start..].find(';').expect("end of window-opacity");
+        let expr = &theme[start..end];
+        let want = format!(
+            "window-transparency == 1 ? (dark ? {} : {})",
+            favor_config::window_bg_opacity(1, true),
+            favor_config::window_bg_opacity(1, false)
+        );
+        assert!(expr.contains(&want), "{expr}\nmissing: {want}");
+        let want = format!(
+            "(dark ? {} : {})",
+            favor_config::window_bg_opacity(2, true),
+            favor_config::window_bg_opacity(2, false)
+        );
+        assert!(expr.trim_end().ends_with(&want), "{expr}\nmissing: {want}");
+    }
 }
 
 /// Applies Settings → Accessibility (high contrast, large text) to an app's `Theme` global:

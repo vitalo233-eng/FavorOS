@@ -5,6 +5,7 @@
 pub mod anim;
 pub mod autostart;
 pub mod background;
+pub mod blur;
 pub mod builtin_shell;
 pub mod clip_history;
 pub mod cursor;

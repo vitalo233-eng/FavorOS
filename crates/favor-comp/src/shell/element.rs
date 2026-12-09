@@ -504,6 +504,7 @@ where
                 false,
                 true,
                 Default::default(),
+                1.0,
             );
             let header_loc = location + window_geo.loc.to_physical_precise_round(scale);
             let mut vec = Vec::new();

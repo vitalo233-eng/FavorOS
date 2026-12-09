@@ -157,6 +157,38 @@ pub struct Appearance {
     /// Effects (animations, moving wallpaper, blur) were turned off automatically because the
     /// computer has no graphics acceleration; they come back by themselves when it has.
     pub effects_auto_off: bool,
+    /// Frosted-glass app windows: 0 none (opaque), 1 light, 2 strong. The compositor draws the
+    /// blurred wallpaper under translucent FavorOS app windows (GPU and `blur` only).
+    pub window_transparency: u8,
+}
+
+/// Highest `Appearance::window_transparency` level.
+pub const WINDOW_TRANSPARENCY_MAX: u8 = 2;
+
+/// Opacity of an app window's background for a transparency level (clamped to
+/// `0..=WINDOW_TRANSPARENCY_MAX`). Light windows need more body than dark ones: dark text over a
+/// bright wallpaper loses contrast sooner than light text over a dimmed one.
+pub fn window_bg_opacity(level: u8, dark: bool) -> f32 {
+    match (level.min(WINDOW_TRANSPARENCY_MAX), dark) {
+        (0, _) => 1.0,
+        (1, true) => 0.72,
+        (1, false) => 0.78,
+        (_, true) => 0.55,
+        (_, false) => 0.62,
+    }
+}
+
+impl Appearance {
+    /// Transparency level that is actually in effect: none without blur or when effects were
+    /// switched off for lack of graphics acceleration (an unblurred see-through window is
+    /// unreadable).
+    pub fn effective_window_transparency(&self) -> u8 {
+        if !self.blur || self.effects_auto_off {
+            0
+        } else {
+            self.window_transparency.min(WINDOW_TRANSPARENCY_MAX)
+        }
+    }
 }
 
 /// True when a hardware GPU driver (amdgpu, i915, nouveau, nvidia, …) drives a render node.
@@ -212,6 +244,7 @@ impl Default for Appearance {
             blur: true,
             scale_percent: 100,
             effects_auto_off: false,
+            window_transparency: 1,
         }
     }
 }
@@ -1223,6 +1256,42 @@ mod tests {
         let genie = Settings::from_toml("[appearance]\nminimize_style = \"genie\"\n");
         assert_eq!(genie.appearance.minimize_style, MinimizeStyle::Genie);
         assert!(genie.to_toml().contains("minimize_style = \"genie\""));
+    }
+
+    #[test]
+    fn window_transparency_default_roundtrip_and_opacity() {
+        let def = Settings::default();
+        assert_eq!(def.appearance.window_transparency, 1);
+        let legacy = Settings::from_toml("[appearance]\nblur = true\n");
+        assert_eq!(legacy.appearance.window_transparency, 1);
+        let strong = Settings::from_toml("[appearance]\nwindow_transparency = 2\n");
+        assert_eq!(strong.appearance.window_transparency, 2);
+        assert!(strong.to_toml().contains("window_transparency = 2"));
+
+        assert_eq!(window_bg_opacity(0, true), 1.0);
+        assert_eq!(window_bg_opacity(0, false), 1.0);
+        assert!(window_bg_opacity(1, true) > window_bg_opacity(2, true));
+        assert!(window_bg_opacity(1, false) > window_bg_opacity(2, false));
+        // Light theme keeps more body than dark at every level.
+        assert!(window_bg_opacity(1, false) > window_bg_opacity(1, true));
+        assert!(window_bg_opacity(2, false) > window_bg_opacity(2, true));
+        assert_eq!(window_bg_opacity(9, true), window_bg_opacity(2, true));
+        for l in 0..=2 {
+            for d in [false, true] {
+                let o = window_bg_opacity(l, d);
+                assert!((0.5..=1.0).contains(&o), "readability floor: {l} {d} {o}");
+            }
+        }
+
+        let mut a = Appearance { window_transparency: 2, ..Appearance::default() };
+        assert_eq!(a.effective_window_transparency(), 2);
+        a.window_transparency = 7;
+        assert_eq!(a.effective_window_transparency(), 2);
+        a.blur = false;
+        assert_eq!(a.effective_window_transparency(), 0);
+        a.blur = true;
+        a.effects_auto_off = true;
+        assert_eq!(a.effective_window_transparency(), 0);
     }
 
     #[test]

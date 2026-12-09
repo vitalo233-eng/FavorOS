@@ -10,10 +10,25 @@ export global Theme {
     in-out property <bool> high-contrast: false;
     in-out property <float> text-scale: 1.0;
 
+    // Frosted-glass windows (Settings → Appearance → Window transparency): 0 none, 1 subtle,
+    // 2 strong. Apps get the effective level from `favor_ui::follow_settings!`; the compositor
+    // draws the blurred wallpaper under the window. Opacities match
+    // `favor_config::window_bg_opacity` (checked by a test in favor-ui).
+    in-out property <int> window-transparency: 0;
+    out property <float> window-opacity: high-contrast || window-transparency <= 0 ? 1.0
+        : window-transparency == 1 ? (dark ? 0.72 : 0.78)
+        : (dark ? 0.55 : 0.62);
+    out property <bool> glass: window-opacity < 0.999;
+
     // Surfaces (window background → cards → raised elements), toned by the accent colour: a
     // violet accent gives violet-navy windows, an emerald one green-navy (Settings → Appearance).
     // `mix(accent, f)` keeps `f` of the base; the default ocean accent stays close to the classic navy.
-    out property <color> window-bg: high-contrast ? (dark ? #000000 : #FFFFFF) : dark ? #090D19.mix(accent, 0.93) : #F4F6FB.mix(accent, 0.95);
+    // `window-solid` is always opaque (dialogs, popovers); `window-bg` is the window's own
+    // background and turns translucent with window transparency.
+    out property <color> window-solid: high-contrast ? (dark ? #000000 : #FFFFFF) : dark ? #090D19.mix(accent, 0.93) : #F4F6FB.mix(accent, 0.95);
+    out property <color> window-bg: window-solid.with-alpha(window-opacity);
+    // Sidebars over glass: a little denser than the main area (macOS-style); clear when opaque.
+    out property <color> sidebar-bg: glass ? window-solid.with-alpha(dark ? 0.30 : 0.34) : transparent;
     // Translucent: the bokeh of the window background glows through cards, menus and popups.
     out property <color> surface: dark ? #10162AC4.mix(accent.transparentize(0.22), 0.92) : #FFFFFFC0.mix(accent.transparentize(0.22), 0.97);
     out property <color> surface-2: dark ? #161E36D8.mix(accent.transparentize(0.14), 0.91) : #EEF2F9D8.mix(accent.transparentize(0.14), 0.95);
