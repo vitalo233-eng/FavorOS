@@ -3,8 +3,8 @@ use std::time::Duration;
 use smithay::utils::{Logical, Point, Rectangle, Size};
 use favor_config::{DockPosition, MinimizeStyle};
 
-/// Duration of the window close animation (190 ms, ease-out).
-pub const WINDOW_CLOSE_DURATION: Duration = Duration::from_millis(190);
+/// Duration of the window close animation (240 ms, ease-out): shrink and dissolve.
+pub const WINDOW_CLOSE_DURATION: Duration = Duration::from_millis(240);
 /// Legacy alias kept for callers referencing the open/close duration constant.
 pub const WINDOW_OPEN_CLOSE_DURATION: Duration = WINDOW_CLOSE_DURATION;
 /// Duration of the opacity fade-in when opening a window (140 ms).
@@ -23,9 +23,9 @@ pub const WINDOW_OPEN_START_SCALE: f64 = 0.94;
 /// Starting scale for a window launched directly from a dock icon.
 pub const WINDOW_DOCK_OPEN_START_SCALE: f64 = 0.42;
 /// Ending scale for a closing window.
-pub const WINDOW_CLOSE_END_SCALE: f64 = 0.88;
+pub const WINDOW_CLOSE_END_SCALE: f64 = 0.86;
 /// Downward logical pixel drift during the close animation.
-pub const WINDOW_CLOSE_OFFSET_Y: f64 = 8.0;
+pub const WINDOW_CLOSE_OFFSET_Y: f64 = 0.0;
 /// Ending scale for the fallback scale minimize animation.
 pub const WINDOW_MINIMIZE_END_SCALE: f64 = 0.16;
 
@@ -1198,7 +1198,8 @@ impl WindowAnim {
     }
 }
 
-/// Evaluate scale (1.0 -> 0.88), downward drift (+8 px), and ease-out alpha for a closing window.
+/// Closing window: shrinks towards its centre (1.0 -> 0.86) and dissolves. The alpha lags the
+/// scale a little (1 - p^1.3), so the shrink reads before the window is gone.
 pub fn evaluate_close_transform(
     start_rect: Rectangle<f64, Logical>,
     start_alpha: f32,
@@ -1207,7 +1208,7 @@ pub fn evaluate_close_transform(
 ) -> WindowVisualTransform {
     let p = progress.clamp(0.0, 1.0);
     let scale = 1.0 + (WINDOW_CLOSE_END_SCALE - 1.0) * p;
-    let alpha = (start_alpha * (1.0 - p) as f32).clamp(0.0, 1.0);
+    let alpha = (start_alpha * (1.0 - p.powf(1.3)) as f32).clamp(0.0, 1.0);
     let mut tr = scaled_centered_transform(start_rect, scale, alpha);
     tr.rect.loc.y += WINDOW_CLOSE_OFFSET_Y * p;
     tr.roundness = start_roundness;
@@ -1358,7 +1359,7 @@ mod tests {
     }
 
     #[test]
-    fn close_transform_scales_to_088_with_downward_drift_and_ease_out_alpha() {
+    fn close_transform_shrinks_to_centre_and_dissolves() {
         let rect = Rectangle::new((100.0, 100.0).into(), (800.0, 600.0).into());
         let start = evaluate_close_transform(rect, 1.0, 1.0, 0.0);
         assert!((start.alpha - 1.0).abs() < 1e-6);
@@ -1367,8 +1368,9 @@ mod tests {
         assert!((start.rect.loc.y - 100.0).abs() < 1e-3);
 
         let mid = evaluate_close_transform(rect, 1.0, 1.0, 0.5);
-        assert!((mid.alpha - 0.5).abs() < 1e-5);
-        assert!((mid.shadow_alpha - 0.5).abs() < 1e-5);
+        let mid_alpha = 1.0 - 0.5f64.powf(1.3) as f32;
+        assert!((mid.alpha - mid_alpha).abs() < 1e-5);
+        assert!((mid.shadow_alpha - mid_alpha).abs() < 1e-5);
         let mid_cy = mid.rect.loc.y + mid.rect.size.h * 0.5;
         let orig_cy = rect.loc.y + rect.size.h * 0.5;
         assert!((mid_cy - (orig_cy + WINDOW_CLOSE_OFFSET_Y * 0.5)).abs() < 1e-3);

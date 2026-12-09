@@ -3042,6 +3042,8 @@ mod tests {
     #[test]
     fn wallpaper_manager_crossfade_and_lock_transition_settle_cleanly() {
         let mut appearance = Appearance::default();
+        // Still wallpaper: this test is about crossfades, not the live animation.
+        appearance.animate_wallpaper = false;
         let mut mgr = WallpaperManager::new(&appearance, None);
         mgr.has_rendered_once = true;
         assert!(!mgr.has_transition_animations());
