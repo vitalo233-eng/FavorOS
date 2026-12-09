@@ -12,7 +12,7 @@ use smithay::{
         touch::{GrabStartData as TouchGrabStartData, TouchGrab},
     },
     reexports::wayland_protocols::xdg::shell::server::xdg_toplevel,
-    utils::{IsAlive, Logical, Point, Serial, Size, SERIAL_COUNTER as SCOUNTER},
+    utils::{IsAlive, Logical, Point, Rectangle, Serial, Size, SERIAL_COUNTER as SCOUNTER},
     wayland::{compositor::with_states, shell::xdg::SurfaceCachedState},
 };
 
@@ -32,6 +32,63 @@ pub struct PointerMoveSurfaceGrab<BackendData: Backend + 'static> {
 }
 
 const DRAG_UNSNAP_THRESHOLD_PX: f64 = 6.0;
+/// A dragged window's edge sticks to a screen edge or a neighbour's edge this close.
+const MAGNET_PX: i32 = 12;
+
+/// Magnetic edges: the window's top-left after sticking to the work area's edges and to the
+/// facing edges of other windows (when they overlap along the other axis). Each axis on its
+/// own, the nearest target within [`MAGNET_PX`] wins; moving further away frees it again.
+fn magnet_location(
+    loc: Point<i32, Logical>,
+    size: Size<i32, Logical>,
+    work_area: Rectangle<i32, Logical>,
+    others: &[Rectangle<i32, Logical>],
+) -> Point<i32, Logical> {
+    let (w, h) = (size.w, size.h);
+    let pick = |cur: i32, cands: Vec<i32>| -> i32 {
+        cands
+            .into_iter()
+            .filter(|c| (c - cur).abs() <= MAGNET_PX)
+            .min_by_key(|c| (c - cur).abs())
+            .unwrap_or(cur)
+    };
+    let (wl, wt) = (work_area.loc.x, work_area.loc.y);
+    let (wr, wb) = (wl + work_area.size.w, wt + work_area.size.h);
+    let mut xs = vec![wl, wr - w];
+    let mut ys = vec![wt, wb - h];
+    for o in others {
+        let (ol, ot, or, ob) = (o.loc.x, o.loc.y, o.loc.x + o.size.w, o.loc.y + o.size.h);
+        // Side by side: only when the windows share some height.
+        if loc.y < ob && loc.y + h > ot {
+            xs.push(or);
+            xs.push(ol - w);
+        }
+        // One above the other: only when they share some width.
+        if loc.x < or && loc.x + w > ol {
+            ys.push(ob);
+            ys.push(ot - h);
+        }
+    }
+    Point::from((pick(loc.x, xs), pick(loc.y, ys)))
+}
+
+/// [`magnet_location`] against the other windows of the active workspace.
+fn magnet_for<BackendData: Backend + 'static>(
+    data: &FavorState<BackendData>,
+    window: &WindowElement,
+    loc: Point<i32, Logical>,
+    work_area: Rectangle<i32, Logical>,
+) -> Point<i32, Logical> {
+    let me = window.id();
+    let ws = data.wm.workspaces.active();
+    let others: Vec<Rectangle<i32, Logical>> = data
+        .wm
+        .visible_windows_on_workspace(ws)
+        .filter(|w| w.id != me && !w.minimized)
+        .map(|w| w.frame_rect())
+        .collect();
+    magnet_location(loc, window.geometry().size, work_area, &others)
+}
 
 impl<BackendData: Backend + 'static> PointerGrab<FavorState<BackendData>>
     for PointerMoveSurfaceGrab<BackendData>
@@ -63,6 +120,7 @@ impl<BackendData: Backend + 'static> PointerGrab<FavorState<BackendData>>
 
         let work_area = data.work_area_for_point(event.location);
         let mut new_location = (self.initial_window_location.to_f64() + delta).to_i32_round();
+        new_location = magnet_for(data, &self.window, new_location, work_area);
         if new_location.y < work_area.loc.y {
             new_location.y = work_area.loc.y;
         }
@@ -300,6 +358,7 @@ impl<BackendData: Backend> TouchGrab<FavorState<BackendData>> for TouchMoveSurfa
         let delta = event.location - self.start_data.location;
         let work_area = data.work_area_for_point(event.location);
         let mut new_location = (self.initial_window_location.to_f64() + delta).to_i32_round();
+        new_location = magnet_for(data, &self.window, new_location, work_area);
         if new_location.y < work_area.loc.y {
             new_location.y = work_area.loc.y;
         }
@@ -868,4 +927,22 @@ impl<BackendData: Backend> TouchGrab<FavorState<BackendData>> for TouchResizeSur
     }
 
     fn unset(&mut self, _data: &mut FavorState<BackendData>) {}
+}
+
+#[cfg(test)]
+mod magnet_tests {
+    use super::*;
+
+    #[test]
+    fn magnet_sticks_to_screen_and_neighbour_edges() {
+        let wa = Rectangle::new((0, 34).into(), (1920, 1000).into());
+        let size = Size::from((800, 600));
+        assert_eq!(magnet_location((9, 200).into(), size, wa, &[]).x, 0);
+        assert_eq!(magnet_location((20, 200).into(), size, wa, &[]).x, 20);
+        assert_eq!(magnet_location((1115, 200).into(), size, wa, &[]).x, 1120);
+        assert_eq!(magnet_location((300, 430).into(), size, wa, &[]).y, 434);
+        let other = Rectangle::new((1000, 100).into(), (500, 500).into());
+        assert_eq!(magnet_location((195, 300).into(), size, wa, &[other]).x, 200);
+        assert_eq!(magnet_location((195, 700).into(), size, wa, &[other]).x, 195);
+    }
 }
