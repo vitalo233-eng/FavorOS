@@ -646,6 +646,42 @@ fn install_xdg_open_shim(root: &Path) {
     }
 }
 
+/// Packages some programs install on first start through `pkexec apt-get` — impossible in the
+/// user's sandbox («pkexec must be setuid root»). Installed right after the program, as root.
+const RUNTIME_DEPS: [(&str, &[&str]); 1] = [
+    // Steam's launcher (steam_latest.deb) wants its 64- and 32-bit runtime libraries.
+    ("steam-launcher", &["steam-libs-amd64", "steam-libs-i386:i386"]),
+];
+
+fn ensure_runtime_deps(b: &str) {
+    if !matches!(distro(b).map(|d| d.id), Some("ubuntu") | Some("debian")) {
+        return;
+    }
+    let installed = |pkg: &str| {
+        enter_cmd(b, &["dpkg-query", "-W", "-f", "${Status}", pkg])
+            .stderr(Stdio::null())
+            .output()
+            .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains("install ok installed"))
+    };
+    for (program, deps) in RUNTIME_DEPS {
+        if !installed(program) {
+            continue;
+        }
+        let missing: Vec<&str> = deps.iter().copied().filter(|d| !installed(d)).collect();
+        if missing.is_empty() {
+            continue;
+        }
+        say(pick("Установка компонентов программы…", "Installing the program's components…", "Встановлення компонентів програми…"));
+        let mut cmd = vec!["sh".to_string(), "-c".to_string()];
+        cmd.push(format!(
+            "apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -q {}",
+            missing.join(" ")
+        ));
+        let refs: Vec<&str> = cmd.iter().map(String::as_str).collect();
+        let _ = run_tracked(b, &refs, 97.0, 99.0);
+    }
+}
+
 /// Supplementary groups for `u` inside a box at `root`: the host's device/user groups combined
 /// with the container's own gids from `root/etc/group` for groups the user belongs to (and
 /// `BOX_USER_GROUPS`).
@@ -1153,6 +1189,7 @@ fn pm(cmd: &str, args: &[String]) -> i32 {
     argv.extend(args.iter().cloned());
     let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
     let code = run_in(b, &refs, false);
+    ensure_runtime_deps(b);
     sync_box(b, false);
     if is_removal(cmd, args) {
         drop_box_if_unused(b);
@@ -1279,6 +1316,9 @@ fn install(file: &Path, wait: bool) -> i32 {
     let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
     let code = run_tracked(b, &refs, 42.0, 97.0);
     let _ = fs::remove_file(&staged);
+    if code == 0 {
+        ensure_runtime_deps(b);
+    }
     sync_box(b, false);
     if code == 0 {
         progress(100.0);
@@ -1359,6 +1399,7 @@ fn get(source: &str, pkg: &str, remove: bool) -> i32 {
     progress(42.0);
     let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
     let code = run_tracked(b, &refs, 42.0, 97.0);
+    ensure_runtime_deps(b);
     sync_box(b, false);
     if remove {
         drop_box_if_unused(b);
