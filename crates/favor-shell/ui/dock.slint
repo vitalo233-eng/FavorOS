@@ -48,7 +48,7 @@ export component Dock inherits Rectangle {
 
     if !root.vertical: Glass {
         x: (parent.width - self.width) / 2;
-        width: row.preferred-width + 2 * root.pad;
+        width: max(0px, row.preferred-width - root.gap) + 2 * root.pad;
         y: parent.height - self.height;
         height: root.icon-size + 2 * root.pad + 6px;
         border-radius: 22px;
@@ -57,7 +57,7 @@ export component Dock inherits Rectangle {
         x: root.position == 1 ? 0px : parent.width - self.width;
         width: root.icon-size + 2 * root.pad + 6px;
         y: (parent.height - self.height) / 2;
-        height: col.preferred-height + 2 * root.pad;
+        height: max(0px, col.preferred-height - root.gap) + 2 * root.pad;
         border-radius: 22px;
     }
     ta := TouchArea { enabled: !root.external-pointer; }
@@ -68,11 +68,18 @@ export component Dock inherits Rectangle {
         width: self.preferred-width;
         y: parent.height - root.icon-size - root.pad - 6px;
         height: root.icon-size;
-        spacing: root.gap;
+        spacing: 0px;
+        // Each slot carries half a gap on both sides, so a slot opening or closing (`shrink`)
+        // moves its neighbours smoothly and the glass follows.
         for app[i] in root.apps: Rectangle {
             private property <length> s: root.size-of(i);
+            animate s { duration: Theme.animations ? 90ms : 0ms; }
+            width: (s + root.gap) * (1 - app.shrink);
+          Rectangle {
+            x: (parent.width - s) / 2;
             width: s;
-            animate width { duration: Theme.animations ? 90ms : 0ms; }
+            opacity: 1 - app.fade;
+            private property <length> sz: s * (1 + app.scale-delta);
             Rectangle {
                 y: -app.bounce;
                 width: parent.width;
@@ -96,21 +103,21 @@ export component Dock inherits Rectangle {
                     animate width, height, y { duration: Theme.animations ? 90ms : 0ms; }
                 }
                 if app.icon.width > 0: Image {
-                    width: s;
-                    height: s;
-                    y: root.icon-size - s;
+                    width: sz;
+                    height: sz;
+                    x: (s - sz) / 2;
+                    y: root.icon-size - sz;
                     source: app.icon;
                     image-fit: contain;
-                    animate width, height, y { duration: Theme.animations ? 90ms : 0ms; }
                 }
                 if app.icon.width == 0 && app.id != "__favor_drop__": AppTile {
-                    width: s;
-                    height: s;
-                    y: root.icon-size - s;
+                    width: sz;
+                    height: sz;
+                    x: (s - sz) / 2;
+                    y: root.icon-size - sz;
                     glyph: app.glyph;
                     color-a: app.color-a;
                     color-b: app.color-b;
-                    animate width, height, y { duration: Theme.animations ? 90ms : 0ms; }
                 }
                 if app.id == "__favor_drop__": Rectangle {
                     width: s;
@@ -205,6 +212,7 @@ export component Dock inherits Rectangle {
                 drop-shadow-color: #00000040;
                 tip := Text { text: app.title; color: Theme.text; font-size: 12px; font-weight: 600; }
             }
+          }
         }
     }
 
@@ -214,11 +222,16 @@ export component Dock inherits Rectangle {
         height: self.preferred-height;
         x: root.position == 1 ? (root.pad + 6px) : (parent.width - root.icon-size - root.pad - 6px);
         width: root.icon-size;
-        spacing: root.gap;
+        spacing: 0px;
         for app[i] in root.apps: Rectangle {
             private property <length> s: root.size-of(i);
+            animate s { duration: Theme.animations ? 90ms : 0ms; }
+            height: (s + root.gap) * (1 - app.shrink);
+          Rectangle {
+            y: (parent.height - s) / 2;
             height: s;
-            animate height { duration: Theme.animations ? 90ms : 0ms; }
+            opacity: 1 - app.fade;
+            private property <length> sz: s * (1 + app.scale-delta);
             Rectangle {
                 x: root.position == 1 ? app.bounce : -app.bounce;
                 width: parent.width;
@@ -239,21 +252,21 @@ export component Dock inherits Rectangle {
                     animate width, height, x { duration: Theme.animations ? 90ms : 0ms; }
                 }
                 if app.icon.width > 0: Image {
-                    width: s;
-                    height: s;
-                    x: root.position == 1 ? 0px : (root.icon-size - s);
+                    width: sz;
+                    height: sz;
+                    x: root.position == 1 ? 0px : (root.icon-size - sz);
+                    y: (s - sz) / 2;
                     source: app.icon;
                     image-fit: contain;
-                    animate width, height, x { duration: Theme.animations ? 90ms : 0ms; }
                 }
                 if app.icon.width == 0 && app.id != "__favor_drop__": AppTile {
-                    width: s;
-                    height: s;
-                    x: root.position == 1 ? 0px : (root.icon-size - s);
+                    width: sz;
+                    height: sz;
+                    x: root.position == 1 ? 0px : (root.icon-size - sz);
+                    y: (s - sz) / 2;
                     glyph: app.glyph;
                     color-a: app.color-a;
                     color-b: app.color-b;
-                    animate width, height, x { duration: Theme.animations ? 90ms : 0ms; }
                 }
                 if app.id == "__favor_drop__": Rectangle {
                     width: s;
@@ -351,6 +364,7 @@ export component Dock inherits Rectangle {
                 drop-shadow-color: #00000040;
                 vtip := Text { text: app.title; color: Theme.text; font-size: 12px; font-weight: 600; }
             }
+          }
         }
     }
 }

@@ -13,6 +13,11 @@ export struct DockApp {
     bounce: length,
     /// Open windows of the app (one dot each under the icon when more than one, up to four).
     windows: int,
+    /// Appear/vanish animation (all 0 at rest): slot closed by `shrink` (1 = no slot), icon
+    /// scale `1 + scale-delta`, transparency `fade` (1 = invisible).
+    shrink: float,
+    scale-delta: float,
+    fade: float,
 }
 
 export struct Notice {

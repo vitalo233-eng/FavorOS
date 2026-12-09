@@ -573,6 +573,7 @@ fn populate_preview_ui(ui: &ShellPreview) {
         focused,
         bounce: 0.0,
         windows: if focused { 3 } else { i32::from(running) },
+        ..Default::default()
     };
     let apps = vec![
         app("launcher", "Программы", icons.get_grid(), 0x8B5CF6, 0x6366F1, false, false),

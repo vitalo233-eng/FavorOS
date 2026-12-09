@@ -203,6 +203,102 @@ fn drop_placeholder() -> DockItemState {
     }
 }
 
+/// How long a new dock icon takes to appear, and a removed one to go.
+pub const DOCK_APPEAR: Duration = Duration::from_millis(320);
+pub const DOCK_VANISH: Duration = Duration::from_millis(260);
+
+/// Look of one dock slot during its appear/vanish animation: `shrink` 0 = full slot, 1 = no slot;
+/// `scale` of the icon (1 = normal); `fade` 0 = opaque, 1 = invisible.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SlotLook {
+    pub shrink: f32,
+    pub scale: f32,
+    pub fade: f32,
+}
+
+impl SlotLook {
+    pub const REST: SlotLook = SlotLook { shrink: 0.0, scale: 1.0, fade: 0.0 };
+}
+
+/// Appearing (`t` 0..1): the slot opens, the icon grows from 0.4 with a light spring past 1
+/// (up to ~1.06) and fades in.
+pub fn appear_look(t: f32) -> SlotLook {
+    let t = t.clamp(0.0, 1.0);
+    let open = 1.0 - (1.0 - t).powi(3);
+    // easeOutBack: overshoots ~10 %, so 0.4 + 0.6 × it peaks near 1.06.
+    let (c1, u) = (1.70158_f32, t - 1.0);
+    let back = 1.0 + (c1 + 1.0) * u.powi(3) + c1 * u.powi(2);
+    let alpha = (t / 0.55).min(1.0);
+    SlotLook { shrink: 1.0 - open, scale: 0.4 + 0.6 * back, fade: 1.0 - alpha * (2.0 - alpha) }
+}
+
+/// Vanishing (`t` 0..1): the icon shrinks to 0.4 and dissolves while the slot closes.
+pub fn vanish_look(t: f32) -> SlotLook {
+    let t = t.clamp(0.0, 1.0);
+    let close = if t < 0.5 { 4.0 * t.powi(3) } else { 1.0 - (-2.0 * t + 2.0).powi(3) / 2.0 };
+    SlotLook { shrink: close, scale: 1.0 - 0.6 * t * t, fade: (t / 0.8).min(1.0) }
+}
+
+/// An item as the dock shows it: also icons still appearing or already removed but going.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DisplaySlot {
+    pub item: DockItemState,
+    pub entering: Option<Duration>,
+    pub leaving: Option<Duration>,
+}
+
+impl DisplaySlot {
+    pub fn look(&self, now: Duration) -> SlotLook {
+        if let Some(start) = self.leaving {
+            vanish_look(now.saturating_sub(start).as_secs_f32() / DOCK_VANISH.as_secs_f32())
+        } else if let Some(start) = self.entering {
+            appear_look(now.saturating_sub(start).as_secs_f32() / DOCK_APPEAR.as_secs_f32())
+        } else {
+            SlotLook::REST
+        }
+    }
+
+    fn animating(&self, now: Duration) -> bool {
+        self.leaving.is_some_and(|s| now.saturating_sub(s) < DOCK_VANISH)
+            || self.entering.is_some_and(|s| now.saturating_sub(s) < DOCK_APPEAR)
+    }
+}
+
+/// New dock contents over the shown ones: new ids start appearing, gone ids stay (vanishing)
+/// at their place until their animation ends, the rest keep their state. Without `animate`
+/// (startup, animations off) the result is just `next`.
+pub fn merge_display(old: &[DisplaySlot], next: &[DockItemState], now: Duration, animate: bool) -> Vec<DisplaySlot> {
+    let mut out: Vec<DisplaySlot> = next
+        .iter()
+        .map(|it| {
+            let prev = old.iter().find(|d| d.item.id == it.id);
+            let entering = match prev {
+                Some(d) if d.leaving.is_none() => d.entering,
+                // Came back while going away (or new): appears again.
+                _ if animate => Some(now),
+                _ => None,
+            };
+            DisplaySlot { item: it.clone(), entering, leaving: None }
+        })
+        .collect();
+    if !animate {
+        return out;
+    }
+    for (i, d) in old.iter().enumerate() {
+        if next.iter().any(|it| it.id == d.item.id) || d.item.id == DROP_PLACEHOLDER_ID {
+            continue;
+        }
+        // After the nearest earlier neighbour still shown.
+        let at = old[..i]
+            .iter()
+            .rev()
+            .find_map(|p| out.iter().position(|o| o.item.id == p.item.id))
+            .map_or(0, |p| p + 1);
+        out.insert(at, DisplaySlot { item: d.item.clone(), entering: None, leaving: Some(d.leaving.unwrap_or(now)) });
+    }
+    out
+}
+
 /// Inserts (or moves) `id` into `pinned` at `index`; returns `true` if the list changed.
 pub fn pin_at(pinned: &mut Vec<String>, id: &str, index: usize) -> bool {
     let before = pinned.clone();
@@ -569,10 +665,21 @@ pub fn dock_window_geometry(
     icon_size: u32,
     item_count: usize,
 ) -> (RectF, RectF) {
+    dock_window_geometry_span(output_w, output_h, position, icon_size, item_count.max(1) as f32)
+}
+
+/// [`dock_window_geometry`] for a fractional number of icons (slots opening or closing).
+pub fn dock_window_geometry_span(
+    output_w: f32,
+    output_h: f32,
+    position: DockPosition,
+    icon_size: u32,
+    count: f32,
+) -> (RectF, RectF) {
     let out_w = output_w.floor().max(1.0);
     let out_h = output_h.floor().max(1.0);
     let icon = icon_size.clamp(32, 72) as f32;
-    let count = item_count.max(1) as f32;
+    let count = count.max(1.0);
     let base_span = count * icon + (count - 1.0) * DOCK_GAP;
     let dock_span = base_span + 2.0 * DOCK_PAD + icon * 2.0;
     let dock_depth = icon * DOCK_MAGNIFICATION + 2.0 * DOCK_PAD + 6.0;
@@ -741,12 +848,18 @@ pub struct DockLayer {
     catalog_stamp: Vec<Option<std::time::SystemTime>>,
     icon_cache: HashMap<String, Image>,
     items: Vec<DockItemState>,
+    /// What the dock shows: `items` plus icons still appearing or going away.
+    display: Vec<DisplaySlot>,
+    /// The dock's icons, updated in place (rows are never all recreated).
+    model: Rc<VecModel<DockApp>>,
     launching: HashMap<String, LaunchingEntry>,
     accept_pulses: HashMap<String, Duration>,
     /// Slot where a dragged app would be pinned (placeholder item at this index).
     drop_slot: Option<usize>,
     last_pointer: LogicalPosition,
     pointer_inside: bool,
+    /// Time of the last update (slot animations).
+    last_now: Duration,
     sw_buf: Vec<PremultipliedRgbaColor>,
     sw_rgba: Vec<u8>,
 }
@@ -898,14 +1011,18 @@ impl DockLayer {
             catalog,
             icon_cache: HashMap::new(),
             items: Vec::new(),
+            display: Vec::new(),
+            model: Rc::new(VecModel::default()),
             launching: HashMap::new(),
             accept_pulses: HashMap::new(),
             drop_slot: None,
             last_pointer: LogicalPosition::new(0.0, 0.0),
             pointer_inside: false,
+            last_now: Duration::ZERO,
             sw_buf: Vec::new(),
             sw_rgba: Vec::new(),
         };
+        layer.component.set_apps(ModelRc::from(layer.model.clone()));
         layer.apply_settings_inner(settings, false);
         layer.sync_windows(&[], Duration::ZERO);
         Ok(layer)
@@ -980,7 +1097,18 @@ impl DockLayer {
     }
 
     pub fn is_bouncing(&self) -> bool {
-        self.animations_enabled && (!self.launching.is_empty() || !self.accept_pulses.is_empty())
+        self.animations_enabled
+            && (!self.launching.is_empty()
+                || !self.accept_pulses.is_empty()
+                || self.display.iter().any(|d| d.entering.is_some() || d.leaving.is_some()))
+    }
+
+    /// Number of icons the dock is wide right now (slots opening/closing count partly).
+    fn shown_span(&self, now: Duration) -> f32 {
+        if self.display.is_empty() {
+            return self.items.len() as f32;
+        }
+        self.display.iter().map(|d| 1.0 - d.look(now).shrink).sum()
     }
 
     fn item_index_for_window(&self, window_id: Option<u64>, app_id: &str) -> Option<usize> {
@@ -1088,12 +1216,21 @@ impl DockLayer {
     }
 
     fn recompute_geometry(&mut self) -> bool {
-        let (win_rect, hit_rect) = dock_window_geometry(
+        // The window holds every shown slot (it changes size only when one starts or ends);
+        // the hit area follows the slots as they open and close.
+        let (win_rect, _) = dock_window_geometry(
             self.output_size.0 as f32,
             self.output_size.1 as f32,
             self.position,
             self.icon_size,
-            self.items.len().max(1),
+            self.display.len().max(self.items.len()).max(1),
+        );
+        let (_, hit_rect) = dock_window_geometry_span(
+            self.output_size.0 as f32,
+            self.output_size.1 as f32,
+            self.position,
+            self.icon_size,
+            self.shown_span(self.last_now),
         );
         self.window_rect = win_rect;
         self.hit_rect = hit_rect;
@@ -1253,6 +1390,10 @@ impl DockLayer {
         }
         let items_changed = next_items != self.items;
         if items_changed || bounce_changed {
+            // No appear animation for the first fill or a placeholder following a drag.
+            let animate = self.animations_enabled && !self.display.is_empty() && self.drop_slot.is_none();
+            self.display = merge_display(&self.display, &next_items, now, animate);
+            self.last_now = now;
             self.items = next_items;
             self.recompute_geometry();
             self.push_items_to_slint(now);
@@ -1351,8 +1492,20 @@ impl DockLayer {
 
     /// Advances launch bounce and minimize accept-pulse animations; returns `true` while active.
     pub fn tick_bounce(&mut self, now: Duration) -> bool {
-        if self.launching.is_empty() && self.accept_pulses.is_empty() {
+        let slots_busy = self.display.iter().any(|d| d.entering.is_some() || d.leaving.is_some());
+        if self.launching.is_empty() && self.accept_pulses.is_empty() && !slots_busy {
             return false;
+        }
+        self.last_now = now;
+        if slots_busy {
+            // Finished: gone slots leave the model, appeared ones come to rest.
+            for d in &mut self.display {
+                if !d.animating(now) {
+                    d.entering = None;
+                }
+            }
+            self.display.retain(|d| d.leaving.is_none() || d.animating(now));
+            self.recompute_geometry();
         }
         self.launching
             .retain(|_, entry| now.saturating_sub(entry.started) < LAUNCH_BOUNCE_MAX);
@@ -1360,7 +1513,9 @@ impl DockLayer {
             .retain(|_, started| now.saturating_sub(*started) < DOCK_ACCEPT_PULSE_DURATION);
         self.push_items_to_slint(now);
         self.adapter.request_redraw_now();
-        !self.launching.is_empty() || !self.accept_pulses.is_empty()
+        !self.launching.is_empty()
+            || !self.accept_pulses.is_empty()
+            || self.display.iter().any(|d| d.entering.is_some() || d.leaving.is_some())
     }
 
     fn resolve_icon(&mut self, item: &DockItemState) -> Image {
@@ -1387,9 +1542,14 @@ impl DockLayer {
     }
 
     fn push_items_to_slint(&mut self, now: Duration) {
-        let items_snapshot = self.items.clone();
-        let mut slint_items = Vec::with_capacity(items_snapshot.len());
-        for item in &items_snapshot {
+        if self.display.is_empty() && !self.items.is_empty() {
+            self.display = merge_display(&[], &self.items, now, false);
+        }
+        let slots = self.display.clone();
+        let mut slint_items = Vec::with_capacity(slots.len());
+        for slot in &slots {
+            let item = &slot.item;
+            let look = if self.animations_enabled { slot.look(now) } else { SlotLook::REST };
             let icon = self.resolve_icon(item);
             let launch_bounce = self
                 .launching
@@ -1417,10 +1577,12 @@ impl DockLayer {
                 focused: item.focused,
                 bounce,
                 windows: item.window_ids.len() as i32,
+                shrink: look.shrink,
+                scale_delta: look.scale - 1.0,
+                fade: look.fade,
             });
         }
-        self.component
-            .set_apps(ModelRc::new(VecModel::from(slint_items)));
+        sync_model(&self.model, slint_items);
     }
 
     /// Builds localized `MenuItem` entries for right-clicking dock app `app_id`.
@@ -1561,6 +1723,34 @@ impl DockLayer {
     }
 }
 
+/// Brings `model` to `rows` in place: rows are matched by id, so only new icons are created and
+/// only removed ones dropped (Slint keeps the rest, with their hover and animations).
+fn sync_model(model: &VecModel<DockApp>, rows: Vec<DockApp>) {
+    use slint::Model;
+    let mut i = 0;
+    while i < rows.len() {
+        let want = &rows[i];
+        match model.row_data(i) {
+            Some(have) if have.id == want.id => {
+                if have != *want {
+                    model.set_row_data(i, want.clone());
+                }
+                i += 1;
+            }
+            Some(have) if !rows[i..].iter().any(|r| r.id == have.id) => {
+                model.remove(i);
+            }
+            _ => {
+                model.insert(i, want.clone());
+                i += 1;
+            }
+        }
+    }
+    while model.row_count() > rows.len() {
+        model.remove(rows.len());
+    }
+}
+
 thread_local! {
     static REAL_ICONS: std::cell::RefCell<std::collections::HashMap<String, Image>> = Default::default();
 }
@@ -1622,6 +1812,79 @@ fn sanitize_scale(scale: f32) -> f32 {
         scale.clamp(0.5, 4.0)
     } else {
         1.0
+    }
+}
+
+#[cfg(test)]
+mod slot_anim_tests {
+    use super::*;
+
+    fn item(id: &str) -> DockItemState {
+        DockItemState { id: id.into(), ..drop_placeholder() }
+    }
+    fn ids(v: &[DisplaySlot]) -> Vec<&str> {
+        v.iter().map(|d| d.item.id.as_str()).collect()
+    }
+
+    #[test]
+    fn curves_start_and_end_at_rest() {
+        let a0 = appear_look(0.0);
+        assert!((a0.shrink - 1.0).abs() < 1e-5 && (a0.scale - 0.4).abs() < 1e-5 && (a0.fade - 1.0).abs() < 1e-5);
+        assert_eq!(appear_look(1.0), SlotLook { shrink: 0.0, scale: 1.0, fade: 0.0 });
+        assert_eq!(vanish_look(0.0), SlotLook::REST);
+        let v1 = vanish_look(1.0);
+        assert!((v1.shrink - 1.0).abs() < 1e-5 && (v1.scale - 0.4).abs() < 1e-5 && (v1.fade - 1.0).abs() < 1e-5);
+        let peak = (0..=100).map(|i| appear_look(i as f32 / 100.0).scale).fold(0.0_f32, f32::max);
+        assert!(peak > 1.03 && peak < 1.09, "spring peak {peak}");
+    }
+
+    #[test]
+    fn new_icon_appears_and_removed_one_stays_until_gone() {
+        let t0 = Duration::from_secs(1);
+        let shown = merge_display(&[], &[item("a"), item("b"), item("c")], t0, false);
+        assert!(shown.iter().all(|d| d.entering.is_none() && d.leaving.is_none()));
+
+        // b removed, d added after c.
+        let t1 = t0 + Duration::from_millis(100);
+        let next = merge_display(&shown, &[item("a"), item("c"), item("d")], t1, true);
+        assert_eq!(ids(&next), ["a", "b", "c", "d"]);
+        assert_eq!(next[1].leaving, Some(t1));
+        assert_eq!(next[3].entering, Some(t1));
+
+        // Another update mid-way keeps the running animations.
+        let t2 = t1 + Duration::from_millis(50);
+        let again = merge_display(&next, &[item("a"), item("c"), item("d")], t2, true);
+        assert_eq!(again[1].leaving, Some(t1));
+        assert_eq!(again[3].entering, Some(t1));
+
+        // b comes back while going: it appears again.
+        let back = merge_display(&again, &[item("a"), item("b"), item("c"), item("d")], t2, true);
+        assert_eq!(ids(&back), ["a", "b", "c", "d"]);
+        assert_eq!((back[1].leaving, back[1].entering), (None, Some(t2)));
+    }
+
+    #[test]
+    fn reorder_moves_without_animation_and_no_animation_when_off() {
+        let t = Duration::from_secs(2);
+        let shown = merge_display(&[], &[item("a"), item("b"), item("c")], t, false);
+        let moved = merge_display(&shown, &[item("c"), item("a"), item("b")], t, true);
+        assert_eq!(ids(&moved), ["c", "a", "b"]);
+        assert!(moved.iter().all(|d| d.entering.is_none() && d.leaving.is_none()));
+        let off = merge_display(&shown, &[item("a")], t, false);
+        assert_eq!(ids(&off), ["a"]);
+    }
+
+    #[test]
+    fn model_is_updated_in_place() {
+        use slint::Model;
+        let row = |id: &str, w: i32| DockApp { id: id.into(), windows: w, ..Default::default() };
+        let model = VecModel::from(vec![row("a", 0), row("b", 0), row("c", 0)]);
+        sync_model(&model, vec![row("a", 1), row("c", 0), row("d", 0)]);
+        let got: Vec<(String, i32)> = model.iter().map(|r| (r.id.to_string(), r.windows)).collect();
+        assert_eq!(got, [("a".into(), 1), ("c".into(), 0), ("d".into(), 0)]);
+        sync_model(&model, vec![row("d", 0), row("a", 1), row("c", 0)]);
+        let got: Vec<String> = model.iter().map(|r| r.id.to_string()).collect();
+        assert_eq!(got, ["d", "a", "c"]);
     }
 }
 
