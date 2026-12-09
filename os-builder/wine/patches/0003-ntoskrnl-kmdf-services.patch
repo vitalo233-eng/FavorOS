@@ -1,0 +1,169 @@
+diff --git a/dlls/ntoskrnl.exe/Makefile.in b/dlls/ntoskrnl.exe/Makefile.in
+index cf035ac..954b659 100644
+--- a/dlls/ntoskrnl.exe/Makefile.in
++++ b/dlls/ntoskrnl.exe/Makefile.in
+@@ -6,6 +6,7 @@ DELAYIMPORTS = rpcrt4 setupapi
+ VER_PRODUCTVERSION = 6,1,7601,21863
+ 
+ SOURCES = \
++	favor_kmdf.c \
+ 	instr.c \
+ 	ntoskrnl.c \
+ 	plugplay.idl \
+diff --git a/dlls/ntoskrnl.exe/ntoskrnl.exe.spec b/dlls/ntoskrnl.exe/ntoskrnl.exe.spec
+index 19cf09b..9da0322 100644
+--- a/dlls/ntoskrnl.exe/ntoskrnl.exe.spec
++++ b/dlls/ntoskrnl.exe/ntoskrnl.exe.spec
+@@ -345,7 +345,7 @@
+ @ stub IoAttachDeviceToDeviceStackSafe
+ @ stdcall IoBuildAsynchronousFsdRequest(long ptr ptr long ptr ptr)
+ @ stdcall IoBuildDeviceIoControlRequest(long ptr ptr long ptr long long ptr ptr)
+-@ stub IoBuildPartialMdl
++@ stdcall IoBuildPartialMdl(ptr ptr ptr long)
+ @ stdcall IoBuildSynchronousFsdRequest(long ptr ptr long ptr ptr ptr)
+ @ stdcall IoCallDriver(ptr ptr)
+ @ stub IoCancelFileOpen
+@@ -429,7 +429,7 @@
+ @ stdcall IoInitializeRemoveLockEx(ptr long long long long)
+ @ stdcall IoInitializeTimer(ptr ptr ptr)
+ @ stdcall IoInvalidateDeviceRelations(ptr long)
+-@ stub IoInvalidateDeviceState
++@ stdcall IoInvalidateDeviceState(ptr)
+ @ stdcall -arch=win64 IoIs32bitProcess(ptr)
+ @ stub IoIsFileOriginRemote
+ @ stub IoIsOperationSynchronous
+@@ -458,7 +458,7 @@
+ @ stdcall IoRegisterDriverReinitialization(ptr ptr ptr)
+ @ stdcall IoRegisterFileSystem(ptr)
+ @ stub IoRegisterFsRegistrationChange
+-@ stub IoRegisterLastChanceShutdownNotification
++@ stdcall IoRegisterLastChanceShutdownNotification(ptr)
+ @ stdcall IoRegisterPlugPlayNotification(long long ptr ptr ptr ptr ptr)
+ @ stdcall IoRegisterShutdownNotification(ptr)
+ @ stdcall IoReleaseCancelSpinLock(long)
+@@ -474,7 +474,7 @@
+ @ stdcall IoReportTargetDeviceChangeAsynchronous(ptr ptr ptr ptr)
+ @ stub IoRequestDeviceEject
+ @ stdcall IoReuseIrp(ptr long)
+-@ stub IoSetCompletionRoutineEx
++@ stdcall IoSetCompletionRoutineEx(ptr ptr ptr ptr long long long)
+ @ stdcall IoSetDeviceInterfacePropertyData(ptr ptr long long long long ptr)
+ @ stdcall IoSetDeviceInterfaceState(ptr long)
+ @ stdcall IoSetDevicePropertyData(ptr ptr long long long long ptr)
+@@ -521,8 +521,8 @@
+ @ stub IoWMISetSingleInstance
+ @ stub IoWMISetSingleItem
+ @ stub IoWMISuggestInstanceName
+-@ stub IoWMIWriteEvent
+-@ stub IoWriteErrorLogEntry
++@ stdcall IoWMIWriteEvent(ptr)
++@ stdcall IoWriteErrorLogEntry(ptr)
+ @ stub IoWriteOperationCount
+ @ stub IoWritePartitionTableEx
+ @ stub IoWriteTransferCount
+@@ -539,7 +539,7 @@
+ @ stdcall Ke386IoSetAccessProcess(ptr long)
+ @ stdcall Ke386QueryIoAccessMap(long ptr)
+ @ stdcall Ke386SetIoAccessMap(long ptr)
+-@ stub KeAcquireInterruptSpinLock
++@ stdcall KeAcquireInterruptSpinLock(ptr)
+ @ stdcall KeAcquireSpinLockAtDpcLevel(ptr)
+ @ stdcall -arch=!i386 KeAcquireSpinLockRaiseToDpc(ptr)
+ @ stub KeAddSystemServiceTable
+@@ -633,7 +633,7 @@
+ @ stub KeReadStateTimer
+ @ stdcall KeRegisterBugCheckCallback(ptr ptr ptr long ptr)
+ @ stdcall KeRegisterBugCheckReasonCallback(ptr ptr long ptr)
+-@ stub KeReleaseInterruptSpinLock
++@ stdcall KeReleaseInterruptSpinLock(ptr long)
+ @ stub KeReleaseMutant
+ @ stdcall KeReleaseMutex(ptr long)
+ @ stdcall KeReleaseSemaphore(ptr long long long)
+@@ -644,7 +644,7 @@
+ @ stdcall KeRemoveDeviceQueue(ptr)
+ @ stub KeRemoveEntryDeviceQueue
+ @ stub KeRemoveQueue
+-@ stub KeRemoveQueueDpc
++@ stdcall KeRemoveQueueDpc(ptr)
+ @ stub KeRemoveSystemServiceTable
+ @ stdcall KeResetEvent(ptr)
+ @ stub KeRestoreFloatingPointState
+@@ -672,7 +672,7 @@
+ @ stdcall KeSetTimer(ptr int64 ptr)
+ @ stdcall KeSetTimerEx(ptr int64 long ptr)
+ @ stdcall KeStackAttachProcess(ptr ptr)
+-@ stub KeSynchronizeExecution
++@ stdcall KeSynchronizeExecution(ptr ptr ptr)
+ @ stub KeTerminateThread
+ @ stdcall KeTestAlertThread(long)
+ @ extern KeTickCount
+@@ -735,12 +735,12 @@
+ @ stub MmGrowKernelStack
+ @ stub MmHighestUserAddress
+ @ stdcall MmIsAddressValid(ptr)
+-@ stub MmIsDriverVerifying
++@ stdcall MmIsDriverVerifying(ptr)
+ @ stub MmIsNonPagedSystemAddressValid
+ @ stub MmIsRecursiveIoFault
+ @ stdcall MmIsThisAnNtAsSystem()
+ @ stub MmIsVerifierEnabled
+-@ stub MmLockPagableDataSection
++@ stdcall MmLockPagableDataSection(ptr)
+ @ stub MmLockPagableImageSection
+ @ stdcall MmLockPagableSectionByHandle(ptr)
+ @ stdcall MmMapIoSpace(int64 long long)
+@@ -768,7 +768,7 @@
+ @ stub MmSecureVirtualMemory
+ @ stub MmSetAddressRangeModified
+ @ stub MmSetBankedSection
+-@ stub MmSizeOfMdl
++@ stdcall MmSizeOfMdl(ptr long)
+ @ stub MmSystemRangeStart
+ @ stub MmTrimAllSystemPagableMemory
+ @ stdcall MmUnlockPagableImageSection(ptr)
+@@ -1401,11 +1401,11 @@
+ @ stub WRITE_REGISTER_USHORT
+ @ stub WmiFlushTrace
+ @ stub WmiQueryTrace
+-@ stub WmiQueryTraceInformation
++@ stdcall WmiQueryTraceInformation(long ptr long ptr ptr)
+ @ stub WmiStartTrace
+ @ stub WmiStopTrace
+ @ stub WmiTraceMessage
+-@ stub WmiTraceMessageVa
++@ stdcall WmiTraceMessageVa(int64 long ptr long ptr)
+ @ stub WmiUpdateTrace
+ @ stub XIPDispatch
+ @ stdcall -private ZwAccessCheckAndAuditAlarm(ptr long ptr ptr ptr long ptr long ptr ptr ptr) NtAccessCheckAndAuditAlarm
+@@ -1725,3 +1725,31 @@
+ 
+ @ cdecl wine_ntoskrnl_main_loop(long)
+ @ cdecl wine_enumerate_root_devices(wstr)
++
++# FavorOS: services KMDF and modern drivers use (favor_kmdf.c)
++@ stdcall EtwActivityIdControl(long ptr)
++@ stdcall ExAllocateTimer(ptr ptr long)
++@ stdcall ExCancelTimer(ptr ptr)
++@ stdcall ExDeleteTimer(ptr long long ptr)
++@ stdcall ExSetTimer(ptr int64 int64 ptr)
++@ stdcall IoGetActivityIdIrp(ptr ptr)
++@ stdcall IoGetRemainingStackSize()
++@ stdcall IoSetActivityIdIrp(ptr ptr)
++@ stdcall IoUnregisterPlugPlayNotificationEx(ptr)
++@ stdcall IoWMIDeviceObjectToProviderId(ptr)
++@ stdcall KeSetCoalescableTimer(ptr int64 long long ptr)
++@ stdcall PoFxActivateComponent(ptr long long)
++@ stdcall PoFxCompleteDevicePowerNotRequired(ptr)
++@ stdcall PoFxCompleteIdleCondition(ptr long)
++@ stdcall PoFxCompleteIdleState(ptr long)
++@ stdcall PoFxIdleComponent(ptr long long)
++@ stdcall PoFxPowerControl(ptr ptr ptr long ptr long ptr)
++@ stdcall PoFxRegisterDevice(ptr ptr ptr)
++@ stdcall PoFxReportDevicePoweredOn(ptr)
++@ stdcall PoFxSetComponentLatency(ptr long int64)
++@ stdcall PoFxSetComponentResidency(ptr long int64)
++@ stdcall PoFxSetDeviceIdleTimeout(ptr int64)
++@ stdcall PoFxStartDevicePowerManagement(ptr)
++@ stdcall PoFxUnregisterDevice(ptr)
++@ stdcall PoGetSystemWake(ptr)
++@ stdcall PoSetSystemWake(ptr)

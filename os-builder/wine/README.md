@@ -17,6 +17,7 @@ It installs into `build/wine-favor/opt/wine-stable` (the same place as WineHQ's 
 | `overlay/dlls/rstrtmgr` — Restart Manager (Wine: stub) | LiberNT `dll/win32/rstrtmgr` | GPL-3.0-or-later |
 | `overlay/include/restartmanager.h` — full Restart Manager definitions | LiberNT `sdk/include/psdk` | GPL-3.0-or-later |
 | `patches/0002-appwiz-no-addon-download-dialog` — no «download Wine Mono» window (FavorOS ships the add-ons; set `FAVOROS_ADDON_DIALOG=1` to get it back) | FavorOS | LGPL-2.1-or-later |
+| `overlay/dlls/ntoskrnl.exe/favor_kmdf.c` + `patches/0003-ntoskrnl-kmdf-services` — kernel services KMDF and modern drivers need (PoFx, Ex timers, IRP activity ids, MDL/WMI helpers) for Windows drivers of USB devices | FavorOS | LGPL-2.1-or-later |
 | `patches/0001-ntdll-server-file-process-ids` — which processes hold a file open (`FileProcessIdsUsingFileInformation`, used by the Restart Manager and installers) | FavorOS | LGPL-2.1-or-later |
 
 Wine's LGPL allows combining with GPL-3.0 code; the DLLs taken from LiberNT stay GPL-3.0-or-later
