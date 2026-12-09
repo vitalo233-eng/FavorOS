@@ -60,11 +60,8 @@ impl SemVer {
 pub fn is_newer_version(current: &str, candidate: &str) -> bool {
     match (SemVer::parse(current), SemVer::parse(candidate)) {
         (Some(cur), Some(cand)) => cand > cur,
-        _ => {
-            let c = current.trim().trim_start_matches(['v', 'V']);
-            let n = candidate.trim().trim_start_matches(['v', 'V']);
-            !n.is_empty() && n != c
-        }
+        // An unreadable version is never an update (it could be a downgrade).
+        _ => false,
     }
 }
 

@@ -775,6 +775,39 @@ fn find_sqsh_download_url(json: &str) -> Option<String> {
     fallback
 }
 
+/// `RELEASE.FIXES.BUILD` of a version string ("v0.6.3", "0.6.3 (Uno)", "0.6"); None if not one.
+fn version_parts(v: &str) -> Option<(u64, u64, u64)> {
+    let core = v.trim().trim_start_matches(['v', 'V']).split(['-', '+', ' ']).next()?;
+    let mut it = core.split('.');
+    let a = it.next()?.parse().ok()?;
+    let b = it.next().map_or(Some(0), |x| x.parse().ok())?;
+    let c = it.next().map_or(Some(0), |x| x.parse().ok())?;
+    Some((a, b, c))
+}
+
+/// True only when `candidate` is a strictly newer version than `current`.
+fn is_newer_release(current: &str, candidate: &str) -> bool {
+    match (version_parts(current), version_parts(candidate)) {
+        (Some(c), Some(n)) => n > c,
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod update_version_tests {
+    use super::*;
+
+    #[test]
+    fn only_newer_releases_are_updates() {
+        assert!(is_newer_release("0.6.1", "0.6.2"));
+        assert!(is_newer_release("0.5.0", "0.6.2"));
+        assert!(is_newer_release("0.6.9", "1.0.0"));
+        assert!(!is_newer_release("0.6.3", "0.6.2"));
+        assert!(!is_newer_release("0.6.2", "0.6.2"));
+        assert!(!is_newer_release("0.6.2", "unknown"));
+    }
+}
+
 fn run_github_update(sysroot: &WinSysroot, apply: bool) -> ExitCode {
     let current = read_os_release_field("VERSION_ID")
         .or_else(|| read_os_release_field("VERSION"))
@@ -850,11 +883,10 @@ fn run_github_update(sysroot: &WinSysroot, apply: bool) -> ExitCode {
     let clean_cur = current.trim().trim_start_matches(['v', 'V']);
 
     println!("{}", tr!("  Последний релиз: {0} ({1})", "  Latest release : {0} ({1})", "  Останній реліз : {0} ({1})", tag, html_url));
-    if clean_tag == clean_cur {
+    // Only a strictly newer release is an update (never offer or apply a downgrade).
+    if !is_newer_release(clean_cur, clean_tag) {
         println!("{}", tr!("  Статус         : установлена актуальная версия FavorOS {0}.", "  Status         : FavorOS {0} is up to date.", "  Статус         : встановлено актуальну версію FavorOS {0}.", current));
-        if !apply {
-            return ExitCode::SUCCESS;
-        }
+        return ExitCode::SUCCESS;
     } else {
         println!("{}", tr!("  Статус         : доступно обновление {0} -> {1}!", "  Status         : update available {0} -> {1}!", "  Статус         : доступне оновлення {0} -> {1}!", current, clean_tag));
     }
