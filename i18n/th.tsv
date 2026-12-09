@@ -1704,3 +1704,11 @@ Strong	แรง
 Subtle	เบา
 The blurred wallpaper shows softly through app windows	วอลเปเปอร์ที่เบลอจะโปร่งผ่านหน้าต่างแอปอย่างนุ่มนวล
 Window transparency	ความโปร่งใสของหน้าต่าง
+Administrator privileges are required to change boot parameters.	ต้องมีสิทธิ์ผู้ดูแลระบบจึงจะเปลี่ยนพารามิเตอร์การบูตได้
+Advanced GPU tuning (overclocking)	การปรับแต่ง GPU ขั้นสูง (โอเวอร์คล็อก)
+AMD GPU tuning	การปรับแต่ง GPU ของ AMD
+For LACT to control clocks and voltage, enable \"Advanced GPU tuning (overclocking)\" in Settings → About.	เพื่อให้ LACT ควบคุมความเร็วสัญญาณนาฬิกาและแรงดันไฟได้ ให้เปิด \"การปรับแต่ง GPU ขั้นสูง (โอเวอร์คล็อก)\" ใน การตั้งค่า → เกี่ยวกับระบบ
+Installed system bootloader not found (this setting works only on an installed FavorOS system).	ไม่พบบูตโหลดเดอร์ของระบบที่ติดตั้ง (การตั้งค่านี้ใช้ได้เฉพาะบนระบบ FavorOS ที่ติดตั้งแล้ว)
+Restart required	ต้องรีสตาร์ท
+The new kernel setting takes effect after you restart the computer.	การตั้งค่าเคอร์เนลใหม่จะมีผลหลังจากรีสตาร์ทคอมพิวเตอร์
+Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line.	ปลดล็อกการควบคุมพลังงาน พัดลม และแรงดันไฟของ GPU AMD อย่างเต็มที่ (สำหรับแอปอย่าง LACT) โดยเพิ่ม amdgpu.ppfeaturemask=0xffffffff ลงในบรรทัดคำสั่งของเคอร์เนล

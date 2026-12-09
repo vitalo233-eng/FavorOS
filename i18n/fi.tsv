@@ -1704,3 +1704,11 @@ Strong	Voimakas
 Subtle	Hienovarainen
 The blurred wallpaper shows softly through app windows	Sumennettu taustakuva näkyy pehmeästi sovellusikkunoiden läpi
 Window transparency	Ikkunoiden läpinäkyvyys
+Administrator privileges are required to change boot parameters.	Käynnistysparametrien muuttaminen vaatii järjestelmänvalvojan oikeudet.
+Advanced GPU tuning (overclocking)	Edistynyt GPU:n viritys (ylikellotus)
+AMD GPU tuning	AMD-GPU:n viritys
+For LACT to control clocks and voltage, enable \"Advanced GPU tuning (overclocking)\" in Settings → About.	Jotta LACT voi hallita kellotaajuuksia ja jännitettä, ota käyttöön \"Edistynyt GPU:n viritys (ylikellotus)\" kohdassa Asetukset → Tietoja.
+Installed system bootloader not found (this setting works only on an installed FavorOS system).	Asennettua järjestelmän käynnistyslatainta ei löytynyt (tämä asetus toimii vain asennetussa FavorOS-järjestelmässä).
+Restart required	Uudelleenkäynnistys vaaditaan
+The new kernel setting takes effect after you restart the computer.	Uusi ytimen asetus tulee voimaan, kun tietokone käynnistetään uudelleen.
+Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line.	Avaa AMD-GPU:iden täydet teho-, tuuletin- ja jännitesäädöt (sovelluksille, kuten LACT). Lisää amdgpu.ppfeaturemask=0xffffffff ytimen komentoriville.

@@ -1743,6 +1743,18 @@ msgstr "Хранить кэш файлов в памяти"
 msgid "Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes."
 msgstr "Закрытые программы открываются быстрее, но занятая память не уменьшается. Если выключено, кэш очищается через несколько секунд после закрытия программы."
 
+msgid "Advanced GPU tuning (overclocking)"
+msgstr "Расширенная настройка видеокарты (разгон)"
+
+msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
+msgstr "Открывает полное управление питанием, вентиляторами и напряжением видеокарт AMD (например, для LACT). Добавляет amdgpu.ppfeaturemask=0xffffffff в параметры ядра."
+
+msgid "Restart required"
+msgstr "Нужна перезагрузка"
+
+msgid "The new kernel setting takes effect after you restart the computer."
+msgstr "Новый параметр ядра заработает после перезагрузки компьютера."
+
 msgid "Platform"
 msgstr "Платформа"
 
@@ -1820,15 +1832,3 @@ msgstr "Конфигурация WireGuard"
 
 msgid "OpenVPN configuration"
 msgstr "Конфигурация OpenVPN"
-
-msgid "Advanced GPU tuning (overclocking)"
-msgstr "Расширенная настройка видеокарты (разгон)"
-
-msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
-msgstr "Открывает полное управление питанием, вентиляторами и напряжением видеокарт AMD (например, для LACT). Добавляет amdgpu.ppfeaturemask=0xffffffff в параметры ядра."
-
-msgid "Restart required"
-msgstr "Нужна перезагрузка"
-
-msgid "The new kernel setting takes effect after you restart the computer."
-msgstr "Новый параметр ядра заработает после перезагрузки компьютера."

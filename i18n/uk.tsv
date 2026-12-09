@@ -1704,3 +1704,7 @@ Advanced GPU tuning (overclocking)	Розширене налаштування �
 Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line.	Відкриває повне керування живленням, вентиляторами й напругою відеокарт AMD (наприклад, для LACT). Додає amdgpu.ppfeaturemask=0xffffffff до параметрів ядра.
 Restart required	Потрібне перезавантаження
 The new kernel setting takes effect after you restart the computer.	Новий параметр ядра запрацює після перезавантаження компʼютера.
+Administrator privileges are required to change boot parameters.	Для зміни параметрів завантаження потрібні права адміністратора.
+AMD GPU tuning	Налаштування відеокарт AMD
+For LACT to control clocks and voltage, enable \"Advanced GPU tuning (overclocking)\" in Settings → About.	Щоб LACT міг керувати частотами та напругою, увімкніть \"Розширене налаштування відеокарти (розгін)\" у розділі Параметри → Про систему.
+Installed system bootloader not found (this setting works only on an installed FavorOS system).	Встановлений системний завантажувач не знайдено (це налаштування працює лише у встановленій системі FavorOS).

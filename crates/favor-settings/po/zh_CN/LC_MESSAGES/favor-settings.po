@@ -1743,6 +1743,18 @@ msgstr "在内存中保留文件缓存"
 msgid "Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes."
 msgstr "已关闭的程序再次打开更快，但已用内存不会减少。关闭此选项后，缓存会在程序关闭几秒后清除。"
 
+msgid "Advanced GPU tuning (overclocking)"
+msgstr "高级 GPU 调校（超频）"
+
+msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
+msgstr "为 AMD GPU 解锁完整的功耗、风扇和电压控制（供 LACT 等应用使用）。会在内核命令行中添加 amdgpu.ppfeaturemask=0xffffffff。"
+
+msgid "Restart required"
+msgstr "需要重启"
+
+msgid "The new kernel setting takes effect after you restart the computer."
+msgstr "新的内核设置将在重启电脑后生效。"
+
 msgid "Platform"
 msgstr "平台"
 
