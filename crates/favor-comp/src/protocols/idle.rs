@@ -76,6 +76,9 @@ pub struct IdleState<BackendData: Backend + 'static> {
     /// Running screen fade-out: its tick timer and the backlight level to come back to.
     fade_timer: Option<RegistrationToken>,
     fade_backlight: Option<Backlight>,
+    /// Keyboard backlight level (and max) when the screen started going off; it fades with the
+    /// screen and comes back with it.
+    kbd_level: Option<(u32, u32)>,
 }
 
 impl<BackendData: Backend + 'static> IdleState<BackendData> {
@@ -99,6 +102,7 @@ impl<BackendData: Backend + 'static> IdleState<BackendData> {
             lock_timer: None,
             fade_timer: None,
             fade_backlight: None,
+            kbd_level: None,
         };
         state.arm_screen_off_timer(handle);
         state.arm_lock_timer(handle, false);
@@ -256,6 +260,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             return;
         }
         self.idle.fade_backlight = Backlight::now();
+        self.remember_kbd_backlight();
         let started = std::time::Instant::now();
         let timer = Timer::from_duration(SCREEN_FADE_TICK);
         match self.handle.insert_source(timer, move |_, _, data| {
@@ -266,6 +271,13 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             if let Some(b) = data.idle.fade_backlight.as_ref() {
                 let k = 1.0 - (1.0 - SCREEN_FADE_BACKLIGHT_FLOOR) * e;
                 b.write(((b.raw as f32 * k).round() as u64).max(1));
+            }
+            // The keyboard light goes all the way down (in its own steps).
+            if let Some((level, _)) = data.idle.kbd_level {
+                let want = (level as f32 * (1.0 - e)).round() as u32;
+                if favor_sys::hardware::read_kbd_backlight().is_some_and(|(cur, _)| cur != want) {
+                    favor_sys::hardware::write_kbd_backlight(want);
+                }
             }
             data.mark_dirty();
             if t >= 1.0 {
@@ -288,6 +300,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     fn finish_screen_fade(&mut self) {
         self.idle.screen_off = true;
         self.backend_data.set_dpms(false);
+        self.kbd_backlight_off();
         if let Some(b) = self.idle.fade_backlight.take() {
             b.write(b.raw);
         }
@@ -301,8 +314,31 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             if let Some(b) = self.idle.fade_backlight.take() {
                 b.write(b.raw);
             }
+            self.restore_kbd_backlight();
             set_screen_fade(0.0);
             self.mark_dirty();
+        }
+    }
+
+    /// Notes the keyboard light's level before the screen goes off (once per screen-off).
+    fn remember_kbd_backlight(&mut self) {
+        if self.idle.kbd_level.is_none() {
+            self.idle.kbd_level = favor_sys::hardware::read_kbd_backlight().filter(|(cur, _)| *cur > 0);
+        }
+    }
+
+    /// Screen off: the keyboard light off too (the fade already brought it down).
+    fn kbd_backlight_off(&mut self) {
+        self.remember_kbd_backlight();
+        if self.idle.kbd_level.is_some() {
+            favor_sys::hardware::write_kbd_backlight(0);
+        }
+    }
+
+    /// Screen back: the keyboard light back at its level.
+    fn restore_kbd_backlight(&mut self) {
+        if let Some((level, _)) = self.idle.kbd_level.take() {
+            favor_sys::hardware::write_kbd_backlight(level);
         }
     }
 
@@ -315,6 +351,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             self.idle.screen_off = false;
             info!("User activity detected, waking displays");
             self.backend_data.set_dpms(true);
+            self.restore_kbd_backlight();
             self.mark_dirty();
         }
 
@@ -332,6 +369,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         if !self.idle.effective_inhibited && self.idle.screen_off_min > 0 && !self.idle.screen_off {
             self.idle.screen_off = true;
             self.backend_data.set_dpms(false);
+            self.kbd_backlight_off();
         }
     }
 
@@ -340,6 +378,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         self.cancel_screen_fade();
         self.idle.screen_off = true;
         self.backend_data.set_dpms(false);
+        self.kbd_backlight_off();
     }
 
     /// Triggers the idle auto-lock timeout immediately (used by tests).
