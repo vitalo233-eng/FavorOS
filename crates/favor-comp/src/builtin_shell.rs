@@ -3890,19 +3890,27 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 serial,
             );
         }
-        let pointer = self.pointer.clone();
-        let loc = pointer.current_location();
-        pointer.unset_grab(self, serial, self.clock.now().as_millis());
-        pointer.motion(
-            self,
-            None,
-            &MotionEvent {
-                location: loc,
-                serial,
-                time: self.clock.now().as_millis(),
-            },
-        );
-        pointer.frame(self);
+        // The pointer is released right after the current event: locking is often triggered
+        // from a click (quick settings, power menu, hot corner), i.e. from inside the pointer's
+        // own button dispatch, where touching the pointer again deadlocks the compositor.
+        self.handle.insert_idle(move |state| {
+            if !state.builtin_shell.locked {
+                return;
+            }
+            let pointer = state.pointer.clone();
+            let loc = pointer.current_location();
+            pointer.unset_grab(state, serial, state.clock.now().as_millis());
+            pointer.motion(
+                state,
+                None,
+                &MotionEvent {
+                    location: loc,
+                    serial,
+                    time: state.clock.now().as_millis(),
+                },
+            );
+            pointer.frame(state);
+        });
         if let Some(touch) = self.seat.get_touch() {
             touch.unset_grab(self);
         }
@@ -7501,6 +7509,38 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     }
 
     /// Executes callbacks emitted by all Slint shell layers.
+    /// The theme tile of quick settings (see `ControlAction::ToggleTheme`).
+    fn toggle_theme_from_quick_settings(&mut self) {
+        // A manual choice ends the automatic schedule (as on macOS).
+        self.wm.settings.appearance.auto_theme = false;
+        let current_dark = self
+            .theme_transition
+            .pending_dark()
+            .unwrap_or(self.wm.settings.appearance.dark);
+        let dark = !current_dark;
+        let center = crate::theme_transition::control_center_reveal_center(
+            self.builtin_shell.last_output_geo,
+            self.builtin_shell
+                .control_center
+                .as_ref()
+                .map(ControlCenterLayer::panel_rect),
+            self.pointer.current_location(),
+        );
+        // Same way as a change from Settings (written to favor.toml, picked up by the
+        // config watcher at a quiet moment), which is reliable on every GPU; applying it
+        // here — in the middle of the open panel's own input handling, while that panel
+        // re-themes — could hang the session. The reveal still starts at the click.
+        let mut on_disk = self.wm.settings.clone();
+        on_disk.appearance.dark = dark;
+        crate::theme_transition::set_next_reveal_center(center);
+        if let Err(err) = on_disk.save(self.wm.config_root()) {
+            warn!(%err, "Theme from quick settings: favor.toml not written, applying directly");
+            let _ = crate::theme_transition::take_next_reveal_center();
+            self.set_theme_dark_from(dark, center);
+        }
+        self.mark_dirty();
+    }
+
     pub fn drain_shell_actions(&mut self) {
         // 1. TopBar actions.
         if let Some(actions) = self.builtin_shell.top_bar().map(TopBarLayer::take_actions) {
@@ -7959,34 +7999,11 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 }
             }
             ControlAction::ToggleTheme => {
-                // A manual choice ends the automatic schedule (as on macOS).
-                self.wm.settings.appearance.auto_theme = false;
-                let current_dark = self
-                    .theme_transition
-                    .pending_dark()
-                    .unwrap_or(self.wm.settings.appearance.dark);
-                let dark = !current_dark;
-                let center = crate::theme_transition::control_center_reveal_center(
-                    self.builtin_shell.last_output_geo,
-                    self.builtin_shell
-                        .control_center
-                        .as_ref()
-                        .map(ControlCenterLayer::panel_rect),
-                    self.pointer.current_location(),
-                );
-                // Same way as a change from Settings (written to favor.toml, picked up by the
-                // config watcher at a quiet moment), which is reliable on every GPU; applying it
-                // here — in the middle of the open panel's own input handling, while that panel
-                // re-themes — could hang the session. The reveal still starts at the click.
-                let mut on_disk = self.wm.settings.clone();
-                on_disk.appearance.dark = dark;
-                crate::theme_transition::set_next_reveal_center(center);
-                if let Err(err) = on_disk.save(self.wm.config_root()) {
-                    warn!(%err, "Theme from quick settings: favor.toml not written, applying directly");
-                    let _ = crate::theme_transition::take_next_reveal_center();
-                    self.set_theme_dark_from(dark, center);
-                }
-                self.mark_dirty();
+                // Runs after this click is fully handled: shell actions are drained from inside
+                // the pointer's button dispatch, which holds the pointer lock, and the reveal
+                // needs the pointer position — asking for it here deadlocked the compositor
+                // (frozen screen, watchdog restart) on every click of the theme tile.
+                self.handle.insert_idle(|state| state.toggle_theme_from_quick_settings());
             }
             ControlAction::ToggleAirplane => {
                 if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
