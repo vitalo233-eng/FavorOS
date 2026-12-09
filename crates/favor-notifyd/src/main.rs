@@ -28,6 +28,33 @@ pub struct Note {
     pub urgency: u8,
     pub timeout_ms: i32,
     pub time: u64,
+    /// System sound: "" (default), "none", "event:<theme name>" or "file:<path>".
+    pub sound: String,
+}
+
+/// Programs that always play their own notification sound: the system one would double it.
+const SELF_SOUNDING: [&str; 9] =
+    ["telegram", "discord", "slack", "signal", "element", "teams", "skype", "whatsapp", "viber"];
+
+/// What the system plays for a notification, from the hints of the spec (`suppress-sound`,
+/// `sound-file`, `sound-name`) and the program.
+fn sound_for(app: &str, hints: &HashMap<String, OwnedValue>) -> String {
+    let flag = |k: &str| hints.get(k).and_then(|v| bool::try_from(v).ok()).unwrap_or(false);
+    let text = |k: &str| hints.get(k).and_then(|v| <&str>::try_from(v).ok().map(str::to_string)).filter(|s| !s.is_empty());
+    if flag("suppress-sound") {
+        return "none".into();
+    }
+    if let Some(f) = text("sound-file") {
+        return format!("file:{f}");
+    }
+    if let Some(n) = text("sound-name") {
+        return format!("event:{n}");
+    }
+    let app = app.to_lowercase();
+    if SELF_SOUNDING.iter().any(|s| app.contains(s)) {
+        return "none".into();
+    }
+    String::new()
 }
 
 fn esc(s: &str) -> String {
@@ -52,7 +79,7 @@ impl Note {
     pub fn json(&self) -> String {
         let actions: Vec<String> = self.actions.iter().map(|(k, l)| format!("[{},{}]", esc(k), esc(l))).collect();
         format!(
-            "{{\"id\":{},\"app\":{},\"icon\":{},\"summary\":{},\"body\":{},\"actions\":[{}],\"urgency\":{},\"timeout_ms\":{},\"time\":{}}}",
+            "{{\"id\":{},\"app\":{},\"icon\":{},\"summary\":{},\"body\":{},\"actions\":[{}],\"urgency\":{},\"timeout_ms\":{},\"time\":{},\"sound\":{}}}",
             self.id,
             esc(&self.app),
             esc(&self.icon),
@@ -61,7 +88,8 @@ impl Note {
             actions.join(","),
             self.urgency,
             self.timeout_ms,
-            self.time
+            self.time,
+            esc(&self.sound)
         )
     }
 }
@@ -154,7 +182,8 @@ impl Server {
             app_icon
         };
         let pairs: Vec<(String, String)> = actions.chunks(2).filter(|c| c.len() == 2).map(|c| (c[0].clone(), c[1].clone())).collect();
-        let note = Note { id: 0, app: app_name, icon, summary, body: plain(&body), actions: pairs, urgency, timeout_ms: expire_timeout, time: now() };
+        let sound = sound_for(&app_name, &hints);
+        let note = Note { id: 0, app: app_name, icon, summary, body: plain(&body), actions: pairs, urgency, timeout_ms: expire_timeout, time: now(), sound };
         self.store.lock().expect("store").add(note, replaces_id)
     }
 
@@ -428,7 +457,7 @@ mod tests {
     use super::*;
 
     fn note(summary: &str, urgency: u8) -> Note {
-        Note { id: 0, app: "App".into(), icon: String::new(), summary: summary.into(), body: "b".into(), actions: vec![], urgency, timeout_ms: -1, time: 1 }
+        Note { id: 0, app: "App".into(), icon: String::new(), summary: summary.into(), body: "b".into(), actions: vec![], urgency, timeout_ms: -1, time: 1, sound: String::new() }
     }
 
     #[test]
@@ -453,6 +482,17 @@ mod tests {
         }
         assert_eq!(s.items.len(), HISTORY);
         assert!(s.remove(s.items[0].id));
+    }
+
+    #[test]
+    fn sound_from_hints_and_app() {
+        let mut h: HashMap<String, OwnedValue> = HashMap::new();
+        assert_eq!(sound_for("Firefox", &h), "");
+        assert_eq!(sound_for("Telegram Desktop", &h), "none");
+        h.insert("sound-name".into(), OwnedValue::try_from(zbus::zvariant::Value::from("bell")).unwrap());
+        assert_eq!(sound_for("Firefox", &h), "event:bell");
+        h.insert("suppress-sound".into(), OwnedValue::from(true));
+        assert_eq!(sound_for("Firefox", &h), "none");
     }
 
     #[test]

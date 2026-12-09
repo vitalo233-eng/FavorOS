@@ -428,6 +428,7 @@ fn notifications_show_banners_populate_history_and_respect_dnd() {
         urgency: 1,
         timeout_ms: 5000,
         time: 1_765_090_800,
+        sound: String::new(),
     };
     h.state
         .handle_notify_client_event(NotifyClientEvent::Show(note1));
@@ -453,6 +454,7 @@ fn notifications_show_banners_populate_history_and_respect_dnd() {
         urgency: 2,
         timeout_ms: -1,
         time: 1_765_090_805,
+        sound: String::new(),
     };
     h.state
         .handle_notify_client_event(NotifyClientEvent::Show(crit));

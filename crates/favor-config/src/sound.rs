@@ -77,6 +77,18 @@ pub fn play(event: &str) {
     });
 }
 
+/// Plays a sound file a program asked for (notification `sound-file`), with the system-sounds
+/// settings (on/off, volume) like any event.
+pub fn play_file(file: &Path) {
+    let file = file.to_path_buf();
+    std::thread::spawn(move || {
+        let audio = crate::Settings::load(&crate::favor_root()).audio;
+        if audio.system_sounds_enabled && audio.system_sounds_volume > 0 && file.is_file() {
+            spawn_player(&file, audio.system_sounds_volume);
+        }
+    });
+}
+
 /// Plays `event` at `volume_pct` (0..=100) regardless of the settings (Settings' preview).
 pub fn play_at(event: &str, volume_pct: u32) {
     static LAST: Mutex<Option<(String, Instant)>> = Mutex::new(None);
@@ -87,6 +99,11 @@ pub fn play_at(event: &str, volume_pct: u32) {
         *last = Some((event.to_string(), Instant::now()));
     }
     let Some(file) = path_of(event) else { return };
+    spawn_player(&file, volume_pct);
+}
+
+/// `pw-play` on the system PipeWire, reaped in the background.
+fn spawn_player(file: &Path, volume_pct: u32) {
     if !Path::new(PLAYER).exists() {
         return;
     }

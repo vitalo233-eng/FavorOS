@@ -28,6 +28,8 @@ pub struct NotifyNote {
     pub timeout_ms: i32,
     /// Unix timestamp in seconds.
     pub time: u64,
+    /// System sound: "" (default), "none", "event:<theme name>", "file:<path>".
+    pub sound: String,
 }
 
 /// One line received from `favor-notifyd` over `$XDG_RUNTIME_DIR/favor-notify.sock`.
@@ -94,6 +96,7 @@ pub fn parse_note_json(raw: &str) -> Result<NotifyNote, String> {
     let mut urgency: u8 = 1;
     let mut timeout_ms: i32 = -1;
     let mut time: u64 = 0;
+    let mut sound = String::new();
 
     p.skip_ws();
     if p.peek() == Some(b'}') {
@@ -130,6 +133,7 @@ pub fn parse_note_json(raw: &str) -> Result<NotifyNote, String> {
                     let v = p.parse_i64()?;
                     time = v.max(0) as u64;
                 }
+                "sound" => sound = p.parse_string()?,
                 _ => p.skip_value()?,
             }
             p.skip_ws();
@@ -160,6 +164,7 @@ pub fn parse_note_json(raw: &str) -> Result<NotifyNote, String> {
         urgency,
         timeout_ms,
         time,
+        sound,
     })
 }
 
@@ -514,6 +519,7 @@ impl BannerQueue {
             urgency: 1,
             timeout_ms: ERROR_BANNER_TIMEOUT.as_millis() as i32,
             time: 0,
+            sound: String::new(),
         };
         self.push_inner(note, true, now);
         id
@@ -696,6 +702,7 @@ mod tests {
             urgency,
             timeout_ms,
             time: 1_700_000_000 + u64::from(id),
+            sound: String::new(),
         }
     }
 

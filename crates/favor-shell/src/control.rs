@@ -2220,6 +2220,7 @@ mod tests {
                 urgency: 1,
                 timeout_ms: 5000,
                 time: 1_765_090_800,
+                sound: String::new(),
             })
             .collect();
         cal.set_notices(&notices);
@@ -2298,6 +2299,7 @@ mod tests {
                 urgency: 1,
                 timeout_ms: 5000,
                 time: 1_765_090_800,
+                sound: String::new(),
             },
             is_local: false,
             expires_at: None,
