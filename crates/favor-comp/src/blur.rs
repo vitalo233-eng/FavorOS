@@ -1,16 +1,20 @@
-//! Frosted-glass app windows ("Mica"): under translucent FavorOS app windows the compositor
-//! draws the blurred wallpaper that lies beneath them on screen.
+//! Frosted-glass app windows (Acrylic & Mica): under translucent FavorOS app windows the
+//! compositor draws a blurred backdrop rounded to the window's corners.
 //!
-//! The blurred wallpaper is one small texture per output (`WallpaperManager::prepare_mica`),
-//! rebuilt only when the wallpaper itself changes — at most ~15 times a second for animated live
-//! wallpapers, and only while a glass window is on screen. Each glass window then draws a
-//! rounded, clipped quad of that texture between its shadow and its surface
-//! ([`MicaUnderlayElement`]); while nothing changes the damage tracker skips it entirely.
-//! Blurring the windows below (Acrylic) is deliberately not done here.
+//! - **Acrylic** (floating / snapped glass windows on GPU, up to [`MAX_ACRYLIC_WINDOWS`]): captures
+//!   only the padded screen region below each window (wallpaper, desktop layers, lower windows and
+//!   their own glass underlays) into a small offscreen texture (1/5 scale), blurs it with the same
+//!   separable Gaussian pass as Mica, and caches it across frames. In idle no work is performed;
+//!   rebuilds happen only on damage below the window, window motion/resize (capped at ~30 fps), or
+//!   wallpaper updates (capped at ~15 fps while animated).
+//! - **Mica** (fallback for maximized windows, > [`MAX_ACRYLIC_WINDOWS`] glass windows, Overview,
+//!   or after sustained < 50 fps): samples one shared blurred copy of the output's wallpaper
+//!   (`WallpaperManager::prepare_mica`).
 
 use std::{
     cell::{Cell, RefCell},
-    time::Duration,
+    collections::VecDeque,
+    time::{Duration, Instant},
 };
 
 use smithay::{
@@ -42,6 +46,24 @@ const MICA_ITERATIONS: usize = 2;
 pub const MICA_SATURATION: f32 = 1.2;
 /// Dither amplitude against banding of the smooth gradients (≈1.5 %).
 pub const MICA_NOISE: f32 = 0.015;
+/// Downscale factor for per-window Acrylic offscreen textures (matches Mica's blur radius).
+pub const ACRYLIC_DOWNSCALE: i32 = MICA_DOWNSCALE;
+/// Blur padding around each window in downscaled texels (2 iterations × 6 taps × 1.5 step = 18).
+pub const ACRYLIC_PAD_TEXELS: i32 = 18;
+/// Shortest interval between Acrylic rebuilds while dragging/resizing a window (≈30 fps).
+pub const ACRYLIC_DRAG_INTERVAL: Duration = Duration::from_millis(33);
+/// Shortest interval between Acrylic rebuilds driven only by an animated wallpaper (≈15 fps).
+pub const ACRYLIC_WALLPAPER_INTERVAL: Duration = MICA_MIN_INTERVAL;
+/// Maximum number of floating/snapped glass windows using Acrylic simultaneously on an output.
+pub const MAX_ACRYLIC_WINDOWS: usize = 4;
+/// Sustained frame-rate floor below which Acrylic permanently falls back to Mica for the session.
+pub const ACRYLIC_MIN_FPS: f64 = 50.0;
+/// Duration FPS must stay continuously below [`ACRYLIC_MIN_FPS`] before latching the Mica fallback.
+pub const ACRYLIC_LOW_FPS_DURATION: Duration = Duration::from_secs(2);
+const ACRYLIC_STREAK_MAX_GAP: Duration = Duration::from_millis(250);
+const ACRYLIC_FPS_WINDOW: Duration = Duration::from_millis(500);
+const ACRYLIC_FPS_MIN_SPAN: Duration = Duration::from_millis(200);
+const ACRYLIC_SLOW_RENDER_THRESHOLD: Duration = Duration::from_millis(20);
 
 /// FavorOS apps whose window body stays opaque (they do not follow Window transparency: photo
 /// and video viewers, the installer, the system monitor, the portal file picker, popups): no
@@ -115,6 +137,244 @@ pub fn mica_src_rect(rect: Rectangle<f64, Logical>, output_size: Size<f64, Logic
         Point::from((rect.loc.x * sx, rect.loc.y * sy)),
         Size::from(((rect.size.w * sx).max(0.01), (rect.size.h * sy).max(0.01))),
     )
+}
+
+/// Downscaled offscreen capture area (output-physical pixels) and texture size for one glass
+/// window's Acrylic backdrop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AcrylicRegion {
+    /// Output-physical rectangle rendered into the offscreen texture (window rect + blur padding,
+    /// clamped to output bounds).
+    pub capture_phys: Rectangle<i32, Physical>,
+    /// Dimensions of the downscaled offscreen texture (`MicaTargets`).
+    pub tex_size: Size<i32, Physical>,
+}
+
+/// Computes the padded, output-clamped capture rectangle and downscaled texture size for a glass
+/// window at `win_phys` on an output of `output_phys` physical pixels. Returns `None` when the
+/// window does not intersect the output.
+pub fn acrylic_region(win_phys: Rectangle<i32, Physical>, output_phys: Size<i32, Physical>) -> Option<AcrylicRegion> {
+    if output_phys.w <= 0 || output_phys.h <= 0 || win_phys.size.w <= 0 || win_phys.size.h <= 0 {
+        return None;
+    }
+    let out_rect = Rectangle::from_size(output_phys);
+    let visible = win_phys.intersection(out_rect)?;
+    if visible.size.w <= 0 || visible.size.h <= 0 {
+        return None;
+    }
+    let pad = ACRYLIC_PAD_TEXELS * ACRYLIC_DOWNSCALE;
+    let x0 = (visible.loc.x - pad).max(0);
+    let y0 = (visible.loc.y - pad).max(0);
+    let x1 = (visible.loc.x + visible.size.w + pad).min(output_phys.w);
+    let y1 = (visible.loc.y + visible.size.h + pad).min(output_phys.h);
+    let cw = (x1 - x0).max(1);
+    let ch = (y1 - y0).max(1);
+    let capture_phys = Rectangle::new(Point::from((x0, y0)), Size::from((cw, ch)));
+
+    let mut tw = ((f64::from(cw) / f64::from(ACRYLIC_DOWNSCALE)).round() as i32).max(16);
+    let mut th = ((f64::from(ch) / f64::from(ACRYLIC_DOWNSCALE)).round() as i32).max(16);
+    let side = tw.max(th);
+    if side > MICA_MAX_SIDE {
+        tw = (tw * MICA_MAX_SIDE / side).max(16);
+        th = (th * MICA_MAX_SIDE / side).max(16);
+    }
+    Some(AcrylicRegion { capture_phys, tex_size: Size::from((tw, th)) })
+}
+
+/// Part of an Acrylic blur texture (`tex` pixels, covering `capture_phys` in output-physical
+/// coordinates) that lies under `win_phys`.
+pub fn acrylic_src_rect(
+    win_phys: Rectangle<f64, Physical>,
+    capture_phys: Rectangle<i32, Physical>,
+    tex: Size<i32, BufferCoord>,
+) -> Rectangle<f64, BufferCoord> {
+    let sx = f64::from(tex.w) / f64::from(capture_phys.size.w.max(1));
+    let sy = f64::from(tex.h) / f64::from(capture_phys.size.h.max(1));
+    Rectangle::new(
+        Point::from((
+            (win_phys.loc.x - f64::from(capture_phys.loc.x)) * sx,
+            (win_phys.loc.y - f64::from(capture_phys.loc.y)) * sy,
+        )),
+        Size::from(((win_phys.size.w * sx).max(0.01), (win_phys.size.h * sy).max(0.01))),
+    )
+}
+
+/// True when `outer` completely encloses `inner`.
+pub fn rect_contains_rect(outer: Rectangle<i32, Physical>, inner: Rectangle<i32, Physical>) -> bool {
+    inner.loc.x >= outer.loc.x
+        && inner.loc.y >= outer.loc.y
+        && inner.loc.x + inner.size.w <= outer.loc.x + outer.size.w
+        && inner.loc.y + inner.size.h <= outer.loc.y + outer.size.h
+}
+
+/// Inputs for deciding whether a glass window's cached Acrylic backdrop can be reused or must be
+/// rebuilt this frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AcrylicCheck {
+    /// True when a valid cached backdrop texture exists for this window on the current GPU context.
+    pub has_cache: bool,
+    /// Time elapsed since the cached backdrop was last rendered.
+    pub since_build: Duration,
+    /// True when any non-wallpaper element below the window changed or damaged inside its capture
+    /// rectangle.
+    pub below_damaged: bool,
+    /// True when the window's position or size changed since the cache was built.
+    pub rect_changed: bool,
+    /// True when the visible part of the window now extends outside the cached capture rectangle.
+    pub rect_outside_cache: bool,
+    /// True when the wallpaper changed since the cache was built.
+    pub wallpaper_changed: bool,
+    /// True when the wallpaper is actively animating (live shader or transition).
+    pub wallpaper_animating: bool,
+}
+
+/// Pure cache decision for a glass window's Acrylic backdrop:
+/// - nothing cached → rebuild;
+/// - idle (nothing below changed, window did not move, wallpaper unchanged) → keep (zero work);
+/// - window jumped/grew outside the cached padded capture area → rebuild immediately;
+/// - non-wallpaper content below changed → rebuild (still capped at ~30 fps while dragging);
+/// - window moved/resized within the cached padding → rebuild at most ~30 times/s;
+/// - only wallpaper changed → rebuild at once if settled, or at most ~15 times/s while animated.
+pub fn acrylic_action(c: AcrylicCheck) -> MicaAction {
+    if !c.has_cache {
+        return MicaAction::Rebuild;
+    }
+    if !c.below_damaged && !c.rect_changed && !c.wallpaper_changed {
+        return MicaAction::Keep;
+    }
+    if c.rect_outside_cache {
+        return MicaAction::Rebuild;
+    }
+    if c.below_damaged {
+        return if c.rect_changed && c.since_build < ACRYLIC_DRAG_INTERVAL {
+            MicaAction::Keep
+        } else {
+            MicaAction::Rebuild
+        };
+    }
+    if c.rect_changed {
+        return if c.since_build >= ACRYLIC_DRAG_INTERVAL {
+            MicaAction::Rebuild
+        } else {
+            MicaAction::Keep
+        };
+    }
+    if c.wallpaper_changed && (!c.wallpaper_animating || c.since_build >= ACRYLIC_WALLPAPER_INTERVAL) {
+        return MicaAction::Rebuild;
+    }
+    MicaAction::Keep
+}
+
+/// Whether Acrylic blur-behind should be used for a glass window (otherwise fall back to Mica).
+pub fn should_use_acrylic(
+    gles: bool,
+    glass_level: u8,
+    maximized: bool,
+    acrylic_window_count: usize,
+    fps_fallback: bool,
+) -> bool {
+    gles && glass_level > 0 && !maximized && acrylic_window_count <= MAX_ACRYLIC_WINDOWS && !fps_fallback
+}
+
+/// Session-long frame-rate guardrail for Acrylic: if sustained FPS drops below
+/// [`ACRYLIC_MIN_FPS`] for [`ACRYLIC_LOW_FPS_DURATION`] continuously while Acrylic is active,
+/// latches `fallback_to_mica` permanently until the session ends.
+#[derive(Debug, Default)]
+pub struct AcrylicFpsGuard {
+    fallback_to_mica: bool,
+    samples: VecDeque<Instant>,
+    low_fps_since: Option<Instant>,
+    last_good_at: Option<Instant>,
+}
+
+impl AcrylicFpsGuard {
+    pub fn is_fallback_active(&self) -> bool {
+        self.fallback_to_mica
+    }
+
+    /// Records a rendered frame while Acrylic is active. Returns `true` on the single frame when
+    /// fallback to Mica is newly latched.
+    ///
+    /// - `high_rate`: true during active drags, window animations, or lower-window updates (false
+    ///   for Eco 30 fps live-wallpaper-only ticks so intentional pacing never trips the guard).
+    /// - `render_time`: CPU/GPU submission time spent building this frame's Acrylic work.
+    /// - `output_refresh_mhz`: display refresh rate in mHz (0 if unknown).
+    pub fn record_frame(
+        &mut self,
+        now: Instant,
+        high_rate: bool,
+        render_time: Duration,
+        output_refresh_mhz: u32,
+    ) -> bool {
+        if self.fallback_to_mica {
+            return false;
+        }
+        let slow_render = render_time >= ACRYLIC_SLOW_RENDER_THRESHOLD;
+        // Displays running below 50 Hz cannot hit 50 fps even under zero load; only trip on them
+        // when actual per-frame render work itself exceeds the 20 ms budget.
+        if output_refresh_mhz > 0 && output_refresh_mhz < 50_000 && !slow_render {
+            return false;
+        }
+        if !high_rate && !slow_render {
+            if self
+                .samples
+                .back()
+                .is_some_and(|&prev| now.saturating_duration_since(prev) > ACRYLIC_STREAK_MAX_GAP)
+            {
+                self.samples.clear();
+                self.low_fps_since = None;
+            }
+            return false;
+        }
+
+        if let Some(&prev) = self.samples.back() {
+            let gap = now.saturating_duration_since(prev);
+            if gap.is_zero() {
+                return false;
+            }
+            if gap > ACRYLIC_STREAK_MAX_GAP && !slow_render {
+                self.samples.clear();
+                self.low_fps_since = None;
+            }
+        }
+
+        self.samples.push_back(now);
+        while self.samples.len() > 2 {
+            let Some(&front) = self.samples.front() else {
+                break;
+            };
+            if now.saturating_duration_since(front) > ACRYLIC_FPS_WINDOW {
+                self.samples.pop_front();
+            } else {
+                break;
+            }
+        }
+
+        let Some(&first) = self.samples.front() else {
+            return false;
+        };
+        let span = now.saturating_duration_since(first);
+        if self.samples.len() < 2 || span < ACRYLIC_FPS_MIN_SPAN {
+            return false;
+        }
+
+        let fps = (self.samples.len() - 1) as f64 / span.as_secs_f64();
+        if fps < ACRYLIC_MIN_FPS {
+            let start = *self
+                .low_fps_since
+                .get_or_insert_with(|| self.last_good_at.map_or(first, |g| g.max(first)));
+            if now.saturating_duration_since(start) >= ACRYLIC_LOW_FPS_DURATION {
+                self.fallback_to_mica = true;
+                self.samples.clear();
+                self.low_fps_since = None;
+                return true;
+            }
+        } else {
+            self.last_good_at = Some(now);
+            self.low_fps_since = None;
+        }
+        false
+    }
 }
 
 /// GLSL ES 1.00: blurred wallpaper sampled under a glass window — rounded clip like the window,
@@ -207,6 +467,8 @@ pub struct GlassUnderlay {
     pub uv_offset: Point<f64, Logical>,
     /// Logical size the blur texture covers.
     pub output_size: Size<f64, Logical>,
+    /// Explicit source crop inside `frame.texture` for per-window Acrylic backdrops (`None` = Mica).
+    pub acrylic_src: Option<Rectangle<f64, BufferCoord>>,
     pub level: u8,
     /// Set when at least one window drew the underlay (keeps live wallpapers' blur fresh).
     pub used: Cell<bool>,
@@ -500,5 +762,201 @@ mod tests {
         assert!((r.size.w - 96.0).abs() < 1e-9 && (r.size.h - 54.0).abs() < 1e-9);
         let full = mica_src_rect(Rectangle::from_size(out), out, tex);
         assert!((full.size.w - 384.0).abs() < 1e-9 && (full.size.h - 216.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn acrylic_action_rebuilds_only_when_needed() {
+        let ms = Duration::from_millis;
+        let idle = AcrylicCheck {
+            has_cache: true,
+            since_build: ms(10_000),
+            below_damaged: false,
+            rect_changed: false,
+            rect_outside_cache: false,
+            wallpaper_changed: false,
+            wallpaper_animating: false,
+        };
+        // Nothing cached yet → rebuild at once.
+        assert_eq!(acrylic_action(AcrylicCheck { has_cache: false, since_build: ms(0), ..idle }), MicaAction::Rebuild);
+        // Idle desktop → zero work regardless of age.
+        assert_eq!(acrylic_action(idle), MicaAction::Keep);
+        assert_eq!(acrylic_action(AcrylicCheck { wallpaper_animating: true, ..idle }), MicaAction::Keep);
+        // Non-wallpaper content damaged below the window → rebuild immediately.
+        assert_eq!(
+            acrylic_action(AcrylicCheck { since_build: ms(5), below_damaged: true, ..idle }),
+            MicaAction::Rebuild
+        );
+        // Dragging / resizing within cached padding → capped at ~30 fps (33 ms).
+        assert_eq!(
+            acrylic_action(AcrylicCheck { since_build: ms(16), rect_changed: true, ..idle }),
+            MicaAction::Keep
+        );
+        assert_eq!(
+            acrylic_action(AcrylicCheck { since_build: ms(32), rect_changed: true, ..idle }),
+            MicaAction::Keep
+        );
+        assert_eq!(
+            acrylic_action(AcrylicCheck { since_build: ms(33), rect_changed: true, ..idle }),
+            MicaAction::Rebuild
+        );
+        // Dragging while content below also updates stays capped at ~30 fps.
+        assert_eq!(
+            acrylic_action(AcrylicCheck { since_build: ms(16), below_damaged: true, rect_changed: true, ..idle }),
+            MicaAction::Keep
+        );
+        assert_eq!(
+            acrylic_action(AcrylicCheck { since_build: ms(33), below_damaged: true, rect_changed: true, ..idle }),
+            MicaAction::Rebuild
+        );
+        // Jumping or growing outside the cached padded region → immediate rebuild.
+        assert_eq!(
+            acrylic_action(AcrylicCheck {
+                since_build: ms(8),
+                rect_changed: true,
+                rect_outside_cache: true,
+                ..idle
+            }),
+            MicaAction::Rebuild
+        );
+        // Settled new wallpaper → rebuild immediately.
+        assert_eq!(
+            acrylic_action(AcrylicCheck { since_build: ms(5), wallpaper_changed: true, ..idle }),
+            MicaAction::Rebuild
+        );
+        // Animated live wallpaper → capped at ~15 fps (66 ms).
+        assert_eq!(
+            acrylic_action(AcrylicCheck {
+                since_build: ms(33),
+                wallpaper_changed: true,
+                wallpaper_animating: true,
+                ..idle
+            }),
+            MicaAction::Keep
+        );
+        assert_eq!(
+            acrylic_action(AcrylicCheck {
+                since_build: ms(66),
+                wallpaper_changed: true,
+                wallpaper_animating: true,
+                ..idle
+            }),
+            MicaAction::Rebuild
+        );
+    }
+
+    #[test]
+    fn acrylic_region_pads_clamps_and_downscales() {
+        let out = Size::from((1920, 1080));
+        // Centered window: 90 px padding on all four sides, 1/5 scale.
+        let win = Rectangle::new((500, 300).into(), (600, 400).into());
+        let reg = acrylic_region(win, out).expect("visible window");
+        assert_eq!(reg.capture_phys, Rectangle::new((410, 210).into(), (780, 580).into()));
+        assert_eq!(reg.tex_size, Size::from((156, 116)));
+
+        // Window near top-left clamps capture to (0, 0) instead of extending outside the output.
+        let corner = Rectangle::new((10, 20).into(), (600, 400).into());
+        let reg_corner = acrylic_region(corner, out).expect("corner window");
+        assert_eq!(reg_corner.capture_phys, Rectangle::new((0, 0).into(), (700, 510).into()));
+        assert_eq!(reg_corner.tex_size, Size::from((140, 102)));
+
+        // Partially offscreen window still captures its visible span + interior padding.
+        let partial = Rectangle::new((-100, 100).into(), (400, 300).into());
+        let reg_partial = acrylic_region(partial, out).expect("partial window");
+        assert_eq!(reg_partial.capture_phys, Rectangle::new((0, 10).into(), (390, 480).into()));
+
+        // Completely offscreen window returns None.
+        assert!(acrylic_region(Rectangle::new((2000, 0).into(), (400, 300).into()), out).is_none());
+        assert!(acrylic_region(Rectangle::new((0, 0).into(), (0, 300).into()), out).is_none());
+
+        // Large 8K capture is capped at MICA_MAX_SIDE.
+        let big = acrylic_region(Rectangle::new((0, 0).into(), (7680, 4320).into()), Size::from((7680, 4320)))
+            .expect("8k window");
+        assert!(big.tex_size.w <= MICA_MAX_SIDE && big.tex_size.h <= MICA_MAX_SIDE);
+    }
+
+    #[test]
+    fn acrylic_src_rect_aligns_window_and_drag_shift() {
+        let capture = Rectangle::new((410, 210).into(), (780, 580).into());
+        let tex = Size::from((156, 116));
+        let win = Rectangle::new((500.0, 300.0).into(), (600.0, 400.0).into());
+        let src = acrylic_src_rect(win, capture, tex);
+        assert!((src.loc.x - 18.0).abs() < 1e-9 && (src.loc.y - 18.0).abs() < 1e-9);
+        assert!((src.size.w - 120.0).abs() < 1e-9 && (src.size.h - 80.0).abs() < 1e-9);
+
+        // Shifted 15 px right during a throttled drag frame stays inside the padded texture.
+        let dragged = Rectangle::new((515.0, 300.0).into(), (600.0, 400.0).into());
+        let src_drag = acrylic_src_rect(dragged, capture, tex);
+        assert!((src_drag.loc.x - 21.0).abs() < 1e-9);
+        assert!(src_drag.loc.x + src_drag.size.w <= f64::from(tex.w));
+        assert!(rect_contains_rect(capture, Rectangle::new((515, 300).into(), (600, 400).into())));
+        assert!(!rect_contains_rect(capture, Rectangle::new((600, 300).into(), (600, 400).into())));
+    }
+
+    #[test]
+    fn should_use_acrylic_enforces_limits_and_fallbacks() {
+        assert!(should_use_acrylic(true, 1, false, 1, false));
+        assert!(should_use_acrylic(true, 2, false, MAX_ACRYLIC_WINDOWS, false));
+        // More than 4 glass windows → Mica.
+        assert!(!should_use_acrylic(true, 1, false, MAX_ACRYLIC_WINDOWS + 1, false));
+        // Maximized window → Mica.
+        assert!(!should_use_acrylic(true, 1, true, 1, false));
+        // Software / transparency off / FPS fallback → Mica (or off).
+        assert!(!should_use_acrylic(false, 1, false, 1, false));
+        assert!(!should_use_acrylic(true, 0, false, 1, false));
+        assert!(!should_use_acrylic(true, 1, false, 1, true));
+    }
+
+    #[test]
+    fn acrylic_fps_guard_latches_only_on_sustained_drop() {
+        let t0 = Instant::now();
+        let ms = Duration::from_millis;
+
+        // 60 fps sustained for 3 seconds → stays active.
+        let mut guard = AcrylicFpsGuard::default();
+        for i in 0..180u64 {
+            assert!(!guard.record_frame(t0 + Duration::from_micros(i * 16_667), true, ms(2), 60_000));
+        }
+        assert!(!guard.is_fallback_active());
+
+        // Eco 30 fps live-wallpaper-only ticks (high_rate = false, fast render) → never trips.
+        let mut eco = AcrylicFpsGuard::default();
+        for i in 0..120u64 {
+            assert!(!eco.record_frame(t0 + ms(i * 33), false, ms(2), 60_000));
+        }
+        assert!(!eco.is_fallback_active());
+
+        // 40 fps for 1.5 s, then recovers to 60 fps → never trips.
+        let mut recover = AcrylicFpsGuard::default();
+        for i in 0..60u64 {
+            assert!(!recover.record_frame(t0 + ms(i * 25), true, ms(6), 60_000));
+        }
+        let t_rec = t0 + ms(60 * 25);
+        for i in 1..=90u64 {
+            assert!(!recover.record_frame(t_rec + Duration::from_micros(i * 16_667), true, ms(2), 60_000));
+        }
+        assert!(!recover.is_fallback_active());
+
+        // 40 fps continuously for > 2 s → latches permanently for the rest of the session.
+        let mut slow = AcrylicFpsGuard::default();
+        let mut tripped_at = None;
+        for i in 0..100u64 {
+            let t = t0 + ms(i * 25);
+            if slow.record_frame(t, true, ms(8), 60_000) {
+                tripped_at = Some(i * 25);
+                break;
+            }
+        }
+        assert!(slow.is_fallback_active());
+        assert!(tripped_at.is_some_and(|ms_at| (2000..=2100).contains(&ms_at)), "tripped at {tripped_at:?}");
+        // Once latched, returning to 60 fps does not re-enable Acrylic.
+        assert!(!slow.record_frame(t0 + ms(3000), true, ms(1), 60_000));
+        assert!(slow.is_fallback_active());
+
+        // Low-refresh 30 Hz monitor with fast render time does not false-trip.
+        let mut low_hz = AcrylicFpsGuard::default();
+        for i in 0..120u64 {
+            assert!(!low_hz.record_frame(t0 + ms(i * 33), true, ms(3), 30_000));
+        }
+        assert!(!low_hz.is_fallback_active());
     }
 }

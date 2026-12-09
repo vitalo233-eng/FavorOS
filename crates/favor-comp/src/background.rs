@@ -748,9 +748,14 @@ impl<R: FavorRenderer> RenderElement<R> for WallpaperImageElement {
             return Ok(());
         };
         let tex_size = self.texture.size();
+        let fit_out = if self.phys_size.w > 0 && self.phys_size.h > 0 {
+            (self.phys_size.w as u32, self.phys_size.h as u32)
+        } else {
+            (dst.size.w.max(1) as u32, dst.size.h.max(1) as u32)
+        };
         let fit_geo = compute_image_fit(
             (tex_size.w.max(1) as u32, tex_size.h.max(1) as u32),
-            (dst.size.w.max(1) as u32, dst.size.h.max(1) as u32),
+            fit_out,
             self.fit,
         );
         let uniforms = [
@@ -1360,6 +1365,11 @@ impl WallpaperManager {
     /// Effective frosted-glass level of app windows (0 = off).
     pub fn glass_level(&self) -> u8 {
         self.glass_level
+    }
+
+    /// True while a live wallpaper or wallpaper transition is actively changing frames.
+    pub fn wallpaper_animating(&self) -> bool {
+        self.is_live_animating() || self.has_transition_animations()
     }
 
     /// The blurred wallpaper of `output_name` for glass windows, when built on GPU context `ctx`.

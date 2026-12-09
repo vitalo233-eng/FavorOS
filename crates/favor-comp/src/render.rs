@@ -51,7 +51,11 @@ use crate::{
         WallpaperImageElement, WallpaperManager, GAUSSIAN_BLUR_TEX_SHADER,
         WALLPAPER_IMAGE_TEX_SHADER,
     },
-    blur::{mica_src_rect, window_wants_glass, GlassUnderlay, MicaUnderlayElement, MICA_TEX_SHADER},
+    blur::{
+        acrylic_action, acrylic_region, acrylic_src_rect, mica_src_rect, rect_contains_rect,
+        should_use_acrylic, window_wants_glass, AcrylicCheck, AcrylicFpsGuard, GlassUnderlay,
+        MicaAction, MicaFrame, MicaTargets, MicaUnderlayElement, MICA_TEX_SHADER,
+    },
     builtin_shell::{BuiltinShell, ShellGlesTextureElement},
     decorations::{DecorationTheme, HEADER_BAR_HEIGHT, WINDOW_CORNER_RADIUS},
     drawing::{PointerRenderElement, CLEAR_COLOR, CLEAR_COLOR_FULLSCREEN},
@@ -682,6 +686,49 @@ pub struct WindowSnapshot {
     pub phys_size: Size<i32, Physical>,
 }
 
+/// Fingerprint of one render element below a glass window, used to detect changes / damage
+/// inside the window's Acrylic capture rectangle.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ElementStamp {
+    id: Id,
+    geo: Rectangle<i32, Physical>,
+    commit: CommitCounter,
+    src_bits: [u64; 4],
+    alpha_bits: u32,
+    transform: Transform,
+}
+
+impl ElementStamp {
+    fn from_element<E: Element>(elem: &E, scale: Scale<f64>) -> Self {
+        let src = elem.src();
+        Self {
+            id: elem.id().clone(),
+            geo: elem.geometry(scale),
+            commit: elem.current_commit(),
+            src_bits: [
+                src.loc.x.to_bits(),
+                src.loc.y.to_bits(),
+                src.size.w.to_bits(),
+                src.size.h.to_bits(),
+            ],
+            alpha_bits: elem.alpha().to_bits(),
+            transform: elem.transform(),
+        }
+    }
+}
+
+/// Cached per-(output, window) Acrylic blurred backdrop and the scene state it was built from.
+#[derive(Debug)]
+struct AcrylicCacheEntry {
+    targets: MicaTargets,
+    capture_phys: Rectangle<i32, Physical>,
+    win_phys: Rectangle<i32, Physical>,
+    below_stamps: Vec<ElementStamp>,
+    wp_stamps: Vec<ElementStamp>,
+    built_at: Instant,
+    generation: u64,
+}
+
 /// Per-context cache of compiled GLES shaders, damage commit trackers, and offscreen window snapshots.
 #[derive(Debug, Default)]
 pub struct ShaderCache {
@@ -693,6 +740,10 @@ pub struct ShaderCache {
     launch_fx_sw_cache: Option<(u64, MemoryRenderBuffer)>,
     /// Damage ids of the glass underlays, per window.
     glass_ids: HashMap<u64, Id>,
+    /// Cached per-(output, window) Acrylic blurred backdrops (GLES only).
+    acrylic: HashMap<(String, u64), AcrylicCacheEntry>,
+    /// Frame-rate guardrail: latches fallback to Mica if FPS stays < 50 for 2 s.
+    acrylic_fps_guard: AcrylicFpsGuard,
 }
 
 impl ShaderCache {
@@ -747,6 +798,30 @@ impl ShaderCache {
         self.glass_ids.entry(window_id).or_insert_with(Id::new).clone()
     }
 
+    /// Reuses an already-cached Acrylic backdrop for `window_id` on GPU context `ctx`, if one
+    /// exists (used when capturing window close/minimize snapshots).
+    fn cached_acrylic_for_window(
+        &self,
+        window_id: u64,
+        ctx: &ContextId<GlesTexture>,
+        win_phys: Rectangle<f64, Physical>,
+    ) -> Option<(MicaFrame, Rectangle<f64, BufferCoord>)> {
+        let entry = self
+            .acrylic
+            .iter()
+            .find(|((_, wid), e)| *wid == window_id && e.targets.context_id == *ctx)
+            .map(|(_, e)| e)?;
+        let src = acrylic_src_rect(win_phys, entry.capture_phys, entry.targets.out.size());
+        Some((
+            MicaFrame {
+                context_id: entry.targets.context_id.clone(),
+                texture: entry.targets.out.clone(),
+                generation: entry.generation,
+            },
+            src,
+        ))
+    }
+
     /// Return a monotonic `CommitCounter` for `id` that increments only when `state_hash` changes.
     pub fn commit_for(&mut self, id: &Id, state_hash: u64) -> CommitCounter {
         let entry = self
@@ -788,6 +863,19 @@ pub trait FavorRenderer: Renderer + ImportAll + ImportMem + Sized {
     ) -> Option<(ContextId<GlesTexture>, GlesTexture)> {
         let _ = (phys_size, scale, elements, clear_color);
         None
+    }
+    /// Renders `elements` into an existing GPU-resident `GlesTexture` with `clear_color`.
+    /// Returns `false` on non-GLES renderers or bind/render failure.
+    fn render_elements_to_gles_texture<E: RenderElement<Self>>(
+        &mut self,
+        target: &mut GlesTexture,
+        phys_size: Size<i32, Physical>,
+        scale: Scale<f64>,
+        elements: &[E],
+        clear_color: Color32F,
+    ) -> bool {
+        let _ = (target, phys_size, scale, elements, clear_color);
+        false
     }
 }
 
@@ -855,6 +943,26 @@ impl FavorRenderer for GlesRenderer {
         }
         Some((self.context_id(), tex))
     }
+
+    fn render_elements_to_gles_texture<E: RenderElement<Self>>(
+        &mut self,
+        target: &mut GlesTexture,
+        phys_size: Size<i32, Physical>,
+        scale: Scale<f64>,
+        elements: &[E],
+        clear_color: Color32F,
+    ) -> bool {
+        if phys_size.w <= 0 || phys_size.h <= 0 {
+            return false;
+        }
+        let Ok(mut fb) = self.bind(target) else {
+            return false;
+        };
+        let mut tracker = OutputDamageTracker::new(phys_size, scale, Transform::Normal);
+        tracker
+            .render_output(self, &mut fb, 0, elements, clear_color)
+            .is_ok()
+    }
 }
 
 impl FavorRenderer for GlesUdevRenderer<'_> {
@@ -920,6 +1028,26 @@ impl FavorRenderer for GlesUdevRenderer<'_> {
                 .ok()?;
         }
         Some((self.as_mut().context_id(), tex))
+    }
+
+    fn render_elements_to_gles_texture<E: RenderElement<Self>>(
+        &mut self,
+        target: &mut GlesTexture,
+        phys_size: Size<i32, Physical>,
+        scale: Scale<f64>,
+        elements: &[E],
+        clear_color: Color32F,
+    ) -> bool {
+        if phys_size.w <= 0 || phys_size.h <= 0 {
+            return false;
+        }
+        let Ok(mut fb) = self.bind(target) else {
+            return false;
+        };
+        let mut tracker = OutputDamageTracker::new(phys_size, scale, Transform::Normal);
+        tracker
+            .render_output(self, &mut fb, 0, elements, clear_color)
+            .is_ok()
     }
 }
 
@@ -1219,6 +1347,166 @@ impl<R: FavorRenderer, E: RenderElement<R>> RenderElement<R> for RoundedSurfaceE
         } else {
             self.inner.underlying_storage(renderer)
         }
+    }
+}
+
+impl<E> RoundedSurfaceElement<E> {
+    /// Draws the rounded surface into an offscreen downscaled region covering `origin_phys` with
+    /// physical-to-texture scale `(sx, sy)`, remapping the rounded clip rect into target FBO space.
+    #[allow(clippy::too_many_arguments)]
+    fn draw_in_region<R: FavorRenderer>(
+        &self,
+        frame: &mut R::Frame<'_, '_>,
+        src: Rectangle<f64, BufferCoord>,
+        dst: Rectangle<i32, Physical>,
+        damage: &[Rectangle<i32, Physical>],
+        opaque_regions: &[Rectangle<i32, Physical>],
+        origin_phys: Point<f64, Physical>,
+        sx: f64,
+        sy: f64,
+    ) -> Result<(), R::Error>
+    where
+        E: RenderElement<R>,
+    {
+        if let (Some(program), Some(gles_frame)) = (self.program.as_ref(), R::frame_as_gles_mut(frame)) {
+            let (frag_mat, frag_off) = frag_to_phys_transform(gles_frame.projection());
+            let clip_min = [
+                ((f64::from(self.clip_min[0]) - origin_phys.x) * sx) as f32,
+                ((f64::from(self.clip_min[1]) - origin_phys.y) * sy) as f32,
+            ];
+            let clip_max = [
+                ((f64::from(self.clip_max[0]) - origin_phys.x) * sx) as f32,
+                ((f64::from(self.clip_max[1]) - origin_phys.y) * sy) as f32,
+            ];
+            let rs = sx.min(sy);
+            let radii = self.radii.map(|r| (f64::from(r) * rs) as f32);
+            gles_frame.override_default_tex_program(
+                program.clone(),
+                vec![
+                    Uniform::new("u_frag_mat", frag_mat),
+                    Uniform::new("u_frag_off", frag_off),
+                    Uniform::new("u_clip_min", clip_min),
+                    Uniform::new("u_clip_max", clip_max),
+                    Uniform::new("u_radii", radii),
+                ],
+            );
+            let res = self.inner.draw(frame, src, dst, damage, &[]);
+            if let Some(gles_frame) = R::frame_as_gles_mut(frame) {
+                gles_frame.clear_tex_program_override();
+            }
+            res
+        } else {
+            self.inner.draw(frame, src, dst, damage, opaque_regions)
+        }
+    }
+}
+
+/// Zero-clone wrapper that maps an output render element into a shifted, downscaled offscreen
+/// Acrylic texture covering `origin_phys` with physical-to-texture scale `(sx, sy)`.
+struct RegionDownscaleElement<'a, R: FavorRenderer>
+where
+    R::TextureId: Clone + Send + Texture + 'static,
+{
+    inner: &'a OutputRenderElements<R, WindowRenderElement<R>>,
+    mapped_geo: Rectangle<i32, Physical>,
+    origin_phys: Point<f64, Physical>,
+    sx: f64,
+    sy: f64,
+}
+
+impl<'a, R: FavorRenderer> RegionDownscaleElement<'a, R>
+where
+    R::TextureId: Clone + Send + Texture + 'static,
+{
+    fn new(
+        inner: &'a OutputRenderElements<R, WindowRenderElement<R>>,
+        geo_phys: Rectangle<i32, Physical>,
+        origin_phys: Point<f64, Physical>,
+        sx: f64,
+        sy: f64,
+    ) -> Self {
+        let x0 = ((f64::from(geo_phys.loc.x) - origin_phys.x) * sx).round() as i32;
+        let y0 = ((f64::from(geo_phys.loc.y) - origin_phys.y) * sy).round() as i32;
+        let x1 = ((f64::from(geo_phys.loc.x + geo_phys.size.w) - origin_phys.x) * sx).round() as i32;
+        let y1 = ((f64::from(geo_phys.loc.y + geo_phys.size.h) - origin_phys.y) * sy).round() as i32;
+        let mapped_geo = Rectangle::new(
+            Point::from((x0, y0)),
+            Size::from(((x1 - x0).max(1), (y1 - y0).max(1))),
+        );
+        Self {
+            inner,
+            mapped_geo,
+            origin_phys,
+            sx,
+            sy,
+        }
+    }
+}
+
+impl<R: FavorRenderer> Element for RegionDownscaleElement<'_, R>
+where
+    R::TextureId: Clone + Send + Texture + 'static,
+{
+    fn id(&self) -> &Id {
+        self.inner.id()
+    }
+
+    fn current_commit(&self) -> CommitCounter {
+        self.inner.current_commit()
+    }
+
+    fn src(&self) -> Rectangle<f64, BufferCoord> {
+        self.inner.src()
+    }
+
+    fn transform(&self) -> Transform {
+        self.inner.transform()
+    }
+
+    fn geometry(&self, _scale: Scale<f64>) -> Rectangle<i32, Physical> {
+        self.mapped_geo
+    }
+
+    fn opaque_regions(&self, _scale: Scale<f64>) -> OpaqueRegions<i32, Physical> {
+        // Avoid rounding-induced over-culling in the 1/5 downscaled blur buffer.
+        OpaqueRegions::default()
+    }
+
+    fn alpha(&self) -> f32 {
+        self.inner.alpha()
+    }
+
+    fn kind(&self) -> Kind {
+        self.inner.kind()
+    }
+}
+
+impl<R: FavorRenderer> RenderElement<R> for RegionDownscaleElement<'_, R>
+where
+    R::TextureId: Clone + Send + Texture + 'static,
+{
+    fn draw(
+        &self,
+        frame: &mut R::Frame<'_, '_>,
+        src: Rectangle<f64, BufferCoord>,
+        dst: Rectangle<i32, Physical>,
+        damage: &[Rectangle<i32, Physical>],
+        _opaque_regions: &[Rectangle<i32, Physical>],
+    ) -> Result<(), R::Error> {
+        match self.inner {
+            OutputRenderElements::RoundedSurface(r) => {
+                r.draw_in_region(frame, src, dst, damage, &[], self.origin_phys, self.sx, self.sy)
+            }
+            OutputRenderElements::RoundedHeader(r) => {
+                r.draw_in_region(frame, src, dst, damage, &[], self.origin_phys, self.sx, self.sy)
+            }
+            other => other.draw(frame, src, dst, damage, &[]),
+        }
+    }
+
+    #[inline]
+    fn underlying_storage(&self, _renderer: &mut R) -> Option<UnderlyingStorage<'_>> {
+        None
     }
 }
 
@@ -2018,6 +2306,7 @@ pub fn prepare_window_snapshots<R>(
 
     let live_ids: std::collections::HashSet<u64> = wm.windows.iter().map(|w| w.window.id()).collect();
     shader_cache.glass_ids.retain(|wid, _| live_ids.contains(wid));
+    shader_cache.acrylic.retain(|(_, wid), _| live_ids.contains(wid));
 
     // 3. Capture pending snapshots for active windows (Minimize/Unminimize/Geometry/Pre-close).
     let active_id = wm.active_window_id;
@@ -2071,18 +2360,37 @@ where
     }
 
     let shaders = renderer.gles_shaders(shader_cache);
+    let gles_ctx = renderer.as_gles_renderer_mut().map(|g| g.context_id());
     let local_geo = Rectangle::from_size(frame_size);
     // Glass windows keep their frosted backdrop in the snapshot (it travels with the window
-    // through minimize / close / maximize animations): the blur of the output under it.
+    // through minimize / close / maximize animations): reuse cached Acrylic if available, else
+    // fall back to the output's Mica wallpaper blur.
     let glass = glass_at.filter(|(_, level)| *level > 0).and_then(|(origin, level)| {
         let sh = shaders.as_ref()?;
         let center = origin + Point::from((frame_size.w / 2, frame_size.h / 2));
-        let (geo, frame) = crate::blur::output_frame_at(center)?;
+        let (geo, mica_frame) = crate::blur::output_frame_at(center)?;
+        let win_local = Rectangle::new((origin - geo.loc).to_f64(), frame_size.to_f64());
+        let win_phys = win_local.to_physical(scale);
+        if let Some((frame, src)) = gles_ctx
+            .as_ref()
+            .and_then(|ctx| shader_cache.cached_acrylic_for_window(window.id(), ctx, win_phys))
+        {
+            return Some(GlassUnderlay {
+                frame,
+                program: sh.mica.clone(),
+                uv_offset: Point::from((0.0, 0.0)),
+                output_size: geo.size.to_f64(),
+                acrylic_src: Some(src),
+                level,
+                used: std::cell::Cell::new(false),
+            });
+        }
         Some(GlassUnderlay {
-            frame,
+            frame: mica_frame,
             program: sh.mica.clone(),
             uv_offset: (origin - geo.loc).to_f64(),
             output_size: geo.size.to_f64(),
+            acrylic_src: None,
             level,
             used: std::cell::Cell::new(false),
         })
@@ -2679,17 +2987,20 @@ fn push_window_elements<R>(
         }
     }
 
-    // 3c. Frosted glass: the blurred wallpaper under the window, rounded like it, between the
-    //     window and its shadow. Cached texture + stable commit: no work while nothing changes.
+    // 3c. Frosted glass: Acrylic (blurred scene below) or Mica (blurred wallpaper) under the
+    //     window, rounded like it, between the window and its shadow.
     if let Some(g) = glass.filter(|_| !skip_live_content) {
         if renderer
             .as_gles_renderer_mut()
             .is_some_and(|r| r.context_id() == g.frame.context_id)
         {
             let area = Rectangle::new(Point::from((vis_x, vis_y)), Size::from((vis_w, vis_h)));
-            let uv_rect = Rectangle::new(area.loc + g.uv_offset, area.size);
-            let src = mica_src_rect(uv_rect, g.output_size, g.frame.texture.size());
+            let src = g.acrylic_src.unwrap_or_else(|| {
+                let uv_rect = Rectangle::new(area.loc + g.uv_offset, area.size);
+                mica_src_rect(uv_rect, g.output_size, g.frame.texture.size())
+            });
             let id = shader_cache.glass_id(window.id());
+            let kind_salt: u64 = if g.acrylic_src.is_some() { 0xA5A5_5A5A_F00D_CAFE } else { 0 };
             let hash = hash_f32s(&[
                 src.loc.x as f32,
                 src.loc.y as f32,
@@ -2697,7 +3008,8 @@ fn push_window_elements<R>(
                 src.size.h as f32,
                 r_log,
                 transform.alpha,
-            ]) ^ g.frame.generation.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            ]) ^ g.frame.generation.wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                ^ kind_salt;
             let commit = shader_cache.commit_for(&id, hash);
             out.push(OutputRenderElements::Mica(MicaUnderlayElement::new(
                 g.frame.texture.clone(),
@@ -2940,6 +3252,365 @@ fn hash_f32s(values: &[f32]) -> u64 {
         h = h.wrapping_mul(0x100000001b3);
     }
     h
+}
+
+struct AcrylicEval {
+    underlay: Option<GlassUnderlay>,
+    active_work: bool,
+    render_time: Duration,
+}
+
+fn window_local_vis_rect(
+    transform: &WindowVisualTransform,
+    output_geo: Rectangle<i32, Logical>,
+    slide_dx: f64,
+) -> Rectangle<f64, Logical> {
+    Rectangle::new(
+        Point::from((
+            transform.rect.loc.x - output_geo.loc.x as f64 + slide_dx,
+            transform.rect.loc.y - output_geo.loc.y as f64,
+        )),
+        Size::from((transform.rect.size.w.max(1.0), transform.rect.size.h.max(1.0))),
+    )
+}
+
+fn vis_rect_to_phys(vis_rect: Rectangle<f64, Logical>, scale: Scale<f64>) -> Rectangle<i32, Physical> {
+    let phys = vis_rect.to_physical(scale);
+    Rectangle::new(
+        phys.loc.to_i32_round(),
+        Size::from((
+            phys.size.w.round().max(1.0) as i32,
+            phys.size.h.round().max(1.0) as i32,
+        )),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn window_is_acrylic_candidate(
+    window: &WindowElement,
+    transform: &WindowVisualTransform,
+    output_geo: Rectangle<i32, Logical>,
+    output_phys_size: Size<i32, Physical>,
+    slide_dx: f64,
+    scale: Scale<f64>,
+    maximized: bool,
+    anim_render: &WindowAnimRender<'_>,
+    glass_level: u8,
+    has_gles: bool,
+) -> bool {
+    if !has_gles || glass_level == 0 || maximized {
+        return false;
+    }
+    if transform.alpha * windows_fade() <= 0.004 {
+        return false;
+    }
+    if anim_render.genie.is_some() || anim_render.snapshot_only {
+        return false;
+    }
+    if let (Some(cf), Some(_)) = (anim_render.crossfade, anim_render.snapshot) {
+        if cf.old_alpha > 0.004 && (!anim_render.has_new_buffer || cf.new_alpha <= 0.004) {
+            return false;
+        }
+    }
+    let window_geo = SpaceElement::geometry(&window.0);
+    if window_geo.size.w <= 0 || window_geo.size.h <= 0 {
+        return false;
+    }
+    let vis_rect = window_local_vis_rect(transform, output_geo, slide_dx);
+    if vis_rect.loc.x + vis_rect.size.w < -64.0 || vis_rect.loc.x > output_geo.size.w as f64 + 64.0 {
+        return false;
+    }
+    let win_phys = vis_rect_to_phys(vis_rect, scale);
+    if acrylic_region(win_phys, output_phys_size).is_none() {
+        return false;
+    }
+    let (app_id, _) = window.app_id_and_title();
+    window_wants_glass(&app_id, window.is_ssd(), glass_level, true)
+}
+
+/// Builds or reuses the cached downscaled Acrylic backdrop for one floating/snapped glass window
+/// from `layers_bottom_to_top` (index 0 = wallpaper, indices 1.. = desktop/layers/lower windows).
+#[allow(clippy::too_many_arguments)]
+fn prepare_window_acrylic<R>(
+    renderer: &mut R,
+    shaders: &GlesShaders,
+    shader_cache: &mut ShaderCache,
+    gles_ctx: &ContextId<GlesTexture>,
+    output_name: &str,
+    output_geo: Rectangle<i32, Logical>,
+    output_phys_size: Size<i32, Physical>,
+    scale: Scale<f64>,
+    glass_level: u8,
+    window_id: u64,
+    vis_rect: Rectangle<f64, Logical>,
+    layers_bottom_to_top: &[Vec<OutputRenderElements<R, WindowRenderElement<R>>>],
+    wallpaper_animating: bool,
+) -> AcrylicEval
+where
+    R: FavorRenderer,
+    R::TextureId: Clone + Send + Texture + 'static,
+{
+    let win_phys = vis_rect_to_phys(vis_rect, scale);
+    let Some(region) = acrylic_region(win_phys, output_phys_size) else {
+        return AcrylicEval {
+            underlay: None,
+            active_work: false,
+            render_time: Duration::ZERO,
+        };
+    };
+    let out_rect = Rectangle::from_size(output_phys_size);
+    let Some(vis_clamped) = win_phys.intersection(out_rect) else {
+        return AcrylicEval {
+            underlay: None,
+            active_work: false,
+            render_time: Duration::ZERO,
+        };
+    };
+
+    let wp_layer = layers_bottom_to_top.first().map(Vec::as_slice).unwrap_or(&[]);
+    let non_wp_layers = layers_bottom_to_top.get(1..).unwrap_or(&[]);
+    let cache_key = (output_name.to_string(), window_id);
+
+    let has_valid_cache = shader_cache
+        .acrylic
+        .get(&cache_key)
+        .is_some_and(|e| e.targets.context_id == *gles_ctx);
+    let check_capture = if has_valid_cache {
+        shader_cache
+            .acrylic
+            .get(&cache_key)
+            .map_or(region.capture_phys, |e| e.capture_phys)
+    } else {
+        region.capture_phys
+    };
+
+    let mut non_wp_in_check: Vec<(&OutputRenderElements<R, WindowRenderElement<R>>, ElementStamp)> =
+        Vec::new();
+    for elem in non_wp_layers.iter().rev().flat_map(|layer| layer.iter()) {
+        let geo = elem.geometry(scale);
+        if geo.overlaps(check_capture) {
+            non_wp_in_check.push((elem, ElementStamp::from_element(elem, scale)));
+        }
+    }
+    let wp_stamps: Vec<ElementStamp> = wp_layer
+        .iter()
+        .map(|elem| ElementStamp::from_element(elem, scale))
+        .collect();
+
+    let mut commit_updates: Vec<(usize, CommitCounter)> = Vec::new();
+    let (check, active_work) = if let Some(cached) = shader_cache
+        .acrylic
+        .get(&cache_key)
+        .filter(|e| e.targets.context_id == *gles_ctx)
+    {
+        let mut below_damaged = non_wp_in_check.len() != cached.below_stamps.len();
+        if !below_damaged {
+            for (i, ((elem, cur), prev)) in
+                non_wp_in_check.iter().zip(cached.below_stamps.iter()).enumerate()
+            {
+                if cur.id != prev.id
+                    || cur.geo != prev.geo
+                    || cur.src_bits != prev.src_bits
+                    || cur.alpha_bits != prev.alpha_bits
+                    || cur.transform != prev.transform
+                {
+                    below_damaged = true;
+                    break;
+                }
+                if cur.commit != prev.commit {
+                    let dmg = elem.damage_since(scale, Some(prev.commit));
+                    let overlaps = dmg.iter().any(|d| {
+                        Rectangle::new(cur.geo.loc + d.loc, d.size).overlaps(check_capture)
+                    });
+                    if overlaps {
+                        below_damaged = true;
+                        break;
+                    }
+                    commit_updates.push((i, cur.commit));
+                }
+            }
+        }
+        let wallpaper_changed = wp_stamps != cached.wp_stamps;
+        let rect_changed = cached.win_phys != win_phys;
+        let rect_outside_cache = !rect_contains_rect(cached.capture_phys, vis_clamped);
+        let check = AcrylicCheck {
+            has_cache: true,
+            since_build: cached.built_at.elapsed(),
+            below_damaged,
+            rect_changed,
+            rect_outside_cache,
+            wallpaper_changed,
+            wallpaper_animating,
+        };
+        (check, below_damaged || rect_changed)
+    } else {
+        (
+            AcrylicCheck {
+                has_cache: false,
+                since_build: Duration::MAX,
+                below_damaged: true,
+                rect_changed: true,
+                rect_outside_cache: true,
+                wallpaper_changed: true,
+                wallpaper_animating,
+            },
+            false,
+        )
+    };
+
+    if acrylic_action(check) == MicaAction::Keep {
+        if let Some(cached) = shader_cache.acrylic.get_mut(&cache_key) {
+            for (i, commit) in commit_updates {
+                if let Some(slot) = cached.below_stamps.get_mut(i) {
+                    slot.commit = commit;
+                }
+            }
+            let src = acrylic_src_rect(
+                win_phys.to_f64(),
+                cached.capture_phys,
+                cached.targets.out.size(),
+            );
+            return AcrylicEval {
+                underlay: Some(GlassUnderlay {
+                    frame: MicaFrame {
+                        context_id: cached.targets.context_id.clone(),
+                        texture: cached.targets.out.clone(),
+                        generation: cached.generation,
+                    },
+                    program: shaders.mica.clone(),
+                    uv_offset: Point::from((0.0, 0.0)),
+                    output_size: output_geo.size.to_f64(),
+                    acrylic_src: Some(src),
+                    level: glass_level,
+                    used: std::cell::Cell::new(false),
+                }),
+                active_work,
+                render_time: Duration::ZERO,
+            };
+        }
+    }
+
+    let rebuild_start = Instant::now();
+    let prev_gen = shader_cache
+        .acrylic
+        .get(&cache_key)
+        .map_or(0, |e| e.generation);
+    let mut entry = match shader_cache.acrylic.remove(&cache_key) {
+        Some(e) if e.targets.context_id == *gles_ctx && e.targets.size == region.tex_size => e,
+        _ => {
+            let Some(gles) = renderer.as_gles_renderer_mut() else {
+                return AcrylicEval {
+                    underlay: None,
+                    active_work,
+                    render_time: rebuild_start.elapsed(),
+                };
+            };
+            match MicaTargets::new(gles, region.tex_size) {
+                Ok(targets) => AcrylicCacheEntry {
+                    targets,
+                    capture_phys: region.capture_phys,
+                    win_phys,
+                    below_stamps: Vec::new(),
+                    wp_stamps: Vec::new(),
+                    built_at: Instant::now(),
+                    generation: prev_gen,
+                },
+                Err(err) => {
+                    warn!("Failed to allocate Acrylic blur textures: {err}");
+                    return AcrylicEval {
+                        underlay: None,
+                        active_work,
+                        render_time: rebuild_start.elapsed(),
+                    };
+                }
+            }
+        }
+    };
+
+    let origin_phys = region.capture_phys.loc.to_f64();
+    let sx = f64::from(region.tex_size.w) / f64::from(region.capture_phys.size.w.max(1));
+    let sy = f64::from(region.tex_size.h) / f64::from(region.capture_phys.size.h.max(1));
+    let mut wrapped: Vec<RegionDownscaleElement<'_, R>> = Vec::new();
+    for elem in layers_bottom_to_top.iter().rev().flat_map(|layer| layer.iter()) {
+        let geo = elem.geometry(scale);
+        if geo.overlaps(region.capture_phys) {
+            wrapped.push(RegionDownscaleElement::new(elem, geo, origin_phys, sx, sy));
+        }
+    }
+
+    let rendered = renderer.render_elements_to_gles_texture(
+        &mut entry.targets.src,
+        region.tex_size,
+        scale,
+        &wrapped,
+        CLEAR_COLOR,
+    );
+    let blurred = rendered
+        && renderer
+            .as_gles_renderer_mut()
+            .is_some_and(|gles| match entry.targets.blur(gles, &shaders.gaussian_blur) {
+                Ok(()) => true,
+                Err(err) => {
+                    warn!("Failed to blur Acrylic window backdrop: {err}");
+                    false
+                }
+            });
+
+    if !blurred {
+        return AcrylicEval {
+            underlay: None,
+            active_work,
+            render_time: rebuild_start.elapsed(),
+        };
+    }
+
+    let new_below_stamps = if check_capture == region.capture_phys {
+        non_wp_in_check.into_iter().map(|(_, s)| s).collect()
+    } else {
+        non_wp_layers
+            .iter()
+            .rev()
+            .flat_map(|layer| layer.iter())
+            .filter_map(|elem| {
+                let geo = elem.geometry(scale);
+                geo.overlaps(region.capture_phys)
+                    .then(|| ElementStamp::from_element(elem, scale))
+            })
+            .collect()
+    };
+
+    entry.capture_phys = region.capture_phys;
+    entry.win_phys = win_phys;
+    entry.below_stamps = new_below_stamps;
+    entry.wp_stamps = wp_stamps;
+    entry.built_at = Instant::now();
+    entry.generation = entry.generation.wrapping_add(1);
+
+    let frame = MicaFrame {
+        context_id: entry.targets.context_id.clone(),
+        texture: entry.targets.out.clone(),
+        generation: entry.generation,
+    };
+    let src = acrylic_src_rect(
+        win_phys.to_f64(),
+        entry.capture_phys,
+        entry.targets.out.size(),
+    );
+    shader_cache.acrylic.insert(cache_key, entry);
+
+    AcrylicEval {
+        underlay: Some(GlassUnderlay {
+            frame,
+            program: shaders.mica.clone(),
+            uv_offset: Point::from((0.0, 0.0)),
+            output_size: output_geo.size.to_f64(),
+            acrylic_src: Some(src),
+            level: glass_level,
+            used: std::cell::Cell::new(false),
+        }),
+        active_work,
+        render_time: rebuild_start.elapsed(),
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -3248,15 +3919,20 @@ where
     let shaders = renderer.gles_shaders(shader_cache);
     let theme = DecorationTheme::from_appearance(&wm.settings.appearance);
 
-    // Frosted-glass windows sample this output's blurred wallpaper (built in `prepare_render`).
+    // Frosted-glass windows sample this output's blurred wallpaper (Mica) or per-window
+    // blurred backdrop (Acrylic, for up to 4 non-maximized glass windows on GPU).
     let glass_level = background.glass_level();
     let gles_ctx = renderer.as_gles_renderer_mut().map(|g| g.context_id());
-    let glass: Option<GlassUnderlay> = match (shaders.as_ref(), gles_ctx) {
-        (Some(sh), Some(ctx)) if glass_level > 0 => background.mica_frame(&output.name(), &ctx).map(|frame| GlassUnderlay {
+    if glass_level == 0 || shader_cache.acrylic_fps_guard.is_fallback_active() {
+        shader_cache.acrylic.clear();
+    }
+    let glass: Option<GlassUnderlay> = match (shaders.as_ref(), gles_ctx.as_ref()) {
+        (Some(sh), Some(ctx)) if glass_level > 0 => background.mica_frame(&output.name(), ctx).map(|frame| GlassUnderlay {
             frame,
             program: sh.mica.clone(),
             uv_offset: Point::from((0.0, 0.0)),
             output_size: output_geo.size.to_f64(),
+            acrylic_src: None,
             level: glass_level,
             used: std::cell::Cell::new(false),
         }),
@@ -3548,6 +4224,35 @@ where
         if let Some(scrim) = builtin_shell.render_overview_scrim_element(scale) {
             elements.push(scrim);
         }
+
+        // Layer-shell Bottom & Background surfaces.
+        elements.extend(collect_layer_elements(
+            renderer,
+            output,
+            scale,
+            &[WlrLayer::Bottom, WlrLayer::Background],
+        ));
+
+        // Built-in Slint shell Desktop layer (greeting + desktop icons) under windows, over wallpaper.
+        if let Some(desktop_elem) =
+            builtin_shell.render_desktop_element(output, primary_output_name, renderer)
+        {
+            elements.push(desktop_elem);
+        }
+
+        if glass.as_ref().is_some_and(|g| g.used.get()) {
+            background.note_glass_demand(&output.name());
+        }
+
+        // Live shader or static image wallpaper (GPU on GLES, cached CPU buffer on Pixman).
+        background.push_output_elements(
+            &mut elements,
+            &output.name(),
+            output_geo.size,
+            output_phys_size,
+            shader_cache,
+            renderer,
+        );
     } else {
         if show_window_preview && space.elements_for_output(output).count() > 0 {
             elements.extend(space_preview_elements(renderer, space, output));
@@ -3578,100 +4283,75 @@ where
             }
         }
 
+        // Build the bottom layers first (wallpaper, desktop & layer-shell Bottom/Background) so
+        // glass windows can capture and blur everything strictly below them bottom-to-top.
+        let output_name = output.name();
+        let wallpaper_animating = background.wallpaper_animating();
+        let mut wallpaper_elems: Vec<OutputRenderElements<R, WindowRenderElement<R>>> = Vec::new();
+        background.push_output_elements(
+            &mut wallpaper_elems,
+            &output_name,
+            output_geo.size,
+            output_phys_size,
+            shader_cache,
+            renderer,
+        );
+
+        let mut desktop_and_bottom = collect_layer_elements(
+            renderer,
+            output,
+            scale,
+            &[WlrLayer::Bottom, WlrLayer::Background],
+        );
+        if let Some(desktop_elem) =
+            builtin_shell.render_desktop_element(output, primary_output_name, renderer)
+        {
+            desktop_and_bottom.push(desktop_elem);
+        }
+
+        let mut layers_bottom_to_top: Vec<Vec<OutputRenderElements<R, WindowRenderElement<R>>>> =
+            vec![wallpaper_elems, desktop_and_bottom];
+
         // Determine which workspace(s) are visible and their horizontal slide offsets.
         let active_ws = wm.workspaces.active();
         let ws_slices = wm.workspaces.visible_workspace_offsets(output_geo.size.w as f64);
-
-        // Aero Peek from dock window preview: elevate the peeked window on top at full opacity
-        // while smoothly dimming all other windows (~150 ms transition).
         let peek_state = builtin_shell.window_peek_state();
-        if let Some((peek_id, peek_strength)) = peek_state {
-            if let Some(win) = wm.window_by_id(peek_id) {
-                if win.window.alive() && (win.placed || win.window.geometry().size.w > 0) {
-                    let on_active = win.workspace == active_ws && !win.minimized;
-                    let mut transform = if on_active {
-                        win.visual_transform()
-                    } else {
-                        WindowVisualTransform::identity(win.frame_rect())
-                    };
-                    if on_active && win.anim.is_none() {
-                        if let Some(live_loc) = space.element_location(&win.window) {
-                            transform.rect.loc = live_loc.to_f64();
-                        }
-                    }
-                    if !on_active {
-                        transform.alpha *= peek_strength;
-                        transform.shadow_alpha *= peek_strength;
-                    }
-                    push_window_elements(
-                        &mut elements,
-                        renderer,
-                        shaders.as_ref(),
-                        shader_cache,
-                        &win.window,
-                        transform,
-                        output_geo,
-                        0.0,
-                        scale,
-                        true,
-                        win.snap_state == WindowSnapState::Maximized,
-                        false,
-                        win.window.shadow_id(),
-                        theme,
-                        WindowAnimRender::default(),
-                        glass.as_ref(),
-                    );
-                }
-            }
+        let has_gles = shaders.is_some() && gles_ctx.is_some();
+
+        struct PlannedWindow<'a> {
+            win: &'a crate::wm::WmWindow,
+            transform: WindowVisualTransform,
+            active: bool,
+            maximized: bool,
+            include_popups: bool,
+            win_snap: Option<WindowSnapshot>,
+            acrylic_candidate: bool,
         }
 
-        // Snap-zone preview is rendered UNDER the dragged window (so the dragged window never turns
-        // blue) and ABOVE all other windows.
-        let mut snap_preview_pending = wm.snap_preview.is_visible();
-        // X11 menus / tooltips / drop-downs: on top of every window, where they asked to be.
-        for xs in wm.x11_overrides.iter().rev() {
-            let Some(wl) = xs.wl_surface() else { continue };
-            let loc = (xs.geometry().loc - output_geo.loc).to_physical_precise_round(scale);
-            let elems: Vec<WaylandSurfaceRenderElement<R>> =
-                render_elements_from_surface_tree(renderer, &wl, loc, scale, 1.0, Kind::Unspecified);
-            elements.extend(elems.into_iter().map(OutputRenderElements::Surface));
+        struct PlannedSlice<'a> {
+            ws: u32,
+            slide_dx: f64,
+            windows_top_to_bottom: Vec<PlannedWindow<'a>>,
         }
-        // Snap layouts panel above all windows (incl. the dragged one).
-        push_snap_layouts_element(&mut elements, wm, output_geo, shaders.as_ref(), shader_cache);
+
+        let mut planned_slices: Vec<PlannedSlice<'_>> = Vec::with_capacity(ws_slices.len());
+        let mut acrylic_candidates: usize = 0;
+        let mut snap_preview_matches_window = false;
+        let snap_preview_visible = wm.snap_preview.is_visible();
 
         for (ws, slide_dx) in ws_slices {
-            // Closing windows animating out on top.
-            for closing in wm.closing.iter().rev().filter(|c| c.workspace == ws) {
-                let closing_snap = shader_cache.closing_snapshot(closing.id).cloned();
-                push_window_elements(
-                    &mut elements,
-                    renderer,
-                    shaders.as_ref(),
-                    shader_cache,
-                    &closing.window,
-                    closing.visual_transform(),
-                    output_geo,
-                    slide_dx,
-                    scale,
-                    false,
-                    false,
-                    false,
-                    closing.shadow_id.clone(),
-                    theme,
-                    WindowAnimRender {
-                        snapshot: closing_snap.as_ref(),
-                        snapshot_only: true,
-                        ..Default::default()
-                    },
-                    glass.as_ref(),
-                );
-            }
-
             // Visible windows in top-to-bottom order; a window flying to or from the dock is
             // drawn above the rest, otherwise windows over it hide its (un)minimize animation.
             let mut ws_windows: Vec<_> = wm.visible_windows_on_workspace(ws).collect();
             ws_windows.reverse();
-            ws_windows.sort_by_key(|w| w.anim.as_ref().and_then(crate::anim::WindowAnim::minimize_progress).is_none());
+            ws_windows.sort_by_key(|w| {
+                w.anim
+                    .as_ref()
+                    .and_then(crate::anim::WindowAnim::minimize_progress)
+                    .is_none()
+            });
+
+            let mut planned_windows = Vec::with_capacity(ws_windows.len());
             for win in ws_windows {
                 // Skip unplaced windows until their first real buffer commit sets valid geometry.
                 if !win.placed && win.window.geometry().size.w <= 0 {
@@ -3679,6 +4359,12 @@ where
                 }
                 if peek_state.is_some_and(|(peek_id, _)| peek_id == win.id) {
                     continue;
+                }
+                if snap_preview_visible
+                    && ws == active_ws
+                    && wm.snap_preview.window_id == Some(win.id)
+                {
+                    snap_preview_matches_window = true;
                 }
                 let active = wm.is_window_active(win.id) && !win.minimized;
                 let maximized = win.snap_state == WindowSnapState::Maximized;
@@ -3696,90 +4382,338 @@ where
                     }
                 }
                 let win_snap = shader_cache.window_snapshot(win.id).cloned();
-                let anim_render = WindowAnimRender {
+                let anim_check = WindowAnimRender {
                     genie: win.anim.as_ref().and_then(WindowAnim::genie_params),
                     crossfade: win.anim.as_ref().and_then(WindowAnim::crossfade_weights),
                     has_new_buffer: win.anim.as_ref().is_none_or(WindowAnim::has_new_buffer),
                     snapshot: win_snap.as_ref(),
                     snapshot_only: false,
                 };
-
-                push_window_elements(
-                    &mut elements,
-                    renderer,
-                    shaders.as_ref(),
-                    shader_cache,
+                let acrylic_candidate = window_is_acrylic_candidate(
                     &win.window,
-                    transform,
+                    &transform,
                     output_geo,
+                    output_phys_size,
                     slide_dx,
                     scale,
+                    maximized,
+                    &anim_check,
+                    glass_level,
+                    has_gles,
+                );
+                if acrylic_candidate {
+                    acrylic_candidates += 1;
+                }
+                planned_windows.push(PlannedWindow {
+                    win,
+                    transform,
                     active,
                     maximized,
                     include_popups,
-                    win.window.shadow_id(),
-                    theme,
-                    anim_render,
-                    glass.as_ref(),
-                );
-
-                if snap_preview_pending
-                    && ws == active_ws
-                    && wm.snap_preview.window_id == Some(win.id)
-                {
-                    push_snap_preview_element(
-                        &mut elements,
-                        wm,
-                        output_geo,
-                        scale,
-                        shaders.as_ref(),
-                        shader_cache,
-                    );
-                    snap_preview_pending = false;
-                }
+                    win_snap,
+                    acrylic_candidate,
+                });
             }
+            planned_slices.push(PlannedSlice {
+                ws,
+                slide_dx,
+                windows_top_to_bottom: planned_windows,
+            });
         }
 
-        if snap_preview_pending {
+        // Aero Peek from dock window preview: plan the elevated peeked window as well.
+        let planned_peek = peek_state.and_then(|(peek_id, peek_strength)| {
+            let win = wm.window_by_id(peek_id)?;
+            if !win.window.alive() || (!win.placed && win.window.geometry().size.w <= 0) {
+                return None;
+            }
+            let on_active = win.workspace == active_ws && !win.minimized;
+            let mut transform = if on_active {
+                win.visual_transform()
+            } else {
+                WindowVisualTransform::identity(win.frame_rect())
+            };
+            if on_active && win.anim.is_none() {
+                if let Some(live_loc) = space.element_location(&win.window) {
+                    transform.rect.loc = live_loc.to_f64();
+                }
+            }
+            if !on_active {
+                transform.alpha *= peek_strength;
+                transform.shadow_alpha *= peek_strength;
+            }
+            let maximized = win.snap_state == WindowSnapState::Maximized;
+            let acrylic_candidate = window_is_acrylic_candidate(
+                &win.window,
+                &transform,
+                output_geo,
+                output_phys_size,
+                0.0,
+                scale,
+                maximized,
+                &WindowAnimRender::default(),
+                glass_level,
+                has_gles,
+            );
+            if acrylic_candidate {
+                acrylic_candidates += 1;
+            }
+            Some((win, transform, maximized, acrylic_candidate))
+        });
+
+        let allow_acrylic = should_use_acrylic(
+            has_gles,
+            glass_level,
+            false,
+            acrylic_candidates,
+            shader_cache.acrylic_fps_guard.is_fallback_active(),
+        );
+        let mut used_acrylic_ids: Vec<u64> = Vec::new();
+        let mut any_acrylic_active_work = false;
+        let mut acrylic_render_time = Duration::ZERO;
+
+        // If the snap-zone preview does not match any visible window, it sits below all windows
+        // (above Desktop/Bottom layers).
+        if snap_preview_visible && !snap_preview_matches_window {
+            let mut preview_elems = Vec::new();
             push_snap_preview_element(
-                &mut elements,
+                &mut preview_elems,
                 wm,
                 output_geo,
                 scale,
                 shaders.as_ref(),
                 shader_cache,
             );
+            if !preview_elems.is_empty() {
+                layers_bottom_to_top.push(preview_elems);
+            }
+        }
+
+        // Render workspace slices and windows bottom-to-top so each glass window can blur
+        // everything strictly underneath it (wallpaper, desktop layers, lower windows and their
+        // own glass underlays).
+        let mut snap_preview_placed = !snap_preview_visible || !snap_preview_matches_window;
+        for slice in planned_slices.into_iter().rev() {
+            for planned in slice.windows_top_to_bottom.into_iter().rev() {
+                // Snap-zone preview is rendered UNDER the dragged window (so the dragged window
+                // never turns blue) and ABOVE all windows below it.
+                if !snap_preview_placed
+                    && slice.ws == active_ws
+                    && wm.snap_preview.window_id == Some(planned.win.id)
+                {
+                    let mut preview_elems = Vec::new();
+                    push_snap_preview_element(
+                        &mut preview_elems,
+                        wm,
+                        output_geo,
+                        scale,
+                        shaders.as_ref(),
+                        shader_cache,
+                    );
+                    if !preview_elems.is_empty() {
+                        layers_bottom_to_top.push(preview_elems);
+                    }
+                    snap_preview_placed = true;
+                }
+
+                let acrylic_underlay = if allow_acrylic && planned.acrylic_candidate {
+                    if let (Some(sh), Some(ctx)) = (shaders.as_ref(), gles_ctx.as_ref()) {
+                        let vis_rect =
+                            window_local_vis_rect(&planned.transform, output_geo, slice.slide_dx);
+                        let eval = prepare_window_acrylic(
+                            renderer,
+                            sh,
+                            shader_cache,
+                            ctx,
+                            &output_name,
+                            output_geo,
+                            output_phys_size,
+                            scale,
+                            glass_level,
+                            planned.win.window.id(),
+                            vis_rect,
+                            &layers_bottom_to_top,
+                            wallpaper_animating,
+                        );
+                        any_acrylic_active_work |= eval.active_work;
+                        acrylic_render_time += eval.render_time;
+                        if eval.underlay.is_some() {
+                            used_acrylic_ids.push(planned.win.window.id());
+                        }
+                        eval.underlay
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
+
+                let anim_render = WindowAnimRender {
+                    genie: planned.win.anim.as_ref().and_then(WindowAnim::genie_params),
+                    crossfade: planned.win.anim.as_ref().and_then(WindowAnim::crossfade_weights),
+                    has_new_buffer: planned
+                        .win
+                        .anim
+                        .as_ref()
+                        .is_none_or(WindowAnim::has_new_buffer),
+                    snapshot: planned.win_snap.as_ref(),
+                    snapshot_only: false,
+                };
+
+                let mut win_elems = Vec::new();
+                push_window_elements(
+                    &mut win_elems,
+                    renderer,
+                    shaders.as_ref(),
+                    shader_cache,
+                    &planned.win.window,
+                    planned.transform,
+                    output_geo,
+                    slice.slide_dx,
+                    scale,
+                    planned.active,
+                    planned.maximized,
+                    planned.include_popups,
+                    planned.win.window.shadow_id(),
+                    theme,
+                    anim_render,
+                    acrylic_underlay.as_ref().or(glass.as_ref()),
+                );
+                if !win_elems.is_empty() {
+                    layers_bottom_to_top.push(win_elems);
+                }
+            }
+
+            // Closing windows animate out on top of this workspace's windows.
+            for closing in wm.closing.iter().filter(|c| c.workspace == slice.ws) {
+                let closing_snap = shader_cache.closing_snapshot(closing.id).cloned();
+                let mut closing_elems = Vec::new();
+                push_window_elements(
+                    &mut closing_elems,
+                    renderer,
+                    shaders.as_ref(),
+                    shader_cache,
+                    &closing.window,
+                    closing.visual_transform(),
+                    output_geo,
+                    slice.slide_dx,
+                    scale,
+                    false,
+                    false,
+                    false,
+                    closing.shadow_id.clone(),
+                    theme,
+                    WindowAnimRender {
+                        snapshot: closing_snap.as_ref(),
+                        snapshot_only: true,
+                        ..Default::default()
+                    },
+                    glass.as_ref(),
+                );
+                if !closing_elems.is_empty() {
+                    layers_bottom_to_top.push(closing_elems);
+                }
+            }
+        }
+
+        // Aero Peek window (above all other windows, blurs everything underneath it).
+        let mut peek_elems = Vec::new();
+        if let Some((win, transform, maximized, acrylic_candidate)) = planned_peek {
+            let acrylic_underlay = if allow_acrylic && acrylic_candidate {
+                if let (Some(sh), Some(ctx)) = (shaders.as_ref(), gles_ctx.as_ref()) {
+                    let vis_rect = window_local_vis_rect(&transform, output_geo, 0.0);
+                    let eval = prepare_window_acrylic(
+                        renderer,
+                        sh,
+                        shader_cache,
+                        ctx,
+                        &output_name,
+                        output_geo,
+                        output_phys_size,
+                        scale,
+                        glass_level,
+                        win.window.id(),
+                        vis_rect,
+                        &layers_bottom_to_top,
+                        wallpaper_animating,
+                    );
+                    any_acrylic_active_work |= eval.active_work;
+                    acrylic_render_time += eval.render_time;
+                    if eval.underlay.is_some() {
+                        used_acrylic_ids.push(win.window.id());
+                    }
+                    eval.underlay
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            push_window_elements(
+                &mut peek_elems,
+                renderer,
+                shaders.as_ref(),
+                shader_cache,
+                &win.window,
+                transform,
+                output_geo,
+                0.0,
+                scale,
+                true,
+                maximized,
+                false,
+                win.window.shadow_id(),
+                theme,
+                WindowAnimRender::default(),
+                acrylic_underlay.as_ref().or(glass.as_ref()),
+            );
+        }
+
+        // Release Acrylic GPU textures for windows no longer using Acrylic on this output.
+        shader_cache
+            .acrylic
+            .retain(|(out, wid), _| out != &output_name || used_acrylic_ids.contains(wid));
+
+        // Update the session FPS guardrail on display frames (not duplicate screenshot passes).
+        if include_screenshot_ui && !used_acrylic_ids.is_empty() {
+            let refresh_mhz = output
+                .current_mode()
+                .map(|m| m.refresh.max(0) as u32)
+                .unwrap_or(60_000);
+            let high_rate = wm.has_active_animations() || any_acrylic_active_work;
+            if shader_cache.acrylic_fps_guard.record_frame(
+                Instant::now(),
+                high_rate,
+                acrylic_render_time,
+                refresh_mhz,
+            ) {
+                warn!("Acrylic blur-behind stayed below 50 fps for 2 s; falling back to Mica for the rest of the session");
+                shader_cache.acrylic.clear();
+            }
+        }
+
+        // Assemble final elements in exact Smithay front-to-back order.
+        elements.extend(peek_elems);
+
+        // X11 menus / tooltips / drop-downs: on top of every window, where they asked to be.
+        for xs in wm.x11_overrides.iter().rev() {
+            let Some(wl) = xs.wl_surface() else { continue };
+            let loc = (xs.geometry().loc - output_geo.loc).to_physical_precise_round(scale);
+            let elems: Vec<WaylandSurfaceRenderElement<R>> =
+                render_elements_from_surface_tree(renderer, &wl, loc, scale, 1.0, Kind::Unspecified);
+            elements.extend(elems.into_iter().map(OutputRenderElements::Surface));
+        }
+        // Snap layouts panel above all windows (incl. the dragged one).
+        push_snap_layouts_element(&mut elements, wm, output_geo, shaders.as_ref(), shader_cache);
+
+        for layer in layers_bottom_to_top.into_iter().rev() {
+            elements.extend(layer);
+        }
+
+        if glass.as_ref().is_some_and(|g| g.used.get()) {
+            background.note_glass_demand(&output_name);
         }
     }
-
-    // Layer-shell Bottom & Background surfaces.
-    elements.extend(collect_layer_elements(
-        renderer,
-        output,
-        scale,
-        &[WlrLayer::Bottom, WlrLayer::Background],
-    ));
-
-    // Built-in Slint shell Desktop layer (greeting + desktop icons) under windows, over wallpaper.
-    if let Some(desktop_elem) =
-        builtin_shell.render_desktop_element(output, primary_output_name, renderer)
-    {
-        elements.push(desktop_elem);
-    }
-
-    if glass.as_ref().is_some_and(|g| g.used.get()) {
-        background.note_glass_demand(&output.name());
-    }
-
-    // Live shader or static image wallpaper (GPU on GLES, cached CPU buffer on Pixman).
-    background.push_output_elements(
-        &mut elements,
-        &output.name(),
-        output_geo.size,
-        output_phys_size,
-        shader_cache,
-        renderer,
-    );
 
     (elements, CLEAR_COLOR)
 }
