@@ -1603,12 +1603,19 @@ fn list() -> i32 {
     0
 }
 
+/// PATH inside a box: its own folders, /usr/local first (FavorOS shims such as xdg-open).
+const BOX_PATH: &str = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
+
 /// Unprivileged bubblewrap command for entering `root`. Keeps the container's own `/run` so
 /// sockets created by container services (e.g. `/run/lactd.sock`) match `enter_cmd_full`,
 /// binding only host `/run/user` and `/run/dbus`.
 fn bwrap_cmd(root: &Path, cmd: &[&str], cwd: Option<&str>) -> Command {
     let mut c = Command::new("/usr/bin/bwrap");
     c.arg("--bind").arg(root).arg("/");
+    // The box's own PATH (the host's has /opt/favoros… and no /usr/local/bin): FavorOS's
+    // xdg-open in /usr/local/bin must come first, or links open in a box app (ChatGPT claimed
+    // https in the Ubuntu box) instead of the FavorOS default browser.
+    c.args(["--setenv", "PATH", BOX_PATH]);
     c.args(["--dev-bind", "/dev", "/dev", "--proc", "/proc", "--ro-bind", "/sys", "/sys"]);
     c.args(["--bind", "/tmp", "/tmp"]);
     for p in ["/run/user", "/run/dbus"] {
