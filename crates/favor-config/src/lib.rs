@@ -186,6 +186,7 @@ impl Appearance {
             self.effects_auto_off = false;
             self.animations = true;
             self.blur = true;
+            self.animate_wallpaper = true;
             true
         } else {
             false
@@ -202,7 +203,9 @@ impl Default for Appearance {
             wallpaper: LiveWallpaper::Aurora,
             wallpaper_image: String::new(),
             wallpaper_fit: WallpaperFit::Cover,
-            animate_wallpaper: false,
+            // All effects on by default; computers without 3D acceleration get them switched off at
+            // the first start (fit_effects_to_hardware).
+            animate_wallpaper: true,
             wallpaper_fps: WallpaperFps::Eco,
             animations: true,
             minimize_style: MinimizeStyle::Genie,
@@ -389,7 +392,7 @@ pub struct Locale {
 
 impl Default for Locale {
     fn default() -> Self {
-        Self { language: "ru".into(), timezone: "Europe/Kyiv".into(), auto_time: true, auto_timezone: true }
+        Self { language: "en".into(), timezone: "Europe/Kyiv".into(), auto_time: true, auto_timezone: true }
     }
 }
 
@@ -1008,11 +1011,11 @@ mod tests {
         let mut w = Watcher::new(dir.path());
         assert!(!w.changed());
         let mut s = Settings::default();
-        s.locale.language = "en".into();
+        s.locale.language = "uk".into();
         s.save(dir.path()).unwrap();
         assert!(w.changed());
         assert!(!w.changed());
-        assert_eq!(Settings::load(dir.path()).locale.language, "en");
+        assert_eq!(Settings::load(dir.path()).locale.language, "uk");
         assert!(!settings_path(dir.path()).with_extension("toml.tmp").exists());
     }
 

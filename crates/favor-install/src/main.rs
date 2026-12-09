@@ -285,9 +285,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let state = Rc::new(RefCell::new(State { disks, selected, raid: 0, raid_mode: false, manual: None, demo }));
 
     let ui = Installer::new()?;
-    favor_ui::init_app("favor-install", "ru");
+    favor_ui::init_app("favor-install", "en");
     ui.set_languages(favor_ui::language_names());
-    ui.set_language(favor_ui::language_index("ru"));
+    ui.set_language(favor_ui::language_index("en"));
     ui.set_language_items(language_items(""));
     ui.on_language_query({
         let weak = ui.as_weak();
@@ -297,7 +297,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     });
-    let zones = favor_ui::zones::Picker::new("ru");
+    let zones = favor_ui::zones::Picker::new("en");
     ui.set_timezone_label(zones.label_of(&ui.get_timezone_id()).into());
     ui.set_timezone_items(zones.query(""));
     {
