@@ -1154,7 +1154,8 @@ if [[ -f "${EXTRA_DRIVERS}/usr/libexec/xdg-desktop-portal-wlr" ]]; then
     NET_BT_BINS+=("${EXTRA_DRIVERS}/usr/libexec/xdg-desktop-portal-wlr")
     cp "${EXTRA_DRIVERS}/usr/share/xdg-desktop-portal/portals/wlr.portal" "${ROOTFS_DIR}/usr/share/xdg-desktop-portal/portals/"
     cp "${EXTRA_DRIVERS}/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.wlr.service" "${ROOTFS_DIR}/usr/share/dbus-1/services/"
-    cp -a "${EXTRA_DRIVERS}"/usr/lib/x86_64-linux-gnu/libinih.so.1* "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/" 2>/dev/null
+    rm -f "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/libinih.so.1"
+    cp -L "${EXTRA_DRIVERS}/usr/lib/x86_64-linux-gnu/libinih.so.1" "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/libinih.so.1"
     mkdir -p "${ROOTFS_DIR}/etc/xdg/xdg-desktop-portal-wlr"
     printf '[screencast]\nchooser_type=none\nmax_fps=60\n' > "${ROOTFS_DIR}/etc/xdg/xdg-desktop-portal-wlr/config"
 fi
