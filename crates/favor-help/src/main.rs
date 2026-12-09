@@ -105,7 +105,10 @@ fn setup_intro(ui: &HelpWindow, spec: IntroSpec, intro_only: bool) -> Rc<slint::
     {
         let weak = ui.as_weak();
         let timer_ref = timer.clone();
-        let start = Instant::now();
+        // The clock starts once the window is on screen (the first tick runs inside the event
+        // loop) and the compositor's open animation is over — not at process start, which would
+        // spend the «1» before anyone sees it.
+        let start: std::cell::Cell<Option<Instant>> = std::cell::Cell::new(None);
         timer.start(slint::TimerMode::Repeated, Duration::from_millis(16), move || {
             let Some(ui) = weak.upgrade() else {
                 timer_ref.stop();
@@ -116,7 +119,15 @@ fn setup_intro(ui: &HelpWindow, spec: IntroSpec, intro_only: bool) -> Rc<slint::
                 return;
             }
             let anim = ui.global::<Theme>().get_animations();
-            let t = start.elapsed().as_secs_f32();
+            let begin = match start.get() {
+                Some(b) => b,
+                None => {
+                    let b = Instant::now() + Duration::from_millis(450);
+                    start.set(Some(b));
+                    b
+                }
+            };
+            let t = Instant::now().saturating_duration_since(begin).as_secs_f32();
             let frame = IntroFrame::sample(&spec, t, anim, intro_only);
             apply_intro_frame(&ui, &letters, &frame);
             if frame.done {
