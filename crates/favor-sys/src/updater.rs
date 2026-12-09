@@ -92,7 +92,13 @@ pub fn read_installed_version() -> String {
 }
 
 /// Name of the installed release (`FAVOR_RELEASE_NAME` in `/etc/favor-release`, e.g. "Uno").
+/// `FAVOR_RELEASE_NAME` in the environment wins (screenshots, development builds).
 pub fn read_release_name() -> Option<String> {
+    if let Ok(n) = std::env::var("FAVOR_RELEASE_NAME") {
+        if !n.trim().is_empty() {
+            return Some(n.trim().to_string());
+        }
+    }
     let content = fs::read_to_string("/etc/favor-release").ok()?;
     parse_release_key(&content, "FAVOR_RELEASE_NAME").filter(|n| !n.trim().is_empty())
 }

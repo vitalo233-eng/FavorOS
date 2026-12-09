@@ -152,6 +152,7 @@ export struct KbKey {
 
 export struct AboutInfo {
     os: string,
+    release: string,
     kernel: string,
     cpu: string,
     memory: string,
@@ -3778,6 +3779,124 @@ component UpdatesPage inherits VerticalLayout {
 // ---------------------------------------------------------------------------
 // 15. About
 // ---------------------------------------------------------------------------
+// «О системе»: a living hero card for the release (as on HyperOS) — drifting light, sparkles and
+// the release's big numeral behind its name. Only runs while the About page is shown; still when
+// animations are off.
+component ReleaseHero inherits Rectangle {
+    in property <string> release;     // «Uno»
+    in property <string> version;     // «0.6.0»
+    // Release numeral (Uno → 1, Dos → 2…), empty when the name is unknown.
+    property <string> numeral:
+        release == "Uno" ? "1" : release == "Dos" ? "2" : release == "Tres" ? "3" : release == "Cuatro" ? "4"
+        : release == "Cinco" ? "5" : release == "Seis" ? "6" : release == "Siete" ? "7" : release == "Ocho" ? "8" : "";
+    // Seconds as a float; frozen at a pleasant frame without animations.
+    property <float> t: Theme.animations ? animation-tick() / 1000ms : 7.0;
+    property <color> c1: Theme.accent;
+    property <color> c2: #6366F1;
+    property <color> c3: #EC4899;
+
+    height: 232px;
+    border-radius: 22px;
+    clip: true;
+    background: @linear-gradient(135deg, c1.darker(0.55) 0%, #0B1024 55%, c2.darker(0.45) 100%);
+    drop-shadow-blur: 24px;
+    drop-shadow-offset-y: 6px;
+    drop-shadow-color: c1.transparentize(0.7);
+
+    // Drifting light blobs.
+    Rectangle {
+        width: 360px; height: 360px;
+        x: parent.width * 0.10 + 60px * sin(t * 0.35 * 1rad) - self.width / 2;
+        y: parent.height * 0.25 + 40px * cos(t * 0.27 * 1rad) - self.height / 2;
+        background: @radial-gradient(circle, c1.transparentize(0.35) 0%, c1.transparentize(1) 70%);
+    }
+    Rectangle {
+        width: 420px; height: 420px;
+        x: parent.width * 0.62 + 80px * cos(t * 0.22 * 1rad) - self.width / 2;
+        y: parent.height * 0.85 + 50px * sin(t * 0.31 * 1rad) - self.height / 2;
+        background: @radial-gradient(circle, c2.transparentize(0.4) 0%, c2.transparentize(1) 70%);
+    }
+    Rectangle {
+        width: 300px; height: 300px;
+        x: parent.width * 0.92 + 50px * sin(t * 0.41 * 1rad + 1.3rad) - self.width / 2;
+        y: parent.height * 0.10 + 45px * cos(t * 0.37 * 1rad + 0.7rad) - self.height / 2;
+        background: @radial-gradient(circle, c3.transparentize(0.6) 0%, c3.transparentize(1) 70%);
+    }
+
+    // Sparkles: tiny twinkling points.
+    for i in 14 : Rectangle {
+        property <float> seed: i * 37.0 + 11.0;
+        property <float> phase: Math.mod(seed * 0.618, 1.0);
+        width: (1.5 + Math.mod(seed, 3.0)) * 1px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: white;
+        x: Math.mod(seed * 53.0, 1000.0) / 1000.0 * parent.width;
+        y: Math.mod(seed * 29.0 + 7.0, 1000.0) / 1000.0 * parent.height;
+        opacity: 0.15 + 0.6 * Math.max(0.0, sin((t * (0.6 + phase) + seed) * 1rad));
+    }
+
+    // The release numeral, huge and translucent, gently floating.
+    if numeral != "" : Text {
+        text: numeral;
+        font-size: 260px;
+        font-weight: 800;
+        color: white.transparentize(0.86);
+        x: parent.width - self.preferred-width - 28px + 6px * sin(t * 0.5 * 1rad);
+        y: (parent.height - self.preferred-height) / 2 - 6px + 8px * cos(t * 0.45 * 1rad);
+    }
+
+    // Name and version.
+    VerticalLayout {
+        padding: 26px;
+        padding-top: 22px;
+        spacing: 2px;
+        alignment: end;
+        HorizontalLayout {
+            spacing: 10px;
+            Image {
+                source: @image-url("../../../assets/brand/favoros-mark-mono.svg");
+                width: 22px; height: 22px;
+                colorize: white.transparentize(0.1);
+            }
+            Text {
+                text: "FavorOS";
+                color: white.transparentize(0.15);
+                font-weight: 600;
+                letter-spacing: 3px;
+                font-size: Theme.font-s;
+                vertical-alignment: center;
+            }
+            Rectangle { }
+        }
+        Rectangle { vertical-stretch: 1; }
+        // Release name with a soft glow (a blurred copy behind).
+        Rectangle {
+            height: name.preferred-height;
+            Rectangle {
+                x: 0; y: 0;
+                width: name.preferred-width; height: name.preferred-height;
+                drop-shadow-blur: 28px;
+                drop-shadow-color: c1.transparentize(0.25 + 0.15 * sin(t * 0.8 * 1rad));
+                background: transparent;
+            }
+            name := Text {
+                x: 0;
+                text: root.release != "" ? root.release : "FavorOS";
+                font-size: 64px;
+                font-weight: 800;
+                letter-spacing: 1px;
+                color: white;
+            }
+        }
+        Text {
+            text: @tr("Version {}", root.version);
+            color: white.transparentize(0.3);
+            font-size: Theme.font-m;
+        }
+    }
+}
+
 component AboutPage inherits VerticalLayout {
     in property <AboutInfo> info;
     in-out property <bool> keep-file-cache;
@@ -3796,36 +3915,15 @@ component AboutPage inherits VerticalLayout {
 
     PageHeader { title: @tr("About"); subtitle: @tr("Version, hardware and what FavorOS is built on"); }
 
-    PreferencesGroup {
-        HorizontalLayout {
-            padding: 18px;
-            spacing: 18px;
-            Rectangle {
-                width: 60px;
-                height: 60px;
-                border-radius: 16px;
-                background: @linear-gradient(135deg, Theme.accent 0%, #6366F1 100%);
-                Image { source: @image-url("../../../assets/brand/favoros-mark-mono.svg"); width: parent.width * 0.68; height: parent.height * 0.68; image-fit: contain; }
-            }
-            VerticalLayout {
-                alignment: center;
-                spacing: 2px;
-                Text { text: "FavorOS"; font-size: Theme.font-xl; font-weight: 700; color: Theme.text; }
-                Text { text: @tr("Version {}", root.info.os); color: Theme.text-dim; }
-            }
-            Rectangle { }
-            VerticalLayout {
-                alignment: center;
-                horizontal-stretch: 0;
-                spacing: 2px;
-                Text { text: @tr("Computer name"); color: Theme.text-faint; font-size: Theme.font-s; horizontal-alignment: right; }
-                Text { text: root.info.host; color: Theme.text; font-weight: 600; horizontal-alignment: right; }
-            }
-        }
+    ReleaseHero {
+        release: root.info.release;
+        version: root.info.os;
     }
 
     PreferencesGroup {
         title: @tr("System details");
+        if root.info.release != "" : Row { title: @tr("Release"); value: root.info.release; }
+        Row { title: @tr("Computer name"); value: root.info.host; }
         Row { title: @tr("Processor"); value: root.info.cpu; }
         Row { title: @tr("Memory"); value: root.info.memory; }
         Row { title: @tr("Graphics"); value: root.info.graphics; }
