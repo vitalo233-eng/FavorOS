@@ -7616,7 +7616,10 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                         self.mark_dirty();
                     }
                     DockPreviewAction::HoverChanged(wid) => {
-                        if self.builtin_shell.is_dock_preview_open() {
+                        // Between cards or over a card's close button the preview reports "no
+                        // card": the peek stays on the last window instead of flashing the others
+                        // back to full opacity. It ends when the pointer leaves the preview.
+                        if wid.is_some() && self.builtin_shell.is_dock_preview_open() {
                             self.set_dock_preview_peek(wid);
                         }
                     }
