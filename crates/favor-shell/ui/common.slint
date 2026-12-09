@@ -53,6 +53,9 @@ export global ShellState {
     in-out property <bool> muted;
     in-out property <float> brightness: 80;
     in-out property <bool> has-backlight: true;
+    // Keyboard backlight: number of levels above off (0 = none) and the level as 0..100.
+    in-out property <int> kbd-light-max: 0;
+    in-out property <float> kbd-light: 0;
     in-out property <int> battery: 76;
     in-out property <bool> charging;
     // Estimated minutes until empty (or until full while charging); -1 = unknown.

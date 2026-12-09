@@ -93,6 +93,7 @@ export component ControlCenter inherits Glass {
     callback volume-changed(float);
     callback mute-toggled();
     callback brightness-changed(float);
+    callback kbd-light-changed(float);
     callback open-settings();
     callback lock();
     callback power-menu();
@@ -299,6 +300,12 @@ export component ControlCenter inherits Glass {
                     icon: Icons.brightness;
                     value <=> ShellState.brightness;
                     changed(v) => { root.brightness-changed(v); }
+                }
+                // Keyboard backlight, when it has levels (not just on/off): snaps to them.
+                if ShellState.kbd-light-max > 1: SliderRow {
+                    icon: Icons.keyboard;
+                    value <=> ShellState.kbd-light;
+                    changed(v) => { root.kbd-light-changed(v); }
                 }
             }
         }

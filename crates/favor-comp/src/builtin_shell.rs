@@ -5203,6 +5203,12 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         if next != cur {
             favor_sys::hardware::write_kbd_backlight(next);
         }
+        // The quick-settings slider follows the keys at once.
+        self.builtin_shell.system_status.kbd_light = Some((next, max));
+        let st = self.builtin_shell.system_status.clone();
+        if let Some(cc) = self.builtin_shell.control_center.as_mut() {
+            cc.apply_system_status(&st);
+        }
         self.show_osd(OsdKind::KbdBacklight, next as f32 * 100.0 / max as f32, false);
     }
 
@@ -8000,6 +8006,20 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 }
                 if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
                     worker.send(SysCommand::ToggleMute { show_osd: false });
+                }
+                self.mark_dirty();
+            }
+            ControlAction::SetKbdLight(v) => {
+                if let Some((_, max)) = favor_sys::hardware::read_kbd_backlight() {
+                    let level = ((v / 100.0) * max as f32).round().clamp(0.0, max as f32) as u32;
+                    if favor_sys::hardware::write_kbd_backlight(level) {
+                        self.builtin_shell.system_status.kbd_light = Some((level, max));
+                        let st = self.builtin_shell.system_status.clone();
+                        // Snap the slider to the level the keyboard actually has.
+                        if let Some(cc) = self.builtin_shell.control_center.as_mut() {
+                            cc.apply_system_status(&st);
+                        }
+                    }
                 }
                 self.mark_dirty();
             }

@@ -434,6 +434,7 @@ fn refresh_power_and_backlight(status: &mut SystemStatus, backlight_path: &mut O
         status.charging = false;
         status.battery_minutes = None;
     }
+    status.kbd_light = favor_sys::hardware::read_kbd_backlight();
 
     if let Some((pct, path)) = favor_sys::hardware::read_backlight() {
         status.has_backlight = path.is_some();

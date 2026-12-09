@@ -485,6 +485,7 @@ export component ControlCenterWindow inherits Window {
     callback volume-changed(float);
     callback mute-toggled();
     callback brightness-changed(float);
+    callback kbd-light-changed(float);
     callback open-settings();
     callback lock();
     callback power-menu();
@@ -510,6 +511,7 @@ export component ControlCenterWindow inherits Window {
         volume-changed(v) => { root.volume-changed(v); }
         mute-toggled => { root.mute-toggled(); }
         brightness-changed(v) => { root.brightness-changed(v); }
+        kbd-light-changed(v) => { root.kbd-light-changed(v); }
         open-settings => { root.open-settings(); }
         lock => { root.lock(); }
         power-menu => { root.power-menu(); }

@@ -55,6 +55,8 @@ pub struct SystemStatus {
     pub volume: f32,
     pub muted: bool,
     pub has_backlight: bool,
+    /// Keyboard backlight (level, max level) when the laptop has one.
+    pub kbd_light: Option<(u32, u32)>,
     /// Display brightness 0.0..=100.0.
     pub brightness: f32,
     /// `None` when the machine has no battery (e.g. desktop / VM) -> hides battery indicator.
@@ -87,6 +89,7 @@ impl Default for SystemStatus {
             volume: 50.0,
             muted: false,
             has_backlight: false,
+            kbd_light: None,
             brightness: 80.0,
             battery: None,
             charging: false,
@@ -176,6 +179,16 @@ pub fn apply_system_status_to_shell_state(st: &ShellState<'_>, status: &SystemSt
         st.set_muted(status.muted);
         changed = true;
     }
+    let (kl, km) = status.kbd_light.map(|(l, m)| (l.min(m), m)).unwrap_or((0, 0));
+    if st.get_kbd_light_max() != km as i32 {
+        st.set_kbd_light_max(km as i32);
+        changed = true;
+    }
+    let kpct = if km > 0 { kl as f32 * 100.0 / km as f32 } else { 0.0 };
+    if (st.get_kbd_light() - kpct).abs() > 0.5 {
+        st.set_kbd_light(kpct);
+        changed = true;
+    }
     if st.get_has_backlight() != status.has_backlight {
         st.set_has_backlight(status.has_backlight);
         changed = true;
@@ -233,6 +246,8 @@ pub enum ControlAction {
     SetVolume(f32),
     ToggleMute,
     SetBrightness(f32),
+    /// Keyboard backlight slider, 0.0..=100.0 (snapped to the hardware's levels).
+    SetKbdLight(f32),
     OpenSettings,
     Lock,
     PowerMenu,
@@ -245,6 +260,7 @@ pub struct ControlCenterLayer {
     actions: Rc<RefCell<Vec<ControlAction>>>,
     open: bool,
     has_backlight: bool,
+    has_kbd_light: bool,
     output_w: f32,
     output_h: f32,
     scale: f32,
@@ -343,6 +359,12 @@ impl ControlCenterLayer {
                 q.borrow_mut().push(ControlAction::SetBrightness(v.clamp(5.0, 100.0)));
             });
         }
+        {
+            let q = actions.clone();
+            component.on_kbd_light_changed(move |v| {
+                q.borrow_mut().push(ControlAction::SetKbdLight(v.clamp(0.0, 100.0)));
+            });
+        }
 
         let st = component.global::<ShellState>();
         apply_system_status_to_shell_state(&st, &SystemStatus::default());
@@ -357,6 +379,7 @@ impl ControlCenterLayer {
             actions,
             open: false,
             has_backlight: false,
+            has_kbd_light: false,
             output_w: output_w.max(1) as f32,
             output_h: output_h.max(1) as f32,
             scale,
@@ -437,8 +460,10 @@ impl ControlCenterLayer {
     pub fn apply_system_status(&mut self, status: &SystemStatus) -> bool {
         let st = self.component.global::<ShellState>();
         let changed = apply_system_status_to_shell_state(&st, status);
-        if self.has_backlight != status.has_backlight {
+        let kbd = status.kbd_light.is_some_and(|(_, m)| m > 1);
+        if self.has_backlight != status.has_backlight || self.has_kbd_light != kbd {
             self.has_backlight = status.has_backlight;
+            self.has_kbd_light = kbd;
             self.recompute_layout(false);
         }
         if changed && self.open {
@@ -500,7 +525,7 @@ impl ControlCenterLayer {
     }
 
     fn recompute_layout(&mut self, initial: bool) {
-        let est_h = if self.has_backlight { 450.0 } else { 412.0 };
+        let est_h = 412.0 + if self.has_backlight { 38.0 } else { 0.0 } + if self.has_kbd_light { 38.0 } else { 0.0 };
         let measured = self.component.get_panel_height();
         let panel_h = if (200.0..=660.0).contains(&measured) {
             measured.ceil()
