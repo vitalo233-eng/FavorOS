@@ -7968,6 +7968,21 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
                     worker.send(SysCommand::SetVolume(clamped));
                 }
+                // Feedback at the new level while the slider moves (like the volume keys), at most
+                // every 180 ms so dragging does not turn into a buzz.
+                {
+                    static LAST: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+                    let due = LAST.lock().map(|mut last| {
+                        let due = last.is_none_or(|t| t.elapsed() >= Duration::from_millis(180));
+                        if due {
+                            *last = Some(std::time::Instant::now());
+                        }
+                        due
+                    });
+                    if due.unwrap_or(false) && clamped > 0.0 && !self.builtin_shell.system_status.muted {
+                        favor_config::sound::play(favor_config::sound::event::VOLUME);
+                    }
+                }
                 self.mark_dirty();
             }
             ControlAction::ToggleMute => {
