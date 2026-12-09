@@ -1877,13 +1877,14 @@ impl BuiltinShell {
             (self.control_center.as_mut(), self.control_backing.as_mut())
         {
             if cc.is_open() {
-                let wr = cc.window_rect();
-                let cc_rect = Rectangle::new(
-                    Point::from((wr.x.round() as i32, wr.y.round() as i32)),
-                    Size::from((wr.w.ceil().max(1.0) as i32, wr.h.ceil().max(1.0) as i32)),
-                );
-                backing.set_logical_rect(cc_rect);
-                render_layer_backing(cc, backing, renderer, control_resized, "ControlCenter");
+                let resized = control_resized || cc.sync_content_size();
+                render_layer_backing(cc, backing, renderer, resized, "ControlCenter");
+                // Slint creates conditional rows on the first draw: if that changed the
+                // height, render again at the new size (re-imports the new texture).
+                if cc.sync_content_size() {
+                    render_layer_backing(cc, backing, renderer, true, "ControlCenter");
+                }
+                backing.set_logical_rect(rectf_to_logical(cc.window_rect()));
             }
         }
 
@@ -1891,13 +1892,14 @@ impl BuiltinShell {
         if let (Some(cal), Some(backing)) = (self.calendar.as_mut(), self.calendar_backing.as_mut())
         {
             if cal.is_open() {
-                let wr = cal.window_rect();
-                let cal_rect = Rectangle::new(
-                    Point::from((wr.x.round() as i32, wr.y.round() as i32)),
-                    Size::from((wr.w.ceil().max(1.0) as i32, wr.h.ceil().max(1.0) as i32)),
-                );
-                backing.set_logical_rect(cal_rect);
-                render_layer_backing(cal, backing, renderer, calendar_resized, "CalendarPopover");
+                let resized = calendar_resized || cal.sync_content_size();
+                render_layer_backing(cal, backing, renderer, resized, "CalendarPopover");
+                // Slint creates conditional rows on the first draw: if that changed the
+                // height, render again at the new size (re-imports the new texture).
+                if cal.sync_content_size() {
+                    render_layer_backing(cal, backing, renderer, true, "CalendarPopover");
+                }
+                backing.set_logical_rect(rectf_to_logical(cal.window_rect()));
             }
         }
 
@@ -1917,13 +1919,14 @@ impl BuiltinShell {
         // Render notification Banner stack if visible and dirty.
         if let (Some(bn), Some(backing)) = (self.banner.as_mut(), self.banner_backing.as_mut()) {
             if bn.has_visible() {
-                let wr = bn.window_rect();
-                let bn_rect = Rectangle::new(
-                    Point::from((wr.x.round() as i32, wr.y.round() as i32)),
-                    Size::from((wr.w.ceil().max(1.0) as i32, wr.h.ceil().max(1.0) as i32)),
-                );
-                backing.set_logical_rect(bn_rect);
-                render_layer_backing(bn, backing, renderer, banner_resized, "Banner");
+                let resized = banner_resized || bn.sync_content_size();
+                render_layer_backing(bn, backing, renderer, resized, "Banner");
+                // Slint creates conditional rows on the first draw: if that changed the
+                // height, render again at the new size (re-imports the new texture).
+                if bn.sync_content_size() {
+                    render_layer_backing(bn, backing, renderer, true, "Banner");
+                }
+                backing.set_logical_rect(rectf_to_logical(bn.window_rect()));
             }
         }
 
@@ -2324,7 +2327,7 @@ impl BuiltinShell {
             let ctx_id = gles.context_id();
             let res = {
                 let egl_ctx = gles.egl_context();
-                let r = ControlCenterLayer::new_gl(
+                let mut r = ControlCenterLayer::new_gl(
                     egl_ctx.display(),
                     egl_ctx,
                     output_w,
@@ -2332,13 +2335,15 @@ impl BuiltinShell {
                     scale,
                     settings,
                 );
-                // SAFETY: restore Smithay's EGL context on the main thread after Slint init.
+                if let Ok(ref mut cc) = r {
+                    cc.apply_system_status(&self.system_status);
+                    cc.set_recording(self.recording_active_ui, self.recording_elapsed_ui);
+                }
+                // SAFETY: restore Smithay's EGL context on the main thread after Slint init/resize.
                 let _ = unsafe { egl_ctx.make_current() };
                 r
             };
-            if let Ok(mut cc) = res {
-                cc.apply_system_status(&self.system_status);
-                cc.set_recording(self.recording_active_ui, self.recording_elapsed_ui);
+            if let Ok(cc) = res {
                 let rect = rectf_to_logical(cc.window_rect());
                 self.control_center = Some(cc);
                 self.control_backing = Some(LayerBacking::new_gles(ctx_id, rect));
@@ -2369,7 +2374,7 @@ impl BuiltinShell {
             let ctx_id = gles.context_id();
             let res = {
                 let egl_ctx = gles.egl_context();
-                let r = CalendarLayer::new_gl(
+                let mut r = CalendarLayer::new_gl(
                     egl_ctx.display(),
                     egl_ctx,
                     output_w,
@@ -2378,12 +2383,14 @@ impl BuiltinShell {
                     favor_root,
                     settings,
                 );
-                // SAFETY: restore Smithay's EGL context on the main thread after Slint init.
+                if let Ok(ref mut cal) = r {
+                    cal.set_notices(&history);
+                }
+                // SAFETY: restore Smithay's EGL context on the main thread after Slint init/resize.
                 let _ = unsafe { egl_ctx.make_current() };
                 r
             };
-            if let Ok(mut cal) = res {
-                cal.set_notices(&history);
+            if let Ok(cal) = res {
                 let rect = rectf_to_logical(cal.window_rect());
                 self.calendar = Some(cal);
                 self.calendar_backing = Some(LayerBacking::new_gles(ctx_id, rect));
@@ -2453,7 +2460,7 @@ impl BuiltinShell {
             let ctx_id = gles.context_id();
             let res = {
                 let egl_ctx = gles.egl_context();
-                let r = BannerLayer::new_gl(
+                let mut r = BannerLayer::new_gl(
                     egl_ctx.display(),
                     egl_ctx,
                     output_w,
@@ -2462,12 +2469,14 @@ impl BuiltinShell {
                     favor_root,
                     settings,
                 );
-                // SAFETY: restore Smithay's EGL context on the main thread after Slint init.
+                if let Ok(ref mut bn) = r {
+                    bn.sync_banners(self.banner_queue.visible());
+                }
+                // SAFETY: restore Smithay's EGL context on the main thread after Slint init/resize.
                 let _ = unsafe { egl_ctx.make_current() };
                 r
             };
-            if let Ok(mut bn) = res {
-                bn.sync_banners(self.banner_queue.visible());
+            if let Ok(bn) = res {
                 let rect = rectf_to_logical(bn.window_rect());
                 self.banner = Some(bn);
                 self.banner_backing = Some(LayerBacking::new_gles(ctx_id, rect));
@@ -3207,7 +3216,7 @@ impl BuiltinShell {
 
 trait ShellLayerRenderable {
     fn force_redraw(&self);
-    fn render_gl_if_needed(&self) -> Result<Option<u64>, String>;
+    fn render_gl_if_needed(&mut self) -> Result<Option<u64>, String>;
     fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>>;
     fn render_software_if_needed(&mut self) -> Option<SoftwareFrame<'_>>;
 }
@@ -3216,7 +3225,7 @@ impl ShellLayerRenderable for TopBarLayer {
     fn force_redraw(&self) {
         TopBarLayer::force_redraw(self);
     }
-    fn render_gl_if_needed(&self) -> Result<Option<u64>, String> {
+    fn render_gl_if_needed(&mut self) -> Result<Option<u64>, String> {
         TopBarLayer::render_gl_if_needed(self)
     }
     fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>> {
@@ -3231,7 +3240,7 @@ impl ShellLayerRenderable for DesktopLayer {
     fn force_redraw(&self) {
         DesktopLayer::force_redraw(self);
     }
-    fn render_gl_if_needed(&self) -> Result<Option<u64>, String> {
+    fn render_gl_if_needed(&mut self) -> Result<Option<u64>, String> {
         DesktopLayer::render_gl_if_needed(self)
     }
     fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>> {
@@ -3246,7 +3255,7 @@ impl ShellLayerRenderable for DockLayer {
     fn force_redraw(&self) {
         DockLayer::force_redraw(self);
     }
-    fn render_gl_if_needed(&self) -> Result<Option<u64>, String> {
+    fn render_gl_if_needed(&mut self) -> Result<Option<u64>, String> {
         DockLayer::render_gl_if_needed(self)
     }
     fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>> {
@@ -3261,7 +3270,7 @@ impl ShellLayerRenderable for DockPreviewLayer {
     fn force_redraw(&self) {
         DockPreviewLayer::force_redraw(self);
     }
-    fn render_gl_if_needed(&self) -> Result<Option<u64>, String> {
+    fn render_gl_if_needed(&mut self) -> Result<Option<u64>, String> {
         DockPreviewLayer::render_gl_if_needed(self)
     }
     fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>> {
@@ -3276,7 +3285,7 @@ impl ShellLayerRenderable for ContextMenuLayer {
     fn force_redraw(&self) {
         ContextMenuLayer::force_redraw(self);
     }
-    fn render_gl_if_needed(&self) -> Result<Option<u64>, String> {
+    fn render_gl_if_needed(&mut self) -> Result<Option<u64>, String> {
         ContextMenuLayer::render_gl_if_needed(self)
     }
     fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>> {
@@ -3291,7 +3300,7 @@ impl ShellLayerRenderable for OverviewLayer {
     fn force_redraw(&self) {
         OverviewLayer::force_redraw(self);
     }
-    fn render_gl_if_needed(&self) -> Result<Option<u64>, String> {
+    fn render_gl_if_needed(&mut self) -> Result<Option<u64>, String> {
         OverviewLayer::render_gl_if_needed(self)
     }
     fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>> {
@@ -3306,7 +3315,7 @@ impl ShellLayerRenderable for WindowSwitcherLayer {
     fn force_redraw(&self) {
         WindowSwitcherLayer::force_redraw(self);
     }
-    fn render_gl_if_needed(&self) -> Result<Option<u64>, String> {
+    fn render_gl_if_needed(&mut self) -> Result<Option<u64>, String> {
         WindowSwitcherLayer::render_gl_if_needed(self)
     }
     fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>> {
@@ -3321,7 +3330,7 @@ impl ShellLayerRenderable for ControlCenterLayer {
     fn force_redraw(&self) {
         ControlCenterLayer::force_redraw(self);
     }
-    fn render_gl_if_needed(&self) -> Result<Option<u64>, String> {
+    fn render_gl_if_needed(&mut self) -> Result<Option<u64>, String> {
         ControlCenterLayer::render_gl_if_needed(self)
     }
     fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>> {
@@ -3336,7 +3345,7 @@ impl ShellLayerRenderable for CalendarLayer {
     fn force_redraw(&self) {
         CalendarLayer::force_redraw(self);
     }
-    fn render_gl_if_needed(&self) -> Result<Option<u64>, String> {
+    fn render_gl_if_needed(&mut self) -> Result<Option<u64>, String> {
         CalendarLayer::render_gl_if_needed(self)
     }
     fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>> {
@@ -3351,7 +3360,7 @@ impl ShellLayerRenderable for OsdLayer {
     fn force_redraw(&self) {
         OsdLayer::force_redraw(self);
     }
-    fn render_gl_if_needed(&self) -> Result<Option<u64>, String> {
+    fn render_gl_if_needed(&mut self) -> Result<Option<u64>, String> {
         OsdLayer::render_gl_if_needed(self)
     }
     fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>> {
@@ -3366,7 +3375,7 @@ impl ShellLayerRenderable for BannerLayer {
     fn force_redraw(&self) {
         BannerLayer::force_redraw(self);
     }
-    fn render_gl_if_needed(&self) -> Result<Option<u64>, String> {
+    fn render_gl_if_needed(&mut self) -> Result<Option<u64>, String> {
         BannerLayer::render_gl_if_needed(self)
     }
     fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>> {
@@ -3381,7 +3390,7 @@ impl ShellLayerRenderable for LockScreenLayer {
     fn force_redraw(&self) {
         LockScreenLayer::force_redraw(self);
     }
-    fn render_gl_if_needed(&self) -> Result<Option<u64>, String> {
+    fn render_gl_if_needed(&mut self) -> Result<Option<u64>, String> {
         LockScreenLayer::render_gl_if_needed(self)
     }
     fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>> {
@@ -3396,7 +3405,7 @@ impl ShellLayerRenderable for PowerMenuLayer {
     fn force_redraw(&self) {
         PowerMenuLayer::force_redraw(self);
     }
-    fn render_gl_if_needed(&self) -> Result<Option<u64>, String> {
+    fn render_gl_if_needed(&mut self) -> Result<Option<u64>, String> {
         PowerMenuLayer::render_gl_if_needed(self)
     }
     fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>> {
@@ -3411,7 +3420,7 @@ impl ShellLayerRenderable for ScreenshotLayer {
     fn force_redraw(&self) {
         ScreenshotLayer::force_redraw(self);
     }
-    fn render_gl_if_needed(&self) -> Result<Option<u64>, String> {
+    fn render_gl_if_needed(&mut self) -> Result<Option<u64>, String> {
         ScreenshotLayer::render_gl_if_needed(self)
     }
     fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>> {
@@ -9437,6 +9446,16 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 if let Some(app_id) = self.hovered_running_dock_app_id() {
                     let step = if delta_y > 0.0 { -1 } else { 1 };
                     self.cycle_dock_app_windows(&app_id, step);
+                }
+            }
+            ShellLayerId::ControlCenter => {
+                if let Some(cc) = self.builtin_shell.control_center.as_ref() {
+                    cc.on_pointer_scroll(delta_x, delta_y);
+                }
+            }
+            ShellLayerId::CalendarPopover => {
+                if let Some(cal) = self.builtin_shell.calendar.as_ref() {
+                    cal.on_pointer_scroll(delta_x, delta_y);
                 }
             }
             ShellLayerId::Desktop => {

@@ -77,6 +77,75 @@ component RoundAction inherits Rectangle {
     ta := TouchArea { clicked => { root.clicked(); } }
 }
 
+// Glass popover container that clamps to `max-height` and scrolls (wheel, touchpad, drag)
+// with soft top/bottom edge fades and chevron hints whenever content is taller than the screen.
+component PopoverBox inherits Glass {
+    in property <length> body-height;
+    in property <length> limit-height;
+    out property <bool> scrolls: root.body-height > root.height + 0.5px;
+    property <color> fade-surface: Theme.dark ? #0B1222 : #F8FAFF;
+    height: min(root.body-height, max(120px, root.limit-height));
+
+    function clamp-scroll() {
+        if fl.content-y < min(0px, root.height - root.body-height) {
+            fl.content-y = min(0px, root.height - root.body-height);
+        }
+        if fl.content-y > 0px {
+            fl.content-y = 0px;
+        }
+    }
+    changed body-height => { root.clamp-scroll(); }
+    changed height => { root.clamp-scroll(); }
+
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        border-radius: parent.border-radius;
+        clip: true;
+
+        fl := Flickable {
+            width: parent.width;
+            height: parent.height;
+            content-width: parent.width;
+            content-height: root.body-height;
+            interactive: root.scrolls;
+            @children
+        }
+        if root.scrolls: Rectangle {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: 30px;
+            opacity: fl.content-y < -1px ? 1 : 0;
+            animate opacity { duration: Theme.animations ? 140ms : 0ms; }
+            background: @linear-gradient(180deg, root.fade-surface 35%, root.fade-surface.transparentize(1) 100%);
+            Image {
+                y: 5px;
+                width: 12px;
+                height: 12px;
+                source: Icons.chevron-up;
+                colorize: Theme.text-dim;
+            }
+        }
+        if root.scrolls: Rectangle {
+            x: 0px;
+            y: parent.height - self.height;
+            width: parent.width;
+            height: 30px;
+            opacity: fl.content-y > fl.height - fl.content-height + 1px ? 1 : 0;
+            animate opacity { duration: Theme.animations ? 140ms : 0ms; }
+            background: @linear-gradient(0deg, root.fade-surface 35%, root.fade-surface.transparentize(1) 100%);
+            Image {
+                y: parent.height - self.height - 5px;
+                width: 12px;
+                height: 12px;
+                source: Icons.chevron-down;
+                colorize: Theme.text-dim;
+            }
+        }
+    }
+}
+
 export component ControlCenter inherits Glass {
     callback wifi-toggled();
     callback bt-toggled();
@@ -102,11 +171,35 @@ export component ControlCenter inherits Glass {
     property <length> tile-w: (self.width - 28px - 10px) / 2;
     strength: 1.28;
     opaque-without-blur: true;
+    // Keep outer height bound to full unconstrained content height so `ControlCenterWindow.panel-height`
+    // always reports true `preferred-height`; `preferred-height: 100%` reads the host window's height so
+    // `PopoverBox` clamps and scrolls whenever the panel is taller than the screen.
     height: cc.preferred-height;
+    preferred-height: 100%;
     border-radius: 24px;
-    cc := VerticalLayout {
-        padding: 14px;
-        spacing: 12px;
+    background: transparent;
+    border-width: 0px;
+    drop-shadow-blur: 0px;
+    drop-shadow-offset-y: 0px;
+    drop-shadow-color: transparent;
+    property <length> avail-height: root.preferred-height > 120px ? (root.preferred-height - 64px) : cc.preferred-height;
+
+    PopoverBox {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        strength: root.strength;
+        opaque-without-blur: root.opaque-without-blur;
+        border-radius: root.border-radius;
+        body-height: cc.preferred-height;
+        limit-height: root.avail-height;
+        cc := VerticalLayout {
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: self.preferred-height;
+            padding: 14px;
+            spacing: 12px;
         // Rows of fixed-width tiles, not a GridLayout: tiles that appear later (VPN, wired network)
         // inside a GridLayout lose their row and were appended to the row above, turning the grid
         // into four squeezed columns.
@@ -341,6 +434,7 @@ export component ControlCenter inherits Glass {
             RoundAction { icon: Icons.lock; clicked => { root.lock(); } }
             RoundAction { icon: Icons.power; clicked => { root.power-menu(); } }
         }
+        }
     }
 }
 
@@ -359,10 +453,31 @@ export component CalendarPopover inherits Glass {
     strength: 1.28;
     opaque-without-blur: true;
     height: cal.preferred-height;
+    preferred-height: 100%;
     border-radius: 24px;
-    cal := HorizontalLayout {
-        padding: 16px;
-        spacing: 16px;
+    background: transparent;
+    border-width: 0px;
+    drop-shadow-blur: 0px;
+    drop-shadow-offset-y: 0px;
+    drop-shadow-color: transparent;
+    property <length> avail-height: root.preferred-height > 120px ? (root.preferred-height - 64px) : cal.preferred-height;
+
+    PopoverBox {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        strength: root.strength;
+        opaque-without-blur: root.opaque-without-blur;
+        border-radius: root.border-radius;
+        body-height: cal.preferred-height;
+        limit-height: root.avail-height;
+        cal := HorizontalLayout {
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: self.preferred-height;
+            padding: 16px;
+            spacing: 16px;
         // Notifications
         VerticalLayout {
             width: 360px;
@@ -474,6 +589,7 @@ export component CalendarPopover inherits Glass {
                     dta := TouchArea { }
                 }
             }
+        }
         }
     }
 }

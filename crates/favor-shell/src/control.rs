@@ -30,6 +30,12 @@ use crate::ui::{
 pub const POPOVER_PAD_X: f32 = 32.0;
 pub const POPOVER_PAD_TOP: f32 = 24.0;
 pub const POPOVER_PAD_BOTTOM: f32 = 40.0;
+/// Logical Y position of top-bar popovers (`ControlCenter`, `CalendarPopover`).
+pub const POPOVER_TOP_Y: f32 = 42.0;
+/// Bottom screen clearance kept below a height-clamped popover.
+pub const POPOVER_BOTTOM_MARGIN: f32 = 12.0;
+const MIN_POPOVER_HEIGHT: f32 = 120.0;
+const MIN_BANNER_HEIGHT: f32 = 60.0;
 
 const CONTROL_CENTER_WIDTH: f32 = 392.0;
 const CALENDAR_POPOVER_WIDTH: f32 = 720.0;
@@ -37,6 +43,49 @@ const OSD_WIDTH: f32 = 300.0;
 const OSD_HEIGHT: f32 = 54.0;
 const BANNER_WIDTH: f32 = 380.0;
 const MAX_POPOVER_NOTICES: usize = 6;
+
+/// Maximum visible panel height for a top-bar popover inside an output of logical height `output_h`.
+pub fn max_popover_panel_height(output_h: f32) -> f32 {
+    (output_h - POPOVER_TOP_Y - POPOVER_BOTTOM_MARGIN).max(MIN_POPOVER_HEIGHT)
+}
+
+/// Resolves the target logical panel height from a Slint `preferred-height` measurement,
+/// falling back to `fallback_h` when no valid measurement is available yet, and clamping to `max_h`.
+pub fn resolve_popover_panel_height(
+    measured_h: f32,
+    fallback_h: f32,
+    min_valid_h: f32,
+    max_h: f32,
+) -> f32 {
+    let min_h = MIN_POPOVER_HEIGHT.min(min_valid_h.max(1.0));
+    let limit = max_h.max(min_h);
+    let raw = if measured_h.is_finite() && measured_h >= min_valid_h {
+        measured_h.ceil()
+    } else {
+        fallback_h.ceil()
+    };
+    raw.clamp(min_h, limit)
+}
+
+/// Decides whether a popover/banner layer buffer must be resized for a new measured content height.
+///
+/// Clamps `measured_content_h` into `[min_panel_h, max_panel_h]` (so further growth beyond the
+/// screen limit does not trigger redundant resizes once clamped) and returns `true` when the
+/// resulting height differs from `current_panel_h` by at least 0.5 logical px.
+pub fn popover_layer_needs_resize(
+    current_panel_h: f32,
+    measured_content_h: f32,
+    min_panel_h: f32,
+    max_panel_h: f32,
+) -> bool {
+    if !measured_content_h.is_finite() || measured_content_h <= 0.0 {
+        return false;
+    }
+    let min_h = min_panel_h.max(1.0);
+    let max_h = max_panel_h.max(min_h);
+    let target_h = measured_content_h.ceil().clamp(min_h, max_h);
+    (current_panel_h - target_h).abs() >= 0.5
+}
 
 /// Live hardware/network/audio/DND state synchronized into `ShellState` across shell layers.
 #[derive(Debug, Clone, PartialEq)]
@@ -261,6 +310,8 @@ pub struct ControlCenterLayer {
     open: bool,
     has_backlight: bool,
     has_kbd_light: bool,
+    has_vpn: bool,
+    has_rendered: bool,
     output_w: f32,
     output_h: f32,
     scale: f32,
@@ -380,11 +431,13 @@ impl ControlCenterLayer {
             open: false,
             has_backlight: false,
             has_kbd_light: false,
+            has_vpn: false,
+            has_rendered: false,
             output_w: output_w.max(1) as f32,
             output_h: output_h.max(1) as f32,
             scale,
-            panel_rect: RectF::new(0.0, 42.0, CONTROL_CENTER_WIDTH, 348.0),
-            window_rect: RectF::new(0.0, 0.0, CONTROL_CENTER_WIDTH + 2.0 * POPOVER_PAD_X, 412.0),
+            panel_rect: RectF::new(0.0, POPOVER_TOP_Y, CONTROL_CENTER_WIDTH, 484.0),
+            window_rect: RectF::new(0.0, 0.0, CONTROL_CENTER_WIDTH + 2.0 * POPOVER_PAD_X, 548.0),
             last_pointer: Cell::new(LogicalPosition::new(0.0, 0.0)),
             pointer_inside: Cell::new(false),
             pointer_pressed: Cell::new(false),
@@ -451,6 +504,7 @@ impl ControlCenterLayer {
         if st.get_show_battery_percent() != settings.panel.show_battery_percent {
             st.set_show_battery_percent(settings.panel.show_battery_percent);
         }
+        self.recompute_layout(false);
         if self.open {
             self.adapter.request_redraw_now();
         }
@@ -461,9 +515,14 @@ impl ControlCenterLayer {
         let st = self.component.global::<ShellState>();
         let changed = apply_system_status_to_shell_state(&st, status);
         let kbd = status.kbd_light.is_some_and(|(_, m)| m > 1);
-        if self.has_backlight != status.has_backlight || self.has_kbd_light != kbd {
-            self.has_backlight = status.has_backlight;
-            self.has_kbd_light = kbd;
+        let vpn = status.vpn.is_some();
+        let rows_changed = self.has_backlight != status.has_backlight
+            || self.has_kbd_light != kbd
+            || self.has_vpn != vpn;
+        self.has_backlight = status.has_backlight;
+        self.has_kbd_light = kbd;
+        self.has_vpn = vpn;
+        if changed || rows_changed {
             self.recompute_layout(false);
         }
         if changed && self.open {
@@ -524,20 +583,23 @@ impl ControlCenterLayer {
         }
     }
 
-    fn recompute_layout(&mut self, initial: bool) {
-        let est_h = 412.0 + if self.has_backlight { 38.0 } else { 0.0 } + if self.has_kbd_light { 38.0 } else { 0.0 };
-        let measured = self.component.get_panel_height();
-        let panel_h = if (200.0..=660.0).contains(&measured) {
-            measured.ceil()
-        } else {
-            est_h
-        };
-        let px = (self.output_w - CONTROL_CENTER_WIDTH - 10.0).max(8.0);
-        let py = 42.0_f32;
-        let win_w = (CONTROL_CENTER_WIDTH + 2.0 * POPOVER_PAD_X).ceil();
-        let win_h = (panel_h + POPOVER_PAD_TOP + POPOVER_PAD_BOTTOM).ceil();
+    fn estimated_panel_height(&self) -> f32 {
+        // 28 padding + 342 tiles (+8 with VPN) + 24 inter-section gaps + 52 volume box + 38 footer.
+        484.0
+            + if self.has_vpn { 8.0 } else { 0.0 }
+            + if self.has_backlight { 38.0 } else { 0.0 }
+            + if self.has_kbd_light { 38.0 } else { 0.0 }
+    }
 
-        self.panel_rect = RectF::new(px, py, CONTROL_CENTER_WIDTH, panel_h);
+    fn apply_panel_height(&mut self, panel_h: f32, initial: bool) {
+        let max_h = max_popover_panel_height(self.output_h);
+        let clamped_h = panel_h.ceil().clamp(MIN_POPOVER_HEIGHT, max_h);
+        let px = (self.output_w - CONTROL_CENTER_WIDTH - 10.0).max(8.0);
+        let py = POPOVER_TOP_Y;
+        let win_w = (CONTROL_CENTER_WIDTH + 2.0 * POPOVER_PAD_X).ceil();
+        let win_h = (clamped_h + POPOVER_PAD_TOP + POPOVER_PAD_BOTTOM).ceil();
+
+        self.panel_rect = RectF::new(px, py, CONTROL_CENTER_WIDTH, clamped_h);
         self.window_rect = RectF::new(px - POPOVER_PAD_X, py - POPOVER_PAD_TOP, win_w, win_h);
         if initial {
             self.adapter
@@ -546,6 +608,56 @@ impl ControlCenterLayer {
             self.adapter
                 .set_logical_size_and_scale(win_w as u32, win_h as u32, self.scale);
         }
+    }
+
+    fn recompute_layout(&mut self, initial: bool) {
+        let est_h = self.estimated_panel_height();
+        let measured = self.component.get_panel_height();
+        let max_h = max_popover_panel_height(self.output_h);
+        // Before the first render, Slint has not instantiated `if` conditionals yet, so `measured`
+        // can under-report the real height; take at least `est_h` until the first render pass.
+        let panel_h = if self.has_rendered {
+            resolve_popover_panel_height(measured, est_h, 200.0, max_h)
+        } else {
+            let best = if measured.is_finite() && measured >= 200.0 {
+                measured.max(est_h)
+            } else {
+                est_h
+            };
+            best.ceil().clamp(MIN_POPOVER_HEIGHT, max_h)
+        };
+        self.apply_panel_height(panel_h, initial);
+    }
+
+    /// Re-checks `ControlCenter`'s live `preferred-height` and resizes the layer when it changed.
+    /// Returns `true` if the layer size was updated.
+    pub fn sync_content_size(&mut self) -> bool {
+        if !self.has_rendered {
+            return false;
+        }
+        let measured = self.component.get_panel_height();
+        if !measured.is_finite() || measured < 200.0 {
+            return false;
+        }
+        let max_h = max_popover_panel_height(self.output_h);
+        if !popover_layer_needs_resize(self.panel_rect.h, measured, MIN_POPOVER_HEIGHT, max_h) {
+            return false;
+        }
+        self.apply_panel_height(measured, false);
+        true
+    }
+
+    /// Delivers mouse wheel / touchpad scroll delta at the last pointer position.
+    pub fn on_pointer_scroll(&self, delta_x: f32, delta_y: f32) {
+        if !self.open {
+            return;
+        }
+        let position = self.last_pointer.get();
+        let _ = self.adapter.dispatch_event(WindowEvent::PointerScrolled {
+            position,
+            delta_x,
+            delta_y,
+        });
     }
 
     pub fn on_pointer_motion(&self, local_x: f32, local_y: f32) {
@@ -603,18 +715,39 @@ impl ControlCenterLayer {
         self.adapter.gl_layer()
     }
 
-    pub fn render_gl_if_needed(&self) -> Result<Option<u64>, String> {
+    pub fn render_gl_if_needed(&mut self) -> Result<Option<u64>, String> {
         if !self.open {
             return Ok(None);
         }
-        self.adapter.render_gl_if_needed()
+        // The GL texture must not be reallocated here: the compositor still holds the
+        // imported one. A height change found after drawing is applied by the caller
+        // (`sync_content_size`, then a render with `resized`), which re-imports it.
+        let r = self.adapter.render_gl_if_needed()?;
+        if r.is_some() {
+            self.has_rendered = true;
+        }
+        Ok(r)
     }
 
     pub fn render_software_if_needed(&mut self) -> Option<SoftwareFrame<'_>> {
         if !self.open {
             return None;
         }
-        render_software_common(&self.adapter, &mut self.sw_buf, &mut self.sw_rgba)
+        if self.has_rendered {
+            self.sync_content_size();
+        }
+        let mut damage = render_software_into(&self.adapter, &mut self.sw_buf, &mut self.sw_rgba)?;
+        self.has_rendered = true;
+        if self.sync_content_size() {
+            damage = render_software_into(&self.adapter, &mut self.sw_buf, &mut self.sw_rgba)?;
+        }
+        let (phys_w, phys_h) = self.adapter.physical_size();
+        Some(SoftwareFrame {
+            width: phys_w,
+            height: phys_h,
+            rgba: &self.sw_rgba,
+            damage,
+        })
     }
 }
 
@@ -640,6 +773,7 @@ pub struct CalendarLayer {
     data_dirs: Vec<PathBuf>,
     icon_cache: HashMap<String, Image>,
     open: bool,
+    has_rendered: bool,
     lang: String,
     timezone: String,
     clock_24h: bool,
@@ -760,6 +894,7 @@ impl CalendarLayer {
             data_dirs,
             icon_cache: HashMap::new(),
             open: false,
+            has_rendered: false,
             lang: settings.locale.language.clone(),
             timezone: settings.locale.timezone.clone(),
             clock_24h: settings.panel.clock_24h,
@@ -951,6 +1086,25 @@ impl CalendarLayer {
         self.component.set_days(ModelRc::new(VecModel::from(cells)));
     }
 
+    fn apply_panel_height(&mut self, panel_h: f32, initial: bool) {
+        let max_h = max_popover_panel_height(self.output_h);
+        let clamped_h = panel_h.ceil().clamp(MIN_POPOVER_HEIGHT, max_h);
+        let px = ((self.output_w - CALENDAR_POPOVER_WIDTH) * 0.5).max(8.0);
+        let py = POPOVER_TOP_Y;
+        let win_w = (CALENDAR_POPOVER_WIDTH + 2.0 * POPOVER_PAD_X).ceil();
+        let win_h = (clamped_h + POPOVER_PAD_TOP + POPOVER_PAD_BOTTOM).ceil();
+
+        self.panel_rect = RectF::new(px, py, CALENDAR_POPOVER_WIDTH, clamped_h);
+        self.window_rect = RectF::new(px - POPOVER_PAD_X, py - POPOVER_PAD_TOP, win_w, win_h);
+        if initial {
+            self.adapter
+                .sync_initial_geometry(win_w as u32, win_h as u32, self.scale);
+        } else {
+            self.adapter
+                .set_logical_size_and_scale(win_w as u32, win_h as u32, self.scale);
+        }
+    }
+
     fn recompute_layout(&mut self, initial: bool) {
         let notice_count = self.cached_notes.len();
         let notices_est = if notice_count == 0 {
@@ -961,27 +1115,49 @@ impl CalendarLayer {
         let cal_est = 32.0 + 28.0 + 10.0 + 7.0 * 38.0; // 336
         let est_h = notices_est.max(cal_est);
         let measured = self.component.get_panel_height();
-        let max_h = (self.output_h - 64.0).max(336.0);
-        let panel_h = if measured >= 300.0 && measured <= max_h + 120.0 {
-            measured.ceil().min(max_h)
+        let max_h = max_popover_panel_height(self.output_h);
+        let panel_h = if self.has_rendered {
+            resolve_popover_panel_height(measured, est_h, 200.0, max_h)
         } else {
-            est_h.ceil().min(max_h)
+            let best = if measured.is_finite() && measured >= 200.0 {
+                measured.max(est_h)
+            } else {
+                est_h
+            };
+            best.ceil().clamp(MIN_POPOVER_HEIGHT, max_h)
         };
+        self.apply_panel_height(panel_h, initial);
+    }
 
-        let px = ((self.output_w - CALENDAR_POPOVER_WIDTH) * 0.5).max(8.0);
-        let py = 42.0_f32;
-        let win_w = (CALENDAR_POPOVER_WIDTH + 2.0 * POPOVER_PAD_X).ceil();
-        let win_h = (panel_h + POPOVER_PAD_TOP + POPOVER_PAD_BOTTOM).ceil();
-
-        self.panel_rect = RectF::new(px, py, CALENDAR_POPOVER_WIDTH, panel_h);
-        self.window_rect = RectF::new(px - POPOVER_PAD_X, py - POPOVER_PAD_TOP, win_w, win_h);
-        if initial {
-            self.adapter
-                .sync_initial_geometry(win_w as u32, win_h as u32, self.scale);
-        } else {
-            self.adapter
-                .set_logical_size_and_scale(win_w as u32, win_h as u32, self.scale);
+    /// Re-checks `CalendarPopover`'s live `preferred-height` and resizes the layer when it changed.
+    /// Returns `true` if the layer size was updated.
+    pub fn sync_content_size(&mut self) -> bool {
+        if !self.has_rendered {
+            return false;
         }
+        let measured = self.component.get_panel_height();
+        if !measured.is_finite() || measured < 200.0 {
+            return false;
+        }
+        let max_h = max_popover_panel_height(self.output_h);
+        if !popover_layer_needs_resize(self.panel_rect.h, measured, MIN_POPOVER_HEIGHT, max_h) {
+            return false;
+        }
+        self.apply_panel_height(measured, false);
+        true
+    }
+
+    /// Delivers mouse wheel / touchpad scroll delta at the last pointer position.
+    pub fn on_pointer_scroll(&self, delta_x: f32, delta_y: f32) {
+        if !self.open {
+            return;
+        }
+        let position = self.last_pointer.get();
+        let _ = self.adapter.dispatch_event(WindowEvent::PointerScrolled {
+            position,
+            delta_x,
+            delta_y,
+        });
     }
 
     pub fn on_pointer_motion(&self, local_x: f32, local_y: f32) {
@@ -1044,18 +1220,37 @@ impl CalendarLayer {
         self.adapter.gl_layer()
     }
 
-    pub fn render_gl_if_needed(&self) -> Result<Option<u64>, String> {
+    pub fn render_gl_if_needed(&mut self) -> Result<Option<u64>, String> {
         if !self.open {
             return Ok(None);
         }
-        self.adapter.render_gl_if_needed()
+        // No texture reallocation here (see ControlCenterLayer::render_gl_if_needed).
+        let r = self.adapter.render_gl_if_needed()?;
+        if r.is_some() {
+            self.has_rendered = true;
+        }
+        Ok(r)
     }
 
     pub fn render_software_if_needed(&mut self) -> Option<SoftwareFrame<'_>> {
         if !self.open {
             return None;
         }
-        render_software_common(&self.adapter, &mut self.sw_buf, &mut self.sw_rgba)
+        if self.has_rendered {
+            self.sync_content_size();
+        }
+        let mut damage = render_software_into(&self.adapter, &mut self.sw_buf, &mut self.sw_rgba)?;
+        self.has_rendered = true;
+        if self.sync_content_size() {
+            damage = render_software_into(&self.adapter, &mut self.sw_buf, &mut self.sw_rgba)?;
+        }
+        let (phys_w, phys_h) = self.adapter.physical_size();
+        Some(SoftwareFrame {
+            width: phys_w,
+            height: phys_h,
+            rgba: &self.sw_rgba,
+            damage,
+        })
     }
 }
 
@@ -1345,6 +1540,7 @@ pub struct BannerLayer {
     icon_cache: HashMap<String, Image>,
     clock_24h: bool,
     visible_count: usize,
+    has_rendered: bool,
     output_w: f32,
     output_h: f32,
     scale: f32,
@@ -1466,6 +1662,7 @@ impl BannerLayer {
             icon_cache: HashMap::new(),
             clock_24h: settings.panel.clock_24h,
             visible_count: 0,
+            has_rendered: false,
             output_w: output_w.max(1) as f32,
             output_h: output_h.max(1) as f32,
             scale,
@@ -1614,7 +1811,8 @@ impl BannerLayer {
     fn apply_geometry(&mut self, initial: bool, stack_h: f32) {
         let bx = (self.output_w - BANNER_WIDTH - 12.0).max(8.0);
         let by = 44.0_f32;
-        let clamped_h = stack_h.min((self.output_h - 60.0).max(88.0));
+        let max_h = (self.output_h - 60.0).max(88.0);
+        let clamped_h = stack_h.ceil().min(max_h);
         self.hit_rect = RectF::new(bx, by, BANNER_WIDTH, clamped_h);
         let win_w = (BANNER_WIDTH + 2.0 * POPOVER_PAD_X).ceil();
         let win_h = (clamped_h.max(88.0) + POPOVER_PAD_TOP + POPOVER_PAD_BOTTOM).ceil();
@@ -1626,6 +1824,24 @@ impl BannerLayer {
             self.adapter
                 .set_logical_size_and_scale(win_w as u32, win_h as u32, self.scale);
         }
+    }
+
+    /// Re-checks the banner stack's live `preferred-height` and resizes the layer if needed.
+    /// Returns `true` if the layer size was updated.
+    pub fn sync_content_size(&mut self) -> bool {
+        if self.visible_count == 0 || !self.has_rendered {
+            return false;
+        }
+        let measured = self.component.get_stack_height();
+        if !measured.is_finite() || measured < MIN_BANNER_HEIGHT {
+            return false;
+        }
+        let max_h = (self.output_h - 60.0).max(88.0);
+        if !popover_layer_needs_resize(self.hit_rect.h, measured, MIN_BANNER_HEIGHT, max_h) {
+            return false;
+        }
+        self.apply_geometry(false, measured);
+        true
     }
 
     pub fn on_pointer_motion(&self, local_x: f32, local_y: f32) {
@@ -1680,18 +1896,37 @@ impl BannerLayer {
         self.adapter.gl_layer()
     }
 
-    pub fn render_gl_if_needed(&self) -> Result<Option<u64>, String> {
+    pub fn render_gl_if_needed(&mut self) -> Result<Option<u64>, String> {
         if self.visible_count == 0 {
             return Ok(None);
         }
-        self.adapter.render_gl_if_needed()
+        // No texture reallocation here (see ControlCenterLayer::render_gl_if_needed).
+        let r = self.adapter.render_gl_if_needed()?;
+        if r.is_some() {
+            self.has_rendered = true;
+        }
+        Ok(r)
     }
 
     pub fn render_software_if_needed(&mut self) -> Option<SoftwareFrame<'_>> {
         if self.visible_count == 0 {
             return None;
         }
-        render_software_common(&self.adapter, &mut self.sw_buf, &mut self.sw_rgba)
+        if self.has_rendered {
+            self.sync_content_size();
+        }
+        let mut damage = render_software_into(&self.adapter, &mut self.sw_buf, &mut self.sw_rgba)?;
+        self.has_rendered = true;
+        if self.sync_content_size() {
+            damage = render_software_into(&self.adapter, &mut self.sw_buf, &mut self.sw_rgba)?;
+        }
+        let (phys_w, phys_h) = self.adapter.physical_size();
+        Some(SoftwareFrame {
+            width: phys_w,
+            height: phys_h,
+            rgba: &self.sw_rgba,
+            damage,
+        })
     }
 }
 
@@ -1789,11 +2024,11 @@ fn sanitize_scale(scale: f32) -> f32 {
     }
 }
 
-fn render_software_common<'a>(
+fn render_software_into(
     adapter: &LayerWindowAdapter,
     sw_buf: &mut Vec<PremultipliedRgbaColor>,
-    sw_rgba: &'a mut Vec<u8>,
-) -> Option<SoftwareFrame<'a>> {
+    sw_rgba: &mut Vec<u8>,
+) -> Option<Vec<(i32, i32, i32, i32)>> {
     let (phys_w, phys_h) = adapter.physical_size();
     let pixel_count = (phys_w as usize).saturating_mul(phys_h as usize);
     if sw_buf.len() != pixel_count {
@@ -1810,6 +2045,16 @@ fn render_software_common<'a>(
         sw_rgba.push(px.blue);
         sw_rgba.push(px.alpha);
     }
+    Some(damage)
+}
+
+fn render_software_common<'a>(
+    adapter: &LayerWindowAdapter,
+    sw_buf: &mut Vec<PremultipliedRgbaColor>,
+    sw_rgba: &'a mut Vec<u8>,
+) -> Option<SoftwareFrame<'a>> {
+    let damage = render_software_into(adapter, sw_buf, sw_rgba)?;
+    let (phys_w, phys_h) = adapter.physical_size();
     Some(SoftwareFrame {
         width: phys_w,
         height: phys_h,
@@ -1822,6 +2067,172 @@ fn render_software_common<'a>(
 mod tests {
     use super::*;
     use crate::platform::update_timers_and_animations;
+
+    #[test]
+    fn popover_layer_needs_resize_detects_content_height_changes() {
+        let min_h = 120.0;
+        let max_h = 700.0;
+
+        // Unchanged height does not trigger a resize.
+        assert!(!popover_layer_needs_resize(522.0, 522.0, min_h, max_h));
+        assert!(!popover_layer_needs_resize(522.0, 521.4, min_h, max_h));
+
+        // Content grew (e.g. keyboard backlight, battery, expanded sinks) -> must resize.
+        assert!(popover_layer_needs_resize(484.0, 522.0, min_h, max_h));
+        assert!(popover_layer_needs_resize(522.0, 560.0, min_h, max_h));
+        assert!(popover_layer_needs_resize(560.0, 680.0, min_h, max_h));
+
+        // Content shrank (e.g. sinks collapsed, notices cleared) -> must resize.
+        assert!(popover_layer_needs_resize(680.0, 560.0, min_h, max_h));
+
+        // Content exceeds screen limit -> resizes up to max_h, then stays stable while clamped.
+        assert!(popover_layer_needs_resize(560.0, 820.0, min_h, max_h));
+        assert!(!popover_layer_needs_resize(700.0, 820.0, min_h, max_h));
+        assert!(!popover_layer_needs_resize(700.0, 950.0, min_h, max_h));
+        // Shrinking back below max_h triggers resize again.
+        assert!(popover_layer_needs_resize(700.0, 560.0, min_h, max_h));
+
+        // Invalid measurements never trigger a resize.
+        assert!(!popover_layer_needs_resize(522.0, 0.0, min_h, max_h));
+        assert!(!popover_layer_needs_resize(522.0, -10.0, min_h, max_h));
+        assert!(!popover_layer_needs_resize(522.0, f32::NAN, min_h, max_h));
+        assert!(!popover_layer_needs_resize(522.0, f32::INFINITY, min_h, max_h));
+    }
+
+    #[test]
+    fn control_center_first_open_is_unclipped_and_tracks_dynamic_rows() {
+        let mut settings = Settings::default();
+        settings.appearance.animations = false;
+
+        let mut cc = ControlCenterLayer::new_software(1280, 900, 1.0, &settings).expect("cc");
+        let full_status = SystemStatus {
+            has_wifi: true,
+            wifi_on: true,
+            wifi_ssid: "Home-5G".into(),
+            has_bt: true,
+            bt_on: true,
+            volume: 70.0,
+            has_backlight: true,
+            brightness: 80.0,
+            kbd_light: Some((2, 3)),
+            battery: Some(100),
+            charging: true,
+            battery_minutes: Some(45),
+            vpn: Some(("Office".into(), 2)),
+            sinks: vec![
+                (1, "Built-in Audio".into(), true),
+                (2, "HDMI Monitor".into(), false),
+            ],
+            ..Default::default()
+        };
+        cc.apply_system_status(&full_status);
+        cc.open();
+        update_timers_and_animations();
+
+        // First rendered frame must already match the full post-instantiation preferred height.
+        let (first_h, footer_alpha) = {
+            let frame = cc.render_software_if_needed().expect("first frame");
+            let sample_x = (POPOVER_PAD_X as usize) + (CONTROL_CENTER_WIDTH as usize / 2);
+            let sample_y = (frame.height as usize).saturating_sub(POPOVER_PAD_BOTTOM as usize + 24);
+            let alpha = frame.rgba[(sample_y * frame.width as usize + sample_x) * 4 + 3];
+            (frame.height, alpha)
+        };
+        let measured = cc.component.get_panel_height().ceil();
+        assert!(
+            (cc.panel_rect().h - measured).abs() < 1.0,
+            "first open panel_rect.h ({}) must match preferred-height ({measured})",
+            cc.panel_rect().h
+        );
+        let expected_win_h = (measured + POPOVER_PAD_TOP + POPOVER_PAD_BOTTOM).ceil() as u32;
+        assert_eq!(first_h, expected_win_h);
+
+        // Verify the bottom footer area inside the glass card is opaque (not clipped off).
+        assert!(
+            footer_alpha >= 240,
+            "expected footer inside ControlCenter to be unclipped (alpha >= 240), got {footer_alpha}"
+        );
+
+        // Removing dynamic rows (backlight, keyboard backlight, VPN, battery) shrinks the layer.
+        let minimal_status = SystemStatus {
+            has_wifi: true,
+            wifi_on: false,
+            volume: 50.0,
+            ..Default::default()
+        };
+        cc.apply_system_status(&minimal_status);
+        update_timers_and_animations();
+        let shrunk_h = cc.render_software_if_needed().expect("shrunk frame").height;
+        let shrunk_measured = cc.component.get_panel_height().ceil();
+        assert!(shrunk_measured < measured - 50.0);
+        assert!((cc.panel_rect().h - shrunk_measured).abs() < 1.0);
+        assert!(shrunk_h < first_h);
+
+        // Adding dynamic rows back while open grows the layer again without closing.
+        cc.apply_system_status(&full_status);
+        update_timers_and_animations();
+        let grown_h = cc.render_software_if_needed().expect("grown frame").height;
+        assert!((cc.panel_rect().h - measured).abs() < 1.0);
+        assert_eq!(grown_h, expected_win_h);
+    }
+
+    #[test]
+    fn control_center_and_calendar_clamp_height_on_short_output() {
+        let mut settings = Settings::default();
+        settings.appearance.animations = false;
+        let root = std::env::temp_dir();
+
+        let short_h = 420u32;
+        let max_h = max_popover_panel_height(short_h as f32);
+
+        let mut cc = ControlCenterLayer::new_software(1280, short_h, 1.0, &settings).expect("cc");
+        cc.apply_system_status(&SystemStatus {
+            has_backlight: true,
+            kbd_light: Some((1, 2)),
+            battery: Some(85),
+            ..Default::default()
+        });
+        cc.open();
+        update_timers_and_animations();
+        let cc_frame_h = cc.render_software_if_needed().expect("short cc frame").height;
+        assert!(cc.component.get_panel_height() > max_h);
+        assert!((cc.panel_rect().h - max_h).abs() < 1.0);
+        assert!(cc.panel_rect().bottom() <= short_h as f32 - POPOVER_BOTTOM_MARGIN + 0.5);
+        assert_eq!(
+            cc_frame_h,
+            (max_h + POPOVER_PAD_TOP + POPOVER_PAD_BOTTOM).ceil() as u32
+        );
+        // Wheel scrolling delivers cleanly to the clamped Flickable.
+        cc.on_pointer_motion(POPOVER_PAD_X + 100.0, POPOVER_PAD_TOP + 100.0);
+        cc.on_pointer_scroll(0.0, -60.0);
+        update_timers_and_animations();
+        let _ = cc.render_software_if_needed();
+
+        let mut cal =
+            CalendarLayer::new_software(1280, short_h, 1.0, &root, &settings).expect("calendar");
+        let notices: Vec<NotifyNote> = (1..=6)
+            .map(|id| NotifyNote {
+                id,
+                app: "App".into(),
+                icon: String::new(),
+                summary: format!("Notice {id}"),
+                body: "Body text that takes vertical space inside the notification card.".into(),
+                actions: Vec::new(),
+                urgency: 1,
+                timeout_ms: 5000,
+                time: 1_765_090_800,
+            })
+            .collect();
+        cal.set_notices(&notices);
+        cal.open();
+        update_timers_and_animations();
+        let cal_frame_h = cal.render_software_if_needed().expect("short cal frame").height;
+        assert!(cal.component.get_panel_height() > max_h);
+        assert!((cal.panel_rect().h - max_h).abs() < 1.0);
+        assert_eq!(
+            cal_frame_h,
+            (max_h + POPOVER_PAD_TOP + POPOVER_PAD_BOTTOM).ceil() as u32
+        );
+    }
 
     #[test]
     fn shift_year_month_wraps_across_years() {
