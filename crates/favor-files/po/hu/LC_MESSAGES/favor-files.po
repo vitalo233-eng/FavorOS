@@ -189,6 +189,42 @@ msgstr "Befejezve"
 msgid "Paused"
 msgstr "Szüneteltetve"
 
+msgid "Connect to Server"
+msgstr "Csatlakozás kiszolgálóhoz"
+
+msgid "Connect anonymously"
+msgstr "Csatlakozás névtelenül"
+
+msgid "Username"
+msgstr "Felhasználónév"
+
+msgid "Domain"
+msgstr "Tartomány"
+
+msgid "Password"
+msgstr "Jelszó"
+
+msgid "Saved password"
+msgstr "Mentett jelszó"
+
+msgid "Password storage"
+msgstr "Jelszó tárolása"
+
+msgid "Forget password immediately"
+msgstr "Jelszó azonnali elfelejtése"
+
+msgid "Remember until you logout"
+msgstr "Megjegyzés kijelentkezésig"
+
+msgid "Remember forever"
+msgstr "Megjegyzés örökre"
+
+msgid "Connecting…"
+msgstr "Csatlakozás…"
+
+msgid "Connect"
+msgstr "Csatlakozás"
+
 msgid "Files"
 msgstr "Fájlok"
 
@@ -405,6 +441,42 @@ msgstr "Újra elvégezve"
 msgid "Archive"
 msgstr "Archívum"
 
+msgid "Other Locations"
+msgstr "Egyéb helyek"
+
+msgid "Disconnected from server"
+msgstr "A kapcsolat a kiszolgálóval megszakadt"
+
+msgid "Enter a server address, e.g. sftp://user@host or smb://server/share"
+msgstr "Adja meg a kiszolgáló címét, pl. sftp://user@host vagy smb://server/share"
+
+msgid "Unsupported protocol. Use sftp://, ftp://, ftps://, smb://, dav://, or davs://"
+msgstr "Nem támogatott protokoll. Használja: sftp://, ftp://, ftps://, smb://, dav:// vagy davs://"
+
+msgid "Enter a valid server hostname or IP address"
+msgstr "Adjon meg érvényes kiszolgálónevet vagy IP-címet"
+
+msgid "Invalid port number (must be between 1 and 65535)"
+msgstr "Érvénytelen portszám (1 és 65535 között kell lennie)"
+
+msgid "Invalid server address. Click ? to see supported formats"
+msgstr "Érvénytelen kiszolgálócím. Kattintson a ? gombra a támogatott formátumok megtekintéséhez"
+
+msgid "Authentication failed. Check your username and password."
+msgstr "A hitelesítés sikertelen. Ellenőrizze a felhasználónevet és a jelszót."
+
+msgid "Server is unreachable. Check the address and network connection."
+msgstr "A kiszolgáló nem érhető el. Ellenőrizze a címet és a hálózati kapcsolatot."
+
+msgid "Shared folder not found on the server."
+msgstr "A megosztott mappa nem található a kiszolgálón."
+
+msgid "Required network tool is missing: {}"
+msgstr "Hiányzik egy szükséges hálózati eszköz: {}"
+
+msgid "Connection timed out."
+msgstr "A kapcsolat időtúllépés miatt megszakadt."
+
 msgid "Items in Trash can be restored or permanently removed."
 msgstr "A Kukában lévő elemek visszaállíthatók vagy véglegesen törölhetők."
 
@@ -531,6 +603,30 @@ msgstr "Beillesztés"
 msgid "OK"
 msgstr "OK"
 
+msgid "Connect to remote servers using SFTP, FTP, SMB, or WebDAV"
+msgstr "Csatlakozás távoli kiszolgálókhoz SFTP, FTP, SMB vagy WebDAV használatával"
+
+msgid "Connected Servers"
+msgstr "Csatlakoztatott kiszolgálók"
+
+msgid "Recent Servers"
+msgstr "Legutóbbi kiszolgálók"
+
+msgid "No recent servers"
+msgstr "Nincsenek legutóbbi kiszolgálók"
+
+msgid "Enter a server address below to connect via SFTP, FTP, SMB, or WebDAV."
+msgstr "Adja meg lent a kiszolgáló címét az SFTP, FTP, SMB vagy WebDAV használatával történő csatlakozáshoz."
+
+msgid "Enter server address…"
+msgstr "Kiszolgáló címének megadása…"
+
+msgid "Supported server formats"
+msgstr "Támogatott kiszolgálóformátumok"
+
+msgid "Click an example to fill the address field."
+msgstr "Kattintson egy példára a címmező kitöltéséhez."
+
 msgid "Favorites"
 msgstr "Kedvencek"
 
@@ -539,6 +635,9 @@ msgstr "Húzza ide könyvjelzőzéshez"
 
 msgid "Drives"
 msgstr "Meghajtók"
+
+msgid "Network"
+msgstr "Hálózat"
 
 msgid "Search in current folder and subfolders…"
 msgstr "Keresés az aktuális mappában és almappákban…"

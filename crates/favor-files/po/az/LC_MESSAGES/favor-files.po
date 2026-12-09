@@ -189,6 +189,42 @@ msgstr "Tamamlandı"
 msgid "Paused"
 msgstr "Dayandırılıb"
 
+msgid "Connect to Server"
+msgstr "Serverə qoşul"
+
+msgid "Connect anonymously"
+msgstr "Anonim qoşul"
+
+msgid "Username"
+msgstr "İstifadəçi adı"
+
+msgid "Domain"
+msgstr "Domen"
+
+msgid "Password"
+msgstr "Parol"
+
+msgid "Saved password"
+msgstr "Saxlanmış parol"
+
+msgid "Password storage"
+msgstr "Parolun saxlanması"
+
+msgid "Forget password immediately"
+msgstr "Parolu dərhal unut"
+
+msgid "Remember until you logout"
+msgstr "Çıxışa qədər yadda saxla"
+
+msgid "Remember forever"
+msgstr "Həmişəlik yadda saxla"
+
+msgid "Connecting…"
+msgstr "Qoşulur…"
+
+msgid "Connect"
+msgstr "Qoşul"
+
 msgid "Files"
 msgstr "Fayllar"
 
@@ -405,6 +441,42 @@ msgstr "Təkrarlandı"
 msgid "Archive"
 msgstr "Arxiv"
 
+msgid "Other Locations"
+msgstr "Digər yerlər"
+
+msgid "Disconnected from server"
+msgstr "Serverlə bağlantı kəsildi"
+
+msgid "Enter a server address, e.g. sftp://user@host or smb://server/share"
+msgstr "Server ünvanını daxil edin, məs. sftp://user@host və ya smb://server/share"
+
+msgid "Unsupported protocol. Use sftp://, ftp://, ftps://, smb://, dav://, or davs://"
+msgstr "Dəstəklənməyən protokol. sftp://, ftp://, ftps://, smb://, dav:// və ya davs:// istifadə edin"
+
+msgid "Enter a valid server hostname or IP address"
+msgstr "Etibarlı server host adını və ya IP ünvanını daxil edin"
+
+msgid "Invalid port number (must be between 1 and 65535)"
+msgstr "Yanlış port nömrəsi (1 ilə 65535 arasında olmalıdır)"
+
+msgid "Invalid server address. Click ? to see supported formats"
+msgstr "Yanlış server ünvanı. Dəstəklənən formatları görmək üçün ? işarəsinə klikləyin"
+
+msgid "Authentication failed. Check your username and password."
+msgstr "Autentifikasiya uğursuz oldu. İstifadəçi adı və parolu yoxlayın."
+
+msgid "Server is unreachable. Check the address and network connection."
+msgstr "Server əlçatan deyil. Ünvanı və şəbəkə bağlantısını yoxlayın."
+
+msgid "Shared folder not found on the server."
+msgstr "Paylaşılan qovluq serverdə tapılmadı."
+
+msgid "Required network tool is missing: {}"
+msgstr "Tələb olunan şəbəkə aləti yoxdur: {}"
+
+msgid "Connection timed out."
+msgstr "Bağlantı vaxtı bitdi."
+
 msgid "Items in Trash can be restored or permanently removed."
 msgstr "Səbətdəki elementlər bərpa edilə və ya həmişəlik silinə bilər."
 
@@ -531,6 +603,30 @@ msgstr "Yapışdır"
 msgid "OK"
 msgstr "Oldu"
 
+msgid "Connect to remote servers using SFTP, FTP, SMB, or WebDAV"
+msgstr "SFTP, FTP, SMB və ya WebDAV ilə uzaq serverlərə qoşulun"
+
+msgid "Connected Servers"
+msgstr "Qoşulmuş serverlər"
+
+msgid "Recent Servers"
+msgstr "Son serverlər"
+
+msgid "No recent servers"
+msgstr "Son serverlər yoxdur"
+
+msgid "Enter a server address below to connect via SFTP, FTP, SMB, or WebDAV."
+msgstr "SFTP, FTP, SMB və ya WebDAV ilə qoşulmaq üçün aşağıda server ünvanını daxil edin."
+
+msgid "Enter server address…"
+msgstr "Server ünvanını daxil edin…"
+
+msgid "Supported server formats"
+msgstr "Dəstəklənən server formatları"
+
+msgid "Click an example to fill the address field."
+msgstr "Ünvan sahəsini doldurmaq üçün nümunəyə klikləyin."
+
 msgid "Favorites"
 msgstr "Sevimlilər"
 
@@ -539,6 +635,9 @@ msgstr "Əlfəcin etmək üçün bura buraxın"
 
 msgid "Drives"
 msgstr "Disklər"
+
+msgid "Network"
+msgstr "Şəbəkə"
 
 msgid "Search in current folder and subfolders…"
 msgstr "Cari qovluqda və alt qovluqlarda axtar…"

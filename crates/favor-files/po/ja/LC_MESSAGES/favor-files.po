@@ -189,6 +189,42 @@ msgstr "完了"
 msgid "Paused"
 msgstr "一時停止"
 
+msgid "Connect to Server"
+msgstr "サーバーに接続"
+
+msgid "Connect anonymously"
+msgstr "匿名で接続"
+
+msgid "Username"
+msgstr "ユーザー名"
+
+msgid "Domain"
+msgstr "ドメイン"
+
+msgid "Password"
+msgstr "パスワード"
+
+msgid "Saved password"
+msgstr "保存済みのパスワード"
+
+msgid "Password storage"
+msgstr "パスワードの保存"
+
+msgid "Forget password immediately"
+msgstr "パスワードをすぐに忘れる"
+
+msgid "Remember until you logout"
+msgstr "ログアウトするまで記憶する"
+
+msgid "Remember forever"
+msgstr "常に記憶する"
+
+msgid "Connecting…"
+msgstr "接続中…"
+
+msgid "Connect"
+msgstr "接続"
+
 msgid "Files"
 msgstr "ファイル"
 
@@ -405,6 +441,42 @@ msgstr "やり直しました"
 msgid "Archive"
 msgstr "アーカイブ"
 
+msgid "Other Locations"
+msgstr "その他の場所"
+
+msgid "Disconnected from server"
+msgstr "サーバーから切断しました"
+
+msgid "Enter a server address, e.g. sftp://user@host or smb://server/share"
+msgstr "サーバーのアドレスを入力してください（例: sftp://user@host または smb://server/share）"
+
+msgid "Unsupported protocol. Use sftp://, ftp://, ftps://, smb://, dav://, or davs://"
+msgstr "未対応のプロトコルです。sftp://、ftp://、ftps://、smb://、dav://、davs:// のいずれかを使用してください"
+
+msgid "Enter a valid server hostname or IP address"
+msgstr "有効なサーバーのホスト名または IP アドレスを入力してください"
+
+msgid "Invalid port number (must be between 1 and 65535)"
+msgstr "ポート番号が正しくありません（1～65535 の範囲で指定してください）"
+
+msgid "Invalid server address. Click ? to see supported formats"
+msgstr "サーバーのアドレスが正しくありません。? をクリックすると対応形式を確認できます"
+
+msgid "Authentication failed. Check your username and password."
+msgstr "認証に失敗しました。ユーザー名とパスワードを確認してください。"
+
+msgid "Server is unreachable. Check the address and network connection."
+msgstr "サーバーに到達できません。アドレスとネットワーク接続を確認してください。"
+
+msgid "Shared folder not found on the server."
+msgstr "サーバー上に共有フォルダーが見つかりません。"
+
+msgid "Required network tool is missing: {}"
+msgstr "必要なネットワークツールがありません: {}"
+
+msgid "Connection timed out."
+msgstr "接続がタイムアウトしました。"
+
 msgid "Items in Trash can be restored or permanently removed."
 msgstr "ゴミ箱内の項目は復元するか、完全に削除できます。"
 
@@ -531,6 +603,30 @@ msgstr "貼り付け"
 msgid "OK"
 msgstr "OK"
 
+msgid "Connect to remote servers using SFTP, FTP, SMB, or WebDAV"
+msgstr "SFTP、FTP、SMB、WebDAV でリモートサーバーに接続します"
+
+msgid "Connected Servers"
+msgstr "接続済みのサーバー"
+
+msgid "Recent Servers"
+msgstr "最近のサーバー"
+
+msgid "No recent servers"
+msgstr "最近のサーバーはありません"
+
+msgid "Enter a server address below to connect via SFTP, FTP, SMB, or WebDAV."
+msgstr "SFTP、FTP、SMB、WebDAV で接続するには、下にサーバーのアドレスを入力してください。"
+
+msgid "Enter server address…"
+msgstr "サーバーのアドレスを入力…"
+
+msgid "Supported server formats"
+msgstr "対応しているサーバー形式"
+
+msgid "Click an example to fill the address field."
+msgstr "例をクリックするとアドレス欄に入力されます。"
+
 msgid "Favorites"
 msgstr "お気に入り"
 
@@ -539,6 +635,9 @@ msgstr "ここにドロップしてブックマークに追加"
 
 msgid "Drives"
 msgstr "ドライブ"
+
+msgid "Network"
+msgstr "ネットワーク"
 
 msgid "Search in current folder and subfolders…"
 msgstr "現在のフォルダーとサブフォルダー内を検索…"

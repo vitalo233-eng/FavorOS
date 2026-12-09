@@ -189,6 +189,42 @@ msgstr "เสร็จสมบูรณ์"
 msgid "Paused"
 msgstr "หยุดชั่วคราว"
 
+msgid "Connect to Server"
+msgstr "เชื่อมต่อกับเซิร์ฟเวอร์"
+
+msgid "Connect anonymously"
+msgstr "เชื่อมต่อแบบไม่ระบุตัวตน"
+
+msgid "Username"
+msgstr "ชื่อผู้ใช้"
+
+msgid "Domain"
+msgstr "โดเมน"
+
+msgid "Password"
+msgstr "รหัสผ่าน"
+
+msgid "Saved password"
+msgstr "รหัสผ่านที่บันทึกไว้"
+
+msgid "Password storage"
+msgstr "การเก็บรหัสผ่าน"
+
+msgid "Forget password immediately"
+msgstr "ลืมรหัสผ่านทันที"
+
+msgid "Remember until you logout"
+msgstr "จำจนกว่าจะออกจากระบบ"
+
+msgid "Remember forever"
+msgstr "จำตลอดไป"
+
+msgid "Connecting…"
+msgstr "กำลังเชื่อมต่อ…"
+
+msgid "Connect"
+msgstr "เชื่อมต่อ"
+
 msgid "Files"
 msgstr "ไฟล์"
 
@@ -405,6 +441,42 @@ msgstr "ทำซ้ำแล้ว"
 msgid "Archive"
 msgstr "ไฟล์บีบอัด"
 
+msgid "Other Locations"
+msgstr "ตำแหน่งอื่น"
+
+msgid "Disconnected from server"
+msgstr "ตัดการเชื่อมต่อจากเซิร์ฟเวอร์แล้ว"
+
+msgid "Enter a server address, e.g. sftp://user@host or smb://server/share"
+msgstr "ป้อนที่อยู่เซิร์ฟเวอร์ เช่น sftp://user@host หรือ smb://server/share"
+
+msgid "Unsupported protocol. Use sftp://, ftp://, ftps://, smb://, dav://, or davs://"
+msgstr "ไม่รองรับโปรโตคอลนี้ ใช้ sftp://, ftp://, ftps://, smb://, dav:// หรือ davs://"
+
+msgid "Enter a valid server hostname or IP address"
+msgstr "ป้อนชื่อโฮสต์หรือที่อยู่ IP ของเซิร์ฟเวอร์ที่ถูกต้อง"
+
+msgid "Invalid port number (must be between 1 and 65535)"
+msgstr "หมายเลขพอร์ตไม่ถูกต้อง (ต้องอยู่ระหว่าง 1 ถึง 65535)"
+
+msgid "Invalid server address. Click ? to see supported formats"
+msgstr "ที่อยู่เซิร์ฟเวอร์ไม่ถูกต้อง คลิก ? เพื่อดูรูปแบบที่รองรับ"
+
+msgid "Authentication failed. Check your username and password."
+msgstr "การยืนยันตัวตนล้มเหลว โปรดตรวจสอบชื่อผู้ใช้และรหัสผ่าน"
+
+msgid "Server is unreachable. Check the address and network connection."
+msgstr "ไม่สามารถเข้าถึงเซิร์ฟเวอร์ได้ โปรดตรวจสอบที่อยู่และการเชื่อมต่อเครือข่าย"
+
+msgid "Shared folder not found on the server."
+msgstr "ไม่พบโฟลเดอร์ที่แชร์บนเซิร์ฟเวอร์"
+
+msgid "Required network tool is missing: {}"
+msgstr "ไม่พบเครื่องมือเครือข่ายที่จำเป็น: {}"
+
+msgid "Connection timed out."
+msgstr "การเชื่อมต่อหมดเวลา"
+
 msgid "Items in Trash can be restored or permanently removed."
 msgstr "รายการในถังขยะสามารถกู้คืนหรือลบอย่างถาวรได้"
 
@@ -531,6 +603,30 @@ msgstr "วาง"
 msgid "OK"
 msgstr "ตกลง"
 
+msgid "Connect to remote servers using SFTP, FTP, SMB, or WebDAV"
+msgstr "เชื่อมต่อกับเซิร์ฟเวอร์ระยะไกลด้วย SFTP, FTP, SMB หรือ WebDAV"
+
+msgid "Connected Servers"
+msgstr "เซิร์ฟเวอร์ที่เชื่อมต่อ"
+
+msgid "Recent Servers"
+msgstr "เซิร์ฟเวอร์ล่าสุด"
+
+msgid "No recent servers"
+msgstr "ไม่มีเซิร์ฟเวอร์ล่าสุด"
+
+msgid "Enter a server address below to connect via SFTP, FTP, SMB, or WebDAV."
+msgstr "ป้อนที่อยู่เซิร์ฟเวอร์ด้านล่างเพื่อเชื่อมต่อผ่าน SFTP, FTP, SMB หรือ WebDAV"
+
+msgid "Enter server address…"
+msgstr "ป้อนที่อยู่เซิร์ฟเวอร์…"
+
+msgid "Supported server formats"
+msgstr "รูปแบบเซิร์ฟเวอร์ที่รองรับ"
+
+msgid "Click an example to fill the address field."
+msgstr "คลิกตัวอย่างเพื่อกรอกช่องที่อยู่"
+
 msgid "Favorites"
 msgstr "รายการโปรด"
 
@@ -539,6 +635,9 @@ msgstr "วางที่นี่เพื่อปักหมุด"
 
 msgid "Drives"
 msgstr "ไดรฟ์"
+
+msgid "Network"
+msgstr "เครือข่าย"
 
 msgid "Search in current folder and subfolders…"
 msgstr "ค้นหาในโฟลเดอร์ปัจจุบันและโฟลเดอร์ย่อย…"
