@@ -38,18 +38,16 @@ shot 04-user-filled
 click 1495 915; shot 05-review
 click 1477 915 3
 log "installing…"
-# The installer window stays open at the end ("Restart"): it is done when it has had no child
-# processes (sfdisk, mkfs, copying…) for two checks in a row.
+# The installer writes /run/favor-install.done (or .failed) when the install has really ended.
 sleep 30; shot 06-progress
-idle=0
-for _ in $(seq 1 120); do
-    if ser "pgrep -P \$(pgrep -x favor-install | head -1) >/dev/null && echo BUSY-\$((40+2))" 2 | grep -q "BUSY-42"; then
-        idle=0
-    else
-        idle=$((idle + 1)); [[ $idle -ge 2 ]] && break
-    fi
+state=""
+for _ in $(seq 1 240); do
+    # The console echoes the command: match only the marker as printed (ST-/run/…), not the echo.
+    state=$(ser "ls /run/favor-install.done /run/favor-install.failed 2>/dev/null | sed s,^,ST-," 2 | grep -o "ST-/run/favor-install\.[a-z]*" | head -1 | sed 's,.*/,,')
+    [[ -n "$state" ]] && break
     sleep 5
 done
+[[ "$state" == "favor-install.done" ]] || { shot 07-failed; log "FAIL: install did not finish ($state)"; exit 1; }
 sleep 20; shot 07-finished
 
 log "reboot from the disk"

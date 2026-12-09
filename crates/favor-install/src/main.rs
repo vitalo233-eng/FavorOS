@@ -513,6 +513,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 } else {
                     install::execute_real_install(&plan, |p, t| progress(p, t)).map(|_| ())
                 };
+                // A plain marker for scripts and tests: the install really ended (the window
+                // itself stays open on «Restart»).
+                match &result {
+                    Ok(()) => {
+                        let _ = std::fs::write("/run/favor-install.done", "");
+                    }
+                    Err(e) => {
+                        let _ = std::fs::write("/run/favor-install.failed", e.to_string());
+                    }
+                }
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(ui) = weak.upgrade() {
                         match result {
