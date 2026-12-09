@@ -43,16 +43,6 @@ export component WindowTitleBar inherits Window {
                 : (root.active ? #FFFFFFBE : #FFFFFF6E);
         }
 
-        // Subtle active accent bar at top center.
-        if root.active: Rectangle {
-            x: 24px;
-            y: 0px;
-            width: max(0px, parent.width - 48px);
-            height: 2px;
-            border-radius: 1px;
-            background: root.accent.transparentize(root.dark ? 0.62 : 0.52);
-        }
-
         // Subtle 1 px bottom separator between titlebar and client surface.
         Rectangle {
             y: parent.height - 1px;
