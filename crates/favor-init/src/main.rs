@@ -3020,6 +3020,9 @@ mod user_session {
             .env("HOME", &home)
             .env("USER", &login)
             .env("WAYLAND_DISPLAY", "wayland-0")
+            // The session's sound/video server (screen-cast streams go through it too).
+            .env("PIPEWIRE_REMOTE", "/run/user/0/pipewire-0")
+            .env("PULSE_SERVER", "unix:/run/user/0/pulse/native")
             .env("DBUS_SESSION_BUS_ADDRESS", format!("unix:path={path}"));
         // XWayland starts on demand at :0.
         c.env("DISPLAY", ":0");

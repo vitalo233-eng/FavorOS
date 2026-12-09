@@ -897,11 +897,13 @@ fi
 # (.7z and other formats; unzip and tar are there already).
 if [[ -f "${EXTRA_DRIVERS}/usr/bin/zip" ]]; then
     install -m 0755 "${EXTRA_DRIVERS}/usr/bin/zip" "${ROOTFS_DIR}/usr/bin/zip"
+    NET_BT_BINS+=("${EXTRA_DRIVERS}/usr/bin/zip")
 fi
 if [[ -f "${EXTRA_DRIVERS}/usr/lib/7zip/7z" ]]; then
     echo "  + Packing zip and 7-Zip..."
     mkdir -p "${ROOTFS_DIR}/usr/lib/7zip"
     cp -a "${EXTRA_DRIVERS}/usr/lib/7zip/7z" "${EXTRA_DRIVERS}/usr/lib/7zip/7z.so" "${ROOTFS_DIR}/usr/lib/7zip/"
+    NET_BT_BINS+=("${EXTRA_DRIVERS}/usr/lib/7zip/7z" "${EXTRA_DRIVERS}/usr/lib/7zip/7z.so")
     printf '#!/bin/sh\nexec /usr/lib/7zip/7z "$@"\n' > "${ROOTFS_DIR}/usr/bin/7z"
     chmod 0755 "${ROOTFS_DIR}/usr/bin/7z"
 fi
@@ -1144,6 +1146,18 @@ cp "${ROOT_DIR}/crates/favor-portal/data/org.freedesktop.impl.portal.desktop.fav
 cp "${ROOT_DIR}/crates/favor-notifyd/data/org.freedesktop.Notifications.service" "${ROOTFS_DIR}/usr/share/dbus-1/services/"
 cp "${ROOT_DIR}/crates/favor-portal/data/favor.portal" "${ROOTFS_DIR}/usr/share/xdg-desktop-portal/portals/"
 cp "${ROOT_DIR}/crates/favor-portal/data/favor-portals.conf" "${ROOTFS_DIR}/usr/share/xdg-desktop-portal/"
+# Screen capture for OBS & co.: xdg-desktop-portal-wlr (ScreenCast/Screenshot over the
+# compositor's wlr-screencopy into PipeWire), whole screen without a chooser prompt.
+if [[ -f "${EXTRA_DRIVERS}/usr/libexec/xdg-desktop-portal-wlr" ]]; then
+    echo "  + Packing xdg-desktop-portal-wlr (screen capture)..."
+    install -m 0755 "${EXTRA_DRIVERS}/usr/libexec/xdg-desktop-portal-wlr" "${ROOTFS_DIR}/usr/libexec/xdg-desktop-portal-wlr"
+    NET_BT_BINS+=("${EXTRA_DRIVERS}/usr/libexec/xdg-desktop-portal-wlr")
+    cp "${EXTRA_DRIVERS}/usr/share/xdg-desktop-portal/portals/wlr.portal" "${ROOTFS_DIR}/usr/share/xdg-desktop-portal/portals/"
+    cp "${EXTRA_DRIVERS}/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.wlr.service" "${ROOTFS_DIR}/usr/share/dbus-1/services/"
+    cp -a "${EXTRA_DRIVERS}"/usr/lib/x86_64-linux-gnu/libinih.so.1* "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/" 2>/dev/null
+    mkdir -p "${ROOTFS_DIR}/etc/xdg/xdg-desktop-portal-wlr"
+    printf '[screencast]\nchooser_type=none\nmax_fps=60\n' > "${ROOTFS_DIR}/etc/xdg/xdg-desktop-portal-wlr/config"
+fi
 if [[ -d /usr/share/flatpak/triggers ]]; then
     cp -a /usr/share/flatpak/triggers "${ROOTFS_DIR}/usr/share/flatpak/"
 fi

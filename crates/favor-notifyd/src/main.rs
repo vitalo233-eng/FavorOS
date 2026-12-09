@@ -180,6 +180,65 @@ impl Server {
     async fn action_invoked(emitter: &SignalEmitter<'_>, id: u32, action_key: &str) -> zbus::Result<()>;
 }
 
+/// `org.freedesktop.FileManager1`: «Show in folder» from browsers, mail clients, Flatpak apps
+/// (through the portal) opens Files at the item, selected.
+struct FileManager;
+
+/// `file:///a%20b/c` → `/a b/c`.
+fn uri_path(uri: &str) -> Option<PathBuf> {
+    let rest = uri.strip_prefix("file://").unwrap_or(uri);
+    let rest = rest.strip_prefix("localhost").unwrap_or(rest);
+    if !rest.starts_with('/') {
+        return None;
+    }
+    let bytes = rest.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(v) = u8::from_str_radix(std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or(""), 16) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    use std::os::unix::ffi::OsStringExt;
+    Some(PathBuf::from(std::ffi::OsString::from_vec(out)))
+}
+
+fn files(args: &[&std::ffi::OsStr]) {
+    let _ = std::process::Command::new("favor-files")
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
+}
+
+#[zbus::interface(name = "org.freedesktop.FileManager1")]
+impl FileManager {
+    fn show_folders(&self, uris: Vec<String>, _startup_id: &str) {
+        for p in uris.iter().filter_map(|u| uri_path(u)).take(4) {
+            files(&[p.as_os_str()]);
+        }
+    }
+
+    fn show_items(&self, uris: Vec<String>, _startup_id: &str) {
+        for p in uris.iter().filter_map(|u| uri_path(u)).take(4) {
+            files(&[std::ffi::OsStr::new("--select"), p.as_os_str()]);
+        }
+    }
+
+    fn show_item_properties(&self, uris: Vec<String>, _startup_id: &str) {
+        for p in uris.iter().filter_map(|u| uri_path(u)).take(1) {
+            files(&[std::ffi::OsStr::new("--properties"), p.as_os_str()]);
+        }
+    }
+}
+
 pub fn socket_path() -> PathBuf {
     std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/run")).join("favor-notify.sock")
 }
@@ -254,10 +313,16 @@ fn bus_name() -> String {
 
 /// Serves the notification interface on one bus (same store everywhere).
 fn serve(builder: zbus::blocking::connection::Builder<'_>, store: &Shared) -> zbus::Result<zbus::blocking::Connection> {
-    builder
+    let b = builder
         .serve_at("/org/freedesktop/Notifications", Server { store: store.clone() })?
-        .name(bus_name())?
-        .build()
+        .name(bus_name())?;
+    // Tests run beside a real session: only the notification name then.
+    let b = if std::env::var_os("FAVOR_NOTIFY_NAME").is_none() {
+        b.serve_at("/org/freedesktop/FileManager1", FileManager)?.name("org.freedesktop.FileManager1")?
+    } else {
+        b
+    };
+    b.build()
 }
 
 type Emitters = Arc<Mutex<Vec<(zbus::blocking::Connection, SignalEmitter<'static>)>>>;
@@ -303,11 +368,17 @@ fn serve_user_buses(store: Shared, emitters: Emitters) {
                 Err(e) => eprintln!("favor-notifyd: user bus {uid}: {e}"),
             }
         }
-        std::thread::sleep(std::time::Duration::from_secs(3));
+        std::thread::sleep(std::time::Duration::from_secs(1));
     }
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Started on demand by a user's session bus while the system server runs: that one serves
+    // this bus too (within a few seconds) and is the one the shell listens to — step aside.
+    // SAFETY: getuid is always safe.
+    if unsafe { libc::getuid() } != 0 && std::path::Path::new("/run/user/0/favor-notify.sock").exists() {
+        return Ok(());
+    }
     let store: Shared = Arc::default();
     let emitters: Emitters = Arc::default();
     let conn = serve(zbus::blocking::connection::Builder::session()?, &store)?;
@@ -347,6 +418,14 @@ mod tests {
 
     fn note(summary: &str, urgency: u8) -> Note {
         Note { id: 0, app: "App".into(), icon: String::new(), summary: summary.into(), body: "b".into(), actions: vec![], urgency, timeout_ms: -1, time: 1 }
+    }
+
+    #[test]
+    fn file_uris_to_paths() {
+        assert_eq!(uri_path("file:///home/a%20b/c.txt"), Some(PathBuf::from("/home/a b/c.txt")));
+        assert_eq!(uri_path("file://localhost/tmp/x"), Some(PathBuf::from("/tmp/x")));
+        assert_eq!(uri_path("file:///%D0%A4%D0%B0%D0%B9%D0%BB"), Some(PathBuf::from("/Файл")));
+        assert_eq!(uri_path("https://example.com"), None);
     }
 
     #[test]
