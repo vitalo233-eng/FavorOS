@@ -300,6 +300,24 @@ fn ensure_initial_configure(
                     .unwrap_or(true)
             });
             if !initial_configure_sent {
+                // Programs whose own title bar is part of their interface (tabs, menus) keep it;
+                // asking them for server-side would give two bars (Firefox's tab strip under ours).
+                let app_id = with_states(surface, |states| {
+                    states
+                        .data_map
+                        .get::<XdgToplevelSurfaceData>()
+                        .and_then(|data| data.lock().ok())
+                        .and_then(|data| data.app_id.clone())
+                })
+                .unwrap_or_default();
+                if keeps_own_titlebar(&app_id) {
+                    use smithay::reexports::wayland_protocols::xdg::decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode;
+                    toplevel.with_pending_state(|state| {
+                        if state.decoration_mode == Some(Mode::ServerSide) {
+                            state.decoration_mode = Some(Mode::ClientSide);
+                        }
+                    });
+                }
                 toplevel.send_configure();
             }
         }
@@ -383,5 +401,34 @@ pub fn fixup_positions(space: &mut Space<WindowElement>, pointer_location: Point
     }
     for window in orphaned_windows {
         place_new_window(space, pointer_location, &window, false);
+    }
+}
+
+/// Programs with their own title bar built into the interface (browser tab strips, Electron and
+/// Qt frameless windows): they keep it instead of the FavorOS one.
+pub fn keeps_own_titlebar(app_id: &str) -> bool {
+    const OWN: [&str; 16] = [
+        "firefox", "librewolf", "waterfox", "floorp", "zen", "chromium", "chrome", "brave",
+        "vivaldi", "microsoft-edge", "opera", "yandex-browser", "telegram", "code", "discord", "obsidian",
+    ];
+    let id = app_id.to_lowercase();
+    // `org.mozilla.firefox` (Flatpak), `firefox`, `com.visualstudio.code`, `org.telegram.desktop`…
+    id.split(['.', '-', '_']).any(|part| OWN.contains(&part)) || OWN.iter().any(|o| id == *o)
+}
+
+#[cfg(test)]
+mod titlebar_tests {
+    use super::keeps_own_titlebar;
+
+    #[test]
+    fn browsers_keep_their_bars_others_get_ours() {
+        assert!(keeps_own_titlebar("org.mozilla.firefox"));
+        assert!(keeps_own_titlebar("firefox"));
+        assert!(keeps_own_titlebar("chromium-browser"));
+        assert!(keeps_own_titlebar("org.telegram.desktop"));
+        assert!(keeps_own_titlebar("microsoft-edge"));
+        assert!(!keeps_own_titlebar("favor-files"));
+        assert!(!keeps_own_titlebar("org.gnome.TextEditor"));
+        assert!(!keeps_own_titlebar("winbox.exe"));
     }
 }
