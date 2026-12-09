@@ -883,8 +883,28 @@ fn install(file: &Path, wait: bool) -> i32 {
         die(&format!("{}: {e}", src.display()));
     }
     let in_box = format!("/var/tmp/favor-install/{name}");
-    if let Some((pkg, ver, summary)) = package_info(b, &in_box, kind) {
-        event("INFO", &[&pkg, &ver, &summary]);
+    let info = package_info(b, &in_box, kind);
+    if let Some((pkg, ver, summary)) = info.as_ref() {
+        event("INFO", &[pkg, ver, summary]);
+    }
+    // 32-bit dependencies (Steam's official .deb, Wine builds, old games): the box needs the
+    // i386 architecture, otherwise apt cannot resolve `libc6:i386` & co. and gives up.
+    if kind == "deb" {
+        let is_steam = info.as_ref().is_some_and(|(p, _, _)| p.starts_with("steam"));
+        let deps = enter_cmd(b, &["sh", "-c", &format!("dpkg-deb -f '{in_box}' Pre-Depends Depends Recommends")])
+            .stderr(Stdio::null())
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
+            .unwrap_or_default();
+        if is_steam || deps.contains(":i386") {
+            say(pick("Подготовка 32-битных библиотек…", "Preparing 32-bit libraries…", "Підготовка 32-бітних бібліотек…"));
+            progress(20.0);
+            let script = "dpkg --print-foreign-architectures | grep -qx i386 || { dpkg --add-architecture i386 && apt-get update; }";
+            if run_in(b, &["sh", "-c", script], false) != 0 {
+                // apt below reports what exactly is missing.
+                say(pick("Не удалось включить 32-битную архитектуру", "Could not enable the 32-bit architecture", "Не вдалося ввімкнути 32-бітну архітектуру"));
+            }
+        }
     }
     say(pick("Установка…", "Installing…", "Встановлення…"));
     progress(42.0);
