@@ -105,6 +105,11 @@ pub struct FavorHeaderBar {
     buffer: Option<MemoryRenderBuffer>,
     buffer_phys_size: Size<i32, Logical>,
     cache_key: Option<HeaderCacheKey>,
+    /// Colour of the headerbar's bottom row (straight RGBA, 0..1), for the strip under the
+    /// client's top corners.
+    base_color: [f32; 4],
+    /// Cached solid buffer for that strip (same id across frames: no needless damage).
+    strip: Option<smithay::backend::renderer::element::solid::SolidColorBuffer>,
 }
 
 impl FavorHeaderBar {
@@ -380,9 +385,35 @@ impl FavorHeaderBar {
             Some(opaque),
         );
 
+        // Bottom row, middle pixel (RGBA bytes).
+        let (cx, cy) = (phys_w as usize / 2, (phys_h as usize).saturating_sub(1));
+        let i = (cy * phys_w as usize + cx) * 4;
+        if let Some(px) = pixels.get(i..i + 4) {
+            self.base_color = [px[0] as f32 / 255.0, px[1] as f32 / 255.0, px[2] as f32 / 255.0, px[3] as f32 / 255.0];
+        }
         self.buffer = Some(buffer);
         self.buffer_phys_size = Size::from((phys_w as i32, phys_h as i32));
         self.cache_key = Some(key);
+    }
+
+    /// The headerbar's colour where it meets the client (straight RGBA, 0..1).
+    pub fn base_color(&self) -> [f32; 4] {
+        self.base_color
+    }
+
+    /// The strip buffer (premultiplied `color`), reused while size and colour stay the same.
+    pub fn strip_buffer(
+        &mut self,
+        size: Size<i32, Logical>,
+        color: [f32; 4],
+    ) -> smithay::backend::renderer::element::solid::SolidColorBuffer {
+        match self.strip.as_mut() {
+            Some(buf) => buf.update(size, color),
+            None => {
+                self.strip = Some(smithay::backend::renderer::element::solid::SolidColorBuffer::new(size, color))
+            }
+        }
+        self.strip.clone().unwrap_or_else(|| smithay::backend::renderer::element::solid::SolidColorBuffer::new(size, color))
     }
 
     /// Create a render element for the headerbar at `location` in physical coordinates.

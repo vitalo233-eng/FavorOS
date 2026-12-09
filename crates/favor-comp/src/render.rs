@@ -2384,6 +2384,33 @@ fn push_window_elements<R>(
                     out.push(OutputRenderElements::RoundedSurface(wrapped));
                 }
             }
+
+            // 3b. Under the client's top edge, a strip in the headerbar's colour: programs that
+            //     round their own top corners (Firefox and other GTK apps drawing a CSD-style
+            //     frame under our headerbar) would otherwise show the wallpaper there.
+            if is_ssd && vis_header_h >= 1.0 && vis_client_h >= 1.0 {
+                let mut deco = window.decoration_state();
+                let [r, g, b, a] = deco.header_bar.base_color();
+                let a = a * transform.alpha;
+                if a > 0.004 {
+                    let strip_h = (f64::from(WINDOW_CORNER_RADIUS) + 6.0).min(vis_client_h);
+                    let strip = Rectangle::new(
+                        Point::from((vis_x, vis_y + vis_header_h)),
+                        Size::from((vis_w, strip_h)),
+                    );
+                    let buf = deco.header_bar.strip_buffer(
+                        Size::from((strip.size.w.round().max(1.0) as i32, strip.size.h.round().max(1.0) as i32)),
+                        [r * a, g * a, b * a, a],
+                    );
+                    out.push(OutputRenderElements::Solid(SolidColorRenderElement::from_buffer(
+                        &buf,
+                        strip.loc.to_physical_precise_round(scale),
+                        scale,
+                        1.0,
+                        Kind::Unspecified,
+                    )));
+                }
+            }
         }
     }
 
