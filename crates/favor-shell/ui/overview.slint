@@ -61,7 +61,11 @@ component FolderTile inherits Rectangle {
     border-color: hot ? Theme.accent : #FFFFFF40;
     drop-shadow-blur: hot ? 22px : 10px;
     drop-shadow-color: hot ? Theme.accent.transparentize(0.35) : #00000050;
-    animate border-color, drop-shadow-blur { duration: Theme.fast; }
+    animate border-color, drop-shadow-blur {
+        duration: Theme.fast;
+        enabled: Theme.animations;
+        easing: ease-out;
+    }
     property <length> cell: (self.width - 3 * self.width * 0.1) / 2;
     for m[i] in root.minis: Image {
         x: root.width * 0.1 + mod(i, 2) * (root.cell + root.width * 0.1);
@@ -156,67 +160,100 @@ component WindowCard inherits Rectangle {
 component LauncherItem inherits Rectangle {
     in property <LauncherApp> app;
     in property <bool> selected;
+    in property <float> tile-scale: 1.0;
+    in property <length> icon-size-override: 0px;
+    in property <float> label-opacity: 1.0;
+    in property <color> label-color: #FFFFFF;
+    in property <float> item-opacity: 1.0;
+    in property <bool> interactive: true;
+    in property <bool> icon-hidden: false;
+    in property <float> settle-label-alpha: 1.0;
     callback launch();
     width: 116px;
     height: 126px;
-    property <bool> hot: ta.has-hover || root.selected || root.app.drop-hover;
-    opacity: root.app.hidden ? 0 : 1;
-    animate opacity { duration: Theme.fast; }
-    // Glow under a tile that will become / join a folder.
-    if root.app.drop-hover: Rectangle {
-        x: (parent.width - 92px) / 2;
-        y: 0px;
-        width: 92px;
-        height: 92px;
-        border-radius: 26px;
-        background: Theme.accent.transparentize(0.75);
+    property <bool> hot: root.interactive && (ta.has-hover || root.selected || root.app.drop-hover);
+    private property <float> merge-p: root.app.drop-hover ? 1.0 : 0.0;
+    animate merge-p {
+        duration: Theme.animations ? 180ms : 0ms;
+        enabled: Theme.animations;
+        easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
+    }
+    opacity: root.app.hidden ? 0 : root.item-opacity;
+    animate opacity {
+        duration: (root.item-opacity < 0.999 || root.app.hidden) ? 0ms : Theme.fast;
+        enabled: Theme.animations && root.item-opacity >= 0.999 && !root.app.hidden;
+    }
+    // Animated frosted halo under a tile that will become / join a folder.
+    if root.merge-p > 0.001: Rectangle {
+        width: 72px + 14px * root.merge-p;
+        height: self.width;
+        x: (parent.width - self.width) / 2;
+        y: (92px - self.height) / 2;
+        border-radius: self.width * 0.28;
+        opacity: root.merge-p;
+        background: Theme.accent.transparentize(Theme.dark ? 0.76 : 0.80);
         border-width: 2px;
-        border-color: Theme.accent;
+        border-color: Theme.accent.transparentize(0.15);
+        drop-shadow-blur: 18px * root.merge-p;
+        drop-shadow-color: Theme.accent.transparentize(0.45);
     }
     Rectangle {
         y: 0;
         height: 92px;
         if root.app.kind == 0: AppTile {
-            width: ta.pressed ? 60px : root.hot ? 72px : 64px;
+            visible: !root.icon-hidden;
+            property <length> rest-sz: (ta.pressed && root.interactive ? 60px : root.app.drop-hover ? 74px : root.hot ? 72px : 64px) * root.tile-scale;
+            width: root.icon-size-override > 0px ? root.icon-size-override : self.rest-sz;
             height: self.width;
             glyph: root.app.glyph;
             icon: root.app.icon;
             color-a: root.app.color-a;
             color-b: root.app.color-b;
-            animate width, height { duration: Theme.fast; easing: ease-out; }
+            animate width, height {
+                duration: (root.icon-size-override > 0px || root.tile-scale < 0.999) ? 0ms : (Theme.animations ? 200ms : 0ms);
+                enabled: Theme.animations && root.icon-size-override <= 0px && root.tile-scale >= 0.999;
+                easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
+            }
         }
         if root.app.kind == 1: FolderTile {
-            width: ta.pressed ? 62px : root.hot ? 74px : 66px;
+            visible: !root.icon-hidden;
+            width: (ta.pressed && root.interactive ? 62px : root.app.drop-hover ? 76px : root.hot ? 74px : 66px) * root.tile-scale;
             height: self.width;
             minis: root.app.minis;
             hot: root.app.drop-hover;
-            animate width, height { duration: Theme.fast; easing: ease-out; }
+            animate width, height {
+                duration: root.tile-scale < 0.999 ? 0ms : (Theme.animations ? 200ms : 0ms);
+                enabled: Theme.animations && root.tile-scale >= 0.999;
+                easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
+            }
         }
-        if root.app.is-new: Rectangle {
-            x: parent.width / 2 + 26px;
+        if root.app.is-new && !root.icon-hidden && root.label-opacity > 0.05: Rectangle {
+            x: parent.width / 2 + 26px * root.tile-scale;
             y: 12px;
-            width: 10px;
-            height: 10px;
-            border-radius: 5px;
+            width: 10px * root.tile-scale;
+            height: self.width;
+            border-radius: self.width / 2;
+            opacity: root.label-opacity;
             background: Theme.accent;
             drop-shadow-blur: 6px;
             drop-shadow-color: Theme.accent;
         }
-        ta := TouchArea { }
+        ta := TouchArea { enabled: root.interactive; }
     }
     Rectangle {
         y: 90px;
         height: 34px;
         border-radius: 8px;
+        opacity: root.label-opacity * root.settle-label-alpha;
         background: root.selected ? Theme.accent.transparentize(0.52) : transparent;
         border-width: root.selected ? 1.5px : 0px;
         border-color: Theme.accent;
-        animate background, border-color { duration: Theme.fast; }
+        animate background, border-color { duration: Theme.fast; enabled: Theme.animations; }
         Text {
             width: parent.width - 8px;
             text: root.app.title;
-            color: #FFFFFF;
-            font-size: 12px;
+            color: root.label-color;
+            font-size: 12px * root.tile-scale;
             font-weight: 600;
             horizontal-alignment: center;
             vertical-alignment: top;
@@ -254,17 +291,98 @@ export component Overview inherits Rectangle {
     in property <bool> drag-outside;
     in property <length> drag-x;
     in property <length> drag-y;
+    in-out property <float> drag-tilt: 0.0;
     in property <LauncherApp> drag-app;
+    // Drop-settle / cancel-return flight of the released tile back to its target cell.
+    in property <bool> settle-active: false;
+    in property <string> settle-id: "";
+    in property <bool> settle-in-folder: false;
+    in property <bool> settle-merge: false;
+    in property <length> settle-from-x: 0px;
+    in property <length> settle-from-y: 0px;
+    in property <length> settle-to-x: 0px;
+    in property <length> settle-to-y: 0px;
+    in property <float> settle-from-tilt: 0.0;
+    in property <length> settle-scroll: 0px;
+    in property <float> settle-progress-override: -1.0;
     in property <bool> folder-open;
     in-out property <string> folder-name;
     in property <[LauncherApp]> folder-apps;
     in property <int> folder-selected: -1;
+    // Origin folder tile rectangle in overview coordinates (panel morphs from/to here).
+    in property <length> folder-from-x: 0px;
+    in property <length> folder-from-y: 0px;
+    in property <length> folder-from-w: 0px;
+    in property <length> folder-from-h: 0px;
+    // Key of the folder item in `apps` currently open/closing so its grid tile hides cleanly.
+    in property <string> folder-origin-id: "";
+    // Optional 0..1 override for deterministic preview screenshots (< 0 uses live animation).
+    in property <float> folder-progress-override: -1.0;
     callback folder-renamed(string);
     callback folder-close();
     // The folder's name field has the keyboard (typing goes there, not into the search).
     in-out property <bool> renaming;
     // Set before opening a folder from «Rename»: its name opens selected for typing.
     in-out property <bool> rename-on-open;
+    // Folder morph progress: ~380ms ease-out + subtle spring pop on open, ~300ms ease-out on close.
+    private property <float> folder-anim: root.folder-open ? 1.0 : 0.0;
+    animate folder-anim {
+        duration: root.folder-open ? 380ms : 300ms;
+        enabled: Theme.animations;
+        easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
+    }
+    private property <float> folder-spring-pop: root.folder-open && Theme.animations && root.folder-progress-override < 0.0
+        ? Math.sin(clamp(root.folder-anim, 0.0, 1.0) * 180deg) * clamp(root.folder-anim, 0.0, 1.0) * 0.032
+        : 0.0;
+    private property <float> folder-p: root.folder-progress-override >= 0.0
+        ? root.folder-progress-override
+        : (root.folder-anim + root.folder-spring-pop);
+    private property <float> folder-t: clamp(root.folder-p, 0.0, 1.0);
+    // Lifted tile scale/shadow bloom on drag pick-up (~160ms ease-out).
+    private property <float> drag-lift-p: root.drag-active ? 1.0 : 0.0;
+    animate drag-lift-p {
+        duration: Theme.animations ? 160ms : 0ms;
+        enabled: Theme.animations;
+        easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
+    }
+    // Smooth grid dimming when dragging (especially revealing desktop/dock outside the grid).
+    private property <float> drag-grid-opacity: root.drag-active ? (root.drag-outside ? 0.18 : 0.94) : 1.0;
+    animate drag-grid-opacity {
+        duration: Theme.animations ? 160ms : 0ms;
+        enabled: Theme.animations;
+        easing: ease-out;
+    }
+    // Drop-settle / cancel-return animation (~260ms soft spring, overshoot <= 2px).
+    private property <bool> settle-snap: false;
+    private property <float> settle-anim: 1.0;
+    animate settle-anim {
+        duration: root.settle-snap ? 0ms : (Theme.animations ? 260ms : 0ms);
+        enabled: Theme.animations && !root.settle-snap;
+        easing: cubic-bezier(0.25, 0.95, 0.32, 1.02);
+    }
+    private property <float> settle-p: root.settle-progress-override >= 0.0
+        ? clamp(root.settle-progress-override, 0.0, 1.0)
+        : root.settle-anim;
+    private property <bool> is-settling: !root.drag-active && root.settle-active && root.settle-p < 0.999;
+    // Auto-level drag tilt back to 0° when the pointer pauses while holding a tile.
+    drag-tilt-decay := Timer {
+        interval: 90ms;
+        running: root.drag-active && Theme.animations && abs(root.drag-tilt) > 0.15;
+        triggered => {
+            root.drag-tilt = 0.0;
+        }
+    }
+    public function trigger-settle() {
+        root.settle-snap = true;
+        root.settle-anim = 0.0;
+        root.settle-snap = false;
+        root.settle-anim = 1.0;
+    }
+    public function reset-settle() {
+        root.settle-snap = true;
+        root.settle-anim = 1.0;
+        root.settle-snap = false;
+    }
     in property <[FileResult]> files;
     in property <int> selected-file: -1;
     callback open-file(int);
@@ -286,9 +404,9 @@ export component Overview inherits Rectangle {
     // Search
     search := SearchField {
         x: (parent.width - self.width) / 2;
-        y: 54px - (1 - root.progress) * 30px;
+        y: 54px - (1 - root.progress) * 30px - root.folder-t * 6px;
         width: 420px;
-        opacity: root.progress;
+        opacity: root.progress * (1.0 - 0.55 * root.folder-t);
         text <=> root.query;
         placeholder: @tr("Type to search apps and files");
         edited(t) => {
@@ -446,15 +564,31 @@ export component Overview inherits Rectangle {
         width: min(parent.width - 120px, 7 * 132px);
         height: parent.height - 260px;
         property <int> columns: max(1, floor(self.width / 132px));
+        property <float> grid-scale: 1.0 - 0.04 * root.folder-t;
         clip: true;
-        opacity: root.progress * root.apps-progress * (root.drag-active ? (root.drag-outside ? 0.18 : 0.9) : 1.0) * (root.folder-open ? 0.35 : 1.0);
-        animate opacity { duration: Theme.normal; easing: ease-out; }
+        opacity: root.progress * root.apps-progress * root.drag-grid-opacity * (1.0 - 0.40 * root.folder-t);
         for a[i] in root.apps: LauncherItem {
-            x: mod(a.slot, parent.columns) * 132px + 8px;
-            y: floor(a.slot / parent.columns) * 140px - root.grid-scroll;
-            animate x, y { duration: Theme.normal; easing: ease-out; }
+            property <length> slot-x: mod(a.slot, parent.columns) * 132px + 8px;
+            property <length> slot-y: floor(a.slot / parent.columns) * 140px;
+            property <bool> is-settling-here: root.is-settling && !root.settle-in-folder && !root.settle-merge && a.id == root.settle-id;
+            property <bool> snap-slot: a.hidden || self.is-settling-here;
+            animate slot-x, slot-y {
+                duration: (Theme.animations && !self.snap-slot) ? 280ms : 0ms;
+                enabled: Theme.animations && !self.snap-slot;
+                easing: cubic-bezier(0.25, 0.95, 0.32, 1.02);
+            }
+            property <length> view-y: self.slot-y - root.grid-scroll;
+            property <bool> is-active-folder: a.kind == 1 && root.folder-p > 0.001
+                && (root.folder-origin-id != "" ? a.id == root.folder-origin-id : a.title == root.folder-name);
+            x: parent.width / 2 + (self.slot-x + self.width / 2 - parent.width / 2) * parent.grid-scale - self.width / 2;
+            y: parent.height / 2 + (self.view-y + self.height / 2 - parent.height / 2) * parent.grid-scale - self.height / 2;
+            tile-scale: parent.grid-scale;
+            item-opacity: self.is-active-folder ? clamp(1.0 - root.folder-t * 10.0, 0.0, 1.0) : 1.0;
+            icon-hidden: self.is-settling-here;
+            settle-label-alpha: self.is-settling-here ? clamp((root.settle-p - 0.3) / 0.7, 0.0, 1.0) : 1.0;
+            interactive: !root.folder-open;
             app: a;
-            selected: i == root.selected-app && (root.query != "" || root.show-selection);
+            selected: a.slot == root.selected-app && (root.query != "" || root.show-selection);
         }
         if root.apps.length == 0 && root.files.length == 0: Text {
             x: (parent.width - self.width) / 2;
@@ -467,9 +601,9 @@ export component Overview inherits Rectangle {
     // Mode switcher
     HorizontalLayout {
         x: (parent.width - self.preferred-width) / 2;
-        y: parent.height - 150px;
+        y: parent.height - 150px + root.folder-t * 6px;
         spacing: 8px;
-        opacity: root.progress;
+        opacity: root.progress * (1.0 - 0.60 * root.folder-t);
         for m[i] in [@tr("Windows"), @tr("Applications")]: Rectangle {
             private property <bool> active: i == 0 ? root.apps-progress < 0.5 : root.apps-progress >= 0.5;
             width: mt.preferred-width + 28px;
@@ -479,6 +613,7 @@ export component Overview inherits Rectangle {
             animate background { duration: Theme.fast; }
             mt := Text { text: m; color: active ? Theme.text-on-accent : #FFFFFF; font-size: 13px; font-weight: 650; }
             mta := TouchArea {
+                enabled: !root.folder-open;
                 clicked => {
                     root.mode = i;
                     root.mode-changed(i);
@@ -487,100 +622,265 @@ export component Overview inherits Rectangle {
         }
     }
 
-    // Open app folder (GNOME-style): frosted panel over the dimmed grid.
+    // Open app folder (iOS / GNOME / Launchpad style): panel morphs out of the folder tile
+    // while mini-icons fan out to their grid positions, and shrinks back on close.
+    if root.folder-p > 0.001: Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: @linear-gradient(180deg,
+            (Theme.dark ? #02050D : #071024).transparentize(1.0 - (Theme.dark ? 0.50 : 0.36) * root.folder-t) 0%,
+            (Theme.dark ? #040916 : #0B152B).transparentize(1.0 - (Theme.dark ? 0.40 : 0.26) * root.folder-t) 50%,
+            (Theme.dark ? #02050D : #071024).transparentize(1.0 - (Theme.dark ? 0.54 : 0.40) * root.folder-t) 100%);
+    }
     if root.folder-open: TouchArea { clicked => { root.folder-close(); } }
-    if root.folder-open: Rectangle {
+    if root.folder-open || root.folder-p > 0.001: folder-panel := Rectangle {
         property <int> n: root.folder-apps.length;
         property <int> cols: min(4, max(1, n));
         property <int> rows: ceil(n / max(1, cols));
-        width: cols * 132px + 48px;
-        height: 70px + rows * 140px + 24px;
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2 - 20px;
-        border-radius: 28px;
-        background: Theme.dark ? #0E1730E8 : #F4F7FDEE;
-        border-width: 1px;
-        border-color: #FFFFFF30;
-        drop-shadow-blur: 40px;
-        drop-shadow-offset-y: 12px;
-        drop-shadow-color: #00000070;
-        opacity: 0;
-        init => { self.opacity = 1; }
-        animate opacity { duration: Theme.normal; easing: ease-out; }
-        TouchArea { }
-        name-input := TextInput {
-            x: 24px;
-            y: 22px;
-            width: parent.width - 48px;
-            height: 32px;
-            text <=> root.folder-name;
-            font-size: 20px;
-            font-weight: 650;
-            color: Theme.dark ? #FFFFFF : Theme.text;
-            horizontal-alignment: center;
-            single-line: true;
-            accepted => { root.folder-renamed(self.text); self.clear-focus(); }
-            changed has-focus => { root.renaming = self.has-focus; }
-            init => {
+        property <length> target-w: cols * 132px + 48px;
+        property <length> target-h: 70px + rows * 140px + 24px;
+        property <length> target-x: (parent.width - self.target-w) / 2;
+        property <length> target-y: (parent.height - self.target-h) / 2 - 20px;
+
+        property <bool> has-origin: root.folder-from-w > 1px && root.folder-from-h > 1px;
+        property <length> from-w: self.has-origin ? root.folder-from-w : 66px;
+        property <length> from-h: self.has-origin ? root.folder-from-h : 66px;
+        property <length> from-x: self.has-origin ? root.folder-from-x : (self.target-x + (self.target-w - self.from-w) / 2);
+        property <length> from-y: self.has-origin ? root.folder-from-y : (self.target-y + (self.target-h - self.from-h) / 2);
+        property <length> from-r: self.from-w * 0.26;
+
+        property <length> from-cx: self.from-x + self.from-w / 2;
+        property <length> from-cy: self.from-y + self.from-h / 2;
+        property <length> target-cx: self.target-x + self.target-w / 2;
+        property <length> target-cy: self.target-y + self.target-h / 2;
+
+        property <length> cur-w: self.from-w + (self.target-w - self.from-w) * root.folder-p;
+        property <length> cur-h: self.from-h + (self.target-h - self.from-h) * root.folder-p;
+        property <length> cur-cx: self.from-cx + (self.target-cx - self.from-cx) * root.folder-p;
+        property <length> cur-cy: self.from-cy + (self.target-cy - self.from-cy) * root.folder-p;
+
+        property <length> mini-pad: self.from-w * 0.1;
+        property <length> mini-sz: (self.from-w - 3 * self.mini-pad) / 2;
+        property <float> bg-t: clamp(root.folder-t * 1.65, 0.0, 1.0);
+        property <float> title-alpha: clamp((root.folder-t - 0.52) / 0.40, 0.0, 1.0);
+        property <float> label-alpha: clamp((root.folder-t - 0.58) / 0.36, 0.0, 1.0);
+        property <float> spread-x-t: 1.0 - (1.0 - root.folder-t) * (1.0 - root.folder-t) * (1.0 - root.folder-t) * (1.0 - root.folder-t);
+        property <float> settle-y-t: root.folder-t * root.folder-t;
+        property <color> open-bg: Theme.dark
+            ? (#0D162CF2).mix(Theme.accent, 0.94)
+            : (#F4F7FDF5).mix(Theme.accent, 0.96);
+        property <color> open-border: Theme.dark ? #FFFFFF33 : #0F172A1F;
+
+        property <bool> is-open: root.folder-open;
+        changed is-open => {
+            if self.is-open {
                 if root.rename-on-open {
                     root.rename-on-open = false;
-                    self.focus();
-                    self.select-all();
+                    name-input.focus();
+                    name-input.select-all();
                 }
+            } else if name-input.has-focus {
+                name-input.clear-focus();
             }
         }
+
+        x: self.cur-cx - self.cur-w / 2;
+        y: self.cur-cy - self.cur-h / 2;
+        width: self.cur-w;
+        height: self.cur-h;
+        border-radius: self.from-r + (28px - self.from-r) * root.folder-t;
+        background: self.open-bg.mix(#FFFFFF26, self.bg-t);
+        border-width: 1px;
+        border-color: self.open-border.mix(#FFFFFF40, self.bg-t);
+        drop-shadow-blur: 10px + 38px * root.folder-t;
+        drop-shadow-offset-y: 16px * root.folder-t;
+        drop-shadow-color: (#000000).transparentize(1.0 - (0.31 + 0.24 * root.folder-t));
+
         Rectangle {
-            x: (parent.width - 120px) / 2;
-            y: 56px;
-            width: 120px;
-            height: 2px;
-            border-radius: 1px;
-            background: name-input.has-focus ? Theme.accent : transparent;
-            animate background { duration: Theme.fast; }
-        }
-        for a[i] in root.folder-apps: LauncherItem {
-            x: 24px + mod(a.slot, parent.cols) * 132px + 8px;
-            y: 70px + floor(a.slot / parent.cols) * 140px;
-            animate x, y { duration: Theme.normal; easing: ease-out; }
-            app: a;
-            selected: i == root.folder-selected;
+            width: parent.width;
+            height: parent.height;
+            border-radius: parent.border-radius;
+            clip: true;
+
+            // Subtle upper-glass light falloff.
+            Rectangle {
+                y: 0;
+                width: parent.width;
+                height: min(parent.height * 0.45, 92px);
+                opacity: root.folder-t;
+                background: @linear-gradient(180deg,
+                    Theme.dark ? #FFFFFF14 : #FFFFFF70 0%,
+                    #FFFFFF00 100%);
+            }
+
+            if root.folder-open: TouchArea { }
+
+            name-input := TextInput {
+                x: 24px;
+                y: 22px + (1.0 - folder-panel.title-alpha) * 8px;
+                width: max(1px, parent.width - 48px);
+                height: 32px;
+                opacity: folder-panel.title-alpha;
+                read-only: !root.folder-open;
+                text <=> root.folder-name;
+                font-size: 20px;
+                font-weight: 650;
+                color: Theme.dark ? #FFFFFF : Theme.text;
+                horizontal-alignment: center;
+                single-line: true;
+                accepted => { root.folder-renamed(self.text); self.clear-focus(); }
+                changed has-focus => { root.renaming = self.has-focus; }
+                init => {
+                    if root.rename-on-open {
+                        root.rename-on-open = false;
+                        self.focus();
+                        self.select-all();
+                    }
+                }
+            }
+            Rectangle {
+                x: (parent.width - 120px) / 2;
+                y: 56px + (1.0 - folder-panel.title-alpha) * 8px;
+                width: 120px;
+                height: 2px;
+                border-radius: 1px;
+                opacity: folder-panel.title-alpha;
+                background: name-input.has-focus ? Theme.accent : transparent;
+                animate background { duration: Theme.fast; }
+            }
+            for a[i] in root.folder-apps: LauncherItem {
+                property <length> target-slot-x: 24px + mod(a.slot, folder-panel.cols) * 132px + 8px;
+                property <length> target-slot-y: 70px + floor(a.slot / folder-panel.cols) * 140px;
+                property <bool> is-settling-here: root.is-settling && root.settle-in-folder && !root.settle-merge && a.id == root.settle-id;
+                property <bool> snap-slot: a.hidden || self.is-settling-here;
+                animate target-slot-x, target-slot-y {
+                    duration: (Theme.animations && !self.snap-slot) ? 280ms : 0ms;
+                    enabled: Theme.animations && !self.snap-slot;
+                    easing: cubic-bezier(0.25, 0.95, 0.32, 1.02);
+                }
+
+                property <length> target-icx: self.target-slot-x + 58px;
+                property <length> target-icy: self.target-slot-y + 46px;
+                property <float> fx: self.target-icx / max(1px, folder-panel.target-w);
+                property <float> fy: self.target-icy / max(1px, folder-panel.target-h);
+                property <float> sx: a.slot < 4
+                    ? ((folder-panel.mini-pad + mod(a.slot, 2) * (folder-panel.mini-sz + folder-panel.mini-pad) + folder-panel.mini-sz / 2) / max(1px, folder-panel.from-w))
+                    : 0.5;
+                property <float> sy: a.slot < 4
+                    ? ((folder-panel.mini-pad + floor(a.slot / 2) * (folder-panel.mini-sz + folder-panel.mini-pad) + folder-panel.mini-sz / 2) / max(1px, folder-panel.from-h))
+                    : 0.5;
+                property <length> start-sz: a.slot < 4 ? folder-panel.mini-sz : 24px;
+
+                // X unfolds quickly into columns while Y keeps the 2x2 rows separated until after crossing.
+                property <length> cur-icx: (self.sx + (self.fx - self.sx) * folder-panel.spread-x-t) * folder-panel.cur-w;
+                property <length> cur-icy: (self.sy + (self.fy - self.sy) * folder-panel.settle-y-t) * folder-panel.cur-h;
+                property <length> fly-icon-sz: self.start-sz + (64px - self.start-sz) * clamp(root.folder-p, 0.0, 1.04);
+
+                x: self.cur-icx - 58px;
+                y: self.cur-icy - 46px;
+                icon-size-override: root.folder-t < 0.999 ? self.fly-icon-sz : 0px;
+                label-opacity: folder-panel.label-alpha;
+                label-color: Theme.dark ? #FFFFFF : Theme.text;
+                item-opacity: a.slot < 4 ? 1.0 : clamp((root.folder-t - 0.28) / 0.48, 0.0, 1.0);
+                icon-hidden: self.is-settling-here;
+                settle-label-alpha: self.is-settling-here ? clamp((root.settle-p - 0.3) / 0.7, 0.0, 1.0) : 1.0;
+                interactive: root.folder-open;
+                app: a;
+                selected: a.slot == root.folder-selected;
+            }
         }
     }
 
-    // Drag hint and the lifted tile.
-    if root.drag-active: Rectangle {
+    // Drag hint and the lifted / settling tile.
+    if root.drag-active || root.drag-lift-p > 0.01: Rectangle {
         x: (parent.width - self.width) / 2;
-        y: 96px;
-        width: hint.preferred-width + 36px;
-        height: 36px;
-        border-radius: 18px;
-        background: #0B1222D0;
+        y: 94px - (1.0 - root.drag-lift-p) * 6px;
+        width: hint.preferred-width + 28px;
+        height: 26px;
+        border-radius: 13px;
+        opacity: root.drag-lift-p;
+        background: Theme.dark ? #0B1222DC : #F8FAFFEC;
         border-width: 1px;
-        border-color: #FFFFFF30;
+        border-color: Theme.border-strong;
+        drop-shadow-blur: 14px;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-color: #00000044;
         hint := Text {
             text: root.drag-outside ? @tr("Release over the dock to pin, or on the desktop to add a shortcut") : @tr("Drop on another app to make a folder");
-            color: #FFFFFF;
-            font-size: 13px;
+            color: Theme.dark ? #FFFFFF : Theme.text;
+            font-size: 12px;
             font-weight: 600;
         }
     }
-    if root.drag-active: Rectangle {
-        x: root.drag-x - 40px;
-        y: root.drag-y - 40px;
-        width: 80px;
-        height: 80px;
+    if root.drag-active || root.is-settling: Rectangle {
+        property <float> t: root.drag-active ? 0.0 : root.settle-p;
+        property <length> scroll-delta: root.settle-in-folder ? 0px : (root.grid-scroll - root.settle-scroll);
+        property <length> cx: root.drag-active
+            ? root.drag-x
+            : (root.settle-from-x + (root.settle-to-x - root.settle-from-x) * self.t);
+        property <length> cy: root.drag-active
+            ? root.drag-y
+            : (root.settle-from-y + ((root.settle-to-y - self.scroll-delta) - root.settle-from-y) * self.t);
+        property <length> base-sz: root.drag-app.kind == 1 ? 66px : 64px;
+        property <float> lift-scale: root.drag-active
+            ? (1.0 + 0.08 * root.drag-lift-p)
+            : (root.settle-merge
+                ? (1.08 * (1.0 - self.t) + 0.42 * self.t)
+                : (1.0 + 0.08 * (1.0 - self.t)));
+        property <length> tile-sz: self.base-sz * self.lift-scale;
+        property <float> elev: root.drag-active ? root.drag-lift-p : clamp(1.0 - self.t, 0.0, 1.0);
+        property <angle> tilt-angle: root.drag-active
+            ? (root.drag-tilt * 1deg)
+            : (root.settle-from-tilt * clamp(1.0 - self.t, 0.0, 1.0) * 1deg);
+        animate tilt-angle {
+            duration: root.drag-active ? (Theme.animations ? 150ms : 0ms) : 0ms;
+            enabled: Theme.animations && root.drag-active;
+            easing: ease-out;
+        }
+
+        x: self.cx - self.width / 2;
+        y: self.cy - self.height / 2;
+        width: 96px;
+        height: 96px;
+        opacity: (!root.drag-active && root.settle-merge) ? clamp(1.0 - self.t * 1.15, 0.0, 1.0) : 1.0;
+        transform-rotation: Theme.animations ? self.tilt-angle : 0deg;
+
+        // Soft elevation shadow backing for real raster/SVG icons whose AppTile background is transparent.
+        if root.drag-app.kind == 0 && root.drag-app.icon.width > 0: Rectangle {
+            width: parent.tile-sz - 4px;
+            height: self.width;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: self.width * 0.24;
+            background: #00000008;
+            drop-shadow-blur: 8px + 20px * parent.elev;
+            drop-shadow-offset-y: 3px + 10px * parent.elev;
+            drop-shadow-color: (#000000).transparentize(1.0 - 0.48 * parent.elev);
+        }
         if root.drag-app.kind == 0: AppTile {
-            width: 76px;
-            height: 76px;
+            width: parent.tile-sz;
+            height: self.width;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
             glyph: root.drag-app.glyph;
             icon: root.drag-app.icon;
             color-a: root.drag-app.color-a;
             color-b: root.drag-app.color-b;
-            drop-shadow-blur: 24px;
-            drop-shadow-offset-y: 10px;
-            drop-shadow-color: #00000080;
+            drop-shadow-blur: root.drag-app.icon.width > 0 ? 0px : (8px + 20px * parent.elev);
+            drop-shadow-offset-y: root.drag-app.icon.width > 0 ? 0px : (3px + 10px * parent.elev);
+            drop-shadow-color: (#000000).transparentize(1.0 - (0.31 + 0.24 * parent.elev));
         }
-        if root.drag-app.kind == 1: FolderTile { width: 76px; height: 76px; minis: root.drag-app.minis; hot: true; }
+        if root.drag-app.kind == 1: FolderTile {
+            width: parent.tile-sz;
+            height: self.width;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            minis: root.drag-app.minis;
+            hot: root.drag-active;
+            drop-shadow-blur: 10px + 18px * parent.elev;
+            drop-shadow-offset-y: 3px + 10px * parent.elev;
+            drop-shadow-color: (#000000).transparentize(1.0 - (0.31 + 0.24 * parent.elev));
+        }
     }
 
 }

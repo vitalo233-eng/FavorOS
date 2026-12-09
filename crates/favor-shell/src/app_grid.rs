@@ -129,6 +129,43 @@ fn ensure_custom(cfg: &mut Apps, catalog: &[App]) {
     }
 }
 
+/// Computes the visual grid slot for each item `0..count` during drag/reorder.
+///
+/// - `dragged`: index of the item lifted from this grid (`None` when dragging into this grid
+///   from a folder or when idle).
+/// - `drop_slot`: target gap slot opened between tiles (`None` keeps the hole at `dragged`,
+///   or leaves every tile in its resting index when idle).
+pub fn display_slots(count: usize, dragged: Option<usize>, drop_slot: Option<usize>) -> Vec<usize> {
+    let mut slots = vec![0; count];
+    let dragged = dragged.filter(|&d| d < count);
+    let max_slot = if dragged.is_some() {
+        count.saturating_sub(1)
+    } else {
+        count
+    };
+    let gap = drop_slot.map(|s| s.min(max_slot));
+
+    let mut next = 0;
+    for (i, slot) in slots.iter_mut().enumerate() {
+        if Some(i) == dragged {
+            *slot = gap.unwrap_or(i);
+            continue;
+        }
+        if let Some(s) = gap {
+            if next == s {
+                next += 1;
+            }
+        } else if let Some(d) = dragged {
+            if next == d {
+                next += 1;
+            }
+        }
+        *slot = next;
+        next += 1;
+    }
+    slots
+}
+
 /// Moves grid item `from` to position `to` (indices in the displayed grid).
 pub fn reorder(cfg: &mut Apps, catalog: &[App], from: usize, to: usize) {
     ensure_custom(cfg, catalog);
@@ -357,5 +394,35 @@ mod tests {
         assert!(mark_seen(&mut s.apps, "brand-new"));
         let back = favor_config::Settings::from_toml(&s.to_toml());
         assert_eq!(back.apps, s.apps);
+    }
+
+    #[test]
+    fn display_slots_shifts_neighbours_across_rows_and_external_inserts() {
+        // Idle: identity mapping.
+        assert_eq!(display_slots(0, None, None), Vec::<usize>::new());
+        assert_eq!(display_slots(5, None, None), vec![0, 1, 2, 3, 4]);
+
+        // Lifted without gap: keeps the hole at the dragged item's origin.
+        assert_eq!(display_slots(5, Some(2), None), vec![0, 1, 2, 3, 4]);
+
+        // Drag forward (0 -> 3): items 1..=3 shift left by 1, item 4 stays put.
+        assert_eq!(display_slots(5, Some(0), Some(3)), vec![3, 0, 1, 2, 4]);
+
+        // Drag backward (4 -> 1): items 1..=3 shift right by 1, item 0 stays put.
+        assert_eq!(display_slots(5, Some(4), Some(1)), vec![0, 2, 3, 4, 1]);
+
+        // Drag across a 7-column row boundary (item 8 in row 1 -> slot 5 in row 0):
+        // item 6 at end of row 0 wraps cleanly to slot 7 (start of row 1).
+        assert_eq!(
+            display_slots(10, Some(8), Some(5)),
+            vec![0, 1, 2, 3, 4, 6, 7, 8, 5, 9]
+        );
+
+        // Out-of-bounds drop slot clamps to the last valid slot.
+        assert_eq!(display_slots(4, Some(0), Some(99)), vec![3, 0, 1, 2]);
+
+        // Dragging an app out of a folder into the main grid opens a gap without hiding any grid item.
+        assert_eq!(display_slots(4, None, Some(1)), vec![0, 2, 3, 4]);
+        assert_eq!(display_slots(4, None, Some(4)), vec![0, 1, 2, 3]);
     }
 }

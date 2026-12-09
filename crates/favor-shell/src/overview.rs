@@ -520,10 +520,14 @@ pub struct OverviewLayer {
     open_folder: Option<String>,
     /// Slot the pointer rests over between tiles, and since when (see `REFLOW_DWELL`).
     pending_slot: Option<(usize, std::time::Instant)>,
-    /// Window cards and workspace thumbnails, updated row by row: replacing the models on
-    /// every thumbnail refresh recreated the items, so hover and clicks jumped off them.
+    /// Previous pointer sample during an app drag for velocity-based subtle tilt.
+    drag_last_motion: Option<(f32, f32, std::time::Instant)>,
+    drag_tilt: f32,
+    /// Models updated in place so Slint keeps item instances alive across hover, drag, and reorder.
     windows_model: Rc<VecModel<OverviewWindow>>,
     workspaces_model: Rc<VecModel<WorkspaceThumb>>,
+    apps_model: Rc<VecModel<LauncherApp>>,
+    folder_apps_model: Rc<VecModel<LauncherApp>>,
     grid_scroll: f32,
     last_pointer: Cell<LogicalPosition>,
     pointer_inside: Cell<bool>,
@@ -707,8 +711,12 @@ impl OverviewLayer {
             app_drag: AppDrag::None,
             open_folder: None,
             pending_slot: None,
+            drag_last_motion: None,
+            drag_tilt: 0.0,
             windows_model: Rc::new(VecModel::default()),
             workspaces_model: Rc::new(VecModel::default()),
+            apps_model: Rc::new(VecModel::default()),
+            folder_apps_model: Rc::new(VecModel::default()),
             grid_scroll: 0.0,
             last_pointer: Cell::new(LogicalPosition::new(0.0, 0.0)),
             pointer_inside: Cell::new(false),
@@ -717,6 +725,8 @@ impl OverviewLayer {
         };
         layer.component.set_windows(ModelRc::from(layer.windows_model.clone()));
         layer.component.set_workspaces(ModelRc::from(layer.workspaces_model.clone()));
+        layer.component.set_apps(ModelRc::from(layer.apps_model.clone()));
+        layer.component.set_folder_apps(ModelRc::from(layer.folder_apps_model.clone()));
         layer.apply_settings(settings);
         layer.push_apps_to_slint();
         Ok(layer)
@@ -812,6 +822,7 @@ impl OverviewLayer {
         self.scale = self.adapter.scale_factor();
         if changed {
             self.recompute_card_rects();
+            self.sync_folder_origin_rect();
         }
         changed
     }
@@ -867,11 +878,18 @@ impl OverviewLayer {
         self.refresh_catalog();
         self.drag = CardDragState::None;
         self.app_drag = AppDrag::None;
+        self.pending_slot = None;
+        self.drag_last_motion = None;
+        self.drag_tilt = 0.0;
         self.open_folder = None;
         self.grid_scroll = 0.0;
         self.component.set_grid_scroll(0.0);
         self.component.set_drag_active(false);
+        self.component.set_drag_tilt(0.0);
+        self.clear_settle();
         self.component.set_folder_open(false);
+        self.component.set_folder_origin_id(SharedString::new());
+        self.component.set_renaming(false);
         self.mode = if initial_mode == 1 { 1 } else { 0 };
         self.apps_progress = if self.mode == 1 { 1.0 } else { 0.0 };
         self.workspace_offset = 0.0;
@@ -896,9 +914,11 @@ impl OverviewLayer {
     /// blink timer and the compositor stays at 0 frames in idle.
     pub fn prepare_close(&mut self) {
         self.cancel_drag();
-        self.cancel_app_drag();
+        self.cancel_app_drag(false);
+        self.clear_settle();
         self.open_folder = None;
         self.component.set_folder_open(false);
+        self.component.set_renaming(false);
         self.component.invoke_clear_search_focus();
     }
 
@@ -1072,6 +1092,9 @@ impl OverviewLayer {
                 })
                 .collect();
         } else {
+            if self.open_folder.is_some() {
+                self.close_folder();
+            }
             let matches = apps::search(&self.catalog, &self.query);
             self.filtered_apps = matches.into_iter().cloned().collect();
             self.grid_items = self.filtered_apps.iter().cloned().map(GridItem::App).collect();
@@ -1161,32 +1184,18 @@ impl OverviewLayer {
     /// Display slots: the dragged tile leaves its cell; while hovering a gap the neighbours
     /// slide apart to open it.
     fn display_slots(&self) -> Vec<usize> {
-        let n = self.grid_items.len();
-        let (dragged, drop) = match &self.app_drag {
-            AppDrag::Dragging { src: AppSrc::Grid, index, drop, .. } => (Some(*index), *drop),
-            AppDrag::Dragging { src: AppSrc::Folder(_), drop, .. } if self.open_folder.is_none() => (None, *drop),
-            _ => (None, AppDrop::None),
+        let (dragged, drop_slot) = match &self.app_drag {
+            AppDrag::Dragging { src: AppSrc::Grid, index, drop, .. } => {
+                (Some(*index), if let AppDrop::Slot(s) = drop { Some(*s) } else { None })
+            }
+            AppDrag::Dragging { src: AppSrc::Folder(_), drop: AppDrop::Slot(s), .. }
+                if self.open_folder.is_none() =>
+            {
+                (None, Some(*s))
+            }
+            _ => (None, None),
         };
-        let mut slots = vec![0; n];
-        let mut next = 0;
-        for (i, slot) in slots.iter_mut().enumerate() {
-            if Some(i) == dragged {
-                *slot = i; // hidden anyway
-                continue;
-            }
-            if let AppDrop::Slot(s) = drop {
-                if next == s {
-                    next += 1;
-                }
-            } else if let Some(d) = dragged {
-                if next == d {
-                    next += 1; // keep the hole where the tile was lifted from
-                }
-            }
-            *slot = next;
-            next += 1;
-        }
-        slots
+        app_grid::display_slots(self.grid_items.len(), dragged, drop_slot)
     }
 
     fn push_apps_to_slint(&self) {
@@ -1209,7 +1218,7 @@ impl OverviewLayer {
                 a
             })
             .collect();
-        self.component.set_apps(ModelRc::new(VecModel::from(model)));
+        sync_launcher_model(&self.apps_model, model);
     }
 
     fn folder_members(&self) -> Vec<App> {
@@ -1239,28 +1248,49 @@ impl OverviewLayer {
             }
             _ => (None, None),
         };
-        let mut next = 0;
+        let slots = app_grid::display_slots(members.len(), dragged, slot_drop);
         let model: Vec<LauncherApp> = members
             .iter()
             .enumerate()
             .map(|(i, a)| {
-                let slot = if Some(i) == dragged {
-                    i
-                } else {
-                    if Some(next) == slot_drop || (slot_drop.is_none() && Some(next) == dragged) {
-                        next += 1;
-                    }
-                    next += 1;
-                    next - 1
-                };
-                let mut l = self.launcher_app(&GridItem::App(a.clone()), slot);
+                let mut l = self.launcher_app(&GridItem::App(a.clone()), slots[i]);
                 l.hidden = Some(i) == dragged;
                 l
             })
             .collect();
+        self.sync_folder_origin_rect();
         self.component.set_folder_name(SharedString::from(name.as_str()));
-        self.component.set_folder_apps(ModelRc::new(VecModel::from(model)));
+        sync_launcher_model(&self.folder_apps_model, model);
         self.component.set_folder_open(true);
+    }
+
+    /// Visual rectangle of the `FolderTile` square for `name` in output-local coordinates.
+    pub fn folder_tile_rect(&self, name: &str) -> Option<Rect> {
+        const TILE_SIZE: f32 = 66.0;
+        let idx = self.grid_items.iter().position(|item| {
+            matches!(item, GridItem::Folder { name: n, .. } if n == name)
+        })?;
+        let slots = self.display_slots();
+        let slot = slots.get(idx).copied().unwrap_or(idx);
+        let r = self.slot_rect(slot);
+        let g = self.grid_rect();
+        let tx = r.x + (ITEM_W - TILE_SIZE) * 0.5;
+        let ty = (r.y + (92.0 - TILE_SIZE) * 0.5).clamp(g.y, (g.y + g.h - TILE_SIZE).max(g.y));
+        Some(Rect::new(tx, ty, TILE_SIZE, TILE_SIZE))
+    }
+
+    fn sync_folder_origin_rect(&self) {
+        let Some(name) = self.open_folder.as_deref() else { return };
+        if let Some(r) = self.folder_tile_rect(name) {
+            self.component.set_folder_from_x(r.x);
+            self.component.set_folder_from_y(r.y);
+            self.component.set_folder_from_w(r.w);
+            self.component.set_folder_from_h(r.h);
+        }
+        self.component.set_folder_origin_id(SharedString::from(format!(
+            "{}{name}",
+            app_grid::FOLDER_PREFIX
+        )));
     }
 
     fn grid_rect(&self) -> Rect {
@@ -1309,6 +1339,64 @@ impl OverviewLayer {
         (0..self.folder_members().len()).find(|i| self.folder_slot_rect(*i).is_some_and(|r| r.contains(x, y)))
     }
 
+    /// Nearest reorder slot inside the open folder panel (covers gutters between columns/rows so
+    /// neighbours do not jump back while crossing tile gaps).
+    fn folder_drop_slot_at(&self, x: f32, y: f32) -> Option<usize> {
+        let (panel, cols) = self.folder_panel()?;
+        let n = self.folder_members().len();
+        if n == 0 || !panel.contains(x, y) || y < panel.y + 56.0 {
+            return None;
+        }
+        let col = (((x - (panel.x + 24.0)) / CELL_W).floor().max(0.0) as usize).min(cols - 1);
+        let row = ((y - (panel.y + 70.0)) / CELL_H).floor().max(0.0) as usize;
+        Some((row * cols + col).min(n - 1))
+    }
+
+    fn grid_icon_center_for_key(&self, key: &str) -> Option<(f32, f32)> {
+        let idx = self.grid_items.iter().position(|item| item.key() == key)?;
+        let r = self.slot_rect(idx);
+        Some((r.x + ITEM_W * 0.5, r.y + 46.0))
+    }
+
+    fn folder_icon_center_for_id(&self, id: &str) -> Option<(f32, f32)> {
+        let idx = self.folder_members().iter().position(|a| a.id == id)?;
+        let r = self.folder_slot_rect(idx)?;
+        Some((r.x + ITEM_W * 0.5, r.y + 46.0))
+    }
+
+    fn folder_tile_center(&self, name: &str) -> Option<(f32, f32)> {
+        let r = self.folder_tile_rect(name)?;
+        Some((r.x + r.w * 0.5, r.y + r.h * 0.5))
+    }
+
+    fn start_settle(
+        &self,
+        from: (f32, f32),
+        to: (f32, f32),
+        tilt: f32,
+        id: &str,
+        in_folder: bool,
+        merge: bool,
+    ) {
+        self.component.set_settle_from_x(from.0);
+        self.component.set_settle_from_y(from.1);
+        self.component.set_settle_to_x(to.0);
+        self.component.set_settle_to_y(to.1);
+        self.component.set_settle_from_tilt(tilt);
+        self.component.set_settle_id(SharedString::from(id));
+        self.component.set_settle_in_folder(in_folder);
+        self.component.set_settle_merge(merge);
+        self.component.set_settle_scroll(self.grid_scroll);
+        self.component.set_settle_active(true);
+        self.component.invoke_trigger_settle();
+    }
+
+    fn clear_settle(&self) {
+        self.component.set_settle_active(false);
+        self.component.set_settle_id(SharedString::new());
+        self.component.invoke_reset_settle();
+    }
+
     fn apps_grid_active(&self) -> bool {
         self.mode == 1 && self.apps_progress > 0.5 && matches!(self.drag, CardDragState::None)
     }
@@ -1324,18 +1412,54 @@ impl OverviewLayer {
         matches!(self.app_drag, AppDrag::Dragging { .. })
     }
 
-    fn cancel_app_drag(&mut self) {
+    fn cancel_app_drag(&mut self, animate_return: bool) {
         if !matches!(self.app_drag, AppDrag::None) {
-            let was = self.is_app_dragging();
-            self.app_drag = AppDrag::None;
+            let prev = std::mem::replace(&mut self.app_drag, AppDrag::None);
+            let tilt = self.component.get_drag_tilt();
+            self.pending_slot = None;
+            self.drag_last_motion = None;
+            self.drag_tilt = 0.0;
+            self.component.set_drag_tilt(0.0);
             self.component.set_drag_active(false);
+            let was = matches!(prev, AppDrag::Dragging { .. });
             if was {
                 self.actions.push(OverviewAction::AppDragHover(None));
             }
             self.push_apps_to_slint();
             self.push_folder_to_slint();
+            if animate_return {
+                if let AppDrag::Dragging { key, src, x, y, .. } = prev {
+                    self.start_settle_to_origin((x, y), tilt, &key, &src);
+                }
+            } else {
+                self.clear_settle();
+            }
             self.adapter.request_redraw_now();
         }
+    }
+
+    fn start_settle_to_origin(&self, from: (f32, f32), tilt: f32, key: &str, src: &AppSrc) {
+        match src {
+            AppSrc::Folder(_) if self.open_folder.is_some() => {
+                if let Some(to) = self.folder_icon_center_for_id(key) {
+                    self.start_settle(from, to, tilt, key, true, false);
+                    return;
+                }
+            }
+            AppSrc::Folder(name) => {
+                if let Some(to) = self.folder_tile_center(name) {
+                    self.start_settle(from, to, tilt, "", false, true);
+                    return;
+                }
+            }
+            AppSrc::Grid => {
+                if let Some(to) = self.grid_icon_center_for_key(key) {
+                    self.start_settle(from, to, tilt, key, false, false);
+                    return;
+                }
+            }
+        }
+        self.clear_settle();
     }
 
     fn save_layout(&mut self) {
@@ -1361,13 +1485,25 @@ impl OverviewLayer {
     }
 
     fn open_folder_named(&mut self, name: &str) {
+        self.clear_settle();
         self.open_folder = Some(name.to_string());
         self.push_folder_to_slint();
         self.adapter.request_redraw_now();
     }
 
     fn close_folder(&mut self) {
-        if self.open_folder.take().is_some() {
+        if let Some(name) = self.open_folder.take() {
+            // Refresh the origin tile rectangle before shrinking back into it.
+            if let Some(r) = self.folder_tile_rect(&name) {
+                self.component.set_folder_from_x(r.x);
+                self.component.set_folder_from_y(r.y);
+                self.component.set_folder_from_w(r.w);
+                self.component.set_folder_from_h(r.h);
+            }
+            if self.component.get_renaming() {
+                self.component.invoke_clear_search_focus();
+                self.component.set_renaming(false);
+            }
             self.component.set_folder_open(false);
             self.adapter.request_redraw_now();
         }
@@ -1376,7 +1512,13 @@ impl OverviewLayer {
     fn activate_item(&mut self, index: usize) {
         match self.grid_items.get(index).cloned() {
             Some(GridItem::App(a)) => self.launch_app(&a),
-            Some(GridItem::Folder { name, .. }) => self.open_folder_named(&name),
+            Some(GridItem::Folder { name, .. }) => {
+                if self.open_folder.as_deref() == Some(name.as_str()) {
+                    self.close_folder();
+                } else {
+                    self.open_folder_named(&name);
+                }
+            }
             None => {}
         }
     }
@@ -1388,6 +1530,12 @@ impl OverviewLayer {
 
     fn update_app_drag(&mut self, x: f32, y: f32) {
         let AppDrag::Dragging { key, src, index, .. } = self.app_drag.clone() else { return };
+        let now = std::time::Instant::now();
+        if let Some((px, _py, pt)) = self.drag_last_motion {
+            let dt = now.duration_since(pt).as_secs_f32();
+            self.drag_tilt = compute_drag_tilt(self.drag_tilt, x - px, dt);
+        }
+        self.drag_last_motion = Some((x, y, now));
         let searching = !self.query.trim().is_empty();
         // Leaving the open folder panel closes it (GNOME): the app can then go anywhere.
         if let AppSrc::Folder(_) = src {
@@ -1399,7 +1547,7 @@ impl OverviewLayer {
         }
         let drop = if let (AppSrc::Folder(_), Some(_)) = (&src, &self.open_folder) {
             // Reordering inside the open folder.
-            match self.folder_item_at(x, y) {
+            match self.folder_drop_slot_at(x, y) {
                 Some(i) => AppDrop::Slot(i),
                 None => AppDrop::None,
             }
@@ -1466,6 +1614,7 @@ impl OverviewLayer {
         }
         self.component.set_drag_x(x);
         self.component.set_drag_y(y);
+        self.component.set_drag_tilt(self.drag_tilt);
         self.component.set_drag_outside(drop == AppDrop::Outside);
         self.actions.push(OverviewAction::AppDragHover(Some((x.round() as i32, y.round() as i32))));
         self.push_apps_to_slint();
@@ -1477,6 +1626,8 @@ impl OverviewLayer {
 
     fn finish_app_drag(&mut self) {
         let AppDrag::Dragging { key, src, index, x, y, mut drop } = self.app_drag.clone() else { return };
+        let release = (x, y);
+        let tilt = self.component.get_drag_tilt();
         // Released while a gap was about to open: that slot is where the user meant.
         if let Some((s, _)) = self.pending_slot.take() {
             if matches!(drop, AppDrop::None | AppDrop::Slot(_)) && self.grid_rect().contains(x, y) {
@@ -1484,11 +1635,15 @@ impl OverviewLayer {
             }
         }
         self.app_drag = AppDrag::None;
+        self.drag_last_motion = None;
+        self.drag_tilt = 0.0;
+        self.component.set_drag_tilt(0.0);
         self.component.set_drag_active(false);
         self.actions.push(OverviewAction::AppDragHover(None));
         let app_id = Self::dragged_app_id(&key);
         let folder_name = self.component.get_tr_folder().to_string();
         let mut changed = true;
+        let mut merged_folder: Option<String> = None;
         match (&src, drop) {
             (_, AppDrop::Outside) => {
                 if let Some(id) = app_id {
@@ -1508,10 +1663,11 @@ impl OverviewLayer {
             (_, AppDrop::Merge(t)) => match (app_id, self.grid_items.get(t).cloned()) {
                 (Some(id), Some(GridItem::App(target))) if target.id != id => {
                     let name = app_grid::make_folder(&mut self.apps_cfg, &self.catalog, &id, &target.id, &folder_name);
-                    let _ = name;
+                    merged_folder = Some(name);
                 }
                 (Some(id), Some(GridItem::Folder { name, .. })) => {
                     app_grid::add_to_folder(&mut self.apps_cfg, &self.catalog, &id, &name);
+                    merged_folder = Some(name);
                 }
                 _ => changed = false,
             },
@@ -1522,8 +1678,31 @@ impl OverviewLayer {
         } else {
             self.push_apps_to_slint();
             self.push_folder_to_slint();
-            self.adapter.request_redraw_now();
         }
+        if let Some(fname) = merged_folder {
+            if let Some(to) = self.folder_tile_center(&fname) {
+                self.start_settle(release, to, tilt, "", false, true);
+            } else {
+                self.clear_settle();
+            }
+        } else if matches!(&src, AppSrc::Folder(_)) && self.open_folder.is_some() {
+            if let Some(to) = self.folder_icon_center_for_id(&key) {
+                self.start_settle(release, to, tilt, &key, true, false);
+            } else {
+                self.clear_settle();
+            }
+        } else if let Some(to) = self.grid_icon_center_for_key(&key) {
+            self.start_settle(release, to, tilt, &key, false, false);
+        } else if let AppSrc::Folder(fname) = &src {
+            if let Some(to) = self.folder_tile_center(fname) {
+                self.start_settle(release, to, tilt, "", false, true);
+            } else {
+                self.clear_settle();
+            }
+        } else {
+            self.clear_settle();
+        }
+        self.adapter.request_redraw_now();
     }
 
     /// Context menu entries for grid tile `key`; `pinned` says whether the app is in the dock.
@@ -1710,6 +1889,10 @@ impl OverviewLayer {
                     };
                     if let Some(item) = item {
                         let visual = self.launcher_app(&item, 0);
+                        self.clear_settle();
+                        self.drag_last_motion = Some((sx, sy, std::time::Instant::now()));
+                        self.drag_tilt = 0.0;
+                        self.component.set_drag_tilt(0.0);
                         self.component.set_drag_app(visual);
                         self.component.set_drag_active(true);
                         self.app_drag = AppDrag::Dragging { key, src, index, x: local_x, y: local_y, drop: AppDrop::None };
@@ -1964,7 +2147,7 @@ impl OverviewLayer {
             // Escape
             0xff1b => {
                 if self.is_app_dragging() {
-                    self.cancel_app_drag();
+                    self.cancel_app_drag(true);
                 } else if self.open_folder.is_some() {
                     self.close_folder();
                 } else if self.is_dragging() {
@@ -2061,6 +2244,7 @@ impl OverviewLayer {
             match ev {
                 SlintCallbackEvent::Search(new_query) => {
                     self.query = new_query;
+                    self.clear_settle();
                     if !self.query.is_empty() && self.mode != 1 {
                         self.mode = 1;
                         self.component.set_mode(1);
@@ -2205,6 +2389,87 @@ fn update_model<T: Clone + PartialEq + 'static>(model: &VecModel<T>, rows: Vec<T
     for (i, r) in rows.into_iter().enumerate() {
         if model.row_data(i).as_ref() != Some(&r) {
             model.set_row_data(i, r);
+        }
+    }
+}
+
+/// Computes smoothed horizontal tilt angle (degrees, clamped to ±7°) from drag velocity.
+fn compute_drag_tilt(prev_tilt: f32, dx: f32, dt_secs: f32) -> f32 {
+    let dt = dt_secs.clamp(0.008, 0.1);
+    let vx = dx / dt;
+    let target = (vx / 180.0).clamp(-7.0, 7.0);
+    let alpha = (dt / 0.055).clamp(0.18, 0.55);
+    prev_tilt + (target - prev_tilt) * alpha
+}
+
+fn same_minis(a: &ModelRc<Image>, b: &ModelRc<Image>) -> bool {
+    use slint::Model;
+    let n = a.row_count();
+    if n != b.row_count() {
+        return false;
+    }
+    (0..n).all(|i| a.row_data(i) == b.row_data(i))
+}
+
+fn same_launcher_app(a: &LauncherApp, b: &LauncherApp) -> bool {
+    a.id == b.id
+        && a.title == b.title
+        && a.glyph == b.glyph
+        && a.icon == b.icon
+        && a.color_a == b.color_a
+        && a.color_b == b.color_b
+        && a.kind == b.kind
+        && a.is_new == b.is_new
+        && a.slot == b.slot
+        && a.hidden == b.hidden
+        && a.drop_hover == b.drop_hover
+        && same_minis(&a.minis, &b.minis)
+}
+
+/// Reconciles `model` in place keyed by `LauncherApp::id` so surviving tiles keep their exact
+/// row and Slint component instance (allowing `animate slot-x, slot-y` to run smoothly across
+/// drags, reorders, folder merges, and sorts without recreating items).
+fn sync_launcher_model(model: &VecModel<LauncherApp>, desired: Vec<LauncherApp>) {
+    use slint::Model;
+
+    let mut by_id: HashMap<SharedString, LauncherApp> = HashMap::with_capacity(desired.len());
+    let mut order: Vec<SharedString> = Vec::with_capacity(desired.len());
+    for item in desired {
+        if !by_id.contains_key(&item.id) {
+            order.push(item.id.clone());
+            by_id.insert(item.id.clone(), item);
+        }
+    }
+
+    // 1. Remove rows whose key disappeared (back-to-front to keep remaining indices stable).
+    for i in (0..model.row_count()).rev() {
+        let keep = model
+            .row_data(i)
+            .is_some_and(|row| by_id.contains_key(&row.id));
+        if !keep {
+            model.remove(i);
+        }
+    }
+
+    // 2. Update surviving rows in place only when their visual fields changed.
+    for i in 0..model.row_count() {
+        let Some(old) = model.row_data(i) else {
+            continue;
+        };
+        if let Some(mut next) = by_id.remove(&old.id) {
+            if same_minis(&old.minis, &next.minis) {
+                next.minis = old.minis.clone();
+            }
+            if !same_launcher_app(&old, &next) {
+                model.set_row_data(i, next);
+            }
+        }
+    }
+
+    // 3. Push newly added items in their desired order.
+    for id in order {
+        if let Some(item) = by_id.remove(&id) {
+            model.push(item);
         }
     }
 }
@@ -2481,6 +2746,373 @@ mod tests {
         assert_eq!(ov.apply_app_menu(fkey, 2), None);
         assert!(ov.apps_cfg.folders.is_empty());
         assert_eq!(ov.apply_app_menu("a.calc", 2), Some(AppMenuEffect::AddToDesktop("a.calc".into())));
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn folder_open_animation_origin_rect_closing_modes_and_renaming() {
+        let tmp = std::env::temp_dir().join(format!("favor-folder-anim-test-{}", std::process::id()));
+        let apps_dir = tmp.join("applications");
+        std::fs::create_dir_all(&apps_dir).unwrap();
+        for (id, name) in [
+            ("a.calc", "Calculator"),
+            ("b.files", "Files"),
+            ("c.term", "Terminal"),
+            ("d.zoom", "Zoom"),
+        ] {
+            std::fs::write(
+                apps_dir.join(format!("{id}.desktop")),
+                format!("[Desktop Entry]\nType=Application\nName={name}\nExec={id}\n"),
+            )
+            .unwrap();
+        }
+        let mut settings = Settings::default();
+        settings.appearance.animations = true;
+        settings.locale.language = "en".into();
+        settings.apps.folders.push(favor_config::AppFolder {
+            name: "Tools".into(),
+            apps: vec!["b.files".into(), "d.zoom".into()],
+        });
+        settings.apps.order = vec!["a.calc".into(), "folder:Tools".into(), "c.term".into()];
+        settings.apps.custom_order = true;
+
+        let mut ov = OverviewLayer::new_software_with_dirs(1280, 800, 1.0, vec![tmp.clone()], &settings).unwrap();
+        ov.prepare_open(1);
+        ov.set_progress(1.0);
+        ov.set_apps_progress(1.0);
+        update_timers_and_animations();
+        let _ = ov.render_software_if_needed();
+
+        // Origin tile rect matches the FolderTile inside slot 1.
+        let tile = ov.folder_tile_rect("Tools").expect("Tools folder tile rect");
+        let slot1 = ov.slot_rect(1);
+        assert!((tile.x - (slot1.x + (ITEM_W - 66.0) * 0.5)).abs() < 0.01);
+        assert!((tile.y - (slot1.y + (92.0 - 66.0) * 0.5)).abs() < 0.01);
+        assert_eq!((tile.w, tile.h), (66.0, 66.0));
+
+        // Opening transfers folder-from-x/y/w/h to Slint and starts the open animation.
+        ov.open_folder_named("Tools");
+        assert!((ov.component.get_folder_from_x() - tile.x).abs() < 0.01);
+        assert!((ov.component.get_folder_from_y() - tile.y).abs() < 0.01);
+        assert_eq!(ov.component.get_folder_from_w(), 66.0);
+        assert_eq!(ov.component.get_folder_from_h(), 66.0);
+        assert_eq!(ov.component.get_folder_origin_id().as_str(), "folder:Tools");
+        assert!(ov.component.get_folder_open());
+        assert!(ov.needs_redraw(), "opening folder should request a redraw");
+        update_timers_and_animations();
+        assert!(ov.render_software_if_needed().is_some());
+        assert!(ov.has_active_animations(), "opening folder should animate when animations are enabled");
+
+        // Clicking an app inside the panel while it is still opening launches it normally.
+        let first_slot = ov.folder_slot_rect(0).expect("first folder slot");
+        ov.on_pointer_motion(first_slot.x + 58.0, first_slot.y + 46.0);
+        ov.on_pointer_button(0x110, true);
+        ov.on_pointer_button(0x110, false);
+        assert!(matches!(
+            only(&mut ov, |a| matches!(a, OverviewAction::LaunchApp { .. }))[..],
+            [OverviewAction::LaunchApp { ref id, .. }] if id == "b.files"
+        ));
+
+        // Closing by clicking outside starts the reverse animation and unlocks grid clicks immediately.
+        ov.on_pointer_motion(20.0, 20.0);
+        ov.on_pointer_button(0x110, true);
+        assert!(ov.open_folder.is_none());
+        assert!(!ov.component.get_folder_open());
+        update_timers_and_animations();
+        assert!(ov.render_software_if_needed().is_some());
+        assert!(ov.has_active_animations(), "closing folder should animate back into tile");
+
+        // Clicking a grid app while the folder is closing works without being blocked.
+        let (cx, cy) = icon_center(&ov, 0);
+        ov.on_pointer_motion(cx, cy);
+        ov.on_pointer_button(0x110, true);
+        ov.on_pointer_button(0x110, false);
+        assert!(matches!(
+            only(&mut ov, |a| matches!(a, OverviewAction::LaunchApp { .. }))[..],
+            [OverviewAction::LaunchApp { ref id, .. }] if id == "a.calc"
+        ));
+
+        // Repeat activation (Enter on selected folder) toggles open -> closed identically.
+        ov.selected_app = 1;
+        ov.on_key(0xff0d, None, true, false, false, false);
+        assert_eq!(ov.open_folder.as_deref(), Some("Tools"));
+        ov.on_key(0xff0d, None, true, false, false, false);
+        assert!(ov.open_folder.is_none());
+        assert!(!ov.component.get_folder_open());
+
+        // Rename-on-open still focuses the folder name input and Escape cancels rename without closing.
+        let _ = ov.apply_app_menu("folder:Tools", 1);
+        update_timers_and_animations();
+        let _ = ov.render_software_if_needed();
+        assert_eq!(ov.open_folder.as_deref(), Some("Tools"));
+        assert!(ov.component.get_renaming(), "rename-on-open should focus name field");
+        ov.on_key(0xff1b, None, true, false, false, false);
+        assert!(!ov.component.get_renaming(), "Escape cancels rename");
+        assert_eq!(ov.open_folder.as_deref(), Some("Tools"), "folder stays open after cancelling rename");
+        ov.on_key(0xff1b, None, true, false, false, false);
+        assert!(ov.open_folder.is_none(), "second Escape closes folder");
+
+        // With animations disabled, opening and closing complete instantaneously (0 extra frames).
+        drop(ov);
+        settings.appearance.animations = false;
+        let mut ov_instant =
+            OverviewLayer::new_software_with_dirs(1280, 800, 1.0, vec![tmp.clone()], &settings).unwrap();
+        ov_instant.prepare_open(1);
+        ov_instant.component.invoke_clear_search_focus();
+        ov_instant.set_progress(1.0);
+        ov_instant.set_apps_progress(1.0);
+        update_timers_and_animations();
+        let _ = ov_instant.render_software_if_needed();
+        ov_instant.open_folder_named("Tools");
+        update_timers_and_animations();
+        assert!(ov_instant.render_software_if_needed().is_some());
+        update_timers_and_animations();
+        assert!(!ov_instant.has_active_animations(), "animations disabled: open should be instant");
+        assert!(ov_instant.render_software_if_needed().is_none(), "animations disabled: idle after open");
+        ov_instant.close_folder();
+        update_timers_and_animations();
+        assert!(ov_instant.render_software_if_needed().is_some());
+        update_timers_and_animations();
+        assert!(!ov_instant.has_active_animations(), "animations disabled: close should be instant");
+        assert!(ov_instant.render_software_if_needed().is_none(), "animations disabled: idle after close");
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn sync_launcher_model_updates_in_place_and_preserves_row_identity() {
+        use slint::Model;
+
+        let mk = |id: &str, slot: i32, kind: i32, minis: ModelRc<Image>| LauncherApp {
+            id: SharedString::from(id),
+            title: SharedString::from(id),
+            glyph: Image::default(),
+            icon: Image::default(),
+            color_a: Color::from_rgb_u8(10, 20, 30),
+            color_b: Color::from_rgb_u8(40, 50, 60),
+            kind,
+            minis,
+            is_new: false,
+            slot,
+            hidden: false,
+            drop_hover: false,
+        };
+
+        let model = Rc::new(VecModel::<LauncherApp>::default());
+        let folder_minis = ModelRc::new(VecModel::from(vec![Image::default(), Image::default()]));
+        sync_launcher_model(
+            &model,
+            vec![
+                mk("a", 0, 0, ModelRc::default()),
+                mk("b", 1, 0, ModelRc::default()),
+                mk("folder:Tools", 2, 1, folder_minis.clone()),
+                mk("c", 3, 0, ModelRc::default()),
+            ],
+        );
+        assert_eq!(model.row_count(), 4);
+
+        // Reorder "a" to slot 2: row indices stay stable so Slint animates x/y in place,
+        // and the folder row reuses its existing `minis` ModelRc when contents match.
+        let fresh_minis = ModelRc::new(VecModel::from(vec![Image::default(), Image::default()]));
+        sync_launcher_model(
+            &model,
+            vec![
+                mk("b", 0, 0, ModelRc::default()),
+                mk("folder:Tools", 1, 1, fresh_minis),
+                mk("a", 2, 0, ModelRc::default()),
+                mk("c", 3, 0, ModelRc::default()),
+            ],
+        );
+        assert_eq!(model.row_count(), 4);
+        assert_eq!(model.row_data(0).unwrap().id.as_str(), "a");
+        assert_eq!(model.row_data(0).unwrap().slot, 2);
+        assert_eq!(model.row_data(1).unwrap().id.as_str(), "b");
+        assert_eq!(model.row_data(1).unwrap().slot, 0);
+        let folder_row = model.row_data(2).unwrap();
+        assert_eq!(folder_row.id.as_str(), "folder:Tools");
+        assert_eq!(folder_row.slot, 1);
+        assert_eq!(
+            folder_row.minis, folder_minis,
+            "unchanged folder minis ModelRc should be reused in place"
+        );
+        assert_eq!(model.row_data(3).unwrap().id.as_str(), "c");
+        assert_eq!(model.row_data(3).unwrap().slot, 3);
+
+        // Merging "a" and "b" into "folder:New" removes only those two rows and shifts survivors.
+        sync_launcher_model(
+            &model,
+            vec![
+                mk("folder:New", 0, 1, ModelRc::default()),
+                mk("folder:Tools", 1, 1, ModelRc::default()),
+                mk("c", 2, 0, ModelRc::default()),
+            ],
+        );
+        assert_eq!(model.row_count(), 3);
+        assert_eq!(model.row_data(0).unwrap().id.as_str(), "folder:Tools");
+        assert_eq!(model.row_data(0).unwrap().slot, 1);
+        assert_eq!(model.row_data(1).unwrap().id.as_str(), "c");
+        assert_eq!(model.row_data(1).unwrap().slot, 2);
+        assert_eq!(model.row_data(2).unwrap().id.as_str(), "folder:New");
+        assert_eq!(model.row_data(2).unwrap().slot, 0);
+    }
+
+    #[test]
+    fn app_grid_reorder_settle_cancel_merge_folder_and_instant_mode() {
+        use slint::Model;
+
+        let tmp = std::env::temp_dir().join(format!("favor-reorder-anim-test-{}", std::process::id()));
+        let apps_dir = tmp.join("applications");
+        std::fs::create_dir_all(&apps_dir).unwrap();
+        for (id, name) in [
+            ("a.calc", "Calculator"),
+            ("b.files", "Files"),
+            ("c.term", "Terminal"),
+            ("d.zoom", "Zoom"),
+        ] {
+            std::fs::write(
+                apps_dir.join(format!("{id}.desktop")),
+                format!("[Desktop Entry]\nType=Application\nName={name}\nExec={id}\n"),
+            )
+            .unwrap();
+        }
+
+        // Tilt helper responds proportionally to horizontal motion and stays clamped within ±7°.
+        let right_tilt = compute_drag_tilt(0.0, 40.0, 0.016);
+        assert!((0.5..=7.0).contains(&right_tilt), "right_tilt={right_tilt}");
+        let left_tilt = compute_drag_tilt(0.0, -40.0, 0.016);
+        assert!((-7.0..=-0.5).contains(&left_tilt), "left_tilt={left_tilt}");
+
+        // 1. With animations enabled: in-place model updates, smooth reorder, drop-settle,
+        //    Esc cancel-return, drop-outside return, merge hover, and folder reorder.
+        let mut settings = Settings::default();
+        settings.appearance.animations = true;
+        settings.locale.language = "en".into();
+        let mut ov = OverviewLayer::new_software_with_dirs(1280, 800, 1.0, vec![tmp.clone()], &settings).unwrap();
+        ov.prepare_open(1);
+        ov.component.invoke_clear_search_focus();
+        ov.set_progress(1.0);
+        ov.set_apps_progress(1.0);
+        update_timers_and_animations();
+        let _ = ov.render_software_if_needed();
+
+        let initial_apps_model = ov.component.get_apps();
+        let initial_folder_model = ov.component.get_folder_apps();
+
+        // Pick up Calculator (index 0) and drag to the gap after Terminal (slot 2).
+        let (cx, cy) = icon_center(&ov, 0);
+        ov.on_pointer_motion(cx, cy);
+        ov.on_pointer_button(0x110, true);
+        let r2 = ov.slot_rect(2);
+        let release_x = r2.x + r2.w - 4.0;
+        let release_y = r2.y + 110.0;
+        ov.on_pointer_motion(release_x, release_y);
+        assert!(ov.is_app_dragging());
+        assert!(ov.component.get_drag_tilt() > 0.0, "dragging right should apply positive tilt");
+        assert_eq!(
+            ov.component.get_apps(),
+            initial_apps_model,
+            "apps VecModel must be updated in place, not replaced"
+        );
+
+        // Release: Calculator moves to slot 2 and starts a smooth drop-settle animation.
+        ov.on_pointer_button(0x110, false);
+        assert!(!ov.is_app_dragging());
+        assert!(ov.component.get_settle_active());
+        assert_eq!(ov.component.get_settle_id().as_str(), "a.calc");
+        assert!(!ov.component.get_settle_in_folder());
+        assert!(!ov.component.get_settle_merge());
+        assert!((ov.component.get_settle_from_x() - release_x).abs() < 0.01);
+        assert!((ov.component.get_settle_from_y() - release_y).abs() < 0.01);
+        let expected_to = ov.grid_icon_center_for_key("a.calc").expect("a.calc center");
+        assert!((ov.component.get_settle_to_x() - expected_to.0).abs() < 0.01);
+        assert!((ov.component.get_settle_to_y() - expected_to.1).abs() < 0.01);
+        assert_eq!(
+            ov.component.get_apps(),
+            initial_apps_model,
+            "apps VecModel pointer must stay identical across reorder"
+        );
+        // Row 0 in the model is still "a.calc", now at slot 2.
+        assert_eq!(ov.apps_model.row_data(0).unwrap().id.as_str(), "a.calc");
+        assert_eq!(ov.apps_model.row_data(0).unwrap().slot, 2);
+        update_timers_and_animations();
+        let _ = ov.render_software_if_needed();
+        assert!(ov.has_active_animations(), "drop-settle and slot slide should animate");
+
+        // Cancel with Escape: dragged tile smoothly returns to its original cell.
+        let (fx, fy) = icon_center(&ov, 0); // Files is now at slot 0
+        ov.on_pointer_motion(fx, fy);
+        ov.on_pointer_button(0x110, true);
+        ov.on_pointer_motion(fx + 180.0, fy + 40.0);
+        assert!(ov.is_app_dragging());
+        ov.on_key(0xff1b, None, true, false, false, false);
+        assert!(!ov.is_app_dragging());
+        assert!(ov.component.get_settle_active());
+        assert_eq!(ov.component.get_settle_id().as_str(), "b.files");
+        assert!((ov.component.get_settle_to_x() - fx).abs() < 0.01);
+        assert!((ov.component.get_settle_to_y() - fy).abs() < 0.01);
+
+        // Drop outside the grid: emits AppDroppedOutside and smoothly returns to origin cell.
+        ov.on_pointer_motion(fx, fy);
+        ov.on_pointer_button(0x110, true);
+        ov.on_pointer_motion(640.0, 790.0);
+        ov.on_pointer_button(0x110, false);
+        assert!(ov.component.get_settle_active());
+        assert_eq!(ov.component.get_settle_id().as_str(), "b.files");
+        assert!((ov.component.get_settle_to_x() - fx).abs() < 0.01);
+        assert!((ov.component.get_settle_to_y() - fy).abs() < 0.01);
+
+        // Hover over another app (MERGE_INSET) sets drop_hover in place and merging triggers settle-merge.
+        let (zx, zy) = icon_center(&ov, 3); // Zoom
+        let (tx, ty) = icon_center(&ov, 1); // Terminal
+        ov.on_pointer_motion(zx, zy);
+        ov.on_pointer_button(0x110, true);
+        ov.on_pointer_motion(tx, ty);
+        let term_row = (0..ov.apps_model.row_count())
+            .find_map(|i| ov.apps_model.row_data(i).filter(|r| r.id.as_str() == "c.term"))
+            .expect("c.term row");
+        assert!(term_row.drop_hover, "merge target should have drop_hover = true");
+        ov.on_pointer_button(0x110, false);
+        assert!(ov.component.get_settle_active());
+        assert!(ov.component.get_settle_merge(), "dropping to merge should use merge settle");
+
+        // Open the newly created folder and reorder inside it in place.
+        ov.open_folder_named("Folder");
+        assert_eq!(ov.component.get_folder_apps(), initial_folder_model);
+        let f0 = ov.folder_slot_rect(0).expect("folder slot 0");
+        let f1 = ov.folder_slot_rect(1).expect("folder slot 1");
+        ov.on_pointer_motion(f0.x + 58.0, f0.y + 46.0);
+        ov.on_pointer_button(0x110, true);
+        ov.on_pointer_motion(f1.x + 58.0, f1.y + 46.0);
+        assert!(ov.is_app_dragging());
+        assert_eq!(ov.component.get_folder_apps(), initial_folder_model);
+        ov.on_pointer_button(0x110, false);
+        assert!(ov.component.get_settle_active());
+        assert!(ov.component.get_settle_in_folder());
+        assert_eq!(ov.folder_members().iter().map(|a| a.id.as_str()).collect::<Vec<_>>(), vec!["d.zoom", "c.term"]);
+
+        // 2. With animations disabled: reorder & settle complete instantaneously with 0 idle redraws.
+        drop(ov);
+        settings.appearance.animations = false;
+        let mut ov_off = OverviewLayer::new_software_with_dirs(1280, 800, 1.0, vec![tmp.clone()], &settings).unwrap();
+        ov_off.prepare_open(1);
+        ov_off.component.invoke_clear_search_focus();
+        ov_off.set_progress(1.0);
+        ov_off.set_apps_progress(1.0);
+        update_timers_and_animations();
+        let _ = ov_off.render_software_if_needed();
+
+        let (x0, y0) = icon_center(&ov_off, 0);
+        let r2 = ov_off.slot_rect(2);
+        ov_off.on_pointer_motion(x0, y0);
+        ov_off.on_pointer_button(0x110, true);
+        ov_off.on_pointer_motion(r2.x + r2.w - 4.0, r2.y + 110.0);
+        ov_off.on_pointer_button(0x110, false);
+        update_timers_and_animations();
+        assert!(ov_off.render_software_if_needed().is_some());
+        update_timers_and_animations();
+        assert!(!ov_off.has_active_animations(), "animations disabled: reorder/settle must be instant");
+        assert!(ov_off.render_software_if_needed().is_none(), "animations disabled: 0 frames in idle");
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

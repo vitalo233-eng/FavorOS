@@ -365,13 +365,31 @@ export component OverviewWindowLayer inherits Window {
     in property <bool> drag-outside;
     in property <length> drag-x;
     in property <length> drag-y;
+    in-out property <float> drag-tilt <=> ov.drag-tilt;
     in property <LauncherApp> drag-app;
+    in property <bool> settle-active: false;
+    in property <string> settle-id: "";
+    in property <bool> settle-in-folder: false;
+    in property <bool> settle-merge: false;
+    in property <length> settle-from-x: 0px;
+    in property <length> settle-from-y: 0px;
+    in property <length> settle-to-x: 0px;
+    in property <length> settle-to-y: 0px;
+    in property <float> settle-from-tilt: 0.0;
+    in property <length> settle-scroll: 0px;
+    in property <float> settle-progress-override: -1.0;
     in property <bool> folder-open;
     in-out property <string> folder-name <=> ov.folder-name;
     in-out property <bool> renaming <=> ov.renaming;
     in-out property <bool> rename-on-open <=> ov.rename-on-open;
     in property <[LauncherApp]> folder-apps;
     in property <int> folder-selected: -1;
+    in property <length> folder-from-x: 0px;
+    in property <length> folder-from-y: 0px;
+    in property <length> folder-from-w: 0px;
+    in property <length> folder-from-h: 0px;
+    in property <string> folder-origin-id: "";
+    in property <float> folder-progress-override: -1.0;
     callback folder-renamed(string);
     callback folder-close();
     out property <string> tr-folder: @tr("Folder");
@@ -400,6 +418,8 @@ export component OverviewWindowLayer inherits Window {
     callback mode-changed(int);
     public function focus-search() { ov.focus-search(); }
     public function clear-search-focus() { ov.clear-search-focus(); }
+    public function trigger-settle() { ov.trigger-settle(); }
+    public function reset-settle() { ov.reset-settle(); }
 
     background: transparent;
 
@@ -427,9 +447,26 @@ export component OverviewWindowLayer inherits Window {
         drag-x: root.drag-x;
         drag-y: root.drag-y;
         drag-app: root.drag-app;
+        settle-active: root.settle-active;
+        settle-id: root.settle-id;
+        settle-in-folder: root.settle-in-folder;
+        settle-merge: root.settle-merge;
+        settle-from-x: root.settle-from-x;
+        settle-from-y: root.settle-from-y;
+        settle-to-x: root.settle-to-x;
+        settle-to-y: root.settle-to-y;
+        settle-from-tilt: root.settle-from-tilt;
+        settle-scroll: root.settle-scroll;
+        settle-progress-override: root.settle-progress-override;
         folder-open: root.folder-open;
         folder-apps: root.folder-apps;
         folder-selected: root.folder-selected;
+        folder-from-x: root.folder-from-x;
+        folder-from-y: root.folder-from-y;
+        folder-from-w: root.folder-from-w;
+        folder-from-h: root.folder-from-h;
+        folder-origin-id: root.folder-origin-id;
+        folder-progress-override: root.folder-progress-override;
         folder-renamed(n) => { root.folder-renamed(n); }
         folder-close => { root.folder-close(); }
         files: root.files;
@@ -789,6 +826,31 @@ export component ShellPreview inherits Window {
     in property <[WorkspaceThumb]> workspace-thumbs;
     in property <[LauncherApp]> launcher-apps;
     in property <string> overview-query;
+    in property <bool> overview-folder-open: false;
+    in property <string> overview-folder-name: "";
+    in property <[LauncherApp]> overview-folder-apps;
+    in property <length> overview-folder-from-x: 0px;
+    in property <length> overview-folder-from-y: 0px;
+    in property <length> overview-folder-from-w: 0px;
+    in property <length> overview-folder-from-h: 0px;
+    in property <string> overview-folder-origin-id: "";
+    in property <float> overview-folder-progress: -1.0;
+    in property <bool> overview-drag-active: false;
+    in property <bool> overview-drag-outside: false;
+    in property <length> overview-drag-x: 0px;
+    in property <length> overview-drag-y: 0px;
+    in property <float> overview-drag-tilt: 0.0;
+    in property <LauncherApp> overview-drag-app;
+    in property <bool> overview-settle-active: false;
+    in property <string> overview-settle-id: "";
+    in property <bool> overview-settle-in-folder: false;
+    in property <bool> overview-settle-merge: false;
+    in property <length> overview-settle-from-x: 0px;
+    in property <length> overview-settle-from-y: 0px;
+    in property <length> overview-settle-to-x: 0px;
+    in property <length> overview-settle-to-y: 0px;
+    in property <float> overview-settle-from-tilt: 0.0;
+    in property <float> overview-settle-progress: -1.0;
     in property <bool> lock-open;
     in property <image> lock-wallpaper;
     in property <image> lock-avatar;
@@ -1000,6 +1062,31 @@ export component ShellPreview inherits Window {
         wallpaper: root.wallpaper;
         mode: root.overview-mode;
         query: root.overview-query;
+        folder-open: root.overview-folder-open;
+        folder-name: root.overview-folder-name;
+        folder-apps: root.overview-folder-apps;
+        folder-from-x: root.overview-folder-from-x;
+        folder-from-y: root.overview-folder-from-y;
+        folder-from-w: root.overview-folder-from-w;
+        folder-from-h: root.overview-folder-from-h;
+        folder-origin-id: root.overview-folder-origin-id;
+        folder-progress-override: root.overview-folder-progress;
+        drag-active: root.overview-drag-active;
+        drag-outside: root.overview-drag-outside;
+        drag-x: root.overview-drag-x;
+        drag-y: root.overview-drag-y;
+        drag-tilt: root.overview-drag-tilt;
+        drag-app: root.overview-drag-app;
+        settle-active: root.overview-settle-active;
+        settle-id: root.overview-settle-id;
+        settle-in-folder: root.overview-settle-in-folder;
+        settle-merge: root.overview-settle-merge;
+        settle-from-x: root.overview-settle-from-x;
+        settle-from-y: root.overview-settle-from-y;
+        settle-to-x: root.overview-settle-to-x;
+        settle-to-y: root.overview-settle-to-y;
+        settle-from-tilt: root.overview-settle-from-tilt;
+        settle-progress-override: root.overview-settle-progress;
         dismiss => { root.overview-open = false; }
     }
     Panel {

@@ -2,12 +2,14 @@
 //! `favor-shell-preview <out-dir> <wallpaper.png> [light-wallpaper.png]`
 //! `favor-shell-preview --accents [out-dir]`
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::Duration;
 
 use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType};
 use slint::platform::{Platform, WindowAdapter};
-use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 use favor_config::{Accent, DockPosition};
 use favor_shell::dock::{dock_icon_rect, dock_resting_rect};
 use favor_shell::dock_preview::compute_dock_preview_layout;
@@ -19,10 +21,22 @@ use favor_shell::ui::{
     WorkspaceThumb,
 };
 
-struct Offscreen(Rc<MinimalSoftwareWindow>);
+struct Offscreen {
+    window: Rc<MinimalSoftwareWindow>,
+    now: Rc<Cell<Duration>>,
+}
+impl Offscreen {
+    fn new(window: Rc<MinimalSoftwareWindow>) -> (Self, Rc<Cell<Duration>>) {
+        let now = Rc::new(Cell::new(Duration::ZERO));
+        (Self { window, now: now.clone() }, now)
+    }
+}
 impl Platform for Offscreen {
     fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
-        Ok(self.0.clone())
+        Ok(self.window.clone())
+    }
+    fn duration_since_start(&self) -> Duration {
+        self.now.get()
     }
 }
 
@@ -167,7 +181,8 @@ fn render_dock_previews(out: &Path) -> Result<usize, Box<dyn std::error::Error>>
     favor_ui::apply_language("ru");
 
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(Offscreen(window.clone()))).map_err(|e| format!("{e}"))?;
+    let (platform, _clock) = Offscreen::new(window.clone());
+    slint::platform::set_platform(Box::new(platform)).map_err(|e| format!("{e}"))?;
     let ui = ShellPreview::new()?;
     populate_preview_ui(&ui);
 
@@ -378,7 +393,8 @@ fn render_screenshot_previews(out: &Path) -> Result<usize, Box<dyn std::error::E
     favor_ui::apply_language("ru");
 
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(Offscreen(window.clone()))).map_err(|e| format!("{e}"))?;
+    let (platform, clock) = Offscreen::new(window.clone());
+    slint::platform::set_platform(Box::new(platform)).map_err(|e| format!("{e}"))?;
     let ui = ShellPreview::new()?;
     populate_preview_ui(&ui);
 
@@ -553,6 +569,248 @@ fn render_screenshot_previews(out: &Path) -> Result<usize, Box<dyn std::error::E
         ui.set_banner_open(true);
         save_frame(&window, w, h, &out.join(format!("notification-{suffix}.png")))?;
         written += 1;
+
+        // 8. Overview app folder: closed tile, mid-open fly-out, and fully open panel.
+        ui.set_banner_open(false);
+        ui.set_overview_open(true);
+        ui.set_overview_mode(1);
+        ui.set_overview_query("".into());
+
+        let la = |id: &str, title: &str, glyph: Image, a: u32, b: u32, slot: i32| LauncherApp {
+            id: id.into(),
+            title: title.into(),
+            glyph,
+            icon: Image::default(),
+            color_a: rgb(a),
+            color_b: rgb(b),
+            kind: 0,
+            minis: ModelRc::default(),
+            is_new: false,
+            slot,
+            hidden: false,
+            drop_hover: false,
+        };
+        let mini_tile = |a: u32, b: u32| -> Image {
+            let sz = 48u32;
+            let mut img = image::RgbaImage::new(sz, sz);
+            let ra = ((a >> 16) & 0xff) as f32;
+            let ga = ((a >> 8) & 0xff) as f32;
+            let ba = (a & 0xff) as f32;
+            let rb = ((b >> 16) & 0xff) as f32;
+            let gb = ((b >> 8) & 0xff) as f32;
+            let bb = (b & 0xff) as f32;
+            let rad = sz as f32 * 0.24;
+            for y in 0..sz {
+                let ty = y as f32 / (sz - 1) as f32;
+                for x in 0..sz {
+                    let dx = (rad - x as f32).max(0.0).max(x as f32 - (sz as f32 - 1.0 - rad));
+                    let dy = (rad - y as f32).max(0.0).max(y as f32 - (sz as f32 - 1.0 - rad));
+                    let dist = (dx * dx + dy * dy).sqrt();
+                    let alpha = (rad + 0.5 - dist).clamp(0.0, 1.0);
+                    if alpha <= 0.0 {
+                        img.put_pixel(x, y, image::Rgba([0, 0, 0, 0]));
+                        continue;
+                    }
+                    let hi = if ty < 0.5 { (1.0 - ty * 2.0) * 42.0 } else { 0.0 };
+                    let r = (ra + (rb - ra) * ty + hi).clamp(0.0, 255.0) as u8;
+                    let g = (ga + (gb - ga) * ty + hi).clamp(0.0, 255.0) as u8;
+                    let bl = (ba + (bb - ba) * ty + hi).clamp(0.0, 255.0) as u8;
+                    img.put_pixel(x, y, image::Rgba([r, g, bl, (alpha * 255.0).round() as u8]));
+                }
+            }
+            let buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(img.as_raw(), sz, sz);
+            Image::from_rgba8(buf)
+        };
+
+        let folder_members = vec![
+            la("disks", "Диски", icons.get_storage(), 0x64748B, 0x334155, 0),
+            la("updates", "Обновления", icons.get_update(), 0x6366F1, 0x8B5CF6, 1),
+            la("remote", "Удалённый доступ", icons.get_remote(), 0x0EA5E9, 0x6366F1, 2),
+            la("keyboard", "Раскладки", icons.get_keyboard(), 0xF59E0B, 0xD97706, 3),
+        ];
+        let folder_minis = vec![
+            mini_tile(0x64748B, 0x334155),
+            mini_tile(0x6366F1, 0x8B5CF6),
+            mini_tile(0x0EA5E9, 0x6366F1),
+            mini_tile(0xF59E0B, 0xD97706),
+        ];
+        let folder_slot = 8i32; // Row 1, Col 1 in 7-column grid (off-center so fly-out trajectory is obvious).
+        let grid_apps = vec![
+            la("files", "Проводник", icons.get_folder(), 0x38BDF8, 0x2563EB, 0),
+            la("terminal", "Терминал", icons.get_terminal(), 0x334155, 0x0F172A, 1),
+            la("settings", "Параметры", icons.get_settings(), 0x94A3B8, 0x475569, 2),
+            la("store", "Магазин приложений", icons.get_store(), 0x22D3EE, 0x6366F1, 3),
+            la("monitor", "Диспетчер задач", icons.get_activity(), 0x34D399, 0x0D9488, 4),
+            la("firewall", "Брандмауэр", icons.get_shield(), 0x10B981, 0x0EA5E9, 5),
+            la("browser", "Браузер", icons.get_globe(), 0xF97316, 0xDB2777, 6),
+            la("camera", "Снимок экрана", icons.get_camera(), 0xF43F5E, 0xA855F7, 7),
+            LauncherApp {
+                id: "folder:Система".into(),
+                title: "Система".into(),
+                glyph: Image::default(),
+                icon: Image::default(),
+                color_a: rgb(0x334155),
+                color_b: rgb(0x0F172A),
+                kind: 1,
+                minis: ModelRc::new(VecModel::from(folder_minis)),
+                is_new: false,
+                slot: folder_slot,
+                hidden: false,
+                drop_hover: false,
+            },
+            la("calendar", "Календарь", icons.get_calendar(), 0xFB7185, 0xF59E0B, 9),
+            la("help", "Справка", icons.get_info(), 0x38BDF8, 0x0EA5E9, 10),
+        ];
+        // Compute exact FolderTile origin rect for slot 8 at 1440x900 (matches OverviewLayer::folder_tile_rect).
+        let grid_w = (w as f32 - 120.0).min(7.0 * 132.0);
+        let grid_x = (w as f32 - grid_w) * 0.5;
+        let cols = ((grid_w / 132.0).floor() as i32).max(1);
+        let slot_x = grid_x + (folder_slot % cols) as f32 * 132.0 + 8.0;
+        let slot_y = 120.0 + (folder_slot / cols) as f32 * 140.0;
+        let tile_x = slot_x + (116.0 - 66.0) * 0.5;
+        let tile_y = slot_y + (92.0 - 66.0) * 0.5;
+
+        let apps_model = Rc::new(VecModel::from(grid_apps.clone()));
+        ui.set_launcher_apps(ModelRc::from(apps_model.clone()));
+        ui.set_overview_folder_name("Система".into());
+        ui.set_overview_folder_origin_id("folder:Система".into());
+        ui.set_overview_folder_apps(ModelRc::new(VecModel::from(folder_members)));
+        ui.set_overview_folder_from_x(tile_x);
+        ui.set_overview_folder_from_y(tile_y);
+        ui.set_overview_folder_from_w(66.0);
+        ui.set_overview_folder_from_h(66.0);
+
+        // 8a. App grid with closed folder tile
+        ui.set_overview_folder_open(false);
+        ui.set_overview_folder_progress(0.0);
+        save_frame(&window, w, h, &out.join(format!("app-folder-closed-{suffix}.png")))?;
+        written += 1;
+
+        // 8b. Mid-opening (~45% progress): panel emerging from tile, icons mid-flight
+        ui.set_overview_folder_open(true);
+        ui.set_overview_folder_progress(0.45);
+        save_frame(&window, w, h, &out.join(format!("app-folder-mid-{suffix}.png")))?;
+        written += 1;
+
+        // 8c. Fully open folder panel (100% progress)
+        ui.set_overview_folder_open(true);
+        ui.set_overview_folder_progress(1.0);
+        save_frame(&window, w, h, &out.join(format!("app-folder-open-{suffix}.png")))?;
+        written += 1;
+
+        ui.set_overview_folder_open(false);
+        ui.set_overview_folder_progress(0.0);
+
+        // 9a. Live mid-reorder frame: drag tile 0 ("Проводник") to slot 8 across the row wrap
+        // while neighbours smoothly spring to their new slots (captured deterministically mid-flight).
+        let advance = |ms: u64| clock.set(clock.get() + Duration::from_millis(ms));
+        let slot_center = |s: i32| -> (f32, f32) {
+            let sx = grid_x + (s % cols) as f32 * 132.0 + 8.0;
+            let sy = 120.0 + (s / cols) as f32 * 140.0;
+            (sx + 58.0, sy + 46.0)
+        };
+        let dragged_visual = grid_apps[0].clone();
+        ui.global::<Theme>().set_animations(true);
+        // Prime resting slot positions on the live model before triggering the in-place shift.
+        advance(10);
+        slint::platform::update_timers_and_animations();
+        {
+            let mut prime_buf = vec![PremultipliedRgbaColor::default(); (w * h) as usize];
+            window.request_redraw();
+            window.draw_if_needed(|r| {
+                r.render(&mut prime_buf, w as usize);
+            });
+        }
+        let reorder_slots = favor_shell::app_grid::display_slots(grid_apps.len(), Some(0), Some(8));
+        for (i, mut item) in grid_apps.iter().cloned().enumerate() {
+            item.slot = reorder_slots[i] as i32;
+            item.hidden = i == 0;
+            apps_model.set_row_data(i, item);
+        }
+        let (gap_cx, gap_cy) = slot_center(8);
+        ui.set_overview_drag_app(dragged_visual.clone());
+        ui.set_overview_drag_x(gap_cx + 18.0);
+        ui.set_overview_drag_y(gap_cy - 14.0);
+        ui.set_overview_drag_tilt(6.0);
+        ui.set_overview_drag_outside(false);
+        ui.set_overview_drag_active(true);
+        advance(1);
+        slint::platform::update_timers_and_animations();
+        {
+            let mut start_buf = vec![PremultipliedRgbaColor::default(); (w * h) as usize];
+            window.request_redraw();
+            window.draw_if_needed(|r| {
+                r.render(&mut start_buf, w as usize);
+            });
+        }
+        // Advance 55ms into the 280ms spring so neighbours and the row-wrapping tile are mid-flight.
+        advance(55);
+        save_frame(&window, w, h, &out.join(format!("app-grid-reorder-mid-{suffix}.png")))?;
+        written += 1;
+
+        // 9b. Folder-merge hover (MERGE_INSET): glowing frosted halo + enlarged target tile.
+        for (i, mut item) in grid_apps.iter().cloned().enumerate() {
+            item.slot = i as i32;
+            item.hidden = i == 0;
+            item.drop_hover = i == 3;
+            apps_model.set_row_data(i, item);
+        }
+        let (merge_cx, merge_cy) = slot_center(3);
+        ui.set_overview_drag_x(merge_cx + 24.0);
+        ui.set_overview_drag_y(merge_cy + 14.0);
+        ui.set_overview_drag_tilt(-3.5);
+        advance(1);
+        slint::platform::update_timers_and_animations();
+        {
+            let mut start_buf = vec![PremultipliedRgbaColor::default(); (w * h) as usize];
+            window.request_redraw();
+            window.draw_if_needed(|r| {
+                r.render(&mut start_buf, w as usize);
+            });
+        }
+        advance(260);
+        save_frame(&window, w, h, &out.join(format!("app-grid-merge-hover-{suffix}.png")))?;
+        written += 1;
+
+        // 9c. Mid drop-settle frame: released tile gliding smoothly down into its target cell.
+        for (i, mut item) in grid_apps.iter().cloned().enumerate() {
+            item.slot = reorder_slots[i] as i32;
+            item.hidden = false;
+            item.drop_hover = false;
+            apps_model.set_row_data(i, item);
+        }
+        ui.set_overview_drag_active(false);
+        ui.set_overview_settle_active(true);
+        ui.set_overview_settle_id("files".into());
+        ui.set_overview_settle_in_folder(false);
+        ui.set_overview_settle_merge(false);
+        ui.set_overview_settle_from_x(gap_cx + 145.0);
+        ui.set_overview_settle_from_y(gap_cy + 58.0);
+        ui.set_overview_settle_to_x(gap_cx);
+        ui.set_overview_settle_to_y(gap_cy);
+        ui.set_overview_settle_from_tilt(5.0);
+        ui.set_overview_settle_progress(0.42);
+        advance(1);
+        slint::platform::update_timers_and_animations();
+        {
+            let mut settle_buf = vec![PremultipliedRgbaColor::default(); (w * h) as usize];
+            window.request_redraw();
+            window.draw_if_needed(|r| {
+                r.render(&mut settle_buf, w as usize);
+            });
+        }
+        advance(320);
+        save_frame(&window, w, h, &out.join(format!("app-grid-settle-mid-{suffix}.png")))?;
+        written += 1;
+
+        ui.set_overview_drag_active(false);
+        ui.set_overview_drag_tilt(0.0);
+        ui.set_overview_settle_active(false);
+        ui.set_overview_settle_id("".into());
+        ui.set_overview_settle_progress(-1.0);
+        ui.global::<Theme>().set_animations(false);
+        ui.set_overview_folder_progress(-1.0);
+        ui.set_overview_open(false);
     }
 
     Ok(written)
@@ -736,7 +994,8 @@ fn render_accent_previews(out: &Path) -> Result<usize, Box<dyn std::error::Error
     favor_ui::apply_language("ru");
 
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(Offscreen(window.clone()))).map_err(|e| format!("{e}"))?;
+    let (platform, _clock) = Offscreen::new(window.clone());
+    slint::platform::set_platform(Box::new(platform)).map_err(|e| format!("{e}"))?;
     let ui = ShellPreview::new()?;
     populate_preview_ui(&ui);
 
@@ -910,7 +1169,8 @@ fn render_desktop_previews(out: &Path) -> Result<usize, Box<dyn std::error::Erro
     favor_ui::apply_language("ru");
 
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(Offscreen(window.clone()))).map_err(|e| format!("{e}"))?;
+    let (platform, _clock) = Offscreen::new(window.clone());
+    slint::platform::set_platform(Box::new(platform)).map_err(|e| format!("{e}"))?;
     let ui = ShellPreview::new()?;
     populate_preview_ui(&ui);
 
@@ -1368,7 +1628,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     favor_ui::apply_language("ru");
 
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(Offscreen(window.clone()))).map_err(|e| format!("{e}"))?;
+    let (platform, _clock) = Offscreen::new(window.clone());
+    slint::platform::set_platform(Box::new(platform)).map_err(|e| format!("{e}"))?;
     let ui = ShellPreview::new()?;
     populate_preview_ui(&ui);
 
@@ -1447,7 +1708,7 @@ mod tests {
     fn generate_docs_screenshot_previews() {
         let out = default_screenshot_out_dir();
         let written = render_screenshot_previews(&out).expect("render screenshot UI previews");
-        assert_eq!(written, 14);
+        assert_eq!(written, 26);
     }
 
     /// Generates full Desktop previews (dark + light: menus, rename, rubber-band, DnD, thumbnails) into `docs/desktop/`.
