@@ -4265,7 +4265,14 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 // Muted apps (Settings → Notifications) still land in the list, without a banner.
                 let dnd = self.builtin_shell.system_status.dnd || (muted && note.urgency < 2);
                 if !dnd && !self.is_session_locked() {
-                    favor_config::sound::play(favor_config::sound::event::NOTIFICATION);
+                    // The program's wish first (hints), then the system sound; programs that
+                    // play their own (Telegram…) get none, so it is not heard twice.
+                    match note.sound.as_str() {
+                        "none" => {}
+                        s if s.starts_with("event:") => favor_config::sound::play(&s["event:".len()..]),
+                        s if s.starts_with("file:") => favor_config::sound::play_file(std::path::Path::new(&s["file:".len()..])),
+                        _ => favor_config::sound::play(favor_config::sound::event::NOTIFICATION),
+                    }
                 }
                 self.builtin_shell.banner_queue.push_remote(note, now, dnd);
                 self.sync_calendar_notices();
@@ -4539,6 +4546,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             urgency: 1,
             timeout_ms: 6000,
             time: unix_now,
+            sound: String::new(),
         };
         let now: Duration = self.clock.now().into();
         let id = self.builtin_shell.banner_queue.push_local_note(note.clone(), now);
@@ -4654,6 +4662,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             urgency,
             timeout_ms: 6000,
             time: unix_now,
+            sound: String::new(),
         };
         let now: Duration = self.clock.now().into();
         let id = self.builtin_shell.banner_queue.push_local_note(note.clone(), now);
