@@ -1594,7 +1594,18 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
     fn on_gesture_swipe_end<B: InputBackend>(&mut self, evt: B::GestureSwipeEndEvent) {
         if self.swipe_gesture.is_active() {
-            let ws_count = self.wm.workspaces.count();
+            let mut ws_count = self.wm.workspaces.count();
+            // Dynamic workspaces: swiping past the last one opens a new one when the current one
+            // has windows (an empty last workspace is already the «new» one).
+            let active = self.wm.workspaces.active();
+            if ws_count < 9
+                && !evt.cancelled()
+                && self.swipe_gesture.pulls_past_last(evt.time_msec(), ws_count)
+                && self.wm.windows.iter().any(|w| w.workspace == active)
+            {
+                ws_count += 1;
+                self.wm.workspaces.set_count(ws_count);
+            }
             match self
                 .swipe_gesture
                 .end(evt.cancelled(), evt.time_msec(), ws_count)

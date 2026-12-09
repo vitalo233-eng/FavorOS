@@ -230,6 +230,17 @@ impl SwipeGestureState {
         SwipeUpdateOutcome::WorkspaceRawPos(raw_pos)
     }
 
+    /// The horizontal swipe started on the last workspace and was pulled (or flicked) towards
+    /// a next one that does not exist yet.
+    pub fn pulls_past_last(&self, time_ms: u32, ws_count: u32) -> bool {
+        let Some(swipe) = self.active.as_ref() else { return false };
+        let SwipeAxis::Horizontal { start_ws, start_pos, last_raw_pos } = swipe.axis else { return false };
+        let stale = time_ms.saturating_sub(swipe.last_time_ms) > VELOCITY_STALE_MS;
+        let ws_vel = if stale { 0.0 } else { -swipe.vel_x / WORKSPACE_SWIPE_DISTANCE };
+        start_ws >= ws_count
+            && (last_raw_pos - start_pos >= GESTURE_COMMIT_THRESHOLD || ws_vel >= GESTURE_VELOCITY_THRESHOLD)
+    }
+
     /// Finishes the active swipe gesture and decides the discrete target stage or workspace.
     pub fn end(&mut self, cancelled: bool, time_ms: u32, ws_count: u32) -> Option<SwipeEndOutcome> {
         let swipe = self.active.take()?;
@@ -455,5 +466,26 @@ mod tests {
             }
             other => panic!("expected edge clamp ws 1, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn swipe_past_last_workspace_asks_for_a_new_one() {
+        let mut g = SwipeGestureState::default();
+        // On the last of 2 workspaces, a flick left wants a third one.
+        g.begin(3, 0);
+        let _ = g.update(-10.0, 0.0, 10);
+        let _ = g.lock_horizontal(2, 1.0);
+        let _ = g.update(-50.0, 0.0, 25);
+        assert!(g.pulls_past_last(30, 2));
+        match g.end(false, 30, 3) {
+            Some(SwipeEndOutcome::WorkspaceCommit { target_ws, .. }) => assert_eq!(target_ws, 3),
+            other => panic!("expected ws 3, got {other:?}"),
+        }
+        // Not on the last one: no new workspace.
+        g.begin(3, 1000);
+        let _ = g.update(-10.0, 0.0, 1010);
+        let _ = g.lock_horizontal(1, 0.0);
+        let _ = g.update(-50.0, 0.0, 1025);
+        assert!(!g.pulls_past_last(1030, 2));
     }
 }
