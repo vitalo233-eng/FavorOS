@@ -292,6 +292,11 @@ fn remove_windows(e: &Entry) -> Result<(), String> {
     }
 }
 
+/// Index (in the full list) of the app with desktop id `id`.
+pub fn index_of(id: &str) -> Option<i32> {
+    APPS.with(|a| a.borrow().iter().position(|e| e.id == id)).and_then(|i| i32::try_from(i).ok())
+}
+
 pub fn wire(ui: &SettingsWindow) {
     reload(ui);
     {

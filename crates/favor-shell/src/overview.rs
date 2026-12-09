@@ -294,6 +294,18 @@ pub enum AppMenuEffect {
     TogglePin(String),
     AddToDesktop(String),
     ShowInStore(String),
+    /// Settings → Apps with this app's removal to confirm.
+    Uninstall(String),
+}
+
+/// Apps the user installed (Flatpak, distro boxes, Windows programs) — they can be removed;
+/// FavorOS's own and the system's cannot.
+fn removable_app(app: &crate::apps::App) -> bool {
+    app.id.starts_with("favorbox-")
+        || app.exec.iter().any(|e| {
+            let base = e.rsplit('/').next().unwrap_or(e);
+            matches!(base, "flatpak" | "favor-box" | "favor-win" | "wine" | "wine64")
+        })
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1554,6 +1566,9 @@ impl OverviewLayer {
         if self.catalog.iter().any(|a| a.id == key && a.exec.iter().any(|e| e.contains("flatpak"))) {
             v.push(item(c.get_tr_show_store(), icons.get_store(), false, true));
         }
+        if self.catalog.iter().any(|a| a.id == key && removable_app(a)) {
+            v.push(item(c.get_tr_uninstall(), icons.get_trash(), true, true));
+        }
         if self.apps_cfg.custom_order {
             v.push(item(c.get_tr_sort_alpha(), icons.get_sort(), false, true));
         }
@@ -1613,6 +1628,12 @@ impl OverviewLayer {
         if app.exec.iter().any(|e| e.contains("flatpak")) {
             if idx == i {
                 return Some(AppMenuEffect::ShowInStore(app.id));
+            }
+            i += 1;
+        }
+        if removable_app(&app) {
+            if idx == i {
+                return Some(AppMenuEffect::Uninstall(app.id));
             }
             i += 1;
         }

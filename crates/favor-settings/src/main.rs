@@ -510,6 +510,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         ui.set_section(page);
     }
+    // `--remove <desktop id>` (app menu → Uninstall): Apps page with that app's removal asked.
+    if let Some(id) = args.iter().position(|a| a == "--remove").and_then(|i| args.get(i + 1)) {
+        if let Some(i) = installed::index_of(id) {
+            ui.set_section(16);
+            ui.set_app_confirm(i);
+        }
+    }
     ui.run()?;
     Ok(())
 }

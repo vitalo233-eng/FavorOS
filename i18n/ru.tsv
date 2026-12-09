@@ -90,6 +90,8 @@ A fast system that runs Windows and Linux programs side by side. A short tour �
 A program is still running in this terminal. Closing will terminate it.	В терминале ещё работает программа. Закрытие завершит её.
 About	О системе
 About you	О вас
+about {} h {} min left	≈ {} ч {} мин осталось
+about {} min left	≈ {} мин осталось
 Above normal	Выше среднего
 Accent colour	Акцентный цвет
 Access to display, keyboard and mouse	Доступ к экрану, клавиатуре и мыши
@@ -300,6 +302,7 @@ Connect	Подключить
 Connect a printer with USB or add one from your network.	Подключите принтер по USB или добавьте сетевой.
 Connect to this computer over the network	Подключение к этому компьютеру по сети
 Connected	Подключено
+Connected devices and the driver each one uses	Подключённые устройства и драйвер каждого из них
 Connected to Wi-Fi “{0}”	Подключено к Wi-Fi «{0}»
 Connected to Wi-Fi “{0}” ({1}: {2})	Подключено к Wi-Fi «{0}» ({1}: {2})
 Connected with USB	Подключён по USB
@@ -333,6 +336,7 @@ could not download the components: check your internet connection	не удал�
 Could not download the files. Check your internet connection and try again.	Не удалось скачать файлы — проверьте подключение к интернету и попробуйте ещё раз.
 Could not download the Flathub catalogue. Check the internet connection.	Не удалось загрузить каталог Flathub. Проверьте подключение к интернету.
 Could not download {0}. Check the internet connection.	Не удалось скачать {0}. Проверьте подключение к интернету.
+Could not enable the 32-bit architecture	Не удалось включить 32-битную архитектуру
 Could not end PID {1}: {}	Не удалось завершить PID {1}: {}
 Could not initialize C:\\: {0}	Не удалось инициализировать C:\\: {0}
 Could not install	Не получилось установить
@@ -736,6 +740,7 @@ lines	строк
 Lines: {}	Строк: {}
 Link	Ссылка
 Link speed	Скорость подключения
+Linux driver: {}	Драйвер Linux: {}
 Listening ports	Слушающих портов
 Live	Живые
 Live microphone level	Индикатор уровня микрофона в реальном времени
@@ -875,6 +880,7 @@ no ExecStart=	нет ExecStart=
 No file chosen (.conf)	Файл не выбран (.conf)
 No file chosen (.ovpn)	Файл не выбран (.ovpn)
 No free space found.	Свободное место не найдено.
+No Linux driver	Нет драйвера Linux
 No matches	Не найдено
 No matching files found	Ничего не найдено
 No microphone	Микрофон не найден
@@ -895,6 +901,7 @@ No rules yet.	Правил пока нет.
 No sound output found.	Устройство вывода звука не найдено.
 No startup apps. Apps added to startup in their settings, and programs in the Windows Startup folder, appear here.	Нет приложений в автозагрузке. Здесь появятся приложения, добавленные в автозагрузку в их настройках, и программы из папки «Автозагрузка» Windows.
 No suitable apps	Нет подходящих приложений
+No USB devices connected	USB-устройства не подключены
 No VPN connections	Нет VPN-подключений
 No Wi-Fi adapter	Нет адаптера Wi-Fi
 No Wi-Fi adapter found	Wi-Fi адаптер не обнаружен
@@ -1052,6 +1059,7 @@ Power menu	Меню питания
 Power mode	Режим питания
 Power saver	Энергосбережение
 Power saving	Энергосбережение
+Preparing 32-bit libraries…	Подготовка 32-битных библиотек…
 Preparing AUR package builds (base-devel, git, yay)…	Готовлю сборку пакетов AUR (base-devel, git, yay)…
 Preparing disk {0}...	Подготовка диска {0}...
 Preparing pacman keys…	Подготавливаю ключи pacman…
@@ -1408,6 +1416,7 @@ The catalogue is empty	Каталог пуст
 The Compose key types characters like «, », —, €, ©, é: press it, then two keys (for example Compose < < = «).	Клавиша Compose вводит символы вроде «, », —, €, ©, é: нажмите её, затем две клавиши (например, Compose < < = «).
 The current password is wrong.	Текущий пароль неверный.
 the daemon exited right after starting	демон завершился сразу после запуска
+The device works through its Windows driver, isolated from the system. If the driver fails, FavorOS switches the device back to its Linux driver.	Устройство работает через драйвер Windows, изолированно от системы. При сбое драйвера FavorOS вернёт устройство на драйвер Linux.
 The disk uses the old MBR format. To install FavorOS, wipe the disk (a GPT table will be created).	Диск размечен в старом формате MBR. Чтобы установить FavorOS, очистите диск (будет создана таблица GPT).
 The disk will be wiped completely ({} partitions will be deleted)	Диск будет полностью очищен ({} разделов удалится)
 The document has unsaved changes. Discard them?	В документе есть несохранённые изменения. Отбросить их?
@@ -1472,6 +1481,7 @@ Time	Время
 Time left	Осталось
 Time zone	Часовой пояс
 to	до
+To use the Windows driver, install the manufacturer's Windows software for this device	Чтобы использовать драйвер Windows, установите для этого устройства программу производителя для Windows
 Today	Сегодня
 Too many attempts. Try again in {} s.	Слишком много попыток. Повторите через {} с.
 Top bar	Верхняя панель
@@ -1504,6 +1514,7 @@ Undone	Отменено
 Unexpected character '{}' at position {}	Неожиданный символ '{}' на позиции {}
 Unexpected end of JSON	Неожиданный конец JSON
 Ungroup folder	Расформировать папку
+Uninstall…	Удалить…
 Universal access	Доступность
 Unknown date	Неизвестная дата
 unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	неизвестный дистрибутив «{0}» (есть: ubuntu, debian, fedora, arch)
@@ -1530,6 +1541,8 @@ Updates work on the installed system	Обновления работают на 
 Updating the package list…	Обновляю список пакетов…
 Usage: service <service> start|stop|restart|reload|status | service --status-all	Использование: service <служба> start|stop|restart|reload|status | service --status-all
 USB and network printers, print queue	Принтеры USB и сетевые, очередь печати
+USB device	USB-устройство
+USB devices	USB-устройства
 USB drive ({0})	USB накопитель ({0})
 Use a fixed IP address instead of getting one automatically (DHCP)	Постоянный IP-адрес вместо автоматического (DHCP)
 Use a proxy server	Использовать прокси-сервер
@@ -1631,10 +1644,12 @@ Zombie	Зомби
 {} free	Свободно {}
 {} h	{} ч
 {} h {} min	{} ч {} мин
+{} h {} min until full	{} ч {} мин до полного заряда
 {} in queue	В очереди: {}
 {} items	Объектов: {}
 {} left	осталось {}
 {} min	{} мин
+{} min until full	{} мин до полного заряда
 {} pages	Страниц: {}
 {} remaining	осталось {}
 {} until full	{} до полного заряда
@@ -1646,15 +1661,3 @@ Zombie	Зомби
 “{}” is installed	«{}» установлена
 ↑↓ choose · Enter paste · Esc close	↑↓ выбор · Enter вставить · Esc закрыть
 ↗ Link	↗ Ссылка
-about {} h {} min left	≈ {} ч {} мин осталось
-about {} min left	≈ {} мин осталось
-Connected devices and the driver each one uses	Подключённые устройства и драйвер каждого из них
-Linux driver: {}	Драйвер Linux: {}
-No Linux driver	Нет драйвера Linux
-No USB devices connected	USB-устройства не подключены
-The device works through its Windows driver, isolated from the system. If the driver fails, FavorOS switches the device back to its Linux driver.	Устройство работает через драйвер Windows, изолированно от системы. При сбое драйвера FavorOS вернёт устройство на драйвер Linux.
-To use the Windows driver, install the manufacturer's Windows software for this device	Чтобы использовать драйвер Windows, установите для этого устройства программу производителя для Windows
-USB device	USB-устройство
-USB devices	USB-устройства
-{} h {} min until full	{} ч {} мин до полного заряда
-{} min until full	{} мин до полного заряда

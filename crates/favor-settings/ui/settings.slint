@@ -1384,7 +1384,7 @@ component DefaultAppsPage inherits VerticalLayout {
     callback search();
     callback open(int);
     callback remove(int);
-    property <int> confirm: -1;
+    in-out property <int> confirm: -1;
     spacing: 18px;
     property <[string]> titles: [@tr("Web browser"), @tr("Mail"), @tr("Music"), @tr("Video"), @tr("Photos"), @tr("Text files"), @tr("PDF documents"), @tr("Folders")];
     property <[image]> icons: [Icons.globe, Icons.bell, Icons.file-audio, Icons.file-video, Icons.file-image, Icons.file-text, Icons.file-pdf, Icons.folder];
@@ -4019,6 +4019,8 @@ export component SettingsWindow inherits Window {
     in-out property <string> apps-query;
     in-out property <int> app-busy: -1;
     in-out property <string> app-error;
+    // Opened with `--remove <id>`: that app's removal waits for confirmation.
+    in-out property <int> app-confirm: -1;
     out property <string> tr-app-system: @tr("FavorOS");
     callback apps-search();
     callback app-open(int);
@@ -4591,6 +4593,7 @@ export component SettingsWindow inherits Window {
                         query <=> root.apps-query;
                         busy: root.app-busy;
                         error: root.app-error;
+                        confirm <=> root.app-confirm;
                         search => { root.apps-search(); }
                         open(i) => { root.app-open(i); }
                         remove(i) => { root.app-error = ""; root.app-remove(i); }

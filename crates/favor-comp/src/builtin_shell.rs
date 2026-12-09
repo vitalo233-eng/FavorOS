@@ -8403,6 +8403,16 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 self.close_overview(false);
                 self.spawn_shell_command(&["favor-store".to_string(), id]);
             }
+            Some(AppMenuEffect::Uninstall(id)) => {
+                self.close_overview(false);
+                self.spawn_shell_command(&[
+                    "favor-settings".to_string(),
+                    "--page".to_string(),
+                    "apps".to_string(),
+                    "--remove".to_string(),
+                    id,
+                ]);
+            }
             None => {}
         }
         self.mark_dirty();
