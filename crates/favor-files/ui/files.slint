@@ -34,6 +34,66 @@ component PopupSurface inherits Rectangle {
     drop-shadow-color: Theme.dark ? #00000066 : #0F172A24;
 }
 
+// A popup menu that always fits the window: opens below the anchor, else above it, else is pinned
+// to the nearer edge. Taller than the window, it scrolls (wheel, touchpad, drag) with soft fades
+// and arrows at the edges that hint at more items, like menus in macOS.
+component MenuPopup inherits PopupSurface {
+    in property <length> anchor-x;
+    in property <length> anchor-y;
+    in property <length> area-width;
+    in property <length> area-height;
+    in property <length> content-height;
+    property <length> margin: 8px;
+    property <length> max-h: max(48px, root.area-height - 2 * root.margin);
+    property <bool> scrolls: root.content-height > root.max-h + 0.5px;
+    property <color> surface: Theme.dark ? #111A30 : #FFFFFF;
+    property <bool> shown: false;
+    init => { root.shown = true; }
+
+    height: min(root.content-height, root.max-h);
+    x: clamp(root.anchor-x, root.margin, max(root.margin, root.area-width - root.width - root.margin));
+    y: root.anchor-y + root.height <= root.area-height - root.margin ? root.anchor-y
+        : root.anchor-y - root.height >= root.margin ? root.anchor-y - root.height
+        : max(root.margin, root.area-height - root.margin - root.height);
+    clip: true;
+    opacity: root.shown ? 1 : 0;
+    animate opacity { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
+
+    fl := Flickable {
+        content-height: root.content-height;
+        interactive: root.scrolls;
+        @children
+    }
+    if root.scrolls: Rectangle {
+        y: 0;
+        height: 30px;
+        opacity: fl.content-y < -1px ? 1 : 0;
+        animate opacity { duration: 140ms; }
+        background: @linear-gradient(180deg, root.surface 35%, root.surface.transparentize(1) 100%);
+        Image {
+            y: 4px;
+            width: 12px;
+            height: 12px;
+            source: Icons.chevron-up;
+            colorize: Theme.text-dim;
+        }
+    }
+    if root.scrolls: Rectangle {
+        y: root.height - self.height;
+        height: 30px;
+        opacity: fl.content-y > fl.height - fl.content-height + 1px ? 1 : 0;
+        animate opacity { duration: 140ms; }
+        background: @linear-gradient(0deg, root.surface 35%, root.surface.transparentize(1) 100%);
+        Image {
+            y: parent.height - self.height - 4px;
+            width: 12px;
+            height: 12px;
+            source: Icons.chevron-down;
+            colorize: Theme.text-dim;
+        }
+    }
+}
+
 component MenuAction inherits Rectangle {
     in property <string> label;
     in property <string> shortcut;
@@ -396,8 +456,8 @@ export component FilesWindow inherits Window {
 
     public function open-context-menu(x: length, y: length, on-item: bool) {
         root.close-all-popups();
-        root.menu-x = clamp(x, 8px, root.width - 252px);
-        root.menu-y = clamp(y, 8px, root.height - (on-item ? 450px : 330px));
+        root.menu-x = x;
+        root.menu-y = y;
         root.menu-on-item = on-item;
         root.menu-open = true;
     }
@@ -670,8 +730,8 @@ export component FilesWindow inherits Window {
                     root.close-all-popups();
                     root.bm-menu-path = p;
                     root.bm-menu-name = n;
-                    root.bm-menu-x = clamp(x, 8px, root.width - 210px);
-                    root.bm-menu-y = clamp(y, 8px, root.height - 130px);
+                    root.bm-menu-x = x;
+                    root.bm-menu-y = y;
                     root.bm-menu-open = true;
                 }
                 drive-clicked(id) => { root.drive-clicked(id); keys.focus(); }
@@ -679,14 +739,14 @@ export component FilesWindow inherits Window {
                     root.close-all-popups();
                     root.drive-menu-id = id;
                     root.prepare-drive-menu(id);
-                    root.drive-menu-x = clamp(x, 8px, root.width - 220px);
-                    root.drive-menu-y = clamp(y, 8px, root.height - 160px);
+                    root.drive-menu-x = x;
+                    root.drive-menu-y = y;
                     root.drive-menu-open = true;
                 }
                 trash-menu(x, y) => {
                     root.close-all-popups();
-                    root.trash-menu-x = clamp(x, 8px, root.width - 210px);
-                    root.trash-menu-y = clamp(y, 8px, root.height - 110px);
+                    root.trash-menu-x = x;
+                    root.trash-menu-y = y;
                     root.trash-menu-open = true;
                 }
                 eject-drive(id) => { root.eject-drive(id); }
@@ -762,8 +822,8 @@ export component FilesWindow inherits Window {
                         root.close-all-popups();
                         root.crumb-menu-path = p;
                         root.crumb-menu-display = disp;
-                        root.crumb-menu-x = clamp(x, 8px, root.width - 220px);
-                        root.crumb-menu-y = clamp(y, 8px, root.height - 100px);
+                        root.crumb-menu-x = x;
+                        root.crumb-menu-y = y;
                         root.crumb-menu-open = true;
                     }
                     drag-hover-crumb(p) => { root.drag-hover-target(p, ""); }
@@ -777,7 +837,7 @@ export component FilesWindow inherits Window {
                     set-view-mode(m) => { root.set-view-mode(m); keys.focus(); }
                     open-sort-menu(x, y) => {
                         root.close-all-popups();
-                        root.sort-menu-x = clamp(x, 8px, root.width - 240px);
+                        root.sort-menu-x = x;
                         root.sort-menu-y = y;
                         root.sort-menu-open = true;
                     }
@@ -795,7 +855,7 @@ export component FilesWindow inherits Window {
                     }
                     open-more-menu(x, y) => {
                         root.close-all-popups();
-                        root.more-menu-x = clamp(x, 8px, root.width - 246px);
+                        root.more-menu-x = x;
                         root.more-menu-y = y;
                         root.more-menu-open = true;
                     }
@@ -959,8 +1019,8 @@ export component FilesWindow inherits Window {
                         sort-by(c) => { root.sort-by(c); }
                         header-menu(x, y) => {
                             root.close-all-popups();
-                            root.col-menu-x = clamp(x, 8px, root.width - 210px);
-                            root.col-menu-y = clamp(y, 8px, root.height - 140px);
+                            root.col-menu-x = x;
+                            root.col-menu-y = y;
                             root.col-menu-open = true;
                         }
                         toggle-expand(idx) => { root.toggle-expand(idx); }
@@ -1224,11 +1284,13 @@ export component FilesWindow inherits Window {
         // ---------- Breadcrumb Context Menu ----------
         if root.crumb-menu-open: Rectangle {
             TouchArea { clicked => { root.crumb-menu-open = false; } }
-            PopupSurface {
-                x: root.crumb-menu-x;
-                y: root.crumb-menu-y;
+            MenuPopup {
+                anchor-x: root.crumb-menu-x;
+                anchor-y: root.crumb-menu-y;
+                area-width: root.width;
+                area-height: root.height;
                 width: 214px;
-                height: cmcol.preferred-height;
+                content-height: cmcol.preferred-height;
                 cmcol := VerticalLayout {
                     padding: 6px;
                     spacing: 2px;
@@ -1254,11 +1316,13 @@ export component FilesWindow inherits Window {
         // ---------- Sidebar Bookmark Context Menu ----------
         if root.bm-menu-open: Rectangle {
             TouchArea { clicked => { root.bm-menu-open = false; } }
-            PopupSurface {
-                x: root.bm-menu-x;
-                y: root.bm-menu-y;
+            MenuPopup {
+                anchor-x: root.bm-menu-x;
+                anchor-y: root.bm-menu-y;
+                area-width: root.width;
+                area-height: root.height;
                 width: 204px;
-                height: bmcol.preferred-height;
+                content-height: bmcol.preferred-height;
                 bmcol := VerticalLayout {
                     padding: 6px;
                     spacing: 2px;
@@ -1285,11 +1349,13 @@ export component FilesWindow inherits Window {
         // ---------- Sidebar Drive Context Menu ----------
         if root.drive-menu-open: Rectangle {
             TouchArea { clicked => { root.drive-menu-open = false; } }
-            PopupSurface {
-                x: root.drive-menu-x;
-                y: root.drive-menu-y;
+            MenuPopup {
+                anchor-x: root.drive-menu-x;
+                anchor-y: root.drive-menu-y;
+                area-width: root.width;
+                area-height: root.height;
                 width: 224px;
-                height: dmcol.preferred-height;
+                content-height: dmcol.preferred-height;
                 dmcol := VerticalLayout {
                     padding: 6px;
                     spacing: 2px;
@@ -1321,11 +1387,13 @@ export component FilesWindow inherits Window {
         // ---------- Sidebar Trash Context Menu ----------
         if root.trash-menu-open: Rectangle {
             TouchArea { clicked => { root.trash-menu-open = false; } }
-            PopupSurface {
-                x: root.trash-menu-x;
-                y: root.trash-menu-y;
+            MenuPopup {
+                anchor-x: root.trash-menu-x;
+                anchor-y: root.trash-menu-y;
+                area-width: root.width;
+                area-height: root.height;
                 width: 204px;
-                height: tmcol.preferred-height;
+                content-height: tmcol.preferred-height;
                 tmcol := VerticalLayout {
                     padding: 6px;
                     spacing: 2px;
@@ -1348,11 +1416,13 @@ export component FilesWindow inherits Window {
         // ---------- List Column Header Context Menu ----------
         if root.col-menu-open: Rectangle {
             TouchArea { clicked => { root.col-menu-open = false; } }
-            PopupSurface {
-                x: root.col-menu-x;
-                y: root.col-menu-y;
+            MenuPopup {
+                anchor-x: root.col-menu-x;
+                anchor-y: root.col-menu-y;
+                area-width: root.width;
+                area-height: root.height;
                 width: 200px;
-                height: colm.preferred-height;
+                content-height: colm.preferred-height;
                 colm := VerticalLayout {
                     padding: 6px;
                     spacing: 2px;
@@ -1366,11 +1436,13 @@ export component FilesWindow inherits Window {
         // ---------- Sort & Group Popover ----------
         if root.sort-menu-open: Rectangle {
             TouchArea { clicked => { root.sort-menu-open = false; } }
-            PopupSurface {
-                x: root.sort-menu-x;
-                y: root.sort-menu-y;
+            MenuPopup {
+                anchor-x: root.sort-menu-x;
+                anchor-y: root.sort-menu-y;
+                area-width: root.width;
+                area-height: root.height;
                 width: 230px;
-                height: scol.preferred-height;
+                content-height: scol.preferred-height;
                 scol := VerticalLayout {
                     padding: 6px;
                     spacing: 2px;
@@ -1394,11 +1466,13 @@ export component FilesWindow inherits Window {
         // ---------- More Toolbar Menu ----------
         if root.more-menu-open: Rectangle {
             TouchArea { clicked => { root.more-menu-open = false; } }
-            PopupSurface {
-                x: root.more-menu-x;
-                y: root.more-menu-y;
+            MenuPopup {
+                anchor-x: root.more-menu-x;
+                anchor-y: root.more-menu-y;
+                area-width: root.width;
+                area-height: root.height;
                 width: 244px;
-                height: mmcol.preferred-height;
+                content-height: mmcol.preferred-height;
                 mmcol := VerticalLayout {
                     padding: 6px;
                     spacing: 2px;
@@ -1424,11 +1498,13 @@ export component FilesWindow inherits Window {
                 clicked => { root.menu-open = false; root.templates-sub-open = false; }
                 pointer-event(e) => { if e.kind == PointerEventKind.down && e.button == PointerEventButton.right { root.menu-open = false; root.templates-sub-open = false; } }
             }
-            PopupSurface {
-                x: root.menu-x;
-                y: root.menu-y;
+            MenuPopup {
+                anchor-x: root.menu-x;
+                anchor-y: root.menu-y;
+                area-width: root.width;
+                area-height: root.height;
                 width: 248px;
-                height: mcol.preferred-height;
+                content-height: mcol.preferred-height;
                 mcol := VerticalLayout {
                     padding: 6px;
                     spacing: 2px;

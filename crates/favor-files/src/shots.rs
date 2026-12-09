@@ -437,6 +437,26 @@ pub fn render_all(dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     capture_both("18-net-connect-dialog")?;
     ui.set_net_auth(NetAuthUi::default());
 
+    // 11. Menus always fit: near the bottom the menu opens upwards; in a window lower than the
+    // menu it gets the window's height and scrolls, with edge hints.
+    ui.invoke_go_place(projects.to_string_lossy().to_string().into());
+    refresh_active_tab(&ui, &state, false);
+    if let Some(ri) = find_row("фото_отпуск.zip") {
+        ui.invoke_select(ri, false, false);
+    }
+    ui.invoke_open_context_menu(560.0, 700.0, true);
+    capture_both("19-context-menu-upwards")?;
+    ui.invoke_close_all_popups();
+    let (lw, lh) = (900u32, 250u32);
+    window.set_size(slint::PhysicalSize::new(lw, lh));
+    ui.invoke_open_context_menu(500.0, 120.0, true);
+    for (dark, suffix) in [(true, "dark"), (false, "light")] {
+        ui.set_dark(dark);
+        render_frame(&window, lw, lh, &dir.join(format!("20-context-menu-short-window-{suffix}.png")))?;
+    }
+    ui.invoke_close_all_popups();
+    window.set_size(slint::PhysicalSize::new(w, h));
+
     let _ = std::fs::remove_dir_all(&root);
     Ok(())
 }
