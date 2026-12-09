@@ -227,6 +227,8 @@ pub struct FavorState<BackendData: Backend + 'static> {
     pub screencopy: ScreencopyState,
 
     pub dnd_icon: Option<DndIcon>,
+    /// Files being dragged out of Files by the compositor (server-side drag and drop).
+    pub server_dnd_files: Option<Arc<FileClipboard>>,
 
     // Input state
     pub suppressed_keys: Vec<Keycode>,
@@ -289,8 +291,23 @@ impl<BackendData: Backend> ClientDndGrabHandler for FavorState<BackendData> {
 }
 
 impl<BackendData: Backend> ServerDndGrabHandler for FavorState<BackendData> {
-    fn send(&mut self, _mime_type: String, _fd: OwnedFd, _seat: Seat<Self>) {
-        warn!("Server-side DnD grab send is not used");
+    /// The drop target reads the dragged files (from Files) in the type it chose.
+    fn send(&mut self, mime_type: String, fd: OwnedFd, _seat: Seat<Self>) {
+        let Some(files) = self.server_dnd_files.clone() else { return };
+        if let Some(bytes) = file_clipboard_bytes(&files, &mime_type) {
+            let _ = std::thread::Builder::new().name("favor-dnd-send".into()).spawn(move || {
+                let mut file = fs::File::from(fd);
+                let _ = file.write_all(bytes.as_bytes());
+            });
+        }
+    }
+
+    fn finished(&mut self, _seat: Seat<Self>) {
+        self.server_dnd_files = None;
+    }
+
+    fn cancelled(&mut self, _seat: Seat<Self>) {
+        self.server_dnd_files = None;
     }
 }
 delegate_data_device!(@<BackendData: Backend + 'static> FavorState<BackendData>);
@@ -1029,6 +1046,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             foreign_toplevels,
             screencopy,
             dnd_icon: None,
+            server_dnd_files: None,
             suppressed_keys: Vec::new(),
             sticky: Default::default(),
             osk_pid: None,
@@ -2184,6 +2202,33 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         set_data_device_selection(&self.display_handle, &self.seat, mimes.clone(), payload);
         self.builtin_shell.set_clipboard_mimes(mimes);
         let _ = self.display_handle.flush_clients();
+    }
+
+    /// Files dragged out of the Files window: the compositor takes over the pointer grab and
+    /// drags them as files (`text/uri-list` and the rest) to any program — a Slint window cannot
+    /// start a Wayland drag itself. Needs the button still held (the client's click grab).
+    pub fn start_file_drag(&mut self, uris: Vec<String>) -> Result<(), String> {
+        use smithay::input::pointer::GrabStartData;
+        use smithay::wayland::selection::data_device::{start_dnd, SourceMetadata};
+        use smithay::reexports::wayland_server::protocol::wl_data_device_manager::DndAction;
+        let pointer = self.pointer.clone();
+        let start = pointer.grab_start_data().ok_or_else(|| "no button held".to_string())?;
+        let start = GrabStartData { focus: None, button: start.button, location: start.location };
+        self.server_dnd_files = Some(Arc::new(FileClipboard { cut: false, uris }));
+        let serial = smithay::utils::SERIAL_COUNTER.next_serial();
+        let dh = self.display_handle.clone();
+        let seat = self.seat.clone();
+        start_dnd(
+            &dh,
+            &seat,
+            self,
+            serial,
+            Some(start),
+            None,
+            SourceMetadata { mime_types: FILE_MIMES.iter().map(|s| s.to_string()).collect(), dnd_action: DndAction::Copy },
+        );
+        self.mark_dirty();
+        Ok(())
     }
 
     /// Clipboard panel: makes history entry `id` the clipboard and pastes it into the focused

@@ -79,6 +79,8 @@ pub enum ClipCommand {
     Type(String),
     /// `clipboard files copy|cut <uri>...`: files from Files.
     Files(bool, Vec<String>),
+    /// `clipboard drag <uri>...`: files dragged out of the Files window.
+    Drag(Vec<String>),
 }
 
 /// evdev codes of the modifiers accepted by `key`.
@@ -235,6 +237,13 @@ pub fn parse_command(line: &str) -> Result<IpcCommand, String> {
                         return Err("usage: clipboard files copy|cut <file-uri>...".to_string());
                     }
                     ClipCommand::Files(cut, uris)
+                }
+                "drag" => {
+                    let uris: Vec<String> = arg.split_whitespace().filter(|u| u.starts_with("file://")).map(str::to_string).collect();
+                    if uris.is_empty() {
+                        return Err("usage: clipboard drag <file-uri>...".to_string());
+                    }
+                    ClipCommand::Drag(uris)
                 }
                 _ => return Err("usage: clipboard paste|delete|pin <id> | clear | type <text>".to_string()),
             }))
@@ -867,6 +876,10 @@ fn dispatch_line<BackendData: Backend + 'static>(
                 state.copy_files_to_clipboard(cut, uris);
                 "ok".to_string()
             }
+            ClipCommand::Drag(uris) => match state.start_file_drag(uris) {
+                Ok(()) => "ok".to_string(),
+                Err(e) => format!("err {e}"),
+            },
             ClipCommand::Delete(id) => {
                 if let Ok(mut h) = state.clip_history.lock() {
                     h.remove(id);

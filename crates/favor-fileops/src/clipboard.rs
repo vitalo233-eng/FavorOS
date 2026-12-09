@@ -64,6 +64,21 @@ pub fn parse_uri_list(data: &str) -> Vec<PathBuf> {
 /// Asks favor-comp (`clipboard files copy|cut <uri>...` on its socket) to put the files on the
 /// clipboard. False when there is no FavorOS compositor (other desktops, tests).
 fn compositor_copy_files(cut: bool, uris: &[String]) -> bool {
+    compositor_command(&format!("clipboard files {} {}", if cut { "cut" } else { "copy" }, uris.join(" ")))
+}
+
+/// Hands a drag that left the Files window to favor-comp, which drags the files to any program
+/// (Telegram, browsers, other file managers). False without a FavorOS compositor.
+pub fn start_compositor_drag(paths: &[PathBuf]) -> bool {
+    if paths.is_empty() {
+        return false;
+    }
+    let uris: Vec<String> = paths.iter().map(|p| path_to_file_uri(p)).collect();
+    compositor_command(&format!("clipboard drag {}", uris.join(" ")))
+}
+
+/// One command on favor-comp's socket; true when it answered `ok`.
+fn compositor_command(cmd: &str) -> bool {
     use std::io::{BufRead, BufReader};
     let dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/run/user/0"));
     let mut tried = vec![dir.join("favor-comp.sock")];
@@ -71,8 +86,7 @@ fn compositor_copy_files(cut: bool, uris: &[String]) -> bool {
     for sock in tried {
         let Ok(mut s) = std::os::unix::net::UnixStream::connect(&sock) else { continue };
         let _ = s.set_read_timeout(Some(std::time::Duration::from_secs(2)));
-        let cmd = format!("clipboard files {} {}\n", if cut { "cut" } else { "copy" }, uris.join(" "));
-        if s.write_all(cmd.as_bytes()).is_err() {
+        if s.write_all(format!("{cmd}\n").as_bytes()).is_err() {
             continue;
         }
         let mut line = String::new();

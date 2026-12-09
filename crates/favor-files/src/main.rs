@@ -5391,6 +5391,23 @@ fn wire(ui: &FilesWindow, state: Shared) {
             DragAction::Auto
         };
         state.borrow_mut().drag_action = action;
+        // Out of the window: the compositor takes the drag over and carries the files to the
+        // program under the pointer (Telegram, a browser, another file manager).
+        let size = ui.window().size();
+        let scale = ui.window().scale_factor().max(0.1);
+        let (w, h) = (size.width as f32 / scale, size.height as f32 / scale);
+        if wx < 0.0 || wy < 0.0 || wx > w || wy > h {
+            let sources = state.borrow().drag_sources.clone();
+            if !sources.is_empty() && clipboard::start_compositor_drag(&sources) {
+                let mut st = state.borrow_mut();
+                st.drag_sources.clear();
+                st.drag_hover = None;
+                clipboard::clear_drag_handoff();
+                ui.set_drag_bookmark_active(false);
+                ui.set_drag(DragUi::default());
+                return;
+            }
+        }
         let mut d = ui.get_drag();
         d.cursor_x = wx;
         d.cursor_y = wy;
