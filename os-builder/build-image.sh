@@ -1306,13 +1306,73 @@ done
 # FUSE mounts by the desktop user (AppImages run as uid 1000): fusermount must be setuid,
 # as on every distribution.
 [[ -f "${ROOTFS_DIR}/usr/bin/fusermount3" ]] && chmod 4755 "${ROOTFS_DIR}/usr/bin/fusermount3"
+# Firefox: the default browser, first in the dock (os-builder/fetch-firefox.sh).
+FIREFOX_STAGE="${BUILD_DIR}/firefox/opt/firefox"
+if [[ -f "${FIREFOX_STAGE}/firefox" ]]; then
+    echo "  + Firefox $(cat "${BUILD_DIR}/firefox/VERSION" 2>/dev/null)"
+    rm -rf "${ROOTFS_DIR}/opt/firefox"
+    mkdir -p "${ROOTFS_DIR}/opt"
+    cp -a "${FIREFOX_STAGE}" "${ROOTFS_DIR}/opt/firefox"
+    cat > "${ROOTFS_DIR}/usr/bin/firefox" <<'SH'
+#!/bin/sh
+# Firefox on Wayland, its own title bar (tabs), the system file chooser.
+export MOZ_ENABLE_WAYLAND=1 MOZ_DBUS_REMOTE=1 GTK_USE_PORTAL=1
+exec /opt/firefox/firefox "$@"
+SH
+    chmod 0755 "${ROOTFS_DIR}/usr/bin/firefox"
+    for sz in 16 32 48 64 128; do
+        src="${FIREFOX_STAGE}/browser/chrome/icons/default/default${sz}.png"
+        if [[ -f "${src}" ]]; then
+            install -D -m 0644 "${src}" "${ROOTFS_DIR}/usr/share/icons/hicolor/${sz}x${sz}/apps/firefox.png"
+        fi
+    done
+    install -D -m 0644 "${ROOT_DIR}/os-builder/config/firefox/firefox.desktop" "${ROOTFS_DIR}/usr/share/applications/firefox.desktop"
+    # The system default browser (a person's own choice in ~/.config/mimeapps.list still wins).
+    cat > "${ROOTFS_DIR}/usr/share/applications/mimeapps.list" <<'MIME'
+[Default Applications]
+x-scheme-handler/http=firefox.desktop
+x-scheme-handler/https=firefox.desktop
+text/html=firefox.desktop
+application/xhtml+xml=firefox.desktop
+application/pdf=favor-pdf.desktop
+audio/mpeg=favor-media.desktop
+audio/wav=favor-media.desktop
+audio/x-wav=favor-media.desktop
+audio/flac=favor-media.desktop
+audio/ogg=favor-media.desktop
+audio/x-vorbis+ogg=favor-media.desktop
+audio/opus=favor-media.desktop
+audio/mp4=favor-media.desktop
+audio/aac=favor-media.desktop
+audio/x-m4a=favor-media.desktop
+video/mp4=favor-media.desktop
+video/x-matroska=favor-media.desktop
+video/webm=favor-media.desktop
+video/quicktime=favor-media.desktop
+video/x-msvideo=favor-media.desktop
+video/mpeg=favor-media.desktop
+video/ogg=favor-media.desktop
+image/png=favor-viewer.desktop
+image/jpeg=favor-viewer.desktop
+image/gif=favor-viewer.desktop
+image/webp=favor-viewer.desktop
+image/bmp=favor-viewer.desktop
+image/svg+xml=favor-viewer.desktop
+image/avif=favor-viewer.desktop
+text/plain=favor-text.desktop
+MIME
+    mkdir -p "${ROOTFS_DIR}/etc/xdg"
+    cp "${ROOTFS_DIR}/usr/share/applications/mimeapps.list" "${ROOTFS_DIR}/etc/xdg/mimeapps.list"
+fi
+
 # Components the system cannot work without: a build tree missing one of them (e.g. a new build
 # machine without build/win32-runtime) must fail here, not ship an image without them.
 missing_parts=()
 for need in \
     "opt/wine-stable/bin/wine:Wine (os-builder/fetch-win32-runtime.sh)" \
     "usr/lib/7zip/7z:7-Zip (os-builder/fetch-extras.sh)" \
-    "usr/lib/x86_64-linux-gnu/gstreamer-1.0:GStreamer (os-builder/fetch-extras.sh)"; do
+    "usr/lib/x86_64-linux-gnu/gstreamer-1.0:GStreamer (os-builder/fetch-extras.sh)" \
+    "opt/firefox/firefox:Firefox (os-builder/fetch-firefox.sh)"; do
     [[ -e "${ROOTFS_DIR}/${need%%:*}" ]] || missing_parts+=("${need#*:}")
 done
 if (( ${#missing_parts[@]} )); then
