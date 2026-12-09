@@ -256,11 +256,15 @@ export component Overview inherits Rectangle {
     in property <length> drag-y;
     in property <LauncherApp> drag-app;
     in property <bool> folder-open;
-    in property <string> folder-name;
+    in-out property <string> folder-name;
     in property <[LauncherApp]> folder-apps;
     in property <int> folder-selected: -1;
     callback folder-renamed(string);
     callback folder-close();
+    // The folder's name field has the keyboard (typing goes there, not into the search).
+    in-out property <bool> renaming;
+    // Set before opening a folder from «Rename»: its name opens selected for typing.
+    in-out property <bool> rename-on-open;
     in property <[FileResult]> files;
     in property <int> selected-file: -1;
     callback open-file(int);
@@ -509,13 +513,21 @@ export component Overview inherits Rectangle {
             y: 22px;
             width: parent.width - 48px;
             height: 32px;
-            text: root.folder-name;
+            text <=> root.folder-name;
             font-size: 20px;
             font-weight: 650;
             color: Theme.dark ? #FFFFFF : Theme.text;
             horizontal-alignment: center;
             single-line: true;
             accepted => { root.folder-renamed(self.text); self.clear-focus(); }
+            changed has-focus => { root.renaming = self.has-focus; }
+            init => {
+                if root.rename-on-open {
+                    root.rename-on-open = false;
+                    self.focus();
+                    self.select-all();
+                }
+            }
         }
         Rectangle {
             x: (parent.width - 120px) / 2;

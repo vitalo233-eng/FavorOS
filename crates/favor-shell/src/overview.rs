@@ -1565,7 +1565,11 @@ impl OverviewLayer {
         if let Some(name) = key.strip_prefix(app_grid::FOLDER_PREFIX) {
             let name = name.to_string();
             match idx {
-                0 | 1 => self.open_folder_named(&name),
+                0 => self.open_folder_named(&name),
+                1 => {
+                    self.component.set_rename_on_open(true);
+                    self.open_folder_named(&name);
+                }
                 2 => {
                     let members: Vec<String> =
                         self.apps_cfg.folders.iter().find(|f| f.name == name).map(|f| f.apps.clone()).unwrap_or_default();
@@ -1913,6 +1917,25 @@ impl OverviewLayer {
                     .dispatch_event(WindowEvent::KeyReleased { text });
                 self.process_slint_events();
             }
+            return;
+        }
+
+        // Renaming a folder: every key goes to its name field (Enter saves, Escape cancels),
+        // not to the search or the grid.
+        if self.open_folder.is_some() && self.component.get_renaming() {
+            if keysym == 0xff1b {
+                if let Some(name) = self.open_folder.clone() {
+                    self.component.set_folder_name(name.as_str().into());
+                }
+                self.component.invoke_clear_search_focus();
+                self.component.set_renaming(false);
+            } else if let Some(text) = xkb_keysym_to_slint_text(keysym, utf8) {
+                let _ = self
+                    .adapter
+                    .dispatch_event(WindowEvent::KeyPressed { text });
+            }
+            self.process_slint_events();
+            self.adapter.request_redraw_now();
             return;
         }
 

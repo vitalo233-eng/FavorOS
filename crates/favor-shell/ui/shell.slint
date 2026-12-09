@@ -367,7 +367,9 @@ export component OverviewWindowLayer inherits Window {
     in property <length> drag-y;
     in property <LauncherApp> drag-app;
     in property <bool> folder-open;
-    in property <string> folder-name;
+    in-out property <string> folder-name <=> ov.folder-name;
+    in-out property <bool> renaming <=> ov.renaming;
+    in-out property <bool> rename-on-open <=> ov.rename-on-open;
     in property <[LauncherApp]> folder-apps;
     in property <int> folder-selected: -1;
     callback folder-renamed(string);
@@ -425,7 +427,6 @@ export component OverviewWindowLayer inherits Window {
         drag-y: root.drag-y;
         drag-app: root.drag-app;
         folder-open: root.folder-open;
-        folder-name: root.folder-name;
         folder-apps: root.folder-apps;
         folder-selected: root.folder-selected;
         folder-renamed(n) => { root.folder-renamed(n); }
