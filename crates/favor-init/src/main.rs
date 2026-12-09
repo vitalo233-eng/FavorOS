@@ -2325,7 +2325,8 @@ fn favor_session_env(favor_root: &Path) -> Vec<(String, String)> {
         ("FLATPAK_USER_DIR".into(), "/var/lib/favoros/flatpak".into()),
         ("SSL_CERT_FILE".into(), "/etc/ssl/certs/ca-certificates.crt".into()),
         ("GIO_EXTRA_MODULES".into(), "/usr/lib/x86_64-linux-gnu/gio/modules".into()),
-        ("PATH".into(), "/opt/favoros/runtime/bin:/usr/sbin:/usr/bin:/sbin:/bin".into()),
+        // Last: console programs installed into distro boxes (favor-box exports them there).
+        ("PATH".into(), "/opt/favoros/runtime/bin:/usr/sbin:/usr/bin:/sbin:/bin:/var/lib/favoros/boxes/bin".into()),
         ("FONTCONFIG_FILE".into(), "/etc/fonts/fonts.conf".into()),
         ("XDG_DATA_DIRS".into(), "/var/lib/favoros/flatpak/exports/share:/usr/local/share:/usr/share".into()),
         // Native Wayland first (X11 only as the fallback): Qt, Electron, Firefox.

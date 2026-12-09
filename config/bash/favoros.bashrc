@@ -9,6 +9,8 @@ if [ -f /etc/favor-release ]; then
     export GIO_EXTRA_MODULES=/usr/lib/x86_64-linux-gnu/gio/modules
     export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-favor-0}"
     case ":$PATH:" in *:/opt/favoros/runtime/bin:*) ;; *) PATH="/opt/favoros/runtime/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH" ;; esac
+    # Console programs installed into distro boxes (`apt install mc`, then `mc`): last on PATH.
+    case ":$PATH:" in *:/var/lib/favoros/boxes/bin:*) ;; *) PATH="$PATH:/var/lib/favoros/boxes/bin" ;; esac
     export PATH
 fi
 

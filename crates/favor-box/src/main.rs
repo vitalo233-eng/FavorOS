@@ -247,6 +247,8 @@ fn create(b: &str) {
     let _ = fs::remove_file(&tarball);
     progress(36.0);
     setup(d);
+    // Its own base commands stay inside; what gets installed later is exported (sync_bins).
+    export::write_baseline_bins(&root_of(b), &dir);
     // The box's own base services: never started for the host (see favor-svc).
     let _ = fs::write(dir.join(".baseline-units"), wanted_units(&root_of(b)).join("\n"));
     let _ = fs::remove_file(dir.join(".partial"));
@@ -755,6 +757,18 @@ fn sync_box(b: &str, quiet: bool) {
     start_package_services(b);
     let _ = d;
     let added = export::sync(b, &root_of(b), &export::apps_dir());
+    // Console programs as host commands (`apt install mc`, then just `mc`), run as the user.
+    export::sync_bins(b, &root_of(b), &boxes_dir().join(b), &export::bin_dir());
+    // SAFETY: getuid is always safe.
+    if unsafe { libc::getuid() } == 0 {
+        if let Some(su) = session_user() {
+            ensure_box_user(b, &su);
+        }
+        // Mount points for exported commands run as the user (favor-box exec).
+        for p in ["home", "media", "mnt", "var/lib/favoros/drive_c"] {
+            let _ = fs::create_dir_all(root_of(b).join(p));
+        }
+    }
     for a in &added {
         event("APP", &[&a.name, &a.icon, &a.desktop.to_string_lossy()]);
         if !quiet && !gui() {
@@ -1160,6 +1174,46 @@ fn main() {
             let shell = if root_of(b).join("bin/bash").exists() { "bash" } else { "sh" };
             run_in(b, &[shell, "-l"], true)
         }
+        Some("exec") => {
+            // favor-box exec <box> <cmd> args… — an exported console command (see
+            // export::sync_bins), in the current folder. As root through the box as usual; as
+            // the user without any privilege: bubblewrap in a user namespace (like Flatpak), so
+            // the program has exactly the user's rights.
+            let b = rest.get(1).map(String::as_str).unwrap_or_else(|| die("favor-box exec <box> <cmd> args…"));
+            let cmd: Vec<&str> = rest[2.min(rest.len())..].iter().map(String::as_str).collect();
+            if cmd.is_empty() {
+                die(pick("нет команды", "no command", "немає команди"));
+            }
+            let root = root_of(b);
+            if !root.join("etc/os-release").exists() {
+                die(&tr!("контейнера «{0}» нет", "no container \"{0}\"", "контейнера «{0}» немає", b));
+            }
+            let cwd = std::env::current_dir().ok().map(|p| p.to_string_lossy().to_string());
+            // SAFETY: getuid is always safe.
+            if unsafe { libc::getuid() } == 0 {
+                let e = enter_cmd_full(b, &cmd, None, cwd.as_deref(), None).exec();
+                die(&format!("{}: {e}", cmd[0]))
+            }
+            let mut c = Command::new("/usr/bin/bwrap");
+            c.arg("--bind").arg(&root).arg("/");
+            c.args(["--dev-bind", "/dev", "/dev", "--proc", "/proc", "--ro-bind", "/sys", "/sys"]);
+            c.args(["--bind", "/tmp", "/tmp", "--bind", "/run", "/run"]);
+            // Mount points must exist inside the box (sync_box creates them as root).
+            for p in ["/home", "/media", "/mnt", "/var/lib/favoros/drive_c"] {
+                if Path::new(p).exists() && root.join(&p[1..]).is_dir() {
+                    c.args(["--bind", p, p]);
+                }
+            }
+            for f in ["/etc/resolv.conf", "/etc/hosts"] {
+                if Path::new(f).exists() {
+                    c.args(["--ro-bind", f, f]);
+                }
+            }
+            let dir = cwd.filter(|d| Path::new(d).is_dir()).or_else(|| std::env::var("HOME").ok()).unwrap_or_else(|| "/".into());
+            c.args(["--chdir", &dir, "--die-with-parent", "--"]).args(&cmd);
+            let e = c.exec();
+            die(&format!("{}: {e}", cmd[0]))
+        }
         Some("run") => {
             // favor-box run <box> [--user U[:G]] [--cwd DIR] -- cmd…
             let b = rest.get(1).map(String::as_str).unwrap_or_else(|| die("favor-box run <box> -- cmd"));
@@ -1247,6 +1301,7 @@ fn main() {
                 if distro(b).is_some() {
                     export::remove_all(b, &export::apps_dir());
                     let _ = fs::remove_dir_all(boxes_dir().join(b));
+                    export::sync_bins(b, Path::new("/nonexistent"), Path::new("/nonexistent"), &export::bin_dir());
                     say(&tr!("Контейнер {0} удалён", "Container {0} removed", "Контейнер {0} видалено", b));
                 }
             }

@@ -207,3 +207,82 @@ mod tests {
         assert!(!dest.path().join("favorbox-ubuntu-gimp.desktop").exists());
     }
 }
+
+/// Folder of host commands that run a box's console programs (`mc`, `htop`, `git` …), on PATH
+/// after FavorOS's own folders.
+pub fn bin_dir() -> PathBuf {
+    favor_config::favor_root().join("boxes/bin")
+}
+
+const BIN_DIRS: [&str; 5] = ["usr/bin", "usr/sbin", "usr/games", "usr/local/bin", "usr/local/sbin"];
+
+/// Executable names in the box's program folders.
+pub fn box_commands(root: &Path) -> std::collections::BTreeSet<String> {
+    use std::os::unix::fs::PermissionsExt;
+    let mut out = std::collections::BTreeSet::new();
+    for d in BIN_DIRS {
+        for e in fs::read_dir(root.join(d)).into_iter().flatten().flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            let exec = fs::metadata(e.path()).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0);
+            if exec && !name.starts_with('.') && name.chars().all(|c| c.is_ascii_alphanumeric() || "-_.+".contains(c)) {
+                out.insert(name);
+            }
+        }
+    }
+    out
+}
+
+/// Exports the commands installed into box `box_name` after it was set up (those in its
+/// `.baseline-bins` are the distro's own base system and stay inside) and that FavorOS does not
+/// have itself. Commands of another box keep their export. Removed commands lose theirs.
+pub fn sync_bins(box_name: &str, root: &Path, box_dir: &Path, dest: &Path) {
+    let baseline_file = box_dir.join(".baseline-bins");
+    let now = box_commands(root);
+    let baseline: std::collections::BTreeSet<String> = match fs::read_to_string(&baseline_file) {
+        Ok(t) => t.lines().map(str::to_string).collect(),
+        // Older boxes: what is there now counts as the base.
+        Err(_) => {
+            let _ = fs::write(&baseline_file, now.iter().cloned().collect::<Vec<_>>().join("\n"));
+            now.clone()
+        }
+    };
+    let host_has = |name: &str| {
+        ["/usr/bin", "/usr/sbin", "/bin", "/sbin", "/usr/local/bin", "/opt/favoros/runtime/bin"]
+            .iter()
+            .any(|d| Path::new(d).join(name).exists())
+    };
+    let _ = fs::create_dir_all(dest);
+    let marker = format!("# favor-box: {box_name}\n");
+    let mut wanted = std::collections::BTreeSet::new();
+    for name in now.difference(&baseline) {
+        if host_has(name) {
+            continue;
+        }
+        let path = dest.join(name);
+        let ours = fs::read_to_string(&path).map(|t| t.contains(&marker)).unwrap_or(true);
+        if !ours {
+            continue; // another box exported it first
+        }
+        let text = format!("#!/bin/sh\n{marker}exec /usr/bin/favor-box exec {box_name} {name} \"$@\"\n");
+        if fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
+            let _ = fs::write(&path, &text);
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o755));
+        }
+        wanted.insert(name.clone());
+    }
+    // Commands this box no longer has.
+    for e in fs::read_dir(dest).into_iter().flatten().flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        let is_ours = fs::read_to_string(e.path()).is_ok_and(|t| t.contains(&marker));
+        if is_ours && !wanted.contains(&name) {
+            let _ = fs::remove_file(e.path());
+        }
+    }
+}
+
+/// Records the box's base commands right after it is set up (nothing of them is exported).
+pub fn write_baseline_bins(root: &Path, box_dir: &Path) {
+    let now = box_commands(root);
+    let _ = fs::write(box_dir.join(".baseline-bins"), now.into_iter().collect::<Vec<_>>().join("\n"));
+}

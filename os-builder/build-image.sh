@@ -936,7 +936,7 @@ if [[ -x "$SUDO_SRC" && -f /usr/lib/x86_64-linux-gnu/security/pam_unix.so ]]; th
 # FavorOS: administrators (Settings → Users) run commands as root with their own password.
 Defaults env_reset
 Defaults pwfeedback
-Defaults secure_path="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+Defaults secure_path="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/var/lib/favoros/boxes/bin"
 Defaults timestamp_timeout=5
 root  ALL=(ALL:ALL) ALL
 %sudo ALL=(ALL:ALL) ALL
