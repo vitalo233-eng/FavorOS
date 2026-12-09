@@ -2,6 +2,15 @@
 import { Theme, Icons, AppIcons, Button, ButtonKind, Caption, Toggle, GlassBackdrop} from "@favor";
 export { Theme }
 
+export struct IntroLetter {
+    ch: string,
+    grad: float,
+    opacity: float,
+    offset-y: length,
+    softness: float,
+    scale: float,
+}
+
 component Feature inherits Rectangle {
     in property <image> icon;
     in property <string> title;
@@ -67,6 +76,295 @@ component Dot inherits Rectangle {
     animate width { duration: Theme.normal; }
 }
 
+// Festive release intro overlay («1 → UNO») over the window's GlassBackdrop.
+component ReleaseIntro inherits Rectangle {
+    in property <string> digit;
+    in property <string> subtitle;
+    in property <[IntroLetter]> letters;
+
+    in property <float> digit-opacity: 0;
+    in property <float> digit-scale: 1;
+    in property <float> digit-squeeze-x: 1;
+    in property <length> digit-offset-x: 0px;
+    in property <length> digit-offset-y: 0px;
+    in property <float> digit-glow: 0;
+
+    in property <float> ring-alpha: 0;
+    in property <float> ring-scale: 1;
+
+    in property <float> morph-beam-alpha: 0;
+    in property <length> morph-beam-x: 0px;
+
+    in property <float> halo-alpha: 0;
+    in property <float> halo-scale: 1;
+
+    in property <length> letter-spacing: 24px;
+    in property <length> word-offset-y: 0px;
+    in property <float> word-opacity: 0;
+
+    in property <length> rule-width: 0px;
+    in property <float> rule-opacity: 0;
+    in property <float> subtitle-opacity: 0;
+    in property <length> subtitle-offset-y: 0px;
+
+    callback skip();
+
+    // Accent gradient across the release word (adapts cleanly to dark/light themes & all 6 accents).
+    pure function letter-color(grad: float) -> color {
+        Theme.dark
+            ? Theme.accent.brighter(0.24).mix(#8B5CF6.mix(Theme.accent, 0.35), 1 - clamp(grad, 0, 1))
+            : Theme.accent.darker(0.22).mix(#4F46E5.mix(Theme.accent, 0.32), 1 - clamp(grad, 0, 1))
+    }
+
+    private property <color> companion: #8B5CF6.mix(Theme.accent, 0.42);
+    private property <color> digit-ink: Theme.dark
+        ? #FFFFFF.mix(Theme.accent, 0.78)
+        : Theme.accent.darker(0.32).mix(#0F172A, 0.55);
+    private property <length> word-base-size: root.letters.length > 6 ? 72px : 104px;
+
+    background: transparent;
+    clip: true;
+
+    // 1. Seamless dual-orb atmospheric aura (perfect squares ending at <=68% so edges never show).
+    if root.halo-alpha > 0.005: Rectangle {
+        width: 560px * root.halo-scale;
+        height: self.width;
+        x: (parent.width - self.width) / 2 - 54px;
+        y: (parent.height - self.height) / 2 - 12px;
+        border-radius: self.width / 2;
+        background: @radial-gradient(circle,
+            Theme.accent.with-alpha((Theme.dark ? 0.22 : 0.14) * root.halo-alpha) 0%,
+            Theme.accent.with-alpha((Theme.dark ? 0.07 : 0.04) * root.halo-alpha) 38%,
+            Theme.accent.transparentize(1.0) 68%);
+    }
+    if root.halo-alpha > 0.005: Rectangle {
+        width: 520px * root.halo-scale;
+        height: self.width;
+        x: (parent.width - self.width) / 2 + 72px;
+        y: (parent.height - self.height) / 2 - 4px;
+        border-radius: self.width / 2;
+        background: @radial-gradient(circle,
+            root.companion.with-alpha((Theme.dark ? 0.18 : 0.11) * root.halo-alpha) 0%,
+            root.companion.with-alpha((Theme.dark ? 0.06 : 0.03) * root.halo-alpha) 38%,
+            root.companion.transparentize(1.0) 68%);
+    }
+
+    // 2. Concentric expanding glass ring during the digit's arrival.
+    if root.ring-alpha > 0.005: Rectangle {
+        width: 260px * root.ring-scale;
+        height: self.width;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2 - 12px;
+        border-radius: self.width / 2;
+        background: transparent;
+        border-width: 1.5px;
+        border-color: Theme.accent.with-alpha((Theme.dark ? 0.36 : 0.28) * root.ring-alpha);
+    }
+
+    // 3. Dedicated breathing accent bloom behind the giant numeral «1».
+    if root.digit != "" && root.digit-glow > 0.005: Rectangle {
+        width: 360px * (0.94 + 0.10 * root.digit-glow);
+        height: self.width;
+        x: (parent.width - self.width) / 2 + root.digit-offset-x;
+        y: (parent.height - self.height) / 2 - 12px + root.digit-offset-y;
+        border-radius: self.width / 2;
+        background: @radial-gradient(circle,
+            Theme.accent.with-alpha((Theme.dark ? 0.34 : 0.22) * root.digit-glow) 0%,
+            Theme.accent.with-alpha((Theme.dark ? 0.10 : 0.06) * root.digit-glow) 38%,
+            Theme.accent.transparentize(1.0) 68%);
+    }
+
+    // 4. Giant thin numeral («1»), with luminous optical halo & horizontal squeeze container.
+    if root.digit != "" && root.digit-opacity > 0.005: Rectangle {
+        private property <length> box-w: max(18px, 240px * root.digit-squeeze-x);
+        width: self.box-w;
+        height: 256px;
+        x: (parent.width - self.width) / 2 + root.digit-offset-x;
+        y: (parent.height - self.height) / 2 - 14px + root.digit-offset-y;
+        clip: true;
+
+        // Soft outer luminous glow echo of the numeral.
+        Text {
+            x: (parent.width - self.width) / 2 - 3px;
+            y: (parent.height - self.height) / 2;
+            text: root.digit;
+            font-size: 192px * root.digit-scale;
+            font-weight: 200;
+            color: Theme.accent.with-alpha((Theme.dark ? 0.22 : 0.15) * root.digit-glow);
+        }
+        Text {
+            x: (parent.width - self.width) / 2 + 3px;
+            y: (parent.height - self.height) / 2;
+            text: root.digit;
+            font-size: 192px * root.digit-scale;
+            font-weight: 200;
+            color: root.companion.with-alpha((Theme.dark ? 0.18 : 0.13) * root.digit-glow);
+        }
+        Text {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2 + 3px;
+            text: root.digit;
+            font-size: 192px * root.digit-scale;
+            font-weight: 200;
+            color: Theme.accent.with-alpha((Theme.dark ? 0.20 : 0.14) * root.digit-glow);
+        }
+
+        // Razor-crisp foreground numeral.
+        Text {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            text: root.digit;
+            font-size: 192px * root.digit-scale;
+            font-weight: 200;
+            color: root.digit-ink;
+            opacity: root.digit-opacity;
+        }
+    }
+
+    // 5. Sweeping luminous accent orb during the «1 → UNO» transformation.
+    if root.morph-beam-alpha > 0.005: Rectangle {
+        width: 240px;
+        height: self.width;
+        x: (parent.width - self.width) / 2 + root.morph-beam-x;
+        y: (parent.height - self.height) / 2 - 14px;
+        border-radius: self.width / 2;
+        background: @radial-gradient(circle,
+            Theme.accent.with-alpha((Theme.dark ? 0.30 : 0.20) * root.morph-beam-alpha) 0%,
+            root.companion.with-alpha((Theme.dark ? 0.10 : 0.07) * root.morph-beam-alpha) 38%,
+            Theme.accent.transparentize(1.0) 68%);
+    }
+
+    // 6. Release wordmark («UNO») + accent hairline + «FavorOS 0.6» subtitle.
+    if root.word-opacity > 0.005: VerticalLayout {
+        width: parent.width;
+        height: parent.height;
+        y: root.word-offset-y;
+        alignment: center;
+        spacing: 0px;
+
+        // Word row with generous dynamic tracking and per-letter optical focus pull.
+        HorizontalLayout {
+            alignment: center;
+            spacing: root.letter-spacing;
+            height: 132px;
+
+            for item in root.letters: Rectangle {
+                private property <color> ink: root.letter-color(item.grad);
+                private property <length> blur-dx: 6px * item.softness;
+                private property <length> blur-dy: 3.5px * item.softness;
+                private property <float> ghost-alpha: item.opacity * item.softness * root.word-opacity * (Theme.dark ? 0.28 : 0.18);
+
+                width: ref-glyph.preferred-width;
+                height: 132px;
+
+                // Invisible full-scale reference keeps slot width rock-steady while scaling in.
+                ref-glyph := Text {
+                    text: item.ch;
+                    font-size: root.word-base-size;
+                    font-weight: 300;
+                    opacity: 0;
+                }
+
+                // Soft per-letter bloom that condenses as the letter sharpens (square, ends at 68%).
+                if item.opacity > 0.01: Rectangle {
+                    width: 156px;
+                    height: self.width;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2 + item.offset-y;
+                    border-radius: self.width / 2;
+                    background: @radial-gradient(circle,
+                        parent.ink.with-alpha((Theme.dark ? 0.18 : 0.11) * item.opacity * root.word-opacity * (0.42 + 0.58 * item.softness)) 0%,
+                        parent.ink.transparentize(1.0) 68%);
+                }
+
+                // Optical defocus ghosts converging into razor-sharp glyph (works in GPU & software renderer).
+                if item.softness > 0.02 && item.opacity > 0.01: Text {
+                    x: (parent.width - self.width) / 2 - parent.blur-dx;
+                    y: (parent.height - self.height) / 2 + item.offset-y - parent.blur-dy;
+                    text: item.ch;
+                    font-size: root.word-base-size * item.scale;
+                    font-weight: 300;
+                    color: parent.ink.with-alpha(parent.ghost-alpha);
+                }
+                if item.softness > 0.02 && item.opacity > 0.01: Text {
+                    x: (parent.width - self.width) / 2 + parent.blur-dx;
+                    y: (parent.height - self.height) / 2 + item.offset-y + parent.blur-dy;
+                    text: item.ch;
+                    font-size: root.word-base-size * item.scale;
+                    font-weight: 300;
+                    color: parent.ink.with-alpha(parent.ghost-alpha);
+                }
+                if item.softness > 0.02 && item.opacity > 0.01: Text {
+                    x: (parent.width - self.width) / 2 + parent.blur-dx;
+                    y: (parent.height - self.height) / 2 + item.offset-y - parent.blur-dy;
+                    text: item.ch;
+                    font-size: root.word-base-size * item.scale;
+                    font-weight: 300;
+                    color: parent.ink.with-alpha(parent.ghost-alpha * 0.8);
+                }
+                if item.softness > 0.02 && item.opacity > 0.01: Text {
+                    x: (parent.width - self.width) / 2 - parent.blur-dx;
+                    y: (parent.height - self.height) / 2 + item.offset-y + parent.blur-dy;
+                    text: item.ch;
+                    font-size: root.word-base-size * item.scale;
+                    font-weight: 300;
+                    color: parent.ink.with-alpha(parent.ghost-alpha * 0.8);
+                }
+
+                // Crisp main letter glyph.
+                Text {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2 + item.offset-y;
+                    text: item.ch;
+                    font-size: root.word-base-size * item.scale;
+                    font-weight: 300;
+                    color: parent.ink;
+                    opacity: item.opacity * root.word-opacity * (1 - 0.35 * item.softness);
+                }
+            }
+        }
+
+        // Delicate luminous accent hairline.
+        Rectangle {
+            height: 24px;
+            Rectangle {
+                width: root.rule-width;
+                height: 2px;
+                x: (parent.width - self.width) / 2;
+                y: 9px;
+                border-radius: 1px;
+                opacity: root.rule-opacity;
+                background: @linear-gradient(90deg,
+                    Theme.accent.transparentize(1.0) 0%,
+                    Theme.accent 30%,
+                    root.companion 70%,
+                    root.companion.transparentize(1.0) 100%);
+            }
+        }
+
+        // Subtle «FavorOS 0.6» caption.
+        Rectangle {
+            height: 28px;
+            Text {
+                x: (parent.width - self.width) / 2;
+                y: 2px + root.subtitle-offset-y;
+                text: root.subtitle;
+                color: Theme.text-dim;
+                font-size: 14px;
+                font-weight: 500;
+                letter-spacing: 3.5px;
+                opacity: root.subtitle-opacity;
+            }
+        }
+    }
+
+    // Click anywhere during the intro to skip immediately.
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.skip(); }
+    }
+}
+
 export component HelpWindow inherits Window {
     title: @tr("Welcome to FavorOS");
     preferred-width: 900px;
@@ -82,10 +380,48 @@ export component HelpWindow inherits Window {
     in-out property <int> page: 0;
     in-out property <bool> show-on-start: true;
     in property <string> user-name;
+
+    // Release intro state (inactive on regular launches and once the intro completes).
+    in-out property <bool> intro-active: false;
+    in-out property <string> intro-digit;
+    in-out property <string> intro-subtitle;
+    in-out property <[IntroLetter]> intro-letters;
+    in-out property <float> intro-digit-opacity: 0;
+    in-out property <float> intro-digit-scale: 1;
+    in-out property <float> intro-digit-squeeze-x: 1;
+    in-out property <length> intro-digit-offset-x: 0px;
+    in-out property <length> intro-digit-offset-y: 0px;
+    in-out property <float> intro-digit-glow: 0;
+    in-out property <float> intro-ring-alpha: 0;
+    in-out property <float> intro-ring-scale: 1;
+    in-out property <float> intro-morph-beam-alpha: 0;
+    in-out property <length> intro-morph-beam-x: 0px;
+    in-out property <float> intro-halo-alpha: 0;
+    in-out property <float> intro-halo-scale: 1;
+    in-out property <length> intro-letter-spacing: 24px;
+    in-out property <length> intro-word-offset-y: 0px;
+    in-out property <float> intro-word-opacity: 0;
+    in-out property <length> intro-rule-width: 0px;
+    in-out property <float> intro-rule-opacity: 0;
+    in-out property <float> intro-subtitle-opacity: 0;
+    in-out property <length> intro-subtitle-offset-y: 0px;
+    in-out property <float> tour-opacity: 1;
+    in-out property <length> tour-offset-y: 0px;
+
     callback open-app(string);
     callback finished();
+    callback skip-intro();
 
-    VerticalLayout {
+    public function focus-intro() {
+        intro-keys.focus();
+    }
+
+    if !root.intro-active || root.tour-opacity > 0.005: VerticalLayout {
+        width: parent.width;
+        height: parent.height;
+        y: root.intro-active ? root.tour-offset-y : 0px;
+        opacity: root.intro-active ? root.tour-opacity : 1;
+
         // Pages
         Rectangle {
             vertical-stretch: 1;
@@ -223,5 +559,45 @@ export component HelpWindow inherits Window {
                 }
             }
         }
+    }
+
+    // Keyboard capture for Enter / Esc / Space skip while the intro is visible.
+    intro-keys := FocusScope {
+        enabled: root.intro-active;
+        key-pressed(ev) => {
+            if root.intro-active && (ev.text == Key.Return || ev.text == Key.Escape || ev.text == " ") {
+                root.skip-intro();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    if root.intro-active: ReleaseIntro {
+        width: parent.width;
+        height: parent.height;
+        digit: root.intro-digit;
+        subtitle: root.intro-subtitle;
+        letters: root.intro-letters;
+        digit-opacity: root.intro-digit-opacity;
+        digit-scale: root.intro-digit-scale;
+        digit-squeeze-x: root.intro-digit-squeeze-x;
+        digit-offset-x: root.intro-digit-offset-x;
+        digit-offset-y: root.intro-digit-offset-y;
+        digit-glow: root.intro-digit-glow;
+        ring-alpha: root.intro-ring-alpha;
+        ring-scale: root.intro-ring-scale;
+        morph-beam-alpha: root.intro-morph-beam-alpha;
+        morph-beam-x: root.intro-morph-beam-x;
+        halo-alpha: root.intro-halo-alpha;
+        halo-scale: root.intro-halo-scale;
+        letter-spacing: root.intro-letter-spacing;
+        word-offset-y: root.intro-word-offset-y;
+        word-opacity: root.intro-word-opacity;
+        rule-width: root.intro-rule-width;
+        rule-opacity: root.intro-rule-opacity;
+        subtitle-opacity: root.intro-subtitle-opacity;
+        subtitle-offset-y: root.intro-subtitle-offset-y;
+        skip => { root.skip-intro(); }
     }
 }
