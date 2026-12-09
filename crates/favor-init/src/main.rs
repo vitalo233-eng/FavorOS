@@ -2421,7 +2421,7 @@ fn launch_favor_session(favor_root: &Path, live: bool) {
             spawn_session_reaped(&env, "/usr/bin/dbus-daemon", &["--session", "--nofork", "--address=unix:path=/run/user/0/bus"]);
             // The desktop user's own session bus (programs started as the user).
             if let Some(u) = &user {
-                user_session::spawn_user_bus(u);
+                user_session::spawn_user_bus(u, &env);
                 // System tray (StatusNotifierWatcher) on the user's bus, before programs start.
                 if Path::new("/usr/bin/favor-tray").exists() {
                     user_session::spawn_supervised(u, "/usr/bin/favor-tray", &env);
@@ -2521,7 +2521,7 @@ fn launch_favor_session(favor_root: &Path, live: bool) {
                 env = favor_session_env(&root);
                 user = user_session::prepare(&env);
                 if let Some(u) = &user {
-                    user_session::spawn_user_bus(u);
+                    user_session::spawn_user_bus(u, &env);
                     if Path::new("/usr/bin/favor-tray").exists() {
                         user_session::spawn_supervised(u, "/usr/bin/favor-tray", &env);
                     }
@@ -2986,7 +2986,7 @@ mod user_session {
         Some(User { uid, gid })
     }
 
-    pub fn spawn_user_bus(u: &User) {
+    pub fn spawn_user_bus(u: &User, env: &[(String, String)]) {
         let path = format!("/run/user/{}/bus", u.uid);
         let _ = fs::remove_file(&path);
         let (uid, gid) = (u.uid, u.gid);
@@ -3005,6 +3005,24 @@ mod user_session {
         } else {
             vec!["--session".into(), "--nofork".into(), format!("--address=unix:path={path}")]
         };
+        // Services the bus starts on demand (xdg-desktop-portal opening links and files for
+        // Flatpak apps, …) inherit this environment: without the display, the desktop name and
+        // the Flatpak data dirs they could not find or show the default browser.
+        let keep = [
+            "LANG", "LANGUAGE", "PATH", "XDG_DATA_DIRS", "FAVOR_ROOT", "XDG_CURRENT_DESKTOP",
+            "XDG_SESSION_DESKTOP", "XDG_SESSION_TYPE", "XCURSOR_THEME", "XCURSOR_SIZE",
+            "GIO_EXTRA_MODULES", "SSL_CERT_FILE", "FLATPAK_USER_DIR", "FONTCONFIG_FILE",
+        ];
+        let home = env.iter().find(|(k, _)| k == "HOME").map(|(_, v)| v.clone()).unwrap_or_default();
+        let login = favor_config::session_account().map(|a| a.0).unwrap_or_else(|| "user".into());
+        c.env_clear()
+            .envs(env.iter().filter(|(k, _)| keep.contains(&k.as_str())).map(|(a, b)| (a, b)))
+            .env("HOME", &home)
+            .env("USER", &login)
+            .env("WAYLAND_DISPLAY", "wayland-0")
+            .env("DBUS_SESSION_BUS_ADDRESS", format!("unix:path={path}"));
+        // XWayland starts on demand at :0.
+        c.env("DISPLAY", ":0");
         c.args(&args)
             .env("XDG_RUNTIME_DIR", format!("/run/user/{uid}"))
             .stdin(Stdio::null())

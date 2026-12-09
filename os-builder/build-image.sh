@@ -866,7 +866,7 @@ ln -sf favor-init "${ROOTFS_DIR}/sbin/winos-init"
 # curl (verified HTTPS downloads for favor-box)
 # and the X11/GTK client libraries such programs expect from the system.
 echo "  + Packing XWayland, FUSE and X11/GTK client libraries..."
-for b in /usr/bin/Xwayland /usr/bin/xkbcomp /usr/bin/fusermount3 /usr/bin/curl; do
+for b in /usr/bin/Xwayland /usr/bin/xkbcomp /usr/bin/fusermount3 /usr/bin/curl /usr/bin/gdbus; do
     [[ -f "$b" ]] || { echo "    ! $b missing"; continue; }
     cp -L "$b" "${ROOTFS_DIR}${b}"; chmod 0755 "${ROOTFS_DIR}${b}"; NET_BT_BINS+=("$b")
 done
