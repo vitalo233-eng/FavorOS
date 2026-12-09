@@ -79,6 +79,8 @@ pub struct IdleState<BackendData: Backend + 'static> {
     /// Keyboard backlight level (and max) when the screen started going off; it fades with the
     /// screen and comes back with it.
     kbd_level: Option<(u32, u32)>,
+    /// Last keyboard-light step sent during the fade (avoids re-sending the same level).
+    kbd_fade_sent: Option<u32>,
 }
 
 impl<BackendData: Backend + 'static> IdleState<BackendData> {
@@ -103,6 +105,7 @@ impl<BackendData: Backend + 'static> IdleState<BackendData> {
             fade_timer: None,
             fade_backlight: None,
             kbd_level: None,
+            kbd_fade_sent: None,
         };
         state.arm_screen_off_timer(handle);
         state.arm_lock_timer(handle, false);
@@ -273,10 +276,12 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 b.write(((b.raw as f32 * k).round() as u64).max(1));
             }
             // The keyboard light goes all the way down (in its own steps).
+            // In the background (the LED can be slow to answer); only changed steps are sent.
             if let Some((level, _)) = data.idle.kbd_level {
                 let want = (level as f32 * (1.0 - e)).round() as u32;
-                if favor_sys::hardware::read_kbd_backlight().is_some_and(|(cur, _)| cur != want) {
-                    favor_sys::hardware::write_kbd_backlight(want);
+                if data.idle.kbd_fade_sent != Some(want) {
+                    data.idle.kbd_fade_sent = Some(want);
+                    favor_sys::hardware::set_kbd_backlight_async(want);
                 }
             }
             data.mark_dirty();
@@ -323,7 +328,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     /// Notes the keyboard light's level before the screen goes off (once per screen-off).
     fn remember_kbd_backlight(&mut self) {
         if self.idle.kbd_level.is_none() {
-            self.idle.kbd_level = favor_sys::hardware::read_kbd_backlight().filter(|(cur, _)| *cur > 0);
+            // Last level read by the status worker: reading the LED here could hang.
+            self.idle.kbd_level = self.builtin_shell.system_status().kbd_light.filter(|(cur, _)| *cur > 0);
+            self.idle.kbd_fade_sent = None;
         }
     }
 
@@ -331,14 +338,14 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     fn kbd_backlight_off(&mut self) {
         self.remember_kbd_backlight();
         if self.idle.kbd_level.is_some() {
-            favor_sys::hardware::write_kbd_backlight(0);
+            favor_sys::hardware::set_kbd_backlight_async(0);
         }
     }
 
     /// Screen back: the keyboard light back at its level.
     fn restore_kbd_backlight(&mut self) {
         if let Some((level, _)) = self.idle.kbd_level.take() {
-            favor_sys::hardware::write_kbd_backlight(level);
+            favor_sys::hardware::set_kbd_backlight_async(level);
         }
     }
 

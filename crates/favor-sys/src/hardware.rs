@@ -323,7 +323,46 @@ pub fn read_kbd_backlight() -> Option<(u32, u32)> {
     (max > 0).then_some((cur, max))
 }
 
-/// Sets the keyboard backlight level (clamped to `0..=max`).
+/// Sets the keyboard backlight in the background: on many laptops (Lenovo `ideapad`, ASUS…)
+/// the LED is behind the embedded controller and a read or write can take hundreds of
+/// milliseconds or hang — never on a UI thread. Requests coalesce: only the latest level is
+/// written once the previous write returns.
+pub fn set_kbd_backlight_async(level: u32) {
+    use std::sync::{Condvar, Mutex, OnceLock};
+    static PENDING: OnceLock<(Mutex<Option<u32>>, Condvar)> = OnceLock::new();
+    let mut started = false;
+    let slot = PENDING.get_or_init(|| {
+        started = true;
+        (Mutex::new(None), Condvar::new())
+    });
+    if started {
+        let _ = std::thread::Builder::new().name("kbd-backlight".into()).spawn(move || loop {
+            let next = {
+                let mut g = match slot.0.lock() {
+                    Ok(g) => g,
+                    Err(_) => return,
+                };
+                while g.is_none() {
+                    g = match slot.1.wait(g) {
+                        Ok(g) => g,
+                        Err(_) => return,
+                    };
+                }
+                g.take()
+            };
+            if let Some(level) = next {
+                write_kbd_backlight(level);
+            }
+        });
+    }
+    if let Ok(mut g) = slot.0.lock() {
+        *g = Some(level);
+        slot.1.notify_one();
+    }
+}
+
+/// Sets the keyboard backlight level (clamped to `0..=max`). Blocking: see
+/// [`set_kbd_backlight_async`].
 pub fn write_kbd_backlight(level: u32) -> bool {
     let Some(dir) = kbd_backlight_dir() else { return false };
     let Some((_, max)) = read_kbd_backlight() else { return false };

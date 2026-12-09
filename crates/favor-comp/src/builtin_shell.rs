@@ -5242,7 +5242,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     /// Keyboard backlight keys: one level up / down, or on/off (off ↔ the last level, or max).
     pub fn handle_kbd_backlight(&mut self, dir: i32) {
         static LAST_ON: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-        let Some((cur, max)) = favor_sys::hardware::read_kbd_backlight() else { return };
+        // The level as last read by the status worker (reading the LED here can hang the
+        // compositor on laptops whose backlight is behind the embedded controller).
+        let Some((cur, max)) = self.builtin_shell.system_status.kbd_light else { return };
         let next = match dir {
             0 if cur > 0 => {
                 LAST_ON.store(cur, std::sync::atomic::Ordering::Relaxed);
@@ -5256,7 +5258,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             _ => cur.saturating_sub(1),
         };
         if next != cur {
-            favor_sys::hardware::write_kbd_backlight(next);
+            favor_sys::hardware::set_kbd_backlight_async(next);
         }
         // The quick-settings slider follows the keys at once.
         self.builtin_shell.system_status.kbd_light = Some((next, max));
@@ -8103,15 +8105,17 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 self.mark_dirty();
             }
             ControlAction::SetKbdLight(v) => {
-                if let Some((_, max)) = favor_sys::hardware::read_kbd_backlight() {
+                // Cached max; the write itself runs in the background (see handle_kbd_backlight).
+                if let Some((cur, max)) = self.builtin_shell.system_status.kbd_light {
                     let level = ((v / 100.0) * max as f32).round().clamp(0.0, max as f32) as u32;
-                    if favor_sys::hardware::write_kbd_backlight(level) {
-                        self.builtin_shell.system_status.kbd_light = Some((level, max));
-                        let st = self.builtin_shell.system_status.clone();
-                        // Snap the slider to the level the keyboard actually has.
-                        if let Some(cc) = self.builtin_shell.control_center.as_mut() {
-                            cc.apply_system_status(&st);
-                        }
+                    if level != cur {
+                        favor_sys::hardware::set_kbd_backlight_async(level);
+                    }
+                    self.builtin_shell.system_status.kbd_light = Some((level, max));
+                    let st = self.builtin_shell.system_status.clone();
+                    // Snap the slider to the level the keyboard will have.
+                    if let Some(cc) = self.builtin_shell.control_center.as_mut() {
+                        cc.apply_system_status(&st);
                     }
                 }
                 self.mark_dirty();
