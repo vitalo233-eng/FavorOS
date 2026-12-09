@@ -1450,7 +1450,8 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 // Keep the previous `appearance.dark` active until `render_surface` captures
                 // the old-theme GPU snapshot, then apply `new_dark` with the updated settings.
                 self.wm.settings.appearance.dark = !new_dark;
-                self.request_theme_transition(new_dark, SUN_REVEAL_CENTER, false);
+                let center = crate::theme_transition::take_next_reveal_center().unwrap_or(SUN_REVEAL_CENTER);
+                self.request_theme_transition(new_dark, center, false);
                 true
             } else {
                 let _ = self.theme_transition.cancel();

@@ -417,6 +417,21 @@ pub fn accent_ring_rgba(accent: Accent) -> [f32; 4] {
 /// Resolve the normalized reveal origin for a Control Center toggle: uses the live pointer
 /// position when inside the open panel (exact button click location), otherwise falls back to
 /// `CONTROL_REVEAL_CENTER` (`(0.88, 0.06)`).
+/// Where the next reveal starts when the theme change goes through favor.toml (quick settings
+/// write the file; the config watcher starts the transition): a normalized point, kept until
+/// taken.
+static NEXT_REVEAL_CENTER: std::sync::Mutex<Option<[f32; 2]>> = std::sync::Mutex::new(None);
+
+pub fn set_next_reveal_center(center: [f32; 2]) {
+    if let Ok(mut c) = NEXT_REVEAL_CENTER.lock() {
+        *c = Some(center);
+    }
+}
+
+pub fn take_next_reveal_center() -> Option<[f32; 2]> {
+    NEXT_REVEAL_CENTER.lock().ok().and_then(|mut c| c.take())
+}
+
 pub fn control_center_reveal_center(
     output_geo: Rectangle<i32, Logical>,
     panel_rect: Option<RectF>,

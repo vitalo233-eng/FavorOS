@@ -7922,7 +7922,19 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                         .map(ControlCenterLayer::panel_rect),
                     self.pointer.current_location(),
                 );
-                self.set_theme_dark_from(dark, center);
+                // Same way as a change from Settings (written to favor.toml, picked up by the
+                // config watcher at a quiet moment), which is reliable on every GPU; applying it
+                // here — in the middle of the open panel's own input handling, while that panel
+                // re-themes — could hang the session. The reveal still starts at the click.
+                let mut on_disk = self.wm.settings.clone();
+                on_disk.appearance.dark = dark;
+                crate::theme_transition::set_next_reveal_center(center);
+                if let Err(err) = on_disk.save(self.wm.config_root()) {
+                    warn!(%err, "Theme from quick settings: favor.toml not written, applying directly");
+                    let _ = crate::theme_transition::take_next_reveal_center();
+                    self.set_theme_dark_from(dark, center);
+                }
+                self.mark_dirty();
             }
             ControlAction::ToggleAirplane => {
                 if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
