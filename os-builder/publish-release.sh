@@ -128,7 +128,7 @@ for FILE in "${ASSETS[@]}"; do
     curl -fsSL -X POST \
         -H "Authorization: Bearer ${GITHUB_TOKEN}" \
         -H "Content-Type: application/octet-stream" \
-        --data-binary "@${FILE}" \
+        -T "${FILE}" \
         "${UPLOAD_URL}?name=${NAME}" >/dev/null
 done
 
