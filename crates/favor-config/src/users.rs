@@ -26,9 +26,11 @@ pub struct Account {
     /// Live picture index (-1 = none) and the still picture's file (empty = initial letter).
     pub live_avatar: i32,
     pub avatar: String,
+    /// Home folder name inside `drive_c/Users/` (kept stable when the display name changes).
+    pub home_dir: String,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 struct File {
     user: Vec<Account>,
@@ -36,6 +38,16 @@ struct File {
     /// put back into the settings when it signs in again.
     primary_name: String,
     primary_live_avatar: i32,
+}
+
+impl Default for File {
+    fn default() -> Self {
+        Self {
+            user: Vec::new(),
+            primary_name: String::new(),
+            primary_live_avatar: -1,
+        }
+    }
 }
 
 pub fn users_path(root: &Path) -> PathBuf {
@@ -160,6 +172,322 @@ pub fn login_from_name(name: &str, taken: &[String], fallback: &str) -> String {
     out
 }
 
+/// One parsed line from `/etc/passwd`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PasswdEntry {
+    pub login: String,
+    pub uid: u32,
+    pub gid: u32,
+    pub gecos: String,
+    pub home: String,
+    pub shell: String,
+}
+
+/// Parses `/etc/passwd` text, ignoring blank, comment, or malformed lines.
+pub fn parse_passwd(text: &str) -> Vec<PasswdEntry> {
+    text.lines()
+        .filter_map(|line| {
+            let trimmed = line.trim();
+            if trimmed.is_empty() || trimmed.starts_with('#') {
+                return None;
+            }
+            let f: Vec<&str> = line.split(':').collect();
+            if f.len() < 7 || f[0].is_empty() {
+                return None;
+            }
+            let uid: u32 = f[2].parse().ok()?;
+            let gid: u32 = f[3].parse().ok()?;
+            Some(PasswdEntry {
+                login: f[0].to_string(),
+                uid,
+                gid,
+                gecos: f[4].to_string(),
+                home: f[5].to_string(),
+                shell: f[6].to_string(),
+            })
+        })
+        .collect()
+}
+
+/// Returns unique login names that belong to any group in `group_names` in `/etc/group` text.
+pub fn parse_group_members(text: &str, group_names: &[&str]) -> Vec<String> {
+    let mut members = Vec::new();
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let f: Vec<&str> = line.split(':').collect();
+        if f.len() < 4 || !group_names.contains(&f[0]) {
+            continue;
+        }
+        for m in f[3].split(',').map(str::trim).filter(|m| !m.is_empty()) {
+            if !members.iter().any(|x| x == m) {
+                members.push(m.to_string());
+            }
+        }
+    }
+    members
+}
+
+/// Sanitizes a display name for the `/etc/passwd` GECOS field.
+fn clean_gecos(display_name: &str) -> String {
+    display_name
+        .trim()
+        .chars()
+        .filter(|c| !matches!(c, ':' | '\n' | '\r' | '\0'))
+        .collect()
+}
+
+/// Updates only the GECOS field (column 4) for `login` in `/etc/passwd` text.
+pub fn rewrite_passwd_gecos(passwd: &str, login: &str, display_name: &str) -> String {
+    let gecos = clean_gecos(display_name);
+    let mut out = Vec::new();
+    for line in passwd.lines() {
+        let mut f: Vec<&str> = line.split(':').collect();
+        if f.len() >= 7 && f[0] == login {
+            f[4] = &gecos;
+            out.push(f.join(":"));
+        } else {
+            out.push(line.to_string());
+        }
+    }
+    if out.is_empty() {
+        String::new()
+    } else {
+        format!("{}\n", out.join("\n"))
+    }
+}
+
+/// Updates only the GECOS field (column 4) for `uid` in `/etc/passwd` text.
+pub fn rewrite_passwd_gecos_by_uid(passwd: &str, uid: u32, display_name: &str) -> String {
+    let gecos = clean_gecos(display_name);
+    let uid_str = uid.to_string();
+    let mut out = Vec::new();
+    for line in passwd.lines() {
+        let mut f: Vec<&str> = line.split(':').collect();
+        if f.len() >= 7 && f[2] == uid_str {
+            f[4] = &gecos;
+            out.push(f.join(":"));
+        } else {
+            out.push(line.to_string());
+        }
+    }
+    if out.is_empty() {
+        String::new()
+    } else {
+        format!("{}\n", out.join("\n"))
+    }
+}
+
+/// Extracts `key = "value"` from simple top-level TOML text (such as `favor-install.toml`).
+fn read_install_key(content: &str, key: &str) -> Option<String> {
+    for line in content.lines() {
+        let t = line.trim();
+        if t.starts_with('[') {
+            break;
+        }
+        let Some(rest) = t.strip_prefix(key).and_then(|r| r.trim_start().strip_prefix('=')) else {
+            continue;
+        };
+        let v = rest.trim().trim_matches('"').trim();
+        if !v.is_empty() {
+            return Some(v.to_string());
+        }
+    }
+    None
+}
+
+/// Determines the primary (uid 1000) Linux login from `/etc/passwd` text and `favor-install.toml`'s `user`.
+pub fn primary_login_from(passwd: &str, install_user: Option<&str>) -> String {
+    if let Some(entry) = parse_passwd(passwd).into_iter().find(|e| e.uid == crate::SESSION_UID) {
+        return entry.login;
+    }
+    if let Some(u) = install_user {
+        let n = u.trim().to_lowercase();
+        let ok = !n.is_empty()
+            && n.len() <= 32
+            && n.chars().next().is_some_and(|c| c.is_ascii_lowercase() || c == '_')
+            && n.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-');
+        if ok && !matches!(n.as_str(), "root" | "user" | "messagebus") {
+            return n;
+        }
+    }
+    "user".to_string()
+}
+
+/// Linux login of the primary (installer) account on this system.
+pub fn primary_login(root: &Path) -> String {
+    let passwd = fs::read_to_string("/etc/passwd").unwrap_or_default();
+    let install = fs::read_to_string(root.join("system").join("favor-install.toml")).unwrap_or_default();
+    let install_user = read_install_key(&install, "user");
+    primary_login_from(&passwd, install_user.as_deref())
+}
+
+/// Sanitizes a single path component (login or folder name), returning empty when unsafe.
+pub fn safe_path_component(raw: &str) -> String {
+    let clean: String = raw
+        .trim()
+        .chars()
+        .filter(|c| !matches!(c, '/' | '\\' | ':' | '\0'))
+        .collect();
+    let clean = clean.trim().to_string();
+    if clean.is_empty() || clean == "." || clean == ".." {
+        String::new()
+    } else {
+        clean
+    }
+}
+
+/// Per-user still avatar path: `<favor_root>/users/<login>/avatar.png`.
+pub fn user_avatar_path(root: &Path, login: &str) -> PathBuf {
+    let safe = safe_path_component(login);
+    let safe = if safe.is_empty() { "user".to_string() } else { safe };
+    root.join("users").join(safe).join("avatar.png")
+}
+
+/// Legacy single-user avatar path (`<favor_root>/system/avatar.png`), kept for primary-user compatibility.
+pub fn legacy_avatar_path(root: &Path) -> PathBuf {
+    root.join("system").join("avatar.png")
+}
+
+/// Resolves the still avatar file for a user.
+///
+/// `login == None` means the primary (installer) account, which also falls back to the legacy
+/// `<favor_root>/system/avatar.png`. Added users (`Some(login)`) never fall back to `system/avatar.png`
+/// so the primary user's picture does not leak onto other accounts.
+pub fn resolve_avatar_path(
+    root: &Path,
+    login: Option<&str>,
+    display_name: &str,
+    account_avatar: Option<&str>,
+    home: Option<&Path>,
+) -> Option<PathBuf> {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Some(av) = account_avatar.map(str::trim).filter(|s| !s.is_empty()) {
+        let p = Path::new(av);
+        candidates.push(if p.is_absolute() { p.to_path_buf() } else { root.join(p) });
+    }
+    match login {
+        Some(l) if !l.trim().is_empty() => {
+            candidates.push(user_avatar_path(root, l));
+        }
+        _ => {
+            candidates.push(user_avatar_path(root, &primary_login(root)));
+            candidates.push(legacy_avatar_path(root));
+        }
+    }
+    if let Some(h) = home {
+        candidates.push(h.join(".face"));
+        candidates.push(h.join("avatar.png"));
+    }
+    let dir = safe_path_component(display_name);
+    if !dir.is_empty() {
+        let user_dir = root.join("drive_c").join("Users").join(dir);
+        candidates.push(user_dir.join(".face"));
+        candidates.push(user_dir.join("avatar.png"));
+    }
+    candidates.into_iter().find(|p| p.is_file())
+}
+
+/// Account metadata used by the pure deletion policy [`can_delete_user`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UserSummary {
+    pub login: String,
+    pub uid: u32,
+    pub admin: bool,
+    pub is_primary: bool,
+}
+
+/// Why a user account cannot be deleted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeleteBlockReason {
+    NotAuthorized,
+    NotFound,
+    CannotDeleteSelf,
+    CannotDeletePrimary,
+    CannotDeleteLastAdmin,
+}
+
+/// Builds the combined list of desktop users from `/etc/passwd`, `/etc/group`, and `users.toml`.
+pub fn users_from_system(
+    passwd: &str,
+    group: &str,
+    extras: &[Account],
+    primary_login: &str,
+) -> Vec<UserSummary> {
+    let admin_members = parse_group_members(group, &["wheel", "sudo"]);
+    let passwd_entries = parse_passwd(passwd);
+    let mut out = Vec::new();
+
+    // Primary (installer) account: uid 1000.
+    let primary = passwd_entries
+        .iter()
+        .find(|e| e.uid == crate::SESSION_UID)
+        .map(|e| e.login.clone())
+        .unwrap_or_else(|| primary_login.to_string());
+    out.push(UserSummary {
+        login: primary.clone(),
+        uid: crate::SESSION_UID,
+        admin: true,
+        is_primary: true,
+    });
+
+    for a in extras {
+        if a.login == primary {
+            continue;
+        }
+        let in_admin_group = admin_members.iter().any(|m| m == &a.login);
+        out.push(UserSummary {
+            login: a.login.clone(),
+            uid: a.uid,
+            admin: a.admin || in_admin_group,
+            is_primary: false,
+        });
+    }
+
+    // Include any non-system `/etc/passwd` accounts (uid 1001..60000) not already listed.
+    for e in passwd_entries {
+        if (1001..60000).contains(&e.uid) && !out.iter().any(|u| u.login == e.login) {
+            let is_admin = admin_members.iter().any(|m| m == &e.login);
+            out.push(UserSummary {
+                login: e.login,
+                uid: e.uid,
+                admin: is_admin,
+                is_primary: false,
+            });
+        }
+    }
+
+    out
+}
+
+/// Pure policy deciding whether `actor_login` may delete `target_login`.
+pub fn can_delete_user(
+    users: &[UserSummary],
+    actor_login: &str,
+    actor_is_admin: bool,
+    target_login: &str,
+) -> Result<(), DeleteBlockReason> {
+    if !actor_is_admin {
+        return Err(DeleteBlockReason::NotAuthorized);
+    }
+    let Some(target) = users.iter().find(|u| u.login == target_login) else {
+        return Err(DeleteBlockReason::NotFound);
+    };
+    if target.login == actor_login {
+        return Err(DeleteBlockReason::CannotDeleteSelf);
+    }
+    let admin_count = users.iter().filter(|u| u.admin).count();
+    if target.admin && admin_count <= 1 {
+        return Err(DeleteBlockReason::CannotDeleteLastAdmin);
+    }
+    if target.is_primary {
+        return Err(DeleteBlockReason::CannotDeletePrimary);
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -177,7 +505,7 @@ mod tests {
     #[test]
     fn roundtrip_and_session() {
         let d = tempfile::tempdir().unwrap();
-        let a = Account { login: "anna".into(), name: "Анна".into(), uid: 1001, ..Default::default() };
+        let a = Account { login: "anna".into(), name: "Анна".into(), uid: 1001, home_dir: "Анна".into(), ..Default::default() };
         save(d.path(), &[a.clone()]).unwrap();
         assert_eq!(load(d.path()), vec![a.clone()]);
         assert_eq!(session_extra(d.path()), None);
@@ -185,5 +513,118 @@ mod tests {
         assert_eq!(session_extra(d.path()), Some(a));
         set_session_login(d.path(), None).unwrap();
         assert_eq!(session_login(d.path()), None);
+    }
+
+    #[test]
+    fn parses_passwd_and_groups_and_rewrites_gecos() {
+        let passwd = "\
+# comment
+root:x:0:0:root:/root:/usr/bin/bash
+alex:x:1000:1000:Alex:/home/Alex:/usr/bin/bash
+anna:x:1001:1001:Анна:/home/Анна:/usr/bin/bash
+broken:line
+";
+        let entries = parse_passwd(passwd);
+        assert_eq!(entries.len(), 3);
+        assert_eq!(entries[1].login, "alex");
+        assert_eq!(entries[1].uid, 1000);
+        assert_eq!(entries[1].gecos, "Alex");
+        assert_eq!(entries[1].home, "/home/Alex");
+        assert_eq!(entries[2].login, "anna");
+        assert_eq!(entries[2].uid, 1001);
+
+        let group = "\
+root:x:0:
+wheel:x:10:alex,anna
+sudo:x:27:alex,bob
+video:x:44:alex,anna,bob
+";
+        assert_eq!(parse_group_members(group, &["wheel", "sudo"]), vec!["alex", "anna", "bob"]);
+        assert_eq!(primary_login_from(passwd, Some("Fallback")), "alex");
+        assert_eq!(primary_login_from("", Some("Sotiomake")), "sotiomake");
+        assert_eq!(primary_login_from("", Some("Анна")), "user");
+
+        let renamed = rewrite_passwd_gecos(passwd, "anna", "Анна:Смирнова\n");
+        assert!(renamed.contains("anna:x:1001:1001:АннаСмирнова:/home/Анна:/usr/bin/bash"));
+        assert!(renamed.contains("alex:x:1000:1000:Alex:/home/Alex:/usr/bin/bash"));
+
+        let renamed_primary = rewrite_passwd_gecos_by_uid(passwd, 1000, "Александр");
+        assert!(renamed_primary.contains("alex:x:1000:1000:Александр:/home/Alex:/usr/bin/bash"));
+    }
+
+    #[test]
+    fn deletion_policy_blocks_self_primary_non_admin_and_last_admin() {
+        let passwd = "\
+root:x:0:0:root:/root:/usr/bin/bash
+alex:x:1000:1000:Alex:/home/Alex:/usr/bin/bash
+anna:x:1001:1001:Анна:/home/Анна:/usr/bin/bash
+ivan:x:1002:1002:Иван:/home/Иван:/usr/bin/bash
+";
+        let group = "wheel:x:10:alex,anna\n";
+        let extras = vec![
+            Account { login: "anna".into(), name: "Анна".into(), uid: 1001, admin: true, ..Default::default() },
+            Account { login: "ivan".into(), name: "Иван".into(), uid: 1002, admin: false, ..Default::default() },
+        ];
+        let list = users_from_system(passwd, group, &extras, "alex");
+        assert_eq!(list.len(), 3);
+
+        // Primary admin can delete both an extra standard user and an extra admin (2 admins exist).
+        assert_eq!(can_delete_user(&list, "alex", true, "ivan"), Ok(()));
+        assert_eq!(can_delete_user(&list, "alex", true, "anna"), Ok(()));
+        // Cannot delete self.
+        assert_eq!(can_delete_user(&list, "alex", true, "alex"), Err(DeleteBlockReason::CannotDeleteSelf));
+        // Standard user cannot delete anyone.
+        assert_eq!(can_delete_user(&list, "ivan", false, "anna"), Err(DeleteBlockReason::NotAuthorized));
+        // Added admin cannot delete primary system account.
+        assert_eq!(can_delete_user(&list, "anna", true, "alex"), Err(DeleteBlockReason::CannotDeletePrimary));
+        // Added admin can delete another non-primary user.
+        assert_eq!(can_delete_user(&list, "anna", true, "ivan"), Ok(()));
+        // Missing user -> NotFound.
+        assert_eq!(can_delete_user(&list, "alex", true, "ghost"), Err(DeleteBlockReason::NotFound));
+
+        // Last admin protection (synthetic case where target is the sole admin).
+        let single_admin = vec![
+            UserSummary { login: "boss".into(), uid: 1001, admin: true, is_primary: false },
+            UserSummary { login: "guest".into(), uid: 1002, admin: false, is_primary: false },
+        ];
+        assert_eq!(
+            can_delete_user(&single_admin, "guest", true, "boss"),
+            Err(DeleteBlockReason::CannotDeleteLastAdmin)
+        );
+    }
+
+    #[test]
+    fn per_user_avatar_resolution_and_legacy_fallback() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path();
+        fs::create_dir_all(root.join("system")).unwrap();
+        fs::write(legacy_avatar_path(root), b"legacy").unwrap();
+
+        // Primary user falls back to legacy system/avatar.png.
+        assert_eq!(
+            resolve_avatar_path(root, None, "Alex", None, None),
+            Some(legacy_avatar_path(root))
+        );
+        // Added user does NOT inherit legacy system/avatar.png.
+        assert_eq!(resolve_avatar_path(root, Some("anna"), "Анна", None, None), None);
+
+        // Added user's own avatar under users/<login>/avatar.png is resolved.
+        let anna_av = user_avatar_path(root, "anna");
+        fs::create_dir_all(anna_av.parent().unwrap()).unwrap();
+        fs::write(&anna_av, b"anna-png").unwrap();
+        assert_eq!(
+            resolve_avatar_path(root, Some("anna"), "Анна", None, None),
+            Some(anna_av)
+        );
+
+        // ~/.face works too.
+        let home = root.join("drive_c/Users/Ivan");
+        fs::create_dir_all(&home).unwrap();
+        let face = home.join(".face");
+        fs::write(&face, b"face").unwrap();
+        assert_eq!(
+            resolve_avatar_path(root, Some("ivan"), "Иван", None, Some(&home)),
+            Some(face)
+        );
     }
 }

@@ -97,6 +97,7 @@ component RollGlyph inherits Rectangle {
 export struct LockUser {
     name: string,
     initial: string,
+    avatar: image,
     live: int,
     selected: bool,
 }
@@ -349,7 +350,8 @@ export component LockScreen inherits Rectangle {
                     border-radius: 18px;
                     clip: true;
                     background: @linear-gradient(135deg, Theme.accent 0%, #6366F1 100%);
-                    if u.live < 0: Text { text: u.initial; color: #FFFFFF; font-size: 15px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                    if u.live < 0 && u.avatar.width > 0: Image { width: parent.width; height: parent.height; source: u.avatar; image-fit: cover; }
+                    if u.live < 0 && u.avatar.width == 0: Text { text: u.initial; color: #FFFFFF; font-size: 15px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
                     if u.live >= 0: LiveAvatar { kind: u.live; width: parent.width; height: parent.height; }
                     Rectangle { border-radius: 18px; border-width: 1px; border-color: #FFFFFF4D; }
                 }

@@ -33,6 +33,8 @@ export struct OtherUser {
     login: string,
     name: string,
     initial: string,
+    avatar: image,
+    live-avatar: int,
     admin: bool,
     removable: bool,
 }
@@ -3299,6 +3301,11 @@ component LanguagePage inherits VerticalLayout {
 // ---------------------------------------------------------------------------
 component UsersPage inherits VerticalLayout {
     in-out property <string> user-name;
+    in property <string> user-login;
+    in property <bool> is-admin: true;
+    in property <string> name-hint;
+    in property <string> name-status;
+    in property <bool> name-status-ok: true;
     in-out property <string> hostname;
     in property <bool> has-password;
     in-out property <bool> auto-login;
@@ -3327,13 +3334,11 @@ component UsersPage inherits VerticalLayout {
     in-out property <string> add-password2;
     in-out property <bool> add-admin;
     callback add-user();
-    callback remove-user(string, bool);
+    callback ask-remove-user(int);
     // Bumped by Settings after a person was added: the form closes.
     in property <int> users-version;
     changed users-version => { self.add-open = false; }
     property <bool> add-open: false;
-    property <string> confirm-login;
-    property <bool> delete-files: false;
 
     spacing: Theme.gap-l;
     alignment: start;
@@ -3376,8 +3381,15 @@ component UsersPage inherits VerticalLayout {
                 VerticalLayout {
                     alignment: center;
                     horizontal-stretch: 1;
-                    Text { text: root.user-name; color: Theme.text; font-size: Theme.font-xl; font-weight: 700; }
-                    Caption { text: @tr("Administrator"); }
+                    spacing: 2px;
+                    Text { text: root.user-name; color: Theme.text; font-size: Theme.font-xl; font-weight: 700; overflow: elide; }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: start;
+                        if root.user-login != "": Text { text: "@" + root.user-login; color: Theme.text-faint; font-size: Theme.font-s; vertical-alignment: center; }
+                        if root.user-login != "": Text { text: "·"; color: Theme.text-faint; font-size: Theme.font-s; vertical-alignment: center; }
+                        Caption { text: root.is-admin ? @tr("Administrator") : @tr("Standard user"); }
+                    }
                 }
                 VerticalLayout {
                     alignment: center;
@@ -3462,6 +3474,13 @@ component UsersPage inherits VerticalLayout {
                     Button { text: @tr("Save"); clicked => { root.save-names(); } }
                 }
             }
+            if root.name-hint != "": Caption { text: root.name-hint; }
+            if root.name-status != "": Text {
+                text: root.name-status;
+                color: root.name-status-ok ? Theme.ok : Theme.danger;
+                font-size: Theme.font-s;
+                wrap: word-wrap;
+            }
         }
     }
 
@@ -3519,49 +3538,82 @@ component UsersPage inherits VerticalLayout {
             ? @tr("Each person gets their own home folder and signs in from the lock screen.")
             : @tr("Only an administrator can add or remove people.");
         for u[i] in root.others: Rectangle {
-            height: root.confirm-login == u.login ? 104px : 60px;
-            VerticalLayout {
+            height: 64px;
+            background: row-ta.has-hover ? Theme.surface-hover : transparent;
+            animate background { duration: Theme.fast; }
+            row-ta := TouchArea { }
+            HorizontalLayout {
                 padding-left: 16px;
                 padding-right: 12px;
-                padding-top: 8px;
-                padding-bottom: 8px;
-                spacing: 8px;
-                HorizontalLayout {
-                    spacing: 12px;
-                    Rectangle {
-                        width: 40px;
-                        height: 40px;
-                        border-radius: 20px;
-                        background: @linear-gradient(135deg, Theme.accent 0%, Theme.accent.mix(#8B5CF6, 0.5) 100%);
-                        Text { text: u.initial; color: Theme.text-on-accent; font-size: 16px; font-weight: 700; }
+                padding-top: 10px;
+                padding-bottom: 10px;
+                spacing: 12px;
+                Rectangle {
+                    width: 42px;
+                    height: 42px;
+                    border-radius: 21px;
+                    clip: true;
+                    background: @linear-gradient(135deg, Theme.accent 0%, Theme.accent.mix(#8B5CF6, 0.5) 100%);
+                    border-width: 1px;
+                    border-color: Theme.border-strong;
+                    if u.live-avatar >= 0: LiveAvatar {
+                        width: parent.width;
+                        height: parent.height;
+                        kind: u.live-avatar;
+                        animate: row-ta.has-hover;
                     }
-                    VerticalLayout {
-                        alignment: center;
-                        horizontal-stretch: 1;
-                        Text { text: u.name; color: Theme.text; font-size: Theme.font-m; font-weight: 500; overflow: elide; }
-                        Text { text: u.admin ? @tr("Administrator") : @tr("Standard user"); color: Theme.text-dim; font-size: Theme.font-s; }
+                    if u.live-avatar < 0 && u.avatar.width > 0: Image {
+                        width: parent.width;
+                        height: parent.height;
+                        source: u.avatar;
+                        image-fit: cover;
                     }
-                    if u.removable && root.can-manage && root.confirm-login != u.login: VerticalLayout {
-                        alignment: center;
-                        Button { text: @tr("Remove"); kind: ButtonKind.flat; clicked => { root.confirm-login = u.login; root.delete-files = false; } }
+                    if u.live-avatar < 0 && u.avatar.width == 0: Text {
+                        text: u.initial;
+                        color: Theme.text-on-accent;
+                        font-size: 16px;
+                        font-weight: 700;
                     }
                 }
-                if root.confirm-login == u.login: HorizontalLayout {
-                    spacing: 10px;
-                    VerticalLayout {
-                        alignment: center;
-                        horizontal-stretch: 1;
-                        HorizontalLayout {
-                            spacing: 8px;
-                            Toggle { checked <=> root.delete-files; }
-                            Text { text: @tr("Also delete their files"); color: Theme.text-dim; font-size: Theme.font-s; vertical-alignment: center; }
-                        }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Text { text: u.name; color: Theme.text; font-size: Theme.font-m; font-weight: 600; overflow: elide; }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: start;
+                        if u.login != "": Text { text: "@" + u.login; color: Theme.text-faint; font-size: Theme.font-s; }
+                        if u.login != "": Text { text: "·"; color: Theme.text-faint; font-size: Theme.font-s; }
+                        Text { text: u.admin ? @tr("Administrator") : @tr("Standard user"); color: Theme.text-dim; font-size: Theme.font-s; }
                     }
-                    Button { text: @tr("Remove"); kind: ButtonKind.danger; clicked => { root.remove-user(u.login, root.delete-files); root.confirm-login = ""; } }
-                    Button { text: @tr("Cancel"); kind: ButtonKind.flat; clicked => { root.confirm-login = ""; } }
+                }
+                if u.removable && root.can-manage: VerticalLayout {
+                    alignment: center;
+                    Button { text: @tr("Remove"); kind: ButtonKind.flat; clicked => { root.ask-remove-user(i); } }
                 }
             }
             Rectangle { y: parent.height - 1px; x: 16px; width: parent.width - 32px; height: 1px; background: Theme.border; }
+        }
+        if root.users-message != "": Rectangle {
+            background: Theme.danger.transparentize(0.88);
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-top: 10px;
+                padding-bottom: 10px;
+                spacing: 10px;
+                Image { source: Icons.warning; width: 16px; height: 16px; colorize: Theme.danger; }
+                Text {
+                    text: root.users-message;
+                    color: Theme.danger;
+                    font-size: Theme.font-s;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+            }
+            Rectangle { y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.danger.transparentize(0.72); }
         }
         if root.can-manage && !root.add-open: Rectangle {
             height: 56px;
@@ -3590,7 +3642,6 @@ component UsersPage inherits VerticalLayout {
                 Toggle { checked <=> root.add-admin; }
                 Text { text: @tr("Administrator: may change system settings and install software for everyone"); color: Theme.text-dim; font-size: Theme.font-s; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
             }
-            if root.users-message != "": Text { text: root.users-message; color: Theme.danger; font-size: Theme.font-s; wrap: word-wrap; }
             HorizontalLayout {
                 spacing: 10px;
                 alignment: end;
@@ -4252,7 +4303,19 @@ export component SettingsWindow inherits Window {
     in-out property <string> add-user-password2;
     in-out property <bool> add-user-admin;
     callback add-user();
+    callback ask-remove-user(int);
     callback remove-user(string, bool);
+    in-out property <bool> del-user-open: false;
+    in-out property <string> del-user-login;
+    in-out property <string> del-user-name;
+    in-out property <string> del-user-initial;
+    in-out property <image> del-user-avatar;
+    in-out property <int> del-user-live-avatar: -1;
+    in-out property <bool> del-user-admin;
+    in-out property <bool> del-user-delete-files: false;
+    in-out property <string> del-user-title;
+    in-out property <string> del-user-body;
+    in-out property <string> del-user-files-hint;
     in-out property <string> apps-query;
     in-out property <int> app-busy: -1;
     in-out property <string> app-error;
@@ -4383,6 +4446,11 @@ export component SettingsWindow inherits Window {
     callback amd-gpu-overclock-toggled(bool);
     // Users
     in-out property <string> user-name;
+    in property <string> user-login;
+    in property <bool> user-is-admin: true;
+    in property <string> user-name-hint;
+    in-out property <string> user-name-status;
+    in-out property <bool> user-name-status-ok: true;
     in-out property <string> hostname;
     in property <bool> has-password;
     in-out property <bool> auto-login;
@@ -4763,6 +4831,11 @@ export component SettingsWindow inherits Window {
                     }
                     if root.section == 10: UsersPage {
                         user-name <=> root.user-name;
+                        user-login: root.user-login;
+                        is-admin: root.user-is-admin;
+                        name-hint: root.user-name-hint;
+                        name-status: root.user-name-status;
+                        name-status-ok: root.user-name-status-ok;
                         hostname <=> root.hostname;
                         has-password: root.has-password;
                         auto-login <=> root.auto-login;
@@ -4776,8 +4849,8 @@ export component SettingsWindow inherits Window {
                         avatars: root.avatars;
                         avatar-index: root.avatar-index;
                         live-avatar <=> root.live-avatar;
-                        pick-avatar(i) => { root.pick-avatar(i); root.changed(); }
-                        remove-avatar => { root.remove-avatar(); root.changed(); }
+                        pick-avatar(i) => { root.pick-avatar(i); }
+                        remove-avatar => { root.remove-avatar(); }
                         save-names => { root.save-names(); }
                         change-password => { root.change-password(); }
                         changed => { root.changed(); }
@@ -4790,7 +4863,7 @@ export component SettingsWindow inherits Window {
                         add-password2 <=> root.add-user-password2;
                         add-admin <=> root.add-user-admin;
                         add-user => { root.add-user(); }
-                        remove-user(l, f) => { root.remove-user(l, f); }
+                        ask-remove-user(i) => { root.ask-remove-user(i); }
                     }
                     if root.section == 11: UpdatesPage {
                         version: root.os-version;
@@ -4905,6 +4978,140 @@ export component SettingsWindow inherits Window {
                         battery-percent <=> root.battery-percent;
                         power-mode-selected(m) => { root.power-mode-selected(m); }
                         changed => { root.changed(); }
+                    }
+                }
+            }
+        }
+    }
+
+    // User removal confirmation dialog.
+    if root.del-user-open: Rectangle {
+        background: Theme.scrim;
+        TouchArea { clicked => { root.del-user-open = false; } }
+        Rectangle {
+            width: min(460px, parent.width - 40px);
+            height: del-dlg.preferred-height;
+            border-radius: Theme.radius-l;
+            background: Theme.window-solid;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            drop-shadow-blur: 36px;
+            drop-shadow-color: #00000070;
+            TouchArea { }
+            del-dlg := VerticalLayout {
+                padding: 22px;
+                spacing: 14px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    Rectangle {
+                        width: 34px;
+                        height: 34px;
+                        border-radius: 10px;
+                        background: Theme.danger.transparentize(0.84);
+                        Image { source: Icons.trash; width: 18px; height: 18px; colorize: Theme.danger; }
+                    }
+                    Text {
+                        text: root.del-user-title;
+                        font-size: Theme.font-l;
+                        font-weight: 700;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        wrap: word-wrap;
+                    }
+                    IconButton { icon: Icons.close; clicked => { root.del-user-open = false; } }
+                }
+                Rectangle {
+                    border-radius: Theme.radius-m;
+                    background: Theme.surface-2;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    HorizontalLayout {
+                        padding: 12px;
+                        spacing: 12px;
+                        Rectangle {
+                            width: 44px;
+                            height: 44px;
+                            border-radius: 22px;
+                            clip: true;
+                            background: @linear-gradient(135deg, Theme.accent 0%, Theme.accent.mix(#8B5CF6, 0.5) 100%);
+                            border-width: 1px;
+                            border-color: Theme.border-strong;
+                            if root.del-user-live-avatar >= 0: LiveAvatar {
+                                width: parent.width;
+                                height: parent.height;
+                                kind: root.del-user-live-avatar;
+                                animate: false;
+                            }
+                            if root.del-user-live-avatar < 0 && root.del-user-avatar.width > 0: Image {
+                                width: parent.width;
+                                height: parent.height;
+                                source: root.del-user-avatar;
+                                image-fit: cover;
+                            }
+                            if root.del-user-live-avatar < 0 && root.del-user-avatar.width == 0: Text {
+                                text: root.del-user-initial;
+                                color: Theme.text-on-accent;
+                                font-size: 17px;
+                                font-weight: 700;
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            spacing: 2px;
+                            Text { text: root.del-user-name; color: Theme.text; font-size: Theme.font-m; font-weight: 600; overflow: elide; }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: start;
+                                if root.del-user-login != "": Text { text: "@" + root.del-user-login; color: Theme.text-faint; font-size: Theme.font-s; }
+                                if root.del-user-login != "": Text { text: "·"; color: Theme.text-faint; font-size: Theme.font-s; }
+                                Text { text: root.del-user-admin ? @tr("Administrator") : @tr("Standard user"); color: Theme.text-dim; font-size: Theme.font-s; }
+                            }
+                        }
+                    }
+                }
+                Text {
+                    text: root.del-user-body;
+                    color: Theme.text-dim;
+                    font-size: Theme.font-s + 1px;
+                    wrap: word-wrap;
+                }
+                Rectangle {
+                    border-radius: Theme.radius-m;
+                    background: root.del-user-delete-files ? Theme.danger.transparentize(0.90) : Theme.surface-2;
+                    border-width: 1px;
+                    border-color: root.del-user-delete-files ? Theme.danger.transparentize(0.55) : Theme.border;
+                    animate background { duration: Theme.fast; }
+                    animate border-color { duration: Theme.fast; }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.del-user-delete-files = !root.del-user-delete-files; }
+                    }
+                    HorizontalLayout {
+                        padding: 12px;
+                        spacing: 12px;
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            spacing: 3px;
+                            Text { text: @tr("Also delete their files"); color: Theme.text; font-size: Theme.font-m; font-weight: 600; }
+                            Text { text: root.del-user-files-hint; color: root.del-user-delete-files ? Theme.danger : Theme.text-dim; font-size: Theme.font-s; wrap: word-wrap; }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Toggle { checked <=> root.del-user-delete-files; }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 10px;
+                    Button { text: @tr("Cancel"); clicked => { root.del-user-open = false; } }
+                    Button {
+                        text: @tr("Remove");
+                        kind: ButtonKind.danger;
+                        clicked => { root.remove-user(root.del-user-login, root.del-user-delete-files); }
                     }
                 }
             }

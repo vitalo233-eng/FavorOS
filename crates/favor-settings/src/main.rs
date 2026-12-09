@@ -420,7 +420,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let Some(ui) = weak.upgrade() else { return };
         let mut s = s2.borrow_mut();
         let audio_before = s.audio.clone();
+        let live_before = s.session.live_avatar;
         store_from(&ui, &mut s);
+        if s.session.live_avatar != live_before {
+            account::sync_live_avatar(&root2, &s);
+        }
         // Preview: system sounds switched on or their volume moved.
         if s.audio != audio_before && s.audio.system_sounds_enabled {
             favor_config::sound::play_at(favor_config::sound::event::BELL, s.audio.system_sounds_volume);
@@ -478,7 +482,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     power::wire(&ui);
     keyboard::wire(&ui, &root);
     account::load(&ui, &root, &settings.borrow());
-    account::wire(&ui, &root);
+    account::wire(&ui, &root, settings.clone());
     display::wire(&ui);
     updates::wire(&ui, &root);
     about::wire(&ui);
@@ -502,6 +506,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 clock::relabel(&ui, code);
                 keyboard::relabel(&ui, &root);
                 display::relabel(&ui, code);
+                account::relabel(&ui, code);
+                users::relabel(&ui, code);
             }
         });
     }
@@ -711,6 +717,7 @@ pub mod shots {
         clock::relabel(&ui, lang);
         keyboard::relabel(&ui, std::path::Path::new("/nonexistent"));
         display::relabel(&ui, lang);
+        users::demo_data(&ui, lang);
 
         for (section, slug) in PAGES {
             for dark in [true, false] {
@@ -761,6 +768,16 @@ pub mod shots {
         ui.set_bt_pair_mode(1);
         render_frame(&window, w, h, &dir.join("02-bluetooth-pair-dialog-dark.png"))?;
         ui.set_bt_pair_mode(0);
+
+        // Extra screenshots of the Users removal confirmation dialog (dark + light).
+        ui.set_section(10);
+        users::demo_delete_dialog(&ui, lang);
+        for dark in [true, false] {
+            ui.set_dark(dark);
+            let suffix = if dark { "dark" } else { "light" };
+            render_frame(&window, w, h, &dir.join(format!("11-users-delete-dialog-{suffix}.png")))?;
+        }
+        ui.set_del_user_open(false);
 
         Ok(())
     }

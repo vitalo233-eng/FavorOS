@@ -85,6 +85,29 @@ pub struct LockAccount {
     pub name: String,
     pub live: i32,
     pub hash: Option<String>,
+    pub avatar_path: Option<PathBuf>,
+}
+
+fn account_home_dir(
+    favor_root: &Path,
+    pw_entries: &[favor_config::users::PasswdEntry],
+    login: &str,
+    dir_hint: &str,
+) -> Option<PathBuf> {
+    if let Some(entry) = pw_entries.iter().find(|e| e.login == login) {
+        let p = PathBuf::from(&entry.home);
+        if p.is_dir() {
+            return Some(p);
+        }
+    }
+    let safe = favor_config::users::safe_path_component(dir_hint);
+    if !safe.is_empty() {
+        let p = favor_root.join("drive_c").join("Users").join(safe);
+        if p.is_dir() {
+            return Some(p);
+        }
+    }
+    None
 }
 
 /// Everyone who can sign in: the installer's account first, then the people added in Settings.
@@ -92,31 +115,71 @@ pub struct LockAccount {
 pub fn lock_accounts(settings: &Settings, favor_root: &Path) -> (Vec<LockAccount>, usize) {
     let current = favor_config::users::session_login(favor_root);
     let extras = favor_config::users::load(favor_root);
+    let passwd = fs::read_to_string("/etc/passwd").unwrap_or_default();
+    let pw_entries = favor_config::users::parse_passwd(&passwd);
+    let primary_login = favor_config::users::primary_login(favor_root);
+    let install_raw = fs::read_to_string(install_config_path(favor_root)).unwrap_or_default();
+    let install_login = parse_top_level_toml_string(&install_raw, "user").unwrap_or_default();
+
     let session_name = if !settings.session.user_name.trim().is_empty() {
         settings.session.user_name.trim().to_string()
     } else {
         load_install_user_name(favor_root).unwrap_or_else(|| "User".to_string())
     };
     let mut out = Vec::new();
-    let primary = if current.is_some() {
-        let (n, l) = favor_config::users::primary_stash(favor_root)
-            .unwrap_or_else(|| (load_install_user_name(favor_root).unwrap_or_else(|| "User".into()), 0));
-        LockAccount { login: None, name: n, live: l, hash: load_password_hash(favor_root) }
+    let (primary_name, primary_live) = if current.is_some() {
+        favor_config::users::primary_stash(favor_root)
+            .filter(|(n, _)| !n.trim().is_empty())
+            .unwrap_or_else(|| (load_install_user_name(favor_root).unwrap_or_else(|| "User".into()), -1))
     } else {
-        LockAccount { login: None, name: session_name.clone(), live: settings.session.live_avatar, hash: load_password_hash(favor_root) }
+        (session_name.clone(), settings.session.live_avatar)
     };
-    out.push(primary);
+    let primary_home = account_home_dir(
+        favor_root,
+        &pw_entries,
+        &primary_login,
+        if install_login.trim().is_empty() { &primary_name } else { &install_login },
+    );
+    let primary_avatar = favor_config::users::resolve_avatar_path(
+        favor_root,
+        None,
+        &primary_name,
+        None,
+        primary_home.as_deref(),
+    );
+    out.push(LockAccount {
+        login: None,
+        name: primary_name,
+        live: primary_live,
+        hash: load_password_hash(favor_root),
+        avatar_path: primary_avatar,
+    });
     let mut cur = 0;
     for a in extras {
         let is_cur = current.as_deref() == Some(a.login.as_str());
         if is_cur {
             cur = out.len();
         }
+        let dir_hint = if !a.home_dir.trim().is_empty() {
+            a.home_dir.as_str()
+        } else {
+            a.name.as_str()
+        };
+        let home = account_home_dir(favor_root, &pw_entries, &a.login, dir_hint);
+        let acct_av = (!a.avatar.trim().is_empty()).then_some(a.avatar.as_str());
+        let avatar_path = favor_config::users::resolve_avatar_path(
+            favor_root,
+            Some(&a.login),
+            &a.name,
+            acct_av,
+            home.as_deref(),
+        );
         out.push(LockAccount {
             name: if is_cur { session_name.clone() } else { a.name.clone() },
             live: if is_cur { settings.session.live_avatar } else { a.live_avatar },
             hash: (!a.password_hash.trim().is_empty()).then(|| a.password_hash.trim().to_string()),
             login: Some(a.login),
+            avatar_path,
         });
     }
     (out, cur)
@@ -187,16 +250,18 @@ pub fn load_password_hash(favor_root: &Path) -> Option<String> {
     }
 }
 
-/// Loads the installed user display name from `favor-install.toml` as a fallback.
+/// Loads the installed user display name from `favor-install.toml` (`display_name` first, then `user`).
 pub fn load_install_user_name(favor_root: &Path) -> Option<String> {
     let raw = fs::read_to_string(install_config_path(favor_root)).ok()?;
-    let user = parse_top_level_toml_string(&raw, "user")?;
-    let trimmed = user.trim();
-    if trimmed.is_empty() {
-        None
-    } else {
-        Some(trimmed.to_string())
+    for key in ["display_name", "user"] {
+        if let Some(val) = parse_top_level_toml_string(&raw, key) {
+            let trimmed = val.trim();
+            if !trimmed.is_empty() {
+                return Some(trimmed.to_string());
+            }
+        }
     }
+    None
 }
 
 /// Returns `true` if the session should start on the lock/login screen according to
@@ -286,7 +351,7 @@ pub struct LockScreenLayer {
     accounts: Vec<LockAccount>,
     current: usize,
     selected: usize,
-    session_avatar: Option<Image>,
+    account_avatars: Vec<Option<Image>>,
     open: bool,
     needs_password: bool,
     stored_hash: Option<String>,
@@ -407,7 +472,7 @@ impl LockScreenLayer {
             accounts: Vec::new(),
             current: 0,
             selected: 0,
-            session_avatar: None,
+            account_avatars: Vec::new(),
             open: false,
             needs_password: false,
             stored_hash: None,
@@ -513,8 +578,10 @@ impl LockScreenLayer {
         );
 
         let (accounts, current) = lock_accounts(settings, favor_root);
-        let user = accounts[current].name.clone();
-        self.session_avatar = load_user_avatar(favor_root, &user);
+        self.account_avatars = accounts
+            .iter()
+            .map(|a| a.avatar_path.as_deref().and_then(load_avatar_from_path))
+            .collect();
         if accounts != self.accounts || current != self.current {
             self.accounts = accounts;
             self.current = current;
@@ -533,7 +600,7 @@ impl LockScreenLayer {
         if self.component.get_user_name().as_str() != a.name {
             self.component.set_user_name(SharedString::from(a.name.as_str()));
         }
-        let still = if self.selected == self.current { self.session_avatar.clone() } else { None };
+        let still = self.account_avatars.get(self.selected).and_then(|o| o.clone());
         self.component.set_avatar(still.unwrap_or_default());
         self.component.set_live_avatar(a.live.clamp(-1, 9));
         let rows: Vec<LockUser> = self
@@ -543,6 +610,7 @@ impl LockScreenLayer {
             .map(|(i, a)| LockUser {
                 name: a.name.as_str().into(),
                 initial: a.name.trim().chars().next().map(|c| c.to_uppercase().collect::<String>()).unwrap_or_else(|| "?".into()).into(),
+                avatar: self.account_avatars.get(i).and_then(|o| o.clone()).unwrap_or_default(),
                 live: a.live.clamp(-1, 9),
                 selected: i == self.selected,
             })
@@ -1031,16 +1099,7 @@ fn is_modifier_or_lock_keysym(keysym: u32) -> bool {
     )
 }
 
-fn load_user_avatar(favor_root: &Path, user: &str) -> Option<Image> {
-    let candidates = [
-        favor_root.join("system").join("avatar.png"),
-        favor_root
-            .join("drive_c")
-            .join("Users")
-            .join(user)
-            .join("avatar.png"),
-    ];
-    let path = candidates.into_iter().find(|p| p.is_file())?;
+fn load_avatar_from_path(path: &Path) -> Option<Image> {
     let bytes = fs::read(path).ok()?;
     let dyn_img = image::load_from_memory(&bytes).ok()?;
     let rgba = dyn_img.to_rgba8();
@@ -1211,6 +1270,71 @@ mod tests {
             std::thread::sleep(Duration::from_millis(2));
         }
         assert_eq!(layer.take_actions(), vec![LockAction::Unlocked]);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn lock_accounts_reads_display_name_and_per_user_avatars() {
+        let dir = std::env::temp_dir().join(format!("favor-lock-avatars-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("system")).expect("system");
+        fs::write(
+            install_config_path(&dir),
+            "user = \"alex\"\ndisplay_name = \"Алексей\"\n",
+        )
+        .expect("install toml");
+
+        // Primary user has legacy avatar; anna has her own per-user avatar; ivan has none.
+        let primary_av = dir.join("system").join("avatar.png");
+        fs::write(&primary_av, b"primary").expect("primary av");
+        let anna_av = favor_config::users::user_avatar_path(&dir, "anna");
+        fs::create_dir_all(anna_av.parent().expect("parent")).expect("anna dir");
+        fs::write(&anna_av, b"anna").expect("anna av");
+
+        favor_config::users::save(
+            &dir,
+            &[
+                favor_config::users::Account {
+                    login: "anna".into(),
+                    name: "Анна".into(),
+                    uid: 1001,
+                    admin: true,
+                    password_hash: String::new(),
+                    linux_hash: String::new(),
+                    live_avatar: -1,
+                    avatar: anna_av.to_string_lossy().into_owned(),
+                    home_dir: "Анна".into(),
+                },
+                favor_config::users::Account {
+                    login: "ivan".into(),
+                    name: "Иван".into(),
+                    uid: 1002,
+                    admin: false,
+                    password_hash: String::new(),
+                    linux_hash: String::new(),
+                    live_avatar: -1,
+                    avatar: String::new(),
+                    home_dir: "Иван".into(),
+                },
+            ],
+        )
+        .expect("save users");
+
+        let mut settings = Settings::default();
+        settings.session.user_name = String::new();
+        settings.session.live_avatar = -1;
+
+        let (accounts, cur) = lock_accounts(&settings, &dir);
+        assert_eq!(cur, 0);
+        assert_eq!(accounts.len(), 3);
+        assert_eq!(accounts[0].name, "Алексей");
+        assert_eq!(accounts[0].avatar_path.as_deref(), Some(primary_av.as_path()));
+        assert_eq!(accounts[1].name, "Анна");
+        assert_eq!(accounts[1].avatar_path.as_deref(), Some(anna_av.as_path()));
+        // Ivan must NOT inherit the primary user's legacy system/avatar.png.
+        assert_eq!(accounts[2].name, "Иван");
+        assert_eq!(accounts[2].avatar_path, None);
 
         let _ = fs::remove_dir_all(&dir);
     }

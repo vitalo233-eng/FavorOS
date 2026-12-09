@@ -921,6 +921,7 @@ fn run_stage2() {
         .filter(|s| !s.is_empty());
 
     let mut installed_user = "User".to_string();
+    let mut installed_display_name = String::new();
     let mut linux_hash = String::new();
     if let Some(ref dev) = installed_dev {
         println!("[favor-init] Активен установленный системный том {dev} -> /var/lib/favoros (C:\\)");
@@ -930,6 +931,11 @@ fn run_stage2() {
                     let clean = val.trim().trim_matches('"');
                     if !clean.is_empty() {
                         installed_user = clean.to_string();
+                    }
+                } else if let Some(val) = line.strip_prefix("display_name = ") {
+                    let clean = val.trim().trim_matches('"');
+                    if !clean.is_empty() {
+                        installed_display_name = clean.to_string();
                     }
                 } else if let Some(val) = line.strip_prefix("linux_password_hash = ") {
                     linux_hash = val.trim().trim_matches('"').to_string();
@@ -1019,6 +1025,18 @@ fn run_stage2() {
     // 7. Bring up networking (loopback + eth0 DHCP via dhcpcd in background),
     //    modern nftables firewall, remote access daemons (SSH/RDP), & Flatpak/Flathub store
     favor_sysroot::accounts::apply(&installed_user, &linux_hash);
+    if !installed_display_name.is_empty() {
+        if let Ok(pw) = fs::read_to_string("/etc/passwd") {
+            let updated = favor_config::users::rewrite_passwd_gecos_by_uid(
+                &pw,
+                favor_config::SESSION_UID,
+                &installed_display_name,
+            );
+            if updated != pw {
+                let _ = fs::write("/etc/passwd", updated);
+            }
+        }
+    }
     // Everyone added in Settings → Users.
     favor_sysroot::accounts::apply_extra(favor_root);
     apply_timezone(favor_root);
@@ -2318,7 +2336,21 @@ fn favor_session_env(favor_root: &Path) -> Vec<(String, String)> {
         ("WEZTERM_CONFIG_FILE".into(), "/etc/wezterm/wezterm.lua".into()),
         ("HOME".into(), {
             // The session's person: someone added in Settings → Users, or the installer's account.
-            let name = favor_config::users::session_extra(favor_root).map(|a| a.name).or_else(|| key("user_name"));
+            // Keep home directory bound to the login/home_dir even after the display name is renamed.
+            let name = favor_config::users::session_extra(favor_root)
+                .map(|a| if !a.home_dir.trim().is_empty() { a.home_dir } else { a.name })
+                .or_else(|| {
+                    fs::read_to_string(favor_root.join("system/favor-install.toml"))
+                        .ok()
+                        .and_then(|raw| {
+                            raw.lines().find_map(|l| {
+                                let rest = l.trim().strip_prefix("user")?.trim_start().strip_prefix('=')?;
+                                let clean = rest.trim().trim_matches('"');
+                                (!clean.is_empty()).then(|| clean.to_string())
+                            })
+                        })
+                })
+                .or_else(|| key("user_name"));
             session_home(favor_root, name.as_deref())
         }),
         ("FAVOR_ROOT".into(), favor_root.to_string_lossy().into_owned()),
