@@ -1197,6 +1197,8 @@ for svc in org.freedesktop.portal.Desktop org.freedesktop.portal.Documents org.f
     [[ -f "/usr/share/dbus-1/services/${svc}.service" ]] && cp "/usr/share/dbus-1/services/${svc}.service" "${ROOTFS_DIR}/usr/share/dbus-1/services/"
 done
 cp "${ROOT_DIR}/crates/favor-portal/data/org.freedesktop.impl.portal.desktop.favor.service" "${ROOTFS_DIR}/usr/share/dbus-1/services/"
+# «Show in folder» in each person's session (Flatpak apps, browsers through the portal).
+cp "${ROOT_DIR}/crates/favor-portal/data/org.freedesktop.FileManager1.service" "${ROOTFS_DIR}/usr/share/dbus-1/services/"
 cp "${ROOT_DIR}/crates/favor-notifyd/data/org.freedesktop.Notifications.service" "${ROOTFS_DIR}/usr/share/dbus-1/services/"
 cp "${ROOT_DIR}/crates/favor-portal/data/favor.portal" "${ROOTFS_DIR}/usr/share/xdg-desktop-portal/portals/"
 cp "${ROOT_DIR}/crates/favor-portal/data/favor-portals.conf" "${ROOTFS_DIR}/usr/share/xdg-desktop-portal/"

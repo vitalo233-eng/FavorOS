@@ -211,12 +211,85 @@ impl Settings {
     }
 }
 
+/// `org.freedesktop.FileManager1` in the person's own session: «Show in folder» from Flatpak
+/// apps and browsers goes through the portal, which asks this bus (favor-notifyd serves only
+/// the system session). Opens Files at the item, selected.
+struct FileManager;
+
+/// `file:///a%20b/c` → `/a b/c`.
+fn uri_path(uri: &str) -> Option<std::path::PathBuf> {
+    let rest = uri.strip_prefix("file://").unwrap_or(uri);
+    let rest = rest.strip_prefix("localhost").unwrap_or(rest);
+    if !rest.starts_with('/') {
+        return None;
+    }
+    let bytes = rest.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(v) = u8::from_str_radix(std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or("zz"), 16) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    use std::os::unix::ffi::OsStringExt;
+    Some(std::path::PathBuf::from(std::ffi::OsString::from_vec(out)))
+}
+
+/// Starts Files in this session (its own Wayland display), reaped in the background.
+fn files(args: &[&std::ffi::OsStr]) {
+    let mut cmd = std::process::Command::new("favor-files");
+    cmd.args(args)
+        .env("XDG_SESSION_TYPE", "wayland")
+        .env("XDG_CURRENT_DESKTOP", "favor")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    if std::env::var_os("WAYLAND_DISPLAY").is_none() {
+        cmd.env("WAYLAND_DISPLAY", "wayland-0");
+    }
+    if let Ok(mut c) = cmd.spawn() {
+        std::thread::spawn(move || {
+            let _ = c.wait();
+        });
+    }
+}
+
+#[zbus::interface(name = "org.freedesktop.FileManager1")]
+impl FileManager {
+    fn show_folders(&self, uris: Vec<String>, _startup_id: &str) {
+        for p in uris.iter().filter_map(|u| uri_path(u)).take(4) {
+            files(&[p.as_os_str()]);
+        }
+    }
+
+    fn show_items(&self, uris: Vec<String>, _startup_id: &str) {
+        for p in uris.iter().filter_map(|u| uri_path(u)).take(4) {
+            files(&[std::ffi::OsStr::new("--select"), p.as_os_str()]);
+        }
+    }
+
+    fn show_item_properties(&self, uris: Vec<String>, _startup_id: &str) {
+        for p in uris.iter().filter_map(|u| uri_path(u)).take(1) {
+            files(&[std::ffi::OsStr::new("--properties"), p.as_os_str()]);
+        }
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let conn = zbus::blocking::connection::Builder::session()?
         .serve_at(PATH, FileChooser)?
         .serve_at(PATH, Settings)?
+        .serve_at("/org/freedesktop/FileManager1", FileManager)?
         .name(NAME)?
         .build()?;
+    // Not fatal: on the system session favor-notifyd already owns it.
+    let _ = conn.request_name("org.freedesktop.FileManager1");
     // Theme changes: compare every 2 s (cheap stat) and announce them to apps.
     let root = favor_config::favor_root();
     let mut watcher = favor_config::Watcher::new(&root);
@@ -269,5 +342,14 @@ mod tests {
         s.appearance.dark = false;
         let a = appearance(&s);
         assert_eq!(u32::try_from(&a["color-scheme"]).unwrap(), 2);
+    }
+}
+
+#[cfg(test)]
+mod file_manager_tests {
+    #[test]
+    fn decodes_file_uris() {
+        assert_eq!(super::uri_path("file:///home/a/My%20File.pdf").unwrap().to_str(), Some("/home/a/My File.pdf"));
+        assert!(super::uri_path("https://x").is_none());
     }
 }
