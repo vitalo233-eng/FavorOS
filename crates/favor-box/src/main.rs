@@ -136,17 +136,24 @@ fn sh(cmd: &mut Command) -> ExitStatus {
     cmd.status().unwrap_or_else(|e| die(&format!("{:?}: {e}", cmd.get_program())))
 }
 
+/// A stalled connection (Wi-Fi hiccup, a mirror that stops sending) must not hang an install
+/// forever: under 1 KB/s for 30 s is a failure, retried, and the file resumes where it stopped.
+const CURL_RESILIENT: [&str; 13] = [
+    "--connect-timeout", "20", "--speed-limit", "1024", "--speed-time", "30",
+    "--retry", "5", "--retry-delay", "2", "--retry-all-errors", "-C", "-",
+];
+
 /// HTTPS download with certificate checks (curl); busybox wget does not verify TLS, so it
 /// is not used for root file systems.
 fn fetch(url: &str, out: Option<&Path>) -> std::io::Result<std::process::Output> {
     let mut c = Command::new("curl");
-    c.args(["-fL", "--proto", "=https", "--tlsv1.2", "--retry", "3"]);
+    c.args(["-fL", "--proto", "=https", "--tlsv1.2"]);
     match out {
         Some(p) => {
-            c.arg("--progress-bar").arg("-o").arg(p).stdout(Stdio::inherit()).stderr(Stdio::inherit());
+            c.args(CURL_RESILIENT).arg("--progress-bar").arg("-o").arg(p).stdout(Stdio::inherit()).stderr(Stdio::inherit());
         }
         None => {
-            c.arg("-sS");
+            c.args(["-sS", "--connect-timeout", "20", "--max-time", "120", "--retry", "3", "--retry-all-errors"]);
         }
     }
     c.arg(url).output()
@@ -156,7 +163,7 @@ fn fetch(url: &str, out: Option<&Path>) -> std::io::Result<std::process::Output>
 fn download_with_progress(url: &str, out: &Path, from: f64, to: f64) -> bool {
     // Size from the headers of the final redirect target.
     let total: u64 = Command::new("curl")
-        .args(["-sIL", "--proto", "=https", "--tlsv1.2", url])
+        .args(["-sIL", "--proto", "=https", "--tlsv1.2", "--connect-timeout", "20", "--max-time", "30", url])
         .output()
         .ok()
         .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
@@ -170,7 +177,9 @@ fn download_with_progress(url: &str, out: &Path, from: f64, to: f64) -> bool {
         })
         .unwrap_or(0);
     let Ok(mut child) = Command::new("curl")
-        .args(["-fsSL", "--proto", "=https", "--tlsv1.2", "--retry", "3", "-o"])
+        .args(["-fsSL", "--proto", "=https", "--tlsv1.2"])
+        .args(CURL_RESILIENT)
+        .arg("-o")
         .arg(out)
         .arg(url)
         .stdout(Stdio::null())
