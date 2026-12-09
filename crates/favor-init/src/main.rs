@@ -1026,6 +1026,7 @@ fn run_stage2() {
     bring_up_network();
     spawn_time_sync(favor_root);
     spawn_kernel_log();
+    link_debian_repo_dirs(favor_root);
     // Settings (the desktop user) sets the keyboard backlight level directly.
     if let Ok(rd) = fs::read_dir("/sys/class/leds") {
         for e in rd.flatten() {
@@ -1710,6 +1711,38 @@ fn spawn_cache_reaper(favor_root: &Path) {
 /// Kernel messages go to /var/log/kernel.log as they come (synced to disk): after a hard hang
 /// (GPU, suspend) the last lines before it are still there. The previous boot's log is kept
 /// as kernel.log.1; the file stops at 8 MB.
+/// `/etc/apt` and `/usr/share/keyrings` on FavorOS are persistent folders in `system/apt`:
+/// what install instructions for Ubuntu add there (`curl -o /usr/share/keyrings/…`,
+/// `tee /etc/apt/sources.list.d/…`) survives reboots, and favor-box carries it into the Ubuntu
+/// box before apt runs (the box is where apt really works).
+fn link_debian_repo_dirs(favor_root: &Path) {
+    let base = favor_root.join("system/apt");
+    for d in ["sources.list.d", "trusted.gpg.d", "preferences.d", "keyrings"] {
+        let _ = fs::create_dir_all(base.join(d));
+    }
+    let link = |path: &str, target: &Path| {
+        let p = Path::new(path);
+        if fs::read_link(p).ok().as_deref() == Some(target) {
+            return;
+        }
+        // A real folder from an older image: keep what is in it.
+        if p.is_dir() && !p.is_symlink() {
+            for e in fs::read_dir(p).into_iter().flatten().flatten() {
+                let _ = fs::rename(e.path(), target.join(e.file_name()));
+            }
+            let _ = fs::remove_dir_all(p);
+        } else {
+            let _ = fs::remove_file(p);
+        }
+        if let Some(parent) = p.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        let _ = std::os::unix::fs::symlink(target, p);
+    };
+    link("/etc/apt", &base);
+    link("/usr/share/keyrings", &base.join("keyrings"));
+}
+
 fn spawn_kernel_log() {
     use std::io::{BufRead, BufReader, Write};
     let _ = fs::create_dir_all("/var/log");

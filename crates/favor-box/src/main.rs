@@ -764,6 +764,49 @@ fn sync_box(b: &str, quiet: bool) {
 }
 
 /// Package-manager front-end on the host: forwards into the right box, then refreshes the menu.
+/// Repositories and keys added "on FavorOS" the Debian way (`/etc/apt/sources.list.d`,
+/// `/usr/share/keyrings`, `/etc/apt/trusted.gpg.d`, `/etc/apt/preferences.d` — favor-init points
+/// these at `system/apt`) go into the Ubuntu/Debian box before apt runs there, so install
+/// instructions written for Ubuntu work word for word. What came from outside is listed in
+/// `.favor-host` in each box folder and goes away when it is removed outside; the box's own
+/// files are never touched.
+fn sync_host_apt(b: &str) {
+    let host = favor_config::favor_root().join("system/apt");
+    let root = root_of(b);
+    let pairs = [
+        (host.join("sources.list.d"), root.join("etc/apt/sources.list.d")),
+        (host.join("trusted.gpg.d"), root.join("etc/apt/trusted.gpg.d")),
+        (host.join("preferences.d"), root.join("etc/apt/preferences.d")),
+        (host.join("keyrings"), root.join("usr/share/keyrings")),
+    ];
+    for (src, dst) in pairs {
+        let _ = fs::create_dir_all(&dst);
+        let manifest = dst.join(".favor-host");
+        let before: Vec<String> =
+            fs::read_to_string(&manifest).unwrap_or_default().lines().map(str::to_string).filter(|l| !l.is_empty()).collect();
+        let mut now: Vec<String> = Vec::new();
+        for e in fs::read_dir(&src).into_iter().flatten().flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            if name.starts_with('.') || !e.path().is_file() {
+                continue;
+            }
+            let target = dst.join(&name);
+            // A box file of the same name that did not come from outside stays the box's.
+            if target.exists() && !before.contains(&name) {
+                continue;
+            }
+            if fs::read(e.path()).ok() != fs::read(&target).ok() {
+                let _ = fs::copy(e.path(), &target);
+            }
+            now.push(name);
+        }
+        for gone in before.iter().filter(|n| !now.contains(n)) {
+            let _ = fs::remove_file(dst.join(gone));
+        }
+        let _ = fs::write(&manifest, now.join("\n"));
+    }
+}
+
 fn pm(cmd: &str, args: &[String]) -> i32 {
     let b = match cmd {
         "apt" | "apt-get" | "apt-cache" | "dpkg" => "ubuntu",
@@ -785,6 +828,9 @@ fn pm(cmd: &str, args: &[String]) -> i32 {
     }
     ensure(b, yes);
     refresh_setup(b);
+    if b == "ubuntu" || b == "debian" {
+        sync_host_apt(b);
+    }
     let mut argv: Vec<String> = vec![];
     if cmd == "yay" || cmd == "paru" {
         ensure_yay();
@@ -874,6 +920,9 @@ fn install(file: &Path, wait: bool) -> i32 {
     let src = fs::canonicalize(file).unwrap_or_else(|e| die(&format!("{}: {e}", file.display())));
     progress(1.0);
     ensure(b, true);
+    if kind == "deb" {
+        sync_host_apt(b);
+    }
     let _lock = lock_box(b);
     // The file may live outside the shared folders: copy it into the box.
     let staging = root_of(b).join("var/tmp/favor-install");
