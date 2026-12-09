@@ -210,12 +210,23 @@ fn uri_path(uri: &str) -> Option<PathBuf> {
 }
 
 fn files(args: &[&std::ffi::OsStr]) {
-    let _ = std::process::Command::new("favor-files")
+    // This server runs beside the compositor, not inside the session: Files needs the
+    // compositor's socket named explicitly. The child is reaped (no zombies left behind).
+    let child = std::process::Command::new("favor-files")
         .args(args)
+        .env("XDG_RUNTIME_DIR", "/run/user/0")
+        .env("WAYLAND_DISPLAY", "favor-0")
+        .env("XDG_SESSION_TYPE", "wayland")
+        .env("XDG_CURRENT_DESKTOP", "favor")
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn();
+    if let Ok(mut c) = child {
+        std::thread::spawn(move || {
+            let _ = c.wait();
+        });
+    }
 }
 
 #[zbus::interface(name = "org.freedesktop.FileManager1")]
