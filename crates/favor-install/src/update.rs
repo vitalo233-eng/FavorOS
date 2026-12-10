@@ -19,16 +19,22 @@ pub struct InstalledSystem {
     pub version: String,
 }
 
-/// `(device, fstype)` of every block device blkid knows.
-fn block_devices() -> Vec<(String, String)> {
-    let out = Command::new("blkid").output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
-    out.lines()
-        .filter_map(|l| {
-            let (dev, rest) = l.split_once(": ")?;
-            let ty = rest.split(" TYPE=\"").nth(1)?.split('"').next()?.to_string();
-            Some((dev.to_string(), ty))
+/// Every partition and RAID array (`/dev/sda2`, `/dev/nvme0n1p2`, `/dev/md0`), probed by trying
+/// to mount it (as favor-init does at boot; blkid is not needed).
+fn block_devices() -> Vec<String> {
+    let mut v: Vec<String> = fs::read_dir("/sys/class/block")
+        .map(|d| {
+            d.flatten()
+                .filter(|e| {
+                    let n = e.file_name().to_string_lossy().into_owned();
+                    e.path().join("partition").exists() || n.starts_with("md")
+                })
+                .map(|e| format!("/dev/{}", e.file_name().to_string_lossy()))
+                .collect()
         })
-        .collect()
+        .unwrap_or_default();
+    v.sort();
+    v
 }
 
 /// Where `dev` is already mounted, if anywhere.
@@ -51,7 +57,7 @@ fn mount(dev: &str, fstype: &str, at: &str, ro: bool) -> Option<(PathBuf, bool)>
     if ro {
         cmd.args(["-o", "ro"]);
     }
-    cmd.args([dev, at]).status().ok()?.success().then(|| (PathBuf::from(at), true))
+    cmd.args([dev, at]).stderr(std::process::Stdio::null()).status().ok()?.success().then(|| (PathBuf::from(at), true))
 }
 
 fn umount(path: &Path, ours: bool) {
@@ -74,14 +80,12 @@ fn installed_version(root: &Path) -> String {
 
 /// Finds an installed FavorOS (ext4 volume with `system/favor-rootfs.sqsh`).
 pub fn find_installed() -> Option<InstalledSystem> {
-    for (dev, ty) in block_devices() {
-        if ty != "ext4" {
-            continue;
-        }
+    for dev in block_devices() {
         let Some((root, ours)) = mount(&dev, "ext4", ROOT_MNT, true) else { continue };
         let found = root.join("system/favor-rootfs.sqsh").is_file();
         let version = installed_version(&root);
         umount(&root, ours);
+        eprintln!("[update] {dev}: ext4, FavorOS system {}", if found { "found" } else { "not found" });
         if found {
             return Some(InstalledSystem { device: dev, version });
         }
@@ -126,10 +130,7 @@ pub fn execute_update(target: &InstalledSystem, mut on_step: impl FnMut(f32, &st
     let initrd = first_file(&["/boot/live/boot/favor-initramfs.cpio.gz", "/usr/share/favoros/boot/favor-initramfs.cpio.gz"]);
     let efi = first_file(&["/boot/live/EFI/BOOT/BOOTX64.EFI", "/usr/share/favoros/efi/BOOTX64.EFI"]);
     let mut updated = 0;
-    for (dev, ty) in block_devices() {
-        if ty != "vfat" {
-            continue;
-        }
+    for dev in block_devices() {
         let Some((esp, ours)) = mount(&dev, "vfat", ESP_MNT, false) else { continue };
         let dir = esp.join("EFI/FavorOS");
         if dir.join("vmlinuz-favoros").is_file() && !esp.starts_with("/boot/live") {
