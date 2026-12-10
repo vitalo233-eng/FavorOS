@@ -1271,6 +1271,28 @@ impl Icons {
     }
 }
 
+/// System update preferences (Settings → Updates and background updater).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Updates {
+    /// Check for FavorOS updates automatically in the background (hourly).
+    pub auto_check: bool,
+    /// Download and stage new FavorOS releases automatically in the background.
+    pub auto_install: bool,
+    /// Unix timestamp (seconds since epoch) of the last completed update check (0 = never).
+    pub last_check: u64,
+}
+
+impl Default for Updates {
+    fn default() -> Self {
+        Self {
+            auto_check: true,
+            auto_install: true,
+            last_check: 0,
+        }
+    }
+}
+
 /// All system settings.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
@@ -1294,6 +1316,7 @@ pub struct Settings {
     pub memory: Memory,
     pub devices: Devices,
     pub icons: Icons,
+    pub updates: Updates,
 }
 
 impl Settings {
@@ -1801,6 +1824,28 @@ mod network_tests {
         assert!(!s.icons.has_override("org.gnome.Calculator"));
         assert_eq!(Icons::safe_filename_stem("favorwin-fl-studio-2026.desktop"), "favorwin-fl-studio-2026");
         assert!(Icons::safe_filename_stem("/tmp/My App.exe").starts_with("file-my-app-"));
+    }
+
+    #[test]
+    fn updates_defaults_roundtrip_and_legacy_toml() {
+        let def = Settings::default();
+        assert!(def.updates.auto_check);
+        assert!(def.updates.auto_install);
+        assert_eq!(def.updates.last_check, 0);
+
+        // Legacy TOML without [updates] defaults to auto_check=true, auto_install=true, last_check=0.
+        let legacy = Settings::from_toml("[appearance]\ndark = false\n");
+        assert_eq!(legacy.updates, Updates::default());
+
+        let mut s = Settings::default();
+        s.updates.auto_check = true;
+        s.updates.auto_install = false;
+        s.updates.last_check = 1_765_000_123;
+        let raw = s.to_toml();
+        assert!(raw.contains("[updates]"));
+        assert!(raw.contains("auto_install = false"));
+        assert!(raw.contains("last_check = 1765000123"));
+        assert_eq!(Settings::from_toml(&raw), s);
     }
 }
 

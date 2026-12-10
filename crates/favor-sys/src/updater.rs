@@ -11,15 +11,486 @@
 //!   for Stage-1 (`favor-init`) to swap on the next reboot with automatic `.prev` rollback.
 
 use favor_config::{i18n::pick, tr};
-use std::fs::{self, File};
+use std::collections::VecDeque;
+use std::ffi::CString;
+use std::fs::{self, File, OpenOptions};
 use std::io::Read;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::io::AsRawFd;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub const GITHUB_REPO: &str = "vitalo233-eng/FavorOS";
 pub const GITHUB_REPO_URL: &str = "https://github.com/vitalo233-eng/FavorOS";
 pub const GITHUB_RELEASES_URL: &str = "https://github.com/vitalo233-eng/FavorOS/releases";
 pub const CURRENT_VERSION: &str = "0.6.0";
+
+/// Runtime directory shared across processes for update status and lock files.
+pub const UPDATE_RUNTIME_DIR: &str = "/run/favor-update";
+/// Shared JSON file describing current update progress across all processes.
+pub const UPDATE_STATUS_FILE: &str = "/run/favor-update/status.json";
+/// Cross-process advisory lock preventing concurrent update downloads.
+pub const UPDATE_LOCK_FILE: &str = "/run/favor-update/lock";
+
+const PROGRESS_POLL_INTERVAL: Duration = Duration::from_millis(250);
+const STATUS_WRITE_MIN_INTERVAL: Duration = Duration::from_millis(250);
+const SPEED_WINDOW_MS: u64 = 4_000;
+const MAX_DOWNLOAD_ATTEMPTS: u32 = 4;
+
+/// Phase of an OTA system update.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UpdatePhase {
+    Checking,
+    Downloading,
+    Verifying,
+    Preparing,
+    Ready,
+    Failed(String),
+}
+
+impl UpdatePhase {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            UpdatePhase::Checking => "checking",
+            UpdatePhase::Downloading => "downloading",
+            UpdatePhase::Verifying => "verifying",
+            UpdatePhase::Preparing => "preparing",
+            UpdatePhase::Ready => "ready",
+            UpdatePhase::Failed(_) => "failed",
+        }
+    }
+
+    pub fn error_message(&self) -> Option<&str> {
+        match self {
+            UpdatePhase::Failed(msg) => Some(msg.as_str()),
+            _ => None,
+        }
+    }
+
+    pub fn is_active(&self) -> bool {
+        matches!(
+            self,
+            UpdatePhase::Checking
+                | UpdatePhase::Downloading
+                | UpdatePhase::Verifying
+                | UpdatePhase::Preparing
+        )
+    }
+}
+
+/// Real-time progress snapshot for an OTA update operation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UpdateProgress {
+    pub phase: UpdatePhase,
+    pub done_bytes: u64,
+    pub total_bytes: u64,
+    pub bytes_per_sec: u64,
+    pub eta_secs: Option<u64>,
+    pub version: String,
+}
+
+impl UpdateProgress {
+    pub fn checking(version: impl Into<String>) -> Self {
+        Self {
+            phase: UpdatePhase::Checking,
+            done_bytes: 0,
+            total_bytes: 0,
+            bytes_per_sec: 0,
+            eta_secs: None,
+            version: version.into(),
+        }
+    }
+
+    pub fn ready(version: impl Into<String>, total_bytes: u64) -> Self {
+        Self {
+            phase: UpdatePhase::Ready,
+            done_bytes: total_bytes,
+            total_bytes,
+            bytes_per_sec: 0,
+            eta_secs: Some(0),
+            version: version.into(),
+        }
+    }
+
+    pub fn failed(version: impl Into<String>, error: impl Into<String>) -> Self {
+        Self {
+            phase: UpdatePhase::Failed(error.into()),
+            done_bytes: 0,
+            total_bytes: 0,
+            bytes_per_sec: 0,
+            eta_secs: None,
+            version: version.into(),
+        }
+    }
+
+    /// Completion percentage in `0.0..=100.0`.
+    pub fn percent(&self) -> f32 {
+        match self.phase {
+            UpdatePhase::Ready => 100.0,
+            _ => compute_percent(self.done_bytes, self.total_bytes),
+        }
+    }
+
+    /// Rounded completion percentage in `0..=100`.
+    pub fn percent_u8(&self) -> u8 {
+        (self.percent().round() as u8).min(100)
+    }
+}
+
+/// Persisted snapshot stored in `/run/favor-update/status.json`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UpdateStatusFile {
+    pub progress: UpdateProgress,
+    pub updated_at: u64,
+}
+
+/// Computes progress percentage in `0.0..=100.0` (`0.0` when `total_bytes == 0`).
+pub fn compute_percent(done_bytes: u64, total_bytes: u64) -> f32 {
+    if total_bytes == 0 {
+        return 0.0;
+    }
+    let ratio = (done_bytes as f64 / total_bytes as f64).clamp(0.0, 1.0);
+    (ratio * 100.0) as f32
+}
+
+/// Computes remaining seconds from bytes done, total bytes and current speed.
+pub fn compute_eta_secs(done_bytes: u64, total_bytes: u64, bytes_per_sec: u64) -> Option<u64> {
+    if total_bytes == 0 || bytes_per_sec == 0 {
+        return None;
+    }
+    if done_bytes >= total_bytes {
+        return Some(0);
+    }
+    let remaining = total_bytes - done_bytes;
+    Some(remaining.div_ceil(bytes_per_sec))
+}
+
+/// Sliding-window throughput estimator (bytes/sec over the last 3–5 seconds).
+#[derive(Debug, Clone)]
+pub struct SpeedEstimator {
+    window_ms: u64,
+    samples: VecDeque<(u64, u64)>,
+}
+
+impl Default for SpeedEstimator {
+    fn default() -> Self {
+        Self::new(SPEED_WINDOW_MS)
+    }
+}
+
+impl SpeedEstimator {
+    pub fn new(window_ms: u64) -> Self {
+        Self {
+            window_ms: window_ms.max(500),
+            samples: VecDeque::with_capacity(32),
+        }
+    }
+
+    pub fn reset(&mut self) {
+        self.samples.clear();
+    }
+
+    /// Records a `(elapsed_ms, done_bytes)` sample and returns the sliding-window speed in B/s.
+    pub fn record_ms(&mut self, now_ms: u64, done_bytes: u64) -> u64 {
+        if let Some(&(prev_t, prev_b)) = self.samples.back() {
+            if now_ms < prev_t || done_bytes < prev_b {
+                self.samples.clear();
+            }
+        }
+        self.samples.push_back((now_ms, done_bytes));
+        while self.samples.len() > 2 && now_ms.saturating_sub(self.samples[1].0) >= self.window_ms {
+            self.samples.pop_front();
+        }
+        let (Some(&(t0, b0)), Some(&(t1, b1))) = (self.samples.front(), self.samples.back()) else {
+            return 0;
+        };
+        let dt_ms = t1.saturating_sub(t0);
+        if dt_ms < 50 {
+            return 0;
+        }
+        let delta = b1.saturating_sub(b0);
+        ((delta as f64) * 1000.0 / (dt_ms as f64)).round() as u64
+    }
+}
+
+fn unix_now_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn json_escape(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => {
+                use std::fmt::Write;
+                let _ = write!(&mut out, "\\u{:04x}", c as u32);
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// Serializes an [`UpdateStatusFile`] to JSON.
+pub fn format_status_json(record: &UpdateStatusFile) -> String {
+    let p = &record.progress;
+    let eta = match p.eta_secs {
+        Some(s) => s.to_string(),
+        None => "null".to_string(),
+    };
+    let err = p.phase.error_message().unwrap_or("");
+    format!(
+        "{{\n  \"phase\": \"{}\",\n  \"done_bytes\": {},\n  \"total_bytes\": {},\n  \"bytes_per_sec\": {},\n  \"eta_secs\": {},\n  \"version\": \"{}\",\n  \"error\": \"{}\",\n  \"updated_at\": {}\n}}\n",
+        p.phase.as_str(),
+        p.done_bytes,
+        p.total_bytes,
+        p.bytes_per_sec,
+        eta,
+        json_escape(&p.version),
+        json_escape(err),
+        record.updated_at,
+    )
+}
+
+/// Parses JSON produced by [`format_status_json`].
+pub fn parse_status_json(raw: &str) -> Result<UpdateStatusFile, String> {
+    let mut parser = JsonParser::new(raw);
+    let root = parser.parse_value()?;
+    let phase_str = root
+        .get("phase")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| "missing phase field in update status.json".to_string())?;
+    let error_str = root
+        .get("error")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let phase = match phase_str {
+        "checking" => UpdatePhase::Checking,
+        "downloading" => UpdatePhase::Downloading,
+        "verifying" => UpdatePhase::Verifying,
+        "preparing" => UpdatePhase::Preparing,
+        "ready" => UpdatePhase::Ready,
+        "failed" => UpdatePhase::Failed(error_str),
+        other => return Err(format!("unknown update phase: {other}")),
+    };
+    let done_bytes = root.get("done_bytes").and_then(|v| v.as_u64()).unwrap_or(0);
+    let total_bytes = root.get("total_bytes").and_then(|v| v.as_u64()).unwrap_or(0);
+    let bytes_per_sec = root
+        .get("bytes_per_sec")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(0);
+    let eta_secs = root.get("eta_secs").and_then(|v| v.as_u64());
+    let version = root
+        .get("version")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let updated_at = root.get("updated_at").and_then(|v| v.as_u64()).unwrap_or(0);
+    Ok(UpdateStatusFile {
+        progress: UpdateProgress {
+            phase,
+            done_bytes,
+            total_bytes,
+            bytes_per_sec,
+            eta_secs,
+            version,
+        },
+        updated_at,
+    })
+}
+
+/// Atomically writes `progress` to `path` (temp file + rename).
+pub fn write_status_file(path: &Path, progress: &UpdateProgress) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+        let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o755));
+    }
+    let record = UpdateStatusFile {
+        progress: progress.clone(),
+        updated_at: unix_now_secs(),
+    };
+    let body = format_status_json(&record);
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("status.json");
+    let tmp = path.with_file_name(format!(".{file_name}.tmp.{}", std::process::id()));
+    fs::write(&tmp, body)?;
+    let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o644));
+    fs::rename(&tmp, path)
+}
+
+/// Reads and parses an update status file.
+pub fn read_status_file(path: &Path) -> Option<UpdateStatusFile> {
+    let raw = fs::read_to_string(path).ok()?;
+    parse_status_json(&raw).ok()
+}
+
+/// Reads the canonical shared status file (`/run/favor-update/status.json`).
+pub fn read_shared_status() -> Option<UpdateStatusFile> {
+    read_status_file(Path::new(UPDATE_STATUS_FILE))
+}
+
+/// Best-effort atomic write to `/run/favor-update/status.json`.
+pub fn write_shared_status(progress: &UpdateProgress) {
+    let _ = write_status_file(Path::new(UPDATE_STATUS_FILE), progress);
+}
+
+/// Removes `/run/favor-update/status.json` if present.
+pub fn clear_shared_status() {
+    let _ = fs::remove_file(UPDATE_STATUS_FILE);
+}
+
+/// Required free disk space for an OTA image: remaining image size plus safety margin.
+pub fn required_disk_space(image_size_bytes: u64, existing_part_bytes: u64) -> u64 {
+    const MIN_MARGIN: u64 = 64 * 1024 * 1024;
+    const MAX_MARGIN: u64 = 512 * 1024 * 1024;
+    if image_size_bytes == 0 {
+        return 128 * 1024 * 1024;
+    }
+    let margin = (image_size_bytes / 10).clamp(MIN_MARGIN, MAX_MARGIN);
+    image_size_bytes
+        .saturating_sub(existing_part_bytes)
+        .saturating_add(margin)
+}
+
+fn format_space_mib(bytes: u64) -> String {
+    if bytes >= 1024 * 1024 * 1024 {
+        format!("{:.1} GB", bytes as f64 / (1024.0 * 1024.0 * 1024.0))
+    } else {
+        format!("{} MB", bytes.div_ceil(1024 * 1024))
+    }
+}
+
+/// Checks whether `available_bytes` suffices for downloading `image_size_bytes` (with margin).
+pub fn check_disk_space(
+    available_bytes: u64,
+    image_size_bytes: u64,
+    existing_part_bytes: u64,
+) -> Result<(), String> {
+    let needed = required_disk_space(image_size_bytes, existing_part_bytes);
+    if available_bytes < needed {
+        return Err(tr!(
+            "Недостаточно места на диске для загрузки обновления: нужно {}, свободно {}.",
+            "Not enough free disk space to download the update: {} required, {} available.",
+            "Недостатньо місця на диску для завантаження оновлення: потрібно {}, вільно {}.",
+            format_space_mib(needed),
+            format_space_mib(available_bytes)
+        ));
+    }
+    Ok(())
+}
+
+fn available_disk_bytes(dir: &Path) -> Option<u64> {
+    let c_path = CString::new(dir.as_os_str().as_bytes()).ok()?;
+    let mut stat: libc::statvfs = unsafe {
+        // SAFETY: statvfs is a plain-old-data C struct; zero-initializing before statvfs() is safe.
+        std::mem::zeroed()
+    };
+    let rc = unsafe {
+        // SAFETY: c_path is a valid NUL-terminated C string and stat is a valid mutable pointer.
+        libc::statvfs(c_path.as_ptr(), &mut stat)
+    };
+    if rc != 0 {
+        return None;
+    }
+    let block_size = if stat.f_frsize > 0 {
+        stat.f_frsize as u64
+    } else {
+        stat.f_bsize as u64
+    };
+    Some((stat.f_bavail as u64).saturating_mul(block_size))
+}
+
+struct UpdateLock {
+    _file: File,
+}
+
+enum LockAttempt {
+    Acquired(UpdateLock),
+    AlreadyLocked,
+    Unavailable,
+}
+
+fn try_acquire_lock(path: &Path) -> LockAttempt {
+    if let Some(dir) = path.parent() {
+        if fs::create_dir_all(dir).is_err() {
+            return LockAttempt::Unavailable;
+        }
+        let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o755));
+    }
+    let Ok(file) = OpenOptions::new()
+        .create(true)
+        .read(true)
+        .write(true)
+        .truncate(false)
+        .open(path)
+    else {
+        return LockAttempt::Unavailable;
+    };
+    let rc = unsafe {
+        // SAFETY: file.as_raw_fd() is a valid open file descriptor owned by `file`.
+        libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB)
+    };
+    if rc == 0 {
+        LockAttempt::Acquired(UpdateLock { _file: file })
+    } else {
+        let err = std::io::Error::last_os_error();
+        if err.kind() == std::io::ErrorKind::WouldBlock
+            || err.raw_os_error() == Some(libc::EWOULDBLOCK)
+        {
+            LockAttempt::AlreadyLocked
+        } else {
+            LockAttempt::Unavailable
+        }
+    }
+}
+
+struct StatusPublisher {
+    path: PathBuf,
+    last_write: Option<Instant>,
+    last_phase: Option<&'static str>,
+}
+
+impl StatusPublisher {
+    fn new(path: PathBuf) -> Self {
+        Self {
+            path,
+            last_write: None,
+            last_phase: None,
+        }
+    }
+
+    fn publish(&mut self, progress: &UpdateProgress) {
+        let phase_key = progress.phase.as_str();
+        let phase_changed = self.last_phase != Some(phase_key);
+        let due = self
+            .last_write
+            .is_none_or(|t| t.elapsed() >= STATUS_WRITE_MIN_INTERVAL);
+        if phase_changed || due {
+            let _ = write_status_file(&self.path, progress);
+            self.last_write = Some(Instant::now());
+            self.last_phase = Some(phase_key);
+        }
+    }
+
+    fn flush(&mut self, progress: &UpdateProgress) {
+        let _ = write_status_file(&self.path, progress);
+        self.last_write = Some(Instant::now());
+        self.last_phase = Some(progress.phase.as_str());
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct SemVer {
@@ -402,6 +873,62 @@ pub fn download_and_stage_update(
     sysroot_dir: &Path,
     release: &GithubRelease,
 ) -> Result<String, String> {
+    download_and_stage_update_with_progress(sysroot_dir, release, |_| {})
+}
+
+/// Same as [`download_and_stage_update`], reporting live progress through `on_progress` and
+/// `/run/favor-update/status.json`. Coordinated across processes via `/run/favor-update/lock`:
+/// if another process is already downloading, this call follows its shared progress instead of
+/// starting a second download.
+pub fn download_and_stage_update_with_progress(
+    sysroot_dir: &Path,
+    release: &GithubRelease,
+    on_progress: impl FnMut(&UpdateProgress),
+) -> Result<String, String> {
+    let lock_path = Path::new(UPDATE_LOCK_FILE);
+    let status_path = Path::new(UPDATE_STATUS_FILE);
+    download_and_stage_with_paths(sysroot_dir, release, lock_path, status_path, on_progress)
+}
+
+fn download_and_stage_with_paths(
+    sysroot_dir: &Path,
+    release: &GithubRelease,
+    lock_path: &Path,
+    status_path: &Path,
+    mut on_progress: impl FnMut(&UpdateProgress),
+) -> Result<String, String> {
+    let version = release.clean_version().to_string();
+    let mut publisher = StatusPublisher::new(status_path.to_path_buf());
+
+    // Acquire cross-process flock (falling back to a sysroot-local lock if /run is unprivileged).
+    let fallback_lock = sysroot_dir.join("system/.update-lock");
+    let _lock_guard = match try_acquire_lock(lock_path) {
+        LockAttempt::Acquired(guard) => Some(guard),
+        LockAttempt::AlreadyLocked => {
+            return follow_active_download(sysroot_dir, release, lock_path, status_path, &mut on_progress);
+        }
+        LockAttempt::Unavailable => match try_acquire_lock(&fallback_lock) {
+            LockAttempt::Acquired(guard) => Some(guard),
+            LockAttempt::AlreadyLocked => {
+                return follow_active_download(
+                    sysroot_dir,
+                    release,
+                    &fallback_lock,
+                    status_path,
+                    &mut on_progress,
+                );
+            }
+            LockAttempt::Unavailable => None,
+        },
+    };
+
+    let fail = |msg: String, pub_ref: &mut StatusPublisher, cb: &mut dyn FnMut(&UpdateProgress)| {
+        let p = UpdateProgress::failed(&version, &msg);
+        cb(&p);
+        pub_ref.flush(&p);
+        Err(msg)
+    };
+
     let Some(asset) = release.rootfs_asset() else {
         let hint = if release.iso_asset().is_some() {
             pick(
@@ -416,78 +943,222 @@ pub fn download_and_stage_update(
                 "У релізі GitHub не знайдено образ RootFS (*.sqsh).",
             )
         };
-        return Err(tr!(
+        let msg = tr!(
             "{1} Страница релиза: {}",
             "{1} Release page: {}",
             "{1} Сторінка релізу: {}",
             release.html_url, hint
-        ));
+        );
+        return fail(msg, &mut publisher, &mut on_progress);
     };
 
     let sys_dir = sysroot_dir.join("system");
-    fs::create_dir_all(&sys_dir)
-        .map_err(|e| tr!(
+    if let Err(e) = fs::create_dir_all(&sys_dir) {
+        let msg = tr!(
             "Не удалось создать каталог {}: {1}",
             "Could not create folder {}: {1}",
             "Не вдалося створити каталог {}: {1}",
             sys_dir.display(), e
-        ))?;
+        );
+        return fail(msg, &mut publisher, &mut on_progress);
+    }
 
-    let tmp_path = sys_dir.join("favor-rootfs.sqsh.downloading");
+    let part_path = sys_dir.join("favor-rootfs.sqsh.part");
+    let part_meta = sys_dir.join("favor-rootfs.sqsh.part.meta");
     let pending_path = sys_dir.join("favor-rootfs.sqsh.pending");
     let pending_meta = sys_dir.join("update-pending.toml");
     let rollback_flag = sys_dir.join("update-rollback.flag");
-    let _ = fs::remove_file(&tmp_path);
 
-    let dl = make_curl_command()
-        .args([
-            "-fL",
-            "--retry",
-            "2",
-            "--connect-timeout",
-            "15",
-            "--max-time",
-            "900",
-            "-H",
-            "User-Agent: FavorOS-Updater/0.5",
-            "-o",
-            tmp_path.to_str().unwrap_or("/tmp/favor-update.sqsh"),
-            &asset.download_url,
-        ])
-        .output()
-        .map_err(|e| tr!(
-            "Не удалось запустить загрузку curl: {0}",
-            "Could not start the curl download: {0}",
-            "Не вдалося запустити завантаження curl: {0}", e
-        ))?;
-
-    if !dl.status.success() {
-        let _ = fs::remove_file(&tmp_path);
-        let err = String::from_utf8_lossy(&dl.stderr).trim().to_string();
-        return Err(tr!(
-            "Ошибка скачивания {}: {}", "Download error {}: {}", "Помилка завантаження {}: {}",
-            asset.name,
-            if err.is_empty() {
-                tr!("код выхода {}", "exit code {}", "код виходу {}", format!("{:?}", dl.status.code()))
+    // Validate whether an existing .part file matches this exact release asset before resuming.
+    let expected_meta = format!("{}\n{}\n{}\n", release.tag_name, asset.download_url, asset.size_bytes);
+    let existing_part_bytes = match fs::metadata(&part_path) {
+        Ok(m) => {
+            let meta_ok = fs::read_to_string(&part_meta).ok().as_deref() == Some(expected_meta.as_str());
+            let size_ok = asset.size_bytes == 0 || m.len() <= asset.size_bytes;
+            if meta_ok && size_ok {
+                m.len()
             } else {
-                err
+                let _ = fs::remove_file(&part_path);
+                0
             }
-        ));
+        }
+        Err(_) => 0,
+    };
+    let _ = fs::write(&part_meta, &expected_meta);
+
+    // Pre-check available disk space before starting the download.
+    if let Some(avail) = available_disk_bytes(&sys_dir) {
+        if let Err(msg) = check_disk_space(avail, asset.size_bytes, existing_part_bytes) {
+            return fail(msg, &mut publisher, &mut on_progress);
+        }
     }
 
-    // 1. Validate SquashFS magic header (`hsqs` / `sqsh`)
-    if !is_squashfs_file(&tmp_path) {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(tr!(
+    let total_bytes = asset.size_bytes;
+    let start_instant = Instant::now();
+    let mut speed = SpeedEstimator::default();
+
+    // Emit initial Downloading progress right away.
+    let initial = UpdateProgress {
+        phase: UpdatePhase::Downloading,
+        done_bytes: existing_part_bytes,
+        total_bytes,
+        bytes_per_sec: 0,
+        eta_secs: None,
+        version: version.clone(),
+    };
+    on_progress(&initial);
+    publisher.flush(&initial);
+
+    // 1. Download with curl -C - resume support and bounded retries.
+    let already_complete = total_bytes > 0 && existing_part_bytes == total_bytes;
+    if !already_complete {
+        let mut last_err = String::new();
+        let mut succeeded = false;
+        for attempt in 1..=MAX_DOWNLOAD_ATTEMPTS {
+            let mut cmd = make_curl_command();
+            cmd.args([
+                "-fL",
+                "-sS",
+                "-C",
+                "-",
+                "--connect-timeout",
+                "15",
+                "--speed-time",
+                "30",
+                "--speed-limit",
+                "1024",
+                "--max-time",
+                "1800",
+                "-H",
+                "User-Agent: FavorOS-Updater/0.6",
+                "-o",
+                part_path.to_str().unwrap_or("/tmp/favor-update.sqsh.part"),
+                &asset.download_url,
+            ])
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped());
+
+            let mut child = match cmd.spawn() {
+                Ok(c) => c,
+                Err(e) => {
+                    let msg = tr!(
+                        "Не удалось запустить загрузку curl: {0}",
+                        "Could not start the curl download: {0}",
+                        "Не вдалося запустити завантаження curl: {0}", e
+                    );
+                    return fail(msg, &mut publisher, &mut on_progress);
+                }
+            };
+
+            let stderr_handle = child.stderr.take().map(|mut pipe| {
+                std::thread::spawn(move || {
+                    let mut buf = Vec::new();
+                    let _ = pipe.read_to_end(&mut buf);
+                    String::from_utf8_lossy(&buf).trim().to_string()
+                })
+            });
+
+            let status = loop {
+                match child.try_wait() {
+                    Ok(Some(st)) => break Ok(st),
+                    Ok(None) => {
+                        std::thread::sleep(PROGRESS_POLL_INTERVAL);
+                        let done = fs::metadata(&part_path).map(|m| m.len()).unwrap_or(0);
+                        let now_ms = start_instant.elapsed().as_millis() as u64;
+                        let bps = speed.record_ms(now_ms, done);
+                        let eta = compute_eta_secs(done, total_bytes, bps);
+                        let prog = UpdateProgress {
+                            phase: UpdatePhase::Downloading,
+                            done_bytes: done,
+                            total_bytes,
+                            bytes_per_sec: bps,
+                            eta_secs: eta,
+                            version: version.clone(),
+                        };
+                        on_progress(&prog);
+                        publisher.publish(&prog);
+                    }
+                    Err(e) => break Err(e),
+                }
+            };
+
+            let stderr_text = stderr_handle
+                .and_then(|h| h.join().ok())
+                .unwrap_or_default();
+
+            match status {
+                Ok(st) if st.success() => {
+                    succeeded = true;
+                    break;
+                }
+                Ok(st) => {
+                    // HTTP 416 / curl range error (exit 33): reset partial file before retrying.
+                    if st.code() == Some(33) || stderr_text.contains("416") {
+                        let _ = fs::remove_file(&part_path);
+                        speed.reset();
+                    }
+                    last_err = if stderr_text.is_empty() {
+                        tr!("код выхода {}", "exit code {}", "код виходу {}", format!("{:?}", st.code()))
+                    } else {
+                        stderr_text
+                    };
+                }
+                Err(e) => {
+                    last_err = e.to_string();
+                }
+            }
+
+            if attempt < MAX_DOWNLOAD_ATTEMPTS {
+                std::thread::sleep(Duration::from_secs(u64::from(attempt) * 2));
+            }
+        }
+
+        if !succeeded {
+            let msg = tr!(
+                "Ошибка скачивания {}: {}",
+                "Download error {}: {}",
+                "Помилка завантаження {}: {}",
+                asset.name, last_err
+            );
+            return fail(msg, &mut publisher, &mut on_progress);
+        }
+    }
+
+    // 2. Validate SquashFS magic header (`hsqs` / `sqsh`)
+    if !is_squashfs_file(&part_path) {
+        let _ = fs::remove_file(&part_path);
+        let _ = fs::remove_file(&part_meta);
+        let msg = tr!(
             "Скачанный файл {} не является корректным образом SquashFS (повреждён или HTML-ответ).",
             "Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).",
             "Завантажений файл {} не є коректним образом SquashFS (пошкоджений або HTML-відповідь).",
             asset.name
-        ));
+        );
+        return fail(msg, &mut publisher, &mut on_progress);
     }
 
-    // 2. Compute streaming SHA-256 and verify against SHA256SUMS.txt if present in release
-    let actual_sha = sha256_file(&tmp_path)?;
+    // 3. Compute streaming SHA-256 with real byte progress and verify against SHA256SUMS.txt
+    let verify_start = Instant::now();
+    let mut verify_speed = SpeedEstimator::default();
+    let actual_sha = match sha256_file_with_progress(&part_path, |done, total| {
+        let now_ms = verify_start.elapsed().as_millis() as u64;
+        let bps = verify_speed.record_ms(now_ms, done);
+        let eta = compute_eta_secs(done, total, bps);
+        let prog = UpdateProgress {
+            phase: UpdatePhase::Verifying,
+            done_bytes: done,
+            total_bytes: total,
+            bytes_per_sec: bps,
+            eta_secs: eta,
+            version: version.clone(),
+        };
+        on_progress(&prog);
+        publisher.publish(&prog);
+    }) {
+        Ok(h) => h,
+        Err(msg) => return fail(msg, &mut publisher, &mut on_progress),
+    };
+
     let mut sha_verified = false;
     if let Some(sums_asset) = release.sha256sums_asset() {
         let sums_out = make_curl_command()
@@ -498,7 +1169,7 @@ pub fn download_and_stage_update(
                 "--max-time",
                 "30",
                 "-H",
-                "User-Agent: FavorOS-Updater/0.5",
+                "User-Agent: FavorOS-Updater/0.6",
                 &sums_asset.download_url,
             ])
             .output();
@@ -512,14 +1183,16 @@ pub fn download_and_stage_update(
                         || fname.eq_ignore_ascii_case("favoros-rootfs.sqsh")
                 }) {
                     if !expected.eq_ignore_ascii_case(&actual_sha) {
-                        let _ = fs::remove_file(&tmp_path);
-                        return Err(tr!(
+                        let _ = fs::remove_file(&part_path);
+                        let _ = fs::remove_file(&part_meta);
+                        let msg = tr!(
                             "Контрольная сумма SHA-256 не совпала! Ожидалось {}, получено {}. Загрузка отклонена.",
                             "SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.",
                             "Контрольна сума SHA-256 не збіглася! Очікувалося {}, отримано {}. Завантаження відхилено.",
                             &expected[..expected.len().min(16)],
                             &actual_sha[..actual_sha.len().min(16)]
-                        ));
+                        );
+                        return fail(msg, &mut publisher, &mut on_progress);
                     }
                     sha_verified = true;
                 }
@@ -527,14 +1200,29 @@ pub fn download_and_stage_update(
         }
     }
 
-    // 3. Atomically stage the pending RootFS and metadata
+    // 4. Atomically stage the pending RootFS and metadata
+    let file_size = fs::metadata(&part_path).map(|m| m.len()).unwrap_or(total_bytes);
+    let prep = UpdateProgress {
+        phase: UpdatePhase::Preparing,
+        done_bytes: file_size,
+        total_bytes: file_size,
+        bytes_per_sec: 0,
+        eta_secs: None,
+        version: version.clone(),
+    };
+    on_progress(&prep);
+    publisher.flush(&prep);
+
     let _ = fs::remove_file(&pending_path);
-    fs::rename(&tmp_path, &pending_path)
-        .map_err(|e| tr!(
+    if let Err(e) = fs::rename(&part_path, &pending_path) {
+        let msg = tr!(
             "Не удалось подготовить файл обновления: {0}",
             "Could not prepare the update file: {0}",
             "Не вдалося підготувати файл оновлення: {0}", e
-        ))?;
+        );
+        return fail(msg, &mut publisher, &mut on_progress);
+    }
+    let _ = fs::remove_file(&part_meta);
     let _ = fs::remove_file(&rollback_flag);
 
     let meta_body = format!(
@@ -546,11 +1234,19 @@ pub fn download_and_stage_update(
         sha_verified,
         release.html_url.replace('"', ""),
     );
-    let _ = fs::write(&pending_meta, meta_body);
+    let meta_tmp = pending_meta.with_extension("toml.tmp");
+    if fs::write(&meta_tmp, &meta_body).is_ok() {
+        let _ = fs::rename(&meta_tmp, &pending_meta);
+    } else {
+        let _ = fs::write(&pending_meta, meta_body);
+    }
 
-    let size_mb = fs::metadata(&pending_path)
-        .map(|m| m.len() as f64 / (1024.0 * 1024.0))
-        .unwrap_or(0.0);
+    let size_bytes = fs::metadata(&pending_path).map(|m| m.len()).unwrap_or(file_size);
+    let ready = UpdateProgress::ready(&version, size_bytes);
+    on_progress(&ready);
+    publisher.flush(&ready);
+
+    let size_mb = size_bytes as f64 / (1024.0 * 1024.0);
     let sha_note = if sha_verified {
         pick("SHA-256 проверен ✓", "SHA-256 verified ✓", "SHA-256 перевірено ✓")
     } else {
@@ -566,12 +1262,86 @@ pub fn download_and_stage_update(
     ))
 }
 
+/// Follows an in-progress update owned by another process holding `lock_path`.
+fn follow_active_download(
+    sysroot_dir: &Path,
+    release: &GithubRelease,
+    lock_path: &Path,
+    status_path: &Path,
+    on_progress: &mut impl FnMut(&UpdateProgress),
+) -> Result<String, String> {
+    let mut last_seen: Option<UpdateProgress> = None;
+    loop {
+        if let Some(rec) = read_status_file(status_path) {
+            if last_seen.as_ref() != Some(&rec.progress) {
+                on_progress(&rec.progress);
+                last_seen = Some(rec.progress.clone());
+            }
+            match &rec.progress.phase {
+                UpdatePhase::Ready => {
+                    return Ok(tr!(
+                        "Обновление FavorOS {} готово к установке. Перезагрузите компьютер для применения.",
+                        "FavorOS update {} is ready to install. Restart the computer to apply it.",
+                        "Оновлення FavorOS {} готове до встановлення. Перезавантажте компʼютер, щоб застосувати його.",
+                        rec.progress.version
+                    ));
+                }
+                UpdatePhase::Failed(err) => {
+                    return Err(err.clone());
+                }
+                _ => {}
+            }
+        }
+        std::thread::sleep(PROGRESS_POLL_INTERVAL);
+        // Once the other holder releases flock, check final status / disk state.
+        if let LockAttempt::Acquired(_guard) = try_acquire_lock(lock_path) {
+            if let Some(rec) = read_status_file(status_path) {
+                if last_seen.as_ref() != Some(&rec.progress) {
+                    on_progress(&rec.progress);
+                }
+                match rec.progress.phase {
+                    UpdatePhase::Ready => {
+                        return Ok(tr!(
+                            "Обновление FavorOS {} готово к установке. Перезагрузите компьютер для применения.",
+                            "FavorOS update {} is ready to install. Restart the computer to apply it.",
+                            "Оновлення FavorOS {} готове до встановлення. Перезавантажте компʼютер, щоб застосувати його.",
+                            rec.progress.version
+                        ));
+                    }
+                    UpdatePhase::Failed(err) => return Err(err),
+                    _ => {}
+                }
+            }
+            let disk = inspect_update_disk_state(sysroot_dir);
+            if let Some(v) = disk.pending_version {
+                let ready = UpdateProgress::ready(&v, disk.pending_size_bytes);
+                on_progress(&ready);
+                return Ok(tr!(
+                    "Обновление FavorOS {} готово к установке. Перезагрузите компьютер для применения.",
+                    "FavorOS update {} is ready to install. Restart the computer to apply it.",
+                    "Оновлення FavorOS {} готове до встановлення. Перезавантажте компʼютер, щоб застосувати його.",
+                    v
+                ));
+            }
+            return Err(tr!(
+                "Предыдущая загрузка FavorOS {} была прервана. Повторите попытку.",
+                "The previous download of FavorOS {} was interrupted. Try again.",
+                "Попереднє завантаження FavorOS {} було перервано. Повторіть спробу.",
+                release.clean_version()
+            ));
+        }
+    }
+}
+
 /// Cancels a staged update before reboot.
 pub fn cancel_pending_update(sysroot_dir: &Path) -> Result<String, String> {
     let sys_dir = sysroot_dir.join("system");
     let _ = fs::remove_file(sys_dir.join("favor-rootfs.sqsh.pending"));
     let _ = fs::remove_file(sys_dir.join("favor-rootfs.sqsh.downloading"));
+    let _ = fs::remove_file(sys_dir.join("favor-rootfs.sqsh.part"));
+    let _ = fs::remove_file(sys_dir.join("favor-rootfs.sqsh.part.meta"));
     let _ = fs::remove_file(sys_dir.join("update-pending.toml"));
+    clear_shared_status();
     Ok(pick(
         "Подготовленное обновление отменено и удалено с диска.",
         "The prepared update was cancelled and removed from disk.",
@@ -805,29 +1575,48 @@ pub fn sha256_bytes(data: &[u8]) -> String {
 }
 
 pub fn sha256_file(path: &Path) -> Result<String, String> {
-    let mut file =
-        File::open(path).map_err(|e| tr!(
+    sha256_file_with_progress(path, |_, _| {})
+}
+
+/// Computes SHA-256 of `path`, reporting `(bytes_read, total_bytes)` periodically.
+pub fn sha256_file_with_progress(
+    path: &Path,
+    mut on_progress: impl FnMut(u64, u64),
+) -> Result<String, String> {
+    let mut file = File::open(path).map_err(|e| {
+        tr!(
             "Не удалось открыть {} для SHA-256: {1}",
             "Could not open {} for SHA-256: {1}",
             "Не вдалося відкрити {} для SHA-256: {1}",
             path.display(), e
-        ))?;
+        )
+    })?;
+    let total = file.metadata().map(|m| m.len()).unwrap_or(0);
     let mut hasher = Sha256::new();
-    let mut buf = [0u8; 65_536];
+    let mut buf = [0u8; 262_144];
+    let mut done: u64 = 0;
+    let mut last_report = Instant::now();
+    on_progress(0, total);
     loop {
-        let n = file
-            .read(&mut buf)
-            .map_err(|e| tr!(
+        let n = file.read(&mut buf).map_err(|e| {
+            tr!(
                 "Ошибка чтения {} для SHA-256: {1}",
                 "Error reading {} for SHA-256: {1}",
                 "Помилка читання {} для SHA-256: {1}",
                 path.display(), e
-            ))?;
+            )
+        })?;
         if n == 0 {
             break;
         }
         hasher.update(&buf[..n]);
+        done = done.saturating_add(n as u64);
+        if last_report.elapsed() >= PROGRESS_POLL_INTERVAL {
+            on_progress(done, total);
+            last_report = Instant::now();
+        }
     }
+    on_progress(done, total);
     Ok(hasher.finalize_hex())
 }
 
@@ -1337,5 +2126,93 @@ ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  build/favoros-
         assert!(!st4.rollback_queued);
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn percent_speed_and_eta_calculations() {
+        assert_eq!(compute_percent(0, 0), 0.0);
+        assert_eq!(compute_percent(0, 1000), 0.0);
+        assert!((compute_percent(400, 1000) - 40.0).abs() < 0.01);
+        assert_eq!(compute_percent(1500, 1000), 100.0);
+
+        assert_eq!(compute_eta_secs(0, 0, 100), None);
+        assert_eq!(compute_eta_secs(500, 1000, 0), None);
+        assert_eq!(compute_eta_secs(1000, 1000, 50), Some(0));
+        assert_eq!(compute_eta_secs(500, 1000, 100), Some(5));
+        assert_eq!(compute_eta_secs(501, 1000, 100), Some(5));
+
+        // Sliding-window speed estimator averages over the last 4 s.
+        let mut est = SpeedEstimator::new(4_000);
+        assert_eq!(est.record_ms(0, 0), 0);
+        assert_eq!(est.record_ms(1_000, 10_000_000), 10_000_000);
+        assert_eq!(est.record_ms(2_000, 20_000_000), 10_000_000);
+        // Slow down to 2 MB/s after t=2s: by t=6s the old 10 MB/s phase has slid out of the 4s window.
+        let _ = est.record_ms(3_000, 22_000_000);
+        let _ = est.record_ms(4_000, 24_000_000);
+        let _ = est.record_ms(5_000, 26_000_000);
+        let spd = est.record_ms(6_000, 28_000_000);
+        assert!((1_900_000..=2_100_000).contains(&spd), "expected ~2 MB/s, got {spd}");
+    }
+
+    #[test]
+    fn status_json_atomic_write_and_roundtrip() {
+        let dir = tempfile::tempdir().unwrap();
+        let status_path = dir.path().join("status.json");
+
+        let dl = UpdateProgress {
+            phase: UpdatePhase::Downloading,
+            done_bytes: 851_443_712,
+            total_bytes: 2_040_109_465,
+            bytes_per_sec: 13_002_342,
+            eta_secs: Some(91),
+            version: "0.7.0".to_string(),
+        };
+        write_status_file(&status_path, &dl).unwrap();
+        let loaded = read_status_file(&status_path).expect("read downloading status");
+        assert_eq!(loaded.progress, dl);
+        assert!(loaded.updated_at > 0);
+        assert_eq!(loaded.progress.percent_u8(), 42);
+
+        let failed = UpdateProgress::failed("0.7.0", "Disk \"full\"\nline 2");
+        write_status_file(&status_path, &failed).unwrap();
+        let loaded_err = read_status_file(&status_path).expect("read failed status");
+        assert_eq!(loaded_err.progress, failed);
+
+        let ready = UpdateProgress::ready("0.7.0", 2_040_109_465);
+        write_status_file(&status_path, &ready).unwrap();
+        let loaded_ready = read_status_file(&status_path).expect("read ready status");
+        assert_eq!(loaded_ready.progress, ready);
+        assert_eq!(loaded_ready.progress.percent_u8(), 100);
+    }
+
+    #[test]
+    fn disk_space_and_flock_and_sha_progress() {
+        let img = 2_000_000_000u64;
+        assert!(check_disk_space(1_500_000_000, img, 0).is_err());
+        assert!(check_disk_space(2_300_000_000, img, 0).is_ok());
+        // With 1.5 GB already in .part, only ~0.5 GB + margin is needed.
+        assert!(check_disk_space(800_000_000, img, 1_500_000_000).is_ok());
+
+        let dir = tempfile::tempdir().unwrap();
+        let lock_path = dir.path().join("lock");
+        let guard = match try_acquire_lock(&lock_path) {
+            LockAttempt::Acquired(g) => g,
+            _ => panic!("expected first flock acquisition to succeed"),
+        };
+        assert!(matches!(try_acquire_lock(&lock_path), LockAttempt::AlreadyLocked));
+        drop(guard);
+        assert!(matches!(try_acquire_lock(&lock_path), LockAttempt::Acquired(_)));
+
+        // Streaming SHA-256 progress reports start and end bytes accurately.
+        let file_path = dir.path().join("sample.bin");
+        fs::write(&file_path, b"abc").unwrap();
+        let mut seen = Vec::new();
+        let hash = sha256_file_with_progress(&file_path, |d, t| seen.push((d, t))).unwrap();
+        assert_eq!(
+            hash,
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        assert_eq!(seen.first(), Some(&(0, 3)));
+        assert_eq!(seen.last(), Some(&(3, 3)));
     }
 }

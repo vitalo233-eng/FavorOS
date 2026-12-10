@@ -144,6 +144,12 @@ struct LocalMediaNotice {
     is_video: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LocalUpdateNotice {
+    Available,
+    Ready,
+}
+
 #[derive(Debug, Clone)]
 enum ActiveContextMenu {
     Desktop(DesktopMenuSpec),
@@ -597,6 +603,7 @@ pub struct BuiltinShell {
     sys_poll_timer: Option<RegistrationToken>,
     power_watch_token: Option<RegistrationToken>,
     notify_client: Option<NotifyClientHandle>,
+    auto_update: Option<crate::auto_update::AutoUpdateHandle>,
     overview: Option<OverviewLayer>,
     overview_backing: Option<LayerBacking>,
     overview_open: bool,
@@ -655,6 +662,7 @@ pub struct BuiltinShell {
     screenshot_flash_buf: SolidColorBuffer,
     screenshot_flash_key: (i32, i32, u32),
     local_media_notices: HashMap<u32, LocalMediaNotice>,
+    local_update_notices: HashMap<u32, LocalUpdateNotice>,
     recording_active_ui: bool,
     recording_elapsed_ui: u64,
     hot_corner: crate::hot_corner_fx::HotCornerController,
@@ -780,6 +788,7 @@ impl BuiltinShell {
             sys_poll_timer: None,
             power_watch_token: None,
             notify_client: None,
+            auto_update: None,
             overview: None,
             overview_backing: None,
             overview_open: false,
@@ -827,6 +836,7 @@ impl BuiltinShell {
             screenshot_flash_buf: SolidColorBuffer::new((1, 1), [0.0, 0.0, 0.0, 0.0]),
             screenshot_flash_key: (1, 1, 0),
             local_media_notices: HashMap::new(),
+            local_update_notices: HashMap::new(),
             recording_active_ui: false,
             recording_elapsed_ui: 0,
             hot_corner: crate::hot_corner_fx::HotCornerController::new(),
@@ -3900,6 +3910,20 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         self.builtin_shell.power_backing = Some(LayerBacking::new_software(pm_phys, pm_rect));
         self.builtin_shell.screenshot_ui = Some(ss);
         self.builtin_shell.screenshot_backing = Some(LayerBacking::new_software(ss_phys, ss_rect));
+        // Background automatic update service (hourly check, optional auto-download).
+        if !self.builtin_shell.is_installer_mode() {
+            let root = self.wm.config_root().to_path_buf();
+            let (updater_handle, updater_rx) = crate::auto_update::AutoUpdateHandle::spawn(root);
+            self.builtin_shell.auto_update = Some(updater_handle);
+            if let Err(err) = self.handle.insert_source(updater_rx, |evt, _, state| {
+                if let smithay::reexports::calloop::channel::Event::Msg(msg) = evt {
+                    state.handle_auto_update_event(msg);
+                }
+            }) {
+                warn!(%err, "Failed to register auto-update channel source");
+            }
+        }
+
         self.ensure_lock_auth_ping();
         self.wm.top_panel_height = BUILTIN_TOP_BAR_HEIGHT;
         self.sync_shell_wm_state();
@@ -3970,6 +3994,20 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             }
         }) {
             warn!(%err, "Failed to register notifyd channel source");
+        }
+
+        // Background automatic update service (hourly check, optional auto-download).
+        if !self.builtin_shell.is_installer_mode() {
+            let root = self.wm.config_root().to_path_buf();
+            let (updater_handle, updater_rx) = crate::auto_update::AutoUpdateHandle::spawn(root);
+            self.builtin_shell.auto_update = Some(updater_handle);
+            if let Err(err) = self.handle.insert_source(updater_rx, |evt, _, state| {
+                if let smithay::reexports::calloop::channel::Event::Msg(msg) = evt {
+                    state.handle_auto_update_event(msg);
+                }
+            }) {
+                warn!(%err, "Failed to register auto-update channel source");
+            }
         }
 
         self.ensure_lock_auth_ping();
@@ -4049,6 +4087,20 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         }
         let was_locked = self.builtin_shell.locked;
         info!("lock: begin");
+        // Background automatic update service (hourly check, optional auto-download).
+        if !self.builtin_shell.is_installer_mode() {
+            let root = self.wm.config_root().to_path_buf();
+            let (updater_handle, updater_rx) = crate::auto_update::AutoUpdateHandle::spawn(root);
+            self.builtin_shell.auto_update = Some(updater_handle);
+            if let Err(err) = self.handle.insert_source(updater_rx, |evt, _, state| {
+                if let smithay::reexports::calloop::channel::Event::Msg(msg) = evt {
+                    state.handle_auto_update_event(msg);
+                }
+            }) {
+                warn!(%err, "Failed to register auto-update channel source");
+            }
+        }
+
         self.ensure_lock_auth_ping();
         self.close_context_menu();
         self.close_dock_preview(false);
@@ -5160,6 +5212,146 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    /// Handles an automatic update notification emitted by the background updater thread.
+    pub fn handle_auto_update_event(&mut self, evt: crate::auto_update::AutoUpdateEvent) {
+        if !self.builtin_shell.is_enabled() || self.builtin_shell.is_installer_mode() {
+            return;
+        }
+        let lang = self.wm.settings.locale.language.as_str();
+        let unix_now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+
+        let (kind, app, summary, body, actions, timeout_ms) = match evt {
+            crate::auto_update::AutoUpdateEvent::UpdateAvailable { version } => {
+                let (app, summary, body, open_lbl) = if lang.starts_with("uk") {
+                    (
+                        "Оновлення",
+                        format!("Доступне оновлення {version}"),
+                        "Відкрийте «Налаштування → Оновлення», щоб встановити.".to_string(),
+                        "Відкрити",
+                    )
+                } else if lang.starts_with("en") {
+                    (
+                        "Updates",
+                        format!("Update {version} available"),
+                        "Open Settings → Updates to install.".to_string(),
+                        "Open",
+                    )
+                } else {
+                    (
+                        "Обновления",
+                        format!("Доступно обновление {version}"),
+                        "Откройте «Настройки → Обновления», чтобы установить.".to_string(),
+                        "Открыть",
+                    )
+                };
+                (
+                    LocalUpdateNotice::Available,
+                    app.to_string(),
+                    summary,
+                    body,
+                    vec![("open_updates".to_string(), open_lbl.to_string())],
+                    8000,
+                )
+            }
+            crate::auto_update::AutoUpdateEvent::UpdateReady { version } => {
+                let (app, summary, body, restart_lbl) = if lang.starts_with("uk") {
+                    (
+                        "Оновлення",
+                        format!("Оновлення {version} готове"),
+                        format!("Оновлення {version} готове — перезавантажте компʼютер"),
+                        "Перезавантажити",
+                    )
+                } else if lang.starts_with("en") {
+                    (
+                        "Updates",
+                        format!("Update {version} ready"),
+                        format!("Update {version} is ready — restart your computer"),
+                        "Restart",
+                    )
+                } else {
+                    (
+                        "Обновления",
+                        format!("Обновление {version} готово"),
+                        format!("Обновление {version} готово — перезагрузите компьютер"),
+                        "Перезагрузить",
+                    )
+                };
+                (
+                    LocalUpdateNotice::Ready,
+                    app.to_string(),
+                    summary,
+                    body,
+                    vec![("restart".to_string(), restart_lbl.to_string())],
+                    10_000,
+                )
+            }
+        };
+
+        let note = NotifyNote {
+            id: 0,
+            app,
+            icon: "system-software-update".to_string(),
+            summary,
+            body,
+            actions,
+            urgency: 1,
+            timeout_ms,
+            time: unix_now,
+            sound: String::new(),
+        };
+        let now: Duration = self.clock.now().into();
+        let dnd = self.builtin_shell.system_status.dnd;
+        let id = if dnd {
+            // Respect Do Not Disturb for the pop-up banner, still record in notification center.
+            let mut hist = note;
+            let alloc = self.builtin_shell.banner_queue.push_local_note(hist.clone(), now);
+            self.builtin_shell.banner_queue.close(alloc, true, now);
+            hist.id = alloc;
+            self.builtin_shell
+                .notify_history
+                .upsert(hist, !self.builtin_shell.is_calendar_open());
+            alloc
+        } else {
+            if !self.is_session_locked() {
+                favor_config::sound::play(favor_config::sound::event::NOTIFICATION);
+            }
+            let alloc = self.builtin_shell.banner_queue.push_local_note(note.clone(), now);
+            let mut hist = note;
+            hist.id = alloc;
+            self.builtin_shell
+                .notify_history
+                .upsert(hist, !self.builtin_shell.is_calendar_open());
+            alloc
+        };
+        if self.builtin_shell.local_update_notices.len() >= 32 {
+            self.builtin_shell.local_update_notices.clear();
+        }
+        self.builtin_shell.local_update_notices.insert(id, kind);
+        self.sync_calendar_notices();
+        self.sync_banners_and_timer();
+    }
+
+    fn handle_local_update_action(&mut self, id: u32, key: &str) {
+        let Some(kind) = self.builtin_shell.local_update_notices.remove(&id) else {
+            return;
+        };
+        match (kind, key) {
+            (LocalUpdateNotice::Ready, "restart") => {
+                self.handle_power_action(PowerAction::Restart);
+            }
+            _ => {
+                self.spawn_shell_command(&[
+                    "favor-settings".to_string(),
+                    "--page".to_string(),
+                    "updates".to_string(),
+                ]);
             }
         }
     }
@@ -8554,7 +8746,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 self.builtin_shell.notify_history.remove(id);
                 self.builtin_shell.banner_queue.close_remote(id, now);
                 self.builtin_shell.banner_queue.close(id, true, now);
-                if self.builtin_shell.local_media_notices.contains_key(&id) {
+                if self.builtin_shell.local_update_notices.contains_key(&id) {
+                    self.handle_local_update_action(id, "default");
+                } else if self.builtin_shell.local_media_notices.contains_key(&id) {
                     self.handle_local_media_action(id, "default");
                 } else if let Some(client) = self.builtin_shell.notify_client.as_ref() {
                     client.action(id, "default");
@@ -8572,7 +8766,11 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 self.builtin_shell.banner_queue.close(id, is_local, now);
                 if is_local {
                     self.builtin_shell.notify_history.remove(id);
-                    self.handle_local_media_action(id, "default");
+                    if self.builtin_shell.local_update_notices.contains_key(&id) {
+                        self.handle_local_update_action(id, "default");
+                    } else {
+                        self.handle_local_media_action(id, "default");
+                    }
                     self.sync_calendar_notices();
                 } else {
                     self.builtin_shell.notify_history.remove(id);
@@ -8587,7 +8785,11 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 self.builtin_shell.banner_queue.close(id, is_local, now);
                 if is_local {
                     self.builtin_shell.notify_history.remove(id);
-                    self.handle_local_media_action(id, &key);
+                    if self.builtin_shell.local_update_notices.contains_key(&id) {
+                        self.handle_local_update_action(id, &key);
+                    } else {
+                        self.handle_local_media_action(id, &key);
+                    }
                     self.sync_calendar_notices();
                 } else {
                     self.builtin_shell.notify_history.remove(id);

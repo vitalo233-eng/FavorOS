@@ -3,6 +3,7 @@
 #![warn(rust_2018_idioms)]
 
 pub mod anim;
+pub mod auto_update;
 pub mod autostart;
 pub mod background;
 pub mod blur;

@@ -3896,12 +3896,58 @@ component FirewallPage inherits VerticalLayout {
 // ---------------------------------------------------------------------------
 // 14. Updates
 // ---------------------------------------------------------------------------
+component UpdateStepDot inherits HorizontalLayout {
+    in property <string> label;
+    // 0 upcoming, 1 active, 2 done
+    in property <int> status;
+    spacing: 6px;
+    alignment: start;
+
+    Rectangle {
+        width: 14px;
+        height: 14px;
+        y: (parent.height - self.height) / 2;
+        border-radius: 7px;
+        background: root.status == 2 ? Theme.ok.transparentize(0.78)
+            : root.status == 1 ? Theme.accent-soft
+            : transparent;
+        Rectangle {
+            width: root.status == 0 ? 7px : 8px;
+            height: self.width;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: self.width / 2;
+            background: root.status == 2 ? Theme.ok
+                : root.status == 1 ? Theme.accent
+                : Theme.border-strong;
+            animate background { duration: Theme.fast; }
+        }
+    }
+    Text {
+        text: root.label;
+        font-size: Theme.font-s;
+        font-weight: root.status == 1 ? 650 : 500;
+        color: root.status == 2 ? Theme.text
+            : root.status == 1 ? Theme.text
+            : Theme.text-faint;
+        vertical-alignment: center;
+    }
+}
+
 component UpdatesPage inherits VerticalLayout {
     in property <string> version;
+    // 0 idle, 1 checking, 2 up-to-date, 3 available, 4 downloading,
+    // 5 verifying, 6 preparing, 7 ready/staged, 8 error, 9 live
     in property <int> state;
     in property <string> available-version;
     in property <string> notes;
     in property <string> detail;
+    in property <string> last-check-text;
+    // 0..100 for determinate progress, < 0 for indeterminate
+    in property <float> progress-percent: 0;
+    in property <string> progress-text;
+    in-out property <bool> auto-check: true;
+    in-out property <bool> auto-install: true;
     in property <bool> can-rollback;
     in property <bool> rollback-queued;
     callback check();
@@ -3909,30 +3955,257 @@ component UpdatesPage inherits VerticalLayout {
     callback restart();
     callback cancel-pending();
     callback rollback();
+    callback changed();
+
+    property <bool> in-progress: root.state == 4 || root.state == 5 || root.state == 6;
 
     spacing: Theme.gap-l;
     alignment: start;
 
-    PageHeader { title: @tr("Updates"); subtitle: @tr("FavorOS updates as a whole: the system image is replaced on restart, your files stay."); }
+    VerticalLayout {
+        spacing: 6px;
+        PageHeader { title: @tr("Updates"); subtitle: @tr("FavorOS updates as a whole: the system image is replaced on restart, your files stay."); }
+        if root.last-check-text != "": HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            Image {
+                source: Icons.time;
+                width: 13px;
+                height: 13px;
+                y: (parent.height - self.height) / 2;
+                colorize: Theme.text-faint;
+            }
+            Text {
+                text: root.last-check-text;
+                font-size: Theme.font-s;
+                color: Theme.text-faint;
+                vertical-alignment: center;
+            }
+        }
+    }
 
     PreferencesGroup {
-        Row {
-            icon: Icons.update;
-            title: root.state == 1 ? @tr("Checking for updates…")
-                : root.state == 2 ? @tr("FavorOS is up to date")
-                : root.state == 3 ? @tr("FavorOS {} is available", root.available-version)
-                : root.state == 4 ? @tr("Downloading FavorOS {}…", root.available-version)
-                : root.state == 5 ? @tr("Restart to finish the update")
-                : root.state == 6 ? @tr("Could not check for updates")
-                : root.state == 7 ? @tr("Updates work on the installed system")
-                : @tr("Check for updates");
-            subtitle: root.state == 6 ? root.detail : @tr("Installed version: {}", root.version);
-            divider: (root.state == 3 && root.notes != "") || root.state == 5;
-            if root.state == 0 || root.state == 2 || root.state == 6: Button { text: @tr("Check now"); clicked => { root.check(); } }
-            if root.state == 3: Button { text: @tr("Download and install"); kind: ButtonKind.primary; clicked => { root.download(); } }
-            if root.state == 5: Button { text: @tr("Restart now"); kind: ButtonKind.primary; clicked => { root.restart(); } }
-            if root.state == 1 || root.state == 4: VerticalLayout { alignment: center; Spinner { } }
+        // Primary status header
+        Rectangle {
+            background: transparent;
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-top: 15px;
+                padding-bottom: 15px;
+                spacing: 14px;
+
+                // Tinted status badge
+                Rectangle {
+                    width: 42px;
+                    height: 42px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 12px;
+                    border-width: 1px;
+                    background: (root.state == 2 || root.state == 7) ? Theme.ok.transparentize(Theme.dark ? 0.80 : 0.86)
+                        : root.state == 8 ? Theme.danger.transparentize(Theme.dark ? 0.80 : 0.86)
+                        : (root.state == 3 || root.in-progress) ? Theme.accent-soft
+                        : Theme.surface-2;
+                    border-color: (root.state == 2 || root.state == 7) ? Theme.ok.transparentize(0.55)
+                        : root.state == 8 ? Theme.danger.transparentize(0.55)
+                        : (root.state == 3 || root.in-progress) ? Theme.accent.transparentize(0.55)
+                        : Theme.border;
+                    animate background { duration: Theme.normal; }
+                    animate border-color { duration: Theme.normal; }
+
+                    Image {
+                        source: (root.state == 2 || root.state == 7) ? Icons.check
+                            : root.state == 4 ? Icons.download
+                            : root.state == 5 ? Icons.shield
+                            : root.state == 8 ? Icons.warning
+                            : Icons.update;
+                        width: 20px;
+                        height: 20px;
+                        colorize: (root.state == 2 || root.state == 7) ? Theme.ok
+                            : root.state == 8 ? Theme.danger
+                            : (root.state == 3 || root.in-progress) ? Theme.accent
+                            : Theme.text-dim;
+                    }
+                }
+
+                // Title & subtitle
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 3px;
+                    Text {
+                        text: root.state == 1 ? @tr("Checking for updates…")
+                            : root.state == 2 ? @tr("FavorOS is up to date")
+                            : root.state == 3 ? @tr("FavorOS {} is available", root.available-version)
+                            : root.state == 4 ? @tr("Downloading FavorOS {}…", root.available-version)
+                            : root.state == 5 ? @tr("Verifying FavorOS {}…", root.available-version)
+                            : root.state == 6 ? @tr("Preparing FavorOS {}…", root.available-version)
+                            : root.state == 7 ? @tr("Restart to finish the update")
+                            : root.state == 8 ? @tr("Could not check for updates")
+                            : root.state == 9 ? @tr("Updates work on the installed system")
+                            : @tr("Check for updates");
+                        font-size: Theme.font-m + 1px;
+                        font-weight: 650;
+                        color: Theme.text;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: root.state == 8 ? root.detail
+                            : root.state == 7 ? @tr("FavorOS {} will be installed automatically on the next restart.", root.available-version)
+                            : @tr("Installed version: {}", root.version);
+                        font-size: Theme.font-s + 1px;
+                        color: root.state == 8 ? Theme.danger : Theme.text-dim;
+                        wrap: word-wrap;
+                    }
+                }
+
+                // Action control or live percentage badge
+                VerticalLayout {
+                    alignment: center;
+                    if root.state == 0 || root.state == 2 || root.state == 8: Button {
+                        text: @tr("Check now");
+                        clicked => { root.check(); }
+                    }
+                    if root.state == 3: Button {
+                        text: @tr("Download and install");
+                        kind: ButtonKind.primary;
+                        clicked => { root.download(); }
+                    }
+                    if root.state == 7: Button {
+                        text: @tr("Restart now");
+                        kind: ButtonKind.primary;
+                        clicked => { root.restart(); }
+                    }
+                    if root.state == 1 || root.state == 6: Spinner { }
+                    if (root.state == 4 || root.state == 5) && root.progress-percent >= 0: Rectangle {
+                        height: 30px;
+                        border-radius: 10px;
+                        background: root.state == 5 ? Theme.ok.transparentize(Theme.dark ? 0.80 : 0.86) : Theme.accent-soft;
+                        border-width: 1px;
+                        border-color: root.state == 5 ? Theme.ok.transparentize(0.55) : Theme.accent.transparentize(0.55);
+                        HorizontalLayout {
+                            padding-left: 11px;
+                            padding-right: 11px;
+                            Text {
+                                text: Math.round(clamp(root.progress-percent, 0, 100)) + " %";
+                                font-size: Theme.font-m;
+                                font-weight: 700;
+                                color: root.state == 5 ? Theme.ok : Theme.accent;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                    if root.state == 4 && root.progress-percent < 0: Spinner { }
+                }
+            }
         }
+
+        // Divider before expandable section
+        if root.in-progress || root.state == 7 || (root.state == 3 && root.notes != ""): Rectangle {
+            height: 1px;
+            background: Theme.border;
+        }
+
+        // Live progress section (Downloading / Verifying / Preparing)
+        if root.in-progress: Rectangle {
+            background: Theme.surface-2;
+            property <float> anim-t: Theme.animations ? Math.mod(animation-tick() / 1600ms, 1.0) : 0.0;
+
+            VerticalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-top: 14px;
+                padding-bottom: 16px;
+                spacing: 12px;
+
+                // Three-stage progress rail (Download -> Verify -> Prepare)
+                HorizontalLayout {
+                    spacing: 10px;
+                    UpdateStepDot {
+                        label: @tr("Download");
+                        status: root.state > 4 ? 2 : 1;
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 2px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 1px;
+                        background: root.state > 4 ? Theme.ok.transparentize(0.35) : Theme.border;
+                        animate background { duration: Theme.normal; }
+                    }
+                    UpdateStepDot {
+                        label: @tr("Verify");
+                        status: root.state > 5 ? 2 : root.state == 5 ? 1 : 0;
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 2px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 1px;
+                        background: root.state > 5 ? Theme.ok.transparentize(0.35) : Theme.border;
+                        animate background { duration: Theme.normal; }
+                    }
+                    UpdateStepDot {
+                        label: @tr("Prepare");
+                        status: root.state == 6 ? 1 : 0;
+                    }
+                }
+
+                // Smooth FavorOS progress track & fill
+                Rectangle {
+                    height: 10px;
+                    border-radius: 5px;
+                    background: Theme.dark ? #FFFFFF18 : #0F172A14;
+                    clip: true;
+
+                    // Determinate fill (Downloading / Verifying)
+                    if root.state != 6 && root.progress-percent >= 0: Rectangle {
+                        x: 0px;
+                        y: 0px;
+                        height: parent.height;
+                        width: root.progress-percent > 0.0
+                            ? max(10px, parent.width * clamp(root.progress-percent / 100.0, 0.0, 1.0))
+                            : 0px;
+                        border-radius: 5px;
+                        clip: true;
+                        background: root.state == 5
+                            ? @linear-gradient(90deg, Theme.accent 0%, Theme.ok 100%)
+                            : @linear-gradient(90deg, Theme.accent 0%, Theme.accent.brighter(0.22) 100%);
+                        animate width { duration: Theme.normal; easing: ease-out; }
+
+                        if Theme.animations: Rectangle {
+                            y: 0px;
+                            height: parent.height;
+                            width: 96px;
+                            x: -96px + (parent.width + 192px) * anim-t;
+                            background: @linear-gradient(90deg, #FFFFFF00 0%, #FFFFFF42 50%, #FFFFFF00 100%);
+                        }
+                    }
+
+                    // Indeterminate bar (Preparing or unknown download size)
+                    if root.state == 6 || root.progress-percent < 0: Rectangle {
+                        y: 0px;
+                        height: parent.height;
+                        width: parent.width * 0.36;
+                        x: Theme.animations
+                            ? -self.width + (parent.width + self.width) * anim-t
+                            : (parent.width - self.width) / 2;
+                        border-radius: 5px;
+                        background: @linear-gradient(90deg, Theme.accent.transparentize(0.25) 0%, Theme.accent 50%, Theme.accent.transparentize(0.25) 100%);
+                    }
+                }
+
+                // Detailed status line (bytes, speed, ETA / verifying % / preparing)
+                if root.progress-text != "": Text {
+                    text: root.progress-text;
+                    font-size: Theme.font-s + 1px;
+                    color: Theme.text-dim;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        // Release notes when an update is available
         if root.state == 3 && root.notes != "": Rectangle {
             background: Theme.surface-2;
             VerticalLayout {
@@ -3940,10 +4213,62 @@ component UpdatesPage inherits VerticalLayout {
                 Caption { text: root.notes; }
             }
         }
-        if root.state == 5: Row {
-            title: @tr("Cancel the update");
+
+        // Ready banner strip + cancel row when staged
+        if root.state == 7: VerticalLayout {
+            Rectangle {
+                background: Theme.ok.transparentize(Theme.dark ? 0.86 : 0.88);
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    padding-top: 12px;
+                    padding-bottom: 12px;
+                    spacing: 10px;
+                    Image {
+                        source: Icons.check;
+                        width: 17px;
+                        height: 17px;
+                        y: (parent.height - self.height) / 2;
+                        colorize: Theme.ok;
+                    }
+                    Text {
+                        text: root.progress-text != "" ? root.progress-text : @tr("Ready — restart your computer");
+                        font-size: Theme.font-s + 1px;
+                        font-weight: 600;
+                        color: Theme.ok;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+            Rectangle { height: 1px; background: Theme.border; }
+            Row {
+                title: @tr("Cancel the update");
+                divider: false;
+                Button { text: @tr("Cancel"); kind: ButtonKind.flat; clicked => { root.cancel-pending(); } }
+            }
+        }
+    }
+
+    // Automatic updates preferences
+    PreferencesGroup {
+        title: @tr("Automatic updates");
+        SwitchRow {
+            icon: Icons.time;
+            title: @tr("Check for updates automatically");
+            subtitle: @tr("Checks once an hour in the background");
+            checked <=> root.auto-check;
+            toggled => { root.changed(); }
+        }
+        SwitchRow {
+            icon: Icons.download;
+            title: @tr("Install updates automatically");
+            subtitle: @tr("Downloads and prepares in the background, applies on restart");
+            checked <=> root.auto-install;
+            enabled: root.auto-check;
             divider: false;
-            Button { text: @tr("Cancel"); kind: ButtonKind.flat; clicked => { root.cancel-pending(); } }
+            toggled => { root.changed(); }
         }
     }
 
@@ -4612,6 +4937,11 @@ export component SettingsWindow inherits Window {
     in property <string> update-version;
     in property <string> update-notes;
     in property <string> update-detail;
+    in property <string> update-last-check;
+    in property <float> update-progress: 0;
+    in property <string> update-progress-text;
+    in-out property <bool> update-auto-check: true;
+    in-out property <bool> update-auto-install: true;
     in property <bool> can-rollback;
     in property <bool> rollback-queued;
     callback update-check();
@@ -5015,6 +5345,11 @@ export component SettingsWindow inherits Window {
                         available-version: root.update-version;
                         notes: root.update-notes;
                         detail: root.update-detail;
+                        last-check-text: root.update-last-check;
+                        progress-percent: root.update-progress;
+                        progress-text: root.update-progress-text;
+                        auto-check <=> root.update-auto-check;
+                        auto-install <=> root.update-auto-install;
                         can-rollback: root.can-rollback;
                         rollback-queued: root.rollback-queued;
                         check => { root.update-check(); }
@@ -5022,6 +5357,7 @@ export component SettingsWindow inherits Window {
                         restart => { root.update-restart(); }
                         cancel-pending => { root.update-cancel(); }
                         rollback => { root.update-rollback(); }
+                        changed => { root.changed(); }
                     }
                     if root.section == 12: FirewallPage {
                         enabled: root.fw-enabled;

@@ -281,6 +281,8 @@ fn load_into(ui: &SettingsWindow, s: &Settings) {
     ui.set_night_to(s.display.night_light_to.as_str().into());
     ui.set_system_sounds_enabled(s.audio.system_sounds_enabled);
     ui.set_system_sounds_volume(s.audio.system_sounds_volume.min(100) as f32);
+    ui.set_update_auto_check(s.updates.auto_check);
+    ui.set_update_auto_install(s.updates.auto_install);
     power::load_config(ui, s);
 }
 
@@ -373,6 +375,8 @@ fn store_from(ui: &SettingsWindow, s: &mut Settings) {
     s.display.night_light_to = hhmm(&ui.get_night_to(), &s.display.night_light_to.clone());
     s.audio.system_sounds_enabled = ui.get_system_sounds_enabled();
     s.audio.system_sounds_volume = ui.get_system_sounds_volume().round().clamp(0.0, 100.0) as u32;
+    s.updates.auto_check = ui.get_update_auto_check();
+    s.updates.auto_install = ui.get_update_auto_install();
     account::store(ui, s);
     power::store_config(ui, s);
     s.appearance.wallpaper_image = pictures::selected_path(ui);
@@ -585,7 +589,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     account::load(&ui, &root, &settings.borrow());
     account::wire(&ui, &root, settings.clone());
     display::wire(&ui);
-    updates::wire(&ui, &root);
+    updates::wire(&ui, &root, settings.clone());
     about::wire(&ui);
     load_firewall(&ui, &root);
     pictures::load(&ui, settings.borrow().appearance.wallpaper_image.clone());
@@ -599,6 +603,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let weak = ui.as_weak();
         let root = root.clone();
         let zones = zones.clone();
+        let s_lang = settings.clone();
         ui.on_language_changed(move |i| {
             let code = favor_ui::language_code(i);
             favor_ui::apply_language(code);
@@ -609,6 +614,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 display::relabel(&ui, code);
                 account::relabel(&ui, code);
                 users::relabel(&ui, code);
+                updates::relabel(&ui, &s_lang.borrow(), code);
             }
         });
     }
@@ -903,7 +909,54 @@ pub mod shots {
         }
         ui.set_kb_layout_conflict(SharedString::new());
 
+        // Extra screenshots of Updates in downloading (40%), verifying (64%), and ready states (dark + light).
+        render_updates_on(&ui, &window, w, h, lang, dir)?;
+
         Ok(())
+    }
+
+    fn render_updates_on(
+        ui: &SettingsWindow,
+        window: &MinimalSoftwareWindow,
+        w: u32,
+        h: u32,
+        lang: &str,
+        dir: &std::path::Path,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        ui.set_section(11);
+        for (slug, setup) in [
+            ("14-updates-downloading", updates::demo_downloading as fn(&SettingsWindow, &str)),
+            ("14-updates-verifying", updates::demo_verifying as fn(&SettingsWindow, &str)),
+            ("14-updates-ready", updates::demo_ready as fn(&SettingsWindow, &str)),
+        ] {
+            setup(ui, lang);
+            for dark in [true, false] {
+                ui.set_dark(dark);
+                let suffix = if dark { "dark" } else { "light" };
+                render_frame(window, w, h, &dir.join(format!("{slug}-{suffix}.png")))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Standalone off-screen render of only the 6 Updates states (downloading 40%, verifying, ready × dark/light).
+    pub fn render_updates_states(dir: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
+        std::fs::create_dir_all(dir)?;
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(Offscreen(window.clone())))
+            .map_err(|e| format!("{e}"))?;
+        let settings = Settings::default();
+        let ui = build_ui(&settings)?;
+        ui.set_animations(false);
+        ui.global::<Theme>().set_animations(false);
+        let (w, h) = (1120u32, 820u32);
+        window.set_size(slint::PhysicalSize::new(w, h));
+        ui.show()?;
+        let lang = std::env::var("FAVOR_SHOTS_LANG").unwrap_or_else(|_| "ru".into());
+        let lang = favor_config::i18n::language(&lang).code;
+        favor_ui::apply_language(lang);
+        ui.set_language(favor_ui::language_index(lang));
+        render_updates_on(&ui, &window, w, h, lang, dir)
     }
 }
 
