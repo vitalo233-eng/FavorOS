@@ -861,6 +861,19 @@ fn run_stage2() {
         );
     }
 
+    // Installed systems: the kernel on the EFI partition follows the image. Stage 1 does this
+    // too, but a system updated from an older release still boots its old initramfs, so the
+    // new image checks again here and restarts once into the new kernel.
+    if Path::new("/etc/favor-installed-dev").is_file()
+        && sync_boot_files("/usr/share/favoros/boot", "/var/lib/favoros/system/boot-sync.toml")
+    {
+        println!("[favor-init] Stage 2: ядро обновлено, перезапуск с новым ядром...");
+        unsafe {
+            libc::sync();
+            libc::reboot(libc::RB_AUTOBOOT);
+        }
+    }
+
     // Ensure proper permissions on /tmp, /tmp/fontconfig, and /dev/shm for Wayland + Wine
     let _ = fs::create_dir_all("/tmp/fontconfig");
     unsafe {
