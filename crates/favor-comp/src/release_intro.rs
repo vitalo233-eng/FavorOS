@@ -3,7 +3,8 @@
 //! The scene itself is one pixel shader ([`SHADER`]) drawn above everything on every output:
 //! the screen darkens, a star flickers, the «1» flies in from deep space while a nebula opens
 //! around it, turns into the first stroke of «U», «U», «N», «O» are drawn by a comet, then the
-//! scene fades to black and the desktop comes back. Any key or click skips to the ending.
+//! scene fades to black and the desktop comes back. It cannot be skipped; input reaches no
+//! window while it plays.
 //!
 //! Shown once per release name: the marker `system/release-intro-seen` (shared with
 //! `favor-help`, which plays its own small intro where this one cannot run) is written when
@@ -19,8 +20,6 @@ use std::{
 pub const SHADER: &str = include_str!("release_intro.frag");
 /// Length of the whole scene in seconds, darkening to the desktop back.
 pub const DURATION: f32 = 11.3;
-/// Where a skip jumps to: the word fades to black and the desktop returns.
-pub const SKIP_TO: f32 = 9.4;
 /// Releases whose word the shader can draw.
 const DRAWN_RELEASES: [&str; 1] = ["uno"];
 /// How often the end of the scene is checked (frames come at the display's own rate: the scene
@@ -29,17 +28,15 @@ pub const TICK: Duration = Duration::from_millis(50);
 
 struct Running {
     start: Instant,
-    /// Seconds added by a skip.
+    /// Seconds already played when it started (from a dark screen: no darkening).
     offset: f32,
-    /// The soundtrack player (stopped and replaced by the ending on a skip).
+    /// The soundtrack player.
     sound: Option<std::process::Child>,
-    release: String,
 }
 
-/// Soundtrack of a release: `<name>.wav` (whole scene) and `<name>-end.wav` (from [`SKIP_TO`]).
-fn sound_file(release: &str, end: bool) -> PathBuf {
-    let name = release.trim().to_ascii_lowercase();
-    PathBuf::from("/usr/share/favoros/sounds/release-intro").join(if end { format!("{name}-end.wav") } else { format!("{name}.wav") })
+/// Soundtrack of a release: `<name>.wav`.
+fn sound_file(release: &str) -> PathBuf {
+    PathBuf::from("/usr/share/favoros/sounds/release-intro").join(format!("{}.wav", release.trim().to_ascii_lowercase()))
 }
 
 fn reap(child: Option<std::process::Child>, kill: bool) {
@@ -80,13 +77,36 @@ pub fn write_marker(root: &Path, release: &str) {
     let _ = std::fs::write(&path, format!("{}\n", release.trim()));
 }
 
-pub fn start(release: &str) {
-    let sound = favor_config::sound::play_file_tracked(&sound_file(release, false));
+/// Seconds the screen takes to go dark at the start of the scene.
+pub const DARKEN: f32 = 0.8;
+/// When the desktop starts to show again (the cover fades out until [`DURATION`]).
+pub const REVEAL_AT: f32 = 10.3;
+
+/// Whether the scene covers the screen completely at `t`: nothing under it needs drawing.
+pub fn covers_screen(t: f32) -> bool {
+    (DARKEN..REVEAL_AT).contains(&t)
+}
+
+/// While the screen darkens over the lock screen, the session stays locked (the desktop must not
+/// show through); the real unlock happens in the dark.
+static UNLOCK_HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn hold_unlock(on: bool) {
+    UNLOCK_HELD.store(on, std::sync::atomic::Ordering::SeqCst);
+}
+
+pub fn unlock_held() -> bool {
+    UNLOCK_HELD.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// Starts the scene. `from_black`: the screen is already dark (no sign-in screen to fade from),
+/// so the darkening is skipped.
+pub fn start(release: &str, from_black: bool) {
+    let sound = favor_config::sound::play_file_tracked(&sound_file(release));
     let old = STATE.lock().unwrap_or_else(|e| e.into_inner()).replace(Running {
         start: Instant::now(),
-        offset: 0.0,
+        offset: if from_black { DARKEN } else { 0.0 },
         sound,
-        release: release.to_string(),
     });
     if let Some(r) = old {
         reap(r.sound, true);
@@ -101,30 +121,6 @@ pub fn time() -> Option<f32> {
 
 pub fn is_active() -> bool {
     time().is_some()
-}
-
-/// Jumps to the ending (no-op if already there or not running).
-pub fn skip() {
-    let mut st = STATE.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(r) = st.as_mut() {
-        let t = r.start.elapsed().as_secs_f32() + r.offset;
-        let jump = skip_offset(t);
-        if jump > 0.0 {
-            r.offset += jump;
-            // The music jumps with the picture: its ending instead of the rest.
-            reap(r.sound.take(), true);
-            r.sound = favor_config::sound::play_file_tracked(&sound_file(&r.release, true));
-        }
-    }
-}
-
-/// How far a skip at time `t` moves the clock.
-fn skip_offset(t: f32) -> f32 {
-    if t < SKIP_TO {
-        SKIP_TO - t
-    } else {
-        0.0
-    }
 }
 
 /// Ends the scene; the soundtrack plays out its last notes on its own.
@@ -158,13 +154,14 @@ mod tests {
 
     #[test]
     fn soundtrack_files_follow_the_release_name() {
-        assert!(sound_file("Uno", false).ends_with("release-intro/uno.wav"));
-        assert!(sound_file(" Uno ", true).ends_with("release-intro/uno-end.wav"));
+        assert!(sound_file(" Uno ").ends_with("release-intro/uno.wav"));
     }
 
     #[test]
-    fn skip_goes_to_the_ending_only_forward() {
-        assert_eq!(skip_offset(2.0), SKIP_TO - 2.0);
-        assert_eq!(skip_offset(9.5), 0.0);
+    fn opaque_only_while_fully_dark() {
+        assert!(!covers_screen(0.3));
+        assert!(covers_screen(5.0));
+        assert!(!covers_screen(10.8));
     }
+
 }

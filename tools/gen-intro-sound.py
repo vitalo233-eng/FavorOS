@@ -2,8 +2,7 @@
 """Soundtrack of the release intro scene (crates/favor-comp/src/release_intro.frag), synthesized
 to its timeline: no samples, so it is ours (GPL-3.0).
 
-Writes assets/sounds/release-intro/uno.wav (whole scene) and uno-end.wav (from the skip point,
-SKIP_TO in release_intro.rs, for when the person skips).
+Writes assets/sounds/release-intro/uno.wav.
 
     python3 tools/gen-intro-sound.py [out-dir]
 """
@@ -15,7 +14,6 @@ import numpy as np
 
 RATE = 48000
 LENGTH = 12.2
-SKIP_TO = 9.4
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "..", "assets", "sounds", "release-intro")
 rng = np.random.default_rng(1)
 N = int(LENGTH * RATE)
@@ -174,7 +172,4 @@ def write(path, data):
 
 os.makedirs(OUT, exist_ok=True)
 write(os.path.join(OUT, "uno.wav"), out)
-end = out[int(SKIP_TO * RATE):].copy()
-end[: int(0.03 * RATE)] *= np.linspace(0, 1, int(0.03 * RATE))[:, None]
-write(os.path.join(OUT, "uno-end.wav"), end)
 print("written", OUT)

@@ -1239,28 +1239,39 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     /// it can be drawn here), then the welcome window.
     pub fn launch_welcome(&mut self) {
         self.welcome_pending = false;
-        if !self.start_release_intro() {
+        if crate::release_intro::is_active() {
+            // Started at the sign-in already; the welcome window follows the scene.
+            return;
+        }
+        let started = match self.release_intro_due() {
+            Some(name) => self.start_release_intro(name, true),
+            None => false,
+        };
+        if !started {
             self.spawn_welcome();
         }
     }
 
-    /// Starts the full-screen release intro if it is due; the welcome window follows it.
-    fn start_release_intro(&mut self) -> bool {
+    /// The release whose intro should play now, if any.
+    pub fn release_intro_due(&self) -> Option<String> {
+        use crate::release_intro as intro;
+        let name = favor_sys::updater::read_release_name()?;
+        let ok = !intro::is_active()
+            && intro::is_due(&favor_config::favor_root(), Some(&name))
+            && intro::can_draw(&name)
+            // Only with 3D acceleration (and effects on): favor-help plays its small intro otherwise.
+            && self.wm.animations_enabled()
+            && favor_config::hardware_acceleration()
+            // The scene is a GPU shader: nothing would show with the software renderer.
+            && self.frame_stats.backend() != crate::frame_stats::BackendKind::Pixman;
+        ok.then_some(name)
+    }
+
+    /// Starts the full-screen release intro; the welcome window follows it.
+    pub fn start_release_intro(&mut self, name: String, from_black: bool) -> bool {
         use crate::release_intro as intro;
         let root = favor_config::favor_root();
-        let Some(name) = favor_sys::updater::read_release_name() else { return false };
-        if intro::is_active()
-            || !intro::is_due(&root, Some(&name))
-            || !intro::can_draw(&name)
-            // Only with 3D acceleration (and effects on): favor-help plays its small intro otherwise.
-            || !self.wm.animations_enabled()
-            || !favor_config::hardware_acceleration()
-            // The scene is a GPU shader: nothing would show with the software renderer.
-            || self.frame_stats.backend() == crate::frame_stats::BackendKind::Pixman
-        {
-            return false;
-        }
-        intro::start(&name);
+        intro::start(&name, from_black);
         let timer = Timer::from_duration(intro::TICK);
         let res = self.handle.insert_source(timer, move |_, _, data| {
             data.mark_dirty();
@@ -1279,7 +1290,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             intro::stop();
             return false;
         }
-        info!("Release intro started");
+        info!(from_black, "Release intro started");
         self.mark_dirty();
         true
     }

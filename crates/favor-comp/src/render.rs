@@ -3762,7 +3762,8 @@ where
                     id.clone(),
                     commit,
                     Rectangle::from_size(geo.size),
-                    false,
+                    // Fully dark: the desktop under it (live wallpaper, glass) is not drawn.
+                    crate::release_intro::covers_screen(t),
                     1.0,
                     vec![Uniform::new("u_t", t)],
                 )),
