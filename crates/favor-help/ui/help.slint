@@ -22,13 +22,16 @@ component Feature inherits Rectangle {
     HorizontalLayout {
         padding: 16px;
         spacing: 14px;
-        Rectangle {
-            width: 44px;
-            height: 44px;
-            y: 0;
-            border-radius: 12px;
-            background: Theme.accent-soft;
-            Image { source: root.icon; width: 22px; height: 22px; colorize: Theme.accent; }
+        // Icon pinned to the top, inside the card's padding.
+        VerticalLayout {
+            alignment: start;
+            Rectangle {
+                width: 44px;
+                height: 44px;
+                border-radius: 12px;
+                background: Theme.accent-soft;
+                Image { source: root.icon; width: 22px; height: 22px; colorize: Theme.accent; }
+            }
         }
         VerticalLayout {
             spacing: 4px;
