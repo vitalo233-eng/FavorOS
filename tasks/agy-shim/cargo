@@ -1,0 +1,10 @@
+#!/bin/bash
+# cargo wrapper for task runs on the laptop: no --workspace, at most 4 jobs, low CPU/IO priority.
+for a in "$@"; do
+  if [[ "$a" == "--workspace" || "$a" == "--all" ]]; then
+    echo "cargo: --workspace is not allowed here; use -p <package>" >&2
+    exit 2
+  fi
+done
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}"
+exec nice -n 19 ionice -c3 "$HOME/.cargo/bin/cargo" "$@"

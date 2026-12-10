@@ -7,8 +7,8 @@
   vm.py sh "<cmd>"        -> строка в serial-консоль
 """
 import os, sys, socket, subprocess, time
-W="/home/sotiomake/.gemini/antigravity/scratch/favoros"
 D=os.path.dirname(os.path.abspath(__file__))
+W=os.path.dirname(os.path.dirname(D))
 MON="/tmp/claude-1000/wq/mon"; SER="/tmp/claude-1000/wq/ser"
 def mon(cmd, wait=0.3):
     s=socket.socket(socket.AF_UNIX); s.connect(MON); s.settimeout(0.25)
