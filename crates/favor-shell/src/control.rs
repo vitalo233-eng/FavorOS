@@ -2,9 +2,10 @@
 //! plus the shared `SystemStatus` snapshot fed from live Linux hardware/wireless state.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use slint::platform::software_renderer::{PremultipliedRgbaColor, RepaintBufferType};
 use slint::platform::WindowEvent;
@@ -44,6 +45,43 @@ const OSD_WIDTH: f32 = 300.0;
 const OSD_HEIGHT: f32 = 54.0;
 const BANNER_WIDTH: f32 = 380.0;
 const MAX_POPOVER_NOTICES: usize = 6;
+/// Stagger delay between consecutive notification cards during "Clear all".
+pub const NOTICE_CLEAR_STAGGER_MS: u64 = 35;
+/// Duration a single dismissed card stays in the model while sliding out & spring-collapsing
+/// (45 ms lead + 240 ms collapse + 10 ms settle margin).
+pub const NOTICE_DISMISS_DURATION_MS: u64 = 295;
+
+/// Total visual duration of the staggered "Clear all" wave for `count` visible notifications.
+pub fn notice_clear_all_duration(count: usize) -> Duration {
+    if count == 0 {
+        Duration::ZERO
+    } else {
+        Duration::from_millis(
+            (count.saturating_sub(1) as u64) * NOTICE_CLEAR_STAGGER_MS + NOTICE_DISMISS_DURATION_MS,
+        )
+    }
+}
+
+/// Merges `target` notification IDs with currently `displayed` IDs while keeping `departing`
+/// (mid-dismiss) cards in their original visual positions until their collapse animation ends.
+pub fn merge_notice_display_ids(
+    displayed: &[u32],
+    target: &[u32],
+    departing: &HashSet<u32>,
+) -> Vec<u32> {
+    let mut out = target.to_vec();
+    for (old_idx, &dep_id) in displayed.iter().enumerate() {
+        if !departing.contains(&dep_id) || out.contains(&dep_id) {
+            continue;
+        }
+        let insert_pos = displayed[old_idx + 1..]
+            .iter()
+            .find_map(|after_id| out.iter().position(|id| id == after_id))
+            .unwrap_or(out.len());
+        out.insert(insert_pos, dep_id);
+    }
+    out
+}
 
 /// Maximum visible panel height for a top-bar popover inside an output of logical height `output_h`.
 pub fn max_popover_panel_height(output_h: f32) -> f32 {
@@ -970,13 +1008,91 @@ pub enum CalendarAction {
     OpenNotice(u32),
 }
 
+struct CalendarNoticeState {
+    model: Rc<VecModel<Notice>>,
+    displayed_ids: Vec<u32>,
+    departing: HashMap<u32, Instant>,
+    clear_anim_until: Option<Instant>,
+    open: bool,
+    animations: bool,
+}
+
+impl CalendarNoticeState {
+    fn earliest_deadline(&self) -> Option<Instant> {
+        let dep_min = self.departing.values().copied().min();
+        match (self.clear_anim_until, dep_min) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
+    }
+
+    fn flush_expired(&mut self, now: Instant) -> bool {
+        let mut changed = false;
+        if self.clear_anim_until.is_some_and(|until| now >= until) {
+            self.clear_anim_until = None;
+            self.departing.clear();
+            while self.model.row_count() > 0 {
+                self.model.remove(0);
+            }
+            if !self.displayed_ids.is_empty() {
+                self.displayed_ids.clear();
+                changed = true;
+            }
+        }
+        if !self.departing.is_empty() {
+            let expired: Vec<u32> = self
+                .departing
+                .iter()
+                .filter_map(|(&id, &until)| (now >= until).then_some(id))
+                .collect();
+            for id in expired {
+                self.departing.remove(&id);
+                if let Some(pos) = self.displayed_ids.iter().position(|&x| x == id) {
+                    self.displayed_ids.remove(pos);
+                    if pos < self.model.row_count() {
+                        self.model.remove(pos);
+                    }
+                    changed = true;
+                }
+            }
+        }
+        changed
+    }
+}
+
+fn schedule_calendar_cleanup_timer(
+    state: &Rc<RefCell<CalendarNoticeState>>,
+    timer: &Rc<slint::Timer>,
+    adapter: &Rc<LayerWindowAdapter>,
+) {
+    let deadline = state.borrow().earliest_deadline();
+    let Some(deadline) = deadline else {
+        timer.stop();
+        return;
+    };
+    let delay = deadline
+        .saturating_duration_since(Instant::now())
+        .max(Duration::from_millis(1));
+    let state_cb = state.clone();
+    let timer_cb = timer.clone();
+    let adapter_cb = adapter.clone();
+    timer.start(slint::TimerMode::SingleShot, delay, move || {
+        let changed = state_cb.borrow_mut().flush_expired(Instant::now());
+        schedule_calendar_cleanup_timer(&state_cb, &timer_cb, &adapter_cb);
+        if changed {
+            adapter_cb.request_redraw_now();
+        }
+    });
+}
+
 /// Embedded Slint `CalendarPopoverWindow` layer (notification history + localized month calendar).
 pub struct CalendarLayer {
     component: CalendarPopoverWindow,
     adapter: Rc<LayerWindowAdapter>,
     actions: Rc<RefCell<Vec<CalendarAction>>>,
     nav_delta: Rc<Cell<i32>>,
-    notice_ids: Rc<RefCell<Vec<u32>>>,
+    notice_state: Rc<RefCell<CalendarNoticeState>>,
+    cleanup_timer: Rc<slint::Timer>,
     data_dirs: Vec<PathBuf>,
     icon_cache: HashMap<String, Image>,
     open: bool,
@@ -995,6 +1111,7 @@ pub struct CalendarLayer {
     window_rect: RectF,
     last_pointer: Cell<LogicalPosition>,
     pointer_inside: Cell<bool>,
+    pointer_pressed: Cell<bool>,
     sw_buf: Vec<PremultipliedRgbaColor>,
     sw_rgba: Vec<u8>,
 }
@@ -1048,7 +1165,17 @@ impl CalendarLayer {
             .map_err(|e| format!("CalendarPopoverWindow::new failed: {e}"))?;
         let actions = Rc::new(RefCell::new(Vec::new()));
         let nav_delta = Rc::new(Cell::new(0));
-        let notice_ids = Rc::new(RefCell::new(Vec::<u32>::new()));
+        let init_model = Rc::new(VecModel::<Notice>::default());
+        component.set_notices(ModelRc::from(init_model.clone()));
+        let notice_state = Rc::new(RefCell::new(CalendarNoticeState {
+            model: init_model,
+            displayed_ids: Vec::new(),
+            departing: HashMap::new(),
+            clear_anim_until: None,
+            open: false,
+            animations: settings.appearance.animations,
+        }));
+        let cleanup_timer = Rc::new(slint::Timer::default());
 
         {
             let nav = nav_delta.clone();
@@ -1060,14 +1187,55 @@ impl CalendarLayer {
         }
         {
             let q = actions.clone();
-            component.on_clear_notices(move || q.borrow_mut().push(CalendarAction::ClearNotices));
+            let st = notice_state.clone();
+            let tm = cleanup_timer.clone();
+            let ad = adapter.clone();
+            component.on_clear_notices(move || {
+                let mut need_timer = false;
+                {
+                    let mut guard = st.borrow_mut();
+                    if guard.open && guard.animations && !guard.displayed_ids.is_empty() {
+                        let dur = notice_clear_all_duration(guard.displayed_ids.len());
+                        guard.clear_anim_until = Some(Instant::now() + dur);
+                        guard.departing.clear();
+                        need_timer = true;
+                    } else {
+                        guard.clear_anim_until = None;
+                        guard.departing.clear();
+                    }
+                }
+                if need_timer {
+                    schedule_calendar_cleanup_timer(&st, &tm, &ad);
+                }
+                q.borrow_mut().push(CalendarAction::ClearNotices);
+            });
         }
         {
             let q = actions.clone();
-            let ids = notice_ids.clone();
+            let st = notice_state.clone();
+            let tm = cleanup_timer.clone();
+            let ad = adapter.clone();
             component.on_dismiss(move |idx| {
                 if idx >= 0 {
-                    if let Some(&id) = ids.borrow().get(idx as usize) {
+                    let mut dismissed_id = None;
+                    let mut need_timer = false;
+                    {
+                        let mut guard = st.borrow_mut();
+                        if let Some(&id) = guard.displayed_ids.get(idx as usize) {
+                            dismissed_id = Some(id);
+                            if guard.open && guard.animations && guard.clear_anim_until.is_none() {
+                                guard.departing.insert(
+                                    id,
+                                    Instant::now() + Duration::from_millis(NOTICE_DISMISS_DURATION_MS),
+                                );
+                                need_timer = true;
+                            }
+                        }
+                    }
+                    if need_timer {
+                        schedule_calendar_cleanup_timer(&st, &tm, &ad);
+                    }
+                    if let Some(id) = dismissed_id {
                         q.borrow_mut().push(CalendarAction::DismissNotice(id));
                     }
                 }
@@ -1075,11 +1243,16 @@ impl CalendarLayer {
         }
         {
             let q = actions.clone();
-            let ids = notice_ids.clone();
+            let st = notice_state.clone();
             component.on_open_notice(move |idx| {
                 if idx >= 0 {
-                    if let Some(&id) = ids.borrow().get(idx as usize) {
-                        q.borrow_mut().push(CalendarAction::OpenNotice(id));
+                    let guard = st.borrow();
+                    if guard.clear_anim_until.is_none() {
+                        if let Some(&id) = guard.displayed_ids.get(idx as usize) {
+                            if !guard.departing.contains_key(&id) {
+                                q.borrow_mut().push(CalendarAction::OpenNotice(id));
+                            }
+                        }
                     }
                 }
             });
@@ -1097,7 +1270,8 @@ impl CalendarLayer {
             adapter,
             actions,
             nav_delta,
-            notice_ids,
+            notice_state,
+            cleanup_timer,
             data_dirs,
             icon_cache: HashMap::new(),
             open: false,
@@ -1116,6 +1290,7 @@ impl CalendarLayer {
             window_rect: RectF::new(0.0, 0.0, CALENDAR_POPOVER_WIDTH + 2.0 * POPOVER_PAD_X, 408.0),
             last_pointer: Cell::new(LogicalPosition::new(0.0, 0.0)),
             pointer_inside: Cell::new(false),
+            pointer_pressed: Cell::new(false),
             sw_buf: Vec::new(),
             sw_rgba: Vec::new(),
         };
@@ -1127,6 +1302,10 @@ impl CalendarLayer {
 
     pub fn is_open(&self) -> bool {
         self.open
+    }
+
+    pub fn is_pointer_pressed(&self) -> bool {
+        self.open && self.pointer_pressed.get()
     }
 
     pub fn panel_rect(&self) -> RectF {
@@ -1148,6 +1327,11 @@ impl CalendarLayer {
     /// Applies dark mode, accent colour, and animation settings through the shared helper.
     pub fn apply_theme(&mut self, theme: crate::ShellTheme) -> bool {
         let changed = crate::apply_theme_to_global(&self.component.global::<Theme>(), theme);
+        self.notice_state.borrow_mut().animations = theme.animations;
+        if !theme.animations {
+            let notes = self.cached_notes.clone();
+            self.replace_notices_model(&notes);
+        }
         if changed && self.open {
             self.adapter.request_redraw_now();
         }
@@ -1165,6 +1349,7 @@ impl CalendarLayer {
             &self.component.global::<Theme>(),
             crate::ShellTheme::from_settings(settings),
         );
+        self.notice_state.borrow_mut().animations = settings.appearance.animations;
         self.lang = settings.locale.language.clone();
         self.timezone = settings.locale.timezone.clone();
         self.clock_24h = settings.panel.clock_24h;
@@ -1196,8 +1381,12 @@ impl CalendarLayer {
     /// Opens the calendar popover reset to the current month.
     pub fn open(&mut self) {
         self.open = true;
+        self.pointer_pressed.set(false);
         self.actions.borrow_mut().clear();
         self.nav_delta.set(0);
+        self.notice_state.borrow_mut().open = true;
+        let notes = self.cached_notes.clone();
+        self.replace_notices_model(&notes);
         self.today = clock::now(&self.timezone);
         self.view_year = self.today.year;
         self.view_month = self.today.month;
@@ -1209,6 +1398,10 @@ impl CalendarLayer {
     pub fn close(&mut self) {
         if self.open {
             self.open = false;
+            self.pointer_pressed.set(false);
+            self.notice_state.borrow_mut().open = false;
+            let notes = self.cached_notes.clone();
+            self.replace_notices_model(&notes);
             self.on_pointer_leave();
             self.actions.borrow_mut().clear();
         }
@@ -1226,13 +1419,14 @@ impl CalendarLayer {
         }
     }
 
-    /// Updates the notification history displayed in the left column (newest first).
-    pub fn set_notices(&mut self, notes: &[NotifyNote]) {
-        self.cached_notes = notes.iter().take(MAX_POPOVER_NOTICES).cloned().collect();
-        let mut ids = Vec::with_capacity(self.cached_notes.len());
-        let mut slint_notices = Vec::with_capacity(self.cached_notes.len());
+    /// Replaces `notices` with a brand-new `Rc<VecModel<Notice>>`, cancelling any in-flight
+    /// clear/dismiss timers and firing Slint's `changed notices` reset handler.
+    fn replace_notices_model(&mut self, notes: &[NotifyNote]) {
+        self.cleanup_timer.stop();
+        let mut ids = Vec::with_capacity(notes.len());
+        let mut slint_notices = Vec::with_capacity(notes.len());
         let icons = self.component.global::<Icons>();
-        for n in &self.cached_notes {
+        for n in notes {
             ids.push(n.id);
             slint_notices.push(build_slint_notice(
                 n,
@@ -1242,13 +1436,127 @@ impl CalendarLayer {
                 self.clock_24h,
             ));
         }
-        *self.notice_ids.borrow_mut() = ids;
-        self.component
-            .set_notices(ModelRc::new(VecModel::from(slint_notices)));
-        self.recompute_layout(false);
-        if self.open {
+        let fresh_model = Rc::new(VecModel::from(slint_notices));
+        {
+            let mut st = self.notice_state.borrow_mut();
+            st.model = fresh_model.clone();
+            st.displayed_ids = ids;
+            st.departing.clear();
+            st.clear_anim_until = None;
+        }
+        self.component.set_notices(ModelRc::from(fresh_model));
+    }
+
+    /// Flushes any expired single-dismiss or clear-all animations at `now`.
+    /// Returns `true` if any departed row was removed from the displayed model.
+    pub fn tick_departures(&mut self, now: Instant) -> bool {
+        let changed = self.notice_state.borrow_mut().flush_expired(now);
+        schedule_calendar_cleanup_timer(&self.notice_state, &self.cleanup_timer, &self.adapter);
+        if changed && self.open {
             self.adapter.request_redraw_now();
         }
+        changed
+    }
+
+    /// Number of notification cards currently present in the Slint model (including departing ones).
+    pub fn displayed_notice_count(&self) -> usize {
+        self.notice_state.borrow().displayed_ids.len()
+    }
+
+    /// Updates the notification history displayed in the left column (newest first).
+    pub fn set_notices(&mut self, notes: &[NotifyNote]) {
+        self.cached_notes = notes.iter().take(MAX_POPOVER_NOTICES).cloned().collect();
+        let animations = self.notice_state.borrow().animations;
+
+        // When closed, unrendered, or with animations disabled, replace cleanly and resize.
+        if !self.open || !self.has_rendered || !animations {
+            let snapshot = self.cached_notes.clone();
+            self.replace_notices_model(&snapshot);
+            self.recompute_layout(false);
+            if self.open {
+                self.adapter.request_redraw_now();
+            }
+            return;
+        }
+
+        // Open with animations enabled: flush finished departures first.
+        let now = Instant::now();
+        let _ = self.notice_state.borrow_mut().flush_expired(now);
+
+        let clearing_active = self.notice_state.borrow().clear_anim_until.is_some();
+        if clearing_active {
+            if self.cached_notes.is_empty() {
+                // Keep the staggered clearing cards alive until the clear-all timer removes them.
+                return;
+            }
+            // A brand-new notification arrived mid-clear: cancel the old clear wave and display it.
+            let snapshot = self.cached_notes.clone();
+            self.replace_notices_model(&snapshot);
+            self.adapter.request_redraw_now();
+            return;
+        }
+
+        // Diff the persistent `VecModel` in place so existing cards keep their state,
+        // departing cards finish collapsing, and new top notifications slide in smoothly.
+        let icons = self.component.global::<Icons>();
+        let mut target_ids = Vec::with_capacity(self.cached_notes.len());
+        let mut target_map = HashMap::with_capacity(self.cached_notes.len());
+        for n in &self.cached_notes {
+            target_ids.push(n.id);
+            target_map.insert(
+                n.id,
+                build_slint_notice(
+                    n,
+                    &self.data_dirs,
+                    &mut self.icon_cache,
+                    &icons,
+                    self.clock_24h,
+                ),
+            );
+        }
+
+        {
+            let mut st = self.notice_state.borrow_mut();
+            // If an ID that was departing re-appeared (replacement), stop treating it as departing.
+            for id in &target_ids {
+                st.departing.remove(id);
+            }
+            let dep_set: HashSet<u32> = st.departing.keys().copied().collect();
+            let desired_ids = merge_notice_display_ids(&st.displayed_ids, &target_ids, &dep_set);
+
+            // 1. Remove rows no longer present in `desired_ids` (back-to-front).
+            for i in (0..st.displayed_ids.len()).rev() {
+                if !desired_ids.contains(&st.displayed_ids[i]) {
+                    st.displayed_ids.remove(i);
+                    if i < st.model.row_count() {
+                        st.model.remove(i);
+                    }
+                }
+            }
+
+            // 2. Insert new rows, reorder moved rows, and update changed payloads in place.
+            for (pos, &want_id) in desired_ids.iter().enumerate() {
+                if st.displayed_ids.get(pos) == Some(&want_id) {
+                    if let Some(new_notice) = target_map.get(&want_id) {
+                        if st.model.row_data(pos).as_ref() != Some(new_notice) {
+                            st.model.set_row_data(pos, new_notice.clone());
+                        }
+                    }
+                } else if let Some(rel) = st.displayed_ids[pos..].iter().position(|&id| id == want_id) {
+                    let old_pos = pos + rel;
+                    st.displayed_ids.remove(old_pos);
+                    let moved = st.model.remove(old_pos);
+                    let row = target_map.get(&want_id).cloned().unwrap_or(moved);
+                    st.displayed_ids.insert(pos, want_id);
+                    st.model.insert(pos, row);
+                } else if let Some(new_notice) = target_map.get(&want_id) {
+                    st.displayed_ids.insert(pos, want_id);
+                    st.model.insert(pos, new_notice.clone());
+                }
+            }
+        }
+        schedule_calendar_cleanup_timer(&self.notice_state, &self.cleanup_timer, &self.adapter);
+        self.adapter.request_redraw_now();
     }
 
     /// Advances the viewed month by `delta` months (used by `prev-month` / `next-month`).
@@ -1389,6 +1697,9 @@ impl CalendarLayer {
         if !self.open {
             return;
         }
+        if evdev_button == 0x110 {
+            self.pointer_pressed.set(pressed);
+        }
         let position = self.last_pointer.get();
         let button = evdev_button_to_slint(evdev_button);
         let event = if pressed {
@@ -1416,7 +1727,13 @@ impl CalendarLayer {
     }
 
     pub fn has_active_animations(&self) -> bool {
-        self.open && self.adapter.has_active_animations()
+        if !self.open {
+            return false;
+        }
+        let st = self.notice_state.borrow();
+        self.adapter.has_active_animations()
+            || st.clear_anim_until.is_some()
+            || !st.departing.is_empty()
     }
 
     pub fn force_redraw(&self) {
@@ -1443,6 +1760,7 @@ impl CalendarLayer {
         if !self.open {
             return None;
         }
+        let _ = self.tick_departures(Instant::now());
         if self.has_rendered {
             self.sync_content_size();
         }
@@ -2667,5 +2985,235 @@ mod tests {
             cc.panel_rect().h
         );
         assert!(!cc.collapse_on_escape());
+    }
+
+    fn sample_calendar_note(id: u32) -> NotifyNote {
+        NotifyNote {
+            id,
+            app: format!("App {id}"),
+            icon: String::new(),
+            summary: format!("Notification {id}"),
+            body: format!("Body message for notification #{id} in center."),
+            actions: Vec::new(),
+            urgency: 1,
+            timeout_ms: 5000,
+            time: 1_765_090_800 + u64::from(id) * 60,
+            sound: String::new(),
+        }
+    }
+
+    fn click_calendar(cal: &mut CalendarLayer, panel_x: f32, panel_y: f32) {
+        let lx = POPOVER_PAD_X + panel_x;
+        let ly = POPOVER_PAD_TOP + panel_y;
+        cal.on_pointer_motion(lx, ly);
+        cal.on_pointer_button(0x110, true);
+        cal.on_pointer_button(0x110, false);
+        update_timers_and_animations();
+    }
+
+    #[test]
+    fn notice_clear_duration_and_merge_ids_preserve_departing_order() {
+        assert_eq!(notice_clear_all_duration(0), Duration::ZERO);
+        assert_eq!(
+            notice_clear_all_duration(1),
+            Duration::from_millis(NOTICE_DISMISS_DURATION_MS)
+        );
+        assert_eq!(
+            notice_clear_all_duration(4),
+            Duration::from_millis(3 * NOTICE_CLEAR_STAGGER_MS + NOTICE_DISMISS_DURATION_MS)
+        );
+
+        let dep_top: HashSet<u32> = [10].into_iter().collect();
+        assert_eq!(
+            merge_notice_display_ids(&[10, 20, 30], &[40, 20, 30], &dep_top),
+            vec![40, 10, 20, 30]
+        );
+
+        let dep_mid: HashSet<u32> = [20].into_iter().collect();
+        assert_eq!(
+            merge_notice_display_ids(&[10, 20, 30], &[10, 30], &dep_mid),
+            vec![10, 20, 30]
+        );
+
+        let dep_bot: HashSet<u32> = [30].into_iter().collect();
+        assert_eq!(
+            merge_notice_display_ids(&[10, 20, 30], &[10, 20], &dep_bot),
+            vec![10, 20, 30]
+        );
+
+        let dep_pair: HashSet<u32> = [10, 20].into_iter().collect();
+        assert_eq!(
+            merge_notice_display_ids(&[10, 20, 30], &[30], &dep_pair),
+            vec![10, 20, 30]
+        );
+        assert_eq!(
+            merge_notice_display_ids(&[10, 20], &[], &dep_pair),
+            vec![10, 20]
+        );
+    }
+
+    fn step_calendar_frames(cal: &mut CalendarLayer, total_ms: u64, step_ms: u64) {
+        let mut elapsed = 0u64;
+        while elapsed < total_ms {
+            let dt = step_ms.min(total_ms - elapsed);
+            std::thread::sleep(Duration::from_millis(dt));
+            elapsed += dt;
+            update_timers_and_animations();
+            let _ = cal.render_software_if_needed();
+        }
+    }
+
+    #[test]
+    fn calendar_animated_clear_single_dismiss_swipe_and_new_notice() {
+        let mut settings = Settings::default();
+        settings.appearance.animations = true;
+        let root = std::env::temp_dir();
+
+        let mut cal =
+            CalendarLayer::new_software(1280, 900, 1.0, &root, &settings).expect("calendar");
+        let mut notes: Vec<NotifyNote> = (1..=4).rev().map(sample_calendar_note).collect();
+        cal.set_notices(&notes);
+        cal.open();
+        update_timers_and_animations();
+        let _ = cal.render_software_if_needed().expect("initial frame");
+        let h_four = cal.panel_rect().h;
+        assert_eq!(cal.displayed_notice_count(), 4);
+        assert!(h_four > 360.0, "expected 4 notices to exceed base calendar height, got {h_four}");
+
+        // Arm entrance animations (32 ms timer); existing cards must NOT shrink or re-enter.
+        step_calendar_frames(&mut cal, 64, 16);
+        assert!(
+            (cal.panel_rect().h - h_four).abs() < 1.5,
+            "existing cards must stay at full height after entrance arming ({} vs {h_four})",
+            cal.panel_rect().h
+        );
+
+        // 1. New notification arriving while open inserts at top and animates panel growth.
+        notes.insert(0, sample_calendar_note(5));
+        cal.set_notices(&notes);
+        assert_eq!(cal.displayed_notice_count(), 5);
+        update_timers_and_animations();
+        let _ = cal.render_software_if_needed();
+        std::thread::sleep(Duration::from_millis(8));
+        update_timers_and_animations();
+        step_calendar_frames(&mut cal, 320, 40);
+        let h_five = cal.panel_rect().h;
+        assert!(
+            h_five > h_four + 40.0,
+            "adding 5th notice should grow panel height ({h_five} vs {h_four})"
+        );
+
+        // 2. Mouse swipe right BELOW threshold springs back without dismissing.
+        let card0_y = POPOVER_PAD_TOP + 16.0 + 28.0 + 10.0 + 36.0;
+        let card0_x = POPOVER_PAD_X + 16.0 + 80.0;
+        cal.on_pointer_motion(card0_x, card0_y);
+        cal.on_pointer_button(0x110, true);
+        cal.on_pointer_motion(card0_x + 48.0, card0_y);
+        cal.on_pointer_button(0x110, false);
+        update_timers_and_animations();
+        assert!(
+            cal.take_actions().is_empty(),
+            "short swipe below threshold must not dismiss"
+        );
+        step_calendar_frames(&mut cal, 260, 40);
+
+        // 3. Mouse swipe right PAST threshold dismisses card 0 (id=5) with departure animation.
+        cal.on_pointer_motion(card0_x, card0_y);
+        cal.on_pointer_button(0x110, true);
+        assert!(cal.is_pointer_pressed());
+        cal.on_pointer_motion(card0_x + 120.0, card0_y);
+        cal.on_pointer_button(0x110, false);
+        assert!(!cal.is_pointer_pressed());
+        update_timers_and_animations();
+        assert_eq!(cal.take_actions(), vec![CalendarAction::DismissNotice(5)]);
+
+        notes.remove(0);
+        cal.set_notices(&notes);
+        // Departing card stays in model during slide+collapse animation.
+        assert_eq!(cal.displayed_notice_count(), 5);
+        assert!(cal.has_active_animations());
+
+        // After departure completes, card is removed and height shrinks back smoothly.
+        step_calendar_frames(&mut cal, 340, 40);
+        assert_eq!(cal.displayed_notice_count(), 4);
+        assert!(
+            (cal.panel_rect().h - h_four).abs() < 2.0,
+            "panel height should return to 4-notice height ({} vs {h_four})",
+            cal.panel_rect().h
+        );
+
+        // 4. Touchpad horizontal scroll right dismisses top card (id=4).
+        cal.on_pointer_motion(card0_x, card0_y);
+        cal.on_pointer_scroll(55.0, 0.0);
+        cal.on_pointer_scroll(55.0, 0.0);
+        cal.on_pointer_scroll(40.0, 0.0);
+        update_timers_and_animations();
+        assert_eq!(cal.take_actions(), vec![CalendarAction::DismissNotice(4)]);
+        notes.remove(0);
+        cal.set_notices(&notes);
+        step_calendar_frames(&mut cal, 340, 40);
+        assert_eq!(cal.displayed_notice_count(), 3);
+
+        // 5. Clicking "Clear" starts staggered wave and shrinks to empty state after animation.
+        // Header row is at y = 16..44, "Clear" pill sits at right edge of 360px column (x ~ 345).
+        click_calendar(&mut cal, 16.0 + 340.0, 16.0 + 14.0);
+        assert_eq!(cal.take_actions(), vec![CalendarAction::ClearNotices]);
+        cal.set_notices(&[]);
+        assert_eq!(cal.displayed_notice_count(), 3);
+        assert!(cal.has_active_animations());
+        for _ in 0..3 {
+            std::thread::sleep(Duration::from_millis(38));
+            update_timers_and_animations();
+        }
+        let _ = cal.render_software_if_needed();
+
+        step_calendar_frames(&mut cal, 340, 40);
+        assert_eq!(cal.displayed_notice_count(), 0);
+
+        // Wait for empty-state fade-in to settle so idle has zero active animations.
+        step_calendar_frames(&mut cal, 340, 40);
+        assert!(!cal.has_active_animations());
+        assert!(cal.panel_rect().h <= 345.0);
+    }
+
+    #[test]
+    fn calendar_animations_disabled_are_instant() {
+        let mut settings = Settings::default();
+        settings.appearance.animations = false;
+        let root = std::env::temp_dir();
+
+        let mut cal =
+            CalendarLayer::new_software(1280, 900, 1.0, &root, &settings).expect("calendar");
+        let mut notes: Vec<NotifyNote> = (1..=5).rev().map(sample_calendar_note).collect();
+        cal.set_notices(&notes);
+        cal.open();
+        update_timers_and_animations();
+        let _ = cal.render_software_if_needed().expect("initial frame");
+        let tall_h = cal.panel_rect().h;
+        assert_eq!(cal.displayed_notice_count(), 5);
+
+        // Swipe right past threshold -> instant dismiss without keeping departing card.
+        let card0_y = POPOVER_PAD_TOP + 16.0 + 28.0 + 10.0 + 36.0;
+        let card0_x = POPOVER_PAD_X + 16.0 + 80.0;
+        cal.on_pointer_motion(card0_x, card0_y);
+        cal.on_pointer_button(0x110, true);
+        cal.on_pointer_motion(card0_x + 135.0, card0_y);
+        cal.on_pointer_button(0x110, false);
+        update_timers_and_animations();
+        assert_eq!(cal.take_actions(), vec![CalendarAction::DismissNotice(5)]);
+        notes.remove(0);
+        cal.set_notices(&notes);
+        assert_eq!(cal.displayed_notice_count(), 4);
+        assert!(!cal.has_active_animations());
+
+        // Clear all -> instant empty state and immediate height shrink.
+        click_calendar(&mut cal, 16.0 + 340.0, 16.0 + 14.0);
+        assert_eq!(cal.take_actions(), vec![CalendarAction::ClearNotices]);
+        cal.set_notices(&[]);
+        update_timers_and_animations();
+        let _ = cal.render_software_if_needed().expect("cleared frame");
+        assert_eq!(cal.displayed_notice_count(), 0);
+        assert!(!cal.has_active_animations());
+        assert!(cal.panel_rect().h < tall_h - 100.0);
     }
 }

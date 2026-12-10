@@ -308,6 +308,7 @@ component RoundAction inherits Rectangle {
 component PopoverBox inherits Glass {
     in property <length> body-height;
     in property <length> limit-height;
+    in property <bool> mouse-drag-pan: true;
     out property <bool> scrolls: root.body-height > root.height + 0.5px;
     property <color> fade-surface: Theme.dark ? #0B1222 : #F8FAFF;
     height: min(root.body-height, max(120px, root.limit-height));
@@ -335,6 +336,7 @@ component PopoverBox inherits Glass {
             content-width: parent.width;
             content-height: root.body-height;
             interactive: root.scrolls;
+            mouse-drag-pan-enabled: root.mouse-drag-pan;
             @children
         }
         if root.scrolls: Rectangle {
@@ -1237,6 +1239,445 @@ export component ControlCenter inherits Glass {
     }
 }
 
+// Softly animated empty notification state ("No notifications").
+component EmptyNoticesState inherits Rectangle {
+    in property <bool> animate-in: false;
+    property <bool> revealed: true;
+    property <bool> reveal-anim-armed: false;
+    property <float> appear-t: root.revealed ? 1.0 : 0.0;
+    animate appear-t {
+        duration: (Theme.animations && root.reveal-anim-armed) ? 280ms : 0ms;
+        easing: cubic-bezier(0.22, 1.08, 0.36, 1.0);
+    }
+    init => {
+        if root.animate-in && Theme.animations {
+            root.revealed = false;
+            reveal-timer.running = true;
+            reveal-timer.restart();
+        }
+    }
+    reveal-timer := Timer {
+        interval: 1ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.reveal-anim-armed = true;
+            root.revealed = true;
+        }
+    }
+
+    height: 256px;
+    clip: true;
+
+    VerticalLayout {
+        y: (parent.height - self.preferred-height) / 2 + (1.0 - clamp(root.appear-t, 0.0, 1.0)) * 14px;
+        width: parent.width;
+        height: self.preferred-height;
+        alignment: center;
+        spacing: 12px;
+        opacity: clamp(root.appear-t, 0.0, 1.0);
+
+        Rectangle {
+            width: parent.width;
+            height: 64px;
+            Rectangle {
+                property <float> badge-scale: 0.84 + 0.16 * root.appear-t;
+                width: 58px * self.badge-scale;
+                height: 58px * self.badge-scale;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                border-radius: self.width / 2;
+                background: Theme.surface-2;
+                border-width: 1px;
+                border-color: Theme.border;
+                Image {
+                    source: Icons.bell;
+                    width: 26px * parent.badge-scale;
+                    height: 26px * parent.badge-scale;
+                    colorize: Theme.text-faint;
+                }
+            }
+        }
+        Text {
+            text: @tr("No notifications");
+            color: Theme.text-faint;
+            font-size: 13px;
+            font-weight: 500;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+// Single notification card with top slide-in entrance, mouse/touchpad swipe-to-dismiss,
+// close button dismissal, and staggered clear-all exit with spring height collapse.
+component NoticeCard inherits Rectangle {
+    in property <Notice> notice;
+    in property <bool> animate-in: false;
+    in property <bool> clear-triggered: false;
+    in property <bool> clear-in-flight: false;
+    callback open-clicked();
+    callback dismiss-clicked();
+
+    property <length> gap: 10px;
+    property <length> dismiss-threshold: 96px;
+    property <length> card-h: max(62px, card-content.preferred-height);
+
+    // Entrance animation (new notification arriving while center is open).
+    property <bool> entered: true;
+    property <bool> enter-anim-armed: false;
+    property <float> enter-t: root.entered ? 1.0 : 0.0;
+    animate enter-t {
+        duration: (Theme.animations && root.enter-anim-armed) ? 280ms : 0ms;
+        easing: cubic-bezier(0.22, 1.06, 0.36, 1.0);
+    }
+    init => {
+        if root.animate-in && Theme.animations {
+            root.entered = false;
+            enter-timer.running = true;
+            enter-timer.restart();
+        }
+    }
+    enter-timer := Timer {
+        interval: 1ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.enter-anim-armed = true;
+            root.entered = true;
+        }
+    }
+
+    // Departure state (single dismiss or staggered clear-all).
+    property <bool> single-dismissing: false;
+    property <bool> clear-dismissing: false;
+    property <bool> leaving: root.single-dismissing || root.clear-dismissing;
+    property <bool> collapse-started: false;
+    property <length> leave-from-x: 0px;
+
+    property <float> exit-t: root.leaving ? 1.0 : 0.0;
+    animate exit-t {
+        duration: Theme.animations ? 210ms : 0ms;
+        easing: cubic-bezier(0.25, 0.9, 0.32, 1.0);
+    }
+    property <float> collapse-t: root.collapse-started ? 0.0 : 1.0;
+    animate collapse-t {
+        duration: Theme.animations ? 240ms : 0ms;
+        easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
+    }
+    collapse-delay-timer := Timer {
+        interval: 45ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.collapse-started = true;
+        }
+    }
+
+    // Interactive horizontal swipe (mouse drag or two-finger touchpad scroll).
+    property <bool> pointer-down: false;
+    property <bool> dragging-swipe: false;
+    property <bool> scrolling-swipe: false;
+    property <length> press-x: 0px;
+    property <length> press-y: 0px;
+    property <length> drag-base-x: 0px;
+    property <length> swipe-x: 0px;
+    animate swipe-x {
+        duration: (Theme.animations && !root.dragging-swipe && !root.scrolling-swipe && !root.leaving) ? 220ms : 0ms;
+        easing: cubic-bezier(0.22, 1.12, 0.36, 1.0);
+    }
+    scroll-settle-timer := Timer {
+        interval: 110ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.scrolling-swipe = false;
+            if !root.leaving && !root.clear-in-flight {
+                if root.swipe-x >= root.dismiss-threshold {
+                    root.trigger-single-dismiss();
+                } else {
+                    root.swipe-x = 0px;
+                }
+            }
+        }
+    }
+
+    function begin-clear-leave() {
+        if root.leaving {
+            return;
+        }
+        root.pointer-down = false;
+        root.dragging-swipe = false;
+        root.scrolling-swipe = false;
+        scroll-settle-timer.running = false;
+        root.leave-from-x = max(0px, root.swipe-x);
+        root.clear-dismissing = true;
+        if Theme.animations {
+            collapse-delay-timer.running = true;
+            collapse-delay-timer.restart();
+        } else {
+            root.collapse-started = true;
+        }
+    }
+
+    function trigger-single-dismiss() {
+        if root.leaving || root.clear-in-flight {
+            return;
+        }
+        root.pointer-down = false;
+        root.dragging-swipe = false;
+        root.scrolling-swipe = false;
+        scroll-settle-timer.running = false;
+        if !Theme.animations {
+            root.dismiss-clicked();
+            return;
+        }
+        root.leave-from-x = max(0px, root.swipe-x);
+        root.single-dismissing = true;
+        collapse-delay-timer.running = true;
+        collapse-delay-timer.restart();
+        root.dismiss-clicked();
+    }
+
+    changed clear-triggered => {
+        if root.clear-triggered {
+            root.begin-clear-leave();
+        }
+    }
+
+    property <float> slot-t: clamp(root.enter-t, 0.0, 1.03) * clamp(root.collapse-t, 0.0, 1.0);
+    property <length> rest-y: root.gap * clamp(root.slot-t, 0.0, 1.0);
+    property <length> leave-target-x: root.clear-dismissing ? 210px : root.width;
+    // Always evaluate `exit-t` unconditionally (even while `!leaving`) so Slint records its
+    // resting value 0.0 on the first frame and animates smoothly 0.0 -> 1.0 when leaving begins.
+    property <length> card-x: (root.leaving ? root.leave-from-x : root.swipe-x)
+        + (root.leave-target-x - root.leave-from-x) * root.exit-t;
+    property <float> swipe-fade: root.swipe-x > 0px ? (1.0 - clamp(root.swipe-x / 300px, 0.0, 0.72)) : 1.0;
+    property <float> swipe-scale: root.swipe-x > 0px ? (1.0 - clamp(root.swipe-x / 2400px, 0.0, 0.04)) : 1.0;
+    property <float> leave-scale: 1.0 - (root.clear-dismissing ? 0.09 : 0.05) * root.exit-t;
+    property <float> enter-scale: 0.96 + 0.04 * clamp(root.enter-t, 0.0, 1.0);
+    property <float> card-scale: root.enter-scale * root.swipe-scale * root.leave-scale;
+    property <float> card-opacity: clamp(root.enter-t * 1.25, 0.0, 1.0)
+        * root.swipe-fade
+        * clamp(1.0 - root.exit-t * 1.12, 0.0, 1.0);
+    property <bool> past-threshold: root.swipe-x >= root.dismiss-threshold;
+    property <bool> show-close: (nta.has-hover || close-ta.has-hover)
+        && !root.dragging-swipe
+        && !root.scrolling-swipe
+        && !root.leaving
+        && !root.clear-in-flight
+        && root.swipe-x < 6px;
+
+    height: max(0px, (root.card-h + root.gap) * root.slot-t);
+    clip: true;
+
+    // Subtle dismiss indicator revealed behind the card while swiping right.
+    if root.swipe-x > 6px && !root.leaving: Rectangle {
+        property <float> reveal-k: clamp((root.swipe-x - 6px) / 72px, 0.0, 1.0);
+        width: min(max(0px, root.swipe-x - 16px), 34px);
+        height: 34px;
+        x: clamp((root.swipe-x - self.width) / 2, 8px, 44px);
+        y: root.rest-y + (root.card-h - self.height) / 2;
+        border-radius: 17px;
+        opacity: self.reveal-k;
+        clip: true;
+        background: root.past-threshold
+            ? Theme.danger.transparentize(Theme.dark ? 0.20 : 0.12)
+            : Theme.surface-2;
+        border-width: 1px;
+        border-color: root.past-threshold ? Theme.danger.transparentize(0.25) : Theme.border;
+        animate background, border-color { duration: Theme.fast; }
+        Image {
+            source: Icons.close;
+            width: 14px;
+            height: 14px;
+            colorize: root.past-threshold ? #FFFFFF : Theme.text-dim;
+        }
+    }
+
+    card-box := Rectangle {
+        width: root.width * root.card-scale;
+        height: root.card-h * root.card-scale;
+        x: root.card-x + (root.width - self.width) / 2;
+        y: (root.leaving ? root.rest-y : (root.height - root.card-h)) + (root.card-h - self.height) / 2;
+        border-radius: 16px * root.card-scale;
+        clip: true;
+        opacity: root.card-opacity;
+        border-width: 1px;
+        border-color: (root.past-threshold && !root.leaving)
+            ? Theme.danger.transparentize(0.45)
+            : (nta.has-hover || close-ta.has-hover) ? Theme.border-strong : Theme.border;
+        background: (nta.pressed && !root.dragging-swipe && !root.leaving)
+            ? Theme.surface-press
+            : (nta.has-hover || close-ta.has-hover) ? Theme.surface-hover : Theme.surface-2;
+        animate background, border-color { duration: Theme.fast; }
+
+        card-content := HorizontalLayout {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: root.width;
+            height: self.preferred-height;
+            padding: 12px;
+            spacing: 12px;
+            if root.notice.icon.width > 0: Image {
+                y: (parent.height - 24px - self.height) / 2;
+                width: 36px;
+                height: 36px;
+                source: root.notice.icon;
+                image-fit: contain;
+            }
+            if root.notice.icon.width == 0: AppTile {
+                y: (parent.height - 24px - self.height) / 2;
+                width: 36px;
+                height: 36px;
+                glyph: root.notice.glyph;
+                color-a: root.notice.color-a;
+                color-b: root.notice.color-b;
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 2px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: root.notice.app;
+                        color: Theme.text-dim;
+                        font-size: 11px;
+                        font-weight: 600;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                    }
+                    Text {
+                        text: root.notice.time;
+                        color: Theme.text-faint;
+                        font-size: 11px;
+                        opacity: root.show-close ? 0.0 : 1.0;
+                        animate opacity { duration: Theme.fast; }
+                    }
+                }
+                Text {
+                    text: root.notice.title;
+                    color: Theme.text;
+                    font-size: 13px;
+                    font-weight: 650;
+                    overflow: elide;
+                }
+                if root.notice.body != "": Text {
+                    text: root.notice.body;
+                    color: Theme.text-dim;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                    max-height: 34px;
+                    overflow: elide;
+                }
+            }
+        }
+    }
+
+    // Stationary hit area in slot coordinates so pointer drag deltas never jitter as the card slides.
+    nta := TouchArea {
+        x: 0px;
+        y: root.rest-y;
+        width: root.width;
+        height: root.card-h;
+        enabled: !root.leaving && !root.clear-in-flight;
+        mouse-cursor: pointer;
+        clicked => {
+            if !root.dragging-swipe && !root.leaving && !root.clear-in-flight && root.swipe-x < 6px {
+                root.open-clicked();
+            }
+        }
+        pointer-event(ev) => {
+            if root.leaving || root.clear-in-flight {
+                return;
+            }
+            if ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down {
+                root.pointer-down = true;
+                root.dragging-swipe = false;
+                root.scrolling-swipe = false;
+                scroll-settle-timer.running = false;
+                root.press-x = self.mouse-x;
+                root.press-y = self.mouse-y;
+                root.drag-base-x = root.swipe-x;
+            } else if ev.kind == PointerEventKind.move && root.pointer-down {
+                if !root.dragging-swipe {
+                    if abs(self.mouse-x - root.press-x) > 8px
+                        && abs(self.mouse-x - root.press-x) > abs(self.mouse-y - root.press-y) * 1.15
+                    {
+                        root.dragging-swipe = true;
+                    }
+                }
+                if root.dragging-swipe {
+                    if root.drag-base-x + (self.mouse-x - root.press-x) >= 0px {
+                        root.swipe-x = min(root.drag-base-x + (self.mouse-x - root.press-x), root.width);
+                    } else {
+                        root.swipe-x = max(-18px, (root.drag-base-x + (self.mouse-x - root.press-x)) * 0.18);
+                    }
+                }
+            } else if ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel {
+                root.pointer-down = false;
+                if root.dragging-swipe {
+                    root.dragging-swipe = false;
+                    if root.swipe-x >= root.dismiss-threshold {
+                        root.trigger-single-dismiss();
+                    } else {
+                        root.swipe-x = 0px;
+                    }
+                }
+            }
+        }
+        scroll-event(ev) => {
+            if root.leaving || root.clear-in-flight {
+                return reject;
+            }
+            if abs(ev.delta-x) > abs(ev.delta-y) && abs(ev.delta-x) > 0.5px {
+                root.scrolling-swipe = true;
+                if root.swipe-x + ev.delta-x >= 0px {
+                    root.swipe-x = min(root.swipe-x + ev.delta-x, root.width);
+                } else {
+                    root.swipe-x = max(-18px, (root.swipe-x + ev.delta-x) * 0.25);
+                }
+                if root.swipe-x >= 136px {
+                    root.scrolling-swipe = false;
+                    scroll-settle-timer.running = false;
+                    root.trigger-single-dismiss();
+                } else {
+                    scroll-settle-timer.running = true;
+                    scroll-settle-timer.restart();
+                }
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    // Hover close button above `nta` in z-order.
+    Rectangle {
+        x: card-box.x + card-box.width - 28px;
+        y: card-box.y + 8px;
+        width: 22px;
+        height: 22px;
+        border-radius: 11px;
+        opacity: root.show-close ? 1.0 : 0.0;
+        background: close-ta.pressed
+            ? Theme.danger
+            : close-ta.has-hover ? Theme.danger.transparentize(0.18) : Theme.surface-press;
+        border-width: 1px;
+        border-color: (close-ta.has-hover || close-ta.pressed) ? Theme.danger.transparentize(0.25) : Theme.border;
+        animate opacity, background, border-color { duration: Theme.fast; }
+        Image {
+            source: Icons.close;
+            width: 12px;
+            height: 12px;
+            colorize: (close-ta.has-hover || close-ta.pressed) ? #FFFFFF : Theme.text;
+        }
+        close-ta := TouchArea {
+            enabled: !root.leaving && !root.dragging-swipe && !root.clear-in-flight && root.swipe-x < 6px;
+            mouse-cursor: self.enabled ? pointer : default;
+            clicked => { root.trigger-single-dismiss(); }
+        }
+    }
+}
+
 export component CalendarPopover inherits Glass {
     in property <string> month-title: "Декабрь 2026";
     in property <[string]> weekdays: ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
@@ -1248,6 +1689,82 @@ export component CalendarPopover inherits Glass {
     callback clear-notices();
     callback dismiss(int);
     callback open-notice(int);
+
+    // Animation coordination for in-place model updates (new notices, single dismiss, clear-all wave).
+    property <bool> animate-entrances: false;
+    property <bool> clearing-all: false;
+    property <bool> clear-in-flight: false;
+    property <int> clear-wave: -1;
+    property <int> dismissing-count: 0;
+    property <int> notice-count: root.notices.length;
+    property <int> prev-notice-count: 0;
+
+    // Model replacement (initial load or panel re-open) suppresses entrance animations for
+    // already-present cards and resets any in-flight wave/dismiss state.
+    changed notices => {
+        root.animate-entrances = false;
+        root.clearing-all = false;
+        root.clear-in-flight = false;
+        root.clear-wave = -1;
+        root.dismissing-count = 0;
+        root.prev-notice-count = root.notices.length;
+        clear-wave-timer.running = false;
+        entrance-arm-timer.running = true;
+        entrance-arm-timer.restart();
+    }
+
+    changed notice-count => {
+        if root.notice-count == 0 {
+            root.clearing-all = false;
+            root.clear-in-flight = false;
+            root.clear-wave = -1;
+            root.dismissing-count = 0;
+            clear-wave-timer.running = false;
+        } else if root.notice-count < root.prev-notice-count {
+            root.dismissing-count = max(0, root.dismissing-count - (root.prev-notice-count - root.notice-count));
+        }
+        root.prev-notice-count = root.notice-count;
+    }
+
+    entrance-arm-timer := Timer {
+        interval: 32ms;
+        running: !root.animate-entrances;
+        triggered => {
+            self.running = false;
+            root.animate-entrances = true;
+        }
+    }
+
+    clear-wave-timer := Timer {
+        interval: 35ms;
+        running: false;
+        triggered => {
+            if root.clear-wave + 1 < root.notices.length {
+                root.clear-wave += 1;
+            } else {
+                self.running = false;
+                root.clearing-all = false;
+                root.clear-wave = -1;
+            }
+        }
+    }
+
+    function start-clear-all() {
+        if root.notices.length == 0 || root.clear-in-flight {
+            return;
+        }
+        if !Theme.animations {
+            root.clear-notices();
+            return;
+        }
+        root.clear-in-flight = true;
+        root.clearing-all = true;
+        root.clear-wave = 0;
+        clear-wave-timer.running = true;
+        clear-wave-timer.restart();
+        root.clear-notices();
+    }
+
     width: 720px;
     strength: 1.28;
     opaque-without-blur: true;
@@ -1270,6 +1787,7 @@ export component CalendarPopover inherits Glass {
         border-radius: root.border-radius;
         body-height: cal.preferred-height;
         limit-height: root.avail-height;
+        mouse-drag-pan: false;
         cal := HorizontalLayout {
             x: 0px;
             y: 0px;
@@ -1280,57 +1798,61 @@ export component CalendarPopover inherits Glass {
         // Notifications
         VerticalLayout {
             width: 360px;
-            spacing: 10px;
+            spacing: 0px;
             alignment: start;
             HorizontalLayout {
-                Text { text: @tr("Notifications"); color: Theme.text; font-size: 15px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+                height: 28px;
+                spacing: 8px;
+                Text {
+                    text: @tr("Notifications");
+                    color: Theme.text;
+                    font-size: 15px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
                 if root.notices.length > 0: Rectangle {
-                    width: clr.preferred-width + 20px;
+                    property <bool> active: !root.clear-in-flight && root.dismissing-count < root.notices.length;
+                    y: (parent.height - self.height) / 2;
+                    width: clr.preferred-width + 22px;
                     height: 26px;
                     border-radius: 13px;
-                    background: cta.has-hover ? Theme.surface-hover : Theme.surface-2;
-                    clr := Text { text: @tr("Clear"); color: Theme.text-dim; font-size: 12px; font-weight: 600; }
-                    cta := TouchArea { clicked => { root.clear-notices(); } }
-                }
-            }
-            if root.notices.length == 0: Rectangle {
-                height: 220px;
-                VerticalLayout {
-                    alignment: center;
-                    spacing: 10px;
-                    Image { source: Icons.bell; width: 40px; height: 40px; colorize: Theme.text-faint; }
-                    Text { text: @tr("No notifications"); color: Theme.text-faint; horizontal-alignment: center; }
-                }
-            }
-            for n[i] in root.notices: Rectangle {
-                border-radius: 16px;
-                background: nta.has-hover ? Theme.surface-hover : Theme.surface-2;
-                animate background { duration: Theme.fast; }
-                nta := TouchArea { clicked => { root.open-notice(i); } }
-                HorizontalLayout {
-                    padding: 12px;
-                    spacing: 12px;
-                    if n.icon.width > 0: Image { width: 36px; height: 36px; source: n.icon; image-fit: contain; }
-                    if n.icon.width == 0: AppTile { width: 36px; height: 36px; glyph: n.glyph; color-a: n.color-a; color-b: n.color-b; }
-                    VerticalLayout {
-                        spacing: 2px;
-                        HorizontalLayout {
-                            Text { text: n.app; color: Theme.text-dim; font-size: 11px; font-weight: 600; horizontal-stretch: 1; }
-                            Text { text: n.time; color: Theme.text-faint; font-size: 11px; }
-                        }
-                        Text { text: n.title; color: Theme.text; font-size: 13px; font-weight: 650; overflow: elide; }
-                        Text { text: n.body; color: Theme.text-dim; font-size: 12px; wrap: word-wrap; max-height: 34px; overflow: elide; }
+                    opacity: self.active ? 1.0 : 0.0;
+                    background: cta.pressed
+                        ? Theme.surface-press
+                        : cta.has-hover ? Theme.surface-hover : Theme.surface-2;
+                    border-width: 1px;
+                    border-color: cta.has-hover ? Theme.border-strong : Theme.border;
+                    animate background, border-color, opacity { duration: Theme.fast; easing: ease-out; }
+                    clr := Text {
+                        text: @tr("Clear");
+                        color: cta.has-hover ? Theme.text : Theme.text-dim;
+                        font-size: 12px;
+                        font-weight: 600;
+                        animate color { duration: Theme.fast; }
+                    }
+                    cta := TouchArea {
+                        enabled: parent.active;
+                        mouse-cursor: parent.active ? pointer : default;
+                        clicked => { root.start-clear-all(); }
                     }
                 }
-                if nta.has-hover: Rectangle {
-                    x: parent.width - 26px;
-                    y: 6px;
-                    width: 20px;
-                    height: 20px;
-                    border-radius: 10px;
-                    background: Theme.surface-press;
-                    Image { source: Icons.close; width: 12px; height: 12px; colorize: Theme.text; }
-                    TouchArea { clicked => { root.dismiss(i); } }
+            }
+            if root.notices.length == 0: EmptyNoticesState {
+                animate-in: root.animate-entrances;
+            }
+            for n[i] in root.notices: NoticeCard {
+                width: 360px;
+                notice: n;
+                animate-in: root.animate-entrances;
+                clear-triggered: root.clearing-all && i <= root.clear-wave;
+                clear-in-flight: root.clear-in-flight;
+                open-clicked => { root.open-notice(i); }
+                dismiss-clicked => {
+                    if Theme.animations {
+                        root.dismissing-count += 1;
+                    }
+                    root.dismiss(i);
                 }
             }
         }

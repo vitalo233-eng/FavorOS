@@ -7155,6 +7155,12 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             }
         }
 
+        if let Some(cal) = self.builtin_shell.calendar.as_mut() {
+            if cal.is_open() && cal.tick_departures(std::time::Instant::now()) {
+                progressed = true;
+            }
+        }
+
         if let Some(ref mut tween) = self.builtin_shell.calendar_anim {
             if tween.advance(now) {
                 progressed = true;
@@ -9415,6 +9421,23 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 self.mark_dirty();
             }
         }
+
+        // Keep delivering horizontal card-swipe drag motion to CalendarPopover even if cursor leaves bounds.
+        if self
+            .builtin_shell
+            .calendar
+            .as_ref()
+            .is_some_and(CalendarLayer::is_pointer_pressed)
+        {
+            if let Some(cal) = self.builtin_shell.calendar.as_ref() {
+                let wr = cal.window_rect();
+                cal.on_pointer_motion(local_x - wr.x, local_y - wr.y);
+            }
+            self.drain_shell_actions();
+            if self.builtin_shell.needs_redraw() || take_any_redraw() {
+                self.mark_dirty();
+            }
+        }
     }
 
     /// Pre-processes pointer button events for open switcher, context menus, and active drags.
@@ -9632,6 +9655,35 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 let wr = cc.window_rect();
                 cc.on_pointer_motion(local_x - wr.x, local_y - wr.y);
                 cc.on_pointer_button(button, false);
+            }
+            self.drain_shell_actions();
+            if self.builtin_shell.needs_redraw() || take_any_redraw() {
+                self.mark_dirty();
+            }
+            self.sync_shell_slint_timer();
+            return true;
+        }
+
+        // Finish an active CalendarPopover card-swipe drag if released after focus left the popover.
+        if !pressed
+            && button == 0x110
+            && self
+                .builtin_shell
+                .calendar
+                .as_ref()
+                .is_some_and(CalendarLayer::is_pointer_pressed)
+        {
+            if self.pointer.current_focus()
+                == Some(crate::focus::PointerFocusTarget::ShellLayer(
+                    ShellLayerId::CalendarPopover,
+                ))
+            {
+                return false;
+            }
+            if let Some(cal) = self.builtin_shell.calendar.as_mut() {
+                let wr = cal.window_rect();
+                cal.on_pointer_motion(local_x - wr.x, local_y - wr.y);
+                cal.on_pointer_button(button, false);
             }
             self.drain_shell_actions();
             if self.builtin_shell.needs_redraw() || take_any_redraw() {
