@@ -1738,6 +1738,7 @@ dependencies = [
 name = "favor-config"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "serde",
  "tempfile",
  "toml 0.8.23",

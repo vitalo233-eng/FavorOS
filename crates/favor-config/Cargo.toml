@@ -8,6 +8,7 @@ description = "FavorOS system settings shared by the compositor, the shell and t
 [dependencies]
 serde.workspace = true
 toml.workspace = true
+libc.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

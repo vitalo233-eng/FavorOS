@@ -245,16 +245,83 @@ impl Appearance {
     }
 }
 
-/// True when a hardware GPU driver (amdgpu, i915, nouveau, nvidia, …) drives a render node.
+/// True when a hardware GPU driver (amdgpu, i915, nouveau, nvidia, …) drives a render node, or a
+/// virtual GPU with 3D enabled (VMware SVGA with «Accelerate 3D graphics», virtio-gpu with virgl).
 /// Without one everything is drawn by the processor (llvmpipe / software).
 pub fn hardware_acceleration() -> bool {
-    const HW: [&str; 14] =
-        ["amdgpu", "radeon", "i915", "xe", "nouveau", "nvidia", "msm", "panfrost", "panthor", "lima", "v3d", "etnaviv", "asahi", "powervr"];
     let Ok(rd) = std::fs::read_dir("/sys/class/drm") else { return false };
     rd.flatten()
         .filter(|e| e.file_name().to_string_lossy().starts_with("renderD"))
-        .filter_map(|e| std::fs::read_link(e.path().join("device/driver")).ok())
-        .any(|drv| drv.file_name().is_some_and(|n| HW.contains(&n.to_string_lossy().as_ref())))
+        .any(|e| {
+            let Some(drv) = std::fs::read_link(e.path().join("device/driver")).ok() else { return false };
+            let drv = drv.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let node = std::path::Path::new("/dev/dri").join(e.file_name());
+            driver_accelerated(&drv, || virtual_gpu_has_3d(&drv, &node))
+        })
+}
+
+/// Whether render-node driver `drv` draws with a GPU; `has_3d` asks a virtual GPU whether its
+/// 3D engine is on (`None`: could not ask).
+fn driver_accelerated(drv: &str, has_3d: impl FnOnce() -> Option<bool>) -> bool {
+    const HW: [&str; 14] =
+        ["amdgpu", "radeon", "i915", "xe", "nouveau", "nvidia", "msm", "panfrost", "panthor", "lima", "v3d", "etnaviv", "asahi", "powervr"];
+    if HW.contains(&drv) {
+        return true;
+    }
+    match drv {
+        // VMware enables 3D by default; a node we may not open is taken as accelerated.
+        "vmwgfx" => has_3d().unwrap_or(true),
+        // virtio-gpu is mostly used without virgl: unknown means software.
+        "virtio_gpu" => has_3d().unwrap_or(false),
+        _ => false,
+    }
+}
+
+/// Asks the kernel driver of a virtual GPU whether 3D is available (DRM getparam ioctls).
+fn virtual_gpu_has_3d(drv: &str, node: &std::path::Path) -> Option<bool> {
+    use std::os::fd::AsRawFd;
+    // _IOWR('d', DRM_COMMAND_BASE + nr, 16 bytes)
+    const fn iowr16(nr: u64) -> u64 {
+        (3 << 30) | (16 << 16) | ((b'd' as u64) << 8) | (0x40 + nr)
+    }
+    let file = std::fs::File::open(node).ok()?;
+    let fd = file.as_raw_fd();
+    match drv {
+        "vmwgfx" => {
+            // struct drm_vmw_getparam_arg { u64 value; u32 param; u32 pad; }, DRM_VMW_PARAM_3D = 2
+            let mut arg = [0u64; 2];
+            arg[1] = 2;
+            // SAFETY: `arg` is a valid 16-byte buffer matching the ioctl's argument size.
+            let r = unsafe { libc::ioctl(fd, iowr16(0) as _, arg.as_mut_ptr()) };
+            (r == 0).then_some(arg[0] != 0)
+        }
+        "virtio_gpu" => {
+            // struct drm_virtgpu_getparam { u64 param; u64 value (pointer to int) }, 3D_FEATURES = 1
+            let mut value: libc::c_int = 0;
+            let mut arg = [1u64, std::ptr::addr_of_mut!(value) as u64];
+            // SAFETY: `arg` is 16 bytes; `value` outlives the call the kernel writes it in.
+            let r = unsafe { libc::ioctl(fd, iowr16(3) as _, arg.as_mut_ptr()) };
+            (r == 0).then_some(value != 0)
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod accel_tests {
+    use super::driver_accelerated;
+
+    #[test]
+    fn hardware_and_virtual_gpus() {
+        assert!(driver_accelerated("i915", || None));
+        assert!(driver_accelerated("vmwgfx", || Some(true)));
+        assert!(!driver_accelerated("vmwgfx", || Some(false)));
+        assert!(driver_accelerated("vmwgfx", || None));
+        assert!(driver_accelerated("virtio_gpu", || Some(true)));
+        assert!(!driver_accelerated("virtio_gpu", || None));
+        assert!(!driver_accelerated("simpledrm", || Some(true)));
+        assert!(!driver_accelerated("bochs-drm", || None));
+    }
 }
 
 impl Appearance {
