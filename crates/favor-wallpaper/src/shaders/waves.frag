@@ -40,8 +40,11 @@ void main() {
     }
 
     // Lock calms wave amplitude and glides the bundle down to y = 0.83; unlock swells gently upward.
-    float calm = (1.0 - 0.76 * m) * (1.0 + 0.55 * ab);
-    float centre = mix(0.55, 0.83, m) - 0.045 * ub * sin(uv.x * 3.14159)
+    float al = audio_level();
+    // Bass beats run along the bundle as travelling swells (lift + light).
+    float pulse = beat_wave(uv.x, 0.85, 0.13);
+    float calm = 1.0 - 0.76 * m;
+    float centre = mix(0.55, 0.83, m) - 0.045 * ub * sin(uv.x * 3.14159) - 0.075 * pulse
                  + (0.095 * calm) * sin(x * 1.25 + t * 0.55)
                  + (0.036 * calm) * sin(x * 2.65 - t * 0.82);
 
@@ -49,25 +52,29 @@ void main() {
     float abs_dy_bundle = abs(dy_bundle);
 
     // Soft glowing mist hugging the bundle centre.
-    float band_w = mix(0.15, 0.09, m) * (1.0 + 0.28 * ab);
+    // The mist swells and brightens with how loud the music is.
+    float band_w = mix(0.15, 0.09, m) * (1.0 + 0.40 * al + 0.25 * pulse);
     if (abs_dy_bundle < band_w * 3.2) {
         float q = dy_bundle / band_w;
         col += mix(line_a, line_b, 0.35) * exp(-q * q)
-             * mix(0.09, 0.22, dark_mix) * (1.0 - 0.45 * m + 0.35 * ub + 0.32 * am);
+             * mix(0.09, 0.22, dark_mix) * (1.0 - 0.45 * m + 0.35 * ub + 1.10 * al + 0.6 * pulse);
     }
 
     // 20 physical-pixel-crisp luminous silk filaments (0.95..1.7 px wide), culled outside bundle envelope.
-    float spread = mix(0.11, 0.038, m) * (1.0 + 0.16 * ub + 0.18 * am);
-    float bundle_reach = spread * 0.5 + 0.055 * calm + 0.035;
+    float spread = mix(0.11, 0.038, m) * (1.0 + 0.16 * ub);
+    // Fan: the lower threads open out with the mids, the upper ones with the highs.
+    float fan_lo = 1.0 + 1.5 * am;
+    float fan_hi = 1.0 + 1.5 * ah;
+    float bundle_reach = spread * 0.5 * max(fan_lo, fan_hi) + 0.055 * calm + 0.035 + 0.08 * pulse;
     if (abs_dy_bundle < bundle_reach) {
-        float thread_gain = mix(0.40, 0.66, dark_mix) * (1.0 - 0.40 * m + 0.42 * ub + 0.24 * am);
+        float thread_gain = mix(0.40, 0.66, dark_mix) * (1.0 - 0.40 * m + 0.42 * ub + 0.9 * pulse);
         float base_p0 = x * 0.92 + t * 0.38;
         float base_p2 = x * 3.4 - t * 1.25;
         for (int i = 0; i < 20; i++) {
             float fi = float(i);
             float k = fi * (1.0 / 19.0);
             float y = centre
-                    + (k - 0.5) * (spread + 0.048 * calm * sin(base_p0 + fi * 0.65))
+                    + (k - 0.5) * (spread + 0.048 * calm * sin(base_p0 + fi * 0.65)) * (k > 0.5 ? fan_lo : fan_hi)
                     + (0.024 * calm) * sin(x * (1.9 + k * 1.65) + t * (0.68 + k * 0.45) + fi * 0.85);
             float d = abs(uv.y - y);
             float w_core = px * (0.95 + 0.75 * abs(k - 0.5) * 2.0);
@@ -97,7 +104,8 @@ void main() {
         vec2 sg = vec2(drift_x * aspect * 18.0, rel_y * 3.5);
         vec2 sid = floor(sg);
         float sh = hash12(sid + vec2(3.1, 8.7));
-        if (sh > 0.72) {
+        // Highs light up more sparkles, and brighter.
+        if (sh > 0.72 - 0.16 * ah) {
             vec2 sf = fract(sg);
             vec2 spos = vec2(0.18, 0.18) + hash22(sid + vec2(5.3, 2.7)) * 0.64;
             vec2 dp = vec2((sf.x - spos.x) / 18.0, (sf.y - spos.y) * sparkle_band / 3.5);
@@ -110,7 +118,7 @@ void main() {
                 float tw = 0.45 + 0.55 * sin(u_time * (1.1 + fract(sh * 13.7) * 2.2) + sh * 31.4);
                 float env = exp(-rel_y * rel_y * 1.2);
                 vec3 sp_col = mix(vec3(0.95, 0.98, 1.0), line_a, 0.25);
-                col += sp_col * (core * 0.90 + glint * 0.22) * tw * env * (1.0 - 0.45 * m + 0.55 * ub + 0.45 * ah);
+                col += sp_col * (core * 0.90 + glint * 0.22) * tw * env * (1.0 - 0.45 * m + 0.55 * ub + 2.2 * ah);
             }
         }
     }

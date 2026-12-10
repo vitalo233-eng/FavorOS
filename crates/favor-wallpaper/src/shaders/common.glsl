@@ -15,6 +15,7 @@ uniform vec3 u_accent;   // normalized RGB accent colour (0..1)
 uniform float u_overview; // 0..1 overview look (the wallpaper recedes, muted, vignetted)
 uniform float u_menu;     // 0..1 app-menu look (frosted glass leaning in, accent-lit)
 uniform vec4 u_audio;     // (level, bass, mid, high) smoothed 0..1; all 0 when silent/off
+uniform vec4 u_beats;     // ages (s) of the last four bass beats, newest first; 99 = none
 #if defined(DEBUG_FLAGS)
 uniform float tint;
 #endif
@@ -82,6 +83,18 @@ float audio_level() { return clamp(u_audio.x, 0.0, 1.0) * audio_vis(); }
 float audio_bass()  { return clamp(u_audio.y, 0.0, 1.0) * audio_vis(); }
 float audio_mid()   { return clamp(u_audio.z, 0.0, 1.0) * audio_vis(); }
 float audio_high()  { return clamp(u_audio.w, 0.0, 1.0) * audio_vis(); }
+// A bass beat travelling left to right across the screen: a soft bump at `x` (0..1) that fades
+// as it goes. Sum of the last four beats, attenuated like the other audio accessors.
+float beat_wave(float x, float speed, float width) {
+    float sum = 0.0;
+    for (int i = 0; i < 4; i++) {
+        float age = i == 0 ? u_beats.x : (i == 1 ? u_beats.y : (i == 2 ? u_beats.z : u_beats.w));
+        if (age > 3.0) continue;
+        float d = (x - (age * speed - 0.12)) / width;
+        sum += exp(-d * d) * exp(-age * 1.1) * smoothstep(0.0, 0.08, age);
+    }
+    return sum * audio_vis();
+}
 
 // Harmonious primary / +42 deg / -36 deg accent triad + deep dark / soft porcelain backdrops.
 vec3 accent_hi() {
