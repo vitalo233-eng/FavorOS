@@ -33,6 +33,7 @@ void main() {
     float ab = audio_bass();
     float am = audio_mid();
     float ah = audio_high();
+    float al = audio_level();
     float t = u_time * 0.24 + u_phase;
     vec2 uv = (v_coords - 0.5) * (1.0 - 0.022 * ub) + 0.5;
     float u = uv.x;
@@ -76,7 +77,8 @@ void main() {
 
     // Three striated northern-lights curtains with crisp vertical filaments and sharp 1.6 px lower rim.
     float curtain_fade = (1.0 - 0.86 * m) * (1.0 + 0.38 * ub);
-    float energy = 0.60 + 0.40 * u_energy + 0.22 * am + 0.16 * ah;
+    // Play of light follows how loud the music is (its own level, not the system volume).
+    float energy = 0.60 + 0.40 * u_energy + 0.55 * al;
     float rim_w = max(px * 1.65, 0.0011);
     float inv_rim2 = 1.0 / (rim_w * rim_w);
     float inv_core2 = inv_rim2 * (1.0 / 9.0);
@@ -96,13 +98,19 @@ void main() {
                            + 0.16 * sin(x * 3.85 - rt * 0.14 + rph * 2.7);
         float descend = m * (0.28 + 0.06 * fi);
         float lift = ub * (0.048 - 0.01 * fi) * sin_u_pi;
-        float wave = amp * (1.0 - 0.45 * m) * (1.0 + 0.45 * ab) * sin(x * freq + rt + rph)
+        // Each curtain jumps with its own part of the music: the lowest with the bass, the
+        // middle one with the mids, the top one with the highs. Highest in the middle of the
+        // screen, so the line arches up rather than sliding.
+        float band = i == 2 ? ab : (i == 0 ? am : ah);
+        float jump_k = i == 2 ? 0.11 : (i == 0 ? 0.085 : 0.07);
+        lift += band * jump_k * (0.55 + 0.45 * sin_u_pi);
+        float wave = amp * (1.0 - 0.45 * m) * (1.0 + 0.35 * band) * sin(x * freq + rt + rph)
                    + 0.022 * sin(x * (freq * 2.8) - rt * 1.4 + rph * 1.7)
                    + 0.065 * (n_base - 0.5) * (1.0 - 0.4 * m);
         float ry = y0 + wave + descend - lift;
 
         float above = ry - v;
-        float curtain_h = (0.22 - 0.03 * fi) * (1.0 - 0.55 * m) * (1.0 + 0.18 * ub + 0.38 * ab);
+        float curtain_h = (0.22 - 0.03 * fi) * (1.0 - 0.55 * m) * (1.0 + 0.18 * ub + 0.30 * band + 0.25 * al);
         float dist = abs(above);
         float dist2 = dist * dist;
 
