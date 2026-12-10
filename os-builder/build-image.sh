@@ -1382,7 +1382,14 @@ if (( ${#missing_parts[@]} )); then
     echo "ERROR: the image would lack: ${missing_parts[*]}" >&2
     exit 1
 fi
-mksquashfs "${ROOTFS_DIR}" "${ROOTFS_SQSH}" -comp zstd -Xcompression-level 6 -noappend -quiet -all-root
+# xz with the x86 filter and 1 MiB blocks: about 18% smaller than zstd level 6, so the image and
+# the ISO stay under GitHub's 2 GiB limit per release file (the kernel reads xz squashfs).
+mksquashfs "${ROOTFS_DIR}" "${ROOTFS_SQSH}" -comp xz -Xbcj x86 -b 1M -noappend -quiet -all-root
+SQSH_BYTES=$(stat -c %s "${ROOTFS_SQSH}")
+if (( SQSH_BYTES >= 2040109465 )); then  # 1.9 GiB: room for the ISO around it
+    echo "ERROR: ${ROOTFS_SQSH} is $((SQSH_BYTES / 1048576)) MiB; release files must stay under 2 GiB (OTA and ISO)." >&2
+    exit 1
+fi
 
 echo "[5/5] Creating clean casefold-enabled 4G sparse ext4 Drive C:\\ image (${DRIVE_C_IMG})..."
 rm -f "${DRIVE_C_IMG}"

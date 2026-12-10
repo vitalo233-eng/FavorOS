@@ -146,6 +146,11 @@ xorriso -as mkisofs \
     -no-emul-boot \
     "${ISO_ROOT}"
 
+ISO_BYTES=$(stat -c %s "${OUT_ISO}")
+if (( ISO_BYTES >= 2147483648 )); then
+    echo "ERROR: ${OUT_ISO} is $((ISO_BYTES / 1048576)) MiB; GitHub release files must be under 2 GiB." >&2
+    exit 1
+fi
 echo
 echo "=== Hybrid UEFI Live USB/ISO Build Complete ==="
 ls -lh "${EFI_BIN}" "${OUT_ISO}"
