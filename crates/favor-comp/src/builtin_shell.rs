@@ -7286,6 +7286,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         }
 
         let was_open = self.builtin_shell.is_dock_preview_open();
+        let prev_app = self.builtin_shell.dock_preview().and_then(DockPreviewLayer::app_id).map(str::to_string);
         let active_ws = self.wm.workspaces.active();
         let opened = self.builtin_shell.dock_preview_mut().is_some_and(|dp| {
             dp.open(
@@ -7310,7 +7311,15 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             self.builtin_shell.dock_preview_hover.on_explicit_open(&item_id);
         }
 
-        self.set_dock_preview_peek(None);
+        // A refresh of the open preview (another window's title changed — Telegram's unread
+        // count — or a window opened/closed) keeps the peek on the hovered window; it ends only
+        // for a different app or when that window is gone.
+        let keep_peek = was_open
+            && prev_app.as_deref() == Some(item_id.as_str())
+            && self.builtin_shell.peek_window_id.is_some_and(|w| window_ids.contains(&w));
+        if !keep_peek {
+            self.set_dock_preview_peek(None);
+        }
         self.builtin_shell.dock_preview_closing = false;
         if !was_open {
             let now: Duration = self.clock.now().into();
