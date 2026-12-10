@@ -368,6 +368,11 @@ fn dock_item_points(
     }
 }
 
+/// Slot of a pinned app (the default dock order changes: Firefox was added after the menu).
+fn pinned_index(state: &FavorState<HeadlessBackend>, app: &str) -> usize {
+    state.wm.settings.dock.pinned.iter().position(|p| p == app).unwrap_or_else(|| panic!("{app} not pinned"))
+}
+
 #[test]
 fn dock_bottom_hover_magnification_launch_and_context_menu_at_1600x1000() {
     let (_event_loop, mut state, output, launched) = setup_compositor(PHYS_W, PHYS_H, 1.0, true);
@@ -378,8 +383,9 @@ fn dock_bottom_hover_magnification_launch_and_context_menu_at_1600x1000() {
     inject_pointer_motion(&mut state, 400.0, 400.0, 10);
     assert_eq!(state.builtin_shell.dock().unwrap().hovered_app_id(), None);
 
-    let ((files_x, files_y), (edge_x, edge_y)) = dock_item_points(&state, DockPosition::Bottom, 1);
-    let ((term_x, term_y), _) = dock_item_points(&state, DockPosition::Bottom, 3);
+    let ((files_x, files_y), (edge_x, edge_y)) =
+        dock_item_points(&state, DockPosition::Bottom, pinned_index(&state, "favor-files"));
+    let ((term_x, term_y), _) = dock_item_points(&state, DockPosition::Bottom, pinned_index(&state, "favor-terminal"));
 
     // 1. Move pointer over "favor-files" on dock: surface_under hits Dock, hovered icon updates,
     // and magnification animation/redraw becomes active.
@@ -500,8 +506,8 @@ fn dock_left_right_and_scale_1_5_handle_hover_click_and_context_menu() {
 
         launched.lock().unwrap().clear();
 
-        let ((files_x, files_y), (edge_x, edge_y)) = dock_item_points(&state, pos, 1);
-        let ((term_x, term_y), _) = dock_item_points(&state, pos, 3);
+        let ((files_x, files_y), (edge_x, edge_y)) = dock_item_points(&state, pos, pinned_index(&state, "favor-files"));
+        let ((term_x, term_y), _) = dock_item_points(&state, pos, pinned_index(&state, "favor-terminal"));
 
         // Hover item 1 ("favor-files") BEFORE prepare_shell_render to verify immediate geometry sync.
         ts += 10;
