@@ -14,6 +14,7 @@ uniform float u_unlock;  // 0..1 asymmetric unlock "breath" impulse, 0 at rest/l
 uniform vec3 u_accent;   // normalized RGB accent colour (0..1)
 uniform float u_overview; // 0..1 overview look (the wallpaper recedes, muted, vignetted)
 uniform float u_menu;     // 0..1 app-menu look (frosted glass leaning in, accent-lit)
+uniform vec4 u_audio;     // (level, bass, mid, high) smoothed 0..1; all 0 when silent/off
 #if defined(DEBUG_FLAGS)
 uniform float tint;
 #endif
@@ -71,9 +72,31 @@ vec3 hue_rot(vec3 c, float ca, float sa) {
     const vec3 k = vec3(0.57735027);
     return clamp(c * ca + cross(k, c) * sa + k * dot(k, c) * (1.0 - ca), 0.0, 1.0);
 }
+// Audio reactivity accessors attenuated smoothly on lock screen, overview, and app menu.
+float audio_vis() {
+    return (1.0 - 0.72 * clamp(u_lock, 0.0, 1.0))
+         * (1.0 - 0.65 * clamp(u_overview, 0.0, 1.0))
+         * (1.0 - 0.55 * clamp(u_menu, 0.0, 1.0));
+}
+float audio_level() { return clamp(u_audio.x, 0.0, 1.0) * audio_vis(); }
+float audio_bass()  { return clamp(u_audio.y, 0.0, 1.0) * audio_vis(); }
+float audio_mid()   { return clamp(u_audio.z, 0.0, 1.0) * audio_vis(); }
+float audio_high()  { return clamp(u_audio.w, 0.0, 1.0) * audio_vis(); }
+
 // Harmonious primary / +42 deg / -36 deg accent triad + deep dark / soft porcelain backdrops.
 vec3 accent_hi() {
-    return clamp(mix(u_accent, u_accent * 1.12 + vec3(0.04), 0.45), 0.0, 1.0);
+    vec3 base = clamp(mix(u_accent, u_accent * 1.12 + vec3(0.04), 0.45), 0.0, 1.0);
+    float ab = audio_bass();
+    float am = audio_mid();
+    // Subtle accent breathing (hue drift + gentle saturation/brightness lift) during playback.
+    if (ab + am > 0.001) {
+        float luma = dot(base, vec3(0.299, 0.587, 0.114));
+        vec3 richer = mix(vec3(luma), base, 1.0 + 0.18 * ab);
+        float ang = am * 0.15;
+        vec3 shifted = hue_rot(richer, cos(ang), sin(ang));
+        return clamp(shifted * (1.0 + 0.08 * ab) + vec3(0.022 * ab), 0.0, 1.0);
+    }
+    return base;
 }
 vec3 accent_pos() {
     return hue_rot(accent_hi(), 0.7431, 0.6691); // +42 deg
@@ -162,6 +185,15 @@ vec3 view_grade(vec3 c) {
     return mix(c, frost, mn);
 }
 vec4 finish(vec3 c) {
+    float al = audio_level();
+    float ab = audio_bass();
+    if (al + ab > 0.001) {
+        vec2 q = gl_FragCoord.xy / max(size, vec2(1.0)) - 0.5;
+        float glow = exp(-dot(q, q) * 2.2);
+        // Gentle luminous lift and soft accent breath on beats (kept subtle in light theme).
+        float lift = 1.0 + (0.045 * ab + 0.025 * al) * mix(0.45, 1.0, u_dark);
+        c = c * lift + u_accent * (glow * ab * mix(0.018, 0.042, u_dark));
+    }
     c = view_grade(c);
     // Physical pixel coordinates for exact 1:1 grain and TPDF dithering.
     vec2 px = floor(gl_FragCoord.xy);

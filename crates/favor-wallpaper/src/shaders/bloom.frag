@@ -7,13 +7,16 @@ void main() {
     float px = px_unit();
     float m = smoother(u_lock);
     float ub = clamp(u_unlock, 0.0, 1.0);
+    float ab = audio_bass();
+    float am = audio_mid();
+    float ah = audio_high();
     float t = u_time + u_phase * 3.0;
     vec2 uv = (v_coords - 0.5) * (1.0 - 0.025 * ub) + 0.5;
 
     float lm = m * 0.90;
     float dark_mix = clamp(u_dark + lm * (1.0 - u_dark), 0.0, 1.0);
 
-    float warp_amp = 0.044 * (1.0 - 0.65 * m);
+    float warp_amp = 0.044 * (1.0 - 0.65 * m) * (1.0 + 0.28 * ab);
     float wx = uv.x + warp_amp * (0.65 * sin(uv.y * 4.2 + t * 0.14) + 0.35 * cos(uv.x * 3.1 - uv.y * 2.7 - t * 0.10));
     float wy = uv.y + warp_amp * (0.65 * cos(uv.x * 3.8 - t * 0.12) + 0.35 * sin(uv.y * 3.5 + uv.x * 2.3 + t * 0.09));
 
@@ -29,7 +32,7 @@ void main() {
     float rw = max(px * 1.45, 0.0011);
     float inv_rw2 = 1.0 / (rw * rw);
     float exp_k = mix(2.2, 3.0, m);
-    float ring_gain = (0.28 + 0.45 * ub + 0.18 * m) * mix(0.32, 0.44, dark_mix);
+    float ring_gain = (0.28 + 0.45 * ub + 0.18 * m + 0.24 * am) * mix(0.32, 0.44, dark_mix);
     float ring_ratio = mix(0.62, 0.52, m);
 
     for (int i = 0; i < 5; i++) {
@@ -44,7 +47,7 @@ void main() {
         float lock_ang = -0.35 + fi * 0.68 + sin(t * 0.10 + fi) * 0.06;
         vec2 lock_c = vec2(0.5 + 0.26 * cos(lock_ang), 0.68 + 0.14 * sin(lock_ang * 1.3));
         vec2 c = mix(desk_c, lock_c, m);
-        float rad = mix(desk_rad, 0.105 + 0.02 * sin(fi * 2.1), m) * (1.0 + 0.16 * ub);
+        float rad = mix(desk_rad, 0.105 + 0.02 * sin(fi * 2.1), m) * (1.0 + 0.16 * ub + 0.11 * ab);
 
         vec2 d = vec2((wx - c.x) * aspect, wy - c.y);
         float d2 = dot(d, d);
@@ -81,13 +84,13 @@ void main() {
     if (iso_d < iso_w * 7.0 && wsum > 0.18) {
         float iso = exp(-(iso_d * iso_d) / (iso_w * iso_w * 3.5)) * smoothstep(0.18, 0.65, wsum);
         col += mix(accent_for_light(a0), mix(vec3(0.90, 0.95, 1.0), a0, 0.35), dark_mix)
-             * iso * (0.14 + 0.22 * ub) * (1.0 - 0.55 * m);
+             * iso * (0.14 + 0.22 * ub + 0.16 * am) * (1.0 - 0.55 * m);
     }
 
     // Pinpoint 1-2 px sparkling light pollen motes drifting softly.
     float motes = star_layer(uv + vec2(t * 0.003, -t * 0.004), aspect, 36.0, 0.955, u_time * 1.1, 8.4, px);
     col += mix(accent_for_light(a0), mix(vec3(0.95, 0.97, 1.0), a0, 0.25), dark_mix)
-         * motes * (0.55 + 0.35 * ub) * (0.55 + 0.45 * (1.0 - m));
+         * motes * (0.55 + 0.35 * ub + 0.36 * ah) * (0.55 + 0.45 * (1.0 - m));
 
     if (ub > 0.001) {
         float r = length(vec2((uv.x - 0.5) * aspect, uv.y - 0.54));

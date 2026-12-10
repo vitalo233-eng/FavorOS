@@ -8,6 +8,9 @@ void main() {
     float px = px_unit();
     float m = smoother(u_lock);
     float ub = clamp(u_unlock, 0.0, 1.0);
+    float ab = audio_bass();
+    float am = audio_mid();
+    float ah = audio_high();
     float t = u_time * 0.16 + u_phase * 2.0;
     vec2 uv = (v_coords - 0.5) * (1.0 - 0.018 * ub) + 0.5;
     vec2 p = vec2(uv.x * aspect, uv.y);
@@ -39,10 +42,10 @@ void main() {
                 + fast_exp_neg((facet_b * facet_b) * inv_bev2) * 0.10;
     float side_a = smoothstep(-bevel_w * 2.0, bevel_w * 2.0, signed_a);
     col *= 1.0 + (side_a - 0.5) * mix(0.04, 0.18, dark_mix);
-    col += mix(accent_for_light(a_d), mix(vec3(0.74, 0.84, 1.0), a_d, 0.55), dark_mix) * bevel * (1.0 + 0.5 * ub);
+    col += mix(accent_for_light(a_d), mix(vec3(0.74, 0.84, 1.0), a_d, 0.55), dark_mix) * bevel * (1.0 + 0.5 * ub + 0.38 * ah);
 
     float center_off = mix(0.54, 0.72, m);
-    float spread = mix(0.044, 0.0012, m) * (1.0 + 0.14 * ub);
+    float spread = mix(0.044, 0.0012, m) * (1.0 + 0.14 * ub + 0.16 * ab);
     float beam_len = smoothstep(1.38, 0.15, uv.y + 0.18 * uv.x);
 
     // Coarse corridor guard outside, branchless 7-band spectrum inside.
@@ -57,8 +60,8 @@ void main() {
         float lock_beam_tint = m * 0.82;
         vec3 lock_tint_col = mix(vec3(0.92, 0.96, 1.0), a_d, 0.48);
         float osc_amp = 0.015 * (1.0 - 0.85 * m);
-        float soft_k = mix(0.38, 0.14, m);
-        float sharp_k = 0.42 + 0.40 * ub;
+        float soft_k = mix(0.38, 0.14, m) * (1.0 + 0.20 * am);
+        float sharp_k = 0.42 + 0.40 * ub + 0.26 * am;
         float fine_k = 0.22 * (1.0 - 0.65 * m);
         float dark_scale = mix(1.0, 0.42, m);
         bool is_dark = dark_mix > 0.45;
@@ -98,7 +101,7 @@ void main() {
     float halo_w = mix(0.18, 0.060, m);
     float q = d_main / halo_w;
     float glow = fast_exp_neg(q * q) * beam_len;
-    col += mix(accent_for_light(a_d), mix(a_d, b_d, 0.35), dark_mix) * glow * mix(0.10, 0.18, dark_mix);
+    col += mix(accent_for_light(a_d), mix(a_d, b_d, 0.35), dark_mix) * glow * mix(0.10, 0.18, dark_mix) * (1.0 + 0.30 * ab);
     float core_w = max(px * 1.5, 0.0011);
     float core_beam = fast_exp_neg((d_main * d_main) / (core_w * core_w)) * beam_len;
     col += mix(vec3(0.95, 0.98, 1.0), a_d, 0.30) * core_beam * (m * 0.68 + ub * 0.45);
@@ -120,7 +123,7 @@ void main() {
             float cross_g = fast_exp_neg(abs(dp.x) / (px * 0.90) + abs(dp.y) / (px * 8.5))
                           + fast_exp_neg(abs(dp.y) / (px * 0.90) + abs(dp.x) / (px * 8.5));
             float tw = 0.5 + 0.5 * sin(u_time * (1.2 + h * 2.0) + cid * 2.7);
-            float glint_gain = (1.0 - 0.35 * m + 0.55 * ub) * beam_len;
+            float glint_gain = (1.0 - 0.35 * m + 0.55 * ub + 0.42 * ah) * beam_len;
             col += mix(vec3(1.0), a_d, 0.20) * (core * 0.90 + cross_g * 0.30) * tw * glint_gain;
         }
     }

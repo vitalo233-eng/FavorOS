@@ -30,6 +30,9 @@ void main() {
     float px = px_unit();
     float m = smoother(u_lock);
     float ub = clamp(u_unlock, 0.0, 1.0);
+    float ab = audio_bass();
+    float am = audio_mid();
+    float ah = audio_high();
     float t = u_time * 0.24 + u_phase;
     vec2 uv = (v_coords - 0.5) * (1.0 - 0.022 * ub) + 0.5;
     float u = uv.x;
@@ -58,7 +61,7 @@ void main() {
     vec3 col = mix(c_deep * 0.62, c_deep * 1.42, smoothstep(0.0, 1.0, v));
     float neb = noise(vec2(x * 1.35 + t * 0.05, v * 1.45 - t * 0.03)) * 0.72
               + (0.5 + 0.5 * sin(x * 2.4 - v * 2.1 + t * 0.12)) * 0.28;
-    float neb_gain = (0.18 + 0.10 * u_energy) * (1.0 - 0.55 * m) * (1.0 + 0.25 * ub);
+    float neb_gain = (0.18 + 0.10 * u_energy) * (1.0 - 0.55 * m) * (1.0 + 0.25 * ub + 0.28 * ab);
     col += mix(c_a, c_b, neb) * (neb * neb * 0.90) * neb_gain;
 
     // Crisp 1-2 px pinpoint starfield (visible in upper sky, brightens gently on lock screen).
@@ -66,14 +69,14 @@ void main() {
         float s1 = star_layer(uv, aspect, 28.0, 0.94, u_time, 1.7, px);
         float s2 = star_layer(uv, aspect, 62.0, 0.965, u_time * 1.3, 5.3, px);
         float sky_mask = smoothstep(0.92, 0.12, v);
-        float star_vis = dark_mix * sky_mask * (0.65 + 0.45 * m + 0.20 * ub);
+        float star_vis = dark_mix * sky_mask * (0.65 + 0.45 * m + 0.20 * ub + 0.24 * ah);
         vec3 star_tint = mix(vec3(0.86, 0.93, 1.0), mix(vec3(1.0), c_a, 0.25), hash12(floor(uv * 80.0)));
         col += star_tint * (s1 * 0.85 + s2 * 0.55) * star_vis;
     }
 
     // Three striated northern-lights curtains with crisp vertical filaments and sharp 1.6 px lower rim.
     float curtain_fade = (1.0 - 0.86 * m) * (1.0 + 0.38 * ub);
-    float energy = 0.60 + 0.40 * u_energy;
+    float energy = 0.60 + 0.40 * u_energy + 0.20 * am + 0.16 * ab;
     float rim_w = max(px * 1.65, 0.0011);
     float inv_rim2 = 1.0 / (rim_w * rim_w);
     float inv_core2 = inv_rim2 * (1.0 / 9.0);
@@ -93,13 +96,13 @@ void main() {
                            + 0.16 * sin(x * 3.85 - rt * 0.14 + rph * 2.7);
         float descend = m * (0.28 + 0.06 * fi);
         float lift = ub * (0.048 - 0.01 * fi) * sin_u_pi;
-        float wave = amp * (1.0 - 0.45 * m) * sin(x * freq + rt + rph)
+        float wave = amp * (1.0 - 0.45 * m) * (1.0 + 0.22 * ab) * sin(x * freq + rt + rph)
                    + 0.022 * sin(x * (freq * 2.8) - rt * 1.4 + rph * 1.7)
                    + 0.065 * (n_base - 0.5) * (1.0 - 0.4 * m);
         float ry = y0 + wave + descend - lift;
 
         float above = ry - v;
-        float curtain_h = (0.22 - 0.03 * fi) * (1.0 - 0.55 * m) * (1.0 + 0.18 * ub);
+        float curtain_h = (0.22 - 0.03 * fi) * (1.0 - 0.55 * m) * (1.0 + 0.18 * ub + 0.22 * ab);
         float dist = abs(above);
         float dist2 = dist * dist;
 
@@ -153,7 +156,7 @@ void main() {
     // O(1) cell-grid bokeh fireflies (replaces O(16) per-pixel loop).
     float f1 = firefly_grid(uv, aspect, 6.0, 0.80, t, 1.0, px, m, ub);
     float f2 = firefly_grid(uv, aspect, 9.0, 0.86, t * 1.25, 2.7, px, m, ub);
-    float fly_gain = 1.0 - 0.42 * m + 0.45 * ub;
+    float fly_gain = 1.0 - 0.42 * m + 0.45 * ub + 0.35 * ah;
     col += mix(c_a, vec3(1.0), 0.42) * f1 * fly_gain
          + mix(c_b, vec3(1.0), 0.48) * f2 * fly_gain;
 

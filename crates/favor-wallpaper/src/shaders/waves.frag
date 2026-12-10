@@ -7,6 +7,9 @@ void main() {
     float px = px_unit();
     float m = smoother(u_lock);
     float ub = clamp(u_unlock, 0.0, 1.0);
+    float ab = audio_bass();
+    float am = audio_mid();
+    float ah = audio_high();
     float t = u_time * 0.34 + u_phase * 2.5;
     vec2 uv = (v_coords - 0.5) * (1.0 - 0.018 * ub) + 0.5;
     float x = uv.x * aspect;
@@ -37,7 +40,7 @@ void main() {
     }
 
     // Lock calms wave amplitude and glides the bundle down to y = 0.83; unlock swells gently upward.
-    float calm = 1.0 - 0.76 * m;
+    float calm = (1.0 - 0.76 * m) * (1.0 + 0.28 * ab);
     float centre = mix(0.55, 0.83, m) - 0.045 * ub * sin(uv.x * 3.14159)
                  + (0.095 * calm) * sin(x * 1.25 + t * 0.55)
                  + (0.036 * calm) * sin(x * 2.65 - t * 0.82);
@@ -46,18 +49,18 @@ void main() {
     float abs_dy_bundle = abs(dy_bundle);
 
     // Soft glowing mist hugging the bundle centre.
-    float band_w = mix(0.15, 0.09, m);
+    float band_w = mix(0.15, 0.09, m) * (1.0 + 0.16 * ab);
     if (abs_dy_bundle < band_w * 3.2) {
         float q = dy_bundle / band_w;
         col += mix(line_a, line_b, 0.35) * exp(-q * q)
-             * mix(0.09, 0.22, dark_mix) * (1.0 - 0.45 * m + 0.35 * ub);
+             * mix(0.09, 0.22, dark_mix) * (1.0 - 0.45 * m + 0.35 * ub + 0.32 * ab);
     }
 
     // 20 physical-pixel-crisp luminous silk filaments (0.95..1.7 px wide), culled outside bundle envelope.
-    float spread = mix(0.11, 0.038, m) * (1.0 + 0.16 * ub);
+    float spread = mix(0.11, 0.038, m) * (1.0 + 0.16 * ub + 0.18 * am);
     float bundle_reach = spread * 0.5 + 0.055 * calm + 0.035;
     if (abs_dy_bundle < bundle_reach) {
-        float thread_gain = mix(0.40, 0.66, dark_mix) * (1.0 - 0.40 * m + 0.42 * ub);
+        float thread_gain = mix(0.40, 0.66, dark_mix) * (1.0 - 0.40 * m + 0.42 * ub + 0.24 * am);
         float base_p0 = x * 0.92 + t * 0.38;
         float base_p2 = x * 3.4 - t * 1.25;
         for (int i = 0; i < 20; i++) {
@@ -107,7 +110,7 @@ void main() {
                 float tw = 0.45 + 0.55 * sin(u_time * (1.1 + fract(sh * 13.7) * 2.2) + sh * 31.4);
                 float env = exp(-rel_y * rel_y * 1.2);
                 vec3 sp_col = mix(vec3(0.95, 0.98, 1.0), line_a, 0.25);
-                col += sp_col * (core * 0.90 + glint * 0.22) * tw * env * (1.0 - 0.45 * m + 0.55 * ub);
+                col += sp_col * (core * 0.90 + glint * 0.22) * tw * env * (1.0 - 0.45 * m + 0.55 * ub + 0.45 * ah);
             }
         }
     }

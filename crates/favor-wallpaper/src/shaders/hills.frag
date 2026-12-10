@@ -8,6 +8,9 @@ void main() {
     float px = px_unit();
     float m = smoother(u_lock);
     float ub = clamp(u_unlock, 0.0, 1.0);
+    float ab = audio_bass();
+    float am = audio_mid();
+    float ah = audio_high();
     float t = u_time * 0.05 + u_phase * 2.0;
     vec2 uv = (v_coords - 0.5) * (1.0 - 0.018 * ub) + 0.5;
     float x = uv.x * aspect;
@@ -38,7 +41,7 @@ void main() {
     sun_col = mix(sun_col, mix(vec3(0.98, 0.56, 0.40), b_d, 0.28), smoothstep(0.15, 0.70, m));
     float sun_vis = (1.0 - smoothstep(0.55, 0.96, m)) * (1.0 + 0.55 * ub);
     float sun_disc = 1.0 - smoothstep(0.032 - px * 1.2, 0.032 + px * 1.2, sdist);
-    col += sun_col * (fast_exp_neg(sdist * 3.4) * 0.40 + sun_disc * 0.55) * sun_vis;
+    col += sun_col * (fast_exp_neg(sdist * 3.4) * (0.40 + 0.20 * ab) + sun_disc * 0.55) * sun_vis;
 
     if (ub > 0.001) {
         float dy_d = (uv.y - 0.46) * (1.0 / 0.14);
@@ -46,7 +49,7 @@ void main() {
         col += mix(vec3(1.0, 0.80, 0.58), a_d, 0.30) * fast_exp_neg(dy_d * dy_d + dx_d * dx_d) * ub * 0.35;
     }
 
-    float star_vis = clamp(u_dark * 0.45 + m * 0.95, 0.0, 1.0) * (1.0 - 0.35 * ub);
+    float star_vis = clamp(u_dark * 0.45 + m * 0.95 + 0.24 * ah * u_dark, 0.0, 1.0) * (1.0 - 0.35 * ub);
     if (star_vis > 0.05 && uv.y < 0.58) {
         float s1 = star_layer(uv, aspect, 32.0, 0.935, u_time, 2.3, px);
         float s2 = star_layer(uv, aspect, 68.0, 0.965, u_time * 1.2, 7.1, px);
@@ -83,9 +86,9 @@ void main() {
                 accent_deep(vec3(0.055, 0.055, 0.14), 0.48), u_dark),
             accent_deep(vec3(0.022, 0.028, 0.075), 0.42), m);
 
-        float mist_fade = 1.0 - 0.45 * m;
+        float mist_fade = (1.0 - 0.45 * m) * (1.0 + 0.26 * ab);
         float slope_fade = 1.0 - 0.5 * m;
-        float rim_gain = (1.0 + 0.55 * ub) * (1.0 - 0.25 * m);
+        float rim_gain = (1.0 + 0.55 * ub + 0.26 * am) * (1.0 - 0.25 * m);
 
         // 6-hill stack with scanline-coherent vertical early-out (8x8 quad spans only 0.0067 in y).
         for (int i = 0; i < 6; i++) {

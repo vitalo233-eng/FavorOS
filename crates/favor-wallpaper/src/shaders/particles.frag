@@ -39,7 +39,9 @@ vec3 bokeh_layer(
                 + 0.04 * vec2(sin(t * 0.32 + h * 17.0), cos(t * 0.26 + h * 23.0));
     vec2 p = (f - center) / density;
 
-    float s_raw = (0.012 + 0.032 * depth) * (0.72 + 0.45 * fract(h * 13.7)) * (1.0 + 0.06 * ub);
+    float ab = audio_bass();
+    float am = audio_mid();
+    float s_raw = (0.012 + 0.032 * depth) * (0.72 + 0.45 * fract(h * 13.7)) * (1.0 + 0.06 * ub + 0.14 * ab);
     // Keep every circle, ring, and 45-deg rotated square strictly inside its cell (zero edge clipping).
     float s = min(s_raw, 0.185 / density);
     float blur = max(px * 1.1, 0.001 + 0.014 * (1.0 - depth) * (1.0 - depth));
@@ -62,11 +64,11 @@ vec3 bokeh_layer(
     }
 
     float fill = 1.0 - smoothstep(-blur, blur, d);
-    float rim = fast_exp_neg(abs(d) / max(px * 1.25, 0.0009)) * (0.25 + 0.55 * depth);
+    float rim = fast_exp_neg(abs(d) / max(px * 1.25, 0.0009)) * (0.25 + 0.55 * depth) * (1.0 + 0.32 * ab);
     vec3 p_col = mix(tint_a, tint_b, fract(h * 19.3));
     p_col = mix(p_col, vec3(1.0), 0.30 + 0.25 * ub);
 
-    float fade = (1.0 - 0.88 * m) * (1.0 + 0.25 * ub);
+    float fade = (1.0 - 0.88 * m) * (1.0 + 0.25 * ub + 0.18 * am);
     float alpha_p = fill * (0.12 + 0.25 * depth) * fade;
     if (dark_mix > 0.45) {
         col = mix(col, p_col, alpha_p * 0.65);
@@ -83,8 +85,9 @@ void main() {
     float px = px_unit();
     float m = smoother(u_lock);
     float ub = clamp(u_unlock, 0.0, 1.0);
+    float ah = audio_high();
     float t = u_time + u_phase * 3.0;
-    vec2 uv = (v_coords - 0.5) * (1.0 - 0.025 * ub) + 0.5;
+    vec2 uv = (v_coords - 0.5) * (1.0 - 0.025 * ub - 0.010 * audio_bass()) + 0.5;
     vec2 P = vec2(uv.x * aspect, uv.y);
 
     float lm = m * 0.90;
@@ -102,7 +105,7 @@ void main() {
     // Crisp micro-starfield dust (1 px) across the background.
     if (dark_mix > 0.08) {
         float st = star_layer(uv, aspect, 52.0, 0.955, u_time, 3.4, px);
-        col += mix(vec3(0.86, 0.92, 1.0), a_d, 0.25) * st * (0.38 + 0.48 * m) * dark_mix;
+        col += mix(vec3(0.86, 0.92, 1.0), a_d, 0.25) * st * (0.38 + 0.48 * m + 0.32 * ah) * dark_mix;
     }
 
     vec3 tint_a = mix(accent_for_light(a_d), a_d, dark_mix);

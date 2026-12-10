@@ -7,6 +7,9 @@ void main() {
     float px = px_unit();
     float m = smoother(u_lock);
     float ub = clamp(u_unlock, 0.0, 1.0);
+    float ab = audio_bass();
+    float am = audio_mid();
+    float ah = audio_high();
     float t = u_time * 0.11 + u_phase * 2.0;
     vec2 uv = (v_coords - 0.5) * (1.0 - 0.018 * ub) + 0.5;
     float x = uv.x * aspect;
@@ -52,11 +55,11 @@ void main() {
     float inv_sheen = 1.0 / (px * 14.0);
     float shadow_k = mix(34.0, 52.0, m);
     float shadow_amp = mix(0.12, 0.28, dark_mix);
-    float wave_amp = mix(1.0, 0.20, m) * (1.0 + 0.35 * ub);
+    float wave_amp = mix(1.0, 0.20, m) * (1.0 + 0.35 * ub + 0.28 * ab);
     float depth_inv = 1.0 / mix(0.16, 0.085, m);
     float lit_top = mix(1.02, 0.94, dark_mix);
     float rim_fade = 1.0 - 0.25 * m;
-    float spec_gain = 0.28 + 0.24 * ub;
+    float spec_gain = 0.28 + 0.24 * ub + 0.18 * am + 0.10 * ab;
 
     // Branchless 8-sheet fold stack (fast on SIMD GPUs, zero wave divergence).
     for (int i = 0; i < 8; i++) {
@@ -85,7 +88,7 @@ void main() {
         // Razor-sharp 1.5 px specular edge + grazing sheen strictly ON the sheet (`* inside`).
         if (dy > -hi_w * 4.5 && dy < px * 56.0) {
             float spec = exp(-min((dy * dy) * inv_hi2, 18.0));
-            float sheen = inside * fast_exp_neg(max(dy, 0.0) * inv_sheen) * 0.09;
+            float sheen = inside * fast_exp_neg(max(dy, 0.0) * inv_sheen) * (0.09 + 0.04 * ah);
             float gleam = 0.55 + 0.45 * sin(x * 2.2 - fi * 0.9 + t * 0.8);
             vec3 rim_col = mix(vec3(1.0, 0.97, 0.96), sheet * 1.35 + vec3(0.28), 0.35);
             col += rim_col * (spec * spec_gain * gleam + sheen) * rim_fade;

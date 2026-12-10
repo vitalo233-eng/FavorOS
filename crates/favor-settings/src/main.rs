@@ -111,6 +111,7 @@ fn load_into(ui: &SettingsWindow, s: &Settings) {
         WallpaperFps::Eco => 0,
         WallpaperFps::Smooth => 1,
     });
+    ui.set_wallpaper_audio_reactive(s.appearance.wallpaper_audio_reactive);
     ui.set_animations(s.appearance.animations);
     ui.global::<Theme>().set_animations(s.appearance.animations);
     ui.set_minimize_style(match s.appearance.minimize_style {
@@ -197,6 +198,7 @@ fn store_from(ui: &SettingsWindow, s: &mut Settings) {
     } else {
         WallpaperFps::Eco
     };
+    s.appearance.wallpaper_audio_reactive = ui.get_wallpaper_audio_reactive();
     s.appearance.animations = ui.get_animations();
     s.appearance.minimize_style = if ui.get_minimize_style() == 1 {
         MinimizeStyle::Scale

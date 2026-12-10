@@ -2384,6 +2384,7 @@ component AppearancePage inherits VerticalLayout {
     in-out property <int> accent;
     in-out property <bool> animate-wallpaper;
     in-out property <int> wallpaper-fps;
+    in-out property <bool> wallpaper-audio-reactive;
     in-out property <bool> animations;
     in-out property <int> minimize-style;
     in-out property <bool> blur;
@@ -2488,9 +2489,18 @@ component AppearancePage inherits VerticalLayout {
             items: [@tr("Eco (30 fps)"), @tr("Smooth (display rate)")];
             current <=> root.wallpaper-fps;
             enabled: root.animate-wallpaper;
-            divider: false;
             popup-width: 260px;
             selected => { root.changed(); }
+        }
+        if root.wallpaper-tab == 0: SwitchRow {
+            title: @tr("Wallpaper reacts to music");
+            subtitle: root.animate-wallpaper
+                ? @tr("Live wallpaper gently pulses with system audio; sleeps in silence")
+                : @tr("Needs live wallpaper animation to be on");
+            checked <=> root.wallpaper-audio-reactive;
+            enabled: root.animate-wallpaper;
+            divider: false;
+            toggled => { root.changed(); }
         }
     }
 
@@ -4130,6 +4140,7 @@ export component SettingsWindow inherits Window {
     in-out property <int> accent;
     in-out property <bool> animate-wallpaper;
     in-out property <int> wallpaper-fps;
+    in-out property <bool> wallpaper-audio-reactive;
     in-out property <bool> animations;
     in-out property <int> minimize-style;
     in-out property <bool> blur;
@@ -4617,6 +4628,7 @@ export component SettingsWindow inherits Window {
                         accent <=> root.accent;
                         animate-wallpaper <=> root.animate-wallpaper;
                         wallpaper-fps <=> root.wallpaper-fps;
+                        wallpaper-audio-reactive <=> root.wallpaper-audio-reactive;
                         animations <=> root.animations;
                         minimize-style <=> root.minimize-style;
                         blur <=> root.blur;

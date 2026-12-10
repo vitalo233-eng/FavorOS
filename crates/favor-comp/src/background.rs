@@ -1,9 +1,14 @@
+#[path = "audio_react.rs"]
+pub mod audio_react;
+
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
     sync::Arc,
     time::{Duration, Instant},
 };
+
+use self::audio_react::{AudioBands, AudioReactor};
 
 use smithay::{
     backend::{
@@ -72,6 +77,8 @@ pub const PIXMAN_LOCK_CROSSFADE_DURATION: Duration = Duration::from_millis(320);
 pub const WALLPAPER_MAX_FPS: u32 = 30;
 /// Fixed shader timestamp used when `animate_wallpaper` is false (matches `favor-wallpaper` previews).
 pub const WALLPAPER_STATIC_TIME_SECS: f32 = 37.0;
+/// Name of the `vec4` smoothed audio-reactivity uniform (`level, bass, mid, high`) in wallpaper shaders.
+pub const AUDIO_UNIFORM: &str = "u_audio";
 /// Hard ceiling for decoded static wallpaper textures (4K UHD).
 pub const MAX_DECODE_WIDTH: u32 = 3840;
 pub const MAX_DECODE_HEIGHT: u32 = 2160;
@@ -818,10 +825,14 @@ pub struct WallpaperManager {
     animate_wallpaper: bool,
     wallpaper_fps: WallpaperFps,
     animations_enabled: bool,
+    audio_reactive_enabled: bool,
+    effects_auto_off: bool,
 
     live_time: f32,
     pacer: WallpaperFramePacer,
     live_paused: bool,
+    audio_reactor: Option<AudioReactor>,
+    audio_bands: AudioBands,
 
     decode_gen: u64,
     decode_in_flight: Option<u64>,
@@ -892,9 +903,13 @@ impl WallpaperManager {
             animate_wallpaper: appearance.animate_wallpaper,
             wallpaper_fps: appearance.wallpaper_fps,
             animations_enabled: appearance.animations,
+            audio_reactive_enabled: appearance.wallpaper_audio_reactive,
+            effects_auto_off: appearance.effects_auto_off,
             live_time: WALLPAPER_STATIC_TIME_SECS,
             pacer: WallpaperFramePacer::new(),
             live_paused: false,
+            audio_reactor: None,
+            audio_bands: AudioBands::ZERO,
             decode_gen: 0,
             decode_in_flight: None,
             decode_tx,
@@ -913,6 +928,7 @@ impl WallpaperManager {
             mgr.desired_image_path = trimmed.to_string();
             mgr.spawn_image_decode(trimmed.to_string());
         }
+        mgr.sync_audio_reactor();
         mgr
     }
 
@@ -935,6 +951,8 @@ impl WallpaperManager {
         let new_animate = appearance.animate_wallpaper;
         let new_fps = appearance.wallpaper_fps;
         let new_anims = appearance.animations;
+        let new_audio_reactive = appearance.wallpaper_audio_reactive;
+        let new_effects_auto_off = appearance.effects_auto_off;
 
         let glass = appearance.effective_window_transparency();
         let glass_changed = glass != self.glass_level;
@@ -954,12 +972,16 @@ impl WallpaperManager {
             || new_fit != self.desired_fit
             || new_animate != self.animate_wallpaper
             || new_fps != self.wallpaper_fps
-            || new_anims != self.animations_enabled;
+            || new_anims != self.animations_enabled
+            || new_audio_reactive != self.audio_reactive_enabled
+            || new_effects_auto_off != self.effects_auto_off;
         if !changed {
             return glass_changed;
         }
 
         self.animations_enabled = new_anims;
+        self.audio_reactive_enabled = new_audio_reactive;
+        self.effects_auto_off = new_effects_auto_off;
         if !new_anims {
             self.finish_transitions_immediately();
         }
@@ -1034,6 +1056,7 @@ impl WallpaperManager {
             self.transition_to(target, now);
         }
 
+        self.sync_audio_reactor();
         true
     }
 
@@ -1072,6 +1095,7 @@ impl WallpaperManager {
                     self.crossfade = None;
                     self.current = next;
                 }
+                self.sync_audio_reactor();
                 true
             }
             Err(err) => {
@@ -1089,6 +1113,7 @@ impl WallpaperManager {
                 if need_switch {
                     self.transition_to(fallback, now);
                 }
+                self.sync_audio_reactor();
                 true
             }
         }
@@ -1187,6 +1212,46 @@ impl WallpaperManager {
             || matches!(self.previous, Some(WallpaperLayer::Live { .. }))
     }
 
+    /// True when the background PipeWire audio capture should be active.
+    pub fn should_run_audio_reactor(&self) -> bool {
+        self.audio_reactive_enabled
+            && !self.effects_auto_off
+            && !self.pixman_mode
+            && self.animate_wallpaper
+            && !self.live_paused
+            && self.has_live_layer()
+    }
+
+    /// Current smoothed audio bands passed to live wallpaper shaders.
+    pub fn audio_bands(&self) -> AudioBands {
+        self.audio_bands
+    }
+
+    /// True while the background audio capture thread is running.
+    pub fn is_audio_reactor_running(&self) -> bool {
+        self.audio_reactor.is_some()
+    }
+
+    fn sync_audio_reactor(&mut self) {
+        if self.should_run_audio_reactor() {
+            if self.audio_reactor.is_none() {
+                self.audio_reactor = AudioReactor::start();
+            }
+        } else {
+            if let Some(mut reactor) = self.audio_reactor.take() {
+                reactor.stop();
+            }
+            if !self.animate_wallpaper
+                || self.effects_auto_off
+                || self.pixman_mode
+                || !self.has_live_layer()
+                || !self.animations_enabled
+            {
+                self.audio_bands = AudioBands::ZERO;
+            }
+        }
+    }
+
     /// Current lock/overview transition progress in `0.0..=1.0`.
     pub fn lock_morph(&self) -> f32 {
         self.lock_morph
@@ -1215,6 +1280,7 @@ impl WallpaperManager {
             if tween.is_finished() {
                 self.crossfade = None;
                 self.previous = None;
+                self.sync_audio_reactor();
                 progressed = true;
             }
         }
@@ -1272,6 +1338,11 @@ impl WallpaperManager {
             if !self.live_paused {
                 self.live_paused = true;
                 self.pacer.reset();
+                self.sync_audio_reactor();
+            }
+            if !self.is_live_animating() && self.audio_bands != AudioBands::ZERO {
+                self.audio_bands = AudioBands::ZERO;
+                progressed = true;
             }
             return progressed;
         }
@@ -1279,6 +1350,7 @@ impl WallpaperManager {
         if self.live_paused {
             self.live_paused = false;
             self.pacer.reset();
+            self.sync_audio_reactor();
         }
 
         if let Some(dt) = self
@@ -1286,8 +1358,21 @@ impl WallpaperManager {
             .try_advance_with_mode(now, refresh_mhz, self.wallpaper_fps)
         {
             let dt_secs = dt.as_secs_f32().min(MAX_ANIM_DT_SECS);
+            let next_audio = if let Some(reactor) = self.audio_reactor.as_ref() {
+                reactor.latest()
+            } else if !self.audio_bands.is_silent() {
+                self.audio_bands.decay_toward_zero(dt_secs)
+            } else {
+                AudioBands::ZERO
+            };
+            // Gentle motion speed lift on musical rhythm (1.0x in silence, <= ~1.54x at peak).
+            let speed_mul = 1.0 + next_audio.bass * 0.42 + next_audio.level * 0.22;
             if dt_secs > 0.0 {
-                self.live_time += dt_secs;
+                self.live_time += dt_secs * speed_mul;
+                progressed = true;
+            }
+            if next_audio != self.audio_bands {
+                self.audio_bands = next_audio;
                 progressed = true;
             }
         }
@@ -1303,7 +1388,7 @@ impl WallpaperManager {
         crossfade_alpha: f32,
         has_prev: bool,
     ) -> u64 {
-        let mut vals = [0u64; 24];
+        let mut vals = [0u64; 28];
         let mut n = 0usize;
         let mut push = |v: u64| {
             vals[n] = v;
@@ -1321,6 +1406,7 @@ impl WallpaperManager {
         push(self.accent_current[0].to_bits() as u64);
         push(self.accent_current[1].to_bits() as u64);
         push(self.accent_current[2].to_bits() as u64);
+        push(self.audio_bands.pack_u64());
         push(crossfade_alpha.to_bits() as u64);
         match &self.current {
             WallpaperLayer::Live { kind, dark } => {
@@ -1616,6 +1702,7 @@ impl WallpaperManager {
         let Some(entry) = self.live_cache.get_mut(output_name) else {
             return;
         };
+        let audio = self.audio_bands.as_array();
         let render_res = (|| -> Result<(), GlesError> {
             let mut fb = gles.bind(&mut entry.texture)?;
             let mut frame = gles.render(&mut fb, output_phys_size, Transform::Normal)?;
@@ -1631,6 +1718,7 @@ impl WallpaperManager {
                         self.unlock_burst,
                         self.view_w,
                         self.accent_current,
+                        audio,
                         1.0,
                         prev_live_prog.as_ref(),
                         img_prog,
@@ -1647,6 +1735,7 @@ impl WallpaperManager {
                 self.unlock_burst,
                 self.view_w,
                 self.accent_current,
+                audio,
                 crossfade_alpha,
                 curr_live_prog.as_ref(),
                 img_prog,
@@ -1690,7 +1779,10 @@ impl WallpaperManager {
         self.has_rendered_once = true;
 
         let is_gles = renderer.as_gles_renderer_mut().is_some();
-        self.pixman_mode = !is_gles;
+        if self.pixman_mode != !is_gles {
+            self.pixman_mode = !is_gles;
+            self.sync_audio_reactor();
+        }
         if !is_gles {
             self.push_pixman_element(
                 elements,
@@ -1723,6 +1815,7 @@ impl WallpaperManager {
         let unlock_burst = self.unlock_burst;
         let view_w = self.view_w;
         let accent = self.accent_current;
+        let audio = self.audio_bands.as_array();
 
         let crossfade_alpha = self
             .crossfade
@@ -1776,6 +1869,7 @@ impl WallpaperManager {
             unlock_burst,
             view_w,
             accent,
+            audio,
             crossfade_alpha,
             !has_prev,
             &gles_shaders.wallpaper_image,
@@ -1798,6 +1892,7 @@ impl WallpaperManager {
                     unlock_burst,
                     view_w,
                     accent,
+                    audio,
                     1.0,
                     true,
                     &gles_shaders.wallpaper_image,
@@ -1919,6 +2014,7 @@ impl WallpaperManager {
         let unlock_breath = if lock_override.is_some() { 0.0 } else { self.unlock_breath };
         let unlock_burst = if lock_override.is_some() { 0.0 } else { self.unlock_burst };
         let view_w = if lock_override.is_some() { [1.0, 0.0, 0.0] } else { self.view_w };
+        let audio = if lock_override.is_some() { [0.0; 4] } else { self.audio_bands.as_array() };
         // Offscreen draw is painter's order (bottom-to-top): previous first, then current on top.
         if has_prev {
             if let Some(prev) = self.previous.as_ref() {
@@ -1932,6 +2028,7 @@ impl WallpaperManager {
                     unlock_burst,
                     view_w,
                     self.accent_current,
+                    audio,
                     1.0,
                     prev_live_prog.as_ref(),
                     img_prog.as_ref(),
@@ -1948,6 +2045,7 @@ impl WallpaperManager {
             unlock_burst,
             view_w,
             self.accent_current,
+            audio,
             crossfade_alpha,
             curr_live_prog.as_ref(),
             img_prog.as_ref(),
@@ -2417,6 +2515,7 @@ fn push_gles_layer_elements<R>(
     unlock_burst: f32,
     view_w: [f32; 3],
     accent: [f32; 3],
+    audio: [f32; 4],
     alpha: f32,
     opaque: bool,
     img_program: &GlesTexProgram,
@@ -2450,8 +2549,15 @@ fn push_gles_layer_elements<R>(
                 menu: lock_morph * view_w[2],
                 accent,
             };
-            let uniforms = build_wallpaper_uniforms(&params);
+            let uniforms = build_wallpaper_uniforms_with_audio(&params, audio);
 
+            let audio_packed = AudioBands {
+                level: audio[0],
+                bass: audio[1],
+                mid: audio[2],
+                high: audio[3],
+            }
+            .pack_u64();
             let state_hash = hash_u64s(&[
                 live_wallpaper_cache_key(*kind) as u64,
                 phys_size.w as u64,
@@ -2463,6 +2569,7 @@ fn push_gles_layer_elements<R>(
                 accent[0].to_bits() as u64,
                 accent[1].to_bits() as u64,
                 accent[2].to_bits() as u64,
+                audio_packed,
                 u64::from(*dark),
                 alpha.to_bits() as u64,
             ]);
@@ -2596,6 +2703,7 @@ fn draw_layer_into_frame(
     unlock_burst: f32,
     view_w: [f32; 3],
     accent: [f32; 3],
+    audio: [f32; 4],
     alpha: f32,
     live_prog: Option<&smithay::backend::renderer::gles::GlesPixelProgram>,
     img_prog: Option<&GlesTexProgram>,
@@ -2623,7 +2731,7 @@ fn draw_layer_into_frame(
                 menu: lock_morph * view_w[2],
                 accent,
             };
-            let uniforms = build_wallpaper_uniforms(&params);
+            let uniforms = build_wallpaper_uniforms_with_audio(&params, audio);
             let buf_size = Size::<i32, BufferCoord>::from((target_size.w, target_size.h));
             frame.render_pixel_shader_to(
                 prog,
@@ -2701,17 +2809,28 @@ pub(crate) fn wallpaper_uniform_names() -> Vec<UniformName<'static>> {
         .map(|name| UniformName::new(*name, UniformType::_1f))
         .collect();
     names.push(UniformName::new(ACCENT_UNIFORM, UniformType::_3f));
+    names.push(UniformName::new(AUDIO_UNIFORM, UniformType::_4f));
     names
 }
 
-/// Build the full uniform list (all scalar uniforms + `u_accent` vec3) for a live wallpaper draw.
+/// Build the full uniform list (all scalar uniforms + `u_accent` vec3 + zero `u_audio` vec4).
+#[allow(dead_code)]
 pub(crate) fn build_wallpaper_uniforms(params: &WallpaperParams) -> Vec<Uniform<'static>> {
+    build_wallpaper_uniforms_with_audio(params, [0.0; 4])
+}
+
+/// Build the full uniform list including `u_audio` `(level, bass, mid, high)`.
+pub(crate) fn build_wallpaper_uniforms_with_audio(
+    params: &WallpaperParams,
+    audio: [f32; 4],
+) -> Vec<Uniform<'static>> {
     let mut uniforms: Vec<Uniform<'static>> = UNIFORMS
         .iter()
         .zip(params.uniform_values())
         .map(|(n, v)| Uniform::new(*n, v))
         .collect();
     uniforms.push(Uniform::new(ACCENT_UNIFORM, params.accent));
+    uniforms.push(Uniform::new(AUDIO_UNIFORM, audio));
     uniforms
 }
 
@@ -3433,19 +3552,77 @@ mod tests {
                 .any(|u| u.name == ACCENT_UNIFORM && u.type_ == UniformType::_3f),
             "wallpaper_uniform_names must register u_accent as vec3 (_3f)"
         );
+        assert!(
+            names
+                .iter()
+                .any(|u| u.name == AUDIO_UNIFORM && u.type_ == UniformType::_4f),
+            "wallpaper_uniform_names must register u_audio as vec4 (_4f)"
+        );
 
         let coral = accent_from_rgb(Accent::Coral.rgb());
         let params = WallpaperParams {
             accent: coral,
             ..WallpaperParams::default()
         };
-        let uniforms = build_wallpaper_uniforms(&params);
+        let uniforms = build_wallpaper_uniforms_with_audio(&params, [0.4, 0.6, 0.3, 0.2]);
         let accent_uniform = uniforms
             .iter()
             .find(|u| u.name == ACCENT_UNIFORM)
             .expect("build_wallpaper_uniforms must pass u_accent");
         assert_eq!(accent_uniform.name, ACCENT_UNIFORM);
-        assert_eq!(uniforms.len(), UNIFORMS.len() + 1);
+        let audio_uniform = uniforms
+            .iter()
+            .find(|u| u.name == AUDIO_UNIFORM)
+            .expect("build_wallpaper_uniforms must pass u_audio");
+        assert_eq!(audio_uniform.name, AUDIO_UNIFORM);
+        assert_eq!(uniforms.len(), UNIFORMS.len() + 2);
+    }
+
+    #[test]
+    fn audio_reactor_gates_on_setting_gpu_effects_and_pause() {
+        let mut appearance = Appearance::default();
+        assert!(!appearance.wallpaper_audio_reactive);
+        let mut mgr = WallpaperManager::new(&appearance, None);
+        assert!(!mgr.should_run_audio_reactor());
+        assert!(!mgr.is_audio_reactor_running());
+        assert_eq!(mgr.audio_bands(), AudioBands::ZERO);
+
+        // Turning off effects_auto_off or enabling pixman keeps audio capture off even when setting is on.
+        appearance.wallpaper_audio_reactive = true;
+        appearance.effects_auto_off = true;
+        assert!(mgr.apply_appearance(&appearance, Duration::from_millis(100)));
+        assert!(!mgr.should_run_audio_reactor());
+        assert!(!mgr.is_audio_reactor_running());
+
+        // With effects_auto_off cleared and animate_wallpaper on, audio reactor starts live.
+        appearance.effects_auto_off = false;
+        assert!(mgr.apply_appearance(&appearance, Duration::from_millis(200)));
+        assert!(mgr.should_run_audio_reactor());
+        assert!(mgr.is_audio_reactor_running());
+
+        // Pausing live wallpaper (e.g. screen off or occluded by fullscreen window) stops capture.
+        mgr.advance(Duration::from_millis(250), 60_000, true);
+        assert!(!mgr.should_run_audio_reactor());
+        assert!(!mgr.is_audio_reactor_running());
+
+        // Switching to Pixman software renderer keeps capture off.
+        mgr.advance(Duration::from_millis(300), 60_000, false);
+        assert!(mgr.is_audio_reactor_running());
+        let mut renderer = smithay::backend::renderer::pixman::PixmanRenderer::new()
+            .expect("create pixman renderer");
+        let mut shaders = ShaderCache::default();
+        let mut elements = Vec::new();
+        mgr.push_output_elements(
+            &mut elements,
+            "Virtual-1",
+            Size::from((120, 80)),
+            Size::from((120, 80)),
+            &mut shaders,
+            &mut renderer,
+        );
+        assert!(!mgr.should_run_audio_reactor());
+        assert!(!mgr.is_audio_reactor_running());
+        assert_eq!(mgr.audio_bands(), AudioBands::ZERO);
     }
 
     #[test]

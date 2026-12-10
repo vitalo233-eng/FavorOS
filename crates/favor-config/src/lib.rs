@@ -146,6 +146,8 @@ pub struct Appearance {
     pub animate_wallpaper: bool,
     /// Frame rate mode for animated live wallpapers (`eco` = 30 fps, `smooth` = display rate).
     pub wallpaper_fps: WallpaperFps,
+    /// Live shader wallpaper gently reacts to system audio playback (GPU only).
+    pub wallpaper_audio_reactive: bool,
     /// Window open/close/minimize and shell animations.
     pub animations: bool,
     /// Window minimize/unminimize animation style (`genie` or `scale`).
@@ -188,6 +190,15 @@ impl Appearance {
         } else {
             self.window_transparency.min(WINDOW_TRANSPARENCY_MAX)
         }
+    }
+
+    /// True when audio-reactive live wallpaper effects are actually active: enabled by the user,
+    /// animated live wallpaper is selected (no custom static picture), and hardware effects are on.
+    pub fn effective_wallpaper_audio_reactive(&self) -> bool {
+        self.wallpaper_audio_reactive
+            && self.animate_wallpaper
+            && !self.effects_auto_off
+            && self.wallpaper_image.trim().is_empty()
     }
 }
 
@@ -239,6 +250,7 @@ impl Default for Appearance {
             // the first start (fit_effects_to_hardware).
             animate_wallpaper: true,
             wallpaper_fps: WallpaperFps::Eco,
+            wallpaper_audio_reactive: false,
             animations: true,
             minimize_style: MinimizeStyle::Genie,
             blur: true,
@@ -1246,6 +1258,35 @@ mod tests {
         let eco = Settings::from_toml("[appearance]\nwallpaper_fps = \"eco\"\n");
         assert_eq!(eco.appearance.wallpaper_fps, WallpaperFps::Eco);
         assert!(eco.to_toml().contains("wallpaper_fps = \"eco\""));
+    }
+
+    #[test]
+    fn wallpaper_audio_reactive_default_roundtrip_and_effective_gate() {
+        let def = Settings::default();
+        assert!(!def.appearance.wallpaper_audio_reactive);
+        assert!(!def.appearance.effective_wallpaper_audio_reactive());
+
+        // Legacy config without wallpaper_audio_reactive defaults to false.
+        let legacy = Settings::from_toml("[appearance]\nanimate_wallpaper = true\n");
+        assert!(!legacy.appearance.wallpaper_audio_reactive);
+
+        // Roundtrip when enabled.
+        let enabled = Settings::from_toml("[appearance]\nwallpaper_audio_reactive = true\n");
+        assert!(enabled.appearance.wallpaper_audio_reactive);
+        assert!(enabled.appearance.effective_wallpaper_audio_reactive());
+        assert!(enabled.to_toml().contains("wallpaper_audio_reactive = true"));
+        assert_eq!(Settings::from_toml(&enabled.to_toml()), enabled);
+
+        // Disabled automatically when effects_auto_off, still wallpaper, or static picture is active.
+        let mut a = enabled.appearance.clone();
+        a.effects_auto_off = true;
+        assert!(!a.effective_wallpaper_audio_reactive());
+        a.effects_auto_off = false;
+        a.animate_wallpaper = false;
+        assert!(!a.effective_wallpaper_audio_reactive());
+        a.animate_wallpaper = true;
+        a.wallpaper_image = "/usr/share/wallpapers/photo.jpg".into();
+        assert!(!a.effective_wallpaper_audio_reactive());
     }
 
     #[test]

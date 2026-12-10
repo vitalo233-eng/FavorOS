@@ -8,6 +8,9 @@ void main() {
     float px = px_unit();
     float m = smoother(u_lock);
     float ub = clamp(u_unlock, 0.0, 1.0);
+    float ab = audio_bass();
+    float am = audio_mid();
+    float ah = audio_high();
     float t = u_time + u_phase * 3.0;
     vec2 uv = (v_coords - 0.5) * (1.0 - 0.020 * ub) + 0.5;
 
@@ -40,7 +43,7 @@ void main() {
         float neb = noise(vec2(px_c * 1.9 + t * 0.005, uv.y * 2.8 - t * 0.003))
                   * (0.72 + 0.28 * sin(px_c * 5.2 - uv.y * 4.0));
         float band = fast_exp_neg(band_dist * 6.5) * neb;
-        col += band * atm_out * mix(0.09, 0.22, dark_mix) * (1.0 - 0.35 * m);
+        col += band * atm_out * mix(0.09, 0.22, dark_mix) * (1.0 - 0.35 * m) * (1.0 + 0.30 * am);
     }
 
     // Two layers of crisp 1..2 px stars above the planetary limb (fast, dense starfield).
@@ -54,7 +57,7 @@ void main() {
             vec3 st_col = h_tint < 0.33 ? mix(vec3(0.78, 0.88, 1.0), a_d, 0.28)
                         : h_tint < 0.66 ? vec3(1.0, 0.98, 0.94)
                                         : vec3(1.0, 0.88, 0.74);
-            col += st_col * s_sum * dark_mix * above_limb * (0.85 + 0.35 * m);
+            col += st_col * s_sum * dark_mix * above_limb * (0.85 + 0.35 * m + 0.32 * ah);
         }
     }
 
@@ -70,7 +73,7 @@ void main() {
 
     // Razor-sharp 1.5 px atmospheric scattering rim + layered ozone halo.
     if (d > -0.18 && d < 0.52) {
-        float breathe = 0.88 + 0.12 * sin(t * 0.25);
+        float breathe = 0.88 + 0.12 * sin(t * 0.25) + 0.18 * ab;
         float rim_w = max(px * 1.55, 0.0011);
         float ad = abs(d);
         float crisp_rim = fast_exp_neg((d * d) / (rim_w * rim_w));
@@ -86,7 +89,7 @@ void main() {
         float spec_w = max(px * 1.15, 0.0008);
         float crest_spec = fast_exp_neg((d * d) / (spec_w * spec_w)) * smoothstep(0.35, 0.95, side);
         col += mix(mix(vec3(0.95, 0.99, 1.0), a_d, 0.22), vec3(1.0, 0.78, 0.52), m)
-             * crest_spec * (0.55 * (1.0 - 0.45 * m) + 0.60 * ub);
+             * crest_spec * (0.55 * (1.0 - 0.45 * m) + 0.60 * ub + 0.26 * am);
     }
 
     // Orbital sunrise diamond-ring flare along the top center of the limb during unlock breath.
