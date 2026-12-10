@@ -529,6 +529,8 @@ pub struct GlesShaders {
     pub rounded_fill: GlesPixelProgram,
     pub hot_corner_fx: GlesPixelProgram,
     pub launch_fx: GlesPixelProgram,
+    /// Full-screen release intro scene ([`crate::release_intro`]).
+    pub release_intro: GlesPixelProgram,
     pub rounded_tex: GlesTexProgram,
     pub genie: GlesTexProgram,
     pub wallpaper_image: GlesTexProgram,
@@ -590,6 +592,10 @@ impl GlesShaders {
                 UniformName::new("u_arc", UniformType::_4f),
                 UniformName::new("u_style", UniformType::_2f),
             ],
+        )?;
+        let release_intro = renderer.compile_custom_pixel_shader(
+            crate::release_intro::SHADER,
+            &[UniformName::new("u_t", UniformType::_1f)],
         )?;
         let rounded_tex = renderer.compile_custom_texture_shader(
             ROUNDED_TEX_SHADER,
@@ -655,6 +661,7 @@ impl GlesShaders {
             rounded_fill,
             hot_corner_fx,
             launch_fx,
+            release_intro,
             rounded_tex,
             genie,
             wallpaper_image,
@@ -3738,6 +3745,26 @@ where
                     scale,
                     1.0,
                     Kind::Unspecified,
+                )),
+            );
+        }
+    }
+    // Release intro scene: above everything, the cursor included.
+    if let Some(t) = crate::release_intro::time() {
+        if let (Some(geo), Some(shaders)) = (space.output_geometry(output), renderer.gles_shaders(shader_cache)) {
+            static INTRO_ID: std::sync::OnceLock<Id> = std::sync::OnceLock::new();
+            let id = INTRO_ID.get_or_init(Id::new);
+            let commit = shader_cache.commit_for(id, hash_f32s(&[t, geo.size.w as f32, geo.size.h as f32]));
+            elements.insert(
+                0,
+                OutputRenderElements::Shader(FavorPixelShaderElement::new(
+                    shaders.release_intro.clone(),
+                    id.clone(),
+                    commit,
+                    Rectangle::from_size(geo.size),
+                    false,
+                    1.0,
+                    vec![Uniform::new("u_t", t)],
                 )),
             );
         }

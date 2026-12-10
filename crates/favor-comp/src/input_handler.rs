@@ -395,6 +395,15 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
         let evdev_raw = keycode.raw().saturating_sub(8) as u16;
 
+        // Release intro on screen: any key jumps to its ending and goes nowhere else.
+        if crate::release_intro::is_active() && state == KeyState::Pressed {
+            crate::release_intro::skip();
+            self.mark_dirty();
+            suppressed_keys.push(keycode);
+            self.suppressed_keys = suppressed_keys;
+            return KeyAction::None;
+        }
+
         // While the built-in LockScreen is active, route all keyboard events exclusively to it
         // (or to PowerMenu if opened on top of the lock screen) and block all desktop shortcuts.
         if self.builtin_shell.is_locked() {
@@ -760,6 +769,14 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     }
 
     fn on_pointer_button<B: InputBackend>(&mut self, evt: B::PointerButtonEvent) {
+        // Release intro on screen: a click jumps to its ending (and reaches no window under it).
+        if crate::release_intro::is_active() {
+            if evt.state() == smithay::backend::input::ButtonState::Pressed {
+                crate::release_intro::skip();
+                self.mark_dirty();
+            }
+            return;
+        }
         let button = evt.button_code();
         let state = wl_pointer::ButtonState::from(evt.state());
         let pointer_loc = self.pointer.current_location();
@@ -2232,6 +2249,11 @@ impl FavorState<UdevData> {
     }
 
     fn on_touch_down<B: InputBackend>(&mut self, evt: B::TouchDownEvent) {
+        if crate::release_intro::is_active() {
+            crate::release_intro::skip();
+            self.mark_dirty();
+            return;
+        }
         let Some(handle) = self.seat.get_touch() else {
             return;
         };

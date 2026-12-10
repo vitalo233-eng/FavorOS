@@ -1235,8 +1235,56 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
     /// Welcome window: festive release intro after an install or a new release, then the tour
     /// (`favor-help --first-run` decides what, if anything, to show).
+    /// The first sign-in of an installation or release: the release intro scene first (when
+    /// it can be drawn here), then the welcome window.
     pub fn launch_welcome(&mut self) {
         self.welcome_pending = false;
+        if !self.start_release_intro() {
+            self.spawn_welcome();
+        }
+    }
+
+    /// Starts the full-screen release intro if it is due; the welcome window follows it.
+    fn start_release_intro(&mut self) -> bool {
+        use crate::release_intro as intro;
+        let root = favor_config::favor_root();
+        let Some(name) = favor_sys::updater::read_release_name() else { return false };
+        if intro::is_active()
+            || !intro::is_due(&root, Some(&name))
+            || !intro::can_draw(&name)
+            // Effects are off without graphics acceleration (and by choice): favor-help plays its
+            // small intro then.
+            || !self.wm.animations_enabled()
+            // The scene is a GPU shader: nothing would show with the software renderer.
+            || self.frame_stats.backend() == crate::frame_stats::BackendKind::Pixman
+        {
+            return false;
+        }
+        intro::start();
+        let timer = Timer::from_duration(intro::TICK);
+        let res = self.handle.insert_source(timer, move |_, _, data| {
+            data.mark_dirty();
+            match intro::time() {
+                Some(t) if t < intro::DURATION => TimeoutAction::ToDuration(intro::TICK),
+                _ => {
+                    intro::stop();
+                    intro::write_marker(&root, &name);
+                    data.spawn_welcome();
+                    TimeoutAction::Drop
+                }
+            }
+        });
+        if let Err(err) = res {
+            warn!("Failed to start the release intro: {err}");
+            intro::stop();
+            return false;
+        }
+        info!("Release intro started");
+        self.mark_dirty();
+        true
+    }
+
+    fn spawn_welcome(&mut self) {
         if !Path::new("/usr/bin/favor-help").is_file() {
             return;
         }

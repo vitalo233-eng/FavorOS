@@ -23,6 +23,7 @@ pub mod logging;
 pub mod night_light;
 pub mod protocols;
 pub mod remote;
+pub mod release_intro;
 pub mod render;
 pub mod screenshot;
 pub mod shell;
