@@ -110,16 +110,20 @@ Add printer	Додати принтер
 Add printer…	Додати принтер…
 Add rule	Додати правило
 Add text	Додати текст
+Add to apps menu	Додати до меню програм
 Add to desktop	Додати на робочий стіл
 Add to favorites	Додати до вибраного
 Add user	Додати користувача
 Add VPN	Додати VPN
+Added to apps menu: {}	Додано до меню програм: {}
 Added to the menu: {}	Додано до меню: {}
 Address	Адреса
 Address of this computer: {}	Адреса цього комп'ютера: {}
 administrator	адміністратор
 Administrator	Адміністратор
+Administrator privileges are required to change boot parameters.	Для зміни параметрів завантаження потрібні права адміністратора.
 Administrator: may change system settings and install software for everyone	Адміністратор: може змінювати системні налаштування й установлювати програми для всіх
+Advanced GPU tuning (overclocking)	Розширене налаштування відеокарти (розгін)
 After name	У кінець
 Airplane mode	Режим польоту
 Alert	Сигнал
@@ -138,6 +142,7 @@ Allow password sign-in	Дозволити вхід за паролем
 Allowed	Дозволено
 Also delete their files	Видалити і його файли
 Always	Завжди
+AMD GPU tuning	Розгін відеокарти AMD
 An item with this name already exists	Елемент із такою назвою вже існує
 Animate wallpaper	Анімувати шпалери
 Animation frame rate	Частота анімації
@@ -165,6 +170,7 @@ Audio	Аудіо
 Audio and video server	Сервер звуку і відео
 Audio device manager	Диспетчер звукових пристроїв
 Aurora	Аврора
+Authentication failed. Check your username and password.	Не вдалося увійти. Перевірте ім’я користувача та пароль.
 Auto	Авто
 Auto-hide	Автоприховування
 Automatic DNS	DNS автоматично
@@ -204,7 +210,9 @@ Block outgoing by default	Блокувати вихідні за замовчу�
 Bloom	Цвітіння
 Blue	Синій
 Bluetooth	Bluetooth
+Bluetooth is off	Bluetooth вимкнено
 Bluetooth pairing	Спарювання Bluetooth
+Bluetooth settings…	Налаштування Bluetooth…
 Blur behind panels	Розмиття під панелями
 Boot (EFI)	Завантажувальний (EFI)
 Bottom	Знизу
@@ -237,9 +245,11 @@ Capacity	Місткість
 Caps Lock key	Клавіша Caps Lock
 Case sensitive	Враховувати регістр
 Center	По центру
+Change icon…	Змінити значок…
 Change password	Змінити пароль
 Change picture	Змінити фото
 Change wallpaper	Змінити шпалери
+Changes saved.	Зміни збережено.
 Change…	Змінити…
 Characters: {}	Символів: {}
 Charge	Заряд
@@ -257,6 +267,7 @@ Checking…	Перевірка…
 Choose a balance between performance and battery life	Виберіть баланс між продуктивністю і часом роботи
 Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	Виберіть розділ для диска C: і завантажувальний (EFI). У вільному місці можна створити нові.
 Choose a picture for the lock screen and the sign-in screen	Виберіть зображення для екрана блокування та входу
+Choose an icon	Оберіть значок
 Choose the language of the system. You can change it later in Settings.	Виберіть мову системи. Її можна змінити пізніше в Параметрах.
 Choose which events make a sound; the speaker button plays it.	Виберіть, які події озвучувати; кнопка з динаміком програє звук.
 Choose…	Вибрати…
@@ -266,6 +277,7 @@ Clear all	Очистити все
 Clearing old RAID metadata and preparing disks...	Очищення старих метаданих RAID і підготовка дисків...
 Click a display to configure its settings.	Натисніть на екран, щоб змінити його параметри.
 Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	Натисніть на сполучення та введіть нові клавіші. Esc — скасувати, Backspace — вимкнути.
+Click an example to fill the address field.	Натисніть на приклад, щоб заповнити поле адреси.
 Click and press the keys that should switch the layout	Натисніть і введіть клавіші для перемикання розкладки
 Click the clock at the top of the screen.	Натисніть на годинник угорі екрана.
 Click to insert · Esc close	Клацніть, щоб вставити · Esc закрити
@@ -298,17 +310,24 @@ Compression ratio	Ступінь стиснення
 Computer name	Ім'я комп'ютера
 Confirm	Підтвердити
 Confirm that this code matches the one shown on {}:	Підтвердіть, що цей код збігається з показаним на {}:
+Conflicts with system shortcut «{}» ({}). Choose another shortcut or unbind it below.	Конфлікт із системним поєднанням «{}» ({}). Змініть поєднання або звільніть його в списку нижче.
 Connect	Під'єднати
 Connect a printer with USB or add one from your network.	Підключіть принтер через USB або додайте мережевий.
+Connect anonymously	Підключитися анонімно
+Connect to remote servers using SFTP, FTP, SMB, or WebDAV	Підключення до віддалених серверів через SFTP, FTP, SMB або WebDAV
+Connect to Server	Підключення до сервера
 Connect to this computer over the network	Підключення до цього комп'ютера через мережу
 Connected	Під'єднано
 Connected devices and the driver each one uses	Підключені пристрої та драйвер кожного з них
+Connected Servers	Підключені сервери
 Connected to Wi-Fi “{0}”	Підключено до Wi-Fi «{0}»
 Connected to Wi-Fi “{0}” ({1}: {2})	Підключено до Wi-Fi «{0}» ({1}: {2})
 Connected with USB	Підключено через USB
 Connected · battery {}%	Під'єднано · заряд {}%
 Connected · {}	Підключено · {}
 Connecting…	Підключення…
+Connection timed out.	Час очікування підключення минув.
+Container {0} is no longer needed — removed	Контейнер {0} більше не потрібен — видалено
 Container {0} removed	Контейнер {0} видалено
 Content moves in the direction of your fingers	Вміст рухається слідом за пальцями
 Contents	Вміст
@@ -346,6 +365,7 @@ Could not parse number '{0}'	Не вдалося розібрати число '
 Could not prepare the update file: {0}	Не вдалося підготувати файл оновлення: {0}
 Could not remove {}	Не вдалося видалити {}
 Could not save the password: {}	Не вдалося зберегти пароль: {}
+Could not save the user list	Не вдалося зберегти список користувачів
 Could not save {}: {1}	Не вдалося зберегти {}: {1}
 could not set up yay	не вдалося підготувати yay
 Could not start curl to check GitHub Releases: {0}	Не вдалося запустити curl для перевірки GitHub Releases: {0}
@@ -355,6 +375,7 @@ Could not start the curl download: {0}	Не вдалося запустити з
 Could not start wpa_supplicant: {0}	Не вдалося запустити wpa_supplicant: {0}
 Could not start xrdp: {0}	Не вдалося запустити xrdp: {0}
 Could not start {}: {1}	Не вдалося запустити {}: {1}
+Could not update system accounts	Не вдалося оновити системні облікові записи
 Could not write the rollback flag: {0}	Не вдалося записати прапорець відкату: {0}
 Could not write {0}: {1}	Не вдалося записати {0}: {1}
 Could not write {}: {1}	Не вдалося записати {}: {1}
@@ -392,6 +413,7 @@ Delete partition {} ({}, {})	Видалити розділ {} ({}, {})
 Delete permanently	Видалити назавжди
 Delete permanently?	Видалити назавжди?
 Delete the selected items forever?	Видалити вибране назавжди?
+Delete their home folder and all personal files. This cannot be undone.	Видалити домашню теку та всі особисті файли користувача. Цю дію не можна скасувати.
 Deleted	Видалено
 Deleting partitions {} on {1}	Видалення розділів {} на {1}
 Description	Опис
@@ -415,6 +437,7 @@ Disabled	Вимкнено
 Discard	Відкинути
 Disconnect	Від'єднати
 Disconnected	Від'єднано
+Disconnected from server	Відключено від сервера
 Disconnecting…	Відключення…
 Disk	Диск
 Disk read / written	Прочитано / записано
@@ -434,6 +457,7 @@ Do nothing	Нічого не робити
 Dock	Док
 Document	Документ
 Documents	Документи
+Domain	Домен
 Done	Готово
 Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	Готово! (Режим попереднього перегляду: реальні диски хоста не змінено. У Live FavorOS: {})
 Done.	Готово.
@@ -483,7 +507,11 @@ End “%1” and all its child processes? Unsaved data will be lost.	Завер�
 Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	Збільшує екран навколо вказівника · Super+Alt+8, масштаб — Super+Alt+= і Super+Alt+−
 Enter a name for the rule.	Введіть назву правила.
 Enter a name.	Введіть ім'я.
+Enter a server address below to connect via SFTP, FTP, SMB, or WebDAV.	Введіть адресу сервера нижче для підключення через SFTP, FTP, SMB або WebDAV.
+Enter a server address, e.g. sftp://user@host or smb://server/share	Введіть адресу сервера, наприклад sftp://user@host або smb://server/share
+Enter a valid server hostname or IP address	Введіть коректне ім’я вузла або IP-адресу сервера
 Enter Password	Введіть пароль
+Enter server address…	Введіть адресу сервера…
 Enter the network name (SSID)	Вкажіть назву мережі (SSID)
 Enter the PIN or passkey for {}:	Введіть PIN-код або ключ для {}:
 Enter this code on {}:	Введіть цей код на {}:
@@ -559,6 +587,7 @@ Fingers for gestures	Пальці для жестів
 Finishing the setup…	Завершення налаштування…
 Firewall	Брандмауер
 Firewall turned off.	Брандмауер вимкнено.
+Firm push	Сильний натиск
 Flatpak is not installed in this system.	У системі не встановлено Flatpak.
 Folder	Тека
 Folder not found	Теку не знайдено
@@ -571,8 +600,10 @@ For apps started after the change	Для програм, запущених пі
 For example, Alex	Наприклад, Сашко
 For example, Anna	Наприклад, Анна
 For example, Game server	Наприклад, Ігровий сервер
+For LACT to control clocks and voltage, enable \"Advanced GPU tuning (overclocking)\" in Settings → About.	Щоб LACT міг керувати частотами й напругою, увімкніть «Розширене налаштування відеокарти (розгін)» в Налаштуваннях → Про систему.
 For left-handed use, choose the right button	Для лівш оберіть праву кнопку
 Forget	Забути
+Forget password immediately	Одразу забути пароль
 Format	Формат
 format as boot partition	відформатувати як завантажувальний
 format as drive C:	відформатувати як диск C:
@@ -591,6 +622,7 @@ From the location of your network	За розташуванням вашої м�
 from {}	від {}
 Frosted glass under the top bar, dock and menus	Матове скло під верхньою панеллю, доком і меню
 Full charge capacity	Місткість при повному заряді
+Full screenshot	Знімок усього екрана
 Fully charged	Повністю заряджена
 Games	Ігри
 Gateway	Шлюз
@@ -638,10 +670,13 @@ Home network	Домашня мережа
 Horizon	Горизонт
 Hot corner, window switching and workspaces	Гарячий кут, перемикання вікон і робочі столи
 Hot corners	Гарячі кути
+How hard to push the pointer into a corner before it reacts	Наскільки сильно потрібно штовхнути вказівник у кут, щоб він спрацював
 How long to hold a key before it repeats	Скільки тримати клавішу, перш ніж символ почне повторюватися
 Huge	Величезний
 ICMP has no ports; leave the port empty.	ICMP не має портів; залиште поле порту порожнім.
+Icon reset	Значок скинуто
 Icon size	Розмір значків
+Icon updated	Значок оновлено
 Icons grow under the pointer	Значки збільшуються під вказівником
 Icons on the desktop	Значки на робочому столі
 If any disk fails, the data will be lost. Keep backups.	Якщо будь-який із дисків зламається, дані буде втрачено. Робіть резервні копії.
@@ -678,8 +713,10 @@ installed	встановлено
 Installed	Встановлені
 Installed apps	Встановлені застосунки
 Installed apps and which app opens links, music, videos, photos and documents	Встановлені застосунки і чим відкривати посилання, музику, відео, фото й документи
+Installed system bootloader not found (this setting works only on an installed FavorOS system).	Завантажувач встановленої системи не знайдено (параметр працює лише після встановлення FavorOS на диск).
 Installed version: {}	Встановлена версія: {}
 Installing FavorOS…	Встановлення FavorOS…
+Installing the program's components…	Встановлення компонентів програми…
 Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	Встановлення UEFI-завантажувача (BOOTX64.EFI + ядро) на {2} (дзеркало {}/{})...
 Installing {0} ended with code {1}.	Встановлення {0} завершилося з кодом {1}.
 Installing {0}…	Встановлення: {0}…
@@ -695,6 +732,8 @@ Invalid GitHub API response: {0}	Некоректна відповідь GitHub 
 Invalid hex number \\u{0}	Некоректне hex-число \\u{0}
 Invalid JSON number	Некоректне число JSON
 invalid package name	неприпустима назва пакета
+Invalid port number (must be between 1 and 65535)	Недійсний номер порту (від 1 до 65535)
+Invalid server address. Click ? to see supported formats	Недійсна адреса сервера. Натисніть ?, щоб побачити підтримувані формати
 Invalid UTF-8 string in JSON	Некоректний рядок UTF-8 у JSON
 Invert selection	Інвертувати виділення
 Invisible on the network: no ping replies, protection against scans and SYN floods.	Невидимість у мережі: немає відповідей на ping, захист від сканування та SYN-флуду.
@@ -726,7 +765,6 @@ Layout switching	Перемикання розкладок
 Layouts and keyboard shortcuts	Розкладки та сполучення клавіш
 Leave the new password empty to remove it.	Залиште новий пароль порожнім, щоб прибрати пароль.
 Left	Ліворуч
-Left Win	Лівий Win
 Left {}%	Лівий {}%
 Licences	Ліцензії
 License	Ліцензія
@@ -734,6 +772,7 @@ Light	Світла
 Light by day, dark after sunset	Світла вдень, темна після заходу сонця
 light from	світла з
 Light style	Світла тема
+Light touch	Легкий дотик
 Light waves	Світлові хвилі
 Limit the rate of new connections.	Обмежувати частоту нових підключень.
 lines	рядків
@@ -745,6 +784,7 @@ Listening ports	Портів, що слухають
 Live	Живі
 Live microphone level	Індикатор рівня мікрофона в реальному часі
 Live pictures	Живі картинки
+Live wallpaper gently pulses with system audio; sleeps in silence	Живі шпалери м’яко пульсують у такт звуку системи; у тиші не витрачають ресурси
 Live wallpapers are drawn by the graphics card and do not load the processor.	Живі шпалери малює відеокарта, процесор вони не навантажують.
 Loading pictures…	Завантаження картинок…
 Local disk	Локальний диск
@@ -832,6 +872,8 @@ Named Pipe write error: {0}	Помилка запису Named Pipe: {0}
 native binfmt_pe.ko in the kernel	нативний binfmt_pe.ko в ядрі
 Natural scrolling	Природне прокручування
 Nearby devices	Пристрої поблизу
+Needs blur to be on	Потрібно ввімкнути розмиття
+Needs live wallpaper animation to be on	Потрібна ввімкнена анімація живих шпалер
 Needs {} disks	Потрібно дисків: {}
 Network	Мережа
 Network connected	Мережу під'єднано
@@ -884,6 +926,7 @@ No Linux driver	Немає драйвера Linux
 No matches	Не знайдено
 No matching files found	Нічого не знайдено
 No microphone	Мікрофон не знайдено
+No networks found	Мережі не знайдено
 No new printers found	Нових принтерів не знайдено
 No notifications	Немає сповіщень
 No open windows	Немає відкритих вікон
@@ -894,6 +937,7 @@ No pictures here	Тут немає зображень
 No printers are set up yet.	Принтери ще не налаштовані.
 No printers yet	Принтерів поки немає
 No programs are listening for connections.	Жодна програма не чекає підключень.
+No recent servers	Немає нещодавніх серверів
 No response from the GitHub API.	Не вдалося отримати відповідь від GitHub API.
 No RootFS image (*.sqsh) found in the GitHub release.	У релізі GitHub не знайдено образ RootFS (*.sqsh).
 No RT_GROUP_ICON icon group found in the file.	У файлі не знайдено групу іконок RT_GROUP_ICON.
@@ -955,9 +999,12 @@ On battery	Від батареї
 On-screen keyboard	Екранна клавіатура
 One disk	Один диск
 Only an administrator can add or remove people.	Додавати й видаляти людей може лише адміністратор.
+Only an administrator can remove users.	Видаляти користувачів може лише адміністратор.
 Only in the notification list	Лише в списку сповіщень
 Only programs allowed by rules can connect out. For experts.	Виходити в мережу зможуть лише дозволені правилами програми. Для досвідчених.
 Only the current workspace	Лише поточний робочий стіл
+Only the display name changes — login @{login} and home folder stay unchanged.	Змінюється лише відображуване ім'я — логін @{login} і домашня тека залишаються без змін.
+Only the display name changes; your system login and home folder stay unchanged.	Змінюється лише відображуване ім'я; системний логін і домашня тека залишаються без змін.
 Only urgent notifications show banners; the rest wait in the list	Банери лише для термінових сповіщень, решта чекає в списку
 Open	Відкрити
 Open a PDF document to read it	Відкрийте документ PDF, щоб прочитати його
@@ -976,7 +1023,7 @@ Open in Terminal	Відкрити в терміналі
 Open in {}	Відкрити у {}
 Open media	Відкрити медіафайл
 Open ports	Відкриті порти
-Open Settings	Відкрити параметри
+Open Settings	Відкрити Налаштування
 Open Terminal here	Відкрити термінал тут
 Open the App Store	Відкрити магазин
 Open Trash	Відкрити кошик
@@ -990,6 +1037,7 @@ Orange	Помаранчевий
 Orientation	Орієнтація
 Other application…	Інша програма…
 Other computers can check that this one is online.	Інші комп'ютери зможуть перевірити, що цей у мережі.
+Other Locations	Інші місця
 Other partitions left unchanged: {0}	Інші розділи не зміняться: {0}
 Other users	Інші користувачі
 Others	Інші
@@ -1013,6 +1061,7 @@ Partition {} ({}, {}): {}	Розділ {} ({}, {}): {}
 Password	Пароль
 Password changed.	Пароль змінено.
 Password removed. Anyone can unlock this computer.	Пароль видалено. Розблокувати комп'ютер може будь-хто.
+Password storage	Зберігання пароля
 Paste	Вставити
 Paste a public SSH key (ssh-ed25519 or ssh-rsa)	Вставте публічний SSH-ключ (ssh-ed25519 або ssh-rsa)
 Path	Розташування
@@ -1033,6 +1082,7 @@ PID	ІД процесу
 PIN or passkey	PIN-код або ключ
 Pin to dock	Закріпити
 Pinned and running apps. Click a running app to show or hide it.	Закріплені й запущені програми. Клацання по запущеній — показати або сховати її.
+Pinned to dock	Закріплено в доці
 Platform	Платформа
 Play a short chime on the active output	Відтворити короткий сигнал на активному пристрої
 Play sounds for notifications and system events	Відтворювати звуки для сповіщень і системних подій
@@ -1106,12 +1156,14 @@ Proxy	Проксі
 Public network	Публічна мережа
 PulseAudio compatibility	Сумісність із PulseAudio
 Purple	Фіолетовий
+Push strength	Сила натиску
 Push the pointer into a screen corner to run an action	Наведіть вказівник у кут екрана, щоб виконати дію
 Put your device into pairing mode to make it visible here.	Переведіть пристрій у режим спарювання, щоб він з'явився тут.
 Question	Запитання
 Queued	У черзі
 Quick Look	Швидкий перегляд
 Quick settings	Швидкі налаштування
+Quit session	Завершити сеанс
 RAID 0 · speed	RAID 0 · швидкість
 RAID 1 · mirror	RAID 1 · дзеркало
 RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {0}).	Для RAID 10 потрібна парна кількість дисків від 4 (4, 6, 8; вибрано: {0}).
@@ -1136,6 +1188,7 @@ Receive	Отримання
 Received	Отримано
 Recent	Нещодавні
 Recent documents	Нещодавні документи
+Recent Servers	Нещодавні сервери
 Recently blocked connections.	Нещодавно заблоковані підключення.
 Recently played	Нещодавно відтворені
 Recently used	Нещодавні
@@ -1151,8 +1204,11 @@ Reduced performance and power usage	Знижене енергоспоживан�
 Refresh	Оновити
 Refresh rate	Частота оновлення
 Reject	Відхилити
+Release	Випуск
 Release over the dock to pin, or on the desktop to add a shortcut	Відпустіть над доком — закріпити, на робочому столі — ярлик
 Release {0} has no *.sqsh file for an OTA update.	У релізі {0} не знайдено файл *.sqsh для OTA-оновлення.
+Remember forever	Пам’ятати завжди
+Remember until you logout	Пам’ятати до виходу із системи
 Remote access	Віддалений доступ
 Remote desktop (RDP)	Віддалений робочий стіл (RDP)
 Removable	Знімний
@@ -1161,6 +1217,7 @@ Remove	Видалити
 Remove from folder	Прибрати з теки
 Remove installed Linux applications?	Видалити встановлені Linux-програми?
 Remove the installation media and restart the computer.	Вийміть інсталяційний носій і перезавантажте комп'ютер.
+Remove user \"{name}\"?	Видалити користувача «{name}»?
 Removing…	Видалення…
 Rename	Перейменувати
 Rename bookmark	Перейменувати закладку
@@ -1176,11 +1233,15 @@ Replace text	Замінити текст
 Replace with	Замінити на
 Replaced: {}	Замінено: {}
 Require encryption (MPPE 128-bit)	Вимагати шифрування (MPPE 128 біт)
+required by: {0}	потрібна для: {0}
+Required network tool is missing: {}	Не знайдено потрібну мережеву утиліту: {}
 Reset all	Скинути все
+Reset icon	Скинути значок
 Resolution	Роздільна здатність
 Resolution, refresh rate, scale, orientation and brightness	Роздільна здатність, частота оновлення, масштаб, орієнтація та яскравість
 Restart	Перезапустити
 Restart now	Перезавантажити
+Restart required	Потрібне перезавантаження
 Restart to finish the update	Перезавантажте комп'ютер, щоб завершити оновлення
 restarted too often (start-limit-hit)	занадто часті перезапуски (start-limit-hit)
 Restore	Відновити
@@ -1217,7 +1278,9 @@ Save as…	Зберегти як…
 Save name	Зберегти ім'я
 Saved	Збережено
 Saved networks	Збережені мережі
+Saved password	Збережений пароль
 Scale	Масштаб
+Scanning…	Пошук…
 Scheduled rollback cancelled.	Запланований відкат скасовано.
 Scientific	Інженерний
 Screen	Екран
@@ -1262,6 +1325,7 @@ Send	Надсилання
 Sent	Надіслано
 Sent to the printer	Надіслано на принтер
 Server	Сервер
+Server is unreachable. Check the address and network connection.	Сервер недоступний. Перевірте адресу та підключення до мережі.
 Servers	Сервери
 Servers from your router or provider	Сервери від роутера або провайдера
 Services	Служби
@@ -1278,14 +1342,17 @@ Several desktops	Кілька робочих столів
 SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.	Контрольна сума SHA-256 не збіглася! Очікувалося {}, отримано {}. Завантаження відхилено.
 SHA-256 verified ✓	SHA-256 перевірено ✓
 Shared	Спільна
+Shared folder not found on the server.	Спільну теку на сервері не знайдено.
 Shared GPU memory	Спільна пам'ять ГП
 Show at start	Показувати під час запуску
 Show battery percentage	Показувати відсоток заряду
 Show desktop	Показати робочий стіл
 Show details	Докладніше
+Show dimmed thumbnails of minimized windows alongside open ones	Відображати приглушені мініатюри згорнутих вікон поруч із відкритими
 Show hidden files	Показати приховані файли
 Show in Files	Показати у Файлах
 Show in Store	Відкрити в Магазині
+Show minimized windows in Overview	Показувати згорнуті вікна в огляді
 Show pointer	Показувати курсор
 Show seconds	Показувати секунди
 Show the date	Показувати дату
@@ -1363,8 +1430,11 @@ Stop recording	Зупинити запис
 Stopped	Зупинено
 Stored	Зберігається
 Strict	Суворий
+Strong	Сильна
 Stronger text and borders in the shell and FavorOS apps	Чіткіший текст і рамки в оболонці та програмах FavorOS
 Style	Стиль
+Subtle	Легка
+Supported server formats	Підтримувані формати серверів
 Suspended	Призупинено
 Swap	Підкачка
 Swap Alt and Win	Поміняти місцями Alt і Win
@@ -1373,6 +1443,7 @@ Swipe up for overview and apps, left or right to switch workspaces	Вгору �
 Switch keyboard layout	Змінити розкладку
 Switch layouts with	Перемикання розкладки
 Switch window	Перемкнути вікно
+Switch window (backward)	Перемкнути вікно (назад)
 Switch windows	Перемкнути вікно
 Switching between apps (Alt+Tab)	Перемикання застосунків (Alt+Tab)
 Symbols	Символи
@@ -1409,6 +1480,7 @@ Text files	Текстові файли
 Text to add	Текст
 The app exited with code {}.	Програма завершилася з кодом {}.
 The app needs the .NET / Wine Mono runtime in the FavorOS image	Програмі потрібен .NET / Wine Mono runtime в образі FavorOS
+The blurred wallpaper shows softly through app windows	Розмиті шпалери м’яко просвічують крізь вікна застосунків
 The boot partition is too small (100 MB or more is needed).	Завантажувальний розділ замалий (потрібно від 100 МБ).
 The boot partition needs 512 MB of free space.	Для завантажувального розділу потрібно 512 МБ вільного місця.
 The built-in Win32 engine was not found (expected in {}/bin/wine or in PATH).\nIn Stage 2 the engine (Wine + DXVK + VKD3D) will be packaged into the FavorOS image.	Не знайдено вбудований рушій Win32 (очікується в {}/bin/wine або в PATH).\nНа Етапі 2 рушій (Wine + DXVK + VKD3D) буде запаковано в образ FavorOS.
@@ -1427,6 +1499,7 @@ The first layout is used by default. Switch between them with the shortcut below
 The gateway must be in the same network as the address.	Шлюз має бути в тій самій мережі, що й адреса.
 The key must be on a single line	Ключ має бути в одному рядку
 The language changes immediately in the shell and the apps.	Мова змінюється одразу в оболонці та застосунках.
+The new kernel setting takes effect after you restart the computer.	Новий параметр ядра запрацює після перезавантаження компʼютера.
 The new partition \"{}\" did not appear in the system.	Новий розділ «{}» не з'явився в системі.
 The package conflicts with programs already installed.	Пакет конфліктує з уже встановленими програмами.
 The password is too short (at least 4 characters).	Пароль закороткий (мінімум 4 символи).
@@ -1439,7 +1512,9 @@ The picture of this layout is not available.	Зображення цієї ро�
 The prepared update was cancelled and removed from disk.	Підготовлене оновлення скасовано й видалено з диска.
 The previous settings return in {} s.	Попередні налаштування повернуться через {} с.
 The previous version will start after restart	Після перезавантаження запуститься попередня версія
+The primary system account cannot be removed.	Основний обліковий запис системи не можна видалити.
 The printing service is not running in this system image.	Служба друку не запущена в цьому образі системи.
+the program belongs to no package	програма не належить жодному пакету
 The program is missing files: {0}. They cannot be added automatically — they usually come with the program's installer or from its developer's website. Download and install them, then start the program again.	Програмі бракує файлів: {0}. Автоматично їх не додати — зазвичай вони йдуть з інсталятором програми або із сайту її розробника. Завантажте й встановіть їх, потім запустіть програму знову.
 The quick brown fox jumps over the lazy dog	Чуєш їх, доцю, га? Кумедна ж ти, прощайся без ґольфів!
 The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	Вибрано диски різного обсягу ({} і {}): масив RAID вирівнюється за меншим диском ({}).
@@ -1461,6 +1536,7 @@ There already is a person with this name.	Користувач із таким �
 There are unsaved changes.	Є незбережені зміни.
 These are installed applications. Please remove them via the Store.	Це встановлені програми, видаляйте через Магазин.
 They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	Вони працюють у сеансі FavorOS (favor-comp). Запустіть FavorOS звичайним чином і відкрийте цю сторінку знову.
+This account will be removed from the user list and the sign-in screen.	Обліковий запис зникне зі списку користувачів і з екрана входу.
 This cannot be undone.	Цю дію не можна скасувати.
 This date does not exist	Такої дати не існує
 This folder is empty	Тека порожня
@@ -1521,8 +1597,10 @@ unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	неві�
 Unknown program	Невідома програма
 unknown source	невідоме джерело
 Unlock	Розблокування
+Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line.	Відкриває повне керування живленням, вентиляторами й напругою відеокарт AMD (наприклад, для LACT). Додає amdgpu.ppfeaturemask=0xffffffff до параметрів ядра.
 unpacking failed	розпакування не вдалося
 Unpin from dock	Відкріпити
+Unsupported protocol. Use sftp://, ftp://, ftps://, smb://, dav://, or davs://	Непідтримуваний протокол. Використовуйте sftp://, ftp://, ftps://, smb://, dav:// або davs://
 Unsupported SSH key type: {}	Непідтримуваний тип SSH-ключа: {}
 Untagged	Без тегів
 Unterminated \\uXXXX escape	Незавершений \\uXXXX escape
@@ -1555,6 +1633,9 @@ user \"{0}\" not found	користувача «{0}» не знайдено
 user \"{0}\" not found in /etc/passwd	користувача «{0}» не знайдено в /etc/passwd
 user \"{0}\" not found in container {1}	користувача «{0}» не знайдено в контейнері {1}
 User name	Ім'я користувача
+User not found.	Користувача не знайдено.
+User removed, but could not delete their files	Користувача видалено, але не вдалося видалити його файли
+Username	Ім’я користувача
 Users	Користувачі
 Utilities	Утиліти
 Utilization	Завантаження
@@ -1577,6 +1658,7 @@ Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and th
 W	Вт
 Waiting for the network	Очікування мережі
 Wallpaper	Шпалери
+Wallpaper reacts to music	Шпалери реагують на музику
 Warmer colours in the evening are easier on the eyes and help you fall asleep	Теплі кольори ввечері менше втомлюють очі та допомагають заснути
 Warning	Попередження
 Web browser	Браузер
@@ -1587,11 +1669,15 @@ Where to install	Куди встановити
 Wi-Fi	Wi‑Fi
 Wi-Fi and VPN	Wi-Fi і VPN
 Wi-Fi connection	Підключення Wi‑Fi
+Wi-Fi is off	Wi-Fi вимкнено
+Wi-Fi settings…	Налаштування Wi-Fi…
 Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right.	Wi-Fi, Bluetooth, звук, яскравість і темна тема — праворуч угорі.
 Will be deleted	Буде видалено
 Window	Вікно
+Window screenshot	Знімок вікна
 Window to the left half	Вікно в ліву половину
 Window to the right half	Вікно в праву половину
+Window transparency	Прозорість вікон
 Windows	Windows
 Windows and workspaces overview	Огляд вікон і робочих столів
 Windows programs	Програми для Windows
@@ -1616,6 +1702,8 @@ yes	так
 Yesterday	Вчора
 You can change them in Settings → Keyboard.	Їх можна змінити в Параметрах → Клавіатура.
 You can find it in the app menu.	Вона вже в меню застосунків.
+You cannot remove the currently signed-in user.	Не можна видалити поточного користувача.
+You cannot remove the last administrator.	Не можна видалити останнього адміністратора.
 Your account, password and sign-in	Ваш обліковий запис, пароль і вхід
 Your combination	Ваше поєднання
 Your computer is protected	Комп'ютер захищено
@@ -1661,85 +1749,3 @@ Zombie	Зомбі
 “{}” is installed	«{}» встановлено
 ↑↓ choose · Enter paste · Esc close	↑↓ вибір · Enter вставити · Esc закрити
 ↗ Link	↗ Посилання
-Authentication failed. Check your username and password.	Не вдалося увійти. Перевірте ім’я користувача та пароль.
-Click an example to fill the address field.	Натисніть на приклад, щоб заповнити поле адреси.
-Connect anonymously	Підключитися анонімно
-Connect to remote servers using SFTP, FTP, SMB, or WebDAV	Підключення до віддалених серверів через SFTP, FTP, SMB або WebDAV
-Connect to Server	Підключення до сервера
-Connected Servers	Підключені сервери
-Connection timed out.	Час очікування підключення минув.
-Container {0} is no longer needed — removed	Контейнер {0} більше не потрібен — видалено
-Disconnected from server	Відключено від сервера
-Domain	Домен
-Enter a server address below to connect via SFTP, FTP, SMB, or WebDAV.	Введіть адресу сервера нижче для підключення через SFTP, FTP, SMB або WebDAV.
-Enter a server address, e.g. sftp://user@host or smb://server/share	Введіть адресу сервера, наприклад sftp://user@host або smb://server/share
-Enter a valid server hostname or IP address	Введіть коректне ім’я вузла або IP-адресу сервера
-Enter server address…	Введіть адресу сервера…
-Firm push	Сильний натиск
-Forget password immediately	Одразу забути пароль
-How hard to push the pointer into a corner before it reacts	Наскільки сильно потрібно штовхнути вказівник у кут, щоб він спрацював
-Invalid port number (must be between 1 and 65535)	Недійсний номер порту (від 1 до 65535)
-Invalid server address. Click ? to see supported formats	Недійсна адреса сервера. Натисніть ?, щоб побачити підтримувані формати
-Light touch	Легкий дотик
-No recent servers	Немає нещодавніх серверів
-Other Locations	Інші місця
-Password storage	Зберігання пароля
-Push strength	Сила натиску
-Recent Servers	Нещодавні сервери
-Remember forever	Пам’ятати завжди
-Remember until you logout	Пам’ятати до виходу із системи
-Required network tool is missing: {}	Не знайдено потрібну мережеву утиліту: {}
-Saved password	Збережений пароль
-Server is unreachable. Check the address and network connection.	Сервер недоступний. Перевірте адресу та підключення до мережі.
-Shared folder not found on the server.	Спільну теку на сервері не знайдено.
-Supported server formats	Підтримувані формати серверів
-Unsupported protocol. Use sftp://, ftp://, ftps://, smb://, dav://, or davs://	Непідтримуваний протокол. Використовуйте sftp://, ftp://, ftps://, smb://, dav:// або davs://
-Username	Ім’я користувача
-Needs blur to be on	Потрібно ввімкнути розмиття
-Strong	Сильна
-Subtle	Легка
-The blurred wallpaper shows softly through app windows	Розмиті шпалери м’яко просвічують крізь вікна застосунків
-Window transparency	Прозорість вікон
-Advanced GPU tuning (overclocking)	Розширене налаштування відеокарти (розгін)
-Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line.	Відкриває повне керування живленням, вентиляторами й напругою відеокарт AMD (наприклад, для LACT). Додає amdgpu.ppfeaturemask=0xffffffff до параметрів ядра.
-Restart required	Потрібне перезавантаження
-The new kernel setting takes effect after you restart the computer.	Новий параметр ядра запрацює після перезавантаження компʼютера.
-Administrator privileges are required to change boot parameters.	Для зміни параметрів завантаження потрібні права адміністратора.
-AMD GPU tuning	Налаштування відеокарт AMD
-For LACT to control clocks and voltage, enable \"Advanced GPU tuning (overclocking)\" in Settings → About.	Щоб LACT міг керувати частотами та напругою, увімкніть \"Розширене налаштування відеокарти (розгін)\" у розділі Параметри → Про систему.
-Installed system bootloader not found (this setting works only on an installed FavorOS system).	Встановлений системний завантажувач не знайдено (це налаштування працює лише у встановленій системі FavorOS).
-Release	Випуск
-Changes saved.	Зміни збережено.
-Could not save the user list	Не вдалося зберегти список користувачів
-Could not update system accounts	Не вдалося оновити системні облікові записи
-Delete their home folder and all personal files. This cannot be undone.	Видалити домашню теку та всі особисті файли. Цю дію не можна скасувати.
-Installing the program's components…	Встановлення компонентів програми…
-Only an administrator can remove users.	Видаляти користувачів може лише адміністратор.
-Only the display name changes — login @{login} and home folder stay unchanged.	Змінюється лише відображуване ім’я — логін @{login} і домашня тека залишаються незмінними.
-Only the display name changes; your system login and home folder stay unchanged.	Змінюється лише відображуване ім’я; ваш системний логін і домашня тека залишаються незмінними.
-Remove user \"{name}\"?	Видалити користувача \"{name}\"?
-The primary system account cannot be removed.	Основний системний обліковий запис видалити не можна.
-This account will be removed from the user list and the sign-in screen.	Цей обліковий запис буде видалено зі списку користувачів та з екрана входу.
-User not found.	Користувача не знайдено.
-User removed, but could not delete their files	Користувача видалено, але його файли видалити не вдалося
-You cannot remove the currently signed-in user.	Не можна видалити користувача, який зараз увійшов у систему.
-You cannot remove the last administrator.	Не можна видалити останнього адміністратора.
-Scanning…	Пошук…
-Wi-Fi is off	Wi-Fi вимкнено
-No networks found	Мережі не знайдено
-Wi-Fi settings…	Налаштування Wi-Fi…
-Bluetooth is off	Bluetooth вимкнено
-Bluetooth settings…	Налаштування Bluetooth…
-Wallpaper reacts to music	Шпалери реагують на музику
-Live wallpaper gently pulses with system audio; sleeps in silence	Живі шпалери м’яко пульсують у такт звуку системи; у тиші не витрачають ресурси
-Needs live wallpaper animation to be on	Потрібна ввімкнена анімація живих шпалер
-Add to apps menu	Додати до меню програм
-Added to apps menu: {}	Додано до меню програм: {}
-Pinned to dock	Закріплено в доці
-Change icon…	Змінити значок…
-Reset icon	Скинути значок
-Choose an icon	Оберіть значок
-Icon updated	Значок оновлено
-Icon reset	Значок скинуто
-Show minimized windows in Overview	Показувати згорнуті вікна в огляді
-Show dimmed thumbnails of minimized windows alongside open ones	Відображати приглушені мініатюри згорнутих вікон поруч із відкритими

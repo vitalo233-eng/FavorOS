@@ -110,16 +110,20 @@ Add printer	Добавить принтер
 Add printer…	Добавить принтер…
 Add rule	Добавить правило
 Add text	Добавить текст
+Add to apps menu	Добавить в меню приложений
 Add to desktop	Добавить на рабочий стол
 Add to favorites	Добавить в избранное
 Add user	Добавить пользователя
 Add VPN	Добавить VPN
+Added to apps menu: {}	Добавлено в меню приложений: {}
 Added to the menu: {}	В меню добавлено: {}
 Address	Адрес
 Address of this computer: {}	Адрес этого компьютера: {}
 administrator	администратор
 Administrator	Администратор
+Administrator privileges are required to change boot parameters.	Для изменения параметров загрузки нужны права администратора.
 Administrator: may change system settings and install software for everyone	Администратор: может менять системные настройки и устанавливать программы для всех
+Advanced GPU tuning (overclocking)	Расширенная настройка видеокарты (разгон)
 After name	В конец
 Airplane mode	Режим полёта
 Alert	Сигнал
@@ -138,6 +142,7 @@ Allow password sign-in	Разрешить вход по паролю
 Allowed	Разрешён
 Also delete their files	Удалить и его файлы
 Always	Всегда
+AMD GPU tuning	Разгон видеокарты AMD
 An item with this name already exists	Элемент с таким именем уже существует
 Animate wallpaper	Анимировать обои
 Animation frame rate	Частота анимации
@@ -165,6 +170,7 @@ Audio	Аудио
 Audio and video server	Сервер звука и видео
 Audio device manager	Диспетчер звуковых устройств
 Aurora	Аврора
+Authentication failed. Check your username and password.	Не удалось войти. Проверьте имя пользователя и пароль.
 Auto	Авто
 Auto-hide	Автоскрытие
 Automatic DNS	DNS автоматически
@@ -204,7 +210,9 @@ Block outgoing by default	Блокировать исходящие по умо�
 Bloom	Цветение
 Blue	Синий
 Bluetooth	Bluetooth
+Bluetooth is off	Bluetooth выключен
 Bluetooth pairing	Сопряжение Bluetooth
+Bluetooth settings…	Настройки Bluetooth…
 Blur behind panels	Размытие под панелями
 Boot (EFI)	Загрузочный (EFI)
 Bottom	Снизу
@@ -237,9 +245,11 @@ Capacity	Ёмкость
 Caps Lock key	Клавиша Caps Lock
 Case sensitive	Учитывать регистр
 Center	По центру
+Change icon…	Сменить значок…
 Change password	Сменить пароль
 Change picture	Сменить фото
 Change wallpaper	Сменить обои
+Changes saved.	Изменения сохранены.
 Change…	Изменить…
 Characters: {}	Символов: {}
 Charge	Заряд
@@ -257,6 +267,7 @@ Checking…	Проверка…
 Choose a balance between performance and battery life	Выберите баланс между производительностью и временем работы
 Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	Выберите раздел для диска C: и загрузочный (EFI). В свободном месте можно создать новые.
 Choose a picture for the lock screen and the sign-in screen	Выберите картинку для экрана блокировки и входа
+Choose an icon	Выберите значок
 Choose the language of the system. You can change it later in Settings.	Выберите язык системы. Его можно изменить позже в Параметрах.
 Choose which events make a sound; the speaker button plays it.	Выберите, какие события озвучивать; кнопка с динамиком проигрывает звук.
 Choose…	Выбрать…
@@ -266,6 +277,7 @@ Clear all	Очистить всё
 Clearing old RAID metadata and preparing disks...	Очистка старых метаданных RAID и подготовка дисков...
 Click a display to configure its settings.	Нажмите на экран, чтобы изменить его параметры.
 Click a shortcut and press new keys. Esc cancels, Backspace turns the shortcut off.	Нажмите на сочетание и введите новые клавиши. Esc — отмена, Backspace — отключить.
+Click an example to fill the address field.	Нажмите на пример, чтобы заполнить поле адреса.
 Click and press the keys that should switch the layout	Нажмите и введите клавиши для переключения раскладки
 Click the clock at the top of the screen.	Нажмите на часы вверху экрана.
 Click to insert · Esc close	Щёлкните, чтобы вставить · Esc закрыть
@@ -298,17 +310,24 @@ Compression ratio	Степень сжатия
 Computer name	Имя компьютера
 Confirm	Подтвердить
 Confirm that this code matches the one shown on {}:	Подтвердите, что этот код совпадает с показанным на {}:
+Conflicts with system shortcut «{}» ({}). Choose another shortcut or unbind it below.	Конфликт с системным сочетанием «{}» ({}). Измените сочетание или освободите его в списке ниже.
 Connect	Подключить
 Connect a printer with USB or add one from your network.	Подключите принтер по USB или добавьте сетевой.
+Connect anonymously	Подключиться анонимно
+Connect to remote servers using SFTP, FTP, SMB, or WebDAV	Подключение к удалённым серверам по SFTP, FTP, SMB или WebDAV
+Connect to Server	Подключение к серверу
 Connect to this computer over the network	Подключение к этому компьютеру по сети
 Connected	Подключено
 Connected devices and the driver each one uses	Подключённые устройства и драйвер каждого из них
+Connected Servers	Подключённые серверы
 Connected to Wi-Fi “{0}”	Подключено к Wi-Fi «{0}»
 Connected to Wi-Fi “{0}” ({1}: {2})	Подключено к Wi-Fi «{0}» ({1}: {2})
 Connected with USB	Подключён по USB
 Connected · battery {}%	Подключено · заряд {}%
 Connected · {}	Подключено · {}
 Connecting…	Подключение…
+Connection timed out.	Время ожидания подключения истекло.
+Container {0} is no longer needed — removed	Контейнер {0} больше не нужен — удалён
 Container {0} removed	Контейнер {0} удалён
 Content moves in the direction of your fingers	Содержимое движется вслед за пальцами
 Contents	Содержимое
@@ -346,6 +365,7 @@ Could not parse number '{0}'	Не удалось разобрать число '
 Could not prepare the update file: {0}	Не удалось подготовить файл обновления: {0}
 Could not remove {}	Не удалось удалить {}
 Could not save the password: {}	Не удалось сохранить пароль: {}
+Could not save the user list	Не удалось сохранить список пользователей
 Could not save {}: {1}	Не удалось сохранить {}: {1}
 could not set up yay	не удалось подготовить yay
 Could not start curl to check GitHub Releases: {0}	Не удалось запустить curl для проверки GitHub Releases: {0}
@@ -355,6 +375,7 @@ Could not start the curl download: {0}	Не удалось запустить з
 Could not start wpa_supplicant: {0}	Не удалось запустить wpa_supplicant: {0}
 Could not start xrdp: {0}	Не удалось запустить xrdp: {0}
 Could not start {}: {1}	Не удалось запустить {}: {1}
+Could not update system accounts	Не удалось обновить системные учётные записи
 Could not write the rollback flag: {0}	Не удалось записать флаг отката: {0}
 Could not write {0}: {1}	Не удалось записать {0}: {1}
 Could not write {}: {1}	Не удалось записать {}: {1}
@@ -392,6 +413,7 @@ Delete partition {} ({}, {})	Удалить раздел {} ({}, {})
 Delete permanently	Удалить навсегда
 Delete permanently?	Удалить навсегда?
 Delete the selected items forever?	Удалить выбранное навсегда?
+Delete their home folder and all personal files. This cannot be undone.	Удалить домашнюю папку и все личные файлы пользователя. Это действие нельзя отменить.
 Deleted	Удалён
 Deleting partitions {} on {1}	Удаление разделов {} на {1}
 Description	Описание
@@ -415,6 +437,7 @@ Disabled	Отключено
 Discard	Отбросить
 Disconnect	Отключить
 Disconnected	Отключено
+Disconnected from server	Отключено от сервера
 Disconnecting…	Отключение…
 Disk	Диск
 Disk read / written	Прочитано / записано
@@ -434,6 +457,7 @@ Do nothing	Ничего не делать
 Dock	Док
 Document	Документ
 Documents	Документы
+Domain	Домен
 Done	Готово
 Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	Готово! (Режим предпросмотра: реальные диски хоста не изменены. В Live FavorOS: {})
 Done.	Готово.
@@ -483,7 +507,11 @@ End “%1” and all its child processes? Unsaved data will be lost.	Завер�
 Enlarges the screen around the pointer · Super+Alt+8, zoom with Super+Alt+= and Super+Alt+−	Увеличивает экран вокруг указателя · Super+Alt+8, масштаб — Super+Alt+= и Super+Alt+−
 Enter a name for the rule.	Введите название правила.
 Enter a name.	Введите имя.
+Enter a server address below to connect via SFTP, FTP, SMB, or WebDAV.	Введите адрес сервера ниже для подключения по SFTP, FTP, SMB или WebDAV.
+Enter a server address, e.g. sftp://user@host or smb://server/share	Введите адрес сервера, например sftp://user@host или smb://server/share
+Enter a valid server hostname or IP address	Введите корректное имя узла или IP-адрес сервера
 Enter Password	Введите пароль
+Enter server address…	Введите адрес сервера…
 Enter the network name (SSID)	Укажите имя сети (SSID)
 Enter the PIN or passkey for {}:	Введите PIN-код или ключ для {}:
 Enter this code on {}:	Введите этот код на {}:
@@ -559,6 +587,7 @@ Fingers for gestures	Пальцы для жестов
 Finishing the setup…	Завершение настройки…
 Firewall	Брандмауэр
 Firewall turned off.	Брандмауэр выключен.
+Firm push	Сильный нажим
 Flatpak is not installed in this system.	В системе не установлен Flatpak.
 Folder	Папка
 Folder not found	Папка не найдена
@@ -571,8 +600,10 @@ For apps started after the change	Для программ, запущенных 
 For example, Alex	Например, Саша
 For example, Anna	Например, Анна
 For example, Game server	Например, Игровой сервер
+For LACT to control clocks and voltage, enable \"Advanced GPU tuning (overclocking)\" in Settings → About.	Чтобы LACT мог управлять частотами и напряжением, включите «Расширенная настройка видеокарты (разгон)» в Настройках → О системе.
 For left-handed use, choose the right button	Для левшей выберите правую кнопку
 Forget	Забыть
+Forget password immediately	Забыть пароль сразу
 Format	Формат
 format as boot partition	отформатировать как загрузочный
 format as drive C:	отформатировать как диск C:
@@ -591,6 +622,7 @@ From the location of your network	По расположению вашей се�
 from {}	от {}
 Frosted glass under the top bar, dock and menus	Матовое стекло под верхней панелью, доком и меню
 Full charge capacity	Ёмкость при полной зарядке
+Full screenshot	Снимок всего экрана
 Fully charged	Полностью заряжена
 Games	Игры
 Gateway	Шлюз
@@ -638,10 +670,13 @@ Home network	Домашняя сеть
 Horizon	Горизонт
 Hot corner, window switching and workspaces	Горячий угол, переключение окон и рабочие столы
 Hot corners	Горячие углы
+How hard to push the pointer into a corner before it reacts	Насколько сильно нужно толкнуть указатель в угол, чтобы он сработал
 How long to hold a key before it repeats	Сколько держать клавишу, прежде чем символ начнёт повторяться
 Huge	Огромный
 ICMP has no ports; leave the port empty.	У ICMP нет портов; оставьте поле порта пустым.
+Icon reset	Значок сброшен
 Icon size	Размер значков
+Icon updated	Значок обновлён
 Icons grow under the pointer	Значки увеличиваются под указателем
 Icons on the desktop	Значки на рабочем столе
 If any disk fails, the data will be lost. Keep backups.	Если любой из дисков сломается, данные потеряются. Делайте резервные копии.
@@ -678,8 +713,10 @@ installed	установлен
 Installed	Установленные
 Installed apps	Установленные приложения
 Installed apps and which app opens links, music, videos, photos and documents	Установленные приложения и чем открывать ссылки, музыку, видео, фото и документы
+Installed system bootloader not found (this setting works only on an installed FavorOS system).	Загрузчик установленной системы не найден (параметр работает только после установки FavorOS на диск).
 Installed version: {}	Установлена версия: {}
 Installing FavorOS…	Установка FavorOS…
+Installing the program's components…	Установка компонентов программы…
 Installing the UEFI bootloader (BOOTX64.EFI + kernel) on {2} (mirror {}/{})...	Установка UEFI-загрузчика (BOOTX64.EFI + ядро) на {2} (зеркало {}/{})...
 Installing {0} ended with code {1}.	Установка {0} завершилась с кодом {1}.
 Installing {0}…	Установка: {0}…
@@ -695,6 +732,8 @@ Invalid GitHub API response: {0}	Некорректный ответ GitHub API:
 Invalid hex number \\u{0}	Некорректное hex-число \\u{0}
 Invalid JSON number	Некорректное число JSON
 invalid package name	недопустимое имя пакета
+Invalid port number (must be between 1 and 65535)	Недопустимый номер порта (от 1 до 65535)
+Invalid server address. Click ? to see supported formats	Недопустимый адрес сервера. Нажмите ?, чтобы увидеть поддерживаемые форматы
 Invalid UTF-8 string in JSON	Некорректная UTF-8 строка в JSON
 Invert selection	Инвертировать выделение
 Invisible on the network: no ping replies, protection against scans and SYN floods.	Невидимость в сети: нет ответов на ping, защита от сканирования и SYN-флуда.
@@ -726,7 +765,6 @@ Layout switching	Переключение раскладок
 Layouts and keyboard shortcuts	Раскладки и сочетания клавиш
 Leave the new password empty to remove it.	Оставьте новый пароль пустым, чтобы убрать пароль.
 Left	Слева
-Left Win	Левый Win
 Left {}%	Левый {}%
 Licences	Лицензии
 License	Лицензия
@@ -734,6 +772,7 @@ Light	Светлая
 Light by day, dark after sunset	Светлая днём, тёмная после заката
 light from	светлая с
 Light style	Светлая тема
+Light touch	Лёгкое касание
 Light waves	Световые волны
 Limit the rate of new connections.	Ограничивать частоту новых подключений.
 lines	строк
@@ -745,6 +784,7 @@ Listening ports	Слушающих портов
 Live	Живые
 Live microphone level	Индикатор уровня микрофона в реальном времени
 Live pictures	Живые картинки
+Live wallpaper gently pulses with system audio; sleeps in silence	Живые обои мягко пульсируют в такт звуку системы; в тишине не тратят ресурсы
 Live wallpapers are drawn by the graphics card and do not load the processor.	Живые обои рисует видеокарта, процессор они не нагружают.
 Loading pictures…	Загрузка картинок…
 Local disk	Локальный диск
@@ -832,6 +872,8 @@ Named Pipe write error: {0}	Ошибка записи Named Pipe: {0}
 native binfmt_pe.ko in the kernel	нативный binfmt_pe.ko в ядре
 Natural scrolling	Естественная прокрутка
 Nearby devices	Устройства поблизости
+Needs blur to be on	Нужно включить размытие
+Needs live wallpaper animation to be on	Требуется включённая анимация живых обоев
 Needs {} disks	Нужно дисков: {}
 Network	Сеть
 Network connected	Сеть подключена
@@ -884,6 +926,7 @@ No Linux driver	Нет драйвера Linux
 No matches	Не найдено
 No matching files found	Ничего не найдено
 No microphone	Микрофон не найден
+No networks found	Сети не найдены
 No new printers found	Новых принтеров не найдено
 No notifications	Нет уведомлений
 No open windows	Нет открытых окон
@@ -894,6 +937,7 @@ No pictures here	Здесь нет изображений
 No printers are set up yet.	Принтеры ещё не настроены.
 No printers yet	Принтеров пока нет
 No programs are listening for connections.	Ни одна программа не ждёт подключений.
+No recent servers	Нет недавних серверов
 No response from the GitHub API.	Не удалось получить ответ от GitHub API.
 No RootFS image (*.sqsh) found in the GitHub release.	В релизе GitHub не найден образ RootFS (*.sqsh).
 No RT_GROUP_ICON icon group found in the file.	В файле не найдена группа иконок RT_GROUP_ICON.
@@ -955,9 +999,12 @@ On battery	От батареи
 On-screen keyboard	Экранная клавиатура
 One disk	Один диск
 Only an administrator can add or remove people.	Добавлять и удалять людей может только администратор.
+Only an administrator can remove users.	Удалять пользователей может только администратор.
 Only in the notification list	Только в списке уведомлений
 Only programs allowed by rules can connect out. For experts.	Выходить в сеть смогут только разрешённые правилами программы. Для опытных.
 Only the current workspace	Только текущий рабочий стол
+Only the display name changes — login @{login} and home folder stay unchanged.	Меняется только отображаемое имя — логин @{login} и домашняя папка остаются прежними.
+Only the display name changes; your system login and home folder stay unchanged.	Меняется только отображаемое имя; системный логин и домашняя папка остаются прежними.
 Only urgent notifications show banners; the rest wait in the list	Баннеры только для срочных уведомлений, остальные ждут в списке
 Open	Открыть
 Open a PDF document to read it	Откройте документ PDF, чтобы прочитать его
@@ -976,7 +1023,7 @@ Open in Terminal	Открыть в терминале
 Open in {}	Открыть в {}
 Open media	Открыть медиафайл
 Open ports	Открытые порты
-Open Settings	Открыть параметры
+Open Settings	Открыть Настройки
 Open Terminal here	Открыть терминал здесь
 Open the App Store	Открыть магазин
 Open Trash	Открыть корзину
@@ -990,6 +1037,7 @@ Orange	Оранжевый
 Orientation	Ориентация
 Other application…	Другая программа…
 Other computers can check that this one is online.	Другие компьютеры смогут проверить, что этот в сети.
+Other Locations	Другие места
 Other partitions left unchanged: {0}	Остальные разделы не изменятся: {0}
 Other users	Другие пользователи
 Others	Остальные
@@ -1013,6 +1061,7 @@ Partition {} ({}, {}): {}	Раздел {} ({}, {}): {}
 Password	Пароль
 Password changed.	Пароль изменён.
 Password removed. Anyone can unlock this computer.	Пароль удалён. Разблокировать компьютер может любой.
+Password storage	Хранение пароля
 Paste	Вставить
 Paste a public SSH key (ssh-ed25519 or ssh-rsa)	Вставьте публичный SSH-ключ (ssh-ed25519 или ssh-rsa)
 Path	Расположение
@@ -1033,6 +1082,7 @@ PID	ИД процесса
 PIN or passkey	PIN-код или ключ
 Pin to dock	Закрепить
 Pinned and running apps. Click a running app to show or hide it.	Закреплённые и запущенные программы. Клик по запущенной — показать или скрыть её.
+Pinned to dock	Закреплено в доке
 Platform	Платформа
 Play a short chime on the active output	Воспроизвести короткий сигнал на активном устройстве
 Play sounds for notifications and system events	Воспроизводить звуки для уведомлений и системных событий
@@ -1106,12 +1156,14 @@ Proxy	Прокси
 Public network	Общественная сеть
 PulseAudio compatibility	Совместимость с PulseAudio
 Purple	Фиолетовый
+Push strength	Сила нажима
 Push the pointer into a screen corner to run an action	Подведите указатель в угол экрана, чтобы выполнить действие
 Put your device into pairing mode to make it visible here.	Переведите устройство в режим сопряжения, чтобы оно появилось здесь.
 Question	Вопрос
 Queued	В очереди
 Quick Look	Быстрый просмотр
 Quick settings	Быстрые настройки
+Quit session	Завершить сеанс
 RAID 0 · speed	RAID 0 · скорость
 RAID 1 · mirror	RAID 1 · зеркало
 RAID 10 needs an even number of disks, at least 4 (4, 6, 8; selected: {0}).	Для RAID 10 нужно чётное число дисков от 4 (4, 6, 8; выбрано: {0}).
@@ -1136,6 +1188,7 @@ Receive	Получение
 Received	Получено
 Recent	Недавние
 Recent documents	Недавние документы
+Recent Servers	Недавние серверы
 Recently blocked connections.	Недавно заблокированные подключения.
 Recently played	Недавно воспроизведённые
 Recently used	Недавние
@@ -1151,8 +1204,11 @@ Reduced performance and power usage	Сниженное энергопотреб�
 Refresh	Обновить
 Refresh rate	Частота обновления
 Reject	Отклонить
+Release	Выпуск
 Release over the dock to pin, or on the desktop to add a shortcut	Отпустите над доком — закрепить, на рабочем столе — ярлык
 Release {0} has no *.sqsh file for an OTA update.	В релизе {0} не найден файл *.sqsh для OTA-обновления.
+Remember forever	Помнить всегда
+Remember until you logout	Помнить до выхода из системы
 Remote access	Удалённый доступ
 Remote desktop (RDP)	Удалённый рабочий стол (RDP)
 Removable	Съёмный
@@ -1161,6 +1217,7 @@ Remove	Удалить
 Remove from folder	Убрать из папки
 Remove installed Linux applications?	Удалить установленные Linux-программы?
 Remove the installation media and restart the computer.	Извлеките установочный носитель и перезагрузите компьютер.
+Remove user \"{name}\"?	Удалить пользователя «{name}»?
 Removing…	Удаление…
 Rename	Переименовать
 Rename bookmark	Переименовать закладку
@@ -1176,11 +1233,15 @@ Replace text	Заменить текст
 Replace with	Заменить на
 Replaced: {}	Заменено: {}
 Require encryption (MPPE 128-bit)	Требовать шифрование (MPPE 128 бит)
+required by: {0}	нужна для: {0}
+Required network tool is missing: {}	Не найдена необходимая сетевая утилита: {}
 Reset all	Сбросить все
+Reset icon	Сбросить значок
 Resolution	Разрешение
 Resolution, refresh rate, scale, orientation and brightness	Разрешение, частота обновления, масштаб, ориентация и яркость
 Restart	Перезапустить
 Restart now	Перезагрузить
+Restart required	Нужна перезагрузка
 Restart to finish the update	Перезагрузите компьютер, чтобы завершить обновление
 restarted too often (start-limit-hit)	слишком частые перезапуски (start-limit-hit)
 Restore	Восстановить
@@ -1217,7 +1278,9 @@ Save as…	Сохранить как…
 Save name	Сохранить имя
 Saved	Сохранено
 Saved networks	Сохранённые сети
+Saved password	Сохранённый пароль
 Scale	Масштаб
+Scanning…	Поиск…
 Scheduled rollback cancelled.	Запланированный откат отменён.
 Scientific	Инженерный
 Screen	Экран
@@ -1262,6 +1325,7 @@ Send	Отправка
 Sent	Отправлено
 Sent to the printer	Отправлено на принтер
 Server	Сервер
+Server is unreachable. Check the address and network connection.	Сервер недоступен. Проверьте адрес и подключение к сети.
 Servers	Серверы
 Servers from your router or provider	Серверы от роутера или провайдера
 Services	Службы
@@ -1278,14 +1342,17 @@ Several desktops	Несколько рабочих столов
 SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.	Контрольная сумма SHA-256 не совпала! Ожидалось {}, получено {}. Загрузка отклонена.
 SHA-256 verified ✓	SHA-256 проверен ✓
 Shared	Общая
+Shared folder not found on the server.	Общая папка на сервере не найдена.
 Shared GPU memory	Общая память ГП
 Show at start	Показывать при запуске
 Show battery percentage	Показывать процент заряда
 Show desktop	Показать рабочий стол
 Show details	Подробнее
+Show dimmed thumbnails of minimized windows alongside open ones	Отображать приглушённые миниатюры свёрнутых окон рядом с открытыми
 Show hidden files	Показать скрытые файлы
 Show in Files	Показать в Файлах
 Show in Store	Открыть в Магазине
+Show minimized windows in Overview	Показывать свёрнутые окна в обзоре
 Show pointer	Показывать указатель
 Show seconds	Показывать секунды
 Show the date	Показывать дату
@@ -1363,8 +1430,11 @@ Stop recording	Остановить запись
 Stopped	Остановлена
 Stored	Хранится
 Strict	Строгий
+Strong	Сильная
 Stronger text and borders in the shell and FavorOS apps	Более чёткий текст и рамки в оболочке и приложениях FavorOS
 Style	Стиль
+Subtle	Лёгкая
+Supported server formats	Поддерживаемые форматы серверов
 Suspended	Приостановлен
 Swap	Подкачка
 Swap Alt and Win	Поменять местами Alt и Win
@@ -1373,6 +1443,7 @@ Swipe up for overview and apps, left or right to switch workspaces	Вверх �
 Switch keyboard layout	Сменить раскладку
 Switch layouts with	Переключение раскладки
 Switch window	Переключить окно
+Switch window (backward)	Переключить окно (назад)
 Switch windows	Переключить окно
 Switching between apps (Alt+Tab)	Переключение приложений (Alt+Tab)
 Symbols	Символы
@@ -1409,6 +1480,7 @@ Text files	Текстовые файлы
 Text to add	Текст
 The app exited with code {}.	Приложение завершилось с кодом {}.
 The app needs the .NET / Wine Mono runtime in the FavorOS image	Приложению требуется .NET / Wine Mono runtime в образе FavorOS
+The blurred wallpaper shows softly through app windows	Размытые обои мягко просвечивают сквозь окна приложений
 The boot partition is too small (100 MB or more is needed).	Загрузочный раздел слишком маленький (нужно от 100 МБ).
 The boot partition needs 512 MB of free space.	Для загрузочного раздела нужно 512 МБ свободного места.
 The built-in Win32 engine was not found (expected in {}/bin/wine or in PATH).\nIn Stage 2 the engine (Wine + DXVK + VKD3D) will be packaged into the FavorOS image.	Не найден встроенный движок Win32 (ожидается в {}/bin/wine или в PATH).\nНа Этапе 2 движок (Wine + DXVK + VKD3D) будет упакован внутрь образа FavorOS.
@@ -1427,6 +1499,7 @@ The first layout is used by default. Switch between them with the shortcut below
 The gateway must be in the same network as the address.	Шлюз должен быть в той же сети, что и адрес.
 The key must be on a single line	Ключ должен быть в одной строке
 The language changes immediately in the shell and the apps.	Язык меняется сразу в оболочке и приложениях.
+The new kernel setting takes effect after you restart the computer.	Новый параметр ядра заработает после перезагрузки компьютера.
 The new partition \"{}\" did not appear in the system.	Новый раздел «{}» не появился в системе.
 The package conflicts with programs already installed.	Пакет конфликтует с уже установленными программами.
 The password is too short (at least 4 characters).	Пароль слишком короткий (минимум 4 символа).
@@ -1439,7 +1512,9 @@ The picture of this layout is not available.	Изображение этой р�
 The prepared update was cancelled and removed from disk.	Подготовленное обновление отменено и удалено с диска.
 The previous settings return in {} s.	Прежние настройки вернутся через {} с.
 The previous version will start after restart	После перезагрузки запустится прежняя версия
+The primary system account cannot be removed.	Основную учётную запись системы нельзя удалить.
 The printing service is not running in this system image.	Служба печати не запущена в этом образе системы.
+the program belongs to no package	программа не принадлежит ни одному пакету
 The program is missing files: {0}. They cannot be added automatically — they usually come with the program's installer or from its developer's website. Download and install them, then start the program again.	Программе не хватает файлов: {0}. Автоматически их не поставить — обычно они идут с установщиком программы или с сайта её разработчика. Скачайте и установите их, затем запустите программу снова.
 The quick brown fox jumps over the lazy dog	Съешь же ещё этих мягких французских булок, да выпей чаю
 The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	Выбраны диски разного объёма ({} и {}): массив RAID выравнивается по меньшему диску ({}).
@@ -1461,6 +1536,7 @@ There already is a person with this name.	Пользователь с таким
 There are unsaved changes.	Есть несохранённые изменения.
 These are installed applications. Please remove them via the Store.	Это установленные программы, удаляйте через Магазин.
 They work in the FavorOS session (favor-comp). Start FavorOS normally and open this page again.	Они работают в сеансе FavorOS (favor-comp). Запустите FavorOS обычным образом и откройте эту страницу снова.
+This account will be removed from the user list and the sign-in screen.	Учётная запись исчезнет из списка пользователей и с экрана входа.
 This cannot be undone.	Это действие нельзя отменить.
 This date does not exist	Такой даты не существует
 This folder is empty	Папка пуста
@@ -1521,8 +1597,10 @@ unknown distribution \"{0}\" (available: ubuntu, debian, fedora, arch)	неиз�
 Unknown program	Неизвестная программа
 unknown source	неизвестный источник
 Unlock	Разблокировка
+Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line.	Открывает полное управление питанием, вентиляторами и напряжением видеокарт AMD (например, для LACT). Добавляет amdgpu.ppfeaturemask=0xffffffff в параметры ядра.
 unpacking failed	распаковка не удалась
 Unpin from dock	Открепить
+Unsupported protocol. Use sftp://, ftp://, ftps://, smb://, dav://, or davs://	Неподдерживаемый протокол. Используйте sftp://, ftp://, ftps://, smb://, dav:// или davs://
 Unsupported SSH key type: {}	Неподдерживаемый тип SSH-ключа: {}
 Untagged	Без тегов
 Unterminated \\uXXXX escape	Незавершённый \\uXXXX escape
@@ -1555,6 +1633,9 @@ user \"{0}\" not found	пользователь «{0}» не найден
 user \"{0}\" not found in /etc/passwd	пользователь «{0}» не найден в /etc/passwd
 user \"{0}\" not found in container {1}	пользователь «{0}» не найден в контейнере {1}
 User name	Имя пользователя
+User not found.	Пользователь не найден.
+User removed, but could not delete their files	Пользователь удалён, но не удалось удалить его файлы
+Username	Имя пользователя
 Users	Пользователи
 Utilities	Утилиты
 Utilization	Загрузка
@@ -1577,6 +1658,7 @@ Vulkan (DXVK/VKD3D) initialization error: check the GPU driver (/dev/dri) and th
 W	Вт
 Waiting for the network	Ожидание сети
 Wallpaper	Обои
+Wallpaper reacts to music	Обои реагируют на музыку
 Warmer colours in the evening are easier on the eyes and help you fall asleep	Тёплые цвета вечером меньше утомляют глаза и помогают уснуть
 Warning	Предупреждение
 Web browser	Браузер
@@ -1587,11 +1669,15 @@ Where to install	Куда установить
 Wi-Fi	Wi‑Fi
 Wi-Fi and VPN	Wi-Fi и VPN
 Wi-Fi connection	Подключение Wi‑Fi
+Wi-Fi is off	Wi-Fi выключен
+Wi-Fi settings…	Настройки Wi-Fi…
 Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right.	Wi-Fi, Bluetooth, звук, яркость и тёмная тема — справа вверху.
 Will be deleted	Будет удалён
 Window	Окно
+Window screenshot	Снимок окна
 Window to the left half	Окно в левую половину
 Window to the right half	Окно в правую половину
+Window transparency	Прозрачность окон
 Windows	Windows
 Windows and workspaces overview	Обзор окон и рабочих столов
 Windows programs	Программы для Windows
@@ -1616,6 +1702,8 @@ yes	да
 Yesterday	Вчера
 You can change them in Settings → Keyboard.	Их можно изменить в Параметрах → Клавиатура.
 You can find it in the app menu.	Она уже в меню приложений.
+You cannot remove the currently signed-in user.	Нельзя удалить текущего пользователя.
+You cannot remove the last administrator.	Нельзя удалить последнего администратора.
 Your account, password and sign-in	Ваша учётная запись, пароль и вход
 Your combination	Ваше сочетание
 Your computer is protected	Компьютер защищён
@@ -1661,85 +1749,3 @@ Zombie	Зомби
 “{}” is installed	«{}» установлена
 ↑↓ choose · Enter paste · Esc close	↑↓ выбор · Enter вставить · Esc закрыть
 ↗ Link	↗ Ссылка
-Authentication failed. Check your username and password.	Не удалось войти. Проверьте имя пользователя и пароль.
-Click an example to fill the address field.	Нажмите на пример, чтобы заполнить поле адреса.
-Connect anonymously	Подключиться анонимно
-Connect to remote servers using SFTP, FTP, SMB, or WebDAV	Подключение к удалённым серверам по SFTP, FTP, SMB или WebDAV
-Connect to Server	Подключение к серверу
-Connected Servers	Подключённые серверы
-Connection timed out.	Время ожидания подключения истекло.
-Container {0} is no longer needed — removed	Контейнер {0} больше не нужен — удалён
-Disconnected from server	Отключено от сервера
-Domain	Домен
-Enter a server address below to connect via SFTP, FTP, SMB, or WebDAV.	Введите адрес сервера ниже для подключения по SFTP, FTP, SMB или WebDAV.
-Enter a server address, e.g. sftp://user@host or smb://server/share	Введите адрес сервера, например sftp://user@host или smb://server/share
-Enter a valid server hostname or IP address	Введите корректное имя узла или IP-адрес сервера
-Enter server address…	Введите адрес сервера…
-Firm push	Сильный нажим
-Forget password immediately	Забыть пароль сразу
-How hard to push the pointer into a corner before it reacts	Насколько сильно нужно толкнуть указатель в угол, чтобы он сработал
-Invalid port number (must be between 1 and 65535)	Недопустимый номер порта (от 1 до 65535)
-Invalid server address. Click ? to see supported formats	Недопустимый адрес сервера. Нажмите ?, чтобы увидеть поддерживаемые форматы
-Light touch	Лёгкое касание
-No recent servers	Нет недавних серверов
-Other Locations	Другие места
-Password storage	Хранение пароля
-Push strength	Сила нажима
-Recent Servers	Недавние серверы
-Remember forever	Помнить всегда
-Remember until you logout	Помнить до выхода из системы
-Required network tool is missing: {}	Не найдена необходимая сетевая утилита: {}
-Saved password	Сохранённый пароль
-Server is unreachable. Check the address and network connection.	Сервер недоступен. Проверьте адрес и подключение к сети.
-Shared folder not found on the server.	Общая папка на сервере не найдена.
-Supported server formats	Поддерживаемые форматы серверов
-Unsupported protocol. Use sftp://, ftp://, ftps://, smb://, dav://, or davs://	Неподдерживаемый протокол. Используйте sftp://, ftp://, ftps://, smb://, dav:// или davs://
-Username	Имя пользователя
-Needs blur to be on	Нужно включить размытие
-Strong	Сильная
-Subtle	Лёгкая
-The blurred wallpaper shows softly through app windows	Размытые обои мягко просвечивают сквозь окна приложений
-Window transparency	Прозрачность окон
-Advanced GPU tuning (overclocking)	Расширенная настройка видеокарты (разгон)
-Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line.	Открывает полное управление питанием, вентиляторами и напряжением видеокарт AMD (например, для LACT). Добавляет amdgpu.ppfeaturemask=0xffffffff в параметры ядра.
-Restart required	Нужна перезагрузка
-The new kernel setting takes effect after you restart the computer.	Новый параметр ядра заработает после перезагрузки компьютера.
-Administrator privileges are required to change boot parameters.	Для изменения параметров загрузки нужны права администратора.
-AMD GPU tuning	Настройка видеокарт AMD
-For LACT to control clocks and voltage, enable \"Advanced GPU tuning (overclocking)\" in Settings → About.	Чтобы LACT мог управлять частотами и напряжением, включите \"Расширенная настройка видеокарты (разгон)\" в разделе Параметры → О системе.
-Installed system bootloader not found (this setting works only on an installed FavorOS system).	Установленный системный загрузчик не найден (эта настройка работает только в установленной системе FavorOS).
-Release	Выпуск
-Changes saved.	Изменения сохранены.
-Could not save the user list	Не удалось сохранить список пользователей
-Could not update system accounts	Не удалось обновить системные учётные записи
-Delete their home folder and all personal files. This cannot be undone.	Удалить домашнюю папку и все личные файлы. Это действие нельзя отменить.
-Installing the program's components…	Установка компонентов программы…
-Only an administrator can remove users.	Удалять пользователей может только администратор.
-Only the display name changes — login @{login} and home folder stay unchanged.	Меняется только отображаемое имя — логин @{login} и домашняя папка остаются прежними.
-Only the display name changes; your system login and home folder stay unchanged.	Меняется только отображаемое имя; ваш системный логин и домашняя папка остаются прежними.
-Remove user \"{name}\"?	Удалить пользователя \"{name}\"?
-The primary system account cannot be removed.	Основную системную учётную запись удалить нельзя.
-This account will be removed from the user list and the sign-in screen.	Эта учётная запись будет удалена из списка пользователей и с экрана входа.
-User not found.	Пользователь не найден.
-User removed, but could not delete their files	Пользователь удалён, но его файлы удалить не удалось
-You cannot remove the currently signed-in user.	Нельзя удалить пользователя, который сейчас вошёл в систему.
-You cannot remove the last administrator.	Нельзя удалить последнего администратора.
-Scanning…	Поиск…
-Wi-Fi is off	Wi-Fi выключен
-No networks found	Сети не найдены
-Wi-Fi settings…	Настройки Wi-Fi…
-Bluetooth is off	Bluetooth выключен
-Bluetooth settings…	Настройки Bluetooth…
-Wallpaper reacts to music	Обои реагируют на музыку
-Live wallpaper gently pulses with system audio; sleeps in silence	Живые обои мягко пульсируют в такт звуку системы; в тишине не тратят ресурсы
-Needs live wallpaper animation to be on	Требуется включённая анимация живых обоев
-Add to apps menu	Добавить в меню приложений
-Added to apps menu: {}	Добавлено в меню приложений: {}
-Pinned to dock	Закреплено в доке
-Change icon…	Сменить значок…
-Reset icon	Сбросить значок
-Choose an icon	Выберите значок
-Icon updated	Значок обновлён
-Icon reset	Значок сброшен
-Show minimized windows in Overview	Показывать свёрнутые окна в обзоре
-Show dimmed thumbnails of minimized windows alongside open ones	Отображать приглушённые миниатюры свёрнутых окон рядом с открытыми
