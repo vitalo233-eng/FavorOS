@@ -159,12 +159,6 @@ pub fn configure_input_device(device: &mut input::Device, cfg: &PointerConfig) {
             }
         }
 
-        if device.config_dwt_is_available() {
-            if let Err(err) = device.config_dwt_set_enabled(cfg.disable_while_typing) {
-                warn!(device = %name, dwt = cfg.disable_while_typing, ?err, "Failed to configure DWT");
-            }
-        }
-
         let click_method = match cfg.click_method {
             ConfigClickMethod::Clickfinger => ClickMethod::Clickfinger,
             ConfigClickMethod::ButtonAreas => ClickMethod::ButtonAreas,
@@ -176,12 +170,19 @@ pub fn configure_input_device(device: &mut input::Device, cfg: &PointerConfig) {
         }
     }
 
+    if device.config_dwt_is_available() {
+        if let Err(err) = device.config_dwt_set_enabled(cfg.disable_while_typing) {
+            warn!(device = %name, dwt = cfg.disable_while_typing, ?err, "Failed to configure DWT");
+        }
+    }
+
     debug!(
         device = %name,
         is_touchpad,
         speed,
         ?accel_profile,
         natural_scroll,
+        dwt = cfg.disable_while_typing,
         "Applied pointer configuration"
     );
 }

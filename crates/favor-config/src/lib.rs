@@ -822,7 +822,9 @@ pub struct Pointer {
     pub tap_to_click: bool,
     /// Two-finger scrolling on touchpads.
     pub two_finger_scroll: bool,
-    /// Disable touchpad while typing (DWT).
+    /// Disable touchpad while typing (DWT). Off by default so the touchpad stays usable
+    /// alongside the keyboard (e.g. games, simultaneous input).
+    #[serde(alias = "touchpad_disable_while_typing")]
     pub disable_while_typing: bool,
     /// Clickpad right-click method (`clickfinger` or `button_areas`).
     pub click_method: ClickMethod,
@@ -840,6 +842,10 @@ pub struct Pointer {
     pub touchpad_scroll_speed: f64,
     /// Pointer (cursor) size in logical pixels: 24, 32, 48 or 64.
     pub cursor_size: u32,
+    /// The «touchpad works while typing» default (0.6.6) was applied once to this file: older
+    /// files saved `disable_while_typing = true` as the old default, not as a choice.
+    #[serde(default)]
+    pub dwt_default_applied: bool,
 }
 
 impl Default for Pointer {
@@ -853,7 +859,7 @@ impl Default for Pointer {
             touchpad_natural_scroll: true,
             tap_to_click: true,
             two_finger_scroll: true,
-            disable_while_typing: true,
+            disable_while_typing: false,
             click_method: ClickMethod::Clickfinger,
             touchpad_gestures: true,
             gesture_fingers: GestureFingers::Both,
@@ -862,6 +868,7 @@ impl Default for Pointer {
             mouse_scroll_speed: 1.0,
             touchpad_scroll_speed: 1.0,
             cursor_size: 24,
+            dwt_default_applied: true,
         }
     }
 }
@@ -1294,6 +1301,10 @@ impl Settings {
     pub fn from_toml(raw: &str) -> Self {
         let mut s: Self = toml::from_str(raw).unwrap_or_default();
         s.dock.apply_seeds();
+        if !s.pointer.dwt_default_applied {
+            s.pointer.disable_while_typing = false;
+            s.pointer.dwt_default_applied = true;
+        }
         s
     }
 
@@ -1425,7 +1436,7 @@ mod tests {
         s.pointer.touchpad_speed = 0.5;
         s.pointer.tap_to_click = false;
         s.pointer.two_finger_scroll = false;
-        s.pointer.disable_while_typing = false;
+        s.pointer.disable_while_typing = true;
         s.pointer.click_method = ClickMethod::ButtonAreas;
         s.pointer.touchpad_gestures = false;
         s.pointer.gesture_fingers = GestureFingers::Four;
@@ -1661,6 +1672,28 @@ mod tests {
         assert!(disabled.to_toml().contains("overview_show_minimized = false"));
         assert_eq!(Settings::from_toml(&disabled.to_toml()), disabled);
     }
+
+    #[test]
+    fn touchpad_disable_while_typing_default_false_and_roundtrip() {
+        // Default is false so typing does not lock out the touchpad.
+        let def = Settings::default();
+        assert!(!def.pointer.disable_while_typing);
+
+        // Legacy favor.toml without the key defaults to false.
+        let legacy = Settings::from_toml("[pointer]\ntap_to_click = true\n");
+        assert!(legacy.pointer.tap_to_click);
+        assert!(!legacy.pointer.disable_while_typing);
+
+        // Explicit true (chosen after the new default was applied) roundtrips cleanly.
+        let enabled = Settings::from_toml("[pointer]\ndisable_while_typing = true\ndwt_default_applied = true\n");
+        assert!(enabled.pointer.disable_while_typing);
+        assert!(enabled.to_toml().contains("disable_while_typing = true"));
+        assert_eq!(Settings::from_toml(&enabled.to_toml()), enabled);
+
+        // Alias `touchpad_disable_while_typing` is also accepted when parsing TOML.
+        let aliased = Settings::from_toml("[pointer]\ntouchpad_disable_while_typing = true\ndwt_default_applied = true\n");
+        assert!(aliased.pointer.disable_while_typing);
+    }
 }
 
 #[cfg(test)]
@@ -1773,6 +1806,19 @@ mod network_tests {
 
 #[cfg(test)]
 mod dock_seed_tests {
+
+    #[test]
+    fn old_files_get_the_touchpad_while_typing_default_once() {
+        // A file from before 0.6.6: the old default saved explicitly.
+        let old = Settings::from_toml("[pointer]\ndisable_while_typing = true\n");
+        assert!(!old.pointer.disable_while_typing);
+        // Turned on again afterwards: the choice stays.
+        let mut s = old.clone();
+        s.pointer.disable_while_typing = true;
+        let again = Settings::from_toml(&s.to_toml());
+        assert!(again.pointer.disable_while_typing);
+    }
+
     use super::*;
 
     #[test]

@@ -2653,6 +2653,7 @@ component DesktopPage inherits VerticalLayout {
 // 8. Mouse and touchpad
 // ---------------------------------------------------------------------------
 component PointerPage inherits VerticalLayout {
+    in property <bool> has-touchpad: false;
     in-out property <float> touchpad-speed;
     in-out property <bool> touchpad-natural-scroll;
     in-out property <bool> tap-to-click;
@@ -2681,7 +2682,7 @@ component PointerPage inherits VerticalLayout {
         subtitle: @tr("Pointer speed, scrolling and touchpad gestures");
     }
 
-    HorizontalLayout {
+    if root.has-touchpad: HorizontalLayout {
         alignment: start;
         Segmented {
             width: 280px;
@@ -2690,7 +2691,7 @@ component PointerPage inherits VerticalLayout {
         }
     }
 
-    if root.device-tab == 1: PreferencesGroup {
+    if root.has-touchpad && root.device-tab == 1: PreferencesGroup {
         title: @tr("Touchpad");
         SliderRow {
             title: @tr("Pointer speed");
@@ -2758,7 +2759,7 @@ component PointerPage inherits VerticalLayout {
         }
     }
 
-    if root.device-tab == 0: PreferencesGroup {
+    if !root.has-touchpad || root.device-tab == 0: PreferencesGroup {
         title: @tr("Mouse");
         SliderRow {
             title: @tr("Pointer speed");
@@ -4624,6 +4625,7 @@ export component SettingsWindow inherits Window {
     in property <int> fw-rules;
     callback open-firewall();
     // Mouse and touchpad
+    in property <bool> has-touchpad: false;
     in-out property <int> pointer-tab;  // 0 mouse, 1 touchpad (Rust picks the touchpad on laptops)
     in-out property <float> touchpad-speed;
     in-out property <bool> touchpad-natural-scroll;
@@ -5028,6 +5030,7 @@ export component SettingsWindow inherits Window {
                         open-app => { root.open-firewall(); }
                     }
                     if root.section == 13: PointerPage {
+                        has-touchpad: root.has-touchpad;
                         device-tab <=> root.pointer-tab;
                         touchpad-speed <=> root.touchpad-speed;
                         touchpad-natural-scroll <=> root.touchpad-natural-scroll;

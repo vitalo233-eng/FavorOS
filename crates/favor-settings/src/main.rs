@@ -87,6 +87,105 @@ fn wallpaper_model() -> ModelRc<WallpaperItem> {
     ModelRc::new(VecModel::from(items))
 }
 
+/// Checks bit `bit` in a `/proc/bus/input/devices` bitmap line (MSB-first hex `unsigned long` words).
+fn proc_bitmap_has_bit(hex_words: &str, bit: usize) -> bool {
+    let bits_per_word = usize::BITS as usize;
+    let word_idx = bit / bits_per_word;
+    let bit_idx = bit % bits_per_word;
+    hex_words
+        .split_whitespace()
+        .rev()
+        .nth(word_idx)
+        .and_then(|w| usize::from_str_radix(w, 16).ok())
+        .is_some_and(|word| (word >> bit_idx) & 1 != 0)
+}
+
+/// Returns true if `/proc/bus/input/devices` contents list at least one touchpad device.
+fn detect_touchpad_in_proc(proc_devices: &str) -> bool {
+    // Linux input-event-codes.h constants.
+    const EV_KEY: usize = 0x01;
+    const EV_ABS: usize = 0x03;
+    const ABS_X: usize = 0x00;
+    const ABS_Y: usize = 0x01;
+    const BTN_TOOL_PEN: usize = 0x140;
+    const BTN_TOOL_FINGER: usize = 0x145;
+    const INPUT_PROP_DIRECT: usize = 0x01;
+
+    let mut is_name_match = false;
+    let mut has_ev_key = false;
+    let mut has_ev_abs = false;
+    let mut has_abs_xy = false;
+    let mut has_finger = false;
+    let mut has_pen = false;
+    let mut has_direct = false;
+
+    let is_block_touchpad = |name_match: bool,
+                             ev_key: bool,
+                             ev_abs: bool,
+                             abs_xy: bool,
+                             finger: bool,
+                             pen: bool,
+                             direct: bool| {
+        name_match || (ev_key && ev_abs && abs_xy && finger && !pen && !direct)
+    };
+
+    for line in proc_devices.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            if is_block_touchpad(
+                is_name_match,
+                has_ev_key,
+                has_ev_abs,
+                has_abs_xy,
+                has_finger,
+                has_pen,
+                has_direct,
+            ) {
+                return true;
+            }
+            is_name_match = false;
+            has_ev_key = false;
+            has_ev_abs = false;
+            has_abs_xy = false;
+            has_finger = false;
+            has_pen = false;
+            has_direct = false;
+            continue;
+        }
+        if let Some(name) = trimmed.strip_prefix("N: Name=") {
+            let lower = name.to_ascii_lowercase();
+            if lower.contains("touchpad") || lower.contains("trackpad") {
+                is_name_match = true;
+            }
+        } else if let Some(bits) = trimmed.strip_prefix("B: EV=") {
+            has_ev_key = proc_bitmap_has_bit(bits, EV_KEY);
+            has_ev_abs = proc_bitmap_has_bit(bits, EV_ABS);
+        } else if let Some(bits) = trimmed.strip_prefix("B: ABS=") {
+            has_abs_xy = proc_bitmap_has_bit(bits, ABS_X) && proc_bitmap_has_bit(bits, ABS_Y);
+        } else if let Some(bits) = trimmed.strip_prefix("B: KEY=") {
+            has_finger = proc_bitmap_has_bit(bits, BTN_TOOL_FINGER);
+            has_pen = proc_bitmap_has_bit(bits, BTN_TOOL_PEN);
+        } else if let Some(bits) = trimmed.strip_prefix("B: PROP=") {
+            has_direct = proc_bitmap_has_bit(bits, INPUT_PROP_DIRECT);
+        }
+    }
+
+    is_block_touchpad(
+        is_name_match,
+        has_ev_key,
+        has_ev_abs,
+        has_abs_xy,
+        has_finger,
+        has_pen,
+        has_direct,
+    )
+}
+
+fn has_touchpad() -> bool {
+    std::fs::read_to_string("/proc/bus/input/devices")
+        .is_ok_and(|d| detect_touchpad_in_proc(&d))
+}
+
 fn load_into(ui: &SettingsWindow, s: &Settings) {
     ui.set_dark(s.appearance.dark);
     ui.set_auto_theme(s.appearance.auto_theme);
@@ -144,10 +243,10 @@ fn load_into(ui: &SettingsWindow, s: &Settings) {
     ui.set_language(favor_ui::language_index(&s.locale.language));
     ui.set_timezone_id(favor_ui::zones::canonical(&s.locale.timezone).into());
     ui.set_touchpad_speed(s.pointer.touchpad_speed.clamp(-1.0, 1.0) as f32);
-    // Laptops open «Mouse and touchpad» on the touchpad tab.
-    let has_touchpad = std::fs::read_to_string("/proc/bus/input/devices")
-        .is_ok_and(|d| d.lines().any(|l| l.starts_with("N: Name=") && l.to_lowercase().contains("touchpad")));
-    ui.set_pointer_tab(i32::from(has_touchpad));
+    // Only show touchpad settings (and default to the touchpad tab) when a touchpad is present.
+    let touchpad = has_touchpad();
+    ui.set_has_touchpad(touchpad);
+    ui.set_pointer_tab(i32::from(touchpad));
     ui.set_touchpad_natural_scroll(s.pointer.touchpad_natural_scroll);
     ui.set_tap_to_click(s.pointer.tap_to_click);
     ui.set_disable_while_typing(s.pointer.disable_while_typing);
@@ -696,6 +795,8 @@ pub mod shots {
         updates::demo_data(&ui);
         about::demo_data(&ui);
         usb::demo_data(&ui);
+        ui.set_has_touchpad(true);
+        ui.set_pointer_tab(1);
         account::load(&ui, std::path::Path::new("/nonexistent"), &settings);
         ui.set_user_name("Alex".into());
         ui.set_hostname("FavorOS-PC".into());
@@ -834,6 +935,75 @@ mod tests {
         ] {
             assert_eq!(page_index(name), Some(expected));
         }
+    }
+
+    #[test]
+    fn touchpad_detection_handles_mice_tablets_touchscreens_and_touchpads() {
+        let mouse_and_kb = "\
+I: Bus=0003 Vendor=046d Product=c077 Version=0111
+N: Name=\"Logitech USB Optical Mouse\"
+B: PROP=0
+B: EV=17
+B: KEY=70000 0 0 0 0
+B: REL=903
+
+I: Bus=0011 Vendor=0001 Product=0001 Version=ab41
+N: Name=\"AT Translated Set 2 keyboard\"
+B: PROP=0
+B: EV=120013
+B: KEY=402000000 3803078f800d001 feffffdfffefffff fffffffffffffffe
+";
+        assert!(!detect_touchpad_in_proc(mouse_and_kb));
+
+        let qemu_tablet = "\
+I: Bus=0003 Vendor=0627 Product=0001 Version=0000
+N: Name=\"QEMU QEMU USB Tablet\"
+B: PROP=0
+B: EV=1f
+B: KEY=70000 0 0 0 0
+B: ABS=3
+";
+        assert!(!detect_touchpad_in_proc(qemu_tablet));
+
+        let touchscreen = "\
+I: Bus=0018 Vendor=04f3 Product=2a10 Version=0100
+N: Name=\"ELAN9008:00 04F3:2A10\"
+B: PROP=2
+B: EV=1b
+B: KEY=400 0 0 0 0 0
+B: ABS=2e0800000000003
+";
+        assert!(!detect_touchpad_in_proc(touchscreen));
+
+        let wacom_pen = "\
+I: Bus=0003 Vendor=056a Product=0374 Version=0110
+N: Name=\"Wacom Intuos S Pen\"
+B: PROP=1
+B: EV=1b
+B: KEY=1c03 0 0 0 0 0
+B: ABS=1000f000103
+";
+        assert!(!detect_touchpad_in_proc(wacom_pen));
+
+        // Unnamed I2C-HID touchpad detected via evdev capabilities (EV_ABS + ABS_X/Y + BTN_TOOL_FINGER).
+        let unnamed_i2c_touchpad = "\
+I: Bus=0018 Vendor=04f3 Product=311c Version=0100
+N: Name=\"ELAN050A:01 04F3:311C\"
+B: PROP=5
+B: EV=1b
+B: KEY=e520 10000 0 0 0 0
+B: ABS=2e0800000000003
+";
+        assert!(detect_touchpad_in_proc(unnamed_i2c_touchpad));
+
+        // Apple Trackpad detected by name.
+        let apple_trackpad = "\
+I: Bus=0005 Vendor=004c Product=0265 Version=0100
+N: Name=\"Apple Magic Trackpad\"
+B: PROP=0
+B: EV=17
+";
+        assert!(detect_touchpad_in_proc(apple_trackpad));
     }
 
     /// Ensures every `@tr("...")` string in `ui/settings.slint` has ru+uk entries in
