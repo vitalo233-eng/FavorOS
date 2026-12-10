@@ -18,12 +18,13 @@ use crate::desktop::RectF;
 use crate::gl_layer::GlLayer;
 use crate::notify::{ActiveBanner, NotifyNote};
 use crate::platform::{
-    evdev_button_to_slint, init_platform, with_prepared_adapter, LayerWindowAdapter,
+    evdev_button_to_slint, init_platform, with_prepared_adapter, xkb_keysym_to_slint_text,
+    LayerWindowAdapter,
 };
 use crate::topbar::SoftwareFrame;
 use crate::ui::{
-    BannerItem, BannerStackWindow, CalendarPopoverWindow, ControlCenterWindow, DayCell, Icons,
-    Notice, OsdWindow, ShellState, Theme,
+    BannerItem, BannerStackWindow, BtDeviceItem, CalendarPopoverWindow, ControlCenterWindow,
+    DayCell, Icons, Notice, OsdWindow, ShellState, Theme, WifiNetItem,
 };
 
 /// Shadow padding around popovers, OSD, and banners inside their Slint windows.
@@ -87,6 +88,30 @@ pub fn popover_layer_needs_resize(
     (current_panel_h - target_h).abs() >= 0.5
 }
 
+/// Single scanned Wi-Fi network shown inside the quick-settings Wi-Fi drawer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WifiNetworkStatus {
+    pub ssid: String,
+    /// 1..=3 signal bars.
+    pub signal_bars: i32,
+    pub secured: bool,
+    pub saved: bool,
+    pub connected: bool,
+    pub connecting: bool,
+}
+
+/// Single paired Bluetooth device shown inside the quick-settings Bluetooth drawer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BtDeviceStatus {
+    pub mac: String,
+    pub name: String,
+    /// BlueZ icon hint (`audio-headphones`, `input-mouse`, `input-keyboard`, `input-gaming`, …).
+    pub icon: String,
+    pub connected: bool,
+    pub battery: Option<u8>,
+    pub busy: bool,
+}
+
 /// Live hardware/network/audio/DND state synchronized into `ShellState` across shell layers.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SystemStatus {
@@ -95,11 +120,19 @@ pub struct SystemStatus {
     /// 0..=3 signal bars.
     pub wifi_signal: i32,
     pub wifi_ssid: String,
+    /// Available Wi-Fi networks populated on demand when the Wi-Fi list is expanded.
+    pub wifi_networks: Vec<WifiNetworkStatus>,
+    pub wifi_scanning: bool,
+    pub wifi_connecting_ssid: Option<String>,
     pub ethernet_connected: bool,
     pub ethernet_name: String,
     pub has_bt: bool,
     pub bt_on: bool,
     pub bt_device: String,
+    /// Paired Bluetooth devices populated on demand when the Bluetooth list is expanded.
+    pub bt_devices: Vec<BtDeviceStatus>,
+    pub bt_scanning: bool,
+    pub bt_busy_mac: Option<String>,
     /// Audio volume 0.0..=100.0.
     pub volume: f32,
     pub muted: bool,
@@ -130,11 +163,17 @@ impl Default for SystemStatus {
             wifi_on: false,
             wifi_signal: 0,
             wifi_ssid: String::new(),
+            wifi_networks: Vec::new(),
+            wifi_scanning: false,
+            wifi_connecting_ssid: None,
             ethernet_connected: false,
             ethernet_name: String::new(),
             has_bt: false,
             bt_on: false,
             bt_device: String::new(),
+            bt_devices: Vec::new(),
+            bt_scanning: false,
+            bt_busy_mac: None,
             volume: 50.0,
             muted: false,
             has_backlight: false,
@@ -199,6 +238,30 @@ pub fn apply_system_status_to_shell_state(st: &ShellState<'_>, status: &SystemSt
         st.set_wifi_ssid(SharedString::from(status.wifi_ssid.as_str()));
         changed = true;
     }
+    let wifi_items: Vec<WifiNetItem> = status
+        .wifi_networks
+        .iter()
+        .map(|n| WifiNetItem {
+            ssid: SharedString::from(n.ssid.as_str()),
+            bars: n.signal_bars.clamp(1, 3),
+            secured: n.secured,
+            saved: n.saved,
+            connected: n.connected,
+            connecting: n.connecting
+                || status.wifi_connecting_ssid.as_deref() == Some(n.ssid.as_str()),
+        })
+        .collect();
+    let cur_wifi: Vec<WifiNetItem> = (0..st.get_wifi_networks().row_count())
+        .filter_map(|i| st.get_wifi_networks().row_data(i))
+        .collect();
+    if cur_wifi != wifi_items {
+        st.set_wifi_networks(ModelRc::new(VecModel::from(wifi_items)));
+        changed = true;
+    }
+    if st.get_wifi_scanning() != status.wifi_scanning {
+        st.set_wifi_scanning(status.wifi_scanning);
+        changed = true;
+    }
     if st.get_ethernet_connected() != status.ethernet_connected {
         st.set_ethernet_connected(status.ethernet_connected);
         changed = true;
@@ -217,6 +280,29 @@ pub fn apply_system_status_to_shell_state(st: &ShellState<'_>, status: &SystemSt
     }
     if st.get_bt_device().as_str() != status.bt_device {
         st.set_bt_device(SharedString::from(status.bt_device.as_str()));
+        changed = true;
+    }
+    let bt_items: Vec<BtDeviceItem> = status
+        .bt_devices
+        .iter()
+        .map(|d| BtDeviceItem {
+            mac: SharedString::from(d.mac.as_str()),
+            name: SharedString::from(d.name.as_str()),
+            icon: SharedString::from(d.icon.as_str()),
+            connected: d.connected,
+            battery: d.battery.map(|b| i32::from(b.min(100))).unwrap_or(-1),
+            busy: d.busy || status.bt_busy_mac.as_deref() == Some(d.mac.as_str()),
+        })
+        .collect();
+    let cur_bt: Vec<BtDeviceItem> = (0..st.get_bt_devices().row_count())
+        .filter_map(|i| st.get_bt_devices().row_data(i))
+        .collect();
+    if cur_bt != bt_items {
+        st.set_bt_devices(ModelRc::new(VecModel::from(bt_items)));
+        changed = true;
+    }
+    if st.get_bt_scanning() != status.bt_scanning {
+        st.set_bt_scanning(status.bt_scanning);
         changed = true;
     }
     let vol = status.volume.clamp(0.0, 100.0);
@@ -281,7 +367,17 @@ pub fn apply_system_status_to_shell_state(st: &ShellState<'_>, status: &SystemSt
 #[derive(Debug, Clone, PartialEq)]
 pub enum ControlAction {
     ToggleWifi,
+    WifiDrawerOpened,
+    WifiRescan,
+    WifiConnect { ssid: String, password: String },
+    OpenWifiSettings,
     ToggleBt,
+    BtDrawerOpened,
+    BtRescan,
+    ToggleBtDevice { mac: String, connect: bool },
+    OpenBtSettings,
+    /// Inline Wi-Fi password field opened (`true`) or dismissed (`false`); routes keyboard focus.
+    PasswordInputActive(bool),
     ToggleDnd,
     ToggleTheme,
     ToggleAirplane,
@@ -377,7 +473,37 @@ impl ControlCenterLayer {
             }};
         }
         bind_cb!(on_wifi_toggled, ControlAction::ToggleWifi);
+        bind_cb!(on_wifi_drawer_opened, ControlAction::WifiDrawerOpened);
+        bind_cb!(on_wifi_rescan, ControlAction::WifiRescan);
+        bind_cb!(on_open_wifi_settings, ControlAction::OpenWifiSettings);
+        {
+            let q = actions.clone();
+            component.on_wifi_connect(move |ssid, password| {
+                q.borrow_mut().push(ControlAction::WifiConnect {
+                    ssid: ssid.to_string(),
+                    password: password.to_string(),
+                });
+            });
+        }
         bind_cb!(on_bt_toggled, ControlAction::ToggleBt);
+        bind_cb!(on_bt_drawer_opened, ControlAction::BtDrawerOpened);
+        bind_cb!(on_bt_rescan, ControlAction::BtRescan);
+        bind_cb!(on_open_bt_settings, ControlAction::OpenBtSettings);
+        {
+            let q = actions.clone();
+            component.on_bt_device_toggled(move |mac, connect| {
+                q.borrow_mut().push(ControlAction::ToggleBtDevice {
+                    mac: mac.to_string(),
+                    connect,
+                });
+            });
+        }
+        {
+            let q = actions.clone();
+            component.on_password_input_active(move |active| {
+                q.borrow_mut().push(ControlAction::PasswordInputActive(active));
+            });
+        }
         bind_cb!(on_dnd_toggled, ControlAction::ToggleDnd);
         bind_cb!(on_theme_toggled, ControlAction::ToggleTheme);
         bind_cb!(on_airplane_toggled, ControlAction::ToggleAirplane);
@@ -570,6 +696,11 @@ impl ControlCenterLayer {
         self.open = true;
         self.pointer_pressed.set(false);
         self.actions.borrow_mut().clear();
+        self.component.set_expanded_drawer(0);
+        self.component.set_pending_wifi_ssid(SharedString::new());
+        self.component.set_wifi_password(SharedString::new());
+        self.component.set_show_wifi_password(false);
+        self.component.set_sinks_open(false);
         self.recompute_layout(false);
         self.adapter.request_redraw_now();
     }
@@ -578,8 +709,84 @@ impl ControlCenterLayer {
         if self.open {
             self.open = false;
             self.pointer_pressed.set(false);
+            self.component.set_expanded_drawer(0);
+            self.component.set_pending_wifi_ssid(SharedString::new());
+            self.component.set_wifi_password(SharedString::new());
+            self.component.set_show_wifi_password(false);
+            self.component.set_sinks_open(false);
             self.on_pointer_leave();
             self.actions.borrow_mut().clear();
+        }
+    }
+
+    /// Currently expanded inline drawer (`0` none, `1` Wi-Fi, `2` Bluetooth).
+    pub fn expanded_drawer(&self) -> i32 {
+        self.component.get_expanded_drawer()
+    }
+
+    /// Programmatically sets the expanded inline drawer (`0` none, `1` Wi-Fi, `2` Bluetooth).
+    pub fn set_expanded_drawer(&mut self, drawer: i32) {
+        let clamped = drawer.clamp(0, 2);
+        if self.component.get_expanded_drawer() != clamped {
+            self.component.set_expanded_drawer(clamped);
+            if clamped != 1 {
+                self.component.set_pending_wifi_ssid(SharedString::new());
+                self.component.set_wifi_password(SharedString::new());
+                self.component.set_show_wifi_password(false);
+            }
+            self.adapter.request_redraw_now();
+        }
+    }
+
+    /// True while the inline Wi-Fi password field is visible and expects keyboard input.
+    pub fn is_password_input_active(&self) -> bool {
+        self.open
+            && self.component.get_expanded_drawer() == 1
+            && !self.component.get_pending_wifi_ssid().is_empty()
+    }
+
+    /// Collapses an active password prompt or expanded list on Escape.
+    /// Returns `true` if something inside the panel was collapsed (keeping the panel open),
+    /// or `false` if nothing was expanded so the caller may close the panel itself.
+    pub fn collapse_on_escape(&mut self) -> bool {
+        if !self.open {
+            return false;
+        }
+        if !self.component.get_pending_wifi_ssid().is_empty() {
+            self.component.set_pending_wifi_ssid(SharedString::new());
+            self.component.set_wifi_password(SharedString::new());
+            self.component.set_show_wifi_password(false);
+            self.actions
+                .borrow_mut()
+                .push(ControlAction::PasswordInputActive(false));
+            self.adapter.request_redraw_now();
+            return true;
+        }
+        if self.component.get_expanded_drawer() != 0 {
+            self.component.set_expanded_drawer(0);
+            self.adapter.request_redraw_now();
+            return true;
+        }
+        if self.component.get_sinks_open() {
+            self.component.set_sinks_open(false);
+            self.adapter.request_redraw_now();
+            return true;
+        }
+        false
+    }
+
+    /// Delivers keyboard input (e.g. typing into the inline Wi-Fi password field).
+    pub fn on_key(&mut self, keysym: u32, utf8: Option<&str>, pressed: bool) {
+        if !self.open {
+            return;
+        }
+        if let Some(text) = xkb_keysym_to_slint_text(keysym, utf8) {
+            let ev = if pressed {
+                WindowEvent::KeyPressed { text }
+            } else {
+                WindowEvent::KeyReleased { text }
+            };
+            let _ = self.adapter.dispatch_event(ev);
         }
     }
 
@@ -2308,5 +2515,157 @@ mod tests {
         update_timers_and_animations();
         assert!(banner.has_visible());
         assert!(banner.render_software_if_needed().is_some());
+    }
+
+    fn click_control(cc: &ControlCenterLayer, panel_x: f32, panel_y: f32) {
+        let lx = POPOVER_PAD_X + panel_x;
+        let ly = POPOVER_PAD_TOP + panel_y;
+        cc.on_pointer_motion(lx, ly);
+        cc.on_pointer_button(0x110, true);
+        cc.on_pointer_button(0x110, false);
+        update_timers_and_animations();
+    }
+
+    #[test]
+    fn control_center_wifi_and_bt_drawers_expand_exclusively_and_handle_password_and_escape() {
+        let mut settings = Settings::default();
+        settings.appearance.animations = false;
+
+        let mut cc = ControlCenterLayer::new_software(1280, 900, 1.0, &settings).expect("cc");
+        let status = SystemStatus {
+            has_wifi: true,
+            wifi_on: true,
+            wifi_signal: 3,
+            wifi_ssid: "Home-5G".into(),
+            wifi_networks: vec![
+                WifiNetworkStatus {
+                    ssid: "Home-5G".into(),
+                    signal_bars: 3,
+                    secured: true,
+                    saved: true,
+                    connected: true,
+                    connecting: false,
+                },
+                WifiNetworkStatus {
+                    ssid: "Office-Guest".into(),
+                    signal_bars: 2,
+                    secured: true,
+                    saved: false,
+                    connected: false,
+                    connecting: false,
+                },
+                WifiNetworkStatus {
+                    ssid: "Cafe Free".into(),
+                    signal_bars: 1,
+                    secured: false,
+                    saved: false,
+                    connected: false,
+                    connecting: false,
+                },
+            ],
+            has_bt: true,
+            bt_on: true,
+            bt_device: "Sony WH-1000XM5".into(),
+            bt_devices: vec![
+                BtDeviceStatus {
+                    mac: "AA:BB:CC:11:22:33".into(),
+                    name: "Sony WH-1000XM5".into(),
+                    icon: "audio-headphones".into(),
+                    connected: true,
+                    battery: Some(85),
+                    busy: false,
+                },
+                BtDeviceStatus {
+                    mac: "AA:BB:CC:44:55:66".into(),
+                    name: "MX Master 3S".into(),
+                    icon: "input-mouse".into(),
+                    connected: false,
+                    battery: None,
+                    busy: false,
+                },
+            ],
+            volume: 65.0,
+            ..Default::default()
+        };
+        cc.apply_system_status(&status);
+        cc.open();
+        update_timers_and_animations();
+        let _ = cc.render_software_if_needed().expect("initial frame");
+        let collapsed_h = cc.panel_rect().h;
+        assert_eq!(cc.expanded_drawer(), 0);
+
+        // Tile geometry: padding 14px, tile_w = (392 - 28 - 10) / 2 = 177px, tile height 62px.
+        // Wi-Fi tile x = 14..191 (chevron zone x = 157..191), BT tile x = 201..378 (chevron x = 344..378).
+        // 1. Clicking left toggle area of Wi-Fi emits ToggleWifi without expanding.
+        click_control(&cc, 60.0, 44.0);
+        assert_eq!(cc.take_actions(), vec![ControlAction::ToggleWifi]);
+        assert_eq!(cc.expanded_drawer(), 0);
+
+        // 2. Clicking Wi-Fi chevron expands Wi-Fi drawer, grows height, and emits WifiDrawerOpened.
+        click_control(&cc, 174.0, 44.0);
+        assert_eq!(cc.expanded_drawer(), 1);
+        assert_eq!(cc.take_actions(), vec![ControlAction::WifiDrawerOpened]);
+        let _ = cc.render_software_if_needed().expect("wifi open frame");
+        let wifi_open_h = cc.panel_rect().h;
+        assert!(
+            wifi_open_h > collapsed_h + 100.0,
+            "Wi-Fi drawer must grow panel height ({wifi_open_h} vs {collapsed_h})"
+        );
+
+        // 3. Clicking secured unsaved network ("Office-Guest", 2nd row in drawer) opens password box.
+        // Drawer card starts at y = 14 + 62 + 10 = 86; header ~32px + pad 10 + gap 6 => row 0 ~134, row 1 ~175.
+        click_control(&cc, 120.0, 175.0);
+        assert!(cc.is_password_input_active(), "secured unsaved network should open password box");
+        assert!(cc.take_actions().contains(&ControlAction::PasswordInputActive(true)));
+        let _ = cc.render_software_if_needed().expect("wifi password frame");
+        assert!(cc.panel_rect().h > wifi_open_h + 40.0);
+
+        // Type password + Enter -> emits WifiConnect and closes password box.
+        for (ks, ch) in [(0x70, "p"), (0x61, "a"), (0x73, "s"), (0x73, "s")] {
+            cc.on_key(ks, Some(ch), true);
+            cc.on_key(ks, Some(ch), false);
+        }
+        cc.on_key(0xff0d, None, true);
+        cc.on_key(0xff0d, None, false);
+        update_timers_and_animations();
+        let actions = cc.take_actions();
+        assert!(
+            actions.contains(&ControlAction::WifiConnect {
+                ssid: "Office-Guest".into(),
+                password: "pass".into(),
+            }),
+            "expected WifiConnect with typed password, got {actions:?}"
+        );
+        assert!(!cc.is_password_input_active());
+
+        // 4. Clicking Bluetooth chevron while Wi-Fi is open switches exclusively to Bluetooth drawer.
+        click_control(&cc, 360.0, 44.0);
+        assert_eq!(cc.expanded_drawer(), 2);
+        assert_eq!(cc.take_actions(), vec![ControlAction::BtDrawerOpened]);
+        let _ = cc.render_software_if_needed().expect("bt open frame");
+        assert!(cc.panel_rect().h > collapsed_h + 80.0);
+
+        // 5. Clicking first BT device ("Sony WH-1000XM5", currently connected) requests disconnect.
+        click_control(&cc, 120.0, 148.0);
+        assert_eq!(
+            cc.take_actions(),
+            vec![ControlAction::ToggleBtDevice {
+                mac: "AA:BB:CC:11:22:33".into(),
+                connect: false,
+            }]
+        );
+
+        // 6. Escape collapses the open drawer and shrinks panel back to collapsed height;
+        // a second Escape returns false so the compositor closes the popover.
+        assert!(cc.collapse_on_escape());
+        assert_eq!(cc.expanded_drawer(), 0);
+        update_timers_and_animations();
+        let _ = cc.render_software_if_needed().expect("collapsed frame");
+        assert!(
+            (cc.panel_rect().h - collapsed_h).abs() < 1.5,
+            "panel height should return to collapsed height ({} vs {collapsed_h})",
+            cc.panel_rect().h
+        );
+        assert!(!cc.collapse_on_escape());
     }
 }

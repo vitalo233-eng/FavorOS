@@ -1,6 +1,6 @@
 // Control centre (quick settings) and calendar/notification popovers.
-import { Theme, Icons, Slider } from "@favor";
-import { ShellState, Glass, Notice, DayCell, AppTile } from "common.slint";
+import { Theme, Icons, Slider, Spinner } from "@favor";
+import { ShellState, Glass, Notice, DayCell, AppTile, WifiNetItem, BtDeviceItem } from "common.slint";
 
 component QuickTile inherits Rectangle {
     in property <image> icon;
@@ -9,38 +9,264 @@ component QuickTile inherits Rectangle {
     in property <bool> on;
     in property <bool> danger-on: false;
     in property <bool> enabled: true;
+    in property <bool> expandable: false;
+    in property <bool> expanded: false;
+    property <angle> chevron-rot: root.expanded ? 90deg : 0deg;
+    animate chevron-rot {
+        duration: Theme.animations ? 240ms : 0ms;
+        easing: cubic-bezier(0.22, 1.08, 0.36, 1.0);
+    }
     callback toggled();
     callback more();
     height: 62px;
     border-radius: 18px;
+    clip: true;
     opacity: root.enabled ? 1.0 : 0.48;
+    border-width: root.expanded ? 1px : 0px;
+    border-color: (root.on && root.enabled)
+        ? #FFFFFF4C
+        : Theme.accent.transparentize(0.45);
     background: (on && root.enabled)
         ? (root.danger-on ? #EF4444 : Theme.accent.transparentize(Theme.dark ? 0.15 : 0.05))
-        : (root.enabled && ta.has-hover) ? Theme.surface-hover : Theme.surface-2;
-    animate background { duration: Theme.normal; }
-    ta := TouchArea {
-        enabled: root.enabled;
-        clicked => { root.toggled(); }
+        : Theme.surface-2;
+    animate background, border-color { duration: Theme.normal; }
+
+    HorizontalLayout {
+        spacing: 0px;
+        // Main left toggle zone (or full tile when not expandable).
+        Rectangle {
+            horizontal-stretch: 1;
+            background: !root.enabled ? transparent
+                : root.on
+                    ? (ta.pressed ? #00000024 : ta.has-hover ? #FFFFFF18 : transparent)
+                    : (ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : transparent);
+            animate background { duration: Theme.fast; }
+            ta := TouchArea {
+                enabled: root.enabled;
+                mouse-cursor: root.enabled ? pointer : default;
+                clicked => { root.toggled(); }
+            }
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: root.expandable ? 6px : 10px;
+                spacing: 8px;
+                Rectangle {
+                    y: (parent.height - self.height) / 2;
+                    width: 30px;
+                    height: 30px;
+                    border-radius: 15px;
+                    background: (on && root.enabled) ? #FFFFFF40 : Theme.surface-press;
+                    animate background { duration: Theme.normal; }
+                    Image { source: root.icon; width: 16px; height: 16px; colorize: (root.on && root.enabled) ? (root.danger-on ? #FFFFFF : Theme.text-on-accent) : Theme.text; }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 1px;
+                    Text { text: root.title; color: (root.on && root.enabled) ? (root.danger-on ? #FFFFFF : Theme.text-on-accent) : Theme.text; font-size: 12px; font-weight: 650; overflow: elide; }
+                    if root.detail != "": Text { text: root.detail; color: (root.on && root.enabled) ? (root.danger-on ? #FFFFFFD0 : Theme.text-on-accent.transparentize(0.25)) : Theme.text-dim; font-size: 11px; overflow: elide; }
+                }
+            }
+        }
+        // Subtle separator + chevron disclosure zone on expandable tiles (Wi-Fi, Bluetooth).
+        if root.expandable: Rectangle {
+            width: 1px;
+            Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: 1px;
+                height: 28px;
+                background: (root.on && root.enabled) ? #FFFFFF36 : Theme.border-strong;
+            }
+        }
+        if root.expandable: Rectangle {
+            width: 34px;
+            background: !root.enabled ? transparent
+                : root.on
+                    ? (mta.pressed ? #00000028 : (mta.has-hover || root.expanded) ? #FFFFFF22 : transparent)
+                    : (mta.pressed ? Theme.surface-press : (mta.has-hover || root.expanded) ? Theme.surface-hover : transparent);
+            animate background { duration: Theme.fast; }
+            Image {
+                source: root.chevron-rot >= 45deg ? Icons.chevron-down : Icons.chevron-right;
+                width: 14px;
+                height: 14px;
+                colorize: (root.on && root.enabled)
+                    ? (root.danger-on ? #FFFFFF : Theme.text-on-accent)
+                    : (root.expanded ? (Theme.dark ? Theme.accent : Theme.accent.darker(0.35)) : Theme.text-dim);
+                transform-rotation: root.chevron-rot >= 45deg ? (root.chevron-rot - 90deg) : root.chevron-rot;
+            }
+            mta := TouchArea {
+                enabled: root.enabled;
+                mouse-cursor: root.enabled ? pointer : default;
+                clicked => { root.more(); }
+            }
+        }
     }
+}
+
+// Inline password prompt shown beneath a secured unsaved Wi-Fi network row.
+component WifiPasswordBox inherits Rectangle {
+    in-out property <string> password;
+    in-out property <bool> show-password: false;
+    callback submit(string);
+    callback cancel();
+
+    init => { pw-input.focus(); }
+
+    border-radius: 12px;
+    background: Theme.dark ? #0D1426CC : #FFFFFFCC;
+    border-width: 1px;
+    border-color: pw-input.has-focus ? Theme.accent.transparentize(0.2) : Theme.border-strong;
+    animate border-color { duration: Theme.fast; }
+
+    VerticalLayout {
+        padding: 8px;
+        spacing: 8px;
+
+        Rectangle {
+            height: 32px;
+            border-radius: 9px;
+            background: Theme.surface-2;
+            border-width: pw-input.has-focus ? 1.5px : 1px;
+            border-color: pw-input.has-focus ? Theme.accent : Theme.border;
+            animate border-color { duration: Theme.fast; }
+
+            TouchArea {
+                mouse-cursor: MouseCursor.text;
+                clicked => { pw-input.focus(); }
+            }
+
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 4px;
+                spacing: 4px;
+                Rectangle {
+                    horizontal-stretch: 1;
+                    pw-input := TextInput {
+                        text <=> root.password;
+                        input-type: root.show-password ? InputType.text : InputType.password;
+                        font-size: 12.5px;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                        single-line: true;
+                        accepted => {
+                            if root.password != "" {
+                                root.submit(root.password);
+                            }
+                        }
+                    }
+                    if root.password == "": Text {
+                        x: 0px;
+                        text: @tr("Password");
+                        font-size: 12.5px;
+                        color: Theme.text-faint;
+                        vertical-alignment: center;
+                    }
+                }
+                Rectangle {
+                    y: (parent.height - self.height) / 2;
+                    width: 24px;
+                    height: 24px;
+                    border-radius: 12px;
+                    background: eye-ta.pressed ? Theme.surface-press : eye-ta.has-hover ? Theme.surface-hover : transparent;
+                    animate background { duration: Theme.fast; }
+                    Image {
+                        source: root.show-password ? Icons.eye-off : Icons.eye;
+                        width: 14px;
+                        height: 14px;
+                        colorize: Theme.text-dim;
+                    }
+                    eye-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.show-password = !root.show-password; }
+                    }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            alignment: end;
+            spacing: 6px;
+            Rectangle {
+                width: cancel-lbl.preferred-width + 20px;
+                height: 28px;
+                border-radius: 9px;
+                background: cancel-ta.pressed ? Theme.surface-press : cancel-ta.has-hover ? Theme.surface-hover : transparent;
+                animate background { duration: Theme.fast; }
+                cancel-lbl := Text {
+                    text: @tr("Cancel");
+                    font-size: 12px;
+                    font-weight: 550;
+                    color: Theme.text-dim;
+                }
+                cancel-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.cancel(); }
+                }
+            }
+            Rectangle {
+                property <bool> can-connect: root.password != "";
+                width: conn-lbl.preferred-width + 22px;
+                height: 28px;
+                border-radius: 9px;
+                opacity: self.can-connect ? 1.0 : 0.45;
+                background: self.can-connect
+                    ? (conn-ta.pressed ? Theme.accent.darker(0.15) : conn-ta.has-hover ? Theme.accent-hover : Theme.accent)
+                    : Theme.surface-press;
+                animate background { duration: Theme.fast; }
+                conn-lbl := Text {
+                    text: @tr("Connect");
+                    font-size: 12px;
+                    font-weight: 650;
+                    color: parent.can-connect ? Theme.text-on-accent : Theme.text-dim;
+                }
+                conn-ta := TouchArea {
+                    enabled: parent.can-connect;
+                    mouse-cursor: parent.can-connect ? pointer : default;
+                    clicked => { root.submit(root.password); }
+                }
+            }
+        }
+    }
+}
+
+component DrawerFooterButton inherits Rectangle {
+    in property <string> label;
+    callback clicked();
+    height: 34px;
+    border-radius: 10px;
+    background: fta.pressed ? Theme.surface-press : fta.has-hover ? Theme.surface-hover : transparent;
+    animate background { duration: Theme.fast; }
     HorizontalLayout {
         padding-left: 10px;
         padding-right: 10px;
         spacing: 8px;
-        Rectangle {
+        Image {
             y: (parent.height - self.height) / 2;
-            width: 30px;
-            height: 30px;
-            border-radius: 15px;
-            background: (on && root.enabled) ? #FFFFFF40 : Theme.surface-press;
-            animate background { duration: Theme.normal; }
-            Image { source: root.icon; width: 16px; height: 16px; colorize: (root.on && root.enabled) ? (root.danger-on ? #FFFFFF : Theme.text-on-accent) : Theme.text; }
+            source: Icons.settings;
+            width: 14px;
+            height: 14px;
+            colorize: fta.has-hover ? Theme.accent : Theme.text-dim;
         }
-        VerticalLayout {
-            alignment: center;
-            spacing: 1px;
-            Text { text: root.title; color: (root.on && root.enabled) ? (root.danger-on ? #FFFFFF : Theme.text-on-accent) : Theme.text; font-size: 12px; font-weight: 650; overflow: elide; }
-            if root.detail != "": Text { text: root.detail; color: (root.on && root.enabled) ? (root.danger-on ? #FFFFFFD0 : Theme.text-on-accent.transparentize(0.25)) : Theme.text-dim; font-size: 11px; overflow: elide; }
+        Text {
+            horizontal-stretch: 1;
+            text: root.label;
+            font-size: 12.5px;
+            font-weight: 550;
+            color: fta.has-hover ? Theme.text : Theme.text-dim;
+            vertical-alignment: center;
+            overflow: elide;
         }
+        Image {
+            y: (parent.height - self.height) / 2;
+            source: Icons.chevron-right;
+            width: 12px;
+            height: 12px;
+            colorize: Theme.text-faint;
+        }
+    }
+    fta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
     }
 }
 
@@ -147,8 +373,43 @@ component PopoverBox inherits Glass {
 }
 
 export component ControlCenter inherits Glass {
+    // 0 = collapsed, 1 = Wi-Fi list expanded, 2 = Bluetooth list expanded (mutually exclusive).
+    in-out property <int> expanded-drawer: 0;
+    in-out property <string> pending-wifi-ssid: "";
+    in-out property <string> wifi-password: "";
+    in-out property <bool> show-wifi-password: false;
+    property <int> last-drawer: 1;
+    property <int> active-drawer: root.expanded-drawer != 0 ? root.expanded-drawer : root.last-drawer;
+    property <color> accent-text: Theme.dark ? Theme.accent : Theme.accent.darker(0.35);
+    property <color> drawer-fade: Theme.dark ? #151E31 : #EEF3FC;
+    property <float> drawer-t: root.expanded-drawer != 0 ? 1.0 : 0.0;
+    animate drawer-t {
+        duration: Theme.animations ? 280ms : 0ms;
+        easing: cubic-bezier(0.22, 1.06, 0.36, 1.0);
+    }
+    changed expanded-drawer => {
+        if root.expanded-drawer != 0 {
+            root.last-drawer = root.expanded-drawer;
+        }
+        if root.expanded-drawer != 1 && root.pending-wifi-ssid != "" {
+            root.pending-wifi-ssid = "";
+            root.wifi-password = "";
+            root.show-wifi-password = false;
+            root.password-input-active(false);
+        }
+    }
+
     callback wifi-toggled();
+    callback wifi-drawer-opened();
+    callback wifi-rescan();
+    callback wifi-connect(string, string);
+    callback open-wifi-settings();
     callback bt-toggled();
+    callback bt-drawer-opened();
+    callback bt-rescan();
+    callback bt-device-toggled(string, bool);
+    callback open-bt-settings();
+    callback password-input-active(bool);
     callback dnd-toggled();
     callback theme-toggled();
     callback airplane-toggled();
@@ -156,7 +417,7 @@ export component ControlCenter inherits Glass {
     callback night-light-toggled();
     callback vpn-toggled();
     callback sink-selected(int);
-    property <bool> sinks-open;
+    in-out property <bool> sinks-open;
     callback screenshot();
     callback record-toggled();
     callback volume-changed(float);
@@ -166,6 +427,35 @@ export component ControlCenter inherits Glass {
     callback open-settings();
     callback lock();
     callback power-menu();
+
+    pure function bt-device-icon(kind: string) -> image {
+        if kind == "audio-headphones" || kind == "audio-headset" || kind == "audio-card" { return Icons.volume; }
+        if kind == "input-mouse" { return Icons.mouse; }
+        if kind == "input-keyboard" { return Icons.keyboard; }
+        if kind == "input-gaming" { return Icons.gamepad; }
+        return Icons.bluetooth;
+    }
+
+    pure function wifi-signal-icon(bars: int) -> image {
+        if bars >= 3 { return Icons.wifi; }
+        if bars == 2 { return Icons.wifi-2; }
+        return Icons.wifi-1;
+    }
+
+    function toggle-drawer(which: int) {
+        if root.expanded-drawer == which {
+            root.expanded-drawer = 0;
+        } else {
+            root.sinks-open = false;
+            root.last-drawer = which;
+            root.expanded-drawer = which;
+            if which == 1 {
+                root.wifi-drawer-opened();
+            } else if which == 2 {
+                root.bt-drawer-opened();
+            }
+        }
+    }
     width: 392px;
     // Two tiles per row: panel width minus the 14 px padding on each side and the 10 px gap.
     property <length> tile-w: (self.width - 28px - 10px) / 2;
@@ -205,37 +495,539 @@ export component ControlCenter inherits Glass {
         // into four squeezed columns.
         VerticalLayout {
             spacing: 10px;
-            HorizontalLayout {
-                spacing: 10px;
-                alignment: start;
-                if !ShellState.has-wifi && ShellState.ethernet-connected: QuickTile {
-                    width: root.tile-w;
-                    icon: Icons.network-drive;
-                    title: @tr("Wired");
-                    detail: ShellState.ethernet-name != "" ? ShellState.ethernet-name : @tr("Connected");
-                    on: true;
+            // Row 1 (Wi-Fi / Bluetooth) wrapped with the expandable drawer at spacing 0 so
+            // collapsing the drawer adds zero extra vertical gap between tile rows.
+            VerticalLayout {
+                spacing: 0px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+                    if !ShellState.has-wifi && ShellState.ethernet-connected: QuickTile {
+                        width: root.tile-w;
+                        icon: Icons.network-drive;
+                        title: @tr("Wired");
+                        detail: ShellState.ethernet-name != "" ? ShellState.ethernet-name : @tr("Connected");
+                        on: true;
+                    }
+                    if ShellState.has-wifi || !ShellState.ethernet-connected: QuickTile {
+                        width: root.tile-w;
+                        icon: Icons.wifi;
+                        title: @tr("Wi-Fi");
+                        enabled: ShellState.has-wifi;
+                        expandable: ShellState.has-wifi;
+                        expanded: root.expanded-drawer == 1;
+                        detail: !ShellState.has-wifi ? @tr("No adapter")
+                            : ShellState.wifi-on ? (ShellState.wifi-ssid != "" ? ShellState.wifi-ssid : @tr("Not connected"))
+                            : @tr("Off");
+                        on: ShellState.has-wifi && ShellState.wifi-on;
+                        toggled => { root.wifi-toggled(); }
+                        more => { root.toggle-drawer(1); }
+                    }
+                    QuickTile {
+                        width: root.tile-w;
+                        icon: Icons.bluetooth;
+                        title: @tr("Bluetooth");
+                        enabled: ShellState.has-bt;
+                        expandable: ShellState.has-bt;
+                        expanded: root.expanded-drawer == 2;
+                        detail: !ShellState.has-bt ? @tr("No adapter")
+                            : ShellState.bt-on ? (ShellState.bt-device != "" ? ShellState.bt-device : @tr("On"))
+                            : @tr("Off");
+                        on: ShellState.has-bt && ShellState.bt-on;
+                        toggled => { root.bt-toggled(); }
+                        more => { root.toggle-drawer(2); }
+                    }
                 }
-                if ShellState.has-wifi || !ShellState.ethernet-connected: QuickTile {
-                    width: root.tile-w;
-                    icon: Icons.wifi;
-                    title: @tr("Wi-Fi");
-                    enabled: ShellState.has-wifi;
-                    detail: !ShellState.has-wifi ? @tr("No adapter")
-                        : ShellState.wifi-on ? (ShellState.wifi-ssid != "" ? ShellState.wifi-ssid : @tr("Not connected"))
-                        : @tr("Off");
-                    on: ShellState.has-wifi && ShellState.wifi-on;
-                    toggled => { root.wifi-toggled(); }
-                }
-                QuickTile {
-                    width: root.tile-w;
-                    icon: Icons.bluetooth;
-                    title: @tr("Bluetooth");
-                    enabled: ShellState.has-bt;
-                    detail: !ShellState.has-bt ? @tr("No adapter")
-                        : ShellState.bt-on ? (ShellState.bt-device != "" ? ShellState.bt-device : @tr("On"))
-                        : @tr("Off");
-                    on: ShellState.has-bt && ShellState.bt-on;
-                    toggled => { root.bt-toggled(); }
+                // Expandable GNOME-style Wi-Fi / Bluetooth drawer with spring height & slide-in reveal.
+                if root.expanded-drawer != 0 || root.drawer-t > 0.005: Rectangle {
+                    width: parent.width;
+                    height: max(0px, (10px + drawer-inner.preferred-height) * clamp(root.drawer-t, 0.0, 1.04));
+                    clip: true;
+
+                    drawer-card := Rectangle {
+                        x: 0px;
+                        y: 10px - (1.0 - min(1.0, root.drawer-t)) * 12px;
+                        width: parent.width;
+                        height: drawer-inner.preferred-height;
+                        opacity: clamp(root.drawer-t * 1.25 - 0.12, 0.0, 1.0);
+                        border-radius: 18px;
+                        background: Theme.surface-2;
+                        border-width: 1px;
+                        border-color: Theme.border-strong;
+                        clip: true;
+
+                        drawer-inner := VerticalLayout {
+                            x: 0px;
+                            y: 0px;
+                            width: parent.width;
+                            height: self.preferred-height;
+                            spacing: 0px;
+
+                        // Wi-Fi network list drawer
+                        if root.active-drawer == 1: VerticalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            padding-top: 10px;
+                            padding-bottom: 6px;
+                            spacing: 6px;
+
+                            HorizontalLayout {
+                                padding-left: 6px;
+                                padding-right: 4px;
+                                spacing: 8px;
+                                Image {
+                                    y: (parent.height - self.height) / 2;
+                                    source: Icons.wifi;
+                                    width: 15px;
+                                    height: 15px;
+                                    colorize: root.accent-text;
+                                }
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: @tr("Available networks");
+                                    font-size: 12.5px;
+                                    font-weight: 700;
+                                    color: Theme.text;
+                                    vertical-alignment: center;
+                                }
+                                if ShellState.wifi-scanning: HorizontalLayout {
+                                    spacing: 6px;
+                                    Text {
+                                        text: @tr("Scanning…");
+                                        font-size: 11px;
+                                        font-weight: 550;
+                                        color: root.accent-text;
+                                        vertical-alignment: center;
+                                    }
+                                    Spinner {
+                                        y: (parent.height - self.height) / 2;
+                                        width: 14px;
+                                        height: 14px;
+                                        running: Theme.animations && ShellState.wifi-scanning;
+                                    }
+                                }
+                                if ShellState.wifi-on && !ShellState.wifi-scanning: Rectangle {
+                                    y: (parent.height - self.height) / 2;
+                                    width: 26px;
+                                    height: 26px;
+                                    border-radius: 13px;
+                                    background: wref.pressed ? Theme.surface-press : wref.has-hover ? Theme.surface-hover : transparent;
+                                    animate background { duration: Theme.fast; }
+                                    Image {
+                                        source: Icons.refresh;
+                                        width: 14px;
+                                        height: 14px;
+                                        colorize: Theme.text-dim;
+                                    }
+                                    wref := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.wifi-rescan(); }
+                                    }
+                                }
+                            }
+
+                            if !ShellState.wifi-on: Rectangle {
+                                height: 48px;
+                                HorizontalLayout {
+                                    alignment: center;
+                                    spacing: 8px;
+                                    Image {
+                                        y: (parent.height - self.height) / 2;
+                                        source: Icons.wifi-off;
+                                        width: 16px;
+                                        height: 16px;
+                                        colorize: Theme.text-faint;
+                                    }
+                                    Text {
+                                        text: @tr("Wi-Fi is off");
+                                        font-size: 12.5px;
+                                        color: Theme.text-dim;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+
+                            if ShellState.wifi-on && ShellState.wifi-networks.length == 0: Rectangle {
+                                height: 48px;
+                                HorizontalLayout {
+                                    alignment: center;
+                                    spacing: 8px;
+                                    if !ShellState.wifi-scanning: Image {
+                                        y: (parent.height - self.height) / 2;
+                                        source: Icons.wifi-off;
+                                        width: 16px;
+                                        height: 16px;
+                                        colorize: Theme.text-faint;
+                                    }
+                                    Text {
+                                        text: ShellState.wifi-scanning ? @tr("Scanning…") : @tr("No networks found");
+                                        font-size: 12.5px;
+                                        color: Theme.text-dim;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+
+                            if ShellState.wifi-on && ShellState.wifi-networks.length > 0: Rectangle {
+                                height: min(wifi-list-col.preferred-height, root.pending-wifi-ssid != "" ? 304px : 240px);
+                                clip: true;
+
+                                wifi-fl := Flickable {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    content-width: self.width;
+                                    content-height: wifi-list-col.preferred-height;
+                                    interactive: wifi-list-col.preferred-height > self.height + 1px;
+
+                                    wifi-list-col := VerticalLayout {
+                                        width: parent.width;
+                                        height: self.preferred-height;
+                                        spacing: 3px;
+                                        for net[i] in ShellState.wifi-networks: VerticalLayout {
+                                            spacing: 4px;
+                                            Rectangle {
+                                                height: 38px;
+                                                border-radius: 11px;
+                                                background: net.connected
+                                                    ? (wnta.has-hover ? Theme.accent.transparentize(Theme.dark ? 0.72 : 0.78) : Theme.accent.transparentize(Theme.dark ? 0.80 : 0.86))
+                                                    : wnta.pressed ? Theme.surface-press
+                                                    : (wnta.has-hover || root.pending-wifi-ssid == net.ssid) ? Theme.surface-hover
+                                                    : transparent;
+                                                animate background { duration: Theme.fast; }
+
+                                                HorizontalLayout {
+                                                    padding-left: 10px;
+                                                    padding-right: 10px;
+                                                    spacing: 10px;
+                                                    Image {
+                                                        y: (parent.height - self.height) / 2;
+                                                        source: root.wifi-signal-icon(net.bars);
+                                                        width: 16px;
+                                                        height: 16px;
+                                                        colorize: (net.connected || net.connecting) ? root.accent-text : Theme.text;
+                                                    }
+                                                    Text {
+                                                        horizontal-stretch: 1;
+                                                        text: net.ssid;
+                                                        font-size: 13px;
+                                                        font-weight: net.connected ? 650 : 450;
+                                                        color: Theme.text;
+                                                        vertical-alignment: center;
+                                                        overflow: elide;
+                                                    }
+                                                    if net.secured: Image {
+                                                        y: (parent.height - self.height) / 2;
+                                                        source: Icons.lock;
+                                                        width: 13px;
+                                                        height: 13px;
+                                                        colorize: net.connected ? root.accent-text.transparentize(0.2) : Theme.text-faint;
+                                                    }
+                                                    if net.connecting: Spinner {
+                                                        y: (parent.height - self.height) / 2;
+                                                        width: 14px;
+                                                        height: 14px;
+                                                        running: Theme.animations;
+                                                    }
+                                                    if !net.connecting && net.connected: Image {
+                                                        y: (parent.height - self.height) / 2;
+                                                        source: Icons.check;
+                                                        width: 15px;
+                                                        height: 15px;
+                                                        colorize: root.accent-text;
+                                                    }
+                                                }
+                                                wnta := TouchArea {
+                                                    mouse-cursor: net.connected ? default : pointer;
+                                                    clicked => {
+                                                        if net.connected || net.connecting {
+                                                            if root.pending-wifi-ssid != "" {
+                                                                root.pending-wifi-ssid = "";
+                                                                root.wifi-password = "";
+                                                                root.show-wifi-password = false;
+                                                                root.password-input-active(false);
+                                                            }
+                                                        } else if net.secured && !net.saved {
+                                                            if root.pending-wifi-ssid == net.ssid {
+                                                                root.pending-wifi-ssid = "";
+                                                                root.wifi-password = "";
+                                                                root.show-wifi-password = false;
+                                                                root.password-input-active(false);
+                                                            } else {
+                                                                root.pending-wifi-ssid = net.ssid;
+                                                                root.wifi-password = "";
+                                                                root.show-wifi-password = false;
+                                                                root.password-input-active(true);
+                                                            }
+                                                        } else {
+                                                            if root.pending-wifi-ssid != "" {
+                                                                root.pending-wifi-ssid = "";
+                                                                root.wifi-password = "";
+                                                                root.show-wifi-password = false;
+                                                                root.password-input-active(false);
+                                                            }
+                                                            root.wifi-connect(net.ssid, "");
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            if root.pending-wifi-ssid == net.ssid: WifiPasswordBox {
+                                                password <=> root.wifi-password;
+                                                show-password <=> root.show-wifi-password;
+                                                submit(pw) => {
+                                                    root.wifi-connect(net.ssid, pw);
+                                                    root.pending-wifi-ssid = "";
+                                                    root.wifi-password = "";
+                                                    root.show-wifi-password = false;
+                                                    root.password-input-active(false);
+                                                }
+                                                cancel => {
+                                                    root.pending-wifi-ssid = "";
+                                                    root.wifi-password = "";
+                                                    root.show-wifi-password = false;
+                                                    root.password-input-active(false);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                if wifi-list-col.preferred-height > parent.height + 1px && wifi-fl.content-y > wifi-fl.height - wifi-fl.content-height + 1px: Rectangle {
+                                    x: 0px;
+                                    y: parent.height - self.height;
+                                    width: parent.width;
+                                    height: 22px;
+                                    background: @linear-gradient(0deg, root.drawer-fade 20%, root.drawer-fade.transparentize(1) 100%);
+                                }
+                            }
+
+                            Rectangle {
+                                height: 1px;
+                                background: Theme.border;
+                            }
+
+                            DrawerFooterButton {
+                                label: @tr("Wi-Fi settings…");
+                                clicked => { root.open-wifi-settings(); }
+                            }
+                        }
+
+                        // Bluetooth paired devices drawer
+                        if root.active-drawer == 2: VerticalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            padding-top: 10px;
+                            padding-bottom: 6px;
+                            spacing: 6px;
+
+                            HorizontalLayout {
+                                padding-left: 6px;
+                                padding-right: 4px;
+                                spacing: 8px;
+                                Image {
+                                    y: (parent.height - self.height) / 2;
+                                    source: Icons.bluetooth;
+                                    width: 15px;
+                                    height: 15px;
+                                    colorize: root.accent-text;
+                                }
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: @tr("My devices");
+                                    font-size: 12.5px;
+                                    font-weight: 700;
+                                    color: Theme.text;
+                                    vertical-alignment: center;
+                                }
+                                if ShellState.bt-scanning: Spinner {
+                                    y: (parent.height - self.height) / 2;
+                                    width: 14px;
+                                    height: 14px;
+                                    running: Theme.animations && ShellState.bt-scanning;
+                                }
+                                if ShellState.bt-on && !ShellState.bt-scanning: Rectangle {
+                                    y: (parent.height - self.height) / 2;
+                                    width: 26px;
+                                    height: 26px;
+                                    border-radius: 13px;
+                                    background: bref.pressed ? Theme.surface-press : bref.has-hover ? Theme.surface-hover : transparent;
+                                    animate background { duration: Theme.fast; }
+                                    Image {
+                                        source: Icons.refresh;
+                                        width: 14px;
+                                        height: 14px;
+                                        colorize: Theme.text-dim;
+                                    }
+                                    bref := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.bt-rescan(); }
+                                    }
+                                }
+                            }
+
+                            if !ShellState.bt-on: Rectangle {
+                                height: 48px;
+                                HorizontalLayout {
+                                    alignment: center;
+                                    spacing: 8px;
+                                    Image {
+                                        y: (parent.height - self.height) / 2;
+                                        source: Icons.bluetooth-off;
+                                        width: 16px;
+                                        height: 16px;
+                                        colorize: Theme.text-faint;
+                                    }
+                                    Text {
+                                        text: @tr("Bluetooth is off");
+                                        font-size: 12.5px;
+                                        color: Theme.text-dim;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+
+                            if ShellState.bt-on && ShellState.bt-devices.length == 0: Rectangle {
+                                height: 48px;
+                                HorizontalLayout {
+                                    alignment: center;
+                                    spacing: 8px;
+                                    if !ShellState.bt-scanning: Image {
+                                        y: (parent.height - self.height) / 2;
+                                        source: Icons.bluetooth;
+                                        width: 16px;
+                                        height: 16px;
+                                        colorize: Theme.text-faint;
+                                    }
+                                    Text {
+                                        text: ShellState.bt-scanning ? @tr("Scanning…") : @tr("No paired devices");
+                                        font-size: 12.5px;
+                                        color: Theme.text-dim;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+
+                            if ShellState.bt-on && ShellState.bt-devices.length > 0: Rectangle {
+                                height: min(bt-list-col.preferred-height, 240px);
+                                clip: true;
+
+                                bt-fl := Flickable {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    content-width: self.width;
+                                    content-height: bt-list-col.preferred-height;
+                                    interactive: bt-list-col.preferred-height > self.height + 1px;
+
+                                    bt-list-col := VerticalLayout {
+                                        width: parent.width;
+                                        height: self.preferred-height;
+                                        spacing: 3px;
+                                        for dev[i] in ShellState.bt-devices: Rectangle {
+                                            height: (dev.connected || dev.busy || dev.battery >= 0) ? 46px : 38px;
+                                            border-radius: 11px;
+                                            background: dev.connected
+                                                ? (bta.has-hover ? Theme.accent.transparentize(Theme.dark ? 0.72 : 0.78) : Theme.accent.transparentize(Theme.dark ? 0.80 : 0.86))
+                                                : bta.pressed ? Theme.surface-press
+                                                : bta.has-hover ? Theme.surface-hover
+                                                : transparent;
+                                            animate background { duration: Theme.fast; }
+
+                                            HorizontalLayout {
+                                                padding-left: 8px;
+                                                padding-right: 10px;
+                                                spacing: 10px;
+                                                Rectangle {
+                                                    y: (parent.height - self.height) / 2;
+                                                    width: 28px;
+                                                    height: 28px;
+                                                    border-radius: 14px;
+                                                    background: dev.connected
+                                                        ? Theme.accent.transparentize(Theme.dark ? 0.72 : 0.78)
+                                                        : Theme.surface-press;
+                                                    Image {
+                                                        source: root.bt-device-icon(dev.icon);
+                                                        width: 15px;
+                                                        height: 15px;
+                                                        colorize: dev.connected ? root.accent-text : Theme.text;
+                                                    }
+                                                }
+                                                VerticalLayout {
+                                                    horizontal-stretch: 1;
+                                                    alignment: center;
+                                                    spacing: 1px;
+                                                    Text {
+                                                        text: dev.name != "" ? dev.name : dev.mac;
+                                                        font-size: 13px;
+                                                        font-weight: dev.connected ? 650 : 450;
+                                                        color: Theme.text;
+                                                        overflow: elide;
+                                                    }
+                                                    if dev.busy || dev.connected || dev.battery >= 0: Text {
+                                                        text: dev.busy
+                                                            ? (dev.connected ? @tr("Disconnecting…") : @tr("Connecting…"))
+                                                            : dev.connected
+                                                                ? (dev.battery >= 0 ? @tr("Connected · battery {}%", dev.battery) : @tr("Connected"))
+                                                                : (dev.battery + "%");
+                                                        font-size: 11px;
+                                                        font-weight: (dev.connected || dev.busy) ? 550 : 400;
+                                                        color: (dev.connected || dev.busy) ? root.accent-text : Theme.text-dim;
+                                                        overflow: elide;
+                                                    }
+                                                }
+                                                if dev.busy: Spinner {
+                                                    y: (parent.height - self.height) / 2;
+                                                    width: 14px;
+                                                    height: 14px;
+                                                    running: Theme.animations;
+                                                }
+                                                if !dev.busy && dev.connected: Image {
+                                                    y: (parent.height - self.height) / 2;
+                                                    source: Icons.check;
+                                                    width: 15px;
+                                                    height: 15px;
+                                                    colorize: root.accent-text;
+                                                }
+                                            }
+                                            bta := TouchArea {
+                                                enabled: !dev.busy;
+                                                mouse-cursor: dev.busy ? default : pointer;
+                                                clicked => { root.bt-device-toggled(dev.mac, !dev.connected); }
+                                            }
+                                        }
+                                    }
+                                }
+                                if bt-list-col.preferred-height > parent.height + 1px && bt-fl.content-y > bt-fl.height - bt-fl.content-height + 1px: Rectangle {
+                                    x: 0px;
+                                    y: parent.height - self.height;
+                                    width: parent.width;
+                                    height: 22px;
+                                    background: @linear-gradient(0deg, root.drawer-fade 20%, root.drawer-fade.transparentize(1) 100%);
+                                }
+                            }
+
+                            Rectangle {
+                                height: 1px;
+                                background: Theme.border;
+                            }
+
+                            DrawerFooterButton {
+                                label: @tr("Bluetooth settings…");
+                                clicked => { root.open-bt-settings(); }
+                            }
+                        }
+                        }
+
+                        // Luminous accent pill along the top edge pointing to the active tile (left/right).
+                        Rectangle {
+                            x: root.active-drawer == 2
+                                ? (root.tile-w + 10px + (root.tile-w - self.width) / 2)
+                                : ((root.tile-w - self.width) / 2);
+                            y: 0px;
+                            width: 48px;
+                            height: 2.5px;
+                            border-radius: 1.5px;
+                            background: Theme.accent.transparentize(0.2);
+                            animate x { duration: Theme.normal; easing: ease-out; }
+                        }
+                    }
                 }
             }
             HorizontalLayout {
@@ -354,7 +1146,14 @@ export component ControlCenter inherits Glass {
                             transform-rotation: root.sinks-open ? 90deg : 0deg;
                             animate transform-rotation { duration: Theme.fast; easing: ease-out; }
                         }
-                        sta := TouchArea { clicked => { root.sinks-open = !root.sinks-open; } }
+                        sta := TouchArea {
+                            clicked => {
+                                root.sinks-open = !root.sinks-open;
+                                if root.sinks-open {
+                                    root.expanded-drawer = 0;
+                                }
+                            }
+                        }
                     }
                 }
                 // Output devices (GNOME-style expandable list).

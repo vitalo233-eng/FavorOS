@@ -18,7 +18,7 @@ use smithay::reexports::{
     rustix::fs::inotify,
 };
 use tracing::{debug, info, warn};
-use favor_shell::control::SystemStatus;
+use favor_shell::control::{BtDeviceStatus, SystemStatus, WifiNetworkStatus};
 use favor_shell::notify::{parse_server_line, NotifyNote, NotifyServerLine};
 
 /// Minimum interval between periodic `wpctl` queries (task 10: at most once per 2 s).
@@ -99,7 +99,26 @@ pub enum SysCommand {
     SetBrightness(f32),
     StepBrightness { delta_pct: i32, show_osd: bool },
     ToggleWifi { lang: String },
+    /// Scan nearby Wi-Fi networks in a background thread for the expandable quick-settings list.
+    ScanWifi,
+    /// Delivery of a completed background Wi-Fi scan back into worker state.
+    WifiScanDone {
+        networks: Vec<WifiNetworkStatus>,
+        connected_ssid: Option<String>,
+    },
+    /// Connect to a Wi-Fi network in a background thread (empty password uses saved or open).
+    ConnectWifi { ssid: String, password: String, lang: String },
+    /// Delivery of a completed background Wi-Fi connect attempt.
+    WifiConnectDone { ssid: String, ok: bool },
     ToggleBt { lang: String },
+    /// Probe paired Bluetooth devices in a background thread for the expandable quick-settings list.
+    RefreshBtDevices,
+    /// Delivery of a completed paired Bluetooth device probe.
+    BtDevicesDone { devices: Vec<BtDeviceStatus> },
+    /// Connect or disconnect a paired Bluetooth device in a background thread.
+    ToggleBtDevice { mac: String, connect: bool, lang: String },
+    /// Delivery of a completed Bluetooth connect/disconnect operation.
+    BtDeviceOpDone { devices: Vec<BtDeviceStatus> },
     ToggleAirplane { lang: String },
     /// Balanced → power saver → performance → balanced (only modes the machine supports).
     CyclePowerMode,
@@ -254,6 +273,10 @@ fn run_sys_worker(
     self_tx: mpsc::Sender<SysCommand>,
 ) {
     let vpn_busy: Arc<std::sync::Mutex<Option<String>>> = Arc::default();
+    let wifi_scan_busy = Arc::new(AtomicBool::new(false));
+    let wifi_connect_busy = Arc::new(AtomicBool::new(false));
+    let bt_scan_busy = Arc::new(AtomicBool::new(false));
+    let bt_op_busy = Arc::new(AtomicBool::new(false));
     let mut backlight_path: Option<PathBuf> = None;
     // Initial full probe right at startup.
     refresh_power_and_backlight(&mut state, &mut backlight_path);
@@ -437,7 +460,120 @@ fn run_sys_worker(
                             body: msg,
                         });
                     }
+                    if !target_on {
+                        state.wifi_networks.clear();
+                        state.wifi_scanning = false;
+                        state.wifi_connecting_ssid = None;
+                    }
                     refresh_network_and_bt(&mut state);
+                    last_wireless_poll = Instant::now();
+                }
+                SysCommand::ScanWifi => {
+                    if !state.has_wifi || !state.wifi_on {
+                        state.wifi_scanning = false;
+                        state.wifi_networks.clear();
+                    } else if !wifi_scan_busy.swap(true, Ordering::AcqRel) {
+                        state.wifi_scanning = true;
+                        let busy = wifi_scan_busy.clone();
+                        let self_tx_bg = self_tx.clone();
+                        let spawn = thread::Builder::new()
+                            .name("favor-wifi-scan".into())
+                            .spawn(move || {
+                                let (connected_ssid, raw_nets) = favor_sys::wireless::scan_wifi_only();
+                                let saved = favor_sys::wireless::saved_wifi_ssids();
+                                let networks: Vec<WifiNetworkStatus> = raw_nets
+                                    .into_iter()
+                                    .filter(|n| !n.ssid.is_empty())
+                                    .map(|n| WifiNetworkStatus {
+                                        saved: saved.iter().any(|s| s == &n.ssid),
+                                        signal_bars: favor_sys::wireless::signal_pct_to_bars(n.signal_pct),
+                                        secured: n.secured,
+                                        connected: n.connected,
+                                        connecting: false,
+                                        ssid: n.ssid,
+                                    })
+                                    .collect();
+                                busy.store(false, Ordering::Release);
+                                let _ = self_tx_bg.send(SysCommand::WifiScanDone {
+                                    networks,
+                                    connected_ssid,
+                                });
+                            });
+                        if spawn.is_err() {
+                            wifi_scan_busy.store(false, Ordering::Release);
+                            state.wifi_scanning = false;
+                        }
+                    }
+                }
+                SysCommand::WifiScanDone {
+                    mut networks,
+                    connected_ssid,
+                } => {
+                    state.wifi_scanning = false;
+                    if state.wifi_on {
+                        for n in &mut networks {
+                            n.connecting = state.wifi_connecting_ssid.as_deref() == Some(n.ssid.as_str());
+                        }
+                        if let Some(active) = connected_ssid {
+                            if let Some(found) = networks.iter().find(|n| n.ssid == active) {
+                                state.wifi_signal = found.signal_bars;
+                            }
+                            state.wifi_ssid = active;
+                        }
+                        state.wifi_networks = networks;
+                    } else {
+                        state.wifi_networks.clear();
+                    }
+                }
+                SysCommand::ConnectWifi { ssid, password, lang } => {
+                    if state.has_wifi && state.wifi_on && !wifi_connect_busy.swap(true, Ordering::AcqRel) {
+                        state.wifi_connecting_ssid = Some(ssid.clone());
+                        for n in &mut state.wifi_networks {
+                            n.connecting = n.ssid == ssid;
+                        }
+                        let busy = wifi_connect_busy.clone();
+                        let self_tx_bg = self_tx.clone();
+                        let tx_bg = tx.clone();
+                        let spawn = thread::Builder::new()
+                            .name("favor-wifi-connect".into())
+                            .spawn(move || {
+                                let res = favor_sys::wireless::connect_wifi_network(&ssid, &password);
+                                let ok = match res {
+                                    Ok(_) => true,
+                                    Err(msg) => {
+                                        let _ = tx_bg.send(SysEvent::TileError {
+                                            app: "Wi-Fi".to_string(),
+                                            title: localized_tile_error_title("wifi", &lang),
+                                            body: format!("{ssid}: {msg}"),
+                                        });
+                                        false
+                                    }
+                                };
+                                busy.store(false, Ordering::Release);
+                                let _ = self_tx_bg.send(SysCommand::WifiConnectDone { ssid, ok });
+                            });
+                        if spawn.is_err() {
+                            wifi_connect_busy.store(false, Ordering::Release);
+                            state.wifi_connecting_ssid = None;
+                            for n in &mut state.wifi_networks {
+                                n.connecting = false;
+                            }
+                        }
+                    }
+                }
+                SysCommand::WifiConnectDone { ssid, ok } => {
+                    state.wifi_connecting_ssid = None;
+                    refresh_network_and_bt(&mut state);
+                    for n in &mut state.wifi_networks {
+                        n.connecting = false;
+                        if ok {
+                            n.connected = n.ssid == ssid;
+                            if n.ssid == ssid {
+                                n.saved = true;
+                            }
+                        }
+                    }
+                    state.wifi_networks.sort_by_key(|n| (!n.connected, std::cmp::Reverse(n.signal_bars), n.ssid.clone()));
                     last_wireless_poll = Instant::now();
                 }
                 SysCommand::ToggleBt { lang } => {
@@ -449,7 +585,101 @@ fn run_sys_worker(
                             body: msg,
                         });
                     }
+                    if !target_on {
+                        state.bt_devices.clear();
+                        state.bt_scanning = false;
+                        state.bt_busy_mac = None;
+                    }
                     refresh_network_and_bt(&mut state);
+                    last_wireless_poll = Instant::now();
+                }
+                SysCommand::RefreshBtDevices => {
+                    if !state.has_bt || !state.bt_on {
+                        state.bt_scanning = false;
+                        state.bt_devices.clear();
+                    } else if !bt_scan_busy.swap(true, Ordering::AcqRel) {
+                        state.bt_scanning = true;
+                        let busy = bt_scan_busy.clone();
+                        let self_tx_bg = self_tx.clone();
+                        let spawn = thread::Builder::new()
+                            .name("favor-bt-list".into())
+                            .spawn(move || {
+                                let devices = probe_bt_device_statuses();
+                                busy.store(false, Ordering::Release);
+                                let _ = self_tx_bg.send(SysCommand::BtDevicesDone { devices });
+                            });
+                        if spawn.is_err() {
+                            bt_scan_busy.store(false, Ordering::Release);
+                            state.bt_scanning = false;
+                        }
+                    }
+                }
+                SysCommand::BtDevicesDone { mut devices } => {
+                    state.bt_scanning = false;
+                    if state.bt_on {
+                        for d in &mut devices {
+                            d.busy = state.bt_busy_mac.as_deref() == Some(d.mac.as_str());
+                        }
+                        state.bt_device = devices
+                            .iter()
+                            .find(|d| d.connected)
+                            .map(|d| d.name.clone())
+                            .unwrap_or_default();
+                        state.bt_devices = devices;
+                    } else {
+                        state.bt_devices.clear();
+                    }
+                }
+                SysCommand::ToggleBtDevice { mac, connect, lang } => {
+                    if state.has_bt && state.bt_on && !bt_op_busy.swap(true, Ordering::AcqRel) {
+                        state.bt_busy_mac = Some(mac.clone());
+                        for d in &mut state.bt_devices {
+                            d.busy = d.mac == mac;
+                        }
+                        let busy = bt_op_busy.clone();
+                        let self_tx_bg = self_tx.clone();
+                        let tx_bg = tx.clone();
+                        let spawn = thread::Builder::new()
+                            .name("favor-bt-toggle".into())
+                            .spawn(move || {
+                                let res = if connect {
+                                    favor_sys::wireless::connect_bluetooth_device(&mac)
+                                } else {
+                                    favor_sys::wireless::disconnect_bluetooth_device(&mac)
+                                };
+                                if let Err(msg) = res {
+                                    let _ = tx_bg.send(SysEvent::TileError {
+                                        app: "Bluetooth".to_string(),
+                                        title: localized_tile_error_title("bt", &lang),
+                                        body: msg,
+                                    });
+                                }
+                                let devices = probe_bt_device_statuses();
+                                busy.store(false, Ordering::Release);
+                                let _ = self_tx_bg.send(SysCommand::BtDeviceOpDone { devices });
+                            });
+                        if spawn.is_err() {
+                            bt_op_busy.store(false, Ordering::Release);
+                            state.bt_busy_mac = None;
+                            for d in &mut state.bt_devices {
+                                d.busy = false;
+                            }
+                        }
+                    }
+                }
+                SysCommand::BtDeviceOpDone { devices } => {
+                    state.bt_busy_mac = None;
+                    if state.bt_on {
+                        state.bt_device = devices
+                            .iter()
+                            .find(|d| d.connected)
+                            .map(|d| d.name.clone())
+                            .unwrap_or_default();
+                        state.bt_devices = devices;
+                    } else {
+                        state.bt_devices.clear();
+                        state.bt_device.clear();
+                    }
                     last_wireless_poll = Instant::now();
                 }
                 SysCommand::ToggleAirplane { lang } => {
@@ -574,11 +804,17 @@ fn refresh_sysfs_network_and_radio(status: &mut SystemStatus) {
         if !status.wifi_on {
             status.wifi_ssid.clear();
             status.wifi_signal = 0;
+            status.wifi_networks.clear();
+            status.wifi_scanning = false;
+            status.wifi_connecting_ssid = None;
         }
     } else {
         status.wifi_on = false;
         status.wifi_ssid.clear();
         status.wifi_signal = 0;
+        status.wifi_networks.clear();
+        status.wifi_scanning = false;
+        status.wifi_connecting_ssid = None;
     }
 
     if let Some(eth_iface) = detect_connected_ethernet_sysfs() {
@@ -596,7 +832,24 @@ fn refresh_sysfs_network_and_radio(status: &mut SystemStatus) {
     status.bt_on = has_bt && favor_sys::hardware::read_bluetooth_powered();
     if !status.bt_on {
         status.bt_device.clear();
+        status.bt_devices.clear();
+        status.bt_scanning = false;
+        status.bt_busy_mac = None;
     }
+}
+
+fn probe_bt_device_statuses() -> Vec<BtDeviceStatus> {
+    favor_sys::wireless::probe_paired_bluetooth_devices()
+        .into_iter()
+        .map(|d| BtDeviceStatus {
+            mac: d.mac,
+            name: d.name,
+            icon: d.icon,
+            connected: d.connected,
+            battery: d.battery_pct,
+            busy: false,
+        })
+        .collect()
 }
 
 fn refresh_network_and_bt(status: &mut SystemStatus) {

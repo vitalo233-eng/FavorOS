@@ -27,6 +27,10 @@ use crate::ui::{AppIcons, DockApp, DockWindow, Icons, MenuItem, Theme};
 pub const LAUNCHER_APP_ID: &str = "favor-launcher";
 /// Temporary empty slot shown while an app is dragged from the applications grid onto the dock.
 pub const DROP_PLACEHOLDER_ID: &str = "__favor_drop__";
+const DROP_PLACEHOLDER_PREFIX: &str = "__favor_drop__:";
+const DROP_SPACER_PREFIX: &str = "__favor_spacer__:";
+/// Margin around the dock glass pill (in logical pixels) that still counts as a drop target.
+pub const DOCK_DROP_ZONE_MARGIN_PX: f32 = 32.0;
 /// Maximum duration of the launch bounce animation when an app does not open a window.
 pub const LAUNCH_BOUNCE_MAX: Duration = Duration::from_secs(5);
 /// Duration of the short spring catch pulse when a dock icon accepts or restores a window.
@@ -189,9 +193,22 @@ pub fn is_live_session() -> bool {
         .unwrap_or(false)
 }
 
-fn drop_placeholder() -> DockItemState {
+/// Returns `true` if `id` identifies a glowing empty drop-target placeholder slot.
+pub fn is_drop_placeholder_id(id: &str) -> bool {
+    id == DROP_PLACEHOLDER_ID || id.starts_with(DROP_PLACEHOLDER_PREFIX)
+}
+
+fn is_drop_spacer_id(id: &str) -> bool {
+    id.starts_with(DROP_SPACER_PREFIX)
+}
+
+fn is_ephemeral_slot_id(id: &str) -> bool {
+    is_drop_placeholder_id(id) || is_drop_spacer_id(id)
+}
+
+fn drop_placeholder_with_id(id: String) -> DockItemState {
     DockItemState {
-        id: DROP_PLACEHOLDER_ID.to_string(),
+        id,
         pin_key: String::new(),
         title: String::new(),
         icon_name: String::new(),
@@ -201,6 +218,10 @@ fn drop_placeholder() -> DockItemState {
         running: false,
         focused: false,
     }
+}
+
+fn drop_spacer_with_id(id: String) -> DockItemState {
+    drop_placeholder_with_id(id)
 }
 
 /// How long a new dock icon takes to appear, and a removed one to go.
@@ -237,6 +258,33 @@ pub fn vanish_look(t: f32) -> SlotLook {
     let t = t.clamp(0.0, 1.0);
     let close = if t < 0.5 { 4.0 * t.powi(3) } else { 1.0 - (-2.0 * t + 2.0).powi(3) / 2.0 };
     SlotLook { shrink: close, scale: 1.0 - 0.6 * t * t, fade: (t / 0.8).min(1.0) }
+}
+
+/// Progress `t` in `0..=1` at which `appear_look(t).shrink == shrink`.
+fn appear_t_for_shrink(shrink: f32) -> f32 {
+    1.0 - shrink.clamp(0.0, 1.0).cbrt()
+}
+
+/// Progress `t` in `0..=1` at which `vanish_look(t).shrink == shrink`.
+fn vanish_t_for_shrink(shrink: f32) -> f32 {
+    let s = shrink.clamp(0.0, 1.0);
+    if s < 0.5 {
+        (s / 4.0).cbrt()
+    } else {
+        1.0 - ((1.0 - s) / 4.0).cbrt()
+    }
+}
+
+/// Start timestamp so `appear_look` at `now` matches `shrink` seamlessly.
+fn appear_start_for_shrink(now: Duration, shrink: f32) -> Duration {
+    let elapsed = Duration::from_secs_f32(appear_t_for_shrink(shrink) * DOCK_APPEAR.as_secs_f32());
+    now.saturating_sub(elapsed)
+}
+
+/// Start timestamp so `vanish_look` at `now` matches `shrink` seamlessly.
+fn vanish_start_for_shrink(now: Duration, shrink: f32) -> Duration {
+    let elapsed = Duration::from_secs_f32(vanish_t_for_shrink(shrink) * DOCK_VANISH.as_secs_f32());
+    now.saturating_sub(elapsed)
 }
 
 /// An item as the dock shows it: also icons still appearing or already removed but going.
@@ -285,7 +333,7 @@ pub fn merge_display(old: &[DisplaySlot], next: &[DockItemState], now: Duration,
         return out;
     }
     for (i, d) in old.iter().enumerate() {
-        if next.iter().any(|it| it.id == d.item.id) || d.item.id == DROP_PLACEHOLDER_ID {
+        if next.iter().any(|it| it.id == d.item.id) {
             continue;
         }
         // After the nearest earlier neighbour still shown.
@@ -655,6 +703,46 @@ pub fn dock_icon_rect(
     }
 }
 
+/// Computes the insertion slot index (`0..=other_indices.len()`) for a drag at output-local
+/// logical `(x, y)` over or near the dock, or `None` when outside the dock drop zone.
+///
+/// `total_slots` is the current number of slots in the dock (including any active drop
+/// placeholder or moving item); `other_indices` are the slot indices of the stationary items
+/// in visual order. When `launcher_first` is true, slot `0` stays reserved for the launcher.
+#[allow(clippy::too_many_arguments)]
+pub fn dock_drop_slot_at(
+    x: f32,
+    y: f32,
+    output_w: f32,
+    output_h: f32,
+    position: DockPosition,
+    icon_size: u32,
+    total_slots: usize,
+    other_indices: &[usize],
+    launcher_first: bool,
+) -> Option<usize> {
+    let n = total_slots.max(other_indices.len()).max(1);
+    let r = dock_resting_rect(output_w, output_h, position, icon_size, n);
+    let m = DOCK_DROP_ZONE_MARGIN_PX;
+    if x < r.x - m || x > r.x + r.w + m || y < r.y - m || y > r.y + r.h + m {
+        return None;
+    }
+    let vertical = !matches!(position, DockPosition::Bottom);
+    let p = if vertical { y } else { x };
+    let mut slot = 0usize;
+    for (k, &idx) in other_indices.iter().enumerate() {
+        let c = dock_icon_rect(output_w, output_h, position, icon_size, n, idx);
+        let center = if vertical { c.y + c.h * 0.5 } else { c.x + c.w * 0.5 };
+        if p > center {
+            slot = k + 1;
+        }
+    }
+    if launcher_first && !other_indices.is_empty() {
+        slot = slot.max(1);
+    }
+    Some(slot)
+}
+
 /// Computes `(window_rect, hit_rect)` in output-local logical coordinates for the `DockWindow`
 /// Slint layer. `window_rect` includes headroom for magnification, bounce, and tooltips;
 /// `hit_rect` covers only the interactive dock strip so surrounding windows remain clickable.
@@ -847,6 +935,9 @@ pub struct DockLayer {
     /// Modification times of the `applications` folders at the last scan.
     catalog_stamp: Vec<Option<std::time::SystemTime>>,
     icon_cache: HashMap<String, Image>,
+    /// Resolved dock entries without active drop placeholders or drag-reorder preview.
+    base_items: Vec<DockItemState>,
+    /// Active target dock entries (including any open drop placeholder or previewed reorder).
     items: Vec<DockItemState>,
     /// What the dock shows: `items` plus icons still appearing or going away.
     display: Vec<DisplaySlot>,
@@ -854,8 +945,14 @@ pub struct DockLayer {
     model: Rc<VecModel<DockApp>>,
     launching: HashMap<String, LaunchingEntry>,
     accept_pulses: HashMap<String, Duration>,
-    /// Slot where a dragged app would be pinned (placeholder item at this index).
+    /// Slot where a dragged app would be pinned (counted among stationary items).
     drop_slot: Option<usize>,
+    /// Canonical id of an existing dock icon currently preview-moved to `drop_slot` (if already on dock).
+    drop_app_id: Option<String>,
+    /// Active glowing placeholder slot id in `items`/`display` when dragging a new app.
+    active_placeholder_id: Option<String>,
+    /// Monotonic counter for unique placeholder/spacer ids during smooth transitions.
+    drop_seq: u64,
     last_pointer: LogicalPosition,
     pointer_inside: bool,
     /// Time of the last update (slot animations).
@@ -1010,12 +1107,16 @@ impl DockLayer {
             data_dirs,
             catalog,
             icon_cache: HashMap::new(),
+            base_items: Vec::new(),
             items: Vec::new(),
             display: Vec::new(),
             model: Rc::new(VecModel::default()),
             launching: HashMap::new(),
             accept_pulses: HashMap::new(),
             drop_slot: None,
+            drop_app_id: None,
+            active_placeholder_id: None,
+            drop_seq: 0,
             last_pointer: LogicalPosition::new(0.0, 0.0),
             pointer_inside: false,
             last_now: Duration::ZERO,
@@ -1247,11 +1348,27 @@ impl DockLayer {
         if !self.animations_enabled {
             self.launching.clear();
             self.accept_pulses.clear();
+            self.settle_display_immediately();
         }
         if changed {
             self.adapter.request_redraw_now();
         }
         changed
+    }
+
+    fn settle_display_immediately(&mut self) {
+        let had_anim = self
+            .display
+            .iter()
+            .any(|d| d.entering.is_some() || d.leaving.is_some());
+        if had_anim {
+            self.display.retain(|d| d.leaving.is_none());
+            for d in &mut self.display {
+                d.entering = None;
+            }
+            self.recompute_geometry();
+            self.push_items_to_slint(self.last_now);
+        }
     }
 
     /// Current `Theme.accent` colour applied to this layer as `[r, g, b]`.
@@ -1274,6 +1391,7 @@ impl DockLayer {
         if !self.animations_enabled {
             self.launching.clear();
             self.accept_pulses.clear();
+            self.settle_display_immediately();
         }
 
         if self.language != settings.locale.language {
@@ -1353,7 +1471,7 @@ impl DockLayer {
         let tr_fw = self.component.get_tr_firewall().to_string();
         let tr_set = self.component.get_tr_settings().to_string();
 
-        let next_items = resolve_dock_items(&self.pinned, &self.catalog, windows, |id| {
+        let next_base = resolve_dock_items(&self.pinned, &self.catalog, windows, |id| {
             match id.to_ascii_lowercase().as_str() {
                 LAUNCHER_APP_ID => tr_apps.clone(),
                 "favor-files" => tr_files.clone(),
@@ -1369,7 +1487,7 @@ impl DockLayer {
         // Stop bounce as soon as a new window appears for a launching app.
         let mut bounce_changed = false;
         self.launching.retain(|id, entry| {
-            let current_count = next_items
+            let current_count = next_base
                 .iter()
                 .find(|it| it.id == *id)
                 .map(|it| it.window_ids.len())
@@ -1384,17 +1502,18 @@ impl DockLayer {
             }
         });
 
-        let mut next_items = next_items;
-        if let Some(slot) = self.drop_slot {
-            next_items.insert(slot.min(next_items.len()), drop_placeholder());
-        }
-        let items_changed = next_items != self.items;
-        if items_changed || bounce_changed {
-            // No appear animation for the first fill or a placeholder following a drag.
-            let animate = self.animations_enabled && !self.display.is_empty() && self.drop_slot.is_none();
-            self.display = merge_display(&self.display, &next_items, now, animate);
-            self.last_now = now;
-            self.items = next_items;
+        let base_changed = next_base != self.base_items;
+        if base_changed || bounce_changed {
+            self.base_items = next_base;
+            // Drop any preview-moving id that vanished from the dock.
+            if let Some(ref moving) = self.drop_app_id {
+                if !self.base_items.iter().any(|it| &it.id == moving) {
+                    self.drop_app_id = None;
+                }
+            }
+            let animate = self.animations_enabled && !self.display.is_empty();
+            let prev_moving = self.drop_app_id.clone();
+            self.apply_drop_transition(now, prev_moving.as_deref(), animate);
             self.recompute_geometry();
             self.push_items_to_slint(now);
             self.adapter.request_redraw_now();
@@ -1404,74 +1523,446 @@ impl DockLayer {
         }
     }
 
-    /// Slot (0..=items) for a drag at output-local logical `(x, y)` when it is over or near the
-    /// dock; `None` elsewhere. Slots are counted without the placeholder.
-    pub fn drop_slot_at(&self, x: f32, y: f32) -> Option<usize> {
-        let r = self.resting_rect();
-        let m = 36.0;
-        if x < r.x - m || x > r.x + r.w + m || y < r.y - m || y > r.y + r.h + m {
-            return None;
-        }
-        let real: Vec<usize> =
-            (0..self.items.len()).filter(|i| self.items[*i].id != DROP_PLACEHOLDER_ID).collect();
-        let (ow, oh) = (self.output_size.0 as f32, self.output_size.1 as f32);
-        let vertical = !matches!(self.position, DockPosition::Bottom);
-        let n = self.items.len();
-        let mut slot = 0;
-        for (k, idx) in real.iter().enumerate() {
-            let c = dock_icon_rect(ow, oh, self.position, self.icon_size, n, *idx);
-            let center = if vertical { c.y + c.h / 2.0 } else { c.x + c.w / 2.0 };
-            let p = if vertical { y } else { x };
-            if p > center {
-                slot = k + 1;
-            }
-        }
-        // The launcher stays first.
-        if real.first().is_some_and(|i| self.items[*i].id == LAUNCHER_APP_ID) {
-            slot = slot.max(1);
-        }
-        Some(slot)
+    /// Returns `true` when an active drag-and-drop insertion slot is open on the dock.
+    pub fn has_drop_slot(&self) -> bool {
+        self.drop_slot.is_some()
     }
 
-    /// Shows (or moves / hides with `None`) the empty drop slot; neighbours slide apart.
+    /// Current active drop slot index (counted among stationary items), if any.
+    pub fn active_drop_slot(&self) -> Option<usize> {
+        self.drop_slot
+    }
+
+    /// Current animated display slots (including entering/leaving placeholders and spacers).
+    pub fn display_slots(&self) -> &[DisplaySlot] {
+        &self.display
+    }
+
+    fn canonical_app_id(&self, app_id: &str) -> String {
+        if app_id.eq_ignore_ascii_case("org.wezfurlong.wezterm")
+            || app_id.eq_ignore_ascii_case("wezterm")
+        {
+            if let Some(app) = self
+                .catalog
+                .iter()
+                .find(|a| a.id.eq_ignore_ascii_case("favor-terminal"))
+            {
+                return app.id.clone();
+            }
+        }
+        self.catalog
+            .iter()
+            .find(|a| a.id.eq_ignore_ascii_case(app_id))
+            .or_else(|| apps::for_window(&self.catalog, app_id))
+            .map(|a| a.id.clone())
+            .unwrap_or_else(|| app_id.to_string())
+    }
+
+    /// Resolves `app_id` to an existing non-launcher item already present on the dock.
+    fn resolve_existing_drop_app_id(&self, app_id: Option<&str>) -> Option<String> {
+        let raw = app_id?.trim();
+        if raw.is_empty() || raw.eq_ignore_ascii_case(LAUNCHER_APP_ID) {
+            return None;
+        }
+        let canonical = self.canonical_app_id(raw);
+        self.base_items
+            .iter()
+            .find(|it| {
+                it.id != LAUNCHER_APP_ID
+                    && (it.id.eq_ignore_ascii_case(raw)
+                        || it.pin_key.eq_ignore_ascii_case(raw)
+                        || it.id.eq_ignore_ascii_case(&canonical)
+                        || item_matches_window_app_id(it, &self.catalog, raw))
+            })
+            .map(|it| it.id.clone())
+    }
+
+    /// Number of stationary pinned slots (excluding `moving_id`), clamping drop targets into the
+    /// pinned region where `pin_at` inserts.
+    fn pinned_slot_bound(&self, moving_id: Option<&str>) -> usize {
+        self.base_items
+            .iter()
+            .filter(|it| Some(it.id.as_str()) != moving_id)
+            .filter(|it| it.pinned)
+            .count()
+    }
+
+    fn clamp_drop_slot(&self, slot: usize, moving_id: Option<&str>) -> usize {
+        let stationary_count = self
+            .base_items
+            .iter()
+            .filter(|it| Some(it.id.as_str()) != moving_id)
+            .count();
+        let max_slot = self.pinned_slot_bound(moving_id).min(stationary_count);
+        let launcher_first = self
+            .base_items
+            .first()
+            .is_some_and(|it| it.id == LAUNCHER_APP_ID);
+        let min_slot = if launcher_first && max_slot >= 1 { 1 } else { 0 };
+        slot.clamp(min_slot, max_slot)
+    }
+
+    /// Slot (`0..=stationary`) for a drag at output-local logical `(x, y)` when it is over or near
+    /// the dock; `None` elsewhere. Slots are counted without any drop placeholder.
+    pub fn drop_slot_at(&self, x: f32, y: f32) -> Option<usize> {
+        self.drop_slot_at_for_app(x, y, None)
+    }
+
+    /// Like [`Self::drop_slot_at`], accounting for `app_id` if it is already on the dock (so its
+    /// own moving slot is excluded from stationary neighbours and never oscillates).
+    pub fn drop_slot_at_for_app(&self, x: f32, y: f32, app_id: Option<&str>) -> Option<usize> {
+        let moving_id = self.resolve_existing_drop_app_id(app_id);
+        let other_indices: Vec<usize> = self
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(_, it)| {
+                !is_ephemeral_slot_id(&it.id) && Some(it.id.as_str()) != moving_id.as_deref()
+            })
+            .map(|(i, _)| i)
+            .collect();
+        let launcher_first = other_indices
+            .first()
+            .is_some_and(|&i| self.items[i].id == LAUNCHER_APP_ID);
+        let raw = dock_drop_slot_at(
+            x,
+            y,
+            self.output_size.0 as f32,
+            self.output_size.1 as f32,
+            self.position,
+            self.icon_size,
+            self.items.len(),
+            &other_indices,
+            launcher_first,
+        )?;
+        Some(self.clamp_drop_slot(raw, moving_id.as_deref()))
+    }
+
+    /// Shows (or moves / hides with `None`) the empty drop slot; neighbours slide apart smoothly.
     pub fn set_drop_slot(&mut self, slot: Option<usize>, now: Duration) {
-        if self.drop_slot == slot {
+        self.set_drop_target(slot, None, now);
+    }
+
+    /// Shows, moves, or hides the drop target at `slot` for an app drag (`app_id`).
+    ///
+    /// - If `app_id` is new to the dock (or `None`), opens a glowing empty drop slot at `slot`.
+    /// - If `app_id` is already present on the dock, smoothly slides its own icon into `slot`
+    ///   (like reordering) with an accent highlight, and returns it when the cursor leaves.
+    pub fn set_drop_target(&mut self, slot: Option<usize>, app_id: Option<&str>, now: Duration) {
+        let moving_id = slot.and_then(|_| self.resolve_existing_drop_app_id(app_id));
+        let slot = slot.map(|s| self.clamp_drop_slot(s, moving_id.as_deref()));
+        if self.drop_slot == slot && self.drop_app_id == moving_id {
             return;
         }
+        let prev_moving = self.drop_app_id.clone();
         self.drop_slot = slot;
-        self.items.retain(|it| it.id != DROP_PLACEHOLDER_ID);
-        if let Some(s) = slot {
-            let s = s.min(self.items.len());
-            self.items.insert(s, drop_placeholder());
-        }
+        self.drop_app_id = moving_id;
+        let animate = self.animations_enabled && !self.display.is_empty();
+        self.apply_drop_transition(now, prev_moving.as_deref(), animate);
         self.recompute_geometry();
         self.push_items_to_slint(now);
         self.adapter.request_redraw_now();
     }
 
-    /// Slot (counted without the placeholder) of the icon `id`.
+    /// Commits an active drop at the current slot for `pinned_id` right before `pin_at` +
+    /// `sync_windows`, handing off the open placeholder's geometry directly to the newly pinned
+    /// app so the dock does not collapse and re-expand on drop.
+    pub fn commit_drop_slot(&mut self, pinned_id: &str, now: Duration) {
+        let canonical = self.canonical_app_id(pinned_id);
+        if let Some(ref ph_id) = self.active_placeholder_id {
+            let already_shown = self
+                .display
+                .iter()
+                .any(|d| d.item.id == canonical && d.leaving.is_none());
+            if already_shown {
+                self.display.retain(|d| d.item.id != *ph_id);
+            } else if let Some(slot) = self
+                .display
+                .iter_mut()
+                .find(|d| d.item.id == *ph_id && d.leaving.is_none())
+            {
+                slot.item.id = canonical;
+                slot.item.pin_key = pinned_id.to_string();
+                slot.leaving = None;
+                if !self.animations_enabled {
+                    slot.entering = None;
+                }
+            }
+        }
+        self.drop_slot = None;
+        self.drop_app_id = None;
+        self.active_placeholder_id = None;
+        if !self.animations_enabled {
+            self.display.retain(|d| !is_ephemeral_slot_id(&d.item.id) && d.leaving.is_none());
+            for d in &mut self.display {
+                d.entering = None;
+            }
+        }
+        self.items = self.base_items.clone();
+        self.last_now = now;
+        self.recompute_geometry();
+        self.push_items_to_slint(now);
+        self.adapter.request_redraw_now();
+    }
+
+    /// Recomputes `self.items` and updates `self.display` with interruptible appear/vanish
+    /// transitions for drop placeholders, closing spacers, and moving icons.
+    fn apply_drop_transition(
+        &mut self,
+        now: Duration,
+        prev_moving_id: Option<&str>,
+        animate: bool,
+    ) {
+        // Prune already-finished animations so revived/leaving slots reflect live progress.
+        for d in &mut self.display {
+            if !d.animating(now) {
+                d.entering = None;
+            }
+        }
+        self.display.retain(|d| d.leaving.is_none() || d.animating(now));
+
+        let moving_id = self.drop_app_id.clone();
+        let stationary_set: HashSet<&str> = self
+            .base_items
+            .iter()
+            .map(|it| it.id.as_str())
+            .filter(|&id| Some(id) != moving_id.as_deref() && Some(id) != prev_moving_id)
+            .collect();
+
+        // Count how many stationary items appear before index `pos` in a display slice.
+        let stationary_before_in_display = |display: &[DisplaySlot], pos: usize| -> usize {
+            display[..pos]
+                .iter()
+                .filter(|d| d.leaving.is_none() && stationary_set.contains(d.item.id.as_str()))
+                .count()
+        };
+
+        // Compose the target item list for the active drop state.
+        let next_items: Vec<DockItemState> = match (self.drop_slot, moving_id.as_deref()) {
+            (Some(slot), Some(mid)) => {
+                self.active_placeholder_id = None;
+                let mut v = self.base_items.clone();
+                if let Some(orig) = v.iter().position(|it| it.id == mid) {
+                    let moved = v.remove(orig);
+                    let at = slot.min(v.len());
+                    v.insert(at, moved);
+                }
+                v
+            }
+            (Some(slot), None) => {
+                // Reuse an existing placeholder (even if still collapsing) at this exact gap
+                // so rapid hover reversals revive it seamlessly without a jump.
+                let reuse_id = self
+                    .display
+                    .iter()
+                    .enumerate()
+                    .find(|(idx, d)| {
+                        is_drop_placeholder_id(&d.item.id)
+                            && stationary_before_in_display(&self.display, *idx) == slot
+                    })
+                    .map(|(_, d)| d.item.id.clone());
+                let ph_id = match reuse_id {
+                    Some(id) => id,
+                    None => {
+                        self.drop_seq += 1;
+                        format!("{DROP_PLACEHOLDER_PREFIX}{}", self.drop_seq)
+                    }
+                };
+                self.active_placeholder_id = Some(ph_id.clone());
+                let mut v = self.base_items.clone();
+                let at = slot.min(v.len());
+                v.insert(at, drop_placeholder_with_id(ph_id));
+                v
+            }
+            (None, _) => {
+                self.active_placeholder_id = None;
+                self.base_items.clone()
+            }
+        };
+
+        if !animate {
+            self.display = next_items
+                .iter()
+                .map(|it| DisplaySlot {
+                    item: it.clone(),
+                    entering: None,
+                    leaving: None,
+                })
+                .collect();
+            self.items = next_items;
+            self.last_now = now;
+            return;
+        }
+
+        // Detect if a real dock item jumped across stationary neighbours (entering, moving, or
+        // returning home after dragging an already-pinned app).
+        let candidate_moved = moving_id.as_deref().or(prev_moving_id);
+        let moved_id: Option<String> = candidate_moved.and_then(|cid| {
+            let old_pos = self
+                .display
+                .iter()
+                .position(|d| d.item.id == cid && d.leaving.is_none())?;
+            let new_pos = next_items.iter().position(|it| it.id == cid)?;
+            let old_before = stationary_before_in_display(&self.display, old_pos);
+            let new_before = next_items[..new_pos]
+                .iter()
+                .filter(|it| stationary_set.contains(it.id.as_str()))
+                .count();
+            (old_before != new_before).then(|| cid.to_string())
+        });
+
+        // If `moved_id` is landing in a gap where a spacer/placeholder is already collapsing,
+        // consume that ephemeral slot and inherit its current shrink for a seamless handoff.
+        let mut consumed_ephemeral: Option<(String, f32)> = None;
+        if let Some(ref mid) = moved_id {
+            if let Some(new_pos) = next_items.iter().position(|it| &it.id == mid) {
+                let new_before = next_items[..new_pos]
+                    .iter()
+                    .filter(|it| stationary_set.contains(it.id.as_str()))
+                    .count();
+                if let Some((_, d)) = self.display.iter().enumerate().find(|(idx, d)| {
+                    is_ephemeral_slot_id(&d.item.id)
+                        && d.leaving.is_some()
+                        && stationary_before_in_display(&self.display, *idx) == new_before
+                }) {
+                    consumed_ephemeral = Some((d.item.id.clone(), d.look(now).shrink));
+                }
+            }
+        }
+
+        let old = std::mem::take(&mut self.display);
+        let mut out: Vec<DisplaySlot> = next_items
+            .iter()
+            .map(|it| {
+                if moved_id.as_deref() == Some(it.id.as_str()) {
+                    let start = match &consumed_ephemeral {
+                        Some((_, shrink)) => appear_start_for_shrink(now, *shrink),
+                        None => now,
+                    };
+                    return DisplaySlot {
+                        item: it.clone(),
+                        entering: Some(start),
+                        leaving: None,
+                    };
+                }
+                let prev = old.iter().find(|d| d.item.id == it.id);
+                let entering = match prev {
+                    Some(d) if d.leaving.is_none() => d.entering,
+                    Some(d) => Some(appear_start_for_shrink(now, d.look(now).shrink)),
+                    None => Some(now),
+                };
+                DisplaySlot {
+                    item: it.clone(),
+                    entering,
+                    leaving: None,
+                }
+            })
+            .collect();
+
+        // Keep closing slots (gone real items, old placeholders, and invisible closing spacers
+        // left behind by a moved pinned icon) at their relative visual positions.
+        for (i, d) in old.iter().enumerate() {
+            if consumed_ephemeral
+                .as_ref()
+                .is_some_and(|(cid, _)| cid == &d.item.id)
+            {
+                continue;
+            }
+            let anchor_index = |out: &[DisplaySlot]| -> usize {
+                old[..i]
+                    .iter()
+                    .rev()
+                    .filter(|p| moved_id.as_deref() != Some(p.item.id.as_str()))
+                    .find_map(|p| out.iter().position(|o| o.item.id == p.item.id))
+                    .map_or(0, |p| p + 1)
+            };
+            if moved_id.as_deref() == Some(d.item.id.as_str()) && d.leaving.is_none() {
+                let cur_shrink = d.look(now).shrink;
+                if cur_shrink < 0.99 {
+                    self.drop_seq += 1;
+                    let spacer_id = format!("{DROP_SPACER_PREFIX}{}", self.drop_seq);
+                    let at = anchor_index(&out);
+                    out.insert(
+                        at,
+                        DisplaySlot {
+                            item: drop_spacer_with_id(spacer_id),
+                            entering: None,
+                            leaving: Some(vanish_start_for_shrink(now, cur_shrink)),
+                        },
+                    );
+                }
+                continue;
+            }
+            if next_items.iter().any(|it| it.id == d.item.id) {
+                continue;
+            }
+            let cur_shrink = d.look(now).shrink;
+            if cur_shrink >= 0.99 {
+                continue;
+            }
+            let leaving = d
+                .leaving
+                .unwrap_or_else(|| vanish_start_for_shrink(now, cur_shrink));
+            let at = anchor_index(&out);
+            out.insert(
+                at,
+                DisplaySlot {
+                    item: d.item.clone(),
+                    entering: None,
+                    leaving: Some(leaving),
+                },
+            );
+        }
+
+        self.display = out;
+        self.items = next_items;
+        self.last_now = now;
+    }
+
+    /// Slot (counted without placeholders) of the icon `id` in the canonical dock order.
     pub fn slot_of(&self, id: &str) -> Option<usize> {
-        self.items.iter().filter(|it| it.id != DROP_PLACEHOLDER_ID).position(|it| it.id == id)
+        self.base_items.iter().position(|it| it.id == id)
     }
 
     /// The string `id` is pinned under in `Settings.dock.pinned` (its `.desktop` key).
     pub fn pin_key_of(&self, id: &str) -> Option<String> {
-        self.items
+        let canonical = self.canonical_app_id(id);
+        self.base_items
             .iter()
-            .find(|it| it.id == id && it.pinned && !it.pin_key.is_empty())
+            .find(|it| {
+                it.pinned
+                    && !it.pin_key.is_empty()
+                    && (it.id.eq_ignore_ascii_case(id)
+                        || it.pin_key.eq_ignore_ascii_case(id)
+                        || it.id.eq_ignore_ascii_case(&canonical))
+            })
             .map(|it| it.pin_key.clone())
     }
 
     /// Like [`Self::pinned_index_for_slot`] while the icon `dragged` is moved (left out of the
     /// count; `slot` is counted without it too).
-    pub fn pinned_index_for_slot_excluding(&self, slot: usize, stored_pins: &[String], dragged: &str) -> usize {
+    pub fn pinned_index_for_slot_excluding(
+        &self,
+        slot: usize,
+        stored_pins: &[String],
+        dragged: &str,
+    ) -> usize {
+        let canonical = self.canonical_app_id(dragged);
         let before = self
-            .items
+            .base_items
             .iter()
-            .filter(|it| it.id != DROP_PLACEHOLDER_ID && it.id != dragged)
+            .filter(|it| {
+                !it.id.eq_ignore_ascii_case(dragged)
+                    && !it.pin_key.eq_ignore_ascii_case(dragged)
+                    && !it.id.eq_ignore_ascii_case(&canonical)
+            })
             .take(slot)
             .filter(|it| it.pinned)
-            .filter(|it| stored_pins.iter().any(|p| p.eq_ignore_ascii_case(&it.pin_key) || p.eq_ignore_ascii_case(&it.id)))
+            .filter(|it| {
+                stored_pins
+                    .iter()
+                    .any(|p| p.eq_ignore_ascii_case(&it.pin_key) || p.eq_ignore_ascii_case(&it.id))
+            })
             .count();
         before.min(stored_pins.len())
     }
@@ -1480,12 +1971,15 @@ impl DockLayer {
     /// first in the dock; the live-only installer entry is not stored).
     pub fn pinned_index_for_slot(&self, slot: usize, stored_pins: &[String]) -> usize {
         let before = self
-            .items
+            .base_items
             .iter()
-            .filter(|it| it.id != DROP_PLACEHOLDER_ID)
             .take(slot)
             .filter(|it| it.pinned)
-            .filter(|it| stored_pins.iter().any(|p| p.eq_ignore_ascii_case(&it.pin_key) || p.eq_ignore_ascii_case(&it.id)))
+            .filter(|it| {
+                stored_pins
+                    .iter()
+                    .any(|p| p.eq_ignore_ascii_case(&it.pin_key) || p.eq_ignore_ascii_case(&it.id))
+            })
             .count();
         before.min(stored_pins.len())
     }
@@ -1519,15 +2013,16 @@ impl DockLayer {
     }
 
     fn resolve_icon(&mut self, item: &DockItemState) -> Image {
+        if is_ephemeral_slot_id(&item.id) {
+            return Image::default();
+        }
         let cache_key = format!("{}::{}", item.id, item.icon_name);
         if let Some(img) = self.icon_cache.get(&cache_key) {
             return img.clone();
         }
 
         let app_icons = self.component.global::<AppIcons>();
-        let loaded = if item.id == DROP_PLACEHOLDER_ID {
-            Image::default()
-        } else if item.id == LAUNCHER_APP_ID {
+        let loaded = if item.id == LAUNCHER_APP_ID {
             app_icons.get_launcher()
         } else if let Some(path) = apps::find_icon(&self.data_dirs, &item.icon_name)
             .or_else(|| apps::find_icon(&self.data_dirs, &item.id))
@@ -1550,6 +2045,17 @@ impl DockLayer {
         for slot in &slots {
             let item = &slot.item;
             let look = if self.animations_enabled { slot.look(now) } else { SlotLook::REST };
+            let drop_kind = if is_drop_placeholder_id(&item.id) {
+                1
+            } else if is_drop_spacer_id(&item.id) {
+                2
+            } else if self.drop_app_id.as_deref() == Some(item.id.as_str())
+                && slot.leaving.is_none()
+            {
+                3
+            } else {
+                0
+            };
             let icon = self.resolve_icon(item);
             let launch_bounce = self
                 .launching
@@ -1579,7 +2085,8 @@ impl DockLayer {
                 windows: item.window_ids.len() as i32,
                 shrink: look.shrink,
                 scale_delta: look.scale - 1.0,
-                fade: look.fade,
+                fade: if drop_kind == 2 { 1.0 } else { look.fade },
+                drop_kind,
             });
         }
         sync_model(&self.model, slint_items);
@@ -1820,7 +2327,7 @@ mod slot_anim_tests {
     use super::*;
 
     fn item(id: &str) -> DockItemState {
-        DockItemState { id: id.into(), ..drop_placeholder() }
+        drop_placeholder_with_id(id.into())
     }
     fn ids(v: &[DisplaySlot]) -> Vec<&str> {
         v.iter().map(|d| d.item.id.as_str()).collect()
@@ -2347,8 +2854,13 @@ mod tests {
                     vec![DockAction::Clicked("favor-files".to_string())]
                 );
 
-                // Right-click over item 1 opens context menu for "favor-files".
+                // Right-click over item 1 opens context menu on release (not press) so the icon
+                // does not keep pointer capture when the menu opens.
                 dock.on_pointer_button(0x111, true);
+                assert!(
+                    dock.take_actions().is_empty(),
+                    "RMB press must not open dock context menu before release"
+                );
                 dock.on_pointer_button(0x111, false);
                 let rmb = dock.take_actions();
                 assert!(
@@ -2374,5 +2886,171 @@ mod tests {
         assert!(pin_at(&mut v, "firefox", 99));
         assert_eq!(v.last().unwrap(), "firefox");
         assert!(!pin_at(&mut v, "firefox", 99), "same place: no change");
+    }
+
+    #[test]
+    fn dock_drop_slot_at_computes_slot_across_positions_and_respects_launcher() {
+        let (ow, oh, icon) = (1600.0_f32, 1000.0_f32, 48u32);
+        let others = [0usize, 1, 2, 3];
+        for pos in [DockPosition::Bottom, DockPosition::Left, DockPosition::Right] {
+            // Far from dock -> None.
+            assert_eq!(
+                dock_drop_slot_at(ow * 0.5, oh * 0.5, ow, oh, pos, icon, 4, &others, true),
+                None
+            );
+
+            let r0 = dock_icon_rect(ow, oh, pos, icon, 4, 0);
+            let r1 = dock_icon_rect(ow, oh, pos, icon, 4, 1);
+            let r2 = dock_icon_rect(ow, oh, pos, icon, 4, 2);
+            let r3 = dock_icon_rect(ow, oh, pos, icon, 4, 3);
+            let mid = |a: RectF, b: RectF| -> (f32, f32) {
+                (
+                    (a.x + a.w * 0.5 + b.x + b.w * 0.5) * 0.5,
+                    (a.y + a.h * 0.5 + b.y + b.h * 0.5) * 0.5,
+                )
+            };
+
+            // Before launcher stays clamped to slot 1 when launcher_first is true, or 0 otherwise.
+            let before_0 = match pos {
+                DockPosition::Bottom => (r0.x - 4.0, r0.y + r0.h * 0.5),
+                DockPosition::Left | DockPosition::Right => (r0.x + r0.w * 0.5, r0.y - 4.0),
+            };
+            assert_eq!(
+                dock_drop_slot_at(before_0.0, before_0.1, ow, oh, pos, icon, 4, &others, true),
+                Some(1)
+            );
+            assert_eq!(
+                dock_drop_slot_at(before_0.0, before_0.1, ow, oh, pos, icon, 4, &others, false),
+                Some(0)
+            );
+
+            // Between 0 and 1 -> slot 1; between 1 and 2 -> slot 2; between 2 and 3 -> slot 3; past 3 -> slot 4.
+            let (p1x, p1y) = mid(r0, r1);
+            let (p2x, p2y) = mid(r1, r2);
+            let (p3x, p3y) = mid(r2, r3);
+            let after_3 = match pos {
+                DockPosition::Bottom => (r3.right() + 4.0, r3.y + r3.h * 0.5),
+                DockPosition::Left | DockPosition::Right => (r3.x + r3.w * 0.5, r3.bottom() + 4.0),
+            };
+            assert_eq!(dock_drop_slot_at(p1x, p1y, ow, oh, pos, icon, 4, &others, true), Some(1));
+            assert_eq!(dock_drop_slot_at(p2x, p2y, ow, oh, pos, icon, 4, &others, true), Some(2));
+            assert_eq!(dock_drop_slot_at(p3x, p3y, ow, oh, pos, icon, 4, &others, true), Some(3));
+            assert_eq!(
+                dock_drop_slot_at(after_3.0, after_3.1, ow, oh, pos, icon, 4, &others, true),
+                Some(4)
+            );
+        }
+    }
+
+    #[test]
+    fn drop_slot_animates_open_move_collapse_and_snaps_when_animations_off() {
+        let mut settings = Settings::default();
+        settings.appearance.animations = true;
+        settings.dock.pinned = vec![
+            "favor-launcher".into(),
+            "favor-files".into(),
+            "favor-store".into(),
+            "favor-settings".into(),
+        ];
+        let mut dock = DockLayer::new_software(1280, 800, 1.0, Path::new("/nonexistent"), &settings)
+            .expect("create software dock");
+        let base_count = dock.items().len();
+        assert_eq!(base_count, 4);
+
+        // 1. Hover new app at slot 2 -> placeholder enters with spring animation.
+        let t0 = Duration::from_secs(10);
+        dock.set_drop_target(Some(2), Some("firefox"), t0);
+        assert_eq!(dock.active_drop_slot(), Some(2));
+        assert!(dock.is_bouncing(), "drop slot appear must animate");
+        let ph = dock
+            .display_slots()
+            .iter()
+            .find(|d| is_drop_placeholder_id(&d.item.id))
+            .expect("placeholder present in display");
+        assert_eq!(ph.entering, Some(t0));
+        assert!(ph.leaving.is_none());
+        let mid = ph.look(t0 + Duration::from_millis(160));
+        assert!(mid.shrink > 0.0 && mid.shrink < 0.5, "mid shrink {}", mid.shrink);
+
+        // 2. Move to slot 3 -> old placeholder leaves smoothly while new one enters.
+        let t1 = t0 + Duration::from_millis(160);
+        dock.set_drop_target(Some(3), Some("firefox"), t1);
+        let leaving_ph = dock
+            .display_slots()
+            .iter()
+            .filter(|d| is_drop_placeholder_id(&d.item.id) && d.leaving.is_some())
+            .count();
+        let entering_ph = dock
+            .display_slots()
+            .iter()
+            .filter(|d| is_drop_placeholder_id(&d.item.id) && d.entering.is_some() && d.leaving.is_none())
+            .count();
+        assert_eq!(leaving_ph, 1);
+        assert_eq!(entering_ph, 1);
+
+        // 3. Leave dock -> active placeholder collapses smoothly and disappears after DOCK_VANISH.
+        let t2 = t1 + Duration::from_millis(400);
+        dock.tick_bounce(t2);
+        dock.set_drop_target(None, None, t2);
+        assert!(
+            dock.display_slots()
+                .iter()
+                .any(|d| is_drop_placeholder_id(&d.item.id) && d.leaving.is_some()),
+            "placeholder should collapse smoothly on leave"
+        );
+        let t3 = t2 + DOCK_VANISH + Duration::from_millis(50);
+        assert!(!dock.tick_bounce(t3));
+        assert!(dock
+            .display_slots()
+            .iter()
+            .all(|d| !is_ephemeral_slot_id(&d.item.id)));
+
+        // 4. Existing pinned app ("favor-files") dragged to slot 3 -> moves instead of adding "+".
+        let t4 = t3 + Duration::from_secs(1);
+        dock.set_drop_target(Some(3), Some("favor-files"), t4);
+        assert!(
+            dock.display_slots()
+                .iter()
+                .all(|d| !is_drop_placeholder_id(&d.item.id)),
+            "pinned app drag should move its own icon, not add an empty placeholder"
+        );
+        let target_ids: Vec<&str> = dock.items().iter().map(|it| it.id.as_str()).collect();
+        assert_eq!(
+            target_ids,
+            ["favor-launcher", "favor-store", "favor-settings", "favor-files"]
+        );
+        assert!(
+            dock.display_slots()
+                .iter()
+                .any(|d| is_drop_spacer_id(&d.item.id) && d.leaving.is_some()),
+            "old position should close smoothly via invisible spacer"
+        );
+
+        // 5. Animations OFF -> drop slot opens and closes immediately with zero animation,
+        // and renders cleanly in both dark and light themes with a wider glass pill.
+        settings.appearance.animations = false;
+        dock.apply_settings(&settings);
+        let t5 = t4 + Duration::from_secs(1);
+        dock.set_drop_target(None, None, t5);
+        let rest_w = dock.window_rect().w;
+        dock.set_drop_target(Some(2), Some("firefox"), t5);
+        assert!(!dock.is_bouncing());
+        assert_eq!(dock.display_slots().len(), base_count + 1);
+        assert!(dock.display_slots().iter().all(|d| d.entering.is_none() && d.leaving.is_none()));
+        assert!(
+            dock.window_rect().w > rest_w,
+            "dock pill should widen when drop slot is open"
+        );
+        let dark_frame = dock.render_software_if_needed().expect("dark drop-slot frame");
+        assert!(dark_frame.rgba.chunks_exact(4).any(|px| px[3] > 0));
+
+        settings.appearance.dark = false;
+        dock.apply_settings(&settings);
+        let light_frame = dock.render_software_if_needed().expect("light drop-slot frame");
+        assert!(light_frame.rgba.chunks_exact(4).any(|px| px[3] > 0));
+
+        dock.set_drop_target(None, None, t5 + Duration::from_millis(10));
+        assert_eq!(dock.display_slots().len(), base_count);
+        assert_eq!(dock.window_rect().w, rest_w);
     }
 }

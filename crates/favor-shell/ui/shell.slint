@@ -1,7 +1,7 @@
 // FavorOS built-in shell layers. The compositor creates one Slint window per layer and feeds
 // `ShellState`; `ShellPreview` composes everything for off-screen screenshots.
 import { Theme, Icons, AppIcons } from "@favor";
-import { ShellState, DockApp, Notice, DayCell, AppTile, MenuItem, ContextMenu, TrayIcon } from "common.slint";
+import { ShellState, DockApp, Notice, DayCell, AppTile, MenuItem, ContextMenu, TrayIcon, WifiNetItem, BtDeviceItem } from "common.slint";
 import { Panel } from "panel.slint";
 import { Dock } from "dock.slint";
 import { DockPreview, DockPreviewItem } from "dock_preview.slint";
@@ -12,7 +12,7 @@ import { Overview, OverviewWindow, WorkspaceThumb, LauncherApp, FileResult, Wind
 import { LockScreen, LockUser, Osd, Banner, LayoutSwitcher, LayoutTile } from "lock.slint";
 import { ScreenshotOverlay, ScreenshotWindowItem } from "screenshot.slint";
 import { WindowTitleBar } from "titlebar.slint";
-export { Theme, Icons, AppIcons, ShellState, Greeting, DockApp, DockPreviewItem, Notice, DayCell, OverviewWindow, WorkspaceThumb, LauncherApp, FileResult, DesktopItem, SwitcherItem, MenuItem, TrayIcon, ScreenshotWindowItem, WindowTitleBar, LayoutTile }
+export { Theme, Icons, AppIcons, ShellState, Greeting, DockApp, DockPreviewItem, Notice, DayCell, WifiNetItem, BtDeviceItem, OverviewWindow, WorkspaceThumb, LauncherApp, FileResult, DesktopItem, SwitcherItem, MenuItem, TrayIcon, ScreenshotWindowItem, WindowTitleBar, LayoutTile }
 
 export struct BannerItem {
     notice: Notice,
@@ -510,8 +510,22 @@ export component ControlCenterWindow inherits Window {
     in-out property <bool> dark <=> Theme.dark;
     in-out property <color> accent <=> Theme.accent;
     in-out property <bool> animations <=> Theme.animations;
+    in-out property <int> expanded-drawer <=> cc.expanded-drawer;
+    in-out property <string> pending-wifi-ssid <=> cc.pending-wifi-ssid;
+    in-out property <string> wifi-password <=> cc.wifi-password;
+    in-out property <bool> show-wifi-password <=> cc.show-wifi-password;
+    in-out property <bool> sinks-open <=> cc.sinks-open;
     callback wifi-toggled();
+    callback wifi-drawer-opened();
+    callback wifi-rescan();
+    callback wifi-connect(string, string);
+    callback open-wifi-settings();
     callback bt-toggled();
+    callback bt-drawer-opened();
+    callback bt-rescan();
+    callback bt-device-toggled(string, bool);
+    callback open-bt-settings();
+    callback password-input-active(bool);
     callback dnd-toggled();
     callback theme-toggled();
     callback airplane-toggled();
@@ -537,7 +551,16 @@ export component ControlCenterWindow inherits Window {
         x: 32px;
         y: 24px;
         wifi-toggled => { root.wifi-toggled(); }
+        wifi-drawer-opened => { root.wifi-drawer-opened(); }
+        wifi-rescan => { root.wifi-rescan(); }
+        wifi-connect(ssid, pw) => { root.wifi-connect(ssid, pw); }
+        open-wifi-settings => { root.open-wifi-settings(); }
         bt-toggled => { root.bt-toggled(); }
+        bt-drawer-opened => { root.bt-drawer-opened(); }
+        bt-rescan => { root.bt-rescan(); }
+        bt-device-toggled(mac, connect) => { root.bt-device-toggled(mac, connect); }
+        open-bt-settings => { root.open-bt-settings(); }
+        password-input-active(active) => { root.password-input-active(active); }
         dnd-toggled => { root.dnd-toggled(); }
         theme-toggled => { root.theme-toggled(); }
         airplane-toggled => { root.airplane-toggled(); }
@@ -817,6 +840,9 @@ export component ShellPreview inherits Window {
     in property <string> month-title;
     in property <[string]> weekdays;
     in-out property <bool> control-open;
+    in-out property <int> control-expanded-drawer: 0;
+    in-out property <string> control-pending-wifi-ssid: "";
+    in-out property <string> control-wifi-password: "";
     in-out property <bool> calendar-open;
     in-out property <bool> power-open;
     in property <bool> window-demo: true;
@@ -1121,6 +1147,9 @@ export component ShellPreview inherits Window {
     if root.control-open: ControlCenter {
         x: parent.width - self.width - 10px;
         y: 42px;
+        expanded-drawer <=> root.control-expanded-drawer;
+        pending-wifi-ssid <=> root.control-pending-wifi-ssid;
+        wifi-password <=> root.control-wifi-password;
         theme-toggled => { Theme.dark = !Theme.dark; }
         dnd-toggled => { ShellState.dnd = !ShellState.dnd; }
         wifi-toggled => { ShellState.wifi-on = !ShellState.wifi-on; }

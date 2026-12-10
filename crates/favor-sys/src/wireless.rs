@@ -136,6 +136,87 @@ pub fn query_iface_ipv4(iface: &str) -> Option<String> {
     None
 }
 
+/// Maps a 0..=100 Wi-Fi signal percentage to 1..=3 signal bars.
+pub fn signal_pct_to_bars(pct: u8) -> i32 {
+    if pct >= 66 {
+        3
+    } else if pct >= 33 {
+        2
+    } else {
+        1
+    }
+}
+
+/// Scans nearby Wi-Fi networks only (without modifying rfkill or probing Bluetooth).
+pub fn scan_wifi_only() -> (Option<String>, Vec<WifiNetwork>) {
+    let Some(iface) = detect_wifi_interface() else {
+        return (None, Vec::new());
+    };
+    let mut connected_ssid = query_connected_ssid(&iface);
+    let mut networks = Command::new("iw")
+        .args(["dev", &iface, "scan"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| parse_iw_scan(&String::from_utf8_lossy(&o.stdout), connected_ssid.as_deref()))
+        .unwrap_or_default();
+
+    if networks.is_empty() && !is_standalone_favoros() {
+        if let Ok(out) = Command::new("nmcli")
+            .args(["-t", "-f", "ACTIVE,SSID,SIGNAL,SECURITY", "dev", "wifi", "list"])
+            .output()
+        {
+            if out.status.success() {
+                networks = parse_nmcli_wifi(&String::from_utf8_lossy(&out.stdout));
+                if connected_ssid.is_none() {
+                    connected_ssid = networks
+                        .iter()
+                        .find(|n| n.connected)
+                        .map(|n| n.ssid.clone());
+                }
+            }
+        }
+    }
+    (connected_ssid, networks)
+}
+
+/// Parses `nmcli -t -f TYPE,NAME connection show` output into saved Wi-Fi connection names.
+pub fn parse_nmcli_saved_wifi(raw: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for line in raw.lines() {
+        if let Some((kind, name)) = line.split_once(':') {
+            let k = kind.trim();
+            let n = name.trim();
+            if (k == "802-11-wireless" || k == "wifi") && !n.is_empty() && !out.iter().any(|x| x == n) {
+                out.push(n.to_string());
+            }
+        }
+    }
+    out
+}
+
+/// Returns SSIDs that already have saved credentials (wpa_supplicant config, plus nmcli on host).
+pub fn saved_wifi_ssids() -> Vec<String> {
+    let mut out = saved_networks(
+        &fs::read_to_string("/var/lib/favoros/wpa_supplicant.conf").unwrap_or_default(),
+    );
+    if !is_standalone_favoros() && Path::new("/usr/bin/nmcli").exists() {
+        if let Ok(out_cmd) = Command::new("nmcli")
+            .args(["-t", "-f", "TYPE,NAME", "connection", "show"])
+            .output()
+        {
+            if out_cmd.status.success() {
+                for name in parse_nmcli_saved_wifi(&String::from_utf8_lossy(&out_cmd.stdout)) {
+                    if !out.iter().any(|x| x == &name) {
+                        out.push(name);
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
 /// Scans nearby Wi-Fi networks using real `iw dev <iface> scan` (standalone FavorOS) or `nmcli` fallback.
 pub fn scan_wifi_networks() -> WirelessSnapshot {
     let mut snap = WirelessSnapshot { wifi_iface: detect_wifi_interface(), ..Default::default() };
@@ -634,6 +715,59 @@ fn has_hci_adapter() -> bool {
 fn is_mac_only_name(name: &str, mac: &str) -> bool {
     let norm = name.replace('-', ":");
     norm.eq_ignore_ascii_case(mac) || name.is_empty()
+}
+
+/// Probes paired Bluetooth devices with type icon, connection state, and battery percentage.
+pub fn probe_paired_bluetooth_devices() -> Vec<BtDeviceDetail> {
+    let raw = Command::new("bluetoothctl")
+        .args(["devices", "Paired"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+
+    let base_devs = match raw {
+        Some(text) if !text.contains("Invalid") => parse_bluetoothctl_devices(&text),
+        _ => {
+            let (st, all) = probe_bluetooth_detailed();
+            if !st.available {
+                return Vec::new();
+            }
+            return all.into_iter().filter(|d| d.paired).collect();
+        }
+    };
+
+    let mut details = Vec::with_capacity(base_devs.len());
+    for d in base_devs {
+        let mut detail = match Command::new("bluetoothctl").args(["info", &d.mac]).output() {
+            Ok(info) if info.status.success() => {
+                parse_bluetoothctl_info(&d.mac, &String::from_utf8_lossy(&info.stdout))
+            }
+            _ => BtDeviceDetail {
+                mac: d.mac.clone(),
+                name: d.name.clone(),
+                icon: String::new(),
+                paired: true,
+                trusted: false,
+                connected: false,
+                rssi: None,
+                battery_pct: None,
+            },
+        };
+        if detail.name.is_empty() && !d.name.is_empty() {
+            detail.name = d.name;
+        }
+        if detail.paired {
+            details.push(detail);
+        }
+    }
+
+    details.sort_by(|a, b| {
+        b.connected
+            .cmp(&a.connected)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+    details
 }
 
 /// Probes Bluetooth adapter and detailed device list without blocking on Wi-Fi.
@@ -1256,5 +1390,14 @@ mod saved_tests {
         assert!(c2.contains("psk=\"p@ss\""), "saved key reused: {c2}");
         let c = forget_network(&c, "Cafe");
         assert_eq!(saved_networks(&c), vec!["Office \"5G\"", "Home"]);
+
+        assert_eq!(signal_pct_to_bars(90), 3);
+        assert_eq!(signal_pct_to_bars(66), 3);
+        assert_eq!(signal_pct_to_bars(50), 2);
+        assert_eq!(signal_pct_to_bars(33), 2);
+        assert_eq!(signal_pct_to_bars(15), 1);
+
+        let nm = "802-11-wireless:Home-5G\n802-3-ethernet:Wired connection 1\nwifi:Office\n";
+        assert_eq!(parse_nmcli_saved_wifi(nm), vec!["Home-5G", "Office"]);
     }
 }

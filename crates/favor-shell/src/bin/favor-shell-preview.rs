@@ -16,9 +16,9 @@ use favor_shell::dock_preview::compute_dock_preview_layout;
 use favor_shell::overview::{arrange, Rect};
 use favor_shell::screenshot::arrange_picker_windows;
 use favor_shell::ui::{
-    DayCell, DesktopItem, DockApp, DockPreviewItem, Greeting, Icons, LauncherApp, MenuItem, Notice,
-    OverviewWindow, ScreenshotWindowItem, ShellPreview, ShellState, SwitcherItem, Theme,
-    WorkspaceThumb,
+    BtDeviceItem, DayCell, DesktopItem, DockApp, DockPreviewItem, Greeting, Icons, LauncherApp,
+    MenuItem, Notice, OverviewWindow, ScreenshotWindowItem, ShellPreview, ShellState, SwitcherItem,
+    Theme, WifiNetItem, WorkspaceThumb,
 };
 
 struct Offscreen {
@@ -1586,6 +1586,162 @@ fn render_desktop_previews(out: &Path) -> Result<usize, Box<dyn std::error::Erro
     Ok(written)
 }
 
+fn render_quick_settings_previews(out: &Path) -> Result<usize, Box<dyn std::error::Error>> {
+    std::fs::create_dir_all(out)?;
+    favor_ui::apply_language("ru");
+
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    let (platform, _clock) = Offscreen::new(window.clone());
+    slint::platform::set_platform(Box::new(platform)).map_err(|e| format!("{e}"))?;
+    let ui = ShellPreview::new()?;
+    populate_preview_ui(&ui);
+
+    let (w, h) = (1440u32, 900u32);
+    window.set_size(slint::PhysicalSize::new(w, h));
+    ui.show()?;
+
+    let repo_docs = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/wallpapers");
+    let wp_dark = Image::load_from_path(&repo_docs.join("aurora-desktop.png")).unwrap_or_default();
+    let wp_light = {
+        let mut img = image::RgbaImage::new(w, h);
+        for y in 0..h {
+            let ty = y as f32 / h as f32;
+            for x in 0..w {
+                let tx = x as f32 / w as f32;
+                let wave = ((tx * std::f32::consts::PI * 1.4 + ty * 1.8).sin() * 0.5 + 0.5) * 18.0;
+                let r = (218.0 + ty * 22.0 - tx * 14.0 + wave * 0.5).clamp(0.0, 255.0) as u8;
+                let g = (232.0 + ty * 14.0 - tx * 6.0 + wave * 0.4).clamp(0.0, 255.0) as u8;
+                let b = (250.0 - ty * 8.0 + tx * 4.0).clamp(0.0, 255.0) as u8;
+                img.put_pixel(x, y, image::Rgba([r, g, b, 255]));
+            }
+        }
+        let buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(img.as_raw(), w, h);
+        Image::from_rgba8(buf)
+    };
+
+    let st = ui.global::<ShellState>();
+    st.set_has_wifi(true);
+    st.set_wifi_on(true);
+    st.set_wifi_signal(3);
+    st.set_wifi_ssid("Home-5G".into());
+    st.set_wifi_networks(ModelRc::new(VecModel::from(vec![
+        WifiNetItem {
+            ssid: "Home-5G".into(),
+            bars: 3,
+            secured: true,
+            saved: true,
+            connected: true,
+            connecting: false,
+        },
+        WifiNetItem {
+            ssid: "Office-5G".into(),
+            bars: 3,
+            secured: true,
+            saved: false,
+            connected: false,
+            connecting: false,
+        },
+        WifiNetItem {
+            ssid: "Studio_Guest".into(),
+            bars: 2,
+            secured: true,
+            saved: true,
+            connected: false,
+            connecting: false,
+        },
+        WifiNetItem {
+            ssid: "CoffeeSpot Free".into(),
+            bars: 1,
+            secured: false,
+            saved: false,
+            connected: false,
+            connecting: false,
+        },
+    ])));
+    st.set_has_bt(true);
+    st.set_bt_on(true);
+    st.set_bt_device("Sony WH-1000XM5".into());
+    st.set_bt_devices(ModelRc::new(VecModel::from(vec![
+        BtDeviceItem {
+            mac: "AA:BB:CC:11:22:33".into(),
+            name: "Sony WH-1000XM5".into(),
+            icon: "audio-headphones".into(),
+            connected: true,
+            battery: 85,
+            busy: false,
+        },
+        BtDeviceItem {
+            mac: "AA:BB:CC:44:55:66".into(),
+            name: "MX Master 3S".into(),
+            icon: "input-mouse".into(),
+            connected: true,
+            battery: -1,
+            busy: false,
+        },
+        BtDeviceItem {
+            mac: "AA:BB:CC:77:88:99".into(),
+            name: "Keychron K2 Pro".into(),
+            icon: "input-keyboard".into(),
+            connected: false,
+            battery: -1,
+            busy: false,
+        },
+    ])));
+
+    let mut written = 0usize;
+    for dark in [true, false] {
+        let theme = favor_shell::ShellTheme {
+            dark,
+            accent_rgb: favor_shell::accent_rgb(Accent::Ocean),
+            animations: false,
+            high_contrast: false,
+            large_text: false,
+        };
+        let _ = favor_shell::apply_theme_to_global(&ui.global::<Theme>(), theme);
+        ui.set_wallpaper(if dark { wp_dark.clone() } else { wp_light.clone() });
+        ui.set_light_wallpaper(!dark);
+        ui.set_overview_open(false);
+        ui.set_lock_open(false);
+        ui.set_power_open(false);
+        ui.set_calendar_open(false);
+        ui.set_menu_open(false);
+        ui.set_switcher_open(false);
+        ui.set_osd_open(false);
+        ui.set_banner_open(false);
+        ui.set_dock_preview_open(false);
+        ui.set_screenshot_open(false);
+        ui.set_control_open(true);
+
+        let suffix = if dark { "dark" } else { "light" };
+
+        // 1. Wi-Fi drawer expanded (with scanning indicator active)
+        st.set_wifi_scanning(true);
+        st.set_bt_scanning(false);
+        ui.set_control_pending_wifi_ssid("".into());
+        ui.set_control_wifi_password("".into());
+        ui.set_control_expanded_drawer(1);
+        save_frame(&window, w, h, &out.join(format!("qs-wifi-{suffix}.png")))?;
+        written += 1;
+
+        // 2. Wi-Fi drawer with inline password field expanded under "Office-5G"
+        st.set_wifi_scanning(false);
+        ui.set_control_pending_wifi_ssid("Office-5G".into());
+        ui.set_control_wifi_password("secret123".into());
+        ui.set_control_expanded_drawer(1);
+        save_frame(&window, w, h, &out.join(format!("qs-wifi-password-{suffix}.png")))?;
+        written += 1;
+
+        // 3. Bluetooth drawer expanded (paired devices with type icons & battery)
+        ui.set_control_pending_wifi_ssid("".into());
+        ui.set_control_wifi_password("".into());
+        ui.set_control_expanded_drawer(2);
+        save_frame(&window, w, h, &out.join(format!("qs-bt-{suffix}.png")))?;
+        written += 1;
+    }
+
+    Ok(written)
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).map(String::as_str) == Some("--accents") {
@@ -1618,6 +1774,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .map(PathBuf::from)
             .unwrap_or_else(default_desktop_out_dir);
         render_desktop_previews(&out)?;
+        return Ok(());
+    }
+    if args.get(1).map(String::as_str) == Some("--quick-settings") {
+        let out = args
+            .get(2)
+            .map(PathBuf::from)
+            .unwrap_or_else(default_screenshot_out_dir);
+        render_quick_settings_previews(&out)?;
         return Ok(());
     }
 
@@ -1718,5 +1882,14 @@ mod tests {
         let out = default_desktop_out_dir();
         let written = render_desktop_previews(&out).expect("render desktop previews");
         assert_eq!(written, 12);
+    }
+
+    /// Generates Quick Settings Wi-Fi / Bluetooth expandable drawer previews (dark + light).
+    #[test]
+    #[ignore]
+    fn generate_quick_settings_drawer_previews() {
+        let out = std::env::temp_dir().join("favor-qs-drawer-previews");
+        let written = render_quick_settings_previews(&out).expect("render quick settings previews");
+        assert_eq!(written, 6);
     }
 }

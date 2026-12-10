@@ -2105,6 +2105,8 @@ smithay::backend::renderer::element::render_elements! {
     Mica=MicaUnderlayElement,
     ThemeReveal=ThemeRevealElement,
     ShellTexture=ShellGlesTextureElement,
+    CroppedShell=CropRenderElement<ShellGlesTextureElement>,
+    CroppedMemory=CropRenderElement<MemoryRenderBufferRenderElement<R>>,
     CachedWallpaper=CachedWallpaperElement,
     WallpaperImage=WallpaperImageElement,
     Shader=FavorPixelShaderElement,
@@ -2128,6 +2130,8 @@ impl<R: FavorRenderer, E: RenderElement<R> + std::fmt::Debug> std::fmt::Debug
             Self::Mica(arg0) => f.debug_tuple("Mica").field(arg0).finish(),
             Self::ThemeReveal(arg0) => f.debug_tuple("ThemeReveal").field(arg0).finish(),
             Self::ShellTexture(arg0) => f.debug_tuple("ShellTexture").field(arg0).finish(),
+            Self::CroppedShell(arg0) => f.debug_tuple("CroppedShell").field(arg0).finish(),
+            Self::CroppedMemory(arg0) => f.debug_tuple("CroppedMemory").field(arg0).finish(),
             Self::CachedWallpaper(arg0) => f.debug_tuple("CachedWallpaper").field(arg0).finish(),
             Self::WallpaperImage(arg0) => f.debug_tuple("WallpaperImage").field(arg0).finish(),
             Self::Shader(arg0) => f.debug_tuple("Shader").field(arg0).finish(),
@@ -3978,6 +3982,48 @@ where
         }
     }
 
+    let overview_active_here = builtin_shell.is_overview_visible_on(output, primary_output_name);
+    let desktop_dragging_icons =
+        !overview_active_here && builtin_shell.is_desktop_dragging_icons();
+    let has_visible_windows = desktop_dragging_icons && {
+        let active_ws = wm.workspaces.active();
+        wm.visible_windows_on_workspace(active_ws)
+            .any(|w| w.window.alive() && (w.placed || w.window.geometry().size.w > 0))
+    };
+    let drag_z = drag_overlay_z_order(
+        overview_active_here,
+        builtin_shell.is_overview_app_dragging(),
+        desktop_dragging_icons,
+        has_visible_windows,
+    );
+
+    // Dragged app/shortcut icons always render above the dock and every shell layer
+    // (Wayland `dnd_icon` is already above all layers inside `custom_elements`).
+    match drag_z {
+        DragOverlayZOrder::OverviewFull => {
+            if let Some(ov_elem) =
+                builtin_shell.render_overview_element(output, primary_output_name, renderer)
+            {
+                elements.push(ov_elem);
+            }
+        }
+        DragOverlayZOrder::DesktopFull => {
+            if let Some(desktop_elem) =
+                builtin_shell.render_desktop_element(output, primary_output_name, renderer)
+            {
+                elements.push(desktop_elem);
+            }
+        }
+        DragOverlayZOrder::DesktopDockCrop => {
+            if let Some(crop_elem) =
+                builtin_shell.render_desktop_dock_drag_overlay(output, primary_output_name, renderer)
+            {
+                elements.push(crop_elem);
+            }
+        }
+        DragOverlayZOrder::None => {}
+    }
+
     // Layer-shell Overlay surfaces.
     elements.extend(collect_layer_elements(
         renderer,
@@ -4054,15 +4100,16 @@ where
         &[WlrLayer::Top],
     ));
 
-    let overview_active_here = builtin_shell.is_overview_visible_on(output, primary_output_name);
-
     if overview_active_here {
         // 1. Overview Slint chrome (search, workspace strip, card titles/hover/close, app grid)
-        //    rendered ABOVE the real window textures.
-        if let Some(ov_elem) =
-            builtin_shell.render_overview_element(output, primary_output_name, renderer)
-        {
-            elements.push(ov_elem);
+        //    rendered ABOVE the real window textures (already elevated above shell layers when
+        //    an app tile is being dragged).
+        if drag_z != DragOverlayZOrder::OverviewFull {
+            if let Some(ov_elem) =
+                builtin_shell.render_overview_element(output, primary_output_name, renderer)
+            {
+                elements.push(ov_elem);
+            }
         }
 
         // 2. Real window textures animated between their normal positions and `arrange()`
@@ -4303,10 +4350,12 @@ where
             scale,
             &[WlrLayer::Bottom, WlrLayer::Background],
         );
-        if let Some(desktop_elem) =
-            builtin_shell.render_desktop_element(output, primary_output_name, renderer)
-        {
-            desktop_and_bottom.push(desktop_elem);
+        if drag_z != DragOverlayZOrder::DesktopFull {
+            if let Some(desktop_elem) =
+                builtin_shell.render_desktop_element(output, primary_output_name, renderer)
+            {
+                desktop_and_bottom.push(desktop_elem);
+            }
         }
 
         let mut layers_bottom_to_top: Vec<Vec<OutputRenderElements<R, WindowRenderElement<R>>>> =
@@ -5277,9 +5326,69 @@ pub fn fulfill_screencopies<R>(
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DragOverlayZOrder {
+    /// No shell drag overlay needs elevation above the dock.
+    None,
+    /// Overview app-grid drag: render transparent Overview chrome above all shell layers.
+    OverviewFull,
+    /// Desktop icon drag with no visible windows: render Desktop above all shell layers.
+    DesktopFull,
+    /// Desktop icon drag with open windows: render a dock-region crop of Desktop above the dock.
+    DesktopDockCrop,
+}
+
+pub(crate) fn drag_overlay_z_order(
+    overview_active_here: bool,
+    overview_app_dragging: bool,
+    desktop_dragging_icons: bool,
+    has_visible_windows: bool,
+) -> DragOverlayZOrder {
+    if overview_active_here && overview_app_dragging {
+        DragOverlayZOrder::OverviewFull
+    } else if !overview_active_here && desktop_dragging_icons {
+        if has_visible_windows {
+            DragOverlayZOrder::DesktopDockCrop
+        } else {
+            DragOverlayZOrder::DesktopFull
+        }
+    } else {
+        DragOverlayZOrder::None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drag_overlay_z_order_elevates_dragged_icon_above_dock_and_shell_layers() {
+        assert_eq!(
+            drag_overlay_z_order(false, false, false, false),
+            DragOverlayZOrder::None
+        );
+        assert_eq!(
+            drag_overlay_z_order(true, false, false, true),
+            DragOverlayZOrder::None
+        );
+        assert_eq!(
+            drag_overlay_z_order(true, true, false, true),
+            DragOverlayZOrder::OverviewFull
+        );
+        assert_eq!(
+            drag_overlay_z_order(false, false, true, false),
+            DragOverlayZOrder::DesktopFull
+        );
+        assert_eq!(
+            drag_overlay_z_order(false, false, true, true),
+            DragOverlayZOrder::DesktopDockCrop
+        );
+        // Overview drag takes priority over any stale desktop flag when Overview is active.
+        assert_eq!(
+            drag_overlay_z_order(true, true, true, false),
+            DragOverlayZOrder::OverviewFull
+        );
+    }
 
     #[test]
     fn frag_to_phys_roundtrips_normal_and_flipped180() {

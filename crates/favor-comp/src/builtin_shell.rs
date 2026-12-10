@@ -20,6 +20,7 @@ use smithay::{
             element::{
                 memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement},
                 solid::{SolidColorBuffer, SolidColorRenderElement},
+                utils::CropRenderElement,
                 Element, Id, Kind, RenderElement, UnderlyingStorage,
             },
             gles::{ffi, GlesRenderer, GlesTexture},
@@ -48,6 +49,7 @@ use smithay::{
 use tracing::{debug, info, warn};
 use favor_config::DockPosition;
 use favor_shell::{
+    app_grid::{self, GridItem},
     context_menu::{ContextMenuLayer, MenuActivation},
     control::{
         BannerAction, BannerLayer, CalendarAction, CalendarLayer, ControlAction,
@@ -479,6 +481,65 @@ impl LayerBacking {
             _ => None,
         }
     }
+
+    fn render_element_cropped<R>(
+        &self,
+        renderer: &mut R,
+        scale: Scale<f64>,
+        crop_logical: Rectangle<i32, Logical>,
+    ) -> Option<OutputRenderElements<R, WindowRenderElement<R>>>
+    where
+        R: FavorRenderer,
+        R::TextureId: Clone + Send + Texture + 'static,
+    {
+        if crop_logical.size.w <= 0 || crop_logical.size.h <= 0 {
+            return None;
+        }
+        let crop_phys = crop_logical.to_physical_precise_round(scale);
+        match self {
+            Self::Gles {
+                id,
+                texture: Some(texture),
+                damage,
+                logical_rect,
+                ..
+            } => {
+                let elem = ShellGlesTextureElement::new(
+                    id.clone(),
+                    texture.clone(),
+                    *logical_rect,
+                    damage.snapshot(),
+                );
+                CropRenderElement::from_element(elem, scale, crop_phys)
+                    .map(OutputRenderElements::CroppedShell)
+            }
+            Self::Software {
+                buffer,
+                phys_size,
+                logical_rect,
+            } => {
+                let src = Rectangle::from_size(phys_size.to_f64());
+                let loc_phys = logical_rect.loc.to_f64().to_physical(scale);
+                match MemoryRenderBufferRenderElement::from_buffer(
+                    renderer,
+                    loc_phys,
+                    buffer,
+                    Some(1.0),
+                    Some(src),
+                    Some(logical_rect.size),
+                    Kind::Unspecified,
+                ) {
+                    Ok(elem) => CropRenderElement::from_element(elem, scale, crop_phys)
+                        .map(OutputRenderElements::CroppedMemory),
+                    Err(err) => {
+                        warn!("Failed to build cropped software shell layer render element: {err}");
+                        None
+                    }
+                }
+            }
+            _ => None,
+        }
+    }
 }
 
 /// Built-in Slint shell controller embedded in `FavorState`.
@@ -518,6 +579,7 @@ pub struct BuiltinShell {
     control_backing: Option<LayerBacking>,
     control_anim: Option<Tween>,
     control_closing: bool,
+    control_prev_focus_window: Option<u64>,
     calendar: Option<CalendarLayer>,
     calendar_backing: Option<LayerBacking>,
     calendar_anim: Option<Tween>,
@@ -549,6 +611,20 @@ pub struct BuiltinShell {
     overview_reveal: f32,
     overview_thumbs_dirty: bool,
     overview_prev_focus_window: Option<u64>,
+    /// Last pointer position delivered to Overview (for identifying the dragged app tile).
+    overview_last_pointer: (f32, f32),
+    /// Mirrored vertical scroll offset of the Applications grid.
+    overview_grid_scroll: f32,
+    /// Mirrored open app-grid folder name (if any).
+    overview_open_folder: Option<String>,
+    /// Folder tile pressed in Applications grid (opens on click release without drag).
+    overview_pending_folder: Option<String>,
+    /// App id currently lifted from the Applications grid (for dock reorder-vs-insert preview).
+    overview_drag_app_id: Option<String>,
+    /// True while a dragged desktop `.desktop` shortcut is actively opening a dock drop slot.
+    desktop_dock_drop_active: bool,
+    /// Last output-local pointer position while dragging desktop icons.
+    desktop_drag_pointer: Option<(f32, f32)>,
     switcher: Option<WindowSwitcherLayer>,
     switcher_backing: Option<LayerBacking>,
     switcher_thumbs_dirty: bool,
@@ -686,6 +762,7 @@ impl BuiltinShell {
             control_backing: None,
             control_anim: None,
             control_closing: false,
+            control_prev_focus_window: None,
             calendar: None,
             calendar_backing: None,
             calendar_anim: None,
@@ -716,6 +793,13 @@ impl BuiltinShell {
             overview_reveal: 1.0,
             overview_thumbs_dirty: false,
             overview_prev_focus_window: None,
+            overview_last_pointer: (0.0, 0.0),
+            overview_grid_scroll: 0.0,
+            overview_open_folder: None,
+            overview_pending_folder: None,
+            overview_drag_app_id: None,
+            desktop_dock_drop_active: false,
+            desktop_drag_pointer: None,
             switcher: None,
             switcher_backing: None,
             switcher_thumbs_dirty: false,
@@ -1048,6 +1132,16 @@ impl BuiltinShell {
         self.desktop.as_ref().is_some_and(DesktopLayer::is_dragging)
     }
 
+    pub fn is_desktop_dragging_icons(&self) -> bool {
+        self.desktop
+            .as_ref()
+            .is_some_and(DesktopLayer::is_dragging_icons)
+    }
+
+    pub fn has_dock_drop_slot(&self) -> bool {
+        self.dock.as_ref().is_some_and(DockLayer::has_drop_slot)
+    }
+
     pub fn overview(&self) -> Option<&OverviewLayer> {
         self.overview.as_ref()
     }
@@ -1118,6 +1212,14 @@ impl BuiltinShell {
                 .overview
                 .as_ref()
                 .is_some_and(OverviewLayer::is_dragging)
+    }
+
+    pub fn is_overview_app_dragging(&self) -> bool {
+        self.overview_open
+            && self
+                .overview
+                .as_ref()
+                .is_some_and(OverviewLayer::is_app_dragging)
     }
 
     pub fn is_switcher_open(&self) -> bool {
@@ -3212,6 +3314,57 @@ impl BuiltinShell {
             .as_ref()?
             .render_element(renderer, scale, Point::from((0, 0)))
     }
+
+    /// Renders only the dock-region slice of the desktop layer above the dock while dragging
+    /// desktop icons with open windows, so the dragged icon appears over the dock without
+    /// drawing static desktop icons over application windows.
+    pub fn render_desktop_dock_drag_overlay<R>(
+        &self,
+        output: &Output,
+        primary_name: Option<&str>,
+        renderer: &mut R,
+    ) -> Option<OutputRenderElements<R, WindowRenderElement<R>>>
+    where
+        R: FavorRenderer,
+        R::TextureId: Clone + Send + Texture + 'static,
+    {
+        if self.installer_mode
+            || !self.is_panel_output(output, primary_name)
+            || !self.is_desktop_dragging_icons()
+            || self.dock_fully_hidden()
+        {
+            return None;
+        }
+        let dock = self.dock.as_ref()?;
+        let slide = self.dock_slide_offset();
+        let wr = dock.window_rect();
+        let out_w = self.last_output_geo.size.w.max(1);
+        let out_h = self.last_output_geo.size.h.max(1);
+        let pad = 20_i32;
+        let x0 = ((wr.x + slide.x as f32).floor() as i32 - pad).clamp(0, out_w);
+        let y0 = ((wr.y + slide.y as f32).floor() as i32 - pad).clamp(0, out_h);
+        let x1 = ((wr.x + wr.w + slide.x as f32).ceil() as i32 + pad).clamp(x0, out_w);
+        let y1 = ((wr.y + wr.h + slide.y as f32).ceil() as i32 + pad).clamp(y0, out_h);
+        if x1 <= x0 || y1 <= y0 {
+            return None;
+        }
+        let near_dock = self.has_dock_drop_slot()
+            || self.desktop_drag_pointer.is_some_and(|(px, py)| {
+                let reach = 96.0_f32;
+                px >= x0 as f32 - reach
+                    && px <= x1 as f32 + reach
+                    && py >= y0 as f32 - reach
+                    && py <= y1 as f32 + reach
+            });
+        if !near_dock {
+            return None;
+        }
+        let crop = Rectangle::new((x0, y0).into(), (x1 - x0, y1 - y0).into());
+        let scale = Scale::from(output.current_scale().fractional_scale());
+        self.desktop_backing
+            .as_ref()?
+            .render_element_cropped(renderer, scale, crop)
+    }
 }
 
 trait ShellLayerRenderable {
@@ -3871,7 +4024,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         self.ensure_lock_auth_ping();
         self.close_context_menu();
         self.close_dock_preview(false);
-        self.close_control_center();
+        self.close_control_center_force();
         self.close_calendar_popover();
         self.close_power_menu();
         self.close_screenshot_ui(false);
@@ -3991,7 +4144,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         }
         self.close_context_menu();
         self.close_dock_preview(false);
-        self.close_control_center();
+        self.close_control_center_force();
         self.close_calendar_popover();
         self.close_screenshot_ui(false);
         if self.builtin_shell.is_switcher_open() {
@@ -4207,8 +4360,27 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 if self.builtin_shell.net_status_seen && net(old) != net(&status) {
                     play(if net(&status) { event::NETWORK_UP } else { event::NETWORK_DOWN });
                 }
+                let wifi_just_enabled = !old.wifi_on && status.wifi_on;
+                let bt_just_enabled = !old.bt_on && status.bt_on;
                 self.builtin_shell.net_status_seen = true;
                 self.apply_shell_system_status(status);
+                if self.builtin_shell.is_control_center_open() {
+                    let drawer = self
+                        .builtin_shell
+                        .control_center
+                        .as_ref()
+                        .map(ControlCenterLayer::expanded_drawer)
+                        .unwrap_or(0);
+                    if wifi_just_enabled && drawer == 1 {
+                        if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
+                            worker.send(SysCommand::ScanWifi);
+                        }
+                    } else if bt_just_enabled && drawer == 2 {
+                        if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
+                            worker.send(SysCommand::RefreshBtDevices);
+                        }
+                    }
+                }
             }
             SysEvent::OsdVolume { volume, muted } => {
                 self.builtin_shell.system_status.volume = volume;
@@ -4355,7 +4527,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         }
         self.close_context_menu();
         self.close_dock_preview(false);
-        self.close_control_center();
+        self.close_control_center_force();
         self.close_calendar_popover();
         if self.builtin_shell.is_switcher_open() {
             self.cancel_window_switcher();
@@ -5055,11 +5227,72 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         self.mark_dirty();
     }
 
-    /// Closes `ControlCenter` with a 180 ms fade/scale-out animation (instant when animations off).
+    /// Routes keyboard focus to `ControlCenter` while its inline Wi-Fi password field is active,
+    /// and restores focus to the previous window once dismissed.
+    fn set_control_center_keyboard_focus(&mut self, active: bool) {
+        let Some(keyboard) = self.seat.get_keyboard() else {
+            return;
+        };
+        if active {
+            if self.builtin_shell.control_prev_focus_window.is_none() {
+                self.builtin_shell.control_prev_focus_window = self.wm.active_window_id;
+            }
+            if !keyboard.is_grabbed() {
+                keyboard.set_focus(
+                    self,
+                    Some(KeyboardFocusTarget::ShellLayer(ShellLayerId::ControlCenter)),
+                    SCOUNTER.next_serial(),
+                );
+            }
+        } else {
+            let prev = self.builtin_shell.control_prev_focus_window.take();
+            if keyboard.current_focus()
+                == Some(KeyboardFocusTarget::ShellLayer(ShellLayerId::ControlCenter))
+            {
+                let active_ws = self.wm.workspaces.active();
+                let can_restore = prev.is_some_and(|id| {
+                    self.wm
+                        .window_by_id(id)
+                        .is_some_and(|w| w.workspace == active_ws && !w.minimized && w.window.alive())
+                });
+                if can_restore {
+                    if let Some(id) = prev {
+                        let _ = self.wm_focus_window(id);
+                    }
+                } else {
+                    self.wm_focus_top_on_active_workspace();
+                }
+            }
+        }
+    }
+
+    /// Collapses an expanded inline Wi-Fi/Bluetooth list (or password prompt) first when Escape is
+    /// pressed; closes `ControlCenter` once already collapsed.
     pub fn close_control_center(&mut self) {
         if !self.builtin_shell.is_control_center_visible() || self.builtin_shell.control_closing {
             return;
         }
+        let collapsed = self
+            .builtin_shell
+            .control_center
+            .as_mut()
+            .is_some_and(ControlCenterLayer::collapse_on_escape);
+        if collapsed {
+            self.drain_shell_actions();
+            self.mark_dirty();
+            self.sync_shell_slint_timer();
+            return;
+        }
+        self.close_control_center_force();
+    }
+
+    /// Unconditionally closes `ControlCenter` with a 180 ms fade/scale-out animation
+    /// (instant when animations off).
+    fn close_control_center_force(&mut self) {
+        if !self.builtin_shell.is_control_center_visible() || self.builtin_shell.control_closing {
+            return;
+        }
+        self.set_control_center_keyboard_focus(false);
         let cal_open = self.builtin_shell.is_calendar_open();
         if let Some(bar) = self.builtin_shell.top_bar.as_mut() {
             bar.set_popover_states(false, cal_open);
@@ -5093,7 +5326,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
     pub fn toggle_control_center(&mut self) {
         if self.builtin_shell.is_control_center_open() {
-            self.close_control_center();
+            self.close_control_center_force();
         } else {
             self.open_control_center();
         }
@@ -5109,7 +5342,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         }
         self.close_context_menu();
         self.close_dock_preview(false);
-        self.close_control_center();
+        self.close_control_center_force();
         if self.builtin_shell.is_switcher_open() {
             self.cancel_window_switcher();
         }
@@ -5716,7 +5949,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             })
             .collect();
 
-        let want_hidden = if self.builtin_shell.is_overview_open() {
+        let want_hidden = if self.builtin_shell.is_overview_open()
+            || self.builtin_shell.has_dock_drop_slot()
+        {
             false
         } else {
             should_dock_hide(
@@ -5793,7 +6028,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
         self.close_context_menu();
         self.close_dock_preview(false);
-        self.close_control_center();
+        self.close_control_center_force();
         self.close_calendar_popover();
         self.close_screenshot_ui(false);
         if self.builtin_shell.is_switcher_open() {
@@ -5811,6 +6046,10 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         self.builtin_shell.overview_spring.set_target(1.0, animate);
         self.builtin_shell.overview_last_anim_time = None;
         self.builtin_shell.overview_apps_last_anim_time = None;
+        self.builtin_shell.overview_grid_scroll = 0.0;
+        self.builtin_shell.overview_open_folder = None;
+        self.builtin_shell.overview_pending_folder = None;
+        self.builtin_shell.overview_drag_app_id = None;
         let p = self.builtin_shell.overview_progress();
 
         if let Some(ov) = self.builtin_shell.overview_mut() {
@@ -5851,10 +6090,20 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         self.builtin_shell.overview_open = false;
         self.builtin_shell.overview_gesture_active = false;
         self.builtin_shell.overview_thumbs_dirty = false;
+        if self.builtin_shell.has_dock_drop_slot() {
+            let now: Duration = self.clock.now().into();
+            if let Some(dock) = self.builtin_shell.dock_mut() {
+                dock.set_drop_target(None, None, now);
+            }
+        }
         let animate = self.wm.animations_enabled();
         self.builtin_shell.overview_spring.set_target(0.0, animate);
         self.builtin_shell.overview_last_anim_time = None;
         self.builtin_shell.overview_apps_last_anim_time = None;
+        self.builtin_shell.overview_grid_scroll = 0.0;
+        self.builtin_shell.overview_open_folder = None;
+        self.builtin_shell.overview_pending_folder = None;
+        self.builtin_shell.overview_drag_app_id = None;
         let p = self.builtin_shell.overview_progress();
         if let Some(ov) = self.builtin_shell.overview_mut() {
             ov.prepare_close();
@@ -5922,6 +6171,10 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             .overview_apps_spring
             .set_target(target, animate);
         self.builtin_shell.overview_apps_last_anim_time = None;
+        self.builtin_shell.overview_grid_scroll = 0.0;
+        self.builtin_shell.overview_open_folder = None;
+        self.builtin_shell.overview_pending_folder = None;
+        self.builtin_shell.overview_drag_app_id = None;
         let ap = self.builtin_shell.overview_apps_progress();
         if let Some(ov) = self.builtin_shell.overview_mut() {
             ov.set_mode(mode);
@@ -5941,7 +6194,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         }
         self.close_context_menu();
         self.close_dock_preview(false);
-        self.close_control_center();
+        self.close_control_center_force();
         self.close_calendar_popover();
         self.close_screenshot_ui(false);
         if self.builtin_shell.is_switcher_open() {
@@ -5979,6 +6232,10 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         self.builtin_shell.overview_apps_spring.set_immediate(cur_ap);
         self.builtin_shell.overview_last_anim_time = None;
         self.builtin_shell.overview_apps_last_anim_time = None;
+        self.builtin_shell.overview_grid_scroll = 0.0;
+        self.builtin_shell.overview_open_folder = None;
+        self.builtin_shell.overview_pending_folder = None;
+        self.builtin_shell.overview_drag_app_id = None;
         Some((stage, cur_p, cur_ap))
     }
 
@@ -6007,6 +6264,10 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let animate = self.wm.animations_enabled();
         self.builtin_shell.overview_last_anim_time = None;
         self.builtin_shell.overview_apps_last_anim_time = None;
+        self.builtin_shell.overview_grid_scroll = 0.0;
+        self.builtin_shell.overview_open_folder = None;
+        self.builtin_shell.overview_pending_folder = None;
+        self.builtin_shell.overview_drag_app_id = None;
 
         match target {
             OverviewStage::Desktop => {
@@ -6268,7 +6529,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         }
         self.close_context_menu();
         self.close_dock_preview(false);
-        self.close_control_center();
+        self.close_control_center_force();
         self.close_calendar_popover();
 
         // Build MRU list (all workspaces, or the current one per Settings → Multitasking):
@@ -6790,6 +7051,10 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             }
         } else {
             self.builtin_shell.overview_apps_last_anim_time = None;
+        self.builtin_shell.overview_grid_scroll = 0.0;
+        self.builtin_shell.overview_open_folder = None;
+        self.builtin_shell.overview_pending_folder = None;
+        self.builtin_shell.overview_drag_app_id = None;
         }
 
         if let Some(dock) = self.builtin_shell.dock_mut() {
@@ -7582,7 +7847,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                         self.toggle_overview(0);
                     }
                     TopBarAction::SwitchWorkspace(ws) => {
-                        self.close_control_center();
+                        self.close_control_center_force();
                         self.close_calendar_popover();
                         if let Err(err) = self.wm_switch_workspace(ws) {
                             warn!(workspace = ws, %err, "Failed to switch workspace from TopBar");
@@ -7711,10 +7976,12 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                         self.close_dock_preview(false);
                         let now: Duration = self.clock.now().into();
                         let (x, y) = self.dock_local_to_output(local_x, local_y);
+                        let slide = self.builtin_shell.dock_slide_offset();
                         if let Some(dock) = self.builtin_shell.dock_mut() {
-                            let slot = dock.drop_slot_at(x, y);
+                            let slot = dock.drop_slot_at(x - slide.x as f32, y - slide.y as f32);
                             dock.set_drop_slot(slot, now);
                         }
+                        self.sync_dock_visibility();
                         self.mark_dirty();
                     }
                     DockAction::DragEnd { id, local_x, local_y } => {
@@ -7883,10 +8150,24 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                     }
                     OverviewAction::AppDragHover(pos) => {
                         let now: Duration = self.clock.now().into();
+                        let slide = self.builtin_shell.dock_slide_offset();
+                        let dragged_id = if pos.is_some() {
+                            self.builtin_shell.overview_drag_app_id.clone()
+                        } else {
+                            self.builtin_shell.overview_drag_app_id = None;
+                            None
+                        };
                         if let Some(dock) = self.builtin_shell.dock_mut() {
-                            let slot = pos.and_then(|(x, y)| dock.drop_slot_at(x as f32, y as f32));
-                            dock.set_drop_slot(slot, now);
+                            let slot = pos.and_then(|(x, y)| {
+                                dock.drop_slot_at_for_app(
+                                    x as f32 - slide.x as f32,
+                                    y as f32 - slide.y as f32,
+                                    dragged_id.as_deref(),
+                                )
+                            });
+                            dock.set_drop_target(slot, dragged_id.as_deref(), now);
                         }
+                        self.sync_dock_visibility();
                         self.mark_dirty();
                     }
                     OverviewAction::AppDroppedOutside { id, x, y } => {
@@ -8016,12 +8297,67 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                     }
                 }
             }
+            ControlAction::WifiDrawerOpened | ControlAction::WifiRescan => {
+                if self.builtin_shell.system_status.has_wifi
+                    && self.builtin_shell.system_status.wifi_on
+                {
+                    if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
+                        worker.send(SysCommand::ScanWifi);
+                    }
+                }
+            }
+            ControlAction::WifiConnect { ssid, password } => {
+                if self.builtin_shell.system_status.has_wifi
+                    && self.builtin_shell.system_status.wifi_on
+                {
+                    if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
+                        worker.send(SysCommand::ConnectWifi { ssid, password, lang });
+                    }
+                }
+            }
+            ControlAction::OpenWifiSettings => {
+                self.close_control_center_force();
+                self.spawn_shell_command(&[
+                    "favor-settings".to_string(),
+                    "--page".to_string(),
+                    "network".to_string(),
+                ]);
+            }
             ControlAction::ToggleBt => {
                 if self.builtin_shell.system_status.has_bt {
                     if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
                         worker.send(SysCommand::ToggleBt { lang });
                     }
                 }
+            }
+            ControlAction::BtDrawerOpened | ControlAction::BtRescan => {
+                if self.builtin_shell.system_status.has_bt
+                    && self.builtin_shell.system_status.bt_on
+                {
+                    if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
+                        worker.send(SysCommand::RefreshBtDevices);
+                    }
+                }
+            }
+            ControlAction::ToggleBtDevice { mac, connect } => {
+                if self.builtin_shell.system_status.has_bt
+                    && self.builtin_shell.system_status.bt_on
+                {
+                    if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
+                        worker.send(SysCommand::ToggleBtDevice { mac, connect, lang });
+                    }
+                }
+            }
+            ControlAction::OpenBtSettings => {
+                self.close_control_center_force();
+                self.spawn_shell_command(&[
+                    "favor-settings".to_string(),
+                    "--page".to_string(),
+                    "bluetooth".to_string(),
+                ]);
+            }
+            ControlAction::PasswordInputActive(active) => {
+                self.set_control_center_keyboard_focus(active);
             }
             ControlAction::ToggleDnd => {
                 let next = !self.builtin_shell.system_status.dnd;
@@ -8070,11 +8406,11 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 self.update_night_light();
             }
             ControlAction::Screenshot => {
-                self.close_control_center();
+                self.close_control_center_force();
                 self.open_screenshot_ui(CaptureMode::Region, CaptureKind::Screenshot);
             }
             ControlAction::ToggleRecord => {
-                self.close_control_center();
+                self.close_control_center_force();
                 self.toggle_screen_recording();
             }
             ControlAction::SetVolume(v) => {
@@ -8147,15 +8483,15 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 self.mark_dirty();
             }
             ControlAction::OpenSettings => {
-                self.close_control_center();
+                self.close_control_center_force();
                 self.spawn_shell_command(&["favor-settings".to_string()]);
             }
             ControlAction::Lock => {
-                self.close_control_center();
+                self.close_control_center_force();
                 self.lock_builtin_session();
             }
             ControlAction::PowerMenu => {
-                self.close_control_center();
+                self.close_control_center_force();
                 self.open_power_menu();
                 crate::ipc::broadcast_event(self, "power-menu");
             }
@@ -8358,11 +8694,18 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     /// (an open, unpinned app gets pinned there). Dropped away from the dock, nothing changes.
     fn drop_dock_icon(&mut self, id: &str, x: f32, y: f32) {
         let now: Duration = self.clock.now().into();
-        let slot = self.builtin_shell.dock().and_then(|d| d.drop_slot_at(x, y));
-        if let Some(dock) = self.builtin_shell.dock_mut() {
-            dock.set_drop_slot(None, now);
-        }
+        let slide = self.builtin_shell.dock_slide_offset();
+        let adj_x = x - slide.x as f32;
+        let adj_y = y - slide.y as f32;
+        let slot = self
+            .builtin_shell
+            .dock()
+            .and_then(|d| d.drop_slot_at(adj_x, adj_y));
         if id == favor_shell::dock::LAUNCHER_APP_ID {
+            if let Some(dock) = self.builtin_shell.dock_mut() {
+                dock.set_drop_slot(None, now);
+            }
+            self.sync_dock_visibility();
             self.mark_dirty();
             return;
         }
@@ -8374,52 +8717,116 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 .and_then(|d| d.slot_of(id))
                 .filter(|own| *own < slot);
             let slot = if own.is_some() { slot - 1 } else { slot };
-            let key = self.builtin_shell.dock().and_then(|d| d.pin_key_of(id)).unwrap_or_else(|| id.to_string());
-            let pins = &mut self.wm.settings.dock.pinned;
-            pins.retain(|p| !p.eq_ignore_ascii_case(id) && !p.eq_ignore_ascii_case(&key));
+            let key = self
+                .builtin_shell
+                .dock()
+                .and_then(|d| d.pin_key_of(id))
+                .unwrap_or_else(|| id.to_string());
             let index = self
                 .builtin_shell
                 .dock()
                 .map(|d| d.pinned_index_for_slot_excluding(slot, &self.wm.settings.dock.pinned, id))
                 .unwrap_or(self.wm.settings.dock.pinned.len());
-            let pins = &mut self.wm.settings.dock.pinned;
-            let index = index.min(pins.len());
-            pins.insert(index, key);
-            if let Err(err) = self.wm.save_settings() {
-                warn!(%err, "Failed to save dock pinned apps to favor.toml");
+            let before = self.wm.settings.dock.pinned.clone();
+            if !key.eq_ignore_ascii_case(id) {
+                self.wm
+                    .settings
+                    .dock
+                    .pinned
+                    .retain(|p| !p.eq_ignore_ascii_case(id));
             }
-            self.on_shell_settings_changed();
-            if let Some(dock) = self.builtin_shell.dock_mut() {
-                dock.trigger_accept_pulse(None, id, now);
-            }
-        }
-        self.mark_dirty();
-    }
-
-    /// Pins `id` at the dock slot under `(x, y)` (output-local logical), or puts a shortcut on
-    /// the desktop when dropped elsewhere.
-    fn drop_app_outside_grid(&mut self, id: &str, x: f32, y: f32) {
-        let now: Duration = self.clock.now().into();
-        let slot = self.builtin_shell.dock().and_then(|d| d.drop_slot_at(x, y));
-        if let Some(dock) = self.builtin_shell.dock_mut() {
-            dock.set_drop_slot(None, now);
-        }
-        if let Some(slot) = slot {
-            let index = self
-                .builtin_shell
-                .dock()
-                .map(|d| d.pinned_index_for_slot(slot, &self.wm.settings.dock.pinned))
-                .unwrap_or(self.wm.settings.dock.pinned.len());
-            if favor_shell::dock::pin_at(&mut self.wm.settings.dock.pinned, id, index) {
+            let _ = favor_shell::dock::pin_at(&mut self.wm.settings.dock.pinned, &key, index);
+            let changed = self.wm.settings.dock.pinned != before;
+            if changed {
+                if let Some(dock) = self.builtin_shell.dock_mut() {
+                    dock.commit_drop_slot(&key, now);
+                }
                 if let Err(err) = self.wm.save_settings() {
                     warn!(%err, "Failed to save dock pinned apps to favor.toml");
                 }
                 self.on_shell_settings_changed();
+            } else {
+                if let Some(dock) = self.builtin_shell.dock_mut() {
+                    dock.set_drop_slot(None, now);
+                }
+                self.sync_dock_visibility();
             }
             if let Some(dock) = self.builtin_shell.dock_mut() {
                 dock.trigger_accept_pulse(None, id, now);
             }
         } else {
+            if let Some(dock) = self.builtin_shell.dock_mut() {
+                dock.set_drop_slot(None, now);
+            }
+            self.sync_dock_visibility();
+        }
+        self.mark_dirty();
+    }
+
+    /// Pins (or reorders) `id` at the dock drop slot under output-local `(x, y)`.
+    /// Returns `true` when the pointer landed on a valid dock drop slot.
+    fn pin_app_at_dock_slot(&mut self, id: &str, x: f32, y: f32) -> bool {
+        let now: Duration = self.clock.now().into();
+        let slide = self.builtin_shell.dock_slide_offset();
+        let adj_x = x - slide.x as f32;
+        let adj_y = y - slide.y as f32;
+        let slot = self
+            .builtin_shell
+            .dock()
+            .and_then(|d| d.drop_slot_at_for_app(adj_x, adj_y, Some(id)));
+        let Some(slot) = slot else {
+            if let Some(dock) = self.builtin_shell.dock_mut() {
+                dock.set_drop_target(None, None, now);
+            }
+            self.sync_dock_visibility();
+            return false;
+        };
+
+        let key = self
+            .builtin_shell
+            .dock()
+            .and_then(|d| d.pin_key_of(id))
+            .unwrap_or_else(|| id.to_string());
+        let index = self
+            .builtin_shell
+            .dock()
+            .map(|d| d.pinned_index_for_slot_excluding(slot, &self.wm.settings.dock.pinned, id))
+            .unwrap_or(self.wm.settings.dock.pinned.len());
+        let before = self.wm.settings.dock.pinned.clone();
+        if !key.eq_ignore_ascii_case(id) {
+            self.wm
+                .settings
+                .dock
+                .pinned
+                .retain(|p| !p.eq_ignore_ascii_case(id));
+        }
+        let _ = favor_shell::dock::pin_at(&mut self.wm.settings.dock.pinned, &key, index);
+        let changed = self.wm.settings.dock.pinned != before;
+        if changed {
+            if let Some(dock) = self.builtin_shell.dock_mut() {
+                dock.commit_drop_slot(&key, now);
+            }
+            if let Err(err) = self.wm.save_settings() {
+                warn!(%err, "Failed to save dock pinned apps to favor.toml");
+            }
+            self.on_shell_settings_changed();
+        } else {
+            if let Some(dock) = self.builtin_shell.dock_mut() {
+                dock.set_drop_target(None, None, now);
+            }
+            self.sync_dock_visibility();
+        }
+        if let Some(dock) = self.builtin_shell.dock_mut() {
+            dock.trigger_accept_pulse(None, &key, now);
+        }
+        true
+    }
+
+    /// Pins `id` at the dock slot under `(x, y)` (output-local logical), or puts a shortcut on
+    /// the desktop when dropped elsewhere.
+    fn drop_app_outside_grid(&mut self, id: &str, x: f32, y: f32) {
+        self.builtin_shell.overview_drag_app_id = None;
+        if !self.pin_app_at_dock_slot(id, x, y) {
             self.add_app_to_desktop(id, Some((x, y)));
         }
         self.mark_dirty();
@@ -8919,8 +9326,56 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             if let Some(desk) = self.builtin_shell.desktop_mut() {
                 desk.on_pointer_motion_mods(local_x, local_y, mods.ctrl, mods.alt);
             }
+            let is_icon_drag = self.builtin_shell.is_desktop_dragging_icons();
+            if is_icon_drag {
+                self.builtin_shell.desktop_drag_pointer = Some((local_x, local_y));
+                let slide = self.builtin_shell.dock_slide_offset();
+                let adj_x = local_x - slide.x as f32;
+                let adj_y = local_y - slide.y as f32;
+                let over_dock_trash = !self.builtin_shell.dock_fully_hidden()
+                    && self.builtin_shell.dock().is_some_and(|dock| {
+                        dock.item_at_output_pos(adj_x, adj_y).is_some_and(|item| {
+                            let low = item.id.to_ascii_lowercase();
+                            low.contains("trash") || low.contains("recycle")
+                        })
+                    });
+                let app_id = if over_dock_trash {
+                    None
+                } else {
+                    self.desktop_dragged_app_id()
+                };
+                if let Some(app_id) = app_id {
+                    let slot = self
+                        .builtin_shell
+                        .dock()
+                        .and_then(|dock| dock.drop_slot_at_for_app(adj_x, adj_y, Some(&app_id)));
+                    if let Some(dock) = self.builtin_shell.dock_mut() {
+                        dock.set_drop_target(slot, Some(&app_id), now);
+                    }
+                    self.builtin_shell.desktop_dock_drop_active = slot.is_some();
+                    self.sync_dock_visibility();
+                } else if self.builtin_shell.desktop_dock_drop_active {
+                    self.builtin_shell.desktop_dock_drop_active = false;
+                    if let Some(dock) = self.builtin_shell.dock_mut() {
+                        dock.set_drop_target(None, None, now);
+                    }
+                    self.sync_dock_visibility();
+                }
+            } else {
+                self.builtin_shell.desktop_drag_pointer = None;
+                if self.builtin_shell.desktop_dock_drop_active {
+                    self.builtin_shell.desktop_dock_drop_active = false;
+                    if let Some(dock) = self.builtin_shell.dock_mut() {
+                        dock.set_drop_target(None, None, now);
+                    }
+                    self.sync_dock_visibility();
+                }
+            }
             self.drain_shell_actions();
-            if self.builtin_shell.needs_redraw() || take_any_redraw() {
+            if self.builtin_shell.needs_redraw()
+                || take_any_redraw()
+                || self.builtin_shell.has_dock_drop_slot()
+            {
                 self.mark_dirty();
             }
         }
@@ -8989,6 +9444,8 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
         // Finish an active desktop icon/rubber-band drag even if released over a window, dock, or panel.
         if !pressed && button == 0x110 && self.builtin_shell.is_desktop_dragging() {
+            let now: Duration = self.clock.now().into();
+            self.builtin_shell.desktop_drag_pointer = None;
             let mods = self
                 .seat
                 .get_keyboard()
@@ -9014,14 +9471,44 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                         })
                     });
                 if over_dock_trash {
+                    self.builtin_shell.desktop_dock_drop_active = false;
+                    if let Some(dock) = self.builtin_shell.dock_mut() {
+                        dock.set_drop_target(None, None, now);
+                    }
                     if let Some(desk) = self.builtin_shell.desktop_mut() {
                         let paths = desk.dragged_paths();
                         desk.cancel_icon_drag_external(false);
                         desk.trash_paths(paths);
                     }
+                    self.sync_dock_visibility();
                     self.drain_shell_actions();
                     self.mark_dirty();
                     return true;
+                }
+
+                // 1.5. Check drop of a single `.desktop` app shortcut onto a Dock drop slot.
+                if let Some(app_id) = self.desktop_dragged_app_id() {
+                    let slide = self.builtin_shell.dock_slide_offset();
+                    let on_dock_slot = !self.builtin_shell.dock_fully_hidden()
+                        && self.builtin_shell.dock().is_some_and(|dock| {
+                            dock.drop_slot_at_for_app(
+                                local_x - slide.x as f32,
+                                local_y - slide.y as f32,
+                                Some(&app_id),
+                            )
+                            .is_some()
+                        });
+                    if on_dock_slot {
+                        self.builtin_shell.desktop_dock_drop_active = false;
+                        if let Some(desk) = self.builtin_shell.desktop_mut() {
+                            desk.cancel_icon_drag_external(false);
+                        }
+                        self.pin_app_at_dock_slot(&app_id, local_x, local_y);
+                        self.drain_shell_actions();
+                        self.mark_dirty();
+                        self.sync_shell_slint_timer();
+                        return true;
+                    }
                 }
 
                 // 2. Check cross-window drop onto a `favor-files` window (leave handoff file for Explorer).
@@ -9030,13 +9517,26 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                     app_id.eq_ignore_ascii_case("favor-files")
                 });
                 if over_favor_files {
+                    self.builtin_shell.desktop_dock_drop_active = false;
+                    if let Some(dock) = self.builtin_shell.dock_mut() {
+                        dock.set_drop_target(None, None, now);
+                    }
                     if let Some(desk) = self.builtin_shell.desktop_mut() {
                         desk.cancel_icon_drag_external(true);
                     }
+                    self.sync_dock_visibility();
                     self.mark_dirty();
                     // Return false so pointer release is forwarded to `favor-files` to receive the drop.
                     return false;
                 }
+            }
+
+            if self.builtin_shell.desktop_dock_drop_active {
+                self.builtin_shell.desktop_dock_drop_active = false;
+                if let Some(dock) = self.builtin_shell.dock_mut() {
+                    dock.set_drop_target(None, None, now);
+                }
+                self.sync_dock_visibility();
             }
 
             if let Some(desk) = self.builtin_shell.desktop_mut() {
@@ -9150,7 +9650,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                     .is_some_and(|cal| cal.panel_rect().contains(local_x, local_y));
 
             if !on_topbar && !on_banner && !on_control && !on_calendar {
-                self.close_control_center();
+                self.close_control_center_force();
                 self.close_calendar_popover();
                 return true;
             }
@@ -9241,6 +9741,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 }
             }
             ShellLayerId::Overview => {
+                self.builtin_shell.overview_last_pointer = (local.x as f32, local.y as f32);
                 if let Some(ov) = self.builtin_shell.overview_mut() {
                     ov.on_pointer_motion(local.x as f32, local.y as f32);
                 }
@@ -9408,6 +9909,19 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 }
             }
             ShellLayerId::Overview => {
+                if button == 0x110 && pressed {
+                    self.track_overview_app_press();
+                } else if button == 0x110 && !pressed {
+                    let was_dragging = self.builtin_shell.is_overview_app_dragging();
+                    if !was_dragging {
+                        if let Some(folder) = self.builtin_shell.overview_pending_folder.take() {
+                            self.builtin_shell.overview_open_folder = Some(folder);
+                        }
+                        self.builtin_shell.overview_drag_app_id = None;
+                    } else {
+                        self.builtin_shell.overview_pending_folder = None;
+                    }
+                }
                 if let Some(ov) = self.builtin_shell.overview_mut() {
                     ov.on_pointer_button(button, pressed);
                 }
@@ -9463,6 +9977,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 }
             }
             ShellLayerId::Overview => {
+                self.track_overview_grid_scroll(delta_y);
                 if let Some(ov) = self.builtin_shell.overview_mut() {
                     ov.on_scroll(delta_y);
                 }
@@ -9531,13 +10046,26 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                     self.close_context_menu();
                 }
             }
-            ShellLayerId::ControlCenter | ShellLayerId::CalendarPopover => {
+            ShellLayerId::ControlCenter => {
                 if pressed && keysym == 0xff1b {
                     self.close_control_center();
+                } else if let Some(cc) = self.builtin_shell.control_center.as_mut() {
+                    cc.on_key(keysym, utf8, pressed);
+                }
+            }
+            ShellLayerId::CalendarPopover => {
+                if pressed && keysym == 0xff1b {
                     self.close_calendar_popover();
                 }
             }
             ShellLayerId::Overview => {
+                if pressed && keysym == 0xff1b {
+                    self.builtin_shell.overview_drag_app_id = None;
+                    self.builtin_shell.overview_pending_folder = None;
+                    if self.builtin_shell.overview_open_folder.is_some() {
+                        self.builtin_shell.overview_open_folder = None;
+                    }
+                }
                 if let Some(ov) = self.builtin_shell.overview_mut() {
                     ov.on_key(keysym, utf8, pressed, ctrl, alt, logo);
                 }
@@ -9574,6 +10102,166 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         }
         self.sync_shell_slint_timer();
     }
+
+    /// Resolves a single dragged `.desktop` shortcut on Desktop into its dock catalog app id.
+    fn desktop_dragged_app_id(&self) -> Option<String> {
+        let desk = self.builtin_shell.desktop()?;
+        let dock = self.builtin_shell.dock()?;
+        let paths = desk.dragged_paths();
+        if paths.len() != 1 {
+            return None;
+        }
+        resolve_desktop_app_id(&paths[0], dock.catalog())
+    }
+
+    /// Mirrors `OverviewLayer::on_scroll` so grid hit-testing stays aligned when scrolled.
+    fn track_overview_grid_scroll(&mut self, dy: f32) {
+        let Some(ov) = self.builtin_shell.overview() else {
+            return;
+        };
+        if ov.mode() != 1 || self.builtin_shell.overview_open_folder.is_some() {
+            return;
+        }
+        let (w, h) = ov.logical_size();
+        let items = overview_grid_items(ov, &self.wm.settings.apps);
+        let cols = overview_grid_columns(w as f32);
+        let rows = items.len().div_ceil(cols);
+        let content = rows as f32 * OVERVIEW_CELL_H;
+        let grid_h = (h as f32 - 260.0).max(OVERVIEW_CELL_H);
+        let max = (content - grid_h + 20.0).max(0.0);
+        self.builtin_shell.overview_grid_scroll =
+            (self.builtin_shell.overview_grid_scroll - dy).clamp(0.0, max);
+    }
+
+    /// Identifies the app tile pressed in the Applications grid so `AppDragHover` knows
+    /// whether the dragged app is already on the dock (reorder preview vs empty slot).
+    fn track_overview_app_press(&mut self) {
+        self.builtin_shell.overview_drag_app_id = None;
+        self.builtin_shell.overview_pending_folder = None;
+        let Some(ov) = self.builtin_shell.overview() else {
+            return;
+        };
+        if ov.mode() != 1 {
+            return;
+        }
+        let (x, y) = self.builtin_shell.overview_last_pointer;
+        let (w, h) = (ov.logical_size().0 as f32, ov.logical_size().1 as f32);
+        let items = overview_grid_items(ov, &self.wm.settings.apps);
+
+        if let Some(folder_name) = self.builtin_shell.overview_open_folder.clone() {
+            let members: Vec<&favor_shell::apps::App> = items
+                .iter()
+                .find_map(|item| match item {
+                    GridItem::Folder { name, apps } if *name == folder_name => Some(apps.as_slice()),
+                    _ => None,
+                })
+                .map(|apps| apps.iter().collect())
+                .unwrap_or_default();
+            let n = members.len().max(1);
+            let cols = n.clamp(1, 4);
+            let rows = n.div_ceil(cols);
+            let pw = cols as f32 * OVERVIEW_CELL_W + 48.0;
+            let ph = 70.0 + rows as f32 * OVERVIEW_CELL_H + 24.0;
+            let panel = RectF::new((w - pw) / 2.0, (h - ph) / 2.0 - 20.0, pw, ph);
+            if !panel.contains(x, y) {
+                self.builtin_shell.overview_open_folder = None;
+                return;
+            }
+            for (i, app) in members.iter().enumerate() {
+                let r = RectF::new(
+                    panel.x + 24.0 + (i % cols) as f32 * OVERVIEW_CELL_W + 8.0,
+                    panel.y + 70.0 + (i / cols) as f32 * OVERVIEW_CELL_H,
+                    OVERVIEW_ITEM_W,
+                    OVERVIEW_ITEM_H,
+                );
+                if r.contains(x, y) {
+                    self.builtin_shell.overview_drag_app_id = Some(app.id.clone());
+                    return;
+                }
+            }
+            return;
+        }
+
+        let gw = (w - 120.0).min(7.0 * OVERVIEW_CELL_W).max(OVERVIEW_CELL_W);
+        let grid = RectF::new((w - gw) / 2.0, OVERVIEW_GRID_TOP, gw, (h - 260.0).max(OVERVIEW_CELL_H));
+        if !grid.contains(x, y) {
+            return;
+        }
+        let cols = overview_grid_columns(w);
+        let scroll = self.builtin_shell.overview_grid_scroll;
+        for (slot, item) in items.iter().enumerate() {
+            let r = RectF::new(
+                grid.x + (slot % cols) as f32 * OVERVIEW_CELL_W + 8.0,
+                grid.y + (slot / cols) as f32 * OVERVIEW_CELL_H - scroll,
+                OVERVIEW_ITEM_W,
+                OVERVIEW_ITEM_H,
+            );
+            if r.contains(x, y) {
+                match item {
+                    GridItem::App(app) => {
+                        self.builtin_shell.overview_drag_app_id = Some(app.id.clone());
+                    }
+                    GridItem::Folder { name, .. } => {
+                        self.builtin_shell.overview_pending_folder = Some(name.clone());
+                    }
+                }
+                return;
+            }
+        }
+    }
+}
+
+const OVERVIEW_GRID_TOP: f32 = 120.0;
+const OVERVIEW_CELL_W: f32 = 132.0;
+const OVERVIEW_CELL_H: f32 = 140.0;
+const OVERVIEW_ITEM_W: f32 = 116.0;
+const OVERVIEW_ITEM_H: f32 = 126.0;
+
+fn overview_grid_columns(logical_w: f32) -> usize {
+    let grid_w = (logical_w - 120.0).min(7.0 * OVERVIEW_CELL_W);
+    ((grid_w / OVERVIEW_CELL_W).floor() as i32).max(1) as usize
+}
+
+fn overview_grid_items(ov: &OverviewLayer, apps_cfg: &favor_config::Apps) -> Vec<GridItem> {
+    if ov.query().trim().is_empty() {
+        app_grid::build(apps_cfg, ov.filtered_apps())
+    } else {
+        ov.filtered_apps()
+            .iter()
+            .cloned()
+            .map(GridItem::App)
+            .collect()
+    }
+}
+
+fn strip_duplicate_copy_suffix(stem: &str) -> &str {
+    if let Some(rest) = stem.strip_suffix(')') {
+        if let Some((head, digits)) = rest.rsplit_once(" (") {
+            if !head.is_empty()
+                && !digits.is_empty()
+                && digits.bytes().all(|b| b.is_ascii_digit())
+            {
+                return head;
+            }
+        }
+    }
+    stem
+}
+
+fn resolve_desktop_app_id(path: &Path, catalog: &[favor_shell::apps::App]) -> Option<String> {
+    if !path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("desktop"))
+    {
+        return None;
+    }
+    let stem = path.file_stem()?.to_str()?;
+    let clean = strip_duplicate_copy_suffix(stem);
+    catalog
+        .iter()
+        .find(|a| a.id.eq_ignore_ascii_case(stem) || a.id.eq_ignore_ascii_case(clean))
+        .or_else(|| favor_shell::apps::for_window(catalog, clean))
+        .map(|a| a.id.clone())
 }
 
 fn format_output_screen_label(output: &Output) -> String {
@@ -9813,6 +10501,125 @@ mod tests {
         assert_eq!(shell.lock_screen.as_ref().expect("ls").theme_accent_rgb(), amber);
         assert_eq!(shell.power_menu.as_ref().expect("pw").theme_accent_rgb(), amber);
         assert_eq!(shell.screenshot_ui.as_ref().expect("ss").theme_accent_rgb(), amber);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn dock_drop_slot_index_from_cursor_coords_and_pin_at_order() {
+        let dir = std::env::temp_dir().join(format!(
+            "favor-comp-dock-drop-slot-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let apps_dir = dir.join("flatpak/exports/share/applications");
+        fs::create_dir_all(&apps_dir).expect("create applications dir");
+        for (id, name) in [
+            ("favor-files", "Files"),
+            ("favor-terminal", "Terminal"),
+            ("favor-settings", "Settings"),
+            ("favor-monitor", "Monitor"),
+        ] {
+            fs::write(
+                apps_dir.join(format!("{id}.desktop")),
+                format!(
+                    "[Desktop Entry]\nType=Application\nName={name}\nExec={id}\nIcon={id}\n"
+                ),
+            )
+            .expect("write desktop entry");
+        }
+
+        let mut settings = favor_config::Settings::default();
+        settings.dock.position = DockPosition::Bottom;
+        settings.dock.pinned = vec![
+            favor_shell::dock::LAUNCHER_APP_ID.into(),
+            "favor-files".into(),
+            "favor-terminal".into(),
+            "favor-settings".into(),
+        ];
+
+        let mut dock = DockLayer::new_software(1280, 800, 1.0, &dir, &settings).expect("Dock");
+        let t0 = Duration::from_millis(1000);
+        dock.sync_windows(&[], t0);
+
+        let hr = dock.hit_rect();
+        let mid_y = hr.y + hr.h * 0.5;
+        let icon = settings.dock.icon_size as f32;
+        let step = icon + 6.0;
+        let pill_w = 4.0 * icon + 3.0 * 6.0 + 24.0;
+        let pill_x = (1280.0 - pill_w) * 0.5;
+
+        // Cursor far above the dock returns None.
+        assert_eq!(dock.drop_slot_at_for_app(640.0, 40.0, Some("favor-monitor")), None);
+
+        // Cursor over the launcher slot (0) clamps to slot 1 (right of Applications button).
+        assert_eq!(
+            dock.drop_slot_at_for_app(pill_x + 12.0 + icon * 0.3, mid_y, Some("favor-monitor")),
+            Some(1)
+        );
+
+        // Cursor between favor-files (1) and favor-terminal (2) resolves to slot 2.
+        let between_1_2 = pill_x + 12.0 + 2.0 * step - 3.0;
+        let slot_new = dock
+            .drop_slot_at_for_app(between_1_2, mid_y, Some("favor-monitor"))
+            .expect("slot between files and terminal");
+        assert_eq!(slot_new, 2);
+
+        // Cursor past the rightmost icon resolves to the end slot (4).
+        assert_eq!(
+            dock.drop_slot_at_for_app(pill_x + pill_w - 4.0, mid_y, Some("favor-monitor")),
+            Some(4)
+        );
+
+        // Pinning at slot 2 lands favor-monitor right between favor-files and favor-terminal.
+        let mut pinned = settings.dock.pinned.clone();
+        let pin_idx = dock.pinned_index_for_slot_excluding(slot_new, &pinned, "favor-monitor");
+        assert!(favor_shell::dock::pin_at(&mut pinned, "favor-monitor", pin_idx));
+        assert_eq!(
+            pinned,
+            vec![
+                favor_shell::dock::LAUNCHER_APP_ID,
+                "favor-files",
+                "favor-monitor",
+                "favor-terminal",
+                "favor-settings",
+            ]
+        );
+
+        // Dragging an already-pinned app (favor-settings) to the left side of favor-files
+        // resolves to slot 1 and reorders it without adding an empty slot.
+        let slot_reorder = dock
+            .drop_slot_at_for_app(pill_x + 12.0 + step + 4.0, mid_y, Some("favor-settings"))
+            .expect("reorder slot");
+        assert_eq!(slot_reorder, 1);
+        let mut pinned_reorder = settings.dock.pinned.clone();
+        let reorder_idx =
+            dock.pinned_index_for_slot_excluding(slot_reorder, &pinned_reorder, "favor-settings");
+        assert!(favor_shell::dock::pin_at(&mut pinned_reorder, "favor-settings", reorder_idx));
+        assert_eq!(
+            pinned_reorder,
+            vec![
+                favor_shell::dock::LAUNCHER_APP_ID,
+                "favor-settings",
+                "favor-files",
+                "favor-terminal",
+            ]
+        );
+
+        // Desktop `.desktop` shortcut path (including duplicate " (2)" copy suffix) resolves cleanly.
+        assert_eq!(
+            resolve_desktop_app_id(Path::new("/tmp/favor-monitor.desktop"), dock.catalog()).as_deref(),
+            Some("favor-monitor")
+        );
+        assert_eq!(
+            resolve_desktop_app_id(Path::new("/tmp/favor-monitor (2).desktop"), dock.catalog())
+                .as_deref(),
+            Some("favor-monitor")
+        );
+        assert_eq!(
+            resolve_desktop_app_id(Path::new("/tmp/notes.txt"), dock.catalog()),
+            None
+        );
 
         let _ = fs::remove_dir_all(&dir);
     }

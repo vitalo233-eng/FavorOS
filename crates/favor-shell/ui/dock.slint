@@ -79,6 +79,9 @@ export component Dock inherits Rectangle {
             x: (parent.width - s) / 2;
             width: s;
             opacity: 1 - app.fade;
+            private property <bool> is-drop-slot: app.drop-kind == 1 || app.id == "__favor_drop__";
+            private property <bool> is-spacer: app.drop-kind == 2;
+            private property <bool> is-drop-moving: app.drop-kind == 3;
             private property <length> sz: s * (1 + app.scale-delta);
             Rectangle {
                 y: -app.bounce;
@@ -86,23 +89,23 @@ export component Dock inherits Rectangle {
                 height: parent.height;
                 opacity: root.drag-id == app.id ? 0.35 : 1;
                 animate opacity { duration: Theme.fast; }
-                // Hover glow: a soft accent halo behind the icon.
-                Rectangle {
+                // Hover or drop-reorder glow: a soft accent halo behind the icon.
+                if !is-drop-slot && !is-spacer: Rectangle {
                     x: -5px;
                     y: root.icon-size - s - 5px;
                     width: s + 10px;
                     height: s + 10px;
                     border-radius: (s + 10px) * 0.3;
-                    background: Theme.accent.transparentize(Theme.dark ? 0.8 : 0.84);
-                    border-width: 1px;
-                    border-color: Theme.accent.transparentize(0.6);
-                    drop-shadow-blur: 14px;
-                    drop-shadow-color: Theme.accent.transparentize(0.55);
-                    opacity: item-ta.has-hover ? 1 : 0;
+                    background: Theme.accent.transparentize(is-drop-moving ? (Theme.dark ? 0.72 : 0.78) : (Theme.dark ? 0.8 : 0.84));
+                    border-width: is-drop-moving ? 1.5px : 1px;
+                    border-color: Theme.accent.transparentize(is-drop-moving ? 0.25 : 0.6);
+                    drop-shadow-blur: is-drop-moving ? 18px : 14px;
+                    drop-shadow-color: Theme.accent.transparentize(is-drop-moving ? 0.42 : 0.55);
+                    opacity: (item-ta.has-hover || is-drop-moving) ? 1 : 0;
                     animate opacity { duration: Theme.animations ? 160ms : 0ms; easing: ease-out; }
                     animate width, height, y { duration: Theme.animations ? 90ms : 0ms; }
                 }
-                if app.icon.width > 0: Image {
+                if !is-drop-slot && !is-spacer && app.icon.width > 0: Image {
                     width: sz;
                     height: sz;
                     x: (s - sz) / 2;
@@ -110,7 +113,7 @@ export component Dock inherits Rectangle {
                     source: app.icon;
                     image-fit: contain;
                 }
-                if app.icon.width == 0 && app.id != "__favor_drop__": AppTile {
+                if !is-drop-slot && !is-spacer && app.icon.width == 0: AppTile {
                     width: sz;
                     height: sz;
                     x: (s - sz) / 2;
@@ -119,17 +122,35 @@ export component Dock inherits Rectangle {
                     color-a: app.color-a;
                     color-b: app.color-b;
                 }
-                if app.id == "__favor_drop__": Rectangle {
-                    width: s;
-                    height: s;
-                    y: root.icon-size - s;
-                    border-radius: s * 0.26;
-                    background: Theme.accent.transparentize(0.82);
-                    border-width: 2px;
-                    border-color: Theme.accent.transparentize(0.25);
-                    drop-shadow-blur: 16px;
-                    drop-shadow-color: Theme.accent.transparentize(0.5);
-                    Image { source: Icons.plus; width: s * 0.36; height: s * 0.36; colorize: Theme.accent; }
+                if is-drop-slot: Rectangle {
+                    width: sz;
+                    height: sz;
+                    x: (s - sz) / 2;
+                    y: root.icon-size - sz;
+                    border-radius: sz * 0.26;
+                    background: @linear-gradient(180deg,
+                        Theme.accent.transparentize(Theme.dark ? 0.72 : 0.78) 0%,
+                        Theme.accent.transparentize(Theme.dark ? 0.86 : 0.90) 100%);
+                    border-width: 1.8px;
+                    border-color: Theme.accent.transparentize(Theme.dark ? 0.18 : 0.22);
+                    drop-shadow-blur: 18px;
+                    drop-shadow-color: Theme.accent.transparentize(Theme.dark ? 0.42 : 0.50);
+                    Rectangle {
+                        x: 2px;
+                        y: 2px;
+                        width: max(0px, parent.width - 4px);
+                        height: max(0px, parent.height - 4px);
+                        border-radius: max(0px, parent.border-radius - 2px);
+                        border-width: 1px;
+                        border-color: Theme.dark ? #FFFFFF28 : #FFFFFF80;
+                        background: transparent;
+                    }
+                    Image {
+                        source: Icons.plus;
+                        width: sz * 0.34;
+                        height: sz * 0.34;
+                        colorize: Theme.accent;
+                    }
                 }
             }
             // Running indicator (wider for the focused app); several windows show one dot each.
@@ -158,7 +179,7 @@ export component Dock inherits Rectangle {
                 }
             }
             item-ta := TouchArea {
-                enabled: !root.vertical;
+                enabled: !root.vertical && !is-drop-slot && !is-spacer;
                 x: -root.gap / 2;
                 y: root.icon-size - s - app.bounce;
                 width: parent.width + root.gap;
@@ -194,12 +215,12 @@ export component Dock inherits Rectangle {
                         root.drag-end(app.id, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                         root.drag-id = "";
                     }
-                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                    if e.kind == PointerEventKind.up && e.button == PointerEventButton.right {
                         root.context(app.id, self.absolute-position.x + self.width / 2, self.absolute-position.y);
                     }
                 }
             }
-            if item-ta.has-hover && root.preview-app-id != app.id: Rectangle {
+            if item-ta.has-hover && !is-drop-slot && !is-spacer && root.preview-app-id != app.id && app.title != "": Rectangle {
                 y: root.icon-size - s - app.bounce - 40px;
                 x: (parent.width - self.width) / 2;
                 width: tip.preferred-width + 22px;
@@ -231,27 +252,32 @@ export component Dock inherits Rectangle {
             y: (parent.height - s) / 2;
             height: s;
             opacity: 1 - app.fade;
+            private property <bool> is-drop-slot: app.drop-kind == 1 || app.id == "__favor_drop__";
+            private property <bool> is-spacer: app.drop-kind == 2;
+            private property <bool> is-drop-moving: app.drop-kind == 3;
             private property <length> sz: s * (1 + app.scale-delta);
             Rectangle {
                 x: root.position == 1 ? app.bounce : -app.bounce;
                 width: parent.width;
                 height: parent.height;
-                Rectangle {
+                opacity: root.drag-id == app.id ? 0.35 : 1;
+                animate opacity { duration: Theme.fast; }
+                if !is-drop-slot && !is-spacer: Rectangle {
                     x: (root.position == 1 ? 0px : (root.icon-size - s)) - 5px;
                     y: -5px;
                     width: s + 10px;
                     height: s + 10px;
                     border-radius: (s + 10px) * 0.3;
-                    background: Theme.accent.transparentize(Theme.dark ? 0.8 : 0.84);
-                    border-width: 1px;
-                    border-color: Theme.accent.transparentize(0.6);
-                    drop-shadow-blur: 14px;
-                    drop-shadow-color: Theme.accent.transparentize(0.55);
-                    opacity: vitem-ta.has-hover ? 1 : 0;
+                    background: Theme.accent.transparentize(is-drop-moving ? (Theme.dark ? 0.72 : 0.78) : (Theme.dark ? 0.8 : 0.84));
+                    border-width: is-drop-moving ? 1.5px : 1px;
+                    border-color: Theme.accent.transparentize(is-drop-moving ? 0.25 : 0.6);
+                    drop-shadow-blur: is-drop-moving ? 18px : 14px;
+                    drop-shadow-color: Theme.accent.transparentize(is-drop-moving ? 0.42 : 0.55);
+                    opacity: (vitem-ta.has-hover || is-drop-moving) ? 1 : 0;
                     animate opacity { duration: Theme.animations ? 160ms : 0ms; easing: ease-out; }
                     animate width, height, x { duration: Theme.animations ? 90ms : 0ms; }
                 }
-                if app.icon.width > 0: Image {
+                if !is-drop-slot && !is-spacer && app.icon.width > 0: Image {
                     width: sz;
                     height: sz;
                     x: root.position == 1 ? 0px : (root.icon-size - sz);
@@ -259,7 +285,7 @@ export component Dock inherits Rectangle {
                     source: app.icon;
                     image-fit: contain;
                 }
-                if app.icon.width == 0 && app.id != "__favor_drop__": AppTile {
+                if !is-drop-slot && !is-spacer && app.icon.width == 0: AppTile {
                     width: sz;
                     height: sz;
                     x: root.position == 1 ? 0px : (root.icon-size - sz);
@@ -268,17 +294,35 @@ export component Dock inherits Rectangle {
                     color-a: app.color-a;
                     color-b: app.color-b;
                 }
-                if app.id == "__favor_drop__": Rectangle {
-                    width: s;
-                    height: s;
-                    x: root.position == 1 ? 0px : (root.icon-size - s);
-                    border-radius: s * 0.26;
-                    background: Theme.accent.transparentize(0.82);
-                    border-width: 2px;
-                    border-color: Theme.accent.transparentize(0.25);
-                    drop-shadow-blur: 16px;
-                    drop-shadow-color: Theme.accent.transparentize(0.5);
-                    Image { source: Icons.plus; width: s * 0.36; height: s * 0.36; colorize: Theme.accent; }
+                if is-drop-slot: Rectangle {
+                    width: sz;
+                    height: sz;
+                    x: root.position == 1 ? ((s - sz) / 2) : (root.icon-size - sz - (s - sz) / 2);
+                    y: (s - sz) / 2;
+                    border-radius: sz * 0.26;
+                    background: @linear-gradient(180deg,
+                        Theme.accent.transparentize(Theme.dark ? 0.72 : 0.78) 0%,
+                        Theme.accent.transparentize(Theme.dark ? 0.86 : 0.90) 100%);
+                    border-width: 1.8px;
+                    border-color: Theme.accent.transparentize(Theme.dark ? 0.18 : 0.22);
+                    drop-shadow-blur: 18px;
+                    drop-shadow-color: Theme.accent.transparentize(Theme.dark ? 0.42 : 0.50);
+                    Rectangle {
+                        x: 2px;
+                        y: 2px;
+                        width: max(0px, parent.width - 4px);
+                        height: max(0px, parent.height - 4px);
+                        border-radius: max(0px, parent.border-radius - 2px);
+                        border-width: 1px;
+                        border-color: Theme.dark ? #FFFFFF28 : #FFFFFF80;
+                        background: transparent;
+                    }
+                    Image {
+                        source: Icons.plus;
+                        width: sz * 0.34;
+                        height: sz * 0.34;
+                        colorize: Theme.accent;
+                    }
                 }
             }
             if app.running && app.windows <= 1: Rectangle {
@@ -306,7 +350,7 @@ export component Dock inherits Rectangle {
                 }
             }
             vitem-ta := TouchArea {
-                enabled: root.vertical;
+                enabled: root.vertical && !is-drop-slot && !is-spacer;
                 x: root.position == 1 ? -(root.pad + 16px) : (root.icon-size - s - app.bounce);
                 y: -root.gap / 2;
                 width: s + app.bounce + root.pad + 16px;
@@ -342,7 +386,7 @@ export component Dock inherits Rectangle {
                         root.drag-end(app.id, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                         root.drag-id = "";
                     }
-                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                    if e.kind == PointerEventKind.up && e.button == PointerEventButton.right {
                         root.context(
                             app.id,
                             root.position == 1 ? (self.absolute-position.x + self.width) : self.absolute-position.x,
@@ -351,7 +395,7 @@ export component Dock inherits Rectangle {
                     }
                 }
             }
-            if vitem-ta.has-hover && root.preview-app-id != app.id: Rectangle {
+            if vitem-ta.has-hover && !is-drop-slot && !is-spacer && root.preview-app-id != app.id && app.title != "": Rectangle {
                 y: (parent.height - self.height) / 2;
                 x: root.position == 1 ? (s + app.bounce + 12px) : (root.icon-size - s - app.bounce - self.width - 12px);
                 width: vtip.preferred-width + 22px;
