@@ -1214,13 +1214,25 @@ fn download_and_stage_with_paths(
     publisher.flush(&prep);
 
     let _ = fs::remove_file(&pending_path);
-    if let Err(e) = fs::rename(&part_path, &pending_path) {
+    // Installed systems run from an uncompressed image; keep the xz one if there is no room.
+    let room = available_disk_bytes(&sys_dir).unwrap_or(0);
+    if room > crate::image::expanded_size_estimate(file_size) + 512 * 1024 * 1024 {
+        match crate::image::expand_image(&part_path, &pending_path) {
+            Ok(()) => {
+                let _ = fs::remove_file(&part_path);
+            }
+            Err(e) => eprintln!("update image stays compressed: {e}"),
+        }
+    }
+    if !pending_path.is_file() {
+        if let Err(e) = fs::rename(&part_path, &pending_path) {
         let msg = tr!(
             "Не удалось подготовить файл обновления: {0}",
             "Could not prepare the update file: {0}",
             "Не вдалося підготувати файл оновлення: {0}", e
         );
         return fail(msg, &mut publisher, &mut on_progress);
+        }
     }
     let _ = fs::remove_file(&part_meta);
     let _ = fs::remove_file(&rollback_flag);

@@ -1251,6 +1251,17 @@ if [[ -d /usr/lib/x86_64-linux-gnu/gio/modules ]]; then
     fi
 fi
 
+# squashfs-tools: the installer and updates turn the downloaded xz image into an uncompressed one
+# on the disk (favor_sys::image), so programs start without decompression.
+SQUASHFS_BINS=()
+for t in mksquashfs unsquashfs; do
+    tp="$(command -v "$t" || true)"
+    [[ -n "$tp" ]] || { echo "ERROR: $t (squashfs-tools 4.6+) is needed on the build machine" >&2; exit 1; }
+    cp -L "$tp" "${ROOTFS_DIR}/usr/bin/$t"
+    chmod 0755 "${ROOTFS_DIR}/usr/bin/$t"
+    SQUASHFS_BINS+=("$tp")
+done
+
 # Resolve transitive dynamic library dependencies for all FavorOS binaries, Wine core, Flatpak, and runtime libs
 echo "  + Resolving shared library dependencies..."
 copy_deps "${ROOTFS_DIR}" \
@@ -1260,6 +1271,7 @@ copy_deps "${ROOTFS_DIR}" \
     ${MODPROBE_BIN:+"${MODPROBE_BIN}"} \
     ${NET_BT_BINS[@]+"${NET_BT_BINS[@]}"} \
     ${REMOTE_FW_BINS[@]+"${REMOTE_FW_BINS[@]}"} \
+    "${SQUASHFS_BINS[@]}" \
     ${SHELL_TERM_BINS[@]+"${SHELL_TERM_BINS[@]}"} \
     ${NVIDIA_EXTRA_DEPS[@]+"${NVIDIA_EXTRA_DEPS[@]}"} \
     "${FLATPAK_BINS[@]}" \

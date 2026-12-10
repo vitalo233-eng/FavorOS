@@ -212,12 +212,17 @@ pub fn execute_real_install(
             &mut on_step,
         );
         let sqsh_dst = sys_dir.join("favor-rootfs.sqsh");
-        if Path::new("/boot/live/live/favor-rootfs.sqsh").is_file() {
-            copy_verified(Path::new("/boot/live/live/favor-rootfs.sqsh"), &sqsh_dst)
-                .map_err(|e| format!("copy live rootfs.sqsh: {e}"))?;
-        } else if Path::new("/boot/favor-rootfs.sqsh").is_file() {
-            copy_verified(Path::new("/boot/favor-rootfs.sqsh"), &sqsh_dst)
-                .map_err(|e| format!("copy rootfs.sqsh: {e}"))?;
+        let src = ["/boot/live/live/favor-rootfs.sqsh", "/boot/favor-rootfs.sqsh"]
+            .into_iter()
+            .map(Path::new)
+            .find(|p| p.is_file());
+        if let Some(src) = src {
+            // Uncompressed on the disk so programs start without decompression; the compressed
+            // copy is the fallback (squashfs-tools missing, too little room).
+            if let Err(e) = favor_sys::image::expand_image(src, &sqsh_dst) {
+                eprintln!("system image stays compressed: {e}");
+                copy_verified(src, &sqsh_dst).map_err(|e| format!("copy rootfs.sqsh: {e}"))?;
+            }
         } else if Path::new("/dev/vda").exists() {
             run_cmd(
                 "sh",
