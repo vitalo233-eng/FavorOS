@@ -133,6 +133,20 @@ PATH="${PATH}:/sbin:/usr/sbin" mkfs.vfat -F 32 -n FAVOROS_EFI "${EFI_IMG}" >/dev
 mmd -i "${EFI_IMG}" ::/EFI ::/EFI/BOOT
 mcopy -i "${EFI_IMG}" "${EFI_BIN}" ::/EFI/BOOT/BOOTX64.EFI
 
+# Separate small El Torito image for CD/DVD boot (VMware, VirtualBox, real optical drives).
+# The El Torito load size is a 16-bit count of 512-byte sectors (< 32 MiB): for the 36 MiB ESP
+# above xorriso records 0, and firmwares that honour the field (VMware EFI) report «No Media».
+# The GPT partition used for USB boot keeps the large FAT32 ESP.
+ELTORITO_IMG="${ISO_ROOT}/boot/efiboot.img"
+ELTORITO_KB=$(( $(stat -c %s "${EFI_BIN}") / 1024 + 1024 ))
+PATH="${PATH}:/sbin:/usr/sbin" mkfs.vfat -C -n FAVOROS_EFI "${ELTORITO_IMG}" "${ELTORITO_KB}" >/dev/null
+mmd -i "${ELTORITO_IMG}" ::/EFI ::/EFI/BOOT
+mcopy -i "${ELTORITO_IMG}" "${EFI_BIN}" ::/EFI/BOOT/BOOTX64.EFI
+if (( ELTORITO_KB * 2 > 65535 )); then
+    echo "ERROR: El Torito EFI image is ${ELTORITO_KB} KiB; must be under 32 MiB." >&2
+    exit 1
+fi
+
 echo "[4/4] Packing hybrid GPT/UEFI USB+ISO image -> ${OUT_ISO}..."
 xorriso -as mkisofs \
     -quiet \
@@ -142,7 +156,7 @@ xorriso -as mkisofs \
     -append_partition 2 0xef "${EFI_IMG}" \
     -appended_part_as_gpt \
     -iso_mbr_part_type a2a0d0ebe5b9334487c068b6b72699c7 \
-    -e --interval:appended_partition_2:all:: \
+    -e boot/efiboot.img \
     -no-emul-boot \
     "${ISO_ROOT}"
 

@@ -92,7 +92,13 @@ CONFIG_DRM_KMS_HELPER=y
 CONFIG_DRM_VIRTIO_GPU=y
 CONFIG_DRM_BOCHS=y
 CONFIG_DRM_SIMPLEDRM=y
+# simpledrm binds only to the sysfb simple-framebuffer device: without it UEFI GOP is served by
+# efifb (no /dev/dri) and the compositor has no DRM device on GPUs without a native driver.
+CONFIG_SYSFB_SIMPLEFB=y
 CONFIG_DRM_FBDEV_EMULATION=y
+# VMware / VirtualBox (VMSVGA) / VirtualBox (VBoxVGA) virtual GPUs
+CONFIG_DRM_VMWGFX=y
+CONFIG_DRM_VBOXVIDEO=y
 CONFIG_DRM_I915=m
 CONFIG_DRM_XE=m
 CONFIG_DRM_AMDGPU=m
@@ -259,6 +265,8 @@ CONFIG_MOUSE_PS2_ELANTECH_SMBUS=y
 CONFIG_MOUSE_PS2_ALPS=y
 CONFIG_MOUSE_PS2_FOCALTECH=y
 CONFIG_MOUSE_PS2_TRACKPOINT=y
+# VMware absolute pointer
+CONFIG_MOUSE_PS2_VMMOUSE=y
 CONFIG_MOUSE_ELAN_I2C=y
 CONFIG_MOUSE_ELAN_I2C_I2C=y
 CONFIG_MOUSE_ELAN_I2C_SMBUS=y
@@ -392,3 +400,10 @@ CONFIG_NF_CONNTRACK_PPTP=y
 CONFIG_NF_NAT_PPTP=y
 # Virtual input devices (on-screen keyboard, accessibility tools)
 CONFIG_INPUT_UINPUT=y
+
+# VMware guests: default LSI Logic SCSI disk, paravirtual SCSI and network
+CONFIG_FUSION=y
+CONFIG_FUSION_SPI=y
+CONFIG_FUSION_SAS=y
+CONFIG_VMWARE_PVSCSI=y
+CONFIG_VMXNET3=y
