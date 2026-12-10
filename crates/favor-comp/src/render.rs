@@ -736,6 +736,23 @@ struct AcrylicCacheEntry {
     generation: u64,
 }
 
+/// Cached frosted-glass placeholder card for a bufferless minimized window in Overview.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct OverviewPlaceholderKey {
+    app_id: String,
+    title: String,
+    dark: bool,
+    accent_rgb: [u8; 3],
+    phys_w: i32,
+    phys_h: i32,
+}
+
+#[derive(Debug)]
+struct OverviewPlaceholderEntry {
+    key: OverviewPlaceholderKey,
+    buffer: MemoryRenderBuffer,
+}
+
 /// Per-context cache of compiled GLES shaders, damage commit trackers, and offscreen window snapshots.
 #[derive(Debug, Default)]
 pub struct ShaderCache {
@@ -745,6 +762,12 @@ pub struct ShaderCache {
     window_snapshots: HashMap<u64, WindowSnapshot>,
     closing_snapshots: HashMap<u64, WindowSnapshot>,
     launch_fx_sw_cache: Option<(u64, MemoryRenderBuffer)>,
+    /// Cached SDF-rasterized corner badge for minimized windows in Overview `(dark, scale_centi, buf)`.
+    overview_min_badge: Option<(bool, u32, MemoryRenderBuffer)>,
+    /// Cached software buffer upload of `BuiltinShell::cached_minimized_thumb` for Overview fallback.
+    overview_min_thumbs: HashMap<u64, (u32, u32, usize, MemoryRenderBuffer)>,
+    /// Cached frosted-glass placeholder cards for bufferless minimized windows in Overview.
+    overview_placeholders: HashMap<u64, OverviewPlaceholderEntry>,
     /// Damage ids of the glass underlays, per window.
     glass_ids: HashMap<u64, Id>,
     /// Cached per-(output, window) Acrylic blurred backdrops (GLES only).
@@ -2303,21 +2326,33 @@ pub fn prepare_window_snapshots<R>(
         }
     }
 
-    // 2. Prune stale snapshots for windows/closing entries that are no longer animating.
+    // 2. Prune stale snapshots for windows/closing entries that are no longer animating
+    //    (keep snapshots for minimized windows so Overview always has their crisp last frame).
     shader_cache.window_snapshots.retain(|&wid, snap| {
         ctx_matches(snap)
-            && wm
-                .windows
-                .iter()
-                .any(|w| w.id == wid && (w.anim.is_some() || w.pending_close_snapshot))
+            && wm.windows.iter().any(|w| {
+                w.id == wid && (w.anim.is_some() || w.pending_close_snapshot || w.minimized)
+            })
     });
     shader_cache
         .closing_snapshots
         .retain(|&cid, snap| ctx_matches(snap) && wm.closing.iter().any(|c| c.id == cid));
 
     let live_ids: std::collections::HashSet<u64> = wm.windows.iter().map(|w| w.window.id()).collect();
+    let minimized_ids: std::collections::HashSet<u64> = wm
+        .windows
+        .iter()
+        .filter(|w| w.minimized && w.window.alive())
+        .map(|w| w.id)
+        .collect();
     shader_cache.glass_ids.retain(|wid, _| live_ids.contains(wid));
     shader_cache.acrylic.retain(|(_, wid), _| live_ids.contains(wid));
+    shader_cache
+        .overview_min_thumbs
+        .retain(|wid, _| minimized_ids.contains(wid));
+    shader_cache
+        .overview_placeholders
+        .retain(|wid, _| minimized_ids.contains(wid));
 
     // 3. Capture pending snapshots for active windows (Minimize/Unminimize/Geometry/Pre-close).
     let active_id = wm.active_window_id;
@@ -4159,6 +4194,11 @@ where
             if let Some(drag) = drag_vis {
                 if let Some(win) = wm.window_by_id(drag.window_id) {
                     if win.window.alive() {
+                        let drag_alpha = if win.minimized {
+                            drag.alpha * OVERVIEW_MINIMIZED_ALPHA * windows_alpha
+                        } else {
+                            drag.alpha * windows_alpha
+                        };
                         let drag_transform = WindowVisualTransform {
                             rect: Rectangle::new(
                                 Point::from((
@@ -4170,28 +4210,47 @@ where
                                     f64::from(drag.rect.h).max(1.0),
                                 )),
                             ),
-                            alpha: drag.alpha * windows_alpha,
+                            alpha: drag_alpha,
                             roundness: 1.0,
-                            shadow_alpha: drag.alpha * windows_alpha,
+                            shadow_alpha: drag_alpha,
                         };
-                        push_window_elements(
-                            &mut elements,
-                            renderer,
-                            shaders.as_ref(),
-                            shader_cache,
-                            &win.window,
-                            drag_transform,
-                            output_geo,
-                            0.0,
-                            scale,
-                            true,
-                            false,
-                            false,
-                            win.window.shadow_id(),
-                            theme,
-                            WindowAnimRender::default(),
-                            glass.as_ref(),
-                        );
+                        if win.minimized {
+                            push_minimized_overview_window(
+                                &mut elements,
+                                renderer,
+                                shaders.as_ref(),
+                                shader_cache,
+                                builtin_shell,
+                                wm,
+                                win,
+                                drag_transform,
+                                drag.alpha * windows_alpha,
+                                output_geo,
+                                0.0,
+                                scale,
+                                theme,
+                                glass.as_ref(),
+                            );
+                        } else {
+                            push_window_elements(
+                                &mut elements,
+                                renderer,
+                                shaders.as_ref(),
+                                shader_cache,
+                                &win.window,
+                                drag_transform,
+                                output_geo,
+                                0.0,
+                                scale,
+                                true,
+                                false,
+                                false,
+                                win.window.shadow_id(),
+                                theme,
+                                WindowAnimRender::default(),
+                                glass.as_ref(),
+                            );
+                        }
                     }
                 }
             }
@@ -4200,17 +4259,16 @@ where
                 overview_windows_area(output_geo.size.w.max(1) as f32, output_geo.size.h.max(1) as f32);
 
             for (ws, slide_dx) in ws_slices {
-                let ws_windows: Vec<_> = wm.visible_windows_on_workspace(ws).collect();
+                let ws_windows: Vec<_> = wm.overview_windows_on_workspace(ws).collect();
                 // Compute arranged rects for neighbor workspaces sliding into view during a swipe.
                 let neighbor_rects: Option<HashMap<u64, favor_shell::overview::Rect>> =
                     if ws != active_ws {
                         let mut sorted: Vec<(u64, (f32, f32))> = ws_windows
                             .iter()
-                            .filter(|w| w.window.alive())
                             .filter_map(|w| {
-                                let sz = w.frame_rect().size;
-                                (sz.w > 0 && sz.h > 0)
-                                    .then_some((w.id, (sz.w as f32, sz.h as f32)))
+                                let sz =
+                                    crate::wm::overview_window_card_size(w.frame_rect().size, w.minimized)?;
+                                Some((w.id, sz))
                             })
                             .collect();
                         sorted.sort_by_key(|(id, _)| *id);
@@ -4232,11 +4290,43 @@ where
                     if ws == active_ws && drag_vis.is_some_and(|d| d.window_id == win.id) {
                         continue;
                     }
-                    if !win.placed && win.window.geometry().size.w <= 0 {
+                    if !win.minimized && !win.placed && win.window.geometry().size.w <= 0 {
                         continue;
                     }
+                    // A minimized window just selected in Overview plays its normal unminimize
+                    // animation (Genie or Scale) straight out of the dock while Overview closes.
+                    if !win.minimized && matches!(win.anim, Some(WindowAnim::Unminimize { .. })) {
+                        let win_snap = shader_cache.window_snapshot(win.id).cloned();
+                        let anim_render = WindowAnimRender {
+                            genie: win.anim.as_ref().and_then(WindowAnim::genie_params),
+                            crossfade: win.anim.as_ref().and_then(WindowAnim::crossfade_weights),
+                            has_new_buffer: win.anim.as_ref().is_none_or(WindowAnim::has_new_buffer),
+                            snapshot: win_snap.as_ref(),
+                            snapshot_only: false,
+                        };
+                        push_window_elements(
+                            &mut elements,
+                            renderer,
+                            shaders.as_ref(),
+                            shader_cache,
+                            &win.window,
+                            win.visual_transform(),
+                            output_geo,
+                            slide_dx,
+                            scale,
+                            wm.is_window_active(win.id),
+                            win.snap_state == WindowSnapState::Maximized,
+                            false,
+                            win.window.shadow_id(),
+                            theme,
+                            anim_render,
+                            glass.as_ref(),
+                        );
+                        continue;
+                    }
+
                     let mut normal = win.visual_transform().rect;
-                    if win.anim.is_none() && ws == active_ws {
+                    if win.anim.is_none() && ws == active_ws && !win.minimized {
                         if let Some(live_loc) = space.element_location(&win.window) {
                             normal.loc = live_loc.to_f64();
                         }
@@ -4246,51 +4336,72 @@ where
                     } else {
                         builtin_shell.overview_window_rect(win.id)
                     };
-                    let transform = if let Some(target_local) = target_local {
-                        let tx = output_geo.loc.x as f64 + f64::from(target_local.x);
-                        let ty = output_geo.loc.y as f64 + f64::from(target_local.y);
-                        let tw = f64::from(target_local.w).max(1.0);
-                        let th = f64::from(target_local.h).max(1.0);
-                        let x = normal.loc.x + (tx - normal.loc.x) * progress;
-                        let y = normal.loc.y + (ty - normal.loc.y) * progress;
-                        let w = normal.size.w + (tw - normal.size.w) * progress;
-                        let h = normal.size.h + (th - normal.size.h) * progress;
-                        WindowVisualTransform {
-                            rect: Rectangle::new(
-                                Point::from((x, y)),
-                                Size::from((w.max(1.0), h.max(1.0))),
-                            ),
-                            alpha: windows_alpha,
-                            roundness: 1.0,
-                            shadow_alpha: windows_alpha,
-                        }
+                    let target_global = target_local.map(|r| {
+                        Rectangle::new(
+                            Point::from((
+                                output_geo.loc.x as f64 + f64::from(r.x),
+                                output_geo.loc.y as f64 + f64::from(r.y),
+                            )),
+                            Size::from((f64::from(r.w).max(1.0), f64::from(r.h).max(1.0))),
+                        )
+                    });
+                    let dock_rect = if win.minimized {
+                        let (app_id, _) = win.window.app_id_and_title();
+                        builtin_shell
+                            .dock_icon_rect_for_window(win.id, &app_id, output_geo, &wm.settings)
+                            .0
                     } else {
-                        let a = ((1.0 - progress).clamp(0.0, 1.0) as f32) * windows_alpha;
-                        WindowVisualTransform {
-                            rect: normal,
-                            alpha: a,
-                            roundness: 1.0,
-                            shadow_alpha: a,
-                        }
+                        normal
                     };
-                    push_window_elements(
-                        &mut elements,
-                        renderer,
-                        shaders.as_ref(),
-                        shader_cache,
-                        &win.window,
-                        transform,
-                        output_geo,
-                        slide_dx,
-                        scale,
-                        false,
-                        false,
-                        false,
-                        win.window.shadow_id(),
-                        theme,
-                        WindowAnimRender::default(),
-                        glass.as_ref(),
+                    let transform = overview_window_transform(
+                        normal,
+                        dock_rect,
+                        target_global,
+                        win.minimized,
+                        progress,
+                        windows_alpha,
                     );
+                    if transform.alpha <= 0.004 {
+                        continue;
+                    }
+                    if win.minimized {
+                        let badge_alpha = overview_minimized_badge_alpha(progress, windows_alpha);
+                        push_minimized_overview_window(
+                            &mut elements,
+                            renderer,
+                            shaders.as_ref(),
+                            shader_cache,
+                            builtin_shell,
+                            wm,
+                            win,
+                            transform,
+                            badge_alpha,
+                            output_geo,
+                            slide_dx,
+                            scale,
+                            theme,
+                            glass.as_ref(),
+                        );
+                    } else {
+                        push_window_elements(
+                            &mut elements,
+                            renderer,
+                            shaders.as_ref(),
+                            shader_cache,
+                            &win.window,
+                            transform,
+                            output_geo,
+                            slide_dx,
+                            scale,
+                            false,
+                            false,
+                            false,
+                            win.window.shadow_id(),
+                            theme,
+                            WindowAnimRender::default(),
+                            glass.as_ref(),
+                        );
+                    }
                 }
             }
         }
@@ -5354,6 +5465,861 @@ pub fn fulfill_screencopies<R>(
     }
 }
 
+/// Opacity of minimized window thumbnails when Overview is fully open.
+pub const OVERVIEW_MINIMIZED_ALPHA: f32 = 0.75;
+
+const OVERVIEW_MINIMIZED_BADGE_LOG: f64 = 24.0;
+const OVERVIEW_MINIMIZED_BADGE_INSET: f64 = 8.0;
+
+/// Computes the visual transform for one window in Overview at `progress` (`0.0..=1.0`).
+///
+/// Normal windows interpolate between their live desktop rectangle (`normal_rect`) and their
+/// arranged Overview cell (`target_rect`). Minimized windows emerge from their dock icon
+/// (`dock_rect`, the minimization point) into their Overview cell and return there if not chosen,
+/// dimmed to [`OVERVIEW_MINIMIZED_ALPHA`] (~0.75).
+pub fn overview_window_transform(
+    normal_rect: Rectangle<f64, Logical>,
+    dock_rect: Rectangle<f64, Logical>,
+    target_rect: Option<Rectangle<f64, Logical>>,
+    minimized: bool,
+    progress: f64,
+    windows_alpha: f32,
+) -> WindowVisualTransform {
+    let p = progress.clamp(0.0, 1.0);
+    let wa = windows_alpha.clamp(0.0, 1.0);
+    match target_rect {
+        Some(target) => {
+            let tw = target.size.w.max(1.0);
+            let th = target.size.h.max(1.0);
+            if minimized {
+                let start_scale = (dock_rect.size.w.max(1.0) / tw)
+                    .min(dock_rect.size.h.max(1.0) / th)
+                    .clamp(0.06, 0.25);
+                let sw = (tw * start_scale).max(1.0);
+                let sh = (th * start_scale).max(1.0);
+                let dock_cx = dock_rect.loc.x + dock_rect.size.w * 0.5;
+                let dock_cy = dock_rect.loc.y + dock_rect.size.h * 0.5;
+                let sx = dock_cx - sw * 0.5;
+                let sy = dock_cy - sh * 0.5;
+
+                let x = sx + (target.loc.x - sx) * p;
+                let y = sy + (target.loc.y - sy) * p;
+                let w = sw + (tw - sw) * p;
+                let h = sh + (th - sh) * p;
+                let fade = crate::anim::smoothstep(0.0, 0.35, p) as f32;
+                let alpha = OVERVIEW_MINIMIZED_ALPHA * fade * wa;
+                WindowVisualTransform {
+                    rect: Rectangle::new(Point::from((x, y)), Size::from((w.max(1.0), h.max(1.0)))),
+                    alpha,
+                    roundness: 1.0,
+                    shadow_alpha: alpha * 0.75,
+                }
+            } else {
+                let x = normal_rect.loc.x + (target.loc.x - normal_rect.loc.x) * p;
+                let y = normal_rect.loc.y + (target.loc.y - normal_rect.loc.y) * p;
+                let w = normal_rect.size.w + (tw - normal_rect.size.w) * p;
+                let h = normal_rect.size.h + (th - normal_rect.size.h) * p;
+                WindowVisualTransform {
+                    rect: Rectangle::new(Point::from((x, y)), Size::from((w.max(1.0), h.max(1.0)))),
+                    alpha: wa,
+                    roundness: 1.0,
+                    shadow_alpha: wa,
+                }
+            }
+        }
+        None => {
+            if minimized {
+                WindowVisualTransform {
+                    rect: dock_rect,
+                    alpha: 0.0,
+                    roundness: 1.0,
+                    shadow_alpha: 0.0,
+                }
+            } else {
+                let a = ((1.0 - p) as f32) * wa;
+                WindowVisualTransform {
+                    rect: normal_rect,
+                    alpha: a,
+                    roundness: 1.0,
+                    shadow_alpha: a,
+                }
+            }
+        }
+    }
+}
+
+/// Opacity of the corner "minimized" badge on a minimized Overview thumbnail.
+#[inline]
+pub fn overview_minimized_badge_alpha(progress: f64, windows_alpha: f32) -> f32 {
+    let fade = crate::anim::smoothstep(0.35, 0.85, progress.clamp(0.0, 1.0)) as f32;
+    (fade * windows_alpha.clamp(0.0, 1.0)).clamp(0.0, 1.0)
+}
+
+#[inline]
+fn sd_rounded_box_2d(px: f32, py: f32, bx: f32, by: f32, r: f32) -> f32 {
+    let rad = r.min(bx.min(by));
+    let qx = px.abs() - bx + rad;
+    let qy = py.abs() - by + rad;
+    let ox = qx.max(0.0);
+    let oy = qy.max(0.0);
+    (ox * ox + oy * oy).sqrt() + qx.max(qy).min(0.0) - rad
+}
+
+#[inline]
+fn sd_segment_2d(px: f32, py: f32, ax: f32, ay: f32, bx: f32, by: f32) -> f32 {
+    let pax = px - ax;
+    let pay = py - ay;
+    let bax = bx - ax;
+    let bay = by - ay;
+    let denom = (bax * bax + bay * bay).max(1e-6);
+    let h = ((pax * bax + pay * bay) / denom).clamp(0.0, 1.0);
+    let dx = pax - bax * h;
+    let dy = pay - bay * h;
+    (dx * dx + dy * dy).sqrt()
+}
+
+#[inline]
+fn smoothstep_f32(e0: f32, e1: f32, x: f32) -> f32 {
+    let d = e1 - e0;
+    if d.abs() < 1e-6 {
+        return if x < e0 { 0.0 } else { 1.0 };
+    }
+    let t = ((x - e0) / d).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+#[inline]
+fn blend_premul_over(dst: &mut [u8; 4], src: [f32; 4]) {
+    let sa = src[3].clamp(0.0, 1.0);
+    if sa <= 1e-4 {
+        return;
+    }
+    let inv = 1.0 - sa;
+    let dr = f32::from(dst[0]) / 255.0;
+    let dg = f32::from(dst[1]) / 255.0;
+    let db = f32::from(dst[2]) / 255.0;
+    let da = f32::from(dst[3]) / 255.0;
+
+    let r = (src[0] * sa + dr * inv).clamp(0.0, 1.0);
+    let g = (src[1] * sa + dg * inv).clamp(0.0, 1.0);
+    let b = (src[2] * sa + db * inv).clamp(0.0, 1.0);
+    let a = (sa + da * inv).clamp(0.0, 1.0);
+
+    dst[0] = (r * 255.0).round() as u8;
+    dst[1] = (g * 255.0).round() as u8;
+    dst[2] = (b * 255.0).round() as u8;
+    dst[3] = (a * 255.0).round() as u8;
+}
+
+/// Rasterizes a crisp anti-aliased 24x24 logical px "minimized" corner badge (frosted rounded
+/// tile with a minimize-to-dock arrow and dock baseline) into premultiplied RGBA8 pixels.
+pub fn rasterize_minimized_badge_rgba(dark: bool, scale: f64) -> (i32, i32, Vec<u8>) {
+    let s = scale.clamp(1.0, 4.0) as f32;
+    let phys = (OVERVIEW_MINIMIZED_BADGE_LOG as f32 * s).round().max(16.0) as i32;
+    let mut rgba = vec![0u8; (phys * phys * 4) as usize];
+    let inv_s = OVERVIEW_MINIMIZED_BADGE_LOG as f32 / phys as f32;
+    let aa = (0.75 * inv_s).max(0.35);
+
+    let (bg_rgb, bg_a, border_rgb, border_a, glyph_rgb, glyph_a) = if dark {
+        (
+            [11.0 / 255.0, 18.0 / 255.0, 34.0 / 255.0],
+            0.84_f32,
+            [1.0_f32, 1.0, 1.0],
+            0.28_f32,
+            [248.0 / 255.0, 250.0 / 255.0, 252.0 / 255.0],
+            0.96_f32,
+        )
+    } else {
+        (
+            [248.0 / 255.0, 250.0 / 255.0, 252.0 / 255.0],
+            0.90_f32,
+            [15.0 / 255.0, 23.0 / 255.0, 42.0 / 255.0],
+            0.20_f32,
+            [15.0 / 255.0, 23.0 / 255.0, 42.0 / 255.0],
+            0.92_f32,
+        )
+    };
+
+    for py in 0..phys {
+        let y = (py as f32 + 0.5) * inv_s;
+        for px in 0..phys {
+            let x = (px as f32 + 0.5) * inv_s;
+            let mut out = [0u8; 4];
+
+            // Frosted rounded-square pill (22x22 inside 24x24 with 1px AA margin, radius 7px).
+            let d_box = sd_rounded_box_2d(x - 12.0, y - 12.0, 10.8, 10.8, 6.8);
+            let fill_mask = 1.0 - smoothstep_f32(-aa, aa, d_box);
+            if fill_mask > 0.001 {
+                blend_premul_over(&mut out, [bg_rgb[0], bg_rgb[1], bg_rgb[2], bg_a * fill_mask]);
+                // Crisp 1px inner glass highlight border.
+                let border_mask =
+                    (1.0 - smoothstep_f32(-aa, aa, (d_box + 0.6).abs() - 0.55)) * fill_mask;
+                if border_mask > 0.001 {
+                    blend_premul_over(
+                        &mut out,
+                        [border_rgb[0], border_rgb[1], border_rgb[2], border_a * border_mask],
+                    );
+                }
+            }
+
+            // Minimize-to-dock glyph: dock bar at bottom + small downward arrow pointing to it.
+            let d_bar = sd_segment_2d(x, y, 6.8, 16.6, 17.2, 16.6) - 0.95;
+            let d_shaft = sd_segment_2d(x, y, 12.0, 6.4, 12.0, 12.4) - 0.88;
+            let d_left = sd_segment_2d(x, y, 8.9, 9.9, 12.0, 12.9) - 0.88;
+            let d_right = sd_segment_2d(x, y, 15.1, 9.9, 12.0, 12.9) - 0.88;
+            let d_glyph = d_bar.min(d_shaft).min(d_left).min(d_right);
+            let glyph_mask = 1.0 - smoothstep_f32(-aa, aa, d_glyph);
+            if glyph_mask > 0.001 {
+                blend_premul_over(
+                    &mut out,
+                    [glyph_rgb[0], glyph_rgb[1], glyph_rgb[2], glyph_a * glyph_mask],
+                );
+            }
+
+            let idx = ((py * phys + px) * 4) as usize;
+            rgba[idx..idx + 4].copy_from_slice(&out);
+        }
+    }
+    (phys, phys, rgba)
+}
+
+fn find_app_icon_png(app_id: &str, icon_override: Option<&str>) -> Option<std::path::PathBuf> {
+    if let Some(p) = icon_override {
+        let path = std::path::PathBuf::from(p);
+        if path.is_file() {
+            return Some(path);
+        }
+    }
+    let trimmed = app_id.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    let tail = lower.rsplit('.').next().unwrap_or(&lower);
+    let mut names: Vec<&str> = vec![trimmed, &lower];
+    if tail != lower && !tail.is_empty() {
+        names.push(tail);
+    }
+    const DIRS: [&str; 6] = [
+        "/usr/share/icons/hicolor/128x128/apps",
+        "/usr/share/icons/hicolor/256x256/apps",
+        "/usr/share/icons/hicolor/64x64/apps",
+        "/usr/share/icons/hicolor/48x48/apps",
+        "/usr/share/pixmaps",
+        "/var/lib/flatpak/exports/share/icons/hicolor/128x128/apps",
+    ];
+    for name in names {
+        for dir in DIRS {
+            let p = std::path::Path::new(dir).join(format!("{name}.png"));
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+    }
+    None
+}
+
+fn placeholder_palette_for_app(app_id: &str) -> ([f32; 3], [f32; 3]) {
+    const PALETTE: [(u32, u32); 8] = [
+        (0x6366F1, 0x4F46E5),
+        (0x38BDF8, 0x2563EB),
+        (0x34D399, 0x059669),
+        (0xF59E0B, 0xD97706),
+        (0xF472B6, 0xDB2777),
+        (0xA78BFA, 0x7C3AED),
+        (0x22D3EE, 0x0891B2),
+        (0xFB7185, 0xE11D48),
+    ];
+    let mut hash = 2166136261u32;
+    for b in app_id.as_bytes() {
+        hash ^= u32::from(*b);
+        hash = hash.wrapping_mul(16777619);
+    }
+    let (a, b) = PALETTE[(hash as usize) % PALETTE.len()];
+    let rgb = |hex: u32| {
+        [
+            ((hex >> 16) & 0xFF) as f32 / 255.0,
+            ((hex >> 8) & 0xFF) as f32 / 255.0,
+            (hex & 0xFF) as f32 / 255.0,
+        ]
+    };
+    (rgb(a), rgb(b))
+}
+
+/// Rasterizes a frosted-glass fallback card (glass plaque + top titlebar with title + centered
+/// app icon) for a minimized window in Overview when no frame buffer or snapshot is available.
+#[allow(clippy::too_many_arguments)]
+pub fn rasterize_glass_placeholder_rgba(
+    app_id: &str,
+    title: &str,
+    dark: bool,
+    accent_rgb: [u8; 3],
+    icon_override: Option<&str>,
+    phys_w: i32,
+    phys_h: i32,
+    scale: f64,
+    has_mica_underlay: bool,
+) -> Vec<u8> {
+    let w = phys_w.max(1);
+    let h = phys_h.max(1);
+    let mut rgba = vec![0u8; (w * h * 4) as usize];
+    let wf = w as f32;
+    let hf = h as f32;
+    let s = scale.clamp(1.0, 3.0) as f32;
+    let radius = (WINDOW_CORNER_RADIUS * s).min(wf.min(hf) * 0.25);
+
+    let (base_top, base_bot, base_a, border_rgb, border_a) = if dark {
+        (
+            [22.0 / 255.0, 32.0 / 255.0, 56.0 / 255.0],
+            [12.0 / 255.0, 18.0 / 255.0, 34.0 / 255.0],
+            if has_mica_underlay { 0.72_f32 } else { 0.88_f32 },
+            [1.0_f32, 1.0, 1.0],
+            0.22_f32,
+        )
+    } else {
+        (
+            [248.0 / 255.0, 250.0 / 255.0, 1.0],
+            [232.0 / 255.0, 238.0 / 255.0, 248.0 / 255.0],
+            if has_mica_underlay { 0.78_f32 } else { 0.92_f32 },
+            [15.0 / 255.0, 23.0 / 255.0, 42.0 / 255.0],
+            0.16_f32,
+        )
+    };
+
+    // 1. Rounded frosted-glass plaque with subtle vertical sheen and 1 px rim.
+    for py in 0..h {
+        let yf = py as f32 + 0.5;
+        let t = (yf / hf).clamp(0.0, 1.0);
+        let bg = [
+            base_top[0] + (base_bot[0] - base_top[0]) * t,
+            base_top[1] + (base_bot[1] - base_top[1]) * t,
+            base_top[2] + (base_bot[2] - base_top[2]) * t,
+        ];
+        for px in 0..w {
+            let xf = px as f32 + 0.5;
+            let d = sd_rounded_box_2d(xf - wf * 0.5, yf - hf * 0.5, wf * 0.5 - 0.5, hf * 0.5 - 0.5, radius);
+            let mask = 1.0 - smoothstep_f32(-0.75, 0.75, d);
+            if mask <= 0.001 {
+                continue;
+            }
+            let mut out = [0u8; 4];
+            blend_premul_over(&mut out, [bg[0], bg[1], bg[2], base_a * mask]);
+            let border = (1.0 - smoothstep_f32(-0.75, 0.75, (d + 0.8).abs() - 0.65)) * mask;
+            if border > 0.001 {
+                blend_premul_over(
+                    &mut out,
+                    [border_rgb[0], border_rgb[1], border_rgb[2], border_a * border],
+                );
+            }
+            let idx = ((py * w + px) * 4) as usize;
+            rgba[idx..idx + 4].copy_from_slice(&out);
+        }
+    }
+
+    // 2. Top titlebar strip rendered via Slint so the card shows the localized window title.
+    let display_title = if !title.trim().is_empty() {
+        title
+    } else if !app_id.trim().is_empty() {
+        app_id
+    } else {
+        "Window"
+    };
+    let bar_log_w = ((wf / s).round() as u32).max(120);
+    let bar_log_h = (HEADER_BAR_HEIGHT as u32).min(((hf / s) * 0.35).round().max(24.0) as u32);
+    if let Ok((bw, bh, bar_rgba)) = favor_shell::titlebar::render_titlebar_rgba(
+        &favor_shell::titlebar::TitleBarParams {
+            width: bar_log_w,
+            height: bar_log_h,
+            scale: s,
+            title: display_title,
+            active: false,
+            maximized: false,
+            rounded: true,
+            hovered: favor_shell::titlebar::TitleBarButton::None,
+            pressed: favor_shell::titlebar::TitleBarButton::None,
+            dark,
+            accent_rgb,
+        },
+    ) {
+        let copy_w = (bw as i32).min(w);
+        let copy_h = (bh as i32).min(h);
+        for py in 0..copy_h {
+            for px in 0..copy_w {
+                let s_idx = ((py as u32 * bw + px as u32) * 4) as usize;
+                let a = f32::from(bar_rgba[s_idx + 3]) / 255.0;
+                if a <= 0.002 {
+                    continue;
+                }
+                let d_idx = ((py * w + px) * 4) as usize;
+                let mut dst = [rgba[d_idx], rgba[d_idx + 1], rgba[d_idx + 2], rgba[d_idx + 3]];
+                // bar_rgba is already premultiplied; unpremultiply slightly for blend_premul_over.
+                let sr = (f32::from(bar_rgba[s_idx]) / 255.0 / a).clamp(0.0, 1.0);
+                let sg = (f32::from(bar_rgba[s_idx + 1]) / 255.0 / a).clamp(0.0, 1.0);
+                let sb = (f32::from(bar_rgba[s_idx + 2]) / 255.0 / a).clamp(0.0, 1.0);
+                blend_premul_over(&mut dst, [sr, sg, sb, a * 0.90]);
+                rgba[d_idx..d_idx + 4].copy_from_slice(&dst);
+            }
+        }
+    }
+
+    // 3. Centered app icon tile inside the lower body area.
+    let body_top = (bar_log_h as f32 * s).min(hf * 0.35);
+    let body_h = (hf - body_top).max(1.0);
+    let tile_sz = (wf.min(body_h) * 0.42).clamp(28.0 * s, 72.0 * s);
+    let cx = wf * 0.5;
+    let cy = body_top + body_h * 0.5;
+    let loaded_icon = find_app_icon_png(app_id, icon_override).and_then(|path| {
+        let img = image::open(path).ok()?.to_rgba8();
+        let target = tile_sz.round().max(16.0) as u32;
+        Some(image::imageops::resize(
+            &img,
+            target,
+            target,
+            image::imageops::FilterType::Triangle,
+        ))
+    });
+
+    if let Some(icon_img) = loaded_icon {
+        let iw = icon_img.width() as i32;
+        let ih = icon_img.height() as i32;
+        let ox = (cx - iw as f32 * 0.5).round() as i32;
+        let oy = (cy - ih as f32 * 0.5).round() as i32;
+        for iy in 0..ih {
+            let py = oy + iy;
+            if py < 0 || py >= h {
+                continue;
+            }
+            for ix in 0..iw {
+                let px = ox + ix;
+                if px < 0 || px >= w {
+                    continue;
+                }
+                let p = icon_img.get_pixel(ix as u32, iy as u32);
+                let a = f32::from(p[3]) / 255.0;
+                if a <= 0.002 {
+                    continue;
+                }
+                let d_idx = ((py * w + px) * 4) as usize;
+                let mut dst = [rgba[d_idx], rgba[d_idx + 1], rgba[d_idx + 2], rgba[d_idx + 3]];
+                blend_premul_over(
+                    &mut dst,
+                    [
+                        f32::from(p[0]) / 255.0,
+                        f32::from(p[1]) / 255.0,
+                        f32::from(p[2]) / 255.0,
+                        a,
+                    ],
+                );
+                rgba[d_idx..d_idx + 4].copy_from_slice(&dst);
+            }
+        }
+    } else {
+        // Fallback: crisp FavorOS gradient squircle with a minimalist window glyph.
+        let (col_a, col_b) = placeholder_palette_for_app(app_id);
+        let half = tile_sz * 0.5;
+        let tile_r = tile_sz * 0.26;
+        let x0 = ((cx - half - 2.0).floor() as i32).max(0);
+        let y0 = ((cy - half - 2.0).floor() as i32).max(0);
+        let x1 = ((cx + half + 2.0).ceil() as i32).min(w);
+        let y1 = ((cy + half + 2.0).ceil() as i32).min(h);
+        for py in y0..y1 {
+            let yf = py as f32 + 0.5;
+            for px in x0..x1 {
+                let xf = px as f32 + 0.5;
+                let lx = xf - cx;
+                let ly = yf - cy;
+                let d = sd_rounded_box_2d(lx, ly, half, half, tile_r);
+                let mask = 1.0 - smoothstep_f32(-0.75, 0.75, d);
+                if mask <= 0.001 {
+                    continue;
+                }
+                let g = (((lx + ly) / (tile_sz * 1.4)) + 0.5).clamp(0.0, 1.0);
+                let fill = [
+                    col_a[0] + (col_b[0] - col_a[0]) * g,
+                    col_a[1] + (col_b[1] - col_a[1]) * g,
+                    col_a[2] + (col_b[2] - col_a[2]) * g,
+                    mask,
+                ];
+                let d_idx = ((py * w + px) * 4) as usize;
+                let mut dst = [rgba[d_idx], rgba[d_idx + 1], rgba[d_idx + 2], rgba[d_idx + 3]];
+                blend_premul_over(&mut dst, fill);
+
+                // Centered crisp white window outline glyph inside the squircle.
+                let gw = half * 0.52;
+                let gh = half * 0.42;
+                let stroke = (tile_sz * 0.045).clamp(1.2, 2.8);
+                let d_win = sd_rounded_box_2d(lx, ly, gw, gh, stroke * 1.8).abs() - stroke * 0.5;
+                let d_bar = sd_segment_2d(lx, ly, -gw + stroke, -gh * 0.32, gw - stroke, -gh * 0.32)
+                    - stroke * 0.45;
+                let g_mask = (1.0 - smoothstep_f32(-0.75, 0.75, d_win.min(d_bar))) * mask;
+                if g_mask > 0.001 {
+                    blend_premul_over(&mut dst, [1.0, 1.0, 1.0, 0.92 * g_mask]);
+                }
+                rgba[d_idx..d_idx + 4].copy_from_slice(&dst);
+            }
+        }
+    }
+
+    rgba
+}
+
+#[allow(clippy::too_many_arguments)]
+fn push_minimized_badge_element<R>(
+    out: &mut Vec<OutputRenderElements<R, WindowRenderElement<R>>>,
+    renderer: &mut R,
+    shader_cache: &mut ShaderCache,
+    vis_rect: Rectangle<f64, Logical>,
+    scale: Scale<f64>,
+    dark: bool,
+    alpha: f32,
+) where
+    R: FavorRenderer,
+    R::TextureId: Clone + Send + Texture + 'static,
+{
+    let alpha = alpha.clamp(0.0, 1.0);
+    if alpha <= 0.004 || vis_rect.size.w < 36.0 || vis_rect.size.h < 36.0 {
+        return;
+    }
+    let scale_centi = (scale.x.clamp(1.0, 4.0) * 100.0).round() as u32;
+    let cache_hit = shader_cache
+        .overview_min_badge
+        .as_ref()
+        .is_some_and(|(d, sc, _)| *d == dark && *sc == scale_centi);
+    if !cache_hit {
+        let (pw, ph, rgba) = rasterize_minimized_badge_rgba(dark, scale.x);
+        let buf = MemoryRenderBuffer::from_slice(
+            &rgba,
+            Fourcc::Abgr8888,
+            (pw, ph),
+            1,
+            Transform::Normal,
+            None,
+        );
+        shader_cache.overview_min_badge = Some((dark, scale_centi, buf));
+    }
+    let Some((_, _, ref buf)) = shader_cache.overview_min_badge else {
+        return;
+    };
+    let size_scale = (vis_rect.size.w.min(vis_rect.size.h) / 96.0).clamp(0.65, 1.0);
+    let badge_log = (OVERVIEW_MINIMIZED_BADGE_LOG * size_scale).round().max(14.0) as i32;
+    let inset = OVERVIEW_MINIMIZED_BADGE_INSET * size_scale;
+    let loc_phys = Point::from((vis_rect.loc.x + inset, vis_rect.loc.y + inset)).to_physical(scale);
+    let phys_dim = (OVERVIEW_MINIMIZED_BADGE_LOG * scale.x.clamp(1.0, 4.0)).round().max(16.0);
+    let src = Rectangle::from_size(Size::from((phys_dim, phys_dim)));
+    if let Ok(elem) = MemoryRenderBufferRenderElement::from_buffer(
+        renderer,
+        loc_phys,
+        buf,
+        Some(alpha),
+        Some(src),
+        Some(Size::from((badge_log, badge_log))),
+        Kind::Unspecified,
+    ) {
+        out.push(OutputRenderElements::Memory(elem));
+    }
+}
+
+/// Renders one minimized window card in Overview:
+/// 1. Small "minimized" corner badge on top of the thumbnail.
+/// 2. Last-frame `WindowSnapshot` if captured, else live surface if buffer present, else cached
+///    minimized RGBA thumbnail, else frosted-glass placeholder card with app icon and title.
+#[allow(clippy::too_many_arguments)]
+fn push_minimized_overview_window<R>(
+    out: &mut Vec<OutputRenderElements<R, WindowRenderElement<R>>>,
+    renderer: &mut R,
+    shaders: Option<&GlesShaders>,
+    shader_cache: &mut ShaderCache,
+    builtin_shell: &BuiltinShell,
+    wm: &WmState,
+    win: &crate::wm::WmWindow,
+    transform: WindowVisualTransform,
+    badge_alpha: f32,
+    output_geo: Rectangle<i32, Logical>,
+    slide_dx: f64,
+    scale: Scale<f64>,
+    theme: DecorationTheme,
+    glass: Option<&GlassUnderlay>,
+) where
+    R: FavorRenderer,
+    R::TextureId: Clone + Send + Texture + 'static,
+{
+    let fade = windows_fade();
+    let alpha = (transform.alpha * fade).clamp(0.0, 1.0);
+    let shadow_alpha = (transform.shadow_alpha * fade).clamp(0.0, 1.0);
+    if alpha <= 0.004 {
+        return;
+    }
+
+    let vis_x = transform.rect.loc.x - output_geo.loc.x as f64 + slide_dx;
+    let vis_y = transform.rect.loc.y - output_geo.loc.y as f64;
+    let vis_w = transform.rect.size.w.max(1.0);
+    let vis_h = transform.rect.size.h.max(1.0);
+    let vis_rect = Rectangle::new(Point::from((vis_x, vis_y)), Size::from((vis_w, vis_h)));
+    if vis_x + vis_w < -64.0 || vis_x > output_geo.size.w as f64 + 64.0 {
+        return;
+    }
+
+    // 1. Small "minimized" corner badge (pushed first so it renders above the thumbnail).
+    push_minimized_badge_element(
+        out,
+        renderer,
+        shader_cache,
+        vis_rect,
+        scale,
+        theme.dark,
+        badge_alpha * fade,
+    );
+
+    let r_log = WINDOW_CORNER_RADIUS.min(vis_w.min(vis_h) as f32 * 0.25);
+
+    // 2. Priority 1: Full-resolution last-frame snapshot captured when the window minimized.
+    if let Some(snap) = shader_cache.window_snapshot(win.id).cloned() {
+        if push_snapshot_element(
+            out,
+            renderer,
+            shaders,
+            shader_cache,
+            &snap,
+            vis_rect,
+            scale,
+            r_log,
+            alpha,
+        ) {
+            push_window_shadow(
+                out,
+                shaders,
+                shader_cache,
+                vis_x,
+                vis_y,
+                vis_w,
+                vis_h,
+                r_log,
+                false,
+                shadow_alpha,
+                win.window.shadow_id(),
+            );
+            return;
+        }
+    }
+
+    // 3. Priority 2: Live Wayland surface buffer if the client kept its last frame attached.
+    let window_geo = SpaceElement::geometry(&win.window.0);
+    if window_geo.size.w > 0 && window_geo.size.h > 0 {
+        let mut live_elems = Vec::new();
+        push_window_elements(
+            &mut live_elems,
+            renderer,
+            shaders,
+            shader_cache,
+            &win.window,
+            transform,
+            output_geo,
+            slide_dx,
+            scale,
+            false,
+            false,
+            false,
+            win.window.shadow_id(),
+            theme,
+            WindowAnimRender::default(),
+            glass,
+        );
+        let has_content = live_elems.iter().any(|e| {
+            matches!(
+                e,
+                OutputRenderElements::RoundedSurface(_)
+                    | OutputRenderElements::Surface(_)
+                    | OutputRenderElements::Snapshot(_)
+            )
+        });
+        if has_content {
+            out.extend(live_elems);
+            return;
+        }
+    }
+
+    // 4. Priority 3: Cached minimized RGBA thumbnail from BuiltinShell.
+    if let Some(thumb) = builtin_shell.cached_minimized_thumb(win.id) {
+        if thumb.width > 0 && thumb.height > 0 && !thumb.rgba.is_empty() {
+            let needs_upload = !shader_cache
+                .overview_min_thumbs
+                .get(&win.id)
+                .is_some_and(|(w, h, len, _)| {
+                    *w == thumb.width && *h == thumb.height && *len == thumb.rgba.len()
+                });
+            if needs_upload {
+                let buf = MemoryRenderBuffer::from_slice(
+                    &thumb.rgba,
+                    Fourcc::Abgr8888,
+                    (thumb.width as i32, thumb.height as i32),
+                    1,
+                    Transform::Normal,
+                    None,
+                );
+                shader_cache.overview_min_thumbs.insert(
+                    win.id,
+                    (thumb.width, thumb.height, thumb.rgba.len(), buf),
+                );
+            }
+            if let Some((_, _, _, ref buf)) = shader_cache.overview_min_thumbs.get(&win.id) {
+                let src = Rectangle::from_size(Size::from((thumb.width as f64, thumb.height as f64)));
+                let dst_size = Size::from((
+                    vis_w.round().max(1.0) as i32,
+                    vis_h.round().max(1.0) as i32,
+                ));
+                let loc_phys = vis_rect.loc.to_physical(scale);
+                if let Ok(elem) = MemoryRenderBufferRenderElement::from_buffer(
+                    renderer,
+                    loc_phys,
+                    buf,
+                    Some(alpha),
+                    Some(src),
+                    Some(dst_size),
+                    Kind::Unspecified,
+                ) {
+                    if let Some(sh) = shaders {
+                        let r_phys = (f64::from(r_log) * scale.x) as f32;
+                        let clip_phys = Rectangle::new(loc_phys, vis_rect.size.to_physical(scale));
+                        out.push(OutputRenderElements::RoundedHeader(
+                            RoundedSurfaceElement::new(
+                                elem,
+                                Some(sh.rounded_tex.clone()),
+                                clip_phys,
+                                [r_phys; 4],
+                            ),
+                        ));
+                    } else {
+                        out.push(OutputRenderElements::Memory(elem));
+                    }
+                    push_window_shadow(
+                        out,
+                        shaders,
+                        shader_cache,
+                        vis_x,
+                        vis_y,
+                        vis_w,
+                        vis_h,
+                        r_log,
+                        false,
+                        shadow_alpha,
+                        win.window.shadow_id(),
+                    );
+                    return;
+                }
+            }
+        }
+    }
+
+    // 5. Priority 4: Bufferless fallback — frosted glass card with app icon and window title.
+    // Use a stable aspect-preserving backing size so animating from dock to cell never re-rasterizes.
+    let (app_id, title) = win.window.app_id_and_title();
+    let (card_w, card_h) = crate::wm::overview_window_card_size(win.frame_rect().size, true)
+        .unwrap_or(crate::wm::OVERVIEW_MINIMIZED_FALLBACK_SIZE);
+    let fit = (440.0_f64 / f64::from(card_w.max(1.0)))
+        .min(300.0_f64 / f64::from(card_h.max(1.0)))
+        .min(1.0);
+    let eff_scale = scale.x.clamp(1.0, 2.0);
+    let phys_w = (f64::from(card_w) * fit * eff_scale).round().clamp(160.0, 560.0) as i32;
+    let phys_h = (f64::from(card_h) * fit * eff_scale).round().clamp(100.0, 400.0) as i32;
+    let has_mica = glass.is_some()
+        && renderer.as_gles_renderer_mut().is_some_and(|r| {
+            glass.is_some_and(|g| r.context_id() == g.frame.context_id)
+        });
+    let key = OverviewPlaceholderKey {
+        app_id: app_id.clone(),
+        title: title.clone(),
+        dark: theme.dark,
+        accent_rgb: theme.accent_rgb,
+        phys_w,
+        phys_h,
+    };
+    let cache_ok = shader_cache
+        .overview_placeholders
+        .get(&win.id)
+        .is_some_and(|e| e.key == key);
+    if !cache_ok {
+        let icon_override = wm.settings.icons.get(&app_id);
+        let rgba = rasterize_glass_placeholder_rgba(
+            &app_id,
+            &title,
+            theme.dark,
+            theme.accent_rgb,
+            icon_override,
+            phys_w,
+            phys_h,
+            eff_scale,
+            has_mica,
+        );
+        let buf = MemoryRenderBuffer::from_slice(
+            &rgba,
+            Fourcc::Abgr8888,
+            (phys_w, phys_h),
+            1,
+            Transform::Normal,
+            None,
+        );
+        shader_cache
+            .overview_placeholders
+            .insert(win.id, OverviewPlaceholderEntry { key, buffer: buf });
+    }
+    if let Some(entry) = shader_cache.overview_placeholders.get(&win.id) {
+        let src = Rectangle::from_size(Size::from((phys_w as f64, phys_h as f64)));
+        let dst_size = Size::from((
+            vis_w.round().max(1.0) as i32,
+            vis_h.round().max(1.0) as i32,
+        ));
+        if let Ok(elem) = MemoryRenderBufferRenderElement::from_buffer(
+            renderer,
+            vis_rect.loc.to_physical(scale),
+            &entry.buffer,
+            Some(alpha),
+            Some(src),
+            Some(dst_size),
+            Kind::Unspecified,
+        ) {
+            out.push(OutputRenderElements::Memory(elem));
+        }
+    }
+    if let Some(g) = glass.filter(|_| has_mica) {
+        let uv_rect = Rectangle::new(vis_rect.loc + g.uv_offset, vis_rect.size);
+        let src = mica_src_rect(uv_rect, g.output_size, g.frame.texture.size());
+        let id = shader_cache.glass_id(win.window.id());
+        let hash = hash_f32s(&[
+            src.loc.x as f32,
+            src.loc.y as f32,
+            src.size.w as f32,
+            src.size.h as f32,
+            r_log,
+            alpha,
+        ]) ^ g.frame.generation.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        let commit = shader_cache.commit_for(&id, hash);
+        out.push(OutputRenderElements::Mica(MicaUnderlayElement::new(
+            g.frame.texture.clone(),
+            g.program.clone(),
+            id,
+            commit,
+            vis_rect,
+            src,
+            r_log,
+            alpha,
+        )));
+        g.used.set(true);
+    }
+    push_window_shadow(
+        out,
+        shaders,
+        shader_cache,
+        vis_x,
+        vis_y,
+        vis_w,
+        vis_h,
+        r_log,
+        false,
+        shadow_alpha,
+        win.window.shadow_id(),
+    );
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum DragOverlayZOrder {
     /// No shell drag overlay needs elevation above the dock.
@@ -5439,5 +6405,79 @@ mod tests {
         let py = m[2] * fx + m[3] * fy + off[1];
         assert!((px - 123.5).abs() < 1e-3);
         assert!((py - 456.5).abs() < 1e-3);
+    }
+
+    #[test]
+    fn overview_minimized_transform_animates_from_dock_and_dims_to_75_percent() {
+        let normal = Rectangle::new(Point::from((100.0, 80.0)), Size::from((800.0, 500.0)));
+        let dock = Rectangle::new(Point::from((618.0, 740.0)), Size::from((44.0, 44.0)));
+        let target = Rectangle::new(Point::from((240.0, 260.0)), Size::from((400.0, 250.0)));
+
+        // At progress = 0.0: minimized window starts centered on the dock icon and fully transparent.
+        let t0 = overview_window_transform(normal, dock, Some(target), true, 0.0, 1.0);
+        let dock_cx = dock.loc.x + dock.size.w * 0.5;
+        let dock_cy = dock.loc.y + dock.size.h * 0.5;
+        let t0_cx = t0.rect.loc.x + t0.rect.size.w * 0.5;
+        let t0_cy = t0.rect.loc.y + t0.rect.size.h * 0.5;
+        assert!((t0_cx - dock_cx).abs() < 1e-3);
+        assert!((t0_cy - dock_cy).abs() < 1e-3);
+        assert!(t0.rect.size.w <= dock.size.w + 1.0);
+        assert_eq!(t0.alpha, 0.0);
+
+        // Mid-transition: moving smoothly toward the overview cell and fading in.
+        let t_mid = overview_window_transform(normal, dock, Some(target), true, 0.5, 1.0);
+        assert!(t_mid.rect.loc.y < t0.rect.loc.y && t_mid.rect.loc.y > target.loc.y);
+        assert!((t_mid.alpha - OVERVIEW_MINIMIZED_ALPHA).abs() < 1e-4);
+
+        // Fully open (progress = 1.0): exact target cell at ~0.75 opacity.
+        let t1 = overview_window_transform(normal, dock, Some(target), true, 1.0, 1.0);
+        assert!((t1.rect.loc.x - target.loc.x).abs() < 1e-3);
+        assert!((t1.rect.loc.y - target.loc.y).abs() < 1e-3);
+        assert!((t1.rect.size.w - target.size.w).abs() < 1e-3);
+        assert!((t1.rect.size.h - target.size.h).abs() < 1e-3);
+        assert!((t1.alpha - 0.75).abs() < 1e-4);
+
+        // Normal (non-minimized) window interpolates from desktop rect at full 1.0 opacity.
+        let n0 = overview_window_transform(normal, dock, Some(target), false, 0.0, 1.0);
+        assert!((n0.rect.loc.x - normal.loc.x).abs() < 1e-3);
+        assert!((n0.alpha - 1.0).abs() < 1e-4);
+        let n1 = overview_window_transform(normal, dock, Some(target), false, 1.0, 1.0);
+        assert!((n1.rect.loc.x - target.loc.x).abs() < 1e-3);
+        assert!((n1.alpha - 1.0).abs() < 1e-4);
+
+        // Corner badge fades in smoothly and stays hidden at progress = 0.
+        assert_eq!(overview_minimized_badge_alpha(0.0, 1.0), 0.0);
+        assert!(overview_minimized_badge_alpha(0.6, 1.0) > 0.4);
+        assert!((overview_minimized_badge_alpha(1.0, 1.0) - 1.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn minimized_badge_and_glass_placeholder_rasterize_cleanly() {
+        for dark in [true, false] {
+            let (w, h, rgba) = rasterize_minimized_badge_rgba(dark, 1.5);
+            assert_eq!(w, 36);
+            assert_eq!(h, 36);
+            assert_eq!(rgba.len(), (w * h * 4) as usize);
+            // Corner pixel is outside the rounded pill -> transparent.
+            assert_eq!(rgba[3], 0);
+            // Interior pixels are visible.
+            let visible = rgba.chunks_exact(4).filter(|px| px[3] > 128).count();
+            assert!(visible > 400, "expected visible badge pixels, got {visible}");
+        }
+
+        let card = rasterize_glass_placeholder_rgba(
+            "favor-terminal",
+            "Terminal",
+            true,
+            [0x38, 0xBD, 0xF8],
+            None,
+            320,
+            200,
+            1.0,
+            false,
+        );
+        assert_eq!(card.len(), 320 * 200 * 4);
+        let visible = card.chunks_exact(4).filter(|px| px[3] > 128).count();
+        assert!(visible > 40_000, "expected filled glass placeholder card, got {visible}");
     }
 }

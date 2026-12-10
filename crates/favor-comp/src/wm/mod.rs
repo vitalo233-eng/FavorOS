@@ -797,6 +797,53 @@ impl WmState {
                 && (!w.minimized || matches!(w.anim, Some(WindowAnim::Minimize { .. })))
         })
     }
+
+    /// Windows on `workspace` shown in Overview, ordered bottom-to-top.
+    /// Includes minimized windows when `settings.desktop.overview_show_minimized` is enabled.
+    pub fn overview_windows_on_workspace(&self, workspace: u32) -> impl Iterator<Item = &WmWindow> {
+        let show_minimized = self.settings.desktop.overview_show_minimized;
+        self.windows.iter().filter(move |w| {
+            include_in_overview(
+                w.workspace,
+                workspace,
+                w.minimized,
+                w.window.alive(),
+                show_minimized,
+            )
+        })
+    }
+}
+
+/// Fallback logical card size used in Overview for a minimized window with no committed buffer.
+pub const OVERVIEW_MINIMIZED_FALLBACK_SIZE: (f32, f32) = (640.0, 400.0);
+
+/// Returns whether a window should be included in Overview for `target_workspace`.
+#[inline]
+pub fn include_in_overview(
+    window_workspace: u32,
+    target_workspace: u32,
+    minimized: bool,
+    alive: bool,
+    show_minimized: bool,
+) -> bool {
+    alive && window_workspace == target_workspace && (show_minimized || !minimized)
+}
+
+/// Computes the logical card size `(w, h)` for Overview `arrange()`, returning `None` for
+/// non-minimized windows without valid geometry yet and a 16:10 fallback for bufferless minimized
+/// windows so they still appear as glass placeholder cards.
+#[inline]
+pub fn overview_window_card_size(
+    frame_size: Size<i32, Logical>,
+    minimized: bool,
+) -> Option<(f32, f32)> {
+    if frame_size.w > 0 && frame_size.h > 0 {
+        Some((frame_size.w as f32, frame_size.h as f32))
+    } else if minimized {
+        Some(OVERVIEW_MINIMIZED_FALLBACK_SIZE)
+    } else {
+        None
+    }
 }
 
 impl Default for WmState {
@@ -2432,6 +2479,11 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 }
             } else {
                 entry.anim = None;
+                // Keep a last-frame snapshot for Overview even when animations are off.
+                if current_rect.size.w > 0 && current_rect.size.h > 0 {
+                    entry.needs_snapshot = true;
+                    entry.snapshot_bake_rounded = entry.snap_state != WindowSnapState::Maximized;
+                }
             }
         }
 
@@ -2727,5 +2779,70 @@ mod fit_tests {
         let s = fit_frame_to_work_area(Size::from((1220, 836)), work).unwrap();
         assert!(s.w <= 1178 && s.h <= 705, "{s:?}");
         assert!((s.w as f64 / s.h as f64 - 1220.0 / 836.0).abs() < 0.02, "aspect kept");
+    }
+
+    #[test]
+    fn overview_window_selection_respects_show_minimized_setting() {
+        struct StubWin {
+            id: u64,
+            workspace: u32,
+            minimized: bool,
+            alive: bool,
+        }
+        let wins = [
+            StubWin { id: 1, workspace: 1, minimized: false, alive: true },
+            StubWin { id: 2, workspace: 1, minimized: true, alive: true },
+            StubWin { id: 3, workspace: 2, minimized: false, alive: true },
+            StubWin { id: 4, workspace: 2, minimized: true, alive: true },
+            StubWin { id: 5, workspace: 1, minimized: true, alive: false },
+            StubWin { id: 6, workspace: 1, minimized: false, alive: false },
+        ];
+
+        // Setting enabled (default): all alive windows on workspace 1, including minimized.
+        let with_min: Vec<u64> = wins
+            .iter()
+            .filter(|w| include_in_overview(w.workspace, 1, w.minimized, w.alive, true))
+            .map(|w| w.id)
+            .collect();
+        assert_eq!(with_min, vec![1, 2]);
+
+        // Setting disabled: only non-minimized alive windows on workspace 1.
+        let without_min: Vec<u64> = wins
+            .iter()
+            .filter(|w| include_in_overview(w.workspace, 1, w.minimized, w.alive, false))
+            .map(|w| w.id)
+            .collect();
+        assert_eq!(without_min, vec![1]);
+
+        // Workspace 2 follows the same rule independently.
+        let ws2_with: Vec<u64> = wins
+            .iter()
+            .filter(|w| include_in_overview(w.workspace, 2, w.minimized, w.alive, true))
+            .map(|w| w.id)
+            .collect();
+        let ws2_without: Vec<u64> = wins
+            .iter()
+            .filter(|w| include_in_overview(w.workspace, 2, w.minimized, w.alive, false))
+            .map(|w| w.id)
+            .collect();
+        assert_eq!(ws2_with, vec![3, 4]);
+        assert_eq!(ws2_without, vec![3]);
+    }
+
+    #[test]
+    fn overview_card_size_falls_back_for_bufferless_minimized_windows() {
+        assert_eq!(
+            overview_window_card_size(Size::from((900, 600)), false),
+            Some((900.0, 600.0))
+        );
+        assert_eq!(
+            overview_window_card_size(Size::from((900, 600)), true),
+            Some((900.0, 600.0))
+        );
+        assert_eq!(overview_window_card_size(Size::from((0, 0)), false), None);
+        assert_eq!(
+            overview_window_card_size(Size::from((0, 0)), true),
+            Some(OVERVIEW_MINIMIZED_FALLBACK_SIZE)
+        );
     }
 }

@@ -1523,6 +1523,7 @@ component MultitaskingPage inherits VerticalLayout {
     in-out property <[int]> corners: [1, 0, 0, 0];
     property <[string]> actions: [@tr("Nothing"), @tr("Overview"), @tr("Applications"), @tr("Show desktop"), @tr("Notifications"), @tr("Quick settings"), @tr("Lock screen"), @tr("Turn off screen")];
     property <[string]> corner-names: [@tr("Top left"), @tr("Top right"), @tr("Bottom left"), @tr("Bottom right")];
+    in-out property <bool> overview-show-minimized: true;
     in-out property <bool> switcher-current;
     callback changed();
     spacing: 18px;
@@ -1562,6 +1563,17 @@ component MultitaskingPage inherits VerticalLayout {
                 divider: i < 3;
                 selected(j) => { root.corners[i] = j; root.changed(); }
             }
+        }
+    }
+    PreferencesGroup {
+        title: @tr("Overview");
+        SwitchRow {
+            icon: Icons.desktop;
+            title: @tr("Show minimized windows in Overview");
+            subtitle: @tr("Show dimmed thumbnails of minimized windows alongside open ones");
+            checked <=> root.overview-show-minimized;
+            divider: false;
+            toggled(v) => { root.changed(); }
         }
     }
     PreferencesGroup {
@@ -4448,6 +4460,7 @@ export component SettingsWindow inherits Window {
     in-out property <bool> hot-corner: true;
     in-out property <float> hot-corner-pressure: 40;
     in-out property <[int]> hot-corners: [1, 0, 0, 0];
+    in-out property <bool> overview-show-minimized: true;
     in-out property <bool> switcher-current;
     in property <string> wired-iface;
     in property <string> wired-current;
@@ -5056,6 +5069,7 @@ export component SettingsWindow inherits Window {
                         hot-corner <=> root.hot-corner;
                         hot-corner-pressure <=> root.hot-corner-pressure;
                         corners <=> root.hot-corners;
+                        overview-show-minimized <=> root.overview-show-minimized;
                         switcher-current <=> root.switcher-current;
                         changed => { root.changed(); }
                     }

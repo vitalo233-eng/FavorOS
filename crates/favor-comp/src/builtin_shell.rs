@@ -1200,6 +1200,38 @@ impl BuiltinShell {
             .and_then(|o| o.window_rect_for(window_id))
     }
 
+    /// Global logical rectangle and dock edge of the dock icon for `(window_id, app_id)`.
+    /// Falls back to a centered icon rectangle on the configured dock edge when no dock item matches.
+    pub fn dock_icon_rect_for_window(
+        &self,
+        window_id: u64,
+        app_id: &str,
+        fallback_output_geo: Rectangle<i32, Logical>,
+        settings: &favor_config::Settings,
+    ) -> (Rectangle<f64, Logical>, DockPosition) {
+        if let Some(dock) = self.dock() {
+            let pos = dock.position();
+            if let Some(local) = dock.icon_rect_for_window(window_id, app_id) {
+                let out_loc = self.last_output_geo.loc;
+                let slide = self.dock_slide_offset();
+                let rect = Rectangle::new(
+                    Point::from((
+                        out_loc.x as f64 + slide.x as f64 + f64::from(local.x),
+                        out_loc.y as f64 + slide.y as f64 + f64::from(local.y),
+                    )),
+                    Size::from((f64::from(local.w).max(1.0), f64::from(local.h).max(1.0))),
+                );
+                return (rect, pos);
+            }
+        }
+        let edge = settings.dock.position;
+        let icon_size = settings.dock.icon_size;
+        (
+            crate::wm::fallback_dock_icon_rect(fallback_output_geo, edge, icon_size),
+            edge,
+        )
+    }
+
     pub fn overview_drag_visual(&self) -> Option<OverviewDragVisual> {
         self.overview
             .as_ref()
@@ -2770,11 +2802,7 @@ impl BuiltinShell {
             let mut fallback_wp: Option<RgbaThumb> = None;
 
             for ws in 1..=ws_count {
-                let win_count = wm
-                    .windows
-                    .iter()
-                    .filter(|w| w.workspace == ws && w.window.alive())
-                    .count();
+                let win_count = wm.overview_windows_on_workspace(ws).count();
                 let thumb = render_workspace_thumbnail_rgba(
                     renderer,
                     space,
@@ -5866,26 +5894,11 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         app_id: &str,
         fallback_output_geo: Rectangle<i32, Logical>,
     ) -> (Rectangle<f64, Logical>, DockPosition) {
-        if let Some(dock) = self.builtin_shell.dock() {
-            let pos = dock.position();
-            if let Some(local) = dock.icon_rect_for_window(window_id, app_id) {
-                let out_loc = self.builtin_shell.last_output_geo.loc;
-                let slide = self.builtin_shell.dock_slide_offset();
-                let rect = Rectangle::new(
-                    Point::from((
-                        out_loc.x as f64 + slide.x as f64 + f64::from(local.x),
-                        out_loc.y as f64 + slide.y as f64 + f64::from(local.y),
-                    )),
-                    Size::from((f64::from(local.w).max(1.0), f64::from(local.h).max(1.0))),
-                );
-                return (rect, pos);
-            }
-        }
-        let edge = self.wm.settings.dock.position;
-        let icon_size = self.wm.settings.dock.icon_size;
-        (
-            crate::wm::fallback_dock_icon_rect(fallback_output_geo, edge, icon_size),
-            edge,
+        self.builtin_shell.dock_icon_rect_for_window(
+            window_id,
+            app_id,
+            fallback_output_geo,
+            &self.wm.settings,
         )
     }
 
@@ -6373,19 +6386,15 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
         let mut win_inputs: Vec<OverviewWindowInput> = self
             .wm
-            .visible_windows_on_workspace(active_ws)
-            .filter(|w| w.window.alive())
+            .overview_windows_on_workspace(active_ws)
             .filter_map(|w| {
-                let sz = w.frame_rect().size;
-                if sz.w <= 0 || sz.h <= 0 {
-                    return None;
-                }
+                let size = crate::wm::overview_window_card_size(w.frame_rect().size, w.minimized)?;
                 let (app_id, title) = w.window.app_id_and_title();
                 Some(OverviewWindowInput {
                     id: w.id,
                     app_id,
                     title,
-                    size: (sz.w as f32, sz.h as f32),
+                    size,
                 })
             })
             .collect();
@@ -6394,12 +6403,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
         let ws_entries: Vec<WorkspaceStripEntry> = (1..=ws_count)
             .map(|ws| {
-                let count = self
-                    .wm
-                    .windows
-                    .iter()
-                    .filter(|w| w.workspace == ws && w.window.alive())
-                    .count();
+                let count = self.wm.overview_windows_on_workspace(ws).count();
                 WorkspaceStripEntry {
                     workspace: ws,
                     window_count: count,
@@ -6772,6 +6776,10 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         }
         if let Some(ov) = self.builtin_shell.overview_mut() {
             ov.apply_settings(&settings);
+        }
+        if self.builtin_shell.is_overview_open() {
+            self.builtin_shell.overview_thumbs_dirty = true;
+            self.sync_overview_state();
         }
         if let Some(sw) = self.builtin_shell.switcher_mut() {
             sw.apply_settings(&settings);

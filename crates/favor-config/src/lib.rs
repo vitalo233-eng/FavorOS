@@ -416,6 +416,8 @@ pub struct Desktop {
     pub hot_corner_pressure: u32,
     /// Alt+Tab lists only windows of the current workspace.
     pub switcher_current_workspace: bool,
+    /// Show minimized windows in Overview too (default true).
+    pub overview_show_minimized: bool,
 }
 
 impl Default for Desktop {
@@ -428,6 +430,7 @@ impl Default for Desktop {
             hot_corners: HotCorners::default(),
             hot_corner_pressure: 40,
             switcher_current_workspace: false,
+            overview_show_minimized: true,
         }
     }
 }
@@ -1642,6 +1645,21 @@ mod tests {
             assert!(cur.dwell_delay >= prev.dwell_delay, "non-monotonic dwell at {s}");
             prev = cur;
         }
+    }
+
+    #[test]
+    fn overview_show_minimized_default_and_roundtrip() {
+        let def = Settings::default();
+        assert!(def.desktop.overview_show_minimized);
+
+        // Legacy favor.toml without overview_show_minimized defaults to true.
+        let legacy = Settings::from_toml("[desktop]\nhot_corner = true\n");
+        assert!(legacy.desktop.overview_show_minimized);
+
+        let disabled = Settings::from_toml("[desktop]\noverview_show_minimized = false\n");
+        assert!(!disabled.desktop.overview_show_minimized);
+        assert!(disabled.to_toml().contains("overview_show_minimized = false"));
+        assert_eq!(Settings::from_toml(&disabled.to_toml()), disabled);
     }
 }
 

@@ -90,6 +90,7 @@ pub fn load(ui: &SettingsWindow, s: &Settings) {
     let c = s.desktop.hot_corners;
     let v: Vec<i32> = [c.top_left, c.top_right, c.bottom_left, c.bottom_right].iter().map(|a| a.index() as i32).collect();
     ui.set_hot_corners(ModelRc::new(VecModel::from(v)));
+    ui.set_overview_show_minimized(s.desktop.overview_show_minimized);
     ui.set_switcher_current(s.desktop.switcher_current_workspace);
     let a = &s.accessibility;
     ui.set_a11y_magnifier(a.magnifier);
@@ -109,6 +110,7 @@ pub fn store(ui: &SettingsWindow, s: &mut Settings) {
     let m = ui.get_hot_corners();
     let at = |i: usize| favor_config::HotAction::from_index(m.row_data(i).unwrap_or(0).max(0) as usize);
     s.desktop.hot_corners = favor_config::HotCorners { top_left: at(0), top_right: at(1), bottom_left: at(2), bottom_right: at(3) };
+    s.desktop.overview_show_minimized = ui.get_overview_show_minimized();
     s.desktop.switcher_current_workspace = ui.get_switcher_current();
     let a = &mut s.accessibility;
     a.magnifier = ui.get_a11y_magnifier();
