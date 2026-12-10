@@ -1369,6 +1369,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             || self.builtin_shell.has_active_animations()
             || self.background.has_transition_animations()
             || self.theme_transition.is_active()
+            || crate::release_intro::is_active()
     }
 
     /// True when the circular-reveal theme transition can run (animations enabled, udev GLES

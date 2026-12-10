@@ -23,8 +23,9 @@ pub const DURATION: f32 = 11.3;
 pub const SKIP_TO: f32 = 9.4;
 /// Releases whose word the shader can draw.
 const DRAWN_RELEASES: [&str; 1] = ["uno"];
-/// Frame clock of the scene.
-pub const TICK: Duration = Duration::from_millis(16);
+/// How often the end of the scene is checked (frames come at the display's own rate: the scene
+/// counts as an active animation).
+pub const TICK: Duration = Duration::from_millis(50);
 
 struct Running {
     start: Instant,
