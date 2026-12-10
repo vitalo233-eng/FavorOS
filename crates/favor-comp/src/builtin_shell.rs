@@ -4114,6 +4114,25 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         if !self.builtin_shell.locked {
             return;
         }
+        // First sign-in of a release: the sign-in screen goes dark first, the release intro
+        // starts, and the session is unlocked only once the screen is black.
+        if self.welcome_pending && !crate::release_intro::unlock_held() {
+            if let Some(name) = self.release_intro_due() {
+                if self.start_release_intro(name, false) {
+                    crate::release_intro::hold_unlock(true);
+                    let dark = Duration::from_secs_f32(crate::release_intro::DARKEN + 0.05);
+                    let res = self.handle.insert_source(Timer::from_duration(dark), |_, _, data| {
+                        data.unlock_builtin_session();
+                        crate::release_intro::hold_unlock(false);
+                        TimeoutAction::Drop
+                    });
+                    if res.is_ok() {
+                        return;
+                    }
+                    crate::release_intro::hold_unlock(false);
+                }
+            }
+        }
         self.builtin_shell.locked = false;
         self.builtin_shell.lock_fx = self.wm.animations_enabled().then(|| (std::time::Instant::now(), false));
         if let Some(old) = self.builtin_shell.lock_lockout_timer.take() {

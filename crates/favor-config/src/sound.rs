@@ -102,11 +102,17 @@ pub fn play_at(event: &str, volume_pct: u32) {
     spawn_player(&file, volume_pct);
 }
 
-/// `pw-play` on the system PipeWire, reaped in the background.
-fn spawn_player(file: &Path, volume_pct: u32) {
-    if !Path::new(PLAYER).exists() {
-        return;
+/// Plays `file` (system sounds on and audible) and returns the player, so the caller can stop
+/// it (the release intro's soundtrack when the scene is skipped). The caller reaps it.
+pub fn play_file_tracked(file: &Path) -> Option<std::process::Child> {
+    let audio = crate::Settings::load(&crate::favor_root()).audio;
+    if !audio.system_sounds_enabled || audio.system_sounds_volume == 0 || !file.is_file() || !Path::new(PLAYER).exists() {
+        return None;
     }
+    player_command(file, audio.system_sounds_volume).spawn().ok()
+}
+
+fn player_command(file: &Path, volume_pct: u32) -> Command {
     let mut cmd = Command::new(PLAYER);
     cmd.arg(format!("--volume={:.2}", volume_pct.min(100) as f32 / 100.0))
         .arg("--media-category=Playback")
@@ -118,7 +124,15 @@ fn spawn_player(file: &Path, volume_pct: u32) {
     if std::env::var_os("PIPEWIRE_REMOTE").is_none() && Path::new(PIPEWIRE_SOCKET).exists() {
         cmd.env("PIPEWIRE_REMOTE", PIPEWIRE_SOCKET);
     }
-    if let Ok(mut child) = cmd.spawn() {
+    cmd
+}
+
+/// `pw-play` on the system PipeWire, reaped in the background.
+fn spawn_player(file: &Path, volume_pct: u32) {
+    if !Path::new(PLAYER).exists() {
+        return;
+    }
+    if let Ok(mut child) = player_command(file, volume_pct).spawn() {
         // Reap it without blocking the caller.
         std::thread::spawn(move || {
             let _ = child.wait();

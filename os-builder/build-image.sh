@@ -840,6 +840,9 @@ cp "${ROOT_DIR}"/assets/avatars/*.png "${ROOTFS_DIR}/usr/share/favoros/avatars/"
 # find it by name, favor_config::sound plays it.
 mkdir -p "${ROOTFS_DIR}/usr/share/sounds" "${ROOTFS_DIR}/etc/gtk-3.0"
 cp -r "${ROOT_DIR}/assets/sounds/favoros" "${ROOTFS_DIR}/usr/share/sounds/"
+# Release intro soundtracks (tools/gen-intro-sound.py), played by favor-comp with the scene.
+mkdir -p "${ROOTFS_DIR}/usr/share/favoros/sounds"
+cp -r "${ROOT_DIR}/assets/sounds/release-intro" "${ROOTFS_DIR}/usr/share/favoros/sounds/"
 grep -q gtk-sound-theme-name "${ROOTFS_DIR}/etc/gtk-3.0/settings.ini" 2>/dev/null || {
     [[ -s "${ROOTFS_DIR}/etc/gtk-3.0/settings.ini" ]] || echo "[Settings]" > "${ROOTFS_DIR}/etc/gtk-3.0/settings.ini"
     echo "gtk-sound-theme-name=favoros" >> "${ROOTFS_DIR}/etc/gtk-3.0/settings.ini"

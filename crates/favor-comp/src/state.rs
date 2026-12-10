@@ -1235,8 +1235,67 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
     /// Welcome window: festive release intro after an install or a new release, then the tour
     /// (`favor-help --first-run` decides what, if anything, to show).
+    /// The first sign-in of an installation or release: the release intro scene first (when
+    /// it can be drawn here), then the welcome window.
     pub fn launch_welcome(&mut self) {
         self.welcome_pending = false;
+        if crate::release_intro::is_active() {
+            // Started at the sign-in already; the welcome window follows the scene.
+            return;
+        }
+        let started = match self.release_intro_due() {
+            Some(name) => self.start_release_intro(name, true),
+            None => false,
+        };
+        if !started {
+            self.spawn_welcome();
+        }
+    }
+
+    /// The release whose intro should play now, if any.
+    pub fn release_intro_due(&self) -> Option<String> {
+        use crate::release_intro as intro;
+        let name = favor_sys::updater::read_release_name()?;
+        let ok = !intro::is_active()
+            && intro::is_due(&favor_config::favor_root(), Some(&name))
+            && intro::can_draw(&name)
+            // Only with 3D acceleration (and effects on): favor-help plays its small intro otherwise.
+            && self.wm.animations_enabled()
+            && favor_config::hardware_acceleration()
+            // The scene is a GPU shader: nothing would show with the software renderer.
+            && self.frame_stats.backend() != crate::frame_stats::BackendKind::Pixman;
+        ok.then_some(name)
+    }
+
+    /// Starts the full-screen release intro; the welcome window follows it.
+    pub fn start_release_intro(&mut self, name: String, from_black: bool) -> bool {
+        use crate::release_intro as intro;
+        let root = favor_config::favor_root();
+        intro::start(&name, from_black);
+        let timer = Timer::from_duration(intro::TICK);
+        let res = self.handle.insert_source(timer, move |_, _, data| {
+            data.mark_dirty();
+            match intro::time() {
+                Some(t) if t < intro::DURATION => TimeoutAction::ToDuration(intro::TICK),
+                _ => {
+                    intro::stop();
+                    intro::write_marker(&root, &name);
+                    data.spawn_welcome();
+                    TimeoutAction::Drop
+                }
+            }
+        });
+        if let Err(err) = res {
+            warn!("Failed to start the release intro: {err}");
+            intro::stop();
+            return false;
+        }
+        info!(from_black, "Release intro started");
+        self.mark_dirty();
+        true
+    }
+
+    fn spawn_welcome(&mut self) {
         if !Path::new("/usr/bin/favor-help").is_file() {
             return;
         }
@@ -1321,6 +1380,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             || self.builtin_shell.has_active_animations()
             || self.background.has_transition_animations()
             || self.theme_transition.is_active()
+            || crate::release_intro::is_active()
     }
 
     /// True when the circular-reveal theme transition can run (animations enabled, udev GLES
