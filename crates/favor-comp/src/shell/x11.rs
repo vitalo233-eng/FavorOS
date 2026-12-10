@@ -171,7 +171,7 @@ impl<BackendData: Backend + 'static> XwmHandler for FavorState<BackendData> {
     fn new_window(&mut self, _xwm: XwmId, _window: X11Surface) {}
     fn new_override_redirect_window(&mut self, _xwm: XwmId, _window: X11Surface) {}
 
-    fn map_window_request(&mut self, _xwm: XwmId, window: X11Surface) {
+    fn map_window_request(&mut self, xwm: XwmId, window: X11Surface) {
         if let Err(err) = window.set_mapped(true) {
             warn!(?err, "X11 map failed");
             return;
@@ -180,6 +180,11 @@ impl<BackendData: Backend + 'static> XwmHandler for FavorState<BackendData> {
         element.set_ssd(!window.is_decorated());
         self.wm_add_window(element);
         self.sync_x11_windows();
+        // «Fullscreen windowed» (borderless) games: a frameless window the size of the screen
+        // is fullscreen — over the top bar, not pushed below it.
+        if self.x11_is_borderless_fullscreen(&window) {
+            self.fullscreen_request(xwm, window);
+        }
         self.mark_dirty();
     }
 
@@ -226,7 +231,7 @@ impl<BackendData: Backend + 'static> XwmHandler for FavorState<BackendData> {
 
     fn configure_request(
         &mut self,
-        _xwm: XwmId,
+        xwm: XwmId,
         window: X11Surface,
         _x: Option<i32>,
         _y: Option<i32>,
@@ -243,6 +248,10 @@ impl<BackendData: Backend + 'static> XwmHandler for FavorState<BackendData> {
             geo.size.h = h as i32;
         }
         let _ = window.configure(geo);
+        // A mapped game switching to borderless fullscreen in its settings.
+        if !window.is_fullscreen() && window.is_mapped() && self.x11_is_borderless_fullscreen(&window) {
+            self.fullscreen_request(xwm, window);
+        }
     }
 
     fn configure_notify(
@@ -407,4 +416,32 @@ fn allow_session_user(display: u32) {
         }
         let _ = conn.flush();
     });
+}
+
+impl<BackendData: Backend + 'static> FavorState<BackendData> {
+    /// An undecorated X11 window at least as large as an output: a borderless-fullscreen game.
+    fn x11_is_borderless_fullscreen(&self, window: &X11Surface) -> bool {
+        if window.is_decorated() || window.is_override_redirect() {
+            return false;
+        }
+        let size = window.geometry().size;
+        self.space.outputs().filter_map(|o| self.space.output_geometry(o)).any(|g| is_borderless_fullscreen(size, g.size))
+    }
+}
+
+/// `size` covers an output of `output` (a pixel of slack for rounding).
+fn is_borderless_fullscreen(size: smithay::utils::Size<i32, Logical>, output: smithay::utils::Size<i32, Logical>) -> bool {
+    size.w >= output.w - 1 && size.h >= output.h - 1 && output.w > 0 && output.h > 0
+}
+
+#[cfg(test)]
+mod borderless_tests {
+    #[test]
+    fn screen_sized_frameless_window_is_fullscreen() {
+        use smithay::utils::Size;
+        assert!(super::is_borderless_fullscreen(Size::from((1920, 1200)), Size::from((1920, 1200))));
+        assert!(super::is_borderless_fullscreen(Size::from((1920, 1199)), Size::from((1920, 1200))));
+        assert!(!super::is_borderless_fullscreen(Size::from((1920, 1166)), Size::from((1920, 1200))));
+        assert!(!super::is_borderless_fullscreen(Size::from((800, 600)), Size::from((1920, 1200))));
+    }
 }
