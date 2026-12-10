@@ -344,6 +344,8 @@ Copy	favor-files:ui, favor-shell:ui, favor-terminal:ui
 Copy path	favor-files:ui
 Copy text or a picture — it will show up here so you can paste it again later.	favor-clip:ui
 Copying the FavorOS system image (SquashFS) to the target volume...	favor-install:rust
+Copying the new system...	favor-install:rust
+Copying the new system…	favor-install:ui
 Copying the system image…	favor-install:rust
 Copying the system…	favor-install:ui
 Copying…	favor-files:ui
@@ -364,6 +366,7 @@ Could not end PID {1}: {}	favor-sys:rust
 Could not initialize C:\\: {0}	favor-exec:rust
 Could not install	favor-exec:rust
 Could not install “{}”	favor-pkg:ui
+Could not mount {}.	favor-install:rust
 Could not open {} for SHA-256: {1}	favor-sys:rust
 Could not parse number '{0}'	favor-sys:rust
 Could not prepare the update file: {0}	favor-sys:rust
@@ -464,7 +467,7 @@ Documents	favor-files:ui, favor-portal:ui, favor-text:ui
 Domain	favor-files:ui
 Done	favor-settings:ui
 Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	favor-install:rust
-Done.	favor-box:rust
+Done.	favor-box:rust, favor-install:rust
 Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	favor-help:ui
 Download	favor-settings:ui
 Download and install	favor-settings:ui
@@ -574,6 +577,7 @@ FavorOS is free software under the GNU GPL version 3 or later. The licences of a
 FavorOS is installed	favor-install:ui
 FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.	favor-store:ui
 FavorOS is up to date	favor-settings:ui
+FavorOS is updated	favor-install:ui
 FavorOS Media	favor-media:ui
 FavorOS sysroot initialized:	favor-exec:rust
 FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.	favor-sys:rust
@@ -1048,6 +1052,7 @@ Open with	favor-files:ui
 Open With	favor-shell:ui
 Open with…	favor-files:ui
 Open · signal {}%	favor-settings:ui
+Opening the installed system...	favor-install:rust
 OpenVPN configuration	favor-settings:ui
 OpenVPN file	favor-settings:ui
 Orange	favor-files:ui
@@ -1515,6 +1520,7 @@ The disk will be wiped completely ({} partitions will be deleted)	favor-install:
 The document has unsaved changes. Discard them?	favor-text:ui
 The downloaded file is not a valid SquashFS image.	favor-exec:rust
 The favor-fwcore app was not found (/usr/bin/favor-fwcore)	favor-sys:rust
+The FavorOS boot partition was not found.	favor-install:rust
 The FavorOS service manager is not responding ({}: {1}).	favor-svc:rust
 The first layout is used by default. Switch between them with the shortcut below or from the top bar.	favor-settings:ui
 The gateway must be in the same network as the address.	favor-settings:ui
@@ -1542,6 +1548,7 @@ The quick brown fox jumps over the lazy dog	favor-settings:ui
 The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	favor-install:rust
 The speed of RAID 0 and the reliability of RAID 1.	favor-install:rust
 The Start menu is empty ({}).	favor-exec:rust
+The system image was not found on the media.	favor-install:rust
 The system keeps running	favor-install:rust
 The tools for this VPN type are not installed in this system image.	favor-settings:ui
 The VNC port must be in the range 1024..65535 (usually 5900).	favor-sys:rust
@@ -1635,10 +1642,15 @@ Up time	favor-monitor:ui
 Up to 4 layouts can be active at once.	favor-settings:ui
 up to {0}× faster	favor-install:rust
 up to {}× faster	favor-install:rust
-Update	favor-store:ui
+Update	favor-install:ui, favor-store:ui
 Update all	favor-store:ui
+Update failed	favor-install:ui
+Update {}	favor-install:ui
 Updates	favor-help:ui, favor-settings:ui, favor-store:ui
 Updates work on the installed system	favor-settings:ui
+Updating FavorOS…	favor-install:ui
+Updating the kernel and boot loader...	favor-install:rust
+Updating the kernel and boot loader…	favor-install:ui
 Updating the package list…	favor-box:rust
 Usage: service <service> start|stop|restart|reload|status | service --status-all	favor-svc:rust
 USB and network printers, print queue	favor-settings:ui

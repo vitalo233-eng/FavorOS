@@ -6,3 +6,4 @@ pub mod install;
 pub mod manual;
 pub mod raid;
 pub mod storage;
+pub mod update;

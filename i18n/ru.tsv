@@ -344,6 +344,8 @@ Copy	Копировать
 Copy path	Копировать путь
 Copy text or a picture — it will show up here so you can paste it again later.	Скопируйте текст или картинку — они появятся здесь, и их можно будет вставить снова.
 Copying the FavorOS system image (SquashFS) to the target volume...	Копирование системного образа FavorOS (SquashFS) на целевой том...
+Copying the new system...	Копирование новой системы...
+Copying the new system…	Копирование новой системы…
 Copying the system image…	Копирование системного образа…
 Copying the system…	Копирование системы…
 Copying…	Копирование…
@@ -364,6 +366,7 @@ Could not end PID {1}: {}	Не удалось завершить PID {1}: {}
 Could not initialize C:\\: {0}	Не удалось инициализировать C:\\: {0}
 Could not install	Не получилось установить
 Could not install “{}”	Не удалось установить «{}»
+Could not mount {}.	Не удалось подключить {}.
 Could not open {} for SHA-256: {1}	Не удалось открыть {} для SHA-256: {1}
 Could not parse number '{0}'	Не удалось разобрать число '{0}'
 Could not prepare the update file: {0}	Не удалось подготовить файл обновления: {0}
@@ -574,6 +577,7 @@ FavorOS is free software under the GNU GPL version 3 or later. The licences of a
 FavorOS is installed	FavorOS установлена
 FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.	FavorOS запущена с флешки: приложения хранятся в памяти, и большие не поместятся. Установите FavorOS, чтобы пользоваться магазином полностью.
 FavorOS is up to date	FavorOS обновлена
+FavorOS is updated	FavorOS обновлена
 FavorOS Media	FavorOS Медиа
 FavorOS sysroot initialized:	FavorOS sysroot инициализирован:
 FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.	Обновление FavorOS {} ({:.1} МБ, {2}) готово к установке. Перезагрузите компьютер для применения.
@@ -1048,6 +1052,7 @@ Open with	Открывать с помощью
 Open With	Открыть с помощью
 Open with…	Открыть с помощью…
 Open · signal {}%	Открытая · сигнал {}%
+Opening the installed system...	Подключение установленной системы...
 OpenVPN configuration	Конфигурация OpenVPN
 OpenVPN file	Файл OpenVPN
 Orange	Оранжевый
@@ -1515,6 +1520,7 @@ The disk will be wiped completely ({} partitions will be deleted)	Диск бу�
 The document has unsaved changes. Discard them?	В документе есть несохранённые изменения. Отбросить их?
 The downloaded file is not a valid SquashFS image.	Скачанный файл не является корректным образом SquashFS.
 The favor-fwcore app was not found (/usr/bin/favor-fwcore)	Приложение favor-fwcore не найдено (/usr/bin/favor-fwcore)
+The FavorOS boot partition was not found.	Загрузочный раздел FavorOS не найден.
 The FavorOS service manager is not responding ({}: {1}).	Менеджер служб FavorOS не отвечает ({}: {1}).
 The first layout is used by default. Switch between them with the shortcut below or from the top bar.	Первая раскладка используется по умолчанию. Переключайте их сочетанием ниже или с верхней панели.
 The gateway must be in the same network as the address.	Шлюз должен быть в той же сети, что и адрес.
@@ -1542,6 +1548,7 @@ The quick brown fox jumps over the lazy dog	Съешь же ещё этих мя
 The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	Выбраны диски разного объёма ({} и {}): массив RAID выравнивается по меньшему диску ({}).
 The speed of RAID 0 and the reliability of RAID 1.	Скорость RAID 0 и надёжность RAID 1.
 The Start menu is empty ({}).	Меню «Пуск» пока пусто ({}).
+The system image was not found on the media.	Образ системы на носителе не найден.
 The system keeps running	Система продолжит работать
 The tools for this VPN type are not installed in this system image.	Программы для этого типа VPN не установлены в образе системы.
 The VNC port must be in the range 1024..65535 (usually 5900).	Порт VNC должен быть в диапазоне 1024..65535 (обычно 5900).
@@ -1637,8 +1644,13 @@ up to {0}× faster	до {0}× быстрее
 up to {}× faster	до {}× быстрее
 Update	Обновить
 Update all	Обновить все
+Update failed	Не удалось обновить
+Update {}	Обновить {}
 Updates	Обновления
 Updates work on the installed system	Обновления работают на установленной системе
+Updating FavorOS…	Обновление FavorOS…
+Updating the kernel and boot loader...	Обновление ядра и загрузчика...
+Updating the kernel and boot loader…	Обновление ядра и загрузчика…
 Updating the package list…	Обновляю список пакетов…
 Usage: service <service> start|stop|restart|reload|status | service --status-all	Использование: service <служба> start|stop|restart|reload|status | service --status-all
 USB and network printers, print queue	Принтеры USB и сетевые, очередь печати

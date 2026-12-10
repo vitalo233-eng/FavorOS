@@ -222,11 +222,16 @@ export component Installer inherits Window {
     in property <bool> demo;
     callback start-install();
     callback reboot();
+    // An installed FavorOS found on the disks ("FavorOS 0.6.13 · /dev/sda2"), empty if none:
+    // offers updating it instead of a new installation (data, settings and programs stay).
+    in property <string> update-target;
+    in-out property <bool> updating;
+    callback start-update();
     // Live session: leave the installer and start the normal desktop (exit code 3).
     in property <bool> live;
     callback try-live();
 
-    private property <[string]> steps: [@tr("Language"), @tr("Disk"), @tr("User"), @tr("Review"), @tr("Install")];
+    private property <[string]> steps: [@tr("Language"), @tr("Disk"), @tr("User"), @tr("Review"), root.updating ? @tr("Update") : @tr("Install")];
     private property <bool> can-next:
         step == 0 ? true :
         step == 1 ? disk-error == "" :
@@ -608,7 +613,9 @@ export component Installer inherits Window {
                     spacing: 18px;
                     alignment: center;
                     Text {
-                        text: root.install-error != "" ? @tr("Installation failed") : root.finished ? @tr("FavorOS is installed") : @tr("Installing FavorOS…");
+                        text: root.updating
+                            ? (root.install-error != "" ? @tr("Update failed") : root.finished ? @tr("FavorOS is updated") : @tr("Updating FavorOS…"))
+                            : (root.install-error != "" ? @tr("Installation failed") : root.finished ? @tr("FavorOS is installed") : @tr("Installing FavorOS…"));
                         color: Theme.text;
                         font-size: 28px;
                         font-weight: 750;
@@ -628,6 +635,7 @@ export component Installer inherits Window {
                     }
                     Text { text: root.install-error != "" ? root.install-error
                         : root.finished ? @tr("Remove the installation media and restart the computer.")
+                        : root.updating ? (root.progress < 0.8 ? @tr("Copying the new system…") : @tr("Updating the kernel and boot loader…"))
                         : root.progress < 0.2 ? @tr("Preparing the disks…")
                         : root.progress < 0.45 ? @tr("Creating drive C:…")
                         : root.progress < 0.85 ? @tr("Copying the system…")
@@ -643,6 +651,10 @@ export component Installer inherits Window {
                     spacing: 10px;
                     if root.step > 0: Button { text: @tr("Back"); clicked => { root.step -= 1; } }
                     if root.step == 0 && root.live: Button { text: @tr("Try FavorOS without installing"); kind: ButtonKind.flat; clicked => { root.try-live(); } }
+                    if root.step == 0 && root.update-target != "": Button {
+                        text: @tr("Update {}", root.update-target);
+                        clicked => { root.updating = true; root.step = 4; root.start-update(); }
+                    }
                     Rectangle { horizontal-stretch: 1; }
                     Button {
                         text: root.step == 3 ? @tr("Install now") : @tr("Next");

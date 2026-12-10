@@ -1,0 +1,160 @@
+//! Updating an installed FavorOS from the installation media: the system image is staged as
+//! `favor-rootfs.sqsh.pending` (favor-init swaps it in at the next start and keeps the old one
+//! as `.prev`), and the kernel, initramfs and boot loader on every FavorOS EFI partition are
+//! replaced. User data, settings and programs on drive C: are not touched.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use favor_config::tr;
+
+const ROOT_MNT: &str = "/mnt/favor-update";
+const ESP_MNT: &str = "/mnt/favor-update-esp";
+
+/// An installed FavorOS volume found on the disks.
+#[derive(Debug, Clone)]
+pub struct InstalledSystem {
+    pub device: String,
+    pub version: String,
+}
+
+/// `(device, fstype)` of every block device blkid knows.
+fn block_devices() -> Vec<(String, String)> {
+    let out = Command::new("blkid").output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+    out.lines()
+        .filter_map(|l| {
+            let (dev, rest) = l.split_once(": ")?;
+            let ty = rest.split(" TYPE=\"").nth(1)?.split('"').next()?.to_string();
+            Some((dev.to_string(), ty))
+        })
+        .collect()
+}
+
+/// Where `dev` is already mounted, if anywhere.
+fn mounted_at(dev: &str) -> Option<PathBuf> {
+    let m = fs::read_to_string("/proc/mounts").ok()?;
+    m.lines().find_map(|l| {
+        let mut it = l.split_whitespace();
+        (it.next()? == dev).then(|| PathBuf::from(it.next().unwrap_or("/")))
+    })
+}
+
+/// Mounts `dev` at `at` (or reuses an existing mount); returns the path and whether we mounted it.
+fn mount(dev: &str, fstype: &str, at: &str, ro: bool) -> Option<(PathBuf, bool)> {
+    if let Some(p) = mounted_at(dev) {
+        return Some((p, false));
+    }
+    let _ = fs::create_dir_all(at);
+    let mut cmd = Command::new("mount");
+    cmd.args(["-t", fstype]);
+    if ro {
+        cmd.args(["-o", "ro"]);
+    }
+    cmd.args([dev, at]).status().ok()?.success().then(|| (PathBuf::from(at), true))
+}
+
+fn umount(path: &Path, ours: bool) {
+    if ours {
+        let _ = Command::new("umount").arg(path).status();
+    }
+}
+
+/// The version recorded for an installed volume (last update applied by the installer or OTA).
+fn installed_version(root: &Path) -> String {
+    for f in ["system/update-applied.toml", "system/update-pending.toml", "system/favor-install.toml"] {
+        if let Ok(s) = fs::read_to_string(root.join(f)) {
+            if let Some(v) = s.lines().find_map(|l| l.trim().strip_prefix("version = ").map(|v| v.trim_matches('"').to_string())) {
+                return v;
+            }
+        }
+    }
+    String::new()
+}
+
+/// Finds an installed FavorOS (ext4 volume with `system/favor-rootfs.sqsh`).
+pub fn find_installed() -> Option<InstalledSystem> {
+    for (dev, ty) in block_devices() {
+        if ty != "ext4" {
+            continue;
+        }
+        let Some((root, ours)) = mount(&dev, "ext4", ROOT_MNT, true) else { continue };
+        let found = root.join("system/favor-rootfs.sqsh").is_file();
+        let version = installed_version(&root);
+        umount(&root, ours);
+        if found {
+            return Some(InstalledSystem { device: dev, version });
+        }
+    }
+    None
+}
+
+fn first_file(paths: &[&str]) -> Option<String> {
+    paths.iter().find(|p| Path::new(p).is_file()).map(|p| p.to_string())
+}
+
+/// Updates `target`: stages the new system image and refreshes the boot files.
+pub fn execute_update(target: &InstalledSystem, mut on_step: impl FnMut(f32, &str)) -> Result<(), String> {
+    let version = favor_sys::updater::read_installed_version();
+    let src = first_file(&["/boot/live/live/favor-rootfs.sqsh", "/boot/favor-rootfs.sqsh"])
+        .ok_or_else(|| tr!("Образ системы на носителе не найден.", "The system image was not found on the media.", "Образ системи на носії не знайдено."))?;
+
+    on_step(0.05, &tr!("Подключение установленной системы...", "Opening the installed system...", "Підключення встановленої системи..."));
+    let (root, ours) = mount(&target.device, "ext4", ROOT_MNT, false)
+        .ok_or_else(|| tr!("Не удалось подключить {}.", "Could not mount {}.", "Не вдалося підключити {}.", target.device))?;
+    let result = (|| -> Result<(), String> {
+        let sys = root.join("system");
+        let pending = sys.join("favor-rootfs.sqsh.pending");
+        let _ = fs::remove_file(&pending);
+        let _ = fs::remove_file(sys.join("favor-rootfs.sqsh.part"));
+        on_step(0.15, &tr!("Копирование новой системы...", "Copying the new system...", "Копіювання нової системи..."));
+        if let Err(e) = favor_sys::image::expand_image(Path::new(&src), &pending) {
+            eprintln!("update image stays compressed: {e}");
+            fs::copy(&src, &pending).map_err(|e| e.to_string())?;
+        }
+        let meta = format!("version = \"{version}\"\nsource = \"installer\"\n");
+        fs::write(sys.join("update-pending.toml"), meta).map_err(|e| e.to_string())?;
+        let _ = fs::remove_file(sys.join("update-rollback.flag"));
+        Ok(())
+    })();
+    let _ = Command::new("sync").status();
+    umount(&root, ours);
+    result?;
+
+    on_step(0.80, &tr!("Обновление ядра и загрузчика...", "Updating the kernel and boot loader...", "Оновлення ядра та завантажувача..."));
+    let kernel = first_file(&["/boot/live/boot/vmlinuz-favoros", "/usr/share/favoros/boot/vmlinuz-favoros"]);
+    let initrd = first_file(&["/boot/live/boot/favor-initramfs.cpio.gz", "/usr/share/favoros/boot/favor-initramfs.cpio.gz"]);
+    let efi = first_file(&["/boot/live/EFI/BOOT/BOOTX64.EFI", "/usr/share/favoros/efi/BOOTX64.EFI"]);
+    let mut updated = 0;
+    for (dev, ty) in block_devices() {
+        if ty != "vfat" {
+            continue;
+        }
+        let Some((esp, ours)) = mount(&dev, "vfat", ESP_MNT, false) else { continue };
+        let dir = esp.join("EFI/FavorOS");
+        if dir.join("vmlinuz-favoros").is_file() && !esp.starts_with("/boot/live") {
+            let copy = |s: &Option<String>, d: PathBuf| -> Result<(), String> {
+                let Some(s) = s else { return Ok(()) };
+                let tmp = d.with_extension("new");
+                fs::copy(s, &tmp).map_err(|e| e.to_string())?;
+                fs::rename(&tmp, &d).map_err(|e| e.to_string())
+            };
+            copy(&kernel, dir.join("vmlinuz-favoros"))?;
+            copy(&initrd, dir.join("favor-initramfs.cpio.gz"))?;
+            copy(&efi, dir.join("grubx64.efi"))?;
+            // The fallback loader only where it is FavorOS's own (not a shared Windows ESP).
+            let boot = esp.join("EFI/BOOT");
+            if fs::read_to_string(boot.join("grub.cfg")).is_ok_and(|g| g.contains("vmlinuz-favoros")) {
+                copy(&efi, boot.join("BOOTX64.EFI"))?;
+            }
+            updated += 1;
+        }
+        let _ = Command::new("sync").status();
+        umount(&esp, ours);
+    }
+    if updated == 0 {
+        return Err(tr!("Загрузочный раздел FavorOS не найден.", "The FavorOS boot partition was not found.", "Завантажувальний розділ FavorOS не знайдено."));
+    }
+    on_step(1.0, &tr!("Готово.", "Done.", "Готово."));
+    Ok(())
+}

@@ -537,6 +537,55 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             });
         });
     }
+    // An installed FavorOS on the disks can be updated in place (probed off the UI thread:
+    // mounting takes a moment).
+    let update_target = std::sync::Arc::new(std::sync::Mutex::new(None::<favor_install::update::InstalledSystem>));
+    if !demo {
+        let weak = ui.as_weak();
+        let target = update_target.clone();
+        std::thread::spawn(move || {
+            let Some(found) = favor_install::update::find_installed() else { return };
+            let v = if found.version.is_empty() { "FavorOS".to_string() } else { format!("FavorOS {}", found.version) };
+            let label = format!("{v} · {}", found.device);
+            *target.lock().unwrap() = Some(found);
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(ui) = weak.upgrade() {
+                    ui.set_update_target(label.into());
+                }
+            });
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let target = update_target.clone();
+        ui.on_start_update(move || {
+            let Some(found) = target.lock().unwrap().clone() else { return };
+            let weak = weak.clone();
+            std::thread::spawn(move || {
+                let progress = |p: f32, text: &str| {
+                    eprintln!("[update {:3.0}%] {text}", p * 100.0);
+                    let weak = weak.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = weak.upgrade() {
+                            ui.set_progress(p);
+                        }
+                    });
+                };
+                let result = favor_install::update::execute_update(&found, progress);
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(ui) = weak.upgrade() {
+                        match result {
+                            Ok(()) => {
+                                ui.set_progress(1.0);
+                                ui.set_finished(true);
+                            }
+                            Err(e) => ui.set_install_error(e.into()),
+                        }
+                    }
+                });
+            });
+        });
+    }
     ui.on_reboot(move || {
         if !demo {
             // favor-init (PID 1) restarts the machine on SIGTERM after syncing and unmounting.
