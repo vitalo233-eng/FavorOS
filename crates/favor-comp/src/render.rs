@@ -4060,6 +4060,22 @@ where
         has_visible_windows,
     );
 
+    // The desktop's delete confirmation: its card above the windows, over a dim of the screen.
+    if builtin_shell.is_desktop_confirm_open() {
+        if let Some(card) = builtin_shell.render_desktop_confirm_card(output, primary_output_name, renderer) {
+            elements.push(card);
+            let scale = Scale::from(output.current_scale().fractional_scale());
+            let buf = SolidColorBuffer::new(output_geo.size, [0.0, 0.0, 0.0, 0.32]);
+            elements.push(OutputRenderElements::Solid(SolidColorRenderElement::from_buffer(
+                &buf,
+                Point::<i32, Logical>::from((0, 0)).to_physical_precise_round(scale),
+                scale,
+                1.0,
+                Kind::Unspecified,
+            )));
+        }
+    }
+
     // Dragged app/shortcut icons always render above the dock and every shell layer
     // (Wayland `dnd_icon` is already above all layers inside `custom_elements`).
     match drag_z {

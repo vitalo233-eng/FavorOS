@@ -1395,6 +1395,14 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 .map(|(layer, origin)| (PointerFocusTarget::ShellLayer(layer), origin));
         }
 
+        // The desktop's delete confirmation is modal above every window: clicks reach it (a click
+        // beside the card cancels it, as on an empty desktop).
+        if self.builtin_shell.is_desktop_confirm_open() {
+            return self
+                .shell_desktop_layer_under(output, output_geo, pos)
+                .map(|(layer, origin)| (PointerFocusTarget::ShellLayer(layer), origin));
+        }
+
         let layers = layer_map_for_output(output);
 
         if let Some((surface, loc)) = output

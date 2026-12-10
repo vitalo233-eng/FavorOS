@@ -95,6 +95,8 @@ export component DesktopWindow inherits Window {
     in property <string> rename-suffix: "";
     in property <string> rename-error: "";
     in property <bool> confirm-open: false;
+    // Height of the desktop's confirmation card (the compositor raises the card above windows).
+    out property <length> confirm-card-height: 0px;
     in property <string> confirm-title: "";
     in property <string> confirm-body: "";
     callback confirm-cancel();
@@ -195,6 +197,7 @@ export component DesktopWindow inherits Window {
         rename-suffix: root.rename-suffix;
         rename-error: root.rename-error;
         confirm-open: root.confirm-open;
+        confirm-card-height-changed(h) => { root.confirm-card-height = h; }
         confirm-title: root.confirm-title;
         confirm-body: root.confirm-body;
         confirm-cancel => { root.confirm-cancel(); }

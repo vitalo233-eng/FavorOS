@@ -154,6 +154,8 @@ export component DesktopIcons inherits Rectangle {
 
     // Permanent delete confirmation modal.
     in property <bool> confirm-open: false;
+    // Height of the confirmation card (the compositor shows the card above all windows).
+    callback confirm-card-height-changed(length);
     in property <string> confirm-title: "";
     in property <string> confirm-body: "";
     callback confirm-cancel();
@@ -567,7 +569,8 @@ export component DesktopIcons inherits Rectangle {
     if root.confirm-open: Rectangle {
         width: parent.width;
         height: parent.height;
-        background: #00000052;
+        // The dim is drawn by the compositor over the windows too (the card is raised above them).
+        background: transparent;
 
         TouchArea {
             clicked => { root.confirm-cancel(); }
@@ -578,6 +581,8 @@ export component DesktopIcons inherits Rectangle {
             y: (parent.height - self.height) / 2;
             width: 390px;
             height: dlg.preferred-height;
+            init => { root.confirm-card-height-changed(self.height); }
+            changed height => { root.confirm-card-height-changed(self.height); }
             border-radius: 18px;
             strength: 1.4;
             opaque-without-blur: true;

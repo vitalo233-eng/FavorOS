@@ -3346,6 +3346,33 @@ impl BuiltinShell {
     /// Renders only the dock-region slice of the desktop layer above the dock while dragging
     /// desktop icons with open windows, so the dragged icon appears over the dock without
     /// drawing static desktop icons over application windows.
+    /// The desktop's permanent-delete confirmation is open (it is shown above all windows).
+    pub fn is_desktop_confirm_open(&self) -> bool {
+        self.desktop.as_ref().is_some_and(DesktopLayer::is_confirm_open)
+    }
+
+    /// The desktop's confirmation card alone, to draw above the windows (with a dim under it).
+    pub fn render_desktop_confirm_card<R>(
+        &self,
+        output: &Output,
+        primary_name: Option<&str>,
+        renderer: &mut R,
+    ) -> Option<OutputRenderElements<R, WindowRenderElement<R>>>
+    where
+        R: FavorRenderer,
+        R::TextureId: Clone + Send + Texture + 'static,
+    {
+        if self.installer_mode || !self.is_panel_output(output, primary_name) {
+            return None;
+        }
+        let (x, y, w, h) = self.desktop.as_ref()?.confirm_card_rect()?;
+        // A few pixels around the card for its soft edge.
+        let pad = 2;
+        let crop = Rectangle::new((x - pad, y - pad).into(), (w + 2 * pad, h + 2 * pad).into());
+        let scale = Scale::from(output.current_scale().fractional_scale());
+        self.desktop_backing.as_ref()?.render_element_cropped(renderer, scale, crop)
+    }
+
     pub fn render_desktop_dock_drag_overlay<R>(
         &self,
         output: &Output,
@@ -4343,6 +4370,20 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         }
     }
 
+    /// A program was installed or removed (e.g. from Settings → Apps) while no window opened or
+    /// closed: the dock rescans so a removed app's icon goes away and a new one can appear.
+    fn refresh_dock_if_apps_changed(&mut self) {
+        if !self.builtin_shell.dock().is_some_and(|d| d.catalog_changed()) {
+            return;
+        }
+        let summaries = self.shell_window_summaries();
+        let now: Duration = self.clock.now().into();
+        if let Some(dock) = self.builtin_shell.dock_mut() {
+            dock.sync_windows(&summaries, now);
+        }
+        self.mark_dirty();
+    }
+
     fn schedule_sys_poll_timer(&mut self) {
         if let Some(old) = self.builtin_shell.sys_poll_timer.take() {
             self.handle.remove(old);
@@ -4361,6 +4402,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             if let Some(worker) = state.builtin_shell.sys_worker.as_ref() {
                 worker.send(SysCommand::RefreshPeriodic);
             }
+            state.refresh_dock_if_apps_changed();
             state.schedule_sys_poll_timer();
             TimeoutAction::Drop
         }) {
