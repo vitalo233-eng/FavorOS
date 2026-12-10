@@ -80,3 +80,17 @@ strip = true
 # The compositor keeps symbol names: its watchdog core dumps must show where it hung.
 [profile.release.package.favor-comp]
 strip = "debuginfo"
+
+# Debug and test builds: line numbers in backtraces only, no full debug info. Each compositor
+# integration test links Smithay and Slint into its own binary; with full debug info that was
+# 0.6–1 GB per test (≈15 GB written per run). Dependencies carry no debug info at all.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.test]
+debug = "line-tables-only"
+# Incremental caches for test builds grew to 14 GB and were rewritten on every change.
+incremental = false
