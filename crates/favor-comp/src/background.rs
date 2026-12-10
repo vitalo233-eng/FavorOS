@@ -77,11 +77,6 @@ pub const PIXMAN_LOCK_CROSSFADE_DURATION: Duration = Duration::from_millis(320);
 pub const WALLPAPER_MAX_FPS: u32 = 30;
 /// Fixed shader timestamp used when `animate_wallpaper` is false (matches `favor-wallpaper` previews).
 pub const WALLPAPER_STATIC_TIME_SECS: f32 = 37.0;
-/// Bass inertia spring: natural frequency (rad/s) and damping ratio. ~0.4 s to swing into a
-/// beat, with a slight overshoot that reads as weight.
-const BASS_SPRING_OMEGA: f32 = 6.5;
-const BASS_SPRING_DAMPING: f32 = 0.72;
-
 /// Name of the `vec4` smoothed audio-reactivity uniform (`level, bass, mid, high`) in wallpaper shaders.
 pub const AUDIO_UNIFORM: &str = "u_audio";
 /// Hard ceiling for decoded static wallpaper textures (4K UHD).
@@ -838,9 +833,6 @@ pub struct WallpaperManager {
     live_paused: bool,
     audio_reactor: Option<AudioReactor>,
     audio_bands: AudioBands,
-    /// Bass after the inertia spring (what the shaders and motion see) and its velocity.
-    bass_pos: f32,
-    bass_vel: f32,
 
     decode_gen: u64,
     decode_in_flight: Option<u64>,
@@ -918,8 +910,6 @@ impl WallpaperManager {
             live_paused: false,
             audio_reactor: None,
             audio_bands: AudioBands::ZERO,
-            bass_pos: 0.0,
-            bass_vel: 0.0,
             decode_gen: 0,
             decode_in_flight: None,
             decode_tx,
@@ -1352,8 +1342,6 @@ impl WallpaperManager {
             }
             if !self.is_live_animating() && self.audio_bands != AudioBands::ZERO {
                 self.audio_bands = AudioBands::ZERO;
-                self.bass_pos = 0.0;
-                self.bass_vel = 0.0;
                 progressed = true;
             }
             return progressed;
@@ -1376,26 +1364,6 @@ impl WallpaperManager {
                 self.audio_bands.decay_toward_zero(dt_secs)
             } else {
                 AudioBands::ZERO
-            };
-            // Inertia for the bass: a softly damped spring follows the beat envelope, so the scene
-            // swings into each beat and settles back instead of twitching.
-            let next_audio = {
-                let mut a = next_audio;
-                let (w, zeta) = (BASS_SPRING_OMEGA, BASS_SPRING_DAMPING);
-                let steps = ((dt_secs / 0.004).ceil() as u32).max(1);
-                let h = dt_secs / steps as f32;
-                for _ in 0..steps {
-                    let acc = w * w * (a.bass - self.bass_pos) - 2.0 * zeta * w * self.bass_vel;
-                    self.bass_vel += acc * h;
-                    self.bass_pos += self.bass_vel * h;
-                }
-                self.bass_pos = self.bass_pos.clamp(0.0, 1.0);
-                if a.is_silent() && self.bass_pos < 0.002 && self.bass_vel.abs() < 0.01 {
-                    self.bass_pos = 0.0;
-                    self.bass_vel = 0.0;
-                }
-                a.bass = self.bass_pos;
-                a
             };
             // Only the bass moves the scene: each beat gives it a push (1.0x in silence, up to
             // ~2.2x on strong bass). Integrated into time, so it never jumps; mids and highs drive
