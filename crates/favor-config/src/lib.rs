@@ -11,9 +11,12 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 pub mod i18n;
+pub mod layout_shortcut;
 pub mod sound;
 pub mod sun;
 pub mod users;
+
+pub use layout_shortcut::{LayoutSwitchShortcut, DEFAULT_LAYOUT_SWITCH, PRESET_LAYOUT_SWITCHES};
 
 /// Root of the persistent FavorOS data (`C:` drive and system settings).
 pub fn favor_root() -> PathBuf {
@@ -860,7 +863,7 @@ impl Default for Pointer {
     }
 }
 
-/// Keyboard repeat and startup LED options.
+/// Keyboard repeat, layout switching and startup LED options.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Keyboard {
@@ -870,11 +873,27 @@ pub struct Keyboard {
     pub repeat_rate: i32,
     /// Turn NumLock on at compositor startup.
     pub numlock_on_start: bool,
+    /// Shortcut for switching keyboard layouts (e.g. `Alt+Shift`, `Ctrl+Shift`,
+    /// `Super+Space`, `CapsLock`, `Ctrl+Space`, or a custom combination). Empty or `"none"`
+    /// disables the shortcut.
+    pub layout_switch_shortcut: String,
 }
 
 impl Default for Keyboard {
     fn default() -> Self {
-        Self { repeat_delay: 250, repeat_rate: 25, numlock_on_start: true }
+        Self {
+            repeat_delay: 250,
+            repeat_rate: 25,
+            numlock_on_start: true,
+            layout_switch_shortcut: DEFAULT_LAYOUT_SWITCH.into(),
+        }
+    }
+}
+
+impl Keyboard {
+    /// Parses [`Self::layout_switch_shortcut`] into a validated [`LayoutSwitchShortcut`].
+    pub fn parsed_layout_switch(&self) -> Option<LayoutSwitchShortcut> {
+        LayoutSwitchShortcut::parse(&self.layout_switch_shortcut)
     }
 }
 
@@ -1410,9 +1429,19 @@ mod tests {
         s.keyboard.repeat_delay = 300;
         s.keyboard.repeat_rate = 35;
         s.keyboard.numlock_on_start = false;
+        s.keyboard.layout_switch_shortcut = "Ctrl+Alt+L".into();
 
         let raw = s.to_toml();
         assert_eq!(Settings::from_toml(&raw), s);
+        assert_eq!(
+            s.keyboard.parsed_layout_switch(),
+            LayoutSwitchShortcut::parse("Ctrl+Alt+L")
+        );
+
+        // Legacy [keyboard] without layout_switch_shortcut keeps default Alt+Shift.
+        let legacy_kb = Settings::from_toml("[keyboard]\nrepeat_delay = 320\n");
+        assert_eq!(legacy_kb.keyboard.repeat_delay, 320);
+        assert_eq!(legacy_kb.keyboard.layout_switch_shortcut, "Alt+Shift");
     }
 
     #[test]

@@ -2824,8 +2824,11 @@ component KeyboardPage inherits VerticalLayout {
     callback typing-changed();
     in property <[ShortcutItem]> shortcuts;
     in-out property <string> recording;
+    in-out property <string> recording-preview;
     // Combination of the «Next layout» shortcut (used when switching is «Your own combination»).
     in property <string> layout-combo;
+    // Non-empty when the chosen layout switch shortcut conflicts with a system shortcut.
+    in property <string> layout-conflict;
     // Keyboard backlight: maximum level (0 = no backlight) and the current level.
     in property <float> light-max;
     in-out property <float> light;
@@ -2836,6 +2839,8 @@ component KeyboardPage inherits VerticalLayout {
     callback open-add();
     callback modes-changed();
     callback record(string, string, bool, bool, bool, bool);
+    callback record-release(string, string, bool, bool, bool, bool);
+    callback clear-layout-shortcut();
     callback clear-shortcut(string);
     callback reset-shortcuts();
 
@@ -2896,34 +2901,120 @@ component KeyboardPage inherits VerticalLayout {
         title: @tr("Layout switching");
         ComboRow {
             title: @tr("Switch layouts with");
-            items: ["Alt+Shift", "Ctrl+Shift", "Super+Space", "Caps Lock", "Alt+Space", "Ctrl+Alt",
-                "Shift + Shift", @tr("Right Ctrl"), @tr("Right Alt"), @tr("Left Win"), @tr("Your own combination")];
+            items: ["Alt+Shift", "Ctrl+Shift", "Super+Space", "Caps Lock", "Ctrl+Space", @tr("Your own combination")];
             current <=> root.switch-mode;
             popup-width: 240px;
             selected => { root.modes-changed(); }
         }
-        if root.switch-mode == 10: Row {
+        if root.switch-mode == 5: Row {
             title: @tr("Your combination");
             subtitle: @tr("Click and press the keys that should switch the layout");
-            Rectangle {
-                width: own-chip.preferred-width + 24px;
-                height: 30px;
-                border-radius: 8px;
-                background: root.recording == "layout_next" ? Theme.accent-soft : Theme.surface-2;
-                border-width: 1px;
-                border-color: root.recording == "layout_next" ? Theme.accent : Theme.border;
-                own-chip := Text {
-                    text: root.recording == "layout_next" ? @tr("Press keys…") : root.layout-combo == "" ? @tr("Off") : root.layout-combo;
-                    color: Theme.text;
-                    font-size: Theme.font-s + 1px;
-                }
-                TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => {
-                        root.recording = root.recording == "layout_next" ? "" : "layout_next";
-                        capture.focus();
+            divider: root.layout-conflict == "";
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+                Rectangle {
+                    property <bool> is-rec: root.recording == "layout_next";
+                    width: max(96px, own-row.preferred-width + 24px);
+                    height: 32px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 9px;
+                    background: self.is-rec ? Theme.accent-soft
+                        : own-ta.pressed ? Theme.surface-press
+                        : own-ta.has-hover ? Theme.surface-hover
+                        : Theme.surface-2;
+                    border-width: self.is-rec ? 1.5px : 1px;
+                    border-color: self.is-rec ? Theme.accent
+                        : own-ta.has-hover ? Theme.border-strong
+                        : Theme.border;
+                    drop-shadow-blur: self.is-rec ? 12px : 0px;
+                    drop-shadow-color: Theme.accent.with-alpha(0.32);
+                    animate background, border-color, drop-shadow-blur { duration: Theme.fast; easing: ease-out; }
+                    own-row := HorizontalLayout {
+                        alignment: center;
+                        spacing: 7px;
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        if root.recording == "layout_next": Rectangle {
+                            width: 7px;
+                            height: 7px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: 4px;
+                            background: Theme.dark ? Theme.accent : Theme.accent.darker(0.28);
+                            opacity: Theme.animations
+                                ? (0.45 + 0.55 * abs(Math.sin(animation-tick() / 650ms * 180deg)))
+                                : 1.0;
+                        }
+                        Text {
+                            text: root.recording == "layout_next"
+                                ? (root.recording-preview != "" ? root.recording-preview : @tr("Press keys…"))
+                                : root.layout-combo == "" ? @tr("Off") : root.layout-combo;
+                            color: root.recording == "layout_next"
+                                ? (Theme.dark ? Theme.accent : Theme.accent.darker(0.32))
+                                : root.layout-combo == "" ? Theme.text-faint
+                                : Theme.text;
+                            font-size: Theme.font-s + 1px;
+                            font-weight: root.recording == "layout_next" || root.layout-combo != "" ? 600 : 400;
+                            vertical-alignment: center;
+                        }
+                    }
+                    own-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.recording-preview = "";
+                            root.recording = root.recording == "layout_next" ? "" : "layout_next";
+                            if root.recording != "" {
+                                capture.focus();
+                            }
+                        }
                     }
                 }
+                if root.layout-combo != "" && root.recording != "layout_next": IconButton {
+                    y: (parent.height - self.height) / 2;
+                    icon: Icons.close;
+                    size: 30px;
+                    clicked => { root.clear-layout-shortcut(); }
+                }
+            }
+        }
+        if root.layout-conflict != "": Rectangle {
+            VerticalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-top: 8px;
+                padding-bottom: 12px;
+                Rectangle {
+                    border-radius: Theme.radius-m;
+                    background: Theme.warn.transparentize(0.86);
+                    border-width: 1px;
+                    border-color: Theme.warn.transparentize(0.45);
+                    HorizontalLayout {
+                        padding: 11px;
+                        spacing: 10px;
+                        Image {
+                            source: Icons.warning;
+                            width: 17px;
+                            height: 17px;
+                            y: (parent.height - self.height) / 2;
+                            colorize: Theme.warn;
+                        }
+                        Text {
+                            text: root.layout-conflict;
+                            font-size: Theme.font-s + 1px;
+                            color: Theme.text;
+                            wrap: word-wrap;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                    }
+                }
+            }
+            Rectangle {
+                x: 16px;
+                y: parent.height - 1px;
+                width: max(0px, parent.width - 32px);
+                height: 1px;
+                background: Theme.border;
             }
         }
         ComboRow {
@@ -3016,6 +3107,11 @@ component KeyboardPage inherits VerticalLayout {
                 root.record(root.recording, ev.text, ev.modifiers.control, ev.modifiers.alt, ev.modifiers.shift, ev.modifiers.meta);
                 accept
             }
+            key-released(ev) => {
+                if root.recording == "" { return reject; }
+                root.record-release(root.recording, ev.text, ev.modifiers.control, ev.modifiers.alt, ev.modifiers.shift, ev.modifiers.meta);
+                accept
+            }
         }
         for sc[i] in root.shortcuts: Row {
             title: Names.action-title(sc.key);
@@ -3024,19 +3120,32 @@ component KeyboardPage inherits VerticalLayout {
                 width: chip.preferred-width + 24px;
                 height: 30px;
                 border-radius: 8px;
-                background: root.recording == sc.key ? Theme.accent-soft : Theme.surface-2;
-                border-width: 1px;
-                border-color: root.recording == sc.key ? Theme.accent : Theme.border;
+                background: root.recording == sc.key ? Theme.accent-soft
+                    : sc-ta.pressed ? Theme.surface-press
+                    : sc-ta.has-hover ? Theme.surface-hover
+                    : Theme.surface-2;
+                border-width: root.recording == sc.key ? 1.5px : 1px;
+                border-color: root.recording == sc.key ? Theme.accent
+                    : sc-ta.has-hover ? Theme.border-strong
+                    : Theme.border;
+                animate background, border-color { duration: Theme.fast; easing: ease-out; }
                 chip := Text {
                     text: root.recording == sc.key ? @tr("Press keys…") : sc.combo == "" ? @tr("Off") : sc.combo;
-                    color: sc.combo == "" && root.recording != sc.key ? Theme.text-faint : Theme.text;
+                    color: root.recording == sc.key
+                        ? (Theme.dark ? Theme.accent : Theme.accent.darker(0.32))
+                        : sc.combo == "" ? Theme.text-faint
+                        : Theme.text;
                     font-size: Theme.font-s + 1px;
+                    font-weight: root.recording == sc.key ? 600 : 400;
                 }
-                TouchArea {
+                sc-ta := TouchArea {
                     mouse-cursor: pointer;
                     clicked => {
+                        root.recording-preview = "";
                         root.recording = root.recording == sc.key ? "" : sc.key;
-                        capture.focus();
+                        if root.recording != "" {
+                            capture.focus();
+                        }
                     }
                 }
             }
@@ -4441,10 +4550,14 @@ export component SettingsWindow inherits Window {
     callback kb-light-changed();
     in property <[ShortcutItem]> kb-shortcuts;
     in-out property <string> kb-recording;
+    in-out property <string> kb-recording-preview;
     in property <string> kb-layout-combo;
+    in property <string> kb-layout-conflict;
     callback kb-remove-layout(int);
     callback kb-modes-changed();
     callback kb-record(string, string, bool, bool, bool, bool);
+    callback kb-record-release(string, string, bool, bool, bool, bool);
+    callback kb-clear-layout();
     callback kb-clear(string);
     callback kb-reset();
     // About
@@ -4695,13 +4808,17 @@ export component SettingsWindow inherits Window {
                         typing-changed => { root.changed(); }
                         shortcuts: root.kb-shortcuts;
                         recording <=> root.kb-recording;
+                        recording-preview <=> root.kb-recording-preview;
                         layout-combo: root.kb-layout-combo;
+                        layout-conflict: root.kb-layout-conflict;
                         move-layout(i, d) => { root.kb-move(i, d); }
                         preview-layout(i) => { root.kb-preview(i); }
                         open-add => { root.kb-query = ""; root.kb-selected = -1; root.kb-dialog = 1; root.kb-search(""); }
                         remove-layout(i) => { root.kb-remove-layout(i); }
                         modes-changed => { root.kb-modes-changed(); }
                         record(a, t, c, al, sh, m) => { root.kb-record(a, t, c, al, sh, m); }
+                        record-release(a, t, c, al, sh, m) => { root.kb-record-release(a, t, c, al, sh, m); }
+                        clear-layout-shortcut => { root.kb-clear-layout(); }
                         clear-shortcut(a) => { root.kb-clear(a); }
                         reset-shortcuts => { root.kb-reset(); }
                     }

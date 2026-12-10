@@ -482,7 +482,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     system::wire(&ui);
     audio::wire(&ui);
     power::wire(&ui);
-    keyboard::wire(&ui, &root);
+    keyboard::wire(&ui, &root, settings.clone());
     account::load(&ui, &root, &settings.borrow());
     account::wire(&ui, &root, settings.clone());
     display::wire(&ui);
@@ -689,7 +689,7 @@ pub mod shots {
         system::demo_data(&ui);
         audio::demo_data(&ui);
         power::demo_data(&ui);
-        keyboard::wire(&ui, std::path::Path::new("/nonexistent"));
+        keyboard::wire(&ui, std::path::Path::new("/nonexistent"), Rc::new(std::cell::RefCell::new(settings.clone())));
         display::demo_data(&ui);
         pictures::load_now(&ui, 12);
         ui.set_picture(-1);
@@ -780,6 +780,27 @@ pub mod shots {
             render_frame(&window, w, h, &dir.join(format!("11-users-delete-dialog-{suffix}.png")))?;
         }
         ui.set_del_user_open(false);
+
+        // Extra screenshots of Keyboard custom layout shortcut + conflict warning (dark + light).
+        ui.set_section(3);
+        ui.set_kb_switch(5);
+        ui.set_kb_layout_combo("Super + L".into());
+        ui.set_kb_layout_conflict(
+            favor_config::tr!(
+                "Конфликт с системным сочетанием «{}» ({}). Измените сочетание или освободите его в списке ниже.",
+                "Conflicts with system shortcut «{}» ({}). Choose another shortcut or unbind it below.",
+                "Конфлікт із системним поєднанням «{}» ({}). Змініть поєднання або звільніть його в списку нижче.",
+                favor_config::i18n::pick("Заблокировать экран", "Lock screen", "Заблокувати екран"),
+                "Super + L"
+            )
+            .into(),
+        );
+        for dark in [true, false] {
+            ui.set_dark(dark);
+            let suffix = if dark { "dark" } else { "light" };
+            render_frame(&window, w, h, &dir.join(format!("09-keyboard-custom-{suffix}.png")))?;
+        }
+        ui.set_kb_layout_conflict(SharedString::new());
 
         Ok(())
     }

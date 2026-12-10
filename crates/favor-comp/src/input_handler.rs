@@ -255,13 +255,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             }
 
             KeyAction::LayoutNext => {
-                // The layout is switched in one place: Settings → Keyboard → "Switch layouts with".
-                // This shortcut is that setting's "your own combination"; with any other choice
-                // XKB switches and the shortcut stays quiet (no second way doing the same).
-                let cfg = favor_input::layout::InputConfig::load(self.wm.config_root());
-                if cfg.switch == "custom" {
-                    self.switch_layout_next();
-                }
+                self.switch_layout_next();
             }
 
             KeyAction::ScreenshotUi => {
@@ -394,6 +388,14 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         }
 
         let evdev_raw = keycode.raw().saturating_sub(8) as u16;
+        let active_layout_switch = resolve_layout_switch_shortcut(
+            &self.wm.settings,
+            &self.wm.input_config,
+            &self.wm.shortcuts,
+        );
+        let caps_is_ctrl =
+            self.wm.input_config.caps == "ctrl" && self.wm.input_config.switch != "caps";
+        let swap_alt_win = self.wm.input_config.swap_alt_win;
 
         // Release intro on screen: it plays to the end; keys go nowhere meanwhile.
         if crate::release_intro::is_active() && state == KeyState::Pressed {
@@ -403,7 +405,8 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         }
 
         // While the built-in LockScreen is active, route all keyboard events exclusively to it
-        // (or to PowerMenu if opened on top of the lock screen) and block all desktop shortcuts.
+        // (or to PowerMenu if opened on top of the lock screen) and block all desktop shortcuts,
+        // except switching keyboard layout so the user can type their password in any layout.
         if self.builtin_shell.is_locked() {
             self.super_tap_pending = None;
             if matches!(
@@ -416,14 +419,62 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 }
                 return KeyAction::None;
             }
-            let translated = keyboard.input(self, keycode, state, serial, time, |_, _, handle| {
+            if active_layout_switch.is_some_and(|sc| sc.is_caps_lock())
+                && self.wm.input_config.switch != "caps"
+                && evdev_raw == favor_config::layout_shortcut::KEY_CAPSLOCK
+            {
+                let mods = keyboard.modifier_state();
+                if state == KeyState::Pressed
+                    && !mods.ctrl
+                    && !mods.alt
+                    && !mods.shift
+                    && !mods.logo
+                {
+                    suppressed_keys.push(keycode);
+                    self.suppressed_keys = suppressed_keys;
+                    self.switch_layout_next();
+                    return KeyAction::None;
+                } else if state == KeyState::Released && suppressed_keys.contains(&keycode) {
+                    suppressed_keys.retain(|k| *k != keycode);
+                    self.suppressed_keys = suppressed_keys;
+                    return KeyAction::None;
+                }
+            }
+            let mut lock_layout_triggered = false;
+            let translated = keyboard.input(self, keycode, state, serial, time, |_, mods, handle| {
+                let evdev_code = keycode.raw().saturating_sub(8) as u16;
+                if state == KeyState::Pressed
+                    && lookup_layout_key_shortcut(active_layout_switch, *mods, evdev_code).is_some()
+                {
+                    lock_layout_triggered = true;
+                    suppressed_keys.push(keycode);
+                    return FilterResult::Intercept(None);
+                }
+                if state == KeyState::Released && suppressed_keys.contains(&keycode) {
+                    suppressed_keys.retain(|k| *k != keycode);
+                    return FilterResult::Intercept(None);
+                }
                 let sym = handle.modified_sym();
                 let raw_utf8 = ::xkbcommon::xkb::keysym_to_utf8(sym);
                 let utf8 = (!raw_utf8.is_empty()).then_some(raw_utf8);
-                FilterResult::Intercept((sym.raw(), utf8))
+                FilterResult::Intercept(Some((sym.raw(), utf8)))
             });
-            self.sync_active_layout_and_broadcast();
-            if let Some((keysym, utf8)) = translated {
+            self.suppressed_keys = suppressed_keys;
+            let xkb_changed = self.sync_active_layout_and_broadcast();
+            let mod_triggered = update_layout_switch_tracker(
+                if xkb_changed { None } else { active_layout_switch },
+                evdev_raw,
+                state == KeyState::Pressed,
+                caps_is_ctrl,
+                swap_alt_win,
+            );
+            if xkb_changed {
+                poison_layout_switch_tracker();
+            } else if lock_layout_triggered || mod_triggered {
+                self.switch_layout_next();
+                return KeyAction::None;
+            }
+            if let Some(Some((keysym, utf8))) = translated {
                 let target = if self.builtin_shell.is_power_menu_open() {
                     crate::builtin_shell::ShellLayerId::PowerMenu
                 } else {
@@ -445,6 +496,8 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         // While PowerMenu is open over the desktop, consume keyboard input (Esc / Power cancels).
         if self.builtin_shell.is_power_menu_open() {
             self.super_tap_pending = None;
+            update_layout_switch_tracker(None, evdev_raw, state == KeyState::Pressed, caps_is_ctrl, swap_alt_win);
+            poison_layout_switch_tracker();
             keyboard.input(self, keycode, state, serial, time, |_, _, _| {
                 FilterResult::Intercept(())
             });
@@ -465,6 +518,8 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         // (Esc cancels, Enter/Space captures, Left/Right/Tab switch mode or window).
         if self.builtin_shell.is_screenshot_ui_open() {
             self.super_tap_pending = None;
+            update_layout_switch_tracker(None, evdev_raw, state == KeyState::Pressed, caps_is_ctrl, swap_alt_win);
+            poison_layout_switch_tracker();
             let translated = keyboard.input(self, keycode, state, serial, time, |_, mods, handle| {
                 let sym = handle.modified_sym();
                 let raw_utf8 = ::xkbcommon::xkb::keysym_to_utf8(sym);
@@ -495,6 +550,8 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         // Tab / Shift+Tab / Left / Right step selection, Alt release or Enter confirms, Esc cancels.
         if self.builtin_shell.is_switcher_open() {
             self.super_tap_pending = None;
+            update_layout_switch_tracker(None, evdev_raw, state == KeyState::Pressed, caps_is_ctrl, swap_alt_win);
+            poison_layout_switch_tracker();
             keyboard.input(self, keycode, state, serial, time, |_, _, _| {
                 FilterResult::Intercept(())
             });
@@ -652,6 +709,27 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let shortcuts = self.wm.shortcuts.clone();
         let record_shortcut = self.wm.settings.screenshot.record_shortcut.clone();
         let overview_open = self.builtin_shell.is_overview_open();
+
+        // Intercept bare CapsLock layout switch before `keyboard.input` when XKB is not handling
+        // `grp:caps_toggle`, so XKB does not toggle the Caps Lock state.
+        if !inhibited
+            && active_layout_switch.is_some_and(|sc| sc.is_caps_lock())
+            && self.wm.input_config.switch != "caps"
+            && evdev_raw == favor_config::layout_shortcut::KEY_CAPSLOCK
+        {
+            let mods = keyboard.modifier_state();
+            if state == KeyState::Pressed && !mods.ctrl && !mods.alt && !mods.shift && !mods.logo {
+                poison_layout_switch_tracker();
+                suppressed_keys.push(keycode);
+                self.suppressed_keys = suppressed_keys;
+                return KeyAction::LayoutNext;
+            } else if state == KeyState::Released && suppressed_keys.contains(&keycode) {
+                suppressed_keys.retain(|k| *k != keycode);
+                self.suppressed_keys = suppressed_keys;
+                return KeyAction::None;
+            }
+        }
+
         let phys_shift_held = keyboard
             .pressed_keys()
             .iter()
@@ -696,13 +774,19 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                     }
 
                     if !inhibited {
+                        // System shortcuts take precedence over a conflicting layout shortcut;
+                        // legacy `layout_next` from `shortcuts.conf` is resolved via `active_layout_switch`.
                         let action = lookup_wm_shortcut(
                             &shortcuts,
                             &record_shortcut,
                             eff_mods,
                             evdev_code,
                         )
-                        .or_else(|| process_keyboard_shortcut(eff_mods, keysym));
+                        .filter(|a| !matches!(a, KeyAction::LayoutNext))
+                        .or_else(|| process_keyboard_shortcut(eff_mods, keysym))
+                        .or_else(|| {
+                            lookup_layout_key_shortcut(active_layout_switch, eff_mods, evdev_code)
+                        });
 
                         if let Some(act) = action {
                             suppressed_keys.push(keycode);
@@ -752,9 +836,35 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         self.suppressed_keys = suppressed_keys;
         let layout_changed_by_xkb = self.sync_active_layout_and_broadcast();
 
+        let modifier_layout_triggered = if inhibited {
+            reset_layout_switch_tracker();
+            false
+        } else {
+            let fired = update_layout_switch_tracker(
+                if layout_changed_by_xkb {
+                    None
+                } else {
+                    active_layout_switch
+                },
+                evdev_raw,
+                state == KeyState::Pressed,
+                caps_is_ctrl,
+                swap_alt_win,
+            );
+            if layout_changed_by_xkb || !matches!(action, KeyAction::None) {
+                poison_layout_switch_tracker();
+                false
+            } else {
+                fired
+            }
+        };
+
         // Avoid double-switching if XKB's `grp:...` option already toggled the layout on this key.
         if matches!(action, KeyAction::LayoutNext) && layout_changed_by_xkb {
             return KeyAction::None;
+        }
+        if modifier_layout_triggered && matches!(action, KeyAction::None) {
+            return KeyAction::LayoutNext;
         }
         if trigger_super_tap
             && !self.is_installer_mode()
@@ -776,6 +886,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let pointer_loc = self.pointer.current_location();
         if wl_pointer::ButtonState::Pressed == state {
             self.super_tap_pending = None;
+            poison_layout_switch_tracker();
             // A context menu opened under a still pointer has not had its pointer focus or
             // position yet: settle both first, so the first click picks the item.
             if self.builtin_shell.is_context_menu_open() {
@@ -1744,6 +1855,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
     pub fn release_all_keys(&mut self) {
         self.super_tap_pending = None;
+        reset_layout_switch_tracker();
         self.cancel_active_swipe_gesture();
         let Some(keyboard) = self.seat.get_keyboard() else {
             return;
@@ -2580,6 +2692,261 @@ fn process_keyboard_shortcut(modifiers: ModifiersState, keysym: Keysym) -> Optio
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ModifierKind {
+    Ctrl,
+    Alt,
+    Shift,
+    Super,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+struct ModMask {
+    ctrl: bool,
+    alt: bool,
+    shift: bool,
+    sup: bool,
+}
+
+impl ModMask {
+    fn from_shortcut(sc: favor_config::LayoutSwitchShortcut) -> Self {
+        Self {
+            ctrl: sc.ctrl,
+            alt: sc.alt,
+            shift: sc.shift,
+            sup: sc.sup,
+        }
+    }
+
+    fn is_subset_of(self, target: Self) -> bool {
+        (!self.ctrl || target.ctrl)
+            && (!self.alt || target.alt)
+            && (!self.shift || target.shift)
+            && (!self.sup || target.sup)
+    }
+}
+
+fn modifier_kind_for_evdev(
+    evdev: u16,
+    caps_is_ctrl: bool,
+    swap_alt_win: bool,
+) -> Option<ModifierKind> {
+    match evdev {
+        29 | 97 => Some(ModifierKind::Ctrl),
+        58 if caps_is_ctrl => Some(ModifierKind::Ctrl),
+        42 | 54 => Some(ModifierKind::Shift),
+        56 | 100 => Some(if swap_alt_win {
+            ModifierKind::Super
+        } else {
+            ModifierKind::Alt
+        }),
+        125 | 126 => Some(if swap_alt_win {
+            ModifierKind::Alt
+        } else {
+            ModifierKind::Super
+        }),
+        _ => None,
+    }
+}
+
+/// Tracks modifier-only layout switch chords (e.g. `Alt+Shift`, `Ctrl+Shift`) so they
+/// trigger on modifier release (Windows-style) and never fire when another key (such as
+/// `Alt+Shift+Tab`) or a pointer button occurs during the hold.
+#[derive(Debug, Default)]
+pub(crate) struct LayoutSwitchTracker {
+    pressed: Vec<(u16, ModifierKind)>,
+    armed: bool,
+    poisoned: bool,
+}
+
+impl LayoutSwitchTracker {
+    fn held_mask(&self) -> ModMask {
+        let mut mask = ModMask::default();
+        for &(_, kind) in &self.pressed {
+            match kind {
+                ModifierKind::Ctrl => mask.ctrl = true,
+                ModifierKind::Alt => mask.alt = true,
+                ModifierKind::Shift => mask.shift = true,
+                ModifierKind::Super => mask.sup = true,
+            }
+        }
+        mask
+    }
+
+    pub(crate) fn poison(&mut self) {
+        self.armed = false;
+        if !self.pressed.is_empty() {
+            self.poisoned = true;
+        }
+    }
+
+    pub(crate) fn reset(&mut self) {
+        self.pressed.clear();
+        self.armed = false;
+        self.poisoned = false;
+    }
+
+    /// Feeds one key event and returns `true` when a modifier-only layout switch should fire.
+    pub(crate) fn on_key(
+        &mut self,
+        target: Option<favor_config::LayoutSwitchShortcut>,
+        evdev: u16,
+        pressed: bool,
+        caps_is_ctrl: bool,
+        swap_alt_win: bool,
+    ) -> bool {
+        let target_mask = target
+            .filter(|sc| sc.is_modifier_only())
+            .map(ModMask::from_shortcut);
+
+        if let Some(kind) = modifier_kind_for_evdev(evdev, caps_is_ctrl, swap_alt_win) {
+            if pressed {
+                if self.pressed.iter().any(|&(c, _)| c == evdev) {
+                    return false;
+                }
+                self.pressed.push((evdev, kind));
+                if let Some(tmask) = target_mask {
+                    let held = self.held_mask();
+                    if !held.is_subset_of(tmask) {
+                        self.poisoned = true;
+                        self.armed = false;
+                    } else if !self.poisoned && held == tmask {
+                        self.armed = true;
+                    }
+                } else {
+                    self.armed = false;
+                }
+                false
+            } else {
+                let prev_mask = self.held_mask();
+                self.pressed.retain(|&(c, _)| c != evdev);
+                let new_mask = self.held_mask();
+
+                let mut fire = false;
+                if let Some(tmask) = target_mask {
+                    if self.armed && !self.poisoned && prev_mask == tmask && new_mask != tmask {
+                        fire = true;
+                        self.armed = false;
+                    }
+                } else {
+                    self.armed = false;
+                }
+
+                if self.pressed.is_empty() {
+                    self.armed = false;
+                    self.poisoned = false;
+                }
+                fire
+            }
+        } else {
+            if pressed {
+                self.poison();
+            }
+            false
+        }
+    }
+}
+
+thread_local! {
+    static LAYOUT_SWITCH_TRACKER: std::cell::RefCell<LayoutSwitchTracker> =
+        std::cell::RefCell::new(LayoutSwitchTracker::default());
+}
+
+fn update_layout_switch_tracker(
+    target: Option<favor_config::LayoutSwitchShortcut>,
+    evdev: u16,
+    pressed: bool,
+    caps_is_ctrl: bool,
+    swap_alt_win: bool,
+) -> bool {
+    LAYOUT_SWITCH_TRACKER
+        .with(|t| t.borrow_mut().on_key(target, evdev, pressed, caps_is_ctrl, swap_alt_win))
+}
+
+fn poison_layout_switch_tracker() {
+    LAYOUT_SWITCH_TRACKER.with(|t| t.borrow_mut().poison());
+}
+
+fn reset_layout_switch_tracker() {
+    LAYOUT_SWITCH_TRACKER.with(|t| t.borrow_mut().reset());
+}
+
+/// Resolves the active layout switching shortcut from `favor.toml` (`keyboard.layout_switch_shortcut`),
+/// falling back to `shortcuts.conf` (`layout_next`) when `layout_switch_shortcut` is blank and
+/// `input.conf` has `switch = custom`.
+fn resolve_layout_switch_shortcut(
+    settings: &favor_config::Settings,
+    input_cfg: &favor_input::InputConfig,
+    shortcuts: &favor_input::Shortcuts,
+) -> Option<favor_config::LayoutSwitchShortcut> {
+    let raw = settings.keyboard.layout_switch_shortcut.trim();
+    if raw.eq_ignore_ascii_case("none") || raw.eq_ignore_ascii_case("off") {
+        return None;
+    }
+    if let Some(sc) = favor_config::LayoutSwitchShortcut::parse(raw) {
+        return Some(sc);
+    }
+    if raw.is_empty() && input_cfg.switch == "custom" {
+        if let Some(c) = shortcuts.get("layout_next") {
+            let sc = favor_config::LayoutSwitchShortcut {
+                ctrl: c.ctrl,
+                alt: c.alt,
+                shift: c.shift,
+                sup: c.sup,
+                key: c.key,
+            };
+            if sc.is_valid() {
+                return Some(sc);
+            }
+        }
+    }
+    None
+}
+
+/// Matches a key-based (non-modifier-only) layout switching shortcut on key press.
+fn lookup_layout_key_shortcut(
+    active: Option<favor_config::LayoutSwitchShortcut>,
+    modifiers: ModifiersState,
+    evdev_code: u16,
+) -> Option<KeyAction> {
+    let sc = active?;
+    if sc.is_modifier_only() || sc.key == 0 || sc.key != evdev_code {
+        return None;
+    }
+    if sc.ctrl == modifiers.ctrl
+        && sc.alt == modifiers.alt
+        && sc.shift == modifiers.shift
+        && sc.sup == modifiers.logo
+    {
+        Some(KeyAction::LayoutNext)
+    } else {
+        None
+    }
+}
+
+/// Checks whether a key-based layout switch shortcut conflicts with any active system shortcut.
+/// Modifier-only shortcuts fire only on clean release without other keys, so they do not conflict
+/// with key chords such as `Alt+Shift+Tab`.
+#[cfg(test)]
+fn layout_shortcut_conflicts_with_system(
+    sc: favor_config::LayoutSwitchShortcut,
+    shortcuts: &favor_input::Shortcuts,
+    record_shortcut: &str,
+) -> bool {
+    if sc.is_modifier_only() || sc.key == 0 {
+        return false;
+    }
+    let mods = ModifiersState {
+        ctrl: sc.ctrl,
+        alt: sc.alt,
+        shift: sc.shift,
+        logo: sc.sup,
+        ..Default::default()
+    };
+    lookup_wm_shortcut(shortcuts, record_shortcut, mods, sc.key)
+        .is_some_and(|act| !matches!(act, KeyAction::LayoutNext))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2643,5 +3010,105 @@ mod tests {
         assert!(matches!(lookup_fixed_hardware_key(224), Some(KeyAction::BrightnessDown)));
         assert!(matches!(lookup_fixed_hardware_key(225), Some(KeyAction::BrightnessUp)));
         assert!(matches!(lookup_fixed_hardware_key(116), Some(KeyAction::PowerMenu)));
+    }
+
+    #[test]
+    fn modifier_only_layout_switch_triggers_on_release_and_ignores_alt_shift_tab() {
+        let alt_shift = favor_config::LayoutSwitchShortcut::parse("Alt+Shift");
+        let mut tracker = LayoutSwitchTracker::default();
+
+        // Alt down, Shift down -> does NOT trigger on press.
+        assert!(!tracker.on_key(alt_shift, 56, true, false, false));
+        assert!(!tracker.on_key(alt_shift, 42, true, false, false));
+        // Shift up -> triggers once on release.
+        assert!(tracker.on_key(alt_shift, 42, false, false, false));
+        // Alt up -> does NOT trigger a second time.
+        assert!(!tracker.on_key(alt_shift, 56, false, false, false));
+
+        // Reverse order: Shift down, Alt down, Alt up -> triggers once.
+        assert!(!tracker.on_key(alt_shift, 42, true, false, false));
+        assert!(!tracker.on_key(alt_shift, 56, true, false, false));
+        assert!(tracker.on_key(alt_shift, 56, false, false, false));
+        assert!(!tracker.on_key(alt_shift, 42, false, false, false));
+
+        // Alt+Shift+Tab must NOT switch layouts on release.
+        assert!(!tracker.on_key(alt_shift, 56, true, false, false));
+        assert!(!tracker.on_key(alt_shift, 42, true, false, false));
+        assert!(!tracker.on_key(alt_shift, 15, true, false, false)); // Tab down
+        assert!(!tracker.on_key(alt_shift, 15, false, false, false)); // Tab up
+        assert!(!tracker.on_key(alt_shift, 42, false, false, false)); // Shift up
+        assert!(!tracker.on_key(alt_shift, 56, false, false, false)); // Alt up
+
+        // Alt+Tab followed by Shift (reverse cycling in window switcher) must NOT switch layouts.
+        assert!(!tracker.on_key(alt_shift, 56, true, false, false));
+        assert!(!tracker.on_key(alt_shift, 15, true, false, false)); // Tab down
+        assert!(!tracker.on_key(alt_shift, 15, false, false, false)); // Tab up
+        assert!(!tracker.on_key(alt_shift, 42, true, false, false)); // Shift down
+        assert!(!tracker.on_key(alt_shift, 42, false, false, false)); // Shift up
+        assert!(!tracker.on_key(alt_shift, 56, false, false, false)); // Alt up
+
+        // Extra modifier (Ctrl+Alt+Shift) must NOT trigger Alt+Shift.
+        assert!(!tracker.on_key(alt_shift, 56, true, false, false));
+        assert!(!tracker.on_key(alt_shift, 42, true, false, false));
+        assert!(!tracker.on_key(alt_shift, 29, true, false, false)); // Ctrl down
+        assert!(!tracker.on_key(alt_shift, 29, false, false, false));
+        assert!(!tracker.on_key(alt_shift, 42, false, false, false));
+        assert!(!tracker.on_key(alt_shift, 56, false, false, false));
+
+        // After poisoned chords end cleanly, the next plain Alt+Shift works again.
+        assert!(!tracker.on_key(alt_shift, 56, true, false, false));
+        assert!(!tracker.on_key(alt_shift, 42, true, false, false));
+        assert!(tracker.on_key(alt_shift, 42, false, false, false));
+        assert!(!tracker.on_key(alt_shift, 56, false, false, false));
+    }
+
+    #[test]
+    fn modifier_only_layout_switch_repeated_tap_and_pointer_cancel() {
+        let ctrl_shift = favor_config::LayoutSwitchShortcut::parse("Ctrl+Shift");
+        let mut tracker = LayoutSwitchTracker::default();
+
+        // Hold Ctrl, tap Shift twice -> switches twice (cycling 3 layouts, Windows-style).
+        assert!(!tracker.on_key(ctrl_shift, 29, true, false, false));
+        assert!(!tracker.on_key(ctrl_shift, 42, true, false, false));
+        assert!(tracker.on_key(ctrl_shift, 42, false, false, false));
+        assert!(!tracker.on_key(ctrl_shift, 42, true, false, false));
+        assert!(tracker.on_key(ctrl_shift, 42, false, false, false));
+        assert!(!tracker.on_key(ctrl_shift, 29, false, false, false));
+
+        // Pointer click during Ctrl+Shift cancels layout switch.
+        assert!(!tracker.on_key(ctrl_shift, 29, true, false, false));
+        assert!(!tracker.on_key(ctrl_shift, 42, true, false, false));
+        tracker.poison();
+        assert!(!tracker.on_key(ctrl_shift, 42, false, false, false));
+        assert!(!tracker.on_key(ctrl_shift, 29, false, false, false));
+    }
+
+    #[test]
+    fn key_based_layout_switch_and_conflict_checks() {
+        let shortcuts = favor_input::Shortcuts::default();
+        let rec = "Ctrl+Shift+Alt+R";
+
+        let ctrl_space = favor_config::LayoutSwitchShortcut::parse("Ctrl+Space").unwrap();
+        let ctrl_mod = ModifiersState { ctrl: true, ..Default::default() };
+        assert!(matches!(
+            lookup_layout_key_shortcut(Some(ctrl_space), ctrl_mod, 57),
+            Some(KeyAction::LayoutNext)
+        ));
+        assert!(lookup_layout_key_shortcut(Some(ctrl_space), ModifiersState::default(), 57).is_none());
+        assert!(!layout_shortcut_conflicts_with_system(ctrl_space, &shortcuts, rec));
+
+        // Super+Space does not conflict with non-layout system shortcuts.
+        let super_space = favor_config::LayoutSwitchShortcut::parse("Super+Space").unwrap();
+        assert!(!layout_shortcut_conflicts_with_system(super_space, &shortcuts, rec));
+
+        // Alt+Shift (modifier-only) does not conflict with Alt+Shift+Tab.
+        let alt_shift = favor_config::LayoutSwitchShortcut::parse("Alt+Shift").unwrap();
+        assert!(!layout_shortcut_conflicts_with_system(alt_shift, &shortcuts, rec));
+
+        // Super+L conflicts with the Lock screen shortcut; Ctrl+Shift+Alt+R conflicts with recording.
+        let super_l = favor_config::LayoutSwitchShortcut::parse("Super+L").unwrap();
+        assert!(layout_shortcut_conflicts_with_system(super_l, &shortcuts, rec));
+        let rec_sc = favor_config::LayoutSwitchShortcut::parse("Ctrl+Shift+Alt+R").unwrap();
+        assert!(layout_shortcut_conflicts_with_system(rec_sc, &shortcuts, rec));
     }
 }
